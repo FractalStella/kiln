@@ -381,29 +381,6 @@ pub fn separate(scene: &mut BuildScene, sel: &mut Sel) -> R {
     scene.touch();
     Ok("separate")
 }
-pub fn apply_scale(scene: &mut BuildScene, sel: &Sel) -> R {
-    for &id in &sel.objs {
-        if let Some(o) = scene.obj_mut(id) {
-            if !o.is_mesh() {
-                continue;
-            }
-            let s = o.scl;
-            let neg = s.iter().any(|v| *v < 0.0);
-            let m = o.mesh_mut();
-            for p in m.verts.iter_mut() {
-                *p = [p[0] * s[0], p[1] * s[1], p[2] * s[2]];
-            }
-            if neg {
-                let a: Vec<usize> = (0..m.faces.len()).collect();
-                flip_faces(m, &a);
-            }
-            o.scl = [1.0; 3];
-            o.morphs.clear();
-        }
-    }
-    scene.touch();
-    Ok("apply scale")
-}
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Anchor {
     Centre,

@@ -8,7 +8,7 @@ use crate::ui::window;
 const ASK_TITLE: &str = "Count which features you use?";
 // Kiln's own windows by title: controls in them count for Kiln, not for the module under them. A window missing
 // here (the update window has a title built at run time) files its controls under the module.
-pub(super) const KILN_WINDOWS: [&str; 3] = [menus::PALETTE_TITLE, ASK_TITLE, crate::ui::help::TITLE];
+pub(super) const KILN_WINDOWS: [&str; 3] = [crate::ui::search::TITLE, ASK_TITLE, crate::ui::help::TITLE];
 const ASK_MORE: &str = "You can then see, in Settings > Privacy, what you use in each module and what you never touch. \
      Controls named after your files or layers count under a general name, and the counts leave this computer \
      only if you export them. The same page turns it on or off";

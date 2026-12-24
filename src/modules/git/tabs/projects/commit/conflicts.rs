@@ -99,6 +99,7 @@ impl Commit {
         });
         let say = format!("{file}: keep what you want between the <<<<<<< and >>>>>>> lines, and delete the marker lines.");
         ui.label(RichText::new(say).color(theme::TEXT_SECONDARY));
+        crate::theme::bars_beside(ui);
         egui::ScrollArea::both().id_salt(("commit_fix", file)).auto_shrink([false, false]).show(ui, |ui| {
             ui.add(theme::kit::TextEdit::multiline(&mut draft.text).code_editor().desired_width(f32::INFINITY).desired_rows(20));
         });

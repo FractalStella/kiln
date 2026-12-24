@@ -72,7 +72,7 @@ impl Page {
     }
 
     /// What stands on the page, for the search: the names of its settings and other words for them.
-    fn words(self) -> &'static str {
+    pub fn words(self) -> &'static str {
         match self {
             Page::Look => "background picture wallpaper strength random adult pattern rising sparks own pictures reset theme colours",
             Page::Text => "density layout compact comfortable large interface size zoom scale font ligatures",

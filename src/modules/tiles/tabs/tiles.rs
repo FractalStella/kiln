@@ -1166,6 +1166,7 @@ impl Tiles {
                 .color(theme::TEXT_MUTED),
             );
         }
+        crate::theme::bars_beside(ui);
         egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
             let Some(tid) = self.tex(ctx, self.set) else { return };
             let s = self.map.sets[self.set].clone();
@@ -1354,6 +1355,7 @@ impl Tiles {
             ui.label(egui::RichText::new(format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])).monospace().color(theme::TEXT_MUTED));
             let room = (ui.available_width() - 560.0).max(60.0);
             let mut drop = None;
+            crate::theme::bars_beside(ui);
             egui::ScrollArea::horizontal().id_salt("tiles_pal").max_width(room).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;

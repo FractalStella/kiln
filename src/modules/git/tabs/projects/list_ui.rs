@@ -12,7 +12,7 @@ const FILTERS: [(Filter, &str, &str); 7] = [
     (Filter::Software, "Software", "Programs"),
     (Filter::Other, "Other", "Everything else"),
     (Filter::Cloud, "Not cloned", "Repositories on GitHub that are not on this computer"),
-    (Filter::Removed, "Removed", "Projects you took off the list. Right-click one to put it back"),
+    (Filter::Removed, "Removed", "Projects you removed from the list. Right-click one to put it back"),
 ];
 
 impl Projects {
@@ -22,7 +22,7 @@ impl Projects {
             self.new = Some(NewForm { name: String::new(), template: 0 });
             return true;
         }
-        if menu::item(ui, "import", "Clone from GitHub…").on_hover_text("Download a repository into your projects folder").clicked() {
+        if menu::item(ui, "import", "Clone from Git…").on_hover_text("Download a repository into your projects folder").clicked() {
             self.clone = Some(CloneForm { url: String::new(), name: String::new() });
             self.load_repos();
             return true;
@@ -36,7 +36,7 @@ impl Projects {
         match (left_out, self.search.is_empty()) {
             (true, false) => Some(format!("No project matches “{}”", self.search)),
             (true, true) if self.filter != Filter::All => Some("No project in this filter".to_string()),
-            (true, true) => Some("Every project is off the list".to_string()),
+            (true, true) => Some("Every project is removed from the list".to_string()),
             _ => None,
         }
     }

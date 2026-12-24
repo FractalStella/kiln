@@ -63,8 +63,18 @@ pub const PAGE_GAP: f32 = 16.0;
 /// The width a vertical scroll area's content may use so it stops `gap` short of the scrollbar instead of
 /// running under or against it (QA-0003, QA-0048). `width` is the scroll area's whole width.
 pub fn beside_scrollbar(ui: &egui::Ui, width: f32, gap: f32) -> f32 {
-    let bar = ui.spacing().scroll;
-    (width - (bar.bar_width + bar.bar_inner_margin + bar.bar_outer_margin) - gap).max(0.0)
+    (width - scroll_bar_room(&ui.spacing().scroll) - gap).max(0.0)
+}
+fn scroll_bar_room(bar: &egui::style::ScrollStyle) -> f32 {
+    bar.bar_width + bar.bar_inner_margin + bar.bar_outer_margin
+}
+/// Call this before a `ScrollArea` that scrolls sideways, also when it scrolls down too: its bars take room of their own
+/// then. Without it a bar lies in the margin every list keeps for it at the right, and the one below would cover the
+/// content. It counts for the rest of `ui`: give the area a `ui.scope` of its own when other lists follow it.
+pub fn bars_beside(ui: &mut egui::Ui) {
+    let scroll = &mut ui.spacing_mut().scroll;
+    scroll.floating = false;
+    scroll.content_margin = egui::Margin::ZERO;
 }
 mod chrome;
 #[allow(unused_imports)]
@@ -154,12 +164,8 @@ pub fn bar_card() -> egui::Frame {
     card().fill(BAR).inner_margin(egui::Margin::symmetric(10, 6))
 }
 /// A docked panel (docs/design.md, Redesign system): the dock fill, split from its neighbours and the window edges by
-/// a dark gap (half of size::SPLIT on each side), never an outline; an inset so its content never sits on the edge.
-pub fn dock() -> egui::Frame {
-    let inset = size::INSET as i8;
-    flush_dock().inner_margin(egui::Margin::same(inset))
-}
-/// A dock with no inset, for a panel frame (crate::ui::dock) that places its header, rows and footer itself.
+/// a dark gap (half of size::SPLIT on each side), never an outline. It has no inset: the panel frame (crate::ui::dock)
+/// places its header, rows and footer itself.
 pub fn flush_dock() -> egui::Frame {
     egui::Frame::new().fill(chrome(DOCK)).stroke(Stroke::new(size::SPLIT / 2.0, chrome(WINDOW_GAP)))
 }
@@ -261,15 +267,19 @@ pub fn apply(ctx: &egui::Context) {
     });
     style.spacing.indent = 16.0;
     style.spacing.scroll.bar_width = 10.0;
-    style.spacing.scroll.floating = false;
+    // The bar lies in a margin that is always there, so a list keeps its width when it grows past its room.
+    style.spacing.scroll.floating = true;
+    style.spacing.scroll.floating_allocated_width = 0.0;
+    style.spacing.scroll.floating_width = style.spacing.scroll.bar_width;
     style.spacing.scroll.handle_min_length = 28.0;
     style.spacing.scroll.bar_inner_margin = 3.0;
     style.spacing.scroll.bar_outer_margin = 1.0;
+    style.spacing.scroll.content_margin = egui::Margin { right: scroll_bar_room(&style.spacing.scroll) as i8, ..egui::Margin::ZERO };
     style.spacing.scroll.foreground_color = false;
     style.spacing.scroll.dormant_background_opacity = 0.5;
     style.spacing.scroll.active_background_opacity = 0.8;
     style.spacing.scroll.interact_background_opacity = 1.0;
-    style.spacing.scroll.dormant_handle_opacity = 0.75;
+    style.spacing.scroll.dormant_handle_opacity = 1.0;
     style.spacing.scroll.active_handle_opacity = 1.0;
     style.spacing.scroll.interact_handle_opacity = 1.0;
     style.spacing.menu_margin = egui::Margin::same(6);
@@ -380,6 +390,10 @@ pub fn enabled_group<R>(ui: &mut egui::Ui, enabled: bool, why: &str, add: impl F
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/glyph_tests.rs"]
 mod glyph_tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/ui/theme/stillness.rs"]
+mod stillness;
 
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/look_tests.rs"]

@@ -54,7 +54,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | **Containers** | | |
 | Menu, submenu, right-click menu, menu opened by a key | `ui::menu`: open with `of(&button)`, `more`, `icon`, `named`, `pick` (a bar's button that shows what is picked now), `field`, `drop_down` (a property row's value with a mark before it), `right_click` (its own id, so the control may have a list of its own; `open_on` asks for both), `at_point`; fill with `item`, `check`, `choice`, `value`, `sub`. A row names its icon, or "" | same |
 | Any window, and its size | `ui::window`: `Window`; `still` for a popup, `StillPanel::show_still` for a panel. They never resize themselves. `footer` keeps the main buttons in view | same |
-| Dialog, confirm question | `ui::dialog`: `Dialog`, `confirm`, `ask_text` | same; about 40 of Forge's windows still draw their own (4.5) |
+| Dialog, confirm question | `ui::dialog`: `Dialog`, `confirm`, `ask_text`; rare choices go under its "More" (`Dialog::more`) | same; about 40 of Forge's windows still draw their own (4.5) |
 | Sign in to GitHub | `github_login`: `account` (sign in, or who is signed in with Sign out), `sign_in_note` where a page needs it, `ask_then` + `ready` to carry on afterwards, `who` | Git Tracker, Settings, Team |
 | Docked or floating panel | `ui::dock::host::Host` with a `Content` (say each panel's `least_body`, and `tight_body` when it can give way more before a dock of a short column folds) | same; `dock::movable` only where a module already has it |
 | Show menu of a module's panels | `ui::dock::host::Host`: `show_rows` and `reset_row` | Code, Git Tracker, Level, Model, Notes, Ref, Rig and Story; Paint's Docks menu lists its families |
@@ -64,8 +64,9 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Panel that is there only while something is open (a filter) | `ui::dock::host::Host`: `bring` shows it where it was last, `put_away` keeps its place, `flip` does one or the other for a key, `keep_in_sight` draws it while the docks are hidden or shut to icons | Paint's `adjust_panel.rs` |
 | Module bar, tool bar, status bar, tool column | `theme::bars`: `module_bar` (the one bar at the top of a module), `tool_strip` and `tool_row` (tools and their options), `status_bar` with `fact` and `hint`, `edge_bar` (a footer or header), `inset_foot` (a form's foot, no edge), `rail` (tool column); the module's menu is `Tab::menus` | same |
 | Panel tab, document tab | `ui::tabs`: `panel_tabs` and `document` in a `strip` (a view inside one panel is `segmented`) | same; a docked panel gets its tabs from the dock host |
+| The one search (Ctrl+K, Ctrl+P, F3): ranking, list, favourites stars | `ui::search` (`Entry`, `rank`, `show`); a tab whose commands must be found while it is closed lists them as a `Source` in `modules::key_lists::commands_of` and runs them in `Tab::run_command` | what goes in it is `app/shell/search.rs`; Forge still has its own F3 |
 | Tooltip | `ui::tip`: `steady`, `steady_at`, `card`, `titled`, `code`; text only is egui's `on_hover_text` | same |
-| Scrolling list | `theme::scroll_list` (2.17) | same |
+| Scrolling list | `theme::scroll_list`; `theme::bars_beside(ui)` before an area that scrolls sideways | same |
 | **Lists and work areas** | | |
 | Library to pick from (tiles, names) | `ui::list_view` | same |
 | The user's own things in order: layers, tree, outliner | `ui::tree_list::Row` (eye, fold, picture, name, lock, marks, `column` for a quiet word such as the type) | same |

@@ -12,21 +12,8 @@ fn model(meshes: usize) -> (BuildTab, BuildScene) {
 }
 
 /// The height `add` takes at the narrowest window Kiln has to look right in.
-fn height_at_1024(mut add: impl FnMut(&mut egui::Ui)) -> f32 {
-    let ctx = egui::Context::default();
-    ctx.set_fonts(theme::fonts(true));
-    theme::apply(&ctx);
-    let mut high = 0.0;
-    // The first frame only measures the text.
-    for _ in 0..3 {
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1024.0, 700.0));
-        let _ = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
-            let before = ui.available_height();
-            add(ui);
-            high = before - ui.available_height();
-        });
-    }
-    high
+fn height_at_1024(add: impl FnMut(&mut egui::Ui)) -> f32 {
+    crate::test_support::bar::height_at(1024.0, add)
 }
 
 #[test]

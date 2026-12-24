@@ -69,7 +69,7 @@ impl Projects {
         if self.clone.is_some() {
             let mut pick: Option<(String, String)> = None;
             let busy = self.job.is_some();
-            let mut form = Dialog::new("Clone a repository")
+            let mut form = Dialog::new("Clone from Git")
                 .main("Clone")
                 .tip("Download the repository into your projects folder")
                 .wide()
@@ -116,8 +116,7 @@ impl Projects {
                     }
                     ui.horizontal(|ui| {
                         ui.label("Address");
-                        let hint = "https://github.com/someone/their-game";
-                        ui.add(crate::theme::kit::TextEdit::singleline(&mut f.url).hint_text(hint).desired_width(f32::INFINITY));
+                        ui.add(crate::theme::kit::TextEdit::singleline(&mut f.url).hint_text(net::CLONE_HINT).desired_width(f32::INFINITY));
                     });
                     if f.name.is_empty() && !f.url.is_empty() {
                         f.name = net::repo_name(&f.url);
@@ -131,7 +130,7 @@ impl Projects {
                     let goes = format!("{lead} {}", self.root.join(folder).display());
                     ui.add(egui::Label::new(egui::RichText::new(goes).color(theme::TEXT_MUTED)).wrap());
                     let err = if !net::clone_ok(&f.url) {
-                        Some("Use an address that starts with https://, ssh:// or git@".to_string())
+                        Some(net::CLONE_RULE.to_string())
                     } else {
                         core::valid_name(&f.name)
                             .err()

@@ -376,6 +376,7 @@ pub fn rail(ui: &mut egui::Ui, id: &str, foot_h: f32, body: impl FnOnce(&mut egu
     child.set_clip_rect(top.intersect(ui.clip_rect()));
     child.spacing_mut().scroll.floating = true;
     child.spacing_mut().scroll.bar_width = size::GAP_S;
+    child.spacing_mut().scroll.content_margin = egui::Margin::ZERO;
     let out = egui::ScrollArea::vertical().id_salt(("kiln_rail", id)).auto_shrink([false, false]).show(&mut child, |ui| {
         ui.add_space(size::GAP_S);
         let start = ui.cursor().top();

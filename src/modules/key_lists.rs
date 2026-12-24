@@ -1,7 +1,8 @@
-//! Every module's keys, in one table (docs/design.md, Shortcuts): what each tab lists for the F1 window, which shows
+//! Every module's keys and listed commands, in one table (docs/design.md, Shortcuts): what each tab lists for the F1 window, which shows
 //! them for all modules, open or not. A new module adds its line here; the lists themselves stand in the module.
-use crate::gfx::scene3d::key_lists as scene;
+use crate::gfx::scene3d::{key_lists as scene, search_commands};
 use crate::ui::key_list::KeyList;
+use crate::ui::search::Source;
 
 /// Tab id and its lists.
 static TABLE: &[(&str, &[&KeyList])] = &[
@@ -24,6 +25,14 @@ static TABLE: &[(&str, &[&KeyList])] = &[
 /// The lists of the tab `id`; none for a tab without keys of its own.
 pub fn of(id: &str) -> &'static [&'static KeyList] {
     TABLE.iter().find(|(tab, _)| *tab == id).map_or(&[], |(_, lists)| lists)
+}
+
+/// The tabs whose commands the search can list without the tab open (`ui::search::Source`). A tab not here is asked
+/// for them once it is built (`Tab::commands`).
+static COMMANDS: &[&Source] = &[&search_commands::MODEL, &search_commands::LEVEL];
+
+pub fn commands_of(id: &str) -> Option<&'static Source> {
+    COMMANDS.iter().copied().find(|s| s.tab == id)
 }
 
 #[cfg(test)]
