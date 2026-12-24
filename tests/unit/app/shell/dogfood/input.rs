@@ -425,9 +425,11 @@ fn e2e_shell_mouse_reaches_the_game_where_it_is_drawn_with_buttons_wheel_and_rel
         first.len() == 2 && (first[0] - vp[0] / 2.0).abs() < 4.0 && (first[1] - vp[1] / 2.0).abs() < 4.0,
         "the middle of the game pane must be the middle of the game (clicks land where the picture is drawn, also when the pane and the game have different shapes): the game saw {first:?}, its screen is {vp:?}, the pane is {pane:?}"
     );
+    // In the game's own pixels: the pane may show the game smaller than it is.
+    let second = motion.get(1).map(|m| nums(m, "M ")).unwrap_or_default();
     let rel = motion.get(1).map(|m| nums(m, "rel=")).unwrap_or_default();
     assert!(
-        rel.len() == 2 && rel[0] > 25.0 && rel[0] < 40.0 && rel[1] > 8.0 && rel[1] < 14.0,
+        rel.len() == 2 && second.len() == 2 && rel[0] > 25.0 && rel[1] > 8.0 && (0..2).all(|i| (second[i] - first[i] - rel[i]).abs() < 2.0),
         "mouse motion never carried its relative movement (look and drag controls need it): {motion:?}"
     );
     for (i, name) in [(1, "left"), (2, "right"), (3, "middle")] {

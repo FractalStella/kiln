@@ -262,7 +262,7 @@ impl Engine {
         });
         let ready = !form.target.is_empty();
         ui.horizontal(|ui| {
-            if ui.add_enabled_ui(ready, |ui| theme::btn(ui, "Connect")).inner.on_disabled_hover_text("Pick a node first").clicked() {
+            if theme::btn_if(ui, ready, "Connect").on_disabled_hover_text("Pick a node first").clicked() {
                 let method: String = if form.method.trim().is_empty() { usual } else { form.method.trim().to_string() };
                 let flags: i64 = if form.after_frame { AFTER_FRAME } else { 0 } | if form.once { ONCE } else { 0 };
                 let after: Rk = if form.leave_script { Rk::Quiet } else { Rk::Connected(method.clone()) };

@@ -1805,18 +1805,22 @@ impl Engine {
                         hs.ledger = r;
                         hs.ledger_problems = p;
                     }
+                    // Above the wall, which takes all the height that is left.
+                    crate::theme::kit::Fold::new("The list and its problems").default_open(false).show(ui, |ui| {
+                        ui.label(
+                            RichText::new(crate::util::text::pl(format!("{} problem(s)", hs.ledger_problems.len())))
+                                .color(theme::TEXT_MUTED),
+                        );
+                        for p in &hs.ledger_problems {
+                            theme::note(ui, theme::Tone::Gold, p);
+                        }
+                    });
+                    ui.add_space(6.0);
                     if let Some(i) = super::forge::wall(ui, &hs, &proj, &heat) {
                         hs.tab = HTab::Moments;
                         hs.mom_sel =
                             hs.moments.iter().position(|m| m["id"].as_str() == hs.ledger.get(i).map(|r| r.0.as_str())).unwrap_or(0);
                     }
-                    ui.add_space(6.0);
-                    crate::theme::kit::Fold::new("The list and its problems").default_open(false).show(ui, |ui| {
-                        ui.label(RichText::new(format!("{} problem(s)", hs.ledger_problems.len())).color(theme::TEXT_MUTED));
-                        for p in &hs.ledger_problems {
-                            theme::note(ui, theme::Tone::Gold, p);
-                        }
-                    });
                 }
                 HTab::Fire => {
                     super::desk_export::ui(ui, &mut self.xf.desk, &proj, ctx);

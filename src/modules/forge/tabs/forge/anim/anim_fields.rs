@@ -26,7 +26,7 @@ impl Engine {
         };
         match picked.as_slice() {
             [id] => self.one_key(ui, clip, *id, acts),
-            _ => theme::section(ui, &format!("{} keys", picked.len())),
+            _ => theme::section(ui, &crate::util::text::pl(format!("{} key(s)", picked.len()))),
         }
         let same = picked.iter().filter_map(|id| clip.key(*id)).all(|key| (key.ease - first.ease).abs() < 0.01);
         let named = EASES.iter().find(|ease| same && (ease.1 - first.ease).abs() < 0.01).map(|ease| ease.0);

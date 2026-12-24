@@ -57,7 +57,7 @@ impl Engine {
                         theme::enabled_group(ui, playing, "No game is running", |ui| self.game_input(ui));
                     }
                     if !game {
-                        self.pick_tools(ui, acts);
+                        self.pick_tools(ui, fold, acts);
                     }
                 }
                 End::Right => {
@@ -80,9 +80,10 @@ impl Engine {
 
     /// The tools for the selected node. The row keeps the same room for them whatever is selected, and they use what
     /// is free up to its right end too, so that nothing moves with the selection.
-    fn pick_tools(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+    fn pick_tools(&mut self, ui: &mut egui::Ui, fold: usize, acts: &mut Vec<Act>) {
         ui.separator();
-        let (kept, _) = ui.allocate_exact_size(vec2(pick_tools::LEAST_ROOM, ui.available_height()), egui::Sense::hover());
+        let least = if fold + 1 < FOLDS { pick_tools::LEAST_ROOM } else { pick_tools::LEAST_ROOM_SMALL };
+        let (kept, _) = ui.allocate_exact_size(vec2(least, ui.available_height()), egui::Sense::hover());
         let end = pos2(ui.max_rect().right().max(kept.right()), kept.bottom());
         self.pick_bar(ui, egui::Rect::from_min_max(kept.min, end), acts);
     }

@@ -67,7 +67,7 @@ enum Ask {
 
 /// The tabs over the work, joined to the bar under them. `thing` is what one is ("canvas"); `rename` gives each a
 /// Rename row. The + at the end is the module's own.
-fn row(
+fn tab_row(
     ui: &mut Ui,
     id: &str,
     thing: &str,
@@ -152,7 +152,7 @@ impl<K: Clone + PartialEq> Strip<'_, K> {
         let items: Vec<(usize, Item, bool)> =
             self.open.iter().enumerate().filter_map(|(at, k)| Some((at, item(k)?, self.cur.as_ref() == Some(k)))).collect();
         let mut out = Out { show: None, rename: None };
-        match row(ui, self.id, self.thing, &items, true, true, plus) {
+        match tab_row(ui, self.id, self.thing, &items, true, true, plus) {
             Some(Ask::Show(k)) => out.show = Some(self.open[k].clone()),
             Some(Ask::Close(k)) => {
                 let k = self.open[k].clone();
@@ -236,7 +236,7 @@ pub fn files(ui: &mut Ui, glyph: &'static str) {
         })
         .collect();
     let mut more = None;
-    let ask = row(ui, "kiln_files", "file", &items, false, false, |ui| {
+    let ask = tab_row(ui, "kiln_files", "file", &items, false, false, |ui| {
         menu::of(&theme::icon_btn(ui, "plus", "New file, or open another one")).show(|ui| {
             if menu::item(ui, "plus", "New file").clicked() {
                 more = Some(FileAsk::New);

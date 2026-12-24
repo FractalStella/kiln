@@ -324,9 +324,9 @@ impl Storage {
         let total: u64 = self.shelves.iter().map(|s| s.bytes).sum();
         ui.horizontal_wrapped(|ui| {
             let used =
-                if self.loading.is_some() { "Measuring…".to_string() } else { format!("Kiln uses {} on this computer", human(total)) };
+                if self.loading.is_some() { "Counting…".to_string() } else { format!("Kiln uses {} on this computer", human(total)) };
             ui.label(RichText::new(used).color(theme::TEXT));
-            if self.loading.is_none() && theme::icon_text_button(ui, "refresh", "Measure again", false, "Count the sizes again").clicked() {
+            if self.loading.is_none() && theme::icon_text_button(ui, "refresh", "Count again", false, "Count the sizes again").clicked() {
                 let ctx = ui.ctx().clone();
                 self.refresh(&ctx);
             }

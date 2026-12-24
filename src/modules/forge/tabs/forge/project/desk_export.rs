@@ -185,7 +185,7 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
             crate::theme::enabled_group(ui, !st.busy() && !st.picked.is_empty(), "Pick a target, and wait for any running export", |ui| {
-                if theme::primary_button(ui, "export", "Export", "Builds what is picked above").clicked() {
+                if theme::primary_button(ui, "export", "Export the game", "Builds what is picked above").clicked() {
                     st.start_asked = true;
                 }
             });

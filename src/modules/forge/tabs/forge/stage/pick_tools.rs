@@ -12,6 +12,8 @@ use eframe::egui::{Rect, RichText, vec2};
 
 /// The room the fixed tools leave at least: the kind's mark and the tools as icons, or one menu.
 pub(super) const LEAST_ROOM: f32 = 150.0;
+/// The same where the row itself is at its last fold: the mark and the one menu.
+pub(super) const LEAST_ROOM_SMALL: f32 = 2.0 * size::INSET + size::ICON + 2.0 * size::GAP_M + size::ICON_BUTTON + size::GAP_L;
 /// How far the tools fold: with labels, as icons, as one menu.
 const FOLDS: usize = 3;
 /// The mark of the kind, drawn a little smaller than in the scene tree's own size.
@@ -588,7 +590,7 @@ impl Engine {
         let name = match targets.len() {
             1 if placed => "Placed scene".to_string(),
             1 => kinds::label(&class),
-            many => format!("{many} nodes"),
+            many => crate::util::text::pl(format!("{many} node(s)")),
         };
         let content = (name.clone(), tools.clone());
         let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(room));

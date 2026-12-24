@@ -43,6 +43,7 @@ const NOT_OURS: &[&str] = &[
     "src/ui/code/reference.rs",
     "/debug/dbg.rs",
     "/anim/anim_panel.rs",
+    "/anim/dope_sheet.rs",
     "/inspect/list_edit.rs",
     "/inspect/projset.rs",
     "/projects/vcs.rs",
