@@ -302,6 +302,9 @@ func _ml_undo(n: Node, f: String, list: Array):
 # Everything recorded since `made_before` (records_made then) becomes one undo step.
 func _one_step(made_before: int, label := "Layout change"):
 	var count := mini(records_made - made_before, undo_stack.size())
+	# _paths_follow may have made it one step already, without a name.
+	if count == 1 and undo_stack[-1]["k"] == "multi" and not undo_stack[-1].has("label"):
+		undo_stack[-1]["label"] = label
 	if count < 2:
 		return
 	var done := []

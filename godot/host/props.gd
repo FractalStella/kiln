@@ -400,7 +400,8 @@ func _api_material_set(a):
 
 const ANCHOR_PROPS: Array = ["anchor_left", "anchor_top", "anchor_right", "anchor_bottom", "offset_left", "offset_top", "offset_right", "offset_bottom"]
 # Setting a preset writes the anchors and offsets, so these come after it both on the way back and on the way forward.
-const LAYOUT_PROPS: Array = ANCHOR_PROPS + ["anchors_preset", "layout_mode"] + ANCHOR_PROPS
+# It also turns layout_mode to anchors, so an undo (last to first) puts the mode back after the preset.
+const LAYOUT_PROPS: Array = ANCHOR_PROPS + ["layout_mode", "anchors_preset"] + ANCHOR_PROPS
 
 # What an undo step keeps of where a screen part stands: `old` holds the values before.
 func _layout_entries(n: Control, old: Dictionary) -> Array:
