@@ -110,10 +110,8 @@ impl Shell {
         self.search_as_you_type(ctx);
         self.popped_windows(ctx, dt);
         self.palette_window(ctx);
-        self.prefs_window(ctx);
-        self.sheet_window(ctx);
-        self.about_window(ctx);
         self.help_window(ctx);
+        self.go_to_asked_tab();
         self.session_windows(ctx);
         crate::ui::files::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
         self.library_inbox(ctx);
@@ -135,7 +133,7 @@ impl Shell {
     // Typing on Home, with no box, window or dialog to take it, opens Search holding what was typed.
     fn search_as_you_type(&mut self, ctx: &egui::Context) {
         let covered = egui::Popup::is_any_open(ctx) || ctx.memory(|m| m.top_modal_layer()).is_some();
-        if covered || self.palette.is_some() || self.info.is_some() || ctx.text_edit_focused() {
+        if covered || self.palette.is_some() || self.help.is_some() || ctx.text_edit_focused() {
             return;
         }
         if let Some(query) = ctx.input(|i| home::search_start(&i.events)) {
