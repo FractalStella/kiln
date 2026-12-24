@@ -110,6 +110,7 @@ impl Cut {
                     .chain((0..nl).rev().map(|l| (format!("V{}", l + 1), 0u8, l as u8)))
                     .chain([("Sound 1".to_string(), 1, 0), ("Sound 2".to_string(), 2, 0), ("Titles".to_string(), 3, 0)])
                     .collect();
+                crate::theme::bars_beside(ui);
                 egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
                     let (lab, ruler) = (64.0, timeline::RULER_H);
                     let row = ((ui.available_height() - ruler - 8.0) / rows.len() as f32).clamp(28.0, 56.0);

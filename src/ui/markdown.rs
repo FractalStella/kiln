@@ -186,6 +186,7 @@ fn draw(
                     egui::Frame::new().stroke(egui::Stroke::new(1.0, k.soft)).corner_radius(4.0).inner_margin(egui::Margin::same(6)).show(
                         ui,
                         |ui| {
+                            crate::theme::bars_beside(ui);
                             egui::ScrollArea::horizontal().id_salt(("md_table_scroll", tables)).show(ui, |ui| {
                                 egui::Grid::new(("md_table", tables)).striped(true).spacing(egui::vec2(14.0, 6.0)).max_col_width(w).show(
                                     ui,

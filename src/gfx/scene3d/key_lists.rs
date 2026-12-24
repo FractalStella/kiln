@@ -113,7 +113,6 @@ pub(crate) static MODEL: KeyList = KeyList::new(
                 act("repeat", "Repeat the last action", SHIFT, Key::R),
                 act("adjust_last", "Adjust the last action", NONE, Key::F9),
                 act("favourites", "Favourite tools", NONE, Key::Q),
-                Action::new("find_tool", "Find a tool").waits_for(NONE, Key::F3),
             ],
         ),
         (
@@ -381,7 +380,7 @@ pub(crate) static LEVEL: KeyList = KeyList::new(
             "Textures",
             &[
                 act("texture_paint", "Texture faces", NONE, Key::T),
-                act("texture_lock", "Texture lock", ALT, Key::T),
+                act("texture_lock", "Keep textures in place", ALT, Key::T),
                 act("copy_texture", "Copy the face's texture", CTRL_SHIFT, Key::C),
                 act("paste_texture", "Paste the texture", CTRL_SHIFT, Key::V),
                 act("model_paint", "Paint on the shape", NONE, Key::M),
@@ -444,7 +443,6 @@ impl BuildTab {
             || self.mk.keyed
             || self.mk.menu.is_some()
             || self.mk.circle.is_some()
-            || self.mk.search.is_some()
             || self.curve_ui.moving()
             || self.uv.modal.is_some()
             || self.lv.play.is_some();

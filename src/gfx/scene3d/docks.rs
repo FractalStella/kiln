@@ -1,3 +1,4 @@
+use super::model_keys::Cmd;
 use super::*;
 use crate::theme::{self, size};
 use crate::ui::dock::host::{self, Content, Host};
@@ -293,8 +294,10 @@ pub(super) fn tool_glyph(t: Tool) -> &'static str {
         Tool::Select => "select",
         Tool::Block => "cube",
         Tool::Room => "room",
-        Tool::Opening | Tool::Hole => "hole",
-        Tool::Path | Tool::Extrude => "extrude",
+        Tool::Opening => "door",
+        Tool::Hole => "hole",
+        Tool::Path => "corridor",
+        Tool::Extrude => "extrude",
         Tool::Inset => "inset",
         Tool::Bevel => "bevel",
         Tool::Curve => "path",
@@ -380,20 +383,10 @@ impl Content for Panels<'_, '_> {
 }
 
 impl BuildTab {
-    pub(super) fn tool_column(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
-        let model = self.kind == Kind::Model;
-        let (width, frame) = if model {
-            (theme::rail_width(ui.ctx(), super::model_bar::RAIL), theme::flush_dock())
-        } else {
-            (2.0 * size::TOOL_BUTTON + size::GAP_S + 2.0 * size::INSET, theme::dock())
-        };
-        egui::Panel::left("build_tools").exact_size(width).resizable(false).frame(frame).show(ui, |ui| {
-            if model {
-                self.model_rail(ui);
-            } else {
-                theme::fixed_panel(ui, |ui| self.tool_panel(ui, scene));
-            }
-        });
+    pub(super) fn tool_column(&mut self, ui: &mut egui::Ui) {
+        let width = theme::rail_width(ui.ctx(), super::model_bar::rail_id(self.kind));
+        let panel = egui::Panel::left("build_tools").exact_size(width).resizable(false).frame(theme::flush_dock());
+        panel.show(ui, |ui| self.tool_rail(ui));
     }
 
     fn layout(&self) -> Layout {
@@ -488,18 +481,19 @@ impl BuildTab {
             theme::inset_row().show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = size::GAP_S;
-                    crate::ui::menu::icon(ui, "plus", "Add a shape, light or camera at the view centre", |ui| {
-                        self.add_menu_bar(ui, scene, cx)
-                    });
-                    if theme::icon_btn_if(ui, picked, "folder", "Move the selection into a collection").clicked() {
-                        self.ask_collection(&ui.ctx().clone());
+                    let add = theme::icon_btn(ui, "plus", "Add a shape, light or camera");
+                    crate::ui::menu::card(ui, &add, |ui| self.add_rows(ui, scene, cx));
+                    if self.kind == Kind::Model
+                        && theme::icon_btn_if(ui, picked, "folder", "Move the selection into a collection (M)").clicked()
+                    {
+                        self.ask_collection(scene);
                     }
                     if theme::icon_btn_if(ui, picked, "duplicate", "Duplicate the selection (Shift+D)").clicked() {
-                        self.obj_op(scene, super::panels::ObjOp::Duplicate);
+                        self.exec_outside(Cmd::Duplicate, scene, cx, &ui.ctx().clone());
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if theme::icon_btn_if(ui, picked, "delete", "Delete the selection (X)").clicked() {
-                            self.obj_op(scene, super::panels::ObjOp::Delete);
+                            self.exec(Cmd::DeleteNow, scene, cx, &ui.ctx().clone());
                         }
                     });
                 });
@@ -510,7 +504,7 @@ impl BuildTab {
         });
         let share = if self.kind == Kind::Model && !scene.collections.is_empty() { COLLECTIONS_SHARE } else { 1.0 };
         let h = ui.available_height() * share;
-        self.scene_list(ui, scene, h);
+        self.scene_list(ui, scene, cx, h);
         self.collections_list(ui, scene, cx);
     }
 

@@ -217,7 +217,8 @@ impl BuildTab {
     pub(super) fn animate_end(&mut self, ctx: &egui::Context, scene: &mut BuildScene) {
         self.animator(scene, |a, scene| a.finish(ctx, scene));
         self.collection_popup(scene, ctx);
-        if self.tool != Tool::Select || self.editing() {
+        // A menu's Move freely waits for the next frame of Shape's view.
+        if self.tool != Tool::Select || self.editing() || self.grab_req {
             self.leave_animate(scene);
             ctx.request_repaint();
         }

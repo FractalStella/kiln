@@ -340,6 +340,9 @@ pub fn code_view(
     let map = prefs.minimap && code;
     let jump_key = id.with("map_jump");
     let jump: Option<f32> = ctx.data_mut(|d| d.remove_temp::<f32>(jump_key));
+    if !prefs.wrap {
+        crate::theme::bars_beside(ui);
+    }
     let mut area = egui::ScrollArea::new([!prefs.wrap, true])
         .id_salt(("code_view_scroll", &doc.path))
         .auto_shrink([false, false])

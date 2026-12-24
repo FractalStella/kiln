@@ -1,17 +1,24 @@
-//! Model's bar (mode, how things move, the view), its tool column, its row of tool options and its rows of the ☰ menu.
-//! Level still has its own in `panels.rs`.
-use super::model_keys::{Cmd, MenuKind, entries};
+//! Model's bar (mode, how things move, the view), its row of tool options and its rows of the ☰ menu. The tool column,
+//! the mode choice, the camera and the Show menu are Level's too; the rest of Level's is in `level_bar.rs`.
+use super::model_keys::MenuKind;
 use super::model_ops::{Pivot, SnapTo};
 use super::*;
 use crate::theme::{self, size};
 use crate::ui::menu;
 
-pub(super) const RAIL: &str = "model_tools";
+/// The name the tool column's width is kept under.
+pub(super) fn rail_id(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Model => "model_tools",
+        Kind::Level => "level_tools",
+    }
+}
+
 /// The bar's width from which its choices and tools show their words beside their icons.
-const ROOMY: f32 = 1360.0;
+pub(super) const ROOMY: f32 = 1360.0;
 
 /// A tool of the column: its key and what it does. Its name and icon are the tool's own.
-type RailTool = (Tool, &'static str, &'static str);
+pub(super) type RailTool = (Tool, &'static str, &'static str);
 
 const OBJECT_TOOLS: [&[RailTool]; 4] = [
     &[
@@ -160,7 +167,7 @@ impl BuildTab {
         self.poll_files(ui, scene, cx);
     }
 
-    fn bar_modes(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, roomy: bool) {
+    pub(super) fn bar_modes(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, roomy: bool) {
         let mut edit = self.editing() || self.tool == Tool::Curve;
         let can = edit || self.mesh_picked(scene) || self.only_mesh(scene).is_some();
         let changed = theme::enabled_group(ui, can, "Select the mesh to edit first", |ui| {
@@ -220,14 +227,7 @@ impl BuildTab {
     }
 
     fn snap_menu(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
-        theme::section(ui, "Grid size");
-        for v in panels::GRID_SIZES {
-            if menu::choice(ui, scene.grid == v, &format!("{v} m")).clicked() {
-                scene.grid = v;
-                self.commit(scene, "change grid");
-                ui.close();
-            }
-        }
+        self.grid_rows(ui, scene);
         if self.animating {
             return;
         }
@@ -239,6 +239,17 @@ impl BuildTab {
         }
         ui.separator();
         menu::check(ui, &mut self.mk.snap_align, "Turn objects to face the surface");
+    }
+
+    pub(super) fn grid_rows(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
+        theme::section(ui, "Grid size");
+        for v in panels::GRID_SIZES {
+            if menu::choice(ui, scene.grid == v, &format!("{v} m")).clicked() {
+                scene.grid = v;
+                self.commit(scene, "change grid");
+                ui.close();
+            }
+        }
     }
 
     /// The everyday tools for points, edges and faces. The rest are in the tool column.
@@ -262,16 +273,26 @@ impl BuildTab {
         });
     }
 
-    fn camera_menu(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
-        for (v, key) in
-            [(ViewName::Persp, "Numpad 0"), (ViewName::Top, "Numpad 7"), (ViewName::Front, "Numpad 1"), (ViewName::Right, "Numpad 3")]
-        {
+    /// The one camera list. Each module shows its own keys; Level also looks through the scene's cameras, and has its
+    /// one or four views beside this menu.
+    pub(super) fn camera_menu(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
+        let level = self.kind == Kind::Level;
+        let keys = if level { ["0", "7", "9", "Ctrl+3"] } else { ["Numpad 0", "Numpad 7", "Numpad 1", "Numpad 3"] };
+        for (v, key) in [ViewName::Persp, ViewName::Top, ViewName::Front, ViewName::Right].into_iter().zip(keys) {
             if menu::choice(ui, self.cam.view == v, &format!("{}  {key}", v.label())).clicked() {
                 self.cam.set_view(v);
                 ui.close();
             }
         }
         ui.separator();
+        if level {
+            if menu::item(ui, "fit", "Frame selected  F").clicked() {
+                self.focus(scene);
+                ui.close();
+            }
+            self.look_through_rows(ui, scene);
+            return;
+        }
         if menu::tick(ui, self.cam.view == ViewName::Persp && self.cam.flat, "Orthographic  Numpad 5").clicked() {
             self.cam.free();
             self.cam.flat = !self.cam.flat;
@@ -292,11 +313,17 @@ impl BuildTab {
         }
     }
 
-    fn show_menu(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
+    pub(super) fn show_menu(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         render::shown_ui(ui, &mut self.view, true);
         menu::check(ui, &mut self.view.colliders, "Colliders")
             .on_hover_text("Green wire over every mesh with a collider. Collider-only meshes always show as wire");
-        self.overlay_menu(ui);
+        if self.kind == Kind::Model {
+            self.overlay_menu(ui);
+        } else {
+            theme::section(ui, "Gizmo axes");
+            menu::value(ui, &mut self.local_space, false, "World");
+            menu::value(ui, &mut self.local_space, true, "Local");
+        }
         ui.separator();
         if menu::tick(ui, self.iso.is_some(), "Isolate selection  /").clicked() {
             self.toggle_isolate(scene);
@@ -308,20 +335,9 @@ impl BuildTab {
         }
     }
 
-    fn kind_rows(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx, kind: MenuKind) {
-        let list = entries(kind).1.into_iter().map(|e| (e.0, e.2)).collect();
-        self.command_buttons(ui, scene, cx, list);
-    }
-
     /// Model's rows of the ☰ menu. While animating only the ones that still apply.
     pub(super) fn model_menus(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        if menu::item(ui, "import", "Import…")
-            .on_hover_text(
-                "A .glb, .gltf, .vrm or .fbx (or drop one on the window): meshes, materials and textures, cameras, lights, bones, \
-                 shape keys, animations",
-            )
-            .clicked()
-        {
+        if level_bar::import_row(ui) {
             self.ask_import();
             ui.close();
         }
@@ -339,71 +355,37 @@ impl BuildTab {
         if self.animating {
             return;
         }
-        if menu::item(ui, "image", "Render image…  F12")
-            .on_hover_text("A PNG with the game lighting: any size, see-through background, or a sheet from many directions")
-            .clicked()
-        {
+        if level_bar::render_row(ui, "F12") {
             self.still.open = true;
             self.still.status.clear();
             ui.close();
         }
         ui.separator();
-        menu::sub(ui, "select", "Select", |ui| {
-            self.select_menu(ui, scene);
-            if self.editing() {
-                ui.separator();
-                menu::sub(ui, "select", "More ways to select", |ui| self.kind_rows(ui, scene, cx, MenuKind::SelectTools));
-            }
-        });
-        if self.editing() {
-            menu::sub(ui, "mesh", "Mesh", |ui| {
-                if let Some(op) = self.mesh_items(ui, scene) {
-                    self.mesh_op(scene, op);
-                }
-            });
-            for (icon, name, kind) in [
-                ("vertex", "Vertex", MenuKind::VertexMenu),
-                ("edge", "Edge", MenuKind::EdgeMenu),
-                ("face", "Face", MenuKind::FaceMenu),
-                ("", "Shape tools", MenuKind::MeshTools),
-            ] {
-                menu::sub(ui, icon, name, |ui| self.kind_rows(ui, scene, cx, kind));
-            }
-        } else {
-            menu::sub(ui, "obj", "Object", |ui| self.object_menu(ui, scene, cx));
-        }
+        let add = menu::item(ui, "plus", "Add…  Shift+A");
+        menu::card(ui, &add, |ui| self.add_rows(ui, scene, cx));
+        self.picked_menus(ui, scene, cx);
         ui.separator();
-    }
-
-    fn object_menu(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        for (icon, name, kind) in [("", "Apply", MenuKind::Apply), ("", "Snap", MenuKind::Snap), ("", "Mirror", MenuKind::Mirror)] {
-            menu::sub(ui, icon, name, |ui| self.kind_rows(ui, scene, cx, kind));
-        }
-        menu::sub(ui, "pivot", "Set origin", |ui| {
-            let list = vec![
-                ("Origin to geometry", Cmd::OriginToGeometry),
-                ("Origin to 3D cursor", Cmd::OriginToCursor),
-                ("Geometry to origin", Cmd::GeometryToOrigin),
-            ];
-            self.command_buttons(ui, scene, cx, list);
-        });
-        ui.separator();
-        if let Some(op) = self.object_items(ui, scene) {
-            self.obj_op(scene, op);
-        }
     }
 
     /// The tools of the column: the ones for whole objects, or the ones for points, edges and faces. A tool started by
     /// its key before a mesh is picked shows with its own kind.
     fn rail_groups(&self) -> &'static [&'static [RailTool]] {
         let edits = if self.tool == Tool::Select { self.editing() } else { !self.tool.modes().contains(&Mode::Object) };
-        if edits { &EDIT_TOOLS } else { &OBJECT_TOOLS }
+        match (self.kind, edits) {
+            (Kind::Model, false) => &OBJECT_TOOLS,
+            (Kind::Model, true) => &EDIT_TOOLS,
+            (Kind::Level, false) => &level_bar::OBJECT_TOOLS,
+            (Kind::Level, true) => &level_bar::EDIT_TOOLS,
+        }
     }
 
-    pub(super) fn model_rail(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn tool_rail(&mut self, ui: &mut egui::Ui) {
+        let level = self.kind == Kind::Level;
+        let id = rail_id(self.kind);
         let tools = |ui: &mut egui::Ui, columns: usize| {
             let on = self.tool == Tool::Select;
-            if theme::tool_button(ui, "select", on, "Select", "", "Click objects (Shift adds); drag the gizmo to transform").clicked() {
+            let key = if level { "Q" } else { "" };
+            if theme::tool_button(ui, "select", on, "Select", key, "Click objects (Shift adds); drag the gizmo to transform").clicked() {
                 self.set_tool(Tool::Select);
             }
             for (mode, icon, name) in GIZMOS {
@@ -429,8 +411,18 @@ impl BuildTab {
                     }
                 }
             }
+            // A panel, not a tool: Model opens it from its bar.
+            if level {
+                if columns == 1 {
+                    ui.add_space(size::GAP_M);
+                }
+                let tip = "Lay the faces out on the texture by hand";
+                if theme::tool_button(ui, "uv", self.uv.shown, "UV editor", "Shift+U", tip).clicked() {
+                    self.flip_panel = Some(docks::UV);
+                }
+            }
         };
-        theme::rail(ui, RAIL, 0.0, tools, |_| {});
+        theme::rail(ui, id, 0.0, tools, |_| {});
     }
 
     /// The options of the tool in use. The row is always there, so switching to Edit or picking a tool does not move the

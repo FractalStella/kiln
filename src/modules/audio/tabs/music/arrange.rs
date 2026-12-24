@@ -1026,6 +1026,7 @@ impl Music {
                 });
             });
         }
+        crate::theme::bars_beside(ui);
         egui::ScrollArea::horizontal().auto_shrink([false, false]).show(ui, |ui| {
             ui.horizontal_top(|ui| {
                 let song = &mut self.d.songs[si];
