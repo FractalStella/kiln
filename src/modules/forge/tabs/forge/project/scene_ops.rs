@@ -349,6 +349,10 @@ impl Engine {
         let mut keep: bool = true;
         match &mut ask {
             Ask::Text { title, text, .. } => {
+                // People read project paths without res://; `ops_text` puts it back.
+                if let Some(short) = text.strip_prefix("res://") {
+                    *text = short.to_string();
+                }
                 let answer = dialog::ask_text(ctx, title, text, "Name", "Save");
                 done = answer == Answer::Main;
                 keep = answer.waiting() || done;
@@ -571,7 +575,7 @@ impl Engine {
             acts,
             "Save scene as…",
             has_scene,
-            Cmd::Ask(Ask::Text { title: "Save scene as".into(), text: path.trim_start_matches("res://").to_string(), kind: Tk::SaveAs }),
+            Cmd::Ask(Ask::Text { title: "Save scene as".into(), text: path.clone(), kind: Tk::SaveAs }),
         );
         run(ui, acts, "Save all", true, Cmd::SaveAll);
         run(ui, acts, "Reload saved scene", has_scene, Cmd::Reload);
@@ -785,7 +789,7 @@ impl Engine {
             let name = path.rsplit('/').next().unwrap_or("branch").trim_matches('.').to_lowercase();
             acts.push(Act::Ops(Cmd::Ask(Ask::Text {
                 title: "Save branch as scene".into(),
-                text: format!("scenes/{}.tscn", if name.is_empty() { "branch" } else { &name }),
+                text: format!("res://scenes/{}.tscn", if name.is_empty() { "branch" } else { &name }),
                 kind: Tk::SaveBranch(path.into()),
             })));
             ui.close();

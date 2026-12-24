@@ -1111,7 +1111,7 @@ impl Engine {
                     _ => close = true,
                 }
             }
-            Some(Dlg::FixErrors { first, .. }) => {
+            Some(Dlg::FixErrors { first }) => {
                 let answer = Dialog::new("Fix errors first").main("Show problems").tip("Open the Problems panel").cancel("Close").show(
                     ctx,
                     |ui, _| {
@@ -1220,6 +1220,7 @@ impl Engine {
                     }
                     to = path.with_file_name(typed);
                     buttons.off_when(name.trim().is_empty(), "Type a name first");
+                    buttons.off_when(to == *path, "Type a new name");
                     buttons.off_when(
                         to != *path && to.exists() && !super::history::same_file_other_case(path, &to),
                         "A file with that name already exists",
@@ -1232,29 +1233,32 @@ impl Engine {
             }
             Some(Dlg::DeleteFile(path)) => {
                 let file = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                let answer = Dialog::new("Delete the file").main("Delete").show(ctx, |ui, _| {
-                    ui.label(format!("Delete {file}?"));
-                    let users_id = egui::Id::unique(("delete_users", path.clone()));
-                    let users: Vec<PathBuf> = match ui.data(|d| d.get_temp::<Vec<PathBuf>>(users_id)) {
-                        Some(found) => found,
-                        None => {
-                            let found = super::refs::users_of(&proj, path);
-                            ui.data_mut(|d| d.insert_temp(users_id, found.clone()));
-                            found
+                let answer = Dialog::new(if path.is_dir() { "Delete the folder" } else { "Delete the file" })
+                    .id("forge_delete")
+                    .main("Delete")
+                    .show(ctx, |ui, _| {
+                        ui.label(format!("Delete {file}?"));
+                        let users_id = egui::Id::unique(("delete_users", path.clone()));
+                        let users: Vec<PathBuf> = match ui.data(|d| d.get_temp::<Vec<PathBuf>>(users_id)) {
+                            Some(found) => found,
+                            None => {
+                                let found = super::refs::users_of(&proj, path);
+                                ui.data_mut(|d| d.insert_temp(users_id, found.clone()));
+                                found
+                            }
+                        };
+                        if !users.is_empty() {
+                            let names: Vec<String> =
+                                users.iter().take(6).map(|u| u.strip_prefix(&proj).unwrap_or(u).to_string_lossy().into_owned()).collect();
+                            let more = if users.len() > 6 { format!(" and {} more", users.len() - 6) } else { String::new() };
+                            crate::theme::note(
+                                ui,
+                                crate::theme::Tone::Gold,
+                                &format!("Still used by {}{more}. They will show it as missing.", names.join(", ")),
+                            );
                         }
-                    };
-                    if !users.is_empty() {
-                        let names: Vec<String> =
-                            users.iter().take(6).map(|u| u.strip_prefix(&proj).unwrap_or(u).to_string_lossy().into_owned()).collect();
-                        let more = if users.len() > 6 { format!(" and {} more", users.len() - 6) } else { String::new() };
-                        crate::theme::note(
-                            ui,
-                            crate::theme::Tone::Gold,
-                            &format!("Still used by {}{more}. They will show it as missing.", names.join(", ")),
-                        );
-                    }
-                    crate::theme::note(ui, crate::theme::Tone::Teal, "It goes to the project's trash and Edit > Undo brings it back.");
-                });
+                        crate::theme::note(ui, crate::theme::Tone::Teal, "It goes to the project's trash and Edit > Undo brings it back.");
+                    });
                 if answer == Answer::Main {
                     acts.push(Act::DeleteFile(path.clone()));
                 }
