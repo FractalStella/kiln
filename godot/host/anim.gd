@@ -1,4 +1,4 @@
-extends "build3d.gd"
+extends "seltools.gd"
 
 func _player(path: String) -> AnimationPlayer:
 	var n = _node(path)
@@ -126,6 +126,27 @@ func _api_anim_track(a):
 		while index < to:
 			an.track_move_up(index)
 			index += 1
+	_record_anim(an, before)
+	return _ok()
+
+# a = [player, animation, skeleton, seconds, which of "position", "rotation" and "scale"]: a key for every bone as it stands now.
+func _api_bone_keys(a):
+	var p := _player(a[0])
+	var n = _node(a[2])
+	if p == null or not p.has_animation(a[1]) or not (n is Skeleton3D):
+		return _err("Open an animation in the Animation tab first")
+	var an: Animation = p.get_animation(a[1])
+	var before: Animation = an.duplicate(true)
+	var at := str(p.get_node(p.root_node).get_path_to(n))
+	for i in n.get_bone_count():
+		var path := NodePath(at + ":" + n.get_bone_name(i))
+		for part in a[4]:
+			var kind: int = {"position": Animation.TYPE_POSITION_3D, "rotation": Animation.TYPE_ROTATION_3D, "scale": Animation.TYPE_SCALE_3D}[part]
+			var track := an.find_track(path, kind)
+			if track < 0:
+				track = an.add_track(kind)
+				an.track_set_path(track, path)
+			an.call(part + "_track_insert_key", track, float(a[3]), n.call("get_bone_pose_" + part, i))
 	_record_anim(an, before)
 	return _ok()
 

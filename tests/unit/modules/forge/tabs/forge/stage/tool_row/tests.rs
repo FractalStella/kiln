@@ -37,7 +37,7 @@ fn the_row_is_one_line_at_every_width_and_nothing_overlaps() {
     for width in [600.0, 760.0, 1000.0, 1400.0, 2200.0] {
         for (class, is3d) in [("Control", false), ("Sprite2D", false), ("MeshInstance3D", true), ("Camera3D", true)] {
             let mut engine = engine(class, is3d);
-            assert!(!engine.extras(is3d).is_empty(), "{class}");
+            assert!(!engine.pick_list().is_empty(), "{class}");
             let (height, bad, apart) = draw(&mut engine, width, |e, ui| e.tool_row(ui, false, &mut Vec::new()));
             assert!(bad.is_empty(), "{class} at {width}: {bad:?}");
             assert_eq!(apart, Some(true), "{class} at {width}: the two ends touch or the row does not fit");
@@ -58,12 +58,21 @@ fn the_row_above_the_game_is_as_high_as_the_row_above_the_scene() {
     }
 }
 
+/// Where the parts of the row lie, once it has settled.
+fn places(engine: &mut Engine, width: f32) -> Vec<(String, Rect)> {
+    draw(engine, width, |e, ui| e.tool_row(ui, false, &mut Vec::new()));
+    // The bar of the selection draws inside this one, so the row's own probe is the last.
+    PROBES.with_borrow(|l| l.last().unwrap().items.iter().map(|item| (item.0.to_string(), item.1)).collect())
+}
+
 #[test]
-fn the_tools_of_the_selection_follow_its_kind() {
-    assert_eq!(engine("Control", false).extras(false), [Extra::Layout, Extra::Bones, Extra::Pivot]);
-    assert_eq!(engine("MeshInstance3D", true).extras(true), [Extra::Collider, Extra::MeshOutline, Extra::Floor]);
-    assert_eq!(engine("Camera3D", true).extras(true), [Extra::Floor, Extra::Through]);
-    let mut nothing = engine("Control", false);
-    nothing.sel.clear();
-    assert!(nothing.extras(false).is_empty());
+fn nothing_moves_when_the_selection_changes() {
+    for width in [600.0, 1000.0, 1400.0, 2200.0] {
+        let mut nothing = engine("MeshInstance3D", true);
+        nothing.sel.clear();
+        let still = places(&mut nothing, width);
+        for class in ["MeshInstance3D", "Camera3D", "Path3D", "GridMap", "Node3D"] {
+            assert_eq!(places(&mut engine(class, true), width), still, "{class} at {width}");
+        }
+    }
 }

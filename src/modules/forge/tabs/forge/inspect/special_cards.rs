@@ -2,7 +2,7 @@ use super::kinds::{self, Glyph};
 use super::traits_card::card;
 use super::*;
 use crate::theme::kit;
-use eframe::egui::{Color32, RichText, vec2};
+use eframe::egui::{Color32, RichText};
 
 pub(super) fn parse_color(text: &str) -> Option<[f32; 4]> {
     let inner: &str = text.trim().strip_prefix("Color(")?.strip_suffix(')')?;
@@ -26,21 +26,6 @@ fn from_color32(color: Color32) -> [f32; 4] {
     let raw: [u8; 4] = color.to_srgba_unmultiplied();
     [raw[0] as f32 / 255.0, raw[1] as f32 / 255.0, raw[2] as f32 / 255.0, raw[3] as f32 / 255.0]
 }
-
-const ANCHOR_GRID: [[(i64, &str); 3]; 3] = [
-    [(0, "Top left"), (5, "Top centre"), (1, "Top right")],
-    [(4, "Left centre"), (8, "Centre"), (6, "Right centre")],
-    [(2, "Bottom left"), (7, "Bottom centre"), (3, "Bottom right")],
-];
-const ANCHOR_WIDE: [(i64, &str); 7] = [
-    (9, "Stretch down the left"),
-    (10, "Stretch along the top"),
-    (11, "Stretch down the right"),
-    (12, "Stretch along the bottom"),
-    (13, "Stretch the middle row"),
-    (14, "Stretch the middle column"),
-    (15, "Fill the whole parent"),
-];
 
 /// A picture slot of a material, and the switch that must be on for it to show.
 struct Map {
@@ -187,7 +172,7 @@ impl Engine {
         }
     }
 
-    fn project_pictures(&self) -> Vec<String> {
+    pub(super) fn project_pictures(&self) -> Vec<String> {
         let Some(project) = self.project() else { return vec![] };
         crate::util::files::source_files(&project, &["png", "jpg", "jpeg", "webp", "exr", "hdr"])
             .iter()
@@ -208,42 +193,6 @@ impl Engine {
             if crate::theme::btn(ui, "Open every sky and fog setting").clicked() {
                 acts.push(Act::PushSub("environment".into()));
             }
-        });
-    }
-
-    /// Where a screen part holds on to its parent: one row, its choices in a card.
-    pub(super) fn layout_card(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        let now: Option<i64> = self.props.iter().find(|p| p.n == "anchors_preset").and_then(|p| p.s.trim().parse().ok());
-        let known = ANCHOR_GRID.iter().flatten().copied().chain(ANCHOR_WIDE.iter().map(|(preset, tip)| (*preset, *tip)));
-        let shown = known.into_iter().find(|(preset, _)| Some(*preset) == now).map_or("Custom", |(_, name)| name);
-        kit::prop_row(ui, "Anchor", "The place in its parent it keeps when the size changes", |ui| {
-            crate::ui::menu::field(ui, shown, |ui| {
-                for row in ANCHOR_GRID {
-                    theme::row(ui, |ui| {
-                        for (preset, tip) in row {
-                            let picked = Some(preset) == now;
-                            let (rect, response) = kit::hand_drawn_selected(ui, vec2(36.0, 20.0), egui::Sense::click(), tip, picked);
-                            let state = theme::look::State::of(&response, picked);
-                            theme::look::control(ui.painter(), rect, state);
-                            ui.painter().circle_filled(rect.center(), 3.0, state.ink());
-                            if response.on_hover_text(tip).clicked() {
-                                acts.push(Act::Call("anchors", json!([self.sel.clone(), preset]), Rk::Mut));
-                                ui.close();
-                            }
-                        }
-                    });
-                }
-                for row in ANCHOR_WIDE.chunks(4) {
-                    theme::row(ui, |ui| {
-                        for (preset, tip) in row {
-                            if theme::stretch_button(ui, *preset, theme::TEXT_SECONDARY, tip).clicked() {
-                                acts.push(Act::Call("anchors", json!([self.sel.clone(), preset]), Rk::Mut));
-                                ui.close();
-                            }
-                        }
-                    });
-                }
-            });
         });
     }
 
@@ -302,53 +251,7 @@ impl Engine {
         });
     }
 
-    fn particles_card(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, class: &str) {
-        let flat: bool = class.ends_with("2D");
-        let graphics: bool = class.starts_with("GPU");
-        card(ui, "Particles", Glyph::Sphere, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                if crate::theme::btn(ui, "Restart").on_hover_text("Play the effect again from the start").clicked() {
-                    acts.push(Act::Call("particles", json!([self.sel.clone(), "restart", "", 0]), Rk::Quiet));
-                }
-                if graphics
-                    && crate::theme::btn_any(ui, if flat { "Fit visibility rect" } else { "Fit visibility box" })
-                        .on_hover_text("Sizes the box the camera checks to where the particles are now, so they are not cut off")
-                        .clicked()
-                {
-                    acts.push(Act::Call("particles", json!([self.sel.clone(), "bounds", "", 0]), Rk::Mut));
-                }
-                if graphics
-                    && crate::theme::btn_any(ui, "Convert to CPU particles")
-                        .on_hover_text("Run on the processor, for older graphics cards and the web")
-                        .clicked()
-                {
-                    acts.push(Act::Call("particles", json!([self.sel.clone(), "to_cpu", "", 0]), Rk::Mut));
-                }
-                if !flat {
-                    crate::theme::kit::menu_button(ui, "Emit from a mesh ▾", |ui| {
-                        let meshes: Vec<String> = self.scene.as_ref().map_or_else(Vec::new, |scene| {
-                            tree_nodes(&scene.tree)
-                                .into_iter()
-                                .filter(|n| n["c"].as_str() == Some("MeshInstance3D"))
-                                .filter_map(|n| n["p"].as_str().map(String::from))
-                                .collect()
-                        });
-                        if meshes.is_empty() {
-                            ui.label("Add a mesh to the scene first");
-                        }
-                        for path in meshes {
-                            if crate::ui::menu::item(ui, "", &path).on_hover_text("2048 points spread over its surface").clicked() {
-                                acts.push(Act::Call("particles", json!([self.sel.clone(), "from_mesh", path, 2048]), Rk::Mut));
-                                ui.close();
-                            }
-                        }
-                    });
-                }
-            });
-        });
-    }
-
-    /// The tools of the selected kind of node. Its properties are rows.
+    /// The editors of the selected kind of node. Its tools are above the scene (stage/pick_tools.rs).
     pub(super) fn special_cards(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let class: &str = &self.props_cls;
         if kinds::is_a(class, "GeometryInstance3D") {
@@ -357,14 +260,6 @@ impl Engine {
         if class == "WorldEnvironment" {
             self.sky_card(ui, acts);
         }
-        if kinds::is_a(class, "GPUParticles3D")
-            || kinds::is_a(class, "GPUParticles2D")
-            || kinds::is_a(class, "CPUParticles3D")
-            || kinds::is_a(class, "CPUParticles2D")
-        {
-            self.particles_card(ui, acts, class);
-        }
-        self.bake_cards(ui, acts, class);
         if class == "Gradient" {
             self.gradient_card(ui, acts);
         }
@@ -376,64 +271,6 @@ impl Engine {
         }
         if class == "Skeleton3D" {
             self.bones_card(ui, acts);
-        }
-        if kinds::is_a(class, "MeshInstance3D") {
-            card(ui, "Collision", Glyph::Shape, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    for (label, mode, tip) in [
-                        ("Static body", "static", "A StaticBody3D child with the exact shape of this mesh"),
-                        ("Exact shape sibling", "trimesh", "A CollisionShape3D next to this mesh with its exact shape (for static things)"),
-                        ("Convex shape sibling", "convex", "A simpler wrapped shape that also works on moving bodies"),
-                    ] {
-                        if crate::theme::btn_any(ui, label).on_hover_text(tip).clicked() {
-                            acts.push(Act::Call("mesh_collision", json!([self.sel.clone(), mode]), Rk::Mut));
-                        }
-                    }
-                });
-            });
-        }
-        if kinds::is_a(class, "Sprite2D") {
-            card(ui, "Collision", Glyph::Shape, |ui| {
-                if crate::theme::btn(ui, "Outline as collision sibling")
-                    .on_hover_text("A CollisionPolygon2D next to this sprite that follows the solid pixels")
-                    .clicked()
-                {
-                    acts.push(Act::Call("sprite_collision", json!([self.sel.clone()]), Rk::Mut));
-                }
-            });
-        }
-        if class == "NavigationRegion3D" || class == "NavigationRegion2D" {
-            card(ui, "Navigation", Glyph::Path, |ui| {
-                if crate::theme::btn(ui, "Bake the walkable area").on_hover_text("Builds the navigation mesh from the scene").clicked() {
-                    acts.push(Act::Call("nav_bake", json!([self.sel.clone()]), Rk::Mut));
-                }
-            });
-        }
-        if kinds::is_a(class, "Polygon2D")
-            || kinds::is_a(class, "CollisionPolygon2D")
-            || kinds::is_a(class, "Line2D")
-            || class == "CollisionShape2D"
-            || class == "Path2D"
-        {
-            card(ui, "Outline", Glyph::Shape, |ui| {
-                if crate::theme::kit::selectable_label(
-                    ui,
-                    self.xf.x.poly.on,
-                    if self.xf.x.poly.on { "Editing points" } else { "Edit the points" },
-                )
-                .on_hover_text(keymap::KEYS.tip("Drag points, click an edge to add one, Alt+click a point to remove it", "poly"))
-                .clicked()
-                {
-                    acts.push(Act::TogglePolyEdit);
-                }
-            });
-        }
-        if class == "AnimationTree" {
-            card(ui, "States", Glyph::Animator, |ui| {
-                if theme::quiet_button(ui, "Edit states", "Open the state map below").clicked() {
-                    ui.data_mut(|d| d.insert_temp(egui::Id::unique("open_states"), true));
-                }
-            });
         }
     }
 }

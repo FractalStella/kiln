@@ -5137,8 +5137,8 @@ fn e2e_collision_is_made_from_a_mesh_and_from_a_sprite_outline() {
     until(&mut h, 60, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
     h.state_mut().eng.call("open", json!(["res://box.tscn"]), Rk::Open("res://box.tscn".to_string()));
     wait_frames(&mut h, 3);
-    h.state_mut().eng.call("mesh_collision", json!(["Box", "static"]), Rk::Mut);
-    h.state_mut().eng.call("mesh_collision", json!(["Box", "convex"]), Rk::Mut);
+    h.state_mut().eng.call("mesh_collision", json!(["Box", "exact", true]), Rk::Mut);
+    h.state_mut().eng.call("mesh_collision", json!(["Box", "convex", false]), Rk::Mut);
     wait_frames(&mut h, 3);
     h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
     until(&mut h, 30, "the bodies are saved", |_| {

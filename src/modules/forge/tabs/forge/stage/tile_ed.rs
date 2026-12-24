@@ -48,19 +48,30 @@ pub struct Tiles {
     pub layer: String,
 }
 
-#[derive(Default)]
+/// The dots in the 3D view that a node is shaped with.
 pub struct Handles {
     pub list: Value,
     pub asked_at: Option<Instant>,
     pub active: Option<String>,
-    pub adding: bool,
+    /// Whether the bones of a skeleton, and how far a light or sound reaches, show theirs.
+    pub bones: bool,
+    pub range: bool,
 }
 
-pub(super) fn has_handles(class: &str) -> bool {
-    matches!(
-        class,
-        "Skeleton3D" | "Path3D" | "CSGBox3D" | "CSGSphere3D" | "CSGCylinder3D" | "CollisionShape3D" | "OmniLight3D" | "SpotLight3D"
-    )
+impl Default for Handles {
+    fn default() -> Self {
+        Handles { list: Value::Null, asked_at: None, active: None, bones: true, range: true }
+    }
+}
+
+impl Handles {
+    fn shown_for(&self, class: &str) -> bool {
+        match class {
+            "Skeleton3D" => self.bones,
+            "OmniLight3D" | "SpotLight3D" | "AudioStreamPlayer3D" => self.range,
+            _ => matches!(class, "Path3D" | "CSGBox3D" | "CSGSphere3D" | "CSGCylinder3D" | "CollisionShape3D" | "NavigationObstacle3D"),
+        }
+    }
 }
 
 impl Engine {
@@ -170,11 +181,10 @@ impl Engine {
     }
 
     pub(super) fn poll_handles(&mut self, is3d: bool) {
-        let wanted: bool = is3d && !self.playing && !self.xf.nav.cinematic && has_handles(&self.sel_class());
+        let wanted: bool = is3d && !self.playing && !self.xf.nav.cinematic && self.xf.x.handles.shown_for(&self.sel_class());
         if !wanted {
             if !self.xf.x.handles.list.is_null() {
                 self.xf.x.handles.list = Value::Null;
-                self.xf.x.handles.adding = false;
             }
             return;
         }
@@ -182,8 +192,13 @@ impl Engine {
         let wait: u128 = if busy { 120 } else { 500 };
         if self.xf.x.handles.asked_at.is_none_or(|at| at.elapsed().as_millis() >= wait) {
             self.xf.x.handles.asked_at = Some(Instant::now());
-            let selected: String = self.sel.clone();
-            self.call("handles", json!([selected]), Rk::Handles);
+            // Which handles of a path show follows its tool.
+            let shown = match self.xf.x.poly.tool {
+                super::poly_edit::PointTool::Curve => "curve",
+                super::poly_edit::PointTool::Tilt => "tilt",
+                _ => "",
+            };
+            self.call("handles", json!([self.sel, shown]), Rk::Handles);
         }
     }
 
@@ -201,37 +216,23 @@ impl Engine {
         if self.xf.x.handles.list["path"].as_str() != Some(self.sel.as_str()) {
             return;
         }
-        for handle in self.xf.x.handles.list["handles"].as_array().into_iter().flatten() {
-            let at: Pos2 = to_screen(handle["x"].as_f64().unwrap_or(0.0) as f32, handle["y"].as_f64().unwrap_or(0.0) as f32);
+        let handles: &[Value] = self.xf.x.handles.list["handles"].as_array().map_or(&[], Vec::as_slice);
+        let place = |handle: &Value, x: &str, y: &str| Some(to_screen(handle[x].as_f64()? as f32, handle[y].as_f64()? as f32));
+        let line = Stroke::new(1.0, theme::ACCENT);
+        // An obstacle has no lines of its own in the view. With a point behind the camera its outline would be wrong.
+        let whole = handles.iter().enumerate().all(|(index, handle)| handle["id"].as_str() == Some(&format!("point:{index}")));
+        if whole && self.sel_class() == "NavigationObstacle3D" {
+            painter.add(egui::Shape::closed_line(handles.iter().filter_map(|handle| place(handle, "x", "y")).collect(), line));
+        }
+        for handle in handles {
+            let Some(at) = place(handle, "x", "y") else { continue };
+            if let Some(from) = place(handle, "fx", "fy") {
+                painter.line_segment([from, at], line);
+            }
             let active: bool = self.xf.x.handles.active.as_deref() == handle["id"].as_str();
             let square: Rect = Rect::from_center_size(at, vec2(9.0, 9.0));
             painter.rect_filled(square, 2.0, if active { theme::ACCENT } else { theme::TEXT });
             painter.rect_stroke(square, 2.0, Stroke::new(1.2, theme::ACCENT), StrokeKind::Outside);
-        }
-    }
-
-    pub(super) fn bake_cards(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, class: &str) {
-        let label: Option<(&str, &str)> = match class {
-            "OccluderInstance3D" => Some(("Bake the occluder", "Builds a hidden shape that stops things behind walls being drawn")),
-            "LightmapGI" => Some(("Bake the lightmap", "Stores the scene's still lighting in textures. This can take a while.")),
-            "VoxelGI" => Some(("Bake the voxel lighting", "Stores bounced light for this box")),
-            other if other.starts_with("CSG") => Some(("Make a mesh from this shape", "Adds an ordinary mesh node next to the CSG shape")),
-            _ => None,
-        };
-        if let Some((title, tip)) = label {
-            super::traits_card::card(ui, "Bake", super::kinds::Glyph::Sphere, |ui| {
-                if crate::theme::btn_any(ui, title).on_hover_text(tip).clicked() {
-                    acts.push(Act::Call("bake", json!([self.sel.clone()]), Rk::Toast));
-                }
-            });
-        }
-        if class == "Path3D" {
-            super::traits_card::card(ui, "Path points", super::kinds::Glyph::Path, |ui| {
-                let mut adding: bool = self.xf.x.handles.adding;
-                if crate::theme::kit::checkbox(ui, &mut adding, "Click in the view to add points").changed() {
-                    acts.push(Act::PathAdding(adding));
-                }
-            });
         }
     }
 }

@@ -77,24 +77,6 @@ impl Ops {
 }
 
 const ASSET_EXT: [&str; 14] = ["tres", "res", "png", "jpg", "jpeg", "webp", "svg", "wav", "ogg", "mp3", "glb", "gltf", "ttf", "otf"];
-const PRESETS: [(&str, i64); 16] = [
-    ("Top left", 0),
-    ("Top right", 1),
-    ("Bottom left", 2),
-    ("Bottom right", 3),
-    ("Centre left", 4),
-    ("Centre top", 5),
-    ("Centre right", 6),
-    ("Centre bottom", 7),
-    ("Centre", 8),
-    ("Left wide", 9),
-    ("Top wide", 10),
-    ("Right wide", 11),
-    ("Bottom wide", 12),
-    ("Vertical centre wide", 13),
-    ("Horizontal centre wide", 14),
-    ("Full rect", 15),
-];
 const FLAGS: [(&str, i64, &str); 4] = [
     ("Fill", 1, "Stretch to the room it is given"),
     ("Expand", 2, "Take the spare room inside a container"),
@@ -833,7 +815,7 @@ impl Engine {
             ui.close();
         }
         if let Some(file) = node["f"].as_str().filter(|f| !f.is_empty())
-            && crate::ui::menu::item(ui, "open", "Open the original scene").on_hover_text(file).clicked()
+            && crate::ui::menu::item(ui, "open", "Open scene").on_hover_text(file).clicked()
         {
             acts.push(Act::OpenScene(file.to_string()));
             ui.close();
@@ -852,10 +834,7 @@ impl Engine {
                 acts.push(Act::Call("placeholder", json!([path, held]), Rk::Mut));
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "search", "What was changed here")
-                .on_hover_text("Values that differ from the original scene")
-                .clicked()
-            {
+            if crate::ui::menu::item(ui, "search", "See changes").on_hover_text("Values that differ from the original scene").clicked() {
                 acts.push(Act::Call("overrides", json!([path]), Rk::Overrides(path.to_string())));
                 ui.close();
             }
@@ -924,7 +903,7 @@ impl Engine {
 
     pub(super) fn layout_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, path: &str) {
         crate::ui::menu::sub(ui, "anchor", "Anchor preset", |ui| {
-            for (name, id) in PRESETS {
+            for (id, name) in super::pick_menus::anchor_presets() {
                 if crate::ui::menu::item(ui, "", &name).clicked() {
                     acts.push(Act::Call("anchors", json!([path, id]), Rk::Mut));
                     ui.close();

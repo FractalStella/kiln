@@ -14,25 +14,28 @@ pub(super) fn frame_at(share: (f32, f32), across: u32, down: u32) -> u32 {
     cell(share.1, down.max(1)) * across.max(1) + cell(share.0, across.max(1))
 }
 
-fn picture(ctx: &egui::Context, file: &Path) -> Option<egui::TextureHandle> {
+/// The picture of a file, shown at most 2048 px wide, and how many pixels the file has.
+pub(super) fn picture(ctx: &egui::Context, file: &Path) -> Option<(egui::TextureHandle, egui::Vec2)> {
     let stamp = std::fs::metadata(file).and_then(|m| m.modified()).ok()?;
     let id = egui::Id::unique(("sprite_card_picture", file));
-    if let Some((seen, texture)) = ctx.data(|d| d.get_temp::<(std::time::SystemTime, Option<egui::TextureHandle>)>(id))
+    if let Some((seen, texture)) = ctx.data(|d| d.get_temp::<(std::time::SystemTime, Option<(egui::TextureHandle, egui::Vec2)>)>(id))
         && seen == stamp
     {
         return texture;
     }
     let texture = crate::imgfmt::open(file).ok().map(|img| {
+        let pixels = egui::vec2(img.width() as f32, img.height() as f32);
         let side = ctx.input(|i| i.max_texture_side).min(2048) as u32;
         let img = if img.width().max(img.height()) > side { img.thumbnail(side, side) } else { img };
         let rgba = img.to_rgba8();
-        crate::ui::texture::upload(
+        let texture = crate::ui::texture::upload(
             ctx,
             format!("sprite_card_{}", file.display()),
             [rgba.width() as usize, rgba.height() as usize],
             &rgba,
             egui::TextureOptions::NEAREST,
-        )
+        );
+        (texture, pixels)
     });
     ctx.data_mut(|d| d.insert_temp(id, (stamp, texture.clone())));
     texture
@@ -57,7 +60,7 @@ impl Engine {
         let (across, down, frame) = (number("hframes"), number("vframes"), number("frame").unwrap_or(0).max(0) as u32);
         let set = |acts: &mut Vec<Act>, name: &str, text: String| acts.push(Act::SetProp(name.to_string(), text));
         let from = slot.rp.starts_with("res://").then(|| project.join(slot.rp.trim_start_matches("res://")));
-        let shown = from.as_deref().and_then(|f| picture(ui.ctx(), f));
+        let shown = from.as_deref().and_then(|f| picture(ui.ctx(), f)).map(|(texture, _)| texture);
         let (cols, rows) = (across.unwrap_or(1).max(1) as u32, down.unwrap_or(1).max(1) as u32);
         let open_id = egui::Id::unique("sprite_card_open");
         let mut open: bool = ui.data(|d| d.get_temp(open_id)).unwrap_or(false);

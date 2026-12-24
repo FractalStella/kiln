@@ -2,15 +2,16 @@ use eframe::egui::{
     self, Color32, CornerRadius, FontFamily, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, TextStyle, epaint::Shadow, pos2, vec2,
 };
 mod glyphs;
-#[cfg(test)]
-pub use glyphs::PANEL_OVERFLOW;
 #[allow(unused_imports)]
 use glyphs::*;
+#[cfg(test)]
+pub use glyphs::{PANEL_OVERFLOW, has_glyph};
 pub use glyphs::{
     collider_toggle, corner_badge, eye_toggle, fixed_panel, fold_mark, glyph, glyph_sized, icon_mark, lock_toggle, radio_eye, scaled,
     switch_icon,
 };
 mod icons;
+mod scene_icons;
 pub use icons::action_icon;
 mod colours;
 pub use colours::*;

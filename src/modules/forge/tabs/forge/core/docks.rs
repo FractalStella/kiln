@@ -196,9 +196,6 @@ impl Engine {
     /// Forge's docks around the scene view; the view goes in what is left. `hidden` hides them all.
     pub(super) fn docks_ui(&mut self, ui: &mut egui::Ui, hidden: bool, acts: &mut Vec<Act>) {
         let ctx = ui.ctx().clone();
-        if ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("open_states"))).is_some() {
-            self.open_tool(Bottom::States);
-        }
         adopt_new_layout(&ctx);
         self.tall_timeline(&ctx);
         for ask in std::mem::take(&mut self.xf.x.dock_asks) {

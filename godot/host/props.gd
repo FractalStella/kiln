@@ -215,20 +215,24 @@ func _api_newres(a):
 
 var audio_preview: AudioStreamPlayer
 
-func _api_audio_preview(a):
+func _hear(stream: AudioStream) -> Dictionary:
 	if audio_preview == null:
 		audio_preview = AudioStreamPlayer.new()
 		audio_preview.process_mode = Node.PROCESS_MODE_ALWAYS
 		root.add_child(audio_preview)
-	audio_preview.stop()
+	audio_preview.stream = stream
+	audio_preview.play()
+	return _ok({"length": stream.get_length()})
+
+func _api_audio_preview(a):
+	if audio_preview != null:
+		audio_preview.stop()
 	if str(a[0]) == "":
 		return _ok()
 	var stream = load(str(a[0])) if str(a[0]).begins_with("res://") else null
 	if not (stream is AudioStream):
 		return _err("Save the sound as a file first, then it can be heard here")
-	audio_preview.stream = stream
-	audio_preview.play()
-	return _ok({"length": stream.get_length()})
+	return _hear(stream)
 
 func _api_new_res_file(a):
 	if not ClassDB.class_exists(a[0]) or not ClassDB.can_instantiate(a[0]):
@@ -395,25 +399,28 @@ func _api_material_set(a):
 	return _ok()
 
 const ANCHOR_PROPS: Array = ["anchor_left", "anchor_top", "anchor_right", "anchor_bottom", "offset_left", "offset_top", "offset_right", "offset_bottom"]
+# Setting a preset writes the anchors and offsets, so these come after it both on the way back and on the way forward.
+const LAYOUT_PROPS: Array = ANCHOR_PROPS + ["anchors_preset", "layout_mode"] + ANCHOR_PROPS
 
+# What an undo step keeps of where a screen part stands: `old` holds the values before.
+func _layout_entries(n: Control, old: Dictionary) -> Array:
+	return LAYOUT_PROPS.map(func(pn): return {"k": "prop", "obj": n, "name": pn, "old": old[pn], "new": n.get(pn), "nomerge": true})
+
+# a = [path, preset, keep its size, distance from the edge]
 func _api_anchors(a):
 	var n = _node(a[0])
 	if not (n is Control):
 		return _err("Not a screen part")
 	var old: Dictionary = {}
-	for pn in ["layout_mode", "anchors_preset"] + ANCHOR_PROPS:
+	for pn in LAYOUT_PROPS:
 		old[pn] = n.get(pn)
 	# Like Godot's editor: a preset switches the part to anchors layout (1), or Godot ignores and hides the anchors.
 	if int(n.get("layout_mode")) != 1:
 		n.set("layout_mode", 1)
 	n.set("anchors_preset", int(a[1]))
-	n.set_anchors_and_offsets_preset(int(a[1]), Control.PRESET_MODE_MINSIZE, 0)
-	var entries: Array = []
-	for pn in ["layout_mode", "anchors_preset"] + ANCHOR_PROPS:
-		if n.get(pn) != old[pn]:
-			entries.append({"k": "prop", "obj": n, "name": pn, "old": old[pn], "new": n.get(pn), "nomerge": true})
-	if entries.size() > 0:
-		_record({"k": "multi", "entries": entries})
+	var keep: bool = a.size() > 2 and bool(a[2])
+	n.set_anchors_and_offsets_preset(int(a[1]), Control.PRESET_MODE_KEEP_SIZE if keep else Control.PRESET_MODE_MINSIZE, int(a[3]) if a.size() > 3 else 0)
+	_record({"k": "multi", "entries": _layout_entries(n, old)})
 	return _ok()
 
 var res_clip: Resource
