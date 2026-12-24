@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{Pos2, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
+use eframe::egui::{Pos2, Rect, Stroke, StrokeKind, vec2};
 
 /// What the pointer does on a tile layer.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Default, Debug)]

@@ -116,7 +116,7 @@ pub(super) struct Pause {
 
 pub(crate) use crate::modules::scripting::NodeDrop;
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Bottom {
     Library,
     States,
