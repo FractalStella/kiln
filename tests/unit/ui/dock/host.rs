@@ -215,7 +215,7 @@ impl Content for Lists {
             list = list.vertical_scroll_offset(LEAST);
         }
         let out = list.show(ui, |ui| ui.allocate_space(vec2(LEAST, 4.0 * size::DOCK_SIDE.default)));
-        self.offsets.push(out.state.offset.y);
+        self.offsets.push(out.state.offset().y);
     }
 }
 

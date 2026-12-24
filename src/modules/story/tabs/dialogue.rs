@@ -29,8 +29,6 @@ pub fn new(_gpu: &Gpu, _rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
 
 use crate::theme::{DANGER as RED, TEXT, TEXT_SECONDARY as DIM};
 /// Why a control of the bar is greyed.
-/// How much one press of zoom in or out changes the size.
-const ZOOM_STEP: f32 = 1.25;
 const NO_GRAPH: &str = "Make a conversation first";
 /// What is left to do in the game after an export.
 const PLUGIN: &str = "Turn on Kiln Dialogue in Forge, under Settings, Plugins";
@@ -843,7 +841,8 @@ impl DialogueTab {
                 crate::theme::End::Left => {
                     crate::theme::enabled_group(ui, open, NO_GRAPH, |ui| {
                         for (kind, ty) in ADD_ORDER.iter().enumerate() {
-                            let tip = format!("Add {}. {} It goes after the selected node", ty.label(), ty.desc());
+                            let tip =
+                                format!("Add {}. {} It goes after the selected node, or in the middle of the view", ty.label(), ty.desc());
                             let name = if fold == 0 { ty.label() } else { "" };
                             if crate::theme::icon_text_button(ui, canvas::icon(*ty), name, false, &tip).clicked() {
                                 add = Some(kind);
@@ -867,7 +866,7 @@ impl DialogueTab {
         if tidy {
             self.auto_layout();
         }
-        use crate::ui::canvas2d::Zoom;
+        use crate::ui::canvas2d::{ZOOM_STEP, Zoom};
         match zoom {
             Some(Zoom::In) => self.cv.view.zoom_to(scale * ZOOM_STEP),
             Some(Zoom::Out) => self.cv.view.zoom_to(scale / ZOOM_STEP),

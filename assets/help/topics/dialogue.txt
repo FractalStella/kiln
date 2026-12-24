@@ -3,7 +3,7 @@ Conversations, characters and the selected node's Properties are on the right; t
 
 # Editing nodes
 Click a node to edit it on the right, or double-click it to type at once. Right-click a node to see what can be done with it.
-[Top left] Add node
+[Top left] Add a node: one button for each kind
 
 # Choices
 + Choices under a line hangs them off that line.
