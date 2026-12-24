@@ -1,7 +1,9 @@
-use super::docks::{ACCESS, PERSON, default_tree};
+use super::docks::{ACCESS, PERSON, WHO, default_tree, home};
+use super::free::{busy, free_runs, is_free, per_block};
 use super::table::columns;
 use super::*;
 use crate::ui::avatar::initials;
+use crate::ui::dock::tree::{Drop, Node, Tree};
 
 fn someone(name: &str) -> Member {
     Member { name: name.into(), ..Default::default() }
@@ -54,18 +56,51 @@ fn people_saved_before_are_offered_until_they_are_in_the_team() {
 fn the_person_stands_at_the_right_and_access_below() {
     let tree = default_tree();
     assert_eq!(tree.edge(Side::Right).unwrap().names(), [PERSON]);
-    assert_eq!(tree.edge(Side::Bottom).unwrap().names(), [ACCESS]);
+    assert_eq!(tree.edge(Side::Bottom).unwrap().names(), [WHO, ACCESS]);
+}
+
+#[test]
+fn a_saved_layout_without_who_is_free_gets_it_beside_the_access_list() {
+    let mut old = Tree::default();
+    old.set_edge(Side::Right, Node::tabs(&[PERSON]), 300.0);
+    old.set_edge(Side::Bottom, Node::tabs(&[ACCESS]), 200.0);
+    let to = home(&old, WHO);
+    assert_eq!(to, Drop::beside(ACCESS, Side::Left));
+    old.move_panel(WHO, to, 200.0);
+    assert_eq!(old.edge(Side::Bottom).unwrap().names(), [WHO, ACCESS]);
 }
 
 #[test]
 fn columns_fill_the_row_and_a_narrow_one_drops_a_column() {
-    for (w, n) in [(1200.0, 4), (480.0, 3)] {
-        let c = columns(w);
+    for (w, dated, n) in [(1200.0, true, 5), (480.0, true, 4), (1200.0, false, 4), (480.0, false, 3)] {
+        let c = columns(w, dated);
         assert_eq!(c.len(), n);
         for pair in c.windows(2) {
             assert!((pair[0].0 + pair[0].1 - pair[1].0).abs() < 0.01);
         }
         assert!((c[n - 1].0 + c[n - 1].1 - w).abs() < 0.01);
+    }
+}
+
+#[test]
+fn a_day_with_a_dated_card_is_not_free() {
+    let card = |start: &str, due: &str| crate::overview::Task { start: start.into(), due: due.into(), ..Default::default() };
+    let cards = [card("2026-12-22", "2026-12-23"), card("", "2026-12-26"), card("", "")];
+    let taken = busy(&cards.iter().collect::<Vec<_>>());
+    let monday = crate::util::time::days("2026-12-21").unwrap();
+    assert!(is_free(&taken, monday) && !is_free(&taken, monday + 1) && !is_free(&taken, monday + 5));
+    assert_eq!(free_runs(&taken, monday, 7), [(0, 1), (3, 5), (6, 7)]);
+    assert_eq!(per_block(600.0), 14);
+    assert_eq!(per_block(300.0), 7);
+}
+
+#[test]
+fn the_search_finds_by_name_role_and_address() {
+    let mut t = tab(&["Ada Quill"]);
+    t.team.members[0].role = "Sound".into();
+    for (typed, shown) in [("", true), (" ada ", true), ("sou", true), ("bo", false)] {
+        t.find = typed.into();
+        assert_eq!(t.found(&t.team.members[0]), shown, "{typed}");
     }
 }
 
@@ -125,6 +160,7 @@ fn sample() -> TeamTab {
         ..Default::default()
     };
     t.work.folder = Some("harbour".into());
+    t.work.data.folder = "harbour".into();
     t.work.data.tasks = vec![
         task("Generator model and textures", "Ada Quill", 2, "2027-01-08"),
         task("Key art for the store page", "Ada Quill", 1, ""),

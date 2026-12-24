@@ -5,9 +5,6 @@ fn bars_move_and_stretch_without_turning_inside_out() {
     assert_eq!(dragged(Grab::Start, 10, 12, 9), (12, 12));
     assert_eq!(dragged(Grab::End, 10, 12, -9), (10, 10));
     assert_eq!(dragged(Grab::End, 10, 12, 4), (10, 16));
-    assert_eq!(span_of("2026-11-05", ""), span_of("", "2026-11-05"));
-    assert_eq!(span_of("2026-11-09", "2026-11-05").map(|(a, z)| z - a), Some(4));
-    assert_eq!(span_of("soon", ""), None);
 }
 #[test]
 fn dragging_a_bar_by_hand_moves_the_card() {

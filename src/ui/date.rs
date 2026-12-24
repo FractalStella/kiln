@@ -17,6 +17,33 @@ const BESIDE: f32 = 5.0 * DAY;
 /// The month always has room for the longest one, so nothing below it moves from month to month.
 const WEEKS: i64 = 6;
 
+/// The days of the week by name, from Monday, and the months in full.
+pub const WEEKDAY_NAMES: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const WEEKDAYS_FULL: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const MONTHS_FULL: [&str; 12] =
+    ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/// The day of the week of a day number, Monday being 0.
+pub fn weekday(day: i64) -> usize {
+    (day + 3).rem_euclid(7) as usize
+}
+
+/// "Thursday 24 December".
+pub fn long(day: i64) -> String {
+    let (_, m, d) = civil(day);
+    format!("{} {d} {}", WEEKDAYS_FULL[weekday(day)], MONTHS_FULL[(m as usize).clamp(1, 12) - 1])
+}
+
+/// The first and last day number something with a `start` and a `due` date runs over; one date alone is that day.
+pub fn span(start: &str, due: &str) -> Option<(i64, i64)> {
+    match (days(start), days(due)) {
+        (Some(a), Some(z)) => Some((a.min(z), a.max(z))),
+        (Some(a), None) => Some((a, a)),
+        (None, Some(z)) => Some((z, z)),
+        _ => None,
+    }
+}
+
 pub fn today() -> String {
     let (y, m, d) = crate::util::time::today();
     format!("{y:04}-{m:02}-{d:02}")

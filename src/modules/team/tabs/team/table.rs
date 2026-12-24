@@ -1,5 +1,5 @@
 //! The people as a table across the work area: who they are, what they are doing and their last commit.
-use super::{TeamTab, person::work_of};
+use super::{TeamTab, free, person::work_of};
 use crate::team::Member;
 use crate::theme::{self, size, text};
 use crate::ui::avatar;
@@ -17,11 +17,17 @@ const COUNT_W: f32 = 70.0;
 /// Under this width the table has no room for a third column of words.
 const NARROW: f32 = 560.0;
 
-/// Where each column starts and how wide it is in a row `w` wide: the person, one or two columns of words, the count.
-pub(super) fn columns(w: f32) -> Vec<(f32, f32)> {
+/// Where each column starts and how wide it is in a row `w` wide: the person, the columns of words, the count. With
+/// `dated` (a project, so there are cards) there is a Today column, and a narrow row keeps it before the last commit.
+pub(super) fn columns(w: f32, dated: bool) -> Vec<(f32, f32)> {
     let count = COUNT_W.min(w.max(0.0));
     let rest = (w - count).max(0.0);
-    let shares: &[f32] = if w < NARROW { &[0.42, 0.58] } else { &[0.3, 0.37, 0.33] };
+    let shares: &[f32] = match (dated, w < NARROW) {
+        (true, false) => &[0.27, 0.3, 0.18, 0.25],
+        (true, true) => &[0.36, 0.42, 0.22],
+        (false, false) => &[0.3, 0.37, 0.33],
+        (false, true) => &[0.42, 0.58],
+    };
     let mut at = 0.0;
     let mut out: Vec<(f32, f32)> = shares
         .iter()
@@ -36,7 +42,7 @@ pub(super) fn columns(w: f32) -> Vec<(f32, f32)> {
 }
 
 /// One line of text from `at` (its left middle), cut to `width`.
-fn line(p: &egui::Painter, at: Pos2, width: f32, words: &str, size: f32, ink: egui::Color32) {
+pub(super) fn line(p: &egui::Painter, at: Pos2, width: f32, words: &str, size: f32, ink: egui::Color32) {
     let first = words.lines().next().unwrap_or("");
     let mut job = egui::text::LayoutJob::simple_singleline(first.to_owned(), FontId::proportional(size), ink);
     job.wrap = egui::text::TextWrapping::truncate_at_width((width - size::GAP_M).max(0.0));
@@ -44,16 +50,23 @@ fn line(p: &egui::Painter, at: Pos2, width: f32, words: &str, size: f32, ink: eg
     p.galley(pos2(at.x, at.y - shown.size().y / 2.0), shown, ink);
 }
 
-/// What a row says after the person: its columns of words as (upper, lower) line, and the count.
-type Cells = ([(String, String); 2], String);
+/// One column of a row after the person.
+enum Cell {
+    /// An upper and a lower line.
+    Words(String, String),
+    /// Whether no card of theirs is dated today; None while the cards are being read.
+    Today(Option<bool>),
+}
 
 impl TeamTab {
-    fn cells(&self, m: &Member, now: i64) -> Cells {
+    /// The columns after the person in their order, and the count.
+    fn cells(&self, m: &Member, now: i64) -> (Vec<Cell>, String) {
         if self.work.folder.is_none() {
-            return ([(m.email.clone(), m.github.clone()), (m.notes.clone(), String::new())], String::new());
+            let said = vec![Cell::Words(m.email.clone(), m.github.clone()), Cell::Words(m.notes.clone(), String::new())];
+            return (said, String::new());
         }
         let (cards, commits) = work_of(&self.work.data, m);
-        let doing = cards.iter().find(|t| t.state == 2).or_else(|| cards.first()).map_or_else(Default::default, |t| {
+        let (title, due) = cards.iter().find(|t| t.state == 2).or_else(|| cards.first()).map_or_else(Default::default, |t| {
             let due = if t.due.is_empty() {
                 t.column.clone()
             } else {
@@ -61,9 +74,10 @@ impl TeamTab {
             };
             (t.title.clone(), due)
         });
-        let last = commits.first().map_or_else(Default::default, |c| (c.summary.clone(), crate::util::time::ago(c.at, now)));
+        let today = self.cards_read().then(|| free::is_free(&free::busy(&cards), free::today()));
+        let (summary, ago) = commits.first().map_or_else(Default::default, |c| (c.summary.clone(), crate::util::time::ago(c.at, now)));
         let count = crate::util::text::pl(format!("{} card(s)", cards.len()));
-        ([doing, last], count)
+        (vec![Cell::Words(title, due), Cell::Today(today), Cell::Words(summary, ago)], count)
     }
 
     pub(super) fn table(&mut self, ui: &mut egui::Ui) {
@@ -78,12 +92,14 @@ impl TeamTab {
             }
             return;
         }
-        let heads = if self.work.folder.is_some() { ["Doing now", "Last commit", "Cards"] } else { ["E-mail and GitHub", "Notes", ""] };
+        let dated = self.work.folder.is_some();
+        let heads: &[&str] = if dated { &["Doing now", "Today", "Last commit"] } else { &["E-mail and GitHub", "Notes"] };
         let (head, _) = ui.allocate_exact_size(vec2(ui.available_width(), size::ROW), Sense::hover());
-        let cols = columns(head.width() - size::INSET * 2.0);
+        let cols = columns(head.width() - size::INSET * 2.0, dated);
         let left = head.left() + size::INSET;
         let words = cols.len() - 2;
-        let titles = std::iter::once("Person").chain(heads[..words].iter().copied()).chain([heads[2]]);
+        let count_head = if dated { "Cards" } else { "" };
+        let titles = std::iter::once("Person").chain(heads.iter().copied().take(words)).chain([count_head]);
         for ((x, w), title) in cols.iter().zip(titles) {
             line(ui.painter(), pos2(left + x, head.center().y), *w, title, text::SMALL, theme::TEXT_MUTED);
         }
@@ -91,9 +107,16 @@ impl TeamTab {
         let mut chosen = None;
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
+            // The one being added always shows: the search is for those who are in the list.
+            let drafted_at = self.team.members.len();
             let rows = self.team.members.iter().chain(self.draft.as_ref()).enumerate();
+            let rows: Vec<_> = rows.filter(|(k, m)| *k == drafted_at || self.found(m)).collect();
+            if rows.is_empty() {
+                ui.add_space(size::GAP_M);
+                ui.vertical_centered(|ui| ui.label(egui::RichText::new("Nobody by that name").color(theme::TEXT_MUTED)));
+            }
             for (k, m) in rows {
-                let drafted = k == self.team.members.len();
+                let drafted = k == drafted_at;
                 let selected = if self.draft.is_some() { drafted } else { k == self.sel };
                 let name = if m.name.trim().is_empty() { "New person" } else { m.name.as_str() };
                 let at = vec2(ui.available_width(), ROW_H);
@@ -116,9 +139,20 @@ impl TeamTab {
                 line(p, pos2(text_x, up), room, name, text::BODY, theme::TEXT);
                 line(p, pos2(text_x, down), room, &under.join(", "), text::SMALL, theme::TEXT_MUTED);
                 let (said, count) = self.cells(m, now);
-                for ((x, w), (top, bottom)) in cols[1..=words].iter().zip(&said) {
-                    line(p, pos2(left + x, up), *w, top, text::BODY, theme::TEXT);
-                    line(p, pos2(left + x, down), *w, bottom, text::SMALL, theme::TEXT_MUTED);
+                for ((x, w), cell) in cols[1..=words].iter().zip(&said) {
+                    match cell {
+                        Cell::Words(top, bottom) => {
+                            line(p, pos2(left + x, up), *w, top, text::BODY, theme::TEXT);
+                            line(p, pos2(left + x, down), *w, bottom, text::SMALL, theme::TEXT_MUTED);
+                        }
+                        Cell::Today(Some(free)) => {
+                            let (ink, words) = if *free { (theme::SUCCESS, "Free today") } else { (theme::TEXT_MUTED, "Not free today") };
+                            p.circle_filled(pos2(left + x + size::GAP_S, mid), size::GAP_S, ink);
+                            let at = pos2(left + x + size::GAP_S * 2.0 + size::GAP_M, mid);
+                            line(p, at, *w - size::GAP_S * 2.0 - size::GAP_M, words, text::BODY, theme::TEXT);
+                        }
+                        Cell::Today(None) => {}
+                    }
                 }
                 let (x, w) = cols[cols.len() - 1];
                 line(p, pos2(left + x, mid), w, &count, text::BODY, theme::TEXT_SECONDARY);

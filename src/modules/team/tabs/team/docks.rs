@@ -1,21 +1,25 @@
-//! Team's panels on the shared dock host: the chosen person, and who can open the project.
+//! Team's panels on the shared dock host: the chosen person, who is free, and who can open the project.
 use super::TeamTab;
 use super::table::AVATAR_SMALL;
 use crate::team::Member;
 use crate::theme::{self, size};
 use crate::ui::dock::PanelTab;
 use crate::ui::dock::host::{Content, Host};
-use crate::ui::dock::tree::{Drop, Node, Side, Tree};
+use crate::ui::dock::tree::{Axis, Drop, Node, Side, Tree};
 use eframe::egui::{self, Align, Layout, RichText};
 
 pub(super) const PERSON: &str = "person";
+pub(super) const WHO: &str = "who";
 pub(super) const ACCESS: &str = "access";
-/// The panel under the list starts tall enough for its heading and a few people.
-const ACCESS_H: f32 = 240.0;
+/// The panels under the list start tall enough for a heading and a few people.
+const UNDER_H: f32 = 260.0;
+/// Who is free needs the width of its days; the access list the rest.
+const WHO_SHARE: f32 = 0.64;
 
-pub(super) fn panels(person: &str) -> [(&str, PanelTab<'_>); 2] {
+pub(super) fn panels(person: &str) -> [(&str, PanelTab<'_>); 3] {
     [
         (PERSON, PanelTab { glyph: "user", name: person, colour: theme::GROUP_3 }),
+        (WHO, PanelTab { glyph: "calendar", name: "Who is free", colour: theme::GROUP_3 }),
         (ACCESS, PanelTab { glyph: "git", name: "Can open the project", colour: theme::GROUP_3 }),
     ]
 }
@@ -27,13 +31,19 @@ pub(super) fn host<'a>(panels: &'a [(&'a str, PanelTab<'a>)]) -> Host<'a> {
 pub(super) fn default_tree() -> Tree {
     let mut t = Tree::default();
     t.set_edge(Side::Right, Node::tabs(&[PERSON]), size::DOCK_SIDE.default);
-    t.set_edge(Side::Bottom, Node::tabs(&[ACCESS]), ACCESS_H);
+    let under = vec![(WHO_SHARE, Node::tabs(&[WHO])), (1.0 - WHO_SHARE, Node::tabs(&[ACCESS]))];
+    t.set_edge(Side::Bottom, Node::Split { axis: Axis::Row, kids: under }, UNDER_H);
     t
 }
 
-/// Where a hidden panel comes back when the place it had is gone.
-pub(super) fn home(_: &Tree, panel: &str) -> Drop {
-    Drop::Edge(if panel == ACCESS { Side::Bottom } else { Side::Right })
+/// Where a hidden panel comes back when the place it had is gone: beside its neighbour under the list, else at its edge.
+pub(super) fn home(t: &Tree, panel: &str) -> Drop {
+    match panel {
+        PERSON => Drop::Edge(Side::Right),
+        WHO if t.docked(ACCESS) => Drop::beside(ACCESS, Side::Left),
+        ACCESS if t.docked(WHO) => Drop::beside(WHO, Side::Right),
+        _ => Drop::Edge(Side::Bottom),
+    }
 }
 
 pub(super) struct Panels<'a> {
@@ -47,6 +57,7 @@ impl Content for Panels<'_> {
         egui::Frame::NONE.inner_margin(egui::Margin::same(size::INSET as i8)).show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt(("team", panel)).show(ui, |ui| match panel {
                 PERSON => self.tab.person_page(ui),
+                WHO => self.tab.free_page(ui),
                 _ => self.tab.access_list(ui),
             });
         });
@@ -78,6 +89,7 @@ impl TeamTab {
     pub(super) fn relevant(&self, panel: &str) -> bool {
         match panel {
             PERSON => self.shown_person().is_some(),
+            WHO => self.work.folder.is_some() && !self.team.members.is_empty(),
             _ => self.slug.1.is_some() || !self.not_brought().is_empty(),
         }
     }
@@ -88,6 +100,11 @@ impl TeamTab {
     }
 
     fn access_list(&mut self, ui: &mut egui::Ui) {
+        // It shares its edge with Who is free, so it can be on screen with nothing to list.
+        if !self.relevant(ACCESS) {
+            theme::empty_note(ui, "git", "Nobody to add", "A project on GitHub lists who can open it here");
+            return;
+        }
         let mut join: Vec<Member> = Vec::new();
         if let Some(slug) = self.slug.1.clone() {
             let busy = self.fetching.is_some();

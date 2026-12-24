@@ -3,7 +3,8 @@
 src/project/team.rs (team.json in the data folder); src/modules/team/tabs/team.rs with team/{table,person,docks}.rs; who you are on this computer is also in Settings > This computer (src/modules/settings/tabs/customize/computer.rs).
 
 - The list is called People by its count ("4 people"); Add person is the only add button. A new person is a draft until something is typed.
-- The people are a table in the work area (what each is doing, last commit, open cards). The chosen person (right) and "Can open the project" (below) are panels on ui::dock::host; a panel with nothing to say takes no room.
+- The people are a table in the work area (what each is doing, Today, last commit, open cards), with "Find a person" in the bar (name, role, e-mail, GitHub). The chosen person (right), "Who is free" and "Can open the project" (below, side by side) are panels on ui::dock::host.
+- Who is free (team/free.rs): four weeks from a Monday. A day is not free when an open card of the person is dated over it (start to due; one date is that day). Kiln keeps no days off or working days, so nothing else is counted. Needs a project.
 - The list is read again whenever it changes elsewhere (Settings, Home).
 
 ## Changes from the 2026-11-29 sweeps
