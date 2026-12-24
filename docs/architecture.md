@@ -92,7 +92,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Time ago, file sizes, number text | `util::time::ago`, `util::text::size_text` (2.16) | same |
 | Pointer, pen, touchpad | `ui::pointer`, `ui::touchpad` | same |
 
-`tests/unit/ui/pieces.rs` counts what these pieces replace (own windows, stock colour pickers, keys read by hand...) per file. A count may only go down, and a new file starts at zero. The jobs in its `NEVER` list (egui's own windows, stock colour pickers, own tabs...) are done: no file gets an allowance.
+`tests/unit/ui/pieces.rs` counts what these pieces replace (own windows, stock colour pickers, keys read by hand...) per file. A count may only go down, and a new file starts at zero. The jobs in its `NEVER` list (stock colour pickers, own tabs, menu rows...) are done: no file gets an allowance.
 
 ## Kiln's Godot
 Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with stock Godot is not a goal, and games are exported with Kiln's own templates (docs/refactor.md). Where game-side code goes:

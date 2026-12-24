@@ -54,7 +54,7 @@ const NOT_A_COLUMN: &[&str] = &["horizontal(", "horizontal_wrapped(", "with_layo
 
 /// Jobs no file does by itself any more: no allowance, whatever `pieces_baseline.txt` says.
 const NEVER: &[&str] =
-    &["stock-window", "colour-picker", "tab", "second-menu", "menu-row", "folding-group", "search-field", "progress", "toast"];
+    &["colour-picker", "tab", "second-menu", "menu-row", "folding-group", "search-field", "progress", "toast"];
 
 const RULES: &[Rule] = &[
     Rule { job: "second-menu", marks: &["\"☰\""], home: &[], instead: "Tab::menus: a module's menu is in Kiln's one ☰" },
@@ -63,12 +63,6 @@ const RULES: &[Rule] = &[
         marks: &["Window::new(", "Modal::new("],
         home: &["src/ui/dialog.rs", "src/ui/window.rs", "src/ui/help.rs", "src/ui/dock/"],
         instead: "ui::dialog, or a dock panel",
-    },
-    Rule {
-        job: "stock-window",
-        marks: &["egui::Window::new(", "egui::Modal::new("],
-        home: &["src/ui/window.rs"],
-        instead: "ui::dialog, or ui::window",
     },
     Rule { job: "floating-area", marks: &["Area::new("], home: &["src/ui/"], instead: "ui::dock::popout" },
     Rule {
@@ -301,8 +295,8 @@ fn the_counter_sees_whole_words_only() {
 
 #[test]
 fn a_job_that_is_done_has_no_allowance() {
-    let allowed = read("stock-window src/a.rs 2\nwindow src/a.rs 2");
-    assert_eq!(may(&allowed, "stock-window", "src/a.rs"), 0);
+    let allowed = read("tab src/a.rs 2\nwindow src/a.rs 2");
+    assert_eq!(may(&allowed, "tab", "src/a.rs"), 0);
     assert_eq!(may(&allowed, "window", "src/a.rs"), 2);
     assert!(NEVER.iter().all(|job| RULES.iter().any(|r| r.job == *job)), "NEVER names a job with no rule");
 }

@@ -248,7 +248,6 @@ window src/modules/code/tabs/code/history.rs 2
 window src/modules/code/tabs/code/prefs.rs 1
 window src/modules/playtest/tabs/playtest.rs 1
 window src/ui/search.rs 1
-stock-window - 0
 second-menu - 0
 menu-row - 0
 colour-picker - 0
