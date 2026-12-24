@@ -907,6 +907,7 @@ fn e2e_escape_stops_the_game_and_shift_space_restores() {
     let mut h = app();
     new_game(&mut h, "2D project", "EscGame");
     station(&mut h, STAGE);
+    h.state_mut().eng.xf.x.settings.max_on_play = true;
     click(&mut h, "Play");
     until(&mut h, 30, "playing", |h| h.state().eng.playing);
     until(&mut h, 30, "frame", |h| h.state().eng.xf.x.game.tex.is_some());
@@ -919,7 +920,7 @@ fn e2e_escape_stops_the_game_and_shift_space_restores() {
             h.run_steps(2);
         }
     }
-    assert!(h.state().eng.xf.x.game.maximized, "the game view should be maximised when play starts");
+    assert!(h.state().eng.xf.x.game.maximized, "the game view fills the room when play starts, as the setting says");
     h.key_press(egui::Key::Escape);
     h.run_steps(4);
     let stopped = wait_for(&mut h, 10, |h| !h.state().eng.playing);
@@ -2015,10 +2016,14 @@ fn e2e_plugin_rows_hub_profiler_and_asset_windows_never_overlap_text() {
                     W { eng, plug: Default::default(), dir: a.clone() },
                 );
             h.run_steps(5);
-            assert!(
-                tab == super::hub::HTab::Fire || h.query_all_by_label_contains("Save changes").next().is_some(),
-                "no Hub page for {tab:?}"
-            );
+            // The pages without something to save show their own first control.
+            let shows = match tab {
+                super::hub::HTab::Kits => "Install / update selected",
+                super::hub::HTab::Project => "Always loaded",
+                super::hub::HTab::Fire => "Export the game",
+                _ => "Save changes",
+            };
+            assert!(h.query_all_by_label_contains(shows).next().is_some(), "no Hub page for {tab:?}");
             let bad = theme::text_overlaps(h.output());
             assert!(bad.is_empty(), "Hub tab {tab:?}, width {width}: {bad:?}");
         }
@@ -4975,6 +4980,7 @@ fn e2e_a_sub_resource_can_be_read_and_changed_in_place() {
     h.state_mut().eng.select(".".to_string());
     until(&mut h, 30, "the material is listed", |h| h.state().eng.props.iter().any(|p| p.n == "material"));
     wait_frames(&mut h, 1);
+    click(&mut h, "Material");
     click(&mut h, "Show CanvasItemMaterial");
     until(&mut h, 30, "the values show under the row", |h| {
         has(h, "Hide CanvasItemMaterial") && labels(h).iter().any(|l| l.to_lowercase().contains("light mode"))
