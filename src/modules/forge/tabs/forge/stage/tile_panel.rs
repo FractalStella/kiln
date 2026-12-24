@@ -47,6 +47,10 @@ impl Engine {
             return;
         }
         let info: Value = self.xf.tinfo.clone();
+        if info.is_null() {
+            ui.spinner();
+            return;
+        }
         if info["has_set"].as_bool() != Some(true) {
             self.first_tile_set(ui, acts);
             return;

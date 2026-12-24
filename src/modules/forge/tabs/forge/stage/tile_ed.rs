@@ -44,6 +44,8 @@ pub struct Tiles {
     pub chosen: Option<(i64, i64)>,
     pub points: Vec<(f32, f32)>,
     pub started: bool,
+    /// The tile layer all this was picked for.
+    pub layer: String,
 }
 
 #[derive(Default)]
@@ -76,6 +78,16 @@ impl Engine {
             Some(at) => json!([self.sel, source, [at.0, at.1]]),
             None => json!([self.sel, source]),
         }
+    }
+
+    /// Another tile layer is selected: it has tiles of its own, so nothing picked for the last one is placed on it.
+    pub(super) fn tile_layer_sync(&mut self) {
+        if self.xf.x.tiles.layer == self.sel || !super::kinds::is_a(&self.sel_class(), "TileMapLayer") {
+            return;
+        }
+        let (tool, setup) = (self.xf.x.tiles.tool, self.xf.x.tiles.setup);
+        self.xf.x.tiles = Tiles { tool, setup, layer: self.sel.clone(), source: -1, scene_tile: -1, ..Default::default() };
+        (self.xf.tsel, self.xf.tinfo) = ((0, 0), Value::Null);
     }
 
     /// Whether a click or drag in the view goes to the tile tool.

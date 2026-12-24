@@ -212,6 +212,7 @@ call("anim_keys_move", ["Player", "walk", [[0, 0], [0, 1]], 0.25, False]); an = 
 call("undo"); an = call("anims", ["Player"])["anims"][0]; check("a move of several keys is one undo step", an["tracks"][0]["k"] == [0.0, 1.5])
 call("anim_keys_move", ["Player", "walk", [[0, 0]], 0.5, True]); an = call("anims", ["Player"])["anims"][0]; check("a key can be copied", an["tracks"][0]["k"] == [0.0, 0.5, 1.5]); call("undo")
 call("anim_insert", ["Player", "walk", [0], 1.0, ""]); an = call("anims", ["Player"])["anims"][0]; check("a key takes the node's value", len(an["tracks"][0]["k"]) == 3); call("undo")
+call("anim_key", ["Player", "walk", "Thing", "rotation", 0.0]); call("anim_key", ["Player", "walk", "Thing", "scale", 0.0]); call("anim_track", ["Player", "walk", 2, "move", 0]); an = call("anims", ["Player"])["anims"][0]; check("a track moves to another's place", [t["p"].split(":")[1] for t in an["tracks"]] == ["scale", "position", "rotation"]); call("undo"); call("undo"); call("undo")
 # ---- running game: pick, edit, undo and the second frame for the Game view
 def game_header():
     f = open(S + "/shm.bin.game", "rb"); mg, w, h, seq = struct.unpack("<IIII", f.read(16)); return w, h, seq

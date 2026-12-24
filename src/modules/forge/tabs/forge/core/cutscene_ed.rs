@@ -399,10 +399,11 @@ impl CutsceneEditor {
             let track = &self.tracks()[*row];
             let ink = colour(track["type"].as_str().unwrap_or(""));
             ui.painter().circle_filled(*at, MARK_R, ink);
-            // How long each line shows.
+            // How long each line shows, along the foot of the row: clear of the keys.
+            let foot = at.y + size::ROW / 2.0;
             for (time, hold) in key_times(track).filter_map(|(time, hold)| Some((time, hold?))) {
-                let bar = Rect::from_x_y_ranges(out.axis.x(time)..=out.axis.x(time + hold), at.y - MARK_R..=at.y + MARK_R);
-                ui.painter_at(out.lanes).rect_filled(bar, theme::SPACE_XS, theme::a(ink, 90));
+                let bar = Rect::from_x_y_ranges(out.axis.x(time)..=out.axis.x(time + hold), foot - theme::SPACE_XS..=foot);
+                ui.painter_at(out.lanes).rect_filled(bar, 0.0, theme::a(ink, 90));
             }
         }
         for act in out.acts {

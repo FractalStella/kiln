@@ -111,3 +111,37 @@ fn a_node_without_tracks_is_keyed_by_the_tool_in_hand() {
     engine.set_key(&clip, &mut acts);
     assert_eq!(calls(&acts), vec![("anim_key", &json!(["Moves", "walk", "Body", "rotation", 0.0f32]))]);
 }
+
+#[test]
+fn an_undo_that_changes_the_tracks_lets_go_of_the_keys() {
+    let mut engine = engine();
+    let all = engine.anims.clone();
+    let mut fewer = all.clone();
+    fewer[0]["tracks"].as_array_mut().unwrap().remove(0);
+    engine.xf.x.dope.picked.insert(KeyId { track: 2, ms: 500 });
+    engine.anims_came(all.clone());
+    assert_eq!(engine.xf.x.dope.picked.len(), 1, "the same tracks came again");
+    engine.anims_came(fewer);
+    engine.xf.x.dope.picked.insert(KeyId { track: 0, ms: 200 });
+    engine.anims_came(all);
+    assert!(engine.xf.x.dope.picked.is_empty(), "the first track is another one now");
+}
+
+#[test]
+fn a_track_moves_past_the_tracks_of_other_nodes() {
+    let clip = engine().anim_clip().unwrap();
+    assert_eq!(clip.beside(0), (None, Some(2)));
+    assert_eq!(clip.beside(2), (Some(0), None));
+    assert_eq!(clip.beside(1), (None, None));
+}
+
+#[test]
+fn a_new_animation_stays_shown_until_the_list_has_it() {
+    let mut engine = engine();
+    (engine.anim_cur, engine.xf.x.dope.awaited) = ("run".into(), true);
+    engine.anim_sync(&mut vec![]);
+    assert_eq!(engine.anim_cur, "run");
+    engine.anims_came(engine.anims.clone());
+    engine.anim_sync(&mut vec![]);
+    assert_eq!(engine.anim_cur, "walk", "the engine did not make it");
+}

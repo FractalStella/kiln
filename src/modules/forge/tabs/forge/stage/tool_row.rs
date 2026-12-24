@@ -253,15 +253,11 @@ impl Engine {
 
     /// One tool of the selection: a button of the row, or with `listed` a row of the menu they fold into.
     fn extra_tool(&mut self, ui: &mut egui::Ui, extra: Extra, listed: bool, acts: &mut Vec<Act>) {
-        if extra == Extra::Tiles {
-            self.tile_tools(ui, listed);
-            return;
-        }
         let targets = self.arrange_targets();
         let sel = self.sel.clone();
         let through = self.through();
         let (icon, name, tip) = match extra {
-            Extra::Tiles => return,
+            Extra::Tiles => return self.tile_tools(ui, listed),
             Extra::Layout => ("anchor", "Layout", "Where this node sticks to its parent and how it grows".to_string()),
             Extra::Collider => ("collider", "Add collider", "Make a collision shape from this mesh".to_string()),
             Extra::MeshOutline => ("inset", "Outline mesh", "A slightly bigger copy next to this mesh: an outline look".to_string()),

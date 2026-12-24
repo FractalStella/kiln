@@ -117,10 +117,15 @@ func _api_anim_track(a):
 		an.track_set_interpolation_type(index, int(a[4]))
 	elif action == "update":
 		an.value_track_set_update_mode(index, int(a[4]))
-	elif action == "up" and index > 0:
-		an.track_move_up(index)
-	elif action == "down" and index + 1 < an.get_track_count():
-		an.track_move_down(index)
+	elif action == "move":
+		var to := clampi(int(a[4]), 0, an.get_track_count() - 1)
+		# In Godot "up" is towards the end of the list.
+		while index > to:
+			an.track_move_down(index)
+			index -= 1
+		while index < to:
+			an.track_move_up(index)
+			index += 1
 	_record_anim(an, before)
 	return _ok()
 

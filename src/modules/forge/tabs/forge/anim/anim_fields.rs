@@ -30,8 +30,7 @@ impl Engine {
         }
         let same = picked.iter().filter_map(|id| clip.key(*id)).all(|key| (key.ease - first.ease).abs() < 0.01);
         let named = EASES.iter().find(|ease| same && (ease.1 - first.ease).abs() < 0.01).map(|ease| ease.0);
-        // Only values that move to the next key's have an easing.
-        if picked.iter().any(|id| !clip.tracks[id.track].asks() && clip.tracks[id.track].kind != kind::BEZIER) {
+        if clip.eases(&self.xf.x.dope.picked) {
             theme::kit::prop_row(ui, "Easing", "How the value goes from this key to the next", |ui| {
                 let now = named.unwrap_or(if same { "Custom" } else { "Mixed" });
                 let list = theme::kit::ComboBox::from_id_salt("anim_key_ease").width(ui.available_width()).truncate().selected_text(now);
@@ -103,14 +102,16 @@ impl Engine {
 
     /// The menu of a right click on a key.
     pub(super) fn keys_menu(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, clip: &Clip) {
-        crate::ui::menu::sub(ui, "curve", "Easing", |ui| {
-            for (label, ease) in EASES {
-                if crate::ui::menu::item(ui, "", label).clicked() {
-                    self.ease_keys(clip, ease, acts);
-                    ui.close();
+        if clip.eases(&self.xf.x.dope.picked) {
+            crate::ui::menu::sub(ui, "curve", "Easing", |ui| {
+                for (label, ease) in EASES {
+                    if crate::ui::menu::item(ui, "", label).clicked() {
+                        self.ease_keys(clip, ease, acts);
+                        ui.close();
+                    }
                 }
-            }
-        });
+            });
+        }
         if crate::ui::menu::item(ui, "duplicate", "Duplicate").clicked() {
             self.copy_keys(clip, acts);
         }

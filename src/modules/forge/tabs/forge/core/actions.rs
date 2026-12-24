@@ -65,7 +65,10 @@ impl Engine {
                 }
             }
         }
-        let open: Vec<Bottom> = [Bottom::Tiles, Bottom::Frames, Bottom::Audio].into_iter().filter(|tool| self.tool_open(*tool)).collect();
+        self.tile_layer_sync();
+        // Painting needs the layer's tiles also while their tab is shut.
+        let read = |tool: &Bottom| self.tool_open(*tool) || (*tool == Bottom::Tiles && self.painting_tiles());
+        let open: Vec<Bottom> = [Bottom::Tiles, Bottom::Frames, Bottom::Audio].into_iter().filter(read).collect();
         let panel_for: Option<(Vec<Bottom>, String)> = Some((open.clone(), self.sel.clone()));
         if !open.is_empty()
             && self.scene.is_some()

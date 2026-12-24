@@ -64,7 +64,8 @@ impl Engine {
             self.anim_reload(acts);
         }
         let names: Vec<&str> = self.anims.as_array().into_iter().flatten().filter_map(|x| x["n"].as_str()).collect();
-        if !names.contains(&self.anim_cur.as_str())
+        if !self.xf.x.dope.awaited
+            && !names.contains(&self.anim_cur.as_str())
             && let Some(first) = names.iter().find(|n| **n != "RESET").or(names.first()).map(|n| n.to_string())
         {
             self.anim_pick(&first);
@@ -114,6 +115,7 @@ impl Engine {
 
     fn anim_new(&mut self, acts: &mut Vec<Act>, name: &str) {
         self.anim_pick(name);
+        self.xf.x.dope.awaited = true;
         acts.push(Act::Call("anim_new", json!([self.anim_for, name, NEW_LENGTH]), Rk::Quiet));
         self.anim_reload(acts);
     }
@@ -137,7 +139,7 @@ impl Engine {
             self.anim_begin(acts, &player, start);
         }
         let shown = self.animator_in_view().is_some_and(|player| player == self.anim_for);
-        if shown && self.anims.is_null() {
+        if shown && (self.anims.is_null() || self.xf.x.dope.awaited) {
             ui.horizontal_wrapped(|ui| {
                 ui.spinner();
                 ui.label(RichText::new("Reading animations…").color(theme::TEXT_SECONDARY));
@@ -281,6 +283,7 @@ impl Engine {
             if next == short {
                 return;
             }
+            self.xf.x.dope.awaited = true;
             self.anim_cur = if library.is_empty() { next.to_string() } else { format!("{library}/{next}") };
             acts.push(Act::Call("anim_library", json!([self.anim_for, "rename", library, short, next]), Rk::Toast));
             self.anim_reload(acts);

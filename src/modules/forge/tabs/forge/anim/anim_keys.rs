@@ -449,7 +449,10 @@ impl Engine {
             if looped != (draft.ending != ending::ONCE) {
                 draft.ending = if looped { ending::LOOP } else { ending::ONCE };
             }
-            draft.fps = draft.fps.round().max(1.0);
+            // A step that is no whole number of frames stays as it is until the field is used.
+            if draft.fps != fps {
+                draft.fps = draft.fps.round().max(1.0);
+            }
             self.xf.x.dope.draft = Some(Draft { sent: false, ..draft });
         }
         if moved.done {

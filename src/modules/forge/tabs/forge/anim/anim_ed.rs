@@ -52,8 +52,8 @@ pub(super) enum TrackChange {
     Blending(usize),
     /// Which of `UPDATES`.
     Update(usize),
-    Up,
-    Down,
+    /// To the place of another track.
+    Move(usize),
     Remove,
 }
 
@@ -87,12 +87,11 @@ impl Engine {
             TrackChange::On(on) => ("enabled", json!(on)),
             TrackChange::Blending(how) => ("interp", json!(how)),
             TrackChange::Update(how) => ("update", json!(how)),
-            TrackChange::Up => ("up", Value::Null),
-            TrackChange::Down => ("down", Value::Null),
+            TrackChange::Move(to) => ("move", json!(to)),
             TrackChange::Remove => ("remove", Value::Null),
         };
         acts.push(Act::Call("anim_track", json!([self.anim_for, animation, index, action, value]), Rk::Quiet));
-        if matches!(change, TrackChange::Up | TrackChange::Down | TrackChange::Remove) {
+        if matches!(change, TrackChange::Move(_) | TrackChange::Remove) {
             self.xf.x.dope.let_go();
         }
         self.anim_reload(acts);
@@ -120,12 +119,15 @@ impl Engine {
                 }
             });
         }
-        for (label, icon, action) in
-            [("Move up", "up", TrackChange::Up), ("Move down", "down", TrackChange::Down), ("Remove track", "delete", TrackChange::Remove)]
-        {
-            if menu::item(ui, icon, label).clicked() {
-                change = Some(action);
+        let (above, below) = clip.beside(index);
+        for (label, icon, to) in [("Move up", "up", above), ("Move down", "down", below)] {
+            let row = |ui: &mut egui::Ui| menu::item(ui, icon, label).clicked();
+            if theme::enabled_group(ui, to.is_some(), "No other track of this node there", row).inner {
+                change = to.map(TrackChange::Move);
             }
+        }
+        if menu::item(ui, "delete", "Remove track").clicked() {
+            change = Some(TrackChange::Remove);
         }
         if let Some(change) = change {
             self.track_change(acts, &clip.name, index, change);

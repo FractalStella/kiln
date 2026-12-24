@@ -153,6 +153,24 @@ pub struct Clip {
 }
 
 impl Clip {
+    /// Whether the tracks both have are the same ones, so a track's place still means that track.
+    fn continues(&self, before: &Clip) -> bool {
+        let same = |(now, was): (&Track, &Track)| now.path == was.path && now.kind == was.kind;
+        self.tracks.iter().zip(&before.tracks).all(same)
+    }
+
+    /// The places of the tracks of the same node before and after the one at `index`, whatever stands between them.
+    pub fn beside(&self, index: usize) -> (Option<usize>, Option<usize>) {
+        let same = |at: &usize| self.tracks[*at].node() == self.tracks[index].node();
+        ((0..index).rev().find(same), (index + 1..self.tracks.len()).find(same))
+    }
+
+    /// Whether any of `keys` has an easing: only a value that moves to the next key's does, and a bezier track has handles.
+    pub fn eases(&self, keys: &BTreeSet<KeyId>) -> bool {
+        let eases = |track: &Track| !track.asks() && track.kind != kind::BEZIER;
+        keys.iter().any(|id| self.tracks.get(id.track).is_some_and(eases))
+    }
+
     pub fn read(animation: &Value) -> Clip {
         let step = animation["step"].as_f64().unwrap_or(0.0) as f32;
         Clip {
@@ -353,6 +371,8 @@ pub struct Dope {
     /// The animation being renamed, and its new name.
     pub renaming: Option<(String, String)>,
     pub clicked: Clicked,
+    /// The animation shown was just made or renamed, and the engine's list does not have it yet.
+    pub awaited: bool,
 }
 
 impl Default for Dope {
@@ -375,6 +395,7 @@ impl Default for Dope {
             asking: None,
             renaming: None,
             clicked: Clicked::Nothing,
+            awaited: false,
         }
     }
 }
@@ -388,6 +409,13 @@ impl Dope {
 
     /// The engine sent the animation again, as `clip`: what was sent is in it, and keys that are gone are not selected.
     pub fn settle(&mut self, before: Option<&Clip>, clip: Option<&Clip>) {
+        self.awaited = false;
+        // Keys and tracks are known by their place, so an undo that moved or removed a track lets go of them. New tracks come last.
+        if let (Some(before), Some(clip)) = (before, clip)
+            && !clip.continues(before)
+        {
+            self.let_go();
+        }
         if let Some(moving) = self.moving.filter(|moving| moving.sent) {
             if let Some(before) = before {
                 self.picked = before.after(&self.picked, moving.by);
