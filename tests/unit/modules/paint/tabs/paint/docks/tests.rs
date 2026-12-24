@@ -2,7 +2,7 @@ use super::*;
 
 /// The pop-outs and Filter are left out: a tool bar button or an open filter shows them.
 fn all_panels() -> Vec<String> {
-    let popouts = [drops::BRUSH, drops::GRADIENT, drops::SYMMETRY, adjust_panel::PANEL];
+    let popouts = [drops::BRUSH, drops::SYMMETRY, adjust_panel::PANEL];
     let mut v: Vec<String> = PANELS.iter().map(|p| p.0.to_string()).filter(|p| !popouts.contains(&p.as_str())).collect();
     v.sort();
     v
@@ -29,9 +29,10 @@ fn families_cover_every_panel_once() {
 fn the_default_is_the_mockup() {
     let t = default_tree();
     assert!(t.edge(Side::Left).is_none());
-    assert_eq!(t.edge(Side::Right).unwrap().names(), ["colour", "brushes", "layers", "history", "fill", "effects"]);
+    let right = ["colour", "palettes", "gradient", "brushes", "layers", "history", "navigator", "fill", "effects"];
+    assert_eq!(t.edge(Side::Right).unwrap().names(), right);
     assert!(t.floats.is_empty());
-    assert_eq!(t.hidden, ["preview", "navigator", "timelapse", "quick", "frames"]);
+    assert_eq!(t.hidden, ["preview", "timelapse", "quick", "frames"]);
 }
 
 #[test]
@@ -61,6 +62,53 @@ fn a_hidden_family_comes_back_on_the_right() {
     let mut t = presets().into_iter().find(|w| w.name == "Review").unwrap().layout;
     bring_back(&mut t, "colour");
     assert!(t.edge(Side::Right).unwrap().names().contains(&"colour".to_string()));
+}
+
+/// The default layout as an older Kiln kept it: no Palettes or Gradients, the Navigator hidden with the preview.
+fn old_tree() -> Tree {
+    let mut t = default_tree();
+    for p in ["palettes", "gradient", "navigator"] {
+        t.take(p);
+    }
+    t.hidden.push("navigator".into());
+    t
+}
+
+fn tabs_of(t: &mut Tree, panel: &str) -> Vec<String> {
+    let Some(Node::Tabs { tabs, .. }) = t.group_mut(panel) else { panic!("{panel} is not docked") };
+    tabs.clone()
+}
+
+#[test]
+fn an_old_layout_gets_the_new_tabs_once() {
+    let mut t = old_tree();
+    assert!(settle_new_panels(&mut t));
+    assert_eq!(tabs_of(&mut t, "colour"), ["colour", "palettes", "gradient"]);
+    assert_eq!(tabs_of(&mut t, "layers"), ["layers", "history", "navigator", "fill", "effects"]);
+    assert_eq!(t.fronts(), default_tree().fronts(), "the tabs in front stay in front");
+    assert!(!settle_new_panels(&mut t));
+    // Hidden or moved by the user afterwards, they stay so.
+    t.hide("navigator");
+    assert!(!settle_new_panels(&mut t));
+    assert!(!t.shown("navigator"));
+}
+
+#[test]
+fn an_old_layout_with_colour_hidden_hides_the_new_tabs_with_it() {
+    let mut t = old_tree();
+    t.hide("colour");
+    assert!(settle_new_panels(&mut t));
+    assert!(!t.shown("palettes") && !t.shown("gradient"));
+    assert!(t.hidden.iter().any(|p| p == "palettes") && t.hidden.iter().any(|p| p == "gradient"));
+}
+
+#[test]
+fn a_gradient_pinned_in_an_old_layout_stays_where_it_is() {
+    let mut t = old_tree();
+    t.put("gradient", crate::ui::dock::tree::Drop::Float([1.0, 2.0, 200.0, 200.0]), crate::theme::size::DOCK_TOOLS.default);
+    assert!(settle_new_panels(&mut t));
+    assert_eq!(t.floats.len(), 1);
+    assert_eq!(tabs_of(&mut t, "colour"), ["colour", "palettes"]);
 }
 
 #[test]

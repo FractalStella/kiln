@@ -34,8 +34,6 @@ const UNDER_WHEEL: [f32; 3] =
 const RING_INSET: f32 = size::SELECTED_EDGE + BORDER_WIDTH;
 /// The wheel-shape button's mark: a little heavier than a border so the small shape reads.
 const SHAPE_MARK: f32 = 1.5;
-/// The palette's Add and More, one above the other.
-const PALETTE_TOOLS_H: f32 = size::ICON_BUTTON + size::TOOL_BUTTON_H;
 /// The second swatch swaps it with the brush colour, as X does.
 const SECOND_COLOUR_TIP: &str = "Second colour (right mouse). Click to swap it with the brush colour (X)";
 
@@ -77,7 +75,7 @@ impl Paint {
             let around = egui::Margin { bottom: 0, ..egui::Margin::same(size::INSET as i8) };
             egui::Frame::NONE.inner_margin(around).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                self.colour_panel(ui, height, doc.as_deref_mut());
+                self.colour_panel(ui, height);
                 self.palette_rows(ui, doc);
                 self.sliders_section(ui);
             });
@@ -110,9 +108,9 @@ impl Paint {
         }
     }
 
-    /// The wheel in the middle, with the two colours, transparent, the wheel shape and the palette's Add and More in its
-    /// four corners, and under it the values and the hex.
-    fn colour_panel(&mut self, ui: &mut egui::Ui, height: f32, mut doc: Option<&mut Doc>) {
+    /// The wheel in the middle, with the two colours, transparent and the wheel shape in its corners, and under it the
+    /// values and the hex.
+    fn colour_panel(&mut self, ui: &mut egui::Ui, height: f32) {
         // The colour changed elsewhere (picker, palette, tool column): follow it, keeping the hue when it is a grey.
         wheel::follow(&mut self.col.wheel_hsv, self.col.c1);
         let side = wheel_size(ui.available_width(), height);
@@ -137,9 +135,6 @@ impl Paint {
         });
         part(corner(egui::Align2::LEFT_BOTTOM, Vec2::splat(CORNER)), "clear", &mut |ui| self.clear_button(ui));
         part(corner(egui::Align2::RIGHT_TOP, Vec2::splat(CORNER)), "shape", &mut |ui| self.wheel_shape(ui));
-        part(corner(egui::Align2::RIGHT_BOTTOM, vec2(size::TOOL_BUTTON, PALETTE_TOOLS_H)), "palette", &mut |ui| {
-            ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| self.palette_tools(ui, doc.as_deref_mut()));
-        });
         ui.add_space(size::GAP_M);
         let typed = colour::values(ui, &mut self.col.wheel_hsv, false);
         if turned || typed.is_some() {

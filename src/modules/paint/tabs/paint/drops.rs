@@ -89,11 +89,18 @@ impl panel::Host for BrushHost<'_> {
 impl Paint {
     /// Wires a tool bar button to the drop-down `panel`: a click opens it under the button, a second click closes it.
     pub(super) fn drop_button(&mut self, r: &egui::Response, panel: &str) {
-        popout(&docks::host(&r.ctx), panel).button(r, docks::default_tree);
+        let host = docks::host(&r.ctx);
+        // Gradients has a tab beside Colour: its button brings that to the front and never shuts it.
+        if panel == GRADIENT {
+            popout(&host, panel).home_button(r, docks::default_tree);
+        } else {
+            popout(&host, panel).button(r, docks::default_tree);
+        }
     }
 
     pub(super) fn drop_open(&self, ctx: &egui::Context, panel: &str) -> bool {
-        popout(&docks::host(ctx), panel).is_open(ctx, docks::default_tree)
+        let host = docks::host(ctx);
+        if panel == GRADIENT { popout(&host, panel).in_view_now(ctx) } else { popout(&host, panel).is_open(ctx, docks::default_tree) }
     }
 
     /// The open drop-down, drawn after the tool bar.
