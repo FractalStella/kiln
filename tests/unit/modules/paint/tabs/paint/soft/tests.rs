@@ -135,7 +135,7 @@ fn a_textured_library_brush_paints_in_paint() {
     let mut s = stroke(&brush, (8.0, 32.0), [0, 0, 0], false, false);
     s.dab(&mut b, (8.0, 32.0), 1.0, None);
     s.move_to(&mut b, (56.0, 32.0), 1.0, None, false);
-    s.0.finish(&mut b, None);
+    s.finish(&mut b, None);
     assert!(alphas(&b).iter().any(|a| *a > 0), "drew nothing");
 }
 
@@ -204,7 +204,7 @@ fn the_paint_brush_covers_at_full_opacity_and_mixes_at_light_pressure() {
         let mut s = stroke(&brush, (10.0, 32.0), [0, 0, 255], false, false);
         s.dab(&mut b, (10.0, 32.0), pressure, None);
         s.move_to(&mut b, (86.0, 32.0), pressure, None, false);
-        s.0.finish(&mut b, None);
+        s.finish(&mut b, None);
         b.get(48, 32)
     };
     for p in [0.4, 0.6, 1.0] {
@@ -271,7 +271,7 @@ fn paint_frame_speed() {
                 worst = worst.max(all);
             }
             let t = std::time::Instant::now();
-            s.0.finish(&mut buf, None);
+            s.finish(&mut buf, None);
             buf.end();
             println!(
                 "{brush:>12} {size:>4}px {case:>18}: stroke {:>6.2} ms/frame, compose {:>6.2} ms/frame, worst frame {worst:>6.1} ms, pen-up {:>5.1} ms",
