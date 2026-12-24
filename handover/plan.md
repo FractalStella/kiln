@@ -42,6 +42,7 @@ These are yours to make. I will ask them one at a time as cards, with pictures f
 19. **Merging (23 December, updated):** you chose that finished redesign pieces (this plan, and the fix for the five engine tests) may merge into release together as a batch, with one test run for all of them, without asking. The same checks apply: it compiles, the Linux and Windows tests pass, and each piece is code reviewed. Every test must pass: the exception for the five known engine test failures ended when PR 281 merged. No build is published.
 20. **Gizmo colours (4.10):** on 23 December you chose to hold pull request 326 until the next beta. It is merged just before that beta, and both engines ship with it.
 21. **Home (3.5):** on 23 December you chose to keep typing-to-search and let the other listed things go.
+22. **Tests (24 December):** you chose that after the Forge layout batch (pull request 342) the full tests run once, at the very end of the redesign. Until then a piece merges into release once it compiles and has had its code review, with no test runs per piece or per batch. Pieces merged untested are listed in `handover/status.md` (branch `claude/project-thread-9p2t9z`). The final full run (Linux, Windows and Forge) is task 9.4, before any beta. This replaces every earlier line about tests passing before a merge.
 
 ### Repeated controls to remove
 
@@ -92,11 +93,11 @@ You accepted these as the look of Kiln. They are in ui-audit/choices/modules-v3/
 - **Model:** the one named on the task. Reviews run on Sonnet. Never max effort.
 - **Size:** small is a few files, medium is one area, large is the most one thread should take. A large task may be split into two pull requests.
 - **Start:** a fresh thread with the task's text, its findings and the before shots. It looks for an existing piece before writing one.
-- **Finish:** draft pull request to release, checks and tests on GitHub, code review. Pictures and the design review happen once at the end of each phase, not on every task (chosen 22 December). Once the checks and tests pass and the code reviewer is happy, it merges into release without asking you, in batches. You see the results in batches. Repeated controls go without asking, and each one is listed. Closing old drafts still needs your yes, and so does publishing a build.
+- **Finish:** draft pull request to release, compile on GitHub, code review. No test runs until 9.4 (choice 22). Pictures and the design review happen once at the end of each phase, not on every task (chosen 22 December). Once the checks and tests pass and the code reviewer is happy, it merges into release without asking you, in batches. You see the results in batches. Repeated controls go without asking, and each one is listed. Closing old drafts still needs your yes, and so does publishing a build.
 
 A task is done only when all of this is true:
 
-- **Its own check passes,** as written under the task.
+- **Its own check passes,** as written under the task. Its tests are written now and run at the end (9.4).
 - **Nothing resizes itself.** Every window, popup and panel it touches is in the test from 1.1: untouched for 120 frames, hovered, on each page and with a long message, the size stays the same.
 - **It fits** at 1024 x 700 and at 1600 x 900, with nothing cut.
 - **No feature is lost.** The pull request lists what moved and where to.
@@ -1190,6 +1191,14 @@ You asked that no screenshots are kept after the redesign. Delete every screensh
 - **Also:** delete the temporary handover branch `claude/project-thread-9p2t9z` in the kiln repository (it never merges).
 - **Done when:** No screenshot of the redesign is left in any of those places.
 
+
+### 9.4 Full test run
+
+*Sonnet · medium · after every other task, before any beta*
+
+Run the full tests once on GitHub, Linux, Windows and Forge, over everything merged untested (listed in the handover's status.md), and fix what fails. A Forge run may need a stored engine: ask before any engine build.
+
+- **Done when:** All tests pass on release.
 
 ## Check in the running app first
 

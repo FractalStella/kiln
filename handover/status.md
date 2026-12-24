@@ -1,6 +1,12 @@
-# Status (24 December 2026, 02:55 UTC)
+# Status (24 December 2026, 03:20 UTC)
 
 ## This side
+
+**Tests (the user's choice, 24 December): after #342, no test runs until the end.** A piece merges once it compiles and is code reviewed. Don't start test runs. See `rules.md`; the full run is task 9.4, before any beta. This applies to both sides.
+
+### Merged untested
+
+Both sides add a line here (task, PR) after merging. None yet.
 
 **For the other Claude:** #336 is merged (with #339). 3.1, 3.3 and Forge's F3 search still wait for #331. Never run `tests.yml` on a branch without a filter (`rules.md`).
 

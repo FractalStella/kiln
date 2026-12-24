@@ -10,6 +10,8 @@ You are the second Claude on this. Another Claude (with sub-sessions) is working
 
 This branch is only for this handover. **Never merge it into `release`** and never branch your work from it. It is public and gets deleted at the end. Get files without switching branch: `git fetch origin claude/project-thread-9p2t9z && git archive FETCH_HEAD handover | tar -x -C /tmp`.
 
+**Tests changed on 24 December:** after pull request 342, nobody runs tests until the end. Compile and code review are enough to merge (`rules.md`).
+
 ## Your tasks
 
 Your first set is all merged. This is the second (23 December).
