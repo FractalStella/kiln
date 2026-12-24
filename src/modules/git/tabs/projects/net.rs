@@ -75,6 +75,10 @@ pub fn save(c: &Cfg) {
     }
 }
 
+/// What both clone forms show in the address field, and say about one `clone_ok` refuses.
+pub const CLONE_HINT: &str = "https://github.com/someone/their-game";
+pub const CLONE_RULE: &str = "Use an address that starts with https://, ssh:// or git@";
+
 pub fn clone_ok(url: &str) -> bool {
     (url.starts_with("https://") || url.starts_with("ssh://") || url.starts_with("git@")) && !url.contains(char::is_whitespace)
 }

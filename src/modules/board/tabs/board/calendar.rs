@@ -47,6 +47,7 @@ impl Board {
         }
         let gap = size::GAP_S;
         let mut order = vec![];
+        crate::theme::bars_beside(ui);
         egui::ScrollArea::both().id_salt(("board_cal", pane, b)).auto_shrink([false, false]).show(ui, |ui| {
             let room = ui.available_size();
             let day = vec2(

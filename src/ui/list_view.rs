@@ -163,6 +163,30 @@ pub fn ground(p: &egui::Painter, mode: ListMode, rect: Rect, state: theme::look:
     }
 }
 
+/// A picture tile: the picture over its whole name, which wraps to a second line instead of being cut.
+pub const PICTURE_TILE: egui::Vec2 = vec2(104.0, 122.0);
+const PICTURE_H: f32 = 88.0;
+
+/// One picture tile. `picture` is None while it is still being drawn. Click to choose; it also reports drags.
+pub fn picture_tile(ui: &mut egui::Ui, name: &str, picture: Option<&egui::TextureHandle>, selected: bool) -> egui::Response {
+    let (rect, resp) = theme::kit::hand_drawn_selected(ui, PICTURE_TILE, egui::Sense::click_and_drag(), name, selected);
+    let p = ui.painter();
+    theme::look::tile(p, rect, theme::look::State::of(&resp, selected), theme::CONTROL);
+    theme::focus_ring(ui, &resp);
+    let well = Rect::from_min_size(rect.min, vec2(rect.width(), PICTURE_H)).shrink(size::GAP_S);
+    if let Some(picture) = picture {
+        show_preview(p, well, picture);
+    }
+    let font = egui::FontId::proportional(theme::text::SMALL);
+    let mut text = egui::text::LayoutJob::simple(name.to_string(), font, theme::TEXT, rect.width() - 2.0 * size::GAP_S);
+    text.halign = egui::Align::Center;
+    let text = p.layout_job(text);
+    let under = rect.height() - PICTURE_H;
+    let at = pos2(rect.center().x, rect.top() + PICTURE_H + ((under - text.size().y) / 2.0).max(0.0));
+    p.galley(at, text, theme::TEXT);
+    resp
+}
+
 /// `picture` shrunk to fit `well`, its shape kept; a picture smaller than the well keeps its size. Pure.
 pub fn fitted(picture: egui::Vec2, well: egui::Vec2) -> egui::Vec2 {
     picture * (well.x / picture.x.max(1.0)).min(well.y / picture.y.max(1.0)).min(1.0)

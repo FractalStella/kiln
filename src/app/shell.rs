@@ -47,12 +47,10 @@ use windows::*;
 mod tab_strip;
 #[allow(unused_imports)]
 use tab_strip::*;
-mod menus;
-mod usage_question;
-#[allow(unused_imports)]
-use menus::*;
 mod home_screen;
+mod search;
 mod undo;
+mod usage_question;
 #[allow(unused_imports)]
 use undo::*;
 
@@ -140,6 +138,37 @@ struct AutosaveJob {
     handle: Option<std::thread::JoinHandle<()>>,
 }
 
+/// The autosaves of Kilns that are gone, newest first: unsaved work that can be recovered.
+fn leftovers(data: &Path) -> Vec<PathBuf> {
+    let dir = data.join("autosave");
+    let pid = std::process::id();
+    let mut found: Vec<(std::time::SystemTime, PathBuf)> = vec![];
+    let legacy = data.join("autosave.kiln");
+    if legacy.exists() {
+        found.push((mtime(&legacy), legacy));
+    }
+    if let Ok(rd) = std::fs::read_dir(&dir) {
+        for e in rd.flatten() {
+            let p = e.path();
+            let Some(stem) = p.file_stem().map(|s| s.to_string_lossy().to_string()) else { continue };
+            match p.extension().and_then(|x| x.to_str()) {
+                Some("kiln") if stem != pid.to_string() => {
+                    if !lock_held(&dir.join(format!("{stem}.lock"))) {
+                        found.push((mtime(&p), p));
+                    }
+                }
+                Some("lock") if stem != pid.to_string() => {
+                    if !dir.join(format!("{stem}.kiln")).exists() && !lock_held(&p) {
+                        let _ = std::fs::remove_file(&p);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    found.sort_by(|a, b| b.0.cmp(&a.0));
+    found.into_iter().map(|x| x.1).collect()
+}
 struct Session {
     dir: PathBuf,
     own: PathBuf,
@@ -156,32 +185,7 @@ impl Session {
         let own = dir.join(format!("{pid}.kiln"));
         let lock_path = dir.join(format!("{pid}.lock"));
         let lock = std::fs::File::create(&lock_path).ok().filter(|f| f.try_lock().is_ok());
-        let mut found: Vec<(std::time::SystemTime, PathBuf)> = vec![];
-        let legacy = data.join("autosave.kiln");
-        if legacy.exists() {
-            found.push((mtime(&legacy), legacy));
-        }
-        if let Ok(rd) = std::fs::read_dir(&dir) {
-            for e in rd.flatten() {
-                let p = e.path();
-                let Some(stem) = p.file_stem().map(|s| s.to_string_lossy().to_string()) else { continue };
-                match p.extension().and_then(|x| x.to_str()) {
-                    Some("kiln") if stem != pid.to_string() => {
-                        if !lock_held(&dir.join(format!("{stem}.lock"))) {
-                            found.push((mtime(&p), p));
-                        }
-                    }
-                    Some("lock") if stem != pid.to_string() => {
-                        if !dir.join(format!("{stem}.kiln")).exists() && !lock_held(&p) {
-                            let _ = std::fs::remove_file(&p);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
-        found.sort_by(|a, b| b.0.cmp(&a.0));
-        (Some(Session { dir, own, lock_path, _lock: lock }), found.into_iter().map(|x| x.1).collect())
+        (Some(Session { dir, own, lock_path, _lock: lock }), leftovers(data))
     }
     fn forget(&self, p: &Path) {
         let _ = std::fs::remove_file(p);
@@ -352,31 +356,7 @@ pub struct Shell {
     ready: bool,
 }
 
-#[derive(Default)]
-struct Palette {
-    query: String,
-    sel: usize,
-    // Opened by typing: the cursor still has to go behind what was typed.
-    seeded: bool,
-}
-#[derive(Clone, Copy)]
-enum Cmd {
-    Tab(usize),
-    Module(usize),
-    Wall,
-    New,
-    Open,
-    Save,
-    SaveAs,
-    Help,
-    Settings(crate::modules::settings::Page),
-    Messages,
-    ControlNames,
-    Here(usize),
-    // Index into the current tab's `actions()`.
-    Action(&'static crate::ui::key_list::KeyList, &'static crate::ui::actions::Action),
-    File(usize),
-}
+type Palette = crate::ui::search::Search;
 
 impl Shell {
     pub fn new(
@@ -917,6 +897,9 @@ impl Shell {
             }
         }
         self.go_to_asked_tab();
+        if crate::modules::take_search_request() {
+            self.palette = Some(Palette::default());
+        }
         if let Some(id) = crate::modules::take_beside_request() {
             match suite::module(&id).filter(|m| suite::built(m.id)) {
                 Some(m) => {

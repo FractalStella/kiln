@@ -240,6 +240,7 @@ impl Commit {
                     ui.spacing_mut().item_spacing.y = 0.0;
                     let pairs = if self.side_by_side { history::side_by_side(&lines.join("\n")) } else { vec![] };
                     let count = if self.side_by_side { pairs.len() } else { rows.len() };
+                    crate::theme::bars_beside(ui);
                     let scroll = egui::ScrollArea::both().id_salt("commit_diff").auto_shrink([false, false]);
                     scroll.show_rows(ui, LINE_H, count, |ui, range| {
                         for i in range {
@@ -248,6 +249,7 @@ impl Commit {
                     });
                 }
                 Some(Preview::Text(text)) => {
+                    crate::theme::bars_beside(ui);
                     egui::ScrollArea::both().id_salt("commit_text").auto_shrink([false, false]).show(ui, |ui| {
                         let text = RichText::new(text).monospace().size(theme::text::BODY).color(theme::TEXT_SECONDARY);
                         ui.add(egui::Label::new(text).extend());

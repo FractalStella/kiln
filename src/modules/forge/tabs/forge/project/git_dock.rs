@@ -109,6 +109,7 @@ impl Engine {
                 self.xf.x.gitv.blame = Some((file.clone(), text));
             }
             if let Some((_, text)) = &self.xf.x.gitv.blame {
+                crate::theme::bars_beside(ui);
                 egui::ScrollArea::both().id_salt("eng_git_blame").auto_shrink([false, false]).show(ui, |ui| {
                     ui.add(
                         egui::Label::new(egui::RichText::new(text).monospace().size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY))

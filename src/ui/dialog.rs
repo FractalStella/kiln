@@ -19,6 +19,7 @@
 //! For a yes or no use `confirm`, for one line of text `ask_text`. What stays open while the user works is not a
 //! dialog: that is a dock panel or a pop-out.
 use crate::theme::{self, kit, size};
+use crate::ui::menu;
 use crate::ui::window::{self, Window};
 use eframe::egui::{self, Align, Align2, Context, Id, LayerId, Layout, Order, Pos2, Response, Ui};
 
@@ -64,6 +65,9 @@ pub struct Buttons {
     cancel: String,
     stay: Option<String>,
     others: Vec<(String, String)>,
+    /// Each with its name, its tip and why it is greyed.
+    more: Vec<(String, String, Option<String>)>,
+    choices_off: Option<String>,
     error: String,
     picked: Option<Answer>,
 }
@@ -115,6 +119,19 @@ impl Buttons {
         self.others.push((label.into(), tip.into()));
     }
 
+    /// A choice that is needed rarely, in the "More" menu after the `other` buttons. It answers `Answer::Other`, counted
+    /// on from them. `off` greys it and says why.
+    pub fn more(&mut self, label: impl Into<String>, tip: impl Into<String>, off: Option<&str>) {
+        self.more.push((label.into(), tip.into(), off.map(Into::into)));
+    }
+
+    /// Greys the `other` buttons out and says `why` when `off`.
+    pub fn choices_off_when(&mut self, off: bool, why: impl Into<String>) {
+        if off {
+            self.choices_off = Some(why.into());
+        }
+    }
+
     fn show(self, ui: &mut Ui) -> Answer {
         let mut answer = self.picked.unwrap_or(Answer::Waiting);
         window::footer_block(ui, |ui| {
@@ -122,10 +139,24 @@ impl Buttons {
                 theme::note(ui, theme::Tone::Rust, &self.error);
             }
             ui.horizontal(|ui| {
-                for (i, (label, tip)) in self.others.iter().enumerate() {
-                    if theme::quiet_button(ui, label, tip).clicked() {
-                        answer = Answer::Other(i);
+                let off = self.choices_off.as_deref();
+                theme::enabled_group(ui, off.is_none(), off.unwrap_or_default(), |ui| {
+                    for (i, (label, tip)) in self.others.iter().enumerate() {
+                        if theme::quiet_button(ui, label, tip).clicked() {
+                            answer = Answer::Other(i);
+                        }
                     }
+                });
+                if !self.more.is_empty() {
+                    let button = theme::quiet_button(ui, "More ▾", "");
+                    menu::of(&button).show(|ui| {
+                        for (i, (label, tip, off)) in self.more.iter().enumerate() {
+                            let row = |ui: &mut Ui| menu::item(ui, "", label).on_hover_text(tip);
+                            if theme::enabled_group(ui, off.is_none(), off.as_deref().unwrap_or_default(), row).inner.clicked() {
+                                answer = Answer::Other(self.others.len() + i);
+                            }
+                        }
+                    });
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if let Some(main) = &self.main
@@ -202,8 +233,17 @@ impl Dialog {
     pub fn new(title: impl Into<String>) -> Self {
         let title = title.into();
         let id = Id::unique(("kiln_dialog", &title));
-        let buttons =
-            Buttons { main: None, off: None, cancel: "Cancel".into(), stay: None, others: Vec::new(), error: String::new(), picked: None };
+        let buttons = Buttons {
+            main: None,
+            off: None,
+            cancel: "Cancel".into(),
+            stay: None,
+            others: Vec::new(),
+            more: Vec::new(),
+            choices_off: None,
+            error: String::new(),
+            picked: None,
+        };
         Self { title, id, at: None, width: theme::MODAL_W, height: None, room: 0.0, buttons }
     }
 
@@ -250,6 +290,12 @@ impl Dialog {
     /// One more button, at the left ("Don't save"). The first is `Answer::Other(0)`.
     pub fn other(mut self, label: impl Into<String>, tip: impl Into<String>) -> Self {
         self.buttons.other(label, tip);
+        self
+    }
+
+    /// One more choice under "More" (`Buttons::more`).
+    pub fn more(mut self, label: impl Into<String>, tip: impl Into<String>, off: Option<&str>) -> Self {
+        self.buttons.more(label, tip, off);
         self
     }
 

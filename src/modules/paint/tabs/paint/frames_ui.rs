@@ -307,6 +307,7 @@ impl Paint {
         }
         ui.add_space(size::GAP_S);
         let mut picked = None;
+        crate::theme::bars_beside(ui);
         egui::ScrollArea::horizontal().auto_shrink([false, false]).show(ui, |ui| {
             // The scroll bar lies under the cards.
             let tall = (ui.available_height() - size::GAP_L).clamp(size::ROW_TALL, size::ROW_TALL * CARD_ROWS_MAX);

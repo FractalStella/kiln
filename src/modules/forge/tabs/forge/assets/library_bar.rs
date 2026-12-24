@@ -247,6 +247,7 @@ impl Engine {
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                         self.library_back(ui);
                         if crumbs {
+                            crate::theme::bars_beside(ui);
                             egui::ScrollArea::horizontal()
                                 .id_salt("lib_crumb_scroll")
                                 .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
