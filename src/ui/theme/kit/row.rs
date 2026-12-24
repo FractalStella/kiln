@@ -114,7 +114,8 @@ impl<'a> PropRow<'a> {
             let name = |ui: &mut Ui| {
                 if described {
                     ui.vertical(|ui| {
-                        ui.set_width(names);
+                        // Narrower than `names` where the changed dot takes its room.
+                        ui.set_width(ui.available_width().min(names));
                         ui.spacing_mut().item_spacing.y = SPACE_XS;
                         let name = ui.add(egui::Label::new(RichText::new(self.label).color(TEXT)).wrap());
                         if !self.help.is_empty() {

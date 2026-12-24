@@ -6,7 +6,7 @@ impl Engine {
         ui.separator();
         // Game settings and Packages moved here from the bar's Settings button (user, 2026-12-21).
         if crate::ui::menu::item(ui, "gear", "Game settings…")
-            .on_hover_text("Graphics, input, autoloads, layers, groups and plugins")
+            .on_hover_text("Window, controls, graphics, sound, always loaded scripts and more")
             .clicked()
         {
             acts.push(Act::ProjectPage(projset::Sub::Game));

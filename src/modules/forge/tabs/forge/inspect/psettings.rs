@@ -286,8 +286,6 @@ pub(super) struct PSet {
     pub host_loaded: bool,
     pub requested: bool,
     pub search: String,
-    pub cat: String,
-    pub sub: String,
     pub out: Vec<(&'static str, String)>,
     pub rx: Option<mpsc::Receiver<String>>,
     pub restart_needed: bool,

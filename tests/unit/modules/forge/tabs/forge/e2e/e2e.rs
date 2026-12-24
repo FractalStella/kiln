@@ -431,7 +431,7 @@ fn e2e_build_profile_and_project_input() {
     let p = labels(&h);
     h.state_mut().eng.hub.as_mut().expect("hub state exists on the Project station").ps.new_action = "jump".into();
     h.run_steps(2);
-    click(&mut h, "Input Map");
+    click(&mut h, "Controls");
     click(&mut h, "Add action");
     wait_frames(&mut h, 1);
     println!("ACTION: {:?}", fresh(&h, &p));

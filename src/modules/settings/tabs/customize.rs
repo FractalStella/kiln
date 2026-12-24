@@ -3,7 +3,7 @@ use super::super::{Page, Show};
 use crate::modules::*;
 use crate::theme::{self, kit};
 use crate::wallpaper;
-use eframe::egui::{self, RichText, vec2};
+use eframe::egui::{self, RichText};
 
 mod about;
 mod computer;
