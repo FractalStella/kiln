@@ -1,6 +1,5 @@
 //! Paint's tool column, document picker, gallery, top bar and palettes.
 use super::*;
-use crate::ui::colour::swatch;
 
 /// The Canvases list's name for its saved list view.
 const GALLERY_DOCK: &str = "paint.canvases";
@@ -9,8 +8,6 @@ const GALLERY_GAP: f32 = 6.0;
 const GALLERY_SCROLLBAR: f32 = 12.0;
 const GALLERY_MAX_H: f32 = 560.0;
 
-/// Room the colour squares and the swap button need under the tools.
-const COLOUR_BLOCK_H: f32 = 96.0;
 const TOOL_COLUMN_ID: &str = "paint_tools";
 
 /// A tool button being dragged (card 226): the tool, and whether its whole group goes (Shift held as the drag began).
@@ -75,13 +72,13 @@ impl Paint {
     }
 
     pub(super) fn tool_column(&mut self, ui: &mut egui::Ui) {
-        // The colours stay in view: when the window is short the tools scroll above them (the shared rail).
+        // Tools only: the colours are in the Colour dock, so the rail has the whole height and stays one column longer.
         let zone = ui.available_rect_before_wrap();
         let me = std::cell::RefCell::new(&mut *self);
         crate::theme::rail(
             ui,
             "paint_tools",
-            COLOUR_BLOCK_H,
+            0.0,
             |ui, columns| {
                 let order = me.borrow().docks.tool_order.clone();
                 // Each button's rect by group, and the drag hovering or dropped on a button, settled after the loop
@@ -183,50 +180,11 @@ impl Paint {
                 }
                 me.borrow_mut().pinned_buttons(ui, columns);
             },
-            |ui| me.borrow_mut().colour_block(ui),
+            |_| {},
         );
         self.pin_drop(ui, zone);
     }
 
-    /// The two colour squares under the tools: primary in front, secondary behind.
-    fn colour_block(&mut self, ui: &mut egui::Ui) {
-        ui.vertical_centered(|ui| {
-            ui.add_space(crate::theme::size::GAP_M);
-            let (r, _) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::hover());
-            let back = ERect::from_min_size(r.min + vec2(13.0, 13.0), vec2(22.0, 22.0));
-            let front = ERect::from_min_size(r.min + vec2(1.0, 1.0), vec2(22.0, 22.0));
-            // The second colour swaps in without opening the picker (QA-0089); the front square shows the Colour dock.
-            let swap_hit =
-                crate::theme::kit::name(ui, ui.interact(back, ui.scope_id().with("second_colour"), Sense::click()), "Swap colours");
-            let resp = crate::theme::kit::name(ui, ui.interact(front, ui.scope_id().with("brush_colour"), Sense::click()), "Brush colour");
-            if crate::theme::steady_tip(swap_hit, |ui| {
-                ui.label(colour_panel::SECOND_COLOUR_TIP);
-            })
-            .clicked()
-            {
-                self.swap_colors();
-            }
-            let p = ui.painter();
-            swatch(p, back, self.col.shown(1));
-            p.rect_stroke(back, 3.0, EStroke::new(1.0, crate::theme::SEPARATOR), egui::StrokeKind::Outside);
-            swatch(p, front, self.col.shown(0));
-            p.rect_stroke(
-                front,
-                3.0,
-                EStroke::new(1.5, if resp.hovered() { crate::theme::ACCENT } else { crate::theme::BACKGROUND }),
-                egui::StrokeKind::Outside,
-            );
-            let resp = crate::theme::steady_tip(resp, |ui| {
-                ui.label("Colours: primary (left mouse) and secondary (right mouse). Click to pick colours in the Colour dock");
-            });
-            if resp.clicked() {
-                self.show_panel("colour");
-            }
-            if crate::theme::icon_btn(ui, "swap", "Swap the brush colour and the second colour (X)").clicked() {
-                self.swap_colors();
-            }
-        });
-    }
     /// The Docks menu (QA-0125): one row per family of panels to show or hide it, and one to bring them all back.
     pub(super) fn docks_menu(&mut self, ui: &mut egui::Ui) {
         crate::ui::menu::sub(ui, "docks", "Docks", |ui| {
@@ -399,7 +357,7 @@ impl Paint {
         }
     }
 
-    /// The open canvases as tabs, in a row on top of the canvas area (topbar mockup, rec 1366): Paint has no menu
+    /// The open canvases as tabs, in the first row under the top bar (topbar mockup, rec 1366): Paint has no menu
     /// bar of its own any more, its menus are in the shell's one top bar (`Tab::menus`).
     pub(super) fn canvas_tabs_row(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         crate::theme::edge_bar(ui, "paint_canvas_tabs", true, |ui| {
