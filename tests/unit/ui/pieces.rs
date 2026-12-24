@@ -19,6 +19,7 @@ const MENU_ROW: &str = "menu-row";
 const MENUS: &[&str] = &[
     "menu::of(",
     "menu::right_click(",
+    "menu::right_click_under(",
     "menu::at_point(",
     "menu::sub(",
     "menu::more(",

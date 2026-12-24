@@ -988,7 +988,10 @@ impl Tab for Code {
     fn file_items(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         self.file_entries(ui);
     }
-    fn bar_end(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+    fn edit_items(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.edit_rows(ui);
+    }
+    fn bar_middle(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         self.run_buttons(ui);
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {

@@ -203,19 +203,22 @@ impl Code {
         menu::sub(ui, "open", "Go to", |ui| self.entries(ui, &GO_TO));
     }
 
+    /// Code's rows in the shell's Edit menu (`Tab::edit_items`).
+    pub(super) fn edit_rows(&mut self, ui: &mut egui::Ui) {
+        if self.current().is_none() {
+            return;
+        }
+        for group in &EDIT {
+            ui.separator();
+            self.entries(ui, group);
+        }
+    }
+
     /// Code's menus in the shell's one menu (`Tab::menus`).
     pub(super) fn shell_menus(&mut self, ui: &mut egui::Ui) {
         if self.current().is_none() {
             return;
         }
-        menu::named(ui, "edit", "Edit", |ui| {
-            for (k, group) in EDIT.iter().enumerate() {
-                if k > 0 {
-                    ui.separator();
-                }
-                self.entries(ui, group);
-            }
-        });
         menu::named(ui, "bug", "Debug", |ui| self.entries(ui, &DEBUG));
         menu::named(ui, "git", "Git", |ui| self.entries(ui, &GIT));
         if self.script_here() {

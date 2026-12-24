@@ -38,7 +38,7 @@ pub const BUILTIN: [(&str, &str, &[u8]); 12] = [
     ("deep_slate", "Deep slate", &[]),
 ];
 
-// Backgrounds only shown when "Show adult backgrounds" is on. To add one, put it in BUILTIN and list its id here.
+// Backgrounds only shown when "Show adult pictures" is on. To add one, put it in BUILTIN and list its id here.
 pub const ADULT: [&str; 2] = ["ember_nehneh_nsfw", "ember_sweaterweather_nsfw"];
 pub fn is_adult(id: &str) -> bool {
     ADULT.contains(&id)
@@ -241,8 +241,6 @@ pub fn alpha_off(strength: f32) -> bool {
 pub struct Config {
     pub on: bool,
     pub opacity: f32,
-    #[serde(default = "one")]
-    pub zoom: f32,
     #[serde(default = "yes")]
     pub heat: bool,
     #[serde(default = "yes")]
@@ -329,7 +327,6 @@ impl Default for Config {
         Config {
             on: true,
             opacity: DEFAULT_OWN_STRENGTH,
-            zoom: 1.0,
             heat: true,
             ligatures: true,
             sparks: true,
@@ -473,9 +470,6 @@ pub fn draw_on(painter: &egui::Painter, ctx: &egui::Context, rect: Rect, key: &s
 
 pub fn apply_look(ctx: &egui::Context) {
     let c = config();
-    if (ctx.zoom_factor() - crate::theme::clamp_scale(c.zoom)).abs() > 0.001 {
-        ctx.set_zoom_factor(crate::theme::clamp_scale(c.zoom));
-    }
     crate::theme::set_heat(c.heat);
     crate::theme::set_ligatures(ctx, c.ligatures);
 }

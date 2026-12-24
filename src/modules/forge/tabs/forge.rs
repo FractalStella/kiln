@@ -1,5 +1,5 @@
 use crate::{
-    modules::{Level, Tab, TabCtx, notify, notify_detail},
+    modules::{Level, Tab, TabCtx, UndoNext, notify, notify_detail},
     theme,
 };
 use eframe::egui::{self, Color32};
@@ -299,7 +299,7 @@ mod special_cards;
 #[path = "forge/inspect/sprite_card.rs"]
 mod sprite_card;
 #[path = "forge/stage/stage_cmds.rs"]
-mod stage_cmds;
+pub(crate) mod stage_cmds;
 #[path = "forge/stage/stage_drop.rs"]
 mod stage_drop;
 #[path = "forge/stage/stage_keys.rs"]
@@ -631,9 +631,6 @@ impl Tab for Engine {
     fn claims_open_key(&self) -> bool {
         true
     }
-    fn commands(&self) -> Vec<(String, String)> {
-        stage_cmds::list()
-    }
     fn run_command(&mut self, id: &str) {
         self.xf.cmds.push(id.to_string());
     }
@@ -660,6 +657,15 @@ impl Tab for Engine {
     }
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         self.menus_ui(ui);
+    }
+    fn edit_items(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.edit_rows(ui);
+    }
+    fn undo_step(&mut self, redo: bool) -> bool {
+        self.undo_or_redo(redo)
+    }
+    fn undo_next(&self, redo: bool) -> UndoNext {
+        self.next_step(redo)
     }
     fn bar_middle(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         self.play_buttons(ui);
@@ -776,6 +782,10 @@ impl Engine {
             self.start(&ctx);
         }
         if self.xf.x.start_open || self.proj.is_none() {
+            // Picked in the search with no game open: said now, not run when one opens later.
+            if !std::mem::take(&mut self.xf.cmds).is_empty() {
+                notify(Level::Info, "Open a game first");
+            }
             self.gate_page(ui);
             return;
         }

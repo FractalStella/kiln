@@ -654,6 +654,29 @@ pub fn raw_keys_focused(ctx: &egui::Context) -> bool {
     ctx.memory(|m| m.focused()).is_some_and(|id| RAW_KEY_OWNERS.lock().is_ok_and(|v| v.contains(&id)))
 }
 
+/// What a tab's next Undo or Redo does.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum UndoNext {
+    /// The tab does not say: the button is on, without the name of the step.
+    #[default]
+    Unknown,
+    /// There is no step: the button is off.
+    Nothing,
+    /// The name of the step ("cut", "move Lamp").
+    Step(String),
+}
+
+impl UndoNext {
+    /// The words of the button and the menu row: "Undo cut".
+    pub fn label(&self, redo: bool) -> String {
+        let verb = if redo { "Redo" } else { "Undo" };
+        match self {
+            UndoNext::Step(name) if !name.is_empty() => format!("{verb} {name}"),
+            _ => verb.to_string(),
+        }
+    }
+}
+
 /// One tab of a module. Every method below says what it is for; methods not yet
 /// reviewed are listed in docs/refactor.md ("Review the Tab trait").
 pub trait Tab {
@@ -703,10 +726,12 @@ pub trait Tab {
     /// Runs an action of a `Runs::ByShell` list (picked in the palette or by its keys).
     fn run(&mut self, _action: &crate::ui::actions::Action, _cx: &mut TabCtx) {}
     /// The tab's menus in the shell's one menu (the menu button at the left of the top bar), after File. It is
-    /// the only ☰: a module bar never has one of its own. Draw each menu (Edit, View) with `ui::menu::named`; inside
+    /// the only ☰: a module bar never has one of its own. Draw each menu (View, Debug) with `ui::menu::named`; inside
     /// the shell's menu it opens as a submenu. A few rows need no submenu: draw them with `ui::menu::item`. A tab
     /// without menus leaves this empty and the shell's menu shows just File.
     fn menus(&mut self, _ui: &mut egui::Ui, _cx: &mut TabCtx) {}
+    /// The tab's own rows in the shell's Edit menu, under Undo and Redo (Cut, Copy, Find). Start with a separator.
+    fn edit_items(&mut self, _ui: &mut egui::Ui, _cx: &mut TabCtx) {}
     /// True when `file_items` draws something: a tab with documents of its own (canvases) inside its file.
     fn has_file_items(&self) -> bool {
         false
@@ -794,6 +819,10 @@ pub trait Tab {
     /// the shell try snapshots (old) and then pass Ctrl+Z on to the focused text field.
     fn undo_step(&mut self, _redo: bool) -> bool {
         false
+    }
+    /// What Undo (or Redo) would do now, for its button and its row in Edit.
+    fn undo_next(&self, _redo: bool) -> UndoNext {
+        UndoNext::Unknown
     }
     /// What this tab offers to the rest of Kiln (sounds, sprites, dialogues...), read
     /// regularly by the shell (skipped while `revision` is unchanged) and listed in the
