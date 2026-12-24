@@ -208,7 +208,9 @@ fn key(ctx: &egui::Context, what: &str) -> egui::Id {
 pub fn offer(ctx: &egui::Context, files: Option<Files>) {
     let k = key(ctx, "list");
     ctx.data_mut(|d| match files {
-        Some(f) => d.insert_temp(k, std::sync::Arc::new(f)),
+        Some(f) => {
+            d.insert_temp(k, std::sync::Arc::new(f));
+        }
         None => d.remove::<std::sync::Arc<Files>>(k),
     });
 }
