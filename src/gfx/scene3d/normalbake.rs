@@ -207,7 +207,7 @@ impl BuildTab {
         let busy = self.nbake.job.is_some();
         let mut dialog = dialog::Dialog::new("Bake normal map").room(2.0 * crate::theme::ROW_H);
         // Closing while it bakes leaves the bake running.
-        dialog = if busy { dialog.other("Stop", "Gives up this bake") } else { dialog.main("Bake") }.cancel("Close");
+        dialog = if busy { dialog.other("Stop bake", "Gives up this bake") } else { dialog.main("Bake") }.cancel("Close");
         let answer = dialog.show(ctx, |ui, buttons| {
             buttons.off_when(!busy && (found.is_none() || names.is_none()), "Bake needs Blender and two picked objects");
             if found.is_none() {
@@ -224,7 +224,7 @@ impl BuildTab {
                 None => {
                     ui.add(
                         egui::Label::new(
-                            "Select the detailed model, then Shift+click the simple one. The simple one needs UVs that do not overlap",
+                            "Close this, select the detailed model, Shift+click the simple one and open Bake again. The simple one needs UVs that do not overlap",
                         )
                         .wrap(),
                     );

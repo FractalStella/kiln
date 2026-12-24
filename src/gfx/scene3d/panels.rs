@@ -457,6 +457,30 @@ impl BuildTab {
         if level && self.lv.tex_filter == 2 {
             mats.sort_by_key(|m| self.lv.recent.iter().position(|r| *r == m.0).unwrap_or(usize::MAX));
         }
+        // Before the tiles, so it never wraps out of sight under them.
+        crate::ui::menu::icon(ui, "plus", "", |ui| {
+            ui.label("New material from shared texture:");
+            let texs: Vec<(u32, String)> = cx.shared.textures.iter().map(|t| (t.id, t.name.clone())).collect();
+            if texs.is_empty() {
+                crate::theme::note(ui, crate::theme::Tone::Teal, "(no textures yet - make some in Paint)");
+            }
+            for (id, name) in texs {
+                if crate::ui::menu::item(ui, "", &name).clicked() {
+                    let m = scene.new_material(&name, Some(id));
+                    self.active_mat = Some(m);
+                    self.commit(scene, "new material");
+                    ui.close();
+                }
+            }
+            ui.separator();
+            if crate::ui::menu::item(ui, "shaders", "Flat colour material").clicked() {
+                let m = scene.new_material("colour", None);
+                self.active_mat = Some(m);
+                self.commit(scene, "new material");
+                ui.close();
+            }
+        })
+        .on_hover_text("New material");
         for (id, name, tex, color) in mats {
             let (rect, r) = ui.allocate_exact_size(super::docks::TEXTURE_TILE, egui::Sense::click_and_drag());
             let font = egui::FontId::proportional(crate::theme::text::SMALL);
@@ -623,29 +647,6 @@ impl BuildTab {
                 }
             }
         }
-        crate::ui::menu::icon(ui, "plus", "", |ui| {
-            ui.label("New material from shared texture:");
-            let texs: Vec<(u32, String)> = cx.shared.textures.iter().map(|t| (t.id, t.name.clone())).collect();
-            if texs.is_empty() {
-                crate::theme::note(ui, crate::theme::Tone::Teal, "(no textures yet - make some in Paint)");
-            }
-            for (id, name) in texs {
-                if crate::ui::menu::item(ui, "", &name).clicked() {
-                    let m = scene.new_material(&name, Some(id));
-                    self.active_mat = Some(m);
-                    self.commit(scene, "new material");
-                    ui.close();
-                }
-            }
-            ui.separator();
-            if crate::ui::menu::item(ui, "shaders", "Flat colour material").clicked() {
-                let m = scene.new_material("colour", None);
-                self.active_mat = Some(m);
-                self.commit(scene, "new material");
-                ui.close();
-            }
-        })
-        .on_hover_text("New material");
     }
 
     /// The Object panel: what is selected, its place first.

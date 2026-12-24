@@ -59,7 +59,7 @@ const EDIT_TOOLS: [&[RailTool]; 2] = [
         (Tool::Linked, "L over a part", "Click a part to select everything connected to it"),
     ],
 ];
-const GIZMOS: [(GizmoMode, &str, &str); 3] =
+pub(super) const GIZMOS: [(GizmoMode, &str, &str); 3] =
     [(GizmoMode::Translate, "move", "Move"), (GizmoMode::Rotate, "rotate", "Rotate"), (GizmoMode::Scale, "scale", "Scale")];
 
 /// Workspaces by their number in `BuildTab::workspace`. Modelling (0) and Animation (6) are the bar's Shape and Animate.

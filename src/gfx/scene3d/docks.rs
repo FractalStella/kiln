@@ -82,7 +82,7 @@ const DRAWINGS: [&str; 2] = [UV, NODES];
 
 /// The shelf's body: its search row and one row of tiles.
 const SHELF_BODY: f32 = 2.0 * size::INSET + size::CONTROL + size::GAP_S + TILE.y;
-/// The shelf opens with the top of a second row in view, which says that it scrolls.
+/// The shelf opens at one row of tiles; the scroll bar says when there are more.
 const ROW: size::DockSize = size::DockSize { default: size::HEADER + SHELF_BODY, min: size::HEADER + SHELF_BODY, max: 420.0 };
 /// The row's height while the timeline is in front in it: its bar, the ruler and seven rows of keys.
 const TIMELINE_ROW: f32 = size::HEADER + size::BAR + 8.0 * size::ROW + size::GAP_M;
@@ -522,7 +522,8 @@ impl BuildTab {
         });
         egui::ScrollArea::vertical().id_salt(("build_shelf", panel)).auto_shrink([false, false]).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = egui::Vec2::splat(size::GAP_S);
+                // Rows far enough apart that the next one does not show as a sliver.
+                ui.spacing_mut().item_spacing = vec2(size::GAP_S, 2.0 * size::INSET);
                 if panel == SHAPES {
                     self.shapes_shelf(ui, scene, cx);
                 } else {
@@ -538,7 +539,12 @@ impl BuildTab {
     }
 
     pub(super) fn tool_badge(&self) -> PanelTab<'static> {
-        PanelTab { glyph: tool_glyph(self.tool), name: self.tool.name(), colour: theme::ACCENT }
+        // The one the tool column lights: with the gizmo shown that is Move, Rotate or Scale, not Select.
+        let gizmo = (self.tool == Tool::Select && (!self.select_only || self.animating))
+            .then(|| super::model_bar::GIZMOS.iter().find(|g| g.0 == self.gizmo_mode))
+            .flatten();
+        let (glyph, name) = gizmo.map_or((tool_glyph(self.tool), self.tool.name()), |g| (g.1, g.2));
+        PanelTab { glyph, name, colour: theme::ACCENT }
     }
 
     pub(super) fn tool_bar_row(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {

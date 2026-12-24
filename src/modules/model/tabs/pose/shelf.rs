@@ -121,9 +121,6 @@ impl Pose {
                     apply = copied.clone();
                 }
             });
-            if target.is_none() {
-                crate::theme::hint(ui, "Pick a figure to pose it");
-            }
         });
         animation::with_clips(|st| st.name = st_name);
         let message = animation::with_clips(|st| st.msg.clone());
