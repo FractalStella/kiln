@@ -1,8 +1,7 @@
 use super::*;
 pub(super) use crate::ember::project::{project_files, project_groups};
-use crate::ui::window;
+use crate::ui::dialog::{self, Answer, Dialog};
 use anyhow::Context as _;
-use eframe::egui::Key;
 
 #[derive(Clone)]
 pub(super) enum Ask {
@@ -290,43 +289,49 @@ impl Engine {
 
     fn overrides_window(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
         let Some((node, found)) = self.xf.x.ops.overrides.clone() else { return };
-        let mut open = true;
-        window::Window::new("Changed from the original").open(&mut open).collapsible(false).default_width(520.0).show(ctx, |ui| {
-            let file = found["file"].as_str().unwrap_or("").to_string();
-            ui.label(egui::RichText::new(&file).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
-            if crate::theme::btn(ui, "Open the original scene").clicked() {
-                acts.push(Act::OpenScene(file.clone()));
-            }
-            let list = found["list"].as_array().cloned().unwrap_or_default();
-            if list.is_empty() {
-                ui.label("Nothing differs from the original.");
-            }
-            egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-                for (i, change) in list.iter().enumerate() {
-                    ui.push_id(i, |ui| {
-                        let text = |k: &str| change[k].as_str().unwrap_or("").to_string();
-                        ui.horizontal(|ui| {
-                            if crate::theme::btn(ui, "Put back").on_hover_text("Use the original value again").clicked() {
-                                acts.push(Act::Call(
-                                    "override_revert",
-                                    json!([node, text("inside"), text("prop")]),
-                                    Rk::Overrides(node.clone()),
-                                ));
-                            }
-                            ui.vertical(|ui| {
-                                ui.label(format!("{}: {}", text("node"), text("prop")));
-                                let values = format!("{}  was  {}", text("now"), text("was"));
-                                ui.add(
-                                    egui::Label::new(egui::RichText::new(values).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL))
+        let file = found["file"].as_str().unwrap_or("").to_string();
+        let answer = Dialog::new("Changed from the original")
+            .id("forge_overrides")
+            .height(460.0)
+            .cancel("Close")
+            .other("Open the original scene", "")
+            .show(ctx, |ui, _| {
+                ui.label(egui::RichText::new(&file).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
+                let list = found["list"].as_array().cloned().unwrap_or_default();
+                if list.is_empty() {
+                    ui.label("Nothing differs from the original.");
+                }
+                egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                    for (i, change) in list.iter().enumerate() {
+                        ui.push_id(i, |ui| {
+                            let text = |k: &str| change[k].as_str().unwrap_or("").to_string();
+                            ui.horizontal(|ui| {
+                                if crate::theme::btn(ui, "Put back").on_hover_text("Use the original value again").clicked() {
+                                    acts.push(Act::Call(
+                                        "override_revert",
+                                        json!([node, text("inside"), text("prop")]),
+                                        Rk::Overrides(node.clone()),
+                                    ));
+                                }
+                                ui.vertical(|ui| {
+                                    ui.label(format!("{}: {}", text("node"), text("prop")));
+                                    let values = format!("{}  was  {}", text("now"), text("was"));
+                                    ui.add(
+                                        egui::Label::new(
+                                            egui::RichText::new(values).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL),
+                                        )
                                         .truncate(),
-                                );
+                                    );
+                                });
                             });
                         });
-                    });
-                }
+                    }
+                });
             });
-        });
-        if !open {
+        if let Answer::Other(_) = answer {
+            acts.push(Act::OpenScene(file));
+        }
+        if !answer.waiting() {
             self.xf.x.ops.overrides = None;
         }
     }
@@ -338,170 +343,112 @@ impl Engine {
         if self.xf.x.ops.res_edit.is_some() && !self.sel.starts_with("@res:") {
             self.xf.x.ops.res_edit = None;
         }
-        if let Some(p) = self.xf.x.ops.res_edit.clone() {
-            window::Window::new(format!("Editing {}", p.rsplit('/').next().unwrap_or(&p)))
-                .id(egui::Id::unique("ops_res_edit"))
-                .anchor(egui::Align2::RIGHT_TOP, [-12.0, 48.0])
-                .collapsible(false)
-                .resizable(false)
-                .show(ctx, |ui| {
-                    theme::dialog_look(ui);
-                    ui.label(egui::RichText::new(&p).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
-                    ui.horizontal(|ui| {
-                        if theme::primary_button(ui, "", "Save resource", "").clicked() {
-                            acts.push(Act::Ops(Cmd::SaveRes));
-                        }
-                        if crate::theme::btn(ui, "Close resource").clicked() {
-                            acts.push(Act::Ops(Cmd::CloseRes));
-                        }
-                    });
-                });
-        }
         self.overrides_window(ctx, acts);
         let Some(mut ask) = self.xf.x.ops.ask.take() else { return };
-        let anchor = egui::Align2::CENTER_CENTER;
         let mut done: bool = false;
         let mut keep: bool = true;
         match &mut ask {
-            Ask::Text { title, text, kind } => {
-                window::Window::new(title.clone()).collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
-                    theme::dialog_look(ui);
-                    let r = ui.add(crate::theme::kit::TextEdit::singleline(text).desired_width(340.0));
-                    if !r.has_focus() && !r.lost_focus() {
-                        r.request_focus();
-                    }
-                    let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-                    window::footer(ui, |ui| {
-                        // The button says what happens (docs/design.md), not "OK".
-                        let label = match kind {
-                            Tk::SaveAs | Tk::SaveBranch(_) | Tk::SaveRes { .. } => "Save",
-                        };
-                        if (theme::primary_button(ui, "", label, "Enter").clicked() || enter) && !text.trim().is_empty() {
-                            done = true;
-                        }
-                        if crate::theme::btn(ui, "Cancel").clicked() {
-                            keep = false;
-                        }
-                    });
-                    if theme::esc_pressed(ctx) {
-                        keep = false;
-                    }
-                });
+            Ask::Text { title, text, .. } => {
+                let answer = dialog::ask_text(ctx, title, text, "Name", "Save");
+                done = answer == Answer::Main;
+                keep = answer.waiting() || done;
             }
             Ask::Confirm { msg, kind } => {
-                let yes = match kind {
-                    Ck::Delete(_) => "Delete the node and its children",
-                    Ck::Close => "Close and lose the changes",
-                    Ck::Reload => "Reload the saved scene",
+                // Deleting a node can be undone; throwing away unsaved changes cannot, so Enter alone does not.
+                let form = match kind {
+                    Ck::Delete(_) => Dialog::new("Delete the node").main("Delete the node and its children"),
+                    Ck::Close => Dialog::new("Close the scene").main("Close and lose the changes").destroys(),
+                    Ck::Reload => Dialog::new("Reload the scene").main("Reload and lose the changes").destroys(),
                 };
-                window::Window::new("Are you sure?").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
-                    theme::dialog_look(ui);
+                let answer = form.show(ctx, |ui, _| {
                     ui.label(msg.as_str());
-                    window::footer(ui, |ui| {
-                        if theme::primary_button(ui, "", yes, "Enter").clicked() || theme::enter_ctx(ctx) {
-                            done = true;
-                        }
-                        if crate::theme::btn(ui, "Cancel").clicked() || theme::esc_pressed(ctx) {
-                            keep = false;
-                        }
-                    });
                 });
+                done = answer == Answer::Main;
+                keep = answer.waiting() || done;
             }
             Ask::Pick { title, items, q, kind } => {
                 let mut chosen: Option<String> = None;
-                window::Window::new(title.clone())
-                    .min_height(crate::theme::size::CARD_H)
-                    .collapsible(false)
-                    .anchor(egui::Align2::CENTER_TOP, [0.0, 90.0])
-                    .default_width(480.0)
-                    .show(ctx, |ui| {
-                        theme::dialog_look(ui);
-                        let r = ui.add(crate::theme::kit::TextEdit::singleline(q).hint_text("Type to filter").desired_width(f32::INFINITY));
-                        if !r.has_focus() {
-                            r.request_focus();
-                        }
-                        let mut hits: Vec<(i32, &String)> =
-                            items.iter().filter_map(|i| crate::util::text::fuzzy_score(q, i).map(|s| (s, i))).collect();
-                        hits.sort_by(|a, b| b.0.cmp(&a.0));
-                        if ui.input(|i| i.key_pressed(Key::Enter)) {
-                            chosen = hits.first().map(|h| h.1.clone());
-                        }
-                        if ui.input(|i| i.key_pressed(Key::Escape)) {
-                            keep = false;
-                        }
-                        egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
-                            let mut budget: u32 = 6;
-                            for (_, item) in hits.iter().take(80) {
-                                let relative: &str = item.as_str();
-                                let file: PathBuf = proj.join(relative.trim_start_matches("res://"));
-                                let (rect, resp) =
-                                    crate::theme::kit::hand_drawn(ui, egui::vec2(ui.available_width(), 42.0), egui::Sense::click(), "File");
-                                if !ui.is_rect_visible(rect) {
-                                    continue;
+                let form = Dialog::new(title.clone()).id("forge_pick").height(480.0);
+                let answer = form.show(ctx, |ui, buttons| {
+                    ui.add(crate::theme::kit::TextEdit::singleline(q).hint_text("Type to filter").desired_width(f32::INFINITY));
+                    let mut hits: Vec<(i32, &String)> =
+                        items.iter().filter_map(|i| crate::util::text::fuzzy_score(q, i).map(|s| (s, i))).collect();
+                    hits.sort_by(|a, b| b.0.cmp(&a.0));
+                    if theme::enter_ctx(ui.ctx()) {
+                        chosen = hits.first().map(|h| h.1.clone());
+                    }
+                    egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                        let mut budget: u32 = 6;
+                        for (_, item) in hits.iter().take(80) {
+                            let relative: &str = item.as_str();
+                            let file: PathBuf = proj.join(relative.trim_start_matches("res://"));
+                            let (rect, resp) =
+                                crate::theme::kit::hand_drawn(ui, egui::vec2(ui.available_width(), 42.0), egui::Sense::click(), "File");
+                            if !ui.is_rect_visible(rect) {
+                                continue;
+                            }
+                            let tint = super::file_kinds::tint(&file);
+                            let p = ui.painter();
+                            if resp.hovered() {
+                                p.rect_filled(rect, 6.0, theme::a(tint, 30));
+                            }
+                            let tile = egui::Rect::from_min_size(rect.min + egui::vec2(4.0, 4.0), egui::vec2(34.0, 34.0));
+                            p.rect_filled(tile, 5.0, theme::BACKGROUND);
+                            let ext: String = file.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+                            let is_picture: bool = matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga");
+                            let texture = if is_picture {
+                                crate::modules::forge::tabs::forge::library::thumb(ctx, &proj, relative, &mut budget)
+                            } else {
+                                None
+                            };
+                            match texture {
+                                Some(id) => {
+                                    p.image(
+                                        id,
+                                        tile.shrink(1.0),
+                                        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                                        crate::theme::TEXT,
+                                    );
                                 }
-                                let tint = super::file_kinds::tint(&file);
-                                let p = ui.painter();
-                                if resp.hovered() {
-                                    p.rect_filled(rect, 6.0, theme::a(tint, 30));
-                                }
-                                let tile = egui::Rect::from_min_size(rect.min + egui::vec2(4.0, 4.0), egui::vec2(34.0, 34.0));
-                                p.rect_filled(tile, 5.0, theme::BACKGROUND);
-                                let ext: String = file.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-                                let is_picture: bool = matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga");
-                                let texture = if is_picture {
-                                    crate::modules::forge::tabs::forge::library::thumb(ctx, &proj, relative, &mut budget)
-                                } else {
-                                    None
-                                };
-                                match texture {
-                                    Some(id) => {
-                                        p.image(
-                                            id,
-                                            tile.shrink(1.0),
-                                            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                                            crate::theme::TEXT,
-                                        );
-                                    }
-                                    None => {
-                                        p.rect_stroke(tile, 5.0, egui::Stroke::new(1.0, theme::a(tint, 120)), egui::StrokeKind::Inside);
-                                        p.text(
-                                            tile.center(),
-                                            egui::Align2::CENTER_CENTER,
-                                            ext.to_uppercase().chars().take(4).collect::<String>(),
-                                            egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
-                                            tint,
-                                        );
-                                    }
-                                }
-                                let (folder, name) = relative
-                                    .trim_start_matches("res://")
-                                    .rsplit_once('/')
-                                    .map_or(("", relative.trim_start_matches("res://")), |(a, b)| (a, b));
-                                p.text(
-                                    rect.left_center() + egui::vec2(48.0, -8.0),
-                                    egui::Align2::LEFT_CENTER,
-                                    name,
-                                    egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
-                                    theme::TEXT,
-                                );
-                                p.text(
-                                    rect.left_center() + egui::vec2(48.0, 9.0),
-                                    egui::Align2::LEFT_CENTER,
-                                    if folder.is_empty() { "project root" } else { folder },
-                                    egui::FontId::proportional(crate::theme::text::SMALL),
-                                    theme::TEXT_MUTED,
-                                );
-                                if resp.clicked() {
-                                    chosen = Some((*item).clone());
+                                None => {
+                                    p.rect_stroke(tile, 5.0, egui::Stroke::new(1.0, theme::a(tint, 120)), egui::StrokeKind::Inside);
+                                    p.text(
+                                        tile.center(),
+                                        egui::Align2::CENTER_CENTER,
+                                        ext.to_uppercase().chars().take(4).collect::<String>(),
+                                        egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
+                                        tint,
+                                    );
                                 }
                             }
-                        });
-                        window::footer(ui, |ui| {
-                            if crate::theme::btn(ui, "Cancel").clicked() {
-                                keep = false;
+                            let (folder, name) = relative
+                                .trim_start_matches("res://")
+                                .rsplit_once('/')
+                                .map_or(("", relative.trim_start_matches("res://")), |(a, b)| (a, b));
+                            p.text(
+                                rect.left_center() + egui::vec2(48.0, -8.0),
+                                egui::Align2::LEFT_CENTER,
+                                name,
+                                egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
+                                theme::TEXT,
+                            );
+                            p.text(
+                                rect.left_center() + egui::vec2(48.0, 9.0),
+                                egui::Align2::LEFT_CENTER,
+                                if folder.is_empty() { "project root" } else { folder },
+                                egui::FontId::proportional(crate::theme::text::SMALL),
+                                theme::TEXT_MUTED,
+                            );
+                            if resp.clicked() {
+                                chosen = Some((*item).clone());
                             }
-                        });
+                        }
                     });
+                    if chosen.is_some() {
+                        buttons.pick(Answer::Main);
+                    }
+                });
+                keep = answer.waiting();
                 if let Some(item) = chosen {
                     let kind = kind.clone();
                     self.ops_pick(kind, item, &proj, acts);
@@ -624,7 +571,7 @@ impl Engine {
             acts,
             "Save scene as…",
             has_scene,
-            Cmd::Ask(Ask::Text { title: "Save scene as".into(), text: path.clone(), kind: Tk::SaveAs }),
+            Cmd::Ask(Ask::Text { title: "Save scene as".into(), text: path.trim_start_matches("res://").to_string(), kind: Tk::SaveAs }),
         );
         run(ui, acts, "Save all", true, Cmd::SaveAll);
         run(ui, acts, "Reload saved scene", has_scene, Cmd::Reload);
@@ -838,7 +785,7 @@ impl Engine {
             let name = path.rsplit('/').next().unwrap_or("branch").trim_matches('.').to_lowercase();
             acts.push(Act::Ops(Cmd::Ask(Ask::Text {
                 title: "Save branch as scene".into(),
-                text: format!("res://scenes/{}.tscn", if name.is_empty() { "branch" } else { &name }),
+                text: format!("scenes/{}.tscn", if name.is_empty() { "branch" } else { &name }),
                 kind: Tk::SaveBranch(path.into()),
             })));
             ui.close();
