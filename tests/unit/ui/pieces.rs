@@ -52,6 +52,9 @@ const NOT_ROWS: &[&str] = &[
 /// Where several controls share a line, or a drop-down holds its own list: buttons are right there.
 const NOT_A_COLUMN: &[&str] = &["horizontal(", "horizontal_wrapped(", "with_layout(", "columns(", "Grid::new(", "ComboBox::", "add_sized("];
 
+/// Jobs no file does by itself any more: no allowance, whatever `pieces_baseline.txt` says.
+const NEVER: &[&str] = &["colour-picker", "tab", "second-menu", "menu-row", "folding-group", "search-field", "progress", "toast"];
+
 const RULES: &[Rule] = &[
     Rule { job: "second-menu", marks: &["\"☰\""], home: &[], instead: "Tab::menus: a module's menu is in Kiln's one ☰" },
     Rule {
@@ -108,7 +111,12 @@ const RULES: &[Rule] = &[
         home: &["src/ui/theme/"],
         instead: "theme::look (row, tile, choice, control), or theme::primary_button for the main action",
     },
-    Rule { job: "tab", marks: &["TAB_UNDERLINE", "tab_chip", "tab_bar("], home: &["src/ui/tabs.rs", "src/ui/theme/"], instead: "ui::tabs" },
+    Rule {
+        job: "tab",
+        marks: &["TAB_UNDERLINE", "tab_chip", "tab_bar("],
+        home: &["src/ui/tabs.rs", "src/ui/dock/host.rs", "src/ui/theme/"],
+        instead: "ui::tabs",
+    },
     Rule { job: "toast", marks: &["fn toast("], home: &[], instead: "modules::notify" },
     Rule {
         job: "key",
@@ -238,6 +246,11 @@ fn read(text: &str) -> Counts {
         .collect()
 }
 
+/// How many of `job` the file `name` may do by itself.
+fn may(allowed: &Counts, job: &str, name: &str) -> usize {
+    if NEVER.contains(&job) { 0 } else { allowed.get(&(job.to_string(), name.to_string())).copied().unwrap_or(0) }
+}
+
 fn total(counts: &Counts, job: &str) -> usize {
     counts.iter().filter(|((j, _), _)| j == job).map(|(_, n)| n).sum()
 }
@@ -251,7 +264,8 @@ fn rivals_of_the_shared_pieces_only_go_down() {
         for r in RULES {
             let (n, max) = (total(&now, r.job), total(&allowed, r.job));
             // A rule just added has no lines yet: its first counts are written as they are.
-            let new = !allowed.keys().any(|(job, _)| job == r.job);
+            let new = !allowed.keys().any(|(job, _)| job == r.job) && !NEVER.contains(&r.job);
+            assert!(!NEVER.contains(&r.job) || n == 0, "{}: none is allowed. Use {}.", r.job, r.instead);
             assert!(new || n <= max, "{}: {n} in all, the baseline allows {max}. Use {}.", r.job, r.instead);
         }
         // A job that is down to nothing keeps a line, so it cannot start again as a new rule.
@@ -262,7 +276,7 @@ fn rivals_of_the_shared_pieces_only_go_down() {
     }
     let mut wrong = Vec::new();
     for ((job, name), n) in &now {
-        let max = allowed.get(&(job.clone(), name.clone())).copied().unwrap_or(0);
+        let max = may(&allowed, job, name);
         if *n > max {
             let instead = RULES.iter().find(|r| r.job == job).map_or("", |r| r.instead);
             wrong.push(format!("{name}: {n} of its own \"{job}\" (allowed {max}): use {instead}"));
@@ -276,6 +290,14 @@ fn the_counter_sees_whole_words_only() {
     assert_eq!(hits("egui::Window::new(\"A\"); Window::new(\"B\");", "Window::new("), 2);
     assert_eq!(hits("ShortcutsWindow::new(tab)", "Window::new("), 0);
     assert_eq!(hits("  // Window::new( is gone", "Window::new("), 0);
+}
+
+#[test]
+fn a_job_that_is_done_has_no_allowance() {
+    let allowed = read("tab src/a.rs 2\nwindow src/a.rs 2");
+    assert_eq!(may(&allowed, "tab", "src/a.rs"), 0);
+    assert_eq!(may(&allowed, "window", "src/a.rs"), 2);
+    assert!(NEVER.iter().all(|job| RULES.iter().any(|r| r.job == *job)), "NEVER names a job with no rule");
 }
 
 #[test]

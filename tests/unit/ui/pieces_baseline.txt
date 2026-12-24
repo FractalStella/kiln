@@ -234,7 +234,6 @@ state-fill src/modules/texture/tabs/patterns.rs 1
 state-fill src/ui/canvas2d/draw.rs 1
 state-fill src/ui/forge_ui.rs 7
 state-fill src/ui/timeline/board.rs 1
-tab src/ui/dock/host.rs 1
 tooltip-card src/app/home/menu.rs 1
 tooltip-card src/modules/code/tabs/code/search.rs 1
 tooltip-card src/modules/forge/tabs/forge/assets/library.rs 1
@@ -256,3 +255,4 @@ folding-group - 0
 search-field - 0
 progress - 0
 toast - 0
+tab - 0

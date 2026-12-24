@@ -406,6 +406,13 @@ fn every_window_and_panel_is_on_the_rule() {
                 wrong.push(format!("{name}: {own}) instead of crate::ui::window"));
             }
         }
+        // Imported, it would be spelled without `egui::`.
+        for import in text.split(';').filter_map(|s| Some(s.split_once("use ")?.1)) {
+            let from_egui = import.starts_with("egui::") || import.starts_with("eframe::");
+            if from_egui && import.split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == "Window" || w == "Modal") {
+                wrong.push(format!("{name}: imports egui's own window instead of crate::ui::window"));
+            }
+        }
         for start in ["egui::Panel::left(", "egui::Panel::right(", "egui::Panel::top(", "egui::Panel::bottom(", "dock::side_panel("] {
             for (at, _) in text.match_indices(start) {
                 let Some((chain, shown)) = text[at..].split_once(".show") else { continue };
