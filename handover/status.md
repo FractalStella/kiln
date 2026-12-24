@@ -8,6 +8,7 @@
 
 Both sides add a line here (task, PR) after merging.
 
+- 9.2 extras in Paint, Fonts, Rig, Ref, Team, Notes and Brushes (#362, Clay): no tests ran, only compiled and code reviewed. New or changed tests: `paint` docks, `ui/dock` (popout, workspace, tree), `gfx/brush/samples`, `brushes/paper`, `fonts` (kern, marks, find, names), `rig2d` docks and events, `refboard` (tools, props, export, docks), `team` free, `notes`, `ui/date`. By hand: Ref's Note and Text tools (a click makes one and edits it).
 - 9.2 "Fix now" of Clay's eleven modules, and Story's colours by kind and mini-map (#361, Clay): no tests ran, only compiled and code reviewed. Watch the tests of `nodekit`, `story/tabs/dialogue`, `board`, `code`, `git/tabs/projects`, `paint` docks, `brushes` docks, `fonts` docks and `rig2d`. Shared: node wires go round cards (Model and Texture too), `theme::footer`, off buttons are grey, `dock::host::Content::work_share`.
 - 9.2 Forge's look problems (#357): reviewed (code and design), no tests ran and no test was changed. It touches the docks, scene tree, scene windows and the overlay of the view, so watch `e2e.rs`.
 - 9.2 shared parts, Home and Settings (#358, in #360): screenshots looked at by its thread, but no tests ran. Changed tests: `shell/top_bar`, `words_tests.rs`. Model's and Level's Object panel is now called Properties, so tests that look for the old name may fail.
