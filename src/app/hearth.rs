@@ -287,6 +287,10 @@ pub fn mark(p: &Painter, id: &str, c: Pos2, s: f32, col: Color32) {
                 ring(q.0, q.1, 3.4);
             }
         }
+        // The shared icons, at their own size.
+        "customize" => theme::glyph(p, "gear", c, col),
+        "projects" => theme::glyph(p, "git", c, col),
+        "assets" => theme::glyph(p, "assets", c, col),
         _ => {
             boxed(-15.0, -9.0, 30.0, 23.0);
             l((-15.0, -9.0), (-10.0, -15.0));
