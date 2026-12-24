@@ -15,9 +15,18 @@ fn every_panel_has_a_place_at_both_widths() {
 fn a_narrow_window_keeps_the_grid_docked() {
     let ctx = egui::Context::default();
     let tree = default_tree(1024.0);
-    let plan = HOST.plan(&ctx, &tree, vec2(1024.0, 644.0), false, &|_| host::LEAST_BODY);
+    let plan = HOST.plan(&ctx, &tree, vec2(1024.0, 644.0), false, &FontTab::default());
     assert!(matches!(plan.left, crate::ui::dock::adaptive::Side::Dock { .. }), "{plan:?}");
     assert!(matches!(plan.right, crate::ui::dock::adaptive::Side::Dock { .. }), "{plan:?}");
+}
+
+/// At 1600 wide the sets and the grid keep the widths they were given: names whole, seven characters in a row.
+#[test]
+fn side_by_side_nothing_is_narrowed() {
+    let ctx = egui::Context::default();
+    let tree = default_tree(SIDE_BY_SIDE);
+    let plan = HOST.plan(&ctx, &tree, vec2(SIDE_BY_SIDE, 800.0), false, &FontTab::default());
+    assert_eq!(plan.left, crate::ui::dock::adaptive::Side::Dock { width: SETS_W + CHARS_W }, "{plan:?}");
 }
 
 /// The whole module draws at 1024 x 700 and 1920 x 1080, in both views.

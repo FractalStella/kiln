@@ -24,23 +24,31 @@ const PANELS: [(&str, PanelTab<'static>); 5] = [
     (INFO, tab("gear", "Font", theme::GROUP_5)),
     (TEST, tab("text", "Type test", theme::GROUP_4)),
 ];
-/// Narrow enough that both sides still dock in a 1024 window (one left column of 150 and the right one of 256).
+/// Narrow enough that both sides still dock in a small window.
 const COLUMN: size::DockSize = size::DockSize { default: 220.0, min: 150.0, max: 460.0 };
 /// The type test: its field and one line of text at least.
 const ROW: size::DockSize = size::DockSize { default: 190.0, min: 120.0, max: 400.0 };
 const HOST: Host<'static> = Host { module: "font", panels: &PANELS, column: COLUMN, row: ROW, fixed: 0.0 };
 /// From this window width the sets and the grid stand side by side, as in the picture. Narrower, the grid goes under
-/// the sets: two columns would not leave the drawing its room, and the host would shut both to icons.
-pub(super) const SIDE_BY_SIDE: f32 = 1400.0;
+/// the sets: two columns would squeeze the sets until their names are cut.
+pub(super) const SIDE_BY_SIDE: f32 = 1600.0;
+/// Side by side: the sets wide enough for their names, the grid for seven characters.
+const SETS_W: f32 = 230.0;
+const CHARS_W: f32 = 380.0;
+/// One column of both, under `SIDE_BY_SIDE`.
+const STACKED_W: f32 = 270.0;
+/// The grid is a place of work like the drawing, so the drawing keeps less of the width than a canvas elsewhere.
+const DRAWING_SHARE: f32 = 0.37;
 
 /// The first layout in a window `width` wide.
 pub(super) fn default_tree(width: f32) -> Tree {
     let mut t = Tree::default();
     let (sets, chars) = (Node::tabs(&[SETS]), Node::tabs(&[CHARS]));
     let (left, wide) = if width >= SIDE_BY_SIDE {
-        (Node::Split { axis: Axis::Row, kids: vec![(0.35, sets), (0.65, chars)] }, 460.0)
+        let both = SETS_W + CHARS_W;
+        (Node::Split { axis: Axis::Row, kids: vec![(SETS_W / both, sets), (CHARS_W / both, chars)] }, both)
     } else {
-        (Node::Split { axis: Axis::Column, kids: vec![(0.4, sets), (0.6, chars)] }, COLUMN.default)
+        (Node::Split { axis: Axis::Column, kids: vec![(0.4, sets), (0.6, chars)] }, STACKED_W)
     };
     t.set_edge(Side::Left, left, wide);
     t.set_edge(Side::Right, Node::tabs(&[PROPS, INFO]), size::DOCK_SIDE.default);
@@ -58,6 +66,9 @@ fn home(panel: &str) -> Drop {
 }
 
 impl Content for FontTab {
+    fn work_share(&self) -> f32 {
+        DRAWING_SHARE
+    }
     fn body(&mut self, ui: &mut egui::Ui, panel: &str) {
         egui::Frame::NONE.inner_margin(egui::Margin::same(size::INSET as i8)).show(ui, |ui| match panel {
             SETS => self.sets_panel(ui),

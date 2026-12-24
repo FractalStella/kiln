@@ -38,6 +38,11 @@ pub trait Content {
     fn hides(&self, _side: Side) -> bool {
         false
     }
+    /// The share of the window's width the work area keeps before the side docks narrow and then close to icon strips.
+    /// A module whose side panel is itself a place of work (Fonts' character grid) asks for less.
+    fn work_share(&self) -> f32 {
+        size::WORK_SHARE
+    }
     /// `least_body` in a column too short for every dock at its least: a panel that can give way a little more (a
     /// picture that shrinks, a list with fewer rows) says how far, and the column folds a dock only when that is not
     /// enough.
@@ -223,8 +228,10 @@ impl Host<'_> {
         }
     }
 
-    /// The adaptive plan for `room`, from the tree's edges and the least height of each panel's body.
-    pub fn plan(&self, ctx: &egui::Context, tree: &Tree, room: egui::Vec2, hidden: bool, body: &dyn Fn(&str) -> f32) -> Plan {
+    /// The adaptive plan for `room`, from the tree's edges, the least height of each panel's body and the share of the
+    /// width the work area keeps.
+    pub fn plan(&self, ctx: &egui::Context, tree: &Tree, room: egui::Vec2, hidden: bool, content: &dyn Content) -> Plan {
+        let body = |p: &str| content.least_body(p);
         // Each side as wide as it is drawn, and the least it may narrow to: its columns at their least width.
         let span = |side: Side| match tree.edge(side) {
             Some(n) => {
@@ -242,7 +249,8 @@ impl Host<'_> {
             right,
             left_min,
             right_min,
-            cramped: [Side::Left, Side::Right].map(|s| tree.edge(s).is_some_and(|n| n.tightest(body) > room.y)),
+            cramped: [Side::Left, Side::Right].map(|s| tree.edge(s).is_some_and(|n| n.tightest(&body) > room.y)),
+            share: content.work_share(),
         };
         adaptive::plan(adaptive::fit(ctx), need, hidden)
     }
@@ -398,7 +406,7 @@ impl Host<'_> {
         let used_before = used(&ctx, self.module);
         let away = Side::ALL.map(|s| if content.hides(s) { tree.edges[s as usize].take() } else { None });
         let body = |p: &str| content.least_body(p);
-        let plan = self.plan(&ctx, &tree, area.size(), hidden, &body);
+        let plan = self.plan(&ctx, &tree, area.size(), hidden, content);
         let rows = self.row_heights(&ctx, &tree, area.height(), &body);
         let mut frame = Frame {
             targets: Vec::new(),

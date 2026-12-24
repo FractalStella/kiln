@@ -2,7 +2,7 @@ use super::*;
 use crate::theme::size;
 
 fn need(width: f32, left: Option<f32>, right: Option<f32>) -> Need {
-    Need { width, fixed: 48.0, left, right, left_min: 240.0, right_min: 240.0, cramped: [false; 2] }
+    Need { width, fixed: 48.0, left, right, left_min: 240.0, right_min: 240.0, cramped: [false; 2], share: size::WORK_SHARE }
 }
 
 #[test]
