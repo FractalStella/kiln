@@ -20,6 +20,14 @@ fn sizes_add_up_per_shelf_and_missing_folders_count_as_nothing() {
 }
 
 #[test]
+fn the_bar_is_shared_out_by_size_and_leaves_out_what_is_too_thin() {
+    let got = bar_parts(&[750, 0, 250, 1], 100.0);
+    assert_eq!(got.iter().map(|p| p.0).collect::<Vec<_>>(), [0, 2]);
+    assert!(got[0].1 == 0.0 && got[0].2 < got[1].1 && got[1].2 <= 100.0);
+    assert!(bar_parts(&[], 100.0).is_empty() && bar_parts(&[0, 0], 100.0).is_empty());
+}
+
+#[test]
 #[ignore = "screenshots: tools/shots.sh"]
 fn shots_remove_windows() {
     crate::test_support::shots::window("settings_remove_csharp", |_, _| {

@@ -60,6 +60,22 @@ pub fn segmented_str(ui: &mut egui::Ui, value: &mut String, items: &[(&str, &str
 /// `segmented` with an icon on each choice, `(value, glyph, label, tip)`: a choice with an empty label is the icon
 /// alone (the tip names it). The chosen one looks the same whatever its icon is.
 pub fn segmented_icons<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &[(T, &str, &str, &str)]) -> bool {
+    choices(ui, value, items, false)
+}
+
+/// `segmented_icons` across all the room there is, every choice as wide as the others: for a settings row. Where they
+/// do not fit on one line it wraps as `segmented_icons` does.
+pub fn segmented_even<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &[(T, &str, &str, &str)]) -> bool {
+    choices(ui, value, items, true)
+}
+
+/// The widths of `segmented_even`: equal shares of `room` when the widest fits one, else as they are.
+pub fn even_widths(natural: &[f32], room: f32) -> Vec<f32> {
+    let share = room / natural.len().max(1) as f32;
+    if natural.iter().all(|w| *w <= share) { vec![share; natural.len()] } else { natural.to_vec() }
+}
+
+fn choices<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &[(T, &str, &str, &str)], even: bool) -> bool {
     /// The dark edge of the row around its choices.
     const EDGE: f32 = 1.0;
     let icon_w = size::ICON + SPACE_XS;
@@ -86,6 +102,9 @@ pub fn segmented_icons<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, it
         .zip(items)
         .map(|(t, (_, g, label, _))| ui.painter().layout_no_wrap(t.clone(), font.clone(), TEXT).size().x + extra(g, label))
         .collect();
+    if even && avail > 60.0 {
+        ws = even_widths(&ws, room);
+    }
     let mut places = segmented_rows(&ws, if avail > 60.0 { room } else { f32::INFINITY });
     if places.last().is_some_and(|p| p.2 > 0) {
         places = even_rows(&mut ws, &places, room);

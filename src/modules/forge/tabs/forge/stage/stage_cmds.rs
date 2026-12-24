@@ -1,56 +1,59 @@
 use super::*;
+use crate::theme::action_icon;
+use crate::ui::search::{Command, Source};
 
-pub(super) fn list() -> Vec<(String, String)> {
-    let entries: [(&str, &str); 26] = [
-        ("Stage: add a node", "add_part"),
-        ("Stage: new scene", "new_scene"),
-        ("Stage: play", "play"),
-        ("Stage: stop", "stop"),
-        ("Stage: pause or resume", "pause"),
-        ("Stage: step one frame", "step"),
-        ("Stage: frame the selection", "frame"),
-        ("Stage: show or hide the grid", "grid"),
-        ("Stage: show or hide gizmos", "gizmos"),
-        ("Stage: perspective or orthographic", "ortho"),
-        ("Stage: maximise the view", "maximize"),
-        ("Stage: show statistics", "stats"),
-        ("Go to Overview", "go:forge"),
-        ("Go to Cast", "go:cast"),
-        ("Go to Moments", "go:moments"),
-        ("Go to Flow", "go:flow"),
-        ("Go to the Ledger", "go:ledger"),
-        ("Go to Export", "go:fire"),
-        ("Go to Game", "go:anvil"),
-        ("Systems: clear the project cache", "clear_cache"),
-        ("Stage: preview pseudo-language text", "pseudoloc"),
-        ("Stage: settings", "settings"),
-        ("Stage: edit the points of a shape", "poly"),
-        ("Code: new script", "new_script"),
-        ("Stage: add a script to the selected node", "script_part"),
-        ("Stage: show the profiler", "profiler"),
-    ];
-    let mut out: Vec<(String, String)> = entries.iter().map(|(label, id)| (label.to_string(), id.to_string())).collect();
-    out.extend(super::keymap::commands().map(|(a, keys)| (format!("{}   {keys}", a.label), format!("key:{}", a.id))));
-    let more: [(&str, &str); 15] = [
-        ("Panel: Assets", "panel:library"),
-        ("Asset library", "assets"),
-        ("Panel: Output", "panel:output"),
-        ("Panel: Problems", "panel:problems"),
-        ("Panel: Debugger", "panel:debug"),
-        ("Panel: Animation", "panel:anim"),
-        ("Panel: Tiles", "panel:tiles"),
-        ("Panel: Frames", "panel:frames"),
-        ("Panel: Audio mixer", "panel:audio"),
-        ("Panel: Version control", "panel:git"),
-        ("Panel: Profiler", "profiler"),
-        ("View: one view", "views:1"),
-        ("View: smart snap (2D)", "views:smart"),
-        ("View: surface snap (3D)", "views:surface"),
-        ("Arrange: snap settings", "views:snap"),
-    ];
-    out.extend(more.iter().map(|(label, id)| (label.to_string(), id.to_string())));
-    out
+/// What the one search (`ui::search`) holds that no command of the key list does: name and `run_commands` id. An id
+/// that is also an action's shows that action's keys.
+const ONLY_SEARCHED: [(&str, &str); 34] = [
+    ("Pause or resume the game", "pause"),
+    ("Step one frame", "step"),
+    ("Frame the selection", "frame"),
+    ("Show or hide the grid", "grid"),
+    ("Show or hide gizmos", "gizmos"),
+    ("Perspective or orthographic", "ortho"),
+    ("Show statistics", "stats"),
+    ("Go to Overview", "go:forge"),
+    ("Go to Cast", "go:cast"),
+    ("Go to Moments", "go:moments"),
+    ("Go to Flow", "go:flow"),
+    ("Go to the Ledger", "go:ledger"),
+    ("Go to Export", "go:fire"),
+    ("Go to Game", "go:anvil"),
+    ("Clear the project cache", "clear_cache"),
+    ("Preview pseudo-language text", "pseudoloc"),
+    ("Edit the points of a shape", "poly"),
+    ("New script", "new_script"),
+    ("Add a script to the selected node", "script_part"),
+    ("Show the profiler", "profiler"),
+    ("Assets panel", "panel:library"),
+    ("Asset library", "assets"),
+    ("Output panel", "panel:output"),
+    ("Problems panel", "panel:problems"),
+    ("Debugger panel", "panel:debug"),
+    ("Animation panel", "panel:anim"),
+    ("Tiles panel", "panel:tiles"),
+    ("Frames panel", "panel:frames"),
+    ("Audio mixer panel", "panel:audio"),
+    ("Version control panel", "panel:git"),
+    ("One view", "views:1"),
+    ("Smart snap (2D)", "views:smart"),
+    ("Surface snap (3D)", "views:surface"),
+    ("Snap settings", "views:snap"),
+];
+
+fn command(name: &str, id: &str, keys: &'static str) -> Command {
+    Command { id: id.to_string(), name: name.to_string(), icon: action_icon(name), keys, tool: false, star: false }
 }
+
+/// Every command of Forge, listed without a tab being built. The key list's come first under their own names (the search
+/// fills in their keys); the shared keys are written here, as they are in no list the search reads.
+fn commands() -> Vec<Command> {
+    let fixed = super::keymap::FIXED.iter().map(|(a, keys)| command(a.label, a.id, keys));
+    let listed = super::keymap::KEYS.actions().filter(|a| a.in_palette).map(|a| command(a.label, a.id, ""));
+    fixed.chain(listed).chain(ONLY_SEARCHED.iter().map(|(name, id)| command(name, id, ""))).collect()
+}
+
+pub(crate) static SOURCE: Source = Source { tab: "engine", list: commands, stars: None };
 
 fn station_named(name: &str) -> forge::Station {
     match name {
@@ -90,7 +93,7 @@ impl Engine {
         for id in commands {
             let is3d: bool = self.scene.as_ref().is_some_and(|scene| scene.is3d);
             match id.as_str() {
-                "add_part" => {
+                "add_node" => {
                     self.xf.station = forge::Station::Stage;
                     let parent: String = if self.sel.is_empty() { ".".into() } else { self.sel.clone() };
                     self.dlg = Some(Dlg::AddNode { parent, q: String::new(), name: String::new() });
@@ -100,12 +103,6 @@ impl Engine {
                         self.xf.station = forge::Station::Stage;
                         self.dlg = Some(Dlg::NewScene { dir, name: "new_scene".into(), root: if is3d { 1 } else { 0 } });
                     }
-                }
-                "play" => self.play(None),
-                "stop" => {
-                    self.call("stop", Value::Null, Rk::Quiet);
-                    self.playing = false;
-                    self.remote = Value::Null;
                 }
                 "pause" => self.toggle_pause(),
                 "step" => self.step_game(),
@@ -118,7 +115,6 @@ impl Engine {
                 "grid" => self.xf.nav.grid = !self.xf.nav.grid,
                 "gizmos" => self.xf.nav.gizmos = !self.xf.nav.gizmos,
                 "ortho" => self.xf.nav.ortho = !self.xf.nav.ortho,
-                "maximize" => self.xf.maximized = !self.xf.maximized,
                 "stats" => self.xf.stats = !self.xf.stats,
                 "clear_cache" => self.dlg = Some(Dlg::ClearCache),
                 "new_script" => self.open_new_script(None),
@@ -130,7 +126,6 @@ impl Engine {
                     self.xf.station = forge::Station::Stage;
                     self.open_tool(Bottom::Profiler);
                 }
-                "settings" => self.xf.x.settings_open = true,
                 "poly" => {
                     self.xf.x.poly.on = !self.xf.x.poly.on;
                     self.xf.x.poly.for_sel.clear();
@@ -142,14 +137,13 @@ impl Engine {
                 "views:surface" => self.xf.x.arrange.surface = !self.xf.x.arrange.surface,
                 "views:snap" => self.xf.x.arrange.snap_open = true,
                 other => {
-                    if let Some(command) = other.strip_prefix("key:") {
-                        self.quiet_command(command, acts);
-                    }
                     if let Some(panel) = other.strip_prefix("panel:") {
                         self.open_bottom_panel(panel);
-                    }
-                    if let Some(name) = other.strip_prefix("go:") {
+                    } else if let Some(name) = other.strip_prefix("go:") {
                         self.xf.station = station_named(name);
+                    } else {
+                        // The tab strip's "+" asks with "key:" before the id.
+                        self.quiet_command(other.strip_prefix("key:").unwrap_or(other), acts);
                     }
                 }
             }
@@ -157,7 +151,7 @@ impl Engine {
     }
 }
 
-/// The bottom panels by command name, for the command list and View › Windows.
+/// The bottom panels by command name, for the search and View › Windows.
 pub(super) const BOTTOM_PANELS: [(&str, &str, Bottom); 9] = [
     ("library", "Assets", Bottom::Library),
     ("output", "Output", Bottom::Output),
@@ -177,3 +171,7 @@ impl Engine {
         self.open_tool(BOTTOM_PANELS.iter().find(|entry| entry.0 == panel).map_or(Bottom::Library, |entry| entry.2));
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/stage/stage_cmds/tests.rs"]
+mod tests;

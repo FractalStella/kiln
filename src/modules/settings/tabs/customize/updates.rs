@@ -14,7 +14,7 @@ pub(super) fn ui(ui: &mut egui::Ui) {
             }
         }
     });
-    ui.add(egui::Label::new(RichText::new(now.about()).color(now.colour())).wrap());
+    ui.add(egui::Label::new(RichText::new(now.about()).color(theme::TEXT_SECONDARY)).wrap());
     let this = format!("This build is {} ({}).", update::build_channel().label(), update::VERSION);
     ui.add(egui::Label::new(RichText::new(this).color(theme::TEXT_MUTED)).wrap());
     // Test builds only (owner, 2026-12-21): tools for checking Kiln itself.
@@ -25,13 +25,13 @@ pub(super) fn ui(ui: &mut egui::Ui) {
 
 fn testing(ui: &mut egui::Ui) {
     theme::section(ui, "For testing");
-    kit::form_row(ui, "Developer overlay", "Timings and counters over the window (Ctrl+Shift+D)", |ui| {
+    kit::setting_row(ui, "Developer overlay", "Timings and counters over the window (Ctrl+Shift+D)", |ui| {
         let mut on = theme::dev();
         if kit::switch(ui, &mut on, "", "Show the developer overlay").changed() {
             theme::toggle_dev();
         }
     });
-    kit::form_row(ui, "Control names", "Every control's name over it; red outline: no name", |ui| {
+    kit::setting_row(ui, "Control names", "Every control's name over it; red outline: no name", |ui| {
         let mut on = crate::ui::usage::names_shown();
         if kit::switch(ui, &mut on, "", "Show control names").changed() {
             crate::ui::usage::toggle_names();

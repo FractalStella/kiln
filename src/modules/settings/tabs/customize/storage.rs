@@ -2,7 +2,7 @@
 use crate::ui::dialog::{self, Answer};
 use crate::{
     modules::{Level, notify},
-    theme,
+    theme::{self, kit},
 };
 use eframe::egui::{self, RichText, vec2};
 use std::{
@@ -92,6 +92,44 @@ pub(super) fn measure(mut shelf: Shelf) -> Shelf {
     shelf
 }
 
+/// The room between two parts of the bar of what is used.
+const PART_GAP: f32 = 1.0;
+const TOTAL_BAR_H: f32 = 8.0;
+
+/// Where each size stands in a bar `width` wide that they fill together: (index, left, right). Parts too thin to see
+/// are left out.
+pub(super) fn bar_parts(sizes: &[u64], width: f32) -> Vec<(usize, f32, f32)> {
+    let total = sizes.iter().sum::<u64>().max(1) as f64;
+    let mut before = 0u64;
+    let mut out = vec![];
+    for (i, size) in sizes.iter().enumerate() {
+        let at = |bytes: u64| (bytes as f64 / total) as f32 * width;
+        let (left, right) = (at(before), at(before + size));
+        before += size;
+        if right - left >= 1.0 + PART_GAP {
+            out.push((i, left, right - PART_GAP));
+        }
+    }
+    out
+}
+
+/// One bar for everything Kiln keeps, a part per kind, named on hover. The parts are facts, so none is orange.
+fn total_bar(ui: &mut egui::Ui, shelves: &[Shelf]) {
+    let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), TOTAL_BAR_H), egui::Sense::hover());
+    ui.painter().rect_filled(bar, theme::SPACE_XS, theme::BACKGROUND);
+    let sizes: Vec<u64> = shelves.iter().map(|s| s.bytes).collect();
+    for (n, (i, left, right)) in bar_parts(&sizes, bar.width()).into_iter().enumerate() {
+        let part = egui::Rect::from_x_y_ranges(bar.left() + left..=bar.left() + right, bar.y_range());
+        let ink = if n % 2 == 0 { theme::TEXT_SECONDARY } else { theme::TEXT_MUTED };
+        ui.painter().rect_filled(part, 0.0, ink);
+        ui.interact(part, ui.scope_id().with(("used", i)), egui::Sense::hover()).on_hover_text(format!(
+            "{}: {}",
+            shelves[i].title,
+            human(shelves[i].bytes)
+        ));
+    }
+}
+
 pub(super) fn shelves(data: &Path) -> Vec<Shelf> {
     let shelf = |title, about, names: &[&str], removable| Shelf {
         title,
@@ -140,28 +178,27 @@ impl Storage {
         self.loading = Some(rx);
     }
 
-    fn blender_card(&mut self, ui: &mut egui::Ui) {
+    fn blender_row(&mut self, ui: &mut egui::Ui) {
         use crate::platform::blender::{self, get};
         let ours = get::installed().is_some();
-        theme::card().show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(RichText::new("Blender").strong().color(theme::TEXT));
-            let about = "An optional free program, not part of Kiln. USD and Alembic files, .blend figures and normal map baking need it.";
-            ui.add(egui::Label::new(RichText::new(about).color(theme::TEXT_SECONDARY)).wrap());
-            match blender::ready_version() {
-                Some(version) if ours => ui.label(format!("{version}, downloaded by Kiln")),
-                Some(version) => ui.label(format!("{version}, your own copy")),
-                None => ui.label(RichText::new("Not set up").color(theme::TEXT_MUTED)),
-            };
-            ui.horizontal(|ui| {
-                if crate::theme::btn(ui, "Set up Blender…").clicked() {
+        let about = "An optional free program, not part of Kiln. USD and Alembic files, .blend figures and normal map baking need it.";
+        kit::setting_row(ui, "Blender", about, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                let status = match blender::ready_version() {
+                    Some(version) if ours => format!("{version}, downloaded by Kiln"),
+                    Some(version) => format!("{version}, your own copy"),
+                    None => "Not set up".to_string(),
+                };
+                ui.label(RichText::new(status).color(theme::TEXT_MUTED));
+                if theme::btn(ui, "Set up Blender…").clicked() {
                     blender::ui::ask("Using Blender features");
                 }
                 if ours {
-                    let armed = ui.data(|d| d.get_temp::<bool>(ui.scope_id().with("remove_blender"))).unwrap_or(false);
+                    let arm = egui::Id::unique("remove_blender");
+                    let armed = ui.data(|d| d.get_temp::<bool>(arm)).unwrap_or(false);
                     let label = if armed { "Click again to remove" } else { "Remove downloaded Blender…" };
-                    if crate::theme::btn_any(ui, RichText::new(label).color(theme::DANGER)).clicked() {
-                        ui.data_mut(|d| d.insert_temp(ui.scope_id().with("remove_blender"), !armed));
+                    if theme::btn_any(ui, theme::danger(label)).clicked() {
+                        ui.data_mut(|d| d.insert_temp(arm, !armed));
                         if armed {
                             match get::remove() {
                                 Ok(()) => notify(Level::Success, "The downloaded Blender was removed"),
@@ -174,7 +211,7 @@ impl Storage {
         });
     }
 
-    fn csharp_card(&mut self, ui: &mut egui::Ui) {
+    fn csharp_row(&mut self, ui: &mut egui::Ui) {
         use crate::csharp::install::{self, Job};
         let Some(data) = crate::shell::data_dir(cfg!(test)) else { return };
         let setup = crate::csharp::Setup::at(&data);
@@ -192,29 +229,60 @@ impl Storage {
             install::start(setup.clone(), Some(file), move || wake.request_repaint());
             self.csharp_busy = true;
         }
-        theme::card().show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("C# for Forge").strong().color(theme::TEXT));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.label(RichText::new(if setup.ready() { "installed" } else if have > 0 { "partly installed" } else { "not installed" }).color(theme::ACCENT)); });
-            });
-            ui.add(egui::Label::new(RichText::new("An extra download, not part of Kiln: write game scripts in real C# with Unity-style completion and error checking. It takes about 1 GB. C# games cannot be exported to the web.").small().color(theme::TEXT_MUTED)).wrap());
-            if have > 0 && !setup.ready() { for (name, there) in parts { ui.label(RichText::new(format!("{name}: {}", if there { "ready" } else { "not yet" })).small().color(if there { theme::TEXT_SECONDARY } else { theme::TEXT_MUTED })); } }
-            match &job {
-                Job::Working(step) => { ui.add(crate::theme::look::progress(install::fraction()).text(step.clone())); ui.ctx().request_repaint_after(std::time::Duration::from_millis(200)); }
-                Job::Failed(why) => { ui.add(egui::Label::new(RichText::new(why).color(theme::WARNING)).wrap()); }
-                _ => {}
-            }
-            if !install::supported() { ui.add(egui::Label::new(RichText::new("C# support is made for 64-bit Windows and Linux.").color(theme::TEXT_MUTED)).wrap()); return; }
+        let about = "An extra download, not part of Kiln: game scripts in real C#, with completion and error checking. About 1 GB. C# games cannot be exported to the web.";
+        kit::setting_row(ui, "C# for Forge", about, |ui| {
             ui.horizontal_wrapped(|ui| {
-                if !setup.ready() && !working {
-                    if crate::theme::btn(ui, "Download C#").on_hover_text(format!("The C# engine from Kiln's download page, the .NET SDK ({} MB, from Microsoft) and the C# checker ({} MB, from nuget.org)", install::SDK_MB, install::ROSLYN_MB)).clicked() { let wake = ui.ctx().clone(); install::start(setup.clone(), None, move || wake.request_repaint()); self.csharp_busy = true; }
-                    if crate::theme::btn(ui, "Install from a file…").on_hover_text("Use a Kiln C# package you already have").clicked() { crate::ui::files::pick("csharp_pack", || crate::ui::files::Dialog::new().add_filter("Kiln C# package", &["gz"])); }
+                let status = if setup.ready() {
+                    "Installed"
+                } else if have > 0 {
+                    "Partly installed"
+                } else {
+                    "Not installed"
+                };
+                ui.label(RichText::new(status).color(theme::TEXT_MUTED));
+                if !install::supported() {
+                    return;
                 }
-                if have > 0 && !working && crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove C#…").color(crate::theme::DANGER)).clicked() { self.remove_csharp = true; }
+                if !setup.ready() && !working {
+                    let tip = format!(
+                        "The C# engine from Kiln's download page, the .NET SDK ({} MB, from Microsoft) and the C# checker ({} MB, from nuget.org)",
+                        install::SDK_MB,
+                        install::ROSLYN_MB
+                    );
+                    if theme::btn(ui, "Download C#").on_hover_text(tip).clicked() {
+                        let wake = ui.ctx().clone();
+                        install::start(setup.clone(), None, move || wake.request_repaint());
+                        self.csharp_busy = true;
+                    }
+                    if theme::btn(ui, "Install from a file…").on_hover_text("Use a Kiln C# package you already have").clicked() {
+                        crate::ui::files::pick("csharp_pack", || crate::ui::files::Dialog::new().add_filter("Kiln C# package", &["gz"]));
+                    }
+                }
+                if have > 0 && !working && theme::btn_any(ui, theme::danger("Remove C#…")).clicked() {
+                    self.remove_csharp = true;
+                }
             });
         });
-        ui.add_space(6.0);
+        // What is going on stands under the row, across the page.
+        if have > 0 && !setup.ready() {
+            for (name, there) in parts {
+                let state = format!("{name}: {}", if there { "ready" } else { "not yet" });
+                ui.label(RichText::new(state).color(if there { theme::TEXT_SECONDARY } else { theme::TEXT_MUTED }));
+            }
+        }
+        match &job {
+            Job::Working(step) => {
+                ui.add(theme::look::progress(install::fraction()).text(step.clone()));
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+            }
+            Job::Failed(why) => {
+                ui.add(egui::Label::new(RichText::new(why).color(theme::WARNING)).wrap());
+            }
+            _ => {}
+        }
+        if !install::supported() {
+            ui.add(egui::Label::new(RichText::new("C# support is made for 64-bit Windows and Linux.").color(theme::TEXT_MUTED)).wrap());
+        }
     }
 
     fn csharp_confirm(&mut self, ctx: &egui::Context) {
@@ -238,8 +306,8 @@ impl Storage {
 
     /// The "Extra tools" page: optional programs Kiln can use.
     pub(super) fn tools_ui(&mut self, ui: &mut egui::Ui) {
-        self.csharp_card(ui);
-        self.blender_card(ui);
+        self.csharp_row(ui);
+        self.blender_row(ui);
         self.csharp_confirm(ui.ctx());
     }
 
@@ -254,90 +322,64 @@ impl Storage {
             self.loading = None;
         }
         let total: u64 = self.shelves.iter().map(|s| s.bytes).sum();
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(if self.loading.is_some() {
-                    "Measuring…".to_string()
-                } else {
-                    format!("Kiln uses {} on this computer", human(total))
-                })
-                .size(crate::theme::text::BODY)
-                .color(theme::TEXT),
-            );
-            if self.loading.is_none() && crate::theme::btn(ui, "Measure again").clicked() {
+        ui.horizontal_wrapped(|ui| {
+            let used =
+                if self.loading.is_some() { "Measuring…".to_string() } else { format!("Kiln uses {} on this computer", human(total)) };
+            ui.label(RichText::new(used).color(theme::TEXT));
+            if self.loading.is_none() && theme::icon_text_button(ui, "refresh", "Measure again", false, "Count the sizes again").clicked() {
                 let ctx = ui.ctx().clone();
                 self.refresh(&ctx);
             }
             // Moved here from Forge's Editor menu (user, 2026-12-21): settings, layouts and caches of every module.
-            if crate::theme::btn(ui, "Open the data folder").on_hover_text("Where Kiln keeps its settings, layouts and caches").clicked()
+            if theme::btn(ui, "Open the data folder").on_hover_text("Where Kiln keeps its settings, layouts and caches").clicked()
                 && let Some(dir) = crate::shell::data_dir(false)
             {
                 let _ = std::fs::create_dir_all(&dir);
                 let _ = crate::open_target::open_target(&dir.to_string_lossy());
             }
         });
-        ui.add_space(8.0);
+        ui.add_space(theme::SPACE_S);
+        total_bar(ui, &self.shelves);
+        ui.add_space(theme::SPACE_M);
         for shelf in &self.shelves {
-            theme::card().show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(shelf.title).strong().color(theme::TEXT));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(
-                            RichText::new(if shelf.paths.is_empty() { "nothing yet".to_string() } else { human(shelf.bytes) })
-                                .color(theme::ACCENT),
-                        );
-                    });
+            kit::setting_row(ui, shelf.title, shelf.about, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    let size = if shelf.paths.is_empty() { "Nothing yet".to_string() } else { human(shelf.bytes) };
+                    ui.label(RichText::new(size).color(theme::TEXT_MUTED));
+                    let Some(first) = shelf.paths.first() else { return };
+                    let open = self.open.contains(&shelf.title);
+                    let count = shelf.items.len();
+                    let list =
+                        if open { "Hide list".to_string() } else { format!("Show {count} item{}", if count == 1 { "" } else { "s" }) };
+                    if count > 0 && theme::btn_any(ui, list).clicked() {
+                        if open {
+                            self.open.retain(|t| *t != shelf.title);
+                        } else {
+                            self.open.push(shelf.title);
+                        }
+                    }
+                    if theme::btn(ui, "Open folder").on_hover_text(first.display().to_string()).clicked() {
+                        let at = if first.is_dir() { first.clone() } else { first.parent().map(Path::to_path_buf).unwrap_or_default() };
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(format!("file://{}", at.display())));
+                    }
                 });
-                ui.add(egui::Label::new(RichText::new(shelf.about).small().color(theme::TEXT_MUTED)).wrap());
-                if shelf.bytes > 0 {
-                    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 4.0), egui::Sense::hover());
-                    ui.painter().rect_filled(r, 2.0, theme::BACKGROUND);
-                    ui.painter().rect_filled(
-                        egui::Rect::from_min_size(r.min, vec2((r.width() * shelf.bytes as f32 / total.max(1) as f32).max(2.0), 4.0)),
-                        2.0,
-                        theme::ACCENT,
-                    );
-                }
-                if let Some(first) = shelf.paths.first() {
+            });
+            if self.open.contains(&shelf.title) {
+                for item in shelf.items.iter().take(200) {
                     ui.horizontal(|ui| {
-                        let open = self.open.contains(&shelf.title);
-                        if !shelf.items.is_empty()
-                            && crate::theme::btn_any(
-                                ui,
-                                if open {
-                                    "Hide list".to_string()
-                                } else {
-                                    format!("Show {} item{}", shelf.items.len(), if shelf.items.len() == 1 { "" } else { "s" })
-                                },
-                            )
-                            .clicked()
-                        {
-                            if open {
-                                self.open.retain(|t| *t != shelf.title);
-                            } else {
-                                self.open.push(shelf.title);
-                            }
-                        }
-                        if crate::theme::btn(ui, "Open folder").on_hover_text(first.display().to_string()).clicked() {
-                            let at = if first.is_dir() { first.clone() } else { first.parent().map(Path::to_path_buf).unwrap_or_default() };
-                            ui.ctx().open_url(egui::OpenUrl::new_tab(format!("file://{}", at.display())));
-                        }
-                    });
-                }
-                if self.open.contains(&shelf.title) {
-                    for item in shelf.items.iter().take(200) {
-                        ui.horizontal(|ui| {
-                            if shelf.removable && crate::theme::small(ui, crate::theme::danger("Remove…")).clicked() {
+                        ui.add_space(theme::size::ICON);
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if shelf.removable && theme::small(ui, theme::danger("Remove…")).clicked() {
                                 self.asked = Some(item.clone());
                             }
-                            ui.label(RichText::new(human(item.bytes)).monospace().color(theme::TEXT_MUTED));
-                            ui.add(egui::Label::new(RichText::new(&item.name).color(theme::TEXT_SECONDARY)).truncate());
+                            ui.label(RichText::new(human(item.bytes)).color(theme::TEXT_MUTED));
+                            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                ui.add(egui::Label::new(RichText::new(&item.name).color(theme::TEXT_SECONDARY)).truncate());
+                            });
                         });
-                    }
+                    });
                 }
-            });
-            ui.add_space(6.0);
+            }
         }
         if let Some(item) = self.asked.clone() {
             let title = format!("Remove {}?", item.name);
