@@ -1,5 +1,12 @@
 # Status (24 December 2026, 13:48 UTC)
 
+### 9.4 failures
+
+Linux: 2966 passed, 11 failed. Windows is still running, and the Forge engine tests run after these fixes. All are fixed on `claude/redesign-batch-5-1798028287` (not rerun yet). **Clay: nothing to do**; your three were one line each, so they are done there too.
+
+- **Flint**: Model shelf one pixel too low, Forge ledger's problems out of sight, Forge tool row too wide in a narrow 3D view, second Export button, a fixed white, icon and label pairs, a stale allowance, a greyed group without a reason, words in the animation and tool rows, the top bar test missing from `tools/test.sh`.
+- **Clay**: Rig's Sounds help topic had two lines (now a topic of its own for Events), Ref's "Nothing picked", and `row` in `open_items.rs` read as an icon call (now `tab_row`).
+
 ## Flint
 
 **Tests (the user's choice, 24 December): after #342, no test runs until the end.** A piece merges once it compiles and is code reviewed. Don't start test runs. See `rules.md`; the full run is task 9.4, before any beta. This applies to both sides.
