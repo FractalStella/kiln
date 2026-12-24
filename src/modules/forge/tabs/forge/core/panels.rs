@@ -192,13 +192,12 @@ pub(super) fn spin(
         let (zero, here) = (at(0.0), at(*value));
         p.rect_filled(rect.with_min_x(zero.min(here)).with_max_x(zero.max(here)), 2.0, theme::SLIDER_FILL);
     }
-    let mut x = rect.left() + 6.0;
+    let x = rect.left() + 6.0;
     if let Some((_, colour)) = axis.filter(|(letter, _)| matches!(*letter, "x" | "y" | "z")) {
         let edge = Rect::from_min_size(rect.min, vec2(theme::size::SELECTED_EDGE, rect.height()));
         p.rect_filled(edge, 0.0, colour);
     } else if let Some((letter, colour)) = axis {
         p.text(pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, letter, egui::FontId::proportional(crate::theme::text::SMALL), colour);
-        x += 12.0;
     }
     let mut number = format!("{:.*}", decimals, value);
     if number.contains('.') {

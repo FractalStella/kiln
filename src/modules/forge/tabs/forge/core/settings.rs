@@ -151,91 +151,98 @@ impl Engine {
         let before: Settings = self.xf.x.settings.clone();
         let mut restart: bool = false;
         let mut feature_change: Vec<(String, bool)> = Vec::new();
-        let answer = Dialog::new("Scene view settings").id("forge_stage").width(480.0).cancel("Close").show(ctx, |ui, _| {
-            theme::segmented(
-                ui,
-                &mut self.xf.x.settings_tab,
-                &[
-                    (0u8, "Navigation", "How the camera moves in the scene view"),
-                    (1, "Engine features", "Switch engine features on or off"),
-                    (2, "Import defaults", "What new pictures and models start with"),
-                ],
-            );
-            ui.add_space(6.0);
-            match self.xf.x.settings_tab {
-                0 => {
-                    use crate::forge_ui as f;
-                    use crate::theme::kit::Tile;
-                    let styles: [NavStyle; 3] = [NavStyle::Unity, NavStyle::Godot, NavStyle::Blender];
-                    let items: Vec<Tile> = styles
-                        .iter()
-                        .map(|st| Tile {
-                            title: match st {
-                                NavStyle::Unity => "Unity",
-                                NavStyle::Godot => "Godot",
-                                NavStyle::Blender => "Blender",
-                            },
-                            about: match st {
-                                NavStyle::Unity => "right mouse flies",
-                                NavStyle::Godot => "middle mouse orbits",
-                                NavStyle::Blender => "middle orbit, ctrl zoom",
-                            },
-                            icon: match st {
-                                NavStyle::Unity => "camview",
-                                NavStyle::Godot => "camera",
-                                NavStyle::Blender => "rotate",
-                            },
-                            ink: match st {
-                                NavStyle::Unity => theme::INFO,
-                                NavStyle::Godot => theme::SUCCESS,
-                                NavStyle::Blender => theme::DECORATION,
-                            },
-                            tip: st.blurb(),
-                        })
-                        .collect();
-                    let current: Option<usize> = styles.iter().position(|st| *st == self.xf.x.settings.style);
-                    if let Some(i) = crate::theme::kit::tiles(ui, 200.0, &items, current) {
-                        self.xf.x.settings.style = styles[i];
+        let answer = Dialog::new("Scene view settings")
+            .id("forge_stage")
+            .width(480.0)
+            // Fixed, so the tabs stay under the pointer: as tall as the Navigation page.
+            .height(theme::size::CARD_H - 2.0 * theme::ROW_H)
+            .cancel("Close")
+            .show(ctx, |ui, _| {
+                theme::segmented(
+                    ui,
+                    &mut self.xf.x.settings_tab,
+                    &[
+                        (0u8, "Navigation", "How the camera moves in the scene view"),
+                        (1, "Engine features", "Switch engine features on or off"),
+                        (2, "Import defaults", "What new pictures and models start with"),
+                    ],
+                );
+                ui.add_space(6.0);
+                match self.xf.x.settings_tab {
+                    0 => {
+                        use crate::forge_ui as f;
+                        use crate::theme::kit::Tile;
+                        let styles: [NavStyle; 3] = [NavStyle::Unity, NavStyle::Godot, NavStyle::Blender];
+                        let items: Vec<Tile> = styles
+                            .iter()
+                            .map(|st| Tile {
+                                title: match st {
+                                    NavStyle::Unity => "Unity",
+                                    NavStyle::Godot => "Godot",
+                                    NavStyle::Blender => "Blender",
+                                },
+                                about: match st {
+                                    NavStyle::Unity => "right mouse flies",
+                                    NavStyle::Godot => "middle mouse orbits",
+                                    NavStyle::Blender => "middle orbit, ctrl zoom",
+                                },
+                                icon: match st {
+                                    NavStyle::Unity => "camview",
+                                    NavStyle::Godot => "camera",
+                                    NavStyle::Blender => "rotate",
+                                },
+                                ink: match st {
+                                    NavStyle::Unity => theme::INFO,
+                                    NavStyle::Godot => theme::SUCCESS,
+                                    NavStyle::Blender => theme::DECORATION,
+                                },
+                                tip: st.blurb(),
+                            })
+                            .collect();
+                        let current: Option<usize> = styles.iter().position(|st| *st == self.xf.x.settings.style);
+                        if let Some(i) = crate::theme::kit::tiles(ui, 200.0, &items, current) {
+                            self.xf.x.settings.style = styles[i];
+                        }
+                        ui.add_space(4.0);
+                        crate::theme::note(ui, crate::theme::Tone::Teal, self.xf.x.settings.style.blurb());
+                        // Fly speed and smooth fly live in the 3D Camera menu only (user, 2026-12-21).
+                        f::toggle(
+                            ui,
+                            &mut self.xf.x.settings.grid,
+                            "Show the grid in new scenes",
+                            "New scenes start with the floor grid visible.",
+                        );
+                        f::toggle(
+                            ui,
+                            &mut self.xf.x.settings.max_on_play,
+                            "Maximise the game view when playing starts",
+                            "Press Play and the panels hide, Output too. Press Stop to get them back.",
+                        );
                     }
-                    ui.add_space(4.0);
-                    crate::theme::note(ui, crate::theme::Tone::Teal, self.xf.x.settings.style.blurb());
-                    // Fly speed and smooth fly live in the 3D Camera menu only (user, 2026-12-21).
-                    f::toggle(
-                        ui,
-                        &mut self.xf.x.settings.grid,
-                        "Show the grid in new scenes",
-                        "New scenes start with the floor grid visible.",
-                    );
-                    f::toggle(
-                        ui,
-                        &mut self.xf.x.settings.max_on_play,
-                        "Maximise the game view when playing starts",
-                        "Press Play and the panels hide, Output too. Press Stop to get them back.",
-                    );
-                }
-                // Each page is as tall as what is on it; only this list can outgrow the screen.
-                2 => {
-                    egui::ScrollArea::vertical().max_height(theme::size::CARD_H).show(ui, |ui| self.import_defaults_page(ui));
-                }
-                _ => {
-                    crate::theme::note(
-                        ui,
-                        crate::theme::Tone::Teal,
-                        "These are saved in the project and apply the next time the engine starts.",
-                    );
-                    for (section, key, label, tip, default) in FEATURES {
-                        let mut on: bool = self.feature_value(section, key, default);
-                        if crate::forge_ui::toggle(ui, &mut on, label, tip) {
-                            feature_change.push((format!("{section}|{key}"), on));
+                    // Only this list can outgrow the dialog.
+                    2 => {
+                        egui::ScrollArea::vertical().max_height(ui.available_height()).show(ui, |ui| self.import_defaults_page(ui));
+                    }
+                    _ => {
+                        crate::theme::note(
+                            ui,
+                            crate::theme::Tone::Teal,
+                            "These are saved in the project and apply the next time the engine starts.",
+                        );
+                        for (section, key, label, tip, default) in FEATURES {
+                            let mut on: bool = self.feature_value(section, key, default);
+                            if crate::forge_ui::toggle(ui, &mut on, label, tip) {
+                                feature_change.push((format!("{section}|{key}"), on));
+                            }
+                        }
+                        ui.add_space(theme::GAP);
+                        if theme::primary_button(ui, "", "Restart the engine now", "Applies the changes by restarting the engine").clicked()
+                        {
+                            restart = true;
                         }
                     }
-                    ui.add_space(theme::GAP);
-                    if theme::primary_button(ui, "", "Restart the engine now", "Applies the changes by restarting the engine").clicked() {
-                        restart = true;
-                    }
                 }
-            }
-        });
+            });
         let open = answer.waiting();
         for (pair, on) in feature_change {
             if let Some((section, key)) = pair.split_once('|') {

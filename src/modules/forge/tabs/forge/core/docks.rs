@@ -355,7 +355,7 @@ impl Engine {
             }
             ui.separator();
             // One level down, so the list of panels stays short enough to scan.
-            crate::ui::menu::sub(ui, "grid", "Workspaces", |ui| {
+            crate::ui::menu::sub(ui, "grid", "Saved layouts", |ui| {
                 if let Some(layout) = workspace::menu(ui, MODULE, &presets(), &tree) {
                     host::write(&ctx, MODULE, &layout);
                 }

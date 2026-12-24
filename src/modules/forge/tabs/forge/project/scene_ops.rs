@@ -553,7 +553,7 @@ impl Engine {
         let save_as = Cmd::Ask(Ask::Text { title: "Save scene as".into(), text: path.clone(), kind: Tk::SaveAs });
         menu_run(ui, acts, "save", "Save scene as…", has_scene, save_as);
         menu_run(ui, acts, "save", "Save all", true, Cmd::SaveAll);
-        menu_run(ui, acts, "sync", "Reload saved scene", has_scene, Cmd::Reload);
+        menu_run(ui, acts, "refresh", "Reload saved scene", has_scene, Cmd::Reload);
         crate::ui::menu::sub(ui, "history", "Open recent", |ui| {
             ui.set_min_width(180.0);
             if recent.is_empty() {
