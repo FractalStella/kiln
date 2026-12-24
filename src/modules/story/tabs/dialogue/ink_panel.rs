@@ -32,7 +32,7 @@ impl DialogueTab {
         self.runner = None;
         self.past.clear();
         self.stage = Stage::default();
-        self.cv.fit_next = true;
+        self.cv.open_next = true;
         self.fix_refs();
         self.mark_struct();
         self.commit_now();
@@ -108,10 +108,10 @@ impl DialogueTab {
     fn apply_typed(&mut self, words: &str, errors: &mut Vec<String>) {
         self.ink_typed = None;
         // The view stays where it is while the text is typed.
-        let fit = self.cv.fit_next;
+        let open = self.cv.open_next;
         match self.apply_ink(words) {
             Ok(()) => {
-                self.cv.fit_next = fit;
+                self.cv.open_next = open;
                 errors.clear();
                 self.ink_seen.1 = None;
             }
