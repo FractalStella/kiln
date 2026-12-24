@@ -53,8 +53,7 @@ const NOT_ROWS: &[&str] = &[
 const NOT_A_COLUMN: &[&str] = &["horizontal(", "horizontal_wrapped(", "with_layout(", "columns(", "Grid::new(", "ComboBox::", "add_sized("];
 
 /// Jobs no file does by itself any more: no allowance, whatever `pieces_baseline.txt` says.
-const NEVER: &[&str] =
-    &["colour-picker", "tab", "second-menu", "menu-row", "folding-group", "search-field", "progress", "toast"];
+const NEVER: &[&str] = &["colour-picker", "tab", "second-menu", "menu-row", "folding-group", "search-field", "progress", "toast"];
 
 const RULES: &[Rule] = &[
     Rule { job: "second-menu", marks: &["\"☰\""], home: &[], instead: "Tab::menus: a module's menu is in Kiln's one ☰" },
