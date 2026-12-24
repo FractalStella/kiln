@@ -1453,7 +1453,9 @@ impl Engine {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     // Game settings save as they change.
                     let saves_itself = hs.tab == HTab::Project && !(hs.dirty || hs.ev_dirty);
-                    if hs.tab == HTab::Fire || saves_itself {
+                    // Packages are added by their own button, so there is nothing here to save.
+                    let unused = hs.tab == HTab::Kits && !(hs.dirty || hs.ev_dirty);
+                    if hs.tab == HTab::Fire || saves_itself || unused {
                         return;
                     }
                     crate::theme::enabled_group(ui, hs.dirty || hs.ev_dirty, "There is nothing to save", |ui| {
@@ -1471,9 +1473,11 @@ impl Engine {
                     let mut sample: Option<String> = None;
                     let mut remove: Option<&'static str> = None;
                     theme::row(ui, |ui| {
-                        if theme::primary_button(ui, "", "Install / update selected", "Copies the files and registers the autoloads")
-                            .clicked()
-                        {
+                        // Filled only once something is ticked: with nothing picked there is no main action.
+                        let (label, tip) = ("Install / update selected", "Copies the files and registers the autoloads");
+                        if hs.sel_kits.is_empty() {
+                            crate::theme::btn_if(ui, false, label).on_disabled_hover_text("Tick a package first");
+                        } else if theme::primary_button(ui, "", label, tip).clicked() {
                             install = true;
                         }
                         if theme::quiet_button(ui, "Select all", "").clicked() {

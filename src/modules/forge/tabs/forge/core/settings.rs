@@ -154,7 +154,8 @@ impl Engine {
         let answer = Dialog::new("Scene view settings")
             .id("forge_stage")
             .width(480.0)
-            .height(theme::size::CARD_H + 2.0 * theme::ROW_H)
+            // Fixed, so the tabs stay under the pointer: as tall as the Navigation page.
+            .height(theme::size::CARD_H - 2.0 * theme::ROW_H)
             .cancel("Close")
             .show(ctx, |ui, _| {
                 theme::segmented(
@@ -218,7 +219,10 @@ impl Engine {
                             "Press Play and the panels hide, Output too. Press Stop to get them back.",
                         );
                     }
-                    2 => self.import_defaults_page(ui),
+                    // Only this list can outgrow the dialog.
+                    2 => {
+                        egui::ScrollArea::vertical().max_height(ui.available_height()).show(ui, |ui| self.import_defaults_page(ui));
+                    }
                     _ => {
                         crate::theme::note(
                             ui,

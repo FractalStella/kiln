@@ -192,13 +192,12 @@ pub(super) fn spin(
         let (zero, here) = (at(0.0), at(*value));
         p.rect_filled(rect.with_min_x(zero.min(here)).with_max_x(zero.max(here)), 2.0, theme::SLIDER_FILL);
     }
-    let mut x = rect.left() + 6.0;
+    let x = rect.left() + 6.0;
     if let Some((_, colour)) = axis.filter(|(letter, _)| matches!(*letter, "x" | "y" | "z")) {
         let edge = Rect::from_min_size(rect.min, vec2(theme::size::SELECTED_EDGE, rect.height()));
         p.rect_filled(edge, 0.0, colour);
     } else if let Some((letter, colour)) = axis {
         p.text(pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, letter, egui::FontId::proportional(crate::theme::text::SMALL), colour);
-        x += 12.0;
     }
     let mut number = format!("{:.*}", decimals, value);
     if number.contains('.') {
@@ -208,11 +207,9 @@ pub(super) fn spin(
         number = "0".into();
     }
     let shown = format!("{number}{suffix}");
-    let (at, side) = match range {
-        Some(_) => (rect.right() - 8.0, egui::Align2::RIGHT_CENTER),
-        None => (x, egui::Align2::LEFT_CENTER),
-    };
-    p.text(pos2(at, rect.center().y), side, shown, egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT);
+    // One right edge for every number, with or without a range bar (FG-15, docs/design.md "Slider").
+    let at = pos2(rect.right() - 8.0, rect.center().y);
+    p.text(at, egui::Align2::RIGHT_CENTER, shown, egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT);
     if resp.hovered() || resp.dragged() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
     }

@@ -329,7 +329,7 @@ impl Engine {
     }
 
     /// View › Windows (user, 2026-12-21), Unity-like: every panel by name, a tick on the ones in front, then the saved
-    /// layouts.
+    /// layouts in a submenu.
     pub(super) fn windows_menu(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let tree = HOST.load(&ctx, default_tree);
@@ -354,9 +354,12 @@ impl Engine {
                 }
             }
             ui.separator();
-            if let Some(layout) = workspace::menu(ui, MODULE, &presets(), &tree) {
-                host::write(&ctx, MODULE, &layout);
-            }
+            // One level down, so the list of panels stays short enough to scan.
+            crate::ui::menu::sub(ui, "grid", "Saved layouts", |ui| {
+                if let Some(layout) = workspace::menu(ui, MODULE, &presets(), &tree) {
+                    host::write(&ctx, MODULE, &layout);
+                }
+            });
         });
     }
 }
