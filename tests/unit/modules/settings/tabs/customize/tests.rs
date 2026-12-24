@@ -1,4 +1,5 @@
 use super::*;
+use eframe::egui::vec2;
 
 /// Kiln's smallest window, and the same at 150% interface size.
 const SCREENS: [egui::Vec2; 2] = [vec2(1024.0, 700.0), vec2(1024.0 / 1.5, 700.0 / 1.5)];

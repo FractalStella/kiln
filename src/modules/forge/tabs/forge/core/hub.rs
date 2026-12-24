@@ -2330,7 +2330,7 @@ impl Engine {
                         });
                     }
                     if let Some(f) = self.xf.flow_open.take()
-                        && kept(&mut hs)
+                        && kept(hs)
                     {
                         hs.ev = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
                         if hs.ev.get("pages").is_none() && hs.ev.get("commands").is_none() {
@@ -2349,7 +2349,7 @@ impl Engine {
                                     for f in hs.events.clone() {
                                         let name = res_path(&proj, &f).trim_start_matches("res://events/").to_string();
                                         if crate::theme::kit::selectable_label(ui, hs.ev_sel.as_ref() == Some(&f), name).clicked()
-                                            && kept(&mut hs)
+                                            && kept(hs)
                                         {
                                             hs.ev = std::fs::read_to_string(&f)
                                                 .ok()
@@ -2371,7 +2371,7 @@ impl Engine {
                             if crate::theme::btn(ui, "+ Event").clicked() && !hs.new_ev.trim().is_empty() {
                                 let f = proj.join("events").join(format!("{}.json", hs.new_ev.trim().trim_end_matches(".json")));
                                 if !f.exists()
-                                    && kept(&mut hs)
+                                    && kept(hs)
                                     && save_json(&f, &json!({"pages": [{"trigger": "action", "conditions": null, "commands": []}]}))
                                 {
                                     hs.events.push(f.clone());
