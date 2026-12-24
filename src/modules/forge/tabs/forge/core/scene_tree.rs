@@ -40,7 +40,7 @@ fn type_text(node: &Value) -> String {
     }
 }
 
-fn glyph(node: &Value) -> Glyph {
+pub(super) fn glyph(node: &Value) -> Glyph {
     let class = node["c"].as_str().unwrap_or("");
     if node["p"].as_str().unwrap_or(".") == "." {
         Glyph::Scene

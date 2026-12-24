@@ -54,6 +54,8 @@ mod debug_more;
 mod engine_dl;
 #[path = "forge/project/export.rs"]
 mod export;
+#[path = "forge/inspect/family_rail.rs"]
+mod family_rail;
 #[path = "forge/core/flags.rs"]
 mod flags;
 #[path = "forge/core/forge.rs"]
@@ -74,6 +76,8 @@ mod gizmo_live;
 mod goals_data;
 #[path = "forge/inspect/graphics.rs"]
 mod graphics;
+#[path = "forge/inspect/groups_page.rs"]
+mod groups_page;
 #[path = "forge/core/history.rs"]
 mod history;
 #[path = "forge/core/home.rs"]
@@ -250,6 +254,8 @@ mod kinds;
 mod known_messages;
 #[path = "forge/assets/library.rs"]
 mod library;
+#[path = "forge/inspect/links.rs"]
+mod links;
 #[path = "forge/host/lint_scope.rs"]
 mod lint_scope;
 #[path = "forge/inspect/list_edit.rs"]
@@ -284,6 +290,8 @@ mod run_debug;
 mod scene_ops;
 #[path = "forge/script/scripts.rs"]
 mod scripts;
+#[path = "forge/inspect/sections.rs"]
+mod sections;
 #[path = "forge/core/settings.rs"]
 mod settings;
 #[path = "forge/inspect/special_cards.rs"]
@@ -393,7 +401,6 @@ pub struct Engine {
     anim_play: bool,
     anim_sent: Instant,
     anim_for: String,
-    anim_new: String,
     anim_target: String,
     emb: Vec<embed::Embedded>,
     emb_host: Option<embed::EmbedHost>,
@@ -417,7 +424,6 @@ pub struct Engine {
     remote_sel: String,
     remote_props: Vec<(String, String)>,
     remote_at: Instant,
-    connect_form: (String, String, String),
 }
 
 fn scene_by_uid(root: &Path, uid: &str) -> Option<String> {
@@ -522,7 +528,6 @@ fn make() -> Engine {
         anim_play: false,
         anim_sent: now,
         anim_for: String::new(),
-        anim_new: String::new(),
         anim_target: String::new(),
         emb: vec![],
         emb_host: None,
@@ -546,7 +551,6 @@ fn make() -> Engine {
         remote_sel: ".".into(),
         remote_props: vec![],
         remote_at: now,
-        connect_form: (String::new(), String::new(), String::new()),
     }
 }
 

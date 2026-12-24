@@ -1,6 +1,7 @@
 use super::kinds::{self, Glyph};
 use super::traits_card::card;
 use super::*;
+use crate::theme::kit;
 use eframe::egui::{Color32, RichText, vec2};
 
 pub(super) fn parse_color(text: &str) -> Option<[f32; 4]> {
@@ -31,15 +32,44 @@ const ANCHOR_GRID: [[(i64, &str); 3]; 3] = [
     [(4, "Left centre"), (8, "Centre"), (6, "Right centre")],
     [(2, "Bottom left"), (7, "Bottom centre"), (3, "Bottom right")],
 ];
-const ANCHOR_WIDE: [(i64, &str, &str); 7] = [
-    (9, "L", "Stretch down the left"),
-    (10, "T", "Stretch along the top"),
-    (11, "R", "Stretch down the right"),
-    (12, "B", "Stretch along the bottom"),
-    (13, "V", "Stretch the middle row"),
-    (14, "H", "Stretch the middle column"),
-    (15, "Full", "Fill the whole parent"),
+const ANCHOR_WIDE: [(i64, &str); 7] = [
+    (9, "Stretch down the left"),
+    (10, "Stretch along the top"),
+    (11, "Stretch down the right"),
+    (12, "Stretch along the bottom"),
+    (13, "Stretch the middle row"),
+    (14, "Stretch the middle column"),
+    (15, "Fill the whole parent"),
 ];
+
+/// A picture slot of a material, and the switch that must be on for it to show.
+struct Map {
+    label: &'static str,
+    name: &'static str,
+    switch: &'static str,
+}
+
+const fn map(label: &'static str, name: &'static str, switch: &'static str) -> Map {
+    Map { label, name, switch }
+}
+
+/// The first `EVERYDAY_MAPS` always show; the rest are under More maps.
+const EVERYDAY_MAPS: usize = 2;
+const MAPS: [Map; 7] = [
+    map("Colour map", "albedo_texture", ""),
+    map("Normal map", "normal_texture", "normal_enabled"),
+    map("Roughness map", "roughness_texture", ""),
+    map("Metal map", "metallic_texture", ""),
+    map("Glow map", "emission_texture", "emission_enabled"),
+    map("Shadow map", "ao_texture", "ao_enabled"),
+    map("Height map", "heightmap_texture", "heightmap_enabled"),
+];
+
+const GLOW_MOST: f32 = 8.0;
+/// The engine's numbers for which side of a surface is left out.
+const CULL_BACK: &str = "0";
+const CULL_NONE: &str = "2";
+const PICTURE_LIST_H: f32 = 240.0;
 
 impl Engine {
     fn material_value(&self, name: &str) -> Option<String> {
@@ -54,115 +84,116 @@ impl Engine {
         acts.push(Act::Call("material_set", json!([self.sel.clone(), name, text]), Rk::Mut));
     }
 
+    /// The material on the node's surface: the few values set every day. The rest is in its slot, among the properties.
     fn material_card(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let data: &Value = &self.xf.x.material;
         if data.is_null() || data["props"].is_null() {
             return;
         }
-        card(ui, "Surface", Glyph::Sphere, |ui| {
+        let title = data["name"].as_str().filter(|name| !name.is_empty()).unwrap_or("Material");
+        self.fold(ui, "card Material", title, true).icon("effect", theme::TOOL).show(ui, |ui| {
             if data["std"].as_bool() != Some(true) {
                 if crate::theme::btn(ui, "Give it a surface").on_hover_text("Adds a standard material").clicked() {
                     self.set_material(acts, "albedo_color", "Color(0.8, 0.8, 0.8, 1)".into());
                 }
                 return;
             }
-            theme::row(ui, |ui| {
-                ui.add_sized(
-                    [84.0, theme::ROW_H],
-                    egui::Label::new(RichText::new("Colour").color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY)),
-                );
+            kit::prop_row(ui, "Colour", "", |ui| {
                 let mut colour: Color32 =
                     to_color32(self.material_value("albedo_color").and_then(|text| parse_color(&text)).unwrap_or([1.0, 1.0, 1.0, 1.0]));
-                if crate::ui::colour::button(ui, &mut colour).changed() {
+                if super::panels::colour_field(ui, &mut colour).changed() {
                     self.set_material(acts, "albedo_color", color_text(from_color32(colour)));
                 }
             });
-            for (label, name) in [("Metal", "metallic"), ("Roughness", "roughness"), ("Glow", "emission_energy_multiplier")] {
-                let mut value: f32 = self.material_value(name).and_then(|text| text.parse().ok()).unwrap_or(0.0);
-                let top: f32 = if name == "emission_energy_multiplier" { 8.0 } else { 1.0 };
-                theme::row(ui, |ui| {
-                    ui.add_sized(
-                        [84.0, theme::ROW_H],
-                        egui::Label::new(RichText::new(label).color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY)),
-                    );
-                    if ui.add(crate::theme::kit::Slider::new(&mut value, 0.0..=top).show_value(true)).changed() {
-                        self.set_material(acts, name, format!("{value:.3}"));
-                        if name == "emission_energy_multiplier" {
-                            self.set_material(acts, "emission_enabled", (value > 0.0).to_string());
-                        }
-                    }
-                });
-            }
-            ui.label(RichText::new("Pictures").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
-            let pictures: Vec<String> = self
-                .project()
-                .map(|p| {
-                    let found = crate::util::files::source_files(&p, &["png", "jpg", "jpeg", "webp", "exr", "hdr"]);
-                    found
-                        .iter()
-                        .filter(|f| !f.starts_with(p.join("addons")) && !f.starts_with(p.join(".godot")))
-                        .map(|f| format!("res://{}", f.strip_prefix(&p).unwrap_or(f).to_string_lossy().replace('\\', "/")))
-                        .collect()
-                })
-                .unwrap_or_default();
-            for (label, name, switch) in [
-                ("Colour map", "albedo_texture", ""),
-                ("Normal map", "normal_texture", "normal_enabled"),
-                ("Roughness map", "roughness_texture", ""),
-                ("Metal map", "metallic_texture", ""),
-                ("Glow map", "emission_texture", "emission_enabled"),
-                ("Shadow map (AO)", "ao_texture", "ao_enabled"),
-                ("Height map", "heightmap_texture", "heightmap_enabled"),
-            ] {
-                let current: String = self.material_value(name).filter(|v| v.starts_with("res://")).unwrap_or_default();
-                theme::row(ui, |ui| {
-                    ui.add_sized(
-                        [96.0, theme::ROW_H],
-                        egui::Label::new(RichText::new(label).color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY)),
-                    );
-                    let shown = if current.is_empty() { "none".to_string() } else { current.rsplit('/').next().unwrap_or("").to_string() };
-                    crate::theme::kit::menu_button(ui, shown, |ui| {
-                        if crate::ui::menu::item(ui, "none", "None").clicked() {
-                            self.set_material(acts, name, String::new());
-                            ui.close();
-                        }
-                        egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
-                            for p in &pictures {
-                                if crate::ui::menu::item(ui, "", &p).clicked() {
-                                    self.set_material(acts, name, p.clone());
-                                    if !switch.is_empty() {
-                                        self.set_material(acts, switch, "true".into());
-                                    }
-                                    ui.close();
-                                }
-                            }
-                        });
-                    });
-                    let drop = ui.label(RichText::new("drop here").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
-                    if let Some(path) = drop.dnd_release_payload::<String>() {
-                        if path.starts_with("res://") {
-                            self.set_material(acts, name, (*path).clone());
-                            if !switch.is_empty() {
-                                self.set_material(acts, switch, "true".into());
-                            }
-                        }
-                    }
-                });
-            }
-            ui.horizontal_wrapped(|ui| {
-                for (name, metal, rough) in [("Matte", 0.0, 1.0), ("Shiny", 0.1, 0.2), ("Metal", 1.0, 0.25), ("Rubber", 0.0, 0.85)] {
-                    if crate::theme::btn_any(ui, name).clicked() {
-                        self.set_material(acts, "metallic", format!("{metal:.2}"));
-                        self.set_material(acts, "roughness", format!("{rough:.2}"));
-                    }
+            let number = |name: &str| self.material_value(name).and_then(|text| text.parse::<f32>().ok()).unwrap_or(0.0);
+            for (label, name) in [("Metal", "metallic"), ("Roughness", "roughness")] {
+                let mut value = number(name);
+                if theme::slider_row(ui, label, "", false, kit::Slider::new(&mut value, 0.0..=1.0)).changed() {
+                    self.set_material(acts, name, format!("{value:.3}"));
                 }
-                if crate::theme::btn(ui, "Glass").clicked() {
-                    self.set_material(acts, "transparency", "1".into());
-                    self.set_material(acts, "albedo_color", "Color(0.8, 0.9, 1.0, 0.3)".into());
-                    self.set_material(acts, "roughness", "0.05".into());
+            }
+            for map in &MAPS[..EVERYDAY_MAPS] {
+                self.map_row(ui, map, acts);
+            }
+            let glows = self.material_value("emission_enabled").as_deref() == Some("true");
+            let mut glow = if glows { number("emission_energy_multiplier") } else { 0.0 };
+            if theme::slider_row(ui, "Glow", "How much light it seems to give", false, kit::Slider::new(&mut glow, 0.0..=GLOW_MOST))
+                .changed()
+            {
+                self.set_material(acts, "emission_energy_multiplier", format!("{glow:.3}"));
+                self.set_material(acts, "emission_enabled", (glow > 0.0).to_string());
+            }
+            kit::prop_row(ui, "Two-sided", "Also draw the inside", |ui| {
+                let mut both = self.material_value("cull_mode").as_deref() == Some(CULL_NONE);
+                if theme::named(ui.add(kit::Checkbox::without_text(&mut both)), "Two-sided").changed() {
+                    self.set_material(acts, "cull_mode", if both { CULL_NONE } else { CULL_BACK }.into());
+                }
+            });
+            kit::prop_row(ui, "Preset", "Start from a known surface", |ui| {
+                crate::ui::menu::field(ui, "Choose…", |ui| self.surface_presets(ui, acts));
+            });
+            self.fold(ui, "card Material maps", "More maps", false).plain().show(ui, |ui| {
+                for map in &MAPS[EVERYDAY_MAPS..] {
+                    self.map_row(ui, map, acts);
                 }
             });
         });
+    }
+
+    fn surface_presets(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        for (name, metal, rough) in [("Matte", 0.0, 1.0), ("Shiny", 0.1, 0.2), ("Metal", 1.0, 0.25), ("Rubber", 0.0, 0.85)] {
+            if crate::ui::menu::item(ui, "", name).clicked() {
+                self.set_material(acts, "metallic", format!("{metal:.2}"));
+                self.set_material(acts, "roughness", format!("{rough:.2}"));
+                ui.close();
+            }
+        }
+        if crate::ui::menu::item(ui, "", "Glass").clicked() {
+            self.set_material(acts, "transparency", "1".into());
+            self.set_material(acts, "albedo_color", "Color(0.8, 0.9, 1.0, 0.3)".into());
+            self.set_material(acts, "roughness", "0.05".into());
+            ui.close();
+        }
+    }
+
+    /// One picture of the material: pick it from the project or drop it on the row.
+    fn map_row(&self, ui: &mut egui::Ui, map: &Map, acts: &mut Vec<Act>) {
+        let current: String = self.material_value(map.name).filter(|v| v.starts_with("res://")).unwrap_or_default();
+        let shown = if current.is_empty() { "None" } else { current.rsplit('/').next().unwrap_or("") };
+        let put = |acts: &mut Vec<Act>, path: String| {
+            if !map.switch.is_empty() && !path.is_empty() {
+                self.set_material(acts, map.switch, "true".into());
+            }
+            self.set_material(acts, map.name, path);
+        };
+        let field = kit::prop_row(ui, map.label, "", |ui| {
+            crate::ui::menu::field(ui, shown, |ui| {
+                if crate::ui::menu::item(ui, "none", "None").clicked() {
+                    put(acts, String::new());
+                    ui.close();
+                }
+                egui::ScrollArea::vertical().max_height(PICTURE_LIST_H).show(ui, |ui| {
+                    for path in self.project_pictures() {
+                        if crate::ui::menu::choice(ui, path == current, &path).clicked() {
+                            put(acts, path);
+                            ui.close();
+                        }
+                    }
+                });
+            })
+        });
+        if let Some(path) = field.dnd_release_payload::<String>().filter(|path| path.starts_with("res://")) {
+            put(acts, (*path).clone());
+        }
+    }
+
+    fn project_pictures(&self) -> Vec<String> {
+        let Some(project) = self.project() else { return vec![] };
+        crate::util::files::source_files(&project, &["png", "jpg", "jpeg", "webp", "exr", "hdr"])
+            .iter()
+            .filter(|file| !file.starts_with(project.join("addons")))
+            .map(|file| res_path(&project, file))
+            .collect()
     }
 
     fn sky_card(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
@@ -180,33 +211,37 @@ impl Engine {
         });
     }
 
-    fn layout_card(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        card(ui, "Anchor", Glyph::Panel, |ui| {
-            for row in ANCHOR_GRID {
-                theme::row(ui, |ui| {
-                    for (preset, tip) in row {
-                        let (rect, response) = crate::theme::kit::hand_drawn(ui, vec2(26.0, 20.0), egui::Sense::click(), tip);
-                        let painter: egui::Painter = ui.painter().clone();
-                        painter.rect_filled(rect, 4.0, if response.hovered() { theme::CONTROL } else { theme::BAR });
-                        painter.circle_filled(rect.center(), 3.0, theme::ACCENT);
-                        if response.on_hover_text(tip).clicked() {
-                            acts.push(Act::Call("anchors", json!([self.sel.clone(), preset]), Rk::Mut));
+    /// Where a screen part holds on to its parent: one row, its choices in a card.
+    pub(super) fn layout_card(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        let now: Option<i64> = self.props.iter().find(|p| p.n == "anchors_preset").and_then(|p| p.s.trim().parse().ok());
+        let known = ANCHOR_GRID.iter().flatten().copied().chain(ANCHOR_WIDE.iter().map(|(preset, tip)| (*preset, *tip)));
+        let shown = known.into_iter().find(|(preset, _)| Some(*preset) == now).map_or("Custom", |(_, name)| name);
+        kit::prop_row(ui, "Anchor", "The place in its parent it keeps when the size changes", |ui| {
+            crate::ui::menu::field(ui, shown, |ui| {
+                for row in ANCHOR_GRID {
+                    theme::row(ui, |ui| {
+                        for (preset, tip) in row {
+                            let picked = Some(preset) == now;
+                            let (rect, response) = kit::hand_drawn_selected(ui, vec2(36.0, 20.0), egui::Sense::click(), tip, picked);
+                            let state = theme::look::State::of(&response, picked);
+                            theme::look::control(ui.painter(), rect, state);
+                            ui.painter().circle_filled(rect.center(), 3.0, state.ink());
+                            if response.on_hover_text(tip).clicked() {
+                                acts.push(Act::Call("anchors", json!([self.sel.clone(), preset]), Rk::Mut));
+                                ui.close();
+                            }
                         }
-                    }
-                });
-            }
-            ui.horizontal_wrapped(|ui| {
-                for (preset, label, tip) in ANCHOR_WIDE {
-                    let colour: Color32 = match preset {
-                        9 | 11 => crate::theme::INFO,
-                        10 | 12 => crate::theme::GROUP_1,
-                        13 | 14 => crate::theme::GROUP_7,
-                        _ => crate::theme::GROUP_4,
-                    };
-                    let _ = label;
-                    if theme::stretch_button(ui, preset, colour, tip).clicked() {
-                        acts.push(Act::Call("anchors", json!([self.sel.clone(), preset]), Rk::Mut));
-                    }
+                    });
+                }
+                for row in ANCHOR_WIDE.chunks(4) {
+                    theme::row(ui, |ui| {
+                        for (preset, tip) in row {
+                            if theme::stretch_button(ui, *preset, theme::TEXT_SECONDARY, tip).clicked() {
+                                acts.push(Act::Call("anchors", json!([self.sel.clone(), preset]), Rk::Mut));
+                                ui.close();
+                            }
+                        }
+                    });
                 }
             });
         });
@@ -313,11 +348,9 @@ impl Engine {
         });
     }
 
+    /// The tools of the selected kind of node. Its properties are rows.
     pub(super) fn special_cards(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let class: &str = &self.props_cls;
-        if kinds::is_a(class, "Sprite2D") || kinds::is_a(class, "Sprite3D") || kinds::is_a(class, "TextureRect") {
-            self.sprite_card(ui, acts);
-        }
         if kinds::is_a(class, "GeometryInstance3D") {
             self.material_card(ui, acts);
         }
@@ -340,9 +373,6 @@ impl Engine {
         }
         if class == "GridMap" {
             self.gridmap_card(ui, acts);
-        }
-        if kinds::is_a(class, "Control") {
-            self.layout_card(ui, acts);
         }
         if class == "Skeleton3D" {
             self.bones_card(ui, acts);

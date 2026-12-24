@@ -388,6 +388,7 @@ impl Engine {
             Rk::Props(p, sub) => {
                 if (p.clone(), sub.clone()) == self.props_for {
                     self.props = parse_props(&v);
+                    self.xf.x.insp.props_of = p;
                     self.props_cls = v["cls"].as_str().unwrap_or("").into();
                 }
             }

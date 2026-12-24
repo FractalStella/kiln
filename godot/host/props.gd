@@ -141,7 +141,7 @@ func _api_props(a):
 	for p in o.get_property_list():
 		var u: int = p.usage
 		if u & PROPERTY_USAGE_CATEGORY:
-			out.append({"cat": p.name})
+			out.append({"cat": p.name, "hs": p.hint_string})
 			continue
 		if u & PROPERTY_USAGE_GROUP or u & PROPERTY_USAGE_SUBGROUP:
 			out.append({"group": p.name, "sub": bool(u & PROPERTY_USAGE_SUBGROUP), "hs": p.hint_string})
@@ -348,7 +348,7 @@ func _api_gradient(a):
 		line.append([s.r, s.g, s.b, s.a])
 	return _ok({"stops": stops, "line": line})
 
-const MAT_PROPS: Array = ["albedo_color", "albedo_texture", "metallic", "roughness", "emission_enabled", "emission", "emission_energy_multiplier", "transparency", "cull_mode", "shading_mode"]
+const MAT_PROPS: Array = ["albedo_color", "albedo_texture", "metallic", "roughness", "emission_enabled", "emission", "emission_energy_multiplier", "transparency", "cull_mode", "shading_mode", "normal_texture", "roughness_texture", "metallic_texture", "emission_texture", "ao_texture", "heightmap_texture"]
 
 func _mat_target(n: Node):
 	if n is GeometryInstance3D:
@@ -370,7 +370,10 @@ func _api_material(a):
 	if m is BaseMaterial3D:
 		for pn in MAT_PROPS:
 			out.append({"n": pn, "s": _show(m.get(pn), typeof(m.get(pn)))})
-	return _ok({"has": m != null, "std": m is BaseMaterial3D, "kind": m.get_class() if m != null else "", "props": out})
+	var called: String = ""
+	if m != null:
+		called = m.resource_name if m.resource_name != "" else m.resource_path.get_file().get_basename() if not "::" in m.resource_path else ""
+	return _ok({"has": m != null, "name": called, "std": m is BaseMaterial3D, "kind": m.get_class() if m != null else "", "props": out})
 
 func _api_material_set(a):
 	var n = _node(a[0])

@@ -1,4 +1,7 @@
+//! The header of the inspector: what is selected, whether it is visible, and the menu of the panel.
 use super::*;
+use crate::theme::{kit, size};
+use eframe::egui::RichText;
 
 impl Engine {
     pub(super) fn inspector_bar(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
@@ -10,27 +13,13 @@ impl Engine {
         let history: Vec<String> = self.xf.x.sel_hist.iter().rev().cloned().collect();
         let selected: String = self.sel.clone();
         let root_name = self.scene.as_ref().and_then(|s| s.tree["n"].as_str()).filter(|n| !n.is_empty()).unwrap_or("root").to_string();
-        let name = if selected.is_empty() {
-            "No node".to_string()
-        } else if selected == "." {
-            root_name
-        } else {
-            selected.rsplit('/').next().unwrap_or(".").to_string()
-        };
-        let kind = if selected.is_empty() {
-            String::new()
-        } else if self.sub.is_empty() {
-            super::kinds::label(&self.props_cls).to_string()
-        } else {
-            "resource".to_string()
-        };
-        let group_ids: Vec<egui::Id> = self
-            .property_sections(&self.props, "")
-            .iter()
-            .flat_map(|section| {
-                section.2.iter().filter(|g| !g.0.is_empty()).map(|g| egui::Id::unique(("prop_group", &section.1, &g.0))).collect::<Vec<_>>()
-            })
-            .collect();
+        let last = |path: &str| if path == "." { root_name.clone() } else { path.rsplit('/').next().unwrap_or(path).to_string() };
+        let name =
+            if self.sub.is_empty() && !selected.starts_with("@res:") { last(&selected) } else { super::kinds::label(&self.props_cls) };
+        let holder: Option<String> =
+            (selected != "." && !selected.starts_with("@res:")).then(|| last(selected.rsplit_once('/').map_or(".", |(parent, _)| parent)));
+        let visible: Option<bool> = self.visible_row().map(|row| row.s == "true");
+        let mut fold_all: Option<bool> = None;
         let own_props: Vec<(String, i64, String)> = self
             .props
             .iter()
@@ -41,26 +30,21 @@ impl Engine {
             .collect();
         let own_class = self.props_cls.clone();
         ui.horizontal(|ui| {
-            let x = &mut self.xf.x;
-            let (can_back, can_forward): (bool, bool) = (x.sel_pos > 0, x.sel_pos + 1 < x.sel_hist.len());
-            if crate::theme::icon_btn_if(ui, can_back, "left", "Back to the node you had selected before")
-                .on_disabled_hover_text("Nothing to go back to")
-                .clicked()
-            {
-                x.sel_pos -= 1;
-                x.sel_nav = true;
-                acts.push(Act::Select(x.sel_hist[x.sel_pos].clone()));
-            }
-            if crate::theme::icon_btn_if(ui, can_forward, "right", "Forward again")
-                .on_disabled_hover_text("Nothing to go forward to")
-                .clicked()
-            {
-                x.sel_pos += 1;
-                x.sel_nav = true;
-                acts.push(Act::Select(x.sel_hist[x.sel_pos].clone()));
-            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "More: resources, save and history")).show(|ui| {
+                    let x = &mut self.xf.x;
+                    let (back, forward): (bool, bool) = (x.sel_pos > 0, x.sel_pos + 1 < x.sel_hist.len());
+                    for (can, icon, text, forth) in
+                        [(back, "left", "Back to the node before", false), (forward, "right", "Forward again", true)]
+                    {
+                        if crate::ui::menu::item_if(ui, can, icon, text).clicked() {
+                            x.sel_pos = if forth { x.sel_pos + 1 } else { x.sel_pos - 1 };
+                            x.sel_nav = true;
+                            acts.push(Act::Select(x.sel_hist[x.sel_pos].clone()));
+                            ui.close();
+                        }
+                    }
+                    ui.separator();
                     if crate::ui::menu::item(ui, "plus", "New resource…").on_hover_text("Make a new resource file").clicked() {
                         match &classes {
                             Some(list) => acts.push(Act::Ops(scene_ops::Cmd::Ask(scene_ops::Ask::Pick {
@@ -86,42 +70,27 @@ impl Engine {
                         })));
                         ui.close();
                     }
-                    let editing_resource: bool = selected.starts_with("@res:");
-                    if crate::ui::menu::item(ui, "save", "Save")
-                        .on_hover_text(if editing_resource { "Save this resource" } else { "Save the scene" })
-                        .clicked()
+                    // The scene is saved from Kiln's own menu; a resource file only here.
+                    if selected.starts_with("@res:")
+                        && crate::ui::menu::item(ui, "save", "Save").on_hover_text("Save this resource").clicked()
                     {
-                        acts.push(Act::Call(
-                            if editing_resource { "res_save_edit" } else { "save" },
-                            json!([]),
-                            if editing_resource { Rk::Toast } else { Rk::Saved(false) },
-                        ));
+                        acts.push(Act::Call("res_save_edit", json!([]), Rk::Toast));
                         ui.close();
                     }
                     ui.separator();
-                    if crate::ui::menu::item(ui, "expand", "Expand All").clicked() {
-                        ui.data_mut(|d| {
-                            for id in &group_ids {
-                                d.insert_temp(*id, true);
-                            }
-                        });
-                        ui.close();
-                    }
-                    if crate::ui::menu::item(ui, "collapse", "Collapse All").clicked() {
-                        ui.data_mut(|d| {
-                            for id in &group_ids {
-                                d.insert_temp(*id, false);
-                            }
-                        });
-                        ui.close();
+                    for (icon, text, open) in [("expand", "Expand all", true), ("collapse", "Collapse all", false)] {
+                        if crate::ui::menu::item(ui, icon, text).clicked() {
+                            fold_all = Some(open);
+                            ui.close();
+                        }
                     }
                     let clip_id = egui::Id::unique("insp_props_clip");
-                    if crate::ui::menu::item(ui, "copy", "Copy Properties").clicked() {
+                    if crate::ui::menu::item(ui, "copy", "Copy properties").clicked() {
                         ui.data_mut(|d| d.insert_temp(clip_id, (own_class.clone(), own_props.clone())));
                         ui.close();
                     }
                     let clip: Option<(String, Vec<(String, i64, String)>)> = ui.data(|d| d.get_temp(clip_id));
-                    if crate::ui::menu::item_if(ui, clip.is_some(), "paste", "Paste Properties")
+                    if crate::ui::menu::item_if(ui, clip.is_some(), "paste", "Paste properties")
                         .on_hover_text(clip.as_ref().map_or(String::new(), |c| format!("Copied from a {}", c.0)))
                         .clicked()
                     {
@@ -150,13 +119,33 @@ impl Engine {
                         }
                     });
                 });
-                let title = if kind.is_empty() { name.clone() } else { format!("{name}  ·  {kind}") };
+                if let Some(row) = self.visible_row().filter(|row| self.keyable(row)) {
+                    self.key_button(ui, row, acts);
+                }
+                if let Some(mut on) = visible
+                    && kit::checkbox(ui, &mut on, "Visible").on_hover_text("Show or hide this node and what it holds").changed()
+                {
+                    acts.push(Act::SetProp("visible".into(), on.to_string()));
+                }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    ui.set_max_width(ui.available_width());
-                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                    ui.label(egui::RichText::new(title).color(theme::TEXT));
+                    ui.spacing_mut().item_spacing.x = size::GAP_S;
+                    ui.add(egui::Label::new(RichText::new(name).strong().color(theme::TEXT)).truncate());
+                    if let Some(holder) = holder {
+                        ui.add(egui::Label::new(RichText::new(format!("in {holder}")).color(theme::TEXT_MUTED)).truncate());
+                    }
                 });
             });
         });
+        if let Some(open) = fold_all {
+            self.fold_all(open);
+        }
+    }
+
+    fn visible_row(&self) -> Option<&PropItem> {
+        self.props.iter().find(|p| p.n == "visible" && p.t == 1).filter(|_| self.sub.is_empty())
+    }
+
+    pub(super) fn header_shows_visible(&self) -> bool {
+        self.visible_row().is_some()
     }
 }
