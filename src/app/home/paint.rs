@@ -25,16 +25,10 @@ pub(super) fn heading(ui: &mut egui::Ui, p: &Painter, w: f32, title: &str) {
     ui.add_space(6.0);
 }
 pub(super) fn brick_face(p: &Painter, r: Rect, hot: bool, down: bool, lit: bool) {
-    let fill = if down {
-        theme::DOCK
-    } else if hot || lit {
-        theme::HOVER
-    } else {
-        theme::BAR
-    };
-    p.rect_filled(r, 8.0, fill);
+    let state = if down { theme::look::State::Pressed } else { theme::look::State::row(false, hot || lit) };
+    theme::look::tile(p, r, state, theme::BAR);
     if hot || lit {
-        p.rect_stroke(r, 8.0, Stroke::new(1.5, crate::theme::a(crate::theme::ACCENT, 190)), egui::StrokeKind::Inside);
+        p.rect_stroke(r, theme::look::ROUND, Stroke::new(1.5, crate::theme::a(crate::theme::ACCENT, 190)), egui::StrokeKind::Inside);
     }
 }
 pub(super) fn shelf_row(p: &Painter, r: Rect, m: &suite::Module, hot: bool, down: bool, lit: bool) {

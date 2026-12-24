@@ -57,12 +57,7 @@ use undo::*;
 
 const AUTOSAVE_EVERY: Duration = Duration::from_secs(120);
 fn tab_shape(p: &egui::Painter, r: egui::Rect, on: bool, hot: bool) {
-    let r = r.shrink2(vec2(0.0, 1.0));
-    if on {
-        p.rect_filled(r, 8.0, theme::SELECTED);
-    } else if hot {
-        p.rect_filled(r, 8.0, crate::theme::a(crate::theme::TEXT, 10));
-    }
+    theme::look::choice(p, r.shrink2(vec2(0.0, 1.0)), theme::look::State::row(on, hot));
 }
 const HEADER: egui::Color32 = crate::theme::WINDOW_GAP;
 const RECENT_MAX: usize = 8;
