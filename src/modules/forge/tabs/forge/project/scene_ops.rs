@@ -767,16 +767,16 @@ impl Engine {
             })));
             ui.close();
         }
-        if crate::ui::menu::item(ui, "save", "Save branch as scene…").clicked() {
+        if crate::ui::menu::item(ui, "save", "Save as its own scene…").clicked() {
             let name = path.rsplit('/').next().unwrap_or("branch").trim_matches('.').to_lowercase();
             acts.push(Act::Ops(Cmd::Ask(Ask::Text {
-                title: "Save branch as scene".into(),
+                title: "Save as its own scene".into(),
                 text: format!("res://scenes/{}.tscn", if name.is_empty() { "branch" } else { &name }),
                 kind: Tk::SaveBranch(path.into()),
             })));
             ui.close();
         }
-        if crate::ui::menu::item(ui, "save", "Save branch as a reusable asset…")
+        if crate::ui::menu::item(ui, "save", "Save as a reusable asset…")
             .on_hover_text("Saves this node and its children as their own scene, then opens the asset dialog for it")
             .clicked()
         {
@@ -838,7 +838,7 @@ impl Engine {
                 acts.push(Act::Call("overrides", json!([path]), Rk::Overrides(path.to_string())));
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "unlink", "Make local")
+            if crate::ui::menu::item(ui, "unlink", "Unlink from the original")
                 .on_hover_text("Turn this instance into ordinary nodes of this scene")
                 .clicked()
             {

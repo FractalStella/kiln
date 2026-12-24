@@ -29,7 +29,7 @@ impl Engine {
             }
             Err(error) => notify(
                 Level::Warn,
-                format!("There is no import file for this ({error}). Godot makes it the first time the project is imported."),
+                format!("There is no import file for this ({error}). The engine makes it the first time the project is imported."),
             ),
         }
     }
@@ -45,7 +45,7 @@ impl Engine {
         let form = Dialog::new("Import settings")
             .id("forge_import")
             .main("Apply and reimport")
-            .tip("Writes the settings to the .import file and lets Godot import the file again")
+            .tip("Writes the settings to the .import file and lets the engine import the file again")
             .other("Use for all new files of this type", "Saves these values as the project's import defaults")
             .width(520.0)
             .height(560.0)

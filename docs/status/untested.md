@@ -557,3 +557,7 @@ QA-0177 to QA-0219 Paint work below compiles in both editions; no unit test was 
 - 2026-12-23 (Paint, zoom and turn of the view in the tool bar): compiled and unit tested on CI only. Try by hand at 1024x700 and 1600x900: the buttons at the end of the bar with every tool (on its second line when narrow), typing a zoom, the right-click presets, Rotate and its right click, and the bar with a crop or transform pending.
 - 2026-12-23 (one Settings tab, UI plan 3.2): not run by hand. Try at 1024x700 and 1600x900: the gear and Ctrl+, open the tab, the search at the left, every page; adding and removing a picture; the interface size drop-down (the whole window changes at once); the speaker and the test sound; changing a key and leaving the page while it waits for one; "Change keys…" in the F1 window; adding tester files and resetting the counts; a restart keeps density, volume and mute.
 - Home redesign 3.5: not seen on screen (screenshots come at the end of the phase). Project rows show a colour swatch, not the picture and date of the target picture: Kiln keeps neither per project. The guide page's uneven plan cards (HO-02, SX-37) are unchanged.
+
+## Plain words in Forge (UI plan 4.14, 2026-12-24)
+- Only compiled and code reviewed: no tests ran (new: `forge_uses_kilns_words`; changed: e2e `lint.rs`). No screen was looked at.
+- Small slips not checked on screen: the right column edge on Forge home, Back on Export, F listed twice in Help, gizmo lines at the top of the view.

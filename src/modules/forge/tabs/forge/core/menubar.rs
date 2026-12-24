@@ -164,7 +164,7 @@ impl Engine {
 }
 
 pub(super) const TRANSPORT_BUTTON: f32 = 40.0;
-const TOOL_SCRIPTS_TIP: &str = "Scripts marked @tool run in the scene view like in the Godot editor (Engine.is_editor_hint() is true). Other scripts stay switched off. Turn off if a tool script misbehaves.";
+const TOOL_SCRIPTS_TIP: &str = "Scripts marked @tool run in the scene view (Engine.is_editor_hint() is true). Other scripts stay switched off. Turn off if a tool script misbehaves.";
 pub(super) const DEBUG_STEPS: [(&str, &str, &str, &str); 4] = [
     ("play", "Continue", "F5", "continue"),
     ("step_into", "Step into", "F11", "step"),

@@ -352,7 +352,7 @@ func _api_make_root(a):
 	if n == null or n == scene:
 		return _err("Pick a node below the root")
 	if n.owner != scene or n.scene_file_path != "":
-		return _err("A node from another scene cannot become the root. Use Make local first")
+		return _err("A node from another scene cannot become the root. Use Unlink from the original first")
 	if scene_packed != null and scene_packed.get_state().get_base_scene_state() != null:
 		return _err("The root of an inherited scene cannot change")
 	var old_root: Node = scene

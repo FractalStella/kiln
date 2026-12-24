@@ -353,7 +353,7 @@ pub const MODULES: &[Module] = &[
         group: "game",
         title: "Forge",
         tagline: "2D and 3D games",
-        blurb: "A general-purpose game engine: build scenes on the Stage, write scripts, play and export for every platform",
+        blurb: "A general-purpose game engine: build scenes, write scripts, play and export for every platform",
         tabs: &["engine"],
         // A game is a folder, not one document: Forge opens game.kgame (the game's settings) instead of owning an ext.
         ext: "",

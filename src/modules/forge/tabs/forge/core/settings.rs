@@ -151,7 +151,7 @@ impl Engine {
         let before: Settings = self.xf.x.settings.clone();
         let mut restart: bool = false;
         let mut feature_change: Vec<(String, bool)> = Vec::new();
-        let answer = Dialog::new("Stage settings")
+        let answer = Dialog::new("Scene view settings")
             .id("forge_stage")
             .width(480.0)
             .height(theme::size::CARD_H + 2.0 * theme::ROW_H)
@@ -161,7 +161,7 @@ impl Engine {
                     ui,
                     &mut self.xf.x.settings_tab,
                     &[
-                        (0u8, "Navigation", "How the camera moves in the Stage"),
+                        (0u8, "Navigation", "How the camera moves in the scene view"),
                         (1, "Engine features", "Switch engine features on or off"),
                         (2, "Import defaults", "What new pictures and models start with"),
                     ],

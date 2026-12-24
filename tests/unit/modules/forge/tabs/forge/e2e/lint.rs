@@ -182,7 +182,7 @@ fn e2e_the_problems_panel_names_the_checker_and_can_ignore_a_warning() {
     h.state_mut().eng.run(Act::ShowProblems);
     wait_frames(&mut h, 2);
     h.run_steps(4);
-    assert!(has(&h, "Checked by Godot"), "{:?}", labels(&h));
+    assert!(has(&h, "Script checked"), "{:?}", labels(&h));
     click(&mut h, "Ignore");
     wait_frames(&mut h, 1);
     let text: String = std::fs::read_to_string(&path).unwrap();

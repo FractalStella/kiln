@@ -57,7 +57,7 @@ pub static KEYS: KeyList = KeyList::new(
         (
             "Scenes",
             &[
-                cmd("save_all", "Save everything", CTRL_ALT, Key::S),
+                cmd("save_all", "Save all", CTRL_ALT, Key::S),
                 cmd("quick_open", "Quick open a file", CTRL_SHIFT, Key::O),
                 Action::new("close_scene", "Close the scene tab"),
                 cmd("reopen_scene", "Reopen the closed scene", CTRL_SHIFT, Key::T),
@@ -128,11 +128,11 @@ pub static KEYS: KeyList = KeyList::new(
                 cmd("screen_script", "Open Code", CTRL, Key::F3),
                 cmd("screen_game", "Main screen: Game", CTRL, Key::F4),
                 Action::new("library", "Show Assets"),
-                cmd("drawer", "Library drawer", CTRL, Key::Space),
+                cmd("drawer", "Assets drawer", CTRL, Key::Space),
                 cmd("maximize", "Maximise the view", SHIFT, Key::Space),
                 cmd("focus_mode", "Focus mode", CTRL_SHIFT, Key::F11),
-                Action::new("settings", "Stage settings"),
-                own("reference", "Reference: Ember, Kiln and Godot", SHIFT, Key::F1),
+                Action::new("settings", "Scene view settings"),
+                own("reference", "Reference", SHIFT, Key::F1),
             ],
         ),
         (

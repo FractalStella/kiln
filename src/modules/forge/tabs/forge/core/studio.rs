@@ -692,7 +692,7 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
         let mut fonts = super::loc_extra::read_map(proj, "_fonts.json");
         let mut font = fonts.get(&st.lang).cloned().unwrap_or_default();
         ui.label("Font for this language").on_hover_text(
-            "Replaces the project's main font (Project Settings > GUI > Theme > Custom Font) in this language. Without a main font Godot uses the system's fonts.",
+            "Replaces the project's main font (Project Settings > GUI > Theme > Custom Font) in this language. Without a main font the engine uses the system's fonts.",
         );
         if ui.add(crate::theme::kit::TextEdit::singleline(&mut font).hint_text("res://fonts/….ttf").desired_width(200.0)).changed() {
             if font.trim().is_empty() {

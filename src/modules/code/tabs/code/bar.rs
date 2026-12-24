@@ -322,7 +322,7 @@ impl Code {
         let lang = d.lang();
         let kind = match lang {
             Lang::Gd => "GDScript",
-            Lang::Kn if lang.style(&d.text) == Style::Cs => "Ember, C#-like",
+            Lang::Kn if lang.style(&d.text) == Style::Cs => "Ember, C#-style",
             Lang::Kn => "Ember, GDScript-like",
             Lang::Cs => CSHARP,
             _ => "",

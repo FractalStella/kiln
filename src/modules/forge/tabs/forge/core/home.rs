@@ -149,7 +149,7 @@ impl Engine {
                             .color(theme::TEXT_MUTED),
                     );
                     ui.add_space(crate::theme::size::GAP_M);
-                    if theme::primary_button(ui, "", "Open scene", "Open this scene on the Stage").clicked() {
+                    if theme::primary_button(ui, "", "Open scene", "Open this scene").clicked() {
                         open_scene = Some(relative);
                     }
                 } else {
@@ -196,7 +196,7 @@ impl Engine {
                                 painter.text(
                                     rect.left_center() + vec2(14.0 + stem.chars().count() as f32 * 7.6, -8.0),
                                     Align2::LEFT_CENTER,
-                                    "main",
+                                    "main scene",
                                     FontId::proportional(crate::theme::text::SMALL),
                                     theme::ACCENT,
                                 );

@@ -94,6 +94,72 @@ fn wrong_words(code: &str) -> Vec<(usize, String)> {
     off
 }
 
+/// Forge says one name per thing, in Kiln's words rather than the engine's (UI plan 4.14).
+const FORGE_WORDS: &[(&str, &str)] = &[
+    ("Instantiate child scene", "Place a scene"),
+    ("Copy Node Path", "Copy path"),
+    ("Create new node", "Add a node"),
+    ("Make local", "Unlink from the original"),
+    ("Save branch", "Save as its own scene"),
+    ("Save everything", "Save all"),
+    ("C#-like", "C#-style"),
+    ("Version control", "Changes"),
+    ("Audio mixer", "Audio"),
+    ("Library drawer", "Assets drawer"),
+    ("Stage settings", "Scene view settings"),
+    ("the Stage", "the scene view"),
+    ("Known Godot", "Known engine"),
+];
+
+/// Where Forge may name Godot: importing, project versions, export and licences, navigation styles.
+const GODOT_HELPS: &[&str] = &[
+    "Import from Godot",
+    "Godot game",
+    "Godot 4",
+    "newer Godot",
+    "made with Godot",
+    "Kiln runs Godot",
+    "Godot's export template",
+    "Godot .po",
+    "Godot or Blender",
+    "\"Godot\"",
+    "Godot Engine v",
+    "Godot moved its default pictures",
+    "Application Support/Godot",
+];
+
+/// What Forge's labels say that they should not: (line, what).
+fn wrong_forge_words(code: &str) -> Vec<(usize, String)> {
+    let mut off = Vec::new();
+    for (n, line, text) in labels(code) {
+        for (wrong, right) in FORGE_WORDS {
+            if text.contains(wrong) {
+                off.push((n, format!("{wrong:?}: write {right:?}")));
+            }
+        }
+        // A bare "Godot" is a folder or a mouse style, not a sentence.
+        if text.contains("Godot") && text != "Godot" && !GODOT_HELPS.iter().any(|h| line.contains(h)) {
+            off.push((n, format!("{text:?}: say \"the engine\"; Godot is named only for import, versions, export and licences")));
+        }
+    }
+    off
+}
+
+#[test]
+fn forge_uses_kilns_words() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut files = vec![];
+    crate::ui::theme::type_scale_tests::walk(&root.join("src/modules/forge"), &mut files);
+    let mut off = Vec::new();
+    for f in files {
+        let name = f.strip_prefix(root).unwrap_or(&f).display().to_string().replace('\\', "/");
+        for (line, what) in wrong_forge_words(&std::fs::read_to_string(&f).unwrap()) {
+            off.push(format!("{name}:{line}: {what}"));
+        }
+    }
+    assert!(off.is_empty(), "{} Forge labels break the word list:\n{}", off.len(), off.join("\n"));
+}
+
 #[test]
 fn labels_use_kilns_words() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -120,4 +186,11 @@ fn the_word_list_sees_labels() {
     assert!(wrong_words("crate::pl(format!(\"{n} layer(s)\"))").is_empty());
     assert!(wrong_words("let k = v[\"color\"].as_str(); // Color").is_empty());
     assert!(wrong_words("cp(\"color\", \"Game Boy Color\")").is_empty());
+}
+
+#[test]
+fn the_forge_list_sees_labels() {
+    assert_eq!(wrong_forge_words("ui.button(\"Make local\");").len(), 1);
+    assert_eq!(wrong_forge_words("notify(\"Checking with Godot\");").len(), 1);
+    assert!(wrong_forge_words("theme::btn(ui, \"Import from Godot\")").is_empty());
 }

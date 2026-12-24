@@ -40,14 +40,14 @@ impl Engine {
     pub(super) fn lint_status(&self) -> (&'static str, &'static str) {
         match (self.engine_lint_ready(), self.xf.x.lint.mode) {
             (true, EngineLintMode::Works) => {
-                ("Checked by Godot", "These problems come from Godot's own script analyser, the same one the Godot editor uses.")
+                ("Script checked", "These problems come from the engine's own script analyser.")
             }
             (true, EngineLintMode::Unknown) => {
-                ("Checking with Godot…", "Waiting for Godot's script analyser. Kiln's own quick check is shown until it answers.")
+                ("Checking the script…", "Waiting for the engine's script analyser. Kiln's own quick check is shown until it answers.")
             }
             _ => (
                 "Quick check",
-                "Godot's script analyser is not available (the engine is starting, or this engine build is older). Kiln's own quick check is shown and can differ from Godot.",
+                "The engine's script analyser is not available (the engine is starting, or this engine build is older). Kiln's own quick check is shown and can differ from the engine.",
             ),
         }
     }
