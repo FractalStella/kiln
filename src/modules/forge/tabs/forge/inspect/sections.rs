@@ -157,6 +157,11 @@ const GROUP_NAMES: &[(&str, &str)] = &[
     ("Auto Translate", "Translation"),
     ("Editor Description", "Note"),
     ("Visibility Range", "Seen from afar"),
+    // A light's section already says what these are about.
+    ("Light", MORE),
+    ("Omni", MORE),
+    ("Spot", MORE),
+    ("Directional", MORE),
 ];
 
 pub struct Row<'a> {

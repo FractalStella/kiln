@@ -375,7 +375,7 @@ impl Engine {
         let (part, class): (String, String) = self.selected_part_attach();
         if item.rp.is_empty() {
             ui.horizontal_wrapped(|ui| {
-                if theme::primary_button(ui, "", "+ New script", "Create a script and attach it to this node").clicked() {
+                if theme::btn(ui, "+ New script").on_hover_text("Create a script and attach it to this node").clicked() {
                     acts.push(Act::NewScript(Some((part.clone(), class.clone()))));
                 }
                 self.attach_menu(ui, acts, &project);

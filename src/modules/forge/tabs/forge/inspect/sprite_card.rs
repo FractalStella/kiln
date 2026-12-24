@@ -104,7 +104,7 @@ impl Engine {
                 choose(acts);
             }
             if !slot.res.is_empty()
-                && theme::icon_toggle(ui, &mut open, "eye", "Show it large, to remove it or pick a frame of a sheet").clicked()
+                && theme::icon_toggle(ui, &mut open, "expand", "Show it large, to remove it or pick a frame of a sheet").clicked()
             {
                 ui.data_mut(|d| d.insert_temp(open_id, open));
             }

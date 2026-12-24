@@ -109,13 +109,13 @@ impl Engine {
             let mut side = ui.new_child(egui::UiBuilder::new().id_salt("insp_rail").max_rect(rail));
             self.family_rail(&mut side, acts);
         }
-        let room = if with_rail { rest } else { whole };
+        let room = if with_rail { rest } else { whole.with_min_x(whole.left() + size::GAP_M) };
         ui.scope_builder(egui::UiBuilder::new().id_salt("insp_page").max_rect(room), |ui| {
             self.inspector_bar(ui, acts);
             match page {
                 NodePage::Properties => self.properties_page(ui, acts),
-                NodePage::Links => self.links_page(ui, acts),
-                NodePage::Groups => self.groups_page(ui, acts),
+                NodePage::Links => side_page(ui, |ui| self.links_page(ui, acts)),
+                NodePage::Groups => side_page(ui, |ui| self.groups_page(ui, acts)),
             }
         });
     }
@@ -263,7 +263,10 @@ impl Engine {
             }
         });
         if shown.body_returned.is_none() {
-            changed_count(ui, &shown.header_response, section.changed());
+            match section.groups.iter().flat_map(|group| &group.rows).find_map(|row| choice_name(row.item)) {
+                Some(mode) if purpose == Purpose::Baking => head_note(ui, &shown.header_response, mode),
+                _ => changed_count(ui, &shown.header_response, section.changed()),
+            }
         }
     }
 
@@ -390,12 +393,28 @@ pub(super) fn pin_ask() -> egui::Id {
 
 /// How many values differ from their default inside a closed section, at the end of its heading.
 fn changed_count(ui: &egui::Ui, head: &egui::Response, changed: usize) {
-    if changed == 0 {
-        return;
+    if changed > 0 {
+        head_note(ui, head, format!("{changed} changed"));
     }
+}
+
+/// The choice a row stands on, by name.
+fn choice_name(item: &PropItem) -> Option<String> {
+    let now: i64 = item.s.trim().parse().ok()?;
+    let named = super::panels::choices(&item.hs).into_iter().find(|(_, number)| *number == now);
+    named.filter(|_| item.t == 2 && item.h == 2).map(|(name, _)| name)
+}
+
+/// The Links and Groups pages scroll by themselves and keep clear of the panel's right edge.
+fn side_page(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
+    egui::Frame::NONE.inner_margin(egui::Margin { right: size::GAP_M as i8, ..Default::default() }).show(ui, body);
+}
+
+/// A few quiet words at the right end of a closed section.
+fn head_note(ui: &egui::Ui, head: &egui::Response, text: String) {
     let at = head.rect.right_center() - vec2(size::GAP_S, 0.0);
     let font = egui::FontId::proportional(crate::theme::text::SMALL);
-    ui.painter().text(at, egui::Align2::RIGHT_CENTER, format!("{changed} changed"), font, theme::TEXT_MUTED);
+    ui.painter().text(at, egui::Align2::RIGHT_CENTER, text, font, theme::TEXT_MUTED);
 }
 
 #[cfg(test)]

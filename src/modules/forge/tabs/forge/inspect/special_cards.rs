@@ -101,7 +101,7 @@ impl Engine {
             kit::prop_row(ui, "Colour", "", |ui| {
                 let mut colour: Color32 =
                     to_color32(self.material_value("albedo_color").and_then(|text| parse_color(&text)).unwrap_or([1.0, 1.0, 1.0, 1.0]));
-                if crate::ui::colour::button(ui, &mut colour).changed() {
+                if super::panels::colour_field(ui, &mut colour).changed() {
                     self.set_material(acts, "albedo_color", color_text(from_color32(colour)));
                 }
             });

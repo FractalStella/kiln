@@ -110,7 +110,28 @@ pub(super) fn range_of(hint: &str) -> Option<(f64, f64)> {
     (high > low && (high - low) <= 100_000.0).then_some((low, high))
 }
 
-/// A number field: drag sideways to change, click to type. One with a range fills like a slider.
+/// The choices of an engine hint, "Disabled,Static:4", each with its number.
+pub(super) fn choices(hint: &str) -> Vec<(String, i64)> {
+    let mut next = 0i64;
+    hint.split(',')
+        .map(|entry| {
+            let (name, number) = entry.split_once(':').map_or((entry, next), |(name, n)| (name, n.trim().parse().unwrap_or(next)));
+            next = number + 1;
+            (name.to_string(), number)
+        })
+        .collect()
+}
+
+/// A colour that fills the column its value stands in.
+pub(super) fn colour_field<C: crate::ui::colour::Colour>(ui: &mut egui::Ui, colour: &mut C) -> egui::Response {
+    ui.scope(|ui| {
+        ui.spacing_mut().interact_size = vec2(ui.available_width().max(40.0), theme::size::FIELD_H);
+        crate::ui::colour::button(ui, colour)
+    })
+    .inner
+}
+
+/// A number field: drag sideways to change, click to type. One with a range looks like the kit's slider.
 pub(super) fn spin(
     ui: &mut egui::Ui,
     id: egui::Id,
@@ -167,8 +188,9 @@ pub(super) fn spin(
     let p = ui.painter();
     p.rect_filled(rect, 2.0, if resp.hovered() || resp.dragged() { theme::CONTROL } else { theme::FIELD });
     if let Some((low, high)) = range {
-        let share = ((*value - low) / (high - low)).clamp(0.0, 1.0) as f32;
-        p.rect_filled(rect.with_max_x(rect.left() + rect.width() * share), 2.0, theme::SLIDER_FILL);
+        let at = |value: f64| rect.left() + rect.width() * ((value - low) / (high - low)).clamp(0.0, 1.0) as f32;
+        let (zero, here) = (at(0.0), at(*value));
+        p.rect_filled(rect.with_min_x(zero.min(here)).with_max_x(zero.max(here)), 2.0, theme::SLIDER_FILL);
     }
     let mut x = rect.left() + 6.0;
     if let Some((_, colour)) = axis.filter(|(letter, _)| matches!(*letter, "x" | "y" | "z")) {
@@ -186,7 +208,11 @@ pub(super) fn spin(
         number = "0".into();
     }
     let shown = format!("{number}{suffix}");
-    p.text(pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, shown, egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT);
+    let (at, side) = match range {
+        Some(_) => (rect.right() - 8.0, egui::Align2::RIGHT_CENTER),
+        None => (x, egui::Align2::LEFT_CENTER),
+    };
+    p.text(pos2(at, rect.center().y), side, shown, egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT);
     if resp.hovered() || resp.dragged() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
     }
@@ -348,21 +374,9 @@ pub(super) fn prop_edit(
                     out = Out::Set((v.round() as i64).to_string());
                 }
             } else if it.h == 2 && !it.hs.is_empty() {
-                let mut idx = 0i64;
-                let items: Vec<(String, i64)> = it
-                    .hs
-                    .split(',')
-                    .map(|e| {
-                        let (n, v) = e
-                            .split_once(':')
-                            .map(|(a, b)| (a.to_string(), b.trim().parse().unwrap_or(idx)))
-                            .unwrap_or((e.to_string(), idx));
-                        idx = v + 1;
-                        (n, v)
-                    })
-                    .collect();
+                let items = choices(&it.hs);
                 let txt = items.iter().find(|(_, v)| *v == cur).map(|(n, _)| n.clone()).unwrap_or_else(|| cur.to_string());
-                crate::theme::kit::ComboBox::from_id_salt(id).selected_text(txt).width(ui.available_width() - 6.0).show_ui(ui, |ui| {
+                crate::theme::kit::ComboBox::from_id_salt(id).selected_text(txt).width(ui.available_width()).show_ui(ui, |ui| {
                     for (n, v) in &items {
                         if crate::theme::kit::selectable_label(ui, *v == cur, n).on_hover_text(format!("{n} = {v}")).clicked() {
                             out = Out::Set(v.to_string());
@@ -682,19 +696,15 @@ pub(super) fn prop_edit(
             if let Some((_, v)) = vec_parts(&it.s) {
                 if v.len() >= 3 {
                     let mut c = [v[0], v[1], v[2], v.get(3).copied().unwrap_or(1.0)];
-                    let w = ui.available_width().max(40.0);
-                    let picked = ui.scope(|ui| {
-                        ui.spacing_mut().interact_size = vec2(w, theme::size::FIELD_H);
-                        if it.h == 21 {
-                            let mut rgb = [c[0], c[1], c[2]];
-                            let r = crate::ui::colour::button(ui, &mut rgb);
-                            c = [rgb[0], rgb[1], rgb[2], 1.0];
-                            r
-                        } else {
-                            crate::ui::colour::button(ui, &mut c)
-                        }
-                    });
-                    if picked.inner.changed() {
+                    let picked = if it.h == 21 {
+                        let mut rgb = [c[0], c[1], c[2]];
+                        let picked = colour_field(ui, &mut rgb);
+                        c = [rgb[0], rgb[1], rgb[2], 1.0];
+                        picked
+                    } else {
+                        colour_field(ui, &mut c)
+                    };
+                    if picked.changed() {
                         out = Out::Set(format!("Color({}, {}, {}, {})", c[0], c[1], c[2], c[3]));
                     }
                 }

@@ -129,11 +129,15 @@ impl Engine {
             for signal in &signals {
                 for link in signal["c"].as_array().into_iter().flatten() {
                     any = true;
-                    self.link_row(ui, signal["n"].as_str().unwrap_or(""), link, acts);
+                    // What is special about a link stands close to its sentence, away from the next one.
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        self.link_row(ui, signal["n"].as_str().unwrap_or(""), link, acts);
+                    });
                 }
             }
             if !any {
-                ui.label(RichText::new("Nothing yet. Pick below what should set something off.").color(theme::TEXT_MUTED));
+                ui.label(RichText::new("Nothing connected yet").color(theme::TEXT_MUTED));
             }
             theme::section(ui, "Connect");
             let names = signals.iter().filter_map(|s| s["n"].as_str());
@@ -185,6 +189,7 @@ impl Engine {
         if !remarks.is_empty() {
             let small = RichText::new(remarks).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED);
             ui.add(egui::Label::new(small).truncate());
+            ui.add_space(size::GAP_M);
         }
     }
 
@@ -257,7 +262,7 @@ impl Engine {
         });
         let ready = !form.target.is_empty();
         ui.horizontal(|ui| {
-            if theme::primary_button_if(ui, ready, "linked", "Connect").on_disabled_hover_text("Pick a node first").clicked() {
+            if ui.add_enabled_ui(ready, |ui| theme::btn(ui, "Connect")).inner.on_disabled_hover_text("Pick a node first").clicked() {
                 let method: String = if form.method.trim().is_empty() { usual } else { form.method.trim().to_string() };
                 let flags: i64 = if form.after_frame { AFTER_FRAME } else { 0 } | if form.once { ONCE } else { 0 };
                 let after: Rk = if form.leave_script { Rk::Quiet } else { Rk::Connected(method.clone()) };
