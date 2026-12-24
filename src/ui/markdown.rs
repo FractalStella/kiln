@@ -127,6 +127,8 @@ const HEAD: [f32; 6] = [2.0, 1.55, 1.25, 1.1, 1.0, 1.0];
 pub struct Clicked {
     pub task: Option<usize>,
     pub link: Option<String>,
+    /// Where each heading was drawn, in order (formats::md::headings), to scroll to one.
+    pub headings: Vec<egui::Rect>,
 }
 pub fn show(ui: &mut egui::Ui, blocks: &[Block], k: &Look) {
     draw(ui, blocks, k, &mut |_| None, false);
@@ -157,6 +159,7 @@ fn draw(
                     let hs = s * HEAD[(*l as usize).clamp(1, 6) - 1];
                     ui.add_space(hs * 0.3);
                     let w = ui.available_width();
+                    clicked.headings.push(egui::Rect::from_min_size(ui.cursor().min, egui::vec2(w, hs)));
                     line(ui, t, Text { size: hs, strong: true, ..Text::default() }, k, w, links, &mut clicked.link);
                     ui.add_space(hs * 0.25);
                 }
@@ -188,10 +191,14 @@ fn draw(
                         ui,
                         |ui| {
                             let w = ui.available_width();
+                            ui.set_width(w);
                             line(ui, t, Text { slanted: true, ..plain }, k, w, links, &mut clicked.link);
                         },
                     );
-                    ui.add_space(s * 0.6);
+                    // The lines of one quote stand in one box.
+                    if !matches!(blocks.get(at + 1), Some(Block::Quote(_))) {
+                        ui.add_space(s * 0.6);
+                    }
                 }
                 Block::Code(t) => {
                     egui::Frame::new().fill(k.panel).corner_radius(4.0).inner_margin(egui::Margin::same((s * 0.6) as i8)).show(ui, |ui| {

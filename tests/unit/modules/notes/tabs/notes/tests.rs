@@ -160,3 +160,27 @@ fn a_new_note_goes_where_it_was_asked_for_and_asks_for_its_name() {
     n.add_folder(" Story ");
     assert_eq!(n.doc.folders, ["Story"]);
 }
+
+#[test]
+fn the_block_buttons_work_on_whole_lines() {
+    let at = |t: &str, a: usize, b: usize, what: &str| block_at(t, (a, b), what);
+    assert_eq!(at("one\ntwo", 1, 1, "quote"), ("> one\ntwo".into(), (3, 3)));
+    assert_eq!(at("> one\n> two", 0, 11, "quote").0, "one\ntwo");
+    assert_eq!(at("", 0, 0, "code"), ("```\ncode\n```".into(), (4, 8)));
+    assert_eq!(at("a\nlet x\nb", 4, 4, "code").0, "a\n```\nlet x\n```\nb");
+    let (text, (from, to)) = at("words", 5, 5, "table");
+    assert_eq!(text.chars().skip(from).take(to - from).collect::<String>(), "Column");
+    assert!(matches!(md::parse(&text).as_slice(), [md::Block::Para(_), md::Block::Table(rows)] if rows.len() == 2));
+}
+
+#[test]
+fn a_picture_goes_under_the_caret_line_and_stays_with_the_file() {
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbaImage::new(2, 2).write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let mut n = Notes::fresh();
+    n.apply("new");
+    n.doc.notes[0].text = "one\ntwo".into();
+    n.sel = (0, 1, 1);
+    assert!(n.add_picture(png.into_inner(), "lamp"));
+    assert_eq!(n.doc.notes[0].text, "one\n![lamp](img:1)\ntwo");
+}

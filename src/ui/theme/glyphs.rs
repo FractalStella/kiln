@@ -720,6 +720,18 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
                 l((-2.5, y), (7.0, y), st);
             }
         }
+        "quote" => {
+            // A bar down the side of three lines.
+            l((-5.5, -6.0), (-5.5, 6.0), Stroke::new(2.2, col));
+            for (y, to) in [(-4.5, 6.5), (0.0, 6.5), (4.5, 2.5)] {
+                l((-2.0, y), (to, y), st);
+            }
+        }
+        "code" => {
+            p.add(Shape::line(vec![pt(-4.0, -4.0), pt(-7.0, 0.0), pt(-4.0, 4.0)], st));
+            p.add(Shape::line(vec![pt(4.0, -4.0), pt(7.0, 0.0), pt(4.0, 4.0)], st));
+            l((1.5, -6.0), (-1.5, 6.0), st);
+        }
         "checkbox" => {
             p.rect_stroke(Rect::from_min_max(pt(-6.5, -6.5), pt(6.5, 6.5)), 2.0, st, StrokeKind::Inside);
             p.add(Shape::line(vec![pt(-3.5, 0.0), pt(-1.0, 2.8), pt(3.8, -2.8)], st));
