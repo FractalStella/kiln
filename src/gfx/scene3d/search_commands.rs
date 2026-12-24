@@ -13,7 +13,6 @@ const MODEL_EXTRAS: &[(&str, &str, &str)] = &[
     ("do:geonodes", "Geometry nodes", ""),
     ("do:matnodes", "Material nodes", ""),
     ("do:bake", "Bake normal map…", ""),
-    ("do:collection", "Move to collection", ""),
     ("quad", "Four views", "Alt Q"),
     ("history", "History", ""),
     ("animate", "Animate: open the timeline", ""),
@@ -58,7 +57,7 @@ fn extras(list: &'static [(&'static str, &'static str, &'static str)]) -> impl I
 }
 
 fn model_commands() -> Vec<Command> {
-    let edits = COMMANDS.iter().map(|c| {
+    let edits = COMMANDS.iter().filter(|c| super::menus::fits(Kind::Model, c.0)).map(|c| {
         // While animating, these two undo the animation (`animate_pending`), which knows them by the shared ids.
         let id = match c.1 {
             "Undo" => "undo".to_string(),
@@ -151,7 +150,6 @@ impl BuildTab {
                 None => crate::modules::notify_brief("Add a material first"),
             },
             "do:bake" => self.open_normal_bake(),
-            "do:collection" => self.ask_collection(ctx),
             other => self.run_named(other, scene),
         }
     }

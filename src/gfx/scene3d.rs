@@ -25,6 +25,7 @@ pub mod graph;
 pub(crate) mod key_lists;
 pub mod matmore;
 pub mod matnodes;
+mod menus;
 pub mod meshcut;
 pub mod meshplus;
 pub mod meshtools;

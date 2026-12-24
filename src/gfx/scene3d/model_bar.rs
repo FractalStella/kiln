@@ -1,6 +1,6 @@
 //! Model's bar (mode, how things move, the view), its row of tool options and its rows of the ☰ menu. The tool column,
 //! the mode choice, the camera and the Show menu are Level's too; the rest of Level's is in `level_bar.rs`.
-use super::model_keys::{Cmd, MenuKind, entries};
+use super::model_keys::MenuKind;
 use super::model_ops::{Pivot, SnapTo};
 use super::*;
 use crate::theme::{self, size};
@@ -330,20 +330,9 @@ impl BuildTab {
         }
     }
 
-    fn kind_rows(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx, kind: MenuKind) {
-        let list = entries(kind).1.into_iter().map(|e| (e.0, e.2)).collect();
-        self.command_buttons(ui, scene, cx, list);
-    }
-
     /// Model's rows of the ☰ menu. While animating only the ones that still apply.
     pub(super) fn model_menus(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        if menu::item(ui, "import", "Import…")
-            .on_hover_text(
-                "A .glb, .gltf, .vrm or .fbx (or drop one on the window): meshes, materials and textures, cameras, lights, bones, \
-                 shape keys, animations",
-            )
-            .clicked()
-        {
+        if level_bar::import_row(ui) {
             self.ask_import();
             ui.close();
         }
@@ -361,58 +350,16 @@ impl BuildTab {
         if self.animating {
             return;
         }
-        if menu::item(ui, "image", "Render image…  F12")
-            .on_hover_text("A PNG with the game lighting: any size, see-through background, or a sheet from many directions")
-            .clicked()
-        {
+        if level_bar::render_row(ui, "F12") {
             self.still.open = true;
             self.still.status.clear();
             ui.close();
         }
         ui.separator();
-        menu::sub(ui, "select", "Select", |ui| {
-            self.select_menu(ui, scene);
-            if self.editing() {
-                ui.separator();
-                menu::sub(ui, "select", "More ways to select", |ui| self.kind_rows(ui, scene, cx, MenuKind::SelectTools));
-            }
-        });
-        if self.editing() {
-            menu::sub(ui, "mesh", "Mesh", |ui| {
-                if let Some(op) = self.mesh_items(ui, scene) {
-                    self.mesh_op(scene, op);
-                }
-            });
-            for (icon, name, kind) in [
-                ("vertex", "Vertex", MenuKind::VertexMenu),
-                ("edge", "Edge", MenuKind::EdgeMenu),
-                ("face", "Face", MenuKind::FaceMenu),
-                ("", "Shape tools", MenuKind::MeshTools),
-            ] {
-                menu::sub(ui, icon, name, |ui| self.kind_rows(ui, scene, cx, kind));
-            }
-        } else {
-            menu::sub(ui, "obj", "Object", |ui| self.object_menu(ui, scene, cx));
-        }
+        let add = menu::item(ui, "plus", "Add…  Shift+A");
+        menu::card(ui, &add, |ui| self.add_rows(ui, scene, cx));
+        self.picked_menus(ui, scene, cx);
         ui.separator();
-    }
-
-    fn object_menu(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        for (icon, name, kind) in [("", "Apply", MenuKind::Apply), ("", "Snap", MenuKind::Snap), ("", "Mirror", MenuKind::Mirror)] {
-            menu::sub(ui, icon, name, |ui| self.kind_rows(ui, scene, cx, kind));
-        }
-        menu::sub(ui, "pivot", "Set origin", |ui| {
-            let list = vec![
-                ("Origin to geometry", Cmd::OriginToGeometry),
-                ("Origin to 3D cursor", Cmd::OriginToCursor),
-                ("Geometry to origin", Cmd::GeometryToOrigin),
-            ];
-            self.command_buttons(ui, scene, cx, list);
-        });
-        ui.separator();
-        if let Some(op) = self.object_items(ui, scene) {
-            self.obj_op(scene, op);
-        }
     }
 
     /// The tools of the column: the ones for whole objects, or the ones for points, edges and faces. A tool started by

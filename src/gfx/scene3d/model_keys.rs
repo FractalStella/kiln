@@ -30,6 +30,13 @@ pub(super) enum MenuKind {
     FaceMenu,
     MeshTools,
     SelectTools,
+    Select,
+    Object,
+    Shade,
+    Origin,
+    Parent,
+    Combine,
+    Marks,
     PieMode,
     PiePivot,
     PieOrient,
@@ -180,6 +187,16 @@ pub(super) enum Cmd {
     ToggleSnap,
     Undo,
     Redo,
+    Anchor(ops::Anchor),
+    Children,
+    Modifiers,
+    ApplyModifiers,
+    Union,
+    Intersect,
+    Subtract,
+    Hollow,
+    SelectHoles,
+    ToCollection,
     Menu(MenuKind),
 }
 
@@ -190,6 +207,15 @@ pub(super) enum Needs {
     Mesh,
     Edit,
     EditSel,
+    /// Points, edges or faces, also when looking at whole objects.
+    Parts,
+    TwoObjects,
+    TwoMeshes,
+    HasParent,
+    HasChildren,
+    HasModifiers,
+    /// Objects, or an isolation to end.
+    Isolate,
 }
 
 pub(super) const COMMANDS: &[(Cmd, &str, &str, Needs)] = &[
@@ -206,10 +232,19 @@ pub(super) const COMMANDS: &[(Cmd, &str, &str, Needs)] = &[
     (Cmd::Subdivision(2), "Subdivision Surface: Level 2", "Ctrl 2", Needs::Mesh),
     (Cmd::Subdivision(3), "Subdivision Surface: Level 3", "Ctrl 3", Needs::Mesh),
     (Cmd::Subdivision(0), "Subdivision Surface: Level 0", "Ctrl 0", Needs::Mesh),
-    (Cmd::DeleteNow, "Delete", "X", Needs::Object),
-    (Cmd::Join, "Join", "Ctrl J", Needs::Object),
-    (Cmd::ParentActive, "Set parent (to active)", "Ctrl P", Needs::Object),
-    (Cmd::ClearParent, "Clear parent", "Alt P", Needs::Object),
+    (Cmd::DeleteNow, "Delete", "Delete", Needs::Object),
+    (Cmd::Join, "Join", "Ctrl J", Needs::TwoObjects),
+    (Cmd::ParentActive, "Set parent (to active)", "Ctrl P", Needs::TwoObjects),
+    (Cmd::ClearParent, "Clear parent", "Alt P", Needs::HasParent),
+    (Cmd::Children, "Select children", "", Needs::HasChildren),
+    (Cmd::Modifiers, "Modifiers", "", Needs::Mesh),
+    (Cmd::ApplyModifiers, "Apply modifiers", "", Needs::HasModifiers),
+    (Cmd::Union, "Merge shapes", "", Needs::TwoMeshes),
+    (Cmd::Intersect, "Keep overlap", "", Needs::TwoMeshes),
+    (Cmd::Subtract, "Subtract (carve)", "", Needs::TwoMeshes),
+    (Cmd::Hollow, "Hollow", "", Needs::Mesh),
+    (Cmd::SelectHoles, "Select holes", "", Needs::Mesh),
+    (Cmd::ToCollection, "Move to collection", "M", Needs::Object),
     (Cmd::Hide, "Hide selected", "H", Needs::Object),
     (Cmd::HideOthers, "Hide unselected", "Shift H", Needs::Object),
     (Cmd::Reveal, "Show hidden", "Alt H", Needs::Nothing),
@@ -226,6 +261,11 @@ pub(super) const COMMANDS: &[(Cmd, &str, &str, Needs)] = &[
     (Cmd::OriginToGeometry, "Set Origin: Origin to geometry", "", Needs::Mesh),
     (Cmd::OriginToCursor, "Set Origin: Origin to 3D cursor", "", Needs::Mesh),
     (Cmd::GeometryToOrigin, "Set Origin: Geometry to origin", "", Needs::Mesh),
+    (Cmd::Anchor(ops::Anchor::Bottom), "Set Origin: Bottom centre", "", Needs::Mesh),
+    (Cmd::Anchor(ops::Anchor::Top), "Set Origin: Top centre", "", Needs::Mesh),
+    (Cmd::Anchor(ops::Anchor::Corner), "Set Origin: Lowest corner", "", Needs::Mesh),
+    (Cmd::Anchor(ops::Anchor::Selection), "Set Origin: Selected points", "", Needs::Parts),
+    (Cmd::Anchor(ops::Anchor::World), "Set Origin: World origin", "", Needs::Mesh),
     (Cmd::CursorToOrigin, "Cursor to world origin", "Shift C", Needs::Nothing),
     (Cmd::CursorToSelected, "Cursor to selected", "", Needs::Object),
     (Cmd::CursorToActive, "Cursor to active", "", Needs::Object),
@@ -374,7 +414,7 @@ pub(super) const COMMANDS: &[(Cmd, &str, &str, Needs)] = &[
     (Cmd::ViewPersp, "View perspective", "Numpad 0", Needs::Nothing),
     (Cmd::FrameSelected, "Frame selected", "Numpad .", Needs::Nothing),
     (Cmd::FrameAll, "Frame all", "Home", Needs::Nothing),
-    (Cmd::LocalView, "Local view", "/", Needs::Nothing),
+    (Cmd::LocalView, "Local view", "/", Needs::Isolate),
     (Cmd::Wireframe, "Toggle wireframe", "Shift Z", Needs::Nothing),
     (Cmd::XRay, "Toggle X-Ray", "Alt Z", Needs::Nothing),
     (Cmd::ShadeTextured, "Viewport: Textured", "", Needs::Nothing),
@@ -435,7 +475,10 @@ fn pie_menu(ctx: &egui::Context, at: Pos2, title: &str, list: &[Entry], chosen: 
         .order(egui::Order::Foreground)
         .interactable(false)
         .show(ctx, |ui| {
-            egui::Frame::popup(ui.style()).show(ui, |ui| ui.label(egui::RichText::new(title).strong()));
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                ui.label(egui::RichText::new(title).strong());
+                ui.label(egui::RichText::new("Click one, or press its key").small().color(crate::theme::TEXT_MUTED));
+            });
         });
     bounds
 }
@@ -464,7 +507,7 @@ pub(super) fn info(c: Cmd) -> Option<&'static (Cmd, &'static str, &'static str, 
     COMMANDS.iter().find(|x| x.0 == c)
 }
 
-type Entry = (&'static str, Option<egui::Key>, Cmd);
+pub(super) type Entry = (&'static str, Option<egui::Key>, Cmd);
 
 pub(super) fn entries(kind: MenuKind) -> (&'static str, Vec<Entry>) {
     use egui::Key as K;
@@ -508,6 +551,8 @@ pub(super) fn entries(kind: MenuKind) -> (&'static str, Vec<Entry>) {
                 ("Rotation", Some(K::R), Cmd::ApplyRotation),
                 ("Scale", Some(K::S), Cmd::ApplyScale),
                 ("All transforms", Some(K::A), Cmd::ApplyAll),
+                ("Modifiers", Some(K::M), Cmd::ApplyModifiers),
+                ("Its own shape (single user)", Some(K::U), Cmd::MakeSingleUser),
             ],
         ),
         MenuKind::Snap => (
@@ -592,7 +637,8 @@ pub(super) fn entries(kind: MenuKind) -> (&'static str, Vec<Entry>) {
                 ("Screw", None, Cmd::Plus(meshplus::Plus::Screw)),
                 ("Bisect", None, Cmd::Plus(meshplus::Plus::Bisect)),
                 ("Symmetrize", None, Cmd::Plus(meshplus::Plus::Symmetrize)),
-                ("Extrude along normals", None, Cmd::Plus(meshplus::Plus::AlongNormals)),
+                ("Smooth vertices", None, Cmd::SmoothVerts),
+                ("Snap to grid", None, Cmd::SelectionToGrid),
             ],
         ),
         MenuKind::SelectTools => (
@@ -610,6 +656,7 @@ pub(super) fn entries(kind: MenuKind) -> (&'static str, Vec<Entry>) {
                 ("Checker deselect", None, Cmd::Plus(meshplus::Plus::CheckerDeselect)),
                 ("Select mirror", None, Cmd::Plus(meshplus::Plus::SelectMirror)),
                 ("Select same material", None, Cmd::Plus(meshplus::Plus::SelectMaterial)),
+                ("Select holes", None, Cmd::SelectHoles),
             ],
         ),
         MenuKind::PieMode => (
@@ -665,59 +712,49 @@ pub(super) fn entries(kind: MenuKind) -> (&'static str, Vec<Entry>) {
                 ("Convert to mesh", Some(K::C), Cmd::ConvertToMesh),
             ],
         ),
-        MenuKind::VertexMenu => (
-            "Vertex",
+        MenuKind::Shade => ("Shading", vec![("Smooth", Some(K::S), Cmd::ShadeSmooth), ("Flat", Some(K::F), Cmd::ShadeFlat)]),
+        MenuKind::Origin => (
+            "Set origin",
             vec![
-                ("Bevel vertices", None, Cmd::VertexBevel),
-                ("Rip", None, Cmd::Rip),
-                ("Rip and fill", None, Cmd::RipFill),
-                ("Slide", None, Cmd::EdgeSlide),
-                ("Connect vertex path", None, Cmd::Connect),
-                ("Merge…", None, Cmd::Menu(MenuKind::Merge)),
-                ("Make edge / face", None, Cmd::Fill),
-                ("Smooth", None, Cmd::SmoothVerts),
-                ("Shrink / fatten", None, Cmd::ShrinkFatten),
-                ("Dissolve", None, Cmd::Dissolve),
-                ("Delete…", None, Cmd::Menu(MenuKind::Delete)),
+                ("Centre", Some(K::C), Cmd::OriginToGeometry),
+                ("Bottom centre", Some(K::B), Cmd::Anchor(ops::Anchor::Bottom)),
+                ("Top centre", Some(K::T), Cmd::Anchor(ops::Anchor::Top)),
+                ("Lowest corner", Some(K::L), Cmd::Anchor(ops::Anchor::Corner)),
+                ("Selected points", Some(K::S), Cmd::Anchor(ops::Anchor::Selection)),
+                ("World origin", Some(K::W), Cmd::Anchor(ops::Anchor::World)),
+                ("3D cursor", Some(K::U), Cmd::OriginToCursor),
+                ("Move the shape to its origin", Some(K::M), Cmd::GeometryToOrigin),
             ],
         ),
-        MenuKind::EdgeMenu => (
-            "Edge",
+        MenuKind::Parent => (
+            "Parent",
             vec![
-                ("Extrude", None, Cmd::Extrude),
-                ("Edge crease", None, Cmd::Plus(meshplus::Plus::Crease)),
-                ("Edge bevel weight", None, Cmd::Plus(meshplus::Plus::BevelWeight)),
+                ("Parent to active", Some(K::P), Cmd::ParentActive),
+                ("Clear parent", Some(K::C), Cmd::ClearParent),
+                ("Select children", Some(K::S), Cmd::Children),
+            ],
+        ),
+        MenuKind::Combine => (
+            "Combine",
+            vec![("Join", Some(K::J), Cmd::Join), ("Merge shapes", Some(K::M), Cmd::Union), ("Keep overlap", Some(K::O), Cmd::Intersect)],
+        ),
+        MenuKind::Marks => (
+            "Edge marks",
+            vec![
+                ("Mark seam", None, Cmd::MarkSeam),
+                ("Clear seam", None, Cmd::ClearSeam),
                 ("Mark sharp", None, Cmd::Plus(meshplus::Plus::MarkSharp)),
                 ("Clear sharp", None, Cmd::Plus(meshplus::Plus::ClearSharp)),
                 ("Mark sharp by angle", None, Cmd::Plus(meshplus::Plus::SharpByAngle)),
-                ("Bevel", None, Cmd::Bevel),
-                ("Loop cut and slide", None, Cmd::LoopCut),
-                ("Edge slide", None, Cmd::EdgeSlide),
-                ("Rip", None, Cmd::Rip),
-                ("Mark seam", None, Cmd::MarkSeam),
-                ("Clear seam", None, Cmd::ClearSeam),
-                ("Bridge edge loops", None, Cmd::Bridge),
-                ("Subdivide", None, Cmd::Subdivide),
-                ("Make edge / face", None, Cmd::Fill),
-                ("Dissolve", None, Cmd::Dissolve),
-                ("Delete…", None, Cmd::Menu(MenuKind::Delete)),
+                ("Edge crease", None, Cmd::Plus(meshplus::Plus::Crease)),
+                ("Edge bevel weight", None, Cmd::Plus(meshplus::Plus::BevelWeight)),
             ],
         ),
-        MenuKind::FaceMenu => (
-            "Face",
-            vec![
-                ("Extrude", None, Cmd::Extrude),
-                ("Extrude individual", None, Cmd::ExtrudeIndividual),
-                ("Inset", None, Cmd::Inset),
-                ("Subdivide", None, Cmd::Subdivide),
-                ("Triangulate", None, Cmd::Triangulate),
-                ("Tris to quads", None, Cmd::TrisToQuads),
-                ("Separate…", None, Cmd::Menu(MenuKind::Separate)),
-                ("Normals…", None, Cmd::Menu(MenuKind::Normals)),
-                ("Dissolve", None, Cmd::Dissolve),
-                ("Delete…", None, Cmd::Menu(MenuKind::Delete)),
-            ],
-        ),
+        MenuKind::Object => ("Object", menus::groups(kind).concat()),
+        MenuKind::Select => ("Select", menus::groups(kind).concat()),
+        MenuKind::VertexMenu => ("Vertex", menus::groups(kind).concat()),
+        MenuKind::EdgeMenu => ("Edge", menus::groups(kind).concat()),
+        MenuKind::FaceMenu => ("Face", menus::groups(kind).concat()),
     }
 }
 
@@ -1082,6 +1119,7 @@ impl BuildTab {
 
     pub(super) fn missing(&self, scene: &BuildScene, needs: Needs) -> Option<&'static str> {
         let mesh = self.sel.active().and_then(|i| scene.obj(i)).is_some_and(|o| o.is_mesh());
+        let picked = || self.sel.objs.iter().filter_map(|i| scene.obj(*i));
         match needs {
             Needs::Nothing => None,
             Needs::Object => {
@@ -1096,6 +1134,17 @@ impl BuildTab {
                     (self.sel.sub_count() == 0).then_some("Select something first")
                 }
             }
+            Needs::Parts => (self.sel.sub_count() == 0).then_some("Pick points, edges or faces first"),
+            Needs::TwoObjects => (picked().count() < 2).then_some("Select two or more objects, the main one last"),
+            Needs::TwoMeshes => (picked().filter(|o| o.is_mesh()).count() < 2)
+                .then_some("Select two or more meshes: the last one picked acts on the others"),
+            Needs::HasParent => (!picked().any(|o| o.parent.is_some())).then_some("The selection has no parent"),
+            Needs::HasChildren => {
+                let child = scene.objects.iter().any(|o| o.parent.is_some_and(|p| self.sel.objs.contains(&p)));
+                (!child).then_some("The selection has no children")
+            }
+            Needs::HasModifiers => (!picked().any(|o| !o.mods.is_empty())).then_some("The selection has no modifiers"),
+            Needs::Isolate => (self.sel.objs.is_empty() && self.iso.is_none()).then_some("Select something first"),
         }
     }
 
@@ -1113,6 +1162,13 @@ impl BuildTab {
         }
         if !matches!(cmd, Cmd::Undo | Cmd::Redo | Cmd::Move | Cmd::Rotate | Cmd::Scale | Cmd::MoveFreely) {
             self.mk.last = Some(cmd);
+        }
+        // Level has no operations that follow the pointer from a key: the tool of its column does the same.
+        if self.kind == Kind::Level
+            && let Some(tool) = menus::tool_of(cmd)
+        {
+            self.set_tool(tool);
+            return;
         }
         let objects = self.sel.objs.clone();
         let edit = self.editing();
@@ -1141,7 +1197,7 @@ impl BuildTab {
                     Ok(l) => {
                         self.sel.touch();
                         self.commit(scene, l);
-                        self.start_move(scene);
+                        self.move_copy(scene, ctx);
                     }
                     Err(e) => crate::modules::notify_brief(format!("{e:#}")),
                 }
@@ -1160,7 +1216,7 @@ impl BuildTab {
                         scene.touch();
                         self.sel.touch();
                         self.commit(scene, "linked duplicate");
-                        self.start_move(scene);
+                        self.move_copy(scene, ctx);
                     }
                     Err(e) => crate::modules::notify_brief(format!("{e:#}")),
                 }
@@ -1286,14 +1342,56 @@ impl BuildTab {
                 Ok("delete faces")
             }),
             Cmd::Dissolve => self.run(scene, ops::dissolve_selection),
-            Cmd::Join => self.obj_op(scene, panels::ObjOp::Join),
-            Cmd::ParentActive => self.obj_op(scene, panels::ObjOp::Parent),
-            Cmd::ClearParent => self.obj_op(scene, panels::ObjOp::Unparent),
+            Cmd::Join => self.run(scene, ops::join),
+            Cmd::ParentActive => self.run(scene, |s, sel| ops::parent_to_active(s, sel)),
+            Cmd::ClearParent => self.run(scene, |s, sel| ops::clear_parent(s, sel)),
+            Cmd::Children => ops::select_children(scene, &mut self.sel),
+            Cmd::Modifiers => {
+                self.want_panel = Some(super::docks::MODIFIERS);
+                self.hide_side = false;
+            }
+            Cmd::ApplyModifiers => {
+                if let Err(e) = own_shape(scene, &objects) {
+                    crate::modules::notify_brief(format!("{e:#}"));
+                    return;
+                }
+                for id in objects {
+                    if let Some(o) = scene.obj_mut(id).filter(|o| !o.mods.is_empty()) {
+                        let _ = modifiers::apply(o, None);
+                    }
+                }
+                scene.touch();
+                self.sel.clear_sub();
+                self.sel.touch();
+                self.commit(scene, "apply modifiers");
+            }
+            Cmd::Union => self.run(scene, |s, sel| ops::boolean(s, sel, csg::BoolOp::Union)),
+            Cmd::Intersect => self.run(scene, |s, sel| ops::boolean(s, sel, csg::BoolOp::Intersect)),
+            Cmd::Subtract => self.run(scene, |s, sel| ops::boolean(s, sel, csg::BoolOp::Subtract)),
+            Cmd::Hollow => self.hollow(scene),
+            Cmd::ToCollection => self.ask_collection(scene),
+            Cmd::SelectHoles => {
+                let holes = self.sel.active().and_then(|i| scene.obj(i)).map(|o| meshtools::open_edges(&o.mesh)).unwrap_or_default();
+                if holes.is_empty() {
+                    crate::modules::notify_brief("This mesh has no holes");
+                    return;
+                }
+                let _ = ops::set_mode(scene, &mut self.sel, Mode::Edge);
+                self.sel.clear_sub();
+                self.sel.edges = holes;
+                self.sel.touch();
+            }
             Cmd::Hide => {
                 if edit {
                     self.hide_elements(scene, false)
                 } else {
-                    self.obj_op(scene, panels::ObjOp::Hide)
+                    for id in objects {
+                        if let Some(o) = scene.obj_mut(id) {
+                            o.visible = false;
+                        }
+                    }
+                    scene.touch();
+                    self.commit(scene, "hide");
                 }
             }
             Cmd::HideOthers => {
@@ -1323,8 +1421,8 @@ impl BuildTab {
                 }
             }
             Cmd::Rename => self.begin_rename(scene),
-            Cmd::ShadeSmooth => self.obj_op(scene, panels::ObjOp::Smooth),
-            Cmd::ShadeFlat => self.obj_op(scene, panels::ObjOp::Flat),
+            Cmd::ShadeSmooth => self.shade(scene, true),
+            Cmd::ShadeFlat => self.shade(scene, false),
             Cmd::ApplyLocation => self.run(scene, |s, _| apply_transform(s, &objects, true, false, false)),
             Cmd::ApplyRotation => self.run(scene, |s, _| apply_transform(s, &objects, false, true, false)),
             Cmd::ApplyScale => self.run(scene, |s, _| apply_transform(s, &objects, false, false, true)),
@@ -1346,7 +1444,8 @@ impl BuildTab {
                 scene.touch();
                 self.commit(scene, "clear transform");
             }
-            Cmd::OriginToGeometry => self.obj_op(scene, panels::ObjOp::Anchor(ops::Anchor::Centre)),
+            Cmd::OriginToGeometry => self.anchor(scene, ops::Anchor::Centre),
+            Cmd::Anchor(at) => self.anchor(scene, at),
             Cmd::OriginToCursor => self.run(scene, |s, sel| {
                 own_shape(s, &sel.objs)?;
                 for &id in &sel.objs {
@@ -1416,7 +1515,10 @@ impl BuildTab {
                 self.run(scene, |s, sel| ops::mirror(s, sel, axis));
             }
             Cmd::Extrude => self.extrude_and_move(scene),
-            Cmd::ExtrudeIndividual => self.run(scene, |s, sel| ops::extrude_individual(s, sel, 0.25)),
+            Cmd::ExtrudeIndividual => {
+                let far = self.extrude_dist;
+                self.run(scene, |s, sel| ops::extrude_individual(s, sel, far));
+            }
             Cmd::Rip => self.rip_and_move(scene, ctx, false),
             Cmd::RipFill => self.rip_and_move(scene, ctx, true),
             Cmd::VertexBevel => self.start_keyed(scene, ctx, tools::DragKind::VertexBevel),
@@ -1470,7 +1572,14 @@ impl BuildTab {
                 }
             }
             Cmd::SubdivideSmooth => self.run(scene, |s, sel| ops::subdivide(s, sel, true)),
-            Cmd::SmoothVerts => self.mesh_op(scene, panels::MeshOp::Smooth),
+            Cmd::SmoothVerts => self.run(scene, |s, sel| {
+                let id = sel.active().context("Select a mesh")?;
+                let o = s.obj_mut(id).context("Select a mesh")?;
+                let verts = sel.sel_verts(&o.mesh);
+                meshtools::smooth(o.mesh_mut(), Some(&verts), 0.5);
+                s.touch();
+                Ok("smooth")
+            }),
             Cmd::Split => self.run(scene, |s, sel| {
                 let id = sel.active().context("Select a mesh")?;
                 let o = s.obj_mut(id).context("Select a mesh")?;
@@ -1502,15 +1611,18 @@ impl BuildTab {
                 s.touch();
                 Ok("connect")
             }),
-            Cmd::Fill => self.mesh_op(scene, panels::MeshOp::Fill),
-            Cmd::Bridge => self.mesh_op(scene, panels::MeshOp::Bridge),
-            Cmd::MergeCenter => self.mesh_op(scene, panels::MeshOp::MergeCenter),
-            Cmd::MergeCollapse => self.mesh_op(scene, panels::MeshOp::Collapse),
+            Cmd::Fill => {
+                let material = self.active_mat;
+                self.run(scene, |s, sel| ops::fill_selection(s, sel, material));
+            }
+            Cmd::Bridge => self.run(scene, |s, sel| ops::bridge_selection(s, sel)),
+            Cmd::MergeCenter => self.run(scene, |s, sel| ops::merge_center(s, sel, false)),
+            Cmd::MergeCollapse => self.run(scene, |s, sel| ops::merge_center(s, sel, true)),
             Cmd::MergeDistance => {
                 let before = self.sel.active().and_then(|i| scene.obj(i)).cloned();
                 let verts = before.as_ref().filter(|_| edit).map(|o| self.sel.sel_verts(&o.mesh)).unwrap_or_default();
                 let (mode, step, distance) = (self.sel.mode, self.undo_idx, self.merge_eps);
-                self.mesh_op(scene, panels::MeshOp::ByDistance);
+                self.run(scene, |s, sel| ops::weld(s, sel, distance));
                 if let Some(base) = before.filter(|_| self.undo_idx > step) {
                     self.remember_adjust(
                         model_ops::Adjust::MergeDistance { distance },
@@ -1573,10 +1685,26 @@ impl BuildTab {
                 sel.set_objs(made, s);
                 Ok("separate loose parts")
             }),
-            Cmd::Triangulate => self.mesh_op(scene, panels::MeshOp::Triangulate),
-            Cmd::TrisToQuads => self.mesh_op(scene, panels::MeshOp::TrisToQuads),
-            Cmd::RecalcOutside => self.mesh_op(scene, panels::MeshOp::Recalc),
-            Cmd::FlipNormals => self.mesh_op(scene, panels::MeshOp::Flip),
+            Cmd::Triangulate => self.run(scene, |s, sel| {
+                let id = sel.active().context("Select a mesh")?;
+                let faces = if sel.mode == Mode::Face { sel.faces.clone() } else { HashSet::new() };
+                let o = s.obj_mut(id).context("Select a mesh")?;
+                meshtools::triangulate(o.mesh_mut(), &faces);
+                o.fix_morphs();
+                sel.clear_sub();
+                s.touch();
+                Ok("triangulate")
+            }),
+            Cmd::TrisToQuads => self.run(scene, |s, sel| {
+                let id = sel.active().context("Select a mesh")?;
+                let o = s.obj_mut(id).context("Select a mesh")?;
+                meshtools::tris_to_quads(o.mesh_mut());
+                sel.clear_sub();
+                s.touch();
+                Ok("tris to quads")
+            }),
+            Cmd::RecalcOutside => self.run(scene, |s, sel| ops::recalc_selection(s, sel)),
+            Cmd::FlipNormals => self.run(scene, |s, sel| ops::flip(s, sel)),
             Cmd::SelectAll => ops::select_all(scene, &mut self.sel),
             Cmd::SelectNone => ops::select_none(scene, &mut self.sel),
             Cmd::Invert => ops::invert(scene, &mut self.sel),
@@ -1713,6 +1841,32 @@ impl BuildTab {
                 }
             }
             Cmd::Redo => self.do_redo(scene),
+        }
+    }
+
+    pub(super) fn shade(&mut self, scene: &mut BuildScene, smooth: bool) {
+        for id in self.sel.objs.clone() {
+            if let Some(o) = scene.obj_mut(id).filter(|o| o.is_mesh()) {
+                o.smooth = smooth;
+                o.rev = model::next_gen();
+            }
+        }
+        scene.touch();
+        self.commit(scene, if smooth { "shade smooth" } else { "shade flat" });
+    }
+
+    fn anchor(&mut self, scene: &mut BuildScene, at: ops::Anchor) {
+        self.run(scene, |s, sel| {
+            own_shape(s, &sel.objs)?;
+            ops::set_anchor(s, sel, at)
+        });
+    }
+
+    /// A copy made in the view follows the pointer. One made from the outliner or the ☰ stays where it is, as there is
+    /// no pointer in the view to follow.
+    fn move_copy(&mut self, scene: &BuildScene, ctx: &egui::Context) {
+        if ctx.input(|i| i.pointer.latest_pos()).is_none_or(|p| self.vp_rect.contains(p)) {
+            self.start_move(scene);
         }
     }
 
@@ -2109,7 +2263,7 @@ impl BuildTab {
                 if edit {
                     menu(self, MenuKind::Merge);
                 } else {
-                    self.ask_collection(ctx);
+                    self.ask_collection(scene);
                 }
                 None
             }
@@ -2189,7 +2343,9 @@ impl BuildTab {
             }
             K::Q if plain => {
                 if search_commands::favourites().is_empty() {
-                    crate::modules::notify_brief("No favourites yet: press F3 and click the star beside a tool");
+                    crate::modules::notify_brief(
+                        "Quick favourites is empty: open Search (F3) and click the star beside a tool to put it here",
+                    );
                 } else {
                     menu(self, MenuKind::Favourites);
                 }
@@ -2478,9 +2634,14 @@ impl BuildTab {
             } else {
                 let at = menu.at + vec2(-12.0, -12.0);
                 crate::ui::menu::at_point(ctx, egui::Id::unique("model_menu"), at, title, |ui| {
+                    if menu.kind == MenuKind::Favourites {
+                        ui.label(egui::RichText::new("The tools with a star in Search").small().color(crate::theme::TEXT_MUTED));
+                    }
                     for (label, key, cmd) in &list {
                         let keys = key.map_or("", |k| if k == egui::Key::Enter { "Enter" } else { k.name() });
-                        if crate::ui::menu::item(ui, "", &format!("{label}  {keys}")).clicked() {
+                        // Its own list opens in place of this one.
+                        let more = if matches!(cmd, Cmd::Menu(_)) { "…" } else { "" };
+                        if crate::ui::menu::item(ui, "", &format!("{label}{more}  {keys}")).clicked() {
                             chosen = Some(*cmd);
                         }
                     }
@@ -2496,55 +2657,6 @@ impl BuildTab {
             self.exec(cmd, scene, cx, ctx);
         }
         self.collection_popup(scene, ctx);
-    }
-
-    pub(super) fn context_items(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        ui.set_min_width(230.0);
-        let list: Vec<(&str, Cmd)> = match self.sel.mode {
-            Mode::Object => vec![
-                ("Duplicate", Cmd::Duplicate),
-                ("Duplicate linked", Cmd::DuplicateLinked),
-                ("Make single user", Cmd::MakeSingleUser),
-                ("Rename", Cmd::Rename),
-                ("Delete", Cmd::DeleteNow),
-                ("Join", Cmd::Join),
-                ("Shade smooth", Cmd::ShadeSmooth),
-                ("Shade flat", Cmd::ShadeFlat),
-                ("Origin to geometry", Cmd::OriginToGeometry),
-                ("Origin to 3D cursor", Cmd::OriginToCursor),
-                ("Apply…", Cmd::Menu(MenuKind::Apply)),
-                ("Mirror…", Cmd::Menu(MenuKind::Mirror)),
-                ("Snap…", Cmd::Menu(MenuKind::Snap)),
-                ("Set parent", Cmd::ParentActive),
-                ("Clear parent", Cmd::ClearParent),
-                ("Hide", Cmd::Hide),
-            ],
-            mode => entries(match mode {
-                Mode::Vertex => MenuKind::VertexMenu,
-                Mode::Edge => MenuKind::EdgeMenu,
-                _ => MenuKind::FaceMenu,
-            })
-            .1
-            .into_iter()
-            .map(|e| (e.0, e.2))
-            .collect(),
-        };
-        let ctx = ui.ctx().clone();
-        for (label, cmd) in list {
-            let known = info(cmd);
-            let off = known.and_then(|i| self.missing(scene, i.3));
-            let r = crate::ui::menu::item_if(ui, off.is_none(), "", &format!("{}  {}", &label, known.map_or("", |i| i.2)))
-                .on_disabled_hover_text(off.unwrap_or(""));
-            if r.clicked() {
-                self.exec(cmd, scene, cx, &ctx);
-                ui.close();
-            }
-        }
-        ui.separator();
-        if crate::ui::menu::item(ui, "search", "Search…  F3").clicked() {
-            crate::modules::request_search();
-            ui.close();
-        }
     }
 }
 

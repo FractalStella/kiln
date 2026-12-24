@@ -53,7 +53,7 @@ pub(super) const EDIT_TOOLS: [&[RailTool]; 2] = [
 ];
 
 /// The ☰ row that brings a model file into the scene.
-fn import_row(ui: &mut egui::Ui) -> bool {
+pub(super) fn import_row(ui: &mut egui::Ui) -> bool {
     menu::item(ui, "import", "Import…")
         .on_hover_text(
             "A .glb, .gltf, .vrm or .fbx (or drop one on the window): meshes, materials and textures, cameras, lights, bones, \
@@ -62,8 +62,8 @@ fn import_row(ui: &mut egui::Ui) -> bool {
         .clicked()
 }
 
-fn render_row(ui: &mut egui::Ui) -> bool {
-    menu::item(ui, "image", "Render image…")
+pub(super) fn render_row(ui: &mut egui::Ui, keys: &str) -> bool {
+    menu::item(ui, "image", &format!("Render image…  {keys}"))
         .on_hover_text("A PNG with the game lighting: any size, see-through background, or a sheet from many directions")
         .clicked()
 }
@@ -173,31 +173,20 @@ impl BuildTab {
     }
 
     /// Level's rows of the ☰ menu.
-    pub(super) fn level_menus(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
+    pub(super) fn level_menus(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         if import_row(ui) {
             self.ask_import();
             ui.close();
         }
-        if render_row(ui) {
+        if render_row(ui, "") {
             self.still.open = true;
             self.still.status.clear();
             ui.close();
         }
         ui.separator();
-        menu::sub(ui, "select", "Select", |ui| self.select_menu(ui, scene));
-        if self.sel.mode != Mode::Object {
-            menu::sub(ui, "mesh", "Mesh", |ui| {
-                if let Some(op) = self.mesh_items(ui, scene) {
-                    self.mesh_op(scene, op);
-                }
-            });
-        } else {
-            menu::sub(ui, "obj", "Object", |ui| {
-                if let Some(op) = self.object_items(ui, scene) {
-                    self.obj_op(scene, op);
-                }
-            });
-        }
+        let add = menu::item(ui, "plus", "Add…");
+        menu::card(ui, &add, |ui| self.add_rows(ui, scene, cx));
+        self.picked_menus(ui, scene, cx);
         ui.separator();
     }
 }

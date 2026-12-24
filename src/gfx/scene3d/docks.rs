@@ -1,3 +1,4 @@
+use super::model_keys::Cmd;
 use super::*;
 use crate::theme::{self, size};
 use crate::ui::dock::host::{self, Content, Host};
@@ -373,18 +374,19 @@ impl BuildTab {
             theme::inset_row().show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = size::GAP_S;
-                    crate::ui::menu::icon(ui, "plus", "Add a shape, light or camera at the view centre", |ui| {
-                        self.add_menu_bar(ui, scene, cx)
-                    });
-                    if theme::icon_btn_if(ui, picked, "folder", "Move the selection into a collection").clicked() {
-                        self.ask_collection(&ui.ctx().clone());
+                    let add = theme::icon_btn(ui, "plus", "Add a shape, light or camera");
+                    crate::ui::menu::card(ui, &add, |ui| self.add_rows(ui, scene, cx));
+                    if self.kind == Kind::Model
+                        && theme::icon_btn_if(ui, picked, "folder", "Move the selection into a collection (M)").clicked()
+                    {
+                        self.ask_collection(scene);
                     }
                     if theme::icon_btn_if(ui, picked, "duplicate", "Duplicate the selection (Shift+D)").clicked() {
-                        self.obj_op(scene, super::panels::ObjOp::Duplicate);
+                        self.exec(Cmd::Duplicate, scene, cx, &ui.ctx().clone());
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if theme::icon_btn_if(ui, picked, "delete", "Delete the selection (X)").clicked() {
-                            self.obj_op(scene, super::panels::ObjOp::Delete);
+                            self.exec(Cmd::DeleteNow, scene, cx, &ui.ctx().clone());
                         }
                     });
                 });
@@ -395,7 +397,7 @@ impl BuildTab {
         });
         let share = if self.kind == Kind::Model && !scene.collections.is_empty() { COLLECTIONS_SHARE } else { 1.0 };
         let h = ui.available_height() * share;
-        self.scene_list(ui, scene, h);
+        self.scene_list(ui, scene, cx, h);
         self.collections_list(ui, scene, cx);
     }
 

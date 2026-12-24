@@ -1,5 +1,5 @@
+use super::model_keys::Cmd;
 use super::*;
-use anyhow::Context as _;
 use std::cell::RefCell;
 
 type ShapeThumb = Vec<(Vec<egui::Pos2>, f32)>;
@@ -180,192 +180,7 @@ impl BuildTab {
         scene.touch();
         self.commit(scene, "unhide");
     }
-    pub(super) fn select_menu(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
-        ui.set_min_width(220.0);
-        let edit = self.sel.mode != Mode::Object;
-        let n = if edit { self.sel.sub_count() } else { self.sel.objs.len() };
-        if crate::ui::menu::item(ui, "select", "All  A").clicked() {
-            ops::select_all(scene, &mut self.sel);
-            ui.close();
-        }
-        if crate::ui::menu::item(ui, "none", "None  Alt+A").clicked() {
-            ops::select_none(scene, &mut self.sel);
-            ui.close();
-        }
-        if crate::ui::menu::item(ui, "invert", "Invert  Ctrl+I").clicked() {
-            ops::invert(scene, &mut self.sel);
-            ui.close();
-        }
-        ui.separator();
-        if edit {
-            if crate::ui::menu::item_if(ui, n > 0, "grow", &format!("Grow  {}", if self.kind == Kind::Model { "Ctrl+Num +" } else { "=" }))
-                .on_disabled_hover_text("Select something first")
-                .on_hover_text("Adds the elements around the selection")
-                .clicked()
-            {
-                ops::grow(scene, &mut self.sel);
-                ui.close();
-            }
-            if crate::ui::menu::item_if(ui, n > 0, "linked", "Linked  Ctrl+L")
-                .on_disabled_hover_text("Select something first")
-                .on_hover_text("Everything connected to the selection")
-                .clicked()
-            {
-                ops::select_linked(scene, &mut self.sel);
-                ui.close();
-            }
-        } else {
-            let kids = scene.objects.iter().any(|o| o.parent.is_some_and(|p| self.sel.objs.contains(&p)));
-            if crate::ui::menu::item_if(ui, kids, "group", "Children").on_disabled_hover_text("The selection has no children").clicked() {
-                ops::select_children(scene, &mut self.sel);
-                ui.close();
-            }
-        }
-        if crate::ui::menu::choice(
-            ui,
-            self.tool == Tool::Linked,
-            &format!("Linked under the pointer…  {}", if self.kind == Kind::Level { "L" } else { "" }),
-        )
-        .on_hover_text("Tool: click a part to select everything connected to it")
-        .clicked()
-        {
-            self.set_tool(Tool::Linked);
-            ui.close();
-        }
-    }
-    pub(super) fn add_menu_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        ui.set_min_width(220.0);
-        let level = self.kind == Kind::Level;
-        if level {
-            if crate::ui::menu::item(ui, "cube", "Block brush  B").on_hover_text("Drag on the grid or a surface to draw a box").clicked() { self.set_tool(Tool::Block); ui.close(); }
-            if crate::ui::menu::item(ui, "room", "Room  N").on_hover_text("Drag to draw a room (floor, walls, open top)").clicked() { self.set_tool(Tool::Room); ui.close(); }
-            if crate::ui::menu::item(ui, "fog", "Fog wall  Shift+F").clicked() { self.set_tool(Tool::Fog); ui.close(); }
-            self.sprite_menu(ui, scene, cx);
-        } else if crate::ui::menu::item(ui, "plus", "New low-poly character").on_hover_text("Half a cube with a Mirror modifier (clipping on), a fine grid and Extrude ready: model one side, the other follows. Add Subdivision Surface in the Modifiers tab for a smoother look").clicked() { self.new_character(scene); ui.close(); }
-        if !level
-            && crate::ui::menu::item(ui, "vertex", "Single vertex")
-                .on_hover_text("One point at the 3D cursor. Extrude it (Shift+E) to draw edges")
-                .clicked()
-        {
-            self.single_vertex(scene);
-            ui.close();
-        }
-        if !level {
-            crate::ui::menu::sub(ui, "curve", "Curve", |ui| {
-                for (key, label) in curves::PRESETS {
-                    if crate::ui::menu::item(ui, "", &label).clicked() {
-                        self.add_curve(scene, key);
-                        ui.close();
-                    }
-                }
-                if crate::ui::menu::item(ui, "edge", "From the selected loose edges").clicked() {
-                    self.curve_from_wires(scene);
-                    ui.close();
-                }
-            });
-        }
-        if !level {
-            let list = scene.collections.clone();
-            if !list.is_empty() {
-                crate::ui::menu::sub(ui, "group", "Collection instance", |ui| {
-                    for c in list {
-                        if crate::ui::menu::item(ui, "", &c.name).clicked() {
-                            self.add_instance(scene, c.id);
-                            ui.close();
-                        }
-                    }
-                });
-            }
-        }
-        if !level && crate::ui::menu::item(ui, "text", "3D text").clicked() {
-            self.add_text(scene, cx);
-            ui.close();
-        }
-        if !level
-            && crate::ui::menu::item(ui, "grid", "Lattice")
-                .on_hover_text("A cage that bends a mesh. With a mesh selected it is fitted round it and wired up")
-                .clicked()
-        {
-            self.add_lattice(scene);
-            ui.close();
-        }
-        crate::ui::menu::sub(ui, "cube", "Shape", |ui| {
-            for p in emesh::PRIMS.iter().filter(|p| p.group.is_empty()) {
-                if crate::ui::menu::item(ui, "", &p.short).clicked() {
-                    self.add_prim(scene, cx, p.key);
-                    ui.close();
-                }
-            }
-        });
-        crate::ui::menu::sub(ui, "scatter", "Foliage", |ui| {
-            for p in emesh::PRIMS.iter().filter(|p| p.group == "foliage") {
-                if crate::ui::menu::item(ui, "", &p.short).clicked() {
-                    self.add_prim(scene, cx, p.key);
-                    ui.close();
-                }
-            }
-        });
-        crate::ui::menu::sub(ui, "user", "Character part", |ui| {
-            for p in emesh::PRIMS.iter().filter(|p| p.group == "character") {
-                if crate::ui::menu::item(ui, "", &p.short).clicked() {
-                    self.add_prim(scene, cx, p.key);
-                    ui.close();
-                }
-            }
-        });
-        ui.separator();
-        for (k, l) in [
-            ("omni", "Light"),
-            ("spot", "Spot light"),
-            ("dir", "Sun"),
-            ("area", "Area light"),
-            ("spawn", "Player spawn"),
-            ("empty", "Marker"),
-        ] {
-            if crate::ui::menu::item(ui, "", &l).clicked() {
-                let pl = self.place(self.view_center(), 0.0);
-                self.set_tool(Tool::Select);
-                ops::add_entity(scene, &mut self.sel, k, &pl);
-                self.commit(scene, "add entity");
-                ui.close();
-            }
-        }
-        if crate::ui::menu::item(ui, "camera", &format!("Camera  {}", if level { "Shift+K" } else { "" }))
-            .on_hover_text("Click in the view to place it")
-            .clicked()
-        {
-            self.set_tool(Tool::Camera);
-            ui.close();
-        }
-        if !level && crate::ui::menu::item(ui, "bone", "Bone").on_hover_text("Drag in the view to draw a bone chain").clicked() {
-            self.set_tool(Tool::Bone);
-            ui.close();
-        }
-        ui.separator();
-        crate::ui::menu::sub(ui, "image", "Reference image", |ui| {
-            crate::theme::note(ui, crate::theme::Tone::Teal, "An image behind your model to trace, never exported");
-            for (key, l) in [("ref_0", "Front…"), ("ref_1", "Side…"), ("ref_2", "Top…")] {
-                if crate::ui::menu::item(ui, "", &l).clicked() {
-                    crate::ui::files::pick(key, || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
-                    ui.close();
-                }
-            }
-        });
-        crate::theme::note(ui, crate::theme::Tone::Teal, "Or drag one in from the Shapes shelf under the view");
-    }
-    fn add_prim(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, key: &str) {
-        let pl = self.place(self.view_center(), 0.0);
-        self.set_tool(Tool::Select);
-        let m = self.active_mat;
-        if ops::add_primitive(scene, &mut self.sel, cx.shared, key, &pl, m).is_some() {
-            if self.kind == Kind::Model {
-                self.as_model_primitive(scene, key);
-            } else {
-                self.commit(scene, "add shape");
-            }
-        }
-    }
-    fn new_character(&mut self, scene: &mut BuildScene) {
+    pub(super) fn new_character(&mut self, scene: &mut BuildScene) {
         let id = scene.add_mesh_object("Character", {
             let mut m = emesh::make_box(1.0, 1.0, 1.0);
             for f in m.faces.iter_mut() {
@@ -390,152 +205,6 @@ impl BuildTab {
         self.want_panel = Some(super::docks::OBJECT);
         self.commit(scene, "new character");
         self.focus(scene);
-    }
-    pub(super) fn object_items(&self, ui: &mut egui::Ui, scene: &BuildScene) -> Option<ObjOp> {
-        ui.set_min_width(230.0);
-        let n = self.sel.objs.len();
-        let meshes = self.sel.objs.iter().filter(|i| scene.obj(**i).is_some_and(|o| o.is_mesh())).count();
-        let has_parent = self.sel.objs.iter().any(|i| scene.obj(*i).is_some_and(|o| o.parent.is_some()));
-        let has_kids = scene.objects.iter().any(|o| o.parent.is_some_and(|p| self.sel.objs.contains(&p)));
-        let mut out = None;
-        if self.kind == Kind::Model {
-            let tip = "Copies the detail of one model onto a simpler one as a picture. Uses the free program Blender";
-            if crate::platform::blender::ui::button(ui, "Bake normal map…", tip, "Baking a normal map") {
-                out = Some(ObjOp::BakeNormal);
-                ui.close();
-            }
-            ui.separator();
-        }
-        let mut row = |ui: &mut egui::Ui, on: bool, l: &str, k: &str, tip: &str, off: &str, op: ObjOp| {
-            let r = crate::ui::menu::item_if(ui, on, crate::theme::action_icon(l), &format!("{l}  {k}"));
-            let r = if tip.is_empty() { r } else { r.on_hover_text(tip) };
-            if r.on_disabled_hover_text(off).clicked() {
-                out = Some(op);
-                ui.close();
-            }
-        };
-        let one = "Select an object first";
-        row(ui, n > 0, "Duplicate", "Shift+D", "", one, ObjOp::Duplicate);
-        row(ui, n > 0, "Rename", "F2", "", one, ObjOp::Rename);
-        row(ui, n > 0, "Delete", "X", "", one, ObjOp::Delete);
-        ui.separator();
-        row(ui, n > 1, "Join", "Ctrl+J", "Make the selected meshes one object", "Select two or more meshes", ObjOp::Join);
-        row(
-            ui,
-            n > 1,
-            "Parent to active",
-            "Ctrl+P",
-            "The last clicked becomes the parent of the others",
-            "Select two or more objects: the last clicked becomes the parent",
-            ObjOp::Parent,
-        );
-        row(ui, has_parent, "Clear parent", "Alt+P", "", "The selection has no parent", ObjOp::Unparent);
-        row(ui, has_kids, "Select children", "", "", "The selection has no children", ObjOp::Children);
-        ui.separator();
-        row(
-            ui,
-            meshes > 0,
-            "Shade smooth",
-            "",
-            "Normals averaged across faces less than 60 degrees apart (hard edges stay hard)",
-            "Select a mesh",
-            ObjOp::Smooth,
-        );
-        row(ui, meshes > 0, "Shade flat", "", "Hard faceted look", "Select a mesh", ObjOp::Flat);
-        row(ui, meshes > 0, "Apply scale", "", "Bake the scale into the mesh: scale becomes 1", "Select a mesh", ObjOp::ApplyScale);
-        row(
-            ui,
-            meshes > 0,
-            "Modifiers…",
-            "",
-            "Mirror, Subdivision Surface, Solidify, Bevel, Array, Decimate…: the Modifiers tab on the right",
-            "Select a mesh",
-            ObjOp::Modifiers,
-        );
-        let with_mods = self.sel.objs.iter().any(|i| scene.obj(*i).is_some_and(|o| !o.mods.is_empty()));
-        row(
-            ui,
-            with_mods,
-            "Apply modifiers",
-            "",
-            "Bake the modifiers shown in the view into the mesh (Convert to mesh)",
-            "The selection has no modifiers",
-            ObjOp::ApplyMods,
-        );
-        let picked = self.sel.sub_count() > 0;
-        let mut anchor = None;
-        crate::theme::enabled_group(ui, meshes > 0, "The scene has no meshes yet", |ui| {
-            crate::ui::menu::sub(ui, "anchor", "Anchor point", |ui| {
-                use ops::Anchor as A;
-                for (a, label, tip, on) in [
-                    (A::Bottom, "Bottom centre", "Stands on the floor: handy for props, doors and characters", true),
-                    (A::Centre, "Centre", "The middle of the shape", true),
-                    (A::Top, "Top centre", "For things that hang", true),
-                    (A::Corner, "Lowest corner", "Lines up cleanly on the grid", true),
-                    (
-                        A::Selection,
-                        "Selected points",
-                        "The middle of the points, edges or faces picked in edit mode: put a hinge on an edge",
-                        picked,
-                    ),
-                    (A::World, "World origin", "The middle of the scene", true),
-                ] {
-                    if crate::ui::menu::item_if(ui, on, "", &label)
-                        .on_hover_text(tip)
-                        .on_disabled_hover_text("Pick points, edges or faces first")
-                        .clicked()
-                    {
-                        anchor = Some(ObjOp::Anchor(a));
-                        ui.close();
-                    }
-                }
-            })
-            .response
-            .on_hover_text("The point an object turns, scales and snaps around. The shape itself does not move")
-        });
-        ui.separator();
-        row(
-            ui,
-            meshes > 1,
-            "Merge shapes",
-            "",
-            "Fuses them into one shell, removing what ends up inside. The last clicked acts on the others, then gets hidden",
-            "Select two or more meshes",
-            ObjOp::Union,
-        );
-        row(
-            ui,
-            meshes > 1,
-            "Keep overlap",
-            "",
-            "Keeps only where they overlap. The last clicked acts on the others, then gets hidden",
-            "Select two or more meshes",
-            ObjOp::Intersect,
-        );
-        if self.kind == Kind::Level {
-            row(
-                ui,
-                meshes > 1,
-                "Subtract (carve)",
-                "",
-                "Carves the last clicked brush out of the others, then hides it",
-                "Select the brushes to carve, then Shift-click the carving brush last",
-                ObjOp::Subtract,
-            );
-            row(
-                ui,
-                meshes > 0,
-                "Hollow",
-                "Ctrl+Shift+H",
-                "Turns a solid brush into a room with walls (thickness in the Clip options)",
-                "Select a solid brush",
-                ObjOp::Hollow,
-            );
-        }
-        ui.separator();
-        row(ui, n > 0, "Hide", "H", "", one, ObjOp::Hide);
-        row(ui, n > 0 || self.iso.is_some(), if self.iso.is_some() { "Exit isolate" } else { "Isolate" }, "/", "", one, ObjOp::Isolate);
-        anchor.or(out)
     }
     pub(super) fn set_subdivision(&mut self, scene: &mut BuildScene, level: u8) {
         let ids: Vec<ObjId> = self.sel.objs.iter().copied().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())).collect();
@@ -569,282 +238,6 @@ impl BuildTab {
         scene.touch();
         self.commit(scene, "subdivision level");
         crate::modules::notify_brief(format!("Subdivision level {level}"));
-    }
-    pub(super) fn obj_op(&mut self, scene: &mut BuildScene, op: ObjOp) {
-        match op {
-            ObjOp::BakeNormal => self.open_normal_bake(),
-            ObjOp::Duplicate => self.run(scene, |s, sel| ops::duplicate(s, sel)),
-            ObjOp::Delete => self.run(scene, |s, sel| ops::delete_selection(s, sel)),
-            ObjOp::Rename => self.begin_rename(scene),
-            ObjOp::Join => self.run(scene, |s, sel| ops::join(s, sel)),
-            ObjOp::Parent => self.run(scene, |s, sel| ops::parent_to_active(s, sel)),
-            ObjOp::Unparent => self.run(scene, |s, sel| ops::clear_parent(s, sel)),
-            ObjOp::Children => ops::select_children(scene, &mut self.sel),
-            ObjOp::Flat | ObjOp::Smooth => {
-                let on = op == ObjOp::Smooth;
-                for id in self.sel.objs.clone() {
-                    if let Some(o) = scene.obj_mut(id).filter(|o| o.is_mesh()) {
-                        o.smooth = on;
-                        o.rev = super::model::next_gen();
-                    }
-                }
-                scene.touch();
-                self.commit(scene, if on { "shade smooth" } else { "shade flat" });
-            }
-            ObjOp::ApplyScale => {
-                let s = self.sel.clone();
-                self.run(scene, |sc, _| {
-                    super::model_keys::own_shape(sc, &s.objs)?;
-                    ops::apply_scale(sc, &s)
-                });
-            }
-            ObjOp::Anchor(a) => {
-                let s = self.sel.clone();
-                self.run(scene, |sc, _| {
-                    super::model_keys::own_shape(sc, &s.objs)?;
-                    ops::set_anchor(sc, &s, a)
-                });
-            }
-            ObjOp::Union => self.run(scene, |s, sel| ops::boolean(s, sel, super::csg::BoolOp::Union)),
-            ObjOp::Subtract => self.run(scene, |s, sel| ops::boolean(s, sel, super::csg::BoolOp::Subtract)),
-            ObjOp::Hollow => self.hollow(scene),
-            ObjOp::Intersect => self.run(scene, |s, sel| ops::boolean(s, sel, super::csg::BoolOp::Intersect)),
-            ObjOp::Modifiers => {
-                self.want_panel = Some(super::docks::MODIFIERS);
-                self.hide_side = false;
-            }
-            ObjOp::ApplyMods => {
-                if let Err(e) = super::model_keys::own_shape(scene, &self.sel.objs) {
-                    crate::modules::notify_brief(format!("{e:#}"));
-                    return;
-                }
-                for id in self.sel.objs.clone() {
-                    if let Some(o) = scene.obj_mut(id).filter(|o| !o.mods.is_empty()) {
-                        let _ = modifiers::apply(o, None);
-                    }
-                }
-                scene.touch();
-                self.sel.clear_sub();
-                self.sel.touch();
-                self.commit(scene, "apply modifiers");
-            }
-            ObjOp::Hide => {
-                for id in self.sel.objs.clone() {
-                    if let Some(o) = scene.obj_mut(id) {
-                        o.visible = false;
-                    }
-                }
-                scene.touch();
-                self.commit(scene, "hide");
-            }
-            ObjOp::Isolate => self.toggle_isolate(scene),
-        }
-    }
-    pub(super) fn mesh_items(&self, ui: &mut egui::Ui, scene: &BuildScene) -> Option<MeshOp> {
-        ui.set_min_width(230.0);
-        let o = self.sel.active().and_then(|i| scene.obj(i)).filter(|o| o.is_mesh());
-        let n = self.sel.sub_count();
-        let vs = o.map_or(0, |o| self.sel.sel_verts(&o.mesh).len());
-        let ec = self.sel.edges.len();
-        let edge = self.sel.mode == Mode::Edge;
-        let holes = o.map_or(0, |o| meshtools::open_edges(&o.mesh).len());
-        let mut out = None;
-        let some = "Select something first";
-        let mut row = |ui: &mut egui::Ui, on: bool, l: &str, k: &str, tip: &str, off: &str, op: MeshOp| {
-            let r = crate::ui::menu::item_if(ui, on, crate::theme::action_icon(l), &format!("{l}  {k}"));
-            let r = if tip.is_empty() { r } else { r.on_hover_text(tip) };
-            if r.on_disabled_hover_text(off).clicked() {
-                out = Some(op);
-                ui.close();
-            }
-        };
-        row(
-            ui,
-            self.sel.mode == Mode::Face && !self.sel.faces.is_empty(),
-            "Extrude individually",
-            "",
-            "Pull each selected face out along its own normal",
-            "Select faces first (press 3)",
-            MeshOp::ExtrudeEach,
-        );
-        row(
-            ui,
-            vs >= 3,
-            "Fill",
-            "F",
-            "Make a face through the selected vertices or edges",
-            "Select at least 3 vertices or 2 connected edges",
-            MeshOp::Fill,
-        );
-        row(
-            ui,
-            edge && ec >= 2,
-            "Bridge edge loops",
-            "",
-            "Join two edge loops with faces. Alt+click selects a loop, Shift+Alt+click adds another",
-            "In edge mode, select two edge loops",
-            MeshOp::Bridge,
-        );
-        crate::ui::menu::sub(ui, "merge", "Merge", |ui| {
-            ui.set_min_width(170.0);
-            row(
-                ui,
-                vs >= 2,
-                "At centre",
-                "",
-                "All selected vertices become one, in their middle",
-                "Select two or more vertices",
-                MeshOp::MergeCenter,
-            );
-            row(
-                ui,
-                vs >= 2,
-                "Collapse",
-                "",
-                "Each connected group of selected vertices becomes one",
-                "Select two or more vertices",
-                MeshOp::Collapse,
-            );
-            row(
-                ui,
-                o.is_some(),
-                "By distance",
-                "",
-                "Weld vertices that sit on top of each other (the Merge tool sets the distance)",
-                "Select a mesh",
-                MeshOp::ByDistance,
-            );
-            row(ui, o.is_some(), "Drag one onto another", "M", "The Merge tool", "Select a mesh", MeshOp::MergeTool);
-        });
-        row(
-            ui,
-            n > 0,
-            "Dissolve",
-            "",
-            "Remove the selection but keep the surface: faces merge instead of leaving a hole",
-            some,
-            MeshOp::Dissolve,
-        );
-        row(ui, n > 0, "Delete", "X", "Leaves a hole. Dissolve keeps the surface", some, MeshOp::Delete);
-        ui.separator();
-        row(ui, o.is_some(), "Duplicate", "Shift+D", "", "Select a mesh", MeshOp::Duplicate);
-        row(ui, n > 0, "Smooth vertices", "", "Relax the selected vertices toward their neighbours", some, MeshOp::Smooth);
-        row(ui, n > 0, "Snap to grid", "", "", some, MeshOp::SnapGrid);
-        ui.separator();
-        row(
-            ui,
-            o.is_some(),
-            "Triangulate",
-            "",
-            "Selected faces, or the whole mesh when none are selected",
-            "Select a mesh",
-            MeshOp::Triangulate,
-        );
-        row(
-            ui,
-            o.is_some(),
-            "Tris to quads",
-            "",
-            "Merge neighbouring triangles that lie nearly flat",
-            "Select a mesh",
-            MeshOp::TrisToQuads,
-        );
-        ui.separator();
-        row(ui, o.is_some(), "Flip normals", "", "", "Select a mesh", MeshOp::Flip);
-        row(
-            ui,
-            o.is_some(),
-            "Recalculate normals",
-            "",
-            "Make every face point outward. Use when parts look inside out",
-            "Select a mesh",
-            MeshOp::Recalc,
-        );
-        let hl = if holes > 0 { format!("Select holes ({holes} open edges)") } else { "Select holes".to_string() };
-        row(ui, holes > 0, &hl, "", "Selects the edges that border only one face", "This mesh has no holes", MeshOp::Holes);
-        out
-    }
-    pub(super) fn command_buttons(
-        &mut self,
-        ui: &mut egui::Ui,
-        scene: &mut BuildScene,
-        cx: &mut TabCtx,
-        list: Vec<(&'static str, super::model_keys::Cmd)>,
-    ) {
-        ui.set_min_width(210.0);
-        let ctx = ui.ctx().clone();
-        for (label, cmd) in list {
-            let known = super::model_keys::info(cmd);
-            let off = known.and_then(|i| self.missing(scene, i.3));
-            if crate::ui::menu::item_if(ui, off.is_none(), "", &format!("{}  {}", &label, known.map_or("", |i| i.2)))
-                .on_disabled_hover_text(off.unwrap_or(""))
-                .clicked()
-            {
-                self.exec(cmd, scene, cx, &ctx);
-                ui.close();
-            }
-        }
-    }
-    pub(super) fn mesh_op(&mut self, scene: &mut BuildScene, op: MeshOp) {
-        match op {
-            MeshOp::MergeCenter => self.run(scene, |s, sel| ops::merge_center(s, sel, false)),
-            MeshOp::Collapse => self.run(scene, |s, sel| ops::merge_center(s, sel, true)),
-            MeshOp::ByDistance => {
-                let e = self.merge_eps;
-                self.run(scene, |s, sel| ops::weld(s, sel, e));
-            }
-            MeshOp::MergeTool => self.set_tool(Tool::Merge),
-            MeshOp::ExtrudeEach => {
-                let d = self.extrude_dist;
-                self.run(scene, |s, sel| ops::extrude_individual(s, sel, d));
-            }
-            MeshOp::Fill => {
-                let m = self.active_mat;
-                self.run(scene, |s, sel| ops::fill_selection(s, sel, m));
-            }
-            MeshOp::Bridge => self.run(scene, |s, sel| ops::bridge_selection(s, sel)),
-            MeshOp::Dissolve => self.run(scene, |s, sel| ops::dissolve_selection(s, sel)),
-            MeshOp::Delete => self.run(scene, |s, sel| ops::delete_selection(s, sel)),
-            MeshOp::Duplicate => self.run(scene, |s, sel| ops::duplicate(s, sel)),
-            MeshOp::Smooth => self.run(scene, |s, sel| {
-                let id = sel.active().context("Select a mesh")?;
-                let o = s.obj_mut(id).context("Select a mesh")?;
-                let vs = sel.sel_verts(&o.mesh);
-                meshtools::smooth(o.mesh_mut(), Some(&vs), 0.5);
-                s.touch();
-                Ok("smooth")
-            }),
-            MeshOp::Triangulate => self.run(scene, |s, sel| {
-                let id = sel.active().context("Select a mesh")?;
-                let f = if sel.mode == Mode::Face { sel.faces.clone() } else { HashSet::new() };
-                let o = s.obj_mut(id).context("Select a mesh")?;
-                meshtools::triangulate(o.mesh_mut(), &f);
-                o.fix_morphs();
-                sel.clear_sub();
-                s.touch();
-                Ok("triangulate")
-            }),
-            MeshOp::TrisToQuads => self.run(scene, |s, sel| {
-                let id = sel.active().context("Select a mesh")?;
-                let o = s.obj_mut(id).context("Select a mesh")?;
-                meshtools::tris_to_quads(o.mesh_mut());
-                sel.clear_sub();
-                s.touch();
-                Ok("tris to quads")
-            }),
-            MeshOp::SnapGrid => self.run(scene, |s, sel| ops::snap_to_grid(s, sel)),
-            MeshOp::Flip => self.run(scene, |s, sel| ops::flip(s, sel)),
-            MeshOp::Recalc => self.run(scene, |s, sel| ops::recalc_selection(s, sel)),
-            MeshOp::Holes => {
-                if let Some(o) = self.sel.active().and_then(|i| scene.obj(i)) {
-                    let e = meshtools::open_edges(&o.mesh);
-                    let _ = ops::set_mode(scene, &mut self.sel, Mode::Edge);
-                    self.sel.clear_sub();
-                    self.sel.edges = e;
-                    self.sel.touch();
-                }
-            }
-        }
     }
     pub(super) fn import_path(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, p: &std::path::Path) -> anyhow::Result<String> {
         let is_fbx = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("fbx"));
@@ -1373,7 +766,7 @@ impl BuildTab {
         }
     }
 
-    pub(super) fn scene_list(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, h: f32) {
+    pub(super) fn scene_list(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx, h: f32) {
         if self.order.0 != scene.sgen || self.order.1.len() != scene.objects.len() {
             self.order = (scene.sgen, scene.ordered());
         }
@@ -1388,7 +781,7 @@ impl BuildTab {
         let mut toggles: Vec<(ObjId, u8)> = vec![];
         let mut clicks: Vec<(ObjId, egui::Modifiers)> = vec![];
         let mut colliders: Vec<(ObjId, Option<u8>, Option<bool>)> = vec![];
-        let mut ctx_op: Option<ObjOp> = None;
+        let mut asked: Option<Cmd> = None;
         egui::ScrollArea::vertical().id_salt("objlist").max_height(h.max(crate::theme::size::ROW)).auto_shrink([false, false]).show_rows(
             ui,
             crate::theme::size::CONTROL,
@@ -1468,8 +861,8 @@ impl BuildTab {
                         clicks.push((o.id, if r.clicked() { ui.input(|i| i.modifiers) } else { egui::Modifiers::NONE }));
                     }
                     crate::ui::menu::right_click(&r, |ui| {
-                        if let Some(op) = self.object_items(ui, scene) {
-                            ctx_op = Some(op);
+                        if let Some(cmd) = self.menu_rows(ui, scene, menus::mesh_menu(self.sel.mode)) {
+                            asked = Some(cmd);
                         }
                     });
                 }
@@ -1501,8 +894,8 @@ impl BuildTab {
             scene.touch();
             self.commit(scene, if k == 0 { "visibility" } else { "lock" });
         }
-        if let Some(op) = ctx_op {
-            self.obj_op(scene, op);
+        if let Some(cmd) = asked {
+            self.exec(cmd, scene, cx, &ui.ctx().clone());
         }
     }
 
@@ -1852,7 +1245,7 @@ impl BuildTab {
         let meshes: Vec<bool> = self.sel.objs.iter().filter_map(|i| scene.obj(*i)).filter(|o| o.is_mesh()).map(|o| o.smooth).collect();
         ui.horizontal_wrapped(|ui| { ui.label("Shading");
             let mut cur = if meshes.iter().all(|s| *s) { 1u8 } else if meshes.iter().all(|s| !*s) { 0 } else { 2 };
-            if crate::theme::segmented(ui, &mut cur, &[(0u8, "Flat", "Hard faceted look. Applies to every selected mesh"), (1, "Smooth", "Smooth shading: normals averaged across faces less than 60 degrees apart (hard edges stay hard). Applies to every selected mesh")]) { self.obj_op(scene, if cur == 1 { ObjOp::Smooth } else { ObjOp::Flat }); }
+            if crate::theme::segmented(ui, &mut cur, &[(0u8, "Flat", "Hard faceted look. Applies to every selected mesh"), (1, "Smooth", "Smooth shading: normals averaged across faces less than 60 degrees apart (hard edges stay hard). Applies to every selected mesh")]) { self.shade(scene, cur == 1); }
             if cur == 2 { ui.weak("(mixed)"); } });
         if self.sel.mode == Mode::Object {
             ui.horizontal_wrapped(|ui| {
@@ -2098,6 +1491,12 @@ impl BuildTab {
                     crate::modules::notify_brief(format!("Made {name}_normal"));
                 }
             }
+            if self.kind == Kind::Model {
+                let tip = "Copies the detail of one model onto a simpler one as a picture. Uses the free program Blender";
+                if crate::platform::blender::ui::button(ui, "Bake normal map…", tip, "Baking a normal map") {
+                    self.open_normal_bake();
+                }
+            }
         });
         Fold::new("Light and see-through").id_salt("material_light").show(ui, |ui| {
             prop_row(ui, "Emissive", "The light it gives off, and how strong", |ui| {
@@ -2242,49 +1641,6 @@ enum DropMat {
     Existing(MatId),
     Texture(u32, String),
 }
-#[derive(Clone, Copy, PartialEq)]
-pub(super) enum ObjOp {
-    Duplicate,
-    Delete,
-    Rename,
-    Join,
-    Parent,
-    Unparent,
-    Children,
-    Flat,
-    Smooth,
-    ApplyScale,
-    Modifiers,
-    ApplyMods,
-    Anchor(ops::Anchor),
-    Union,
-    Intersect,
-    Subtract,
-    Hollow,
-    Hide,
-    Isolate,
-    BakeNormal,
-}
-#[derive(Clone, Copy, PartialEq)]
-pub(super) enum MeshOp {
-    ExtrudeEach,
-    MergeCenter,
-    Collapse,
-    ByDistance,
-    MergeTool,
-    Fill,
-    Bridge,
-    Dissolve,
-    Delete,
-    Duplicate,
-    Smooth,
-    SnapGrid,
-    Triangulate,
-    TrisToQuads,
-    Flip,
-    Recalc,
-    Holes,
-}
 pub(super) fn write_bundle(scene: &BuildScene, shared: &Shared, dir: &std::path::Path) -> anyhow::Result<usize> {
     let files = glb::engine_bundle(scene, shared, dir)?;
     let n = glb::write_files(dir, &files)?;
@@ -2364,7 +1720,7 @@ impl Tab for BuildTab {
         if self.kind == Kind::Level {
             let handle = self.handle.clone();
             let mut scene = handle.write().unwrap_or_else(|e| e.into_inner());
-            self.level_menus(ui, &mut scene);
+            self.level_menus(ui, &mut scene, cx);
         }
         if self.animating {
             return;
