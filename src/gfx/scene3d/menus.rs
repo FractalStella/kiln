@@ -5,7 +5,6 @@ use super::model_keys::{Cmd, Entry, MenuKind, entries, info};
 use super::*;
 use crate::theme;
 use crate::ui::menu;
-use meshplus::Plus;
 
 /// The rows of a menu, with a line between the groups.
 pub(super) fn groups(kind: MenuKind) -> Vec<Vec<Entry>> {

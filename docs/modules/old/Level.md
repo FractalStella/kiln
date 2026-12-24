@@ -15,6 +15,7 @@ Brush tools left, 3D/2D views, texture browser, entity/env inspector; primary: E
 ## Layout
 - Right side: the Outliner, then Object, Texture and Scene; the Textures and Shapes shelf is under the view.
 - Environment (was the World tab): Scene side tab > Environment section (`env_panel` → `world::env_ui`); environment-only .tres from Model/Level's Export menu.
+- Menus (UI plan 6.4): the object, mesh and Add menus are Model's (`scene3d/menus.rs`), with Subtract and Hollow and without what needs the 3D cursor.
 - Bar, view and tool column (UI plan 6.7, 2026-12-23): `scene3d/level_bar.rs`. Bar: [Object | Edit] (points, edges, faces), snap, grid, Keep textures in place, Play; at the end the camera list, the shading menu (game lighting, wireframe, filters), Show (overlays, gizmo axes, isolate, show hidden) and One view / Four views. Below 1360 px the words go. Shared with Model (`model_bar.rs`): `bar_modes`, `camera_menu` (Level's keys, and Look through for the scene's cameras), `show_menu`, `grid_rows`, `tool_rail`. Looks of the world are in the World panel only. ☰ has Import, Render image, Select and Mesh or Object; Add is the outliner's +. The column follows the mode: brushes and things for objects, mesh tools in Edit.
 
 ## Status
