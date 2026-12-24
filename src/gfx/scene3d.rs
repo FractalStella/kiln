@@ -238,6 +238,8 @@ pub struct BuildTab {
     picker: picker::Picker,
     tool: Tool,
     gizmo_mode: GizmoMode,
+    /// Select was picked over Move, Rotate and Scale: no gizmo, so only one of the four is lit.
+    select_only: bool,
     local_space: bool,
     snap: bool,
     view: render::ViewOpts,
@@ -400,6 +402,7 @@ fn new_with(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScen
         picker: picker::Picker::default(),
         tool: Tool::Select,
         gizmo_mode: GizmoMode::Translate,
+        select_only: false,
         local_space: false,
         snap: true,
         view: render::ViewOpts::default(),
@@ -643,6 +646,9 @@ impl BuildTab {
         }
         let t = (self.work_y - o.y) / d.y;
         if t > 0.0 { Some(o + d * t) } else { None }
+    }
+    fn gizmo_hidden(&self) -> bool {
+        self.select_only && self.tool == Tool::Select
     }
     fn gizmo_frame(&self, scene: &BuildScene) -> Option<(Vec3, [Vec3; 3])> {
         if !matches!(self.tool, Tool::Select | Tool::Pose) || self.block.is_some() {

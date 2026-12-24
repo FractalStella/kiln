@@ -645,7 +645,7 @@ impl BuildTab {
             painter.image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             self.rendered = true;
         }
-        if let Some((org, basis)) = self.gizmo_frame(scene) {
+        if let Some((org, basis)) = self.gizmo_frame(scene).filter(|_| !self.gizmo_hidden() || self.gdrag.is_some()) {
             let view = gizmo::GView { cam: &self.cam, size: Vec2::new(w, h), origin: org, basis };
             let active = self.gdrag.as_ref().map(|g| g.d.handle);
             gizmo::draw(&painter, rect, self.gizmo_mode, &view, self.gizmo_hover, active);
@@ -1280,7 +1280,7 @@ impl BuildTab {
         let frame = self.gizmo_frame(scene);
         let local = |p: egui::Pos2| Vec2::new(p.x - rect.min.x, p.y - rect.min.y);
         self.gizmo_hover = None;
-        if let (Some((org, basis)), Some(p), true) = (&frame, ptr, hovered && self.gdrag.is_none()) {
+        if let (Some((org, basis)), Some(p), true) = (&frame, ptr, hovered && self.gdrag.is_none() && !self.gizmo_hidden()) {
             let v = gizmo::GView { cam: &self.cam, size, origin: *org, basis: *basis };
             self.gizmo_hover = gizmo::hit_test(self.gizmo_mode, &v, local(p));
         }
@@ -2552,7 +2552,10 @@ impl BuildTab {
                 Key::T => self.set_tool(Tool::TexPaint),
                 Key::C => self.set_tool(Tool::VPaint),
                 Key::Q if m.shift && self.kind == Kind::Model => self.set_tool(Tool::Brush),
-                Key::Q => self.set_tool(Tool::Select),
+                Key::Q => {
+                    self.set_tool(Tool::Select);
+                    self.select_only = true;
+                }
                 Key::P => {
                     if face_sel {
                         self.run(scene, |s, sel| ops::separate(s, sel))
@@ -2700,6 +2703,7 @@ impl BuildTab {
             self.set_tool(Tool::Select);
         }
         self.gizmo_mode = mode;
+        self.select_only = false;
     }
     /// The selection follows the pointer from the next frame, until a click.
     pub(super) fn move_freely(&mut self) {

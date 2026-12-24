@@ -384,15 +384,19 @@ impl BuildTab {
         let id = rail_id(self.kind);
         let tools = |ui: &mut egui::Ui, columns: usize| {
             let on = self.tool == Tool::Select;
+            // Animate draws its own gizmo, so Select is never the lit one there.
+            let plain = self.select_only && !self.animating;
             let key = if level { "Q" } else { "" };
-            if theme::tool_button(ui, "select", on, "Select", key, "Click objects (Shift adds); drag the gizmo to transform").clicked() {
+            if theme::tool_button(ui, "select", on && plain, "Select", key, "Click objects (Shift adds) without the gizmo").clicked() {
                 self.set_tool(Tool::Select);
+                self.select_only = true;
             }
             for (mode, icon, name) in GIZMOS {
                 let key = gizmo::mode_key(mode).name();
-                if theme::tool_button(ui, icon, on && self.gizmo_mode == mode, name, key, "Gizmo mode for the selection").clicked() {
+                if theme::tool_button(ui, icon, on && !plain && self.gizmo_mode == mode, name, key, "Gizmo mode for the selection").clicked() {
                     self.set_tool(Tool::Select);
                     self.gizmo_mode = mode;
+                    self.select_only = false;
                 }
             }
             for group in self.rail_groups() {
