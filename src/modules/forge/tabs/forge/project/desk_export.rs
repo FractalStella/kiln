@@ -3,8 +3,11 @@ use anyhow::Context as _;
 use eframe::egui::RichText;
 use std::sync::mpsc;
 
-pub const TARGETS: [(&str, &str, &str); 2] =
-    [("Windows Desktop", "Windows", "A .exe your players double-click"), ("Linux", "Linux", "For Linux and the Steam Deck")];
+pub const TARGETS: [(&str, &str, &str); 3] = [
+    ("Windows Desktop", "Windows", "A .exe your players double-click"),
+    ("Linux", "Linux", "For Linux and the Steam Deck"),
+    ("Web", "Web", "A page to put online"),
+];
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Msg {
@@ -12,6 +15,8 @@ pub enum Msg {
     Progress(f32),
     Log(String),
     Done(PathBuf),
+    /// The folder of a finished web export, for the test server in the web page options.
+    Web(PathBuf),
     Failed(String),
 }
 
@@ -24,6 +29,7 @@ pub struct DeskUi {
     pub progress: Option<f32>,
     pub log: Vec<String>,
     pub made: Vec<PathBuf>,
+    pub web_out: Option<PathBuf>,
     pub error: Option<String>,
     pub start_asked: bool,
 }
@@ -47,6 +53,10 @@ impl DeskUi {
                 }
             }
             Msg::Done(path) => self.made.push(path),
+            Msg::Web(path) => {
+                self.made.push(path.clone());
+                self.web_out = Some(path);
+            }
             Msg::Failed(e) => self.error = Some(e),
         }
     }
@@ -111,6 +121,11 @@ fn run(project: &Path, targets: &[&str], tell: &(dyn Fn(Msg) + Sync)) -> anyhow:
         }
     }
     for platform in targets {
+        tell(Msg::Stage(format!("Building for {}", TARGETS.iter().find(|t| t.0 == *platform).map_or(*platform, |t| t.1))));
+        if *platform == "Web" {
+            tell(Msg::Web(super::web::build_web(project, &|l| tell(Msg::Log(l)))?));
+            continue;
+        }
         let find = || crate::modules::git::tabs::projects::core::godot_presets(project).into_iter().find(|p| p.platform == *platform);
         let preset = match find() {
             Some(p) => p,
@@ -119,7 +134,6 @@ fn run(project: &Path, targets: &[&str], tell: &(dyn Fn(Msg) + Sync)) -> anyhow:
                 find().with_context(|| format!("Could not set up the {platform} export"))?
             }
         };
-        tell(Msg::Stage(format!("Building for {}", TARGETS.iter().find(|t| t.0 == *platform).map_or(*platform, |t| t.1))));
         let out = super::export::build(project, &preset, &serde_json::json!({}), &|l| tell(Msg::Log(l)))?;
         tell(Msg::Done(out));
     }
@@ -136,9 +150,14 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
     }
     st.poll();
     let sharp = crate::csharp::is_csharp_project(project);
-    crate::theme::kit::section_card(ui, "Export to your computer", "", "export", |ui| {
+    // A C# game has no web export.
+    let targets = if sharp { &TARGETS[..2] } else { &TARGETS[..] };
+    if sharp {
+        st.picked.retain(|p| *p != "Web");
+    }
+    crate::theme::kit::section_card(ui, "Export", "Builds a release version into the project's builds folder", "export", |ui| {
         crate::theme::enabled_group(ui, !st.busy(), "An export is running", |ui| {
-            let items: Vec<Tile> = TARGETS
+            let items: Vec<Tile> = targets
                 .iter()
                 .map(|t| Tile {
                     title: t.1,
@@ -149,7 +168,7 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
                 })
                 .collect();
             if let Some(i) = crate::theme::kit::tiles(ui, 240.0, &items, None) {
-                let id = TARGETS[i].0;
+                let id = targets[i].0;
                 if let Some(at) = st.picked.iter().position(|p| *p == id) {
                     st.picked.remove(at);
                 } else {
@@ -159,13 +178,8 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
         });
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
-            let label = if st.picked.len() == 2 {
-                "Build for Windows and Linux".to_string()
-            } else {
-                format!("Build for {}", st.picked.first().and_then(|p| TARGETS.iter().find(|t| t.0 == *p)).map_or("…", |t| t.1))
-            };
             crate::theme::enabled_group(ui, !st.busy() && !st.picked.is_empty(), "Pick a target, and wait for any running export", |ui| {
-                if theme::primary_button(ui, "export", &label, "Builds a release version into the project's builds folder").clicked() {
+                if theme::primary_button(ui, "export", "Export", "Builds what is picked above").clicked() {
                     st.start_asked = true;
                 }
             });

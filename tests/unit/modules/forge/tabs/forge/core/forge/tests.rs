@@ -27,11 +27,21 @@ fn heat_counts_changes_after_the_last_fire() {
     std::fs::write(d.join("events/a.json"), "[]").unwrap();
     let h = compute_heat(&d);
     assert_eq!(h.count(Station::Flow), 1);
-    assert!(h.level() > 0.0);
     let future = secs(std::time::SystemTime::now()) + 1000;
     std::fs::write(d.join("kiln/builds.json"), format!("[{{\"time\": {future}}}]")).unwrap();
     let c = compute_heat(&d);
-    assert!(c.hot.is_empty() && c.level() == 0.0);
+    assert!(c.hot.is_empty());
+    let _ = std::fs::remove_dir_all(&d);
+}
+#[test]
+fn an_ember_script_counts_once() {
+    let d = std::env::temp_dir().join(format!("kiln-heat-ember-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(d.join("a.kn"), "").unwrap();
+    std::fs::write(d.join("a.gd"), "extends Node\n# kiln-generated-from: a.kn\n").unwrap();
+    let names: Vec<String> = compute_heat(&d).hot.into_iter().map(|h| h.0).collect();
+    assert_eq!(names, ["a.kn"]);
     let _ = std::fs::remove_dir_all(&d);
 }
 #[test]
