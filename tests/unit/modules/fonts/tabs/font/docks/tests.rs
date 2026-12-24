@@ -37,7 +37,11 @@ fn both_views_draw() {
             let ctx = egui::Context::default();
             ctx.set_fonts(theme::fonts(true));
             theme::apply(&ctx);
-            let mut app = FontTab { view, ..FontTab::default() };
+            let mut app = FontTab { view, find: "capital".into(), ..FontTab::default() };
+            // A drawn character, so its spacing, kerning pairs and mark show too.
+            app.set_mask('A', Some(vec![255; CELL * CELL]));
+            kern::add(&mut app.doc.kern, 'A', "VT".chars());
+            app.doc.marks.insert('A', marks::Mark::Redraw);
             for _ in 0..3 {
                 let screen = Rect::from_min_size(Pos2::ZERO, vec2(w, h));
                 let _ = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {

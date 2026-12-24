@@ -169,7 +169,7 @@ fn gsub(ligs: &[(Vec<u16>, u16)]) -> Vec<u8> {
     w.0
 }
 
-pub fn build(info: &Info, mut glyphs: Vec<Glyph>, ligs: &[(Vec<char>, char)]) -> Vec<u8> {
+pub fn build(info: &Info, mut glyphs: Vec<Glyph>, ligs: &[(Vec<char>, char)], kern: &[(char, char, i16)]) -> Vec<u8> {
     glyphs.retain(|g| g.ch != '\0');
     glyphs.sort_by_key(|g| g.ch as u32);
     glyphs.dedup_by_key(|g| g.ch as u32);
@@ -437,6 +437,7 @@ pub fn build(info: &Info, mut glyphs: Vec<Glyph>, ligs: &[(Vec<char>, char)]) ->
         .filter_map(|l| Some((l.0.iter().map(|c| gid(*c)).collect::<Option<Vec<u16>>>()?, gid(l.1)?)))
         .take(400)
         .collect();
+    let pairs: Vec<(u16, u16, i16)> = kern.iter().filter_map(|&(a, b, by)| Some((gid(a)?, gid(b)?, by))).collect();
     let mut tables: Vec<(&[u8; 4], Vec<u8>)> = vec![
         (b"OS/2", os2.0),
         (b"cmap", cmap.0),
@@ -450,8 +451,13 @@ pub fn build(info: &Info, mut glyphs: Vec<Glyph>, ligs: &[(Vec<char>, char)]) ->
         (b"post", post.0),
     ];
     if !lg.is_empty() {
-        tables.insert(0, (b"GSUB", gsub(&lg)));
+        tables.push((b"GSUB", gsub(&lg)));
     }
+    if !pairs.is_empty() {
+        tables.push((b"kern", super::kern::table(pairs)));
+    }
+    // The directory is read by halves, so it is in order of the names.
+    tables.sort_by_key(|t| *t.0);
     let nt = tables.len() as u16;
     let es = 15 - nt.leading_zeros() as u16;
     let sr = 16 * (1u16 << es);
