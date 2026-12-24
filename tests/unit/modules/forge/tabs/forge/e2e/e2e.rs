@@ -1084,6 +1084,7 @@ fn e2e_monkey_clicks_visible_controls_without_crashing() {
     let skip = [
         "Download",
         "Build",
+        "Export this profile",
         "Fire",
         "Publish",
         "Push",

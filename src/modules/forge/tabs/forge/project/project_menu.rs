@@ -3,7 +3,6 @@ use super::*;
 impl Engine {
     pub(super) fn menu_project_more(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let project = self.project();
-        ui.separator();
         // Game settings and Packages moved here from the bar's Settings button (user, 2026-12-21).
         if crate::ui::menu::item(ui, "gear", "Game settings…")
             .on_hover_text("Window, controls, graphics, sound, always loaded scripts and more")

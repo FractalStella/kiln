@@ -17,7 +17,7 @@ pub(crate) enum Station {
 
 pub(super) const STATIONS: &[(Station, &str, &str)] = &[
     (Station::Forge, "Overview", "Project overview: scenes, changes, builds"),
-    (Station::Stage, "Stage", "Build scenes: nodes, properties, library, timeline"),
+    (Station::Stage, "Scene", "Build scenes: nodes, properties, assets, timeline"),
     (Station::Anvil, "Play", "Run the game"),
     (Station::Fire, "Export", "Export for each platform and store"),
     (Station::Systems, "Project", "Input, layers, autoloads and packages"),

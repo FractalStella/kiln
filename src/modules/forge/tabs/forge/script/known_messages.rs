@@ -3,7 +3,7 @@ use super::*;
 
 // Stopping a game makes Godot run its full shutdown, which prints leak reports plain Godot never shows; these are recognised and hidden. Every reader of the engine log goes through visible_log.
 const KNOWN_MARKERS: [&str; 2] = ["resources still in use at exit", "leaked at exit"];
-const LABEL: &str = "Known Godot issue";
+const LABEL: &str = "Known engine issue";
 const LEVEL_PREFIXES: [&str; 2] = ["ERROR: ", "WARNING: "];
 
 const DRIVER_NOISE: [&str; 4] = ["ALSA lib ", "MESA-LOADER: ", "libdecor-gtk", "Failed to load module \"canberra-gtk-module\""];

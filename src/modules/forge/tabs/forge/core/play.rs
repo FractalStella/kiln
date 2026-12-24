@@ -41,7 +41,7 @@ impl Engine {
             self.xf.x.game.classes_changed = false;
             self.pending_play = Some(path);
             self.xf.x.game.host_used = false;
-            notify(Level::Info, "Starting a fresh engine so the game runs like a new Godot launch…");
+            notify(Level::Info, "Starting a fresh engine so the game runs like a new launch…");
             self.crash = Crash::default();
             self.stop();
             return;

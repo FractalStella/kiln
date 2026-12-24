@@ -286,7 +286,7 @@ pub(super) fn new_script_window(
                 crate::theme::bars_beside(ui);
                 egui::ScrollArea::both().id_salt("script_preview").max_height(190.0).min_scrolled_height(190.0).auto_shrink([false, false]).show(ui, |ui| { ui.add(egui::Label::new(RichText::new(shown.trim_end()).monospace().size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY)).extend()); });
             });
-            if *kind == SHARP { ui.add(egui::Label::new(RichText::new("\"partial\" has to stay: Godot writes the other half of the class itself, for signals and exported values. Without it the game does not build.").color(theme::TEXT_MUTED).size(crate::theme::text::BODY)).wrap()); }
+            if *kind == SHARP { ui.add(egui::Label::new(RichText::new("\"partial\" has to stay: the engine writes the other half of the class itself, for signals and exported values. Without it the game does not build.").color(theme::TEXT_MUTED).size(crate::theme::text::BODY)).wrap()); }
         }
         buttons.off_when(stem.is_empty() || clash, "Type a name that is not taken");
     });

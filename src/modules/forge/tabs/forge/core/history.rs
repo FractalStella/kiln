@@ -221,7 +221,10 @@ impl Engine {
             if let Ok(text) = std::fs::read_to_string(to) {
                 let renamed = rename_csharp_class(&text, &old_class, &new_class);
                 if renamed != text && self.write_text(to, &renamed) {
-                    notify(Level::Info, format!("Renamed the class {old_class} to {new_class} so it matches the file, as Godot needs"));
+                    notify(
+                        Level::Info,
+                        format!("Renamed the class {old_class} to {new_class} so it matches the file, as the engine needs"),
+                    );
                 }
             }
         }

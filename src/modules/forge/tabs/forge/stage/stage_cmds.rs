@@ -33,8 +33,8 @@ const ONLY_SEARCHED: [(&str, &str); 34] = [
     ("Animation panel", "panel:anim"),
     ("Tiles panel", "panel:tiles"),
     ("Frames panel", "panel:frames"),
-    ("Audio mixer panel", "panel:audio"),
-    ("Version control panel", "panel:git"),
+    ("Audio panel", "panel:audio"),
+    ("Changes panel", "panel:git"),
     ("One view", "views:1"),
     ("Smart snap (2D)", "views:smart"),
     ("Surface snap (3D)", "views:surface"),
@@ -161,7 +161,7 @@ pub(super) const BOTTOM_PANELS: [(&str, &str, Bottom); 9] = [
     ("tiles", "Tiles", Bottom::Tiles),
     ("frames", "Frames", Bottom::Frames),
     ("audio", "Audio", Bottom::Audio),
-    ("git", "Version control", Bottom::Git),
+    ("git", "Changes", Bottom::Git),
 ];
 
 impl Engine {

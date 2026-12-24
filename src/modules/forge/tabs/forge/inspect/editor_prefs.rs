@@ -98,7 +98,7 @@ const ITEMS: [(usize, &str, &str, &str); 17] = [
     (0, "compact", "Compact density", "Tighter spacing between controls"),
     (0, "accent", "Accent colour", "Selection and highlight colour"),
     (0, "tooltip_delay", "Tooltip delay (seconds)", "How long to hover before a tip appears"),
-    (1, "grid_size", "Grid size", "Spacing of the stage grid for new scenes"),
+    (1, "grid_size", "Grid size", "Spacing of the scene grid for new scenes"),
     (1, "snap_step", "Snap step", "Distance moved when snapping"),
     (1, "look_sensitivity", "Camera sensitivity", "Mouse speed for orbit and look"),
     (1, "invert_x", "Invert horizontal look", "Flip left and right when orbiting"),
@@ -111,7 +111,7 @@ const ITEMS: [(usize, &str, &str, &str); 17] = [
     (
         4,
         "show_known_godot_messages",
-        "Show known Godot messages",
+        "Show known engine messages",
         "Harmless notices the engine prints when a game closes, such as a report of audio still playing. Hidden by default",
     ),
 ];
@@ -165,7 +165,7 @@ fn control(prefs: &mut EditorPrefs, ui: &mut egui::Ui, id: &str) {
         "new_file_dir" => drop(ui.add(crate::theme::kit::TextEdit::singleline(&mut prefs.new_file_dir).desired_width(220.0))),
         "autosave_minutes" => drop(ui.add(crate::theme::kit::DragValue::new(&mut prefs.autosave_minutes).range(0..=240))),
         "show_known_godot_messages" => {
-            drop(crate::theme::kit::switch(ui, &mut prefs.show_known_godot_messages, "", "Show known Godot messages"))
+            drop(crate::theme::kit::switch(ui, &mut prefs.show_known_godot_messages, "", "Show known engine messages"))
         }
         "clear_output_each_run" => drop(crate::theme::kit::switch(ui, &mut prefs.clear_output_each_run, "", "Clear the output on Play")),
         "restore_scenes" => drop(crate::theme::kit::switch(ui, &mut prefs.restore_scenes, "", "Reopen scene tabs")),
@@ -221,7 +221,7 @@ impl Engine {
     }
 
     pub(super) fn menu_help_more(&mut self, ui: &mut egui::Ui, _acts: &mut Vec<Act>) {
-        if crate::ui::menu::item(ui, "book", &keymap::KEYS.row("Reference: Ember, Kiln and Godot...", "reference")).clicked() {
+        if crate::ui::menu::item(ui, "book", &keymap::KEYS.row("Reference...", "reference")).clicked() {
             self.show_reference(None);
             ui.close();
         }

@@ -68,8 +68,8 @@ impl Code {
         let Some(d) = self.current() else { return "" };
         match (d.path.extension().is_some_and(|e| e == "kn"), project::style_of(&d.path, &d.text)) {
             (true, Style::Cs) => "Rewrite as GDScript-like",
-            (true, _) => "Rewrite as C#-like",
-            _ => "Rewrite as Ember C#-like",
+            (true, _) => "Rewrite as C#-style",
+            _ => "Rewrite as Ember C#-style",
         }
     }
 

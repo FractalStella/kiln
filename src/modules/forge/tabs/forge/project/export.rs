@@ -102,7 +102,7 @@ pub(super) fn build(
         log,
     )?;
     if !target.exists() {
-        return Err(anyhow::anyhow!("Godot finished but made no file. Check the export templates are installed"));
+        return Err(anyhow::anyhow!("The export finished but made no file. Check the export templates are installed"));
     }
     if is_web && pack.is_empty() {
         super::web::finish(path, &out, log)?;

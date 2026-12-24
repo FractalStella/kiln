@@ -464,7 +464,7 @@ const CMDS: &[(&str, &str, &[Field])] = &[
     (
         "set_property",
         "Set a node property",
-        &[f("node", "Node path or group:name", K::Text), f("prop", "Property", K::Text), f("value", "Value (Godot text)", K::Text)],
+        &[f("node", "Node path or group:name", K::Text), f("prop", "Property", K::Text), f("value", "Value (as in scene files)", K::Text)],
     ),
     ("call", "Call a method", &[f("node", "Node path or group:name", K::Text), f("method", "Method", K::Text)]),
     ("dialogue", "Play a Story dialogue", &[f("file", "Story file (.kdlg)", K::Path), f("graph", "Graph", K::Text)]),
@@ -2035,7 +2035,7 @@ impl Engine {
                                         crate::theme::kit::Fold::new("Store art and history").show(ui, |ui| {
                                             super::store::checks_ui(ui, &proj, "Steam store art (in store/steam)", super::store::STEAM);
                                             super::store::checks_ui(ui, &proj, "itch.io page art (in store/itch)", super::store::ITCH);
-                                            theme::section(ui, "Build history");
+                                            theme::section(ui, "Export history");
                                             super::store::history_ui(ui, &proj);
                                             let app = show_val(&p["steam_app"]);
                                             if !app.is_empty() {
@@ -2110,8 +2110,8 @@ impl Engine {
                                                     if theme::primary_button(
                                                         ui,
                                                         "",
-                                                        "Build",
-                                                        "Stage a copy of the project for this profile and export it with Godot",
+                                                        "Export this profile",
+                                                        "Exports a copy of the project with this profile",
                                                     )
                                                     .clicked()
                                                     {
@@ -2137,7 +2137,7 @@ impl Engine {
                                     ui.vertical(|ui| {
                             ui.add_space(6.0);
                             ui.label(RichText::new("No build profile yet").size(crate::theme::text::HEADING).color(theme::TEXT));
-                            crate::theme::note(ui, crate::theme::Tone::Teal, "Add a profile, give it an export preset, then press Build.");
+                            crate::theme::note(ui, crate::theme::Tone::Teal, "Add a profile, give it an export preset, then press Export this profile.");
                             ui.add_space(6.0);
                             if theme::primary_button(ui, "", "Add a profile", "Make the first build profile").clicked() { hs.fire.push(json!({"name": "profile1", "preset": "", "exclude_tags": [], "censor": "none", "languages": ["en"], "tier": ""})); hs.fire_sel = 0; hs.dirty = true; }
                         });
