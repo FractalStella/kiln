@@ -382,7 +382,7 @@ impl BuildTab {
                         self.ask_collection(scene);
                     }
                     if theme::icon_btn_if(ui, picked, "duplicate", "Duplicate the selection (Shift+D)").clicked() {
-                        self.exec(Cmd::Duplicate, scene, cx, &ui.ctx().clone());
+                        self.exec_outside(Cmd::Duplicate, scene, cx, &ui.ctx().clone());
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if theme::icon_btn_if(ui, picked, "delete", "Delete the selection (X)").clicked() {

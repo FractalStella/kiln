@@ -895,7 +895,7 @@ impl BuildTab {
             self.commit(scene, if k == 0 { "visibility" } else { "lock" });
         }
         if let Some(cmd) = asked {
-            self.exec(cmd, scene, cx, &ui.ctx().clone());
+            self.exec_outside(cmd, scene, cx, &ui.ctx().clone());
         }
     }
 

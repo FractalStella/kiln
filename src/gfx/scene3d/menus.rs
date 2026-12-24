@@ -64,11 +64,10 @@ pub(super) fn groups(kind: MenuKind) -> Vec<Vec<Entry>> {
         MenuKind::FaceMenu => vec![
             row("Extrude", Cmd::Extrude),
             row("Extrude individually", Cmd::ExtrudeIndividual),
+            row("Extrude along normals", Cmd::Plus(meshplus::Plus::AlongNormals)),
             row("Inset", Cmd::Inset),
             row("Shrink / fatten", Cmd::ShrinkFatten),
             row("Subdivide", Cmd::Subdivide),
-            row("Triangulate", Cmd::Triangulate),
-            row("Tris to quads", Cmd::TrisToQuads),
         ],
         _ => return vec![entries(kind).1],
     };
@@ -378,13 +377,24 @@ impl BuildTab {
 
     /// Select, and the menu of the picked objects or of the mesh being edited: the ☰'s part that Model and Level share.
     pub(super) fn picked_menus(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        menu::sub(ui, "select", "Select", |ui| self.kind_rows(ui, scene, cx, MenuKind::Select));
+        self.select_sub(ui, scene, cx);
         let (icon, name) = if self.editing() { ("mesh", "Mesh") } else { ("obj", "Object") };
-        menu::sub(ui, icon, name, |ui| self.kind_rows(ui, scene, cx, mesh_menu(self.sel.mode)));
+        let asked = menu::sub(ui, icon, name, |ui| self.menu_rows(ui, scene, mesh_menu(self.sel.mode))).inner.flatten();
+        if let Some(cmd) = asked {
+            self.exec_outside(cmd, scene, cx, &ui.ctx().clone());
+        }
     }
 
-    /// A right click in the view.
+    fn select_sub(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
+        menu::sub(ui, "select", "Select", |ui| self.kind_rows(ui, scene, cx, MenuKind::Select));
+    }
+
+    /// A right click in the view. In a mesh it has Select too, which the ☰ has beside its Mesh menu.
     pub(super) fn view_rows(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
+        if self.editing() {
+            self.select_sub(ui, scene, cx);
+            ui.separator();
+        }
         self.kind_rows(ui, scene, cx, mesh_menu(self.sel.mode));
     }
 

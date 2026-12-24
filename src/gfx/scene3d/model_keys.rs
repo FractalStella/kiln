@@ -637,6 +637,8 @@ pub(super) fn entries(kind: MenuKind) -> (&'static str, Vec<Entry>) {
                 ("Screw", None, Cmd::Plus(meshplus::Plus::Screw)),
                 ("Bisect", None, Cmd::Plus(meshplus::Plus::Bisect)),
                 ("Symmetrize", None, Cmd::Plus(meshplus::Plus::Symmetrize)),
+                ("Triangulate", None, Cmd::Triangulate),
+                ("Tris to quads", None, Cmd::TrisToQuads),
                 ("Smooth vertices", None, Cmd::SmoothVerts),
                 ("Snap to grid", None, Cmd::SelectionToGrid),
             ],
@@ -1197,7 +1199,7 @@ impl BuildTab {
                     Ok(l) => {
                         self.sel.touch();
                         self.commit(scene, l);
-                        self.move_copy(scene, ctx);
+                        self.start_move(scene);
                     }
                     Err(e) => crate::modules::notify_brief(format!("{e:#}")),
                 }
@@ -1216,7 +1218,7 @@ impl BuildTab {
                         scene.touch();
                         self.sel.touch();
                         self.commit(scene, "linked duplicate");
-                        self.move_copy(scene, ctx);
+                        self.start_move(scene);
                     }
                     Err(e) => crate::modules::notify_brief(format!("{e:#}")),
                 }
@@ -1862,11 +1864,12 @@ impl BuildTab {
         });
     }
 
-    /// A copy made in the view follows the pointer. One made from the outliner or the ☰ stays where it is, as there is
-    /// no pointer in the view to follow.
-    fn move_copy(&mut self, scene: &BuildScene, ctx: &egui::Context) {
-        if ctx.input(|i| i.pointer.latest_pos()).is_none_or(|p| self.vp_rect.contains(p)) {
-            self.start_move(scene);
+    /// `exec` for a row clicked outside the view (the ☰, the outliner): a copy stays where it is, as there is no pointer
+    /// in the view for it to follow.
+    pub(super) fn exec_outside(&mut self, cmd: Cmd, scene: &mut BuildScene, cx: &mut TabCtx, ctx: &egui::Context) {
+        self.exec(cmd, scene, cx, ctx);
+        if matches!(cmd, Cmd::Duplicate | Cmd::DuplicateLinked) {
+            self.grab_req = false;
         }
     }
 
