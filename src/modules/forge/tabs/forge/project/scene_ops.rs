@@ -804,6 +804,17 @@ impl Engine {
                 acts.push(Act::Call("move", json!([path, idx + 1]), Rk::Mut));
                 ui.close();
             }
+            let grouped: bool = node["g"].as_bool() == Some(true);
+            if crate::ui::menu::tick(ui, grouped, "Pick as one in the view")
+                .on_hover_text("A click on a child of this node in the view picks this node")
+                .clicked()
+            {
+                // The whole selection when this node is part of it, else this node alone.
+                let picked = self.arrange_targets();
+                let targets = if picked.iter().any(|p| p == path) { picked } else { vec![path.to_string()] };
+                acts.push(Act::Call("edit_group", json!([targets, !grouped]), Rk::Mut));
+                ui.close();
+            }
             if node["k"].as_array().is_some_and(|k| !k.is_empty())
                 && crate::ui::menu::item(ui, "ungroup", "Ungroup (move children up)").clicked()
             {

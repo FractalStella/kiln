@@ -84,7 +84,7 @@ impl Projects {
         let in_forge = crate::project::godot::is_game(&p.path);
         if self.presets.is_empty() {
             let say = if in_forge {
-                "Add one per platform in Forge, under Ship."
+                "Add one per platform in Forge, under Export."
             } else {
                 "Import this game into a Kiln project in Forge first."
             };
@@ -112,7 +112,7 @@ impl Projects {
                 }
             });
         }
-        if in_forge && theme::btn(ui, "Open in Forge").on_hover_text("The export presets are under Ship").clicked() {
+        if in_forge && theme::btn(ui, "Open in Forge").on_hover_text("The export presets are under Export").clicked() {
             // Not `Act::Open`: that may be the editor chosen for the project.
             crate::modules::request_open_file(&crate::project::godot::settings_file(&p.path));
         }

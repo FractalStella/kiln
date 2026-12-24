@@ -387,3 +387,11 @@ pub(super) fn boot_limit() -> Duration {
 pub(crate) fn backoff(count: u32) -> Duration {
     Duration::from_millis(1000 * (1u64 << count.min(4)))
 }
+
+/// The panels about the picked node.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum NodePage {
+    Properties,
+    Links,
+    Groups,
+}

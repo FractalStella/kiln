@@ -116,26 +116,50 @@ pub(super) fn godot_key(k: egui::Key) -> Option<i64> {
 
 use crate::ui::egui_util::seg_dist;
 
+/// The pages that open as a tab beside the scenes: (their place in `WORKSPACES`, name, icon).
+const PAGES: [(usize, &str, &str); 5] = [
+    (0, "Overview", "info"),
+    (workspaces::WORKSPACE_GAME, "Game", "play"),
+    (workspaces::WORKSPACE_STORY, "Story", "dialogue"),
+    (workspaces::WORKSPACE_SHIP, "Export", "export"),
+    (workspaces::WORKSPACE_PROJECT, "Settings", "gear"),
+];
+
 impl Engine {
-    pub(super) fn draw_center(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        egui::CentralPanel::default().frame(theme::card().inner_margin(egui::Margin::same(6))).show(ui, |ui| {
-            crate::wallpaper::dim(ui.max_rect());
-            self.draw_center_inner(ui, acts)
+    /// The middle of Forge: the row of open scenes and pages, then what is open.
+    pub(super) fn draw_center(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, acts: &mut Vec<Act>) {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::BACKGROUND)).show(ui, |ui| {
+            // The two rows and the picture touch; a page keeps the usual room between its lines.
+            let line_gap = std::mem::take(&mut ui.spacing_mut().item_spacing.y);
+            self.document_row(ui, acts);
+            match self.xf.station {
+                forge::Station::Stage => self.stage_ui(ui, acts),
+                forge::Station::Anvil => self.game_page(ui, acts),
+                _ => {
+                    ui.spacing_mut().item_spacing.y = line_gap;
+                    self.page_view(ui, ctx);
+                }
+            }
         });
     }
 
     pub(super) fn scene_tabs(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, dirty: bool) {
-        let _ = &acts;
         let cur = self.scene.as_ref().map(|s| s.path.clone()).unwrap_or_default();
         let mut close_tab: Option<usize> = None;
         let mut close_others: Option<usize> = None;
         let mut close_right: Option<usize> = None;
         let mut go: Option<String> = None;
         let mut reorder: Option<(usize, usize)> = None;
+        let in_front = self.xf.station == forge::Station::Stage && self.center == 0;
         ui.spacing_mut().item_spacing.x = crate::theme::size::GAP_S;
         for (i, t) in self.xf.tabs.clone().iter().enumerate() {
             let n = t.rsplit('/').next().unwrap_or(t);
-            let tab = crate::ui::tabs::Document { name: n, open: *t == cur, unsaved: *t == cur && dirty, close: Some("Close this scene") };
+            let tab = crate::ui::tabs::Document {
+                name: n,
+                open: *t == cur && in_front,
+                unsaved: *t == cur && dirty,
+                close: Some("Close this scene"),
+            };
             let out = crate::ui::tabs::document(ui, &tab, crate::ui::tabs::icon("play_scene"));
             let (closed, clicked) = (out.closed, !out.closed && out.tab.clicked());
             let tab_resp = out.tab.on_hover_text(t);
@@ -145,8 +169,12 @@ impl Engine {
             if let Some(from) = tab_resp.dnd_release_payload::<SceneTab>() {
                 reorder = Some((from.0, i));
             }
-            if clicked && *t != cur {
-                go = Some(t.clone());
+            if clicked {
+                self.xf.station = forge::Station::Stage;
+                self.center = 0;
+                if *t != cur {
+                    go = Some(t.clone());
+                }
             }
             if closed {
                 close_tab = Some(i);
@@ -174,7 +202,7 @@ impl Engine {
                     }
                     ui.close();
                 }
-                if crate::ui::menu::item(ui, "open", "Show in the Library").clicked() {
+                if crate::ui::menu::item(ui, "open", "Show in Assets").clicked() {
                     self.reveal_in_library(t);
                     ui.close();
                 }
@@ -232,43 +260,85 @@ impl Engine {
         if let Some(t) = go {
             acts.push(Act::OpenScene(t));
         }
-        let scene_dir: PathBuf = self.project().unwrap_or_default();
-        crate::ui::menu::icon(ui, "plus", "New scene: flat, 3D, screen or empty  Ctrl+N", |ui| {
-            super::library::new_scene_menu(ui, &scene_dir, acts);
-        });
-        ui.separator();
     }
-    fn draw_center_inner(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        let center = self.center;
-        crate::ui::tabs::strip(ui, |ui| {
-            crate::ui::tabs::scroll(ui, "engine_center_tabs", |ui| {
+
+    /// The first row: open scenes, open editors, the open page and what else can be opened. No menus or tools.
+    fn document_row(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        use crate::ui::tabs;
+        let on_stage = self.xf.station == forge::Station::Stage;
+        tabs::strip(ui, |ui| {
+            tabs::scroll(ui, "engine_center_tabs", |ui| {
                 let dirty = self.scene.as_ref().is_some_and(|s| s.dirty);
-                self.main_screen_switcher(ui, dirty);
-                if !self.emb.is_empty() {
-                    ui.separator();
-                }
                 self.scene_tabs(ui, acts, dirty);
                 let mut close_emb: Option<usize> = None;
                 for (k, e) in self.emb.iter().enumerate() {
                     let nm = e.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    let tab = crate::ui::tabs::Document {
-                        name: &nm,
-                        open: center == k + 1,
-                        unsaved: false,
-                        close: Some("Close this editor (saves first)"),
-                    };
-                    let out = crate::ui::tabs::document(ui, &tab, crate::ui::tabs::icon("edit"));
+                    let open = on_stage && self.center == k + 1;
+                    let tab = tabs::Document { name: &nm, open, unsaved: false, close: Some("Close this editor (saves first)") };
+                    let out = tabs::document(ui, &tab, tabs::icon("edit"));
                     if out.closed {
                         close_emb = Some(k);
                     } else if out.tab.clicked() {
+                        self.xf.station = forge::Station::Stage;
                         self.center = k + 1;
                     }
                 }
                 if let Some(k) = close_emb {
                     self.close_embedded(k);
                 }
+                self.page_tabs(ui);
+                let folder: PathBuf = self.project().unwrap_or_default();
+                crate::ui::menu::icon(ui, "plus", "New scene, or open a page  Ctrl+N", |ui| {
+                    super::library::new_scene_menu(ui, &folder, acts);
+                    crate::theme::section(ui, "Open");
+                    self.page_rows(ui);
+                });
             });
         });
+    }
+
+    /// The tab of the open page. A running game keeps its tab while something else is in front.
+    fn page_tabs(&mut self, ui: &mut egui::Ui) {
+        use crate::ui::tabs;
+        let station = self.xf.station;
+        if self.playing || station == forge::Station::Anvil {
+            let close = (!self.playing).then_some("Close the Game tab");
+            let tab = tabs::Document { name: "Game", open: station == forge::Station::Anvil, unsaved: false, close };
+            let out = tabs::document(ui, &tab, tabs::icon("play"));
+            if out.closed {
+                self.xf.station = forge::Station::Stage;
+            } else if out.tab.clicked() {
+                self.xf.station = forge::Station::Anvil;
+            }
+        }
+        if !matches!(station, forge::Station::Stage | forge::Station::Anvil) {
+            let (name, glyph) = PAGES.iter().find(|p| p.0 == self.workspace_now()).map_or(("Page", "frame"), |p| (p.1, p.2));
+            let tab = tabs::Document { name, open: true, unsaved: false, close: Some("Close this page (Esc)") };
+            if tabs::document(ui, &tab, tabs::icon(glyph)).closed {
+                self.close_page();
+            }
+        }
+    }
+
+    /// The pages of the game, in the + menu.
+    fn page_rows(&mut self, ui: &mut egui::Ui) {
+        let story = self.content_installed();
+        for (page, name, glyph) in PAGES {
+            // Export is its own button in the top bar, and the project's settings are in the Project menu.
+            let listed = match page {
+                workspaces::WORKSPACE_STORY => story,
+                workspaces::WORKSPACE_SHIP | workspaces::WORKSPACE_PROJECT => false,
+                _ => true,
+            };
+            if listed && crate::ui::menu::item(ui, glyph, name).on_hover_text(workspaces::WORKSPACES[page].1).clicked() {
+                self.apply_workspace(page);
+                ui.close();
+            }
+        }
+    }
+
+    /// The scene, or the editor of another module that is open in its place.
+    fn stage_ui(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         if self.center > self.emb.len() {
             self.center = 0;
         }
@@ -277,6 +347,7 @@ impl Engine {
         } else if self.scene.is_none() {
             self.welcome(ui, acts);
         } else {
+            self.tool_row(ui, false, acts);
             self.draw_view(ui, acts);
         }
     }
@@ -1337,7 +1408,6 @@ impl Engine {
                 theme::ACCENT,
             );
         }
-        self.arrange_windows(&ctx);
         self.arrange_sync();
         if resp.clicked_by(egui::PointerButton::Primary) && !self.xf.x.arrange.ruler_on && !self.xf.nav.cinematic {
             if let Some(p) = resp.interact_pointer_pos() {
@@ -1378,7 +1448,7 @@ impl Engine {
                 self.call("pick_all", json!([vx, vy]), Rk::PickList);
             }
         }
-        self.view_overlay(ui, &ctx, &resp, scene3, is3d);
+        self.view_overlay(ui, &ctx, &resp, is3d);
         let menu_at: Option<(f32, f32)> = resp.hover_pos().map(|pt| to_view(pt));
         if !poly_on && !list_click && !self.xf.nav.cinematic {
             self.view_context(&resp, acts, is3d, menu_at);

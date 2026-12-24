@@ -14,12 +14,12 @@ pub(super) fn list() -> Vec<(String, String)> {
         ("Stage: perspective or orthographic", "ortho"),
         ("Stage: maximise the view", "maximize"),
         ("Stage: show statistics", "stats"),
-        ("Go to the Forge", "go:forge"),
+        ("Go to Overview", "go:forge"),
         ("Go to Cast", "go:cast"),
         ("Go to Moments", "go:moments"),
         ("Go to Flow", "go:flow"),
         ("Go to the Ledger", "go:ledger"),
-        ("Go to Ship", "go:fire"),
+        ("Go to Export", "go:fire"),
         ("Go to Game", "go:anvil"),
         ("Systems: clear the project cache", "clear_cache"),
         ("Stage: preview pseudo-language text", "pseudoloc"),
@@ -32,7 +32,7 @@ pub(super) fn list() -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = entries.iter().map(|(label, id)| (label.to_string(), id.to_string())).collect();
     out.extend(super::keymap::commands().map(|(a, keys)| (format!("{}   {keys}", a.label), format!("key:{}", a.id))));
     let more: [(&str, &str); 15] = [
-        ("Panel: Library", "panel:library"),
+        ("Panel: Assets", "panel:library"),
         ("Asset library", "assets"),
         ("Panel: Output", "panel:output"),
         ("Panel: Problems", "panel:problems"),
@@ -157,9 +157,9 @@ impl Engine {
     }
 }
 
-/// The bottom panels by command name, for the command list and Editor › Windows.
+/// The bottom panels by command name, for the command list and View › Windows.
 pub(super) const BOTTOM_PANELS: [(&str, &str, Bottom); 9] = [
-    ("library", "Library", Bottom::Library),
+    ("library", "Assets", Bottom::Library),
     ("output", "Output", Bottom::Output),
     ("problems", "Problems", Bottom::Problems),
     ("debug", "Debugger", Bottom::Debug),

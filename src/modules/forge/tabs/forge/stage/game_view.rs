@@ -14,14 +14,6 @@ pub const ASPECTS: [(&str, Option<(f32, f32)>, Option<(u32, u32)>); 9] = [
     ("Project shape, fit the pane", None, None),
 ];
 
-pub const MODES: [(&str, &str); 5] = [
-    ("Play", "Keyboard, mouse and gamepad input goes to the game"),
-    ("Select", "Click a part of the running game to pick it"),
-    ("Move", "Drag the picked node"),
-    ("Rotate", "Drag sideways to turn the picked node"),
-    ("Scale", "Drag sideways to resize the picked node"),
-];
-
 pub const SPEEDS: [(&str, f32); 6] = [("0.25×", 0.25), ("0.5×", 0.5), ("1×", 1.0), ("2×", 2.0), ("4×", 4.0), ("8×", 8.0)];
 
 pub fn fit_size(aspect: usize, avail_px: (f32, f32)) -> (u32, u32) {
@@ -150,7 +142,7 @@ impl Engine {
         let builder: egui::ViewportBuilder =
             egui::ViewportBuilder::default().with_title("Kiln game").with_inner_size([960.0, 560.0]).with_window_level(level);
         ctx.show_viewport_immediate(id, builder, |ctx, _class| {
-            egui::CentralPanel::default().show(ctx, |ui| self.game_pane_ui(ui, acts));
+            egui::CentralPanel::default().show(ctx, |ui| self.game_pane_ui(ui));
             if ctx.input(|input| input.viewport().close_requested()) {
                 self.xf.x.game.popped = false;
                 self.xf.x.game.focused_once = false;
@@ -164,66 +156,62 @@ impl Engine {
         });
     }
 
-    fn game_toolbar(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        ui.horizontal_wrapped(|ui| {
-            for (index, (name, tip)) in MODES.iter().enumerate() {
-                if crate::theme::kit::selectable_label(ui, self.xf.x.game.mode == index as u8, *name).on_hover_text(*tip).clicked() {
-                    self.xf.x.game.mode = index as u8;
-                }
+    /// Everything about the running game that is not a tool, in one menu.
+    pub(super) fn game_menu(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        use crate::ui::menu;
+        let game = &mut self.xf.x.game;
+        menu::sub(ui, "gauge", "Speed", |ui| {
+            for (index, entry) in SPEEDS.iter().enumerate() {
+                menu::value(ui, &mut game.speed, index, entry.0);
             }
-            ui.separator();
-            if self.game_host.is_some() {
-                if crate::theme::kit::selectable_label(ui, self.xf.x.game.free_camera, "Free camera").on_hover_text("Fly a separate camera in the running game without moving the game's own: middle drag, wheel, and right mouse with W A S D in 3D").clicked() {
-                    self.xf.x.game.free_camera = !self.xf.x.game.free_camera;
-                }
-                if self.xf.x.game.free_camera && crate::theme::btn(ui, "Reset camera").clicked() {
-                    if let Some(d) = &self.dbg {
-                        d.send("scene:runtime_node_select_reset_camera_2d", vec![]);
-                        d.send("scene:runtime_node_select_reset_camera_3d", vec![]);
+        });
+        menu::sub(ui, "phone", "Screen shape", |ui| {
+            for (index, entry) in ASPECTS.iter().enumerate() {
+                menu::value(ui, &mut game.aspect, index, entry.0);
+            }
+        });
+        if self.game_host.is_some() {
+            menu::check(ui, &mut game.free_camera, "Free camera").on_hover_text(
+                "Fly a separate camera in the running game without moving the game's own: middle drag, wheel, and right mouse with W A S D in 3D",
+            );
+            if menu::item_if(ui, game.free_camera, "reset", "Reset camera").on_disabled_hover_text("Turn on Free camera first").clicked()
+                && let Some(d) = &self.dbg
+            {
+                d.send("scene:runtime_node_select_reset_camera_2d", vec![]);
+                d.send("scene:runtime_node_select_reset_camera_3d", vec![]);
+            }
+            menu::sub(ui, "select", "What Select picks", |ui| {
+                for (index, name) in ["Match the scene", "2D nodes", "3D nodes"].into_iter().enumerate() {
+                    if menu::value(ui, &mut game.select_kind, index as u8, name).clicked() {
+                        game.rts = None;
                     }
                 }
-                if self.xf.x.game.mode >= 1 {
-                    let names: [&str; 3] = ["Pick: match the scene", "Pick 2D", "Pick 3D"];
-                    crate::theme::kit::ComboBox::from_id_salt("game_pick_kind").selected_text(names[(self.xf.x.game.select_kind as usize).min(2)]).show_ui(ui, |ui| {
-                        for (index, name) in names.iter().enumerate() {
-                            if crate::theme::kit::selectable_value(ui, &mut self.xf.x.game.select_kind, index as u8, *name).clicked() {
-                                self.xf.x.game.rts = None;
-                            }
-                        }
-                    });
-                }
-                ui.separator();
-            }
-            crate::theme::kit::ComboBox::from_id_salt("game_speed").selected_text(format!("Speed {}", SPEEDS[self.xf.x.game.speed.min(SPEEDS.len() - 1)].0)).show_ui(ui, |ui| {
-                for (index, entry) in SPEEDS.iter().enumerate() {
-                    crate::theme::kit::selectable_value(ui, &mut self.xf.x.game.speed, index, entry.0);
-                }
-            }).response.on_hover_text("Run the game slower or faster. Slow motion helps to watch a bug happen; 1× is normal");
-            crate::theme::kit::ComboBox::from_id_salt("game_aspect").selected_text(ASPECTS[self.xf.x.game.aspect].0).show_ui(ui, |ui| {
-                for (index, entry) in ASPECTS.iter().enumerate() {
-                    crate::theme::kit::selectable_value(ui, &mut self.xf.x.game.aspect, index, entry.0);
-                }
             });
-            if theme::quiet_button(ui, "Undo edit", "Undo the last change made to the running game").clicked() {
-                acts.push(Act::Call("play_undo", Value::Null, Rk::Quiet));
-            }
-            ui.separator();
-            if crate::theme::kit::selectable_value(ui, &mut self.xf.x.game.maximized, true, "Maximise").on_hover_text("Give the game the whole window. Restore leaves, and so does Shift+Space while the game does not have the keyboard").clicked() {
-                self.xf.x.game.focused_once = false;
-            }
-            if self.xf.x.game.popped {
-                crate::theme::kit::checkbox(ui, &mut self.xf.x.game.on_top, "Always on top");
-            }
-            if crate::theme::kit::selectable_label(ui, self.xf.x.game.popped, "Pop out").on_hover_text("Show the game in its own window").clicked() {
-                self.xf.x.game.popped = !self.xf.x.game.popped;
-                self.xf.x.game.focused_once = false;
-            }
-            if self.xf.x.game.maximized && crate::theme::btn(ui, "Restore").clicked() {
-                self.xf.x.game.maximized = false;
-                self.xf.x.game.focused_once = false;
-            }
-            ui.label(egui::RichText::new("Esc stops the game").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
-        });
+        }
+        if menu::item_if(ui, self.playing, "undo", "Undo edit")
+            .on_hover_text("Undo the last change made to the running game")
+            .on_disabled_hover_text("No game is running")
+            .clicked()
+        {
+            acts.push(Act::Call("play_undo", Value::Null, Rk::Quiet));
+        }
+        ui.separator();
+        if menu::check(ui, &mut game.maximized, "Maximise")
+            .on_hover_text("Hide the panels and give the game the room. Shift+Space leaves it while the game does not have the keyboard")
+            .changed()
+        {
+            // The keyboard goes back to the game, so the menu may not keep it.
+            game.focused_once = false;
+            ui.close();
+        }
+        if menu::check(ui, &mut game.popped, "Pop out").on_hover_text("Show the game in its own window").changed() {
+            // The keyboard goes back to the game, so the menu may not keep it.
+            game.focused_once = false;
+            ui.close();
+        }
+        if game.popped {
+            menu::check(ui, &mut game.on_top, "Always on top");
+        }
     }
 
     fn sync_free_camera(&mut self) {
@@ -251,8 +239,7 @@ impl Engine {
         }
     }
 
-    pub(super) fn game_pane_ui(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        self.game_toolbar(ui, acts);
+    pub(super) fn game_pane_ui(&mut self, ui: &mut egui::Ui) {
         self.sync_free_camera();
         let ctx: egui::Context = ui.ctx().clone();
         let ppp: f32 = ctx.pixels_per_point();
@@ -413,7 +400,7 @@ impl Engine {
             egui::Align2::LEFT_TOP,
             format!(
                 "{}   {}",
-                MODES[mode as usize].0,
+                tool_row::GAME_TOOLS[mode as usize],
                 if self.remote_sel.is_empty() {
                     if self.game_host.is_some() && mode >= 2 {
                         "pick a node with Select first".to_string()

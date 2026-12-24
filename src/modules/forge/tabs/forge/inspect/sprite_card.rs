@@ -93,7 +93,7 @@ impl Engine {
                 drop_on(ui, &response, acts);
                 if response
                     .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .on_hover_text("Click to choose a picture, or drag one here from the Library")
+                    .on_hover_text("Click to choose a picture, or drag one here from Assets")
                     .clicked()
                 {
                     choose(acts);

@@ -98,7 +98,7 @@ impl Engine {
         self.scene_bar(ui, acts);
         ui.add_space(2.0);
         let Some(scene) = self.scene.as_ref().filter(|scene| !scene.tree.is_null()) else {
-            crate::theme::empty_note(ui, "nodes", "No scene open", "Open one from Files.");
+            crate::theme::empty_note(ui, "nodes", "No scene open", "Open one from Assets.");
             return;
         };
         let types = ui.available_width() >= TYPE_FROM;
