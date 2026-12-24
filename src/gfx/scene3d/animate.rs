@@ -944,7 +944,7 @@ impl Animator {
     pub(crate) fn options(&mut self, ui: &mut egui::Ui) {
         self.ik_controls(ui);
         let tip = "Motion paths: the path each selected object or bone tip travels through the clip. Dots are keys";
-        if crate::theme::icon_text_button(ui, "path", "Motion paths", self.ex.paths, tip).clicked() {
+        if crate::theme::icon_text_button(ui, "curve", "Motion paths", self.ex.paths, tip).clicked() {
             self.ex.paths = !self.ex.paths;
         }
         let tip = "Onion skin: faint outlines of the selection a few frames before and after";
