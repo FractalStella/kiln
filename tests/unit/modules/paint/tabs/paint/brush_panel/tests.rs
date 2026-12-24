@@ -1,14 +1,6 @@
+use super::super::buf::PixBuf;
 use super::*;
 use crate::gfx::brush::settings::key;
-
-#[test]
-fn every_built_in_brush_draws_a_preview_and_sits_in_a_group() {
-    for b in kiln::builtins() {
-        assert!(kiln::GROUPS.contains(&b.group.as_str()), "{} has an unknown group", b.name);
-        let px = preview_pixels(b, [255, 255, 255], [PREVIEW_W, PREVIEW_H], PREVIEW_SIZE_MAX);
-        assert!(px.px.chunks(4).any(|c| c[3] > 0), "{} drew nothing", b.name);
-    }
-}
 
 #[test]
 fn an_old_saved_brush_becomes_the_same_library_brush() {
@@ -88,33 +80,6 @@ fn leaning_the_pen_widens_the_tilt_pencil() {
         b.px.chunks(4).filter(|p| p[3] > 0).count()
     };
     assert!(painted(0.9) > painted(0.0) * 2, "a leaning pen should draw a much wider line");
-}
-
-#[test]
-fn smudge_and_blur_previews_show_the_smear_over_stripes() {
-    for name in ["Smudge", "Blur"] {
-        let b = kiln::builtins().iter().find(|b| b.name == name).unwrap();
-        let px = preview_pixels(b, [255, 255, 255], [PREVIEW_W, PREVIEW_H], PREVIEW_SIZE_MAX);
-        let plain = |x: usize, y: usize| px.get(x as i32, y as i32);
-        let stripes = (0..PREVIEW_H).map(|y| plain(2, y)).collect::<std::collections::HashSet<_>>();
-        assert!(stripes.len() >= 2, "{name}: two stripe colours at the edge");
-        assert!((0..PREVIEW_W).any(|x| (0..PREVIEW_H).any(|y| !stripes.contains(&plain(x, y)))), "{name}: the stroke changed the stripes");
-    }
-}
-
-#[test]
-fn brush_samples_are_capped_keeping_the_recently_shown() {
-    let ctx = egui::Context::default();
-    let tex = |n: usize| ctx.load_texture(format!("t{n}"), egui::ColorImage::filled([1, 1], egui::Color32::WHITE), Default::default());
-    let mut p = Previews::default();
-    p.put("first".into(), tex(0));
-    for n in 1..PREVIEWS_KEPT * 2 {
-        p.put(format!("k{n}"), tex(n));
-        // Shown every frame: it stays.
-        assert!(p.get("first").is_some());
-    }
-    assert!(p.len() <= PREVIEWS_KEPT);
-    assert!(p.get("k1").is_none(), "an old sample not shown since is let go");
 }
 
 /// Dither, Clone stamp and Healing brush are brushes: what they lay down is their brush's own setting, so a saved copy

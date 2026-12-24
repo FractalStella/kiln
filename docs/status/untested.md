@@ -584,5 +584,8 @@ QA-0177 to QA-0219 Paint work below compiles in both editions; no unit test was 
 ## Rig look fixes (UI plan 9.2, 2026-12-24)
 - Not compiled here, no tests ran, not seen on screen. Try: Layers pictures (painted, text, liquid and hidden layers; after using an asset as a layer's texture; after switching files), the buttons at the foot of Layers and Bones at 1024x700, names in a rig with and without groups, and dragging and clicking the timeline's two scroll bars (Model too).
 
+## Brushes' stroke pictures, samples and tip (UI plan 9.2)
+- Not compiled here, no tests ran, not seen on screen. Try at 1600x900 and 1024x700: the stroke pictures in the set and in My brushes (and in Paint's brush list, which now shares them); the sample strokes with a bristle, a wet, a smudge and a very big brush, on all three backgrounds, Draw slowly on and off; drawing over the samples, Undo stroke, Clear; how quick a settings slider stays; the tip's picture under Size and shape (round, bristle, picture and particle brushes).
+
 ## Paint's Palettes, Gradients, Navigator and workspace button (UI plan 9.2)
 - Not compiled here, no tests ran, not seen on screen. Try: with an older saved layout the Palettes, Gradients and Navigator tabs appear once; add, preset, import and lock in Palettes while Colour follows; Stops in the tool bar with the Gradients tab shown, closed and with Tab; drag in the Navigator; the workspace button at the bar's end (1024 x 700 and wide); the Layers tab names with a fill layer and effects on.

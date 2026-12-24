@@ -1,30 +1,28 @@
 pub use crate::gfx::brush::{engine, model, settings, tips};
 
 use crate::gfx::brush::editor::panel;
-use crate::gfx::brush::settings::key;
+use crate::gfx::brush::samples::Previews;
 use crate::modules::{Level, Tab, TabCtx, notify};
 use crate::theme;
 use crate::ui::dialog::{self, Answer};
 use crate::ui::files;
 use crate::util::color::luma;
-use eframe::egui::{self, Rect, pos2, vec2};
-use engine::{Buf, Dab, Look, Pics};
+use eframe::egui;
+use engine::Look;
 use model::Brush;
 use std::collections::HashMap;
 
 mod docks;
+mod paper;
 
+/// The paper's picture is this wide; its height follows the room, so a narrow window does not leave half the area
+/// empty. In steps, because each new height draws the strokes again.
 const CW: usize = 720;
-/// The height of the two pictures (the pad and the preview), CW being their width: it follows the room, so a narrow
-/// window does not leave half the panel empty. In steps, because each new height draws the strokes again.
-const CH_LEAST: usize = 250;
-const CH_MOST: usize = 500;
-const CH_STEP: f32 = 25.0;
-/// What stands around the two pictures, until it has been measured once.
-const AROUND_PICTURES_H: f32 = 60.0;
-const DRAW_TIME: f32 = 1.6;
-/// The drawing pad's Undo stroke and Clear pad buttons, guessed until they have been measured once.
-const PAD_TOOLS_GUESS_W: f32 = 240.0;
+const CH_LEAST: usize = 500;
+const CH_MOST: usize = 1000;
+const CH_STEP: f32 = 50.0;
+/// Seconds Draw slowly takes over all the sample strokes.
+const DRAW_TIME: f32 = 3.0;
 
 /// The brush editor in this module: every setting, and nothing of its own beside them.
 struct EditorHost;
@@ -32,26 +30,9 @@ impl panel::Host for EditorHost {
     fn owner(&self) -> &'static str {
         "brushes"
     }
-}
-
-struct Preview {
-    plan: [Vec<Dab>; 2],
-    bufs: [Buf; 2],
-    done: [usize; 2],
-    t: f32,
-    tex: Option<egui::TextureHandle>,
-    dirty: bool,
-}
-impl Preview {
-    fn new() -> Preview {
-        Preview {
-            plan: [vec![], vec![]],
-            bufs: [Buf::new(CW, CH_LEAST), Buf::new(CW, CH_LEAST)],
-            done: [0, 0],
-            t: 0.0,
-            tex: None,
-            dirty: true,
-        }
+    // The tip's picture is here.
+    fn opens(&self, group: &str) -> bool {
+        group == panel::SHAPE
     }
 }
 
@@ -75,25 +56,14 @@ const DARK_PAPER: u8 = 1;
 const DARK_INK: f32 = 0.4;
 const INK_LIFT: f32 = 0.7;
 
-#[derive(Default)]
-struct Pad {
-    strokes: Vec<Vec<engine::Pt>>,
-    texture: Option<egui::TextureHandle>,
-    stamp: Option<(Brush, Look, usize, usize)>,
-    pen: Option<f32>,
-    /// Width of Undo stroke and Clear last frame: they wrap together, which their greyed-out groups cannot do alone.
-    tools_w: f32,
-}
 pub struct Brushes {
     set: Vec<Brush>,
     info: SetInfo,
     seen: (Vec<Brush>, SetInfo),
     rev: u64,
-    prev: Preview,
-    prev_key: Option<(Brush, Look, usize)>,
-    /// The height of the pad's and the preview's picture, and of all that stands around the two (`picture_h`).
-    pic_h: usize,
-    around_h: f32,
+    paper: paper::Paper,
+    /// The stroke pictures of the set's rows.
+    previews: Previews,
     editor: panel::State,
     playing: bool,
     saved: Option<Vec<(std::path::PathBuf, Brush)>>,
@@ -101,8 +71,6 @@ pub struct Brushes {
     todo: Vec<String>,
     /// The brush in hand, while Kiln asks about deleting it.
     ask_delete: bool,
-    pics: Option<Pics>,
-    pad: Pad,
     shelf: Option<crate::gfx::brush::library::Shelf>,
 }
 pub fn new() -> Box<dyn Tab> {
@@ -126,123 +94,16 @@ impl Brushes {
             info: SetInfo::default(),
             seen: (vec![], SetInfo::default()),
             rev: 0,
-            prev: Preview::new(),
-            prev_key: None,
-            pic_h: CH_LEAST,
-            around_h: AROUND_PICTURES_H,
+            paper: paper::Paper::default(),
+            previews: Previews::default(),
             editor: panel::State::default(),
             playing: true,
             saved: None,
             saved_rev: 0,
             todo: vec![],
             ask_delete: false,
-            pics: None,
-            pad: Pad::default(),
             shelf: None,
         }
-    }
-    fn draw_pad(&mut self, ui: &mut egui::Ui, b: &Brush, scale: f32) {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(
-                egui::RichText::new("Try it yourself")
-                    .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
-                    .color(theme::TEXT),
-            );
-            let any = !self.pad.strokes.is_empty();
-            // Until the buttons have been measured once, guess their width: drawn past the edge on the first frame, they
-            // widened the scroll area for good.
-            let tools_w = if self.pad.tools_w > 0.0 { self.pad.tools_w } else { PAD_TOOLS_GUESS_W };
-            if ui.available_size_before_wrap().x < tools_w {
-                ui.end_row();
-            }
-            let undo = theme::enabled_group(ui, any, "Draw on the pad first", |ui| theme::btn(ui, "Undo stroke"));
-            let clear = theme::enabled_group(ui, any, "Draw on the pad first", |ui| theme::btn(ui, "Clear pad"));
-            self.pad.tools_w = clear.response.rect.max.x - undo.response.rect.min.x;
-            if undo.inner.clicked() {
-                self.pad.strokes.pop();
-                self.pad.stamp = None;
-            }
-            if clear.inner.clicked() {
-                self.pad.strokes.clear();
-                self.pad.stamp = None;
-            }
-        });
-        let ch = self.pic_h;
-        let wide = ui.available_width().min(CW as f32 * 1.5);
-        let size = vec2(wide, wide * ch as f32 / CW as f32);
-        let (r, resp) = ui.allocate_exact_size(size, egui::Sense::drag());
-        let held: Option<f32> = self.pad.pen;
-        let vp = ui.ctx().viewport_id();
-        let (force, down) = ui.input(|i| {
-            (
-                crate::platform::tablet::merged(vp, &i.events).iter().fold(held, |held, e| {
-                    if let egui::Event::Touch { phase, force, .. } = e { crate::modules::pen_force(held, *phase, *force) } else { held }
-                }),
-                i.pointer.any_down(),
-            )
-        });
-        self.pad.pen = if down { force } else { None };
-        if (resp.drag_started() || resp.dragged())
-            && let Some(at) = resp.interact_pointer_pos()
-        {
-            let point = pos2((at.x - r.left()) / r.width() * CW as f32, (at.y - r.top()) / r.height() * ch as f32);
-            if resp.drag_started() {
-                self.pad.strokes.push(vec![]);
-            }
-            if let Some(stroke) = self.pad.strokes.last_mut()
-                && stroke.last().is_none_or(|q| pos2(q.x, q.y).distance(point) > 1.0)
-            {
-                let far = stroke.last().map_or(0.0, |q| pos2(q.x, q.y).distance(point));
-                stroke.push(engine::Pt {
-                    x: point.x,
-                    y: point.y,
-                    p: force.unwrap_or(0.75),
-                    tilt: 0.0,
-                    az: 0.0,
-                    speed: (far / 24.0).clamp(0.05, 1.0),
-                    ..Default::default()
-                });
-                self.pad.stamp = None;
-            }
-        }
-        if resp.hovered() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
-        }
-        let key = (b.clone(), self.look(), self.pad.strokes.len(), ch);
-        if self.pad.stamp.as_ref() != Some(&key) {
-            let look = self.look();
-            let pics = Pics::of(b);
-            let mut buf = Buf::new(CW, ch);
-            for dabs in engine::plan_strokes(b, CW as f32, ch as f32, scale, &look, &self.pad.strokes) {
-                engine::paint(b, &pics, &mut buf, &dabs);
-            }
-            let px = engine::compose(b, std::slice::from_ref(&buf), &look, &[resp.dragged() == false], scale);
-            let img = egui::ColorImage::from_rgba_unmultiplied([CW, ch], &px);
-            match &mut self.pad.texture {
-                Some(t) => t.set(img, egui::TextureOptions::LINEAR),
-                None => self.pad.texture = Some(ui.ctx().load_texture("brush_pad", img, egui::TextureOptions::LINEAR)),
-            }
-            self.pad.stamp = Some(key);
-        }
-        crate::wallpaper::exclude(r);
-        if let Some(t) = &self.pad.texture {
-            ui.painter().image(t.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
-        }
-        if self.pad.strokes.is_empty() {
-            ui.painter().text(
-                r.center(),
-                egui::Align2::CENTER_CENTER,
-                "Draw here with the mouse or a pen",
-                egui::FontId::proportional(crate::theme::text::BODY),
-                self.ink_on_paper(),
-            );
-        }
-        ui.painter().rect_stroke(r, 4.0, egui::Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Outside);
-        ui.add_space(10.0);
-    }
-    /// The colour of words on the strokes' background.
-    fn ink_on_paper(&self) -> egui::Color32 {
-        if self.info.bg == DARK_PAPER { theme::TEXT_MUTED } else { theme::PAPER_TEXT }
     }
     fn cur(&mut self) -> &mut Brush {
         self.info.cur = self.info.cur.min(self.set.len() - 1);
@@ -290,10 +151,7 @@ impl Brushes {
                 self.info.cur += 1;
             }
             "del" => self.ask_delete = self.set.len() > 1,
-            "replay" => {
-                self.prev.dirty = true;
-                self.prev_key = None;
-            }
+            "replay" => self.paper.redraw(),
             "import_kbrush" => files::pick_many("brush_kb", || {
                 crate::ui::files::Dialog::new()
                     .set_title("Add brushes")
@@ -320,67 +178,6 @@ impl Brushes {
             _ => {}
         }
     }
-
-    fn step_previews(&mut self, ctx: &egui::Context) {
-        let b = self.set[self.info.cur.min(self.set.len() - 1)].clone();
-        let look = self.look();
-        let ch = self.pic_h;
-        let key = Some((b.clone(), look, ch));
-        let restart = self.prev_key != key;
-        let scale = preview_scale(&b, ch);
-        if restart {
-            self.prev_key = key;
-            self.prev.dirty = true;
-        }
-        let pv = &mut self.prev;
-        if !pv.dirty && pv.tex.is_some() && pv.done[0] >= pv.plan[0].len() && pv.done[1] >= pv.plan[1].len() {
-            return;
-        }
-        if restart || self.pics.is_none() {
-            self.pics = Some(Pics::of(&b));
-        }
-        let Some(pics) = &self.pics else { return };
-        if pv.dirty {
-            pv.plan = engine::plan(&b, CW as f32, ch as f32, scale, &look);
-            pv.bufs = [Buf::new(CW, ch), Buf::new(CW, ch)];
-            pv.done = [0, 0];
-            pv.t = 0.0;
-            pv.dirty = false;
-        }
-        pv.t = if self.playing { pv.t + ctx.input(|i| i.stable_dt).min(0.05) / DRAW_TIME } else { 1.0 };
-        let mut changed = false;
-        for s in 0..2 {
-            let n = pv.plan[s].len();
-            let to = ((pv.t.min(1.0) * n as f32).ceil() as usize).min(n);
-            if to > pv.done[s] {
-                engine::paint(&b, pics, &mut pv.bufs[s], &pv.plan[s][pv.done[s]..to]);
-                pv.done[s] = to;
-                changed = true;
-            }
-        }
-        if !changed && pv.tex.is_some() {
-            return;
-        }
-        let done = [pv.done[0] >= pv.plan[0].len(), pv.done[1] >= pv.plan[1].len()];
-        let px = engine::compose(&b, &pv.bufs, &look, &done, scale);
-        let img = egui::ColorImage::from_rgba_unmultiplied([CW, ch], &px);
-        match &mut pv.tex {
-            Some(t) => t.set(img, egui::TextureOptions::LINEAR),
-            None => pv.tex = Some(ctx.load_texture("brush_preview", img, egui::TextureOptions::LINEAR)),
-        }
-        ctx.request_repaint();
-    }
-}
-
-/// The height of each picture, drawn CW wide, so that two of them shown `width` wide fill `room`. Pure.
-fn picture_h(width: f32, room: f32) -> usize {
-    let whole = room / 2.0 * CW as f32 / width.max(1.0);
-    ((whole / CH_STEP).floor() * CH_STEP).clamp(CH_LEAST as f32, CH_MOST as f32) as usize
-}
-
-/// How much a big brush is shrunk so its stroke fits a preview `ch` high.
-fn preview_scale(b: &Brush, ch: usize) -> f32 {
-    (ch as f32 * 0.16 / b.num(key::SIZE).max(1.0)).min(1.0)
 }
 
 impl Tab for Brushes {
@@ -449,7 +246,6 @@ impl Tab for Brushes {
             docks::bring_settings(ui.ctx());
             crate::theme::focus_field(ui.ctx(), "brushes_name");
         }
-        let ctx = ui.ctx().clone();
         if self.set.is_empty() {
             self.set.push(Brush::default());
         }
@@ -522,45 +318,9 @@ impl Tab for Brushes {
         );
 
         self.docks_ui(ui);
-        // The strokes are the work area, in what the panels leave.
+        // The paper is the work area, in what the panels leave.
         egui::CentralPanel::default().frame(theme::flush_dock()).show(ui, |ui| {
-            egui::Frame::NONE.inner_margin(egui::Margin::same(theme::size::INSET as i8)).show(ui, |ui| {
-                self.step_previews(&ctx);
-                let b = self.set[self.info.cur].clone();
-                let pic_h = picture_h(ui.available_width(), ui.available_height() - self.around_h);
-                if self.pic_h != pic_h {
-                    self.pic_h = pic_h;
-                    // The strokes are planned above, before the room is known.
-                    ui.ctx().request_repaint();
-                }
-                let scale = preview_scale(&b, pic_h);
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    self.draw_pad(ui, &b, scale);
-                    if scale < 0.999 {
-                        ui.label(egui::RichText::new(format!("Shown at {:.0}%", scale * 100.0)).small().color(theme::TEXT_MUTED));
-                    }
-                    let w = ui.available_width();
-                    let (r, _) = ui.allocate_exact_size(vec2(w, w * pic_h as f32 / CW as f32), egui::Sense::hover());
-                    crate::wallpaper::exclude(r);
-                    if let Some(t) = &self.prev.tex {
-                        ui.painter().image(t.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
-                    }
-                    let ink = self.ink_on_paper();
-                    let lab = |y: f32, t: &str| {
-                        ui.painter().text(
-                            pos2(r.left() + 6.0, r.top() + r.height() * y),
-                            egui::Align2::LEFT_TOP,
-                            t,
-                            egui::FontId::new(crate::theme::text::SMALL, theme::medium()),
-                            ink,
-                        );
-                    };
-                    lab(0.02, "Pressure");
-                    lab(0.52, "Tilt");
-                    let pad_h = w.min(CW as f32 * 1.5) * pic_h as f32 / CW as f32;
-                    self.around_h = ui.min_rect().height() - r.height() - pad_h;
-                });
-            });
+            egui::Frame::NONE.inner_margin(egui::Margin::same(theme::size::INSET as i8)).show(ui, |ui| self.paper_ui(ui));
         });
         for t in std::mem::take(&mut self.todo) {
             self.run(&t);
