@@ -893,8 +893,6 @@ pub(crate) struct WebUi {
     pub opts: Option<WebOpts>,
     pub root: PathBuf,
     pub msg: String,
-    pub log: Vec<String>,
-    pub job: Option<std::sync::mpsc::Receiver<String>>,
     pub preview: Option<Preview>,
     pub out: Option<PathBuf>,
     pub new_link: (String, String),
@@ -1203,51 +1201,9 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
         f::toggle(ui, &mut o.zip, "Also make a .zip of the whole export", "One file to upload anywhere.");
     });
     folds[3] = true;
-    crate::theme::kit::section_card(ui, "Build", "Exports the game and writes the page, the site and the hosting files", "export", |ui| {
-        let building = st.job.is_some();
-        ui.horizontal(|ui| {
-            crate::theme::enabled_group(ui, !building, "A build is running", |ui| {
-                if theme::primary_button(
-                    ui,
-                    "export",
-                    "Build the web export",
-                    "Exports the game for the web and writes the page, site and hosting files",
-                )
-                .clicked()
-                {
-                    let _ = save(proj, &o);
-                    st.log.clear();
-                    let (tx, rx) = std::sync::mpsc::channel();
-                    st.job = Some(rx);
-                    let p = proj.to_path_buf();
-                    let c = ctx.clone();
-                    std::thread::spawn(move || {
-                        let _working = crate::modules::working("Building the web export");
-                        let log = |l: String| {
-                            let _ = tx.send(l);
-                            c.request_repaint();
-                        };
-                        match build_web(&p, &log) {
-                            Ok(out) => log(format!("DONE {}", out.display())),
-                            Err(e) => log(format!("FAILED {e}")),
-                        }
-                    });
-                }
-            });
-            if building {
-                crate::theme::kit::chip(ui, "Building...", Tone::Gold);
-            }
-            if let Some(out) = st.out.clone() {
-                if theme::quiet_button(ui, "Open the folder", "Show the finished export in your file manager").clicked() {
-                    let program = if cfg!(windows) {
-                        "explorer"
-                    } else if cfg!(target_os = "macos") {
-                        "open"
-                    } else {
-                        "xdg-open"
-                    };
-                    let _ = crate::quiet_command::quiet_command(program).arg(&out).spawn();
-                }
+    if let Some(out) = st.out.clone() {
+        crate::theme::kit::section_card(ui, "Test the web export", "Try the last web export before you upload it", "globe", |ui| {
+            ui.horizontal_wrapped(|ui| {
                 if st.preview.is_none() {
                     if theme::quiet_button(ui, "Test in the browser", "Starts a small local web server for the export and opens it")
                         .clicked()
@@ -1304,53 +1260,29 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
                     st.https = None;
                     st.msg = "Stopped".into();
                 }
+            });
+            if let Some(Ok(result)) = st.picture_job.as_ref().map(|rx| rx.try_recv()) {
+                st.picture_job = None;
+                match result.and_then(|path| crate::imgfmt::open(&path).map_err(anyhow::Error::from)) {
+                    Ok(img) => {
+                        let rgba = img.to_rgba8();
+                        let image =
+                            egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw());
+                        st.picture = Some(ctx.load_texture("web_preview", image, egui::TextureOptions::LINEAR));
+                    }
+                    Err(e) => st.msg = format!("{e:#}"),
+                }
+            }
+            if let Some(tex) = &st.picture {
+                let size = tex.size_vec2();
+                let scale = (ui.available_width() / size.x).min(1.0);
+                ui.image((tex.id(), size * scale));
+            }
+            if !st.msg.is_empty() {
+                crate::theme::note(ui, Tone::Teal, &st.msg);
             }
         });
-        if let Some(Ok(result)) = st.picture_job.as_ref().map(|rx| rx.try_recv()) {
-            st.picture_job = None;
-            match result.and_then(|path| crate::imgfmt::open(&path).map_err(anyhow::Error::from)) {
-                Ok(img) => {
-                    let rgba = img.to_rgba8();
-                    let image = egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw());
-                    st.picture = Some(ctx.load_texture("web_preview", image, egui::TextureOptions::LINEAR));
-                }
-                Err(e) => st.msg = format!("{e:#}"),
-            }
-        }
-        if let Some(tex) = &st.picture {
-            let size = tex.size_vec2();
-            let scale = (ui.available_width() / size.x).min(1.0);
-            ui.image((tex.id(), size * scale));
-        }
-        if let Some(rx) = &st.job {
-            while let Ok(l) = rx.try_recv() {
-                if let Some(p) = l.strip_prefix("DONE ") {
-                    st.out = Some(PathBuf::from(p));
-                }
-                st.log.push(l);
-            }
-        }
-        if st.log.last().is_some_and(|l| l.starts_with("DONE") || l.starts_with("FAILED")) {
-            st.job = None;
-        }
-        if !st.msg.is_empty() {
-            crate::theme::note(ui, Tone::Teal, &st.msg);
-        }
-        if !st.log.is_empty() {
-            egui::Frame::NONE.fill(theme::BACKGROUND).corner_radius(8).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                egui::ScrollArea::vertical().id_salt("web_log").max_height(130.0).stick_to_bottom(true).show(ui, |ui| {
-                    for l in &st.log {
-                        ui.label(RichText::new(l).monospace().size(crate::theme::text::SMALL).color(if l.starts_with("FAILED") {
-                            theme::DANGER
-                        } else {
-                            theme::TEXT_SECONDARY
-                        }));
-                    }
-                });
-            });
-        }
-    });
+    }
     if o != before {
         let _ = save(proj, &o);
     }

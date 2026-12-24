@@ -404,9 +404,11 @@ fn e2e_build_profile_and_project_input() {
     wait_frames(&mut h, 1);
     let b = labels(&h);
     if !has(&h, "+ Profile") {
-        h.get_all_by_label("Advanced: release profiles").next().expect("the folded profiles").scroll_to_me();
+        h.get_all_by_label("Advanced").next().expect("the folded options").scroll_to_me();
         h.run_steps(5);
-        click(&mut h, "Advanced: release profiles");
+        click(&mut h, "Advanced");
+        wait_frames(&mut h, 1);
+        click(&mut h, "Release profiles");
         wait_frames(&mut h, 1);
         h.run_steps(5);
     }
