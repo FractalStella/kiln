@@ -89,7 +89,7 @@ fn everyday_rows_come_first_and_rare_ones_are_grouped() {
     assert_eq!(button[0], "Layout/: Position");
     assert!(button.contains(&"Look/Theme colours: Font color".to_string()), "{button:?}");
     assert!(button.contains(&"Interaction/Focus: Mode".to_string()), "{button:?}");
-    assert!(button.contains(&"Look/More: Light mask".to_string()), "{button:?}");
+    assert!(button.contains(&"Look/Visibility: Light mask".to_string()), "{button:?}");
 }
 
 #[test]
