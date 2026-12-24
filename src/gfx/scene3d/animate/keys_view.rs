@@ -60,8 +60,7 @@ impl Animator {
         if o.commit {
             self.commit(real);
         }
-        let picked = self.selkeys.len();
-        crate::ui::menu::right_click(&out.resp, |ui| self.keys_menu(ui, real, picked, true));
+        crate::ui::menu::right_click(&out.resp, |ui| self.keys_menu(ui, real));
     }
 
     /// Rows for the animated objects and the selected ones, in the outliner's order.

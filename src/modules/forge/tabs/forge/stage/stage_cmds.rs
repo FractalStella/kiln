@@ -166,7 +166,7 @@ pub(super) const BOTTOM_PANELS: [(&str, &str, Bottom); 9] = [
     ("anim", "Animation", Bottom::Anim),
     ("tiles", "Tiles", Bottom::Tiles),
     ("frames", "Frames", Bottom::Frames),
-    ("audio", "Audio mixer", Bottom::Audio),
+    ("audio", "Audio", Bottom::Audio),
     ("git", "Version control", Bottom::Git),
 ];
 

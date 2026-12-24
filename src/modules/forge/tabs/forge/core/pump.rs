@@ -388,11 +388,12 @@ impl Engine {
             Rk::Props(p, sub) => {
                 if (p.clone(), sub.clone()) == self.props_for {
                     self.props = parse_props(&v);
+                    self.xf.x.insp.props_of = p;
                     self.props_cls = v["cls"].as_str().unwrap_or("").into();
                 }
             }
             Rk::BusInfo => {
-                self.xf.ainfo = v;
+                self.buses_came(v);
             }
             Rk::TileInfo => {
                 self.xf.tinfo = v;
@@ -450,7 +451,7 @@ impl Engine {
                     } else {
                         self.xf.x.tiles.scene_tile = v["scene_tile"].as_i64().unwrap_or(-1);
                     }
-                    self.xf.x.tiles.tool = 0;
+                    self.xf.x.tiles.tool = super::tile_ed::TileTool::Paint;
                     self.xf.paint = true;
                 }
             }
@@ -612,7 +613,7 @@ impl Engine {
                 }
             }
             Rk::Anims => {
-                self.anims = v["anims"].clone();
+                self.anims_came(v["anims"].clone());
                 self.xf.x.anim.libraries = v["libraries"].clone();
                 self.xf.x.anim.autoplay = v["autoplay"].as_str().unwrap_or("").to_string();
                 self.xf.x.anim.root_motion = v["root_motion"].as_str().unwrap_or("").to_string();

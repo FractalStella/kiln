@@ -220,6 +220,10 @@ impl<'a, N: egui::emath::Numeric> VecRow<'a, N> {
         self.row = self.row.unit(unit);
         self
     }
+    pub fn ink(mut self, ink: Color32) -> Self {
+        self.row = self.row.ink(ink);
+        self
+    }
     /// A short unit after each number ("°").
     pub fn suffix(mut self, suffix: &'a str) -> Self {
         self.suffix = suffix;

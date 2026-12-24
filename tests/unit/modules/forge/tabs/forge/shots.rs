@@ -407,18 +407,85 @@ fn stage_station_screenshots() {
         engine.scene = Some(Scene { path, tree: tree.clone(), dirty: true, can_undo: false, can_redo: false, is3d });
         engine.sel = sel.into();
         (engine.xf.station, engine.playing, engine.xf.stats) = (station, playing, true);
-        // A context of its own: the rows measure themselves over a few frames, which `png` draws.
-        let ctx = egui::Context::default();
-        theme::apply(&ctx);
-        png(&rs, &ctx, size, &out.join(format!("{name}.png")), |ui| {
-            let ctx = ui.ctx().clone();
-            let mut acts = vec![];
-            engine.status_row(ui);
-            if station != forge::Station::Fire {
-                engine.docks_ui(ui, false, &mut acts);
+        whole_forge(&rs, &mut engine, size, &out.join(format!("{name}.png")));
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// The whole of Forge as one picture. A context of its own: the rows measure themselves over a few frames, which `png` draws.
+fn whole_forge(rs: &eframe::egui_wgpu::RenderState, engine: &mut Engine, size: (u32, u32), to: &Path) {
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    png(rs, &ctx, size, to, |ui| {
+        let ctx = ui.ctx().clone();
+        let mut acts = vec![];
+        engine.status_row(ui);
+        if engine.xf.station != forge::Station::Fire {
+            engine.docks_ui(ui, false, &mut acts);
+        }
+        engine.draw_center(ui, &ctx, &mut acts);
+    });
+}
+
+/// The animation, audio and tiles panels with something in them, wide and narrow.
+#[test]
+#[ignore = "screenshots: run by hand and look at the pictures"]
+fn tool_panels_screenshots() {
+    let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
+    std::fs::create_dir_all(&dir).unwrap();
+    let out: PathBuf = PathBuf::from(&dir);
+    let root: PathBuf = std::env::temp_dir().join(format!("kiln-shots-tools-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let project: PathBuf = sample_project(&root, "MothGarden", false);
+    let tile = |x: u32, y: u32| image::Rgba([90 + (x / 16 * 16) as u8, 120 + (y / 16 * 24) as u8, 80, 255]);
+    image::RgbaImage::from_fn(128, 64, tile).save(project.join("ground.png")).unwrap();
+    let (_gpu, rs) = crate::shell::dogfood::headless_rs();
+    let tree = json!({"n": "Hero", "c": "Node2D", "p": ".", "k": [
+        {"n": "Moves", "c": "AnimationPlayer", "p": "Moves", "k": []},
+        {"n": "Body", "c": "Sprite2D", "p": "Body", "k": []},
+        {"n": "Steps", "c": "AudioStreamPlayer", "p": "Steps", "k": []},
+        {"n": "Ground", "c": "TileMapLayer", "p": "Ground", "k": []},
+    ]});
+    let anims = json!([{"n": "walk", "len": 1.2, "step": 0.1, "loop_mode": 1, "tracks": [
+        {"p": "Body:position", "t": 0, "k": [0.0, 0.4, 0.8, 1.2], "kt": [1.0, 2.0, 1.0, 1.0],
+         "s": ["Vector2(0, 0)", "Vector2(10, 4)", "Vector2(20, 0)", "Vector2(30, 4)"]},
+        {"p": "Body:rotation", "t": 0, "k": [0.0, 0.6], "s": ["0.0", "1.5"], "kt": [1.0, 1.0]},
+        {"p": "Steps", "t": 7, "k": [0.2, 0.8], "s": ["res://sfx/step.ogg", "res://sfx/step.ogg"], "kt": [1.0, 1.0]},
+    ]}, {"n": "idle", "len": 2.0, "step": 0.1, "loop_mode": 0, "tracks": []}]);
+    let buses = json!({"buses": [
+        {"n": "Master", "db": 0.0, "mute": false, "solo": false, "send": "", "fx": []},
+        {"n": "Music", "db": -6.0, "mute": false, "solo": true, "send": "Master", "fx": [{"c": "AudioEffectReverb", "on": true, "p": []}]},
+        {"n": "Footsteps", "db": -12.0, "mute": true, "solo": false, "send": "Music", "fx": []},
+    ]});
+    let tiles = json!({"kind": "tilemap", "has_set": true, "source": 0, "tile": [16, 16], "cells": 42, "physics": 1, "patterns": 2,
+        "sources": [{"id": 0, "kind": "atlas", "name": "ground.png"}], "texture": "res://ground.png", "grid": [8, 4],
+        "terrain_sets": [{"mode": 0, "terrains": [{"name": "Grass", "color": [0.3, 0.6, 0.3]}]}]});
+    for (name, tool, sel) in [
+        ("tools_keys", Bottom::Anim, "Body"),
+        ("tools_curves", Bottom::Anim, "Body"),
+        ("tools_no_animation", Bottom::Anim, "Body"),
+        ("tools_audio", Bottom::Audio, "Body"),
+        ("tools_tiles", Bottom::Tiles, "Ground"),
+        ("tools_tile_set", Bottom::Tiles, "Ground"),
+    ] {
+        for (width, size) in [("", (1600, 868)), ("_narrow", (1024, 668))] {
+            let mut engine = engine_in(vec![project.clone()], Some(project.clone()), false);
+            let path = "res://scenes/smithy.tscn".to_string();
+            engine.xf.tabs = vec![path.clone()];
+            engine.scene = Some(Scene { path, tree: tree.clone(), dirty: false, can_undo: false, can_redo: false, is3d: false });
+            engine.xf.station = forge::Station::Stage;
+            engine.sel = sel.into();
+            if name != "tools_no_animation" {
+                (engine.anims, engine.anim_for, engine.anim_cur) = (anims.clone(), "Moves".into(), "walk".into());
             }
-            engine.draw_center(ui, &ctx, &mut acts);
-        });
+            engine.xf.x.dope.curves = name == "tools_curves";
+            engine.xf.x.dope.track = Some((0, sel.into()));
+            engine.xf.ainfo = buses.clone();
+            (engine.xf.tinfo, engine.xf.paint) = (tiles.clone(), tool == Bottom::Tiles);
+            engine.xf.x.tiles.setup = name == "tools_tile_set";
+            engine.open_tool(tool);
+            whole_forge(&rs, &mut engine, size, &out.join(format!("{name}{width}.png")));
+        }
     }
     let _ = std::fs::remove_dir_all(&root);
 }

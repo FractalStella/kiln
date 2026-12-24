@@ -33,6 +33,9 @@ check("bus add", call("bus_add", ["Music"])["ok"]); b = call("bus_list")["buses"
 call("bus_set", [len(b) - 1, "db", -6]); call("bus_set", [len(b) - 1, "fx_add", "AudioEffectReverb"]); b = call("bus_list")["buses"]; check("bus db and effect", b[-1]["db"] == -6 and [f["c"] for f in b[-1]["fx"]] == ["AudioEffectReverb"])
 check("master cannot be removed", call("bus_set", [0, "remove", 0])["ok"] is False)
 check("bus saved", call("bus_save")["ok"])
+call("bus_set", [len(b) - 1, "name", "Songs"]); call("bus_save"); check("bus renamed", call("bus_list")["buses"][-1]["n"] == "Songs")
+call("undo"); b = call("bus_list")["buses"]; check("a bus change undoes with its effects", b[-1]["n"] == "Music" and b[-1]["db"] == -6 and [f["c"] for f in b[-1]["fx"]] == ["AudioEffectReverb"])
+call("open", ["res://hr.tscn"]); call("open", ["res://c.tscn"]); call("undo"); check("the buses do not undo from a scene opened again", call("bus_list")["buses"][-1]["n"] == "Music")
 import time
 call("open", ["res://hr.tscn"]); call("play", ["res://hr.tscn"]); time.sleep(2); pump(1)
 open(__import__("os").environ["HR_FILE"], "w").write("extends Node\nvar t := 0.0\nfunc value() -> int:\n\treturn 2\nfunc _process(d):\n\tt += d\n\tif t > 0.4:\n\t\tt = 0.0\n\t\tprint(\"VAL \", value())\n")

@@ -71,7 +71,8 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Library to pick from (tiles, names) | `ui::list_view`; `picture_tile` for a portrait tile with its whole name under it | same |
 | The user's own things in order: layers, tree, outliner | `ui::tree_list::Row` (eye, fold, picture, name, lock, marks, `column` for a quiet word such as the type) | same |
 | Small pictures of files, made in the background | `ui::thumbs`, being built (2.22) | the module's own cache, no new one |
-| Timeline: ruler, playhead, keys, play buttons | `ui::timeline`: `Timeline::show` for rows of keys; `View`, `Axis`, `ruler`, `playhead`, `key` for anything else drawn over time; `play_buttons`, `clip_fields`, `zoom_slider` for its bar (2.23) | same; Forge, Music and Studio still have their own until their tasks |
+| Timeline: ruler, playhead, keys, play buttons | `ui::timeline`: `Timeline::show` for rows of keys; `View`, `Axis`, `ruler`, `playhead`, `key` for anything else drawn over time; `play_buttons`, `clip_fields`, `zoom_slider` for its bar (2.23). A row can carry an icon the module draws and an eye (`Row::mark`, `Row::eye`), and `free` lets keys stand between frames | same (Forge's animation and cutscenes too); Music and Studio still have their own until their tasks |
+| Mixer row: name, volume, mute, solo, where it goes | `ui::mixer`: `row` with a `Strip`, answers with one `Change`; `mute_solo` for the two buttons alone | Forge's buses; Music uses `mute_solo`, its rows move with 8.9 |
 | Node graph | `ui::nodekit` (2.24) | same |
 | 2D canvas: pan, zoom, grid, rulers, checkerboard, zoom buttons in a bar | `ui::canvas2d` (`zoom_buttons`, on Rig and Ref; `zoom_row` with a field to type in, on Paint; Fonts and Mind still have their own) | same |
 | 3D view: camera, gizmo, picking | `gfx::gfx3d`, `gfx::scene3d` | same |
@@ -267,7 +268,7 @@ Ember/GD Godot parts: checks via the engine binary (`lint_worker`), debugging vi
 - Then the leftovers already in docs/status/tasks.md (Pose/Rooms input, shader preview, texgen cube pipelines).
 
 ### 2D and UI (into `ui`)
-- Timelines with their own time-to-x maths: `music/arrange.rs`, `forge/anim/*` (dope sheet, curve editor), `forge/core/cutscene_ed.rs`. They move onto `ui::timeline` (Rig, the 3D Animate mode and Cut are on it); the curve editor in `forge/anim/anim_ed.rs` becomes its graph mode.
+- Timelines with their own time-to-x maths: `music/arrange.rs`. It moves onto `ui::timeline` (Rig, the 3D Animate mode, Cut, and Forge's animation and cutscenes are on it).
 - Keyframe ops: `animate/clip.rs move_keys`, `rig2d/keyops.rs move_keys/scale_keys`, `rig2d/visib.rs move_xkeys`, `cut/model.rs`. One generic key track in `ui::timeline`.
 - Inspectors: `rig2d/inspector.rs`, `pose/panels.rs`, `scene3d/panels.rs`, `forge/inspect/*`, `cut`, `dialogue`: share the kit's property rows (Shared pieces, above).
 - Rest of the 2D list stays as in docs/status/tasks.md (Paint, Refboard, desk/mind onto `View2D`).

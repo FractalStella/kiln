@@ -6,7 +6,7 @@ pub(super) enum Rk {
     Cam2([f32; 3]),
     Inline(String),
     Overrides(String),
-    AnimStart(u8),
+    AnimStart(super::anim_panel::Start),
     TreeInfo,
     LinkInfo,
     TilePick,
@@ -94,7 +94,7 @@ pub(crate) struct PropItem {
 }
 
 impl PropItem {
-    /// Whether the inspector places this row as a changed one.
+    /// Whether "Only what you changed" lists this row.
     pub(super) fn listed(&self) -> bool {
         self.held_r.unwrap_or(self.r)
     }
@@ -116,7 +116,7 @@ pub(super) struct Pause {
 
 pub(crate) use crate::modules::scripting::NodeDrop;
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Bottom {
     Library,
     States,
@@ -182,6 +182,8 @@ pub(super) enum Act {
     PickLink(Option<(String, String)>),
     PathAdding(bool),
     ShowWiring,
+    /// Opens the Script section of a node and brings it into view.
+    ShowScript(String),
     /// Search and replace in the project's files, in Code.
     FindInFiles,
     /// Write the code that reaches a node in the script open in Code.
@@ -261,7 +263,6 @@ pub(crate) struct Xf {
     pub fname: String,
     pub ffps: f64,
     pub ainfo: Value,
-    pub new_bus: String,
     pub station: forge::Station,
     pub heat: forge::Heat,
     pub flow: Option<(Vec<forge::FlowNode>, Vec<forge::FlowEdge>, Instant)>,
@@ -321,7 +322,6 @@ impl Default for Xf {
             fname: "walk".into(),
             ffps: 8.0,
             ainfo: Value::Null,
-            new_bus: String::new(),
             station: forge::Station::Forge,
             heat: Default::default(),
             flow: None,

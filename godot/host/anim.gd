@@ -117,20 +117,31 @@ func _api_anim_track(a):
 		an.track_set_interpolation_type(index, int(a[4]))
 	elif action == "update":
 		an.value_track_set_update_mode(index, int(a[4]))
-	elif action == "up" and index > 0:
-		an.track_move_up(index)
-	elif action == "down" and index + 1 < an.get_track_count():
-		an.track_move_down(index)
+	elif action == "move":
+		var to := clampi(int(a[4]), 0, an.get_track_count() - 1)
+		# In Godot "up" is towards the end of the list.
+		while index > to:
+			an.track_move_down(index)
+			index -= 1
+		while index < to:
+			an.track_move_up(index)
+			index += 1
 	_record_anim(an, before)
 	return _ok()
 
+# Keys the tracks a[2] at one time; none of them when one cannot be keyed.
 func _api_anim_insert(a):
-	var existing := _anim_of(a)
-	var before: Animation = existing.duplicate(true) if existing != null else null
-	var reply = _anim_insert_raw(a)
-	if before != null and not (reply is Dictionary and reply.get("ok") == false):
-		_record_anim(existing, before)
-	return reply
+	var an := _anim_of(a)
+	if an == null:
+		return _err("No animation")
+	var before: Animation = an.duplicate(true)
+	for track in a[2]:
+		var reply = _anim_insert_raw([a[0], a[1], track, a[3], a[4]])
+		if reply is Dictionary and reply.get("ok") == false:
+			_anim_restore(an, before)
+			return reply
+	_record_anim(an, before)
+	return _ok()
 
 func _anim_insert_raw(a):
 	var an := _anim_of(a)
@@ -669,39 +680,60 @@ func _api_sm_move(a):
 	_record_call("states", sm, "set_node_position", [str(a[1]), before], "set_node_position", [str(a[1]), after])
 	return _ok()
 
-func _api_anim_key_move(a):
+# The keys a call names, [[track, key], ...], as track -> its key numbers, highest first: taking one out leaves the numbers of the ones still to come alone.
+func _anim_keys(an: Animation, list: Array) -> Dictionary:
+	var out := {}
+	for pair in list:
+		var track := int(pair[0])
+		var key := int(pair[1])
+		if track < 0 or track >= an.get_track_count() or key < 0 or key >= an.track_get_key_count(track):
+			continue
+		var keys: Array = out.get_or_add(track, [])
+		if not keys.has(key):
+			keys.append(key)
+	for track in out:
+		out[track].sort()
+		out[track].reverse()
+	return out
+
+# Moves keys by a[3] seconds, or puts copies of them there with a[4]. All are taken out first, so keys that move together never replace each other.
+func _api_anim_keys_move(a):
 	var an := _anim_of(a)
 	if an == null:
 		return _err("No animation")
-	var ti: int = int(a[2])
-	var ki: int = int(a[3])
-	var old_t: float = an.track_get_key_time(ti, ki)
-	var new_t: float = maxf(float(a[4]), 0.0)
-	an.track_set_key_time(ti, ki, new_t)
-	_record_call("keys", an, "track_set_key_time", [ti, ki, old_t], "track_set_key_time", [ti, ki, new_t])
+	var before: Animation = an.duplicate(true)
+	var picked := _anim_keys(an, a[2])
+	for track in picked:
+		var held := []
+		for key in picked[track]:
+			held.append([an.track_get_key_time(track, key), an.track_get_key_value(track, key), an.track_get_key_transition(track, key)])
+			if not bool(a[4]):
+				an.track_remove_key(track, key)
+		for key in held:
+			an.track_insert_key(track, maxf(key[0] + float(a[3]), 0.0), key[1], key[2])
+	_record_anim(an, before)
 	return _ok()
 
-func _api_anim_key_del(a):
+func _api_anim_keys_del(a):
 	var an := _anim_of(a)
 	if an == null:
 		return _err("No animation")
-	var ti: int = int(a[2])
-	var ki: int = int(a[3])
-	var t: float = an.track_get_key_time(ti, ki)
-	var v = an.track_get_key_value(ti, ki)
-	var tr: float = an.track_get_key_transition(ti, ki)
-	an.track_remove_key(ti, ki)
-	_record_call("keys", an, "track_insert_key", [ti, t, v, tr], "track_remove_key", [ti, ki])
+	var before: Animation = an.duplicate(true)
+	var picked := _anim_keys(an, a[2])
+	for track in picked:
+		for key in picked[track]:
+			an.track_remove_key(track, key)
+	_record_anim(an, before)
 	return _ok()
 
-func _api_anim_key_ease(a):
+func _api_anim_keys_ease(a):
 	var an := _anim_of(a)
 	if an == null:
 		return _err("No animation")
-	var ti: int = int(a[2])
-	var ki: int = int(a[3])
-	var old_tr: float = an.track_get_key_transition(ti, ki)
-	var new_tr: float = float(a[4])
-	an.track_set_key_transition(ti, ki, new_tr)
-	_record_call("keys", an, "track_set_key_transition", [ti, ki, old_tr], "track_set_key_transition", [ti, ki, new_tr])
+	var before: Animation = an.duplicate(true)
+	var picked := _anim_keys(an, a[2])
+	for track in picked:
+		for key in picked[track]:
+			an.track_set_key_transition(track, key, float(a[3]))
+	_record_anim(an, before)
 	return _ok()

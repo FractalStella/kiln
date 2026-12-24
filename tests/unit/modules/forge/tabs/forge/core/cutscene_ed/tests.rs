@@ -25,3 +25,17 @@ fn keys_stay_in_time_order_and_poses_name_their_bones() {
     pose[4] = [0.0, 30.0, 0.0];
     assert_eq!(pose_bones(&pose)["Head"], json!([0.0, 30.0, 0.0]));
 }
+
+#[test]
+fn a_dragged_key_keeps_its_selection_and_its_order() {
+    let mut editor = CutsceneEditor::default();
+    editor.data = json!({"length": 4.0, "tracks": [{"type": "line", "keys": [{"t": 1.0, "text": "a"}, {"t": 2.0, "text": "b"}]}]});
+    editor.did(Act::Grab { key: (0, 0), add: false });
+    editor.did(Act::Move(1.52));
+    editor.did(Act::Drop);
+    let keys = &editor.data["tracks"][0]["keys"];
+    assert_eq!((keys[0]["text"].as_str(), keys[1]["t"].as_f64()), (Some("b"), Some(2.5)));
+    assert_eq!((editor.selected, editor.track_sel), (Some((0, 1)), Some(0)));
+    editor.did(Act::Move(9.0));
+    assert_eq!(editor.data["tracks"][0]["keys"][1]["t"].as_f64(), Some(4.0), "not past the end");
+}

@@ -1,187 +1,33 @@
-use super::anim_ed::{TRACK_KINDS, snapped};
-use super::dope_sheet::{EASES, ease_curve, nice_step};
+//! The Animation tab: which animation shows, its bar, and what is around the timeline. The keys are in `anim_keys.rs`,
+//! the curves in `anim_curves.rs`, the fields of a key in `anim_fields.rs`.
+use super::anim_ed::TRACK_KINDS;
+use super::dope_sheet::{Clip, Draft, ending, from_root, kind};
 use super::*;
-use crate::ui::window;
-use eframe::egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
+use crate::theme::size;
+use crate::ui::{dialog, menu};
+use eframe::egui::{Rect, RichText, pos2, vec2};
 
-const LOOPS: [&str; 3] = ["Once", "Loop", "Ping-pong"];
-const PARTS: [Color32; 4] = [crate::theme::AXIS_X, crate::theme::AXIS_Y, crate::theme::AXIS_Z, crate::theme::TEXT_SECONDARY];
-const ROW: f32 = 25.0;
-const PAD: f32 = 14.0;
+/// The width from which the fields of a key have a place of their own beside the timeline.
+const FIELDS_FROM: f32 = 820.0;
+const FIELDS_W: f32 = size::DOCK_NARROW.default;
+/// The width of the fields in the menus that add an animation or a track.
+const MENU_W: f32 = 240.0;
+/// The length of a new animation, in seconds.
+const NEW_LENGTH: f32 = 1.0;
 
-#[derive(Clone, Copy, PartialEq)]
-pub(super) enum Mode {
-    Keys,
-    Curves,
-    States,
-    Frames,
-}
-
-pub(super) fn parts_of(text: &str) -> Option<(String, Vec<f32>)> {
-    let text = text.trim();
-    if let Ok(number) = text.parse::<f32>() {
-        return Some((String::new(), vec![number]));
-    }
-    let (head, rest) = text.split_once('(')?;
-    if !matches!(head, "Vector2" | "Vector3" | "Vector4" | "Vector2i" | "Vector3i" | "Color") {
-        return None;
-    }
-    let numbers: Option<Vec<f32>> = rest.strip_suffix(')')?.split(',').map(|part| part.trim().parse::<f32>().ok()).collect();
-    let numbers = numbers?;
-    if numbers.is_empty() || numbers.len() > 4 {
-        return None;
-    }
-    Some((head.to_string(), numbers))
-}
-
-pub(super) fn text_of(head: &str, numbers: &[f32]) -> String {
-    let show = |v: &f32| -> String {
-        let text = format!("{v:.4}");
-        let text = text.trim_end_matches('0').trim_end_matches('.');
-        if text.is_empty() || text == "-" || text == "-0" { "0".into() } else { text.to_string() }
-    };
-    if head.is_empty() {
-        return numbers.first().map(show).unwrap_or_default();
-    }
-    let whole = head.ends_with('i');
-    format!(
-        "{head}({})",
-        numbers.iter().map(|v| if whole { format!("{}", v.round() as i64) } else { show(v) }).collect::<Vec<_>>().join(", ")
-    )
-}
-
-fn part_name(head: &str, index: usize) -> &'static str {
-    if head.is_empty() {
-        return "Value";
-    }
-    if head == "Color" {
-        return ["R", "G", "B", "A"][index.min(3)];
-    }
-    ["X", "Y", "Z", "W"][index.min(3)]
-}
-
-pub(super) fn track_target(path: &str, kind: i64) -> (String, String) {
-    let (node, property) = match path.split_once(':') {
-        Some((node, property)) => (node.to_string(), property.to_string()),
-        None => (path.to_string(), String::new()),
-    };
-    let text = match kind {
-        5 => "call a method".to_string(),
-        7 => "play sound".to_string(),
-        8 => "play animation".to_string(),
-        1 => {
-            if property.is_empty() {
-                "position (3D)".to_string()
-            } else {
-                format!("{property} position")
-            }
-        }
-        2 => {
-            if property.is_empty() {
-                "rotation (3D)".to_string()
-            } else {
-                format!("{property} rotation")
-            }
-        }
-        3 => {
-            if property.is_empty() {
-                "size (3D)".to_string()
-            } else {
-                format!("{property} size")
-            }
-        }
-        6 => format!("{property} (bezier)"),
-        _ => property,
-    };
-    (node, text)
-}
-
-pub(super) fn from_root(player: &str, relative: &str) -> String {
-    let mut parts: Vec<&str> = player.split('/').filter(|p| !p.is_empty() && *p != ".").collect();
-    parts.pop();
-    for piece in relative.split('/') {
-        match piece {
-            "" | "." => {}
-            ".." => {
-                parts.pop();
-            }
-            other => parts.push(other),
-        }
-    }
-    if parts.is_empty() { ".".into() } else { parts.join("/") }
-}
-
-fn toggle_button(ui: &mut egui::Ui, on: &mut bool, text: &str, dot: Option<Color32>, tip: &str) {
-    let font = FontId::new(crate::theme::text::BODY, theme::semibold());
-    let lead = if dot.is_some() { 16.0 } else { 0.0 };
-    let width = ui.painter().layout_no_wrap(text.to_string(), font.clone(), theme::TEXT).size().x + 20.0 + lead;
-    let (rect, response) = ui.allocate_exact_size(vec2(width, 26.0), Sense::click());
-    let lit = *on;
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, text));
-    let painter = ui.painter();
-    crate::theme::look::tile(painter, rect, crate::theme::look::State::row(lit, response.hovered()), theme::DOCK);
-    if let Some(colour) = dot {
-        painter.circle_filled(pos2(rect.left() + 15.0, rect.center().y), if lit { 5.0 } else { 4.0 }, colour);
-    }
-    painter.text(
-        pos2(rect.left() + 10.0 + lead, rect.center().y),
-        Align2::LEFT_CENTER,
-        text,
-        font,
-        if lit { theme::TEXT } else { theme::TEXT_SECONDARY },
-    );
-    if response.on_hover_text(tip).clicked() {
-        *on = !lit;
-    }
-}
-
-fn diamond(painter: &egui::Painter, at: Pos2, colour: Color32, picked: bool) {
-    let size = if picked { 7.0 } else { 5.5 };
-    painter.add(egui::Shape::convex_polygon(
-        vec![at + vec2(0.0, -size), at + vec2(size, 0.0), at + vec2(0.0, size), at + vec2(-size, 0.0)],
-        if picked { theme::TEXT } else { colour },
-        Stroke::new(if picked { 1.8 } else { 1.0 }, if picked { theme::ACCENT } else { theme::BACKGROUND }),
-    ));
-}
-
-struct Key {
-    time: f32,
-    text: String,
-    ease: f32,
-}
-
-fn keys_of(track: &Value) -> Vec<Key> {
-    track["k"]
-        .as_array()
-        .map(|list| {
-            list.iter()
-                .enumerate()
-                .map(|(i, t)| Key {
-                    time: t.as_f64().unwrap_or(0.0) as f32,
-                    text: track["s"][i]
-                        .as_str()
-                        .map(String::from)
-                        .or_else(|| track["kv"][i].as_f64().map(|v| v.to_string()))
-                        .unwrap_or_default(),
-                    ease: track["kt"][i].as_f64().unwrap_or(1.0) as f32,
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-#[derive(Default)]
-struct Edits {
-    moved: Option<(usize, usize, f32)>,
-    deleted: Option<(usize, usize)>,
-    eased: Option<(usize, usize, f32)>,
-    valued: Option<(usize, usize, String)>,
-    duplicated: Option<(usize, f32, String)>,
-    seek: Option<f32>,
+/// How a first animation is started.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Start {
+    Empty,
+    /// With Auto-key on, to pose nodes at once.
+    Record,
+    /// An animated sprite, whose frames are cut from a sheet.
+    Sprite,
 }
 
 impl Engine {
-    fn node_info(&self, path: &str) -> Option<(String, String)> {
+    /// The name and class of the node at a scene path.
+    pub(super) fn node_info(&self, path: &str) -> Option<(String, String)> {
         let scene = self.scene.as_ref()?;
         let node = find(&scene.tree, path)?;
         Some((node["n"].as_str().unwrap_or(path).to_string(), node["c"].as_str().unwrap_or("").to_string()))
@@ -209,1255 +55,279 @@ impl Engine {
     pub(super) fn anim_sync(&mut self, acts: &mut Vec<Act>) {
         let Some(player) = self.animator_in_view() else { return };
         if self.anim_for != player {
-            self.anim_for = player.clone();
-            self.anim_time = 0.0;
-            self.anim_play = false;
-            self.xf.x.anim_stale = false;
+            self.anim_for = player;
             self.anims = Value::Null;
-            self.xf.x.dope.sel = None;
-            self.xf.x.dope.track = 0;
-            acts.push(Act::Call("anims", json!([player]), Rk::Anims));
-        } else if self.xf.x.anim_stale {
-            self.xf.x.anim_stale = false;
-            acts.push(Act::Call("anims", json!([player]), Rk::Anims));
+            self.anim_restart();
+            self.xf.x.anim_stale = true;
         }
-        let names: Vec<String> =
-            self.anims.as_array().map(|a| a.iter().filter_map(|x| x["n"].as_str().map(String::from)).collect()).unwrap_or_default();
-        if !names.contains(&self.anim_cur) {
-            if let Some(first) = names.iter().find(|n| *n != "RESET").or(names.first()) {
-                self.anim_cur = first.clone();
-                self.anim_time = 0.0;
-            }
+        if std::mem::take(&mut self.xf.x.anim_stale) {
+            self.anim_reload(acts);
+        }
+        let names: Vec<&str> = self.anims.as_array().into_iter().flatten().filter_map(|x| x["n"].as_str()).collect();
+        if !self.xf.x.dope.awaited
+            && !names.contains(&self.anim_cur.as_str())
+            && let Some(first) = names.iter().find(|n| **n != "RESET").or(names.first()).map(|n| n.to_string())
+        {
+            self.anim_pick(&first);
         }
     }
 
-    fn anim_mode(&self) -> Mode {
-        match self.anim_page() {
-            Bottom::States => Mode::States,
-            Bottom::Frames => Mode::Frames,
-            _ => {
-                if self.xf.x.dope.curves {
-                    Mode::Curves
-                } else {
-                    Mode::Keys
-                }
-            }
-        }
+    /// Back to the start, with nothing selected.
+    fn anim_restart(&mut self) {
+        self.anim_time = 0.0;
+        self.anim_play = false;
+        self.xf.x.dope.let_go();
     }
 
-    pub(super) fn anim_modes(&mut self, ui: &mut egui::Ui) {
-        let mut mode = self.anim_mode();
-        if theme::segmented(
-            ui,
-            &mut mode,
-            &[
-                (Mode::Keys, "Keys", "Keys on a timeline"),
-                (Mode::Curves, "Curves", "The picked track as a curve you can drag"),
-                (Mode::States, "States", "The states of an AnimationTree"),
-                (Mode::Frames, "Sprite frames", "Frame animations from a sprite sheet"),
-            ],
-        ) {
-            match mode {
-                Mode::Keys => {
-                    self.set_page(Bottom::Anim);
-                    self.xf.x.dope.curves = false;
-                }
-                Mode::Curves => {
-                    self.set_page(Bottom::Anim);
-                    self.xf.x.dope.curves = true;
-                }
-                Mode::States => self.set_page(Bottom::States),
-                Mode::Frames => self.set_page(Bottom::Frames),
-            }
-        }
-    }
-
-    pub(super) fn anim_modes_short(&mut self, ui: &mut egui::Ui) {
-        let current = match self.anim_mode() {
-            Mode::Keys => "Keys",
-            Mode::Curves => "Curves",
-            Mode::States => "States",
-            Mode::Frames => "Frames",
-        };
-        crate::theme::kit::menu_button(ui, format!("{current}  ▾"), |ui| {
-            for (label, bottom, curves) in [
-                ("Keys", Bottom::Anim, false),
-                ("Curves", Bottom::Anim, true),
-                ("States", Bottom::States, false),
-                ("Sprite frames", Bottom::Frames, false),
-            ] {
-                if crate::ui::menu::choice(
-                    ui,
-                    self.anim_page() == bottom && (bottom != Bottom::Anim || self.xf.x.dope.curves == curves),
-                    label,
-                )
-                .clicked()
-                {
-                    self.set_page(bottom);
-                    if bottom == Bottom::Anim {
-                        self.xf.x.dope.curves = curves;
-                    }
-                    ui.close();
-                }
-            }
-        })
-        .response
-        .on_hover_text("Keys, curves, states or sprite frames");
+    pub(super) fn anim_pick(&mut self, name: &str) {
+        self.anim_cur = name.to_string();
+        self.anim_restart();
     }
 
     fn easy_start(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        let Some((name, class)) = self.node_info(if self.sel.is_empty() { "." } else { &self.sel }) else {
-            crate::theme::empty_note(ui, "dope", "No scene open", "Open a scene, then pick the node you want to animate.");
+        let target = if self.sel.is_empty() { ".".to_string() } else { self.sel.clone() };
+        let Some((name, class)) = self.node_info(&target) else {
+            theme::empty_note(ui, "dope", "No scene open", "Open a scene, then pick the node you want to animate.");
             return;
         };
-        let target: String = if self.sel.is_empty() { ".".into() } else { self.sel.clone() };
         let player = if self.anim_for.is_empty() { None } else { self.animator_in_view() };
-        let mut pick: Option<u8> = None;
-        egui::ScrollArea::vertical().id_salt("anim_start").auto_shrink([false, false]).show(ui, |ui| {
-            ui.add_space(14.0);
-            ui.vertical_centered(|ui| {
-                let heading = if player.is_some() {
-                    "No animations here yet".to_string()
-                } else {
-                    crate::util::text::pl(format!("{name} has no animation(s) yet"))
-                };
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(heading).font(FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::TEXT),
-                    )
-                    .wrap(),
-                );
-            });
-            ui.add_space(12.0);
-            let cards: [(u8, &str, &str, Color32); 3] = [
-                (2, "pixels", "From a sprite sheet", theme::INFO),
-                (1, "move", "Record movement", theme::ACCENT),
-                (0, "dope", "Empty animation", theme::DECORATION),
-            ];
-            let columns = if ui.available_width() >= 540.0 { 3.0 } else { 1.0 };
-            let width = if columns > 1.0 { 190.0 } else { ui.available_width().min(260.0) };
-            let total = width * columns + 10.0 * (columns - 1.0);
-            let left = ((ui.available_width() - total) * 0.5).max(0.0);
-            let height = if columns > 1.0 { 82.0 } else { 44.0 };
-            let rows = (3.0 / columns) as usize;
-            let (area, _) =
-                ui.allocate_exact_size(vec2(ui.available_width(), rows as f32 * height + (rows as f32 - 1.0) * 8.0), Sense::hover());
-            for (index, (kind, icon, title, colour)) in cards.iter().enumerate() {
-                let column = index % columns as usize;
-                let row = index / columns as usize;
-                let rect = Rect::from_min_size(
-                    area.min + vec2(left + column as f32 * (width + 10.0), row as f32 * (height + 8.0)),
-                    vec2(width, height),
-                );
-                let response = ui.interact(rect, ui.scope_id().with(("anim_card", index)), Sense::click());
-                response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, *title));
-                let painter = ui.painter();
-                painter.rect(
-                    rect,
-                    8.0,
-                    if response.hovered() { theme::CONTROL } else { theme::DOCK },
-                    Stroke::new(1.0, if response.hovered() { theme::SELECTED_EDGE } else { theme::SEPARATOR }),
-                    StrokeKind::Inside,
-                );
-                let top = if columns > 1.0 {
-                    theme::glyph(painter, icon, pos2(rect.center().x, rect.top() + 24.0), *colour);
-                    rect.top() + 56.0
-                } else {
-                    rect.center().y
-                };
-                theme::text_fit(
-                    painter,
-                    pos2(rect.center().x, top),
-                    Align2::CENTER_CENTER,
-                    title,
-                    FontId::new(crate::theme::text::BODY, theme::semibold()),
-                    theme::TEXT,
-                    rect.width() - 16.0,
-                    false,
-                );
-                if response.clicked() {
-                    pick = Some(*kind);
-                }
-            }
-        });
-        let Some(kind) = pick else { return };
-        if kind == 2 {
-            if class == "AnimatedSprite2D" {
-                self.set_page(Bottom::Frames);
-            } else {
-                acts.push(Act::Call("add", json!([target, "AnimatedSprite2D", "Frames"]), Rk::AnimStart(2)));
-            }
+        let title = if player.is_some() { "No animations here yet".to_string() } else { format!("{name} has no animations yet") };
+        let ways = [("From a sprite sheet", Start::Sprite), ("Record movement", Start::Record), ("Empty animation", Start::Empty)];
+        let rect = ui.available_rect_before_wrap();
+        let Some((_, start)) = theme::empty_part(ui, rect, &title, "", &ways.map(|way| way.0)).map(|picked| ways[picked]) else {
             return;
-        }
-        match player {
-            Some(player) => self.anim_begin(acts, &player, kind),
-            None => acts.push(Act::Call("add", json!([target, "AnimationPlayer", "Moves"]), Rk::AnimStart(kind))),
+        };
+        match (start, player) {
+            (Start::Sprite, _) if class == "AnimatedSprite2D" => self.open_tool(Bottom::Frames),
+            (Start::Sprite, _) => acts.push(Act::Call("add", json!([target, "AnimatedSprite2D", "Frames"]), Rk::AnimStart(start))),
+            (_, Some(player)) => self.anim_begin(acts, &player, start),
+            (_, None) => acts.push(Act::Call("add", json!([target, "AnimationPlayer", "Moves"]), Rk::AnimStart(start))),
         }
     }
 
-    fn anim_begin(&mut self, acts: &mut Vec<Act>, player: &str, kind: u8) {
-        let name = if kind == 1 { "move" } else { "new_animation" };
+    fn anim_begin(&mut self, acts: &mut Vec<Act>, player: &str, start: Start) {
         self.anim_for = player.to_string();
-        self.anim_cur = name.to_string();
-        self.anim_time = 0.0;
-        self.xf.x.dope.record = kind == 1;
+        self.xf.x.dope.record = start == Start::Record;
         self.xf.x.dope.curves = false;
         self.open_tool(Bottom::Anim);
-        acts.push(Act::Call("anim_new", json!([player, name, 1.0]), Rk::Quiet));
-        acts.push(Act::Call("anims", json!([player]), Rk::Anims));
+        self.anim_new(acts, if start == Start::Record { "move" } else { "new_animation" });
     }
 
-    pub(super) fn anim_started(&mut self, kind: u8, created: String) {
+    fn anim_new(&mut self, acts: &mut Vec<Act>, name: &str) {
+        self.anim_pick(name);
+        self.xf.x.dope.awaited = true;
+        acts.push(Act::Call("anim_new", json!([self.anim_for, name, NEW_LENGTH]), Rk::Quiet));
+        self.anim_reload(acts);
+    }
+
+    /// The node a first animation needs was made, at `created`.
+    pub(super) fn anim_started(&mut self, start: Start, created: String) {
         self.need_refresh = true;
-        if kind == 2 {
+        if start == Start::Sprite {
             self.select(created);
             self.open_tool(Bottom::Frames);
             return;
         }
-        self.xf.x.anim_wait = Some((created, kind));
+        self.xf.x.anim_wait = Some((created, start));
     }
 
     pub(super) fn anim_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        if let Some((player, kind)) = self.xf.x.anim_wait.clone() {
-            if self.node_info(&player).is_some() {
-                self.xf.x.anim_wait = None;
-                self.anim_begin(acts, &player, kind);
-            }
+        if let Some((player, _)) = &self.xf.x.anim_wait
+            && self.node_info(player).is_some()
+            && let Some((player, start)) = self.xf.x.anim_wait.take()
+        {
+            self.anim_begin(acts, &player, start);
         }
-        let player = self.animator_in_view();
-        let list: Vec<Value> =
-            if player.as_deref() == Some(self.anim_for.as_str()) { self.anims.as_array().cloned().unwrap_or_default() } else { vec![] };
-        if player.as_deref() == Some(self.anim_for.as_str()) && self.anims.is_null() {
+        let shown = self.animator_in_view().is_some_and(|player| player == self.anim_for);
+        if shown && (self.anims.is_null() || self.xf.x.dope.awaited) {
             ui.horizontal_wrapped(|ui| {
                 ui.spinner();
                 ui.label(RichText::new("Reading animations…").color(theme::TEXT_SECONDARY));
             });
             return;
         }
-        let Some(player) = player.filter(|_| !list.is_empty()) else {
+        let Some(clip) = self.anim_clip().filter(|_| shown) else {
             self.easy_start(ui, acts);
             return;
         };
-        let name = self.anim_cur.clone();
-        let animation: Option<Value> = list.iter().find(|a| a["n"].as_str() == Some(&name)).cloned();
-        let length = animation.as_ref().and_then(|a| a["len"].as_f64()).unwrap_or(1.0) as f32;
-        let tracks: Vec<Value> = animation.as_ref().and_then(|a| a["tracks"].as_array().cloned()).unwrap_or_default();
-        self.anim_toolbar(ui, acts, &player, &list, animation.as_ref(), &tracks, length);
-        ui.add_space(4.0);
+        let beside = ui.available_width() >= FIELDS_FROM;
+        self.anim_bar(ui, &clip, !beside, acts);
         let area = ui.available_rect_before_wrap();
-        ui.allocate_rect(area, Sense::hover());
-        let picked = self.xf.x.dope.sel.is_some();
-        let key_width = if picked && area.width() >= 880.0 {
-            224.0
-        } else if picked && area.width() >= 520.0 {
-            190.0
-        } else {
-            0.0
-        };
-        let list_width = if area.width() >= 640.0 && !(picked && area.width() < 880.0) { 164.0 } else { 0.0 };
-        let mut edits = Edits::default();
-        if list_width > 0.0 {
-            let rect = Rect::from_min_size(area.min, vec2(list_width, area.height()));
-            ui.painter().rect_filled(rect, 5.0, theme::BACKGROUND);
-            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).id_salt("anim_list"));
-            child.set_clip_rect(rect.intersect(ui.clip_rect()));
-            self.anim_list(&mut child, acts, &player, &list);
+        let keys = area.with_max_x(area.right() - if beside { FIELDS_W + size::SPLIT } else { 0.0 });
+        ui.scope_builder(egui::UiBuilder::new().max_rect(keys).id_salt("anim_keys"), |ui| self.anim_keys(ui, &clip, acts));
+        if beside {
+            let fields = Rect::from_min_max(pos2(keys.right() + size::SPLIT, area.top()), area.max).shrink2(vec2(size::INSET, 0.0));
+            let mut side = ui.new_child(egui::UiBuilder::new().max_rect(fields).id_salt("anim_fields"));
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(&mut side, |ui| self.key_fields(ui, &clip, acts));
         }
-        let centre = Rect::from_min_max(
-            pos2(area.left() + list_width + if list_width > 0.0 { 6.0 } else { 0.0 }, area.top()),
-            pos2(area.right() - key_width - if key_width > 0.0 { 6.0 } else { 0.0 }, area.bottom()),
-        );
-        let mut middle = ui.new_child(egui::UiBuilder::new().max_rect(centre).id_salt("anim_tracks"));
-        middle.set_clip_rect(centre.intersect(ui.clip_rect()));
-        self.anim_tracks(&mut middle, acts, &player, &name, &tracks, length, &mut edits);
-        if key_width > 0.0 {
-            let rect = Rect::from_min_max(pos2(area.right() - key_width, area.top()), area.max);
-            ui.painter().rect_filled(rect, 5.0, theme::BACKGROUND);
-            let inner = rect.shrink2(vec2(10.0, 6.0));
-            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).id_salt("anim_key_side"));
-            child.set_clip_rect(rect.intersect(ui.clip_rect()));
-            self.picked_key(&mut child, &name, &tracks, length, &mut edits);
-        } else if picked && area.width() < 520.0 {
-            let mut open = true;
-            window::Window::new("Picked key")
-                .id(egui::Id::unique("anim_key_float"))
-                .open(&mut open)
-                .default_width(230.0)
-                .default_pos(pos2(area.right() - 250.0, area.top() - 80.0))
-                .show(ui.ctx(), |ui| self.picked_key(ui, &name, &tracks, length, &mut edits));
-            if !open {
-                self.xf.x.dope.sel = None;
-            }
-        }
-        let typing = ui.ctx().egui_wants_keyboard_input();
-        let over = ui.rect_contains_pointer(area);
+        let over = ui.rect_contains_pointer(area) && !self.xf.x.dope.picked.is_empty();
         // Shortcuts run before panels are drawn, so the panel claims Delete here and the keymap honours it on the next frame.
-        self.xf.x.dope.owns_delete = over && picked;
-        if !typing && over && ui.input(|i| i.key_pressed(egui::Key::Delete)) {
-            if let Some(picked) = self.xf.x.dope.sel {
-                edits.deleted = Some(picked);
-            }
+        self.xf.x.dope.owns_delete = over;
+        if over && !ui.ctx().egui_wants_keyboard_input() && ui.input(|i| i.key_pressed(egui::Key::Delete)) {
+            self.delete_keys(&clip, acts);
         }
-        self.apply_edits(acts, &player, &name, animation.as_ref(), edits);
-        let step = animation.as_ref().and_then(|a| a["step"].as_f64()).unwrap_or(0.1);
-        self.anim_extras(ui.ctx(), acts, &player, &name, step);
+        self.ask_key_value(ui.ctx(), &clip, acts);
+        self.ask_anim_name(ui.ctx(), acts);
+        self.anim_extras(ui.ctx(), acts, &clip);
     }
 
-    fn apply_edits(&mut self, acts: &mut Vec<Act>, player: &str, name: &str, animation: Option<&Value>, edits: Edits) {
-        let grid = animation.and_then(|a| a["step"].as_f64()).unwrap_or(0.1) as f32;
-        let snapping = self.xf.x.anim.snap;
-        let refresh = edits.moved.is_some()
-            || edits.deleted.is_some()
-            || edits.eased.is_some()
-            || edits.valued.is_some()
-            || edits.duplicated.is_some();
-        if let Some((track, key, time)) = edits.moved {
-            acts.push(Act::Call("anim_key_move", json!([player, name, track, key, snapped(time, grid, snapping)]), Rk::Quiet));
-            self.xf.x.dope.sel = None;
+    /// The clip's length, speed and end, with what is being changed.
+    pub(super) fn anim_draft(&self, clip: &Clip) -> Draft {
+        self.xf.x.dope.draft.unwrap_or(Draft { length: clip.length, fps: clip.fps, ending: clip.ending, sent: false })
+    }
+
+    /// Sends a finished change of the length, the speed or the end.
+    pub(super) fn send_draft(&mut self, clip: &Clip, acts: &mut Vec<Act>) {
+        let draft = self.anim_draft(clip);
+        let mut sent = false;
+        if (draft.length - clip.length).abs() > 1e-4 {
+            acts.push(Act::Call("anim_len", json!([self.anim_for, clip.name, draft.length]), Rk::Quiet));
+            sent = true;
         }
-        if let Some((track, key, value)) = edits.eased {
-            acts.push(Act::Call("anim_key_ease", json!([player, name, track, key, value]), Rk::Quiet));
+        if (draft.fps - clip.fps).abs() > 1e-2 {
+            self.anim_setting(clip, "step", json!(1.0 / draft.fps), acts);
+            sent = true;
         }
-        if let Some((track, key, text)) = edits.valued {
-            acts.push(Act::Call("anim_key_value", json!([player, name, track, key, text]), Rk::Toast));
+        if draft.ending != clip.ending {
+            self.anim_setting(clip, "loop", json!(draft.ending), acts);
+            sent = true;
         }
-        if let Some((track, time, text)) = edits.duplicated {
-            acts.push(Act::Call("anim_insert", json!([player, name, track, time, text]), Rk::Toast));
-        }
-        if let Some((track, key)) = edits.deleted {
-            acts.push(Act::Call("anim_key_del", json!([player, name, track, key]), Rk::Quiet));
-            self.xf.x.dope.sel = None;
-        }
-        if refresh {
-            self.xf.x.dope.edit = None;
-            acts.push(Act::Call("anims", json!([player]), Rk::Anims));
-        }
-        if let Some(time) = edits.seek {
-            let time = snapped(time, grid, snapping);
-            self.anim_time = time;
-            self.anim_play = false;
-            acts.push(Act::Call("anim_seek", json!([player, name, time]), Rk::Quiet));
+        self.xf.x.dope.draft = sent.then_some(Draft { sent, ..draft });
+        if sent {
+            self.anim_reload(acts);
         }
     }
 
-    fn anim_create(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, player: &str) {
-        ui.set_min_width(200.0);
-        let field = ui.add(crate::theme::kit::TextEdit::singleline(&mut self.xf.x.dope.new_name).hint_text("Name, like walk"));
+    fn anim_setting(&self, clip: &Clip, setting: &str, value: Value, acts: &mut Vec<Act>) {
+        acts.push(Act::Call("anim_settings", json!([self.anim_for, clip.name, setting, value]), Rk::Quiet));
+    }
+
+    /// The menu of the + beside the animations.
+    pub(super) fn anim_create(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        ui.set_min_width(MENU_W);
+        let field = ui.add(theme::kit::TextEdit::singleline(&mut self.xf.x.dope.new_name).hint_text("Name, like walk"));
         let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if (crate::theme::btn(ui, "Create animation").clicked() || entered) && !self.xf.x.dope.new_name.trim().is_empty() {
-            let name = std::mem::take(&mut self.xf.x.dope.new_name).trim().to_string();
-            self.anim_cur = name.clone();
-            self.anim_time = 0.0;
-            self.xf.x.dope.sel = None;
-            acts.push(Act::Call("anim_new", json!([player, name, 1.0]), Rk::Quiet));
-            acts.push(Act::Call("anims", json!([player]), Rk::Anims));
+        if (theme::btn(ui, "Create animation").clicked() || entered) && !self.xf.x.dope.new_name.trim().is_empty() {
+            let name = std::mem::take(&mut self.xf.x.dope.new_name);
+            self.anim_new(acts, name.trim());
             ui.close();
         }
     }
 
-    fn anim_pick(&mut self, name: &str) {
-        self.anim_cur = name.to_string();
-        self.anim_time = 0.0;
-        self.anim_play = false;
-        self.xf.x.dope.sel = None;
-        self.xf.x.dope.track = 0;
-    }
-
-    fn anim_toolbar(
-        &mut self,
-        ui: &mut egui::Ui,
-        acts: &mut Vec<Act>,
-        player: &str,
-        list: &[Value],
-        animation: Option<&Value>,
-        tracks: &[Value],
-        length: f32,
-    ) {
-        let name = self.anim_cur.clone();
-        let loop_mode = animation.and_then(|a| a["loop_mode"].as_u64()).unwrap_or(0) as usize;
-        let step = animation.and_then(|a| a["step"].as_f64()).unwrap_or(0.1);
-        let mut times: Vec<f32> = tracks.iter().flat_map(|t| keys_of(t).into_iter().map(|k| k.time)).collect();
-        times.sort_by(f32::total_cmp);
-        let mut seek: Option<f32> = None;
-        let tight = ui.available_width() < 880.0;
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = vec2(if tight { 3.0 } else { 5.0 }, 5.0);
-            crate::theme::kit::ComboBox::from_id_salt("eng_anim")
-                .width(if tight { 74.0 } else { 120.0 })
-                .truncate()
-                .selected_text(name.as_str())
-                .show_ui(ui, |ui| {
-                    for item in list.iter().filter_map(|a| a["n"].as_str()) {
-                        if crate::theme::kit::selectable_label(ui, item == name, item).clicked() {
-                            self.anim_pick(item);
-                        }
-                    }
-                });
-            crate::theme::kit::menu_button(ui, "+ New", |ui| self.anim_create(ui, acts, player)).response.on_hover_text("A new animation");
-            crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "More: looping, plays on start, snapping, libraries")).show(|ui| {
-                ui.label(RichText::new("When it ends").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
-                for (index, label) in LOOPS.iter().enumerate() {
-                    if crate::ui::menu::choice(ui, loop_mode == index, &label).clicked() {
-                        acts.push(Act::Call("anim_settings", json!([player, name, "loop", index]), Rk::Quiet));
-                        acts.push(Act::Call("anims", json!([player]), Rk::Anims));
-                        ui.close();
-                    }
-                }
-                ui.separator();
-                let mut starts = self.xf.x.anim.autoplay == name;
-                if crate::ui::menu::check(ui, &mut starts, "Plays on start").changed() {
-                    acts.push(Act::Call(
-                        "anim_settings",
-                        json!([player, name, "autoplay", if starts { name.as_str() } else { "" }]),
-                        Rk::Quiet,
-                    ));
-                    acts.push(Act::Call("anims", json!([player]), Rk::Anims));
-                }
-                ui.horizontal(|ui| {
-                    ui.label("Snap step");
-                    let mut wanted = step;
-                    let drag = ui.add(crate::theme::kit::DragValue::new(&mut wanted).range(0.001..=10.0).speed(0.005).suffix(" s"));
-                    if (drag.drag_stopped() || drag.lost_focus()) && (wanted - step).abs() > 1e-6 {
-                        acts.push(Act::Call("anim_settings", json!([player, name, "step", wanted]), Rk::Quiet));
-                        acts.push(Act::Call("anims", json!([player]), Rk::Anims));
-                    }
-                });
-                ui.horizontal(|ui| {
-                    ui.label("Onion frames");
-                    if self.xf.x.anim.onion_count < 1 {
-                        self.xf.x.anim.onion_count = 2;
-                    }
-                    ui.add(crate::theme::kit::DragValue::new(&mut self.xf.x.anim.onion_count).range(1..=4));
-                });
-                crate::ui::menu::sub(ui, "move", "Root motion", |ui| {
-                    let root = self.xf.x.anim.root_motion.clone();
-                    for (value, label) in std::iter::once((String::new(), "Off".to_string()))
-                        .chain(tracks.iter().filter_map(|t| t["p"].as_str().map(|p| (p.to_string(), p.to_string()))))
-                    {
-                        if crate::ui::menu::choice(ui, root == value, &label).clicked() {
-                            acts.push(Act::Call("anim_settings", json!([player, name, "root_motion", value]), Rk::Quiet));
-                            acts.push(Act::Call("anims", json!([player]), Rk::Anims));
-                            ui.close();
-                        }
-                    }
-                });
-                if crate::ui::menu::item(ui, "library", "Libraries…").clicked() {
-                    self.xf.x.anim.libraries_open = true;
+    /// What can be done to the animation shown. `roomy`: onion skin and snapping are in the bar, not here.
+    pub(super) fn anim_menu(&mut self, ui: &mut egui::Ui, clip: &Clip, roomy: bool, acts: &mut Vec<Act>) {
+        let (library, short) = clip.name.split_once('/').unwrap_or(("", &clip.name));
+        if menu::item(ui, "rename", "Rename…").clicked() {
+            self.xf.x.dope.renaming = Some((clip.name.clone(), short.to_string()));
+            ui.close();
+        }
+        for (label, action) in [("Make a copy", "duplicate"), ("Delete", "delete")] {
+            if menu::item(ui, action, label).clicked() {
+                acts.push(Act::Call("anim_library", json!([self.anim_for, action, library, short, ""]), Rk::Toast));
+                self.xf.x.dope.let_go();
+                self.anim_reload(acts);
+                ui.close();
+            }
+        }
+        ui.separator();
+        let mut starts = self.xf.x.anim.autoplay == clip.name;
+        if menu::check(ui, &mut starts, "Plays on start").changed() {
+            self.anim_setting(clip, "autoplay", json!(if starts { clip.name.as_str() } else { "" }), acts);
+            self.anim_reload(acts);
+        }
+        let mut both_ways = clip.ending == ending::PING_PONG;
+        if menu::check(ui, &mut both_ways, "Loops there and back").on_hover_text("Plays backwards after the end, then again").changed() {
+            self.anim_setting(clip, "loop", json!(if both_ways { ending::PING_PONG } else { ending::LOOP }), acts);
+            self.anim_reload(acts);
+        }
+        menu::sub(ui, "move", "Root motion", |ui| {
+            let root = self.xf.x.anim.root_motion.clone();
+            let tracks = clip.tracks.iter().filter(|track| !track.asks()).map(|track| (track.path.as_str(), track.path.as_str()));
+            for (value, label) in std::iter::once(("", "Off")).chain(tracks) {
+                if menu::choice(ui, root == value, label).clicked() {
+                    self.anim_setting(clip, "root_motion", json!(value), acts);
+                    self.anim_reload(acts);
                     ui.close();
                 }
-                ui.separator();
-            });
-            ui.add_space(4.0);
-            if theme::icon_btn(ui, "key_before", "Jump to the key before").clicked() {
-                seek = Some(times.iter().rev().find(|t| **t < self.anim_time - 0.001).copied().unwrap_or(0.0));
             }
-            let (icon, word) = if self.anim_play { ("pause", "Pause") } else { ("play", "Play") };
-            if theme::tool_button(ui, icon, self.anim_play, word, "", "Play or pause here in the editor").clicked() {
-                self.anim_play = !self.anim_play;
-            }
-            if theme::icon_btn(ui, "stop", "Stop and go to the start").clicked() {
-                seek = Some(0.0);
-            }
-            if theme::icon_btn(ui, "key_after", "Jump to the next key").clicked() {
-                seek = Some(times.iter().find(|t| **t > self.anim_time + 0.001).copied().unwrap_or(length));
-            }
-            if theme::tool_button(
-                ui,
-                "loop",
-                loop_mode > 0,
-                "Loop",
-                "",
-                &format!("When it ends: {}. Click to change", LOOPS[loop_mode.min(2)]),
-            )
-            .clicked()
-            {
-                acts.push(Act::Call("anim_settings", json!([player, name, "loop", (loop_mode + 1) % 3]), Rk::Quiet));
-                acts.push(Act::Call("anims", json!([player]), Rk::Anims));
-            }
-            ui.add_space(4.0);
-            ui.label(RichText::new(format!("{:.2} /", self.anim_time)).monospace().size(crate::theme::text::BODY).color(theme::TEXT));
-            let mut wanted = length;
-            let drag = ui
-                .add(crate::theme::kit::DragValue::new(&mut wanted).speed(0.05).range(0.05..=600.0).max_decimals(2).suffix(" s"))
-                .on_hover_text("How long the animation is");
-            if (drag.drag_stopped() || drag.lost_focus()) && (wanted - length).abs() > 1e-4 {
-                acts.push(Act::Call("anim_len", json!([player, name, wanted]), Rk::Quiet));
-                acts.push(Act::Call("anims", json!([player]), Rk::Anims));
-            }
-            ui.add_space(8.0);
-            toggle_button(
-                ui,
-                &mut self.xf.x.dope.record,
-                if tight { "Rec" } else { "Record keys" },
-                Some(theme::DANGER),
-                "While on, moving, turning or scaling a node in the view keys it at the playhead",
-            );
-            toggle_button(
-                ui,
-                &mut self.xf.x.anim.onion,
-                if tight { "Onion" } else { "Onion skin" },
-                None,
-                "Faint pictures of the frames before (red) and after (blue)",
-            );
-            toggle_button(
-                ui,
-                &mut self.xf.x.anim.snap,
-                &if tight { "Snap".to_string() } else { format!("Snap {}", text_of("", &[(step as f32 * 1000.0).round() / 1000.0])) },
-                None,
-                "Keys and the playhead stick to this step",
-            );
         });
-        if let Some(time) = seek {
-            self.anim_time = time;
-            self.anim_play = false;
-            acts.push(Act::Call("anim_seek", json!([player, name, time]), Rk::Quiet));
+        if menu::item(ui, "library", "Libraries…").clicked() {
+            self.xf.x.anim.libraries_open = true;
+            ui.close();
         }
-    }
-
-    fn anim_list(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, player: &str, list: &[Value]) {
-        egui::ScrollArea::vertical().id_salt("anim_list_scroll").auto_shrink([false, false]).show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 1.0;
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                ui.add_space(10.0);
-                ui.label(
-                    RichText::new("Animations").font(FontId::new(crate::theme::text::SMALL, theme::semibold())).color(theme::TEXT_MUTED),
-                );
-            });
-            for item in list {
-                let full = item["n"].as_str().unwrap_or("").to_string();
-                let length = item["len"].as_f64().unwrap_or(0.0);
-                let on = full == self.anim_cur;
-                let auto = self.xf.x.anim.autoplay == full;
-                let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
-                response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, format!("Animation {full}")));
-                let painter = ui.painter();
-                crate::theme::look::row(painter, rect, crate::theme::look::State::row(on, response.hovered()));
-                let used = painter.text(
-                    pos2(rect.right() - 8.0, rect.center().y),
-                    Align2::RIGHT_CENTER,
-                    format!("{} s", text_of("", &[length as f32])),
-                    FontId::proportional(crate::theme::text::SMALL),
-                    theme::TEXT_MUTED,
-                );
-                let mut right = used.left() - 6.0;
-                if auto {
-                    let tag = Rect::from_min_max(pos2(right - 34.0, rect.center().y - 7.5), pos2(right, rect.center().y + 7.5));
-                    painter.rect_stroke(tag, 7.5, Stroke::new(1.0, theme::SELECTED_EDGE), StrokeKind::Inside);
-                    painter.text(
-                        tag.center(),
-                        Align2::CENTER_CENTER,
-                        "auto",
-                        FontId::proportional(crate::theme::text::SMALL),
-                        theme::ACCENT,
-                    );
-                    right = tag.left() - 6.0;
-                }
-                theme::text_fit(
-                    painter,
-                    pos2(rect.left() + 12.0, rect.center().y),
-                    Align2::LEFT_CENTER,
-                    &full,
-                    FontId::proportional(crate::theme::text::BODY),
-                    if on { theme::TEXT } else { theme::TEXT_SECONDARY },
-                    (right - rect.left() - 12.0).max(16.0),
-                    true,
-                );
-                let response = response.on_hover_text(format!("{full}\nRight-click to rename, copy or delete"));
-                if response.clicked() {
-                    self.anim_pick(&full);
-                }
-                crate::ui::menu::right_click(&response, |ui| {
-                    let (library, short) =
-                        full.split_once('/').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or((String::new(), full.clone()));
-                    if crate::ui::menu::item(ui, "play", if auto { "Stop playing on start" } else { "Play on start" }).clicked() {
-                        acts.push(Act::Call(
-                            "anim_settings",
-                            json!([player, full, "autoplay", if auto { "" } else { full.as_str() }]),
-                            Rk::Quiet,
-                        ));
-                        acts.push(Act::Call("anims", json!([player]), Rk::Anims));
-                        ui.close();
-                    }
-                    crate::ui::menu::sub(ui, "rename", "Rename", |ui| {
-                        let id = egui::Id::unique(("anim_rename", &full));
-                        let mut text: String = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| short.clone());
-                        crate::theme::kit::text_edit_singleline(ui, &mut text);
-                        ui.data_mut(|d| d.insert_temp(id, text.clone()));
-                        if crate::ui::menu::item(ui, "rename", "Rename it").clicked() && !text.trim().is_empty() && text.trim() != short {
-                            let next = text.trim().to_string();
-                            self.anim_cur = if library.is_empty() { next.clone() } else { format!("{library}/{next}") };
-                            acts.push(Act::Call("anim_library", json!([player, "rename", library, short, next]), Rk::Toast));
-                            acts.push(Act::Call("anims", json!([player]), Rk::Anims));
-                            ui.data_mut(|d| d.remove::<String>(id));
-                            ui.close();
-                        }
-                    });
-                    for (label, action) in [("Make a copy", "duplicate"), ("Delete", "delete")] {
-                        if crate::ui::menu::item(ui, action, label).clicked() {
-                            acts.push(Act::Call("anim_library", json!([player, action, library, short, ""]), Rk::Toast));
-                            acts.push(Act::Call("anims", json!([player]), Rk::Anims));
-                            self.xf.x.dope.sel = None;
-                            ui.close();
-                        }
-                    }
-                });
+        ui.separator();
+        if !roomy {
+            let mut snap = !self.xf.x.dope.timeline.free;
+            if menu::check(ui, &mut snap, "Stop on whole frames").changed() {
+                self.xf.x.dope.timeline.free = !snap;
+            }
+            menu::check(ui, &mut self.xf.x.anim.onion, "Onion skin");
+        }
+        theme::kit::prop_row(ui, "Onion frames", "How many frames before and after the onion skin shows", |ui| {
+            let mut frames = self.onion_frames();
+            if ui.add(theme::kit::DragValue::new(&mut frames).range(1..=4)).changed() {
+                self.xf.x.anim.onion_count = frames;
             }
         });
     }
 
-    fn anim_tracks(
-        &mut self,
-        ui: &mut egui::Ui,
-        acts: &mut Vec<Act>,
-        player: &str,
-        name: &str,
-        tracks: &[Value],
-        length: f32,
-        edits: &mut Edits,
-    ) {
-        let full = ui.max_rect();
-        let label_width = (full.width() * 0.3).clamp(130.0, 230.0);
-        let time_width = (full.width() - label_width - 2.0 * PAD - 10.0).max(80.0);
-        let zoom = self.xf.x.dope.zoom.clamp(1.0, 24.0);
-        let span = (length / zoom).max(0.05);
-        let per_second = time_width / span;
-        let start = self.xf.x.dope.scroll.clamp(0.0, (length - span).max(0.0));
-        if ui.rect_contains_pointer(full) {
-            let (down, across, command) = ui.input(|i| (i.smooth_scroll_delta.y, i.smooth_scroll_delta.x, i.modifiers.command));
-            if command && down != 0.0 {
-                self.xf.x.dope.zoom = (zoom * (1.0 + down * 0.004)).clamp(1.0, 24.0);
-            } else if across != 0.0 {
-                self.xf.x.dope.scroll = (start - across / per_second).clamp(0.0, (length - span).max(0.0));
+    /// Asks for the new name of an animation.
+    fn ask_anim_name(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
+        let Some((full, mut text)) = self.xf.x.dope.renaming.take() else { return };
+        let answer = dialog::ask_text(ctx, "Rename animation", &mut text, "Name, like walk", "Rename");
+        if answer.waiting() {
+            self.xf.x.dope.renaming = Some((full, text));
+        } else if answer == dialog::Answer::Main {
+            let (library, short) = full.split_once('/').unwrap_or(("", &full));
+            let next = text.trim();
+            if next == short {
+                return;
             }
-        }
-        let origin = full.left() + label_width + PAD;
-        let x_of = |time: f32| origin + (time - start) * per_second;
-        let time_at = |x: f32| (start + (x - origin) / per_second).clamp(0.0, length);
-        let (head, _) = ui.allocate_exact_size(vec2(full.width(), 30.0), Sense::hover());
-        let find_rect = Rect::from_min_size(head.min + vec2(0.0, 3.0), vec2(label_width - 8.0, 24.0));
-        ui.put(find_rect, crate::theme::kit::TextEdit::search(&mut self.xf.x.dope.find, "Find a track"));
-        let ruler = Rect::from_min_max(pos2(full.left() + label_width, head.top()), head.max);
-        let scrub = ui.interact(ruler, ui.scope_id().with("anim_ruler"), Sense::click_and_drag());
-        scrub.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, "Animation time"));
-        if scrub.dragged() || scrub.clicked() {
-            if let Some(point) = scrub.interact_pointer_pos() {
-                edits.seek = Some(time_at(point.x));
-            }
-        }
-        let clip = ui.painter().with_clip_rect(ruler.intersect(ui.clip_rect()));
-        clip.rect_filled(ruler, 3.0, theme::BACKGROUND);
-        let step = nice_step(per_second);
-        let mut index = (start / step).floor() as i64;
-        while index as f32 * step <= start + span + step * 0.5 {
-            let tick = index as f32 * step;
-            let x = x_of(tick);
-            clip.vline(x, ruler.bottom() - 9.0..=ruler.bottom(), Stroke::new(1.0, theme::TEXT_MUTED));
-            clip.text(
-                pos2(x, ruler.top() + 8.0),
-                Align2::CENTER_CENTER,
-                format!("{}s", text_of("", &[tick])),
-                FontId::monospace(crate::theme::text::SMALL),
-                theme::TEXT_MUTED,
-            );
-            for minor in 1..5 {
-                clip.vline(
-                    x + step * per_second * minor as f32 / 5.0,
-                    ruler.bottom() - 4.0..=ruler.bottom(),
-                    Stroke::new(1.0, theme::SEPARATOR),
-                );
-            }
-            index += 1;
-        }
-        let head_x = x_of(self.anim_time);
-        clip.add(egui::Shape::convex_polygon(
-            vec![
-                pos2(head_x - 6.0, ruler.bottom() - 12.0),
-                pos2(head_x + 6.0, ruler.bottom() - 12.0),
-                pos2(head_x + 6.0, ruler.bottom() - 6.0),
-                pos2(head_x, ruler.bottom()),
-                pos2(head_x - 6.0, ruler.bottom() - 6.0),
-            ],
-            theme::ACCENT,
-            Stroke::NONE,
-        ));
-        let needle = self.xf.x.dope.find.trim().to_lowercase();
-        let mut order: Vec<(String, Vec<usize>)> = vec![];
-        for (at, track) in tracks.iter().enumerate() {
-            let path = track["p"].as_str().unwrap_or("");
-            if !needle.is_empty() && !path.to_lowercase().contains(&needle) {
-                continue;
-            }
-            let node = path.split(':').next().unwrap_or("").to_string();
-            match order.iter_mut().find(|entry| entry.0 == node) {
-                Some(entry) => entry.1.push(at),
-                None => order.push((node, vec![at])),
-            }
-        }
-        if self.xf.x.dope.track >= tracks.len() {
-            self.xf.x.dope.track = 0;
-        }
-        let body_top = ui.cursor().top();
-        egui::ScrollArea::vertical().id_salt("eng_tracks").auto_shrink([false, false]).show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            for (node, members) in &order {
-                let resolved = from_root(player, node);
-                let (shown, class) = self.node_info(&resolved).unwrap_or_else(|| (node.clone(), String::new()));
-                let colour = super::kinds::thing_of(&class).colour();
-                let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
-                response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Tracks of {shown}")));
-                ui.painter().rect_filled(rect, 0.0, theme::DOCK);
-                super::kind_glyphs::paint(ui.painter(), pos2(rect.left() + 13.0, rect.center().y), super::kinds::glyph_of(&class), colour);
-                theme::text_fit(
-                    ui.painter(),
-                    pos2(rect.left() + 28.0, rect.center().y),
-                    Align2::LEFT_CENTER,
-                    &shown,
-                    FontId::new(crate::theme::text::BODY, theme::semibold()),
-                    theme::TEXT,
-                    label_width - 36.0,
-                    true,
-                );
-                if response.on_hover_text("Click to select this node").clicked() && !class.is_empty() {
-                    acts.push(Act::Select(resolved.clone()));
-                }
-                for &at in members {
-                    self.track_row(ui, acts, player, name, &tracks[at], at, colour, label_width, &x_of, &time_at, edits);
-                    if self.xf.x.dope.curves && self.xf.x.dope.track == at {
-                        self.curve_area(
-                            ui,
-                            acts,
-                            player,
-                            name,
-                            &tracks[at],
-                            at,
-                            label_width,
-                            per_second,
-                            start,
-                            length,
-                            &x_of,
-                            &time_at,
-                            edits,
-                        );
-                    }
-                }
-            }
-            if tracks.is_empty() {
-                ui.add_space(8.0);
-                ui.add(
-                    egui::Label::new(
-                        RichText::new("No tracks yet. Add one below, or turn on Record keys and move something in the scene.")
-                            .size(crate::theme::text::BODY)
-                            .color(theme::TEXT_SECONDARY),
-                    )
-                    .wrap(),
-                );
-            }
-            ui.add_space(6.0);
-            self.add_track_row(ui, acts, player, name, tracks);
-            let bottom = ui.min_rect().bottom();
-            let x = x_of(self.anim_time);
-            if x >= full.left() + label_width && x <= full.right() {
-                ui.painter().vline(x, body_top..=bottom - 30.0, Stroke::new(1.4, theme::ACCENT));
-            }
-        });
-    }
-
-    fn add_track_row(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, player: &str, name: &str, tracks: &[Value]) {
-        if theme::quiet_button(ui, if self.xf.x.dope.adding { "Close" } else { "+ Add track" }, "Animate another property, sound or method")
-            .clicked()
-        {
-            self.xf.x.dope.adding = !self.xf.x.dope.adding;
-        }
-        if self.xf.x.dope.adding {
-            ui.horizontal_wrapped(|ui| {
-                let current = self.xf.x.anim.kind;
-                let kind = TRACK_KINDS.iter().find(|entry| entry.0 == current).copied().unwrap_or(TRACK_KINDS[0]);
-                crate::theme::kit::ComboBox::from_id_salt("anim_track_kind").selected_text(kind.1).width(130.0).show_ui(ui, |ui| {
-                    for (value, label, _) in TRACK_KINDS {
-                        crate::theme::kit::selectable_value(ui, &mut self.xf.x.anim.kind, value, label);
-                    }
-                });
-                let nodes: Vec<String> = self.scene.as_ref().map(|scene| tree_paths(&scene.tree).collect()).unwrap_or_default();
-                if self.xf.x.anim.node.is_empty() {
-                    self.xf.x.anim.node = if self.sel.is_empty() { ".".into() } else { self.sel.clone() };
-                }
-                crate::theme::kit::ComboBox::from_id_salt("anim_track_node")
-                    .selected_text(if self.xf.x.anim.node == "." { "scene root".to_string() } else { self.xf.x.anim.node.clone() })
-                    .width(130.0)
-                    .truncate()
-                    .show_ui(ui, |ui| {
-                        for path in &nodes {
-                            crate::theme::kit::selectable_value(
-                                ui,
-                                &mut self.xf.x.anim.node,
-                                path.clone(),
-                                if path == "." { "scene root" } else { path.as_str() },
-                            );
-                        }
-                    });
-                if !kind.2.is_empty() {
-                    ui.add(crate::theme::kit::TextEdit::singleline(&mut self.xf.x.anim.extra).hint_text(kind.2).desired_width(170.0));
-                }
-                if theme::primary_button(ui, "", "Add track", "Add it to this animation").clicked() {
-                    acts.push(Act::Call(
-                        "anim_add_track",
-                        json!([player, name, self.xf.x.anim.kind, self.xf.x.anim.node, self.xf.x.anim.extra]),
-                        Rk::Toast,
-                    ));
-                    acts.push(Act::Call("anims", json!([player]), Rk::Anims));
-                }
-                if kind.0 == 0
-                    && theme::quiet_button(
-                        ui,
-                        "Key it now",
-                        "Put a key with the node's current value at the playhead, making the track if needed",
-                    )
-                    .clicked()
-                    && !self.xf.x.anim.extra.trim().is_empty()
-                {
-                    acts.push(Act::Call(
-                        "anim_key",
-                        json!([player, name, self.xf.x.anim.node, self.xf.x.anim.extra.trim(), self.anim_time]),
-                        Rk::Toast,
-                    ));
-                    acts.push(Act::Call("anims", json!([player]), Rk::Anims));
-                }
-            });
-        }
-        if self.xf.x.dope.adding || tracks.iter().any(|t| matches!(t["t"].as_i64(), Some(5 | 7 | 8))) {
-            ui.add(
-                crate::theme::kit::TextEdit::singleline(&mut self.xf.x.anim.insert_text)
-                    .hint_text("Value for ◆ keys. Method: name [args]. Sound: res://file. Animation: its name")
-                    .desired_width((ui.available_width() - 8.0).max(120.0)),
-            );
+            self.xf.x.dope.awaited = true;
+            self.anim_cur = if library.is_empty() { next.to_string() } else { format!("{library}/{next}") };
+            acts.push(Act::Call("anim_library", json!([self.anim_for, "rename", library, short, next]), Rk::Toast));
+            self.anim_reload(acts);
         }
     }
 
-    fn track_row(
-        &mut self,
-        ui: &mut egui::Ui,
-        acts: &mut Vec<Act>,
-        player: &str,
-        name: &str,
-        track: &Value,
-        at: usize,
-        colour: Color32,
-        label_width: f32,
-        x_of: &dyn Fn(f32) -> f32,
-        time_at: &dyn Fn(f32) -> f32,
-        edits: &mut Edits,
-    ) {
-        let kind = track["t"].as_i64().unwrap_or(0);
-        let on = track["on"].as_bool() != Some(false);
-        let (_, shown) = track_target(track["p"].as_str().unwrap_or(""), kind);
-        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
-        let picked = self.xf.x.dope.track == at;
-        let lane = Rect::from_min_max(pos2(rect.left() + label_width, rect.top()), rect.max);
-        let label = Rect::from_min_max(rect.min, pos2(lane.left() - 52.0, rect.bottom()));
-        let key_spot = Rect::from_center_size(pos2(lane.left() - 38.0, rect.center().y), vec2(20.0, 20.0));
-        let eye_spot = Rect::from_center_size(pos2(lane.left() - 15.0, rect.center().y), vec2(20.0, 20.0));
-        let painter = ui.painter().clone();
-        painter.rect_filled(rect, 0.0, if picked { theme::SELECTED } else { theme::BAR });
-        painter.hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, theme::a(theme::SEPARATOR, 130)));
-        painter.rect_filled(
-            Rect::from_center_size(pos2(rect.left() + 28.0, rect.center().y), vec2(8.0, 8.0)),
-            2.0,
-            if on { colour } else { theme::TEXT_MUTED },
-        );
-        theme::text_fit(
-            &painter,
-            pos2(rect.left() + 38.0, rect.center().y),
-            Align2::LEFT_CENTER,
-            &shown,
-            FontId::proportional(crate::theme::text::BODY),
-            if on { theme::TEXT_SECONDARY } else { theme::TEXT_MUTED },
-            (label.right() - rect.left() - 40.0).max(16.0),
-            true,
-        );
-        let type_name = TRACK_KINDS.iter().find(|entry| entry.0 == kind).map(|entry| entry.1).unwrap_or("Track");
-        let title = ui
-            .interact(label, ui.scope_id().with(("anim_label", at)), Sense::click())
-            .on_hover_text(format!("{}\n{type_name}. Right-click for options.", track["p"].as_str().unwrap_or("")));
-        title.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, picked, format!("Track {shown}")));
-        if title.clicked() {
-            self.xf.x.dope.track = at;
-        }
-        crate::ui::menu::right_click(&title, |ui| self.track_menu(ui, acts, track, at, player, name));
-        let insert =
-            ui.interact(key_spot, ui.scope_id().with(("anim_insert", at)), Sense::click()).on_hover_text("Add a key at the playhead");
-        insert.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Add a key to {shown}")));
-        diamond(&painter, key_spot.center(), if insert.hovered() { theme::ACCENT } else { theme::TEXT_MUTED }, false);
-        painter
-            .line_segment([key_spot.center() + vec2(-2.5, 0.0), key_spot.center() + vec2(2.5, 0.0)], Stroke::new(1.2, theme::BACKGROUND));
-        painter
-            .line_segment([key_spot.center() + vec2(0.0, -2.5), key_spot.center() + vec2(0.0, 2.5)], Stroke::new(1.2, theme::BACKGROUND));
-        if insert.clicked() {
-            let value = self.xf.x.anim.insert_text.clone();
-            acts.push(Act::Call("anim_insert", json!([player, name, at, self.anim_time, value]), Rk::Toast));
-            acts.push(Act::Call("anims", json!([player]), Rk::Anims));
-        }
-        let eye = ui.interact(eye_spot, ui.scope_id().with(("anim_eye", at)), Sense::click()).on_hover_text(if on {
-            "Switch this track off"
-        } else {
-            "Switch this track on"
-        });
-        eye.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, format!("Track {shown} on")));
-        theme::glyph(
-            &painter,
-            if on { "eye" } else { "eye_off" },
-            eye_spot.center(),
-            if eye.hovered() { theme::ACCENT } else { theme::TEXT_MUTED },
-        );
-        if eye.clicked() {
-            acts.push(Act::Call("anim_track", json!([player, name, at, "enabled", !on]), Rk::Quiet));
-            acts.push(Act::Call("anims", json!([player]), Rk::Anims));
-        }
-        let response = ui.interact(lane, ui.scope_id().with(("anim_lane", at)), Sense::click_and_drag());
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, format!("Keys of {shown}")));
-        let clip = painter.with_clip_rect(lane.intersect(ui.clip_rect()));
-        let keys = keys_of(track);
-        if keys.len() > 1 && !matches!(kind, 5 | 7 | 8) {
-            clip.line_segment(
-                [pos2(x_of(keys[0].time), rect.center().y), pos2(x_of(keys[keys.len() - 1].time), rect.center().y)],
-                Stroke::new(5.0, theme::a(colour, 85)),
-            );
-        }
-        for (index, key) in keys.iter().enumerate() {
-            let time = match self.xf.x.dope.drag {
-                Some((t, k, live)) if t == at && k == index => live,
-                _ => key.time,
-            };
-            diamond(
-                &clip,
-                pos2(x_of(time), rect.center().y),
-                if on { colour } else { theme::TEXT_MUTED },
-                self.xf.x.dope.sel == Some((at, index)),
-            );
-        }
-        let near = |point: Pos2| -> Option<usize> { keys.iter().position(|key| (x_of(key.time) - point.x).abs() < 7.0) };
-        let point = response.interact_pointer_pos();
-        if response.drag_started() || response.secondary_clicked() {
-            if let Some(point) = ui.input(|i| i.pointer.press_origin()).or(point) {
-                if let Some(found) = near(point) {
-                    self.xf.x.dope.sel = Some((at, found));
-                    self.xf.x.dope.track = at;
-                    if response.drag_started() {
-                        self.xf.x.dope.drag = Some((at, found, keys[found].time));
-                    }
-                }
-            }
-        }
-        if response.dragged() {
-            if let Some(point) = point {
-                match self.xf.x.dope.drag {
-                    Some((t, k, _)) if t == at => self.xf.x.dope.drag = Some((t, k, time_at(point.x))),
-                    _ => edits.seek = Some(time_at(point.x)),
-                }
-            }
-        }
-        if response.drag_stopped() {
-            if let Some((t, k, live)) = self.xf.x.dope.drag.take() {
-                if t == at && (live - keys.get(k).map(|key| key.time).unwrap_or(live)).abs() > 1e-4 {
-                    edits.moved = Some((t, k, live));
-                }
-            }
-        }
-        if response.clicked() {
-            if let Some(point) = point {
-                self.xf.x.dope.track = at;
-                match near(point) {
-                    Some(found) => self.xf.x.dope.sel = Some((at, found)),
-                    None => {
-                        self.xf.x.dope.sel = None;
-                        edits.seek = Some(time_at(point.x));
-                    }
-                }
-            }
-        }
-        crate::ui::menu::right_click(&response, |ui| {
-            if let Some((t, k)) = self.xf.x.dope.sel {
-                if t == at {
-                    ui.label(RichText::new("Easing of this key").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
-                    for (label, value) in EASES {
-                        if crate::ui::menu::item(ui, "", &label).clicked() {
-                            edits.eased = Some((t, k, value));
-                            ui.close();
-                        }
-                    }
-                    if crate::ui::menu::item(ui, "delete", "Remove this key").clicked() {
-                        edits.deleted = Some((t, k));
-                        ui.close();
-                    }
-                }
-            }
-        });
-    }
-
-    fn curve_area(
-        &mut self,
-        ui: &mut egui::Ui,
-        acts: &mut Vec<Act>,
-        player: &str,
-        name: &str,
-        track: &Value,
-        at: usize,
-        label_width: f32,
-        per_second: f32,
-        start: f32,
-        length: f32,
-        x_of: &dyn Fn(f32) -> f32,
-        time_at: &dyn Fn(f32) -> f32,
-        edits: &mut Edits,
-    ) {
-        let keys = keys_of(track);
-        let parsed: Option<Vec<(String, Vec<f32>)>> = keys.iter().map(|key| parts_of(&key.text)).collect();
-        let tall = (ui.clip_rect().height() - 3.0 * ROW).clamp(92.0, 170.0);
-        let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), tall), Sense::click_and_drag());
-        let painter = ui.painter().clone();
-        painter.rect_filled(rect, 0.0, theme::BACKGROUND);
-        let lane = Rect::from_min_max(pos2(rect.left() + label_width, rect.top()), rect.max);
-        let Some(parsed) = parsed.filter(|p| !p.is_empty() && p.iter().all(|entry| entry.1.len() == p[0].1.len() && entry.0 == p[0].0))
-        else {
-            let text =
-                if keys.is_empty() { "No keys on this track yet." } else { "These values are not numbers, so there is no curve to draw." };
-            theme::text_fit(
-                &painter,
-                lane.center(),
-                Align2::CENTER_CENTER,
-                text,
-                FontId::proportional(crate::theme::text::BODY),
-                theme::TEXT_MUTED,
-                lane.width() - 16.0,
-                false,
-            );
-            return;
-        };
-        let head = parsed[0].0.clone();
-        let count = parsed[0].1.len();
-        let all: Vec<f32> = parsed.iter().flat_map(|entry| entry.1.iter().copied()).collect();
-        let (mut low, mut high) = all.iter().fold((f32::MAX, f32::MIN), |acc, v| (acc.0.min(*v), acc.1.max(*v)));
-        if high - low < 1e-4 {
-            low -= 1.0;
-            high += 1.0;
-        }
-        let pad = (high - low) * 0.12;
-        let (low, high) = (low - pad, high + pad);
-        let per_value = (lane.height() - 16.0) / (high - low);
-        let bottom = lane.bottom() - 8.0;
-        let y_of = |value: f32| bottom - (value - low) * per_value;
-        let clip = painter.with_clip_rect(lane.intersect(ui.clip_rect()));
-        for line in 0..3 {
-            let value = low + (high - low) * (0.15 + 0.35 * line as f32);
-            clip.hline(lane.x_range(), y_of(value), Stroke::new(1.0, theme::a(theme::SEPARATOR, 150)));
-            painter.text(
-                pos2(lane.left() - 6.0, y_of(value)),
-                Align2::RIGHT_CENTER,
-                format!("{value:.0}"),
-                FontId::monospace(crate::theme::text::SMALL),
-                theme::TEXT_MUTED,
-            );
-        }
-        for part in 0..count {
-            let y = rect.top() + 18.0 + part as f32 * 18.0;
-            painter.rect_filled(Rect::from_center_size(pos2(rect.left() + 42.0, y), vec2(8.0, 8.0)), 2.0, PARTS[part]);
-            painter.text(
-                pos2(rect.left() + 52.0, y),
-                Align2::LEFT_CENTER,
-                part_name(&head, part),
-                FontId::proportional(crate::theme::text::BODY),
-                theme::TEXT_SECONDARY,
-            );
-        }
-        theme::text_fit(
-            &painter,
-            pos2(rect.left() + 38.0, rect.top() + 24.0 + count as f32 * 18.0),
-            Align2::LEFT_CENTER,
-            "Drag a dot",
-            FontId::proportional(crate::theme::text::SMALL),
-            theme::TEXT_MUTED,
-            label_width - 44.0,
-            false,
-        );
-        let value_of = |key: usize, part: usize| match self.xf.x.dope.value_drag {
-            Some((t, k, p, live)) if t == at && k == key && p == part => live,
-            _ => parsed[key].1[part],
-        };
-        for part in 0..count {
-            for pair in 0..keys.len().saturating_sub(1) {
-                let points: Vec<Pos2> = (0..=20)
-                    .map(|step| {
-                        let t = step as f32 / 20.0;
-                        let time = keys[pair].time + (keys[pair + 1].time - keys[pair].time) * t;
-                        let value =
-                            value_of(pair, part) + (value_of(pair + 1, part) - value_of(pair, part)) * ease_curve(t, keys[pair].ease);
-                        pos2(x_of(time), y_of(value))
-                    })
-                    .collect();
-                clip.add(egui::Shape::line(points, Stroke::new(1.8, PARTS[part])));
-            }
-        }
-        let dots: Vec<(usize, usize, Pos2)> = (0..keys.len())
-            .flat_map(|key| (0..count).map(move |part| (key, part)))
-            .map(|(key, part)| (key, part, pos2(x_of(keys[key].time), y_of(value_of(key, part)))))
-            .collect();
-        for (key, part, point) in &dots {
-            clip.circle(
-                *point,
-                if self.xf.x.dope.sel == Some((at, *key)) { 5.5 } else { 4.2 },
-                theme::BACKGROUND,
-                Stroke::new(1.8, PARTS[*part]),
-            );
-        }
-        let near = |point: Pos2| {
-            dots.iter()
-                .filter(|dot| dot.2.distance(point) < 9.0)
-                .min_by(|a, b| a.2.distance(point).total_cmp(&b.2.distance(point)))
-                .map(|dot| (dot.0, dot.1))
-        };
-        if response.drag_started() {
-            if let Some((key, part)) = ui.input(|i| i.pointer.press_origin()).and_then(near) {
-                self.xf.x.dope.sel = Some((at, key));
-                self.xf.x.dope.value_drag = Some((at, key, part, parsed[key].1[part]));
-            }
-        }
-        if response.dragged() {
-            if let Some(point) = response.interact_pointer_pos() {
-                match self.xf.x.dope.value_drag {
-                    Some((t, k, p, _)) if t == at => self.xf.x.dope.value_drag = Some((t, k, p, low + (bottom - point.y) / per_value)),
-                    _ => edits.seek = Some(time_at(point.x)),
-                }
-            }
-        }
-        if response.drag_stopped() {
-            if let Some((t, k, p, live)) = self.xf.x.dope.value_drag.take() {
-                if t == at && k < parsed.len() && p < count {
-                    let mut next = parsed[k].1.clone();
-                    next[p] = live;
-                    edits.valued = Some((t, k, text_of(&head, &next)));
-                }
-            }
-        }
-        if response.clicked() {
-            if let Some(point) = response.interact_pointer_pos() {
-                match near(point) {
-                    Some((key, _)) => self.xf.x.dope.sel = Some((at, key)),
-                    None => edits.seek = Some(time_at(point.x)),
-                }
-            }
-        }
-        if track["t"].as_i64() == Some(6) {
-            let left = x_of(start);
-            self.bezier_handles(
-                ui,
-                acts,
-                track,
-                at,
-                &|time: f32, value: f32| pos2(left + (time - start) * per_second, bottom - (value - low) * per_value),
-                (per_second, per_value),
-                player,
-                name,
-            );
-        }
-        let _ = length;
-    }
-
-    fn picked_key(&mut self, ui: &mut egui::Ui, name: &str, tracks: &[Value], length: f32, edits: &mut Edits) {
-        let Some((track_at, key_at)) = self.xf.x.dope.sel else { return };
-        let Some(track) = tracks.get(track_at) else { return };
-        let keys = keys_of(track);
-        let Some(key) = keys.get(key_at) else { return };
-        let identity = format!("{name}|{track_at}|{key_at}|{}|{}", key.time, key.text);
-        let parsed = parts_of(&key.text);
-        if self.xf.x.dope.edit.as_ref().is_none_or(|edit| edit.0 != identity) {
-            self.xf.x.dope.edit = Some((identity.clone(), key.time, parsed.as_ref().map(|p| p.1.clone()).unwrap_or_default()));
-            self.xf.x.anim.key_text = key.text.clone();
-        }
-        let Some((_, mut time, mut numbers)) = self.xf.x.dope.edit.clone() else { return };
-        egui::ScrollArea::vertical().id_salt("anim_key_scroll").auto_shrink([false, true]).show(ui, |ui| {
-            ui.label(RichText::new("Picked key").font(FontId::new(crate::theme::text::SMALL, theme::semibold())).color(theme::TEXT_MUTED));
-            let row = |ui: &mut egui::Ui, label: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
-                crate::theme::kit::prop_row(ui, label, "", |ui| {
-                    add(ui);
-                });
-            };
-            row(ui, "Time", &mut |ui| {
-                let drag = ui.add_sized(
-                    [ui.available_width(), 22.0],
-                    crate::theme::kit::DragValue::new(&mut time).range(0.0..=length as f64).speed(0.01).max_decimals(3).suffix(" s"),
-                );
-                if (drag.drag_stopped() || drag.lost_focus()) && (time - key.time).abs() > 1e-4 {
-                    edits.moved = Some((track_at, key_at, time));
-                }
-            });
-            match &parsed {
-                Some((head, original)) => {
-                    for part in 0..original.len().min(numbers.len()) {
-                        let mut commit = false;
-                        row(ui, part_name(head, part), &mut |ui| {
-                            let drag = ui.add_sized(
-                                [ui.available_width(), 22.0],
-                                crate::theme::kit::DragValue::new(&mut numbers[part]).speed(0.1).max_decimals(4),
-                            );
-                            commit = drag.drag_stopped() || drag.lost_focus();
-                        });
-                        if commit && (numbers[part] - original[part]).abs() > 1e-5 {
-                            edits.valued = Some((track_at, key_at, text_of(head, &numbers)));
-                        }
-                    }
-                }
-                None => row(ui, "Value", &mut |ui| {
-                    let field =
-                        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.xf.x.anim.key_text).desired_width(ui.available_width()));
-                    if field.lost_focus() && self.xf.x.anim.key_text != key.text {
-                        edits.valued = Some((track_at, key_at, self.xf.x.anim.key_text.clone()));
-                    }
-                }),
-            }
-            row(ui, "Ease", &mut |ui| {
-                let current = EASES.iter().find(|e| (e.1 - key.ease).abs() < 0.01).map(|e| e.0).unwrap_or("Custom");
-                crate::theme::kit::ComboBox::from_id_salt("anim_key_ease")
-                    .width(ui.available_width() - 8.0)
-                    .truncate()
-                    .selected_text(current)
-                    .show_ui(ui, |ui| {
-                        for (label, value) in EASES {
-                            if crate::theme::kit::selectable_label(ui, current == label, label).clicked() {
-                                edits.eased = Some((track_at, key_at, value));
-                            }
-                        }
-                    });
-            });
-            let (preview, _) = ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::hover());
-            ui.painter().rect_filled(preview, 6.0, theme::DOCK);
-            let inner = preview.shrink(7.0);
-            let points: Vec<Pos2> = (0..=30)
-                .map(|step| {
-                    let t = step as f32 / 30.0;
-                    pos2(inner.left() + t * inner.width(), inner.bottom() - ease_curve(t, key.ease) * inner.height())
-                })
-                .collect();
-            ui.painter().add(egui::Shape::line(points, Stroke::new(1.8, theme::ACCENT)));
-            for dot in [inner.left_bottom(), if key.ease == 0.0 { inner.right_bottom() } else { inner.right_top() }] {
-                ui.painter().circle_filled(dot, 3.0, theme::TEXT);
-            }
-            ui.horizontal(|ui| {
-                if theme::quiet_button(ui, "Duplicate", "A copy of this key one step later").clicked() {
-                    let next = if key.time + 0.1 <= length { key.time + 0.1 } else { (key.time - 0.1).max(0.0) };
-                    edits.duplicated = Some((track_at, next, key.text.clone()));
-                }
-                if crate::theme::btn_any(ui, RichText::new("Delete").color(theme::DANGER)).on_hover_text("Remove this key  Del").clicked() {
-                    edits.deleted = Some((track_at, key_at));
+    /// The menu of the + over the names of the tracks. The new track is chosen, so Set key keys it.
+    pub(super) fn add_track(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, clip: &Clip) {
+        ui.set_min_width(MENU_W);
+        let now = TRACK_KINDS.iter().find(|entry| entry.0 == self.xf.x.anim.kind).copied().unwrap_or(TRACK_KINDS[0]);
+        theme::kit::prop_row(ui, "Track", "", |ui| {
+            let list = theme::kit::ComboBox::from_id_salt("anim_track_kind").width(ui.available_width()).truncate();
+            list.selected_text(now.1).show_ui(ui, |ui| {
+                for (value, label, _) in TRACK_KINDS {
+                    theme::kit::selectable_value(ui, &mut self.xf.x.anim.kind, value, label);
                 }
             });
         });
-        if let Some(edit) = self.xf.x.dope.edit.as_mut() {
-            edit.1 = time;
-            edit.2 = numbers;
+        let nodes: Vec<String> = self.scene.as_ref().map(|scene| tree_paths(&scene.tree).collect()).unwrap_or_default();
+        if !nodes.contains(&self.xf.x.anim.node) {
+            self.xf.x.anim.node = if self.sel.is_empty() { ".".into() } else { self.sel.clone() };
+        }
+        let named = |path: &str| if path == "." { "scene root".to_string() } else { path.to_string() };
+        theme::kit::prop_row(ui, "Node", "", |ui| {
+            let list = theme::kit::ComboBox::from_id_salt("anim_track_node").width(ui.available_width()).truncate();
+            list.selected_text(named(&self.xf.x.anim.node)).show_ui(ui, |ui| {
+                for path in &nodes {
+                    theme::kit::selectable_value(ui, &mut self.xf.x.anim.node, path.clone(), named(path));
+                }
+            });
+        });
+        if !now.2.is_empty() {
+            let field = theme::kit::TextEdit::singleline(&mut self.xf.x.anim.extra).hint_text(now.2).desired_width(f32::INFINITY);
+            ui.add(field);
+        }
+        let needs_name = matches!(now.0, kind::VALUE | kind::BEZIER | kind::BLEND_SHAPE) && self.xf.x.anim.extra.trim().is_empty();
+        let add = |ui: &mut egui::Ui| theme::btn(ui, "Add track").clicked();
+        if theme::enabled_group(ui, !needs_name, "Type what the track changes first", add).inner {
+            let anim = &self.xf.x.anim;
+            let args = json!([self.anim_for, clip.name, anim.kind, anim.node, if now.2.is_empty() { "" } else { anim.extra.trim() }]);
+            acts.push(Act::Call("anim_add_track", args, Rk::Toast));
+            self.xf.x.dope.track = Some((clip.tracks.len(), self.sel.clone()));
+            self.anim_reload(acts);
+            ui.close();
         }
     }
 }
-
-#[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/anim/anim_panel/tests.rs"]
-mod tests;

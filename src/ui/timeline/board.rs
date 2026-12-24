@@ -26,6 +26,10 @@ pub struct Row {
     pub selected: bool,
     /// Whether the rows under it are shown; None for a row that has none.
     pub open: Option<bool>,
+    /// Leaves room before the name for an icon the module draws itself, at its place in `Out::marks`.
+    pub mark: bool,
+    /// An eye at the end of the name, open or shut; a click on it comes back in `Out::eye`.
+    pub eye: Option<bool>,
 }
 
 /// Whether a key is selected; `Some` when it stands for several keys and only some are.
@@ -134,6 +138,12 @@ pub struct Out<K> {
     pub lanes: Rect,
     /// The room at the bottom, names included.
     pub foot: Rect,
+    /// The rows on screen with a `mark`, and the middle of its place.
+    pub marks: Vec<(usize, Pos2)>,
+    /// The row whose eye was clicked.
+    pub eye: Option<usize>,
+    /// The row whose name was right-clicked.
+    pub menu_row: Option<usize>,
     pub acts: Vec<Act<K>>,
 }
 
@@ -141,6 +151,8 @@ pub struct Out<K> {
 pub struct Timeline {
     id: &'static str,
     pub view: View,
+    /// The playhead and dragged keys stop anywhere, not only on whole frames.
+    pub free: bool,
     top: f32,
     held: Option<Held>,
 }
@@ -185,7 +197,7 @@ fn hit(places: &[(Pos2, usize)], p: Pos2) -> Option<usize> {
 impl Timeline {
     /// `id` tells its scrollbars apart from another timeline's.
     pub fn new(id: &'static str) -> Self {
-        Timeline { id, view: View::default(), top: 0.0, held: None }
+        Timeline { id, view: View::default(), free: false, top: 0.0, held: None }
     }
 
     /// The module moved the dragged keys by `by` (less than asked at the ends of the clip). Returns where the dragged
@@ -198,6 +210,11 @@ impl Timeline {
             }
             _ => 0.0,
         }
+    }
+
+    /// Where a press at `x` puts the playhead or a dragged key.
+    fn stop(&self, axis: &Axis, x: f32) -> f32 {
+        if self.free { axis.time(x) } else { axis.snap(axis.time(x)) }
     }
 
     /// Fills the room left in `ui`.
@@ -228,14 +245,17 @@ impl Timeline {
         let shown: Vec<(usize, f32)> = visible(rows.len(), setup.pinned, self.top.round() as usize, fit)
             .map(|(row, place)| (row, parts.lanes.top() + place as f32 * size::ROW))
             .collect();
+        let mut marks = vec![];
         for (row, y) in &shown {
-            draw_row(&p, &rows[*row], &parts, *y, &axis, pointer.filter(|_| resp.hovered()));
+            let mark = draw_row(&p, &rows[*row], &parts, *y, &axis, pointer.filter(|_| resp.hovered()));
+            marks.extend(mark.map(|at| (*row, at)));
         }
         draw::ruler(&p, parts.ruler, &axis, &|t| axis.frame(t).to_string());
         draw::playhead_line(&p, &axis, parts.ruler.bottom(), parts.foot.bottom(), setup.time);
         let places = draw_keys(&p, &parts, &axis, rows, keys, &shown);
 
-        let mut out = Out { resp, axis, ruler: parts.ruler, lanes: parts.lanes, foot: parts.foot, acts: vec![] };
+        let mut out =
+            Out { resp, axis, ruler: parts.ruler, lanes: parts.lanes, foot: parts.foot, marks, eye: None, menu_row: None, acts: vec![] };
         if let Some(why) = setup.locked {
             self.held = None;
             self.view.hold(None);
@@ -324,7 +344,7 @@ impl Timeline {
         // The ruler answers at once; a key waits for a real drag, so a click does not nudge it.
         if pressed && out.resp.is_pointer_button_down_on() && parts.ruler.contains(at) {
             self.held = Some(Held::Time);
-            if out.axis.snap(out.axis.time(at.x)) == setup.time {
+            if self.stop(&out.axis, at.x) == setup.time {
                 // Taking hold of the playhead stops the playing too.
                 out.acts.push(Act::Time(setup.time));
             }
@@ -353,7 +373,7 @@ impl Timeline {
     ) {
         let (Some(held), Some(at)) = (self.held, pointer) else { return };
         let down = ui.input(|i| i.pointer.primary_down());
-        let here = out.axis.snap(out.axis.time(at.x));
+        let here = self.stop(&out.axis, at.x);
         match held {
             Held::Time => {
                 if here != setup.time {
@@ -414,26 +434,32 @@ impl Timeline {
         if out.resp.double_clicked() && parts.ruler.contains(at) {
             self.view.fit();
         }
-        if out.resp.secondary_clicked()
-            && let Some(i) = hit(places, at)
-        {
-            out.acts.push(Act::Menu(keys[i].id.clone()));
+        let named = shown.iter().find(|(_, y)| parts.names.contains(at) && at.y >= *y && at.y < y + size::ROW).map(|(row, _)| *row);
+        if out.resp.secondary_clicked() {
+            out.menu_row = named;
+            if let Some(i) = hit(places, at) {
+                out.acts.push(Act::Menu(keys[i].id.clone()));
+            }
         }
         if !out.resp.clicked() {
             return;
         }
         let add = adding(ui);
         if parts.names.contains(at) {
-            if let Some((row, _)) = shown.iter().find(|(_, y)| at.y >= *y && at.y < y + size::ROW) {
-                let on_arrow = at.x < arrow_x(parts, &rows[*row]) + size::ICON;
-                out.acts.push(if rows[*row].open.is_some() && on_arrow { Act::Fold(*row) } else { Act::Row { row: *row, add } });
+            let Some(row) = named else { return };
+            if rows[row].eye.is_some() && at.x > eye_x(parts) - size::ICON / 2.0 {
+                out.eye = Some(row);
+            } else if rows[row].open.is_some() && at.x < arrow_x(parts, &rows[row]) + size::ICON {
+                out.acts.push(Act::Fold(row));
+            } else {
+                out.acts.push(Act::Row { row, add });
             }
         } else if parts.lanes.contains(at) {
             match hit(places, at) {
                 Some(i) => out.acts.push(Act::Click { key: keys[i].id.clone(), add }),
                 None => {
                     out.acts.push(Act::Empty { add });
-                    out.acts.push(Act::Time(out.axis.snap(out.axis.time(at.x))));
+                    out.acts.push(Act::Time(self.stop(&out.axis, at.x)));
                 }
             }
         }
@@ -449,7 +475,13 @@ fn arrow_x(parts: &Parts, row: &Row) -> f32 {
     parts.names.left() + size::INSET + row.indent as f32 * INDENT
 }
 
-fn draw_row(p: &egui::Painter, row: &Row, parts: &Parts, y: f32, axis: &Axis, pointer: Option<Pos2>) {
+/// The middle of a row's eye.
+fn eye_x(parts: &Parts) -> f32 {
+    parts.names.right() - size::GAP_M - size::ICON / 2.0
+}
+
+/// Returns the middle of the place for the row's `mark`.
+fn draw_row(p: &egui::Painter, row: &Row, parts: &Parts, y: f32, axis: &Axis, pointer: Option<Pos2>) -> Option<Pos2> {
     let name = Rect::from_min_max(pos2(parts.names.left(), y), pos2(parts.names.right(), y + size::ROW));
     let state = look::State::row(row.selected, pointer.is_some_and(|q| name.contains(q)));
     look::row(p, name, state);
@@ -458,14 +490,29 @@ fn draw_row(p: &egui::Painter, row: &Row, parts: &Parts, y: f32, axis: &Axis, po
         theme::glyph(p, if open { "down" } else { "right" }, pos2(x + size::ICON / 2.0, name.center().y), state.ink());
         x += size::ICON + size::GAP_S;
     }
+    let mark = row.mark.then(|| pos2(x + size::ICON / 2.0, name.center().y));
+    if row.mark {
+        x += size::ICON + size::GAP_S;
+    }
+    let mut end = name.right() - size::GAP_S;
+    if let Some(open) = row.eye {
+        theme::glyph(p, if open { "eye" } else { "eye_off" }, pos2(eye_x(parts), name.center().y), state.ink());
+        end = eye_x(parts) - size::ICON / 2.0 - size::GAP_S;
+    }
+    let ink = match (row.eye, row.selected) {
+        (Some(false), _) => theme::TEXT_MUTED,
+        (_, true) => theme::TEXT,
+        _ => theme::TEXT_SECONDARY,
+    };
     let font = FontId::proportional(theme::text::BODY);
-    let text = theme::elide(p, &row.name, &font, (name.right() - size::GAP_S - x).max(0.0), false);
-    p.text(pos2(x, name.center().y), Align2::LEFT_CENTER, text, font, if row.selected { theme::TEXT } else { theme::TEXT_SECONDARY });
+    let text = theme::elide(p, &row.name, &font, (end - x).max(0.0), false);
+    p.text(pos2(x, name.center().y), Align2::LEFT_CENTER, text, font, ink);
     let lane = Rect::from_min_max(
         pos2((axis.x(0.0) - END_PAD).max(parts.lanes.left()), y + LANE_GAP),
         pos2((axis.x(axis.length) + END_PAD).min(parts.lanes.right()), y + size::ROW - LANE_GAP),
     );
     p.rect_filled(lane, look::ROUND, if row.selected { theme::SELECTED } else { theme::BAR });
+    mark
 }
 
 /// Draws the keys of the rows on screen; returns where each is, with its place in `keys`.
