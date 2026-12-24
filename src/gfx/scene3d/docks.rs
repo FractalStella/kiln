@@ -383,12 +383,6 @@ impl Content for Panels<'_, '_> {
 }
 
 impl BuildTab {
-    pub(super) fn tool_column(&mut self, ui: &mut egui::Ui) {
-        let width = theme::rail_width(ui.ctx(), super::model_bar::rail_id(self.kind));
-        let panel = egui::Panel::left("build_tools").exact_size(width).resizable(false).frame(theme::flush_dock());
-        panel.show(ui, |ui| self.tool_rail(ui));
-    }
-
     fn layout(&self) -> Layout {
         Layout { kind: self.kind, animating: self.animating }
     }

@@ -226,6 +226,8 @@ pub(super) enum Add {
     Sprite,
     /// A clip of a Rig asset, by their places in `rigasset::list`.
     Rig(usize, usize),
+    /// Stands in for the clips while there is no Rig asset, to say how to make one.
+    NoRig,
     /// A picture to trace; the name its file choice comes back under (`references_ui`).
     Reference(&'static str),
 }
@@ -258,6 +260,9 @@ pub(super) fn add_list(kind: Kind, scene: &BuildScene, rigs: &[crate::rigasset::
     add("Lights and cameras", "camera", if level { "Camera  Shift K" } else { "Camera" }, Add::Tool(Tool::Camera));
     if level {
         add("Sprites", "image", "Sprite from image…", Add::Sprite);
+        if rigs.is_empty() {
+            add("Sprites", "bone", "Rig sprite", Add::NoRig);
+        }
         for (a, rig) in rigs.iter().enumerate() {
             for (c, clip) in rig.clips.iter().enumerate() {
                 add("Sprites", "bone", &format!("{}: {}", rig.name, clip.name), Add::Rig(a, c));
@@ -296,6 +301,8 @@ pub(super) fn add_list(kind: Kind, scene: &BuildScene, rigs: &[crate::rigasset::
     out
 }
 
+const NO_RIG: &str = "No Rig assets yet. In Rig, Export > Kiln asset saves one (every clip, ready to place here)";
+
 fn add_tip(what: Add) -> &'static str {
     match what {
         Add::Tool(Tool::Block) => "Drag on the grid or a surface to draw a box",
@@ -310,6 +317,7 @@ fn add_tip(what: Add) -> &'static str {
         }
         Add::Sprite => "A flat picture standing in the level: signs, grass cards, posters",
         Add::Rig(..) => "A Rig 2D character or prop playing one of its clips: moving trees, flags, NPCs",
+        Add::NoRig => NO_RIG,
         Add::Reference(_) => "An image behind your model to trace, never exported",
         _ => "",
     }
@@ -414,8 +422,15 @@ impl BuildTab {
                 theme::section(ui, under);
             }
             let shown = menu::item(ui, row.icon, &row.name);
-            let tip = add_tip(row.what);
-            if tip.is_empty() { shown } else { shown.on_hover_text(tip) }
+            match (add_tip(row.what), clip_of(&rigs, row.what)) {
+                (tip, Some((_, clip))) => {
+                    let ends = if clip.looping { ", loops" } else { "" };
+                    let clip = crate::util::text::pl(format!("{} frame(s) at {:.0} fps{ends}", clip.frames, clip.fps));
+                    shown.on_hover_text(format!("{clip}\n{tip}"))
+                }
+                ("", None) => shown,
+                (tip, None) => shown.on_hover_text(tip),
+            }
         });
         let Some(menu::Found::Row(i)) = found else { return false };
         self.add(scene, cx, list[i].what, &rigs);
@@ -447,10 +462,9 @@ impl BuildTab {
             Add::Instance(collection) => self.add_instance(scene, collection),
             Add::Sprite => pick_picture("sprite_img"),
             Add::Reference(key) => pick_picture(key),
-            Add::Rig(asset, clip) => {
-                if let Some(rig) = rigs.get(asset)
-                    && let Some(clip) = rig.clips.get(clip)
-                {
+            Add::NoRig => crate::modules::notify_brief(NO_RIG),
+            Add::Rig(..) => {
+                if let Some((rig, clip)) = clip_of(rigs, what) {
                     self.add_rig_sprite(scene, cx, rig, clip, &at);
                 }
             }
@@ -467,6 +481,12 @@ impl BuildTab {
             Kind::Level => self.place(self.view_center(), 0.0),
         }
     }
+}
+
+fn clip_of(rigs: &[crate::rigasset::Asset], what: Add) -> Option<(&crate::rigasset::Asset, &crate::rigasset::Clip)> {
+    let Add::Rig(asset, clip) = what else { return None };
+    let rig = rigs.get(asset)?;
+    Some((rig, rig.clips.get(clip)?))
 }
 
 fn pick_picture(key: &'static str) {

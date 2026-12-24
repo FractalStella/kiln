@@ -112,6 +112,12 @@ fn isolate_and_combining_say_what_they_need() {
     assert!(tab.missing(&scene, Needs::Isolate).is_none());
     assert!(tab.missing(&scene, Needs::TwoMeshes).is_some());
     assert!(tab.missing(&scene, Needs::HasModifiers).is_some());
+    // A light picked last does not grey what still acts on the picked mesh.
+    let (mesh, light) = (tab.sel.objs[0], scene.add_object("Light", ObjKind::Light));
+    tab.sel.set_objs(vec![mesh, light], &scene);
+    assert!(tab.missing(&scene, Needs::AnyMesh).is_none());
+    assert!(tab.missing(&scene, Needs::Mesh).is_some());
+    tab.sel.set_objs(vec![mesh], &scene);
     let other = scene.add_mesh_object("Other", emesh::make_box(1.0, 1.0, 1.0));
     let first = tab.sel.objs[0];
     tab.sel.set_objs(vec![first, other], &scene);

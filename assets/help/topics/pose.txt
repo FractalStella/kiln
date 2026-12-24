@@ -1,11 +1,11 @@
 # Scenes and sets
-Each scene on the left keeps a set, props and camera. The sets are Posing corner (grid floor and two white walls), Grid floor, White void and Room.
+Each scene, picked at the left of the bar, keeps a set, props and camera, and the Sets tab changes its set. The sets are Posing corner (grid floor and two white walls), Grid floor, White void and Room.
 
 # Looking around
 Hold the right button to look round and fly; Shift flies faster and the wheel changes speed. The wheel otherwise moves in.
 
 # Posing the mannequin
-Drag a body part to swing it from its joint, or a hand or foot to reach with the whole arm or leg. The dots pick joints, even hidden ones, and exact angles are on the right.
+Drag a body part to swing it from its joint, or a hand or foot to reach with the whole arm or leg. The dots pick joints, even hidden ones, and exact angles are in Properties on the right.
 
 # Moving props
 Drag to slide a prop on the floor. W, E and R show the move, turn and size gizmo.
@@ -13,5 +13,5 @@ Drag to slide a prop on the floor. W, E and R show the move, turn and size gizmo
 # Presets
 Stand, walk, run, sit, kneel, lie down and more. Feet stay on the floor, so a sitting figure sits on a chair.
 
-# Rendering
-Choose Shaded or Line art (white with black outlines) and perspective guides. Render saves the scene as PNG.
+# Exporting
+Choose Shaded or Line art (white with black outlines), and Guides under Show. Export saves the scene as a PNG, or the picked figure's pose, animation or character.
