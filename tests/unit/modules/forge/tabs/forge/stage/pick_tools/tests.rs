@@ -1,0 +1,121 @@
+use super::*;
+use std::collections::BTreeSet;
+
+/// Every kind with tools of its own, as the plan's map lists them.
+const KINDS: [&str; 41] = [
+    "MeshInstance3D",
+    "Button",
+    "AspectRatioContainer",
+    "Sprite2D",
+    "AnimatedSprite2D",
+    "AnimatedSprite3D",
+    "CollisionShape3D",
+    "CollisionShape2D",
+    "Polygon2D",
+    "CollisionPolygon2D",
+    "Line2D",
+    "LightOccluder2D",
+    "StaticBody3D",
+    "CharacterBody2D",
+    "Path3D",
+    "Path2D",
+    "Skeleton3D",
+    "Skeleton2D",
+    "TileMapLayer",
+    "GridMap",
+    "GPUParticles3D",
+    "GPUParticles2D",
+    "CPUParticles3D",
+    "CPUParticles2D",
+    "Camera3D",
+    "Camera2D",
+    "DirectionalLight3D",
+    "OmniLight3D",
+    "PointLight2D",
+    "NavigationRegion3D",
+    "NavigationRegion2D",
+    "NavigationObstacle3D",
+    "NavigationObstacle2D",
+    "MultiMeshInstance3D",
+    "LightmapGI",
+    "VoxelGI",
+    "OccluderInstance3D",
+    "CSGBox3D",
+    "AudioStreamPlayer3D",
+    "AnimationPlayer",
+    "AnimationTree",
+];
+
+fn engine(nodes: &[(&str, &str)]) -> Engine {
+    let mut engine = make();
+    let parts: Vec<Value> = nodes.iter().map(|(name, class)| json!({"n": name, "c": class, "p": name, "k": []})).collect();
+    let tree = json!({"n": "Main", "c": "Node", "p": ".", "k": parts});
+    engine.scene = Some(Scene { path: "res://main.tscn".into(), tree, dirty: false, can_undo: false, can_redo: false, is3d: true });
+    engine.sel = nodes.first().map_or(String::new(), |node| node.0.to_string());
+    engine
+}
+
+#[test]
+fn every_kind_of_the_map_has_tools_with_an_icon_each() {
+    let ctx = egui::Context::default();
+    for class in KINDS {
+        let tools = Tool::of(class);
+        assert!(!tools.is_empty(), "{class} has no tools");
+        let icons: BTreeSet<&str> = tools.iter().map(|tool| tool.face(class).icon).collect();
+        assert_eq!(icons.len(), tools.len(), "{class}: two tools show the same icon");
+        for icon in icons {
+            let mut drawn = false;
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                drawn = theme::has_glyph(ui.painter(), icon);
+            });
+            out.textures_delta.clear();
+            assert!(drawn, "{class}: nothing draws {icon}");
+        }
+    }
+}
+
+#[test]
+fn a_node_without_tools_shows_none() {
+    assert!(Tool::of("Node").is_empty());
+    assert!(engine(&[]).pick_list().is_empty());
+}
+
+#[test]
+fn several_nodes_show_the_tools_they_share() {
+    let mut engine = engine(&[("Box", "MeshInstance3D"), ("Ball", "MeshInstance3D"), ("Eye", "Camera3D")]);
+    engine.xf.multi = vec!["Box".into(), "Ball".into()];
+    assert_eq!(engine.pick_list(), Tool::of("MeshInstance3D"));
+    assert!(engine.why_not(Tool::Uv).is_some(), "the UV of two meshes cannot show");
+    assert!(engine.why_not(Tool::Outline).is_none());
+    engine.xf.multi = vec!["Box".into(), "Eye".into()];
+    assert!(engine.pick_list().is_empty());
+}
+
+#[test]
+fn a_call_for_several_nodes_is_one_step() {
+    let mut engine = engine(&[("Box", "MeshInstance3D"), ("Ball", "MeshInstance3D")]);
+    let mut acts = vec![];
+    engine.for_picked("mesh_outline", json!([0.05]), &mut acts);
+    engine.xf.multi = vec!["Box".into(), "Ball".into()];
+    engine.for_picked("mesh_outline", json!([0.05]), &mut acts);
+    let calls: Vec<(&str, Value)> = acts
+        .into_iter()
+        .filter_map(|act| match act {
+            Act::Call(method, args, _) => Some((method, args)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(calls, [("mesh_outline", json!(["Box", 0.05])), ("each", json!(["mesh_outline", ["Box", "Ball"], [0.05]]))]);
+}
+
+#[test]
+fn a_tool_for_points_ends_with_the_selection() {
+    let mut engine = engine(&[("Road", "Path3D"), ("Fence", "Path3D")]);
+    engine.pick_sync();
+    engine.xf.x.poly.tool = PointTool::Remove;
+    engine.pick_sync();
+    assert_eq!(engine.xf.x.poly.tool, PointTool::Remove);
+    engine.sel = "Fence".into();
+    engine.pick_sync();
+    assert_eq!(engine.xf.x.poly.tool, PointTool::Move);
+}

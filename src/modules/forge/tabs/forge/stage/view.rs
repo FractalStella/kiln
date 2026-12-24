@@ -911,7 +911,7 @@ impl Engine {
             };
             let poly_claim: bool = prim && !alt && !self.xf.nav.cinematic && self.poly_press(vx, vy, k);
             let painting = prim && !alt && !is3d && self.painting_tiles();
-            let gm_painting: bool = gm_paint::painting() && prim && !alt && is3d && !self.xf.nav.cinematic && self.sel_class() == "GridMap";
+            let gm_tool = gm_paint::painting().filter(|_| prim && !alt && is3d && !self.xf.nav.cinematic && self.sel_class() == "GridMap");
             let mut guide_origin: Option<bool> = guide_origin;
             if guide_origin.is_none() && !painting && !poly_claim && prim && !alt && !is3d && self.xf.nav.rulers {
                 if let Some(i) = resp.interact_pointer_pos().and_then(|pt| grid2d::guide_hit(&mapper, &self.xf.nav.guides, pt, 5.0)) {
@@ -925,7 +925,7 @@ impl Engine {
                 self.xf.x.arrange.ruler = Some(((vx, vy), (vx, vy)));
             }
             let grabbed_handle: Option<String> = if is3d && prim && !alt && !ruling { self.handle_under(vx, vy, 9.0 / k) } else { None };
-            let boxing: bool = gm_painting && gm_paint::get().boxed;
+            let boxing: bool = gm_tool == Some(tile_ed::TileTool::Box);
             if boxing {
                 self.xf.x.tiles.from = Some((vx, vy));
                 self.xf.x.tiles.to = (vx, vy);
@@ -939,11 +939,8 @@ impl Engine {
                 Some(Drag::Handle)
             } else if boxing {
                 Some(Drag::GmBox)
-            } else if gm_painting {
-                let s = self.sel.clone();
-                let g = gm_paint::get();
-                let sh = ctx.input(|i| i.modifiers.shift);
-                self.call("gm_paint", json!([s, vx, vy, g.item, sh, g.floor, g.turns]), Rk::Quiet);
+            } else if gm_tool.is_some() {
+                self.gm_dab((vx, vy), ctx.input(|i| i.modifiers.shift));
                 Some(Drag::Paint)
             } else if painting {
                 let sh = ctx.input(|i| i.modifiers.shift);
@@ -1140,10 +1137,7 @@ impl Engine {
                         self.xf.box_b = cur;
                     }
                     Drag::Paint if self.sel_class() == "GridMap" => {
-                        let s = self.sel.clone();
-                        let g = gm_paint::get();
-                        let sh = ctx.input(|i| i.modifiers.shift);
-                        self.call("gm_paint", json!([s, cur.0, cur.1, g.item, sh, g.floor, g.turns]), Rk::Quiet);
+                        self.gm_dab(cur, ctx.input(|i| i.modifiers.shift));
                     }
                     Drag::Paint => {
                         let sh = ctx.input(|i| i.modifiers.shift);
@@ -1155,7 +1149,9 @@ impl Engine {
                     Drag::Handle => {
                         if let Some(handle) = self.xf.x.handles.active.clone() {
                             let s = self.sel.clone();
-                            self.call("handle_drag", json!([s, handle, cur.0, cur.1]), Rk::Quiet);
+                            let mirror = &self.xf.x.pick;
+                            let args = json!([s, handle, cur.0, cur.1, mirror.mirror_angle, mirror.mirror_length]);
+                            self.call("handle_drag", args, Rk::Quiet);
                         }
                     }
                     Drag::Pan => {
@@ -1310,12 +1306,7 @@ impl Engine {
             }
             if self.view_drag == Some(Drag::GmBox) {
                 if let Some(from) = self.xf.x.tiles.from.take() {
-                    let to = self.xf.x.tiles.to;
-                    let s = self.sel.clone();
-                    let g = gm_paint::get();
-                    let sh = ctx.input(|i| i.modifiers.shift);
-                    self.call("gm_box", json!([s, from.0, from.1, to.0, to.1, sh, g.floor, g.item, g.turns]), Rk::Mut);
-                    self.need_refresh = true;
+                    self.gm_box(from, self.xf.x.tiles.to, ctx.input(|i| i.modifiers.shift));
                 }
             }
             if self.view_drag == Some(Drag::Box) {
@@ -1370,19 +1361,20 @@ impl Engine {
                 );
             }
         }
-        if is3d && self.sel_class() == "Path3D" && resp.clicked_by(egui::PointerButton::Primary) {
+        if is3d && self.points_in_3d() && resp.clicked_by(egui::PointerButton::Primary) {
             if let Some(p) = resp.interact_pointer_pos() {
                 let (vx, vy) = to_view(p);
                 let alt_now = ctx.input(|i| i.modifiers.alt);
                 let under = self.handle_under(vx, vy, 9.0 / k);
                 let s = self.sel.clone();
-                if alt_now {
+                let tool = self.xf.x.poly.tool;
+                if alt_now || tool == poly_edit::PointTool::Remove {
                     if let Some(index) = under.as_deref().and_then(|id| id.strip_prefix("point:")).and_then(|n| n.parse::<i64>().ok()) {
                         self.call("path_point", json!([s, "remove", index]), Rk::Mut);
                         self.need_refresh = true;
                         return;
                     }
-                } else if self.xf.x.handles.adding && under.is_none() {
+                } else if tool == poly_edit::PointTool::Add && under.is_none() {
                     self.call("path_point", json!([s, "add", vx, vy]), Rk::Mut);
                     self.need_refresh = true;
                     return;
@@ -1412,12 +1404,8 @@ impl Engine {
         if resp.clicked_by(egui::PointerButton::Primary) && !self.xf.x.arrange.ruler_on && !self.xf.nav.cinematic {
             if let Some(p) = resp.interact_pointer_pos() {
                 let (vx, vy) = to_view(p);
-                if is3d && gm_paint::painting() && self.sel_class() == "GridMap" {
-                    let s = self.sel.clone();
-                    let g = gm_paint::get();
-                    let sh = ctx.input(|i| i.modifiers.shift);
-                    self.call("gm_paint", json!([s, vx, vy, g.item, sh, g.floor, g.turns]), Rk::Quiet);
-                    self.call("gm_info", json!([self.sel.clone()]), Rk::GmInfo);
+                if is3d && gm_paint::painting().is_some() && self.sel_class() == "GridMap" {
+                    self.gm_click((vx, vy), ctx.input(|i| i.modifiers.shift));
                 } else if !is3d && self.painting_tiles() {
                     let sh = ctx.input(|i| i.modifiers.shift);
                     self.tile_press((vx, vy), sh);

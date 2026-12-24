@@ -131,6 +131,10 @@ mod pcfg;
 #[cfg(test)]
 #[path = "../../../../tests/unit/modules/forge/tabs/forge/perf.rs"]
 mod perf;
+#[path = "forge/stage/pick_menus.rs"]
+mod pick_menus;
+#[path = "forge/stage/pick_tools.rs"]
+mod pick_tools;
 #[path = "forge/stage/pictures.rs"]
 mod pictures;
 #[path = "forge/assets/plugins.rs"]

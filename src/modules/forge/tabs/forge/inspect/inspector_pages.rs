@@ -252,10 +252,8 @@ impl Engine {
             _ => fold.icon(purpose.icon(), theme::TOOL),
         };
         let shown = fold.show(ui, |ui| {
-            match purpose {
-                Purpose::Own if self.card_shows_texture() => self.sprite_card(ui, page.acts),
-                Purpose::Layout => self.layout_card(ui, page.acts),
-                _ => {}
+            if purpose == Purpose::Own && self.card_shows_texture() {
+                self.sprite_card(ui, page.acts);
             }
             self.groups_of(ui, section, page);
             if purpose == Purpose::Advanced && self.sub.is_empty() {

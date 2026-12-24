@@ -1,11 +1,11 @@
 //! The second row above the scene: the tools at the left, how the scene is shown at the right, one of each. The same
 //! row stands above a running game, so playing changes the view and not the tools. It never wraps: with less room the
-//! labels fold into icons and the selection's own tools into one menu (`theme::folding_bar`).
+//! labels fold into icons (`theme::folding_bar`). The tools of the selected node are in pick_tools.rs.
 use super::stage_overlay::TOOL_KEYS;
 use super::*;
 use crate::theme::{End, kit::MenuButton};
 use crate::ui::menu;
-use eframe::egui::{RichText, Stroke, pos2, vec2};
+use eframe::egui::{RichText, pos2, vec2};
 
 /// The tools of the scene by `xf.tool`: icon, name, what it does.
 const TOOLS: [(&str, &str, &str); 5] = [
@@ -18,22 +18,8 @@ const TOOLS: [(&str, &str, &str); 5] = [
 /// The tools of a running game by `xf.x.game.mode`; the first hands the keyboard and mouse to the game.
 pub(super) const GAME_TOOLS: [&str; 5] = ["Play", "Select", "Move", "Rotate", "Scale"];
 
-/// How much of the row is folded away: labels out, the selection's tools in one menu, the view menus as icons.
+/// How much of the row is folded away: labels out, then the menus as icons.
 const FOLDS: usize = 3;
-
-/// What the selection adds to the tools.
-#[derive(Clone, Copy, PartialEq, Hash, Debug)]
-enum Extra {
-    Layout,
-    Collider,
-    MeshOutline,
-    SpriteCollider,
-    Bones,
-    Floor,
-    Pivot,
-    Through,
-    Tiles,
-}
 
 /// A drop-down of the row: its name and what it is set to, or only its icon when the row is folded.
 fn drop_down(ui: &mut egui::Ui, small: bool, icon: &str, label: &str, tip: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
@@ -49,9 +35,8 @@ impl Engine {
     pub(super) fn tool_row(&mut self, ui: &mut egui::Ui, game: bool, acts: &mut Vec<Act>) {
         let scene3 = self.scene.as_ref().is_some_and(|s| s.is3d);
         let flat = if game { self.xf.mode2d || !scene3 } else { self.main_screen_now() == Some(main_screen::Screen::Flat) };
-        let extras = if game { vec![] } else { self.extras(!flat) };
         let playing = self.playing;
-        let content = (game, playing, flat, extras.clone(), self.xf.nav.shade, self.xf.local, self.through());
+        let content = (game, playing, flat, self.xf.nav.shade, self.xf.local, self.through());
         let why = "Only for the scene: open its tab";
         self.arrange_sync();
         theme::tool_strip(ui, "forge_tools", |ui| {
@@ -71,7 +56,9 @@ impl Engine {
                         ui.separator();
                         theme::enabled_group(ui, playing, "No game is running", |ui| self.game_input(ui));
                     }
-                    self.extra_tools(ui, &extras, fold > 0, acts);
+                    if !game {
+                        self.pick_tools(ui, acts);
+                    }
                 }
                 End::Right => {
                     theme::enabled_group(ui, !game, why, |ui| self.main_screen_switcher(ui, flat));
@@ -89,6 +76,15 @@ impl Engine {
                 }
             });
         });
+    }
+
+    /// The tools for the selected node. The row keeps the same room for them whatever is selected, and they use what
+    /// is free up to its right end too, so that nothing moves with the selection.
+    fn pick_tools(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        ui.separator();
+        let (kept, _) = ui.allocate_exact_size(vec2(pick_tools::LEAST_ROOM, ui.available_height()), egui::Sense::hover());
+        let end = pos2(ui.max_rect().right().max(kept.right()), kept.bottom());
+        self.pick_bar(ui, egui::Rect::from_min_max(kept.min, end), acts);
     }
 
     fn game_tools(&mut self, ui: &mut egui::Ui) {
@@ -194,211 +190,8 @@ impl Engine {
     }
 
     /// Whether the view looks through a camera of the scene.
-    fn through(&self) -> bool {
+    pub(super) fn through(&self) -> bool {
         !self.xf.nav.look_through.is_empty()
-    }
-
-    fn extras(&self, is3d: bool) -> Vec<Extra> {
-        let class = self.sel_class();
-        let is = |name: &str| super::kinds::is_a(&class, name);
-        let any = !self.arrange_targets().is_empty();
-        [
-            (Extra::Tiles, !is3d && is("TileMapLayer")),
-            (Extra::Layout, !is3d && is("Control")),
-            (Extra::Collider, is("MeshInstance3D")),
-            (Extra::MeshOutline, is("MeshInstance3D")),
-            (Extra::SpriteCollider, is("Sprite2D")),
-            (Extra::Bones, !is3d && any),
-            (Extra::Pivot, !is3d && any),
-            (Extra::Floor, is3d && any),
-            (Extra::Through, is3d && (class == "Camera3D" || self.through())),
-        ]
-        .into_iter()
-        .filter_map(|(extra, shows)| shows.then_some(extra))
-        .collect()
-    }
-
-    fn extra_tools(&mut self, ui: &mut egui::Ui, extras: &[Extra], folded: bool, acts: &mut Vec<Act>) {
-        if extras.is_empty() {
-            return;
-        }
-        ui.separator();
-        if folded {
-            menu::icon(ui, "dots", "Tools for the selection", |ui| {
-                for extra in extras {
-                    self.extra_tool(ui, *extra, true, acts);
-                }
-            });
-        } else {
-            for extra in extras {
-                self.extra_tool(ui, *extra, false, acts);
-            }
-        }
-    }
-
-    /// The tools of a tile layer. What they place is picked in the Tiles tab, which opens with them.
-    fn tile_tools(&mut self, ui: &mut egui::Ui, listed: bool) {
-        let painting = self.painting_tiles();
-        for (tool, icon, name, tip) in super::tile_ed::TOOLS {
-            let on = painting && self.xf.x.tiles.tool == tool;
-            let resp = if listed { menu::choice(ui, on, name) } else { theme::tool_button(ui, icon, on, name, "", tip) };
-            if resp.on_hover_text(tip).clicked() {
-                self.xf.paint = !on;
-                self.xf.x.tiles.tool = tool;
-                self.xf.x.tiles.setup = false;
-                self.open_tool(Bottom::Tiles);
-            }
-        }
-    }
-
-    /// One tool of the selection: a button of the row, or with `listed` a row of the menu they fold into.
-    fn extra_tool(&mut self, ui: &mut egui::Ui, extra: Extra, listed: bool, acts: &mut Vec<Act>) {
-        let targets = self.arrange_targets();
-        let sel = self.sel.clone();
-        let through = self.through();
-        let (icon, name, tip) = match extra {
-            Extra::Tiles => return self.tile_tools(ui, listed),
-            Extra::Layout => ("anchor", "Layout", "Where this node sticks to its parent and how it grows".to_string()),
-            Extra::Collider => ("collider", "Add collider", "Make a collision shape from this mesh".to_string()),
-            Extra::MeshOutline => ("inset", "Outline mesh", "A slightly bigger copy next to this mesh: an outline look".to_string()),
-            Extra::SpriteCollider => {
-                ("collider", "Outline collider", "A CollisionPolygon2D next to this sprite that follows the solid pixels".to_string())
-            }
-            Extra::Bones => ("bone", "Make bones", "Select the parts of a limb from its start to its end, two or more".to_string()),
-            Extra::Floor => {
-                let tip = keymap::KEYS.tip("Drop the selection onto whatever is under it, or onto height 0", "snap_floor");
-                ("snap_surface", "Drop to floor", tip)
-            }
-            Extra::Pivot => ("own_pivot", "Set pivot", "Click in the view to put the selection's pivot there".to_string()),
-            Extra::Through if through => ("camera", "Leave the camera", "Back to the editor camera".to_string()),
-            Extra::Through => {
-                let tip = "See the scene through this camera; moving the view moves the camera";
-                ("camera", "Look through camera", tip.to_string())
-            }
-        };
-        if matches!(extra, Extra::Layout | Extra::Collider) {
-            let rows = |ui: &mut egui::Ui| match extra {
-                Extra::Layout => self.layout_rows(ui, acts),
-                _ => collider_rows(ui, &sel, acts),
-            };
-            if listed {
-                menu::sub(ui, icon, name, rows).response.on_hover_text(tip);
-            } else {
-                let button = theme::btn_icon(ui, icon, &format!("{name}  ▾")).on_hover_text(tip);
-                menu::of(&button).stays_open().show(rows);
-            }
-            return;
-        }
-        let applies = extra != Extra::Bones || targets.len() > 1;
-        let button = |ui: &mut egui::Ui| if listed { menu::item(ui, icon, name) } else { theme::btn_icon(ui, icon, name) };
-        let resp = ui.add_enabled(applies, button).on_hover_text(tip).on_disabled_hover_text("Select two or more parts first");
-        if !resp.clicked() {
-            return;
-        }
-        match extra {
-            Extra::MeshOutline => acts.push(Act::Call("mesh_outline", json!([sel, 0.05]), Rk::Mut)),
-            Extra::SpriteCollider => acts.push(Act::Call("sprite_collision", json!([sel]), Rk::Mut)),
-            Extra::Bones => acts.push(Act::Call("make_bones", json!([targets]), Rk::Mut)),
-            Extra::Floor => acts.push(Act::Call("floor", json!([targets]), Rk::Mut)),
-            Extra::Pivot => self.xf.x.arrange.pivot_next = true,
-            Extra::Through => self.xf.nav.look_through = if through { String::new() } else { sel },
-            Extra::Layout | Extra::Collider | Extra::Tiles => {}
-        }
-        if listed {
-            ui.close();
-        }
-    }
-
-    /// Where a screen node sticks to its parent and how it grows.
-    fn layout_rows(&mut self, ui: &mut egui::Ui, later: &mut Vec<Act>) {
-        let sel = self.sel.clone();
-        let blue = crate::theme::GROUP_6;
-        let teal = crate::theme::GROUP_5;
-        let pink = crate::theme::GROUP_1;
-        let violet = crate::theme::GROUP_7;
-        let flags: Vec<(&str, i64)> = [("size_flags_horizontal", 0), ("size_flags_vertical", 1)]
-            .iter()
-            .map(|(prop, k)| {
-                (*prop, self.props.iter().find(|i| i.n == *prop).and_then(|i| i.s.trim().parse::<i64>().ok()).unwrap_or(-(1 + *k)))
-            })
-            .collect();
-        ui.label(RichText::new("Stick to the parent").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
-        let grid: [[(i64, &str); 3]; 3] = [
-            [(0, "Top left"), (5, "Top centre"), (1, "Top right")],
-            [(4, "Middle left"), (8, "Centre"), (6, "Middle right")],
-            [(2, "Bottom left"), (7, "Bottom centre"), (3, "Bottom right")],
-        ];
-        for (row, line) in grid.iter().enumerate() {
-            ui.horizontal(|ui| {
-                for (col, (value, tip)) in line.iter().enumerate() {
-                    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(40.0, 30.0), egui::Sense::click(), "Anchor preset");
-                    let p = ui.painter();
-                    p.rect_filled(rect, 5.0, if resp.hovered() { theme::a(blue, 50) } else { theme::BAR });
-                    p.rect_stroke(rect, 5.0, Stroke::new(1.0, theme::a(blue, 90)), egui::StrokeKind::Inside);
-                    let dot = pos2(rect.left() + 7.0 + col as f32 * 13.0, rect.top() + 7.0 + row as f32 * 8.0);
-                    p.circle_filled(dot, 3.0, blue);
-                    if resp.on_hover_text(*tip).clicked() {
-                        later.push(Act::Call("anchors", json!([sel.clone(), value]), Rk::Mut));
-                        ui.close();
-                    }
-                }
-            });
-        }
-        ui.add_space(4.0);
-        ui.horizontal_wrapped(|ui| {
-            for (value, label, tip, col) in [
-                (9, "L", "Stretch down the left", teal),
-                (11, "R", "Stretch down the right", teal),
-                (10, "T", "Stretch along the top", pink),
-                (12, "B", "Stretch along the bottom", pink),
-                (13, "V", "Stretch the middle row", violet),
-                (14, "H", "Stretch the middle column", violet),
-                (15, "Fill", "Fill the whole parent", crate::theme::GROUP_4),
-            ] {
-                let _ = label;
-                if theme::stretch_button(ui, value, col, tip).clicked() {
-                    later.push(Act::Call("anchors", json!([sel.clone(), value]), Rk::Mut));
-                    ui.close();
-                }
-            }
-        });
-        ui.separator();
-        for (axis, (prop, current)) in [("Across", flags[0]), ("Down", flags[1])] {
-            crate::theme::kit::prop_row(ui, axis, "", |ui| {
-                for (bit, label, tip, col) in [
-                    (1, "Fill", "Stretch to the room it is given", crate::theme::GROUP_4),
-                    (2, "Expand", "Take the spare room inside a container", blue),
-                    (4, "Centre", "Stay small, in the middle", crate::theme::GROUP_2),
-                    (8, "End", "Stay small, at the far end", violet),
-                ] {
-                    let on = current >= 0 && current & bit != 0;
-                    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(52.0, 26.0), egui::Sense::click(), tip);
-                    let p = ui.painter();
-                    p.rect_filled(
-                        rect,
-                        13.0,
-                        if on {
-                            theme::a(col, 90)
-                        } else if resp.hovered() {
-                            theme::a(col, 36)
-                        } else {
-                            theme::BAR
-                        },
-                    );
-                    p.rect_stroke(rect, 13.0, Stroke::new(1.0, theme::a(col, if on { 220 } else { 80 })), egui::StrokeKind::Inside);
-                    p.text(
-                        rect.center(),
-                        egui::Align2::CENTER_CENTER,
-                        label,
-                        egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
-                        if on { theme::TEXT } else { col },
-                    );
-                    if resp.on_hover_text(tip).clicked() && current >= 0 {
-                        later.push(Act::SetProp(prop.into(), (if on { current & !bit } else { current | bit }).to_string()));
-                    }
-                }
-            });
-        }
     }
 
     /// How 3D objects are drawn: the common modes, and Godot's debug views in a submenu.
@@ -524,10 +317,22 @@ impl Engine {
         let fly_before: (f32, bool) = (self.xf.x.settings.fly_speed, self.xf.x.settings.inertia);
         let rename_id = egui::Id::unique("forge_view_rename");
         let mut renaming: Option<usize> = ui.ctx().data(|d| d.get_temp(rename_id));
-        let now = if self.xf.nav.ortho { "Flat view" } else { "Perspective" };
+        let through = self.through();
+        let now = match (through, self.xf.nav.ortho) {
+            (true, _) => "Through camera",
+            (_, true) => "Flat view",
+            _ => "Perspective",
+        };
         drop_down(ui, small, "camera", now, "Projection, views, fly speed and preview light", |ui| {
-            menu::value(ui, &mut self.xf.nav.ortho, false, "Perspective");
-            menu::value(ui, &mut self.xf.nav.ortho, true, "Flat view");
+            for (ortho, name) in [(false, "Perspective"), (true, "Flat view")] {
+                if menu::choice(ui, !through && self.xf.nav.ortho == ortho, name).clicked() {
+                    self.xf.nav.ortho = ortho;
+                    self.xf.nav.look_through.clear();
+                }
+            }
+            if through {
+                menu::choice(ui, true, &format!("Through {}", self.xf.nav.look_through));
+            }
             crate::theme::section(ui, "Views");
             let views = if self.xf.nav.quad {
                 4
@@ -606,20 +411,6 @@ impl Engine {
         if let Some(cam) = recall {
             self.cam3 = cam;
             self.send_cams();
-        }
-    }
-}
-
-fn collider_rows(ui: &mut egui::Ui, sel: &str, acts: &mut Vec<Act>) {
-    for (label, mode, tip) in [
-        ("Static body", "static", "A StaticBody3D child with the exact shape of this mesh"),
-        ("Exact shape", "trimesh", "A CollisionShape3D next to this mesh with its exact shape (for static things)"),
-        ("Convex shape", "convex", "A simpler wrapped shape that also works on moving bodies"),
-        ("Simple convex", "convex_simple", "A convex shape with far fewer points"),
-    ] {
-        if menu::item(ui, "collider", label).on_hover_text(tip).clicked() {
-            acts.push(Act::Call("mesh_collision", json!([sel, mode]), Rk::Mut));
-            ui.close();
         }
     }
 }

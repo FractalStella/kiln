@@ -187,9 +187,19 @@ func _api_set_scene_path(a):
 		scene_path = str(a[1])
 	return _ok()
 
+# The animated sprite that plays in the view, and the frame the scene keeps for it.
+var playing_sprite := {}
+
+func _sprite_rest():
+	if not playing_sprite.is_empty() and is_instance_valid(playing_sprite["node"]):
+		playing_sprite["node"].stop()
+		playing_sprite["node"].set_frame_and_progress(playing_sprite["frame"], playing_sprite["progress"])
+	playing_sprite = {}
+
 func _api_save(a):
 	if scene == null:
 		return _err("No scene open")
+	_sprite_rest()
 	var path := scene_path
 	if a != null and a.size() > 0:
 		path = a[0]

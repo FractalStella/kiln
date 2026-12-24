@@ -1,14 +1,15 @@
+use super::tile_ed::TileTool;
 use super::*;
 use eframe::egui::RichText;
 use std::sync::Mutex;
 
 #[derive(Clone, Default)]
 pub struct Gm {
-    pub on: bool,
+    /// The tool in the hand; None while clicks pick nodes.
+    pub tool: Option<TileTool>,
     pub item: i64,
     pub floor: i64,
     pub turns: i64,
-    pub boxed: bool,
     pub info: Value,
     pub info_for: String,
 }
@@ -25,11 +26,55 @@ pub fn set(state: Gm) {
     }
 }
 
-pub fn painting() -> bool {
-    get().on
+/// The tool that clicks and drags on a grid map go to.
+pub fn painting() -> Option<TileTool> {
+    get().tool
+}
+
+pub fn hold(tool: Option<TileTool>) {
+    set(Gm { tool, ..get() });
+}
+
+/// The host says which tile was clicked with Pick: paint with it.
+pub(super) fn picked(reply: &Value) {
+    if let (Some(item), Some(turns)) = (reply["item"].as_i64(), reply["turns"].as_i64()) {
+        set(Gm { item, turns, tool: Some(TileTool::Paint), ..get() });
+    }
 }
 
 impl Engine {
+    /// Paints or erases the cell under the pointer.
+    pub(super) fn gm_dab(&mut self, at: (f32, f32), shift: bool) {
+        let state = get();
+        if matches!(state.tool, Some(TileTool::Paint | TileTool::Erase)) {
+            let erase = shift || state.tool == Some(TileTool::Erase);
+            self.call("gm_paint", json!([self.sel, at.0, at.1, state.item, erase, state.floor, state.turns]), Rk::Quiet);
+        }
+    }
+
+    pub(super) fn gm_box(&mut self, from: (f32, f32), to: (f32, f32), erase: bool) {
+        let state = get();
+        let args = json!([self.sel, from.0, from.1, to.0, to.1, erase, state.floor, state.item, state.turns]);
+        self.call("gm_box", args, Rk::Mut);
+        self.need_refresh = true;
+    }
+
+    /// A click with the tool in the hand.
+    pub(super) fn gm_click(&mut self, at: (f32, f32), shift: bool) {
+        let state = get();
+        match state.tool {
+            Some(TileTool::Box) => self.gm_box(at, at, shift),
+            Some(TileTool::Fill) => {
+                let args = json!([self.sel, at.0, at.1, shift, state.floor, state.item, state.turns]);
+                self.call("gm_fill", args, Rk::Mut);
+            }
+            Some(TileTool::Pick) => self.call("gm_pick", json!([self.sel, at.0, at.1, state.floor]), Rk::GmPick),
+            _ => self.gm_dab(at, shift),
+        }
+        self.call("gm_info", json!([self.sel]), Rk::GmInfo);
+    }
+
+    /// The tile to paint with. The tools are above the scene (pick_tools.rs).
     pub(super) fn gridmap_card(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let mut state: Gm = get();
         if state.info_for != self.sel {
@@ -43,7 +88,7 @@ impl Engine {
                 list.iter().map(|item| (item["id"].as_i64().unwrap_or(0), item["name"].as_str().unwrap_or("").to_string())).collect()
             })
             .unwrap_or_default();
-        super::traits_card::card(ui, "Paint tiles", super::kinds::Glyph::Tiles, |ui| {
+        super::traits_card::card(ui, "Tiles", super::kinds::Glyph::Tiles, |ui| {
             if items.is_empty() {
                 ui.label(
                     RichText::new(
@@ -53,7 +98,6 @@ impl Engine {
                     .color(super::theme::TEXT_MUTED),
                 );
             } else {
-                crate::theme::kit::checkbox(ui, &mut state.on, "Paint with the mouse in the 3D view");
                 crate::theme::kit::ComboBox::from_id_salt("gm_item")
                     .selected_text(items.iter().find(|i| i.0 == state.item).map(|i| i.1.clone()).unwrap_or_else(|| "Pick a tile".into()))
                     .show_ui(ui, |ui| {
@@ -61,23 +105,6 @@ impl Engine {
                             crate::theme::kit::selectable_value(ui, &mut state.item, *id, name);
                         }
                     });
-                ui.horizontal(|ui| {
-                    ui.label("Floor level");
-                    ui.add(crate::theme::kit::DragValue::new(&mut state.floor).speed(0.2));
-                    if crate::theme::icon_btn(ui, "up", "One floor up").clicked() {
-                        state.floor += 1;
-                    }
-                    if crate::theme::icon_btn(ui, "down", "One floor down").clicked() {
-                        state.floor -= 1;
-                    }
-                });
-                ui.horizontal_wrapped(|ui| {
-                    ui.label("Turn");
-                    for (turns, name) in [(0i64, "0°"), (1, "90°"), (2, "180°"), (3, "270°")] {
-                        crate::theme::kit::selectable_value(ui, &mut state.turns, turns, name);
-                    }
-                });
-                crate::theme::kit::checkbox(ui, &mut state.boxed, "Fill a box: drag from one corner to the other");
                 let cells: i64 = state.info["used"].as_i64().unwrap_or(0);
                 ui.label(
                     RichText::new(format!("{cells} cell{} filled", if cells == 1 { "" } else { "s" }))

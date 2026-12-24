@@ -21,6 +21,8 @@ pub(super) enum Rk {
     Gradient,
     Curve,
     GmInfo,
+    GmPick,
+    Uv,
     Toast,
     ThemeEd,
     Open(String),
@@ -180,7 +182,6 @@ pub(super) enum Dlg {
 
 pub(super) enum Act {
     PickLink(Option<(String, String)>),
-    PathAdding(bool),
     ShowWiring,
     /// Opens the Script section of a node and brings it into view.
     ShowScript(String),
@@ -230,7 +231,6 @@ pub(super) enum Act {
     CheckProject,
     PlayPath(String),
     ClearCache,
-    TogglePolyEdit,
     NewScript(Option<(String, String)>),
     FindUses(String),
     NewVariant(PathBuf),

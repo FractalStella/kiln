@@ -188,10 +188,6 @@ impl Engine {
                     }
                 }
             }
-            Act::TogglePolyEdit => {
-                self.xf.x.poly.on = !self.xf.x.poly.on;
-                self.xf.x.poly.for_sel.clear();
-            }
             Act::Restart => {
                 self.crash = Crash::default();
                 self.stop();
@@ -317,7 +313,6 @@ impl Engine {
             }
             Act::ShowWiring => self.xf.x.dock_asks.push(docks::Ask::Show(docks::LINKS)),
             Act::ShowScript(node) => self.xf.x.insp.to_script = Some(node),
-            Act::PathAdding(on) => self.xf.x.handles.adding = on,
             Act::PickLink(link) => {
                 self.xf.x.anim.link = link.clone();
                 self.xf.x.anim.link_info = Value::Null;
