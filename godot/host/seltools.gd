@@ -16,15 +16,6 @@ func _api_each(a):
 	_one_step(made)
 	return reply if failed == "" else _err(failed)
 
-func _one_step(made_before: int):
-	var count := mini(records_made - made_before, undo_stack.size())
-	if count < 2:
-		return
-	var done := []
-	for i in count:
-		done.push_front(undo_stack.pop_back())
-	_record({"k": "multi", "entries": done})
-
 func _prop_entry(target: Object, prop: String, now) -> Dictionary:
 	var old = target.get(prop)
 	target.set(prop, now)

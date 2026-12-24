@@ -297,3 +297,13 @@ func _ml_undo(n: Node, f: String, list: Array):
 	for d in list:
 		d.owner = n
 	n.scene_file_path = f
+
+# Everything recorded since `made_before` (records_made then) becomes one undo step.
+func _one_step(made_before: int):
+	var count := mini(records_made - made_before, undo_stack.size())
+	if count < 2:
+		return
+	var done := []
+	for i in count:
+		done.push_front(undo_stack.pop_back())
+	_record({"k": "multi", "entries": done})
