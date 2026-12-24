@@ -32,7 +32,7 @@ fn the_file_takes_the_same_room_whatever_it_says() {
 }
 
 #[test]
-fn every_module_says_the_name_then_whether_it_is_saved() {
+fn a_file_says_its_name_then_whether_it_is_saved() {
     let file = PathBuf::from("/games/lamp.kmodel");
     let said = |path: Option<&Path>, has_file, dirty| {
         let words = file_words(path, has_file, dirty);
@@ -40,9 +40,9 @@ fn every_module_says_the_name_then_whether_it_is_saved() {
     };
     assert_eq!(said(Some(&file), true, false), ("lamp.kmodel".to_string(), "Saved"));
     assert_eq!(said(Some(&file), true, true), ("lamp.kmodel".to_string(), "Unsaved"));
-    assert_eq!(said(None, true, false), ("Untitled".to_string(), ""));
-    assert_eq!(said(None, true, true), ("Untitled".to_string(), "Unsaved"));
-    assert_eq!(said(None, false, true), (String::new(), "Saved automatically"));
+    assert_eq!(said(None, true, false), (String::new(), ""));
+    assert_eq!(said(None, true, true), (String::new(), ""));
+    assert_eq!(said(None, false, true), (String::new(), ""));
 }
 
 #[test]

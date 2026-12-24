@@ -385,7 +385,7 @@ pub fn tool_bar_drawn(
         if !pending {
             return;
         }
-        if theme::btn_icon(ui, "check", "Apply  Enter").clicked() {
+        if theme::btn_icon(ui, "apply", "Apply  Enter").clicked() {
             out.set(Some(Pending::Apply));
         }
         if theme::btn_icon(ui, "close", "Cancel  Esc").clicked() {

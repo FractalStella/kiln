@@ -82,8 +82,8 @@ mod chrome;
 #[allow(unused_imports)]
 use chrome::*;
 pub use chrome::{
-    back_fill, brick_motif, chrome, delete_here, dialog_look, esc, focus_field, hairline, heat_lines_later, heat_on, list_keys, rename_key,
-    scroll_list, scrollbar, see_through, set_heat, set_see_through,
+    back_fill, chrome, delete_here, dialog_look, esc, focus_field, hairline, heat_lines_later, heat_on, list_keys, rename_key, scroll_list,
+    scrollbar, see_through, set_heat, set_see_through,
 };
 mod textcheck;
 #[cfg(test)]

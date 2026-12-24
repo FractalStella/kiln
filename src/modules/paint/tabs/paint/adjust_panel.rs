@@ -116,7 +116,7 @@ impl Paint {
                 act = Some(false);
             }
             let on = if target.is_empty() { "the layer" } else { &target };
-            if theme::primary_button(ui, "check", "Apply", &format!("Bake the change into {on}, as one undo step (Enter)")).clicked() {
+            if theme::primary_button(ui, "apply", "Apply", &format!("Bake the change into {on}, as one undo step (Enter)")).clicked() {
                 act = Some(true);
             }
         });

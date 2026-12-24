@@ -85,10 +85,10 @@ impl Kind {
             Kind::Vignette => "Vignette",
             Kind::Chromatic => "Colour fringes",
             Kind::Noise => "Add noise",
-            Kind::Quantize => "Quantize",
+            Kind::Quantize => "Quantise",
             Kind::Dither => "Dither",
             Kind::Halftone => "Halftone and screentone",
-            Kind::Posterize => "Posterize",
+            Kind::Posterize => "Posterise",
             Kind::Offset => "Offset",
             Kind::Seamless => "Make seamless",
         }

@@ -2,8 +2,6 @@ use crate::{suite, theme};
 use eframe::egui::{self, Color32, Painter, Pos2, Rect, Stroke, pos2, vec2};
 
 const FIRE: [f32; 3] = [255.0, 128.0, 48.0];
-// not a role: picture (the Hearth's brick wall)
-pub const BRICK: Color32 = Color32::from_rgb(146, 60, 45);
 // not a role: picture (the soot-dark marks on the bricks)
 pub const INK: Color32 = Color32::from_rgb(28, 18, 16);
 
@@ -289,6 +287,10 @@ pub fn mark(p: &Painter, id: &str, c: Pos2, s: f32, col: Color32) {
                 ring(q.0, q.1, 3.4);
             }
         }
+        // The shared icons, at their own size.
+        "customize" => theme::glyph(p, "gear", c, col),
+        "projects" => theme::glyph(p, "git", c, col),
+        "assets" => theme::glyph(p, "assets", c, col),
         _ => {
             boxed(-15.0, -9.0, 30.0, 23.0);
             l((-15.0, -9.0), (-10.0, -15.0));

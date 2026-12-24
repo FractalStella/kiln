@@ -27,13 +27,10 @@ pub(super) struct FileWords {
 
 /// `path` is where the file is, `has_file` false for a module that keeps its data in Kiln's own folder.
 pub(super) fn file_words(path: Option<&Path>, has_file: bool, dirty: bool) -> FileWords {
-    if !has_file {
-        let tip = "This module keeps its data in Kiln's data folder; there is no file to save".to_string();
-        return FileWords { name: String::new(), state: "Saved automatically", tip };
-    }
-    let Some(path) = path else {
-        let tip = "Not saved yet. Click to choose where (Ctrl+S)".to_string();
-        return FileWords { name: "Untitled".to_string(), state: if dirty { "Unsaved" } else { "" }, tip };
+    // Nothing to name: the place stays empty, so nothing beside it slides. The tab's dot says what is unsaved, and
+    // Ctrl+S and File > Save still save.
+    let Some(path) = path.filter(|_| has_file) else {
+        return FileWords { name: String::new(), state: "", tip: String::new() };
     };
     let name = path.file_name().map_or("Untitled".to_string(), |n| n.to_string_lossy().to_string());
     let (state, about) = if dirty { ("Unsaved", "Unsaved changes. Click to save (Ctrl+S)") } else { ("Saved", "All changes saved") };
@@ -48,6 +45,9 @@ pub(super) fn file_width(window: f32) -> f32 {
 /// A name, then a quiet state, in a place of a fixed width: a long name is cut, a short one leaves room. The narrow
 /// place shows the name alone; the tooltip has the rest.
 pub(super) fn quiet_place(ui: &mut egui::Ui, width: f32, words: &FileWords) -> egui::Response {
+    if words.name.is_empty() && words.state.is_empty() {
+        return ui.allocate_exact_size(vec2(width, theme::size::HEADER), egui::Sense::hover()).1;
+    }
     let spoken = format!("{} {}", words.name, words.state);
     let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(width, theme::size::HEADER), egui::Sense::click(), spoken.trim());
     let p = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
@@ -169,7 +169,7 @@ impl Shell {
         };
         let has_file = !m.ext.is_empty();
         let words = file_words(self.project_path.as_deref(), has_file, self.dirty_shown);
-        if quiet_place(ui, width, &words).clicked() && has_file && !busy {
+        if quiet_place(ui, width, &words).clicked() && !busy {
             self.save_project(ctx, false);
         }
     }
@@ -234,7 +234,7 @@ fn search_field(ui: &mut egui::Ui, compact: bool) -> egui::Response {
         theme::glyph(p, "search", rect.left_center() + vec2(14.0, 0.0), theme::TEXT_SECONDARY);
         let font = egui::FontId::proportional(crate::theme::text::BODY);
         p.text(rect.left_center() + vec2(28.0, 0.0), egui::Align2::LEFT_CENTER, "Search Kiln", font.clone(), theme::TEXT_SECONDARY);
-        p.text(rect.right_center() - vec2(8.0, 0.0), egui::Align2::RIGHT_CENTER, "Ctrl K", font, theme::TEXT_MUTED);
+        theme::keycaps(p, rect.right_center() - vec2(6.0, 0.0), "Ctrl+K", theme::TEXT_MUTED);
     }
     resp.on_hover_text("Jump to a module, a workspace or a command (Ctrl+K)")
 }
