@@ -84,6 +84,8 @@ fn save_and_load_round_trip() {
     f.set_mask('é', Some(letter_o()));
     f.doc.name = "Round Trip".into();
     f.doc.adj.insert('é', [5, -3]);
+    kern::add(&mut f.doc.kern, 'é', "A\u{1F600}".chars());
+    f.doc.marks.insert('é', marks::Mark::Redraw);
     f.doc.sets.push("west".into());
     let doc = serde_json::to_vec(&f.doc).unwrap();
     let png = crate::imgfmt::png(CELL as u32, CELL as u32, &f.masks[&'é'], image::ExtendedColorType::L8).unwrap();
@@ -128,4 +130,39 @@ fn accents_are_built_from_letter_and_mark() {
     assert!(ea.1 < eb.1 && ea.3 == eb.3, "the mark goes above the letter");
     let ii = &f.masks[&'í'];
     assert_eq!(trace::contours(ii, CELL, CELL).len(), 2);
+}
+/// A file from before kerning and marks has neither, and keeps the rest.
+#[test]
+fn an_older_file_still_loads() {
+    let mut old = serde_json::to_value(Doc { name: "Old".into(), cap: 650, ..Doc::default() }).unwrap();
+    let fields = old.as_object_mut().unwrap();
+    assert!(fields.remove("kern").is_some() && fields.remove("marks").is_some());
+    let back: Doc = serde_json::from_value(old).unwrap();
+    assert_eq!(back, Doc { name: "Old".into(), cap: 650, ..Doc::default() });
+}
+#[test]
+fn kerning_reaches_the_font_and_goes_with_its_ligature() {
+    let mut f = FontTab::default();
+    assert!(f.add_lig("fi"));
+    let fi = f.doc.ligs[0].cp;
+    for c in ['o', 'x', fi] {
+        f.set_mask(c, Some(letter_o()));
+    }
+    f.doc.kern = kern::Pairs::from([('o', BTreeMap::from([('x', -35), (fi, 12)]))]);
+    let bytes = f.build_font().unwrap();
+    let font = ab_glyph::FontRef::try_from_slice(&bytes).unwrap();
+    let kern = |a: char, b: char| font.kern_unscaled(font.glyph_id(a), font.glyph_id(b));
+    assert_eq!((kern('o', 'x'), kern('o', fi), kern('x', 'o')), (-35.0, 12.0, 0.0));
+    f.doc.marks.insert(fi, marks::Mark::Checked);
+    f.doc.forget(fi);
+    assert_eq!(f.doc.kern[&'o'], BTreeMap::from([('x', -35)]));
+    assert_eq!(f.mark(fi), None);
+}
+#[test]
+fn only_a_drawn_character_has_its_mark() {
+    let mut f = FontTab::default();
+    f.doc.marks.insert('o', marks::Mark::Checked);
+    assert_eq!(f.mark('o'), None);
+    f.set_mask('o', Some(letter_o()));
+    assert_eq!(f.mark('o'), Some(marks::Mark::Checked));
 }

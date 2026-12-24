@@ -245,7 +245,7 @@ pub const MODULES: &[Module] = &[
         group: "art",
         title: "Brushes",
         tagline: "Make your own brushes",
-        blurb: "Make a brush, try it on the pad, and use it in Paint",
+        blurb: "Make a brush, try it on paper, and use it in Paint",
         tabs: &["brushes"],
         ext: "kbrushes",
         opens: &[],

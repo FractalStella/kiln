@@ -145,7 +145,7 @@ impl Paint {
                 brushes_mine: brush_panel::load_mine(),
                 brush_shelf: super::pinned::with_tool_pins(crate::gfx::brush::library::Shelf::load()),
                 brush_lib: None,
-                brush_previews: brush_panel::Previews::default(),
+                brush_previews: crate::gfx::brush::samples::Previews::default(),
                 brush_sample: None,
                 brush_name: String::new(),
                 brush_editor: Default::default(),

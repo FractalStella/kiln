@@ -73,3 +73,17 @@ fn a_typed_date_counts_when_the_card_closes() {
         assert_eq!(closed_with(words, vec![]), vec![None; 4], "{words}");
     }
 }
+
+#[test]
+fn a_span_takes_one_date_as_that_day_and_puts_two_in_order() {
+    assert_eq!(span("2026-11-05", ""), span("", "2026-11-05"));
+    assert_eq!(span("2026-11-09", "2026-11-05").map(|(a, z)| z - a), Some(4));
+    assert_eq!(span("soon", ""), None);
+}
+
+#[test]
+fn days_of_the_week_start_on_monday() {
+    let day = crate::util::time::days("2026-12-24").unwrap();
+    assert_eq!(weekday(day), 3);
+    assert_eq!(long(day), "Thursday 24 December");
+}

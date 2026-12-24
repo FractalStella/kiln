@@ -87,7 +87,7 @@ pub static RIG: KeyList = KeyList::new(
             &[
                 act("fit", "Fit in view", NONE, Key::F),
                 act("helpers", "Hide the helpers, or fit the curves under the pointer", NONE, Key::H),
-                act("preview", "Small preview", NONE, Key::P),
+                act("preview", "Preview", NONE, Key::P),
             ],
         ),
         (

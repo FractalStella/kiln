@@ -76,8 +76,23 @@ impl Popout<'_> {
         self.card(ctx).is_some() || self.is_panel(ctx, &self.host.load(ctx, default))
     }
 
+    /// Whether its card is open or its panel is the one on screen: what lights a `home_button`.
+    pub fn in_view_now(&self, ctx: &egui::Context) -> bool {
+        self.card(ctx).is_some() || host::drawn(ctx, self.host.module, self.panel)
+    }
+
     /// Wires the button `r` to it. `default` is the module's own dock tree, as for `Host::show`.
     pub fn button(&self, r: &egui::Response, default: impl Fn() -> Tree) {
+        self.wire(r, default, true);
+    }
+
+    /// `button` for a panel with a place in the module's own layout: while it is a panel the button only brings it to
+    /// the front, and never hides it. The card is there for when it is not.
+    pub fn home_button(&self, r: &egui::Response, default: impl Fn() -> Tree) {
+        self.wire(r, default, false);
+    }
+
+    fn wire(&self, r: &egui::Response, default: impl Fn() -> Tree, hides: bool) {
         let ctx = &r.ctx;
         let mut open = self.card(ctx).is_some();
         let in_view = self.in_view(r);
@@ -88,7 +103,7 @@ impl Popout<'_> {
                 open = false;
             } else if !self.is_panel(ctx, &tree) {
                 open = true;
-            } else if in_view {
+            } else if in_view && hides {
                 tree.hide(self.panel);
                 host::write(ctx, self.host.module, &tree);
             } else {

@@ -71,3 +71,10 @@ fn tags_are_found_where_they_stand() {
     assert_eq!(found.iter().map(|(_, t)| *t).collect::<Vec<_>>(), ["lore", "Quest-1"]);
     assert_eq!(found.iter().map(|(at, _)| &text[at.clone()]).collect::<Vec<_>>(), ["#lore", "#Quest-1"]);
 }
+
+#[test]
+fn headings_are_listed_with_where_their_lines_end() {
+    let found = headings("# One\n```\n# not one\n```\n## **Two** [[Town]]");
+    let seen: Vec<_> = found.iter().map(|h| (h.level, h.words.as_str(), h.end)).collect();
+    assert_eq!(seen, [(1, "One", 5), (2, "Two Town", 43)]);
+}

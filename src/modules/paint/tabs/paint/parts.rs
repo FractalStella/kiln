@@ -169,7 +169,7 @@ pub(super) struct BrushPanel {
     pub(super) brush_shelf: crate::gfx::brush::library::Shelf,
     /// The Brushes dock's search, category and tiles-or-list view.
     pub(super) brush_lib: Option<brush_library::View>,
-    pub(super) brush_previews: brush_panel::Previews,
+    pub(super) brush_previews: crate::gfx::brush::samples::Previews,
     /// The sample last shown in the brush drop-down: kept while a slider is dragged (B17).
     pub(super) brush_sample: Option<egui::TextureHandle>,
     pub(super) brush_name: String,

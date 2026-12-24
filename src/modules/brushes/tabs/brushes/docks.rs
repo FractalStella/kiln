@@ -2,19 +2,26 @@
 //! settings at the right. The strokes are the work area between them.
 use super::{Brushes, EditorHost};
 use crate::gfx::brush::editor::panel;
+use crate::gfx::brush::model::Brush;
+use crate::gfx::brush::samples::Previews;
 use crate::modules::{Level, notify};
 use crate::theme::{self, size};
 use crate::ui::dock::PanelTab;
 use crate::ui::dock::host::{self, Content, Host};
 use crate::ui::dock::tree::{Drop, Node, Side, Tree};
+use crate::ui::list_view::{self, ListMode};
 use crate::ui::menu;
-use crate::ui::tree_list::Row;
+use crate::ui::tree_list::{Part, Row};
 use eframe::egui;
 
 use super::model::PRESETS;
 
 const SET: &str = "set";
 const SETTINGS: &str = "settings";
+/// Stroke pictures made in one frame: a long set fills in over a few instead of stalling one.
+const PICTURES_PER_FRAME: usize = 6;
+/// The stroke picture's share of what a row of the set has for the name and itself.
+const STROKE_SHARE: f32 = 0.45;
 const PANELS: [(&str, PanelTab<'static>); 2] = [
     (SET, PanelTab { glyph: "brush", name: "Brush set", colour: theme::GROUP_2 }),
     (SETTINGS, PanelTab { glyph: "brush", name: "Settings", colour: theme::GROUP_4 }),
@@ -51,6 +58,18 @@ pub(super) fn show_menu(ui: &mut egui::Ui) {
 /// Shows the settings, where the brush's name is (F2).
 pub(super) fn bring_settings(ctx: &egui::Context) {
     HOST.bring(ctx, default_tree, SETTINGS, |t| home(t, SETTINGS));
+}
+
+/// A brush's sample stroke, at most `width` wide, in a row's height.
+fn stroke_picture(ui: &mut egui::Ui, previews: &mut Previews, brush: &Brush, width: f32, budget: &mut usize) {
+    let Some((pixels, size_max)) = ListMode::Strokes.preview() else { return };
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width.min(pixels[0] as f32), pixels[1] as f32), egui::Sense::hover());
+    // A long list makes only what shows.
+    if ui.is_rect_visible(rect)
+        && let Some(t) = previews.budgeted(ui.ctx(), brush, pixels, size_max, budget)
+    {
+        list_view::show_preview(ui.painter(), rect, &t);
+    }
 }
 
 impl Content for Brushes {
@@ -117,10 +136,21 @@ impl Brushes {
     fn set_panel(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             theme::section(ui, "This set");
+            // Stroke pictures not made yet come a few each frame.
+            let mut budget = PICTURES_PER_FRAME;
             for i in 0..self.set.len() {
                 // The set may hold a brush twice, so a row goes by its place.
-                let row = Row::new(egui::Id::unique(("brushes_set_row", i)), &self.set[i].name).selected(i == self.info.cur);
-                if row.show(ui, |_, _| {}).row.clicked() {
+                let brush = &self.set[i];
+                let previews = &mut self.previews;
+                let row =
+                    Row::new(egui::Id::unique(("brushes_set_row", i)), &brush.name).height(size::ROW_TALL).selected(i == self.info.cur);
+                let shown = row.show(ui, |ui, part| {
+                    if matches!(part, Part::Marks) {
+                        let width = ui.available_width() * STROKE_SHARE;
+                        stroke_picture(ui, previews, brush, width, &mut budget);
+                    }
+                });
+                if shown.row.clicked() {
                     self.info.cur = i;
                 }
             }
@@ -149,18 +179,21 @@ impl Brushes {
             let mut del = None;
             let shelf = self.shelf.get_or_insert_with(crate::gfx::brush::library::Shelf::load).clone();
             let mut star = None;
-            let list: Vec<(std::path::PathBuf, String, String)> = {
+            // Places in the library, not copies: a brush carries its pictures' bytes.
+            let list: Vec<usize> = {
                 let saved = self.saved();
                 shelf
                     .arrange(saved.iter().map(|(_, b)| b).collect())
                     .iter()
-                    .filter_map(|b| saved.iter().find(|(_, x)| x.uuid == b.uuid).map(|(p, x)| (p.clone(), x.name.clone(), x.uuid.clone())))
+                    .filter_map(|b| saved.iter().position(|(_, x)| x.uuid == b.uuid))
                     .collect()
             };
+            let saved = self.saved.as_deref().unwrap_or_default();
             if list.is_empty() {
                 ui.label(egui::RichText::new("None yet").small().color(theme::TEXT_MUTED));
             }
-            for (p, n, u) in list.iter() {
+            for (p, brush) in list.iter().map(|&k| &saved[k]) {
+                let (n, u) = (&brush.name, &brush.uuid);
                 ui.horizontal(|ui| {
                     if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Add to this set").clicked() {
                         add = Some(u.clone());
@@ -178,6 +211,8 @@ impl Brushes {
                         }
                     });
                 });
+                // Under the name: beside it and its three buttons the narrow panel has no room.
+                stroke_picture(ui, &mut self.previews, brush, ui.available_width(), &mut budget);
             }
             if let Some(u) = star {
                 let sh = self.shelf.get_or_insert_with(crate::gfx::brush::library::Shelf::load);

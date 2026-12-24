@@ -122,7 +122,7 @@ impl Paint {
                 {
                     // The picture as it shows, every layer, not only the current one.
                     let seen = Img { w: d.buf.w, h: d.buf.h, d: d.stack.flat(&d.buf) };
-                    let p = ops::extract_palette(&seen, self.col.extract_n as usize);
+                    let p = crate::util::color::main_colours(&seen.d, self.col.extract_n as usize);
                     if !p.is_empty() {
                         self.replace_palette(Some(d), p);
                     }

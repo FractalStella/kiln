@@ -43,7 +43,7 @@ fn seamless_edges_match_after_offset() {
 fn palette_extract_snaps() {
     let mut i = Img::new(4, 1);
     i.d = vec![250, 0, 0, 255, 255, 5, 0, 255, 0, 0, 250, 255, 0, 5, 255, 255];
-    let p = extract_palette(&i, 2);
+    let p = crate::util::color::main_colours(&i.d, 2);
     assert_eq!(p.len(), 2);
     quantize_palette(&mut i, &p);
     assert_eq!(i.d[0], i.d[4]);

@@ -21,3 +21,8 @@
 - F2: same for Team people, Sound FX sounds and Particle emitters.
 - G12: one way to do each thing on empty screens.
 - Source: the owner's board cards of 2026-11-30. Lines from that list were not re-checked against the code; verify before relying on one.
+
+## Outline and format buttons (UI plan 9.2)
+
+- Outline is a tab beside Links (`notes/docks.rs`): the open note's headings (`formats::md::headings`); a click puts the caret there and scrolls the writing and the preview. Saved layouts get the tab through `Host::adopt`.
+- The bar has Quote, Code block, Picture and Table beside the older buttons (`block_at` in `notes.rs` for the three that work on lines). A picture is kept as before (`img/<id>` in the file, `![name](img:id)` in the text) and goes under the caret's line, else at the end.

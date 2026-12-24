@@ -49,10 +49,14 @@ impl FontTab {
         let pieces: Vec<(f32, bool)> = text
             .iter()
             .zip(&missing)
-            .map(|(c, g)| match (self.thumbs.get(c), g) {
-                (_, _) if *c == ' ' => ((d.space + d.tracking).max(0) as f32 / UNIT * k, true),
-                (Some(t), _) => (self.spacing(*c, t.ink).1 / UNIT * k, false),
-                (None, g) => (g.as_ref().map_or(0.0, |g| g.size().x) + 1.0, false),
+            .zip(kern::after(&d.kern, &text))
+            .map(|((c, g), by)| {
+                let (wide, space) = match (self.thumbs.get(c), g) {
+                    (_, _) if *c == ' ' => ((d.space + d.tracking).max(0) as f32 / UNIT * k, true),
+                    (Some(t), _) => (self.spacing(*c, t.ink).1 / UNIT * k, false),
+                    (None, g) => (g.as_ref().map_or(0.0, |g| g.size().x) + 1.0, false),
+                };
+                (wide + by as f32 / UNIT * k, space)
             })
             .collect();
         let width = ui.available_width();

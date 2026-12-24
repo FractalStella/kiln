@@ -19,8 +19,16 @@ mod docks;
 mod export;
 #[path = "font/fallback.rs"]
 pub mod fallback;
+#[path = "font/find.rs"]
+mod find;
 #[path = "font/grid.rs"]
 mod grid;
+#[path = "font/kern.rs"]
+mod kern;
+#[path = "font/marks.rs"]
+mod marks;
+#[path = "font/names.rs"]
+mod names;
 #[path = "font/paper.rs"]
 mod paper;
 #[path = "font/props.rs"]
@@ -95,6 +103,8 @@ struct Doc {
     fallback_all: bool,
     fallback_font: String,
     ligs: Vec<Lig>,
+    kern: kern::Pairs,
+    marks: BTreeMap<char, marks::Mark>,
 }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 struct Lig {
@@ -128,7 +138,17 @@ impl Default for Doc {
             fallback_all: false,
             fallback_font: String::new(),
             ligs: vec![],
+            kern: BTreeMap::new(),
+            marks: BTreeMap::new(),
         }
+    }
+}
+impl Doc {
+    /// Drops what is set for `c`, for a ligature that is removed: its code may go to another one later.
+    fn forget(&mut self, c: char) {
+        self.adj.remove(&c);
+        self.marks.remove(&c);
+        kern::forget(&mut self.kern, c);
     }
 }
 
@@ -178,6 +198,10 @@ pub struct FontTab {
     threshold: f32,
     todo: Vec<&'static str>,
     lig_new: String,
+    /// What the grid is searched for.
+    find: String,
+    /// The characters typed to make kerning pairs with.
+    pair_new: String,
     view: View,
 }
 impl Default for FontTab {
@@ -217,6 +241,8 @@ impl Default for FontTab {
             threshold: 0.55,
             todo: vec![],
             lig_new: String::new(),
+            find: String::new(),
+            pair_new: String::new(),
             view: View::Draw,
         }
     }
@@ -549,6 +575,10 @@ impl FontTab {
         let lsb = (self.doc.bearing + a[0]) as f32;
         (lsb, (lsb + (ink.2 - ink.0 + 1) as f32 * UNIT + (self.doc.bearing + a[1] + self.doc.tracking) as f32).max(0.0))
     }
+    /// The mark on `c`. One that is not drawn has none: it counts as empty.
+    fn mark(&self, c: char) -> Option<marks::Mark> {
+        self.doc.marks.get(&c).copied().filter(|_| self.masks.contains_key(&c))
+    }
     fn drawn(&self, chars: &[char]) -> usize {
         chars.iter().filter(|c| self.masks.contains_key(c)).count()
     }
@@ -630,6 +660,7 @@ impl FontTab {
             },
             glyphs,
             &ligs,
+            &kern::list(&d.kern),
         ))
     }
     fn fallback_glyphs(&self, have: &HashSet<char>) -> Vec<ttf::Glyph> {
@@ -1206,6 +1237,11 @@ impl Tab for FontTab {
             stamp(&mut m, 200.0 + i as f32 * 2.8, 260.0, 14.0, 14.0, 0.0, false);
         }
         self.set_mask('A', Some(m));
+        kern::add(&mut self.doc.kern, 'A', "Bao".chars());
+        for by in self.doc.kern.values_mut().flat_map(|after| after.values_mut()) {
+            *by = -18;
+        }
+        self.doc.marks = BTreeMap::from([('A', marks::Mark::Checked), ('a', marks::Mark::Redraw)]);
         self.preview = "A Baobab".into();
         self.view = match crate::dev_env("KILN_SHOT_FONT_VIEW").as_deref() {
             Ok("paper") => View::Paper,

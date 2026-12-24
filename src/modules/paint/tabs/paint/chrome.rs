@@ -191,10 +191,10 @@ impl Paint {
             let ctx = ui.ctx().clone();
             // One row per docks::FAMILIES entry, in its order.
             let rows: [(&str, &str); 6] = [
-                ("Colour", "The colour wheel, the palette and the sliders"),
+                ("Colour", "The colour wheel, Palettes and Gradients"),
                 ("Brushes", "Every brush: search, categories, favourites"),
-                ("Layers", "The layers of this canvas, History, Fill layer and Layer effects"),
-                ("Game preview", "The picture as the game shows it, the Navigator and the Timelapse"),
+                ("Layers", "The layers of this canvas, History, Navigator, Fill layer and Layer effects"),
+                ("Game preview", "The picture as the game shows it and the Timelapse"),
                 ("Quick access", "Sets of the tools, brushes, colours and actions you use most"),
                 ("Frames", "The frames of an animation: draw, play and time them"),
             ];
@@ -474,20 +474,8 @@ impl Paint {
         ui.separator();
         self.references_menu(ui);
         self.docks_menu(ui);
-        // Workspace and Paint settings had buttons in Paint's own menu bar; that bar is gone (one top bar, owner
-        // 2026-12-16), so they live here.
-        let now = self.layout_now(ui.ctx());
-        let label = match crate::ui::dock::workspace::store(ui.ctx(), docks::MODULE).current {
-            Some(name) => format!("Workspace: {name}"),
-            None => "Workspace".to_string(),
-        };
-        let mut picked = None;
-        crate::ui::menu::sub(ui, "docks", &label, |ui| {
-            picked = crate::ui::dock::workspace::menu(ui, docks::MODULE, &docks::presets(), &now);
-        });
-        if let Some(l) = picked {
-            self.apply_layout(ui.ctx(), &l);
-        }
+        // Paint settings had a button in Paint's own menu bar; that bar is gone (one top bar, owner 2026-12-16), so
+        // it lives here. The workspaces are at the end of the tool bar.
         if crate::ui::menu::item(ui, "gear", "Paint settings…").on_hover_text("The layout grid, pen pressure and drawing").clicked() {
             self.dialog = Some(Dialog::Settings);
             ui.close();

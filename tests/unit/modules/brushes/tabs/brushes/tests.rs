@@ -96,15 +96,3 @@ fn every_settings_group_fits_its_panel() {
     bad.dedup();
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
-
-#[test]
-fn the_two_pictures_fill_a_narrow_panel_and_keep_their_shape_in_a_wide_one() {
-    // The preview panel at 1024 by 700, and at 1600 by 900.
-    let shown = |width: f32, room: f32| 2.0 * picture_h(width, room) as f32 * width / CW as f32;
-    let (narrow, wide) = (shown(376.0, 480.0), shown(952.0, 680.0));
-    assert!(narrow <= 480.0 && narrow > 480.0 - 2.0 * CH_STEP, "{narrow}");
-    assert!(wide <= 680.0, "{wide}");
-    // Never flatter than it was, however little room: the panel scrolls then.
-    assert_eq!(picture_h(900.0, 0.0), CH_LEAST);
-    assert_eq!(picture_h(0.0, 900.0), CH_MOST);
-}

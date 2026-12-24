@@ -835,6 +835,7 @@ pub trait Store {
     fn shown(&mut self, x: usize, y: usize) -> Option<[f32; 4]>;
 }
 
+#[derive(Clone)]
 pub struct Buf {
     pub w: usize,
     pub h: usize,

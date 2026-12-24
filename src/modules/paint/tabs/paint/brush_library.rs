@@ -215,17 +215,8 @@ impl Paint {
                         if !ui.is_rect_visible(rect) {
                             continue;
                         }
-                        let tex = mode.preview().and_then(|(preview, max)| match self.brush_preview_cached(b, preview) {
-                            Some(t) => Some(t),
-                            None if budget > 0 => {
-                                budget -= 1;
-                                Some(self.brush_preview_sized(&ctx, b, preview, max))
-                            }
-                            None => {
-                                ctx.request_repaint();
-                                None
-                            }
-                        });
+                        let tex =
+                            mode.preview().and_then(|(size, max)| self.brushes.brush_previews.budgeted(&ctx, b, size, max, &mut budget));
                         let on = self.brush_lit(&b.uuid);
                         let star = self.brushes.brush_shelf.is_favourite(&b.uuid);
                         if let Some(a) = tile(ui, rect, &r, b, tex, on, star, mode) {

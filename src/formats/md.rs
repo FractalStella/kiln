@@ -154,6 +154,36 @@ pub fn toggle_task(src: &str, nth: usize) -> String {
         .collect::<Vec<_>>()
         .join("\n")
 }
+/// A heading of a text: its level (1 to 6), its words without marks, and the character where its line ends.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Heading {
+    pub level: u8,
+    pub words: String,
+    pub end: usize,
+}
+
+/// The headings of `src` in order, the ones `parse` draws: a `#` line inside fenced code is not one.
+pub fn headings(src: &str) -> Vec<Heading> {
+    let (mut out, mut code, mut at) = (vec![], false, 0);
+    for line in src.split('\n') {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        let end = at + line.chars().count();
+        // The line break, and the `\r` before it where the text has them.
+        at = end + 1 + usize::from(src.contains("\r\n"));
+        let t = line.trim();
+        if t.starts_with("```") {
+            code = !code;
+            continue;
+        }
+        let hashes = t.bytes().take_while(|b| *b == b'#').count();
+        if !code && (1..=6).contains(&hashes) && t[hashes..].starts_with(' ') {
+            let words = linked_spans(t[hashes..].trim()).into_iter().map(|(run, ..)| run).collect();
+            out.push(Heading { level: hashes as u8, words, end });
+        }
+    }
+    out
+}
+
 /// Where the `[[name]]` links of `text` stand: the bytes of the whole link, and the name without spaces around it.
 pub fn wiki_links(text: &str) -> Vec<(std::ops::Range<usize>, &str)> {
     let (mut out, mut at) = (vec![], 0);

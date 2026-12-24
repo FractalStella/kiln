@@ -5,13 +5,21 @@ use super::*;
 use crate::ui::tree_list::{Part, Row};
 use theme::size;
 
-/// One row that picks what the grid shows.
-fn pick(ui: &mut egui::Ui, name: &str, count: usize, on: bool) -> bool {
+/// Half the width of the dot that stands for a mark.
+pub(super) const DOT_R: f32 = 3.5;
+
+/// One row that picks what the grid shows. A mark has its `dot`.
+fn pick(ui: &mut egui::Ui, name: &str, dot: Option<Color32>, count: usize, on: bool) -> bool {
     let row = Row::new(egui::Id::unique(("font_show", name)), name).selected(on);
-    let shown = row.show(ui, |ui, part| {
-        if matches!(part, Part::Marks) {
+    let shown = row.show(ui, |ui, part| match (part, dot) {
+        (Part::Picture, Some(ink)) => {
+            let (at, _) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), Sense::hover());
+            ui.painter().circle_filled(at.center(), DOT_R, ink);
+        }
+        (Part::Marks, _) => {
             ui.label(egui::RichText::new(count.to_string()).small().color(theme::TEXT_MUTED));
         }
+        _ => {}
     });
     shown.row.clicked()
 }
@@ -27,21 +35,28 @@ impl FontTab {
     }
 
     fn show_rows(&mut self, ui: &mut egui::Ui) {
-        if pick(ui, "All", self.list.len(), self.show == Show::All) {
+        if pick(ui, "All", None, self.list.len(), self.show == Show::All) {
             self.show = Show::All;
         }
         let mut chosen = None;
         for (name, chars) in &self.sections {
             let on = matches!(&self.show, Show::Set(n) if n == name);
-            if pick(ui, name, chars.len(), on) {
+            if pick(ui, name, None, chars.len(), on) {
                 chosen = Some(Show::Set(name.clone()));
             }
         }
         if let Some(s) = chosen {
             self.show = s;
         }
+        theme::section(ui, "Marked");
+        for mark in marks::Mark::ALL {
+            let count = self.list.iter().filter(|c| self.mark(**c) == Some(mark)).count();
+            if pick(ui, mark.name(), Some(mark.ink()), count, self.show == Show::Marked(mark)) {
+                self.show = Show::Marked(mark);
+            }
+        }
         let empty = self.list.len() - self.drawn(&self.list);
-        if pick(ui, "Not drawn yet", empty, self.show == Show::Missing) {
+        if pick(ui, "Empty", Some(theme::TEXT_MUTED.gamma_multiply(0.6)), empty, self.show == Show::Missing) {
             self.show = Show::Missing;
         }
     }
@@ -135,6 +150,7 @@ impl FontTab {
         });
         if let Some(i) = drop {
             let l = self.doc.ligs.remove(i);
+            self.doc.forget(l.cp);
             if self.masks.contains_key(&l.cp) {
                 self.checkpoint(&[l.cp]);
                 self.set_mask(l.cp, None);

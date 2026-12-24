@@ -79,3 +79,11 @@ fn a_layout_survives_a_round_trip_through_json() {
     let back: Store = serde_json::from_str(&serde_json::to_string(&st).unwrap()).unwrap();
     assert_eq!(back, st);
 }
+
+#[test]
+fn a_switcher_shows_the_first_built_in_until_one_is_picked() {
+    let mut st = Store::default();
+    assert_eq!(st.shown(&presets()), "Painting");
+    st.pick(&presets(), "pixel art");
+    assert_eq!(st.shown(&presets()), "Pixel art");
+}

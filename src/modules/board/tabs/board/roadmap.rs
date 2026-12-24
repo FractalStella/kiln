@@ -35,15 +35,6 @@ impl Default for Roadmap {
         Roadmap { day: 24.0, held: None, centred: false, late_unseen: 0, to_today: false }
     }
 }
-pub(super) fn span_of(start: &str, due: &str) -> Option<(i64, i64)> {
-    let read = |s: &str| crate::util::time::is_date(s).then(|| days(s)).flatten();
-    match (read(start), read(due)) {
-        (Some(a), Some(z)) => Some((a.min(z), a.max(z))),
-        (Some(a), None) => Some((a, a)),
-        (None, Some(z)) => Some((z, z)),
-        _ => None,
-    }
-}
 // Where the view opens: on the dated cards, zoomed out if that is what shows them all, else on today.
 pub(super) fn opening(dated: Option<(i64, i64)>, today: i64, day: f32, room: f32) -> (i64, f32) {
     let Some((a, z)) = dated else { return (today - 5, day) };
@@ -66,7 +57,7 @@ impl Board {
         let mut undated: Vec<u32> = vec![];
         for col in &bd.columns {
             for c in col.cards.iter().filter(|c| shows(f, bd, col, c, &blocked)) {
-                match span_of(&c.start, &c.due) {
+                match crate::ui::date::span(&c.start, &c.due) {
                     Some((a, z)) => dated.push((c.id, a, z)),
                     None => undated.push(c.id),
                 }
