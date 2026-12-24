@@ -18,7 +18,8 @@ fn framing(p: &Prop, meshes: &[Arc<Mesh>]) -> View {
     let (lo, hi) = tris.iter().flat_map(|t| t.v).fold((Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)), |(lo, hi), v| (lo.min(v), hi.max(v)));
     let (centre, radius) = if tris.is_empty() { (Vec3::Y, 1.0) } else { ((lo + hi) * 0.5, (hi - lo).length() * 0.5) };
     let from = Vec3::new(0.45, 0.2, 1.0).normalize();
-    let far = radius / (THUMB_FOV.to_radians() * 0.5).sin() * 0.85;
+    // The whole of it, with a little room: nearer and a standing figure loses its head.
+    let far = radius / (THUMB_FOV.to_radians() * 0.5).sin();
     let mut view = look(centre + from * far, centre);
     view.fov = THUMB_FOV;
     view
@@ -112,14 +113,11 @@ impl Pose {
                         animation::save_library(st, format!("Saved pose {}", st_name.trim()));
                     });
                 }
-                if crate::theme::small(ui, "Copy pose").on_hover_text("Take this figure's pose to paste on another").clicked() {
+                if crate::theme::btn(ui, "Copy pose").on_hover_text("Take this figure's pose to paste on another").clicked() {
                     animation::with_clips(|st| st.copied = now.clone());
                 }
-                if ui
-                    .add_enabled(copied.is_some(), crate::theme::kit::Button::new("Paste pose").small())
-                    .on_disabled_hover_text("Copy a pose first")
-                    .clicked()
-                {
+                // The same kind of button as the two beside it, so all three line up.
+                if crate::theme::btn_if(ui, copied.is_some(), "Paste pose").on_disabled_hover_text("Copy a pose first").clicked() {
                     apply = copied.clone();
                 }
             });
