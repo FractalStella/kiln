@@ -50,7 +50,7 @@ const NOT_OURS: &[&str] = &[
 ];
 
 /// Names that keep their own spelling.
-const NAMES: &[&str] = &["Game Boy Color", "Color(", "COLOR"];
+const NAMES: &[&str] = &["Game Boy Color", "Cel / posterized", "Color(", "COLOR"];
 
 /// The string literals of `code` that a person could read (words with a space, or starting with a capital), by line.
 fn labels(code: &str) -> Vec<(usize, &str, &str)> {

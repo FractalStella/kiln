@@ -237,7 +237,7 @@ impl Engine {
             }
             Tool::Layers => self.layer_rows(ui, flat, acts),
             Tool::Pose => {
-                let keep = if flat { ("save", "Save as the rest pose") } else { ("check", "Apply to the rest pose") };
+                let keep = if flat { ("save", "Save as the rest pose") } else { ("apply", "Apply to the rest pose") };
                 let rows = [("reset", "Reset to the rest pose", "reset"), (keep.0, keep.1, "rest")];
                 for (icon, name, how) in rows {
                     if menu::item(ui, icon, name).clicked() {
