@@ -44,7 +44,6 @@ pub(super) fn split_arrow(text: &str) -> (&str, bool) {
     }
 }
 
-/// Every button with an icon, a main or a quiet look is drawn here: one height, one font, everything on one line.
 /// How wide a button with an icon and this name is, for a place that must stay when the button is not there.
 pub fn button_width(ui: &egui::Ui, text: &str) -> f32 {
     let font = egui::TextStyle::Button.resolve(ui.style());
@@ -52,6 +51,7 @@ pub fn button_width(ui: &egui::Ui, text: &str) -> f32 {
     size::ICON + ICON_GAP + name.size().x + 2.0 * PAD
 }
 
+/// Every button with an icon, a main or a quiet look is drawn here: one height, one font, everything on one line.
 fn drawn(ui: &mut egui::Ui, job: Job, selected: bool, face: Face) -> egui::Response {
     let (text, arrow) = split_arrow(face.text);
     let (text, keys) = crate::theme::split_keys(text);

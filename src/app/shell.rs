@@ -1055,7 +1055,6 @@ fn screenshot(ctx: &egui::Context, p: PathBuf, exit: bool) {
     });
 }
 
-/// `compact`: the bar is narrow, so the idle version chip (not an action) is left out rather than drawn over the tabs.
 /// The button of an update of Kiln that waits, loads or is ready. With none there is nothing here.
 fn update_ui(ui: &mut egui::Ui) {
     use crate::update::{self, State};

@@ -662,8 +662,7 @@ impl Tab for Engine {
         self.edit_rows(ui);
     }
     fn undo_step(&mut self, redo: bool) -> bool {
-        self.undo_or_redo(redo);
-        true
+        self.undo_or_redo(redo)
     }
     fn undo_next(&self, redo: bool) -> UndoNext {
         self.next_step(redo)

@@ -38,6 +38,16 @@ fn app_here() -> H<'static> {
                     ui.horizontal(|ui| {
                         st.eng.bar_middle(ui, &mut cx);
                         st.eng.bar_end(ui, &mut cx);
+                        // Kiln draws Edit itself: Undo and Redo, then Forge's rows.
+                        crate::ui::menu::named(ui, "edit", "Edit", |ui| {
+                            for redo in [false, true] {
+                                if crate::ui::menu::item(ui, "", if redo { "Redo" } else { "Undo" }).clicked() {
+                                    st.eng.undo_step(redo);
+                                    ui.close();
+                                }
+                            }
+                            st.eng.edit_items(ui, &mut cx);
+                        });
                         st.eng.menus(ui, &mut cx);
                     });
                 });

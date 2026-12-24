@@ -32,8 +32,9 @@ mod buttons;
 pub mod kit;
 use buttons::split_arrow;
 pub use buttons::{
-    btn, btn_any, btn_icon, btn_icon_wide, btn_if, danger_button, icon_btn, icon_btn_if, icon_ink, icon_text_button, icon_toggle,
-    primary_button, primary_button_if, primary_button_wide, quiet_button, sbtn, small, symbol_button, tool_button, tool_button_drawn,
+    btn, btn_any, btn_icon, btn_icon_wide, btn_if, button_width, danger_button, icon_btn, icon_btn_if, icon_ink, icon_text_button,
+    icon_toggle, primary_button, primary_button_if, primary_button_wide, quiet_button, sbtn, small, symbol_button, tool_button,
+    tool_button_drawn,
 };
 pub use kit::{segmented, segmented_icons, segmented_rows, segmented_str};
 mod keys;
