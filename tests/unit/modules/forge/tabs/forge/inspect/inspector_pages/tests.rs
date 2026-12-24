@@ -279,7 +279,7 @@ fn shots_inspector() {
         {"n": "pressed", "c": [{"to": "Generator", "m": "open", "f": 6, "b": "", "sc": ""},
             {"to": ".", "m": "_on_start_pressed", "f": 2, "b": "", "sc": "res://hangar.gd"}]},
         {"n": "toggled", "c": []}, {"n": "button_down", "c": []}, {"n": "mouse_entered", "c": []}, {"n": "ready", "c": []}]});
-    let mut one = |name: &str, node: &str, class: &str, props: Vec<PropItem>, page: NodePage| {
+    let one = |name: &str, node: &str, class: &str, props: Vec<PropItem>, page: NodePage| {
         let ctx = egui::Context::default();
         theme::apply(&ctx);
         let mut engine = make();
