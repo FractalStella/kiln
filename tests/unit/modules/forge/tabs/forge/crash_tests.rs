@@ -28,7 +28,7 @@ fn hub_pages_draw_and_show_what_they_are_for() {
         (hub::HTab::Cast, "Pick a character on the left."),
         (hub::HTab::Moments, "Pick a moment on the left. Events unlock it by its id."),
         (hub::HTab::Ledger, "Write kiln/ledger.json"),
-        (hub::HTab::Fire, "Export to your computer"),
+        (hub::HTab::Fire, "Advanced"),
         (hub::HTab::Events, "Pick an event on the left, or make one."),
         (hub::HTab::Gacha, "A banner is one pool you can pull from. The id is used by scripts, the name is what players see."),
         (hub::HTab::Text, "Language"),

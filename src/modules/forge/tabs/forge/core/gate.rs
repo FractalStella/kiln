@@ -3,6 +3,9 @@ use super::*;
 use crate::workspace;
 use eframe::egui::RichText;
 
+/// The buttons of the page shown without a project, all one width (SX-38).
+const WIDE: f32 = 230.0;
+
 #[derive(Default)]
 pub(crate) struct Gate {
     pub(super) seen: Option<Option<PathBuf>>,
@@ -292,14 +295,14 @@ impl Engine {
                             "Open a project first",
                             "Pick a project on the Kiln home, make a new one, or bring in a Godot game you have.",
                         );
-                        if theme::primary_button(ui, "", "Go to the Kiln home", "Choose a project there").clicked() {
+                        if theme::primary_button_wide(ui, "Go to the Kiln home", "Choose a project there", WIDE).clicked() {
                             crate::modules::mailbox::post("workspace", "home", String::new());
                         }
                         ui.add_space(crate::theme::size::GAP_M);
-                        if crate::theme::btn_icon_wide(ui, "plus", "New project…", 230.0).clicked() {
+                        if crate::theme::btn_icon_wide(ui, "plus", "New project…", WIDE).clicked() {
                             crate::modules::mailbox::post("workspace", "new", String::new());
                         }
-                        if crate::theme::btn_icon_wide(ui, "open", "Open Godot game", 230.0)
+                        if crate::theme::btn_icon_wide(ui, "open", "Open Godot game", WIDE)
                             .on_hover_text("Open a Godot game folder as a Kiln project")
                             .clicked()
                         {
@@ -307,7 +310,7 @@ impl Engine {
                         }
                         if let Some(open_now) = self.proj.clone() {
                             ui.add_space(crate::theme::size::GAP_M);
-                            if crate::theme::btn_icon_wide(ui, "left", "Back to the open game", 230.0).clicked() {
+                            if crate::theme::btn_icon_wide(ui, "left", "Back to the open game", WIDE).clicked() {
                                 open = Some(open_now);
                             }
                         }
@@ -446,10 +449,8 @@ impl Engine {
     /// The game's name as a button: a list of the project's games to switch to, and the ways to add one.
     pub(super) fn game_switcher(&mut self, ui: &mut egui::Ui, name: &str) -> Option<Pick> {
         let button =
-            crate::theme::kit::Button::new(RichText::new(format!("{name}  ▾")).size(theme::text::DISPLAY).strong().color(theme::TEXT))
-                .fill(theme::DOCK)
-                .stroke(egui::Stroke::new(1.0, theme::SEPARATOR))
-                .corner_radius(8.0);
+            crate::theme::kit::Button::new(RichText::new(format!("{name}  ▾")).size(theme::text::HEADING).strong().color(theme::TEXT))
+                .frame_when_inactive(false);
         let r = ui.add(button).on_hover_text("Switch game, or add one to this project");
         let folder = workspace::current_folder()?;
         let games = self.gate_games(&folder);
