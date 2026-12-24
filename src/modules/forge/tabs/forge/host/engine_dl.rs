@@ -215,7 +215,10 @@ impl Engine {
                 RichText::new("Kiln Engine").font(egui::FontId::new(crate::theme::text::DISPLAY, theme::display())).color(theme::TEXT),
             );
             ui.add_space(4.0);
-            ui.label(RichText::new("Make games here: scenes, scripts, play and export, with the game engine inside.").color(theme::TEXT_SECONDARY));
+            ui.label(
+                RichText::new("Make games here: scenes, scripts, play and export, with the game engine inside.")
+                    .color(theme::TEXT_SECONDARY),
+            );
             ui.add_space(14.0);
             let installed: engine::Installed = engine::installed();
             // A rebuilt or newly installed engine is picked up without restarting Kiln.

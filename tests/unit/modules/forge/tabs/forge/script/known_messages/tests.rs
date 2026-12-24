@@ -19,7 +19,7 @@ fn shown_messages_become_one_labelled_line_that_does_not_read_as_an_error() {
     assert_eq!(shown.len(), 3);
     assert_eq!(
         shown[1],
-        "Known Godot issue: 2 resources still in use at exit (run with --verbose for details). (at: clear (core/io/resource.cpp:822))"
+        "Known engine issue: 2 resources still in use at exit (run with --verbose for details). (at: clear (core/io/resource.cpp:822))"
     );
     assert!(!shown[1].contains("ERROR") && !shown[1].contains("WARNING"));
     assert_eq!((shown[0].as_str(), shown[2].as_str()), ("before", "after"));
@@ -32,7 +32,7 @@ fn the_other_exit_reports_are_known_too() {
     assert!(visible(lines(&[object_leak, rid_leak]), false).is_empty());
     let shown: Vec<String> = visible(lines(&[object_leak, rid_leak]), true);
     assert!(
-        shown.iter().all(|line| line.starts_with("Known Godot issue: ") && !line.contains("ERROR") && !line.contains("WARNING")),
+        shown.iter().all(|line| line.starts_with("Known engine issue: ") && !line.contains("ERROR") && !line.contains("WARNING")),
         "{shown:?}"
     );
 }

@@ -560,4 +560,3 @@ QA-0177 to QA-0219 Paint work below compiles in both editions; no unit test was 
 
 ## Plain words in Forge (UI plan 4.14, 2026-12-24)
 - Only compiled and code reviewed: no tests ran (new: `forge_uses_kilns_words`; changed: e2e `lint.rs`). No screen was looked at.
-- Small slips not checked on screen: the right column edge on Forge home, Back on Export, F listed twice in Help, gizmo lines at the top of the view.

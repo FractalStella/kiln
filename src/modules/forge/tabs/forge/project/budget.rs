@@ -83,14 +83,6 @@ pub(super) fn measure(project: &Path) -> Budget {
     Budget { kinds: sums, total, biggest: big, warnings }
 }
 
-fn mb(bytes: u64) -> String {
-    match bytes {
-        0..1024 => format!("{bytes} B"),
-        1024..1_048_576 => format!("{} KB", bytes.div_ceil(1024)),
-        _ => format!("{:.1} MB", bytes as f64 / 1_048_576.0),
-    }
-}
-
 impl Engine {
     pub(super) fn budget_card(&mut self, ui: &mut egui::Ui, project: &Path) {
         let stale = self.xf.x.budget.as_ref().is_none_or(|(at, _)| at.elapsed() > Duration::from_secs(4));
@@ -102,9 +94,12 @@ impl Engine {
             theme::row(ui, |ui| {
                 ui.label(RichText::new("Budget").strong().size(crate::theme::text::BODY).color(theme::TEXT));
                 ui.label(
-                    RichText::new(format!("{} in the project; the exported program adds about 73 MB", mb(b.total)))
-                        .size(crate::theme::text::BODY)
-                        .color(theme::TEXT_MUTED),
+                    RichText::new(format!(
+                        "{} in the project; the exported program adds about 73 MB",
+                        crate::util::text::size_text(b.total)
+                    ))
+                    .size(crate::theme::text::BODY)
+                    .color(theme::TEXT_MUTED),
                 );
             });
             let width = ui.available_width().min(560.0);
@@ -119,14 +114,18 @@ impl Engine {
                     ui.painter().rect_filled(rect, 3.0, theme::BACKGROUND);
                     let w = rect.width() * (*size as f32 / total);
                     ui.painter().rect_filled(egui::Rect::from_min_size(rect.min, vec2(w.max(2.0), rect.height())), 3.0, theme::ACCENT);
-                    ui.label(RichText::new(mb(*size)).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
+                    ui.label(RichText::new(crate::util::text::size_text(*size)).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
                 });
             }
             if !b.biggest.is_empty() {
                 ui.add_space(4.0);
                 ui.label(RichText::new("Biggest files").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
                 for (name, size) in &b.biggest {
-                    ui.label(RichText::new(format!("{name}   {}", mb(*size))).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
+                    ui.label(
+                        RichText::new(format!("{name}   {}", crate::util::text::size_text(*size)))
+                            .size(crate::theme::text::BODY)
+                            .color(theme::TEXT_MUTED),
+                    );
                 }
             }
             for w in &b.warnings {

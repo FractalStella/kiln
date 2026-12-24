@@ -39,9 +39,7 @@ impl Engine {
 
     pub(super) fn lint_status(&self) -> (&'static str, &'static str) {
         match (self.engine_lint_ready(), self.xf.x.lint.mode) {
-            (true, EngineLintMode::Works) => {
-                ("Script checked", "These problems come from the engine's own script analyser.")
-            }
+            (true, EngineLintMode::Works) => ("Script checked", "These problems come from the engine's own script analyser."),
             (true, EngineLintMode::Unknown) => {
                 ("Checking the script…", "Waiting for the engine's script analyser. Kiln's own quick check is shown until it answers.")
             }
