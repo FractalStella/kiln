@@ -8,6 +8,7 @@
 
 Both sides add a line here (task, PR) after merging.
 
+- 9.2 Forge's look problems (#357): reviewed (code and design), no tests ran and no test was changed. It touches the docks, scene tree, scene windows and the overlay of the view, so watch `e2e.rs`.
 - 9.2 shared parts, Home and Settings (#358, in #360): screenshots looked at by its thread, but no tests ran. Changed tests: `shell/top_bar`, `words_tests.rs`. Model's and Level's Object panel is now called Properties, so tests that look for the old name may fail.
 - 9.3 Model, Level, Pose and Rooms (#359): no tests ran, only compiled and reviewed (code and design). The four-view test in `drag_tests.rs` was rewritten for one large view and three small. Shared: `src/ui/dock.rs` (tabs squeeze before they drop names) and `src/app/shell/tab_strip.rs`.
 - 4.2 and 4.3 (#331, in #342): the last full run was green except 2 Forge tests. Both are fixed in c46749be, not run again: `e2e_shell_game_keeps_the_keyboard_through_maximise_restore_and_resize` and `e2e_output_is_visible_under_the_game_while_playing`. The fix also changes the app: Play no longer hides the panels, "Maximise the game view when playing starts" is off by default. So every Forge test that plays a game now runs with the panels showing.
