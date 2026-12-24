@@ -8,6 +8,7 @@
 
 Both sides add a line here (task, PR) after merging.
 
+- 9.2 "Fix now" of Clay's eleven modules, and Story's colours by kind and mini-map (#361, Clay): no tests ran, only compiled and code reviewed. Watch the tests of `nodekit`, `story/tabs/dialogue`, `board`, `code`, `git/tabs/projects`, `paint` docks, `brushes` docks, `fonts` docks and `rig2d`. Shared: node wires go round cards (Model and Texture too), `theme::footer`, off buttons are grey, `dock::host::Content::work_share`.
 - 9.2 Forge's look problems (#357): reviewed (code and design), no tests ran and no test was changed. It touches the docks, scene tree, scene windows and the overlay of the view, so watch `e2e.rs`.
 - 9.2 shared parts, Home and Settings (#358, in #360): screenshots looked at by its thread, but no tests ran. Changed tests: `shell/top_bar`, `words_tests.rs`. Model's and Level's Object panel is now called Properties, so tests that look for the old name may fail.
 - 9.3 Model, Level, Pose and Rooms (#359): no tests ran, only compiled and reviewed (code and design). The four-view test in `drag_tests.rs` was rewritten for one large view and three small. Shared: `src/ui/dock.rs` (tabs squeeze before they drop names) and `src/app/shell/tab_strip.rs`.
