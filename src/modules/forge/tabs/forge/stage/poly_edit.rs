@@ -213,8 +213,10 @@ impl Engine {
                     for after in [false, true] {
                         let Some(bend) = self.bend_at(index, after) else { continue };
                         let at = place(&plus(*point, bend));
-                        painter.line_segment([screen[index], at], Stroke::new(1.0, theme::ACCENT));
-                        painter.circle_filled(at, 4.5, theme::ACCENT);
+                        let held = self.xf.x.poly.bend == Some((index, after));
+                        let ink = if held { theme::ACCENT } else { theme::TEXT };
+                        painter.line_segment([screen[index], at], Stroke::new(1.0, ink));
+                        painter.circle_filled(at, 4.5, ink);
                     }
                 }
             }
@@ -393,7 +395,10 @@ impl Engine {
     /// Splits the line at `foot`, in front of piece end `at`. A curve keeps its shape: its handles are cut with it.
     fn point_on_line(&mut self, line: &[Spot], pieces: usize, at: usize, foot: Spot) {
         let before = (at - 1) / pieces;
-        if let Some(curve) = self.curve_from(before) {
+        // A straight piece stays without handles.
+        if pieces > 1
+            && let Some(curve) = self.curve_from(before)
+        {
             let (from, to) = (line[at - 1], line[at.min(line.len() - 1)]);
             let whole = (to.0 - from.0).hypot(to.1 - from.1).max(f32::EPSILON);
             let part = (foot.0 - from.0).hypot(foot.1 - from.1) / whole;
@@ -402,16 +407,15 @@ impl Engine {
             let away = |from: Spot, to: Spot| (to.0 - from.0, to.1 - from.1);
             let (leaves, into, out, enters) = (away(start, a), away(middle, b), away(middle, c), away(end, d));
             let poly = &mut self.xf.x.poly;
-            // A straight piece stays without handles.
-            let bent = pieces > 1;
-            let kept = |bend: Spot| if bent { bend } else { (0.0, 0.0) };
-            (poly.bends[before][2], poly.bends[before][3]) = kept(leaves);
-            (poly.bends[before + 1][0], poly.bends[before + 1][1]) = kept(enters);
-            let (into, out) = (kept(into), kept(out));
+            (poly.bends[before][2], poly.bends[before][3]) = leaves;
+            (poly.bends[before + 1][0], poly.bends[before + 1][1]) = enters;
             poly.bends.insert(before + 1, [into.0, into.1, out.0, out.1]);
             poly.points.insert(before + 1, middle);
         } else {
             self.xf.x.poly.points.insert(before + 1, foot);
+            if !self.xf.x.poly.bends.is_empty() {
+                self.xf.x.poly.bends.insert(before + 1, [0.0; 4]);
+            }
         }
     }
 }

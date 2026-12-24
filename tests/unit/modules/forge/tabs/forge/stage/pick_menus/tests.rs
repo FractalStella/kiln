@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn the_anchors_cover_the_sixteen_presets() {
-    let mut all: Vec<i64> = ANCHOR_SPOTS.iter().flatten().chain(&ANCHOR_WIDE).map(|entry| entry.0).collect();
+    let mut all: Vec<i64> = anchor_presets().map(|entry| entry.0).collect();
     all.sort();
     assert_eq!(all, (0..=15).collect::<Vec<i64>>());
 }

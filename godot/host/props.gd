@@ -399,6 +399,12 @@ func _api_material_set(a):
 	return _ok()
 
 const ANCHOR_PROPS: Array = ["anchor_left", "anchor_top", "anchor_right", "anchor_bottom", "offset_left", "offset_top", "offset_right", "offset_bottom"]
+# Setting a preset writes the anchors and offsets, so these come after it both on the way back and on the way forward.
+const LAYOUT_PROPS: Array = ANCHOR_PROPS + ["anchors_preset", "layout_mode"] + ANCHOR_PROPS
+
+# What an undo step keeps of where a screen part stands: `old` holds the values before.
+func _layout_entries(n: Control, old: Dictionary) -> Array:
+	return LAYOUT_PROPS.map(func(pn): return {"k": "prop", "obj": n, "name": pn, "old": old[pn], "new": n.get(pn), "nomerge": true})
 
 # a = [path, preset, keep its size, distance from the edge]
 func _api_anchors(a):
@@ -406,7 +412,7 @@ func _api_anchors(a):
 	if not (n is Control):
 		return _err("Not a screen part")
 	var old: Dictionary = {}
-	for pn in ["layout_mode", "anchors_preset"] + ANCHOR_PROPS:
+	for pn in LAYOUT_PROPS:
 		old[pn] = n.get(pn)
 	# Like Godot's editor: a preset switches the part to anchors layout (1), or Godot ignores and hides the anchors.
 	if int(n.get("layout_mode")) != 1:
@@ -414,12 +420,7 @@ func _api_anchors(a):
 	n.set("anchors_preset", int(a[1]))
 	var keep: bool = a.size() > 2 and bool(a[2])
 	n.set_anchors_and_offsets_preset(int(a[1]), Control.PRESET_MODE_KEEP_SIZE if keep else Control.PRESET_MODE_MINSIZE, int(a[3]) if a.size() > 3 else 0)
-	var entries: Array = []
-	for pn in ["layout_mode", "anchors_preset"] + ANCHOR_PROPS:
-		if n.get(pn) != old[pn]:
-			entries.append({"k": "prop", "obj": n, "name": pn, "old": old[pn], "new": n.get(pn), "nomerge": true})
-	if entries.size() > 0:
-		_record({"k": "multi", "entries": entries})
+	_record({"k": "multi", "entries": _layout_entries(n, old)})
 	return _ok()
 
 var res_clip: Resource

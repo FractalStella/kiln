@@ -123,10 +123,10 @@ impl Engine {
 
     fn scene_tool(&mut self, ui: &mut egui::Ui, index: usize) {
         let (glyph, name, tip) = TOOLS[index];
-        let on = self.xf.tool == index as u8 && !self.painting_tiles();
+        let on = self.xf.tool == index as u8 && !self.holds_pick_tool();
         if theme::tool_button(ui, glyph, on, name, &keymap::KEYS.label(TOOL_KEYS[index]), tip).clicked() {
             self.xf.tool = index as u8;
-            self.xf.paint = false;
+            self.drop_pick_tool();
         }
     }
 

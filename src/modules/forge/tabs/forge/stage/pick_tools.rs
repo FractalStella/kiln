@@ -98,6 +98,7 @@ pub struct Pick {
     pub preview: bool,
     pub scatter: i64,
     pub scatter_turn: bool,
+    /// In percent.
     pub scatter_vary: f32,
 }
 
@@ -114,7 +115,7 @@ impl Default for Pick {
             preview: true,
             scatter: 200,
             scatter_turn: true,
-            scatter_vary: 0.2,
+            scatter_vary: 20.0,
         }
     }
 }
@@ -225,7 +226,9 @@ impl Tool {
             Ratio => face("ratio", "Ratio", "The shape this container keeps"),
             FitChildren => face("fit_ratio", "Fit children", "How what is inside fills the container"),
             Shadow => face("shadow_shape", "Shadow shape", "A shape beside this sprite that throws a 2D shadow"),
-            TurnInto => face("turn_into", "Turn into", "The same picture on a shape that can bend"),
+            TurnInto => {
+                face("turn_into", "Turn into", "The same picture on a shape that can bend. A script on the sprite does not come along")
+            }
             Region => face("crop", "Region", "Show only a part of the picture"),
             Frames => face("frames", "Frames", "Show the pictures of this sprite in the Frames tab"),
             PlayFrames => face("play", "Play", "Play it in the view. Click again to stop"),
@@ -236,7 +239,9 @@ impl Tool {
             Points(PointTool::Move) if is_a(class, "Path2D") || is_a(class, "Path3D") => {
                 face("point_move", "Move points", "Drag the points of the path")
             }
-            Points(PointTool::Move) => face("edit", "Edit points", "Drag the points of the outline"),
+            Points(PointTool::Move) => {
+                face("edit", "Edit points", "Drag points, click a line to add one, Alt+click a point to take it away")
+            }
             Points(PointTool::Add) if class.ends_with("3D") => {
                 face("point_add", "Add points", "Click on the floor where the next point goes")
             }
@@ -259,7 +264,7 @@ impl Tool {
                 face(icon, name, tip)
             }
             Floor => face("floor_level", "Floor", "The floor the tiles are placed on"),
-            Turn => face("rotate", "Turn", "Which way a placed tile faces"),
+            Turn => face("tile_turn", "Turn", "Which way a placed tile faces"),
             Restart => face("refresh", "Restart", "Play the effect again from the start"),
             FitArea => face("fit_area", "Fit visible area", "As big as where the particles are now, so they are never cut off"),
             EmitFrom if flat => face("emit", "Emit from", "Particles start at the solid pixels of a picture"),
@@ -426,7 +431,7 @@ impl Engine {
             Reach if class == "DirectionalLight3D" => Some("A sun reaches everywhere"),
             FitArea if class.starts_with("CPU") => Some("Particles on the processor are never cut off"),
             MakeBones if self.limb_parts().is_empty() => Some("Put the parts of a limb in the skeleton first"),
-            MatchView | Preview if self.through() => Some("Leave the camera first"),
+            MatchView | Preview if self.through() => Some("Choose Perspective in the camera menu first"),
             InsertKey if self.anim_clip().is_none() => Some("Open an animation in the Animation tab first"),
             _ => None,
         }
@@ -446,7 +451,8 @@ impl Engine {
     /// Whether the tool is on.
     pub(super) fn is_on(&self, tool: Tool) -> bool {
         match tool {
-            // In 3D the points can always be dragged; in 2D the tool takes the clicks while it is on.
+            // In 3D the points can always be dragged beside the tools of the scene, so Move is no tool in the hand there.
+            Tool::Points(PointTool::Move) if self.points_in_3d() => false,
             Tool::Points(point) => self.xf.x.poly.tool == point && (self.xf.x.poly.on || self.points_in_3d()),
             Tool::Tile(tile) => self.painting_tiles() && self.xf.x.tiles.tool == tile,
             Tool::Grid(tile) => gm_paint::painting() == Some(tile),
@@ -459,6 +465,21 @@ impl Engine {
             Tool::Children => self.picked_node(&self.sel).is_some_and(|node| node["e"].as_bool() == Some(true)),
             _ => false,
         }
+    }
+
+    /// Whether a tool for tiles or points takes the clicks and drags in the view, so that no tool of the scene is current.
+    pub(super) fn holds_pick_tool(&self) -> bool {
+        Tool::of(&self.sel_class()).into_iter().any(|tool| tool.in_hand() && self.is_on(tool))
+    }
+
+    /// Puts that tool away: a tool of the scene was picked.
+    pub(super) fn drop_pick_tool(&mut self) {
+        self.xf.paint = false;
+        gm_paint::hold(None);
+        if self.holds_pick_tool() {
+            self.xf.x.poly.on = false;
+        }
+        self.xf.x.poly.tool = PointTool::Move;
     }
 
     /// Whether the points of the selected node are dragged in the 3D view.
@@ -604,6 +625,8 @@ impl Engine {
 
     fn pick_tool(&mut self, ui: &mut egui::Ui, tool: Tool, class: &str, place: Place, acts: &mut Vec<Act>) {
         let Face { icon, name, tip } = tool.face(class);
+        let keyed = matches!(tool, Tool::Points(PointTool::Move) | Tool::ShapeSize) && !self.points_in_3d();
+        let tip = &if keyed { keymap::KEYS.tip(tip, "poly") } else { tip.to_string() };
         let (on, why) = (self.is_on(tool), self.why_not(tool));
         let used = theme::enabled_group(ui, why.is_none(), why.unwrap_or_default(), |ui| {
             if tool.has_menu() {
@@ -616,6 +639,7 @@ impl Engine {
                 return false;
             }
             let resp = match place {
+                Place::Listed if tool.in_hand() => menu::choice(ui, on, name).on_hover_text(tip),
                 Place::Listed if on => menu::tick(ui, on, name).on_hover_text(tip),
                 Place::Listed => menu::item(ui, icon, name).on_hover_text(tip),
                 Place::Named if !tool.in_hand() => theme::icon_text_button(ui, icon, name, on, tip),

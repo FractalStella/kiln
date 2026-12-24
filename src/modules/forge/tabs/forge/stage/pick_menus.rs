@@ -17,8 +17,8 @@ const ANCHOR_WIDE: [(i64, &str); 7] = [
     (10, "Stretch along the top"),
     (11, "Stretch down the right"),
     (12, "Stretch along the bottom"),
-    (13, "Stretch down the middle"),
-    (14, "Stretch across the middle"),
+    (13, "Stretch across the middle"),
+    (14, "Stretch down the middle"),
     (15, "Fill the whole parent"),
 ];
 const WIDE_IN_ROW: usize = 4;
@@ -89,6 +89,11 @@ const EMIT_POINTS: i64 = 2048;
 const UV_SIDE: f32 = 220.0;
 const REGION_SIDE: f32 = 240.0;
 const SCATTER_MOST: i64 = 100_000;
+
+/// Every anchor preset: the engine's number and its name.
+pub(super) fn anchor_presets() -> impl Iterator<Item = (i64, &'static str)> {
+    ANCHOR_SPOTS.into_iter().flatten().chain(ANCHOR_WIDE)
+}
 
 /// The numbers in `Rect2(x, y, w, h)`.
 fn rect_of(text: &str) -> Option<Rect> {
@@ -180,7 +185,7 @@ impl Engine {
                         self.set_picked("ratio", ratio, acts);
                     }
                 }
-                kit::prop_row(ui, "Own", "Width divided by height", |ui| {
+                kit::prop_row(ui, "Own ratio", "Width divided by height", |ui| {
                     if let Some(own) = settled(ui, "Own ratio", now, |field| field.range(0.05..=20.0).speed(0.01).max_decimals(3)) {
                         self.set_picked("ratio", own, acts);
                     }
@@ -309,13 +314,14 @@ impl Engine {
         let sel = self.sel.clone();
         // Beside the mesh when that is in a body already: a body looks for its shapes right under itself.
         let own = !is_a(self.parent_class(&sel), "CollisionObject3D");
-        let mut in_body = sel == "." || self.xf.x.pick.in_body.unwrap_or(own);
+        let chosen = self.xf.x.pick.in_body;
+        let mut in_body = sel == "." || chosen.unwrap_or(own);
         let shape = shape_rows(ui, &MESH_SHAPES).or_else(|| {
             ui.separator();
             shape_rows(ui, &SOLID_SHAPES)
         });
         if let Some(shape) = shape {
-            self.for_picked("mesh_collision", json!([shape, in_body]), acts);
+            self.for_picked("mesh_collision", json!([shape, if sel == "." { Some(true) } else { chosen }]), acts);
         }
         ui.separator();
         theme::enabled_group(ui, sel != ".", "Nothing can stand beside the scene's root", |ui| {
@@ -348,11 +354,12 @@ impl Engine {
             note(ui, &format!("This mesh has no UV{}", shown["set"]));
             return;
         }
-        let (area, _) = ui.allocate_exact_size(vec2(UV_SIDE, UV_SIDE), egui::Sense::hover());
+        let side = theme::fit_width(ui.ctx(), UV_SIDE);
+        let (area, _) = ui.allocate_exact_size(egui::Vec2::splat(side), egui::Sense::hover());
         let painter = ui.painter_at(area);
-        painter.rect_filled(area, 0.0, theme::DOCK);
+        painter.rect_filled(area, 0.0, theme::FIELD);
         let number = |at: usize| points[at].as_f64().unwrap_or(0.0) as f32;
-        let corner = |at: usize| area.min + vec2(number(at), number(at + 1)) * UV_SIDE;
+        let corner = |at: usize| area.min + vec2(number(at), number(at + 1)) * side;
         let line = Stroke::new(0.5, theme::TEXT_SECONDARY);
         for at in (0..points.len() - points.len() % 6).step_by(6) {
             painter.add(egui::Shape::closed_line(vec![corner(at), corner(at + 2), corner(at + 4)], line));
@@ -387,13 +394,13 @@ impl Engine {
         for row in ANCHOR_WIDE.chunks(WIDE_IN_ROW) {
             theme::row(ui, |ui| {
                 for (preset, name) in row {
-                    if theme::stretch_button(ui, *preset, theme::TEXT_SECONDARY, name).clicked() {
+                    if theme::stretch_button(ui, SPOT, *preset, Some(*preset) == now, name).clicked() {
                         chosen = Some(*preset);
                     }
                 }
             });
         }
-        let known = ANCHOR_SPOTS.iter().flatten().chain(&ANCHOR_WIDE).find(|spot| Some(spot.0) == now);
+        let known = anchor_presets().find(|spot| Some(spot.0) == now);
         note(ui, known.map_or("Own anchors", |spot| spot.1));
         ui.separator();
         let pick = &mut self.xf.x.pick;
@@ -452,10 +459,10 @@ impl Engine {
             note(ui, "The picture is not a file of the project, so it cannot be shown here");
             return;
         };
-        let scale = REGION_SIDE / pixels.max_elem().max(1.0);
+        let scale = theme::fit_width(ui.ctx(), REGION_SIDE) / pixels.max_elem().max(1.0);
         let (area, resp) = kit::hand_drawn(ui, pixels * scale, egui::Sense::drag(), "Region of the picture");
         let painter = ui.painter_at(area);
-        painter.rect_filled(area, 0.0, theme::DOCK);
+        painter.rect_filled(area, 0.0, theme::FIELD);
         painter.image(texture.id(), area, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
         let id = resp.id.with("from");
         let to_pixel = |at: egui::Pos2| ((area.clamp(at) - area.min) / scale).round().to_pos2();
@@ -513,7 +520,7 @@ impl Engine {
             ("key", "Whole pose", &["position", "rotation", "scale"]),
             ("move", "Positions", &["position"]),
             ("rotate", "Rotations", &["rotation"]),
-            ("scale", "Sizes", &["scale"]),
+            ("scale", "Scales", &["scale"]),
         ];
         for (icon, name, parts) in rows {
             if menu::item(ui, icon, name).clicked() {
@@ -536,38 +543,32 @@ impl Engine {
             if flat { (self.project_pictures(), "from_picture", "image") } else { (self.scene_meshes(), "from_mesh", "mesh") };
         if sources.is_empty() {
             note(ui, if flat { "Add a picture to the project first" } else { "Add a mesh to the scene first" });
+            return;
         }
-        egui::ScrollArea::vertical().max_height(LIST_H).show(ui, |ui| {
-            for source in sources {
-                if menu::item(ui, icon, &source).clicked() {
-                    self.for_picked("particles", json!([how, source, EMIT_POINTS]), acts);
-                    ui.close();
-                }
-            }
-        });
+        if let Some(menu::Found::Row(at)) = menu::find(ui, "Find", "", &sources, |ui, at| menu::item(ui, icon, &sources[at])) {
+            self.for_picked("particles", json!([how, sources[at], EMIT_POINTS]), acts);
+            ui.close();
+        }
     }
 
     fn scatter_rows(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let pick = &mut self.xf.x.pick;
-        kit::prop_row(ui, "How many", "", |ui| {
-            theme::named(ui.add(kit::DragValue::new(&mut pick.scatter).range(1..=SCATTER_MOST)), "How many");
+        kit::prop_row(ui, "Copies", "", |ui| {
+            theme::named(ui.add(kit::DragValue::new(&mut pick.scatter).range(1..=SCATTER_MOST)), "Copies");
         });
-        theme::slider_row(ui, "Size varies", "", false, kit::Slider::new(&mut pick.scatter_vary, 0.0..=1.0));
+        theme::slider_row(ui, "Size varies", "", false, kit::Slider::new(&mut pick.scatter_vary, 0.0..=100.0).max_decimals(0).suffix("%"));
         menu::check(ui, &mut pick.scatter_turn, "Turn each one");
-        let (count, turn, vary) = (pick.scatter, pick.scatter_turn, pick.scatter_vary);
+        let (count, turn, vary) = (pick.scatter, pick.scatter_turn, pick.scatter_vary / 100.0);
         theme::section(ui, "Scatter over");
         let meshes = self.scene_meshes();
         if meshes.is_empty() {
             note(ui, "Add a mesh to the scene first");
+            return;
         }
-        egui::ScrollArea::vertical().max_height(LIST_H).show(ui, |ui| {
-            for mesh in meshes {
-                if menu::item(ui, "mesh", &mesh).clicked() {
-                    acts.push(Act::Call("scatter", json!([self.sel, mesh, count, turn, vary]), Rk::Mut));
-                    ui.close();
-                }
-            }
-        });
+        if let Some(menu::Found::Row(at)) = menu::find(ui, "Find", "", &meshes, |ui, at| menu::item(ui, "mesh", &meshes[at])) {
+            acts.push(Act::Call("scatter", json!([self.sel, meshes[at], count, turn, vary]), Rk::Mut));
+            ui.close();
+        }
     }
 }
 

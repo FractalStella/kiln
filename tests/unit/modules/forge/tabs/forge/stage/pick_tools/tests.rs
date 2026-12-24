@@ -119,3 +119,12 @@ fn a_tool_for_points_ends_with_the_selection() {
     engine.pick_sync();
     assert_eq!(engine.xf.x.poly.tool, PointTool::Move);
 }
+
+#[test]
+fn picking_a_tool_of_the_scene_puts_the_grid_tool_away() {
+    let mut engine = engine(&[("Grid", "GridMap")]);
+    gm_paint::hold(Some(TileTool::Fill));
+    assert!(engine.holds_pick_tool());
+    engine.drop_pick_tool();
+    assert!(!engine.holds_pick_tool() && gm_paint::painting().is_none());
+}

@@ -142,6 +142,7 @@ func _paths_follow(made_before: int, snap: Dictionary):
 	for i in count:
 		done.push_front(undo_stack.pop_back())
 	done.append_array(fixes)
+	records_made = made_before
 	_record({"k": "multi", "entries": done})
 
 func _record(entry: Dictionary):
@@ -299,11 +300,12 @@ func _ml_undo(n: Node, f: String, list: Array):
 	n.scene_file_path = f
 
 # Everything recorded since `made_before` (records_made then) becomes one undo step.
-func _one_step(made_before: int):
+func _one_step(made_before: int, label := "Layout change"):
 	var count := mini(records_made - made_before, undo_stack.size())
 	if count < 2:
 		return
 	var done := []
 	for i in count:
 		done.push_front(undo_stack.pop_back())
-	_record({"k": "multi", "entries": done})
+	records_made = made_before
+	_record({"k": "multi", "entries": done, "label": label})

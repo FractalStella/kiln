@@ -336,6 +336,11 @@ pub(super) fn draw(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
             pen.frame(-2.0, -2.0, 9.0, 9.0, thin);
             pen.block(-2.0, -2.0, 4.0, 4.0, col);
         }
+        "tile_turn" => {
+            pen.frame(-7.0, -1.0, 8.0, 8.0, thin);
+            pen.line(&[(-2.0, -5.5), (2.5, -5.5), (5.5, -2.5), (5.5, 2.0)], thin);
+            pen.line(&[(3.0, -0.2), (5.5, 2.4), (8.0, -0.2)], thin);
+        }
         "subnodes" => {
             pen.block(-7.0, -7.0, 4.6, 4.6, col);
             pen.line(&[(-4.7, -2.4), (-4.7, 5.0), (0.5, 5.0)], thin);

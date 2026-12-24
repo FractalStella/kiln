@@ -129,7 +129,6 @@ func _api_anim_track(a):
 	_record_anim(an, before)
 	return _ok()
 
-# Keys the tracks a[2] at one time; none of them when one cannot be keyed.
 # a = [player, animation, skeleton, seconds, which of "position", "rotation" and "scale"]: a key for every bone as it stands now.
 func _api_bone_keys(a):
 	var p := _player(a[0])
@@ -151,6 +150,7 @@ func _api_bone_keys(a):
 	_record_anim(an, before)
 	return _ok()
 
+# Keys the tracks a[2] at one time; none of them when one cannot be keyed.
 func _api_anim_insert(a):
 	var an := _anim_of(a)
 	if an == null:

@@ -13,7 +13,10 @@ func _api_each(a):
 			reply = one
 		else:
 			failed = str(one.get("err", ""))
-	_one_step(made)
+	_one_step(made, str(a[0]).replace("_", " ").capitalize() + " (" + str(a[1].size()) + " nodes)")
+	# A new node is selected after a call; of several, none stands for all.
+	if a[1].size() > 1:
+		reply.erase("path")
 	return reply if failed == "" else _err(failed)
 
 func _prop_entry(target: Object, prop: String, now) -> Dictionary:
@@ -51,14 +54,28 @@ func _seen_box(under: Node, into: Node3D) -> AABB:
 		box = here if box.size == Vector3.ZERO else box.merge(here)
 	return box
 
+# An animated sprite does not tell its own size.
+func _frame_rect(n: AnimatedSprite2D) -> Rect2:
+	var frames := n.sprite_frames
+	if frames == null or not frames.has_animation(n.animation) or n.frame >= frames.get_frame_count(n.animation):
+		return Rect2()
+	var picture := frames.get_frame_texture(n.animation, n.frame)
+	if picture == null:
+		return Rect2()
+	return Rect2(n.offset - (picture.get_size() * 0.5 if n.centered else Vector2.ZERO), picture.get_size())
+
 func _seen_rect(under: Node, into: Node2D) -> Rect2:
 	var rect := Rect2()
 	var nodes := [under]
 	_desc(under, nodes)
 	for o in nodes:
-		if not (o is CanvasItem) or o is CollisionShape2D or not o.has_method("get_rect"):
-			continue
-		var own: Rect2 = Rect2(Vector2.ZERO, o.size) if o is Control else o.get_rect()
+		var own := Rect2()
+		if o is Control:
+			own.size = o.size
+		elif o is AnimatedSprite2D:
+			own = _frame_rect(o)
+		elif o is CanvasItem and not (o is CollisionShape2D) and o.has_method("get_rect"):
+			own = o.get_rect()
 		if own.size == Vector2.ZERO:
 			continue
 		var here: Rect2 = into.get_global_transform().affine_inverse() * o.get_global_transform() * own
@@ -125,7 +142,10 @@ func _api_mesh_collision(a):
 	var n = _node(a[0])
 	if not (n is MeshInstance3D) or n.mesh == null:
 		return _err("Pick a mesh with a shape first")
-	var in_body: bool = a.size() > 2 and bool(a[2])
+	# Left open, it goes beside the mesh when that is in a body: a body looks for its shapes right under itself.
+	var in_body: bool = n == scene or not (n.get_parent() is CollisionObject3D)
+	if a.size() > 2 and a[2] != null:
+		in_body = a[2]
 	if n == scene and not in_body:
 		return _err("The scene root has nothing beside it: put the collider in a new static body")
 	var kind: String = str(a[1])
@@ -182,6 +202,8 @@ func _api_body_collider(a):
 		cs.position = box.get_center()
 		return _adopt(n, cs)
 	if n is CollisionObject2D:
+		if a[1] == "cylinder":
+			return _err("There is no cylinder in 2D")
 		var rect := _seen_rect(n, n)
 		if a[1] == "polygon":
 			var poly := CollisionPolygon2D.new()
@@ -206,6 +228,8 @@ func _api_shape_kind(a):
 		_record(_prop_entry(n, "shape", _shape3(a[1], size)))
 		return _ok()
 	if n is CollisionShape2D:
+		if a[1] == "cylinder":
+			return _err("There is no cylinder in 2D")
 		var flat: Vector2 = n.shape.get_rect().size if n.shape != null else Vector2(64, 64)
 		_record(_prop_entry(n, "shape", _shape2(a[1], flat)))
 		return _ok()
@@ -303,9 +327,9 @@ func _api_anchor_ratio(a):
 	if room.x <= 0.0 or room.y <= 0.0:
 		return _err("Its parent has no size yet")
 	var rect := Rect2(n.position, n.size)
-	var entries := []
-	for pn in ["layout_mode", "anchors_preset"] + ANCHOR_PROPS:
-		entries.append({"k": "prop", "obj": n, "name": pn, "old": n.get(pn), "nomerge": true})
+	var old := {}
+	for pn in LAYOUT_PROPS:
+		old[pn] = n.get(pn)
 	n.set("layout_mode", 1)
 	n.set("anchors_preset", -1)
 	n.anchor_left = rect.position.x / room.x
@@ -314,9 +338,7 @@ func _api_anchor_ratio(a):
 	n.anchor_bottom = rect.end.y / room.y
 	for side in 4:
 		n.set_offset(side, 0.0)
-	for entry in entries:
-		entry["new"] = n.get(entry["name"])
-	_record({"k": "multi", "entries": entries})
+	_record({"k": "multi", "entries": _layout_entries(n, old)})
 	return _ok()
 
 # a = [paths, class]: puts screen nodes with one parent in a new container, which takes the place of the first.
@@ -335,6 +357,12 @@ func _api_wrap(a):
 	chosen.sort_custom(func(x, y): return x.get_index() < y.get_index())
 	var snap := _path_snapshot()
 	var before := records_made
+	# The container lays them out anew: undo gives them back the place they had.
+	var kept := []
+	for n in chosen:
+		for pn in ["rotation", "scale"] + LAYOUT_PROPS:
+			kept.append({"k": "prop", "obj": n, "name": pn, "old": n.get(pn), "new": n.get(pn), "nomerge": true})
+	_record({"k": "multi", "entries": kept})
 	var made: Control = ClassDB.instantiate(a[1])
 	made.name = str(a[1])
 	var first: Control = chosen[0]
@@ -355,7 +383,7 @@ func _api_wrap(a):
 		_own_tree(n)
 		_record({"k": "reparent", "node": n, "old_parent": removed["parent"], "old_idx": removed["idx"], "new_parent": made, "new_idx": n.get_index()})
 	_paths_follow(before, snap)
-	_one_step(before)
+	_one_step(before, "Wrap in " + str(made.name))
 	return _ok({"path": _path(made)})
 
 # ---- Pictures
@@ -415,6 +443,9 @@ func _api_sprite_into(a):
 	for group in n.get_groups():
 		if not str(group).begins_with("_"):
 			made.add_to_group(group, true)
+	for key in n.get_meta_list():
+		made.set_meta(key, n.get_meta(key))
+	made.unique_name_in_owner = n.unique_name_in_owner
 	_ct_swap(n, made)
 	_record({"k": "call", "obj": self, "old_method": "_ct_swap", "old_args": [made, n], "new_method": "_ct_swap", "new_args": [n, made]})
 	return _ok({"path": _path(made)})

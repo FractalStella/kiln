@@ -94,7 +94,7 @@ func _api_make_bones(a):
 		_record({"k": "reparent", "node": n, "old_parent": removed["parent"], "old_idx": removed["idx"], "new_parent": bone, "new_idx": n.get_index()})
 		under = bone
 		made.append(_path(bone))
-	_one_step(before)
+	_one_step(before, "Make bones")
 	return _ok({"paths": made})
 
 var tile_old = null

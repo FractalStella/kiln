@@ -107,13 +107,12 @@ pub fn stretch_symbol(painter: &egui::Painter, rect: egui::Rect, preset: i64, co
     painter.rect_stroke(rect, 2.0, egui::Stroke::new(1.3, colour), egui::StrokeKind::Inside);
 }
 
-/// A button that shows a stretch preset as a picture.
-pub fn stretch_button(ui: &mut egui::Ui, preset: i64, colour: Color32, tip: &str) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(36.0, 28.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
-    let p = ui.painter();
-    p.rect_filled(rect, 5.0, if resp.hovered() { a(colour, 48) } else { CONTROL });
-    stretch_symbol(p, rect.shrink2(vec2(8.0, 6.0)), preset, colour);
+/// A button that shows a stretch preset as a picture; `picked` is the one in use.
+pub fn stretch_button(ui: &mut egui::Ui, size: egui::Vec2, preset: i64, picked: bool, tip: &str) -> egui::Response {
+    let (rect, resp) = super::kit::hand_drawn_selected(ui, size, egui::Sense::click(), tip, picked);
+    let state = super::look::State::of(&resp, picked);
+    super::look::control(ui.painter(), rect, state);
+    stretch_symbol(ui.painter(), rect.shrink2(vec2(8.0, 4.0)), preset, state.ink());
     resp.on_hover_text(tip)
 }
 
