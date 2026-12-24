@@ -1,4 +1,4 @@
-# Status (24 December 2026, 06:40 UTC)
+# Status (24 December 2026, 06:57 UTC)
 
 ## Flint
 
@@ -18,6 +18,7 @@ Both sides add a line here (task, PR) after merging.
 - 4.12 (#346): no tests ran, only compiled and code reviewed. It changed tests for Forge's home, the crash message and the engine tests (`e2e.rs`).
 - 3.3 and Forge's F3 search (#349, Clay): no tests ran, only compiled and code reviewed. New or changed tests: `settings/tabs/customize/tests.rs` (every page fits 1024x700 and 150%), `stage_cmds/tests.rs`, `shell/search/tests.rs`.
 - 3.1 (#351, Clay): no tests ran, only compiled and code reviewed. New or changed tests: `shell/top_bar/tests.rs`, `the_top_bar_is_the_same_in_every_module` in `shell/audit.rs`, and `e2e.rs` in Forge now draws Kiln's Edit menu. Forge now answers the bar's Undo.
+- 4.8 (#352) and 4.14 (#354): merged without a test run.
 - 4.6 (#340, in #344): Forge's unit tests ran before release was merged in. `godot/host/props.gd` was never parsed by an engine.
 
 **For Clay:** #331 (Forge's layout) is in `release` since 03:31 UTC, and 3.1, 3.3 and Forge's F3 search can start. Forge's menus are now in Kiln's ☰, Play in the top bar (`Tab::bar_middle`) and Export at its end. #336 is merged (with #339). Never run `tests.yml` on a branch without a filter (`rules.md`).
@@ -32,7 +33,7 @@ Both sides add a line here (task, PR) after merging.
 
 **Merged on 24 December:** 4.2 and 4.3 (#331) with #342; 4.6 (#340), 4.11 (#341) and 6.5 (#338) with #344. 6.9 is merged. No batch is open.
 
-**Merged since:** 4.5 (#345, #350), 4.12 (#346), 3.1 (#351), 3.3 and the F3 search (#349), 4.15 (#348).
+**Merged since:** 4.5 (#345, #350), 4.12 (#346), 3.1 (#351), 3.3 and the F3 search (#349), 4.15 (#348), 4.8 (#352), 4.14 (#354).
 
 **4.8 (#352) and 4.14 (#354) are merged too.** Of phase 4 only 4.10 (#326) is left, held until the next beta.
 

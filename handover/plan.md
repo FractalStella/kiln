@@ -554,7 +554,7 @@ Replace Forge's own docking (about 950 lines) with the shared host, same panels,
 
 ### 4.2 A layout of its own
 
-*Opus · medium · after 4.1 · layout chosen* · **In progress**
+*Opus · medium · after 4.1 · layout chosen* · **Merged (#331)**
 
 The layout you chose: the view on the left, Scene and Properties in one column on the right, Assets and the other panels below. The familiar layout stays as a saved one. `forge-workflow-map.md` lists where every everyday job goes. The Profiler becomes a page of the Debugger (default, not yet confirmed).
 
@@ -564,7 +564,7 @@ The layout you chose: the view on the left, Scene and Properties in one column o
 
 ### 4.3 Two thin rows above the scene
 
-*Opus · medium · after 2.8, 4.1* · **In progress**
+*Opus · medium · after 2.8, 4.1* · **Merged (#331)**
 
 Forge's menus go into Kiln's ☰, Play and Stop into the top bar, and two rows stay above the scene: scene tabs, then tools and view options. Playing changes only the view, not the tools. The 2D and 3D switch is there once. View buttons never wrap or overlap. The language shows only while editing a script.
 
@@ -614,7 +614,7 @@ A calmer tree with the shared row. The lock shows only when a node is locked or 
 
 ### 4.8 Settings and project settings
 
-*Sonnet · medium · after 3.2, 4.5* · **In progress**
+*Sonnet · medium · after 3.2, 4.5* · **Merged (#352)**
 
 Shared settings rows, grouped by what a person wants to do, with one list at the side instead of five levels. Options move next to the thing they change.
 
@@ -674,7 +674,7 @@ Pull request 251 removes Forge's script editor. What stays: one New script butto
 
 ### 4.14 Words and small slips
 
-*Sonnet · small · after 4.3* · **In progress**
+*Sonnet · small · after 4.3* · **Merged (#354)**
 
 One name per thing, plain words instead of the engine's, Godot named only where it helps. The small layout slips on the list.
 
@@ -1168,7 +1168,7 @@ So the old habits do not come back. 3 tasks, 0 findings.
 
 ### 9.1 Turn the counters into rules
 
-*Sonnet · small · after Phases 2 to 7*
+*Sonnet · small · after Phases 2 to 7* · **In progress**
 
 Stock windows, own docks, own tabs, own key readers, font symbols and stock pickers are all at zero for visible modules. The tests now refuse the first one.
 
@@ -1176,7 +1176,7 @@ Stock windows, own docks, own tabs, own key readers, font symbols and stock pick
 
 ### 9.2 Shoot and judge everything again
 
-*Opus · large · after 9.1*
+*Opus · large · after 9.1* · **In progress**
 
 Run 0.2, compare every window with this list, and write down what is left or new.
 
