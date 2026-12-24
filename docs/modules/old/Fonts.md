@@ -9,6 +9,9 @@
 - One character grid (the Characters panel). The Sets panel picks what it shows (one set, or only what is not drawn) and what the font covers; the sets stay.
 - Panels are on `ui::dock::host` (`font/docks.rs`). Sets (230) and Characters (380, seven wide) stand side by side from 1600 wide; narrower they share one column of 270. Fonts asks the host for a smaller work area (`Content::work_share`), because the grid is a place of work too.
 - The bar is one line: with less than `size::LAPTOP` of room the stroke settings are in its ☰, and under 520 the two views are icons alone.
+- Kerning pairs are in the document (`Doc::kern`, `font/kern.rs`): edited in Properties for the character that comes first, used by the type test, written as a `kern` table (format 0, no GPOS) by `ttf::build`. The .ttf is the only export that can hold them; the template pages are pictures.
+- Marks (`Doc::marks`, `font/marks.rs`) are the picture's: To redraw and Checked, a note on a drawn character that is not exported. Empty is worked out, not saved. Accents are placed by `compose` from the ink's box; there are no anchors.
+- The search over the grid (`font/find.rs`) looks through what the Sets panel shows, by letter, name (`font/names.rs`), set or code. Emoji and most symbols have no name of their own; accented Vietnamese and some other Latin letters are named by the letter itself, without its accent.
 - Glyphs are 512x512 coverage masks, traced to outlines only on export.
 - Undrawn characters in the type test show faint in the interface font: the test does not use the fallback font, the export does.
 - The tool keys run through `key_lists::FONTS` (the user's own keys).

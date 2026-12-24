@@ -14,10 +14,24 @@ pub(super) enum Show {
     Set(String),
     /// Only what is not drawn yet.
     Missing,
+    /// Only what has this mark.
+    Marked(marks::Mark),
 }
 
-/// The sections of the grid under `show`, without empty ones. A picked section that is gone shows everything. Pure.
-pub(super) fn shown_sections(sections: &[(String, Vec<char>)], show: &Show, drawn: impl Fn(char) -> bool) -> Vec<(String, Vec<char>)> {
+impl Show {
+    /// Whether a character that is `drawn` or not, with its `mark`, is among what is shown.
+    fn keeps(&self, drawn: bool, mark: Option<marks::Mark>) -> bool {
+        match self {
+            Show::All | Show::Set(_) => true,
+            Show::Missing => !drawn,
+            Show::Marked(wanted) => mark == Some(*wanted),
+        }
+    }
+}
+
+/// The sections of the grid under `show`, with only what `keep` keeps of each (by its name and the character), without
+/// empty ones. A picked section that is gone shows everything. Pure.
+pub(super) fn shown_sections(sections: &[(String, Vec<char>)], show: &Show, keep: impl Fn(&str, char) -> bool) -> Vec<(String, Vec<char>)> {
     let gone = matches!(show, Show::Set(n) if !sections.iter().any(|s| &s.0 == n));
     sections
         .iter()
@@ -26,7 +40,7 @@ pub(super) fn shown_sections(sections: &[(String, Vec<char>)], show: &Show, draw
             _ => true,
         })
         .map(|(name, chars)| {
-            let chars = chars.iter().copied().filter(|c| *show != Show::Missing || !drawn(*c)).collect::<Vec<char>>();
+            let chars = chars.iter().copied().filter(|c| keep(name, *c)).collect::<Vec<char>>();
             (name.clone(), chars)
         })
         .filter(|s| !s.1.is_empty())
@@ -39,15 +53,26 @@ impl FontTab {
             theme::empty_note(ui, "font", "What should the font cover?", "Tick character sets in the Sets panel.");
             return;
         }
-        let shown = shown_sections(&self.sections, &self.show, |c| self.masks.contains_key(&c));
         let mut act: Option<(char, &'static str)> = None;
+        let field = ui.add(theme::kit::TextEdit::search(&mut self.find, "Find a character").desired_width(f32::INFINITY));
+        let enter = theme::submitted(ui, &field);
+        field.on_hover_text("A letter, a name such as comma or acute, or a code such as U+0052. Enter picks the first one");
+        let shown = shown_sections(&self.sections, &self.show, |set, c| {
+            self.show.keeps(self.masks.contains_key(&c), self.mark(c)) && find::finds(&self.find, c, &self.label(c), set)
+        });
+        let searching = !self.find.trim().is_empty();
+        if let (true, true, Some(first)) = (enter, searching, shown.first().and_then(|s| s.1.first())) {
+            act = Some((*first, "open"));
+        }
+        ui.add_space(size::GAP_S);
         egui::ScrollArea::vertical().id_salt("font_grid").auto_shrink([false, false]).show(ui, |ui| {
             let gap = size::GAP_S;
             let w = ui.available_width();
             let cols = (((w + gap) / (TILE.0 + gap)).floor() as usize).max(1);
             let side = ((w - gap * (cols as f32 - 1.0)) / cols as f32).floor().min(TILE.1);
             if shown.is_empty() {
-                theme::empty_note(ui, "font", "Every character is drawn", "Export the font with the button at the top right.");
+                let (icon, title, body) = self.nothing_shown(searching);
+                theme::empty_note(ui, icon, title, body);
             }
             for (title, chars) in &shown {
                 ui.horizontal(|ui| {
@@ -77,6 +102,16 @@ impl FontTab {
         }
     }
 
+    /// Why the grid is empty: an icon, what is missing and what to do.
+    fn nothing_shown(&self, searching: bool) -> (&'static str, &'static str, &'static str) {
+        match (searching, &self.show) {
+            (true, Show::All) => ("search", "Nothing found", "Try a letter, a name or a code such as U+0052."),
+            (true, _) => ("search", "Nothing found here", "Pick All in the Sets panel to search the whole font."),
+            (false, Show::Marked(_)) => ("tag", "Nothing has this mark", "Mark a drawn character in the Properties panel."),
+            (false, _) => ("font", "Every character is drawn", "Export the font with the button at the top right."),
+        }
+    }
+
     /// One character: a click picks it for drawing, the right button gives its actions.
     fn tile(&self, ui: &mut egui::Ui, c: char, side: f32) -> Option<&'static str> {
         let label = self.label(c);
@@ -97,6 +132,10 @@ impl FontTab {
                     let font = egui::FontId::proportional((side * 0.45).min(side * 1.1 / n));
                     p.text(rect.center(), egui::Align2::CENTER_CENTER, &label, font, theme::TEXT_MUTED.gamma_multiply(0.55));
                 }
+            }
+            // Only what still needs work stands out; the Sets panel counts the rest.
+            if let Some(mark @ marks::Mark::Redraw) = self.mark(c) {
+                p.circle_filled(rect.right_top() + vec2(-size::GAP_M, size::GAP_M), sets::DOT_R, mark.ink());
             }
         }
         let mut out = resp.clicked().then_some("open");
@@ -122,11 +161,10 @@ impl FontTab {
                 ui.close();
             }
         });
-        resp.on_hover_text(format!(
-            "{label}   {}\n{}",
-            chars::code(c),
-            if has { "Drawn. Click to edit" } else { "Not drawn yet. Click to draw it" }
-        ));
+        let name = names::of(c).map_or_else(String::new, |name| format!("\n{name}"));
+        let mark = self.mark(c).map_or_else(String::new, |mark| format!("\n{}", mark.name()));
+        let state = if has { "Drawn. Click to edit" } else { "Not drawn yet. Click to draw it" };
+        resp.on_hover_text(format!("{label}   {}{name}\n{state}{mark}", chars::code(c)));
         out
     }
 }

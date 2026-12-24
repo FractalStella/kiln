@@ -2,6 +2,11 @@
 use super::*;
 use theme::size;
 
+/// How far two characters can be moved together or apart.
+const KERN: std::ops::RangeInclusive<i16> = -400..=400;
+/// The room the arrows to the neighbours keep beside a long name.
+const NEIGHBOURS_W: f32 = 2.0 * size::ICON_BUTTON + size::GAP_L;
+
 /// A number of font units.
 fn metric(ui: &mut egui::Ui, label: &str, v: &mut i16, range: std::ops::RangeInclusive<i16>, tip: &str) {
     theme::kit::prop_row(ui, label, tip, |ui| ui.add(theme::drag_value(v).range(range).speed(2.0).suffix(" units")));
@@ -57,19 +62,84 @@ impl FontTab {
                 }
             }
         }
+        if has {
+            self.kern_rows(ui, c);
+            self.mark_row(ui, c);
+        }
     }
 
-    /// The character large, what it belongs to, its code, and the way to its neighbours.
+    /// The characters that stand closer to `c`, or further from it, when they come right after it.
+    fn kern_rows(&mut self, ui: &mut egui::Ui, c: char) {
+        theme::section(ui, "Kerning pairs");
+        let own = self.label(c);
+        let pairs: Vec<(char, i16)> = self.doc.kern.get(&c).into_iter().flatten().map(|(next, by)| (*next, *by)).collect();
+        let mut gone = None;
+        for (next, by) in pairs {
+            let name = format!("{own} and {}", self.label(next));
+            let mut now = by;
+            theme::kit::prop_row(ui, &name, "Room between the two when they stand side by side. Negative is closer", |ui| {
+                ui.add(theme::drag_value(&mut now).range(KERN).speed(1.0).suffix(" units"));
+                if theme::icon_btn(ui, "delete", "Remove this pair").clicked() {
+                    gone = Some(next);
+                }
+            });
+            if now != by {
+                self.doc.kern.entry(c).or_default().insert(next, now);
+            }
+        }
+        if let Some(next) = gone {
+            kern::remove(&mut self.doc.kern, c, next);
+        }
+        ui.horizontal(|ui| {
+            let field = theme::kit::TextEdit::singleline(&mut self.pair_new).hint_text("AVT").desired_width(56.0);
+            let field = ui.add(field);
+            let enter = theme::submitted(ui, &field);
+            let tip = format!(
+                "Type what comes after {own}, such as AVT: each character makes one pair. The letters of a ligature make a pair with it"
+            );
+            if theme::btn(ui, "Add pair").on_hover_text(tip).clicked() || enter {
+                let typed = std::mem::take(&mut self.pair_new);
+                let whole = self.doc.ligs.iter().find(|l| l.seq == typed.trim()).map(|l| l.cp.to_string());
+                kern::add(&mut self.doc.kern, c, whole.unwrap_or(typed).chars());
+            }
+        });
+    }
+
+    /// The note on the character: to redraw, checked, or none.
+    fn mark_row(&mut self, ui: &mut egui::Ui, c: char) {
+        theme::section(ui, "Mark");
+        let before = self.mark(c);
+        let mut now = before;
+        let name = |mark: Option<marks::Mark>| mark.map_or("None", marks::Mark::name);
+        theme::kit::prop_row(ui, "Mark", "A note for yourself, counted in the Sets panel. It is not part of the exported font", |ui| {
+            theme::kit::ComboBox::from_id_salt("font_mark").selected_text(name(now)).show_ui(ui, |ui| {
+                for mark in std::iter::once(None).chain(marks::Mark::ALL.map(Some)) {
+                    theme::kit::selectable_value(ui, &mut now, mark, name(mark));
+                }
+            });
+        });
+        if now != before {
+            match now {
+                Some(mark) => self.doc.marks.insert(c, mark),
+                None => self.doc.marks.remove(&c),
+            };
+        }
+    }
+
+    /// The character large, its name (or the set of one without), its code, and the way to its neighbours.
     fn header(&mut self, ui: &mut egui::Ui, c: char) {
         let set = self.sections.iter().find(|s| s.1.contains(&c)).map_or("", |s| s.0.as_str());
+        let name = names::of(c);
         let at = self.list.iter().position(|x| *x == c);
         let mut to = None;
         ui.horizontal(|ui| {
             // A preview of the font being made, not interface text: its size is written.
             ui.label(egui::RichText::new(self.label(c)).size(34.0).color(theme::TEXT));
             ui.vertical(|ui| {
+                ui.set_max_width((ui.available_width() - NEIGHBOURS_W).max(0.0));
                 ui.add_space(size::GAP_S);
-                ui.label(egui::RichText::new(set).color(theme::TEXT_SECONDARY));
+                let shown = egui::RichText::new(name.as_deref().unwrap_or(set)).color(theme::TEXT_SECONDARY);
+                ui.add(egui::Label::new(shown).truncate()).on_hover_text(set);
                 ui.label(egui::RichText::new(chars::code(c)).monospace().color(theme::TEXT_MUTED));
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
