@@ -1168,7 +1168,7 @@ So the old habits do not come back. 3 tasks, 0 findings.
 
 ### 9.1 Turn the counters into rules
 
-*Sonnet · small · after Phases 2 to 7* · **In progress**
+*Sonnet · small · after Phases 2 to 7* · **Merged (#356)**
 
 Stock windows, own docks, own tabs, own key readers, font symbols and stock pickers are all at zero for visible modules. The tests now refuse the first one.
 
@@ -1176,7 +1176,7 @@ Stock windows, own docks, own tabs, own key readers, font symbols and stock pick
 
 ### 9.2 Shoot and judge everything again
 
-*Opus · large · after 9.1* · **In progress**
+*Opus · large · after 9.1* · **Reported**
 
 Run 0.2, compare every window with this list, and write down what is left or new.
 
