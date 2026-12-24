@@ -860,7 +860,7 @@ Generate and Checker are docks that can float. Messages wrap. One search over te
 
 ### 6.9 Pose
 
-*Sonnet · medium · after 2.6, 2.21* · **In progress**
+*Sonnet · medium · after 2.6, 2.21* · **Merged (#339)**
 
 Nothing cut in the figure panel. Full names, picture tiles for figures and props, values on Sun and Height, one Export, plain names.
 

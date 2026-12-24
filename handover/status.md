@@ -12,7 +12,7 @@
 
 **#324 is in `release`** (2.10, 2.15, 2.25, 4.7, 6.8): merging is open again.
 
-**In progress here:** 4.2 and 4.3 (#331), 4.6 (#340) and 4.11 (#341), 6.5 (#338), 6.9. Batch #342 is open. **Our 6.5 shares `scene3d` with what you merged in 6.4 and 6.7.**
+**In progress here:** 4.2 and 4.3 (#331), 4.6 (#340) and 4.11 (#341), 6.5 (#338). 6.9 is merged. Batch #342 is open. **Our 6.5 shares `scene3d` with what you merged in 6.4 and 6.7.**
 
 **3.5 (#304) and 6.3 (#329) are merged.**
 
