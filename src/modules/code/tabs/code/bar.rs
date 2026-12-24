@@ -342,16 +342,9 @@ impl Code {
                 theme::status_item(ui, "close", ink(errors, theme::DANGER), &count(errors, "error"));
                 theme::status_item(ui, "warning", ink(warnings, theme::WARNING), &count(warnings, "warning"));
             }
-            match &written_from {
-                Some(path) => {
-                    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    from = theme::kit::link(ui, small(format!("Read only: Kiln writes this file from {name}"))).clicked();
-                }
-                // The language server's own line names the language already.
-                None if server.is_none() && !kind.is_empty() => {
-                    ui.label(small(kind.to_string()));
-                }
-                None => {}
+            if let Some(path) = &written_from {
+                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                from = theme::kit::link(ui, small(format!("Read only: Kiln writes this file from {name}"))).clicked();
             }
             if let Some(server) = &server {
                 ui.label(small(server.clone()));
@@ -361,6 +354,11 @@ impl Code {
             }
         };
         let right = |ui: &mut egui::Ui| {
+            // The language server's own line names the language already.
+            if server.is_none() && written_from.is_none() && !kind.is_empty() {
+                ui.label(small(kind.to_string()));
+                ui.add_space(theme::size::GAP_M);
+            }
             ui.label(small(format!("Line {}, column {}", line + 1, column + 1)));
         };
         theme::edge_bar(ui, "code_status", false, |ui| {

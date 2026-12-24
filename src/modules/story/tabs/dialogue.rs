@@ -830,36 +830,52 @@ impl DialogueTab {
     }
 
     fn top_bar(&mut self, ui: &mut egui::Ui) {
-        let (mut add, mut tidy, mut fit) = (None, false, false);
+        // With every name out, then the kinds of node as icons.
+        const FOLDS: usize = 2;
+        let (mut add, mut tidy, mut zoom) = (None, false, None);
         let open = self.gi().is_some();
-        crate::theme::module_bar(
-            ui,
-            "dialogue",
-            |ui| {
-                let tip = "Add a node after the selected one, or in the middle of the view (or right-click the canvas)";
-                crate::theme::enabled_group(ui, open, NO_GRAPH, |ui| {
-                    let r = crate::theme::icon_text_button(ui, "plus", "Add node", false, tip);
-                    if r.clicked() {
-                        add = Some(r.rect.left_bottom() + vec2(0.0, 4.0));
+        let scale = self.cv.view.scale();
+        let height = crate::theme::size::BAR;
+        crate::theme::tool_strip(ui, "dialogue", |ui| {
+            crate::theme::folding_bar(ui, "dialogue", "nodes", height, FOLDS, |ui, end, fold| match end {
+                crate::theme::End::Left => {
+                    if fold == 0 {
+                        ui.label(egui::RichText::new("Add").color(crate::theme::TEXT_MUTED));
                     }
-                });
-            },
-            |ui| {
+                    crate::theme::enabled_group(ui, open, NO_GRAPH, |ui| {
+                        for (kind, ty) in ADD_ORDER.iter().enumerate() {
+                            let tip =
+                                format!("Add {}. {} It goes after the selected node, or in the middle of the view", ty.label(), ty.desc());
+                            let name = if fold == 0 { ty.label() } else { "" };
+                            if crate::theme::icon_text_button(ui, canvas::icon(*ty), name, false, &tip).clicked() {
+                                add = Some(kind);
+                            }
+                        }
+                    });
+                }
                 // Laid out from the right end.
-                crate::theme::enabled_group(ui, open, NO_GRAPH, |ui| {
-                    fit = crate::theme::tool_button(ui, "fit", false, "Fit", "", "Show the whole conversation").clicked();
-                    tidy = crate::theme::quiet_button(ui, "Tidy", "Lay the nodes out neatly, left to right").clicked();
-                });
-            },
-        );
+                crate::theme::End::Right => {
+                    let tips = ["Zoom in", "Zoom out", "Actual size (100%)", "Show the whole conversation"];
+                    zoom = crate::ui::canvas2d::zoom_buttons(ui, scale, open, tips);
+                    crate::theme::enabled_group(ui, open, NO_GRAPH, |ui| {
+                        tidy = crate::theme::quiet_button(ui, "Tidy", "Lay the nodes out neatly, left to right").clicked();
+                    });
+                }
+            });
+        });
         if add.is_some() {
             self.add_after_selected(add);
         }
         if tidy {
             self.auto_layout();
         }
-        if fit {
-            self.cv.view.fit();
+        use crate::ui::canvas2d::{ZOOM_STEP, Zoom};
+        match zoom {
+            Some(Zoom::In) => self.cv.view.zoom_to(scale * ZOOM_STEP),
+            Some(Zoom::Out) => self.cv.view.zoom_to(scale / ZOOM_STEP),
+            Some(Zoom::Actual) => self.cv.view.zoom_to(1.0),
+            Some(Zoom::Fit) => self.cv.view.fit(),
+            None => {}
         }
     }
 

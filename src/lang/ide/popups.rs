@@ -183,10 +183,10 @@ fn show_lines(ui: &mut egui::Ui, p: &Peek) {
 
 pub fn kind_colour(kind: char) -> egui::Color32 {
     match kind {
-        'f' | 'm' => theme::TEXT_SECONDARY,
-        'p' | 'v' => theme::TEXT,
+        'f' | 'm' => theme::GROUP_6,
+        'p' | 'v' => theme::GROUP_5,
         's' => theme::GROUP_7,
-        't' => theme::GROUP_6,
+        't' => theme::GROUP_4,
         'k' => theme::GROUP_2,
         _ => theme::TEXT_SECONDARY,
     }
@@ -200,10 +200,10 @@ pub fn completion_window(sel: usize, len: usize) -> std::ops::Range<usize> {
 /// The icon and the short kind word shown on a completion row.
 pub fn kind_mark(kind: char) -> (&'static str, &'static str) {
     match kind {
-        'f' => ("effect", "func"),
-        'm' => ("effect", "method"),
-        'p' => ("box", "property"),
-        'v' => ("box", "var"),
+        'f' => ("function", "func"),
+        'm' => ("function", "method"),
+        'p' => ("variable", "property"),
+        'v' => ("variable", "var"),
         's' => ("trigger", "signal"),
         't' => ("obj", "type"),
         'k' => ("key", "keyword"),

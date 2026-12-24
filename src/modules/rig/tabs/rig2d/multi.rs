@@ -37,6 +37,14 @@ impl Rig2d {
             .filter(|i| doc.layer(*i).is_some_and(|l| l.bind.as_ref().is_some_and(|bd| bd.used().contains(&b))) && doc.is_live(*i))
             .count()
     }
+    /// The name of the one bone that moves a layer, in the layer's row. Cut so that the layer keeps most of the row.
+    pub(super) fn bone_note(ui: &mut egui::Ui, bone: &str) {
+        const SHARE: f32 = 0.4;
+        let font = egui::FontId::proportional(crate::theme::text::SMALL);
+        let name = crate::theme::elide(ui.painter(), bone, &font, ui.available_width() * SHARE, false);
+        ui.label(egui::RichText::new(name).font(font).color(crate::theme::TEXT_MUTED));
+    }
+
     pub(super) fn bound_icon(&self, ui: &mut egui::Ui, id: Id, tint: Color32) {
         let Some(bones) = self.doc.as_ref().and_then(|d| d.layer(id)).and_then(|l| l.bind.as_ref()).map(|b| b.used()) else { return };
         if bones.is_empty() {
@@ -62,6 +70,9 @@ impl Rig2d {
             );
         }
         let names: Vec<String> = bones.iter().map(|b| self.bone_name(*b)).collect();
+        if let [name] = names.as_slice() {
+            Self::bone_note(ui, name);
+        }
         resp.on_hover_text(format!(
             "Skinned to {} bone{}: {}\n(each dot is the bone's colour on the canvas and in the bone list)",
             names.len(),

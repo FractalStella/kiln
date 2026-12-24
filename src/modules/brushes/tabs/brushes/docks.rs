@@ -21,7 +21,7 @@ const SETTINGS: &str = "settings";
 /// Stroke pictures made in one frame: a long set fills in over a few instead of stalling one.
 const PICTURES_PER_FRAME: usize = 6;
 /// The stroke picture's share of what a row of the set has for the name and itself.
-const STROKE_SHARE: f32 = 0.45;
+const STROKE_SHARE: f32 = 0.36;
 const PANELS: [(&str, PanelTab<'static>); 2] = [
     (SET, PanelTab { glyph: "brush", name: "Brush set", colour: theme::GROUP_2 }),
     (SETTINGS, PanelTab { glyph: "brush", name: "Settings", colour: theme::GROUP_4 }),
@@ -78,7 +78,9 @@ impl Content for Brushes {
     }
     fn body(&mut self, ui: &mut egui::Ui, panel: &str) {
         match panel {
-            SET => self.set_panel(ui),
+            SET => {
+                egui::Frame::NONE.inner_margin(egui::Margin::same(size::INSET as i8)).show(ui, |ui| self.set_panel(ui));
+            }
             _ => self.settings_panel(ui),
         }
     }

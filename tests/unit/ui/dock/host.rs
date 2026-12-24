@@ -202,3 +202,35 @@ fn a_panel_a_saved_layout_never_heard_of_joins_without_taking_the_front() {
     host.adopt(&ctx, old, "notes", |_| Drop::Into("list".into()));
     assert!(!sample_now(&ctx).shown("notes"));
 }
+
+/// Two panels that each hold a list, scrolled to its own place.
+struct Lists {
+    offsets: Vec<f32>,
+}
+
+impl Content for Lists {
+    fn body(&mut self, ui: &mut egui::Ui, panel: &str) {
+        let mut list = egui::ScrollArea::vertical().auto_shrink([false, false]);
+        if panel == "list" && self.offsets.is_empty() {
+            list = list.vertical_scroll_offset(LEAST);
+        }
+        let out = list.show(ui, |ui| ui.allocate_space(vec2(LEAST, 4.0 * size::DOCK_SIDE.default)));
+        self.offsets.push(out.state.clamped_offset().y);
+    }
+}
+
+#[test]
+fn the_lists_of_two_docks_scroll_apart() {
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    let host = Host { module: "lists", panels: &SAMPLE, column: size::DOCK_MEDIUM, row: size::DOCK_BOTTOM, fixed: 0.0 };
+    let mut content = Lists { offsets: vec![] };
+    for _ in 0..3 {
+        let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1600.0, 900.0))), ..Default::default() };
+        theme::run_headless(&ctx, input, |ui| {
+            host.show(ui, sample_tree, false, &mut content);
+        });
+    }
+    let last = &content.offsets[content.offsets.len() - 2..];
+    assert_eq!(last, [LEAST, 0.0], "only the first list was scrolled");
+}

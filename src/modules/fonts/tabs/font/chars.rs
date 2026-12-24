@@ -54,44 +54,36 @@ pub const SETS: &[Set] = &[
         name: "More Cyrillic (Ukrainian, Belarusian, Serbian, Kazakh)",
         chars: "ҐґЄєІіЇїЎўЂђЈјЉљЊњЋћЏџЃѓЌќЅѕӘәҒғҚқҢңӨөҰұҮүҺһ",
     },
-    Set { group: "Punctuation and symbols", id: "punct", name: "Punctuation", chars: "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~" },
+    Set { group: "Symbols", id: "punct", name: "Punctuation", chars: "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~" },
     Set {
-        group: "Punctuation and symbols", id: "typo", name: "Quotes, dashes, marks", chars: "‘’“”‚„–—…•·«»‹›¡¿§¶†‡©®™°"
+        group: "Symbols", id: "typo", name: "Quotes, dashes, marks", chars: "‘’“”‚„–—…•·«»‹›¡¿§¶†‡©®™°"
     },
     Set {
-        group: "Punctuation and symbols", id: "money", name: "Currency and math", chars: "€£¥¢₽₹₩₿±×÷−≠≤≥≈∞√‰¼½¾¹²³µ"
+        group: "Symbols", id: "money", name: "Currency and math", chars: "€£¥¢₽₹₩₿±×÷−≠≤≥≈∞√‰¼½¾¹²³µ"
     },
     Set {
-        group: "Punctuation and symbols", id: "math", name: "More math", chars: "∑∏∫∂∆∇∈∉∩∪⊂⊃⊆⊇∅∧∨¬∀∃∴∝∠∥≡≅⌈⌉⌊⌋′″"
+        group: "Symbols", id: "math", name: "More math", chars: "∑∏∫∂∆∇∈∉∩∪⊂⊃⊆⊇∅∧∨¬∀∃∴∝∠∥≡≅⌈⌉⌊⌋′″"
     },
     Set {
-        group: "Punctuation and symbols", id: "super", name: "Small numbers and fractions", chars: "⁰⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿ₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎⅓⅔⅛⅜⅝⅞"
+        group: "Symbols", id: "super", name: "Small numbers and fractions", chars: "⁰⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿ₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎⅓⅔⅛⅜⅝⅞"
     },
     Set {
-        group: "Punctuation and symbols", id: "roman", name: "Roman and circled numbers", chars: "ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫ①②③④⑤⑥⑦⑧⑨"
+        group: "Symbols", id: "roman", name: "Roman and circled numbers", chars: "ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫ①②③④⑤⑥⑦⑧⑨"
+    },
+    Set { group: "Symbols", id: "symbols", name: "Arrows and symbols", chars: "←↑→↓↔★☆♥♦♣♠♪✓✗☺" },
+    Set {
+        group: "Symbols", id: "arrows", name: "More arrows", chars: "↖↗↘↙↕⇐⇑⇒⇓⇔↩↪↰↱↲↳↺↻⇄⇅➔➜➤"
     },
     Set {
-        group: "Punctuation and symbols", id: "symbols", name: "Arrows and symbols", chars: "←↑→↓↔★☆♥♦♣♠♪✓✗☺"
+        group: "Symbols", id: "shapes", name: "Shapes and tick boxes", chars: "■□▢▪▫▲△▶▷▼▽◀◁◆◇○●◐◑◯☐☑"
     },
     Set {
-        group: "Punctuation and symbols", id: "arrows", name: "More arrows", chars: "↖↗↘↙↕⇐⇑⇒⇓⇔↩↪↰↱↲↳↺↻⇄⇅➔➜➤"
+        group: "Symbols", id: "box", name: "Box drawing and blocks", chars: "─│┌┐└┘├┤┬┴┼═║╔╗╚╝╠╣╦╩╬░▒▓█▀▄▌▐"
     },
-    Set {
-        group: "Punctuation and symbols", id: "shapes", name: "Shapes and tick boxes", chars: "■□▢▪▫▲△▶▷▼▽◀◁◆◇○●◐◑◯☐☑"
-    },
-    Set {
-        group: "Punctuation and symbols", id: "box", name: "Box drawing and blocks", chars: "─│┌┐└┘├┤┬┴┼═║╔╗╚╝╠╣╦╩╬░▒▓█▀▄▌▐"
-    },
-    Set {
-        group: "Punctuation and symbols", id: "games", name: "Cards, chess, music", chars: "♔♕♖♗♘♙♚♛♜♝♞♟♡♩♫♬"
-    },
-    Set { group: "Punctuation and symbols", id: "keys", name: "Keyboard keys", chars: "⌘⌥⇧⌃⎋⏎⌫⌦⇥⇪␣⏏" },
-    Set {
-        group: "Punctuation and symbols", id: "zodiac", name: "Zodiac and planets", chars: "♈♉♊♋♌♍♎♏♐♑♒♓☉♀♂"
-    },
-    Set {
-        group: "Punctuation and symbols", id: "marks", name: "Accent marks (for building accents)", chars: "´ˆ˜¨˚ˇ¯˘˙˝¸˛΄΅"
-    },
+    Set { group: "Symbols", id: "games", name: "Cards, chess, music", chars: "♔♕♖♗♘♙♚♛♜♝♞♟♡♩♫♬" },
+    Set { group: "Symbols", id: "keys", name: "Keyboard keys", chars: "⌘⌥⇧⌃⎋⏎⌫⌦⇥⇪␣⏏" },
+    Set { group: "Symbols", id: "zodiac", name: "Zodiac and planets", chars: "♈♉♊♋♌♍♎♏♐♑♒♓☉♀♂" },
+    Set { group: "Symbols", id: "marks", name: "Accent marks (for building accents)", chars: "´ˆ˜¨˚ˇ¯˘˙˝¸˛΄΅" },
     Set {
         group: "Emoji packs",
         id: "e_smile",

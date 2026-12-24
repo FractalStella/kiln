@@ -9,7 +9,7 @@
 Node canvas, the picked node in the Properties panel, characters list; play-through preview; primary Export.
 
 ## Code map
-- `src/modules/story/tabs/dialogue.rs`: `DialogueTab`: the bar (Add node | Tidy, Fit), the play-through's state (`start_test`, `pump`, `advance`), import, saving, `export_window()` (Godot project or .zip), `prompt_window()`.
+- `src/modules/story/tabs/dialogue.rs`: `DialogueTab`: the bar (one button per kind of node, in the order of `ADD_ORDER` | Tidy, zoom, Fit), the play-through's state (`start_test`, `pump`, `advance`), import, saving, `export_window()` (Godot project or .zip), `prompt_window()`.
 - `dialogue/docks.rs` the panels on the shared dock host, with the Conversations and Characters lists; `characters.rs` the chosen character's settings; `tables.rs` Variables and Functions; `playtest.rs` the play test as a scene; `ink_panel.rs` the ink text.
 - `dialogue/canvas.rs` the conversation on the shared node canvas (`ui::nodekit`): `Script` implements `Nodes`, `Numbers` maps text ids to the canvas's numbers; `dialogue/properties.rs` the Properties panel, `properties()` draws the editor of the selected node and can be hosted anywhere; `src/formats/dialogue/model.rs` data + `ADD_ORDER`, `runner.rs` play-through, `expr.rs` conditions, `addon.rs` writes the Godot add-on, whose files live in `godot/addons/kiln_dialogue/`.
 - Layout: bar / canvas / right column: Conversations and Characters over Properties / row under the canvas: Play test, Ink text, Variables, Functions, only its tabs until one is opened / status line. ☰ > Panels shows, hides and resets them.
