@@ -73,8 +73,6 @@ pub(super) const MORE_TOOLS: [ToolSpec; 5] = [
 
 pub(super) const NO_FILE: &str = "Open a file first";
 pub(super) const RAIL: &str = "rig_tools";
-/// The red dot of recording on Animate.
-const REC_DOT: f32 = 3.0;
 /// The sliders of the options row: narrow enough for the Weights tool's row to stay one line at 1024.
 const OPTION_SLIDER: f32 = 110.0;
 
@@ -101,13 +99,7 @@ impl Rig2d {
                 ),
             ] {
                 let on = this.mode == mode;
-                let button = theme::icon_text_button(ui, glyph, name, on, tip);
-                // The one mark that keys are being recorded.
-                if on && mode == Mode::Animate {
-                    let at = button.rect.right_top() + vec2(-theme::size::GAP_S, theme::size::GAP_S);
-                    ui.painter().circle_filled(at, REC_DOT, theme::DANGER);
-                }
-                if button.clicked() {
+                if theme::icon_text_button(ui, glyph, name, on, tip).clicked() {
                     this.set_mode(mode);
                 }
             }

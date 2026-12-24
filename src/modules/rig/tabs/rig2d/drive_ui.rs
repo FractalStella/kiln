@@ -14,7 +14,7 @@ pub struct DriveUi {
     pub wrap_sibs: bool,
     pub neutral: Option<(u32, usize, Neutral)>,
     pub xsel: Vec<XSel>,
-    pub thumbs: HashMap<Id, (egui::TextureId, u32, u32)>,
+    pub thumbs: HashMap<Id, (egui::TextureId, wgpu::TextureView)>,
     pub drag: Option<DDrag>,
 }
 impl DriveUi {

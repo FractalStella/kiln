@@ -107,70 +107,27 @@ pub fn hairline(ui: &mut egui::Ui) {
     ui.painter().rect_filled(r, 0.0, SEPARATOR);
 }
 
+/// A scroll bar for a view that scrolls itself (the timeline), drawn like the ones egui draws for scroll areas: a track
+/// and a handle, no arrows. `view` of `total` shows, from `pos`. Returns whether `pos` changed.
 pub fn scrollbar(ui: &mut egui::Ui, id: &str, rect: Rect, vertical: bool, pos: &mut f32, view: f32, total: f32) -> bool {
     let max = (total - view).max(0.0);
     let before = *pos;
-    *pos = pos.clamp(0.0, max);
-    let p = ui.painter().with_clip_rect(rect.expand(1.0));
-    let a = 12.0_f32.min(if vertical { rect.height() } else { rect.width() } / 4.0);
-    let (b0, b1, track) = if vertical {
-        (
-            Rect::from_min_size(rect.min, vec2(rect.width(), a)),
-            Rect::from_min_max(pos2(rect.min.x, rect.max.y - a), rect.max),
-            Rect::from_min_max(pos2(rect.min.x, rect.min.y + a + 1.0), pos2(rect.max.x, rect.max.y - a - 1.0)),
-        )
-    } else {
-        (
-            Rect::from_min_size(rect.min, vec2(a, rect.height())),
-            Rect::from_min_max(pos2(rect.max.x - a, rect.min.y), rect.max),
-            Rect::from_min_max(pos2(rect.min.x + a + 1.0, rect.min.y), pos2(rect.max.x - a - 1.0, rect.max.y)),
-        )
-    };
-    p.rect_filled(track, 4.0, BACKGROUND);
-    p.rect_stroke(track, 4.0, Stroke::new(1.0, SEPARATOR), egui::StrokeKind::Inside);
-    let step = (view * 0.15).max(max / 200.0).max(1e-4);
-    for (k, b) in [b0, b1].into_iter().enumerate() {
-        let r = ui.interact(b, egui::Id::unique((id, "arrow", k)), egui::Sense::click_and_drag());
-        let hot = r.hovered() || r.is_pointer_button_down_on();
-        if r.is_pointer_button_down_on() {
-            *pos = (*pos + if k == 0 { -step * 0.25 } else { step * 0.25 }).clamp(0.0, max);
-            ui.ctx().request_repaint();
-        }
-        let c = b.center();
-        let s = a * 0.28;
-        let col = if max <= 0.0 {
-            TEXT_MUTED.gamma_multiply(0.4)
-        } else if hot {
-            ACCENT
-        } else {
-            TEXT_SECONDARY
-        };
-        let pts = match (vertical, k) {
-            (true, 0) => [c + vec2(-s, s * 0.6), c + vec2(s, s * 0.6), c + vec2(0.0, -s * 0.7)],
-            (true, _) => [c + vec2(-s, -s * 0.6), c + vec2(s, -s * 0.6), c + vec2(0.0, s * 0.7)],
-            (false, 0) => [c + vec2(s * 0.6, -s), c + vec2(s * 0.6, s), c + vec2(-s * 0.7, 0.0)],
-            _ => [c + vec2(-s * 0.6, -s), c + vec2(-s * 0.6, s), c + vec2(s * 0.7, 0.0)],
-        };
-        p.add(egui::Shape::convex_polygon(pts.to_vec(), col, Stroke::NONE));
-        r.on_hover_text(if k == 0 { "Scroll back" } else { "Scroll on" });
-    }
-    let len = if vertical { track.height() } else { track.width() };
-    if len < 8.0 {
-        return *pos != before;
-    }
-    let frac = if total > 0.0 { (view / total).clamp(0.05, 1.0) } else { 1.0 };
-    let hl = (len * frac).max(20.0).min(len);
+    *pos = pos.min(max).max(0.0);
+    let len = if vertical { rect.height() } else { rect.width() };
+    let style = ui.spacing().scroll;
+    let frac = if total > 0.0 { (view / total).min(1.0) } else { 1.0 };
+    let hl = (len * frac).max(style.handle_min_length).min(len);
     let room = len - hl;
     let at = if max > 0.0 { *pos / max * room } else { 0.0 };
     let handle = if vertical {
-        Rect::from_min_size(pos2(track.min.x + 2.0, track.min.y + at), vec2(track.width() - 4.0, hl))
+        Rect::from_min_size(pos2(rect.min.x, rect.min.y + at), vec2(rect.width(), hl))
     } else {
-        Rect::from_min_size(pos2(track.min.x + at, track.min.y + 2.0), vec2(hl, track.height() - 4.0))
+        Rect::from_min_size(pos2(rect.min.x + at, rect.min.y), vec2(hl, rect.height()))
     };
-    let tr = ui.interact(track, egui::Id::unique((id, "track")), egui::Sense::click_and_drag());
+    let tr = ui.interact(rect, egui::Id::unique((id, "track")), egui::Sense::click_and_drag());
     if tr.dragged() && room > 0.0 {
         let d = if vertical { tr.drag_delta().y } else { tr.drag_delta().x };
-        *pos = (*pos + d / room * max).clamp(0.0, max);
+        *pos = (*pos + d / room * max).min(max).max(0.0);
     } else if tr.clicked()
         && let Some(q) = tr.interact_pointer_pos()
     {
@@ -182,21 +139,25 @@ pub fn scrollbar(ui: &mut egui::Ui, id: &str, rect: Rect, vertical: bool, pos: &
             *pos = (*pos + view).min(max);
         }
     }
-    let hot = tr.hovered() || tr.dragged();
-    if max > 0.0 {
-        p.rect_filled(
-            handle,
-            3.0,
-            if tr.dragged() {
-                ACCENT
-            } else if hot {
-                TEXT_MUTED
-            } else {
-                crate::theme::a(TEXT_MUTED, 110)
-            },
-        );
-        p.rect_stroke(handle, 3.0, Stroke::new(1.0, crate::theme::a(TEXT, if hot { 50 } else { 22 })), egui::StrokeKind::Inside);
-    }
+    let over_handle = tr.hovered() && ui.input(|i| i.pointer.latest_pos().is_some_and(|p| handle.contains(p)));
+    let visuals = ui.visuals();
+    let widget = if tr.is_pointer_button_down_on() {
+        &visuals.widgets.active
+    } else if over_handle {
+        &visuals.widgets.hovered
+    } else {
+        &visuals.widgets.inactive
+    };
+    let ground = if tr.hovered() || tr.dragged() {
+        style.interact_background_opacity
+    } else if ui.ui_contains_pointer() {
+        style.active_background_opacity
+    } else {
+        style.dormant_background_opacity
+    };
+    let p = ui.painter();
+    p.rect_filled(rect, widget.corner_radius, visuals.extreme_bg_color.gamma_multiply(ground));
+    p.rect_filled(handle, widget.corner_radius, widget.bg_fill);
     *pos != before
 }
 
