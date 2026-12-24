@@ -97,7 +97,12 @@ pub(super) fn tab_items(
             }
             let kind = if c.tool { format!("{title} tool") } else { title.to_string() };
             let stars = source.stars.filter(|_| c.star);
-            let mut entry = Entry::new(c.name, kind).icon(c.icon).keys(c.keys);
+            // A command without keys of its own shows those in force for the action of the same id.
+            let keys = match c.keys {
+                "" => lists.iter().find_map(|l| l.find(&c.id).map(|_| l.label(&c.id))).unwrap_or_default(),
+                keys => keys.to_string(),
+            };
+            let mut entry = Entry::new(c.name, kind).icon(c.icon).keys(keys);
             entry.star = stars.map(|s| (s.has)(&entry.name));
             add(entry, run(c.id), stars);
         }
@@ -108,7 +113,7 @@ pub(super) fn tab_items(
             add(Entry::new(name, title).icon(theme::action_icon(name)).keys(keys), run(id), None);
         }
     }
-    // A list whose tab asks the keymap itself (Forge) has its commands among those it tells of.
+    // A list whose tab asks the keymap itself (Forge) has its commands in its `Source`.
     for list in lists.iter().copied().filter(|l| l.runs != Runs::ByKeymap) {
         for action in list.actions().filter(|a| a.in_palette) {
             if names.insert(action.label.to_lowercase()) {

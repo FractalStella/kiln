@@ -11,7 +11,7 @@ const SHIFT: M = M::SHIFT;
 const CTRL_SHIFT: M = M::COMMAND.plus(M::SHIFT);
 const CTRL_ALT: M = M::COMMAND.plus(M::ALT);
 
-/// A command: `quiet_command` runs it, from its keys or the command palette.
+/// A command: `quiet_command` runs it, from its keys or the search.
 const fn cmd(id: &'static str, label: &'static str, mods: M, key: Key) -> Action {
     Action::new(id, label).keys(mods, key)
 }
@@ -26,13 +26,14 @@ const fn mouse(id: &'static str, label: &'static str, gesture: &'static str) -> 
 }
 
 /// Commands on keys that are the same in every module: F1 lists them once, under Everywhere, and nobody changes them.
-static FIXED: [Action; 6] = [
-    cmd("save", "Save", CTRL, Key::S),
-    cmd("save_as", "Save the scene as", CTRL_SHIFT, Key::S),
-    cmd("undo", "Undo", CTRL, Key::Z),
-    cmd("redo", "Redo", CTRL, Key::Y).also(&[KeyboardShortcut::new(CTRL_SHIFT, Key::Z)]),
-    cmd("new_scene", "New scene", CTRL, Key::N),
-    cmd("open_scene", "Open a scene", CTRL, Key::O),
+/// Each with its keys as the search shows them.
+pub(super) static FIXED: [(Action, &str); 6] = [
+    (cmd("save", "Save", CTRL, Key::S), "Ctrl+S"),
+    (cmd("save_as", "Save the scene as", CTRL_SHIFT, Key::S), "Ctrl+Shift+S"),
+    (cmd("undo", "Undo", CTRL, Key::Z), "Ctrl+Z"),
+    (cmd("redo", "Redo", CTRL, Key::Y).also(&[KeyboardShortcut::new(CTRL_SHIFT, Key::Z)]), "Ctrl+Y"),
+    (cmd("new_scene", "New scene", CTRL, Key::N), "Ctrl+N"),
+    (cmd("open_scene", "Open a scene", CTRL, Key::O), "Ctrl+O"),
 ];
 
 pub static KEYS: KeyList = KeyList::new(
@@ -148,15 +149,9 @@ pub static KEYS: KeyList = KeyList::new(
     ],
 );
 
-/// The commands of the palette with their keys, "" for none.
-pub fn commands() -> impl Iterator<Item = (&'static Action, String)> {
-    let fixed = FIXED.iter().map(|a| (a, a.keys.map(|k| crate::ui::keymap::label(&k)).unwrap_or_default()));
-    fixed.chain(KEYS.actions().filter(|a| a.in_palette).map(|a| (a, KEYS.label(a.id))))
-}
-
 /// The commands whose keys were pressed this frame.
 pub fn pressed(ctx: &egui::Context) -> Vec<&'static str> {
-    let fixed = FIXED.iter().filter(|a| a.keys.iter().chain(a.also).any(|k| was_pressed(ctx, k)));
+    let fixed = FIXED.iter().map(|(a, _)| a).filter(|a| a.keys.iter().chain(a.also).any(|k| was_pressed(ctx, k)));
     let own = KEYS.actions().filter(|a| a.in_palette && KEYS.pressed(ctx, a.id));
     fixed.chain(own).map(|a| a.id).collect()
 }
