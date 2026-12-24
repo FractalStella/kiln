@@ -1,4 +1,4 @@
-# Status (24 December 2026, 06:26 UTC)
+# Status (24 December 2026, 06:40 UTC)
 
 ## Flint
 
@@ -30,9 +30,9 @@ Both sides add a line here (task, PR) after merging.
 
 **Merged on 24 December:** 4.2 and 4.3 (#331) with #342; 4.6 (#340), 4.11 (#341) and 6.5 (#338) with #344. 6.9 is merged. No batch is open.
 
-**Merged since:** 4.5 (#345, #350), 4.12 (#346), 3.1 (#351), 3.3 and the F3 search (#349).
+**Merged since:** 4.5 (#345, #350), 4.12 (#346), 3.1 (#351), 3.3 and the F3 search (#349), 4.15 (#348).
 
-**In progress here:** 4.8 and 4.15 (#348); 4.14 last.
+**In progress here:** 4.8 and 4.14.
 
 **3.5 (#304) and 6.3 (#329) are merged.**
 

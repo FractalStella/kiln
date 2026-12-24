@@ -674,7 +674,7 @@ Pull request 251 removes Forge's script editor. What stays: one New script butto
 
 ### 4.14 Words and small slips
 
-*Sonnet · small · after 4.3*
+*Sonnet · small · after 4.3* · **In progress**
 
 One name per thing, plain words instead of the engine's, Godot named only where it helps. The small layout slips on the list.
 
@@ -684,7 +684,7 @@ One name per thing, plain words instead of the engine's, Godot named only where 
 
 ### 4.15 Tools for what you picked
 
-*Opus · large · after 4.2, 4.3, 2.4* · **In progress**
+*Opus · large · after 4.2, 4.3, 2.4* · **Merged (#348)**
 
 A bar over the view shows the tools for the selected kind of node, always starting at the same place. Its menus are small, with tight rows and 15 px icons, and each collider shape has an icon of its own. Some tools are new to Forge, such as colliders made from a mesh, Wrap in, UV views and screen shapes. The map lists them all.
 
