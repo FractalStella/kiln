@@ -2,6 +2,7 @@
 use crate::gfx::scene3d::emesh::EMesh;
 use crate::gfx::scene3d::world::preview;
 use crate::gfx::scene3d::{
+    BuildTab,
     camera::Cam,
     gizmo,
     helpers::HelperGeo,
@@ -11,13 +12,12 @@ use crate::gfx::scene3d::{
     render,
     sel::{GizmoMode, Sel},
 };
-use crate::gpu::Gpu;
 use crate::modules::*;
 use crate::ui::timeline::{self, Timeline};
-use crate::ui::window::StillPanel as _;
-use eframe::{egui, egui_wgpu};
+use eframe::egui;
 use egui::{Color32, Key, Rect, Stroke, pos2, vec2};
 use glam::{Mat4, Quat, Vec2, Vec3};
+use std::collections::HashSet;
 #[allow(unused_imports)]
 use std::{
     any::Any,
@@ -25,7 +25,6 @@ use std::{
     path::Path,
     sync::{Arc, Mutex},
 };
-use std::{collections::HashSet, sync::RwLock};
 
 pub mod clip;
 pub mod export;
@@ -36,13 +35,8 @@ mod keys_view;
 pub mod layers;
 use clip::*;
 
-pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScene>>) -> Animator {
-    let mut view = render::ViewOpts::default();
-    view.shading = 0;
+pub fn new() -> Animator {
     Animator {
-        gpu: gpu.clone(),
-        rs: rs.clone(),
-        _handle: handle,
         cur: None,
         time: 0.0,
         playing: false,
@@ -55,12 +49,9 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScene
         ik_length: 2,
         ik_drag: None,
         cam: Cam::default(),
-        view,
+        view: render::ViewOpts::default(),
         picker: Picker::default(),
-        transient: HelperGeo::default(),
-        gizmo_mode: GizmoMode::Rotate,
-        local: false,
-        snap: false,
+        gizmo_mode: GizmoMode::Translate,
         gdrag: None,
         gizmo_hover: None,
         posed: None,
@@ -70,20 +61,34 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScene
         overridden: HashSet::new(),
         steps: vec![],
         undo_asked: vec![],
-        leave: false,
         pending_commit: false,
         ex: Default::default(),
         tl: Timeline::new("anim_timeline"),
         tl_folded: HashSet::new(),
-        order: (0, vec![]),
-        filter: String::new(),
         rename: None,
         framed: false,
         marq: None,
-        anchor: None,
         sfx_lane: Default::default(),
         sfx_was: false,
     }
+}
+
+const CLIP_W: f32 = 120.0;
+const CLIP_NARROW_W: f32 = 76.0;
+/// Under this width the bar above the keys does not fit on one line with everything in it.
+const NARROW_BAR: f32 = 1080.0;
+const CLIP_TIP: &str = "New, rename, duplicate or delete a clip";
+const CURVES_TIP: &str = "Values over time, with curve handles";
+const EDIT_KEYS_TIP: &str = "Copy, paste, delete and ease keys, add a marker (also: right-click the keys)";
+
+/// A property row with a key button at its end. Whether the button was pressed.
+fn keyed_row<R>(ui: &mut egui::Ui, tip: &str, has: bool, row: impl FnOnce(&mut egui::Ui) -> R) -> bool {
+    ui.horizontal(|ui| {
+        let room = ui.available_width() - crate::theme::size::CONTROL - ui.spacing().item_spacing.x;
+        ui.allocate_ui(vec2(room, ui.spacing().interact_size.y), row);
+        timeline::key_button(ui, has, tip).clicked()
+    })
+    .inner
 }
 
 struct GDrag {
@@ -96,45 +101,51 @@ struct IkDrag {
     start: Vec<(ObjId, [f32; 3], [f32; 3], [f32; 3])>,
 }
 
+/// What the view needs from the tab for one frame: Animate draws and drags with Shape's own renderer and settings.
+pub(crate) struct Stage<'a> {
+    pub(crate) r: &'a mut render::Renderer,
+    pub(crate) transient: &'a HelperGeo,
+    pub(crate) work_y: f32,
+    /// The way the gizmo's axes point, and what turning and scaling go around when it is not the selection's middle.
+    pub(crate) basis: [Vec3; 3],
+    pub(crate) pivot: Option<Vec3>,
+    /// Each object turns and scales around itself.
+    pub(crate) each: bool,
+    pub(crate) snap: bool,
+    /// The view is being walked through: clicks are not picks.
+    pub(crate) walking: bool,
+}
+
 pub struct Animator {
-    gpu: Gpu,
-    rs: egui_wgpu::RenderState,
-    _handle: Arc<RwLock<BuildScene>>,
     pub(crate) cur: Option<u32>,
     pub(crate) time: f32,
     pub(crate) playing: bool,
     pub(crate) auto_key: bool,
+    /// These four are the tab's own, lent for as long as the animator works (`BuildTab::take_animator`).
     pub(crate) sel: Sel,
+    pub(crate) cam: Cam,
+    pub(crate) view: render::ViewOpts,
+    pub(crate) gizmo_mode: GizmoMode,
     selkeys: HashSet<KeyId>,
     clipboard: Vec<ClipKey>,
-    pub(crate) cam: Cam,
-    view: render::ViewOpts,
     picker: Picker,
-    transient: HelperGeo,
-    gizmo_mode: GizmoMode,
-    local: bool,
-    snap: bool,
     gdrag: Option<GDrag>,
     gizmo_hover: Option<gizmo::Handle>,
-    posed: Option<BuildScene>,
+    pub(crate) posed: Option<BuildScene>,
     base_key: (u64, u64),
     pose_key: Option<(Option<u32>, u64, u32)>,
     rev: u64,
     overridden: HashSet<ObjId>,
     pub(crate) steps: Vec<BuildScene>,
     pub(crate) undo_asked: Vec<bool>,
-    pub(crate) leave: bool,
     pub(crate) pending_commit: bool,
     ex: extras::Extras,
     tl: Timeline,
     /// The objects whose channels are folded away on the timeline.
     tl_folded: HashSet<ObjId>,
-    order: (u64, Vec<(usize, usize)>),
-    filter: String,
     rename: Option<String>,
     pub(crate) framed: bool,
     marq: Option<egui::Pos2>,
-    anchor: Option<ObjId>,
     sfx_lane: crate::sfx::ui::Lane,
     sfx_was: bool,
     new_ease: Ease,
@@ -245,6 +256,19 @@ impl Animator {
     fn anim_mut<'a>(&self, s: &'a mut BuildScene) -> Option<&'a mut Anim> {
         let id = self.cur?;
         s.anims.iter_mut().find(|a| a.id == id)
+    }
+    /// The scene as it stands at the playhead.
+    pub(crate) fn posed(&self) -> Option<&BuildScene> {
+        self.posed.as_ref()
+    }
+    /// The objects with keys in the clip.
+    pub(crate) fn keyed(&self, s: &BuildScene) -> HashSet<ObjId> {
+        self.anim(s).map(|a| a.tracks.keys().copied().collect()).unwrap_or_default()
+    }
+    /// Brings the posed scene up to date with what the panels and the playhead changed.
+    pub(crate) fn pose(&mut self, real: &BuildScene) {
+        self.sync_posed(real);
+        self.apply_pose(real);
     }
     fn touch(&mut self, s: &mut BuildScene) {
         self.rev += 1;
@@ -518,43 +542,32 @@ impl Animator {
         }
     }
 
-    fn gizmo_frame(&self, p: &BuildScene) -> Option<(Vec3, [Vec3; 3])> {
+    fn gizmo_frame(&self, p: &BuildScene, stage: &Stage) -> Option<(Vec3, [Vec3; 3])> {
         let id = self.sel.active()?;
         p.obj(id)?;
-        let w = p.world_of(id);
-        let basis = if self.local {
-            let q = w.to_scale_rotation_translation().1;
-            [q * Vec3::X, q * Vec3::Y, q * Vec3::Z]
-        } else {
-            [Vec3::X, Vec3::Y, Vec3::Z]
+        let own = |id: ObjId| p.world_of(id).transform_point3(Vec3::ZERO);
+        let org = match stage.pivot {
+            _ if self.gizmo_mode == GizmoMode::Translate => own(id),
+            Some(at) => at,
+            None if self.sel.objs.len() < 2 => own(id),
+            None => self.sel.objs.iter().filter(|i| p.obj(**i).is_some()).map(|i| own(*i)).sum::<Vec3>() / self.sel.objs.len() as f32,
         };
-        let org = if self.gizmo_mode == GizmoMode::Translate || self.sel.objs.len() < 2 {
-            w.transform_point3(Vec3::ZERO)
-        } else {
-            self.sel.objs.iter().filter_map(|i| p.obj(*i).map(|_| p.world_of(*i).transform_point3(Vec3::ZERO))).sum::<Vec3>()
-                / self.sel.objs.len() as f32
-        };
-        Some((org, basis))
+        Some((org, stage.basis))
     }
-    fn viewport(&mut self, ui: &mut egui::Ui, real: &mut BuildScene, cx: &mut TabCtx) {
+    /// The view in `resp`: picking, posing with the gizmo, and the picture. Steering the camera is the tab's.
+    pub(crate) fn viewport(&mut self, ui: &mut egui::Ui, resp: &egui::Response, real: &mut BuildScene, cx: &mut TabCtx, stage: &mut Stage) {
         let ctx = ui.ctx().clone();
-        let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
-        crate::wallpaper::exclude(rect);
+        let rect = resp.rect;
         let (w, h) = (rect.width().max(1.0), rect.height().max(1.0));
         let size = Vec2::new(w, h);
-        preview::navigate(ui, &resp, &mut self.cam, real, cx.dt);
         let ptr = ctx.input(|i| i.pointer.latest_pos());
         let local = |p: egui::Pos2| Vec2::new(p.x - rect.min.x, p.y - rect.min.y);
-        let (pressed, down, released) = ctx.input(|i| {
-            (
-                i.pointer.button_pressed(egui::PointerButton::Primary),
-                i.pointer.primary_down(),
-                i.pointer.button_released(egui::PointerButton::Primary),
-            )
-        });
+        let (pressed, released) = ctx
+            .input(|i| (i.pointer.button_pressed(egui::PointerButton::Primary), i.pointer.button_released(egui::PointerButton::Primary)));
+        let pressed = pressed && !stage.walking;
         let mods = ctx.input(|i| i.modifiers);
         let ndc = |p: egui::Pos2| Vec2::new((p.x - rect.min.x) / w * 2.0 - 1.0, 1.0 - (p.y - rect.min.y) / h * 2.0);
-        let frame = self.posed.as_ref().and_then(|p| self.gizmo_frame(p));
+        let frame = self.posed.as_ref().and_then(|p| self.gizmo_frame(p, stage));
         self.gizmo_hover = None;
         if let (Some((org, basis)), Some(p), true, true) = (&frame, ptr, resp.hovered(), self.gdrag.is_none()) {
             let v = gizmo::GView { cam: &self.cam, size, origin: *org, basis: *basis };
@@ -661,7 +674,8 @@ impl Animator {
         }
         if let (Some(g), Some(p)) = (&self.gdrag, ptr) {
             let ray = self.cam.ray(ndc(p), w / h);
-            let snap = if self.snap { real.grid.max(0.0001) } else { 0.0 };
+            // Ctrl turns snapping round, as in Shape.
+            let snap = if stage.snap != (mods.ctrl || mods.command) { real.grid.max(0.0001) } else { 0.0 };
             if let Some(delta) = gizmo::update(&g.d, ray, local(p), snap) {
                 let (o, b) = (g.d.origin, g.d.basis);
                 let m = match delta {
@@ -688,9 +702,11 @@ impl Animator {
                         po.touch_xf();
                         ik::reach(po, pull.end, pull.tip + by, self.ik_length);
                     } else {
+                        let each = stage.each && !matches!(delta, gizmo::Delta::Translate(_));
                         for (id, w0, pinv) in &g.objs {
+                            let own = if each { Mat4::from_translation(w0.w_axis.truncate() - o) } else { Mat4::IDENTITY };
                             if let Some(ob) = po.obj_mut(*id) {
-                                ob.set_local(*pinv * m * *w0);
+                                ob.set_local(*pinv * own * m * own.inverse() * *w0);
                             }
                         }
                     }
@@ -713,11 +729,24 @@ impl Animator {
         }
         let sel_for_render = if self.sel.objs.is_empty() { Sel::default() } else { self.sel.clone() };
         if let Some(po) = self.posed.as_ref() {
-            preview::paint(ui, rect, &self.gpu, &self.rs, po, cx.shared, &self.cam, &self.view, &sel_for_render, &self.transient);
+            let ppp = ctx.pixels_per_point();
+            let shot = render::FrameParams {
+                scene: po,
+                shared: &*cx.shared,
+                cam: &self.cam,
+                px: ((w * ppp) as u32, (h * ppp) as u32),
+                view: &self.view,
+                sel: &sel_for_render,
+                work_y: stage.work_y,
+                hover: Default::default(),
+                transient: stage.transient,
+            };
+            if let Some(t) = stage.r.render(&shot) {
+                ui.painter_at(rect).image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
+            }
         }
         let painter = ui.painter_at(rect);
-        if let (Some((org, basis)), Some(po)) = (self.posed.as_ref().and_then(|p| self.gizmo_frame(p)), self.posed.as_ref()) {
-            let _ = po;
+        if let Some((org, basis)) = self.posed.as_ref().and_then(|p| self.gizmo_frame(p, stage)) {
             let v = gizmo::GView { cam: &self.cam, size, origin: org, basis };
             gizmo::draw(&painter, rect, self.gizmo_mode, &v, self.gizmo_hover, self.gdrag.as_ref().map(|g| g.d.handle));
         }
@@ -728,148 +757,54 @@ impl Animator {
             crate::modules::notify_brief(w);
         }
         self.draw_ghosts(&painter, rect, real);
-        let _ = down;
     }
 
-    fn outliner(&mut self, ui: &mut egui::Ui, real: &mut BuildScene, h: f32) {
-        let top = ui.cursor().top();
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Outliner").size(crate::theme::text::SMALL).color(crate::theme::TEXT_MUTED));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add(crate::theme::kit::TextEdit::search(&mut self.filter, "Find…").desired_width(110.0));
-            });
-        });
-        if self.order.0 != real.sgen {
-            self.order = (real.sgen, real.ordered());
-        }
-        let filt = self.filter.to_lowercase();
-        let animated: HashSet<ObjId> = self.anim(real).map(|a| a.tracks.keys().copied().collect()).unwrap_or_default();
-        if real.objects.is_empty() {
-            ui.add_space(12.0);
-            ui.label(
-                egui::RichText::new("Nothing to animate yet. Objects you make while modelling appear here.")
-                    .color(crate::theme::TEXT_SECONDARY),
-            );
-            if crate::theme::btn(ui, "Back to modelling").clicked() {
-                self.leave = true;
-            }
-            return;
-        }
-        let rows: Vec<(usize, usize)> = if filt.is_empty() {
-            self.order.1.clone()
-        } else {
-            self.order.1.iter().copied().filter(|(i, _)| real.objects[*i].name.to_lowercase().contains(&filt)).collect()
-        };
-        let rh = ui.text_style_height(&egui::TextStyle::Body) + 6.0;
-        let mut click: Option<(ObjId, egui::Modifiers)> = None;
-        egui::ScrollArea::vertical()
-            .id_salt("anim_outliner")
-            .max_height((h - (ui.cursor().top() - top)).max(60.0))
-            .auto_shrink([false, false])
-            .show_rows(ui, rh, rows.len(), |ui, range| {
-                for &(i, d) in &rows[range] {
-                    let o = &real.objects[i];
-                    let on = self.sel.objs.contains(&o.id);
-                    let kind = match o.kind {
-                        ObjKind::Mesh => "cube",
-                        ObjKind::Light => "light",
-                        ObjKind::Spawn => "spawn",
-                        ObjKind::Empty => "axes",
-                        ObjKind::Bone => "bone",
-                        ObjKind::Camera => "camera",
-                    };
-                    use crate::ui::tree_list::{Part, Row};
-                    let keyed = animated.contains(&o.id);
-                    let ink = if keyed { crate::theme::DECORATION } else { crate::theme::TEXT };
-                    let line = Row::new(egui::Id::unique(("anim_row", o.id)), &o.name)
-                        .depth(if filt.is_empty() { d } else { 0 })
-                        .height(rh)
-                        .selected(on)
-                        .ink(ink);
-                    let r = line
-                        .show(ui, |ui, part| {
-                            if matches!(part, Part::Picture) {
-                                crate::theme::icon_mark(ui, kind, if on { crate::theme::TEXT } else { crate::theme::TEXT_MUTED });
-                            }
-                        })
-                        .row;
-                    let r = if keyed { r.on_hover_text("Has keys in this clip") } else { r };
-                    if r.clicked() {
-                        click = Some((o.id, ui.input(|i| i.modifiers)));
-                    }
-                }
-            });
-        if let Some((id, m)) = click {
-            let order: Vec<ObjId> = rows.iter().map(|(i, _)| real.objects[*i].id).collect();
-            let ids = multisel::list_click(&self.sel.objs, &order, &mut self.anchor, id, m);
-            self.sel.set_objs(ids, real);
-        }
-    }
-
-    fn inspector(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
+    /// The Object panel while animating: Shape's rows, showing the pose at the playhead, each with its key button.
+    pub(crate) fn inspector(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
+        self.pose(real);
         let Some(id) = self.sel.active() else {
-            ui.add_space(16.0);
-            ui.vertical_centered(|ui| {
-                ui.label(egui::RichText::new("Nothing selected").strong().color(crate::theme::TEXT_SECONDARY));
-            });
+            crate::theme::empty_note(ui, "select", "Nothing selected", "Click an object in the view or the outliner to pose it here.");
             return;
         };
         let Some(po) = self.posed.as_ref().and_then(|p| p.obj(id)).cloned() else { return };
-        crate::theme::section(ui, "Pose");
-        ui.label(egui::RichText::new(format!("{}  ({})", po.name, po.kind.label())).strong());
+        crate::theme::section(ui, "Object");
+        crate::theme::kit::prop_row(ui, "Name", "", |ui| ui.add(egui::Label::new(&po.name).truncate()));
         let animated = self.anim(real).and_then(|a| a.tracks.get(&id)).cloned();
+        let ink = |has: bool| if has { crate::theme::DECORATION } else { crate::theme::TEXT_SECONDARY };
         let mut edit: Option<Object> = None;
         let mut key: Option<Chan> = None;
-        let mut changed = false;
         let mut o = po.clone();
-        for (c, label) in [(Chan::Pos, "position"), (Chan::Rot, "rotation"), (Chan::Scl, "scale")] {
+        for (c, label) in [(Chan::Pos, "Position"), (Chan::Rot, "Rotation"), (Chan::Scl, "Scale")] {
             let has = animated.as_ref().is_some_and(|t| t.chan(&c).is_some_and(|k| !k.is_empty()));
-            ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(label).color(if has { crate::theme::DECORATION } else { crate::theme::TEXT_SECONDARY }));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if timeline::key_button(ui, has, &format!("Key {label} at the playhead")).clicked() {
-                        key = Some(c.clone());
-                    }
-                });
-            });
-            ui.horizontal(|ui| {
-                let (v, speed, deg) = match c {
-                    Chan::Pos => (&mut o.pos, 0.02, false),
-                    Chan::Rot => (&mut o.rot, 0.5, true),
-                    _ => (&mut o.scl, 0.01, false),
-                };
-                for k in 0..3 {
-                    if deg {
-                        let mut d = v[k].to_degrees();
-                        if ui.add(crate::theme::drag_value(&mut d).speed(speed).max_decimals(1).suffix("\u{b0}")).changed() {
-                            v[k] = d.to_radians();
-                            changed = true;
-                        }
-                    } else if ui.add(crate::theme::drag_value(&mut v[k]).speed(speed).max_decimals(3)).changed() {
-                        changed = true;
-                    }
-                }
-            });
+            let (v, speed, deg) = match c {
+                Chan::Pos => (&mut o.pos, 0.05, false),
+                Chan::Rot => (&mut o.rot, 1.0, true),
+                _ => (&mut o.scl, 0.02, false),
+            };
+            if keyed_row(ui, &format!("Key the {} at the playhead", label.to_lowercase()), has, |ui| {
+                BuildTab::f3(ui, label, v, speed, deg, ink(has)).0
+            }) {
+                key = Some(c);
+            }
         }
-        if changed {
-            edit = Some(o.clone());
+        if [(o.pos, po.pos), (o.rot, po.rot), (o.scl, po.scl)].iter().any(|(now, was)| now != was) {
+            edit = Some(o);
         }
         let mut morph_edit: Option<(usize, f32)> = None;
         if !po.morphs.is_empty() {
             crate::theme::section(ui, "Shape keys");
             for (i, m) in po.morphs.iter().enumerate() {
                 let has = animated.as_ref().is_some_and(|t| t.morph.contains_key(&m.name));
-                crate::theme::kit::PropRow::new(&m.name)
-                    .ink(if has { crate::theme::DECORATION } else { crate::theme::TEXT_SECONDARY })
-                    .show(ui, |ui| {
+                if keyed_row(ui, &format!("Key {} at the playhead", m.name), has, |ui| {
+                    crate::theme::kit::PropRow::new(&m.name).ink(ink(has)).show(ui, |ui| {
                         let mut w = m.weight;
                         if ui.add(crate::theme::slider(&mut w, 0.0..=1.0)).changed() {
                             morph_edit = Some((i, w));
                         }
-                        if timeline::key_button(ui, has, &format!("Key {} at the playhead", m.name)).clicked() {
-                            key = Some(Chan::Morph(m.name.clone()));
-                        }
                     });
+                }) {
+                    key = Some(Chan::Morph(m.name.clone()));
+                }
             }
         }
         if let Some(e) = edit {
@@ -904,17 +839,8 @@ impl Animator {
         }
         self.layers_ui(ui, real);
         self.drivers_ui(ui, real, id);
-        crate::theme::section(ui, "Keys");
-        ui.horizontal_wrapped(|ui| {
-            if crate::theme::btn_any(ui, "Key selected")
-                .on_hover_text(
-                    "I. Keys the current pose (position / rotation / scale + animated shape keys) of every selected object at the playhead",
-                )
-                .clicked()
-            {
-                let ids = self.sel.objs.clone();
-                self.key_objects(real, &ids);
-            }
+        if animated.is_some() {
+            ui.add_space(crate::theme::size::GAP_M);
             if crate::theme::btn_any(ui, crate::theme::danger("Clear this object's keys")).clicked() {
                 if let Some(a) = self.anim_mut(real) {
                     a.tracks.remove(&id);
@@ -923,109 +849,106 @@ impl Animator {
                 self.touch(real);
                 self.commit(real);
             }
-        });
+        }
     }
 
-    pub(crate) fn bar_left(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
-        let names: Vec<(u32, String)> = real.anims.iter().map(|a| (a.id, a.name.clone())).collect();
-        let curname = self.anim(real).map(|a| a.name.clone()).unwrap_or_else(|| "No clip".into());
-        ui.label(egui::RichText::new("Clip").color(crate::theme::TEXT_MUTED));
-        if let Some(r) = &mut self.rename {
-            let r2 = ui.add(crate::theme::kit::TextEdit::singleline(r).desired_width(140.0));
-            if r2.lost_focus() {
-                let n = r.trim().to_string();
-                if !n.is_empty() {
-                    if let Some(a) = self.anim_mut(real) {
-                        a.name = n;
-                    }
+    /// The clip at the left: which one, its menu, and Keys or Curves.
+    fn bar_clip(&mut self, ui: &mut egui::Ui, real: &mut BuildScene, narrow: bool) {
+        let width = if narrow { CLIP_NARROW_W } else { CLIP_W };
+        if let Some(name) = &mut self.rename {
+            let field = ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(width));
+            if field.lost_focus() {
+                let name = name.trim().to_string();
+                self.rename = None;
+                if !name.is_empty()
+                    && let Some(a) = self.anim_mut(real)
+                {
+                    a.name = name;
                     self.touch(real);
                     self.commit(real);
                 }
-                self.rename = None;
             } else {
-                r2.request_focus();
+                field.request_focus();
             }
         } else {
-            crate::theme::kit::ComboBox::from_id_salt("clipsel")
-                .selected_text(curname)
-                .width(140.0)
-                .show_ui(ui, |ui| {
-                    for (id, n) in &names {
-                        if crate::theme::kit::selectable_label(ui, self.cur == Some(*id), n).clicked() {
-                            self.cur = Some(*id);
-                            self.time = 0.0;
-                            self.selkeys.clear();
-                            self.rev += 1;
+            let now = self.anim(real).map_or("No clip".to_string(), |a| a.name.clone());
+            let mut pick = None;
+            // A drop-down's width is only its least: a long name is cut at the room around it.
+            ui.allocate_ui(vec2(width, ui.spacing().interact_size.y), |ui| {
+                crate::theme::kit::ComboBox::from_id_salt("clipsel")
+                    .selected_text(now)
+                    .width(width)
+                    .truncate()
+                    .show_ui(ui, |ui| {
+                        for a in &real.anims {
+                            if crate::theme::kit::selectable_label(ui, self.cur == Some(a.id), &a.name).clicked() {
+                                pick = Some(a.id);
+                            }
                         }
-                    }
-                })
-                .response
-                .on_hover_text("The clip you are editing. Every clip exports with the model");
+                    })
+                    .response
+                    .on_hover_text("The clip you are editing. Every clip exports with the model");
+            });
+            if let Some(id) = pick {
+                self.cur = Some(id);
+                self.time = 0.0;
+                self.selkeys.clear();
+                self.rev += 1;
+            }
         }
-        if crate::theme::tool_button(ui, "plus", false, "New clip", "", "An empty clip: pose objects to key them").clicked() {
-            let n = format!("clip{}", real.anims.len() + 1);
-            self.new_anim(real, &n);
+        if !narrow {
+            crate::ui::menu::more(ui, CLIP_TIP, |ui| self.clip_menu(ui, real));
+            let views = [(false, "Keys", "Keys on a lane for each object"), (true, "Curves", CURVES_TIP)];
+            crate::theme::segmented(ui, &mut self.ex.curves, &views);
         }
+        let tip = "Auto-key: moving, rotating or scaling keys the change at the playhead. Off = preview only";
+        if crate::theme::icon_text_button(ui, "record", if narrow { "" } else { "Auto-key" }, self.auto_key, tip).clicked() {
+            self.auto_key = !self.auto_key;
+        }
+    }
+    fn clip_menu(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
         let has = self.cur.is_some();
-        crate::ui::menu::more(ui, "Clip", |ui| {
-            if crate::ui::menu::item_if(ui, has, "rename", "Rename").on_disabled_hover_text("Make a clip first").clicked() {
-                self.rename = self.anim(real).map(|a| a.name.clone());
-                ui.close();
-            }
-            if crate::ui::menu::item_if(ui, has, "duplicate", "Duplicate").on_disabled_hover_text("Make a clip first").clicked() {
-                if let Some(a) = self.anim(real).cloned() {
-                    let id = real.anims.iter().map(|a| a.id + 1).max().unwrap_or(1);
-                    let mut b = a;
-                    b.id = id;
-                    b.name = format!("{}_copy", b.name);
-                    real.anims.push(b);
-                    self.cur = Some(id);
-                    self.touch(real);
-                    self.commit(real);
-                }
-                ui.close();
-            }
-            if crate::ui::menu::item_if(ui, has, "delete", "Delete").on_disabled_hover_text("Make a clip first").clicked() {
-                if let Some(c) = self.cur {
-                    real.anims.retain(|a| a.id != c);
-                    self.cur = real.anims.first().map(|a| a.id);
-                    self.selkeys.clear();
-                    self.touch(real);
-                    self.commit(real);
-                }
-                ui.close();
-            }
-        });
-        ui.add_space(10.0);
-        ui.spacing_mut().item_spacing.x = 2.0;
-        for (m, icon, l) in
-            [(GizmoMode::Translate, "move", "Move"), (GizmoMode::Rotate, "rotate", "Rotate"), (GizmoMode::Scale, "scale", "Scale")]
-        {
-            if crate::theme::tool_button(
-                ui,
-                icon,
-                self.gizmo_mode == m,
-                l,
-                gizmo::mode_key(m).name(),
-                "Gizmo for the selection. With auto-key on, every change is keyed",
-            )
-            .clicked()
-            {
-                self.gizmo_mode = m;
-            }
+        if crate::ui::menu::item(ui, "plus", "New clip").on_hover_text("An empty clip: pose objects to key them").clicked() {
+            let name = format!("clip{}", real.anims.len() + 1);
+            self.new_anim(real, &name);
+            ui.close();
         }
-        ui.spacing_mut().item_spacing.x = 6.0;
-        ui.add_space(6.0);
-        crate::theme::kit::menu_button(ui, self.view.menu_label(), |ui| {
-            ui.set_min_width(300.0);
-            render::view_ui(ui, "animate", &mut self.view, render::ViewUi { game: true, xray: false, shading: false });
-            ui.separator();
-            crate::ui::menu::check(ui, &mut self.local, "Local gizmo axes");
-            crate::ui::menu::check(ui, &mut self.snap, "Snap");
-        });
-        if self.view.filter_animates() {
-            ui.ctx().request_repaint();
+        if crate::ui::menu::item_if(ui, has, "rename", "Rename").on_disabled_hover_text("Make a clip first").clicked() {
+            self.rename = self.anim(real).map(|a| a.name.clone());
+            ui.close();
         }
+        if crate::ui::menu::item_if(ui, has, "duplicate", "Duplicate").on_disabled_hover_text("Make a clip first").clicked() {
+            if let Some(mut copy) = self.anim(real).cloned() {
+                copy.id = real.anims.iter().map(|a| a.id + 1).max().unwrap_or(1);
+                copy.name = format!("{}_copy", copy.name);
+                self.cur = Some(copy.id);
+                real.anims.push(copy);
+                self.touch(real);
+                self.commit(real);
+            }
+            ui.close();
+        }
+        if crate::ui::menu::item_if(ui, has, "delete", "Delete").on_disabled_hover_text("Make a clip first").clicked() {
+            if let Some(c) = self.cur {
+                real.anims.retain(|a| a.id != c);
+                self.cur = real.anims.first().map(|a| a.id);
+                self.selkeys.clear();
+                self.touch(real);
+                self.commit(real);
+            }
+            ui.close();
+        }
+    }
+
+    /// The row of tool options: how a bone drags its chain, and what helps to see the movement.
+    pub(crate) fn options(&mut self, ui: &mut egui::Ui) {
+        self.ik_controls(ui);
+        let tip = "Motion paths: the path each selected object or bone tip travels through the clip. Dots are keys";
+        if crate::theme::icon_text_button(ui, "curve", "Motion paths", self.ex.paths, tip).clicked() {
+            self.ex.paths = !self.ex.paths;
+        }
+        let tip = "Onion skin: faint outlines of the selection a few frames before and after";
+        crate::ui::menu::pick(ui, "onion", "Onion skin", self.ex.onion, tip, |ui| self.onion_menu(ui));
     }
 
     fn ik_controls(&mut self, ui: &mut egui::Ui) {
@@ -1048,46 +971,44 @@ impl Animator {
                 .on_hover_text("How many bones bend: 2 for an arm or a leg");
         }
     }
-    /// Views and auto-key at the left, playing in the middle, keys and zoom at the right.
+
+    /// The Animation panel: the bar, and under it the keys or the curves.
+    pub(crate) fn timeline(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
+        self.pose(real);
+        self.transport(ui, real);
+        ui.add_space(crate::theme::size::GAP_S);
+        if self.ex.curves && self.anim(real).is_some() {
+            self.curves(ui, real);
+        } else {
+            self.keys_view(ui, real);
+        }
+    }
+
+    /// The clip at the left, playing in the middle, keys at the right, as in Rig. Always one line: a narrow bar keeps the
+    /// clip, Auto-key, playing and Set key, and the rest is in the ⋯ menu.
     fn transport(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
-        const IK_ROOM: f32 = 1400.0;
-        let (roomy, short) = (ui.available_width() >= IK_ROOM, ui.available_width() < crate::theme::size::LAPTOP);
+        let room = ui.available_width();
+        let (short, narrow) = (room < crate::theme::size::LAPTOP, room < NARROW_BAR);
         let this = std::cell::RefCell::new((self, real));
         crate::theme::bar(
             ui,
             "anim_timeline_bar",
             crate::theme::size::BAR,
             crate::theme::Slots {
-                left: Some(Box::new(|ui| this.borrow_mut().0.bar_views(ui, roomy))),
+                left: Some(Box::new(|ui| {
+                    let (this, real) = &mut *this.borrow_mut();
+                    this.bar_clip(ui, real, narrow)
+                })),
                 centre: Some(Box::new(|ui| {
                     let (this, real) = &mut *this.borrow_mut();
                     this.bar_play(ui, real, short)
                 })),
                 right: Some(Box::new(|ui| {
                     let (this, real) = &mut *this.borrow_mut();
-                    this.bar_keys(ui, real, roomy)
+                    this.bar_keys(ui, real, narrow)
                 })),
             },
         );
-    }
-    fn bar_views(&mut self, ui: &mut egui::Ui, roomy: bool) {
-        let views = [(false, "Keys", "Keys on a lane for each object"), (true, "Curves", "Values over time, with curve handles")];
-        crate::theme::segmented(ui, &mut self.ex.curves, &views);
-        if crate::theme::icon_text_button(
-            ui,
-            "record",
-            "Auto-key",
-            self.auto_key,
-            "Moving, rotating or scaling keys the change at the playhead. Off = preview only",
-        )
-        .clicked()
-        {
-            self.auto_key = !self.auto_key;
-        }
-        self.show_menu(ui);
-        if roomy {
-            self.ik_controls(ui);
-        }
     }
     fn bar_play(&mut self, ui: &mut egui::Ui, real: &mut BuildScene, short: bool) {
         let clip = self.anim(real).map(|a| (a.length, a.fps));
@@ -1127,13 +1048,21 @@ impl Animator {
         });
     }
     /// Laid out from the right end.
-    fn bar_keys(&mut self, ui: &mut egui::Ui, real: &mut BuildScene, roomy: bool) {
-        let curves = self.ex.curves;
-        crate::theme::enabled_group(ui, !curves, "The curves have their own zoom", |ui| timeline::zoom_slider(ui, &mut self.tl.view));
-        let nk = self.selkeys.len();
-        crate::theme::kit::menu_button(ui, "Keys", |ui| self.keys_menu(ui, real, nk, roomy));
-        let tip = "Key the current pose of every selected object at the playhead (I)";
-        if crate::theme::icon_text_button(ui, "key", "Set key", false, tip).clicked() {
+    fn bar_keys(&mut self, ui: &mut egui::Ui, real: &mut BuildScene, narrow: bool) {
+        let edit = self.edit_keys_name();
+        if narrow {
+            crate::ui::menu::more(ui, "Clip, Edit keys, Curves and zoom", |ui| {
+                crate::ui::menu::sub(ui, "", "Clip", |ui| self.clip_menu(ui, real)).response.on_hover_text(CLIP_TIP);
+                crate::ui::menu::sub(ui, "key", &edit, |ui| self.keys_menu(ui, real)).response.on_hover_text(EDIT_KEYS_TIP);
+                crate::ui::menu::check(ui, &mut self.ex.curves, "Curves").on_hover_text(CURVES_TIP);
+                crate::theme::kit::prop_row(ui, "Zoom", "", |ui| self.zoom(ui));
+            });
+        } else {
+            self.zoom(ui);
+            crate::theme::kit::menu_button(ui, edit, |ui| self.keys_menu(ui, real)).response.on_hover_text(EDIT_KEYS_TIP);
+        }
+        let tip = "Set key: record the pose of every selected object at the playhead. I asks what to key";
+        if crate::theme::icon_text_button(ui, "key", if narrow { "" } else { "Set key" }, false, tip).clicked() {
             let ids = self.sel.objs.clone();
             if ids.is_empty() {
                 crate::modules::notify_brief("select an object first");
@@ -1142,12 +1071,20 @@ impl Animator {
             }
         }
     }
-    fn keys_menu(&mut self, ui: &mut egui::Ui, real: &mut BuildScene, nk: usize, roomy: bool) {
-        ui.set_min_width(220.0);
-        if !roomy {
-            ui.horizontal(|ui| self.ik_controls(ui));
-            ui.separator();
+    fn zoom(&mut self, ui: &mut egui::Ui) {
+        let keys = !self.ex.curves;
+        crate::theme::enabled_group(ui, keys, "The curves have their own zoom", |ui| timeline::zoom_slider(ui, &mut self.tl.view));
+    }
+    /// "Edit keys", with how many are picked: not "Keys", which is the view beside "Curves".
+    fn edit_keys_name(&self) -> String {
+        match self.selkeys.len() {
+            0 => "Edit keys".to_string(),
+            n => format!("Edit keys ({n})"),
         }
+    }
+    fn keys_menu(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
+        let nk = self.selkeys.len();
+        ui.set_min_width(220.0);
         ui.label(
             egui::RichText::new(if nk == 0 {
                 "Click keys on the tracks to select them".to_string()
@@ -1176,6 +1113,10 @@ impl Animator {
             .clicked()
         {
             self.delete_selected_keys(real);
+            ui.close();
+        }
+        if crate::ui::menu::item(ui, "plus", "Add a marker at the playhead  M").clicked() {
+            self.add_marker(real);
             ui.close();
         }
         ui.separator();
@@ -1280,13 +1221,15 @@ impl Animator {
             _ => {}
         }
     }
-    pub(crate) fn begin(&mut self, ctx: &egui::Context, real: &mut BuildScene, dt: f32) {
+    pub(crate) fn begin(&mut self, ctx: &egui::Context, real: &mut BuildScene, dt: f32, keys: bool) {
         self.sync_posed(real);
         if !self.framed && !real.objects.is_empty() {
             self.framed = true;
             preview::frame_all(&mut self.cam, real);
         }
-        self.handle_keys(ctx, real);
+        if keys {
+            self.handle_keys(ctx, real);
+        }
         if self.playing {
             if let Some(a) = self.anim(real) {
                 if !self.sfx_was {
@@ -1304,41 +1247,9 @@ impl Animator {
         self.sfx_was = self.playing;
         self.apply_pose(real);
     }
-    pub(crate) fn body(&mut self, ui: &mut egui::Ui, real: &mut BuildScene, cx: &mut TabCtx) {
-        let ctx = ui.ctx().clone();
-        egui::Panel::bottom("anim_tl")
-            .resizable(true)
-            .default_size(240.0)
-            .size_range(150.0..=520.0)
-            .frame(crate::theme::flush_dock())
-            .show_still(ui, |ui| {
-                self.transport(ui, real);
-                ui.add_space(crate::theme::size::GAP_S);
-                if self.ex.curves && self.anim(real).is_some() {
-                    self.curves(ui, real);
-                } else {
-                    self.keys_view(ui, real);
-                }
-            });
-        self.key_menu(&ctx, real);
-        if ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("anim_add_marker"))).is_some() {
-            self.add_marker(real);
-        }
-        {
-            let w = (ui.available_width() * 0.22).clamp(240.0, 340.0);
-            egui::Panel::right("anim_side").default_size(w).size_range(220.0..=400.0).frame(crate::theme::card()).show(ui, |ui| {
-                crate::theme::fixed_panel(ui, |ui| {
-                    let h = (ui.available_height() * 0.42).clamp(100.0, 320.0);
-                    ui.allocate_ui(vec2(ui.available_width(), h), |ui| {
-                        ui.set_min_height(h);
-                        self.outliner(ui, real, h);
-                    });
-                    ui.separator();
-                    egui::ScrollArea::vertical().id_salt("anim_insp").auto_shrink([false, false]).show(ui, |ui| self.inspector(ui, real));
-                })
-            });
-        }
-        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.viewport(ui, real, cx));
+    /// After the panels and the view: the insert-key menu, and the undo step of a drag that ended.
+    pub(crate) fn finish(&mut self, ctx: &egui::Context, real: &mut BuildScene) {
+        self.key_menu(ctx, real);
         if self.pending_commit && !ctx.input(|i| i.pointer.any_down()) {
             self.commit(real);
         }
