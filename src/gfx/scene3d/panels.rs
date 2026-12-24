@@ -600,7 +600,7 @@ impl BuildTab {
             ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(1.0, crate::theme::SELECTED), egui::StrokeKind::Inside);
             let animated = crate::texgen::anim::store_has(tid);
             if animated {
-                Self::anim_badge(ui, picture);
+                Self::anim_badge(ui, rect);
             }
             let r = r.on_hover_text(format!(
                 "{name}{}\ndrag onto a model to apply it (Shift = one face)\nclick: apply to the selection",
