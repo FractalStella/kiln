@@ -524,7 +524,9 @@ impl Host<'_> {
             let want = if shut { shut_row(side, &node) } else { room.unwrap_or(tree.sizes[i]).clamp(least, max) };
             // No fill under the whole edge: each dock fills itself and only the gaps between docks get the gap colour,
             // so a see-through dock is no darker than the rest of the chrome (two see-through layers hid the picture).
-            let res = panel.resizable(false).exact_size(want).frame(egui::Frame::NONE).show(ui, |ui| {
+            // egui's own line would take a pixel of the dock, beside the line drawn here.
+            let panel = panel.resizable(false).show_separator_line(false).exact_size(want).frame(egui::Frame::NONE);
+            let res = panel.show(ui, |ui| {
                 let r = ui.available_rect_before_wrap();
                 // The same thin line parts an edge from the work area as parts two docks.
                 let inner = off_work_area(r, side);
