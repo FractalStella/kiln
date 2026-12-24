@@ -51,6 +51,7 @@ pub struct Task {
     pub column: String,
     pub state: u8,
     pub who: String,
+    pub start: String,
     pub due: String,
     pub file: PathBuf,
     pub line: u32,
@@ -97,6 +98,7 @@ fn code_todos(file: &Path, out: &mut Vec<Task>) {
                 column: format!("{name}:{}", i + 1),
                 state: 1,
                 who,
+                start: String::new(),
                 due: String::new(),
                 file: file.to_path_buf(),
                 line: i as u32 + 1,
@@ -242,6 +244,7 @@ pub fn tasks_in(doc: &serde_json::Value, file: &Path) -> Vec<Task> {
                     column: column["name"].as_str().unwrap_or("").to_string(),
                     state,
                     who: card["who"].as_str().unwrap_or("").to_string(),
+                    start: card["start"].as_str().unwrap_or("").to_string(),
                     due: card["due"].as_str().unwrap_or("").to_string(),
                     file: file.to_path_buf(),
                 });

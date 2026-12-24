@@ -14,6 +14,8 @@ mod docks;
 const PAGE_W: f32 = 820.0;
 /// Narrower than this, the two halves of Both stand one over the other.
 const SIDE_BY_SIDE: f32 = 560.0;
+/// The empty table the table button writes.
+const TABLE: &str = "| Column | Column |\n| --- | --- |\n|  |  |";
 /// How much of a note a search result shows before the match, and in all (characters).
 const SNIP_BEFORE: usize = 24;
 const SNIP_LEN: usize = 70;
@@ -166,6 +168,51 @@ fn format_at(text: &str, sel: (usize, usize), what: &str) -> (String, (usize, us
     let moved = |p: usize| if p < start { p } else { p.saturating_sub(start + old) + start + new };
     (chars.into_iter().collect(), (moved(a), moved(b)))
 }
+/// What the quote, code and table buttons do to `text` with the characters `sel` selected. They work on whole lines,
+/// those the selection touches: the new text and what to select in it.
+fn block_at(text: &str, sel: (usize, usize), what: &str) -> (String, (usize, usize)) {
+    let chars: Vec<char> = text.chars().collect();
+    let (a, b) = (sel.0.min(chars.len()), sel.1.min(chars.len()));
+    let start = chars[..a].iter().rposition(|c| *c == '\n').map_or(0, |i| i + 1);
+    // A selection that ends with a line break does not take the next line.
+    let last = if b > a && chars[b - 1] == '\n' { b - 1 } else { b };
+    let end = chars[last..].iter().position(|c| *c == '\n').map_or(chars.len(), |i| last + i);
+    let lines: String = chars[start..end].iter().collect();
+    let long = |s: &str| s.chars().count();
+    let (new, to) = match what {
+        "quote" => {
+            // All quoted already: the marks come off.
+            let off = lines.split('\n').all(|l| l.starts_with('>'));
+            let marked = |l: &str| match l.strip_prefix('>') {
+                Some(rest) if off => rest.strip_prefix(' ').unwrap_or(rest).to_string(),
+                Some(_) => l.to_string(),
+                None => format!("> {l}"),
+            };
+            let new = lines.split('\n').map(marked).collect::<Vec<_>>().join("\n");
+            let to = if a == b {
+                let at = (a + long(&new)).saturating_sub(long(&lines)).max(start);
+                (at, at)
+            } else {
+                (start, start + long(&new))
+            };
+            (new, to)
+        }
+        "code" => {
+            let body = if lines.trim().is_empty() { "code" } else { lines.as_str() };
+            let from = start + "```\n".len();
+            (format!("```\n{body}\n```"), (from, from + long(body)))
+        }
+        _ => {
+            // Under the line, with a gap, so that the table does not join its words.
+            let before = if lines.trim().is_empty() { String::new() } else { format!("{lines}\n\n") };
+            let from = start + long(&before) + "| ".len();
+            (format!("{before}{TABLE}"), (from, from + "Column".len()))
+        }
+    };
+    let head: String = chars[..start].iter().collect();
+    let tail: String = chars[end..].iter().collect();
+    (format!("{head}{new}{tail}"), to)
+}
 fn continue_list(text: &str, at: usize) -> Option<(String, usize)> {
     let chars: Vec<char> = text.chars().collect();
     if at == 0 || at > chars.len() || chars[at - 1] != '\n' {
@@ -225,6 +272,8 @@ pub struct Notes {
     focus_name: bool,
     /// The link that was clicked, to open once the frame is drawn.
     go: Option<String>,
+    /// The heading of the open note (by its place among them) that the Outline was clicked on.
+    jump: Option<usize>,
 }
 
 pub fn new() -> Box<dyn Tab> {
@@ -257,10 +306,13 @@ impl Notes {
         self.imgs.insert(id, std::sync::Arc::new(bytes));
         let at = self.cur.min(self.doc.notes.len() - 1);
         let t = &mut self.doc.notes[at].text;
-        if !t.is_empty() && !t.ends_with('\n') {
-            t.push('\n');
-        }
-        t.push_str(&format!("![{}](img:{id})\n", name.replace(['[', ']', '(', ')'], " ")));
+        // Under the line the caret is in, else at the end of the note. A picture is a line of its own.
+        let caret = (self.sel.0 == at).then_some(self.sel.2);
+        let from = caret.and_then(|c| t.char_indices().nth(c)).map_or(t.len(), |(byte, _)| byte);
+        let cut = t[from..].find('\n').map_or(t.len(), |i| from + i + 1);
+        let lead = if cut > 0 && !t[..cut].ends_with('\n') { "\n" } else { "" };
+        let line = format!("{lead}![{}](img:{id})\n", name.replace(['[', ']', '(', ')'], " "));
+        t.insert_str(cut, &line);
         if self.view == 0 {
             self.view = 1;
         }
@@ -306,13 +358,15 @@ impl Notes {
             search: String::new(),
             tag: None,
             view: 1,
-            sel: (0, 0, 0),
+            // No note yet: nothing has a caret.
+            sel: (usize::MAX, 0, 0),
             reselect: None,
             todo: vec![],
             new_in: None,
             naming: false,
             focus_name: false,
             go: None,
+            jump: None,
         }
     }
     fn find(&self, title: &str) -> Option<usize> {
@@ -420,7 +474,11 @@ impl Notes {
                     },
                 );
             }
-            "heading" | "bold" | "italic" | "list" | "task" | "link" | "wiki" | "tag" => {
+            "picture" => crate::ui::files::pick("notes_picture", || {
+                let dialog = crate::ui::files::Dialog::new().set_title("Picture to put in the note");
+                dialog.add_filter("Pictures", &crate::imgfmt::EXTS)
+            }),
+            "heading" | "bold" | "italic" | "list" | "task" | "quote" | "code" | "table" | "link" | "wiki" | "tag" => {
                 let sel = if self.sel.0 == self.cur { (self.sel.1, self.sel.2) } else { (0, 0) };
                 // Read shows no source: a change to it comes with the source in sight, as an added picture does.
                 if self.view == 2 {
@@ -429,6 +487,8 @@ impl Notes {
                 let Some(n) = self.doc.notes.get_mut(self.cur) else { return };
                 let (text, to) = if matches!(what, "heading" | "bold" | "italic" | "link") {
                     format_at(&n.text, sel, what)
+                } else if matches!(what, "quote" | "code" | "table") {
+                    block_at(&n.text, sel, what)
                 } else {
                     let snip = match what {
                         "list" => "- ",
@@ -454,6 +514,11 @@ impl Notes {
         let cur = self.cur;
         page(ui, "notes_edit", |ui| {
             let id = egui::Id::unique(("notes_text", cur));
+            let jumped = self.jump.and_then(|k| md::headings(&self.doc.notes[cur].text).get(k).map(|h| h.end));
+            if let Some(end) = jumped {
+                self.sel = (cur, end, end);
+                self.reselect = Some(cur);
+            }
             if self.reselect.take() == Some(cur) {
                 let mut st = egui::text_edit::TextEditState::load(ui.ctx(), id).unwrap_or_default();
                 let at = |i| egui::text::CCursor::new(egui::text::CharIndex(i));
@@ -476,6 +541,10 @@ impl Notes {
                 .hint_text("Markdown. [[Another note]] links, #tag tags")
                 .layouter(&mut layouter)
                 .show(ui);
+            if let Some(end) = jumped {
+                let caret = out.galley.pos_from_cursor(egui::text::CCursor::new(egui::text::CharIndex(end)));
+                ui.scroll_to_rect(caret.translate(out.galley_pos.to_vec2()), Some(egui::Align::TOP));
+            }
             if let Some(r) = &out.cursor_range {
                 let (a, b) = (r.primary.index.0, r.secondary.index.0);
                 self.sel = (cur, a.min(b), a.max(b));
@@ -517,6 +586,9 @@ impl Notes {
             if clicked.link.is_some() {
                 self.go = clicked.link;
             }
+            if let Some(at) = self.jump.and_then(|k| clicked.headings.get(k)) {
+                ui.scroll_to_rect(*at, Some(egui::Align::TOP));
+            }
         });
     }
     fn status(&self, ui: &mut egui::Ui) {
@@ -542,8 +614,14 @@ impl Notes {
             |ui| {
                 let groups: [&[(&str, &crate::ui::actions::Action)]; 3] = [
                     &[("heading", &actions::HEADING), ("bold", &actions::BOLD), ("italic", &actions::ITALIC)],
-                    &[("bullets", &actions::LIST), ("checkbox", &actions::TASK)],
-                    &[("link", &actions::LINK), ("wikilink", &actions::WIKI), ("tag", &actions::TAG)],
+                    &[("bullets", &actions::LIST), ("checkbox", &actions::TASK), ("quote", &actions::QUOTE), ("code", &actions::CODE)],
+                    &[
+                        ("link", &actions::LINK),
+                        ("wikilink", &actions::WIKI),
+                        ("image", &actions::PICTURE),
+                        ("table", &actions::TABLE),
+                        ("tag", &actions::TAG),
+                    ],
                 ];
                 for (k, group) in groups.into_iter().enumerate() {
                     if k > 0 {
@@ -772,10 +850,16 @@ impl Tab for Notes {
         if let Some(d) = crate::ui::files::take("notes_dir") {
             self.import_dir(&d);
         }
+        if let Some(f) = crate::ui::files::take("notes_picture")
+            && !self.take_file(&f)
+        {
+            notify(Level::Warn, format!("That picture could not be read: {}", f.display()));
+        }
         self.cur = self.cur.min(self.doc.notes.len().saturating_sub(1));
         self.status(ui);
         let area = ui.available_rect_before_wrap();
         let hidden = crate::ui::dock::adaptive::tab_hides(ui.ctx());
+        docks::adopt_outline(ui.ctx());
         let plan = docks::HOST.show(ui, docks::default_tree, hidden, self);
         if self.naming && !self.doc.notes.is_empty() {
             let w = size::DOCK_MEDIUM.default;
@@ -784,6 +868,7 @@ impl Tab for Notes {
             docks::HOST.keep_in_sight(ui.ctx(), &plan, docks::PROPERTIES, card, |ui| self.name_field(ui));
         }
         self.work(ui);
+        self.jump = None;
         if let Some(t) = self.go.take() {
             self.open(&t);
             self.end_naming();
@@ -820,6 +905,7 @@ impl Tab for Notes {
         self.seen = self.doc.clone();
         self.rev += 1;
         self.cur = 0;
+        self.sel = (usize::MAX, 0, 0);
         self.end_naming();
         self.tex.clear();
         self.imgs =

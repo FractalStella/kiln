@@ -336,10 +336,36 @@ impl Host<'_> {
         self.front(ctx, default, panel);
     }
 
+<<<<<<< HEAD
     /// Whether the body of `panel` is drawn now: not hidden, folded, behind another tab or closed to an icon. A panel
     /// frees what only its picture needs while it is not.
     pub fn on_screen(&self, ctx: &egui::Context, panel: &str) -> bool {
         drawn(ctx, self.module, panel)
+=======
+    /// Gives `panel` its place in a saved layout that has never heard of it (a later version added it), leaving the tab
+    /// it joins in front. One the user hid stays hidden.
+    pub fn adopt(&self, ctx: &egui::Context, default: impl FnOnce() -> Tree, panel: &str, home: impl FnOnce(&Tree) -> Drop) {
+        let mut tree = self.load(ctx, default);
+        if tree.shown(panel) || tree.hidden.iter().any(|h| h == panel) {
+            return;
+        }
+        let to = home(&tree);
+        let size = if let Drop::Edge(side) = to { self.dock(side).default } else { self.column.default };
+        let front = match &to {
+            Drop::Into(target) => match tree.group_mut(target) {
+                Some(Node::Tabs { tabs, active, .. }) => tabs.get(*active).cloned(),
+                _ => None,
+            },
+            _ => None,
+        };
+        tree.move_panel(panel, to, size);
+        if let Some(front) = front
+            && let Some(Node::Tabs { tabs, active, .. }) = tree.group_mut(&front)
+        {
+            *active = tabs.iter().position(|p| *p == front).unwrap_or(0);
+        }
+        write(ctx, self.module, &tree);
+>>>>>>> wait-team
     }
 
     /// The key or button of one panel: puts `panel` away while its body is on screen, brings it to the front otherwise.

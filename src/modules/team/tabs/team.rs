@@ -1,6 +1,7 @@
 //! Team: the list of people in the middle, the chosen person at the right and, below, who can open the project.
 
 mod docks;
+mod free;
 mod person;
 mod table;
 
@@ -16,6 +17,9 @@ use std::{
     sync::{Arc, Mutex, mpsc},
 };
 
+/// The search field in the bar: wide enough for a name, and never narrower than a few letters.
+const FIND_W: f32 = 220.0;
+const FIND_MIN: f32 = 100.0;
 /// How long the cards and commits shown for people are good for.
 const WORK_AGE: f64 = 20.0;
 
@@ -93,6 +97,10 @@ pub struct TeamTab {
     access: Option<Vec<Member>>,
     earlier: Vec<Member>,
     work: Work,
+    /// What the search field holds.
+    find: String,
+    /// How many weeks Who is free is moved from this one.
+    weeks_on: i64,
 }
 
 pub fn new() -> Box<dyn Tab> {
@@ -115,6 +123,8 @@ impl TeamTab {
             access: None,
             earlier: earlier_people(),
             work: Work::default(),
+            find: String::new(),
+            weeks_on: 0,
         }
     }
 
@@ -138,6 +148,12 @@ impl TeamTab {
 
     fn save(&mut self) {
         self.error = team::store(&self.team).err().map(|e| format!("{e:#}")).unwrap_or_default();
+    }
+
+    /// Whether the search shows this person.
+    fn found(&self, m: &Member) -> bool {
+        let needle = self.find.trim().to_lowercase();
+        needle.is_empty() || [&m.name, &m.role, &m.email, &m.github].iter().any(|t| t.to_lowercase().contains(&needle))
     }
 
     /// The person the right panel is about.
@@ -259,11 +275,19 @@ impl TeamTab {
         let host = docks::host(&panels);
         let mut add = false;
         let count = head_count(self.team.members.len());
+        let free = self.cards_read().then(|| {
+            let today = free::today();
+            format!("{} free today, {}", self.free_today(today), crate::ui::date::long(today))
+        });
+        let mut find = std::mem::take(&mut self.find);
         theme::module_bar(
             ui,
             "team",
             |ui| {
                 ui.label(egui::RichText::new(count).color(theme::TEXT_SECONDARY));
+                if let Some(free) = free {
+                    ui.label(egui::RichText::new(free).color(theme::TEXT_MUTED));
+                }
             },
             |ui| {
                 add = theme::primary_button(ui, "plus", "Add person", "Add a teammate").clicked();
@@ -272,14 +296,19 @@ impl TeamTab {
                     ui.separator();
                     host.reset_row(ui, docks::default_tree);
                 });
+                let wide = ui.available_width().min(FIND_W).max(FIND_MIN);
+                let field = theme::kit::TextEdit::search(&mut find, "Find a person").id(egui::Id::unique("team_find"));
+                ui.add(field.desired_width(wide));
             },
         );
+        self.find = find;
         if add {
             self.add_person();
             host.bring(&ctx, docks::default_tree, docks::PERSON, |t| docks::home(t, docks::PERSON));
         }
         self.status_bar(ui);
 
+        host.adopt(&ctx, docks::default_tree, docks::WHO, |t| docks::home(t, docks::WHO));
         let tree = host.load(&ctx, docks::default_tree);
         let away = Side::ALL.map(|s| tree.edge(s).is_some_and(|n| n.names().iter().all(|p| !self.relevant(p))));
         let hidden = crate::ui::dock::adaptive::tab_hides(&ctx);

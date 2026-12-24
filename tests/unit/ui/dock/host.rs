@@ -183,3 +183,22 @@ fn a_bottom_row_folded_for_height_stays_open_once_the_user_opens_it() {
     click(&ctx, screen, pos2(left / 2.0, screen.y / 2.0));
     assert_eq!(names(&frame(&ctx, screen, vec![])), ["notes", "list"]);
 }
+
+#[test]
+fn a_panel_a_saved_layout_never_heard_of_joins_without_taking_the_front() {
+    let ctx = egui::Context::default();
+    let host = Host { module: "sample", panels: &SAMPLE, column: size::DOCK_MEDIUM, row: size::DOCK_BOTTOM, fixed: 0.0 };
+    let old = || {
+        let mut t = Tree::default();
+        t.set_edge(Side::Right, Node::tabs(&["list"]), size::DOCK_SIDE.default);
+        t
+    };
+    host.adopt(&ctx, old, "notes", |_| Drop::Into("list".into()));
+    let tree = sample_now(&ctx);
+    assert!(tree.shown("notes"));
+    assert_eq!(tree.fronts(), ["list"]);
+    // One the user hid stays hidden.
+    host.put_away(&ctx, old, "notes");
+    host.adopt(&ctx, old, "notes", |_| Drop::Into("list".into()));
+    assert!(!sample_now(&ctx).shown("notes"));
+}

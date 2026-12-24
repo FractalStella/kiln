@@ -44,7 +44,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Property row: label, value, unit | `kit::prop_row` in a panel, `kit::form_row` on a page or in a window, `kit::setting_row` on a settings page (a line about it under the name, the control in the right half; `kit::segmented_even` for its choices), `kit::PropRow` for an icon, a unit, a marked name or a dot on a changed setting; `kit::shown_value` for a value that is only shown | same |
 | Position, rotation, scale row | `kit::VecRow` | same |
 | Slider | `theme::slider` with `.text(name)`: a property row in a panel, its name inside the bar in a tool bar; `theme::slider_row` for a tooltip or a changed setting; `theme::BarSlider` where the name always stands inside | same |
-| Date | `ui::date::field`: a month of days, quick picks, or typed; `short` for how a date reads | same; Jams still has its own |
+| Date | `ui::date::field`: a month of days, quick picks, or typed; `short` and `long` for how a date reads, `span` for the days a start and due date cover | same; Jams still has its own |
 | Text or number field | `kit::TextEdit`, `kit::DragValue` | same |
 | Search or filter field inside a panel | `kit::TextEdit::search` | same |
 | Section heading, folding group | `theme::section`, `kit::Fold` (`kit::fold` for only the heading, `unfold` for a button elsewhere that opens it), `theme::disclosure` for an arrow in a row of your own | same |
@@ -62,7 +62,11 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Small popup that can be pinned into a panel | `ui::dock::popout::Popout`: `button` where its button is drawn, `show` for the card, `scrolled` in the `Content::body` that draws it as a panel; `home_button` for a panel with a place in the module's layout, which is only brought to the front. Its panel is one of the module's `Host::panels` | same |
 | A person as a disc with their initials | `ui::avatar`: `show`, `paint` | Board and Team |
 | Export: the button, its place and its card | `ui::export_card`: `ExportCard` drawn from `Tab::bar_end`, `name_row`, `formats`, `End` for the place and the main button; `open` for a key or a command; `quiet` where another action is the screen's filled one (Board) | same; the hidden modules' lists of buttons hang under their own bar with `buttons_under` (phase 8) |
+<<<<<<< HEAD
 | Panel that is there only while something is open (a filter) | `ui::dock::host::Host`: `bring` shows it where it was last, `put_away` keeps its place, `flip` does one or the other for a key, `on_screen` says whether its body is drawn (to free what only its picture needs), `keep_in_sight` draws it while the docks are hidden or shut to icons | Paint's `adjust_panel.rs` |
+=======
+| Panel that is there only while something is open (a filter) | `ui::dock::host::Host`: `bring` shows it where it was last, `adopt` gives a panel added in a later version its place in saved layouts, `put_away` keeps its place, `flip` does one or the other for a key, `keep_in_sight` draws it while the docks are hidden or shut to icons | Paint's `adjust_panel.rs` |
+>>>>>>> wait-team
 | Module bar, tool bar, status bar, tool column | `theme::bars`: `module_bar` (the one bar at the top of a module), `footer` (the buttons under a list), `tool_strip` and `tool_row` (tools and their options), `folding_bar` (a row that folds labels into icons and menus and never wraps), `status_bar` with `fact` and `hint`, `edge_bar` (a footer or header), `inset_foot` (a form's foot, no edge), `tool_column` (a tool column of `rail` buttons at the left edge); the module's menu is `Tab::menus` | same |
 | Panel tab, document tab | `ui::tabs`: `panel_tabs` and `document` in a `strip` (a view inside one panel is `segmented`) | same; a docked panel gets its tabs from the dock host |
 | The one search (Ctrl+K, Ctrl+P, F3): ranking, list, favourites stars | `ui::search` (`Entry`, `rank`, `show`); a tab whose commands must be found while it is closed lists them as a `Source` in `modules::key_lists::commands_of` and runs them in `Tab::run_command` | what goes in it is `app/shell/search.rs`; a command with no keys of its own shows those of the tab's action with the same id |
@@ -78,7 +82,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | 2D canvas: pan, zoom, grid, rulers, checkerboard, zoom buttons in a bar | `ui::canvas2d` (`zoom_buttons`, on Rig and Ref; `zoom_row` with a field to type in, on Paint; Fonts and Mind still have their own) | same |
 | 3D view: camera, gizmo, picking | `gfx::gfx3d`, `gfx::scene3d` | same |
 | Code editor | `ui::code`, `lang::ide` | same |
-| Finished Markdown | `ui::markdown`: `show`; `show_rich` adds pictures, task boxes and `[[name]]` links that can be clicked (`formats::md::wiki_links` reads them) | same |
+| Finished Markdown | `ui::markdown`: `show`; `show_rich` adds pictures, task boxes and `[[name]]` links that can be clicked (`formats::md::wiki_links` reads them); what it returns says where each heading stands (`formats::md::headings` lists them) | same |
 | **Messages and help** | | |
 | Empty, loading, error, offline screens, progress | `theme::empty_state`, `empty_note` (a list or panel), `loading_state`, `error_state`; `util::text::network_advice` for a failed download | same |
 | Message after an action, with Undo | `modules::notify` (`notify_brief` for a tool's passing hint), shown by the shell one at a time | same |

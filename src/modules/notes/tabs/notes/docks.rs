@@ -1,6 +1,7 @@
-//! Notes' panels on the shared dock host (crate::ui::dock::host): the notes and tags at the left, the open note's links
-//! and properties at the right.
+//! Notes' panels on the shared dock host (crate::ui::dock::host): the notes and tags at the left, the open note's links,
+//! outline and properties at the right.
 use super::{Note, NoteDrag, Notes, actions, links, tags};
+use crate::formats::md;
 use crate::theme::{self, kit, size, text};
 use crate::ui::dock::PanelTab;
 use crate::ui::dock::host::{self, Content, Host};
@@ -12,45 +13,52 @@ use std::collections::BTreeMap;
 pub(super) const NOTES: &str = "notes";
 const TAGS: &str = "tags";
 const LINKS: &str = "links";
+const OUTLINE: &str = "outline";
 pub(super) const PROPERTIES: &str = "properties";
-const PANELS: [(&str, PanelTab<'static>); 4] = [
+const PANELS: [(&str, PanelTab<'static>); 5] = [
     (NOTES, PanelTab { glyph: "note", name: "Notes", colour: theme::GROUP_2 }),
     (TAGS, PanelTab { glyph: "tag", name: "Tags", colour: theme::GROUP_4 }),
     (LINKS, PanelTab { glyph: "link", name: "Links", colour: theme::GROUP_6 }),
+    (OUTLINE, PanelTab { glyph: "heading", name: "Outline", colour: theme::GROUP_6 }),
     (PROPERTIES, PanelTab { glyph: "gear", name: "Properties", colour: theme::GROUP_5 }),
 ];
 pub(super) const HOST: Host<'static> =
     Host { module: actions::TAB, panels: &PANELS, column: size::DOCK_MEDIUM, row: size::DOCK_BOTTOM, fixed: 0.0 };
-/// The links get most of the right column, the properties the rest.
+/// The links and outline get most of the right column, the properties the rest.
 const LINKS_SHARE: f32 = 0.6;
 /// What the list needs to be usable: the search field and three rows.
 const LEAST_LIST: f32 = size::CONTROL + size::GAP_S + size::ROW * 3.0 + size::INSET * 2.0;
 
-/// Notes and tags in one dock at the left, links above properties at the right.
+/// Notes and tags in one dock at the left, links and outline above properties at the right.
 pub(super) fn default_tree() -> Tree {
     let mut t = Tree::default();
     t.set_edge(Side::Left, Node::tabs(&[NOTES, TAGS]), size::DOCK_MEDIUM.default);
-    let kids = vec![(LINKS_SHARE, Node::tabs(&[LINKS])), (1.0 - LINKS_SHARE, Node::tabs(&[PROPERTIES]))];
+    let kids = vec![(LINKS_SHARE, Node::tabs(&[LINKS, OUTLINE])), (1.0 - LINKS_SHARE, Node::tabs(&[PROPERTIES]))];
     t.set_edge(Side::Right, Node::Split { axis: Axis::Column, kids }, size::DOCK_SIDE.default);
     t
 }
 
-/// Where a hidden panel comes back when the place it had is gone: with its neighbour, else at its edge.
+/// Where a hidden panel comes back when the place it had is gone: a tab with its neighbour, else at its edge.
 fn home(t: &Tree, panel: &str) -> Drop {
-    let (other, side) = match panel {
-        NOTES => (TAGS, Side::Left),
-        TAGS => (NOTES, Side::Left),
-        LINKS => (PROPERTIES, Side::Right),
-        _ => (LINKS, Side::Right),
+    let family: &[&str] = match panel {
+        NOTES | TAGS => &[NOTES, TAGS],
+        LINKS | OUTLINE => &[LINKS, OUTLINE],
+        _ => &[PROPERTIES],
     };
-    if !t.docked(other) {
-        return Drop::Edge(side);
+    if let Some(other) = family.iter().find(|p| **p != panel && t.docked(p)) {
+        return Drop::Into(other.to_string());
     }
     match panel {
-        NOTES | TAGS => Drop::Into(other.to_string()),
-        LINKS => Drop::beside(other, Side::Top),
-        _ => Drop::beside(other, Side::Bottom),
+        NOTES | TAGS => Drop::Edge(Side::Left),
+        PROPERTIES => [LINKS, OUTLINE].iter().find(|p| t.docked(p)).map_or(Drop::Edge(Side::Right), |p| Drop::beside(p, Side::Bottom)),
+        _ if t.docked(PROPERTIES) => Drop::beside(PROPERTIES, Side::Top),
+        _ => Drop::Edge(Side::Right),
     }
+}
+
+/// A layout saved before there was an Outline gets it as a tab beside Links.
+pub(super) fn adopt_outline(ctx: &egui::Context) {
+    HOST.adopt(ctx, default_tree, OUTLINE, |t| home(t, OUTLINE));
 }
 
 /// The module menu's panels.
@@ -73,6 +81,7 @@ impl Content for Notes {
             NOTES => self.list_panel(ui),
             TAGS => self.tags_panel(ui),
             LINKS => self.links_panel(ui),
+            OUTLINE => self.outline_panel(ui),
             _ => self.properties_panel(ui),
         });
     }
@@ -380,6 +389,30 @@ impl Notes {
         if go.is_some() {
             self.go = go;
         }
+    }
+
+    /// The headings of the open note, each indented by its level; a click goes there.
+    fn outline_panel(&mut self, ui: &mut egui::Ui) {
+        let Some(n) = self.doc.notes.get(self.cur) else { return };
+        let heads = md::headings(&n.text);
+        if heads.is_empty() {
+            theme::empty_note(ui, "heading", "No headings", "Start a line with # to make one");
+            return;
+        }
+        let top = heads.iter().map(|h| h.level).min().unwrap_or(1);
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for (k, h) in heads.iter().enumerate() {
+                let row = tree_list::Row::new(egui::Id::unique(("notes_head", k)), &h.words)
+                    .depth(usize::from(h.level - top))
+                    .fold(None, "")
+                    .show(ui, |_, _| {})
+                    .row;
+                if row.clicked() {
+                    self.jump = Some(k);
+                }
+            }
+        });
     }
 
     /// The open note's name, which F2 and a new note put the caret in.
