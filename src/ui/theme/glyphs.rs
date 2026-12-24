@@ -1222,6 +1222,17 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
             p.circle_stroke(c, 7.0, st);
             p.text(c + vec2(0.0, 0.5), egui::Align2::CENTER_CENTER, "?", egui::FontId::proportional(crate::theme::text::SMALL), col);
         }
+        "variable" | "function" => {
+            let name = if id == "variable" { "x" } else { "f" };
+            p.text(c, egui::Align2::CENTER_CENTER, name, egui::FontId::proportional(crate::theme::text::SMALL), col);
+            if id == "variable" {
+                p.add(Shape::line(arc(0.0, 0.0, 6.6, PI - 0.7, PI + 0.7), thin));
+                p.add(Shape::line(arc(0.0, 0.0, 6.6, -0.7, 0.7), thin));
+            } else {
+                l((-4.6, -5.0), (-4.6, 5.0), thin);
+                l((4.6, -5.0), (4.6, 5.0), thin);
+            }
+        }
         "search" => {
             p.circle_stroke(pt(-1.5, -1.5), 4.6, st);
             l((1.8, 1.8), (6.5, 6.5), Stroke::new(1.8, col));

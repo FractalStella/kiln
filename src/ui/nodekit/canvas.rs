@@ -172,8 +172,10 @@ struct Adding {
     from: Option<(u32, usize)>,
 }
 
-/// The Add card asked for from outside the canvas.
+/// The Add card, or a node, asked for from outside the canvas.
 struct Asked {
+    /// The kind already picked, by its place in `choices()`: it is added without the card.
+    choice: Option<usize>,
     /// Without one the card opens where the node goes.
     screen: Option<Pos2>,
     /// Without one the node goes to the middle of the view.
@@ -185,6 +187,7 @@ enum Go {
     FullSize(Pos2),
     Reveal(Rect),
     Centre(Pos2),
+    Zoom(f32),
 }
 
 /// By wire: its two ends and the bends that take it round the cards.
@@ -246,13 +249,23 @@ impl View {
 
     /// Opens the Add card at `screen`, for a button outside the canvas; the node goes to the middle of the view.
     pub fn open_add(&mut self, screen: Pos2) {
-        self.add_asked = Some(Asked { screen: Some(screen), at: None, from: None });
+        self.add_asked = Some(Asked { choice: None, screen: Some(screen), at: None, from: None });
     }
 
-    /// Opens the Add card for a node at `at` in the graph, connected to the output `from`. The card opens at `screen`,
-    /// or where the node goes.
-    pub fn open_add_at(&mut self, at: Pos2, from: Option<(u32, usize)>, screen: Option<Pos2>) {
-        self.add_asked = Some(Asked { screen, at: Some(at), from });
+    /// Opens the Add card where its node goes, at `at` in the graph, connected to the output `from`.
+    pub fn open_add_at(&mut self, at: Pos2, from: Option<(u32, usize)>) {
+        self.add_asked = Some(Asked { choice: None, screen: None, at: Some(at), from });
+    }
+
+    /// Adds the node of `choices()[choice]` at the next frame, connected to the output `from`: at `at`, or in the middle
+    /// of the view.
+    pub fn add_kind(&mut self, choice: usize, at: Option<Pos2>, from: Option<(u32, usize)>) {
+        self.add_asked = Some(Asked { choice: Some(choice), screen: None, at, from });
+    }
+
+    /// Draws the graph at `scale` (1 is full size), its middle where it is.
+    pub fn zoom_to(&mut self, scale: f32) {
+        self.go = Some(Go::Zoom(scale));
     }
 
     /// Opens the graph as if for the first time, for another graph in the same view.
@@ -307,6 +320,8 @@ impl View {
 }
 
 const MARGIN: f32 = 24.0;
+/// A socket of a flow graph: small beside the text of its card; what catches the pointer is larger.
+const SOCKET_R: f32 = 3.5;
 /// How far outside its rectangle a card may draw (sockets, the mark of the playing node).
 const OUTSIDE: f32 = 40.0;
 /// The Add card's width, and the room it wants below it.
@@ -384,6 +399,10 @@ pub fn show<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
         Some(Go::Centre(at)) => {
             view.scene = Rect::from_center_size(at, size / zoom(size, view.scene, &habits.zoom));
         }
+        Some(Go::Zoom(scale)) => {
+            let scale = scale.clamp(*habits.zoom.start(), *habits.zoom.end());
+            view.scene = Rect::from_center_size(view.scene.center(), size / scale);
+        }
         None => {}
     }
     view.size = size;
@@ -428,12 +447,16 @@ pub fn show<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
             view.added = view.added.wrapping_add(1);
             middle - vec2(WIDTH / 2.0 - step, 40.0 - step)
         });
-        let screen = asked.screen.unwrap_or_else(|| {
-            let p = view.on_screen(area, world);
-            let last = area.max - vec2(ADD_WIDTH + MARGIN, ADD_HEIGHT);
-            pos2(p.x.min(last.x).max(area.left() + 8.0), p.y.min(last.y).max(area.top() + 8.0))
-        });
-        view.ask(Adding { screen, world, from: asked.from });
+        if let Some(choice) = asked.choice {
+            changed |= put(g, view, choice, world, asked.from);
+        } else {
+            let screen = asked.screen.unwrap_or_else(|| {
+                let p = view.on_screen(area, world);
+                let last = area.max - vec2(ADD_WIDTH + MARGIN, ADD_HEIGHT);
+                pos2(p.x.min(last.x).max(area.left() + 8.0), p.y.min(last.y).max(area.top() + 8.0))
+            });
+            view.ask(Adding { screen, world, from: asked.from });
+        }
     }
     changed | add_card(ui.ctx(), Id::unique((salt, "add_node")), g, view, habits.number_keys)
 }
@@ -452,6 +475,17 @@ pub(super) fn typed_number(events: &mut Vec<egui::Event>) -> Option<usize> {
         _ => true,
     });
     number
+}
+
+/// Adds the node of `choices()[choice]` and picks it. False when there is no such node to add.
+fn put<G: Nodes>(g: &mut G, view: &mut View, choice: usize, at: Pos2, from: Option<(u32, usize)>) -> bool {
+    let Some(id) = g.add_from(choice, at, from) else { return false };
+    view.picks.set = [id].into();
+    // A node added beside another can land outside the view.
+    if let Some(rect) = card_rect(g, id) {
+        view.reveal(rect);
+    }
+    true
 }
 
 fn add_card<G: Nodes>(ctx: &egui::Context, id: Id, g: &mut G, view: &mut View, number_keys: bool) -> bool {
@@ -488,18 +522,11 @@ fn add_card<G: Nodes>(ctx: &egui::Context, id: Id, g: &mut G, view: &mut View, n
         }
     });
     let outside = ctx.input(|i| i.pointer.primary_pressed() && i.pointer.interact_pos().is_some_and(|p| !rect.expand(6.0).contains(p)));
-    let made = add.and_then(|k| g.add_from(k, world, from));
-    if made.is_some() || outside || crate::theme::esc_pressed(ctx) {
+    let made = add.is_some_and(|k| put(g, view, k, world, from));
+    if made || outside || crate::theme::esc_pressed(ctx) {
         view.adding = None;
     }
-    if let Some(id) = made {
-        view.picks.set = [id].into();
-        // A node added beside another can land outside the view.
-        if let Some(rect) = card_rect(g, id) {
-            view.reveal(rect);
-        }
-    }
-    made.is_some()
+    made
 }
 
 fn add_item(ui: &mut Ui, title: &str, tip: &str, colour: Color32, key: Option<usize>) -> egui::Response {
@@ -878,7 +905,7 @@ fn socket_dot(ui: &Ui, at: Pos2, ink: Color32, plugged: bool, ground: Color32, h
     if hovered {
         ui.painter().circle_filled(at, 9.0, crate::theme::a(crate::theme::ACCENT, 110));
     }
-    ui.painter().circle(at, 5.0, if plugged { ink } else { ground }, Stroke::new(2.0, ink));
+    ui.painter().circle(at, SOCKET_R, if plugged { ink } else { ground }, Stroke::new(1.5, ink));
 }
 
 /// Marks the node that runs now. `grow` keeps the words readable where the graph is zoomed out.

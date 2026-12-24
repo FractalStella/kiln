@@ -4,11 +4,14 @@ use crate::ember::ide::SymKind;
 use crate::lang::ide::popups;
 use crate::theme::{self, size, text};
 use crate::ui::code::text::line_col;
+use crate::ui::tree_list::{self, Part};
 use eframe::egui::{self, RichText, vec2};
 use std::path::{Path, PathBuf};
 
 /// The height of a line of output. Every line is as tall, so only the ones in view are laid out.
 const LINE_H: f32 = 16.0;
+/// The most of a row of the Outline that a type or a line number takes.
+const OUTLINE_SIDE: f32 = 0.5;
 
 /// A place to open: the file, the line and the column.
 pub(super) type Spot = (PathBuf, usize, usize);
@@ -20,6 +23,31 @@ pub(super) fn place_rows(ui: &mut egui::Ui, root: &Path, rows: &[Row], ink: impl
         let label = format!("{}:{}  {}", tree::relative(root, &r.file), r.line + 1, r.text);
         let row = egui::Label::new(RichText::new(label).size(text::BODY).color(ink(r))).sense(egui::Sense::click()).truncate();
         if ui.add(row).clicked() {
+            jump = Some((r.file.clone(), r.line, r.col));
+        }
+    }
+    jump
+}
+
+/// The problems, each with its mark and what is wrong at the left and its place at the right. Returns the one clicked.
+fn problem_rows(ui: &mut egui::Ui, root: &Path, rows: &[Row]) -> Option<Spot> {
+    ui.spacing_mut().item_spacing.y = 0.0;
+    let mut jump = None;
+    for (i, r) in rows.iter().enumerate() {
+        let (mark, ink) = if r.warn { ("warning", theme::WARNING) } else { ("close", theme::DANGER) };
+        let place = format!("{}, line {}", tree::relative(root, &r.file), r.line + 1);
+        let shown = tree_list::Row::new(egui::Id::unique(("code_problem", i)), &r.text).show(ui, |ui, part| match part {
+            Part::Picture => {
+                let (at, _) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), egui::Sense::hover());
+                theme::glyph(ui.painter(), mark, at.center(), ink);
+            }
+            Part::Marks => {
+                ui.label(RichText::new(&place).size(text::SMALL).color(theme::TEXT_MUTED));
+            }
+            Part::Eye | Part::Name => {}
+        });
+        // Whole on hover: a long one is cut to the panel.
+        if shown.row.on_hover_text(&r.text).clicked() {
             jump = Some((r.file.clone(), r.line, r.col));
         }
     }
@@ -52,7 +80,7 @@ impl Code {
         let jump = egui::ScrollArea::vertical()
             .id_salt("code_problems")
             .auto_shrink([false, false])
-            .show(ui, |ui| place_rows(ui, &root, rows, |r| if r.warn { theme::WARNING } else { theme::DANGER }))
+            .show(ui, |ui| problem_rows(ui, &root, rows))
             .inner;
         self.go_to(jump);
     }
@@ -172,7 +200,13 @@ impl Code {
                 theme::glyph(p, popups::kind_mark(mark).0, icon, popups::kind_colour(mark));
                 let font = egui::FontId::proportional(text::BODY);
                 let at = icon + vec2(text::BODY / 2.0 + size::GAP_M, 0.0);
-                let name = theme::elide(p, &m.name, &font, (rect.right() - at.x).max(0.0), false);
+                // A function says its line, a variable its type, as far as it is known.
+                let side = if mark == 'f' { (m.line + 1).to_string() } else { m.ty.clone().unwrap_or_default() };
+                let small = egui::FontId::proportional(text::SMALL);
+                let end = rect.right_center() - vec2(size::INSET, 0.0);
+                let side = theme::elide(p, &side, &small, (end.x - at.x) * OUTLINE_SIDE, false);
+                let side = p.text(end, egui::Align2::RIGHT_CENTER, side, small, theme::TEXT_MUTED);
+                let name = theme::elide(p, &m.name, &font, (side.left() - size::GAP_M - at.x).max(0.0), false);
                 p.text(at, egui::Align2::LEFT_CENTER, name, font, theme::TEXT);
                 if resp.clicked() {
                     jump = Some(m.line as usize);

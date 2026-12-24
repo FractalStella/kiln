@@ -150,6 +150,7 @@ impl Rig2d {
                         let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover());
                         theme::glyph(ui.painter(), "anchor", rr.center(), col);
                         h.on_hover_text(format!("Pinned to bone '{b}' (moves rigidly with it)"));
+                        Self::bone_note(ui, b);
                     }
                     if blended {
                         let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover());

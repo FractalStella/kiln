@@ -78,7 +78,9 @@ impl Content for Brushes {
     }
     fn body(&mut self, ui: &mut egui::Ui, panel: &str) {
         match panel {
-            SET => self.set_panel(ui),
+            SET => {
+                egui::Frame::NONE.inner_margin(egui::Margin::same(size::INSET as i8)).show(ui, |ui| self.set_panel(ui));
+            }
             _ => self.settings_panel(ui),
         }
     }
