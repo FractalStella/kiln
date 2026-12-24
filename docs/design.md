@@ -9,7 +9,7 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
 4. **One selected look.** A chosen row, tile, choice or tool gets the quiet SELECTED fill. Rows add a 2 px light edge on the left, tiles a light outline. It is one colour everywhere, also where the pictures vary by a shade. Never an orange fill, bold text or another size.
 5. **Orange means "this one":** the open tab's line, the current tool's icon, what is selected in the work area, the playhead, ticks, and the main button. Never decoration.
 6. **Nothing is darker than the panel it sits on:** fields, lists, tiles, pictures and the area around a canvas are the same or lighter. Only header strips, the top and status bars, and the seams between panels are darker.
-7. **Nothing moves or resizes by itself.** Bars are solid and fixed, never floating over the work. A panel or window changes size only when the user drags it or resizes Kiln's window.
+7. **Nothing moves or resizes by itself.** Bars are solid and fixed, never floating over the work. A panel or window changes size only when the user drags it or resizes Kiln's window. A list keeps a margin for its scroll bar, so it is as wide with the bar as without (call `theme::bars_beside` before an area that scrolls sideways). The kit's numbers and drop-downs keep the width of the longest they showed, and a tool bar the height of its tallest tool. The tests in `tests/unit/ui/theme/stillness.rs` hold these.
 8. **A setting that does not apply** is greyed with the reason in its tooltip, not removed. A tool for another mode is not shown.
 
 ## Habits per module, one kit for all (Fractal, 2026-12-11; made clear 2026-12-22)

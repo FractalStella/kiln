@@ -1,5 +1,5 @@
 # Views
-1 view or 4 views (top bar) shows Top, Front, Side and 3D at once, and you can draw brushes in any of them.
+One view or Four views (right of the bar) shows Top, Front, Side and 3D at once, and you can draw brushes in any of them.
 
 # Doors, corridors and stairs
 Click a wall with the door or window tool to cut it and add the door or glass. For a corridor, wall or stairs, click points on the floor and Enter builds it, straight unless Alt bends it.
@@ -14,7 +14,7 @@ Clip takes 2 points in a flat view or 3 on surfaces; Tab picks the side and Ente
 Library shapes (arch, stairs, spiral stairs, pipe and more) and entities are on the Shapes shelf.
 
 # Textures
-Choose World or Object alignment and Texture lock. Alt+click picks a face's texture and mapping.
+Choose World or Object alignment and Keep textures in place. Alt+click picks a face's texture and mapping.
 [Ctrl+click] Stamp it
 
 # Play and check

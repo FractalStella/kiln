@@ -868,6 +868,7 @@ impl Scenes {
         let mut act: Option<(u8, usize)> = None;
         let cur = self.step_i();
         let on_step = matches!(self.sel, Sel::Step(..));
+        crate::theme::bars_beside(ui);
         egui::ScrollArea::horizontal().auto_shrink([false, true]).show(ui, |ui| {
             ui.horizontal(|ui| {
                 for (k, st) in self.g.scenes[i].steps.iter().enumerate() {

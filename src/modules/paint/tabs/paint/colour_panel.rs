@@ -77,8 +77,6 @@ impl Paint {
             let around = egui::Margin { bottom: 0, ..egui::Margin::same(size::INSET as i8) };
             egui::Frame::NONE.inner_margin(around).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                // Clear of the scroll bar, which floats over the content: it covered the Sliders header's end.
-                ui.set_max_width(crate::theme::beside_scrollbar(ui, ui.available_width(), 0.0));
                 self.colour_panel(ui, height, doc.as_deref_mut());
                 self.palette_rows(ui, doc);
                 self.sliders_section(ui);

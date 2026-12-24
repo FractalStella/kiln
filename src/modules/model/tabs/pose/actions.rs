@@ -24,7 +24,11 @@ impl Pose {
             ids: vec![],
             todo: vec![],
             last_body: (Body::default(), 1.75, None),
-            insp: 0,
+            open: Default::default(),
+            front: None,
+            export: Default::default(),
+            thumbs: HashMap::new(),
+            drawn: 0,
         }
     }
 
@@ -33,14 +37,18 @@ impl Pose {
     }
 
     pub(super) fn status_bar(&self, ui: &mut egui::Ui) {
+        let (w, h) = SIZES[self.doc.size as usize % SIZES.len()];
         crate::theme::status_bar(
             ui,
             "pose",
             |ui| {
-                let picked = usize::from(self.sel.is_some());
-                crate::theme::fact(ui, "things", format!("{} things, {picked} selected", self.sc().props.len()));
+                crate::theme::fact(ui, "things", crate::util::text::pl(format!("{} thing(s)", self.sc().props.len())));
+                if let Some(k) = self.figure_picked() {
+                    crate::theme::fact(ui, "joints", format!("{}: {} joints", self.label(k), JN.len()));
+                }
             },
             |ui| {
+                crate::theme::fact(ui, "shot", format!("Shot {w} × {h}"));
                 crate::theme::fact(ui, "scenes", crate::util::text::pl(format!("{} scene(s)", self.doc.scenes.len())));
             },
         );
@@ -55,14 +63,21 @@ impl Pose {
         &mut self.doc.scenes[c]
     }
 
-    pub(super) fn label(&self, p: &Prop) -> String {
-        match p.mesh {
+    /// What the prop at `k` is called, numbered when an earlier one has the same name.
+    pub(super) fn label(&self, k: usize) -> String {
+        let name = |p: &Prop| match p.mesh {
             Some(m) => self.meshes.get(m).map_or_else(|| "Missing mesh".into(), |m| m.name.clone()),
             None if is_mann(p) && p.figure == 9 => {
                 self.figures.iter().find(|f| f.0 == p.custom).map_or_else(|| "Missing figure".into(), |f| f.1.name.clone())
             }
             None if is_mann(p) => FIGS[p.figure as usize % FIGS.len()].into(),
             None => PROPS[p.kind as usize % PROPS.len()].into(),
+        };
+        let props = &self.sc().props;
+        let Some(own) = props.get(k).map(&name) else { return String::new() };
+        match props[..k].iter().filter(|p| name(p) == own).count() {
+            0 => own,
+            n => format!("{own} {}", n + 1),
         }
     }
 

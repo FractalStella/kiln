@@ -1730,7 +1730,10 @@ impl Tab for Present {
         self.todo.extend(rt);
         egui::Panel::top("present_format")
             .frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin { left: 10, right: 10, top: 4, bottom: 4 }))
-            .show(ui, |ui| egui::ScrollArea::horizontal().id_salt("present_fmt").show(ui, |ui| ui.horizontal(|ui| self.format_bar(ui))));
+            .show(ui, |ui| {
+                crate::theme::bars_beside(ui);
+                egui::ScrollArea::horizontal().id_salt("present_fmt").show(ui, |ui| ui.horizontal(|ui| self.format_bar(ui)))
+            });
         self.strip(ui);
         if self.notes {
             egui::Panel::bottom("present_notes")

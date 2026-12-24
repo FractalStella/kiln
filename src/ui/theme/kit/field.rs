@@ -2,7 +2,7 @@
 //! the panel, and keep what they hold on the middle line of their row. The builder methods are egui's, forwarded one for
 //! one (see `kit`).
 
-use super::{finish, name};
+use super::{finish, name, steady};
 use crate::theme::{TEXT, TEXT_SECONDARY, glyph, look, size};
 #[allow(unused_imports)]
 use eframe::egui::{self, widgets::*, *};
@@ -13,12 +13,45 @@ use std::sync::Arc;
 const SEARCH_PAD: i8 = (size::ICON + size::GAP_M) as i8;
 
 #[must_use]
-pub struct DragValue<'a>(egui::DragValue<'a>);
+pub struct DragValue<'a> {
+    inner: egui::DragValue<'a>,
+    range: Option<(f64, f64)>,
+    decimals: usize,
+    /// What stands before and after the number.
+    around: String,
+    min_size: Vec2,
+}
 impl Widget for DragValue<'_> {
+    /// As wide as the longest number of its range, and never narrower than it was, so what stands beside it keeps its
+    /// place while the number changes.
     fn ui(self, ui: &mut Ui) -> Response {
-        let resp = look::with_text_selection(ui, |ui| Widget::ui(self.0, ui));
+        let key = ui.next_auto_id().with(("number_width", &self.around));
+        let longest = self.range.map_or(0.0, |range| {
+            let font = ui.style().drag_value_text_style.resolve(ui.style());
+            let text = longest_number(range, self.decimals) + &self.around;
+            let text = ui.painter().layout_no_wrap(text, font, TEXT).size().x + 2.0 * ui.spacing().button_padding.x;
+            text.min(size::NUMBER_W).min(ui.available_width())
+        });
+        let own = ui.spacing().interact_size.max(self.min_size).max(vec2(longest, 0.0));
+        let least = vec2(steady::width(ui, key, own.x), own.y);
+        let resp = look::with_text_selection(ui, |ui| Widget::ui(self.inner.min_size(least), ui));
+        steady::keep(ui, key, resp.rect.width(), least.x);
         finish(ui, resp)
     }
+}
+
+/// The widest text a number of `range` can have, with 0 for every digit. Nothing for a range without a useful end.
+fn longest_number((low, high): (f64, f64), decimals: usize) -> String {
+    /// More digits than any number that is typed; such a range is only a guard.
+    const DIGITS: usize = 6;
+    let digits = |v: f64| format!("{:.0}", v.abs().trunc()).len();
+    let most = digits(low).max(digits(high));
+    if !low.is_finite() || !high.is_finite() || most > DIGITS {
+        return String::new();
+    }
+    let sign = if low < 0.0 { "-" } else { "" };
+    let part = if decimals > 0 { format!(".{}", "0".repeat(decimals)) } else { String::new() };
+    format!("{sign}{}{part}", "0".repeat(most))
 }
 
 #[must_use]
@@ -35,65 +68,73 @@ impl Widget for TextEdit<'_> {
 }
 
 impl<'a> DragValue<'a> {
+    fn from(inner: egui::DragValue<'a>) -> Self {
+        Self { inner, range: None, decimals: 0, around: String::new(), min_size: Vec2::ZERO }
+    }
     pub fn new<Num: emath::Numeric>(value: &'a mut Num) -> Self {
-        Self(egui::DragValue::new(value))
+        Self::from(egui::DragValue::new(value))
     }
     pub fn from_get_set(get_set_value: impl 'a + FnMut(Option<f64>) -> f64) -> Self {
-        Self(egui::DragValue::from_get_set(get_set_value))
+        Self::from(egui::DragValue::from_get_set(get_set_value))
     }
     pub fn min_size(self, min_size: Vec2) -> Self {
-        Self(self.0.min_size(min_size))
+        Self { min_size, ..self }
     }
     pub fn speed(self, speed: impl Into<f64>) -> Self {
-        Self(self.0.speed(speed))
+        Self { inner: self.inner.speed(speed), ..self }
     }
     pub fn range<Num: emath::Numeric>(self, range: RangeInclusive<Num>) -> Self {
-        Self(self.0.range(range))
+        let ends = (range.start().to_f64(), range.end().to_f64());
+        Self { inner: self.inner.range(range), range: Some(ends), ..self }
     }
     pub fn clamp_existing_to_range(self, clamp_existing_to_range: bool) -> Self {
-        Self(self.0.clamp_existing_to_range(clamp_existing_to_range))
+        Self { inner: self.inner.clamp_existing_to_range(clamp_existing_to_range), ..self }
     }
     pub fn format(self, format: ValueFormat<'a>) -> Self {
-        Self(self.0.format(format))
+        Self { inner: self.inner.format(format), ..self }
     }
     pub fn prefix(self, prefix: impl IntoAtoms<'a>) -> Self {
-        Self(self.0.prefix(prefix))
+        let prefix = prefix.into_atoms();
+        let around = self.around + &prefix.text().unwrap_or_default();
+        Self { inner: self.inner.prefix(prefix), around, ..self }
     }
     pub fn suffix(self, suffix: impl IntoAtoms<'a>) -> Self {
-        Self(self.0.suffix(suffix))
+        let suffix = suffix.into_atoms();
+        let around = self.around + &suffix.text().unwrap_or_default();
+        Self { inner: self.inner.suffix(suffix), around, ..self }
     }
     pub fn min_decimals(self, min_decimals: usize) -> Self {
-        Self(self.0.min_decimals(min_decimals))
+        Self { inner: self.inner.min_decimals(min_decimals), decimals: self.decimals.max(min_decimals), ..self }
     }
     pub fn max_decimals(self, max_decimals: usize) -> Self {
-        Self(self.0.max_decimals(max_decimals))
+        Self { inner: self.inner.max_decimals(max_decimals), ..self }
     }
     pub fn max_decimals_opt(self, max_decimals: Option<usize>) -> Self {
-        Self(self.0.max_decimals_opt(max_decimals))
+        Self { inner: self.inner.max_decimals_opt(max_decimals), ..self }
     }
     pub fn fixed_decimals(self, num_decimals: usize) -> Self {
-        Self(self.0.fixed_decimals(num_decimals))
+        Self { inner: self.inner.fixed_decimals(num_decimals), decimals: num_decimals, ..self }
     }
     pub fn custom_formatter(self, formatter: impl 'a + Fn(f64, RangeInclusive<usize>) -> String) -> Self {
-        Self(self.0.custom_formatter(formatter))
+        Self { inner: self.inner.custom_formatter(formatter), ..self }
     }
     pub fn custom_parser(self, parser: impl 'a + Fn(&str) -> Option<f64>) -> Self {
-        Self(self.0.custom_parser(parser))
+        Self { inner: self.inner.custom_parser(parser), ..self }
     }
     pub fn binary(self, min_width: usize, twos_complement: bool) -> Self {
-        Self(self.0.binary(min_width, twos_complement))
+        Self { inner: self.inner.binary(min_width, twos_complement), ..self }
     }
     pub fn octal(self, min_width: usize, twos_complement: bool) -> Self {
-        Self(self.0.octal(min_width, twos_complement))
+        Self { inner: self.inner.octal(min_width, twos_complement), ..self }
     }
     pub fn hexadecimal(self, min_width: usize, twos_complement: bool, upper: bool) -> Self {
-        Self(self.0.hexadecimal(min_width, twos_complement, upper))
+        Self { inner: self.inner.hexadecimal(min_width, twos_complement, upper), ..self }
     }
     pub fn update_while_editing(self, update: bool) -> Self {
-        Self(self.0.update_while_editing(update))
+        Self { inner: self.inner.update_while_editing(update), ..self }
     }
     pub fn clip_text(self, clip_text: bool) -> Self {
-        Self(self.0.clip_text(clip_text))
+        Self { inner: self.inner.clip_text(clip_text), ..self }
     }
 }
 
@@ -225,3 +266,7 @@ impl<'t> TextEdit<'t> {
         out
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/unit/ui/theme/number_tests.rs"]
+mod number_tests;

@@ -134,7 +134,7 @@ impl BuildTab {
         let (pressed, down, released) = ctx.input(|i| {
             (i.pointer.button_pressed(PointerButton::Primary), i.pointer.primary_down(), i.pointer.button_released(PointerButton::Primary))
         });
-        let covered = self.mk.menu.is_some() || self.mk.search.is_some();
+        let covered = self.mk.menu.is_some();
         let (pressed, released) = (pressed && !covered, released && !covered);
         let right_press = ctx.input(|i| i.pointer.button_pressed(PointerButton::Secondary));
         if self.kind == Kind::Model && right_press && mods.shift && !self.grab && !self.mk.keyed {
@@ -761,54 +761,18 @@ impl BuildTab {
         self.axis_widget(ui, rect);
         if !self.grab && !self.no_menu && !self.mk.keyed && self.mk.circle.is_none() && !mods.shift {
             crate::ui::menu::right_click(&resp, |ui| {
-                if self.kind == Kind::Model { self.context_items(ui, scene, cx) } else { self.view_menu(ui, scene) }
+                self.view_rows(ui, scene, cx);
             });
         }
         if ctx.input(|i| i.pointer.any_released()) && !cancelled {
             self.no_menu = false;
         }
         if let Some(at) = self.add_menu {
-            let mut add: Option<&'static str> = None;
-            let mut tool: Option<Tool> = None;
-            let area = crate::ui::menu::at_point(&ctx, egui::Id::unique("build_add"), at, "Add", |ui| {
-                ui.label(egui::RichText::new("Mesh").small().color(crate::theme::TEXT_MUTED));
-                for (l, k) in [
-                    ("Cube", "box"),
-                    ("Plane", "plane"),
-                    ("Cylinder", "cylinder"),
-                    ("Cone", "cone"),
-                    (if self.kind == Kind::Model { "UV Sphere" } else { "Sphere" }, "sphere"),
-                    ("Torus", "torus"),
-                    ("Pyramid", "pyramid"),
-                    ("Dome", "dome"),
-                    ("Tube", "tube"),
-                    ("Wedge", "wedge"),
-                    ("Prism", "prism"),
-                ] {
-                    if crate::ui::menu::item(ui, "cube", l).clicked() {
-                        add = Some(k);
-                    }
-                }
-                ui.separator();
-                for (icon, l, t) in [("bone", "Bone", Tool::Bone), ("light", "Light", Tool::Light), ("camera", "Camera", Tool::Camera)] {
-                    if crate::ui::menu::item(ui, icon, l).clicked() {
-                        tool = Some(t);
-                    }
-                }
-            });
-            let outside = ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !area.contains(p)));
-            if let Some(k) = add {
-                let at = if self.kind == Kind::Model { self.mk.cursor } else { Vec3::ZERO };
-                let pl = ops::Place { x: at.x, y: at.y, z: at.z, rot_y: 0.0, snap: self.snap && self.kind == Kind::Level };
-                let mt = self.active_mat;
-                if ops::add_primitive(scene, &mut self.sel, cx.shared, k, &pl, mt).is_some() {
-                    self.as_model_primitive(scene, k);
-                }
-                self.add_menu = None;
-            } else if let Some(t) = tool {
-                self.set_tool(t);
-                self.add_menu = None;
-            } else if outside {
+            let mut added = false;
+            let area = crate::ui::menu::at_point(&ctx, egui::Id::unique("build_add"), at, "Add", |ui| added = self.add_rows(ui, scene, cx));
+            let away = crate::theme::esc_pressed(&ctx)
+                || ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !area.contains(p)));
+            if added || away {
                 self.add_menu = None;
             }
         }
@@ -1059,100 +1023,6 @@ impl BuildTab {
         }
         if let Some(v) = pick {
             self.cam.set_view(v);
-        }
-    }
-    fn view_menu(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
-        ui.set_min_width(190.0);
-        let edit = self.sel.mode != Mode::Object;
-        let n = if edit { self.sel.sub_count() } else { self.sel.objs.len() };
-        let row = |ui: &mut egui::Ui, on: bool, l: &str, k: &str| {
-            crate::ui::menu::item_if(ui, on, crate::theme::action_icon(l), &format!("{l}  {k}"))
-                .on_disabled_hover_text("Select something first")
-                .clicked()
-        };
-        if edit {
-            if row(ui, n > 0, "Move freely", "G") {
-                self.move_freely();
-                ui.close();
-            }
-            if row(ui, n > 0, "Fill", "") {
-                let m = self.active_mat;
-                self.run(scene, |s, sel| ops::fill_selection(s, sel, m));
-                ui.close();
-            }
-            if row(ui, n > 0, "Dissolve", "") {
-                self.run(scene, |s, sel| ops::dissolve_selection(s, sel));
-                ui.close();
-            }
-            if row(ui, n > 0, "Delete", "X") {
-                self.run(scene, |s, sel| ops::delete_selection(s, sel));
-                ui.close();
-            }
-            ui.separator();
-            if row(ui, n > 0, "Select linked", "L") {
-                ops::select_linked(scene, &mut self.sel);
-                ui.close();
-            }
-            if row(ui, n > 0, "Grow selection", "=") {
-                ops::grow(scene, &mut self.sel);
-                ui.close();
-            }
-            if row(ui, true, "Invert selection", "Ctrl+I") {
-                ops::invert(scene, &mut self.sel);
-                ui.close();
-            }
-            ui.separator();
-            if row(ui, true, "Back to object mode", "Tab") {
-                self.set_tool(Tool::Select);
-                self.set_mode(scene, Mode::Object);
-                ui.close();
-            }
-        } else {
-            if row(ui, n > 0, "Move freely", "G") {
-                self.move_freely();
-                ui.close();
-            }
-            if row(ui, n > 0, "Duplicate and move", "Shift+D") {
-                self.run(scene, |s, sel| ops::duplicate(s, sel));
-                self.move_freely();
-                ui.close();
-            }
-            if row(ui, n > 0, "Rename", "F2") {
-                self.begin_rename(scene);
-                ui.close();
-            }
-            if row(ui, n > 0, "Delete", "X") {
-                self.run(scene, |s, sel| ops::delete_selection(s, sel));
-                ui.close();
-            }
-            ui.separator();
-            if row(ui, n > 0, "Edit mesh", "Tab") {
-                self.set_mode(scene, Mode::Face);
-                ui.close();
-            }
-            if row(ui, n > 0, "Hide", "H") {
-                for id in self.sel.objs.clone() {
-                    if let Some(o) = scene.obj_mut(id) {
-                        o.visible = false;
-                    }
-                }
-                scene.touch();
-                self.commit(scene, "hide");
-                ui.close();
-            }
-            if row(ui, n > 0 || self.iso.is_some(), if self.iso.is_some() { "Exit isolate" } else { "Isolate" }, "/") {
-                self.toggle_isolate(scene);
-                ui.close();
-            }
-        }
-        ui.separator();
-        if row(ui, true, "Frame", "F") {
-            self.focus(scene);
-            ui.close();
-        }
-        if row(ui, true, if self.quad { "One view" } else { "Four views" }, "Alt+Q") {
-            self.toggle_quad();
-            ui.close();
         }
     }
     pub(super) fn toggle_quad(&mut self) {
@@ -2441,7 +2311,7 @@ impl BuildTab {
                 scene.tex_lock = !scene.tex_lock;
                 let on = scene.tex_lock;
                 self.commit(scene, "texture lock");
-                crate::modules::notify_brief(if on { "Texture lock on" } else { "Texture lock off" });
+                crate::modules::notify_brief(if on { "Textures stay in place" } else { "Textures move with their faces" });
                 continue;
             }
             if ctrl && m.shift && k == Key::H && self.kind == Kind::Level {
