@@ -16,6 +16,10 @@ on:
       tabs:
         description: With shots, only these (KILN_SHOT_TABS)
         default: ""
+      before:
+        description: With shots, also shoot the release the branch started from (about twice as long)
+        type: boolean
+        default: true
 concurrency:
   # A branch's screenshot run and its test run do not cancel each other.
   group: ${{ inputs.shots && 'shots' || 'tests' }}-${{ github.head_ref || github.ref }}
@@ -34,6 +38,7 @@ jobs:
     uses: ./.github/workflows/shots.yml
     with:
       tabs: ${{ inputs.tabs }}
+      before: ${{ inputs.before }}
 
   linux:
     if: ${{ !inputs.shots }}
