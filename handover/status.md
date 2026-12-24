@@ -25,6 +25,8 @@ Both sides add a line here (task, PR) after merging.
 
 **Merged on 24 December:** 4.2 and 4.3 (#331) with #342; 4.6 (#340), 4.11 (#341) and 6.5 (#338) with #344. 6.9 is merged. No batch is open.
 
+**In progress here:** 4.5, 4.12 and 4.15; then 4.8 (after 4.5), and 4.14 last.
+
 **3.5 (#304) and 6.3 (#329) are merged.**
 
 **Every test must now pass.** The exception for the five known engine test failures ended when #281 merged.

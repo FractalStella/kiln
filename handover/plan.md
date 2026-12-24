@@ -584,7 +584,7 @@ The node menu goes from about 20 rows to about 9, with the rest under More. File
 
 ### 4.5 Forge's windows
 
-*Sonnet · large · after 2.5*
+*Sonnet · large · after 2.5* · **In progress**
 
 Move about 40 stock windows to the shared dialog, in two pull requests: scenes and files, then settings and library.
 
@@ -594,7 +594,7 @@ Move about 40 stock windows to the shared dialog, in two pull requests: scenes a
 
 ### 4.6 Inspector
 
-*Opus · large · after 2.3, 4.1* · **In progress**
+*Opus · large · after 2.3, 4.1* · **Merged (#340)**
 
 Everyday properties first, each shown once, one Script section, plain section names. Links reads as sentences ("When pressed, Door opens"). Rows stay still while editing.
 
@@ -644,7 +644,7 @@ Line colours for lights, cameras and shapes, and hiding them by kind, are drawn 
 
 ### 4.11 Animation, audio and tiles panels
 
-*Opus · large · after 2.23, 4.1* · **In progress**
+*Opus · large · after 2.23, 4.1* · **Merged (#341)**
 
 Animation on the shared timeline, audio on the shared mixer rows, with Kiln's own arrangement.
 
@@ -654,7 +654,7 @@ Animation on the shared timeline, audio on the shared mixer rows, with Kiln's ow
 
 ### 4.12 Home, Add a module, Ship
 
-*Sonnet · medium · after 2.14, 2.21*
+*Sonnet · medium · after 2.14, 2.21* · **In progress**
 
 Forge opens on your last scenes and changed files. Ship asks for a platform, then exports. The rest is under Advanced.
 
@@ -684,7 +684,7 @@ One name per thing, plain words instead of the engine's, Godot named only where 
 
 ### 4.15 Tools for what you picked
 
-*Opus · large · after 4.2, 4.3, 2.4*
+*Opus · large · after 4.2, 4.3, 2.4* · **In progress**
 
 A bar over the view shows the tools for the selected kind of node, always starting at the same place. Its menus are small, with tight rows and 15 px icons, and each collider shape has an icon of its own. Some tools are new to Forge, such as colliders made from a mesh, Wrap in, UV views and screen shapes. The map lists them all.
 
@@ -821,7 +821,7 @@ One Add list, one object menu and one View menu, the same from the bar, the outl
 
 ### 6.5 Model: Animate like Shape
 
-*Opus · large · after 2.6, 2.23, 6.2* · **In progress** (shares `scene3d` with Clay's 6.4 and 6.7)
+*Opus · large · after 2.6, 2.23, 6.2* · **Merged (#338)** (shares `scene3d` with Clay's 6.4 and 6.7)
 
 Animate keeps the same docks, outliner and tool column, and only adds the timeline.
 
