@@ -138,11 +138,9 @@ pub fn hit_rules(style: &mut egui::Style) {
     style.spacing.scroll.handle_min_length = 24.0;
 }
 
-pub const DENSITIES: [(u8, &str, f32, &str); 3] = [
-    (1, "Compact", 0.9, "Smaller text and tighter rows: more fits on screen"),
-    (0, "Comfortable", 1.0, "The usual Kiln"),
-    (2, "Large", 1.15, "Bigger text and more room between things"),
-];
+// Density is apart from the interface size: each is picked by itself.
+pub const DENSITIES: [(u8, &str, &str); 3] =
+    [(1, "Compact", "Tighter rows: more fits on screen"), (0, "Comfortable", "The usual Kiln"), (2, "Large", "More room between things")];
 
 static DENSITY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 

@@ -16,6 +16,8 @@ const TILE_ROUND: f32 = 4.0;
 /// How strongly a tile shows its pattern: stronger than on Home, as it is small.
 const PATTERN_SHOWN: f32 = 1.6;
 const PICK_W: f32 = 190.0;
+/// The room the controls beside a screen's own picture need; with less they stand under it.
+const OWN_CONTROLS_W: f32 = 260.0;
 
 // Group names, not module names: a list of names goes stale and names hidden modules.
 const WHERE: [(&str, &str, &str); 9] = [
@@ -110,49 +112,28 @@ impl Look {
             self.own_pictures(ui, cfg);
             theme::section(ui, "Pattern");
             pattern(ui, cfg);
-            theme::section(ui, "Start over");
-            if theme::quiet_button(ui, "Reset the look", "Back to the default picture and pattern").clicked() {
-                *cfg = Config {
-                    hidden: cfg.hidden.clone(),
-                    // These stand on other pages.
-                    ligatures: cfg.ligatures,
-                    view_quality: cfg.view_quality,
-                    ..Config::default()
-                };
-            }
         });
     }
 
     fn picture(&mut self, ui: &mut egui::Ui, cfg: &mut Config) {
-        kit::switch(ui, &mut cfg.on, "Show backgrounds", "One switch for the built-in background and any pictures you set below.");
-        kit::switch(
-            ui,
-            &mut cfg.show_adult,
-            "Show adult backgrounds",
-            "Shows adult backgrounds in the list. Off resets a picked one to the default.",
-        );
-        let random = kit::switch(
-            ui,
-            &mut cfg.builtin_random,
-            "Random from the ones you choose",
-            "Each module gets one of your chosen pictures when you open it, and keeps it until you close it.",
-        );
-        if random.changed() && cfg.builtin_random && wallpaper::usable_pool(&cfg.builtin_pool).is_empty() {
-            cfg.builtin_pool = wallpaper::choices_for(cfg.show_adult).into_iter().map(|c| c.0).collect();
-        }
+        kit::setting_row(ui, "Show backgrounds", "The built-in picture and your own", |ui| {
+            kit::switch(ui, &mut cfg.on, "", "Show backgrounds");
+        });
+        self.choices(ui, cfg);
         if cfg.builtin_random {
             random_row(ui, cfg);
         }
-        ui.add_space(theme::SPACE_XS);
-        self.choices(ui, cfg);
-        let add_tip = "Copies them into Kiln so they can be a background or one of the random ones. Right-click one to remove it";
-        if theme::quiet_button(ui, "Add your own pictures…", add_tip).clicked() {
-            crate::ui::files::pick_many(ADD_KEY, || {
-                crate::ui::files::Dialog::new().add_filter("Pictures", &crate::imgfmt::EXTS).outside_projects()
-            });
-        }
-        kit::form_row(ui, "Strength", "How strongly the built-in picture shows. Left is off.", |ui| {
+        kit::setting_row(ui, "Strength", "How much the built-in picture shows. Left is off", |ui| {
             ui.add(theme::slider(&mut cfg.builtin_strength, 0.0..=1.0).show_value(false));
+        });
+        kit::setting_row(ui, "Pick one at random", "From the ones you choose above, anew each time a module is opened", |ui| {
+            let random = kit::switch(ui, &mut cfg.builtin_random, "", "Pick one at random");
+            if random.changed() && cfg.builtin_random && wallpaper::usable_pool(&cfg.builtin_pool).is_empty() {
+                cfg.builtin_pool = wallpaper::choices_for(cfg.show_adult).into_iter().map(|c| c.0).collect();
+            }
+        });
+        kit::setting_row(ui, "Show adult pictures", "In the pictures offered above. Off puts a picked one back to the default", |ui| {
+            kit::switch(ui, &mut cfg.show_adult, "", "Show adult pictures");
         });
     }
 
@@ -190,6 +171,15 @@ impl Look {
                     }
                 }
             }
+            let add = tile(ui, PICTURE, "Add your own", false, |ui, rect| {
+                theme::glyph(ui.painter(), "plus", rect.center(), theme::TEXT);
+            });
+            let add_tip = "Copies pictures into Kiln so they can be a background or one of the random ones. Right-click one to remove it";
+            if add.on_hover_text(add_tip).clicked() {
+                crate::ui::files::pick_many(ADD_KEY, || {
+                    crate::ui::files::Dialog::new().add_filter("Pictures", &crate::imgfmt::EXTS).outside_projects()
+                });
+            }
         });
         if let Some(id) = remove {
             wallpaper::remove_own(&id);
@@ -204,26 +194,23 @@ impl Look {
     /// A picture of the user's own for one screen.
     fn own_pictures(&mut self, ui: &mut egui::Ui, cfg: &mut Config) {
         let help = "A picture of your own for one screen; it shows as well as the background";
-        kit::Fold::new("Your own pictures").help(help).show(ui, |ui| {
-            kit::form_row(ui, "Strength", "How strongly your own pictures show. Left is off.", |ui| {
+        kit::Fold::new("Your own pictures").help(help).reveal().show(ui, |ui| {
+            kit::setting_row(ui, "Strength", "How much your own pictures show. Left is off", |ui| {
                 ui.add(theme::slider(&mut cfg.opacity, 0.0..=1.0).show_value(false));
             });
             for (key, note) in wallpaper::SLOTS {
                 ui.add_space(theme::SPACE_S);
                 ui.label(RichText::new(note).color(theme::TEXT));
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = theme::SPACE_M;
-                    let (rect, _) = ui.allocate_exact_size(OWN_PICTURE, egui::Sense::hover());
-                    ui.painter().rect_filled(rect, TILE_ROUND, theme::BACKGROUND);
-                    match wallpaper::texture(ui.ctx(), key) {
-                        Some(tex) => cover(ui, rect, &tex),
-                        None => {
-                            let font = egui::FontId::proportional(theme::text::BODY);
-                            ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "No picture", font, theme::TEXT_MUTED);
-                        }
-                    }
-                    ui.vertical(|ui| self.own_picture(ui, cfg, key));
-                });
+                if ui.available_width() >= OWN_PICTURE.x + OWN_CONTROLS_W {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = theme::SPACE_M;
+                        own_thumb(ui, key);
+                        ui.vertical(|ui| self.own_picture(ui, cfg, key));
+                    });
+                } else {
+                    own_thumb(ui, key);
+                    self.own_picture(ui, cfg, key);
+                }
             }
         });
     }
@@ -238,12 +225,12 @@ impl Look {
             }
         }
         if key.starts_with("engine_") {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new("Built-in background here").color(theme::TEXT_MUTED));
                 pick_builtin(ui, cfg, key, true);
             });
         }
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if theme::btn(ui, "Choose a picture…").on_hover_text("PNG, JPG or WebP").clicked() {
                 self.target = Some(key.to_string());
                 crate::ui::files::pick(PICK_KEY, || crate::ui::files::Dialog::new().add_filter("Pictures", &crate::imgfmt::EXTS));
@@ -254,6 +241,33 @@ impl Look {
             }
         });
     }
+}
+
+/// The picture one screen has.
+fn own_thumb(ui: &mut egui::Ui, key: &str) {
+    let (rect, _) = ui.allocate_exact_size(OWN_PICTURE, egui::Sense::hover());
+    ui.painter().rect_filled(rect, TILE_ROUND, theme::BACKGROUND);
+    match wallpaper::texture(ui.ctx(), key) {
+        Some(tex) => cover(ui, rect, &tex),
+        None => {
+            let font = egui::FontId::proportional(theme::text::BODY);
+            ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "No picture", font, theme::TEXT_MUTED);
+        }
+    }
+}
+
+/// Puts the picture and the pattern back to how Kiln comes.
+pub(super) fn reset(ui: &mut egui::Ui) {
+    edit_look(ui, |_, cfg| {
+        *cfg = Config {
+            hidden: cfg.hidden.clone(),
+            // These stand on other pages.
+            ligatures: cfg.ligatures,
+            view_quality: cfg.view_quality,
+            zoom: cfg.zoom,
+            ..Config::default()
+        };
+    });
 }
 
 /// How many pictures are in the draw, and drawing again.
@@ -312,44 +326,42 @@ fn places(ui: &mut egui::Ui, cfg: &mut Config) {
         }
         let ids: Vec<&str> = modules.iter().map(|m| m.0).collect();
         let mut all = !cfg.builtin_off.iter().any(|g| g == key || ids.iter().any(|i| i == g));
-        ui.horizontal(|ui| {
-            if kit::switch(ui, &mut all, label, tip).changed() {
+        kit::setting_row(ui, label, tip, |ui| {
+            if kit::switch(ui, &mut all, "", label).changed() {
                 cfg.builtin_off.retain(|g| g != key && !ids.iter().any(|i| i == g));
                 if !all {
                     cfg.builtin_off.push(key.to_string());
                 }
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| pick_builtin(ui, cfg, key, all));
+            pick_builtin(ui, cfg, key, all);
         });
         if ids.len() < 2 {
             continue;
         }
-        kit::Fold::new(format!("One by one ({})", ids.len())).id_salt(("where_modules", key)).plain().show(ui, |ui| {
+        kit::Fold::new(format!("One by one ({})", ids.len())).id_salt(("where_modules", key)).plain().reveal().show(ui, |ui| {
             for (id, title) in &modules {
                 let mut on = shown(&cfg.builtin_off, key, id);
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if kit::checkbox(ui, &mut on, *title).changed() {
                         set_shown(&mut cfg.builtin_off, key, &ids, id, on);
                     }
                     if *id != "engine" {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| pick_builtin(ui, cfg, id, on));
+                        pick_builtin(ui, cfg, id, on);
                     }
                 });
             }
         });
     }
-    kit::switch(
-        ui,
-        &mut cfg.builtin_views,
-        "Also over the scene view and the running game",
-        "Off keeps the scene view and the game at their true colours. The 'Show here' switches below also hide the background on that Forge screen.",
-    );
+    let about = "Off keeps both at their true colours. 'Show here' under Your own pictures also hides it on that Forge screen";
+    kit::setting_row(ui, "Scene view and game", about, |ui| {
+        kit::switch(ui, &mut cfg.builtin_views, "", "Also show the picture over the scene view and the running game");
+    });
 }
 
 /// The places that are always plain.
 fn never(ui: &mut egui::Ui) {
     let help = "The picture shows only on panel backgrounds and the gaps between panels. Colour and pixels must be exact in these, so they are always solid.";
-    kit::Fold::new("Where the picture never shows").help(help).show(ui, |ui| {
+    kit::Fold::new("Where the picture never shows").help(help).reveal().show(ui, |ui| {
         for (kind, label) in wallpaper::SOLIDS {
             ui.horizontal(|ui| {
                 let (swatch, _) = ui.allocate_exact_size(vec2(24.0, 16.0), egui::Sense::hover());
@@ -365,27 +377,31 @@ fn never(ui: &mut egui::Ui) {
 
 /// The pattern in the empty parts of Home, and the sparks.
 fn pattern(ui: &mut egui::Ui, cfg: &mut Config) {
-    kit::switch(ui, &mut cfg.sparks, "Rising sparks", "A few sparks drifting up from the bottom of the home screen.");
-    kit::switch(ui, &mut cfg.heat, "Show the pattern", "The pattern shows only in the empty parts of the home screen.");
-    if !cfg.heat {
-        return;
-    }
-    ui.add_space(theme::SPACE_XS);
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(theme::SPACE_M, theme::SPACE_M);
-        for (id, name, moves) in crate::backdrop::PATTERNS {
-            let resp = tile(ui, PATTERN, name, cfg.pattern == id, |ui, rect| {
-                let clip = rect.shrink(1.0).intersect(ui.clip_rect());
-                crate::backdrop::paint(&ui.painter().with_clip_rect(clip), ui.ctx(), rect, id, PATTERN_SHOWN);
-            });
-            let tip = if moves { "This one moves slowly" } else { "This one stays still, which saves a little power" };
-            if resp.on_hover_text(tip).clicked() {
-                cfg.pattern = id.to_string();
-            }
-        }
+    kit::setting_row(ui, "Show the pattern", "Only in the empty parts of the Home screen", |ui| {
+        kit::switch(ui, &mut cfg.heat, "", "Show the pattern");
     });
-    kit::form_row(ui, "Pattern strength", "How strongly the pattern shows.", |ui| {
-        ui.add(theme::slider(&mut cfg.pattern_strength, 0.2..=2.0).show_value(false));
+    if cfg.heat {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(theme::SPACE_M, theme::SPACE_M);
+            for (id, name, moves) in crate::backdrop::PATTERNS {
+                let resp = tile(ui, PATTERN, name, cfg.pattern == id, |ui, rect| {
+                    let clip = rect.shrink(1.0).intersect(ui.clip_rect());
+                    if let Some(still) = crate::backdrop::still(rect, id, PATTERN_SHOWN) {
+                        ui.painter().with_clip_rect(clip).add(still);
+                    }
+                });
+                let tip = if moves { "This one moves slowly" } else { "This one stays still, which saves a little power" };
+                if resp.on_hover_text(tip).clicked() {
+                    cfg.pattern = id.to_string();
+                }
+            }
+        });
+        kit::setting_row(ui, "Strength", "How clear the pattern is", |ui| {
+            ui.add(theme::slider(&mut cfg.pattern_strength, 0.2..=2.0).show_value(false));
+        });
+    }
+    kit::setting_row(ui, "Sparks on the Home screen", "A few sparks drifting up from the bottom", |ui| {
+        kit::switch(ui, &mut cfg.sparks, "", "Sparks on the Home screen");
     });
 }
 
@@ -399,8 +415,9 @@ fn pick_builtin(ui: &mut egui::Ui, cfg: &mut Config, key: &str, enabled: bool) {
         "none" => "None".to_string(),
         id => wallpaper::builtin_name(id),
     };
+    let width = PICK_W.min(ui.available_width());
     theme::enabled_group(ui, enabled, "This choice is not available here", |ui| {
-        kit::ComboBox::from_id_salt(("builtin_for", key)).selected_text(shown).width(PICK_W).show_ui(ui, |ui| {
+        kit::ComboBox::from_id_salt(("builtin_for", key)).selected_text(shown).width(width).truncate().show_ui(ui, |ui| {
             if kit::selectable_label(ui, current.is_empty(), "Default").clicked() {
                 cfg.builtin_by.remove(key);
             }
