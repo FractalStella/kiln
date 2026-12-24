@@ -41,3 +41,14 @@ fn heat_lines_hold_still_after_a_late_frame() {
     assert_eq!(frame(2.0, 0.016), before, "after a late frame the lines stay where they were");
     assert_ne!(frame(2.016, 0.016), before, "on time again: the lines move on");
 }
+
+#[test]
+fn every_pattern_shows_in_its_small_picture() {
+    let tile = Rect::from_min_size(Pos2::ZERO, vec2(176.0, 104.0));
+    for (id, name, _) in PATTERNS {
+        let drawn = mesh(id, tile, tile, STILL_S as f32, 1.6).indices.len();
+        assert_eq!(drawn > 0, id != "none", "{name}");
+    }
+    // Sparks are few and small: several must be in sight (5 dots of 8 triangles).
+    assert!(mesh("embers", tile, tile, STILL_S as f32, 1.6).indices.len() >= 5 * 8 * 3);
+}

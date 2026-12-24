@@ -299,7 +299,7 @@ mod special_cards;
 #[path = "forge/inspect/sprite_card.rs"]
 mod sprite_card;
 #[path = "forge/stage/stage_cmds.rs"]
-mod stage_cmds;
+pub(crate) mod stage_cmds;
 #[path = "forge/stage/stage_drop.rs"]
 mod stage_drop;
 #[path = "forge/stage/stage_keys.rs"]
@@ -631,9 +631,6 @@ impl Tab for Engine {
     fn claims_open_key(&self) -> bool {
         true
     }
-    fn commands(&self) -> Vec<(String, String)> {
-        stage_cmds::list()
-    }
     fn run_command(&mut self, id: &str) {
         self.xf.cmds.push(id.to_string());
     }
@@ -776,6 +773,10 @@ impl Engine {
             self.start(&ctx);
         }
         if self.xf.x.start_open || self.proj.is_none() {
+            // Picked in the search with no game open: said now, not run when one opens later.
+            if !std::mem::take(&mut self.xf.cmds).is_empty() {
+                notify(Level::Info, "Open a game first");
+            }
             self.gate_page(ui);
             return;
         }

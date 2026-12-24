@@ -15,20 +15,17 @@ fn sizes() -> impl Iterator<Item = u32> {
 pub(super) fn ui(ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
     theme::section(ui, "Size");
-    kit::form_row(ui, "Density", "How close rows and controls stand. Each one also sets the interface size that suits it", |ui| {
+    kit::setting_row(ui, "Density", "How close rows and controls stand", |ui| {
         let mut density = theme::density();
-        let items = theme::DENSITIES.map(|(kind, name, _, tip)| {
+        let items = theme::DENSITIES.map(|(kind, name, tip)| {
             let glyph = DENSITY_GLYPHS.iter().find(|d| d.0 == kind).map_or("rows", |d| d.1);
             (kind, glyph, name, tip)
         });
-        if theme::segmented_icons(ui, &mut density, &items) {
+        if kit::segmented_even(ui, &mut density, &items) {
             theme::set_density(&ctx, density);
-            if let Some(d) = theme::DENSITIES.iter().find(|d| d.0 == density) {
-                ctx.set_zoom_factor(d.2);
-            }
         }
     });
-    kit::form_row(ui, "Interface size", "Everything in Kiln, text and controls. Ctrl + and Ctrl - also work", |ui| {
+    kit::setting_row(ui, "Interface size", "Text and controls. Ctrl + and Ctrl - also work", |ui| {
         let now = (ctx.zoom_factor() * 100.0).round() as u32;
         let mut picked = now;
         kit::ComboBox::from_id_salt("interface_size").selected_text(format!("{now}%")).show_ui(ui, |ui| {
@@ -42,8 +39,8 @@ pub(super) fn ui(ui: &mut egui::Ui) {
     });
     theme::section(ui, "Text");
     super::edit_look(ui, |ui, cfg| {
-        kit::form_row(ui, "Ligatures", "Join pairs such as -> and != into one symbol, in every module", |ui| {
-            kit::switch(ui, &mut cfg.ligatures, "", "Turn off to see every character you typed");
+        kit::setting_row(ui, "Ligatures", "Join pairs such as -> and != into one symbol, everywhere", |ui| {
+            kit::switch(ui, &mut cfg.ligatures, "", "Ligatures. Turn off to see every character you typed");
         });
     });
 }

@@ -15,6 +15,8 @@ pub const ROW_RAIL_MIN: f32 = 48.0;
 pub const ROW_MAX_W: f32 = 480.0;
 /// The widest a slider or field that fills its column grows, also on a page.
 const VALUE_MAX_W: f32 = ROW_MAX_W - LABEL_W;
+/// The part of a settings page's width the names take.
+const ABOUT_SHARE: f32 = 0.5;
 /// The part of a panel's width the names take, up to LABEL_W.
 const LABEL_SHARE: f32 = 0.36;
 /// The edge colours of the fields of a `VecRow`, in the order they are shown.
@@ -30,6 +32,7 @@ const DOT_ROOM: f32 = 8.0;
 pub struct PropRow<'a> {
     label: &'a str,
     help: &'a str,
+    about: &'a str,
     unit: &'a str,
     icon: Option<(&'a str, Color32)>,
     ink: Color32,
@@ -39,11 +42,18 @@ pub struct PropRow<'a> {
 
 impl<'a> PropRow<'a> {
     pub fn new(label: &'a str) -> Self {
-        PropRow { label, help: "", unit: "", icon: None, ink: TEXT_SECONDARY, wide: false, changed: false }
+        PropRow { label, help: "", about: "", unit: "", icon: None, ink: TEXT_SECONDARY, wide: false, changed: false }
     }
     /// The tooltip on the name.
     pub fn help(mut self, help: &'a str) -> Self {
         self.help = help;
+        self
+    }
+    /// For a row of a settings page: a line about the setting stands under its name, the names take half the width, the
+    /// control the other half, and a line closes the row. Both texts wrap; no icon or unit.
+    pub fn about(mut self, about: &'a str) -> Self {
+        self.about = about;
+        self.wide = true;
         self
     }
     /// The unit after the name, for a row of several numbers ("Position m").
@@ -88,13 +98,29 @@ impl<'a> PropRow<'a> {
         let width = ui.available_width().min(most);
         // A page that scrolls sideways has no end.
         let width = if width.is_finite() { width } else { ROW_MAX_W };
-        let height = ui.spacing().interact_size.y;
-        ui.horizontal(|ui| {
+        let described = !self.about.is_empty();
+        let line = ui.spacing().interact_size.y;
+        // A name and its line under it.
+        let height = if described { line.max(2.0 * ui.text_style_height(&egui::TextStyle::Body) + SPACE_XS) } else { line };
+        let out = ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = size::GAP_M;
-            let names = if self.wide { LABEL_W } else { label_width(width) };
+            let names = match (described, self.wide) {
+                (true, _) => (width * ABOUT_SHARE).floor(),
+                (false, true) => LABEL_W,
+                (false, false) => label_width(width),
+            };
             let icon = self.icon;
             let left = if icon.is_some() { size::ICON + size::GAP_S } else { 0.0 };
             let name = |ui: &mut Ui| {
+                if described {
+                    ui.vertical(|ui| {
+                        ui.set_width(names);
+                        ui.spacing_mut().item_spacing.y = SPACE_XS;
+                        ui.add(egui::Label::new(RichText::new(self.label).color(TEXT)).wrap());
+                        ui.add(egui::Label::new(RichText::new(self.about).color(TEXT_MUTED)).wrap());
+                    });
+                    return;
+                }
                 ui.spacing_mut().item_spacing.x = size::GAP_S;
                 if let Some((id, tint)) = icon {
                     let (at, _) = ui.allocate_exact_size(vec2(left - size::GAP_S, height), Sense::hover());
@@ -138,7 +164,11 @@ impl<'a> PropRow<'a> {
                 ui.ctx().request_repaint();
             }
             column.inner
-        })
+        });
+        if described {
+            ui.separator();
+        }
+        out
     }
 }
 
@@ -162,6 +192,11 @@ pub fn slider_row(ui: &mut Ui, label: &str, help: &str, strong: bool, slider: Sl
 /// A row on a page or in a window: `prop_row` with a fixed name column and the rest of the width for the value.
 pub fn form_row<R>(ui: &mut Ui, label: &str, help: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
     PropRow::new(label).help(help).wide().show(ui, add).inner
+}
+
+/// A row of a settings page: the name with a line `about` it at the left, what `add` draws in the right half.
+pub fn setting_row<R>(ui: &mut Ui, label: &str, about: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    PropRow::new(label).about(about).show(ui, add).inner
 }
 
 /// Only the name of a row, in a column `width` wide, where the caller lays out the rest itself.

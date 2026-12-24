@@ -100,6 +100,7 @@ pub struct Fold<'a> {
     default_open: bool,
     unfold: bool,
     plain: bool,
+    reveal: bool,
     help: &'a str,
     icon: Option<PaintIcon<'a>>,
 }
@@ -115,7 +116,7 @@ impl<'a> Fold<'a> {
     pub fn new(title: impl Into<WidgetText>) -> Self {
         let title = title.into();
         let id = egui::IdSalt::new(title.text());
-        Fold { title, id, default_open: false, unfold: false, plain: false, help: "", icon: None }
+        Fold { title, id, default_open: false, unfold: false, plain: false, reveal: false, help: "", icon: None }
     }
     pub fn id_salt(mut self, id_salt: impl egui::AsIdSalt) -> Self {
         self.id = egui::IdSalt::new(id_salt);
@@ -133,6 +134,11 @@ impl<'a> Fold<'a> {
     /// A quiet row instead of a band: for a tree, or a few rare settings inside a group.
     pub fn plain(mut self) -> Self {
         self.plain = true;
+        self
+    }
+    /// Scrolls what a click opened into view, for a fold near the foot of a long page.
+    pub fn reveal(mut self) -> Self {
+        self.reveal = true;
         self
     }
     pub fn help(mut self, help: &'a str) -> Self {
@@ -206,6 +212,7 @@ impl<'a> Fold<'a> {
 
     pub fn show<R>(self, ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> FoldResponse<R> {
         let quiet = self.quiet(ui);
+        let reveal = self.reveal;
         let (mut state, header_response) = self.header(ui);
         let body = state.show_body_unindented(ui, |ui| {
             if !quiet {
@@ -215,6 +222,23 @@ impl<'a> Fold<'a> {
             let inner = Rect::from_min_max(pos2(rect.left() + size::ICON, rect.top()), rect.max);
             ui.scope_builder(egui::UiBuilder::new().max_rect(inner), add).inner
         });
+        if reveal {
+            // The body grows over several frames: follow it until it is all there.
+            let following = header_response.id.with("reveal");
+            if header_response.clicked() {
+                ui.data_mut(|d| d.insert_temp(following, state.is_open()));
+            }
+            if let Some(body) = &body
+                && ui.data(|d| d.get_temp::<bool>(following)).unwrap_or(false)
+            {
+                ui.scroll_to_rect(header_response.rect.union(body.response.rect), None);
+                if state.openness(ui.ctx()) < 1.0 {
+                    ui.ctx().request_repaint();
+                } else {
+                    ui.data_mut(|d| d.insert_temp(following, false));
+                }
+            }
+        }
         FoldResponse { header_response, body_returned: body.map(|b| b.inner) }
     }
 }

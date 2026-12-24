@@ -46,15 +46,18 @@ impl Privacy {
     pub(super) fn ui(&mut self, ui: &mut egui::Ui) {
         self.take_imports();
         theme::section(ui, "Feature usage");
-        kit::form_row(ui, "Count what I use", "The buttons and shortcuts you use, by name", |ui| {
-            let mut counting = usage::is_on();
-            if kit::switch(ui, &mut counting, "", "Count which features you use").changed() {
-                mailbox::send(CountUsage(counting));
-            }
-            menu::more(ui, "Export, add or reset counts", |ui| self.file_rows(ui));
-        });
-        let about = "The counts stay on this computer unless you export them.";
-        ui.add(egui::Label::new(egui::RichText::new(about).color(theme::TEXT_MUTED)).wrap());
+        kit::setting_row(
+            ui,
+            "Count what I use",
+            "Buttons and shortcuts by name. The counts stay on this computer unless you export them",
+            |ui| {
+                let mut counting = usage::is_on();
+                if kit::switch(ui, &mut counting, "", "Count which features you use").changed() {
+                    mailbox::send(CountUsage(counting));
+                }
+                menu::more(ui, "Export, add or reset counts", |ui| self.file_rows(ui));
+            },
+        );
         self.ask_reset(ui.ctx());
         if !self.added.is_empty() {
             self.sources(ui);

@@ -1040,14 +1040,6 @@ impl Tab for DialogueTab {
         }
         ui.separator();
         self.panel_rows(ui);
-        let mut look = crate::wallpaper::config();
-        if crate::ui::menu::check(ui, &mut look.ligatures, "Ligatures")
-            .on_hover_text("Join pairs such as -> and != into one symbol, everywhere in Kiln. Turn off to see every character you typed")
-            .changed()
-        {
-            crate::wallpaper::set_config(look);
-            crate::wallpaper::apply_look(ui.ctx());
-        }
     }
     fn bar_end(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         self.export_card(ui);
