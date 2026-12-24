@@ -346,7 +346,7 @@ impl Engine {
         self.overrides_window(ctx, acts);
         let Some(mut ask) = self.xf.x.ops.ask.take() else { return };
         let mut done: bool = false;
-        let mut keep: bool = true;
+        let mut keep: bool;
         match &mut ask {
             Ask::Text { title, text, .. } => {
                 // People read project paths without res://; `ops_text` puts it back.

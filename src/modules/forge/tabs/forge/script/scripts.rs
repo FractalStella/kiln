@@ -291,7 +291,6 @@ pub(super) fn new_script_window(
         buttons.off_when(stem.is_empty() || clash, "Type a name that is not taken");
     });
     if answer == Answer::Main {
-        let stem = safe_stem(name);
         let target: Option<(String, String)> = attach.filter(|_| !*detached).cloned();
         let base: String = target.as_ref().map(|entry| entry.1.clone()).unwrap_or_else(|| "Node".into());
         let made = if *kind == SHARP {
