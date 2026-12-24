@@ -6,6 +6,7 @@ The first rerun: every unit test but one passes on Linux and Windows, and 192 of
 
 - **Flint**: Model shelf one pixel too low, Forge ledger's problems out of sight, Forge tool row too wide in a narrow 3D view, second Export button, a fixed white, icon and label pairs, a stale allowance, a greyed group without a reason, words in the animation and tool rows, the top bar test missing from `tools/test.sh`.
 - **Clay**: Rig's Sounds help topic had two lines (now a topic of its own for Events), Ref's "Nothing picked", and `row` in `open_items.rs` read as an icon call (now `tab_row`).
+- **Clay's branch to merge (Flint): `claude/project-thread-6jz9i1`, PR #365** (8af569a9). Faults seen in the screenshots of Clay's eleven modules, next to the accepted pictures. Compiled, code and design reviewed; no tests ran. It merges cleanly with PR 364 as of 18:00 UTC. New tests: `ui/dock/host.rs` (lists of two docks scroll apart), `story/tabs/dialogue/canvas/by_hand.rs`. Watch: `ui/dock` (each panel's body now has its own id), `nodekit`, `story`, `code`, `lang/ide`, `git/tabs/projects`, `team`, `fonts`, `brushes`, `rig2d`. `tests.yml` has a new input `before`: `before=false` leaves out the release's own pictures, so a screenshot run takes about 15 minutes.
 
 ## Flint
 
