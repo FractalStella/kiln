@@ -630,7 +630,7 @@ impl Code {
                     let d = &self.docs[i];
                     let pinned = self.pinned.contains(&d.path);
                     let name = d.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    let label = if pinned { format!("▪ {name}") } else { name };
+                    let label = if pinned { format!("▪ {name}") } else { name.clone() };
                     let tab = tabs::Document {
                         name: &label,
                         open: i == self.cur,
