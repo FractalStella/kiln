@@ -62,13 +62,13 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | A person as a disc with their initials | `ui::avatar`: `show`, `paint` | Board and Team |
 | Export: the button, its place and its card | `ui::export_card`: `ExportCard` drawn from `Tab::bar_end`, `name_row`, `formats`, `End` for the place and the main button; `open` for a key or a command | same; the hidden modules' lists of buttons hang under their own bar with `buttons_under` (phase 8) |
 | Panel that is there only while something is open (a filter) | `ui::dock::host::Host`: `bring` shows it where it was last, `put_away` keeps its place, `flip` does one or the other for a key, `keep_in_sight` draws it while the docks are hidden or shut to icons | Paint's `adjust_panel.rs` |
-| Module bar, tool bar, status bar, tool column | `theme::bars`: `module_bar` (the one bar at the top of a module), `tool_strip` and `tool_row` (tools and their options), `status_bar` with `fact` and `hint`, `edge_bar` (a footer or header), `inset_foot` (a form's foot, no edge), `rail` (tool column); the module's menu is `Tab::menus` | same |
+| Module bar, tool bar, status bar, tool column | `theme::bars`: `module_bar` (the one bar at the top of a module), `tool_strip` and `tool_row` (tools and their options), `status_bar` with `fact` and `hint`, `edge_bar` (a footer or header), `inset_foot` (a form's foot, no edge), `tool_column` (a tool column of `rail` buttons at the left edge); the module's menu is `Tab::menus` | same |
 | Panel tab, document tab | `ui::tabs`: `panel_tabs` and `document` in a `strip` (a view inside one panel is `segmented`) | same; a docked panel gets its tabs from the dock host |
 | The one search (Ctrl+K, Ctrl+P, F3): ranking, list, favourites stars | `ui::search` (`Entry`, `rank`, `show`); a tab whose commands must be found while it is closed lists them as a `Source` in `modules::key_lists::commands_of` and runs them in `Tab::run_command` | what goes in it is `app/shell/search.rs`; Forge still has its own F3 |
 | Tooltip | `ui::tip`: `steady`, `steady_at`, `card`, `titled`, `code`; text only is egui's `on_hover_text` | same |
 | Scrolling list | `theme::scroll_list`; `theme::bars_beside(ui)` before an area that scrolls sideways | same |
 | **Lists and work areas** | | |
-| Library to pick from (tiles, names) | `ui::list_view` | same |
+| Library to pick from (tiles, names) | `ui::list_view`; `picture_tile` for a portrait tile with its whole name under it | same |
 | The user's own things in order: layers, tree, outliner | `ui::tree_list::Row` (eye, fold, picture, name, lock, marks, `column` for a quiet word such as the type) | same |
 | Small pictures of files, made in the background | `ui::thumbs`, being built (2.22) | the module's own cache, no new one |
 | Timeline: ruler, playhead, keys, play buttons | `ui::timeline`: `Timeline::show` for rows of keys; `View`, `Axis`, `ruler`, `playhead`, `key` for anything else drawn over time; `play_buttons`, `clip_fields`, `zoom_slider` for its bar (2.23) | same; Forge, Music and Studio still have their own until their tasks |
