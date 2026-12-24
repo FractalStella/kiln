@@ -77,6 +77,11 @@ impl Stroke {
     pub fn carried(&self) -> Option<crate::gfx::brush::wet::Carry> {
         self.0.carried()
     }
+    /// `finish_on` dry paper, for the tests that look at one stroke.
+    #[cfg(test)]
+    pub fn finish(&mut self, b: &mut PixBuf, sel: Option<Rect>) {
+        self.0.finish(b, clip(sel));
+    }
     /// The pen lifted (taper end, wet edges), on paper earlier strokes may have left wet (`now` in seconds), for watercolour bleed (QA-0208).
     pub fn finish_on(&mut self, b: &mut PixBuf, sel: Option<Rect>, damp: &mut crate::gfx::brush::wet::Damp, now: f64) {
         self.0.finish_on(b, clip(sel), damp, now);
