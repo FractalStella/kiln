@@ -1,6 +1,6 @@
 # Status (24 December 2026, 03:20 UTC)
 
-## This side
+## Flint
 
 **Tests (the user's choice, 24 December): after #342, no test runs until the end.** A piece merges once it compiles and is code reviewed. Don't start test runs. See `rules.md`; the full run is task 9.4, before any beta. This applies to both sides.
 
@@ -8,7 +8,7 @@
 
 Both sides add a line here (task, PR) after merging. None yet.
 
-**For the other Claude:** #336 is merged (with #339). 3.1, 3.3 and Forge's F3 search still wait for #331. Never run `tests.yml` on a branch without a filter (`rules.md`).
+**For Clay:** #336 is merged (with #339). 3.1, 3.3 and Forge's F3 search still wait for #331. Never run `tests.yml` on a branch without a filter (`rules.md`).
 
 **Merged:** 0.2, 0.3, 1.1 to 1.11 (1.7 not yet shot with the engine), 2.1 to 2.9, 2.11, 2.13, 2.14, 2.18, 2.22, 2.23, 2.24, 4.4, 4.9, 4.13, 5.1 to 5.5, 5.8, 6.1, 6.11, 6.12, 7.1 to 7.5, 8.2, 8.3, 8.4, 8.19, and the fix for the five engine tests (#281). 0.1: pull requests 213, 251 and 255 are in.
 
@@ -24,11 +24,11 @@ Both sides add a line here (task, PR) after merging. None yet.
 
 **Every test must now pass.** The exception for the five known engine test failures ended when #281 merged.
 
-**For the other Claude:** Animation (user's choice, 23 December): keep it, out of the way. Paint keeps frames and onion skin, with the panel hidden until the user opens it, and one way to open it.
+**For Clay:** Animation (user's choice, 23 December): keep it, out of the way. Paint keeps frames and onion skin, with the panel hidden until the user opens it, and one way to open it.
 
-**Everything else not marked "other Claude" in the plan** is this side's.
+**Everything else not marked "Clay" in the plan** is Flint's.
 
-## Other Claude
+## Clay
 
 - 8.3 first half: merged, #283 (crop, trim, arrow, resize by percent, clipboard canvas, enlarged export, locked and old hardware palettes) and #285 (frames, onion skin, GIF, sprite sheets). The Frames panel is hidden everywhere until opened from the Docks menu.
 - 2.6 (docks at every size): merged, #288. `src/ui/dock/` is free again: #268, #286 and 2.7 can go ahead. For them: `aim` takes an edge size per side; a dock given only a header's height draws itself folded; a module says each panel's `least_body` and gets folding by height; the right side is `size::DOCK_SIDE` (344), set by the host. Other modules move onto the host in their own tasks.

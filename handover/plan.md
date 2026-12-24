@@ -10,11 +10,11 @@ This plan fixes all 885 findings, from the reviews of every window, the second l
 - **Popups that can float:** a pin turns a popup into a panel you can move and dock.
 - **Nothing resizes itself:** the cause is known and is fixed first, with a test that keeps it fixed.
 
-## Split with the other Claude
+## Split with Clay
 
-Tasks marked **other Claude** are done by the user's second Claude: 2.6, 2.12, 5.1, 5.2, 5.3, 5.4, 5.5, 5.7, 5.8, 6.11, 6.12, 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7, 7.8, 8.2, 8.3, and from 23 December 2.17, 2.20, 3.1, 3.3, 3.6, 6.4, 6.7. Nobody else starts them.
+Tasks marked **Clay** are done by the user's second Claude: 2.6, 2.12, 5.1, 5.2, 5.3, 5.4, 5.5, 5.7, 5.8, 6.11, 6.12, 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7, 7.8, 8.2, 8.3, and from 23 December 2.17, 2.20, 3.1, 3.3, 3.6, 6.4, 6.7. Nobody else starts them.
 
-- Its brief and its status file are in `handover/` on the temporary branch `claude/project-thread-9p2t9z` of the kiln repository. After one of our tasks merges, update "This side" in `handover/status.md` there.
+- Its brief and its status file are in `handover/` on the temporary branch `claude/project-thread-9p2t9z` of the kiln repository. After one of our tasks merges, update "Flint" in `handover/status.md` there.
 - That branch is public, never merges into release, and **must be deleted in the final clean-up (9.3)**.
 
 ## Your choices
@@ -299,7 +299,7 @@ One frame: title, content, Cancel then the main button at the right. It takes th
 
 ### 2.6 Docks that work at every size
 
-*Opus · large · after 1.1, 2.1* · **other Claude** (user's choice, 23 December) · **Merged (#288)**
+*Opus · large · after 1.1, 2.1* · **Clay** (user's choice, 23 December) · **Merged (#288)**
 
 Paint's dock host becomes the only one. It looks at height as well as width, folds docks to icon tabs on small screens, keeps a least size per panel, and remembers layouts per module. Panels sit flush with a thin line between them, as in the accepted pictures. The right side is 344 px wide in every module.
 
@@ -353,7 +353,7 @@ One table for pictures, scenes, scripts, sounds and so on, one for statuses, one
 
 ### 2.12 One colour picker
 
-*Sonnet · medium · after 2.7* · **other Claude** (after 2.7 merges) · **Merged (#307)**
+*Sonnet · medium · after 2.7* · **Clay** (after 2.7 merges) · **Merged (#307)**
 
 Paint's wheel is large and centred, with the two colours small in the corner and one row of swatches below. Every colour button opens that wheel, with one hex field, swatches and "no colour". The five wrappers and three stock pickers go.
 
@@ -397,7 +397,7 @@ British spelling, sentence case, one word per thing, right plurals, no "-0.00", 
 
 ### 2.17 Nothing moves under the pointer
 
-*Opus · medium · after 1.1, 2.3, 2.8* · **other Claude** · **Merged (#339)**
+*Opus · medium · after 1.1, 2.3, 2.8* · **Clay** · **Merged (#339)**
 
 Scroll bars keep their space. Changing numbers and selected labels keep their width. Settings that do not apply are greyed with the reason, not removed. Button rows stop drifting by a pixel. Lists are left aligned.
 
@@ -424,7 +424,7 @@ Every visible module lists its actions once. That feeds key caps, the shortcut e
 
 ### 2.20 Search that finds everything
 
-*Sonnet · medium · after 2.19* · **other Claude** · **Merged (#339)** (Forge's F3 search still to do, after #331)
+*Sonnet · medium · after 2.19* · **Clay** · **Merged (#339)** (Forge's F3 search still to do, after #331)
 
 Ctrl K and F3 are one search with one list: name left, kind and key right, best match first. It finds project commands and tools, keeps favourites, and does not cover the bar.
 
@@ -481,7 +481,7 @@ What people see first. Needs 2.4, 2.5 and 2.8. 6 tasks, 50 findings.
 
 ### 3.1 Top bar and ☰
 
-*Opus · medium · after 2.8* · **other Claude**
+*Opus · medium · after 2.8* · **Clay**
 
 Undo and Redo are in Edit, not File. File name, Search, name and version keep fixed widths, so nothing slides between modules. The ☰ is quieter. One unsaved mark. Tab menu wording.
 
@@ -500,7 +500,7 @@ Looks, Preferences, Storage, Shortcuts and About become pages of one Settings sc
 
 ### 3.3 Settings pages
 
-*Sonnet · medium · after 3.2* · **other Claude**
+*Sonnet · medium · after 3.2* · **Clay**
 
 Look, pattern, storage and size pages on shared rows: no cards inside cards, pattern pictures that show the pattern, size presets that match, no orange for normal facts.
 
@@ -531,7 +531,7 @@ One search field, project actions in one place, steady headings, useful project 
 
 ### 3.6 Project settings and small dialogs
 
-*Sonnet · small · after 2.5, 2.16* · **other Claude** · **Merged (#339)**
+*Sonnet · small · after 2.5, 2.16* · **Clay** · **Merged (#339)**
 
 Project settings with room and clear labels. Wording of the remaining Kiln dialogs.
 
@@ -697,7 +697,7 @@ Paint is the model for the rest, so it gets the last polish early. 8 tasks, 41 f
 
 ### 5.1 Paint: brush settings and filters as floating panels
 
-*Opus · medium · after 1.2, 2.7* · **other Claude** · **Merged (#307)**
+*Opus · medium · after 1.2, 2.7* · **Clay** · **Merged (#307)**
 
 Filters and brush settings open as cards that can be moved, pinned and docked, and never cover the picture by default.
 
@@ -707,7 +707,7 @@ Filters and brush settings open as cards that can be moved, pinned and docked, a
 
 ### 5.2 Paint: menus
 
-*Sonnet · medium · after 2.4, 2.8* · **other Claude** · **Merged (#307)**
+*Sonnet · medium · after 2.4, 2.8* · **Clay** · **Merged (#307)**
 
 Image actions are in Image. Forms and sliders leave the menus. One look for on and off rows. Filters are grouped. The right button keeps painting with the second colour, and the status hint says so.
 
@@ -717,7 +717,7 @@ Image actions are in Image. Forms and sliders leave the menus. One look for on a
 
 ### 5.3 Paint: tool bar and tool column
 
-*Opus · medium · after 2.2, 2.11* · **other Claude** · **Merged (#296)**
+*Opus · medium · after 2.2, 2.11* · **Clay** · **Merged (#296)**
 
 The same order for every tool, one name and control per setting, each choice in one place. The column has no gaps, neutral icons and keys only in tooltips.
 
@@ -727,7 +727,7 @@ The same order for every tool, one name and control per setting, each choice in 
 
 ### 5.4 Paint: docks and layers
 
-*Sonnet · medium · after 2.6, 2.22* · **other Claude** · **Merged (#296)**
+*Sonnet · medium · after 2.6, 2.22* · **Clay** · **Merged (#296)**
 
 Better starting heights, so Brushes and Layers get the space. Panel tabs show names only. Quieter Layers dock. Status bar with no canvas open.
 
@@ -737,7 +737,7 @@ Better starting heights, so Brushes and Layers get the space. Panel tabs show na
 
 ### 5.5 Brushes: one brush editor, shared with Paint
 
-*Opus · large · after 2.3, 2.6, 5.1, 5.6* · **other Claude** · **Merged (#308)**
+*Opus · large · after 2.3, 2.6, 5.1, 5.6* · **Clay** · **Merged (#308)**
 
 Paint's brush panel and the Brushes module use the same editor. Everyday settings first, the rest folded. Wide settings panel stays.
 
@@ -757,7 +757,7 @@ Goes first, so 5.5 has less to unify. Saving brushes for other apps goes, with t
 
 ### 5.7 Fonts
 
-*Sonnet · medium · after 2.6, 2.21* · **other Claude** · **Merged (#323)**
+*Sonnet · medium · after 2.6, 2.21* · **Clay** · **Merged (#323)**
 
 One character grid, one level of tabs, a real type test, a short Export card, a sorted menu, calm Print and scan and Draw pages. The sets stay.
 
@@ -767,7 +767,7 @@ One character grid, one level of tabs, a real type test, a short Export card, a 
 
 ### 5.8 Ref
 
-*Sonnet · medium · after 0.1, 2.4, 2.8* · **other Claude** · **Merged (#307)**
+*Sonnet · medium · after 0.1, 2.4, 2.8* · **Clay** · **Merged (#307)**
 
 One way to add pictures, notes and arrange. Settings only in the bar or only in the menu. Short hints instead of a manual in the status bar. A useful empty state.
 
@@ -811,7 +811,7 @@ Cut the 17 controls to mode, tool options and view. The tool column shows only w
 
 ### 6.4 Model and Level: one set of menus
 
-*Opus · medium · after 2.4, 6.3* · **other Claude** · **Merged (#339)**
+*Opus · medium · after 2.4, 6.3* · **Clay** · **Merged (#339)**
 
 One Add list, one object menu and one View menu, the same from the bar, the outliner and right click. Long menus are grouped. The quick menu says what it is for.
 
@@ -821,7 +821,7 @@ One Add list, one object menu and one View menu, the same from the bar, the outl
 
 ### 6.5 Model: Animate like Shape
 
-*Opus · large · after 2.6, 2.23, 6.2* · **In progress** (shares `scene3d` with the other Claude's 6.4 and 6.7)
+*Opus · large · after 2.6, 2.23, 6.2* · **In progress** (shares `scene3d` with Clay's 6.4 and 6.7)
 
 Animate keeps the same docks, outliner and tool column, and only adds the timeline.
 
@@ -841,7 +841,7 @@ They open as docks or floats beside the view. The UV drawing gets most of its pa
 
 ### 6.7 Level: bar, view and camera
 
-*Sonnet · medium · after 2.8, 6.3* · **other Claude** · **Merged (#339)**
+*Sonnet · medium · after 2.8, 6.3* · **Clay** · **Merged (#339)**
 
 One camera control, one place for world looks, a short View menu, tools grouped once.
 
@@ -881,7 +881,7 @@ The floor plan uses the same docks, tools and Export as the 3D side. Labels are 
 
 ### 6.11 Rig: bar and tools
 
-*Opus · medium · after 0.1, 2.8* · **other Claude** · **Merged (#307)**
+*Opus · medium · after 0.1, 2.8* · **Clay** · **Merged (#307)**
 
 Split the 22 to 25 controls into a tool column and a short bar with names. Tool options have a fixed row, so the canvas stays still. Each action once.
 
@@ -892,7 +892,7 @@ Split the 22 to 25 controls into a tool column and a short bar with names. Tool 
 
 ### 6.12 Rig: panels, messages and menus
 
-*Sonnet · medium · after 2.7, 6.11* · **other Claude** · **Merged (#307)**
+*Sonnet · medium · after 2.7, 6.11* · **Clay** · **Merged (#307)**
 
 Preview, Look and weights are panels that can float. The inspector shows properties, not a list of keys. Each message once. Menus with useful rows and pictures. A lighter mesh overlay.
 
@@ -906,7 +906,7 @@ Needs phase 2 docks, menus and dialogs. The five can run side by side. 8 tasks, 
 
 ### 7.1 Story: canvas
 
-*Opus · medium · after 2.7, 2.24* · **other Claude** · **Merged (#308)**
+*Opus · medium · after 2.7, 2.24* · **Clay** · **Merged (#308)**
 
 Nodes stay closed on the canvas and are edited in a side panel. Text is readable at the opening zoom. Right-click menus on nodes. Add node is a small searchable card.
 
@@ -916,7 +916,7 @@ Nodes stay closed on the canvas and are edited in a side panel. Text is readable
 
 ### 7.2 Story: panels and play test
 
-*Sonnet · medium · after 2.6, 7.1* · **other Claude** · **Merged (#308)**
+*Sonnet · medium · after 2.6, 7.1* · **Clay** · **Merged (#308)**
 
 Characters, Ink text and Play test each have one entry and dock like Paint's panels. Play test reads as a scene, with details folded. One main button on the empty screen.
 
@@ -926,7 +926,7 @@ Characters, Ink text and Play test each have one entry and dock like Paint's pan
 
 ### 7.3 Board: bars and menus
 
-*Opus · medium · after 2.8* · **other Claude** · **Merged (#308)**
+*Opus · medium · after 2.8* · **Clay** · **Merged (#308)**
 
 Three bars become one. Board actions live in one menu. Column headers line up. One add button per column. Calendar and list aligned.
 
@@ -936,7 +936,7 @@ Three bars become one. Board actions live in one menu. Column headers line up. O
 
 ### 7.4 Board: cards and card panel
 
-*Sonnet · medium · after 2.3, 2.7* · **other Claude** · **Merged (#308)**
+*Sonnet · medium · after 2.3, 2.7* · **Clay** · **Merged (#308)**
 
 Cards show title, due date and owner first. The card panel is a dock that can float, with a real date picker, folded sections and searchable links. Filter is a small card.
 
@@ -946,7 +946,7 @@ Cards show title, due date and owner first. The card panel is a dock that can fl
 
 ### 7.5 Notes
 
-*Sonnet · medium · after 2.6, 2.8* · **other Claude** · **Merged (#308)**
+*Sonnet · medium · after 2.6, 2.8* · **Clay** · **Merged (#308)**
 
 Clear source, split and preview buttons, an icon format bar, the title once. Docks fold at 1024 px, where split says why it is off. Calm tags, clear links, clean search results.
 
@@ -956,7 +956,7 @@ Clear source, split and preview buttons, an icon format bar, the title once. Doc
 
 ### 7.6 Team
 
-*Sonnet · small · after 0.1, 3.4* · **other Claude** · **Merged (#323)**
+*Sonnet · small · after 0.1, 3.4* · **Clay** · **Merged (#323)**
 
 One Add person button, visible fields, a page that uses its space, one name for the list. This computer moves to Settings. Removing yourself does not move the top bar.
 
@@ -967,7 +967,7 @@ One Add person button, visible fields, a page that uses its space, one name for 
 
 ### 7.7 Git Tracker: one way to commit and branch
 
-*Opus · large · after 2.5, 3.4* · **other Claude** · **Merged (#323)**
+*Opus · large · after 2.5, 3.4* · **Clay** · **Merged (#323)**
 
 One commit form and one branch page. The rare commands live in a dialog in Kiln's look. The headline is one row. The file list and diff are docks with sensible widths.
 
@@ -977,7 +977,7 @@ One commit form and one branch page. The rare commands live in a dialog in Kiln'
 
 ### 7.8 Git Tracker: sign-in, clone and release
 
-*Sonnet · medium · after 7.7* · **other Claude** · **Merged (#323)**
+*Sonnet · medium · after 7.7* · **Clay** · **Merged (#323)**
 
 One sign-in window without expert terms. Clone has an example folder. Release is split into steps, and talks about Forge, not Godot. Right-click menu on projects.
 
@@ -1000,7 +1000,7 @@ Docks, bar, status bar, icon footer, property rows and scrolling for all of them
 
 ### 8.2 Code
 
-*Opus · large · after 0.1, 2.6* · **other Claude** · **Merged (#296)**
+*Opus · large · after 0.1, 2.6* · **Clay** · **Merged (#296)**
 
 One bar, one search panel, a short right-click menu, one message for a missing language, and Run off until it can work. Title and buttons aligned. Panels float.
 
@@ -1010,7 +1010,7 @@ One bar, one search panel, a short right-click menu, one message for a missing l
 
 ### 8.3 Photo and Pixel into Paint
 
-*Opus · large · after 5.4 · both merge into Paint* · **other Claude** (its feature list and additions can start now; retiring Photo and Pixel after 5.4) · **Merged (#296)**
+*Opus · large · after 5.4 · both merge into Paint* · **Clay** (its feature list and additions can start now; retiring Photo and Pixel after 5.4) · **Merged (#296)**
 
 List what Paint lacks (crop frame, frames and onion skin, old hardware palettes), add that to Paint, and retire both.
 
