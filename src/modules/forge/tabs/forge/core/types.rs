@@ -94,7 +94,7 @@ pub(crate) struct PropItem {
 }
 
 impl PropItem {
-    /// Whether the inspector places this row as a changed one.
+    /// Whether "Only what you changed" lists this row.
     pub(super) fn listed(&self) -> bool {
         self.held_r.unwrap_or(self.r)
     }
@@ -182,6 +182,8 @@ pub(super) enum Act {
     PickLink(Option<(String, String)>),
     PathAdding(bool),
     ShowWiring,
+    /// Opens the Script section of a node and brings it into view.
+    ShowScript(String),
     /// Search and replace in the project's files, in Code.
     FindInFiles,
     /// Write the code that reaches a node in the script open in Code.

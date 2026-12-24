@@ -6098,26 +6098,17 @@ fn e2e_inspector_review_every_node() {
         }
         wait_frames(&mut h, 2);
         let props = h.state().eng.props.clone();
-        let sections = h.state().eng.property_sections(&props, "");
         let listing: String =
             props.iter().map(|p| format!("{} t={} h={} hs={} s={} group={} cat={}\n", p.n, p.t, p.h, p.hs, p.s, p.group, p.cat)).collect();
         std::fs::write(PathBuf::from(&dir).join(format!("insp_{class}.txt")), listing).unwrap();
-        for section in &sections {
-            for (group, _) in &section.2 {
-                ctx.data_mut(|d| d.insert_temp(egui::Id::unique(("prop_group", &section.1, group)), true));
-            }
-        }
-        let keys: Vec<String> = super::inspector_pages::stops(&sections).iter().map(|s| s.key.clone()).collect();
-        for key in keys {
-            h.state_mut().eng.xf.x.insp.page = key.clone();
-            let st = h.state_mut();
-            let (gpu, rs) = (st.gpu.clone(), st.rs.clone());
-            let path = PathBuf::from(&dir).join(format!("insp_{class}_{}.png", key.replace(['/', ' ', ':'], "_")));
-            super::shots::png(&rs, &ctx, (1600, 2400), &path, |ui| {
-                let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut st.shared, dt: 0.016 };
-                st.eng.ui(ui, &mut cx);
-            });
-        }
+        h.state_mut().eng.fold_all(true);
+        let st = h.state_mut();
+        let (gpu, rs) = (st.gpu.clone(), st.rs.clone());
+        let path = PathBuf::from(&dir).join(format!("insp_{class}.png"));
+        super::shots::png(&rs, &ctx, (1600, 2400), &path, |ui| {
+            let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut st.shared, dt: 0.016 };
+            st.eng.ui(ui, &mut cx);
+        });
     }
 }
 

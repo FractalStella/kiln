@@ -331,6 +331,7 @@ impl Engine {
                 }
             }
             Act::ShowWiring => self.xf.x.dock_asks.push(docks::Ask::Show(docks::LINKS)),
+            Act::ShowScript(node) => self.xf.x.insp.to_script = Some(node),
             Act::PathAdding(on) => self.xf.x.handles.adding = on,
             Act::PickLink(link) => {
                 self.xf.x.anim.link = link.clone();

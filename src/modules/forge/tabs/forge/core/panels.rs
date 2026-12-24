@@ -110,7 +110,7 @@ pub(super) fn range_of(hint: &str) -> Option<(f64, f64)> {
     (high > low && (high - low) <= 100_000.0).then_some((low, high))
 }
 
-/// Godot-style number field: flat, drag sideways to change, click to type, a thin line shows where it sits in its range.
+/// A number field: drag sideways to change, click to type. One with a range fills like a slider.
 pub(super) fn spin(
     ui: &mut egui::Ui,
     id: egui::Id,
@@ -166,8 +166,15 @@ pub(super) fn spin(
     let mut resp = ui.interact(rect, id.with("spin_area"), egui::Sense::click_and_drag());
     let p = ui.painter();
     p.rect_filled(rect, 2.0, if resp.hovered() || resp.dragged() { theme::CONTROL } else { theme::FIELD });
+    if let Some((low, high)) = range {
+        let share = ((*value - low) / (high - low)).clamp(0.0, 1.0) as f32;
+        p.rect_filled(rect.with_max_x(rect.left() + rect.width() * share), 2.0, theme::SLIDER_FILL);
+    }
     let mut x = rect.left() + 6.0;
-    if let Some((letter, colour)) = axis {
+    if let Some((_, colour)) = axis.filter(|(letter, _)| matches!(*letter, "x" | "y" | "z")) {
+        let edge = Rect::from_min_size(rect.min, vec2(theme::size::SELECTED_EDGE, rect.height()));
+        p.rect_filled(edge, 0.0, colour);
+    } else if let Some((letter, colour)) = axis {
         p.text(pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, letter, egui::FontId::proportional(crate::theme::text::SMALL), colour);
         x += 12.0;
     }
@@ -179,22 +186,7 @@ pub(super) fn spin(
         number = "0".into();
     }
     let shown = format!("{number}{suffix}");
-    p.text(
-        pos2(x, rect.center().y - if range.is_some() { 1.0 } else { 0.0 }),
-        egui::Align2::LEFT_CENTER,
-        shown,
-        egui::FontId::proportional(crate::theme::text::BODY),
-        theme::TEXT,
-    );
-    if let Some((low, high)) = range {
-        let t = ((*value - low) / (high - low)).clamp(0.0, 1.0) as f32;
-        let y = rect.bottom() - 2.0;
-        p.line_segment([pos2(rect.left() + 3.0, y), pos2(rect.right() - 3.0, y)], egui::Stroke::new(2.0, theme::CONTROL));
-        p.line_segment(
-            [pos2(rect.left() + 3.0, y), pos2(rect.left() + 3.0 + (rect.width() - 6.0) * t, y)],
-            egui::Stroke::new(2.0, theme::TEXT_MUTED),
-        );
-    }
+    p.text(pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, shown, egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT);
     if resp.hovered() || resp.dragged() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
     }
@@ -333,7 +325,7 @@ pub(super) fn prop_edit(
     match it.t {
         1 => {
             let mut b = it.s == "true";
-            if theme::named(crate::theme::kit::checkbox(ui, &mut b, if it.s == "true" { "On" } else { "Off" }), &label).changed() {
+            if theme::named(ui.add(crate::theme::kit::Checkbox::without_text(&mut b)), &label).changed() {
                 out = Out::Set(b.to_string());
             }
         }
@@ -554,6 +546,8 @@ pub(super) fn prop_edit(
             if let Some((name, mut v)) = vec_parts(&it.s) {
                 let int: bool = name.ends_with('i');
                 let (suffix, factor): (String, f32) = unit_of(&it.hs);
+                // Several numbers share one unit, after the row's name.
+                let suffix = if suffix == "°" { suffix } else { String::new() };
                 for value in v.iter_mut() {
                     *value *= factor;
                 }
@@ -1004,309 +998,6 @@ impl Engine {
                 acts.push(Act::Call("bus_save", Value::Null, Rk::Quiet));
             }
         });
-    }
-
-    /// The selected node's traits, or its groups and signals (`links`).
-    pub(super) fn traits_body(&mut self, ui: &mut egui::Ui, page: NodePage, acts: &mut Vec<Act>) {
-        let this: &mut Engine = self;
-        {
-            let current: String = this.sel.clone();
-            let x = &mut this.xf.x;
-            if !current.is_empty() && x.sel_hist.get(x.sel_pos) != Some(&current) {
-                if x.sel_nav {
-                    x.sel_nav = false;
-                } else {
-                    if !x.sel_hist.is_empty() {
-                        x.sel_hist.truncate(x.sel_pos + 1);
-                    }
-                    x.sel_hist.push(current);
-                    if x.sel_hist.len() > 60 {
-                        x.sel_hist.remove(0);
-                    }
-                    x.sel_pos = x.sel_hist.len() - 1;
-                }
-            }
-            let (can_back, can_forward): (bool, bool) = (x.sel_pos > 0, x.sel_pos + 1 < x.sel_hist.len());
-            let _ = (can_back, can_forward);
-        }
-        this.inspector_bar(ui, acts);
-        ui.add_space(4.0);
-        if this.sel.is_empty() || this.scene.is_none() {
-            ui.scope(|ui| {
-                crate::theme::empty_note(ui, "select", "Nothing selected", "Click a node in the view or in the Scene panel.");
-            });
-            return;
-        }
-        match page {
-            NodePage::Properties => {}
-            NodePage::Links => {
-                ui.scope(|ui| this.links_tab(ui, acts));
-                return;
-            }
-            NodePage::Groups => {
-                ui.scope(|ui| this.groups_tab(ui, acts));
-                return;
-            }
-        }
-        ui.scope(|ui| {
-            if !this.sub.is_empty() {
-                ui.horizontal_wrapped(|ui| {
-                    if theme::icon_text_button(ui, "left", "The node", false, "Back to the node").clicked() {
-                        acts.push(Act::PopSub(0));
-                    }
-                    for (i, s) in this.sub.iter().enumerate() {
-                        ui.label("›");
-                        if crate::theme::kit::link(ui, s).clicked() {
-                            acts.push(Act::PopSub(i + 1));
-                        }
-                    }
-                });
-            }
-            if this.xf.multi.len() > 1 {
-                ui.label(
-                    egui::RichText::new(crate::util::text::pl(format!("{} node(s) selected: edits apply to all", this.xf.multi.len())))
-                        .color(theme::ACCENT)
-                        .size(crate::theme::text::BODY),
-                );
-            }
-            ui.add(crate::theme::kit::TextEdit::search(&mut this.prop_filter, "Filter properties").desired_width(f32::INFINITY));
-        });
-        let q = this.prop_filter.to_lowercase();
-        let salt = format!("{}|{:?}", this.sel, this.sub);
-        let mut want_classes: Option<String> = None;
-        let proj_dir = this.project().unwrap_or_default();
-        let sel_now = this.sel.clone();
-        let pins = this.inspector_pins();
-        ui.data_mut(|d| d.insert_temp(egui::Id::unique("insp_pins"), pins.clone()));
-        let hold_id = egui::Id::unique("insp_held_rows");
-        let key = (this.sel.clone(), this.sub.clone());
-        let held: Option<Vec<PropItem>> = super::inspector_pages::editing(ui.ctx(), ui.clip_rect())
-            .then(|| ui.data(|d| d.get_temp::<((String, Vec<String>), Vec<PropItem>)>(hold_id)))
-            .flatten()
-            .filter(|(k, _)| *k == key)
-            .map(|(_, rows)| rows);
-        let props = super::inspector_pages::hold_rows(&this.props, held.as_deref());
-        ui.data_mut(|d| d.insert_temp(hold_id, (key, props.clone())));
-        let go = {
-            let sections = this.property_sections(&props, &q);
-            let stops = super::inspector_pages::stops(&sections);
-            let page = this.page_state(&stops);
-            let pk = Pk { files: &this.files, proj: &proj_dir, tree: this.scene.as_ref().map(|s| &s.tree), sel: &sel_now };
-            this.inspector_pages(ui, &sections, &stops, &page, &pins, !q.is_empty(), &salt, &mut want_classes, &pk, acts)
-        };
-        if let Some(page) = go {
-            this.xf.x.insp.page = page;
-            this.prop_filter.clear();
-        }
-        if let Some(name) = ui.data_mut(|d| d.remove_temp::<String>(egui::Id::unique("insp_pin_ask"))) {
-            this.toggle_pin(&name);
-        }
-        if let Some(b) = want_classes {
-            if !this.resclasses.contains_key(&b) {
-                acts.push(Act::Call("resclasses", json!([b.clone()]), Rk::ResClasses(b)));
-            }
-        }
-    }
-
-    fn groups_tab(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        let sel = self.sel.clone();
-        let groups: Vec<String> =
-            self.groups["groups"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
-        for g in &groups {
-            theme::row(ui, |ui| {
-                ui.label(g);
-                if theme::icon_btn(ui, "delete", "Remove").clicked() {
-                    acts.push(Act::Call("group_set", json!([sel.clone(), g, false]), Rk::Quiet));
-                }
-            });
-        }
-        theme::row(ui, |ui| {
-            let proj: PathBuf = self.project().unwrap_or_default();
-            crate::theme::kit::menu_button(ui, "Pick ▾", |ui| {
-                let known: Vec<String> = super::scene_ops::project_groups(&proj);
-                if known.is_empty() {
-                    ui.label("No groups in the project yet");
-                }
-                for name in known {
-                    if !groups.contains(&name) && crate::ui::menu::item(ui, "", &name).clicked() {
-                        acts.push(Act::Call("group_set", json!([sel.clone(), name, true]), Rk::Quiet));
-                        ui.close();
-                    }
-                }
-            });
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.anim_new).hint_text("Add to group").desired_width(130.0));
-            if crate::theme::btn(ui, "Add").clicked() && !self.anim_new.trim().is_empty() {
-                let g = std::mem::take(&mut self.anim_new);
-                acts.push(Act::Call("group_set", json!([sel.clone(), g.trim(), true]), Rk::Quiet));
-            }
-        });
-        ui.add_space(theme::size::GAP_M);
-        self.scene_group_manager(ui, acts);
-    }
-
-    fn links_tab(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        let sel = self.sel.clone();
-        let sigs: Vec<Value> = self.groups["signals"].as_array().cloned().unwrap_or_default();
-        let node_paths: Vec<String> = self.scene.as_ref().map(|sc| tree_paths(&sc.tree).collect()).unwrap_or_default();
-        let methods: Vec<String> =
-            self.groups["methods"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
-        let mut target_changed: bool = false;
-        ui.horizontal_wrapped(|ui| {
-            ui.label("Connect");
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.connect_form.0).hint_text("Signal").desired_width(90.0));
-            ui.label("to");
-            crate::theme::kit::ComboBox::from_id_salt("conn_target")
-                .width(110.0)
-                .selected_text(if self.connect_form.1.is_empty() {
-                    "node".to_string()
-                } else {
-                    {
-                        let t: Vec<char> = self.connect_form.1.chars().collect();
-                        if t.len() > 18 {
-                            format!("…{}", t[t.len() - 17..].iter().collect::<String>())
-                        } else {
-                            self.connect_form.1.clone()
-                        }
-                    }
-                })
-                .show_ui(ui, |ui| {
-                    for p in &node_paths {
-                        if crate::theme::kit::selectable_label(ui, self.connect_form.1 == *p, p).clicked() {
-                            self.connect_form.1 = p.clone();
-                            target_changed = true;
-                        }
-                    }
-                });
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.connect_form.2).hint_text("Method").desired_width(90.0));
-            if !methods.is_empty() {
-                crate::theme::kit::ComboBox::from_id_salt("conn_method").width(24.0).selected_text("").show_ui(ui, |ui| {
-                    for m in &methods {
-                        if crate::theme::kit::selectable_label(ui, self.connect_form.2 == *m, m).clicked() {
-                            self.connect_form.2 = m.clone();
-                        }
-                    }
-                });
-            }
-            let options: egui::Id = egui::Id::unique("connect_options");
-            let mut picked: (bool, bool, bool) = ui.data(|d| d.get_temp(options)).unwrap_or((false, false, true));
-            crate::theme::kit::checkbox(ui, &mut picked.0, "Deferred").on_hover_text("Call the method at the end of the frame");
-            crate::theme::kit::checkbox(ui, &mut picked.1, "One shot").on_hover_text("Disconnect after the first time");
-            crate::theme::kit::checkbox(ui, &mut picked.2, "Add the method")
-                .on_hover_text("Write an empty method into the script when it is missing");
-            ui.data_mut(|d| d.insert_temp(options, picked));
-            let binds_id: egui::Id = egui::Id::unique("connect_binds");
-            let mut binds: String = ui.data(|d| d.get_temp(binds_id)).unwrap_or_default();
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut binds).hint_text("extra values: 1, \"fire\"").desired_width(150.0))
-                .on_hover_text("Passed to the method after the signal's own values");
-            ui.data_mut(|d| d.insert_temp(binds_id, binds.clone()));
-            if crate::theme::btn(ui, "Connect").clicked() && !self.connect_form.0.is_empty() {
-                let f = self.connect_form.clone();
-                let extra: i32 = picked.0 as i32 + if picked.1 { 4 } else { 0 };
-                let method: String = if f.2.trim().is_empty() { super::wiring::default_method(&f.1, &f.0) } else { f.2.trim().to_string() };
-                let after: Rk = if picked.2 { Rk::Connected(method.clone()) } else { Rk::Quiet };
-                acts.push(Act::Call("connect", json!([sel.clone(), f.0, f.1, method, true, extra, binds]), after));
-            }
-        });
-        if target_changed {
-            acts.push(Act::Call("node_methods", json!([self.connect_form.1.clone()]), Rk::Methods));
-        }
-        egui::ScrollArea::vertical().id_salt("eng_sigs").auto_shrink([false, false]).show(ui, |ui| {
-            for s in &sigs {
-                let name = s["n"].as_str().unwrap_or("");
-                let conns = s["c"].as_array().cloned().unwrap_or_default();
-                theme::row(ui, |ui| {
-                    ui.label(egui::RichText::new(if conns.is_empty() { "○" } else { "●" }).color(if conns.is_empty() {
-                        theme::TEXT_MUTED
-                    } else {
-                        theme::SUCCESS
-                    }));
-                    if crate::theme::kit::link(
-                        ui,
-                        egui::RichText::new(name).strong().color(if conns.is_empty() { theme::TEXT_SECONDARY } else { theme::ACCENT }),
-                    )
-                    .on_hover_text(if conns.is_empty() { "Not connected. Click to connect it" } else { "Connected. Click to add another" })
-                    .clicked()
-                    {
-                        self.connect_form.0 = name.to_string();
-                    }
-                });
-                for c in &conns {
-                    theme::row(ui, |ui| {
-                        ui.add_space(14.0);
-                        let (to, m) = (c["to"].as_str().unwrap_or("?"), c["m"].as_str().unwrap_or(""));
-                        let flags: i64 = c["f"].as_i64().unwrap_or(0);
-                        let note: &str = match (flags & 1 != 0, flags & 4 != 0) {
-                            (true, true) => "  (deferred, one shot)",
-                            (true, false) => "  (deferred)",
-                            (false, true) => "  (one shot)",
-                            _ => "",
-                        };
-                        let bound: &str = c["b"].as_str().unwrap_or("");
-                        let note = if bound.is_empty() { note.to_string() } else { format!("  ({bound}){note}") };
-                        let script: &str = c["sc"].as_str().unwrap_or("");
-                        if crate::theme::kit::link(
-                            ui,
-                            egui::RichText::new(format!("→ {to}.{m}{note}")).color(theme::DECORATION).size(crate::theme::text::BODY),
-                        )
-                        .on_hover_text("Open the script at this method")
-                        .clicked()
-                            && script.ends_with(".gd")
-                        {
-                            if let Some(project) = self.project() {
-                                let file: PathBuf = project.join(script.trim_start_matches("res://"));
-                                let line: u32 = super::wiring::method_line(&file, m).unwrap_or(0);
-                                let source: PathBuf = super::scripts::source_for(&file);
-                                let at: u32 = if source == file { line } else { 0 };
-                                acts.push(Act::OpenAt(source, at, 0));
-                            }
-                        }
-                        if theme::icon_btn(ui, "delete", "Remove").clicked() {
-                            acts.push(Act::Call("connect", json!([sel.clone(), name, to, m, false]), Rk::Quiet));
-                        }
-                    });
-                }
-            }
-        });
-    }
-
-    fn scene_group_manager(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        let open = crate::theme::kit::Fold::new("All groups in this scene").id_salt("scene_groups").show(ui, |ui| {
-            let groups = self.groups["scene_groups"].as_object().cloned().unwrap_or_default();
-            if groups.is_empty() {
-                ui.label(
-                    egui::RichText::new("No node of this scene is in a group").size(crate::theme::text::BODY).color(theme::TEXT_MUTED),
-                );
-            }
-            for (name, members) in &groups {
-                let paths: Vec<String> = members.as_array().into_iter().flatten().filter_map(|p| p.as_str().map(String::from)).collect();
-                crate::theme::kit::Fold::new(format!("{name} ({})", paths.len())).id_salt(("scene_group", name)).show(ui, |ui| {
-                    for path in &paths {
-                        let shown = if path == "." { "the scene root" } else { path.as_str() };
-                        if crate::theme::kit::link(ui, egui::RichText::new(shown).size(crate::theme::text::BODY))
-                            .on_hover_text("Select this node")
-                            .clicked()
-                        {
-                            acts.push(Act::Select(path.clone()));
-                        }
-                    }
-                    let id = egui::Id::unique(("scene_group_name", name));
-                    let mut typed: String = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| name.clone());
-                    ui.horizontal(|ui| {
-                        ui.add(crate::theme::kit::TextEdit::singleline(&mut typed).desired_width(110.0));
-                        if theme::sbtn(ui, "Rename").clicked() && typed.trim() != name.as_str() && !typed.trim().is_empty() {
-                            acts.push(Act::Call("scene_group_change", json!([name, typed.trim()]), Rk::SceneGroups));
-                        }
-                        if theme::sbtn(ui, "Dissolve").on_hover_text("Take every node out of this group").clicked() {
-                            acts.push(Act::Call("scene_group_change", json!([name, ""]), Rk::SceneGroups));
-                        }
-                    });
-                    ui.data_mut(|d| d.insert_temp(id, typed));
-                });
-            }
-        });
-        if open.header_response.clicked() {
-            acts.push(Act::Call("scene_groups", json!([]), Rk::SceneGroups));
-        }
     }
 
     pub(super) fn tool_body(&mut self, ui: &mut egui::Ui, tool: Bottom, acts: &mut Vec<Act>) {

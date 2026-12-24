@@ -1,78 +1,69 @@
+//! One property in the inspector: its name, its value and what can be done with it (reset, link, key, menu).
+use super::inspector_pages::{Page, pin_ask};
 use super::kind_glyphs;
 use super::kinds::Glyph;
-use super::panels::{Out, Pk, prop_edit};
+use super::panels::{Out, prop_edit, unit_of};
+use super::sections::{self, Row, Shown};
 use super::*;
+use crate::theme::{kit, size};
 use eframe::egui::{RichText, vec2};
 
-pub(super) fn friendly(name: &str) -> String {
-    let words: Vec<String> = name
-        .split('_')
-        .filter(|w| !w.is_empty())
-        .map(|w| match w.to_ascii_lowercase().as_str() {
-            "db" => "dB".to_string(),
-            "id" | "fps" | "uv" | "uv2" | "hdr" | "url" | "lod" | "aabb" | "gi" | "ssao" | "ssr" | "ssil" | "sdfgi" | "fov" | "msaa"
-            | "fxaa" | "taa" | "dof" | "ui" | "h" | "v" => w.to_ascii_uppercase(),
-            "2d" | "3d" => w.to_ascii_uppercase(),
-            _ => w.to_string(),
-        })
-        .collect();
-    let spaced = words.join(" ");
-    let mut letters = spaced.chars();
-    letters.next().map(|first| first.to_uppercase().collect::<String>() + letters.as_str()).unwrap_or_default()
-}
+/// The room of a mark (reset, link) at the end of a row's name.
+const MARK_W: f32 = 18.0;
+/// The engine's numbers for the types with special rows.
+const VECTORS: [i64; 7] = [5, 6, 9, 10, 12, 13, 15];
+const RESOURCE: i64 = 24;
+const NODE_PATH: i64 = 22;
+/// A resource property that takes a node instead of a file.
+const HINT_NODE: i64 = 34;
 
-/// The prefix Godot strips inside a group: the longest start of the group's name (in words) that most rows share, so "Playback Options" strips "playback_".
-pub(super) fn group_prefix(group: &str, names: &[&str]) -> String {
-    let words: Vec<String> = group.to_lowercase().split(' ').filter(|w| !w.is_empty()).map(String::from).collect();
-    for n in (1..=words.len()).rev() {
-        let prefix = format!("{}_", words[..n].join("_"));
-        let hits = names.iter().filter(|name| name.rsplit('/').next().unwrap_or(name).starts_with(&prefix)).count();
-        if hits * 2 >= names.len().max(1) && hits > 0 {
-            return prefix;
-        }
-    }
-    format!("{}_", words.join("_"))
-}
-
-/// The name a row shows: the part after the last "/", without its group's prefix, as Godot does ("offset_transform_enabled" in Offset Transform reads "Enabled").
-pub(super) fn shown_name(ui: &egui::Ui, name: &str) -> String {
-    let prefix: String = ui.data(|d| d.get_temp(egui::Id::unique("insp_prefix"))).unwrap_or_default();
-    let tail = name.rsplit('/').next().unwrap_or(name);
-    if !tail.is_empty() && tail.chars().all(|c| c.is_ascii_digit()) && name.contains("surface") {
-        return format!("Surface {tail}");
-    }
-    let short = if !prefix.is_empty() && tail.len() > prefix.len() { tail.strip_prefix(&prefix).unwrap_or(tail) } else { tail };
-    friendly(short)
-}
-
-fn meaningful(text: &str) -> bool {
-    text.chars().any(|letter| letter.is_alphanumeric())
-}
-
+/// A part of the panel that belongs to one kind of node: its tools, not its properties.
 pub(super) fn card(ui: &mut egui::Ui, title: &str, glyph: Glyph, add_rows: impl FnOnce(&mut egui::Ui)) {
-    ui.add_space(6.0);
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::hover());
-    let painter = ui.painter();
-    painter.rect_filled(rect, 2.0, theme::BAR);
-    kind_glyphs::paint(painter, rect.left_center() + vec2(14.0, 0.0), glyph, theme::TEXT_SECONDARY);
-    painter.text(
-        rect.left_center() + vec2(28.0, 0.0),
-        egui::Align2::LEFT_CENTER,
-        title,
-        egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
-        theme::TEXT_SECONDARY,
-    );
-    ui.add_space(4.0);
-    egui::Frame::NONE.inner_margin(egui::Margin { left: 8, right: 0, top: 0, bottom: 2 }).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        add_rows(ui);
-    });
+    kit::Fold::new(title)
+        .default_open(true)
+        .icon_with(move |painter, at| kind_glyphs::paint(painter, at, glyph, theme::TEXT_SECONDARY))
+        .show(ui, add_rows);
+}
+
+/// A value that needs the whole width, under its name: a list, a matrix.
+fn stands_below(item: &PropItem) -> bool {
+    matches!(item.t, 27..=38) || (matches!(item.t, 11 | 14 | 16..=19) && item.s.contains('('))
+}
+
+/// The unit of a row of numbers, once after its name. The degree sign stands after each number instead.
+fn name_unit(item: &PropItem) -> String {
+    if VECTORS.contains(&item.t) { unit_of(&item.hs).0.trim().trim_matches('°').to_string() } else { String::new() }
+}
+
+/// The links between the numbers of a size: both start as the engine has them.
+fn link_id(name: &str) -> Option<(egui::Id, bool)> {
+    match name {
+        "scale" => Some((egui::Id::unique("scale_link"), false)),
+        "zoom" => Some((egui::Id::unique("zoom_link"), true)),
+        _ => None,
+    }
+}
+
+/// A small button at the end of a row's name.
+fn mark(ui: &mut egui::Ui, at: egui::Pos2, id: egui::Id, icon: &str, on: bool, name: &str) -> egui::Response {
+    let rect = egui::Rect::from_center_size(at, vec2(MARK_W, size::CONTROL));
+    let hit = kit::name(ui, ui.interact(rect, id, egui::Sense::click()), name);
+    let ink = if on || hit.hovered() { theme::TEXT } else { theme::TEXT_SECONDARY };
+    theme::glyph_sized(ui.painter(), icon, at, ink, size::BADGE);
+    theme::focus_ring(ui, &hit);
+    hit.on_hover_text(name)
+}
+
+/// What a row's name and its marks did.
+#[derive(Default)]
+struct NameActs {
+    reset: bool,
 }
 
 impl Engine {
     /// A small picture or coloured type badge in front of a resource that is a file of the project.
     fn asset_chip(&self, ui: &mut egui::Ui, rp: &str) {
-        let (tile, _) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::hover());
+        let (tile, _) = ui.allocate_exact_size(vec2(size::CONTROL, size::CONTROL), egui::Sense::hover());
         let ext: String = rp.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
         let file = self.project().map(|p| p.join(rp.trim_start_matches("res://"))).unwrap_or_default();
         let tint = super::file_kinds::tint(&file);
@@ -105,248 +96,39 @@ impl Engine {
             }
         }
     }
-}
 
-impl Engine {
-    pub(super) fn trait_row(
-        &self,
-        ui: &mut egui::Ui,
-        item: &PropItem,
-        salt: &str,
-        want_classes: &mut Option<String>,
-        pk: &Pk,
-        acts: &mut Vec<Act>,
-    ) {
-        let mut out: Out = Out::None;
-        let stacked: bool = matches!(item.t, 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19) && item.s.contains('(');
-        let changed: bool = item.r;
-        let mut revert: bool = false;
-        let pinned: bool = ui.data(|d| d.get_temp::<Vec<String>>(egui::Id::unique("insp_pins"))).is_some_and(|p| p.contains(&item.n));
-        let edge: f32 = ui.clip_rect().right() - 6.0;
-        let whole: f32 = ui.available_width().min(edge - ui.cursor().left()).max(60.0);
-        let panel = ui.clip_rect();
-        let label_width: f32 = ((panel.left() + panel.width() * 0.44) - ui.cursor().left()).clamp(60.0, 400.0);
-        let axes: usize = if matches!(item.t, 5 | 6) { 2 } else { 3 };
-        let too_wide: bool = stacked && (axes > 2 || whole - label_width < 150.0);
-        let linkable: bool = stacked && (item.n == "scale" || item.n == "zoom");
-        let name_column = |ui: &mut egui::Ui, width: f32, acts: &mut Vec<Act>| {
-            ui.allocate_ui_with_layout(vec2(width, theme::ROW_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.set_min_width(width);
-                let room = if linkable { width - 32.0 } else { width };
-                let old_note: Option<String> = crate::ember::docs::get()
-                    .and_then(|d| d.member(&self.sel_class(), &item.n))
-                    .map(|(_, m)| m.deprecated.clone())
-                    .filter(|x| !x.is_empty());
-                let ink = if old_note.is_some() {
-                    theme::DANGER
-                } else if changed {
-                    theme::ACCENT
-                } else {
-                    theme::TEXT_SECONDARY
-                };
-                let label = ui
-                    .allocate_ui_with_layout(vec2(room, theme::ROW_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        ui.set_min_width(room);
-                        ui.add(
-                            egui::Label::new(RichText::new(shown_name(ui, &item.n)).color(ink).size(crate::theme::text::BODY))
-                                .truncate()
-                                .sense(egui::Sense::click()),
-                        )
-                    })
-                    .inner;
-                let label = match &old_note {
-                    Some(note) => label.on_hover_text(format!("Deprecated: {}", crate::ember::docs::tooltip(note, "", false))),
-                    None => label,
-                };
-                crate::ui::menu::right_click(&label, |ui| {
-                    let clip_id = egui::Id::unique("insp_clip");
-                    if item.t != 24 && crate::ui::menu::item(ui, "copy", "Copy Value").clicked() {
-                        ui.ctx().copy_text(item.s.clone());
-                        ui.data_mut(|d| d.insert_temp(clip_id, (item.t, item.s.clone())));
-                        ui.close();
-                    }
-                    let clip: Option<(i64, String)> = ui.data(|d| d.get_temp(clip_id));
-                    if item.t != 24
-                        && crate::ui::menu::item_if(ui, clip.as_ref().is_some_and(|c| c.0 == item.t), "paste", "Paste Value").clicked()
-                    {
-                        if let Some((_, value)) = clip {
-                            acts.push(Act::SetProp(item.n.clone(), value));
-                        }
-                        ui.close();
-                    }
-                    if crate::ui::menu::item(ui, "copy", "Copy Property Path").clicked() {
-                        ui.ctx().copy_text(item.n.clone());
-                        ui.close();
-                    }
-                    ui.separator();
-                    if crate::ui::menu::item(
-                        ui,
-                        if pinned { "unpin" } else { "pin" },
-                        if pinned { "Unpin from Main" } else { "Pin to Main" },
-                    )
-                    .clicked()
-                    {
-                        ui.data_mut(|d| d.insert_temp(egui::Id::unique("insp_pin_ask"), item.n.clone()));
-                        ui.close();
-                    }
-                    if item.t == 24 {
-                        ui.separator();
-                        self.res_slot_menu(ui, item, acts);
-                    }
-                });
-                if linkable {
-                    let id: egui::Id = egui::Id::unique(if item.n == "zoom" { "zoom_link" } else { "scale_link" });
-                    let mut linked: bool = ui.data(|data| data.get_temp::<bool>(id)).unwrap_or(item.n == "zoom");
-                    let column = ui.max_rect();
-                    let spot = egui::Rect::from_center_size(egui::pos2(column.left() + width - 13.0, column.center().y), vec2(22.0, 20.0));
-                    let hit = crate::theme::kit::name(ui, ui.interact(spot, id.with("toggle"), egui::Sense::click()), "Trait link");
-                    if linked || hit.hovered() {
-                        ui.painter().rect_filled(spot, 4.0, if linked { theme::ACCENT.gamma_multiply(0.25) } else { theme::CONTROL });
-                    }
-                    theme::glyph(
-                        ui.painter(),
-                        if linked { "link" } else { "unlink" },
-                        spot.center(),
-                        if linked { theme::ACCENT } else { theme::TEXT_MUTED },
-                    );
-                    if hit
-                        .on_hover_text(if linked {
-                            "Linked: all sizes change together. Click to unlink"
-                        } else {
-                            "Link: change all sizes together, keeping their ratio"
-                        })
-                        .clicked()
-                    {
-                        linked = !linked;
-                        ui.data_mut(|data| data.insert_temp(id, linked));
-                    }
-                }
-            });
+    pub(super) fn trait_row(&self, ui: &mut egui::Ui, row: &Row, page: &mut Page) {
+        let item = row.item;
+        let names = kit::label_width(ui.available_width().min(kit::ROW_MAX_W));
+        let link = link_id(&item.n).filter(|_| item.s.contains('('));
+        let unit = name_unit(item);
+        let font = egui::FontId::proportional(crate::theme::text::BODY);
+        let unit_w =
+            if unit.is_empty() { 0.0 } else { size::GAP_S + ui.painter().layout_no_wrap(unit.clone(), font.clone(), theme::TEXT).size().x };
+        let marks = MARK_W * (item.r as u8 + link.is_some() as u8) as f32;
+        let label = theme::elide(ui.painter(), &row.label, &font, (names - marks - unit_w).max(0.0), false);
+        let warning = self.outdated(&item.n);
+        let ink = match (&warning, item.r) {
+            (Some(_), _) => theme::DANGER,
+            (None, true) => theme::TEXT,
+            _ => theme::TEXT_SECONDARY,
         };
-        let keyable: bool = self.tool_open(Bottom::Anim)
-            && !self.anim_for.is_empty()
-            && !self.anim_cur.is_empty()
-            && self.sub.is_empty()
-            && self.sel != self.anim_for
-            && matches!(item.t, 1..=3 | 4 | 5..=20 | 21);
-        let key_slot = |ui: &mut egui::Ui, acts: &mut Vec<Act>| {
-            if keyable && theme::icon_btn(ui, "key", &format!("Key {} at {:.2} s in {}", item.n, self.anim_time, self.anim_cur)).clicked() {
-                acts.push(Act::Call(
-                    "anim_key",
-                    json!([self.anim_for.clone(), self.anim_cur.clone(), self.sel.clone(), item.n.clone(), self.anim_time]),
-                    Rk::Toast,
-                ));
-                acts.push(Act::Call("anims", json!([self.anim_for.clone()]), Rk::Anims));
+        let line = kit::PropRow::new(&label).unit(&unit).ink(ink);
+        let below = stands_below(item);
+        let mut out = Out::None;
+        let shown = line.show(ui, |ui| {
+            if !below {
+                out = self.trait_value(ui, item, page);
             }
-        };
-        // The slot is the same size with or without the button, so no row grows or narrows once a value changes. The
-        // button goes in a child that does not report back: placed in the row itself it made the row 2 px taller.
-        let reset_slot = |ui: &mut egui::Ui| -> bool {
-            let (slot, _) = ui.allocate_exact_size(vec2(24.0, 24.0), egui::Sense::hover());
-            if !changed {
-                return false;
-            }
-            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(slot));
-            theme::icon_btn(&mut child, "reset", "Back to the default").clicked()
-        };
-        if too_wide {
-            ui.horizontal(|ui| {
-                name_column(ui, label_width, acts);
-                if reset_slot(ui) {
-                    revert = true;
-                }
-                key_slot(ui, acts);
-            });
-            out = prop_edit(ui, item, salt, &self.resclasses, want_classes, pk);
-            ui.add_space(3.0);
-        } else {
-            theme::row(ui, |ui| {
-                name_column(ui, label_width, acts);
-                let value_width = (ui.available_width().min(edge - ui.cursor().left()) - 34.0 - if keyable { 28.0 } else { 0.0 }).max(40.0);
-                let area = egui::Rect::from_min_size(ui.cursor().min, vec2(value_width, theme::ROW_H));
-                let mut child =
-                    ui.new_child(egui::UiBuilder::new().max_rect(area).layout(egui::Layout::left_to_right(egui::Align::Center)));
-                {
-                    let ui = &mut child;
-                    ui.set_clip_rect(
-                        ui.clip_rect()
-                            .intersect(egui::Rect::from_x_y_ranges(area.left() - 1.0..=area.right() + 1.0, ui.clip_rect().y_range())),
-                    );
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    ui.spacing_mut().button_padding.x = 6.0;
-                    ui.spacing_mut().slider_width = value_width.min(ui.spacing().slider_width);
-                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                    ui.set_max_width(value_width);
-                    if item.t == 24 && item.res.starts_with("AudioStream") && item.rp.starts_with("res://") {
-                        if crate::theme::icon_btn(ui, "play", "Listen").clicked() {
-                            acts.push(Act::Call("audio_preview", json!([item.rp]), Rk::Toast));
-                        }
-                        if crate::theme::icon_btn(ui, "stop", "Stop").clicked() {
-                            acts.push(Act::Call("audio_preview", json!([""]), Rk::Quiet));
-                        }
-                    }
-                    let slot = item.t == 24 && item.h != 34 && !item.res.is_empty();
-                    let empty_slot = item.t == 24 && item.h != 34 && item.res.is_empty();
-                    if item.t == 24 && !item.res.is_empty() {
-                        let open: bool = ui.data(|d| d.get_temp(self.inline_flag(&item.n))).unwrap_or(false);
-                        ui.data_mut(|d| d.insert_temp(egui::Id::unique(("inline_open", &item.n)), open));
-                    }
-                    let shows_asset: bool = slot && item.rp.starts_with("res://") && !item.rp.contains("::");
-                    if shows_asset {
-                        self.asset_chip(ui, &item.rp);
-                    }
-                    let room = if slot { (ui.available_width() - 28.0).max(40.0) } else { ui.available_width() };
-                    if empty_slot {
-                        crate::ui::menu::field(ui, "<empty>", |ui| self.res_slot_menu(ui, item, acts));
-                    } else {
-                        out = ui
-                            .allocate_ui_with_layout(vec2(room, theme::ROW_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                                ui.set_max_width(room);
-                                prop_edit(ui, item, salt, &self.resclasses, want_classes, pk)
-                            })
-                            .inner;
-                    }
-                    if slot {
-                        let more = theme::icon_btn(ui, "down", "This resource: new, load, edit, copy or clear");
-                        crate::ui::menu::of(&more).show(|ui| self.res_slot_menu(ui, item, acts));
-                    }
-                }
-                let tall = child.min_rect().height().max(theme::ROW_H);
-                let spot = ui.allocate_rect(egui::Rect::from_min_size(area.min, vec2(value_width, tall)), egui::Sense::hover());
-                let takes_file = item.t == 24 && item.h != 34;
-                let takes_node = item.t == 22 || (item.t == 24 && item.h == 34);
-                let file_fits = |path: &str| -> bool {
-                    let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
-                    let wanted = super::panels::class_exts(&item.hs);
-                    path.starts_with("res://")
-                        && (wanted.contains(&ext.as_str()) || ext == "tres" || ext == "res" || (wanted.is_empty() && ext != "gd"))
-                };
-                let hovering = (takes_file && spot.dnd_hover_payload::<String>().is_some_and(|p| file_fits(&p)))
-                    || (takes_node && spot.dnd_hover_payload::<super::types::NodeDrop>().is_some());
-                if hovering {
-                    ui.painter().rect_stroke(spot.rect.expand(1.0), 3.0, egui::Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Outside);
-                }
-                if takes_file
-                    && let Some(dropped) = spot.dnd_release_payload::<String>()
-                    && file_fits(&dropped)
-                {
-                    acts.push(Act::SetProp(item.n.clone(), dropped.to_string()));
-                }
-                if takes_node && let Some(dropped) = spot.dnd_release_payload::<super::types::NodeDrop>() {
-                    let target = if item.t == 22 && !dropped.path.starts_with('%') {
-                        super::panels::relative_path(&self.sel, &dropped.path)
-                    } else {
-                        dropped.path.clone()
-                    };
-                    if !(item.t == 24 && target.starts_with('%')) {
-                        acts.push(Act::SetProp(item.n.clone(), target));
-                    }
-                }
-                if reset_slot(ui) {
-                    revert = true;
-                }
-                key_slot(ui, acts);
-            });
+        });
+        let whole = shown.response;
+        let name = egui::Rect::from_min_size(whole.rect.min, vec2(names, whole.rect.height()));
+        if self.name_part(ui, row, name, link, warning.as_deref(), page).reset {
+            out = if item.d.is_empty() && item.t == RESOURCE { Out::Clear } else { Out::Set(item.d.clone()) };
+        }
+        self.take_drop(ui, item, &whole, page.acts);
+        if below {
+            out = prop_edit(ui, item, page.salt, &self.resclasses, page.want, page.pick);
         }
         if matches!(out, Out::Toggle) {
             let id = self.inline_flag(&item.n);
@@ -354,66 +136,204 @@ impl Engine {
             ui.data_mut(|d| d.insert_temp(id, !open));
             out = Out::None;
         }
-        if item.t == 24 && !item.res.is_empty() && ui.data(|d| d.get_temp::<bool>(self.inline_flag(&item.n))).unwrap_or(false) {
-            self.inline_values(ui, item, salt, acts);
-        }
-        if revert {
-            out = if item.d.is_empty() && item.t == 24 { Out::Clear } else { Out::Set(item.d.clone()) };
+        if self.inline_open(ui, item) {
+            self.inline_values(ui, item, page);
         }
         match out {
-            Out::Set(text) => acts.push(Act::SetProp(item.n.clone(), text)),
-            Out::Toggle => {}
-            Out::Tool => acts.push(Act::Call("tool_button", json!([self.sel.clone(), self.sub.clone(), item.n.clone()]), Rk::Mut)),
-            Out::Clear => acts.push(Act::SetProp(item.n.clone(), String::new())),
-            Out::NewRes(class) => acts.push(Act::Call(
+            Out::Set(text) => page.acts.push(Act::SetProp(item.n.clone(), text)),
+            Out::Tool => {
+                page.acts.push(Act::Call("tool_button", json!([self.sel.clone(), self.sub.clone(), item.n.clone()]), Rk::Mut));
+            }
+            Out::Clear => page.acts.push(Act::SetProp(item.n.clone(), String::new())),
+            Out::NewRes(class) => page.acts.push(Act::Call(
                 "newres",
                 json!([self.sel.clone(), self.sub.clone(), item.n.clone(), self.newres_arg(&class)]),
                 Rk::Mut,
             )),
-            Out::None => {}
+            Out::Toggle | Out::None => {}
         }
     }
 
-    pub(super) fn property_sections<'a>(&self, props: &'a [PropItem], filter: &str) -> Vec<super::inspector_pages::Section<'a>> {
-        let filtering: bool = !filter.is_empty();
-        let mut sections: Vec<(String, String, Vec<(String, Vec<&PropItem>)>)> = vec![];
-        let mut group: String = String::new();
-        for item in props {
-            if !item.cat.is_empty() {
-                let cat = if meaningful(&item.cat) { super::kinds::pretty(&item.cat) } else { String::new() };
-                group.clear();
-                sections.push((cat, item.cat.trim().to_string(), vec![]));
-                continue;
-            }
-            if !item.group.is_empty() {
-                group = if meaningful(&item.group) { friendly(&item.group) } else { String::new() };
-                continue;
-            }
-            if item.n.is_empty() && item.t == 0 {
-                group.clear();
-                continue;
-            }
-            if item.n == "script"
-                // The picture card replaces the Texture row for ordinary pictures: showing both pushed Transform off a 900 px window.
-                || (!filtering && item.n == "texture" && self.card_shows_texture())
-                || (filtering && !item.n.to_lowercase().replace('_', " ").contains(&filter.replace('_', " ")))
-            {
-                continue;
-            }
-            if sections.is_empty() {
-                sections.push((String::new(), String::new(), vec![]));
-            }
-            let groups = &mut sections.last_mut().unwrap().2;
-            if groups.last().map(|g| g.0 != group).unwrap_or(true) {
-                groups.push((group.clone(), vec![]));
-            }
-            groups.last_mut().unwrap().1.push(item);
-        }
-        sections
+    /// Why the engine wants this property no longer used.
+    fn outdated(&self, name: &str) -> Option<String> {
+        crate::ember::docs::get()
+            .and_then(|d| d.member(&self.sel_class(), name))
+            .map(|(_, m)| m.deprecated.clone())
+            .filter(|why| !why.is_empty())
     }
-}
 
-impl Engine {
+    /// The name of a row: its tooltip, its menu, and the marks at its end. The marks take their room from the name, so the
+    /// value never moves.
+    fn name_part(
+        &self,
+        ui: &mut egui::Ui,
+        row: &Row,
+        rect: egui::Rect,
+        link: Option<(egui::Id, bool)>,
+        warning: Option<&str>,
+        page: &mut Page,
+    ) -> NameActs {
+        let item = row.item;
+        let id = egui::Id::unique((page.salt, &item.n, "name"));
+        let label = kit::name(ui, ui.interact(rect, id, egui::Sense::click()), &format!("{}: menu", row.label));
+        let mut tip = format!("{}\nIn scripts: {}", row.label, item.n);
+        if let Some(why) = warning {
+            tip += &format!("\nDeprecated: {}", crate::ember::docs::tooltip(why, "", false));
+        }
+        let label = label.on_hover_text(tip);
+        let mut did = NameActs::default();
+        crate::ui::menu::right_click(&label, |ui| self.name_menu(ui, item, page.acts, &mut did));
+        let mut at = rect.right_center() - vec2(MARK_W / 2.0, 0.0);
+        if item.r {
+            did.reset |= mark(ui, at, id.with("reset"), "reset", false, "Back to the default").clicked();
+            at.x -= MARK_W;
+        }
+        if let Some((flag, first)) = link {
+            let linked: bool = ui.data(|d| d.get_temp(flag)).unwrap_or(first);
+            let (icon, tip) = if linked {
+                ("link", "Linked: all sizes change together. Click to unlink")
+            } else {
+                ("unlink", "Link: change all sizes together, keeping their ratio")
+            };
+            if mark(ui, at, id.with("link"), icon, linked, tip).clicked() {
+                ui.data_mut(|d| d.insert_temp(flag, !linked));
+            }
+        }
+        did
+    }
+
+    fn name_menu(&self, ui: &mut egui::Ui, item: &PropItem, acts: &mut Vec<Act>, did: &mut NameActs) {
+        let pinned = self.xf.x.insp.pinned(&item.n);
+        let clip_id = egui::Id::unique("insp_clip");
+        if item.t != RESOURCE && crate::ui::menu::item(ui, "copy", "Copy value").clicked() {
+            ui.ctx().copy_text(item.s.clone());
+            ui.data_mut(|d| d.insert_temp(clip_id, (item.t, item.s.clone())));
+            ui.close();
+        }
+        let clip: Option<(i64, String)> = ui.data(|d| d.get_temp(clip_id));
+        if item.t != RESOURCE
+            && crate::ui::menu::item_if(ui, clip.as_ref().is_some_and(|c| c.0 == item.t), "paste", "Paste value").clicked()
+        {
+            if let Some((_, value)) = clip {
+                acts.push(Act::SetProp(item.n.clone(), value));
+            }
+            ui.close();
+        }
+        if crate::ui::menu::item(ui, "copy", "Copy property path").clicked() {
+            ui.ctx().copy_text(item.n.clone());
+            ui.close();
+        }
+        ui.separator();
+        let (icon, text) = if pinned { ("unpin", "Unpin from the top") } else { ("pin", "Pin to the top") };
+        if crate::ui::menu::item(ui, icon, text).clicked() {
+            ui.data_mut(|d| d.insert_temp(pin_ask(), item.n.clone()));
+            ui.close();
+        }
+        if crate::ui::menu::item_if(ui, item.r, "reset", "Back to the default").clicked() {
+            did.reset = true;
+            ui.close();
+        }
+        if item.t == RESOURCE {
+            ui.separator();
+            self.res_slot_menu(ui, item, acts);
+        }
+    }
+
+    /// The value of a row, in the room its column has.
+    fn trait_value(&self, ui: &mut egui::Ui, item: &PropItem, page: &mut Page) -> Out {
+        let keyable: bool = self.tool_open(Bottom::Anim)
+            && !self.anim_for.is_empty()
+            && !self.anim_cur.is_empty()
+            && self.sub.is_empty()
+            && self.sel != self.anim_for
+            && matches!(item.t, 1..=21);
+        let room = ui.available_width() - if keyable { size::ICON_BUTTON + ui.spacing().item_spacing.x } else { 0.0 };
+        let area = egui::Rect::from_min_size(ui.cursor().min, vec2(room.max(0.0), size::CONTROL));
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area).layout(egui::Layout::left_to_right(egui::Align::Center)));
+        child.set_clip_rect(ui.clip_rect().intersect(egui::Rect::from_x_y_ranges(area.x_range(), ui.clip_rect().y_range())));
+        child.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+        let out = if item.t == RESOURCE && item.h != HINT_NODE {
+            self.resource_value(&mut child, item, page)
+        } else {
+            prop_edit(&mut child, item, page.salt, &self.resclasses, page.want, page.pick)
+        };
+        ui.allocate_rect(
+            egui::Rect::from_min_size(area.min, vec2(area.width(), child.min_rect().height().max(size::CONTROL))),
+            egui::Sense::hover(),
+        );
+        if keyable && theme::icon_btn(ui, "key", &format!("Key {} at {:.2} s in {}", item.n, self.anim_time, self.anim_cur)).clicked() {
+            page.acts.push(Act::Call(
+                "anim_key",
+                json!([self.anim_for.clone(), self.anim_cur.clone(), self.sel.clone(), item.n.clone(), self.anim_time]),
+                Rk::Toast,
+            ));
+            page.acts.push(Act::Call("anims", json!([self.anim_for.clone()]), Rk::Anims));
+        }
+        out
+    }
+
+    /// A slot for a resource: its picture, its name (a click shows its values here) and its menu.
+    fn resource_value(&self, ui: &mut egui::Ui, item: &PropItem, page: &mut Page) -> Out {
+        if item.res.is_empty() {
+            theme::named(crate::ui::menu::field(ui, "None", |ui| self.res_slot_menu(ui, item, page.acts)), &item.n.replace('_', " "));
+            return Out::None;
+        }
+        ui.spacing_mut().item_spacing.x = size::GAP_S;
+        if item.res.starts_with("AudioStream") && item.rp.starts_with("res://") {
+            if theme::icon_btn(ui, "play", "Listen").clicked() {
+                page.acts.push(Act::Call("audio_preview", json!([item.rp]), Rk::Toast));
+            }
+            if theme::icon_btn(ui, "stop", "Stop").clicked() {
+                page.acts.push(Act::Call("audio_preview", json!([""]), Rk::Quiet));
+            }
+        }
+        if item.rp.starts_with("res://") && !item.rp.contains("::") {
+            self.asset_chip(ui, &item.rp);
+        }
+        let open = self.inline_open(ui, item);
+        ui.data_mut(|d| d.insert_temp(egui::Id::unique(("inline_open", &item.n)), open));
+        let room = (ui.available_width() - size::ICON_BUTTON - size::GAP_S).max(0.0);
+        let out = ui
+            .allocate_ui_with_layout(vec2(room, size::CONTROL), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.set_max_width(room);
+                prop_edit(ui, item, page.salt, &self.resclasses, page.want, page.pick)
+            })
+            .inner;
+        let more = theme::icon_btn(ui, "down", "This resource: new, load, edit, copy or clear");
+        crate::ui::menu::of(&more).show(|ui| self.res_slot_menu(ui, item, page.acts));
+        out
+    }
+
+    /// A file from Assets or a node from the scene tree, dropped on a row that takes it.
+    fn take_drop(&self, ui: &egui::Ui, item: &PropItem, row: &egui::Response, acts: &mut Vec<Act>) {
+        let takes_file = item.t == RESOURCE && item.h != HINT_NODE;
+        let takes_node = item.t == NODE_PATH || (item.t == RESOURCE && item.h == HINT_NODE);
+        let file_fits = |path: &str| -> bool {
+            let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+            let wanted = super::panels::class_exts(&item.hs);
+            path.starts_with("res://")
+                && (wanted.contains(&ext.as_str()) || ext == "tres" || ext == "res" || (wanted.is_empty() && ext != "gd"))
+        };
+        let hovering = (takes_file && row.dnd_hover_payload::<String>().is_some_and(|p| file_fits(&p)))
+            || (takes_node && row.dnd_hover_payload::<super::types::NodeDrop>().is_some());
+        if hovering {
+            theme::look::tile_edge(ui.painter(), row.rect, theme::look::State::Selected);
+        }
+        if takes_file && let Some(dropped) = row.dnd_release_payload::<String>().filter(|p| file_fits(p)) {
+            acts.push(Act::SetProp(item.n.clone(), dropped.to_string()));
+        }
+        if takes_node && let Some(dropped) = row.dnd_release_payload::<super::types::NodeDrop>() {
+            let target = if item.t == NODE_PATH && !dropped.path.starts_with('%') {
+                super::panels::relative_path(&self.sel, &dropped.path)
+            } else {
+                dropped.path.clone()
+            };
+            if !(item.t == RESOURCE && target.starts_with('%')) {
+                acts.push(Act::SetProp(item.n.clone(), target));
+            }
+        }
+    }
+
     pub(super) fn inline_flag(&self, name: &str) -> egui::Id {
         egui::Id::unique(("inline_resource", &self.sel, &self.sub, name))
     }
@@ -422,130 +342,66 @@ impl Engine {
         format!("{}|{}|{}", self.sel, self.sub.join("/"), name)
     }
 
-    fn inline_values(&self, ui: &mut egui::Ui, item: &PropItem, outer: &str, acts: &mut Vec<Act>) {
+    /// Whether the values of the resource in `item` are shown under its row.
+    fn inline_open(&self, ui: &egui::Ui, item: &PropItem) -> bool {
+        item.t == RESOURCE && !item.res.is_empty() && ui.data(|d| d.get_temp::<bool>(self.inline_flag(&item.n))).unwrap_or(false)
+    }
+
+    fn inline_values(&self, ui: &mut egui::Ui, item: &PropItem, page: &mut Page) {
         let key = self.inline_key(&item.n);
-        let mut deeper = self.sub.clone();
-        deeper.push(item.n.clone());
         let Some(found) = self.xf.x.inline.get(&key) else {
             ui.label(RichText::new("Loading…").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
             let asked = egui::Id::unique(("inline_asked", &key));
             let now = ui.input(|i| i.time);
             if ui.data(|d| d.get_temp::<f64>(asked)).is_none_or(|at| now - at > 1.0) {
                 ui.data_mut(|d| d.insert_temp(asked, now));
-                acts.push(Act::Call("props", json!([self.sel.clone(), deeper]), Rk::Inline(key)));
+                let mut deeper = self.sub.clone();
+                deeper.push(item.n.clone());
+                page.acts.push(Act::Call("props", json!([self.sel.clone(), deeper]), Rk::Inline(key)));
             }
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
             return;
         };
-        let left = ui.cursor().left();
-        let top = ui.cursor().top();
-        let edge: f32 = ui.clip_rect().right() - 6.0;
-        let panel = ui.clip_rect();
-        let label_width: f32 = ((panel.left() + panel.width() * 0.44) - (left + 12.0)).clamp(60.0, 400.0);
-        let mut rows: Vec<(usize, &PropItem, String)> = vec![];
-        let mut current = String::new();
-        for (index, value) in found.iter().enumerate() {
-            if !value.cat.is_empty() {
-                current = if value.cat == "Resource" { "Resource".to_string() } else { String::new() };
-            } else if !value.group.is_empty() {
-                current = value.group.clone();
-            } else if value.n.is_empty() && value.t == 0 {
-                current.clear();
-            } else if value.n != "script" && meaningful(&value.n) && value.t != 0 {
-                rows.push((index, value, current.clone()));
+        let parts = sections::sections(found, &item.res, &Shown::default());
+        let rows = ui.indent(("inline_values", &key), |ui| {
+            if parts.is_empty() {
+                ui.label(RichText::new("Nothing to set here").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
             }
-        }
-        {
-            let (band, _) = ui.allocate_exact_size(vec2((edge - left).max(40.0), 22.0), egui::Sense::hover());
-            let band = egui::Rect::from_min_max(egui::pos2(left + 12.0, band.top()), egui::pos2(edge, band.bottom()));
-            ui.painter().rect_filled(band, 2.0, theme::DOCK);
-            let class = if item.res.is_empty() { "Resource" } else { item.res.as_str() };
-            ui.painter().text(
-                band.center(),
-                egui::Align2::CENTER_CENTER,
-                class,
-                egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
-                theme::TEXT_SECONDARY,
-            );
-        }
-        if rows.is_empty() {
-            ui.label(RichText::new("Nothing to set here").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
-        }
-        let outer_prefix: Option<String> = ui.data_mut(|d| d.remove_temp::<String>(egui::Id::unique("insp_prefix")));
-        let mut shown_group = String::new();
-        let mut group_open = true;
-        for (index, value, group) in rows {
-            if group != shown_group {
-                shown_group = group.clone();
-                ui.data_mut(|d| d.remove::<String>(egui::Id::unique("insp_prefix")));
-                group_open = group.is_empty() || {
-                    let gid = egui::Id::unique(("inline_group", &key, &group));
-                    let open = ui
-                        .scope_builder(
-                            egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(
-                                egui::pos2(left + 12.0, ui.cursor().top()),
-                                egui::pos2(edge, ui.cursor().top() + 26.0),
-                            )),
-                            |ui| super::inspector_pages::group_head(ui, gid, &group, false),
-                        )
-                        .inner;
-                    if open {
-                        let prefix = format!("{}_", group.to_lowercase().replace(' ', "_"));
-                        let prefix = if prefix.len() > 1 { prefix } else { String::new() };
-                        ui.data_mut(|d| d.insert_temp(egui::Id::unique("insp_prefix"), prefix));
-                    }
-                    open
-                };
-            }
-            if !group_open {
-                continue;
-            }
-            ui.push_id((&key, index), |ui| {
-                theme::row(ui, |ui| {
-                    ui.add_space(12.0);
-                    let (cell, _) = ui.allocate_exact_size(vec2(label_width, theme::ROW_H), egui::Sense::hover());
-                    ui.scope_builder(
-                        egui::UiBuilder::new().max_rect(cell).layout(egui::Layout::left_to_right(egui::Align::Center)),
-                        |ui| {
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(shown_name(ui, &value.n)).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY),
-                                )
-                                .truncate(),
-                            );
-                        },
-                    );
-                    let value_width = (edge - ui.cursor().left()).max(40.0);
-                    let salt = format!("{outer} inline {key} {index}");
-                    let mut no_classes = None;
-                    let project = self.project().unwrap_or_default();
-                    let pick = super::panels::Pk { files: &self.files, proj: &project, tree: None, sel: &self.sel };
-                    let out = ui
-                        .allocate_ui_with_layout(vec2(value_width, theme::ROW_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                            ui.set_max_width(value_width);
-                            prop_edit(ui, value, &salt, &self.resclasses, &mut no_classes, &pick)
-                        })
-                        .inner;
-                    match out {
-                        Out::Set(text) => acts.push(Act::SetInline(item.n.clone(), value.n.clone(), text)),
-                        Out::Clear => acts.push(Act::SetInline(item.n.clone(), value.n.clone(), String::new())),
-                        _ => {}
-                    }
+            for (part, group) in parts.iter().flat_map(|part| part.groups.iter().map(move |group| (part, group))) {
+                let quiet = part.purpose == sections::Purpose::Advanced;
+                let title = if group.name.is_empty() && quiet { part.title.as_str() } else { group.name.as_str() };
+                if title.is_empty() {
+                    group.rows.iter().for_each(|row| self.inline_row(ui, item, row, &key, page));
+                    continue;
+                }
+                self.fold(ui, &format!("inline {key} {title}"), title, false).plain().show(ui, |ui| {
+                    group.rows.iter().for_each(|row| self.inline_row(ui, item, row, &key, page));
                 });
-            });
-        }
-        ui.data_mut(|d| match outer_prefix {
-            Some(prefix) => {
-                d.insert_temp(egui::Id::unique("insp_prefix"), prefix);
-            }
-            None => {
-                d.remove::<String>(egui::Id::unique("insp_prefix"));
             }
         });
-        let bottom = ui.cursor().top();
-        ui.painter().line_segment(
-            [egui::pos2(left + 4.0, top + 2.0), egui::pos2(left + 4.0, bottom - 2.0)],
-            egui::Stroke::new(1.0, theme::SEPARATOR),
-        );
+        rows.response.on_hover_cursor(egui::CursorIcon::Default);
+    }
+
+    /// One value of the resource `slot` holds.
+    fn inline_row(&self, ui: &mut egui::Ui, slot: &PropItem, row: &Row, key: &str, page: &mut Page) {
+        let value = row.item;
+        let salt = format!("{} inline {key}", page.salt);
+        let below = stands_below(value);
+        let mut no_classes = None;
+        let mut out = Out::None;
+        let mut edit = |ui: &mut egui::Ui| prop_edit(ui, value, &salt, &self.resclasses, &mut no_classes, page.pick);
+        kit::PropRow::new(&row.label).unit(&name_unit(value)).help(&value.n).changed(value.r).show(ui, |ui| {
+            if !below {
+                out = edit(ui);
+            }
+        });
+        if below {
+            out = edit(ui);
+        }
+        match out {
+            Out::Set(text) => page.acts.push(Act::SetInline(slot.n.clone(), value.n.clone(), text)),
+            Out::Clear => page.acts.push(Act::SetInline(slot.n.clone(), value.n.clone(), String::new())),
+            _ => {}
+        }
     }
 }

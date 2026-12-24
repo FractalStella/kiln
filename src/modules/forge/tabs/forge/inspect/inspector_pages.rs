@@ -1,70 +1,43 @@
+//! The Properties panel: a header, the row that finds a property, and the sections of inspect/sections.rs.
 use super::kind_glyphs;
-use super::kinds::{self, Glyph};
+use super::kinds;
 use super::panels::Pk;
+use super::sections::{self, MORE, Purpose, Section, Shown};
 use super::*;
-use eframe::egui::{Color32, FontId, RichText, Sense, Stroke, vec2};
+use crate::theme::size;
+use eframe::egui::{RichText, collapsing_header::CollapsingState, vec2};
 
-const EVERYDAY: [&str; 12] =
-    ["position", "rotation", "rotation_degrees", "scale", "size", "visible", "modulate", "z_index", "flip_h", "zoom", "text", "color"];
+/// The air at the sides of the rows, inside the rail and the scroll bar.
+const PAGE_MARGIN: egui::Margin = egui::Margin { left: size::GAP_S as i8, right: size::GAP_M as i8, top: 0, bottom: size::GAP_L as i8 };
+
+/// How many selected nodes Back remembers.
+const HISTORY_MOST: usize = 60;
 
 #[derive(Default)]
 pub struct Pages {
-    pub page: String,
-    node: String,
     pins: Option<Vec<String>>,
+    /// Only the properties that differ from their default.
+    pub changed_only: bool,
+    /// Every section opened or closed at once, for the node it was asked for. The number tells one ask from the next.
+    pub all: (u64, bool, String),
+    /// The node whose Script section is to be opened and brought into view, once it is the selected one.
+    pub to_script: Option<String>,
+    pub link: super::links::LinkForm,
+    pub new_group: String,
 }
 
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub(super) enum Which {
-    Main,
-    Class(usize),
-    Script,
-}
-
-pub(super) struct Stop {
-    pub which: Which,
-    pub key: String,
-    pub glyph: Glyph,
-    pub colour: Color32,
-}
-
-pub(super) type Section<'a> = (String, String, Vec<(String, Vec<&'a PropItem>)>);
-
-pub(super) fn stops(sections: &[Section]) -> Vec<Stop> {
-    let mut out = vec![Stop { which: Which::Main, key: "main".into(), glyph: Glyph::Scene, colour: theme::TEXT }];
-    for (index, section) in sections.iter().enumerate() {
-        if section.2.iter().all(|g| g.1.is_empty()) {
-            continue;
-        }
-        out.push(Stop {
-            which: Which::Class(index),
-            key: section.1.clone(),
-            glyph: match section.1.as_str() {
-                "Node2D" | "Node3D" => Glyph::Marker,
-                "Node" => Glyph::Generic,
-                "CanvasItem" | "VisualInstance3D" | "GeometryInstance3D" => Glyph::Sprite,
-                other => kinds::glyph_of(other),
-            },
-            colour: kinds::thing_of(&section.1).colour(),
-        });
+impl Pages {
+    pub fn pinned(&self, name: &str) -> bool {
+        self.pins.as_ref().is_some_and(|pins| pins.iter().any(|pin| pin == name))
     }
-    out.push(Stop { which: Which::Script, key: "script".into(), glyph: Glyph::Script, colour: theme::Thing::Script.colour() });
-    out
 }
 
-pub(super) fn main_rows<'a>(sections: &[Section<'a>], pins: &[String]) -> (Vec<&'a PropItem>, Vec<&'a PropItem>, Vec<&'a PropItem>) {
-    let all: Vec<&'a PropItem> = sections.iter().flat_map(|s| s.2.iter().flat_map(|g| g.1.iter().copied())).collect();
-    let changed: Vec<&PropItem> = all.iter().copied().filter(|p| p.listed()).collect();
-    let pinned: Vec<&PropItem> = pins.iter().filter_map(|n| all.iter().copied().find(|p| &p.n == n && !p.listed())).collect();
-    let everyday: Vec<&PropItem> =
-        EVERYDAY.iter().filter_map(|n| all.iter().copied().find(|p| p.n == *n && !p.listed() && !pins.contains(&p.n))).collect();
-    (changed, pinned, everyday)
-}
-
-/// One salt for the whole General page: a row keeps its edit id when it moves between You changed, Pinned and Common,
-/// so a field being typed into or dragged keeps its focus (QA-0113 gave the class copy its own salt).
-pub(super) fn main_salt(salt: &str) -> String {
-    format!("{salt} main")
+/// What every row needs to draw itself.
+pub(super) struct Page<'a, 'p> {
+    pub salt: &'a str,
+    pub want: &'a mut Option<String>,
+    pub pick: &'a Pk<'p>,
+    pub acts: &'a mut Vec<Act>,
 }
 
 /// True while the user is in the middle of an edit: a press that started in `area`, any drag, a field inside `area` with the keyboard,
@@ -76,8 +49,8 @@ pub(super) fn editing(ctx: &egui::Context, area: egui::Rect) -> bool {
 }
 
 /// The inspector's layout rule: while an edit runs (`held` is the rows shown when it began) no row appears, leaves or
-/// moves, so nothing shifts under the cursor or leaves You changed mid-edit. Values and each row's changed mark and
-/// revert button stay live (their slot is always reserved). Rows the host added or dropped wait for the edit to end.
+/// moves, so nothing shifts under the cursor. Values, changed marks and their reset arrows stay live. Rows the host added
+/// or dropped wait for the edit to end.
 pub(super) fn hold_rows(fresh: &[PropItem], held: Option<&[PropItem]>) -> Vec<PropItem> {
     let Some(old) = held else { return fresh.to_vec() };
     let now: HashMap<(&str, &str, &str), &PropItem> = fresh.iter().map(|p| ((p.n.as_str(), p.cat.as_str(), p.group.as_str()), p)).collect();
@@ -87,16 +60,6 @@ pub(super) fn hold_rows(fresh: &[PropItem], held: Option<&[PropItem]>) -> Vec<Pr
             None => o.clone(),
         })
         .collect()
-}
-
-/// A group opened because something in it was changed stays open for this node, so setting the last changed
-/// field back to its default does not fold the group under the cursor.
-fn auto_open(ui: &egui::Ui, id: egui::Id, salt: &str, changed: bool) -> bool {
-    let seen = id.with(("auto_open", salt));
-    if changed {
-        ui.data_mut(|d| d.insert_temp(seen, true));
-    }
-    changed || ui.data(|d| d.get_temp::<bool>(seen)).unwrap_or(false)
 }
 
 fn pins_file() -> Option<PathBuf> {
@@ -130,106 +93,262 @@ impl Engine {
         self.xf.x.insp.pins = Some(pins);
     }
 
-    pub(super) fn page_state(&mut self, stops: &[Stop]) -> String {
-        if self.xf.x.insp.node != self.sel {
-            self.xf.x.insp.node = self.sel.clone();
+    /// The selected node's properties, its links or its groups.
+    pub(super) fn traits_body(&mut self, ui: &mut egui::Ui, page: NodePage, acts: &mut Vec<Act>) {
+        self.remember_selection();
+        if self.sel.is_empty() || self.scene.is_none() {
+            crate::theme::empty_note(ui, "select", "Nothing selected", "Click a node in the view or in the Scene panel.");
+            return;
         }
-        if !stops.iter().any(|s| s.key == self.xf.x.insp.page) {
-            self.xf.x.insp.page = "main".into();
+        let whole = ui.available_rect_before_wrap();
+        let (rail, rest) = whole.split_left_right_at_x(whole.left() + super::family_rail::WIDTH + size::GAP_S);
+        let with_rail = page == NodePage::Properties && !self.sel.starts_with("@res:");
+        if with_rail {
+            let mut side = ui.new_child(egui::UiBuilder::new().id_salt("insp_rail").max_rect(rail));
+            self.family_rail(&mut side, acts);
         }
-        self.xf.x.insp.page.clone()
+        let room = if with_rail { rest } else { whole };
+        ui.scope_builder(egui::UiBuilder::new().id_salt("insp_page").max_rect(room), |ui| {
+            self.inspector_bar(ui, acts);
+            match page {
+                NodePage::Properties => self.properties_page(ui, acts),
+                NodePage::Links => self.links_page(ui, acts),
+                NodePage::Groups => self.groups_page(ui, acts),
+            }
+        });
     }
 
-    fn rows(&self, ui: &mut egui::Ui, items: &[&PropItem], salt: &str, want: &mut Option<String>, pk: &Pk, acts: &mut Vec<Act>) {
-        for item in items {
-            self.trait_row(ui, item, salt, want, pk, acts);
+    fn properties_page(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        if !self.sub.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                if theme::icon_text_button(ui, "left", "The node", false, "Back to the node").clicked() {
+                    acts.push(Act::PopSub(0));
+                }
+                for (i, s) in self.sub.iter().enumerate() {
+                    ui.label("›");
+                    if crate::theme::kit::link(ui, s).clicked() {
+                        acts.push(Act::PopSub(i + 1));
+                    }
+                }
+            });
+        }
+        if self.xf.multi.len() > 1 {
+            let count = crate::util::text::pl(format!("{} node(s) selected: edits apply to all", self.xf.multi.len()));
+            ui.label(RichText::new(count).color(theme::ACCENT));
+        }
+        ui.horizontal(|ui| {
+            let field = (ui.available_width() - size::ICON_BUTTON - ui.spacing().item_spacing.x).max(0.0);
+            ui.add(crate::theme::kit::TextEdit::search(&mut self.prop_filter, "Find a property").desired_width(field));
+            theme::icon_toggle(ui, &mut self.xf.x.insp.changed_only, "filter", "Only what you changed");
+        });
+        let find = self.prop_filter.trim().to_lowercase();
+        let salt = format!("{}|{:?}", self.sel, self.sub);
+        let project = self.project().unwrap_or_default();
+        let sel = self.sel.clone();
+        let pins = self.inspector_pins();
+        let to_script = self.xf.x.insp.to_script.as_ref() == Some(&sel);
+        if to_script {
+            self.xf.x.insp.to_script = None;
+        }
+        let hold_id = egui::Id::unique("insp_held_rows");
+        let key = (self.sel.clone(), self.sub.clone());
+        let held: Option<Vec<PropItem>> = editing(ui.ctx(), ui.clip_rect())
+            .then(|| ui.data(|d| d.get_temp::<((String, Vec<String>), Vec<PropItem>)>(hold_id)))
+            .flatten()
+            .filter(|(k, _)| *k == key)
+            .map(|(_, rows)| rows);
+        let props = hold_rows(&self.props, held.as_deref());
+        ui.data_mut(|d| d.insert_temp(hold_id, (key, props.clone())));
+        let elsewhere = self.shown_elsewhere();
+        let shown = Shown { find: &find, changed_only: self.xf.x.insp.changed_only, pins: &pins, elsewhere: &elsewhere };
+        let sections = sections::sections(&props, &self.props_cls, &shown);
+        let pick = Pk { files: &self.files, proj: &project, tree: self.scene.as_ref().map(|s| &s.tree), sel: &sel };
+        let mut want: Option<String> = None;
+        let mut page = Page { salt: &salt, want: &mut want, pick: &pick, acts };
+        egui::ScrollArea::vertical().id_salt("eng_props").auto_shrink([false, false]).show(ui, |ui| {
+            egui::Frame::NONE.inner_margin(PAGE_MARGIN).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                if shown.filters() {
+                    self.found_sections(ui, &sections, &mut page);
+                } else {
+                    self.all_sections(ui, &sections, to_script, &mut page);
+                }
+            });
+        });
+        if let Some(name) = ui.data_mut(|d| d.remove_temp::<String>(pin_ask())) {
+            self.toggle_pin(&name);
+        }
+        if let Some(base) = want.filter(|base| !self.resclasses.contains_key(base)) {
+            acts.push(Act::Call("resclasses", json!([base.clone()]), Rk::ResClasses(base)));
         }
     }
 
-    fn class_page(
-        &self,
-        ui: &mut egui::Ui,
-        section: &Section,
-        salt: &str,
-        want: &mut Option<String>,
-        pk: &Pk,
-        acts: &mut Vec<Act>,
-        filtering: bool,
-    ) {
-        for (name, rows) in &section.2 {
-            if rows.is_empty() {
+    /// Properties the header and the cards show: they are left out of the rows.
+    fn shown_elsewhere(&self) -> Vec<&'static str> {
+        let mut out = vec![];
+        if self.header_shows_visible() {
+            out.push("visible");
+        }
+        if self.card_shows_texture() {
+            out.push("texture");
+        }
+        if kinds::is_a(&self.props_cls, "Control") {
+            out.push("anchors_preset");
+        }
+        out
+    }
+
+    /// The rows a search or "Only what you changed" leaves, every section open.
+    fn found_sections(&self, ui: &mut egui::Ui, sections: &[Section], page: &mut Page) {
+        if sections.is_empty() {
+            let why = if self.prop_filter.trim().is_empty() { "You changed nothing here" } else { "No property has that name" };
+            ui.add_space(size::GAP_L);
+            ui.label(RichText::new(why).color(theme::TEXT_MUTED));
+        }
+        for section in sections {
+            theme::section(ui, &section.title);
+            for group in &section.groups {
+                for row in &group.rows {
+                    self.trait_row(ui, row, page);
+                }
+            }
+        }
+    }
+
+    fn all_sections(&self, ui: &mut egui::Ui, sections: &[Section], to_script: bool, page: &mut Page) {
+        let mut cards = false;
+        for section in sections.iter().filter(|s| s.purpose != Purpose::Script && s.purpose != Purpose::Advanced) {
+            // The cards of a kind (its material, its tools) stand right after its own section.
+            if section.purpose > Purpose::Own && !cards {
+                cards = true;
+                self.special_cards(ui, page.acts);
+            }
+            self.section(ui, section, page);
+        }
+        if !cards {
+            self.special_cards(ui, page.acts);
+        }
+        let own = |purpose: Purpose| sections.iter().find(|s| s.purpose == purpose);
+        self.script_section(ui, own(Purpose::Script), to_script, page);
+        if let Some(section) = own(Purpose::Advanced) {
+            self.section(ui, section, page);
+        }
+    }
+
+    fn section(&self, ui: &mut egui::Ui, section: &Section, page: &mut Page) {
+        let purpose = section.purpose;
+        let fold = self.fold(ui, &format!("section {purpose:?}"), &section.title, purpose.open());
+        let class = self.props_cls.clone();
+        let fold = match purpose {
+            Purpose::Own => {
+                fold.icon_with(move |p, at| kind_glyphs::paint(p, at, kinds::glyph_of(&class), kinds::thing_of(&class).colour()))
+            }
+            _ => fold.icon(purpose.icon(), theme::TOOL),
+        };
+        let shown = fold.show(ui, |ui| {
+            match purpose {
+                Purpose::Own if self.card_shows_texture() => self.sprite_card(ui, page.acts),
+                Purpose::Layout => self.layout_card(ui, page.acts),
+                _ => {}
+            }
+            self.groups_of(ui, section, page);
+            if purpose == Purpose::Advanced && self.sub.is_empty() {
+                self.metadata_form(ui, page.salt, page.acts);
+            }
+        });
+        if shown.body_returned.is_none() {
+            changed_count(ui, &shown.header_response, section.changed());
+        }
+    }
+
+    /// The node's script and the values it gives, in one place.
+    fn script_section(&self, ui: &mut egui::Ui, section: Option<&Section>, bring: bool, page: &mut Page) {
+        if section.is_none() && !self.has_script_slot() {
+            return;
+        }
+        let fold = self.fold(ui, "section Script", "Script", true).icon(Purpose::Script.icon(), theme::Thing::Script.colour());
+        let shown = fold.unfold(bring).show(ui, |ui| {
+            self.script_rows(ui, page.acts);
+            if let Some(section) = section {
+                self.groups_of(ui, section, page);
+            }
+        });
+        if bring {
+            shown.header_response.scroll_to_me(Some(egui::Align::TOP));
+        }
+        if let Some(section) = section.filter(|_| shown.body_returned.is_none()) {
+            changed_count(ui, &shown.header_response, section.changed());
+        }
+    }
+
+    fn groups_of(&self, ui: &mut egui::Ui, section: &Section, page: &mut Page) {
+        for group in &section.groups {
+            if group.name.is_empty() {
+                for row in &group.rows {
+                    self.trait_row(ui, row, page);
+                }
                 continue;
             }
-            let id = egui::Id::unique(("prop_group", &section.1, name));
-            if name.is_empty() {
-                self.subgrouped(ui, id, rows, salt, want, pk, acts, filtering);
-            } else {
-                let changed = auto_open(ui, id, salt, rows.iter().any(|r| r.listed()));
-                if group_head(ui, id, name, changed) || filtering {
-                    let names: Vec<&str> = rows.iter().map(|r| r.n.as_str()).collect();
-                    let told = self
-                        .props
-                        .iter()
-                        .find(|p| !p.group.is_empty() && super::traits_card::friendly(&p.group) == *name)
-                        .map(|p| p.hs.clone());
-                    let prefix = told.unwrap_or_else(|| super::traits_card::group_prefix(name, &names));
-                    ui.data_mut(|d| d.insert_temp(egui::Id::unique("insp_prefix"), prefix));
-                    ui.indent(id, |ui| self.subgrouped(ui, id, rows, salt, want, pk, acts, filtering));
-                    ui.data_mut(|d| d.remove::<String>(egui::Id::unique("insp_prefix")));
+            // A section with nothing but its rare rows shows them without one more click.
+            let open = group.name == MORE && section.groups.len() == 1;
+            let shown = self.fold(ui, &format!("group {:?} {}", section.purpose, group.name), &group.name, open).plain().show(ui, |ui| {
+                for row in &group.rows {
+                    self.trait_row(ui, row, page);
                 }
+            });
+            if shown.body_returned.is_none() {
+                changed_count(ui, &shown.header_response, group.changed());
             }
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn subgrouped(
-        &self,
-        ui: &mut egui::Ui,
-        id: egui::Id,
-        rows: &[&PropItem],
-        salt: &str,
-        want: &mut Option<String>,
-        pk: &Pk,
-        acts: &mut Vec<Act>,
-        filtering: bool,
-    ) {
-        let mut subgroups: Vec<(String, Vec<&PropItem>)> = vec![];
-        for row in rows {
-            let sub = row
-                .n
-                .rsplit_once('/')
-                .map(|(head, _)| head.strip_prefix("theme_override_").unwrap_or(head).replace('_', " "))
-                .unwrap_or_default();
-            match subgroups.last_mut() {
-                Some(last) if last.0 == sub => last.1.push(row),
-                _ => subgroups.push((sub, vec![row])),
-            }
+    /// A fold of the inspector: open or closed as the user left it on any node, or as Expand all last asked for this one.
+    pub(super) fn fold<'t>(&self, ui: &mut egui::Ui, salt: &str, title: &'t str, open: bool) -> crate::theme::kit::Fold<'t> {
+        let (ask, all, node) = &self.xf.x.insp.all;
+        let id = ui.make_persistent_id(egui::IdSalt::new(salt));
+        let seen = id.with("all_seen");
+        if *ask > 0 && *node == self.sel && ui.data(|d| d.get_temp::<u64>(seen)) != Some(*ask) {
+            ui.data_mut(|d| d.insert_temp(seen, *ask));
+            let mut state = CollapsingState::load_with_default_open(ui.ctx(), id, open);
+            state.set_open(*all);
+            state.store(ui.ctx());
         }
-        for (sub, list) in subgroups {
-            if sub.is_empty() {
-                self.rows(ui, &list, salt, want, pk, acts);
-            } else {
-                let title = {
-                    let mut c = sub.chars();
-                    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
-                };
-                let sid = id.with(&sub);
-                let changed = auto_open(ui, sid, salt, list.iter().any(|r| r.listed()));
-                if group_head(ui, sid, &title, changed) || filtering {
-                    ui.indent(sid, |ui| self.rows(ui, &list, salt, want, pk, acts));
-                }
-            }
+        crate::theme::kit::Fold::new(title).id_salt(salt).default_open(open)
+    }
+
+    /// Opens or closes every section of the selected node.
+    pub(super) fn fold_all(&mut self, open: bool) {
+        let ask = self.xf.x.insp.all.0 + 1;
+        self.xf.x.insp.all = (ask, open, self.sel.clone());
+    }
+
+    fn remember_selection(&mut self) {
+        let current: String = self.sel.clone();
+        let x = &mut self.xf.x;
+        if current.is_empty() || x.sel_hist.get(x.sel_pos) == Some(&current) {
+            return;
         }
+        if x.sel_nav {
+            x.sel_nav = false;
+            return;
+        }
+        if !x.sel_hist.is_empty() {
+            x.sel_hist.truncate(x.sel_pos + 1);
+        }
+        x.sel_hist.push(current);
+        if x.sel_hist.len() > HISTORY_MOST {
+            x.sel_hist.remove(0);
+        }
+        x.sel_pos = x.sel_hist.len() - 1;
     }
 
     fn metadata_form(&self, ui: &mut egui::Ui, salt: &str, acts: &mut Vec<Act>) {
-        ui.add_space(10.0);
         let id: egui::Id = egui::Id::unique(("add_metadata", salt));
         let mut buffer: (String, String) = ui.data_mut(|data| data.get_temp(id)).unwrap_or_default();
         let shown_id = id.with("shown");
         let shown: bool = ui.data(|d| d.get_temp(shown_id)).unwrap_or(false);
         if !shown {
-            if ui.add_sized([ui.available_width(), theme::size::CONTROL], crate::theme::kit::Button::new("+ Add Metadata")).clicked() {
+            if theme::quiet_button(ui, "Add extra data", "A named value kept on this node, for scripts to read").clicked() {
                 ui.data_mut(|d| d.insert_temp(shown_id, true));
             }
             return;
@@ -256,142 +375,21 @@ impl Engine {
         });
         ui.data_mut(|data| data.insert_temp(id, buffer));
     }
-
-    pub(super) fn inspector_pages(
-        &self,
-        ui: &mut egui::Ui,
-        sections: &[Section],
-        stops: &[Stop],
-        page: &str,
-        pins: &[String],
-        filtering: bool,
-        salt: &str,
-        want: &mut Option<String>,
-        pk: &Pk,
-        acts: &mut Vec<Act>,
-    ) -> Option<String> {
-        let go: Option<String> = None;
-        let _ = page;
-        let full = ui.available_rect_before_wrap();
-        ui.painter().hline(full.x_range(), full.top() + 0.5, Stroke::new(1.0, theme::SEPARATOR));
-        let rest = full;
-        ui.allocate_rect(full, Sense::hover());
-        ui.scope_builder(egui::UiBuilder::new().max_rect(rest).id_salt("insp_page"), |ui| {
-            egui::ScrollArea::vertical().id_salt(("eng_props", "all")).auto_shrink([false, false]).show(ui, |ui| {
-                egui::Frame::NONE.inner_margin(egui::Margin { left: 4, right: 6, top: 0, bottom: 12 }).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    if filtering {
-                        let mut any = false;
-                        for (index, section) in sections.iter().enumerate() {
-                            if section.2.iter().all(|g| g.1.is_empty()) {
-                                continue;
-                            }
-                            any = true;
-                            let stop = stops.iter().find(|s| s.which == Which::Class(index));
-                            let title = if section.1.is_empty() { "Other" } else { section.1.as_str() };
-                            let _ = class_band(
-                                ui,
-                                egui::Id::unique(("band_filter", salt, title)),
-                                title,
-                                stop.map_or(Glyph::Generic, |s| s.glyph),
-                                stop.map_or(theme::TEXT_SECONDARY, |s| s.colour),
-                            );
-                            self.class_page(ui, section, salt, want, pk, acts, true);
-                        }
-                        if !any {
-                            ui.add_space(10.0);
-                            ui.label(RichText::new("No property has that name").color(theme::TEXT_MUTED));
-                        }
-                        return;
-                    }
-                    for stop in stops {
-                        match stop.which {
-                            Which::Main => {
-                                if !class_band(ui, egui::Id::unique(("band", salt, "main")), "General", stop.glyph, theme::ACCENT) {
-                                    continue;
-                                }
-                                self.special_cards(ui, acts);
-                                let (changed, pinned, everyday) = main_rows(sections, pins);
-                                let main = main_salt(salt);
-                                for (title, list, open) in
-                                    [("You changed", changed, true), ("Pinned", pinned, true), ("Common", everyday, true)]
-                                {
-                                    if list.is_empty() {
-                                        continue;
-                                    }
-                                    let id = egui::Id::unique(("main_group", title));
-                                    if group_head(ui, id, title, open) {
-                                        ui.indent(id, |ui| self.rows(ui, &list, &main, want, pk, acts));
-                                    }
-                                }
-                                ui.add_space(8.0);
-                                self.script_card(ui, acts);
-                            }
-                            Which::Class(i) => {
-                                if !class_band(
-                                    ui,
-                                    egui::Id::unique(("band", salt, &sections[i].1)),
-                                    &sections[i].1,
-                                    stop.glyph,
-                                    stop.colour,
-                                ) {
-                                    continue;
-                                }
-                                if matches!(sections[i].1.as_str(), "Sprite2D" | "Sprite3D" | "TextureRect") && self.card_shows_texture() {
-                                    self.sprite_card(ui, acts);
-                                }
-                                self.class_page(ui, &sections[i], salt, want, pk, acts, false);
-                            }
-                            Which::Script => {
-                                if !class_band(ui, egui::Id::unique(("band", salt, "script")), "Script", stop.glyph, stop.colour) {
-                                    continue;
-                                }
-                                self.script_card(ui, acts);
-                                self.metadata_form(ui, salt, acts);
-                            }
-                        }
-                    }
-                });
-            });
-        });
-        go
-    }
 }
 
-/// The bold header of a class: click it to fold everything under it. True while it is open.
-fn class_band(ui: &mut egui::Ui, id: egui::Id, title: &str, glyph: Glyph, colour: Color32) -> bool {
-    crate::theme::kit::Fold::new(title)
-        .id_salt(id)
-        .default_open(true)
-        .icon_with(|painter, at| kind_glyphs::paint(painter, at, glyph, colour))
-        .head(ui)
+/// Where a row's menu leaves the name of the property to pin or unpin.
+pub(super) fn pin_ask() -> egui::Id {
+    egui::Id::unique("insp_pin_ask")
 }
 
-pub(super) fn group_head(ui: &mut egui::Ui, id: egui::Id, name: &str, open_by_default: bool) -> bool {
-    let open: bool = ui.data(|d| d.get_temp(id)).unwrap_or(open_by_default);
-    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 24.0), Sense::click(), "Group header");
-    let painter = ui.painter();
-    painter.rect_filled(rect, 2.0, if resp.hovered() { theme::HOVER } else { theme::BAR });
-    theme::fold_mark(painter, rect.left_center() + vec2(12.0, 0.0), open, theme::TEXT_MUTED);
-    painter.rect_filled(
-        egui::Rect::from_min_size(rect.left_top(), vec2(2.0, rect.height())),
-        1.0,
-        if open { theme::SELECTED_EDGE } else { theme::CONTROL },
-    );
-    painter.text(
-        rect.left_center() + vec2(22.0, 0.0),
-        egui::Align2::LEFT_CENTER,
-        name,
-        FontId::new(crate::theme::text::BODY, theme::semibold()),
-        theme::TEXT,
-    );
-    if resp.clicked() {
-        ui.data_mut(|d| d.insert_temp(id, !open));
+/// How many values differ from their default inside a closed section, at the end of its heading.
+fn changed_count(ui: &egui::Ui, head: &egui::Response, changed: usize) {
+    if changed == 0 {
+        return;
     }
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, name));
-    let open = if resp.clicked() { !open } else { open };
-    ui.add_space(2.0);
-    open
+    let at = head.rect.right_center() - vec2(size::GAP_S, 0.0);
+    let font = egui::FontId::proportional(crate::theme::text::SMALL);
+    ui.painter().text(at, egui::Align2::RIGHT_CENTER, format!("{changed} changed"), font, theme::TEXT_MUTED);
 }
 
 #[cfg(test)]

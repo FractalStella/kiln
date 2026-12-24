@@ -1,6 +1,5 @@
 use super::kind_glyphs;
 use super::kinds::{self, Glyph};
-use super::traits_card::card;
 use super::*;
 use crate::ui::window;
 use eframe::egui::{Align2, FontId, Rect, RichText, vec2};
@@ -360,86 +359,90 @@ impl Engine {
         )
     }
 
-    pub(super) fn script_card(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        let Some(item) = self.props.iter().find(|entry| entry.n == "script" && entry.cat.is_empty() && entry.group.is_empty()) else {
-            return;
-        };
+    fn script_slot(&self) -> Option<&PropItem> {
+        self.props.iter().find(|entry| entry.n == "script" && entry.cat.is_empty() && entry.group.is_empty())
+    }
+
+    /// Whether what is selected can have a script.
+    pub(super) fn has_script_slot(&self) -> bool {
+        self.script_slot().is_some()
+    }
+
+    /// The node's script file: make, attach, open or detach it.
+    pub(super) fn script_rows(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        let Some(item) = self.script_slot() else { return };
         let project: PathBuf = self.project().unwrap_or_default();
         let (part, class): (String, String) = self.selected_part_attach();
-        card(ui, "Script", Glyph::Script, |ui| {
-            if item.rp.is_empty() {
-                ui.horizontal_wrapped(|ui| {
-                    if theme::primary_button(ui, "", "+ New script", "Create a script and attach it to this node").clicked() {
-                        acts.push(Act::NewScript(Some((part.clone(), class.clone()))));
-                    }
-                    self.attach_menu(ui, acts, &project);
-                });
-                return;
-            }
-            let runtime: PathBuf = project.join(item.rp.trim_start_matches("res://"));
-            let source: PathBuf = source_for(&runtime);
-            let file: String = source.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-            theme::row(ui, |ui| {
-                ui.label(RichText::new(file).strong().color(theme::TEXT));
-                ui.label(RichText::new(language_label(&source)).size(crate::theme::text::SMALL).color(theme::ACCENT));
-            });
-            ui.add(egui::Label::new(RichText::new(item.rp.clone()).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED)).truncate());
+        if item.rp.is_empty() {
             ui.horizontal_wrapped(|ui| {
-                if crate::theme::btn(ui, "Edit script").on_hover_text("Open the script in the editor").clicked() {
-                    acts.push(Act::OpenFile(source.clone()));
+                if theme::primary_button(ui, "", "+ New script", "Create a script and attach it to this node").clicked() {
+                    acts.push(Act::NewScript(Some((part.clone(), class.clone()))));
                 }
                 self.attach_menu(ui, acts, &project);
-                if crate::theme::btn(ui, "Detach").on_hover_text("Remove the script from this node (the file is kept)").clicked() {
-                    acts.push(Act::SetProp("script".into(), String::new()));
-                }
             });
-            let id = egui::Id::unique(("script_variables", &source));
-            let now = std::time::Instant::now();
-            type Cached = (std::time::Instant, std::sync::Arc<Vec<(String, String, u32)>>);
-            let cached: Option<Cached> = ui.data(|d| d.get_temp(id));
-            let variables = match cached {
-                Some((at, list)) if at.elapsed() < std::time::Duration::from_secs(2) => list,
-                _ => {
-                    let list = std::sync::Arc::new(
-                        std::fs::read_to_string(&source).map(|text| script_variables(&source, &text)).unwrap_or_default(),
-                    );
-                    ui.data_mut(|d| d.insert_temp(id, (now, list.clone())));
-                    list
-                }
-            };
-            if !variables.is_empty() {
-                let open_id = id.with("open");
-                let open: bool = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
-                if theme::disclosure(
-                    ui,
-                    open,
-                    RichText::new(format!("Variables in this script ({})", variables.len())).color(theme::TEXT_SECONDARY),
-                )
-                .clicked()
-                {
-                    ui.data_mut(|d| d.insert_temp(open_id, !open));
-                }
-                if open {
-                    ui.indent(id, |ui| {
-                        for (name, kind, line) in variables.iter() {
-                            ui.horizontal(|ui| {
-                                if ui
-                                    .add(crate::theme::kit::Button::new(name.as_str()).small())
-                                    .on_hover_text(format!("Line {}", line + 1))
-                                    .clicked()
-                                {
-                                    acts.push(Act::OpenFile(source.clone()));
-                                }
-                                ui.add(
-                                    egui::Label::new(RichText::new(kind.as_str()).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL))
-                                        .truncate(),
-                                );
-                            });
-                        }
-                    });
-                }
+            return;
+        }
+        let runtime: PathBuf = project.join(item.rp.trim_start_matches("res://"));
+        let source: PathBuf = source_for(&runtime);
+        let file: String = source.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+        theme::row(ui, |ui| {
+            ui.label(RichText::new(file).strong().color(theme::TEXT)).on_hover_text(item.rp.as_str());
+            ui.label(RichText::new(language_label(&source)).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
+        });
+        ui.horizontal_wrapped(|ui| {
+            if crate::theme::btn(ui, "Edit script").on_hover_text("Open the script in the editor").clicked() {
+                acts.push(Act::OpenFile(source.clone()));
+            }
+            self.attach_menu(ui, acts, &project);
+            if crate::theme::btn(ui, "Detach").on_hover_text("Remove the script from this node (the file is kept)").clicked() {
+                acts.push(Act::SetProp("script".into(), String::new()));
             }
         });
+        let id = egui::Id::unique(("script_variables", &source));
+        let now = std::time::Instant::now();
+        type Cached = (std::time::Instant, std::sync::Arc<Vec<(String, String, u32)>>);
+        let cached: Option<Cached> = ui.data(|d| d.get_temp(id));
+        let variables = match cached {
+            Some((at, list)) if at.elapsed() < std::time::Duration::from_secs(2) => list,
+            _ => {
+                let list =
+                    std::sync::Arc::new(std::fs::read_to_string(&source).map(|text| script_variables(&source, &text)).unwrap_or_default());
+                ui.data_mut(|d| d.insert_temp(id, (now, list.clone())));
+                list
+            }
+        };
+        if !variables.is_empty() {
+            let open_id = id.with("open");
+            let open: bool = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
+            if theme::disclosure(
+                ui,
+                open,
+                RichText::new(format!("Variables in this script ({})", variables.len())).color(theme::TEXT_SECONDARY),
+            )
+            .clicked()
+            {
+                ui.data_mut(|d| d.insert_temp(open_id, !open));
+            }
+            if open {
+                ui.indent(id, |ui| {
+                    for (name, kind, line) in variables.iter() {
+                        ui.horizontal(|ui| {
+                            if ui
+                                .add(crate::theme::kit::Button::new(name.as_str()).small())
+                                .on_hover_text(format!("Line {}", line + 1))
+                                .clicked()
+                            {
+                                acts.push(Act::OpenFile(source.clone()));
+                            }
+                            ui.add(
+                                egui::Label::new(RichText::new(kind.as_str()).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL))
+                                    .truncate(),
+                            );
+                        });
+                    }
+                });
+            }
+        }
     }
 
     fn attach_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, project: &Path) {
