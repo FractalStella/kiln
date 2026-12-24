@@ -481,7 +481,7 @@ What people see first. Needs 2.4, 2.5 and 2.8. 6 tasks, 50 findings.
 
 ### 3.1 Top bar and ☰
 
-*Opus · medium · after 2.8* · **Clay**
+*Opus · medium · after 2.8* · **Clay** · **Merged (#351)**
 
 Undo and Redo are in Edit, not File. File name, Search, name and version keep fixed widths, so nothing slides between modules. The ☰ is quieter. One unsaved mark. Tab menu wording.
 
@@ -500,7 +500,7 @@ Looks, Preferences, Storage, Shortcuts and About become pages of one Settings sc
 
 ### 3.3 Settings pages
 
-*Sonnet · medium · after 3.2* · **Clay**
+*Sonnet · medium · after 3.2* · **Clay** · **Merged (#349)**
 
 Look, pattern, storage and size pages on shared rows: no cards inside cards, pattern pictures that show the pattern, size presets that match, no orange for normal facts.
 
