@@ -1,9 +1,9 @@
 // "Add a module": a full page in place of the wall (not a window over it). Hidden modules are shown
-// as cards in their groups; a click puts one back on the wall and goes back to Home, Ctrl+Click adds it and
+// as cards in one list, in the order of their groups; a click puts one back on the wall and goes back to Home, Ctrl+Click adds it and
 // stays so several can be added.
 use super::*;
 
-const CARD_H: f32 = 64.0;
+const CARD_H: f32 = 76.0;
 // The same spacing as the guide and the other full pages, so they line up.
 const GAP: f32 = theme::PAGE_GAP;
 
@@ -36,28 +36,18 @@ impl Home {
                 ui.add_space(GAP);
                 let cols = ((wide / 300.0).floor() as usize).max(1);
                 let cw = (wide - GAP * (cols as f32 - 1.0)) / cols as f32;
-                let mut shown = 0;
+                let here: Vec<&'static suite::Module> = suite::GROUPS.iter().flat_map(|g| addable(missing, g, &f)).collect();
                 let mut added = false;
-                for g in suite::GROUPS {
-                    let here = addable(missing, g, &f);
-                    if here.is_empty() {
-                        continue;
-                    }
-                    shown += here.len();
-                    ui.add_space(GAP * 0.5);
-                    ui.label(egui::RichText::new(g.name).size(theme::text::HEADING).strong().color(g.colour));
-                    ui.add_space(GAP * 0.5);
-                    for row in here.chunks(cols) {
-                        ui.horizontal_top(|ui| {
-                            ui.spacing_mut().item_spacing.x = GAP;
-                            for m in row {
-                                added |= add_card(ui, m, cw, acts);
-                            }
-                        });
-                        ui.add_space(GAP);
-                    }
+                for row in here.chunks(cols) {
+                    ui.horizontal_top(|ui| {
+                        ui.spacing_mut().item_spacing.x = GAP;
+                        for m in row {
+                            added |= add_card(ui, m, cw, acts);
+                        }
+                    });
+                    ui.add_space(GAP);
                 }
-                if shown == 0 {
+                if here.is_empty() {
                     ui.label(egui::RichText::new("No module matches that.").color(theme::TEXT_MUTED));
                 }
                 if added {
@@ -103,7 +93,7 @@ fn add_card(ui: &mut egui::Ui, m: &'static suite::Module, w: f32, acts: &mut Vec
         let text_w = r.right() - x - 70.0;
         theme::text_fit(
             p,
-            pos2(x, r.top() + 22.0),
+            pos2(x, r.top() + 20.0),
             egui::Align2::LEFT_CENTER,
             m.title,
             egui::FontId::new(theme::text::BODY, theme::semibold()),
@@ -111,22 +101,22 @@ fn add_card(ui: &mut egui::Ui, m: &'static suite::Module, w: f32, acts: &mut Vec
             text_w,
             false,
         );
-        theme::text_fit(
-            p,
-            pos2(x, r.top() + 42.0),
-            egui::Align2::LEFT_CENTER,
-            m.blurb,
+        // Two lines of the description, so it is read without hovering (FG-37).
+        let mut about = egui::text::LayoutJob::simple(
+            m.blurb.to_owned(),
             egui::FontId::proportional(theme::text::SMALL),
             theme::TEXT_SECONDARY,
             text_w,
-            false,
         );
+        about.wrap.max_rows = 2;
+        let about = p.layout_job(about);
+        p.galley(pos2(x, r.top() + 34.0), about, theme::TEXT_SECONDARY);
         p.text(
             pos2(r.right() - 14.0, r.center().y),
             egui::Align2::RIGHT_CENTER,
             "+ Add",
             egui::FontId::new(theme::text::BODY, theme::semibold()),
-            if hot { theme::TEXT } else { theme::ACCENT },
+            if hot { theme::TEXT } else { theme::TEXT_SECONDARY },
         );
         if !m.reworked {
             crate::theme::not_reworked_corner(p, r);

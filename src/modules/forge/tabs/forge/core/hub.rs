@@ -1423,7 +1423,11 @@ impl Engine {
                         }
                     }
                 }
+                // The export page saves by itself (FG-44).
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if hs.tab == HTab::Fire {
+                        return;
+                    }
                     crate::theme::enabled_group(ui, hs.dirty || hs.ev_dirty, "There is nothing to save", |ui| {
                         if theme::primary_button(ui, "", "Save changes", "Write the JSON files in the project").clicked() {
                             do_save = true;
@@ -1853,11 +1857,8 @@ impl Engine {
                             self.xf.desk.start(&proj, ctx);
                         }
                     }
-                    if kit_state(&proj, "mods") != "Not installed" {
-                        super::mod_tools::ui(ui, &proj);
-                    }
-                    if embedded {
-                        self.budget_card(ui, &proj);
+                    if let Some(out) = self.xf.desk.web_out.take() {
+                        self.xf.web.out = Some(out);
                     }
                     let presets = crate::modules::git::tabs::projects::core::godot_presets(&proj);
                     let busy = hs.job.is_some();
@@ -1873,336 +1874,354 @@ impl Engine {
                         t.dedup();
                         t
                     };
-                    let fold = ui.scope_id().with("fold_profiles");
-                    let mut profiles_open: bool = ui.data_mut(|d| d.get_temp::<bool>(fold)).unwrap_or(false);
-                    crate::theme::kit::section_card_fold(ui, &mut profiles_open, "Advanced: release profiles", "", "export", |ui| {
-                        theme::row(ui, |ui| {
-                            ui.vertical(|ui| { ui.set_width(170.0); for (i, p) in hs.fire.clone().iter().enumerate() { if crate::theme::kit::selectable_label(ui, hs.fire_sel == i, p["name"].as_str().unwrap_or("profile")).clicked() { hs.fire_sel = i; } } if crate::theme::btn(ui, "+ Profile").clicked() { hs.fire.push(json!({"name": format!("profile{}", hs.fire.len() + 1), "preset": "", "exclude_tags": [], "censor": "none", "languages": ["en"], "tier": ""})); hs.fire_sel = hs.fire.len() - 1; hs.dirty = true; } });
-                            ui.separator();
-                            let sel = hs.fire_sel.min(hs.fire.len().saturating_sub(1));
-                            let mut del = false;
-                            if let Some(p) = hs.fire.get_mut(sel) {
-                                ui.vertical(|ui| {
-                                    let mut ch = false;
-                                    for (k, l) in [("name", "Profile name")] {
+                    let profiles_were = hs.fire.clone();
+                    let advanced = ui.scope_id().with("fold_advanced");
+                    let mut advanced_open: bool = ui.data_mut(|d| d.get_temp::<bool>(advanced)).unwrap_or(false);
+                    crate::theme::kit::section_card_fold(ui, &mut advanced_open, "Advanced", "", "sliders", |ui| {
+                        if kit_state(&proj, "mods") != "Not installed" {
+                            super::mod_tools::ui(ui, &proj);
+                        }
+                        if embedded {
+                            self.budget_card(ui, &proj);
+                        }
+                        let fold = ui.scope_id().with("fold_profiles");
+                        let mut profiles_open: bool = ui.data_mut(|d| d.get_temp::<bool>(fold)).unwrap_or(false);
+                        crate::theme::kit::section_card_fold(ui, &mut profiles_open, "Release profiles", "", "export", |ui| {
+                            theme::row(ui, |ui| {
+                                ui.vertical(|ui| { ui.set_width(170.0); for (i, p) in hs.fire.clone().iter().enumerate() { if crate::theme::kit::selectable_label(ui, hs.fire_sel == i, p["name"].as_str().unwrap_or("profile")).clicked() { hs.fire_sel = i; } } if crate::theme::btn(ui, "+ Profile").clicked() { hs.fire.push(json!({"name": format!("profile{}", hs.fire.len() + 1), "preset": "", "exclude_tags": [], "censor": "none", "languages": ["en"], "tier": ""})); hs.fire_sel = hs.fire.len() - 1; hs.dirty = true; } });
+                                ui.separator();
+                                let sel = hs.fire_sel.min(hs.fire.len().saturating_sub(1));
+                                let mut del = false;
+                                if let Some(p) = hs.fire.get_mut(sel) {
+                                    ui.vertical(|ui| {
+                                        let mut ch = false;
+                                        for (k, l) in [("name", "Profile name")] {
+                                            theme::row(ui, |ui| {
+                                                crate::theme::kit::row_label(ui, l, 170.0);
+                                                let mut s = show_val(&p[k]);
+                                                if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(220.0)).changed() {
+                                                    p[k] = json!(s);
+                                                    ch = true;
+                                                }
+                                            });
+                                        }
                                         theme::row(ui, |ui| {
-                                            crate::theme::kit::row_label(ui, l, 170.0);
-                                            let mut s = show_val(&p[k]);
+                                            crate::theme::kit::row_label(ui, "Export preset", 170.0);
+                                            let cur = show_val(&p["preset"]);
+                                            crate::theme::kit::ComboBox::from_id_salt("fire_preset")
+                                                .selected_text(if cur.is_empty() { "choose".into() } else { cur.clone() })
+                                                .show_ui(ui, |ui| {
+                                                    for pr in &presets {
+                                                        if crate::theme::kit::selectable_label(
+                                                            ui,
+                                                            cur == pr.name,
+                                                            format!("{} ({})", pr.name, pr.platform),
+                                                        )
+                                                        .clicked()
+                                                        {
+                                                            p["preset"] = json!(pr.name);
+                                                            ch = true;
+                                                        }
+                                                    }
+                                                });
+                                        });
+                                        theme::row(ui, |ui| {
+                                            crate::theme::kit::row_label(ui, "Censor mode", 170.0);
+                                            let cur = show_val(&p["censor"]);
+                                            crate::theme::kit::ComboBox::from_id_salt("fire_censor")
+                                                .selected_text(if cur.is_empty() { "none".into() } else { cur.clone() })
+                                                .show_ui(ui, |ui| {
+                                                    for k in ["none", "mosaic", "bars", "blur", "light"] {
+                                                        if crate::theme::kit::selectable_label(ui, cur == k, k).clicked() {
+                                                            p["censor"] = json!(k);
+                                                            ch = true;
+                                                        }
+                                                    }
+                                                });
+                                        });
+                                        theme::row(ui, |ui| {
+                                            crate::theme::kit::row_label(ui, "Languages (comma)", 170.0);
+                                            let mut s = p["languages"]
+                                                .as_array()
+                                                .map(|a| a.iter().filter_map(|t| t.as_str()).collect::<Vec<_>>().join(", "))
+                                                .unwrap_or_default();
                                             if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(220.0)).changed() {
-                                                p[k] = json!(s);
+                                                p["languages"] =
+                                                    json!(s.split(',').map(|x| x.trim()).filter(|x| !x.is_empty()).collect::<Vec<_>>());
                                                 ch = true;
                                             }
                                         });
-                                    }
-                                    theme::row(ui, |ui| {
-                                        crate::theme::kit::row_label(ui, "Export preset", 170.0);
-                                        let cur = show_val(&p["preset"]);
-                                        crate::theme::kit::ComboBox::from_id_salt("fire_preset")
-                                            .selected_text(if cur.is_empty() { "choose".into() } else { cur.clone() })
-                                            .show_ui(ui, |ui| {
-                                                for pr in &presets {
-                                                    if crate::theme::kit::selectable_label(
+                                        for (k, l) in [
+                                            ("version", "Version"),
+                                            ("patch_from", "Patch on top of profile"),
+                                            ("itch", "itch.io target (user/game)"),
+                                            ("steam_app", "Steam app id"),
+                                            ("steam_depot", "Steam depot id"),
+                                        ] {
+                                            theme::row(ui, |ui| {
+                                                crate::theme::kit::row_label(ui, l, 170.0);
+                                                let mut s = show_val(&p[k]);
+                                                if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(220.0)).changed() {
+                                                    p[k] = json!(s);
+                                                    ch = true;
+                                                }
+                                            });
+                                        }
+                                        theme::row(ui, |ui| {
+                                            let mut dbg = p["debug"].as_bool().unwrap_or(false);
+                                            if crate::forge_ui::toggle(
+                                                ui,
+                                                &mut dbg,
+                                                "Debug build",
+                                                "Keeps the debugger and error messages in the build",
+                                            ) {
+                                                p["debug"] = json!(dbg);
+                                                ch = true;
+                                            }
+                                            let cur = p["pack"].as_str().unwrap_or("").to_string();
+                                            crate::theme::kit::ComboBox::from_id_salt("fire_pack")
+                                                .selected_text(match cur.as_str() {
+                                                    "pck" => "PCK only",
+                                                    "zip" => "ZIP only",
+                                                    _ => "Full build",
+                                                })
+                                                .show_ui(ui, |ui| {
+                                                    for (k, l) in [("", "Full build"), ("pck", "PCK only"), ("zip", "ZIP only")] {
+                                                        if crate::theme::kit::selectable_label(ui, cur == k, l).clicked() {
+                                                            p["pack"] = json!(k);
+                                                            ch = true;
+                                                        }
+                                                    }
+                                                });
+                                        });
+                                        theme::row(ui, |ui| {
+                                            let mut z = p["zip"].as_bool().unwrap_or(false);
+                                            if crate::forge_ui::toggle(ui, &mut z, "Zip the build", "") {
+                                                p["zip"] = json!(z);
+                                                ch = true;
+                                            }
+                                            let mut pl = p["per_language"].as_bool().unwrap_or(false);
+                                            if crate::forge_ui::toggle(ui, &mut pl, "One build per language", "") {
+                                                p["per_language"] = json!(pl);
+                                                ch = true;
+                                            }
+                                        });
+                                        ui.label(
+                                            RichText::new("Changelog (goes into CHANGELOG.txt in the build):")
+                                                .color(theme::TEXT_SECONDARY)
+                                                .size(crate::theme::text::BODY),
+                                        );
+                                        {
+                                            let mut s = show_val(&p["notes"]);
+                                            if ui
+                                                .add(crate::theme::kit::TextEdit::multiline(&mut s).desired_rows(3).desired_width(380.0))
+                                                .changed()
+                                            {
+                                                p["notes"] = json!(s);
+                                                ch = true;
+                                            }
+                                        }
+                                        theme::row(ui, |ui| {
+                                            let (v, ok) = super::export::templates_ready();
+                                            ui.label(
+                                                RichText::new(match (&v, ok) {
+                                                    (Some(v), true) => format!("templates {v} ready"),
+                                                    (Some(v), false) => format!("templates for {v} missing"),
+                                                    _ => "export tool not found".into(),
+                                                })
+                                                .color(if ok { theme::TEXT_MUTED } else { crate::theme::WARNING })
+                                                .size(crate::theme::text::BODY),
+                                            );
+                                            let mut pick = None;
+                                            for pack in
+                                                [super::export::Pack::Desktop, super::export::Pack::Web, super::export::Pack::Android]
+                                            {
+                                                let have = v.as_deref().is_some_and(|v| super::export::has_pack(v, pack));
+                                                if v.is_some()
+                                                    && !have
+                                                    && !busy
+                                                    && crate::theme::btn(ui, &format!("Download templates for {}", pack.what())).clicked()
+                                                {
+                                                    pick = Some(pack);
+                                                }
+                                            }
+                                            if let Some(pack) = pick {
+                                                let (tx, rx) = mpsc::channel();
+                                                hs.job = Some(rx);
+                                                hs.log.clear();
+                                                let ctx2 = ctx.clone();
+                                                std::thread::spawn(move || {
+                                                    let _working = crate::modules::working("Building");
+                                                    let log = |l: String| {
+                                                        let _ = tx.send(l);
+                                                        ctx2.request_repaint();
+                                                    };
+                                                    match super::export::install_pack(pack, &log, &|_| {}) {
+                                                        Ok(m) => log(format!("DONE {m}")),
+                                                        Err(e) => log(format!("FAILED {e:#}")),
+                                                    }
+                                                });
+                                            }
+                                        });
+                                        crate::theme::kit::Fold::new("Store art and history").show(ui, |ui| {
+                                            super::store::checks_ui(ui, &proj, "Steam store art (in store/steam)", super::store::STEAM);
+                                            super::store::checks_ui(ui, &proj, "itch.io page art (in store/itch)", super::store::ITCH);
+                                            theme::section(ui, "Build history");
+                                            super::store::history_ui(ui, &proj);
+                                            let app = show_val(&p["steam_app"]);
+                                            if !app.is_empty() {
+                                                theme::row(ui, |ui| {
+                                                    let uid = ui.scope_id().with("steam_user");
+                                                    let mut user: String = ui.data_mut(|d| d.get_temp::<String>(uid)).unwrap_or_default();
+                                                    ui.add(
+                                                        crate::theme::kit::TextEdit::singleline(&mut user)
+                                                            .hint_text("Steam account")
+                                                            .desired_width(140.0),
+                                                    );
+                                                    ui.data_mut(|d| d.insert_temp(uid, user.clone()));
+                                                    if crate::theme::btn_if(ui, !busy, "Upload to Steam")
+                                                        .on_disabled_hover_text("Wait until the current job is done")
+                                                        .clicked()
+                                                    {
+                                                        let (tx, rx) = mpsc::channel();
+                                                        hs.job = Some(rx);
+                                                        hs.log.clear();
+                                                        let (p2, app2, ctx2) = (proj.clone(), app.clone(), ctx.clone());
+                                                        std::thread::spawn(move || {
+                                                            let _working = crate::modules::working("Building");
+                                                            let log = |l: String| {
+                                                                let _ = tx.send(l);
+                                                                ctx2.request_repaint();
+                                                            };
+                                                            match super::store::steam_upload(&p2, &app2, &user, &log) {
+                                                                Ok(m) => log(format!("DONE {m}")),
+                                                                Err(e) => log(format!("FAILED {e}")),
+                                                            }
+                                                        });
+                                                    }
+                                                });
+                                            }
+                                        });
+                                        ui.label(
+                                            RichText::new("Leave out moments with these tags:")
+                                                .color(theme::TEXT_SECONDARY)
+                                                .size(crate::theme::text::BODY),
+                                        );
+                                        ui.horizontal_wrapped(|ui| {
+                                            let mut ex: Vec<String> = p["exclude_tags"]
+                                                .as_array()
+                                                .map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect())
+                                                .unwrap_or_default();
+                                            for t in &tags_all {
+                                                let mut on = ex.contains(t);
+                                                if crate::theme::kit::checkbox(ui, &mut on, t).changed() {
+                                                    if on {
+                                                        ex.push(t.clone());
+                                                    } else {
+                                                        ex.retain(|x| x != t);
+                                                    }
+                                                    p["exclude_tags"] = json!(ex);
+                                                    ch = true;
+                                                }
+                                            }
+                                            if tags_all.is_empty() {
+                                                ui.label(
+                                                    RichText::new("No tags yet: add them in Moments.")
+                                                        .color(theme::TEXT_MUTED)
+                                                        .size(crate::theme::text::SMALL),
+                                                );
+                                            }
+                                        });
+                                        theme::row(ui, |ui| {
+                                            crate::theme::enabled_group(
+                                                ui,
+                                                !busy && !show_val(&p["preset"]).is_empty(),
+                                                "Pick a preset, and wait for any running build",
+                                                |ui| {
+                                                    if theme::primary_button(
                                                         ui,
-                                                        cur == pr.name,
-                                                        format!("{} ({})", pr.name, pr.platform),
+                                                        "",
+                                                        "Build",
+                                                        "Stage a copy of the project for this profile and export it with Godot",
                                                     )
                                                     .clicked()
                                                     {
-                                                        p["preset"] = json!(pr.name);
-                                                        ch = true;
+                                                        fire_idx = Some(sel);
                                                     }
-                                                }
-                                            });
-                                    });
-                                    theme::row(ui, |ui| {
-                                        crate::theme::kit::row_label(ui, "Censor mode", 170.0);
-                                        let cur = show_val(&p["censor"]);
-                                        crate::theme::kit::ComboBox::from_id_salt("fire_censor")
-                                            .selected_text(if cur.is_empty() { "none".into() } else { cur.clone() })
-                                            .show_ui(ui, |ui| {
-                                                for k in ["none", "mosaic", "bars", "blur", "light"] {
-                                                    if crate::theme::kit::selectable_label(ui, cur == k, k).clicked() {
-                                                        p["censor"] = json!(k);
-                                                        ch = true;
-                                                    }
-                                                }
-                                            });
-                                    });
-                                    theme::row(ui, |ui| {
-                                        crate::theme::kit::row_label(ui, "Languages (comma)", 170.0);
-                                        let mut s = p["languages"]
-                                            .as_array()
-                                            .map(|a| a.iter().filter_map(|t| t.as_str()).collect::<Vec<_>>().join(", "))
-                                            .unwrap_or_default();
-                                        if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(220.0)).changed() {
-                                            p["languages"] =
-                                                json!(s.split(',').map(|x| x.trim()).filter(|x| !x.is_empty()).collect::<Vec<_>>());
-                                            ch = true;
-                                        }
-                                    });
-                                    for (k, l) in [
-                                        ("version", "Version"),
-                                        ("patch_from", "Patch on top of profile"),
-                                        ("itch", "itch.io target (user/game)"),
-                                        ("steam_app", "Steam app id"),
-                                        ("steam_depot", "Steam depot id"),
-                                    ] {
-                                        theme::row(ui, |ui| {
-                                            crate::theme::kit::row_label(ui, l, 170.0);
-                                            let mut s = show_val(&p[k]);
-                                            if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(220.0)).changed() {
-                                                p[k] = json!(s);
-                                                ch = true;
+                                                },
+                                            );
+                                            if crate::theme::btn_any(
+                                                ui,
+                                                eframe::egui::RichText::new("Delete profile").color(crate::theme::DANGER),
+                                            )
+                                            .clicked()
+                                            {
+                                                del = true;
                                             }
                                         });
-                                    }
-                                    theme::row(ui, |ui| {
-                                        let mut dbg = p["debug"].as_bool().unwrap_or(false);
-                                        if crate::forge_ui::toggle(
-                                            ui,
-                                            &mut dbg,
-                                            "Debug build",
-                                            "Keeps the debugger and error messages in the build",
-                                        ) {
-                                            p["debug"] = json!(dbg);
-                                            ch = true;
-                                        }
-                                        let cur = p["pack"].as_str().unwrap_or("").to_string();
-                                        crate::theme::kit::ComboBox::from_id_salt("fire_pack")
-                                            .selected_text(match cur.as_str() {
-                                                "pck" => "PCK only",
-                                                "zip" => "ZIP only",
-                                                _ => "Full build",
-                                            })
-                                            .show_ui(ui, |ui| {
-                                                for (k, l) in [("", "Full build"), ("pck", "PCK only"), ("zip", "ZIP only")] {
-                                                    if crate::theme::kit::selectable_label(ui, cur == k, l).clicked() {
-                                                        p["pack"] = json!(k);
-                                                        ch = true;
-                                                    }
-                                                }
-                                            });
-                                    });
-                                    theme::row(ui, |ui| {
-                                        let mut z = p["zip"].as_bool().unwrap_or(false);
-                                        if crate::forge_ui::toggle(ui, &mut z, "Zip the build", "") {
-                                            p["zip"] = json!(z);
-                                            ch = true;
-                                        }
-                                        let mut pl = p["per_language"].as_bool().unwrap_or(false);
-                                        if crate::forge_ui::toggle(ui, &mut pl, "One build per language", "") {
-                                            p["per_language"] = json!(pl);
-                                            ch = true;
+                                        if ch {
+                                            hs.dirty = true;
                                         }
                                     });
-                                    ui.label(
-                                        RichText::new("Changelog (goes into CHANGELOG.txt in the build):")
-                                            .color(theme::TEXT_SECONDARY)
-                                            .size(crate::theme::text::BODY),
-                                    );
-                                    {
-                                        let mut s = show_val(&p["notes"]);
-                                        if ui
-                                            .add(crate::theme::kit::TextEdit::multiline(&mut s).desired_rows(3).desired_width(380.0))
-                                            .changed()
-                                        {
-                                            p["notes"] = json!(s);
-                                            ch = true;
-                                        }
-                                    }
-                                    theme::row(ui, |ui| {
-                                        let (v, ok) = super::export::templates_ready();
-                                        ui.label(
-                                            RichText::new(match (&v, ok) {
-                                                (Some(v), true) => format!("templates {v} ready"),
-                                                (Some(v), false) => format!("templates for {v} missing"),
-                                                _ => "export tool not found".into(),
-                                            })
-                                            .color(if ok { theme::TEXT_MUTED } else { crate::theme::WARNING })
-                                            .size(crate::theme::text::BODY),
-                                        );
-                                        let mut pick = None;
-                                        for pack in [super::export::Pack::Desktop, super::export::Pack::Web, super::export::Pack::Android] {
-                                            let have = v.as_deref().is_some_and(|v| super::export::has_pack(v, pack));
-                                            if v.is_some()
-                                                && !have
-                                                && !busy
-                                                && crate::theme::btn(ui, &format!("Download templates for {}", pack.what())).clicked()
-                                            {
-                                                pick = Some(pack);
-                                            }
-                                        }
-                                        if let Some(pack) = pick {
-                                            let (tx, rx) = mpsc::channel();
-                                            hs.job = Some(rx);
-                                            hs.log.clear();
-                                            let ctx2 = ctx.clone();
-                                            std::thread::spawn(move || {
-                                                let _working = crate::modules::working("Building");
-                                                let log = |l: String| {
-                                                    let _ = tx.send(l);
-                                                    ctx2.request_repaint();
-                                                };
-                                                match super::export::install_pack(pack, &log, &|_| {}) {
-                                                    Ok(m) => log(format!("DONE {m}")),
-                                                    Err(e) => log(format!("FAILED {e:#}")),
-                                                }
-                                            });
-                                        }
-                                    });
-                                    crate::theme::kit::Fold::new("Store art and history").show(ui, |ui| {
-                                        super::store::checks_ui(ui, &proj, "Steam store art (in store/steam)", super::store::STEAM);
-                                        super::store::checks_ui(ui, &proj, "itch.io page art (in store/itch)", super::store::ITCH);
-                                        theme::section(ui, "Build history");
-                                        super::store::history_ui(ui, &proj);
-                                        let app = show_val(&p["steam_app"]);
-                                        if !app.is_empty() {
-                                            theme::row(ui, |ui| {
-                                                let uid = ui.scope_id().with("steam_user");
-                                                let mut user: String = ui.data_mut(|d| d.get_temp::<String>(uid)).unwrap_or_default();
-                                                ui.add(
-                                                    crate::theme::kit::TextEdit::singleline(&mut user)
-                                                        .hint_text("Steam account")
-                                                        .desired_width(140.0),
-                                                );
-                                                ui.data_mut(|d| d.insert_temp(uid, user.clone()));
-                                                if crate::theme::btn_if(ui, !busy, "Upload to Steam")
-                                                    .on_disabled_hover_text("Wait until the current job is done")
-                                                    .clicked()
-                                                {
-                                                    let (tx, rx) = mpsc::channel();
-                                                    hs.job = Some(rx);
-                                                    hs.log.clear();
-                                                    let (p2, app2, ctx2) = (proj.clone(), app.clone(), ctx.clone());
-                                                    std::thread::spawn(move || {
-                                                        let _working = crate::modules::working("Building");
-                                                        let log = |l: String| {
-                                                            let _ = tx.send(l);
-                                                            ctx2.request_repaint();
-                                                        };
-                                                        match super::store::steam_upload(&p2, &app2, &user, &log) {
-                                                            Ok(m) => log(format!("DONE {m}")),
-                                                            Err(e) => log(format!("FAILED {e}")),
-                                                        }
-                                                    });
-                                                }
-                                            });
-                                        }
-                                    });
-                                    ui.label(
-                                        RichText::new("Leave out moments with these tags:")
-                                            .color(theme::TEXT_SECONDARY)
-                                            .size(crate::theme::text::BODY),
-                                    );
-                                    ui.horizontal_wrapped(|ui| {
-                                        let mut ex: Vec<String> = p["exclude_tags"]
-                                            .as_array()
-                                            .map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect())
-                                            .unwrap_or_default();
-                                        for t in &tags_all {
-                                            let mut on = ex.contains(t);
-                                            if crate::theme::kit::checkbox(ui, &mut on, t).changed() {
-                                                if on {
-                                                    ex.push(t.clone());
-                                                } else {
-                                                    ex.retain(|x| x != t);
-                                                }
-                                                p["exclude_tags"] = json!(ex);
-                                                ch = true;
-                                            }
-                                        }
-                                        if tags_all.is_empty() {
-                                            ui.label(
-                                                RichText::new("No tags yet: add them in Moments.")
-                                                    .color(theme::TEXT_MUTED)
-                                                    .size(crate::theme::text::SMALL),
-                                            );
-                                        }
-                                    });
-                                    theme::row(ui, |ui| {
-                                        crate::theme::enabled_group(
-                                            ui,
-                                            !busy && !show_val(&p["preset"]).is_empty(),
-                                            "Pick a preset, and wait for any running build",
-                                            |ui| {
-                                                if theme::primary_button(
-                                                    ui,
-                                                    "",
-                                                    "Build",
-                                                    "Stage a copy of the project for this profile and export it with Godot",
-                                                )
-                                                .clicked()
-                                                {
-                                                    fire_idx = Some(sel);
-                                                }
-                                            },
-                                        );
-                                        if crate::theme::btn_any(
-                                            ui,
-                                            eframe::egui::RichText::new("Delete profile").color(crate::theme::DANGER),
-                                        )
-                                        .clicked()
-                                        {
-                                            del = true;
-                                        }
-                                    });
-                                    if ch {
-                                        hs.dirty = true;
-                                    }
-                                });
-                            }
-                            if hs.fire.is_empty() {
-                                ui.vertical(|ui| {
+                                }
+                                if hs.fire.is_empty() {
+                                    ui.vertical(|ui| {
                             ui.add_space(6.0);
                             ui.label(RichText::new("No build profile yet").size(crate::theme::text::HEADING).color(theme::TEXT));
                             crate::theme::note(ui, crate::theme::Tone::Teal, "Add a profile, give it an export preset, then press Build.");
                             ui.add_space(6.0);
                             if theme::primary_button(ui, "", "Add a profile", "Make the first build profile").clicked() { hs.fire.push(json!({"name": "profile1", "preset": "", "exclude_tags": [], "censor": "none", "languages": ["en"], "tier": ""})); hs.fire_sel = 0; hs.dirty = true; }
                         });
-                            }
-                            if del && sel < hs.fire.len() {
-                                hs.fire.remove(sel);
-                                hs.dirty = true;
-                            }
-                        });
-                    });
-                    ui.data_mut(|d| d.insert_temp(fold, profiles_open));
-                    {
-                        let id = ui.scope_id().with("fold_web");
-                        let mut open: bool = ui.data_mut(|d| d.get_temp::<bool>(id)).unwrap_or(false);
-                        crate::theme::kit::section_card_fold(
-                            ui,
-                            &mut open,
-                            "Web hosting",
-                            "Page, website and hosting files",
-                            "globe",
-                            |ui| {
-                                super::web::ui(ui, &mut self.xf.web, &proj, ctx);
-                            },
-                        );
-                        ui.data_mut(|d| d.insert_temp(id, open));
-                    }
-                    {
-                        let id = ui.scope_id().with("fold_presets");
-                        let mut open: bool = ui.data_mut(|d| d.get_temp::<bool>(id)).unwrap_or(false);
-                        crate::theme::kit::section_card_fold(
-                            ui,
-                            &mut open,
-                            "Export presets",
-                            "One for each platform you ship to",
-                            "export",
-                            |ui| {
-                                if let Some((old, new)) = super::presets_ed::ui(ui, &proj) {
-                                    for p in hs.fire.iter_mut() {
-                                        if p["preset"].as_str() == Some(old.as_str()) {
-                                            p["preset"] = json!(new);
-                                        }
-                                    }
+                                }
+                                if del && sel < hs.fire.len() {
+                                    hs.fire.remove(sel);
                                     hs.dirty = true;
                                 }
-                            },
-                        );
-                        ui.data_mut(|d| d.insert_temp(id, open));
+                            });
+                        });
+                        ui.data_mut(|d| d.insert_temp(fold, profiles_open));
+                        {
+                            let id = ui.scope_id().with("fold_web");
+                            let mut open: bool = ui.data_mut(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+                            crate::theme::kit::section_card_fold(
+                                ui,
+                                &mut open,
+                                "Web page",
+                                "Page, website and hosting files",
+                                "globe",
+                                |ui| {
+                                    super::web::ui(ui, &mut self.xf.web, &proj, ctx);
+                                },
+                            );
+                            ui.data_mut(|d| d.insert_temp(id, open));
+                        }
+                        {
+                            let id = ui.scope_id().with("fold_presets");
+                            let mut open: bool = ui.data_mut(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+                            crate::theme::kit::section_card_fold(
+                                ui,
+                                &mut open,
+                                "Export presets",
+                                "One for each platform you ship to",
+                                "export",
+                                |ui| {
+                                    if let Some((old, new)) = super::presets_ed::ui(ui, &proj) {
+                                        for p in hs.fire.iter_mut() {
+                                            if p["preset"].as_str() == Some(old.as_str()) {
+                                                p["preset"] = json!(new);
+                                            }
+                                        }
+                                        hs.dirty = true;
+                                    }
+                                },
+                            );
+                            ui.data_mut(|d| d.insert_temp(id, open));
+                        }
+                    });
+                    ui.data_mut(|d| d.insert_temp(advanced, advanced_open));
+                    if hs.fire != profiles_were {
+                        hs.dirty = true;
+                        do_save = true;
                     }
                     // A build asked for waits until Code has saved.
                     hs.fire_next = fire_idx.or(hs.fire_next);
@@ -2855,10 +2874,18 @@ fn ship(project: &Path, stage: &Path, out: &Path, profile: &Value, log: &(dyn Fn
         rel::itch_push(out, t.trim(), &ch, &key, &version, &|s| log(s))?;
         artifacts.push(format!("itch {t}:{ch}"));
     }
+    record_build(
+        project,
+        json!({"profile": name, "version": version, "tag": tag.trim_start_matches('-'), "out": out.display().to_string(), "artifacts": artifacts}),
+    )
+}
+
+/// Adds a finished build, stamped with the time, to the project's build history.
+pub(super) fn record_build(project: &Path, mut build: Value) -> anyhow::Result<()> {
     let hist = project.join("kiln").join("builds.json");
     let mut h = read_array(&hist);
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    h.push(json!({"time": now, "profile": name, "version": version, "tag": tag.trim_start_matches('-'), "out": out.display().to_string(), "artifacts": artifacts}));
+    build["time"] = json!(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0));
+    h.push(build);
     write_json(&hist, &json!(h))?;
     Ok(())
 }

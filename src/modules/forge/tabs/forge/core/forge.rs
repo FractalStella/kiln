@@ -63,9 +63,6 @@ impl Heat {
     pub fn count(&self, s: Station) -> usize {
         self.hot.iter().filter(|h| h.1 == s).count()
     }
-    pub fn level(&self) -> f32 {
-        if self.hot.is_empty() { 0.0 } else { ((self.hot.len() as f32).ln_1p() / 4.0).clamp(0.08, 1.0) }
-    }
 }
 
 pub(super) fn secs(t: std::time::SystemTime) -> u64 {
@@ -90,7 +87,8 @@ pub(super) fn compute_heat(proj: &Path) -> Heat {
                 walk(root, &p, h);
                 continue;
             }
-            if n.ends_with(".import") || n.ends_with(".uid") || n == "builds.json" {
+            // The GDScript written from an Ember file is not the user's: the Ember file stands for both (FG-54).
+            if n.ends_with(".import") || n.ends_with(".uid") || n == "builds.json" || crate::ember::project::is_generated(&p) {
                 continue;
             }
             h.total += 1;
@@ -110,37 +108,6 @@ pub(super) fn compute_heat(proj: &Path) -> Heat {
 
 pub(super) fn is_content(station: Station) -> bool {
     matches!(station, Station::Cast | Station::Moments | Station::Flow | Station::Ledger)
-}
-
-/// The Fire gauge: climbs with how much changed since the last build.
-pub(super) fn gauge(ui: &mut egui::Ui, level: f32, width: f32) {
-    let (rect, _) = ui.allocate_exact_size(vec2(width, 16.0), egui::Sense::hover());
-    let pa = ui.painter();
-    pa.rect_filled(rect, 8.0, theme::BAR);
-    pa.rect_stroke(rect, 8.0, Stroke::new(1.0, theme::CONTROL), egui::StrokeKind::Inside);
-    let fill = Rect::from_min_size(rect.min, vec2((rect.width() * level).max(if level > 0.0 { 10.0 } else { 0.0 }), rect.height()));
-    let col = |t: f32| {
-        let (a, b, c) = (crate::theme::SEPARATOR, theme::ACCENT, crate::theme::TEXT);
-        if t < 0.5 { lerp(a, b, t * 2.0) } else { lerp(b, c, (t - 0.5) * 2.0) }
-    };
-    let steps = 24;
-    for i in 0..steps {
-        let x0 = fill.left() + fill.width() * i as f32 / steps as f32;
-        let x1 = fill.left() + fill.width() * (i + 1) as f32 / steps as f32;
-        pa.rect_filled(
-            Rect::from_min_max(pos2(x0, fill.top() + 2.0), pos2(x1 + 0.5, fill.bottom() - 2.0)),
-            if i == 0 { 6.0 } else { 0.0 },
-            col(i as f32 / steps as f32 * level.max(0.2)),
-        );
-    }
-    for i in 1..10 {
-        let x = rect.left() + rect.width() * i as f32 / 10.0;
-        pa.line_segment([pos2(x, rect.bottom() - 4.0), pos2(x, rect.bottom() - 1.0)], Stroke::new(1.0, theme::CONTROL));
-    }
-}
-fn lerp(a: Color32, b: Color32, t: f32) -> Color32 {
-    let f = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t.clamp(0.0, 1.0)) as u8;
-    Color32::from_rgb(f(a.r(), b.r()), f(a.g(), b.g()), f(a.b(), b.b()))
 }
 
 // ---------------------------------------------------------------- Ledger wall

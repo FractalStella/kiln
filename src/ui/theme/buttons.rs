@@ -186,6 +186,11 @@ pub fn primary_button(ui: &mut egui::Ui, id: &str, text: &str, tip: &str) -> egu
     with_tip(drawn(ui, Job::Main, false, Face { icon, text, min_width: 0.0, tip }), tip)
 }
 
+/// `primary_button` at least `min_width` wide, for one that stands in a column with `btn_icon_wide`.
+pub fn primary_button_wide(ui: &mut egui::Ui, text: &str, tip: &str, min_width: f32) -> egui::Response {
+    with_tip(drawn(ui, Job::Main, false, Face { icon: action_icon(text), text, min_width, tip }), tip)
+}
+
 /// The filled button of a dialog whose main action removes something for good.
 pub fn danger_button(ui: &mut egui::Ui, id: &str, text: &str, tip: &str) -> egui::Response {
     let icon = if id.is_empty() { action_icon(text) } else { id };
