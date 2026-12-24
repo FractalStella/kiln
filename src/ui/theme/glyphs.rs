@@ -299,6 +299,12 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
     }
 }
 
+/// Whether the icon `id` is drawn by anything.
+#[cfg(test)]
+pub fn has_glyph(p: &Painter, id: &str) -> bool {
+    draw_glyph(p, id, Pos2::ZERO, Color32::WHITE)
+}
+
 /// Draws the icon `id`, or says that there is none. Every icon id of Kiln is known here: the arms below, then the
 /// modules' own icons.
 pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
@@ -1216,7 +1222,7 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
             }
             p.add(Shape::convex_polygon(v, soft, st));
         }
-        _ if icons::draw(p, id, c, col) => {}
+        _ if icons::draw(p, id, c, col) || scene_icons::draw(p, id, c, col) => {}
         // The module icons are drawn larger than the rest, so they are brought down to the same box.
         _ => return scaled(p, c, 0.85, || icon(p, id, c, col)),
     }

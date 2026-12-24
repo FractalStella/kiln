@@ -79,8 +79,13 @@ impl Engine {
         }
         self.xf.nav.cinematic = self.xf.station == forge::Station::Anvil && !self.playing;
         let mut wanted: nav::HostView = self.xf.nav.wanted();
-        // A selected camera previews itself in a corner, like Unity; no switch (user, 2026-12-21).
-        if self.xf.nav.look_through.is_empty() && !self.playing && !self.xf.mode2d && self.sel_class() == "Camera3D" {
+        // A selected camera previews itself in a corner; its Preview tool turns that off.
+        if self.xf.x.pick.preview
+            && self.xf.nav.look_through.is_empty()
+            && !self.playing
+            && !self.xf.mode2d
+            && self.sel_class() == "Camera3D"
+        {
             wanted.pip = self.sel.clone();
         }
         if self.xf.nav.sent.as_ref() != Some(&wanted) {

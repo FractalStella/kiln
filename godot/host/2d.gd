@@ -1,40 +1,61 @@
 extends "project.gd"
 
+# The outline of the solid pixels of a sprite: "points" in the sprite's own space, "pixels" on its picture. Empty when there are none.
+func _sprite_outline(n: Sprite2D) -> Dictionary:
+	var none := {"points": PackedVector2Array(), "pixels": PackedVector2Array()}
+	var image: Image = n.texture.get_image()
+	if image == null:
+		return none
+	if image.is_compressed():
+		image.decompress()
+	# One frame of the sheet, inside the region when only a part of the picture shows.
+	var shown := Rect2(Vector2.ZERO, image.get_size())
+	if n.region_enabled:
+		shown = Rect2(n.region_rect).intersection(shown)
+	shown.size /= Vector2(n.hframes, n.vframes)
+	shown.position += shown.size * Vector2(n.frame_coords)
+	if Vector2i(shown.size).x < 1 or Vector2i(shown.size).y < 1:
+		return none
+	image = image.get_region(Rect2i(shown))
+	var bits := BitMap.new()
+	bits.create_from_image_alpha(image, 0.1)
+	var outlines: Array[PackedVector2Array] = bits.opaque_to_polygons(Rect2i(Vector2i.ZERO, image.get_size()), 2.0)
+	if outlines.is_empty():
+		return none
+	var outline: PackedVector2Array = outlines[0]
+	for o in outlines:
+		if o.size() > outline.size():
+			outline = o
+	var rect: Rect2 = n.get_rect()
+	var points := PackedVector2Array()
+	var pixels := PackedVector2Array()
+	for p in outline:
+		var share: Vector2 = p / Vector2(image.get_size())
+		if n.flip_h:
+			share.x = 1.0 - share.x
+		if n.flip_v:
+			share.y = 1.0 - share.y
+		points.append(rect.position + share * rect.size)
+		pixels.append(shown.position + p)
+	return {"points": points, "pixels": pixels}
+
 func _api_sprite_collision(a):
 	var n = _node(a[0])
 	if not (n is Sprite2D) or n.texture == null:
 		return _err("Pick a sprite with a picture first")
 	if n == scene:
 		return _err("The scene root has no parent to put a sibling in")
-	var image: Image = n.texture.get_image()
-	if image == null:
-		return _err("Could not read the picture")
-	if image.is_compressed():
-		image.decompress()
-	var rect: Rect2 = n.get_rect()
-	if n.region_enabled:
-		image = image.get_region(Rect2i(n.region_rect))
-	var bits := BitMap.new()
-	bits.create_from_image_alpha(image, 0.1)
-	var outlines: Array[PackedVector2Array] = bits.opaque_to_polygons(Rect2i(Vector2i.ZERO, image.get_size()), 2.0)
-	if outlines.is_empty():
+	var points: PackedVector2Array = _sprite_outline(n)["points"]
+	if points.is_empty():
 		return _err("The picture has no solid pixels")
-	var outline: PackedVector2Array = outlines[0]
-	for o in outlines:
-		if o.size() > outline.size():
-			outline = o
-	var scale_to: Vector2 = rect.size / Vector2(image.get_size())
-	var points := PackedVector2Array()
-	for p in outline:
-		points.append(rect.position + p * scale_to)
 	var poly := CollisionPolygon2D.new()
 	poly.name = "CollisionPolygon2D"
 	poly.polygon = points
 	poly.transform = n.transform
-	var parent: Node = n.get_parent()
-	return _adopt(parent, poly)
+	return _adopt(n.get_parent(), poly)
 
 func _api_make_bones(a):
+	var before := records_made
 	var chosen := []
 	for path in a[0]:
 		var n = _node(path)
@@ -73,6 +94,7 @@ func _api_make_bones(a):
 		_record({"k": "reparent", "node": n, "old_parent": removed["parent"], "old_idx": removed["idx"], "new_parent": bone, "new_idx": n.get_index()})
 		under = bone
 		made.append(_path(bone))
+	_one_step(before, "Make bones")
 	return _ok({"paths": made})
 
 var tile_old = null
@@ -592,10 +614,18 @@ func _auto_refresh(n: TileMapLayer, c: Vector2i, row: int):
 
 func _api_poly_get(a):
 	var n = _node(a[0])
+	# The curve handles of each point of a path: in x, in y, out x, out y, from the point.
+	var bends: Array = []
 	var pts: PackedVector2Array = PackedVector2Array()
 	var kind: String = ""
 	if n is Polygon2D or n is CollisionPolygon2D:
 		pts = n.polygon
+		kind = "polygon"
+	elif n is LightOccluder2D:
+		pts = n.occluder.polygon if n.occluder != null else pts
+		kind = "polygon"
+	elif n is NavigationObstacle2D:
+		pts = n.vertices
 		kind = "polygon"
 	elif n is Line2D:
 		pts = n.points
@@ -604,6 +634,7 @@ func _api_poly_get(a):
 		if n.curve != null:
 			for i in n.curve.point_count:
 				pts.append(n.curve.get_point_position(i))
+				bends.append([n.curve.get_point_in(i).x, n.curve.get_point_in(i).y, n.curve.get_point_out(i).x, n.curve.get_point_out(i).y])
 		kind = "line"
 	if kind == "":
 		return _ok({"kind": ""})
@@ -611,7 +642,7 @@ func _api_poly_get(a):
 	var out: Array = []
 	for p in pts:
 		out.append([p.x, p.y])
-	return _ok({"kind": kind, "pts": out, "gt": [t.x.x, t.x.y, t.y.x, t.y.y, t.origin.x, t.origin.y]})
+	return _ok({"kind": kind, "pts": out, "bends": bends, "gt": [t.x.x, t.x.y, t.y.x, t.y.y, t.origin.x, t.origin.y]})
 
 func _api_poly_set(a):
 	var n = _node(a[0])
@@ -621,7 +652,11 @@ func _api_poly_set(a):
 	if n is Path2D:
 		var old_curve = n.curve
 		var made: Curve2D = old_curve.duplicate() if old_curve != null else Curve2D.new()
-		if made.point_count == pts.size():
+		if a.size() > 2 and a[2].size() == pts.size():
+			made.clear_points()
+			for i in pts.size():
+				made.add_point(pts[i], Vector2(a[2][i][0], a[2][i][1]), Vector2(a[2][i][2], a[2][i][3]))
+		elif made.point_count == pts.size():
 			for i in pts.size():
 				made.set_point_position(i, pts[i])
 		else:
@@ -638,16 +673,30 @@ func _api_poly_set(a):
 		n.curve = made
 		_record_prop(n, "curve", old_curve, made, true)
 		return _ok()
-	var prop: String = "polygon" if (n is Polygon2D or n is CollisionPolygon2D) else "points"
-	if not (n is Polygon2D or n is CollisionPolygon2D or n is Line2D):
+	if n is LightOccluder2D:
+		var cast: OccluderPolygon2D = n.occluder.duplicate() if n.occluder != null else OccluderPolygon2D.new()
+		cast.polygon = pts
+		_record_prop(n, "occluder", n.occluder, cast, true)
+		n.occluder = cast
+		return _ok()
+	var prop: String = "polygon" if (n is Polygon2D or n is CollisionPolygon2D) else ("vertices" if n is NavigationObstacle2D else "points")
+	if not (n is Polygon2D or n is CollisionPolygon2D or n is Line2D or n is NavigationObstacle2D):
 		return _err("Pick a polygon or line")
 	var old = n.get(prop)
 	n.set(prop, pts)
 	_record_prop(n, prop, old, pts, true)
 	return _ok()
 
+# How far a 2D lamp shines at texture_scale 1.
+func _lamp_reach(n: PointLight2D) -> float:
+	return n.texture.get_size().x * 0.5 if n.texture != null else 0.0
+
 func _api_shape2d(a):
 	var n = _node(a[0])
+	if n is AudioStreamPlayer2D or (n is PointLight2D and _lamp_reach(n) > 0.0):
+		var at: Transform2D = n.get_global_transform_with_canvas()
+		var reach: float = n.max_distance if n is AudioStreamPlayer2D else _lamp_reach(n) * n.texture_scale
+		return _ok({"kind": "circle", "range": true, "r": reach, "gt": [at.x.x, at.x.y, at.y.x, at.y.y, at.origin.x, at.origin.y]})
 	if not (n is CollisionShape2D) or n.shape == null:
 		return _ok({"kind": ""})
 	var t: Transform2D = n.get_global_transform_with_canvas()
@@ -663,6 +712,12 @@ func _api_shape2d(a):
 
 func _api_shape2d_set(a):
 	var n = _node(a[0])
+	if n is AudioStreamPlayer2D or (n is PointLight2D and _lamp_reach(n) > 0.0):
+		var key: String = "max_distance" if n is AudioStreamPlayer2D else "texture_scale"
+		var before: float = n.get(key)
+		n.set(key, maxf(float(a[1]), 1.0) if n is AudioStreamPlayer2D else maxf(float(a[1]) / _lamp_reach(n), 0.01))
+		_record_prop(n, key, before, n.get(key))
+		return _ok()
 	if not (n is CollisionShape2D) or n.shape == null:
 		return _err("Pick a collision shape")
 	var sh: Shape2D = n.shape

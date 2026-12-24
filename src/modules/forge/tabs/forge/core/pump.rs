@@ -585,6 +585,8 @@ impl Engine {
                     self.xf.x.ops.overrides = Some((node, v.clone()));
                 }
             }
+            Rk::Uv => self.xf.x.pick.uv = v,
+            Rk::GmPick => gm_paint::picked(&v),
             Rk::GmInfo => {
                 let mut state = gm_paint::get();
                 if v["ok"] == Value::Bool(true) {
