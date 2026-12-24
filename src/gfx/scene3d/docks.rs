@@ -6,6 +6,8 @@ use crate::ui::dock::tree::{Axis, Drop, Node, Side, Tree};
 use crate::ui::dock::{self, PanelTab};
 
 pub(super) const TILE: egui::Vec2 = egui::vec2(56.0, 52.0);
+/// Wider, for a texture's name under its picture.
+pub(super) const TEXTURE_TILE: egui::Vec2 = egui::vec2(80.0, TILE.y);
 
 const OUTLINER: &str = "outliner";
 pub(super) const OBJECT: &str = "object";

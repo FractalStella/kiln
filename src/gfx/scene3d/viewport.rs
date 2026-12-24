@@ -13,6 +13,21 @@ fn axis_of(n: Vec3) -> usize {
     }
 }
 
+/// How much of the width the large view takes when there are four.
+const LARGE_VIEW: f32 = 0.7;
+
+/// One large view and, in a column at its right, three small ones (top, front, side), 2 px apart.
+fn quad_rects(area: Rect) -> [Rect; 4] {
+    let x = area.min.x + area.width() * LARGE_VIEW;
+    let h = area.height() / 3.0;
+    let small = |i: f32| {
+        let top = if i == 0.0 { area.min.y } else { area.min.y + h * i + 1.0 };
+        let bottom = if i == 2.0 { area.max.y } else { area.min.y + h * (i + 1.0) - 1.0 };
+        Rect::from_min_max(pos2(x + 1.0, top), pos2(area.max.x, bottom))
+    };
+    [Rect::from_min_max(area.min, pos2(x - 1.0, area.max.y)), small(0.0), small(1.0), small(2.0)]
+}
+
 impl BuildTab {
     pub(super) fn viewport(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         if self.lv.play.is_some() {
@@ -36,14 +51,7 @@ impl BuildTab {
             self.r.select_slot(0);
             ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| self.viewport_pane(ui, scene, cx));
         } else {
-            let (cx0, cy0) = (area.center().x, area.center().y);
-            let g = 1.0;
-            let rects = [
-                Rect::from_min_max(area.min, pos2(cx0 - g, cy0 - g)),
-                Rect::from_min_max(pos2(cx0 + g, area.min.y), pos2(area.max.x, cy0 - g)),
-                Rect::from_min_max(pos2(area.min.x, cy0 + g), pos2(cx0 - g, area.max.y)),
-                Rect::from_min_max(pos2(cx0 + g, cy0 + g), area.max),
-            ];
+            let rects = quad_rects(area);
             let busy = ctx.input(|i| i.pointer.any_down()) || self.gdrag.is_some() || self.modal.is_some() || self.grab;
             if !busy {
                 if let Some(i) = ctx.input(|i| i.pointer.latest_pos()).and_then(|p| rects.iter().position(|r| r.contains(p))) {
@@ -87,8 +95,13 @@ impl BuildTab {
             ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| self.viewport_pane(ui, scene, cx));
             let p = ui.painter();
             self.pane_label(p, r, self.cam.view, crate::theme::TEXT, scene);
-            p.line_segment([pos2(cx0, area.min.y), pos2(cx0, area.max.y)], egui::Stroke::new(2.0, crate::theme::BAR));
-            p.line_segment([pos2(area.min.x, cy0), pos2(area.max.x, cy0)], egui::Stroke::new(2.0, crate::theme::BAR));
+            // The seams: left of the small views and between them.
+            let gap = egui::Stroke::new(2.0, crate::theme::WINDOW_GAP);
+            let x = rects[1].min.x - 1.0;
+            p.line_segment([pos2(x, area.min.y), pos2(x, area.max.y)], gap);
+            for s in &rects[2..] {
+                p.line_segment([pos2(x, s.min.y - 1.0), pos2(area.max.x, s.min.y - 1.0)], gap);
+            }
             p.rect_stroke(r, 0.0, egui::Stroke::new(1.0, crate::theme::SEPARATOR), egui::StrokeKind::Inside);
         }
     }
