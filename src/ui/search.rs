@@ -19,7 +19,7 @@ const STAR_W: f32 = 22.0;
 const TOP: f32 = theme::size::TOP_BAR + 2.0 * theme::size::BAR + 16.0;
 
 /// The window's title and id; the usage count files its controls under Kiln by it.
-pub const TITLE: &str = "palette";
+pub const TITLE: &str = "Search";
 
 /// What stands before a name.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -211,9 +211,11 @@ pub fn show(ctx: &egui::Context, search: &mut Search, entries: &[Entry]) -> Answ
     let margin = ctx.global_style().spacing.window_margin.sum().y;
     let rows = (found.len() + usize::from(nothing)).max(1).min(MOST_ROWS);
     let list_h = (rows as f32 * ROW_H).min((room.y - TOP - head - margin - 20.0).max(ROW_H));
+    // The shared dialog's look: a title strip, and the rest of Kiln dimmed behind.
+    crate::ui::dialog::dim(ctx, egui::Id::unique(TITLE));
     let win = crate::ui::window::Window::new(TITLE)
         .id(egui::Id::unique(TITLE))
-        .title_bar(false)
+        .order(egui::Order::Foreground)
         .collapsible(false)
         .fixed_size(vec2(width, head + list_h + margin))
         .anchor(Align2::CENTER_TOP, vec2(0.0, TOP))

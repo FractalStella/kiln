@@ -13,6 +13,21 @@ fn axis_of(n: Vec3) -> usize {
     }
 }
 
+/// How much of the width the large view takes when there are four.
+const LARGE_VIEW: f32 = 0.7;
+
+/// One large view and, in a column at its right, three small ones (top, front, side), 2 px apart.
+fn quad_rects(area: Rect) -> [Rect; 4] {
+    let x = area.min.x + area.width() * LARGE_VIEW;
+    let h = area.height() / 3.0;
+    let small = |i: f32| {
+        let top = if i == 0.0 { area.min.y } else { area.min.y + h * i + 1.0 };
+        let bottom = if i == 2.0 { area.max.y } else { area.min.y + h * (i + 1.0) - 1.0 };
+        Rect::from_min_max(pos2(x + 1.0, top), pos2(area.max.x, bottom))
+    };
+    [Rect::from_min_max(area.min, pos2(x - 1.0, area.max.y)), small(0.0), small(1.0), small(2.0)]
+}
+
 impl BuildTab {
     pub(super) fn viewport(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         if self.lv.play.is_some() {
@@ -36,14 +51,7 @@ impl BuildTab {
             self.r.select_slot(0);
             ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| self.viewport_pane(ui, scene, cx));
         } else {
-            let (cx0, cy0) = (area.center().x, area.center().y);
-            let g = 1.0;
-            let rects = [
-                Rect::from_min_max(area.min, pos2(cx0 - g, cy0 - g)),
-                Rect::from_min_max(pos2(cx0 + g, area.min.y), pos2(area.max.x, cy0 - g)),
-                Rect::from_min_max(pos2(area.min.x, cy0 + g), pos2(cx0 - g, area.max.y)),
-                Rect::from_min_max(pos2(cx0 + g, cy0 + g), area.max),
-            ];
+            let rects = quad_rects(area);
             let busy = ctx.input(|i| i.pointer.any_down()) || self.gdrag.is_some() || self.modal.is_some() || self.grab;
             if !busy {
                 if let Some(i) = ctx.input(|i| i.pointer.latest_pos()).and_then(|p| rects.iter().position(|r| r.contains(p))) {
@@ -87,8 +95,13 @@ impl BuildTab {
             ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| self.viewport_pane(ui, scene, cx));
             let p = ui.painter();
             self.pane_label(p, r, self.cam.view, crate::theme::TEXT, scene);
-            p.line_segment([pos2(cx0, area.min.y), pos2(cx0, area.max.y)], egui::Stroke::new(2.0, crate::theme::BAR));
-            p.line_segment([pos2(area.min.x, cy0), pos2(area.max.x, cy0)], egui::Stroke::new(2.0, crate::theme::BAR));
+            // The seams: left of the small views and between them.
+            let gap = egui::Stroke::new(2.0, crate::theme::WINDOW_GAP);
+            let x = rects[1].min.x - 1.0;
+            p.line_segment([pos2(x, area.min.y), pos2(x, area.max.y)], gap);
+            for s in &rects[2..] {
+                p.line_segment([pos2(x, s.min.y - 1.0), pos2(area.max.x, s.min.y - 1.0)], gap);
+            }
             p.rect_stroke(r, 0.0, egui::Stroke::new(1.0, crate::theme::SEPARATOR), egui::StrokeKind::Inside);
         }
     }
@@ -645,7 +658,7 @@ impl BuildTab {
             painter.image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             self.rendered = true;
         }
-        if let Some((org, basis)) = self.gizmo_frame(scene) {
+        if let Some((org, basis)) = self.gizmo_frame(scene).filter(|_| !self.gizmo_hidden() || self.gdrag.is_some()) {
             let view = gizmo::GView { cam: &self.cam, size: Vec2::new(w, h), origin: org, basis };
             let active = self.gdrag.as_ref().map(|g| g.d.handle);
             gizmo::draw(&painter, rect, self.gizmo_mode, &view, self.gizmo_hover, active);
@@ -1197,7 +1210,7 @@ impl BuildTab {
             Tool::LoopCut => "Hover an edge to preview the ring. Press and drag to slide it, release to cut.",
             Tool::Subdivide => "Click a face to split it. Shift-click for the whole mesh. Smooth rounds the whole mesh.",
             Tool::Collider => "Pick a type above, then click meshes to apply it. Green wire shows what collides.",
-            Tool::Fog => "Drag the footprint, move up and click for the height. Its settings are in the Object tab on the right.",
+            Tool::Fog => "Drag the footprint, move up and click for the height. Its settings are in the Properties tab on the right.",
             Tool::Merge => "Drag a vertex onto another, or click one then the other. Selected vertices go together. Esc cancels.",
             Tool::Separate => "Click a connected part to make it its own object. Clicking a selected face splits off the selection.",
             Tool::Mirror => "Pick an axis above, then click a mesh. Symmetrize keeps the side you click and copies it across.",
@@ -1280,7 +1293,7 @@ impl BuildTab {
         let frame = self.gizmo_frame(scene);
         let local = |p: egui::Pos2| Vec2::new(p.x - rect.min.x, p.y - rect.min.y);
         self.gizmo_hover = None;
-        if let (Some((org, basis)), Some(p), true) = (&frame, ptr, hovered && self.gdrag.is_none()) {
+        if let (Some((org, basis)), Some(p), true) = (&frame, ptr, hovered && self.gdrag.is_none() && !self.gizmo_hidden()) {
             let v = gizmo::GView { cam: &self.cam, size, origin: *org, basis: *basis };
             self.gizmo_hover = gizmo::hit_test(self.gizmo_mode, &v, local(p));
         }
@@ -2552,7 +2565,10 @@ impl BuildTab {
                 Key::T => self.set_tool(Tool::TexPaint),
                 Key::C => self.set_tool(Tool::VPaint),
                 Key::Q if m.shift && self.kind == Kind::Model => self.set_tool(Tool::Brush),
-                Key::Q => self.set_tool(Tool::Select),
+                Key::Q => {
+                    self.set_tool(Tool::Select);
+                    self.select_only = true;
+                }
                 Key::P => {
                     if face_sel {
                         self.run(scene, |s, sel| ops::separate(s, sel))
@@ -2700,6 +2716,7 @@ impl BuildTab {
             self.set_tool(Tool::Select);
         }
         self.gizmo_mode = mode;
+        self.select_only = false;
     }
     /// The selection follows the pointer from the next frame, until a click.
     pub(super) fn move_freely(&mut self) {

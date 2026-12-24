@@ -107,22 +107,6 @@ pub fn hairline(ui: &mut egui::Ui) {
     ui.painter().rect_filled(r, 0.0, SEPARATOR);
 }
 
-pub fn brick_motif(p: &Painter, rect: Rect, col: Color32) {
-    let (bw, bh) = ((rect.width() - 2.0) / 2.5, (rect.height() - 1.0) / 2.0);
-    let clip = p.with_clip_rect(rect.intersect(p.clip_rect()));
-    for (row, xs) in [(0.0f32, [0.0f32, 1.0, 2.0]), (1.0, [-0.5, 0.5, 1.5])] {
-        for k in xs {
-            let x = rect.min.x + k * (bw + 1.0);
-            let y = rect.min.y + row * (bh + 1.0);
-            clip.rect_filled(
-                Rect::from_min_size(pos2(x, y), vec2(bw, bh)),
-                1.0,
-                if row == 0.0 { col } else { a(col, (col.a() as f32 * 0.7) as u8) },
-            );
-        }
-    }
-}
-
 pub fn scrollbar(ui: &mut egui::Ui, id: &str, rect: Rect, vertical: bool, pos: &mut f32, view: f32, total: f32) -> bool {
     let max = (total - view).max(0.0);
     let before = *pos;

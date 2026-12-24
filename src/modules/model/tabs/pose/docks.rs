@@ -30,8 +30,9 @@ const TABS: [(&str, PanelTab<'static>); 9] = [
     (SETS_TAB, tab("box", "Sets", theme::GROUP_7)),
     (ANIMATION, tab("key", "Animation", theme::GROUP_5)),
 ];
-/// The shelf: a header row and one row of picture tiles.
-const ROW: size::DockSize = size::DockSize { default: 190.0, min: 170.0, max: 420.0 };
+/// The shelf: a header, the row of buttons and one row of picture tiles with their names whole.
+const SHELF_H: f32 = size::HEADER + 2.0 * size::INSET + size::CONTROL + 2.0 * size::GAP_M + crate::ui::list_view::PICTURE_TILE.y;
+const ROW: size::DockSize = size::DockSize { default: SHELF_H, min: SHELF_H, max: 420.0 };
 /// The scene list's share of the right column.
 const OUTLINE_SHARE: f32 = 0.35;
 

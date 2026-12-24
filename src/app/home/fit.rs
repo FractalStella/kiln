@@ -1,5 +1,7 @@
 // Home's measured sizes: the module tiles, recent cards and arranger are drawn with these.
 pub(super) const TILE_H: f32 = 54.0;
+/// The least width of a pinned tile that shows its name, its count and its number.
+pub(super) const PIN_LEAST_W: f32 = 150.0;
 pub(super) const SHELF_ROW_H: f32 = 30.0;
 pub(super) const SHELF_ROW_STEP: f32 = SHELF_ROW_H + 2.0;
 pub(super) const SHELF_HEAD_H: f32 = 24.0;

@@ -47,7 +47,7 @@ pub const FILTER_NAMES: &[&str] = &[
     "Add noise",
     "Colour fringe",
     "Halftone",
-    "Posterize",
+    "Posterise",
     "Ordered dither",
     "Reduce colours",
 ];

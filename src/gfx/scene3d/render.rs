@@ -1925,7 +1925,8 @@ impl Renderer {
             let c = env.sky.horizon;
             [c[0] as f64, c[1] as f64, c[2] as f64]
         } else {
-            [0.043, 0.039, 0.031]
+            let c = crate::theme::BAR;
+            [c.r(), c.g(), c.b()].map(|v| v as f64 / 255.0)
         };
         let needs_sky = game || gl.fog3[3] > 0.0;
         let (color_view, resolve) = match &tgt.msaa_view {

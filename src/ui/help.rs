@@ -126,6 +126,9 @@ impl HelpWindow {
         let mut after = After::Stay;
         window::Window::new(TITLE)
             .open(&mut open)
+            // In the middle, not egui's top left corner, which is over the top bar.
+            .pivot(egui::Align2::CENTER_CENTER)
+            .default_pos(ctx.content_rect().center())
             .default_width(WIDTH.min(screen.x - EDGE))
             .min_width(MIN_WIDTH.min(screen.x - EDGE))
             .max_width(MAX_WIDTH)

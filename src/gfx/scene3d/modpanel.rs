@@ -104,7 +104,7 @@ impl BuildTab {
                             crate::ui::menu::check(ui, &mut m.render, "Use in export")
                                 .on_hover_text("Off: the export leaves this modifier out");
                             ui.separator();
-                            if crate::ui::menu::item(ui, "check", "Apply")
+                            if crate::ui::menu::item(ui, "apply", "Apply")
                                 .on_hover_text("Bake it into the mesh (Ctrl+A over the modifier)")
                                 .clicked()
                             {
@@ -230,7 +230,7 @@ impl BuildTab {
             let mask = matches!(m.kind, ModKind::Mask { .. });
             if groups.is_empty() {
                 if mask {
-                    crate::theme::note(ui, crate::theme::Tone::Gold, "Mask needs a vertex group. Make one in the Object tab.");
+                    crate::theme::note(ui, crate::theme::Tone::Gold, "Mask needs a vertex group. Make one in the Properties tab.");
                 }
                 return;
             }

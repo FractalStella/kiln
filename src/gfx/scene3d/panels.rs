@@ -1,5 +1,6 @@
 use super::model_keys::Cmd;
 use super::*;
+use crate::theme::{SPACE_XS, look};
 use std::cell::RefCell;
 
 type ShapeThumb = Vec<(Vec<egui::Pos2>, f32)>;
@@ -456,24 +457,51 @@ impl BuildTab {
         if level && self.lv.tex_filter == 2 {
             mats.sort_by_key(|m| self.lv.recent.iter().position(|r| *r == m.0).unwrap_or(usize::MAX));
         }
+        // Before the tiles, so it never wraps out of sight under them.
+        crate::ui::menu::icon(ui, "plus", "", |ui| {
+            ui.label("New material from shared texture:");
+            let texs: Vec<(u32, String)> = cx.shared.textures.iter().map(|t| (t.id, t.name.clone())).collect();
+            if texs.is_empty() {
+                crate::theme::note(ui, crate::theme::Tone::Teal, "(no textures yet - make some in Paint)");
+            }
+            for (id, name) in texs {
+                if crate::ui::menu::item(ui, "", &name).clicked() {
+                    let m = scene.new_material(&name, Some(id));
+                    self.active_mat = Some(m);
+                    self.commit(scene, "new material");
+                    ui.close();
+                }
+            }
+            ui.separator();
+            if crate::ui::menu::item(ui, "shaders", "Flat colour material").clicked() {
+                let m = scene.new_material("colour", None);
+                self.active_mat = Some(m);
+                self.commit(scene, "new material");
+                ui.close();
+            }
+        })
+        .on_hover_text("New material");
         for (id, name, tex, color) in mats {
-            let (rect, r) = ui.allocate_exact_size(super::docks::TILE, egui::Sense::click_and_drag());
+            let (rect, r) = ui.allocate_exact_size(super::docks::TEXTURE_TILE, egui::Sense::click_and_drag());
+            let font = egui::FontId::proportional(crate::theme::text::SMALL);
+            let picture = Rect::from_min_max(rect.min, pos2(rect.max.x, rect.max.y - font.size - SPACE_XS * 2.0));
             if let Some(t) = tex.and_then(|t| self.thumb(ui.ctx(), cx.shared, t)) {
-                ui.painter().image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
+                // A band from the middle of the texture, so it is not squashed.
+                let v = 0.5 * picture.height() / picture.width();
+                let uv = Rect::from_min_max(pos2(0.0, 0.5 - v), pos2(1.0, 0.5 + v));
+                ui.painter().image(t, picture, uv, crate::theme::NO_TINT);
             } else {
                 ui.painter().rect_filled(
-                    rect,
+                    picture,
                     2.0,
                     Color32::from_rgb((color[0] * 255.0) as u8, (color[1] * 255.0) as u8, (color[2] * 255.0) as u8),
                 );
             }
-            let on = self.active_mat == Some(id);
-            ui.painter().rect_stroke(
-                rect,
-                2.0,
-                egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { crate::theme::ACCENT } else { crate::theme::SELECTED }),
-                egui::StrokeKind::Inside,
-            );
+            let short = crate::theme::elide(ui.painter(), &name, &font, rect.width() - SPACE_XS, false);
+            let at = rect.center_bottom() - vec2(0.0, SPACE_XS);
+            ui.painter().text(at, egui::Align2::CENTER_BOTTOM, short, font, crate::theme::TEXT_SECONDARY);
+            let state = if self.active_mat == Some(id) { look::State::Selected } else { look::State::Rest };
+            look::tile_edge(ui.painter(), rect, state);
             if scene.mat(id).is_some_and(|m| m.fav) {
                 ui.painter().circle_filled(rect.right_top() + vec2(-7.0, 7.0), 4.0, crate::theme::ACCENT);
             }
@@ -488,7 +516,7 @@ impl BuildTab {
             }
             if let Some(t) = tex {
                 if crate::texgen::anim::store_has(t) {
-                    Self::anim_badge(ui, rect);
+                    Self::anim_badge(ui, picture);
                 }
             }
             if r.dragged() {
@@ -619,29 +647,6 @@ impl BuildTab {
                 }
             }
         }
-        crate::ui::menu::icon(ui, "plus", "", |ui| {
-            ui.label("New material from shared texture:");
-            let texs: Vec<(u32, String)> = cx.shared.textures.iter().map(|t| (t.id, t.name.clone())).collect();
-            if texs.is_empty() {
-                crate::theme::note(ui, crate::theme::Tone::Teal, "(no textures yet - make some in Paint)");
-            }
-            for (id, name) in texs {
-                if crate::ui::menu::item(ui, "", &name).clicked() {
-                    let m = scene.new_material(&name, Some(id));
-                    self.active_mat = Some(m);
-                    self.commit(scene, "new material");
-                    ui.close();
-                }
-            }
-            ui.separator();
-            if crate::ui::menu::item(ui, "shaders", "Flat colour material").clicked() {
-                let m = scene.new_material("colour", None);
-                self.active_mat = Some(m);
-                self.commit(scene, "new material");
-                ui.close();
-            }
-        })
-        .on_hover_text("New material");
     }
 
     /// The Object panel: what is selected, its place first.
@@ -1188,7 +1193,7 @@ impl BuildTab {
         }
         if o.kind != ObjKind::Light {
             ui.separator();
-            ui.small("custom properties -> glTF extras");
+            ui.small("Extra values for the game").on_hover_text("Saved with the model when you export it");
             let keys: Vec<String> = o.props.keys().cloned().collect();
             let mut del = None;
             for k in keys {
@@ -1215,7 +1220,7 @@ impl BuildTab {
             ui.horizontal_wrapped(|ui| {
                 ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_prop.0).hint_text("Key").desired_width(70.0));
                 ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_prop.1).hint_text("Value").desired_width(70.0));
-                if crate::theme::small(ui, "+ property").clicked() && !self.new_prop.0.is_empty() {
+                if crate::theme::small(ui, "Add value").clicked() && !self.new_prop.0.is_empty() {
                     o.props.insert(self.new_prop.0.clone(), self.new_prop.1.clone());
                     self.new_prop = Default::default();
                     changed = true;
@@ -1268,11 +1273,7 @@ impl BuildTab {
                 }
             });
         } else {
-            ui.label(
-                egui::RichText::new(format!("{} selected: {}", self.sel.mode.label().to_lowercase(), self.sel.sub_count()))
-                    .small()
-                    .color(crate::theme::TEXT_MUTED),
-            );
+            ui.label(egui::RichText::new(picked_words(self.sel.mode, self.sel.sub_count())).small().color(crate::theme::TEXT_MUTED));
         }
     }
     fn uv_section(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
@@ -1992,6 +1993,17 @@ impl Tab for BuildTab {
         }
         self.scenario(cx);
     }
+}
+
+/// "1 face selected", "4 vertices selected".
+fn picked_words(mode: Mode, n: usize) -> String {
+    let (one, many) = match mode {
+        Mode::Object => ("object", "objects"),
+        Mode::Vertex => ("vertex", "vertices"),
+        Mode::Edge => ("edge", "edges"),
+        Mode::Face => ("face", "faces"),
+    };
+    format!("{n} {} selected", if n == 1 { one } else { many })
 }
 
 #[cfg(test)]

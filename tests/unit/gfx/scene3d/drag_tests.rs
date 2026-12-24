@@ -1196,10 +1196,11 @@ fn four_views_each_draw_and_the_hovered_one_takes_input() {
     h.frames(3);
     assert_eq!(h.tab.pane, 0);
     let r = h.tab.vp_rect;
-    let area = Rect::from_min_max(r.min, pos2(r.max.x + r.width() + 2.0, r.max.y + r.height() + 2.0));
-    h.mv(pos2(area.min.x + 40.0, area.max.y - 40.0));
+    // The large view takes 0.7 of the width; the three small ones stand in a column at its right.
+    let right = r.min.x + (r.width() + 1.0) / 0.7;
+    h.mv(pos2(right - 40.0, r.center().y));
     assert_eq!(h.tab.pane, 2);
-    assert_eq!(h.tab.cam.view, ViewName::Front, "bottom left is the front view");
+    assert_eq!(h.tab.cam.view, ViewName::Front, "the middle of the column is the front view");
     h.frames(2);
     let ids: Vec<_> = (0..4)
         .map(|i| {
