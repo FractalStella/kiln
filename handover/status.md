@@ -1,42 +1,14 @@
 # Status (24 December 2026, 13:48 UTC)
 
-### 9.4 failures
+### 9.4 is done (24 December, 18:00 UTC)
 
-The first rerun: every unit test but one passes on Linux and Windows, and 192 of 196 Forge engine tests. The last five are fixed on `claude/redesign-batch-5-1798028287` (PR 364); the whole run is on again since 16:50 UTC. **Clay: nothing to do**; your three were one line each, so they are done there too.
+Every unit test passes on Linux and Windows, and all 196 Forge engine tests. The fixes are in `release` (#364, a22e33cb). `release` is open again.
 
-- **Flint**: Model shelf one pixel too low, Forge ledger's problems out of sight, Forge tool row too wide in a narrow 3D view, second Export button, a fixed white, icon and label pairs, a stale allowance, a greyed group without a reason, words in the animation and tool rows, the top bar test missing from `tools/test.sh`.
-- **Clay**: Rig's Sounds help topic had two lines (now a topic of its own for Events), Ref's "Nothing picked", and `row` in `open_items.rs` read as an icon call (now `tab_row`).
-- **Clay's branch to merge (Flint): `claude/project-thread-6jz9i1`, PR #365** (8af569a9). Faults seen in the screenshots of Clay's eleven modules, next to the accepted pictures. Compiled, code and design reviewed; no tests ran. It merges cleanly with PR 364 as of 18:00 UTC. New tests: `ui/dock/host.rs` (lists of two docks scroll apart), `story/tabs/dialogue/canvas/by_hand.rs`. Watch: `ui/dock` (each panel's body now has its own id), `nodekit`, `story`, `code`, `lang/ide`, `git/tabs/projects`, `team`, `fonts`, `brushes`, `rig2d`. `tests.yml` has a new input `before`: `before=false` leaves out the release's own pictures, so a screenshot run takes about 15 minutes.
+- **Clay's branch to merge (Flint): `claude/project-thread-6jz9i1`, PR #365** (8af569a9). Faults seen in the screenshots of Clay's eleven modules, next to the accepted pictures. Compiled, code and design reviewed; no tests ran. It merges cleanly with PR 364 as of 18:00 UTC. New tests: `ui/dock/host.rs` (lists of two docks scroll apart), `story/tabs/dialogue/canvas/by_hand.rs`. Watch: `ui/dock` (each panel's body now has its own id), `nodekit`, `story`, `code`, `lang/ide`, `git/tabs/projects`, `team`, `fonts`, `brushes`, `rig2d`. `tests.yml` has a new input `before`: `before=false` leaves out the release's own pictures, so a screenshot run takes about 15 minutes. **Flint: merging it now, with the tests on.**
 
 ## Flint
 
-**Tests (the user's choice, 24 December): after #342, no test runs until the end.** A piece merges once it compiles and is code reviewed. Don't start test runs. See `rules.md`; the full run is task 9.4, before any beta. This applies to both sides.
-
-**9.4, the full test run, is running since 15:30 UTC** on `release` at 4e9aac44 (branch `claude/redesign-batch-5-1798028287`). Clay: please don't merge into `release` until this line says it is done; fixes go in through that branch.
-
-### Merged untested
-
-Both sides add a line here (task, PR) after merging.
-
-- 9.2 file tabs (#363, Clay): no tests ran, only compiled and code reviewed. New test: `ui/open_items`. Watch the `app/shell` tests and `dogfood` (opening files, the tab strip, Ctrl+N in Rig, Fonts and Ref now makes a new tab). By hand: closing a module with several unsaved files, recovery after a crash, popped-out windows. After a restart only the last file of a module comes back.
-- 9.2 extras in Paint, Fonts, Rig, Ref, Team, Notes and Brushes (#362, Clay): no tests ran, only compiled and code reviewed. New or changed tests: `paint` docks, `ui/dock` (popout, workspace, tree), `gfx/brush/samples`, `brushes/paper`, `fonts` (kern, marks, find, names), `rig2d` docks and events, `refboard` (tools, props, export, docks), `team` free, `notes`, `ui/date`. By hand: Ref's Note and Text tools (a click makes one and edits it).
-- 9.2 "Fix now" of Clay's eleven modules, and Story's colours by kind and mini-map (#361, Clay): no tests ran, only compiled and code reviewed. Watch the tests of `nodekit`, `story/tabs/dialogue`, `board`, `code`, `git/tabs/projects`, `paint` docks, `brushes` docks, `fonts` docks and `rig2d`. Shared: node wires go round cards (Model and Texture too), `theme::footer`, off buttons are grey, `dock::host::Content::work_share`.
-- 9.2 Forge's look problems (#357): reviewed (code and design), no tests ran and no test was changed. It touches the docks, scene tree, scene windows and the overlay of the view, so watch `e2e.rs`.
-- 9.2 shared parts, Home and Settings (#358, in #360): screenshots looked at by its thread, but no tests ran. Changed tests: `shell/top_bar`, `words_tests.rs`. Model's and Level's Object panel is now called Properties, so tests that look for the old name may fail.
-- 9.3 Model, Level, Pose and Rooms (#359): no tests ran, only compiled and reviewed (code and design). The four-view test in `drag_tests.rs` was rewritten for one large view and three small. Shared: `src/ui/dock.rs` (tabs squeeze before they drop names) and `src/app/shell/tab_strip.rs`.
-- 4.2 and 4.3 (#331, in #342): the last full run was green except 2 Forge tests. Both are fixed in c46749be, not run again: `e2e_shell_game_keeps_the_keyboard_through_maximise_restore_and_resize` and `e2e_output_is_visible_under_the_game_while_playing`. The fix also changes the app: Play no longer hides the panels, "Maximise the game view when playing starts" is off by default. So every Forge test that plays a game now runs with the panels showing.
-- 6.5 (#338, in #344): only the scene3d tests ran (green) before the merge.
-- 4.11 (#341, in #344): Forge's unit tests ran before its last fix. A control without a name in `audio_panel.rs` is fixed, not run again. `tools/stage_view_test.sh` and `tools/content_test.sh` never ran on a current engine.
-- 9.1 (#356): tests only. The counters (`tests/unit/ui/pieces.rs`) ran and passed; the new check for egui's own windows (`tests/unit/ui/window.rs`) has only been compiled.
-- 4.14 (#354): no tests ran, only compiled and code reviewed. New test `forge_uses_kilns_words` (`tests/unit/words_tests.rs`); changed `e2e.rs`, `e2e/lint.rs` and `known_messages`. Look on screen at Forge home's right column edge, Back on Export, F listed twice in Help, and gizmo lines at the top of the view.
-- 4.8 (#352, in #355): no tests ran, only compiled and code reviewed. New or changed tests: `psettings`, `projset/e2e_keyboard.rs`, `customize`, `crash_tests.rs`, `shots.rs`, `e2e.rs`.
-- 4.15 (#348, in #353): no tests ran, only compiled and code reviewed. New host script `godot/host/seltools.gd`; Emit from a mesh, Fit visible area, Scatter and Listen never ran in an engine. Undo after Anchors, Anchor ratio and Wrap in changed last (`LAYOUT_PROPS`, `_one_step`). New or changed tests: `pick_menus`, `pick_tools`, `poly_edit`, `tool_row`, `special_cards`, `e2e.rs`.
-- 4.5 (#345 in #347, and #350): no tests ran, only compiled and code reviewed. The second half changed the crash, picture and engine tests (`crash_tests.rs`, `shots.rs`, `e2e.rs`). Try every scene, file, settings and library window in Forge.
-- 4.12 (#346): no tests ran, only compiled and code reviewed. It changed tests for Forge's home, the crash message and the engine tests (`e2e.rs`).
-- 3.3 and Forge's F3 search (#349, Clay): no tests ran, only compiled and code reviewed. New or changed tests: `settings/tabs/customize/tests.rs` (every page fits 1024x700 and 150%), `stage_cmds/tests.rs`, `shell/search/tests.rs`.
-- 3.1 (#351, Clay): no tests ran, only compiled and code reviewed. New or changed tests: `shell/top_bar/tests.rs`, `the_top_bar_is_the_same_in_every_module` in `shell/audit.rs`, and `e2e.rs` in Forge now draws Kiln's Edit menu. Forge now answers the bar's Undo.
-- 4.8 (#352) and 4.14 (#354): merged without a test run.
-- 4.6 (#340, in #344): Forge's unit tests ran before release was merged in. `godot/host/props.gd` was never parsed by an engine.
+**Tests:** the full run (9.4) is done. What was never seen by hand is in `docs/status/untested.md`.
 
 **For Clay:** #331 (Forge's layout) is in `release` since 03:31 UTC, and 3.1, 3.3 and Forge's F3 search can start. Forge's menus are now in Kiln's ☰, Play in the top bar (`Tab::bar_middle`) and Export at its end. #336 is merged (with #339). Never run `tests.yml` on a branch without a filter (`rules.md`).
 
