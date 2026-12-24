@@ -116,7 +116,10 @@ impl<'a> PropRow<'a> {
                     ui.vertical(|ui| {
                         ui.set_width(names);
                         ui.spacing_mut().item_spacing.y = SPACE_XS;
-                        ui.add(egui::Label::new(RichText::new(self.label).color(TEXT)).wrap());
+                        let name = ui.add(egui::Label::new(RichText::new(self.label).color(TEXT)).wrap());
+                        if !self.help.is_empty() {
+                            name.on_hover_text(self.help);
+                        }
                         ui.add(egui::Label::new(RichText::new(self.about).color(TEXT_MUTED)).wrap());
                     });
                     return;

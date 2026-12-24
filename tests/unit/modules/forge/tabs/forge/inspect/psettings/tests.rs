@@ -34,3 +34,11 @@ fn set_and_reset_write_project_godot() {
     assert!(pcfg::get(&std::fs::read_to_string(d.join("game.kgame")).unwrap(), "display/window/size/viewport_width").is_none());
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn every_common_setting_has_a_page_that_shows_it() {
+    let shown = [Sub::Game, Sub::Window, Sub::Controls, Sub::Graphics, Sub::Sound, Sub::Languages];
+    for spec in basic_specs() {
+        assert!(shown.contains(&page_of(spec.0)), "{} is on a page that does not draw common settings", spec.0);
+    }
+}

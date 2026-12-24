@@ -1,9 +1,9 @@
 //! The Settings screen: the list of pages with its search, and the picked page beside it. Each page is a file here.
 use super::super::{Page, Show};
 use crate::modules::*;
-use crate::theme::{self, kit, look as states};
+use crate::theme::{self, kit};
 use crate::wallpaper;
-use eframe::egui::{self, Align2, FontId, RichText, vec2};
+use eframe::egui::{self, RichText, vec2};
 
 mod about;
 mod computer;
@@ -105,7 +105,7 @@ impl Customize {
                     ui.separator();
                 }
                 for page in group {
-                    if page_row(ui, *page, self.page == *page).clicked() {
+                    if kit::side_row(ui, page.name(), page.icon(), self.page == *page).clicked() {
                         self.go(*page);
                     }
                 }
@@ -139,23 +139,6 @@ impl Customize {
             Page::About => self.about.ui(ui),
         }
     }
-}
-
-/// A page's name in the list, with its icon.
-fn page_row(ui: &mut egui::Ui, page: Page, chosen: bool) -> egui::Response {
-    let size = vec2(ui.available_width(), theme::size::CONTROL + theme::SPACE_XS);
-    let (rect, resp) = kit::hand_drawn_selected(ui, size, egui::Sense::click(), page.name(), chosen);
-    let state = states::State::of(&resp, chosen);
-    let p = ui.painter();
-    states::row(p, rect, state);
-    let icon = egui::pos2(rect.left() + theme::SPACE_M + theme::size::ICON / 2.0, rect.center().y);
-    theme::glyph(p, page.icon(), icon, state.ink());
-    let left = icon.x + theme::size::ICON / 2.0 + theme::SPACE_M;
-    let font = FontId::proportional(theme::text::BODY);
-    let name = theme::elide(p, page.name(), &font, rect.right() - left - theme::SPACE_S, false);
-    p.text(egui::pos2(left, rect.center().y), Align2::LEFT_CENTER, name, font, state.ink());
-    theme::focus_ring(ui, &resp);
-    resp
 }
 
 impl Tab for Customize {

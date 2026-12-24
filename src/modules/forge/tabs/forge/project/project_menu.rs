@@ -9,7 +9,7 @@ impl Engine {
             .on_hover_text("Graphics, input, autoloads, layers, groups and plugins")
             .clicked()
         {
-            acts.push(Act::ProjectPage(projset::Sub::General));
+            acts.push(Act::ProjectPage(projset::Sub::Game));
             ui.close();
         }
         if crate::ui::menu::item(ui, "box", "Packages…").on_hover_text("Add or remove the Kiln packages this game uses").clicked() {
