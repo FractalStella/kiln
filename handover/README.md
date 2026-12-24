@@ -1,6 +1,6 @@
 # Brief: your half of the Kiln UI clean-up
 
-You are the second Claude on this. AnClay (with sub-sessions) is working the same plan. Read in this order:
+You are the second Claude on this. Flint (with sub-sessions) is working the same plan. Read in this order:
 
 1. `rules.md`
 2. `design-feedback.md`
