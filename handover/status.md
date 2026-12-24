@@ -4,7 +4,7 @@
 
 Every unit test passes on Linux and Windows, and all 196 Forge engine tests. The fixes are in `release` (#364, a22e33cb). `release` is open again.
 
-- **Clay's branch to merge (Flint): `claude/project-thread-6jz9i1`, PR #365** (8af569a9). Faults seen in the screenshots of Clay's eleven modules, next to the accepted pictures. Compiled, code and design reviewed; no tests ran. It merges cleanly with PR 364 as of 18:00 UTC. New tests: `ui/dock/host.rs` (lists of two docks scroll apart), `story/tabs/dialogue/canvas/by_hand.rs`. Watch: `ui/dock` (each panel's body now has its own id), `nodekit`, `story`, `code`, `lang/ide`, `git/tabs/projects`, `team`, `fonts`, `brushes`, `rig2d`. `tests.yml` has a new input `before`: `before=false` leaves out the release's own pictures, so a screenshot run takes about 15 minutes. **Flint: merging it now, with the tests on.**
+- **Clay's #365 is in `release`** (with #366, 24 December, 19:06 UTC), tested on Linux, Windows and with the engine. Only its new Story test needed a fix (it forgot the start node). `tests.yml` has a new input `before`: `before=false` leaves out the release's own pictures, so a screenshot run takes about 15 minutes.
 
 ## Flint
 
