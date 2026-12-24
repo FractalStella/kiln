@@ -125,14 +125,28 @@ fn letter(f: &FileState) -> char {
 
 /// The heading of a group of files, with the way to move all of them to the other one. True when that was pressed.
 fn group_head(ui: &mut egui::Ui, ready: bool, count: usize, merging: bool) -> bool {
-    let (title, button, tip) =
-        if ready { ("Ready to commit", "Leave out all", "Untick every file") } else { ("Not included", "Include all", "Tick every file") };
+    let (title, long, short, tip) = if ready {
+        ("Ready to commit", "Leave out all", "None", "Untick every file")
+    } else {
+        ("Not included", "Include all", "All", "Tick every file")
+    };
+    let font = egui::FontId::new(egui::TextStyle::Body.resolve(ui.style()).size, theme::semibold());
+    let title_w = ui.painter().layout_no_wrap(title.to_string(), font, theme::TEXT).size().x;
+    let count = RichText::new(count.to_string()).color(theme::TEXT_MUTED);
+    // Room for the count and the gaps beside the title.
+    let count_w = size::ICON + 2.0 * size::GAP_M;
+    // In a narrow panel the button says it in one word, so it never runs into the heading.
+    let button = if ui.available_width() < title_w + count_w + theme::button_width(ui, long) { short } else { long };
     let line = vec2(ui.available_width(), size::ROW);
     ui.allocate_ui_with_layout(line, egui::Layout::right_to_left(egui::Align::Center), |ui| {
         let pressed = !merging && theme::quiet_button(ui, button, tip).clicked();
         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            theme::section(ui, title);
-            ui.label(RichText::new(count.to_string()).color(theme::TEXT_MUTED));
+            let room = (ui.available_width() - count_w).max(0.0);
+            ui.scope(|ui| {
+                ui.set_max_width(room);
+                theme::section(ui, title);
+            });
+            ui.label(count);
         });
         pressed
     })
@@ -468,7 +482,7 @@ impl Commit {
         .on_hover_text("Teammates who also worked on this commit");
     }
 
-    /// The one way to commit, and beside it what else can be done with the changes.
+    /// The one way to commit.
     fn commit_button(&mut self, ui: &mut egui::Ui, did: &mut Option<anyhow::Result<()>>) {
         let merging = self.merging;
         let ticked = self.files.iter().filter(|f| !self.skip.contains(&f.path)).count();
@@ -494,16 +508,12 @@ impl Commit {
             crate::util::text::pl(format!("Commit {ticked} file(s)"))
         };
         let on = if self.branch.is_empty() { String::new() } else { format!(" on {}", self.branch) };
-        ui.horizontal(|ui| {
-            let button =
-                |ui: &mut egui::Ui| theme::primary_button(ui, "", &label, &format!("Save the ticked files as one step in the history{on}"));
-            if theme::enabled_group(ui, can, &why, button).inner.clicked() {
-                *did = Some(self.commit_now(&team));
-            }
-            if !merging {
-                menu::icon(ui, "dots", "More to do with the changes", |ui| self.changes_menu(ui));
-            }
-        });
+        let tip = format!("Save the ticked files as one step in the history{on}");
+        let width = ui.available_width();
+        let button = |ui: &mut egui::Ui| theme::primary_button_wide(ui, &label, &tip, width);
+        if theme::enabled_group(ui, can, &why, button).inner.clicked() {
+            *did = Some(self.commit_now(&team));
+        }
     }
 
     fn changes_menu(&mut self, ui: &mut egui::Ui) {
@@ -634,36 +644,48 @@ impl Commit {
         let mut pick: Option<String> = None;
         let mut connect = false;
         let mut open_team = false;
-        ui.horizontal(|ui| {
-            let label = match &mine {
-                Some(m) => {
-                    dot(ui, m);
-                    RichText::new(format!("Committing as {}", m.name)).color(theme::TEXT)
-                }
-                None if self.unnamed.is_some() => RichText::new("Set your name to commit").color(theme::WARNING).strong(),
-                None => RichText::new("Who are you?").color(theme::WARNING).strong(),
-            };
-            crate::theme::kit::menu_button(ui, label, |ui| {
-                for m in team.members.iter().filter(|m| !m.name.trim().is_empty()) {
-                    if crate::ui::menu::choice(ui, m.name == team.me, &format!("I am {}", m.name)).clicked() {
-                        pick = Some(m.name.clone());
-                        ui.close();
-                    }
-                }
-                if crate::ui::menu::item(ui, "git", "Connect GitHub").on_hover_text("Fills in your name, e-mail and handle").clicked() {
-                    connect = true;
+        let people = |ui: &mut egui::Ui, pick: &mut Option<String>, connect: &mut bool, open_team: &mut bool| {
+            for m in team.members.iter().filter(|m| !m.name.trim().is_empty()) {
+                if crate::ui::menu::choice(ui, m.name == team.me, &format!("I am {}", m.name)).clicked() {
+                    *pick = Some(m.name.clone());
                     ui.close();
                 }
-                if crate::ui::menu::item(ui, "team", "Manage people…").clicked() {
-                    open_team = true;
-                    ui.close();
-                }
-            })
-            .response
-            .on_hover_text("Your commits carry this person's name and e-mail");
-            if self.profile.is_some() {
-                ui.spinner();
             }
+            if crate::ui::menu::item(ui, "git", "Connect GitHub").on_hover_text("Fills in your name, e-mail and handle").clicked() {
+                *connect = true;
+                ui.close();
+            }
+            if crate::ui::menu::item(ui, "team", "Manage people…").clicked() {
+                *open_team = true;
+                ui.close();
+            }
+        };
+        let tip = "Your commits carry this person's name and e-mail";
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if !self.merging {
+                    menu::icon(ui, "dots", "More to do with the changes", |ui| self.changes_menu(ui));
+                }
+                let wrapped = egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true);
+                ui.with_layout(wrapped, |ui| {
+                    if let Some(m) = &mine {
+                        dot(ui, m);
+                        let label = RichText::new(format!("Committing as {}", m.name)).color(theme::TEXT);
+                        crate::theme::kit::menu_button(ui, label, |ui| people(ui, &mut pick, &mut connect, &mut open_team))
+                            .response
+                            .on_hover_text(tip);
+                    } else {
+                        // A plain line with a link: it is something to do, not a warning or a second button.
+                        let say = if self.unnamed.is_some() { "Set your name to commit" } else { "Nobody picked yet" };
+                        ui.label(RichText::new(say).color(theme::TEXT_SECONDARY));
+                        let link = crate::theme::kit::link(ui, "Who are you?").on_hover_text(tip);
+                        menu::of(&link).stays_open().show(|ui| people(ui, &mut pick, &mut connect, &mut open_team));
+                    }
+                    if self.profile.is_some() {
+                        ui.spinner();
+                    }
+                });
+            });
         });
         if let Some(name) = pick {
             let mut team = team.clone();

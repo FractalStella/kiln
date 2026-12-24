@@ -118,8 +118,12 @@ impl Projects {
         self.acts.extend(right);
     }
 
-    /// The bottom line: what runs now, and who and what GitHub sees.
+    /// The bottom line: what runs now or where you are, and who and what GitHub sees. With none of these there is no bar.
     pub(super) fn status_bar(&self, ui: &mut egui::Ui) {
+        let open = self.open_git();
+        if self.job.is_none() && open.is_none() && self.cfg.login.is_empty() {
+            return;
+        }
         theme::status_bar(
             ui,
             "projects",
@@ -128,6 +132,12 @@ impl Projects {
                     theme::fact(ui, "job", self.log.first().cloned().unwrap_or_default());
                 } else if self.rx.is_some() {
                     theme::fact(ui, "scan", "Scanning…");
+                }
+                if let Some(p) = open {
+                    if !p.branch.is_empty() {
+                        theme::fact(ui, "branch", p.branch.clone()).on_hover_text("The branch you are on");
+                    }
+                    theme::fact(ui, "changes", changes(self.commit.count()));
                 }
             },
             |ui| {
@@ -140,6 +150,11 @@ impl Projects {
             },
         );
     }
+}
+
+/// How many files differ from the last commit, in words.
+fn changes(files: usize) -> String {
+    if files == 0 { "No changes".into() } else { pl(format!("{files} change(s)")) }
 }
 
 /// "Push 2 commits", or just "Push" when git counts none: a branch that was never pushed counts none either.

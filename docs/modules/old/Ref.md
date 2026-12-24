@@ -7,7 +7,7 @@ Modelled on: PureRef.
 - The empty board shows Add pictures in its middle, so the bar leaves it out until there is a picture.
 - The status bar holds facts only; keys are in tooltips and F1, all from `refboard/actions.rs`.
 - A new note is one line high and grows with its text; it never shrinks by itself.
-- A picture is named by its file, then its comment, then its number. The comment shows when the pointer rests on it.
+- A picture is named by its file, then its comment, then its number. The comment shows when the pointer rests on it. In the list each row is tall, with a wide thumbnail of the picture.
 
 ## Architecture
 - `refboard.rs`: the document (`Doc`: items, picked colours), the board and what each action does (`run`). `actions.rs`: keys. `docks.rs`: the panels on `ui::dock::host` and the status bar. `pur.rs`: PureRef files.

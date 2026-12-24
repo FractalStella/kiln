@@ -14,3 +14,5 @@ src/project/team.rs (team.json in the data folder); src/modules/team/tabs/team.r
 - 2026-12-01: now a panel over the current work (Settings menu / top bar), not a wall module.
 - 2026-12-23: a tab like other modules again (UI plan 3.4).
 - 2026-12-14 (redesign step 17, branch claude/redesign-step17): People list and person page on the shared panel frame (crate::ui::dock::show: People with Add person in the footer, the person's name as the tab with Remove from the team in the footer); cards they own show their Board state (Board's STATES, shown as a chip in the state colour); "This is me" is a quiet button, not orange. Not built from the mockup M-Team.png: Roles tab, Workload, Usually free days (no data for it), the GitHub people and contacts column, the Linked to GitHub box.
+
+- With nobody in the team the empty screen shows the people icon (`theme::state_card` with "team").
