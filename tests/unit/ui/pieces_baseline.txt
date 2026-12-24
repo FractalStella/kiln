@@ -84,7 +84,7 @@ key src/gfx/scene3d/play.rs 4
 key src/gfx/scene3d/viewport.rs 8
 key src/gfx/scene3d/viewtools.rs 2
 key src/lang/ide/mod.rs 1
-key src/lang/ide/popups.rs 4
+key src/lang/ide/popups.rs 3
 key src/modules/assets/tabs/library.rs 4
 key src/modules/audio/tabs/foley.rs 3
 key src/modules/audio/tabs/music.rs 3
@@ -93,12 +93,12 @@ key src/modules/audio/tabs/music/sfxtab.rs 1
 key src/modules/audio/tabs/studio.rs 15
 key src/modules/audio/tabs/wavedit.rs 5
 key src/modules/board/tabs/board.rs 2
-key src/modules/code/tabs/code.rs 5
+key src/modules/code/tabs/code.rs 4
 key src/modules/code/tabs/code/cs.rs 1
 key src/modules/code/tabs/code/debug.rs 3
 key src/modules/code/tabs/code/godot/show.rs 3
 key src/modules/code/tabs/code/nav.rs 1
-key src/modules/code/tabs/code/prefs.rs 5
+key src/modules/code/tabs/code/prefs.rs 4
 key src/modules/code/tabs/code/search.rs 2
 key src/modules/cut/tabs/cut.rs 15
 key src/modules/cut/tabs/cut/panels.rs 1
@@ -237,10 +237,6 @@ tooltip-card src/modules/forge/tabs/forge/assets/library.rs 1
 window src/app/shell/usage_question.rs 1
 window src/gfx/scene3d/rendering.rs 1
 window src/gfx/scene3d/tools.rs 5
-window src/lang/ide/popups.rs 1
-window src/modules/code/tabs/code.rs 1
-window src/modules/code/tabs/code/history.rs 2
-window src/modules/code/tabs/code/prefs.rs 1
 window src/modules/playtest/tabs/playtest.rs 1
 window src/ui/search.rs 1
 second-menu - 0

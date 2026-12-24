@@ -19,8 +19,8 @@ pub mod tree;
 
 use crate::modules::{Tab, TabCtx};
 use crate::ui::code::widget::{self, CodeDoc, ViewPrefs};
+use crate::ui::dialog::{Answer, Dialog};
 use crate::ui::theme;
-use crate::ui::window;
 use crate::ui::{menu, tabs};
 use eframe::egui::{self, Key, Modifiers, RichText, vec2};
 use std::collections::HashMap;
@@ -637,7 +637,7 @@ impl Code {
                         unsaved: d.dirty(),
                         close: (!pinned).then_some("Close  (middle click)"),
                     };
-                    let out = tabs::document(ui, &tab, tabs::icon("text"));
+                    let out = tabs::document(ui, &tab, tabs::icon(files::tab_glyph(&name)));
                     let r = out.tab.on_hover_text(d.path.display().to_string());
                     if out.closed {
                         close.push(d.path.clone());
@@ -723,49 +723,41 @@ impl Code {
             .collect();
         hits.sort_by(|a, b| b.0.cmp(&a.0));
         hits.truncate(40);
-        let mut pick: Option<PathBuf> = None;
-        let mut close = false;
-        window::Window::new("Go to file")
-            .default_height(crate::theme::size::CARD_H)
-            .collapsible(false)
-            .resizable(false)
-            .title_bar(false)
-            .anchor(egui::Align2::CENTER_TOP, vec2(0.0, 80.0))
-            .show(ctx, |ui| {
-                theme::dialog_look(ui);
-                let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut q).desired_width(480.0).hint_text("File name"));
-                r.request_focus();
-                if r.changed() {
-                    sel = 0;
-                }
-                let before = if r.changed() { usize::MAX } else { sel };
-                if ui.input(|i| i.key_pressed(Key::ArrowDown)) {
-                    sel = (sel + 1).min(hits.len().saturating_sub(1));
-                }
-                if ui.input(|i| i.key_pressed(Key::ArrowUp)) {
-                    sel = sel.saturating_sub(1);
-                }
-                if ui.input(|i| i.key_pressed(Key::Escape)) {
-                    close = true;
-                }
-                if ui.input(|i| i.key_pressed(Key::Enter)) {
-                    pick = hits.get(sel).map(|h| h.1.clone());
-                }
-                egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                    for (i, (_, p)) in hits.iter().enumerate() {
-                        let row = crate::theme::kit::selectable_label(ui, i == sel, tree::relative(&root, p));
-                        if i == sel && sel != before {
-                            row.scroll_to_me(None);
-                        }
-                        if row.clicked() {
-                            pick = Some(p.clone());
-                        }
+        let form = Dialog::new("Go to file").main("Open").wide().height(crate::theme::size::CARD_H);
+        let answer = form.show(ctx, |ui, buttons| {
+            buttons.off_when(hits.is_empty(), "No file has that name");
+            let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut q).desired_width(f32::INFINITY).hint_text("File name"));
+            r.request_focus();
+            if r.changed() {
+                sel = 0;
+            }
+            let before = if r.changed() { usize::MAX } else { sel };
+            if ui.input(|i| i.key_pressed(Key::ArrowDown)) {
+                sel = (sel + 1).min(hits.len().saturating_sub(1));
+            }
+            if ui.input(|i| i.key_pressed(Key::ArrowUp)) {
+                sel = sel.saturating_sub(1);
+            }
+            if ui.input(|i| i.key_pressed(Key::Enter)) && !hits.is_empty() {
+                buttons.pick(Answer::Main);
+            }
+            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                for (i, (_, p)) in hits.iter().enumerate() {
+                    let row = crate::theme::kit::selectable_label(ui, i == sel, tree::relative(&root, p));
+                    if i == sel && sel != before {
+                        row.scroll_to_me(None);
                     }
-                });
+                    if row.clicked() {
+                        sel = i;
+                        buttons.pick(Answer::Main);
+                    }
+                }
             });
-        self.quick = if close || pick.is_some() { None } else { Some((q, sel.min(hits.len().saturating_sub(1)))) };
-        if let Some(p) = pick {
-            self.open_file(&p, None);
+        });
+        let sel = sel.min(hits.len().saturating_sub(1));
+        self.quick = answer.waiting().then_some((q, sel));
+        if let (Answer::Main, Some((_, p))) = (answer, hits.get(sel)) {
+            self.open_file(p, None);
         }
     }
 
@@ -912,9 +904,9 @@ impl Tab for Code {
         if let Some(d) = self.docs.get_mut(self.cur) {
             d.diags.push(crate::ember::Diag {
                 line: 6,
-                col: 8,
-                end: 13,
-                msg: "CS0103: The name 'tota' does not exist in the current context".into(),
+                col: 4,
+                end: 9,
+                msg: "CS0165: Use of unassigned local variable 'total'".into(),
                 warn: false,
                 code: None,
             });

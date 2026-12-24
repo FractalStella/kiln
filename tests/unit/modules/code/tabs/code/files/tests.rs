@@ -28,3 +28,9 @@ fn folders_show_the_strongest_change_inside() {
     assert_eq!(dir_has(&s, Path::new("/p/src")), Some('M'));
     assert_eq!(dir_has(&s, Path::new("/p/other")), None);
 }
+
+#[test]
+fn a_file_tab_shows_a_page_or_the_shader_icon() {
+    assert_eq!(tab_glyph("player.gd"), "note");
+    assert_eq!(tab_glyph("wet_floor.GDSHADER"), "shaders");
+}

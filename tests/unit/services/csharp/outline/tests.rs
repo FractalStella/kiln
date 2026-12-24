@@ -52,3 +52,11 @@ fn outline_stays_quick_on_a_very_long_file() {
     assert!(lines > 8000 && found.members.len() >= 1500, "{lines} lines, {} members", found.members.len());
     assert!(took < std::time::Duration::from_millis(700), "outline took {took:?}");
 }
+
+#[test]
+fn loops_and_calls_are_not_listed() {
+    let text = "var total = 0;\nforeach (var n in numbers)\n{\n    total += n;\n}\nfor (;;) { }\nif (total > 1) Go();\ntotal += 1;\nbox.Size = 2;\nConsole.WriteLine(total);\nRun();\nnew Thread(Work).Start();\nint Twice(int a) => a * 2;\n";
+    let found = symbols(text);
+    let names: Vec<&str> = found.members.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(names, vec!["total", "Twice"]);
+}

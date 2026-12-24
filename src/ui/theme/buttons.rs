@@ -87,7 +87,7 @@ fn drawn(ui: &mut egui::Ui, job: Job, selected: bool, face: Face) -> egui::Respo
     }
     focus_ring(ui, &resp);
     let ink = match job {
-        Job::Main | Job::Danger => TEXT_ON_ACCENT,
+        Job::Main | Job::Danger if state != look::State::Off => TEXT_ON_ACCENT,
         Job::Normal if state == look::State::Rest => TEXT,
         // Red text on the hover fill is only just readable: there the red icon alone keeps the warning.
         Job::Quiet if destroys(text) && state == look::State::Rest => DANGER,
