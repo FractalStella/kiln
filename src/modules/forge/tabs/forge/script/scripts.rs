@@ -1,7 +1,7 @@
 use super::kind_glyphs;
 use super::kinds::{self, Glyph};
 use super::*;
-use crate::ui::window;
+use crate::ui::dialog::{Answer, Dialog};
 use eframe::egui::{Align2, FontId, Rect, RichText, vec2};
 
 pub const LANGUAGES: [(u8, &str, &str); 3] = [
@@ -231,10 +231,10 @@ pub(super) fn new_script_window(
     acts: &mut Vec<Act>,
 ) -> bool {
     let mut close: bool = false;
-    window::Window::new("Add a script").room(2.0 * theme::ROW_H).collapsible(false).anchor(Align2::CENTER_TOP, [0.0, 72.0]).default_width(560.0).show(ctx, |ui| { theme::dialog_look(ui); ui.set_width(560.0f32.min(ctx.content_rect().width() - 60.0));
+    let form = Dialog::new("Add a script").main("Create").tip("Create the file and open it").width(560.0).room(2.0 * theme::ROW_H);
+    let answer = form.show(ctx, |ui, buttons| {
         ui.label(RichText::new("Name").color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
-        let name_box = ui.add(crate::theme::kit::TextEdit::singleline(name).hint_text("mover").desired_width(f32::INFINITY));
-        theme::autofocus(&name_box);
+        ui.add(crate::theme::kit::TextEdit::singleline(name).hint_text("mover").desired_width(f32::INFINITY));
         ui.add_space(theme::GAP);
         ui.label(RichText::new("Language").color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
         let sharp_ready = crate::csharp::setup().is_some_and(|s| s.ready());
@@ -288,35 +288,33 @@ pub(super) fn new_script_window(
             });
             if *kind == SHARP { ui.add(egui::Label::new(RichText::new("\"partial\" has to stay: Godot writes the other half of the class itself, for signals and exported values. Without it the game does not build.").color(theme::TEXT_MUTED).size(crate::theme::text::BODY)).wrap()); }
         }
-        ui.add_space(8.0);
-        let enter: bool = theme::enter_ctx(ctx) && !stem.is_empty() && !clash;
-        if theme::esc_pressed(ctx) { close = true; }
-        window::footer(ui, |ui| {
-            crate::theme::enabled_group(ui, !stem.is_empty() && !clash, "Type a name that is not taken", |ui| {
-                if theme::primary_button(ui, "", "Create", "Create the file and open it (Enter)").clicked() || enter {
-                    let base: String = target.as_ref().map(|entry| entry.1.clone()).unwrap_or_else(|| "Node".into());
-                    let made = if *kind == SHARP { super::csharp_ui::add_script(project, dir, name, *template, &base).map(|source| (source.clone(), source)) } else { create_script(dir, name, *kind, *template, &base) };
-                    match made {
-                        Ok((source, runtime)) => {
-                            remember_language(*kind);
-                            if let Some((part, _)) = target.as_ref() {
-                                acts.push(Act::Select(part.clone()));
-                                acts.push(Act::SetProp("script".into(), res_path(project, &runtime)));
-                            }
-                            acts.push(Act::Created(vec![source.clone(), runtime.clone()]));
-                            acts.push(Act::OpenFile(source));
-                            acts.push(Act::RefreshFiles);
-                            close = true;
-                        }
-                        Err(error) => notify(Level::Error, format!("{error:#}")),
-                    }
+        buttons.off_when(stem.is_empty() || clash, "Type a name that is not taken");
+    });
+    if answer == Answer::Main {
+        let target: Option<(String, String)> = attach.filter(|_| !*detached).cloned();
+        let base: String = target.as_ref().map(|entry| entry.1.clone()).unwrap_or_else(|| "Node".into());
+        let made = if *kind == SHARP {
+            super::csharp_ui::add_script(project, dir, name, *template, &base).map(|source| (source.clone(), source))
+        } else {
+            create_script(dir, name, *kind, *template, &base)
+        };
+        match made {
+            Ok((source, runtime)) => {
+                remember_language(*kind);
+                if let Some((part, _)) = target.as_ref() {
+                    acts.push(Act::Select(part.clone()));
+                    acts.push(Act::SetProp("script".into(), res_path(project, &runtime)));
                 }
-            });
-            if crate::theme::btn(ui, "Cancel").clicked() {
+                acts.push(Act::Created(vec![source.clone(), runtime.clone()]));
+                acts.push(Act::OpenFile(source));
+                acts.push(Act::RefreshFiles);
                 close = true;
             }
-        });
-    });
+            Err(error) => notify(Level::Error, format!("{error:#}")),
+        }
+    } else if !answer.waiting() {
+        close = true;
+    }
     close
 }
 

@@ -497,6 +497,9 @@ impl Tab for Scribe {
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         self.menu_rows(ui);
     }
+    fn edit_items(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.edit_rows(ui);
+    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if let Some(p) = crate::ui::files::take("scribe_open") {
             self.load(&p);

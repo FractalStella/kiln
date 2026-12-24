@@ -117,7 +117,6 @@ key src/modules/forge/tabs/forge/core/studio.rs 1
 key src/modules/forge/tabs/forge/debug/profiler.rs 1
 key src/modules/forge/tabs/forge/inspect/projset.rs 1
 key src/modules/forge/tabs/forge/inspect/vshader.rs 1
-key src/modules/forge/tabs/forge/project/scene_ops.rs 3
 key src/modules/forge/tabs/forge/stage/game_view.rs 1
 key src/modules/forge/tabs/forge/stage/stage_overlay.rs 1
 key src/modules/jams/tabs/jams.rs 3
@@ -211,7 +210,7 @@ side-panel src/modules/texture/tabs/shaders.rs 3
 side-panel src/modules/texture/tabs/texmix.rs 2
 side-panel src/modules/tiles/tabs/tiles.rs 2
 side-panel src/modules/vector/tabs/vector.rs 1
-state-fill src/app/shell/tab_strip.rs 1
+state-fill src/app/shell/top_bar.rs 1
 state-fill src/gfx/brush/editor/pictures.rs 1
 state-fill src/gfx/scene3d/animate/graph.rs 1
 state-fill src/gfx/scene3d/panels.rs 2
@@ -254,15 +253,11 @@ window src/modules/forge/tabs/forge/anim/anim_panel.rs 1
 window src/modules/forge/tabs/forge/assets/asset_lib.rs 1
 window src/modules/forge/tabs/forge/assets/parts_ui.rs 3
 window src/modules/forge/tabs/forge/core/hub.rs 1
-window src/modules/forge/tabs/forge/core/panels.rs 9
-window src/modules/forge/tabs/forge/core/session.rs 1
 window src/modules/forge/tabs/forge/core/settings.rs 1
 window src/modules/forge/tabs/forge/inspect/editor_prefs.rs 1
 window src/modules/forge/tabs/forge/inspect/import_ed.rs 1
 window src/modules/forge/tabs/forge/inspect/theme_ed.rs 1
 window src/modules/forge/tabs/forge/inspect/vshader.rs 1
-window src/modules/forge/tabs/forge/project/scene_ops.rs 5
-window src/modules/forge/tabs/forge/script/scripts.rs 1
 window src/modules/playtest/tabs/playtest.rs 1
 window src/ui/search.rs 1
 second-menu - 0

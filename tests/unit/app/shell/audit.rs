@@ -867,6 +867,53 @@ fn top_bar_and_text_size_hold_on_every_screen() {
     }
     assert!(small.is_empty() && clash.is_empty(), "{} small texts, {} top bar overlaps", small.len(), clash.len());
 }
+/// UI plan 3.1: Undo, Redo, Search, Settings, you and Help stand at the same place in every module, saved or not.
+#[test]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn the_top_bar_is_the_same_in_every_module() {
+    let (ctx, _rs, mut app, mut frame) = setup();
+    ctx.enable_accesskit();
+    let mut when = 0.0;
+    let mut first: Option<(String, Vec<(String, egui::Rect)>)> = None;
+    for id in ["paint", "model", "level", "board", "code"] {
+        let Some(m) = suite::module(id).filter(|m| suite::built(m.id)) else { continue };
+        for dirty in [false, true] {
+            app.switch_to(Some(m));
+            let mut out = None;
+            for _ in 0..4 {
+                when += 0.1;
+                app.dirty_shown = dirty;
+                app.dirty_at = Instant::now();
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 900.0))),
+                    time: Some(when),
+                    ..Default::default()
+                };
+                out = Some(crate::theme::run_headless(&ctx, input, |ui| app.ui(ui, &mut frame)));
+            }
+            let nodes = out.and_then(|o| o.platform_output.accesskit_update).map(|u| u.nodes).unwrap_or_default();
+            let fixed = ["Undo", "Redo", "Search Kiln", "Settings:", "Team and you", "Shortcuts and tips"];
+            let mut places = vec![];
+            for (_, node) in &nodes {
+                let (Some(label), Some(b)) = (node.label(), node.bounds()) else { continue };
+                if b.y1 > f64::from(theme::size::TOP_BAR) {
+                    continue;
+                }
+                if let Some(name) = fixed.iter().find(|f| label.starts_with(**f)) {
+                    let min = egui::pos2(b.x0 as f32, b.y0 as f32);
+                    places.push((name.to_string(), egui::Rect::from_min_max(min, egui::pos2(b.x1 as f32, b.y1 as f32))));
+                }
+            }
+            places.sort_by(|a, b| a.0.cmp(&b.0));
+            assert_eq!(places.len(), fixed.len(), "{id}: {places:?}");
+            match &first {
+                None => first = Some((id.to_string(), places)),
+                Some((other, seen)) => assert_eq!(seen, &places, "{id} (unsaved: {dirty}) against {other}"),
+            }
+        }
+    }
+    assert!(first.is_some());
+}
 #[test]
 #[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn lists_that_shrink_to_nothing_never_crash() {

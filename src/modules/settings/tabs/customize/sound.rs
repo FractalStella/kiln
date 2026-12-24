@@ -11,7 +11,7 @@ const MUTED: &str = "Kiln is muted. Press the speaker first";
 
 pub(super) fn ui(ui: &mut egui::Ui) {
     let muted = play::muted();
-    kit::form_row(ui, "Volume", "Every sound Kiln plays. A running game keeps its own volume", |ui| {
+    kit::setting_row(ui, "Volume", "Every sound Kiln plays. A running game keeps its own", |ui| {
         let (icon, tip) = if muted { ("mute", "Turn the sound back on") } else { ("volume", "Mute: no sound from Kiln") };
         if theme::icon_btn(ui, icon, tip).clicked() {
             play::set_muted(!muted);

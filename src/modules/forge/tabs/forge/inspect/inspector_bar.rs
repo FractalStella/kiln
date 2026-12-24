@@ -31,7 +31,7 @@ impl Engine {
         let own_class = self.props_cls.clone();
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "More: resources, save and history")).show(|ui| {
+                crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "More: resources and history")).show(|ui| {
                     let x = &mut self.xf.x;
                     let (back, forward): (bool, bool) = (x.sel_pos > 0, x.sel_pos + 1 < x.sel_hist.len());
                     for (can, icon, text, forth) in
@@ -68,13 +68,6 @@ impl Engine {
                             q: String::new(),
                             kind: scene_ops::Pk::EditRes,
                         })));
-                        ui.close();
-                    }
-                    // The scene is saved from Kiln's own menu; a resource file only here.
-                    if selected.starts_with("@res:")
-                        && crate::ui::menu::item(ui, "save", "Save").on_hover_text("Save this resource").clicked()
-                    {
-                        acts.push(Act::Call("res_save_edit", json!([]), Rk::Toast));
                         ui.close();
                     }
                     ui.separator();
@@ -136,6 +129,21 @@ impl Engine {
                 });
             });
         });
+        // The scene is saved from Kiln's own menu; a resource file only here.
+        if let Some(path) = selected.strip_prefix("@res:") {
+            ui.add(
+                egui::Label::new(RichText::new(panels::shown_path(path)).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL))
+                    .truncate(),
+            );
+            ui.horizontal_wrapped(|ui| {
+                if crate::theme::btn(ui, "Save resource").clicked() {
+                    acts.push(Act::Ops(scene_ops::Cmd::SaveRes));
+                }
+                if crate::theme::btn(ui, "Close resource").clicked() {
+                    acts.push(Act::Ops(scene_ops::Cmd::CloseRes));
+                }
+            });
+        }
         if let Some(open) = fold_all {
             self.fold_all(open);
         }

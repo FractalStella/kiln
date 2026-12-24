@@ -1,5 +1,5 @@
 use super::*;
-use crate::ui::window;
+use crate::ui::dialog::{Answer, Dialog};
 
 impl Engine {
     // Lists the project's files again on a worker thread (a big game would stall the frame); the old rows stay
@@ -361,29 +361,25 @@ impl Engine {
         let Some(root) = self.project() else { return };
         let scenes: Vec<String> = panels::scenes_in(&root);
         let mut chosen: Option<String> = None;
-        let mut close: bool = false;
-        window::Window::new("Pick the main scene").collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+        let answer = Dialog::new("Pick the main scene").show(ctx, |ui, buttons| {
             ui.label("Pick the scene your game starts with. You can change it later in Project settings.");
             egui::ScrollArea::vertical().max_height(260.0).min_scrolled_height(240.0).show(ui, |ui| {
                 for scene in &scenes {
-                    if crate::theme::kit::selectable_label(ui, false, scene.trim_start_matches("res://")).clicked() {
+                    if crate::theme::kit::selectable_label(ui, false, panels::shown_path(scene)).clicked() {
                         chosen = Some(scene.clone());
+                        buttons.pick(Answer::Main);
                     }
                 }
                 if scenes.is_empty() {
                     ui.label("This project has no scenes yet. Make one with File, New scene.");
                 }
             });
-            if crate::theme::btn(ui, "Cancel").clicked() {
-                close = true;
-            }
         });
         if let Some(scene) = chosen {
             self.xf.x.main_prompt = false;
             self.set_main_scene(&scene);
             self.play(None);
-        }
-        if close {
+        } else if !answer.waiting() {
             self.xf.x.main_prompt = false;
         }
     }

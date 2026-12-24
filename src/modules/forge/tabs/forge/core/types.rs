@@ -135,7 +135,6 @@ pub(crate) enum Bottom {
 
 pub(super) enum Dlg {
     FixErrors {
-        count: usize,
         first: String,
     },
     ClearCache,

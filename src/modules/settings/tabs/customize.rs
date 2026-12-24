@@ -193,6 +193,13 @@ impl Tab for Customize {
                     } else {
                         self.picker(ui);
                     }
+                    if self.page == Page::Look {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if theme::quiet_button(ui, "Reset this page", "Back to the default picture and pattern").clicked() {
+                                look::reset(ui);
+                            }
+                        });
+                    }
                 });
             });
             ui.add_space(theme::SPACE_S);
@@ -208,3 +215,7 @@ impl Tab for Customize {
         });
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/unit/modules/settings/tabs/customize/tests.rs"]
+mod tests;

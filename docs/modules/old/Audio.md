@@ -21,7 +21,7 @@ OWNER: 'pretty much unusable'. Mode switch Record / Compose (tracker) / Arrange+
     menu, Delete), Effects right.
   - Export: `export_window` (modal: selected / session / every clip, bit depth, lines.csv) → `fd::pick_folder("st_export")` → `export_to`.
   - Mic / recording / display settings: ⋯ menu (`more_items`). `test_scenario` builds a sample session (`KILN_STUDIO_VIEW=clips|export`).
-- **Edit** = `WaveEdit` (wavedit.rs, title "EDIT"): one-file wave editor; menus (Sound: Open or add audio… Ctrl+O, Export as WAV… Ctrl+Shift+E, Send to the sound bank; Edit: undo…), `track_bar`, `wave`.
+- **Edit** = `WaveEdit` (wavedit.rs, title "EDIT"): one-file wave editor; menus (Sound: Open or add audio… Ctrl+O, Export as WAV… Ctrl+Shift+E, Send to the sound bank; its rows in Kiln's Edit: cut, copy, trim…), `track_bar`, `wave`.
 - **Compose / Arrange** = one `Music` core (music.rs) shown by two `MusicTab`s (`Flavor::Tracker` "COMPOSE", `Flavor::Daw` "ARRANGE").
   `ui` → `top_bar` (kit::bar3: song ▾ button → `song_menu_items` popup + segmented views | rewind, play, record (Arrange Tracks
   view: `toggle_track_rec` on the selected track), loop, metronome, LCD (bar/beat or order/row), bpm, meters | Export, ⋯ undo/redo/

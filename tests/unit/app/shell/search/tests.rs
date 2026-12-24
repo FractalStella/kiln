@@ -38,3 +38,19 @@ fn keys_in_brackets_stand_apart_from_the_name() {
     assert_eq!(split_bracket("Go to file (Ctrl+P)"), ("Go to file", "Ctrl+P"));
     assert_eq!(split_bracket("Export brush (.kbrush)"), ("Export brush (.kbrush)", ""));
 }
+
+/// Forge's commands, listed while Forge is not on screen: names alone, keys apart, the best name first.
+#[cfg(feature = "m-engine")]
+#[test]
+fn forge_is_found_from_anywhere_with_its_keys_apart() {
+    let forge = suite::MODULES.iter().find(|m| m.id == "engine").unwrap();
+    let source = crate::modules::key_lists::commands_of("engine");
+    let lists = crate::modules::key_lists::of("engine");
+    let entries: Vec<Entry> = tab_items(forge, "engine", source, vec![], lists, true).into_iter().map(|i| i.entry).collect();
+    assert_eq!(first("save", &entries), "Save");
+    let keys = |name: &str| entries.iter().find(|e| e.name == name).map(|e| e.keys.clone());
+    assert_eq!(keys("Save"), Some("Ctrl+S".into()));
+    assert_eq!(keys("Quick open a file"), Some("Ctrl+Shift+O".into()));
+    assert_eq!(keys("Frame the selection"), Some("F".into()));
+    assert!(entries.iter().all(|e| e.kind == "Forge" && !e.name.contains("   ")));
+}

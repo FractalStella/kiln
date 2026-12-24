@@ -29,7 +29,12 @@ pub fn of(id: &str) -> &'static [&'static KeyList] {
 
 /// The tabs whose commands the search can list without the tab open (`ui::search::Source`). A tab not here is asked
 /// for them once it is built (`Tab::commands`).
-static COMMANDS: &[&Source] = &[&search_commands::MODEL, &search_commands::LEVEL];
+static COMMANDS: &[&Source] = &[
+    &search_commands::MODEL,
+    &search_commands::LEVEL,
+    #[cfg(feature = "m-engine")]
+    &super::forge::tabs::forge::stage_cmds::SOURCE,
+];
 
 pub fn commands_of(id: &str) -> Option<&'static Source> {
     COMMANDS.iter().copied().find(|s| s.tab == id)
