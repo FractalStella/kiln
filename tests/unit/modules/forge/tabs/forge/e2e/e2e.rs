@@ -4980,8 +4980,13 @@ fn e2e_a_sub_resource_can_be_read_and_changed_in_place() {
     h.state_mut().eng.select(".".to_string());
     until(&mut h, 30, "the material is listed", |h| h.state().eng.props.iter().any(|p| p.n == "material"));
     wait_frames(&mut h, 1);
-    click(&mut h, "Material");
-    click(&mut h, "Show CanvasItemMaterial");
+    // The group starts closed, below what the panel shows.
+    for label in ["Material", "Show CanvasItemMaterial"] {
+        h.get_all_by_label(label).next().unwrap_or_else(|| panic!("no {label}")).scroll_to_me();
+        h.run_steps(5);
+        click(&mut h, label);
+        wait_frames(&mut h, 1);
+    }
     until(&mut h, 30, "the values show under the row", |h| {
         has(h, "Hide CanvasItemMaterial") && labels(h).iter().any(|l| l.to_lowercase().contains("light mode"))
     });
