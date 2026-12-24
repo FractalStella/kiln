@@ -11,6 +11,7 @@ Both sides add a line here (task, PR) after merging.
 - 4.2 and 4.3 (#331, in #342): the last full run was green except 2 Forge tests. Both are fixed in c46749be, not run again: `e2e_shell_game_keeps_the_keyboard_through_maximise_restore_and_resize` and `e2e_output_is_visible_under_the_game_while_playing`. The fix also changes the app: Play no longer hides the panels, "Maximise the game view when playing starts" is off by default. So every Forge test that plays a game now runs with the panels showing.
 - 6.5 (#338, in #344): only the scene3d tests ran (green) before the merge.
 - 4.11 (#341, in #344): Forge's unit tests ran before its last fix. A control without a name in `audio_panel.rs` is fixed, not run again. `tools/stage_view_test.sh` and `tools/content_test.sh` never ran on a current engine.
+- 4.14 (#354): no tests ran, only compiled and code reviewed. New test `forge_uses_kilns_words` (`tests/unit/words_tests.rs`); changed `e2e.rs`, `e2e/lint.rs` and `known_messages`. Look on screen at Forge home's right column edge, Back on Export, F listed twice in Help, and gizmo lines at the top of the view.
 - 4.8 (#352, in #355): no tests ran, only compiled and code reviewed. New or changed tests: `psettings`, `projset/e2e_keyboard.rs`, `customize`, `crash_tests.rs`, `shots.rs`, `e2e.rs`.
 - 4.15 (#348, in #353): no tests ran, only compiled and code reviewed. New host script `godot/host/seltools.gd`; Emit from a mesh, Fit visible area, Scatter and Listen never ran in an engine. Undo after Anchors, Anchor ratio and Wrap in changed last (`LAYOUT_PROPS`, `_one_step`). New or changed tests: `pick_menus`, `pick_tools`, `poly_edit`, `tool_row`, `special_cards`, `e2e.rs`.
 - 4.5 (#345 in #347, and #350): no tests ran, only compiled and code reviewed. The second half changed the crash, picture and engine tests (`crash_tests.rs`, `shots.rs`, `e2e.rs`). Try every scene, file, settings and library window in Forge.
@@ -33,7 +34,7 @@ Both sides add a line here (task, PR) after merging.
 
 **Merged since:** 4.5 (#345, #350), 4.12 (#346), 3.1 (#351), 3.3 and the F3 search (#349), 4.15 (#348).
 
-**In progress here:** 4.8 and 4.14.
+**4.8 (#352) and 4.14 (#354) are merged too.** Of phase 4 only 4.10 (#326) is left, held until the next beta.
 
 **3.5 (#304) and 6.3 (#329) are merged.**
 
