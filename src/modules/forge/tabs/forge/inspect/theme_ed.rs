@@ -1,5 +1,5 @@
 use super::*;
-use crate::ui::dialog::{Answer, Dialog};
+use crate::ui::dialog::Dialog;
 use eframe::egui::RichText;
 
 #[derive(Default)]

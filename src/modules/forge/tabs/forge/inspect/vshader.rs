@@ -1,6 +1,6 @@
 use super::*;
 use crate::theme::Port;
-use crate::ui::dialog::{Answer, Dialog};
+use crate::ui::dialog::Dialog;
 use eframe::egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Vec2, pos2, vec2};
 
 const TYPE_NAMES: [&str; 10] =

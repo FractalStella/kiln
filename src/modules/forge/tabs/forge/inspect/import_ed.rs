@@ -79,7 +79,7 @@ impl Engine {
                     None => groups.push((group, vec![(key, value)])),
                 }
             }
-            egui::ScrollArea::vertical().max_height(380.0).auto_shrink([false, true]).show(ui, |ui| {
+            egui::ScrollArea::vertical().max_height(340.0).auto_shrink([false, true]).show(ui, |ui| {
                 for (group, entries) in groups {
                     crate::theme::kit::Fold::new(RichText::new(&group).strong()).id_salt(("import_group", &group)).default_open(true).show(
                         ui,

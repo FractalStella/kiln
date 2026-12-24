@@ -253,12 +253,10 @@ fn other_panels_screenshots() {
     {
         let mut engine = engine_in(vec![a.clone()], Some(a.clone()), false);
         engine.open_hub();
-        if let Some(hs) = engine.hub.as_mut() {
-            hs.tab = tab;
-        }
+        engine.show_hub_tab(tab);
         png(&rs, &ctx, (1100, 760), &out.join(format!("{name}.png")), |ui| {
             let c = ui.ctx().clone();
-            engine.hub_ui(&c, None);
+            engine.hub_ui(&c, ui);
         });
     }
     let mut engine = engine_in(vec![a.clone()], Some(a.clone()), false);
@@ -541,9 +539,10 @@ fn site_screenshots() {
     let _ = super::hub::install_kits(&a, &super::hub::with_deps(&sel));
     let mut eng3 = engine_in(vec![a.clone()], Some(a.clone()), false);
     eng3.open_hub();
+    eng3.show_hub_tab(super::hub::HTab::Kits);
     png(&rs, &ctx, (1100, 760), &out.join("engine_plugins.png"), |ui| {
         let c = ui.ctx().clone();
-        eng3.hub_ui(&c, None);
+        eng3.hub_ui(&c, ui);
     });
     let mut eng4 = engine_in(vec![a.clone()], Some(a.clone()), false);
     eng4.playing = true;

@@ -1,6 +1,6 @@
 use super::dope_sheet::{self, Clip};
 use super::*;
-use crate::ui::dialog::{Answer, Dialog};
+use crate::ui::dialog::Dialog;
 use eframe::egui::{Align2, FontId, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
 
 pub const TRACK_KINDS: [(i64, &str, &str); 9] = [

@@ -1,6 +1,6 @@
 use super::*;
-use crate::ui::dialog::{Answer, Dialog};
-use eframe::egui::{RichText, vec2};
+use crate::ui::dialog::Dialog;
+use eframe::egui::RichText;
 use std::io::{Cursor, Read};
 use std::sync::mpsc;
 

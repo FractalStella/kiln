@@ -1326,6 +1326,23 @@ impl Engine {
         }
     }
 
+    /// Opens the page that holds `tab`, as a user gets to it.
+    #[cfg(test)]
+    pub(super) fn show_hub_tab(&mut self, tab: HTab) {
+        use super::forge::Station;
+        self.xf.station = match tab {
+            HTab::Cast => Station::Cast,
+            HTab::Moments => Station::Moments,
+            HTab::Events => Station::Flow,
+            HTab::Ledger => Station::Ledger,
+            HTab::Fire => Station::Fire,
+            _ => Station::Systems,
+        };
+        if let Some(hs) = &mut self.hub {
+            hs.tab = tab;
+        }
+    }
+
     pub(super) fn hub_ui(&mut self, ctx: &egui::Context, page: &mut egui::Ui) {
         let Some(proj) = self.project() else { return };
         let Some(mut hs) = self.hub.take() else { return };

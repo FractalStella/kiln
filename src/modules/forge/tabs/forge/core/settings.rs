@@ -1,6 +1,6 @@
 use super::refs::{ini_get, ini_set};
 use super::*;
-use crate::ui::dialog::{Answer, Dialog};
+use crate::ui::dialog::Dialog;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum NavStyle {
