@@ -1,6 +1,6 @@
 use super::refs::{ini_get, ini_set};
 use super::*;
-use crate::ui::window;
+use crate::ui::dialog::{Answer, Dialog};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum NavStyle {
@@ -148,17 +148,15 @@ impl Engine {
         if !self.xf.x.settings_open {
             return;
         }
-        let mut open: bool = true;
         let before: Settings = self.xf.x.settings.clone();
         let mut restart: bool = false;
         let mut feature_change: Vec<(String, bool)> = Vec::new();
-        window::Window::new("Stage settings")
-            .default_height(crate::theme::size::CARD_H)
-            .open(&mut open)
-            .default_width(480.0)
-            .collapsible(false)
-            .show(ctx, |ui| {
-                theme::dialog_look(ui);
+        let answer = Dialog::new("Stage settings")
+            .id("forge_stage")
+            .width(480.0)
+            .height(theme::size::CARD_H + 2.0 * theme::ROW_H)
+            .cancel("Close")
+            .show(ctx, |ui, _| {
                 theme::segmented(
                     ui,
                     &mut self.xf.x.settings_tab,
@@ -241,6 +239,7 @@ impl Engine {
                     }
                 }
             });
+        let open = answer.waiting();
         for (pair, on) in feature_change {
             if let Some((section, key)) = pair.split_once('|') {
                 self.set_feature(section, key, on);

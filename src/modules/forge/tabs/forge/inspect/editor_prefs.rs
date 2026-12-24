@@ -1,5 +1,5 @@
 use super::*;
-use crate::ui::window;
+use crate::ui::dialog::{Answer, Dialog};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -286,70 +286,73 @@ impl Engine {
         if !self.xf.x.ep.open {
             return;
         }
-        let mut open: bool = !theme::pressed_outside_windows(ctx);
         let before: EditorPrefs = self.xf.x.ep.prefs.clone();
-        window::Window::new("Editor settings").open(&mut open).default_width(560.0).default_height(420.0).show(ctx, |ui| {
-            theme::dialog_look(ui);
-            ui.add(crate::theme::kit::TextEdit::search(&mut self.xf.x.ep.query, "Search settings").desired_width(f32::INFINITY));
-            // Moved here from the Editor menu (user, 2026-12-21).
-            if crate::theme::btn(ui, "Reset editor settings").on_hover_text("Put every editor setting back to its default").clicked() {
-                self.xf.x.ep.prefs = EditorPrefs::default();
-            }
-            ui.separator();
-            let query: String = self.xf.x.ep.query.trim().to_lowercase();
-            ui.horizontal_top(|ui| {
-                if query.is_empty() {
-                    ui.vertical(|ui| {
-                        ui.set_width(120.0);
-                        for (index, name) in CATS.iter().enumerate() {
-                            crate::theme::kit::selectable_value(ui, &mut self.xf.x.ep.cat, index, *name);
-                        }
-                    });
-                    ui.separator();
+        let answer =
+            Dialog::new("Editor settings").id("forge_editor_prefs").width(560.0).height(480.0).cancel("Close").show(ctx, |ui, _| {
+                ui.add(crate::theme::kit::TextEdit::search(&mut self.xf.x.ep.query, "Search settings").desired_width(f32::INFINITY));
+                // Moved here from the Editor menu (user, 2026-12-21).
+                if crate::theme::btn(ui, "Reset editor settings").on_hover_text("Put every editor setting back to its default").clicked() {
+                    self.xf.x.ep.prefs = EditorPrefs::default();
                 }
-                ui.vertical(|ui| {
-                    let cat: usize = self.xf.x.ep.cat;
-                    let mut shown: usize = 0;
-                    egui::ScrollArea::vertical().id_salt("ep_rows").max_height((ui.available_height() - 36.0).max(160.0)).show(ui, |ui| {
-                        for (page, name) in CATS.iter().enumerate() {
-                            let rows: Vec<&(usize, &str, &str, &str)> = ITEMS
-                                .iter()
-                                .filter(|(item_cat, _, label, tip)| {
-                                    *item_cat == page
-                                        && if query.is_empty() {
-                                            page == cat
-                                        } else {
-                                            label.to_lowercase().contains(&query)
-                                                || tip.to_lowercase().contains(&query)
-                                                || name.to_lowercase().contains(&query)
-                                        }
-                                })
-                                .collect();
-                            if rows.is_empty() {
-                                continue;
+                ui.separator();
+                let query: String = self.xf.x.ep.query.trim().to_lowercase();
+                ui.horizontal_top(|ui| {
+                    if query.is_empty() {
+                        ui.vertical(|ui| {
+                            ui.set_width(120.0);
+                            for (index, name) in CATS.iter().enumerate() {
+                                crate::theme::kit::selectable_value(ui, &mut self.xf.x.ep.cat, index, *name);
                             }
-                            shown += rows.len();
-                            crate::theme::kit::section_card(ui, name, "", "sliders", |ui| {
-                                for (_, id, label, tip) in rows {
-                                    crate::theme::kit::form_row(ui, label, tip, |ui| control(&mut self.xf.x.ep.prefs, ui, id));
+                        });
+                        ui.separator();
+                    }
+                    ui.vertical(|ui| {
+                        let cat: usize = self.xf.x.ep.cat;
+                        let mut shown: usize = 0;
+                        egui::ScrollArea::vertical().id_salt("ep_rows").max_height((ui.available_height() - 36.0).max(160.0)).show(
+                            ui,
+                            |ui| {
+                                for (page, name) in CATS.iter().enumerate() {
+                                    let rows: Vec<&(usize, &str, &str, &str)> = ITEMS
+                                        .iter()
+                                        .filter(|(item_cat, _, label, tip)| {
+                                            *item_cat == page
+                                                && if query.is_empty() {
+                                                    page == cat
+                                                } else {
+                                                    label.to_lowercase().contains(&query)
+                                                        || tip.to_lowercase().contains(&query)
+                                                        || name.to_lowercase().contains(&query)
+                                                }
+                                        })
+                                        .collect();
+                                    if rows.is_empty() {
+                                        continue;
+                                    }
+                                    shown += rows.len();
+                                    crate::theme::kit::section_card(ui, name, "", "sliders", |ui| {
+                                        for (_, id, label, tip) in rows {
+                                            crate::theme::kit::form_row(ui, label, tip, |ui| control(&mut self.xf.x.ep.prefs, ui, id));
+                                        }
+                                    });
                                 }
-                            });
+                            },
+                        );
+                        if query.is_empty() && theme::sbtn(ui, "Reset this page to defaults").clicked() {
+                            let defaults: EditorPrefs = EditorPrefs::default();
+                            for (item_cat, id, _, _) in ITEMS {
+                                if item_cat == cat {
+                                    reset_item(&mut self.xf.x.ep.prefs, &defaults, id);
+                                }
+                            }
+                        }
+                        if !query.is_empty() && shown == 0 {
+                            crate::theme::empty_note(ui, "select", "No settings match", "Try a different word.");
                         }
                     });
-                    if query.is_empty() && theme::sbtn(ui, "Reset this page to defaults").clicked() {
-                        let defaults: EditorPrefs = EditorPrefs::default();
-                        for (item_cat, id, _, _) in ITEMS {
-                            if item_cat == cat {
-                                reset_item(&mut self.xf.x.ep.prefs, &defaults, id);
-                            }
-                        }
-                    }
-                    if !query.is_empty() && shown == 0 {
-                        crate::theme::empty_note(ui, "select", "No settings match", "Try a different word.");
-                    }
                 });
             });
-        });
+        let open = answer.waiting();
         if self.xf.x.ep.prefs != before {
             self.xf.x.ep.prefs = self.xf.x.ep.prefs.clone().clamped();
             self.save_prefs();

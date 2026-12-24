@@ -219,7 +219,6 @@ state-fill src/modules/board/tabs/board.rs 1
 state-fill src/modules/board/tabs/board/roadmap.rs 1
 state-fill src/modules/cut/tabs/cut/panels.rs 1
 state-fill src/modules/forge/tabs/forge/anim/anim_ed.rs 2
-state-fill src/modules/forge/tabs/forge/anim/anim_panel.rs 1
 state-fill src/modules/forge/tabs/forge/core/forge.rs 1
 state-fill src/modules/forge/tabs/forge/core/home.rs 1
 state-fill src/modules/forge/tabs/forge/inspect/editor_prefs.rs 1
@@ -248,16 +247,6 @@ window src/modules/board/tabs/board.rs 2
 window src/modules/code/tabs/code.rs 1
 window src/modules/code/tabs/code/history.rs 2
 window src/modules/code/tabs/code/prefs.rs 1
-window src/modules/forge/tabs/forge/anim/anim_ed.rs 1
-window src/modules/forge/tabs/forge/anim/anim_panel.rs 1
-window src/modules/forge/tabs/forge/assets/asset_lib.rs 1
-window src/modules/forge/tabs/forge/assets/parts_ui.rs 3
-window src/modules/forge/tabs/forge/core/hub.rs 1
-window src/modules/forge/tabs/forge/core/settings.rs 1
-window src/modules/forge/tabs/forge/inspect/editor_prefs.rs 1
-window src/modules/forge/tabs/forge/inspect/import_ed.rs 1
-window src/modules/forge/tabs/forge/inspect/theme_ed.rs 1
-window src/modules/forge/tabs/forge/inspect/vshader.rs 1
 window src/modules/playtest/tabs/playtest.rs 1
 window src/ui/search.rs 1
 second-menu - 0

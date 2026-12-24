@@ -1,7 +1,7 @@
 use super::assets;
 use super::*;
-use crate::ui::window;
-use eframe::egui::{RichText, vec2};
+use crate::ui::dialog::{Answer, Dialog};
+use eframe::egui::RichText;
 
 #[derive(Default)]
 pub struct ImportEd {
@@ -38,15 +38,19 @@ impl Engine {
         if !self.xf.x.import_ed.open {
             return;
         }
-        let mut open: bool = true;
         let mut text: String = self.xf.x.import_ed.text.clone();
         let res: String = self.xf.x.import_ed.res.clone();
         let msg: String = self.xf.x.import_ed.msg.clone();
-        let mut apply: bool = false;
-        let mut default_wanted: bool = false;
         let importer: String = pcfg::get(&text, "remap/importer").map(|v| pcfg::unquote(&v)).unwrap_or_default();
-        window::Window::new("Import settings").open(&mut open).default_size(vec2(520.0, 520.0)).show(ctx, |ui| {
-            theme::dialog_look(ui);
+        let form = Dialog::new("Import settings")
+            .id("forge_import")
+            .main("Apply and reimport")
+            .tip("Writes the settings to the .import file and lets Godot import the file again")
+            .other("Use for all new files of this type", "Saves these values as the project's import defaults")
+            .width(520.0)
+            .height(560.0)
+            .cancel("Close");
+        let answer = form.show(ctx, |ui, _| {
             ui.label(RichText::new(&res).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
             ui.label(RichText::new(format!("Importer: {importer}")).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
             let rows: Vec<(String, String)> = pcfg::section(&text, "params");
@@ -138,29 +142,15 @@ impl Engine {
                     );
                 }
             });
-            ui.separator();
-            ui.horizontal(|ui| {
-                if theme::primary_button(
-                    ui,
-                    "",
-                    "Apply and reimport",
-                    "Writes the settings to the .import file and lets Godot import the file again",
-                )
-                .clicked()
-                {
-                    apply = true;
-                }
-                if crate::theme::btn_any(ui, "Use for all new files of this type")
-                    .on_hover_text("Saves these values as the project's import defaults")
-                    .clicked()
-                {
-                    default_wanted = true;
-                }
-                if !msg.is_empty() {
-                    ui.label(RichText::new(&msg).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
-                }
-            });
+            if !msg.is_empty() {
+                ui.label(RichText::new(&msg).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
+            }
         });
+        // It stays open after either button, to show what came of it.
+        let open = answer != Answer::Cancel;
+        let apply = answer == Answer::Main;
+        let default_wanted = matches!(answer, Answer::Other(_));
+
         self.xf.x.import_ed.open = open;
         self.xf.x.import_ed.text = text.clone();
         if default_wanted {

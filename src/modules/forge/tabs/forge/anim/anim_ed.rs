@@ -1,6 +1,6 @@
 use super::dope_sheet::{self, Clip};
 use super::*;
-use crate::ui::window;
+use crate::ui::dialog::{Answer, Dialog};
 use eframe::egui::{Align2, FontId, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
 
 pub const TRACK_KINDS: [(i64, &str, &str); 9] = [
@@ -143,12 +143,9 @@ impl Engine {
         let project: PathBuf = self.project().unwrap_or_default();
         let libraries: Vec<Value> = self.xf.x.anim.libraries.as_array().cloned().unwrap_or_default();
         let names: Vec<String> = libraries.iter().filter_map(|l| l["name"].as_str().map(String::from)).collect();
-        let mut open: bool = !theme::pressed_outside_windows(ctx);
         let mut calls: Vec<Value> = vec![];
-        window::Window::new("Animation libraries").min_height(crate::theme::size::CARD_H).open(&mut open).default_width(520.0).show(
-            ctx,
-            |ui| {
-                theme::dialog_look(ui);
+        let answer =
+            Dialog::new("Animation libraries").id("forge_anim_libraries").width(520.0).height(480.0).cancel("Close").show(ctx, |ui, _| {
                 egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
                     for library in &libraries {
                         let title: String = library["name"].as_str().unwrap_or("").to_string();
@@ -235,8 +232,8 @@ impl Engine {
                         }
                     });
                 });
-            },
-        );
+            });
+        let open = answer.waiting();
         self.xf.x.anim.libraries_open = open;
         if !calls.is_empty() {
             for call in calls {
