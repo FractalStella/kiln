@@ -516,7 +516,8 @@ impl Shell {
                     let mut cur = self.cur;
                     let items: Vec<(usize, &str, &str)> =
                         idx.iter().zip(titles.iter()).map(|(i, t)| (*i, t.as_str(), tab_blurb(self.tabs[*i].id()))).collect();
-                    ui.scope_builder(egui::UiBuilder::new().max_rect(sr), |ui| {
+                    let centred = egui::Layout::left_to_right(egui::Align::Center);
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(sr).layout(centred), |ui| {
                         if folded {
                             crate::theme::kit::menu_button(
                                 ui,

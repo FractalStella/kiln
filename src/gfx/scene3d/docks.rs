@@ -6,6 +6,8 @@ use crate::ui::dock::tree::{Axis, Drop, Node, Side, Tree};
 use crate::ui::dock::{self, PanelTab};
 
 pub(super) const TILE: egui::Vec2 = egui::vec2(56.0, 52.0);
+/// Wider, for a texture's name under its picture.
+pub(super) const TEXTURE_TILE: egui::Vec2 = egui::vec2(80.0, TILE.y);
 
 const OUTLINER: &str = "outliner";
 pub(super) const OBJECT: &str = "object";
@@ -80,21 +82,20 @@ const DRAWINGS: [&str; 2] = [UV, NODES];
 
 /// The shelf's body: its search row and one row of tiles.
 const SHELF_BODY: f32 = 2.0 * size::INSET + size::CONTROL + size::GAP_S + TILE.y;
-/// The shelf opens with the top of a second row in view, which says that it scrolls.
-const ROW: size::DockSize =
-    size::DockSize { default: size::HEADER + SHELF_BODY + TILE.y / 3.0, min: size::HEADER + SHELF_BODY, max: 420.0 };
+/// The shelf opens at one row of tiles; the scroll bar says when there are more.
+const ROW: size::DockSize = size::DockSize { default: size::HEADER + SHELF_BODY, min: size::HEADER + SHELF_BODY, max: 420.0 };
 /// The row's height while the timeline is in front in it: its bar, the ruler and seven rows of keys.
 const TIMELINE_ROW: f32 = size::HEADER + size::BAR + 8.0 * size::ROW + size::GAP_M;
 /// The bar, the ruler and three rows of keys.
 const LEAST_TIMELINE: f32 = size::BAR + 4.0 * size::ROW;
-/// The search row, three things and the footer.
-const LEAST_OUTLINER: f32 = size::CONTROL + 2.0 * size::GAP_S + size::ROW * 3.0 + size::FOOTER;
+/// The search row, six things and the footer.
+const LEAST_OUTLINER: f32 = size::CONTROL + 2.0 * size::GAP_S + size::ROW * 6.0 + size::FOOTER;
 /// The heading, the name, position, rotation and scale: what a selected object shows without scrolling. The "nothing
 /// selected" cards fit in it too.
 const LEAST_PROPERTIES: f32 = 2.0 * size::INSET + theme::kit::SECTION_ROW + 4.0 * (size::CONTROL + size::GAP_M);
 /// How the open docks of the right column share it.
-const OUTLINER_SHARE: f32 = 0.3;
-const PROPERTIES_SHARE: f32 = 0.7;
+const OUTLINER_SHARE: f32 = 0.5;
+const PROPERTIES_SHARE: f32 = 0.5;
 const ENV_SHARE: f32 = 0.4;
 const GAME_USE_SHARE: f32 = 0.25;
 const COLLECTIONS_SHARE: f32 = 0.6;
@@ -521,7 +522,8 @@ impl BuildTab {
         });
         egui::ScrollArea::vertical().id_salt(("build_shelf", panel)).auto_shrink([false, false]).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = egui::Vec2::splat(size::GAP_S);
+                // Rows far enough apart that the next one does not show as a sliver.
+                ui.spacing_mut().item_spacing = vec2(size::GAP_S, 2.0 * size::INSET);
                 if panel == SHAPES {
                     self.shapes_shelf(ui, scene, cx);
                 } else {
@@ -537,7 +539,12 @@ impl BuildTab {
     }
 
     pub(super) fn tool_badge(&self) -> PanelTab<'static> {
-        PanelTab { glyph: tool_glyph(self.tool), name: self.tool.name(), colour: theme::ACCENT }
+        // The one the tool column lights: with the gizmo shown that is Move, Rotate or Scale, not Select.
+        let gizmo = (self.tool == Tool::Select && (!self.select_only || self.animating))
+            .then(|| super::model_bar::GIZMOS.iter().find(|g| g.0 == self.gizmo_mode))
+            .flatten();
+        let (glyph, name) = gizmo.map_or((tool_glyph(self.tool), self.tool.name()), |g| (g.1, g.2));
+        PanelTab { glyph, name, colour: theme::ACCENT }
     }
 
     pub(super) fn tool_bar_row(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {

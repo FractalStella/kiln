@@ -28,8 +28,8 @@ struct GFrag { @location(0) c: vec4<f32>, @builtin(frag_depth) d: f32 };
   let dist = length(p - g.eye.xyz);
   var fade = fade_cells; if (g.eye.w < 0.5) { fade = fade * clamp(1.0 - dist / 120.0, 0.0, 1.0); }
   let cm = uv / (gs * 10.0); let wm = max(fwidth(cm), vec2<f32>(1e-5)); let lm = abs(fract(cm - 0.5) - 0.5) / wm; let major = 1.0 - min(min(lm.x, lm.y), 1.0);
-  var col = vec3<f32>(0.30, 0.25, 0.19); var al = line * 0.45;
-  col = mix(col, vec3<f32>(0.42, 0.34, 0.24), major); al = max(al, major * 0.7);
+  var col = vec3<f32>(0.42, 0.37, 0.33); var al = line * 0.45;
+  col = mix(col, vec3<f32>(0.52, 0.45, 0.39), major); al = max(al, major * 0.7);
   let ax = 1.0 - min(abs(uv.x) / (w.x * gs * 1.2), 1.0); let az = 1.0 - min(abs(uv.y) / (w.y * gs * 1.2), 1.0);
   // The gizmo's colours (theme AXIS_X, AXIS_Y, AXIS_Z). `first` is the line where uv.x is 0, `second` where uv.y is 0.
   let red = vec3<f32>(0.922, 0.306, 0.259); let green = vec3<f32>(0.431, 0.804, 0.314); let blue = vec3<f32>(0.314, 0.549, 0.961);
@@ -49,7 +49,7 @@ struct GFrag { @location(0) c: vec4<f32>, @builtin(frag_depth) d: f32 };
 @fragment fn fs_sky(i: GOut) -> @location(0) vec4<f32> {
   let a = g.inv_view_proj * vec4<f32>(i.ndc, 0.0, 1.0); let b = g.inv_view_proj * vec4<f32>(i.ndc, 1.0, 1.0);
   let d = normalize(b.xyz / b.w - a.xyz / a.w);
-  var c = vec3<f32>(0.043, 0.039, 0.031); if (g.sun_dir.w > 0.5) { if (g.bg.w > 0.5) { c = g.bg.rgb; } else { c = sky_gradient(d) * g.bg.x; } }
+  var c = vec3<f32>(0.224, 0.192, 0.173); if (g.sun_dir.w > 0.5) { if (g.bg.w > 0.5) { c = g.bg.rgb; } else { c = sky_gradient(d) * g.bg.x; } }
   var o = sky_fog(srgb_dec(c), d); if (g.sun_dir.w > 0.5) { o = tonemap(o); }
   return vec4<f32>(srgb_enc(clamp(o, vec3<f32>(0.0), vec3<f32>(1.0))), 1.0);
 }
