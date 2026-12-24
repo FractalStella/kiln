@@ -1,5 +1,5 @@
 //! The Game preview dock (redesign, Main.png): the picture as the game shows it, pixels unsmoothed, fitted or at 1x
-//! or 2x, alone or tiled, with its size. Its second tab is the Navigator.
+//! or 2x, alone or tiled, with its size.
 use super::*;
 use crate::theme::size;
 

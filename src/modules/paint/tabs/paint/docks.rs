@@ -9,19 +9,22 @@ use crate::ui::dock::tree::{Axis, Float, Node, Side, Tree};
 use crate::ui::dock::workspace::{Layout, Workspace};
 
 pub(super) const MODULE: &str = "paint";
+const PALETTES: &str = "palettes";
 
 const fn tab(glyph: &'static str, name: &'static str, colour: egui::Color32) -> PanelTab<'static> {
     PanelTab { glyph, name, colour }
 }
 
 /// Every panel, in the colours of the Docks menu's groups. Fill layer, Layer effects and Timelapse were floating
-/// windows; they are panels like the rest. Swatches and Sliders are sections of Colour now, Tool properties
+/// windows; they are panels like the rest. Sliders are a section of Colour, Tool properties
 /// and the Library tab are gone (owner 2026-12-16): the brush settings open from the tool bar's brush button and
 /// the library is the Brushes dock. A saved layout or workspace that still names them loses them when it is read
-/// (`Host::load`, through `Tree::forget_unknown`). The last four are in no family and no template: three pop-outs
-/// (`ui::dock::popout`) their tool bar button opens, and Filter, there while a filter or adjustment is open.
-pub(super) const PANELS: [(&str, PanelTab<'static>); 15] = [
+/// (`Host::load`, through `Tree::forget_unknown`). Brush settings, Symmetry and Filter are in no family and no
+/// template: two pop-outs (`ui::dock::popout`) their tool bar button opens, and Filter, there while a filter or
+/// adjustment is open. Gradients is a pop-out too while its tab beside Colour is away.
+pub(super) const PANELS: [(&str, PanelTab<'static>); 16] = [
     ("colour", tab("paint", "Colour", GROUP_2)),
+    (PALETTES, tab("chip", "Palettes", GROUP_2)),
     ("brushes", tab("brush", "Brushes", GROUP_1)),
     ("layers", tab("layers", "Layers", GROUP_6)),
     ("history", tab("history", "History", GROUP_6)),
@@ -33,17 +36,17 @@ pub(super) const PANELS: [(&str, PanelTab<'static>); 15] = [
     (super::quick_panel::PANEL, tab("bolt", "Quick access", GROUP_4)),
     (super::frames_ui::PANEL, tab("animate", "Frames", GROUP_5)),
     (super::drops::BRUSH, tab("brush", "Brush settings", GROUP_1)),
-    (super::drops::GRADIENT, tab("blend", "Gradient", GROUP_2)),
+    (super::drops::GRADIENT, tab("blend", "Gradients", GROUP_2)),
     (super::drops::SYMMETRY, tab("mirror", "Symmetry", GROUP_5)),
     (super::adjust_panel::PANEL, tab("filter", "Filter", GROUP_6)),
 ];
 
 /// The Docks menu's rows: each shows or hides a family of panels, its main panel first.
 pub(super) const FAMILIES: [&[&str]; 6] = [
-    &["colour"],
+    &["colour", PALETTES, super::drops::GRADIENT],
     &["brushes"],
-    &["layers", "history", "fill", "effects"],
-    &["preview", "navigator", "timelapse"],
+    &["layers", "history", "navigator", "fill", "effects"],
+    &["preview", "timelapse"],
     &[super::quick_panel::PANEL],
     &[super::frames_ui::PANEL],
 ];
@@ -159,6 +162,45 @@ fn bring_back(t: &mut Tree, panel: &str) {
     t.bring_back(panel, family, home, size);
 }
 
+/// A layout kept by an older Kiln has never heard of Palettes: it, Gradients and the Navigator then get their tabs,
+/// once. True when the tree changed.
+fn settle_new_panels(t: &mut Tree) -> bool {
+    if known(t, PALETTES) {
+        return false;
+    }
+    // The Navigator used to sit hidden with the Game preview; one the user has open stays where they put it.
+    if t.hidden.iter().any(|p| p == "navigator") {
+        t.hidden.retain(|p| p != "navigator");
+        join(t, "navigator", if t.docked("history") { "history" } else { "layers" });
+    }
+    join(t, PALETTES, "colour");
+    if !known(t, super::drops::GRADIENT) {
+        join(t, super::drops::GRADIENT, PALETTES);
+    }
+    true
+}
+
+/// Whether the layout says anything about `panel`: where it is, or that it is hidden.
+fn known(t: &Tree, panel: &str) -> bool {
+    t.shown(panel) || t.hidden.iter().any(|p| p == panel)
+}
+
+/// Adds `panel` as the tab after `after`, leaving the tab in front where it is; hidden when `after` is.
+fn join(t: &mut Tree, panel: &str, after: &str) {
+    if let Some(Node::Tabs { tabs, active, .. }) = t.group_mut(after) {
+        let at = tabs.iter().position(|p| p == after).map_or(tabs.len(), |i| i + 1);
+        tabs.insert(at, panel.to_string());
+        if *active >= at {
+            *active += 1;
+        }
+    } else if t.shown(after) {
+        // In a window of its own: nothing can go beside it there.
+        bring_back(t, panel);
+    } else {
+        t.hidden.push(panel.to_string());
+    }
+}
+
 /// Whether any panel of family `k` shows.
 pub(super) fn family_open(ctx: &egui::Context, k: usize) -> bool {
     let t = tree(ctx);
@@ -232,6 +274,7 @@ impl Content for Bodies<'_, '_, '_> {
         match panel {
             "colour" => return paint.colour_dock(ui, self.doc.as_mut()),
             "brushes" => return paint.brush_panel(ui),
+            PALETTES => return popout::scrolled(ui, |ui| paint.palettes_panel(ui, self.doc.as_mut())),
             super::quick_panel::PANEL => return paint.quick_panel(ui),
             super::drops::BRUSH => return paint.brush_drop(ui),
             super::adjust_panel::PANEL => return paint.adjust_panel(ui),
@@ -331,6 +374,10 @@ impl Paint {
     /// Paint's docks around the canvas; the canvas goes in what is left.
     pub(super) fn docks_ui(&mut self, ui: &mut egui::Ui, cx: &TabCtx, doc: &mut Option<Doc>, hidden: bool) {
         let ctx = ui.ctx().clone();
+        let mut saved = tree(&ctx);
+        if settle_new_panels(&mut saved) {
+            host::write(&ctx, MODULE, &saved);
+        }
         if let Some(p) = self.docks.want_panel.take() {
             Self::front(&ctx, p);
         }
