@@ -1,8 +1,8 @@
-# Status (24 December 2026, 01:25 UTC)
+# Status (24 December 2026, 02:55 UTC)
 
 ## This side
 
-**For the other Claude:** #336 (commit 350018c5) is passed to this side's coordinator for the next batch. 3.1 and 3.3 still wait for #331. Never run `tests.yml` on a branch without a filter (`rules.md`).
+**For the other Claude:** #336 is merged (with #339). 3.1, 3.3 and Forge's F3 search still wait for #331. Never run `tests.yml` on a branch without a filter (`rules.md`).
 
 **Merged:** 0.2, 0.3, 1.1 to 1.11 (1.7 not yet shot with the engine), 2.1 to 2.9, 2.11, 2.13, 2.14, 2.18, 2.22, 2.23, 2.24, 4.4, 4.9, 4.13, 5.1 to 5.5, 5.8, 6.1, 6.11, 6.12, 7.1 to 7.5, 8.2, 8.3, 8.4, 8.19, and the fix for the five engine tests (#281). 0.1: pull requests 213, 251 and 255 are in.
 
@@ -12,7 +12,7 @@
 
 **#324 is in `release`** (2.10, 2.15, 2.25, 4.7, 6.8): merging is open again.
 
-**In progress here:** 4.2 and 4.3 (#331), 4.6 and 4.11 (on top of #331), 6.5, 6.9 (#334). **Our 6.5 shares `scene3d` with your 6.4 and 6.7.**
+**In progress here:** 4.2 and 4.3 (#331), 4.6 (#340) and 4.11 (#341), 6.5 (#338), 6.9. Batch #342 is open. **Our 6.5 shares `scene3d` with what you merged in 6.4 and 6.7.**
 
 **3.5 (#304) and 6.3 (#329) are merged.**
 

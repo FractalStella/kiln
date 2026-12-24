@@ -396,7 +396,7 @@ British spelling, sentence case, one word per thing, right plurals, no "-0.00", 
 
 ### 2.17 Nothing moves under the pointer
 
-*Opus · medium · after 1.1, 2.3, 2.8* · **other Claude**
+*Opus · medium · after 1.1, 2.3, 2.8* · **other Claude** · **Merged (#339)**
 
 Scroll bars keep their space. Changing numbers and selected labels keep their width. Settings that do not apply are greyed with the reason, not removed. Button rows stop drifting by a pixel. Lists are left aligned.
 
@@ -423,7 +423,7 @@ Every visible module lists its actions once. That feeds key caps, the shortcut e
 
 ### 2.20 Search that finds everything
 
-*Sonnet · medium · after 2.19* · **other Claude**
+*Sonnet · medium · after 2.19* · **other Claude** · **Merged (#339)** (Forge's F3 search still to do, after #331)
 
 Ctrl K and F3 are one search with one list: name left, kind and key right, best match first. It finds project commands and tools, keeps favourites, and does not cover the bar.
 
@@ -530,7 +530,7 @@ One search field, project actions in one place, steady headings, useful project 
 
 ### 3.6 Project settings and small dialogs
 
-*Sonnet · small · after 2.5, 2.16* · **other Claude**
+*Sonnet · small · after 2.5, 2.16* · **other Claude** · **Merged (#339)**
 
 Project settings with room and clear labels. Wording of the remaining Kiln dialogs.
 
@@ -810,7 +810,7 @@ Cut the 17 controls to mode, tool options and view. The tool column shows only w
 
 ### 6.4 Model and Level: one set of menus
 
-*Opus · medium · after 2.4, 6.3* · **other Claude**
+*Opus · medium · after 2.4, 6.3* · **other Claude** · **Merged (#339)**
 
 One Add list, one object menu and one View menu, the same from the bar, the outliner and right click. Long menus are grouped. The quick menu says what it is for.
 
@@ -840,7 +840,7 @@ They open as docks or floats beside the view. The UV drawing gets most of its pa
 
 ### 6.7 Level: bar, view and camera
 
-*Sonnet · medium · after 2.8, 6.3* · **other Claude**
+*Sonnet · medium · after 2.8, 6.3* · **other Claude** · **Merged (#339)**
 
 One camera control, one place for world looks, a short View menu, tools grouped once.
 
