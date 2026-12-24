@@ -1,4 +1,4 @@
-# Status (24 December 2026, 07:31 UTC)
+# Status (24 December 2026, 13:48 UTC)
 
 ## Flint
 
@@ -51,38 +51,38 @@ Both sides add a line here (task, PR) after merging.
 
 ## 9.2 fix list (from the screen review, 24 December)
 
-9.1 (#356) is merged and 9.2 is reported. **Flint fixes:** Everywhere (shared shell), Home, Settings, Model, Level, Pose, Rooms and Forge. **Clay fixes** the modules below, Story first. "Fix now" are faults; "Wait" items are only in the accepted picture and need the user's decision.
+9.1 (#356) is merged and 9.2 is reported. **Flint fixes:** Everywhere (shared shell), Home, Settings, Model, Level, Pose, Rooms and Forge. **Clay fixes** the modules below, Story first. "Fix now" are faults; "After all faults" items are extras from the accepted pictures: the user approved all of them on 24 December; build them after every "Fix now" fault.
 
 - **Story**
   - Fix now: opens so small that no spoken text can be read; cards show only "Brom", "Set var" or "Call" when opened (STO-08); Play test is both a button and a tab (STO-10); one wire runs behind another card.
-  - Wait: file tabs; colour or icon on cards by kind; mini-map.
+  - After all faults (approved by the user, 24 December): file tabs; colour or icon on cards by kind; mini-map.
 - **Board**
   - Fix now: card panel covers columns at 1024 x 700 (BRD-19); column heads pressed against the bar; Export is the filled button instead of New card; still uses Kiln's plain window instead of the shared dialog (left from 9.1).
 - **Code**
   - Fix now: file tabs still have a T icon (COD-WT-01); Run looks pressable when off without C# (COD-WT-11); error line marks "+=", not the name, maybe from the sample (COD-WT-15); Remove and Cancel touch in the breakpoint window; two identical + icons above the files; file names cut at 1600; the outline lists loops and calls; still uses Kiln's plain window instead of the shared dialog (left from 9.1).
 - **Fonts**
   - Fix now: names in the Sets column cut or wrapped; character grid 3 wide (2 at 1024), the picture has 7; the bar takes two rows at 1024.
-  - Wait: file tabs; kerning, marks and search.
+  - After all faults (approved by the user, 24 December): file tabs; kerning, marks and search.
 - **Paint**
   - Fix now: tool bar stands above the canvas tabs, the picture has tabs first; tool column two wide where there is room for one; colour pair shown twice.
-  - Wait: Palettes, Gradients and Navigator tabs; workspace choice in the bar.
+  - After all faults (approved by the user, 24 December): Palettes, Gradients and Navigator tabs; workspace choice in the bar.
 - **Brushes**
   - Fix now: two loose fields in the bar; docks cannot be folded; the "This set" panel is on the old dock (left from 9.1).
-  - Wait: file tabs; stroke pictures in the brush list; more sample strokes and a tip picture.
+  - After all faults (approved by the user, 24 December): file tabs; stroke pictures in the brush list; more sample strokes and a tip picture.
 - **Rig**
   - Fix now: layers have no pictures and their buttons are above the list (RI-07, X-06); layer names still indented (RIG-11); unexplained red dot on Animate; timeline scroll bar has arrows, unlike all others.
-  - Wait: file tabs; Preview and Events tabs.
+  - After all faults (approved by the user, 24 December): file tabs; Preview and Events tabs.
 - **Ref**
   - Fix now: very small pictures in the list.
-  - Wait: file tabs; tool column and Properties; Export.
+  - After all faults (approved by the user, 24 December): file tabs; tool column and Properties; Export.
 - **Git Tracker**
   - Fix now: amber "Who are you?" button still above Commit (GIT-27); "Ready to commit" and "Leave out all" collide at 1024; empty status bar; Commit button not full width.
 - **Team**
   - Fix now: the empty screen's icon is an inbox.
-  - Wait: "Who is free", search, Today column.
+  - After all faults (approved by the user, 24 December): "Who is free", search, Today column.
 - **Notes**
   - Fix now: tags are plain text in the preview.
-  - Wait: file tabs; note tabs and outline; buttons for pictures, quotes, code and tables.
+  - After all faults (approved by the user, 24 December): file tabs; note tabs and outline; buttons for pictures, quotes, code and tables.
 
 ## Clay
 
