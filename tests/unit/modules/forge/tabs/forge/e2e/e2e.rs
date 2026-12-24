@@ -229,12 +229,14 @@ fn station(h: &mut H, tip: &str) {
     let page = match tip {
         HOME => Some(0),
         STAGE => Some(1),
+        PLAY => Some(workspaces::WORKSPACE_GAME), // the Game tab: the Play button would start the game
         _ => None,
     };
-    let ready = if page.is_some() { PLAY } else { tip };
-    if !has(h, ready) {
+    // While a game runs, Stop is in the place of Play.
+    let ready = |h: &H| if page.is_some() { has(h, PLAY) || has(h, "Stop") } else { has(h, tip) };
+    if !ready(h) {
         let from = std::time::Instant::now();
-        until(h, 90, "the engine is back after restarting", |h| has(h, ready));
+        until(h, 90, "the engine is back after restarting", |h| ready(h));
         eprintln!("ENGINE RESTARTED, back after {:?}, status {}", from.elapsed(), h.state().eng.status);
     }
     match page {
@@ -2591,8 +2593,8 @@ fn e2e_bottom_dock_resizes_by_dragging_its_top_edge() {
     station(&mut h, STAGE);
     wait_frames(&mut h, 3);
     let files = |h: &Harness<App>| {
-        let tab = egui_kittest::kittest::By::new().role(egui::accesskit::Role::Tab).label("Files");
-        h.query_all(tab).next().expect("the Files dock has no tab").rect()
+        let tab = egui_kittest::kittest::By::new().role(egui::accesskit::Role::Tab).label("Assets");
+        h.query_all(tab).next().expect("the Assets dock has no tab").rect()
     };
     let before = files(&h);
     let start = egui::pos2(before.right() + 300.0, before.top() - 1.0);

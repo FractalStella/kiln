@@ -117,6 +117,16 @@ impl Played {
         self.h.query_all_by_label(label).next().unwrap_or_else(|| panic!("no widget labelled {label}")).click();
         self.h.run_steps(3);
     }
+    /// Maximise, in the Game menu of the row above the game. On a narrow row the menu is only an icon, named by its tooltip.
+    fn toggle_maximise(&mut self) {
+        let folded = self.h.query_all_by_label_contains("Speed, screen shape").next();
+        // The last one: the tab of the running game has the same name and comes first.
+        let menu = folded.or_else(|| self.h.query_all_by_label("Game").last());
+        menu.expect("no Game menu above the game").click();
+        self.h.run_steps(3);
+        self.settle(200);
+        self.click_label("Maximise");
+    }
     fn has_label(&self, label: &str) -> bool {
         self.h.query_all_by_label(label).next().is_some()
     }
@@ -443,9 +453,7 @@ fn e2e_shell_game_keeps_the_keyboard_through_maximise_restore_and_resize() {
     p.play();
     p.tap(Key::Q, Modifiers::NONE, Some("q"));
     let q0 = p.starts("K 81 dn");
-    p.click_label("Game  ▾");
-    p.settle(200);
-    p.click_label("Maximise");
+    p.toggle_maximise();
     p.settle(900);
     assert!(!p.has_label("Assets"), "Maximise did not take effect");
     p.tap(Key::Q, Modifiers::NONE, Some("q"));
@@ -457,9 +465,7 @@ fn e2e_shell_game_keeps_the_keyboard_through_maximise_restore_and_resize() {
     );
     assert!(!p.has_label("Assets"), "Shift+Space changed the layout while the game had the keyboard");
     let e0 = p.starts("K 69 dn");
-    p.click_label("Game  ▾");
-    p.settle(200);
-    p.click_label("Maximise");
+    p.toggle_maximise();
     p.settle(900);
     p.tap(Key::E, Modifiers::NONE, Some("e"));
     assert!(p.starts("K 69 dn") > e0, "the keyboard did not follow the game back out of the maximised view");
