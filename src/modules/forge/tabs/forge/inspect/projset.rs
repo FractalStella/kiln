@@ -1071,7 +1071,7 @@ pub(super) fn autoload_name_problem(name: &str, others: &[String], proj: &Path) 
                 .is_some_and(|r| r.split(|c: char| !(c.is_alphanumeric() || c == '_')).next() == Some(name))
         }) {
             let shown = file.strip_prefix(proj).unwrap_or(&file).to_string_lossy().into_owned();
-            return Some(format!("{shown} already uses class_name {name}. the engine cannot have both; pick another autoload name"));
+            return Some(format!("{shown} already uses class_name {name}. The engine cannot have both; pick another autoload name"));
         }
     }
     None
