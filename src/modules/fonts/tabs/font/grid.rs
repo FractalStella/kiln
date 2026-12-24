@@ -2,8 +2,8 @@
 use super::*;
 use theme::{look, size};
 
-/// A tile is at least this wide (three fit the narrowest column) and grows to at most this.
-const TILE: (f32, f32) = (40.0, 56.0);
+/// A tile is at least this wide (seven fit the grid's own column, as in the picture) and grows to at most this.
+const TILE: (f32, f32) = (44.0, 56.0);
 
 /// Which characters the grid shows, picked in the Sets panel.
 #[derive(Clone, Default, PartialEq, Eq, Debug)]

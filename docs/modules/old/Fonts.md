@@ -7,7 +7,8 @@
 
 ## Must-keeps (UI plan 5.7, picture fonts.png)
 - One character grid (the Characters panel). The Sets panel picks what it shows (one set, or only what is not drawn) and what the font covers; the sets stay.
-- Panels are on `ui::dock::host` (`font/docks.rs`). Sets and Characters stand side by side from 1400 wide; narrower they share one column, so that both sides still dock at 1024 and the grid stays in sight.
+- Panels are on `ui::dock::host` (`font/docks.rs`). Sets (230) and Characters (380, seven wide) stand side by side from 1600 wide; narrower they share one column of 270. Fonts asks the host for a smaller work area (`Content::work_share`), because the grid is a place of work too.
+- The bar is one line: with less than `size::LAPTOP` of room the stroke settings are in its ☰, and under 520 the two views are icons alone.
 - Glyphs are 512x512 coverage masks, traced to outlines only on export.
 - Undrawn characters in the type test show faint in the interface font: the test does not use the fallback font, the export does.
 - The tool keys run through `key_lists::FONTS` (the user's own keys).

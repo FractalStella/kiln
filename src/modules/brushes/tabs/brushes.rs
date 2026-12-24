@@ -6,23 +6,13 @@ use crate::modules::{Level, Tab, TabCtx, notify};
 use crate::theme;
 use crate::ui::dialog::{self, Answer};
 use crate::ui::files;
-use crate::ui::tree_list::Row;
-use crate::ui::window::StillPanel as _;
 use crate::util::color::luma;
 use eframe::egui::{self, Rect, pos2, vec2};
 use engine::{Buf, Dab, Look, Pics};
-use model::{Brush, PRESETS};
+use model::Brush;
 use std::collections::HashMap;
 
-use crate::ui::dock::{self, PanelSpec, PanelTab};
-
-const SET_TAB: &[PanelTab<'static>] = &[PanelTab { glyph: "brush", name: "Brush set", colour: theme::GROUP_2 }];
-const PREVIEW_TAB: &[PanelTab<'static>] = &[PanelTab { glyph: "eye", name: "Preview", colour: theme::GROUP_3 }];
-const PROPS_TAB: &[PanelTab<'static>] = &[PanelTab { glyph: "brush", name: "Settings", colour: theme::GROUP_4 }];
-
-fn spec(id: &'static str, tabs: &'static [PanelTab<'static>]) -> PanelSpec<'static> {
-    PanelSpec { id, tabs, active: 0, menu: false, fold: false, control_rows: 0, footer: false }
-}
+mod docks;
 
 const CW: usize = 720;
 /// The height of the two pictures (the pad and the preview), CW being their width: it follows the room, so a narrow
@@ -35,14 +25,6 @@ const AROUND_PICTURES_H: f32 = 60.0;
 const DRAW_TIME: f32 = 1.6;
 /// The drawing pad's Undo stroke and Clear pad buttons, guessed until they have been measured once.
 const PAD_TOOLS_GUESS_W: f32 = 240.0;
-
-/// The settings panel's margins.
-const PANEL_CHROME: f32 = 2.0 * theme::size::INSET;
-/// The narrowest settings panel where every row still shows whole.
-const PROPS_MIN_W: f32 = panel::LEAST_W + PANEL_CHROME;
-/// Opens wider than the narrowest (owner, 2026-12-22: a wide settings panel), so the bars keep some travel.
-const PROPS_W: f32 = 440.0;
-const PROPS_MAX_W: f32 = 640.0;
 
 /// The brush editor in this module: every setting, and nothing of its own beside them.
 struct EditorHost;
@@ -464,6 +446,7 @@ impl Tab for Brushes {
             };
         }
         if crate::theme::rename_key(ui.ctx()) {
+            docks::bring_settings(ui.ctx());
             crate::theme::focus_field(ui.ctx(), "brushes_name");
         }
         let ctx = ui.ctx().clone();
@@ -487,36 +470,42 @@ impl Tab for Brushes {
             self.info.cur = self.set.len() - 1;
         }
 
-        let cur = self.set.get(self.info.cur).cloned();
-        let unsaved = cur.is_some_and(|c| self.saved().iter().find(|(_, x)| x.uuid == c.uuid).is_some_and(|(_, x)| *x != c));
-        let mut want: Option<&str> = None;
-        let b = &mut self.set[self.info.cur];
         theme::module_bar(
             ui,
             "br_top",
             |ui| {
-                ui.add(
-                    crate::theme::kit::TextEdit::singleline(&mut b.name)
-                        .id(egui::Id::unique("brushes_name"))
-                        .desired_width(170.0)
-                        .hint_text("Brush name")
-                        .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())),
-                )
-                .on_hover_text("The brush's name (F2)");
-                ui.add(crate::theme::kit::TextEdit::singleline(&mut b.author).desired_width(110.0).hint_text("Author"))
-                    .on_hover_text("Who made this brush: written into the saved brush file");
+                crate::ui::colour::button(ui, &mut self.info.main).on_hover_text("Main colour");
+                crate::ui::colour::button(ui, &mut self.info.second).on_hover_text("Second colour (sub / background colour)");
+                ui.separator();
+                ui.label(egui::RichText::new("Try on").color(theme::TEXT_SECONDARY));
+                theme::segmented(
+                    ui,
+                    &mut self.info.bg,
+                    &[
+                        (0, "Paper", "Light paper"),
+                        (DARK_PAPER, "Dark", "Dark background (dark inks shown lighter)"),
+                        (2, "Colours", "Colourful background, to see transparency"),
+                    ],
+                );
             },
+            // Laid out from the end.
             |ui| {
-                let (label, tip) = if unsaved {
-                    (
-                        "Save to My brushes •",
-                        "Unsaved changes: save them to the library, where Paint picks them up (stored in Kiln, listed on the left)",
-                    )
-                } else {
-                    ("Save to My brushes", "Keep this brush for every set (stored in Kiln, listed on the left)")
-                };
-                if theme::quiet_button(ui, label, tip).clicked() {
-                    want = Some("save_lib");
+                docks::show_menu(ui);
+                ui.separator();
+                if theme::tool_button(ui, "refresh", false, "Redraw", "", "Draw the strokes again").clicked() {
+                    self.todo.push("replay".into());
+                }
+                if theme::tool_button(
+                    ui,
+                    if self.playing { "stop" } else { "play" },
+                    false,
+                    if self.playing { "Show finished strokes" } else { "Draw slowly" },
+                    "",
+                    "Draw the strokes slowly after every change, or show them finished at once",
+                )
+                .clicked()
+                {
+                    self.playing = !self.playing;
                 }
             },
         );
@@ -531,156 +520,12 @@ impl Tab for Brushes {
                 theme::fact(ui, "kept", format!("{kept} in My brushes"));
             },
         );
-        self.todo.extend(want.map(str::to_string));
 
-        crate::ui::dock::movable::movable(
-            ui,
-            "br_set",
-            crate::ui::dock::Edge::Left,
-            crate::theme::size::DOCK_NARROW,
-            &spec("br_set", SET_TAB),
-            Default::default(),
-            |ui| {
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    theme::section(ui, "This set");
-                    for i in 0..self.set.len() {
-                        // The set may hold a brush twice, so a row goes by its place.
-                        let row = Row::new(egui::Id::unique(("brushes_set_row", i)), &self.set[i].name).selected(i == self.info.cur);
-                        if row.show(ui, |_, _| {}).row.clicked() {
-                            self.info.cur = i;
-                        }
-                    }
-                    if self.set.len() > 1 {
-                        if theme::delete_here(ui) {
-                            self.todo.push("del".into());
-                        }
-                    }
-                    ui.add_space(crate::theme::size::GAP_S);
-                    crate::ui::menu::named(ui, "plus", "New brush", |ui| {
-                        if crate::ui::menu::item(ui, "brush", "Empty brush").clicked() {
-                            self.todo.push("new".into());
-                            ui.close();
-                        }
-                        ui.separator();
-                        ui.label(egui::RichText::new("Start from").small().color(theme::TEXT_MUTED));
-                        for p in PRESETS {
-                            if crate::ui::menu::item(ui, "", &p).clicked() {
-                                self.todo.push(format!("preset:{p}"));
-                                ui.close();
-                            }
-                        }
-                    });
-                    theme::section(ui, "My brushes");
-                    let mut add = None;
-                    let mut del = None;
-                    let shelf = self.shelf.get_or_insert_with(crate::gfx::brush::library::Shelf::load).clone();
-                    let mut star = None;
-                    let list: Vec<(std::path::PathBuf, String, String)> = {
-                        let saved = self.saved();
-                        shelf
-                            .arrange(saved.iter().map(|(_, b)| b).collect())
-                            .iter()
-                            .filter_map(|b| {
-                                saved.iter().find(|(_, x)| x.uuid == b.uuid).map(|(p, x)| (p.clone(), x.name.clone(), x.uuid.clone()))
-                            })
-                            .collect()
-                    };
-                    if list.is_empty() {
-                        ui.label(egui::RichText::new("None yet").small().color(theme::TEXT_MUTED));
-                    }
-                    for (p, n, u) in list.iter() {
-                        ui.horizontal(|ui| {
-                            if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Add to this set").clicked() {
-                                add = Some(u.clone());
-                            }
-                            ui.label(n);
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if crate::theme::icon_btn(ui, "close", "").on_hover_text("Remove from My brushes").clicked() {
-                                    del = Some(p.clone());
-                                }
-                                let mut fav = shelf.is_favourite(u);
-                                let tip = if fav {
-                                    "Favourite in Paint's brush library: click to unstar"
-                                } else {
-                                    "Star it in Paint's brush library"
-                                };
-                                if crate::theme::icon_toggle(ui, &mut fav, "star", tip).clicked() {
-                                    star = Some(u.clone());
-                                }
-                            });
-                        });
-                    }
-                    if let Some(u) = star {
-                        let sh = self.shelf.get_or_insert_with(crate::gfx::brush::library::Shelf::load);
-                        sh.toggle_favourite(&u);
-                        if let Err(e) = sh.save() {
-                            notify(Level::Error, format!("{e:#}"));
-                        }
-                    }
-                    if let Some(u) = add {
-                        let found = self.saved().iter().find(|(_, b)| b.uuid == u).map(|(_, b)| b.clone());
-                        let Some(b) = found else { return };
-                        // The working copy keeps the brush's id: saving writes the same library file, which Paint follows live (QA-0241).
-                        if let Some(i) = self.set.iter().position(|x| x.uuid == b.uuid) {
-                            self.info.cur = i;
-                        } else {
-                            self.set.push(b);
-                            self.info.cur = self.set.len() - 1;
-                        }
-                    }
-                    if let Some(p) = del {
-                        if let Err(e) = crate::gfx::brush::library::remove(&p) {
-                            notify(Level::Error, format!("{e:#}"));
-                        }
-                        self.saved = None;
-                    }
-                });
-            },
-        );
-
-        egui::Panel::right("br_props").default_size(PROPS_W).size_range(PROPS_MIN_W..=PROPS_MAX_W).frame(theme::flush_dock()).show_still(
-            ui,
-            |ui| {
-                dock::show(ui, &spec("br_props", PROPS_TAB), Default::default(), |ui| {
-                    panel::panel(ui, &mut self.set[self.info.cur], &mut self.editor, &mut EditorHost);
-                })
-            },
-        );
-
+        self.docks_ui(ui);
+        // The strokes are the work area, in what the panels leave.
         egui::CentralPanel::default().frame(theme::flush_dock()).show(ui, |ui| {
-            dock::show(ui, &spec("br_previews", PREVIEW_TAB), Default::default(), |ui| {
+            egui::Frame::NONE.inner_margin(egui::Margin::same(theme::size::INSET as i8)).show(ui, |ui| {
                 self.step_previews(&ctx);
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing.x = 6.0;
-                    if theme::tool_button(
-                        ui,
-                        if self.playing { "stop" } else { "play" },
-                        false,
-                        if self.playing { "Show finished strokes" } else { "Draw slowly" },
-                        "",
-                        "Draw the strokes slowly after every change, or show them finished at once",
-                    )
-                    .clicked()
-                    {
-                        self.playing = !self.playing;
-                    }
-                    if theme::tool_button(ui, "refresh", false, "Redraw", "", "Draw the strokes again").clicked() {
-                        self.todo.push("replay".into());
-                    }
-                    ui.separator();
-                    crate::ui::colour::button(ui, &mut self.info.main).on_hover_text("Main colour");
-                    crate::ui::colour::button(ui, &mut self.info.second).on_hover_text("Second colour (sub / background colour)");
-                    theme::segmented(
-                        ui,
-                        &mut self.info.bg,
-                        &[
-                            (0, "Paper", "Light paper"),
-                            (DARK_PAPER, "Dark", "Dark background (dark inks shown lighter)"),
-                            (2, "Colours", "Colourful background, to see transparency"),
-                        ],
-                    );
-                });
-                ui.add_space(6.0);
                 let b = self.set[self.info.cur].clone();
                 let pic_h = picture_h(ui.available_width(), ui.available_height() - self.around_h);
                 if self.pic_h != pic_h {
