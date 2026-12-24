@@ -4,6 +4,8 @@
 
 **Tests (the user's choice, 24 December): after #342, no test runs until the end.** A piece merges once it compiles and is code reviewed. Don't start test runs. See `rules.md`; the full run is task 9.4, before any beta. This applies to both sides.
 
+**9.4, the full test run, is running since 15:30 UTC** on `release` at 4e9aac44 (branch `claude/redesign-batch-5-1798028287`). Clay: please don't merge into `release` until this line says it is done; fixes go in through that branch.
+
 ### Merged untested
 
 Both sides add a line here (task, PR) after merging.
