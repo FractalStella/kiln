@@ -57,6 +57,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Dialog, confirm question | `ui::dialog`: `Dialog`, `confirm`, `ask_text`; rare choices go under its "More" (`Dialog::more`) | same; none of Forge's windows draws its own |
 | Sign in to GitHub | `github_login`: `account` (sign in, or who is signed in with Sign out), `sign_in_note` where a page needs it, `ask_then` + `ready` to carry on afterwards, `who` | Git Tracker, Settings, Team |
 | Docked or floating panel | `ui::dock::host::Host` with a `Content` (say each panel's `least_body`, `tight_body` when it can give way more before a dock of a short column folds, and `work_share` when a side panel is itself a place of work) | same |
+| The main colours of a picture | `util::color::main_colours` (median cut) | Paint (palette from a picture, Snap to palette), Ref's Properties |
 | Show menu of a module's panels | `ui::dock::host::Host`: `show_rows` and `reset_row` | Code, Git Tracker, Level, Model, Notes, Ref, Rig and Story; Paint's Docks menu lists its families |
 | Small popup that can be pinned into a panel | `ui::dock::popout::Popout`: `button` where its button is drawn, `show` for the card, `scrolled` in the `Content::body` that draws it as a panel. Its panel is one of the module's `Host::panels` | same |
 | A person as a disc with their initials | `ui::avatar`: `show`, `paint` | Board and Team |

@@ -10,7 +10,12 @@ use std::{collections::HashMap, sync::Arc};
 
 pub(crate) mod actions;
 mod docks;
+mod export;
+mod props;
 mod pur;
+mod tools;
+
+use tools::{Drawing, LINE_W, Tool, adjusted, turned};
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
@@ -33,6 +38,15 @@ struct Item {
     comment: String,
     /// A picture's file name, for the list.
     name: String,
+    /// A picture's contrast, -100 to 100.
+    contrast: f32,
+    /// Words without paper (the Text tool).
+    bare: bool,
+    /// An arrow or a freehand line.
+    drawing: Option<Drawing>,
+    tags: String,
+    /// Where a picture came from: a file, a link or the clipboard.
+    source: String,
 }
 impl Default for Item {
     fn default() -> Self {
@@ -54,6 +68,11 @@ impl Default for Item {
             stretch: 1.0,
             comment: String::new(),
             name: String::new(),
+            contrast: 0.0,
+            bare: false,
+            drawing: None,
+            tags: String::new(),
+            source: String::new(),
         }
     }
 }
@@ -67,8 +86,10 @@ struct Doc {
 struct Pic {
     rgba: Arc<Vec<u8>>,
     png: Arc<Vec<u8>>,
-    tex: Option<egui::TextureHandle>,
-    grey: Option<egui::TextureHandle>,
+    /// The texture, with the greyscale and contrast it was made with.
+    tex: Option<((bool, i32), egui::TextureHandle)>,
+    /// The colours it is mostly made of, once asked for.
+    colours: Option<Vec<[u8; 3]>>,
 }
 
 pub struct RefBoard {
@@ -88,7 +109,11 @@ pub struct RefBoard {
     /// A note added since the last frame: it takes the height of its text when it is first drawn.
     new_note: Option<u32>,
     todo: Vec<&'static str>,
-    loading: Vec<std::sync::mpsc::Receiver<anyhow::Result<Fetched>>>,
+    tool: Tool,
+    /// The points of the line being drawn, on the board.
+    stroke: Vec<Pos2>,
+    export: export::Options,
+    loading: Vec<std::sync::mpsc::Receiver<anyhow::Result<(Fetched, String)>>>,
 }
 type Fetched = (u32, u32, Vec<u8>, Vec<u8>);
 fn decoded(bytes: Vec<u8>) -> anyhow::Result<Fetched> {
@@ -114,7 +139,7 @@ const ZOOM: std::ops::RangeInclusive<f32> = 0.05..=8.0;
 
 impl Item {
     fn is_note(&self) -> bool {
-        self.w == 0
+        self.w == 0 && self.drawing.is_none()
     }
     /// Makes a note high enough for `text` of this height (at scale 1). It never shrinks: the user may have wanted the room.
     fn grow(&mut self, text: f32) {
@@ -122,19 +147,23 @@ impl Item {
     }
     /// A picture turns by its pixels, so its box stays upright; a note turns as a whole.
     fn quarter_turn(&mut self) {
-        if self.is_note() {
-            self.angle = (self.angle + 90.0) % 360.0;
-        } else {
+        if self.is_picture() {
             self.turn = (self.turn + 1) % 4;
+        } else {
+            self.angle = (self.angle + 90.0) % 360.0;
         }
     }
     fn size(&self) -> Vec2 {
-        let (w, h) = if self.is_note() { (NOTE_SIZE.x, NOTE_SIZE.y) } else { (self.w as f32, self.h as f32) };
+        let (w, h) = match &self.drawing {
+            Some(d) => (d.size[0], d.size[1]),
+            None if self.is_note() => (NOTE_SIZE.x, NOTE_SIZE.y),
+            None => (self.w as f32, self.h as f32),
+        };
         let (cw, ch) = ((self.crop[2] - self.crop[0]).max(0.01), (self.crop[3] - self.crop[1]).max(0.01));
         let mut s = vec2(w * cw, h * ch) * self.scale;
         s.y *= self.stretch;
         // A note turns with its angle, text and all.
-        if self.turn % 2 == 1 && !self.is_note() { vec2(s.y, s.x) } else { s }
+        if self.turn % 2 == 1 && self.is_picture() { vec2(s.y, s.x) } else { s }
     }
     fn rect(&self) -> Rect {
         Rect::from_min_size(pos2(self.x, self.y), self.size())
@@ -157,6 +186,9 @@ impl RefBoard {
             focus_note: false,
             new_note: None,
             todo: vec![],
+            tool: Tool::Select,
+            stroke: vec![],
+            export: export::Options::default(),
             loading: vec![],
         }
     }
@@ -173,7 +205,7 @@ impl RefBoard {
         let right = self.doc.items.iter().map(|i| i.rect().right()).fold(0.0f32, f32::max);
         let scale = (420.0 / w.max(h) as f32).min(1.0);
         self.doc.items.push(Item { id, x: right + 24.0, y: 0.0, scale, w, h, ..Item::default() });
-        self.pics.insert(id, Pic { rgba: Arc::new(rgba), png: Arc::new(png), tex: None, grey: None });
+        self.pics.insert(id, Pic { rgba: Arc::new(rgba), png: Arc::new(png), tex: None, colours: None });
         self.sel = Some(id);
     }
     fn add_pur(&mut self, p: &std::path::Path) -> bool {
@@ -235,7 +267,8 @@ impl RefBoard {
             let visible = vec2(w as f32 * (item.crop[2] - item.crop[0]), h as f32 * (item.crop[3] - item.crop[1]));
             item.scale = (size.x / visible.x.max(1.0)).max(0.001);
             item.stretch = (size.y / visible.y.max(1.0) / item.scale).max(0.01);
-            self.pics.insert(id, Pic { rgba: px, png: bytes, tex: None, grey: None });
+            item.source = p.display().to_string();
+            self.pics.insert(id, Pic { rgba: px, png: bytes, tex: None, colours: None });
             self.doc.items.push(item);
             pictures += 1;
         }
@@ -250,7 +283,7 @@ impl RefBoard {
             said.push_str(&format!(". {skipped} picture(s) could not be loaded (linked files that are gone, or formats Kiln cannot read)"));
         }
         if board.drawings > 0 {
-            said.push_str(&format!(". {} drawing(s) were left out: Ref has no drawing tool", board.drawings));
+            said.push_str(&format!(". {} drawing(s) were left out: Kiln does not read them", board.drawings));
         }
         notify(if skipped > 0 || board.drawings > 0 { Level::Warn } else { Level::Success }, said);
         pictures + notes > 0
@@ -269,6 +302,7 @@ impl RefBoard {
                 self.add_picture(w, h, px, png);
                 if let (Some(it), Some(name)) = (self.doc.items.last_mut(), p.file_name()) {
                     it.name = name.to_string_lossy().into_owned();
+                    it.source = p.display().to_string();
                 }
                 true
             }
@@ -285,11 +319,18 @@ impl RefBoard {
                 let px = img.bytes.into_owned();
                 let png = crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8).unwrap_or_default();
                 self.add_picture(w, h, px, png);
+                self.came_from("The clipboard");
             }
             Err(_) => match arboard::Clipboard::new().and_then(|mut c| c.get_text()) {
                 Ok(text) if !text.trim().is_empty() => self.paste_text(&text),
                 _ => notify(Level::Info, "There is nothing to paste. Copy an image, a picture link or some text first"),
             },
+        }
+    }
+    /// Says where the picture just added came from.
+    fn came_from(&mut self, source: &str) {
+        if let Some(it) = self.doc.items.last_mut() {
+            it.source = source.to_string();
         }
     }
     fn note(&mut self, text: &str, at: Pos2) -> u32 {
@@ -315,13 +356,16 @@ impl RefBoard {
                 self.add_file(&path);
             }
             Some(Link::Data(data)) => match decoded(crate::util::text::unb64_lossy(data.trim())) {
-                Ok((w, h, px, png)) => self.add_picture(w, h, px, png),
+                Ok((w, h, px, png)) => {
+                    self.add_picture(w, h, px, png);
+                    self.came_from("Pasted picture data");
+                }
                 Err(e) => notify(Level::Warn, format!("{e:#}")),
             },
             Some(Link::Web(url)) => {
                 notify(Level::Info, "Fetching the picture…");
                 std::thread::spawn(move || {
-                    let got = crate::util::picture_link::fetch(&url).and_then(decoded);
+                    let got = crate::util::picture_link::fetch(&url).and_then(decoded).map(|got| (got, url));
                     let _ = tx.send(got);
                     if let Some(c) = wake {
                         c.request_repaint();
@@ -347,7 +391,10 @@ impl RefBoard {
         });
         for result in done {
             match result {
-                Ok((w, h, px, png)) => self.add_picture(w, h, px, png),
+                Ok(((w, h, px, png), url)) => {
+                    self.add_picture(w, h, px, png);
+                    self.came_from(&url);
+                }
                 Err(e) => notify(Level::Warn, format!("{e:#}")),
             }
         }
@@ -373,7 +420,7 @@ impl RefBoard {
             .frame(egui::Frame::NONE)
             .margin(egui::Margin::ZERO)
             .desired_rows(1)
-            .text_color(theme::PAPER_TEXT)
+            .text_color(if it.bare { theme::TEXT } else { theme::PAPER_TEXT })
             .font(egui::FontId::proportional(NOTE_TEXT * z));
         let field = ui.put(r, field);
         if std::mem::take(&mut self.focus_note) {
@@ -405,12 +452,12 @@ impl RefBoard {
         let i = ((y * it.w + x) * 4) as usize;
         pic.rgba.get(i..i + 3).map(|c| [c[0], c[1], c[2]])
     }
-    /// The commands of one item. Its settings (greyscale, lock, opacity) are in the bar.
+    /// The commands of one item. Its settings (greyscale, lock, opacity) are in Properties.
     fn item_menu(&mut self, ui: &mut egui::Ui, k: usize) {
-        let note = self.doc.items[k].is_note();
+        let (note, picture) = (self.doc.items[k].is_note(), self.doc.items[k].is_picture());
         let rows: [(&str, &crate::ui::actions::Action, bool); 6] = [
             ("edit", &actions::EDIT, note),
-            ("mirror", &actions::FLIP, !note),
+            ("mirror", &actions::FLIP, picture),
             ("rotate", &actions::TURN, true),
             ("up", &actions::FRONT, true),
             ("down", &actions::BACK, true),
@@ -441,6 +488,9 @@ impl RefBoard {
         self.zoom = z;
     }
     fn run(&mut self, what: &str, ctx: &egui::Context, view: Rect) {
+        if let Some(tool) = tools::tool_of(what) {
+            self.set_tool(tool);
+        }
         let sel = self.sel.and_then(|id| self.doc.items.iter().position(|i| i.id == id));
         match what {
             "import" => crate::ui::files::pick_many("ref_import", || {
@@ -449,6 +499,7 @@ impl RefBoard {
                     .add_filter("Pictures and PureRef boards", &[crate::imgfmt::EXTS.as_slice(), &["pur"]].concat())
             }),
             "paste" => self.paste(),
+            "export" => crate::ui::export_card::open(ctx, actions::TAB),
             "note" => {
                 let id = self.note("", self.to_board(view.min, view.center()));
                 self.edit(id);
@@ -469,9 +520,11 @@ impl RefBoard {
                 }
             }
             "arrange" => {
-                let cols = (self.doc.items.len() as f32).sqrt().ceil().max(1.0) as usize;
+                // Drawings are marks over the rest, not things of their own to line up.
+                let placed = self.doc.items.iter().filter(|i| !i.is_drawing()).count();
+                let cols = (placed as f32).sqrt().ceil().max(1.0) as usize;
                 let (mut x, mut y, mut row_h) = (0.0f32, 0.0f32, 0.0f32);
-                for (k, it) in self.doc.items.iter_mut().enumerate() {
+                for (k, it) in self.doc.items.iter_mut().filter(|i| !i.is_drawing()).enumerate() {
                     if k > 0 && k % cols == 0 {
                         x = 0.0;
                         y += row_h + 24.0;
@@ -487,7 +540,7 @@ impl RefBoard {
             }
             "flip" => {
                 if let Some(k) = sel {
-                    self.doc.items[k].flip ^= true;
+                    self.doc.items[k].mirror(false);
                 }
             }
             "turn" => {
@@ -537,12 +590,11 @@ impl RefBoard {
     }
 }
 impl RefBoard {
-    /// What is done to the whole board, then the settings of the selected item; the view at the right.
+    /// What is done to the whole board; the view at the right.
     fn bar(&mut self, ui: &mut egui::Ui) {
         let want = std::cell::RefCell::new(vec![]);
         let push = |a: &crate::ui::actions::Action| want.borrow_mut().push(a.id);
         let (on_top, zoom, some) = (self.on_top, self.zoom, !self.doc.items.is_empty());
-        let picked = self.sel.and_then(|id| self.doc.items.iter_mut().find(|i| i.id == id));
         theme::module_bar(
             ui,
             "ref_bar",
@@ -553,25 +605,6 @@ impl RefBoard {
                 }
                 if theme::icon_btn_if(ui, some, "grid", &actions::tip(&actions::ARRANGE)).clicked() {
                     push(&actions::ARRANGE);
-                }
-                // The settings of the picked item keep their place, greyed, so that picking one moves nothing.
-                ui.separator();
-                let (mut locked, mut grey, mut opacity) = picked.as_ref().map_or((false, false, 1.0), |i| (i.locked, i.grey, i.opacity));
-                let lock = |ui: &mut egui::Ui| theme::icon_toggle(ui, &mut locked, "lock", &actions::tip(&actions::LOCK)).clicked();
-                if theme::enabled_group(ui, picked.is_some(), "Pick a picture or a note first", lock).inner {
-                    push(&actions::LOCK);
-                }
-                let why = if picked.is_some() { "Only pictures have this" } else { "Pick a picture first" };
-                let picture = picked.filter(|i| !i.is_note());
-                theme::enabled_group(ui, picture.is_some(), why, |ui| {
-                    if theme::icon_toggle(ui, &mut grey, "blend", &actions::tip(&actions::GREY)).clicked() {
-                        push(&actions::GREY);
-                    }
-                    ui.spacing_mut().slider_width = theme::size::CARD_W / 3.0;
-                    ui.add(theme::slider(&mut opacity, 0.1..=1.0).percent().text("Opacity"));
-                });
-                if let Some(it) = picture {
-                    it.opacity = opacity;
                 }
             },
             |ui| {
@@ -613,6 +646,9 @@ impl Tab for RefBoard {
     fn run(&mut self, action: &crate::ui::actions::Action, _cx: &mut TabCtx) {
         self.todo.push(action.id);
     }
+    fn bar_end(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.export_card(ui);
+    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         if let Some(paths) = crate::ui::files::take_many("ref_import") {
@@ -626,6 +662,7 @@ impl Tab for RefBoard {
         }
         self.bar(ui);
         self.status_bar(ui);
+        self.tool_column(ui);
         self.docks_ui(ui);
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| {
             let (rect, bg) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
@@ -653,7 +690,13 @@ impl Tab for RefBoard {
             }
             let idle: bool = !ctx.text_edit_focused();
             let pick_key = actions::KEYS.key(actions::PICK.id);
-            let (pointer, picking) = ctx.input(|i| (i.pointer.hover_pos(), pick_key.is_some_and(|k| i.key_down(k)) && idle));
+            let (pointer, held) = ctx.input(|i| (i.pointer.hover_pos(), pick_key.is_some_and(|k| i.key_down(k)) && idle));
+            let picking = held || self.tool == Tool::Pick;
+            if idle && self.tool != Tool::Select && theme::esc_pressed(&ctx) {
+                self.set_tool(Tool::Select);
+            }
+            let on_board = pointer.map(|q| self.to_board(org, q));
+            let slack = 6.0 / self.zoom;
             if bg.hovered() {
                 let (scroll, at) = ctx.input(|i| (i.smooth_scroll_delta.y, i.pointer.hover_pos()));
                 if scroll != 0.0 {
@@ -671,12 +714,17 @@ impl Tab for RefBoard {
                 }
                 // A note is written upright.
                 let angle = if self.editing == Some(it.id) { 0.0 } else { it.angle };
-                let (sn, cs) = angle.to_radians().sin_cos();
                 let mid = r.center();
-                let rotp = |q: Pos2| mid + vec2((q.x - mid.x) * cs - (q.y - mid.y) * sn, (q.x - mid.x) * sn + (q.y - mid.y) * cs);
+                let rotp = |q: Pos2| turned(q, mid, angle);
                 let corners = [rotp(r.left_top()), rotp(r.right_top()), rotp(r.right_bottom()), rotp(r.left_bottom())];
-                if it.is_note() {
-                    if angle == 0.0 {
+                if it.is_drawing() {
+                    let line = Stroke::new(LINE_W * it.scale * self.zoom, theme::TEXT.gamma_multiply(it.opacity));
+                    for [a, b] in it.strokes() {
+                        p.line_segment([rotp(r.min + a.to_vec2() * self.zoom), rotp(r.min + b.to_vec2() * self.zoom)], line);
+                    }
+                } else if it.is_note() {
+                    if it.bare {
+                    } else if angle == 0.0 {
                         p.rect_filled(r, 6.0, theme::NOTE);
                     } else {
                         p.add(egui::Shape::convex_polygon(corners.to_vec(), theme::NOTE, Stroke::NONE));
@@ -684,41 +732,22 @@ impl Tab for RefBoard {
                     if self.editing != Some(it.id) {
                         let z = it.scale * self.zoom;
                         let font = egui::FontId::proportional(NOTE_TEXT * z);
-                        let text = p.layout(it.text.clone(), font, theme::PAPER_TEXT, r.width() - 2.0 * NOTE_PAD * z);
+                        let ink = if it.bare { theme::TEXT } else { theme::PAPER_TEXT };
+                        let text = p.layout(it.text.clone(), font, ink, r.width() - 2.0 * NOTE_PAD * z);
                         let at = rotp(r.min + Vec2::splat(NOTE_PAD * z));
-                        p.add(egui::epaint::TextShape::new(at, text, theme::PAPER_TEXT).with_angle(angle.to_radians()));
+                        p.add(egui::epaint::TextShape::new(at, text, ink).with_angle(angle.to_radians()));
                     }
                 } else if let Some(pic) = self.pics.get_mut(&it.id) {
                     let size = [it.w as usize, it.h as usize];
-                    let rgba = pic.rgba.clone();
-                    let tex = if it.grey {
-                        pic.grey.get_or_insert_with(|| {
-                            let g: Vec<u8> = rgba
-                                .chunks_exact(4)
-                                .flat_map(|c| {
-                                    let l = (0.299 * c[0] as f32 + 0.587 * c[1] as f32 + 0.114 * c[2] as f32) as u8;
-                                    [l, l, l, c[3]]
-                                })
-                                .collect();
-                            crate::ui::texture::upload(&ctx, format!("ref_g{}", it.id), size, &g, egui::TextureOptions::LINEAR)
-                        })
-                    } else {
-                        pic.tex.get_or_insert_with(|| {
-                            crate::ui::texture::upload(&ctx, format!("ref_{}", it.id), size, &rgba, egui::TextureOptions::LINEAR)
-                        })
-                    };
-                    let mut uv = [
-                        pos2(it.crop[0], it.crop[1]),
-                        pos2(it.crop[2], it.crop[1]),
-                        pos2(it.crop[2], it.crop[3]),
-                        pos2(it.crop[0], it.crop[3]),
-                    ];
-                    if it.flip {
-                        uv.swap(0, 1);
-                        uv.swap(2, 3);
+                    let key = (it.grey, it.contrast as i32);
+                    if pic.tex.as_ref().is_none_or(|t| t.0 != key) {
+                        let px = adjusted(&pic.rgba, it.grey, it.contrast);
+                        let made = crate::ui::texture::upload(&ctx, format!("ref_{}", it.id), size, &px, egui::TextureOptions::LINEAR);
+                        pic.tex = Some((key, made));
                     }
-                    uv.rotate_left((4 - it.turn as usize % 4) % 4);
+                    let uv = it.uvs();
                     let tint = crate::theme::NO_TINT.gamma_multiply(it.opacity);
+                    let Some((_, tex)) = &pic.tex else { continue };
                     let mut mesh = egui::Mesh::with_texture(tex.id());
                     for (c, u) in corners.iter().zip(uv) {
                         mesh.vertices.push(egui::epaint::Vertex { pos: *c, uv: u, color: tint });
@@ -737,9 +766,8 @@ impl Tab for RefBoard {
                         p.rect_filled(Rect::from_center_size(corners[2], vec2(10.0, 10.0)), 2.0, theme::ACCENT);
                     }
                 }
-                if let Some(q) = pointer {
-                    let back = mid + vec2((q.x - mid.x) * cs + (q.y - mid.y) * sn, -(q.x - mid.x) * sn + (q.y - mid.y) * cs);
-                    if r.contains(back) {
+                if let (Some(q), Some(on_board)) = (pointer, on_board) {
+                    if it.hit(on_board, slack) {
                         hit = Some((it.id, false));
                         if !it.comment.is_empty() {
                             hovered_comment = Some(it.comment.clone());
@@ -753,8 +781,20 @@ impl Tab for RefBoard {
             if let Some(c) = hovered_comment {
                 let _ = bg.clone().on_hover_text(c);
             }
-            if picking {
-                if let Some(q) = pointer {
+            if self.tool == Tool::Hand {
+                ctx.set_cursor_icon(if bg.dragged() { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
+                if bg.dragged() {
+                    self.pan += bg.drag_delta();
+                }
+            } else if !picking && self.tool != Tool::Select {
+                if bg.hovered() {
+                    ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
+                }
+                self.make_with_tool(&bg, on_board);
+                let line: Vec<Pos2> = self.stroke.iter().map(|q| self.to_screen(org, *q)).collect();
+                p.add(egui::Shape::line(line, Stroke::new(LINE_W * self.zoom, theme::TEXT)));
+            } else if picking {
+                if let Some(q) = pointer.filter(|_| bg.hovered()) {
                     let b = self.to_board(org, q);
                     let c = self.doc.items.iter().rev().filter(|i| i.w > 0).find_map(|i| self.sample(i, b));
                     if let Some(c) = c {
@@ -788,7 +828,8 @@ impl Tab for RefBoard {
                     self.sel = Some(id);
                 }
             }
-            if bg.dragged() && !picking {
+            let selecting = !picking && self.tool == Tool::Select;
+            if bg.dragged() && selecting {
                 let d = bg.drag_delta();
                 match self.drag {
                     Some((id, corner, _)) => {
@@ -808,13 +849,13 @@ impl Tab for RefBoard {
             if bg.drag_stopped() {
                 self.drag = None;
             }
-            if bg.clicked() && !picking {
+            if bg.clicked() && selecting {
                 self.sel = hit.map(|h| h.0);
                 if self.editing.is_some() && self.editing != self.sel {
                     self.editing = None;
                 }
             }
-            if bg.double_clicked() {
+            if bg.double_clicked() && selecting {
                 if let Some((id, _)) = hit {
                     if self.doc.items.iter().any(|i| i.id == id && i.is_note()) {
                         self.edit(id);
@@ -823,6 +864,7 @@ impl Tab for RefBoard {
             }
             self.grow_notes(ui);
             self.note_editor(ui, org);
+            self.drop_blank_texts();
             if bg.secondary_clicked() {
                 self.sel = hit.map(|h| h.0);
             }
@@ -883,7 +925,7 @@ impl Tab for RefBoard {
         for it in &self.doc.items {
             if let Some(b) = e.get(&format!("img/{}.png", it.id)) {
                 if let Some((_, _, px)) = crate::imgfmt::decode_rgba(b) {
-                    self.pics.insert(it.id, Pic { rgba: Arc::new(px), png: Arc::new(b.clone()), tex: None, grey: None });
+                    self.pics.insert(it.id, Pic { rgba: Arc::new(px), png: Arc::new(b.clone()), tex: None, colours: None });
                 }
             }
         }

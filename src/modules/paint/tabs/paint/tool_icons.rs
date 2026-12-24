@@ -136,14 +136,7 @@ pub(super) fn paint_icon(p: &egui::Painter, icon: Icon, c: Pos2, col: Color32) {
             }
             p.rect_stroke(sq(-6.0, -6.0, 12.0), 0.0, EStroke::new(1.0, col), egui::StrokeKind::Middle);
         }
-        Icon::Tool(Tool::Pick) => {
-            // An eyedropper: bulb, collar, glass tube and a drop at the tip (QA-0142).
-            p.line_segment([c + vec2(4.0, -4.0), c + vec2(6.0, -6.0)], EStroke::new(3.6, col));
-            p.line_segment([c + vec2(1.5, -1.5), c + vec2(4.5, -4.5)], EStroke::new(1.6, col));
-            p.line_segment([c + vec2(2.5, -5.5), c + vec2(5.5, -2.5)], EStroke::new(1.6, col));
-            p.line_segment([c + vec2(-4.5, 4.5), c + vec2(1.5, -1.5)], EStroke::new(2.4, col.gamma_multiply(0.7)));
-            p.circle_filled(c + vec2(-6.0, 6.0), 1.2, col);
-        }
+        Icon::Tool(Tool::Pick) => crate::theme::glyph(p, "eyedropper", c, col),
         Icon::Tool(Tool::Lasso) => {
             // A rope loop with a trailing end (QA-0142).
             let loop_points: Vec<Pos2> = (0..=20)
