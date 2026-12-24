@@ -71,8 +71,7 @@ impl TeamTab {
             let area = ui.available_rect_before_wrap();
             let say = "Add yourself and your teammates so cards, commits and files show whose work they are.";
             if theme::empty_part(ui, area, "Nobody here yet", say, &["Set yourself up in Settings"]).is_some() {
-                crate::modules::mailbox::send(crate::modules::settings::ShowThisComputer);
-                crate::modules::request_tab("customize");
+                crate::modules::settings::open(crate::modules::settings::Page::Computer);
             }
             return;
         }

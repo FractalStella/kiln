@@ -60,6 +60,8 @@ pub mod entities;
 mod exportui;
 pub mod foliage;
 mod geonodewin;
+mod history_panel;
+mod nodes_panel;
 pub use crate::gfx::gfx3d::gizmo;
 pub mod glb;
 pub mod helpers;
@@ -95,6 +97,7 @@ mod texlevel;
 mod tools;
 pub mod unwrap;
 mod uv_editor;
+mod uv_panel;
 mod viewport;
 pub mod weights;
 use camera::*;
@@ -184,8 +187,13 @@ struct BoneSt {
     tail: Vec3,
     normal: Vec3,
 }
+/// How many states undo keeps, the one now included.
+const STEPS_KEPT: usize = 150;
+
 struct Snap {
     label: String,
+    /// The Unix second it was done.
+    at: i64,
     scene: BuildScene,
 }
 
@@ -253,6 +261,10 @@ pub struct BuildTab {
     mk: model_keys::State,
     /// A panel to show in front at the next frame.
     want_panel: Option<&'static str>,
+    /// A panel whose key or button was pressed: away if it is on screen, else in front.
+    flip_panel: Option<&'static str>,
+    /// A workspace without UV was picked: its panel goes away if it is the tab in front.
+    leave_uv: bool,
     converting: Option<(std::sync::mpsc::Receiver<anyhow::Result<std::path::PathBuf>>, std::path::PathBuf)>,
     hud: String,
     vp_rect: Rect,
@@ -298,6 +310,7 @@ pub struct BuildTab {
     panes: [Cam; 4],
     iso: Option<Vec<(ObjId, bool)>>,
     rename: Option<String>,
+    /// History beside the timeline, while animating. Elsewhere it is a panel (docks.rs).
     history: bool,
     list_q: String,
     ctrl_held: bool,
@@ -409,6 +422,8 @@ fn new_with(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScen
         fonts: None,
         mk: Default::default(),
         want_panel: None,
+        flip_panel: None,
+        leave_uv: false,
         converting: None,
         hud: String::new(),
         vp_rect: Rect::NOTHING,
@@ -492,8 +507,8 @@ impl BuildTab {
     fn push_owned(&mut self, scene: BuildScene, label: &str) {
         let key = (scene.sgen, scene.xgen);
         self.undo.truncate(self.undo_idx + 1);
-        self.undo.push(Snap { label: label.into(), scene });
-        if self.undo.len() > 150 {
+        self.undo.push(Snap { label: history_panel::step_words(label), at: crate::util::time::unix_now(), scene });
+        if self.undo.len() > STEPS_KEPT {
             self.undo.remove(0);
         }
         self.undo_idx = self.undo.len() - 1;
@@ -595,7 +610,7 @@ impl BuildTab {
                     self.cam.dist = 7.5;
                 }
             }
-            self.push_snap(scene, "open");
+            self.push_snap(scene, history_panel::OPENED);
         }
     }
 

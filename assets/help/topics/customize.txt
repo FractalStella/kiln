@@ -1,8 +1,17 @@
 # Look
-Pick a background, and choose for every module whether it shows and which picture it has. You can set your own pictures and tune how Kiln looks.
+Pick a background, and choose for every module whether it shows and which picture it has. You can set your own pictures and tune the pattern on Home.
+
+# Text and size
+How close rows stand, how large everything is, and whether pairs such as -> become one symbol.
+
+# Keys
+Click the keys of an action, then press new ones. The arrow beside it puts the default back.
 
 # Storage
 See what you brought into Kiln and how much space it takes, and remove it.
 
 # This computer
 Your name and GitHub account.
+
+# Privacy
+Count which features you use, on this computer only, and see what you never touch.

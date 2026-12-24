@@ -38,6 +38,11 @@ fn a_search_finds_words_keys_and_groups() {
     assert!(fits(&LIST, "Mouse", LIST.find("pan").unwrap(), "middle"));
 }
 
+thread_local! {
+    /// What the window last asked for.
+    static AFTER: std::cell::Cell<Option<After>> = const { std::cell::Cell::new(None) };
+}
+
 fn window() -> Harness<'static> {
     let mut help = HelpWindow::default();
     let mut h = Harness::builder()
@@ -45,7 +50,10 @@ fn window() -> Harness<'static> {
         .with_context_setup(|ctx| theme::apply(ctx))
         .allow_missing_glyphs()
         .build_ui(move |ui| {
-            help.show(ui.ctx(), &pages(), Some("tiles"));
+            let after = help.show(ui.ctx(), &pages(), Some("tiles"));
+            if after != After::Stay {
+                AFTER.with(|a| a.set(Some(after)));
+            }
         });
     h.run_steps(4);
     h
@@ -74,14 +82,12 @@ fn a_search_finds_topics_of_every_page() {
 }
 
 #[test]
-fn a_key_is_changed_in_the_window() {
+fn keys_are_shown_and_a_button_leads_to_where_they_change() {
     let mut h = window();
     assert!(h.query_by_label("Pan").is_some());
-    h.get_by_label("Keys of Fill the room").click();
-    h.run_steps(2);
-    h.key_press(Key::J);
+    assert!(h.query_by_label("Fill the room").is_some());
+    assert!(h.query_by_label("Keys of Fill the room").is_none(), "keys are changed in Settings only");
+    h.get_by_label("Change keys…").click();
     h.run_steps(3);
-    let fill = LIST.find("fill").unwrap();
-    assert_eq!(keymap::keys_label(LIST.id, fill).as_deref(), Some("J"));
-    keymap::reset_tab(LIST.id);
+    assert_eq!(AFTER.with(|a| a.get()), Some(After::ChangeKeys(Some("tiles"))));
 }

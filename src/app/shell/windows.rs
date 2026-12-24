@@ -1,6 +1,6 @@
 use super::*;
 use crate::ui::dialog::{Answer, Dialog};
-use crate::ui::help::{HelpWindow, Page, Tab};
+use crate::ui::help::{After, Page, Tab};
 
 enum SaveStep {
     Saved,
@@ -11,32 +11,14 @@ enum SaveStep {
 // Above the modules' status bars, so the notice covers none of their controls.
 const TOAST_BOTTOM: f32 = 40.0;
 
-/// Kiln's windows about itself. The shell holds one, so opening one closes the other.
-pub(super) enum Info {
-    Help(Box<HelpWindow>),
-    Prefs,
-    /// The licences it lists, a line each.
-    About(Vec<String>),
-    Usage,
-}
-
-impl Info {
-    /// A fresh help window: no search, at the module on screen.
-    pub(super) fn help() -> Info {
-        Info::Help(Box::default())
-    }
-}
-
 impl Shell {
     pub(super) fn toggle_help(&mut self) {
-        self.info = if matches!(self.info, Some(Info::Help(_))) { None } else { Some(Info::help()) };
+        self.help = if self.help.is_some() { None } else { Some(Default::default()) };
     }
 
     /// The F1 window over everything: the keys of every visible module, starting at the one on screen.
     pub(super) fn help_window(&mut self, ctx: &egui::Context) {
-        if !matches!(self.info, Some(Info::Help(_))) {
-            return;
-        }
+        let Some(mut help) = self.help.take() else { return };
         let pages: Vec<Page> = suite::MODULES
             .iter()
             .filter(|m| suite::built(m.id))
@@ -48,10 +30,10 @@ impl Shell {
             })
             .collect();
         let here = self.module.map(|m| suite::base_id(m.id));
-        if let Some(Info::Help(help)) = &mut self.info
-            && !help.show(ctx, &pages, here)
-        {
-            self.info = None;
+        match help.show(ctx, &pages, here) {
+            After::Stay => self.help = Some(help),
+            After::Close => {}
+            After::ChangeKeys(module) => crate::modules::settings::open_keys(module),
         }
     }
 
@@ -384,6 +366,9 @@ impl Shell {
         self.prefs.open_tabs = self.open.iter().filter(|m| !suite::is_instance(m.id)).map(|m| m.id.to_string()).collect();
         self.prefs.popped = self.popped.iter().map(|p| p.m.id.to_string()).collect();
         self.prefs.update_channel = crate::update::chosen();
+        self.prefs.density = theme::density();
+        self.prefs.volume_down = 1.0 - crate::sfx::play::volume();
+        self.prefs.muted = crate::sfx::play::muted();
         if self.prefs != self.prefs_saved && self.prefs_at.elapsed() > Duration::from_secs(2) {
             match self.prefs.save(&dir) {
                 Ok(_) => self.prefs_saved = self.prefs.clone(),

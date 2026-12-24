@@ -1,9 +1,8 @@
 use super::*;
 
-/// Menus from the top bar: the main menu, and the wider File submenu and Settings menu (every row is this wide, so
-/// the whole row is the click target).
+/// Menus from the top bar: the main menu, and the wider File submenu (every row is this wide, so the whole row is
+/// the click target).
 const MENU_W: f32 = 170.0;
-const SETTINGS_MENU_WIDTH: f32 = 230.0;
 
 /// From this window width up Help, Settings and your name show their words; under it only their icons
 /// (docs/design.md, Top bar).
@@ -75,30 +74,15 @@ impl Shell {
                         if help.clicked() {
                             self.toggle_help();
                         }
-                        let mut panel: Option<&'static str> = None;
-                        let settings_tip = "Settings: preferences and looks";
+                        let in_settings = module.is_some_and(|m| suite::base_id(m.id) == "customize");
+                        let settings_tip = "Look, keys, sound, storage and updates (Ctrl+,)";
                         let settings = if wide {
-                            theme::icon_text_button(ui, "gear", "Settings", false, settings_tip)
+                            theme::icon_text_button(ui, "gear", "Settings", in_settings, settings_tip)
                         } else {
-                            theme::icon_btn(ui, "gear", settings_tip)
+                            theme::icon_btn(ui, "gear", &format!("Settings: {settings_tip}"))
                         };
-                        crate::ui::menu::of(&settings).show(|ui| {
-                            ui.set_min_width(SETTINGS_MENU_WIDTH);
-                            for (glyph, label, tip, target) in [
-                                ("paint", "Looks and storage", "Wallpapers, looks and what you imported", Some("customize")),
-                                ("gear", "Preferences", "Layout, interface size and how Kiln behaves", None),
-                            ] {
-                                if crate::ui::menu::item(ui, glyph, label).on_hover_text(tip).clicked() {
-                                    match target {
-                                        Some(t) => panel = Some(t),
-                                        None => self.info = Some(Info::Prefs),
-                                    }
-                                    ui.close();
-                                }
-                            }
-                        });
-                        if let Some(m) = panel.and_then(suite::module) {
-                            self.switch_to(Some(m));
+                        if settings.clicked() {
+                            self.open_settings();
                         }
                         {
                             // The badge alone, so naming or unnaming yourself moves nothing; your name is in its tooltip.
@@ -898,20 +882,8 @@ impl Shell {
 
     /// The File entries about Kiln itself, at the end of File in every module.
     fn app_items(&mut self, ui: &mut egui::Ui) {
-        if crate::ui::menu::item(ui, "gear", "Preferences").clicked() {
-            self.info = Some(Info::Prefs);
-            ui.close();
-        }
         if crate::ui::menu::item(ui, "help", "Help  F1").clicked() {
-            self.info = Some(Info::help());
-            ui.close();
-        }
-        if crate::ui::menu::item(ui, "chart", "Feature usage").clicked() {
-            self.info = Some(Info::Usage);
-            ui.close();
-        }
-        if crate::ui::menu::item(ui, "info", "About Kiln").clicked() {
-            self.open_about();
+            self.help = Some(Default::default());
             ui.close();
         }
     }

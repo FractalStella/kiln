@@ -1,11 +1,12 @@
 //! The one help window (F1; docs/design.md, Shortcuts): a list of pages at the left (the shortcuts, then short topics
 //! about the module on screen and about Kiln) and the picked one beside it. One search covers both. The shell opens it.
+//! Keys are only shown here; Settings > Keys changes them.
 pub mod topics;
 
 use super::actions::Action;
 use super::key_list::KeyList;
 use super::keymap;
-use super::shortcuts_window::{KeyEditor, fixed_row, mouse_row};
+use super::shortcuts_window::{fixed_row, mouse_row};
 use crate::theme;
 use crate::theme::kit;
 use crate::ui::window;
@@ -45,7 +46,7 @@ const EVERYWHERE: &[(&str, &str)] = &[
     ("the module before", "Module before"),
     ("close", "Close the module"),
     ("the dock", "Move the module into its own window, or back"),
-    ("settings", "Preferences"),
+    ("settings", "Settings"),
     ("messages", "Messages"),
     ("help", "This window"),
     ("the developer overlay", "Timings and counters"),
@@ -106,17 +107,23 @@ pub struct HelpWindow {
     pick: Pick,
     sel: Sel,
     filter: String,
-    editor: KeyEditor,
+}
+
+/// What the window wants once it was drawn.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum After {
+    Stay,
+    Close,
+    /// Close, and change keys in Settings: those of this module, or of all.
+    ChangeKeys(Option<&'static str>),
 }
 
 impl HelpWindow {
-    /// Draws the window. False once it was closed. `here` is the module on screen.
-    pub fn show(&mut self, ctx: &egui::Context, pages: &[Page], here: Option<&'static str>) -> bool {
-        let all: Vec<&'static KeyList> = pages.iter().flat_map(|p| p.lists.iter().copied()).collect();
-        self.editor.listen(ctx, &all);
-        let recording = super::shortcuts_window::recording(ctx);
+    /// Draws the window. `here` is the module on screen.
+    pub fn show(&mut self, ctx: &egui::Context, pages: &[Page], here: Option<&'static str>) -> After {
         let screen = ctx.content_rect().size();
         let mut open = true;
+        let mut after = After::Stay;
         window::Window::new(TITLE)
             .open(&mut open)
             .default_width(WIDTH.min(screen.x - EDGE))
@@ -127,16 +134,21 @@ impl HelpWindow {
             .collapsible(false)
             .show(ctx, |ui| {
                 theme::dialog_look(ui);
-                self.bar(ui, pages, here);
-                self.editor.refusal(ui);
+                if self.bar(ui, pages, here) {
+                    after = After::ChangeKeys(match self.pick {
+                        Pick::All => None,
+                        Pick::Module(id) => Some(id),
+                        Pick::Here => here,
+                    });
+                }
                 let height = (screen.y - LIST_CHROME_H).clamp(LIST_MIN_H, PANE_MAX_H);
                 self.body(ui, pages, here, height);
             });
-        open && (recording || !theme::pressed_outside_windows(ctx))
+        if after == After::Stay && (!open || theme::pressed_outside_windows(ctx)) { After::Close } else { after }
     }
 
-    /// The search field, the module picker, and the button that puts back the default keys.
-    fn bar(&mut self, ui: &mut egui::Ui, pages: &[Page], here: Option<&'static str>) {
+    /// The search field, the module picker, and the button to where keys are changed. True when that was pressed.
+    fn bar(&mut self, ui: &mut egui::Ui, pages: &[Page], here: Option<&'static str>) -> bool {
         let shown = self.shown(pages, here);
         ui.horizontal(|ui| {
             ui.add(
@@ -163,16 +175,10 @@ impl HelpWindow {
             if pick != current {
                 self.pick = pick;
                 self.sel = Sel::Shortcuts;
-                self.editor.stop();
             }
-            let lists = || shown.iter().flat_map(|p| p.lists.iter());
-            let changed = lists().any(|l| keymap::any_changed(l.id));
-            let tip = format!("Put back every default key: {name}");
-            if theme::icon_btn_if(ui, changed, "undo", &tip).clicked() {
-                lists().for_each(|l| keymap::reset_tab(l.id));
-                self.editor.stop();
-            }
-        });
+            theme::btn_icon(ui, "keyboard", "Change keys…").on_hover_text("Opens Settings > Keys").clicked()
+        })
+        .inner
     }
 
     /// The modules the picker stands on.
@@ -206,7 +212,6 @@ impl HelpWindow {
                 _ => Sel::Shortcuts,
             };
         }
-        let before = self.sel;
         ui.horizontal_top(|ui| {
             ui.allocate_ui_with_layout(egui::vec2(LIST_W, height), egui::Layout::top_down(egui::Align::Min), |ui| {
                 egui::ScrollArea::vertical().id_salt("help_pages").max_height(height).auto_shrink(false).show(ui, |ui| {
@@ -236,9 +241,6 @@ impl HelpWindow {
                 });
             });
         });
-        if self.sel != before {
-            self.editor.stop();
-        }
     }
 
     /// Each page keeps its own place in the scroll.
@@ -266,7 +268,7 @@ impl HelpWindow {
                     }
                     for action in rows {
                         if action.mouse.is_none() || action.code_keys().is_some() {
-                            self.editor.row(ui, list, action);
+                            fixed_row(ui, action.label, &keymap::keys_label(list.id, action).unwrap_or_default());
                         }
                         if let Some(gesture) = action.mouse {
                             mouse_row(ui, action.label, gesture);
@@ -383,7 +385,7 @@ fn everywhere_rows(needle: &str) -> Vec<(&'static str, String)> {
     fixed.chain(more).filter(|(name, keys)| matches(needle, &[name, keys])).collect()
 }
 
-fn fits(list: &KeyList, group: &str, action: &Action, needle: &str) -> bool {
+pub(crate) fn fits(list: &KeyList, group: &str, action: &Action, needle: &str) -> bool {
     let keys = keymap::keys_label(list.id, action).unwrap_or_default();
     matches(needle, &[action.label, &keys, action.mouse.unwrap_or_default(), group])
 }

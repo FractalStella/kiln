@@ -37,7 +37,7 @@ struct Held {
     frame: u64,
     /// The size last drawn from `size`, and the screen it was drawn on.
     shown: Option<(Vec2, Vec2)>,
-    /// The spacing it was measured with. Another density in Preferences measures it again.
+    /// The spacing it was measured with. Another density in Settings measures it again.
     style: [f32; 7],
 }
 
