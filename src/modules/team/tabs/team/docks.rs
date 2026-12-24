@@ -70,6 +70,9 @@ impl Content for Panels<'_> {
     }
 }
 
+/// Less room than this shows nothing of the note but its dots.
+const LEAST_NOTE: f32 = size::ROW * 1.5;
+
 /// One row of the access list: who, and what stands at the right.
 fn person_row(ui: &mut egui::Ui, m: &Member, name: &str, note: &str, end: impl FnOnce(&mut egui::Ui)) {
     ui.horizontal(|ui| {
@@ -77,8 +80,10 @@ fn person_row(ui: &mut egui::Ui, m: &Member, name: &str, note: &str, end: impl F
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             end(ui);
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                ui.add(egui::Label::new(name).truncate());
-                ui.add(egui::Label::new(RichText::new(note).color(theme::TEXT_MUTED)).truncate());
+                ui.add(egui::Label::new(name).truncate()).on_hover_text(note);
+                if ui.available_width() >= LEAST_NOTE {
+                    ui.add(egui::Label::new(RichText::new(note).color(theme::TEXT_MUTED)).truncate());
+                }
             });
         });
     });

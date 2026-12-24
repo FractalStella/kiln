@@ -145,7 +145,7 @@ fn group_head(ui: &mut egui::Ui, ready: bool, count: usize, merging: bool) -> bo
     ui.allocate_ui_with_layout(line, egui::Layout::right_to_left(egui::Align::Center), |ui| {
         let press = |ui: &mut egui::Ui| match button {
             Some(label) => theme::quiet_button(ui, label, tip),
-            None => theme::icon_btn(ui, if ready { "none" } else { "check" }, tip),
+            None => theme::icon_btn(ui, if ready { "none" } else { "checkbox" }, tip),
         };
         let pressed = !merging && press(ui).clicked();
         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {

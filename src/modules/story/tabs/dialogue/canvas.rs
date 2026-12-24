@@ -146,7 +146,8 @@ pub(super) fn icon(ty: Ty) -> &'static str {
         Ty::Jump => "step_over",
         Ty::Random => "scatter",
         Ty::Wait => "pause",
-        Ty::End => "stop",
+        // Not "stop": that icon is red, for what stops or destroys.
+        Ty::End => "leave",
         Ty::Comment => "paper",
     }
 }

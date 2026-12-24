@@ -839,6 +839,9 @@ impl DialogueTab {
         crate::theme::tool_strip(ui, "dialogue", |ui| {
             crate::theme::folding_bar(ui, "dialogue", "nodes", height, FOLDS, |ui, end, fold| match end {
                 crate::theme::End::Left => {
+                    if fold == 0 {
+                        ui.label(egui::RichText::new("Add").color(crate::theme::TEXT_MUTED));
+                    }
                     crate::theme::enabled_group(ui, open, NO_GRAPH, |ui| {
                         for (kind, ty) in ADD_ORDER.iter().enumerate() {
                             let tip =
