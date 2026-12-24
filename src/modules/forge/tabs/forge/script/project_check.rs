@@ -182,8 +182,7 @@ impl Engine {
     pub(super) fn fix_errors_first(&mut self) {
         let lines: Vec<String> =
             self.visible_log().into_iter().rev().filter(|m| m.starts_with("SCRIPT ERROR") || m.starts_with("ERROR")).take(40).collect();
-        let count: usize = lines.len().clamp(1, 99);
         let first: String = lines.first().cloned().unwrap_or_else(|| "A script could not be compiled. See Problems and Output.".into());
-        self.dlg = Some(Dlg::FixErrors { count, first });
+        self.dlg = Some(Dlg::FixErrors { first });
     }
 }
