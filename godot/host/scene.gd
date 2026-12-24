@@ -15,7 +15,13 @@ func _drop_stash(path: String):
 	scene_stash.erase(path)
 	stash_order.erase(path)
 
+# The buses belong to the project, not to one scene: kept with a scene, undoing there would also take back what was changed since.
+func _forget_buses(steps: Array):
+	steps.assign(steps.filter(func(step): return step.get("old_method") != "_restore_buses"))
+
 func _stash_current():
+	_forget_buses(undo_stack)
+	_forget_buses(redo_stack)
 	if scene == null or scene_path == "" or dirty or (undo_stack.is_empty() and redo_stack.is_empty()):
 		return
 	_drop_stash(scene_path)

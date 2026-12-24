@@ -19,6 +19,7 @@ const DEBUGGER: &str = "debugger";
 const ANIMATE: &str = "animate";
 const TILES: &str = "tiles";
 const AUDIO: &str = "audio";
+const FRAMES: &str = "frames";
 const OUTPUT: &str = "output";
 const CHANGES: &str = "changes";
 
@@ -26,7 +27,7 @@ const fn tab(glyph: &'static str, name: &'static str) -> PanelTab<'static> {
     PanelTab { glyph, name, colour: theme::TOOL }
 }
 
-const PANELS: [(&str, PanelTab<'static>); 12] = [
+const PANELS: [(&str, PanelTab<'static>); 13] = [
     (PARTS, tab("nodes", "Scene")),
     (HISTORY, tab("history", "History")),
     (TRAITS, tab("sliders", "Properties")),
@@ -39,11 +40,12 @@ const PANELS: [(&str, PanelTab<'static>); 12] = [
     (AUDIO, tab("music", "Audio")),
     (CHANGES, tab("git", "Changes")),
     (TILES, tab("grid", "Tiles")),
+    (FRAMES, tab("onion", "Frames")),
 ];
 
 const SCENE: [&str; 2] = [PARTS, HISTORY];
 const DETAILS: [&str; 3] = [TRAITS, LINKS, GROUPS];
-const TOOLS: [&str; 7] = [FILES, OUTPUT, DEBUGGER, ANIMATE, AUDIO, CHANGES, TILES];
+const TOOLS: [&str; 8] = [FILES, OUTPUT, DEBUGGER, ANIMATE, AUDIO, CHANGES, TILES, FRAMES];
 
 /// The panels in front before the docks are first drawn: the default layout's.
 pub(super) const FIRST_FRONTS: [&str; 3] = [PARTS, TRAITS, FILES];
@@ -55,7 +57,8 @@ const LEAST_ROWS: f32 = 4.0;
 fn panel_of(tool: Bottom) -> &'static str {
     match tool {
         Bottom::Library => FILES,
-        Bottom::Anim | Bottom::States | Bottom::Frames => ANIMATE,
+        Bottom::Anim | Bottom::States => ANIMATE,
+        Bottom::Frames => FRAMES,
         Bottom::Tiles => TILES,
         Bottom::Audio => AUDIO,
         Bottom::Output | Bottom::Problems => OUTPUT,
@@ -174,9 +177,14 @@ impl Content for Bodies<'_, '_> {
         }
     }
 
-    /// Tiles is there only for a tile layer, or once it was asked for by name.
+    /// Tiles and Frames are there only for the node they are about, or once they were asked for by name.
     fn shows(&self, panel: &str) -> bool {
-        panel != TILES || self.engine.panel_open(TILES) || super::kinds::is_a(&self.engine.sel_class(), "TileMapLayer")
+        let class = match panel {
+            TILES => "TileMapLayer",
+            FRAMES => "AnimatedSprite2D",
+            _ => return true,
+        };
+        self.engine.panel_open(panel) || super::kinds::is_a(&self.engine.sel_class(), class)
     }
 
     fn least_body(&self, _panel: &str) -> f32 {
@@ -261,16 +269,14 @@ impl Engine {
         self.xf.x.dock_asks.push(Ask::Hide(panel_of(tool)));
     }
 
-    /// The page of the Animate dock: the timeline, states or sprite frames.
-    pub(super) fn anim_page(&self) -> Bottom {
-        self.xf.x.dock_pages[0]
-    }
-
     fn page_of(&self, panel: &str) -> Bottom {
         match panel {
-            ANIMATE => self.xf.x.dock_pages[0],
-            OUTPUT => self.xf.x.dock_pages[1],
-            DEBUGGER => self.xf.x.dock_pages[2],
+            // An animation tree has states instead of keys.
+            ANIMATE if self.sel_class() == "AnimationTree" => Bottom::States,
+            ANIMATE => Bottom::Anim,
+            OUTPUT => self.xf.x.dock_pages[0],
+            DEBUGGER => self.xf.x.dock_pages[1],
+            FRAMES => Bottom::Frames,
             TILES => Bottom::Tiles,
             AUDIO => Bottom::Audio,
             CHANGES => Bottom::Git,
@@ -281,21 +287,20 @@ impl Engine {
     /// Turns the dock `tool` belongs to, open or not, to its page.
     pub(super) fn set_page(&mut self, tool: Bottom) {
         match panel_of(tool) {
-            ANIMATE => self.xf.x.dock_pages[0] = tool,
-            OUTPUT => self.xf.x.dock_pages[1] = tool,
-            DEBUGGER => self.xf.x.dock_pages[2] = tool,
+            OUTPUT => self.xf.x.dock_pages[0] = tool,
+            DEBUGGER => self.xf.x.dock_pages[1] = tool,
             _ => {}
         }
     }
 
     /// The pages of the Output dock.
     pub(super) fn output_pages(&mut self, ui: &mut egui::Ui) {
-        theme::segmented(ui, &mut self.xf.x.dock_pages[1], &OUTPUT_PAGES);
+        theme::segmented(ui, &mut self.xf.x.dock_pages[0], &OUTPUT_PAGES);
     }
 
     /// The pages of the Debugger dock.
     pub(super) fn debugger_pages(&mut self, ui: &mut egui::Ui) {
-        theme::segmented(ui, &mut self.xf.x.dock_pages[2], &DEBUG_PAGES);
+        theme::segmented(ui, &mut self.xf.x.dock_pages[1], &DEBUG_PAGES);
     }
 
     /// What was done, newest first: a click undoes back to there.
