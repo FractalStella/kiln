@@ -66,7 +66,7 @@ impl Engine {
             let first_write: bool = !path.exists();
             let _ = crate::util::files::save_file(path, current.to_string());
             if first_write {
-                super::newgame::keep_generated_out_of_git(&project);
+                crate::project::repo::private_files::keep_generated_out_of_git(&project);
             }
         }
     }

@@ -1,10 +1,7 @@
 use crate::{
-    modules::{
-        Level,
-        git::tabs::projects::{core, net, vcs},
-        notify,
-    },
+    modules::{Level, notify},
     platform::git,
+    project::repo::{folder, net, vcs},
     suite, team, theme, workspace,
 };
 use eframe::egui::{self, RichText};
@@ -209,8 +206,8 @@ pub fn git_chip(g: &Git) -> GitChip {
 }
 
 pub fn read_git(folder: &Path) -> Option<Git> {
-    let mut project = core::Project { path: folder.to_path_buf(), ..Default::default() };
-    core::fill_git(&mut project);
+    let mut project = folder::Project { path: folder.to_path_buf(), ..Default::default() };
+    folder::fill_git(&mut project);
     if !project.is_git {
         return None;
     }

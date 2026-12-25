@@ -58,15 +58,15 @@ pub(super) fn to_tres(cal: &Value) -> String {
 }
 
 pub(super) fn from_tres(file: &str) -> Value {
-    let doc = super::parts::parse_tscn(file);
+    let doc = crate::project::scene_text::parse_tscn(file);
     let props = |body: &[String]| -> Vec<(String, String)> {
         body.iter().filter_map(|l| l.split_once(" = ").map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))).collect()
     };
     let get = |p: &[(String, String)], k: &str| p.iter().find(|x| x.0 == k).map(|x| x.1.clone()).unwrap_or_default();
-    let unq = |v: String| super::parts::unquote(&v);
+    let unq = |v: String| crate::project::scene_text::unquote(&v);
     let num = |v: String, d: i64| v.parse::<i64>().unwrap_or(d);
     let refs = |v: &str| -> Vec<String> {
-        v.split("SubResource(").skip(1).filter_map(|p| p.split(')').next()).map(super::parts::unquote).collect()
+        v.split("SubResource(").skip(1).filter_map(|p| p.split(')').next()).map(crate::project::scene_text::unquote).collect()
     };
     let subs: Vec<(String, Vec<(String, String)>)> =
         doc.sections.iter().filter(|s| s.tag == "sub_resource").map(|s| (s.unquoted("id").unwrap_or_default(), props(&s.body))).collect();
@@ -105,7 +105,7 @@ pub(super) fn from_tres(file: &str) -> Value {
     let weekdays: Vec<Value> = get(&main, "weekdays")
         .strip_prefix("PackedStringArray(")
         .and_then(|r| r.strip_suffix(')'))
-        .map(|inner| super::relations_data::split_quoted(inner).iter().map(|w| json!(super::parts::unquote(w))).collect())
+        .map(|inner| super::relations_data::split_quoted(inner).iter().map(|w| json!(crate::project::scene_text::unquote(w))).collect())
         .unwrap_or_default();
     let start_time = get(&main, "start_time");
     json!({

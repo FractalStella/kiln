@@ -39,9 +39,9 @@ impl Engine {
             self.projects.insert(0, path.clone());
         }
         super::newgame::ensure_default_icon(&path);
-        super::newgame::keep_kiln_folder_private(&path);
+        crate::project::repo::private_files::keep_kiln_folder_private(&path);
         super::gate::mark_opened(&path);
-        super::newgame::keep_generated_out_of_git(&path);
+        crate::project::repo::private_files::keep_generated_out_of_git(&path);
         for (what, where_) in super::newgame::missing_packages(&path) {
             notify(
                 Level::Warn,

@@ -31,7 +31,7 @@ Node canvas, the picked node in the Properties panel, characters list; play-thro
 
 - 2026-12-01: Ink text follows the graph by itself (no Re-read button).
 
-- 2026-12-01: Story conflicts combine by themselves on pull/merge (projects/kiln_merge.rs): 3-way by graph/node/character id, functions/variables by name; clashing portrait pictures renumbered.
+- 2026-12-01: Story conflicts combine by themselves on pull/merge (src/project/repo/kiln_merge.rs): 3-way by graph/node/character id, functions/variables by name; clashing portrait pictures renumbered.
 
 - 2026-12-23 (UI plan 7.1, replaces card 244): nodes stay closed and are edited in Properties at the right; nothing opens over the graph. Selecting a node puts Properties in front, but never over Play test in the same dock, and never opens it when it was shut. A double click gives the keyboard to its main field; on a note or an option it types on the card.
 - Canvas habits: opens with every node in view, at full size when it fits (text 12, details 11). Wheel zooms, middle drag moves. Drag a wire to bend it, right-click a bend to remove it, double-click a wire to cut it, right-click a socket to unplug. A wire dropped on the canvas opens the Add card, connected; 1 to 9 pick there. Ctrl+Enter adds after the selected node. Right-click a node for its menu (Add after, Play from here, Detach, Duplicate, Unplug, Group, Delete); a group's title has its own.

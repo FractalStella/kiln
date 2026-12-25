@@ -1,5 +1,5 @@
 use super::*;
-use crate::modules::git::tabs::projects::vcs::{commit_staged, stage};
+use crate::project::repo::vcs::{commit_staged, stage};
 
 /// Runs git in `d` for the test's own setup.
 fn g(d: &Path, args: &[&str]) -> String {
@@ -43,7 +43,7 @@ fn history_can_be_reordered_renamed_joined_and_dropped() {
     rewrite(&d, &steps).unwrap();
     assert_eq!(subjects(&d), vec!["add b".to_string(), "better a\n\nadd c".to_string()]);
     assert!(d.join("a").is_file() && d.join("b").is_file() && d.join("c").is_file() && !d.join("d").exists());
-    assert!(crate::modules::git::tabs::projects::vcs::file_states(&d).is_empty());
+    assert!(crate::project::repo::vcs::file_states(&d).is_empty());
     let _ = std::fs::remove_dir_all(&d);
 }
 

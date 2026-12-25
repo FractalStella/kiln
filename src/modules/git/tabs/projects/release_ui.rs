@@ -61,7 +61,7 @@ impl Projects {
         let written = std::fs::metadata(p.path.join("export_presets.cfg")).and_then(|m| m.modified()).ok();
         if self.release_read != Some(written) {
             self.release_read = Some(written);
-            self.presets = core::godot_presets(&p.path);
+            self.presets = folder::godot_presets(&p.path);
         }
         let steps = [
             (Step::Build, "1. Build", "Make the files that players run"),

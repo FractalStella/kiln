@@ -54,7 +54,7 @@ fn presets_are_added_once_and_numbered() {
     assert!(add_preset(&d, "Web").is_err());
     let t = std::fs::read_to_string(d.join("export_presets.cfg")).unwrap();
     assert!(t.contains("[preset.0]") && t.contains("[preset.1]") && t.contains("[preset.1.options]") && t.contains("platform=\"Web\""));
-    let found = crate::modules::git::tabs::projects::core::godot_presets(&d);
+    let found = crate::project::repo::folder::godot_presets(&d);
     assert_eq!(found.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), vec!["Linux", "Web"]);
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -109,7 +109,7 @@ fn net_kiln_templates_download_and_export_a_game_that_runs() {
     std::fs::write(proj.join("main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node\"]\nscript = ExtResource(\"1\")\n").unwrap();
     for platform in ["Linux", "Windows Desktop"] {
         super::add_preset(&proj, platform).unwrap();
-        let preset = crate::modules::git::tabs::projects::core::godot_presets(&proj).into_iter().find(|p| p.platform == platform).unwrap();
+        let preset = crate::project::repo::folder::godot_presets(&proj).into_iter().find(|p| p.platform == platform).unwrap();
         let built = super::build(&proj, &preset, &serde_json::json!({}), &|l| eprintln!("{l}")).unwrap();
         eprintln!("BUILT {built:?}");
         if platform == "Linux" {

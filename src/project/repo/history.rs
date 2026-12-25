@@ -154,5 +154,5 @@ pub fn side_by_side(patch: &str) -> Vec<(Option<String>, Option<String>)> {
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/modules/git/tabs/projects/history/tests.rs"]
+#[path = "../../../tests/unit/project/repo/history/tests.rs"]
 mod tests;

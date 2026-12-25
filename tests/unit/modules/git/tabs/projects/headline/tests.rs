@@ -24,7 +24,7 @@ fn a_long_name_is_cut_for_the_row() {
 
 #[test]
 fn opening_a_project_is_named_for_what_it_opens() {
-    let mut p = core::in_workspace(&std::env::temp_dir().join("kiln_no_such_project"));
+    let mut p = folder::in_workspace(&std::env::temp_dir().join("kiln_no_such_project"));
     p.kind = Kind::Web;
     assert_eq!(open_words(&p, "").0, "Open folder");
     assert_eq!(open_words(&p, "code").0, "Open in editor");

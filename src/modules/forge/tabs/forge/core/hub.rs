@@ -1806,7 +1806,7 @@ impl Engine {
                     if let Some(out) = self.xf.desk.web_out.take() {
                         self.xf.web.out = Some(out);
                     }
-                    let presets = crate::modules::git::tabs::projects::core::godot_presets(&proj);
+                    let presets = crate::project::repo::folder::godot_presets(&proj);
                     let busy = hs.job.is_some();
                     let mut fire_idx: Option<usize> = None;
                     let tags_all: Vec<String> = {
@@ -2585,7 +2585,7 @@ pub(super) fn steam_of(profile: &Value) -> anyhow::Result<Option<(String, String
     let field = |key: &str| profile[key].as_str().map(str::trim).filter(|id| !id.is_empty()).map(String::from);
     let Some(app) = field("steam_app") else { return Ok(None) };
     let depot = field("steam_depot").or_else(|| Some((app.parse::<u64>().ok()? + 1).to_string())).unwrap_or_default();
-    crate::modules::git::tabs::projects::release::steam_ids(&app, &depot)?;
+    crate::project::release::steam_ids(&app, &depot)?;
     Ok(Some((app, depot)))
 }
 
@@ -2663,7 +2663,7 @@ pub(super) fn fire_profile(project: &Path, profile: &Value, moments: &[Value], l
     write_json(&stage.join("kiln").join("moments.json"), &json!(kept))?;
     write_json(&stage.join("kiln").join("build.json"), &json!({"profile": name, "censor": censor, "languages": profile["languages"]}))?;
     let preset_name = profile["preset"].as_str().unwrap_or("").to_string();
-    let presets = crate::modules::git::tabs::projects::core::godot_presets(&stage);
+    let presets = crate::project::repo::folder::godot_presets(&stage);
     let pr = presets
         .iter()
         .find(|p| p.name == preset_name)
@@ -2726,7 +2726,7 @@ pub(super) fn base_profile(project: &Path, name: &str) -> anyhow::Result<Value> 
 }
 
 fn ship(project: &Path, stage: &Path, out: &Path, profile: &Value, log: &(dyn Fn(String) + Sync)) -> anyhow::Result<()> {
-    use crate::modules::git::tabs::projects::release as rel;
+    use crate::project::release as rel;
     let name = profile["name"].as_str().unwrap_or("profile");
     let slug: String = name.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
     let version = profile["version"].as_str().filter(|v| !v.is_empty()).unwrap_or("1.0").to_string();

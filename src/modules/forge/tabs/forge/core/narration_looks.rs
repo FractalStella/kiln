@@ -63,7 +63,7 @@ pub(super) fn to_tres(looks: &Value) -> String {
 }
 
 pub(super) fn from_tres(file: &str) -> Value {
-    let doc = super::parts::parse_tscn(file);
+    let doc = crate::project::scene_text::parse_tscn(file);
     let ext: Vec<(String, String)> =
         doc.sections.iter().filter(|s| s.tag == "ext_resource").filter_map(|s| Some((s.unquoted("id")?, s.unquoted("path")?))).collect();
     let props = |body: &[String]| -> Vec<(String, String)> {
@@ -77,7 +77,7 @@ pub(super) fn from_tres(file: &str) -> Value {
             if k == "script" {
                 continue;
             } else if k == "name" {
-                name = super::parts::unquote(&v);
+                name = crate::project::scene_text::unquote(&v);
             } else if let Some(inner) = v.strip_prefix("Color(").and_then(|r| r.strip_suffix(')')) {
                 let parts: Vec<f32> = inner.split(',').filter_map(|p| p.trim().parse().ok()).collect();
                 if parts.len() == 4 {
@@ -85,7 +85,7 @@ pub(super) fn from_tres(file: &str) -> Value {
                     look.insert(k, json!(format!("#{:02x}{:02x}{:02x}{:02x}", b(parts[0]), b(parts[1]), b(parts[2]), b(parts[3]))));
                 }
             } else if let Some(id) = v.strip_prefix("ExtResource(").and_then(|r| r.strip_suffix(')')) {
-                let id = super::parts::unquote(id);
+                let id = crate::project::scene_text::unquote(id);
                 if let Some((_, path)) = ext.iter().find(|e| e.0 == id) {
                     look.insert(k, json!(path));
                 }
@@ -104,12 +104,12 @@ pub(super) fn from_tres(file: &str) -> Value {
     let main_props = main.map(|m| props(&m.body)).unwrap_or_default();
     let get = |k: &str| main_props.iter().find(|p| p.0 == k).map(|p| p.1.clone()).unwrap_or_default();
     let mut skins = Map::new();
-    for id in get("looks").split("SubResource(").skip(1).filter_map(|p| p.split(')').next()).map(super::parts::unquote) {
+    for id in get("looks").split("SubResource(").skip(1).filter_map(|p| p.split(')').next()).map(crate::project::scene_text::unquote) {
         if let Some((_, sub)) = subs.iter().find(|s| s.0 == id) {
             skins.insert(sub["name"].as_str().unwrap_or("").to_string(), sub["look"].clone());
         }
     }
-    json!({"active": super::parts::unquote(&get("active")), "skins": skins})
+    json!({"active": crate::project::scene_text::unquote(&get("active")), "skins": skins})
 }
 
 #[cfg(test)]

@@ -669,5 +669,5 @@ pub fn run_driver(args: &[String]) -> i32 {
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/modules/git/tabs/projects/kiln_merge/tests.rs"]
+#[path = "../../../tests/unit/project/repo/kiln_merge/tests.rs"]
 mod tests;

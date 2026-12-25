@@ -1,12 +1,12 @@
 //! What runs in the background: reading how the project stands, and every change to it. Both run git and read files,
 //! which can take seconds.
 use super::Commit;
-use crate::modules::git::tabs::projects::{
+use crate::modules::{Level, notify};
+use crate::platform::git;
+use crate::project::repo::{
     shelf,
     vcs::{self, FileState},
 };
-use crate::modules::{Level, notify};
-use crate::platform::git;
 use crate::ui::background::{self, Pending};
 use anyhow::{Result, bail};
 use eframe::egui;

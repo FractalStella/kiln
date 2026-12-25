@@ -112,8 +112,6 @@ mod loc_extra;
 mod main_screen;
 #[path = "forge/project/map_import.rs"]
 mod map_import;
-#[path = "forge/project/merge.rs"]
-pub(crate) mod merge;
 #[path = "forge/core/mod_tools.rs"]
 mod mod_tools;
 #[path = "forge/core/narration_looks.rs"]
@@ -460,7 +458,7 @@ fn make() -> Engine {
     #[cfg(test)]
     let projects: Vec<PathBuf> = vec![];
     #[cfg(not(test))]
-    let projects = crate::modules::git::tabs::projects::godot_projects();
+    let projects = crate::project::repo::folder::godot_projects();
     let now = Instant::now();
     #[cfg(test)]
     let booting = shot.is_some();

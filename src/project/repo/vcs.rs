@@ -56,7 +56,7 @@ fn old_names(raw: &str) -> std::collections::HashMap<&str, &str> {
 
 fn read_status(p: &Path, renames: &str) -> Result<Standing> {
     #[cfg(feature = "m-engine")]
-    crate::modules::forge::tabs::forge::newgame::tidy_git_once(p);
+    super::private_files::tidy_git_once(p);
     let prefix = git::prefix(p)?;
     if prefix.is_empty() {
         super::kiln_merge::install_driver_once(p);
@@ -665,12 +665,12 @@ pub fn ready(p: &Path) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn stamp() -> u128 {
+pub(crate) fn stamp() -> u128 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis())
 }
 
 /// Keeps a version of a conflicted file in .git/kiln-rescue/<time>-<what>/ as `<label>-<name>`.
-pub(super) fn keep_copy(p: &Path, what: &str, file: &str, label: &str, bytes: &[u8]) -> Result<()> {
+pub(crate) fn keep_copy(p: &Path, what: &str, file: &str, label: &str, bytes: &[u8]) -> Result<()> {
     let name = Path::new(file).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let folder = git::git_dir(p)?.join(RESCUE).join(format!("{}-{what}", stamp()));
     let to = folder.join(Path::new(file).parent().unwrap_or(Path::new(""))).join(format!("{label}-{name}"));
@@ -681,7 +681,7 @@ pub(super) fn keep_copy(p: &Path, what: &str, file: &str, label: &str, bytes: &[
 
 /// A version git keeps (`HEAD:./path`, `:2:./path`), with the line endings and the large files it has on disk; None when it
 /// is not there.
-pub(super) fn stored(p: &Path, spec: &str) -> Result<Option<Vec<u8>>> {
+pub(crate) fn stored(p: &Path, spec: &str) -> Result<Option<Vec<u8>>> {
     if !git::succeeds(p, &["cat-file", "-e", spec]) {
         return Ok(None);
     }
@@ -694,7 +694,7 @@ fn side(p: &Path, stage: u8, file: &str) -> Result<Option<Vec<u8>>> {
 }
 
 /// Whether a path is a link. Its text in git is where it points to, which must never be written into that file.
-pub(super) fn is_link(at: &Path) -> bool {
+pub(crate) fn is_link(at: &Path) -> bool {
     std::fs::symlink_metadata(at).is_ok_and(|m| m.is_symlink())
 }
 
@@ -785,7 +785,7 @@ fn combine(p: &Path, files: &[String]) -> (usize, Vec<String>) {
     }
     (done, notes)
 }
-/// Kiln's 3-way merge for one file: Godot scenes through Forge's scene merge, everything else through kiln_merge.
+/// Kiln's 3-way merge for one file: Godot scenes through `project::scene_merge`, everything else through kiln_merge.
 pub struct Merge {
     pub bytes: Vec<u8>,
     /// What Kiln did, for the user ("2 new items from both of you kept side by side").
@@ -795,10 +795,9 @@ pub struct Merge {
 }
 
 pub fn merge_one(file: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8]) -> Result<Merge> {
-    #[cfg(feature = "m-engine")]
     if [".tscn", ".tres", ".escn"].iter().any(|x| file.ends_with(x))
         && let (Ok(b), Ok(m), Ok(t)) = (std::str::from_utf8(base.unwrap_or(b"")), std::str::from_utf8(mine), std::str::from_utf8(theirs))
-        && let Ok(merged) = crate::modules::forge::tabs::forge::merge::merge_scene(b, m, t)
+        && let Ok(merged) = crate::project::scene_merge::merge_scene(b, m, t)
     {
         // Every note of the scene merge is a spot where it had to pick a side.
         let clash = !merged.notes.is_empty();
@@ -870,7 +869,7 @@ pub fn all_settled(p: &Path) -> Result<()> {
     Ok(())
 }
 /// Commits a merge, without the work that was set aside for it.
-pub(super) fn commit_merge(p: &Path, msg: &str) -> Result<String> {
+pub(crate) fn commit_merge(p: &Path, msg: &str) -> Result<String> {
     all_settled(p)?;
     let id = commit_with(p, msg, &["--allow-empty"])?;
     git::clear_busy(p)?;
@@ -958,11 +957,11 @@ pub fn add_ignore_and_license(p: &Path, ignore: Option<&str>, license: Option<&s
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/modules/git/tabs/projects/vcs/larger_tests.rs"]
+#[path = "../../../tests/unit/project/repo/vcs/larger_tests.rs"]
 mod larger_tests;
 #[cfg(test)]
-#[path = "../../../../../tests/unit/modules/git/tabs/projects/vcs/merge_tests.rs"]
+#[path = "../../../tests/unit/project/repo/vcs/merge_tests.rs"]
 mod merge_tests;
 #[cfg(test)]
-#[path = "../../../../../tests/unit/modules/git/tabs/projects/vcs/tests.rs"]
+#[path = "../../../tests/unit/project/repo/vcs/tests.rs"]
 mod tests;

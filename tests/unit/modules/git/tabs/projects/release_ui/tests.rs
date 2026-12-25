@@ -19,7 +19,7 @@ fn every_step_draws_and_talks_about_forge() {
     std::fs::write(crate::project::godot::settings_file(&dir), "config_version=5\n").unwrap();
     std::fs::write(dir.join("export_presets.cfg"), "[preset.0]\n\nname=\"Linux\"\nplatform=\"Linux\"\n").unwrap();
     let mut page = with_root(dir.clone());
-    let p = core::in_workspace(&dir);
+    let p = folder::in_workspace(&dir);
     let mut pc = accounts::ProjCfg::default();
     pc.places = PLACES.iter().map(|p| p.id().to_string()).collect();
     page.cfg.projects.insert(Projects::key(&dir), pc);
@@ -46,7 +46,7 @@ fn every_preset_has_a_steam_depot_of_its_own() {
     std::fs::create_dir_all(&dir).unwrap();
     let preset = |name: &str| format!("[preset.0]\n\nname=\"{name}\"\nplatform=\"{name}\"\n");
     std::fs::write(dir.join("export_presets.cfg"), preset("Linux")).unwrap();
-    let p = core::in_workspace(&dir);
+    let p = folder::in_workspace(&dir);
     let ctx = egui::Context::default();
     theme::apply(&ctx);
     let input = || egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(620.0, 900.0))), ..Default::default() };
@@ -81,7 +81,7 @@ fn a_finished_build_is_remembered_for_its_own_project() {
     let build = dir.join("builds/linux");
     std::fs::create_dir_all(&build).unwrap();
     let mut page = with_root(dir.clone());
-    let preset = core::Preset { name: "Linux".into(), platform: "Linux".into() };
+    let preset = folder::Preset { name: "Linux".into(), platform: "Linux".into() };
     page.after_ok(After::Built(dir.clone(), preset.clone()), &build.to_string_lossy());
     assert_eq!(release::last_build(&page.pcfg(&dir), &preset), Some(build.clone()));
     assert_eq!(release::last_build(&page.pcfg(&dir.join("other")), &preset), None);

@@ -50,16 +50,16 @@ pub(super) fn to_tres(people: &Value) -> String {
 }
 
 pub(super) fn from_tres(file: &str) -> Value {
-    let doc = super::parts::parse_tscn(file);
+    let doc = crate::project::scene_text::parse_tscn(file);
     let props = |body: &[String]| -> Vec<(String, String)> {
         body.iter().filter_map(|l| l.split_once(" = ").map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))).collect()
     };
     let strings = |v: &str| -> Vec<Value> {
         let inner = v.trim().strip_prefix("PackedStringArray(").and_then(|r| r.strip_suffix(')')).unwrap_or("");
-        split_quoted(inner).into_iter().map(|s| json!(super::parts::unquote(&s))).collect()
+        split_quoted(inner).into_iter().map(|s| json!(crate::project::scene_text::unquote(&s))).collect()
     };
     let refs = |v: &str| -> Vec<String> {
-        v.split("SubResource(").skip(1).filter_map(|p| p.split(')').next()).map(super::parts::unquote).collect()
+        v.split("SubResource(").skip(1).filter_map(|p| p.split(')').next()).map(crate::project::scene_text::unquote).collect()
     };
     let subs: Vec<(String, Vec<(String, String)>)> =
         doc.sections.iter().filter(|s| s.tag == "sub_resource").map(|s| (s.unquoted("id").unwrap_or_default(), props(&s.body))).collect();
@@ -72,14 +72,14 @@ pub(super) fn from_tres(file: &str) -> Value {
         let mut levels = vec![];
         for lid in refs(&get(p, "levels")) {
             if let Some((_, l)) = subs.iter().find(|s| s.0 == lid) {
-                levels.push(json!({"name": super::parts::unquote(&get(l, "name")), "at": num(get(l, "at"), 0)}));
+                levels.push(json!({"name": crate::project::scene_text::unquote(&get(l, "name")), "at": num(get(l, "at"), 0)}));
             }
         }
-        let id = super::parts::unquote(&get(p, "id"));
+        let id = crate::project::scene_text::unquote(&get(p, "id"));
         people.insert(
             id.clone(),
             json!({
-                "name": super::parts::unquote(&get(p, "name")),
+                "name": crate::project::scene_text::unquote(&get(p, "name")),
                 "start": num(get(p, "start"), 0),
                 "max": num(get(p, "max_points"), 100),
                 "levels": levels,

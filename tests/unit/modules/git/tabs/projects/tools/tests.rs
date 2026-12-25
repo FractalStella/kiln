@@ -13,7 +13,7 @@ fn every_page_draws_and_shows_what_it_is_for() {
     let mut t = GitTools { open: true, ..Default::default() };
     let mut cfg = accounts::Cfg::default();
     let mut form = Commit::default();
-    let project = super::super::core::in_workspace(&d);
+    let project = crate::project::repo::folder::in_workspace(&d);
     let mut wrong = vec![];
     // Each page draws, and shows the thing it is for (a whole line of its text).
     for (page, shows) in [

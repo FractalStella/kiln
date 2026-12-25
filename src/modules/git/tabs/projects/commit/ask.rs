@@ -1,6 +1,6 @@
 //! The questions before something that throws work away, and the note for changes stored for later.
 use super::Commit;
-use crate::modules::git::tabs::projects::vcs;
+use crate::project::repo::vcs;
 use crate::theme;
 use crate::ui::dialog::{self, Answer, Dialog};
 use eframe::egui::{self, RichText};

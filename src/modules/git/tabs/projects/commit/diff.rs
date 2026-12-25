@@ -1,7 +1,7 @@
 //! What changed in the selected file: a picture, or its lines before and after.
 use super::Commit;
 use super::ask::Danger;
-use crate::modules::git::tabs::projects::{
+use crate::project::repo::{
     history,
     vcs::{self, FileState},
 };

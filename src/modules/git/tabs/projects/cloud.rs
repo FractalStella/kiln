@@ -1,4 +1,4 @@
-use super::core::{Kind, Project};
+use super::folder::{Kind, Project};
 use crate::platform::{
     git_address,
     github::{self, Repo},

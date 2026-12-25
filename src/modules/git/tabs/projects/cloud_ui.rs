@@ -1,4 +1,4 @@
-use super::{After, Projects, cloud, core, list_ui, open_url};
+use super::{After, Projects, cloud, folder, list_ui, open_url};
 use crate::modules::{Level, notify};
 use crate::platform::{accounts, git_address, github::Repo};
 use crate::theme;
@@ -99,7 +99,7 @@ impl Projects {
     pub(super) fn cloud_detail(&mut self, ui: &mut egui::Ui, repo: &Repo) {
         let folder_name: String = git_address::repo_name(&repo.url);
         let destination: PathBuf = self.root.join(&folder_name);
-        let name_error: Option<String> = core::valid_name(&folder_name).err().map(|e| e.to_string());
+        let name_error: Option<String> = folder::valid_name(&folder_name).err().map(|e| e.to_string());
         let busy: bool = self.job.is_some();
         // The answer belongs to the repository it was asked for, whichever is selected when it comes.
         let (into_key, have_key): (String, String) = (format!("cloud_clone_into {}", repo.full), format!("cloud_have {}", repo.full));

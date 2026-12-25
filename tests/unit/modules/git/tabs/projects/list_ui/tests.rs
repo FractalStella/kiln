@@ -5,7 +5,7 @@ fn a_removed_project_leaves_the_list_and_can_come_back() {
     let root = std::env::temp_dir().join("kiln_no_such_projects");
     let mut page = with_root(root.clone());
     page.cfg = Default::default();
-    page.list = vec![core::in_workspace(&root.join("one")), core::in_workspace(&root.join("two"))];
+    page.list = vec![folder::in_workspace(&root.join("one")), folder::in_workspace(&root.join("two"))];
     assert_eq!(page.matches(), [0, 1]);
     page.cfg.hidden.insert(Projects::key(&root.join("one")));
     assert_eq!(page.matches(), [1]);
