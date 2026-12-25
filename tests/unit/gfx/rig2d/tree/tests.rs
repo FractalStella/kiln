@@ -125,4 +125,6 @@ fn a_node_is_pinned_through_its_group_and_through_the_bones_above() {
     d.set_attach(&[0], Some(Attach { bone: 2, ..Default::default() }));
     assert!(d.is_pinned_to(2, &[1]) && d.is_pinned_to(0, &[2]));
     assert!(!d.is_pinned_to(2, &[3]) && !d.is_pinned_to(3, &[1, 2]));
+    d.set_attach(&[1], Some(Attach { bone: 3, ..Default::default() }));
+    assert!(d.is_pinned_to(2, &[3]) && !d.is_pinned_to(2, &[1]), "the nearest pin counts");
 }

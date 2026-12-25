@@ -342,7 +342,7 @@ impl Rig2d {
         self.wp_bone = None;
         self.text_edit = None;
         self.ext_ui.sel_mask = None;
-        self.ex.asset.clear();
+        self.ex.new_rig();
         self.unpick_all();
         self.dr.on_restore();
         self.prune_multi();

@@ -77,11 +77,15 @@ type Placed = ([f32; 4], [u32; 2]);
 
 /// The pivot of a layer whose picture went from `was` to `now`, and how far that moves it on the canvas (y up). A
 /// picture of the same size takes its pivot along; painting that made it larger or smaller leaves the pivot where it
-/// was put, so that the pose and the keys still turn around the same joint.
-fn follow_pivot(pivot: [f32; 2], was: Placed, now: Placed) -> ([f32; 2], V2) {
+/// was put, so that the pose and the keys still turn around the same joint. `scale` is how much larger the whole file got:
+/// a picture that only grew with it is the same picture, so its pivot goes along too.
+fn follow_pivot(pivot: [f32; 2], was: Placed, now: Placed, scale: f32) -> ([f32; 2], V2) {
     let on_canvas = |p: [f32; 2], (src, [w, h]): Placed| [src[0] + p[0] * w as f32, src[1] + (1.0 - p[1]) * h as f32];
     let old = on_canvas(pivot, was);
-    if was.1 != now.1 {
+    // Rounding makes a rescaled layer up to a pixel larger or smaller at each edge.
+    let near = if scale == 1.0 { 0.0 } else { 2.0 };
+    let same = was.1.iter().zip(now.1).all(|(a, b)| (*a as f32 * scale - b as f32).abs() <= near);
+    if !same {
         let (src, size) = (now.0, now.1.map(|side| side.max(1) as f32));
         return ([(old[0] - src[0]) / size[0], 1.0 - (old[1] - src[1]) / size[1]], [0.0; 2]);
     }
@@ -94,12 +98,12 @@ fn step_in_parent(xf: &Xf, by: V2) -> V2 {
 }
 
 /// Gives a layer the picture `new` from the file. True when its mesh had to be made again.
-fn refresh_layer(doc: &mut Doc, g: &Gpu, id: Id, new: LayerData, clip: Option<Id>) -> bool {
+fn refresh_layer(doc: &mut Doc, g: &Gpu, id: Id, new: LayerData, clip: Option<Id>, scale: f32) -> bool {
     let Some(l) = doc.layer(id) else { return false };
     let resized = l.w != new.w || l.h != new.h || l.src[0] != new.src[0] || l.src[1] != new.src[1];
     let reshaped = l.mesh.is_contour() && (l.pick.w != new.pick.w || l.pick.h != new.pick.h || l.pick.a != new.pick.a);
     let remake = resized || reshaped;
-    let (pv, by) = follow_pivot(l.pivot, (l.src, [l.w, l.h]), (new.src, [new.w, new.h]));
+    let (pv, by) = follow_pivot(l.pivot, (l.src, [l.w, l.h]), (new.src, [new.w, new.h]), scale);
     let old = remake.then(|| MeshData::of(doc, id).measured_from(by));
     let Node { xf, kind: Kind::Layer(l), .. } = &mut doc.nodes[id] else { return false };
     (l.color, l.pick, l.masks, l.clip) = (new.color, new.pick, new.masks, clip.or(l.clip));
@@ -230,6 +234,9 @@ impl Doc {
                 self.ext.src_keys.insert(*i, k.clone());
             }
         }
+        let [x, y] = [(self.width, fresh.width), (self.height, fresh.height)].map(|(was, now)| now as f32 / was.max(1) as f32);
+        // Only a file that kept its shape was rescaled; else the canvas was made larger or cropped.
+        let scale = if (x - y).abs() * self.width.max(self.height) as f32 <= 1.0 { x } else { 1.0 };
         recentre(self, fresh.width, fresh.height);
         let mut done = Synced::default();
         for (f, k) in &fresh_keys {
@@ -238,7 +245,7 @@ impl Doc {
                 if self.is_live(id)
                     && let Some(new) = take_layer(&mut fresh, *f)
                 {
-                    done.refitted += refresh_layer(self, g, id, new, clip) as usize;
+                    done.refitted += refresh_layer(self, g, id, new, clip, scale) as usize;
                     done.updated += 1;
                 }
                 continue;

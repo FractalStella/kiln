@@ -225,8 +225,10 @@ impl Rig2d {
                 }
             }
             bump_rev();
-            self.status =
-                format!("Weights: skinned the layer to {} bone(s) with automatic weights - paint to refine (Ctrl = remove)", ids.len());
+            self.status = crate::pl(format!(
+                "Weights: skinned the layer to {} bone(s) with automatic weights - paint to refine (Ctrl = remove)",
+                ids.len()
+            ));
             self.commit();
         }
     }

@@ -285,7 +285,8 @@ impl Doc {
         // Both walks end by their length: a damaged rig can go in circles.
         let up = |b: u32| std::iter::successors(Some(b), |b| bone(*b)?.parent).take(self.bones.len());
         let groups = std::iter::successors(Some(id), |i| self.nodes.get(*i)?.parent).take(self.nodes.len());
-        groups.filter_map(|i| self.attach_of(i)).any(|a| up(a.bone).any(|b| bones.contains(&b)))
+        // The nearest pin counts: a node with a bone of its own does not follow its group's.
+        { groups }.find_map(|i| self.attach_of(i)).is_some_and(|a| up(a.bone).any(|b| bones.contains(&b)))
     }
     pub fn active_camera(&self) -> Option<Id> {
         let ok = |i: &usize| self.ext.scene.cameras.contains_key(i) && *i < self.nodes.len() && self.is_live(*i);

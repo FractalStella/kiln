@@ -1,33 +1,34 @@
 use super::*;
 
-const HERE: &str = "/game/characters";
-
-/// The remembered Godot exports of rigs: file, folder, and what the files are called ("" as older versions kept it).
-fn exported(list: &[(&str, &str, &str)]) -> std::collections::BTreeMap<String, Remembered> {
-    let one = |(rig, dest, model): &(&str, &str, &str)| {
-        let to = super::super::ext::ExportTo { kind: 0, dest: dest.to_string(), on_save: true };
-        (rig.to_string(), Remembered { to, used: Used { model: model.to_string(), ..Default::default() } })
-    };
-    list.iter().map(one).collect()
-}
+const NOTHING: fn(&str) -> bool = |_| false;
 
 #[test]
 fn a_godot_export_is_called_like_its_rig() {
-    assert_eq!(model_name(&exported(&[]), None, HERE, "hero"), "hero");
-    assert_eq!(model_name(&exported(&[("cat.krig", HERE, "cat")]), Some("hero.krig"), HERE, "hero"), "hero");
+    assert_eq!(model_name(&[], None, "hero", NOTHING), "hero");
+    assert_eq!(model_name(&["cat"], None, "hero", NOTHING), "hero");
 }
 
 #[test]
 fn an_export_made_again_keeps_its_name() {
-    let all = exported(&[("knight.krig", HERE, "hero"), ("old.krig", "/game/old", "")]);
-    assert_eq!(model_name(&all, Some("knight.krig"), HERE, "knight"), "hero");
-    assert_eq!(model_name(&all, Some("old.krig"), "/game/old", "old"), "rig2d");
+    assert_eq!(model_name(&["cat"], Some("hero"), "knight", |name| name == "hero"), "hero");
 }
 
 #[test]
 fn two_rigs_never_share_a_name_in_one_folder() {
-    let all = exported(&[("a/hero.krig", HERE, "Hero"), ("cat.krig", HERE, ""), ("dog.krig", HERE, "")]);
-    assert_eq!(model_name(&all, Some("b/hero.krig"), HERE, "hero"), "hero_2");
+    assert_eq!(model_name(&["Hero", "cat"], None, "hero", NOTHING), "hero_2");
     // Both were written as rig2d by an older version: the next one exported gets a name of its own.
-    assert_eq!(model_name(&all, Some("cat.krig"), HERE, "cat"), "cat");
+    assert_eq!(model_name(&["rig2d"], Some("rig2d"), "cat", NOTHING), "cat");
+}
+
+#[test]
+fn a_file_the_rig_did_not_write_is_left_alone() {
+    assert_eq!(model_name(&["hero_2"], None, "hero", |name| name == "hero"), "hero_3");
+}
+
+#[test]
+fn a_rig_has_a_name_in_each_folder() {
+    let to = super::super::ext::ExportTo { kind: 0, dest: "/old".into(), on_save: true };
+    let names = Names::from([("/new".to_string(), "hero".to_string())]);
+    let rig = Remembered { to, used: Used::default(), names };
+    assert_eq!((rig.name_in("/new"), rig.name_in("/old"), rig.name_in("/other")), (Some("hero"), Some("rig2d"), None));
 }

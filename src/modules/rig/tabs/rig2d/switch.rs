@@ -250,9 +250,28 @@ impl Rig2d {
             }
         });
         ui.horizontal_wrapped(|ui| {
-            if crate::theme::small(ui, "Key switch").on_hover_text("Record the shown option as a stepped key at the playhead").clicked() { if self.mode != Mode::Animate { self.set_mode(Mode::Animate); } self.set_switch(id, cur); self.status = format!("switch key at {:.2}s", self.t); }
-            if crate::theme::small(ui, "Bind options to bones").on_hover_text("Skin every option layer to the same bones (the ones an option uses already, else all) so the set follows the skeleton whichever option is shown").clicked() { self.bind_switch_options(id); }
-            if crate::theme::small(ui, "To group").on_hover_text("Back to a plain group (shows every child)").clicked() { if let Some(d) = self.doc.as_mut() { d.unmake_switch(id); } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
+            if crate::theme::small(ui, "Key switch").on_hover_text("Record the shown option as a stepped key at the playhead").clicked() {
+                if self.mode != Mode::Animate {
+                    self.set_mode(Mode::Animate);
+                }
+                self.set_switch(id, cur);
+                self.status = format!("switch key at {:.2}s", self.t);
+            }
+            if crate::theme::small(ui, "Bind options to bones")
+                .on_hover_text("Skins the options to the bones they already use, or to all. Pinned layers are skipped")
+                .clicked()
+            {
+                self.bind_switch_options(id);
+            }
+            if crate::theme::small(ui, "To group").on_hover_text("Back to a plain group (shows every child)").clicked() {
+                if let Some(d) = self.doc.as_mut() {
+                    d.unmake_switch(id);
+                }
+                bump_rev();
+                self.dirty = true;
+                self.refresh_pose();
+                self.commit();
+            }
         });
         crate::theme::note(ui, crate::theme::Tone::Gold, "Keys 1-9 pick an option (Animate: records a step key).");
     }

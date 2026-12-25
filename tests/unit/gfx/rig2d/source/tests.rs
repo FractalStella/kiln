@@ -60,7 +60,7 @@ fn near(a: V2, b: V2) {
 
 #[test]
 fn a_moved_picture_takes_its_pivot_along() {
-    let (pivot, by) = follow_pivot([0.5, 0.5], ([10.0, 10.0, 0.0, 0.0], [40, 20]), ([25.0, 4.0, 0.0, 0.0], [40, 20]));
+    let (pivot, by) = follow_pivot([0.5, 0.5], ([10.0, 10.0, 0.0, 0.0], [40, 20]), ([25.0, 4.0, 0.0, 0.0], [40, 20]), 1.0);
     near(pivot, [0.5, 0.5]);
     near(by, [15.0, 6.0]);
 }
@@ -68,9 +68,16 @@ fn a_moved_picture_takes_its_pivot_along() {
 #[test]
 fn a_picture_that_grew_keeps_its_pivot_where_it_was_put() {
     // The pivot was at (20, 15) on the canvas; the picture now starts further left and above, and is twice as large.
-    let (pivot, by) = follow_pivot([0.25, 0.75], ([10.0, 10.0, 0.0, 0.0], [40, 20]), ([0.0, 0.0, 0.0, 0.0], [80, 40]));
+    let (pivot, by) = follow_pivot([0.25, 0.75], ([10.0, 10.0, 0.0, 0.0], [40, 20]), ([0.0, 0.0, 0.0, 0.0], [80, 40]), 1.0);
     near(pivot, [0.25, 0.625]);
     near(by, [0.0, 0.0]);
+}
+
+#[test]
+fn a_file_saved_at_another_size_keeps_each_pivot_at_its_part_of_the_picture() {
+    let (pivot, by) = follow_pivot([0.5, 0.5], ([10.0, 10.0, 0.0, 0.0], [40, 21]), ([20.0, 20.0, 0.0, 0.0], [80, 41]), 2.0);
+    near(pivot, [0.5, 0.5]);
+    near(by, [30.0, -20.0]);
 }
 
 #[test]

@@ -46,15 +46,9 @@ struct Used {
     asset: String,
     ppu: f32,
     cutout: bool,
-    /// What the files of a Godot export are called; empty in the exports of older versions (`model_name`).
-    model: String,
 }
-impl Used {
-    fn model_name(&self) -> &str {
-        // Every rig exported under this one name before files were named after the rig.
-        if self.model.is_empty() { "rig2d" } else { &self.model }
-    }
-}
+/// What the files of a rig's Godot exports are called, by folder.
+type Names = std::collections::BTreeMap<String, String>;
 /// An export that is written: the kind, where to, and what a Godot export's files are called.
 #[derive(Default)]
 pub struct Wrote {
@@ -69,6 +63,15 @@ struct Remembered {
     to: super::ext::ExportTo,
     #[serde(flatten)]
     used: Used,
+    #[serde(default)]
+    names: Names,
+}
+impl Remembered {
+    fn name_in(&self, folder: &str) -> Option<&str> {
+        // Older versions called every rig rig2d, and did not write that down.
+        let older = self.to.kind == 0 && self.to.dest == folder;
+        self.names.get(folder).map(String::as_str).or(older.then_some("rig2d"))
+    }
 }
 
 pub struct ExportUi {
@@ -78,12 +81,30 @@ pub struct ExportUi {
     pub asset: String,
     pub forced: Option<std::path::PathBuf>,
     used: Used,
+    /// Of this rig, also before it has a file to be remembered under.
+    names: Names,
     rec: Arc<std::sync::Mutex<Option<Wrote>>>,
 }
 impl Default for ExportUi {
     fn default() -> Self {
         let s = load();
-        ExportUi { s, saved: s, job: None, asset: String::new(), forced: None, used: Used::default(), rec: Default::default() }
+        ExportUi {
+            s,
+            saved: s,
+            job: None,
+            asset: String::new(),
+            forced: None,
+            used: Used::default(),
+            names: Names::default(),
+            rec: Default::default(),
+        }
+    }
+}
+impl ExportUi {
+    /// Another rig is open: nothing of the last one's exports counts for it.
+    pub fn new_rig(&mut self) {
+        self.asset.clear();
+        self.names.clear();
     }
 }
 fn load() -> Saved {
@@ -466,7 +487,6 @@ impl Rig2d {
             asset: self.ex.asset.clone(),
             ppu: self.ppu,
             cutout: self.cutout,
-            model: String::new(),
         };
         if kind == 0 || kind == 8 {
             self.start_model_export(kind);
@@ -612,6 +632,7 @@ impl Rig2d {
         let (ppu, cutout) = (self.ppu, self.cutout);
         let (forced, rec) = (self.ex.forced.take(), self.ex.rec.clone());
         let (own, me) = (export::slug(&self.rig_name()), crate::modules::project_path().map(|p| p.display().to_string()));
+        let written = self.ex.names.clone();
         let prog = Arc::new(export::Progress::default());
         prog.encoding.store(true, Relaxed);
         let picking = Arc::new(AtomicBool::new(true));
@@ -641,7 +662,17 @@ impl Rig2d {
                     c.request_repaint();
                 }
                 // The folder says what the files are called: another rig can have taken the name there.
-                let model = if kind == 0 { model_name(&known_exports(), me.as_deref(), &to.display().to_string(), &own) } else { own };
+                let model = if kind == 0 {
+                    let (all, folder) = (known_exports(), to.display().to_string());
+                    let others: Vec<&str> =
+                        all.iter().filter(|(rig, _)| Some(*rig) != me.as_ref()).filter_map(|(_, r)| r.name_in(&folder)).collect();
+                    let before = me.as_ref().and_then(|rig| all.get(rig)).and_then(|r| r.name_in(&folder));
+                    let mine = written.get(&folder).map(String::as_str).or(before);
+                    let exists = |name: &str| ["glb", "tscn"].iter().any(|ext| to.join(format!("{name}.{ext}")).exists());
+                    model_name(&others, mine, &own, exists)
+                } else {
+                    own
+                };
                 let ((name, bytes, note), sounds) = snap.with(|g, d, _| {
                     let glb = if kind == 0 { export::glb } else { export::glb_plain };
                     Ok((glb(g, d, &model, ppu, cutout)?, export::sfx_files(d, &model)))
@@ -690,8 +721,10 @@ impl Rig2d {
         let Some(d) = self.doc.as_mut() else { return };
         let on = d.ext.export_to.as_ref().is_none_or(|t| t.on_save);
         let t = super::ext::ExportTo { kind, dest: p.display().to_string(), on_save: on };
-        self.ex.used.model = model;
-        remember_export(&t, &self.ex.used);
+        if kind == 0 {
+            self.ex.names.insert(t.dest.clone(), model);
+        }
+        remember_export(&t, &self.ex.used, &self.ex.names);
         if d.ext.export_to.as_ref() != Some(&t) {
             d.ext.export_to = Some(t);
             self.commit();
@@ -793,24 +826,29 @@ fn known_exports() -> std::collections::BTreeMap<String, Remembered> {
     all.retain(|rig, _| std::path::Path::new(rig).is_file());
     all
 }
-/// What the files of a Godot export into the folder `dest` are called. The rig `me` keeps the name it has there, so that
-/// scenes with it go on working; a new one is called `own`, with a number when another rig has that name there.
-fn model_name(all: &std::collections::BTreeMap<String, Remembered>, me: Option<&str>, dest: &str, own: &str) -> String {
-    let there = |r: &Remembered| r.to.kind == 0 && r.to.dest == dest;
-    let taken: Vec<&str> = all.iter().filter(|(rig, r)| Some(rig.as_str()) != me && there(r)).map(|(_, r)| r.used.model_name()).collect();
+/// What the files of a Godot export into a folder are called. A rig keeps the name it has there (`mine`), so that scenes
+/// with it go on working. A new one is called `own`, with a number when that is another rig's (`others`) or a file there
+/// that this rig did not write (`exists`).
+fn model_name(others: &[&str], mine: Option<&str>, own: &str, exists: impl Fn(&str) -> bool) -> String {
     // As Windows sees file names: Hero and hero are one.
-    let free = |name: &str| !taken.iter().any(|t| t.to_lowercase() == name.to_lowercase());
-    let mine = me.and_then(|rig| all.get(rig)).filter(|r| there(r)).map(|r| r.used.model_name());
+    let free = |name: &str| !others.iter().any(|t| t.to_lowercase() == name.to_lowercase());
     if let Some(name) = mine.filter(|name| free(name)) {
         return name.to_string();
     }
     let numbered = (2..).map(|n| format!("{own}_{n}"));
-    std::iter::once(own.to_string()).chain(numbered).find(|name| free(name)).unwrap_or_default()
+    std::iter::once(own.to_string()).chain(numbered).find(|name| free(name) && !exists(name)).unwrap_or_default()
 }
-fn remember_export(t: &super::ext::ExportTo, used: &Used) {
+fn remember_export(t: &super::ext::ExportTo, used: &Used, names: &Names) {
     let Some(p) = crate::modules::project_path() else { return };
     let mut m = exports();
-    m.insert(p.display().to_string(), Remembered { to: t.clone(), used: used.clone() });
+    let rig = p.display().to_string();
+    let before = m.remove(&rig);
+    // The one name an older version did not write down is lost with its folder otherwise.
+    let older = before.as_ref().and_then(|r| Some((r.to.dest.clone(), r.name_in(&r.to.dest)?.to_string())));
+    let mut all: Names = older.into_iter().collect();
+    all.extend(before.map(|r| r.names).unwrap_or_default());
+    all.extend(names.clone());
+    m.insert(rig, Remembered { to: t.clone(), used: used.clone(), names: all });
     write_exports(&m);
 }
 fn forget_export() {

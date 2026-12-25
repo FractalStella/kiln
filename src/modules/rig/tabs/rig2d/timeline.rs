@@ -311,7 +311,12 @@ impl Rig2d {
     }
     pub(super) fn keys_menu(&mut self, ui: &mut egui::Ui) {
         let n = self.x.ksel.len();
-        ui.label(egui::RichText::new(crate::pl(format!("{n} key(s) selected"))).small().color(theme::TEXT_MUTED));
+        let picked = if n == 0 && !self.x.frames.is_empty() {
+            format!("{} frame(s) selected", self.x.frames.len())
+        } else {
+            format!("{n} key(s) selected")
+        };
+        ui.label(egui::RichText::new(crate::pl(picked)).small().color(theme::TEXT_MUTED));
         if crate::ui::menu::item(ui, "select_all", "Select all  Ctrl+A")
             .on_hover_text(
                 "All keys of the selected target; with every bone and layer shown, all of them (Ctrl+Shift+A always selects every target)",
@@ -419,7 +424,7 @@ impl Rig2d {
             ui.close();
         }
         crate::ui::menu::check(ui, &mut self.x.loop_at_playhead, "Loop at the playhead")
-            .on_hover_text("On: the copies start at the playhead. Off: at the end of the clip");
+            .on_hover_text("For “Loop: repeat the first key”. On: the copy goes to the playhead. Off: to the end of the clip");
         if !self.qa.simple {
             fx_tracks::toolbar(self, ui);
         }

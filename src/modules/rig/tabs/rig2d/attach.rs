@@ -55,14 +55,13 @@ impl Rig2d {
             doc.auto_bind(l, &set, sharp);
             n += 1;
         }
-        let names: Vec<String> = set
-            .iter()
-            .filter_map(|b| doc.bones.iter().find(|x| x.id == *b))
-            .map(|b| crate::gfx::rig2d::rig::display_name(&b.name).to_string())
-            .collect();
+        let to = match &set[..] {
+            [one] => doc.bones.iter().find(|x| x.id == *one).map(|b| crate::gfx::rig2d::rig::display_name(&b.name).to_string()),
+            _ => None,
+        };
         self.status = crate::pl(format!(
-            "{n} layer(s) skinned to {} with automatic weights{} - refine with the Weights tool (W), or untick bones under Rig in the inspector",
-            names.join(", "),
+            "{n} layer(s) skinned to {}{} - refine with the Weights tool (W)",
+            to.unwrap_or_else(|| format!("{} bone(s)", set.len())),
             if skipped > 0 { format!(" ({skipped} attached layer(s) skipped: detach them first)") } else { String::new() }
         ));
         bump_rev();
