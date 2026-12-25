@@ -150,6 +150,8 @@ jobs:
   template:
     if: inputs.engines
     strategy:
+      # One that fails says nothing about the others, which take an hour.
+      fail-fast: false
       matrix:
         platform: [linux, windows, web]
     runs-on: ubuntu-latest

@@ -273,3 +273,75 @@ fn hints_and_unused_code_are_kept_apart() {
     let others = marks_of(&items, "int a;", false);
     assert_eq!(others.iter().map(|m| (m.severity, m.faded)).collect::<Vec<_>>(), [(2, false)], "other languages stay as they were");
 }
+
+/// Not a test: the program that `ember_through_the_same_client` talks to, which is this one with only this running.
+#[test]
+#[ignore = "started by another test"]
+fn ember_program() {
+    crate::lang::dot_ember::serve().unwrap();
+}
+
+#[test]
+fn ember_through_the_same_client() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_path_buf();
+    std::fs::write(root.join(crate::project::godot::GAME_FILE), "config_version=5\n").unwrap();
+    let (enemy, door) = (root.join("enemy.ember"), root.join("door.ember"));
+    let text = "class Enemy : Node2D\n\nint health = 100;\n\nvoid hit(int power) {\n    health -= powr;\n}\n";
+    std::fs::write(&enemy, text).unwrap();
+    std::fs::write(&door, "class Door : Node\n\nvoid open(Enemy guard) {\n    guard.healt = 0;\n}\n").unwrap();
+    let args = ["services::csharp::server::tests::ember_program", "--exact", "--ignored", "--nocapture", "--quiet"];
+    let program = std::env::current_exe().unwrap();
+    let mut server = Server::start_generic(program, args.map(String::from).to_vec(), root, "ember", "Ember", || {});
+    server.whole_project = true;
+    server.sync(&enemy, text);
+    assert!(
+        until(&mut server, 60, |s, _| s.marks(&enemy).iter().any(|m| m.message.contains("powr")) && s.marks_elsewhere().next().is_some()),
+        "no mistakes arrived: {}",
+        server.status()
+    );
+    assert!(server.marks(&enemy).iter().any(|m| m.faded && m.message.contains("power")), "nobody uses power");
+    assert_eq!(server.marks_elsewhere().next().unwrap().0, &door);
+
+    // A mistake is told in coloured pieces, with the mark of its kind.
+    server.hover(&enemy, 5, 16, (1, 2));
+    let mut tip = None;
+    assert!(until(&mut server, 30, |_, r| {
+        tip = r.into_iter().find_map(|r| if let Reply::Hover { tip, .. } = r { tip } else { None });
+        tip.is_some()
+    }));
+    let Some(Tip::Blocks(blocks)) = tip else { panic!("a plain tip") };
+    assert!(blocks.iter().any(|b| b.kind == BlockKind::Error));
+
+    let fixed = text.replace("powr", "power");
+    server.sync(&enemy, &fixed);
+    assert!(until(&mut server, 30, |s, _| s.marks(&enemy).is_empty()));
+
+    // The name in the closed file is misspelt, so only the two places here change.
+    server.rename(&enemy, 2, 5, "life");
+    let mut edits = vec![];
+    assert!(until(&mut server, 30, |_, r| {
+        for reply in r {
+            if let Reply::Renamed { edits: found, .. } = reply {
+                edits = found;
+            }
+        }
+        !edits.is_empty()
+    }));
+    let here = edits.iter().find(|(file, _)| *file == enemy).unwrap();
+    assert_eq!(here.1.iter().filter(|e| e.ticked.is_none()).count(), 2);
+
+    let typing = fixed.replace("power;", "power;\n    this.");
+    server.sync(&enemy, &typing);
+    server.complete(&enemy, 6, 9, 0, Some('.'));
+    let mut names: Vec<String> = vec![];
+    assert!(until(&mut server, 30, |_, r| {
+        for reply in r {
+            if let Reply::Completion { items, .. } = reply {
+                names = items.into_iter().map(|i| i.label).collect();
+            }
+        }
+        !names.is_empty()
+    }));
+    assert!(names.iter().any(|n| n == "health") && names.iter().any(|n| n == "position"), "{names:?}");
+}
