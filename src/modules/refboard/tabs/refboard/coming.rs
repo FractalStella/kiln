@@ -161,8 +161,8 @@ impl RefBoard {
         }
     }
 
-    /// Places what the background has read.
-    pub(super) fn receive(&mut self) {
+    /// Places what the background has read; true when there was something.
+    pub(super) fn receive(&mut self) -> bool {
         let mut done = vec![];
         self.coming.retain(|c| match c.from.try_recv() {
             Ok(came) => {
@@ -175,18 +175,20 @@ impl RefBoard {
                 false
             }
         });
+        let any = !done.is_empty();
         for (came, at) in done {
             let mut new = vec![];
             for one in came {
                 match one {
                     Came::Picture(p) => new.push(p),
                     Came::Board(b) if b.board.outside.is_empty() => self.place_board(&b),
-                    Came::Board(b) => self.asking = Some(b),
+                    Came::Board(b) => self.asking.push_back(b),
                     Came::Failed(why) => notify(Level::Warn, why),
                 }
             }
             self.place(new, at);
         }
+        any
     }
 
     /// Puts new pictures in a grid about `at`, one step for undo. An empty board then shows them all.
@@ -285,7 +287,7 @@ impl RefBoard {
 
     /// Asks before reading the pictures a PureRef board links to outside its own folder.
     pub(super) fn ask_about_links(&mut self, ctx: &egui::Context) {
-        let Some(from) = &self.asking else { return };
+        let Some(from) = self.asking.front() else { return };
         let outside = &from.board.outside;
         let answer = Dialog::new("Pictures in other folders").main("Read them").cancel("Leave them out").show(ctx, |ui, _| {
             ui.label(format!(
@@ -306,11 +308,11 @@ impl RefBoard {
             Answer::Waiting => {}
             Answer::Main => {
                 let path = from.path.clone();
-                self.asking = None;
+                self.asking.pop_front();
                 self.read_in_background("Reading the PureRef board".into(), None, move || vec![read_pur(&path, true)]);
             }
             _ => {
-                if let Some(from) = self.asking.take() {
+                if let Some(from) = self.asking.pop_front() {
                     self.place_board(&from);
                 }
             }

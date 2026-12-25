@@ -451,6 +451,13 @@ impl FontTab {
         self.seen = (self.doc.clone(), self.pages.clone());
         self.undo = Recorder::new(self.doc.clone(), STEPS, STEP_BYTES);
     }
+    /// Counts a change since the last time, so that the file is known to be unsaved.
+    fn notice_change(&mut self) {
+        if self.doc != self.seen.0 || self.pages != self.seen.1 {
+            self.rev += 1;
+            self.seen = (self.doc.clone(), self.pages.clone());
+        }
+    }
 }
 
 /// The project file of the drawing of `c`, and back.
@@ -546,9 +553,12 @@ impl Tab for FontTab {
         if history::settled(&ctx) && !self.drawing_now() {
             self.keep_step();
         }
-        if self.doc != self.seen.0 || self.pages != self.seen.1 {
-            self.rev += 1;
-            self.seen = (self.doc.clone(), self.pages.clone());
+        self.notice_change();
+    }
+    /// Pages printed or read while another tab is shown belong to the file too: a save in between must have them.
+    fn while_hidden(&mut self, _ctx: &egui::Context) {
+        if self.take_done() {
+            self.notice_change();
         }
     }
     fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {

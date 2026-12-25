@@ -4,6 +4,8 @@ use theme::size;
 
 /// The part of the canvas the names of the guide lines may take: the guide letter starts after it.
 const NAMES_PART: f32 = 0.2;
+/// A dash of the two side lines, and the gap after it.
+const SIDE_DASH: f32 = 4.0;
 
 impl FontTab {
     pub(super) fn canvas_ui(&mut self, ui: &mut egui::Ui) {
@@ -21,8 +23,10 @@ impl FontTab {
         let panning = self.cam.input(ui, &resp, area);
         let rect = self.cam.content_rect(area, cell);
         let k = self.cam.zoom;
-        p.rect_filled(rect, 8.0, theme::BAR);
-        p.rect_stroke(rect, 8.0, Stroke::new(1.0, theme::SEPARATOR), StrokeKind::Outside);
+        // Ink stops at the edge of the drawing. It shows only to a pointer that is past it.
+        if resp.contains_pointer() && ctx.pointer_latest_pos().is_some_and(|at| !rect.contains(at)) {
+            p.rect_stroke(rect, 0.0, Stroke::new(1.0, theme::SEPARATOR), StrokeKind::Outside);
+        }
         let d = &self.doc;
         let names = [
             format!("Ascender {}", d.asc),
@@ -62,19 +66,15 @@ impl FontTab {
             let (lsb, adv) = self.doc.spacing(self.sel, t.ink);
             let x0 = rect.left() + (t.ink.0 as f32 - lsb / UNIT) * k;
             let x1 = x0 + adv / UNIT * k;
-            if x1 > rect.left() && x1 < rect.right() {
-                let at = pos2(x1 + size::GAP_S, rect.top() + size::GAP_M);
-                let font = egui::FontId::proportional(theme::text::SMALL);
-                p.text(at, egui::Align2::LEFT_TOP, format!("{} wide", adv.round()), font, theme::INFO);
+            for x in [x0, x1].into_iter().filter(|x| area.x_range().contains(*x)) {
+                let line = [pos2(x, area.top()), pos2(x, area.bottom())];
+                p.extend(egui::Shape::dashed_line(&line, Stroke::new(1.0, theme::INFO.gamma_multiply(0.6)), SIDE_DASH, SIDE_DASH));
             }
-            for x in [x0, x1] {
-                if x > rect.left() && x < rect.right() {
-                    p.line_segment(
-                        [pos2(x, rect.top() + 6.0), pos2(x, rect.bottom() - 6.0)],
-                        Stroke::new(1.0, theme::INFO.gamma_multiply(0.45)),
-                    );
-                }
-            }
+            let wide = p.layout_no_wrap(format!("{} wide", adv.round()), egui::FontId::proportional(theme::text::SMALL), theme::INFO);
+            let after = x1 + size::GAP_M;
+            // Without room beside the line at the right, before it.
+            let x = if after + wide.size().x <= area.right() { after } else { x1 - size::GAP_M - wide.size().x };
+            p.galley(pos2(x, area.top() + size::GAP_M), wide, theme::INFO);
         }
         if let Some(t) = &self.canvas {
             p.image(t.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::TEXT);

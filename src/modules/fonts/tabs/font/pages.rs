@@ -95,8 +95,7 @@ impl FontTab {
             return;
         }
         let cell = sheet::BOXES[(self.doc.box_size as usize).min(2)].1;
-        let layout = sheet::paginate(&list, self.doc.paper, cell, self.pages.next_batch);
-        self.pages.next_batch = (self.pages.next_batch + 1) & 7;
+        let layout = sheet::paginate(&list, self.doc.paper, cell, self.pages.take_batch());
         let (doc, faint, tell) = (self.doc.clone(), self.faint, self.teller());
         files::save_into(
             || files::Dialog::new().set_title("Where should the template folder go?"),
@@ -113,8 +112,9 @@ impl FontTab {
         let (layouts, threshold, tell) = (self.pages.layouts.clone(), self.threshold, self.teller());
         std::thread::spawn(move || tell(Done::Read(read_pages(&paths, &layouts, threshold))));
     }
-    /// Takes in what the background finished. A stroke that is going on ends first.
-    pub(super) fn take_done(&mut self) {
+    /// Takes in what the background finished; true when there was something. A stroke that is going on ends first.
+    pub(super) fn take_done(&mut self) -> bool {
+        let mut any = false;
         while !self.drawing_now() {
             match self.done.1.try_recv() {
                 Ok(Done::Printed(layout)) => {
@@ -122,9 +122,11 @@ impl FontTab {
                     self.pages.layouts.push(layout);
                 }
                 Ok(Done::Read(found)) => self.put_read(found),
-                Err(_) => return,
+                Err(_) => break,
             }
+            any = true;
         }
+        any
     }
     /// The characters of filled pages become drawings, in one step of undo.
     fn put_read(&mut self, found: Vec<(char, Vec<u8>)>) {
