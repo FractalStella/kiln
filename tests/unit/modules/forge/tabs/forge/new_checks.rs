@@ -127,7 +127,14 @@ fn the_host_scripts_use_kilns_palette() {
         ("KILN_GRID", theme::TEXT_MUTED),
         ("KILN_ACCENT", theme::ACCENT),
         ("KILN_AXIS_X", theme::AXIS_X),
+        ("KILN_AXIS_Y", theme::AXIS_Y),
         ("KILN_AXIS_Z", theme::AXIS_Z),
+        ("KILN_LIGHT", theme::Thing::Light.colour()),
+        ("KILN_FILM", theme::Thing::Film.colour()),
+        ("KILN_ZONE", theme::Thing::Zone.colour()),
+        ("KILN_SOUND", theme::Thing::Sound.colour()),
+        ("KILN_EFFECT", theme::Thing::Effect.colour()),
+        ("KILN_NEUTRAL", theme::Thing::Scene.colour()),
     ] {
         let line = format!("const {name} := Color(\"#{:02x}{:02x}{:02x}\")", color.r(), color.g(), color.b());
         assert!(core.contains(&line), "core.gd should say: {line}");
