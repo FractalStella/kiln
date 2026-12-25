@@ -124,17 +124,11 @@ impl Brushes {
                 .on_hover_text("The brush's name (F2)");
             });
         });
-        #[cfg(test)]
-        eprintln!("DBG {} min {:?} max {:?}", "name", ui.min_rect(), ui.max_rect());
         theme::kit::prop_row(ui, "Author", "Who made this brush: written into the saved brush file", |ui| {
             ui.add(theme::kit::TextEdit::singleline(&mut b.author).hint_text("Author"));
         });
-        #[cfg(test)]
-        eprintln!("DBG {} min {:?} max {:?}", "author", ui.min_rect(), ui.max_rect());
         ui.add_space(size::GAP_S);
         panel::panel(ui, b, &mut self.editor, &mut EditorHost);
-        #[cfg(test)]
-        eprintln!("DBG {} min {:?} max {:?}", "panel", ui.min_rect(), ui.max_rect());
         if save {
             self.todo.push("save_lib".into());
         }

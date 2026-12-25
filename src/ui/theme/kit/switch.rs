@@ -55,8 +55,12 @@ pub(super) fn marked(ui: &mut Ui, label: Label<'_>, round: bool, clicked: impl F
     let text = atoms.text().map(String::from).filter(|t| !t.is_empty()).unwrap_or_else(|| name.to_owned());
     let spot = IdSalt::new("mark");
     let line = ui.spacing().interact_size.y;
-    // A box with no label beside it is easier to hit as wide as its row is high.
-    let wide = if atoms.iter_kinds().next().is_none() { side.max(line) } else { side };
+    // A box with no label beside it (an empty one too) is easier to hit as wide as its row is high.
+    let bare = atoms.iter_kinds().all(|k| matches!(k, AtomKind::Text(t) if t.is_empty()));
+    if bare {
+        atoms = Atoms::default();
+    }
+    let wide = if bare { side.max(line) } else { side };
     atoms.push_left(Atom::custom(spot, vec2(wide, line)));
     let mut layout = WidgetAtom::new(atoms).sense(Sense::click());
     if cut {

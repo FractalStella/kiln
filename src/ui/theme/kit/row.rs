@@ -96,6 +96,8 @@ impl<'a> PropRow<'a> {
             ROW_MAX_W
         };
         let width = ui.available_width().min(most);
+        #[cfg(test)]
+        let label = self.label;
         // A page that scrolls sideways has no end.
         let width = if width.is_finite() { width } else { ROW_MAX_W };
         let described = !self.about.is_empty();
@@ -162,9 +164,15 @@ impl<'a> PropRow<'a> {
                 ui.spacing_mut().text_edit_width = alone;
                 add(ui)
             });
+            #[cfg(test)]
+            if column.response.rect.width() > values.min(VALUE_MAX_W) + 1.0 {
+                eprintln!("OVERFLOW ROW {} width {width} names {names} values {values} rest {rest} column {:?} discard {}", label, column.response.rect.width(), ui.ctx().will_discard());
+            }
             let now = (rest + column.response.rect.width() - values.min(VALUE_MAX_W)).min(values - ROW_RAIL_MIN).max(0.0);
             if (now - rest).abs() > 0.5 {
                 ui.data_mut(|d| d.insert_temp(id, now));
+                // Laid out again before it shows, so a new row never jumps; the repaint is for a pass that has to show.
+                crate::ui::pointer::discard_pass(ui.ctx(), "a row learns what stands after its value");
                 ui.ctx().request_repaint();
             }
             column.inner

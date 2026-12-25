@@ -211,9 +211,11 @@ pub fn fixed_panel<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -
     #[cfg(test)]
     {
         let over = child.min_rect().width() - rect.width();
-        if over > 1.0 {
+        // A pass thrown away for a new layout never shows.
+        if over > 1.0 && !child.ctx().will_discard() {
             if let Ok(mut l) = PANEL_OVERFLOW.lock() {
                 l.push((rect.left(), over));
+                eprintln!("OVERFLOW PANEL {over} pass {}", child.ctx().cumulative_pass_nr());
             }
         }
     }
