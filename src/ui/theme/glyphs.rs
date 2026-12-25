@@ -215,7 +215,6 @@ pub fn fixed_panel<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -
         if over > 1.0 && !child.ctx().will_discard() {
             if let Ok(mut l) = PANEL_OVERFLOW.lock() {
                 l.push((rect.left(), over));
-                eprintln!("OVERFLOW PANEL {over} pass {}", child.ctx().cumulative_pass_nr());
             }
         }
     }

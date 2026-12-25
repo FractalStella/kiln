@@ -70,6 +70,14 @@ pub fn beside_scrollbar(ui: &egui::Ui, width: f32, gap: f32) -> f32 {
 fn scroll_bar_room(bar: &egui::style::ScrollStyle) -> f32 {
     bar.bar_width + bar.bar_inner_margin + bar.bar_outer_margin
 }
+/// `add` with no more than `width` of the room: a text it cuts ends there.
+pub fn at_most<R>(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let cut = |ui: &mut egui::Ui| {
+        ui.set_max_width(width);
+        add(ui)
+    };
+    ui.scope(cut).inner
+}
 /// For a scroll area that can be as low (or narrow) as `room`: egui panics when a bar is shorter than its handle's least
 /// length and someone drags it.
 pub fn short_scroll(spacing: &mut egui::style::Spacing, room: f32) {
