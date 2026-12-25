@@ -261,14 +261,7 @@ impl FolderColors {
     }
     pub fn set_icon(&mut self, dir: &Path, icon: Option<&str>) {
         let key = self.key_of(dir);
-        match icon {
-            Some(i) => {
-                self.icons.insert(key, i.to_string());
-            }
-            None => {
-                self.icons.remove(&key);
-            }
-        }
+        put(&mut self.icons, key, icon);
         self.save();
     }
     fn save(&self) {
@@ -334,16 +327,16 @@ impl FolderColors {
     }
     pub fn set(&mut self, dir: &Path, color: Option<&str>) {
         let key = self.key_of(dir);
-        match color {
-            Some(c) => {
-                self.map.insert(key, c.to_string());
-            }
-            None => {
-                self.map.remove(&key);
-            }
-        }
+        put(&mut self.map, key, color);
         self.save();
     }
+}
+
+fn put(map: &mut BTreeMap<String, String>, key: String, value: Option<&str>) {
+    match value {
+        Some(v) => map.insert(key, v.to_string()),
+        None => map.remove(&key),
+    };
 }
 
 #[cfg(test)]

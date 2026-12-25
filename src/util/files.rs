@@ -43,6 +43,14 @@ pub fn save_file(path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> std::io::Re
     save_with(path, |file| std::io::Write::write_all(file, bytes.as_ref()))
 }
 
+/// Saves a value as readable JSON, making its folder when there is none.
+pub fn save_json<T: serde::Serialize + ?Sized>(path: impl AsRef<Path>, value: &T) -> anyhow::Result<()> {
+    if let Some(folder) = path.as_ref().parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    Ok(save_file(path, serde_json::to_vec_pretty(value)?)?)
+}
+
 /// The text of `path`, "" when there is no such file. Any other trouble (locked, no access, not text) is an error, so
 /// that text to write back is never made from nothing.
 pub fn read_or_empty(path: impl AsRef<Path>) -> std::io::Result<String> {

@@ -1,5 +1,6 @@
 use super::*;
 use crate::theme;
+use crate::util::list::range_between;
 
 #[derive(Clone, Copy)]
 pub struct GItem {
@@ -59,10 +60,6 @@ pub fn toggle_in<T: PartialEq + Copy>(v: &mut Vec<T>, x: T) -> bool {
         v.push(x);
         true
     }
-}
-pub fn range_between<T: PartialEq + Copy>(order: &[T], a: T, b: T) -> Vec<T> {
-    let (Some(i), Some(j)) = (order.iter().position(|x| *x == a), order.iter().position(|x| *x == b)) else { return vec![b] };
-    order[i.min(j)..=i.max(j)].to_vec()
 }
 pub fn top_level(ids: &[usize], parent: impl Fn(usize) -> Option<usize>) -> Vec<usize> {
     ids.iter()

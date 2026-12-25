@@ -102,7 +102,7 @@ impl Workspace {
         std::fs::read(data.join("workspace.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
     }
     pub fn save(&self, data: &Path) -> anyhow::Result<()> {
-        crate::util::files::save_file(&data.join("workspace.json"), &serde_json::to_vec_pretty(self)?).map_err(anyhow::Error::from)
+        crate::util::files::save_json(data.join("workspace.json"), self)
     }
     pub fn root(&self) -> PathBuf {
         self.save_root.clone().unwrap_or_else(|| {

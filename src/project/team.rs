@@ -63,12 +63,6 @@ pub fn source() -> Option<PathBuf> {
 fn read(f: Option<&Path>) -> Team {
     f.and_then(|f| std::fs::read(f).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
-fn write(f: &Path, team: &Team) -> anyhow::Result<()> {
-    if let Some(d) = f.parent() {
-        std::fs::create_dir_all(d)?;
-    }
-    crate::util::files::save_file(f, &serde_json::to_vec_pretty(team)?).map_err(anyhow::Error::from)
-}
 
 pub fn identity() -> Option<Member> {
     let saved = identity_file().and_then(|f| std::fs::read(f).ok());
@@ -162,7 +156,7 @@ pub fn store(team: &Team) -> anyhow::Result<()> {
         if crate::workspace::current_folder().is_some() {
             kept.me.clear();
         }
-        write(f, &kept)?;
+        crate::util::files::save_json(f, &kept)?;
     }
     *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some((to, team.clone()));
     Ok(())

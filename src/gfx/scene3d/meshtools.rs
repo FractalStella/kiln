@@ -311,7 +311,7 @@ fn edge_faces(m: &EMesh) -> HashMap<Edge, Vec<usize>> {
     }
     e
 }
-fn has_directed(m: &EMesh, a: u32, b: u32) -> bool {
+pub(super) fn has_directed(m: &EMesh, a: u32, b: u32) -> bool {
     m.faces.iter().any(|f| {
         let l = f.v.len();
         (0..l).any(|k| f.v[k] == a && f.v[(k + 1) % l] == b)

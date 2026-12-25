@@ -218,14 +218,12 @@ impl BuildTab {
                 }
             }
             DragKind::ExtrudeEdge => {
-                let mut e = md.edges.clone();
                 let d = md.delta;
                 if sym {
                     let o = meshtools::mirror_edges(&m, &md.edges);
                     meshtools::extrude_edges(&mut m, &o, Vec3::new(-d.x, d.y, d.z));
                 }
-                e.retain(|_| true);
-                meshtools::extrude_edges(&mut m, &e, d);
+                meshtools::extrude_edges(&mut m, &md.edges, d);
             }
         }
         if let Some(o) = scene.obj_mut(md.base.id) {

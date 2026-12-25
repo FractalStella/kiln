@@ -157,21 +157,7 @@ impl Shell {
         let mut close = false;
         let mut new_file = false;
         self.with_module(m, |s| {
-            if !s.touched
-                && s.baseline.is_some()
-                && ctx.input(|i| {
-                    !i.raw.dropped_files.is_empty()
-                        || i.events.iter().any(|e| {
-                            matches!(
-                                e,
-                                egui::Event::Key { pressed: true, .. }
-                                    | egui::Event::Text(_)
-                                    | egui::Event::Paste(_)
-                                    | egui::Event::PointerButton { pressed: true, .. }
-                            )
-                        })
-                })
-            {
+            if !s.touched && s.baseline.is_some() && super::acted(ctx) {
                 s.touched = true;
             }
             if !busy {

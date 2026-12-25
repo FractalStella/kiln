@@ -1,10 +1,11 @@
 use super::Setup;
+use crate::util::rpc;
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader},
     path::{Path, PathBuf},
-    process::{Child, Stdio},
+    process::{Child, ChildStdin, ChildStdout, Stdio},
     sync::mpsc,
     time::{Duration, Instant},
 };
@@ -438,32 +439,34 @@ fn capabilities() -> Value {
             "codeAction": {"codeActionLiteralSupport": {"codeActionKind": {"valueSet": ["quickfix", "refactor", "source"]}}, "resolveSupport": {"properties": ["edit"]}, "dataSupport": true}}})
 }
 
-fn read_message<R: BufRead>(r: &mut R) -> Option<Value> {
-    let mut length = 0usize;
-    loop {
-        let mut line = String::new();
-        if r.read_line(&mut line).ok()? == 0 {
-            return None;
-        }
-        let t = line.trim();
-        if t.is_empty() {
-            break;
-        }
-        if let Some(v) = t.to_ascii_lowercase().strip_prefix("content-length:") {
-            length = v.trim().parse().ok()?;
-        }
-    }
-    let mut body = vec![0u8; length];
-    r.read_exact(&mut body).ok()?;
-    serde_json::from_slice(&body).ok()
-}
-
 enum Start {
     State(State),
     Running(Child, mpsc::Sender<Value>),
     Message(Value),
     Error(String),
     Closed,
+}
+
+/// Passes messages both ways until the server closes. False when nobody listens any more.
+fn converse(child: Child, mut stdin: ChildStdin, stdout: ChildStdout, tell: &impl Fn(Start) -> bool) -> bool {
+    let (send, sends) = mpsc::channel::<Value>();
+    std::thread::spawn(move || {
+        for message in sends {
+            if rpc::send(&mut stdin, &message).is_err() {
+                break;
+            }
+        }
+    });
+    if !tell(Start::Running(child, send)) {
+        return false;
+    }
+    let mut reader = BufReader::new(stdout);
+    while let Some(m) = rpc::read(&mut reader) {
+        if !tell(Start::Message(m)) {
+            return false;
+        }
+    }
+    true
 }
 
 pub struct Server {
@@ -542,7 +545,7 @@ impl Server {
                     return;
                 }
             };
-            let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+            let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
                 let _ = child.kill();
                 return;
             };
@@ -560,23 +563,8 @@ impl Server {
                     }
                 })
             });
-            let (send, sends) = mpsc::channel::<Value>();
-            std::thread::spawn(move || {
-                for message in sends {
-                    let body = message.to_string();
-                    if write!(stdin, "Content-Length: {}\r\n\r\n{}", body.len(), body).and_then(|_| stdin.flush()).is_err() {
-                        break;
-                    }
-                }
-            });
-            if !tell(Start::Running(child, send)) {
+            if !converse(child, stdin, stdout, &tell) {
                 return;
-            }
-            let mut reader = BufReader::new(stdout);
-            while let Some(m) = read_message(&mut reader) {
-                if !tell(Start::Message(m)) {
-                    return;
-                }
             }
             if let Some(t) = errors {
                 let _ = t.join();
@@ -634,27 +622,12 @@ impl Server {
                     return;
                 }
             };
-            let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+            let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
                 let _ = child.kill();
                 return;
             };
-            let (send, sends) = mpsc::channel::<Value>();
-            std::thread::spawn(move || {
-                for message in sends {
-                    let body = message.to_string();
-                    if write!(stdin, "Content-Length: {}\r\n\r\n{}", body.len(), body).and_then(|_| stdin.flush()).is_err() {
-                        break;
-                    }
-                }
-            });
-            if !tell(Start::Running(child, send)) {
+            if !converse(child, stdin, stdout, &tell) {
                 return;
-            }
-            let mut reader = BufReader::new(stdout);
-            while let Some(m) = read_message(&mut reader) {
-                if !tell(Start::Message(m)) {
-                    return;
-                }
             }
             tell(Start::Closed);
         });

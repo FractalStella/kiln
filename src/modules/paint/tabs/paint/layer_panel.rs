@@ -88,12 +88,6 @@ pub(super) fn targets(marks: &[u32], row: u32) -> Vec<u32> {
     if marks.len() > 1 && marks.contains(&row) { marks.to_vec() } else { vec![row] }
 }
 
-/// The rows from `from` to `to` in list order (both kept), for Shift+click; `rows` are the uids as listed.
-pub(super) fn pick_range(rows: &[u32], from: u32, to: u32) -> Vec<u32> {
-    let (Some(a), Some(b)) = (rows.iter().position(|u| *u == from), rows.iter().position(|u| *u == to)) else { return vec![to] };
-    rows[a.min(b)..=a.max(b)].to_vec()
-}
-
 /// What a row's menu needs to know about its layer.
 struct RowFacts {
     kind: layers::LayerKind,
@@ -506,7 +500,8 @@ impl Paint {
                         if thumb_clicked && m.command && !l.folder {
                             row_pick = Some(Menu::SelectPixels);
                         } else if m.shift {
-                            self.layer_list.layer_marks = pick_range(&listed, active_uid, l.uid).into_iter().collect();
+                            self.layer_list.layer_marks =
+                                crate::util::list::range_between(&listed, active_uid, l.uid).into_iter().collect();
                         } else if m.command {
                             if self.layer_list.layer_marks.is_empty() {
                                 self.layer_list.layer_marks.insert(active_uid);

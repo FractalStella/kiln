@@ -795,22 +795,7 @@ impl Shell {
             }
         }
         self.frame += 1;
-        if self.module.is_some()
-            && !self.touched
-            && self.baseline.is_some()
-            && ctx.input(|i| {
-                !i.raw.dropped_files.is_empty()
-                    || i.events.iter().any(|e| {
-                        matches!(
-                            e,
-                            egui::Event::Key { pressed: true, .. }
-                                | egui::Event::Text(_)
-                                | egui::Event::Paste(_)
-                                | egui::Event::PointerButton { pressed: true, .. }
-                        )
-                    })
-            })
-        {
+        if self.module.is_some() && !self.touched && self.baseline.is_some() && acted(ctx) {
             self.touched = true;
         }
         self.home.overview.relaxed = self.module.is_some();
@@ -1416,4 +1401,20 @@ pub(super) fn update_toast(ctx: &egui::Context) {
             update::install(ctx);
         }
     }
+}
+
+/// Whether the person did something this frame that can change a file: typed, clicked, pasted or dropped.
+fn acted(ctx: &egui::Context) -> bool {
+    ctx.input(|i| {
+        !i.raw.dropped_files.is_empty()
+            || i.events.iter().any(|e| {
+                matches!(
+                    e,
+                    egui::Event::Key { pressed: true, .. }
+                        | egui::Event::Text(_)
+                        | egui::Event::Paste(_)
+                        | egui::Event::PointerButton { pressed: true, .. }
+                )
+            })
+    })
 }

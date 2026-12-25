@@ -108,13 +108,6 @@ pub fn read_snippets(project: &Path) -> Vec<Snippet> {
     std::fs::read(snippets_file(project)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
-fn write_json<T: Serialize>(path: &Path, value: &T) -> anyhow::Result<()> {
-    if let Some(folder) = path.parent() {
-        std::fs::create_dir_all(folder)?;
-    }
-    crate::util::files::save_file(path, serde_json::to_vec_pretty(value)?).map_err(anyhow::Error::from)
-}
-
 pub fn run_task(project: &Path, task: &Task) -> std::sync::mpsc::Receiver<String> {
     let (tx, rx) = std::sync::mpsc::channel();
     let (folder, command, name) = (project.to_path_buf(), task.command.clone(), task.name.clone());
@@ -271,7 +264,7 @@ impl Code {
             }
         });
         if changed {
-            if let Err(why) = write_json(&tasks_file(project), &tasks) {
+            if let Err(why) = crate::util::files::save_json(&tasks_file(project), &tasks) {
                 notify(Level::Error, format!("{why:#}"));
             }
         }
@@ -335,7 +328,7 @@ impl Code {
             changed = true;
         }
         if changed {
-            if let Err(why) = write_json(&snippets_file(project), &snippets) {
+            if let Err(why) = crate::util::files::save_json(&snippets_file(project), &snippets) {
                 notify(Level::Error, format!("{why:#}"));
             }
         }

@@ -121,7 +121,7 @@ impl Rng {
 }
 
 /// A random number 0..1 that only depends on its inputs, for patterns drawn the same every time a stamp is laid.
-fn hash01(x: i32, y: i32, seed: u32) -> f32 {
+pub(super) fn hash01(x: i32, y: i32, seed: u32) -> f32 {
     let mut h = (x as u32).wrapping_mul(0x8DA6_B343) ^ (y as u32).wrapping_mul(0xD816_3841) ^ seed.wrapping_mul(0xCB1A_B31F);
     h ^= h >> 13;
     h = h.wrapping_mul(0x5BD1_E995);

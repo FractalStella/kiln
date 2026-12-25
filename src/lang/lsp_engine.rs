@@ -132,9 +132,16 @@ fn attribute(line: &str, name: &str) -> Option<String> {
     Some(rest[..rest.find('"')?].to_string())
 }
 
-pub fn scene_node_paths(scene: &str, script: &str) -> Vec<String> {
+/// A node of a scene file: its path as a list of names, its type, and whether `script` is on it.
+struct SceneNode {
+    path: Vec<String>,
+    kind: String,
+    owner: bool,
+}
+
+fn scene_nodes(scene: &str, script: &str) -> Vec<SceneNode> {
     let mut ids: HashSet<String> = HashSet::new();
-    let mut nodes: Vec<(Vec<String>, bool)> = vec![];
+    let mut nodes: Vec<SceneNode> = vec![];
     for line in scene.lines() {
         if line.starts_with("[ext_resource") && attribute(line, "path").as_deref() == Some(script) {
             ids.extend(attribute(line, "id"));
@@ -145,17 +152,22 @@ pub fn scene_node_paths(scene: &str, script: &str) -> Vec<String> {
                 Some(".") => vec![name],
                 Some(parent) => parent.split('/').map(str::to_string).chain([name]).collect(),
             };
-            nodes.push((path, false));
+            nodes.push(SceneNode { path, kind: attribute(line, "type").unwrap_or_default(), owner: false });
         } else if let Some(id) = line.strip_prefix("script = ExtResource(\"").and_then(|r| r.split('"').next())
             && ids.contains(id)
             && let Some(last) = nodes.last_mut()
         {
-            last.1 = true;
+            last.owner = true;
         }
     }
+    nodes
+}
+
+pub fn scene_node_paths(scene: &str, script: &str) -> Vec<String> {
+    let nodes = scene_nodes(scene, script);
     let mut out = vec![];
-    for (owner, _) in nodes.iter().filter(|n| n.1) {
-        for (other, _) in &nodes {
+    for SceneNode { path: owner, .. } in nodes.iter().filter(|n| n.owner) {
+        for SceneNode { path: other, .. } in &nodes {
             if other == owner {
                 continue;
             }
@@ -172,29 +184,10 @@ pub fn scene_node_paths(scene: &str, script: &str) -> Vec<String> {
 }
 
 pub fn scene_node_types(scene: &str, script: &str) -> Vec<(String, String)> {
-    let mut ids: HashSet<String> = HashSet::new();
-    let mut nodes: Vec<(Vec<String>, String, bool)> = vec![];
-    for line in scene.lines() {
-        if line.starts_with("[ext_resource") && attribute(line, "path").as_deref() == Some(script) {
-            ids.extend(attribute(line, "id"));
-        } else if line.starts_with("[node ") {
-            let Some(name) = attribute(line, "name") else { continue };
-            let path = match attribute(line, "parent").as_deref() {
-                None => vec![],
-                Some(".") => vec![name],
-                Some(parent) => parent.split('/').map(str::to_string).chain([name]).collect(),
-            };
-            nodes.push((path, attribute(line, "type").unwrap_or_default(), false));
-        } else if let Some(id) = line.strip_prefix("script = ExtResource(\"").and_then(|r| r.split('"').next())
-            && ids.contains(id)
-            && let Some(last) = nodes.last_mut()
-        {
-            last.2 = true;
-        }
-    }
+    let nodes = scene_nodes(scene, script);
     let mut out = vec![];
-    for (owner, _, _) in nodes.iter().filter(|n| n.2) {
-        for (other, kind, _) in &nodes {
+    for SceneNode { path: owner, .. } in nodes.iter().filter(|n| n.owner) {
+        for SceneNode { path: other, kind, .. } in &nodes {
             if other == owner || kind.is_empty() || !other.starts_with(owner) {
                 continue;
             }
@@ -204,28 +197,16 @@ pub fn scene_node_types(scene: &str, script: &str) -> Vec<(String, String)> {
     out
 }
 
+/// The scenes of the project that name `res`, with their text. Reads at most 2000 scenes, so a huge project stays quick.
+fn scenes_naming(root: &Path, res: &str) -> impl Iterator<Item = (PathBuf, String)> {
+    crate::util::files::source_files(root, &["tscn"]).into_iter().take(2000).filter_map(move |path| {
+        let scene = std::fs::read_to_string(&path).ok().filter(|s| s.contains(res))?;
+        Some((path, scene))
+    })
+}
+
 pub fn node_type_in_project(root: &Path, res: &str, wanted: &str) -> Option<String> {
-    let mut folders = vec![root.to_path_buf()];
-    let mut looked = 0;
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                if !entry.file_name().to_string_lossy().starts_with('.') {
-                    folders.push(path);
-                }
-            } else if path.extension().is_some_and(|e| e == "tscn") && looked < 2000 {
-                looked += 1;
-                let Ok(scene) = std::fs::read_to_string(&path) else { continue };
-                if scene.contains(res) {
-                    if let Some((_, kind)) = scene_node_types(&scene, res).into_iter().find(|(path, _)| path == wanted) {
-                        return Some(kind);
-                    }
-                }
-            }
-        }
-    }
-    None
+    scenes_naming(root, res).find_map(|(_, scene)| scene_node_types(&scene, res).into_iter().find(|(path, _)| path == wanted).map(|t| t.1))
 }
 
 pub fn node_access_before(before: &str) -> Option<(usize, String, String)> {
@@ -272,25 +253,10 @@ pub fn node_prefix(before: &str) -> Option<(String, bool)> {
 
 pub fn project_node_paths(root: &Path, res: &str) -> Vec<String> {
     let mut out: Vec<String> = vec![];
-    let mut folders = vec![root.to_path_buf()];
-    let mut looked = 0;
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                if !entry.file_name().to_string_lossy().starts_with('.') {
-                    folders.push(path);
-                }
-            } else if path.extension().is_some_and(|e| e == "tscn") && looked < 2000 {
-                looked += 1;
-                let Ok(scene) = std::fs::read_to_string(&path) else { continue };
-                if scene.contains(res) {
-                    for found in scene_node_paths(&scene, res) {
-                        if !out.contains(&found) {
-                            out.push(found);
-                        }
-                    }
-                }
+    for (_, scene) in scenes_naming(root, res) {
+        for found in scene_node_paths(&scene, res) {
+            if !out.contains(&found) {
+                out.push(found);
             }
         }
     }
@@ -584,24 +550,9 @@ fn script_uses(root: &Path, res: &str) -> Vec<ScriptUse> {
         return uses.clone();
     }
     let mut out: Vec<ScriptUse> = vec![];
-    let mut folders = vec![root.to_path_buf()];
-    let mut looked = 0;
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                if !entry.file_name().to_string_lossy().starts_with('.') {
-                    folders.push(path);
-                }
-            } else if path.extension().is_some_and(|e| e == "tscn") && looked < 2000 {
-                looked += 1;
-                let Ok(scene) = std::fs::read_to_string(&path) else { continue };
-                if scene.contains(res) {
-                    let scene_res = format!("res://{}", path.strip_prefix(root).unwrap_or(&path).to_string_lossy().replace('\\', "/"));
-                    out.extend(script_uses_in_scene(&scene_res, &scene, res));
-                }
-            }
-        }
+    for (path, scene) in scenes_naming(root, res) {
+        let scene_res = format!("res://{}", path.strip_prefix(root).unwrap_or(&path).to_string_lossy().replace('\\', "/"));
+        out.extend(script_uses_in_scene(&scene_res, &scene, res));
     }
     if let Ok(mut map) = cache.lock() {
         map.insert(key, (Instant::now(), out.clone()));

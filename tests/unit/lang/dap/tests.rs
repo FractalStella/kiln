@@ -8,7 +8,7 @@ fn frame(method: &str, body: &str) -> Vec<u8> {
 fn replies(bytes: &[u8]) -> Vec<Value> {
     let mut reader = std::io::BufReader::new(bytes);
     let mut all = vec![];
-    while let Some(message) = read_msg(&mut reader) {
+    while let Some(message) = rpc::read(&mut reader) {
         all.push(message);
     }
     all

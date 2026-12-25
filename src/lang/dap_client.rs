@@ -1,40 +1,11 @@
+use crate::util::rpc;
 use anyhow::Context as _;
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufReader, Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Stdio};
 use std::sync::mpsc::{self, Receiver};
-
-pub fn frame(v: &Value) -> Vec<u8> {
-    let body = v.to_string();
-    let mut out = format!("Content-Length: {}\r\n\r\n", body.len()).into_bytes();
-    out.extend_from_slice(body.as_bytes());
-    out
-}
-
-pub fn read_message<R: BufRead>(r: &mut R) -> Option<Value> {
-    let mut len: usize = 0;
-    loop {
-        let mut line = String::new();
-        if r.read_line(&mut line).ok()? == 0 {
-            return None;
-        }
-        let text = line.trim();
-        if text.is_empty() {
-            if len > 0 {
-                break;
-            }
-            continue;
-        }
-        if let Some(v) = text.to_ascii_lowercase().strip_prefix("content-length:") {
-            len = v.trim().parse().ok()?;
-        }
-    }
-    let mut buf = vec![0u8; len];
-    r.read_exact(&mut buf).ok()?;
-    serde_json::from_slice(&buf).ok()
-}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Msg {
@@ -93,7 +64,7 @@ impl DapClient {
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
             let mut reader = BufReader::new(output);
-            while let Some(v) = read_message(&mut reader) {
+            while let Some(v) = rpc::read(&mut reader) {
                 if let Some(m) = classify(&v) {
                     if tx.send(m).is_err() {
                         break;
@@ -110,7 +81,7 @@ impl DapClient {
     pub fn request(&mut self, command: &str, arguments: Value) -> i64 {
         self.seq += 1;
         let v = json!({ "seq": self.seq, "type": "request", "command": command, "arguments": arguments });
-        let _ = self.input.write_all(&frame(&v));
+        let _ = self.input.write_all(&rpc::frame(&v));
         let _ = self.input.flush();
         self.sent.insert(self.seq, command.to_string());
         self.seq
@@ -120,7 +91,7 @@ impl DapClient {
         self.seq += 1;
         let v =
             json!({ "seq": self.seq, "type": "response", "request_seq": request_seq, "success": true, "command": command, "body": body });
-        let _ = self.input.write_all(&frame(&v));
+        let _ = self.input.write_all(&rpc::frame(&v));
         let _ = self.input.flush();
     }
 

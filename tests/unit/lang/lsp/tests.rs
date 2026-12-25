@@ -7,7 +7,7 @@ fn parse_all(out: &[u8]) -> Vec<Value> {
     let mut v = vec![];
     let mut c = std::io::Cursor::new(out.to_vec());
     let mut r = std::io::BufReader::new(&mut c);
-    while let Some(m) = read_msg(&mut r) {
+    while let Some(m) = rpc::read(&mut r) {
         v.push(m);
     }
     v
