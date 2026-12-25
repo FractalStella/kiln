@@ -33,12 +33,7 @@ impl Rig2d {
     pub(super) fn drive_tick(&mut self) {
         if let Some((_, n, _)) = &self.dr.neutral {
             if self.doc.as_ref().map_or(true, |d| d.nodes.len() != *n) {
-                // The posed values are not the rig's own: put those back before letting go of the pose.
-                if let (Some((_, _, rest)), Some(d)) = (self.dr.neutral.take(), self.doc.as_mut()) {
-                    rest.restore(d);
-                    bump_rev();
-                    self.commit();
-                }
+                self.dr.neutral = None;
             }
         }
         let want = self.dr.neutral.as_ref().map(|n| n.0);

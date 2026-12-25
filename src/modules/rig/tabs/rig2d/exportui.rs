@@ -624,7 +624,10 @@ impl Rig2d {
                     let model = if kind == 0 { export::glb(g, d, ppu, cutout) } else { export::glb_plain(g, d, ppu, cutout) }?;
                     Ok((model, export::sfx_files(d)))
                 })?;
-                p2.encoding.store(false, Relaxed);
+                let stopped = || p2.cancel.load(Relaxed);
+                if stopped() {
+                    return Err(anyhow::anyhow!("cancelled"));
+                }
                 pk2.store(true, Relaxed);
                 if let Some(c) = &ctx {
                     c.request_repaint();
@@ -641,6 +644,9 @@ impl Rig2d {
                     return Err(anyhow::anyhow!(""));
                 };
                 pk2.store(false, Relaxed);
+                if stopped() {
+                    return Err(anyhow::anyhow!("cancelled"));
+                }
                 let failed = |what: &str, e: std::io::Error| anyhow::anyhow!("Write failed for {what}: {e}");
                 let done = if kind == 0 {
                     let scene = export::godot_scene(&name, &export::res_path(&to)).into_bytes();

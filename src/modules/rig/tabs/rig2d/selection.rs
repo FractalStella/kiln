@@ -47,7 +47,7 @@ pub struct Multi {
     pub drop: Option<(Id, Id, i8)>,
     pub img_rx: Option<std::sync::mpsc::Receiver<Option<Vec<std::path::PathBuf>>>>,
     /// Pictures being read for new layers.
-    pub img_load: Option<std::sync::mpsc::Receiver<super::images::Pictures>>,
+    pub img_load: Option<(std::sync::mpsc::Receiver<super::images::Pictures>, crate::modules::Working)>,
     pub view_mid: crate::gfx::rig2d::rig::V2,
     pub undo_rev: u64,
     pub bone_q: String,
@@ -942,8 +942,21 @@ impl Rig2d {
             if let Kind::Group { children } = &mut doc.nodes[gid].kind {
                 children.push(*id);
             }
+            let pinned = doc.ext.scene.attach.contains_key(id);
+            if !pinned && oldp != Some(gid) {
+                let m = mul(&ipw, &oldp.map_or(IDENT, |p| rest.nodes[p].world));
+                let from = doc.nodes[*id].xf;
+                for a in &mut doc.anims {
+                    if let Some(t) = a.nodes.get_mut(id) {
+                        crate::gfx::rig2d::rig::scene::rebase_track(t, &m, &from);
+                    }
+                }
+            }
             let n = &mut doc.nodes[*id];
             n.parent = Some(gid);
+            if pinned {
+                continue;
+            }
             n.xf.x = d.x;
             n.xf.y = d.y;
             n.xf.rot = d.rot;

@@ -1,5 +1,6 @@
 use super::*;
 use crate::gfx::rig2d::ext::Source;
+use crate::gfx::rig2d::masks::{Follow, Shape};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, UNIX_EPOCH};
@@ -320,6 +321,23 @@ fn recentre(doc: &mut Doc, width: u32, height: u32) {
     for b in doc.bones.iter_mut().filter(|b| b.parent.is_none()) {
         b.x += by[0];
         b.y += by[1];
+    }
+    // Masks and bends are drawn on the canvas itself, and a following mask's reference place moves with its owner.
+    let moved = |p: &mut V2| *p = [p[0] + by[0], p[1] + by[1]];
+    for m in &mut doc.ext.masks {
+        match &mut m.shape {
+            Shape::Polygon(p) => p.iter_mut().for_each(moved),
+            Shape::Ellipse { c, .. } => moved(c),
+            Shape::Brush { strokes, .. } => strokes.iter_mut().flatten().for_each(moved),
+        }
+        if m.follow != Follow::None {
+            m.follow_ref[4] += by[0];
+            m.follow_ref[5] += by[1];
+        }
+    }
+    for b in &mut doc.ext.bends {
+        moved(&mut b.origin);
+        b.path.iter_mut().for_each(moved);
     }
     for a in &mut doc.anims {
         for (id, t) in &mut a.nodes {

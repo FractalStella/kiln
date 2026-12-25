@@ -26,7 +26,7 @@ impl Rig2d {
         let drot = d.rot - b.rot;
         for a in &mut doc.anims {
             if let Some(tr) = a.bones.get_mut(&id) {
-                super::docops::keys_to_parent(tr, &m, [b.x, b.y], drot, [1.0; 2]);
+                super::docops::keys_to_parent(tr, &m, [b.x, b.y], drot);
             }
         }
         if let Some(x) = doc.bones.iter_mut().find(|x| x.id == id) {

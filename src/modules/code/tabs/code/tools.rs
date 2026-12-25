@@ -164,6 +164,9 @@ impl Code {
     pub(super) fn pump_task(&mut self, ctx: &egui::Context) {
         let Some(r) = &mut self.tools.running else { return };
         self.tools.output.extend(r.take_lines());
+        // A task that watches files never ends, so only its latest lines are kept.
+        let over = self.tools.output.len().saturating_sub(super::MOST_OUTPUT);
+        self.tools.output.drain(..over);
         let Some(code) = r.finished() else {
             ctx.request_repaint_after(Duration::from_millis(200));
             return;

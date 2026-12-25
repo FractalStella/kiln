@@ -142,16 +142,20 @@ pub(super) fn block_at(text: &str, sel: (usize, usize), what: &str) -> (String, 
             let ticked = |l: &str| l.strip_prefix("- [x] ").or_else(|| l.strip_prefix("- [ ] ")).map(str::to_string);
             let has = |l: &str| if what == "list" { l.starts_with("- ") && ticked(l).is_none() } else { ticked(l).is_some() };
             // All marked already: the marks come off.
-            let off = lines.split('\n').all(has);
-            let marked = |l: &str| {
+            let off = lines.split('\n').all(|l| has(l.trim_start()));
+            let marked = |line: &str| {
+                // The mark goes after the indent, which is what nests the item.
+                let l = line.trim_start();
+                let indent = &line[..line.len() - l.len()];
                 let bare = ticked(l).unwrap_or_else(|| l.strip_prefix("- ").unwrap_or(l).to_string());
-                if off {
+                let item = if off {
                     bare
                 } else if has(l) {
                     l.to_string()
                 } else {
                     format!("{mark}{bare}")
-                }
+                };
+                format!("{indent}{item}")
             };
             let new = lines.split('\n').map(marked).collect::<Vec<_>>().join("\n");
             let to = if a == b {

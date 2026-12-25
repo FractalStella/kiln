@@ -49,12 +49,15 @@ impl Rig2d {
     }
     pub(super) fn poll_images(&mut self) {
         if let Some(rx) = &self.multi.img_load {
-            match rx.try_recv() {
+            match rx.0.try_recv() {
                 Ok(p) => {
                     self.multi.img_load = None;
                     self.place_pictures(p);
                 }
-                Err(mpsc::TryRecvError::Disconnected) => self.multi.img_load = None,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.multi.img_load = None;
+                    self.status = "Could not read the pictures. Try adding them again.".into();
+                }
                 Err(mpsc::TryRecvError::Empty) => {}
             }
         }
@@ -84,7 +87,8 @@ impl Rig2d {
                 }
                 let paths = paths.to_vec();
                 self.status = "Reading the pictures…".into();
-                self.multi.img_load = Some(crate::modules::dialog_thread(ctx, move || read_pictures(&paths, max, at)));
+                let work = crate::modules::working("Reading pictures");
+                self.multi.img_load = Some((crate::modules::dialog_thread(ctx, move || read_pictures(&paths, max, at)), work));
             }
             _ => self.place_pictures(read_pictures(paths, max, at)),
         }

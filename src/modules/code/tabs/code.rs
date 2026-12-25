@@ -98,6 +98,8 @@ pub struct Code {
     forms: HashMap<PathBuf, disk::Form>,
     /// Open files another program changed or deleted while they had edits here: not saved by themselves.
     conflicts: std::collections::HashSet<PathBuf>,
+    /// The text of deleted files that had no edits, so a file that comes back is simply read.
+    gone_clean: std::collections::HashMap<PathBuf, String>,
     /// Files auto save could not write: left until a save asked for works.
     save_failed: std::collections::HashSet<PathBuf>,
     /// The output line the last build or run starts at: Problems reads from there.
@@ -179,6 +181,7 @@ impl Code {
             term_focus: None,
             forms: HashMap::new(),
             conflicts: Default::default(),
+            gone_clean: Default::default(),
             save_failed: Default::default(),
             build_from: 0,
             parsed: Default::default(),
@@ -371,10 +374,19 @@ impl Code {
     }
 
     pub fn save_all(&mut self) {
+        let mut left = false;
         for i in 0..self.docs.len() {
             if self.docs[i].dirty() {
-                self.save_or_tell(i);
+                // A file changed or deleted outside waits for the answer on its own bar.
+                if self.conflicts.contains(&self.docs[i].path) {
+                    left = true;
+                } else {
+                    self.save_or_tell(i);
+                }
             }
+        }
+        if left {
+            self.say("Not saved: a file that was changed or deleted outside Code. Open its tab to choose which version stays");
         }
     }
 

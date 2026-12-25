@@ -129,6 +129,9 @@ impl Code {
             let Ok(now) = std::fs::metadata(&path).and_then(|m| m.modified()) else {
                 if self.stamps.remove(&path).is_some() && !path.exists() && !picture {
                     // Gone: the tab is the only copy left, so it counts as unsaved.
+                    if !self.docs[i].dirty() {
+                        self.gone_clean.insert(path.clone(), self.docs[i].text.clone());
+                    }
                     self.docs[i].saved = String::new();
                     self.conflicts.insert(path);
                 }
@@ -148,6 +151,13 @@ impl Code {
             let Ok((text, form)) = read(&path) else { continue };
             self.forms.insert(path.clone(), form);
             let d = &mut self.docs[i];
+            if self.gone_clean.remove(&path).is_some_and(|t| back && t == d.text) {
+                d.cursor = d.cursor.min(text.chars().count());
+                d.text = text.clone();
+                d.saved = text;
+                self.conflicts.remove(&path);
+                continue;
+            }
             if text == d.saved || text == d.text {
                 d.saved = text;
                 if !d.dirty() {
