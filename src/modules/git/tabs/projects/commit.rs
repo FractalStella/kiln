@@ -7,11 +7,7 @@ use crate::{
     ui::{background::Pending, menu, tree_list},
 };
 use eframe::egui::{self, RichText, vec2};
-use std::{
-    path::PathBuf,
-    sync::mpsc,
-    time::{Duration, Instant},
-};
+use std::{path::PathBuf, time::Instant};
 
 mod ask;
 mod conflicts;
