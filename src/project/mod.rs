@@ -1,7 +1,7 @@
 pub mod assets;
 pub mod auto_export;
 pub mod canonical;
-pub(crate) mod class_cache;
+pub mod class_cache;
 pub mod doc;
 pub mod entries;
 pub mod godot;

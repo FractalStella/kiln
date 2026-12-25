@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Entry {
+pub struct Entry {
     pub class: String,
     pub base: String,
     pub path: String,
@@ -88,7 +88,7 @@ fn res(project: &Path, file: &Path) -> String {
 }
 
 /// The global classes Godot's editor would list for the project's GDScript files.
-pub(crate) fn gdscript_entries(project: &Path) -> Vec<Entry> {
+pub fn gdscript_entries(project: &Path) -> Vec<Entry> {
     let mut files = vec![];
     scripts(project, &mut files);
     let heads: Vec<(String, Head)> =
@@ -129,7 +129,7 @@ pub(crate) fn gdscript_entries(project: &Path) -> Vec<Entry> {
 }
 
 /// The project script this script extends, as its res:// path: named by its path or by its class_name. None for an engine class.
-pub(crate) fn extended_script(project: &Path, script_res: &str, text: &str) -> Option<String> {
+pub fn extended_script(project: &Path, script_res: &str, text: &str) -> Option<String> {
     let extends = head_of(text).extends?;
     let Some(quoted) = extends.strip_prefix('"') else {
         let class = extends.split(['.', ' ']).next()?;
@@ -153,7 +153,7 @@ fn unquote(value: &str) -> String {
     value.trim().trim_start_matches('&').trim_matches('"').to_string()
 }
 
-pub(crate) fn read(text: &str) -> Vec<Entry> {
+pub fn read(text: &str) -> Vec<Entry> {
     let Some(start) = text.find("list=[") else { return vec![] };
     let body = &text[start + 6..];
     body.split('{')
@@ -173,7 +173,7 @@ pub(crate) fn read(text: &str) -> Vec<Entry> {
         .collect()
 }
 
-pub(crate) fn write(entries: &[Entry]) -> String {
+pub fn write(entries: &[Entry]) -> String {
     if entries.is_empty() {
         return "list=[]\n".to_string();
     }
@@ -191,7 +191,7 @@ pub(crate) fn write(entries: &[Entry]) -> String {
 
 /// Brings .godot/global_script_class_cache.cfg in line with the project's GDScript class_names, keeping other languages' entries.
 /// Godot reads only this file when a game starts, so a class_name added in Kiln is otherwise unknown to the game. True when it changed.
-pub(crate) fn sync(project: &Path) -> bool {
+pub fn sync(project: &Path) -> bool {
     let file = project.join(".godot").join("global_script_class_cache.cfg");
     if !project.join(".godot").is_dir() {
         return false;
