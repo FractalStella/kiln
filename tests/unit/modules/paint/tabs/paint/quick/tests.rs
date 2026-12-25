@@ -59,35 +59,57 @@ fn sets_read_back_what_they_wrote() {
 
 #[test]
 fn every_change_undoes_and_redoes() {
-    let mut q = Quick::default();
-    let mut h = History::default();
-    assert!(!h.step(&mut q, false), "nothing to undo yet");
+    let (mut q, mut h) = (Quick::default(), steps());
     for id in ["a", "b"] {
-        assert!(h.change(&mut q, format!("adding {id}"), |q| {
+        assert!(change(&mut h, &mut q, format!("adding {id}"), |q| {
             q.add(tool(id));
         }));
     }
-    assert!(h.change(&mut q, "taking out a".into(), |q| {
+    assert!(change(&mut h, &mut q, "taking out a".into(), |q| {
         q.remove(0);
     }));
-    assert_eq!(h.next(false), Some("taking out a"));
-    assert!(h.step(&mut q, false));
+    assert_eq!(h.undo_name(), Some("taking out a"));
+    assert!(h.undo(&mut q));
     assert_eq!(q.set().unwrap().entries, [tool("a"), tool("b")], "it is back in its place");
-    assert_eq!(h.next(true), Some("taking out a"));
-    assert!(h.step(&mut q, true));
+    assert!(h.redo(&mut q));
     assert_eq!(q.set().unwrap().entries, [tool("b")]);
-    assert!(h.step(&mut q, false));
-    h.change(&mut q, "the new set".into(), Quick::new_set);
-    assert_eq!(h.next(true), None, "a new change drops what could be redone");
 }
 
 #[test]
 fn what_changes_no_set_is_no_undo_step() {
-    let mut q = Quick::default();
-    let mut h = History::default();
-    h.change(&mut q, "the new set".into(), Quick::new_set);
-    h.change(&mut q, "the new set".into(), Quick::new_set);
-    assert!(!h.change(&mut q, "showing Set 1".into(), |q| q.current = 0));
-    assert!(!h.change(&mut q, "renaming Set 1".into(), |q| q.rename("  ")));
-    assert_eq!(h.next(false), Some("the new set"));
+    let (mut q, mut h) = (Quick::default(), steps());
+    change(&mut h, &mut q, "adding a set".into(), Quick::new_set);
+    change(&mut h, &mut q, "adding a set".into(), Quick::new_set);
+    assert!(!change(&mut h, &mut q, "showing Set 1".into(), |q| q.current = 0));
+    assert!(!change(&mut h, &mut q, "renaming Set 1".into(), |q| q.rename("  ")));
+    assert_eq!(h.undo_name(), Some("adding a set"));
+}
+
+#[test]
+fn a_redo_shows_the_set_it_changes() {
+    let (mut q, mut h) = (Quick::default(), steps());
+    change(&mut h, &mut q, "adding a set".into(), Quick::new_set);
+    change(&mut h, &mut q, "adding a set".into(), Quick::new_set);
+    change(&mut h, &mut q, "adding a".into(), |q| {
+        q.add(tool("a"));
+    });
+    q.current = 0;
+    h.undo(&mut q);
+    q.current = 0;
+    h.redo(&mut q);
+    assert_eq!(q.current, 1);
+}
+
+#[test]
+fn a_set_deleted_again_by_redo_can_be_brought_back() {
+    let (mut q, mut h) = (Quick::default(), steps());
+    change(&mut h, &mut q, "adding a set".into(), Quick::new_set);
+    change(&mut h, &mut q, "deleting Set 1".into(), |q| {
+        q.delete_set();
+    });
+    h.undo(&mut q);
+    let before = q.clone();
+    assert!(lost_set(&q, &before).is_none());
+    h.redo(&mut q);
+    assert_eq!(lost_set(&before, &q).unwrap().1.name, "Set 1");
 }

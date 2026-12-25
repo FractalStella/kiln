@@ -50,3 +50,4 @@ Any of them is an external dependency (approval, docs/dependencies.md). Meanwhil
 - Kiln's top Help menu also has a Report a problem entry (Forge's was removed as useless): remove it too?
 - Forge Editor preferences > Accent (2026-12-22): it recolours chosen rows in all of Kiln, against "one selected look" (UI plan 2.1). Remove it, or keep it as the user's own choice? Kept for now.
 - Model and Level (audit, 2026-12-25): "Mirror X" (options of Select in Edit) and "Mirror-X editing" (options of the Mirror tool) are the same switch in two places. Keep only the one in Edit?
+- Paint's Quick access: undo is in the dock's set menu, not on Ctrl+Z, because the sets are app-wide and Ctrl+Z belongs to a canvas. docs/design.md says every change undoes with Ctrl+Z: may this be an exception there?

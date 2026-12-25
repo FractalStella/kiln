@@ -198,7 +198,7 @@ pub(super) struct Docks {
     /// The Quick access sets (card 227, `quick.rs`), their undo, the set name being typed, and the set just deleted,
     /// which the set menu can bring back.
     pub(super) quick: quick::Quick,
-    pub(super) quick_history: quick::History,
+    pub(super) quick_history: crate::ui::history::Steps<quick::Quick>,
     pub(super) quick_renaming: Option<String>,
     pub(super) quick_deleted: Option<(usize, quick::Set)>,
     /// A panel to show and bring to the front at the next frame (docks::show_panel).

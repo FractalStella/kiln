@@ -39,7 +39,7 @@ impl Paint {
 
     /// Changes the sets as one undo step called `what` ("adding Smudge") and keeps them; false when nothing changed.
     fn change_quick(&mut self, what: String, change: impl FnOnce(&mut Quick)) -> bool {
-        let changed = self.docks.quick_history.change(&mut self.docks.quick, what, change);
+        let changed = super::quick::change(&mut self.docks.quick_history, &mut self.docks.quick, what, change);
         if changed {
             self.keep_quick();
         }
@@ -48,13 +48,19 @@ impl Paint {
 
     /// Undoes the last change to the sets, or with `redo` makes it again.
     fn step_quick(&mut self, redo: bool) {
-        if self.docks.quick_history.step(&mut self.docks.quick, redo) {
-            // The step may have brought the deleted set back itself; a second "Bring back" would double it.
-            if self.docks.quick_deleted.as_ref().is_some_and(|(_, set)| self.docks.quick.sets.contains(set)) {
-                self.docks.quick_deleted = None;
-            }
-            self.keep_quick();
+        let docks = &mut self.docks;
+        let before = docks.quick.clone();
+        let stepped = if redo { docks.quick_history.redo(&mut docks.quick) } else { docks.quick_history.undo(&mut docks.quick) };
+        if !stepped {
+            return;
         }
+        if let Some(lost) = super::quick::lost_set(&before, &docks.quick) {
+            docks.quick_deleted = Some(lost);
+        } else if docks.quick_deleted.as_ref().is_some_and(|(_, set)| docks.quick.sets.contains(set)) {
+            // The step brought the deleted set back itself; "Bring back" would double it.
+            docks.quick_deleted = None;
+        }
+        self.keep_quick();
     }
 
     /// Adds `e` to the shown set and brings the dock up, so the painter sees where it went.
@@ -155,7 +161,7 @@ impl Paint {
                     q.remove(i);
                 });
                 if gone {
-                    self.note(format!("{name} is out of Quick access. Its set menu can undo that"));
+                    self.note(format!("{name} is out of Quick access. Undo is in the Quick access set menu"));
                 }
             }
             Some(QuickAct::Move(from, to, after)) => {
@@ -164,7 +170,7 @@ impl Paint {
             }
             Some(QuickAct::Add(e)) => self.quick_add(e),
             Some(QuickAct::NewSet) => {
-                self.change_quick("the new set".to_string(), Quick::new_set);
+                self.change_quick("adding a set".to_string(), Quick::new_set);
             }
             Some(QuickAct::Rename(name)) => {
                 let was = self.docks.quick.set().map(|s| s.name.clone()).unwrap_or_default();
@@ -212,7 +218,7 @@ impl Paint {
         let current = self.docks.quick.current.min(names.len().saturating_sub(1));
         ui.allocate_ui_with_layout(vec2(ui.available_width(), size::HEADER), egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = size::GAP_S;
-            let menu = crate::theme::icon_btn(ui, "menu", "Set menu: undo, new, rename, delete, bring back");
+            let menu = crate::theme::icon_btn(ui, "menu", "Set menu: undo, redo, new, rename, delete, bring back");
             crate::ui::menu::of(&menu).show(|ui| {
                 act = self.quick_set_menu(ui, names.get(current).map(String::as_str));
             });
@@ -261,9 +267,10 @@ impl Paint {
     fn quick_set_menu(&mut self, ui: &mut egui::Ui, shown: Option<&str>) -> Option<QuickAct> {
         let mut act = None;
         for (redo, icon, verb) in [(false, "undo", "Undo"), (true, "redo", "Redo")] {
-            let what = self.docks.quick_history.next(redo);
+            let steps = &self.docks.quick_history;
+            let what = if redo { steps.redo_name() } else { steps.undo_name() };
             let text = what.map_or_else(|| verb.to_string(), |what| format!("{verb} {what}"));
-            let none = if redo { "No undone change to Quick access" } else { "No change to Quick access yet" };
+            let none = if redo { "Nothing to redo in Quick access" } else { "Nothing to undo in Quick access" };
             if crate::ui::menu::item_if(ui, what.is_some(), icon, &text).on_disabled_hover_text(none).clicked() {
                 act = Some(if redo { QuickAct::Redo } else { QuickAct::Undo });
             }

@@ -70,9 +70,7 @@ enum Act {
     Pick(Brush),
     Star(String),
     Move(usize, usize),
-    Quick(String),
-    Pin(String),
-    Unpin(String),
+    Row(String, super::pinned::BrushRow),
 }
 
 /// A tile being dragged: its place in the list and its brush's uuid, which the tool column takes to pin it.
@@ -109,9 +107,7 @@ impl Paint {
             Some(Act::Move(from, to)) => {
                 self.change_shelf(|s| s.move_to(&every, &ids, from, to));
             }
-            Some(Act::Quick(uuid)) => self.quick_add(super::quick::Entry::Brush(uuid)),
-            Some(Act::Pin(uuid)) => self.pin_brush(&uuid),
-            Some(Act::Unpin(uuid)) => self.change_shelf(|s| s.unpin(&uuid)),
+            Some(Act::Row(uuid, row)) => self.run_brush_row(uuid, row),
             None => {}
         }
         self.brushes.brush_lib = Some(view);
@@ -228,15 +224,8 @@ impl Paint {
                         }
                         // What a drag onto Quick access or the tool column does, without the drag.
                         crate::ui::menu::right_click(&r, |ui| {
-                            if crate::ui::menu::item(ui, "plus", "Add to Quick access").clicked() {
-                                act = Some(Act::Quick(b.uuid.clone()));
-                                ui.close();
-                            }
-                            let pinned = self.brushes.brush_shelf.is_pinned(&b.uuid);
-                            let (icon, text) = if pinned { ("unpin", "Unpin brush") } else { ("pin", "Pin to the tools") };
-                            if crate::ui::menu::item(ui, icon, text).clicked() {
-                                act = Some(if pinned { Act::Unpin(b.uuid.clone()) } else { Act::Pin(b.uuid.clone()) });
-                                ui.close();
+                            if let Some(row) = super::pinned::brush_rows(ui, self.brushes.brush_shelf.is_pinned(&b.uuid)) {
+                                act = Some(Act::Row(b.uuid.clone(), row));
                             }
                         });
                         if r.drag_started() {
