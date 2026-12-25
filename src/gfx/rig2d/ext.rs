@@ -1,9 +1,9 @@
 use super::liquid::{self, Liquid};
 use super::masks::{self, Follow, MaskDef};
+use super::tree::Spot;
 use crate::gfx::rig2d::doc::*;
-use crate::gfx::rig2d::model::Blend;
 use crate::gfx::rig2d::rig::*;
-use crate::gpu::{Gpu, GpuMask, LayerGeo, procs};
+use crate::gpu::{Gpu, GpuMask, procs};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -283,40 +283,11 @@ impl Doc {
         let mut lq = Liquid::new(local, scale);
         let c = lq.recenter();
         let (w, h) = lq.size();
-        let id = self.nodes.len();
-        let (cols, rows) = (((w as f32 / 200.0).round() as u32).clamp(2, 8), ((h as f32 / 200.0).round() as u32).clamp(2, 8));
-        let n = self.ext.liquids.len() + 1;
-        let layer = LayerData {
-            w,
-            h,
-            pivot: [0.5, 0.5],
-            src: [0.0, 0.0, w as f32, h as f32],
-            blend: Blend::Normal,
-            tint: [1.0; 3],
-            color: procs::rgba_target(g, w, h),
-            geo: LayerGeo::new(g, cols, rows),
-            masks: vec![],
-            clip: None,
-            mesh: Mesh { cols, rows, ..Default::default() },
-            bind: None,
-            fx: vec![],
-            pick: PickMask { w: (w + 7) / 8, h: (h + 7) / 8, a: liquid::pick_alpha(&lq, w, h) },
-        };
-        self.nodes.push(Node {
-            name: format!("Liquid {n}"),
-            parent,
-            hidden: false,
-            xf: Xf { x: c[0], y: c[1], ..Default::default() },
-            kind: Kind::Layer(layer),
-        });
-        match parent {
-            Some(p) => {
-                if let Kind::Group { children } = &mut self.nodes[p].kind {
-                    children.push(id)
-                }
-            }
-            None => self.roots.push(id),
-        }
+        let cells = [w, h].map(|side| ((side as f32 / 200.0).round() as u32).clamp(2, 8));
+        let pick = PickMask { w: w.div_ceil(8), h: h.div_ceil(8), a: liquid::pick_alpha(&lq, w, h) };
+        let xf = Xf { x: c[0], y: c[1], ..Default::default() };
+        let name = format!("Liquid {}", self.ext.liquids.len() + 1);
+        let id = self.add(Node::layer(g, name, xf, procs::rgba_target(g, w, h), pick, cells), parent, Spot::Top);
         self.ext.liquids.insert(id, lq);
         self.update_src(id);
         id
@@ -411,7 +382,7 @@ impl Doc {
         }
     }
 }
-fn copy_tex(g: &Gpu, from: &crate::gpu::GpuTex, to: &crate::gpu::GpuTex) {
+pub(super) fn copy_tex(g: &Gpu, from: &crate::gpu::GpuTex, to: &crate::gpu::GpuTex) {
     use eframe::wgpu;
     let mut enc = g.device.create_command_encoder(&Default::default());
     enc.copy_texture_to_texture(

@@ -4,45 +4,19 @@ use crate::{gfx::rig2d::rig::phys, theme};
 impl Rig2d {
     pub(super) fn reparent_bone(&mut self, id: u32, np: Option<u32>) -> bool {
         let Some(doc) = self.doc.as_mut() else { return false };
-        let Some(b) = doc.bones.iter().find(|b| b.id == id).cloned() else { return false };
-        if np == Some(id) || b.parent == np {
-            return false;
-        }
-        if let Some(n) = np {
-            if !doc.bones.iter().any(|x| x.id == n) {
-                return false;
-            }
-            if doc.bone_descendants(id).iter().any(|(d, _)| *d == n) {
-                self.status = "Cannot parent a bone to its own child".into();
+        match doc.reparent_bone(id, np) {
+            Ok(true) => {}
+            Ok(false) => return false,
+            Err(why) => {
+                self.status = why.into();
                 return false;
             }
         }
-        let rest = doc.eval_bones(None, 0.0, None);
-        let old_w = rest[&id].world;
-        let old_pw = b.parent.and_then(|p| rest.get(&p)).map_or(IDENT, |p| p.world);
-        let new_pw = np.and_then(|p| rest.get(&p)).map_or(IDENT, |p| p.world);
-        let d = decompose(&mul(&inv(&new_pw), &old_w));
-        let m = mul(&inv(&new_pw), &old_pw);
-        let drot = d.rot - b.rot;
-        for a in &mut doc.anims {
-            if let Some(tr) = a.bones.get_mut(&id) {
-                super::docops::keys_to_parent(tr, &m, [b.x, b.y], drot);
-            }
-        }
-        if let Some(x) = doc.bones.iter_mut().find(|x| x.id == id) {
-            x.parent = np;
-            x.x = d.x;
-            x.y = d.y;
-            x.rot = d.rot;
-            x.sx = d.sx;
-            x.sy = d.sy;
-        }
-        let name = |i: Option<u32>| i.and_then(|i| doc.bones.iter().find(|x| x.id == i)).map_or("(none)".to_string(), |x| x.name.clone());
-        self.status = format!("{} is now a child of {}", b.name, name(np));
-        bump_rev();
-        self.refresh_pose();
-        self.dirty = true;
-        self.commit();
+        self.status = match np {
+            Some(p) => format!("{} is now a child of {}", self.bone_name(id), self.bone_name(p)),
+            None => format!("{} has no parent now", self.bone_name(id)),
+        };
+        self.changed();
         true
     }
     pub(super) fn mirror_of(&self, b: u32) -> Option<(u32, crate::gfx::rig2d::rig::scene::MirrorLink)> {
@@ -164,11 +138,7 @@ impl Rig2d {
                             if ui
                                 .add(
                                     crate::theme::kit::Button::new(
-                                        egui::RichText::new(format!("{title}  ({})", members.len())).color(if all {
-                                            theme::ACCENT
-                                        } else {
-                                            theme::TEXT
-                                        }),
+                                        egui::RichText::new(format!("{title}  ({})", members.len())).color(theme::TEXT),
                                     )
                                     .selected(all)
                                     .frame(all),
@@ -205,7 +175,7 @@ impl Rig2d {
                                 if ui
                                     .add(
                                         crate::theme::kit::Button::new(egui::RichText::new(n).color(if sel {
-                                            theme::ACCENT
+                                            theme::TEXT
                                         } else {
                                             theme::TEXT_SECONDARY
                                         }))
@@ -293,7 +263,7 @@ impl Rig2d {
                             }
                             if *ph {
                                 let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover());
-                                theme::glyph(ui.painter(), "physics", rr.center(), theme::ACCENT);
+                                theme::glyph(ui.painter(), "physics", rr.center(), tint);
                                 h.on_hover_text("Physics on (jiggle / gravity / wind)");
                             }
                             if d > 6 {

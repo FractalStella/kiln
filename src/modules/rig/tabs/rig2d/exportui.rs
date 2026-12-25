@@ -373,7 +373,7 @@ impl Rig2d {
                 crate::theme::failure(ui, "ffmpeg did not download.", &err);
             }
             if st == 3 {
-                ui.label(RichText::new("ffmpeg is ready.").color(theme::ACCENT));
+                ui.label(RichText::new("ffmpeg is ready.").color(theme::SUCCESS));
             }
             return;
         }

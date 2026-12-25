@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    keyops::{reach, shift_list, tq},
+    *,
+};
 use crate::screenfx::{FxStack, rigdoc};
 use crate::{theme, ui::timeline};
 use std::cell::{Cell, RefCell};
@@ -29,9 +32,6 @@ pub fn owned_by(tab: u64) {
         let mine = o.remove(&tab).unwrap_or_default();
         o.insert(before, FSEL.with(|s| std::mem::replace(&mut *s.borrow_mut(), mine)));
     });
-}
-fn tq(t: f32) -> i64 {
-    (t * 10000.0).round() as i64
 }
 
 pub struct FxRow {
@@ -121,36 +121,14 @@ pub fn unpick() {
 /// Moves the picked keys by `dt`; returns how far they went.
 pub fn apply_move(app: &mut Rig2d, dt: f32) -> f32 {
     let sel = FSEL.with(|s| s.borrow().clone());
-    if sel.is_empty() {
-        return 0.0;
-    }
-    let len = app.cur_anim().map_or(0.0, |a| a.length);
-    let mn = sel.iter().map(|s| s.1).min().unwrap();
-    let mx = sel.iter().map(|s| s.1).max().unwrap();
-    let dq = tq(dt).max(-mn).min(tq(len) - mx).max(-mn);
+    let dq = app.cur_anim().map_or(0, |a| reach(a, sel.iter().map(|s| s.1), dt));
     if dq == 0 {
         return 0.0;
     }
     if let Some(a) = app.anim_mut() {
         for (n, ks) in a.params.iter_mut() {
             let times: Vec<i64> = sel.iter().filter(|s| &s.0 == n).map(|s| s.1).collect();
-            if times.is_empty() {
-                continue;
-            }
-            let moved: Vec<bool> = ks.iter().map(|k| times.contains(&tq(k.t))).collect();
-            for (k, m) in ks.iter_mut().zip(&moved) {
-                if *m {
-                    k.t = (tq(k.t) + dq) as f32 / 10000.0;
-                }
-            }
-            let dest: Vec<i64> = ks.iter().zip(&moved).filter(|(_, m)| **m).map(|(k, _)| tq(k.t)).collect();
-            let mut i = 0;
-            ks.retain(|k| {
-                let keep = moved[i] || !dest.contains(&tq(k.t));
-                i += 1;
-                keep
-            });
-            ks.sort_by(|p, q| p.t.total_cmp(&q.t));
+            shift_list(ks, &times, dq);
         }
     }
     FSEL.with(|s| {
@@ -219,7 +197,7 @@ pub fn toolbar(app: &mut Rig2d, ui: &mut egui::Ui) {
     }
     let sel = FSEL.with(|s| s.borrow().clone());
     if !sel.is_empty() {
-        ui.label(egui::RichText::new(crate::util::text::pl(format!("{} effect key(s)", sel.len()))).color(theme::ACCENT));
+        ui.label(egui::RichText::new(crate::util::text::pl(format!("{} effect key(s)", sel.len()))).color(theme::TEXT_SECONDARY));
         let first = app
             .cur_anim()
             .and_then(|a| a.params.get(&sel[0].0).and_then(|ks| ks.iter().find(|k| tq(k.t) == sel[0].1)).map(|k| k.e))

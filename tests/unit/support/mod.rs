@@ -2,6 +2,7 @@ pub(crate) mod bar;
 #[cfg(windows)]
 pub(crate) mod crash;
 pub(crate) mod gpu;
+pub(crate) mod rig;
 pub(crate) mod shots;
 
 /// Held by a test that draws whole frames of the app next to other tests. Asks such as `modules::request_tab` are global,

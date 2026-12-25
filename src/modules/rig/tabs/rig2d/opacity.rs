@@ -27,14 +27,13 @@ impl Rig2d {
         let (lo, hi) = vals.iter().fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(*v), b.max(*v)));
         let mixed = hi - lo > 1e-3;
         let mut pct = vals[0] * 100.0;
-        let keyed = self.mode == Mode::Animate
-            && nodes.iter().any(|i| self.cur_anim().is_some_and(|a| a.nodes.get(i).is_some_and(|t| !t.alpha.is_empty())));
+        let keyed = nodes.iter().all(|i| self.chan_key_here(Target::Node(*i), Chan::Alpha));
         let mut ch = false;
         let mut done = false;
-        crate::theme::kit::PropRow::new("Opacity").ink(if keyed { theme::ACCENT } else { theme::TEXT }).help("How see-through the layer (or the whole group) is: 100% = solid, 0% = invisible. In Animate mode moving the slider records a key.").show(ui, |ui| {
+        crate::theme::kit::PropRow::new("Opacity").help("How see-through the layer (or the whole group) is: 100% = solid, 0% = invisible. In Animate mode moving the slider records a key.").show(ui, |ui| {
             let r = ui.add(crate::theme::slider(&mut pct, 0.0..=100.0).custom_formatter(move |n, _| if mixed { "mixed".into() } else { format!("{n:.0}%") }).custom_parser(|s| s.trim().trim_end_matches('%').parse::<f64>().ok()));
             ch = r.changed(); done = r.drag_stopped() || r.lost_focus();
-            if self.mode == Mode::Animate && crate::theme::small(ui, "Key").on_hover_text("Record an opacity key at the playhead").clicked() { ch = true; done = true; }
+            if self.mode == Mode::Animate && crate::ui::timeline::key_button(ui, keyed, "Record an opacity key at the playhead").clicked() { ch = true; done = true; }
         });
         if ch {
             self.set_opacity(nodes, pct);
@@ -46,7 +45,7 @@ impl Rig2d {
     pub(super) fn tree_opacity(&mut self, ui: &mut egui::Ui, id: Id, selected: bool, sn: &[Id]) {
         let mut pct = (self.node_opacity(id) * 100.0).round();
         let faded = pct < 99.5;
-        let col = if faded { theme::ACCENT } else { theme::TEXT_MUTED };
+        let col = if faded { theme::TEXT } else { theme::TEXT_MUTED };
         // `max_rect` is the right end of the row only, so the row's height is what is asked about.
         let row = egui::Rect::from_x_y_ranges(ui.clip_rect().x_range(), ui.max_rect().y_range());
         if !faded && !selected && !ui.rect_contains_pointer(row) {

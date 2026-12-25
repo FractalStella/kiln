@@ -62,6 +62,7 @@ pub mod drive;
 pub mod meshgen;
 pub mod phys;
 pub mod scene;
+pub mod tracks;
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct Bone {
     pub id: u32,

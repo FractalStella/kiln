@@ -1,4 +1,7 @@
-use super::{keyops::tq, *};
+use super::{
+    keyops::{reach, shift_list, tq},
+    *,
+};
 use crate::{gfx::rig2d::rig::drive::*, theme};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -34,11 +37,7 @@ pub fn xkeys(a: &Anim, k: XKind) -> &[Key] {
     }
 }
 pub fn move_xkeys(a: &mut Anim, sel: &mut Vec<XSel>, dt: f32) -> f32 {
-    if sel.is_empty() {
-        return 0.0;
-    }
-    let (mn, mx) = sel.iter().fold((i64::MAX, i64::MIN), |(lo, hi), s| (lo.min(s.t), hi.max(s.t)));
-    let dq = tq(dt).max(-mn).min(tq(a.length) - mx).max(-mn);
+    let dq = reach(a, sel.iter().map(|s| s.t), dt);
     if dq == 0 {
         return 0.0;
     }
@@ -51,20 +50,7 @@ pub fn move_xkeys(a: &mut Anim, sel: &mut Vec<XSel>, dt: f32) -> f32 {
     for k in kinds {
         let times: Vec<i64> = sel.iter().filter(|s| s.kind == k).map(|s| s.t).collect();
         let Some(v) = xkeys_mut(a, k) else { continue };
-        let moved: Vec<bool> = v.iter().map(|x| times.contains(&tq(x.t))).collect();
-        for (x, m) in v.iter_mut().zip(&moved) {
-            if *m {
-                x.t = (tq(x.t) + dq) as f32 / 10000.0;
-            }
-        }
-        let dest: Vec<i64> = v.iter().zip(&moved).filter(|(_, m)| **m).map(|(x, _)| tq(x.t)).collect();
-        let mut i = 0;
-        v.retain(|x| {
-            let keep = moved[i] || !dest.contains(&tq(x.t));
-            i += 1;
-            keep
-        });
-        v.sort_by(|p, q| p.t.total_cmp(&q.t));
+        shift_list(v, &times, dq);
     }
     for s in sel.iter_mut() {
         s.t += dq;
@@ -81,6 +67,14 @@ pub fn delete_xkeys(a: &mut Anim, sel: &[XSel]) -> usize {
         }
     }
     n
+}
+
+/// The small diamond in the corner of an eye whose layer shows and hides in the clip: as light as the keys on the timeline.
+pub(super) fn keyed_mark(ui: &egui::Ui, eye: Rect) {
+    const R: f32 = 3.0;
+    let c = eye.right_bottom() - vec2(R, R);
+    let points = vec![c - vec2(0.0, R), c + vec2(R, 0.0), c + vec2(0.0, R), c - vec2(R, 0.0)];
+    ui.painter().add(egui::Shape::convex_polygon(points, theme::TEXT, Stroke::NONE));
 }
 
 impl Rig2d {
@@ -149,8 +143,7 @@ impl Rig2d {
         let keyed = self.has_vis_keys(id) && self.mode == Mode::Animate;
         let r = theme::eye_toggle(ui, on, "Show / hide");
         if keyed {
-            let c = r.rect.right_bottom() - vec2(3.0, 3.0);
-            ui.painter().rect_filled(Rect::from_center_size(c, vec2(5.0, 5.0)), 0.0, theme::ACCENT);
+            keyed_mark(ui, r.rect);
         }
         if r.on_hover_text(if self.mode == Mode::Animate {
             "Show / hide (records a step key at the playhead)"

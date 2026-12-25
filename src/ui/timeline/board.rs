@@ -488,6 +488,9 @@ fn draw_row(p: &egui::Painter, row: &Row, parts: &Parts, y: f32, axis: &Axis, po
     let mut x = arrow_x(parts, row);
     if let Some(open) = row.open {
         theme::glyph(p, if open { "down" } else { "right" }, pos2(x + size::ICON / 2.0, name.center().y), state.ink());
+    }
+    // A row with an icon and nothing to open keeps the arrow's room, so the icons stay in line.
+    if row.open.is_some() || row.mark {
         x += size::ICON + size::GAP_S;
     }
     let mark = row.mark.then(|| pos2(x + size::ICON / 2.0, name.center().y));

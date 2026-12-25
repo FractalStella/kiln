@@ -1,6 +1,6 @@
 use super::*;
 use crate::theme;
-use crate::util::list::range_between;
+use crate::{gfx::rig2d::tree::top_level, util::list::range_between};
 
 #[derive(Clone, Copy)]
 pub struct GItem {
@@ -62,26 +62,6 @@ pub fn toggle_in<T: PartialEq + Copy>(v: &mut Vec<T>, x: T) -> bool {
         v.push(x);
         true
     }
-}
-pub fn top_level(ids: &[usize], parent: impl Fn(usize) -> Option<usize>) -> Vec<usize> {
-    ids.iter()
-        .copied()
-        .filter(|&i| {
-            let mut p = parent(i);
-            let mut n = 0;
-            while let Some(x) = p {
-                if ids.contains(&x) {
-                    return false;
-                }
-                p = parent(x);
-                n += 1;
-                if n > 256 {
-                    break;
-                }
-            }
-            true
-        })
-        .collect()
 }
 pub fn seg_hits_rect(a: Pos2, b: Pos2, r: Rect) -> bool {
     let (mut t0, mut t1) = (0.0f32, 1.0f32);
@@ -198,6 +178,13 @@ impl Rig2d {
         let (n, b) = self.sel_items();
         let n2: Vec<Id> = n.iter().copied().filter(|i| *i < d.nodes.len()).collect();
         let b2: Vec<u32> = b.iter().copied().filter(|x| d.bones.iter().any(|y| y.id == *x)).collect();
+        if self.wp_bone.is_some_and(|w| d.bones.iter().all(|x| x.id != w)) {
+            self.wp_bone = None;
+        }
+        self.bind_set.retain(|x| d.bones.iter().any(|y| y.id == *x));
+        if self.ext_ui.sel_mask.is_some_and(|m| d.ext.masks.iter().all(|x| x.id != m)) {
+            self.ext_ui.sel_mask = None;
+        }
         if n2.len() != n.len() || b2.len() != b.len() {
             self.set_items(n2, b2, None);
         }
@@ -247,23 +234,6 @@ impl Rig2d {
         let n = out.len();
         self.set_items(out, vec![], None);
         self.status = crate::util::text::pl(format!("{n} layer(s) selected (Ctrl+click to toggle, Del deletes)"));
-    }
-    pub(super) fn paint_order(&self) -> Vec<Id> {
-        let Some(d) = &self.doc else { return vec![] };
-        let mut out = vec![];
-        fn walk(d: &Doc, ids: &[Id], out: &mut Vec<Id>) {
-            for &i in ids {
-                if i >= d.nodes.len() {
-                    continue;
-                }
-                out.push(i);
-                if let Kind::Group { children } = &d.nodes[i].kind {
-                    walk(d, children, out);
-                }
-            }
-        }
-        walk(d, &d.roots, &mut out);
-        out
     }
     pub(super) fn tree_order(&self) -> Vec<Sel> {
         let Some(d) = &self.doc else { return vec![] };
@@ -350,7 +320,7 @@ impl Rig2d {
     pub(super) fn lock_all_others(&mut self) {
         let keep = self.sel_items().0;
         let Some(d) = self.doc.as_ref() else { return };
-        let all = self.paint_order();
+        let all = self.doc.as_ref().map(|d| d.paint_order()).unwrap_or_default();
         let others: Vec<Id> = all.into_iter().filter(|i| !keep.contains(i) && d.layer(*i).is_some()).collect();
         let n = others.len();
         self.set_locks(&others, &[], true);
@@ -403,8 +373,8 @@ impl Rig2d {
         let (nodes, bones) = self.sel_items();
         let animate = self.mode == Mode::Animate;
         let mut v = vec![];
-        for i in top_level(&nodes, |i| doc.nodes.get(i).and_then(|n| n.parent)) {
-            if i >= doc.nodes.len() || self.node_locked(i) || (animate && doc.is_bound(i)) {
+        for i in doc.tops(&nodes) {
+            if self.node_locked(i) || (animate && doc.is_bound(i)) {
                 continue;
             }
             let Some(p) = pose.nodes.get(i) else { continue };
@@ -692,7 +662,7 @@ impl Rig2d {
                 egui::Align2::LEFT_TOP,
                 if b.inside { "fully inside" } else { "touching (Alt: inside)" },
                 egui::FontId::proportional(crate::theme::text::SMALL),
-                theme::ACCENT,
+                theme::TEXT,
             );
         }
     }
@@ -738,265 +708,58 @@ impl Rig2d {
     pub(super) fn delete_selection(&mut self) {
         let (nodes, bones) = self.sel_items();
         let Some(doc) = self.doc.as_mut() else { return };
-        let nodes: Vec<Id> = nodes.into_iter().filter(|i| *i < doc.nodes.len()).collect();
-        let tops = top_level(&nodes, |i| doc.nodes.get(i).and_then(|n| n.parent));
-        let mut gone: Vec<Id> = vec![];
-        for &i in &tops {
-            let parent = doc.nodes[i].parent;
-            let siblings = match parent {
-                Some(p) => {
-                    if let Kind::Group { children } = &mut doc.nodes[p].kind {
-                        children
-                    } else {
-                        continue;
-                    }
-                }
-                None => &mut doc.roots,
-            };
-            siblings.retain(|x| *x != i);
-            doc.nodes[i].parent = None;
-            let mut stack = vec![i];
-            while let Some(x) = stack.pop() {
-                gone.push(x);
-                if let Kind::Group { children } = &doc.nodes[x].kind {
-                    stack.extend(children.iter().copied());
-                }
-            }
-        }
-        let mut gone_b: Vec<u32> = bones.clone();
-        loop {
-            let more: Vec<u32> = doc
-                .bones
-                .iter()
-                .filter(|x| x.parent.is_some_and(|p| gone_b.contains(&p)) && !gone_b.contains(&x.id))
-                .map(|x| x.id)
-                .collect();
-            if more.is_empty() {
-                break;
-            }
-            gone_b.extend(more);
-        }
-        {
-            let orphans: Vec<Id> =
-                doc.ext.scene.attach.iter().filter(|(k, a)| gone_b.contains(&a.bone) && !gone.contains(k)).map(|(k, _)| *k).collect();
-            if !orphans.is_empty() {
-                doc.set_attach(&orphans, None);
-            }
-        }
-        doc.bones.retain(|x| !gone_b.contains(&x.id));
-        for a in &mut doc.anims {
-            for g in &gone {
-                a.nodes.remove(g);
-            }
-            for g in &gone_b {
-                a.bones.remove(g);
-            }
-        }
-        for n in doc.nodes.iter_mut() {
-            if let Kind::Layer(l) = &mut n.kind {
-                if let Some(bd) = l.bind.as_ref().filter(|bd| bd.bones.iter().any(|x| gone_b.contains(x))) {
-                    // The other bones keep the weights painted for them.
-                    l.bind = super::docops::without_bones(bd, bd.wt.len() / 4, &gone_b);
-                }
-                if l.clip.is_some_and(|c| gone.contains(&c)) {
-                    l.clip = None;
-                }
-            }
-        }
-        for g in &gone {
-            doc.ext.scene.attach.remove(g);
-            doc.ext.scene.cameras.remove(g);
-        }
-        if doc.ext.scene.active_cam.is_some_and(|c| gone.contains(&c)) {
-            doc.ext.scene.active_cam = doc.ext.scene.cameras.keys().copied().find(|c| *c < doc.nodes.len() && doc.is_live(*c));
-        }
-        for g in &gone {
-            doc.ext.texts.remove(g);
-            doc.ext.liquids.remove(g);
-            doc.ext.fills.remove(g);
-            doc.ext.locked.remove(g);
-            doc.ext.groups.remove(g);
-            doc.ext.deform.remove(g);
-            doc.ext.rigx.switches.remove(g);
-            doc.fx.effect_layers.remove(g);
-            doc.fx.layer_stacks.remove(g);
-        }
-        for g in &gone_b {
-            doc.ext.locked_bones.remove(g);
-        }
-        if doc.ext.filter_layer.is_some_and(|f| gone.contains(&f)) {
-            doc.ext.filter_layer = None;
-        }
-        let dead_bend_masks: Vec<u32> = doc.ext.bends.iter().filter(|b| gone.contains(&b.target)).filter_map(|b| b.mask_id).collect();
-        doc.ext.bends.retain(|b| !gone.contains(&b.target));
-        for b in &mut doc.ext.bends {
-            if let Some(p) = &mut b.portal {
-                if p.body.is_some_and(|x| gone.contains(&x)) {
-                    p.body = None;
-                }
-                if p.anchor.is_some_and(|x| gone.contains(&x)) {
-                    p.anchor = None;
-                }
-            }
-        }
-        doc.ext.masks.retain(|m| !gone.contains(&m.target) && !dead_bend_masks.contains(&m.id));
-        for m in &mut doc.ext.masks {
-            let dead = match m.follow {
-                masks::Follow::Node(n) => gone.contains(&n),
-                masks::Follow::Bone(b) => gone_b.contains(&b),
-                masks::Follow::None => false,
-            };
-            if dead {
-                m.follow = masks::Follow::None;
-                m.follow_ref = IDENT;
-            }
-        }
-        for c in doc.ext.scene.cameras.values_mut() {
-            let dead = match c.follow.target {
-                Some(crate::gfx::rig2d::rig::scene::FTarget::Node(n)) => gone.contains(&n),
-                Some(crate::gfx::rig2d::rig::scene::FTarget::Bone(b)) => gone_b.contains(&b),
-                None => false,
-            };
-            if dead {
-                c.follow.target = None;
-            }
-        }
-        doc.ext.scene.mirror.retain(|l| !gone_b.contains(&l.a) && !gone_b.contains(&l.b));
-        if self.wp_bone.is_some_and(|b| gone_b.contains(&b)) {
-            self.wp_bone = None;
-        }
-        for b in &gone_b {
-            self.bind_set.remove(b);
-        }
-        if self.ext_ui.sel_mask.is_some_and(|m| !doc.ext.masks.iter().any(|x| x.id == m)) {
-            self.ext_ui.sel_mask = None;
-        }
-        if !gone_b.is_empty() {
+        let gone = doc.remove(&nodes, &bones);
+        if !gone.bones.is_empty() {
             self.refresh_deform_groups(None);
         }
-        let count = tops.len() + bones.len();
         self.set_items(vec![], vec![], None);
         self.x.ksel.clear();
-        self.status = crate::pl(format!("Deleted {count} item(s) (Ctrl+Z undoes)"));
-        bump_rev();
-        self.dirty = true;
-        self.commit();
+        self.prune_multi();
+        self.status = crate::pl(format!("Deleted {} item(s) (Ctrl+Z undoes)", gone.items));
+        self.changed();
     }
+    /// Puts the chosen layers in a new group; with none chosen, the group is empty.
     pub(super) fn group_selection(&mut self) {
-        let (nodes, _) = self.sel_items();
-        if nodes.len() < 2 {
-            self.add_group();
+        if self.refused_while_posing() {
             return;
         }
-        self.drop_pose();
-        let order = self.paint_order();
+        let nodes = self.sel_items().0;
         let Some(doc) = self.doc.as_mut() else { return };
-        let mut tops = top_level(&nodes, |i| doc.nodes.get(i).and_then(|n| n.parent));
-        tops.sort_by_key(|i| order.iter().position(|x| x == i).unwrap_or(usize::MAX));
-        let Some(&first) = tops.first() else { return };
-        let parent = doc.nodes[first].parent;
-        let rest = doc.eval_pose(None, 0.0);
-        let pw = parent.map_or(IDENT, |p| rest.nodes[p].world);
-        let ipw = inv(&pw);
-        let gid = doc.nodes.len();
-        doc.nodes.push(Node {
-            name: format!("Group {gid}"),
-            parent,
-            hidden: false,
-            xf: Xf::default(),
-            kind: Kind::Group { children: vec![] },
-        });
-        {
-            let sib = match parent {
-                Some(p) => {
-                    if let Kind::Group { children } = &mut doc.nodes[p].kind {
-                        children
-                    } else {
-                        return;
-                    }
-                }
-                None => &mut doc.roots,
-            };
-            let at = sib.iter().position(|x| *x == first).unwrap_or(sib.len());
-            sib.insert(at, gid);
+        let group = doc.group(&nodes);
+        self.status = match doc.children(group).len() {
+            0 => "Added an empty group".into(),
+            n => crate::util::text::pl(format!("Grouped {n} layer(s) (Ctrl+Z undoes)")),
+        };
+        self.set_items(vec![group], vec![], None);
+        self.changed();
+    }
+    pub(super) fn ungroup(&mut self, id: Id) {
+        if self.refused_while_posing() {
+            return;
         }
-        for id in &tops {
-            let old = rest.nodes[*id].world;
-            let d = decompose(&mul(&ipw, &old));
-            let oldp = doc.nodes[*id].parent;
-            {
-                let sib = match oldp {
-                    Some(p) => {
-                        if let Kind::Group { children } = &mut doc.nodes[p].kind {
-                            children
-                        } else {
-                            continue;
-                        }
-                    }
-                    None => &mut doc.roots,
-                };
-                sib.retain(|x| x != id);
-            }
-            if let Kind::Group { children } = &mut doc.nodes[gid].kind {
-                children.push(*id);
-            }
-            let pinned = doc.ext.scene.attach.contains_key(id);
-            if !pinned && oldp != Some(gid) {
-                let m = mul(&ipw, &oldp.map_or(IDENT, |p| rest.nodes[p].world));
-                let from = doc.nodes[*id].xf;
-                for a in &mut doc.anims {
-                    if let Some(t) = a.nodes.get_mut(id) {
-                        crate::gfx::rig2d::rig::scene::rebase_track(t, &m, &from);
-                    }
-                }
-            }
-            let n = &mut doc.nodes[*id];
-            n.parent = Some(gid);
-            if pinned {
-                continue;
-            }
-            n.xf.x = d.x;
-            n.xf.y = d.y;
-            n.xf.rot = d.rot;
-            n.xf.sx = d.sx;
-            n.xf.sy = d.sy;
+        let Some(gone) = self.doc.as_mut().and_then(|d| d.ungroup(id)) else { return };
+        self.status = crate::pl(format!("Ungrouped: {} item(s) moved up (Ctrl+Z undoes)", gone.nodes.len()));
+        if !gone.lost.is_empty() {
+            self.status += &format!(" · the group's own {} could not be kept", gone.lost.join(" and "));
         }
-        self.set_items(vec![gid], vec![], None);
-        self.status = crate::util::text::pl(format!("Grouped {} layer(s) (Ctrl+Z undoes)", tops.len()));
-        bump_rev();
-        self.dirty = true;
-        self.commit();
+        self.set_items(gone.nodes, vec![], None);
+        self.changed();
     }
     pub(super) fn duplicate_selection(&mut self) {
-        let (nodes, _) = self.sel_items();
+        let nodes = self.sel_items().0;
         if nodes.is_empty() {
             self.status = "Duplicate: select a layer or group first".into();
             return;
         }
-        let order = self.paint_order();
-        let g = self.gpu.clone();
         let Some(doc) = self.doc.as_mut() else { return };
-        let mut tops = top_level(&nodes, |i| doc.nodes.get(i).and_then(|n| n.parent));
-        tops.sort_by_key(|i| order.iter().position(|x| x == i).unwrap_or(usize::MAX));
-        let mut made = vec![];
-        for id in tops {
-            if doc.fx.is_effect(id) {
-                continue;
-            }
-            if let Some(n) = doc.duplicate_node(&g, id, doc.nodes[id].parent, Some(id), true) {
-                made.push(n);
-            }
-        }
+        let made: Vec<Id> = doc.tops(&nodes).into_iter().filter_map(|id| doc.duplicate(&self.gpu, id)).collect();
         if made.is_empty() {
             self.status = "Nothing to duplicate (effect layers cannot be duplicated)".into();
             return;
         }
-        let n = made.len();
+        self.status = crate::pl(format!("Duplicated {} item(s), offset a little so the copy is visible", made.len()));
         self.set_items(made, vec![], None);
-        self.status = crate::pl(format!("Duplicated {n} item(s), offset a little so the copy is visible"));
-        bump_rev();
-        self.dirty = true;
-        self.commit();
+        self.changed();
     }
     pub(super) fn selection_set_hidden(&mut self, ids: &[Id], hidden: bool) {
         self.set_visible_many(ids, !hidden);
@@ -1012,161 +775,6 @@ impl Rig2d {
         }
         self.commit();
     }
-}
-
-impl Doc {
-    pub fn duplicate_node(&mut self, g: &Gpu, id: Id, parent: Option<Id>, after: Option<Id>, top: bool) -> Option<Id> {
-        if id >= self.nodes.len() {
-            return None;
-        }
-        let n = &self.nodes[id];
-        let name = if top { format!("{} copy", n.name) } else { n.name.clone() };
-        let mut xf = n.xf;
-        let hidden = n.hidden;
-        if top {
-            xf.x += 28.0;
-            xf.y -= 28.0;
-        }
-        let new_id = self.nodes.len();
-        let kind = match &n.kind {
-            Kind::Layer(l) => {
-                let (w, h, pivot, src, blend, tint, clip, mesh, bind, fxs, masks) =
-                    (l.w, l.h, l.pivot, l.src, l.blend, l.tint, l.clip, l.mesh.clone(), l.bind.clone(), l.fx.clone(), l.masks.clone());
-                let pick = PickMask { w: l.pick.w, h: l.pick.h, a: l.pick.a.clone() };
-                let color = {
-                    let t = procs::rgba_target(g, w, h);
-                    copy_tex(g, &l.color, &t);
-                    t
-                };
-                let mut ld = LayerData {
-                    w,
-                    h,
-                    pivot,
-                    src,
-                    blend,
-                    tint,
-                    color,
-                    geo: LayerGeo::new(g, mesh.cols, mesh.rows),
-                    masks,
-                    clip,
-                    mesh,
-                    bind,
-                    fx: vec![],
-                    pick,
-                };
-                ld.rebuild_geo(g);
-                ld.fx = fxs
-                    .into_iter()
-                    .map(|mut f| {
-                        f.id = self.new_id();
-                        f
-                    })
-                    .collect();
-                Kind::Layer(ld)
-            }
-            Kind::Group { .. } => Kind::Group { children: vec![] },
-        };
-        let is_group = matches!(kind, Kind::Group { .. });
-        let kids: Vec<Id> = if is_group { self.children(id).to_vec() } else { vec![] };
-        self.nodes.push(Node { name, parent, hidden, xf, kind });
-        {
-            let sib = match parent {
-                Some(p) => {
-                    if let Kind::Group { children } = &mut self.nodes[p].kind {
-                        children
-                    } else {
-                        return None;
-                    }
-                }
-                None => &mut self.roots,
-            };
-            match after.and_then(|a| sib.iter().position(|x| *x == a)) {
-                Some(i) => sib.insert(i + 1, new_id),
-                None => sib.push(new_id),
-            }
-        }
-        for k in kids {
-            self.duplicate_node(g, k, Some(new_id), None, false);
-        }
-        if let Some(l) = self.ext.liquids.get(&id).cloned() {
-            self.ext.liquids.insert(new_id, l);
-        }
-        if let Some(f) = self.ext.fills.get(&id).cloned() {
-            self.ext.fills.insert(new_id, f);
-        }
-        if let Some(t) = self.ext.texts.get(&id).cloned() {
-            self.ext.texts.insert(new_id, t);
-        }
-        if let Some(gp) = self.ext.groups.get(&id).copied() {
-            self.ext.groups.insert(new_id, gp);
-        }
-        if self.ext.deform.contains(&id) {
-            self.ext.deform.insert(new_id);
-        }
-        if let Some(st) = self.fx.layer_stacks.get(&id).cloned() {
-            self.fx.layer_stacks.insert(new_id, st);
-        }
-        let portal_masks: Vec<u32> = self.ext.bends.iter().filter_map(|b| b.mask_id).collect();
-        let ms: Vec<_> = self.ext.masks.iter().filter(|m| m.target == id && !portal_masks.contains(&m.id)).cloned().collect();
-        for mut m in ms {
-            m.id = self.ext.next_mask_id();
-            m.target = new_id;
-            self.ext.masks.push(m);
-        }
-        for a in &mut self.anims {
-            if let Some(t) = a.nodes.get(&id).cloned() {
-                a.nodes.insert(new_id, t);
-            }
-        }
-        if self.ext.liquids.contains_key(&new_id) || self.ext.fills.contains_key(&new_id) {
-            self.fix_procedural(g);
-            self.update_src(new_id);
-        }
-        if top {
-            self.relink_copy(id, new_id);
-        }
-        Some(new_id)
-    }
-    /// What points at nodes by number (swap sets, pins, cameras, clips and masks) goes to the copy too, and points into
-    /// the copy where it pointed into the copied tree.
-    fn relink_copy(&mut self, from: Id, to: Id) {
-        let mut map: HashMap<Id, Id> = HashMap::new();
-        let mut todo = vec![(from, to)];
-        while let Some((old, new)) = todo.pop() {
-            map.insert(old, new);
-            todo.extend(self.children(old).iter().copied().zip(self.children(new).iter().copied()));
-        }
-        let moved = |i: Id| map.get(&i).copied().unwrap_or(i);
-        for (&old, &new) in &map {
-            if let Some(mut s) = self.ext.rigx.switches.get(&old).cloned() {
-                s.states.iter_mut().for_each(|i| *i = moved(*i));
-                self.ext.rigx.switches.insert(new, s);
-            }
-            if let Some(a) = self.ext.scene.attach.get(&old).cloned() {
-                self.ext.scene.attach.insert(new, a);
-            }
-            if let Some(c) = self.ext.scene.cameras.get(&old).cloned() {
-                self.ext.scene.cameras.insert(new, c);
-            }
-            if let Some(Kind::Layer(l)) = self.nodes.get_mut(new).map(|n| &mut n.kind) {
-                l.clip = l.clip.map(moved);
-            }
-            for m in self.ext.masks.iter_mut().filter(|m| m.target == new) {
-                if let crate::gfx::rig2d::masks::Follow::Node(n) = m.follow {
-                    m.follow = crate::gfx::rig2d::masks::Follow::Node(moved(n));
-                }
-            }
-        }
-    }
-}
-fn copy_tex(g: &Gpu, from: &GpuTex, to: &GpuTex) {
-    let mut enc = g.device.create_command_encoder(&Default::default());
-    enc.copy_texture_to_texture(
-        from.tex.as_image_copy(),
-        to.tex.as_image_copy(),
-        wgpu::Extent3d { width: from.w.min(to.w), height: from.h.min(to.h), depth_or_array_layers: 1 },
-    );
-    g.queue.submit([enc.finish()]);
 }
 
 #[cfg(test)]

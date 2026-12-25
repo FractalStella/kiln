@@ -125,6 +125,11 @@ impl Code {
         self.godot.asks.testing = self.ask(Question::Run(runner), Want::Tests);
     }
 
+    pub(in super::super) fn forget_script_tests(&mut self) {
+        self.godot.asks.testing = false;
+        self.godot.asks.waiting.retain(|_, want| !matches!(want, Want::Tests));
+    }
+
     pub(in super::super) fn testing_scripts(&self) -> bool {
         self.godot.asks.testing && self.engine_ready()
     }

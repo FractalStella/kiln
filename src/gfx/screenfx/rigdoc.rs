@@ -19,6 +19,19 @@ pub struct FxDoc {
 pub fn prefix(node: usize) -> String {
     format!("fx{node}.")
 }
+/// The layer a name made with `prefix` belongs to, and the rest of the name.
+pub fn split_prefix(name: &str) -> Option<(usize, &str)> {
+    let (node, rest) = name.strip_prefix("fx")?.split_once('.')?;
+    Some((node.parse().ok()?, rest))
+}
+
+/// Removes the keys of a layer's effects, which would otherwise drive whatever effects take their places.
+pub fn drop_keys(anims: &mut [Anim], node: usize) {
+    let prefix = prefix(node);
+    for a in anims {
+        a.params.retain(|k, _| !k.starts_with(&prefix));
+    }
+}
 
 pub fn resolve(stack: &FxStack, node: usize, anim: Option<&Anim>, t: f32) -> FxStack {
     match anim {

@@ -143,7 +143,7 @@ impl Rig2d {
                 }
             }};
         }
-        ui.label(egui::RichText::new("Liquid mode").strong().color(accent()));
+        ui.label(egui::RichText::new("Liquid mode").strong());
         ui.horizontal(|ui| {
             for m in [Mode::Pour, Mode::Jet] {
                 if crate::theme::kit::selectable_label(ui, lq.v2.mode == m, m.label())
