@@ -75,7 +75,7 @@ impl Paint {
                     _ => return false,
                 }
                 self.rules.assist_picked = Some((doc.id, doc.stack.list[k].uid, r));
-                self.status = "Drawing ruler picked: Delete takes it away".into();
+                self.note("Drawing ruler picked: Delete takes it away");
                 true
             }
             egui::Event::PointerMoved(pos) if self.rules.assist_drag.is_some() => {
@@ -163,7 +163,7 @@ impl Paint {
             return false;
         }
         rs.rulers.remove(r);
-        self.status = "Drawing ruler taken away".into();
+        self.note("Drawing ruler taken away");
         true
     }
     /// Adds a ruler of `kind` to the target ruler layer (a new one when there is none).

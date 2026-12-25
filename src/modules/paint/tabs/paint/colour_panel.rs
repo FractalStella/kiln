@@ -35,7 +35,7 @@ const RING_INSET: f32 = size::SELECTED_EDGE + BORDER_WIDTH;
 /// The wheel-shape button's mark: a little heavier than a border so the small shape reads.
 const SHAPE_MARK: f32 = 1.5;
 /// The second swatch swaps it with the brush colour, as X does.
-const SECOND_COLOUR_TIP: &str = "Second colour (right mouse). Click to swap it with the brush colour (X)";
+const SECOND_COLOUR_TIP: &str = "Second colour (right mouse). Click to swap it with the brush colour";
 
 /// The wheel's side: the dock's width, or what a dock `height` tall leaves above the rest, so a short dock never cuts it
 /// (PA-25); never under WHEEL_TIGHT.
@@ -159,7 +159,7 @@ impl Paint {
         ring(ui, front, size::SELECTED_EDGE, crate::theme::ACCENT);
         swatch(ui.painter(), front.shrink(RING_INSET), self.col.shown(0));
         first.on_hover_text("Brush colour (left mouse): the wheel edits it");
-        if second.on_hover_text(SECOND_COLOUR_TIP).clicked() {
+        if second.on_hover_text(actions::with_keys(SECOND_COLOUR_TIP, &actions::SWAP)).clicked() {
             self.swap_colors();
         }
     }

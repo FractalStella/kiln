@@ -176,7 +176,7 @@ impl Paint {
             let (title, body) = match (searching, view.category) {
                 (true, _) => ("No brush matches", "Try another word, or clear the search."),
                 (false, Category::Favourites) => ("No favourites yet", "Click the star on a brush to keep it here."),
-                (false, _) => ("No brushes here yet", "Save the current brush with the plus above."),
+                (false, _) => ("No brushes here yet", "Save the current brush with Save above."),
             };
             crate::theme::empty_state(ui, rect, title, body, &[]);
             return None;
