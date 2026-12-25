@@ -1,4 +1,4 @@
-use crate::ember::ide::{Sym, SymKind, Syms};
+use crate::gdscript::ide::{Sym, SymKind, Syms};
 
 #[derive(Clone, Debug, PartialEq)]
 struct Token {

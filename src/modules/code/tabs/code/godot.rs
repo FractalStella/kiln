@@ -1,4 +1,4 @@
-//! GDScript and Ember scripts of a Godot game: Kiln's own help with them, and the messages to and from the running engine in Forge
+//! The scripts of a Godot game: Kiln's own help with them, and the messages to and from the running engine in Forge
 //! (`modules::scripting`). Everything here still works, with less detail, when no engine runs.
 
 mod ask;
@@ -7,8 +7,8 @@ mod rename;
 mod show;
 
 use super::Code;
-use crate::ember::ide::Db;
-use crate::ember::{Diag, project, script_checks};
+use crate::gdscript::ide::Db;
+use crate::gdscript::{Diag, project, script_checks};
 use crate::modules::scripting::{self, EngineState, Paused, ToCode, ToForge};
 use crate::modules::{Level, mailbox, notify, request_tab};
 use crate::ui::code::reference::Reference;
@@ -17,7 +17,6 @@ use crate::ui::code::text::hash_of;
 use crate::ui::code::widget::Lang;
 use crate::ui::code::{drag, spelling};
 use eframe::egui;
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
@@ -42,8 +41,6 @@ pub struct Godot {
     sent_breakpoints: Option<(PathBuf, u64)>,
     /// The text being saved undoes a step of Forge.
     undoing: bool,
-    /// Which files Kiln wrote from Ember, read once until a file changes.
-    pub(super) generated: RefCell<HashMap<PathBuf, bool>>,
     sent_unsaved: u64,
     pub reference: Reference,
     pub rename: Option<rename::RenameAsk>,
@@ -116,8 +113,8 @@ impl Code {
         let Some(d) = self.docs.get_mut(self.cur) else { return };
         drag::undo_steps(ctx, d.id(), self.settings.undo_pause);
         let lang = d.lang();
-        let checked = self.settings.spell_check && matches!(lang, Lang::Gd | Lang::Kn | Lang::Ember | Lang::Cs);
-        d.spelling = if checked { spelling::spelling_marks(ctx, &d.text, lang.style(&d.text)) } else { vec![] };
+        let checked = self.settings.spell_check && matches!(lang, Lang::Gd | Lang::Ember | Lang::Cs);
+        d.spelling = if checked { spelling::spelling_marks(ctx, &d.text, lang.style()) } else { vec![] };
     }
 
     /// Runs every frame, also while another module is on screen.
@@ -220,7 +217,6 @@ impl Code {
     /// Reads the project's classes again before the next use.
     pub(super) fn classes_changed(&mut self) {
         self.godot.read_for = None;
-        self.godot.generated.get_mut().clear();
     }
 
     fn read_classes(&mut self) {
@@ -279,26 +275,17 @@ impl Code {
         script_checks::quick_check(self.root.as_deref(), path, text, &self.godot.db, &self.godot.classes)
     }
 
-    /// After a file is written: the GDScript of an Ember file, the classes, and the engine's copy.
+    /// After a file is written: the classes, and the engine's copy.
     pub(super) fn script_saved(&mut self, i: usize, before: String) {
         let (path, after) = (self.docs[i].path.clone(), self.docs[i].text.clone());
-        if let Some(d) = self.script_written(path, before, after) {
-            self.docs[i].diags = vec![d];
-        }
+        self.script_written(path, before, after);
     }
 
     /// What follows from a file written by Code, with or without a tab. The game is the file's own: it can be another one than the open folder.
-    pub(super) fn script_written(&mut self, file: PathBuf, before: String, after: String) -> Option<Diag> {
+    pub(super) fn script_written(&mut self, file: PathBuf, before: String, after: String) {
         let running = scripting::game_of(&file);
         if running.is_none() && self.game().is_none() {
-            return None;
-        }
-        let mut problem = None;
-        if file.extension().is_some_and(|e| e == "kn")
-            && let Err(d) = project::compile_to_disk(&file, &after)
-        {
-            self.say(format!("Saved {}, but line {} stops it from running: {}", edit::name_of(&file), d.line + 1, d.msg));
-            problem = Some(d);
+            return;
         }
         if project::is_script(&file) {
             self.classes_changed();
@@ -306,12 +293,6 @@ impl Code {
         if let Some(root) = running {
             scripting::tell_forge(&root, ToForge::Saved { file, before, after, undo: self.godot.undoing });
         }
-        problem
-    }
-
-    /// Written by Kiln from an Ember file: shown, never edited.
-    pub(super) fn is_generated(&self, path: &Path) -> bool {
-        self.root.is_some() && *self.godot.generated.borrow_mut().entry(path.to_path_buf()).or_insert_with(|| project::is_generated(path))
     }
 }
 

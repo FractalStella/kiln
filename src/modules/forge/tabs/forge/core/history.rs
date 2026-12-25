@@ -191,10 +191,7 @@ impl Engine {
 
     /// What follows a rename that is done on the disk: the paths in the game's files, the class of a C# file, the open scene.
     pub(super) fn after_rename(&mut self, project: &Path, from: &Path, to: &Path) {
-        let followed = refs::follow_move(project, from, to);
-        if let Some((old, new)) = &followed.generated {
-            self.follow_moved_path(project, old, new);
-        }
+        let changed = refs::follow_move(project, from, to);
         self.follow_moved_path(project, from, to);
         if to.extension().is_some_and(|e| e == "cs") {
             let old_class = from.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -210,8 +207,8 @@ impl Engine {
                 }
             }
         }
-        if followed.changed > 0 {
-            notify(Level::Success, crate::util::text::pl(format!("Updated {} file(s) that pointed at it", followed.changed)));
+        if changed > 0 {
+            notify(Level::Success, crate::util::text::pl(format!("Updated {} file(s) that pointed at it", changed)));
         }
         self.scan_files();
     }

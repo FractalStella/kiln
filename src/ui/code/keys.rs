@@ -1,5 +1,5 @@
 use super::text::{empty_pair, line_col, line_range, splice};
-use crate::ember::Style;
+use super::widget::Style;
 use eframe::egui::{
     self, Key, Modifiers,
     text::{CCursor, CCursorRange},
@@ -29,7 +29,7 @@ pub fn line_keys(ctx: &egui::Context, id: egui::Id, text: &mut String, cursor: &
     };
     let kc = |ctx: &egui::Context, m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
     let cmd = Modifiers::COMMAND;
-    let comment = if style == Style::Gd { "# " } else { "// " };
+    let comment = if style == Style::Indented { "# " } else { "// " };
     let (la, _) = line_col(text, a);
     let (lb, _) = line_col(text, b);
     let lb = if b > a && line_col(text, b).1 == 0 && lb > la { lb - 1 } else { lb };
@@ -93,7 +93,7 @@ pub fn line_keys(ctx: &egui::Context, id: egui::Id, text: &mut String, cursor: &
         return;
     }
     let spaces: String = " ".repeat(tab_size.max(1) as usize);
-    let unit: &str = if style == Style::Gd { "\t" } else { &spaces };
+    let unit: &str = if style == Style::Indented { "\t" } else { &spaces };
     if kc(ctx, Modifiers::SHIFT, Key::Tab) {
         let mut lines: Vec<String> = text.split('\n').map(String::from).collect();
         for l in la..=lb {
@@ -133,11 +133,11 @@ pub fn line_keys(ctx: &egui::Context, id: egui::Id, text: &mut String, cursor: &
         let before: String = line.chars().take(c).collect();
         let indent: String = line.chars().take_while(|ch| *ch == ' ' || *ch == '\t').collect();
         let trimmed = before.trim_end();
-        let opens = if style == Style::Gd { trimmed.ends_with(':') } else { trimmed.ends_with('{') };
+        let opens = if style == Style::Indented { trimmed.ends_with(':') } else { trimmed.ends_with('{') };
         let after: String = line.chars().skip(c).collect();
         let mut ins = format!("\n{indent}{}", if opens { unit } else { "" });
         let n_cursor = ins.chars().count();
-        if style == Style::Cs && opens && after.trim_start().starts_with('}') {
+        if style == Style::Braces && opens && after.trim_start().starts_with('}') {
             ins.push_str(&format!("\n{indent}"));
         }
         splice(text, a, b, &ins);

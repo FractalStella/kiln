@@ -1,8 +1,8 @@
-//! What the menus and keys do to a script: find its uses, rewrite it, stop in it, mark lines.
+//! What the menus and keys do to a script: find its uses, stop in it, mark lines.
 
 use super::super::{Code, Row};
-use crate::ember::project::{self, Found};
-use crate::ember::{self, Style};
+use crate::gdscript;
+use crate::gdscript::project::{self, Found};
 use crate::lang::debug::Breakpoint;
 use crate::modules::scripting::{NodeDrop, node_drop_text};
 use crate::modules::{Level, notify};
@@ -13,10 +13,6 @@ use std::path::Path;
 
 /// A line of a list of places: does it belong there, given the name?
 type Keep = fn(&str, &str) -> bool;
-
-fn class_hint(path: &Path) -> String {
-    ember::names::to_pascal(&path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default())
-}
 
 pub(super) fn name_of(path: &Path) -> String {
     path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
@@ -57,63 +53,9 @@ impl Code {
 
     pub(in super::super) fn script_format(&mut self) {
         let Some(d) = self.docs.get_mut(self.cur) else { return };
-        match ember::format(&d.text, project::style_of(&d.path, &d.text), &class_hint(&d.path)) {
+        match gdscript::format(&d.text) {
             Ok(text) => d.text = text,
             Err(e) => self.say(format!("This cannot be formatted: line {}: {}", e.line + 1, e.msg)),
-        }
-    }
-
-    /// The name of the other style this script can be rewritten in.
-    pub(super) fn other_style(&self) -> &'static str {
-        let Some(d) = self.current() else { return "" };
-        match (d.path.extension().is_some_and(|e| e == "kn"), project::style_of(&d.path, &d.text)) {
-            (true, Style::Cs) => "Rewrite as GDScript-like",
-            (true, _) => "Rewrite as C#-style",
-            _ => "Rewrite as Ember C#-style",
-        }
-    }
-
-    /// Rewrites an Ember file in its other style, or makes an Ember file from a GDScript one.
-    pub(super) fn rewrite_script(&mut self) {
-        let Some(d) = self.docs.get_mut(self.cur) else { return };
-        let path = d.path.clone();
-        match ember::convert(&d.text, project::style_of(&path, &d.text), &class_hint(&path)) {
-            Err(e) => self.say(format!("This cannot be rewritten: line {}: {}", e.line + 1, e.msg)),
-            Ok(text) if path.extension().is_some_and(|e| e == "kn") => d.text = text,
-            Ok(text) => match self.make_ember_file(&path, &text) {
-                Ok(message) => self.say(message),
-                Err(e) => self.say(format!("This cannot be rewritten: {e:#}")),
-            },
-        }
-    }
-
-    /// Replaces a GDScript file with an Ember one that Kiln writes the GDScript from. The original stays next to it as a .bak file.
-    fn make_ember_file(&mut self, original: &Path, text: &str) -> anyhow::Result<String> {
-        let ember_file = original.with_extension("kn");
-        let backup = original.with_file_name(format!("{}.bak", name_of(original)));
-        for file in [&ember_file, &backup] {
-            anyhow::ensure!(!file.exists(), "{} exists already", name_of(file));
-        }
-        self.save(self.cur)?;
-        crate::util::files::save_file(&ember_file, text)?;
-        std::fs::rename(original, &backup)?;
-        if let Err(e) = project::compile_to_disk(&ember_file, text) {
-            std::fs::rename(&backup, original)?;
-            std::fs::remove_file(&ember_file)?;
-            anyhow::bail!("line {}: {}", e.line + 1, e.msg);
-        }
-        self.close(self.cur);
-        self.open_file(&ember_file, None);
-        self.classes_changed();
-        self.refresh_tree();
-        let (made, was, kept) = (name_of(&ember_file), name_of(original), name_of(&backup));
-        Ok(format!("Made {made}. Kiln now writes {was} from it, and your original is kept as {kept}"))
-    }
-
-    pub(super) fn show_written_gdscript(&mut self) {
-        let Some(gd) = self.current().map(|d| project::runs_as(&d.path)) else { return };
-        if !self.open_file(&gd, None) {
-            self.say("Save the file first: its GDScript is written then");
         }
     }
 
@@ -165,11 +107,6 @@ impl Code {
             notify(Level::Warn, format!("Open a script in Code first, then drop {} again", node.name));
             return;
         };
-        if project::is_generated(&d.path) {
-            let source = name_of(&d.path.with_extension("kn"));
-            notify(Level::Warn, format!("Kiln writes this file from {source}: open that one and drop {} there", node.name));
-            return;
-        }
         let mut text = node_drop_text(node, &d.path, declare);
         let mut at = d.cursor.min(d.text.chars().count());
         if declare {

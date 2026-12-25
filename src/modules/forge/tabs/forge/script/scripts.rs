@@ -10,7 +10,7 @@ pub const LANGUAGES: [(u8, &str, &str); 2] = [
     (GDSCRIPT, "GDScript", "The engine's native scripting language."),
 ];
 
-// 1 and 2 were the languages of `.kn` files, and can still be the remembered one.
+// 1 and 2 are free: a language Kiln no longer has used them, and they can still be the remembered one.
 pub const GDSCRIPT: u8 = 0;
 pub const SHARP: u8 = 3;
 pub const EMBER: u8 = 4;
@@ -71,7 +71,6 @@ pub fn safe_stem(name: &str) -> String {
     let stem: String = name
         .trim()
         .trim_end_matches(".gd")
-        .trim_end_matches(".kn")
         .trim_end_matches(".ember")
         .chars()
         .map(|letter| if letter.is_alphanumeric() || letter == '_' { letter } else { '_' })
@@ -120,33 +119,6 @@ pub fn create_script(dir: &Path, name: &str, kind: u8, template: u8, base: &str)
     Ok(source)
 }
 
-fn write_runtime(source: &Path, text: &str) -> anyhow::Result<PathBuf> {
-    let style: crate::ember::Style = crate::ember::detect(text);
-    let (generated, _) = crate::ember::compile(text, style).map_err(|diag| anyhow::anyhow!("{diag:?}"))?;
-    let file: String = source.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-    let runtime: PathBuf = source.with_extension("gd");
-    crate::util::files::save_file(&runtime, format!("{}\n# kiln-generated-from: {file}\n", generated.trim_end()))?;
-    ensure_uid(&runtime);
-    Ok(runtime)
-}
-
-pub fn runtime_for(source: &Path) -> anyhow::Result<PathBuf> {
-    if source.extension().is_some_and(|extension| extension == "kn") {
-        let runtime: PathBuf = source.with_extension("gd");
-        if !runtime.exists() {
-            let text: String = std::fs::read_to_string(source)?;
-            return write_runtime(source, &text);
-        }
-        return Ok(runtime);
-    }
-    Ok(source.to_path_buf())
-}
-
-pub fn source_for(runtime: &Path) -> PathBuf {
-    let ember: PathBuf = runtime.with_extension("kn");
-    if runtime.extension().is_some_and(|extension| extension == "gd") && ember.exists() { ember } else { runtime.to_path_buf() }
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScriptEntry {
     pub path: PathBuf,
@@ -160,11 +132,11 @@ pub fn script_entries(files: &[(PathBuf, usize, bool)]) -> Vec<ScriptEntry> {
         .filter_map(|(path, _, _)| {
             let extension: &str = path.extension().and_then(|e| e.to_str())?;
             match extension {
-                "kn" | dot_ember::EXT => Some(ScriptEntry { path: path.clone(), ember: true }),
+                dot_ember::EXT => Some(ScriptEntry { path: path.clone(), ember: true }),
                 "cs" if !path.components().any(|part| part.as_os_str() == ".godot") => {
                     Some(ScriptEntry { path: path.clone(), ember: false })
                 }
-                "gd" if !path.with_extension("kn").exists() => Some(ScriptEntry { path: path.clone(), ember: false }),
+                "gd" => Some(ScriptEntry { path: path.clone(), ember: false }),
                 _ => None,
             }
         })
@@ -190,14 +162,14 @@ pub(super) fn script_variables(path: &Path, text: &str) -> Vec<(String, String, 
     found
         .members
         .iter()
-        .filter(|m| matches!(m.kind, crate::ember::ide::SymKind::Var))
+        .filter(|m| matches!(m.kind, crate::gdscript::ide::SymKind::Var))
         .map(|m| (m.name.clone(), m.ty.clone().filter(|t| !t.is_empty() && t != ":=").unwrap_or_else(|| "no declared type".into()), m.line))
         .collect()
 }
 
 pub fn language_label(path: &Path) -> &'static str {
     match path.extension().and_then(|extension| extension.to_str()) {
-        Some("kn" | dot_ember::EXT) => "Ember",
+        Some(dot_ember::EXT) => "Ember",
         Some("cs") => "C#",
         _ => "GDScript",
     }
@@ -388,8 +360,7 @@ impl Engine {
             });
             return;
         }
-        let runtime: PathBuf = project.join(item.rp.trim_start_matches("res://"));
-        let source: PathBuf = source_for(&runtime);
+        let source: PathBuf = project.join(item.rp.trim_start_matches("res://"));
         let file: String = source.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
         theme::row(ui, |ui| {
             ui.label(RichText::new(file).strong().color(theme::TEXT)).on_hover_text(item.rp.as_str());
@@ -495,10 +466,7 @@ impl Engine {
                         tint,
                     );
                     if resp.clicked() {
-                        match runtime_for(&entry.path) {
-                            Ok(runtime) => acts.push(Act::SetProp("script".into(), res_path(project, &runtime))),
-                            Err(error) => notify(Level::Error, format!("{error:#}")),
-                        }
+                        acts.push(Act::SetProp("script".into(), res_path(project, &entry.path)));
                         ui.close();
                     }
                 }

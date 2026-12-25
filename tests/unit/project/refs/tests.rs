@@ -20,7 +20,7 @@ fn a_folder_that_moves_leaves_its_namesakes_alone() {
     )
     .unwrap();
     std::fs::rename(dir.join("player"), dir.join("hero")).unwrap();
-    assert_eq!(follow_move(&dir, &dir.join("player"), &dir.join("hero")).changed, 1);
+    assert_eq!(follow_move(&dir, &dir.join("player"), &dir.join("hero")), 1);
     assert_eq!(
         std::fs::read_to_string(dir.join("a.tscn")).unwrap(),
         "\"res://hero/arm.png\"\n\"res://player.gd\"\n\"res://player.tscn\"\n\"res://player 2/arm.png\"\n\"res://hero\"\n"
@@ -89,23 +89,6 @@ fn renaming_a_method_in_one_script_updates_only_its_own_connections() {
 }
 
 #[test]
-fn a_moved_ember_script_takes_its_gdscript_ids_and_references_along() {
-    let dir = std::env::temp_dir().join(format!("kiln-follow-move-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("hero.kn"), "").unwrap();
-    std::fs::write(dir.join("door.gd"), "extends Node\n# kiln-generated-from: door.kn\n").unwrap();
-    std::fs::write(dir.join("door.gd.uid"), "uid://a").unwrap();
-    std::fs::write(dir.join("level.tscn"), "path=\"res://door.gd\"\n").unwrap();
-    let done = follow_move(&dir, &dir.join("door.kn"), &dir.join("hero.kn"));
-    assert_eq!(done, Followed { changed: 1, generated: Some((dir.join("door.gd"), dir.join("hero.gd"))) });
-    assert!(std::fs::read_to_string(dir.join("hero.gd")).unwrap().ends_with("from: hero.kn\n"));
-    assert!(dir.join("hero.gd.uid").is_file());
-    assert_eq!(std::fs::read_to_string(dir.join("level.tscn")).unwrap(), "path=\"res://hero.gd\"\n");
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
 fn a_file_renamed_twice_in_a_row_is_followed_in_that_order() {
     let dir = std::env::temp_dir().join(format!("kiln-follow-later-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -114,7 +97,7 @@ fn a_file_renamed_twice_in_a_row_is_followed_in_that_order() {
     std::fs::write(dir.join("level.tscn"), "path=\"res://a.gd\"\n").unwrap();
     for (from, to) in [("a.gd", "b.gd"), ("b.gd", "c.gd")] {
         std::fs::rename(dir.join(from), dir.join(to)).unwrap();
-        assert_eq!(follow_move_later(&dir, &dir.join(from), &dir.join(to)), None);
+        follow_move_later(&dir, &dir.join(from), &dir.join(to));
     }
     crate::auto_export::wait();
     assert_eq!(std::fs::read_to_string(dir.join("level.tscn")).unwrap(), "path=\"res://c.gd\"\n");

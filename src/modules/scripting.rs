@@ -2,7 +2,7 @@
 //! `modules::mailbox`, and read the two small shared states at the bottom (what the engine is doing, which scripts have unsaved text).
 
 use super::mailbox;
-pub use crate::ember::engine_answers::Point;
+pub use crate::gdscript::engine_answers::Point;
 use crate::lang::debug::Breakpoint;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -35,7 +35,7 @@ pub enum ToCode {
     },
     FindInFiles,
     /// Open the class reference, at a page when there is one.
-    Reference(Option<crate::ember::docs::Target>),
+    Reference(Option<crate::gdscript::docs::Target>),
     /// The game stopped at a line, or runs again.
     Paused {
         root: PathBuf,

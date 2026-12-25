@@ -257,7 +257,7 @@ pub(super) fn command_kit(command: &str) -> Option<&'static str> {
     }
 }
 
-pub(super) fn command_docs() -> Vec<crate::ember::docs::Entry> {
+pub(super) fn command_docs() -> Vec<crate::gdscript::docs::Entry> {
     CMDS.iter()
         .map(|(id, label, fields)| {
             let kind = |k: K| match k {
@@ -281,7 +281,7 @@ pub(super) fn command_docs() -> Vec<crate::ember::docs::Entry> {
                     body.push_str(&format!("- `{}` ({}): {}\n", f.key, kind(f.kind), f.label));
                 }
             }
-            crate::ember::docs::Entry {
+            crate::gdscript::docs::Entry {
                 id: format!("cmd:{id}"),
                 group: "Event commands".into(),
                 title: id.to_string(),
@@ -296,7 +296,7 @@ pub(super) fn command_docs() -> Vec<crate::ember::docs::Entry> {
 
 pub(super) fn unused_kits(project: &Path) -> Vec<&'static str> {
     let installed: Vec<String> = installed_kits(project);
-    let files: Vec<PathBuf> = crate::util::files::source_files(project, &["gd", "kn", "ember", "cs", "json", "tscn", "inkjson"]);
+    let files: Vec<PathBuf> = crate::util::files::source_files(project, &["gd", "ember", "cs", "json", "tscn", "inkjson"]);
     let mut texts: Vec<(bool, String)> = vec![];
     for file in files.iter().filter(|f| {
         !f.starts_with(project.join("addons"))
@@ -1793,7 +1793,7 @@ impl Engine {
                     super::desk_export::ui(ui, &mut self.xf.desk, &proj, ctx);
                     if self.xf.desk.start_asked && self.code_saved(ctx) {
                         self.xf.desk.start_asked = false;
-                        if !self.compile_all() {
+                        if !self.build_ember() {
                             self.fix_errors_first();
                         } else if self.host.as_ref().is_some_and(|h| h.is_ready())
                             && self.scene.as_ref().is_some_and(|s| s.dirty && s.path.starts_with("res://"))
@@ -2168,7 +2168,7 @@ impl Engine {
                     hs.fire_next = fire_idx.or(hs.fire_next);
                     let fire_idx = if hs.fire_next.is_some() && self.code_saved(ctx) { hs.fire_next.take() } else { None };
                     let fire_idx = fire_idx.filter(|i| *i < hs.fire.len());
-                    let fire_idx = if fire_idx.is_some() && !self.compile_all() {
+                    let fire_idx = if fire_idx.is_some() && !self.build_ember() {
                         self.fix_errors_first();
                         None
                     } else {

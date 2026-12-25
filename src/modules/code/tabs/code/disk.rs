@@ -63,11 +63,6 @@ impl Code {
 
     /// Why the file cannot be edited in its tab, to stand after "Read only: " or "Nothing was renamed: ".
     pub(super) fn locked_because(&self, path: &Path) -> Option<String> {
-        if self.is_generated(path) {
-            let ember = path.with_extension("kn");
-            let name = ember.file_name().unwrap_or_default().to_string_lossy();
-            return Some(format!("Kiln writes this file from {name}"));
-        }
         self.forms.get(path).filter(|f| f.lossy).map(|_| NOT_UTF8.to_string())
     }
     pub(super) fn read_only(&self, path: &Path) -> bool {
@@ -92,7 +87,7 @@ impl Code {
     pub(super) fn save_as_typed(&mut self, i: usize, by_itself: bool) -> anyhow::Result<()> {
         let Some(path) = self.docs.get(i).map(|d| d.path.clone()) else { return Ok(()) };
         // A picture or an archive has a tab with no text: writing it would empty the file.
-        if preview::kind_of(&path).is_some() || (self.root.is_some() && crate::ember::project::is_generated(&path)) {
+        if preview::kind_of(&path).is_some() {
             return Ok(());
         }
         let form = self.forms.get(&path).copied().unwrap_or_default();
@@ -278,10 +273,8 @@ impl Code {
             // Forge has the game open, so it changes the scenes, and undoes it too. It asks for unsaved texts by path.
             self.tell_unsaved();
             scripting::tell_forge(&root, ToForge::Moved { from: from.to_path_buf(), to: Some(to.to_path_buf()) });
-        } else if let Some(root) = crate::lint_worker::project_root(to)
-            && let Some((old, new)) = refs::follow_move_later(&root, from, to)
-        {
-            self.file_moved(&old, Some(&new));
+        } else if let Some(root) = crate::lint_worker::project_root(to) {
+            refs::follow_move_later(&root, from, to);
         }
         self.classes_changed();
     }

@@ -85,7 +85,7 @@ fn files(dir: &Path, out: &mut Vec<PathBuf>) {
     crate::util::files::files_into(
         dir,
         &|n| crate::util::files::not_source(n) || n == "addons",
-        &|p| crate::util::files::has_ext(p, &["gd", "tscn", "tres", "kn", "ember"]),
+        &|p| crate::util::files::has_ext(p, &["gd", "tscn", "tres", "ember"]),
         out,
     )
 }
@@ -126,7 +126,7 @@ pub fn strings(project: &Path) -> Vec<String> {
     for path in paths {
         let Ok(source) = std::fs::read_to_string(&path) else { continue };
         let found = match path.extension().and_then(|e| e.to_str()) {
-            Some("gd" | "kn" | "ember") => script_strings(&source),
+            Some("gd" | "ember") => script_strings(&source),
             _ => scene_strings(&source),
         };
         out.extend(found.into_iter().map(|f| f.0));
@@ -141,7 +141,7 @@ pub fn plural_pairs(project: &Path) -> Vec<(String, String)> {
     let mut paths: Vec<PathBuf> = Vec::new();
     files(project, &mut paths);
     let mut out = vec![];
-    for path in paths.iter().filter(|p| matches!(p.extension().and_then(|e| e.to_str()), Some("gd" | "kn" | "ember"))) {
+    for path in paths.iter().filter(|p| matches!(p.extension().and_then(|e| e.to_str()), Some("gd" | "ember"))) {
         let Ok(source) = std::fs::read_to_string(path) else { continue };
         let mut rest = source.as_str();
         while let Some(at) = rest.find("tn(") {
@@ -166,7 +166,7 @@ pub fn generate(project: &Path) -> (String, usize) {
     for path in paths {
         let Ok(source) = std::fs::read_to_string(&path) else { continue };
         let found: Vec<(String, usize)> = match path.extension().and_then(|e| e.to_str()) {
-            Some("gd" | "kn" | "ember") => script_strings(&source),
+            Some("gd" | "ember") => script_strings(&source),
             _ => scene_strings(&source),
         };
         let relative: String = path.strip_prefix(project).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();

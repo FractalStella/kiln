@@ -108,7 +108,6 @@ const FORGE_WORDS: &[(&str, &str)] = &[
     ("Make local", "Unlink from the original"),
     ("Save branch", "Save as its own scene"),
     ("Save everything", "Save all"),
-    ("C#-like", "C#-style"),
     ("Version control", "Changes"),
     ("Audio mixer", "Audio"),
     ("Library drawer", "Assets drawer"),

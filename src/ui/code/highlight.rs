@@ -1,4 +1,5 @@
-use crate::ember::{Style, ide};
+use super::widget::Style;
+use crate::gdscript::ide;
 use crate::ui::theme;
 use eframe::egui::{
     self, Color32, FontId, Stroke, pos2,
@@ -28,6 +29,12 @@ const HIGH_CONTRAST_CODE: [Color32; 7] = [
     Color32::from_rgb(170, 160, 150),
     Color32::from_rgb(255, 255, 255),
     Color32::from_rgb(230, 140, 255),
+];
+/// The words coloured in a language with braces that has no word list of its own.
+const BRACE_KEYWORDS: &[&str] = &[
+    "if", "else", "for", "foreach", "while", "switch", "case", "default", "break", "continue", "return", "class", "new", "is", "in", "as",
+    "this", "base", "signal", "static", "const", "enum", "var", "await", "public", "private", "override", "void", "int", "float", "bool",
+    "string", "true", "false", "null", "using",
 ];
 pub static CODE_THEME: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 pub fn highlight_as(text: &str, style: Style, plain: bool, font: FontId, real_cs: bool) -> LayoutJob {
@@ -129,12 +136,12 @@ pub fn highlight_as(text: &str, style: Style, plain: bool, font: FontId, real_cs
         "with",
         "yield",
     ];
-    let kw: &[&str] = if style == Style::Gd {
+    let kw: &[&str] = if style == Style::Indented {
         ide::KEYWORDS_GD
     } else if real_cs {
         REAL_CS
     } else {
-        ide::KEYWORDS_CS
+        BRACE_KEYWORDS
     };
     let [col_kw, col_ty, col_str, col_num, col_cm, col_fn, col_an] =
         CODE_COLOURS[(CODE_THEME.load(std::sync::atomic::Ordering::Relaxed) as usize).min(CODE_COLOURS.len() - 1)];
@@ -144,12 +151,12 @@ pub fn highlight_as(text: &str, style: Style, plain: bool, font: FontId, real_cs
     while i < n {
         let c = cs[i];
         let s0 = i;
-        if !plain && ((style == Style::Gd && c == '#') || (style == Style::Cs && c == '/' && i + 1 < n && cs[i + 1] == '/')) {
+        if !plain && ((style == Style::Indented && c == '#') || (style == Style::Braces && c == '/' && i + 1 < n && cs[i + 1] == '/')) {
             while i < n && cs[i] != '\n' {
                 i += 1;
             }
             push(&cs[s0..i].iter().collect::<String>(), col_cm);
-        } else if !plain && style == Style::Cs && c == '/' && i + 1 < n && cs[i + 1] == '*' {
+        } else if !plain && style == Style::Braces && c == '/' && i + 1 < n && cs[i + 1] == '*' {
             i += 2;
             while i + 1 < n && !(cs[i] == '*' && cs[i + 1] == '/') {
                 i += 1;
@@ -192,7 +199,7 @@ pub fn highlight_as(text: &str, style: Style, plain: bool, font: FontId, real_cs
                 &w,
                 if kw.contains(&w.as_str()) {
                     col_kw
-                } else if crate::ember::names::is_type(&w) {
+                } else if crate::gdscript::names::is_type(&w) {
                     col_ty
                 } else if call {
                     col_fn

@@ -1,6 +1,6 @@
 use super::super::engine_lint::{EngineLintMode, LintTarget};
 use super::*;
-use crate::ember::engine_answers as answers;
+use crate::gdscript::engine_answers as answers;
 use crate::modules::mailbox;
 use crate::modules::scripting::Question;
 
@@ -49,7 +49,7 @@ fn complete_at(h: &mut H, root: &Path, path: &Path, text: &str, typed: usize) ->
     let cursor: usize = text.chars().count();
     let point = answers::caret_point(root, path, text, cursor).expect("a script");
     let reply = ask(h, Question::Complete(point));
-    answers::offered(&reply["result"]["items"], path, text, (cursor - typed, cursor), &[]).into_iter().map(|item| item.label).collect()
+    answers::offered(&reply["result"]["items"], text, (cursor - typed, cursor), &[]).into_iter().map(|item| item.label).collect()
 }
 
 #[test]
@@ -126,7 +126,7 @@ fn e2e_hover_and_definition_come_from_godot() {
         ask(&mut h, Question::Lookup(point, symbol))["result"].clone()
     };
     let method = look_up(text.find("add_child").unwrap() + 2);
-    let hover: String = crate::ember::engine_diag::lookup_summary(&method).unwrap_or_default();
+    let hover: String = crate::gdscript::engine_diag::lookup_summary(&method).unwrap_or_default();
     assert!(hover.starts_with("method Node.add_child()"), "{hover}");
     let variable = look_up(text.find("speed)").unwrap() + 1);
     assert!(matches!(answers::found(&variable), Some(answers::Found::Place(_, 1))), "{variable}");
@@ -202,30 +202,11 @@ fn e2e_the_quick_check_takes_over_when_the_engine_cannot_answer() {
     std::fs::write(&path, UNUSED_SCRIPT).unwrap();
     check_script(&mut h);
     until(&mut h, 60, "the engine's answer", |h| has_engine_warning(h, &path));
-    let target = LintTarget { path: path.clone(), text: UNUSED_SCRIPT.to_string(), own_res: "res://fallback.gd".into(), map: None };
+    let target = LintTarget { path: path.clone(), text: UNUSED_SCRIPT.to_string(), own_res: "res://fallback.gd".into() };
     h.state_mut().eng.handle(Rk::Lint(target), json!({"ok": false, "err": "unknown call lint"}));
     assert_eq!(h.state().eng.xf.x.lint.mode, EngineLintMode::Missing);
     assert_eq!(h.state().eng.lint_status().0, "Quick check");
     until(&mut h, 30, "the quick check's answer", |h| diags_of(h, &path).iter().any(|diagnostic| diagnostic.code.is_some()));
-}
-
-#[test]
-#[ignore = "needs the patched engine: set KILN_GODOT"]
-fn e2e_ember_files_are_checked_by_the_engine_and_marked_on_the_right_line() {
-    if !need_engine() {
-        return;
-    }
-    let mut h = app();
-    let proj = new_game(&mut h, "2D project", "EmberEngine");
-    let path: PathBuf = proj.join("hero.kn");
-    std::fs::write(&path, "public partial class Hero : Node2D {\n    public void Run() {\n        var unused = 1;\n    }\n}\n").unwrap();
-    check_script(&mut h);
-    until(&mut h, 60, "the engine's answer for the Ember file", |h| {
-        diags_of(h, &path).iter().any(|diagnostic| diagnostic.msg.contains("(UNUSED_VARIABLE)"))
-    });
-    let mark: Diag = diags_of(&h, &path).into_iter().find(|diagnostic| diagnostic.msg.contains("(UNUSED_VARIABLE)")).unwrap();
-    assert_eq!(mark.line, 2, "{mark:?}");
-    assert_eq!((mark.col, mark.end), (12, 18), "{mark:?}");
 }
 
 #[test]
@@ -283,7 +264,7 @@ fn e2e_built_in_movement_properties_are_not_reported_as_missing() {
     let found = diags_of(&h, &path);
     assert!(found.iter().all(|d| d.msg.contains("UNUSED_")), "{:?}", found.iter().map(|d| &d.msg).collect::<Vec<_>>());
     let source = std::fs::read_to_string(&path).unwrap();
-    let local = crate::ember::lint::lint(&source, crate::ember::ast::Style::Gd, &crate::ember::ide::Db::new(), &[]);
+    let local = crate::gdscript::lint::lint(&source, &crate::gdscript::ide::Db::new(), &[]);
     assert!(local.iter().all(|d| !d.msg.contains("velocity") && !d.msg.contains("global_position") && !d.msg.contains("transform")));
 }
 

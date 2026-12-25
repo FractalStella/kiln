@@ -3,7 +3,7 @@
 use super::addons::CustomType;
 use super::kinds::{self, Glyph, Group, Kind};
 use super::*;
-use crate::ember::docs;
+use crate::gdscript::docs;
 use crate::theme::{kit, look, size, text};
 use crate::ui::dialog::{Answer, Buttons, Dialog};
 use crate::ui::tree_list::{Part, Row};

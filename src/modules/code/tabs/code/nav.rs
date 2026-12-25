@@ -1,5 +1,5 @@
 use super::Code;
-use crate::ember::ide::Syms;
+use crate::gdscript::ide::Syms;
 use crate::modules::Tab;
 use crate::ui::code::external;
 use crate::ui::code::text::{hash_of, line_col};
@@ -372,7 +372,7 @@ impl Code {
     pub(super) fn symbols(&self) -> Option<Arc<Syms>> {
         let d = self.current()?;
         let lang = d.lang();
-        if !matches!(lang, Lang::Cs | Lang::Gd | Lang::Kn | Lang::Ember) {
+        if !matches!(lang, Lang::Cs | Lang::Gd | Lang::Ember) {
             return None;
         }
         let key = (d.path.clone(), hash_of(&d.text));

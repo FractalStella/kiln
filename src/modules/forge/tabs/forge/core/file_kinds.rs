@@ -60,7 +60,7 @@ pub fn tint(path: &Path) -> Color32 {
 }
 
 pub fn head(ctx: &egui::Context, path: &Path, lines: usize) -> Option<String> {
-    if !(is_text(path) || matches!(ext(path).as_str(), "gd" | "kn" | "ember" | "cs" | "gdshader" | "gdshaderinc" | "ink" | "csv")) {
+    if !(is_text(path) || matches!(ext(path).as_str(), "gd" | "ember" | "cs" | "gdshader" | "gdshaderinc" | "ink" | "csv")) {
         return None;
     }
     let id = egui::Id::unique(("file_head", path));

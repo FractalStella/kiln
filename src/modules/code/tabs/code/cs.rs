@@ -1,6 +1,6 @@
 use super::{Code, Row};
 use crate::csharp::server::Suggestion;
-use crate::ember::docs::Target;
+use crate::gdscript::docs::Target;
 use crate::lang::ide::{Change, Cur, Host, Ide, Level, Place};
 use crate::ui::code::text::{completed, splice};
 use crate::ui::code::widget::Lang;
@@ -50,7 +50,7 @@ impl Host for Code {
         }
     }
 
-    fn set_diags(&mut self, file: &Path, diags: Vec<crate::ember::Diag>) {
+    fn set_diags(&mut self, file: &Path, diags: Vec<crate::gdscript::Diag>) {
         if let Some(d) = self.docs.iter_mut().find(|d| d.path == file) {
             d.diags = diags;
         }

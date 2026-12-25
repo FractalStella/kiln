@@ -1,10 +1,10 @@
 //! The reference browser: the Ember guide, Kiln plugins and Godot's classes. Code shows it as a page, Forge as a window.
 
-use crate::ember::docs::{self, Block, Docs, Kind, Origin, Span, Target};
+use crate::gdscript::docs::{self, Block, Docs, Kind, Origin, Span, Target};
 use crate::ui::theme;
 use eframe::egui::{self, Color32, RichText};
 
-const GROUPS: &[&str] = &["Guide", "Language", "Annotations", "Types", "C# style", "Event commands"];
+const GROUPS: &[&str] = &["Guide", "Language", "Annotations", "Types", "Event commands"];
 
 #[derive(Default)]
 pub struct Reference {
@@ -432,14 +432,8 @@ fn home(ui: &mut egui::Ui, d: &Docs, nav: &mut Option<Target>) {
         RichText::new("Shift+F1 on a word in the code editor opens its page.").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY),
     );
     ui.add_space(10.0);
-    let icons: [(&str, &str); 6] = [
-        ("Guide", "book"),
-        ("Language", "text"),
-        ("Annotations", "plug"),
-        ("Types", "cube"),
-        ("C# style", "frame"),
-        ("Event commands", "play"),
-    ];
+    let icons: [(&str, &str); 5] =
+        [("Guide", "book"), ("Language", "text"), ("Annotations", "plug"), ("Types", "cube"), ("Event commands", "play")];
     for (g, ic) in icons {
         let list: Vec<&docs::Entry> = d.entries.iter().filter(|e| e.group == g).collect();
         if list.is_empty() {

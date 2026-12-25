@@ -12,20 +12,8 @@ fn breakpoints_become_engine_places_of_this_project_only() {
         (root.join("notes.txt"), vec![point(1, "")]),
         (PathBuf::from("/other/b.gd"), vec![point(2, "")]),
     ]);
-    let places = places_of(root, &all, |_| Some("extends Node\n".into()), None);
+    let places = places_of(root, &all, None);
     assert_eq!(places, Places::from([(("res://a.gd".into(), 1), String::new()), (("res://a.gd".into(), 5), "hp < 3".into())]));
-}
-
-#[test]
-fn an_ember_breakpoint_lands_on_the_line_kiln_wrote() {
-    let root = Path::new("/game");
-    let text = "extends Node\n\nfunc _ready():\n\tprint(1)\n";
-    let all = HashMap::from([(root.join("a.kn"), vec![point(3, "")])]);
-    let places = places_of(root, &all, |_| Some(text.into()), None);
-    let ((res, line), _) = places.iter().next().unwrap();
-    assert_eq!(res, "res://a.gd");
-    let (made, _) = ember::compile(text, ember::detect(text)).unwrap();
-    assert!(made.lines().nth(*line as usize - 1).unwrap().contains("print(1)"), "{made}");
 }
 
 #[test]

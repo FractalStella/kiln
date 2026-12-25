@@ -1,12 +1,4 @@
 #[test]
-fn common_csharp_methods_work_in_ember() {
-    let source = "public partial class A : Node\n{\n    public override void _Ready()\n    {\n        var n = 5;\n        var items = new Array();\n        Console.WriteLine(n.ToString());\n        if (items.Contains(n))\n        {\n            Console.WriteLine(\"hi\".ToUpper());\n        }\n    }\n}\n";
-    let out = crate::ember::compile(source, crate::ember::Style::Cs).unwrap().0;
-    assert!(out.contains("print(str(n))"), "{out}");
-    assert!(out.contains("n in items"), "{out}");
-    assert!(out.contains(".to_upper()"), "{out}");
-}
-#[test]
 fn todo_comments_are_found() {
     use crate::overview::todo_in;
     assert_eq!(todo_in("\t# TODO: fix jump", true), Some(("fix jump".into(), String::new())));

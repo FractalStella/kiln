@@ -1,5 +1,4 @@
-use crate::ember::{
-    Style,
+use crate::gdscript::{
     ide::{self, LintOptions, lint_with},
     warnings::{Code, Level, Levels},
 };
@@ -8,7 +7,7 @@ const CLASS_TABLE: &str = include_str!("../data/fx_script_classes.json");
 
 // The class table holds real Godot 4.8 member lists (stock 4.8, dumped with the command below), for linting the GDScript Kiln writes into games. Regenerate tests/data/fx_script_classes.json after a Godot upgrade or when the script names new classes: FX_SCRIPT=<kiln_fx.gd> FX_OUT=tests/data/fx_script_classes.json kiln-godot --headless --path <empty project> -s tools/dump_class_members.gd
 fn class_db() -> ide::Db {
-    crate::ember::class_table::db_from_json(CLASS_TABLE)
+    crate::gdscript::class_table::db_from_json(CLASS_TABLE)
 }
 
 #[test]
@@ -24,7 +23,7 @@ fn the_class_table_knows_where_members_live() {
 
 fn unsafe_access_findings(source: &str) -> Vec<String> {
     let options: LintOptions = LintOptions { levels: Levels::all(Level::Warn), resource_path: None, style_hints: false };
-    lint_with(source, Style::Gd, &class_db(), &[], &options)
+    lint_with(source, &class_db(), &[], &options)
         .into_iter()
         .filter(|diagnostic| matches!(diagnostic.code, Some(Code::UnsafePropertyAccess | Code::UnsafeMethodAccess)))
         .map(|diagnostic| format!("{}: {}", diagnostic.line, diagnostic.msg))
@@ -38,7 +37,7 @@ fn unsafe_access_is_hidden_by_default_and_shown_when_enabled() {
     assert_eq!(enabled.len(), 2, "{enabled:?}");
     assert!(enabled[0].contains("The property \"layers\" is not present on the inferred type \"Node\""), "{enabled:?}");
     assert!(enabled[1].contains("The method \"get_instance()\" is not present on the inferred type \"Node\""), "{enabled:?}");
-    assert!(ide::lint(source, Style::Gd, &class_db(), &[]).iter().all(|diagnostic| diagnostic.code.is_none()));
+    assert!(ide::lint(source, &class_db(), &[]).iter().all(|diagnostic| diagnostic.code.is_none()));
 }
 
 #[test]

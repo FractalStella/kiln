@@ -1343,7 +1343,7 @@ impl Engine {
         let ql = q.to_lowercase();
         let files = crate::util::files::source_files(
             &root,
-            &["gd", "kn", "ember", "cs", "tscn", "tres", "gdshader", "cfg", "kgame", "json", "md", "txt"],
+            &["gd", "ember", "cs", "tscn", "tres", "gdshader", "cfg", "kgame", "json", "md", "txt"],
         );
         let mut out = vec![];
         for p in files {

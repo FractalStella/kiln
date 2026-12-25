@@ -1,12 +1,10 @@
 //! What Code draws around a script: the paused game, the call hint, the shader picture, and its menu.
 
 use super::super::Code;
-use crate::ember::Style;
-use crate::ember::project;
 use crate::lang::ide::popups;
 use crate::modules::request_tab;
 use crate::modules::scripting::{Step, ToForge};
-use crate::ui::code::widget::{CodeDoc, Lang, Surround};
+use crate::ui::code::widget::{CodeDoc, Surround};
 use crate::ui::theme;
 use eframe::egui::{self, Key, Modifiers, RichText};
 use std::path::Path;
@@ -227,28 +225,18 @@ impl Code {
     /// The Script menu: what only the scripts of a game have.
     pub(in super::super) fn script_submenu(&mut self, ui: &mut egui::Ui) {
         let Some(d) = self.current() else { return };
-        let ember = d.lang() == Lang::Kn;
-        let gd_style = project::style_of(&d.path, &d.text) == Style::Gd;
         let editor_script = d.text.lines().any(|l| l.trim() == "extends EditorScript");
         let selection = self.selection(ui.ctx());
         let selected = selection.is_some();
         let (from, to) = selection.unwrap_or_default();
-        if crate::ui::menu::item(ui, "", self.other_style()).clicked() {
-            self.rewrite_script();
-            ui.close();
-        }
-        if ember && crate::ui::menu::item(ui, "", "See the GDScript made from it").clicked() {
-            self.show_written_gdscript();
-            ui.close();
-        }
-        ui.separator();
         let sum = crate::ui::menu::item_if(ui, selected, "", "Work out the selection");
-        if sum.on_hover_text("Replaces a sum such as 60 * 60 * 24 with its result").clicked() {
+        let sum = sum.on_hover_text("Replaces a sum such as 60 * 60 * 24 with its result");
+        if sum.on_disabled_hover_text("Select a sum such as 60 * 60 * 24").clicked() {
             self.ask_evaluate(from, to);
             ui.close();
         }
-        let extract = crate::ui::menu::item_if(ui, selected && gd_style, "plus", "Make a function from the selection");
-        if extract.on_disabled_hover_text("Select whole lines inside a function of a GDScript-style script").clicked() {
+        let extract = crate::ui::menu::item_if(ui, selected, "plus", "Make a function from the selection");
+        if extract.on_disabled_hover_text("Select whole lines inside a function").clicked() {
             self.extract_selection(from, to);
             ui.close();
         }

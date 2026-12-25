@@ -1,6 +1,6 @@
 # Kiln Kit (R5): game systems for the Engine
 - Source: godot/addons/kiln_<id>/ (one package per folder, with kiln_plugin.json; plain GDScript), src/modules/engine/core/hub.rs (the project and content pages), tests: tools/kit_test.sh + tests/kit_fixture (runs the 362 `ok` checks of tests/kit_fixture/tests/runner.gd inside the real engine, no window).
-- See [[Modules/Engine]] · [[Ember]]
+- See [[Modules/Engine]] · [[GDScript]]
 
 ## What gets installed (Forge > Project > Packages)
 Each package goes to `res://addons/kiln_<id>/`, autoloads (from its kiln_plugin.json) are written into game.kgame (restart the engine afterwards). Projects stay normal Godot projects.

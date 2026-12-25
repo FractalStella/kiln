@@ -22,7 +22,7 @@ impl Engine {
         let just_imported = std::mem::take(&mut self.just_imported);
         let t_play = Instant::now();
         let trace = std::env::var("KILN_TRACE_PLAY").is_ok();
-        if !self.compile_all() {
+        if !self.build_ember() {
             self.fix_errors_first();
             return;
         }

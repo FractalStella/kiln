@@ -751,7 +751,7 @@ impl Engine {
                     .unwrap_or_default()
             }
             Rk::ClassInfo(c) => {
-                if let Some(info) = crate::ember::project::class_info(&v) {
+                if let Some(info) = crate::gdscript::project::class_info(&v) {
                     self.db.info.insert(c, info);
                 }
             }

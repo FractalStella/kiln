@@ -1,7 +1,7 @@
 use super::highlight::{CODE_THEME, highlight_as};
 use super::text::{char_idx, line_col};
 use super::view::{self, Gutter};
-use crate::ember::{Diag, Style};
+use crate::gdscript::Diag;
 use crate::lang::dot_ember;
 use crate::ui::tip::Tip;
 use eframe::egui::{
@@ -12,11 +12,17 @@ use eframe::egui::{
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+/// How a language is written: comments with `#` and blocks by indentation, or comments with `//` and blocks in braces.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Style {
+    Indented,
+    Braces,
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Lang {
     Plain,
     Gd,
-    Kn,
     Ember,
     Cs,
     CLike,
@@ -25,7 +31,7 @@ pub enum Lang {
 
 pub fn lang_of(path: &Path) -> Lang {
     if super::syntax::syntax_for(path).is_some()
-        && !matches!(path.extension().and_then(|e| e.to_str()).unwrap_or(""), "cs" | "csx" | "gd" | "kn" | dot_ember::EXT)
+        && !matches!(path.extension().and_then(|e| e.to_str()).unwrap_or(""), "cs" | "csx" | "gd" | dot_ember::EXT)
     {
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
         return match ext.as_str() {
@@ -36,7 +42,6 @@ pub fn lang_of(path: &Path) -> Lang {
     }
     match path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
         "gd" => Lang::Gd,
-        "kn" => Lang::Kn,
         dot_ember::EXT => Lang::Ember,
         "cs" | "csx" => Lang::Cs,
         "rs" | "c" | "h" | "cpp" | "hpp" | "cc" | "cxx" | "hh" | "java" | "js" | "mjs" | "jsx" | "ts" | "tsx" | "go" | "gdshader"
@@ -47,11 +52,10 @@ pub fn lang_of(path: &Path) -> Lang {
 }
 
 impl Lang {
-    pub fn style(self, text: &str) -> Style {
+    pub fn style(self) -> Style {
         match self {
-            Lang::Gd | Lang::Plain | Lang::Script => Style::Gd,
-            Lang::Kn => crate::ember::detect(text),
-            Lang::Cs | Lang::CLike | Lang::Ember => Style::Cs,
+            Lang::Gd | Lang::Plain | Lang::Script => Style::Indented,
+            Lang::Cs | Lang::CLike | Lang::Ember => Style::Braces,
         }
     }
     pub fn is_code(self) -> bool {
@@ -292,7 +296,7 @@ pub fn code_view(
     let ctx = ui.ctx().clone();
     let lang = doc.lang();
     let code = lang.is_code();
-    let style = lang.style(&doc.text);
+    let style = lang.style();
     let id = doc.id();
     let focused = ctx.memory(|m| m.has_focus(id));
     CODE_THEME.store(prefs.theme, std::sync::atomic::Ordering::Relaxed);
@@ -324,7 +328,7 @@ pub fn code_view(
     let font = FontId::monospace(prefs.font_size);
     let real_cs = lang == Lang::Cs;
     let folded = folds.clone();
-    let syntax = if lang == Lang::Cs || lang == Lang::Gd || lang == Lang::Kn { None } else { super::syntax::syntax_for(&doc.path) };
+    let syntax = if lang == Lang::Cs || lang == Lang::Gd { None } else { super::syntax::syntax_for(&doc.path) };
     let (tokens, tokens_hash) = (doc.tokens.clone(), doc.tokens_hash);
     let faded = view::faded_spans(&doc.text, &doc.diags);
     let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap: f32| {

@@ -1,4 +1,4 @@
-use crate::ember::Style;
+use super::widget::Style;
 
 pub fn code_mask(chars: &[char], style: Style) -> Vec<bool> {
     let count: usize = chars.len();
@@ -7,13 +7,13 @@ pub fn code_mask(chars: &[char], style: Style) -> Vec<bool> {
     while i < count {
         let c: char = chars[i];
         let line_comment: bool =
-            (style == Style::Gd && c == '#') || (style == Style::Cs && c == '/' && i + 1 < count && chars[i + 1] == '/');
+            (style == Style::Indented && c == '#') || (style == Style::Braces && c == '/' && i + 1 < count && chars[i + 1] == '/');
         if line_comment {
             while i < count && chars[i] != '\n' {
                 mask[i] = false;
                 i += 1;
             }
-        } else if style == Style::Cs && c == '/' && i + 1 < count && chars[i + 1] == '*' {
+        } else if style == Style::Braces && c == '/' && i + 1 < count && chars[i + 1] == '*' {
             let start: usize = i;
             i += 2;
             while i + 1 < count && !(chars[i] == '*' && chars[i + 1] == '/') {

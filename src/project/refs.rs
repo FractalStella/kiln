@@ -5,24 +5,8 @@ use std::{
     sync::Mutex,
 };
 
-const TEXT_EXTENSIONS: &[&str] = &[
-    "tscn",
-    "tres",
-    "gd",
-    "kn",
-    "ember",
-    "cs",
-    "cfg",
-    "kgame",
-    "json",
-    "inkjson",
-    "import",
-    "gdshader",
-    "gdshaderinc",
-    "md",
-    "txt",
-    "csv",
-];
+const TEXT_EXTENSIONS: &[&str] =
+    &["tscn", "tres", "gd", "ember", "cs", "cfg", "kgame", "json", "inkjson", "import", "gdshader", "gdshaderinc", "md", "txt", "csv"];
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
     crate::util::files::files_into(dir, &crate::util::files::not_source, &|p| crate::util::files::has_ext(p, TEXT_EXTENSIONS), out)
@@ -98,15 +82,6 @@ pub fn move_notes(from: &Path, to: &Path) {
     }
 }
 
-/// What `follow_move` did.
-#[derive(Debug, Default, PartialEq)]
-pub struct Followed {
-    /// How many files pointed at the old place.
-    pub changed: usize,
-    /// The GDScript made from an Ember file, which moved with it: its old and new place.
-    pub generated: Option<(PathBuf, PathBuf)>,
-}
-
 /// A path in the game's files that is another one now.
 struct Moved {
     project: PathBuf,
@@ -117,7 +92,7 @@ struct Moved {
 
 impl Moved {
     fn new(project: &Path, from: &Path, to: &Path) -> Self {
-        use crate::ember::project::res_path;
+        use crate::gdscript::project::res_path;
         Moved { project: project.to_path_buf(), old: res_path(project, from), new: res_path(project, to), folder: to.is_dir() }
     }
     fn write(&self) -> usize {
@@ -125,49 +100,28 @@ impl Moved {
     }
 }
 
-/// After a file or folder of a game was moved on the disk: its engine notes, the GDScript made from it, and every path
-/// to it in the game's files.
-pub fn follow_move(project: &Path, from: &Path, to: &Path) -> Followed {
-    let generated = move_beside(from, to);
-    let made = generated.iter().map(|(old, new)| Moved::new(project, old, new).write()).sum::<usize>();
-    Followed { changed: Moved::new(project, from, to).write() + made, generated }
+/// After a file or folder of a game was moved on the disk: its engine notes, and every path to it in the game's files.
+/// Returns how many files pointed at the old place.
+pub fn follow_move(project: &Path, from: &Path, to: &Path) -> usize {
+    move_notes(from, to);
+    Moved::new(project, from, to).write()
 }
 
-/// The same, with the paths in the game's files changed in the background: that reads every one of them. Answers with
-/// the old and new place of the GDScript made from it, and says how many files changed once it knows.
-pub fn follow_move_later(project: &Path, from: &Path, to: &Path) -> Option<(PathBuf, PathBuf)> {
+/// The same, with the paths in the game's files changed in the background: that reads every one of them. Says how many
+/// files changed once it knows.
+pub fn follow_move_later(project: &Path, from: &Path, to: &Path) {
     /// In the order they were made: a file can be renamed again before the first rename is through.
-    static TODO: Mutex<VecDeque<Vec<Moved>>> = Mutex::new(VecDeque::new());
+    static TODO: Mutex<VecDeque<Moved>> = Mutex::new(VecDeque::new());
     let todo = || TODO.lock().unwrap_or_else(|e| e.into_inner());
-    let generated = move_beside(from, to);
-    let mut moves = vec![Moved::new(project, from, to)];
-    moves.extend(generated.iter().map(|(old, new)| Moved::new(project, old, new)));
-    todo().push_back(moves);
+    move_notes(from, to);
+    todo().push_back(Moved::new(project, from, to));
     crate::auto_export::in_background(move || {
-        let Some(moves) = todo().pop_front() else { return };
-        let changed: usize = moves.iter().map(Moved::write).sum();
+        let Some(moved) = todo().pop_front() else { return };
+        let changed = moved.write();
         if changed > 0 {
             notify(Level::Success, crate::util::text::pl(format!("Updated {changed} file(s) that pointed at it")));
         }
     });
-    generated
-}
-
-/// Moves what stands beside a moved file: the engine's notes, and the GDScript made from an Ember file.
-fn move_beside(from: &Path, to: &Path) -> Option<(PathBuf, PathBuf)> {
-    move_notes(from, to);
-    if !to.extension().is_some_and(|e| e == "kn") {
-        return None;
-    }
-    let (old_gd, new_gd) = (from.with_extension("gd"), to.with_extension("gd"));
-    let made_from = |file: &Path| format!("# kiln-generated-from: {}", file.file_name().unwrap_or_default().to_string_lossy());
-    let text = std::fs::read_to_string(&old_gd).ok().filter(|t| t.contains("# kiln-generated-from:"))?;
-    if new_gd.exists() || std::fs::rename(&old_gd, &new_gd).is_err() {
-        return None;
-    }
-    let _ = crate::util::files::save_file(&new_gd, text.replace(&made_from(from), &made_from(to)));
-    move_notes(&old_gd, &new_gd);
-    Some((old_gd, new_gd))
 }
 
 /// Renames `method="old"` only in connections whose target node holds `script_res`.

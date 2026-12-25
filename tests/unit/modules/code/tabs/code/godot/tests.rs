@@ -86,44 +86,14 @@ fn scripts_are_checked_and_names_offered_without_an_engine() {
 }
 
 #[test]
-fn gdscript_made_from_ember_is_not_saved_over() {
-    let (mut code, root, file) = game("made", "extends Node\n");
-    let ember = root.join("enemy.kn");
-    let source = "extends Node\nvar speed = 1\n";
-    std::fs::write(&ember, source).unwrap();
-    project::compile_to_disk(&ember, source).unwrap();
-    let made = root.join("enemy.gd");
-    assert!(code.is_generated(&made) && !code.is_generated(&file));
-    let written = std::fs::read_to_string(&made).unwrap();
-    assert!(code.open_file(&made, None));
+fn gdscript_that_an_older_kiln_wrote_from_a_kn_file_is_edited_like_any_other() {
+    let (mut code, root, file) = game("older", "extends Node\n# kiln-generated-from: player.kn\n");
+    std::fs::write(root.join("player.kn"), "extends Node\n").unwrap();
+    assert!(code.open_file(&file, None) && !code.read_only(&file));
     let i = code.cur;
-    code.docs[i].text = "changed".into();
+    code.docs[i].text = "extends Node\nvar speed := 7\n".into();
     code.save(i).unwrap();
-    assert_eq!(std::fs::read_to_string(&made).unwrap(), written);
-    let _ = std::fs::remove_dir_all(root);
-}
-
-#[test]
-fn saving_an_ember_script_writes_its_gdscript() {
-    let (mut code, root, _) = game("ember", "extends Node\n");
-    let ember = root.join("enemy.kn");
-    std::fs::write(&ember, "extends Node\n").unwrap();
-    assert!(code.open_file(&ember, None));
-    let i = code.cur;
-    code.docs[i].text = "extends Node\nvar speed = 7\n".into();
-    code.save(i).unwrap();
-    assert!(std::fs::read_to_string(root.join("enemy.gd")).unwrap().contains("speed"));
-    let _ = std::fs::remove_dir_all(root);
-}
-
-#[test]
-fn a_gdscript_file_becomes_an_ember_one_and_the_original_is_kept() {
-    let source = "extends Node2D\nvar speed := 3\nfunc _process(delta):\n\tposition.x += speed * delta\n";
-    let (mut code, root, file) = game("convert", source);
-    code.rewrite_script();
-    assert_eq!(code.current().unwrap().path, root.join("player.kn"));
-    assert_eq!(std::fs::read_to_string(root.join("player.gd.bak")).unwrap(), source);
-    assert!(std::fs::read_to_string(&file).unwrap().contains("kiln-generated-from: player.kn"));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "extends Node\nvar speed := 7\n");
     let _ = std::fs::remove_dir_all(root);
 }
 

@@ -559,7 +559,7 @@ impl Code {
             .other("Remove", "Take the breakpoint off this line");
         let answer = form.show(ctx, |ui, _| {
             // Godot's own debugger, which stops in scripts, knows conditions only.
-            let all = !crate::ember::project::is_forges(&path);
+            let all = !crate::gdscript::project::is_forges(&path);
             let fields = [
                 ("Only when", "e.g. count > 3", "The program stops only when this is true", &mut b.condition),
                 ("After hits", "e.g. 5", "Stop only after the line ran this many times", &mut b.hit),

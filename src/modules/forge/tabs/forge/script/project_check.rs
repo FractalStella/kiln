@@ -1,7 +1,7 @@
-//! Checks and compiles every script of the game, for Play, the Problems list and the games page.
+//! Checks every script of the game, for Play, the Problems list and the games page.
 
 use super::*;
-use crate::ember::{Style, ide as eide, lint_settings, project};
+use crate::gdscript::{ide as eide, lint_settings, project};
 use crate::lang::dot_ember;
 use crate::modules::scripting;
 use crate::ui::code::text::hash_of;
@@ -87,23 +87,6 @@ impl Engine {
         self.open_tool(Bottom::Output);
     }
 
-    pub(super) fn compile_all(&mut self) -> bool {
-        let Some(root) = self.project() else { return true };
-        let mut ok = true;
-        let files = crate::util::files::source_files(&root, &["kn"]);
-        for p in files {
-            let text = scripting::text_of(&p).unwrap_or_default();
-            if let Err(d) = project::compile_to_disk(&p, &text) {
-                notify(
-                    Level::Error,
-                    format!("{}:{}: {}", p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), d.line + 1, d.msg),
-                );
-                ok = false;
-            }
-        }
-        self.build_ember() && ok
-    }
-
     // A running game (and the engine checker) only knows global classes from .godot/global_script_class_cache.cfg, which only the Godot editor or --import rewrites, so Kiln keeps it in sync itself.
     pub(super) fn scan_project_classes(&mut self) {
         let Some(root) = self.project() else { return };
@@ -127,10 +110,9 @@ impl Engine {
         crate::util::files::files_into(
             &root,
             &|n| crate::util::files::not_source(n) || n == "addons",
-            &|p| crate::util::files::has_ext(p, &["gd", "kn"]),
+            &|p| crate::util::files::has_ext(p, &["gd"]),
             &mut files,
         );
-        files.retain(|p| !project::is_generated(p));
         let engine_ready: bool = self.engine_lint_ready();
         let signature: u64 = self.project_signature(&files);
         if engine_ready && !force && signature == self.xf.x.lint.project_signature {
@@ -164,9 +146,8 @@ impl Engine {
                 continue;
             }
             self.project_diags.retain(|(path, _)| path != &p);
-            let style: Style = project::style_of(&p, &text);
             let options = lint_settings::options_for(Some(&root), &p);
-            for d in eide::lint_with(&text, style, &self.db, &self.project_classes, &options) {
+            for d in eide::lint_with(&text, &self.db, &self.project_classes, &options) {
                 self.project_diags.push((p.clone(), d));
             }
         }

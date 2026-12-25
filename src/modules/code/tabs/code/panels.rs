@@ -1,6 +1,6 @@
 //! What Code's Problems, Output and Outline panels draw, and the rows that lead to a place in a file.
 use super::{Code, Row, docks, run, tree};
-use crate::ember::ide::SymKind;
+use crate::gdscript::ide::SymKind;
 use crate::lang::ide::popups;
 use crate::theme::{self, size, text};
 use crate::ui::code::text::line_col;

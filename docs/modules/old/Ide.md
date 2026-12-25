@@ -9,4 +9,4 @@ One engine for editing code, hosted by the Code module (`src/modules/code/tabs/c
 - Code shows semantic token colouring, peek definition, project symbol picker, callers/implementations, rename preview and format-then-save.
 - The editor widget itself is `ui::code::widget::code_view` with the `Surround` hook; the find bar is `ui::code::find`.
 - Tests: tests/unit/lang/ide.
-- Open: LSP servers and the Ember/.gd smarts behind a provider trait (only `Checker` exists).
+- Open: LSP servers and the GDScript smarts behind a provider trait (only `Checker` exists).

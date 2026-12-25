@@ -8,8 +8,8 @@ fn project(name: &str) -> PathBuf {
 #[test]
 fn globs_match_like_the_exporter() {
     assert!(crate::util::text::wildcard("builds/*", "builds/linux/game.x86_64"));
-    assert!(crate::util::text::wildcard("*.kn", "scripts/a.kn"));
-    assert!(!crate::util::text::wildcard("*.kn", "scripts/a.gd"));
+    assert!(crate::util::text::wildcard("*.bak", "scripts/a.bak"));
+    assert!(!crate::util::text::wildcard("*.bak", "scripts/a.gd"));
     assert!(crate::util::text::wildcard("*_optimised/*", "cg_optimised/a.png"));
     assert!(crate::util::text::wildcard("kiln/i18n/*.csv", "kiln/i18n/es.csv"));
     assert!(!crate::util::text::wildcard("kiln/i18n/*.csv", "kiln/i18n/es.po"));
@@ -17,7 +17,7 @@ fn globs_match_like_the_exporter() {
 #[test]
 fn editor_files_are_left_out_and_game_files_stay() {
     let p: Vec<String> = EDITOR_ONLY.iter().map(|s| s.to_string()).collect();
-    for f in ["kiln/stage.json", "notes.md", "scripts/a.kn", "scripts/a.gd.bak", "kiln/i18n/es.csv", "kiln/i18n/_notes.json"] {
+    for f in ["kiln/stage.json", "notes.md", "scripts/a.gd.bak", "kiln/i18n/es.csv", "kiln/i18n/_notes.json"] {
         assert!(left_out(&p, f), "{f}");
     }
     for f in ["scenes/main.tscn", "scripts/a.gd", "kiln/i18n/es.po", "kiln/items.json", "addons/kiln_save/save.gd"] {
@@ -34,7 +34,7 @@ fn presets_get_the_filter_and_user_entries_survive_twice() {
     .unwrap();
     assert_eq!(apply(&d).unwrap(), 1);
     let t = std::fs::read_to_string(d.join("export_presets.cfg")).unwrap();
-    assert!(t.contains("secret/*") && t.contains("*.kn") && t.contains("kiln/stage.json") && t.contains("export_path=\"x\""));
+    assert!(t.contains("secret/*") && t.contains("*.bak") && t.contains("kiln/stage.json") && t.contains("export_path=\"x\""));
     assert_eq!(t.matches("builds/*").count(), 1);
     assert_eq!(apply(&d).unwrap(), 0);
     let _ = std::fs::remove_dir_all(&d);

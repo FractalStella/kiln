@@ -1,7 +1,7 @@
 pub mod popups;
 
 use crate::csharp::server::{self, Asked, FileEdits, Reply, Server, Spot, Suggestion};
-use crate::ember::Diag;
+use crate::gdscript::Diag;
 use crate::lang::servers;
 use crate::ui::code::text::{char_idx, hash_of, ide_word, in_string_or_comment, line_col, word_start};
 use crate::ui::code::widget::{Lang, lang_of};

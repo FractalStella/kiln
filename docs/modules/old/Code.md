@@ -1,10 +1,10 @@
 # Code (Kiln IDE) module + shared editor (src/modules/code*, src/ui/code)
 - The only place code is edited, for any folder and for the scripts of a Godot game (`ui::code::widget::code_view` and `lang::ide`, see [[Modules/Ide]]). Forge has no editor (owner, 2026-12-21).
-- Godot games (`code/godot.rs` and `code/godot/`): GDScript and Ember checks, completion, hints, hover, definitions and rename. `ask.rs` asks the engine running in Forge and falls back to Kiln's own help; `edit.rs` the script menu (rewrite in the other style, evaluate, snippets); `rename.rs`; `show.rs` hover and reference pages. Tasks, game tests, sizes and snippets: `code/tools.rs`.
+- Godot games (`code/godot.rs` and `code/godot/`): GDScript and Ember checks, completion, hints, hover, definitions and rename. `ask.rs` asks the engine running in Forge and falls back to Kiln's own help; `edit.rs` the script menu (evaluate, snippets); `rename.rs`; `show.rs` hover and reference pages. Tasks, game tests, sizes and snippets: `code/tools.rs`.
 - Talk with Forge: typed messages in `src/modules/scripting.rs` (see docs/architecture.md). Breakpoints set in Code stop the game Forge runs.
 - Run: F5 / Run opens a real console. The program runs in the Terminal tab (a PTY: `Console.ReadLine`, `ReadKey` and colours work), prints "<program> exited with code N." and waits for Enter. With an Input file set it runs in the Output panel instead (Runner in run.rs, with stdin kept open and a partial-line prompt shown).
 - File tree: folder and file menus include Open in the file explorer and Open a terminal here.
-- See [[Modules/Ember]] (language + IDE behaviour), [[Modules/Engine]].
+- See [[Modules/GDScript]] (language + IDE behaviour), [[Modules/Engine]].
 
 - C# debugger: Samsung/netcoredbg (MIT) speaks DAP (`--interpreter=vscode`), ~3.5 MB. Pinned 3.2.0-1092 with the sha256 from its GitHub release, downloaded on first F5 into <data>/csharp/netcoredbg (services/csharp/debugger.rs). Microsoft's vsdbg is not allowed outside VS products, so it is not an option.
 - Terminal: portable-pty 0.9 (wezterm, MIT) for the pseudo-terminal on Linux and Windows (ConPTY), vt100 0.18 (MIT) to parse the screen. Both small, pure Rust. Used by src/ui/code/terminal.rs (Code module Terminal tab).
@@ -23,8 +23,8 @@
 | Shift+F12 | references (file or project) | Code |
 | F2 | rename (local / member / project by text) | Code |
 | F9, gutter click | breakpoint | Code |
-| Alt+Shift+F | format (Ember re-emit; C#: Roslyn) | Code |
-| Ctrl+Space | completion (engine, then Ember ide::complete; C#: Roslyn) | Code |
+| Alt+Shift+F | format (GDScript: Kiln's own; C#: Roslyn) | Code |
+| Ctrl+Space | completion (engine, then gdscript::ide::complete; C#: Roslyn) | Code |
 | Ctrl+. | C# quick fixes (code actions) | Code |
 | Ctrl+/ | comment toggle (`# ` or `// `) | Code |
 | Ctrl+D | duplicate line/selection | Code |
@@ -44,7 +44,7 @@
 - mod.rs: dotnet/engine paths, .csproj/.sln writing, build and build-line parsing, export checks. outline.rs: C# outline without a server.
 
 ## Other layers already there
-- src/lang/lsp.rs Kiln as LSP server; src/lang/dap.rs Kiln as DAP server in front of Godot (shows what the game prints; a game that stops before it connects ends the session); src/lang/lsp_engine.rs, lint_worker.rs Godot analyzer bridge (what a scene holds comes from src/project/scene_read.rs, the one reader of .tscn text; classes and base scripts from src/project/class_cache.rs). src/lang/ember (ide.rs, lint.rs).
+- src/lang/lsp.rs Kiln as LSP server; src/lang/dap.rs Kiln as DAP server in front of Godot (shows what the game prints; a game that stops before it connects ends the session); src/lang/lsp_engine.rs, lint_worker.rs Godot analyzer bridge (what a scene holds comes from src/project/scene_read.rs, the one reader of .tscn text; classes and base scripts from src/project/class_cache.rs). src/lang/gdscript (ide.rs, lint.rs).
 - Debugger client for Godot: src/modules/engine/debug/dbg.rs.
 
 ## Status

@@ -332,7 +332,7 @@ impl Engine {
             acts.push(Act::Select(path.to_string()));
             if let (Some(script), Some(root)) = (n["sp"].as_str().filter(|r| r.starts_with("res://") && !r.contains("::")), self.project())
             {
-                acts.push(Act::OpenFile(super::scripts::source_for(&root.join(script.trim_start_matches("res://")))));
+                acts.push(Act::OpenFile(root.join(script.trim_start_matches("res://"))));
             }
         }
         let links: Vec<String> = [("sg", "Signals connected: "), ("gr", "In groups: ")]

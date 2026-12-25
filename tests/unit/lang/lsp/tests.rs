@@ -54,7 +54,7 @@ fn answers_a_session() {
     let mut out = vec![];
     serve(std::io::BufReader::new(input.as_bytes()), &mut out);
     let msgs = parse_all(&out);
-    assert_eq!(msgs[0]["result"]["serverInfo"]["name"], "kiln-ember");
+    assert_eq!(msgs[0]["result"]["serverInfo"]["name"], "kiln-gdscript");
     let d = msgs.iter().find(|m| m["method"] == "textDocument/publishDiagnostics").unwrap();
     assert!(
         d["params"]["diagnostics"].as_array().unwrap().iter().any(|x| {

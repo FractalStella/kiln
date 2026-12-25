@@ -2,7 +2,6 @@
 //! installed, a hint, a message), the status bar, and Run with what stops it from working.
 use super::{Code, run, search, tree};
 use crate::csharp::install;
-use crate::ember::Style;
 use crate::modules::Tab;
 use crate::theme::{self, size, text};
 use crate::ui::code::text::line_col;
@@ -319,24 +318,20 @@ impl Code {
             }
             return;
         };
-        let lang = d.lang();
-        let kind = match lang {
+        let kind = match d.lang() {
             Lang::Gd => "GDScript",
-            Lang::Kn if lang.style(&d.text) == Style::Cs => "Ember, C#-style",
-            Lang::Kn => "Ember, GDScript-like",
             Lang::Ember => "Ember",
             Lang::Cs => CSHARP,
             _ => "",
         };
         let locked = self.locked_because(&d.path);
-        let written_from = self.is_generated(&d.path).then(|| d.path.with_extension("kn"));
         let errors = d.diags.iter().filter(|g| !g.warn).count();
         let warnings = d.diags.len() - errors;
         let (line, column) = line_col(&d.text, d.cursor);
         // The strip already says that C# is missing.
         let server = if self.csharp_missing() { None } else { self.cs_status() };
         let small = |t: String| RichText::new(t).size(text::SMALL).color(theme::TEXT_MUTED);
-        let (mut from, mut reopen) = (false, false);
+        let mut reopen = false;
         let left = |ui: &mut egui::Ui| {
             if !kind.is_empty() {
                 let count = |n: usize, one: &str| format!("{n} {one}{}", if n == 1 { "" } else { "s" });
@@ -345,11 +340,7 @@ impl Code {
                 theme::status_item(ui, "warning", ink(warnings, theme::WARNING), &count(warnings, "warning"));
             }
             if let Some(why) = &locked {
-                if written_from.is_some() {
-                    from = theme::kit::link(ui, small(format!("Read only: {why}"))).clicked();
-                } else {
-                    ui.label(small("Read only: not UTF-8".into())).on_hover_text(why);
-                }
+                ui.label(small("Read only: not UTF-8".into())).on_hover_text(why);
             }
             if let Some(server) = &server {
                 ui.label(small(server.clone()));
@@ -360,7 +351,7 @@ impl Code {
         };
         let right = |ui: &mut egui::Ui| {
             // The language server's own line names the language already.
-            if server.is_none() && written_from.is_none() && !kind.is_empty() {
+            if server.is_none() && !kind.is_empty() {
                 ui.label(small(kind.to_string()));
                 ui.add_space(theme::size::GAP_M);
             }
@@ -376,9 +367,6 @@ impl Code {
         });
         if reopen {
             self.missing_closed = false;
-        }
-        if let Some(path) = written_from.filter(|_| from) {
-            self.open_file(&path, None);
         }
     }
 }

@@ -27,7 +27,7 @@ fn atlas_matches_names() {
 }
 #[test]
 fn every_mapped_file_icon_exists() {
-    for e in ["tscn", "gd", "kn", "tres", "png", "gdshader", "ogg", "wav", "mp3", "ttf", "json", "zip", "xyz"] {
+    for e in ["tscn", "gd", "ember", "tres", "png", "gdshader", "ogg", "wav", "mp3", "ttf", "json", "zip", "xyz"] {
         let n = file_icon(Path::new(&format!("a.{e}")));
         assert!(has(n), "{n}");
     }

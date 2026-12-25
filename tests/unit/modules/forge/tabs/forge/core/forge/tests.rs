@@ -34,17 +34,6 @@ fn heat_counts_changes_after_the_last_fire() {
     let _ = std::fs::remove_dir_all(&d);
 }
 #[test]
-fn an_ember_script_counts_once() {
-    let d = std::env::temp_dir().join(format!("kiln-heat-ember-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).unwrap();
-    std::fs::write(d.join("a.kn"), "").unwrap();
-    std::fs::write(d.join("a.gd"), "extends Node\n# kiln-generated-from: a.kn\n").unwrap();
-    let names: Vec<String> = compute_heat(&d).hot.into_iter().map(|h| h.0).collect();
-    assert_eq!(names, ["a.kn"]);
-    let _ = std::fs::remove_dir_all(&d);
-}
-#[test]
 fn flow_links_events_moments_and_maps() {
     let d = std::env::temp_dir().join(format!("kiln-flow-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
