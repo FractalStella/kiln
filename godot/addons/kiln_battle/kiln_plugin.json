@@ -3,7 +3,9 @@
   "name": "Turn-based battles",
   "description": "Actors, enemies, skills, status effects, troops, levels, drops and a battle screen.",
   "version": "1",
-  "requires": [],
+  "requires": [
+    "base"
+  ],
   "reworked": false,
   "autoload": {
     "KilnBattle": "battle.gd"

@@ -13,28 +13,22 @@ signal track_unlocked(id: String)
 signal replay_starting(id: String, option: Dictionary)
 
 const DIR := "res://kiln"
-const PLAYER_FILE := "user://gallery.json"
 
 var moments := {}
 var tracks := {}
 ## The build's censor mode (mosaic, bar, blur or none), from res://kiln/build.json, written by Forge's Build profiles.
 var censor := "none"
-## "player" or "save", from Project Settings > kiln/gallery/scope.
-var scope := "player"
 ## Unlock times, as {moment id or "track:<id>": unix time}.
 var ledger := {}
 ## The player's "unlock everything" switch.
 var unlock_all := false
+var _kept := KilnKept.new(self, "gallery")
 
 
 func _ready() -> void:
 	add_to_group("kiln_mod_readers")
 	load_all()
-	scope = str(ProjectSettings.get_setting("kiln/gallery/scope", "player"))
-	if scope == "save":
-		_register.call_deferred()
-	else:
-		_read_player_file()
+	_kept.start()
 
 
 func _read(path: String) -> Variant:
@@ -72,12 +66,6 @@ func load_all() -> void:
 
 
 # ---- state -------------------------------------------------------------------
-func _register() -> void:
-	var save := get_node_or_null("/root/KilnSave")
-	if save != null:
-		save.register("gallery", get_state, set_state)
-
-
 func get_state() -> Dictionary:
 	return {"ledger": ledger.duplicate(), "unlock_all": unlock_all}
 
@@ -85,24 +73,6 @@ func get_state() -> Dictionary:
 func set_state(state: Dictionary) -> void:
 	ledger = state.get("ledger", {}).duplicate()
 	unlock_all = bool(state.get("unlock_all", false))
-
-
-func _read_player_file() -> void:
-	var p: Variant = _read(PLAYER_FILE)
-	if p is Dictionary:
-		set_state(p)
-
-
-func _changed() -> void:
-	if scope == "save":
-		return
-	# Written to a spare file first so a crash mid-write cannot wipe what the player unlocked.
-	var f := FileAccess.open(PLAYER_FILE + ".tmp", FileAccess.WRITE)
-	if f == null:
-		return
-	f.store_string(JSON.stringify(get_state()))
-	f.close()
-	DirAccess.rename_absolute(PLAYER_FILE + ".tmp", PLAYER_FILE)
 
 
 # ---- ledger ------------------------------------------------------------------
@@ -115,7 +85,7 @@ func unlock(id: String) -> void:
 		return
 	ledger[id] = Time.get_unix_time_from_system()
 	unlocked.emit(id)
-	_changed()
+	_kept.write()
 
 
 ## True when the player switched on "unlock everything".
@@ -126,7 +96,7 @@ func unlock_all_enabled() -> bool:
 ## Turns the player's "unlock everything" switch on or off.
 func set_unlock_all(on: bool) -> void:
 	unlock_all = on
-	_changed()
+	_kept.write()
 
 
 ## True when a moment or track is unlocked, or when "unlock everything" is on.
@@ -144,7 +114,7 @@ func is_open(rule: String) -> bool:
 ## Forgets every unlock.
 func lock_all() -> void:
 	ledger.clear()
-	_changed()
+	_kept.write()
 
 
 ## Unlocks every moment and every track.
@@ -159,7 +129,7 @@ func unlock_everything() -> void:
 			ledger["track:" + id] = now
 			track_unlocked.emit(id)
 	# One write for the whole batch, not one per moment.
-	_changed()
+	_kept.write()
 
 
 ## Unlocks a music track and emits [signal track_unlocked] the first time.
@@ -171,7 +141,7 @@ func unlock_track(id: String) -> void:
 		return
 	ledger["track:" + id] = Time.get_unix_time_from_system()
 	track_unlocked.emit(id)
-	_changed()
+	_kept.write()
 
 
 ## True when a track is unlocked: its rule is "always", the moment it names is unlocked, or it was unlocked directly.

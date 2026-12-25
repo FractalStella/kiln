@@ -76,7 +76,8 @@ func _ready() -> void:
 
 
 func _register_commands() -> void:
-	_load_rewards()
+	if rewards == null:
+		rewards = KilnHandler.from_setting("kiln/battle/rewards", KilnBattleRewards)
 	var save := _save()
 	if save != null:
 		save.register("battle", get_state, set_state)
@@ -86,18 +87,6 @@ func _register_commands() -> void:
 	if events == null:
 		return
 	events.register_command("battle", func(c: Dictionary) -> void: await run(str(c.get("troop", "")), c.get("party", [])))
-
-
-func _load_rewards() -> void:
-	var path := str(ProjectSettings.get_setting("kiln/battle/rewards", ""))
-	if path != "" and ResourceLoader.exists(path):
-		var loaded: Variant = load(path)
-		if loaded is Script:
-			loaded = loaded.new()
-		if loaded is KilnBattleRewards:
-			rewards = loaded
-	if rewards == null:
-		rewards = KilnBattleRewards.new()
 
 
 ## What Battle keeps between sessions: the party and each actor's level, exp, HP and MP.

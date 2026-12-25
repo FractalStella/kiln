@@ -30,7 +30,7 @@ var money := 0
 ## What each owner wears: owner -> {slot: item id}.
 var worn := {}
 var window_open := false
-var _root: Control = null
+var _root: KilnWindow = null
 var _list: VBoxContainer = null
 var _gold_label: Label = null
 var _message: Label = null
@@ -296,53 +296,19 @@ func use(id: String, _owner_id: String = "player") -> bool:
 
 
 # ---- windows -----------------------------------------------------------------------
-func _style(border: Color) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.12, 0.094, 0.086, 0.97)
-	box.border_color = border
-	box.set_border_width_all(2)
-	box.set_corner_radius_all(10)
-	box.content_margin_left = 20
-	box.content_margin_right = 20
-	box.content_margin_top = 16
-	box.content_margin_bottom = 16
-	return box
-
-
 var _header := Callable()
 
 
 func _open_window(title: String) -> void:
 	_close_window()
 	window_open = true
-	_root = Control.new()
+	_root = KilnWindow.new(title, Vector2(560, 440), KilnWindow.look())
 	_root.name = "KilnInventoryWindow"
-	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.55)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_root.add_child(dim)
-	var centre := CenterContainer.new()
-	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_root.add_child(centre)
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(560, 440)
-	panel.add_theme_stylebox_override("panel", _style(Color(1.0, 0.48, 0.18)))
-	centre.add_child(panel)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 8)
-	panel.add_child(column)
-	var head := HBoxContainer.new()
-	column.add_child(head)
-	var heading := Label.new()
-	heading.text = title
-	heading.name = "Title"
-	heading.add_theme_font_size_override("font_size", 22)
-	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(heading)
+	_root.closed.connect(close_window)
+	var column := _root.column
 	_gold_label = Label.new()
 	_gold_label.name = "Gold"
-	head.add_child(_gold_label)
+	_root.head.add_child(_gold_label)
 	if _bag and owners.size() > 1:
 		_owner_pick = OptionButton.new()
 		_owner_pick.name = "Owner"
@@ -352,29 +318,20 @@ func _open_window(title: String) -> void:
 		_owner_pick.item_selected.connect(func(index: int) -> void:
 			_owner = str(owners[index])
 			refresh_window())
-		head.add_child(_owner_pick)
+		_root.head.add_child(_owner_pick)
 	if _bag:
 		_filters = HBoxContainer.new()
 		_filters.name = "Filters"
 		column.add_child(_filters)
 	if _header.is_valid():
 		_header.call(column)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.custom_minimum_size = Vector2(0, 260)
-	column.add_child(scroll)
 	_list = VBoxContainer.new()
 	_list.name = "List"
-	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_list)
+	_root.add_scroll(_list, 260)
 	_message = Label.new()
 	_message.name = "Message"
 	column.add_child(_message)
-	var close := Button.new()
-	close.name = "Close"
-	close.text = "Close"
-	close.pressed.connect(close_window)
-	column.add_child(close)
+	_root.add_close()
 	add_child(_root)
 
 
@@ -393,12 +350,6 @@ func _close_window() -> void:
 	if _root != null:
 		_root.queue_free()
 		_root = null
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if window_open and event.is_action_pressed("ui_cancel"):
-		get_viewport().set_input_as_handled()
-		close_window()
 
 
 ## Adds a row to the open window's list: an item (with icon, rarity colour and description when [param id] is set), a detail and a button. For shops and crafting.

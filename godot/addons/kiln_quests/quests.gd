@@ -29,7 +29,7 @@ var records := {}
 ## Pays rewards (see KilnQuestRewards). Loaded from Project Settings > kiln/quests/rewards, or the default.
 var rewards: KilnQuestRewards = null
 var journal_open := false
-var _root: Control = null
+var _root: KilnWindow = null
 var _list: VBoxContainer = null
 var _filter := "active"
 
@@ -54,15 +54,8 @@ func set_state(state: Dictionary) -> void:
 
 
 func _load_rewards() -> void:
-	var path := str(ProjectSettings.get_setting("kiln/quests/rewards", ""))
-	if path != "" and ResourceLoader.exists(path):
-		var loaded: Variant = load(path)
-		if loaded is Script:
-			loaded = loaded.new()
-		if loaded is KilnQuestRewards:
-			rewards = loaded
 	if rewards == null:
-		rewards = KilnQuestRewards.new()
+		rewards = KilnHandler.from_setting("kiln/quests/rewards", KilnQuestRewards)
 
 
 func _register_commands() -> void:
@@ -240,8 +233,7 @@ func _pay(id: String) -> void:
 	var reward: Dictionary = quests.get(id, {}).get("reward", {})
 	if reward.is_empty():
 		return
-	if rewards == null:
-		_load_rewards()
+	_load_rewards()
 	rewards.pay(id, reward, self)
 
 
@@ -262,47 +254,16 @@ func run_command(c: Dictionary) -> void:
 
 
 # ---- journal window ----------------------------------------------------------------------
-func _style() -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.12, 0.094, 0.086, 0.97)
-	box.border_color = Color(1.0, 0.48, 0.18)
-	box.set_border_width_all(2)
-	box.set_corner_radius_all(10)
-	box.content_margin_left = 20
-	box.content_margin_right = 20
-	box.content_margin_top = 16
-	box.content_margin_bottom = 16
-	return box
-
-
 ## Opens the journal window with Active, Done and Failed tabs. Await it.
 func open_journal() -> void:
 	if journal_open:
 		return
 	journal_open = true
-	_root = Control.new()
+	_root = KilnWindow.new(_t("Journal"), Vector2(620, 460), KilnWindow.look())
 	_root.name = "KilnJournal"
-	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.55)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_root.add_child(dim)
-	var centre := CenterContainer.new()
-	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_root.add_child(centre)
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(620, 460)
-	panel.add_theme_stylebox_override("panel", _style())
-	centre.add_child(panel)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 8)
-	panel.add_child(column)
-	var heading := Label.new()
-	heading.text = _t("Journal")
-	heading.add_theme_font_size_override("font_size", 22)
-	column.add_child(heading)
+	_root.closed.connect(close_journal)
 	var tabs := HBoxContainer.new()
-	column.add_child(tabs)
+	_root.column.add_child(tabs)
 	for mode in ["active", "done", "failed"]:
 		var tab := Button.new()
 		tab.name = "Tab_" + mode
@@ -315,20 +276,11 @@ func open_journal() -> void:
 				other.button_pressed = other.name == "Tab_" + mode
 			_refresh())
 		tabs.add_child(tab)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.custom_minimum_size = Vector2(0, 300)
-	column.add_child(scroll)
 	_list = VBoxContainer.new()
 	_list.name = "List"
-	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", 10)
-	scroll.add_child(_list)
-	var close := Button.new()
-	close.name = "Close"
-	close.text = _t("Close")
-	close.pressed.connect(close_journal)
-	column.add_child(close)
+	_root.add_scroll(_list, 300)
+	_root.add_close()
 	add_child(_root)
 	_refresh()
 	await journal_closed
@@ -344,12 +296,6 @@ func close_journal() -> void:
 		_root = null
 	_list = null
 	journal_closed.emit()
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if journal_open and event.is_action_pressed("ui_cancel"):
-		get_viewport().set_input_as_handled()
-		close_journal()
 
 
 func _refresh() -> void:

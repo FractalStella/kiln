@@ -1,11 +1,8 @@
 class_name KilnModsView
-extends Control
+extends KilnWindow
 ## Kiln Kit: the mods window: one switch per mod (name, version, author, signed), the problems found, Reload and
 ## Close (or Esc). KilnMods.open_manager() shows one over the game; to use yours, put a KilnModsView in a scene (restyle or
 ## extend it) and set KilnMods.view to it.
-
-## Emitted when the player presses Close.
-signal closed
 
 const WARNING := Color("#f0b840")
 const SIGNED := Color("#6fbf5a")
@@ -18,8 +15,11 @@ func _mods() -> Node:
 	return get_node_or_null("/root/KilnMods")
 
 
+func _init() -> void:
+	super("Mods", Vector2(600, 420), KilnWindow.look())
+
+
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_build()
 	var mods := _mods()
 	if mods != null:
@@ -28,33 +28,6 @@ func _ready() -> void:
 
 
 func _build() -> void:
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.55)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
-	var centre := CenterContainer.new()
-	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(centre)
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(600, 420)
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.12, 0.094, 0.086, 0.97)
-	box.border_color = Color(1.0, 0.48, 0.18)
-	box.set_border_width_all(2)
-	box.set_corner_radius_all(10)
-	box.content_margin_left = 20
-	box.content_margin_right = 20
-	box.content_margin_top = 16
-	box.content_margin_bottom = 16
-	panel.add_theme_stylebox_override("panel", box)
-	centre.add_child(panel)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 8)
-	panel.add_child(column)
-	var heading := Label.new()
-	heading.text = "Mods"
-	heading.add_theme_font_size_override("font_size", 22)
-	column.add_child(heading)
 	var note := Label.new()
 	note.name = "Note"
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -68,14 +41,9 @@ func _build() -> void:
 	_restart.text = "A mod you switched off replaced game files: restart the game to remove them."
 	_restart.modulate = WARNING
 	column.add_child(_restart)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.custom_minimum_size = Vector2(0, 240)
-	column.add_child(scroll)
 	_list = VBoxContainer.new()
 	_list.name = "List"
-	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_list)
+	add_scroll(_list, 240)
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_END
 	column.add_child(buttons)
@@ -87,11 +55,7 @@ func _build() -> void:
 		if mods != null:
 			mods.apply_now())
 	buttons.add_child(reload)
-	var close := Button.new()
-	close.name = "Close"
-	close.text = "Close"
-	close.pressed.connect(func() -> void: closed.emit())
-	buttons.add_child(close)
+	add_close(buttons)
 
 
 ## Lists the mods KilnMods found again.
@@ -134,9 +98,3 @@ func refresh() -> void:
 		bad.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		bad.modulate = WARNING
 		_list.add_child(bad)
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
-		get_viewport().set_input_as_handled()
-		closed.emit()
