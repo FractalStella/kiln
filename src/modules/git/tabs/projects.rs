@@ -580,7 +580,7 @@ impl Tab for Projects {
         // Half way through a merge every file that both sides changed is a clash.
         if !self.commit.busy() {
             let clashes = self.commit.clashes();
-            if clashes && !std::mem::replace(&mut self.clashed, clashes) {
+            if clashes && !self.clashed {
                 self.want = Some(docks::CHANGES);
             }
             self.clashed = clashes;

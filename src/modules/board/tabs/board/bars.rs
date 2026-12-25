@@ -280,6 +280,9 @@ impl Board {
             ui,
             "board",
             |ui| {
+                if !self.coming.is_empty() {
+                    theme::fact(ui, "opening", crate::util::text::pl(format!("Opening {} file(s)…", self.coming.len())));
+                }
                 theme::fact(ui, "cards", crate::util::text::pl(format!("{} card(s)", cards(None).count())));
                 theme::fact(ui, "doing", format!("{} in progress", cards(Some(DOING)).count()));
                 theme::fact(ui, "done", format!("{} done", cards(Some(DONE)).count()));

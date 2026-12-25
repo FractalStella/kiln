@@ -109,10 +109,7 @@ impl Board {
     }
     fn open_file(&mut self, path: PathBuf, live: bool) {
         let here = self.imgs.clone();
-        self.coming.push_back(Some(background::start(move || {
-            let _working = crate::modules::working(format!("Opening {}", live::file_name(&path)));
-            Opened { read: read_file(&path, &here), path, live }
-        })));
+        self.coming.push_back(Some(background::start(move || Opened { read: read_file(&path, &here), path, live })));
     }
     fn opened(&mut self, Opened { path, live, read }: Opened) {
         let (written, came) = match read {

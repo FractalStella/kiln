@@ -83,7 +83,7 @@ impl Projects {
                 }
                 let button = theme::icon_text_button(ui, "folder", &short(&name), false, &tip);
                 menu::of(&button).show(|ui| project_menu(ui, p, &editor, &mut left));
-                if !p.is_git {
+                if !p.is_git || !p.read {
                     return;
                 }
                 let branch = if p.branch.is_empty() { "No branch" } else { p.branch.as_str() };
@@ -92,7 +92,7 @@ impl Projects {
                 }
             },
             |ui| {
-                let Some(p) = project.as_ref().filter(|p| p.is_git) else { return };
+                let Some(p) = project.as_ref().filter(|p| p.is_git && p.read) else { return };
                 let mut button = |ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, act: Act, off: Option<&str>| {
                     let off = off.or(busy.then_some(commit::BUSY));
                     let add = |ui: &mut egui::Ui| {
