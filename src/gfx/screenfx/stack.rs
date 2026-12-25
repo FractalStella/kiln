@@ -84,6 +84,10 @@ impl FxItem {
     pub fn active(&self) -> bool {
         self.on && self.amount > 0.0 && self.template().is_some()
     }
+    /// Shown, and different from one moment to the next.
+    pub fn moving(&self) -> bool {
+        self.active() && self.play && self.template().is_some_and(Template::uses_time)
+    }
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize, Debug, Default)]
@@ -107,6 +111,9 @@ impl FxStack {
     }
     pub fn any_active(&self) -> bool {
         self.items.iter().any(|i| i.active())
+    }
+    pub fn any_moving(&self) -> bool {
+        self.items.iter().any(FxItem::moving)
     }
     pub fn anim_name(prefix: &str, uid: u32, key: &str) -> String {
         format!("{prefix}{uid}:{key}")

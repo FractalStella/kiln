@@ -215,6 +215,33 @@ fn neutral_snapshot_records_and_restores_deltas() {
     d.ext.rigx.drives.push(dr);
 }
 #[test]
+fn letting_go_of_a_pose_keeps_what_was_added_since() {
+    use crate::screenfx::{FxStack, rigdoc::EffectLayer};
+    let mut d = doc();
+    let mut look = FxStack::new("look");
+    look.add("vignette");
+    d.fx.layer_stacks.insert(4, look.clone());
+    let n = Neutral::capture(&d);
+    d.nodes[4].xf.x = 9.0;
+    d.nodes[1].xf.x = 9.0;
+    d.nodes[1].parent = Some(4);
+    if let Some(s) = d.fx.layer_stacks.get_mut(&4) {
+        s.items[0].amount = 0.2;
+        s.add("grain");
+    }
+    d.nodes.push(Node { name: "new".into(), parent: None, hidden: false, xf: Xf::default(), kind: Kind::Group { children: vec![] } });
+    d.roots.push(5);
+    d.nodes[5].xf.x = 7.0;
+    d.fx.effect_layers.insert(5, EffectLayer { stack: look, alpha_mask: false });
+    n.restore_pose(&mut d);
+    assert_eq!(d.nodes[4].xf.x, 0.0, "the posed layer is back");
+    assert_eq!(d.nodes[5].xf.x, 7.0, "the new layer stays where it is");
+    assert_eq!(d.nodes[1].xf.x, 9.0, "a place measured from another parent is not mixed up");
+    assert!(d.fx.effect_layers.contains_key(&5));
+    let items = &d.fx.layer_stacks[&4].items;
+    assert_eq!((items.len(), items[0].amount), (2, 1.0));
+}
+#[test]
 fn serde_defaults_and_presets() {
     let r: RigX = serde_json::from_str("{}").unwrap();
     assert!(r.is_empty());

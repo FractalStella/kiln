@@ -716,6 +716,13 @@ impl Rig2d {
         let back = (self.anim, self.sheet_scale, self.ex.s.fps, self.ex.asset.clone(), self.ppu, self.cutout);
         if let Some(u) = remembered_export().filter(|r| r.to.kind == t.kind && r.to.dest == t.dest).map(|r| r.used) {
             let clip = self.doc.as_ref().and_then(|d| d.anims.iter().find(|a| a.name == u.clip)).map(|a| a.id);
+            // Another clip must not be written over the one that was exported.
+            if (1..=7).contains(&t.kind) && clip.is_none() && !u.clip.is_empty() {
+                self.ex.forced = None;
+                let text = format!("Not re-exported: this rig has no clip \"{}\" any more. Export again to pick another", u.clip);
+                crate::modules::notify(crate::modules::Level::Warn, text);
+                return;
+            }
             self.anim = clip.or(self.anim);
             if u.scale > 0.0 {
                 (self.sheet_scale, self.ex.s.fps) = (u.scale, u.frame_rate);

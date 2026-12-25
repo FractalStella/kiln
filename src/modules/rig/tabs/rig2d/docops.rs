@@ -1,6 +1,10 @@
 //! Changes to a rig's document that more than one command needs.
 use super::*;
-use crate::gfx::rig2d::rig::{Bind, Track, VKey, sample_keys, set_key};
+use crate::gfx::rig2d::rig::{
+    Bind, Track, VKey,
+    drive::{Drive, Prop},
+    sample_keys, set_key,
+};
 
 /// Moves a bone's keys into another parent's space: `m` takes a point of the old space to the new one, `base` is where
 /// it rests, and `turn` is what the change adds to its angle. (A node's keys: `rebase_track`, which also mirrors.)
@@ -86,7 +90,8 @@ pub(super) fn mesh_data(doc: &Doc, id: Id) -> MeshData {
     }
 }
 
-/// Carries painted weights and mesh keys over to the new mesh of `id`, from the old points nearest to each new one.
+/// Carries painted weights, mesh keys and the mesh shapes of drives over to the new mesh of `id`, from the old points
+/// nearest to each new one.
 pub(super) fn carry_mesh(doc: &mut Doc, id: Id, old: &MeshData) {
     let points = doc.rest_local(id);
     if old.points.is_empty() {
@@ -133,14 +138,23 @@ pub(super) fn carry_mesh(doc: &mut Doc, id: Id, old: &MeshData) {
     for a in &mut doc.anims {
         let Some((_, keys)) = old.keys.iter().find(|(anim, _)| *anim == a.id) else { continue };
         let Some(track) = a.nodes.get_mut(&id) else { continue };
-        track.ffd = keys
-            .iter()
-            .map(|key| {
-                let at = |i: usize| key.v.get(i).copied().unwrap_or(0.0);
-                let v = near.iter().flat_map(|from| [0, 1].map(|axis| from.iter().map(|(q, w)| at(q * 2 + axis) * w).sum())).collect();
-                VKey { t: key.t, v, e: key.e }
-            })
-            .collect();
+        track.ffd = keys.iter().map(|key| VKey { t: key.t, v: carry_offsets(&near, &key.v), e: key.e }).collect();
+    }
+    carry_binds(&mut doc.ext.rigx.drives, id, &near);
+}
+
+/// The offsets (x, y for each point) of the new points, mixed from the old points `near` each of them.
+fn carry_offsets(near: &[Vec<(usize, f32)>], old: &[f32]) -> Vec<f32> {
+    let at = |i: usize| old.get(i).copied().unwrap_or(0.0);
+    near.iter().flat_map(|from| [0, 1].map(|axis| from.iter().map(|(q, w)| at(q * 2 + axis) * w).sum::<f32>())).collect()
+}
+
+/// The mesh shapes that drives hold for `id`.
+fn carry_binds(drives: &mut [Drive], id: Id, near: &[Vec<(usize, f32)>]) {
+    for bind in drives.iter_mut().flat_map(|d| &mut d.binds).filter(|b| b.prop == Prop::Ffd(id)) {
+        for pt in &mut bind.pts {
+            pt.v = carry_offsets(near, &pt.v);
+        }
     }
 }
 
@@ -156,3 +170,7 @@ pub(super) fn drop_effect_keys(doc: &mut Doc, id: Id) {
         a.params.retain(|k, _| !k.starts_with(&prefix));
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/rig/tabs/rig2d/docops/tests.rs"]
+mod tests;

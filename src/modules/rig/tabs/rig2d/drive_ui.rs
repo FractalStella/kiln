@@ -31,11 +31,7 @@ fn pad_col(on: bool) -> Color32 {
 
 impl Rig2d {
     pub(super) fn drive_tick(&mut self) {
-        if let Some((_, n, _)) = &self.dr.neutral {
-            if self.doc.as_ref().map_or(true, |d| d.nodes.len() != *n) {
-                self.dr.neutral = None;
-            }
-        }
+        self.end_outgrown_pose();
         let want = self.dr.neutral.as_ref().map(|n| n.0);
         if skipped() != want {
             set_skip(want);
@@ -124,6 +120,24 @@ impl Rig2d {
         self.refresh_pose();
         self.status =
             "Posing: pose layers / bones / meshes in Setup, then 'Record binding'. The drive's own effect is hidden while posing.".into();
+    }
+    /// Layers added while posing end it. Called before each commit, so the posed values do not get into the new step.
+    pub(super) fn end_outgrown_pose(&mut self) {
+        let layers = self.doc.as_ref().map(|d| d.nodes.len());
+        if self.dr.neutral.as_ref().is_some_and(|(_, n, _)| layers != Some(*n)) {
+            self.drop_pose();
+        }
+    }
+    /// Lets go of a pose that was not recorded: the rig's own values come back, whatever else changed stays.
+    pub(super) fn drop_pose(&mut self) {
+        let Some((_, _, neutral)) = self.dr.neutral.take() else { return };
+        if let Some(d) = self.doc.as_mut() {
+            neutral.restore_pose(d);
+        }
+        set_skip(None);
+        bump_rev();
+        self.dirty = true;
+        self.refresh_pose();
     }
     fn stop_posing(&mut self, restore: bool) {
         if let Some((_, _, n)) = self.dr.neutral.take() {

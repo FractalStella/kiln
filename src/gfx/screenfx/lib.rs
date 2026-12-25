@@ -38,6 +38,13 @@ const fn tg(key: &'static str, label: &'static str, def: f32) -> PDef {
     PDef { key, label, min: 0.0, max: 1.0, def, kind: PKind::Toggle, color: [0.0; 3] }
 }
 
+impl Template {
+    /// Whether the picture changes as time passes: the code reads the clock, itself or through the prelude's `framei`.
+    pub fn uses_time(&self) -> bool {
+        self.code.contains("TIME") || self.code.contains("framei(")
+    }
+}
+
 pub const GROUPS: [&str; 8] = ["Light", "Weather", "Atmosphere", "Lens & camera", "Retro & glitch", "Colour", "Stylise", "Layer"];
 
 pub fn find(id: &str) -> Option<&'static Template> {

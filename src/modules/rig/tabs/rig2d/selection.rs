@@ -888,6 +888,7 @@ impl Rig2d {
             self.add_group();
             return;
         }
+        self.drop_pose();
         let order = self.paint_order();
         let Some(doc) = self.doc.as_mut() else { return };
         let mut tops = top_level(&nodes, |i| doc.nodes.get(i).and_then(|n| n.parent));

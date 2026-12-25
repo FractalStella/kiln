@@ -317,3 +317,19 @@ fn every_ready_made_look_has_all_its_effects() {
         assert_eq!(stack.name, l.id, "files find the look by its id");
     }
 }
+#[test]
+fn only_effects_that_read_the_clock_move() {
+    let one = |tpl: &str| {
+        let mut s = FxStack::new("s");
+        s.add(tpl);
+        s
+    };
+    assert!(!one("vignette").any_moving() && !one("grade").any_moving());
+    let mut rain = one("rain");
+    assert!(rain.any_moving() && one("glitch").any_moving());
+    rain.items[0].play = false;
+    assert!(!rain.any_moving(), "paused");
+    rain.items[0].play = true;
+    rain.items[0].on = false;
+    assert!(!rain.any_moving(), "switched off");
+}
