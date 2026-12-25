@@ -70,6 +70,7 @@ enum Act {
     Pick(Brush),
     Star(String),
     Move(usize, usize),
+    Row(String, super::pinned::BrushRow),
 }
 
 /// A tile being dragged: its place in the list and its brush's uuid, which the tool column takes to pin it.
@@ -106,6 +107,7 @@ impl Paint {
             Some(Act::Move(from, to)) => {
                 self.change_shelf(|s| s.move_to(&every, &ids, from, to));
             }
+            Some(Act::Row(uuid, row)) => self.run_brush_row(uuid, row),
             None => {}
         }
         self.brushes.brush_lib = Some(view);
@@ -220,6 +222,12 @@ impl Paint {
                         if let Some(a) = tile(ui, rect, &r, b, tex, on, star, mode) {
                             act = Some(a);
                         }
+                        // What a drag onto Quick access or the tool column does, without the drag.
+                        crate::ui::menu::right_click(&r, |ui| {
+                            if let Some(row) = super::pinned::brush_rows(ui, self.brushes.brush_shelf.is_pinned(&b.uuid)) {
+                                act = Some(Act::Row(b.uuid.clone(), row));
+                            }
+                        });
                         if r.drag_started() {
                             r.dnd_set_drag_payload(TileDrag(k, b.uuid.clone()));
                         }

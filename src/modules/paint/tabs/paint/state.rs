@@ -11,6 +11,7 @@ impl Paint {
                 tool_order: super::tool_column::load(),
                 tool_order_was: None,
                 quick: super::quick::load(),
+                quick_history: super::quick::steps(),
                 quick_renaming: None,
                 quick_deleted: None,
                 want_panel: None,

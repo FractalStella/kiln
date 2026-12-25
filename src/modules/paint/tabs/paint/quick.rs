@@ -1,6 +1,7 @@
 //! Quick access (card 227): named sets of the things a painter reaches for most, kept app-wide in their own file.
 //! One entry model for tools, brushes, colours and actions; the dock (`quick_panel.rs`) draws a set as buttons and a
 //! click does what the tool column, a pinned brush, a palette swatch or the action's keys would.
+use crate::ui::history::{Snapshot, Steps};
 use serde::{Deserialize, Serialize};
 
 /// One button of a set. Tools and actions by action id and brushes by uuid, so renames and new versions keep them.
@@ -102,6 +103,33 @@ impl Quick {
         self.sets.insert(at, set);
         self.current = at;
     }
+}
+
+/// The sets' undo and redo, until Kiln closes. They have their own because the sets are app-wide, while Ctrl+Z belongs
+/// to one canvas.
+pub fn steps() -> Steps<Quick> {
+    // A set is a few names, so only the number of steps is limited.
+    Steps::new(50, usize::MAX)
+}
+
+/// Runs `change` on `quick` as one step called `what`. False, and no step, when the sets stay as they were (showing
+/// another set is not a change).
+pub fn change(steps: &mut Steps<Quick>, quick: &mut Quick, what: String, change: impl FnOnce(&mut Quick)) -> bool {
+    let before = quick.clone();
+    change(quick);
+    if quick.sets == before.sets {
+        return false;
+    }
+    steps.record(Snapshot { name: what, before, after: quick.clone(), size: 0 });
+    true
+}
+
+/// The set that `after` lacks and `before` had, with its place: the one "Bring back" offers.
+pub fn lost_set(before: &Quick, after: &Quick) -> Option<(usize, Set)> {
+    if after.sets.len() >= before.sets.len() {
+        return None;
+    }
+    before.sets.iter().enumerate().find(|(_, s)| !after.sets.contains(s)).map(|(at, s)| (at, s.clone()))
 }
 
 const FILE: &str = "paint_quick_access.json";

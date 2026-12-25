@@ -22,9 +22,33 @@ enum PinAct {
     Pick(String),
     Keys(String),
     ClearKeys(String),
-    Remove(String),
     Move(usize, usize),
-    Quick(String),
+    Row(String, BrushRow),
+}
+
+/// The menu rows a brush has wherever it stands: on its tile and on its pinned button.
+#[derive(Clone, Copy)]
+pub(super) enum BrushRow {
+    Quick,
+    Pin,
+    Unpin,
+}
+
+/// Draws a brush's shared menu rows and closes the menu on a pick.
+pub(super) fn brush_rows(ui: &mut egui::Ui, pinned: bool) -> Option<BrushRow> {
+    let mut picked = None;
+    if crate::ui::menu::item(ui, "plus", "Add to Quick access").clicked() {
+        picked = Some(BrushRow::Quick);
+    }
+    let (icon, text, row) =
+        if pinned { ("unpin", "Unpin brush", BrushRow::Unpin) } else { ("pin", "Pin brush to the tools", BrushRow::Pin) };
+    if crate::ui::menu::item(ui, icon, text).clicked() {
+        picked = Some(row);
+    }
+    if picked.is_some() {
+        ui.close();
+    }
+    picked
 }
 
 /// The brushes that were tool buttons (card 225), with the keys those tools had. Pinned once, in this order.
@@ -134,25 +158,17 @@ impl Paint {
                     act = Some(PinAct::ClearKeys(brush.uuid.clone()));
                     ui.close();
                 }
-                if crate::ui::menu::item(ui, "plus", "Add to Quick access").clicked() {
-                    act = Some(PinAct::Quick(brush.uuid.clone()));
-                    ui.close();
-                }
-                if crate::ui::menu::item(ui, "unpin", "Unpin brush").clicked() {
-                    act = Some(PinAct::Remove(brush.uuid.clone()));
-                    ui.close();
+                if let Some(row) = brush_rows(ui, true) {
+                    act = Some(PinAct::Row(brush.uuid.clone(), row));
                 }
             });
         }
         match act {
             Some(PinAct::Pick(uuid)) => self.pick_pinned(&uuid),
             Some(PinAct::Keys(uuid)) => self.brushes.pin_recording = Some(uuid),
-            Some(PinAct::Quick(uuid)) => self.quick_add(super::quick::Entry::Brush(uuid)),
+            Some(PinAct::Row(uuid, row)) => self.run_brush_row(uuid, row),
             Some(PinAct::ClearKeys(uuid)) => {
                 self.change_shelf(|s| s.set_pin_keys(&uuid, ""));
-            }
-            Some(PinAct::Remove(uuid)) => {
-                self.change_shelf(|s| s.unpin(&uuid));
             }
             Some(PinAct::Move(from, to)) => {
                 self.change_shelf(|s| s.move_pin(from, to));
@@ -171,10 +187,24 @@ impl Paint {
         drop_outline(ui.painter(), zone);
         if ctx.input(|i| i.pointer.any_released()) {
             egui::DragAndDrop::clear_payload(&ctx);
-            self.change_shelf(|s| s.pin(&drag.1));
-            let name = self.brush_original(&drag.1).map_or_else(String::new, |b| b.name);
-            self.note(format!("{name} is pinned to the tools. Right-click it to give it keys"));
+            self.pin_brush(&drag.1);
         }
+    }
+
+    /// Does what a brush's shared menu row says.
+    pub(super) fn run_brush_row(&mut self, uuid: String, row: BrushRow) {
+        match row {
+            BrushRow::Quick => self.quick_add(super::quick::Entry::Brush(uuid)),
+            BrushRow::Pin => self.pin_brush(&uuid),
+            BrushRow::Unpin => self.change_shelf(|s| s.unpin(&uuid)),
+        }
+    }
+
+    /// Pins a brush to the tool column and says where its keys are set.
+    pub(super) fn pin_brush(&mut self, uuid: &str) {
+        self.change_shelf(|s| s.pin(uuid));
+        let name = self.brush_original(uuid).map_or_else(String::new, |b| b.name);
+        self.note(format!("{name} is pinned to the tools. Right-click its button there to give it keys"));
     }
 
     /// Picks a pinned brush, keeping the brush it leaves for the Brush button.

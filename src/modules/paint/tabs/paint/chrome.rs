@@ -135,6 +135,21 @@ impl Paint {
                                 me.borrow_mut().quick_add(super::quick::Entry::Tool(spec.action.id.to_string()));
                                 ui.close();
                             }
+                            if crate::theme::enabled_group(ui, group.len() > 1, "This tool has a group of its own already", |ui| {
+                                crate::ui::menu::item(ui, "ungroup", "Move to its own group")
+                            })
+                            .inner
+                            .clicked()
+                            {
+                                let mut col = order.clone();
+                                super::tool_column::split_tool(&mut col, t);
+                                let mut p = me.borrow_mut();
+                                p.set_tool_order(col);
+                                // With several columns, groups run on without a gap, so the words say it happened.
+                                p.note(format!("{} is in its own group", t.name()));
+                                ui.close();
+                            }
+                            ui.separator();
                             let (custom, was) = {
                                 let p = me.borrow();
                                 (p.docks.tool_order != super::tool_column::default_column(), p.docks.tool_order_was.is_some())

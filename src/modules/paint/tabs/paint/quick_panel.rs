@@ -2,7 +2,7 @@
 //! elsewhere: a tool picks like its column button (through its action, so the Picker still springs back), a brush
 //! like a pinned brush, a colour like a palette swatch, an action like its keys. Brush tiles and tool buttons dragged
 //! onto the dock join the set; the + menu adds the current tool, brush or colour, or any action.
-use super::quick::{Entry, Set};
+use super::quick::{Entry, Quick};
 use super::*;
 use crate::theme::size;
 
@@ -27,6 +27,8 @@ enum QuickAct {
     Rename(String),
     Delete,
     Restore,
+    Undo,
+    Redo,
     Show(usize),
 }
 
@@ -35,11 +37,39 @@ impl Paint {
         super::quick::save(&self.docks.quick);
     }
 
+    /// Changes the sets as one undo step called `what` ("adding Smudge") and keeps them; false when nothing changed.
+    fn change_quick(&mut self, what: String, change: impl FnOnce(&mut Quick)) -> bool {
+        let changed = super::quick::change(&mut self.docks.quick_history, &mut self.docks.quick, what, change);
+        if changed {
+            self.keep_quick();
+        }
+        changed
+    }
+
+    /// Undoes the last change to the sets, or with `redo` makes it again.
+    fn step_quick(&mut self, redo: bool) {
+        let docks = &mut self.docks;
+        let before = docks.quick.clone();
+        let stepped = if redo { docks.quick_history.redo(&mut docks.quick) } else { docks.quick_history.undo(&mut docks.quick) };
+        if !stepped {
+            return;
+        }
+        if let Some(lost) = super::quick::lost_set(&before, &docks.quick) {
+            docks.quick_deleted = Some(lost);
+        } else if docks.quick_deleted.as_ref().is_some_and(|(_, set)| docks.quick.sets.contains(set)) {
+            // The step brought the deleted set back itself; "Bring back" would double it.
+            docks.quick_deleted = None;
+        }
+        self.keep_quick();
+    }
+
     /// Adds `e` to the shown set and brings the dock up, so the painter sees where it went.
     pub(super) fn quick_add(&mut self, e: Entry) {
         let name = self.entry_name(&e).unwrap_or_else(|| "It".to_string());
-        if self.docks.quick.add(e) {
-            self.keep_quick();
+        let added = self.change_quick(format!("adding {name}"), |q| {
+            q.add(e);
+        });
+        if added {
             self.note(format!("{name} is in Quick access"));
         } else {
             self.note(format!("{name} is in Quick access already"));
@@ -55,6 +85,11 @@ impl Paint {
             Entry::Colour(c) => Some(ops::rgb2hex(*c)),
             Entry::Action(id) => entry_action(id).map(|a| a.label.to_string()),
         }
+    }
+
+    /// `entry_name` for a button that may show a missing thing.
+    fn button_name(&self, e: Option<&Entry>) -> String {
+        e.and_then(|e| self.entry_name(e)).unwrap_or_else(|| "a missing button".to_string())
     }
 
     /// The Quick access dock: the set picker, then the set's buttons.
@@ -121,32 +156,39 @@ impl Paint {
                 }
             }
             Some(QuickAct::Remove(i)) => {
-                self.docks.quick.remove(i);
-                self.keep_quick();
+                let name = self.button_name(entries.get(i));
+                let gone = self.change_quick(format!("taking out {name}"), |q| {
+                    q.remove(i);
+                });
+                if gone {
+                    self.note(format!("{name} is out of Quick access. Undo is in the Quick access set menu"));
+                }
             }
             Some(QuickAct::Move(from, to, after)) => {
-                self.docks.quick.move_entry(from, to, after);
-                self.keep_quick();
+                let name = self.button_name(entries.get(from));
+                self.change_quick(format!("moving {name}"), |q| q.move_entry(from, to, after));
             }
             Some(QuickAct::Add(e)) => self.quick_add(e),
             Some(QuickAct::NewSet) => {
-                self.docks.quick.new_set();
-                self.keep_quick();
+                self.change_quick("adding a set".to_string(), Quick::new_set);
             }
             Some(QuickAct::Rename(name)) => {
-                self.docks.quick.rename(&name);
-                self.keep_quick();
+                let was = self.docks.quick.set().map(|s| s.name.clone()).unwrap_or_default();
+                self.change_quick(format!("renaming {was}"), |q| q.rename(&name));
             }
             Some(QuickAct::Delete) => {
-                self.docks.quick_deleted = self.docks.quick.delete_set();
-                self.keep_quick();
+                let name = self.docks.quick.set().map(|s| s.name.clone()).unwrap_or_default();
+                let mut gone = None;
+                self.change_quick(format!("deleting {name}"), |q| gone = q.delete_set());
+                self.docks.quick_deleted = gone;
             }
             Some(QuickAct::Restore) => {
                 if let Some(gone) = self.docks.quick_deleted.take() {
-                    self.docks.quick.restore(gone);
-                    self.keep_quick();
+                    self.change_quick(format!("bringing back {}", gone.1.name), |q| q.restore(gone));
                 }
             }
+            Some(QuickAct::Undo) => self.step_quick(false),
+            Some(QuickAct::Redo) => self.step_quick(true),
             Some(QuickAct::Show(n)) => {
                 self.docks.quick.current = n;
                 self.keep_quick();
@@ -176,7 +218,7 @@ impl Paint {
         let current = self.docks.quick.current.min(names.len().saturating_sub(1));
         ui.allocate_ui_with_layout(vec2(ui.available_width(), size::HEADER), egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = size::GAP_S;
-            let menu = crate::theme::icon_btn(ui, "menu", "Set menu: new, rename, delete, bring back");
+            let menu = crate::theme::icon_btn(ui, "menu", "Set menu: undo, redo, new, rename, delete, bring back");
             crate::ui::menu::of(&menu).show(|ui| {
                 act = self.quick_set_menu(ui, names.get(current).map(String::as_str));
             });
@@ -220,9 +262,20 @@ impl Paint {
         act
     }
 
-    /// The set menu: a new set, renaming and deleting the shown one, and bringing back the one just deleted.
+    /// The set menu: undo and redo of any change to the sets, a new set, renaming and deleting the shown one, and
+    /// bringing back the one just deleted (also after later changes, which an undo would take back first).
     fn quick_set_menu(&mut self, ui: &mut egui::Ui, shown: Option<&str>) -> Option<QuickAct> {
         let mut act = None;
+        for (redo, icon, verb) in [(false, "undo", "Undo"), (true, "redo", "Redo")] {
+            let steps = &self.docks.quick_history;
+            let what = if redo { steps.redo_name() } else { steps.undo_name() };
+            let text = what.map_or_else(|| verb.to_string(), |what| format!("{verb} {what}"));
+            let none = if redo { "Nothing to redo in Quick access" } else { "Nothing to undo in Quick access" };
+            if crate::ui::menu::item_if(ui, what.is_some(), icon, &text).on_disabled_hover_text(none).clicked() {
+                act = Some(if redo { QuickAct::Redo } else { QuickAct::Undo });
+            }
+        }
+        ui.separator();
         if crate::ui::menu::item(ui, "plus", "New set").clicked() {
             act = Some(QuickAct::NewSet);
         }
@@ -241,8 +294,8 @@ impl Paint {
         {
             act = Some(QuickAct::Delete);
         }
-        if let Some((_, Set { name, .. })) = &self.docks.quick_deleted
-            && crate::ui::menu::item(ui, "reset", &format!("Bring back {name}")).clicked()
+        if let Some((_, set)) = &self.docks.quick_deleted
+            && crate::ui::menu::item(ui, "reset", &format!("Bring back {}", set.name)).clicked()
         {
             act = Some(QuickAct::Restore);
         }
