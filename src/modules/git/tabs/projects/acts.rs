@@ -59,7 +59,7 @@ impl Projects {
                 Act::Folder => open_url(&path.to_string_lossy()),
                 Act::Hide(hide) => self.hide(&path, hide),
                 Act::Terminal => {
-                    if let Err(e) = remote::open_shell(&path) {
+                    if let Err(e) = open_target::open_shell(&path) {
                         notify(Level::Error, format!("Could not open a terminal: {e}"));
                     }
                 }

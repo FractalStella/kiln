@@ -8,7 +8,7 @@ const EXAMPLE_FOLDER: &str = "their-game";
 impl Projects {
     pub(super) fn windows(&mut self, ctx: &egui::Context) {
         if let Some(p) = self.current().cloned() {
-            let slug = net::github_slug(&p.remote);
+            let slug = github::github_slug(&p.remote);
             self.invite_window(ctx, &p.path, slug.clone());
             self.publish_window(ctx, &p);
             self.branch_windows(ctx);
@@ -92,7 +92,7 @@ impl Projects {
                     Some(Ok(v)) => {
                         egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
                             for r in v {
-                                let exists = self.root.join(net::repo_name(&r.url)).exists();
+                                let exists = self.root.join(git_address::repo_name(&r.url)).exists();
                                 let txt = format!("{}{}  {}", r.full, if r.private { "  (private)" } else { "" }, r.updated);
                                 if ui
                                     .add_enabled(
@@ -103,7 +103,7 @@ impl Projects {
                                     .on_hover_text(if r.desc.is_empty() { "" } else { &r.desc })
                                     .clicked()
                                 {
-                                    pick = Some((r.url.clone(), net::repo_name(&r.url)));
+                                    pick = Some((r.url.clone(), git_address::repo_name(&r.url)));
                                 }
                             }
                         });
@@ -116,10 +116,14 @@ impl Projects {
                     }
                     ui.horizontal(|ui| {
                         ui.label("Address");
-                        ui.add(crate::theme::kit::TextEdit::singleline(&mut f.url).hint_text(net::CLONE_HINT).desired_width(f32::INFINITY));
+                        ui.add(
+                            crate::theme::kit::TextEdit::singleline(&mut f.url)
+                                .hint_text(git_address::CLONE_HINT)
+                                .desired_width(f32::INFINITY),
+                        );
                     });
                     if f.name.is_empty() && !f.url.is_empty() {
-                        f.name = net::repo_name(&f.url);
+                        f.name = git_address::repo_name(&f.url);
                     }
                     ui.horizontal(|ui| {
                         ui.label("Folder");
@@ -129,8 +133,8 @@ impl Projects {
                     let (lead, folder) = if f.name.is_empty() { ("For example", EXAMPLE_FOLDER) } else { ("Goes in", f.name.as_str()) };
                     let goes = format!("{lead} {}", self.root.join(folder).display());
                     ui.add(egui::Label::new(egui::RichText::new(goes).color(theme::TEXT_MUTED)).wrap());
-                    let err = if !net::clone_ok(&f.url) {
-                        Some(net::CLONE_RULE.to_string())
+                    let err = if !git_address::clone_ok(&f.url) {
+                        Some(git_address::CLONE_RULE.to_string())
                     } else {
                         core::valid_name(&f.name)
                             .err()
@@ -148,7 +152,9 @@ impl Projects {
                 if let Some(f) = &self.clone {
                     let (url, dest) = (f.url.clone(), self.root.join(&f.name));
                     let d2 = dest.clone();
-                    self.spawn("Cloning…", After::Cloned(d2), move |log| net::clone_logged(&url, &dest, log).map(|_| "Cloned".into()));
+                    self.spawn("Cloning…", After::Cloned(d2), move |log| {
+                        git_address::clone_logged(&url, &dest, log).map(|_| "Cloned".into())
+                    });
                 }
             } else if answer == Answer::Cancel {
                 self.clone = None;
@@ -168,7 +174,7 @@ impl Projects {
             );
             if answer == Answer::Main {
                 self.cfg.itch_key = k.trim().to_string();
-                net::save(&self.cfg);
+                accounts::save(&self.cfg);
                 self.key_edit = None;
             } else if answer == Answer::Cancel {
                 self.key_edit = None;
@@ -229,7 +235,7 @@ impl Projects {
         if answer == Answer::Main {
             let (token, who, project) = (self.cfg.token.clone(), name.trim().to_string(), project.to_path_buf());
             self.spawn("Sending the invitation…", After::None, move |_| {
-                let done = remote::add_collaborator(&token, &slug, &who)?;
+                let done = github::add_collaborator(&token, &slug, &who)?;
                 let login = who.trim_start_matches('@').to_string();
                 let person = crate::team::Member { name: login.clone(), github: format!("@{login}"), ..Default::default() };
                 crate::team::add_to(&project, person).context("The invitation was sent, but Team could not add them")?;

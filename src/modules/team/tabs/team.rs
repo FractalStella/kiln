@@ -7,10 +7,8 @@ mod table;
 
 use crate::{
     github_login::Question,
-    modules::{
-        Tab, TabCtx,
-        git::tabs::projects::{net, remote},
-    },
+    modules::{Tab, TabCtx},
+    platform::github,
     team::{self, Member, Team},
     theme,
     ui::{dock::tree::Side, menu},
@@ -99,9 +97,9 @@ pub struct TeamTab {
     /// Why the list cannot be read, and so not be saved either.
     blocked: Option<String>,
     from: Option<PathBuf>,
-    asked: Question<remote::People>,
+    asked: Question<github::People>,
     /// Who can open the project on GitHub, once asked.
-    access: Option<remote::People>,
+    access: Option<github::People>,
     earlier: Vec<Member>,
     work: Work,
     /// What the search field holds.
@@ -191,7 +189,7 @@ impl TeamTab {
 
     /// The project's name on GitHub, as it was last read with the commits.
     fn slug(&self) -> Option<String> {
-        self.work.data.git.as_ref().and_then(|g| net::github_slug(&g.remote))
+        self.work.data.git.as_ref().and_then(|g| github::github_slug(&g.remote))
     }
 
     /// Whether the search shows this person.
@@ -270,7 +268,7 @@ impl TeamTab {
     fn ask_github(&mut self, ctx: &egui::Context) {
         let Some(slug) = self.slug() else { return };
         let sign_in = ("Sign in to add your GitHub collaborators.", "team_people");
-        self.asked.ask(ctx, sign_in, move |token| remote::project_people(token, &slug));
+        self.asked.ask(ctx, sign_in, move |token| github::project_people(token, &slug));
     }
 
     fn take_answer(&mut self) {

@@ -1,9 +1,6 @@
-use super::{
-    After, Projects, cloud, core, list_ui,
-    net::{self, Repo},
-    open_url,
-};
+use super::{After, Projects, cloud, core, list_ui, open_url};
 use crate::modules::{Level, notify};
+use crate::platform::{accounts, git_address, github::Repo};
 use crate::theme;
 use crate::ui::files;
 use eframe::egui;
@@ -100,7 +97,7 @@ impl Projects {
     }
 
     pub(super) fn cloud_detail(&mut self, ui: &mut egui::Ui, repo: &Repo) {
-        let folder_name: String = net::repo_name(&repo.url);
+        let folder_name: String = git_address::repo_name(&repo.url);
         let destination: PathBuf = self.root.join(&folder_name);
         let name_error: Option<String> = core::valid_name(&folder_name).err().map(|e| e.to_string());
         let busy: bool = self.job.is_some();
@@ -193,14 +190,14 @@ impl Projects {
 
     fn remember_elsewhere(&mut self, full: &str, folder: PathBuf) {
         self.cfg.elsewhere.insert(full.to_lowercase(), folder);
-        net::save(&self.cfg);
+        accounts::save(&self.cfg);
     }
 
     fn clone_into(&mut self, repo: &Repo, target: PathBuf) {
         let clone_url: String = repo.url.clone();
         let clone_target: PathBuf = target.clone();
         self.spawn("Cloning…", After::Cloned(target), move |log| {
-            net::clone_logged(&clone_url, &clone_target, log).map(|_| "Cloned".into())
+            git_address::clone_logged(&clone_url, &clone_target, log).map(|_| "Cloned".into())
         });
     }
 }

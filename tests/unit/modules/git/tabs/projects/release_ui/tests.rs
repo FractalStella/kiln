@@ -2,8 +2,8 @@ use super::*;
 
 #[test]
 fn a_place_shows_once_it_is_added_or_filled_in() {
-    let mut pc = net::ProjCfg::default();
-    let shown = |pc: &net::ProjCfg| PLACES.into_iter().filter(|p| p.on(pc)).collect::<Vec<_>>();
+    let mut pc = accounts::ProjCfg::default();
+    let shown = |pc: &accounts::ProjCfg| PLACES.into_iter().filter(|p| p.on(pc)).collect::<Vec<_>>();
     assert!(shown(&pc).is_empty());
     // Filled in before there were cards.
     pc.steam_app = "1".into();
@@ -20,7 +20,7 @@ fn every_step_draws_and_talks_about_forge() {
     std::fs::write(dir.join("export_presets.cfg"), "[preset.0]\n\nname=\"Linux\"\nplatform=\"Linux\"\n").unwrap();
     let mut page = with_root(dir.clone());
     let p = core::in_workspace(&dir);
-    let mut pc = net::ProjCfg::default();
+    let mut pc = accounts::ProjCfg::default();
     pc.places = PLACES.iter().map(|p| p.id().to_string()).collect();
     page.cfg.projects.insert(Projects::key(&dir), pc);
     let ctx = egui::Context::default();
@@ -59,7 +59,7 @@ fn every_preset_has_a_steam_depot_of_its_own() {
         }
         text.iter().filter(|t| *t == "Depot id").count()
     };
-    let old = net::ProjCfg { steam_app: "480".into(), steam_depot: "490".into(), ..Default::default() };
+    let old = accounts::ProjCfg { steam_app: "480".into(), steam_depot: "490".into(), ..Default::default() };
     // The one preset takes over the id that was kept for the game.
     let mut page = with_root(dir.clone());
     page.cfg.projects.insert(Projects::key(&dir), old.clone());

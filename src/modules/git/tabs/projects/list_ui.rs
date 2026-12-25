@@ -86,7 +86,7 @@ impl Projects {
                 self.filter = Filter::All;
             }
         }
-        net::save(&self.cfg);
+        accounts::save(&self.cfg);
     }
 
     pub(super) fn list_panel(&mut self, ui: &mut egui::Ui) {

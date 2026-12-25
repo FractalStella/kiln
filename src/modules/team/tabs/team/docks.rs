@@ -1,7 +1,7 @@
 //! Team's panels on the shared dock host: the chosen person, who is free, and who can open the project.
 use super::table::AVATAR_SMALL;
 use super::{BLOCKED, TeamTab};
-use crate::modules::git::tabs::projects::remote;
+use crate::platform::github;
 use crate::team::Member;
 use crate::theme::{self, size};
 use crate::ui::dock::PanelTab;
@@ -145,7 +145,7 @@ impl TeamTab {
             if ask {
                 self.ask_github(ui.ctx());
             }
-            if let Some(remote::People { list: people, only_committed }) = &self.access {
+            if let Some(github::People { list: people, only_committed }) = &self.access {
                 if *only_committed {
                     let say = "GitHub shows who can open the project only to those who may push. These people committed to it.";
                     theme::note(ui, theme::Tone::Gold, say);

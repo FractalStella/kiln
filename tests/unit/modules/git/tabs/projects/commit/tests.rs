@@ -6,7 +6,7 @@ use std::path::Path;
 fn g(d: &Path, args: &[&str]) -> String {
     git::run(d, args).unwrap().trim().to_string()
 }
-/// `git clone` of a folder on disk (net::clone_logged only takes server addresses).
+/// `git clone` of a folder on disk (git_address::clone_logged only takes server addresses).
 fn clone_folder(from: &Path, to: &Path, bare: bool) {
     let mut c = git::bare();
     c.args(["clone", "-q"]);
@@ -100,11 +100,11 @@ fn shared_github_addresses_become_the_repository() {
         "https://github.com/dee/game.git",
         "https://github.com/dee/game/tree/main/src",
     ] {
-        assert_eq!(net::tidy_url(url), "https://github.com/dee/game.git", "{url}");
-        assert_eq!(net::repo_name(url), "game", "{url}");
+        assert_eq!(git_address::tidy_url(url), "https://github.com/dee/game.git", "{url}");
+        assert_eq!(git_address::repo_name(url), "game", "{url}");
     }
-    assert_eq!(net::web_url("git@github.com:dee/game.git").as_deref(), Some("https://github.com/dee/game"));
-    assert_eq!(net::web_url("https://x-token@github.com/dee/game.git").as_deref(), Some("https://github.com/dee/game"));
+    assert_eq!(git_address::web_url("git@github.com:dee/game.git").as_deref(), Some("https://github.com/dee/game"));
+    assert_eq!(git_address::web_url("https://x-token@github.com/dee/game.git").as_deref(), Some("https://github.com/dee/game"));
 }
 #[test]
 fn a_patch_becomes_numbered_rows_without_the_git_headers() {

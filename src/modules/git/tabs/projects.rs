@@ -1,6 +1,7 @@
 use crate::ui::dialog::{Answer, Dialog};
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
+    platform::{accounts, git_address, github, open_target},
     theme::{self, size},
     ui::background::{self, Pending},
     ui::files::repaint,
@@ -28,7 +29,6 @@ mod list_ui;
 pub mod net;
 pub(crate) mod release;
 mod release_ui;
-pub mod remote;
 pub(crate) mod shelf;
 mod tools;
 pub mod vcs;
@@ -132,19 +132,19 @@ pub struct Projects {
     presets: Vec<core::Preset>,
     /// When the export presets were last written as the Release panel read them; None reads them again.
     release_read: Option<Option<std::time::SystemTime>>,
-    cfg: net::Cfg,
+    cfg: accounts::Cfg,
     job: Option<Job>,
     /// The running job printed something, so its output came to the front.
     told: bool,
     log: Vec<String>,
     clone: Option<CloneForm>,
-    repos: Option<anyhow::Result<Vec<net::Repo>>>,
-    repos_rx: Option<mpsc::Receiver<anyhow::Result<Vec<net::Repo>>>>,
+    repos: Option<anyhow::Result<Vec<github::Repo>>>,
+    repos_rx: Option<mpsc::Receiver<anyhow::Result<Vec<github::Repo>>>>,
     key_edit: Option<String>,
     ask: Option<branches_ui::Ask>,
     issues_asked: bool,
-    issues: Option<anyhow::Result<Vec<net::Issue>>>,
-    issues_rx: Option<mpsc::Receiver<anyhow::Result<Vec<net::Issue>>>>,
+    issues: Option<anyhow::Result<Vec<github::Issue>>>,
+    issues_rx: Option<mpsc::Receiver<anyhow::Result<Vec<github::Issue>>>>,
     steam_user: String,
     private: bool,
     /// The question who may see it, before the project goes to GitHub.
@@ -154,7 +154,7 @@ pub struct Projects {
     commit: commit::Commit,
     /// Files waited for a choice in the last frame.
     clashed: bool,
-    cloud: Vec<net::Repo>,
+    cloud: Vec<github::Repo>,
     sel_cloud: Option<String>,
     everything: bool,
     local: Option<PathBuf>,
@@ -188,7 +188,7 @@ fn with_root(root: PathBuf) -> Projects {
         shown: None,
         presets: vec![],
         release_read: None,
-        cfg: net::load(),
+        cfg: accounts::load(),
         job: None,
         told: false,
         log: vec![],
@@ -227,7 +227,7 @@ pub fn new() -> Box<dyn Tab> {
 }
 
 fn projects_root() -> PathBuf {
-    net::dir()
+    accounts::dir()
         .and_then(|s| std::fs::read_to_string(s.join("root.txt")).ok())
         .map(|t| PathBuf::from(t.trim()))
         .filter(|p| p.is_dir())
@@ -282,7 +282,7 @@ impl Projects {
     fn key(p: &Path) -> String {
         p.to_string_lossy().into_owned()
     }
-    fn pcfg(&self, p: &Path) -> net::ProjCfg {
+    fn pcfg(&self, p: &Path) -> accounts::ProjCfg {
         self.cfg.projects.get(&Self::key(p)).cloned().unwrap_or_default()
     }
     /// Reads what the panels show, for a project that was just selected or that a command changed.
@@ -333,7 +333,7 @@ impl Projects {
     fn open_in_editor(&self, p: &Project) {
         let editor = self.pcfg(&p.path).editor;
         let r = match p.kind {
-            _ if !editor.trim().is_empty() => remote::open_with(&editor, &p.path).map_err(std::io::Error::other),
+            _ if !editor.trim().is_empty() => open_target::open_with(&editor, &p.path).map_err(std::io::Error::other),
             // Stock Godot cannot open a Kiln game: it only reads project.godot.
             Kind::Godot if crate::project::godot::is_game(&p.path) => {
                 crate::modules::request_open_file(&crate::project::godot::settings_file(&p.path));
@@ -404,7 +404,7 @@ impl Projects {
                 Err(e) => {
                     let why = format!("{e:#}");
                     // A login that git itself needs is not the one Kiln can ask for.
-                    if !(why.contains(net::TOKEN_REFUSED) && crate::github_login::ask_if_auth(&why)) {
+                    if !(why.contains(github::TOKEN_REFUSED) && crate::github_login::ask_if_auth(&why)) {
                         notify(Level::Error, &why);
                     }
                     self.log.push(format!("Failed: {why}"));
@@ -456,7 +456,7 @@ impl Projects {
             Some(folder) => builds.insert(slug, folder.to_string()),
             None => builds.remove(&slug),
         };
-        net::save(&self.cfg);
+        accounts::save(&self.cfg);
     }
     /// Selects a project that has just come to this computer.
     fn go_to(&mut self, folder: PathBuf) {
@@ -482,7 +482,7 @@ impl Projects {
         if !matches!(self.repos, Some(Ok(_))) {
             self.repos = None;
         }
-        self.repos_rx = Some(background::start(move || net::repos(&token)));
+        self.repos_rx = Some(background::start(move || github::repos(&token)));
     }
 }
 
@@ -551,7 +551,7 @@ impl Tab for Projects {
         theme::git_missing(ui);
         if self.signed != crate::github_login::generation() {
             self.signed = crate::github_login::generation();
-            let fresh = net::load();
+            let fresh = accounts::load();
             self.cfg.token = fresh.token;
             self.cfg.login = fresh.login;
             self.repos = None;

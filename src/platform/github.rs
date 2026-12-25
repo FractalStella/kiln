@@ -1,7 +1,132 @@
-use super::net::api;
-use anyhow::Context as _;
+//! GitHub's API: repositories, issues, people, and signing in with a code.
+use anyhow::{Result, bail};
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
+
+/// What `api` says when the sign-in is no good any more. Only this asks to sign in again: a login that git itself needs
+/// is not Kiln's.
+pub const TOKEN_REFUSED: &str = "GitHub rejected the token";
+/// How long GitHub may take to answer.
+const PATIENCE: std::time::Duration = std::time::Duration::from_secs(30);
+
+fn asked<B>(request: ureq::RequestBuilder<B>, token: &str) -> ureq::RequestBuilder<B> {
+    request
+        .header("Authorization", &format!("Bearer {token}"))
+        .header("User-Agent", "kiln")
+        .header("Accept", "application/vnd.github+json")
+        .config()
+        // The body of an error says what is wrong.
+        .http_status_as_error(false)
+        .timeout_global(Some(PATIENCE))
+        .build()
+}
+
+pub fn api(token: &str, method: &str, url: &str, body: Option<Value>) -> anyhow::Result<Value> {
+    let mut answer = match (method, body) {
+        ("PATCH", Some(b)) => asked(ureq::patch(url), token).send_json(b),
+        ("POST", Some(b)) => asked(ureq::post(url), token).send_json(b),
+        _ => asked(ureq::get(url), token).call(),
+    }?;
+    let status = answer.status().as_u16();
+    if status == 401 {
+        bail!(TOKEN_REFUSED);
+    }
+    let said = answer.body_mut().read_json::<Value>();
+    if status >= 400 {
+        bail!("{}", refusal(status, &said.unwrap_or_default()));
+    }
+    Ok(said?)
+}
+
+/// GitHub's own words for what it refused.
+pub fn refusal(status: u16, said: &Value) -> String {
+    let texts = [&said["message"], &said["errors"][0]["message"]].into_iter().filter_map(Value::as_str).filter(|t| !t.is_empty());
+    let texts: Vec<&str> = texts.collect();
+    if texts.is_empty() { format!("GitHub error {status}") } else { format!("GitHub said: {}", texts.join(". ")) }
+}
+
+/// Every entry of a GitHub list, read page by page.
+pub fn api_list(token: &str, url: &str) -> Result<Vec<Value>> {
+    const PAGE: usize = 100;
+    const MOST_PAGES: usize = 200;
+    let join = if url.contains('?') { '&' } else { '?' };
+    let mut out = vec![];
+    for page in 1..=MOST_PAGES {
+        let v = api(token, "GET", &format!("{url}{join}per_page={PAGE}&page={page}"), None)?;
+        let Value::Array(entries) = v else { break };
+        let last = entries.len() < PAGE;
+        out.extend(entries);
+        if last {
+            break;
+        }
+    }
+    Ok(out)
+}
+
+pub fn login(token: &str) -> anyhow::Result<String> {
+    api(token, "GET", "https://api.github.com/user", None).map(|v| v["login"].as_str().unwrap_or("").to_string())
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Repo {
+    pub full: String,
+    pub desc: String,
+    pub private: bool,
+    pub url: String,
+    pub html: String,
+    pub updated: String,
+    pub language: String,
+    pub archived: bool,
+    pub fork: bool,
+}
+
+pub fn repo_from(r: &Value) -> Repo {
+    Repo {
+        full: r["full_name"].as_str().unwrap_or("").into(),
+        desc: r["description"].as_str().unwrap_or("").into(),
+        private: r["private"].as_bool().unwrap_or(false),
+        url: r["clone_url"].as_str().unwrap_or("").into(),
+        html: r["html_url"].as_str().unwrap_or("").into(),
+        updated: r["updated_at"].as_str().unwrap_or("").chars().take(10).collect(),
+        language: r["language"].as_str().unwrap_or("").into(),
+        archived: r["archived"].as_bool().unwrap_or(false),
+        fork: r["fork"].as_bool().unwrap_or(false),
+    }
+}
+
+pub fn repos(token: &str) -> anyhow::Result<Vec<Repo>> {
+    let url = "https://api.github.com/user/repos?sort=updated&affiliation=owner,collaborator,organization_member";
+    Ok(api_list(token, url)?.iter().map(repo_from).collect())
+}
+
+#[derive(Clone, Debug)]
+pub struct Issue {
+    pub number: u64,
+    pub title: String,
+    pub pr: bool,
+    pub user: String,
+    pub url: String,
+}
+/// "owner/repository" of a GitHub address in any form: https, ssh or git@.
+pub fn github_slug(remote: &str) -> Option<String> {
+    let rest = remote.trim();
+    let rest = rest.split_once("://").map_or(rest, |x| x.1);
+    let rest = rest.split_once('@').map_or(rest, |x| x.1);
+    let (host, path) = rest.split_once([':', '/'])?;
+    let slug = path.trim_matches('/').trim_end_matches(".git");
+    (host.eq_ignore_ascii_case("github.com") && slug.matches('/').count() == 1).then(|| slug.to_string())
+}
+pub fn issues(token: &str, slug: &str) -> anyhow::Result<Vec<Issue>> {
+    Ok(api_list(token, &format!("https://api.github.com/repos/{slug}/issues?state=open"))?
+        .iter()
+        .map(|i| Issue {
+            number: i["number"].as_u64().unwrap_or(0),
+            title: i["title"].as_str().unwrap_or("").into(),
+            pr: i.get("pull_request").is_some(),
+            user: i["user"]["login"].as_str().unwrap_or("").into(),
+            url: i["html_url"].as_str().unwrap_or("").into(),
+        })
+        .collect())
+}
 
 fn slug_ok(s: &str) -> anyhow::Result<()> {
     if s.matches('/').count() == 1 && !s.contains(char::is_whitespace) {
@@ -98,7 +223,7 @@ pub struct People {
 }
 pub fn project_people(token: &str, slug: &str) -> anyhow::Result<People> {
     slug_ok(slug)?;
-    let list = |what: &str| super::net::api_list(token, &format!("https://api.github.com/repos/{slug}/{what}"));
+    let list = |what: &str| api_list(token, &format!("https://api.github.com/repos/{slug}/{what}"));
     let (found, only_committed) = match list("collaborators") {
         Ok(found) => (found, false),
         Err(_) => (list("contributors")?, true),
@@ -112,7 +237,7 @@ pub fn add_collaborator(token: &str, slug: &str, user: &str) -> anyhow::Result<S
         return Err(anyhow::anyhow!("Type a GitHub username, such as octocat"));
     }
     if token.is_empty() {
-        return Err(anyhow::anyhow!("{}. Sign in to GitHub", super::net::TOKEN_REFUSED));
+        return Err(anyhow::anyhow!("{}. Sign in to GitHub", TOKEN_REFUSED));
     }
     let url = format!("https://api.github.com/repos/{slug}/collaborators/{user}");
     let answer = ureq::put(&url)
@@ -193,109 +318,6 @@ pub fn device_poll(client_id: &str, d: &Device) -> anyhow::Result<Poll> {
     ))
 }
 
-pub fn steamcmd_dir() -> Option<PathBuf> {
-    super::net::dir().map(|d| d.join("steamcmd"))
-}
-pub fn steamcmd_url() -> &'static str {
-    if cfg!(windows) {
-        "https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip"
-    } else if cfg!(target_os = "macos") {
-        "https://steamcdn-a.akamaihd.net/client/installer/steamcmd_osx.tar.gz"
-    } else {
-        "https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz"
-    }
-}
-fn steamcmd_in(folder: &Path) -> PathBuf {
-    folder.join(if cfg!(windows) { "steamcmd.exe" } else { "steamcmd.sh" })
-}
-/// The steamcmd that Kiln downloaded, or else the one that is installed.
-pub fn steamcmd_here() -> PathBuf {
-    steamcmd_dir().map(|d| steamcmd_in(&d)).filter(|exe| exe.exists()).unwrap_or_else(|| "steamcmd".into())
-}
-pub fn steamcmd(log: &(dyn Fn(String) + Sync)) -> anyhow::Result<PathBuf> {
-    let d = steamcmd_dir().context("No data folder")?;
-    let exe = steamcmd_in(&d);
-    if exe.exists() {
-        return Ok(exe);
-    }
-    log("Downloading steamcmd from Valve…".into());
-    std::fs::create_dir_all(&d)?;
-    let mut r = ureq::get(steamcmd_url()).call().map_err(|e| anyhow::anyhow!("Could not download steamcmd: {e}"))?;
-    let bytes = r.body_mut().with_config().limit(60 << 20).read_to_vec()?;
-    if cfg!(windows) {
-        let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes))?;
-        z.extract(&d)?;
-    } else {
-        let gz = flate2::read::GzDecoder::new(std::io::Cursor::new(bytes));
-        tar::Archive::new(gz).unpack(&d)?;
-    }
-    if exe.exists() { Ok(exe) } else { Err(anyhow::anyhow!("steamcmd archive had no steamcmd program")) }
-}
-fn program_path(program: &str, search: Option<std::ffi::OsString>, windows: bool) -> PathBuf {
-    let plain = PathBuf::from(program);
-    if !windows || plain.extension().is_some() || plain.components().count() > 1 {
-        return plain;
-    }
-    for folder in search.iter().flat_map(std::env::split_paths) {
-        for ending in ["exe", "cmd", "bat"] {
-            let found = folder.join(format!("{program}.{ending}"));
-            if found.is_file() {
-                return found;
-            }
-        }
-    }
-    plain
-}
-/// The program and the arguments of an editor setting. A program whose path has spaces stands in quotes, or alone.
-fn editor_parts(editor: &str) -> Option<(&str, Vec<&str>)> {
-    let editor = editor.trim();
-    if Path::new(editor).is_file() {
-        return Some((editor, vec![]));
-    }
-    let (program, rest) = match editor.strip_prefix('"') {
-        Some(quoted) => quoted.split_once('"')?,
-        None => editor.split_once(char::is_whitespace).unwrap_or((editor, "")),
-    };
-    (!program.is_empty()).then(|| (program, rest.split_whitespace().collect()))
-}
-pub fn open_with(editor: &str, path: &Path) -> anyhow::Result<()> {
-    let (prog, args) = editor_parts(editor).context("No editor set for this project")?;
-    crate::quiet_command::quiet_command(program_path(prog, std::env::var_os("PATH"), cfg!(windows)))
-        .args(args)
-        .arg(path)
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| anyhow::anyhow!("Could not start {prog}: {e}"))
-}
-
-// An outside terminal on purpose: Kiln's own terminal (ui::code::terminal) lives inside the Code module's IDE, and the
-// Git tracker only needs a shell in the project folder for the git commands it has no button for.
-pub fn open_shell(dir: &Path) -> anyhow::Result<()> {
-    use std::process::Command;
-    #[cfg(windows)]
-    {
-        let r = Command::new("wt")
-            .arg("-d")
-            .arg(dir)
-            .spawn()
-            .or_else(|_| Command::new("cmd").args(["/C", "start", "cmd"]).current_dir(dir).spawn());
-        return r.map(|_| ()).map_err(|e| anyhow::anyhow!("Could not open a terminal in {}: {e}", dir.display()));
-    }
-    #[cfg(not(windows))]
-    {
-        for t in ["x-terminal-emulator", "gnome-terminal", "konsole", "xfce4-terminal", "kitty", "alacritty", "xterm"] {
-            if Command::new(t).current_dir(dir).spawn().is_ok() {
-                return Ok(());
-            }
-        }
-        Err(anyhow::anyhow!("Could not open a terminal in {}: no terminal program found", dir.display()))
-    }
-}
-
 #[cfg(test)]
-#[path = "../../../../../tests/unit/modules/git/tabs/projects/remote/tests.rs"]
+#[path = "../../tests/unit/platform/github/tests.rs"]
 mod tests;
-
-#[cfg(test)]
-#[path = "../../../../../tests/unit/modules/git/tabs/projects/remote/program_tests.rs"]
-mod program_tests;

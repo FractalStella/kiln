@@ -29,7 +29,7 @@ Release has three steps: 1. Build (export presets come from Forge's Ship page), 
 - Templates: Godot 2D/3D, static, landing, multi-page, Vite, blank.
 
 ## R9 additions
-vcs.rs = local git (all tested on temp repos); remote.rs = GitHub writes, device flow, steamcmd; tools.rs = the Git commands dialog.
+vcs.rs = local git (all tested on temp repos); net.rs = pull, push, branches; shared, in src/platform: github.rs (GitHub's API and signing in with a code), accounts.rs (keys and what is remembered per project), git_address.rs (addresses, cloning), steamcmd.rs, open_target.rs (an outside editor or terminal); tools.rs = the Git commands dialog.
 
 ## Changes from the 2026-11-29 sweeps
 

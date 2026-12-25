@@ -93,7 +93,7 @@ pub(super) fn build(
         if !pack.is_empty() { pack.to_uppercase() + " only" } else { "debug".into() },
         target.display()
     ));
-    crate::modules::git::tabs::projects::net::run(
+    crate::platform::quiet_command::run(
         crate::quiet_command::quiet_command(crate::modules::git::tabs::projects::core::godot_tool_for(path)?)
             .args(["--headless", "--path"])
             .arg(path)

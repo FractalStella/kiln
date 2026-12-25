@@ -16,23 +16,23 @@ fn local(folder: &str, remote: &str) -> Project {
 
 #[test]
 fn slug_reads_every_remote_form() {
-    assert_eq!(net::github_slug("https://github.com/Owner/Repo.git").as_deref(), Some("Owner/Repo"));
-    assert_eq!(net::github_slug("https://github.com/Owner/Repo/").as_deref(), Some("Owner/Repo"));
-    assert_eq!(net::github_slug("http://github.com/Owner/Repo").as_deref(), Some("Owner/Repo"));
-    assert_eq!(net::github_slug("git@github.com:Owner/Repo.git").as_deref(), Some("Owner/Repo"));
-    assert_eq!(net::github_slug("ssh://git@github.com/Owner/Repo.git").as_deref(), Some("Owner/Repo"));
-    assert_eq!(net::github_slug("https://user:token@github.com/Owner/Repo.git").as_deref(), Some("Owner/Repo"));
-    assert_eq!(net::github_slug("  https://GitHub.com/Owner/Repo.git  ").as_deref(), Some("Owner/Repo"));
+    assert_eq!(github::github_slug("https://github.com/Owner/Repo.git").as_deref(), Some("Owner/Repo"));
+    assert_eq!(github::github_slug("https://github.com/Owner/Repo/").as_deref(), Some("Owner/Repo"));
+    assert_eq!(github::github_slug("http://github.com/Owner/Repo").as_deref(), Some("Owner/Repo"));
+    assert_eq!(github::github_slug("git@github.com:Owner/Repo.git").as_deref(), Some("Owner/Repo"));
+    assert_eq!(github::github_slug("ssh://git@github.com/Owner/Repo.git").as_deref(), Some("Owner/Repo"));
+    assert_eq!(github::github_slug("https://user:token@github.com/Owner/Repo.git").as_deref(), Some("Owner/Repo"));
+    assert_eq!(github::github_slug("  https://GitHub.com/Owner/Repo.git  ").as_deref(), Some("Owner/Repo"));
 }
 
 #[test]
 fn slug_rejects_other_hosts_and_shapes() {
-    assert_eq!(net::github_slug(""), None);
-    assert_eq!(net::github_slug("https://gitlab.com/Owner/Repo.git"), None);
-    assert_eq!(net::github_slug("https://github.com/Owner"), None);
-    assert_eq!(net::github_slug("https://github.com/Owner/Repo/extra"), None);
-    assert_eq!(net::github_slug("/home/user/repo"), None);
-    assert_eq!(net::github_slug("git@example.com:Owner/Repo.git"), None);
+    assert_eq!(github::github_slug(""), None);
+    assert_eq!(github::github_slug("https://gitlab.com/Owner/Repo.git"), None);
+    assert_eq!(github::github_slug("https://github.com/Owner"), None);
+    assert_eq!(github::github_slug("https://github.com/Owner/Repo/extra"), None);
+    assert_eq!(github::github_slug("/home/user/repo"), None);
+    assert_eq!(github::github_slug("git@example.com:Owner/Repo.git"), None);
 }
 
 #[test]
@@ -91,7 +91,7 @@ fn visibility_label_follows_the_flag() {
 #[test]
 fn archived_forks_and_the_kind_are_read_from_github() {
     let value = serde_json::json!({"full_name":"Me/game","private":false,"clone_url":"https://github.com/Me/game.git","language":"GDScript","archived":true,"fork":true,"updated_at":"2026-11-02T10:00:00Z"});
-    let read = crate::modules::git::tabs::projects::net::repo_from(&value);
+    let read = crate::platform::github::repo_from(&value);
     assert_eq!(visibility_label(&read), "Public · Fork · Archived");
     assert_eq!(read.updated, "2026-11-02");
     assert!(likely_kind(&read) == Kind::Godot);

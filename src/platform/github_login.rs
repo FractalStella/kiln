@@ -1,7 +1,7 @@
 use crate::ui::dialog::{Answer, Dialog};
 use crate::{
-    modules::git::tabs::projects::{net, remote},
     modules::{Level, notify},
+    platform::{accounts, github},
     theme,
 };
 use eframe::egui::{self, RichText};
@@ -31,9 +31,9 @@ struct State {
     token: String,
     problem: String,
     checking: Option<mpsc::Receiver<anyhow::Result<(String, String)>>>,
-    device: Option<(remote::Device, Instant)>,
-    polling: Option<mpsc::Receiver<anyhow::Result<remote::Poll>>>,
-    starting: Option<mpsc::Receiver<anyhow::Result<remote::Device>>>,
+    device: Option<(github::Device, Instant)>,
+    polling: Option<mpsc::Receiver<anyhow::Result<github::Poll>>>,
+    starting: Option<mpsc::Receiver<anyhow::Result<github::Device>>>,
     other_ways: bool,
     then: Vec<&'static str>,
 }
@@ -57,7 +57,7 @@ pub fn who() -> Option<String> {
     let now = generation();
     let mut known = WHO.lock().ok()?;
     if known.as_ref().is_none_or(|(at, _)| *at != now) {
-        let cfg = net::load();
+        let cfg = accounts::load();
         *known = Some((now, (!cfg.token.is_empty()).then_some(cfg.login)));
     }
     known.as_ref().and_then(|(_, name)| name.clone())
@@ -89,10 +89,10 @@ fn account_window(ctx: &egui::Context) {
         ui.label(format!("Signed in as {name}"));
     });
     if answer == Answer::Main {
-        let mut cfg = net::load();
+        let mut cfg = accounts::load();
         cfg.token.clear();
         cfg.login.clear();
-        net::save(&cfg);
+        accounts::save(&cfg);
         // Counts sign-outs too, so tabs holding the GitHub config reload it.
         SIGNED_IN.fetch_add(1, Ordering::Relaxed);
     }
@@ -183,7 +183,7 @@ impl<T: Send + 'static> Question<T> {
         (why, then): (&str, &'static str),
         question: impl FnOnce(&str) -> anyhow::Result<T> + Send + 'static,
     ) {
-        let token = net::load().token;
+        let token = accounts::load().token;
         if token.is_empty() {
             return ask_then(why, then);
         }
@@ -218,7 +218,7 @@ fn check(token: String, state: &mut State, ctx: &egui::Context) {
     state.problem.clear();
     let ctx = ctx.clone();
     std::thread::spawn(move || {
-        let _ = tx.send(net::login(&token).map(|name| (name, token)));
+        let _ = tx.send(github::login(&token).map(|name| (name, token)));
         ctx.request_repaint();
     });
 }
@@ -237,7 +237,7 @@ pub fn window(ctx: &egui::Context) {
     let Ok(mut open) = OPEN.lock() else { return };
     let Some(mut held) = open.take() else { return };
     let state = &mut held;
-    let cfg = net::load();
+    let cfg = accounts::load();
     let mut close = false;
     if let Some(rx) = &state.checking
         && let Ok(done) = rx.try_recv()
@@ -245,10 +245,10 @@ pub fn window(ctx: &egui::Context) {
         state.checking = None;
         match done {
             Ok((name, token)) => {
-                let mut cfg = net::load();
+                let mut cfg = accounts::load();
                 cfg.token = token;
                 cfg.login = name.clone();
-                net::save(&cfg);
+                accounts::save(&cfg);
                 SIGNED_IN.fetch_add(1, Ordering::Relaxed);
                 if state.then.is_empty() {
                     notify(Level::Success, format!("Signed in to GitHub as {name}. Try that again"));
@@ -281,17 +281,17 @@ pub fn window(ctx: &egui::Context) {
     {
         state.polling = None;
         match done {
-            Ok(remote::Poll::Token(t)) => {
+            Ok(github::Poll::Token(t)) => {
                 state.device = None;
                 check(t, state, ctx);
             }
-            Ok(remote::Poll::Wait(next)) => {
+            Ok(github::Poll::Wait(next)) => {
                 if let Some(d) = &mut state.device {
                     d.0.interval = next;
                     d.1 = Instant::now();
                 }
             }
-            Ok(remote::Poll::Failed(e)) => {
+            Ok(github::Poll::Failed(e)) => {
                 state.device = None;
                 state.problem = e;
             }
@@ -309,7 +309,7 @@ pub fn window(ctx: &egui::Context) {
         state.polling = Some(rx);
         let (client, device) = (
             client_id(&cfg.oauth_client),
-            remote::Device {
+            github::Device {
                 device_code: d.device_code.clone(),
                 user_code: d.user_code.clone(),
                 url: d.url.clone(),
@@ -318,7 +318,7 @@ pub fn window(ctx: &egui::Context) {
             },
         );
         std::thread::spawn(move || {
-            let _ = tx.send(remote::device_poll(&client, &device));
+            let _ = tx.send(github::device_poll(&client, &device));
         });
     }
     let answer = Dialog::new("Sign in to GitHub").room(OTHER_WAYS_H).show(ctx, |ui, buttons| {
@@ -410,7 +410,7 @@ pub fn window(ctx: &egui::Context) {
                 let (tx, rx) = mpsc::channel();
                 state.starting = Some(rx);
                 std::thread::spawn(move || {
-                    let _ = tx.send(remote::device_start(&client));
+                    let _ = tx.send(github::device_start(&client));
                 });
             }
         }

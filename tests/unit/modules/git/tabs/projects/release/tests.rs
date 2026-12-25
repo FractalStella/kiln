@@ -11,7 +11,7 @@ fn built_folder(name: &str) -> PathBuf {
 fn a_build_counts_while_its_folder_is_there() {
     let folder = built_folder("last-build");
     let preset = |name: &str| Preset { name: name.into(), platform: "Linux".into() };
-    let mut pc = net::ProjCfg::default();
+    let mut pc = accounts::ProjCfg::default();
     assert_eq!(last_build(&pc, &preset("Linux")), None);
     pc.last_build.insert(slug("Linux"), folder.to_string_lossy().into_owned());
     assert_eq!(last_build(&pc, &preset("Linux")), Some(folder.clone()));
@@ -46,7 +46,7 @@ fn one_steam_upload_sends_every_preset_with_a_depot_id() {
     let linux = built_folder("steam-together");
     let windows = linux.with_file_name("windows");
     let presets = ["Linux", "Windows", "Web"].map(|name| Preset { name: name.into(), platform: name.into() });
-    let mut pc = net::ProjCfg { steam_app: "480".into(), ..Default::default() };
+    let mut pc = accounts::ProjCfg { steam_app: "480".into(), ..Default::default() };
     assert!(steam_builds(&pc, &presets).is_err(), "no depot id");
     pc.steam_depots = [("linux".to_string(), "481".to_string()), ("windows".to_string(), " 482".to_string())].into();
     pc.last_build =

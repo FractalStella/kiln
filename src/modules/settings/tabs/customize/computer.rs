@@ -1,6 +1,6 @@
 //! Settings' "This computer" page: who you are here, which your commits, cards and files carry.
 use crate::github_login::{self, Question};
-use crate::modules::git::tabs::projects::remote;
+use crate::platform::github;
 use crate::team::{self, Member};
 use crate::theme;
 use eframe::egui::{self, RichText};
@@ -70,7 +70,7 @@ impl Computer {
             ui.colored_label(theme::DANGER, &self.error);
         }
         if connect {
-            self.github.ask(ui.ctx(), ("Sign in to add yourself from GitHub.", CONNECT), remote::my_profile);
+            self.github.ask(ui.ctx(), ("Sign in to add yourself from GitHub.", CONNECT), github::my_profile);
         }
         if from_git {
             match team::from_git() {

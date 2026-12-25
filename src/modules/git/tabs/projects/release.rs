@@ -1,4 +1,5 @@
-use super::{core::Preset, net};
+use super::core::Preset;
+use crate::platform::{accounts, quiet_command};
 use anyhow::Context as _;
 use std::path::{Path, PathBuf};
 
@@ -35,7 +36,7 @@ pub fn project_name(path: &Path) -> String {
 }
 
 pub fn build_dir(path: &Path, p: &Preset) -> PathBuf {
-    net::dir()
+    accounts::dir()
         .unwrap_or_else(|| std::env::temp_dir().join("kiln-projects"))
         .join("builds")
         .join(path.file_name().unwrap_or_default())
@@ -90,7 +91,7 @@ pub fn godot_build(path: &Path, p: &Preset, log: Log) -> anyhow::Result<PathBuf>
     let out = new_build_dir(path, p)?;
     let target = if p.platform == "Web" { out.join("index.html") } else { out.join(format!("{}{}", project_name(path), ext(&p.platform))) };
     log(format!("Building {} -> {}", p.name, target.display()));
-    net::run(
+    quiet_command::run(
         crate::quiet_command::quiet_command(super::core::godot_tool_for(path)?)
             .args(["--headless", "--path"])
             .arg(path)
@@ -105,7 +106,7 @@ pub fn godot_build(path: &Path, p: &Preset, log: Log) -> anyhow::Result<PathBuf>
 }
 
 /// The folder of the last build made with this preset, while it is still there.
-pub fn last_build(pc: &net::ProjCfg, p: &Preset) -> Option<PathBuf> {
+pub fn last_build(pc: &accounts::ProjCfg, p: &Preset) -> Option<PathBuf> {
     pc.last_build.get(&slug(&p.name)).map(PathBuf::from).filter(|folder| folder.is_dir())
 }
 
@@ -117,7 +118,7 @@ const BUTLER_SHA256_LINUX: &str = "2335971394ef6596f95ded0833e85ee28755e13761716
 
 fn butler() -> anyhow::Result<PathBuf> {
     // One folder per version, so an older unchecked butler from before the pin is never used.
-    let d = net::dir().context("No data folder")?.join("butler").join(BUTLER_VERSION);
+    let d = accounts::dir().context("No data folder")?.join("butler").join(BUTLER_VERSION);
     let exe = d.join(if cfg!(windows) { "butler.exe" } else { "butler" });
     if exe.exists() {
         return Ok(exe);
@@ -158,7 +159,7 @@ pub fn itch_push(dir: &Path, target: &str, channel: &str, key: &str, version: &s
     }
     log("Getting butler…".into());
     let b = butler()?;
-    net::run(
+    quiet_command::run(
         crate::quiet_command::quiet_command(b)
             .env("BUTLER_API_KEY", key.trim())
             .arg("push")
@@ -208,7 +209,7 @@ pub fn package_zip(dir: &Path, out: &Path, log: Log) -> anyhow::Result<PathBuf> 
 }
 
 /// The depot id filled in for a preset, or nothing.
-pub fn steam_depot<'a>(pc: &'a net::ProjCfg, p: &Preset) -> &'a str {
+pub fn steam_depot<'a>(pc: &'a accounts::ProjCfg, p: &Preset) -> &'a str {
     pc.steam_depots.get(&slug(&p.name)).map_or("", String::as_str)
 }
 
@@ -223,7 +224,7 @@ pub fn steam_ids<'a>(app: &'a str, depot: &'a str) -> anyhow::Result<(&'a str, &
 
 /// What one upload to Steam sends: the last build of every preset that has a depot id, with that id. The error says what
 /// is still missing.
-pub fn steam_builds(pc: &net::ProjCfg, presets: &[Preset]) -> anyhow::Result<Vec<(PathBuf, String)>> {
+pub fn steam_builds(pc: &accounts::ProjCfg, presets: &[Preset]) -> anyhow::Result<Vec<(PathBuf, String)>> {
     let mut builds: Vec<(PathBuf, String)> = vec![];
     for p in presets {
         let depot = steam_depot(pc, p).trim();
@@ -285,8 +286,8 @@ pub fn steam_push(vdf: &Path, user: &str, log: Log) -> anyhow::Result<()> {
     if user.trim().is_empty() {
         return Err(anyhow::anyhow!("Enter your Steam build account name"));
     }
-    net::run(
-        crate::quiet_command::quiet_command(super::remote::steamcmd_here())
+    quiet_command::run(
+        crate::quiet_command::quiet_command(crate::platform::steamcmd::steamcmd_here())
             .args(["+login", user.trim(), "+run_app_build"])
             .arg(vdf)
             .arg("+quit"),

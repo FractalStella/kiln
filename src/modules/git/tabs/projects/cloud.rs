@@ -1,6 +1,7 @@
-use super::{
-    core::{Kind, Project},
-    net::{self, Repo},
+use super::core::{Kind, Project};
+use crate::platform::{
+    git_address,
+    github::{self, Repo},
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -9,7 +10,7 @@ use std::{
 
 /// GitHub does not tell upper from lower case in a repository's name.
 fn lowercase_slug(remote: &str) -> Option<String> {
-    net::github_slug(remote).map(|slug| slug.to_lowercase())
+    github::github_slug(remote).map(|slug| slug.to_lowercase())
 }
 
 pub fn not_cloned(repos: &[Repo], local_projects: &[Project], projects_folder: &Path, elsewhere: &HashMap<String, PathBuf>) -> Vec<Repo> {
@@ -18,7 +19,7 @@ pub fn not_cloned(repos: &[Repo], local_projects: &[Project], projects_folder: &
         .iter()
         .filter(|repo| {
             let is_cloned: bool = cloned_slugs.contains(&repo.full.to_lowercase());
-            let folder_taken: bool = projects_folder.join(net::repo_name(&repo.url)).exists();
+            let folder_taken: bool = projects_folder.join(git_address::repo_name(&repo.url)).exists();
             let known_elsewhere: bool = elsewhere.get(&repo.full.to_lowercase()).is_some_and(|path| path.is_dir());
             !is_cloned && !folder_taken && !known_elsewhere
         })
