@@ -7,7 +7,7 @@ const PLUGIN: &str = "Turn on Kiln Dialogue in Forge, under Settings, Plugins";
 
 /// What the Export card can write.
 #[derive(Clone, Copy, PartialEq)]
-enum StoryFile {
+pub(super) enum StoryFile {
     Folder,
     Zip,
     Json,
