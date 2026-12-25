@@ -202,7 +202,7 @@ pub fn primary_button_wide(ui: &mut egui::Ui, text: &str, tip: &str, min_width: 
 /// stands beside it stays in its place. One for each `ui`.
 pub fn primary_button_steady(ui: &mut egui::Ui, id: &str, text: &str, tip: &str) -> egui::Response {
     let icon = if id.is_empty() { action_icon(text) } else { id };
-    let key = ui.id().with("steady_width");
+    let key = ui.scope_id().with("steady_width");
     let min_width = ui.data(|d| d.get_temp::<f32>(key)).unwrap_or_default();
     let resp = drawn(ui, Job::Main, false, Face { icon, text, min_width, tip });
     ui.data_mut(|d| d.insert_temp(key, min_width.max(resp.rect.width())));
