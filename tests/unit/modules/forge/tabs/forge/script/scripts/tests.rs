@@ -19,7 +19,7 @@ fn every_template_compiles_in_every_language() {
         for template in 0..TEMPLATES.len() as u8 {
             let gd: String = gd_template(base, template);
             assert!(gd.starts_with(&format!("extends {}", if base == "Node" { "Node" } else { base })), "{base} {template}");
-            crate::ember::compile(&gd, crate::ember::Style::Gd)
+            crate::gdscript::compile(&gd, crate::gdscript::Style::Gd)
                 .unwrap_or_else(|diag| panic!("{base} template {template} does not compile: {diag:?}"));
             assert_eq!(script_text(base, template, GDSCRIPT, "thing"), gd);
             assert!(script_text(base, template, EMBER, "thing").starts_with(&format!("class Thing : {base}\n")));
@@ -30,8 +30,8 @@ fn every_template_compiles_in_every_language() {
 #[test]
 fn braced_light_script_compiles_to_lifecycle_functions() {
     let source: &str = "public partial class Sun : DirectionalLight3D {\n    int myApple;\n    public void _Ready() { myApple = 1; }\n    public void _Process(float delta) { print(myApple); }\n}\n";
-    let style: crate::ember::Style = crate::ember::detect(source);
-    let (gd, _lines): (String, Vec<u32>) = crate::ember::compile(source, style).unwrap_or_else(|diag| panic!("{diag:?}"));
+    let style: crate::gdscript::Style = crate::gdscript::detect(source);
+    let (gd, _lines): (String, Vec<u32>) = crate::gdscript::compile(source, style).unwrap_or_else(|diag| panic!("{diag:?}"));
     assert!(gd.contains("extends DirectionalLight3D"), "{gd}");
     assert!(gd.contains("func _ready()"), "{gd}");
     assert!(gd.contains("func _process(delta: float)"), "{gd}");
@@ -105,11 +105,11 @@ fn a_script_lists_its_variables_with_their_types() {
 
 #[test]
 fn templates_raise_no_unused_parameter_warning() {
-    let db = crate::ember::ide::Db::new();
+    let db = crate::gdscript::ide::Db::new();
     for base in ["Node", "Node2D", "Node3D", "CharacterBody2D", "CharacterBody3D", "Sprite2D", "Control"] {
         for template in 0..TEMPLATES.len() as u8 {
             let gd: String = gd_template(base, template);
-            let found = crate::ember::lint::lint(&gd, crate::ember::Style::Gd, &db, &[]);
+            let found = crate::gdscript::lint::lint(&gd, crate::gdscript::Style::Gd, &db, &[]);
             assert!(!found.iter().any(|d| d.msg.contains("never used")), "{base} template {template}: {found:?}");
         }
     }

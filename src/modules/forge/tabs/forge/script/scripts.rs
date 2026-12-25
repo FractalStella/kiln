@@ -121,8 +121,8 @@ pub fn create_script(dir: &Path, name: &str, kind: u8, template: u8, base: &str)
 }
 
 fn write_runtime(source: &Path, text: &str) -> anyhow::Result<PathBuf> {
-    let style: crate::ember::Style = crate::ember::detect(text);
-    let (generated, _) = crate::ember::compile(text, style).map_err(|diag| anyhow::anyhow!("{diag:?}"))?;
+    let style: crate::gdscript::Style = crate::gdscript::detect(text);
+    let (generated, _) = crate::gdscript::compile(text, style).map_err(|diag| anyhow::anyhow!("{diag:?}"))?;
     let file: String = source.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     let runtime: PathBuf = source.with_extension("gd");
     crate::util::files::save_file(&runtime, format!("{}\n# kiln-generated-from: {file}\n", generated.trim_end()))?;
@@ -190,7 +190,7 @@ pub(super) fn script_variables(path: &Path, text: &str) -> Vec<(String, String, 
     found
         .members
         .iter()
-        .filter(|m| matches!(m.kind, crate::ember::ide::SymKind::Var))
+        .filter(|m| matches!(m.kind, crate::gdscript::ide::SymKind::Var))
         .map(|m| (m.name.clone(), m.ty.clone().filter(|t| !t.is_empty() && t != ":=").unwrap_or_else(|| "no declared type".into()), m.line))
         .collect()
 }

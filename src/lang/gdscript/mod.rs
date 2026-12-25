@@ -123,16 +123,16 @@ pub fn convert(src: &str, from: Style, class_hint: &str) -> Result<String, Diag>
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/lang/ember/class_table.rs"]
+#[path = "../../../tests/unit/lang/gdscript/class_table.rs"]
 pub(crate) mod class_table;
 #[cfg(test)]
-#[path = "../../../tests/unit/lang/ember/conformance.rs"]
+#[path = "../../../tests/unit/lang/gdscript/conformance.rs"]
 mod conformance;
 #[cfg(test)]
-#[path = "../../../tests/unit/lang/ember/csharp_check.rs"]
+#[path = "../../../tests/unit/lang/gdscript/csharp_check.rs"]
 mod csharp_check;
 #[cfg(test)]
-#[path = "../../../tests/unit/lang/ember/tests.rs"]
+#[path = "../../../tests/unit/lang/gdscript/tests.rs"]
 mod tests;
 
 pub fn format(src: &str, style: Style, class_hint: &str) -> Result<String, Diag> {
@@ -172,31 +172,31 @@ pub fn docs_generated_entries() -> Vec<docs::Entry> {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/lang/ember/convert_probe.rs"]
+#[path = "../../../tests/unit/lang/gdscript/convert_probe.rs"]
 mod convert_probe;
 
 #[cfg(test)]
-#[path = "../../../tests/unit/lang/ember/convert_probe2.rs"]
+#[path = "../../../tests/unit/lang/gdscript/convert_probe2.rs"]
 mod convert_probe2;
 
 #[cfg(test)]
-#[path = "../../../tests/unit/lang/ember/lint_probe.rs"]
+#[path = "../../../tests/unit/lang/gdscript/lint_probe.rs"]
 mod lint_probe;
 
 #[cfg(test)]
-#[path = "../../../tests/unit/lang/ember/corpus_probe.rs"]
+#[path = "../../../tests/unit/lang/gdscript/corpus_probe.rs"]
 mod corpus_probe;
 
 #[cfg(test)]
-#[path = "../../../tests/unit/lang/ember/snippet_probe.rs"]
+#[path = "../../../tests/unit/lang/gdscript/snippet_probe.rs"]
 mod snippet_probe;
 
 #[cfg(test)]
-#[path = "../../../tests/unit/lang/ember/rewrite_probe.rs"]
+#[path = "../../../tests/unit/lang/gdscript/rewrite_probe.rs"]
 mod rewrite_probe;
 
 #[cfg(test)]
-#[path = "../../../tests/unit/lang/ember/engine_types.rs"]
+#[path = "../../../tests/unit/lang/gdscript/engine_types.rs"]
 mod engine_types;
 
 /// True when two GDScript texts have the same tokens, ignoring comments, line breaks and how numbers are written.

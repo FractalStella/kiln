@@ -1,5 +1,5 @@
 use super::*;
-use crate::ember::{
+use crate::gdscript::{
     Style,
     ide::{Db, lint_with},
     warnings::Code,

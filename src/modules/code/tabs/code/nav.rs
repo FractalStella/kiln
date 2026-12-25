@@ -1,5 +1,5 @@
 use super::Code;
-use crate::ember::ide::Syms;
+use crate::gdscript::ide::Syms;
 use crate::modules::Tab;
 use crate::ui::code::external;
 use crate::ui::code::text::{hash_of, line_col};

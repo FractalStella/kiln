@@ -117,7 +117,7 @@ struct Moved {
 
 impl Moved {
     fn new(project: &Path, from: &Path, to: &Path) -> Self {
-        use crate::ember::project::res_path;
+        use crate::gdscript::project::res_path;
         Moved { project: project.to_path_buf(), old: res_path(project, from), new: res_path(project, to), folder: to.is_dir() }
     }
     fn write(&self) -> usize {

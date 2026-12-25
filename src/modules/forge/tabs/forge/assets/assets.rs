@@ -361,7 +361,7 @@ pub fn create_variant(project: &Path, base: &Path) -> anyhow::Result<PathBuf> {
         target = folder.join(format!("{stem}_variant{number}.tscn"));
         number += 1;
     }
-    let root_name: String = crate::ember::names::to_pascal(&stem);
+    let root_name: String = crate::gdscript::names::to_pascal(&stem);
     crate::util::files::save_file(&target, variant_scene_text(&res_path(project, base), &root_name))?;
     Ok(target)
 }

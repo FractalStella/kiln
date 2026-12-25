@@ -499,9 +499,9 @@ pub fn check(script: &Script, style: Style, syms: &Syms, db: &Db) -> Vec<Diag> {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/lang/ember/types/tests.rs"]
+#[path = "../../../tests/unit/lang/gdscript/types/tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "../../../tests/unit/lang/ember/types/kit_scan.rs"]
+#[path = "../../../tests/unit/lang/gdscript/types/kit_scan.rs"]
 mod kit_scan;

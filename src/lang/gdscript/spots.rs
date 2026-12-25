@@ -124,5 +124,5 @@ pub fn quiet_spot(before: &str, braces: bool) -> bool {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/lang/ember/spots/tests.rs"]
+#[path = "../../../tests/unit/lang/gdscript/spots/tests.rs"]
 mod tests;

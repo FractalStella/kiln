@@ -19,7 +19,7 @@ fn real_scripts_have_no_type_errors() {
             continue;
         }
         let src = std::fs::read_to_string(&p).unwrap();
-        let (s, _) = crate::ember::parse_lenient(&src, Style::Gd);
+        let (s, _) = crate::gdscript::parse_lenient(&src, Style::Gd);
         let syms = symbols(&s);
         let db = Db::new();
         for d in check(&s, Style::Gd, &syms, &db) {

@@ -1,6 +1,6 @@
 use super::super::engine_lint::{EngineLintMode, LintTarget};
 use super::*;
-use crate::ember::engine_answers as answers;
+use crate::gdscript::engine_answers as answers;
 use crate::modules::mailbox;
 use crate::modules::scripting::Question;
 
@@ -126,7 +126,7 @@ fn e2e_hover_and_definition_come_from_godot() {
         ask(&mut h, Question::Lookup(point, symbol))["result"].clone()
     };
     let method = look_up(text.find("add_child").unwrap() + 2);
-    let hover: String = crate::ember::engine_diag::lookup_summary(&method).unwrap_or_default();
+    let hover: String = crate::gdscript::engine_diag::lookup_summary(&method).unwrap_or_default();
     assert!(hover.starts_with("method Node.add_child()"), "{hover}");
     let variable = look_up(text.find("speed)").unwrap() + 1);
     assert!(matches!(answers::found(&variable), Some(answers::Found::Place(_, 1))), "{variable}");
@@ -283,7 +283,7 @@ fn e2e_built_in_movement_properties_are_not_reported_as_missing() {
     let found = diags_of(&h, &path);
     assert!(found.iter().all(|d| d.msg.contains("UNUSED_")), "{:?}", found.iter().map(|d| &d.msg).collect::<Vec<_>>());
     let source = std::fs::read_to_string(&path).unwrap();
-    let local = crate::ember::lint::lint(&source, crate::ember::ast::Style::Gd, &crate::ember::ide::Db::new(), &[]);
+    let local = crate::gdscript::lint::lint(&source, crate::gdscript::ast::Style::Gd, &crate::gdscript::ide::Db::new(), &[]);
     assert!(local.iter().all(|d| !d.msg.contains("velocity") && !d.msg.contains("global_position") && !d.msg.contains("transform")));
 }
 

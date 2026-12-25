@@ -1,6 +1,6 @@
 use super::*;
 use crate::csharp::{self, install};
-use crate::ember::Diag;
+use crate::gdscript::Diag;
 use std::sync::{Arc, Mutex};
 
 #[derive(Default)]

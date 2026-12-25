@@ -2,7 +2,7 @@
 //! and links to scripts open there.
 
 use super::*;
-use crate::ember::project;
+use crate::gdscript::project;
 use crate::lang::debug::Breakpoint;
 use crate::lang::dot_ember;
 use crate::modules::mailbox;
@@ -342,7 +342,7 @@ impl Engine {
     }
 
     /// The reference of Ember, Kiln and Godot is in Code.
-    pub(super) fn show_reference(&mut self, page: Option<ember::docs::Target>) {
+    pub(super) fn show_reference(&mut self, page: Option<gdscript::docs::Target>) {
         self.show_code();
         mailbox::send(ToCode::Reference(page));
     }
@@ -367,7 +367,7 @@ impl Engine {
         }
         let file = project::source_file(&root.join(script.trim_start_matches("res://")));
         let text = scripting::text_of(&file).unwrap_or_default();
-        if project::style_of(&file, &text) == ember::Style::Cs {
+        if project::style_of(&file, &text) == gdscript::Style::Cs {
             let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             notify(Level::Info, format!("Connected. Add a {method} method to {name} to handle it"));
             return;

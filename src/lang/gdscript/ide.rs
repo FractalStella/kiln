@@ -1312,7 +1312,7 @@ pub fn doc_summary(hit: &DocHit) -> Option<String> {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/lang/ember/ide/sig_tests.rs"]
+#[path = "../../../tests/unit/lang/gdscript/ide/sig_tests.rs"]
 mod sig_tests;
 
 fn packed_element(t: &str) -> Option<&'static str> {

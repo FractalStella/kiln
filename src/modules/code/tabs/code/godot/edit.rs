@@ -1,8 +1,8 @@
 //! What the menus and keys do to a script: find its uses, rewrite it, stop in it, mark lines.
 
 use super::super::{Code, Row};
-use crate::ember::project::{self, Found};
-use crate::ember::{self, Style};
+use crate::gdscript::project::{self, Found};
+use crate::gdscript::{self, Style};
 use crate::lang::debug::Breakpoint;
 use crate::modules::scripting::{NodeDrop, node_drop_text};
 use crate::modules::{Level, notify};
@@ -15,7 +15,7 @@ use std::path::Path;
 type Keep = fn(&str, &str) -> bool;
 
 fn class_hint(path: &Path) -> String {
-    ember::names::to_pascal(&path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default())
+    gdscript::names::to_pascal(&path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default())
 }
 
 pub(super) fn name_of(path: &Path) -> String {
@@ -57,7 +57,7 @@ impl Code {
 
     pub(in super::super) fn script_format(&mut self) {
         let Some(d) = self.docs.get_mut(self.cur) else { return };
-        match ember::format(&d.text, project::style_of(&d.path, &d.text), &class_hint(&d.path)) {
+        match gdscript::format(&d.text, project::style_of(&d.path, &d.text), &class_hint(&d.path)) {
             Ok(text) => d.text = text,
             Err(e) => self.say(format!("This cannot be formatted: line {}: {}", e.line + 1, e.msg)),
         }
@@ -77,7 +77,7 @@ impl Code {
     pub(super) fn rewrite_script(&mut self) {
         let Some(d) = self.docs.get_mut(self.cur) else { return };
         let path = d.path.clone();
-        match ember::convert(&d.text, project::style_of(&path, &d.text), &class_hint(&path)) {
+        match gdscript::convert(&d.text, project::style_of(&path, &d.text), &class_hint(&path)) {
             Err(e) => self.say(format!("This cannot be rewritten: line {}: {}", e.line + 1, e.msg)),
             Ok(text) if path.extension().is_some_and(|e| e == "kn") => d.text = text,
             Ok(text) => match self.make_ember_file(&path, &text) {

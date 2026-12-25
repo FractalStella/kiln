@@ -3,9 +3,9 @@
 use super::super::cs::Comp;
 use super::Code;
 use crate::csharp::server::Suggestion;
-use crate::ember::engine_answers::{self as answers, Found};
-use crate::ember::ide::{self, DocHit, Item2};
-use crate::ember::{docs, engine_diag, project, spots};
+use crate::gdscript::engine_answers::{self as answers, Found};
+use crate::gdscript::ide::{self, DocHit, Item2};
+use crate::gdscript::{docs, engine_diag, project, spots};
 use crate::modules::scripting::{self, Question, ToForge};
 use crate::ui::code::text::{char_idx, hash_of, line_col, splice, word_start};
 use crate::ui::code::widget::CodeDoc;
@@ -179,7 +179,7 @@ impl Code {
                 self.godot.asks.trusted = found.is_some();
                 let found = match (found, self.root.as_deref()) {
                     (Some(mut found), Some(root)) => {
-                        found.extend(crate::ember::script_checks::kiln_extra_diags(root, &path, &text));
+                        found.extend(crate::gdscript::script_checks::kiln_extra_diags(root, &path, &text));
                         found
                     }
                     _ => self.quick_check(&path, &text),
@@ -227,7 +227,7 @@ impl Code {
     /// After typing in a script: opens, narrows or closes the list of names.
     pub(in super::super) fn script_typed(&mut self) {
         let Some(d) = self.current() else { return };
-        let braces = project::style_of(&d.path, &d.text) == crate::ember::Style::Cs;
+        let braces = project::style_of(&d.path, &d.text) == crate::gdscript::Style::Cs;
         let (line, column) = line_col(&d.text, d.cursor);
         let before: String = d.text.split('\n').nth(line).unwrap_or("").chars().take(column).collect();
         let naming = before.ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == '.' || c == '$' || c == '/');
@@ -278,7 +278,7 @@ impl Code {
         let (line, column) = line_col(&d.text, spot.at);
         let (from, mut items) = ide::complete(&d.text, style, line, column, &self.godot.db, &self.godot.classes);
         let start = char_idx(&d.text, line, from);
-        if style == crate::ember::Style::Gd {
+        if style == crate::gdscript::Style::Gd {
             let prefix: String = d.text.chars().skip(start).take(spot.at.saturating_sub(start)).collect();
             answers::add_type_members(&mut items, &d.text, start, &prefix);
         }
@@ -411,8 +411,8 @@ impl Code {
             Some(Found::Place(res, line)) => {
                 let (file, line) = if res == own_res {
                     let Some(d) = self.docs.iter().find(|d| spot.same_text(d)) else { return true };
-                    let csharp = project::style_of(&d.path, &d.text) == crate::ember::Style::Cs;
-                    let own = csharp.then(|| crate::ember::cs_bridge::source_line_of(&d.text, line)).flatten();
+                    let csharp = project::style_of(&d.path, &d.text) == crate::gdscript::Style::Cs;
+                    let own = csharp.then(|| crate::gdscript::cs_bridge::source_line_of(&d.text, line)).flatten();
                     (spot.path.clone(), own.unwrap_or(line))
                 } else {
                     let (file, line) = project::source_place(&root, &res, line as i64 + 1, scripting::text_of);

@@ -83,7 +83,7 @@ pub(super) fn compute_heat(proj: &Path) -> Heat {
     for p in files {
         let n = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         // The GDScript written from an Ember file is not the user's: the Ember file stands for both (FG-54).
-        if n.ends_with(".import") || n.ends_with(".uid") || n == "builds.json" || crate::ember::project::is_generated(&p) {
+        if n.ends_with(".import") || n.ends_with(".uid") || n == "builds.json" || crate::gdscript::project::is_generated(&p) {
             continue;
         }
         h.total += 1;

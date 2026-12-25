@@ -1,7 +1,7 @@
 //! Checks and compiles every script of the game, for Play, the Problems list and the games page.
 
 use super::*;
-use crate::ember::{Style, ide as eide, lint_settings, project};
+use crate::gdscript::{Style, ide as eide, lint_settings, project};
 use crate::lang::dot_ember;
 use crate::modules::scripting;
 use crate::ui::code::text::hash_of;

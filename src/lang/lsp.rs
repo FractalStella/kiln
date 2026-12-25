@@ -1,5 +1,5 @@
 use crate::{
-    ember::{self, Style, ide},
+    gdscript::{self, Style, ide},
     lsp_engine::EngineBridge,
     util::rpc,
 };
@@ -10,7 +10,7 @@ use std::{
 };
 
 fn style_of(uri: &str, text: &str) -> Style {
-    if uri.ends_with(".kn") || uri.ends_with(".cs") { ember::detect(text) } else { Style::Gd }
+    if uri.ends_with(".kn") || uri.ends_with(".cs") { gdscript::detect(text) } else { Style::Gd }
 }
 
 fn send<W: Write>(w: &mut W, v: &Value) {
@@ -134,9 +134,9 @@ pub fn serve_with<R: BufRead, W: Write>(mut r: R, mut w: W, mut bridge: EngineBr
             "textDocument/documentSymbol" => {
                 let t = docs.get(&uri).cloned().unwrap_or_default();
                 let st = style_of(&uri, &t);
-                let (mut s, _) = ember::parse_lenient(&t, st);
+                let (mut s, _) = gdscript::parse_lenient(&t, st);
                 if st == Style::Cs {
-                    ember::names::cs_to_gd(&mut s);
+                    gdscript::names::cs_to_gd(&mut s);
                 }
                 let syms = ide::symbols(&s);
                 reply(&mut w, json!(syms.members.iter().map(|m| json!({"name": m.name, "kind": match m.kind { ide::SymKind::Func => 12, ide::SymKind::Var => 13, ide::SymKind::Const => 14, ide::SymKind::Class => 5, ide::SymKind::Signal => 24, _ => 22 }, "location": {"uri": uri, "range": {"start": {"line": m.line, "character": 0}, "end": {"line": m.line, "character": 0}}}})).collect::<Vec<_>>()));

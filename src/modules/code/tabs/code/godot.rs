@@ -7,8 +7,8 @@ mod rename;
 mod show;
 
 use super::Code;
-use crate::ember::ide::Db;
-use crate::ember::{Diag, project, script_checks};
+use crate::gdscript::ide::Db;
+use crate::gdscript::{Diag, project, script_checks};
 use crate::modules::scripting::{self, EngineState, Paused, ToCode, ToForge};
 use crate::modules::{Level, mailbox, notify, request_tab};
 use crate::ui::code::reference::Reference;

@@ -1,4 +1,4 @@
-use crate::ember::Style;
+use crate::gdscript::Style;
 
 pub fn code_mask(chars: &[char], style: Style) -> Vec<bool> {
     let count: usize = chars.len();

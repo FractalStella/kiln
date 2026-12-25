@@ -1,5 +1,5 @@
 use super::*;
-use crate::ember::{self, Style, ide};
+use crate::gdscript::{self, Style, ide};
 use crate::ui::code::text::{completed, empty_pair};
 #[test]
 fn brackets_stay_in_pairs() {
@@ -11,14 +11,14 @@ fn brackets_stay_in_pairs() {
 }
 #[test]
 fn a_new_ember_script_has_no_stray_semicolons_and_still_compiles() {
-    let kn = ember::convert(
+    let kn = gdscript::convert(
         "extends Node2D\n\n\nfunc _ready() -> void:\n\tpass\n\n\nfunc _process(delta: float) -> void:\n\tpass\n",
         Style::Gd,
         "Player",
     )
     .unwrap();
     assert!(!kn.lines().any(|l| l.trim() == ";"), "{kn}");
-    let (gd, _) = ember::compile(&kn, ember::detect(&kn)).unwrap_or_else(|d| panic!("{d:?}\n{kn}"));
+    let (gd, _) = gdscript::compile(&kn, gdscript::detect(&kn)).unwrap_or_else(|d| panic!("{d:?}\n{kn}"));
     assert_eq!(gd.matches("pass").count(), 2, "{gd}");
 }
 #[test]

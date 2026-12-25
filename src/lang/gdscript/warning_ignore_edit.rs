@@ -26,5 +26,5 @@ pub fn add_warning_ignore(text: &str, line: usize, code: &str) -> String {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/lang/ember/warning_ignore_edit/tests.rs"]
+#[path = "../../../tests/unit/lang/gdscript/warning_ignore_edit/tests.rs"]
 mod tests;

@@ -866,7 +866,7 @@ impl<'a> Check<'a> {
                 match &**callee {
                     Expr::Ident(n, _) => {
                         if self.function(&self.current, n).is_none()
-                            && !crate::ember::ide::BUILTIN_FUNCS.iter().any(|f| f.0 == n)
+                            && !crate::gdscript::ide::BUILTIN_FUNCS.iter().any(|f| f.0 == n)
                             && let Some(v) = self.lookup(n)
                             && !self.locals.iter().any(|l| l.0 == *n)
                             && v.ty.as_deref() != Some("Callable")

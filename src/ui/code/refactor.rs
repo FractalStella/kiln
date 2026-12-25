@@ -39,7 +39,7 @@ pub fn extract_function(text: &str, from: usize, to: usize, name: &str) -> anyho
         last -= 1;
     }
     let (start, end) =
-        crate::ember::ide::function_range(text, crate::ember::Style::Gd, first as u32).context("Select lines inside a function")?;
+        crate::gdscript::ide::function_range(text, crate::gdscript::Style::Gd, first as u32).context("Select lines inside a function")?;
     let (start, end) = (start as usize, end as usize);
     if first <= start || last > end {
         return Err(anyhow::anyhow!("Select whole lines inside one function body"));

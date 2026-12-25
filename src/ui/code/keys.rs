@@ -1,5 +1,5 @@
 use super::text::{empty_pair, line_col, line_range, splice};
-use crate::ember::Style;
+use crate::gdscript::Style;
 use eframe::egui::{
     self, Key, Modifiers,
     text::{CCursor, CCursorRange},

@@ -34,5 +34,5 @@ pub fn options_for(project: Option<&Path>, file: &Path) -> LintOptions {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/lang/ember/lint_settings/tests.rs"]
+#[path = "../../../tests/unit/lang/gdscript/lint_settings/tests.rs"]
 mod tests;

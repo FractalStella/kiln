@@ -257,7 +257,7 @@ pub(super) fn command_kit(command: &str) -> Option<&'static str> {
     }
 }
 
-pub(super) fn command_docs() -> Vec<crate::ember::docs::Entry> {
+pub(super) fn command_docs() -> Vec<crate::gdscript::docs::Entry> {
     CMDS.iter()
         .map(|(id, label, fields)| {
             let kind = |k: K| match k {
@@ -281,7 +281,7 @@ pub(super) fn command_docs() -> Vec<crate::ember::docs::Entry> {
                     body.push_str(&format!("- `{}` ({}): {}\n", f.key, kind(f.kind), f.label));
                 }
             }
-            crate::ember::docs::Entry {
+            crate::gdscript::docs::Entry {
                 id: format!("cmd:{id}"),
                 group: "Event commands".into(),
                 title: id.to_string(),

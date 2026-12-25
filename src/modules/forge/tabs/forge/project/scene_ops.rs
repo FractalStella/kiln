@@ -1,5 +1,5 @@
 use super::*;
-pub(super) use crate::ember::project::{project_files, project_groups};
+pub(super) use crate::gdscript::project::{project_files, project_groups};
 use crate::ui::dialog::{self, Answer, Dialog};
 use anyhow::Context as _;
 
@@ -128,7 +128,7 @@ impl Engine {
         let dirty = self.scene.as_ref().is_some_and(|s| s.dirty);
         match c {
             Cmd::Ask(a) => self.xf.x.ops.ask = Some(a),
-            Cmd::Docs(class) => self.show_reference(Some(crate::ember::docs::Target::Class(class))),
+            Cmd::Docs(class) => self.show_reference(Some(crate::gdscript::docs::Target::Class(class))),
             Cmd::SaveAll => {
                 if self.scene.as_ref().is_some_and(|s| s.dirty) {
                     self.call("save", json!([]), Rk::Saved(false));

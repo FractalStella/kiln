@@ -1,4 +1,4 @@
-use crate::ember::ide::{ClassInfo, Db, Method};
+use crate::gdscript::ide::{ClassInfo, Db, Method};
 
 fn db() -> Db {
     let mut db = Db::new();
@@ -28,7 +28,7 @@ fn db() -> Db {
 }
 
 fn errors(src: &str) -> Vec<(u32, String)> {
-    crate::ember::lint::lint(src, crate::ember::ast::Style::Gd, &db(), &[])
+    crate::gdscript::lint::lint(src, crate::gdscript::ast::Style::Gd, &db(), &[])
         .into_iter()
         .filter(|d| !d.warn)
         .map(|d| (d.line, d.msg))

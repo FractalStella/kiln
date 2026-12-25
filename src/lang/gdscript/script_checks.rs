@@ -418,5 +418,5 @@ pub fn missing_file_diags(project: &Path, text: &str) -> Vec<Diag> {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/lang/ember/script_checks/tests.rs"]
+#[path = "../../../tests/unit/lang/gdscript/script_checks/tests.rs"]
 mod tests;

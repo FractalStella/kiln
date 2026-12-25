@@ -55,5 +55,5 @@ pub fn can_convert_strict(from: &str, to: &str) -> bool {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/lang/ember/conversions/tests.rs"]
+#[path = "../../../tests/unit/lang/gdscript/conversions/tests.rs"]
 mod tests;

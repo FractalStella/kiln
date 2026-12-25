@@ -1,6 +1,6 @@
 use super::highlight::zig;
 use super::text::{char_idx, line_col};
-use crate::ember::Diag;
+use crate::gdscript::Diag;
 use crate::ui::theme;
 use eframe::egui::{self, FontId, Rect, Stroke, pos2, text::CCursor, vec2};
 use std::collections::{BTreeMap, BTreeSet};

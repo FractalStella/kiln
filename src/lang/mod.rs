@@ -3,7 +3,7 @@ pub mod dap;
 pub mod dap_client;
 pub mod debug;
 pub mod dot_ember;
-pub mod ember;
+pub mod gdscript;
 pub mod ide;
 pub mod lint_worker;
 pub mod lsp;

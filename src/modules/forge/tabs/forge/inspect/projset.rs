@@ -1042,7 +1042,7 @@ pub(super) fn autoload_name_problem(name: &str, others: &[String], proj: &Path) 
     if others.iter().any(|o| o == name) {
         return Some(format!("There is already an autoload called {name}"));
     }
-    if crate::ember::names::is_type(name) {
+    if crate::gdscript::names::is_type(name) {
         return Some(format!("{name} is the name of an engine class. Pick another name"));
     }
     fn scripts(dir: &Path, out: &mut Vec<PathBuf>) {

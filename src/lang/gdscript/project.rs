@@ -256,5 +256,5 @@ pub fn class_info(reply: &Value) -> Option<ClassInfo> {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/lang/ember/project/tests.rs"]
+#[path = "../../../tests/unit/lang/gdscript/project/tests.rs"]
 mod tests;

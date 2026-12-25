@@ -157,7 +157,7 @@ impl Engine {
 
     /// Why the engine wants this property no longer used.
     fn outdated(&self, name: &str) -> Option<String> {
-        crate::ember::docs::get()
+        crate::gdscript::docs::get()
             .and_then(|d| d.member(&self.sel_class(), name))
             .map(|(_, m)| m.deprecated.clone())
             .filter(|why| !why.is_empty())
@@ -179,7 +179,7 @@ impl Engine {
         let label = kit::name(ui, ui.interact(rect, id, egui::Sense::click()), &format!("{}: menu", row.label));
         let mut tip = format!("{}\nIn scripts: {}", row.label, item.n);
         if let Some(why) = warning {
-            tip += &format!("\nDeprecated: {}", crate::ember::docs::tooltip(why, "", false));
+            tip += &format!("\nDeprecated: {}", crate::gdscript::docs::tooltip(why, "", false));
         }
         let label = label.on_hover_text(tip);
         let mut did = NameActs::default();

@@ -397,5 +397,5 @@ pub fn found(result: &Value) -> Option<Found> {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/lang/ember/engine_answers/tests.rs"]
+#[path = "../../../tests/unit/lang/gdscript/engine_answers/tests.rs"]
 mod tests;

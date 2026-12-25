@@ -12,7 +12,7 @@ pub use formats::{export, godot_props, import, psd, rigasset};
 pub use gfx::{gpu, screenfx, texgen};
 #[cfg(feature = "m-engine")]
 pub use lang::dap;
-pub use lang::{ember, lint_worker, lsp, lsp_engine};
+pub use lang::{gdscript, lint_worker, lsp, lsp_engine};
 pub use platform::{ffmpeg, github_login, open_target, quiet_command, secret, update, winsetup};
 pub use project::{auto_export, team, workspace};
 pub use services::csharp;

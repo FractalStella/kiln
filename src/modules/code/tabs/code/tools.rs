@@ -1,7 +1,7 @@
 //! The Tasks, Snippets and Sizes tabs under the editor, and running a game's test scripts for the Tests tab.
 
 use super::{Code, docks};
-use crate::ember::engine_answers::Snippet;
+use crate::gdscript::engine_answers::Snippet;
 use crate::modules::{Level, notify};
 use crate::ui::background::{self, Pending, done};
 use crate::ui::theme;

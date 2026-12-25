@@ -2,7 +2,7 @@
 //! installed, a hint, a message), the status bar, and Run with what stops it from working.
 use super::{Code, run, search, tree};
 use crate::csharp::install;
-use crate::ember::Style;
+use crate::gdscript::Style;
 use crate::modules::Tab;
 use crate::theme::{self, size, text};
 use crate::ui::code::text::line_col;

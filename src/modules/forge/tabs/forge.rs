@@ -330,7 +330,7 @@ mod viewcube;
 mod welcome;
 #[path = "forge/core/workspaces.rs"]
 mod workspaces;
-use crate::ember::{self, Diag, ide as eide};
+use crate::gdscript::{self, Diag, ide as eide};
 use crate::project::refs;
 use host::Host;
 
@@ -1094,7 +1094,7 @@ pub fn kit_sources() -> Vec<KitSrc> {
 pub fn kit_autoload_for(file: &str) -> Option<String> {
     hub::KITS.iter().find_map(|k| k.4.filter(|a| a.1 == file).map(|a| a.0.to_string()))
 }
-pub fn event_command_docs() -> Vec<crate::ember::docs::Entry> {
+pub fn event_command_docs() -> Vec<crate::gdscript::docs::Entry> {
     hub::command_docs()
 }
 

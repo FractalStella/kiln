@@ -1059,5 +1059,5 @@ impl Docs {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/lang/ember/docs/tests.rs"]
+#[path = "../../../tests/unit/lang/gdscript/docs/tests.rs"]
 mod tests;

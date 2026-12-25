@@ -1,8 +1,8 @@
 //! Renaming a name in a script: only in its function, in its script, or in every script and scene of the game.
 
 use super::super::Code;
-use crate::ember::ide;
-use crate::ember::project::{self, res_path, runs_as};
+use crate::gdscript::ide;
+use crate::gdscript::project::{self, res_path, runs_as};
 use crate::modules::scripting::{Renamed, ToForge};
 use crate::project::refs;
 use crate::ui::code::text::line_col;

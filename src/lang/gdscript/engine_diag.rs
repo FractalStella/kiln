@@ -198,5 +198,5 @@ pub fn lookup_summary(result: &Value) -> Option<String> {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/lang/ember/engine_diag/tests.rs"]
+#[path = "../../../tests/unit/lang/gdscript/engine_diag/tests.rs"]
 mod tests;

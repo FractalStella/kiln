@@ -1,6 +1,6 @@
 //! The reference browser: the Ember guide, Kiln plugins and Godot's classes. Code shows it as a page, Forge as a window.
 
-use crate::ember::docs::{self, Block, Docs, Kind, Origin, Span, Target};
+use crate::gdscript::docs::{self, Block, Docs, Kind, Origin, Span, Target};
 use crate::ui::theme;
 use eframe::egui::{self, Color32, RichText};
 

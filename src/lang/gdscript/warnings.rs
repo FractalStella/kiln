@@ -507,5 +507,5 @@ pub fn unsafe_method(name: &str, base: &str) -> String {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/lang/ember/warnings/tests.rs"]
+#[path = "../../../tests/unit/lang/gdscript/warnings/tests.rs"]
 mod tests;

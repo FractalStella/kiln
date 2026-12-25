@@ -1,4 +1,4 @@
-use crate::ember::{Style, ide};
+use crate::gdscript::{Style, ide};
 use crate::ui::theme;
 use eframe::egui::{
     self, Color32, FontId, Stroke, pos2,
@@ -192,7 +192,7 @@ pub fn highlight_as(text: &str, style: Style, plain: bool, font: FontId, real_cs
                 &w,
                 if kw.contains(&w.as_str()) {
                     col_kw
-                } else if crate::ember::names::is_type(&w) {
+                } else if crate::gdscript::names::is_type(&w) {
                     col_ty
                 } else if call {
                     col_fn

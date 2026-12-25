@@ -42,7 +42,7 @@ pub(super) fn written_source(project: &Path, res: &str, line: u32) -> Option<(St
         Some((at, map)) if *at == changed => map.clone(),
         _ => {
             let text = std::fs::read_to_string(&file).ok()?;
-            let map = std::sync::Arc::new(crate::ember::compile(&text, crate::ember::detect(&text)).ok()?.1);
+            let map = std::sync::Arc::new(crate::gdscript::compile(&text, crate::gdscript::detect(&text)).ok()?.1);
             maps.insert(file, (changed, map.clone()));
             map
         }

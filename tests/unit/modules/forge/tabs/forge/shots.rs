@@ -178,11 +178,11 @@ fn parts_dialog_screenshot() {
 fn reference_window_screenshot() {
     let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
     std::fs::create_dir_all(&dir).unwrap();
-    let _ = crate::ember::docs::blocking();
+    let _ = crate::gdscript::docs::blocking();
     let (_gpu, rs) = crate::shell::dogfood::headless_rs();
     let ctx = egui::Context::default();
     theme::apply(&ctx);
-    use crate::ember::docs::Target;
+    use crate::gdscript::docs::Target;
     for (name, target) in [
         ("ref_home", None),
         ("ref_member", Some(Target::Member("CharacterBody2D".into(), "move_and_slide".into()))),

@@ -92,7 +92,7 @@ impl Code {
     pub(super) fn save_as_typed(&mut self, i: usize, by_itself: bool) -> anyhow::Result<()> {
         let Some(path) = self.docs.get(i).map(|d| d.path.clone()) else { return Ok(()) };
         // A picture or an archive has a tab with no text: writing it would empty the file.
-        if preview::kind_of(&path).is_some() || (self.root.is_some() && crate::ember::project::is_generated(&path)) {
+        if preview::kind_of(&path).is_some() || (self.root.is_some() && crate::gdscript::project::is_generated(&path)) {
             return Ok(());
         }
         let form = self.forms.get(&path).copied().unwrap_or_default();

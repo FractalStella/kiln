@@ -505,7 +505,7 @@ impl Code {
             }
         }
         for (file, marks) in self.ide.marks_elsewhere() {
-            let rows_of = |g: crate::lang::ember::Diag| Row {
+            let rows_of = |g: crate::lang::gdscript::Diag| Row {
                 file: file.clone(),
                 line: g.line as usize,
                 col: g.col as usize,
@@ -940,7 +940,7 @@ impl Tab for Code {
         self.open_file(&dir.join("Parsing").join("Lexer.cs"), None);
         self.open_file(&dir.join("Program.cs"), Some((4, 0)));
         if let Some(d) = self.docs.get_mut(self.cur) {
-            d.diags.push(crate::ember::Diag {
+            d.diags.push(crate::gdscript::Diag {
                 line: 6,
                 col: 4,
                 end: 9,

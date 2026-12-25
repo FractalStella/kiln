@@ -1,8 +1,8 @@
 //! What Code draws around a script: the paused game, the call hint, the shader picture, and its menu.
 
 use super::super::Code;
-use crate::ember::Style;
-use crate::ember::project;
+use crate::gdscript::Style;
+use crate::gdscript::project;
 use crate::lang::ide::popups;
 use crate::modules::request_tab;
 use crate::modules::scripting::{Step, ToForge};

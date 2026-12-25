@@ -290,7 +290,7 @@ impl Engine {
                                 ui.set_min_height(crate::theme::ROW_H);
                                 heading(ui, "Problems");
                             });
-                            let mut rows: Vec<&(PathBuf, crate::ember::Diag)> = self.project_diags.iter().collect();
+                            let mut rows: Vec<&(PathBuf, crate::gdscript::Diag)> = self.project_diags.iter().collect();
                             rows.sort_by_key(|(_, d)| d.warn);
                             for (path, d) in rows.into_iter().take(SHOWN) {
                                 ui.horizontal(|ui| {

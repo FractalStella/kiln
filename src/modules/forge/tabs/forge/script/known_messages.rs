@@ -124,7 +124,7 @@ fn ember_source_of(root: &Path, res: &str) -> Option<(String, Vec<u32>)> {
         let name: &str = text.lines().rev().find_map(|l| l.trim().strip_prefix("# kiln-generated-from:"))?.trim();
         let kn: PathBuf = gd.parent()?.join(name);
         let src: String = std::fs::read_to_string(&kn).ok()?;
-        let (made, map) = crate::ember::compile(&src, crate::ember::detect(&src)).ok()?;
+        let (made, map) = crate::gdscript::compile(&src, crate::gdscript::detect(&src)).ok()?;
         let on_disk: &str = text.trim_end().rsplit_once('\n').map(|(body, _)| body).unwrap_or("");
         if made.trim_end() != on_disk.trim_end() {
             return None;

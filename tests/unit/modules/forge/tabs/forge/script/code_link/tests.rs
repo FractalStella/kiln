@@ -24,7 +24,7 @@ fn an_ember_breakpoint_lands_on_the_line_kiln_wrote() {
     let places = places_of(root, &all, |_| Some(text.into()), None);
     let ((res, line), _) = places.iter().next().unwrap();
     assert_eq!(res, "res://a.gd");
-    let (made, _) = ember::compile(text, ember::detect(text)).unwrap();
+    let (made, _) = gdscript::compile(text, gdscript::detect(text)).unwrap();
     assert!(made.lines().nth(*line as usize - 1).unwrap().contains("print(1)"), "{made}");
 }
 

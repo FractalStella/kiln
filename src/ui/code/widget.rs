@@ -1,7 +1,7 @@
 use super::highlight::{CODE_THEME, highlight_as};
 use super::text::{char_idx, line_col};
 use super::view::{self, Gutter};
-use crate::ember::{Diag, Style};
+use crate::gdscript::{Diag, Style};
 use crate::lang::dot_ember;
 use crate::ui::tip::Tip;
 use eframe::egui::{
@@ -50,7 +50,7 @@ impl Lang {
     pub fn style(self, text: &str) -> Style {
         match self {
             Lang::Gd | Lang::Plain | Lang::Script => Style::Gd,
-            Lang::Kn => crate::ember::detect(text),
+            Lang::Kn => crate::gdscript::detect(text),
             Lang::Cs | Lang::CLike | Lang::Ember => Style::Cs,
         }
     }

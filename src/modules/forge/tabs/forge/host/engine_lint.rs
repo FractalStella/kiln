@@ -1,5 +1,5 @@
 use super::*;
-use crate::ember::{engine_answers as answers, script_checks, warnings};
+use crate::gdscript::{engine_answers as answers, script_checks, warnings};
 use crate::modules::scripting;
 use crate::ui::code::text::hash_of;
 use std::time::SystemTime;
@@ -132,7 +132,7 @@ impl Engine {
 
     pub(super) fn ignore_warning(&mut self, path: PathBuf, line: u32, code: String) {
         let Some(text) = scripting::text_of(&path) else { return };
-        let edited = ember::warning_ignore_edit::add_warning_ignore(&text, line as usize, &code);
+        let edited = gdscript::warning_ignore_edit::add_warning_ignore(&text, line as usize, &code);
         if edited == text {
             return;
         }

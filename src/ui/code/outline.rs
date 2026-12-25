@@ -9,22 +9,22 @@ pub struct Mark {
     pub color: Color32,
 }
 
-pub fn symbols_of(text: &str, lang: Lang) -> crate::ember::ide::Syms {
+pub fn symbols_of(text: &str, lang: Lang) -> crate::gdscript::ide::Syms {
     match lang {
         Lang::Cs => return crate::csharp::outline::symbols(text),
         Lang::Ember => return crate::lang::dot_ember::outline(text),
         _ => {}
     }
     let style = lang.style(text);
-    let (mut script, _) = crate::ember::parse_lenient(text, style);
-    if style == crate::ember::Style::Cs {
-        crate::ember::names::cs_to_gd(&mut script);
+    let (mut script, _) = crate::gdscript::parse_lenient(text, style);
+    if style == crate::gdscript::Style::Cs {
+        crate::gdscript::names::cs_to_gd(&mut script);
     }
-    crate::ember::ide::symbols(&script)
+    crate::gdscript::ide::symbols(&script)
 }
 
-pub fn marks_from(found: &crate::ember::ide::Syms) -> Vec<Mark> {
-    use crate::ember::ide::SymKind;
+pub fn marks_from(found: &crate::gdscript::ide::Syms) -> Vec<Mark> {
+    use crate::gdscript::ide::SymKind;
     found
         .members
         .iter()

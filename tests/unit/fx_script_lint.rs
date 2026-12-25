@@ -1,4 +1,4 @@
-use crate::ember::{
+use crate::gdscript::{
     Style,
     ide::{self, LintOptions, lint_with},
     warnings::{Code, Level, Levels},
@@ -8,7 +8,7 @@ const CLASS_TABLE: &str = include_str!("../data/fx_script_classes.json");
 
 // The class table holds real Godot 4.8 member lists (stock 4.8, dumped with the command below), for linting the GDScript Kiln writes into games. Regenerate tests/data/fx_script_classes.json after a Godot upgrade or when the script names new classes: FX_SCRIPT=<kiln_fx.gd> FX_OUT=tests/data/fx_script_classes.json kiln-godot --headless --path <empty project> -s tools/dump_class_members.gd
 fn class_db() -> ide::Db {
-    crate::ember::class_table::db_from_json(CLASS_TABLE)
+    crate::gdscript::class_table::db_from_json(CLASS_TABLE)
 }
 
 #[test]
