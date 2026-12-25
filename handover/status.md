@@ -521,7 +521,7 @@ Third Claude (25 December). My job (the user's second brief): first the known fa
 - **Done and reviewed, Kiln Kit:** everything listed below, with new checks in `tests/kit_fixture/tests/faults.gd` (they fail on the old addons). The four checks that still fail here are the three fixed in #368 and one that needs the newest engine. Whether the packages may share one base package (they carry copied code) is a question in questions.md.
 - **Done and reviewed, code helpers, debugger and files:** everything listed below. `rigasset.rs` was already fixed in #368.
 - **Done and reviewed (code and design):** Model, Level, duplicated code, `servers.rs`, `physics_world`, and Git Tracker's Release point with one Steam script. Left out: the `build3d.gd` and `thumbs.gd` lines, already done in #368. Tests: `lang::` passes on Linux; `gfx::scene3d` 325 of 326 on Linux and Windows, and the one that failed was a wrong test (corrected in 51ae89d0, not run again yet).
-- **Clay's joined branch** (d9f582ff) is merged into mine, so #371 shows it too until it is in `release`.
+- **Base (07:45 UTC):** my branch is now 02aa26a2 (#372: `release`, my first wave and #326) plus new commits; the four threads were told to merge it. My first wave passed the unit tests on Linux and Windows there.
 
 **The six tasks from Clay** (the user split them over several threads for this batch; each has its own branch cut from mine, I join them and hand over once):
 
@@ -531,6 +531,7 @@ Third Claude (25 December). My job (the user's second brief): first the known fa
 4. "For Flint" list: **started** (own thread).
 5. Rig files over 1,000 lines and CO18: **started** (own thread).
 6. GT19 and BO9: **started** (own thread).
+7. A Steam depot id for each export preset: **written** (5857cba3, on my branch), compiling. New question in questions.md: one upload with every preset together?
 
 - **Answered:** each export preset gets its own Steam depot id (task 7 above).
 - **PR:** #371 (draft, not for me to merge), the second wave.
