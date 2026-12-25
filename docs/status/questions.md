@@ -4,6 +4,8 @@ Ask, do not guess. When answered, delete the line, write the answer where it bel
 
 - CLAUDE.md names `chip_toggle` as an example of a kit helper; it is gone (UI plan 2.2). May it say `kit::switch` instead?
 - Forge, Import from Godot: a game that has a git history of its own, moved into a project that git tracks, leaves one repository inside another, which git cannot follow. Keep the game's history (then the project skips that folder), or track the game with the project and keep the old history aside? The same for an add-on in `addons/` that was cloned with its own `.git`: git would keep only a link to it, so it is empty on other computers.
+- Rig: a liquid's settings stand in its detailed section only (owner, 2026-12-25), but its layer still has a blend mode of its own beside it, and Drive has a third record button. May both go?
+- Code has a list of commands of its own (code/nav.rs) that repeats Kiln's search. May it go?
 - Q35: exported games use the Kiln icon by default. Project icon instead, or no Kiln icon?
 - Forge: may the editors inside Forge's own tabs go (`Embedded` and what draws and saves them in `host/embed.rs`)? Files open in their module's own tab now, so only tests can still open one. This also ends the old fault that they miss their key shortcuts.
 - Kiln Kit: the packages can be installed one by one, so several hold a copy of the same code: the window (dim, panel, Close, Escape) in Inventory, Quests, Relations, Time and Mods; keeping data for the player or per slot in Achievements, Gallery and Match three; loading a handler from a project setting in Battle, Relations, Quests and Achievements. May they share a small base package that installs with them, or does each stay whole on its own?
