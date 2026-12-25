@@ -129,6 +129,17 @@ From Flint's audit (25 December): shared code, Home, Settings, Model, Level, For
 **Git Tracker**
 - Release: a build is never remembered, so itch.io, zip and Steam stay grey (docs/status/broken.md; read the note there first).
 
+**Kiln Kit** (`godot/addons/`)
+- `kiln_events/events.gd` `_play`: a new track starts while the old one is still in the tree, so Godot gives it another name; later "stop music" and the next track do not find it, and tracks play over each other.
+- `kiln_events/events.gd` "loop": a jump to a label outside the loop (code 3) is ignored, so the loop goes on for ever. A jump to a label that does not exist ends the event without a warning.
+- `kiln_events/events.gd` `value_of` "rand": whole numbers only when both are `int`, but numbers from an event file (JSON) come in as `float`, so a die gives 3.7. Check in the engine first.
+- `kiln_events/events.gd`: a new game (`KilnSave.new_game`) does not clear waiting timers and screen effects, only a load does. An event that is still running when a slot is loaded goes on in the loaded game.
+- `kiln_save/save.gd` `apply_settings`: every change of any setting sets the window mode again, so a maximised window becomes a normal one when the player moves the volume. Setting the language back to "" keeps the last language.
+- `kiln_inventory/inventory.gd` `use`: the item is taken after its commands, so using it twice quickly runs them twice for one item.
+- `kiln_gacha/gacha.gd` `spend_stamina`: each time it is spent, the part already regenerated towards the next point is lost.
+- `kiln_gacha/gacha.gd` `odds_table` and `roll` work out the chance of a top item apart, with other values when a banner leaves pity out (0 and 74/90), so the shown odds can be wrong. Make it one function. A pull on an empty pool is paid and gives nothing.
+- `kiln_shops/shops.gd` and `kiln_inventory/inventory.gd`: "Close", "Bought ...", "have ...", "left ..." and other texts are not passed through `tr`, unlike the rest.
+
 **Duplicated code**
 - `viewport.rs`: `paste` and `ops::duplicate` copy objects in two ways; make one.
 - `viewport.rs`: "which point, edge or face is under the pointer" is written five times (`element_under`, `element_selected`, `update_hover`, `click_select`, `select_path`), with the pick distances 12 and 9 in each.
