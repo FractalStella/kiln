@@ -299,7 +299,8 @@ impl Code {
             return;
         }
         self.godot.asks.list_at = Some(spot);
-        self.comp = Some(Comp { start, items: items.into_iter().map(suggestion).collect(), sel: 0 });
+        let Some(file) = self.current().map(|d| d.path.clone()) else { return };
+        self.comp = Some(Comp { file, start, items: items.into_iter().map(suggestion).collect(), sel: 0 });
     }
 
     /// Closes the list when the caret left the word it was for.

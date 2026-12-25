@@ -1,6 +1,7 @@
 use super::Code;
 use crate::ui::code::external;
 use crate::ui::code::highlight::CODE_THEMES;
+use crate::ui::code::text::hash_of;
 use crate::ui::code::widget::{CodeDoc, ViewPrefs};
 use crate::ui::dialog::{Answer, Dialog};
 use crate::ui::theme;
@@ -8,6 +9,9 @@ use eframe::egui::{self, Key, Modifiers, RichText, vec2};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
+
+/// Auto save waits for a pause this long.
+const AUTO_SAVE_AFTER: Duration = Duration::from_millis(1200);
 
 /// What Cancel in Editor settings puts back: the settings and the external editor.
 pub(super) type Before = (Settings, external::External);
@@ -97,7 +101,8 @@ pub fn save(s: &Settings) {
 pub enum Leave {
     /// Close these tabs.
     Close(Vec<PathBuf>),
-    Folder(PathBuf),
+    /// Open this folder, and then this file in it.
+    Folder(PathBuf, Option<PathBuf>),
 }
 
 pub struct Palette {
@@ -204,17 +209,32 @@ impl Code {
         if !self.settings.auto_save {
             return;
         }
-        let dirty = self.docs.iter().any(|d| d.dirty());
-        if !dirty {
+        let waits = |c: &Code, d: &CodeDoc| d.dirty() && !c.conflicts.contains(&d.path) && !c.save_failed.contains(&d.path);
+        let pending: Vec<usize> = (0..self.docs.len()).filter(|i| waits(self, &self.docs[*i])).collect();
+        if pending.is_empty() {
             self.typed_at = None;
             return;
         }
-        let since = *self.typed_at.get_or_insert_with(Instant::now);
-        if since.elapsed() > Duration::from_millis(1200) {
-            self.typed_at = None;
-            self.save_all();
-        } else {
+        // Every change starts the wait again, so a save comes in a pause and not in the middle of a word.
+        let now = hash_of(&pending.iter().map(|i| hash_of(&self.docs[*i].text).to_string()).collect::<String>());
+        let since = match self.typed_at {
+            Some((then, since)) if then == now => since,
+            _ => Instant::now(),
+        };
+        self.typed_at = Some((now, since));
+        if since.elapsed() <= AUTO_SAVE_AFTER {
             ctx.request_repaint_after(Duration::from_millis(300));
+            return;
+        }
+        self.typed_at = None;
+        for i in pending {
+            if let Err(e) = self.save_as_typed(i, true) {
+                let path = self.docs[i].path.clone();
+                let words = format!("Auto save stopped for {}: {e}. Ctrl+S tries again", path.display());
+                self.output.push(words.clone());
+                self.say(words);
+                self.save_failed.insert(path);
+            }
         }
     }
 
@@ -222,11 +242,25 @@ impl Code {
         let Some(leave) = self.leave.clone() else { return };
         let leaving = |d: &CodeDoc| match &leave {
             Leave::Close(paths) => paths.contains(&d.path),
-            Leave::Folder(_) => true,
+            Leave::Folder(..) => true,
         };
         let changed: Vec<usize> = (0..self.docs.len()).filter(|i| self.docs[*i].dirty() && leaving(&self.docs[*i])).collect();
         let name = |i: &usize| self.docs[*i].path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let names: Vec<String> = changed.iter().map(name).collect();
+        // Another folder ends the running program: that is asked about too.
+        let stops = matches!(leave, Leave::Folder(..)) && self.running();
+        if names.is_empty() && stops {
+            let question = "The program that is running will be stopped.";
+            let answer = crate::ui::dialog::confirm(ctx, "Open another folder?", question, "Stop and open");
+            if answer.waiting() {
+                return;
+            }
+            self.leave = None;
+            if answer == Answer::Main {
+                self.finish_leave(leave);
+            }
+            return;
+        }
         if names.is_empty() {
             self.leave = None;
             self.finish_leave(leave);
@@ -276,9 +310,12 @@ impl Code {
                     self.cur = i;
                 }
             }
-            Leave::Folder(dir) => {
+            Leave::Folder(dir, first) => {
                 self.docs.clear();
                 self.open_folder(dir);
+                if let Some(f) = first {
+                    self.open_file(&f, None);
+                }
             }
         }
     }
@@ -291,39 +328,9 @@ impl Code {
             .chain(PALETTE_EXTRA.iter().map(|(a, b)| (a.to_string(), b.to_string())))
             .filter(|(_, label)| crate::util::text::fuzzy_score(&p.query, label).is_some())
             .collect();
-        let form = Dialog::new("Commands").main("Run").wide().height(crate::theme::size::CARD_H);
-        let answer = form.show(ctx, |ui, buttons| {
-            buttons.off_when(cmds.is_empty(), "No command has that name");
-            let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut p.query).desired_width(f32::INFINITY).hint_text("Command"));
-            r.request_focus();
-            if r.changed() {
-                p.sel = 0;
-            }
-            let before = if r.changed() { usize::MAX } else { p.sel };
-            if ui.input(|i| i.key_pressed(Key::ArrowDown)) {
-                p.sel = (p.sel + 1).min(cmds.len().saturating_sub(1));
-            }
-            if ui.input(|i| i.key_pressed(Key::ArrowUp)) {
-                p.sel = p.sel.saturating_sub(1);
-            }
-            let mut picked = ui.input(|i| i.key_pressed(Key::Enter)) && !cmds.is_empty();
-            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                for (i, (_, label)) in cmds.iter().enumerate() {
-                    let row = crate::theme::kit::selectable_label(ui, i == p.sel, label);
-                    if i == p.sel && p.sel != before {
-                        row.scroll_to_me(None);
-                    }
-                    if row.clicked() {
-                        p.sel = i;
-                        picked = true;
-                    }
-                }
-            });
-            if picked {
-                buttons.pick(Answer::Main);
-            }
-        });
-        p.sel = p.sel.min(cmds.len().saturating_sub(1));
+        let rows: Vec<String> = cmds.iter().map(|(_, label)| label.clone()).collect();
+        let words = super::pick::Words { title: "Commands", verb: "Run", hint: "Command", none: "No command has that name" };
+        let answer = super::pick::window(ctx, words, &mut p.query, &mut p.sel, &rows);
         match answer {
             Answer::Waiting => self.palette = Some(p),
             Answer::Main => {
@@ -339,7 +346,7 @@ impl Code {
         if !self.settings.jetbrains_keys {
             return;
         }
-        let kc = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
+        let kc = |m: Modifiers, k: Key| super::take_key(ctx, m, k);
         let cursor = self.current().map(|d| d.cursor).unwrap_or(0);
         if kc(Modifiers::COMMAND, Key::B) {
             self.go_definition(cursor);
@@ -369,7 +376,7 @@ impl Code {
 pub(super) const FILE_ENTRIES: &[(&str, &str, &str)] = &[
     ("code_open_folder", "open", "Open folder…"),
     ("code_new_project", "plus", "New project…"),
-    ("code_save_all", "save", "Save all   Ctrl+Shift+S"),
+    ("code_save_all", "save", "Save all"),
     ("code_settings", "gear", "Editor settings…"),
 ];
 

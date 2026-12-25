@@ -145,9 +145,11 @@ impl Code {
 
     /// Changes a file that has no tab: its old text is kept, and Forge hears of it.
     pub(in super::super) fn write_closed(&mut self, file: &Path, text: String) -> anyhow::Result<()> {
-        let before = std::fs::read_to_string(file)?;
+        let (before, form) = super::super::disk::read(file)?;
+        anyhow::ensure!(!form.lossy, "it is not UTF-8, so writing it would lose letters");
         super::super::history::keep(file, &before);
-        crate::util::files::save_file(file, &text)?;
+        let text = text.replace("\r\n", "\n");
+        crate::util::files::save_file(file, super::super::disk::encode(&text, form))?;
         self.script_written(file.to_path_buf(), before, text);
         Ok(())
     }

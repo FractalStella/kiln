@@ -181,28 +181,6 @@ impl Code {
         }
     }
 
-    /// Follows a file or folder that Forge moved or deleted.
-    fn file_moved(&mut self, from: &Path, to: Option<&Path>) {
-        let Some(to) = to else {
-            // Text not saved yet stays open, so deleting a file never loses it.
-            let gone = |d: &crate::ui::code::widget::CodeDoc| d.path.starts_with(from) && !d.dirty();
-            while let Some(i) = self.docs.iter().position(gone) {
-                self.close(i);
-            }
-            self.dbg.bps.retain(|p, _| !p.starts_with(from));
-            return;
-        };
-        let moved =
-            |p: &Path| p.strip_prefix(from).ok().map(|rest| if rest.as_os_str().is_empty() { to.to_path_buf() } else { to.join(rest) });
-        for d in &mut self.docs {
-            if let Some(new) = moved(&d.path) {
-                d.path = new;
-            }
-        }
-        self.dbg.bps = std::mem::take(&mut self.dbg.bps).into_iter().map(|(p, b)| (moved(&p).unwrap_or(p), b)).collect();
-        self.refresh_tree();
-    }
-
     fn tell_unsaved(&mut self) {
         let dirty = || self.docs.iter().filter(|d| d.dirty());
         let now = hash_of(&dirty().map(|d| format!("{}:{};", d.path.display(), hash_of(&d.text))).collect::<String>());

@@ -49,8 +49,7 @@ pub fn default_parent() -> PathBuf {
 }
 
 pub fn valid_name(name: &str) -> bool {
-    let n = name.trim();
-    !n.is_empty() && n.len() < 80 && n != "." && n != ".." && !n.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
+    name.trim().len() < 80 && super::search::valid_name(name)
 }
 
 pub fn files_for(template: Template, name: &str) -> Vec<(String, String)> {
@@ -116,7 +115,7 @@ pub fn create(p: &NewProject) -> anyhow::Result<PathBuf> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::write(&path, text)?;
+        crate::util::files::save_file(&path, text)?;
     }
     Ok(dir)
 }
@@ -231,15 +230,9 @@ impl Code {
         if answer == Answer::Main {
             match create(&n) {
                 Ok(dir) => {
+                    // The usual question for unsaved files: nothing is closed while one is not written.
                     let first = first_file(n.template).map(|f| dir.join(f));
-                    if self.docs.iter().any(|d| d.dirty()) {
-                        self.save_all();
-                    }
-                    self.docs.clear();
-                    self.open_folder(dir);
-                    if let Some(f) = first {
-                        self.open_file(&f, None);
-                    }
+                    self.leave = Some(super::prefs::Leave::Folder(dir, first));
                     close = true;
                 }
                 Err(e) => n.error = format!("{e:#}"),
