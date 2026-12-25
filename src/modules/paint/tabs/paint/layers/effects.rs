@@ -586,7 +586,7 @@ impl Stack {
         let low_fx = self.bake_fx_into(a, &mut out, live.w, live.h);
         live.replace_all(live.w, live.h, out);
         self.wrote();
-        self.merges.push(Merge { pos: self.history.len() - 1, uids: vec![], low_mask, low_fx, low_set, look: None });
+        self.merges.push(Merge { pos: self.history.len() - 1, gone: vec![], low_mask, low_fx, low_set, look: None });
         self.resync();
     }
 }

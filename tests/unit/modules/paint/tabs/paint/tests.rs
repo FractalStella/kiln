@@ -584,3 +584,23 @@ fn shots_paint_templates() {
         });
     }
 }
+
+/// A save or autosave right after a stroke publishes it: Paint must know that change as its own, or the next frame
+/// reads the canvas again and its undo history is gone.
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn a_save_right_after_a_stroke_keeps_the_undo_history() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    let id = paint.add_tex(&mut cx, "t", 64, 64, vec![0; 64 * 64 * 4]);
+    let mut doc = paint.load_doc(&cx, id).unwrap();
+    drag_with(&mut paint, &mut doc, Tool::Pencil, (8, 8), (20, 8));
+    assert!(doc.push_at.get().is_some() && doc.stack.has_history());
+    paint.canvases.docs.insert(id, doc);
+    paint.save_entries(&mut cx);
+    let doc = paint.sync(&mut cx).unwrap();
+    assert!(doc.stack.has_history());
+}

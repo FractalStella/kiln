@@ -152,7 +152,7 @@ impl Stack {
         let low_mask = self.bake_mask_into(a, &mut out);
         live.replace_all(live.w, live.h, out);
         self.wrote();
-        self.merges.push(Merge { pos: self.history.len() - 1, uids: vec![], low_mask, low_fx: None, low_set: None, look: None });
+        self.merges.push(Merge { pos: self.history.len() - 1, gone: vec![], low_mask, low_fx: None, low_set: None, look: None });
         self.resync();
     }
 }

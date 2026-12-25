@@ -127,7 +127,8 @@ struct Doc {
     id: u32,
     buf: PixBuf,
     gpu: GpuDoc,
-    rev: u32,
+    /// The shared texture's revision this canvas last put there or was read from.
+    rev: Cell<u32>,
     push_at: Cell<Option<Instant>>,
     stack: layers::Stack,
     /// The all-layers picture on the CPU, composed only when something reads it while the GPU draws the canvas.
@@ -749,11 +750,12 @@ impl Tab for Paint {
             if d.push_at.get().is_some() {
                 let flat = match (&d.view, held.get(&d.id)) {
                     (_, Some(b)) => d.stack.flat(b),
-                    (Some(view), None) if d.buf.dirty.is_none() && d.stale.is_none() && !d.stack.simple() => view.px.clone(),
+                    (Some(view), None) if d.buf.dirty.is_none() && d.stale.is_none() && !d.stack.simple() && !d.stack.shows_mask() => {
+                        view.px.clone()
+                    }
                     _ => d.stack.flat(&d.buf),
                 };
-                cx.shared.update_texture(d.id, d.buf.w as u32, d.buf.h as u32, flat);
-                d.push_at.set(None);
+                d.share(cx, flat);
             }
         }
         let saved = self.saved();

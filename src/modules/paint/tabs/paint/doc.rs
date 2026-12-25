@@ -2,6 +2,15 @@
 use super::*;
 
 impl Doc {
+    /// Puts `flat`, this canvas's picture, in the shared texture. `rev` follows, so `sync` knows the change as Paint's
+    /// own and keeps the canvas with its undo history.
+    pub(super) fn share(&self, cx: &mut TabCtx, flat: Vec<u8>) {
+        cx.shared.update_texture(self.id, self.buf.w as u32, self.buf.h as u32, flat);
+        if let Some(t) = cx.shared.texture(self.id) {
+            self.rev.set(t.rev);
+        }
+        self.push_at.set(None);
+    }
     /// Brings the all-layers picture up to date where the live layer changed, so the canvas and publishing read it
     /// instead of composing every layer of a big canvas again (QA-0122). False when one plain layer is the picture.
     pub(super) fn refresh_view(&mut self) -> bool {
@@ -21,7 +30,7 @@ impl Doc {
         if let Some(view) = &mut self.view
             && let Some(area) = self.stale.take()
         {
-            self.stack.compose_into(&self.buf, &mut view.px, area);
+            self.stack.show_into(&self.buf, &mut view.px, area);
             view.mark(area);
         }
         true
@@ -86,8 +95,11 @@ impl Doc {
         }
         self.buf.get(x, y)
     }
-    /// The picture as every shown layer makes it.
+    /// The picture as every shown layer makes it, also while the canvas shows a mask.
     pub(super) fn flat(&mut self) -> Vec<u8> {
+        if self.stack.shows_mask() {
+            return self.stack.flat(&self.buf);
+        }
         if self.refresh_view()
             && let Some(view) = &self.view
         {

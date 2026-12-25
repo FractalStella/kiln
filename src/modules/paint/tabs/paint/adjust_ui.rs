@@ -110,9 +110,10 @@ impl Paint {
                 .on_hover_text("Mix colours as light, so saturated blends stay bright. Off mixes the sRGB numbers, as older canvases did")
                 .changed()
             {
-                d.stack.blend = if linear { layers::BlendSpace::Linear } else { layers::BlendSpace::Gamma };
-                d.stale = Some(d.buf.full());
-                d.buf.dirty = Some(d.buf.full());
+                // A transform still open is a step of its own, before this one.
+                self.xform_commit(d);
+                d.stack.set_blend(&mut d.buf, if linear { layers::BlendSpace::Linear } else { layers::BlendSpace::Gamma });
+                Self::mark_changed(d);
             }
             if crate::ui::menu::item(ui, "duplicate", "Duplicate canvas").clicked() {
                 self.canvases.copy_wanted = true;

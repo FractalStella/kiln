@@ -1,13 +1,13 @@
 use super::super::buf::PixBuf;
 use super::super::ops::{self, Img};
-use super::{Effects, Fill, Layer, Locked, Stack, TextLayer};
+use super::{BlendSpace, Effects, Fill, Layer, Locked, Stack, TextLayer};
 use std::sync::Arc;
 
 /// What undo restores of a layer: everything but its pixels (they have their own history) and its fold state
 /// (a panel setting, not work).
 #[derive(Clone, PartialEq)]
 pub(super) struct Meta {
-    uid: u32,
+    pub(super) uid: u32,
     name: String,
     shown: bool,
     opacity: f32,
@@ -32,7 +32,7 @@ pub(super) struct Meta {
 }
 
 impl Meta {
-    fn of(l: &Layer) -> Meta {
+    pub(super) fn of(l: &Layer) -> Meta {
         Meta {
             uid: l.uid,
             name: l.name.clone(),
@@ -58,7 +58,7 @@ impl Meta {
             mask_on: l.mask_on,
         }
     }
-    fn put(&self, l: &mut Layer) {
+    pub(super) fn put(&self, l: &mut Layer) {
         l.name = self.name.clone();
         l.shown = self.shown;
         l.opacity = self.opacity;
@@ -187,6 +187,8 @@ pub(super) enum Step {
     Canvas(Box<Canvas>),
     /// A change of canvas state kept outside the layers (selection, guides, drawing rulers): before and after.
     Aid(Box<(super::super::aids::Aid, super::super::aids::Aid)>),
+    /// The canvas mixes its colours in other numbers (Linear blending): before and after.
+    Blend(BlendSpace, BlendSpace),
     /// Pixels and selection changed together (a transform kept): one undo puts both back.
     Moved(u32, Box<(super::super::selection::SelState, super::super::selection::SelState)>),
 }
@@ -265,11 +267,14 @@ impl Step {
             Step::Layers(c) => c.label(),
             Step::Canvas(c) => (c.glyph, c.text.to_string()),
             Step::Aid(c) => c.0.label(&c.1),
+            Step::Blend(_, now) => {
+                ("blend", if *now == BlendSpace::Linear { "Linear blending on" } else { "Linear blending off" }.to_string())
+            }
         }
     }
     fn uses(&self, uid: u32) -> bool {
         match self {
-            Step::Paint(_) | Step::Mask(_) | Step::Text(..) | Step::Fill(..) | Step::Aid(_) | Step::Moved(..) => false,
+            Step::Paint(_) | Step::Mask(_) | Step::Text(..) | Step::Fill(..) | Step::Aid(_) | Step::Blend(..) | Step::Moved(..) => false,
             Step::Layers(c) => c.before.iter().chain(&c.after).any(|m| m.uid == uid),
             Step::Canvas(c) => c.pics.iter().any(|p| p.uid == uid),
         }
@@ -333,8 +338,9 @@ impl Stack {
             }
         }
         self.keep_canvas_budget();
-        let (history, undone) = (&self.history, &self.undone);
-        self.limbo.retain(|l| history.iter().chain(undone).any(|(s, _)| s.uses(l.uid)));
+        // A merge still in the order needs its layers too: an undone Bring back leaves them here.
+        let (history, undone, merges) = (&self.history, &self.undone, &self.merges);
+        self.limbo.retain(|l| history.iter().chain(undone).any(|(s, _)| s.uses(l.uid)) || merges.iter().any(|m| m.took(l.uid)));
         self.prune_removed();
     }
     /// Forgets the oldest `n` steps.
@@ -368,9 +374,8 @@ impl Stack {
     /// "Bring back" keeps the last `REMOVED_KEPT` removals, and longer those an undo or redo step still needs.
     fn prune_removed(&mut self) {
         while self.removed.len() > REMOVED_KEPT {
-            let used = |uid: u32| {
-                self.history.iter().chain(&self.undone).any(|(s, _)| s.uses(uid)) || self.merges.iter().any(|m| m.uids.contains(&uid))
-            };
+            let used =
+                |uid: u32| self.history.iter().chain(&self.undone).any(|(s, _)| s.uses(uid)) || self.merges.iter().any(|m| m.took(uid));
             let Some(e) = self.removed.iter().position(|e| !e.iter().any(|(_, g)| g.iter().any(|l| used(l.uid)))) else { return };
             self.removed.remove(e);
         }
@@ -383,7 +388,7 @@ impl Stack {
             let key = match s {
                 Step::Paint(u) | Step::Moved(u, _) | Step::Text(u, _) | Step::Fill(u, _) => (*u, false),
                 Step::Mask(u) => (*u, true),
-                Step::Layers(_) | Step::Canvas(_) | Step::Aid(_) => continue,
+                Step::Layers(_) | Step::Canvas(_) | Step::Aid(_) | Step::Blend(..) => continue,
             };
             rows.entry(key).or_default().push(i);
         }
@@ -594,6 +599,13 @@ impl Stack {
             }
         }
         None
+    }
+    /// Layer `uid` out of wherever a layer that left the list waits: `limbo`, or "Bring back".
+    pub(super) fn take_away(&mut self, uid: u32) -> Option<Layer> {
+        match self.limbo.iter().position(|l| l.uid == uid) {
+            Some(i) => Some(self.limbo.remove(i)),
+            None => self.take_removed(uid),
+        }
     }
     /// Puts the list back as `shot` says: layers that are gone wait in `limbo`, and layers it names come back from
     /// there (or from "Bring back").

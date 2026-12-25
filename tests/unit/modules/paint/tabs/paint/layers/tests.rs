@@ -871,3 +871,63 @@ fn linear_light_mixes_saturated_colours_without_going_dark() {
     // Opaque colours over each other are the same in both: only the in-between changes.
     assert_eq!(mix(green, red, 1.0, 0, BlendSpace::Linear), red);
 }
+
+/// The mask shown in grey is only on the screen: saved with that as its picture, a canvas lost its layers.
+#[test]
+fn the_picture_stays_the_picture_while_the_canvas_shows_a_mask() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.add(&mut b, Some([255u8, 0, 0, 255].repeat(16)), None);
+    s.add_mask(&mut b, Some(vec![255; 16]));
+    s.mask_view = true;
+    assert!(s.shows_mask());
+    let flat = s.flat(&b);
+    assert_eq!(&flat[0..4], &[255, 0, 0, 255]);
+    let mut screen = vec![0; b.px.len()];
+    s.show_into(&b, &mut screen, b.full());
+    assert_eq!(&screen[0..4], &[255, 255, 255, 255], "the canvas shows the mask");
+    let (meta, pictures) = s.save(&b).unwrap().unwrap();
+    assert!(Stack::load(&meta, &pictures, &flat, 4, 4).is_some(), "the saved layers still make the saved picture");
+}
+
+#[test]
+fn undoing_a_merge_after_an_undone_bring_back_returns_its_layers() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.track(true);
+    s.add(&mut b, Some([255u8, 0, 0, 255].repeat(16)), Some("Top".into()));
+    s.track(true);
+    s.merge_down(&mut b);
+    assert_eq!(s.list.len(), 1);
+    s.restore(&mut b);
+    s.track(true);
+    assert_eq!(s.list.len(), 2);
+    assert!(s.undo(&mut b));
+    assert_eq!(s.list.len(), 1, "the brought back layer goes");
+    assert!(s.undo(&mut b));
+    assert_eq!(names(&s), ["Layer 1", "Top"], "and the merge gives it back");
+    assert!(s.redo(&mut b));
+    assert_eq!(s.list.len(), 1);
+}
+
+fn revision_of(s: &Stack, b: &PixBuf) -> u64 {
+    use std::hash::Hasher;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    s.revision(b, &mut h);
+    h.finish()
+}
+#[test]
+fn a_ruler_change_counts_as_unsaved() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.edit_rulers(&b, |r| r.sym.x = false);
+    let before = revision_of(&s, &b);
+    s.edit_rulers(&b, |r| r.sym.x = true);
+    assert_ne!(revision_of(&s, &b), before);
+    s.set_blend(&mut b, BlendSpace::Gamma);
+    assert_eq!(s.steps().0.last().map(|r| r.text.as_str()), Some("Linear blending off"));
+    assert!(s.undo(&mut b));
+    assert_eq!(s.blend, BlendSpace::Linear);
+    assert!(s.redo(&mut b));
+    assert_eq!(s.blend, BlendSpace::Gamma);
+}

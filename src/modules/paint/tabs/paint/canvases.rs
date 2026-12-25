@@ -27,7 +27,7 @@ impl Paint {
             id,
             buf,
             gpu: GpuDoc::new(&self.gpu.device, w, h),
-            rev,
+            rev: Cell::new(rev),
             push_at: Cell::new(None),
             stack,
             view: None,
@@ -68,15 +68,13 @@ impl Paint {
     }
     pub(super) fn publish(doc: &mut Doc, cx: &mut TabCtx) {
         let flat = doc.flat();
-        cx.shared.update_texture(doc.id, doc.buf.w as u32, doc.buf.h as u32, flat);
-        doc.rev = cx.shared.texture(doc.id).map_or(doc.rev, |t| t.rev);
-        doc.push_at.set(None);
+        doc.share(cx, flat);
     }
     pub(super) fn sync(&mut self, cx: &mut TabCtx) -> Option<Doc> {
         let ids: Vec<u32> = cx.shared.textures.iter().map(|t| t.id).collect();
         let mut lost = vec![];
         for (id, d) in &self.canvases.docs {
-            if cx.shared.texture(*id).is_some_and(|t| t.rev != d.rev) && d.push_at.get().is_none() {
+            if cx.shared.texture(*id).is_some_and(|t| t.rev != d.rev.get()) && d.push_at.get().is_none() {
                 match Self::save_stack(&self.canvases.pngs, &d.stack, &d.buf, None) {
                     Ok(Some(made)) => {
                         self.canvases.kept.insert(*id, made);
@@ -95,9 +93,9 @@ impl Paint {
         if let Some(name) = lost.first().and_then(|id| cx.shared.texture(*id)).map(|t| t.name.clone()) {
             self.status = format!("{name} was changed outside Paint: its undo history is gone");
         }
-        self.canvases
-            .docs
-            .retain(|id, d| ids.contains(id) && (d.push_at.get().is_some() || cx.shared.texture(*id).is_some_and(|t| t.rev == d.rev)));
+        self.canvases.docs.retain(|id, d| {
+            ids.contains(id) && (d.push_at.get().is_some() || cx.shared.texture(*id).is_some_and(|t| t.rev == d.rev.get()))
+        });
         self.canvases.anims.retain(|id, _| ids.contains(id));
         if self.canvases.cur.is_none_or(|c| !ids.contains(&c)) {
             self.canvases.cur = ids.first().copied();

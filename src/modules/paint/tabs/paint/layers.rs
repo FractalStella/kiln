@@ -224,7 +224,8 @@ pub struct Stack {
 /// `history`), so Undo gives them back and Redo merges again.
 struct Merge {
     pos: usize,
-    uids: Vec<u32>,
+    /// Each layer that went, with its place in the list and its settings.
+    gone: Vec<(usize, undo::Meta)>,
     /// The layer whose mask the step baked in (the lowest layer of a merge, or Apply mask).
     low_mask: Option<u32>,
     /// The layer whose effects the step baked in, with the effects it had.
@@ -234,6 +235,12 @@ struct Merge {
     /// The merged layer's place and settings before and after: a merge bakes its look in and takes it out of the
     /// folders whose settings it baked.
     look: Option<(u32, Look, Look)>,
+}
+
+impl Merge {
+    fn took(&self, uid: u32) -> bool {
+        self.gone.iter().any(|(_, m)| m.uid == uid)
+    }
 }
 
 /// Where a layer is and the settings a merge bakes into its pixels.
@@ -484,20 +491,32 @@ impl Stack {
     pub fn pixels<'a>(&'a self, k: usize, live: &'a PixBuf) -> &'a PixBuf {
         if k == self.active && !self.mask_edit { live } else { self.list[k].buf.as_ref().unwrap_or(live) }
     }
+    /// The canvas shows the current layer's mask in grey instead of the picture (`mask_view`).
+    pub fn shows_mask(&self) -> bool {
+        self.mask_edit && self.mask_view
+    }
+    /// What the canvas shows in `area`: the picture, or the mask in grey while `shows_mask`. Only the screen shows
+    /// that mask: everything that leaves the canvas takes the picture (`flat`), or its layers would no longer make
+    /// the picture saved beside them.
+    pub fn show_into(&self, live: &PixBuf, out: &mut [u8], area: Rect) {
+        if !self.shows_mask() {
+            return self.compose_into(live, out, area);
+        }
+        let r = area.clip(live.w, live.h);
+        let w = live.w as usize;
+        for y in r.y..r.y + r.h {
+            for x in r.x..r.x + r.w {
+                let i = (y as usize * w + x as usize) * 4;
+                let v = mask_value(&live.px[i..i + 4]);
+                out[i..i + 4].copy_from_slice(&[v, v, v, 255]);
+            }
+        }
+    }
+    /// The picture of every shown layer in `area`.
     pub fn compose_into(&self, live: &PixBuf, out: &mut [u8], area: Rect) {
         let r = area.clip(live.w, live.h);
         let w = live.w as usize;
         let tree = self.tree();
-        if self.mask_edit && self.mask_view {
-            for y in r.y..r.y + r.h {
-                for x in r.x..r.x + r.w {
-                    let i = (y as usize * w + x as usize) * 4;
-                    let v = mask_value(&live.px[i..i + 4]);
-                    out[i..i + 4].copy_from_slice(&[v, v, v, 255]);
-                }
-            }
-            return;
-        }
         let fx = self.fx_images_in(live, Some(r));
         if r.is_empty() {
             return;
@@ -658,6 +677,8 @@ impl Stack {
         (l.tint_on, l.tint, l.folder, l.parent, l.open, l.isolated, l.frame, l.fill).hash(h);
         l.text.hash(h);
         l.effects.hash(h);
+        // A ruler has no hash of its own (its points are floats): what the file would hold stands for it.
+        l.rulers.as_ref().map(|r| r.json().to_string()).hash(h);
         (l.masked, l.mask_on, self.mask_px(k, live).map(|b| b.version)).hash(h);
     }
     pub fn flat(&self, live: &PixBuf) -> Vec<u8> {
@@ -926,14 +947,14 @@ impl Stack {
             }
         }
         groups.reverse();
-        let uids = groups.iter().map(|(_, l)| l[0].uid).collect();
+        let away = groups.iter().map(|(k, l)| (*k, undo::Meta::of(&l[0]))).collect();
         self.keep_removed(groups);
         // Out of the folders it baked: just under the outermost one that is left, or where it is when none is.
         let to = wrappers.iter().rev().find_map(|&uid| self.index_of(uid)).map_or(low, |f| self.block(f).start);
         let uid = self.list[low].uid;
         let after = Look { at: to, parent: lca, shown: true, opacity: 1.0, mode: 0, tint_on: false, clipped: keep_clip };
         self.put_look(uid, after);
-        self.merges.push(Merge { pos: self.history.len() - 1, uids, low_mask, low_fx, low_set, look: Some((uid, before, after)) });
+        self.merges.push(Merge { pos: self.history.len() - 1, gone: away, low_mask, low_fx, low_set, look: Some((uid, before, after)) });
         self.resync();
         live.dirty = Some(live.full());
         live.version += 1;
@@ -961,6 +982,16 @@ impl Stack {
         }
         super::buf::fit_undo(&mut bufs, super::buf::CANVAS_UNDO_BUDGET);
     }
+    /// Mixes the canvas's colours in `to` from now on, as one undo step.
+    pub fn set_blend(&mut self, live: &mut PixBuf, to: BlendSpace) {
+        if to == self.blend {
+            return;
+        }
+        self.track(true);
+        let was = std::mem::replace(&mut self.blend, to);
+        self.push(Step::Blend(was, to));
+        live.dirty = Some(live.full());
+    }
     pub fn wrote(&mut self) {
         let uid = self.list[self.active].uid;
         self.push(if self.mask_edit { Step::Mask(uid) } else { Step::Paint(uid) });
@@ -972,7 +1003,8 @@ impl Stack {
         let had = (l.uid, l.fill.take(), l.text.take());
         (had.1.is_some() || had.2.is_some()).then_some(had)
     }
-    /// Undo of a merge: its layers come back from "Bring back" (unless that already took them).
+    /// Undo of a merge: its layers come back from "Bring back", or from `limbo` when an undo of Bring back put them
+    /// there.
     fn unmerge(&mut self, pos: usize) {
         let Some(m) = self.merges.iter().find(|m| m.pos == pos) else { return };
         if let Some(uid) = m.low_mask
@@ -992,18 +1024,19 @@ impl Stack {
             l.fill = fill;
             l.text = text;
         }
-        let (look, uids) = (m.look, m.uids.clone());
+        let (look, gone) = (m.look, m.gone.clone());
         if let Some((uid, before, _)) = look {
             self.put_look(uid, before);
         }
-        if uids.is_empty() {
+        if gone.is_empty() {
             return;
         }
-        let Some(e) = self.removed.iter().position(|e| e.iter().all(|(_, g)| g.iter().all(|l| uids.contains(&l.uid)))) else { return };
         let current = self.list[self.active].uid;
-        for (at, layers) in self.removed.remove(e) {
-            let at = at.min(self.list.len());
-            self.list.splice(at..at, layers);
+        for (at, settings) in gone {
+            if let Some(mut l) = self.take_away(settings.uid) {
+                settings.put(&mut l);
+                self.list.insert(at.min(self.list.len()), l);
+            }
         }
         self.active = self.list.iter().position(|l| l.uid == current).unwrap_or(0);
         self.tidy();
@@ -1031,14 +1064,10 @@ impl Stack {
         {
             (l.fill, l.text) = (None, None);
         }
-        let (look, uids) = (m.look, m.uids.clone());
+        let look = m.look;
+        let out: Vec<usize> = (0..self.list.len()).rev().filter(|k| m.took(self.list[*k].uid)).collect();
         let current = self.list[self.active].uid;
-        let mut groups = vec![];
-        for k in (0..self.list.len()).rev() {
-            if uids.contains(&self.list[k].uid) {
-                groups.push((k, vec![self.list.remove(k)]));
-            }
-        }
+        let mut groups: Vec<(usize, Vec<Layer>)> = out.into_iter().map(|k| (k, vec![self.list.remove(k)])).collect();
         groups.reverse();
         if !groups.is_empty() {
             self.keep_removed(groups);
@@ -1076,6 +1105,12 @@ impl Stack {
                     self.swap_canvas(live, &mut c);
                     self.done(Step::Canvas(c), at, back);
                     self.resync();
+                    return true;
+                }
+                Step::Blend(was, now) => {
+                    self.blend = if back { was } else { now };
+                    self.done(step, at, back);
+                    live.dirty = Some(live.full());
                     return true;
                 }
                 Step::Aid(c) => {
