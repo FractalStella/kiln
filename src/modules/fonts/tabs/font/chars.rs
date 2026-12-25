@@ -153,6 +153,8 @@ pub enum Place {
     Below,
     BelowRight,
     AboveLeft,
+    /// Beside the top of a tall letter, as an apostrophe.
+    Right,
 }
 
 const ACCENTS: &[(char, Place, &str, &str)] = &[
@@ -162,7 +164,8 @@ const ACCENTS: &[(char, Place, &str, &str)] = &[
     ('˜', Place::Above, "ANOano", "ÃÑÕãñõ"),
     ('¨', Place::Above, "AEIOUYaeiouyιυ", "ÄËÏÖÜŸäëïöüÿϊϋ"),
     ('˚', Place::Above, "AaUu", "ÅåŮů"),
-    ('ˇ', Place::Above, "CcDdEeNnRrSsTtZz", "ČčĎďĚěŇňŘřŠšŤťŽž"),
+    ('ˇ', Place::Above, "CcDEeNnRrSsTZz", "ČčĎĚěŇňŘřŠšŤŽž"),
+    ('ˇ', Place::Right, "dtlL", "ďťľĽ"),
     ('¯', Place::Above, "AaEeIiUu", "ĀāĒēĪīŪū"),
     ('˘', Place::Above, "AaGg", "ĂăĞğ"),
     ('˙', Place::Above, "EeZzI", "ĖėŻżİ"),

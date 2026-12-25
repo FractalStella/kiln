@@ -402,11 +402,11 @@ fn grid(sizes: &[Vec2]) -> Vec<Vec2> {
 
 /// Whether the window stays above others. It is the window's, not one board's, so every open board shows the same.
 fn on_top(ctx: &egui::Context) -> bool {
-    ctx.data(|d| d.get_temp(egui::Id::new("ref_on_top")).unwrap_or(false))
+    ctx.data(|d| d.get_temp(egui::Id::unique("ref_on_top")).unwrap_or(false))
 }
 fn set_on_top(ctx: &egui::Context, on: bool) {
     if on != on_top(ctx) {
-        ctx.data_mut(|d| d.insert_temp(egui::Id::new("ref_on_top"), on));
+        ctx.data_mut(|d| d.insert_temp(egui::Id::unique("ref_on_top"), on));
         let level = if on { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal };
         ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
     }

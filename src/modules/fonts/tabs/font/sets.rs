@@ -50,7 +50,7 @@ impl FontTab {
         }
         theme::section(ui, "Marked");
         for mark in marks::Mark::ALL {
-            let count = self.list.iter().filter(|c| self.mark(**c) == Some(mark)).count();
+            let count = self.list.iter().filter(|c| self.doc.mark(**c) == Some(mark)).count();
             if pick(ui, mark.name(), Some(mark.ink()), count, self.show == Show::Marked(mark)) {
                 self.show = Show::Marked(mark);
             }
@@ -79,7 +79,7 @@ impl FontTab {
                     if theme::small(ui, "Tick all").clicked() {
                         bulk = Some((group, true));
                     }
-                    if theme::small(ui, "None").clicked() {
+                    if theme::small(ui, "Untick all").clicked() {
                         bulk = Some((group, false));
                     }
                 });
@@ -122,7 +122,7 @@ impl FontTab {
                     self.add_lig(&t);
                 }
             }
-            if theme::btn(ui, "Common").on_hover_text("Add ff, fi, fl, ffi and ffl").clicked() {
+            if theme::btn(ui, "Add common ligatures").on_hover_text("ff, fi, fl, ffi and ffl").clicked() {
                 let keep = self.sel;
                 for t in ["ff", "fi", "fl", "ffi", "ffl"] {
                     self.add_lig(t);
@@ -133,7 +133,7 @@ impl FontTab {
         let mut drop = None;
         ui.horizontal_wrapped(|ui| {
             for (i, l) in self.doc.ligs.iter().enumerate() {
-                let done = self.masks.contains_key(&l.cp);
+                let done = self.doc.is_drawn(l.cp);
                 let text = egui::RichText::new(&l.seq).color(if done { theme::TEXT } else { theme::TEXT_MUTED });
                 if theme::kit::selectable_label(ui, self.sel == l.cp, text)
                     .on_hover_text(if done { "Drawn. Click to edit" } else { "Not drawn yet. Click to draw it" })
@@ -151,24 +151,20 @@ impl FontTab {
         if let Some(i) = drop {
             let l = self.doc.ligs.remove(i);
             self.doc.forget(l.cp);
-            if self.masks.contains_key(&l.cp) {
-                self.checkpoint(&[l.cp]);
-                self.set_mask(l.cp, None);
-            }
         }
     }
 
     fn accent_rows(&mut self, ui: &mut egui::Ui) {
-        let accented = self.list.iter().filter(|c| !self.masks.contains_key(c) && chars::decompose(**c).is_some()).count();
+        let accented = self.list.iter().filter(|c| !self.doc.is_drawn(**c) && chars::decompose(**c).is_some()).count();
         if accented == 0 {
             return;
         }
         theme::section(ui, "Accents");
-        let n = self.buildable();
+        let n = self.list.iter().filter(|c| !self.doc.is_drawn(**c) && self.doc.parts(**c).is_some()).count();
         if n == 0 {
             let how = "With Accent marks on, é, ñ and ü are built from your letters.";
             ui.label(egui::RichText::new(how).small().color(theme::TEXT_MUTED));
-        } else if theme::btn(ui, &crate::util::text::pl(format!("Build {n} accented letter(s)")))
+        } else if theme::btn(ui, &pl(format!("Build {n} accented letter(s)")))
             .on_hover_text("Puts accented letters together from the letters and marks you drew")
             .clicked()
         {

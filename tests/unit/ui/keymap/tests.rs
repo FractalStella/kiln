@@ -91,7 +91,7 @@ fn undo_and_redo_are_told_apart() {
         let ctx = egui::Context::default();
         let event = egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers };
         let mut got = None;
-        let _ = ctx.run_ui(egui::RawInput { modifiers, events: vec![event], ..Default::default() }, |ui| {
+        let _ = ctx.run_ui(egui::RawInput { events: vec![event], ..Default::default() }, |ui| {
             got = got.or(undo_pressed(ui.ctx()));
         });
         got

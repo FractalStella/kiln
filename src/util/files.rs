@@ -93,6 +93,18 @@ pub fn edit_text(path: impl AsRef<Path>, change: impl FnOnce(&str) -> String) ->
     save_file(path, new).map(|()| true)
 }
 
+/// Makes a folder `name` in `parent` that was not there: "name 2" and so on when it is taken.
+pub fn new_folder(parent: &Path, name: &str) -> std::io::Result<PathBuf> {
+    let mut path = parent.join(name);
+    for n in 2.. {
+        match std::fs::create_dir(&path) {
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => path = parent.join(format!("{name} {n}")),
+            made => return made.map(|()| path),
+        }
+    }
+    unreachable!("a free number is always found")
+}
+
 // Writes through `fill` into a temporary file next to `path`, then swaps it in. The
 // temporary file (tempfile) has a unique name and is deleted if anything fails.
 // A symlink is followed, so the file it points to is the one replaced.

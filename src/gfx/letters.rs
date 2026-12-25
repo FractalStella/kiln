@@ -2,7 +2,7 @@
 //! from the fonts the screen falls back to, so a picture shows the letters its author saw.
 use ab_glyph::{Font, FontArc, GlyphId, PxScale, ScaleFont, point};
 use eframe::egui::{FontData, FontFamily};
-use std::{borrow::Cow, sync::OnceLock};
+use std::sync::OnceLock;
 
 pub struct Letters {
     /// The first is the one asked for; the others only stand in for it.
@@ -17,10 +17,7 @@ fn family(family: &FontFamily) -> Vec<FontArc> {
 }
 
 fn face(data: &FontData) -> Option<FontArc> {
-    match &data.font {
-        Cow::Borrowed(bytes) => FontArc::try_from_slice(bytes).ok(),
-        Cow::Owned(bytes) => FontArc::try_from_vec(bytes.clone()).ok(),
-    }
+    FontArc::try_from_vec((*data.font).as_ref().to_vec()).ok()
 }
 
 /// The fonts of ordinary text, which stand in for any other.

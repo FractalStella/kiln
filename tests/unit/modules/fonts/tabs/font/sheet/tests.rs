@@ -31,13 +31,13 @@ fn empty_page_reads_as_nothing_and_knows_its_number() {
     let lay = paginate(&list, 0, BOXES[1].1, 5);
     assert!(lay.pages.len() >= 3);
     let old = paginate(&list[..20], 1, BOXES[2].1, 4);
-    let r = read(&page(&lay, 2), &[lay.clone(), old.clone()], 0, 0.55).unwrap();
+    let r = read(&page(&lay, 2), &[lay.clone(), old.clone()], None, 0.55).unwrap();
     assert!(r.aligned);
     assert_eq!(r.page, 2);
     let mut p = page(&old, 0);
     let g = grid(old.paper, old.cell);
     scribble(&mut p, &g, 3);
-    let r2 = read(&p, &[old, lay.clone()], 0, 0.55).unwrap();
+    let r2 = read(&p, &[old, lay.clone()], None, 0.55).unwrap();
     assert_eq!(r2.glyphs.iter().map(|g| g.0).collect::<Vec<_>>(), vec![list[3]]);
     assert!(r.glyphs.is_empty(), "guides or labels were read as ink: {:?}", r.glyphs.iter().map(|g| g.0).collect::<Vec<_>>());
 }
@@ -49,14 +49,14 @@ fn drawn_boxes_come_back_even_from_a_shrunk_shifted_scan() {
     let mut img = page(&lay, 0);
     scribble(&mut img, &g, 0);
     scribble(&mut img, &g, 7);
-    let r = read(&img, std::slice::from_ref(&lay), 0, 0.55).unwrap();
+    let r = read(&img, std::slice::from_ref(&lay), None, 0.55).unwrap();
     assert_eq!(r.glyphs.iter().map(|g| g.0).collect::<Vec<_>>(), vec!['A', 'H']);
     let m = &r.glyphs[0].1;
     assert!(m[(CELL / 2) * CELL + CELL / 3 + 8] > 200 && m[(CELL / 2) * CELL + CELL * 3 / 4] == 0);
     let small = image::imageops::resize(&img, 1240, 1754, image::imageops::FilterType::Triangle);
     let mut scan = image::RgbaImage::from_pixel(1400, 1900, image::Rgba([250, 250, 250, 255]));
     image::imageops::overlay(&mut scan, &small, 90, 60);
-    let r = read(&scan, std::slice::from_ref(&lay), 0, 0.55).unwrap();
+    let r = read(&scan, std::slice::from_ref(&lay), None, 0.55).unwrap();
     assert!(r.aligned);
     assert_eq!(r.glyphs.iter().map(|g| g.0).collect::<Vec<_>>(), vec!['A', 'H']);
 }
@@ -69,4 +69,21 @@ fn homography_maps_the_corners() {
         let (x, y) = project(&h, a[k][0], a[k][1]);
         assert!((x - b[k][0]).abs() < 1e-3 && (y - b[k][1]).abs() < 1e-3);
     }
+}
+/// A page lies in the scanner any way up, and says itself which one it is.
+#[test]
+fn a_turned_page_is_read_and_one_without_its_code_is_not_guessed() {
+    let list: Vec<char> = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".chars().collect();
+    let lay = paginate(&list, 0, BOXES[1].1, 0);
+    let mut img = page(&lay, 0);
+    scribble(&mut img, &grid(lay.paper, lay.cell), 7);
+    let turned = [image::imageops::rotate90(&img), image::imageops::rotate180(&img), image::imageops::rotate270(&img)];
+    for (i, scan) in turned.iter().enumerate() {
+        let r = read(scan, std::slice::from_ref(&lay), None, 0.55).unwrap();
+        assert_eq!(r.glyphs.iter().map(|g| g.0).collect::<Vec<_>>(), vec!['H'], "turn {i}");
+    }
+    let photo = image::RgbaImage::from_pixel(1240, 1754, image::Rgba([250, 250, 250, 255]));
+    assert!(read(&photo, std::slice::from_ref(&lay), None, 0.55).is_err());
+    assert!(!read(&photo, std::slice::from_ref(&lay), Some(0), 0.55).unwrap().aligned);
+    assert!(read(&photo, std::slice::from_ref(&lay), Some(9), 0.55).is_err());
 }

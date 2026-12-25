@@ -346,25 +346,25 @@ struct Lined<'a> {
     hgt: f32,
 }
 impl<'a> Lined<'a> {
-    fn new(gray: &'a Gray, paper: u8) -> anyhow::Result<Lined<'a>> {
+    /// The page as it lies in the picture after `turns` quarter turns to the right. Without the corner squares only an
+    /// upright picture of the whole page can be read.
+    fn new(gray: &'a Gray, corners: Option<[[f32; 2]; 4]>, paper: u8, turns: usize) -> Option<Lined<'a>> {
         let g = grid(paper, BOXES[0].1);
-        let (wf, hf) = (g.w as f32, g.h as f32);
-        let found = [gray.find_mark(false, false), gray.find_mark(true, false), gray.find_mark(false, true), gray.find_mark(true, true)];
-        let (h, aligned) = match found {
-            [Some(a), Some(b), Some(c), Some(d)] => {
-                (homography(&mark_centres(wf, hf), &[a, b, c, d]).context("The corner squares could not be lined up")?, true)
+        let (w, hgt) = (g.w as f32, g.h as f32);
+        let h = match corners {
+            Some([a, b, c, d]) => {
+                // Left to right, then down; each turn moves the page's corners one place round the picture.
+                let round = [a, b, d, c];
+                let at = |corner: usize| round[(corner + turns) % 4];
+                homography(&mark_centres(w, hgt), &[at(0), at(1), at(3), at(2)])?
             }
-            _ => {
-                let (ra, rb) = (gray.w as f32 / gray.h as f32, wf / hf);
-                if (ra / rb - 1.0).abs() > 0.05 {
-                    return Err(anyhow::anyhow!(
-                        "Could not find the four black corner squares. Scan or photograph the whole page, upright, with all four corners in view"
-                    ));
-                }
-                ([gray.w as f64 / g.w as f64, 0.0, 0.0, 0.0, gray.h as f64 / g.h as f64, 0.0, 0.0, 0.0, 1.0], false)
+            None => {
+                let same_shape = ((gray.w as f32 / gray.h as f32) / (w / hgt) - 1.0).abs() <= 0.05;
+                (turns == 0 && same_shape).then_some(())?;
+                [gray.w as f64 / g.w as f64, 0.0, 0.0, 0.0, gray.h as f64 / g.h as f64, 0.0, 0.0, 0.0, 1.0]
             }
         };
-        Ok(Lined { gray, h, aligned, w: wf, hgt: hf })
+        Some(Lined { gray, h, aligned: corners.is_some(), w, hgt })
     }
     fn sample(&self, x: f32, y: f32) -> f32 {
         let (u, v) = project(&self.h, x, y);
@@ -391,25 +391,37 @@ impl<'a> Lined<'a> {
     }
 }
 
-pub fn read(img: &image::RgbaImage, layouts: &[Layout], page_hint: usize, threshold: f32) -> anyhow::Result<Read> {
+/// What was drawn in the boxes of a template page. It says itself which page it is, whichever way up it lies;
+/// `named` is the page its file name gives, for when its own code cannot be read.
+pub fn read(img: &image::RgbaImage, layouts: &[Layout], named: Option<usize>, threshold: f32) -> anyhow::Result<Read> {
     use rayon::prelude::*;
-    let usable = |l: &&Layout| !l.pages.is_empty();
-    let Some(latest) = layouts.iter().rev().find(usable) else {
+    let usable: Vec<&Layout> = layouts.iter().rev().filter(|l| !l.pages.is_empty()).collect();
+    let Some(latest) = usable.first() else {
         return Err(anyhow::anyhow!("Export a template from this project first, so Kiln knows where each character is on the page"));
     };
     let gray = Gray::new(img);
     if gray.w < 200 || gray.h < 200 {
         return Err(anyhow::anyhow!("That picture is too small to be a template page"));
     }
-    let mut lined = Lined::new(&gray, latest.paper)?;
-    let layout = lined.code().and_then(|(_, batch)| layouts.iter().rev().filter(usable).find(|l| l.batch == batch)).unwrap_or(latest);
-    if layout.paper != latest.paper {
-        lined = Lined::new(&gray, layout.paper)?;
-    }
-    let page = match lined.code() {
-        Some((p, b)) if b == layout.batch && p < layout.pages.len() => p,
-        _ => page_hint.min(layout.pages.len() - 1),
+    let found = [gray.find_mark(false, false), gray.find_mark(true, false), gray.find_mark(false, true), gray.find_mark(true, true)];
+    let corners = if let [Some(a), Some(b), Some(c), Some(d)] = found { Some([a, b, c, d]) } else { None };
+    let known = (0..4).find_map(|turns| {
+        usable.iter().find_map(|l| {
+            let lined = Lined::new(&gray, corners, l.paper, turns)?;
+            let (page, batch) = lined.code()?;
+            (batch == l.batch && page < l.pages.len()).then_some((lined, *l, page))
+        })
+    });
+    let by_name = || {
+        let page = named.filter(|p| *p < latest.pages.len()).context(
+            "Kiln could not tell which template page this is. Scan or photograph the whole page flat, with its four black corner squares \
+             and the row of small squares in view",
+        )?;
+        let lined = Lined::new(&gray, corners, latest.paper, 0)
+            .context("Could not find the four black corner squares. Scan or photograph the whole page, with all four corners in view")?;
+        anyhow::Ok((lined, *latest, page))
     };
+    let (lined, layout, page) = known.map_or_else(by_name, Ok)?;
     let g = grid(layout.paper, layout.cell);
     let (lo, hi) = (threshold - 0.12, threshold + 0.12);
     let step = g.cell as f32 / CELL as f32;

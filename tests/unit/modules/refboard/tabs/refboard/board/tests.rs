@@ -76,7 +76,7 @@ fn the_eyedropper_sees_what_the_screen_shows() {
     for rgba in [[200, 100, 50, 255], [9, 9, 9, 0]] {
         b.place(vec![new(rgba)], Some(Pos2::ZERO));
     }
-    let mut seen = |b: &mut RefBoard| {
+    let seen = |b: &mut RefBoard| {
         let start = std::time::Instant::now();
         loop {
             b.pictures.receive(&ctx, &b.doc.items);

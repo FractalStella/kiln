@@ -216,16 +216,19 @@ impl RefBoard {
         if bg.dragged_by(PointerButton::Primary) {
             let by = bg.drag_delta() / self.zoom;
             let at = bg.interact_pointer_pos().map(|q| self.to_board(bg.rect.min, q));
-            let mut find = |id: u32| self.doc.items.iter_mut().find(|i| i.id == id);
+            let held = match self.drag {
+                Some(Drag::Item(id) | Drag::Corner(id, _)) => self.doc.items.iter_mut().find(|i| i.id == id),
+                None => None,
+            };
             match self.drag {
-                Some(Drag::Item(id)) => {
-                    if let Some(it) = find(id) {
+                Some(Drag::Item(_)) => {
+                    if let Some(it) = held {
                         it.x += by.x;
                         it.y += by.y;
                     }
                 }
-                Some(Drag::Corner(id, from)) => {
-                    if let (Some(it), Some(at)) = (find(id), at) {
+                Some(Drag::Corner(_, from)) => {
+                    if let (Some(it), Some(at)) = (held, at) {
                         it.pull_corner(at + from);
                     }
                 }
