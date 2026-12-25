@@ -189,6 +189,13 @@ pub fn undo_pressed(ctx: &egui::Context) -> Option<bool> {
     })
 }
 
+/// Takes the fullscreen key and does it. Each window of Kiln asks once a frame.
+pub fn answer_fullscreen(ctx: &egui::Context) {
+    if ctx.input_mut(|i| RESERVED.iter().any(|r| r.2 == "fullscreen" && i.consume_key(r.0, r.1))) {
+        super::egui_util::toggle_fullscreen(ctx);
+    }
+}
+
 /// The first keys Kiln gives `what` ("undo") in every module, as shown ("Ctrl+Z"), so a tip never spells them by hand.
 pub fn reserved_label(what: &str) -> Option<String> {
     RESERVED.iter().find(|r| r.2 == what).map(|(m, k, _)| label(&KeyboardShortcut::new(*m, *k)))

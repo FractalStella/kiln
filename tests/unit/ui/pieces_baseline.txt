@@ -27,7 +27,7 @@ forge-ui src/gfx/scene3d/panels.rs 5
 forge-ui src/gfx/scene3d/shapes.rs 1
 forge-ui src/gfx/scene3d/sprite.rs 4
 forge-ui src/gfx/scene3d/terrain.rs 5
-forge-ui src/gfx/scene3d/tools.rs 6
+forge-ui src/gfx/scene3d/tools.rs 5
 forge-ui src/gfx/scene3d/world.rs 3
 forge-ui src/modules/assets/tabs/library.rs 10
 forge-ui src/modules/audio/tabs/foley.rs 1
@@ -60,7 +60,6 @@ forge-ui src/modules/rig/tabs/rig2d/attach.rs 2
 forge-ui src/modules/rig/tabs/rig2d/bend_inspector.rs 6
 forge-ui src/modules/rig/tabs/rig2d/bonesui.rs 1
 forge-ui src/modules/rig/tabs/rig2d/camera.rs 3
-forge-ui src/modules/rig/tabs/rig2d/drive_detail.rs 1
 forge-ui src/modules/rig/tabs/rig2d/drive_ui.rs 1
 forge-ui src/modules/rig/tabs/rig2d/fx_layers.rs 2
 forge-ui src/modules/rig/tabs/rig2d/fx_tracks.rs 1

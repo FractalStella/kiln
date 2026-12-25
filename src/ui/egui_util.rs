@@ -14,10 +14,3 @@ pub fn toggle_fullscreen(ctx: &egui::Context) {
     let now = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
     ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!now));
 }
-
-/// Takes the fullscreen key of `keymap::RESERVED`. Each window of Kiln asks once a frame.
-pub fn fullscreen_key(ctx: &egui::Context) {
-    if ctx.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::Enter)) {
-        toggle_fullscreen(ctx);
-    }
-}

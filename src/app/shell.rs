@@ -710,7 +710,7 @@ impl Shell {
                     },
                 );
             }
-            crate::ui::egui_util::fullscreen_key(ctx);
+            crate::ui::keymap::answer_fullscreen(ctx);
             let m = egui::Modifiers::COMMAND;
             let claims_open = self.module.is_some() && self.tabs.get(self.cur).is_some_and(|t| t.claims_open_key());
             ko = !claims_open && take_key(ctx, m, egui::Key::O);
