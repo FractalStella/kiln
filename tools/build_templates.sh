@@ -53,8 +53,7 @@ fi
 (cd "$KILN" && cargo run --release --quiet -- --brand-godot "$SRC")
 cd "$SRC"
 # Kiln's game-side module (godot/patches/module) goes into every template, whatever build_engine.sh last built.
-rm -rf modules/kiln
-cp -r "$KILN/godot/patches/module" modules/kiln
+"$KILN/tools/engine_module.sh" .
 VERSION="$(python3 -c "import version as v; print(f'{v.major}.{v.minor}' + (f'.{v.patch}' if v.patch else '') + f'.{v.status}')")"
 OUT="$KILN/dist/templates/$VERSION"
 rm -rf "$KILN/dist/templates"; mkdir -p "$OUT"

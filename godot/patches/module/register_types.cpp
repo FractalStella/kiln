@@ -2,6 +2,7 @@
 
 #include "kiln_debug.h"
 #include "kiln_gltf.h"
+#include "kiln_ink.h"
 #include "kiln_quality.h"
 #include "kiln_tools.h"
 
@@ -31,6 +32,7 @@ void initialize_kiln_module(ModuleInitializationLevel p_level) {
 #ifdef KILN_LINT
 	kiln_register_lint();
 #endif
+	GDREGISTER_CLASS(KilnInk);
 	GDREGISTER_CLASS(KilnGraphicsPresets);
 	GDREGISTER_ABSTRACT_CLASS(KilnDebug);
 	GDREGISTER_INTERNAL_CLASS(KilnDebugDraw);

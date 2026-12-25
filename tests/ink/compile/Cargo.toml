@@ -1,0 +1,11 @@
+# Compiles .ink files for tools/ink_check.sh, apart from Kiln so that the check takes seconds.
+[package]
+name = "ink-compile"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+bladeink-compiler = "=2.1.0"
+
+[workspace]

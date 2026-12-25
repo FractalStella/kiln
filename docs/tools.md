@@ -12,6 +12,8 @@ One line per tool in tools/.
 - `pieces.sh [lower]`: counts, in seconds and without building Kiln, what the shared UI pieces replace (docs/architecture.md, Shared pieces); fails when a file has more than its line in tests/unit/ui/pieces_baseline.txt. `lower` writes the new counts after you removed or moved some, and refuses if a job's total went up. check.yml runs it on every push.
 - `check.sh`: quick `cargo check` of both editions (Kiln Studio and Kiln, tests included); prints errors only. Uses one compile job per ~2 GB of free memory (KILN_JOBS overrides it). Cloud sessions do not run it: compiles run on CI (CLAUDE.md).
 - `gdcheck.sh`: check that godot/host/*.gd and godot/tools/*.gd parse; run after editing them.
+- `ink_check.sh`: plays, saves and loads the stories in tests/ink with the engine's Ink player, without building the engine; run after editing godot/patches/module/ink.
+- `engine_module.sh`, `fetch_inkcpp.sh`: put Kiln's game-side module, and the Ink player library it uses, into a Godot checkout; the engine and template builds run them.
 - `kitcheck.sh`: check that every game package in godot/addons/ parses; run after editing them.
 - `eframe.sh update VERSION | save | diff`: Kiln's patched eframe (vendor/eframe = crates.io release + vendor/eframe.patch). `update` fetches a release, re-applies the patch and moves the egui family in Cargo.toml and Cargo.lock; `save` rewrites the patch after a hand edit; see docs/dependencies.md.
 - `build_windows.sh`: cross-build Kiln for Windows on Linux with llvm-mingw (release.sh uses it).
