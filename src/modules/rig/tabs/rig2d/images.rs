@@ -103,19 +103,9 @@ impl Rig2d {
             return;
         }
         let (dw, dh) = (doc.width as f32, doc.height as f32);
-        let (mut parent, mut after) = match self.sel {
-            Sel::Node(i) if i < doc.nodes.len() => {
-                if matches!(doc.nodes[i].kind, Kind::Group { .. }) {
-                    (Some(i), None)
-                } else {
-                    (doc.nodes[i].parent, Some(i))
-                }
-            }
-            _ => (None, None),
-        };
-        if parent.is_some_and(|p| doc.ext.scene.cameras.contains_key(&p) || doc.fx.is_effect(p)) {
-            parent = None;
-            after = None;
+        let (mut parent, mut spot) = doc.beside(self.sel_node());
+        if parent.is_some_and(|p| doc.ext.scene.cameras.contains_key(&p)) {
+            (parent, spot) = (None, Spot::Top);
         }
         let pw = parent.and_then(|p| self.pose.as_ref().and_then(|ps| ps.nodes.get(p)).map(|n| n.world)).unwrap_or(IDENT);
         let ip = inv(&pw);
@@ -130,21 +120,12 @@ impl Rig2d {
             let cx = x + w as f32 * s / 2.0;
             x += w as f32 * s + gap;
             let l = apply(&ip, cx, mid[1]);
-            let node = self.blank_layer(
-                nm,
-                parent,
-                Xf { x: l[0], y: l[1], sx: *s, sy: *s, ..Default::default() },
-                w,
-                h,
-                GpuTex::rgba8(&self.gpu, w, h, i.as_raw()),
-                Some(i.as_raw()),
-            );
-            let doc = self.doc.as_mut().unwrap();
-            let id = doc.nodes.len();
-            doc.nodes.push(node);
-            self.link_new_node(id, parent, after);
-            self.doc.as_mut().unwrap().update_src(id);
-            after = Some(id);
+            let xf = Xf { x: l[0], y: l[1], sx: *s, sy: *s, ..Default::default() };
+            let node = Node::picture(&self.gpu, nm.to_string(), xf, (w, h), i.as_raw());
+            let Some(doc) = self.doc.as_mut() else { return };
+            let id = doc.add(node, parent, spot);
+            doc.update_src(id);
+            spot = Spot::Above(id);
             ids.push(id);
         }
         let last = ids.last().copied();

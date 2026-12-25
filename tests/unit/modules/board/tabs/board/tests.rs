@@ -66,12 +66,12 @@ fn boards_tabs_and_transfer() {
     b.run("board");
     b.new_card(1, 0, "x", 0, None);
     let e: HashMap<String, Vec<u8>> = b
-        .board_entries(&[0, 1])
+        .all_entries()
         .into_iter()
         .chain([("view.json".to_string(), serde_json::to_vec(&Open { open: vec![1, 0], active: 1, split: Some(0) }).unwrap())])
         .collect();
     let mut c = Board::fresh();
-    let n = c.import(&e);
+    let n = c.import(files::read_boards(&e, &c.imgs).unwrap());
     assert_eq!((n, c.doc.boards.len()), (2, 3));
     let mut d = Board::fresh();
     d.doc = Doc::default();
@@ -232,9 +232,13 @@ fn closing_a_tab_keeps_the_board_and_a_valid_one_open() {
     b.run("board");
     b.run("split");
     assert_eq!((b.active, b.split), (2, Some(0)));
-    b.close_tab(2);
+    let close = |b: &mut Board, k: usize| {
+        let next = crate::ui::open_items::close(&mut b.open, &k, Some(&b.active));
+        b.tabs_changed(next);
+    };
+    close(&mut b, 2);
     assert_eq!((b.open.clone(), b.active, b.split), (vec![0, 1], 1, Some(0)));
-    b.close_tab(1);
+    close(&mut b, 1);
     assert_eq!((b.open.clone(), b.active, b.split, b.doc.boards.len()), (vec![0], 0, None, 3));
 }
 #[test]
@@ -339,11 +343,11 @@ fn a_picture_that_cannot_be_read_is_kept() {
     let mut b = Board::fresh();
     let id = b.new_card(0, 0, "x", 0, None);
     card_mut(&mut b.doc.boards[0], id).unwrap().images = vec![7];
-    let mut e: HashMap<String, Vec<u8>> = b.entries_of(&[0], true).into_iter().collect();
+    let mut e: HashMap<String, Vec<u8>> = b.all_entries().into_iter().collect();
     e.insert("img/7.png".into(), b"broken".to_vec());
     let mut c = Board::fresh();
-    c.import(&e);
-    assert_eq!(c.board_entries(&[1])[1].1, b"broken");
+    c.import(files::read_boards(&e, &c.imgs).unwrap());
+    assert_eq!(files::own_file(c.doc.boards[1].clone(), 0, &c.imgs)[1].1, b"broken");
 }
 #[test]
 fn a_copied_board_keeps_its_pictures_and_has_its_own_name() {
@@ -356,7 +360,7 @@ fn a_copied_board_keeps_its_pictures_and_has_its_own_name() {
     b.run("dupboard");
     let names: Vec<(&str, &str)> = b.doc.boards.iter().map(|b| (b.name.as_str(), b.key.as_str())).collect();
     assert_eq!(names, [("Board", "KLN"), ("Board copy", "KLN2"), ("Board copy 2", "KLN3")]);
-    assert_eq!(b.board_entries(&[1]).len(), 2);
+    assert_eq!(files::own_file(b.doc.boards[1].clone(), 0, &b.imgs).len(), 2);
 }
 #[test]
 fn a_day_moves_both_dates_of_a_card() {

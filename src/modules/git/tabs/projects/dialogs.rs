@@ -1,6 +1,7 @@
 //! Git Tracker's dialogs: a new project, a clone, publishing, the itch.io key, a collaborator.
 use super::*;
 use crate::ui::menu;
+use anyhow::Context as _;
 
 const EXAMPLE_FOLDER: &str = "their-game";
 
@@ -10,24 +11,24 @@ impl Projects {
             let slug = net::github_slug(&p.remote);
             self.invite_window(ctx, &p.path, slug.clone());
             self.publish_window(ctx, &p);
-            self.branch_windows(ctx, &p.path);
-            if self.commit.confirm_window(ctx) {
-                self.refresh_selected();
-            }
-            self.tools.busy = self.commit.busy();
-            if self.tools.open && self.tools.show(ctx, &p.path, &p.branch, slug.as_deref(), &mut self.cfg) {
-                self.refresh_selected();
+            self.branch_windows(ctx);
+            self.commit.confirm_window(ctx);
+            if self.tools.open && self.tools.show(ctx, &p, slug.as_deref(), &mut self.cfg, &mut self.commit) {
+                self.shown = None;
             }
             if std::mem::take(&mut self.tools.posted) {
                 self.forget_issues();
             }
         }
         self.add_menu(ctx);
+        let busy = self.job.is_some();
+        let creating = self.job.as_ref().is_some_and(|j| matches!(j.after, After::Created(_)));
         if let Some(f) = &mut self.new {
             let err = core::valid_name(&f.name)
                 .err()
                 .map(|e| e.to_string())
-                .or_else(|| self.root.join(&f.name).exists().then(|| "That folder already exists".to_string()));
+                // It is there as soon as Create is pressed.
+                .or_else(|| (!busy && self.root.join(&f.name).exists()).then(|| "That folder already exists".to_string()));
             let answer = Dialog::new("New project")
                 .main("Create")
                 .tip("Make the folder, starter files and a git repository")
@@ -53,25 +54,21 @@ impl Projects {
                         }
                         buttons.off_when(true, e.clone());
                     }
+                    if creating {
+                        ui.label(egui::RichText::new("Creating the project…").color(theme::TEXT_MUTED));
+                    }
+                    buttons.off_when(busy, if creating { "The project is being created" } else { "Wait for the running task" });
                 });
             if answer == Answer::Main {
                 let dest = self.root.join(&f.name);
-                let t = core::TEMPLATES[f.template].0;
-                match core::scaffold(&dest, t) {
-                    Ok(_) => {
-                        notify(Level::Success, format!("Created {}", f.name));
-                        self.new = None;
-                        self.go_to(dest);
-                    }
-                    Err(e) => notify(Level::Error, format!("{e:#}")),
-                }
+                let (t, said) = (core::TEMPLATES[f.template].0, format!("Created {}", f.name));
+                self.spawn("Creating the project…", After::Created(dest.clone()), move |_| core::scaffold(&dest, t).map(|_| said));
             } else if answer == Answer::Cancel {
                 self.new = None;
             }
         }
         if self.clone.is_some() {
             let mut pick: Option<(String, String)> = None;
-            let busy = self.job.is_some();
             let mut form = Dialog::new("Clone from Git")
                 .main("Clone")
                 .tip("Download the repository into your projects folder")
@@ -188,7 +185,7 @@ impl Projects {
             self.publish = false;
             return;
         }
-        let busy = self.job.is_some();
+        let busy = self.commit.busy();
         let dialog = Dialog::new("Publish to GitHub").main("Publish").tip("Make the repository on GitHub and send your commits");
         let answer = dialog.show(ctx, |ui, buttons| {
             ui.label(format!("Makes the repository {} on GitHub and sends your commits.", p.name()));
@@ -233,14 +230,9 @@ impl Projects {
             let (token, who, project) = (self.cfg.token.clone(), name.trim().to_string(), project.to_path_buf());
             self.spawn("Sending the invitation…", After::None, move |_| {
                 let done = remote::add_collaborator(&token, &slug, &who)?;
-                // Team keeps the people of the project you are working in, which can be another one.
-                if crate::workspace::current_folder().as_deref() != Some(project.as_path()) {
-                    return Ok(done);
-                }
-                let mut team = crate::team::load();
                 let login = who.trim_start_matches('@').to_string();
-                team.add(crate::team::Member { name: login.clone(), github: format!("@{login}"), ..Default::default() });
-                crate::team::store(&team)?;
+                let person = crate::team::Member { name: login.clone(), github: format!("@{login}"), ..Default::default() };
+                crate::team::add_to(&project, person).context("The invitation was sent, but Team could not add them")?;
                 Ok::<_, anyhow::Error>(done)
             });
         } else if answer.waiting() {

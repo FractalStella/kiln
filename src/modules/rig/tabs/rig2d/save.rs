@@ -1,22 +1,18 @@
 // Rig 2D's document in the project file: doc.json plus one PNG per layer and per mask.
-use crate::{gfx::rig2d::doc::*, gpu::*};
+use crate::{
+    gfx::rig2d::{
+        doc::Doc,
+        state::{LoadedMask, Saved},
+    },
+    gpu::*,
+};
 use anyhow::Result;
 use rayon::prelude::*;
-use std::{collections::HashMap, sync::Arc};
+use std::collections::HashMap;
 
 pub fn entries(g: &Gpu, doc: &Doc) -> Vec<(String, Vec<u8>)> {
-    let mut masks: Vec<Arc<GpuMask>> = vec![];
-    let json = doc.project_json(&mut masks);
-    let layer_px: Vec<(usize, u32, u32, Vec<u8>)> = doc
-        .nodes
-        .iter()
-        .enumerate()
-        .filter_map(|(i, n)| {
-            let Kind::Layer(l) = &n.kind else { return None };
-            // A deleted layer keeps its place in the list, so it needs a picture: the smallest one.
-            Some(if doc.is_live(i) { (i, l.w, l.h, g.read_tex(&l.color, 4)) } else { (i, 1, 1, vec![0; 4]) })
-        })
-        .collect();
+    let Saved { json, layers, masks } = doc.saved();
+    let layer_px: Vec<(usize, u32, u32, Vec<u8>)> = layers.iter().map(|(i, l)| (*i, l.w, l.h, g.read_tex(&l.color, 4))).collect();
     let mask_px: Vec<(usize, u32, u32, Vec<u8>)> =
         masks.iter().enumerate().map(|(i, m)| (i, m.tex.w, m.tex.h, g.read_tex(&m.tex, 1))).collect();
     let mut out = vec![("doc.json".to_string(), json.into_bytes())];

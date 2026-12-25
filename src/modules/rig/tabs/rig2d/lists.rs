@@ -1,5 +1,5 @@
-use super::chrome;
 use super::*;
+use super::{chrome, drive_ui::POSING};
 use crate::ui::dialog::{Answer, Dialog};
 use crate::ui::tree_list::{self, Part, Row};
 use crate::{gfx::rig2d::rig::scene::Attach, theme};
@@ -16,7 +16,81 @@ fn delete_title(layers: usize, bones: usize) -> String {
 #[derive(Clone, Copy)]
 pub struct LayerDrag(pub Id);
 
+/// The icon of a group's or layer's kind.
+pub(super) fn node_glyph(doc: &Doc, id: Id) -> &'static str {
+    if doc.ext.scene.cameras.contains_key(&id) {
+        "camera"
+    } else if doc.is_switch(id) {
+        "switch"
+    } else if matches!(doc.nodes[id].kind, Kind::Group { .. }) {
+        "folder"
+    } else if doc.fx.is_effect(id) {
+        "fxlayer"
+    } else if doc.ext.liquids.contains_key(&id) {
+        "liquid"
+    } else if doc.ext.texts.contains_key(&id) {
+        "text"
+    } else {
+        "box"
+    }
+}
+
+/// A list filling the panel over the row of buttons at its foot.
+fn list_over_footer(ui: &mut egui::Ui, list: impl FnOnce(&mut egui::Ui, f32)) {
+    let room = (ui.available_height() - theme::size::FOOTER).max(theme::size::ROW_TALL);
+    ui.allocate_ui(vec2(ui.available_width(), room), |ui| {
+        ui.set_min_height(room);
+        list(ui, room);
+    });
+}
+
 impl Rig2d {
+    pub(super) fn layers_panel(&mut self, ui: &mut egui::Ui) {
+        if ui.ui_contains_pointer() {
+            self.multi.scene_hover = true;
+        }
+        self.prune_layer_thumbs();
+        list_over_footer(ui, |ui, room| {
+            if self.doc.is_none() {
+                theme::empty_note(ui, "layers", "Nothing open", "The picture's layers show here.");
+                return;
+            }
+            theme::scroll_list(ui, "layers_scroll", room, |ui| {
+                if let Some(d) = &self.doc {
+                    let roots = d.roots.clone();
+                    self.layer_tree(ui, roots);
+                }
+            });
+        });
+        self.apply_layer_drop();
+        self.layer_footer(ui);
+    }
+    pub(super) fn bones_panel(&mut self, ui: &mut egui::Ui) {
+        if ui.ui_contains_pointer() {
+            self.multi.scene_hover = true;
+        }
+        list_over_footer(ui, |ui, room| {
+            theme::scroll_list(ui, "bones_scroll", room, |ui| {
+                self.bones_list(ui);
+            });
+        });
+        theme::footer(ui, |ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let tip = "Delete bones (Del): delete the selected bones and their children (selected layers are kept).";
+                if theme::icon_btn(ui, "delete", tip).clicked() {
+                    let b = self.sel_items().1;
+                    if !b.is_empty() {
+                        self.set_items(vec![], b, None);
+                        self.request_delete();
+                    }
+                }
+            });
+        });
+    }
+    pub(super) fn layer_tree(&mut self, ui: &mut egui::Ui, ids: Vec<Id>) {
+        let sn = self.sel_items().0;
+        self.layer_tree_ui(ui, ids, &sn);
+    }
     pub(super) fn layer_tree_ui(&mut self, ui: &mut egui::Ui, ids: Vec<Id>, sn: &[Id]) {
         // The fold arrow's column only stands while there is a folder, so a flat list has no empty column.
         let folders =
@@ -88,21 +162,7 @@ impl Rig2d {
                     let picture = if is_fx { None } else { self.layer_thumb(id) };
                     let drawn = picture.is_some();
                     let (rect, resp) = tree_list::picture(ui, picture);
-                    let kind = if is_cam {
-                        "camera"
-                    } else if is_sw {
-                        "switch"
-                    } else if is_group {
-                        "folder"
-                    } else if is_fx {
-                        "fxlayer"
-                    } else if is_liq {
-                        "liquid"
-                    } else if is_text {
-                        "text"
-                    } else {
-                        "box"
-                    };
+                    let kind = self.doc.as_ref().map_or("box", |d| node_glyph(d, id));
                     if !drawn {
                         theme::glyph(ui.painter(), kind, rect.center(), tint);
                     } else if is_liq || is_text {
@@ -251,12 +311,12 @@ impl Rig2d {
             if button(ui, has, "fxlayer", "Add an effect layer: it applies Screen FX (god rays, rain, bloom...) to everything below it.") {
                 fx_layers::add_effect_layer(self);
             }
-            if button(
-                ui,
-                has,
-                "group",
-                "Group (Ctrl+G): put the selected layers into a new group. With nothing selected, adds an empty group.",
-            ) {
+            let group = match (has, self.dr.neutral.is_some()) {
+                (false, _) => chrome::NO_FILE,
+                (_, true) => POSING,
+                _ => "Group (Ctrl+G): put the selected layers into a new group. With nothing selected, adds an empty group.",
+            };
+            if theme::icon_btn_if(ui, has && self.dr.neutral.is_none(), "group", group).clicked() {
                 self.group_selection();
             }
             if button(
@@ -289,109 +349,47 @@ impl Rig2d {
         if id >= doc.nodes.len() || onto >= doc.nodes.len() {
             return;
         }
-        let parent = if how == 0 { Some(onto) } else { doc.nodes[onto].parent };
-        let mut p = parent;
-        while let Some(x) = p {
-            if x == id {
-                self.status = "Cannot move a group into itself".into();
-                return;
-            }
-            p = doc.nodes[x].parent;
-        }
         if doc.fx.is_effect(id) && doc.ext.filter_layer == Some(id) {
             return;
         }
-        self.place_node(id, parent, if how == 0 { None } else { Some((onto, how > 0)) });
+        let beside = doc.nodes[onto].parent;
+        match how {
+            0 => self.place_node(id, Some(onto), Spot::Top),
+            1.. => self.place_node(id, beside, Spot::Above(onto)),
+            _ => self.place_node(id, beside, Spot::Below(onto)),
+        }
     }
-    pub(super) fn place_node(&mut self, id: Id, parent: Option<Id>, anchor: Option<(Id, bool)>) {
+    pub(super) fn place_node(&mut self, id: Id, parent: Option<Id>, spot: Spot) {
         let Some(doc) = self.doc.as_mut() else { return };
-        if doc.ext.scene.attach.contains_key(&id) && doc.nodes[id].parent != parent {
-            doc.set_attach(&[id], None);
+        if doc.place(id, parent, spot) {
+            self.changed();
+        } else {
+            self.status = "Cannot move a group into itself".into();
         }
-        let rest = doc.eval_pose(None, 0.0);
-        let d = decompose(&mul(&inv(&parent.map_or(IDENT, |p| rest.nodes[p].world)), &rest.nodes[id].world));
-        let old = doc.nodes[id].parent;
-        if old != parent {
-            let was = old.map_or(IDENT, |p| rest.nodes[p].world);
-            let is = parent.map_or(IDENT, |p| rest.nodes[p].world);
-            let from = doc.nodes[id].xf;
-            // A pinned node's keys are measured from its bone, whatever its parent.
-            if !doc.ext.scene.attach.contains_key(&id) {
-                let m = mul(&inv(&is), &was);
-                for a in &mut doc.anims {
-                    if let Some(t) = a.nodes.get_mut(&id) {
-                        crate::gfx::rig2d::rig::scene::rebase_track(t, &m, &from);
-                    }
-                }
-            }
+    }
+    fn step_node(&mut self, id: Id, by: i32) {
+        if let Some(d) = self.doc.as_mut() {
+            d.step(id, by);
         }
-        {
-            let sib = match old {
-                Some(p) => {
-                    if let Kind::Group { children } = &mut doc.nodes[p].kind {
-                        children
-                    } else {
-                        return;
-                    }
-                }
-                None => &mut doc.roots,
-            };
-            sib.retain(|x| *x != id);
-        }
-        {
-            let sib = match parent {
-                Some(p) => {
-                    if let Kind::Group { children } = &mut doc.nodes[p].kind {
-                        children
-                    } else {
-                        return;
-                    }
-                }
-                None => &mut doc.roots,
-            };
-            let at =
-                anchor.and_then(|(a, above)| sib.iter().position(|x| *x == a).map(|i| if above { i + 1 } else { i })).unwrap_or(sib.len());
-            sib.insert(at.min(sib.len()), id);
-        }
-        let n = &mut doc.nodes[id];
-        n.parent = parent;
-        n.xf.x = d.x;
-        n.xf.y = d.y;
-        n.xf.rot = d.rot;
-        n.xf.sx = d.sx;
-        n.xf.sy = d.sy;
-        doc.sync_switches();
-        bump_rev();
-        self.dirty = true;
-        self.refresh_pose();
-        self.commit();
+        self.changed();
     }
     pub(super) fn group_targets(&self, id: Id) -> Vec<(Id, String)> {
         let Some(d) = &self.doc else { return vec![] };
-        let inside = |g: Id| {
-            let mut p = Some(g);
-            let mut n = 0;
-            while let Some(x) = p {
-                if x == id {
-                    return true;
-                }
-                p = d.nodes.get(x).and_then(|n| n.parent);
-                n += 1;
-                if n > 256 {
-                    break;
-                }
-            }
-            false
-        };
         d.nodes
             .iter()
             .enumerate()
-            .filter(|(i, n)| matches!(n.kind, Kind::Group { .. }) && d.is_live(*i) && !inside(*i) && !d.ext.scene.cameras.contains_key(i))
+            .filter(|(i, n)| {
+                matches!(n.kind, Kind::Group { .. })
+                    && d.is_live(*i)
+                    && !bend::in_subtree(d, *i, id)
+                    && !d.ext.scene.cameras.contains_key(i)
+            })
             .map(|(i, n)| (i, n.name.clone()))
             .collect()
     }
 
     pub(super) fn row_menu(&mut self, ui: &mut egui::Ui) {
+        let posing = self.dr.neutral.is_some();
         let (nodes, bones) = self.sel_items();
         let n = nodes.len() + bones.len();
         ui.label(egui::RichText::new(format!("{n} selected")).small().color(theme::TEXT_MUTED));
@@ -421,28 +419,29 @@ impl Rig2d {
                 }
             });
             if let Some(t) = to {
-                self.place_node(id, t, None);
+                self.place_node(id, t, Spot::Top);
                 ui.close();
                 return;
             }
             if crate::ui::menu::item(ui, "to_front", "Bring forward").on_hover_text("Draw above its neighbour").clicked() {
-                self.move_in_parent(id, 1);
+                self.step_node(id, 1);
                 ui.close();
                 return;
             }
             if crate::ui::menu::item(ui, "to_back", "Send backward").on_hover_text("Draw below its neighbour").clicked() {
-                self.move_in_parent(id, -1);
+                self.step_node(id, -1);
                 ui.close();
                 return;
             }
             if is_group && !is_cam {
                 if self.is_deform_group(id) {
-                    if crate::ui::menu::item(ui, "ungroup", "Ungroup deform group").clicked() {
+                    if crate::ui::menu::item_if(ui, !posing, "ungroup", "Ungroup deform group").on_disabled_hover_text(POSING).clicked() {
                         self.ungroup_meshes(id);
                         ui.close();
                         return;
                     }
-                } else if crate::ui::menu::item(ui, "ungroup", "Ungroup")
+                } else if crate::ui::menu::item_if(ui, !posing, "ungroup", "Ungroup")
+                    .on_disabled_hover_text(POSING)
                     .on_hover_text("The children take the group's place; the group goes")
                     .clicked()
                 {
@@ -546,7 +545,7 @@ impl Rig2d {
                 ui.close();
                 return;
             }
-            if crate::ui::menu::item(ui, "group", "Group  Ctrl+G").clicked() {
+            if crate::ui::menu::item_if(ui, !posing, "group", "Group  Ctrl+G").on_disabled_hover_text(POSING).clicked() {
                 self.group_selection();
                 ui.close();
                 return;
@@ -689,14 +688,19 @@ impl Rig2d {
         }
         if crate::theme::kit::fold(ui, "multi_act", "Actions", true) {
             ui.horizontal_wrapped(|ui| {
+                let posing = self.dr.neutral.is_some();
                 if nodes.len() > 1
-                    && crate::theme::btn(ui, "Group").on_hover_text("Put the selected layers into a new group (Ctrl+G)").clicked()
+                    && crate::theme::btn_if(ui, !posing, "Group")
+                        .on_hover_text("Put the selected layers into a new group (Ctrl+G)")
+                        .on_disabled_hover_text(POSING)
+                        .clicked()
                 {
                     self.group_selection();
                 }
                 if nodes.len() > 1
-                    && crate::theme::btn_any(ui, "Group to bend together")
+                    && crate::theme::btn_if(ui, !posing, "Group to bend together")
                         .on_hover_text("Group the layers and skin them all to the same bones (a deform group), so they bend as one")
+                        .on_disabled_hover_text(POSING)
                         .clicked()
                 {
                     self.group_meshes();

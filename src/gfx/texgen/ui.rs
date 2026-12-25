@@ -161,7 +161,7 @@ pub fn save_text(name: &str, ext: &str, text: &str) -> Option<String> {
     None
 }
 pub fn slug(s: &str) -> String {
-    crate::util::text::slug(s, '_', "texture")
+    crate::util::text::slug(s, "_", "texture")
 }
 #[cfg(test)]
 #[path = "../../../tests/unit/gfx/texgen/ui/slug_tests.rs"]

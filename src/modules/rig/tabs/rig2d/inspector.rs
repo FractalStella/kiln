@@ -88,8 +88,9 @@ impl Rig2d {
             if r.drag_stopped() || r.lost_focus() {
                 self.commit();
             }
+            let keyed = self.chan_key_here(t, c);
             if self.mode == Mode::Animate
-                && theme::tool_button(ui, "key", false, "Key this value", "", "Record a key for this value at the playhead").clicked()
+                && crate::ui::timeline::key_button(ui, keyed, "Record a key for this value at the playhead").clicked()
             {
                 self.set_chan(t, c, v);
                 self.commit();
@@ -170,11 +171,7 @@ impl Rig2d {
                     }
                     let r = theme::eye_toggle(ui, visible, "Show / hide");
                     if keyed && self.mode == Mode::Animate {
-                        ui.painter().rect_filled(
-                            Rect::from_center_size(r.rect.right_bottom() - vec2(3.0, 3.0), vec2(5.0, 5.0)),
-                            0.0,
-                            theme::ACCENT,
-                        );
+                        visib::keyed_mark(ui, r.rect);
                     }
                     if r.on_hover_text(if self.mode == Mode::Animate {
                         "Show / hide: records a step key at the playhead"
@@ -407,7 +404,7 @@ impl Rig2d {
                     let on = crate::theme::kit::switch(ui, &mut fx.on, "", "");
                     changed |= on.changed();
                     committed |= on.changed();
-                    ui.label(RichText::new(def.label).strong().color(theme::ACCENT)).on_hover_text(def.desc);
+                    ui.label(RichText::new(def.label).strong()).on_hover_text(def.desc);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if theme::tool_button(ui, "delete", false, "Remove effect", "", "").clicked() {
                             remove = Some(i);

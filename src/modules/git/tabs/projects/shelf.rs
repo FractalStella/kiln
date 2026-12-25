@@ -7,9 +7,14 @@ use crate::platform::git;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::{
+    cell::Cell,
     collections::BTreeSet,
     path::{Path, PathBuf},
-    sync::{Mutex, MutexGuard, TryLockError},
+    sync::{
+        Mutex, MutexGuard, TryLockError,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::Duration,
 };
 
 const FOLDER: &str = "kiln-shelf";
@@ -32,15 +37,66 @@ struct Line {
 }
 
 static MOVING: Mutex<()> = Mutex::new(());
-
-/// Held while a pull or merge runs, so nothing else puts the work back under it.
-pub fn hold() -> MutexGuard<'static, ()> {
-    MOVING.lock().unwrap_or_else(|e| e.into_inner())
+/// How many tasks change a project or wait for their turn to. Tidying up when a project is read ([`hold_if_free`]) is
+/// none: it would grey the buttons each time a project is opened.
+static TASKS: AtomicUsize = AtomicUsize::new(0);
+thread_local! {
+    /// How often this thread holds [`MOVING`]: a task holds it from start to end, and calls what holds it by itself.
+    static HOLDS: Cell<usize> = const { Cell::new(0) };
 }
 
-/// Whether a pull or merge runs now, also one that Home started.
+/// See [`hold`].
+pub struct Held {
+    _lock: Option<MutexGuard<'static, ()>>,
+    task: bool,
+}
+
+impl Held {
+    fn new(lock: Option<MutexGuard<'static, ()>>, task: bool) -> Held {
+        HOLDS.set(HOLDS.get() + 1);
+        Held { _lock: lock, task }
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        HOLDS.set(HOLDS.get() - 1);
+        if self.task {
+            TASKS.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+}
+
+/// Held by whatever changes a project, so that nothing else changes it or puts work back under it. Waits for its turn.
+pub fn hold() -> Held {
+    TASKS.fetch_add(1, Ordering::SeqCst);
+    let first = HOLDS.get() == 0;
+    Held::new(first.then(|| MOVING.lock().unwrap_or_else(|e| e.into_inner())), true)
+}
+
+/// The same for tidying up, which can also be done later: None while another thread has the project.
+pub fn hold_if_free() -> Option<Held> {
+    if HOLDS.get() > 0 {
+        return Some(Held::new(None, false));
+    }
+    match MOVING.try_lock() {
+        Ok(lock) => Some(Held::new(Some(lock), false)),
+        Err(TryLockError::Poisoned(e)) => Some(Held::new(Some(e.into_inner()), false)),
+        Err(TryLockError::WouldBlock) => None,
+    }
+}
+
+/// Whether a task changes a project now, also a pull that Home started.
 pub fn moving() -> bool {
-    matches!(MOVING.try_lock(), Err(TryLockError::WouldBlock))
+    TASKS.load(Ordering::SeqCst) > 0
+}
+
+/// Waits for what still changes a project, before Kiln closes, after `background::wait` did for what must not be broken
+/// off. A pull may be: it can hang on the network, and what it set aside comes back at the next start.
+pub fn wait() {
+    const LONGEST: Duration = Duration::from_secs(10);
+    let tidying = || matches!(MOVING.try_lock(), Err(TryLockError::WouldBlock));
+    crate::ui::background::wait_while(LONGEST, || moving() || tidying());
 }
 
 /// A project that is one folder of a larger repository has no shelf: the one there holds files named from the top.
@@ -249,9 +305,8 @@ pub fn settle(p: &Path) -> Result<()> {
     Ok(())
 }
 
-/// `settle` when a project is opened. A merge that is still open keeps its shelf.
+/// `settle` when a project is opened, for a thread that holds the project. A merge that is still open keeps its shelf.
 pub fn give_back_left_over(p: &Path) {
-    let Ok(_free) = MOVING.try_lock() else { return };
     if !git::busy(p) {
         give_back(p);
     }

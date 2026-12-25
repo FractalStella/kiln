@@ -112,18 +112,26 @@ impl Code {
             files.extend(self.others_with(&ask.file, old));
         }
         let mut exported_by = vec![];
+        let mut left = vec![];
         for file in files {
             let Some(before) =
                 self.docs.iter().find(|d| d.path == file).map(|d| d.text.clone()).or_else(|| std::fs::read_to_string(&file).ok())
             else {
                 continue;
             };
+            if let Err(e) = self.write_renamed(&file, renamed(&file, &before, old, new, None)) {
+                if file == ask.file {
+                    // Its own script comes first: the others and the scenes keep the name it has.
+                    self.say(format!("Nothing was renamed: {e:#}"));
+                    return;
+                }
+                self.output.push(format!("{old} was not renamed in {}: {e:#}", file.display()));
+                self.show_panel(super::super::docks::OUTPUT);
+                left.push(super::super::tree::relative(&root, &file));
+                continue;
+            }
             if refs::exports_var(&before, old) {
                 exported_by.push(res_path(&root, &runs_as(&file)));
-            }
-            if let Err(e) = self.write_renamed(&file, renamed(&file, &before, old, new, None)) {
-                self.output.push(format!("{} was not renamed: {e:#}", file.display()));
-                self.show_panel(super::super::docks::OUTPUT);
             }
         }
         let script = (!ask.everywhere).then(|| res_path(&root, &runs_as(&ask.file)));
@@ -135,7 +143,12 @@ impl Code {
         self.tell_forge(ToForge::Renamed(Renamed { old: old.into(), new: new.into(), script, exported_by }));
         let scenes = values.max(connections);
         let also = if scenes > 0 { format!(", and in {scenes} scene(s)") } else { String::new() };
-        self.say(format!("Renamed {old} to {new}{also}"));
+        let but = match left.as_slice() {
+            [] => String::new(),
+            [file] => format!(", but not in {file}"),
+            files => format!(", but not in {} files (see Output)", files.len()),
+        };
+        self.say(format!("Renamed {old} to {new}{also}{but}"));
     }
 
     /// Through the open document when there is one, so its undo and history keep the old text.
@@ -147,9 +160,11 @@ impl Code {
 
     /// Changes a file that has no tab: its old text is kept, and Forge hears of it.
     pub(in super::super) fn write_closed(&mut self, file: &Path, text: String) -> anyhow::Result<()> {
-        anyhow::ensure!(!self.is_generated(file), "Kiln writes it from an Ember file");
+        if let Some(why) = self.locked_because(file) {
+            anyhow::bail!(why);
+        }
         let (before, form) = super::super::disk::read(file)?;
-        anyhow::ensure!(!form.lossy, "it is not UTF-8, so writing it would lose letters");
+        anyhow::ensure!(!form.lossy, super::super::disk::NOT_UTF8);
         super::super::history::keep(file, &before);
         let text = text.replace("\r\n", "\n");
         crate::util::files::save_file(file, super::super::disk::encode(&text, form))?;

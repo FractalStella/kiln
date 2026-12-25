@@ -20,3 +20,16 @@ fn only_sign_in_failures_bring_up_the_window() {
         assert!(!is_auth_error(m), "{m}");
     }
 }
+#[test]
+fn a_question_gives_its_answer_once_and_says_when_it_stopped() {
+    let mut q = Question::<u8>::default();
+    assert!(!q.busy() && q.answer().is_none());
+    let (tx, rx) = mpsc::channel();
+    q.0 = Some(rx);
+    assert!(q.answer().is_none() && q.busy());
+    tx.send(Ok(3)).unwrap();
+    assert_eq!(q.answer().unwrap().unwrap(), 3);
+    assert!(!q.busy() && q.answer().is_none());
+    q.0 = Some(mpsc::channel().1);
+    assert!(q.answer().unwrap().is_err() && !q.busy());
+}

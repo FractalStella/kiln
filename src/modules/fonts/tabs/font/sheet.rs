@@ -19,6 +19,8 @@ const MARK: f32 = 64.0;
 const MARK_AT: f32 = 100.0;
 const LABEL: u32 = 38;
 const BITS: usize = 11;
+/// How many prints the code on a page can tell apart.
+pub const BATCHES: u8 = 8;
 
 pub struct Grid {
     pub cols: u32,
@@ -52,7 +54,7 @@ pub fn grid(paper: u8, cell: u32) -> Grid {
 }
 pub fn paginate(list: &[char], paper: u8, cell: u32, batch: u8) -> Layout {
     let g = grid(paper, cell);
-    Layout { paper, cell, batch: batch & 7, pages: list.chunks(g.per_page().max(1)).take(64).map(|c| c.to_vec()).collect() }
+    Layout { paper, cell, batch: batch % BATCHES, pages: list.chunks(g.per_page().max(1)).take(64).map(|c| c.to_vec()).collect() }
 }
 fn mark_centres(w: f32, h: f32) -> [[f32; 2]; 4] {
     [[MARK_AT, MARK_AT], [w - MARK_AT, MARK_AT], [MARK_AT, h - MARK_AT], [w - MARK_AT, h - MARK_AT]]
@@ -61,7 +63,7 @@ fn bit_centre(k: usize, w: f32, h: f32) -> [f32; 2] {
     [w * 0.5 + (k as f32 - (BITS as f32 - 1.0) * 0.5) * 46.0, h - MARK_AT]
 }
 fn page_bits(page: usize, batch: u8) -> [bool; BITS] {
-    let v = (page & 63) | ((batch as usize & 7) << 6);
+    let v = (page & 63) | (((batch % BATCHES) as usize) << 6);
     let mut b = [false; BITS];
     let mut ones = 0;
     for k in 0..9 {

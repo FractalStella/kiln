@@ -473,16 +473,7 @@ impl Dialogue {
 /// `s` with every run of anything but ASCII letters, digits, `_` and `-` as one `_`, none at the ends: the names Story's
 /// exports use in games. "" when nothing is left.
 pub fn plain_name(s: &str) -> String {
-    let mut out = String::new();
-    let mut in_bad = false;
-    for c in s.chars() {
-        let good = c.is_ascii_alphanumeric() || c == '_' || c == '-';
-        if good || !in_bad {
-            out.push(if good { c } else { '_' });
-        }
-        in_bad = !good;
-    }
-    out.trim_matches('_').to_string()
+    crate::util::text::only(s, "_", |c| c.is_ascii_alphanumeric() || c == '_' || c == '-').trim_matches('_').to_string()
 }
 pub fn slug_s(s: &str) -> String {
     let name = plain_name(s).to_lowercase();

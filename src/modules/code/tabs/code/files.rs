@@ -1,5 +1,6 @@
 use super::{Code, Row, tree};
 use crate::theme::size;
+use crate::ui::background::{self, done};
 use crate::ui::theme;
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, Sense, Stroke, pos2, vec2};
 use std::collections::{HashMap, HashSet};
@@ -140,17 +141,12 @@ impl Code {
             self.git_files = HashMap::new();
             return;
         };
-        let (tx, rx) = std::sync::mpsc::channel();
-        self.git_job = Some(rx);
-        std::thread::spawn(move || {
-            let _ = tx.send(git_state(&root));
-        });
+        self.git_job = Some(background::start(move || git_state(&root)));
     }
 
     fn take_git_state(&mut self) {
-        if let Some(found) = self.git_job.as_ref().and_then(|rx| rx.try_recv().ok()) {
+        if let Some(Some(found)) = done(&mut self.git_job) {
             self.git_files = found;
-            self.git_job = None;
         }
     }
 

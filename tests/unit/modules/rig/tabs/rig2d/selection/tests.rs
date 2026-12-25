@@ -15,17 +15,6 @@ fn range_either_direction() {
     assert_eq!(range_between(&o, 99, 30), vec![30]);
 }
 #[test]
-fn top_level_drops_descendants() {
-    let parent = |i: usize| match i {
-        2 => Some(1),
-        3 => Some(2),
-        _ => None,
-    };
-    assert_eq!(top_level(&[1, 2, 3, 4], parent), vec![1, 4]);
-    assert_eq!(top_level(&[3, 2], parent), vec![2]);
-    assert_eq!(top_level(&[3], parent), vec![3]);
-}
-#[test]
 fn segment_rect() {
     let r = Rect::from_min_max(pos2(0.0, 0.0), pos2(10.0, 10.0));
     assert!(seg_hits_rect(pos2(-5.0, 5.0), pos2(15.0, 5.0), r));

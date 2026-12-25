@@ -21,11 +21,23 @@ pub(super) fn dot(p: &egui::Painter, r: Rect, colour: [u8; 3]) {
     p.circle_filled(r.center(), size::GAP_S, rgb(colour));
 }
 
+/// A board's icon in its own colour; without one, a dot of that colour.
+fn board_picture(p: &egui::Painter, r: Rect, icon: &str, colour: [u8; 3]) {
+    if icon.is_empty() {
+        return dot(p, r, colour);
+    }
+    marks::paint_icon(p, r, icon, rgb(colour));
+    // An older file's letter has colours of its own.
+    if marks::glyph_of(icon).is_none() {
+        p.rect_filled(Rect::from_min_size(pos2(r.left(), r.bottom()), vec2(r.width(), size::SPLIT)), 0.0, rgb(colour));
+    }
+}
+
 impl Board {
-    /// One strip, so that the open board's tab runs on into its bar.
+    /// The tabs of the open boards, then the bar of the one in front.
     pub(super) fn top_bars(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        self.tab_strip(ui, acts);
         theme::tool_strip(ui, "board", |ui| {
-            crate::ui::tabs::strip(ui, |ui| self.tab_strip(ui, acts));
             let me = std::cell::RefCell::new((&mut *self, acts));
             let left = |ui: &mut egui::Ui| me.borrow_mut().0.bar_left(ui);
             let right = |ui: &mut egui::Ui| {
@@ -114,80 +126,62 @@ impl Board {
     }
 
     fn tab_strip(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        let mut close = None;
-        crate::ui::tabs::scroll(ui, "board_tabs_scroll", |ui| {
-            for (slot, &b) in self.open.clone().iter().enumerate() {
-                let Some(bd) = self.doc.boards.get(b) else { continue };
-                let on = self.active == b;
-                let side = self.split == Some(b);
+        use crate::ui::open_items::{Item, Own, Picture, Strip};
+        enum Row {
+            Settings,
+            Beside,
+            Duplicate,
+        }
+        let (active, boards) = (self.active, &self.doc.boards);
+        let (mut asked, mut new) = (None, false);
+        let mut rows = |ui: &mut egui::Ui, b: &usize| {
+            let mut row = |icon: &str, name: &str, what: Row| {
+                if menu::item(ui, icon, name).clicked() {
+                    asked = Some((what, *b));
+                    ui.close();
+                }
+            };
+            row("gear", actions::SETTINGS.label, Row::Settings);
+            if *b != active {
+                row("eye", "Show on the right", Row::Beside);
+            }
+            row("duplicate", actions::DUPLICATE_BOARD.label, Row::Duplicate);
+        };
+        let strip = Strip { id: "board_tabs", thing: "board", open: &mut self.open, cur: Some(active) };
+        let out = strip.show_own(
+            ui,
+            |b| {
+                let bd = boards.get(*b)?;
                 let cards = bd.columns.iter().filter(|c| c.state < 3).flat_map(|c| &c.cards).filter(|c| !c.archived).count();
-                let tab = crate::ui::tabs::Document {
-                    name: &bd.name,
-                    open: on || side,
-                    unsaved: false,
-                    close: (self.open.len() > 1).then_some("Close the tab. The board stays in the file: open it again from ☰, Board"),
-                };
-                // The board's own colour: its icon is drawn in it, or a dot when it has none.
-                let out = crate::ui::tabs::document(ui, &tab, |p, q| {
-                    if bd.icon.is_empty() {
-                        dot(p, q, bd.color);
-                        return;
-                    }
-                    marks::paint_icon(p, q, &bd.icon, rgb(bd.color));
-                    // An older file's letter has colours of its own.
-                    if marks::glyph_of(&bd.icon).is_none() {
-                        let bar = Rect::from_min_size(pos2(q.left(), q.bottom()), vec2(q.width(), size::SPLIT));
-                        p.rect_filled(bar, 0.0, rgb(bd.color));
-                    }
-                });
-                if out.closed {
-                    close = Some(slot);
-                }
-                let r = out
-                    .tab
-                    .on_hover_text(crate::util::text::pl(format!("{}: {cards} open card(s). Double-click for its settings", bd.name)));
-                if !out.closed && r.clicked() {
-                    if side {
-                        self.split = Some(self.active);
-                    }
-                    self.active = b;
-                }
-                if r.double_clicked() {
-                    self.settings = Some(b);
-                }
-                menu::right_click(&r, |ui| {
-                    if menu::item(ui, "gear", actions::SETTINGS.label).clicked() {
-                        self.settings = Some(b);
-                        ui.close();
-                    }
-                    if !on && menu::item(ui, "eye", "Show on the right").clicked() {
-                        self.split = Some(b);
-                        ui.close();
-                    }
-                    if menu::item(ui, "duplicate", actions::DUPLICATE_BOARD.label).clicked() {
-                        self.active = b;
-                        acts.push(Act::Cmd(actions::DUPLICATE_BOARD.id));
-                        ui.close();
-                    }
-                    if self.open.len() > 1 && menu::item(ui, "close", "Close tab").clicked() {
-                        close = Some(slot);
-                        ui.close();
-                    }
-                });
+                let tip = crate::util::text::pl(format!("{}: {cards} open card(s). Double-click for its settings", bd.name));
+                let (icon, colour) = (bd.icon.clone(), bd.color);
+                let picture = Picture::Drawn(Box::new(move |p, r| board_picture(p, r, &icon, colour)));
+                Some(Item { name: bd.name.clone(), tip, unsaved: false, picture })
+            },
+            Own { beside: self.split, rows: &mut rows },
+            |ui| new = theme::icon_btn(ui, "plus", &actions::tip(&actions::NEW_BOARD)).clicked(),
+        );
+        self.settings = out.twice.or(self.settings);
+        self.tabs_changed(out.show);
+        match asked {
+            Some((Row::Settings, b)) => self.settings = Some(b),
+            Some((Row::Beside, b)) => self.split = Some(b),
+            Some((Row::Duplicate, b)) => {
+                self.show_board(b);
+                acts.push(Act::Cmd(actions::DUPLICATE_BOARD.id));
             }
-            if theme::icon_btn(ui, "plus", &actions::tip(&actions::NEW_BOARD)).clicked() {
-                acts.push(Act::Cmd(actions::NEW_BOARD.id));
-            }
-        });
-        if let Some(slot) = close {
-            self.close_tab(slot);
+            None => {}
+        }
+        if new {
+            acts.push(Act::Cmd(actions::NEW_BOARD.id));
         }
     }
 
-    pub(super) fn close_tab(&mut self, slot: usize) {
-        let b = self.open[slot];
-        let next = crate::ui::open_items::close(&mut self.open, &b, Some(&self.active));
-        self.active = next.unwrap_or(self.active);
+    /// After the open tabs changed: shows the board they ask for. The one beside it goes when its tab did.
+    pub(super) fn tabs_changed(&mut self, show: Option<usize>) {
+        if let Some(b) = show {
+            self.show_board(b);
+        }
         self.split = self.split.filter(|s| self.open.contains(s) && *s != self.active);
     }
 
@@ -256,7 +250,7 @@ impl Board {
     }
 
     /// Goes to board `k`, opening its tab when it was closed.
-    fn show_board(&mut self, k: usize) {
+    pub(super) fn show_board(&mut self, k: usize) {
         if !self.open.contains(&k) {
             self.open.push(k);
         }
@@ -284,6 +278,9 @@ impl Board {
                 theme::fact(ui, "doing", format!("{} in progress", cards(Some(DOING)).count()));
                 theme::fact(ui, "done", format!("{} done", cards(Some(DONE)).count()));
                 theme::fact_ink(ui, "late", format!("{late} late"), if late > 0 { theme::DANGER } else { theme::TEXT_SECONDARY });
+                if !self.coming.is_empty() {
+                    theme::fact(ui, "opening", crate::util::text::pl(format!("Opening {} file(s)…", self.coming.len())));
+                }
             },
             |ui| {
                 theme::fact(

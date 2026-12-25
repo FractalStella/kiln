@@ -66,8 +66,8 @@ pub trait Host {
     fn text_of(&self, file: &Path) -> Option<String>;
     fn set_text(&mut self, file: &Path, text: String, why: Change);
     /// The file cannot be edited: a change to several files leaves it out and says so.
-    fn locked(&self, _file: &Path) -> bool {
-        false
+    fn locked(&self, _file: &Path) -> Option<String> {
+        None
     }
     fn set_caret(&mut self, file: &Path, at: usize);
     fn set_diags(&mut self, file: &Path, diags: Vec<Diag>);
@@ -552,8 +552,8 @@ impl Ide {
         }
         let mut changed = 0;
         for (file, list) in edits {
-            if host.locked(&file) {
-                host.say(Level::Warn, format!("Not changed, it is read-only: {}", file.display()));
+            if let Some(why) = host.locked(&file) {
+                host.say(Level::Warn, format!("{} was not changed: {why}", file.display()));
             } else if let Some(text) = host.text_of(&file) {
                 host.set_text(&file, server::apply(&text, &list), Change::Refactor);
                 changed += 1;

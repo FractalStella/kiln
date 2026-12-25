@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::egui_util::seg_dist;
 use crate::{gfx::rig2d::rig::scene::*, theme};
 use egui::{Painter, Shape};
 
@@ -28,16 +29,10 @@ impl Rig2d {
     pub(super) fn add_camera(&mut self, w: u32, h: u32) {
         let Some(doc) = self.doc.as_mut() else { return };
         let s = (doc.width as f32 / w as f32).min(doc.height as f32 / h as f32).max(0.05);
-        let id = doc.nodes.len();
         let n = doc.ext.scene.cameras.len() + 1;
-        doc.nodes.push(Node {
-            name: if n == 1 { "Camera".into() } else { format!("Camera {n}") },
-            parent: None,
-            hidden: false,
-            xf: Xf { sx: s, sy: s, ..Default::default() },
-            kind: Kind::Group { children: vec![] },
-        });
-        doc.roots.push(id);
+        let mut node = Node::group(if n == 1 { "Camera".into() } else { format!("Camera {n}") });
+        (node.xf.sx, node.xf.sy) = (s, s);
+        let id = doc.add(node, None, Spot::Top);
         doc.ext.scene.cameras.insert(id, Cam { w, h, ..Default::default() });
         if doc.active_camera().is_none() || doc.ext.scene.active_cam.is_none() {
             doc.ext.scene.active_cam = Some(id);
@@ -124,7 +119,7 @@ impl Rig2d {
             let col = if sel {
                 theme::ACCENT
             } else if is_active {
-                theme::WARNING
+                theme::TEXT
             } else {
                 theme::TEXT_MUTED
             };
@@ -164,14 +159,14 @@ impl Rig2d {
         let Some(cid) = doc.active_camera() else { return };
         let Some(cam) = doc.ext.scene.cameras.get(&cid) else { return };
         if cam.safe {
-            self.guides(painter, [fr.left_top(), fr.right_top(), fr.right_bottom(), fr.left_bottom()], theme::WARNING);
+            self.guides(painter, [fr.left_top(), fr.right_top(), fr.right_bottom(), fr.left_bottom()], theme::TEXT_MUTED);
         }
         painter.text(
             fr.left_top() + vec2(6.0, 6.0),
             egui::Align2::LEFT_TOP,
             format!("Camera view  {}  {} × {}   (Esc or the camera-view button leaves)", doc.nodes[cid].name, cam.w, cam.h),
             egui::FontId::proportional(crate::theme::text::BODY),
-            theme::ACCENT,
+            theme::TEXT,
         );
         let _ = ui;
     }
@@ -310,8 +305,9 @@ impl Rig2d {
                 let r = ui.add(crate::theme::drag_value(&mut z).speed(0.01).range(0.05..=20.0).max_decimals(3).prefix("x "));
                 ch = r.changed();
                 done = r.drag_stopped() || r.lost_focus();
+                let keyed = [Chan::X, Chan::Y, Chan::Rot, Chan::Sx, Chan::Sy].iter().all(|c| self.chan_key_here(t, *c));
                 if self.mode == Mode::Animate
-                    && crate::theme::small(ui, "Key").on_hover_text("Record position, rotation and zoom at the playhead").clicked()
+                    && crate::ui::timeline::key_button(ui, keyed, "Record position, rotation and zoom at the playhead").clicked()
                 {
                     ch = true;
                     done = true;
@@ -383,7 +379,7 @@ impl Rig2d {
         ui.label(egui::RichText::new("Follow").strong().small());
         let opts: Vec<(FTarget, String)> = {
             let d = self.doc.as_ref().unwrap();
-            self.paint_order()
+            d.paint_order()
                 .into_iter()
                 .rev()
                 .filter(|i| *i != id && !d.ext.scene.cameras.contains_key(i))

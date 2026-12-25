@@ -26,37 +26,16 @@ impl Rig2d {
     pub(super) fn add_text(&mut self, at: V2, td: TextDef) {
         let g = self.gpu.clone();
         let (w, h, px, c) = render(&td);
-        let sel = self.sel;
         let Some(doc) = self.doc.as_ref() else { return };
-        let parent = match sel {
-            Sel::Node(i) if i < doc.nodes.len() => {
-                if matches!(doc.nodes[i].kind, Kind::Group { .. }) {
-                    Some(i)
-                } else {
-                    doc.nodes[i].parent
-                }
-            }
-            _ => None,
-        };
+        let (parent, _) = doc.beside(self.sel_node());
         let pw = parent.and_then(|p| self.pose.as_ref().and_then(|ps| ps.nodes.get(p)).map(|n| n.world)).unwrap_or(IDENT);
         let l = apply(&inv(&pw), at[0], at[1]);
-        let name = layer_name(&td);
-        let mut node =
-            self.blank_layer(&name, parent, Xf { x: l[0], y: l[1], ..Default::default() }, w, h, GpuTex::rgba8(&g, w, h, &px), Some(&px));
+        let mut node = Node::picture(&g, layer_name(&td), Xf { x: l[0], y: l[1], ..Default::default() }, (w, h), &px);
         if let Kind::Layer(ld) = &mut node.kind {
             ld.pivot = [c[0] / w as f32, 1.0 - c[1] / h as f32];
         }
-        let doc = self.doc.as_mut().unwrap();
-        let id = doc.nodes.len();
-        doc.nodes.push(node);
-        match parent {
-            Some(p) => {
-                if let Kind::Group { children } = &mut doc.nodes[p].kind {
-                    children.push(id)
-                }
-            }
-            None => doc.roots.push(id),
-        }
+        let Some(doc) = self.doc.as_mut() else { return };
+        let id = doc.add(node, parent, Spot::Top);
         doc.update_src(id);
         doc.ext.text_drawn.insert(id, td.clone());
         doc.ext.texts.insert(id, td);

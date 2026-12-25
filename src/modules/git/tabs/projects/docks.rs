@@ -79,7 +79,7 @@ impl Content for Projects {
     }
     fn count(&self, panel: &str) -> usize {
         match panel {
-            CHANGES if self.open_git().is_some() => self.commit.count(),
+            CHANGES if self.open_git().is_some() => self.commit.count().unwrap_or_default(),
             ISSUES => self.issues.as_ref().and_then(|i| i.as_ref().ok()).map_or(0, Vec::len),
             _ => 0,
         }
@@ -143,16 +143,16 @@ impl Projects {
             return self.release_panel(ui, &p);
         }
         if !p.is_git {
-            theme::empty_note(ui, "git", "Not tracked with git", "");
+            if p.read {
+                theme::empty_note(ui, "git", "Not tracked with git", "");
+            } else {
+                ui.label(egui::RichText::new("Loading…").color(theme::TEXT_MUTED));
+            }
             return;
         }
         match panel {
             BRANCHES => self.branches_panel(ui, &p),
-            CHANGES => {
-                if self.commit.changes_panel(ui) {
-                    self.acts.push(Act::Reread);
-                }
-            }
+            CHANGES => self.commit.changes_panel(ui),
             HISTORY => self.history_panel(ui),
             _ => self.issues_panel(ui),
         }

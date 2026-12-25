@@ -1,4 +1,4 @@
-use super::{selection::top_level, *};
+use super::*;
 use crate::{gfx::rig2d::rig::scene::Attach, theme};
 
 pub const ATTACH_TIP: &str = "Pinned fixes the whole layer (or group) rigidly to one bone: it moves, rotates and scales with the bone like a sprite parented to a bone in Spine / Moho. No mesh deformation, no weights; the layer keeps its current position on screen and you can still move / key it relative to the bone.\nBIND (Mesh & skin) is different: automatic-weight skinning, the mesh bends between several bones.";
@@ -13,10 +13,7 @@ impl Rig2d {
     }
     pub(super) fn attach_nodes(&mut self, nodes: &[Id], to: Option<Attach>) {
         let Some(doc) = self.doc.as_mut() else { return };
-        let ids = {
-            let d = &*doc;
-            top_level(nodes, |i| d.nodes.get(i).and_then(|n| n.parent))
-        };
+        let ids = doc.tops(nodes);
         let (n, skipped) = doc.set_attach(&ids, to.clone());
         let what = match &to {
             Some(a) => format!("attached to bone '{}'", self.bone_name(a.bone)),
@@ -48,24 +45,9 @@ impl Rig2d {
         if set.is_empty() {
             return;
         }
-        let mut layers: Vec<Id> = vec![];
-        let mut stack: Vec<Id> = nodes.to_vec();
-        while let Some(i) = stack.pop() {
-            if i >= doc.nodes.len() {
-                continue;
-            }
-            match &doc.nodes[i].kind {
-                Kind::Layer(_) => {
-                    if !layers.contains(&i) && !doc.fx.is_effect(i) {
-                        layers.push(i)
-                    }
-                }
-                Kind::Group { children } => stack.extend(children.iter().copied()),
-            }
-        }
         let mut n = 0;
         let mut skipped = 0;
-        for l in layers {
+        for l in doc.layers_under(nodes) {
             if doc.ext.scene.attach.contains_key(&l) {
                 skipped += 1;
                 continue;

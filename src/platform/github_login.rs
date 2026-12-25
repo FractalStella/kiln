@@ -161,6 +161,57 @@ pub fn ask_if_auth(message: &str) -> bool {
     auth
 }
 
+/// A question to GitHub from a button, answered in the background.
+pub struct Question<T>(Option<mpsc::Receiver<anyhow::Result<T>>>);
+
+impl<T> Default for Question<T> {
+    fn default() -> Self {
+        Question(None)
+    }
+}
+
+impl<T: Send + 'static> Question<T> {
+    pub fn busy(&self) -> bool {
+        self.0.is_some()
+    }
+
+    /// Asks with the login of this computer. Without one it asks nothing: `ask_then(why, then)` opens the sign-in window,
+    /// and the button asks again when `ready(then)` says so.
+    pub fn ask(
+        &mut self,
+        ctx: &egui::Context,
+        (why, then): (&str, &'static str),
+        question: impl FnOnce(&str) -> anyhow::Result<T> + Send + 'static,
+    ) {
+        let token = net::load().token;
+        if token.is_empty() {
+            return ask_then(why, then);
+        }
+        let (tx, rx) = mpsc::channel();
+        self.0 = Some(rx);
+        let (ctx, window) = (ctx.clone(), ctx.viewport_id());
+        std::thread::spawn(move || {
+            // Refused only when nobody waits for the answer any more.
+            let _ = tx.send(question(&token));
+            ctx.request_repaint_of(window);
+        });
+    }
+
+    /// The answer, once. A login that GitHub refused is none: the sign-in window opens with it.
+    pub fn answer(&mut self) -> Option<anyhow::Result<T>> {
+        let answer = match self.0.as_ref()?.try_recv() {
+            Ok(answer) => answer,
+            Err(mpsc::TryRecvError::Empty) => return None,
+            Err(mpsc::TryRecvError::Disconnected) => Err(anyhow::anyhow!("The question to GitHub stopped. Try again")),
+        };
+        self.0 = None;
+        match answer {
+            Err(e) if ask_if_auth(&format!("{e:#}")) => None,
+            answer => Some(answer),
+        }
+    }
+}
+
 fn check(token: String, state: &mut State, ctx: &egui::Context) {
     let (tx, rx) = mpsc::channel();
     state.checking = Some(rx);

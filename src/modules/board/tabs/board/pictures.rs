@@ -2,6 +2,7 @@
 //! only those on a card are saved.
 use super::*;
 
+#[derive(Clone)]
 pub(super) struct Img {
     pub png: Arc<Vec<u8>>,
     /// Empty for a picture that cannot be read. Its file is kept, for a Kiln or a person who can.
@@ -36,21 +37,20 @@ impl Board {
         self.imgs.insert(last + 1, img);
         last + 1
     }
-    /// Numbers the pictures of a board that came from a file, which is read by `get`. One that is here already keeps its
-    /// number.
-    pub(super) fn adopt_pictures<'a>(&mut self, bd: &mut Bd, get: impl Fn(&str) -> Option<&'a Vec<u8>>) {
+    /// Numbers the pictures of a board that came from a file, where `pictures` have the numbers it uses. One that is here
+    /// already keeps its number.
+    pub(super) fn adopt_pictures(&mut self, bd: &mut Bd, pictures: &HashMap<u32, Img>) {
         let mut unread = 0;
         for id in bd.columns.iter_mut().flat_map(|c| &mut c.cards).flat_map(|c| &mut c.images) {
-            let Some(png) = get(&format!("img/{id}.png")) else {
+            let Some(img) = pictures.get(id) else {
                 unread += 1;
                 *id = 0;
                 continue;
             };
-            let known = self.imgs.iter().find(|(_, m)| *m.png == *png).map(|(k, _)| *k);
+            let known = self.imgs.iter().find(|(_, m)| Arc::ptr_eq(&m.png, &img.png) || *m.png == *img.png).map(|(k, _)| *k);
             *id = known.unwrap_or_else(|| {
-                let img = Img::read(png);
                 unread += img.unread() as usize;
-                self.keep(img)
+                self.keep(img.clone())
             });
         }
         for c in bd.columns.iter_mut().flat_map(|c| &mut c.cards) {

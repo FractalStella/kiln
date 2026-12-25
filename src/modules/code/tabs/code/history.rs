@@ -1,4 +1,5 @@
 use super::Code;
+use crate::ui::background::{self, Pending, done};
 use crate::ui::code::text::hash_of;
 use crate::ui::dialog::{Answer, Dialog};
 use crate::ui::theme;
@@ -16,6 +17,8 @@ const VERSIONS_W: f32 = 170.0;
 pub struct Views {
     pub split: Option<PathBuf>,
     pub diff: Option<(String, String, String)>,
+    /// The committed text and the text now, for `diff`, while git is asked.
+    asked_diff: Option<Pending<(Option<String>, String)>>,
     pub history_for: Option<PathBuf>,
     pub history_sel: usize,
     /// What Earlier versions shows, so the disk is not read and the texts not compared every frame.
@@ -113,13 +116,15 @@ impl Code {
     pub(super) fn show_diff_head(&mut self) {
         let Some(d) = self.current() else { return };
         let (path, now) = (d.path.clone(), d.text.clone());
-        match crate::ui::code::git::head_text(&path) {
-            Some(head) => self.views.diff = Some(("Changes since the last commit".into(), head, now)),
-            None => self.output.push("This file is not in a git commit yet".into()),
-        }
+        self.views.asked_diff = Some(background::start(move || (crate::ui::code::git::head_text(&path), now)));
     }
 
     pub(super) fn views_windows(&mut self, ctx: &egui::Context) {
+        match done(&mut self.views.asked_diff).flatten() {
+            Some((Some(head), now)) => self.views.diff = Some(("Changes since the last commit".into(), head, now)),
+            Some((None, _)) => self.say("This file is not in a git commit yet"),
+            None => {}
+        }
         if let Some((title, old, new)) = self.views.diff.clone() {
             let form = Dialog::new(title).id("code_diff").cancel("Close").width(VIEW_W).height(VIEW_H);
             let rows = unified(&old, &new);

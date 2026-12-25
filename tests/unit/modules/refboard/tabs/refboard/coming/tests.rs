@@ -47,3 +47,20 @@ fn a_link_is_remembered_without_what_can_hold_a_sign_in() {
     assert_eq!(origin_of_link("https://me:pw@example.com/a/b.png?token=1#x"), "https://example.com/a/b.png");
     assert_eq!(origin_of_link("https://example.com?token=1"), "https://example.com");
 }
+
+/// A save made from another tab must have the picture, and must know that the board changed.
+#[test]
+fn a_picture_that_arrives_while_another_tab_shows_is_on_the_board() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("late.png");
+    std::fs::write(&file, crate::imgfmt::png(2, 2, &[200; 16], image::ExtendedColorType::Rgba8).unwrap()).unwrap();
+    let mut b = RefBoard::fresh();
+    b.add_files(vec![file], None);
+    let (before, ctx, start) = (b.rev, egui::Context::default(), std::time::Instant::now());
+    while !b.coming.is_empty() {
+        assert!(start.elapsed().as_secs() < 20, "the file was never read");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        crate::modules::Tab::while_hidden(&mut b, &ctx);
+    }
+    assert_eq!((b.doc.items.len(), b.rev), (1, before + 1));
+}

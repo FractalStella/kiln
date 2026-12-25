@@ -25,8 +25,8 @@ pub fn dial(ui: &mut egui::Ui, deg: &mut f32, size: f32) -> egui::Response {
     }
     let a = deg.to_radians();
     let tip = c + vec2(a.cos(), -a.sin()) * (r - 3.0);
-    p.line_segment([c, tip], Stroke::new(2.0, theme::ACCENT));
-    p.circle_filled(tip, 3.5, theme::ACCENT);
+    p.line_segment([c, tip], Stroke::new(2.0, theme::TEXT));
+    p.circle_filled(tip, 3.5, theme::TEXT);
     p.circle_filled(c, 2.0, theme::TEXT_SECONDARY);
     if resp.dragged() || resp.clicked() {
         if let Some(m) = resp.interact_pointer_pos() {
@@ -51,9 +51,6 @@ impl Rig2d {
         let Some(d) = &self.doc else { return Env::default() };
         d.ext.scene.env.at(if self.show_anim() { self.cur_anim() } else { None }, self.t)
     }
-    fn env_keyed(&self, name: &str) -> bool {
-        self.cur_anim().is_some_and(|a| a.params.get(name).is_some_and(|k| !k.is_empty()))
-    }
     fn set_env(&mut self, key: &str, v: f32) {
         if self.mode == Mode::Animate {
             let Some(name) = ENV_KEYS.iter().find(|k| k.0 == key).map(|k| k.1) else { return };
@@ -72,10 +69,10 @@ impl Rig2d {
     fn env_slider(&mut self, ui: &mut egui::Ui, key: &str, tip: &str, fmt: impl Fn(f64) -> String + 'static) {
         let Some((_, name, label, lo, hi)) = ENV_KEYS.iter().find(|k| k.0 == key).copied() else { return };
         let mut v = self.env_now().get(key);
-        let keyed = self.env_keyed(name);
+        let keyed = self.param_key_here(name);
         let anim = self.mode == Mode::Animate;
         let (mut ch, mut done) = (false, false);
-        crate::theme::kit::PropRow::new(label).ink(if keyed { theme::ACCENT } else { theme::TEXT }).help(tip).show(ui, |ui| {
+        crate::theme::kit::PropRow::new(label).help(tip).show(ui, |ui| {
             let r = ui
                 .add(
                     crate::theme::slider(&mut v, lo..=hi)
@@ -86,9 +83,12 @@ impl Rig2d {
             ch = r.changed();
             done = r.drag_stopped() || r.lost_focus();
             if anim
-                && crate::theme::small(ui, "Key")
-                    .on_hover_text("Record a key for this value at the playhead (shows as a row in the timeline)")
-                    .clicked()
+                && crate::ui::timeline::key_button(
+                    ui,
+                    keyed,
+                    "Record a key for this value at the playhead (shows as a row in the timeline)",
+                )
+                .clicked()
             {
                 ch = true;
                 done = true;
@@ -104,10 +104,10 @@ impl Rig2d {
     fn env_dial(&mut self, ui: &mut egui::Ui, key: &str, label: &str) {
         let Some((_, name, _, _, _)) = ENV_KEYS.iter().find(|k| k.0 == key).copied() else { return };
         let mut v = self.env_now().get(key);
-        let keyed = self.env_keyed(name);
+        let keyed = self.param_key_here(name);
         let anim = self.mode == Mode::Animate;
         let (mut ch, mut done) = (false, false);
-        crate::theme::kit::PropRow::new(label).ink(if keyed { theme::ACCENT } else { theme::TEXT }).show(ui, |ui| {
+        crate::theme::kit::PropRow::new(label).show(ui, |ui| {
             let r = dial(ui, &mut v, 54.0);
             ch |= r.changed();
             done |= r.drag_stopped() || r.clicked();
@@ -115,7 +115,7 @@ impl Rig2d {
                 let r = ui.add(crate::theme::drag_value(&mut v).speed(1.0).range(-180.0..=180.0).suffix("°"));
                 ch |= r.changed();
                 done |= r.drag_stopped() || r.lost_focus();
-                if anim && crate::theme::small(ui, "Key").on_hover_text("Record a key for this angle at the playhead").clicked() {
+                if anim && crate::ui::timeline::key_button(ui, keyed, "Record a key for this angle at the playhead").clicked() {
                     ch = true;
                     done = true;
                 }
@@ -236,7 +236,7 @@ impl Rig2d {
         ui.label(
             egui::RichText::new(crate::util::text::pl(format!("{on} of {total} bone(s) simulate and feel the wind. Exports bake it in.")))
                 .small()
-                .color(if on > 0 { theme::TEXT_SECONDARY } else { theme::ACCENT }),
+                .color(if on > 0 { theme::TEXT_SECONDARY } else { theme::TEXT }),
         );
         ui.horizontal_wrapped(|ui| {
             if crate::theme::btn(ui, "Simulate all bones").on_hover_text("Turn physics on for every bone that does not simulate yet (jiggle with default settings); bones already set up keep their settings").clicked() {

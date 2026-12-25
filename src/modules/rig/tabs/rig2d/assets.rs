@@ -1,9 +1,16 @@
 use super::ext::Fill;
 use super::*;
-use crate::modules::SharedTex;
+use crate::{gfx::rig2d::tree::mesh_cells, modules::SharedTex};
 
 #[derive(Clone, Copy)]
 pub struct AssetDrag(pub u32);
+
+/// A layer that a pattern is drawn into: it is hit anywhere.
+fn pattern_layer(g: &Gpu, name: String, xf: Xf, w: u32, h: u32) -> Node {
+    let (pw, ph) = (w.div_ceil(8), h.div_ceil(8));
+    let pick = PickMask { w: pw, h: ph, a: vec![255; (pw * ph) as usize] };
+    Node::layer(g, name, xf, procs::rgba_target(g, w, h), pick, mesh_cells(w, h))
+}
 
 impl Rig2d {
     fn shared_tex(&self, id: u32) -> Option<SharedTex> {
@@ -17,62 +24,14 @@ impl Rig2d {
         }
         self.ext_ui.gtex.get(&key)
     }
-    pub(super) fn link_new_node(&mut self, id: Id, parent: Option<Id>, after: Option<Id>) {
-        let Some(doc) = self.doc.as_mut() else { return };
-        let siblings = match parent {
-            Some(p) => {
-                if let Kind::Group { children } = &mut doc.nodes[p].kind {
-                    children
-                } else {
-                    return;
-                }
-            }
-            None => &mut doc.roots,
-        };
-        match after.and_then(|a| siblings.iter().position(|x| *x == a)) {
-            Some(i) => siblings.insert(i + 1, id),
-            None => siblings.push(id),
-        }
-    }
-    pub(super) fn blank_layer(&self, name: &str, parent: Option<Id>, xf: Xf, w: u32, h: u32, color: GpuTex, rgba: Option<&[u8]>) -> Node {
-        let (cols, rows) = (((w as f32 / 48.0).round() as u32).clamp(2, 12), ((h as f32 / 48.0).round() as u32).clamp(2, 12));
-        let pick = match rgba {
-            Some(px) => PickMask::from_rgba(w, h, px),
-            None => PickMask { w: (w + 7) / 8, h: (h + 7) / 8, a: vec![255; (((w + 7) / 8) * ((h + 7) / 8)) as usize] },
-        };
-        Node {
-            name: name.into(),
-            parent,
-            hidden: false,
-            xf,
-            kind: Kind::Layer(LayerData {
-                w,
-                h,
-                pivot: [0.5, 0.5],
-                src: [0.0, 0.0, w as f32, h as f32],
-                blend: Blend::Normal,
-                tint: [1.0; 3],
-                color,
-                geo: LayerGeo::new(&self.gpu, cols, rows),
-                masks: vec![],
-                clip: None,
-                mesh: Mesh { cols, rows, ..Default::default() },
-                bind: None,
-                fx: vec![],
-                pick,
-            }),
-        }
-    }
     pub fn asset_add_layer(&mut self, t: &SharedTex, at: Option<V2>) {
         if self.doc.is_none() || t.w == 0 || t.h == 0 {
             return;
         }
         let xf = Xf { x: at.map_or(0.0, |a| a[0]), y: at.map_or(0.0, |a| a[1]), ..Default::default() };
-        let node = self.blank_layer(&t.name, None, xf, t.w, t.h, GpuTex::rgba8(&self.gpu, t.w, t.h, &t.rgba), Some(&t.rgba));
+        let node = Node::picture(&self.gpu, t.name.clone(), xf, (t.w, t.h), &t.rgba);
         let doc = self.doc.as_mut().unwrap();
-        let id = doc.nodes.len();
-        doc.nodes.push(node);
-        doc.roots.push(id);
+        let id = doc.add(node, None, Spot::Top);
         doc.update_src(id);
         self.sel = Sel::Node(id);
         self.status = format!("Added '{}' ({} × {}) as a layer", t.name, t.w, t.h);
@@ -86,8 +45,7 @@ impl Rig2d {
         };
         let (w, h, src, pivot, mesh, bind, fx) = (l.w, l.h, l.src, l.pivot, l.mesh.clone(), l.bind.clone(), l.fx.clone());
         let (parent, xf, name) = (doc.nodes[target].parent, doc.nodes[target].xf, format!("{} fill", doc.nodes[target].name));
-        let color = procs::rgba_target(&self.gpu, w, h);
-        let mut node = self.blank_layer(&name, parent, xf, w, h, color, None);
+        let mut node = pattern_layer(&self.gpu, name, xf, w, h);
         if let Kind::Layer(nl) = &mut node.kind {
             nl.src = src;
             nl.pivot = pivot;
@@ -100,8 +58,7 @@ impl Rig2d {
             nl.rebuild_geo(&g);
         }
         let doc = self.doc.as_mut().unwrap();
-        let id = doc.nodes.len();
-        doc.nodes.push(node);
+        let id = doc.add(node, parent, Spot::Above(target));
         for a in &mut doc.anims {
             if let Some(tr) = a.nodes.get(&target).cloned() {
                 a.nodes.insert(id, tr);
@@ -110,7 +67,6 @@ impl Rig2d {
         let mut f = Fill::new(t.id, Some(target));
         f.scale = (doc.height as f32 / 8.0 / t.h.max(1) as f32).max(1.0);
         doc.ext.fills.insert(id, f);
-        self.link_new_node(id, parent, Some(target));
         self.refill(id);
         self.sel = Sel::Node(id);
         self.status = format!(
@@ -132,7 +88,7 @@ impl Rig2d {
             l.h = t.h;
             l.color = GpuTex::rgba8(&g, t.w, t.h, &t.rgba);
             l.pick = PickMask::from_rgba(t.w, t.h, &t.rgba);
-            let (c, r) = (((t.w as f32 / 48.0).round() as u32).clamp(2, 12), ((t.h as f32 / 48.0).round() as u32).clamp(2, 12));
+            let [c, r] = mesh_cells(t.w, t.h);
             l.mesh = Mesh { cols: c, rows: r, tight: false, ..Default::default() };
             l.rebuild_geo(&g);
             l.bind = None;
@@ -144,18 +100,15 @@ impl Rig2d {
         }
         doc.update_src(id);
         bump_rev();
-        self.status = format!("Layer now uses '{}' ({} × {}); undo restores the setup but not the old pixels", t.name, t.w, t.h);
+        self.status = format!("Layer now uses '{}' ({} × {})", t.name, t.w, t.h);
         self.commit();
     }
     pub fn asset_tiled_bg(&mut self, t: &SharedTex) {
         let Some(doc) = self.doc.as_ref() else { return };
         let (w, h) = (doc.width, doc.height);
-        let node =
-            self.blank_layer(&format!("{} background", t.name), None, Xf::default(), w, h, procs::rgba_target(&self.gpu, w, h), None);
+        let node = pattern_layer(&self.gpu, format!("{} background", t.name), Xf::default(), w, h);
         let doc = self.doc.as_mut().unwrap();
-        let id = doc.nodes.len();
-        doc.nodes.push(node);
-        doc.roots.insert(0, id);
+        let id = doc.add(node, None, Spot::Bottom);
         doc.update_src(id);
         let mut f = Fill::new(t.id, None);
         f.scale = (doc.height as f32 / 8.0 / t.h.max(1) as f32).max(1.0);

@@ -107,6 +107,14 @@ pub fn keep_me(team: &Team) -> anyhow::Result<()> {
     store(team)
 }
 
+/// Marks `person` as you, adding them to the list if they are not in it; the name you have there.
+pub fn be(person: Member) -> anyhow::Result<String> {
+    let mut team = load();
+    team.recognise(Some(person));
+    keep_me(&team)?;
+    Ok(team.me)
+}
+
 pub fn forget() {
     *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
@@ -170,6 +178,23 @@ pub fn store(team: &Team) -> anyhow::Result<()> {
     }
     *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some((to, team.clone()));
     Ok(())
+}
+
+/// Adds a person to the team of `project`, open or not. A folder that is no Kiln project gets no list of people.
+pub fn add_to(project: &Path, person: Member) -> anyhow::Result<()> {
+    if crate::workspace::current_folder().as_deref() == Some(project) {
+        let mut team = load();
+        team.add(person);
+        return store(&team);
+    }
+    let file = own_file(project);
+    if !file.exists() && !project.join(crate::workspace::MARK).exists() {
+        return Ok(());
+    }
+    check(&file)?;
+    let mut team = read(Some(&file));
+    team.add(person);
+    crate::util::files::save_json(&file, &team)
 }
 
 pub fn earlier_people() -> Vec<Member> {

@@ -13,59 +13,15 @@ fn first_layer(d: &Doc, id: Id, depth: usize) -> Option<Id> {
 
 impl Rig2d {
     pub(super) fn new_switch(&mut self, siblings: bool) {
+        let of = self.sel_node();
         let Some(doc) = self.doc.as_mut() else { return };
-        let (parent, sel) = match self.sel {
-            Sel::Node(i) if i < doc.nodes.len() => (doc.nodes[i].parent, Some(i)),
-            _ => (None, None),
-        };
-        let list: Vec<Id> = match parent {
-            Some(p) => doc.children(p).to_vec(),
-            None => doc.roots.clone(),
-        };
-        let members: Vec<Id> = match sel {
-            Some(_) if siblings => list.iter().copied().filter(|i| !doc.fx.is_effect(*i)).collect(),
-            Some(s) => vec![s],
-            None => vec![],
-        };
-        let id = doc.nodes.len();
-        let n = doc.ext.rigx.switches.len() + 1;
-        doc.nodes.push(Node {
-            name: format!("Switch {n}"),
-            parent,
-            hidden: false,
-            xf: Xf::default(),
-            kind: Kind::Group { children: members.clone() },
-        });
-        let sib = match parent {
-            Some(p) => {
-                if let Kind::Group { children } = &mut doc.nodes[p].kind {
-                    children
-                } else {
-                    return;
-                }
-            }
-            None => &mut doc.roots,
-        };
-        let at = members.first().and_then(|m| sib.iter().position(|x| x == m)).unwrap_or(sib.len());
-        sib.retain(|x| !members.contains(x));
-        sib.insert(at.min(sib.len()), id);
-        for m in &members {
-            doc.nodes[*m].parent = Some(id);
-        }
-        doc.make_switch(id);
-        if let (Some(s), Some(sw)) = (sel, doc.ext.rigx.switches.get_mut(&id)) {
-            sw.active = sw.states.iter().position(|x| *x == s).unwrap_or(0);
-        }
+        let (id, options) = doc.add_switch(of, siblings);
         self.sel = Sel::Node(id);
-        self.dirty = true;
-        bump_rev();
-        self.refresh_pose();
-        self.commit();
-        self.status = if members.is_empty() {
-            "Empty swap set: drag layers onto it in the layer list to add options".into()
-        } else {
-            crate::pl(format!("Swap set with {} option(s)", members.len()))
+        self.status = match options {
+            0 => "Empty swap set: drag layers onto it in the layer list to add options".into(),
+            n => crate::pl(format!("Swap set with {n} option(s)")),
         };
+        self.changed();
     }
     pub(super) fn set_switch(&mut self, sw: Id, idx: usize) {
         if self.mode == Mode::Animate {
@@ -160,7 +116,7 @@ impl Rig2d {
         let shown =
             self.switch_now(p) == d.ext.rigx.switches.get(&p).and_then(|s| s.states.iter().position(|x| *x == id)).unwrap_or(usize::MAX);
         ui.horizontal(|ui| {
-            theme::switch_icon(ui, theme::ACCENT);
+            theme::switch_icon(ui, theme::TEXT_SECONDARY);
             ui.label(
                 egui::RichText::new(format!("Option of '{name}'{}", if shown { " (shown)" } else { "" }))
                     .small()
@@ -229,22 +185,7 @@ impl Rig2d {
                 let sz = th.map_or(vec2(56.0, 40.0), |t| t.1) + vec2(8.0, 18.0);
                 let (rect, r) = crate::theme::kit::hand_drawn(ui, vec2(sz.x.max(60.0), sz.y), egui::Sense::click(), "Swap set");
                 let p = ui.painter();
-                p.rect_filled(rect, 0.0, if i == cur { theme::CONTROL } else { theme::BAR });
-                p.rect_stroke(
-                    rect,
-                    0.0,
-                    Stroke::new(
-                        if i == cur { 2.0 } else { 1.0 },
-                        if i == cur {
-                            theme::ACCENT
-                        } else if r.hovered() {
-                            theme::TEXT_MUTED
-                        } else {
-                            theme::SEPARATOR
-                        },
-                    ),
-                    egui::StrokeKind::Inside,
-                );
+                theme::look::tile(p, rect, theme::look::State::of(&r, i == cur), theme::BAR);
                 if let Some((tid, s)) = th {
                     p.image(
                         tid,
@@ -266,7 +207,7 @@ impl Rig2d {
                     egui::Align2::CENTER_CENTER,
                     format!("{} {}", i + 1, names[i].chars().take(9).collect::<String>()),
                     egui::FontId::proportional(crate::theme::text::SMALL),
-                    if i == cur { theme::ACCENT } else { theme::TEXT_SECONDARY },
+                    if i == cur { theme::TEXT } else { theme::TEXT_SECONDARY },
                 );
                 if r.on_hover_text(format!("{} (key {})", names[i], i + 1)).clicked() {
                     pick = Some(i);

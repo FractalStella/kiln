@@ -71,6 +71,27 @@ pub(super) fn frames(a: &Anim) -> Vec<(i64, Vec<KSel>)> {
     key_groups(select_all(a, &all_targets(a)), &extra_times(a))
 }
 
+/// The `shown` bones, then the `shown` layers, in the order of their own lists; with how many shown ones each is inside.
+fn outline(doc: &Doc, shown: &HashSet<Target>) -> Vec<(Target, usize)> {
+    let known = |id: u32| doc.bones.iter().any(|b| b.id == id);
+    // Taken from the end: the bones first, and the top layer before the ones under it.
+    let mut todo: Vec<(Target, usize)> = doc.roots.iter().map(|i| (Target::Node(*i), 0)).collect();
+    todo.extend(doc.bones.iter().rev().filter(|b| !b.parent.is_some_and(known)).map(|b| (Target::Bone(b.id), 0)));
+    let mut rows = vec![];
+    while let Some((target, depth)) = todo.pop() {
+        let here = shown.contains(&target);
+        if here {
+            rows.push((target, depth));
+        }
+        let depth = depth + here as usize;
+        match target {
+            Target::Node(i) => todo.extend(doc.children(i).iter().map(|c| (Target::Node(*c), depth))),
+            Target::Bone(b) => todo.extend(doc.bones.iter().rev().filter(|x| x.parent == Some(b)).map(|x| (Target::Bone(x.id), depth))),
+        }
+    }
+    rows
+}
+
 impl Rig2d {
     pub(super) fn dope(&mut self, ui: &mut egui::Ui) {
         let Some(a) = self.cur_anim().cloned() else {
@@ -95,8 +116,20 @@ impl Rig2d {
             locked: (self.mode == Mode::Setup).then_some("Setup edits the rest pose. Press Tab to animate"),
         };
         let out = self.x.tl.show(ui, &setup, &lanes.rows, &lanes.keys);
+        let painter = ui.painter_at(out.resp.rect);
+        for (row, at) in &out.marks {
+            let (Lead::Target(tg), Some(doc)) = (lanes.leads[*row], &self.doc) else { continue };
+            let icon = match tg {
+                Target::Bone(_) => "bone",
+                Target::Node(i) => lists::node_glyph(doc, i),
+            };
+            theme::glyph(&painter, icon, *at, if lanes.rows[*row].selected { theme::TEXT } else { theme::TEXT_SECONDARY });
+        }
         for act in out.acts {
-            self.timeline_act(act, &lanes.leads, &a);
+            self.timeline_act(act, &lanes.leads);
+        }
+        if let Some(Lead::Target(Target::Node(i))) = out.eye.map(|row| lanes.leads[row]) {
+            self.set_visible(i, !self.own_visible(i));
         }
         crate::ui::menu::right_click(&out.resp, |ui| self.keys_menu(ui));
         if setup.locked.is_some() {
@@ -113,43 +146,58 @@ impl Rig2d {
 
     fn lanes(&self, a: &Anim) -> Lanes {
         let mut l = Lanes::default();
-        let picked: std::collections::HashSet<KSel> = self.x.ksel.iter().copied().collect();
+        let picked: HashSet<KSel> = self.x.ksel.iter().copied().collect();
+        // Several keys at one time look as they all do, or as a plain key when they differ.
+        let shape_of = |keys: &[KSel]| {
+            let mut shapes = keys.iter().filter_map(|k| ease_at(a, k)).map(shape);
+            shapes.next().filter(|first| shapes.all(|s| s == *first)).unwrap_or(Shape::Diamond)
+        };
         let groups = |l: &mut Lanes, row: usize, groups: Vec<(i64, Vec<KSel>)>, whole: bool| {
             for (t, keys) in groups {
                 let n = keys.iter().filter(|k| picked.contains(k)).count();
                 let all = (whole && self.x.frames.contains(&t)) || (!keys.is_empty() && n == keys.len());
                 let on = if n > 0 && !all { On::Some } else { all_or_none(all) };
-                l.key(row, t, Pick::Group { t, keys, whole }, Shape::Diamond, on);
+                let shape = shape_of(&keys);
+                l.key(row, t, Pick::Group { t, keys, whole }, shape, on);
             }
         };
         let row = l.row(Row { name: "All keys".into(), ..Default::default() }, Lead::None);
         groups(&mut l, row, frames(a), true);
-        let chosen = self.sel_target();
-        if self.x.tl_all {
-            for tg in all_targets(a) {
-                let open = !self.x.tl_folded.contains(&tg);
-                let name = self.target_name(tg);
-                let row = l.row(Row { name, open: Some(open), selected: chosen == Some(tg), ..Default::default() }, Lead::Target(tg));
+        if let Some(doc) = self.doc.as_ref().filter(|_| self.x.tl_all) {
+            let (nodes, bones) = self.sel_items();
+            let chosen: HashSet<Target> = nodes.into_iter().map(Target::Node).chain(bones.into_iter().map(Target::Bone)).collect();
+            // Every bone, keys or not: no row comes or goes with what is picked.
+            let shown = all_targets(a).into_iter().chain(doc.bones.iter().map(|b| Target::Bone(b.id))).collect();
+            for (tg, indent) in outline(doc, &shown) {
+                let keyed = track_of(a, tg).is_some_and(|tr| Chan::ALL.iter().any(|c| !tr.chan(*c).is_empty()) || !tr.ffd.is_empty());
+                let open = self.x.tl_open.contains(&tg);
+                let (name, selected) = (self.target_name(tg), chosen.contains(&tg));
+                let eye = match tg {
+                    // Of a swap set one layer shows at a time, picked in the Layers list.
+                    Target::Node(i) if !doc.nodes[i].parent.is_some_and(|p| doc.is_switch(p)) => Some(self.own_visible(i)),
+                    _ => None,
+                };
+                let row = l.row(Row { name, indent, selected, open: keyed.then_some(open), mark: true, eye }, Lead::Target(tg));
                 groups(&mut l, row, key_groups(select_all(a, &[tg]), &[]), false);
                 if let Some(tr) = track_of(a, tg).filter(|_| open) {
                     for c in Chan::ALL.into_iter().filter(|c| !tr.chan(*c).is_empty()) {
-                        self.track_row(&mut l, a, tg, Some(c), c.label().to_string(), &picked);
+                        self.track_row(&mut l, a, tg, Some(c), c.label().to_string(), indent + 2, &picked);
                     }
                     if !tr.ffd.is_empty() {
-                        self.track_row(&mut l, a, tg, None, "Deform".into(), &picked);
+                        self.track_row(&mut l, a, tg, None, "Deform".into(), indent + 2, &picked);
                     }
                 }
             }
-        } else if let Some(tg) = chosen {
+        } else if let Some(tg) = self.sel_target() {
             let name = self.target_name(tg);
             let camera = matches!(tg, Target::Node(i) if self.doc.as_ref().is_some_and(|d| d.ext.scene.cameras.contains_key(&i)));
             let chans: &[Chan] = if matches!(tg, Target::Bone(_)) { &Chan::ALL[..5] } else { &Chan::ALL };
             for c in chans {
                 let chan = if camera && *c == Chan::Sx { "Zoom (1/ScaleX)" } else { c.label() };
-                self.track_row(&mut l, a, tg, Some(*c), format!("{name} · {chan}"), &picked);
+                self.track_row(&mut l, a, tg, Some(*c), format!("{name} · {chan}"), 0, &picked);
             }
             if matches!(tg, Target::Node(_)) {
-                self.track_row(&mut l, a, tg, None, format!("{name} · Deform"), &picked);
+                self.track_row(&mut l, a, tg, None, format!("{name} · Deform"), 0, &picked);
             }
         }
         for x in self.xrows(a) {
@@ -177,10 +225,11 @@ impl Rig2d {
     }
 
     /// The row of one channel, or of the mesh when `ch` is None.
-    fn track_row(&self, l: &mut Lanes, a: &Anim, target: Target, ch: Option<Chan>, name: String, picked: &std::collections::HashSet<KSel>) {
+    #[allow(clippy::too_many_arguments)]
+    fn track_row(&self, l: &mut Lanes, a: &Anim, target: Target, ch: Option<Chan>, name: String, indent: usize, picked: &HashSet<KSel>) {
         // Without the row of its item above it, the rows are the selection's own, and pressing one selects nothing.
         let lead = if self.x.tl_all { Lead::Target(target) } else { Lead::None };
-        let row = l.row(Row { name, indent: self.x.tl_all as usize * 2, ..Default::default() }, lead);
+        let row = l.row(Row { name, indent, ..Default::default() }, lead);
         let Some(tr) = track_of(a, target) else { return };
         let keys: Vec<(f32, Ease)> = match ch {
             Some(c) => tr.chan(c).iter().map(|k| (k.t, k.e)).collect(),
@@ -247,7 +296,7 @@ impl Rig2d {
         }
     }
 
-    fn timeline_act(&mut self, act: Act<Pick>, leads: &[Lead], a: &Anim) {
+    fn timeline_act(&mut self, act: Act<Pick>, leads: &[Lead]) {
         match act {
             Act::Time(t) => self.set_playhead(t),
             Act::Click { key, add } => {
@@ -277,7 +326,7 @@ impl Rig2d {
             }
             Act::Move(by) => {
                 let applied = match self.x.tl_held {
-                    Kind::Tracks => self.move_tracks(by, a.length),
+                    Kind::Tracks => self.move_tracks(by),
                     Kind::Extra => self.xkey_move(by),
                     Kind::Fx => fx_tracks::apply_move(self, by),
                 };
@@ -319,8 +368,8 @@ impl Rig2d {
             }
             Act::Fold(row) => match leads[row] {
                 Lead::Target(tg) => {
-                    if !self.x.tl_folded.remove(&tg) {
-                        self.x.tl_folded.insert(tg);
+                    if !self.x.tl_open.remove(&tg) {
+                        self.x.tl_open.insert(tg);
                     }
                 }
                 Lead::Effects => fx_tracks::fold(),
@@ -352,7 +401,7 @@ impl Rig2d {
         });
     }
     /// Moves the picked bone and layer keys, and with a whole frame everything else on it; returns how far they went.
-    fn move_tracks(&mut self, by: f32, length: f32) -> f32 {
+    fn move_tracks(&mut self, by: f32) -> f32 {
         let mut applied = 0.0;
         let mut frames = std::mem::take(&mut self.x.frames);
         self.edit_keys_quiet(|a, sel| {
@@ -360,9 +409,7 @@ impl Rig2d {
                 applied = move_keys(a, sel, by);
                 return;
             }
-            let times = || frames.iter().copied().chain(sel.iter().map(|k| k.t));
-            let (first, last) = (times().min().unwrap_or(0), times().max().unwrap_or(0));
-            let step = tq(by).max(-first).min(tq(length) - last);
+            let step = reach(a, frames.iter().copied().chain(sel.iter().map(|k| k.t)), by);
             if step != 0 {
                 move_keys(a, sel, step as f32 / 1e4);
                 shift_extras(a, &frames, step);
@@ -376,3 +423,7 @@ impl Rig2d {
         applied
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/rig/tabs/rig2d/dope/tests.rs"]
+mod tests;

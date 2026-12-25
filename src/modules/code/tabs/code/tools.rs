@@ -3,6 +3,7 @@
 use super::{Code, docks};
 use crate::ember::engine_answers::Snippet;
 use crate::modules::{Level, notify};
+use crate::ui::background::{self, Pending, done};
 use crate::ui::theme;
 use eframe::egui::{self, RichText};
 use serde::{Deserialize, Serialize};
@@ -22,7 +23,7 @@ pub struct CodeTools {
     removed_task: Option<(usize, Task)>,
     removed_snippet: Option<(usize, Snippet)>,
     sizes: Option<(Instant, PathBuf, Vec<(String, Metrics)>)>,
-    counting: Option<(PathBuf, std::sync::mpsc::Receiver<Vec<(String, Metrics)>>)>,
+    counting: Option<Pending<(PathBuf, Vec<(String, Metrics)>)>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -198,18 +199,26 @@ impl Code {
             return;
         };
         let Some(root) = self.root.clone() else { return };
-        for t in read_test_results(result) {
-            let file = root.join(t.script.trim_start_matches("res://"));
-            let text = std::fs::read_to_string(&file).unwrap_or_default();
-            let line = text.lines().position(|l| l.trim_start().starts_with(&format!("func {}(", t.test))).unwrap_or(0);
-            self.checks.tests.push(super::checks::TestResult {
-                name: format!("{}  {}", t.script.trim_start_matches("res://"), t.test),
-                passed: t.problems.is_empty(),
-                skipped: false,
-                message: t.problems.join("\n"),
-                spot: Some((file, line)),
-            });
-        }
+        let result = result.to_string();
+        self.checks.script_results = Some(background::start(move || {
+            let at = |file: &Path, test: &str| {
+                let text = std::fs::read_to_string(file).unwrap_or_default();
+                text.lines().position(|l| l.trim_start().starts_with(&format!("func {test}("))).unwrap_or(0)
+            };
+            let shown = |t: TestResult| {
+                let name = t.script.trim_start_matches("res://");
+                let file = root.join(name);
+                let line = at(&file, &t.test);
+                super::checks::TestResult {
+                    name: format!("{name}  {}", t.test),
+                    passed: t.problems.is_empty(),
+                    skipped: false,
+                    message: t.problems.join("\n"),
+                    spot: Some((file, line)),
+                }
+            };
+            read_test_results(&result).into_iter().map(shown).collect()
+        }));
     }
 
     fn tasks_tab(&mut self, ui: &mut egui::Ui, project: &Path) {
@@ -347,21 +356,16 @@ impl Code {
     }
 
     fn sizes_tab(&mut self, ui: &mut egui::Ui, project: &Path) {
-        if let Some((root, job)) = &self.tools.counting
-            && let Ok(all) = job.try_recv()
-        {
-            self.tools.sizes = Some((Instant::now(), root.clone(), all));
-            self.tools.counting = None;
+        if let Some(Some((root, all))) = done(&mut self.tools.counting) {
+            self.tools.sizes = Some((Instant::now(), root, all));
         }
         let stale = self.tools.sizes.as_ref().is_none_or(|(at, root, _)| at.elapsed() > COUNT_EVERY || root != project);
         if stale && self.tools.counting.is_none() {
-            let (tx, rx) = std::sync::mpsc::channel();
-            let (root, wake) = (project.to_path_buf(), ui.ctx().clone());
-            self.tools.counting = Some((root.clone(), rx));
-            std::thread::spawn(move || {
-                let _ = tx.send(sizes(&root));
-                wake.request_repaint();
-            });
+            let root = project.to_path_buf();
+            self.tools.counting = Some(background::start(move || {
+                let all = sizes(&root);
+                (root, all)
+            }));
         }
         let Some((_, _, all)) = self.tools.sizes.as_ref().filter(|(_, root, _)| root == project) else {
             ui.label(RichText::new("Counting…").color(theme::TEXT_MUTED));

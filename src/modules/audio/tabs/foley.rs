@@ -265,9 +265,7 @@ impl Foley {
                     || crate::ui::files::Dialog::new().set_title("Folder for the WAV files"),
                     move |dir| {
                         for (n, b) in &list {
-                            let safe: String =
-                                n.chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') { c } else { '_' }).collect();
-                            std::fs::write(dir.join(format!("{}.wav", safe.trim())), b)?;
+                            std::fs::write(dir.join(format!("{}.wav", crate::util::text::file_name(n, "sound"))), b)?;
                         }
                         Ok(crate::util::text::pl(format!("Exported {} sound(s) to {}", list.len(), dir.display())))
                     },
@@ -715,9 +713,7 @@ impl Tab for Foley {
             .iter()
             .filter_map(|s| {
                 let clip = self.clips.get(&s.id)?;
-                let name: String =
-                    s.name.chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') { c } else { '_' }).collect();
-                let base = if name.trim().is_empty() { format!("sound {}", s.id) } else { name.trim().to_string() };
+                let base = crate::util::text::file_name(&s.name, &format!("sound {}", s.id));
                 let mut file = format!("{base}.{}", s.ext);
                 if !used.insert(file.to_lowercase()) {
                     file = format!("{base} {}.{}", s.id, s.ext);

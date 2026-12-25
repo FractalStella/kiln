@@ -37,8 +37,8 @@ impl Host for Code {
         }
     }
 
-    fn locked(&self, file: &Path) -> bool {
-        self.read_only(file)
+    fn locked(&self, file: &Path) -> Option<String> {
+        self.locked_because(file)
     }
 
     fn set_caret(&mut self, file: &Path, at: usize) {

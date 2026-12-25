@@ -161,8 +161,8 @@ impl RefBoard {
         }
     }
 
-    /// Places what the background has read.
-    pub(super) fn receive(&mut self) {
+    /// Places what the background has read; true when there was something.
+    pub(super) fn receive(&mut self) -> bool {
         let mut done = vec![];
         self.coming.retain(|c| match c.from.try_recv() {
             Ok(came) => {
@@ -175,6 +175,7 @@ impl RefBoard {
                 false
             }
         });
+        let any = !done.is_empty();
         for (came, at) in done {
             let mut new = vec![];
             for one in came {
@@ -187,6 +188,7 @@ impl RefBoard {
             }
             self.place(new, at);
         }
+        any
     }
 
     /// Puts new pictures in a grid about `at`, one step for undo. An empty board then shows them all.

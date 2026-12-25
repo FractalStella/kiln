@@ -1,4 +1,5 @@
 use super::Code;
+use crate::ui::background::{self, Pending, done};
 use crate::ui::canvas2d::{Anchor, View2D};
 use crate::ui::theme;
 use eframe::egui::{self, Rect, RichText, TextureHandle, TextureOptions, pos2, vec2};
@@ -36,7 +37,7 @@ pub struct Shown {
     pub error: String,
     pub view: View2D,
     /// The picture being read in the background.
-    reading: Option<std::sync::mpsc::Receiver<Result<Picture, String>>>,
+    reading: Option<Pending<Result<Picture, String>>>,
 }
 
 /// A read picture: its real size and the pixels to show, no larger than the graphics card takes.
@@ -57,23 +58,17 @@ pub fn load(ctx: &egui::Context, path: &Path, kind: Kind) -> Shown {
     view.request_fit();
     let mut shown = Shown { path: path.to_path_buf(), kind, bytes, size: None, texture: None, error: String::new(), view, reading: None };
     if kind == Kind::Image {
-        let (tx, rx) = std::sync::mpsc::channel();
-        let (path, wake) = (path.to_path_buf(), ctx.clone());
+        let path = path.to_path_buf();
         let max = ctx.input(|i| i.max_texture_side) as u32;
-        std::thread::spawn(move || {
-            let _ = tx.send(read_picture(&path, max));
-            wake.request_repaint();
-        });
-        shown.reading = Some(rx);
+        shown.reading = Some(background::start(move || read_picture(&path, max)));
     }
     shown
 }
 
 impl Shown {
     fn take(&mut self, ctx: &egui::Context) {
-        let Some(Ok(read)) = self.reading.as_ref().map(|r| r.try_recv()) else { return };
-        self.reading = None;
-        match read {
+        let Some(read) = done(&mut self.reading) else { return };
+        match read.unwrap_or_else(|| Err("The picture could not be read".into())) {
             Ok((real, pixels)) => {
                 self.size = Some(real);
                 let name = format!("code_preview_{}", self.path.display());

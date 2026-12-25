@@ -210,6 +210,3 @@ fn settings_ui(ui: &mut egui::Ui, salt: &str, filter: &mut Option<FxStack>, mut 
     }
     changed
 }
-pub fn animates(f: &Option<FxStack>) -> bool {
-    f.as_ref().is_some_and(|s| s.items.iter().any(|i| i.active() && i.template().is_some_and(|t| t.code.contains("TIME"))))
-}

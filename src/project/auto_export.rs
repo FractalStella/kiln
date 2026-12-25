@@ -55,8 +55,8 @@ impl ForgeFile {
 pub fn picture(shared: &crate::modules::Shared, id: Option<u32>, stem: &str) -> Option<ForgeFile> {
     let texture = shared.texture(id?)?;
     let (w, h, pixels, tags) = (texture.w, texture.h, texture.rgba.clone(), texture.tags);
-    let name: String = texture.name.chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') { c } else { '_' }).collect();
-    Some(ForgeFile::later("textures", format!("{stem} {}.png", name.trim()), move || {
+    let name = crate::util::text::file_name(&texture.name, "");
+    Some(ForgeFile::later("textures", format!("{stem} {name}.png"), move || {
         crate::imgfmt::png_tagged(w, h, &pixels, tags).unwrap_or_default()
     }))
 }
@@ -192,22 +192,14 @@ pub fn in_background(work: impl FnOnce() + Send + 'static) {
         work();
     });
 }
-pub type Pending<T> = std::sync::mpsc::Receiver<T>;
+pub use crate::ui::background::{Pending, done};
+/// `background::start`, one at a time with the exports.
 pub fn start<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Pending<T> {
     let (tx, rx) = std::sync::mpsc::channel();
     in_background(move || {
         let _ = tx.send(work());
     });
     rx
-}
-pub fn done<T>(slot: &mut Option<Pending<T>>) -> Option<Option<T>> {
-    let got = match slot.as_ref()?.try_recv() {
-        Ok(value) => Some(value),
-        Err(std::sync::mpsc::TryRecvError::Disconnected) => None,
-        Err(std::sync::mpsc::TryRecvError::Empty) => return None,
-    };
-    *slot = None;
-    Some(got)
 }
 pub fn wait() {
     for _ in 0..600 {

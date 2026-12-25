@@ -513,6 +513,12 @@ impl Tab for RefBoard {
     fn on_hide(&mut self, ctx: &egui::Context) {
         set_on_top(ctx, false);
     }
+    /// A picture that arrives while another tab is shown belongs to the board too: a save in between must have it.
+    fn while_hidden(&mut self, _ctx: &egui::Context) {
+        if self.receive() {
+            self.notice_change();
+        }
+    }
     fn id(&self) -> &'static str {
         actions::TAB
     }

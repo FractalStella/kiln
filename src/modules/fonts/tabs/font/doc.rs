@@ -181,7 +181,19 @@ impl Doc {
 #[serde(default)]
 pub(super) struct Pages {
     pub(super) next_batch: u8,
+    /// The oldest first.
     pub(super) layouts: Vec<sheet::Layout>,
+}
+
+impl Pages {
+    /// The number for a new print. The code on a page has room for few of them: one that no kept print has, and only when
+    /// every number is taken the oldest print's.
+    pub(super) fn take_batch(&mut self) -> u8 {
+        let free = (0..sheet::BATCHES).map(|i| (self.next_batch + i) % sheet::BATCHES).find(|b| self.layouts.iter().all(|l| l.batch != *b));
+        let batch = free.or(self.layouts.first().map(|l| l.batch)).unwrap_or_default();
+        self.next_batch = (batch + 1) % sheet::BATCHES;
+        batch
+    }
 }
 
 /// What an undo step from `a` to `b` is called: "Undo kerning".

@@ -276,7 +276,7 @@ impl ViewOpts {
         self.filter.as_ref().filter(|s| self.filter_on && s.any_active())
     }
     pub fn filter_animates(&self) -> bool {
-        self.filter_on && crate::screenfx::filter::animates(&self.filter)
+        self.filter_on && self.filter.as_ref().is_some_and(crate::screenfx::FxStack::any_moving)
     }
     pub fn menu_label(&self) -> String {
         match self.active_filter() {

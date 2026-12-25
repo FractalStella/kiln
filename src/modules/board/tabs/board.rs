@@ -1,3 +1,4 @@
+use crate::ui::background::Pending;
 use crate::ui::colour;
 use crate::ui::date::{MONTHS, shift, short as short_date, today as today_s};
 use crate::ui::dialog::{self, Answer, Dialog};
@@ -8,7 +9,7 @@ use crate::{
 use eframe::egui::{self, Color32, Rect, Stroke, pos2, vec2};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     sync::Arc,
     time::{Duration, Instant, SystemTime},
 };
@@ -211,6 +212,8 @@ pub struct Board {
     reveal: Option<u32>,
     props: panel::Props,
     imgs: HashMap<u32, Img>,
+    /// The files that are being opened, in the order they were picked.
+    coming: VecDeque<Option<Pending<files::Opened>>>,
     pic: Option<u32>,
     settings: Option<usize>,
     confirm_del: Option<usize>,
@@ -262,6 +265,7 @@ impl Board {
             drafts: HashMap::new(),
             asked: Default::default(),
             imgs: HashMap::new(),
+            coming: VecDeque::new(),
             pic: None,
             settings: None,
             confirm_del: None,
@@ -374,7 +378,7 @@ impl Board {
                 crate::ui::files::Dialog::new().set_title("Open boards from another file").add_filter("Kiln board", &["kboard", "kiln"])
             }),
             "exportboard" => {
-                let e: Vec<(String, Vec<u8>)> = self.board_entries(&[b]).into_iter().map(|(k, v)| (format!("board/{k}"), v)).collect();
+                let e = files::own_file(self.doc.boards[b].clone(), self.doc.next_img, &self.imgs);
                 let name = format!("{}.kboard", self.doc.boards[b].name);
                 crate::ui::files::save(
                     move || {
@@ -724,8 +728,7 @@ impl Tab for Board {
         if self.doc == Doc::default() {
             return vec![];
         }
-        let all: Vec<usize> = (0..self.doc.boards.len()).collect();
-        let mut v = self.entries_of(&all, true);
+        let mut v = self.all_entries();
         v.push((
             "view.json".into(),
             serde_json::to_vec(&Open { open: self.open.clone(), active: self.active, split: self.split }).unwrap_or_default(),

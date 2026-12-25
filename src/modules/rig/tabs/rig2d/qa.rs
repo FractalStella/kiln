@@ -168,7 +168,7 @@ impl Rig2d {
             let label = if one { "Add as a new layer" } else { "Add as new layers" };
             choices.push((label, "Keeps the current rig and adds the picture(s) on top", 1));
         }
-        if one && super::sync::syncable(&files[0]) {
+        if one && crate::gfx::rig2d::source::syncable(&files[0]) {
             choices.push((
                 "Follow it as the rig's source",
                 "Keeps the current rig and links it to this file: saving the file updates the layers (bones, weights and keys stay)",

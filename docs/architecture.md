@@ -55,7 +55,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Menu, submenu, right-click menu, menu opened by a key | `ui::menu`: open with `of(&button)`, `more`, `icon`, `named`, `pick` (a bar's button that shows what is picked now), `field`, `drop_down` (a property row's value with a mark before it), `right_click_under` (a tab: the menu opens below it), `right_click` (its own id, so the control may have a list of its own; `open_on` asks for both), `at_point`; fill with `item`, `check`, `choice`, `value`, `sub`. A row names its icon, or "" | same |
 | Any window, and its size | `ui::window`: `Window`; `still` for a popup, `StillPanel::show_still` for a panel. They never resize themselves. `footer` keeps the main buttons in view | same |
 | Dialog, confirm question | `ui::dialog`: `Dialog`, `confirm`, `ask_text`; rare choices go under its "More" (`Dialog::more`) | same; none of Forge's windows draws its own |
-| Sign in to GitHub | `github_login`: `account` (sign in, or who is signed in with Sign out), `sign_in_note` where a page needs it, `ask_then` + `ready` to carry on afterwards, `who` | Git Tracker, Settings, Team |
+| Sign in to GitHub | `github_login`: `account` (sign in, or who is signed in with Sign out), `sign_in_note` where a page needs it, `ask_then` + `ready` to carry on afterwards, `Question` for a button that asks GitHub something in the background, `who` | Git Tracker, Settings, Team |
 | Docked or floating panel | `ui::dock::host::Host` with a `Content` (say each panel's `least_body`, `tight_body` when it can give way more before a dock of a short column folds, and `work_share` when a side panel is itself a place of work) | same |
 | Blur of a mask or a picture at any radius | `gfx::box_blur::blur`, with what lies beyond the edge | the brush engine, Paint's blur, feather, glow and shadow |
 | Text drawn into pixels (exports, previews, brush tips) | `gfx::letters::Letters`: `screen` or `with` a font of one's own; letters it lacks come from the screen's other fonts | Fonts' template, Ref's export, brush tips, Forge's previews, Paint's text layers |
@@ -67,7 +67,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Export: the button, its place and its card | `ui::export_card`: `ExportCard` drawn from `Tab::bar_end`, `name_row`, `formats`, `End` for the place and the main button; `open` for a key or a command; `quiet` where another action is the screen's filled one (Board) | same; the hidden modules' lists of buttons hang under their own bar with `buttons_under` (phase 8) |
 | Panel that is there only while something is open (a filter) | `ui::dock::host::Host`: `bring` shows it where it was last, `adopt` gives a panel added in a later version its place in saved layouts, `put_away` keeps its place, `flip` does one or the other for a key, `on_screen` says whether its body is drawn (to free what only its picture needs), `keep_in_sight` draws it while the docks are hidden or shut to icons | Paint's `adjust_panel.rs` |
 | Module bar, tool bar, status bar, tool column | `theme::bars`: `module_bar` (the one bar at the top of a module), `footer` (the buttons under a list), `tool_strip` and `tool_row` (tools and their options), `folding_bar` (a row that folds labels into icons and menus and never wraps), `status_bar` with `fact` and `hint`, `edge_bar` (a footer or header), `inset_foot` (a form's foot, no edge), `tool_column` (a tool column of `rail` buttons at the left edge); the module's menu is `Tab::menus` | same |
-| What is open side by side: whole files, or parts of one document | `ui::open_items`: `Strip` with `settle` for parts (canvases, conversations, notes, brushes); `files` for whole files, where the shell keeps each file as a copy of the module (`suite::file_tabs`, `app/shell/file_tabs.rs`) | same |
+| What is open side by side: whole files, or parts of one document | `ui::open_items`: `Strip` with `settle` for parts (canvases, conversations, notes, brushes, boards), its `show_own` for a module's own menu rows or a second open tab; `files` for whole files, where the shell keeps each file as a copy of the module (`suite::file_tabs`, `app/shell/file_tabs.rs`) | same |
 | Panel tab, document tab | `ui::tabs`: `panel_tabs` and `document` in a `strip` (a view inside one panel is `segmented`) | same; a docked panel gets its tabs from the dock host |
 | The one search (Ctrl+K, Ctrl+P, F3): ranking, list, favourites stars | `ui::search` (`Entry`, `rank`, `show`); a tab whose commands must be found while it is closed lists them as a `Source` in `modules::key_lists::commands_of` and runs them in `Tab::run_command` | what goes in it is `app/shell/search.rs`; a command with no keys of its own shows those of the tab's action with the same id |
 | Tooltip | `ui::tip`: `steady`, `steady_at`, `card`, `titled`, `code`; text only is egui's `on_hover_text` | same |
@@ -75,6 +75,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | **Lists and work areas** | | |
 | Library to pick from (tiles, names) | `ui::list_view`; `picture_tile` for a portrait tile with its whole name under it | same |
 | The user's own things in order: layers, tree, outliner | `ui::tree_list::Row` (eye, fold, picture, name, lock, marks, `column` for a quiet word such as the type); `tree_list::picture` for a layer's small picture | same |
+| An answer worked out on another thread | `auto_export`: `look_up` for what is only shown, `start` for work that must finish before Kiln closes (one at a time); `Pending` holds it, `done` takes it | Code, Model; others still have their own channels |
 | Small pictures of files, made in the background | `ui::thumbs`, being built (2.22) | the module's own cache, no new one |
 | Timeline: ruler, playhead, keys, play buttons | `ui::timeline`: `Timeline::show` for rows of keys; `View`, `Axis`, `ruler`, `playhead`, `key` for anything else drawn over time; `play_buttons`, `clip_fields`, `zoom_slider` for its bar (2.23). A row can carry an icon the module draws and an eye (`Row::mark`, `Row::eye`), and `free` lets keys stand between frames | same (Forge's animation and cutscenes too); Music and Studio still have their own until their tasks |
 | Mixer row: name, volume, mute, solo, where it goes | `ui::mixer`: `row` with a `Strip`, answers with one `Change`; `mute_solo` for the two buttons alone | Forge's buses; Music uses `mute_solo`, its rows move with 8.9 |
@@ -92,9 +93,10 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Search for everything (Ctrl+K) | the shell's palette, fed by `Tab::key_lists` (2.20) | same |
 | **Data behind it** | | |
 | Undo steps | `ui::history::Steps` | same |
+| Work beside the window (git, files, the network), its answer taken in a later frame | `ui::background`: `start`, then `done` once a frame; `saving` for what must end before Kiln closes; `project::auto_export::start` where it must take turns with the exports | Git Tracker, Forge's git panel, Board's live files; other modules still have threads of their own |
 | History panel: the steps, Undo and Redo | `ui::history_list::show` | Paint, Model and Level |
 | Open and save dialogs, where files go | `ui::files` | same |
-| Time ago, file sizes, number text | `util::time::ago`, `util::text::size_text` (2.16), a file name from a title: `util::text::slug` | same |
+| Time ago, file sizes, number text | `util::time::ago`, `util::text::size_text` (2.16), a file name from a title: `util::text::file_name` for files people read, `slug` for names code refers to | same |
 | Messages to a language server or debugger (Content-Length and JSON) | `util::rpc` | same |
 | `file://` addresses and percent-encoding | `util::uri` | same |
 | Saving a value as JSON | `util::files::save_json`, for a file of the game `project::save_game_json` | same |
@@ -277,7 +279,7 @@ Ember/GD Godot parts: checks via the engine binary (`lint_worker`), debugging vi
 
 ### 2D and UI (into `ui`)
 - Timelines with their own time-to-x maths: `music/arrange.rs`. It moves onto `ui::timeline` (Rig, the 3D Animate mode, Cut, and Forge's animation and cutscenes are on it).
-- Keyframe ops: `animate/clip.rs move_keys`, `rig2d/keyops.rs move_keys/scale_keys`, `rig2d/visib.rs move_xkeys`, `cut/model.rs`. One generic key track in `ui::timeline`.
+- Keyframe ops: `animate/clip.rs move_keys`, `rig2d/keyops.rs move_keys/scale_keys` (all of Rig's keys), `cut/model.rs`. One generic key track in `ui::timeline`.
 - Inspectors: `rig2d/inspector.rs`, `pose/panels.rs`, `scene3d/panels.rs`, `forge/inspect/*`, `cut`, `dialogue`: share the kit's property rows (Shared pieces, above).
 - Rest of the 2D list stays as in docs/status/tasks.md (Paint, Refboard, desk/mind onto `View2D`).
 

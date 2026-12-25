@@ -1,5 +1,8 @@
 use super::*;
-use crate::modules::{mailbox, scripting::ToCode};
+use crate::modules::{
+    mailbox,
+    scripting::{self, ToCode},
+};
 use std::time::Instant;
 
 pub(crate) enum Step {
@@ -192,10 +195,12 @@ impl Engine {
         if let Some((old, new)) = &followed.generated {
             self.follow_moved_path(project, old, new);
         }
+        self.follow_moved_path(project, from, to);
         if to.extension().is_some_and(|e| e == "cs") {
             let old_class = from.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let new_class = to.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            if let Ok(text) = std::fs::read_to_string(to) {
+            // The text in Code, when it is being edited there: the class is renamed in that one.
+            if let Some(text) = scripting::text_of(to) {
                 let renamed = rename_csharp_class(&text, &old_class, &new_class);
                 if renamed != text && self.write_text(to, &renamed) {
                     notify(
@@ -205,7 +210,6 @@ impl Engine {
                 }
             }
         }
-        self.follow_moved_path(project, from, to);
         if followed.changed > 0 {
             notify(Level::Success, crate::util::text::pl(format!("Updated {} file(s) that pointed at it", followed.changed)));
         }
@@ -247,7 +251,7 @@ impl Engine {
             pairs.push((old_res.clone(), new_res.clone()));
         }
         self.call("res_moved", json!([pairs]), Rk::Quiet);
-        mailbox::send(ToCode::Moved { from: from.to_path_buf(), to: Some(to.to_path_buf()) });
+        scripting::moved(from, to);
     }
 
     pub(super) fn delete_to_trash(&mut self, path: &Path) {

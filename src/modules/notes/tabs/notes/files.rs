@@ -38,12 +38,6 @@ fn parts(folder: &str) -> Vec<String> {
         .collect()
 }
 
-/// A note's title as a file name.
-fn file_name(title: &str) -> String {
-    let name: String = title.chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') { c } else { '_' }).collect();
-    if name.trim().is_empty() { "note".into() } else { name.trim().to_string() }
-}
-
 /// Every file an export writes: a `.md` for each note, each with a name of its own, and the pictures they show.
 pub(super) fn plan(notes: &[Note], imgs: &HashMap<u32, Arc<Vec<u8>>>) -> Vec<Out> {
     let mut out: Vec<Out> = vec![];
@@ -52,7 +46,7 @@ pub(super) fn plan(notes: &[Note], imgs: &HashMap<u32, Arc<Vec<u8>>>) -> Vec<Out
     for n in notes {
         let folder = parts(&n.folder);
         let dir: PathBuf = folder.iter().collect();
-        let base = file_name(&n.title);
+        let base = crate::util::text::file_name(&n.title, "note");
         let mut k = 1;
         let path = loop {
             let name = if k == 1 { format!("{base}.md") } else { format!("{base} {k}.md") };

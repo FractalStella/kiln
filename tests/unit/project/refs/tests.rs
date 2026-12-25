@@ -104,3 +104,19 @@ fn a_moved_ember_script_takes_its_gdscript_ids_and_references_along() {
     assert_eq!(std::fs::read_to_string(dir.join("level.tscn")).unwrap(), "path=\"res://hero.gd\"\n");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_file_renamed_twice_in_a_row_is_followed_in_that_order() {
+    let dir = std::env::temp_dir().join(format!("kiln-follow-later-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("a.gd"), "extends Node\n").unwrap();
+    std::fs::write(dir.join("level.tscn"), "path=\"res://a.gd\"\n").unwrap();
+    for (from, to) in [("a.gd", "b.gd"), ("b.gd", "c.gd")] {
+        std::fs::rename(dir.join(from), dir.join(to)).unwrap();
+        assert_eq!(follow_move_later(&dir, &dir.join(from), &dir.join(to)), None);
+    }
+    crate::auto_export::wait();
+    assert_eq!(std::fs::read_to_string(dir.join("level.tscn")).unwrap(), "path=\"res://c.gd\"\n");
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -327,6 +327,7 @@ impl Code {
             Lang::Cs => CSHARP,
             _ => "",
         };
+        let locked = self.locked_because(&d.path);
         let written_from = self.is_generated(&d.path).then(|| d.path.with_extension("kn"));
         let errors = d.diags.iter().filter(|g| !g.warn).count();
         let warnings = d.diags.len() - errors;
@@ -342,9 +343,12 @@ impl Code {
                 theme::status_item(ui, "close", ink(errors, theme::DANGER), &count(errors, "error"));
                 theme::status_item(ui, "warning", ink(warnings, theme::WARNING), &count(warnings, "warning"));
             }
-            if let Some(path) = &written_from {
-                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                from = theme::kit::link(ui, small(format!("Read only: Kiln writes this file from {name}"))).clicked();
+            if let Some(why) = &locked {
+                if written_from.is_some() {
+                    from = theme::kit::link(ui, small(format!("Read only: {why}"))).clicked();
+                } else {
+                    ui.label(small("Read only: not UTF-8".into())).on_hover_text(why);
+                }
             }
             if let Some(server) = &server {
                 ui.label(small(server.clone()));

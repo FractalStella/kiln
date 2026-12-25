@@ -500,10 +500,9 @@ impl Doc {
         Some(a)
     }
     pub fn effect_base(&self, name: &str) -> Option<f32> {
-        let rest = name.strip_prefix("fx")?;
-        let (node, rest) = rest.split_once('.')?;
+        let (node, rest) = crate::screenfx::rigdoc::split_prefix(name)?;
         let (uid, key) = rest.split_once(':')?;
-        let (node, uid): (usize, u32) = (node.parse().ok()?, uid.parse().ok()?);
+        let uid: u32 = uid.parse().ok()?;
         let stack = self.fx.effect_layers.get(&node).map(|e| &e.stack).or_else(|| self.fx.layer_stacks.get(&node))?;
         let it = stack.items.iter().find(|i| i.uid == uid)?;
         Some(match key {

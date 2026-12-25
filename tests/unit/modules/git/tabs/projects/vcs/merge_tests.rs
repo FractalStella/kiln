@@ -511,7 +511,25 @@ fn a_file_taken_out_of_git_and_ignored_does_not_stop_a_merge() {
 }
 
 #[test]
-fn a_folder_and_a_file_of_one_name_replace_each_other() {
-    assert_eq!(replaced("a/b.txt\0c\0", "a\0c/d/e.log\0a/x.log\0cc\0"), ["a", "c/d/e.log"]);
-    assert_eq!(replaced("libs/one\0", "libs/\0libs/one/\0"), ["libs/one/"]);
+fn going_back_or_copying_a_commit_stops_before_it_replaces_an_ignored_file() {
+    use super::super::history;
+    let r = Repo::new("ignored-undo", &[("own.cfg", b"common\n"), ("a.txt", b"a\n")]);
+    r.change(&[("own.cfg", None), (".gitignore", Some(b"own.cfg\n"))], "out of git");
+    r.commit(&[("a.txt", b"b\n")], "later");
+    std::fs::write(r.0.join("own.cfg"), "mine\n").unwrap();
+    let tip = git::commit_id(&r.0, "HEAD");
+    let stopped = |r: &Repo, file: &str, done: Result<String>| {
+        let why = format!("{:#}", done.unwrap_err());
+        assert!(why.contains(file) && why.contains("Nothing was changed"), "{why}");
+        assert_eq!(r.read(file), "mine\n");
+    };
+    stopped(&r, "own.cfg", reset_hard(&r.0, "HEAD~2").map(|_| String::new()));
+    stopped(&r, "own.cfg", revert_commit(&r.0, "HEAD~1"));
+    stopped(&r, "own.cfg", history::rewrite(&r.0, &history::editable(&r.0, 2)));
+    assert_eq!(git::commit_id(&r.0, "HEAD"), tip);
+    // What the newer commits do not touch is no reason to stop.
+    reset_hard(&r.0, "HEAD~1").unwrap();
+    assert_eq!((r.read("own.cfg"), r.read("a.txt")), ("mine\n".to_string(), "a\n".to_string()));
+    let r = ignored_here("ignored-copy");
+    stopped(&r, "save.log", cherry_pick(&r.0, "teammate"));
 }

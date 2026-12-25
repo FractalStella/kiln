@@ -183,7 +183,7 @@ impl Code {
         }
     }
 
-    fn tell_unsaved(&mut self) {
+    pub(super) fn tell_unsaved(&mut self) {
         let dirty = || self.docs.iter().filter(|d| d.dirty());
         let now = hash_of(&dirty().map(|d| format!("{}:{};", d.path.display(), hash_of(&d.text))).collect::<String>());
         if now != self.godot.sent_unsaved {

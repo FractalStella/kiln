@@ -39,3 +39,22 @@ fn pages_are_written_beside_older_ones_and_read_back() {
     f.undo_step(false);
     assert!(!f.doc.is_drawn('B') && f.pages.layouts.len() == 1);
 }
+
+/// Cancelled exports use numbers up without keeping a print: a new print still never takes the number of a kept one.
+#[test]
+fn a_new_print_has_a_number_that_no_kept_print_has() {
+    let mut pages = Pages::default();
+    let print = |batch: u8| sheet::paginate(&['A'], 0, sheet::BOXES[0].1, batch);
+    let first = pages.take_batch();
+    pages.layouts.push(print(first));
+    for _ in 0..20 {
+        assert_ne!(pages.take_batch(), first);
+    }
+    while pages.layouts.len() < sheet::BATCHES as usize {
+        let batch = pages.take_batch();
+        pages.layouts.push(print(batch));
+    }
+    let all: HashSet<u8> = pages.layouts.iter().map(|l| l.batch).collect();
+    assert_eq!(all.len(), sheet::BATCHES as usize);
+    assert_eq!(pages.take_batch(), first, "every number is taken: the oldest print's");
+}
