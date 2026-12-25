@@ -190,12 +190,13 @@ pub fn arrived_text(count: usize, people: &[String], newest: &str) -> String {
 pub fn pull(path: &Path) -> Result<String> {
     let _held = shelf::hold();
     super::vcs::ready(path)?;
+    shelf::settle(path)?;
     let done = pull_with(path);
     if super::vcs::in_merge(path) {
         let aside = "Your uncommitted work is set aside. It comes back when you finish or cancel the merge";
         return if shelf::filled(path) { done.context(aside) } else { done };
     }
-    let Some(notes) = shelf::put_back(path, done.is_ok()) else { return done };
+    let Some(notes) = shelf::put_back(path) else { return done };
     let notes = notes.join(" · ");
     match done {
         Ok(m) if notes.is_empty() => Ok(format!("{m}; {KEPT}")),

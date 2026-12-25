@@ -202,6 +202,45 @@ fn a_clash_that_is_being_fixed_by_hand_is_never_written_over() {
 }
 
 #[test]
+fn stored_changes_wait_while_a_clash_is_open() {
+    let r = Repo::new("pop-clash", &[("player.cfg", b"speed = 5\n"), ("notes.txt", b"one\n")]);
+    std::fs::write(r.0.join("notes.txt"), "stored\n").unwrap();
+    stash_save(&r.0, "later").unwrap();
+    let id = stash_list(&r.0)[0].id.clone();
+    r.merge(&[("player.cfg", Some(b"speed = 6\n"))], &[("player.cfg", Some(b"speed = 8\n"))]);
+    std::fs::write(r.0.join("player.cfg"), "half fixed\n").unwrap();
+    assert!(stash_pop(&r.0, &id).is_err());
+    assert_eq!(r.read("player.cfg"), "half fixed\n");
+    assert_eq!((r.conflicted(), stash_list(&r.0).len()), (vec!["player.cfg".to_string()], 1));
+}
+
+#[test]
+fn stored_changes_stay_stored_while_a_new_file_of_them_is_missing() {
+    let r = Repo::new("pop-new", &[("items.json", &items(BASE_ITEMS))]);
+    std::fs::write(r.0.join("items.json"), items(&[("sword", "damage", 7), ("shield", "armour", 3)])).unwrap();
+    std::fs::write(r.0.join("new.txt"), "stored\n").unwrap();
+    stash_save(&r.0, "later").unwrap();
+    let id = stash_list(&r.0)[0].id.clone();
+    assert!(!new_files_back(&r.0, &id).unwrap());
+    r.commit(&[("items.json", &items(&[("sword", "damage", 5), ("shield", "armour", 4)])), ("new.txt", b"another\n")], "newer");
+    assert!(stash_pop(&r.0, &id).is_err());
+    assert_eq!(r.read("new.txt"), "another\n");
+    assert_eq!(stash_list(&r.0).len(), 1);
+    std::fs::write(r.0.join("new.txt"), "stored\n").unwrap();
+    assert!(new_files_back(&r.0, &id).unwrap());
+}
+
+#[test]
+fn a_question_about_a_settled_file_deletes_nothing() {
+    let r = Repo::new("settled", &[("player.cfg", b"speed = 5\n")]);
+    r.merge(&[("player.cfg", Some(b"speed = 6\n"))], &[("player.cfg", Some(b"speed = 8\n"))]);
+    std::fs::write(r.0.join("player.cfg"), "speed = 7\n").unwrap();
+    mark_resolved(&r.0, "player.cfg").unwrap();
+    assert!(resolve(&r.0, "player.cfg", "ours").is_err());
+    assert_eq!(r.read("player.cfg"), "speed = 7\n");
+}
+
+#[test]
 fn uncommitted_work_waits_until_the_merge_is_over() {
     for finish in [true, false] {
         let r = Repo::new(&format!("shelf-{finish}"), &[("player.cfg", b"speed = 5\n"), ("notes.txt", b"one\n")]);

@@ -1,12 +1,13 @@
 //! Uncommitted work while a pull or merge runs: set aside in `.git/kiln-shelf`, and put back over the new files when the
 //! merge is finished, or as it was when it is cancelled. It is written down before a file changes, so nothing is lost
-//! when Kiln stops half way.
+//! when Kiln stops half way, and a shelf that still holds work is never deleted or filled again.
 use super::{kiln_merge, vcs};
 use crate::modules::{Level, notify};
 use crate::platform::git;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::BTreeSet,
     path::{Path, PathBuf},
     sync::{Mutex, MutexGuard, TryLockError},
 };
@@ -56,6 +57,14 @@ fn committed(p: &Path, file: &str) -> Result<Option<Vec<u8>>> {
     vcs::stored(p, &format!("HEAD:{file}"))
 }
 
+/// A file as it is now; None where there is none. A link is refused: writing to it changes the file it points to.
+fn on_disk(at: &Path) -> Result<Option<Vec<u8>>> {
+    if vcs::is_link(at) {
+        bail!("it is a link to another file");
+    }
+    if at.exists() { Ok(Some(std::fs::read(at)?)) } else { Ok(None) }
+}
+
 fn write(p: &Path, file: &str, bytes: Option<&[u8]>) -> Result<()> {
     let to = p.join(file);
     let Some(bytes) = bytes else {
@@ -77,8 +86,7 @@ pub fn fill(p: &Path) -> Result<()> {
     let mut work = vec![];
     // A folder is a submodule: git keeps its place, not its files.
     for f in vcs::changes(p)?.into_iter().filter(|f| f.tracked() && !p.join(&f.path).is_dir()) {
-        let to = p.join(&f.path);
-        let mine = if to.is_file() { Some(std::fs::read(&to).with_context(|| format!("Could not read {}", f.path))?) } else { None };
+        let mine = on_disk(&p.join(&f.path)).with_context(|| format!("Commit {} first: it cannot be set aside", f.path))?;
         work.push(Shelved { base: committed(p, &f.path)?, mine, file: f.path });
     }
     if work.is_empty() {
@@ -91,7 +99,7 @@ pub fn fill(p: &Path) -> Result<()> {
         git::run_with_input(p, &["reset", "-q", "HEAD", "--pathspec-from-file=-", "--pathspec-file-nul"], &list).map(|_| ())
     });
     if cleared.is_err() {
-        put_back(p, false);
+        put_back(p);
     }
     cleared.context("Nothing was changed: your uncommitted work could not be set aside")
 }
@@ -99,6 +107,9 @@ pub fn fill(p: &Path) -> Result<()> {
 /// Writes the shelf down.
 fn keep(p: &Path, work: &[Shelved]) -> Result<()> {
     let at = folder(p)?;
+    if filled(p) {
+        bail!("Earlier work is still in .git/{FOLDER}");
+    }
     if at.is_dir() {
         std::fs::remove_dir_all(&at)?;
     }
@@ -122,37 +133,64 @@ fn read(at: &Path) -> Result<Vec<Shelved>> {
     list.into_iter().map(|l| Ok(Shelved { base: version(l.base)?, mine: version(l.mine)?, file: l.file })).collect()
 }
 
-/// Puts the work back: over the files of the new commit (`merged`), or as it was. None when nothing was set aside, else
-/// what the user should know about single files.
-pub fn put_back(p: &Path, merged: bool) -> Option<Vec<String>> {
+/// Moves a shelf that could not be emptied out of the way, as the next pull needs its place. Gives its folder.
+fn set_apart(at: &Path) -> String {
+    let name = format!("{FOLDER}-{}", vcs::stamp());
+    if std::fs::rename(at, at.with_file_name(&name)).is_ok() { name } else { FOLDER.into() }
+}
+
+/// Puts the work back over the files of the last commit, which is the one from before when a merge was cancelled. None
+/// when nothing was set aside, else what the user should know about single files.
+pub fn put_back(p: &Path) -> Option<Vec<String>> {
     let at = folder(p).ok().filter(|d| d.join(LIST).is_file())?;
     let work = match read(&at) {
         Ok(work) => work,
-        Err(e) => return Some(vec![format!("your uncommitted work is still in .git/{FOLDER}, as it could not be read: {e:#}")]),
+        Err(e) => return Some(vec![format!("it could not be read ({e:#}) and is kept in .git/{}", set_apart(&at))]),
     };
-    let (mut notes, mut stuck) = (vec![], false);
+    let open: Option<BTreeSet<String>> = vcs::changes(p).ok().map(|files| files.into_iter().map(|f| f.path).collect());
+    let (mut notes, mut stuck) = (vec![], vec![]);
     for s in &work {
-        let done = combined(p, s, merged, &mut notes).and_then(|b| write(p, &s.file, b.as_deref()));
-        if let Err(e) = done {
-            stuck = true;
-            notes.push(format!("{}: could not be put back, your version is in .git/{FOLDER}: {e:#}", s.file));
+        // Without git's word every file counts as changed.
+        let changed = open.as_ref().is_none_or(|files| files.contains(&s.file));
+        if let Err(e) = put_back_file(p, s, changed, &mut notes) {
+            stuck.push(format!("{} ({e:#})", s.file));
         }
     }
-    // Moved, not deleted, while a file of it is not back: the next pull needs the place.
-    if stuck {
-        let _ = git::git_dir(p).map(|d| std::fs::rename(&at, d.join(format!("{FOLDER}-{}", vcs::stamp()))));
+    if stuck.is_empty() {
+        // The list first: without it a folder that could not be deleted is empty.
+        let _ = std::fs::remove_file(at.join(LIST)).and_then(|_| std::fs::remove_dir_all(&at));
     } else {
-        let _ = std::fs::remove_dir_all(&at);
+        notes.push(format!("could not be put back: {}. Your versions are in .git/{}", stuck.join(", "), set_apart(&at)));
     }
     Some(notes)
 }
 
-/// What a file holds once the work on it is back; None deletes it.
-fn combined(p: &Path, s: &Shelved, merged: bool, notes: &mut Vec<String>) -> Result<Option<Vec<u8>>> {
-    if !merged {
-        return Ok(s.mine.clone());
+/// Puts one file back. One that was edited since it was set aside (`changed`: git lists it) keeps its newer text, and
+/// the older version goes to the rescue folder.
+fn put_back_file(p: &Path, s: &Shelved, changed: bool, notes: &mut Vec<String>) -> Result<()> {
+    let now = on_disk(&p.join(&s.file))?;
+    if now == s.mine {
+        return Ok(());
     }
-    let theirs = committed(p, &s.file)?;
+    let head = committed(p, &s.file)?;
+    // git does not list an ignored file, which is not in the commit.
+    if now != head && (changed || head.is_none()) {
+        let Some(mine) = &s.mine else {
+            notes.push(format!("{}: you deleted it, then it was changed: kept as it is now", s.file));
+            return Ok(());
+        };
+        vcs::keep_copy(p, "set-aside", &s.file, "older", mine)?;
+        notes.push(format!(
+            "{}: it was changed since, so it stays as it is now, and the older version is saved in .git/kiln-rescue",
+            s.file
+        ));
+        return Ok(());
+    }
+    write(p, &s.file, combined(p, s, head, notes)?.as_deref())
+}
+
+/// What a file holds once the work on it is back over `theirs`, the last commit's version; None deletes it.
+fn combined(p: &Path, s: &Shelved, theirs: Option<Vec<u8>>, notes: &mut Vec<String>) -> Result<Option<Vec<u8>>> {
     if theirs == s.base {
         return Ok(s.mine.clone());
     }
@@ -187,18 +225,33 @@ fn combined(p: &Path, s: &Shelved, merged: bool, notes: &mut Vec<String>) -> Res
     })
 }
 
-/// `put_back` once a merge that had stopped is over, and says so.
-pub fn give_back(p: &Path, merged: bool) {
-    let Some(notes) = put_back(p, merged) else { return };
-    let back = "Your uncommitted work is back in your files";
-    if notes.is_empty() { notify(Level::Info, back) } else { notify(Level::Warn, format!("{back}: {}", notes.join(" · "))) }
+/// `put_back`, and says so.
+pub fn give_back(p: &Path) {
+    let Some(notes) = put_back(p) else { return };
+    if notes.is_empty() {
+        notify(Level::Info, "Your uncommitted work is back in your files");
+    } else {
+        notify(Level::Warn, format!("About your uncommitted work: {}", notes.join(" · ")));
+    }
 }
 
-/// Puts back what a merge left that was finished elsewhere, or that Kiln could not see to its end.
+/// Empties a shelf that is left over from a merge that ended elsewhere, before another one starts. Fails when work is
+/// still on it.
+pub fn settle(p: &Path) -> Result<()> {
+    if !git::busy(p) {
+        give_back(p);
+    }
+    if filled(p) {
+        bail!("Uncommitted work from an earlier merge is still in .git/{FOLDER}. Nothing was changed");
+    }
+    Ok(())
+}
+
+/// `settle` when a project is opened. A merge that is still open keeps its shelf.
 pub fn give_back_left_over(p: &Path) {
     let Ok(_free) = MOVING.try_lock() else { return };
-    if filled(p) && !git::busy(p) {
-        give_back(p, true);
+    if !git::busy(p) {
+        give_back(p);
     }
 }
 

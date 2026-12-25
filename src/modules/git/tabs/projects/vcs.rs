@@ -137,6 +137,8 @@ pub fn diff(p: &Path, file: &str) -> Result<String> {
 
 pub const RESCUE: &str = "kiln-rescue";
 const RESCUES_KEPT: usize = 30;
+/// One merge can make more folders than are kept, so a newer one than this is never deleted.
+const RESCUED_FOR: std::time::Duration = std::time::Duration::from_secs(7 * 24 * 60 * 60);
 
 pub fn rescue(p: &Path, only: Option<&str>) -> Result<Option<std::path::PathBuf>> {
     let files: Vec<String> =
@@ -154,7 +156,8 @@ pub fn rescue(p: &Path, only: Option<&str>) -> Result<Option<std::path::PathBuf>
     }
     let mut old: Vec<std::path::PathBuf> = std::fs::read_dir(&root)?.flatten().map(|e| e.path()).collect();
     old.sort();
-    for extra in old.iter().take(old.len().saturating_sub(RESCUES_KEPT)) {
+    let is_old = |f: &Path| f.metadata().and_then(|m| m.modified()).is_ok_and(|at| at.elapsed().is_ok_and(|age| age > RESCUED_FOR));
+    for extra in old.iter().take(old.len().saturating_sub(RESCUES_KEPT)).filter(|f| is_old(f)) {
         let _ = std::fs::remove_dir_all(extra);
     }
     Ok(Some(folder))
@@ -258,11 +261,12 @@ pub fn commit_staged(p: &Path, msg: &str, amend: bool) -> Result<String> {
 }
 
 pub fn reset_hard(p: &Path, rev: &str) -> Result<()> {
+    let _held = shelf::hold();
     rescue(p, None)?;
     crate::project::store::before_git(p, false)?;
     git::run(p, &["reset", "-q", "--hard", rev])?;
     git::clear_busy(p)?;
-    shelf::give_back(p, true);
+    shelf::give_back(p);
     Ok(())
 }
 
@@ -346,6 +350,9 @@ fn stash_ref(p: &Path, id: &str) -> Result<String> {
 }
 /// Puts stored changes back in the files. Where they clash with newer work the user decides, and they stay stored.
 pub fn stash_pop(p: &Path, id: &str) -> Result<()> {
+    let _held = shelf::hold();
+    // Only then is every conflict after it one of the stored changes, and not a file that is being fixed by hand.
+    ready(p)?;
     let Err(why) = git::run(p, &["stash", "pop", "-q", &stash_ref(p, id)?]) else { return Ok(()) };
     if git::conflicts(p).is_empty() {
         return Err(why);
@@ -353,9 +360,28 @@ pub fn stash_pop(p: &Path, id: &str) -> Result<()> {
     combine_all(p);
     let left = git::conflicts(p);
     if left.is_empty() {
+        if !new_files_back(p, id)? {
+            bail!(
+                "New files among the stored changes are here already with other contents, so they were left alone. The changes stay stored too"
+            );
+        }
         return stash_drop(p, id);
     }
     bail!("The stored changes and newer ones both touch {}. Choose what to keep in Changes. They stay stored too", left.join(", "))
+}
+/// Whether the files that were new when the changes were stored are in the project as they were. git keeps them in a
+/// third parent of the stash, and leaves out every one that already exists.
+fn new_files_back(p: &Path, id: &str) -> Result<bool> {
+    let new = format!("{id}^3");
+    if !git::succeeds(p, &["rev-parse", "-q", "--verify", &new]) {
+        return Ok(true);
+    }
+    for file in git::run(p, &["ls-tree", "-r", "-z", "--name-only", &new])?.split('\0').filter(|f| !f.is_empty()) {
+        if std::fs::read(p.join(file)).ok() != stored(p, &format!("{new}:{file}"))? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 pub fn stash_drop(p: &Path, id: &str) -> Result<()> {
     git::run(p, &["stash", "drop", "-q", &stash_ref(p, id)?]).map(|_| ())
@@ -401,10 +427,11 @@ pub enum Merged {
 pub fn merge(p: &Path, branch: &str) -> Result<Merged> {
     let _held = shelf::hold();
     ready(p)?;
+    shelf::settle(p)?;
     shelf::fill(p)?;
     let r = merge_clean(p, branch);
     if !in_merge(p) {
-        shelf::give_back(p, matches!(r, Ok(Merged::Merged(_) | Merged::FastForward)));
+        shelf::give_back(p);
     }
     r
 }
@@ -443,10 +470,11 @@ pub fn merge_abort(p: &Path) -> Result<()> {
     if !in_merge(p) {
         bail!("No merge is waiting any more");
     }
+    let _held = shelf::hold();
     rescue(p, None)?;
     git::run(p, &["reset", "-q", "--hard", "HEAD"])?;
     git::clear_busy(p)?;
-    shelf::give_back(p, false);
+    shelf::give_back(p);
     Ok(())
 }
 
@@ -502,7 +530,16 @@ fn side(p: &Path, stage: u8, file: &str) -> Result<Option<Vec<u8>>> {
     stored(p, &format!(":{stage}:{file}"))
 }
 
+/// Whether a path is a link. Its text in git is where it points to, which must never be written into that file.
+pub(super) fn is_link(at: &Path) -> bool {
+    std::fs::symlink_metadata(at).is_ok_and(|m| m.is_symlink())
+}
+
 pub fn resolve(p: &Path, file: &str, side_name: &str) -> Result<()> {
+    // Without a conflict git has no versions of it, which would read as deleted on both sides.
+    if !git::conflicts(p).iter().any(|f| f == file) {
+        bail!("{file} is not a conflict any more. Nothing was changed");
+    }
     rescue(p, Some(file))?;
     let want = if side_name == "theirs" { 3 } else { 2 };
     let (chosen, other) = (side(p, want, file)?, side(p, 5 - want, file)?);
@@ -510,6 +547,10 @@ pub fn resolve(p: &Path, file: &str, side_name: &str) -> Result<()> {
         let label = if want == 3 { "mine" } else { "theirs" };
         keep_copy(p, "not-kept", file, label, other)
             .with_context(|| format!("Nothing was changed: the other version of {file} could not be kept"))?;
+    }
+    if chosen.is_some() && is_link(&p.join(file)) {
+        git::run(p, &["checkout", if want == 3 { "--theirs" } else { "--ours" }, "--", file])?;
+        return git::run(p, &["add", "--", file]).map(|_| ());
     }
     // Both versions exist: merge them the Kiln way with the chosen side winning where you both changed the same
     // spot, so the rest of the other side's work stays (their new item, your other fix).
@@ -520,7 +561,7 @@ pub fn resolve(p: &Path, file: &str, side_name: &str) -> Result<()> {
         return git::run(p, &["add", "--", file]).map(|_| ());
     }
     let Some(chosen) = chosen else {
-        if p.join(file).is_file() {
+        if p.join(file).is_file() || is_link(&p.join(file)) {
             std::fs::remove_file(p.join(file))?;
         }
         return git::run(p, &["rm", "--cached", "-q", "--ignore-unmatch", "--", file]).map(|_| ());
@@ -588,6 +629,9 @@ pub fn combine_conflict(p: &Path, file: &str) -> Result<Option<String>> {
         }
         return Ok(None);
     };
+    if is_link(&p.join(file)) {
+        return Ok(None);
+    }
     let (bytes, note) = match merge_one(file, base.as_deref(), m, t) {
         Ok(merged) if !merged.clash => (merged.bytes, Some(merged.note)),
         _ => match with_markers(base.as_deref(), m, t) {
@@ -646,8 +690,9 @@ pub(super) fn commit_merge(p: &Path, msg: &str) -> Result<String> {
 }
 /// Commits a merge that had stopped, then puts the work back that was set aside for it.
 pub fn finish_merge(p: &Path, msg: &str) -> Result<String> {
+    let _held = shelf::hold();
     let id = commit_merge(p, msg)?;
-    shelf::give_back(p, true);
+    shelf::give_back(p);
     Ok(id)
 }
 
@@ -696,8 +741,14 @@ pub fn add_ignore_and_license(p: &Path, ignore: Option<&str>, license: Option<&s
     if let Some(i) = ignore {
         let t = GITIGNORES.iter().find(|g| g.0 == i).context("Unknown .gitignore template")?.1;
         let f = p.join(".gitignore");
-        let old = std::fs::read_to_string(&f).unwrap_or_default();
+        let old = match std::fs::read_to_string(&f) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            read => read.context("Nothing was changed: .gitignore could not be read")?,
+        };
         let mut out = old.clone();
+        if !out.is_empty() && !out.ends_with('\n') {
+            out.push('\n');
+        }
         for l in t.lines() {
             if !old.lines().any(|x| x == l) {
                 out.push_str(l);

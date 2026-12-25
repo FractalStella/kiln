@@ -194,6 +194,45 @@ fn a_clash_never_loses_work_and_can_be_solved_or_cancelled() {
     }
 }
 #[test]
+fn work_set_aside_for_a_merge_that_ended_in_a_terminal_comes_back_at_the_next_pull() {
+    let origin = repo("terminal-origin");
+    std::fs::write(origin.join("notes.txt"), "notes\n").unwrap();
+    commit(&origin, "base\n", "first");
+    let mine = clone_of(&origin, "terminal-mine");
+    commit(&origin, "theirs\n", "team");
+    commit(&mine, "mine\n", "my work");
+    std::fs::write(mine.join("notes.txt"), "notes\nnot committed\n").unwrap();
+    assert!(net::pull(&mine).is_err());
+    std::fs::write(mine.join("a.txt"), "both\n").unwrap();
+    g(&mine, &["commit", "-q", "-a", "-m", "in a terminal"]);
+    assert_eq!(std::fs::read_to_string(mine.join("notes.txt")).unwrap(), "notes\n");
+    // Something newer waits as well, and comes along with the next pull.
+    std::fs::write(origin.join("more.txt"), "more").unwrap();
+    commit(&origin, "theirs\n", "more");
+    std::fs::write(mine.join("a.txt"), "newer\n").unwrap();
+    net::pull(&mine).unwrap();
+    assert!(mine.join("more.txt").exists());
+    assert_eq!(std::fs::read_to_string(mine.join("notes.txt")).unwrap(), "notes\nnot committed\n");
+    assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "newer\n");
+    for d in [origin, mine] {
+        let _ = std::fs::remove_dir_all(d);
+    }
+}
+#[test]
+fn a_failed_pull_with_older_work_set_aside_keeps_the_newer_edit() {
+    let origin = repo("failed-origin");
+    commit(&origin, "base\n", "first");
+    let mine = clone_of(&origin, "failed-mine");
+    std::fs::write(mine.join("a.txt"), "older\n").unwrap();
+    crate::modules::git::tabs::projects::shelf::fill(&mine).unwrap();
+    std::fs::write(mine.join("a.txt"), "newer\n").unwrap();
+    let _ = std::fs::remove_dir_all(&origin);
+    assert!(net::pull(&mine).is_err());
+    assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "newer\n");
+    assert_eq!(rescued(&mine, "older-a.txt"), ["older\n"]);
+    let _ = std::fs::remove_dir_all(mine);
+}
+#[test]
 fn a_push_after_a_teammate_says_so_instead_of_pretending() {
     let bare = std::env::temp_dir().join(format!("kiln-commit-bare-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&bare);

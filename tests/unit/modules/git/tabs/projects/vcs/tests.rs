@@ -119,6 +119,12 @@ fn ignore_and_licence_templates() {
     add_ignore_and_license(&d, Some("Godot"), None, "").unwrap();
     let g = std::fs::read_to_string(d.join(".gitignore")).unwrap();
     assert_eq!(g.matches(".godot/").count(), 1);
+    std::fs::write(d.join(".gitignore"), "mine").unwrap();
+    add_ignore_and_license(&d, Some("Godot"), None, "").unwrap();
+    assert!(std::fs::read_to_string(d.join(".gitignore")).unwrap().starts_with("mine\n.godot/\n"));
+    std::fs::write(d.join(".gitignore"), b"caf\xe9\n").unwrap();
+    assert!(add_ignore_and_license(&d, Some("Godot"), None, "").is_err());
+    assert_eq!(std::fs::read(d.join(".gitignore")).unwrap(), b"caf\xe9\n");
     assert!(std::fs::read_to_string(d.join("LICENSE")).unwrap().contains("Ann"));
     let _ = std::fs::remove_dir_all(&d);
 }
