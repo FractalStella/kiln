@@ -378,7 +378,7 @@ impl Engine {
             self.open_game(game);
         }
         if let Some(folder) = crate::workspace::current_folder()
-            && let Some(game) = self.take_brought_in(&folder)
+            && let Some(game) = self.take_brought_in(ui.ctx(), &folder)
         {
             self.xf.x.gate.games = None;
             self.open_game(game);

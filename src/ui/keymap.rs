@@ -30,6 +30,7 @@ pub const RESERVED: &[(Modifiers, Key, &str)] = &[
     (Modifiers::COMMAND, Key::W, "close"),
     (Modifiers::COMMAND, Key::N, "new file"),
     (Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::P, "the dock"),
+    (Modifiers::ALT, Key::Enter, "fullscreen"),
     (Modifiers::NONE, Key::F1, "help"),
     (Modifiers::NONE, Key::Escape, "cancel"),
 ];
@@ -186,6 +187,13 @@ pub fn undo_pressed(ctx: &egui::Context) -> Option<bool> {
         // Redo first: Ctrl+Z also matches while Shift is down.
         if take("redo") { Some(true) } else { take("undo").then_some(false) }
     })
+}
+
+/// Takes the fullscreen key and does it. Each window of Kiln asks once a frame.
+pub fn answer_fullscreen(ctx: &egui::Context) {
+    if ctx.input_mut(|i| RESERVED.iter().any(|r| r.2 == "fullscreen" && i.consume_key(r.0, r.1))) {
+        super::egui_util::toggle_fullscreen(ctx);
+    }
 }
 
 /// The first keys Kiln gives `what` ("undo") in every module, as shown ("Ctrl+Z"), so a tip never spells them by hand.

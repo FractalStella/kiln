@@ -17,6 +17,23 @@ const PATIENCE: Duration = Duration::from_secs(5);
 const STORE: &str = "store:";
 const SERVICE: &str = "kiln";
 
+/// Marks a value that no store took: Kiln has it until it closes, and the settings file never holds it.
+const SESSION: &str = "session:";
+static HELD: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+
+/// Whether `stored` is lost once Kiln closes.
+pub fn only_this_session(stored: &str) -> bool {
+    stored.starts_with(SESSION)
+}
+
+fn hold(name: &str, value: &str) -> String {
+    let marker = format!("{SESSION}{name}");
+    if let Ok(mut held) = HELD.lock() {
+        held.get_or_insert_with(Default::default).insert(marker.clone(), value.to_string());
+    }
+    marker
+}
+
 pub fn is_sealed(stored: &str) -> bool {
     [STORE, KEYRING, WINDOWS].iter().any(|p| stored.starts_with(p))
 }
@@ -149,6 +166,9 @@ fn failed_lately(stored: &str) -> bool {
 }
 
 pub fn open(stored: &str) -> String {
+    if only_this_session(stored) {
+        return HELD.lock().ok().and_then(|h| h.as_ref().and_then(|h| h.get(stored).cloned())).unwrap_or_default();
+    }
     if !is_sealed(stored) {
         return stored.to_string();
     }
@@ -176,6 +196,14 @@ pub fn open(stored: &str) -> String {
 
 pub fn seal(name: &str, value: &str, previous: &str) -> String {
     if value.is_empty() {
+        if only_this_session(previous) {
+            if let Ok(mut held) = HELD.lock()
+                && let Some(held) = held.as_mut()
+            {
+                held.remove(previous);
+            }
+            return String::new();
+        }
         let unreadable = UNREADABLE.lock().ok().and_then(|u| u.as_ref().map(|u| u.contains_key(previous))).unwrap_or(false);
         if unreadable {
             return previous.to_string();
@@ -192,19 +220,21 @@ pub fn seal(name: &str, value: &str, previous: &str) -> String {
         return String::new();
     }
     // Legacy markers are not kept, so the token moves to the store.
-    if previous.starts_with(STORE) && open(previous) == value {
+    if (previous.starts_with(STORE) || only_this_session(previous)) && open(previous) == value {
         return previous.to_string();
     }
     if cfg!(test) {
         return value.to_string();
     }
+    // Asked before what is known is dropped: an older place that has the value is better than none.
+    let safe = is_sealed(previous) && open(previous) == value;
     if let Ok(mut known) = KNOWN.lock() {
         *known = None;
     }
     if let Ok(mut lost) = UNREADABLE.lock() {
         *lost = None;
     }
-    system::store(name, value).unwrap_or_else(|| value.to_string())
+    system::store(name, value).unwrap_or_else(|| if safe { previous.to_string() } else { hold(name, value) })
 }
 
 #[cfg(test)]

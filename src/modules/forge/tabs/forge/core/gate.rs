@@ -1,5 +1,8 @@
 use super::newgame::TEMPLATES;
 use super::*;
+use crate::project::histories::{self, Choice};
+use crate::ui::dialog::Answer;
+use crate::ui::histories::Waiting;
 use crate::workspace;
 use eframe::egui::RichText;
 
@@ -10,6 +13,8 @@ const WIDE: f32 = 230.0;
 pub(crate) struct Gate {
     pub(super) seen: Option<Option<PathBuf>>,
     pub picked: bool,
+    /// A game to import that waits for the answer about its old git history.
+    history: Option<Waiting>,
     pub(super) games: Option<(PathBuf, Instant, Vec<PathBuf>)>,
     pictures: std::collections::HashMap<PathBuf, Option<egui::TextureHandle>>,
     // Pictures being read on a worker thread: a game folder can hold a big icon, and the page must not wait for it.
@@ -137,6 +142,16 @@ pub(super) fn bring_in(project: &Path, picked: &Path) -> anyhow::Result<PathBuf>
     crate::util::files::move_folder(&game, &target)?;
     crate::project::godot::adopt_godot_game(&target)?;
     Ok(target)
+}
+
+fn bring_in_and_settle(project: &Path, picked: &Path, history: Option<Choice>) -> Option<PathBuf> {
+    let game = bring_in(project, picked).map_err(|e| notify(Level::Error, format!("{e:#}"))).ok()?;
+    if let Some(choice) = history
+        && let Err(e) = histories::settle(&game, project, choice)
+    {
+        notify(Level::Error, format!("{e:#}"));
+    }
+    Some(game)
 }
 
 #[derive(Debug, PartialEq)]
@@ -339,7 +354,7 @@ impl Engine {
             });
         });
         if let Some(folder) = project.as_deref()
-            && let Some(game) = self.take_brought_in(folder)
+            && let Some(game) = self.take_brought_in(ui.ctx(), folder)
         {
             open = Some(game);
         }
@@ -435,15 +450,20 @@ impl Engine {
     }
 
     // A folder picked with "Import from Godot": moved into the project, then opened.
-    pub(super) fn take_brought_in(&mut self, project: &Path) -> Option<PathBuf> {
-        let picked = crate::ui::files::take_many("bring_in_game")?.pop()?;
-        match bring_in(project, &picked) {
-            Ok(game) => Some(game),
-            Err(e) => {
-                notify(Level::Error, format!("{e:#}"));
-                None
+    pub(super) fn take_brought_in(&mut self, ctx: &egui::Context, project: &Path) -> Option<PathBuf> {
+        let history = &mut self.xf.x.gate.history;
+        if let Some(picked) = crate::ui::files::take_many("bring_in_game").and_then(|mut picked| picked.pop()) {
+            *history = Waiting::about(&picked, Some(project));
+            if history.is_none() {
+                return bring_in_and_settle(project, &picked, None);
             }
         }
+        let answer = history.as_mut()?.show(ctx);
+        if answer.waiting() {
+            return None;
+        }
+        let asked = history.take().filter(|_| answer == Answer::Main)?;
+        bring_in_and_settle(project, &asked.picked, Some(asked.choice))
     }
 
     /// The game's name as a button: a list of the project's games to switch to, and the ways to add one.

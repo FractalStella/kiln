@@ -1484,6 +1484,7 @@ impl Present {
         let mut shut = false;
         ctx.show_viewport_immediate(id, b, |ui, _| {
             let vctx = ui.ctx().clone();
+            crate::ui::keymap::answer_fullscreen(&vctx);
             keys = vctx.input(|i| {
                 (
                     i.key_pressed(egui::Key::ArrowRight) || i.key_pressed(egui::Key::Space) || i.key_pressed(egui::Key::PageDown),

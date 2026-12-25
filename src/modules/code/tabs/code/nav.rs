@@ -129,6 +129,9 @@ const GIT: [Entry; 3] = [
     entry("code_history", "Earlier versions of this file", ""),
 ];
 
+/// Kiln's search has these from the key list, by its names and with the user's keys.
+const IN_KEY_LIST: [&str; 12] = ["def", "refs", "rename", "fixes", "impl", "peek", "calls", "docs", "symbols", "format", "bp", "runto"];
+
 impl Code {
     pub(super) fn record_jump(&mut self) {
         if self.nav.replaying {
@@ -193,7 +196,7 @@ impl Code {
     }
 
     /// The right-click menu: the few things done all the time, and the places a name leads to. Everything else about
-    /// the text is in the shell's menu (`shell_menus`) and the command palette.
+    /// the text is in the shell's menu (`shell_menus`) and Kiln's search.
     pub(super) fn editor_menu(&mut self, ui: &mut egui::Ui) {
         ui.set_min_width(MENU_W);
         self.entries(ui, &NAMES);
@@ -260,14 +263,14 @@ impl Code {
         }
     }
 
-    /// The menu entries that are not already in the command palette, for it to list.
+    /// The menu entries that neither `Tab::commands` nor the key list (`key_lists::CODE`) has.
     pub(super) fn editor_commands(&self) -> Vec<(String, String)> {
         let rest = [&NAMES[..], EDIT[0], EDIT[1], EDIT[2], EDIT[3], &DEBUG, &GIT].concat();
         let go_to = GO_TO.iter().map(|e| (*e, "Go to: "));
         rest.into_iter()
             .map(|e| (e, ""))
             .chain(go_to)
-            .filter(|(e, _)| !e.id.starts_with("code_") && self.can(e.id))
+            .filter(|(e, _)| !e.id.starts_with("code_") && !IN_KEY_LIST.contains(&e.id) && self.can(e.id))
             .map(|(e, before)| {
                 (e.id.into(), if e.keys.is_empty() { format!("{before}{}", e.label) } else { format!("{before}{} ({})", e.label, e.keys) })
             })

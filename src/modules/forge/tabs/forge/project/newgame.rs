@@ -60,6 +60,11 @@ pub fn use_kiln_icon(project: &Path) -> Option<String> {
     Some("res://kiln_icon.svg".to_string())
 }
 
+/// Whether the game still has the logo it started with, as its project setting `icon` names it.
+pub fn is_kiln_icon(project: &Path, icon: &str) -> bool {
+    std::fs::read_to_string(project.join(icon.trim_start_matches("res://"))).is_ok_and(|picture| picture.lines().eq(KILN_LOGO.lines()))
+}
+
 /// Projects without any icon setting get the Kiln logo (Godot would show its own robot).
 pub fn ensure_default_icon(project: &Path) {
     let file: PathBuf = project.join(crate::project::godot::GAME_FILE);

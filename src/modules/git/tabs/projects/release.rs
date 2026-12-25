@@ -221,36 +221,65 @@ pub fn steam_ids<'a>(app: &'a str, depot: &'a str) -> anyhow::Result<(&'a str, &
     Ok((app, depot))
 }
 
-/// The script that Steam's uploader runs for the build in `dir`.
-pub fn steam_script(dir: &Path, app: &str, depot: &str) -> PathBuf {
-    dir.parent().unwrap_or(dir).join("steam").join(format!("app_build_{app}_{depot}.vdf"))
+/// What one upload to Steam sends: the last build of every preset that has a depot id, with that id. The error says what
+/// is still missing.
+pub fn steam_builds(pc: &net::ProjCfg, presets: &[Preset]) -> anyhow::Result<Vec<(PathBuf, String)>> {
+    let mut builds: Vec<(PathBuf, String)> = vec![];
+    for p in presets {
+        let depot = steam_depot(pc, p).trim();
+        if depot.is_empty() {
+            continue;
+        }
+        steam_ids(&pc.steam_app, depot)?;
+        if builds.iter().any(|b| b.1 == depot) {
+            anyhow::bail!("Two presets have the depot id {depot}. Each needs its own");
+        }
+        let Some(folder) = last_build(pc, p) else { anyhow::bail!("Build {} first. Everything with a depot id goes together", p.name) };
+        builds.push((folder, depot.to_string()));
+    }
+    if builds.is_empty() {
+        steam_ids(&pc.steam_app, "")?;
+    }
+    Ok(builds)
 }
 
-/// Writes the two files that Steam's uploader reads for a build, beside its folder, and gives the one to run. What goes
-/// in them: https://partner.steamgames.com/doc/sdk/uploading. Both have the depot in their name, because the builds of
-/// one game share the folder.
-pub fn steam_files(dir: &Path, app: &str, depot: &str, desc: &str) -> anyhow::Result<PathBuf> {
-    let (app, depot) = steam_ids(app, depot)?;
-    let s = dir.parent().unwrap_or(dir).join("steam");
-    std::fs::create_dir_all(&s)?;
+/// The script that Steam's uploader runs for an upload to these depots, beside the build in `dir`.
+pub fn steam_script<'a>(dir: &Path, app: &str, depots: impl IntoIterator<Item = &'a str>) -> PathBuf {
+    let depots: Vec<&str> = depots.into_iter().collect();
+    dir.parent().unwrap_or(dir).join("steam").join(format!("app_build_{app}_{}.vdf", depots.join("_")))
+}
+
+/// Writes the files that Steam's uploader reads to send these builds (folder and depot id) as one, and gives the one to
+/// run. What goes in them: https://partner.steamgames.com/doc/sdk/uploading. They have the depots in their names, because
+/// the builds of one game share the folder.
+pub fn steam_files(app: &str, builds: &[(PathBuf, String)], desc: &str) -> anyhow::Result<PathBuf> {
+    let (first, _) = builds.first().context("There is no build to send")?;
+    let builds = builds.iter().map(|(dir, depot)| Ok((dir, steam_ids(app, depot)?.1))).collect::<anyhow::Result<Vec<_>>>()?;
+    let app = app.trim();
+    let script = steam_script(first, app, builds.iter().map(|b| b.1));
+    let s = script.parent().context("No folder for the build files")?;
+    std::fs::create_dir_all(s)?;
     let q = |p: &Path| p.to_string_lossy().replace('\\', "/");
+    let mut depots = String::new();
+    for (dir, depot) in &builds {
+        std::fs::write(
+            s.join(format!("depot_build_{depot}.vdf")),
+            format!(
+                "\"DepotBuild\"\n{{\n\t\"DepotID\" \"{depot}\"\n\t\"ContentRoot\" \"{}\"\n\t\"FileMapping\"\n\t{{\n\t\t\"LocalPath\" \"*\"\n\t\t\"DepotPath\" \".\"\n\t\t\"recursive\" \"1\"\n\t}}\n\t\"FileExclusion\" \"{BUILD_MARK}\"\n}}\n",
+                q(dir)
+            ),
+        )?;
+        depots += &format!("\t\t\"{depot}\" \"depot_build_{depot}.vdf\"\n");
+    }
     let desc = desc.replace('"', "'");
     std::fs::write(
-        s.join(format!("depot_build_{depot}.vdf")),
+        &script,
         format!(
-            "\"DepotBuild\"\n{{\n\t\"DepotID\" \"{depot}\"\n\t\"ContentRoot\" \"{}\"\n\t\"FileMapping\"\n\t{{\n\t\t\"LocalPath\" \"*\"\n\t\t\"DepotPath\" \".\"\n\t\t\"recursive\" \"1\"\n\t}}\n\t\"FileExclusion\" \"{BUILD_MARK}\"\n}}\n",
-            q(dir)
-        ),
-    )?;
-    let app_vdf = steam_script(dir, app, depot);
-    std::fs::write(
-        &app_vdf,
-        format!(
-            "\"AppBuild\"\n{{\n\t\"AppID\" \"{app}\"\n\t\"Desc\" \"{desc}\"\n\t\"BuildOutput\" \"{}\"\n\t\"Depots\"\n\t{{\n\t\t\"{depot}\" \"depot_build_{depot}.vdf\"\n\t}}\n}}\n",
+            "\"AppBuild\"\n{{\n\t\"AppID\" \"{app}\"\n\t\"Desc\" \"{desc}\"\n\t\"BuildOutput\" \"{}\"\n\t\"Depots\"\n\t{{\n{depots}\t}}\n}}\n",
             q(&s.join("output"))
         ),
     )?;
-    Ok(app_vdf)
+    Ok(script)
 }
 pub fn steam_push(vdf: &Path, user: &str, log: Log) -> anyhow::Result<()> {
     if user.trim().is_empty() {

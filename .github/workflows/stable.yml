@@ -104,7 +104,7 @@ jobs:
       group: all
 
   # Waits for the owner's approval (the stable environment), and only after every test passed: the owner's
-  # "ship even when tests fail" (2026-12-12) is for betas only until the owner says otherwise.
+  # "ship even when tests fail" (2026-12-12) is for betas only (owner, 2026-12-25).
   publish:
     needs: [prepare, builds, test]
     if: >-

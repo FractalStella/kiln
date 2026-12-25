@@ -99,6 +99,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Time ago, file sizes, number text | `util::time::ago`, `util::text::size_text` (2.16), a file name from a title: `util::text::file_name` for files people read, `slug` for names code refers to | same |
 | Messages to a language server or debugger (Content-Length and JSON) | `util::rpc` | same |
 | `file://` addresses and percent-encoding | `util::uri` | same |
+| A folder with a git history of its own, coming into a project | `ui::histories::Waiting` asks, `project::histories::settle` does it | Home, Forge |
 | Saving a value as JSON | `util::files::save_json`, for a file of the game `project::save_game_json` | same |
 | Pointer, pen, touchpad | `ui::pointer`, `ui::touchpad` | same |
 
@@ -158,6 +159,8 @@ Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with s
 | `util/` | small helpers with no interface: geometry, image formats, text, files |
 
 ## Target tree
+
+Approved by the owner on 2026-12-25, in small steps.
 ```
 src/
   util/        math (lerp, hsv, hex, colour lerp), typed_value expression parser, geom

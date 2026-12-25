@@ -69,7 +69,7 @@ fn steam_script(project: &Path, profile: &Value) -> anyhow::Result<PathBuf> {
     let (app, depot) = super::hub::steam_of(profile)?.context("Fill in the Steam app id first")?;
     let built = history(project).into_iter().find(|b| b["profile"] == profile["name"]);
     let out = built.and_then(|b| b["out"].as_str().map(PathBuf::from)).context("Build this profile first")?;
-    let script = crate::modules::git::tabs::projects::release::steam_script(&out, &app, &depot);
+    let script = crate::modules::git::tabs::projects::release::steam_script(&out, &app, [depot.as_str()]);
     if !script.exists() {
         anyhow::bail!("Build the profile with the Steam app id filled in first (it writes the build files)");
     }

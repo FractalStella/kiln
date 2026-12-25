@@ -1,6 +1,8 @@
 use super::*;
+use crate::project::histories;
 use crate::theme::kit::{self, form_row};
 use crate::ui::dialog::{Answer, Dialog};
+use crate::ui::histories::Waiting;
 use crate::workspace::{self, Ask, Session};
 
 pub const SOURCE_FOLDER: &str = "kiln";
@@ -35,6 +37,8 @@ pub(super) struct ProjectUi {
     pub(super) story_ready: Option<String>,
     /// A stock Godot game picked for import, waiting for the person's yes (its settings file gets renamed).
     pub(super) import_ask: Option<PathBuf>,
+    /// The old git history in the game to import.
+    pub(super) import_history: Option<Waiting>,
     /// Add-ons to ask about (game, addons folder), see `kit_window`.
     pub(super) kit_ask: Vec<(std::path::PathBuf, &'static str)>,
     /// Add-ons answered "Not now" in this run.
@@ -84,15 +88,23 @@ impl Shell {
         }
     }
     fn import_godot(&mut self, picked: &std::path::Path, ctx: &egui::Context) {
+        self.projects_ui.import_history = Waiting::about(picked, None);
         // Plain Godot can no longer open the game once its file is renamed: ask once before.
         if crate::workspace::godot_folder(picked).is_ok_and(|game| !crate::project::godot::is_game(&game)) {
             self.projects_ui.import_ask = Some(picked.to_path_buf());
-            return;
+        } else if self.projects_ui.import_history.is_none() {
+            self.import_now(picked, ctx);
         }
-        self.import_now(picked, ctx);
     }
     fn import_now(&mut self, picked: &std::path::Path, ctx: &egui::Context) {
-        match self.ws.import_godot(picked) {
+        let history = self.projects_ui.import_history.take();
+        let imported = self.ws.import_godot(picked);
+        if let (Ok(game), Some(history)) = (&imported, history)
+            && let Err(e) = histories::settle(game, game, history.choice)
+        {
+            notify(Level::Error, format!("{e:#}"));
+        }
+        match imported {
             Ok(folder) => {
                 self.save_workspace();
                 self.home.overview.welcome = Some(folder.clone());
@@ -496,16 +508,37 @@ impl Shell {
             .unwrap_or_default();
         let answer = Dialog::new(format!("Make {name} a Kiln game?")).main("Make it a Kiln game").show(ctx, |ui, _| {
             ui.label("Its files stay where they are. Afterwards it opens in Forge, not in plain Godot.");
+            if let Some(history) = &mut self.projects_ui.import_history {
+                history.row(ui);
+            }
         });
         if !answer.waiting() {
             self.projects_ui.import_ask = None;
         }
         if answer == Answer::Main {
             self.import_now(&picked, ctx);
+        } else if answer == Answer::Cancel {
+            self.projects_ui.import_history = None;
+        }
+    }
+    /// For a game that is one of Kiln's already, so `import_window` has nothing to ask.
+    fn history_window(&mut self, ctx: &egui::Context) {
+        if self.projects_ui.import_ask.is_some() {
+            return;
+        }
+        let Some(waiting) = &mut self.projects_ui.import_history else { return };
+        match waiting.show(ctx) {
+            Answer::Waiting => {}
+            Answer::Main => {
+                let picked = waiting.picked.clone();
+                self.import_now(&picked, ctx);
+            }
+            _ => self.projects_ui.import_history = None,
         }
     }
     fn export_results(&mut self, ctx: &egui::Context) {
         self.import_window(ctx);
+        self.history_window(ctx);
         self.story_ready_window(ctx);
         self.kit_window(ctx);
         for done in crate::auto_export::finished() {

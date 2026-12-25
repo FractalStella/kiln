@@ -1249,21 +1249,6 @@ impl BuildTab {
                             self.mirror_sym = k;
                         }
                     }
-                    if let Some(id) = self.active_mesh(scene) {
-                        ui.separator();
-                        let mut on = scene.obj(id).is_some_and(|o| o.sym_x);
-                        if crate::forge_ui::toggle(
-                            ui,
-                            &mut on,
-                            "Mirror-X editing",
-                            "Moving a vertex also moves its partner on the other side of X",
-                        ) {
-                            if let Some(o) = scene.obj_mut(id) {
-                                o.sym_x = on;
-                            }
-                            self.commit(scene, "mirror editing");
-                        }
-                    }
                 });
             }
             Tool::LoopCut => {

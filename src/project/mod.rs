@@ -5,6 +5,7 @@ pub mod class_cache;
 pub mod doc;
 pub mod entries;
 pub mod godot;
+pub mod histories;
 pub mod kgame;
 pub mod pack;
 pub mod packages;

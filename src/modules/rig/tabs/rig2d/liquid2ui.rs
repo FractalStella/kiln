@@ -463,20 +463,7 @@ impl Rig2d {
                     sl!(ui, k.tex_strength, 0.0..=1.0, "Texture strength");
                 }
             }
-            let mut bl = self.doc.as_ref().and_then(|d| d.layer(id)).map_or(Blend::Normal, |l| l.blend);
-            let b0 = bl;
-            crate::theme::kit::ComboBox::from_label("layer blend").selected_text(bl.label()).show_ui(ui, |ui| {
-                for b in Blend::ALL {
-                    crate::theme::kit::selectable_value(ui, &mut bl, b, b.label());
-                }
-            });
-            if bl != b0 {
-                if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) {
-                    l.blend = bl;
-                }
-                self.dirty = true;
-                self.commit();
-            }
+            self.blend_row(ui, id);
         });
         {
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width().min(300.0), 110.0), egui::Sense::hover());

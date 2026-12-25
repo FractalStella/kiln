@@ -167,6 +167,9 @@ impl Shell {
             }
             let has_file = !m.ext.is_empty();
             let game_keys = tabs::raw_keys_focused(&ctx) || crate::ui::shortcuts_window::recording(&ctx);
+            if !game_keys {
+                crate::ui::keymap::answer_fullscreen(&ctx);
+            }
             let (kss, ks, kf1) = if game_keys {
                 (false, false, false)
             } else {
