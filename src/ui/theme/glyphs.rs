@@ -1235,7 +1235,10 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
         }
         // The steps of a conversation, with "variable" and "function" above.
         "flag" => {
-            p.add(Shape::line([(-4.0, 7.0), (-4.0, -6.5), (5.5, -6.5), (3.0, -3.0), (5.5, 0.5), (-4.0, 0.5)].map(|q| pt(q.0, q.1)).to_vec(), st));
+            p.add(Shape::line(
+                [(-4.0, 7.0), (-4.0, -6.5), (5.5, -6.5), (3.0, -3.0), (5.5, 0.5), (-4.0, 0.5)].map(|q| pt(q.0, q.1)).to_vec(),
+                st,
+            ));
         }
         "condition" => {
             p.add(Shape::convex_polygon(vec![pt(0.0, -8.0), pt(8.0, 0.0), pt(0.0, 8.0), pt(-8.0, 0.0)], soft, st));

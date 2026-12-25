@@ -112,7 +112,7 @@ impl FontTab {
         let (layouts, threshold, tell) = (self.pages.layouts.clone(), self.threshold, self.teller());
         std::thread::spawn(move || tell(Done::Read(read_pages(&paths, &layouts, threshold))));
     }
-    /// Takes in what the background finished; true when there was something. A stroke that is going on ends first.
+    /// Takes in what the background finished, and says whether there was any. A stroke that is going on ends first.
     pub(super) fn take_done(&mut self) -> bool {
         let mut any = false;
         while !self.drawing_now() {

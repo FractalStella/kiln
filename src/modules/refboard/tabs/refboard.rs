@@ -124,7 +124,7 @@ pub struct RefBoard {
     coming: Vec<coming::Coming>,
     /// Files dropped since the last frame: they are placed together.
     dropped: Vec<std::path::PathBuf>,
-    /// PureRef boards waiting for an answer about their linked pictures, asked one after the other.
+    /// PureRef boards waiting for an answer about their linked pictures, one after the other.
     asking: VecDeque<Box<coming::PurBoard>>,
     asker: Asker,
 }
