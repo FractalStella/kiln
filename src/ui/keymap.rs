@@ -175,6 +175,19 @@ pub fn reserved_for(keys: &KeyboardShortcut) -> Option<&'static str> {
     RESERVED.iter().find(|(m, k, _)| to_text(&KeyboardShortcut::new(*m, *k)) == text).map(|(.., what)| *what)
 }
 
+/// Takes the undo and redo keys, for a tab that answers them with `Tab::undo_step`: `Some(true)` is redo. A text field
+/// that is being written in keeps them.
+pub fn undo_pressed(ctx: &egui::Context) -> Option<bool> {
+    if ctx.text_edit_focused() {
+        return None;
+    }
+    ctx.input_mut(|i| {
+        let mut take = |what: &str| RESERVED.iter().rev().any(|r| r.2 == what && i.consume_key(r.0, r.1));
+        // Redo first: Ctrl+Z also matches while Shift is down.
+        if take("redo") { Some(true) } else { take("undo").then_some(false) }
+    })
+}
+
 /// The first keys Kiln gives `what` ("undo") in every module, as shown ("Ctrl+Z"), so a tip never spells them by hand.
 pub fn reserved_label(what: &str) -> Option<String> {
     RESERVED.iter().find(|r| r.2 == what).map(|(m, k, _)| label(&KeyboardShortcut::new(*m, *k)))

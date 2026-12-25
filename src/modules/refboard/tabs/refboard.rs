@@ -1,6 +1,6 @@
 use crate::ui::canvas2d;
 use crate::ui::files::Asker;
-use crate::ui::history::{Snapshot, Steps};
+use crate::ui::history::{self, Recorder};
 use crate::{
     modules::{Tab, TabCtx, UndoNext},
     theme,
@@ -98,10 +98,9 @@ const STEP_BYTES: usize = 512 << 20;
 
 pub struct RefBoard {
     doc: Doc,
-    /// The board of the last frame, to notice a change, and of the last undo step, to make the next one from.
+    /// The board of the last frame, to notice a change.
     seen: Doc,
-    kept: Doc,
-    steps: Steps<Doc>,
+    undo: Recorder<Doc>,
     rev: u64,
     pictures: Pictures,
     pan: Vec2,
@@ -182,8 +181,7 @@ impl RefBoard {
         RefBoard {
             doc: Doc::default(),
             seen: Doc::default(),
-            kept: Doc::default(),
-            steps: Steps::new(STEPS, STEP_BYTES),
+            undo: Recorder::new(Doc::default(), STEPS, STEP_BYTES),
             rev: 0,
             pictures: Pictures::default(),
             pan: vec2(40.0, 40.0),
@@ -450,19 +448,14 @@ impl RefBoard {
             self.seen = self.doc.clone();
         }
     }
-    /// Makes one undo step of all that changed since the last one.
     fn keep_step(&mut self) {
-        if self.doc == self.kept {
-            return;
-        }
-        let name = step_name(&self.kept, &self.doc).to_string();
-        let before = std::mem::replace(&mut self.kept, self.doc.clone());
-        // The steps share the pictures with the board; one that left it is theirs alone.
-        let left = |i: &&Item| self.doc.items.iter().all(|o| o.id != i.id);
-        let pictures: usize = before.items.iter().filter(left).filter_map(|i| i.file.as_ref()).map(|f| f.bytes().len()).sum();
-        let lines: usize = self.doc.items.iter().filter_map(|i| i.drawing.as_ref()).map(|d| d.points.len() * 8).sum();
-        let size = self.doc.items.len() * std::mem::size_of::<Item>() + lines + pictures / 2;
-        self.steps.record(Snapshot { name, before, after: self.doc.clone(), size });
+        self.undo.keep(&self.doc, |before, now| {
+            // The steps share the pictures with the board; one that left it is theirs alone.
+            let left = |i: &&Item| now.items.iter().all(|o| o.id != i.id);
+            let pictures: usize = before.items.iter().filter(left).filter_map(|i| i.file.as_ref()).map(|f| f.bytes().len()).sum();
+            let lines: usize = now.items.iter().filter_map(|i| i.drawing.as_ref()).map(|d| d.points.len() * 8).sum();
+            (step_name(before, now).to_string(), pictures + 2 * (now.items.len() * std::mem::size_of::<Item>() + lines))
+        });
     }
     /// What is done to the whole board; the view at the right.
     fn bar(&mut self, ui: &mut egui::Ui) {
@@ -508,21 +501,15 @@ impl Tab for RefBoard {
             return false;
         }
         self.keep_step();
-        if redo {
-            self.steps.redo(&mut self.doc)
-        } else {
-            self.steps.undo(&mut self.doc)
-        };
-        self.kept = self.doc.clone();
+        self.undo.step(&mut self.doc, redo);
+        self.undo = Recorder::new(self.doc.clone(), STEPS, STEP_BYTES);
         self.sel = self.sel.filter(|id| self.doc.items.iter().any(|i| i.id == *id));
         self.drag = None;
         self.notice_change();
         true
     }
     fn undo_next(&self, redo: bool) -> UndoNext {
-        let unkept = (self.doc != self.kept).then(|| step_name(&self.kept, &self.doc));
-        let name = if redo { self.steps.redo_name().filter(|_| unkept.is_none()) } else { unkept.or(self.steps.undo_name()) };
-        name.map_or(UndoNext::Nothing, |n| UndoNext::Step(n.to_string()))
+        self.undo.next(&self.doc, redo, |a, b| step_name(a, b).to_string())
     }
     fn on_hide(&mut self, ctx: &egui::Context) {
         set_on_top(ctx, false);
@@ -544,7 +531,7 @@ impl Tab for RefBoard {
         let dropped = std::mem::take(&mut self.dropped);
         self.add_files(dropped, self.pointer);
         self.receive();
-        if let Some(redo) = crate::ui::history::keys(&ctx) {
+        if let Some(redo) = crate::ui::keymap::undo_pressed(&ctx) {
             self.undo_step(redo);
         }
         self.ask_about_links(&ctx);
@@ -555,8 +542,7 @@ impl Tab for RefBoard {
         self.docks_ui(ui);
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| self.board_ui(ui));
         self.notice_change();
-        // One step for a whole drag, and for a text once it is left.
-        if !ctx.input(|i| i.pointer.any_down()) && !ctx.text_edit_focused() {
+        if history::settled(&ctx) {
             self.keep_step();
         }
     }
@@ -593,7 +579,7 @@ impl Tab for RefBoard {
         if unreadable > 0 {
             crate::project::note_damage(crate::util::text::pl(format!("{unreadable} picture(s) on the Ref board cannot be read")));
         }
-        self.kept = self.doc.clone();
+        self.undo = Recorder::new(self.doc.clone(), STEPS, STEP_BYTES);
         self.seen = self.doc.clone();
         self.todo.push("fit");
     }

@@ -1,5 +1,5 @@
 use super::{CELL, chars};
-use ab_glyph::{Font, ScaleFont};
+use crate::gfx::letters::Letters;
 use anyhow::Context as _;
 use serde::{Deserialize, Serialize};
 
@@ -110,34 +110,12 @@ impl Canvas {
         }
     }
 }
-struct Faces(Vec<ab_glyph::FontArc>);
-impl Faces {
-    fn new() -> Option<Faces> {
-        let v = super::fallback::builtin_faces();
-        (!v.is_empty()).then_some(Faces(v))
-    }
-    fn face(&self, c: char) -> Option<&ab_glyph::FontArc> {
-        self.0.iter().find(|f| f.glyph_id(c).0 != 0)
-    }
-    fn has(&self, c: char) -> bool {
-        self.face(c).is_some()
-    }
-    fn text(&self, cv: &mut Canvas, text: &str, mut x: f32, y: f32, size: f32, col: [u8; 3]) -> f32 {
-        for c in text.chars() {
-            let Some(f) = self.face(c) else { continue };
-            let sf = f.as_scaled(ab_glyph::PxScale::from(size));
-            let id = f.glyph_id(c);
-            if let Some(o) = f.outline_glyph(id.with_scale_and_position(size, ab_glyph::point(x, y))) {
-                let b = o.px_bounds();
-                o.draw(|gx, gy, cov| cv.blend(b.min.x as i32 + gx as i32, b.min.y as i32 + gy as i32, col, cov.min(1.0)));
-            }
-            x += sf.h_advance(id);
-        }
-        x
-    }
-    fn width(&self, text: &str, size: f32) -> f32 {
-        text.chars().filter_map(|c| self.face(c).map(|f| f.as_scaled(ab_glyph::PxScale::from(size)).h_advance(f.glyph_id(c)))).sum()
-    }
+/// Writes on the page and gives where the next letter would start. `size` is the height of a line.
+fn write(cv: &mut Canvas, f: &Letters, text: &str, at: (f32, f32), size: f32, ink: [u8; 3]) -> f32 {
+    f.draw(text, at, f.em_for_line(size), |x, y, v| cv.blend(x, y, ink, v))
+}
+fn width(f: &Letters, text: &str, size: f32) -> f32 {
+    f.width(text, f.em_for_line(size))
 }
 
 pub type Guides = [f32; 5];
@@ -152,7 +130,7 @@ pub fn render(
 ) -> Vec<u8> {
     let g = grid(layout.paper, layout.cell);
     let mut cv = Canvas { w: g.w, h: g.h, px: vec![255; (g.w * g.h * 3) as usize] };
-    let faces = Faces::new();
+    let f = &Letters::screen();
     let (wf, hf) = (g.w as f32, g.h as f32);
     for m in mark_centres(wf, hf) {
         cv.rect((m[0] - MARK * 0.5) as i32, (m[1] - MARK * 0.5) as i32, MARK as i32, MARK as i32, [0, 0, 0]);
@@ -166,31 +144,35 @@ pub fn render(
             cv.frame(x, y, 28, 28, 2, [205, 210, 216]);
         }
     }
-    if let Some(f) = &faces {
-        let title = if font_name.trim().is_empty() { "Font template" } else { font_name.trim() };
-        let x = f.text(&mut cv, title, 190.0, 118.0, 46.0, [40, 40, 40]);
-        f.text(&mut cv, &format!("page {} of {}", page + 1, layout.pages.len().max(1)), x + 28.0, 118.0, 30.0, [130, 130, 130]);
-        f.text(&mut cv, "Draw each character in its box with a dark pen, sitting on the darker line. Keep the four corner squares in the scan or photo.", 190.0, 176.0, 27.0, [110, 110, 110]);
-    }
+    let title = if font_name.trim().is_empty() { "Font template" } else { font_name.trim() };
+    let x = write(&mut cv, f, title, (190.0, 118.0), 46.0, [40, 40, 40]);
+    write(&mut cv, f, &format!("page {} of {}", page + 1, layout.pages.len().max(1)), (x + 28.0, 118.0), 30.0, [130, 130, 130]);
+    write(
+        &mut cv,
+        f,
+        "Draw each character in its box with a dark pen, sitting on the darker line. Keep the four corner squares in the scan or photo.",
+        (190.0, 176.0),
+        27.0,
+        [110, 110, 110],
+    );
     let (edge, base, soft) = ([196, 212, 228], [160, 196, 228], [204, 220, 236]);
     let s = g.cell as f32 / CELL as f32;
     for (k, ch) in layout.pages.get(page).map(|p| p.as_slice()).unwrap_or(&[]).iter().enumerate() {
         let (x, y) = g.at(k);
         let (x, y, c) = (x as i32, y as i32, g.cell as i32);
-        if let Some(f) = &faces {
-            let name = labels.get(ch).cloned().unwrap_or_else(|| ch.to_string());
-            let shown = !ch.is_whitespace() && name.chars().all(|c| f.has(c));
-            if shown {
-                f.text(&mut cv, &name, x as f32 + 2.0, y as f32 - 9.0, 30.0, [60, 60, 60]);
-            }
-            let code = chars::code(*ch);
-            f.text(&mut cv, &code, (x + c) as f32 - f.width(&code, 17.0) - 2.0, y as f32 - 10.0, 17.0, [165, 165, 165]);
-            if faint_letters && shown {
-                let size = (guides[3] - guides[1]) * s / 0.72;
-                let size = size.min(c as f32 * 0.9 / f.width(&name, 1.0).max(0.01));
-                let w = f.width(&name, size);
-                f.text(&mut cv, &name, x as f32 + (c as f32 - w) * 0.5, y as f32 + guides[3] * s, size, [226, 231, 237]);
-            }
+        let name = labels.get(ch).cloned().unwrap_or_else(|| ch.to_string());
+        let shown = !ch.is_whitespace() && name.chars().all(|c| f.has(c));
+        if shown {
+            write(&mut cv, f, &name, (x as f32 + 2.0, y as f32 - 9.0), 30.0, [60, 60, 60]);
+        }
+        let code = chars::code(*ch);
+        let right = (x + c) as f32 - width(f, &code, 17.0) - 2.0;
+        write(&mut cv, f, &code, (right, y as f32 - 10.0), 17.0, [165, 165, 165]);
+        if faint_letters && shown {
+            let size = (guides[3] - guides[1]) * s / 0.72;
+            let size = size.min(c as f32 * 0.9 / width(f, &name, 1.0).max(0.01));
+            let w = width(f, &name, size);
+            write(&mut cv, f, &name, (x as f32 + (c as f32 - w) * 0.5, y as f32 + guides[3] * s), size, [226, 231, 237]);
         }
         for (i, gy) in guides.iter().enumerate() {
             let yy = y + (gy * s) as i32;
