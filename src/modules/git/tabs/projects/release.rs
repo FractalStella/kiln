@@ -215,6 +215,11 @@ pub fn package_zip(dir: &Path, out: &Path, log: Log) -> anyhow::Result<PathBuf> 
     Ok(out.to_path_buf())
 }
 
+/// The depot id filled in for a preset, or nothing.
+pub fn steam_depot<'a>(pc: &'a net::ProjCfg, p: &Preset) -> &'a str {
+    pc.steam_depots.get(&slug(&p.name)).map_or("", String::as_str)
+}
+
 /// Steam's numbers for the game and the depot its files go to. They become file names too.
 pub fn steam_ids<'a>(app: &'a str, depot: &'a str) -> anyhow::Result<(&'a str, &'a str)> {
     let (app, depot) = (app.trim(), depot.trim());
@@ -225,7 +230,8 @@ pub fn steam_ids<'a>(app: &'a str, depot: &'a str) -> anyhow::Result<(&'a str, &
 }
 
 /// Writes the two files that Steam's uploader reads for a build, beside its folder, and gives the one to run. What goes
-/// in them: https://partner.steamgames.com/doc/sdk/uploading.
+/// in them: https://partner.steamgames.com/doc/sdk/uploading. Both have the depot in their name, because the builds of
+/// one game share the folder.
 pub fn steam_files(dir: &Path, app: &str, depot: &str, desc: &str) -> anyhow::Result<PathBuf> {
     let (app, depot) = steam_ids(app, depot)?;
     let s = dir.parent().unwrap_or(dir).join("steam");
@@ -239,7 +245,7 @@ pub fn steam_files(dir: &Path, app: &str, depot: &str, desc: &str) -> anyhow::Re
             q(dir)
         ),
     )?;
-    let app_vdf = s.join(format!("app_build_{app}.vdf"));
+    let app_vdf = s.join(format!("app_build_{app}_{depot}.vdf"));
     std::fs::write(
         &app_vdf,
         format!(

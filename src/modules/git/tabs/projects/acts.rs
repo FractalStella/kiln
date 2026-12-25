@@ -178,8 +178,9 @@ impl Projects {
                 }
                 Act::SteamPrep(i) | Act::SteamUp(i) => {
                     let c = self.pcfg(&path);
-                    let Some(dir) = release::last_build(&c, &self.presets[i]) else { continue };
-                    match release::steam_files(&dir, &c.steam_app, &c.steam_depot, &net::version(&path)) {
+                    let pr = &self.presets[i];
+                    let Some(dir) = release::last_build(&c, pr) else { continue };
+                    match release::steam_files(&dir, &c.steam_app, release::steam_depot(&c, pr), &net::version(&path)) {
                         Err(e) => notify(Level::Error, format!("{e:#}")),
                         Ok(vdf) => {
                             if matches!(a, Act::SteamUp(_)) {

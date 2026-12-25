@@ -2578,7 +2578,6 @@ fn empty_hub() -> HubState {
     }
 }
 
-/// Stages a copy of the project for a profile (dropping files of left-out moments, writing kiln/build.json) and exports it with Godot.
 /// The app and the depot of a profile that goes to Steam. Steam gives a game's first depot the number after its app id.
 pub(super) fn steam_of(profile: &Value) -> anyhow::Result<Option<(String, String)>> {
     let field = |key: &str| profile[key].as_str().map(str::trim).filter(|id| !id.is_empty()).map(String::from);
@@ -2588,6 +2587,7 @@ pub(super) fn steam_of(profile: &Value) -> anyhow::Result<Option<(String, String
     Ok(Some((app, depot)))
 }
 
+/// Stages a copy of the project for a profile (dropping files of left-out moments, writing kiln/build.json) and exports it with Godot.
 pub(super) fn fire_profile(project: &Path, profile: &Value, moments: &[Value], log: &(dyn Fn(String) + Sync)) -> anyhow::Result<PathBuf> {
     // Found out now, not after the build.
     steam_of(profile)?;
