@@ -308,16 +308,16 @@ fn dilate(a: &[f32], w: usize, h: usize, r: f32) -> Vec<f32> {
     }
     a.iter().zip(&d).map(|(c, dd)| c.max((r + 0.5 - (dd.min(1e12) as f32).sqrt()).clamp(0.0, 1.0))).collect()
 }
-type Letters = std::rc::Rc<(usize, usize, Vec<f32>, Option<Vec<f32>>)>;
-fn letters(t: &TextDef) -> Letters {
-    thread_local! { static CACHE: std::cell::RefCell<Vec<(Vec<u32>, String, String, Letters)>> = const { std::cell::RefCell::new(Vec::new()) }; }
+type Drawn = std::rc::Rc<(usize, usize, Vec<f32>, Option<Vec<f32>>)>;
+fn letters(t: &TextDef) -> Drawn {
+    thread_local! { static CACHE: std::cell::RefCell<Vec<(Vec<u32>, String, String, Drawn)>> = const { std::cell::RefCell::new(Vec::new()) }; }
     let key: Vec<u32> = [t.size, t.outline, t.italic, t.line, t.wrap].iter().map(|f| f.to_bits()).collect();
     if let Some(hit) = CACHE.with(|c| c.borrow().iter().find(|e| e.0 == key && e.1 == t.text && e.2 == t.font).map(|e| e.3.clone())) {
         return hit;
     }
     let (lw, lh, la) = letter(t);
     let outl = if t.outline > 0.0 { Some(dilate(&la, lw, lh, t.outline)) } else { None };
-    let v: Letters = std::rc::Rc::new((lw, lh, la, outl));
+    let v: Drawn = std::rc::Rc::new((lw, lh, la, outl));
     CACHE.with(|c| {
         let mut c = c.borrow_mut();
         c.insert(0, (key, t.text.clone(), t.font.clone(), v.clone()));
