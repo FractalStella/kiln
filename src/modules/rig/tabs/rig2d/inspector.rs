@@ -153,11 +153,39 @@ impl Rig2d {
         crate::theme::empty_note(ui, "select", "Nothing selected", "Click a layer or bone on the canvas or in the lists.");
     }
 
+    /// How a layer mixes with what is below it.
+    pub(super) fn blend_row(&mut self, ui: &mut egui::Ui, id: Id) {
+        if self.qa.simple {
+            return;
+        }
+        let Some(b0) = self.doc.as_ref().and_then(|d| d.layer(id)).map(|l| l.blend) else { return };
+        let mut b = b0;
+        crate::theme::kit::prop_row(
+            ui,
+            "Blend",
+            "How the layer mixes with what is below it. Shows in the preview, sprite sheets, GIF and video; .glb uses Normal.",
+            |ui| {
+                crate::theme::kit::ComboBox::from_id_salt(("blend", id)).selected_text(b.label()).show_ui(ui, |ui| {
+                    for x in Blend::ALL {
+                        crate::theme::kit::selectable_value(ui, &mut b, x, x.label());
+                    }
+                });
+            },
+        );
+        if b != b0 {
+            if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) {
+                l.blend = b;
+            }
+            bump_rev();
+            self.dirty = true;
+            self.commit();
+        }
+    }
+
     fn header_card(&mut self, ui: &mut egui::Ui, id: Id, kind: SelKind) {
         let Some(d) = &self.doc else { return };
         let name = d.nodes[id].name.clone();
         let own_lock = d.ext.locked.contains(&id);
-        let layer_blend = d.layer(id).map(|l| l.blend);
         let gp0 = d.ext.groups.get(&id).copied().unwrap_or_default();
         let visible = self.own_visible(id);
         let keyed = self.has_vis_keys(id);
@@ -205,28 +233,8 @@ impl Rig2d {
             }
             self.opacity_slider(ui, &[id]);
             // An effect layer and a liquid have it in their own section.
-            if let Some(b0) = layer_blend.filter(|_| !matches!(kind, SelKind::Effect | SelKind::Liquid) && !self.qa.simple) {
-                let mut b = b0;
-                crate::theme::kit::prop_row(
-                    ui,
-                    "Blend",
-                    "How the layer mixes with what is below it. Shows in the preview, sprite sheets, GIF and video; .glb uses Normal.",
-                    |ui| {
-                        crate::theme::kit::ComboBox::from_id_salt(("blend", id)).selected_text(b.label()).show_ui(ui, |ui| {
-                            for x in Blend::ALL {
-                                crate::theme::kit::selectable_value(ui, &mut b, x, x.label());
-                            }
-                        });
-                    },
-                );
-                if b != b0 {
-                    if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) {
-                        l.blend = b;
-                    }
-                    bump_rev();
-                    self.dirty = true;
-                    self.commit();
-                }
+            if !matches!(kind, SelKind::Effect | SelKind::Liquid) {
+                self.blend_row(ui, id);
             }
             if matches!(kind, SelKind::Group | SelKind::Switch) && !self.qa.simple {
                 let mut gp = gp0;

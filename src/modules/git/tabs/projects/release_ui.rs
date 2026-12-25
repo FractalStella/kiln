@@ -94,66 +94,25 @@ impl Projects {
             theme::empty_note(ui, "export", "No export presets yet", say);
         }
         let busy = self.commit.busy();
-        for (i, preset) in self.presets.iter().enumerate() {
-            ui.horizontal_wrapped(|ui| {
+        egui::Grid::new("steam_depots").num_columns(3).show(ui, |ui| {
+            for (i, preset) in self.presets.iter().enumerate() {
                 ui.label(egui::RichText::new(&preset.name).color(theme::TEXT));
-                ui.label(egui::RichText::new(&preset.platform).color(theme::TEXT_MUTED));
-                theme::enabled_group(ui, !busy, commit::BUSY, |ui| {
-                    if theme::quiet_button(ui, "Build", "Build the game with this export preset").clicked() {
-                        self.acts.push(Act::Build(i));
+                let mut depot = release::steam_depot(pc, preset).to_string();
+                ui.horizontal(|ui| {
+                    if field(ui, "Depot id", &mut depot, &app.saturating_add(i as u64 + 1).to_string(), 90.0).changed() {
+                        pc.steam_depots.insert(release::slug(&preset.name), depot.clone());
+                        pc.steam_depot.clear();
                     }
                 });
-                if let Some(built) = release::last_build(pc, preset) {
-                    ui.label(egui::RichText::new(built.to_string_lossy()).color(theme::TEXT_MUTED).size(theme::text::SMALL));
-                }
-            });
-        }
-        if !in_forge && self.presets.is_empty() {
-            ui.vertical_centered(|ui| {
-                if theme::btn(ui, "Open Forge").on_hover_text("Import from Godot is on its first page").clicked() {
-                    crate::modules::request_tab("engine");
-                }
-            });
-        }
-        if in_forge && theme::btn(ui, "Open in Forge").on_hover_text("The export presets are under Export").clicked() {
-            // Not `Act::Open`: that may be the editor chosen for the project.
-            crate::modules::request_open_file(&crate::project::godot::settings_file(&p.path));
-        }
-    }
-
-    fn online_step(&mut self, ui: &mut egui::Ui, pc: &mut net::ProjCfg) {
-        for place in PLACES.into_iter().filter(|p| p.on(pc)).collect::<Vec<_>>() {
-            let (name, tip) = place.words();
-            theme::kit::section_card(ui, name, tip, "export", |ui| {
-                match place {
-                    Place::Itch => self.itch_card(ui, pc),
-                    Place::Steam => self.steam_card(ui, pc),
-                    Place::Zip => self.each_build(ui, pc, None, &[("Make a zip", "Package the last build as a .zip", Act::Zip)]),
-                }
-                if !place.filled(pc) && theme::quiet_button(ui, "Remove", "Take this place off the page").clicked() {
-                    pc.places.retain(|p| p != place.id());
-                }
-            });
-        }
-        let left: Vec<Place> = PLACES.into_iter().filter(|p| !p.on(pc)).collect();
-        if left.is_empty() {
-            return;
-        }
-        let button = theme::btn_icon(ui, "plus", "Add a place");
-        menu::of(&button).show(|ui| {
-            for place in left {
-                let (name, tip) = place.words();
-                if menu::item(ui, "export", name).on_hover_text(tip).clicked() {
-                    pc.places.push(place.id().to_string());
-                    ui.close();
-                }
+                let state = match (depot.trim().is_empty(), release::last_build(pc, preset).is_some()) {
+                    (true, _) => "Not sent",
+                    (_, false) => "Not built yet",
+                    _ => "",
+                };
+                ui.label(egui::RichText::new(state).color(theme::TEXT_MUTED).size(theme::text::SMALL));
+                ui.end_row();
             }
         });
-    }
-
-    /// A row for each export preset with these buttons (name, tip, what it does), off until that one was built and nothing
-    /// is `missing` on the card.
-    fn each_build(&mut self, ui: &mut egui::Ui, pc: &net::ProjCfg, missing: Option<&str>, buttons: &[(&str, &str, fn(usize) -> Act)]) {
         if self.presets.is_empty() {
             ui.label(egui::RichText::new(NOTHING_BUILT).color(theme::TEXT_MUTED));
         }
@@ -226,7 +185,7 @@ impl Projects {
             return;
         }
         let why = match release::steam_builds(pc, &self.presets) {
-            _ if self.job.is_some() => Some(commit::BUSY.to_string()),
+            _ if self.job.is_some() || self.commit.busy() => Some(commit::BUSY.to_string()),
             Err(missing) => Some(missing.to_string()),
             Ok(_) => None,
         };

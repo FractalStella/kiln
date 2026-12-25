@@ -1,7 +1,8 @@
 use super::newgame::TEMPLATES;
 use super::*;
 use crate::project::histories::{self, Choice};
-use crate::ui::histories::{Reply, Waiting};
+use crate::ui::dialog::Answer;
+use crate::ui::histories::Waiting;
 use crate::workspace;
 use eframe::egui::RichText;
 
@@ -457,15 +458,12 @@ impl Engine {
                 return bring_in_and_settle(project, &picked, None);
             }
         }
-        let waiting = history.take()?;
-        match waiting.show(ctx) {
-            Reply::Waiting => {
-                *history = Some(waiting);
-                None
-            }
-            Reply::Cancel => None,
-            Reply::Chosen(choice) => bring_in_and_settle(project, &waiting.picked, Some(choice)),
+        let answer = history.as_mut()?.show(ctx);
+        if answer.waiting() {
+            return None;
         }
+        let asked = history.take().filter(|_| answer == Answer::Main)?;
+        bring_in_and_settle(project, &asked.picked, Some(asked.choice))
     }
 
     /// The game's name as a button: a list of the project's games to switch to, and the ways to add one.

@@ -204,9 +204,12 @@ impl Rig2d {
                 {
                     self.record_binding(id, false);
                 }
-                if crate::theme::btn_any(ui, "Record selected").on_hover_text("The same, for the selected layer or bone only").clicked() {
-                    self.record_binding(id, true);
-                }
+                crate::theme::enabled_group(ui, self.sel != Sel::None, "Select a layer or bone to record just that one", |ui| {
+                    let r = crate::theme::btn_any(ui, "Record selected").on_hover_text("The same, for the selected layer or bone only");
+                    if r.clicked() {
+                        self.record_binding(id, true);
+                    }
+                });
                 if crate::theme::btn(ui, "Cancel posing").on_hover_text("Throw the edits away and restore the neutral pose").clicked() {
                     self.stop_posing(true);
                 }
