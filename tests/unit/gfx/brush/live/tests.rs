@@ -392,3 +392,36 @@ fn smudge_pushes_the_picture_along_the_stroke() {
     assert!(px[0] > px[2], "red pushed 15 px into the blue: {px:?}");
     assert_eq!(c.get(55, 2), [0, 0, 200, 255], "outside the brush nothing moves");
 }
+
+/// A tap leaves a whole stamp with a tapered brush and with a tip that follows the line, once.
+#[test]
+fn a_tap_leaves_one_whole_stamp() {
+    for id in ["kiln-builtin-ink-pen", "kiln-builtin-ribbon-pen", "kiln-builtin-flat-brush"] {
+        let mut b = builtin(id);
+        b.vals.set(key::SIZE, 20.0);
+        let mut c = BenchCanvas { w: 60, h: 60, px: vec![255; 60 * 60 * 4] };
+        let mut s = Stroke::new(&b, (30.0, 30.0), [0, 0, 0], [0, 0, 0], false, false, &Group::new());
+        s.dab(&mut c, (30.0, 30.0), 1.0, None);
+        s.finish(&mut c, None);
+        let dark = c.px.chunks(4).filter(|p| p[0] < 128).count();
+        assert!(dark > 25, "{id}: a tap painted {dark} pixels");
+        let once = c.px.clone();
+        s.finish(&mut c, None);
+        assert!(c.px == once, "{id}: a second finish draws nothing more");
+    }
+}
+
+/// The first stamp of a tip that follows the line faces the way the stroke goes, not always right.
+#[test]
+fn a_flat_tip_starts_in_the_direction_of_the_stroke() {
+    let mut b = builtin("kiln-builtin-ribbon-pen");
+    b.vals.set(key::SIZE, 24.0);
+    b.vals.set(key::STABILIZE, 0.0);
+    let mut c = BenchCanvas { w: 60, h: 90, px: vec![255; 60 * 90 * 4] };
+    let mut s = Stroke::new(&b, (30.0, 20.0), [0, 0, 0], [0, 0, 0], false, false, &Group::new());
+    s.dab(&mut c, (30.0, 20.0), 1.0, None);
+    s.move_to(&mut c, (30.0, 70.0), 1.0, None, false);
+    s.finish(&mut c, None);
+    assert_eq!(c.get(30, 12), [255, 255, 255, 255], "no spur behind a stroke drawn straight down");
+    assert!(c.get(22, 45)[0] < 128, "the ribbon is as wide as the tip");
+}

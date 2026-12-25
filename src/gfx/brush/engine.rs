@@ -317,6 +317,7 @@ pub fn plan_strokes(b: &Brush, w: f32, h: f32, scale: f32, look: &Look, strokes:
             for p in pts.windows(2) {
                 planner.walk(b, look, p[0], p[1], &under, &mut out);
             }
+            planner.tap(b, look, pts[0], &under, &mut out);
             for d in &mut out {
                 d.stroke = (number % 2) as u8;
             }
@@ -365,6 +366,13 @@ pub struct Planner {
     reach: f32,
     /// Where the last stamps went, for the Curve engine's lines.
     trail: Vec<(f32, f32)>,
+    /// Whether the stroke turned out to be a tap (`tap`), which has no ends to taper.
+    tapped: bool,
+}
+
+/// Whether the tip turns with the line it draws.
+fn follows_line(b: &Brush) -> bool {
+    b.dynm(key::ANGLE_DYN).src & DIR != 0
 }
 
 /// The size, in pixels, at which Auto spacing gives the same gap as plain spacing.
@@ -405,7 +413,20 @@ impl Planner {
             space_k: 1.0,
             reach: 1.0,
             trail: vec![],
+            tapped: false,
         }
+    }
+
+    /// Lays the stamp of a tap: call it when the pen lifts. A stroke that never left its first point has no direction
+    /// and no ends, so a tip that follows the line and a tapered brush left nothing, or a speck; it leaves one whole
+    /// stamp instead. Does nothing once the stroke has gone anywhere, or for a brush whose first stamp is already whole.
+    pub fn tap(&mut self, b: &Brush, look: &Look, pt: Pt, under: &Under, out: &mut Vec<Dab>) {
+        let short = (self.idx == 0 && follows_line(b)) || b.num(key::TAPER_START) > 0.0;
+        if self.walked > 0.0 || self.tapped || self.other.is_some() || !short {
+            return;
+        }
+        self.tapped = true;
+        self.stamp(b, look, pt, under, out);
     }
 
     /// Starts a wet brush from the paint a last stroke left on it (a brush that is not cleaned).
@@ -424,6 +445,11 @@ impl Planner {
     /// `under` is the colour already under a point, for brushes that pick up paint.
     pub fn walk(&mut self, b: &Brush, look: &Look, a: Pt, z: Pt, under: &Under, out: &mut Vec<Dab>) {
         let length = (z.x - a.x).hypot(z.y - a.y);
+        // A tip that follows the line has nothing to follow yet: its first stamp waits for the pen to move (or lift,
+        // see `tap`). Laid at once it faced right whatever way the stroke went, a spur on every flat brush's start.
+        if length <= 1e-4 && self.walked <= 0.0 && self.other.is_none() && follows_line(b) {
+            return;
+        }
         if let Some(o) = &mut self.other {
             o.walk(b, look, self.scale, a, z, out);
             self.walked += length;
@@ -577,7 +603,8 @@ impl Planner {
             b.dynm(key::GRAIN_DEPTH_DYN),
         );
         let per_tip = b.on(key::COLOR_PER_TIP);
-        let (ts, te) = (b.num(key::TAPER_START) / 100.0 * 0.45, b.num(key::TAPER_END) / 100.0 * 0.45);
+        let ends = if self.tapped { 0.0 } else { 0.45 / 100.0 };
+        let (ts, te) = (b.num(key::TAPER_START) * ends, b.num(key::TAPER_END) * ends);
         let charge = if b.on(key::MIX_ON) { b.num(key::PAINT_AMOUNT) / 100.0 } else { 1.0 };
         let u = at / total.max(1.0);
         let rnd = rng.f();
