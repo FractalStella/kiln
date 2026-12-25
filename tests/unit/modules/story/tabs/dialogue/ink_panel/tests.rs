@@ -40,3 +40,19 @@ fn undo_brings_discarded_ink_back() {
     story.step_story(true);
     assert!(story.ink_text.is_none());
 }
+
+#[test]
+fn undo_leaves_newer_ink_alone() {
+    let mut story = DialogueTab::new();
+    story.discard_ink("old".into(), vec!["Line 1".into()]);
+    let newer = Some(("newer".to_string(), vec!["Line 2".to_string()]));
+    story.ink_text = newer.clone();
+    story.step_story(false);
+    assert_eq!(story.ink_text, newer);
+    story.step_story(true);
+    assert_eq!(story.ink_text, newer);
+    // The step still has the old text for when there is room.
+    story.drop_ink();
+    story.step_story(false);
+    assert_eq!(story.ink_text.as_ref().map(|t| t.0.as_str()), Some("old"));
+}

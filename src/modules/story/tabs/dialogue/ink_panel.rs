@@ -18,8 +18,8 @@ impl DialogueTab {
             return Ok(true);
         }
         let base = self.ink_base.as_ref().unwrap_or(&self.d);
-        let edited = ink_merge::read_edit(base, source)?;
-        let merged = ink_merge::bring_over(base, &self.d, &edited);
+        let mut edited = ink_merge::read_edit(base, source)?;
+        let merged = ink_merge::bring_over(base, &self.d, &mut edited);
         let whole = merged == edited;
         // What the next edit of this text starts from: only what the text says, or it would seem to take out the rest.
         self.ink_base = Some(edited);
@@ -52,6 +52,11 @@ impl DialogueTab {
     }
 
     pub(super) fn bring_back_ink(&mut self, ink: &undo::TypedInk) {
+        let waits = self.ink_typed.is_some() || self.ink_text.as_ref().is_some_and(|(_, errors)| !errors.is_empty());
+        if waits {
+            notify(Level::Info, "The discarded ink stays away: newer ink is not in the story yet");
+            return;
+        }
         self.drop_ink();
         self.ink_text = Some((ink.words.clone(), ink.errors.clone()));
         self.ink_base = ink.base.clone();

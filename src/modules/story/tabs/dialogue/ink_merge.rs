@@ -59,10 +59,11 @@ pub fn read_edit(base: &Dialogue, source: &str) -> Result<Dialogue, Vec<String>>
 }
 
 /// `now` with what the edit of the text changed: `edited` is what `read_edit` made of `base`. The story may have changed
-/// on the canvas since `base`, and keeps that wherever the text says nothing new.
-pub fn bring_over(base: &Dialogue, now: &Dialogue, edited: &Dialogue) -> Dialogue {
-    let (base, now, mut edited) = (&own_titles(base), &own_titles(now), edited.clone());
-    same_characters(base, now, &mut edited);
+/// on the canvas since `base`, and keeps that wherever the text says nothing new. `edited` gets the ids of the characters
+/// that the canvas has too.
+pub fn bring_over(base: &Dialogue, now: &Dialogue, edited: &mut Dialogue) -> Dialogue {
+    let (base, now) = (&own_titles(base), &own_titles(now));
+    same_characters(base, now, edited);
     let mut out = Dialogue {
         characters: now.characters.clone(),
         graphs: merged(&base.graphs, &now.graphs, &edited.graphs, |g| &g.id, merge_graph),
@@ -119,15 +120,35 @@ fn merged<T: PartialEq + Clone>(base: &[T], now: &[T], edited: &[T], key: fn(&T)
     out
 }
 
-/// The same for the options and the branches of a node, which only their place tells apart.
-fn merged_rows<T: PartialEq + Clone>(base: &[T], now: &[T], edited: &[T], both: fn(&T, &T, &T) -> T) -> Vec<T> {
-    let mut out = vec![];
-    for i in 0..now.len().max(edited.len()) {
-        match (base.get(i), now.get(i), edited.get(i)) {
-            (Some(b), Some(n), Some(e)) => out.push(both(b, n, e)),
-            (Some(b), None, Some(e)) if b != e => out.push(e.clone()),
-            (None, n, e) => out.extend(n.into_iter().chain(e).cloned()),
-            _ => {}
+/// The same for the options and the branches of a node, which have no name of their own: `rows_of` tells which is which.
+/// They stand as the text has them when it brought, took out or moved some, else as they are now.
+fn merged_rows<T: PartialEq + Clone>(base: &[T], now: &[T], edited: &[T], alike: fn(&T, &T) -> bool, both: fn(&T, &T, &T) -> T) -> Vec<T> {
+    let (in_now, in_edited) = (rows_of(base, now, alike), rows_of(base, edited, alike));
+    let row = |b: usize| {
+        let of = |rows: &[Option<usize>]| rows.iter().position(|r| *r == Some(b));
+        match (of(&in_now), of(&in_edited)) {
+            (Some(n), Some(e)) => Some(both(&base[b], &now[n], &edited[e])),
+            (None, Some(e)) if edited[e] != base[b] => Some(edited[e].clone()),
+            _ => None,
+        }
+    };
+    let as_before = in_edited.iter().copied().eq((0..base.len()).map(Some));
+    let (first, then) = if as_before { ((now, &in_now), (edited, &in_edited)) } else { ((edited, &in_edited), (now, &in_now)) };
+    let mut out: Vec<T> = first.0.iter().zip(first.1).filter_map(|(own, b)| b.map_or_else(|| Some(own.clone()), row)).collect();
+    let rest = then.0.iter().zip(then.1).filter(|(_, b)| b.is_none() || !first.1.contains(b));
+    out.extend(rest.filter_map(|(own, b)| b.map_or_else(|| Some(own.clone()), row)));
+    out
+}
+
+/// The row of `base` that each of `rows` was: one that says the same, else one that is `alike`, else the one in its place.
+fn rows_of<T: PartialEq>(base: &[T], rows: &[T], alike: fn(&T, &T) -> bool) -> Vec<Option<usize>> {
+    let mut out: Vec<Option<usize>> = vec![None; rows.len()];
+    let looks: [(fn(&T, &T) -> bool, bool); 5] = [(T::eq, true), (T::eq, false), (alike, true), (alike, false), (|_, _| true, true)];
+    for (fits, in_place) in looks {
+        for (i, row) in rows.iter().enumerate() {
+            if out[i].is_none() {
+                out[i] = (0..base.len()).find(|b| (!in_place || *b == i) && !out.contains(&Some(*b)) && fits(&base[*b], row));
+            }
         }
     }
     out
@@ -176,8 +197,8 @@ fn merge_node(base: &Node, now: &Node, edited: &Node) -> Node {
     }
     node!(
         id ty x y next speaker expression text side tags expr t f variable op value func args graph node seconds parent;
-        options: merged_rows(&base.options, &now.options, &edited.options, merge_option),
-        outs: merged_rows(&base.outs, &now.outs, &edited.outs, merge_out),
+        options: merged_rows(&base.options, &now.options, &edited.options, |a, b| a.text == b.text, merge_option),
+        outs: merged_rows(&base.outs, &now.outs, &edited.outs, |a, b| a.next == b.next, merge_out),
         bends: bends
     )
 }

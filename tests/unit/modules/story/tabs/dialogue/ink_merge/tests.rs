@@ -1,7 +1,7 @@
 use super::*;
 
 fn merge(base: &Dialogue, now: &Dialogue, source: &str) -> Result<Dialogue, Vec<String>> {
-    Ok(bring_over(base, now, &read_edit(base, source)?))
+    Ok(bring_over(base, now, &mut read_edit(base, source)?))
 }
 
 fn sample() -> Dialogue {
@@ -101,13 +101,41 @@ fn the_canvas_and_the_text_can_change_one_conversation() {
     let ink = to_ink(&base, "story", "").replace("no gold", "you are poor");
     let mut wanted = now.clone();
     wanted.graphs[0].node_mut("warn").unwrap().text = "Warning: you are poor.".into();
-    let edited = read_edit(&base, &ink).unwrap();
-    let new = bring_over(&base, &now, &edited);
+    let mut edited = read_edit(&base, &ink).unwrap();
+    let new = bring_over(&base, &now, &mut edited);
     assert_eq!(new, wanted);
     // The text still lacks what the canvas added: its next edit does not take that out.
-    let next = read_edit(&edited, &ink.replace("poor", "broke")).unwrap();
+    let mut next = read_edit(&edited, &ink.replace("poor", "broke")).unwrap();
     wanted.graphs[0].node_mut("warn").unwrap().text = "Warning: you are broke.".into();
-    assert_eq!(bring_over(&edited, &new, &next), wanted);
+    assert_eq!(bring_over(&edited, &new, &mut next), wanted);
+}
+
+#[test]
+fn options_are_told_apart_by_what_they_say() {
+    let rows = |all: &[&str]| all.iter().map(|text| Opt { text: text.to_string(), ..Default::default() }).collect::<Vec<_>>();
+    let merge = |base: &[&str], now: &[&str], edited: &[&str]| {
+        merged_rows(&rows(base), &rows(now), &rows(edited), |a, b| a.text == b.text, merge_option)
+    };
+    assert_eq!(merge(&["A", "B"], &["B"], &["A", "B, edited"]), rows(&["B, edited"]));
+    assert_eq!(merge(&["A", "B"], &["A, edited", "B"], &["New", "A", "B"]), rows(&["New", "A, edited", "B"]));
+    assert_eq!(merge(&["A", "B"], &["A", "B", "Added"], &["B"]), rows(&["B", "Added"]));
+    assert_eq!(merge(&["A", "B"], &["B", "A"], &["A", "B"]), rows(&["B", "A"]));
+}
+
+#[test]
+fn a_character_that_came_on_both_sides_is_one() {
+    let base = talk();
+    let mut now = base.clone();
+    now.characters.push(Character::new("Bob", "#ffffff"));
+    let bob = now.characters[1].id.clone();
+    let ink = to_ink(&base, "story", "").replace("Warning\\: no gold.", "Bob: Hello.");
+    let mut edited = read_edit(&base, &ink).unwrap();
+    let new = bring_over(&base, &now, &mut edited);
+    let mut next = read_edit(&edited, &ink.replace("Bob: Hello.", "Bob: Hello.\nBob: Bye.")).unwrap();
+    let new = bring_over(&edited, &new, &mut next);
+    assert_eq!(new.characters.iter().filter(|c| c.name == "Bob").count(), 1);
+    let said = |text: &str| new.graphs[0].nodes.iter().find(|n| n.text == text).map(|n| n.speaker.clone());
+    assert_eq!((said("Hello."), said("Bye.")), (Some(bob.clone()), Some(bob)));
 }
 
 #[test]
