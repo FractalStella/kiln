@@ -9,7 +9,7 @@ impl Stack {
         let parent = self.list[k].parent;
         (0..k).rev().find(|&j| self.list[j].parent == parent && !self.list[j].clipped)
     }
-    fn look_of(&self, k: usize) -> Look {
+    pub(super) fn look_of(&self, k: usize) -> Look {
         let l = &self.list[k];
         Look { at: k, parent: l.parent, shown: l.shown, opacity: l.opacity, mode: l.mode, tint_on: l.tint_on, clipped: l.clipped }
     }
@@ -133,13 +133,12 @@ impl Stack {
     }
     /// Undo of a merge: its layers come back from "Bring back", or from `limbo` when an undo of Bring back put them
     /// there.
-    pub(super) fn unmerge(&mut self, pos: usize) {
+    pub(super) fn unmerge(&mut self, live: &PixBuf, pos: usize) {
         let Some(m) = self.merges.iter().find(|m| m.pos == pos) else { return };
-        if let Some(uid) = m.low_mask
+        if let Some((uid, mask)) = m.low_mask
             && let Some(l) = self.list.iter_mut().find(|l| l.uid == uid)
         {
-            l.masked = true;
-            l.mask = l.mask_away.take();
+            l.use_mask(mask, live.w, live.h);
         }
         if let Some((uid, fx)) = m.low_fx
             && let Some(l) = self.list.iter_mut().find(|l| l.uid == uid)
@@ -170,13 +169,12 @@ impl Stack {
         self.tidy();
     }
     /// Redo of a merge: the layers go out again.
-    pub(super) fn remerge(&mut self, pos: usize) {
+    pub(super) fn remerge(&mut self, live: &PixBuf, pos: usize) {
         let Some(m) = self.merges.iter().find(|m| m.pos == pos) else { return };
-        if let Some(uid) = m.low_mask
+        if let Some((uid, _)) = m.low_mask
             && let Some(l) = self.list.iter_mut().find(|l| l.uid == uid)
         {
-            l.masked = false;
-            l.mask_away = l.mask.take();
+            l.use_mask(0, live.w, live.h);
         }
         if let Some((uid, _)) = m.low_fx
             && let Some(l) = self.list.iter_mut().find(|l| l.uid == uid)

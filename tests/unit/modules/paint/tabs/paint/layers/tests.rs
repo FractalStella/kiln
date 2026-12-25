@@ -845,6 +845,11 @@ fn auto_select_takes_the_topmost_painted_layer() {
     s.list[1].shown = false;
     assert_eq!(s.painted_at(&b, 1, 1), Some(0), "a hidden layer is passed over");
     assert_eq!(s.painted_at(&b, -1, 1), None);
+    s.list[1].shown = true;
+    s.add_mask(&mut b, None);
+    assert_eq!(s.painted_at(&b, 1, 1), Some(1), "also while its mask is painted on");
+    b.put(1, 1, [0, 0, 0, 255]);
+    assert_eq!(s.painted_at(&b, 1, 1), Some(0), "paint the mask hides does not count");
 }
 #[test]
 fn moving_a_folder_moves_its_layers_in_one_undo_step() {

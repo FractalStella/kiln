@@ -73,3 +73,13 @@ fn a_piece_that_hangs_off_the_canvas_is_carried_from_its_visible_corner() {
     place(&mut buf, &m, m.sx, m.sy);
     assert_eq!(buf.px, before, "put down where it was, the layer is as it was");
 }
+
+#[test]
+fn lifting_a_soft_edge_leaves_the_part_that_is_not_selected() {
+    let buf = layer();
+    let shape = lasso::Shape::from_coverage(Rect::new(1, 1, 2, 1), vec![128, 255], 8, 4);
+    let m = Mv::lift(&buf, Rect::new(1, 1, 2, 1), shape, false);
+    let at = |x: usize| m.base[(8 + x) * 4 + 3];
+    assert_eq!((m.fl.d[3], at(1)), (128, 127), "the piece and what stays share the pixel");
+    assert_eq!(at(2), 0);
+}

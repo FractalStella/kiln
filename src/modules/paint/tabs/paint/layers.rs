@@ -104,17 +104,20 @@ pub struct Layer {
     pub rulers: Option<RulerLayer>,
     pub buf: Option<PixBuf>,
     /// A layer mask (QA-0194): white shows the layer, black hides it, grey in
-    /// between. `masked` is the truth; the mask's pixels are in `mask`, or in the live buffer while it is painted on.
-    pub masked: bool,
+    /// between. The number of the one in use, 0 for none: `masks` holds its pixels, or the live buffer while it is
+    /// painted on. Undo and redo go by the number, so a mask deleted and made again is never taken for the first.
+    pub(super) mask_id: u32,
     /// Off: the mask is kept but hides nothing (Shift+click on its preview).
     pub mask_on: bool,
-    pub mask: Option<PixBuf>,
-    /// A deleted mask, kept so undo can bring it back.
-    mask_away: Option<PixBuf>,
+    /// The mask in use and those taken away, kept while a step can bring them back (`Stack::prune_masks`), by number.
+    masks: Vec<(u32, PixBuf)>,
+    /// The number of the newest mask this layer was given.
+    mask_last: u32,
     /// The saved picture and mask that could not be read when the file opened: saved again as they were while the
     /// layer or mask is not drawn on, so nothing is lost for good.
     unread: Option<Vec<u8>>,
-    mask_unread: Option<Vec<u8>>,
+    /// With the number of the mask it is.
+    mask_unread: Option<(u32, Vec<u8>)>,
     /// Outline, drop shadow and glow (QA-0204), drawn under the layer from its shape; they stay editable.
     pub effects: Effects,
 }
@@ -156,10 +159,10 @@ impl Layer {
             text: None,
             rulers: None,
             buf: None,
-            masked: false,
+            mask_id: 0,
             mask_on: true,
-            mask: None,
-            mask_away: None,
+            masks: vec![],
+            mask_last: 0,
             unread: None,
             mask_unread: None,
             effects: Effects::default(),
@@ -178,7 +181,7 @@ impl Layer {
             && !self.clipped
             && !self.tint_on
             && !self.folder
-            && !self.masked
+            && !self.masked()
             && !self.effects.any()
     }
     /// Nothing a flat picture loses: the default name, no settings, no locks.
@@ -238,8 +241,8 @@ struct Merge {
     pos: usize,
     /// Each layer that went, with its place in the list and its settings.
     gone: Vec<(usize, Meta)>,
-    /// The layer whose mask the step baked in (the lowest layer of a merge, or Apply mask).
-    low_mask: Option<u32>,
+    /// The layer whose mask the step baked in (the lowest layer of a merge, or Apply mask), with the mask's number.
+    low_mask: Option<(u32, u32)>,
     /// The layer whose effects the step baked in, with the effects it had.
     low_fx: Option<(u32, Effects)>,
     /// The layer whose fill or text settings the step dropped (its pixels no longer match them), with what it had.
@@ -328,7 +331,7 @@ impl Stack {
                 Meta::of(from).put(&mut l);
                 l.open = from.open;
                 l.buf = Some(same(self.pixels(k, live)));
-                l.mask = self.mask_px(k, live).map(same);
+                l.masks = self.mask_px(k, live).map(|b| (l.mask_id, same(b))).into_iter().collect();
                 l
             })
             .collect();
@@ -492,15 +495,16 @@ impl Stack {
         }
     }
     /// The topmost shown layer with paint at (x, y), folders and layers in hidden folders skipped: the layer the Move
-    /// tool's Auto-select takes. `live` holds the current layer's pixels.
+    /// tool's Auto-select takes. Paint its mask hides does not count.
     pub fn painted_at(&self, live: &PixBuf, x: i32, y: i32) -> Option<usize> {
         (0..self.list.len()).rev().find(|k| {
             let l = &self.list[*k];
             if l.folder || !l.shown || self.hidden_by_folder(*k) {
                 return false;
             }
-            let px = if *k == self.active { (!self.editing_mask()).then_some(live) } else { l.buf.as_ref() };
-            px.is_some_and(|b| x >= 0 && y >= 0 && x < b.w && y < b.h && b.get(x, y)[3] > 0)
+            let b = self.pixels(*k, live);
+            let on = x >= 0 && y >= 0 && x < b.w && y < b.h;
+            on && b.get(x, y)[3] > 0 && self.mask_seen(*k, live, ((y * b.w + x) * 4) as usize) != Some(0)
         })
     }
     /// Feeds everything `save` would write into `h`, without encoding a picture: the layers' settings and each
@@ -611,7 +615,7 @@ impl Stack {
         let (name, parent) = (l.name.clone(), l.parent);
         settings.put(l);
         (l.name, l.parent, l.reference) = (name, parent, false);
-        (l.masked, l.mask) = (mask.is_some(), mask);
+        l.copy_mask(mask);
     }
     /// Deletes the current layer, or the current folder with everything in it. Something always stays.
     pub fn remove(&mut self, live: &mut PixBuf) {
@@ -663,8 +667,7 @@ impl Stack {
         let kept = self.removed.iter_mut().flatten().flat_map(|(_, ls)| ls.iter_mut());
         for l in self.list.iter_mut().chain(self.limbo.iter_mut()).chain(kept) {
             bufs.extend(l.buf.as_mut());
-            bufs.extend(l.mask.as_mut());
-            bufs.extend(l.mask_away.as_mut());
+            bufs.extend(l.masks.iter_mut().map(|(_, b)| b));
         }
         super::buf::fit_undo(&mut bufs, super::buf::CANVAS_UNDO_BUDGET);
     }
@@ -680,7 +683,10 @@ impl Stack {
     }
     pub fn wrote(&mut self) {
         let uid = self.list[self.active].uid;
-        self.push(if self.mask_edit { Step::Mask(uid) } else { Step::Paint(uid) });
+        self.push(match self.edited_mask() {
+            0 => Step::Paint(uid),
+            mask => Step::Mask(uid, mask),
+        });
     }
     /// Puts layers taken out on the "Bring back" stack (`push` trims it, keeping what undo still needs).
     pub(super) fn keep_removed(&mut self, groups: Vec<(usize, Vec<Layer>)>) {
@@ -704,7 +710,7 @@ impl Stack {
         self.track(true);
         loop {
             let Some((step, at)) = (if back { self.history.pop() } else { self.undone.pop() }) else { return false };
-            let (uid, on_mask) = match step {
+            let (uid, mask) = match step {
                 Step::Layers(c) => {
                     self.step_layers(live, &c, back);
                     self.done(Step::Layers(c), at, back);
@@ -727,8 +733,8 @@ impl Stack {
                     self.done(Step::Aid(c), at, back);
                     return true;
                 }
-                Step::Text(uid, _) | Step::Fill(uid, _) | Step::Paint(uid) | Step::Moved(uid, _) => (uid, false),
-                Step::Mask(uid) => (uid, true),
+                Step::Text(uid, _) | Step::Fill(uid, _) | Step::Paint(uid) => (uid, 0),
+                Step::Mask(uid, mask) | Step::Moved(uid, mask, _) => (uid, mask),
             };
             // A step dropped here leaves the order: `forget_step` keeps the merges after it tied to their steps.
             let Some(here) = self.list.iter().position(|l| l.uid == uid) else {
@@ -736,7 +742,7 @@ impl Stack {
                 continue;
             };
             self.switch(live, here);
-            if on_mask && !self.edit_mask(live, true) {
+            if mask != 0 && (self.list[here].mask_id != mask || !self.edit_mask(live, true)) {
                 self.forget_step(self.history.len());
                 continue;
             }
@@ -761,14 +767,14 @@ impl Stack {
                     self.list[here].text = Some(now);
                 }
                 Step::Fill(_, f) => self.list[here].fill = Some(if back { f.0 } else { f.1 }),
-                Step::Moved(_, c) => self.applied = Some(super::aids::Aid::Selection(if back { c.0.clone() } else { c.1.clone() })),
+                Step::Moved(_, _, c) => self.applied = Some(super::aids::Aid::Selection(if back { c.0.clone() } else { c.1.clone() })),
                 _ => {}
             }
             if back {
                 self.done(step, at, true);
-                self.unmerge(self.history.len());
+                self.unmerge(live, self.history.len());
             } else {
-                self.remerge(self.history.len());
+                self.remerge(live, self.history.len());
                 self.done(step, at, false);
             }
             self.resync();

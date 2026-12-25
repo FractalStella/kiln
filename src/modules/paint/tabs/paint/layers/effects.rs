@@ -1,6 +1,6 @@
 use super::super::buf::{PixBuf, Rect};
 use super::super::fields::{blur, nearest};
-use super::{BlendSpace, Layer, Merge, Stack, mask, mix};
+use super::{BlendSpace, Layer, Look, Merge, Stack, mask, mix, tinted};
 use std::sync::Arc;
 
 /// The largest outline and glow, and the largest shadow blur, in pixels.
@@ -302,7 +302,7 @@ impl Stack {
         (live.w, live.h).hash(&mut h);
         for j in self.block(k) {
             let l = &self.list[j];
-            (l.uid, l.effects, l.masked, l.mask_on, self.mask_px(j, live).map(|b| b.version)).hash(&mut h);
+            (l.uid, l.effects, l.mask_id, l.mask_on, self.mask_px(j, live).map(|b| b.version)).hash(&mut h);
             if j != k {
                 // What a layer inside the folder adds to the folder's picture.
                 (l.shown, l.opacity.to_bits(), l.mode, l.clipped, l.tint_on, l.tint, l.folder, l.isolated, l.parent).hash(&mut h);
@@ -478,8 +478,8 @@ impl Stack {
         (l.effects.outline.on, l.effects.shadow.on, l.effects.glow.on) = (false, false, false);
         Some((l.uid, had))
     }
-    /// Apply effects: the current layer's pixels take its effects as they show,
-    /// and the effects turn off, as one undo step.
+    /// Apply effects: the current layer's pixels take its effects as they show, and the effects turn off, as one undo
+    /// step. Its layer colour goes in with them: left on, it would colour the outline, shadow and glow too.
     pub fn apply_effects(&mut self, live: &mut PixBuf) {
         self.edit_mask(live, false);
         let a = self.active;
@@ -491,10 +491,19 @@ impl Stack {
         let low_set = self.drop_settings(a);
         let mut out = live.px.clone();
         let low_mask = self.bake_mask_into(a, &mut out);
+        let before = self.look_of(a);
+        let look = before.tint_on.then(|| (self.list[a].uid, before, Look { tint_on: false, ..before }));
+        if look.is_some() {
+            let l = &mut self.list[a];
+            for p in out.chunks_exact_mut(4) {
+                p.copy_from_slice(&tinted([p[0], p[1], p[2], p[3]], l.tint));
+            }
+            l.tint_on = false;
+        }
         let low_fx = self.bake_fx_into(a, &mut out, live.w, live.h);
         live.replace_all(live.w, live.h, out);
         self.wrote();
-        self.merges.push(Merge { pos: self.history.len() - 1, gone: vec![], low_mask, low_fx, low_set, look: None });
+        self.merges.push(Merge { pos: self.history.len() - 1, gone: vec![], low_mask, low_fx, low_set, look });
         self.resync();
     }
 }

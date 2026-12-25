@@ -39,9 +39,11 @@ impl Mv {
         if !copy {
             for y in area.y..area.y + area.h {
                 for x in area.x..area.x + area.w {
-                    if shaped.as_ref().is_none_or(|s| s.holds(x, y)) {
+                    // The piece takes only the covered share of a soft edge: the rest stays, as when it is cleared.
+                    let cover = shaped.as_ref().map_or(255, |s| s.cover(x, y));
+                    if cover > 0 {
                         let i = ((y * buf.w + x) * 4) as usize;
-                        base[i..i + 4].fill(0);
+                        base[i..i + 4].copy_from_slice(&lasso::left_behind(buf.get(x, y), cover));
                     }
                 }
             }

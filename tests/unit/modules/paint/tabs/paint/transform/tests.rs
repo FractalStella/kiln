@@ -303,3 +303,28 @@ fn resizing_a_pulled_box_scales_its_corner_pulls_too() {
     assert!(near(x.scale, (2.0, 2.0)), "{:?}", x.scale);
     assert!(near(x.quad[1], (8.0, 4.0)), "{:?}", x.quad[1]);
 }
+
+#[test]
+fn a_handle_pressed_off_its_middle_does_not_jump() {
+    let mut x = xf(20, 10, (50.0, 40.0));
+    let h = held(&x, Grab::Scale(1, 1), (63.0, 47.0));
+    x.drag(&h, (63.0, 47.0), false, false);
+    assert!(near(x.scale, (1.0, 1.0)) && near(x.c, (50.0, 40.0)), "{:?} {:?}", x.scale, x.c);
+    x.drag(&h, (73.0, 47.0), false, false);
+    assert!(near(x.scale, (1.5, 1.0)), "{:?}", x.scale);
+}
+
+#[test]
+fn undo_in_the_middle_of_a_drag_takes_only_that_drag_back() {
+    let mut x = xf(20, 10, (50.0, 40.0));
+    x.hist.settle(x.pose(), false);
+    x.deg = 30.0;
+    x.hist.settle(x.pose(), false);
+    let h = held(&x, Grab::Move, (50.0, 40.0));
+    x.drag(&h, (58.0, 33.0), false, false);
+    x.held = Some(h);
+    assert!(x.step(true));
+    assert!(x.held.is_none() && near(x.c, (50.0, 40.0)) && x.deg == 30.0);
+    assert!(x.step(false));
+    assert!(near(x.c, (58.0, 33.0)), "redo brings the drag back");
+}

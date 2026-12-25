@@ -30,6 +30,13 @@ fn near(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.abs_diff(*b) <= ROUNDING)
 }
 
+impl Layer {
+    /// The saved picture of the mask in use, when it could not be read.
+    fn unread_mask(&self) -> Option<&Vec<u8>> {
+        self.mask_unread.as_ref().filter(|(id, _)| *id == self.mask_id).map(|(_, bytes)| bytes)
+    }
+}
+
 impl Stack {
     /// The layers and masks whose saved picture could not be read, in words.
     pub fn unread(&self) -> Vec<String> {
@@ -38,7 +45,7 @@ impl Stack {
             if l.unread.is_some() {
                 out.push(l.name.clone());
             }
-            if l.mask_unread.is_some() {
+            if l.unread_mask().is_some() {
                 out.push(format!("the mask of {}", l.name));
             }
         }
@@ -74,7 +81,7 @@ impl Stack {
         for k in 0..self.list.len() {
             if let Some(b) = self.mask_px(k, live) {
                 meta["layers"][k]["mask"] = serde_json::json!(self.list.len() + masks.len());
-                let kept = self.list[k].mask_unread.as_ref().filter(|_| !b.drawn_on() && b.px.iter().all(|v| *v == 255));
+                let kept = self.list[k].unread_mask().filter(|_| !b.drawn_on() && b.px.iter().all(|v| *v == 255));
                 masks.push(match kept {
                     Some(bytes) => bytes.clone(),
                     None => png(b).map_err(|e| format!("the mask of {}: {e}", self.list[k].name))?,
@@ -133,11 +140,9 @@ impl Stack {
             if let Some(at) = m["mask"].as_u64() {
                 // Mask pictures follow the layers' own (QA-0194).
                 let mask = read(at as usize);
-                if mask.is_none() {
-                    l.mask_unread = Some(bytes(at as usize));
-                }
-                l.masked = true;
-                l.mask = Some(mask.unwrap_or_else(|| blank(255)));
+                let lost = mask.is_none().then(|| bytes(at as usize));
+                l.give_mask(mask.unwrap_or_else(|| blank(255)));
+                l.mask_unread = lost.map(|b| (l.mask_id, b));
             }
             stack.list.push(l);
         }
@@ -187,8 +192,8 @@ impl Stack {
                         stack.list[k].buf = Some(b);
                     }
                 }
-                if l.mask_unread.is_some() {
-                    stack.list[k].mask = Some(full(&live));
+                if l.unread_mask().is_some() {
+                    stack.list[k].copy_mask(Some(full(&live)));
                 }
             }
             stack.flat(&live)

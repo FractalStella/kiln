@@ -69,6 +69,9 @@ struct Stroke {
     tiles: Vec<(i32, i32, Vec<u8>)>,
     /// Per tile: 0 when not saved yet, otherwise its place in `tiles` plus one (`before` looks tiles up).
     seen: Vec<u32>,
+    /// Per tile a soft selection edge crosses, by its place in `tiles`: the pixels as the guard left them. One that
+    /// still is as it was left holds its share of the paint already (`guard_tiles`).
+    guarded: std::collections::HashMap<usize, Vec<u8>>,
 }
 
 pub struct PixBuf {
@@ -181,7 +184,8 @@ impl PixBuf {
 
     pub fn begin(&mut self) {
         if self.stroke.is_none() {
-            self.stroke = Some(Stroke { tiles: vec![], seen: vec![0; (self.tiles_w() * self.tiles_h()) as usize] });
+            let seen = vec![0; (self.tiles_w() * self.tiles_h()) as usize];
+            self.stroke = Some(Stroke { tiles: vec![], seen, guarded: Default::default() });
         }
     }
     fn read_region(&self, r: Rect) -> Vec<u8> {
@@ -246,6 +250,8 @@ impl PixBuf {
     pub fn keep_inside_guard(&mut self) {
         if let Some(d) = self.unguarded.take() {
             self.guard_tiles(Some(d));
+            // What the guard itself put back needs no second look.
+            self.unguarded = None;
         }
     }
     fn guard_tiles(&mut self, near: Option<Rect>) {
@@ -255,11 +261,11 @@ impl PixBuf {
         // Taken out rather than cloned: a lasso's mask is as big as the canvas.
         let guard = self.guard.take();
         let lock = self.lock_alpha;
-        let Some(s) = self.stroke.take() else {
+        let Some(mut s) = self.stroke.take() else {
             self.guard = guard;
             return;
         };
-        for (tx, ty, old) in &s.tiles {
+        for (n, (tx, ty, old)) in s.tiles.iter().enumerate() {
             let r = self.tile_rect(*tx, *ty);
             if near.is_some_and(|n| r.x >= n.x + n.w || r.y >= n.y + n.h || r.x + r.w <= n.x || r.y + r.h <= n.y) {
                 continue;
@@ -270,24 +276,31 @@ impl PixBuf {
                     let from = (((y - r.y) * r.w + (x - r.x)) * 4) as usize;
                     let to = ((y * self.w + x) * 4) as usize;
                     let cover = guard.as_ref().map_or(255, |g| g.cover(x, y));
-                    if cover < 255 {
-                        let before: [u8; 4] = [self.px[to], self.px[to + 1], self.px[to + 2], self.px[to + 3]];
-                        if cover == 0 {
-                            self.px[to..to + 4].copy_from_slice(&old[from..from + 4]);
-                        } else {
-                            // A soft edge lets through part of the change.
-                            for k in 0..4 {
-                                let (o, n) = (old[from + k] as i32, self.px[to + k] as i32);
-                                self.px[to + k] = (o + (n - o) * cover as i32 / 255) as u8;
-                            }
+                    let was = [old[from], old[from + 1], old[from + 2], old[from + 3]];
+                    let now = [self.px[to], self.px[to + 1], self.px[to + 2], self.px[to + 3]];
+                    if now == was {
+                        continue;
+                    }
+                    let kept = match was[3] {
+                        _ if cover == 0 => was,
+                        _ if !lock => now,
+                        0 => was,
+                        a => [now[0], now[1], now[2], a],
+                    };
+                    let out = if cover == 0 || cover == 255 {
+                        kept
+                    } else {
+                        // A soft edge lets through part of the change, once: the tile comes by again on every pen move.
+                        let guarded = s.guarded.entry(n).or_insert_with(|| old.clone());
+                        if guarded[from..from + 4] == now {
+                            continue;
                         }
-                        changed |= self.px[to..to + 4] != before;
-                    } else if lock && self.px[to + 3] != old[from + 3] {
-                        if old[from + 3] == 0 {
-                            self.px[to..to + 4].copy_from_slice(&old[from..from + 4]);
-                        } else {
-                            self.px[to + 3] = old[from + 3];
-                        }
+                        let part = super::ops::mix_px(was, kept, cover as f32 / 255.0);
+                        guarded[from..from + 4].copy_from_slice(&part);
+                        part
+                    };
+                    if out != now {
+                        self.px[to..to + 4].copy_from_slice(&out);
                         changed = true;
                     }
                 }

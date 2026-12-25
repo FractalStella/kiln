@@ -89,8 +89,7 @@ impl Paint {
             }
             egui::Event::PointerButton { pressed: false, .. } if held => {
                 let x = self.pick.xform.as_mut().unwrap();
-                x.held = None;
-                x.liq_end();
+                x.let_go();
                 true
             }
             _ => false,
@@ -181,7 +180,7 @@ impl Paint {
         num(ui, &mut sh, "H ", " %", "Height of the piece, in percent of its own size");
         num(ui, &mut deg, "Turn ", "°", "Turn, in degrees (drag a round handle outside a corner)");
         if changed {
-            x.scale = (least_scale(sw / 100.0), least_scale(sh / 100.0));
+            x.rescale((sw / 100.0, sh / 100.0), x.scale, x.quad);
             let (w, h) = (x.src.w as f32 * x.scale.0.abs(), x.src.h as f32 * x.scale.1.abs());
             x.c = (left + w / 2.0, top + h / 2.0);
             x.deg = (deg + 180.0).rem_euclid(360.0) - 180.0;

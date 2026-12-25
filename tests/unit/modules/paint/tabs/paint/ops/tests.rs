@@ -200,3 +200,14 @@ fn clear_pixels_match_each_other_whatever_colour_they_hold() {
     let px = [0, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 255];
     assert_eq!(colour_spans(&px, 3, 1, 0, 0, 0.0), vec![(0, 0, 1)]);
 }
+
+#[test]
+fn mixing_pixels_counts_each_colour_by_its_alpha() {
+    let red = [200, 0, 0, 255];
+    assert_eq!(mix_px([0; 4], red, 0.5), [200, 0, 0, 128], "a clear pixel has no black to give");
+    assert_eq!(mix_px(red, [0; 4], 0.5), [200, 0, 0, 128]);
+    assert_eq!(mix_px(red, [0, 0, 200, 255], 0.5), [100, 0, 100, 255]);
+    let faint = [13, 77, 201, 3];
+    assert_eq!(mix_px(faint, faint, 0.37), faint, "the same pixel stays exactly as it is");
+    assert_eq!((mix_px(red, faint, 0.0), mix_px(red, faint, 1.0)), (red, faint));
+}
