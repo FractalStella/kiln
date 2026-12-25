@@ -7,7 +7,11 @@ use crate::modules::git::tabs::projects::{
 };
 use crate::theme::{self, size};
 use eframe::egui::{self, Color32, RichText, vec2};
-use std::path::Path;
+use std::{
+    path::Path,
+    sync::mpsc,
+    time::{Duration, Instant},
+};
 
 /// One line of a diff.
 const LINE_H: f32 = 17.0;
@@ -15,6 +19,59 @@ const LINE_H: f32 = 17.0;
 const MOST_LINES: usize = 20_000;
 /// Longer files are not read for the diff.
 const MOST_BYTES: u64 = 1_500_000;
+/// Reading that takes longer than this says so. Most files take less, and would only flash it.
+const SLOW: Duration = Duration::from_millis(300);
+
+/// The selected file as the work area shows it, read in the background.
+#[derive(Default)]
+pub(super) struct Shown {
+    /// The file that `preview` is of, and when it was selected.
+    of: Option<(String, Instant)>,
+    preview: Option<Preview>,
+    pub reading: Option<mpsc::Receiver<Preview>>,
+    /// The file may have changed since it was read.
+    old: bool,
+}
+
+impl Shown {
+    /// Reads the file again; what is on screen stays until then.
+    pub fn again(&mut self) {
+        self.old = true;
+    }
+
+    pub fn arrived(&mut self, preview: Option<Preview>) {
+        self.reading = None;
+        self.preview = Some(preview.unwrap_or_else(|| Preview::Note("This file could not be shown".into())));
+    }
+
+    fn follow(&mut self, ctx: &egui::Context, project: &Path, file: &FileState, merging: bool) {
+        if self.of.as_ref().is_none_or(|(of, _)| *of != file.path) {
+            *self = Shown { of: Some((file.path.clone(), Instant::now())), old: true, ..Default::default() };
+        }
+        match self.reading.as_ref().map(|rx| rx.try_recv()) {
+            Some(Ok(preview)) => self.arrived(Some(preview)),
+            Some(Err(mpsc::TryRecvError::Disconnected)) => self.arrived(None),
+            Some(Err(mpsc::TryRecvError::Empty)) | None => {}
+        }
+        if self.old && self.reading.is_none() {
+            self.old = false;
+            let (tx, rx) = mpsc::channel();
+            let (ctx, project, file) = (ctx.clone(), project.to_path_buf(), file.clone());
+            std::thread::spawn(move || {
+                let _ = tx.send(look(&ctx, &project, &file, merging));
+                ctx.request_repaint();
+            });
+            self.reading = Some(rx);
+        }
+    }
+
+    /// Whether the file is taking long, with nothing on screen yet.
+    fn slow(&self, ctx: &egui::Context) -> bool {
+        let Some((_, since)) = self.of.as_ref().filter(|_| self.preview.is_none()) else { return false };
+        ctx.request_repaint_after(SLOW);
+        since.elapsed() >= SLOW
+    }
+}
 
 pub(super) enum Preview {
     Picture(egui::TextureHandle, [usize; 2]),
@@ -250,6 +307,9 @@ impl Commit {
                     theme::empty_note(ui, "warning", "git could not read this project", &format!("{why}\n{next}"));
                     return;
                 }
+                if !self.known {
+                    return;
+                }
                 theme::empty_note(ui, "check", "No changes", "Everything is committed. Edit something and it shows up here.");
                 return;
             };
@@ -257,12 +317,10 @@ impl Commit {
                 self.fix_editor(ui, &file.path);
                 return;
             }
-            if self.preview.is_none() {
-                self.preview = Some(look(ui.ctx(), &self.project, &file, self.look.merging));
-            }
+            self.shown.follow(ui.ctx(), &self.project, &file, self.look.merging);
             self.look_head(ui, &file);
             ui.separator();
-            match &self.preview {
+            match &self.shown.preview {
                 Some(Preview::Picture(picture, pixels)) => {
                     let s = picture.size_vec2();
                     // One line under the picture says how large it is.
@@ -292,6 +350,7 @@ impl Commit {
                 Some(Preview::Note(note)) => {
                     ui.label(RichText::new(note).color(theme::TEXT_MUTED));
                 }
+                None if self.shown.slow(ui.ctx()) => drop(ui.label(RichText::new("Loading…").color(theme::TEXT_MUTED))),
                 None => {}
             }
         });
@@ -306,11 +365,11 @@ impl Commit {
             if !self.look.merging && theme::enabled_group(ui, !self.busy(), super::BUSY, discard).inner.clicked() {
                 self.ask = Some(Danger::Discard(file.path.clone()));
             }
-            if matches!(self.preview, Some(Preview::Diff(_))) {
+            if matches!(self.shown.preview, Some(Preview::Diff(_))) {
                 theme::icon_toggle(ui, &mut self.side_by_side, "columns", "Side by side: the old text at the left, the new at the right");
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                if let Some(Preview::Diff(diff)) = &self.preview {
+                if let Some(Preview::Diff(diff)) = &self.shown.preview {
                     ui.label(RichText::new(format!("{} added", diff.added)).color(theme::SUCCESS));
                     ui.label(RichText::new(format!("{} removed", diff.removed)).color(theme::DANGER));
                     if diff.cut {

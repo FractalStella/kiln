@@ -118,3 +118,15 @@ fn a_link_is_never_written_through() {
     assert_eq!(std::fs::read_to_string(d.join("gone.txt")).unwrap(), "two\n");
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn a_task_can_hold_the_project_and_call_what_holds_it_too() {
+    let outer = hold();
+    let inner = hold_if_free();
+    assert!(inner.is_some() && moving());
+    drop(inner);
+    let elsewhere = std::thread::spawn(|| hold_if_free().is_some());
+    assert!(!elsewhere.join().unwrap(), "another thread waits until the task is done");
+    drop(outer);
+    let _again = hold();
+}

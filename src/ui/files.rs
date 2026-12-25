@@ -158,7 +158,8 @@ pub fn res_prefix(dir: &Path) -> String {
         None => "res://".to_string(),
     }
 }
-fn repaint() {
+/// Draws the window again, from any thread.
+pub fn repaint() {
     if let Some(c) = CTX.get() {
         c.request_repaint();
     }

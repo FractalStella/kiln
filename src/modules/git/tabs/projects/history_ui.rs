@@ -31,7 +31,8 @@ impl Projects {
         let (mut undo, mut copy) = (None, None);
         let mut older = false;
         let too_wide = self.open_project().and_then(Project::too_wide);
-        let (on, off) = (too_wide.is_none(), too_wide.as_deref().unwrap_or_default());
+        let off = too_wide.as_deref().or(self.commit.busy().then_some(commit::BUSY));
+        let (on, off) = (off.is_none(), off.unwrap_or_default());
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             let lw = 14.0;

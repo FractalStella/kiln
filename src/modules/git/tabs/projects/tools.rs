@@ -1,10 +1,15 @@
 //! The Git commands dialog: what is needed rarely and has no place in a panel. Every other command stands once, in the
 //! Changes, Branches or History panel.
-use super::{history, net, remote, vcs};
+use super::commit::{BUSY, Commit};
+use super::{core::Project, history, net, remote, vcs};
 use crate::theme;
 use crate::ui::dialog::{self, Answer, Buttons, Dialog};
 use eframe::egui::{self, RichText};
-use std::{path::Path, sync::mpsc, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    sync::mpsc,
+    time::Duration,
+};
 
 /// Wide enough for the page names and the branch in one row.
 const DIALOG_W: f32 = 760.0;
@@ -12,6 +17,8 @@ const DIALOG_W: f32 = 760.0;
 const DIALOG_H: f32 = 420.0;
 /// The commits of the Rewrite history page scroll in this much, so its buttons stay in view.
 const LIST_H: f32 = 240.0;
+/// How many commits that page lists.
+const EDITABLE: usize = 15;
 
 /// Each page with its icon, its name and what it holds: the rows of the module's menu too.
 pub const PAGES: [(Page, &str, &str, &str); 4] = [
@@ -30,25 +37,39 @@ pub enum Page {
     Setup,
 }
 
+/// What the pages say about the project, read in the background.
+#[derive(Default)]
+struct Facts {
+    submodules: Vec<(String, bool)>,
+    /// The branch a pull request goes to when none is typed.
+    main_branch: String,
+    steps: Vec<history::Step>,
+}
+
+impl Facts {
+    fn read(p: &Path) -> Facts {
+        Facts { submodules: history::submodules(p), main_branch: main_branch(p), steps: history::editable(p, EDITABLE) }
+    }
+}
+
 #[derive(Default)]
 pub struct GitTools {
     pub open: bool,
     page: Page,
-    /// Another git task runs, so nothing here may change the project.
-    pub busy: bool,
     /// Something was written to GitHub, so what it lists is read again.
     pub posted: bool,
     /// The project all of this is about: another one starts with empty fields.
-    project: String,
-    /// The project the fields below were read for.
-    loaded_for: String,
-    submodules: Vec<(String, bool)>,
+    project: PathBuf,
+    /// `facts` are still right.
+    read: bool,
+    facts: Facts,
+    facts_rx: Option<mpsc::Receiver<Facts>>,
     /// How the last command ended: what it did, or what went wrong.
     out: Option<Result<String, String>>,
     /// Something changed that the panels show.
     changed: bool,
-    steps: Vec<history::Step>,
-    steps_for: String,
+    /// The last commit when `facts.steps` was read. The list is about the commits up to it.
+    steps_of: Option<String>,
     /// The question before the history is rewritten is open.
     sure: bool,
     /// The question before a LICENSE file is replaced is open.
@@ -58,10 +79,6 @@ pub struct GitTools {
     issue_body: String,
     pr_head: String,
     pr_base: String,
-    /// The branch a pull request goes to when none is typed.
-    main_branch: String,
-    /// Why what changes the whole repository is off: the project is one folder of a larger one.
-    too_wide: Option<String>,
     num: String,
     comment: String,
     verdict: usize,
@@ -107,8 +124,8 @@ impl GitTools {
         self.page = page;
         self.out = None;
         // Read again: the project may have changed while it was closed.
-        self.loaded_for.clear();
-        self.steps_for.clear();
+        self.read = false;
+        self.facts.steps.clear();
     }
     fn run<E: std::fmt::Display>(&mut self, r: Result<String, E>) {
         self.out = Some(r.map_err(|e| format!("{e:#}")));
@@ -131,14 +148,6 @@ impl GitTools {
         self.sent = Some(sent);
     }
 
-    /// Whether the project may be changed now; says why when not.
-    fn free(&mut self) -> bool {
-        if self.busy {
-            self.out = Some(Err("Another git task is still running. Wait for it to finish".into()));
-        }
-        !self.busy
-    }
-
     fn write_license(&mut self, path: &Path) {
         let done = vcs::add_ignore_and_license(path, None, Some(vcs::LICENSES[self.license_pick].0), self.owner.trim());
         self.run(done.map(|_| "Wrote LICENSE".to_string()));
@@ -156,19 +165,16 @@ impl GitTools {
         self.replace_license = answer.waiting();
     }
 
-    fn confirm(&mut self, ctx: &egui::Context, path: &Path) {
+    fn confirm(&mut self, ctx: &egui::Context, form: &mut Commit) {
         if !self.sure {
             return;
         }
         let warning =
             "Dropped and joined commits are changed for good. Only do this to commits you have not pushed.\nThis cannot be undone.";
         let answer = dialog::confirm(ctx, "Rewrite history?", warning, "Rewrite");
-        if answer == Answer::Main && self.free() {
-            let r = history::rewrite(path, &self.steps);
-            if r.is_ok() {
-                self.steps_for.clear();
-            }
-            self.run(r);
+        if answer == Answer::Main {
+            let steps = self.facts.steps.clone();
+            form.run("Rewriting history", move |p| history::rewrite(p, &steps));
         }
         self.sure = answer.waiting();
     }
@@ -183,26 +189,52 @@ impl GitTools {
                 self.out = Some(r.map_err(|e| format!("{e:#}")));
                 self.net_rx = None;
                 // It may have fetched submodules.
-                self.loaded_for.clear();
+                self.read = false;
             } else {
                 ctx.request_repaint_after(Duration::from_millis(200));
             }
         }
     }
 
+    /// Keeps `facts` right. `head` is the last commit: with another one the steps start over.
+    fn follow(&mut self, ctx: &egui::Context, path: &Path, head: Option<&str>) {
+        if let Some(facts) = self.facts_rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            self.facts_rx = None;
+            // What was chosen for the steps stays.
+            let steps = std::mem::take(&mut self.facts.steps);
+            self.facts = facts;
+            if !steps.is_empty() {
+                self.facts.steps = steps;
+            }
+        }
+        if self.steps_of.as_deref() != head {
+            self.steps_of = head.map(String::from);
+            self.facts.steps.clear();
+            self.read = false;
+        }
+        if !self.read {
+            self.read = true;
+            let (tx, rx) = mpsc::channel();
+            let (ctx, path) = (ctx.clone(), path.to_path_buf());
+            std::thread::spawn(move || {
+                let _ = tx.send(Facts::read(&path));
+                ctx.request_repaint();
+            });
+            // An answer that is on its way is older.
+            self.facts_rx = Some(rx);
+        }
+    }
+
     /// Draws the dialog. True when it changed something that the panels show.
-    pub fn show(&mut self, ctx: &egui::Context, path: &Path, branch: &str, slug: Option<&str>, cfg: &mut net::Cfg) -> bool {
-        let key = path.to_string_lossy().into_owned();
-        if self.project != key {
-            *self = GitTools { open: self.open, page: self.page, busy: self.busy, project: key.clone(), ..Default::default() };
+    pub fn show(&mut self, ctx: &egui::Context, p: &Project, slug: Option<&str>, cfg: &mut net::Cfg, form: &mut Commit) -> bool {
+        let (path, branch) = (p.path.as_path(), p.branch.as_str());
+        if self.project != path {
+            *self = GitTools { open: self.open, page: self.page, project: path.to_path_buf(), ..Default::default() };
         }
         self.poll(ctx);
-        if self.loaded_for != key {
-            self.submodules = history::submodules(path);
-            self.main_branch = main_branch(path);
-            self.too_wide = crate::platform::git::larger(path).map(|top| vcs::too_wide(&top));
-            self.loaded_for = key;
-        }
+        self.follow(ctx, path, form.head());
+        let too_wide = p.too_wide();
+        let off = too_wide.as_deref().or(form.busy().then_some(BUSY));
         let dialog = Dialog::new("Git commands").cancel("Close").width(DIALOG_W).height(DIALOG_H);
         let answer = dialog.show(ctx, |ui, buttons| {
             ui.horizontal(|ui| {
@@ -213,14 +245,14 @@ impl GitTools {
                 ui.add(egui::Label::new(RichText::new(format!("on {branch}")).color(theme::TEXT_MUTED)).truncate());
             });
             match self.page {
-                Page::History => self.history_page(ui, path),
-                Page::ByHash => self.hash_page(ui, path),
+                Page::History => self.history_page(ui, off),
+                Page::ByHash => self.hash_page(ui, off, form),
                 Page::GitHub => self.github_page(ui, branch, slug, cfg),
                 Page::Setup => self.setup_page(ui, path, cfg),
             }
             self.say(ui, buttons);
         });
-        self.confirm(ctx, path);
+        self.confirm(ctx, form);
         self.confirm_license(ctx, path);
         if !answer.waiting() {
             self.open = false;
@@ -236,21 +268,20 @@ impl GitTools {
         }
     }
 
-    fn history_page(&mut self, ui: &mut egui::Ui, path: &Path) {
-        let key = path.to_string_lossy().into_owned();
-        if self.steps_for != key {
-            self.steps = history::editable(path, 15);
-            self.steps_for = key;
-        }
+    fn history_page(&mut self, ui: &mut egui::Ui, off: Option<&str>) {
         ui.label(
             RichText::new("Oldest first. Only rewrite commits you have not pushed.")
                 .color(theme::TEXT_SECONDARY)
                 .size(crate::theme::text::BODY),
         );
-        let count = self.steps.len();
+        if self.facts.steps.is_empty() {
+            let say = if self.facts_rx.is_some() { "Loading…" } else { "No commits that can be changed here" };
+            ui.label(RichText::new(say).color(theme::TEXT_MUTED));
+        }
+        let count = self.facts.steps.len();
         let mut moved: Option<(usize, usize)> = None;
         egui::ScrollArea::vertical().id_salt("gt_history").max_height(LIST_H).show(ui, |ui| {
-            for (i, step) in self.steps.iter_mut().enumerate() {
+            for (i, step) in self.facts.steps.iter_mut().enumerate() {
                 ui.horizontal(|ui| {
                     crate::theme::kit::ComboBox::from_id_salt(("gt_step", i)).width(80.0).selected_text(action_name(step.action)).show_ui(
                         ui,
@@ -277,36 +308,37 @@ impl GitTools {
             }
         });
         if let Some((a, b)) = moved {
-            self.steps.swap(a, b);
+            self.facts.steps.swap(a, b);
         }
         ui.horizontal(|ui| {
-            let why = self.too_wide.as_deref();
+            let why = off.or((count == 0).then_some("There is nothing to rewrite"));
             let rewrite = |ui: &mut egui::Ui| theme::btn(ui, "Rewrite history");
             if theme::enabled_group(ui, why.is_none(), why.unwrap_or_default(), rewrite).inner.clicked() {
                 self.sure = true;
             }
             if crate::theme::btn(ui, "Reload list").clicked() {
-                self.steps_for.clear();
+                self.facts.steps.clear();
+                self.read = false;
             }
         });
     }
 
-    fn hash_page(&mut self, ui: &mut egui::Ui, path: &Path) {
+    fn hash_page(&mut self, ui: &mut egui::Ui, off: Option<&str>, form: &mut Commit) {
         let say = "For a commit whose hash you know, also one that no branch has any more. The commits of your branches are in History.";
         ui.label(RichText::new(say).color(theme::TEXT_SECONDARY));
         ui.horizontal(|ui| {
             ui.add(theme::kit::TextEdit::singleline(&mut self.hash).hint_text("Commit hash").desired_width(160.0));
-            let ready = !self.hash.trim().is_empty();
-            let too_wide = self.too_wide.clone();
-            let why = too_wide.as_deref().unwrap_or("Type a commit hash first");
-            theme::enabled_group(ui, ready && too_wide.is_none(), why, |ui| {
+            let hash = self.hash.trim().to_string();
+            let why = off.or(hash.is_empty().then_some("Type a commit hash first"));
+            theme::enabled_group(ui, why.is_none(), why.unwrap_or_default(), |ui| {
                 let tip = "Adds that commit from another branch to this one (git cherry-pick)";
-                if theme::btn_icon(ui, "copy", "Copy it here").on_hover_text(tip).clicked() && self.free() {
-                    self.run(vcs::cherry_pick(path, self.hash.trim()).map(|new| format!("Copied as {new}")));
+                if theme::btn_icon(ui, "copy", "Copy it here").on_hover_text(tip).clicked() {
+                    let hash = hash.clone();
+                    form.run("Copying the commit", move |p| vcs::cherry_pick(p, &hash).map(|new| format!("Copied as {new}")));
                 }
                 let tip = "Makes a new commit that undoes it. History is kept (git revert)";
-                if theme::btn_icon(ui, "undo", "Undo it").on_hover_text(tip).clicked() && self.free() {
-                    self.run(vcs::revert_commit(path, self.hash.trim()).map(|new| format!("Undone in {new}")));
+                if theme::btn_icon(ui, "undo", "Undo it").on_hover_text(tip).clicked() {
+                    form.run("Reverting", move |p| vcs::revert_commit(p, &hash).map(|new| format!("Undone in {new}")));
                 }
             });
         });
@@ -338,10 +370,12 @@ impl GitTools {
             }
             ui.add(crate::theme::kit::TextEdit::singleline(&mut self.pr_head).hint_text(branch).desired_width(100.0));
             ui.label("→");
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.pr_base).hint_text(self.main_branch.as_str()).desired_width(100.0));
+            ui.add(
+                crate::theme::kit::TextEdit::singleline(&mut self.pr_base).hint_text(self.facts.main_branch.as_str()).desired_width(100.0),
+            );
             if theme::enabled_group(ui, !waiting, WAIT, |ui| theme::btn(ui, "Open pull request")).inner.clicked() {
                 let head = if self.pr_head.is_empty() { branch.to_string() } else { self.pr_head.clone() };
-                let base = if self.pr_base.is_empty() { self.main_branch.clone() } else { self.pr_base.clone() };
+                let base = if self.pr_base.is_empty() { self.facts.main_branch.clone() } else { self.pr_base.clone() };
                 let (s, t, b, k) = (slug.clone(), self.issue_title.clone(), self.issue_body.clone(), tok.clone());
                 self.post(ui.ctx(), empty_title, move || remote::create_pr(&k, &s, &t, &b, &head, &base).map(|u| format!("Opened {u}")));
             }
@@ -380,7 +414,7 @@ impl GitTools {
     }
 
     fn setup_page(&mut self, ui: &mut egui::Ui, path: &Path, cfg: &mut net::Cfg) {
-        let modules = self.submodules.clone();
+        let modules = self.facts.submodules.clone();
         if !modules.is_empty() {
             for (name, present) in &modules {
                 let state = if *present { "fetched" } else { "not fetched yet" };

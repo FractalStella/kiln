@@ -59,7 +59,7 @@ impl Projects {
     pub(super) fn headline(&mut self, ui: &mut egui::Ui) {
         let project = self.open_project().cloned();
         let editor = project.as_ref().map(|p| self.pcfg(&p.path).editor).unwrap_or_default();
-        let (in_project, everything, busy) = (self.local.is_some(), self.everything, self.job.is_some());
+        let (in_project, everything, busy) = (self.local.is_some(), self.everything, self.commit.busy());
         if project.is_none() && !in_project {
             return;
         }
@@ -94,7 +94,7 @@ impl Projects {
             |ui| {
                 let Some(p) = project.as_ref().filter(|p| p.is_git) else { return };
                 let mut button = |ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, act: Act, off: Option<&str>| {
-                    let off = off.or(busy.then_some("Another task is still running"));
+                    let off = off.or(busy.then_some(commit::BUSY));
                     let add = |ui: &mut egui::Ui| {
                         if label.is_empty() { theme::icon_btn(ui, icon, tip) } else { theme::btn_icon(ui, icon, label) }
                     };
@@ -138,6 +138,8 @@ impl Projects {
             |ui| {
                 if self.job.is_some() {
                     theme::fact(ui, "job", self.log.first().cloned().unwrap_or_default());
+                } else if let Some(task) = self.commit.doing() {
+                    theme::fact(ui, "job", format!("{task}…"));
                 } else if self.rx.is_some() {
                     theme::fact(ui, "scan", "Scanning…");
                 }
@@ -145,7 +147,9 @@ impl Projects {
                     if !p.branch.is_empty() {
                         theme::fact(ui, "branch", p.branch.clone()).on_hover_text("The branch you are on");
                     }
-                    theme::fact(ui, "changes", changes(self.commit.count()));
+                    if let Some(files) = self.commit.count() {
+                        theme::fact(ui, "changes", changes(files));
+                    }
                 }
             },
             |ui| {

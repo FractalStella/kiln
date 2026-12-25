@@ -7,6 +7,7 @@ use crate::platform::git;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::{
+    cell::Cell,
     collections::BTreeSet,
     path::{Path, PathBuf},
     sync::{Mutex, MutexGuard, TryLockError},
@@ -32,13 +33,48 @@ struct Line {
 }
 
 static MOVING: Mutex<()> = Mutex::new(());
-
-/// Held while a pull or merge runs, so nothing else puts the work back under it.
-pub fn hold() -> MutexGuard<'static, ()> {
-    MOVING.lock().unwrap_or_else(|e| e.into_inner())
+thread_local! {
+    /// How often this thread holds [`MOVING`]: a task holds it from start to end, and calls what holds it by itself.
+    static HOLDS: Cell<usize> = const { Cell::new(0) };
 }
 
-/// Whether a pull or merge runs now, also one that Home started.
+/// See [`hold`].
+pub struct Held {
+    _lock: Option<MutexGuard<'static, ()>>,
+}
+
+impl Held {
+    fn new(lock: Option<MutexGuard<'static, ()>>) -> Held {
+        HOLDS.set(HOLDS.get() + 1);
+        Held { _lock: lock }
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        HOLDS.set(HOLDS.get() - 1);
+    }
+}
+
+/// Held by whatever changes a project, so that nothing else changes it or puts work back under it. Waits for its turn.
+pub fn hold() -> Held {
+    let first = HOLDS.get() == 0;
+    Held::new(first.then(|| MOVING.lock().unwrap_or_else(|e| e.into_inner())))
+}
+
+/// [`hold`], or None while another thread has it.
+pub fn hold_if_free() -> Option<Held> {
+    if HOLDS.get() > 0 {
+        return Some(Held::new(None));
+    }
+    match MOVING.try_lock() {
+        Ok(lock) => Some(Held::new(Some(lock))),
+        Err(TryLockError::Poisoned(e)) => Some(Held::new(Some(e.into_inner()))),
+        Err(TryLockError::WouldBlock) => None,
+    }
+}
+
+/// Whether something changes a project now, also a pull that Home started.
 pub fn moving() -> bool {
     matches!(MOVING.try_lock(), Err(TryLockError::WouldBlock))
 }
@@ -249,9 +285,8 @@ pub fn settle(p: &Path) -> Result<()> {
     Ok(())
 }
 
-/// `settle` when a project is opened. A merge that is still open keeps its shelf.
+/// `settle` when a project is opened, for a thread that holds the project. A merge that is still open keeps its shelf.
 pub fn give_back_left_over(p: &Path) {
-    let Ok(_free) = MOVING.try_lock() else { return };
     if !git::busy(p) {
         give_back(p);
     }

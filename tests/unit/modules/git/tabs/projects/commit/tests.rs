@@ -35,11 +35,13 @@ fn nothing_is_staged_until_asked_and_the_message_keeps_its_description() {
     std::fs::write(d.join("b.txt"), "two").unwrap();
     let mut c = Commit::default();
     c.open(&d);
+    c.wait();
     assert!(c.files.iter().all(|f| f.staged.is_none()) && c.files.len() == 2);
     vcs::stage(&d, "a.txt").unwrap();
     vcs::commit_staged(&d, &full_message(" Add a ", "because\n"), false).unwrap();
     assert_eq!(vcs::amend_message(&d), "Add a\n\nbecause");
     c.open(&d);
+    c.wait();
     assert_eq!(c.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), vec!["b.txt"]);
     assert_eq!(full_message("x", "  "), "x");
     let _ = std::fs::remove_dir_all(d);
@@ -276,6 +278,7 @@ fn changes_page_screenshots() {
     let shoot = |name: &str, dir: &Path, w: f32, h: f32| {
         let mut page = Commit::default();
         page.open(dir);
+        page.wait();
         page.branch = "main".into();
         let (_gpu, rs) = crate::shell::dogfood::headless_rs();
         let ctx = egui::Context::default();
@@ -289,6 +292,7 @@ fn changes_page_screenshots() {
                 egui::Frame::new().fill(theme::FIELD).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
                     page.ui(ui);
                 });
+                page.wait();
             },
         );
     };
@@ -363,6 +367,7 @@ fn commit_stays_on_screen_in_a_small_window() {
     }
     let mut c = Commit::default();
     c.open(&d);
+    c.wait();
     // Wide and narrow layouts, at about the room a 1024 x 700 window leaves.
     for size in [vec2(690.0, 430.0), vec2(560.0, 430.0)] {
         let ctx = egui::Context::default();
@@ -408,7 +413,8 @@ fn a_file_with_conflict_markers_is_never_committed_by_its_tick() {
     let _ = net::pull(&mine);
     let mut c = Commit::default();
     c.open(&mine);
-    assert!(c.commit_now(&crate::team::Team::default()).is_err());
+    c.wait();
+    assert!(!c.done(|c| c.commit_now(&crate::team::Team::default())));
     assert!(vcs::in_merge(&mine) && c.clashes());
     assert_eq!(g(&mine, &["log", "-1", "--format=%s"]), "mine");
     for d in [origin, mine] {
@@ -427,13 +433,14 @@ fn both_names_of_a_renamed_file_go_in_or_stay_out_together() {
         g(&d, &["mv", "a.txt", "b.txt"]);
         std::fs::write(d.join("other.txt"), format!("changed {ticked}")).unwrap();
         c.open(&d);
+        c.wait();
         let renamed = c.files.iter().find(|f| f.path == "b.txt").unwrap();
         assert_eq!((letter(renamed), c.files.len()), ('R', 2));
         if !ticked {
             c.skip.insert("b.txt".into());
         }
         c.summary = "work".into();
-        c.commit_now(&team).unwrap();
+        assert!(c.done(|c| c.commit_now(&team)));
         assert_eq!(names(), if ticked { "b.txt\nother.txt" } else { "a.txt\nother.txt" });
         if !ticked {
             std::fs::rename(d.join("b.txt"), d.join("a.txt")).unwrap();
@@ -449,6 +456,7 @@ fn the_last_commit_can_be_changed_with_the_same_form() {
     std::fs::write(d.join("a.txt"), "two").unwrap();
     let mut c = Commit::default();
     c.open(&d);
+    c.wait();
     c.set_amend(true);
     assert_eq!((c.summary.as_str(), c.body.as_str()), ("First", "Why"));
     // Changing your mind leaves the fields as empty as they were.
@@ -456,7 +464,7 @@ fn the_last_commit_can_be_changed_with_the_same_form() {
     assert_eq!((c.summary.as_str(), c.body.as_str()), ("", ""));
     c.set_amend(true);
     c.summary = "Better".into();
-    c.commit_now(&crate::team::Team::default()).unwrap();
+    assert!(c.done(|c| c.commit_now(&crate::team::Team::default())));
     assert_eq!(g(&d, &["rev-list", "--count", "HEAD"]), "1");
     assert_eq!(g(&d, &["log", "-1", "--format=%s"]), "Better");
     assert!(!c.amend && vcs::file_states(&d).is_empty());
@@ -468,9 +476,10 @@ fn changing_the_last_commit_is_off_once_that_is_another_commit() {
     commit(&d, "one", "First");
     let mut c = Commit::default();
     c.open(&d);
+    c.wait();
     c.set_amend(true);
     commit(&d, "two", "Second");
-    assert!(c.commit_now(&crate::team::Team::default()).is_err());
+    assert!(!c.done(|c| c.commit_now(&crate::team::Team::default())));
     assert!(!c.amend && c.summary.is_empty(), "the message of the other commit goes too");
     assert_eq!(g(&d, &["log", "-1", "--format=%s"]), "Second");
     let _ = std::fs::remove_dir_all(d);
@@ -485,17 +494,21 @@ fn a_clash_can_be_fixed_by_hand_in_the_git_tracker() {
     let _ = net::pull(&mine);
     let mut c = Commit::default();
     c.open(&mine);
+    c.wait();
     assert!(c.files.iter().any(|f| f.path == "a.txt" && f.conflicted));
     let was = vcs::conflict_text(&mine, "a.txt");
     c.drafts.insert("a.txt".into(), Draft { was: was.clone(), text: "both\n".into() });
+    let save = |c: &mut Commit| {
+        let was = was.clone();
+        c.run("Saving", move |p| conflicts::save_fix(p, "a.txt", &was, "both\n"));
+    };
     // Written by another program meanwhile: nothing is lost on either side.
     std::fs::write(mine.join("a.txt"), "from outside\n").unwrap();
-    assert!(c.save_fix("a.txt").is_err());
+    assert!(!c.done(save));
     assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "from outside\n");
     assert_eq!(c.drafts["a.txt"].text, "both\n");
     std::fs::write(mine.join("a.txt"), &was).unwrap();
-    c.save_fix("a.txt").unwrap();
-    c.open(&mine);
+    assert!(c.done(save));
     assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "both\n");
     assert!(c.drafts.is_empty() && !c.files.iter().any(|f| f.conflicted));
     for d in [origin, mine] {

@@ -30,6 +30,8 @@ pub struct Project {
     pub behind: usize,
     pub remote: String,
     pub is_git: bool,
+    /// git was asked about it (`fill_git`).
+    pub read: bool,
     /// The top folder of the larger repository the project is one folder of; None when it has its own.
     pub larger: Option<PathBuf>,
 }
@@ -54,7 +56,7 @@ impl Project {
     }
     pub fn status(&self) -> String {
         if !self.is_git {
-            return "Not tracked".into();
+            return if self.read { "Not tracked" } else { "Loading…" }.into();
         }
         let changed = (self.dirty > 0).then(|| crate::util::text::pl(format!("{} file(s) changed", self.dirty)));
         let said: Vec<String> = changed.into_iter().chain(self.waiting()).collect();
@@ -113,11 +115,16 @@ fn as_project(p: &Path) -> Option<Project> {
     Some(Project { path: p.to_path_buf(), kind, detail, is_git, ..Default::default() })
 }
 
-pub fn in_workspace(p: &Path) -> Project {
-    let mut project = as_project(p).unwrap_or_else(|| {
+/// The project in `p`, whatever it holds, before `fill_git`.
+pub fn found(p: &Path) -> Project {
+    as_project(p).unwrap_or_else(|| {
         let (kind, detail) = detect(p);
         Project { path: p.to_path_buf(), kind, detail, is_git: false, ..Default::default() }
-    });
+    })
+}
+
+pub fn in_workspace(p: &Path) -> Project {
+    let mut project = found(p);
     fill_git(&mut project);
     project
 }
@@ -159,6 +166,7 @@ pub fn fill_git(p: &mut Project) {
     p.behind = 0;
     p.branch.clear();
     p.remote.clear();
+    p.read = true;
     p.larger = git::larger(&p.path);
     p.is_git = p.larger.is_some() || p.path.join(".git").exists();
     if !p.is_git {

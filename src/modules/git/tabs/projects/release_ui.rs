@@ -60,7 +60,6 @@ impl Projects {
         if self.release_read != Some(written) {
             self.release_read = Some(written);
             self.presets = core::godot_presets(&p.path);
-            self.changelog = net::changelog(&p.path);
         }
         let steps = [
             (Step::Build, "1. Build", "Make the files that players run"),
@@ -97,7 +96,7 @@ impl Projects {
             ui.horizontal_wrapped(|ui| {
                 ui.label(egui::RichText::new(&preset.name).color(theme::TEXT));
                 ui.label(egui::RichText::new(&preset.platform).color(theme::TEXT_MUTED));
-                theme::enabled_group(ui, !busy, "Another task is still running", |ui| {
+                theme::enabled_group(ui, !busy, commit::BUSY, |ui| {
                     if theme::quiet_button(ui, "Build", "Build the game with this export preset").clicked() {
                         self.acts.push(Act::Build(i));
                     }
@@ -162,7 +161,7 @@ impl Projects {
             ui.horizontal_wrapped(|ui| {
                 ui.label(egui::RichText::new(&preset.name).color(theme::TEXT));
                 let why = match missing {
-                    _ if busy => Some("Another task is still running"),
+                    _ if busy => Some(commit::BUSY),
                     _ if !built => Some("Build it first"),
                     missing => missing,
                 };
@@ -205,7 +204,7 @@ impl Projects {
     }
 
     fn tell_step(&mut self, ui: &mut egui::Ui, p: &Project) {
-        let (since, changes) = &self.changelog;
+        let (since, changes) = &self.repo.changelog;
         theme::section(ui, &format!("Changes since {}", if since.is_empty() { "the start" } else { since }));
         for line in changes.iter().take(20) {
             ui.label(egui::RichText::new(line).color(theme::TEXT_SECONDARY));
@@ -216,13 +215,13 @@ impl Projects {
         let text = changes.join("\n");
         ui.horizontal_wrapped(|ui| {
             if theme::quiet_button(ui, "Copy changelog", "").clicked() {
-                self.acts.push(Act::Copy(format!("{} {}\n\n{text}", p.name(), net::version(&p.path))));
+                self.acts.push(Act::Copy(format!("{} {}\n\n{text}", p.name(), self.repo.version)));
             }
             if theme::quiet_button(ui, "Copy Patreon post", "A ready post: version, changes, download line").clicked() {
                 self.acts.push(Act::Copy(format!(
                     "{} {} is out!\n\nWhat's new:\n{text}\n\nDownload: (add your link)",
                     p.name(),
-                    net::version(&p.path)
+                    self.repo.version
                 )));
             }
         });

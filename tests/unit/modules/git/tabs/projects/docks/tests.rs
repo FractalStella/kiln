@@ -41,6 +41,7 @@ fn page(name: &str) -> (PathBuf, Projects) {
     page.list = vec![core::in_workspace(&dir)];
     page.sel = Some(dir.clone());
     page.commit.open(&dir);
+    page.commit.wait();
     page.shown = Some(dir.clone());
     page.repo = Repo::read(&dir, COMMITS_SHOWN);
     page.repo_of = Some(dir.clone());
@@ -64,6 +65,7 @@ fn the_commit_form_the_branches_and_the_diff_fit_in_the_smallest_window() {
             page.docks_ui(ui);
             page.work_area(ui);
         });
+        page.commit.wait();
         seen = theme::long_text(&out, 0);
     }
     for text in ["Commit 1 file", "Branches", "The first commit", "1 added", "Publish to GitHub…"] {
@@ -128,6 +130,7 @@ fn sample(name: &str) -> (PathBuf, Projects) {
     std::fs::remove_file(dir.join("lamps.json")).unwrap();
     page.list = vec![core::in_workspace(&dir)];
     page.commit.open(&dir);
+    page.commit.wait();
     page.repo = Repo::read(&dir, COMMITS_SHOWN);
     (dir, page)
 }
@@ -149,6 +152,7 @@ fn shots_git_tracker() {
                 page.status_bar(ui);
                 page.docks_ui(ui);
                 page.work_area(ui);
+                page.commit.wait();
             }
         });
     }
