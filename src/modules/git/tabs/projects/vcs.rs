@@ -470,9 +470,51 @@ pub fn merge(p: &Path, branch: &str) -> Result<Merged> {
     r
 }
 
+/// How many file names a message lists before it only counts the rest.
+const NAMED: usize = 5;
+
+/// Refuses what brings in the changes of `range` (two revisions, as `git diff` takes them) while it would replace a file
+/// that git ignores here. git itself writes over those without a word, and its `--no-overwrite-ignore` does nothing in a
+/// merge of two sides.
+pub fn spare_ignored(p: &Path, range: &str, what: &str) -> Result<()> {
+    let root = std::path::PathBuf::from(git::line(p, &["rev-parse", "--show-toplevel"]).context("Not a git project")?);
+    let incoming = git::run(&root, &["diff", "--name-only", "--no-ext-diff", "--no-renames", "--diff-filter=d", "-z", range, "--"])?;
+    if incoming.is_empty() {
+        return Ok(());
+    }
+    let ignored = git::run(&root, &["ls-files", "-z", "--others", "--ignored", "--exclude-standard"])?;
+    let hit = replaced(&incoming, &ignored);
+    if hit.is_empty() {
+        return Ok(());
+    }
+    let more = if hit.len() > NAMED { format!(" and {} more", hit.len() - NAMED) } else { String::new() };
+    let names = hit[..hit.len().min(NAMED)].join(", ");
+    bail!("The {what} would replace files that git ignores here: {names}{more}. Nothing was changed. Move or delete them, then try again")
+}
+
+/// The files of `there` that writing `incoming` would replace, also where one side has a folder with the other's name.
+/// Both are lists from git, split by NUL.
+fn replaced<'a>(incoming: &str, there: &'a str) -> Vec<&'a str> {
+    fn folders(path: &str) -> impl Iterator<Item = &str> {
+        path.match_indices('/').map(|(at, _)| &path[..at])
+    }
+    let files: std::collections::HashSet<&str> = incoming.split('\0').filter(|f| !f.is_empty()).collect();
+    let parents: std::collections::HashSet<&str> = files.iter().flat_map(|f| folders(f)).collect();
+    // Another repository inside this one is listed as a folder, `name/`.
+    let hit = |f: &str| {
+        let name = f.trim_end_matches('/');
+        files.contains(name) || name == f && parents.contains(name) || folders(name).any(|d| files.contains(d))
+    };
+    there.split('\0').filter(|f| !f.is_empty() && hit(f)).collect()
+}
+
 /// Starts a merge of `their` without committing; Kiln's merge driver and [`combine_all`] settle what they can.
 /// Returns the files still in conflict and Kiln's notes on the ones it combined.
 pub fn start_merge(p: &Path, their: &str, why: &str) -> Result<(Vec<String>, Vec<String>)> {
+    // Without a common commit git refuses the merge, and says so.
+    if git::succeeds(p, &["merge-base", "HEAD", their]) {
+        spare_ignored(p, &format!("HEAD...{their}"), why)?;
+    }
     crate::project::store::before_git(p, false)?;
     let started = git::output(as_me(p)?.args(["merge", "--no-commit", "--no-ff", "-q", their]))?;
     if !started.status.success() && !git::busy(p) {
@@ -489,7 +531,7 @@ fn merge_clean(p: &Path, branch: &str) -> Result<Merged> {
         return Ok(Merged::UpToDate);
     }
     if git::succeeds(p, &["merge-base", "--is-ancestor", "HEAD", &their]) {
-        super::net::forward(p, &their)?;
+        super::net::forward(p, &their, "merge")?;
         return Ok(Merged::FastForward);
     }
     let (left, _) = start_merge(p, &their, "merge")?;
