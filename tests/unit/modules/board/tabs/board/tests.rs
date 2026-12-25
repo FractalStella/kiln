@@ -232,9 +232,13 @@ fn closing_a_tab_keeps_the_board_and_a_valid_one_open() {
     b.run("board");
     b.run("split");
     assert_eq!((b.active, b.split), (2, Some(0)));
-    b.close_tab(2);
+    let close = |b: &mut Board, k: usize| {
+        let next = crate::ui::open_items::close(&mut b.open, &k, Some(&b.active));
+        b.tabs_changed(next);
+    };
+    close(&mut b, 2);
     assert_eq!((b.open.clone(), b.active, b.split), (vec![0, 1], 1, Some(0)));
-    b.close_tab(1);
+    close(&mut b, 1);
     assert_eq!((b.open.clone(), b.active, b.split, b.doc.boards.len()), (vec![0], 0, None, 3));
 }
 #[test]

@@ -49,6 +49,8 @@ pub fn step<K: Clone + PartialEq>(open: &[K], cur: Option<&K>, by: i32) -> Optio
 pub enum Picture {
     Glyph(&'static str),
     Image(egui::TextureHandle),
+    /// The module draws it, into the square it is given.
+    Drawn(Box<dyn Fn(&egui::Painter, egui::Rect)>),
 }
 
 pub struct Item {
@@ -60,19 +62,19 @@ pub struct Item {
 
 enum Ask {
     Show(usize),
+    Twice(usize),
     Close(usize),
     CloseOthers(usize),
-    Rename(usize),
 }
 
-/// The tabs over the work, joined to the bar under them. `thing` is what one is ("canvas"); `rename` gives each a
-/// Rename row. The + at the end is the module's own.
+/// The tabs over the work, joined to the bar under them. `thing` is what one is ("canvas"); `rows` are the rows of a
+/// tab's menu before those that close it. The + at the end is the module's own.
 fn tab_row(
     ui: &mut Ui,
     id: &str,
     thing: &str,
     items: &[(usize, Item, bool)],
-    rename: bool,
+    rows: &mut dyn FnMut(&mut Ui, usize),
     last_stays: bool,
     plus: impl FnOnce(&mut Ui),
 ) -> Option<Ask> {
@@ -96,18 +98,18 @@ fn tab_row(
                             let whole = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
                             p.image(t.id(), at, whole, theme::NO_TINT);
                         }
+                        Picture::Drawn(draw) => draw(p, r),
                     });
                     let resp = if item.tip.is_empty() { out.tab } else { out.tab.on_hover_text(&item.tip) };
                     if out.closed {
                         ask = Some(Ask::Close(*k));
+                    } else if resp.double_clicked() {
+                        ask = Some(Ask::Twice(*k));
                     } else if resp.clicked() {
                         ask = Some(Ask::Show(*k));
                     }
                     menu::right_click(&resp, |ui| {
-                        if rename && menu::item(ui, "rename", "Rename…").clicked() {
-                            ask = Some(Ask::Rename(*k));
-                            ui.close();
-                        }
+                        rows(ui, *k);
                         theme::enabled_group(ui, closes, &only, |ui| {
                             if menu::item(ui, "close", "Close tab").clicked() {
                                 ask = Some(Ask::Close(*k));
@@ -144,16 +146,43 @@ pub struct Out<K> {
     pub show: Option<K>,
     /// Ask for a new name for this one.
     pub rename: Option<K>,
+    /// This one was double-clicked.
+    pub twice: Option<K>,
+}
+
+/// What a module's tabs have that others have not.
+pub struct Own<'a, K> {
+    /// The one that shows beside the current one: its tab looks open too.
+    pub beside: Option<K>,
+    /// The module's rows in the menu of a tab, in place of Rename.
+    pub rows: &'a mut dyn FnMut(&mut Ui, &K),
 }
 
 impl<K: Clone + PartialEq> Strip<'_, K> {
     /// `item` says how one looks, None for one that cannot be shown now.
     pub fn show(self, ui: &mut Ui, item: impl Fn(&K) -> Option<Item>, plus: impl FnOnce(&mut Ui)) -> Out<K> {
-        let items: Vec<(usize, Item, bool)> =
-            self.open.iter().enumerate().filter_map(|(at, k)| Some((at, item(k)?, self.cur.as_ref() == Some(k)))).collect();
-        let mut out = Out { show: None, rename: None };
-        match tab_row(ui, self.id, self.thing, &items, true, true, plus) {
+        let mut rename = None;
+        let mut rows = |ui: &mut Ui, k: &K| {
+            if menu::item(ui, "rename", "Rename…").clicked() {
+                rename = Some(k.clone());
+                ui.close();
+            }
+        };
+        let out = self.show_own(ui, item, Own { beside: None, rows: &mut rows }, plus);
+        Out { rename, ..out }
+    }
+
+    /// `show`, for a module whose tabs have more to them.
+    pub fn show_own(self, ui: &mut Ui, item: impl Fn(&K) -> Option<Item>, own: Own<K>, plus: impl FnOnce(&mut Ui)) -> Out<K> {
+        let shows = |k: &K| self.cur.as_ref() == Some(k) || own.beside.as_ref() == Some(k);
+        let items: Vec<(usize, Item, bool)> = self.open.iter().enumerate().filter_map(|(at, k)| Some((at, item(k)?, shows(k)))).collect();
+        let open = &*self.open;
+        let mut rows = |ui: &mut Ui, at: usize| (own.rows)(ui, &open[at]);
+        let ask = tab_row(ui, self.id, self.thing, &items, &mut rows, true, plus);
+        let mut out = Out { show: None, rename: None, twice: None };
+        match ask {
             Some(Ask::Show(k)) => out.show = Some(self.open[k].clone()),
+            Some(Ask::Twice(k)) => out.twice = Some(self.open[k].clone()),
             Some(Ask::Close(k)) => {
                 let k = self.open[k].clone();
                 out.show = close(self.open, &k, self.cur.as_ref());
@@ -163,7 +192,6 @@ impl<K: Clone + PartialEq> Strip<'_, K> {
                 self.open.retain(|o| *o == k);
                 out.show = Some(k);
             }
-            Some(Ask::Rename(k)) => out.rename = Some(self.open[k].clone()),
             None => {}
         }
         out
@@ -236,7 +264,7 @@ pub fn files(ui: &mut Ui, glyph: &'static str) {
         })
         .collect();
     let mut more = None;
-    let ask = tab_row(ui, "kiln_files", "file", &items, false, false, |ui| {
+    let ask = tab_row(ui, "kiln_files", "file", &items, &mut |_, _| {}, false, |ui| {
         menu::of(&theme::icon_btn(ui, "plus", "New file, or open another one")).show(|ui| {
             if menu::item(ui, "plus", "New file").clicked() {
                 more = Some(FileAsk::New);
@@ -259,10 +287,10 @@ pub fn files(ui: &mut Ui, glyph: &'static str) {
         });
     });
     let ask = match ask {
-        Some(Ask::Show(k)) => Some(FileAsk::Show(k)),
+        Some(Ask::Show(k) | Ask::Twice(k)) => Some(FileAsk::Show(k)),
         Some(Ask::Close(k)) => Some(FileAsk::Close(k)),
         Some(Ask::CloseOthers(k)) => Some(FileAsk::CloseOthers(k)),
-        Some(Ask::Rename(_)) | None => more,
+        None => more,
     };
     if ask.is_some() {
         let k = key(&ctx, "ask");
