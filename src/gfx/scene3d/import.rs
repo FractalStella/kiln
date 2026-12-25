@@ -52,6 +52,10 @@ pub(crate) fn load_uri(uri: &str, base: Option<&Path>) -> Result<Vec<u8>> {
         return crate::util::text::unb64(data).ok_or_else(|| anyhow!("bad base64"));
     }
     let dec = crate::util::uri::decode(uri).ok_or_else(|| anyhow!("bad file name {uri}"))?;
+    // glTF names files beside itself. A full path could be anything on this computer or another one.
+    if Path::new(&dec).components().any(|c| matches!(c, std::path::Component::Prefix(_) | std::path::Component::RootDir)) {
+        return Err(anyhow!("{dec}: not a file beside the model"));
+    }
     let p = base.ok_or_else(|| anyhow!("external file {uri} needs a path"))?.join(dec);
     Ok(std::fs::read(&p).map_err(|e| anyhow!("{}: {e}", p.display()))?)
 }

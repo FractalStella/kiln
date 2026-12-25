@@ -128,7 +128,8 @@ pub fn bare() -> Command {
 /// A git command run in `dir`.
 pub fn command(dir: &Path) -> Command {
     let mut c = bare();
-    c.arg("-C").arg(dir);
+    // Kiln asks about every folder it lists, so a program named in a folder's own settings is never started for it.
+    c.args(["-c", "core.fsmonitor=false"]).arg("-C").arg(dir);
     c
 }
 
@@ -361,8 +362,10 @@ fn code(c: char) -> Option<char> {
 
 /// Reads `git status --porcelain=v2 -z` (stable for scripts): untracked files listed one by one, ignored files left out.
 pub fn status(dir: &Path) -> Result<Status> {
-    let raw = run_bytes(dir, &["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"])?;
-    Ok(parse_status(&String::from_utf8_lossy(&raw)))
+    let mut c = command(dir);
+    // Only reads: the index is not rewritten, which would also start the folder's hooks.
+    c.env("GIT_OPTIONAL_LOCKS", "0").args(["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"]);
+    Ok(parse_status(&String::from_utf8_lossy(&checked(output(&mut c)?)?)))
 }
 
 pub fn parse_status(raw: &str) -> Status {

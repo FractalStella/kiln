@@ -51,6 +51,16 @@ pub fn source_files(dir: &Path, exts: &[&str]) -> Vec<PathBuf> {
     out
 }
 
+/// Reads all of it, but gives up past `most` bytes: a small packed file can unpack to more than the memory holds.
+pub fn read_up_to(from: impl std::io::Read, most: u64) -> std::io::Result<Vec<u8>> {
+    let mut out = vec![];
+    std::io::Read::read_to_end(&mut std::io::Read::take(from, most + 1), &mut out)?;
+    if out.len() as u64 > most {
+        return Err(std::io::Error::new(std::io::ErrorKind::FileTooLarge, "the file unpacks to more than Kiln reads"));
+    }
+    Ok(out)
+}
+
 pub fn save_file(path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> std::io::Result<()> {
     save_with(path, |file| std::io::Write::write_all(file, bytes.as_ref()))
 }

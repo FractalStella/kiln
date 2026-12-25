@@ -82,3 +82,13 @@ fn pins_keep_their_order_and_keys() {
     s.unpin("b");
     assert!(!s.is_pinned("b") && s.is_pinned("a"));
 }
+
+#[test]
+fn a_brush_is_saved_inside_the_library_whatever_its_id_says() {
+    let folder = tempfile::tempdir().unwrap();
+    let library = folder.path().join("library");
+    let b = Brush { uuid: "../../x".into(), ..Brush::default() };
+    let saved = save_in(&library, &b).unwrap();
+    assert_eq!(saved.parent(), Some(library.as_path()));
+    assert!(saved.is_file());
+}

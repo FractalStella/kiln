@@ -2,7 +2,7 @@ use super::settings::{Vals, find};
 use super::tips::{Mask, Pic, resolve};
 use crate::gfx::brush::settings::key;
 use serde::{Deserialize, Serialize};
-use std::io::{Read, Write};
+use std::io::Write;
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
@@ -183,24 +183,22 @@ impl Brush {
     }
     pub fn from_zip(b: &[u8]) -> Option<Brush> {
         let mut z = zip::ZipArchive::new(std::io::Cursor::new(b)).ok()?;
-        let mut j = vec![];
-        z.by_name("brush.json").ok()?.read_to_end(&mut j).ok()?;
-        let mut br: Brush = serde_json::from_slice(&j).ok()?;
+        // One budget for the whole brush.
+        let mut room = 512 << 20;
+        let mut read = |z: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>, name: &str| -> Option<Vec<u8>> {
+            let bytes = crate::util::files::read_up_to(z.by_name(name).ok()?, room).ok()?;
+            room -= bytes.len() as u64;
+            Some(bytes)
+        };
+        let mut br: Brush = serde_json::from_slice(&read(&mut z, "brush.json")?).ok()?;
         for i in 0..3 {
-            if let Ok(mut f) = z.by_name(&format!("pic{i}.png")) {
-                let mut v = vec![];
-                if f.read_to_end(&mut v).is_ok() {
-                    br.pics[i].png = v;
-                }
+            if let Some(png) = read(&mut z, &format!("pic{i}.png")) {
+                br.pics[i].png = png;
             }
             br.pics[i].frames.clear();
             let mut n = 1;
-            while let Ok(mut f) = z.by_name(&format!("pic{i}_{n}.png")) {
-                let mut v = vec![];
-                if f.read_to_end(&mut v).is_err() {
-                    break;
-                }
-                br.pics[i].frames.push(v);
+            while let Some(png) = read(&mut z, &format!("pic{i}_{n}.png")) {
+                br.pics[i].frames.push(png);
                 n += 1;
             }
         }

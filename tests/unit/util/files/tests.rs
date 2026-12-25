@@ -45,3 +45,9 @@ fn a_file_that_cannot_be_read_is_never_written_over() {
     assert!(edit_text(&file, |old| format!("{old}b")).is_err());
     assert_eq!(std::fs::read(&file).unwrap(), [0xff, 0xfe, 0x00]);
 }
+
+#[test]
+fn a_file_that_unpacks_to_too_much_is_refused() {
+    assert_eq!(read_up_to(&b"12345"[..], 5).unwrap(), b"12345");
+    assert!(read_up_to(std::io::repeat(0), 1000).is_err());
+}

@@ -69,3 +69,12 @@ fn a_huge_floor_still_holds_the_player() {
     let floor = Tris::new(vec![[Vec3::new(b, 0.0, b), Vec3::new(b, 0.0, a), Vec3::new(a, 0.0, a)]]);
     assert!(floor.ray(Vec3::new(-10.0, 1.0, 10.0), Vec3::NEG_Y, 5.0).is_some());
 }
+
+#[test]
+fn a_model_reads_only_files_named_from_its_folder() {
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::write(folder.path().join("stone wall.bin"), b"x").unwrap();
+    assert_eq!(load_uri("stone%20wall.bin", Some(folder.path())).unwrap(), b"x");
+    let full = folder.path().join("stone wall.bin");
+    assert!(load_uri(&full.to_string_lossy(), Some(folder.path())).is_err());
+}

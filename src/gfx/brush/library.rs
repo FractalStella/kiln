@@ -41,7 +41,7 @@ pub fn list() -> Vec<(PathBuf, Brush)> {
     v
 }
 
-/// Saves the brush as `<uuid>.kbrush`, replacing an older save of the same brush.
+/// Saves the brush as `<uuid>.kbrush` (letters, digits, `-` and `_` only), replacing an older save of the same brush.
 pub fn save(b: &Brush) -> anyhow::Result<PathBuf> {
     let d = dir().context("no folder for the brush library")?;
     save_in(&d, b)
@@ -49,7 +49,9 @@ pub fn save(b: &Brush) -> anyhow::Result<PathBuf> {
 
 fn save_in(d: &Path, b: &Brush) -> anyhow::Result<PathBuf> {
     std::fs::create_dir_all(d).with_context(|| format!("making {}", d.display()))?;
-    let p = d.join(format!("{}.kbrush", b.uuid));
+    // The id comes from the file, so it may hold anything: never a folder.
+    let id: String = b.uuid.chars().map(|c| if c.is_alphanumeric() || matches!(c, '-' | '_') { c } else { '_' }).collect();
+    let p = d.join(format!("{id}.kbrush"));
     crate::util::files::save_file(&p, b.to_zip()).with_context(|| format!("saving {}", p.display()))?;
     REV.fetch_add(1, Ordering::Relaxed);
     Ok(p)
