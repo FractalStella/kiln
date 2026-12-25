@@ -201,11 +201,15 @@ fn restore(p: &Path, file: &str) -> Result<()> {
 /// Puts a file back to the last commit. A renamed one gets its old name back.
 pub fn discard(p: &Path, file: &str) -> Result<()> {
     rescue(p, Some(file))?;
-    if let Some(from) = standing(p)?.files.into_iter().find(|f| f.path == file).and_then(|f| f.from) {
+    let from = standing(p)?.files.into_iter().find(|f| f.path == file).and_then(|f| f.from);
+    // The new name goes first: where names that differ only in case are one file, the old one comes back after it.
+    restore(p, file)?;
+    match from {
         // A new file that took the old name is another entry, which nobody asked to discard.
-        if p.join(&from).exists() { unstage(p, &from)? } else { restore(p, &from)? }
+        Some(from) if p.join(&from).exists() => unstage(p, &from),
+        Some(from) => restore(p, &from),
+        None => Ok(()),
     }
-    restore(p, file)
 }
 
 pub fn discard_all(p: &Path) -> Result<()> {
