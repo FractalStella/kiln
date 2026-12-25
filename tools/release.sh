@@ -140,14 +140,8 @@ if [ "$engine" = yes ]; then
         platforms="linux windows"
     fi
     PATH="$TC/bin:$PATH" KILN_WINDOWS_ARGS="use_llvm=yes" KILN_TEMPLATES_PLATFORMS="$platforms" tools/build_templates.sh
-    # One download per platform group, so each game fetches only the players it exports to (Android is the biggest
-    # and least used). Forge finds them by these names.
-    (cd dist/templates && v=$(ls -d */ | grep -v '^slim/$' | tr -d /) && [ "$(echo "$v" | wc -l)" = 1 ] \
-        && zip -q -r ../kiln-templates-desktop.zip "$v/version.txt" "$v"/linux_* "$v"/windows_* slim \
-        && if [ "$templates" = all ]; then
-            zip -q -r ../kiln-templates-web.zip "$v/version.txt" "$v"/web_* \
-            && zip -q -r ../kiln-templates-android.zip "$v/version.txt" "$v"/android_*
-        fi)
+    # shellcheck disable=SC2046
+    tools/pack_templates.sh desktop $([ "$templates" = all ] && echo web android)
     echo "== C# pack, Linux and Windows"
     tools/build_csharp.sh
     files+=(dist/kiln-csharp-linux-x86_64.tar.gz dist/kiln-csharp-windows-x86_64.tar.gz)

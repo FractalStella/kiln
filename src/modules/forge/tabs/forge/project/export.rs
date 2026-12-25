@@ -178,6 +178,14 @@ impl Pack {
             Pack::Android => "kiln-templates-android.zip",
         }
     }
+    /// The file with the id of the engine patches the pack was built from (tools/pack_templates.sh).
+    fn stamp(self) -> &'static str {
+        match self {
+            Pack::Desktop => "kiln-patches-desktop.txt",
+            Pack::Web => "kiln-patches-web.txt",
+            Pack::Android => "kiln-patches-android.txt",
+        }
+    }
     pub(super) fn what(self) -> &'static str {
         match self {
             Pack::Desktop => "Linux and Windows",
@@ -195,13 +203,19 @@ impl Pack {
     }
 }
 
+/// Whether the pack is there and built from this Kiln's engine patches. A game exported with older templates misses what
+/// the engine gained since (Ink, Ember) and stops at the first script that uses it.
 pub(super) fn has_pack(version: &str, pack: Pack) -> bool {
+    templates_dir(version).is_some_and(|dir| pack_in(&dir, pack, env!("KILN_ENGINE_PATCHES")))
+}
+fn pack_in(dir: &Path, pack: Pack, patches: &str) -> bool {
     let files: &[&str] = match pack {
         Pack::Desktop => &["linux_release.x86_64", "windows_release_x86_64.exe"],
         Pack::Web => &["web_release.zip", "web_nothreads_release.zip"],
         Pack::Android => &["android_release.apk"],
     };
-    templates_dir(version).is_some_and(|d| files.iter().any(|f| d.join(f).exists()))
+    files.iter().any(|f| dir.join(f).exists())
+        && !crate::platform::engine::stamp_differs(patches, &std::fs::read_to_string(dir.join(pack.stamp())).unwrap_or_default())
 }
 
 pub(super) fn unpack_kiln_templates(zip: &Path, dest: &Path) -> anyhow::Result<usize> {
@@ -288,7 +302,7 @@ pub(super) fn install_pack(pack: Pack, log: &(dyn Fn(String) + Sync), progress: 
     }
     link_tree(&got, &want)?;
     if !has_pack(&v, pack) {
-        return Err(anyhow::anyhow!("The templates were downloaded but could not be put in place"));
+        return Err(anyhow::anyhow!("The newest {} templates ({release}) were made for another Kiln version. Update Kiln", pack.what()));
     }
     Ok(format!("Installed the {} templates for {v}", pack.what()))
 }

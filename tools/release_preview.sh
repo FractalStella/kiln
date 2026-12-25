@@ -13,7 +13,8 @@
 #   3. Builds with KILN_VERSION set, so Cargo.toml is not changed: Linux, Windows (not with --linux-only), Blender scripts.
 #      Both engines too when godot/patches changed since the previous test build (or there is none; --engine forces it,
 #      --no-engine skips it): a test build's Kiln takes its engine from the test builds first (update::own_preview_asset).
-#      Export templates and the C# pack are not rebuilt: test builds use the ones of the latest stable release.
+#      Export templates and the C# pack are not rebuilt here (the beta workflow builds the templates): with new engine
+#      patches, testers cannot export until a build carries templates with the same patches.
 #   4. Lists the files and asks "Upload?". y: tools/preview_deploy.sh uploads them into downloads/preview/<version>/,
 #      downloads each back from the site to check its SHA256, then replaces channels.json (the list Kiln and the site
 #      read) and removes test builds beyond the newest 8; then it tags vX.Y.Z-alpha.N locally.

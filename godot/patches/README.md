@@ -1,6 +1,6 @@
 # Godot patches
 
-Kiln's engine is Godot built as an editor binary with these changes. `tools/build_engine.sh` copies `kiln/` into `platform/<linuxbsd|windows>/kiln/` and applies the patches in this order: the platform patch, then `scene_tree rd object editor_guard lightmap perf project`.
+Kiln's engine is Godot built as an editor binary with these changes. `tools/build_engine.sh` copies `kiln/` into `platform/<linuxbsd|windows>/kiln/` and applies the patches in this order: the platform patch, then `scene_tree rd object editor_guard lightmap perf project ember`.
 
 Kiln only runs an engine built from the same patches: tools/build_engine.sh writes bin/kiln-patches.txt, an id of every file here except this README, and `platform::engine` compares it with the id Kiln was built with.
 
@@ -42,6 +42,7 @@ Copied to `modules/kiln/` by tools/engine_module.sh (tools/build_engine.sh and t
 | `editor_guard.patch` | Guards 7 places that call editor singletons (`EditorNode`, `EditorSettings`, `EditorUndoRedoManager`). | Kiln turns the editor flag on without loading the editor; those calls would crash. After a Godot update, search for new ones. |
 | `lightmap.patch` | After a bake, builds the lightmap texture directly and saves it as `.atlas.res`. | Godot normally imports the baked pictures through the editor's import system, which Kiln's engine does not have. |
 | `project.patch` | The project settings file is `game.kgame` instead of `project.godot` (load, save, the upward search, a path given on the command line, nested games skipped by the file scan). Exported games still read `project.binary`. | A Kiln game is not a stock Godot project (QA-0105). Import from Godot renames the file. `save_custom` no longer writes a `.godot` file, so the project manager and the 3-to-4 converter would fail (Kiln uses neither). |
+| `ember.patch` | The GDScript module runs `.ember` scripts: it reads what the Ember compiler wrote to `.godot/ember` in place of the source, exports it, and the debugger stops only on lines of the script. A copy of `engine/ember.patch` in FractalStella/ember-lang, which the pinned compiler was tested with: change it there first. | Ember games run on Godot's own script engine, in Forge and in every export template. |
 | `perf.patch` | The debugger sends performance numbers every 0.2 s instead of every 1 s. | Forge's performance graphs update smoothly. |
 
 ## Pictures

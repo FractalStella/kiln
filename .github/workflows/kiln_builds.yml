@@ -1,6 +1,6 @@
 # Kiln's release builds, shared by beta.yml and stable.yml: Linux, Windows (cross build with llvm-mingw, as on Bliss)
-# and, when asked, the Windows engine. The Linux engine comes from engine_tests.yml. Artifacts: linux, windows,
-# engine-windows (the caller's deploy job downloads them by name).
+# and, when asked, the Windows engine and the export templates. The Linux engine comes from engine_tests.yml. Artifacts:
+# linux, windows, engine-windows, export-templates (the caller's deploy job downloads them by name).
 name: kiln builds
 on:
   workflow_call:
@@ -13,8 +13,8 @@ on:
         description: No Windows build
         type: boolean
         default: false
-      engine_windows:
-        description: Also build the Windows engine
+      engines:
+        description: Also build the Windows engine and the export templates (Linux, Windows and web)
         type: boolean
         default: false
 permissions:
@@ -105,7 +105,7 @@ jobs:
           retention-days: 7
 
   engine-windows:
-    if: inputs.engine_windows
+    if: inputs.engines
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
@@ -143,4 +143,91 @@ jobs:
         with:
           name: engine-windows
           path: dist/kiln-engine-windows-x86_64.tar.gz
+          retention-days: 7
+
+  # What Forge packs with an exported game, built from the same patches as the engines. Android is not here: its SDK
+  # licences are the owner's to accept (tools/build_templates.sh on Bliss).
+  template:
+    if: inputs.engines
+    strategy:
+      matrix:
+        platform: [linux, windows, web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Built once per change of the patches or the build scripts, then reused (the steps below are skipped).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: built
+        with:
+          path: dist/templates
+          key: built-templates-${{ matrix.platform }}-v1-${{ hashFiles('godot/patches/**', 'tools/build_engine.sh', 'tools/engine_module.sh', 'tools/build_templates.sh', 'tools/slim_templates.sh', 'src/modules/forge/branding.rs', 'assets/icons/kiln.svg') }}
+      - name: System libraries
+        if: steps.built.outputs.cache-hit != 'true'
+        run: >-
+          (sudo apt-get update -qq || echo "::warning::apt update had errors") && sudo apt-get install -y -qq $KILN_LIBS
+          build-essential scons python3-zstandard pkg-config libxcursor-dev libxinerama-dev libgl1-mesa-dev
+          libglu1-mesa-dev libpulse-dev libxi-dev libxrandr-dev
+      - name: llvm-mingw
+        if: steps.built.outputs.cache-hit != 'true' && matrix.platform == 'windows'
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/llvm-mingw.tar.xz" "$LLVM_MINGW_URL"
+          echo "$LLVM_MINGW_SHA256  $RUNNER_TEMP/llvm-mingw.tar.xz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/llvm-mingw" && tar -xJf "$RUNNER_TEMP/llvm-mingw.tar.xz" -C "$RUNNER_TEMP/llvm-mingw" --strip-components=1
+          echo "$RUNNER_TEMP/llvm-mingw/bin" >> "$GITHUB_PATH"
+      - name: Rust (the build draws Kiln's logo into Godot with Kiln itself)
+        if: steps.built.outputs.cache-hit != 'true'
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: steps.built.outputs.cache-hit != 'true'
+        with:
+          key: engine
+          save-if: false
+      - name: Godot docs (the build script reads them)
+        if: steps.built.outputs.cache-hit != 'true'
+        run: tools/fetch_godot_docs.sh
+      - name: Every crate (build/credits.rs runs cargo metadata offline)
+        if: steps.built.outputs.cache-hit != 'true'
+        run: cargo fetch --locked
+      - name: Build the templates
+        if: steps.built.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          export KILN_ENGINE_SRC="$RUNNER_TEMP/godot" KILN_SCONS=scons KILN_TOOLCHAINS="$RUNNER_TEMP/toolchains"
+          git clone -q --depth 1 --branch "$(tr -d '\r\n' < godot/patches/VERSION)-stable" https://github.com/godotengine/godot "$KILN_ENGINE_SRC"
+          GODOT_SRC="$KILN_ENGINE_SRC" tools/build_engine.sh patches
+          case "$PLATFORM" in
+            linux) export KILN_TEMPLATES_ARGS="use_llvm=yes" ;; # as the engine: GCC 13 fails to link embree
+            windows) export KILN_WINDOWS_ARGS="use_llvm=yes" ;;
+          esac
+          KILN_TEMPLATES_PLATFORMS="$PLATFORM" tools/build_templates.sh
+        env:
+          PLATFORM: ${{ matrix.platform }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: template-${{ matrix.platform }}
+          path: dist/templates/
+          retention-days: 7
+
+  export-templates:
+    if: inputs.engines
+    needs: template
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: template-*
+          path: dist/templates
+          merge-multiple: true
+      - run: tools/pack_templates.sh desktop web
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: export-templates
+          path: dist/kiln-templates-*.zip
           retention-days: 7
