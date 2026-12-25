@@ -466,7 +466,7 @@ impl Engine {
         painter.image(texture.id(), area, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
         let id = resp.id.with("from");
         let to_pixel = |at: egui::Pos2| ((area.clamp(at) - area.min) / scale).round().to_pos2();
-        if let Some(at) = resp.interact_pointer_pos().filter(|_| resp.drag_started()) {
+        if let Some(at) = crate::ui::pointer::drag_start(&resp) {
             ui.data_mut(|d| d.insert_temp(id, to_pixel(at)));
         }
         let from: Option<egui::Pos2> = ui.data(|d| d.get_temp(id));

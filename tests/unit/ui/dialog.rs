@@ -7,19 +7,20 @@ const SCREEN: egui::Vec2 = vec2(1024.0, 700.0);
 struct Screen {
     ctx: Context,
     frame: usize,
+    size: egui::Vec2,
 }
 
 impl Screen {
     fn new() -> Self {
         let ctx = Context::default();
         theme::apply(&ctx);
-        Self { ctx, frame: 0 }
+        Self { ctx, frame: 0, size: SCREEN }
     }
 
     fn draw<R>(&mut self, events: Vec<Event>, mut add: impl FnMut(&mut Ui) -> R) -> R {
         self.frame += 1;
         let input = RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SCREEN)),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)),
             time: Some(self.frame as f64 / 60.0),
             events,
             ..Default::default()
@@ -173,6 +174,29 @@ fn it_opens_in_the_middle_and_can_be_moved() {
     s.settle(ask);
     let moved = s.draw(vec![], ask);
     assert!((moved.center() - at.center() - vec2(100.0, 50.0)).length() < 12.0, "{at:?} went to {moved:?}");
+}
+
+#[test]
+fn it_stays_in_the_middle_when_kiln_is_resized() {
+    let mut s = Screen::new();
+    let ask = |ui: &mut Ui| {
+        confirm(ui.ctx(), "Delete rock?", "It is gone for good.", "Delete");
+        ui.ctx().memory(|m| m.area_rect(Id::unique(("kiln_dialog", "Delete rock?")))).unwrap_or(Rect::NOTHING)
+    };
+    s.settle(ask);
+    let grip = s.draw(vec![], ask).center_top() + vec2(0.0, 10.0);
+    // A click on the window is no move, and a move is forgotten with the size it was made for.
+    for pull in [vec2(0.0, 0.0), vec2(60.0, 40.0)] {
+        s.draw(button(grip, true), ask);
+        s.draw(vec![Event::PointerMoved(grip + pull)], ask);
+        s.draw(button(grip + pull, false), ask);
+        s.size += vec2(300.0, 200.0);
+        s.settle(ask);
+        let at = s.draw(vec![], ask).center();
+        assert!((at - (s.size / 2.0).to_pos2()).length() < 2.0, "{at:?} on a window of {:?}", s.size);
+        s.size = SCREEN;
+        s.settle(ask);
+    }
 }
 
 #[test]

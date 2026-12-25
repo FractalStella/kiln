@@ -427,7 +427,7 @@ impl Engine {
                 self.call("play_xbegin", json!([selected]), Rk::Quiet);
             }
             if response.dragged() && self.xf.x.game.drag {
-                let delta: egui::Vec2 = response.drag_delta();
+                let delta: egui::Vec2 = crate::ui::pointer::drag_step(response);
                 self.xf.x.game.acc.0 += delta.x / k;
                 self.xf.x.game.acc.1 += delta.y / k;
                 let (ax, ay): (f32, f32) = self.xf.x.game.acc;

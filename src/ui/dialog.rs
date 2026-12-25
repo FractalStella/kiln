@@ -21,7 +21,7 @@
 use crate::theme::{self, kit, size};
 use crate::ui::menu;
 use crate::ui::window::{self, Window};
-use eframe::egui::{self, Align, Align2, Context, Id, LayerId, Layout, Order, Pos2, Response, Ui};
+use eframe::egui::{self, Align, Align2, Context, Id, LayerId, Layout, Order, Pos2, Response, Ui, Vec2};
 
 pub mod keys;
 
@@ -211,8 +211,9 @@ struct Opened {
     /// The first and the last frame it was drawn in.
     first: u64,
     last: u64,
-    /// The user moved it.
+    /// The user moved it, on a Kiln window of this size. Another size puts it back in the middle.
     moved: bool,
+    screen: Vec2,
     /// From this frame its first field takes the keyboard. None once it has.
     focus: Option<u64>,
 }
@@ -335,6 +336,9 @@ impl Dialog {
         let last = ctx.data(|d| d.get_temp::<Opened>(id)).filter(|o| frame <= o.last + 1);
         let mut opened = last.unwrap_or(Opened { first: frame, focus: Some(frame), ..Default::default() });
         opened.last = frame;
+        let screen = ctx.content_rect().size();
+        opened.moved &= opened.screen == screen;
+        opened.screen = screen;
         if last.is_none() {
             // What had the keyboard is behind the dialog now.
             ctx.memory_mut(|m| m.focused().into_iter().for_each(|f| m.surrender_focus(f)));
@@ -375,7 +379,8 @@ impl Dialog {
                 buttons.show(ui)
             });
             let Some(shown) = shown else { return Answer::Waiting };
-            opened.moved |= shown.response.dragged();
+            // A click on it is no move, though egui calls any press on a window a drag.
+            opened.moved |= shown.response.drag_delta() != Vec2::ZERO;
             let answer = shown.inner.unwrap_or(Answer::Waiting);
             let esc =
                 answer.waiting() && !stay && !menu_was_open && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));

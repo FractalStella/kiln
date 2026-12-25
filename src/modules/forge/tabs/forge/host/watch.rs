@@ -198,6 +198,9 @@ impl Engine {
         if self.xf.x.watch.as_ref().is_none_or(|w| w.root != root) {
             self.xf.x.watch = Some(Watch::start(root.clone(), ctx.clone()));
             self.xf.x.watch_rev += 1;
+            // The rows are of the game that was open before.
+            self.files.clear();
+            self.scan_files();
         }
         let focused = ctx.input(|i| i.focused);
         let batches = self

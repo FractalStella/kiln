@@ -65,9 +65,16 @@ fn autoloads_get_godot_names_and_refuse_clashes() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("player.gd"), "class_name Player\nextends Node\n").unwrap();
-    assert!(autoload_name_problem("Game State", &[], &dir).is_some());
-    assert!(autoload_name_problem("Music", &["Music".into()], &dir).is_some());
-    assert!(autoload_name_problem("Player", &[], &dir).is_some());
-    assert!(autoload_name_problem("GameState", &[], &dir).is_none());
+    let script = dir.join("player.gd");
+    assert!(autoload_name_problem("Game State", &script, &[], &dir).is_some());
+    assert!(autoload_name_problem("Music", &script, &["Music".into()], &dir).is_some());
+    assert!(autoload_name_problem("Player", &script, &[], &dir).is_some());
+    assert!(autoload_name_problem("GameState", &script, &[], &dir).is_none());
+    // An Ember script loads under its own class name, but not under that of another script.
+    let game = dir.join("game.ember");
+    std::fs::write(&game, "class Game : Node {\n}\n").unwrap();
+    assert!(autoload_name_problem("Game", &game, &[], &dir).is_none());
+    assert!(autoload_name_problem("Game", &script, &[], &dir).is_some());
+    assert!(autoload_name_problem("Player", &game, &[], &dir).is_some());
     let _ = std::fs::remove_dir_all(&dir);
 }

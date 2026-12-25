@@ -376,7 +376,13 @@ func _api_drop(a):
 		moved += 1
 	return _ok({"moved": moved})
 
+# Tiles and backgrounds that scroll count from the corner of the level; anywhere else they line up with nothing.
+func _starts_at_zero(n: Node) -> bool:
+	return n is TileMapLayer or n is Parallax2D
+
 func _place_new(n: Node):
+	if _starts_at_zero(n):
+		return
 	if n is Node3D and cam3 != null and scene is Node3D:
 		n.global_position = Vector3(snappedf(cam3s["tx"], 0.5), snappedf(cam3s["ty"], 0.5), snappedf(cam3s["tz"], 0.5))
 	elif n is Node2D:
@@ -405,7 +411,7 @@ func _api_add_kind(a):
 			n.set(prop, v)
 	parent.add_child(n, true)
 	n.owner = scene
-	if a.size() > 4 and str(a[4]) != "" and "position" in n:
+	if a.size() > 4 and str(a[4]) != "" and "position" in n and not _starts_at_zero(n):
 		n.set("position", str_to_var(str(a[4])))
 	else:
 		_place_new(n)

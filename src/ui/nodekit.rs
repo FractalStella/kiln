@@ -446,7 +446,7 @@ fn interact(
         let r = ui.interact(area, Id::unique((salt, "marquee")), Sense::drag());
         if r.drag_started()
             && !over_node
-            && let Some(p) = r.interact_pointer_pos()
+            && let Some(p) = crate::ui::pointer::drag_start(&r)
         {
             picks.hold = Hold::Marquee(p);
         }

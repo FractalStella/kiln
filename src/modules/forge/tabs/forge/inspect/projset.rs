@@ -964,6 +964,8 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         let cap = ui
             .add(crate::theme::kit::Button::new(label).wide(120.0).sense(egui::Sense::click()))
             .on_hover_text("Tab here from the name, then press the key. Enter adds the action");
+        // It listens for keys, so it keeps the focus a click gives it; other buttons lose it (`release_focus`).
+        crate::modules::keyboard_owner(cap.id);
         if cap.clicked() {
             cap.request_focus();
         }
@@ -1027,7 +1029,8 @@ pub(super) fn autoload_default_name(res: &str) -> String {
 }
 
 /// Why Godot would refuse this autoload name, if it would.
-pub(super) fn autoload_name_problem(name: &str, others: &[String], proj: &Path) -> Option<String> {
+/// `file` is what it would load. An Ember script may load under the name of its own class; the compiler sees to it.
+pub(super) fn autoload_name_problem(name: &str, file: &Path, others: &[String], proj: &Path) -> Option<String> {
     if name.is_empty() || name.starts_with(|c: char| c.is_ascii_digit()) || !name.chars().all(|c| c.is_alphanumeric() || c == '_') {
         return Some(format!("\"{name}\" cannot be an autoload name: use letters, digits and _ only, not starting with a digit"));
     }
@@ -1052,9 +1055,9 @@ pub(super) fn autoload_name_problem(name: &str, others: &[String], proj: &Path) 
     }
     let mut found = vec![];
     scripts(proj, &mut found);
-    for file in found {
-        let Ok(text) = std::fs::read_to_string(&file) else { continue };
-        let has_it = if dot_ember::is_ember(&file) {
+    for script in found.into_iter().filter(|script| script != file || !dot_ember::is_ember(script)) {
+        let Ok(text) = std::fs::read_to_string(&script) else { continue };
+        let has_it = if dot_ember::is_ember(&script) {
             dot_ember::main_class(&text).as_deref() == Some(name)
         } else {
             text.lines().any(|l| {
@@ -1064,7 +1067,7 @@ pub(super) fn autoload_name_problem(name: &str, others: &[String], proj: &Path) 
             })
         };
         if has_it {
-            let shown = file.strip_prefix(proj).unwrap_or(&file).to_string_lossy().into_owned();
+            let shown = script.strip_prefix(proj).unwrap_or(&script).to_string_lossy().into_owned();
             return Some(format!("{shown} already has a class named {name}. The engine cannot have both; pick another autoload name"));
         }
     }
@@ -1139,9 +1142,10 @@ fn autoload_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
             let name = st.new_auto.0.trim().to_string();
             let others: Vec<String> = new.iter().map(|a| a.0.clone()).collect();
             if !name.is_empty() && path.len() > 6 && path.starts_with("res://") {
-                if let Some(problem) = autoload_name_problem(&name, &others, proj) {
+                let file = proj.join(path.trim_start_matches("res://"));
+                if let Some(problem) = autoload_name_problem(&name, &file, &others, proj) {
                     crate::modules::notify(crate::modules::Level::Warn, problem);
-                } else if !proj.join(path.trim_start_matches("res://")).exists() {
+                } else if !file.exists() {
                     crate::modules::notify(crate::modules::Level::Warn, format!("{path} is not in the project"));
                 } else {
                     new.push((name, path, true));

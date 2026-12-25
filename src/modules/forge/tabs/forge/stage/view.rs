@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::pointer;
 use eframe::egui::{Pos2, Rect, Stroke, pos2, vec2};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -867,7 +868,7 @@ impl Engine {
             painter.rect_stroke(r, 0.0, Stroke::new(1.0, theme::ACCENT), egui::StrokeKind::Inside);
         }
         if resp.drag_started() {
-            let Some(p) = resp.interact_pointer_pos() else { return };
+            let Some(p) = pointer::drag_start(&resp) else { return };
             let (vx, vy) = to_view(p);
             let (prim, sec, mid) = ctx.input(|i| {
                 (
@@ -878,17 +879,13 @@ impl Engine {
             });
             self.xf.acc = (0.0, 0.0);
             self.xf.ang_acc = 0.0;
-            let guide_origin: Option<bool> = if !is3d && self.xf.nav.rulers {
-                resp.interact_pointer_pos().and_then(|pt| grid2d::ruler_under(resp.rect, pt))
-            } else {
-                None
-            };
+            let guide_origin: Option<bool> = if !is3d && self.xf.nav.rulers { grid2d::ruler_under(resp.rect, p) } else { None };
             let poly_claim: bool = prim && !alt && !self.xf.nav.cinematic && self.poly_press(vx, vy, k);
             let painting = prim && !alt && !is3d && self.painting_tiles();
             let gm_tool = gm_paint::painting().filter(|_| prim && !alt && is3d && !self.xf.nav.cinematic && self.sel_class() == "GridMap");
             let mut guide_origin: Option<bool> = guide_origin;
             if guide_origin.is_none() && !painting && !poly_claim && prim && !alt && !is3d && self.xf.nav.rulers {
-                if let Some(i) = resp.interact_pointer_pos().and_then(|pt| grid2d::guide_hit(&mapper, &self.xf.nav.guides, pt, 5.0)) {
+                if let Some(i) = grid2d::guide_hit(&mapper, &self.xf.nav.guides, p, 5.0) {
                     let grabbed = self.xf.nav.guides.remove(i);
                     self.xf.nav.drawing_guide = Some(grabbed);
                     guide_origin = Some(grabbed.vertical);
@@ -1070,7 +1067,7 @@ impl Engine {
         }
         if resp.dragged() {
             if let Some(d) = self.view_drag {
-                let dp = resp.drag_delta();
+                let dp = pointer::drag_step(&resp);
                 let (dx, dy) = (dp.x / k, dp.y / k);
                 self.xf.acc.0 += dx;
                 self.xf.acc.1 += dy;

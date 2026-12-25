@@ -34,10 +34,50 @@ impl Widget for DragValue<'_> {
         });
         let own = ui.spacing().interact_size.max(self.min_size).max(vec2(longest, 0.0));
         let least = vec2(steady::width(ui, key, own.x), own.y);
+        let own_events = hand_over_typed(ui, key);
         let resp = look::with_text_selection(ui, |ui| Widget::ui(self.inner.min_size(least), ui));
+        if let Some(events) = own_events {
+            ui.input_mut(|i| i.events = events);
+        }
+        if resp.clicked() {
+            keep_typed(ui, key);
+        }
         steady::keep(ui, key, resp.rect.width(), least.x);
         finish(ui, resp)
     }
+}
+
+/// Typed text and the keys that edit it.
+fn is_typing(event: &Event) -> bool {
+    matches!(event, Event::Text(_) | Event::Paste(_) | Event::Key { key: Key::Backspace | Key::Delete | Key::Enter, .. })
+}
+
+/// egui turns a number into a text field in the frame after the click. When a frame is slow, what was typed right after
+/// the click arrives together with it and would be lost: it is taken out of this frame and kept for the next.
+fn keep_typed(ui: &Ui, key: Id) {
+    let typed: Vec<Event> = ui.input_mut(|i| {
+        let released = i.events.iter().rposition(|e| matches!(e, Event::PointerButton { pressed: false, .. }));
+        let after = i.events.split_off(released.map_or(i.events.len(), |at| at + 1));
+        let (typed, rest) = after.into_iter().partition(is_typing);
+        i.events.extend::<Vec<Event>>(rest);
+        typed
+    });
+    if !typed.is_empty() {
+        ui.data_mut(|d| d.insert_temp(key.with("typed"), typed));
+        ui.ctx().request_repaint();
+    }
+}
+
+/// Puts what `keep_typed` kept in front of this frame's events, and returns those alone to put back after the field has
+/// read them: nothing else may hear a key twice.
+fn hand_over_typed(ui: &Ui, key: Id) -> Option<Vec<Event>> {
+    let mut typed = ui.data_mut(|d| d.remove_temp::<Vec<Event>>(key.with("typed")))?;
+    Some(ui.input_mut(|i| {
+        let own = i.events.clone();
+        typed.append(&mut i.events);
+        i.events = typed;
+        own
+    }))
 }
 
 /// The widest text a number of `range` can have, with 0 for every digit. Nothing for a range without a useful end.

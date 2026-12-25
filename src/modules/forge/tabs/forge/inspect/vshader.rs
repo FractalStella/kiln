@@ -444,7 +444,7 @@ impl Engine {
         }
         let shift = ui.input(|i| i.modifiers.shift);
         if response.drag_started() && shift && !over_node {
-            self.xf.x.vs.marquee = response.interact_pointer_pos();
+            self.xf.x.vs.marquee = crate::ui::pointer::drag_start(&response);
         }
         if let (Some(from), Some(p)) = (self.xf.x.vs.marquee, pointer) {
             let r = Rect::from_two_pos(from, p);
