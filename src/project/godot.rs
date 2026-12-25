@@ -88,10 +88,6 @@ pub fn retire_plugin(game: &Path, dir: &str) -> std::io::Result<()> {
         std::fs::remove_file(cfg)?;
     }
     let entry = format!("\"res://addons/{dir}/plugin.cfg\"");
-    let text = settings_text(game);
-    if !text.contains(&entry) {
-        return Ok(());
-    }
     let without = |line: &str| {
         let Some(list) = line.trim().strip_prefix("enabled=PackedStringArray(").and_then(|l| l.strip_suffix(')')) else {
             return line.to_string();
@@ -99,8 +95,10 @@ pub fn retire_plugin(game: &Path, dir: &str) -> std::io::Result<()> {
         let kept: Vec<&str> = list.split(',').map(str::trim).filter(|e| *e != entry).collect();
         format!("enabled=PackedStringArray({})", kept.join(", "))
     };
-    let lines: Vec<String> = text.lines().map(without).collect();
-    crate::util::files::save_file(settings_file(game), lines.join("\n") + "\n")
+    edit_settings(game, |text| {
+        if text.contains(&entry) { text.lines().map(without).collect::<Vec<_>>().join("\n") + "\n" } else { text.to_string() }
+    })
+    .map(|_| ())
 }
 
 #[cfg(test)]

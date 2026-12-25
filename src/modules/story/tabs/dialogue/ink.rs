@@ -376,6 +376,15 @@ pub struct GameInk {
     pub functions: HashMap<String, String>,
 }
 
+impl GameInk {
+    /// The conversation that line `n` of the source belongs to.
+    pub fn conversation_at<'a>(&self, d: &'a Dialogue, n: usize) -> Option<&'a Graph> {
+        let knots = self.source.lines().take(n).filter_map(|l| l.strip_prefix("=== ")?.strip_suffix(" ==="));
+        let knot = knots.last()?;
+        d.graphs.iter().find(|g| self.knots.get(&g.id).is_some_and(|k| k == knot))
+    }
+}
+
 /// The story as KilnDialogue plays it.
 pub fn game_ink(d: &Dialogue, name: &str) -> GameInk {
     let (source, names) = write(d, name, "", true);

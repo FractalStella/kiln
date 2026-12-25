@@ -20,7 +20,7 @@ fn names_can_have_letters_of_any_language() {
 
 #[test]
 fn mistakes_name_their_line() {
-    let line = |source: &str| compile(source).unwrap_err();
+    let line = |source: &str| compile(source).unwrap_err().to_string();
     assert!(line("One\n{ a:\ntwo\n").starts_with("Line 2: "));
     let nowhere = line("One\n\nTwo\n-> nowhere\n");
     assert!(nowhere.starts_with("Line 4: ") && nowhere.contains("nowhere"), "{nowhere}");

@@ -13,7 +13,7 @@ pub fn build_files(d: &Dialogue, name: &str, image_png: &dyn Fn(u32) -> Option<V
         ["dialogue", "narration"].iter().filter_map(|id| crate::project::packages::package(id)).flat_map(|p| p.game_files("")).collect();
     let png: HashMap<u32, Vec<u8>> =
         d.characters.iter().flat_map(|c| c.portraits.iter()).filter_map(|p| p.tex).filter_map(|t| image_png(t).map(|b| (t, b))).collect();
-    let story = game_file(d, name, &|t| png.contains_key(&t)).map_err(|e| anyhow::anyhow!("The story cannot be made into Ink. {e}"))?;
+    let story = game_file(d, name, &|t| png.contains_key(&t))?;
     files.push((format!("dialogue/{name}.{GAME_EXT}"), story));
     for (c, paths) in d.characters.iter().zip(portrait_paths(d)) {
         for (p, path) in c.portraits.iter().zip(paths) {
@@ -25,11 +25,15 @@ pub fn build_files(d: &Dialogue, name: &str, image_png: &dyn Fn(u32) -> Option<V
     Ok(files)
 }
 /// The story for a game: Ink's compiled JSON, with what the ink cannot say under "story".
-fn game_file(d: &Dialogue, name: &str, has_image: &dyn Fn(u32) -> bool) -> Result<Vec<u8>, String> {
+fn game_file(d: &Dialogue, name: &str, has_image: &dyn Fn(u32) -> bool) -> anyhow::Result<Vec<u8>> {
     let ink = ink::game_ink(d, name);
-    let Value::Object(compiled) = serde_json::from_str(&ink_compile::compile(&ink.source)?).map_err(|e| e.to_string())? else {
-        return Err("The compiler wrote no story".into());
-    };
+    let compiled = ink_compile::compile(&ink.source).map_err(|e| {
+        // The line is one of a text that nobody sees: it only tells the conversation.
+        let place =
+            e.line.and_then(|n| ink.conversation_at(d, n)).map_or("The story".into(), |g| format!("The conversation \"{}\"", g.name));
+        anyhow::anyhow!("{place} cannot be made into Ink: {}. Correct it, then save or export again", e.what.trim_end_matches('.'))
+    })?;
+    let compiled: Map<String, Value> = serde_json::from_str(&compiled)?;
     let mut story = story_data(d, name, has_image);
     for g in story["graphs"].as_array_mut().into_iter().flatten() {
         let knot = g["id"].as_str().and_then(|id| ink.knots.get(id)).cloned();

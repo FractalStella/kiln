@@ -7,17 +7,29 @@ const SHELTER: u32 = 0x10_FF00;
 /// A letter outside ASCII is written as its number between these: the compiler refuses such letters in names.
 const LETTER: (&str, &str) = ("Kq", "qK");
 
-/// The compiled story, or what is wrong with the source and in which line.
-pub fn compile(source: &str) -> Result<String, String> {
+/// What is wrong with a source, and in which line of it.
+#[derive(Debug)]
+pub struct Mistake {
+    pub line: Option<usize>,
+    pub what: String,
+}
+impl std::fmt::Display for Mistake {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.line {
+            Some(n) => write!(f, "Line {n}: {}", self.what),
+            None => f.write_str(&self.what),
+        }
+    }
+}
+
+/// The compiled story.
+pub fn compile(source: &str) -> Result<String, Mistake> {
     match Compiler::new().compile(&shelter(source)) {
         Ok(json) => Ok(restore(&json, true)),
         Err(e) => {
             let what = restore(e.message(), false);
             let (CompilerError::InvalidSource { line, .. } | CompilerError::UnsupportedFeature { line, .. }) = &e;
-            Err(match line.or_else(|| line_with(source, &what)) {
-                Some(n) => format!("Line {n}: {what}"),
-                None => what,
-            })
+            Err(Mistake { line: line.or_else(|| line_with(source, &what)), what })
         }
     }
 }
