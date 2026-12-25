@@ -822,7 +822,8 @@ fn circle_select_takes_points_and_edges_without_a_face() {
             let hd = h.tab.handle.clone();
             let mut g = hd.write().unwrap();
             let m = g.objects[0].mesh_mut();
-            let ends = [m.add_vert([0.0, 1.5, 0.0]), m.add_vert([0.2, 1.5, 0.0])];
+            // High enough that no corner of the box is behind them.
+            let ends = [m.add_vert([0.0, 2.2, 0.0]), m.add_vert([0.2, 2.2, 0.0])];
             m.add_wire(ends[0], ends[1]);
             g.touch();
             ends
@@ -831,7 +832,8 @@ fn circle_select_takes_points_and_edges_without_a_face() {
         h.tab.sel.clear_sub();
         h.frames(2);
         h.tab.mk.circle = Some(20.0);
-        let p = h.screen(Vec3::new(0.1, 1.5, 0.0));
+        let p = h.screen(Vec3::new(0.1, 2.2, 0.0));
+        assert!(h.tab.vp_rect.contains(p));
         h.click(p);
         match mode {
             Mode::Edge => assert_eq!(h.tab.sel.edges, HashSet::from([emesh::edge_key(a, b)])),
