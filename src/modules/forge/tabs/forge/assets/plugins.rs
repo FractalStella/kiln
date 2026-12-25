@@ -105,7 +105,9 @@ fn class_of(id: &str) -> String {
 
 pub(super) fn scaffold(project: &Path, id: &str, name: &str) -> anyhow::Result<String> {
     if !valid_id(id) {
-        return Err(anyhow::anyhow!("Use lowercase letters, digits and underscores, starting with a letter"));
+        return Err(anyhow::anyhow!(
+            "Use lowercase letters, digits and underscores, starting with a letter. Names of Kiln's packages and names that start with kiln_ are taken"
+        ));
     }
     let dir = project.join("addons").join(id);
     if dir.exists() {

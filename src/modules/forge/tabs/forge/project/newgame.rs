@@ -190,7 +190,8 @@ fn untrack(game: &Path) {
         git::run(game, &args.collect::<Vec<_>>())
     };
     if on_all(&["ls-files"]).is_ok_and(|tracked| !tracked.is_empty()) {
-        let _ = on_all(&["rm", "-r", "-q", "--cached", "--ignore-unmatch"]);
+        // -f: git refuses all of them when one is staged with other text than the disk has. The files stay either way.
+        let _ = on_all(&["rm", "-r", "-f", "-q", "--cached", "--ignore-unmatch"]);
     }
 }
 

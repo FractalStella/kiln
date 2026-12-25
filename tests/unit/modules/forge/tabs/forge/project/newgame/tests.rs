@@ -121,6 +121,7 @@ fn a_game_inside_a_larger_repository_keeps_only_kilns_own_files_out() {
     }
     init(&top).unwrap();
     run(&top, &["add", "-A"]).unwrap();
+    std::fs::write(game.join("kiln/thumbs/a.png"), "newer than what is staged").unwrap();
     assert!(keep_generated_out_of_git(&game));
     let kept = run(&game, &["ls-files"]).unwrap();
     assert_eq!(kept.lines().collect::<Vec<_>>(), ["addons/their_tool/tool.gd", "main.gd"]);
