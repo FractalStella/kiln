@@ -21,13 +21,8 @@ impl Commit {
         if clashing.is_empty() {
             theme::note(ui, theme::Tone::Moss, "All conflicts are solved. Finish the merge below.");
         } else {
-            let who = if merging {
-                "You and a teammate changed the same files."
-            } else {
-                "The stored changes and newer ones touch the same files."
-            };
-            let how = "Pick whose version wins where both changed the same spot (everything else from both is kept), or fix it by hand. Both versions are saved in .git/kiln-rescue.";
-            theme::note(ui, theme::Tone::Gold, &format!("{who} {how}"));
+            let who = if merging { "You and a teammate changed" } else { "Stored and newer work both touch" };
+            theme::note(ui, theme::Tone::Gold, &format!("{who} the same files: keep one version, or fix it by hand."));
             for file in &clashing {
                 ui.add(egui::Label::new(RichText::new(file).color(theme::TEXT)).truncate()).on_hover_text(file);
                 // Text with conflict markers can be fixed in Code; art and other binary files only by picking a side.

@@ -370,7 +370,7 @@ fn commit_stays_on_screen_in_a_small_window() {
 
 #[test]
 fn files_are_grouped_by_whether_they_go_in_the_commit() {
-    let file = |path: &str| FileState { path: path.into(), staged: None, unstaged: Some('M'), conflicted: false };
+    let file = |path: &str| FileState { path: path.into(), unstaged: Some('M'), ..Default::default() };
     let files = [file("a"), file("b"), file("c")];
     let skip = |paths: &[&str]| paths.iter().map(|p| p.to_string()).collect();
     let all = [Line::Head { ready: true, count: 3 }, Line::File(0), Line::File(1), Line::File(2)];
@@ -395,6 +395,33 @@ fn a_file_with_conflict_markers_is_never_committed_by_its_tick() {
     for d in [origin, mine] {
         let _ = std::fs::remove_dir_all(d);
     }
+}
+#[test]
+fn both_names_of_a_renamed_file_go_in_or_stay_out_together() {
+    let d = repo("renamed");
+    std::fs::write(d.join("other.txt"), "other").unwrap();
+    commit(&d, "some text\n", "base");
+    let names = || g(&d, &["ls-tree", "--name-only", "HEAD"]);
+    let team = crate::team::Team::default();
+    let mut c = Commit::default();
+    for ticked in [false, true] {
+        g(&d, &["mv", "a.txt", "b.txt"]);
+        std::fs::write(d.join("other.txt"), format!("changed {ticked}")).unwrap();
+        c.open(&d);
+        let renamed = c.files.iter().find(|f| f.path == "b.txt").unwrap();
+        assert_eq!((letter(renamed), c.files.len()), ('R', 2));
+        if !ticked {
+            c.skip.insert("b.txt".into());
+        }
+        c.summary = "work".into();
+        c.commit_now(&team).unwrap();
+        assert_eq!(names(), if ticked { "b.txt\nother.txt" } else { "a.txt\nother.txt" });
+        if !ticked {
+            std::fs::rename(d.join("b.txt"), d.join("a.txt")).unwrap();
+        }
+    }
+    assert!(vcs::file_states(&d).is_empty());
+    let _ = std::fs::remove_dir_all(d);
 }
 #[test]
 fn the_last_commit_can_be_changed_with_the_same_form() {

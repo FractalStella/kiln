@@ -25,10 +25,10 @@ fn stage_diff_discard_amend() {
     std::fs::write(d.join("b.txt"), "new").unwrap();
     let s = file_states(&d);
     assert!(s.iter().any(|f| f.path == "a.txt" && f.unstaged == Some('M') && f.staged.is_none()));
-    assert!(diff(&d, "a.txt").unwrap().contains("+two"));
+    assert!(diff(&d, "a.txt", None).unwrap().contains("+two"));
     stage(&d, "a.txt").unwrap();
     assert!(file_states(&d).iter().any(|f| f.path == "a.txt" && f.staged == Some('M')));
-    assert!(diff(&d, "a.txt").unwrap().contains("+two"));
+    assert!(diff(&d, "a.txt", None).unwrap().contains("+two"));
     unstage(&d, "a.txt").unwrap();
     assert!(file_states(&d).iter().any(|f| f.path == "a.txt" && f.staged.is_none()));
     discard(&d, "a.txt").unwrap();
@@ -191,5 +191,28 @@ fn a_commit_takes_only_the_files_that_were_ticked() {
     commit_staged(&d, "ticked", false).unwrap();
     assert_eq!(g(&d, &["show", "--format=", "--name-only", "HEAD"]), "a.txt\ngone.txt");
     assert_eq!(file_states(&d).iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["later.txt", "other.txt"]);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_renamed_file_is_one_entry_that_knows_its_old_name() {
+    let d = repo("rename");
+    let text: String = (0..20).map(|n| format!("line {n}\n")).collect();
+    commit(&d, "old name.txt", &text, "base");
+    g(&d, &["mv", "old name.txt", "new.txt"]);
+    std::fs::write(d.join("new.txt"), format!("{text}more\n")).unwrap();
+    let shown = standing(&d).unwrap().files;
+    assert_eq!(shown.iter().map(|f| (f.path.as_str(), f.from.as_deref())).collect::<Vec<_>>(), [("new.txt", Some("old name.txt"))]);
+    let patch = diff(&d, "new.txt", Some("old name.txt")).unwrap();
+    assert!(patch.contains("+more") && !patch.contains("+line 1"), "{patch}");
+    // A new file under the old name is another entry, and stays.
+    std::fs::write(d.join("old name.txt"), "unrelated\n").unwrap();
+    discard(&d, "new.txt").unwrap();
+    assert_eq!(std::fs::read_to_string(d.join("old name.txt")).unwrap(), "unrelated\n");
+    discard(&d, "old name.txt").unwrap();
+    g(&d, &["mv", "old name.txt", "new.txt"]);
+    discard(&d, "new.txt").unwrap();
+    assert_eq!(std::fs::read_to_string(d.join("old name.txt")).unwrap(), text);
+    assert!(!d.join("new.txt").exists() && file_states(&d).is_empty());
     let _ = std::fs::remove_dir_all(&d);
 }

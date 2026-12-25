@@ -146,7 +146,8 @@ impl GitTools {
         if !self.replace_license {
             return;
         }
-        let answer = dialog::confirm(ctx, "Replace LICENSE?", "The project already has a LICENSE file. Its text is lost.", "Replace");
+        let answer =
+            dialog::confirm(ctx, "Replace LICENSE?", "The project already has a LICENSE file. Its text is lost.", "Replace LICENSE");
         if answer == Answer::Main {
             self.write_license(path);
         }

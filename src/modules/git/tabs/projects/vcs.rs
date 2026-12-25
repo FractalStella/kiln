@@ -7,6 +7,8 @@ use std::process::Command;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FileState {
     pub path: String,
+    /// The old name of a renamed file. Both names go in a commit, or stay out of it, together.
+    pub from: Option<String>,
     pub staged: Option<char>,
     pub unstaged: Option<char>,
     pub conflicted: bool,
@@ -27,14 +29,38 @@ pub struct Standing {
     pub files: Vec<FileState>,
 }
 
+/// How the project stands, to show: a renamed file is one entry.
 pub fn standing(p: &Path) -> Result<Standing> {
+    read_status(p, "--find-renames")
+}
+
+/// Every changed path. The old name of a renamed file is a deleted file here, and the new one an added file.
+pub fn changes(p: &Path) -> Result<Vec<FileState>> {
+    Ok(read_status(p, "--no-renames")?.files)
+}
+
+/// The old name of each renamed file by its new one, from the same output `git::parse_status` reads, which drops it.
+fn old_names(raw: &str) -> std::collections::HashMap<&str, &str> {
+    let mut fields = raw.split('\0');
+    let mut out = std::collections::HashMap::new();
+    while let Some(entry) = fields.next() {
+        // `2 <two letters> <seven fields> <path>`, then the old path.
+        if entry.starts_with("2 ")
+            && let (Some(path), Some(old)) = (entry.splitn(10, ' ').nth(9), fields.next())
+        {
+            out.insert(path, old);
+        }
+    }
+    out
+}
+
+fn read_status(p: &Path, renames: &str) -> Result<Standing> {
     #[cfg(feature = "m-engine")]
     crate::modules::forge::tabs::forge::newgame::tidy_git_once(p);
     super::kiln_merge::install_driver_once(p);
-    // A rename is shown as the old file and the new one, so that each can be ticked and discarded; `git::status` names
-    // only the new one.
-    let args = ["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all", "--no-renames"];
-    let status = git::parse_status(&git::run(p, &args)?);
+    let args = ["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all", renames];
+    let raw = git::run(p, &args)?;
+    let (status, old) = (git::parse_status(&raw), old_names(&raw));
     let store = format!("{}/", crate::project::store::DIR);
     let files = status
         .changes
@@ -48,14 +74,11 @@ pub fn standing(p: &Path) -> Result<Standing> {
                 Some('T') => Some('M'),
                 other => other,
             };
-            FileState { path: c.path, staged: shown(c.staged), unstaged: shown(c.unstaged), conflicted: c.conflicted }
+            let from = old.get(c.path.as_str()).map(|name| name.to_string());
+            FileState { path: c.path, from, staged: shown(c.staged), unstaged: shown(c.unstaged), conflicted: c.conflicted }
         })
         .collect();
     Ok(Standing { branch: status.branch, head: status.head, files })
-}
-
-pub fn changes(p: &Path) -> Result<Vec<FileState>> {
-    Ok(standing(p)?.files)
 }
 
 #[cfg(test)]
@@ -112,8 +135,8 @@ pub fn stage_only(p: &Path, ticked: &std::collections::BTreeSet<&str>, merging: 
     Ok(())
 }
 
-/// What a commit of the whole file would change in it.
-pub fn diff(p: &Path, file: &str) -> Result<String> {
+/// What a commit of the whole file would change in it. `from` is the old name of a renamed one.
+pub fn diff(p: &Path, file: &str, from: Option<&str>) -> Result<String> {
     let args = ["ls-files", "--error-unmatch", "--", file];
     let new = p.join(file).is_file() && !git::succeeds(p, &args);
     if new {
@@ -132,7 +155,9 @@ pub fn diff(p: &Path, file: &str) -> Result<String> {
         return Ok(out);
     }
     let against = if git::has_commits(p) { "HEAD" } else { "--cached" };
-    git::run(p, &["diff", "--no-color", "--no-ext-diff", "--no-renames", against, "--", file])
+    let renames = if from.is_some() { "--find-renames" } else { "--no-renames" };
+    let args = ["diff", "--no-color", "--no-ext-diff", renames, against, "--", file];
+    git::run(p, &args.into_iter().chain(from).collect::<Vec<_>>())
 }
 
 pub const RESCUE: &str = "kiln-rescue";
@@ -173,8 +198,13 @@ fn restore(p: &Path, file: &str) -> Result<()> {
     git::run(p, &["checkout", "-f", "HEAD", "--", file]).map(|_| ())
 }
 
+/// Puts a file back to the last commit. A renamed one gets its old name back.
 pub fn discard(p: &Path, file: &str) -> Result<()> {
     rescue(p, Some(file))?;
+    if let Some(from) = standing(p)?.files.into_iter().find(|f| f.path == file).and_then(|f| f.from) {
+        // A new file that took the old name is another entry, which nobody asked to discard.
+        if p.join(&from).exists() { unstage(p, &from)? } else { restore(p, &from)? }
+    }
     restore(p, file)
 }
 

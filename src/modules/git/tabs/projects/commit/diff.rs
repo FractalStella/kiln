@@ -197,12 +197,15 @@ fn look(ctx: &egui::Context, project: &Path, file: &FileState) -> Preview {
     if bytes.as_ref().is_some_and(|b| b.contains(&0)) {
         return Preview::Note(format!("Not a text file ({length} bytes)"));
     }
-    let patch = match vcs::diff(project, &file.path) {
+    let patch = match vcs::diff(project, &file.path, file.from.as_deref()) {
         Ok(patch) => patch,
         Err(e) => return Preview::Note(format!("git could not compare this file: {e:#}")),
     };
     if patch.lines().any(|l| l.starts_with("@@")) {
         return Preview::Diff(Diff::of(&patch));
+    }
+    if let Some(from) = &file.from {
+        return Preview::Note(format!("Renamed from {from}. The text is the same"));
     }
     match bytes {
         Some(bytes) if bytes.is_empty() => Preview::Note("This file is empty".into()),
@@ -242,7 +245,8 @@ impl Commit {
             let Some(file) = file else {
                 ui.add_space(ui.available_height() * 0.3);
                 if let Some(why) = &self.look.trouble {
-                    theme::empty_note(ui, "warning", "git could not read this project", why);
+                    let next = "Kiln tries again by itself. Run “git status” in the project's folder to see more.";
+                    theme::empty_note(ui, "warning", "git could not read this project", &format!("{why}\n{next}"));
                     return;
                 }
                 theme::empty_note(ui, "check", "No changes", "Everything is committed. Edit something and it shows up here.");

@@ -158,7 +158,13 @@ fn lines(files: &[FileState], skip: &std::collections::BTreeSet<String>) -> Vec<
 }
 
 fn letter(f: &FileState) -> char {
-    if f.conflicted { '!' } else { f.unstaged.or(f.staged).unwrap_or('M') }
+    if f.conflicted {
+        '!'
+    } else if f.from.is_some() && f.unstaged != Some('D') {
+        'R'
+    } else {
+        f.unstaged.or(f.staged).unwrap_or('M')
+    }
 }
 
 /// The link that says who commits, while nobody is picked.
@@ -209,6 +215,8 @@ fn file_row(ui: &mut egui::Ui, id: egui::Id, f: &FileState, selected: bool, mut 
         '!' => "Conflict: both sides changed it",
         _ => "Changed",
     };
+    let renamed = f.from.as_ref().filter(|_| letter == 'R').map(|from| format!("Renamed from {from}"));
+    let word = renamed.as_deref().unwrap_or(word);
     let row = tree_list::Row::new(id, name).height(size::ROW).selected(selected);
     let shown = row.show(ui, |ui, part| match part {
         tree_list::Part::Picture => tick(ui),
@@ -439,8 +447,8 @@ impl Commit {
         if self.settling() {
             self.conflict_panel(ui);
         }
-        if let Some(why) = &self.look.trouble {
-            ui.label(RichText::new(format!("git could not read this project: {why}")).color(theme::DANGER));
+        // The work area says why.
+        if self.look.trouble.is_some() {
             return;
         }
         if self.files.is_empty() {
@@ -671,7 +679,10 @@ impl Commit {
 
     fn commit_ticked(&self, message: &str) -> anyhow::Result<String> {
         let p = &self.project;
-        let ticked = self.files.iter().map(|f| f.path.as_str()).filter(|f| !self.skip.contains(*f)).collect();
+        let left_out = |path: &str| self.skip.contains(path);
+        let ticked = self.files.iter().filter(|f| !left_out(&f.path));
+        // An old name can be in use again by a new file with a tick of its own.
+        let ticked = ticked.flat_map(|f| std::iter::once(f.path.as_str()).chain(f.from.as_deref())).filter(|f| !left_out(f)).collect();
         if vcs::in_merge(p) {
             vcs::all_settled(p)?;
             vcs::stage_only(p, &ticked, true)?;
