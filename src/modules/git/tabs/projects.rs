@@ -19,6 +19,7 @@ mod docks;
 mod headline;
 pub mod history;
 mod history_ui;
+mod ignored;
 mod issues_ui;
 pub mod kiln_merge;
 mod list_ui;
