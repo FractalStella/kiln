@@ -70,6 +70,19 @@ fn a_shelf_reads_back_what_it_wrote() {
 }
 
 #[test]
+fn a_damaged_shelf_is_not_saved_over() {
+    let library = tempfile::tempdir().unwrap();
+    let file = library.path().join(SHELF_FILE);
+    let mut s = Shelf::default();
+    s.change_in(library.path(), |s| s.pin("a")).unwrap();
+    assert!(Shelf::read_in(library.path()).unwrap().unwrap().is_pinned("a"));
+    std::fs::write(&file, "{\"pins\": [").unwrap();
+    assert!(s.change_in(library.path(), |s| s.pin("b")).is_err());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "{\"pins\": [");
+    assert!(!s.is_pinned("b"));
+}
+
+#[test]
 fn pins_keep_their_order_and_keys() {
     let mut s = Shelf::default();
     s.pin("a");
