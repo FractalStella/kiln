@@ -535,14 +535,14 @@ impl Notes {
             },
         );
     }
-    /// The open notes as tabs. A tab that is closed stays in the Notes panel.
+    /// The open notes as tabs. A tab that is closed stays in the Notes panel, and
+    /// new notes are made there: the bar has no + of its own.
     fn note_tabs(&mut self, ui: &mut egui::Ui) {
         use crate::ui::open_items::{self, Item, Picture, Strip};
         let keys = open_items::by_name(self.doc.notes.iter().map(|n| n.title.as_str()));
         let cur = keys.get(self.cur).cloned();
         open_items::settle(&mut self.tabs, &keys, cur.as_ref());
         let notes = &self.doc.notes;
-        let mut new = false;
         let strip = Strip { id: "note_tabs", thing: "note", open: &mut self.tabs, cur };
         let out = strip.show(
             ui,
@@ -550,7 +550,7 @@ impl Notes {
                 let n = &notes[keys.iter().position(|o| o == k)?];
                 Some(Item { name: n.title.clone(), tip: n.folder.clone(), unsaved: false, picture: Picture::Glyph("note") })
             },
-            |ui| new = theme::icon_btn(ui, "plus", "New note").clicked(),
+            |_| (),
         );
         if let Some(i) = out.show.or(out.rename.clone()).and_then(|k| keys.iter().position(|o| *o == k))
             && i != self.cur
@@ -560,9 +560,6 @@ impl Notes {
         }
         if out.rename.is_some() {
             self.todo.push(actions::RENAME.id);
-        }
-        if new {
-            self.todo.push(actions::NEW.id);
         }
     }
 

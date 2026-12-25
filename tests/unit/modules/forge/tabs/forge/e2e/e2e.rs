@@ -3263,6 +3263,45 @@ fn e2e_2d_gizmos_for_lights_rays_paths_and_notifiers_draw_without_errors() {
 
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
+fn e2e_3d_gizmos_take_kilns_colours_and_hide_by_kind() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "3D project", "GizmoKinds");
+    std::fs::write(proj.join("scenes/kinds.tscn"), "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Node3D\"]\n\n[node name=\"Lamp\" type=\"OmniLight3D\" parent=\".\"]\n\n[node name=\"Camera\" type=\"Camera3D\" parent=\".\"]\n\n[node name=\"Sound\" type=\"AudioStreamPlayer3D\" parent=\".\"]\n\n[node name=\"Ray\" type=\"RayCast3D\" parent=\".\"]\n").unwrap();
+    station(&mut h, STAGE);
+    wait_frames(&mut h, 2);
+    until(&mut h, 40, "scene open", |h| h.state().eng.scene.is_some());
+    h.state_mut().eng.open_scene("res://scenes/kinds.tscn".into());
+    until(&mut h, 30, "kinds scene", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path.ends_with("kinds.tscn")));
+    // The colours of the lines the engine draws for the scene, each once, in order.
+    let drawn = |h: &mut H| -> Vec<String> {
+        wait_frames(h, 6);
+        let said = h.state_mut().eng.host.as_mut().unwrap().eval("extends RefCounted\nfunc run():\n\tvar host = Engine.get_main_loop()\n\tvar seen := {}\n\tfor c in host.kiln_tools.scene_lines(host.scene, [], host.shown_colours)[3]:\n\t\tseen[c.to_html(false)] = true\n\tvar names: Array = seen.keys()\n\tnames.sort()\n\treturn \",\".join(names)\n");
+        wait_frames(h, 4);
+        let text = said.recv_timeout(Duration::from_secs(20)).unwrap();
+        text.trim().trim_matches('"').split(',').filter(|name| !name.is_empty()).map(str::to_string).collect()
+    };
+    let want = |things: &[crate::theme::Thing]| -> Vec<String> {
+        let mut names: Vec<String> =
+            things.iter().map(|t| t.colour()).map(|c| format!("{:02x}{:02x}{:02x}", c.r(), c.g(), c.b())).collect();
+        names.sort();
+        names
+    };
+    use crate::theme::Thing::{Film, Light, Sound, Zone};
+    assert_eq!(drawn(&mut h), want(&[Light, Film, Sound, Zone]));
+    let kind = |name: &str| nav::GIZMO_KINDS.iter().position(|kind| kind.0 == name).unwrap();
+    h.state_mut().eng.xf.nav.gizmo_kinds[kind("cameras")] = false;
+    assert_eq!(drawn(&mut h), want(&[Light, Sound, Zone]));
+    h.state_mut().eng.xf.nav.gizmo_kinds[kind("shapes")] = false;
+    assert_eq!(drawn(&mut h), want(&[Light, Sound]));
+    h.state_mut().eng.xf.nav.gizmos = false;
+    assert!(drawn(&mut h).is_empty(), "gizmos are off");
+}
+
+#[test]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_a_whole_folder_can_be_moved_into_another_and_references_follow() {
     if !need_engine() {
         return;

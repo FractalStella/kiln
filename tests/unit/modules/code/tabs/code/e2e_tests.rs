@@ -41,7 +41,7 @@ fn e2e_code_runs_a_console_project() {
     c.open_file(&dir.join("Program.cs"), None);
     c.run(&ctx);
     assert!(spin(&mut c, &ctx, 240, |c| !c.running()), "{:?}", c.output);
-    let text = c.term.as_ref().map(|t| t.text()).unwrap_or_default();
+    let text = c.run_term.as_ref().map(|t| t.text()).unwrap_or_default();
     assert!(text.contains("Total: 43 42"), "{text}");
     assert!(text.contains("exited with code 0"), "{text}");
 }

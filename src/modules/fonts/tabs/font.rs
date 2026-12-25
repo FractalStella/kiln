@@ -461,6 +461,16 @@ fn drawing_of(file: &str) -> Option<char> {
     char::from_u32(u32::from_str_radix(file.strip_prefix("g/")?.strip_suffix(".png")?, 16).ok()?)
 }
 
+impl FontTab {
+    /// Raises `rev` when the font or its pages differ from what it last counted.
+    fn count_change(&mut self) {
+        if self.doc != self.seen.0 || self.pages != self.seen.1 {
+            self.rev += 1;
+            self.seen = (self.doc.clone(), self.pages.clone());
+        }
+    }
+}
+
 impl Tab for FontTab {
     fn undo_step(&mut self, redo: bool) -> bool {
         if self.drawing_now() {
@@ -546,9 +556,12 @@ impl Tab for FontTab {
         if history::settled(&ctx) && !self.drawing_now() {
             self.keep_step();
         }
-        if self.doc != self.seen.0 || self.pages != self.seen.1 {
-            self.rev += 1;
-            self.seen = (self.doc.clone(), self.pages.clone());
+        self.count_change();
+    }
+    fn while_hidden(&mut self, _ctx: &egui::Context) {
+        // Pages that were printed or read meanwhile belong in the next save.
+        if self.take_done() {
+            self.count_change();
         }
     }
     fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {

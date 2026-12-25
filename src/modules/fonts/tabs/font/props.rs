@@ -218,8 +218,8 @@ impl FontTab {
                 self.doc.fallback_font.clear();
             }
         });
-        let licence = "Borrowed characters keep their font's licence, which Kiln writes into the font file. The SIL Open Font License of Inter, JetBrains Mono and Noto Emoji then also covers your font.";
+        let licence = "Borrowed characters keep their font's licence";
         ui.label(egui::RichText::new(licence).small().color(theme::TEXT_MUTED))
-            .on_hover_text("emoji-icon-font is under the MIT License, Hack under the MIT and Bitstream Vera licences");
+            .on_hover_text("Kiln writes the licences into the font file. The SIL Open Font License of Inter, JetBrains Mono and Noto Emoji then also covers your font; emoji-icon-font is under the MIT License, Hack under the MIT and Bitstream Vera licences");
     }
 }

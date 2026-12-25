@@ -211,6 +211,7 @@ impl Rig2d {
         sl!(ui, lq.gravity, 0.05..=6.0, "Gravity strength");
         sl!(ui, lq.v2.gravity_dir, -180.0..=180.0, "Gravity direction deg (-90 = down)");
         sl!(ui, lq.viscosity, 0.0..=1.0, "Viscosity (resists gravity)");
+        sl!(ui, lq.start, 0.0..=20.0, "Start time s");
         if lq.v2.mode == Mode::Pour {
             sl!(ui, lq.v2.stretch, 0.3..=3.0, "Drip length stretch");
         }
@@ -219,7 +220,6 @@ impl Rig2d {
                 let j = &mut lq.v2.jet;
                 sl!(ui, j.travel, 0.1..=4.0, "Travel time s (source -> target)");
                 sl!(ui, j.duration, 0.1..=12.0, "Duration s");
-                sl!(ui, lq.start, 0.0..=20.0, "Start time s");
                 ck!(ui, j.pulses, "pulses / bursts");
                 if j.pulses {
                     sl!(ui, j.rate, 0.2..=8.0, "Bursts per second");
@@ -341,6 +341,7 @@ impl Rig2d {
                         sl!(ui, k.refract, 0.0..=40.0, "Refraction px");
                         sl!(ui, k.shadow, 0.0..=1.0, "Contact shadow");
                         sl!(ui, k.meniscus, 0.0..=1.0, "Meniscus rim");
+                        sl!(ui, lq.edge_dark, 0.0..=1.0, "Edge darkening");
                         sl!(ui, k.edge_mix, 0.0..=1.0, "Gradient to edge colour");
                     }
                     Style::Milky => {

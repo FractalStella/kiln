@@ -34,7 +34,15 @@ const KILN_BAR := Color("#39312c")
 const KILN_GRID := Color("#cec0b4")
 const KILN_ACCENT := Color("#ff7a2e")
 const KILN_AXIS_X := Color("#eb4e42")
+const KILN_AXIS_Y := Color("#6ecd50")
 const KILN_AXIS_Z := Color("#508cf5")
+# One colour per kind of thing (theme::Thing).
+const KILN_LIGHT := Color("#afb151")
+const KILN_FILM := Color("#ed8b8b")
+const KILN_ZONE := Color("#6fc082")
+const KILN_SOUND := Color("#a3a0f3")
+const KILN_EFFECT := Color("#25c2c2")
+const KILN_NEUTRAL := Color("#e0d3c8")
 const CLEAR_SETTING := "rendering/environment/defaults/default_clear_color"
 const GODOT_GREY := Color(0.3, 0.3, 0.3)
 

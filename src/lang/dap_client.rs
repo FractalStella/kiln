@@ -5,10 +5,23 @@ use std::collections::HashMap;
 use std::io::{BufReader, Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Stdio};
+use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 const END_WAIT: Duration = Duration::from_secs(2);
+/// The threads that are ending a debugger.
+static ENDING: Mutex<Vec<JoinHandle<()>>> = Mutex::new(Vec::new());
+
+/// Waits until every debugger that was stopped has ended, with the program it ran. For when Kiln closes: a thread that
+/// is cut off leaves both running.
+pub fn wait_ended() {
+    let ending = ENDING.lock().map(|mut e| std::mem::take(&mut *e)).unwrap_or_default();
+    for thread in ending {
+        let _ = thread.join();
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Msg {
@@ -112,13 +125,17 @@ impl DapClient {
     /// with it.
     pub fn kill(&mut self) {
         let Some(mut child) = self.child.take() else { return };
-        std::thread::spawn(move || {
+        let thread = std::thread::spawn(move || {
             let since = Instant::now();
             while since.elapsed() < END_WAIT && matches!(child.try_wait(), Ok(None)) {
                 std::thread::sleep(Duration::from_millis(20));
             }
             end_with_children(&mut child);
         });
+        if let Ok(mut ending) = ENDING.lock() {
+            ending.retain(|t| !t.is_finished());
+            ending.push(thread);
+        }
     }
 }
 

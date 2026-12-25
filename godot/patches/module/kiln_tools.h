@@ -84,7 +84,7 @@ protected:
 		ClassDB::bind_method(D_METHOD("surface_points", "mesh", "into", "count"), &KilnTools::surface_points);
 		ClassDB::bind_method(D_METHOD("surface_hit", "scene", "from", "dir", "moving"), &KilnTools::surface_hit);
 		ClassDB::bind_method(D_METHOD("forget_surfaces"), &KilnTools::forget_surfaces);
-		ClassDB::bind_method(D_METHOD("scene_lines", "scene", "selected", "gizmos"), &KilnTools::scene_lines);
+		ClassDB::bind_method(D_METHOD("scene_lines", "scene", "selected", "colours"), &KilnTools::scene_lines);
 	}
 
 public:
@@ -285,8 +285,9 @@ public:
 	}
 
 	// Lines of Forge's 3D view: [outline points, outline colours, helper points, helper colours].
-	// Outline: boxes around the selection and the bones of skeletons. Helpers: lights, cameras, shapes, paths... (when gizmos are on).
-	Array scene_lines(Node *p_scene, const Array &p_selected, bool p_gizmos) {
+	// Outline: boxes around the selection and the bones of skeletons. Helpers: lights, cameras, shapes, paths...
+	// p_colours (godot/host/lines.gd) gives each kind its colour; a kind it leaves out is not drawn.
+	Array scene_lines(Node *p_scene, const Array &p_selected, const Dictionary &p_colours) {
 		Array result;
 		PackedVector3Array ov;
 		PackedColorArray oc;
@@ -301,12 +302,13 @@ public:
 					selected.insert(n);
 				}
 			}
+			const LineInks inks(p_colours);
 			for (Node *n : selected) {
-				if (n != p_scene && Object::cast_to<Node3D>(n)) {
-					_outline(n, ov, oc);
+				if (inks.selection.shown && n != p_scene && Object::cast_to<Node3D>(n)) {
+					_outline(n, inks.selection.colour, ov, oc);
 				}
 			}
-			if (p_gizmos) {
+			if (inks.any_kind()) {
 				Vector<Node *> all;
 				_all(p_scene, all);
 				for (Node *node : all) {
@@ -314,11 +316,13 @@ public:
 					if (!n || !n->is_visible_in_tree()) {
 						continue;
 					}
-					_gizmo(n, selected.has(n), hv, hc);
+					_gizmo(n, selected.has(n), inks, hv, hc);
 					if (Skeleton3D *skeleton = Object::cast_to<Skeleton3D>(n)) {
-						_bones(skeleton, ov, oc);
+						if (inks.bones.shown) {
+							_bones(skeleton, inks.bones.colour, ov, oc);
+						}
 					} else if (selected.has(n)) {
-						_volume(n, hv, hc);
+						_volume(n, inks, hv, hc);
 					}
 				}
 			}
@@ -333,6 +337,31 @@ public:
 
 private:
 	HashMap<uint64_t, Ref<TriangleMesh>> surface_faces;
+
+#ifndef _3D_DISABLED
+	// The colours of scene_lines, read from the dictionary once per call instead of once per node.
+	struct Ink {
+		bool shown = false;
+		Color colour;
+		Ink(const Dictionary &p_colours, const char *p_kind) {
+			Variant given = p_colours.get(p_kind, Variant());
+			if (given.get_type() == Variant::COLOR) {
+				shown = true;
+				colour = given;
+			}
+		}
+	};
+
+	struct LineInks {
+		Ink selection, axis_x, axis_y, axis_z;
+		Ink lights, cameras, shapes, sounds, paths, effects, bones;
+		LineInks(const Dictionary &d) :
+				selection(d, "selection"), axis_x(d, "axis_x"), axis_y(d, "axis_y"), axis_z(d, "axis_z"), lights(d, "lights"), cameras(d, "cameras"), shapes(d, "shapes"), sounds(d, "sounds"), paths(d, "paths"), effects(d, "effects"), bones(d, "bones") {}
+		bool any_kind() const {
+			return lights.shown || cameras.shown || shapes.shown || sounds.shown || paths.shown || effects.shown || bones.shown;
+		}
+	};
+#endif
 
 	// Like get_children() in scripts: internal children (Forge's own helpers) are left out.
 	static void _all(Node *p_node, Vector<Node *> &r_out) {
@@ -510,18 +539,17 @@ private:
 		}
 	}
 
-	static void _outline(Node *p_node, PackedVector3Array &vs, PackedColorArray &cs) {
+	static void _outline(Node *p_node, const Color &p_colour, PackedVector3Array &vs, PackedColorArray &cs) {
 		VisualInstance3D *v = Object::cast_to<VisualInstance3D>(p_node);
 		if (v && !Object::cast_to<Light3D>(v)) {
-			_box(vs, cs, v->get_global_transform(), v->get_aabb(), Color(1.0, 0.55, 0.18, 1.0));
+			_box(vs, cs, v->get_global_transform(), v->get_aabb(), p_colour);
 		}
 		for (int i = 0; i < p_node->get_child_count(false); i++) {
-			_outline(p_node->get_child(i, false), vs, cs);
+			_outline(p_node->get_child(i, false), p_colour, vs, cs);
 		}
 	}
 
-	static void _gizmo(Node3D *n, bool p_selected, PackedVector3Array &vs, PackedColorArray &cs) {
-		const Color light(1.0, 0.85, 0.35, 0.95);
+	static void _light(Node3D *n, bool p_selected, const Color &light, PackedVector3Array &vs, PackedColorArray &cs) {
 		Transform3D xf = n->get_global_transform();
 		Vector3 pos = xf.origin;
 		Vector3 fwd = -xf.basis.get_column(2).normalized();
@@ -546,8 +574,24 @@ private:
 				real_t ang = Math::TAU * i / 4.0;
 				_line(vs, cs, pos, tip + (right * Math::cos(ang) + up * Math::sin(ang)) * rad, light);
 			}
+		}
+	}
+
+	static void _gizmo(Node3D *n, bool p_selected, const LineInks &p_inks, PackedVector3Array &vs, PackedColorArray &cs) {
+		Transform3D xf = n->get_global_transform();
+		Vector3 pos = xf.origin;
+		Vector3 fwd = -xf.basis.get_column(2).normalized();
+		Vector3 right = xf.basis.get_column(0).normalized();
+		Vector3 up = xf.basis.get_column(1).normalized();
+		if (Object::cast_to<Light3D>(n)) {
+			if (p_inks.lights.shown) {
+				_light(n, p_selected, p_inks.lights.colour, vs, cs);
+			}
 		} else if (Camera3D *cam = Object::cast_to<Camera3D>(n)) {
-			const Color col(0.85, 0.85, 0.9, 0.9);
+			if (!p_inks.cameras.shown) {
+				return;
+			}
+			const Color &col = p_inks.cameras.colour;
 			real_t length = 1.6;
 			real_t h = Math::tan(Math::deg_to_rad(cam->get_fov()) * 0.5) * length;
 			real_t w = h * 16.0 / 9.0;
@@ -566,7 +610,7 @@ private:
 			_line(vs, cs, corners[3], corners[2], col);
 			_line(vs, cs, corners[2], corners[0], col);
 		} else if (CollisionShape3D *shape = Object::cast_to<CollisionShape3D>(n)) {
-			if (shape->get_shape().is_valid()) {
+			if (p_inks.shapes.shown && shape->get_shape().is_valid()) {
 				// get_debug_mesh() is cached by Godot; get_debug_mesh_lines() would rebuild every frame.
 				Ref<ArrayMesh> debug = shape->get_shape()->get_debug_mesh();
 				PackedVector3Array pts;
@@ -574,26 +618,35 @@ private:
 					pts = debug->surface_get_arrays(0)[Mesh::ARRAY_VERTEX];
 				}
 				for (int i = 0; i + 1 < pts.size(); i += 2) {
-					_line(vs, cs, xf.xform(pts[i]), xf.xform(pts[i + 1]), Color(0.35, 0.9, 0.55, 0.9));
+					_line(vs, cs, xf.xform(pts[i]), xf.xform(pts[i + 1]), p_inks.shapes.colour);
 				}
 			}
 		} else if (Object::cast_to<AudioStreamPlayer3D>(n)) {
-			_sphere(vs, cs, pos, right, up, fwd, 0.4, Color(0.45, 0.7, 1.0, 0.9), 20);
+			if (p_inks.sounds.shown) {
+				_sphere(vs, cs, pos, right, up, fwd, 0.4, p_inks.sounds.colour, 20);
+			}
 		} else if (Object::cast_to<Marker3D>(n)) {
-			_line(vs, cs, pos, pos + right * 0.5, Color(0.9, 0.25, 0.2, 1.0));
-			_line(vs, cs, pos, pos + up * 0.5, Color(0.35, 0.85, 0.35, 1.0));
-			_line(vs, cs, pos, pos + fwd * 0.5, Color(0.25, 0.45, 0.95, 1.0));
+			if (p_inks.paths.shown) {
+				_line(vs, cs, pos, pos + right * 0.5, p_inks.axis_x.colour);
+				_line(vs, cs, pos, pos + up * 0.5, p_inks.axis_y.colour);
+				_line(vs, cs, pos, pos + fwd * 0.5, p_inks.axis_z.colour);
+			}
 		} else if (Path3D *path = Object::cast_to<Path3D>(n)) {
-			if (path->get_curve().is_valid()) {
+			if (p_inks.paths.shown && path->get_curve().is_valid()) {
 				PackedVector3Array pts = path->get_curve()->get_baked_points();
 				for (int i = 1; i < pts.size(); i++) {
-					_line(vs, cs, xf.xform(pts[i - 1]), xf.xform(pts[i]), Color(0.95, 0.65, 0.25, 0.95));
+					_line(vs, cs, xf.xform(pts[i - 1]), xf.xform(pts[i]), p_inks.paths.colour);
 				}
 			}
 		} else if (RayCast3D *ray = Object::cast_to<RayCast3D>(n)) {
-			_line(vs, cs, pos, xf.xform(ray->get_target_position()), Color(0.95, 0.4, 0.4, 0.95));
+			if (p_inks.shapes.shown) {
+				_line(vs, cs, pos, xf.xform(ray->get_target_position()), p_inks.shapes.colour);
+			}
 		} else if (Joint3D *joint = Object::cast_to<Joint3D>(n)) {
-			const Color col(0.95, 0.85, 0.3, 0.95);
+			if (!p_inks.shapes.shown) {
+				return;
+			}
+			const Color &col = p_inks.shapes.colour;
 			for (const NodePath &side : { joint->get_node_a(), joint->get_node_b() }) {
 				Node3D *body = side.is_empty() ? nullptr : Object::cast_to<Node3D>(joint->get_node_or_null(side));
 				if (body) {
@@ -603,7 +656,7 @@ private:
 			_circle(vs, cs, pos, right, up, 0.12, col, 12);
 		} else if (NavigationRegion3D *region = Object::cast_to<NavigationRegion3D>(n)) {
 			Ref<NavigationMesh> mesh = region->get_navigation_mesh();
-			if (mesh.is_valid()) {
+			if (p_inks.paths.shown && mesh.is_valid()) {
 				Vector<Vector3> points = mesh->get_vertices();
 				for (int i = 0; i < mesh->get_polygon_count(); i++) {
 					Vector<int> poly = mesh->get_polygon(i);
@@ -614,15 +667,14 @@ private:
 						if (a < 0 || b < 0 || a >= points.size() || b >= points.size()) {
 							continue;
 						}
-						_line(vs, cs, xf.xform(points[a]), xf.xform(points[b]), Color(0.3, 0.85, 1.0, 0.8));
+						_line(vs, cs, xf.xform(points[a]), xf.xform(points[b]), p_inks.paths.colour);
 					}
 				}
 			}
 		}
 	}
 
-	static void _bones(Skeleton3D *n, PackedVector3Array &vs, PackedColorArray &cs) {
-		const Color col(1.0, 0.55, 0.15, 0.95);
+	static void _bones(Skeleton3D *n, const Color &col, PackedVector3Array &vs, PackedColorArray &cs) {
 		Transform3D base = n->get_global_transform();
 		for (int i = 0; i < n->get_bone_count(); i++) {
 			int parent = n->get_bone_parent(i);
@@ -647,28 +699,35 @@ private:
 	}
 
 	// Box-shaped volumes, particle bounds and emission shapes: only for the selection, they would crowd the view.
-	static void _volume(Node3D *n, PackedVector3Array &vs, PackedColorArray &cs) {
+	static void _volume(Node3D *n, const LineInks &p_inks, PackedVector3Array &vs, PackedColorArray &cs) {
 		Transform3D xf = n->get_global_transform();
+		if (VisibleOnScreenNotifier3D *notifier = Object::cast_to<VisibleOnScreenNotifier3D>(n)) {
+			if (p_inks.shapes.shown) {
+				_box(vs, cs, xf, notifier->get_aabb(), p_inks.shapes.colour);
+			}
+			return;
+		}
+		if (!p_inks.effects.shown) {
+			return;
+		}
+		const Color &col = p_inks.effects.colour;
 		if (Object::cast_to<ReflectionProbe>(n) || Object::cast_to<VoxelGI>(n) || Object::cast_to<Decal>(n) || Object::cast_to<FogVolume>(n)) {
 			Vector3 extent = n->get("size");
-			_box(vs, cs, xf, AABB(-extent * 0.5, extent), Color(0.55, 0.8, 1.0, 0.9));
+			_box(vs, cs, xf, AABB(-extent * 0.5, extent), col);
 		} else if (GPUParticles3D *gpu = Object::cast_to<GPUParticles3D>(n)) {
-			_box(vs, cs, xf, gpu->get_visibility_aabb(), Color(0.8, 0.65, 1.0, 0.8));
-			_emission(gpu->get_process_material().ptr(), xf, vs, cs);
+			_box(vs, cs, xf, gpu->get_visibility_aabb(), col);
+			_emission(gpu->get_process_material().ptr(), xf, col, vs, cs);
 		} else if (CPUParticles3D *cpu = Object::cast_to<CPUParticles3D>(n)) {
-			_box(vs, cs, xf, cpu->get_aabb(), Color(0.8, 0.65, 1.0, 0.8));
-			_emission(cpu, xf, vs, cs);
-		} else if (VisibleOnScreenNotifier3D *notifier = Object::cast_to<VisibleOnScreenNotifier3D>(n)) {
-			_box(vs, cs, xf, notifier->get_aabb(), Color(0.8, 0.8, 0.3, 0.9));
+			_box(vs, cs, xf, cpu->get_aabb(), col);
+			_emission(cpu, xf, col, vs, cs);
 		}
 	}
 
 	// ParticleProcessMaterial and CPUParticles3D name these the same and number their shapes the same.
-	static void _emission(Object *p_source, const Transform3D &xf, PackedVector3Array &vs, PackedColorArray &cs) {
+	static void _emission(Object *p_source, const Transform3D &xf, const Color &col, PackedVector3Array &vs, PackedColorArray &cs) {
 		if (!Object::cast_to<ParticleProcessMaterial>(p_source) && !Object::cast_to<CPUParticles3D>(p_source)) {
 			return;
 		}
-		const Color col(1.0, 0.75, 0.3, 0.9);
 		int shape = p_source->get("emission_shape");
 		Vector3 x = xf.basis.get_column(0).normalized();
 		Vector3 y = xf.basis.get_column(1).normalized();
