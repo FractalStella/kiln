@@ -633,3 +633,4 @@ QA-0177 to QA-0219 Paint work below compiles in both editions; no unit test was 
 
 ## Owner's answers of 2026-12-25
 - Only compiled, with unit tests for the first and the last. Try: importing a game with its own git history, from Home and into a project in Forge, and one with a cloned add-on (Keep it, Start fresh, Cancel); Ctrl+Shift+P in Code opens Kiln's search with Code's commands; Alt+Enter fills the screen in the main window and in a popped out one, on Windows and Linux; Rig's Drive has two record buttons, and a liquid shows Blend only in its own section; Mirror X in Model stands only in the options of Select; on Linux with no password store, signing in to GitHub says that the key is forgotten when Kiln closes, and after a restart Kiln is signed out.
+- Forge without the editors in its own tabs (2026-12-25): only compiled. Try: Undo, Redo, Save, close scene and the 2D, 3D and Game buttons in Forge; a double-click on a picture opens it in Paint.

@@ -55,8 +55,6 @@ impl Engine {
                 self.stop();
             }
             self.crash = Crash::default();
-            self.flush_embedded();
-            self.emb.clear();
             self.proj = Some(path);
             self.scene = None;
             self.xf.heat = Default::default();

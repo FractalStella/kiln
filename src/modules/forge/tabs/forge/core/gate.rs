@@ -271,8 +271,6 @@ impl Engine {
                 self.crash = Crash::default();
                 self.proj = None;
                 self.scene = None;
-                self.flush_embedded();
-                self.emb.clear();
                 self.xf.x.start_open = true;
             }
         }

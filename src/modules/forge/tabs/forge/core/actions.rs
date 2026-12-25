@@ -92,7 +92,6 @@ impl Engine {
             && !self.info_inflight
             && !self.sel.is_empty()
             && self.scene.is_some()
-            && self.center == 0
             && (self.xf.nav.is_busy() || self.take_edits(0) || self.xf.x.info_for != self.sel || self.xf.info_at.elapsed() > SAFETY_POLL)
         {
             self.xf.x.info_for = self.sel.clone();

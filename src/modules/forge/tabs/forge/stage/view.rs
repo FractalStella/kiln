@@ -173,7 +173,7 @@ impl Engine {
         let mut close_right: Option<usize> = None;
         let mut go: Option<String> = None;
         let mut reorder: Option<(usize, usize)> = None;
-        let in_front = self.xf.station == forge::Station::Stage && self.center == 0;
+        let in_front = self.xf.station == forge::Station::Stage;
         ui.spacing_mut().item_spacing.x = crate::theme::size::GAP_S;
         for (i, t) in self.xf.tabs.clone().iter().enumerate() {
             let n = t.rsplit('/').next().unwrap_or(t);
@@ -194,7 +194,6 @@ impl Engine {
             }
             if clicked {
                 self.xf.station = forge::Station::Stage;
-                self.center = 0;
                 if *t != cur {
                     go = Some(t.clone());
                 }
@@ -271,30 +270,13 @@ impl Engine {
         }
     }
 
-    /// The first row: open scenes, open editors, the open page and what else can be opened. No menus or tools.
+    /// The first row: open scenes, the open page and what else can be opened. No menus or tools.
     fn document_row(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         use crate::ui::tabs;
-        let on_stage = self.xf.station == forge::Station::Stage;
         tabs::strip(ui, |ui| {
             tabs::scroll(ui, "engine_center_tabs", |ui| {
                 let dirty = self.scene.as_ref().is_some_and(|s| s.dirty);
                 self.scene_tabs(ui, acts, dirty);
-                let mut close_emb: Option<usize> = None;
-                for (k, e) in self.emb.iter().enumerate() {
-                    let nm = e.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    let open = on_stage && self.center == k + 1;
-                    let tab = tabs::Document { name: &nm, open, unsaved: false, close: Some("Close this editor (saves first)") };
-                    let out = tabs::document(ui, &tab, tabs::icon("edit"));
-                    if out.closed {
-                        close_emb = Some(k);
-                    } else if out.tab.clicked() {
-                        self.xf.station = forge::Station::Stage;
-                        self.center = k + 1;
-                    }
-                }
-                if let Some(k) = close_emb {
-                    self.close_embedded(k);
-                }
                 self.page_tabs(ui);
                 let folder: PathBuf = self.project().unwrap_or_default();
                 crate::ui::menu::icon(ui, "plus", "New scene, or open a page  Ctrl+N", |ui| {
@@ -346,14 +328,8 @@ impl Engine {
         }
     }
 
-    /// The scene, or the editor of another module that is open in its place.
     fn stage_ui(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        if self.center > self.emb.len() {
-            self.center = 0;
-        }
-        if self.center > 0 {
-            self.draw_embedded(ui, self.center - 1);
-        } else if self.scene.is_none() {
+        if self.scene.is_none() {
             self.welcome(ui, acts);
         } else {
             self.tool_row(ui, false, acts);
@@ -411,8 +387,7 @@ impl Engine {
             self.call("size", json!([sent.0, sent.1]), Rk::Quiet);
         }
         let mut got_frame: bool = false;
-        let gpu_state: Option<(crate::gfx::gpu::Gpu, egui_wgpu::RenderState)> =
-            self.emb_host.as_ref().map(|embed| (embed.gpu.clone(), embed.rs.clone()));
+        let gpu_state: Option<(crate::gfx::gpu::Gpu, egui_wgpu::RenderState)> = self.gpu.clone();
         if let (Some(h), Some((gpu, rs))) = (&mut self.host, &gpu_state) {
             if let Some(mut f) = h.frame() {
                 got_frame = true;

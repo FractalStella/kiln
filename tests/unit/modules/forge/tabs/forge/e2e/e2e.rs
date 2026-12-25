@@ -1256,7 +1256,7 @@ fn e2e_content_drawer_opens_with_ctrl_space_and_closes() {
 
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
-fn e2e_double_click_a_picture_edits_it_in_paint_and_saves_back() {
+fn e2e_double_click_a_picture_opens_it_in_paint() {
     if !need_engine() {
         return;
     }
@@ -1283,21 +1283,6 @@ fn e2e_double_click_a_picture_edits_it_in_paint_and_saves_back() {
     assert!(h.state_mut().eng.open_asset(art.clone()));
     let asked = crate::modules::mailbox::take("workspace");
     assert!(asked.iter().any(|(kind, path)| kind == "link" && path.ends_with("art.png")), "{asked:?}");
-    assert!(h.state().eng.emb.is_empty(), "a module file must not open inside Forge");
-    assert!(h.state_mut().eng.open_editor_tab(art.clone()));
-    h.run_steps(3);
-    {
-        let eng = &mut h.state_mut().eng;
-        let host = eng.emb_host.as_mut().unwrap();
-        let mut cx = TabCtx { gpu: &host.gpu, rs: &host.rs, shared: &mut host.shared, dt: 0.016 };
-        let bigger = proj.join("bigger.png");
-        std::fs::write(&bigger, crate::imgfmt::png(16, 16, &[30u8, 200, 90, 255].repeat(256), image::ExtendedColorType::Rgba8).unwrap())
-            .unwrap();
-        assert!(eng.emb[0].tab.open(&bigger, crate::modules::OpenAs::InPlace, &mut cx));
-    }
-    h.run_steps(3);
-    let saved = wait_for(&mut h, 15, |_| image::image_dimensions(&art).map(|d| d == (16, 16)).unwrap_or(false));
-    assert!(saved, "the edit was not written back to art.png (size is still {:?})", image::image_dimensions(&art));
 }
 
 #[test]
@@ -4464,7 +4449,6 @@ fn e2e_module_documents_open_in_their_own_module_tab_not_inside_the_engine() {
     wait_frames(&mut h, 2);
     assert!(h.state_mut().eng.open_asset(doc.clone()));
     assert_eq!(crate::modules::take_open_file().as_deref(), Some(doc.as_path()), "the file was not handed to the shell");
-    assert!(h.state().eng.emb.is_empty(), "the document opened inside the Engine");
 }
 
 #[test]
@@ -5300,26 +5284,7 @@ fn e2e_play_heat_follows_the_player_and_marks_a_death_in_a_real_game() {
 }
 
 #[test]
-#[ignore = "needs the patched engine: set KILN_GODOT"]
-fn e2e_any_module_can_be_added_as_an_editor_and_the_selection_has_a_breadcrumb() {
-    if !need_engine() {
-        return;
-    }
-    let mut h = app();
-    let proj = new_game(&mut h, "2D project", "AddEditor");
-    station(&mut h, PLAY);
-    wait_frames(&mut h, 4);
-    until(&mut h, 60, "editors ready", |h| h.state().eng.emb_host.is_some());
-    for (title, ext) in crate::modules::forge::tabs::forge::embed::addable_editors() {
-        let path = crate::modules::forge::tabs::forge::embed::new_editor_file(&proj, title, ext).unwrap();
-        assert!(h.state_mut().eng.open_editor_tab(path), "{title} did not open");
-        wait_frames(&mut h, 3);
-        let index = h.state().eng.emb.len() - 1;
-        h.state_mut().eng.close_embedded(index);
-        wait_frames(&mut h, 2);
-        let note = h.state().eng.emb.get(index).map(|e| e.note.clone());
-        assert_eq!(h.state().eng.emb.len(), index, "{title} did not close: {note:?}");
-    }
+fn the_selection_has_a_breadcrumb() {
     let steps = crate::modules::forge::tabs::forge::stage_overlay::crumbs("res://scenes/main.tscn", "Player/Sprite");
     assert_eq!(
         steps,

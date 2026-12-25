@@ -45,7 +45,6 @@ impl Engine {
         match index {
             WORKSPACE_ANIM => {
                 self.xf.station = forge::Station::Stage;
-                self.center = 0;
                 self.open_tool(Bottom::Anim);
             }
             0 => {
@@ -53,7 +52,6 @@ impl Engine {
             }
             1 => {
                 self.xf.station = forge::Station::Stage;
-                self.center = 0;
                 self.open_tool(Bottom::Library);
             }
             WORKSPACE_STORY => {

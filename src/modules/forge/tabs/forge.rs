@@ -386,7 +386,6 @@ pub struct Engine {
     files_at: Instant,
     collapsed: HashSet<PathBuf>,
     file_sel: Option<PathBuf>,
-    center: usize,
     pending_play: Option<Option<String>>,
     play_import: Option<(mpsc::Receiver<anyhow::Result<(Vec<String>, std::time::SystemTime)>>, Option<String>)>,
     recovery_seen: String,
@@ -404,9 +403,8 @@ pub struct Engine {
     anim_sent: Instant,
     anim_for: String,
     anim_target: String,
-    emb: Vec<embed::Embedded>,
-    emb_host: Option<embed::EmbedHost>,
-    save_embedded_next: Option<usize>,
+    /// What draws the engine's picture. None until the first frame.
+    gpu: Option<(crate::gpu::Gpu, egui_wgpu::RenderState)>,
     hub: Option<hub::HubState>,
     pending_locate: Option<(String, i64)>,
     requested: HashSet<String>,
@@ -523,7 +521,6 @@ fn make() -> Engine {
         play_from: None,
         was_playing: false,
         game_host: None,
-        center: 0,
         anims: Value::Null,
         anim_cur: String::new(),
         anim_time: 0.0,
@@ -531,9 +528,7 @@ fn make() -> Engine {
         anim_sent: now,
         anim_for: String::new(),
         anim_target: String::new(),
-        emb: vec![],
-        emb_host: None,
-        save_embedded_next: None,
+        gpu: None,
         hub: None,
         pending_locate: None,
         requested: HashSet::new(),
@@ -618,8 +613,7 @@ pub(super) fn res_path(project: &Path, p: &Path) -> String {
 impl Tab for Engine {
     // The engine keeps no .kiln project data, so the shell cannot see changes by fingerprint and asks here; scene saving is async, so closing waits for it.
     fn unsaved_files(&self) -> Vec<PathBuf> {
-        let scene = self.scene.as_ref().filter(|s| s.dirty).map(|s| PathBuf::from(&s.path));
-        scene.into_iter().chain(self.embedded_unsaved()).collect()
+        self.scene.iter().filter(|s| s.dirty).map(|s| PathBuf::from(&s.path)).collect()
     }
     fn save_files(&mut self) {
         self.ops_cmd(scene_ops::Cmd::SaveAll);
@@ -664,7 +658,8 @@ impl Tab for Engine {
         self.edit_rows(ui);
     }
     fn undo_step(&mut self, redo: bool) -> bool {
-        self.undo_or_redo(redo)
+        self.undo_or_redo(redo);
+        true
     }
     fn undo_next(&self, redo: bool) -> UndoNext {
         self.next_step(redo)
@@ -698,11 +693,8 @@ impl Engine {
 
     fn ui_frame(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
-        if self.emb_host.is_none() {
-            self.emb_host = Some(embed::EmbedHost { gpu: cx.gpu.clone(), rs: cx.rs.clone(), shared: crate::modules::Shared::default() });
-        }
-        if let Some(i) = self.save_embedded_next.take() {
-            self.save_embedded(i);
+        if self.gpu.is_none() {
+            self.gpu = Some((cx.gpu.clone(), cx.rs.clone()));
         }
         #[cfg(test)]
         if self.boot {
@@ -1065,7 +1057,7 @@ impl Engine {
             }
             return;
         }
-        if self.center == 0 && self.scene.is_some() {
+        if self.scene.is_some() {
             let (copy, paste, cut) = ctx.input(|i| {
                 (
                     i.events.iter().any(|e| matches!(e, egui::Event::Copy)),
