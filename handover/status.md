@@ -443,8 +443,11 @@ Third Claude (25 December). My job (the user's second brief): first the known fa
 - **Left to #368:** the three Kiln Kit checks, `kit_test.sh` and `gdcheck.sh`, already fixed there.
 - **Done, Forge:** everything under "Forge, undo that loses or breaks something" and "Forge, other faults" (`tools/undo_test.sh` is new: 161 checks pass with the 0.30.0 engine, the newest I can run here). The embedded editor tabs: no user can open one any more, only tests, so I took the line out of broken.md and put the question whether that code may go in questions.md.
 - **Done, Kiln Kit:** everything listed below, with 53 new checks in `tests/kit_fixture/tests/faults.gd` (they fail on the old addons). The four checks that still fail here are the three fixed in #368 and one that needs the newest engine. Whether the packages may share one base package (they carry copied code) is a question in questions.md.
-- **Now:** code helpers, debugger and files. **Then:** Git Tracker's Release point once Clay's branch is in `release`, and last Model, Level and the duplicated code.
-- **Base:** the user asked me to work from `release`, so my branch does not start from #368. I do the Model and Level part once #368 is in `release`.
+- **Done, code helpers, debugger and files:** everything listed below but two points: `rigasset.rs` is already fixed in #368, and `servers.rs` is written but waits with Model and Level.
+- **Written, not pushed: Model, Level, duplicated code, `servers.rs`, `physics_world`.** They change the same functions as #368, and the user told me to work from `release`, so I push them as soon as #368 is in `release`. Left out: the `build3d.gd` and `thumbs.gd` lines, already done in #368.
+- **Then:** Git Tracker's Release point, once #369 is in `release`.
+- **PR:** #371 (draft, not for me to merge). It compiles; the code review of the pushed part is running.
+- **Tests to watch in #371:** `gfx::scene3d::modifiers`, `lang::dap`, `lang::lsp_engine`, `project::scene_read`, `project::class_cache`; the Kit fixture; `tools/undo_test.sh` with the newest engine.
 
 ## Fixes: Slate
 
