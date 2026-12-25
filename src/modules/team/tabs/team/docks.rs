@@ -1,6 +1,7 @@
 //! Team's panels on the shared dock host: the chosen person, who is free, and who can open the project.
 use super::TeamTab;
 use super::table::AVATAR_SMALL;
+use crate::modules::git::tabs::projects::remote;
 use crate::team::Member;
 use crate::theme::{self, size};
 use crate::ui::dock::PanelTab;
@@ -99,7 +100,7 @@ impl TeamTab {
         match panel {
             PERSON => self.shown_person().is_some(),
             WHO => self.work.folder.is_some() && !self.team.members.is_empty(),
-            _ => self.slug.1.is_some() || !self.not_brought().is_empty(),
+            _ => self.slug().is_some() || !self.not_brought().is_empty(),
         }
     }
 
@@ -115,7 +116,7 @@ impl TeamTab {
             return;
         }
         let mut join: Vec<Member> = Vec::new();
-        if let Some(slug) = self.slug.1.clone() {
+        if let Some(slug) = self.slug() {
             let busy = self.fetching.is_some();
             let mut ask = false;
             let line = egui::vec2(ui.available_width(), size::ROW);
@@ -135,7 +136,11 @@ impl TeamTab {
             if ask {
                 self.ask_github(ui.ctx());
             }
-            if let Some(people) = &self.access {
+            if let Some(remote::People { list: people, only_committed }) = &self.access {
+                if *only_committed {
+                    let say = "GitHub shows who can open the project only to those who may push. These people committed to it.";
+                    theme::note(ui, theme::Tone::Gold, say);
+                }
                 if people.is_empty() {
                     ui.label(RichText::new("GitHub lists nobody.").color(theme::TEXT_MUTED));
                 }
@@ -150,8 +155,9 @@ impl TeamTab {
                         }
                     });
                 }
+                let whom = if *only_committed { "Everyone in this list" } else { "Everyone with access to this repository" };
                 if people.iter().filter(|p| self.team.find(p).is_none()).count() > 1
-                    && theme::quiet_button(ui, "Add everyone", "Everyone with access to this repository").clicked()
+                    && theme::quiet_button(ui, "Add everyone", whom).clicked()
                 {
                     join.extend(people.iter().cloned());
                 }

@@ -1,5 +1,8 @@
 //! The people as a table across the work area: who they are, what they are doing and their last commit.
-use super::{TeamTab, free, person::work_of};
+use super::{
+    TeamTab, free,
+    person::{is_card, late, work_of},
+};
 use crate::team::Member;
 use crate::theme::{self, size, text};
 use crate::ui::avatar;
@@ -52,8 +55,8 @@ pub(super) fn line(p: &egui::Painter, at: Pos2, width: f32, words: &str, size: f
 
 /// One column of a row after the person.
 enum Cell {
-    /// An upper and a lower line.
-    Words(String, String),
+    /// An upper and a lower line, and the lower one's colour.
+    Words(String, String, egui::Color32),
     /// Whether no card of theirs is dated today; None while the cards are being read.
     Today(Option<bool>),
 }
@@ -62,22 +65,30 @@ impl TeamTab {
     /// The columns after the person in their order, and the count.
     fn cells(&self, m: &Member, now: i64) -> (Vec<Cell>, String) {
         if self.work.folder.is_none() {
-            let said = vec![Cell::Words(m.email.clone(), m.github.clone()), Cell::Words(m.notes.clone(), String::new())];
+            let said = vec![
+                Cell::Words(m.email.clone(), m.github.clone(), theme::TEXT_MUTED),
+                Cell::Words(m.notes.clone(), String::new(), theme::TEXT_MUTED),
+            ];
             return (said, String::new());
         }
         let (cards, commits) = work_of(&self.work.data, m);
-        let (title, due) = cards.iter().find(|t| t.state == 2).or_else(|| cards.first()).map_or_else(Default::default, |t| {
-            let due = if t.due.is_empty() {
-                t.column.clone()
-            } else {
-                format!("Due {}", crate::ui::date::short(&t.due, &crate::ui::date::today()))
-            };
-            (t.title.clone(), due)
-        });
+        let doing = cards.iter().find(|t| t.state == 2).or_else(|| cards.first()).map_or_else(
+            || Cell::Words(String::new(), String::new(), theme::TEXT_MUTED),
+            |t| {
+                let (due, ink) = if let Some(late) = late(t) {
+                    (late, theme::DANGER)
+                } else if t.due.is_empty() {
+                    (t.column.clone(), theme::TEXT_MUTED)
+                } else {
+                    (format!("Due {}", crate::ui::date::short(&t.due, &crate::ui::date::today())), theme::TEXT_MUTED)
+                };
+                Cell::Words(t.title.clone(), due, ink)
+            },
+        );
         let today = self.cards_read().then(|| free::is_free(&free::busy(&cards), free::today()));
         let (summary, ago) = commits.first().map_or_else(Default::default, |c| (c.summary.clone(), crate::util::time::ago(c.at, now)));
         let count = crate::util::text::pl(format!("{} card(s)", cards.len()));
-        (vec![Cell::Words(title, due), Cell::Today(today), Cell::Words(summary, ago)], count)
+        (vec![doing, Cell::Today(today), Cell::Words(summary, ago, theme::TEXT_MUTED)], count)
     }
 
     pub(super) fn table(&mut self, ui: &mut egui::Ui) {
@@ -134,16 +145,16 @@ impl TeamTab {
                 avatar::paint(p, pos2(x + AVATAR_ROW / 2.0, mid), AVATAR_ROW, &m.name, m.colour);
                 let text_x = x + AVATAR_ROW + size::GAP_M;
                 let room = w - AVATAR_ROW - size::GAP_M;
-                let you = !m.name.trim().is_empty() && m.name == self.team.me;
+                let you = self.me_at() == Some(k);
                 let under: Vec<&str> = [m.role.as_str(), if you { "you" } else { "" }].into_iter().filter(|s| !s.is_empty()).collect();
                 line(p, pos2(text_x, up), room, name, text::BODY, theme::TEXT);
                 line(p, pos2(text_x, down), room, &under.join(", "), text::SMALL, theme::TEXT_MUTED);
                 let (said, count) = self.cells(m, now);
                 for ((x, w), cell) in cols[1..=words].iter().zip(&said) {
                     match cell {
-                        Cell::Words(top, bottom) => {
+                        Cell::Words(top, bottom, ink) => {
                             line(p, pos2(left + x, up), *w, top, text::BODY, theme::TEXT);
-                            line(p, pos2(left + x, down), *w, bottom, text::SMALL, theme::TEXT_MUTED);
+                            line(p, pos2(left + x, down), *w, bottom, text::SMALL, *ink);
                         }
                         Cell::Today(Some(free)) => {
                             let (ink, words) = if *free { (theme::SUCCESS, "Free today") } else { (theme::TEXT_MUTED, "Not free today") };
@@ -170,13 +181,15 @@ impl TeamTab {
             "team",
             |ui| {
                 theme::fact(ui, "github", format!("{linked} linked to GitHub"));
-                if !self.error.is_empty() {
-                    theme::fact_ink(ui, "error", &self.error, theme::DANGER);
+                let wrong = self.blocked.as_ref().unwrap_or(&self.error);
+                if !wrong.is_empty() {
+                    theme::fact_ink(ui, "error", wrong, theme::DANGER);
                 }
             },
             |ui| {
                 if self.work.folder.is_some() {
-                    theme::fact(ui, "cards", crate::util::text::pl(format!("{} open card(s)", self.work.data.tasks.len())));
+                    let open = self.work.data.tasks.iter().filter(|t| is_card(t)).count();
+                    theme::fact(ui, "cards", crate::util::text::pl(format!("{open} open card(s)")));
                 }
             },
         );
