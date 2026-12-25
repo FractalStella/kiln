@@ -433,9 +433,9 @@ impl BuildTab {
 
     /// The options of the tool in use. The row is always there, so switching to Edit or picking a tool does not move the
     /// view; only the painting and sculpting tools, with more than fits one line, make it taller.
-    pub(super) fn model_options(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
+    pub(super) fn options_row(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         let badge = self.tool_badge();
-        theme::tool_strip(ui, "model_options", |ui| {
+        theme::tool_strip(ui, "build_tool_options", |ui| {
             crate::ui::dock::tool_bar(
                 ui,
                 badge,

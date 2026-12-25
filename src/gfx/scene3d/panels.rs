@@ -1754,17 +1754,15 @@ impl Tab for BuildTab {
         if editing {
             self.status_bar(ui, scene);
         }
-        if self.kind == Kind::Model {
-            self.model_options(ui, scene);
+        // Model's row is always there. Level's comes with a tool that has options.
+        if self.kind == Kind::Model || (editing && self.has_options(scene)) {
+            self.options_row(ui, scene);
         }
         if !self.hide_tools {
             self.tool_rail(ui);
         }
         self.docks_ui(ui, scene, cx);
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
-            if self.kind == Kind::Level && editing && self.has_options(scene) {
-                self.tool_bar_row(ui, scene);
-            }
             crate::wallpaper::solid(ui, ui.available_rect_before_wrap(), crate::wallpaper::Solid::Viewport);
             self.viewport(ui, scene, cx);
         });

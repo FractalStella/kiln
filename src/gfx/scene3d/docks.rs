@@ -547,13 +547,6 @@ impl BuildTab {
         PanelTab { glyph, name, colour: theme::ACCENT }
     }
 
-    pub(super) fn tool_bar_row(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
-        let badge = self.tool_badge();
-        theme::tool_row(ui, "build_tool_options", |ui| {
-            dock::tool_bar(ui, badge, false, |ui| self.tool_options(ui, scene), |_| {});
-        });
-    }
-
     pub(super) fn status_bar(&mut self, ui: &mut egui::Ui, scene: &BuildScene) {
         let step = self.uv_hint(ui.ctx()).unwrap_or_else(|| self.coach(scene).to_string());
         let picked = self.sel.active().and_then(|i| scene.obj(i)).filter(|o| self.sel.objs.len() == 1 && o.is_mesh());
