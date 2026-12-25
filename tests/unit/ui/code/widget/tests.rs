@@ -33,6 +33,23 @@ fn the_view_draws_and_reports_no_change_without_input() {
 }
 
 #[test]
+fn a_mistake_is_written_beside_its_line_when_the_setting_says_so() {
+    let is_written = |file: &str, messages: bool| {
+        let mut doc = CodeDoc::new(PathBuf::from(file), "one\ntwo\n".into());
+        doc.diags.push(Diag::err(1, 0, "bad"));
+        let prefs = ViewPrefs { messages, ..ViewPrefs::default() };
+        let drawn = egui::Context::default().run_ui(egui::RawInput::default(), |ui| {
+            code_view(ui, &mut doc, &prefs, None, &[], &mut Plain);
+        });
+        drawn.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == "bad"))
+    };
+    for file in ["a.cs", "a.gd", "a.ember"] {
+        assert!(is_written(file, true), "{file}");
+        assert!(!is_written(file, false), "{file}");
+    }
+}
+
+#[test]
 fn unused_code_is_faint_and_has_no_line_under_it() {
     let faded = Diag { faded: true, warn: true, ..Diag::err(1, 4, "nobody uses it") };
     let spans = super::super::view::faded_spans("class A\nint left = 1;\n", &[Diag::err(0, 0, "bad"), Diag { end: 8, ..faded }]);

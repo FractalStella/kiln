@@ -4,6 +4,7 @@ Overwrite, never append history (history is git log). Keep it short; finished it
 Run only the tests for what you changed: `tools/test.sh` (docs/testing.md). Cloud sessions need `mesa-vulkan-drivers` for the GPU tests.
 
 ## Big
+00. Remove the old Ember, the `.kn` language (owner, 2026-12-25: yes): src/lang/ember, Code's "Rewrite as Ember C#-style" for GDScript, `Lang::Kn` and what else only serves it. Starts after 0.32.0-beta.30.
 00. Decided by the owner, not started: a perspective guide in Paint's rulers (2026-12-25; the Perspective brush sensor needs its vanishing point). Shared library (2026-12-25): it is kept in the user's Kiln folder, beside the projects; a project copies the assets it uses; only the module that made an asset changes it, the others open it there. Parked by the owner (2026-12-09): external packages such as Sentry, one small manifest each in godot/external, downloaded into the game on a click with a checksum.
 00. Before Kiln leaves the closed beta (owner, 2026-12-25): the copyright holder (a person or a registered company, not "Kiln") and a contact in LICENCE.md, both still blank; code written by others stays theirs unless they assign it in writing; how players see the licence (Help > About, the download page); have it read by someone who knows the law.
 00. Later (owner, 2026-12-25: ignore for now, the pictures stay in): licence and artist link of the Ember backgrounds by SweaterWeather (ember_sweaterweather_nsfw.jpg) and NehNeh (4 pictures), for credit files in assets/licenses.

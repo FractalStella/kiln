@@ -102,7 +102,7 @@ Defaults for a module whose field has no stronger habit (a module follows its fi
 ## Colours
 Every colour in Kiln is one of these roles; code uses the role's name, never a raw colour (docs/coding.md).
 
-Contrast: every text role passes AA (4.5:1) on every surface it is used on, the selected row included, and the label on ACCENT_FILL too. State and group colours pass 4.5:1 as text on DOCK and BAR, and 3:1 as icons on CONTROL and SELECTED (tests/unit/ui/theme/contrast_tests.rs). Two states of one control differ by 3:1 somewhere: the light edge or outline carries it, not the fill.
+Contrast: every text role passes AA (4.5:1) on every surface it is used on, the selected row included, and the label on ACCENT_FILL too. State and group colours pass 4.5:1 as text on DOCK and BAR, and 3:1 as icons on CONTROL and SELECTED (tests/unit/ui/theme/contrast_tests.rs). Two states of one control differ by 3:1 somewhere: the light edge or outline carries it, not the fill. Exception (owner, 2026-12-25): code that is never used is faded in the code editor, so it keeps its colours and passes less.
 
 Surfaces, darkest to lightest:
 

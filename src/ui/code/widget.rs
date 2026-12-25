@@ -109,6 +109,8 @@ pub struct ViewPrefs {
     pub minimap: bool,
     pub guides: bool,
     pub whitespace: bool,
+    /// Mistakes are also written beside their line, not only in the tooltip.
+    pub messages: bool,
 }
 
 impl Default for ViewPrefs {
@@ -123,6 +125,7 @@ impl Default for ViewPrefs {
             minimap: true,
             guides: true,
             whitespace: false,
+            messages: true,
         }
     }
 }
@@ -472,8 +475,7 @@ pub fn code_view(
                 let painter = ui.painter();
                 view::paint_carets(painter, &galley, top, &doc.carets);
                 view::paint_diags(painter, &galley, top, &doc.text, &doc.diags, &hidden);
-                // The owner wants Ember's messages only in the tooltip (2026-12-22).
-                if lang != Lang::Ember {
+                if prefs.messages {
                     let caret_line = focused.then(|| line_col(&doc.text, doc.cursor).0);
                     view::paint_messages(painter, &galley, top, &doc.text, &doc.diags, &hidden, caret_line);
                 }
@@ -484,7 +486,7 @@ pub fn code_view(
                     view::paint_spelling(painter, &galley, top, &doc.text, &doc.spelling, &hidden);
                 }
                 for (line, (note, ink)) in &doc.notes {
-                    if hidden.contains(&(*line as usize)) || doc.diags.iter().any(|d| d.line == *line) {
+                    if hidden.contains(&(*line as usize)) || prefs.messages && doc.diags.iter().any(|d| !d.faded && d.line == *line) {
                         continue;
                     }
                     let end = char_idx(&doc.text, *line as usize, usize::MAX);

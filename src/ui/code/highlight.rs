@@ -252,8 +252,8 @@ pub fn recolor(job: &mut LayoutJob, text: &str, spans: &[(usize, usize, Color32)
     restyle(job, text, spans, |_, new| new);
 }
 
-/// Weaker than docs/design.md allows for text (4.5:1), so that unused code steps back and keeps its colours. Whether
-/// that exception stays is an open question (docs/status/questions.md).
+/// Weaker than docs/design.md allows for text (4.5:1), so that unused code steps back and keeps its colours
+/// (owner, 2026-12-25).
 const FADE: f32 = 0.6;
 
 /// Lets these pieces (in letters) keep their colours, but weaker.

@@ -7,7 +7,7 @@ fn settings_round_trip_and_fill_missing_fields() {
     assert_eq!(back, s);
     let old: Settings = serde_json::from_str(r#"{"tab_size": 2}"#).unwrap();
     assert_eq!(old.tab_size, 2);
-    assert!(old.line_numbers);
+    assert!(old.line_numbers && old.messages);
     let v = Settings { font_size: 99.0, tab_size: 0, ..Settings::default() }.view();
     assert_eq!(v.font_size, 32.0);
     assert_eq!(v.tab_size, 1);
