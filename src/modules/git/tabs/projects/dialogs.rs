@@ -1,6 +1,7 @@
 //! Git Tracker's dialogs: a new project, a clone, publishing, the itch.io key, a collaborator.
 use super::*;
 use crate::ui::menu;
+use anyhow::Context as _;
 
 const EXAMPLE_FOLDER: &str = "their-game";
 

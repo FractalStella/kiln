@@ -163,11 +163,16 @@ pub fn document(ui: &mut egui::Ui, doc: &Document, picture: impl FnOnce(&Painter
         (at, resp)
     });
     // A document that has just become the open one is scrolled into sight (opened from a tree or a search).
-    // Each tab remembers it for itself: two can be open beside each other.
-    let (seen, opened) = (tab.id.with("open_document"), if doc.open { doc.name } else { "" });
-    if ui.data(|d| d.get_temp::<String>(seen)).unwrap_or_default() != opened {
-        ui.data_mut(|d| d.insert_temp(seen, opened.to_string()));
-        if doc.open {
+    // Remembered by name, since two can be open beside each other, with the pass that last drew it open: a tab that was
+    // closed since then is a new one.
+    if doc.open {
+        let (seen, now) = (ui.scope_id().with(("open_document", doc.name)), ui.ctx().cumulative_pass_nr());
+        let before = ui.data_mut(|d| {
+            let before = d.get_temp::<u64>(seen);
+            d.insert_temp(seen, now);
+            before
+        });
+        if before.is_none_or(|last| last + 1 < now) {
             tab.scroll_to_me(None);
         }
     }

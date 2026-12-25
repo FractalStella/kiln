@@ -128,7 +128,7 @@ pub fn only(name: &str, gap: &str, keep: impl Fn(char) -> bool) -> String {
 
 /// `name` as a part of a file name that code refers to: small ASCII letters and digits, each run of anything else one
 /// `gap`, none at the ends; `empty` when nothing is left. Exporters whose games already use names made another way (glb,
-/// sfx, screenfx, shaders, Story, Fonts) keep theirs.
+/// sfx, screenfx, shaders, web, tables, Story, Fonts) keep theirs.
 pub fn slug(name: &str, gap: &str, empty: &str) -> String {
     let slug = only(name, gap, |c| c.is_ascii_alphanumeric()).to_ascii_lowercase();
     if slug.is_empty() { empty.into() } else { slug }

@@ -6,7 +6,7 @@
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 
 ## Layout
-Picture: board.png of the accepted pictures. From the top: the open boards as tabs and one bar, in one strip; the columns; the status bar. The first card starts under 125 px of the window, Kiln's top bar included (a test checks it).
+Picture: board.png of the accepted pictures. From the top: the open boards as tabs (`ui::open_items::Strip::show_own`, with Board's own menu rows), joined to one bar; the columns; the status bar. The first card starts under 125 px of the window, Kiln's top bar included (a test checks it).
 - Bar: the five views, My cards, Filter; at the right Search (/), Show (swimlanes, two boards side by side, what cards say), New card (N), Board's one filled button. Export in the top bar is quiet.
 - A card: picture, title, owner and due date; then one quiet line (priority, labels, counts, key), where Show picks what is on it. Types and estimates are off at first.
 - A picked card opens its panel on the shared dock host (`docks.rs`): it docks, floats, folds, or opens large from its header menu. It stands beside the columns (they scroll sideways, the picked card is brought into view); only where the host has folded its side to icons it lies over them. Closing it lets go of the card. Several picked cards have their own rows in the same place.
