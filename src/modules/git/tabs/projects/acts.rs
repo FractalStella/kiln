@@ -32,8 +32,8 @@ pub(super) enum Act {
     Build(usize),
     Itch(usize),
     Zip(usize),
-    SteamPrep,
-    SteamUp,
+    SteamPrep(usize),
+    SteamUp(usize),
     Copy(String),
     Url(String),
 }
@@ -144,43 +144,45 @@ impl Projects {
                 Act::Build(i) => {
                     let pr = self.presets[i].clone();
                     let pa = path.clone();
-                    self.spawn(&format!("Building {}…", pr.name), After::None, move |log| {
+                    if let Err(e) = crate::csharp::check_export(&path, &pr.platform, false) {
+                        notify(Level::Error, format!("{e:#}"));
+                        continue;
+                    }
+                    // It is made in the folder of the one before, which is emptied first.
+                    self.remember_build(&path, &pr, None);
+                    self.spawn(&format!("Building {}…", pr.name), After::Built(path.clone(), pr.clone()), move |log| {
                         release::godot_build(&pa, &pr, log).map(|d| d.to_string_lossy().into_owned())
                     });
                 }
                 Act::Itch(i) => {
                     let pr = self.presets[i].clone();
-                    let slug = release::slug(&pr.name);
-                    let Some(dir) = self.pcfg(&path).last_build.get(&slug).cloned() else { continue };
-                    let (t, k, v) = (self.pcfg(&path).itch, self.cfg.itch_key.clone(), net::version(&path));
+                    let c = self.pcfg(&path);
+                    let Some(dir) = release::last_build(&c, &pr) else { continue };
+                    let (t, k, v) = (c.itch, self.cfg.itch_key.clone(), net::version(&path));
                     self.spawn("Pushing to itch.io…", After::None, move |log| {
-                        release::itch_push(Path::new(&dir), &t, &release::channel(&pr), &k, &v, log).map(|_| "Pushed to itch.io".into())
+                        release::itch_push(&dir, &t, &release::channel(&pr), &k, &v, log).map(|_| "Pushed to itch.io".into())
                     });
                 }
                 Act::Zip(i) => {
                     let pr = self.presets[i].clone();
-                    let slug = release::slug(&pr.name);
-                    let Some(dir) = self.pcfg(&path).last_build.get(&slug).cloned() else { continue };
-                    let out = Path::new(&dir).parent().unwrap_or(Path::new(".")).join(format!(
+                    let Some(dir) = release::last_build(&self.pcfg(&path), &pr) else { continue };
+                    let out = dir.parent().unwrap_or(Path::new(".")).join(format!(
                         "{}-{}-{}.zip",
                         p.name(),
                         net::version(&path),
                         release::channel(&pr)
                     ));
                     self.spawn("Packaging…", After::None, move |log| {
-                        release::package_zip(Path::new(&dir), &out, log).map(|o| format!("Wrote {}", o.display()))
+                        release::package_zip(&dir, &out, log).map(|o| format!("Wrote {}", o.display()))
                     });
                 }
-                Act::SteamPrep | Act::SteamUp => {
-                    let Some(dir) = self.pcfg(&path).last_build.values().next().cloned() else {
-                        notify(Level::Warn, "There is no build to send yet. Press Build on a preset first");
-                        continue;
-                    };
+                Act::SteamPrep(i) | Act::SteamUp(i) => {
                     let c = self.pcfg(&path);
-                    match release::steam_files(Path::new(&dir), &c.steam_app, &c.steam_depot, &net::version(&path)) {
+                    let Some(dir) = release::last_build(&c, &self.presets[i]) else { continue };
+                    match release::steam_files(&dir, &c.steam_app, &c.steam_depot, &net::version(&path)) {
                         Err(e) => notify(Level::Error, format!("{e:#}")),
                         Ok(vdf) => {
-                            if matches!(a, Act::SteamUp) {
+                            if matches!(a, Act::SteamUp(_)) {
                                 let u = self.steam_user.clone();
                                 self.spawn("Uploading to Steam…", After::None, move |log| {
                                     release::steam_push(&vdf, &u, log).map(|_| "Uploaded to Steam".into())

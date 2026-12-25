@@ -17,6 +17,7 @@ fn every_step_draws_and_talks_about_forge() {
     let dir = std::env::temp_dir().join(format!("kiln-release-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(crate::project::godot::settings_file(&dir), "config_version=5\n").unwrap();
+    std::fs::write(dir.join("export_presets.cfg"), "[preset.0]\n\nname=\"Linux\"\nplatform=\"Linux\"\n").unwrap();
     let mut page = with_root(dir.clone());
     let p = core::in_workspace(&dir);
     let mut pc = net::ProjCfg::default();
@@ -36,5 +37,21 @@ fn every_step_draws_and_talks_about_forge() {
         assert!(!text.iter().any(|t| t.contains("Godot")), "{text:?}");
     }
     assert!(page.acts.is_empty());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_finished_build_is_remembered_for_its_own_project() {
+    let dir = std::env::temp_dir().join(format!("kiln-release-built-{}", std::process::id()));
+    let build = dir.join("builds/linux");
+    std::fs::create_dir_all(&build).unwrap();
+    let mut page = with_root(dir.clone());
+    let preset = core::Preset { name: "Linux".into(), platform: "Linux".into() };
+    page.after_ok(After::Built(dir.clone(), preset.clone()), &build.to_string_lossy());
+    assert_eq!(release::last_build(&page.pcfg(&dir), &preset), Some(build.clone()));
+    assert_eq!(release::last_build(&page.pcfg(&dir.join("other")), &preset), None);
+    // What a new build starts with: the folder is about to be emptied.
+    page.remember_build(&dir, &preset, None);
+    assert_eq!(release::last_build(&page.pcfg(&dir), &preset), None);
     let _ = std::fs::remove_dir_all(dir);
 }

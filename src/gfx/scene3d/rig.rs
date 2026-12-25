@@ -69,19 +69,6 @@ pub fn hidden(s: &BuildScene, o: &model::Object) -> bool {
     o.kind == ObjKind::Bone && group_of(s, o).is_some_and(|g| g.hidden)
 }
 
-fn depth(s: &BuildScene, id: ObjId) -> usize {
-    let mut n = 0;
-    let mut at = s.obj(id).and_then(|o| o.parent);
-    while let Some(p) = at {
-        n += 1;
-        if n > 64 {
-            break;
-        }
-        at = s.obj(p).and_then(|o| o.parent);
-    }
-    n
-}
-
 pub fn rebind(s: &mut BuildScene) {
     let world = s.world_matrices();
     let at: HashMap<ObjId, Mat4> = s.objects.iter().enumerate().map(|(i, o)| (o.id, world[i])).collect();
@@ -147,7 +134,7 @@ pub enum Clear {
 
 pub fn clear_pose(s: &mut BuildScene, ids: &[ObjId], what: Clear) -> usize {
     let mut ordered = ids.to_vec();
-    ordered.sort_by_key(|i| depth(s, *i));
+    ordered.sort_by_key(|i| s.depth_of(*i));
     let goals: Vec<(ObjId, Pose)> = ordered.iter().filter_map(|id| bind_pose(s, *id).map(|r| (*id, r))).collect();
     let mut n = 0;
     for (id, rest) in goals {
@@ -310,19 +297,6 @@ pub fn counterpart(s: &BuildScene, id: ObjId) -> Option<ObjId> {
         .map(|x| x.id)
 }
 
-fn holding(s: &mut BuildScene, moving: ObjId, change: impl FnOnce(&mut BuildScene)) {
-    let kids: Vec<(ObjId, Mat4)> = s.objects.iter().filter(|o| o.parent == Some(moving)).map(|o| (o.id, s.world_of(o.id))).collect();
-    change(s);
-    s.touch();
-    let held = s.world_of(moving);
-    for (kid, w) in kids {
-        if let Some(o) = s.obj_mut(kid) {
-            o.set_local(held.inverse() * w);
-        }
-    }
-    s.touch();
-}
-
 fn place_world(s: &mut BuildScene, id: ObjId, world: Mat4) {
     let held = s.obj(id).and_then(|o| o.parent).map_or(Mat4::IDENTITY, |p| s.world_of(p));
     if let Some(o) = s.obj_mut(id) {
@@ -341,7 +315,7 @@ pub fn reshape(s: &mut BuildScene, id: ObjId, new_head: Vec3, new_tail: Vec3) {
     let (_, turn, _) = s.world_of(id).to_scale_rotation_translation();
     let q = Quat::from_rotation_arc((turn * Vec3::Y).normalize(), (new_tail - new_head) / length) * turn;
     let joined: Vec<(ObjId, Vec3)> = children(s, id).into_iter().filter(|c| data(s, *c).connected).map(|c| (c, tail(s, c))).collect();
-    holding(s, id, |s| {
+    ops::keeping_children(s, id, |s| {
         place_world(s, id, Mat4::from_rotation_translation(q.normalize(), new_head));
         if let Some(o) = s.obj_mut(id) {
             o.length = length;
@@ -435,7 +409,7 @@ pub fn subdivide(s: &mut BuildScene, id: ObjId, pieces: u32) -> Vec<ObjId> {
     let joined: HashSet<ObjId> = kids.iter().copied().filter(|k| data(s, *k).connected).collect();
     let group = data(s, id).group;
     let length = a.distance(b) / pieces as f32;
-    holding(s, id, |s| {
+    ops::keeping_children(s, id, |s| {
         if let Some(o) = s.obj_mut(id) {
             o.length = length;
         }
@@ -512,7 +486,7 @@ pub fn subdivide(s: &mut BuildScene, id: ObjId, pieces: u32) -> Vec<ObjId> {
 
 pub fn duplicate_bones(s: &mut BuildScene, ids: &[ObjId]) -> Vec<ObjId> {
     let mut ordered = bones_in(s, ids);
-    ordered.sort_by_key(|i| depth(s, *i));
+    ordered.sort_by_key(|i| s.depth_of(*i));
     let mut map: HashMap<ObjId, ObjId> = HashMap::new();
     let mut out = vec![];
     for id in ordered {
@@ -699,7 +673,7 @@ pub fn roll(s: &mut BuildScene, id: ObjId, radians: f32) {
     let world = s.world_of(id);
     let (_, turn, shift) = world.to_scale_rotation_translation();
     let q = turn * Quat::from_rotation_y(radians);
-    holding(s, id, |s| place_world(s, id, Mat4::from_rotation_translation(q.normalize(), shift)));
+    ops::keeping_children(s, id, |s| place_world(s, id, Mat4::from_rotation_translation(q.normalize(), shift)));
 }
 
 pub fn roll_toward(s: &mut BuildScene, id: ObjId, up: Vec3) -> bool {
@@ -722,7 +696,7 @@ pub fn symmetrize(s: &mut BuildScene, ids: &[ObjId]) -> usize {
     if ids.is_empty() {
         sources.retain(|id| (head(s, *id).x + tail(s, *id).x) > 0.0);
     }
-    sources.sort_by_key(|i| depth(s, *i));
+    sources.sort_by_key(|i| s.depth_of(*i));
     side_names(s, &sources);
     let mut made: HashMap<ObjId, ObjId> = HashMap::new();
     for id in &sources {
@@ -761,7 +735,7 @@ pub fn symmetrize(s: &mut BuildScene, ids: &[ObjId]) -> usize {
                 c.max = [max[0], -min[1], -min[2]];
             }
         }
-        holding(s, other, |s| {
+        ops::keeping_children(s, other, |s| {
             if let Some(x) = s.obj_mut(other) {
                 x.parent = parent;
                 x.length = o.length;
@@ -1171,7 +1145,7 @@ impl BuildTab {
         });
         ui.horizontal_wrapped(|ui| {
             ui.small("Point the roll toward:");
-            for (label, up) in [("front", Vec3::Z), ("up", Vec3::Y), ("side", Vec3::X), ("view", -self.cam.forward())] {
+            for (label, up) in [("Front", Vec3::Z), ("Up", Vec3::Y), ("Side", Vec3::X), ("View", -self.cam.forward())] {
                 if crate::theme::btn_any(ui, label).clicked() {
                     let list = bones_in(scene, &self.sel.objs);
                     self.bone_edit(scene, "recalculate roll", |s, _| {
@@ -1279,10 +1253,10 @@ impl BuildTab {
                 ui.separator();
                 ui.horizontal(|ui| {
                     commit |= crate::theme::kit::checkbox(ui, &mut c.on, c.kind.label()).on_hover_text(c.kind.what()).changed();
-                    if n > 0 && crate::theme::kit::small_button(ui, "up").clicked() {
+                    if n > 0 && crate::theme::kit::small_button(ui, "Up").clicked() {
                         raise = Some(n);
                     }
-                    if crate::theme::kit::small_button(ui, "remove").clicked() {
+                    if crate::theme::kit::small_button(ui, "Remove").clicked() {
                         remove = Some(n);
                     }
                 });
@@ -1464,7 +1438,7 @@ impl BuildTab {
                 assign = Some(Some(gid));
             }
         });
-        let mut drop_group = None;
+        let (mut drop_group, mut pick) = (None, None);
         for g in scene.bone_groups.iter_mut() {
             ui.horizontal(|ui| {
                 changed |= crate::ui::colour::button(ui, &mut g.colour).changed();
@@ -1474,18 +1448,16 @@ impl BuildTab {
                     g.hidden = !shown;
                     changed = true;
                 }
-                if crate::theme::kit::small_button(ui, "select").clicked() {
-                    self.rg.new_group = format!("\u{1}{}", g.id);
+                if crate::theme::kit::small_button(ui, "Select").clicked() {
+                    pick = Some(g.id);
                 }
-                if crate::theme::kit::small_button(ui, "remove").clicked() {
+                if crate::theme::kit::small_button(ui, "Remove").clicked() {
                     drop_group = Some(g.id);
                 }
             });
         }
-        if let Some(pick) = self.rg.new_group.strip_prefix('\u{1}').and_then(|v| v.parse::<u32>().ok()) {
-            self.rg.new_group.clear();
-            let ids: Vec<ObjId> =
-                scene.objects.iter().filter(|o| o.rig.as_ref().is_some_and(|r| r.group == Some(pick))).map(|o| o.id).collect();
+        if pick.is_some() {
+            let ids: Vec<ObjId> = scene.objects.iter().filter(|o| o.rig.as_ref().is_some_and(|r| r.group == pick)).map(|o| o.id).collect();
             self.sel.set_objs(ids, scene);
         }
         if let Some(gid) = drop_group {

@@ -793,6 +793,55 @@ fn y_is_up_in_model_and_level() {
     }
 }
 #[test]
+fn level_keys_do_what_the_menu_rows_do() {
+    let mut h = H::new();
+    h.tab.kind = Kind::Level;
+    h.frames(1);
+    let p = h.tab.vp_rect.center();
+    h.mv(p);
+    let count = |h: &H| h.tab.handle.read().unwrap().objects.len();
+    let before = count(&h);
+    h.ctrl(egui::Key::D);
+    assert_eq!(count(&h), before + 1);
+    assert!(!h.tab.grab, "the copy stays where it is");
+    let copy = h.tab.sel.objs[0];
+    let shown = |h: &H| h.tab.handle.read().unwrap().obj(copy).unwrap().visible;
+    h.key(egui::Key::H);
+    assert!(!shown(&h));
+    h.press(egui::Key::H, egui::Modifiers::ALT);
+    assert!(shown(&h));
+    h.press(egui::Key::D, egui::Modifiers::SHIFT);
+    assert_eq!(count(&h), before + 2);
+    assert!(h.tab.grab, "and with Shift D it follows the pointer");
+}
+#[test]
+fn circle_select_takes_points_and_edges_without_a_face() {
+    for mode in [Mode::Vertex, Mode::Edge] {
+        let mut h = H::new();
+        let [a, b] = {
+            let hd = h.tab.handle.clone();
+            let mut g = hd.write().unwrap();
+            let m = g.objects[0].mesh_mut();
+            // High enough that no corner of the box is behind them.
+            let ends = [m.add_vert([0.0, 2.2, 0.0]), m.add_vert([0.2, 2.2, 0.0])];
+            m.add_wire(ends[0], ends[1]);
+            g.touch();
+            ends
+        };
+        h.tab.sel.mode = mode;
+        h.tab.sel.clear_sub();
+        h.frames(2);
+        h.tab.mk.circle = Some(20.0);
+        let p = h.screen(Vec3::new(0.1, 2.2, 0.0));
+        assert!(h.tab.vp_rect.contains(p));
+        h.click(p);
+        match mode {
+            Mode::Edge => assert_eq!(h.tab.sel.edges, HashSet::from([emesh::edge_key(a, b)])),
+            _ => assert_eq!(h.tab.sel.verts, HashSet::from([a, b])),
+        }
+    }
+}
+#[test]
 fn w_e_r_pick_the_gizmo_in_model_and_level() {
     for kind in [Kind::Model, Kind::Level] {
         let mut h = H::new();
@@ -1234,12 +1283,30 @@ fn isolate_hides_others_and_restores() {
     {
         let mut g = hd.write().unwrap_or_else(|e| e.into_inner());
         g.add_mesh_object("Other", emesh::make_box(1.0, 1.0, 1.0));
-        h.tab.toggle_isolate(&mut g);
-        assert!(g.objects[0].visible);
-        assert!(!g.objects[1].visible);
-        h.tab.toggle_isolate(&mut g);
-        assert!(g.objects[1].visible);
+        let before = (g.sgen, g.xgen);
+        h.tab.toggle_isolate(&g);
+        assert_eq!(h.tab.in_view(&g), [true, false]);
+        assert_eq!(((g.sgen, g.xgen), g.effective_visible()), (before, vec![true, true]), "the scene itself does not change");
+        ops::select_all(&g, &h.tab.in_view(&g), &mut h.tab.sel);
+        assert_eq!(h.tab.sel.objs, [g.objects[0].id], "what is put aside is not selected");
+        g.add_mesh_object("New", emesh::make_box(1.0, 1.0, 1.0));
+        assert_eq!(h.tab.in_view(&g), [true, false, true], "a new mesh shows");
+        h.tab.toggle_isolate(&g);
+        assert_eq!(h.tab.in_view(&g), [true, true, true]);
     }
+}
+#[test]
+fn a_mesh_added_after_an_undo_shows_while_others_are_isolated() {
+    let mut h = H::new();
+    let hd = h.tab.handle.clone();
+    let mut g = hd.write().unwrap_or_else(|e| e.into_inner());
+    let gone = g.add_mesh_object("Other", emesh::make_box(1.0, 1.0, 1.0));
+    h.tab.commit(&mut g, "add");
+    h.tab.toggle_isolate(&g);
+    assert_eq!(h.tab.in_view(&g), [true, false]);
+    h.tab.do_undo(&mut g);
+    assert_eq!(g.add_mesh_object("New", emesh::make_box(1.0, 1.0, 1.0)), gone, "the number is free again");
+    assert_eq!(h.tab.in_view(&g), [true, true]);
 }
 #[test]
 fn knife_drag_makes_one_cut() {

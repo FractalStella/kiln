@@ -67,7 +67,7 @@ func _api_pick(a):
 		var pt_best := ""
 		var bd := 1e20
 		for n in nodes:
-			if not (n is Node3D) or (n != scene and n.owner != scene) or not n.visible or _is_locked(n):
+			if not (n is Node3D) or (n != scene and n.owner != scene) or not n.is_visible_in_tree() or _is_locked(n):
 				continue
 			if n is VisualInstance3D and not (n is Light3D):
 				var d := _ray_dist(n, at)
@@ -278,6 +278,13 @@ func _api_xdrag(a):
 	_around_shared_middle(str(a[0]))
 	return _ok()
 
+# A node with a scale of 0 cannot be scaled back, picked or drawn.
+const LEAST_SCALE := 0.001
+
+func _snap_scale(v: float, step: float) -> float:
+	var out := _snapf(v, step)
+	return out if absf(out) >= LEAST_SCALE else (-LEAST_SCALE if v < 0.0 else LEAST_SCALE)
+
 func _xdrag_one(n, xstate: Dictionary, a):
 	var mode := str(a[0])
 	if n is Node3D:
@@ -305,7 +312,7 @@ func _xdrag_one(n, xstate: Dictionary, a):
 			var b := Basis(dir, ang) * g.basis
 			n.global_transform = Transform3D(b, g.origin)
 		elif mode == "scale":
-			var f := maxf(_snapf(float(a[2]), float(xsnap["scale"])), 0.001)
+			var f := maxf(_snapf(float(a[2]), float(xsnap["scale"])), LEAST_SCALE)
 			var t: Transform3D = xstate["t"]
 			var v := Vector3.ONE
 			v[int(a[1])] = f
@@ -331,7 +338,7 @@ func _xdrag_one(n, xstate: Dictionary, a):
 		var sc: Vector2 = xstate["scale"]
 		var r := sc * Vector2(float(a[1]), float(a[2]))
 		var ss := float(xsnap["scale"])
-		n.scale = Vector2(_snapf(r.x, ss), _snapf(r.y, ss))
+		n.scale = Vector2(_snap_scale(r.x, ss), _snap_scale(r.y, ss))
 
 func _snap_rect(n: CanvasItem) -> Rect2:
 	return n.get_global_transform() * _local_rect(n)
@@ -416,7 +423,7 @@ func _api_pick_rect(a):
 		if n == scene or n.owner != scene or _is_locked(n):
 			continue
 		if n is Node3D and cam3 != null:
-			if not cam3.is_position_behind(n.global_position) and r.has_point(cam3.unproject_position(n.global_position)):
+			if n.is_visible_in_tree() and not cam3.is_position_behind(n.global_position) and r.has_point(cam3.unproject_position(n.global_position)):
 				out.append(_path(n))
 		elif n is CanvasItem and n.is_visible_in_tree():
 			var inv: Transform2D = view.canvas_transform
@@ -708,9 +715,9 @@ func _api_path_point(a):
 		var index: int = int(a[2])
 		if index < 0 or index >= curve.point_count:
 			return _err("No such point")
-		var kept := [curve.get_point_position(index), curve.get_point_in(index), curve.get_point_out(index)]
+		var before := _state(curve)
 		curve.remove_point(index)
-		_record_call("path point", curve, "add_point", [kept[0], kept[1], kept[2], index], "remove_point", [index])
+		_record_state("path point", curve, before, true)
 	else:
 		var at := Vector2(a[2], a[3])
 		var level: float = n.global_position.y if curve.point_count == 0 else (n.global_transform * curve.get_point_position(curve.point_count - 1)).y

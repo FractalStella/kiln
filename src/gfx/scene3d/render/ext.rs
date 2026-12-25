@@ -40,7 +40,7 @@ pub(super) struct Ext {
     bgl_ol: wgpu::BindGroupLayout,
     ol_pipe: [wgpu::RenderPipeline; 2],
     ol: Option<OlBuf>,
-    ol_key: (u64, u64, u64),
+    pub(super) ol_key: (u64, u64, u64),
     bgl_flag: wgpu::BindGroupLayout,
     ob_pre: wgpu::RenderPipeline,
     ob_flag: [wgpu::RenderPipeline; 2],

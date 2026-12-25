@@ -4,6 +4,8 @@ Ask, do not guess. When answered, delete the line, write the answer where it bel
 
 - CLAUDE.md names `chip_toggle` as an example of a kit helper; it is gone (UI plan 2.2). May it say `kit::switch` instead?
 - Q35: exported games use the Kiln icon by default. Project icon instead, or no Kiln icon?
+- Forge: may the editors inside Forge's own tabs go (`Embedded` and what draws and saves them in `host/embed.rs`)? Files open in their module's own tab now, so only tests can still open one. This also ends the old fault that they miss their key shortcuts.
+- Kiln Kit: the packages can be installed one by one, so several hold a copy of the same code: the window (dim, panel, Close, Escape) in Inventory, Quests, Relations, Time and Mods; keeping data for the player or per slot in Achievements, Gallery and Match three; loading a handler from a project setting in Battle, Relations, Quests and Achievements. May they share a small base package that installs with them, or does each stay whole on its own?
 - Forge: gesture to drag a node out of the scene view onto an `@export` field (dragging in the view moves objects, clicking selects).
 - Web export pages: are the names (fullscreen, framed, embed, landing, `kiln-loader.js`) OK? Include send/on messaging in v1?
 - Architecture: approve the target tree in docs/architecture.md before code moves.
@@ -50,3 +52,4 @@ Any of them is an external dependency (approval, docs/dependencies.md). Meanwhil
 - Kiln's top Help menu also has a Report a problem entry (Forge's was removed as useless): remove it too?
 - Forge Editor preferences > Accent (2026-12-22): it recolours chosen rows in all of Kiln, against "one selected look" (UI plan 2.1). Remove it, or keep it as the user's own choice? Kept for now.
 - Model and Level (audit, 2026-12-25): "Mirror X" (options of Select in Edit) and "Mirror-X editing" (options of the Mirror tool) are the same switch in two places. Keep only the one in Edit?
+- Git Tracker, Release, Steam (2026-12-25): the card has one depot id, so uploading the Windows build and then the Linux build puts the second in place of the first (the button says so). Steam games usually have a depot for each platform. Give every export preset its own depot id, on its row?

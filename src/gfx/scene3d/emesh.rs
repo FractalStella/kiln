@@ -500,7 +500,7 @@ pub fn project_all(m: &mut EMesh, scl: P3, tex_size: &(dyn Fn(Option<u32>) -> (u
 fn quad_mesh(verts: Vec<P3>, quads: Vec<Vec<u32>>) -> EMesh {
     EMesh { verts, faces: quads.into_iter().map(|q| Face::new(q, None)).collect(), ..Default::default() }
 }
-fn all_faces(m: &EMesh) -> Vec<usize> {
+pub fn all_faces(m: &EMesh) -> Vec<usize> {
     (0..m.faces.len()).collect()
 }
 
@@ -1702,13 +1702,6 @@ pub fn append_mesh(dst: &mut EMesh, src: &EMesh, xf: &dyn Fn(P3) -> P3, flip: bo
         let idx: Vec<usize> = (first..dst.faces.len()).collect();
         flip_faces(dst, &idx);
     }
-}
-pub fn mirror_mesh(m: &mut EMesh, axis: usize) {
-    for p in m.verts.iter_mut() {
-        p[axis] = -p[axis];
-    }
-    let a = all_faces(m);
-    flip_faces(m, &a);
 }
 pub fn set_face_colors(m: &mut EMesh, set: &HashSet<usize>, rgb: [f32; 3]) {
     for &fi in set {

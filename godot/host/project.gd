@@ -107,9 +107,7 @@ func _api_bus_save(_a):
 	buses_kept = now
 	if before != null:
 		# The buses are not in the scene: it has nothing new to save.
-		var scene_dirty := dirty
 		_record({"k": "call", "obj": self, "label": "audio buses", "old_method": "_restore_buses", "old_args": [before], "new_method": "_restore_buses", "new_args": [now], "res_only": true})
-		dirty = scene_dirty
 	return reply
 
 func _restore_buses(layout: AudioBusLayout):
@@ -226,14 +224,16 @@ func _api_class_info(a):
 		consts.append(k)
 	return {"parent": ClassDB.get_parent_class(c), "methods": methods, "props": props, "signals": sigs, "consts": consts}
 
+# Each open theme with the MD5 of its file: one that was changed outside Kiln is read again.
 var theme_cache: Dictionary = {}
 
 func _theme_open(path: String) -> Theme:
-	if theme_cache.has(path):
-		return theme_cache[path]
+	var now := FileAccess.get_md5(path)
+	if theme_cache.has(path) and theme_cache[path][1] == now:
+		return theme_cache[path][0]
 	var res = ResourceLoader.load(path, "Theme", ResourceLoader.CACHE_MODE_IGNORE)
 	if res is Theme:
-		theme_cache[path] = res
+		theme_cache[path] = [res, now]
 		return res
 	return null
 
@@ -271,6 +271,7 @@ func _theme_save(path: String, t: Theme):
 	var err: int = ResourceSaver.save(t, path)
 	if err != OK:
 		return _err("Could not save the theme (error " + str(err) + ")")
+	theme_cache[path] = [t, FileAccess.get_md5(path)]
 	return _api_theme_load([path])
 
 func _api_theme_set(a):

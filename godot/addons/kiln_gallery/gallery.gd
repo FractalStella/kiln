@@ -273,8 +273,6 @@ func add_free_look(scene: Node) -> Node:
 class KilnFreeLook extends Node:
 	var cam2d: Camera2D = null
 	var cam3d: Camera3D = null
-	var yaw := 0.0
-	var pitch := 0.0
 
 	func _ready() -> void:
 		var scene := get_parent()
@@ -304,9 +302,10 @@ class KilnFreeLook extends Node:
 			if cam2d != null:
 				cam2d.position -= event.relative / cam2d.zoom.x
 			elif cam3d != null:
-				yaw -= event.relative.x * 0.005
-				pitch = clampf(pitch - event.relative.y * 0.005, -1.4, 1.4)
-				cam3d.rotation = Vector3(pitch, yaw, 0)
+				# From how the scene's own camera stood, also when that looks further up or down than a drag can.
+				var turn := cam3d.rotation
+				var pitch := clampf(turn.x - event.relative.y * 0.005, minf(turn.x, -1.4), maxf(turn.x, 1.4))
+				cam3d.rotation = Vector3(pitch, turn.y - event.relative.x * 0.005, turn.z)
 		elif event is InputEventMouseButton and event.pressed:
 			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 				_zoom(1.1)

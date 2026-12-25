@@ -576,28 +576,7 @@ impl BuildTab {
                     egui::Key::Enter => done = Some(true),
                     egui::Key::X => modal.axis = if modal.axis == Some(0) { None } else { Some(0) },
                     egui::Key::Y => modal.axis = if modal.axis == Some(1) { None } else { Some(1) },
-                    egui::Key::Num0
-                    | egui::Key::Num1
-                    | egui::Key::Num2
-                    | egui::Key::Num3
-                    | egui::Key::Num4
-                    | egui::Key::Num5
-                    | egui::Key::Num6
-                    | egui::Key::Num7
-                    | egui::Key::Num8
-                    | egui::Key::Num9 => modal.typed.push(k.name().chars().last().unwrap_or('0')),
-                    egui::Key::Period => super::xform::push_dot(&mut modal.typed),
-                    egui::Key::Minus => {
-                        if modal.typed.starts_with('-') {
-                            modal.typed.remove(0);
-                        } else {
-                            modal.typed.insert(0, '-');
-                        }
-                    }
-                    egui::Key::Backspace => {
-                        modal.typed.pop();
-                    }
-                    _ => {}
+                    _ => super::xform::type_number(&mut modal.typed, k),
                 }
             }
             let at = ui.input(|i| i.pointer.latest_pos()).unwrap_or(modal.from);

@@ -3,17 +3,7 @@ extends "view.gd"
 func _write_thumb(path: String):
 	if DisplayServer.get_name() == "headless" or view == null or not path.begins_with("res://"):
 		return
-	var image: Image = view.get_texture().get_image()
-	if image == null or image.is_empty():
-		return
-	image.convert(Image.FORMAT_RGB8)
-	var width := 256
-	image.resize(width, maxi(1, image.get_height() * width / image.get_width()))
-	DirAccess.make_dir_recursive_absolute("res://.kiln/thumbs")
-	var mark := FileAccess.open("res://.kiln/.gdignore", FileAccess.WRITE)
-	if mark != null:
-		mark.close()
-	image.save_png("res://.kiln/thumbs/" + path.trim_prefix("res://").replace("/", "__") + ".png")
+	_save_thumb(path, view.get_texture().get_image())
 
 var thumb_queue := []
 var thumb_job := {}

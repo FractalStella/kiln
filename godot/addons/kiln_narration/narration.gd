@@ -59,6 +59,10 @@ var _skip_t := 0.0
 var _shake := 0.0
 var _shake_left := 0.0
 var _line_seen := false
+# The running time limit of a choice.
+var _choice_timer: Tween = null
+# Counts the toasts, so the timer of one never hides the next.
+var _toasts := 0
 ## Lines the player has read (by line id): Skip stops at the others. Saved with KilnSave slots when it is there; get_state() / set_state() otherwise.
 var seen := {}
 
@@ -90,6 +94,8 @@ func _connect_kits() -> void:
 	var save := _save()
 	if save != null:
 		save.register("narration", get_state, set_state)
+		if save.has_signal("loading"):
+			save.loading.connect(func(_slot: int) -> void: _stop())
 	var events := get_node_or_null("/root/KilnEvents")
 	if events != null:
 		events.register_command("skin", func(c: Dictionary) -> void: apply_skin(str(c.get("name", ""))))
@@ -404,8 +410,17 @@ func _build() -> void:
 	_log_panel.anchor_bottom = 0.9
 	_log_panel.visible = false
 	_root.add_child(_log_panel)
+	var log_column := VBoxContainer.new()
+	_log_panel.add_child(log_column)
 	var scroll := ScrollContainer.new()
-	_log_panel.add_child(scroll)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	log_column.add_child(scroll)
+	var log_close := Button.new()
+	log_close.name = "CloseLog"
+	log_close.text = "Close"
+	log_close.focus_mode = Control.FOCUS_NONE
+	log_close.pressed.connect(func() -> void: _log_panel.visible = false)
+	log_column.add_child(log_close)
 	_log_list = VBoxContainer.new()
 	_log_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_log_list)
@@ -493,7 +508,11 @@ func _nvl_add(who: String, text: String) -> void:
 		_nvl_label.bbcode_enabled = true
 		_nvl_label.scroll_following = true
 		_nvl_panel.add_child(_nvl_label)
-		add_child(_nvl_panel)
+		# Where the text box is: under the choices, the menu, the log and the fade, and clicks go on to the story.
+		_nvl_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_nvl_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_root.add_child(_nvl_panel)
+		_root.move_child(_nvl_panel, _box.get_index() + 1)
 	_nvl_panel.visible = true
 	_nvl_entries.append([who, text])
 	_nvl_redraw()
@@ -542,18 +561,27 @@ func _say(who: String, text: String, opts: Dictionary) -> void:
 	if backlog.size() > 500:
 		backlog.pop_front()
 	_relabel_line = opts.get("retranslate", Callable())
-	_line_seen = false
+	# A caller's line id keeps the read state across languages; the text is the fallback.
+	var key := "line:" + (str(opts["id"]) if opts.has("id") else str(hash(who + "|" + text)))
+	_line_seen = seen.has(key)
+	if (skip_mode or _held_skip()) and not _may_skip():
+		skip_mode = false
 	if nvl:
 		_nvl_add(who, text)
-		if test_mode:
-			return
+	if test_mode:
+		return
+	if nvl:
 		_box.visible = false
 		_menu.visible = true
 		_waiting = true
-		await _wait_advance()
-		return
-	if test_mode:
-		return
+	else:
+		_type_line(who, text, opts)
+	if await _wait_advance():
+		seen[key] = true
+
+
+# Puts a line in the text box and starts typing it.
+func _type_line(who: String, text: String, opts: Dictionary) -> void:
 	_box.visible = true
 	_menu.visible = true
 	_choices.visible = false
@@ -571,21 +599,58 @@ func _say(who: String, text: String, opts: Dictionary) -> void:
 	_talk(true)
 	_waiting = false
 	_speed = float(_setting("text_speed", 40.0)) * float(opts.get("speed", 1.0))
-	# A caller's line id keeps the read state across languages; the text is the fallback.
-	var key := "line:" + (str(opts["id"]) if opts.has("id") else str(hash(who + "|" + text)))
-	_line_seen = seen.has(key)
-	if (skip_mode or _held_skip()) and not _may_skip():
-		skip_mode = false
 	if _speed <= 0.0 or ((skip_mode or _held_skip()) and _may_skip()):
 		_finish_typing()
-	await _wait_advance()
-	seen[key] = true
 
 
-func _wait_advance() -> void:
+# Waits until the player goes on. False when a slot was loaded instead: the line was not read in that game.
+func _wait_advance() -> bool:
 	_auto_t = 0.0
 	_skip_t = 0.0
+	var game := _loads
+	_waits_in = game
 	await advanced
+	return game == _loads
+
+
+# Counts the loaded slots. _waits_in: the count when the newest line or choice began to wait.
+var _loads := 0
+var _waits_in := 0
+
+
+# Ends the line or choice on screen, for whoever waits for it, and closes the box and the log: another game was loaded.
+func _stop() -> void:
+	_loads += 1
+	_typing = false
+	_waiting = false
+	_talk(false)
+	_arrow.visible = false
+	_log_panel.visible = false
+	_box.visible = false
+	_menu.visible = false
+	nvl_clear()
+	if _nvl_panel != null:
+		_nvl_panel.visible = false
+	# After this frame, when everything that waits for the player knows that its game is gone.
+	_let_go.call_deferred()
+
+
+# Ends the line or choice of the game before, unless the loaded one has its own by now.
+func _let_go() -> void:
+	if _waits_in == _loads:
+		return
+	advanced.emit()
+	if _choices.visible:
+		choice_made.emit(-1)
+
+
+# The log, the settings or the save slots are in front of the story, which waits until they close.
+func _screen_open() -> bool:
+	return _log_panel.visible or _is_open(_settings_panel) or _is_open(_slot_panel)
+
+
+func _is_open(panel: Variant) -> bool:
+	return is_instance_valid(panel) and not panel.is_queued_for_deletion()
 
 
 func _talk(talking: bool) -> void:
@@ -610,7 +675,7 @@ func _process(delta: float) -> void:
 		_blip_to(_text.visible_characters)
 		if _text.visible_characters >= _text.get_total_character_count():
 			_finish_typing()
-	elif _waiting:
+	elif _waiting and not _screen_open():
 		if (skip_mode or _held_skip()) and _may_skip():
 			_skip_t += delta
 			if _skip_t > 0.05:
@@ -643,7 +708,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	var nvl_shown := nvl and _nvl_panel != null and _nvl_panel.visible
-	if not (_box.visible or nvl_shown) or _choices.visible:
+	if not (_box.visible or nvl_shown) or _choices.visible or _screen_open():
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
 		get_viewport().set_input_as_handled()
@@ -660,10 +725,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			_advance()
 
 
-## Shows a menu and returns the chosen index. A timeout above 0 picks default_index when time runs out.
+## Shows a menu and returns the chosen index, or -1 when there is nothing to choose or a slot was loaded meanwhile.
+## A timeout above 0 picks default_index when time runs out.
 func choose(options: Array, prompt: String = "", timeout: float = 0.0, default_index: int = 0, relabel_options: Callable = Callable()) -> int:
 	if test_mode:
 		return clampi(test_choice, 0, maxi(0, options.size() - 1))
+	if options.is_empty():
+		return -1
 	_relabel_choices = relabel_options
 	_relabel_line = Callable()
 	_box.visible = prompt != ""
@@ -691,9 +759,8 @@ func choose(options: Array, prompt: String = "", timeout: float = 0.0, default_i
 			first = b
 	if first != null:
 		first.grab_focus()
-	var bar: ProgressBar = null
 	if timeout > 0.0:
-		bar = ProgressBar.new()
+		var bar := ProgressBar.new()
 		bar.name = "ChoiceTimer"
 		bar.min_value = 0.0
 		bar.max_value = timeout
@@ -702,16 +769,20 @@ func choose(options: Array, prompt: String = "", timeout: float = 0.0, default_i
 		bar.custom_minimum_size = Vector2(0, 8)
 		_choices.add_child(bar)
 		var pick := clampi(default_index, 0, maxi(0, options.size() - 1))
-		var tw := create_tween()
-		tw.tween_property(bar, "value", 0.0, timeout)
-		tw.finished.connect(func() -> void: choice_made.emit(pick))
+		_choice_timer = create_tween()
+		_choice_timer.tween_property(bar, "value", 0.0, timeout)
+		_choice_timer.finished.connect(func() -> void: choice_made.emit(pick))
+	var game := _loads
+	_waits_in = game
 	var index: int = await choice_made
-	if bar != null and is_instance_valid(bar):
-		bar.queue_free()
+	if _choice_timer != null:
+		# Or it would still pick, for the choice that comes after this one.
+		_choice_timer.kill()
+		_choice_timer = null
 	_choices.visible = false
 	for c in _choices.get_children():
 		c.queue_free()
-	return index
+	return index if game == _loads else -1
 
 
 ## Shows a portrait picture next to the text box (null hides it).
@@ -759,10 +830,13 @@ func shake(strength: float = 8.0, time: float = 0.4) -> void:
 func toast(text: String, seconds: float = 2.0) -> void:
 	if test_mode:
 		return
+	_toasts += 1
+	var mine := _toasts
 	_toast.text = text
 	_toast.visible = true
 	await get_tree().create_timer(seconds).timeout
-	_toast.visible = false
+	if mine == _toasts:
+		_toast.visible = false
 
 
 ## Opens the list of lines shown so far.
@@ -794,6 +868,7 @@ func open_backlog() -> void:
 
 # ---- settings and save-slot screens -------------------------------------------
 var _settings_panel: PanelContainer = null
+var _slot_panel: PanelContainer = null
 
 
 ## Opens the player's settings panel (text speed, auto and skip, volume, language).
@@ -847,10 +922,14 @@ func open_settings() -> void:
 		langs.sort()
 		var ob := OptionButton.new()
 		ob.name = "language"
+		var now := TranslationServer.get_locale()
+		var closest := 0
 		for i in langs.size():
 			ob.add_item(TranslationServer.get_locale_name(str(langs[i])))
-			if str(langs[i]) == TranslationServer.get_locale():
-				ob.select(i)
+			# The nearest one, as Godot picks its translation: a system in "en_US" plays a game's "en".
+			if TranslationServer.compare_locales(now, str(langs[i])) > TranslationServer.compare_locales(now, str(langs[closest])):
+				closest = i
+		ob.select(closest)
 		ob.item_selected.connect(func(i: int) -> void:
 			if save != null:
 				save.set_setting("language", str(langs[i]))
@@ -907,7 +986,13 @@ func open_slots(mode: String = "load", count: int = 12) -> PanelContainer:
 	close.pressed.connect(panel.queue_free)
 	box.add_child(close)
 	add_child(panel)
+	_slot_panel = panel
 	return panel
+
+
+# When a slot was saved, on the player's own clock.
+func _saved_at(unix_time: int) -> String:
+	return Time.get_datetime_string_from_unix_time(unix_time + int(Time.get_time_zone_from_system()["bias"]) * 60, true)
 
 
 func _slot_row(panel: PanelContainer, save: Node, mode: String, slot: int, info: Dictionary) -> HBoxContainer:
@@ -922,7 +1007,7 @@ func _slot_row(panel: PanelContainer, save: Node, mode: String, slot: int, info:
 	var b := Button.new()
 	b.name = "Slot%d" % slot
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var label := "%s %d  -  %s" % [_t("Slot"), slot, Time.get_datetime_string_from_unix_time(int(info["time"])) if not info.is_empty() else _t("empty")]
+	var label := "%s %d  -  %s" % [_t("Slot"), slot, _saved_at(int(info["time"])) if not info.is_empty() else _t("empty")]
 	b.text = label
 	b.disabled = save == null or (mode == "load" and info.is_empty())
 	# Overwriting and deleting take a second press on the same button, so there is no extra popup.

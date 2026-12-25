@@ -31,6 +31,8 @@ var _busy_background := {}
 var _due_timers: Array = []
 var _depth := 0
 var _jump_name := ""
+# Goes up when a slot is loaded. A command list belongs to the game it began in and stops once that game is gone.
+var _game := 0
 
 
 func _inventory_count(id: String) -> int:
@@ -66,7 +68,7 @@ func _fast() -> bool:
 
 
 # ---- values and conditions ---------------------------------------------------
-## Resolves a value that may point at the game state: {"var": name}, {"switch": name}, {"item": id} or {"rand": [min, max]}. Plain values come back unchanged.
+## Resolves a value that may point at the game state: {"var": name}, {"switch": name}, {"item": id} or {"rand": [min, max]} (a whole number when both ends are whole). Plain values come back unchanged.
 func value_of(v: Variant) -> Variant:
 	if v is Dictionary:
 		if v.has("var"):
@@ -76,10 +78,12 @@ func value_of(v: Variant) -> Variant:
 		if v.has("item"):
 			return _inventory_count(str(v["item"]))
 		if v.has("rand"):
-			var r: Array = v["rand"]
-			if r[0] is int and r[1] is int:
-				return randi_range(r[0], r[1])
-			return randf_range(float(r[0]), float(r[1]))
+			var low := float(v["rand"][0])
+			var high := float(v["rand"][1])
+			# By value, not by type: every number from an event file is a float.
+			if low == floorf(low) and high == floorf(high):
+				return randi_range(int(low), int(high))
+			return randf_range(low, high)
 	return v
 
 
@@ -138,7 +142,7 @@ func check(cond: Variant) -> bool:
 		var g := get_node_or_null("/root/KilnGallery")
 		return g != null and g.is_unlocked(str(cond["moment"]))
 	if cond.has("flag"):
-		return bool(s.get_flag(str(cond["flag"])))
+		return true if s.get_flag(str(cond["flag"])) else false
 	return true
 
 
@@ -161,34 +165,50 @@ func run_file(path: String) -> void:
 		push_warning("KilnEvents: cannot read " + path)
 
 
-## Runs a list of commands one after the other and waits for them. Emits event_started and event_finished.
-func run(commands: Array, event_name: String = "event") -> void:
+## Runs a list of commands one after the other and waits for them. Emits event_started and event_finished. Returns false
+## when it was stopped because a slot was loaded.
+func run(list: Array, event_name: String = "event") -> bool:
+	var game := _game
 	_depth += 1
 	running = true
 	event_started.emit(event_name)
-	await _exec(commands)
-	_depth -= 1
-	if _depth <= 0:
-		_depth = 0
-		running = false
+	if await _exec(list, game) == JUMP:
+		warn_no_label(event_name)
+	if game == _game:
+		_depth -= 1
+		running = _depth > 0
 	event_finished.emit(event_name)
+	return game == _game
 
 
-func _exec(cmds: Array) -> int:
+## Says that a jump found no label to go to, which ended [param event_name].
+func warn_no_label(event_name: String) -> void:
+	push_warning("KilnEvents: %s jumps to '%s', but there is no such label. It ends here" % [event_name, _jump_name])
+
+
+# How a command list ends: at its last command, at break_loop, at "end" (or stopped), or with a jump to a label that is
+# not in it, which the list around it then looks for.
+enum {DONE, BREAK, END, JUMP}
+
+
+# Runs [param cmds] for the game they began in ([member _game] by default) and tells how they ended.
+func _exec(cmds: Array, game: int = _game) -> int:
 	var s := _save()
 	var ui := _ui()
 	var i := 0
 	var guard := 0
 	while i < cmds.size():
+		if game != _game:
+			return END
 		guard += 1
 		if guard > 200000:
 			push_warning("KilnEvents: command list ran too long, stopped")
-			return 2
+			return END
 		var c = cmds[i]
 		i += 1
 		if not (c is Dictionary):
 			continue
-		var code := 0
+		var code := DONE
 		match str(c.get("c", "")):
 			"text":
 				if ui != null:
@@ -226,21 +246,21 @@ func _exec(cmds: Array) -> int:
 			"choice":
 				var options: Array = c.get("options", [])
 				var labels := []
+				# The places in `options` of the ones shown.
 				var shown := []
 				var sources := []
-				for o in options:
-					if check(o.get("cond")):
-						var ot := str(o.get("text", ""))
-						var label: String = tr(ot)
-						labels.append(label)
+				for at in options.size():
+					if check(options[at].get("cond")):
+						var ot := str(options[at].get("text", ""))
+						labels.append(tr(ot))
 						sources.append(ot)
-						shown.append(o)
+						shown.append(at)
 				var pick := 0
 				if ui != null:
 					var again := func() -> Array: return sources.map(func(line: String) -> String: return _shown(line))
-					pick = await ui.choose(labels, str(c.get("prompt", "")), float(c.get("timeout", 0.0)), int(c.get("default", 0)), again)
+					pick = await ui.choose(labels, str(c.get("prompt", "")), float(c.get("timeout", 0.0)), maxi(shown.find(int(c.get("default", 0))), 0), again)
 				if pick >= 0 and pick < shown.size():
-					code = await _exec(shown[pick].get("commands", []))
+					code = await _exec(options[shown[pick]].get("commands", []), game)
 			"set_switch":
 				s.set_switch(str(c.get("name", "")), bool(c.get("value", true)))
 			"toggle_switch":
@@ -263,25 +283,24 @@ func _exec(cmds: Array) -> int:
 				s.set_var(n, cur)
 			"if":
 				if check(c.get("cond")):
-					code = await _exec(c.get("then", []))
+					code = await _exec(c.get("then", []), game)
 				else:
-					code = await _exec(c.get("else", []))
+					code = await _exec(c.get("else", []), game)
 			"loop":
 				var rounds := 0
-				while rounds < 100000:
+				while rounds < 100000 and game == _game:
 					rounds += 1
-					var r: int = await _exec(c.get("commands", []))
-					if r == 1:
-						break
-					if r == 2:
-						code = 2
+					code = await _exec(c.get("commands", []), game)
+					if code != DONE:
 						break
 					await get_tree().process_frame
+				if code == BREAK:
+					code = DONE
 			"break_loop":
-				return 1
+				return BREAK
 			"jump":
 				_jump_name = str(c.get("name", ""))
-				code = 3
+				code = JUMP
 			"wait":
 				if not _fast():
 					await get_tree().create_timer(float(c.get("seconds", 1.0))).timeout
@@ -303,9 +322,7 @@ func _exec(cmds: Array) -> int:
 			"play_music":
 				_play(str(c.get("path", "")), "Music", true)
 			"stop_music":
-				var mp := get_node_or_null("KilnMusic")
-				if mp != null:
-					mp.queue_free()
+				_stop_music()
 			"give_item":
 				var inv_give := get_node_or_null("/root/KilnInventory")
 				if inv_give != null:
@@ -363,7 +380,7 @@ func _exec(cmds: Array) -> int:
 			"comment", "label":
 				pass
 			"end":
-				return 2
+				return END
 			_:
 				var vn2 := _vn()
 				var handled := false
@@ -375,18 +392,22 @@ func _exec(cmds: Array) -> int:
 					handled = await vn2.run_command(c)
 				if not handled:
 					push_warning("KilnEvents: unknown command '%s'" % str(c.get("c", "")))
-		if code == 3:
-			var found := false
-			for j in range(cmds.size()):
-				if cmds[j] is Dictionary and cmds[j].get("c", "") == "label" and cmds[j].get("name", "") == _jump_name:
-					i = j + 1
-					found = true
-					break
-			if found:
-				code = 0
-		if code != 0:
+		if code == JUMP:
+			var label := find_label(cmds)
+			if label >= 0:
+				i = label + 1
+				code = DONE
+		if code != DONE:
 			return code
-	return 0
+	return DONE
+
+
+## The place in [param cmds] of the label the last jump goes to, or -1.
+func find_label(cmds: Array) -> int:
+	for at in cmds.size():
+		if cmds[at] is Dictionary and str(cmds[at].get("c", "")) == "label" and str(cmds[at].get("name", "")) == _jump_name:
+			return at
+	return -1
 
 
 ## The KilnScreen node (tint, weather, pictures), or null.
@@ -401,9 +422,24 @@ func screen() -> Node:
 func _ready() -> void:
 	var s := _save()
 	if s != null:
-		s.loaded.connect(func(_slot: int) -> void:
-			_due_timers.clear()
-			screen().restore())
+		if s.has_signal("loading"):
+			s.loading.connect(func(_slot: int) -> void: _stop_all())
+		s.loaded.connect(func(_slot: int) -> void: _show_state())
+		s.new_game.connect(_show_state)
+
+
+# The timers that were due and what the screen shows follow the game state, which has just been replaced.
+func _show_state() -> void:
+	_due_timers.clear()
+	screen().restore()
+
+
+# Every command list stops at its next command: nothing of the game before may go on in the loaded one.
+func _stop_all() -> void:
+	_game += 1
+	_depth = 0
+	running = false
+	_busy_background.clear()
 
 
 func _process(delta: float) -> void:
@@ -521,10 +557,13 @@ func _tick_background(s: Node, delta: float) -> void:
 		_run_background(str(id), job["commands"])
 
 
-func _run_background(id: String, commands: Array) -> void:
+func _run_background(id: String, list: Array) -> void:
+	var game := _game
 	_busy_background[id] = true
-	await _exec(commands)
-	_busy_background.erase(id)
+	if await _exec(list, game) == JUMP:
+		warn_no_label("background event " + id)
+	if game == _game:
+		_busy_background.erase(id)
 
 
 ## Turns a route text such as "up 2, left 1" into steps of [param step_size] pixels.
@@ -626,9 +665,7 @@ func _play(path: String, bus: String, loop: bool = false) -> void:
 	p.stream = stream
 	p.bus = bus if AudioServer.get_bus_index(bus) >= 0 else "Master"
 	if loop:
-		var old := get_node_or_null("KilnMusic")
-		if old != null:
-			old.queue_free()
+		_stop_music()
 		p.name = "KilnMusic"
 		if "loop" in stream:
 			stream.loop = true
@@ -636,6 +673,14 @@ func _play(path: String, bus: String, loop: bool = false) -> void:
 		p.finished.connect(p.queue_free)
 	add_child(p)
 	p.play()
+
+
+func _stop_music() -> void:
+	var old := get_node_or_null("KilnMusic")
+	if old != null:
+		# Out of the tree at once: the next track takes its name, which "stop music" and the battles look for.
+		remove_child(old)
+		old.queue_free()
 
 
 const STORY_SEEN := "user://kiln_story_seen.json"

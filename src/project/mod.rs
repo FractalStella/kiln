@@ -1,6 +1,7 @@
 pub mod assets;
 pub mod auto_export;
 pub mod canonical;
+pub mod class_cache;
 pub mod doc;
 pub mod entries;
 pub mod godot;
@@ -8,6 +9,7 @@ pub mod kgame;
 pub mod pack;
 pub mod packages;
 pub mod refs;
+pub mod scene_read;
 pub mod store;
 pub mod team;
 pub mod tres;

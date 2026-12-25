@@ -149,7 +149,7 @@ func refresh() -> void:
 				b.add_theme_color_override("icon_disabled_color", Color.BLACK)
 		b.pressed.connect(func() -> void: open_moment(id))
 		_grid.add_child(b)
-	_count.text = "%d%% unlocked" % int(round(gallery.completion() * 100.0))
+	_count.text = tr("%d%% unlocked") % int(round(gallery.completion() * 100.0))
 
 
 # The picture loads on a background thread (Godot's ResourceLoader) so a big gallery opens at once.

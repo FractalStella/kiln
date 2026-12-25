@@ -103,21 +103,19 @@ impl BuildTab {
             crate::modules::notify_brief("Select a curve, a text or a mesh with modifiers");
             return;
         }
-        for id in ids {
-            let Some(o) = scene.obj_mut(id) else { continue };
+        // Asked before anything changes: applying a modifier would change the objects that share the shape too.
+        let modified: Vec<ObjId> = ids.iter().copied().filter(|i| scene.obj(*i).is_some_and(|o| !o.mods.is_empty())).collect();
+        if let Err(e) = super::model_keys::single_user(scene, &modified) {
+            crate::modules::notify_brief(format!("{e:#}"));
+            return;
+        }
+        for id in &ids {
+            let Some(o) = scene.obj_mut(*id) else { continue };
             o.curve = None;
             o.text = None;
-            if !o.mods.is_empty() {
-                if let Err(e) = modifiers::apply(o, None) {
-                    crate::modules::notify_brief(format!("{e:#}"));
-                }
-            }
         }
         self.set_tool(Tool::Select);
-        self.sel.clear_sub();
-        self.sel.touch();
-        scene.touch();
-        self.commit(scene, "convert to mesh");
+        self.apply_modifiers(scene, &modified, None, "convert to mesh");
     }
 
     fn curve_change(&mut self, scene: &mut BuildScene, id: ObjId, label: &'static str, change: impl FnOnce(&mut Curve, &mut Vec<Spot>)) {

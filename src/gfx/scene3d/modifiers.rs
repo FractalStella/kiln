@@ -1,6 +1,6 @@
 use super::{emesh::*, meshtools, model::*};
 use anyhow::Context as _;
-use glam::Vec3;
+use glam::{Mat4, Vec3};
 use serde::{Deserialize, Serialize};
 use std::{
     borrow::Cow,
@@ -857,8 +857,8 @@ pub fn decimate(m: &mut EMesh, ratio: f32) {
                 n0.dot(n1) <= n0.length() * n1.length() * 0.2
             })
         });
+        // Only this edge is left out: it is queued again when a collapse beside it changes one of its ends.
         if flips {
-            ver[a as usize] += 1;
             continue;
         }
         m.verts[a as usize] = p.to_array();
@@ -942,15 +942,9 @@ pub fn eval(o: &Object, render: bool, edit: bool) -> Option<Arc<Eval>> {
     if let Some(v) = deformed_verts(o, None) {
         base.verts = v;
     }
-    let (m, smooth) = evaluate(&base, &active(o, render, edit), render);
-    let skin = if edit {
-        None
-    } else {
-        o.valid_skin().map(|s| {
-            let (j, w) = transfer_weights_ex(&o.mesh.verts, &s.j, &s.w, &m.verts, false);
-            Skin { joints: s.joints.clone(), ibm: s.ibm.clone(), j, w }
-        })
-    };
+    let mods = active(o, render, edit);
+    let (m, smooth) = evaluate(&base, &mods, render);
+    let skin = if edit { None } else { skin_after(o, &base.verts, &mods, &m.verts) };
     let e = Arc::new(Eval { mesh: Arc::new(m), smooth, skin });
     let mut g = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     let c = g.get_or_insert_with(|| (0, HashMap::new()));
@@ -995,37 +989,25 @@ impl BuildScene {
     pub fn morphs_lost(&self, render: bool) -> Vec<String> {
         self.objects
             .iter()
-            .filter(|o| sig(o, render, false) != 0 && o.morphs.iter().any(|k| k.verts.len() == o.mesh.verts.len()))
+            .filter(|o| sig(o, render, false) != 0 && o.fitting_morphs().next().is_some())
             .filter(|o| !with_morphs(o, render).1)
             .map(|o| o.name.clone())
             .collect()
     }
 }
 pub fn with_morphs(o: &Object, render: bool) -> (Object, bool) {
-    let keys: Vec<&Morph> = o.morphs.iter().filter(|k| k.verts.len() == o.mesh.verts.len()).collect();
-    if keys.is_empty() {
+    if o.fitting_morphs().next().is_none() {
         return (shown(o, render, false).into_owned(), true);
     }
     let mods = active(o, render, false);
     let (m, smooth) = evaluate(&o.mesh, &mods, render);
-    let mut out = vec![];
-    for k in &keys {
-        let mut b = (*o.mesh).clone();
-        b.verts = k.verts.clone();
-        let (km, _) = evaluate(&b, &mods, render);
-        if km.verts.len() != m.verts.len() || km.faces.len() != m.faces.len() || km.faces.iter().zip(&m.faces).any(|(a, b)| a.v != b.v) {
-            return (shown(o, render, false).into_owned(), false);
-        }
-        out.push(Morph { name: k.name.clone(), weight: k.weight, verts: km.verts });
-    }
-    let skin = o.valid_skin().map(|s| {
-        let (j, w) = transfer_weights_ex(&o.mesh.verts, &s.j, &s.w, &m.verts, false);
-        Skin { joints: s.joints.clone(), ibm: s.ibm.clone(), j, w }
-    });
+    let Some(morphs) = morphs_after(o, &mods, render, &m) else {
+        return (shown(o, render, false).into_owned(), false);
+    };
     let mut d = o.clone_light();
+    d.skin = skin_after(o, &o.mesh.verts, &mods, &m.verts);
     d.mesh = Arc::new(m);
-    d.skin = skin;
-    d.morphs = out;
+    d.morphs = morphs;
     d.mods.clear();
     if let Some(a) = smooth {
         d.smooth = true;
@@ -1033,19 +1015,93 @@ pub fn with_morphs(o: &Object, render: bool) -> (Object, bool) {
     }
     (d, true)
 }
-pub fn apply(o: &mut Object, idx: Option<usize>) -> anyhow::Result<()> {
+
+/// The shape keys once the modifiers that made `made` of the mesh have changed them too. None when a key comes out built
+/// differently from the mesh, so it cannot stay a key of it.
+fn morphs_after(o: &Object, mods: &[&Modifier], render: bool, made: &EMesh) -> Option<Vec<Morph>> {
+    let after = |key: &Morph| {
+        let mut b = (*o.mesh).clone();
+        b.verts = key.verts.clone();
+        let (m, _) = evaluate(&b, mods, render);
+        let same = m.verts.len() == made.verts.len()
+            && m.faces.len() == made.faces.len()
+            && m.faces.iter().zip(&made.faces).all(|(a, b)| a.v == b.v);
+        same.then(|| Morph { name: key.name.clone(), weight: key.weight, verts: m.verts })
+    };
+    o.fitting_morphs().map(after).collect()
+}
+
+/// For each joint the one at its mirrored place across `axis`, in the pose the mesh was bound in. A bone in the middle, and
+/// one without a partner, is its own.
+fn mirrored_joints(skin: &Skin, axis: usize) -> Vec<u16> {
+    let flip = |mut p: Vec3| {
+        p[axis] = -p[axis];
+        p
+    };
+    // Where a joint starts and which way it points, in the space of the mesh.
+    let rest: Vec<(Vec3, Vec3)> = (0..skin.joints.len())
+        .map(|k| skin.ibm.get(k).map_or(Mat4::IDENTITY, Mat4::from_cols_array).inverse())
+        .map(|m| (m.transform_point3(Vec3::ZERO), m.transform_vector3(Vec3::Y).normalize_or_zero()))
+        .collect();
+    let (low, high) = rest.iter().fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(a, b), (at, _)| (a.min(*at), b.max(*at)));
+    let reach = ((high - low).length() * 0.1).max(1e-4);
+    let off = |i: usize, k: usize| rest[i].0.distance(flip(rest[k].0)) + rest[i].1.distance(flip(rest[k].1)) * reach;
+    (0..rest.len())
+        .map(|k| {
+            let near = (0..rest.len()).min_by(|a, b| off(*a, k).total_cmp(&off(*b, k))).unwrap_or(k);
+            // A partner stands far nearer to the mirrored place than the bone itself does.
+            if off(near, k) < off(k, k) * 0.25 { near as u16 } else { k as u16 }
+        })
+        .collect()
+}
+
+/// The skin for the points the modifiers made of the mesh at `rest`: each takes the weights found at its place. The half a
+/// Mirror adds takes those of the half it copies, with the bones of the two sides swapped.
+fn skin_after(o: &Object, rest: &[P3], mods: &[&Modifier], made: &[P3]) -> Option<Skin> {
+    let s = o.valid_skin()?;
+    let (mut at, mut j, mut w) = (rest.to_vec(), s.j.clone(), s.w.clone());
+    for m in mods {
+        let ModKind::Mirror { axis, .. } = m.kind else { continue };
+        for ax in (0..3).filter(|ax| axis[*ax]) {
+            let partner = mirrored_joints(s, ax);
+            for i in 0..at.len() {
+                if at[i][ax].abs() < 1e-5 {
+                    continue;
+                }
+                let mut p = at[i];
+                p[ax] = -p[ax];
+                at.push(p);
+                j.push(j[i].map(|joint| partner.get(joint as usize).copied().unwrap_or(joint)));
+                w.push(w[i]);
+            }
+        }
+    }
+    let (j, w) = transfer_weights_ex(&at, &j, &w, made, false);
+    Some(Skin { joints: s.joints.clone(), ibm: s.ibm.clone(), j, w })
+}
+
+/// Makes modifier `idx`, or every one that is switched on, part of the mesh. True when the shape keys had to become part of it
+/// too, because a modifier builds them differently.
+pub fn apply(o: &mut Object, idx: Option<usize>) -> anyhow::Result<bool> {
     let mods: Vec<Modifier> = match idx {
         Some(i) => vec![o.mods.get(i).cloned().context("No such modifier")?],
         None => o.mods.iter().filter(|m| m.viewport).cloned().collect(),
     };
-    let mut base = (*o.mesh).clone();
-    if let Some(v) = deformed_verts(o, None) {
-        base.verts = v;
-    }
     let refs: Vec<&Modifier> = mods.iter().collect();
-    let (m, sm) = evaluate(&base, &refs, false);
+    let mut base = (*o.mesh).clone();
+    let (mut m, mut smooth) = evaluate(&base, &refs, false);
+    let morphs = morphs_after(o, &refs, false, &m);
+    let lost = morphs.is_none();
+    if lost && let Some(v) = deformed_verts(o, None) {
+        base.verts = v;
+        (m, smooth) = evaluate(&base, &refs, false);
+    }
+    if let Some(skin) = skin_after(o, &base.verts, &refs, &m.verts) {
+        o.skin = Some(skin);
+    }
     *o.mesh_mut() = m;
-    if let Some(a) = sm {
+    o.morphs = morphs.unwrap_or_default();
+    if let Some(a) = smooth {
         o.smooth = true;
         o.smooth_cos = Some(a.to_radians().cos());
     }
@@ -1053,10 +1109,9 @@ pub fn apply(o: &mut Object, idx: Option<usize>) -> anyhow::Result<()> {
         Some(i) => {
             o.mods.remove(i);
         }
-        None => o.mods.clear(),
+        None => o.mods.retain(|m| !m.viewport),
     }
-    o.morphs.clear();
-    Ok(())
+    Ok(lost)
 }
 
 #[cfg(test)]

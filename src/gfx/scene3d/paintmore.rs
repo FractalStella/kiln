@@ -245,7 +245,7 @@ impl BuildTab {
         let t = shared.texture(tex)?;
         let (w, h) = (t.w, t.h);
         let world = scene.world_matrices();
-        let shown = scene.effective_visible();
+        let shown = self.in_view(scene);
         let mut tris = vec![];
         let mut covered = vec![false; (w * h) as usize];
         let mut scratch = vec![0u8; (w * h * 4) as usize];
@@ -396,7 +396,8 @@ impl BuildTab {
             if let Some(p) = inr {
                 let ray = self.ray(rect, p);
                 if let Some(hit) =
-                    self.picker.pick(scene, &scene.world_matrices(), &scene.effective_visible(), ray.0, ray.1, &|o| o.is_mesh())
+                    self.picker
+                        .pick(scene, &scene.world_matrices(), &scene.visible_except(self.iso.as_ref()), ray.0, ray.1, &|o| o.is_mesh())
                 {
                     let facing: Vec<Tri> = live
                         .tris
