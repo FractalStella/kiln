@@ -41,7 +41,7 @@ pub(super) fn to_tres(goals: &[Value]) -> String {
 }
 
 pub(super) fn from_tres(file: &str) -> Vec<Value> {
-    let doc = super::parts::parse_tscn(file);
+    let doc = crate::project::scene_text::parse_tscn(file);
     let props = |body: &[String]| -> Vec<(String, String)> {
         body.iter().filter_map(|l| l.split_once(" = ").map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))).collect()
     };
@@ -49,15 +49,20 @@ pub(super) fn from_tres(file: &str) -> Vec<Value> {
     let subs: Vec<(String, Vec<(String, String)>)> =
         doc.sections.iter().filter(|s| s.tag == "sub_resource").map(|s| (s.unquoted("id").unwrap_or_default(), props(&s.body))).collect();
     let main = doc.sections.iter().find(|s| s.tag == "resource").map(|m| props(&m.body)).unwrap_or_default();
-    let refs: Vec<String> =
-        get(&main, "goals").split("SubResource(").skip(1).filter_map(|p| p.split(')').next()).map(super::parts::unquote).collect();
+    let refs: Vec<String> = get(&main, "goals")
+        .split("SubResource(")
+        .skip(1)
+        .filter_map(|p| p.split(')').next())
+        .map(crate::project::scene_text::unquote)
+        .collect();
     let mut out = vec![];
     for gid in refs {
         let Some((_, p)) = subs.iter().find(|s| s.0 == gid) else { continue };
         let needs_raw = get(p, "needs");
         let inner = needs_raw.strip_prefix("PackedStringArray(").and_then(|r| r.strip_suffix(')')).unwrap_or("");
-        let needs: Vec<Value> = super::relations_data::split_quoted(inner).iter().map(|w| json!(super::parts::unquote(w))).collect();
-        let s = |k: &str| super::parts::unquote(&get(p, k));
+        let needs: Vec<Value> =
+            super::relations_data::split_quoted(inner).iter().map(|w| json!(crate::project::scene_text::unquote(w))).collect();
+        let s = |k: &str| crate::project::scene_text::unquote(&get(p, k));
         out.push(json!({
             "id": s("id"),
             "name": s("name"),

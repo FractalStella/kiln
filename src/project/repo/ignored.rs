@@ -124,5 +124,5 @@ fn unchanged<'a>(root: &Path, files: &[(&'a str, &str)]) -> HashSet<&'a str> {
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/modules/git/tabs/projects/ignored/tests.rs"]
+#[path = "../../../tests/unit/project/repo/ignored/tests.rs"]
 mod tests;

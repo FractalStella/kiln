@@ -1,8 +1,8 @@
 //! The files both sides changed, and the ways to settle each one.
 use super::ask::Danger;
 use super::{BUSY, Commit};
-use crate::modules::git::tabs::projects::vcs;
 use crate::modules::{Level, notify};
+use crate::project::repo::vcs;
 use crate::theme;
 use anyhow::{Result, anyhow, bail};
 use eframe::egui::{self, RichText};

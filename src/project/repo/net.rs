@@ -194,5 +194,5 @@ pub fn version(path: &Path) -> String {
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/modules/git/tabs/projects/net/tests.rs"]
+#[path = "../../../tests/unit/project/repo/net/tests.rs"]
 mod tests;

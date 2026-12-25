@@ -38,7 +38,7 @@ fn page(name: &str) -> (PathBuf, Projects) {
     vcs::commit_staged(&dir, "The first commit", false).unwrap();
     std::fs::write(dir.join("a.txt"), "two\n").unwrap();
     let mut page = with_root(dir.clone());
-    page.list = vec![core::in_workspace(&dir)];
+    page.list = vec![folder::in_workspace(&dir)];
     page.sel = Some(dir.clone());
     page.commit.open(&dir);
     page.commit.wait();
@@ -99,7 +99,7 @@ fn without_a_project_only_the_way_to_get_one_is_on_screen() {
     page.list.clear();
     page.sel = None;
     assert!(Side::ALL.iter().all(|s| page.hides(*s)));
-    page.list = vec![core::in_workspace(&dir)];
+    page.list = vec![folder::in_workspace(&dir)];
     assert!(!page.hides(Side::Left), "the projects to pick from");
     page.log = vec!["Cloning…".into()];
     assert!(!page.hides(Side::Bottom), "what a clone prints");
@@ -128,7 +128,7 @@ fn sample(name: &str) -> (PathBuf, Projects) {
     std::fs::write(dir.join("generator.gd"), "extends Node3D\n\nfunc start() -> void:\n\tpass\n").unwrap();
     std::fs::write(dir.join("pickup.gd"), "extends Area3D\n").unwrap();
     std::fs::remove_file(dir.join("lamps.json")).unwrap();
-    page.list = vec![core::in_workspace(&dir)];
+    page.list = vec![folder::in_workspace(&dir)];
     page.commit.open(&dir);
     page.commit.wait();
     page.repo = Repo::read(&dir, COMMITS_SHOWN);

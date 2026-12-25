@@ -106,7 +106,7 @@ fn a_cloned_repository_leaves_the_list_after_the_rescan() {
 fn list_is_not_rebuilt_while_a_scan_is_running() {
     let folder: PathBuf = temp_folder("scan");
     let mut projects: Projects = signed_in_projects(&folder);
-    let (_sender, receiver) = std::sync::mpsc::channel::<Vec<core::Project>>();
+    let (_sender, receiver) = std::sync::mpsc::channel::<Vec<folder::Project>>();
     projects.rx = Some(receiver);
     projects.repos = Some(Ok(vec![sample_repo("Me/only", false)]));
     projects.update_cloud();

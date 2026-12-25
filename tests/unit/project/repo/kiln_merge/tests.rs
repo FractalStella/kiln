@@ -1,5 +1,5 @@
 use super::*;
-use crate::modules::git::tabs::projects::{net, vcs};
+use crate::project::repo::{net, vcs};
 use serde_json::json;
 
 fn card(id: u64, title: &str) -> Value {

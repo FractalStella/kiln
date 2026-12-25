@@ -48,7 +48,7 @@ fn every_projects_button_can_be_clicked_without_a_crash() {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
     if !tab.list.iter().any(|p| p.path == game) {
-        tab.list.push(core::in_workspace(&game));
+        tab.list.push(folder::in_workspace(&game));
     }
     tab.sel = Some(game.clone());
     let mut clicked = std::collections::BTreeSet::new();

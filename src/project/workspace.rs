@@ -308,7 +308,7 @@ fn games_with(folder: &Path, file: &str) -> Vec<PathBuf> {
     if folder.join(file).is_file() {
         return vec![folder.to_path_buf()];
     }
-    let mut found = crate::modules::git::tabs::projects::core::folders_with(folder, file);
+    let mut found = crate::project::repo::folder::folders_with(folder, file);
     found.sort();
     found
 }
@@ -427,7 +427,7 @@ pub fn menu_more(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
             .filter(|(at, _)| ui.input(|i| i.time) - at < 5.0)
             .map(|c| c.1)
             .unwrap_or_else(|| {
-                let list = crate::modules::git::tabs::projects::any_godot_games();
+                let list = crate::project::repo::folder::any_godot_games();
                 let now = ui.input(|i| i.time);
                 ui.data_mut(|d| d.insert_temp(id, (now, list.clone())));
                 list

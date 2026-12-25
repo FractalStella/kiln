@@ -1,6 +1,6 @@
 use super::*;
-use crate::modules::git::tabs::projects::net;
 use crate::platform::git;
+use crate::project::repo::net;
 use std::path::Path;
 /// Runs git in `d` for the test's own setup.
 fn g(d: &Path, args: &[&str]) -> String {
@@ -227,7 +227,7 @@ fn a_failed_pull_with_older_work_set_aside_keeps_the_newer_edit() {
     commit(&origin, "base\n", "first");
     let mine = clone_of(&origin, "failed-mine");
     std::fs::write(mine.join("a.txt"), "older\n").unwrap();
-    crate::modules::git::tabs::projects::shelf::fill(&mine).unwrap();
+    crate::project::repo::shelf::fill(&mine).unwrap();
     std::fs::write(mine.join("a.txt"), "newer\n").unwrap();
     let _ = std::fs::remove_dir_all(&origin);
     assert!(net::pull(&mine).is_err());
@@ -250,7 +250,7 @@ fn a_pull_stops_before_it_replaces_an_ignored_file_and_gives_the_work_back() {
     let why = format!("{:#}", net::pull(&mine).unwrap_err());
     assert!(why.contains("The pull would replace files that git ignores here: save.log"), "{why}");
     assert_eq!((read("save.log"), read("a.txt")), ("mine\n".to_string(), "edited\n".to_string()));
-    assert!(!crate::modules::git::tabs::projects::shelf::filled(&mine));
+    assert!(!crate::project::repo::shelf::filled(&mine));
     let _ = std::fs::remove_dir_all(origin);
     let _ = std::fs::remove_dir_all(&mine);
 }
@@ -354,7 +354,7 @@ fn the_message_after_a_commit_names_a_button_that_exists() {
 }
 #[test]
 fn a_bad_project_name_says_what_is_wrong() {
-    use crate::modules::git::tabs::projects::core::valid_name;
+    use crate::project::repo::folder::valid_name;
     let why = |name: &str| valid_name(name).unwrap_err().to_string();
     assert_eq!(why("Demo game"), "Spaces can't be in a folder name. Try Demo-game");
     assert_eq!(why("a/b"), "“/” can't be in a folder name. Use letters, digits, . _ -");

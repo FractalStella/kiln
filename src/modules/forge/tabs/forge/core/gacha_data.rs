@@ -155,7 +155,7 @@ fn value(raw: &str, kind: K) -> Value {
 }
 
 pub(super) fn from_tres(file: &str) -> Value {
-    let doc = super::parts::parse_tscn(file);
+    let doc = crate::project::scene_text::parse_tscn(file);
     let subs: Vec<(String, Vec<(String, String)>)> =
         doc.sections.iter().filter(|s| s.tag == "sub_resource").map(|s| (s.unquoted("id").unwrap_or_default(), lines(&s.body))).collect();
     let main = doc.sections.iter().find(|s| s.tag == "resource").map(|m| lines(&m.body)).unwrap_or_default();

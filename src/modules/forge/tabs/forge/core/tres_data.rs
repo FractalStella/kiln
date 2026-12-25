@@ -42,7 +42,7 @@ pub(super) fn get(lines: &[(String, String)], key: &str) -> Option<String> {
 
 /// The sub-resource ids a list such as `Array[...]([SubResource("a"), SubResource("b")])` points at, in order.
 pub(super) fn refs(list: &str) -> Vec<String> {
-    list.split("SubResource(").skip(1).filter_map(|p| p.split(')').next()).map(super::parts::unquote).collect()
+    list.split("SubResource(").skip(1).filter_map(|p| p.split(')').next()).map(crate::project::scene_text::unquote).collect()
 }
 
 /// The text of a Godot string literal, unescaped in one pass (so `\\n` stays a backslash and an n).

@@ -1,6 +1,8 @@
 use super::*;
 fn nodes_of(t: &str) -> Vec<String> {
-    super::super::parts::nodes(&parse_tscn(t)).into_iter().map(|n| n.path).collect()
+    let doc = parse_tscn(t);
+    let nodes = doc.sections.iter().filter(|s| s.tag == "node");
+    nodes.map(|s| node_path(s.unquoted("parent").as_deref(), &s.unquoted("name").unwrap_or_default())).collect()
 }
 const BASE: &str = "[gd_scene load_steps=3 format=3]\n\n[ext_resource type=\"Script\" path=\"res://p/ctl.gd\" id=\"1_a\"]\n\n[sub_resource type=\"CapsuleShape3D\" id=\"Cap_1\"]\nradius = 0.4\n\n[node name=\"Player\" type=\"CharacterBody3D\"]\nscript = ExtResource(\"1_a\")\n\n[node name=\"Collision\" type=\"CollisionShape3D\" parent=\".\"]\nshape = SubResource(\"Cap_1\")\n\n[node name=\"Model\" type=\"Node3D\" parent=\".\"]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)\n\n[node name=\"Camera\" type=\"Camera3D\" parent=\".\"]\nfov = 70.0\n\n[connection signal=\"ready\" from=\".\" to=\"Camera\" method=\"_x\"]\n";
 fn local() -> String {

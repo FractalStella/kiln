@@ -1,6 +1,6 @@
 # Projects (Git Tracker)
 - Tab ids: `projects` · module `projects`, title Git Tracker (shelf PLANNING, no file extension). Opens as a tab; the Git button in the top bar goes to it.
-- Source: src/modules/git/tabs/projects.rs (state, background reads, jobs) and projects/: docks.rs (the panels on the dock host), headline.rs (the one row at the top, the status bar), list_ui.rs, commit.rs with commit/{ask,conflicts,diff,work}.rs (Changes and the diff; work.rs is what runs in the background; Forge's git dock uses the same `Commit`), branches_ui.rs, history_ui.rs, issues_ui.rs, release_ui.rs (panels), acts.rs (what the panels ask for, done after they are drawn), dialogs.rs (new project, clone, account, collaborator), tools.rs (the Git commands dialog), core.rs (scan, status, graph, templates), net.rs (config, GitHub API, clone/pull/push, `run`), vcs.rs (local git), ignored.rs (ignored files in the way of a commit), shelf.rs (uncommitted work during a pull or merge), history.rs (rewrite, submodules, side by side), remote.rs (GitHub writes, device flow, steamcmd), release.rs (Godot build, butler, zip, Steam files), cloud.rs and cloud_ui.rs (repositories that are only on GitHub)
+- Source: src/modules/git/tabs/projects.rs (state, background reads, jobs) and projects/: docks.rs (the panels on the dock host), headline.rs (the one row at the top, the status bar), list_ui.rs, commit.rs with commit/{ask,conflicts,diff,work}.rs (Changes and the diff; work.rs is what runs in the background; Forge's git dock uses the same `Commit`), branches_ui.rs, history_ui.rs, issues_ui.rs, release_ui.rs (panels), acts.rs (what the panels ask for, done after they are drawn), dialogs.rs (new project, clone, account, collaborator), tools.rs (the Git commands dialog), cloud.rs and cloud_ui.rs (repositories that are only on GitHub). Shared with Forge and Home, in src/project: repo/ with folder.rs (scan, status, graph, templates), net.rs (pull, push, branches), vcs.rs (local git), ignored.rs (ignored files in the way of a commit), shelf.rs (uncommitted work during a pull or merge), history.rs (rewrite, submodules, side by side), kiln_merge.rs (the merge engine), private_files.rs (Kiln's own files stay out of git); release.rs (Godot build, butler, zip, Steam files)
 - Reference apps: GitHub Desktop, Fork. Ported from the user's ProjMan (~/Projects/base/projman, Python), which is still there.
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 - Project layout (owner, KLN-246): a project's module source files go in kiln/<module>/; exports go by file kind.
@@ -29,7 +29,7 @@ Release has three steps: 1. Build (export presets come from Forge's Ship page), 
 - Templates: Godot 2D/3D, static, landing, multi-page, Vite, blank.
 
 ## R9 additions
-vcs.rs = local git (all tested on temp repos); net.rs = pull, push, branches; shared, in src/platform: github.rs (GitHub's API and signing in with a code), accounts.rs (keys and what is remembered per project), git_address.rs (addresses, cloning), steamcmd.rs, open_target.rs (an outside editor or terminal); tools.rs = the Git commands dialog.
+Shared, in src/platform: github.rs (GitHub's API and signing in with a code), accounts.rs (keys and what is remembered per project), git_address.rs (addresses, cloning), steamcmd.rs, open_target.rs (an outside editor or terminal); tools.rs = the Git commands dialog.
 
 ## Changes from the 2026-11-29 sweeps
 
@@ -47,7 +47,7 @@ vcs.rs = local git (all tested on temp repos); net.rs = pull, push, branches; sh
 
 - 2026-12-01: Board conflicts combine by themselves on pull and merge; no Combine button.
 
-- 2026-12-01: Story conflicts combine by themselves on pull/merge (projects/kiln_merge.rs): 3-way by graph/node/character id, functions/variables by name; clashing portrait pictures renumbered.
+- 2026-12-01: Story conflicts combine by themselves on pull/merge (src/project/repo/kiln_merge.rs): 3-way by graph/node/character id, functions/variables by name; clashing portrait pictures renumbered.
 
 - 2026-12-02: one merge engine for every module (kiln_merge.rs); board_merge/story_merge removed. Pull/merge keep uncommitted work. See Decisions "Every module merges with git".
 

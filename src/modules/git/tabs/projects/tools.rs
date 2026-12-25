@@ -1,7 +1,7 @@
 //! The Git commands dialog: what is needed rarely and has no place in a panel. Every other command stands once, in the
 //! Changes, Branches or History panel.
 use super::commit::{BUSY, Commit};
-use super::{core::Project, history, vcs};
+use super::{folder::Project, history, vcs};
 use crate::platform::{accounts, github, open_target, steamcmd};
 use crate::theme;
 use crate::ui::background::{self, Pending};

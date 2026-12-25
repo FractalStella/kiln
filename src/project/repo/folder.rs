@@ -1,4 +1,5 @@
-use crate::platform::git;
+//! A project folder: what kind it is, its commits as a graph, its export presets, and the projects folder it is in.
+use crate::platform::{accounts, git};
 use rayon::prelude::*;
 use std::{
     collections::HashMap,
@@ -487,8 +488,27 @@ pub fn scaffold(dest: &Path, template: &str) -> anyhow::Result<()> {
     git::track(dest).map_err(|e| anyhow::anyhow!("{e:#}"))
 }
 
-pub fn godot_projects(root: &Path) -> Vec<PathBuf> {
-    folders_with(root, crate::project::godot::GAME_FILE)
+/// The projects folder that the user chose in Git Tracker, or the usual one.
+pub fn root() -> PathBuf {
+    accounts::dir()
+        .and_then(|s| std::fs::read_to_string(s.join("root.txt")).ok())
+        .map(|t| PathBuf::from(t.trim()))
+        .filter(|p| p.is_dir())
+        .unwrap_or_else(|| crate::workspace::home().join("Projects"))
+}
+
+/// Kiln games (game.kgame) in the projects folder.
+pub fn godot_projects() -> Vec<PathBuf> {
+    folders_with(&root(), crate::project::godot::GAME_FILE)
+}
+
+/// Kiln games and stock Godot games (project.godot, made a Kiln game by Import from Godot) in the projects folder.
+pub fn any_godot_games() -> Vec<PathBuf> {
+    let mut games = godot_projects();
+    games.extend(folders_with(&root(), crate::project::godot::GODOT_FILE));
+    games.sort();
+    games.dedup();
+    games
 }
 
 /// Folders one or two levels under `root` that hold `file`.

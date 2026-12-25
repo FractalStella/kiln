@@ -1056,7 +1056,7 @@ pub(super) fn without_loops(project: &Path, open: &str, scenes: Vec<String>) -> 
             return false;
         }
         let text = std::fs::read_to_string(project.join(scene.trim_start_matches("res://"))).unwrap_or_default();
-        super::parts::parse_tscn(&text)
+        crate::project::scene_text::parse_tscn(&text)
             .sections
             .iter()
             .filter(|s| s.tag == "ext_resource" && s.unquoted("type").as_deref() == Some("PackedScene"))

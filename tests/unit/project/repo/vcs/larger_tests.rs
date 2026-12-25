@@ -1,5 +1,5 @@
 // A project that is one folder of a larger repository: its own files are seen and committed, and the rest is left alone.
-use super::super::{core, net};
+use super::super::{folder, net};
 use super::*;
 use std::path::PathBuf;
 
@@ -48,7 +48,7 @@ fn a_folder_of_a_larger_repository_is_tracked_there() {
     assert!(git::larger(&r.0).is_none() && git::tracked(&r.0));
     git::track(&r.one()).unwrap();
     assert!(!r.one().join(".git").exists());
-    assert!(core::in_workspace(&r.one()).is_git);
+    assert!(folder::in_workspace(&r.one()).is_git);
     // A folder that the larger one ignores can have a repository of its own.
     std::fs::write(r.0.join(".gitignore"), "/apart/\n").unwrap();
     let apart = r.0.join("apart");
@@ -87,7 +87,7 @@ fn only_the_files_of_the_folder_are_seen_and_committed() {
     // The last commit is ours, so its message can change; the one before has both games in it.
     commit_staged(&one, "one, said better", true).unwrap();
     assert_eq!(r.git(&["diff", "--cached", "--name-only"]), "games/two/a.txt");
-    assert_eq!(core::graph(&one, 10).iter().map(|row| row.subject.as_str()).collect::<Vec<_>>(), ["one, said better", "both games"]);
+    assert_eq!(folder::graph(&one, 10).iter().map(|row| row.subject.as_str()).collect::<Vec<_>>(), ["one, said better", "both games"]);
     assert!(commit_staged(&r.two(), "not ours", true).is_err());
 }
 

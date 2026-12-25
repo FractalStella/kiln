@@ -2,6 +2,13 @@ use crate::ui::dialog::{Answer, Dialog};
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
     platform::{accounts, git_address, github, open_target},
+    project::{
+        release,
+        repo::{
+            folder::{self, Kind, Project, Row},
+            history, net, vcs,
+        },
+    },
     theme::{self, size},
     ui::background::{self, Pending},
     ui::files::repaint,
@@ -16,24 +23,15 @@ mod branches_ui;
 mod cloud;
 mod cloud_ui;
 pub(crate) mod commit;
-pub(crate) mod core;
 mod dialogs;
 mod docks;
 mod headline;
-pub mod history;
 mod history_ui;
-mod ignored;
 mod issues_ui;
-pub mod kiln_merge;
 mod list_ui;
-pub mod net;
-pub(crate) mod release;
 mod release_ui;
-pub(crate) mod shelf;
 mod tools;
-pub mod vcs;
 use acts::Act;
-use core::{Kind, Project, Row};
 
 /// How many commits the History panel reads at first, and how many more each "Show older commits" adds.
 const COMMITS_SHOWN: usize = 300;
@@ -81,7 +79,7 @@ enum After {
     Cloned(PathBuf),
     Created(PathBuf),
     /// Remembers the folder that the job made as this project's last build of an export preset.
-    Built(PathBuf, core::Preset),
+    Built(PathBuf, folder::Preset),
 }
 struct Job {
     rx: mpsc::Receiver<Msg>,
@@ -104,7 +102,7 @@ impl Repo {
         // What is stored in a larger repository can be from any folder of it.
         let stashes = if crate::platform::git::larger(p).is_some() { vec![] } else { vcs::stash_list(p) };
         Self {
-            rows: core::graph(p, commits),
+            rows: folder::graph(p, commits),
             branches: vcs::branches(p),
             tags: vcs::tags(p),
             stashes,
@@ -129,7 +127,7 @@ pub struct Projects {
     new: Option<NewForm>,
     /// The project the panels were read for; None reads them again.
     shown: Option<PathBuf>,
-    presets: Vec<core::Preset>,
+    presets: Vec<folder::Preset>,
     /// When the export presets were last written as the Release panel read them; None reads them again.
     release_read: Option<Option<std::time::SystemTime>>,
     cfg: accounts::Cfg,
@@ -166,10 +164,6 @@ pub struct Projects {
     want: Option<&'static str>,
     /// Where the Add project menu of the empty screen is open, and whether it opened in this frame.
     add_at: Option<(Pos2, bool)>,
-}
-
-fn default_root() -> PathBuf {
-    crate::workspace::home().join("Projects")
 }
 
 fn with_root(root: PathBuf) -> Projects {
@@ -220,33 +214,10 @@ fn with_root(root: PathBuf) -> Projects {
 }
 
 pub fn new() -> Box<dyn Tab> {
-    let mut projects: Projects = with_root(projects_root());
+    let mut projects: Projects = with_root(folder::root());
     projects.refresh();
     projects.load_repos();
     Box::new(projects)
-}
-
-fn projects_root() -> PathBuf {
-    accounts::dir()
-        .and_then(|s| std::fs::read_to_string(s.join("root.txt")).ok())
-        .map(|t| PathBuf::from(t.trim()))
-        .filter(|p| p.is_dir())
-        .unwrap_or_else(default_root)
-}
-
-/// Kiln games (game.kgame) in the projects folder.
-pub fn godot_projects() -> Vec<PathBuf> {
-    core::godot_projects(&projects_root())
-}
-
-/// Kiln games and stock Godot games (project.godot, made a Kiln game by Import from Godot) in the projects folder.
-pub fn any_godot_games() -> Vec<PathBuf> {
-    let root = projects_root();
-    let mut games = core::godot_projects(&root);
-    games.extend(core::folders_with(&root, crate::project::godot::GODOT_FILE));
-    games.sort();
-    games.dedup();
-    games
 }
 
 fn open_url(u: &str) {
@@ -260,10 +231,10 @@ impl Projects {
         let elsewhere: Vec<PathBuf> = self.cfg.elsewhere.values().cloned().collect();
         self.shown = None;
         self.rx = Some(background::start(move || {
-            let mut list = core::scan(&root);
+            let mut list = folder::scan(&root);
             for folder in crate::workspace::folders().into_iter().chain(elsewhere) {
                 if !list.iter().any(|p| p.path == folder) && folder.is_dir() {
-                    list.insert(0, core::in_workspace(&folder));
+                    list.insert(0, folder::in_workspace(&folder));
                 }
             }
             list
@@ -315,7 +286,7 @@ impl Projects {
         };
         let commits = self.commits_shown;
         self.reading = Some(background::start(move || {
-            core::fill_git(&mut project);
+            folder::fill_git(&mut project);
             let repo = if project.is_git { Repo::read(&project.path, commits) } else { Repo::default() };
             (project, repo)
         }));
@@ -449,7 +420,7 @@ impl Projects {
         }
     }
     /// Notes where the last build of an export preset is, or that there is none.
-    fn remember_build(&mut self, project: &Path, preset: &core::Preset, folder: Option<&str>) {
+    fn remember_build(&mut self, project: &Path, preset: &folder::Preset, folder: Option<&str>) {
         let builds = &mut self.cfg.projects.entry(Self::key(project)).or_default().last_build;
         let slug = release::slug(&preset.name);
         match folder {
@@ -609,7 +580,7 @@ impl Projects {
         if let Some(folder) = here.filter(|_| !self.everything) {
             if !self.list.iter().any(|p| p.path == folder) {
                 // How it stands with git comes with the history.
-                self.list.insert(0, core::found(&folder));
+                self.list.insert(0, folder::found(&folder));
                 self.shown = None;
             }
             self.sel = Some(folder);

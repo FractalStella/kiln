@@ -313,5 +313,5 @@ pub fn give_back_left_over(p: &Path) {
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/modules/git/tabs/projects/shelf/tests.rs"]
+#[path = "../../../tests/unit/project/repo/shelf/tests.rs"]
 mod tests;

@@ -24,7 +24,7 @@ impl Projects {
         let busy = self.job.is_some();
         let creating = self.job.as_ref().is_some_and(|j| matches!(j.after, After::Created(_)));
         if let Some(f) = &mut self.new {
-            let err = core::valid_name(&f.name)
+            let err = folder::valid_name(&f.name)
                 .err()
                 .map(|e| e.to_string())
                 // It is there as soon as Create is pressed.
@@ -36,10 +36,10 @@ impl Projects {
                 .show(ctx, |ui, buttons| {
                     ui.add(crate::theme::kit::TextEdit::singleline(&mut f.name).hint_text("Project name").desired_width(f32::INFINITY));
                     crate::theme::kit::ComboBox::from_id_salt("proj_tpl")
-                        .selected_text(core::TEMPLATES[f.template].1)
+                        .selected_text(folder::TEMPLATES[f.template].1)
                         .width(300.0)
                         .show_ui(ui, |ui| {
-                            for (i, t) in core::TEMPLATES.iter().enumerate() {
+                            for (i, t) in folder::TEMPLATES.iter().enumerate() {
                                 crate::theme::kit::selectable_value(ui, &mut f.template, i, t.1);
                             }
                         });
@@ -61,8 +61,8 @@ impl Projects {
                 });
             if answer == Answer::Main {
                 let dest = self.root.join(&f.name);
-                let (t, said) = (core::TEMPLATES[f.template].0, format!("Created {}", f.name));
-                self.spawn("Creating the project…", After::Created(dest.clone()), move |_| core::scaffold(&dest, t).map(|_| said));
+                let (t, said) = (folder::TEMPLATES[f.template].0, format!("Created {}", f.name));
+                self.spawn("Creating the project…", After::Created(dest.clone()), move |_| folder::scaffold(&dest, t).map(|_| said));
             } else if answer == Answer::Cancel {
                 self.new = None;
             }
@@ -136,7 +136,7 @@ impl Projects {
                     let err = if !git_address::clone_ok(&f.url) {
                         Some(git_address::CLONE_RULE.to_string())
                     } else {
-                        core::valid_name(&f.name)
+                        folder::valid_name(&f.name)
                             .err()
                             .map(|e| e.to_string())
                             .or_else(|| self.root.join(&f.name).exists().then(|| "That folder already exists".to_string()))

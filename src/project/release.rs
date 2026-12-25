@@ -1,4 +1,4 @@
-use super::core::Preset;
+use super::repo::folder::Preset;
 use crate::platform::{accounts, quiet_command};
 use anyhow::Context as _;
 use std::path::{Path, PathBuf};
@@ -92,7 +92,7 @@ pub fn godot_build(path: &Path, p: &Preset, log: Log) -> anyhow::Result<PathBuf>
     let target = if p.platform == "Web" { out.join("index.html") } else { out.join(format!("{}{}", project_name(path), ext(&p.platform))) };
     log(format!("Building {} -> {}", p.name, target.display()));
     quiet_command::run(
-        crate::quiet_command::quiet_command(super::core::godot_tool_for(path)?)
+        crate::quiet_command::quiet_command(super::repo::folder::godot_tool_for(path)?)
             .args(["--headless", "--path"])
             .arg(path)
             .args(["--export-release", &p.name])
@@ -296,8 +296,8 @@ pub fn steam_push(vdf: &Path, user: &str, log: Log) -> anyhow::Result<()> {
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/modules/git/tabs/projects/release/build_place_tests.rs"]
+#[path = "../../tests/unit/project/release/build_place_tests.rs"]
 mod build_place_tests;
 #[cfg(test)]
-#[path = "../../../../../tests/unit/modules/git/tabs/projects/release/tests.rs"]
+#[path = "../../tests/unit/project/release/tests.rs"]
 mod tests;

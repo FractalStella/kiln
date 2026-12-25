@@ -1,8 +1,6 @@
 use super::*;
-use crate::modules::git::tabs::projects::{
-    commit::{BUSY, Commit},
-    net, vcs,
-};
+use crate::modules::git::tabs::projects::commit::{BUSY, Commit};
+use crate::project::repo::{net, vcs};
 use crate::ui::background::{self, Pending};
 
 const READ_EVERY: Duration = Duration::from_secs(3);

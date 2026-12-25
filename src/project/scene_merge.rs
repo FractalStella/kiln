@@ -1,9 +1,8 @@
-use super::parts::{Doc, Section, node_path, parse_tscn, to_text, unquote};
+//! Merges three versions of a scene file by its nodes, so two people can change the same scene.
+use super::scene_text::{Doc, Section, node_path, parse_tscn, to_text, unquote};
+use crate::util::textmerge::merge_text;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-pub(super) use crate::util::textmerge::merge_text;
-
-// ---------------------------------------------------------------- scene merge
 type Props = Vec<(String, String)>;
 #[derive(Clone, Debug, Default)]
 struct CNode {
@@ -527,5 +526,5 @@ pub(crate) fn merge_scene(base: &str, local: &str, incoming: &str) -> anyhow::Re
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/project/merge/tests.rs"]
+#[path = "../../tests/unit/project/scene_merge/tests.rs"]
 mod tests;
