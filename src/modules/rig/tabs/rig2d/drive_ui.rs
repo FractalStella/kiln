@@ -117,7 +117,7 @@ impl Rig2d {
         self.dirty = true;
         self.refresh_pose();
         self.status =
-            "Posing: pose layers / bones / meshes in Setup, then 'Record binding'. The drive's own effect is hidden while posing.".into();
+            "Posing: pose layers / bones / meshes in Setup, then record. The drive's own effect is hidden while posing.".into();
     }
     /// Says so when a drive is being posed: the layers' places are not their own then, so they cannot be grouped by them.
     pub(super) fn refused_while_posing(&mut self) -> bool {
@@ -238,7 +238,7 @@ impl Rig2d {
         });
         if ids.is_empty() {
             ui.separator();
-            crate::theme::note(ui, crate::theme::Tone::Gold, "Add a slider, press Start posing, pose, then Record binding.");
+            crate::theme::note(ui, crate::theme::Tone::Gold, "Add a slider, press Start posing, pose, then record.");
         }
         for (n, id) in ids.iter().enumerate() {
             self.drive_row(ui, *id, n, ids.len());
