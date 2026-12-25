@@ -149,7 +149,7 @@ impl Ide {
             ui.label(RichText::new(crate::util::text::pl(format!("{n} change(s) in {} file(s)", edits.len()))).color(theme::TEXT));
             egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
                 for (file, list) in &mut edits {
-                    let text = host.text_of(file).or_else(|| std::fs::read_to_string(file).ok()).unwrap_or_default();
+                    let text = host.text_of(file).or_else(|| std::fs::read_to_string(&*file).ok()).unwrap_or_default();
                     let lines: Vec<&str> = text.lines().collect();
                     ui.label(RichText::new(relative(&root, file)).strong().color(theme::TEXT_SECONDARY));
                     // Those the user has to decide about come first, so none is left out.

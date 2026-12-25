@@ -3,7 +3,6 @@
 
 use super::*;
 use crate::lang::dot_ember::{self, Built};
-use crate::modules::scripting;
 
 #[derive(Default)]
 pub(crate) struct EmberBuild {

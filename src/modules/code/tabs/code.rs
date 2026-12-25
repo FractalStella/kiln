@@ -505,7 +505,13 @@ impl Code {
             }
         }
         for (file, marks) in self.ide.marks_elsewhere() {
-            let rows_of = |g: Diag| Row { file: file.clone(), line: g.line as usize, col: g.col as usize, text: g.msg, warn: g.warn };
+            let rows_of = |g: crate::lang::ember::Diag| Row {
+                file: file.clone(),
+                line: g.line as usize,
+                col: g.col as usize,
+                text: g.msg,
+                warn: g.warn,
+            };
             rows.extend(crate::lang::ide::diags_of(marks).into_iter().map(rows_of));
         }
         if let Some(root) = &self.root {
