@@ -396,7 +396,7 @@ fn smudge_pushes_the_picture_along_the_stroke() {
 /// A tap leaves a whole stamp with a tapered brush and with a tip that follows the line, once.
 #[test]
 fn a_tap_leaves_one_whole_stamp() {
-    for id in ["kiln-builtin-ink-pen", "kiln-builtin-ribbon-pen", "kiln-builtin-flat-brush"] {
+    for id in ["kiln-builtin-ink-pen", "kiln-builtin-ribbon-pen", "kiln-builtin-flat-brush", "kiln-builtin-mixer-brush"] {
         let mut b = builtin(id);
         b.vals.set(key::SIZE, 20.0);
         let mut c = BenchCanvas { w: 60, h: 60, px: vec![255; 60 * 60 * 4] };
