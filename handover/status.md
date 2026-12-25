@@ -96,7 +96,7 @@ How we work: only files of your own modules, compile once after all fixes, code 
 
 ### For Flint: Brushes, Fonts, Ref and shared code
 
-Taken by Flint (25 December, 04:30 UTC), on `claude/project-thread-mqy1d8` (#368).
+Taken by Flint (25 December, 04:30 UTC), on `claude/project-thread-mqy1d8` (#368). **Done** (05:20 UTC): every finding below, not yet tried by hand. Left until Clay's branch is merged: the rest of RE24 (Paint's text layer), FO25 with ST20 (slugs), ST23, GT3, GT7, GT18, GT23, TE10, PC22.
 
 #### Brushes (src/modules/brushes)
 
