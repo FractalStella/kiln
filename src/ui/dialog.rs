@@ -189,7 +189,7 @@ impl Main {
             if self.destroys {
                 theme::danger_button(ui, self.icon, &self.label, &self.tip)
             } else {
-                theme::primary_button(ui, self.icon, &self.label, &self.tip)
+                theme::primary_button_steady(ui, self.icon, &self.label, &self.tip)
             }
         };
         theme::enabled_group(ui, off.is_none(), off.unwrap_or_default(), button).inner.clicked()

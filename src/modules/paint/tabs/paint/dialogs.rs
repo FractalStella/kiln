@@ -161,20 +161,21 @@ impl Paint {
                     let before = (w, h);
                     size_ui(ui, &mut w, &mut h);
                     // Cropping cuts or adds edges, so there each side stands alone.
-                    if mode != ResizeMode::Crop {
-                        if keep_shape {
-                            (w, h) = same_shape(was, before, (w, h), max);
-                        }
+                    let scales = mode != ResizeMode::Crop;
+                    if scales && keep_shape {
+                        (w, h) = same_shape(was, before, (w, h), max);
+                    }
+                    crate::theme::enabled_group(ui, scales, "Not for Crop or pad", |ui| {
                         ui.horizontal(|ui| {
                             crate::theme::kit::switch(ui, &mut keep_shape, "Keep shape", "Width and height change together");
                             for percent in RESIZE_PERCENTS {
-                                let tip = format!("{percent} % of the canvas as it is now");
+                                let tip = format!("{percent} % of the canvas as it is now, at most {max} px a side");
                                 if crate::theme::quiet_button(ui, &format!("{percent} %"), &tip).clicked() {
                                     (w, h) = fit_size(was.0 * percent / 100, was.1 * percent / 100, max, max, false);
                                 }
                             }
                         });
-                    }
+                    });
                     crate::theme::segmented_icons(
                         ui,
                         &mut mode,

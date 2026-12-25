@@ -561,7 +561,7 @@ impl Tab for DialogueTab {
             && !self.open_path(&p, cx)
         {
             let file = p.file_name().unwrap_or_default().to_string_lossy();
-            self.status = format!("Could not import {file}: {}", import::NOT_A_STORY);
+            self.status = format!("Could not import {file}: {}", import::why_not(&p));
         }
         if self.sel != self.last_sel {
             if !self.sel.is_empty() {

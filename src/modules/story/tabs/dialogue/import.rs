@@ -19,6 +19,19 @@ fn beside(dir: &Path, named: &str) -> Option<PathBuf> {
     (inside && !named.contains(['\\', ':'])).then(|| dir.join(path))
 }
 
+/// Why a file picked to import is none of Story's: it cannot be read, it is damaged, or it is something else.
+pub(super) fn why_not(p: &Path) -> String {
+    let json = p.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("json"));
+    let read = || -> anyhow::Result<()> {
+        serde_json::from_slice::<serde_json::Value>(&std::fs::read(p)?)?;
+        Ok(())
+    };
+    match read() {
+        Err(e) if json => format!("the file is damaged or cannot be read ({e}). Export it from Kiln again"),
+        _ => NOT_A_STORY.to_string(),
+    }
+}
+
 impl DialogueTab {
     /// Takes in a file; None when it is none of Story's.
     pub(super) fn import_file(&mut self, p: &Path, cx: &mut TabCtx) -> Option<anyhow::Result<String>> {

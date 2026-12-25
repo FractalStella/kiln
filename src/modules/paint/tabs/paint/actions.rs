@@ -274,7 +274,7 @@ impl Paint {
                             self.clear_sel(doc);
                         }
                     }
-                    "fill_selection" if self.pick.sel.is_none() => self.status = "Select an area to fill first".into(),
+                    "fill_selection" if self.pick.sel.is_none() => self.status = "Select an area first".into(),
                     "fill_selection" => self.fill_selection(doc),
                     "transform" => self.start_transform(doc),
                     "copy_canvas" => self.copy_canvas(doc),

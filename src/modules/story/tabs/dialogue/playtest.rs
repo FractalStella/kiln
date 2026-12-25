@@ -257,14 +257,14 @@ impl DialogueTab {
         if !self.stage.active || ctx.egui_wants_keyboard_input() {
             return None;
         }
-        let (go, number) = ctx.input(|i| {
-            let pressed = |key: egui::Key| {
-                i.events.iter().any(|e| {
-                    matches!(e, egui::Event::Key { key: k, pressed: true, modifiers: m, .. } if *k == key && !m.command && !m.ctrl && !m.alt)
-                })
-            };
-            (pressed(egui::Key::Space) || pressed(egui::Key::Enter), NUMBERS.iter().position(|k| pressed(*k)))
-        });
+        // With Shift too: some keyboards need it for a number.
+        let pressed = |key: egui::Key| {
+            [egui::Modifiers::NONE, egui::Modifiers::SHIFT]
+                .iter()
+                .any(|with| crate::ui::key_list::was_pressed(ctx, &egui::KeyboardShortcut::new(*with, key)))
+        };
+        let go = pressed(egui::Key::Space) || pressed(egui::Key::Enter);
+        let number = NUMBERS.iter().position(|k| pressed(*k));
         match number.filter(|n| *n < self.stage.choices.len()) {
             Some(n) => Some(Act::Choose(n)),
             None => (go && self.stage.choices.is_empty()).then_some(Act::GoOn),
