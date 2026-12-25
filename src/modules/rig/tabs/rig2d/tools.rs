@@ -822,14 +822,10 @@ impl Rig2d {
                 done |= r.drag_stopped() || r.lost_focus();
             }};
         }
-        ui.horizontal(|ui| {
-            if crate::ui::colour::button(ui, &mut lq.color).changed() {
-                moved = true;
-                done = true;
-            }
-            ui.label("Colour");
-        });
-        sl!(lq.thickness, 2.0..=160.0, "thickness px");
+        // A jet sets it with its stream, in the section above.
+        if lq.v2.mode != liquid2::Mode::Jet {
+            sl!(lq.thickness, 2.0..=160.0, "thickness px");
+        }
         sl!(lq.amount, 0.0..=2.0, "amount of liquid");
         sl!(lq.grow, 0.0..=10.0, "grow duration s");
         crate::theme::kit::Fold::new("Advanced").id_salt(("liq_adv", id)).show(ui, |ui| {
@@ -840,11 +836,7 @@ impl Rig2d {
                     done |= r.drag_stopped() || r.lost_focus();
                 }};
             }
-            sl!(lq.opacity, 0.1..=1.0, "opacity");
-            sl!(lq.gloss, 0.0..=2.0, "specular");
-            sl!(lq.edge_dark, 0.0..=1.0, "edge darkening");
             sl!(lq.thick_var, 0.0..=1.0, "thickness variation");
-            sl!(lq.viscosity, 0.0..=1.0, "viscosity");
             {
                 let mut d = lq.drips as i32;
                 let r = ui.add(crate::theme::slider(&mut d, 0..=liquid::MAX_DRIPS as i32).text("Drip count"));
@@ -853,10 +845,8 @@ impl Rig2d {
                 done |= r.drag_stopped() || r.lost_focus();
             }
             sl!(lq.drip_speed, 0.1..=4.0, "drip speed");
-            sl!(lq.gravity, 0.1..=4.0, "gravity");
             sl!(lq.sag, 0.0..=240.0, "sag px");
             sl!(lq.wobble, 0.0..=2.0, "wobble");
-            sl!(lq.start, 0.0..=20.0, "start time s");
             sl!(lq.loop_len, 0.0..=20.0, "loop length s (0 = free)");
             sl!(lq.fall, 0.0..=1500.0, "fall distance px");
             {
