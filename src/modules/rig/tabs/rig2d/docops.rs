@@ -2,9 +2,9 @@
 use super::*;
 use crate::gfx::rig2d::rig::{Bind, Track, VKey, sample_keys, set_key};
 
-/// Moves a node's or bone's keys into another parent's space: `m` takes a point of the old space to the new one, `base`
-/// is where it rests, and `turn` and `grow` are what the change adds to its angle and multiplies its size by.
-pub(super) fn keys_to_parent(tr: &mut Track, m: &Aff, base: V2, turn: f32, grow: V2) {
+/// Moves a bone's keys into another parent's space: `m` takes a point of the old space to the new one, `base` is where
+/// it rests, and `turn` is what the change adds to its angle. (A node's keys: `rebase_track`, which also mirrors.)
+pub(super) fn keys_to_parent(tr: &mut Track, m: &Aff, base: V2, turn: f32) {
     if !tr.x.is_empty() || !tr.y.is_empty() {
         let mut times: Vec<f32> = tr.x.iter().chain(tr.y.iter()).map(|k| k.t).collect();
         times.sort_by(|p, q| p.total_cmp(q));
@@ -18,12 +18,6 @@ pub(super) fn keys_to_parent(tr: &mut Track, m: &Aff, base: V2, turn: f32, grow:
     }
     for k in &mut tr.rot {
         k.v += turn;
-    }
-    for k in &mut tr.sx {
-        k.v *= grow[0];
-    }
-    for k in &mut tr.sy {
-        k.v *= grow[1];
     }
 }
 
@@ -95,7 +89,19 @@ pub(super) fn mesh_data(doc: &Doc, id: Id) -> MeshData {
 /// Carries painted weights and mesh keys over to the new mesh of `id`, from the old points nearest to each new one.
 pub(super) fn carry_mesh(doc: &mut Doc, id: Id, old: &MeshData) {
     let points = doc.rest_local(id);
-    if old.points.is_empty() || points == old.points {
+    if old.points.is_empty() {
+        return;
+    }
+    if points == old.points {
+        // The mesh came out the same, but making it dropped the weights or replaced them: put them back as they were.
+        if let Some(l) = doc.layer_mut(id) {
+            l.bind = old.bind.clone();
+        }
+        for a in &mut doc.anims {
+            if let Some((_, keys)) = old.keys.iter().find(|(anim, _)| *anim == a.id) {
+                a.nodes.entry(id).or_default().ffd = keys.clone();
+            }
+        }
         return;
     }
     let near: Vec<Vec<(usize, f32)>> = points.iter().map(|p| nearest(&old.points, *p)).collect();

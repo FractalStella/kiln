@@ -366,10 +366,12 @@ impl Rig2d {
         }
         self.dirty = true;
     }
-    /// Makes one undo step of what was committed since the history was `from` long.
-    fn one_step(&mut self, from: usize) {
-        if self.undo.len() > from + 1 {
-            self.undo.drain(from..self.undo.len() - 1);
+    /// Makes one undo step of what was committed since `before` was the last one.
+    fn one_step(&mut self, before: Option<String>) {
+        if let Some(i) = before.and_then(|b| self.undo.iter().rposition(|s| *s == b)) {
+            if self.undo.len() > i + 2 {
+                self.undo.drain(i + 1..self.undo.len() - 1);
+            }
         }
     }
     fn do_undo(&mut self) {
@@ -682,7 +684,7 @@ impl Rig2d {
         };
         let id = doc.nodes.len();
         let mut xf = Xf::default();
-        if let Some(w) = wrap {
+        if let Some(w) = wrap.filter(|w| !doc.ext.scene.attach.contains_key(w)) {
             xf.x = doc.nodes[w].xf.x;
             xf.y = doc.nodes[w].xf.y;
             doc.nodes[w].xf.x = 0.0;
@@ -754,16 +756,20 @@ impl Rig2d {
         let ipw = inv(&parent.map_or(IDENT, |p| rest.nodes[p].world));
         // What the group added to its children goes into them and their keys.
         let group = mul(&ipw, &rest.nodes[id].world);
-        let gd = decompose(&group);
         let (hidden, alpha) = (doc.nodes[id].hidden, doc.nodes[id].xf.alpha);
-        let lost = doc.ext.groups.get(&id).is_some_and(|p| p.blend() != Blend::Normal || p.isolated)
-            || doc.anims.iter().any(|a| a.nodes.contains_key(&id));
+        let lost_blend = doc.ext.groups.get(&id).is_some_and(|p| p.blend() != Blend::Normal || p.isolated);
+        let lost_keys =
+            doc.anims.iter().any(|a| a.nodes.get(&id).is_some_and(|t| t.animates_trs() || !t.alpha.is_empty() || !t.ffd.is_empty()));
         for &k in &kids {
             let d = decompose(&mul(&ipw, &rest.nodes[k].world));
-            let base = [doc.nodes[k].xf.x, doc.nodes[k].xf.y];
+            // A pinned node's place and keys are measured from its bone, not from the group.
+            let pinned = doc.ext.scene.attach.contains_key(&k);
+            let base = doc.nodes[k].xf;
             for a in &mut doc.anims {
                 if let Some(t) = a.nodes.get_mut(&k) {
-                    docops::keys_to_parent(t, &group, base, gd.rot, [gd.sx, gd.sy]);
+                    if !pinned {
+                        crate::gfx::rig2d::rig::scene::rebase_track(t, &group, &base);
+                    }
                     t.alpha.iter_mut().for_each(|key| key.v *= alpha);
                 }
             }
@@ -771,11 +777,13 @@ impl Rig2d {
             n.hidden |= hidden;
             n.xf.alpha *= alpha;
             n.parent = parent;
-            n.xf.x = d.x;
-            n.xf.y = d.y;
-            n.xf.rot = d.rot;
-            n.xf.sx = d.sx;
-            n.xf.sy = d.sy;
+            if !pinned {
+                n.xf.x = d.x;
+                n.xf.y = d.y;
+                n.xf.rot = d.rot;
+                n.xf.sx = d.sx;
+                n.xf.sy = d.sy;
+            }
         }
         if let Kind::Group { children } = &mut doc.nodes[id].kind {
             children.clear();
@@ -809,8 +817,14 @@ impl Rig2d {
         let n = kids.len();
         self.set_items(kids, vec![], None);
         self.status = crate::pl(format!("Ungrouped: {n} item(s) moved up (Ctrl+Z undoes)"));
-        if lost {
-            self.status += " · the group's own blending and animation could not be kept";
+        let lost = match (lost_blend, lost_keys) {
+            (true, true) => "blending and animation",
+            (true, false) => "blending",
+            (false, true) => "animation",
+            (false, false) => "",
+        };
+        if !lost.is_empty() {
+            self.status += &format!(" · the group's own {lost} could not be kept");
         }
         bump_rev();
         self.dirty = true;
@@ -2098,7 +2112,7 @@ impl Tab for Rig2d {
         let ok = p
             .extension()
             .and_then(|e| e.to_str())
-            .is_some_and(|e| ["clip", "psd", "psb", "png", "jpg", "jpeg", "webp"].contains(&e.to_lowercase().as_str()));
+            .is_some_and(|e| ["clip", "psd", "psb", "png", "jpg", "jpeg", "webp", "glb", "gltf"].contains(&e.to_lowercase().as_str()));
         if ok && self.doc.is_some() {
             self.ask_open(p.to_path_buf());
             return true;
