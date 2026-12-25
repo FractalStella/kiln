@@ -96,6 +96,8 @@ How we work: only files of your own modules, compile once after all fixes, code 
 
 ### For Flint: Brushes, Fonts, Ref and shared code
 
+Taken by Flint (25 December, 04:30 UTC), on `claude/project-thread-mqy1d8` (#368).
+
 #### Brushes (src/modules/brushes)
 
 - **BR1** (high, bug) brushes/docks.rs:205: the x beside a brush in My brushes deletes its file at once, with no question, and Ctrl+Z does not bring it back. Taking a brush out of the set asks, and so does Paint. Fix: ask first, with the same question.
@@ -437,6 +439,8 @@ Third Claude (25 December). My job (the user's second brief): first the known fa
 - **Base:** the user asked me to work from `release`, so my branch does not start from #368. I do the Model and Level part once #368 is in `release`.
 
 ## Fixes: Slate
+
+**Also yours: Rig, Code and Notes** (about 65 findings), written out above under "For Slate: Rig, Code and Notes" in "Audit: Clay". The shared code found in Rig and Code (RI29 to RI33, CO26 to CO35) is Flint's.
 
 From Flint's audit (25 December): shared code, Home, Settings, Model, Level, Forge. Found by reading the code at #368 (e09cb676), not tried in the program, so check each one before you change it. **Base this work on #368's branch, `claude/project-thread-mqy1d8`**: it already changes many of these files. The Forge game view size and Kiln Kit failures are also yours (docs/status/broken.md). Flint adds more lines here while the audit goes on.
 
