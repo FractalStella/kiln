@@ -2,20 +2,32 @@
 use std::path::{Path, PathBuf};
 
 pub fn files_into(dir: &Path, skip: &dyn Fn(&str) -> bool, keep: &dyn Fn(&Path) -> bool, out: &mut Vec<PathBuf>) {
+    files_inside(dir, skip, keep, &mut vec![], out);
+}
+
+/// `around`: as in `copy_into`.
+fn files_inside(dir: &Path, skip: &dyn Fn(&str) -> bool, keep: &dyn Fn(&Path) -> bool, around: &mut Vec<PathBuf>, out: &mut Vec<PathBuf>) {
+    let Ok(real) = std::fs::canonicalize(dir) else { return };
+    around.push(real);
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let path = entry.path();
         if path.file_name().is_some_and(|n| skip(&n.to_string_lossy())) {
             continue;
         }
         if path.is_dir() {
-            if entry.file_type().is_ok_and(|t| t.is_symlink()) && !link_ends(&path) {
-                continue;
+            if !entry.file_type().is_ok_and(|t| t.is_symlink()) || link_ends(&path, around) {
+                files_inside(&path, skip, keep, around, out);
             }
-            files_into(&path, skip, keep, out);
         } else if keep(&path) {
             out.push(path);
         }
     }
+    around.pop();
+}
+
+/// A link that leads to something, and not back to a folder being walked: following that one never ends.
+fn link_ends(link: &Path, around: &[PathBuf]) -> bool {
+    std::fs::canonicalize(link).is_ok_and(|real| !around.iter().any(|folder| folder.starts_with(&real)))
 }
 
 pub fn hidden(name: &str) -> bool {
@@ -153,9 +165,7 @@ fn copy_into(
             continue;
         }
         let target = to.join(entry.file_name());
-        let ends = !entry.file_type()?.is_symlink()
-            || std::fs::canonicalize(&path).is_ok_and(|real| !around.iter().any(|folder| folder.starts_with(&real)));
-        if !ends {
+        if entry.file_type()?.is_symlink() && !link_ends(&path, around) {
             left.push((path, target));
         } else if path.is_dir() {
             copy_into(&path, &target, skip, around, left)?;
