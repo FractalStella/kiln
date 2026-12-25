@@ -152,3 +152,16 @@ fn the_ignore_block_is_rewritten_in_place() {
     let again = with_block(&first, &BTreeSet::new());
     assert_eq!(again, "builds/\n.kiln/\n");
 }
+#[test]
+fn a_project_inside_a_larger_repository_keeps_what_kiln_makes_out_of_git() {
+    let top = std::env::temp_dir().join(format!("kiln-autoexp-larger-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&top);
+    let project = top.join("games").join("moss");
+    std::fs::create_dir_all(&project).unwrap();
+    ignore(&project, false).unwrap();
+    assert!(!project.join(".gitignore").exists(), "git does not track it");
+    crate::platform::git::init(&top).unwrap();
+    ignore(&project, false).unwrap();
+    assert_eq!(std::fs::read_to_string(project.join(".gitignore")).unwrap(), ".kiln/\n");
+    let _ = std::fs::remove_dir_all(top);
+}

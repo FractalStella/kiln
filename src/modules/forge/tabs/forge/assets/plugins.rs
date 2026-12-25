@@ -90,7 +90,8 @@ pub(super) fn valid_id(id: &str) -> bool {
         && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
         && !id.starts_with(|c: char| c.is_ascii_digit())
         // Kiln's own packages use these names.
-        && crate::project::packages::PACKAGES.iter().all(|p| p.dir != id && p.id != id)
+        && !id.starts_with(crate::project::packages::PREFIX)
+        && crate::project::packages::PACKAGES.iter().all(|p| p.id != id)
 }
 
 fn class_of(id: &str) -> String {

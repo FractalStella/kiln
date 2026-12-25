@@ -14,13 +14,19 @@ const AVATAR: f32 = size::ICON;
 
 impl Projects {
     pub(super) fn history_panel(&mut self, ui: &mut egui::Ui) {
+        let part = self.open_project().is_some_and(|p| p.larger.is_some());
         if self.repo.rows.is_empty() {
             if self.reading.is_some() {
                 ui.label(egui::RichText::new("Loading…").color(theme::TEXT_MUTED));
             } else {
-                theme::empty_note(ui, "empty", "No commits yet", "Tick files in Changes and commit them.");
+                let title = if part { "No commits for this project yet" } else { "No commits yet" };
+                theme::empty_note(ui, "empty", title, "Tick files in Changes and commit them.");
             }
             return;
+        }
+        if part {
+            let say = "Only the commits that changed this project's folder";
+            ui.label(egui::RichText::new(say).size(theme::text::SMALL).color(theme::TEXT_MUTED));
         }
         let (mut undo, mut copy) = (None, None);
         let mut older = false;

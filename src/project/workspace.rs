@@ -135,8 +135,8 @@ impl Workspace {
         std::fs::create_dir_all(&folder).map_err(|e| anyhow::anyhow!("Could not make {}: {e}", folder.display()))?;
         let about = About { name: name.trim().to_string(), ..Default::default() };
         self.write_about(&folder, &about)?;
-        if git && !folder.join(".git").exists() {
-            crate::platform::git::init(&folder).map_err(|e| anyhow::anyhow!("{e:#}"))?;
+        if git {
+            crate::platform::git::track(&folder).map_err(|e| anyhow::anyhow!("{e:#}"))?;
             let ignore = folder.join(".gitignore");
             if !ignore.exists() {
                 let _ = std::fs::write(ignore, "*.bak\n.godot/\n.kiln/\n");
