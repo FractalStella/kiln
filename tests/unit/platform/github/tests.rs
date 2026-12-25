@@ -25,10 +25,10 @@ fn device_flow_parsing() {
     assert!(matches!(parse_poll(&json!({"access_token": "gho_x"}), 5), Poll::Token(t) if t == "gho_x"));
     assert!(matches!(parse_poll(&json!({"error": "access_denied"}), 5), Poll::Failed(_)));
 }
+
 #[test]
-fn ssh_urls_are_accepted() {
-    assert!(super::super::net::clone_ok("git@github.com:a/b.git"));
-    assert!(super::super::net::clone_ok("ssh://git@host/a/b"));
-    assert!(!super::super::net::clone_ok("ftp://x"));
-    assert_eq!(super::super::net::repo_name("git@github.com:a/b.git"), "b");
+fn a_refusal_says_what_github_said() {
+    let said = serde_json::json!({"message": "Validation Failed", "errors": [{"message": "No commits between main and feat"}]});
+    assert_eq!(refusal(422, &said), "GitHub said: Validation Failed. No commits between main and feat");
+    assert_eq!(refusal(502, &Value::Null), "GitHub error 502");
 }

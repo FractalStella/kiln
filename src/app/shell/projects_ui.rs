@@ -718,12 +718,12 @@ impl Shell {
             }
         }
         let url = form.url.trim().to_string();
-        let name = crate::modules::git::tabs::projects::net::repo_name(&url);
+        let name = crate::platform::git_address::repo_name(&url);
         let target = parent.join(workspace::safe_name(&name));
         let problem = if url.is_empty() {
             None
-        } else if !crate::modules::git::tabs::projects::net::clone_ok(&url) {
-            Some(crate::modules::git::tabs::projects::net::CLONE_RULE.to_string())
+        } else if !crate::platform::git_address::clone_ok(&url) {
+            Some(crate::platform::git_address::CLONE_RULE.to_string())
         } else if name.is_empty() {
             Some("That address has no repository name".to_string())
         } else if target.exists() && std::fs::read_dir(&target).is_ok_and(|mut d| d.next().is_some()) {
@@ -740,7 +740,7 @@ impl Shell {
                     !busy,
                     kit::TextEdit::singleline(&mut form.url)
                         .id(egui::Id::unique("from_git_url"))
-                        .hint_text(crate::modules::git::tabs::projects::net::CLONE_HINT)
+                        .hint_text(crate::platform::git_address::CLONE_HINT)
                         .desired_width(f32::INFINITY),
                 )
                 .on_disabled_hover_text("Wait until the current job is done");
@@ -788,8 +788,7 @@ impl Shell {
                     }
                     wake.request_repaint();
                 };
-                let done =
-                    crate::modules::git::tabs::projects::net::clone_logged(&url, &target, &log).map_err(|e| anyhow::anyhow!("{e:#}"));
+                let done = crate::platform::git_address::clone_logged(&url, &target, &log).map_err(|e| anyhow::anyhow!("{e:#}"));
                 if let Err(e) = &done {
                     log(format!("fatal: {e}"));
                 }

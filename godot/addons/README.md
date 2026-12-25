@@ -8,6 +8,7 @@ In Kiln: Engine > Kits & Hub > Plugins > "+ New plugin" makes `addons/<id>/` wit
 - Keep your plugin's state yourself, give it `get_state()` / `set_state(data)` and, when KilnSave is in the game, `KilnSave.register("my_plugin", get_state, set_state)` so it saves with every slot (docs/architecture.md). Read data from `res://kiln/*.json`. When your plugin runs something over time, end it on `KilnSave.loading`: another game is about to take the place of the one it belongs to.
 - Mods (KilnMods) merge data on top of a plugin's data when the plugin calls `KilnMods.merged("kind", base)`; join the group `kiln_mod_readers` and give it `mods_changed()` to read again after mods load.
 - Exports leave out editor-only files (`kiln/stage.json`, notes, `.kn` sources, translator files, `*_optimised/` copies) and the folders of switched-off plugins; the Export presets window shows what goes in.
+- `kiln_base` holds what several packages share: a window over the game (`KilnWindow`), data kept for the player or per save slot (`KilnKept`), a script the game sets in the project (`KilnHandler`). Name it in `requires` instead of writing your own.
 
 | Autoload | What it does |
 |---|---|

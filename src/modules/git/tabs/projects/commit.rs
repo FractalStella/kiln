@@ -628,7 +628,11 @@ impl Commit {
             self.look.unnamed = unnamed(&self.project);
         }
         if connect || crate::github_login::ready("git_connect") {
-            self.profile.ask(ui.ctx(), ("Sign in to fill in your name, e-mail and handle", "git_connect"), super::remote::my_profile);
+            self.profile.ask(
+                ui.ctx(),
+                ("Sign in to fill in your name, e-mail and handle", "git_connect"),
+                crate::platform::github::my_profile,
+            );
         }
         if open_team {
             crate::modules::mailbox::post("workspace", "module", "team".to_string());

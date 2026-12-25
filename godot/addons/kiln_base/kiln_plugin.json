@@ -1,0 +1,9 @@
+{
+  "id": "base",
+  "name": "Base",
+  "description": "What several packages share: their window, what they keep for the player, and handlers set in the project. Comes along with the packages that need it.",
+  "version": "1",
+  "requires": [],
+  "reworked": true,
+  "autoload": {}
+}

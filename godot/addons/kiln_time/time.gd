@@ -380,24 +380,11 @@ func open_calendar() -> void:
 	_calendar = CanvasLayer.new()
 	_calendar.name = "KilnCalendar"
 	_calendar.layer = 62
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.55)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_calendar.add_child(dim)
-	var centre := CenterContainer.new()
-	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_calendar.add_child(centre)
-	var panel := PanelContainer.new()
-	centre.add_child(panel)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 8)
-	panel.add_child(column)
-	column.add_child(KilnCalendarView.new())
-	var close := Button.new()
-	close.name = "Close"
-	close.text = tr("Close")
-	close.pressed.connect(close_calendar)
-	column.add_child(close)
+	var window := KilnWindow.new()
+	window.closed.connect(close_calendar)
+	_calendar.add_child(window)
+	window.column.add_child(KilnCalendarView.new())
+	var close := window.add_close()
 	add_child(_calendar)
 	close.grab_focus.call_deferred()
 	await calendar_closed
@@ -410,9 +397,3 @@ func close_calendar() -> void:
 	_calendar.queue_free()
 	_calendar = null
 	calendar_closed.emit()
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if _calendar != null and event.is_action_pressed("ui_cancel"):
-		get_viewport().set_input_as_handled()
-		close_calendar()

@@ -227,7 +227,7 @@ fn sample() -> TeamTab {
         ..git()
     });
     let list = vec![t.team.members[0].clone(), t.team.members[1].clone(), person("Eli Stone", "", 4)];
-    t.access = Some(remote::People { list, only_committed: false });
+    t.access = Some(github::People { list, only_committed: false });
     t
 }
 

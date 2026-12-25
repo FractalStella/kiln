@@ -43,13 +43,13 @@ pub(super) fn project_menu(ui: &mut egui::Ui, p: &Project, editor: &str, acts: &
     if label != OPEN_FOLDER {
         row(ui, "folder", OPEN_FOLDER, FOLDER_TIP, Act::Folder);
     }
-    if let Some(url) = net::web_url(&p.remote) {
+    if let Some(url) = git_address::web_url(&p.remote) {
         row(ui, "link", "Open in browser", "Open the repository's web page", Act::Url(url));
     }
     row(ui, "text", "Open in terminal", "A shell in the project folder, for any other git command", Act::Terminal);
     let path = p.path.to_string_lossy().into_owned();
     row(ui, "copy", "Copy the folder's path", &path, Act::Copy(path.clone()));
-    if net::github_slug(&p.remote).is_some() {
+    if github::github_slug(&p.remote).is_some() {
         ui.separator();
         row(ui, "team", "Add collaborator…", "Invite someone on GitHub to this repository", Act::Invite);
     }
@@ -157,7 +157,7 @@ impl Projects {
                 }
             },
             |ui| {
-                if let Some(slug) = self.open_project().and_then(|p| net::github_slug(&p.remote)) {
+                if let Some(slug) = self.open_project().and_then(|p| github::github_slug(&p.remote)) {
                     theme::fact(ui, "repository", slug);
                 }
                 if !self.cfg.login.is_empty() {

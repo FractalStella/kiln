@@ -3,7 +3,9 @@
   "name": "Gallery",
   "description": "CGs, scene replays and picture pages unlocked while playing, a gallery with silhouettes, a music room, censored variants.",
   "version": "1",
-  "requires": [],
+  "requires": [
+    "base"
+  ],
   "reworked": false,
   "autoload": {
     "KilnGallery": "gallery.gd"

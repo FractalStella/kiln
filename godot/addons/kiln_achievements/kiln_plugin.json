@@ -3,7 +3,9 @@
   "name": "Achievements",
   "description": "Goals the game earns with grant() or progress(), kept for the player or per save slot, with a toast.",
   "version": "1",
-  "requires": [],
+  "requires": [
+    "base"
+  ],
   "reworked": false,
   "autoload": {
     "KilnAchievements": "achievements.gd"

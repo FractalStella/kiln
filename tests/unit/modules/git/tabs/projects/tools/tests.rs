@@ -11,7 +11,7 @@ fn every_page_draws_and_shows_what_it_is_for() {
     let ctx = egui::Context::default();
     ctx.set_fonts(theme::fonts(true));
     let mut t = GitTools { open: true, ..Default::default() };
-    let mut cfg = net::Cfg::default();
+    let mut cfg = accounts::Cfg::default();
     let mut form = Commit::default();
     let project = super::super::core::in_workspace(&d);
     let mut wrong = vec![];
@@ -44,7 +44,7 @@ fn another_project_starts_with_empty_fields() {
     let ctx = egui::Context::default();
     ctx.set_fonts(theme::fonts(true));
     let mut t = GitTools { open: true, ..Default::default() };
-    let mut cfg = net::Cfg::default();
+    let mut cfg = accounts::Cfg::default();
     let mut form = Commit::default();
     let mut draw = |t: &mut GitTools, at: &Path| {
         let project = Project { path: at.to_path_buf(), ..Default::default() };

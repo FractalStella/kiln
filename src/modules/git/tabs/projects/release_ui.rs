@@ -35,14 +35,14 @@ impl Place {
             Place::Zip => ("Zip file", "For shops where you upload a file yourself (DLsite, Fanza, Patreon)"),
         }
     }
-    fn filled(self, pc: &net::ProjCfg) -> bool {
+    fn filled(self, pc: &accounts::ProjCfg) -> bool {
         match self {
             Place::Itch => !pc.itch.is_empty(),
             Place::Steam => !pc.steam_app.is_empty() || pc.steam_depots.values().any(|id| !id.is_empty()),
             Place::Zip => false,
         }
     }
-    fn on(self, pc: &net::ProjCfg) -> bool {
+    fn on(self, pc: &accounts::ProjCfg) -> bool {
         self.filled(pc) || pc.places.iter().any(|p| p == self.id())
     }
 }
@@ -79,11 +79,11 @@ impl Projects {
         });
         if serde_json::to_string(&pc).unwrap_or_default() != before {
             self.cfg.projects.insert(Self::key(&p.path), pc);
-            net::save(&self.cfg);
+            accounts::save(&self.cfg);
         }
     }
 
-    fn build_step(&mut self, ui: &mut egui::Ui, p: &Project, pc: &net::ProjCfg) {
+    fn build_step(&mut self, ui: &mut egui::Ui, p: &Project, pc: &accounts::ProjCfg) {
         let in_forge = crate::project::godot::is_game(&p.path);
         if self.presets.is_empty() {
             let say = if in_forge {
@@ -121,7 +121,7 @@ impl Projects {
         }
     }
 
-    fn online_step(&mut self, ui: &mut egui::Ui, pc: &mut net::ProjCfg) {
+    fn online_step(&mut self, ui: &mut egui::Ui, pc: &mut accounts::ProjCfg) {
         for place in PLACES.into_iter().filter(|p| p.on(pc)).collect::<Vec<_>>() {
             let (name, tip) = place.words();
             theme::kit::section_card(ui, name, tip, "export", |ui| {
@@ -153,7 +153,7 @@ impl Projects {
 
     /// A row for each export preset with these buttons (name, tip, what it does), off until that one was built and nothing
     /// is `missing` on the card.
-    fn each_build(&mut self, ui: &mut egui::Ui, pc: &net::ProjCfg, missing: Option<&str>, buttons: &[(&str, &str, fn(usize) -> Act)]) {
+    fn each_build(&mut self, ui: &mut egui::Ui, pc: &accounts::ProjCfg, missing: Option<&str>, buttons: &[(&str, &str, fn(usize) -> Act)]) {
         if self.presets.is_empty() {
             ui.label(egui::RichText::new(NOTHING_BUILT).color(theme::TEXT_MUTED));
         }
@@ -178,7 +178,7 @@ impl Projects {
         }
     }
 
-    fn itch_card(&mut self, ui: &mut egui::Ui, pc: &mut net::ProjCfg) {
+    fn itch_card(&mut self, ui: &mut egui::Ui, pc: &mut accounts::ProjCfg) {
         ui.horizontal_wrapped(|ui| {
             field(ui, "Your page", &mut pc.itch, "your-name/your-game", 200.0);
             if theme::quiet_button(ui, "Set itch.io API key…", "The key Kiln uploads with, kept on this computer only").clicked() {
@@ -191,7 +191,7 @@ impl Projects {
         ui.label(egui::RichText::new(note).color(theme::TEXT_MUTED).size(theme::text::SMALL));
     }
 
-    fn steam_card(&mut self, ui: &mut egui::Ui, pc: &mut net::ProjCfg) {
+    fn steam_card(&mut self, ui: &mut egui::Ui, pc: &mut accounts::ProjCfg) {
         ui.horizontal_wrapped(|ui| {
             field(ui, "App id", &mut pc.steam_app, "1234560", 90.0);
             field(ui, "Account", &mut self.steam_user, "your build account", 140.0);

@@ -10,7 +10,6 @@ signal moved(result: Dictionary)
 signal finished(id: String, result: String, score: int)
 
 const FILE := "res://kiln/match_three.tres"
-const PLAYER_FILE := "user://match_three.json"
 
 ## {id: settings Dictionary}
 var levels := {}
@@ -20,31 +19,18 @@ var current_id := ""
 var auto := false
 ## The screen that shows boards. Set it to your own KilnMatchThreeView; when empty one is made over the game.
 var view: KilnMatchThreeView = null
-## "player" or "save", from Project Settings > kiln/match_three/scope.
-var scope := "player"
 ## Best score per board.
 var best_scores := {}
 var _layer: CanvasLayer = null
+var _kept := KilnKept.new(self, "match_three")
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group("kiln_mod_readers")
 	reload()
-	scope = str(ProjectSettings.get_setting("kiln/match_three/scope", "player"))
-	if scope == "save":
-		_register.call_deferred()
-	elif FileAccess.file_exists(PLAYER_FILE):
-		var kept: Variant = JSON.parse_string(FileAccess.get_file_as_string(PLAYER_FILE))
-		if kept is Dictionary:
-			set_state(kept)
+	_kept.start()
 	_register_command.call_deferred()
-
-
-func _register() -> void:
-	var save := get_node_or_null("/root/KilnSave")
-	if save != null:
-		save.register("match_three", get_state, set_state)
 
 
 func _register_command() -> void:
@@ -75,18 +61,6 @@ func get_state() -> Dictionary:
 
 func set_state(state: Dictionary) -> void:
 	best_scores = state.get("best", {}).duplicate()
-
-
-func _changed() -> void:
-	if scope == "save":
-		return
-	# Written to a spare file first so a crash mid-write cannot wipe the best scores.
-	var f := FileAccess.open(PLAYER_FILE + ".tmp", FileAccess.WRITE)
-	if f == null:
-		return
-	f.store_string(JSON.stringify(get_state()))
-	f.close()
-	DirAccess.rename_absolute(PLAYER_FILE + ".tmp", PLAYER_FILE)
 
 
 ## Starts board [param id] without a screen; [param overrides] change its settings. Returns the board.
@@ -120,7 +94,7 @@ func end(result: String) -> void:
 	var score := board.score if board != null else 0
 	if result != "quit" and score > best(current_id):
 		best_scores[current_id] = score
-		_changed()
+		_kept.write()
 	_close_view()
 	finished.emit(current_id, result, score)
 

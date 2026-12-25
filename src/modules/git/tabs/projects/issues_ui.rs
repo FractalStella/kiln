@@ -44,13 +44,13 @@ impl Projects {
     }
 
     fn load_issues(&mut self) {
-        let Some(slug) = self.current().and_then(|p| net::github_slug(&p.remote)) else { return };
+        let Some(slug) = self.current().and_then(|p| github::github_slug(&p.remote)) else { return };
         let (tx, rx) = mpsc::channel();
         let t = self.cfg.token.clone();
         let ctx = crate::ui::files::ctx();
         self.issues_rx = Some(rx);
         std::thread::spawn(move || {
-            let _ = tx.send(net::issues(&t, &slug));
+            let _ = tx.send(github::issues(&t, &slug));
             if let Some(c) = ctx {
                 c.request_repaint();
             }

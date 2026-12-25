@@ -61,7 +61,7 @@ func _ready() -> void:
 	ok("unlock + completion", GL.is_unlocked("cg_a") and GL.is_unlocked("cg_b") and is_equal_approx(GL.completion(), 0.5))
 	ok("censor variant", GL.variant_path("cg_b").ends_with("intro_censored.json") and GL.variant_path("cg_a").ends_with("none.inkjson"))
 	S.reset_data()
-	ok("unlocks belong to the player: a new game keeps them", GL.is_unlocked("cg_a") and FileAccess.file_exists(GL.PLAYER_FILE))
+	ok("unlocks belong to the player: a new game keeps them", GL.is_unlocked("cg_a") and FileAccess.file_exists("user://gallery.json"))
 	var gallery_kept: Dictionary = GL.get_state()
 	GL.lock_all()
 	GL.set_state(gallery_kept)
@@ -116,7 +116,7 @@ func _ready() -> void:
 	P.auto = true
 	var outcome: String = await P.run("t")
 	ok("puzzle auto play ends", outcome == "win" or outcome == "lose")
-	ok("the best score is kept for the player", P.best("t") > 0 and FileAccess.file_exists(P.PLAYER_FILE))
+	ok("the best score is kept for the player", P.best("t") > 0 and FileAccess.file_exists("user://match_three.json"))
 	S.reset_data()
 	ok("a new game keeps best scores", P.best("t") > 0)
 	P.auto = false

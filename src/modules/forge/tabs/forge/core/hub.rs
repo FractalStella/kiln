@@ -336,8 +336,10 @@ pub(super) fn unused_kits(project: &Path) -> Vec<&'static str> {
         .filter(|c| command_kit(c) == Some(kit))
         .map(|c| format!("\"command\":\"{c}\""))
         .collect();
+        let classes = KIT_FILES.iter().filter(|f| f.kit == kit).flat_map(|f| f.text.lines()).filter_map(|l| l.strip_prefix("class_name "));
+        let names: Vec<&str> = class.into_iter().chain(classes.filter_map(|c| c.split_whitespace().next())).collect();
         texts.iter().any(|(json, text)| {
-            (!json && class.is_some_and(|c| text.contains(c))) || (*json && commands.iter().any(|c| text.contains(c.as_str())))
+            (!json && names.iter().any(|n| text.contains(n))) || (*json && commands.iter().any(|c| text.contains(c.as_str())))
         })
     };
     let direct: Vec<&'static str> = KITS.iter().map(|k| k.0).filter(|k| installed.iter().any(|i| i == k) && used_directly(k)).collect();
@@ -2773,7 +2775,7 @@ fn ship(project: &Path, stage: &Path, out: &Path, profile: &Value, log: &(dyn Fn
         artifacts.push(sd.display().to_string());
     }
     if let Some(t) = profile["itch"].as_str().filter(|t| !t.trim().is_empty()) {
-        let key = crate::modules::git::tabs::projects::net::load().itch_key;
+        let key = crate::platform::accounts::load().itch_key;
         let ch = profile["itch_channel"].as_str().filter(|c| !c.is_empty()).map(String::from).unwrap_or_else(|| format!("{slug}{tag}"));
         rel::itch_push(out, t.trim(), &ch, &key, &version, &|s| log(s))?;
         artifacts.push(format!("itch {t}:{ch}"));

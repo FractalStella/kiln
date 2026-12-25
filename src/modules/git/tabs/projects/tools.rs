@@ -1,7 +1,8 @@
 //! The Git commands dialog: what is needed rarely and has no place in a panel. Every other command stands once, in the
 //! Changes, Branches or History panel.
 use super::commit::{BUSY, Commit};
-use super::{core::Project, history, net, remote, vcs};
+use super::{core::Project, history, vcs};
+use crate::platform::{accounts, github, open_target, steamcmd};
 use crate::theme;
 use crate::ui::background::{self, Pending};
 use crate::ui::dialog::{self, Answer, Buttons, Dialog};
@@ -221,7 +222,7 @@ impl GitTools {
     }
 
     /// Draws the dialog. True when it changed something that the panels show.
-    pub fn show(&mut self, ctx: &egui::Context, p: &Project, slug: Option<&str>, cfg: &mut net::Cfg, form: &mut Commit) -> bool {
+    pub fn show(&mut self, ctx: &egui::Context, p: &Project, slug: Option<&str>, cfg: &mut accounts::Cfg, form: &mut Commit) -> bool {
         let (path, branch) = (p.path.as_path(), p.branch.as_str());
         if self.project != path {
             *self = GitTools { open: self.open, page: self.page, project: path.to_path_buf(), ..Default::default() };
@@ -348,7 +349,7 @@ impl GitTools {
         });
     }
 
-    fn github_page(&mut self, ui: &mut egui::Ui, branch: &str, slug: Option<&str>, cfg: &net::Cfg) {
+    fn github_page(&mut self, ui: &mut egui::Ui, branch: &str, slug: Option<&str>, cfg: &accounts::Cfg) {
         if cfg.token.is_empty() {
             crate::github_login::sign_in_note(ui, "Sign in to write to GitHub.");
             return;
@@ -370,7 +371,7 @@ impl GitTools {
         ui.horizontal(|ui| {
             if theme::enabled_group(ui, !waiting, WAIT, |ui| theme::btn(ui, "New issue")).inner.clicked() {
                 let (s, t, b, k) = (slug.clone(), self.issue_title.clone(), self.issue_body.clone(), tok.clone());
-                self.post(ui.ctx(), empty_title, move || remote::create_issue(&k, &s, &t, &b, &[]).map(|u| format!("Created {u}")));
+                self.post(ui.ctx(), empty_title, move || github::create_issue(&k, &s, &t, &b, &[]).map(|u| format!("Created {u}")));
             }
             ui.add(crate::theme::kit::TextEdit::singleline(&mut self.pr_head).hint_text(branch).desired_width(100.0));
             ui.label("→");
@@ -381,7 +382,7 @@ impl GitTools {
                 let head = if self.pr_head.is_empty() { branch.to_string() } else { self.pr_head.clone() };
                 let base = if self.pr_base.is_empty() { self.facts.main_branch.clone() } else { self.pr_base.clone() };
                 let (s, t, b, k) = (slug.clone(), self.issue_title.clone(), self.issue_body.clone(), tok.clone());
-                self.post(ui.ctx(), empty_title, move || remote::create_pr(&k, &s, &t, &b, &head, &base).map(|u| format!("Opened {u}")));
+                self.post(ui.ctx(), empty_title, move || github::create_pr(&k, &s, &t, &b, &head, &base).map(|u| format!("Opened {u}")));
             }
         });
         ui.separator();
@@ -403,21 +404,21 @@ impl GitTools {
                 let n = number.unwrap_or_default();
                 if crate::theme::btn(ui, "Comment").clicked() {
                     let (s, c, k) = (slug.clone(), self.comment.clone(), tok.clone());
-                    self.post(ui.ctx(), empty_comment, move || remote::comment(&k, &s, n, &c).map(|u| format!("Commented {u}")));
+                    self.post(ui.ctx(), empty_comment, move || github::comment(&k, &s, n, &c).map(|u| format!("Commented {u}")));
                 }
                 if crate::theme::btn(ui, "Submit review").clicked() {
                     let (s, c, k, v) = (slug.clone(), self.comment.clone(), tok.clone(), ["comment", "approve", "changes"][self.verdict]);
-                    self.post(ui.ctx(), empty_comment, move || remote::review(&k, &s, n, v, &c).map(|u| format!("Reviewed {u}")));
+                    self.post(ui.ctx(), empty_comment, move || github::review(&k, &s, n, v, &c).map(|u| format!("Reviewed {u}")));
                 }
                 if crate::theme::btn(ui, "Close issue or pull request").clicked() {
                     let (s, k) = (slug.clone(), tok.clone());
-                    self.post(ui.ctx(), |_| {}, move || remote::close_issue(&k, &s, n).map(|_| "Closed".into()));
+                    self.post(ui.ctx(), |_| {}, move || github::close_issue(&k, &s, n).map(|_| "Closed".into()));
                 }
             });
         });
     }
 
-    fn setup_page(&mut self, ui: &mut egui::Ui, off: Option<&str>, path: &Path, cfg: &mut net::Cfg) {
+    fn setup_page(&mut self, ui: &mut egui::Ui, off: Option<&str>, path: &Path, cfg: &mut accounts::Cfg) {
         let when_free = |ui: &mut egui::Ui, name: &str| {
             theme::enabled_group(ui, off.is_none(), off.unwrap_or_default(), |ui| theme::btn(ui, name)).inner.clicked()
         };
@@ -474,16 +475,16 @@ impl GitTools {
                 .changed()
             {
                 cfg.projects.insert(key.clone(), pc.clone());
-                net::save(cfg);
+                accounts::save(cfg);
                 self.changed = true;
             }
             if crate::theme::btn(ui, "Open now").clicked() {
-                self.out = Some(remote::open_with(&pc.editor, path).map(|_| "Started".to_string()).map_err(|e| format!("{e:#}")));
+                self.out = Some(open_target::open_with(&pc.editor, path).map(|_| "Started".to_string()).map_err(|e| format!("{e:#}")));
             }
         });
         ui.horizontal(|ui| {
             if crate::theme::btn(ui, "Download steamcmd").on_hover_text("From Valve's own download").clicked() {
-                self.bg(ui.ctx(), || remote::steamcmd(&|_| {}).map(|p| format!("steamcmd ready at {}", p.display())));
+                self.bg(ui.ctx(), || steamcmd::steamcmd(&|_| {}).map(|p| format!("steamcmd ready at {}", p.display())));
             }
             ui.label(
                 RichText::new("SSH remotes use your ssh-agent or ~/.ssh keys").color(theme::TEXT_MUTED).size(crate::theme::text::BODY),

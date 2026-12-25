@@ -35,15 +35,8 @@ func _ready() -> void:
 
 
 func _register_commands() -> void:
-	var path := str(ProjectSettings.get_setting("kiln/relations/gifts", ""))
-	if path != "" and ResourceLoader.exists(path):
-		var loaded: Variant = load(path)
-		if loaded is Script:
-			loaded = loaded.new()
-		if loaded is KilnGiftHandler:
-			gifts = loaded
 	if gifts == null:
-		gifts = KilnGiftHandler.new()
+		gifts = KilnHandler.from_setting("kiln/relations/gifts", KilnGiftHandler)
 	var save := get_node_or_null("/root/KilnSave")
 	if save != null:
 		save.register("relations", get_state, set_state)
@@ -215,36 +208,14 @@ func open_window(everyone: bool = false) -> void:
 	_layer = CanvasLayer.new()
 	_layer.name = "KilnRelationsWindow"
 	_layer.layer = 60
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.55)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_layer.add_child(dim)
-	var centre := CenterContainer.new()
-	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_layer.add_child(centre)
-	var box := PanelContainer.new()
-	box.custom_minimum_size = Vector2(520, 360)
-	centre.add_child(box)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 8)
-	box.add_child(column)
-	var title := Label.new()
-	title.text = tr("Relationships")
-	title.add_theme_font_size_override("font_size", 22)
-	column.add_child(title)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	column.add_child(scroll)
+	var window := KilnWindow.new(tr("Relationships"), Vector2(520, 360))
+	window.closed.connect(close_window)
+	_layer.add_child(window)
 	var list := KilnRelationsPanel.new()
 	list.name = "People"
 	list.everyone = everyone
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(list)
-	var close := Button.new()
-	close.name = "Close"
-	close.text = tr("Close")
-	close.pressed.connect(close_window)
-	column.add_child(close)
+	window.add_scroll(list)
+	var close := window.add_close()
 	add_child(_layer)
 	close.grab_focus.call_deferred()
 	await window_closed
@@ -259,12 +230,6 @@ func close_window() -> void:
 		_layer.queue_free()
 		_layer = null
 	window_closed.emit()
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if window_open and event.is_action_pressed("ui_cancel"):
-		get_viewport().set_input_as_handled()
-		close_window()
 
 
 ## Called by KilnMods after it loads mods: reads the data again with theirs merged in.

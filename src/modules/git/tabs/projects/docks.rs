@@ -88,7 +88,7 @@ impl Content for Projects {
         match panel {
             // The project you work in is the only one, until all of them are asked for.
             PROJECTS => self.local.is_none() || self.everything,
-            ISSUES => self.open_project().is_some_and(|p| net::github_slug(&p.remote).is_some()),
+            ISSUES => self.open_project().is_some_and(|p| github::github_slug(&p.remote).is_some()),
             RELEASE => self.open_project().is_some_and(|p| p.kind == Kind::Godot),
             OUTPUT => !self.log.is_empty(),
             HISTORY => self.open_project().is_some(),
