@@ -214,11 +214,7 @@ impl DialogueTab {
     /// The characters, and the settings of the chosen one under them.
     fn characters_panel(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if list_head(ui, &mut self.panels.find_character, "Search the characters", "New character") {
-            self.prompt = Some(Prompt {
-                kind: PromptKind::NewChar,
-                title: "New character",
-                text: format!("Character {}", self.d.characters.len() + 1),
-            });
+            self.prompt = Some(Prompt { kind: PromptKind::NewChar, title: "New character", text: self.new_character_name() });
         }
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let mut pick = None;

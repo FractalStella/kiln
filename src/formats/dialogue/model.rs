@@ -386,7 +386,17 @@ impl Character {
     pub fn new(name: &str, color: &str) -> Character {
         Character { id: uid("c"), name: name.into(), color: color.into(), portraits: vec![Portrait::default()] }
     }
+    /// Gives a mood its picture: in the slot of that name, else in the only slot while that is empty, else in a new one.
+    pub fn set_portrait(&mut self, mood: &str, tex: u32) {
+        let lone = self.portraits.len() == 1 && self.portraits[0].tex.is_none();
+        match self.portraits.iter().position(|p| p.name == mood).or(lone.then_some(0)) {
+            Some(i) => self.portraits[i] = Portrait { name: mood.into(), tex: Some(tex) },
+            None => self.portraits.push(Portrait { name: mood.into(), tex: Some(tex) }),
+        }
+    }
 }
+/// `theme::GROUPS` for characters: those that follow each other are far apart on the colour wheel.
+const COLOUR_ORDER: [usize; 8] = [0, 3, 6, 1, 4, 7, 2, 5];
 fn de_default<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     Ok(match Value::deserialize(d)? {
         Value::String(s) => s,
@@ -466,6 +476,16 @@ impl Dialogue {
     }
     pub fn character(&self, id: &str) -> Option<&Character> {
         if id.is_empty() { None } else { self.characters.iter().find(|c| c.id == id || c.name == id) }
+    }
+    /// The colour of the next new character's name: the one the fewest characters have, so names stay easy to tell
+    /// apart. From the theme's groups, which all read well on Kiln's dark panels.
+    pub fn next_colour(&self) -> String {
+        let of = |i: usize| {
+            let [r, g, b, _] = crate::theme::GROUPS[i].to_array();
+            crate::util::color::rgb_hex([r, g, b])
+        };
+        let taken = |c: &str| self.characters.iter().filter(|x| x.color.eq_ignore_ascii_case(c)).count();
+        COLOUR_ORDER.map(of).into_iter().min_by_key(|c| taken(c)).unwrap_or_default()
     }
     pub fn var_names(&self) -> Vec<String> {
         self.variables.iter().map(|v| v.name.clone()).collect()
@@ -612,11 +632,12 @@ pub fn story_data(d: &Dialogue, name: &str, has_image: &dyn Fn(u32) -> bool) -> 
         .collect();
     json!({"name": name, "characters": chars, "variables": vars, "functions": funcs, "graphs": graphs})
 }
-pub struct Face {
-    pub bg: &'static str,
-    pub skin: &'static str,
-    pub hair: &'static str,
-    pub mood: &'static str,
+#[derive(Clone, Copy)]
+pub struct Face<'a> {
+    pub bg: &'a str,
+    pub skin: &'a str,
+    pub hair: &'a str,
+    pub mood: &'a str,
     pub helmet: bool,
     pub beard: bool,
 }
@@ -682,30 +703,19 @@ pub fn face_pixels(o: &Face) -> Vec<u8> {
     px
 }
 pub fn make_sample(d: &mut Dialogue, add_image: &mut dyn FnMut(&str, Vec<u8>) -> u32) -> String {
-    let mut brom = Character::new("Brom", "#c2452d");
-    let mut mira = Character::new("Mira", "#1f5fd6");
-    brom.portraits = ["neutral", "angry", "happy"]
-        .iter()
-        .map(|m| Portrait {
-            name: m.to_string(),
-            tex: Some(add_image(
-                &format!("brom_{m}"),
-                face_pixels(&Face { bg: "#3b3f4a", skin: "#d9a679", hair: "#5a3a1e", mood: m, helmet: true, beard: true }),
-            )),
-        })
-        .collect();
-    mira.portraits = ["neutral", "happy", "surprised"]
-        .iter()
-        .map(|m| Portrait {
-            name: m.to_string(),
-            tex: Some(add_image(
-                &format!("mira_{m}"),
-                face_pixels(&Face { bg: "#4a3b2f", skin: "#f0c8a0", hair: "#a8441a", mood: m, helmet: false, beard: false }),
-            )),
-        })
-        .collect();
-    let (bid, mid) = (brom.id.clone(), mira.id.clone());
+    let mut portraits = |who: &str, moods: [&str; 3], face: Face| -> Vec<Portrait> {
+        let picture = |m: &str| face_pixels(&Face { mood: m, ..face });
+        moods.iter().map(|m| Portrait { name: m.to_string(), tex: Some(add_image(&format!("{who}_{m}"), picture(m))) }).collect()
+    };
+    let mut brom = Character::new("Brom", &d.next_colour());
+    let face = Face { bg: "#3b3f4a", skin: "#d9a679", hair: "#5a3a1e", mood: "", helmet: true, beard: true };
+    brom.portraits = portraits("brom", ["neutral", "angry", "happy"], face);
+    let bid = brom.id.clone();
     d.characters.push(brom);
+    let mut mira = Character::new("Mira", &d.next_colour());
+    let face = Face { bg: "#4a3b2f", skin: "#f0c8a0", hair: "#a8441a", mood: "", helmet: false, beard: false };
+    mira.portraits = portraits("mira", ["neutral", "happy", "surprised"], face);
+    let mid = mira.id.clone();
     d.characters.push(mira);
     for (n, t, def) in [("gold", "int", "10"), ("has_pass", "bool", "false"), ("trust", "int", "0")] {
         if !d.variables.iter().any(|v| v.name == n) {

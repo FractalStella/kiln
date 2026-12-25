@@ -323,7 +323,8 @@ impl Paint {
         });
         if let Some(k) = picked {
             self.frames.since = None;
-            self.xform_commit(d);
+            // Another frame is another layer: an open transform is kept and an adjustment goes, or its preview would stay.
+            self.settle(d);
             d.stack.show_frame(&mut d.buf, k);
         }
     }

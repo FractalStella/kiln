@@ -366,7 +366,7 @@ impl Runner {
                         if o.once && self.taken.contains(&format!("{}#{i}", n.id)) {
                             continue;
                         }
-                        if o.cond.is_empty() || self.ev(&o.cond).is_some_and(|v| v.truthy()) {
+                        if o.cond.trim().is_empty() || self.ev(&o.cond).is_some_and(|v| v.truthy()) {
                             vis.push(i);
                         }
                     }
@@ -384,6 +384,9 @@ impl Runner {
                     let t = self.ev(&n.expr).is_some_and(|v| v.truthy());
                     self.node = if t { n.t.clone() } else { n.f.clone() };
                 }
+                // Not filled in yet: the ink of the game skips these too.
+                Ty::Set if n.variable.is_empty() => self.node = n.next.clone(),
+                Ty::Call if n.func.is_empty() => self.node = n.next.clone(),
                 Ty::Set => {
                     let val = self.ev(&n.value).unwrap_or(V::Null);
                     let cur = self.vars.get(&n.variable).cloned().unwrap_or(V::Int(0));

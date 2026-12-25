@@ -18,6 +18,10 @@ struct Builder<'a> {
     jumps: Vec<(String, String, String, usize)>,
     errors: &'a mut Vec<String>,
     waits: Vec<f64>,
+    /// Tags on rows of their own: ink gives them to the line that comes next.
+    tags_above: Vec<String>,
+    /// Names of gathers, `- (name)`, waiting for the node they lead to.
+    gathers: Vec<String>,
 }
 
 fn strip_comments(source: &str) -> Vec<Row> {
@@ -89,6 +93,48 @@ fn find_plain(s: &str, needle: &str) -> Option<usize> {
     None
 }
 
+/// What stands before the first tag of a row, and its tags.
+fn split_tags(row: &str) -> (&str, Vec<String>) {
+    let Some(k) = find_plain(row, "#") else { return (row, vec![]) };
+    let mut tags = vec![];
+    let mut rest = &row[k + 1..];
+    while let Some(j) = find_plain(rest, "#") {
+        tags.push(rest[..j].trim().to_string());
+        rest = &rest[j + 1..];
+    }
+    tags.push(rest.trim().to_string());
+    tags.retain(|t| !t.is_empty());
+    (&row[..k], tags)
+}
+
+/// Whether a row is only tags. `#wait:` is a node of its own.
+fn only_tags(row: &str) -> bool {
+    row.starts_with('#') && !row.starts_with("#wait:") && find_plain(row, "->").is_none()
+}
+
+/// Whether a row is something said, not a divert, a choice or logic.
+fn is_said(row: &str) -> bool {
+    marks(row).0 == 0
+        && !row.starts_with(['=', '~', '}'])
+        && !row.starts_with("->")
+        && !row.starts_with("#wait:")
+        && !(row.starts_with('{') && row.ends_with(':'))
+}
+
+/// Whether `Name: text` is read as this name speaking. A speaker with any other name needs a `#speaker:` tag.
+pub fn reads_as_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.split_whitespace().count() <= 3
+        && name.chars().all(|c| c.is_alphanumeric() || matches!(c, ' ' | '\'' | '-' | '.' | '_'))
+}
+
+/// The name in a gather's `(name)`, and what comes after it.
+fn gather_name(rest: &str) -> Option<(&str, &str)> {
+    let (name, after) = rest.strip_prefix('(')?.split_once(')')?;
+    let name = name.trim();
+    (!name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_')).then(|| (name, after.trim_start()))
+}
+
 fn take_braced(s: &str) -> Option<(String, &str)> {
     let rest = s.strip_prefix('{')?;
     let mut depth = 1;
@@ -145,6 +191,9 @@ impl Builder<'_> {
     }
     fn push(&mut self, node: Node) -> String {
         let id = node.id.clone();
+        for name in self.gathers.drain(..) {
+            self.labels.insert(name, id.clone());
+        }
         self.graph.nodes.push(node);
         id
     }
@@ -157,61 +206,58 @@ impl Builder<'_> {
     }
 
     fn speaker(&mut self, name: &str) -> String {
-        if let Some(c) = self.d.characters.iter().find(|c| c.name.eq_ignore_ascii_case(name)) {
+        // The ink written for a game names the speaker by id.
+        if let Some(c) = self.d.characters.iter().find(|c| c.id == name || c.name.eq_ignore_ascii_case(name)) {
             return c.id.clone();
         }
-        let colours = ["#e8400c", "#1f5fd6", "#0f8f8f", "#8a5cd6", "#c2185b"];
-        let c = Character::new(name, colours[self.d.characters.len() % colours.len()]);
+        let c = Character::new(name, &self.d.next_colour());
         let id = c.id.clone();
         self.d.characters.push(c);
         id
     }
 
+    fn speaker_is(&self, id: &str, name: &str) -> bool {
+        self.d.characters.iter().any(|c| c.id == id && c.name.eq_ignore_ascii_case(name))
+    }
+
     fn line_node(&mut self, raw: &str) -> Node {
-        let mut parts = vec![];
-        let mut body = raw;
-        if let Some(k) = find_plain(raw, "#") {
-            body = raw[..k].trim_end();
-            let mut rest = &raw[k + 1..];
-            loop {
-                match find_plain(rest, "#") {
-                    Some(j) => {
-                        parts.push(rest[..j].trim().to_string());
-                        rest = &rest[j + 1..];
-                    }
-                    None => {
-                        parts.push(rest.trim().to_string());
-                        break;
-                    }
-                }
-            }
-        }
+        let (body, own) = split_tags(raw);
+        let body = body.trim_end();
+        let mut parts = std::mem::take(&mut self.tags_above);
+        parts.extend(own);
         let mut n = Node::new(Ty::Line, 0.0, 0.0);
-        let mut said = body;
-        if let Some(k) = find_plain(body, ": ") {
-            let name = &body[..k];
-            if !name.is_empty()
-                && name.split_whitespace().count() <= 3
-                && name.chars().all(|c| c.is_alphanumeric() || matches!(c, ' ' | '\'' | '-' | '.' | '_'))
-            {
-                n.speaker = self.speaker(&unescape(name));
-                said = &body[k + 2..];
-            }
-        }
-        n.text = if said == "…" { String::new() } else { unescape(said) };
         let mut tags = vec![];
-        for t in parts.into_iter().filter(|t| !t.is_empty()) {
+        let mut tagged = None;
+        for t in parts {
             let (k, v) = match t.split_once(':') {
                 Some((k, v)) => (k.trim().to_string(), Some(v.trim().to_string())),
                 None => (t, None),
             };
-            match (k.as_str(), v) {
+            match (k.to_ascii_lowercase().as_str(), v) {
+                ("speaker", Some(v)) => tagged = Some(unescape(&v)).filter(|v| !v.is_empty()),
                 ("expression", Some(v)) => n.expression = v,
                 ("side", Some(v)) => n.side = v,
                 (_, Some(v)) => tags.push(format!("{k}={v}")),
                 (_, None) => tags.push(k),
             }
         }
+        let mut said = body;
+        let named = find_plain(body, ": ").map(|k| (unescape(&body[..k]), &body[k + 2..])).filter(|(name, _)| reads_as_name(name));
+        match (tagged, named) {
+            // The tag says who speaks, so a colon in the text is only a colon, unless the name is said twice.
+            (Some(who), named) => {
+                n.speaker = self.speaker(&who);
+                if let Some((_, text)) = named.filter(|(name, _)| self.speaker_is(&n.speaker, name)) {
+                    said = text;
+                }
+            }
+            (None, Some((name, text))) => {
+                n.speaker = self.speaker(&name);
+                said = text;
+            }
+            (None, None) => {}
+        }
+        n.text = if said == "…" { String::new() } else { unescape(said) };
         n.tags = tags.join(", ");
         if let Some(c) = self.d.characters.iter_mut().find(|c| c.id == n.speaker)
             && !c.portraits.iter().any(|p| p.name == n.expression)
@@ -251,6 +297,13 @@ impl Builder<'_> {
                 break;
             }
             if mark == '-' && level > 0 {
+                let rest = match gather_name(rest) {
+                    Some((name, after)) => {
+                        self.gathers.push(name.to_string());
+                        after
+                    }
+                    None => rest,
+                };
                 if rest.is_empty() {
                     self.i += 1;
                 } else {
@@ -267,6 +320,8 @@ impl Builder<'_> {
                 open = ends;
             } else if let Some(target) = t.strip_prefix("->") {
                 self.i += 1;
+                // No node stands here for a gather's name to lead to: a divert to it is told as a mistake.
+                self.gathers.clear();
                 let target = target.trim();
                 if entry.is_none() && loose.is_empty() && !ended {
                     direct = Some((target.to_string(), row.at));
@@ -300,6 +355,10 @@ impl Builder<'_> {
                 open = vec![(id, "next".into())];
             } else {
                 self.i += 1;
+                if only_tags(t) && self.rows.get(self.i).is_some_and(|next| is_said(&next.text)) {
+                    self.tags_above.extend(split_tags(t).1);
+                    continue;
+                }
                 if inline_logic(t) {
                     self.fail(row.at, "this inline ink (alternatives, glue, tunnels or logic inside a line) has no Story node");
                     continue;
@@ -342,6 +401,7 @@ impl Builder<'_> {
                 break;
             }
             self.i += 1;
+            self.gathers.clear();
             if rest.starts_with('(') {
                 self.fail(row.at, "choice labels like (name) are not supported");
             }
@@ -365,11 +425,11 @@ impl Builder<'_> {
                 (Some(a), Some(b)) if a < b => {
                     let (before, inside, after) = (&words[..a], &words[a + 1..b], &words[b + 1..]);
                     (
-                        format!("{before}{inside}"),
-                        if after.trim().is_empty() { String::new() } else { format!("{before}{after}").trim().to_string() },
+                        format!("{}{}", split_tags(before).0, split_tags(inside).0),
+                        if split_tags(after).0.trim().is_empty() { String::new() } else { format!("{before}{after}").trim().to_string() },
                     )
                 }
-                _ => (words.to_string(), words.to_string()),
+                _ => (split_tags(words).0.to_string(), words.to_string()),
             };
             if inline_logic(&shown) || inline_logic(&echo) {
                 self.fail(row.at, "inline ink logic in a choice has no Story node");
@@ -620,7 +680,7 @@ pub fn from_ink(source: &str, keep: &Dialogue) -> Result<Dialogue, Vec<String>> 
                     let (ty, default) = if v == "true" || v == "false" {
                         ("bool", v.to_string())
                     } else if v.starts_with('"') {
-                        ("string", unescape(v.trim_matches('"')))
+                        ("string", unescape(v[1..].strip_suffix('"').unwrap_or(&v[1..])))
                     } else if v.parse::<i64>().is_ok() {
                         ("int", v.to_string())
                     } else if v.parse::<f64>().is_ok() {
@@ -656,9 +716,13 @@ pub fn from_ink(source: &str, keep: &Dialogue) -> Result<Dialogue, Vec<String>> 
             None => top.push(row),
         }
     }
-    if top.len() == 1 && top[0].text.starts_with("->") {
-        first_target = Some(top[0].text[2..].trim().to_string());
-    } else if !top.is_empty() {
+    // Tags above the first divert are about the whole file (title, author): no line of the story has them.
+    let said: Vec<&Row> = top.iter().filter(|r| !only_tags(&r.text)).collect();
+    if let [only] = said[..]
+        && let Some(target) = only.text.strip_prefix("->")
+    {
+        first_target = Some(target.trim().to_string());
+    } else if !said.is_empty() {
         sections.insert(0, ("start".to_string(), vec![(None, top)]));
     }
 
@@ -675,13 +739,26 @@ pub fn from_ink(source: &str, keep: &Dialogue) -> Result<Dialogue, Vec<String>> 
         }
         let start = graph.start.clone();
         let gid = graph.id.clone();
-        let mut b =
-            Builder { d: &mut d, graph, rows: vec![], i: 0, labels: HashMap::new(), jumps: vec![], errors: &mut errors, waits: vec![] };
+        let mut b = Builder {
+            d: &mut d,
+            graph,
+            rows: vec![],
+            i: 0,
+            labels: HashMap::new(),
+            jumps: vec![],
+            errors: &mut errors,
+            waits: vec![],
+            tags_above: vec![],
+            gathers: vec![],
+        };
         let mut flow: Loose = vec![(start.clone(), "next".into())];
         let mut first_direct = None;
         for (index, (stitch, rows)) in parts.into_iter().enumerate() {
             b.rows = rows;
             b.i = 0;
+            b.gathers.clear();
+            // A knot with nothing before its first stitch begins at that stitch.
+            let begins = index == 0 || (index == 1 && first_direct.is_none() && !flow.is_empty());
             let (entry, _ends, direct) = b.block(0);
             if b.i < b.rows.len() {
                 let at = b.rows[b.i].at;
@@ -690,15 +767,14 @@ pub fn from_ink(source: &str, keep: &Dialogue) -> Result<Dialogue, Vec<String>> 
             if let (Some(label), Some(entry)) = (&stitch, &entry) {
                 b.labels.insert(label.clone(), entry.clone());
             }
-            if index == 0 {
+            if let (Some(label), None, Some((target, at))) = (&stitch, &entry, &direct) {
+                b.fail(*at, &format!("stitch “{label}” only diverts to {target}; put some text in it"));
+            }
+            if begins {
                 match entry {
-                    Some(e) => {
-                        b.link(&mut flow, &e);
-                    }
+                    Some(e) => b.link(&mut flow, &e),
                     None => first_direct = direct,
                 }
-            } else if let (Some(label), None, Some((target, at))) = (&stitch, &entry, direct) {
-                b.fail(at, &format!("stitch “{label}” only diverts to {target}; put some text in it"));
             }
         }
         if let Some((target, at)) = first_direct {

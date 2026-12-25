@@ -28,16 +28,18 @@ fn anchor_grid(ui: &mut egui::Ui, anchor: &mut (i32, i32)) {
 
 /// The Resize window's quick sizes, in percent of the canvas.
 const RESIZE_PERCENTS: [i32; 3] = [25, 50, 200];
-/// The size typed as `now` (it was `before`) with the shape of a `was` canvas: the side that changed leads.
-fn same_shape(was: (i32, i32), before: (i32, i32), now: (i32, i32)) -> (i32, i32) {
+/// The size typed as `now` (it was `before`) with the shape of a `was` canvas: the side that changed leads. When the other
+/// side would pass `max`, both stop where it reaches it, so the shape is kept.
+fn same_shape(was: (i32, i32), before: (i32, i32), now: (i32, i32), max: i32) -> (i32, i32) {
     let other = |side: i32, from: i32, to: i32| ((side as f64 * to as f64 / from.max(1) as f64).round() as i32).max(1);
-    if now.0 != before.0 {
+    let (w, h) = if now.0 != before.0 {
         (now.0, other(now.0, was.0, was.1))
     } else if now.1 != before.1 {
         (other(now.1, was.1, was.0), now.1)
     } else {
-        now
-    }
+        return now;
+    };
+    fit_size(w, h, max, max, false)
 }
 
 /// A `w` x `h` picture scaled to fit inside `box_w` x `box_h` with its shape kept, at least one pixel a side. Without
@@ -159,20 +161,21 @@ impl Paint {
                     let before = (w, h);
                     size_ui(ui, &mut w, &mut h);
                     // Cropping cuts or adds edges, so there each side stands alone.
-                    if mode != ResizeMode::Crop {
-                        if keep_shape {
-                            (w, h) = same_shape(was, before, (w, h));
-                        }
+                    let scales = mode != ResizeMode::Crop;
+                    if scales && keep_shape {
+                        (w, h) = same_shape(was, before, (w, h), max);
+                    }
+                    crate::theme::enabled_group(ui, scales, "Not for Crop or pad", |ui| {
                         ui.horizontal(|ui| {
                             crate::theme::kit::switch(ui, &mut keep_shape, "Keep shape", "Width and height change together");
                             for percent in RESIZE_PERCENTS {
-                                let tip = format!("{percent} % of the canvas as it is now");
+                                let tip = format!("{percent} % of the canvas as it is now, at most {max} px a side");
                                 if crate::theme::quiet_button(ui, &format!("{percent} %"), &tip).clicked() {
-                                    (w, h) = (was.0 * percent / 100, was.1 * percent / 100);
+                                    (w, h) = fit_size(was.0 * percent / 100, was.1 * percent / 100, max, max, false);
                                 }
                             }
                         });
-                    }
+                    });
                     crate::theme::segmented_icons(
                         ui,
                         &mut mode,
@@ -292,8 +295,7 @@ impl Paint {
                     match (into, doc.as_mut()) {
                         (true, Some(d)) => {
                             // An open adjustment or transform would take the new layer's pixels into its step.
-                            self.adjust_cancel(d);
-                            self.xform_commit(d);
+                            self.settle(d);
                             let out = fit_into(&img, d.buf.w, d.buf.h, smooth);
                             d.stack.add(&mut d.buf, Some(out.d), Some(named.to_string()));
                             Self::mark_changed(d);

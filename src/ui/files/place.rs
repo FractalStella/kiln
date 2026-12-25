@@ -23,7 +23,8 @@ pub struct Ask {
     pub name: String,
     pub extensions: Vec<String>,
     pub folder_only: bool,
-    pub game: bool,
+    /// The games in the project.
+    pub games: Vec<PathBuf>,
     pub library: bool,
     pub module: String,
     pub folder: String,
@@ -181,7 +182,7 @@ pub fn describe(
     Ask {
         module: module.to_string(),
         library,
-        game: !workspace::games_in(project).is_empty(),
+        games: workspace::games_in(project),
         project: project.to_path_buf(),
         title: title.to_string(),
         name: name.to_string(),
@@ -238,11 +239,10 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
         Library,
         Replace,
     }
-    let game = ask.game;
     // Where it would go, and whether a file is there.
     let mut place: Option<(PathBuf, bool)> = None;
     let mut extras = Vec::new();
-    let title = if game { "Export" } else { "Save into project" };
+    let title = if ask.games.is_empty() { "Save into project" } else { "Export" };
     let said = Dialog::new(title).id("kiln_save_into_project").wide().room(theme::ROW_H).show(ctx, |ui, buttons| {
         let what = if ask.title.is_empty() { format!("Into {project}") } else { format!("{} · {project}", ask.title) };
         ui.add(egui::Label::new(RichText::new(what).color(theme::TEXT_SECONDARY)).wrap());
@@ -299,7 +299,9 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
                 );
             }
         }
-        buttons.main(match (exists, game, ask.folder_only) {
+        let folder = full.as_deref().and_then(|path| if ask.folder_only { Some(path) } else { path.parent() });
+        let in_game = folder.is_some_and(|folder| super::layout::in_a_game(&ask.project, &ask.games, folder));
+        buttons.main(match (exists, in_game, ask.folder_only) {
             (true, ..) => "Keep both",
             (_, true, _) => "Add to Forge",
             (_, _, true) => "Save here",

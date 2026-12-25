@@ -76,3 +76,23 @@ fn in_a_game_project_assets_go_inside_and_sources_are_hidden_from_it() {
     assert_eq!(newly_made_outside_the_game(&project, &project.join("assets/ui")), None);
     let _ = std::fs::remove_dir_all(project);
 }
+
+#[test]
+fn only_what_godot_reads_counts_as_in_the_game() {
+    let project = temp("in-game");
+    let game = |games: &[PathBuf], folder: &str| in_a_game(&project, games, &project.join(folder));
+    std::fs::create_dir_all(project.join("Game/hidden")).unwrap();
+    std::fs::write(project.join("Game/hidden/.gdignore"), "").unwrap();
+    let own = [project.join("Game")];
+    assert!(game(&own, "Game/assets/sprites") && game(&own, "Game"));
+    for outside in ["source/art", "", "Game/hidden/art", "Game/.cache"] {
+        assert!(!game(&own, outside), "{outside}");
+    }
+    assert!(!game(&[], "assets"), "no game at all");
+    // A game that is the project itself: the sources folder is hidden from it, also before it is made.
+    std::fs::write(project.join("game.kgame"), "config_version=5\n").unwrap();
+    let root = [project.clone()];
+    assert!(game(&root, "assets/sprites"));
+    assert!(!game(&root, "source/art"));
+    let _ = std::fs::remove_dir_all(project);
+}

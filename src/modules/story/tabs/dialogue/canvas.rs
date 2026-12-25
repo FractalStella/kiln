@@ -730,6 +730,8 @@ impl DialogueTab {
             copies.push(c);
         }
         for c in &mut copies {
+            // A copy hangs under the copy of its parent; without one it stands by itself.
+            c.parent = renamed.get(&c.parent).cloned().unwrap_or_default();
             for i in 0..c.port_count() {
                 let port = c.port_id(i);
                 if let Some(new) = renamed.get(c.port_target(&port)) {

@@ -4,6 +4,10 @@ use super::*;
 use crate::formats::dialogue::GAME_EXT;
 use std::path::{Component, PathBuf};
 
+/// The files Import… offers.
+pub(super) const STORIES: [&str; 4] = ["ink", GAME_EXT, "kdlg", "json"];
+pub(super) const NOT_A_STORY: &str = "this file is not a story. Choose an .ink file, or an .inkjson, .kdlg or .json exported from Kiln";
+
 /// More mistakes than these are not told in one message.
 const TOLD: usize = 3;
 
@@ -13,6 +17,19 @@ fn beside(dir: &Path, named: &str) -> Option<PathBuf> {
     let inside = path.components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir));
     // On another system these can still start a drive or a network address.
     (inside && !named.contains(['\\', ':'])).then(|| dir.join(path))
+}
+
+/// Why a file picked to import is none of Story's: it cannot be read, it is damaged, or it is something else.
+pub(super) fn why_not(p: &Path) -> String {
+    let json = p.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("json"));
+    let read = || -> anyhow::Result<()> {
+        serde_json::from_slice::<serde_json::Value>(&std::fs::read(p)?)?;
+        Ok(())
+    };
+    match read() {
+        Err(e) if json => format!("the file is damaged or cannot be read ({e}). Export it from Kiln again"),
+        _ => NOT_A_STORY.to_string(),
+    }
 }
 
 impl DialogueTab {
@@ -115,13 +132,7 @@ impl DialogueTab {
             let sid = cx.shared.add_texture(&name, w, h, rgba.clone().into_raw());
             let tex = self.images.add(&name, w, h, rgba.into_raw());
             self.images.link(tex, sid, 1);
-            let ch = &mut self.d.characters[ci];
-            let portrait = Portrait { name: mood, tex: Some(tex) };
-            if ch.portraits.len() == 1 && ch.portraits[0].tex.is_none() {
-                ch.portraits[0] = portrait;
-            } else {
-                ch.portraits.push(portrait);
-            }
+            self.d.characters[ci].set_portrait(&mood, tex);
             done += 1;
         }
         if done > 0 {
@@ -171,7 +182,7 @@ impl DialogueTab {
             _ if !file["inkVersion"].is_null() => {
                 return Err(anyhow::anyhow!("another program compiled this ink, so its conversations are not in it. Import its .ink file"));
             }
-            _ => return Err(anyhow::anyhow!("this file is not a story exported from Kiln. Choose an .ink, .inkjson or .kdlg file")),
+            _ => return Err(anyhow::anyhow!(NOT_A_STORY)),
         };
         let list = |key: &str| v[key].as_array().cloned().unwrap_or_default();
         let id_of = |v: &serde_json::Value, kind: &str| match v["id"].as_str() {
@@ -189,8 +200,8 @@ impl DialogueTab {
         }
         for c in list("characters") {
             let name = c["name"].as_str().unwrap_or("Character").to_string();
-            let mut ch =
-                Character { id: id_of(&c, "c"), name, color: c["color"].as_str().unwrap_or(CHAR_COLORS[0]).to_string(), portraits: vec![] };
+            let color = c["color"].as_str().map_or_else(|| new.next_colour(), Into::into);
+            let mut ch = Character { id: id_of(&c, "c"), name, color, portraits: vec![] };
             for (mood, path) in c["portraits"].as_object().into_iter().flatten() {
                 let tex = self.own_portrait(&ch.id, mood).or_else(|| {
                     let picture = crate::imgfmt::open(&beside(dir, path.as_str()?)?).ok()?.to_rgba8();

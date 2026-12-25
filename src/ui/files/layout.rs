@@ -216,6 +216,20 @@ pub fn newly_made_outside_the_game(project: &Path, folder: &Path) -> Option<Path
         .then_some(top)
 }
 
+/// Whether what is saved in `folder` becomes part of one of the project's `games`: inside it, and not where Godot does
+/// not look.
+pub fn in_a_game(project: &Path, games: &[PathBuf], folder: &Path) -> bool {
+    let seen = |game: &PathBuf| {
+        let Ok(inside) = folder.strip_prefix(game) else { return false };
+        let mut at = game.clone();
+        inside.components().all(|part| {
+            at.push(part);
+            !part.as_os_str().to_string_lossy().starts_with('.') && !at.join(".gdignore").exists()
+        })
+    };
+    newly_made_outside_the_game(project, folder).is_none() && games.iter().any(seen)
+}
+
 #[cfg(test)]
 #[path = "../../../tests/unit/ui/files/layout/tests.rs"]
 mod tests;

@@ -215,9 +215,10 @@ pub fn clip(frames: &[Vec<u8>], w: u32, h: u32, short: bool) -> anyhow::Result<a
 impl Paint {
     /// Adds a frame to each recording canvas whose picture changed since its last frame.
     pub(super) fn timelapse_capture(&mut self, cx: &TabCtx) {
-        for (id, rec) in self.lapse.timelapse.iter_mut().filter(|(_, r)| r.on) {
+        for (id, rec) in &mut self.lapse.timelapse {
             // Shrinking and encoding a big canvas is a worker's job; a change made meanwhile is taken once it is done.
-            if !rec.take_made() {
+            // A frame still being made when the recording stops belongs to it all the same.
+            if !rec.take_made() || !rec.on {
                 continue;
             }
             let Some(t) = cx.shared.texture(*id) else { continue };

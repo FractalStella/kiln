@@ -72,3 +72,21 @@ fn an_aid_changed_with_no_edit_is_reported() {
     assert_eq!(paint.rules.aid_check.missed().len(), 1);
     assert!(paint.rules.aid_check.missed()[0].contains("Guides"));
 }
+
+/// Redo waits for a layer effect being dragged, as undo does.
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "slow: needs the headless GPU, run by tools/test.sh window"]
+fn redo_waits_for_an_effect_drag() {
+    let (mut paint, mut doc) = canvas();
+    paint.flush_aids(&mut doc);
+    paint.select_all(&doc);
+    paint.flush_aids(&mut doc);
+    paint.undo(&mut doc);
+    paint.layer_list.fx_drag = Some((doc.id, doc.stack.list[0].uid, Default::default()));
+    paint.redo(&mut doc);
+    assert!(paint.pick.sel.is_none(), "nothing is redone under the drag");
+    paint.layer_list.fx_drag = None;
+    paint.redo(&mut doc);
+    assert_eq!(paint.pick.sel, Some(doc.buf.full()));
+}

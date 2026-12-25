@@ -90,3 +90,13 @@ fn display() {
     assert_eq!(V::Float(2.5).display(), "2.5");
     assert_eq!(V::Str("a".into()).json(), "\"a\"");
 }
+
+#[test]
+fn numbers_past_the_end_are_a_mistake_not_a_crash() {
+    let mut v = vars();
+    v.set("least", V::Int(i64::MIN));
+    for src in ["least / -1", "least % -1", "-least"] {
+        assert!(eval(src, &v).is_err(), "{src}");
+    }
+    assert!(eval("clamp(1, 0.0 / 0.0, 2)", &v).is_ok());
+}
