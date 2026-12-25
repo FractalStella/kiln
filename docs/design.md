@@ -16,6 +16,8 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
 - Inside a module, the habits of the apps its people already use come first: which key does what, which tools there are, what a drag does, which panels are open at the start. Someone who paints expects what painting apps do. Write such a choice in the module's note (docs/modules/<Name>.md).
 - This is never a reason for separate code or a separate look: the keys run through the shared key list, the panels through the shared docks, the menus through the shared menu.
 - Before following or adding a rule, ask how it affects a specialist using that module.
+- Paint is the baseline the other modules are compared with. All its tools stand in the left column, none under a "more tools" button (owner, redesign).
+- A long list (such as the brushes) can be dragged with a pen, not only scrolled with a wheel (owner, redesign).
 
 ## General
 - Icons stand on their own next to their label (no tinted box behind them). Tool and action icons are neutral, the current tool's is orange. Icons of things (a picture, a scene, a sound) take the colour of their kind.
