@@ -415,10 +415,10 @@ impl Animator {
                             s.muted = !on;
                         }
                         ui.add_sized([110.0, 18.0], egui::Label::new(egui::RichText::new(name).strong()).truncate());
-                        if n > 0 && crate::theme::kit::small_button(ui, "up").clicked() {
+                        if n > 0 && crate::theme::kit::small_button(ui, "Up").clicked() {
                             raise = Some(n);
                         }
-                        if crate::theme::kit::small_button(ui, "remove").clicked() {
+                        if crate::theme::kit::small_button(ui, "Remove").clicked() {
                             remove = Some(n);
                         }
                     });
@@ -517,7 +517,7 @@ impl Animator {
                                 }
                             },
                         );
-                        if crate::theme::kit::small_button(ui, "remove").clicked() {
+                        if crate::theme::kit::small_button(ui, "Remove").clicked() {
                             remove = Some(i);
                         }
                     });

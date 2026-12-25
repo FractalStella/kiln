@@ -368,6 +368,8 @@ pub struct FrameParams<'a> {
     pub work_y: f32,
     pub hover: Hover,
     pub transient: &'a HelperGeo,
+    /// Objects this view leaves out (Isolate).
+    pub aside: Option<&'a HashSet<ObjId>>,
 }
 #[derive(Clone, Copy, Default)]
 pub struct Hover {
@@ -421,6 +423,8 @@ pub struct Renderer {
     bundle: Option<wgpu::RenderBundle>,
     bundle_key: (u64, u64, u32, u32, u32, bool, u64),
     inst_key: (u64, u64),
+    /// What the last frame left out (`FrameParams::aside`).
+    aside: Option<HashSet<ObjId>>,
     pl_scene: wgpu::PipelineLayout,
     x: ext::Ext,
     world: Vec<Mat4>,
@@ -911,6 +915,7 @@ impl Renderer {
             bundle: None,
             bundle_key: (0, 0, 0, 0, 0, false, 0),
             inst_key: (0, 0),
+            aside: None,
             pl_scene: pl_scene.clone(),
             x,
             world: vec![],
@@ -1635,6 +1640,15 @@ impl Renderer {
         };
         self.sync_materials(scene, fp.shared);
         self.sync_meshes(scene, fp.shared, view, edit_obj.map(|o| o.id));
+        if self.aside.as_ref() != fp.aside {
+            // Everything made for the objects on view is made again.
+            self.aside = fp.aside.cloned();
+            self.inst_key = (0, 0);
+            self.help_key = (0, 0, 0, false);
+            self.x.ol_key = (0, 0, 0);
+            self.bundle = None;
+            self.frame_keys.clear();
+        }
         let fk = {
             use std::hash::{Hash, Hasher};
             let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -1678,7 +1692,7 @@ impl Renderer {
         if changed_struct || changed_xf || self.world.len() != scene.objects.len() {
             self.world = scene.world_matrices();
             if changed_struct || self.vis.len() != scene.objects.len() {
-                self.vis = scene.effective_visible();
+                self.vis = scene.visible_except(fp.aside);
             }
             let insts: Vec<Inst> = self
                 .world

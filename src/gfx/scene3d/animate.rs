@@ -105,6 +105,8 @@ struct IkDrag {
 pub(crate) struct Stage<'a> {
     pub(crate) r: &'a mut render::Renderer,
     pub(crate) transient: &'a HelperGeo,
+    /// Objects this view leaves out (Isolate).
+    pub(crate) aside: Option<&'a HashSet<ObjId>>,
     pub(crate) work_y: f32,
     /// The way the gizmo's axes point, and what turning and scaling go around when it is not the selection's middle.
     pub(crate) basis: [Vec3; 3],
@@ -626,7 +628,7 @@ impl Animator {
                     self.playing = false;
                 } else if let Some(po) = self.posed.as_ref() {
                     let ray = self.cam.ray(ndc(p), w / h);
-                    let (wm, vis) = (po.world_matrices(), po.effective_visible());
+                    let (wm, vis) = (po.world_matrices(), po.visible_except(stage.aside));
                     let skip: Vec<ObjId> = if !mods.shift
                         && !mods.ctrl
                         && !mods.command
@@ -667,7 +669,7 @@ impl Animator {
             } else if let Some(po) = self.posed.as_ref() {
                 let r = Rect::from_two_pos(pos2(a.x - rect.min.x, a.y - rect.min.y), pos2(b.x - rect.min.x, b.y - rect.min.y));
                 let hv = self.view.helpers;
-                let ids = multisel::box_ids(po, &self.cam, size, r, &move |o| hv || o.is_mesh());
+                let ids = multisel::box_ids(po, &po.visible_except(stage.aside), &self.cam, size, r, &move |o| hv || o.is_mesh());
                 let all = multisel::merge(&self.sel.objs, ids, mods.shift || mods.command || mods.ctrl);
                 self.sel.set_objs(all, real);
             }
@@ -740,6 +742,7 @@ impl Animator {
                 work_y: stage.work_y,
                 hover: Default::default(),
                 transient: stage.transient,
+                aside: stage.aside,
             };
             if let Some(t) = stage.r.render(&shot) {
                 ui.painter_at(rect).image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);

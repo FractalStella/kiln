@@ -419,19 +419,8 @@ impl BuildTab {
         let Some(base) = scene.obj(id).cloned() else { return };
         let at = ctx.input(|i| i.pointer.latest_pos()).unwrap_or(self.vp_rect.center());
         let rect = self.vp_rect;
-        let faces = if self.sel.mode == Mode::Face {
-            self.sel.faces.clone()
-        } else {
-            emesh::faces_of_verts(&base.mesh, &self.sel.sel_verts(&base.mesh), true)
-        };
-        let edges = match self.sel.mode {
-            Mode::Edge => self.sel.edges.clone(),
-            Mode::Face => emesh::edges_of_faces(&base.mesh, &self.sel.faces),
-            _ => emesh::edges_of_verts(&base.mesh, &self.sel.verts)
-                .into_iter()
-                .filter(|e| self.sel.verts.contains(&e.0) && self.sel.verts.contains(&e.1))
-                .collect(),
-        };
+        let faces = self.sel.sel_faces(&base.mesh);
+        let edges = self.sel.sel_edges(&base.mesh);
         if kind == DragKind::VertexBevel && self.sel.sel_verts(&base.mesh).is_empty() {
             crate::modules::notify_brief("Select the vertices to bevel");
             return;
@@ -440,9 +429,7 @@ impl BuildTab {
             let verts = self.sel.sel_verts(&base.mesh);
             let chosen = match self.sel.mode {
                 Mode::Edge => self.sel.edges.clone(),
-                _ => {
-                    emesh::edges_of_verts(&base.mesh, &verts).into_iter().filter(|e| verts.contains(&e.0) && verts.contains(&e.1)).collect()
-                }
+                _ => emesh::edges_of_verts(&base.mesh, &verts),
             };
             super::model_ops::slide_targets(&base.mesh, &verts, &chosen)
         } else {
@@ -628,12 +615,11 @@ impl BuildTab {
         self.modal = Some(md);
     }
     fn edge_under(&mut self, scene: &BuildScene, rect: Rect, ppp: f32, p: Pos2) -> Option<emesh::Edge> {
-        let id = self.active_mesh(scene)?;
-        if self.sel.mode != Mode::Edge {
-            return None;
+        self.active_mesh(scene)?;
+        match self.element_at(scene, rect, ppp, p) {
+            Some(model_keys::Elem::Edge(e)) => Some(e),
+            _ => None,
         }
-        let (px, cur) = view_pixels(rect, ppp, p);
-        self.pick_edge(scene, id, px, cur, 9.0 * ppp).map(|e| emesh::edge_key(e.0, e.1))
     }
     fn click_picks_mesh(&mut self, scene: &BuildScene, rect: Rect, p: Pos2, pressed: bool, mode: Mode) -> bool {
         if self.active_mesh(scene).is_some() {
@@ -811,12 +797,13 @@ impl BuildTab {
         if self.click_picks_mesh(scene, rect, p, pressed && hovered, Mode::Vertex) {
             return;
         }
-        let Some(id) = self.active_mesh(scene) else { return };
-        if self.sel.mode != Mode::Vertex {
+        if self.active_mesh(scene).is_none() || self.sel.mode != Mode::Vertex {
             return;
         }
-        let (px, cur) = view_pixels(rect, ppp, p);
-        let v = self.pick_vert(scene, id, px, cur, 12.0 * ppp);
+        let v = match self.element_at(scene, rect, ppp, p) {
+            Some(model_keys::Elem::Vert(v)) => Some(v),
+            _ => None,
+        };
         self.hover = Default::default();
         self.hover.vert = v;
         let onto = v.filter(|b| self.merge_from.is_some_and(|a| a != *b));

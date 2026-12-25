@@ -262,6 +262,7 @@ impl BuildTab {
         let mut stage = Stage {
             r: &mut self.r,
             transient: &self.transient,
+            aside: self.iso.as_ref(),
             work_y: self.work_y,
             basis,
             pivot,

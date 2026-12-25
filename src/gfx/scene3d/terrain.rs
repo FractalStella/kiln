@@ -103,7 +103,7 @@ pub fn is_decal(o: &Object) -> bool {
 impl BuildTab {
     fn terrain_hit(&mut self, scene: &BuildScene, rect: Rect, p: egui::Pos2) -> Option<(ObjId, Vec3)> {
         let ray = self.ray(rect, p);
-        let (w, v) = (scene.world_matrices(), scene.effective_visible());
+        let (w, v) = (scene.world_matrices(), self.in_view(scene));
         self.picker.pick(scene, &w, &v, ray.0, ray.1, &|o: &Object| o.terrain.is_some()).map(|h| (h.id, h.point))
     }
     #[allow(clippy::too_many_arguments)]
@@ -323,7 +323,7 @@ impl BuildTab {
         let srcname = src.and_then(|s| scene.obj(s)).map(|o| o.name.clone()).unwrap_or_default();
         let hit = ptr.and_then(|p| {
             let ray = self.ray(rect, p);
-            let (w, v) = (scene.world_matrices(), scene.effective_visible());
+            let (w, v) = (scene.world_matrices(), self.in_view(scene));
             let sn = srcname.clone();
             self.picker.pick(scene, &w, &v, ray.0, ray.1, &move |o: &Object| o.props.get("scatter_of").is_none() && o.name != sn)
         });
@@ -387,7 +387,7 @@ impl BuildTab {
     }
     fn scatter_dab(&mut self, scene: &mut BuildScene, src: ObjId, srcname: &str, at: Vec3, n: Vec3) {
         let Some(base) = scene.obj(src).cloned() else { return };
-        let (w, v) = (scene.world_matrices(), scene.effective_visible());
+        let (w, v) = (scene.world_matrices(), self.in_view(scene));
         let group = match scene
             .objects
             .iter()

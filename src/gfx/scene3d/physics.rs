@@ -1161,6 +1161,7 @@ impl BuildTab {
         if w != before {
             scene.sim_world = w;
             scene.touch();
+            self.edited("physics settings");
         }
         let name = self
             .phys

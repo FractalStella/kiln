@@ -199,6 +199,18 @@ impl Sel {
             Mode::Object => HashSet::new(),
         }
     }
+    /// The picked faces, or the faces with all their points picked.
+    pub fn sel_faces(&self, m: &EMesh) -> HashSet<usize> {
+        if self.mode == Mode::Face { self.faces.clone() } else { faces_of_verts(m, &self.sel_verts(m), true) }
+    }
+    /// The picked edges, the edges of the picked faces, or the edges with both points picked.
+    pub fn sel_edges(&self, m: &EMesh) -> HashSet<Edge> {
+        match self.mode {
+            Mode::Edge => self.edges.clone(),
+            Mode::Face => edges_of_faces(m, &self.faces),
+            _ => edges_of_verts(m, &self.verts),
+        }
+    }
     pub fn set_objs(&mut self, ids: Vec<ObjId>, scene: &BuildScene) {
         self.objs = ids;
         self.clear_sub();

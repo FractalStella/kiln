@@ -960,16 +960,12 @@ impl BuildScene {
         }
         false
     }
-    pub fn depth_of(&self, o: &Object) -> usize {
-        let (mut d, mut p) = (0, o.parent.and_then(|p| self.obj(p)));
-        while let Some(q) = p {
-            d += 1;
-            if d > 64 {
-                break;
-            }
-            p = q.parent.and_then(|p| self.obj(p));
-        }
-        d
+    /// The parent of this object, the parent of that one and so on. Ends after 64: a damaged file can hold a loop.
+    pub fn ancestors(&self, id: ObjId) -> impl Iterator<Item = &Object> {
+        std::iter::successors(self.obj(id), |o| o.parent.and_then(|p| self.obj(p))).skip(1).take(64)
+    }
+    pub fn depth_of(&self, id: ObjId) -> usize {
+        self.ancestors(id).count()
     }
     pub fn ordered(&self) -> Vec<(usize, usize)> {
         let mut kids: HashMap<Option<ObjId>, Vec<usize>> = HashMap::new();
@@ -1054,26 +1050,17 @@ impl BuildScene {
         m
     }
     pub fn effective_visible(&self) -> Vec<bool> {
-        self.objects
-            .iter()
-            .map(|o| {
-                if !o.visible {
-                    return false;
-                }
-                let (mut p, mut n) = (o.parent.and_then(|p| self.obj(p)), 0);
-                while let Some(q) = p {
-                    if !q.visible {
-                        return false;
-                    }
-                    n += 1;
-                    if n > 64 {
-                        break;
-                    }
-                    p = q.parent.and_then(|p| self.obj(p));
-                }
-                true
-            })
-            .collect()
+        self.objects.iter().map(|o| o.visible && self.ancestors(o.id).all(|p| p.visible)).collect()
+    }
+    /// What a view draws and picks: the visible objects without those it puts aside (Isolate).
+    pub fn visible_except(&self, aside: Option<&HashSet<ObjId>>) -> Vec<bool> {
+        let mut shown = self.effective_visible();
+        if let Some(aside) = aside {
+            for (shown, o) in shown.iter_mut().zip(&self.objects) {
+                *shown &= !aside.contains(&o.id);
+            }
+        }
+        shown
     }
     pub fn delete_objects(&mut self, ids: &HashSet<ObjId>) {
         let world: HashMap<ObjId, Mat4> = self

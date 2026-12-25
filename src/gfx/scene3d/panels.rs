@@ -1806,6 +1806,7 @@ impl Tab for BuildTab {
             g.materials.retain(|m| used.contains(&m.id));
         }
         self.undo.clear();
+        self.iso = None;
         self.initialized = true;
         ok
     }
@@ -1855,6 +1856,7 @@ impl Tab for BuildTab {
             self.sel = Sel::default();
             self.picker.invalidate();
             self.undo.clear();
+            self.iso = None;
             self.initialized = true;
             self.active_mat = g.materials.first().map(|m| m.id);
             let sc = g.clone();

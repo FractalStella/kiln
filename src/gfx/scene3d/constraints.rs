@@ -133,19 +133,6 @@ fn writes(scene: &BuildScene, owner: ObjId) -> Vec<ObjId> {
     out
 }
 
-fn ancestors(scene: &BuildScene, id: ObjId) -> Vec<ObjId> {
-    let mut out = vec![];
-    let mut at = scene.obj(id).and_then(|o| o.parent);
-    while let Some(p) = at {
-        if out.len() > 64 {
-            break;
-        }
-        out.push(p);
-        at = scene.obj(p).and_then(|o| o.parent);
-    }
-    out
-}
-
 fn order(scene: &BuildScene, owners: &[ObjId]) -> Vec<ObjId> {
     let written: Vec<HashSet<ObjId>> = owners.iter().map(|o| writes(scene, *o).into_iter().collect()).collect();
     let reads: Vec<HashSet<ObjId>> = owners
@@ -156,17 +143,17 @@ fn order(scene: &BuildScene, owners: &[ObjId]) -> Vec<ObjId> {
             for c in list_of(scene, *o) {
                 for t in [c.target, c.pole].into_iter().flatten() {
                     out.insert(t);
-                    out.extend(ancestors(scene, t));
+                    out.extend(scene.ancestors(t).map(|o| o.id));
                 }
             }
             for w in &written[i] {
-                out.extend(ancestors(scene, *w).into_iter().filter(|a| !written[i].contains(a)));
+                out.extend(scene.ancestors(*w).map(|o| o.id).filter(|a| !written[i].contains(a)));
             }
             out
         })
         .collect();
     let mut left: Vec<usize> = (0..owners.len()).collect();
-    left.sort_by_key(|i| ancestors(scene, owners[*i]).len());
+    left.sort_by_key(|i| scene.depth_of(owners[*i]));
     let mut out = vec![];
     while !left.is_empty() {
         let ready =

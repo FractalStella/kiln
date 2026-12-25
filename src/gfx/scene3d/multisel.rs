@@ -38,13 +38,13 @@ pub fn list_click(cur: &[ObjId], order: &[ObjId], anchor: &mut Option<ObjId>, id
     }
     vec![id]
 }
-pub fn box_ids(scene: &BuildScene, cam: &Cam, size: Vec2, r: Rect, accept: &dyn Fn(&Object) -> bool) -> Vec<ObjId> {
-    let (w, vis) = (scene.world_matrices(), scene.effective_visible());
+pub fn box_ids(scene: &BuildScene, shown: &[bool], cam: &Cam, size: Vec2, r: Rect, accept: &dyn Fn(&Object) -> bool) -> Vec<ObjId> {
+    let w = scene.world_matrices();
     scene
         .objects
         .iter()
         .enumerate()
-        .filter(|(i, o)| vis.get(*i).copied().unwrap_or(true) && !o.locked && accept(o))
+        .filter(|(i, o)| shown.get(*i).copied().unwrap_or(true) && !o.locked && accept(o))
         .filter(|(i, _)| {
             let (s, _, ok) = cam.project(w[*i].transform_point3(glam::Vec3::ZERO), size);
             ok && r.contains(Pos2::new(s.x, s.y))

@@ -1,3 +1,4 @@
+use super::model_keys::{Cmd, Elem};
 use super::*;
 use egui::Align2;
 use rayon::prelude::*;
@@ -82,6 +83,7 @@ impl BuildTab {
                     work_y: self.work_y,
                     hover: render::Hover::default(),
                     transient: &none,
+                    aside: self.iso.as_ref(),
                 };
                 let tex = self.r.render(&fp);
                 let p = ui.painter_at(r);
@@ -587,7 +589,7 @@ impl BuildTab {
             self.keep_hidden_in_edit_only(scene);
         }
         self.weight_overlay(scene);
-        self.block_preview(scene);
+        self.block_preview();
         if self.kind == Kind::Level {
             self.draw_links(scene);
             self.draw_walkable(scene);
@@ -617,6 +619,7 @@ impl BuildTab {
             work_y: self.work_y,
             hover: self.hover,
             transient: &self.transient,
+            aside: self.iso.as_ref(),
         };
         let tex = self.r.render(&fp);
         if self.r.animating() {
@@ -1089,30 +1092,11 @@ impl BuildTab {
             self.quad_frame = true;
         }
     }
-    pub(super) fn toggle_isolate(&mut self, scene: &mut BuildScene) {
-        match self.iso.take() {
-            Some(saved) => {
-                for (id, v) in saved {
-                    if let Some(o) = scene.obj_mut(id) {
-                        o.visible = v;
-                    }
-                }
-            }
-            None => {
-                if self.sel.objs.is_empty() {
-                    return;
-                }
-                self.iso = Some(scene.objects.iter().map(|o| (o.id, o.visible)).collect());
-                let keep = self.sel.objs.clone();
-                for o in scene.objects.iter_mut() {
-                    if o.is_mesh() && !keep.contains(&o.id) {
-                        o.visible = false;
-                    }
-                }
-            }
-        }
-        scene.touch();
-        self.key = (scene.sgen, scene.xgen);
+    /// Shows only the picked meshes in this view, or everything again. The scene does not change.
+    pub(super) fn toggle_isolate(&mut self, scene: &BuildScene) {
+        let picked = &self.sel.objs;
+        self.iso = (self.iso.is_none() && !picked.is_empty())
+            .then(|| scene.objects.iter().filter(|o| o.is_mesh() && !picked.contains(&o.id)).map(|o| o.id).collect());
     }
     pub(super) fn begin_rename(&mut self, scene: &BuildScene) {
         if let Some(o) = self.sel.active().and_then(|i| scene.obj(i)) {
@@ -1537,44 +1521,37 @@ impl BuildTab {
             }
         }
     }
-    fn element_under(&mut self, scene: &BuildScene, rect: Rect, ppp: f32, p: egui::Pos2) -> bool {
-        let ray = self.ray(rect, p);
-        if self.sel.mode == Mode::Object {
-            return self.pick_obj(scene, ray).is_some();
-        }
-        let Some(id) = self.sel.active() else { return false };
+    /// The point, edge or face of the edited mesh under the pointer.
+    pub(super) fn element_at(&mut self, scene: &BuildScene, rect: Rect, ppp: f32, p: egui::Pos2) -> Option<Elem> {
+        let id = self.sel.active()?;
         let (px, cur) = view_pixels(rect, ppp, p);
         match self.sel.mode {
-            Mode::Vertex => self.pick_vert(scene, id, px, cur, 12.0 * ppp).is_some(),
-            Mode::Edge => self.pick_edge(scene, id, px, cur, 9.0 * ppp).is_some(),
-            _ => self.picker.pick_object(scene, id, ray.0, ray.1).and_then(|h| h.face).is_some(),
+            Mode::Object => None,
+            Mode::Vertex => self.pick_vert(scene, id, px, cur, 12.0 * ppp).map(Elem::Vert),
+            Mode::Edge => self.pick_edge(scene, id, px, cur, 9.0 * ppp).map(|e| Elem::Edge(emesh::edge_key(e.0, e.1))),
+            Mode::Face => {
+                let ray = self.ray(rect, p);
+                self.picker.pick_object(scene, id, ray.0, ray.1).and_then(|h| h.face).map(|f| Elem::Face(f as usize))
+            }
+        }
+    }
+    fn element_under(&mut self, scene: &BuildScene, rect: Rect, ppp: f32, p: egui::Pos2) -> bool {
+        match self.sel.mode {
+            Mode::Object => self.pick_obj(scene, self.ray(rect, p)).is_some(),
+            _ => self.element_at(scene, rect, ppp, p).is_some(),
         }
     }
     fn element_selected(&mut self, scene: &BuildScene, rect: Rect, ppp: f32, p: egui::Pos2) -> bool {
-        let ray = self.ray(rect, p);
-        if self.sel.mode == Mode::Object {
-            return self.pick_obj(scene, ray).is_some_and(|h| self.sel.objs.contains(&h.id));
-        }
-        let Some(id) = self.sel.active() else { return false };
-        let (px, cur) = view_pixels(rect, ppp, p);
         match self.sel.mode {
-            Mode::Vertex => self.pick_vert(scene, id, px, cur, 12.0 * ppp).is_some_and(|v| self.sel.verts.contains(&v)),
-            Mode::Edge => {
-                let e = self.pick_edge(scene, id, px, cur, 9.0 * ppp);
-                e.is_some_and(|e| self.sel.edges.contains(&emesh::edge_key(e.0, e.1)))
-            }
-            _ => self
-                .picker
-                .pick_object(scene, id, ray.0, ray.1)
-                .and_then(|h| h.face)
-                .is_some_and(|f| self.sel.faces.contains(&(f as usize))),
+            Mode::Object => self.pick_obj(scene, self.ray(rect, p)).is_some_and(|h| self.sel.objs.contains(&h.id)),
+            _ => self.element_at(scene, rect, ppp, p).is_some_and(|e| e.is_in(&self.sel)),
         }
     }
     pub(super) fn draw_wires(&mut self, scene: &BuildScene) {
         if !scene.objects.iter().any(|o| o.is_mesh() && !o.mesh.wires.is_empty()) {
             return;
         }
-        let (world, shown) = (scene.world_matrices(), scene.effective_visible());
+        let (world, shown) = (scene.world_matrices(), self.in_view(scene));
         let edited = if self.editing() { self.sel.active() } else { None };
         for (i, o) in scene.objects.iter().enumerate() {
             if !shown[i] || !o.is_mesh() || o.mesh.wires.is_empty() || Some(o.id) == edited {
@@ -1597,7 +1574,7 @@ impl BuildTab {
             }
         }
     }
-    pub(super) fn pick_vert(&mut self, scene: &BuildScene, id: ObjId, px: (u32, u32), cur: Vec2, rad: f32) -> Option<u32> {
+    fn pick_vert(&mut self, scene: &BuildScene, id: ObjId, px: (u32, u32), cur: Vec2, rad: f32) -> Option<u32> {
         let o = scene.obj(id).filter(|o| o.is_mesh() && o.mesh.has_geometry())?;
         let gone = model_ops::hidden_only(&o.mesh);
         if o.mesh.verts.len() > 400_000 {
@@ -1626,7 +1603,7 @@ impl BuildTab {
         }
         if self.view.xray { c.first().map(|x| x.1) } else { None }
     }
-    pub(super) fn pick_edge(&mut self, scene: &BuildScene, id: ObjId, px: (u32, u32), cur: Vec2, rad: f32) -> Option<(u32, u32)> {
+    fn pick_edge(&mut self, scene: &BuildScene, id: ObjId, px: (u32, u32), cur: Vec2, rad: f32) -> Option<(u32, u32)> {
         let o = scene.obj(id).filter(|o| o.is_mesh() && o.mesh.has_geometry())?;
         if o.mesh.verts.len() > 400_000 {
             return self
@@ -1691,18 +1668,12 @@ impl BuildTab {
         }
     }
     fn update_hover(&mut self, scene: &BuildScene, rect: Rect, ppp: f32, p: egui::Pos2) {
-        let Some(id) = self.sel.active() else { return };
-        self.hover = Default::default();
-        let (px, cur) = view_pixels(rect, ppp, p);
-        match self.sel.mode {
-            Mode::Vertex => self.hover.vert = self.pick_vert(scene, id, px, cur, 12.0 * ppp),
-            Mode::Edge => self.hover.edge = self.pick_edge(scene, id, px, cur, 9.0 * ppp),
-            Mode::Face => {
-                let ray = self.ray(rect, p);
-                self.hover.face = self.picker.pick_object(scene, id, ray.0, ray.1).and_then(|h| h.face);
-            }
-            Mode::Object => {}
-        }
+        self.hover = match self.element_at(scene, rect, ppp, p) {
+            Some(Elem::Vert(v)) => render::Hover { vert: Some(v), ..Default::default() },
+            Some(Elem::Edge(e)) => render::Hover { edge: Some(e), ..Default::default() },
+            Some(Elem::Face(f)) => render::Hover { face: Some(f as u32), ..Default::default() },
+            None => Default::default(),
+        };
     }
     fn click_select(&mut self, scene: &mut BuildScene, rect: Rect, ppp: f32, p: egui::Pos2, mods: egui::Modifiers) {
         let (add, tog) = (mods.shift, mods.command || mods.ctrl);
@@ -1712,7 +1683,7 @@ impl BuildTab {
             return;
         }
         if self.sel.mode == Mode::Object {
-            let (w, v) = (scene.world_matrices(), scene.effective_visible());
+            let (w, v) = (scene.world_matrices(), self.in_view(scene));
             let pose = self.tool == Tool::Pose;
             let skip: Vec<ObjId> =
                 if !add && !tog && !mods.alt && self.sel.objs.len() == 1 && scene.obj(self.sel.objs[0]).is_some_and(|o| !o.is_mesh()) {
@@ -1790,63 +1761,31 @@ impl BuildTab {
             self.sel.set_objs(ids, scene);
             return;
         }
-        if mods.alt {
-            if let Some(id) = self.sel.active() {
-                if let Some(o) = scene.obj(id) {
-                    if modelling && tog && self.sel.mode == Mode::Edge {
-                        let (px, cur) = view_pixels(rect, ppp, p);
-                        if let Some(e) = self.pick_edge(scene, id, px, cur, 9.0 * ppp) {
-                            let ring = meshplus::edge_ring(&o.mesh, &[emesh::edge_key(e.0, e.1)].into());
-                            if !add {
-                                self.sel.clear_sub();
-                            }
-                            self.sel.edges.extend(ring);
-                            self.sel.touch();
-                            return;
-                        }
-                    }
-                    if self.sel.mode == Mode::Edge {
-                        let (px, cur) = view_pixels(rect, ppp, p);
-                        if let Some(e) = self.pick_edge(scene, id, px, cur, 9.0 * ppp) {
-                            let l = meshtools::edge_loop(&o.mesh, emesh::edge_key(e.0, e.1));
-                            if !add {
-                                self.sel.clear_sub();
-                            }
-                            self.sel.edges.extend(l);
-                            self.sel.touch();
-                            return;
-                        }
-                    }
-                    if self.sel.mode == Mode::Face {
-                        if let Some(h) = self.picker.pick_object(scene, id, ray.0, ray.1) {
-                            if let Some(f) = h.face {
-                                let lp = scene.world_of(id).inverse().transform_point3(h.point);
-                                let l = meshtools::face_ring(&o.mesh, f as usize, lp);
-                                if !add {
-                                    self.sel.clear_sub();
-                                }
-                                self.sel.faces.extend(l);
-                                self.sel.touch();
-                                return;
-                            }
-                        }
-                    }
+        let Some(id) = self.sel.active() else { return };
+        let under = self.element_at(scene, rect, ppp, p);
+        if mods.alt
+            && let Some(o) = scene.obj(id)
+        {
+            let row: Vec<Elem> = match under {
+                Some(Elem::Edge(e)) if modelling && tog => meshplus::edge_ring(&o.mesh, &[e].into()).into_iter().map(Elem::Edge).collect(),
+                Some(Elem::Edge(e)) => meshtools::edge_loop(&o.mesh, e).into_iter().map(Elem::Edge).collect(),
+                Some(Elem::Face(f)) => {
+                    let hit = self.picker.pick_object(scene, id, ray.0, ray.1).map_or(ray.0, |h| h.point);
+                    let at = scene.world_of(id).inverse().transform_point3(hit);
+                    meshtools::face_ring(&o.mesh, f, at).into_iter().map(Elem::Face).collect()
                 }
+                _ => vec![],
+            };
+            if !row.is_empty() {
+                if !add {
+                    self.sel.clear_sub();
+                }
+                row.into_iter().for_each(|e| e.join(&mut self.sel));
+                self.sel.touch();
+                return;
             }
         }
-        let Some(id) = self.sel.active() else { return };
-        let (px, cur) = view_pixels(rect, ppp, p);
-        enum K {
-            V(u32),
-            E((u32, u32)),
-            F(usize),
-        }
-        let k = match self.sel.mode {
-            Mode::Vertex => self.pick_vert(scene, id, px, cur, 12.0 * ppp).map(K::V),
-            Mode::Edge => self.pick_edge(scene, id, px, cur, 9.0 * ppp).map(K::E),
-            _ => self.picker.pick_object(scene, id, ray.0, ray.1).and_then(|h| h.face).map(|f| K::F(f as usize)),
-        };
-        let Some(k) = k else {
+        let Some(chosen) = under else {
             if let Some(h) = self.pick_obj(scene, ray) {
                 if h.id != id && scene.obj(h.id).is_some_and(|o| o.is_mesh()) {
                     self.sel.set_objs(vec![h.id], scene);
@@ -1863,69 +1802,23 @@ impl BuildTab {
             self.sel.clear_sub();
         }
         let tog = tog || (modelling && add);
-        let chosen = match k {
-            K::V(v) => model_keys::Elem::Vert(v),
-            K::E(e) => model_keys::Elem::Edge(emesh::edge_key(e.0, e.1)),
-            K::F(f) => model_keys::Elem::Face(f),
-        };
         if !tog || self.mk.first.is_none() {
             self.mk.first = Some(chosen);
         }
         self.mk.clicked = Some(chosen);
-        match k {
-            K::V(v) => {
-                if tog && self.sel.verts.contains(&v) {
-                    self.sel.verts.remove(&v);
-                } else {
-                    self.sel.verts.insert(v);
-                }
-            }
-            K::E(e) => {
-                if tog && self.sel.edges.contains(&e) {
-                    self.sel.edges.remove(&e);
-                } else {
-                    self.sel.edges.insert(e);
-                }
-            }
-            K::F(f) => {
-                if mods.alt {
-                    if let Some(m) = scene.obj(id).and_then(|o| o.mesh.faces[f].m) {
-                        self.active_mat = Some(m);
-                    }
-                }
-                if tog && self.sel.faces.contains(&f) {
-                    self.sel.faces.remove(&f);
-                } else {
-                    self.sel.faces.insert(f);
-                }
-            }
+        if tog && chosen.is_in(&self.sel) {
+            chosen.leave(&mut self.sel);
+        } else {
+            chosen.join(&mut self.sel);
         }
         self.sel.touch();
     }
     fn select_path(&mut self, scene: &BuildScene, rect: Rect, ppp: f32, p: egui::Pos2) -> bool {
-        use model_keys::Elem;
         let (Some(id), Some(from)) = (self.sel.active(), self.mk.clicked) else { return false };
-        let (px, cur) = view_pixels(rect, ppp, p);
-        let ray = self.ray(rect, p);
-        let to = match self.sel.mode {
-            Mode::Vertex => self.pick_vert(scene, id, px, cur, 12.0 * ppp).map(Elem::Vert),
-            Mode::Edge => self.pick_edge(scene, id, px, cur, 9.0 * ppp).map(|e| Elem::Edge(emesh::edge_key(e.0, e.1))),
-            _ => self.picker.pick_object(scene, id, ray.0, ray.1).and_then(|h| h.face).map(|f| Elem::Face(f as usize)),
-        };
-        let (Some(to), Some(o)) = (to, scene.obj(id)) else { return false };
+        let (Some(to), Some(o)) = (self.element_at(scene, rect, ppp, p), scene.obj(id)) else { return false };
         let Some(path) = model_keys::shortest_path(&o.mesh, from, to) else { return false };
         for step in path {
-            match step {
-                Elem::Vert(v) => {
-                    self.sel.verts.insert(v);
-                }
-                Elem::Edge(e) => {
-                    self.sel.edges.insert(e);
-                }
-                Elem::Face(f) => {
-                    self.sel.faces.insert(f);
-                }
-            }
+            step.join(&mut self.sel);
         }
         self.mk.clicked = Some(to);
         self.sel.touch();
@@ -1948,11 +1841,12 @@ impl BuildTab {
                 ok && rel.contains(pos2(s.x, s.y))
             };
             let hv = self.view.helpers;
+            let shown = self.in_view(scene);
             let ids: Vec<ObjId> = scene
                 .objects
                 .par_iter()
                 .enumerate()
-                .filter(|(_, o)| o.visible && !o.locked && (self.tool != Tool::Pose || o.kind == ObjKind::Bone) && (hv || o.is_mesh()))
+                .filter(|(i, o)| shown[*i] && !o.locked && (self.tool != Tool::Pose || o.kind == ObjKind::Bone) && (hv || o.is_mesh()))
                 .filter(|(i, o)| {
                     if o.is_mesh() && !o.mesh.faces.is_empty() {
                         hit.get(*i).copied().unwrap_or(false)
@@ -2072,21 +1966,18 @@ impl BuildTab {
         }
         self.block = Some(b);
     }
-    fn block_box(&self, scene: &BuildScene) -> Option<(Vec3, Vec3)> {
+    fn block_box(&self) -> Option<(Vec3, Vec3)> {
         let b = self.block.as_ref()?;
-        let depth = if self.block_depth > 0.0 { self.block_depth } else { scene.grid * 4.0 };
         let s = if b.n[b.ax] >= 0.0 { 1.0 } else { -1.0 };
         let c0 = b.p0[b.ax];
-        let hv = if b.phase >= 2 { b.h * s } else { s * depth * 0.0 + 0.0 };
-        let hv = if b.phase >= 2 { hv } else { s * depth.min(scene.grid * 4.0) * 0.0 + 0.0 };
         let (mut mn, mut mx) = (b.p0.min(b.p1), b.p0.max(b.p1));
-        let ext = if b.phase >= 2 { hv } else { s * 0.02 };
+        let ext = s * if b.phase >= 2 { b.h } else { 0.02 };
         mn[b.ax] = c0.min(c0 + ext);
         mx[b.ax] = c0.max(c0 + ext);
         Some((mn, mx))
     }
-    fn block_preview(&mut self, scene: &BuildScene) {
-        let Some((mn, mx)) = self.block_box(scene) else { return };
+    fn block_preview(&mut self) {
+        let Some((mn, mx)) = self.block_box() else { return };
         let o = [1.0, 0.42, 0.1, 1.0];
         helpers::wire_box(&mut self.transient.lines_top, mn, mx, o);
         helpers::fill_box(&mut self.transient.tris_top, mn, mx, [1.0, 0.42, 0.1, 0.18]);
@@ -2101,7 +1992,7 @@ impl BuildTab {
     }
     fn block_commit(&mut self, scene: &mut BuildScene) {
         let fog = self.tool == Tool::Fog;
-        if let Some((mn, mx)) = self.block_box(scene) {
+        if let Some((mn, mx)) = self.block_box() {
             let room = self.block.as_ref().is_some_and(|b| b.room);
             self.block = None;
             let m = self.active_mat;
@@ -2228,7 +2119,7 @@ impl BuildTab {
             if self.grab {
                 if k == Key::G && self.kind == Kind::Model && self.sel.mode != Mode::Object && self.modal_kind == GizmoMode::Translate {
                     self.cancel_modal(scene);
-                    self.exec(model_keys::Cmd::EdgeSlide, scene, cx, ctx);
+                    self.exec(Cmd::EdgeSlide, scene, cx, ctx);
                     continue;
                 }
                 let switch_to = if k == Key::G { Some(GizmoMode::Translate) } else { gizmo::mode_for_key(k) };
@@ -2246,32 +2137,8 @@ impl BuildTab {
                         };
                         self.modal_axis = Some((axis, m.shift))
                     }
-                    Key::Num0
-                    | Key::Num1
-                    | Key::Num2
-                    | Key::Num3
-                    | Key::Num4
-                    | Key::Num5
-                    | Key::Num6
-                    | Key::Num7
-                    | Key::Num8
-                    | Key::Num9 => {
-                        let d = k.name().chars().last().unwrap_or('0');
-                        self.modal_num.push(d);
-                    }
-                    Key::Period => xform::push_dot(&mut self.modal_num),
-                    Key::Minus => {
-                        if self.modal_num.starts_with('-') {
-                            self.modal_num.remove(0);
-                        } else {
-                            self.modal_num.insert(0, '-');
-                        }
-                    }
-                    Key::Backspace => {
-                        self.modal_num.pop();
-                    }
                     Key::Enter => self.modal_confirm = true,
-                    _ => {}
+                    _ => xform::type_number(&mut self.modal_num, k),
                 }
                 if k != Key::Escape {
                     continue;
@@ -2318,54 +2185,33 @@ impl BuildTab {
             }
             if ctrl {
                 match k {
-                    Key::Z => {
-                        if self.tool == Tool::ModelPaint && !m.shift && self.paint_undo(cx) {
-                            continue;
-                        }
-                        if m.shift { self.do_redo(scene) } else { self.do_undo(scene) }
-                    }
+                    Key::Z => self.exec(if m.shift { Cmd::Redo } else { Cmd::Undo }, scene, cx, ctx),
                     Key::B => {
                         let w = self.bevel_w;
                         self.run(scene, |s, sel| ops::bevel(s, sel, w));
                     }
-                    Key::Y => self.do_redo(scene),
-                    Key::D => self.run(scene, |s, sel| ops::duplicate(s, sel)),
-                    Key::J => self.run(scene, |s, sel| ops::join(s, sel)),
-                    Key::P => self.run(scene, |s, sel| ops::parent_to_active(s, sel)),
-                    Key::A => ops::select_all(scene, &mut self.sel),
-                    Key::I => ops::invert(scene, &mut self.sel),
-                    Key::C => {
-                        if self.sel.mode == Mode::Object {
-                            self.clip = self.sel.objs.iter().filter_map(|i| scene.obj(*i).cloned()).collect();
-                            crate::modules::notify_brief(format!("Copied {}", self.clip.len()));
-                        }
-                    }
+                    Key::Y => self.exec(Cmd::Redo, scene, cx, ctx),
+                    // The copy stays where it is; with Shift D it follows the pointer.
+                    Key::D => self.exec_outside(Cmd::Duplicate, scene, cx, ctx),
+                    Key::J => self.exec(Cmd::Join, scene, cx, ctx),
+                    Key::P => self.exec(Cmd::ParentActive, scene, cx, ctx),
+                    Key::A => self.exec(Cmd::SelectAll, scene, cx, ctx),
+                    Key::I => self.exec(Cmd::Invert, scene, cx, ctx),
+                    Key::C => self.copy(scene),
                     Key::V => self.paste(scene),
                     _ => {}
                 }
                 continue;
             }
-            if m.shift && k == Key::D {
-                self.run(scene, |s, sel| ops::duplicate(s, sel));
-                if self.tool == Tool::Select {
-                    self.move_freely();
-                }
-                continue;
-            }
-            if m.alt && k == Key::A {
-                ops::select_none(scene, &mut self.sel);
-                continue;
-            }
-            if m.alt && k == Key::P {
-                self.run(scene, |s, sel| ops::clear_parent(s, sel));
-                continue;
-            }
-            if m.alt && k == Key::H {
-                for o in scene.objects.iter_mut() {
-                    o.visible = true;
-                }
-                scene.touch();
-                self.commit(scene, "unhide");
+            let same = match k {
+                Key::D if m.shift => Some(Cmd::Duplicate),
+                Key::A if m.alt => Some(Cmd::SelectNone),
+                Key::P if m.alt => Some(Cmd::ClearParent),
+                Key::H if m.alt => Some(Cmd::Reveal),
+                _ => None,
+            };
+            if let Some(cmd) = same {
+                self.exec(cmd, scene, cx, ctx);
                 continue;
             }
             if m.shift && k == Key::L {
@@ -2394,7 +2240,7 @@ impl BuildTab {
                 continue;
             }
             if k == Key::F2 {
-                self.begin_rename(scene);
+                self.exec(Cmd::Rename, scene, cx, ctx);
                 continue;
             }
             if self.kind == Kind::Level && !ctrl && !m.alt {
@@ -2441,39 +2287,17 @@ impl BuildTab {
                 self.run_checks(scene, cx.shared);
                 continue;
             }
-            if !ctrl && !m.alt && k == Key::Slash {
-                self.toggle_isolate(scene);
-                continue;
-            }
-            if !ctrl && !m.alt && k == Key::Home {
-                let keep = std::mem::take(&mut self.sel.objs);
-                self.focus(scene);
-                self.sel.objs = keep;
-                continue;
-            }
-            if !ctrl && !m.alt && !m.shift && k == Key::Z && !self.grab {
-                self.view.wire = !self.view.wire;
-                continue;
-            }
-            if m.shift && k == Key::U {
-                self.flip_panel = Some(super::docks::UV);
-                continue;
-            }
-            if m.command && matches!(k, Key::Num1 | Key::Num3 | Key::Num7) {
-                self.cam.set_view(match k {
-                    Key::Num1 => ViewName::Front,
-                    Key::Num3 => ViewName::Right,
-                    _ => ViewName::Top,
-                });
-                continue;
-            }
-            if m.shift && k == Key::G {
-                self.snap = !self.snap;
-                crate::modules::notify_brief(if self.snap { "Snap on" } else { "Snap off" });
-                continue;
-            }
-            if m.shift && k == Key::O {
-                self.soft_on = !self.soft_on;
+            let same = match k {
+                Key::Slash if !m.alt => Some(Cmd::LocalView),
+                Key::Home if !m.alt => Some(Cmd::FrameAll),
+                Key::Z if !m.alt && !m.shift && !self.grab => Some(Cmd::Wireframe),
+                Key::U if m.shift => Some(Cmd::UvEditor),
+                Key::G if m.shift => Some(Cmd::ToggleSnap),
+                Key::O if m.shift => Some(Cmd::ToggleProportional),
+                _ => None,
+            };
+            if let Some(cmd) = same {
+                self.exec(cmd, scene, cx, ctx);
                 continue;
             }
             if m.shift && k == Key::M {
@@ -2553,22 +2377,22 @@ impl BuildTab {
                 }
                 Key::P => {
                     if face_sel {
-                        self.run(scene, |s, sel| ops::separate(s, sel))
+                        self.exec(Cmd::SeparateSelection, scene, cx, ctx)
                     } else {
                         self.set_tool(Tool::Pose)
                     }
                 }
-                Key::A => ops::select_all(scene, &mut self.sel),
-                Key::F | Key::Period => self.focus(scene),
-                Key::X | Key::Delete | Key::Backspace => self.run(scene, |s, sel| ops::delete_selection(s, sel)),
+                Key::A => self.exec(Cmd::SelectAll, scene, cx, ctx),
+                Key::F | Key::Period => self.exec(Cmd::FrameSelected, scene, cx, ctx),
+                Key::X | Key::Delete | Key::Backspace => self.exec(Cmd::DeleteNow, scene, cx, ctx),
                 Key::L => {
                     if self.sel.sub_count() > 0 {
-                        ops::select_linked(scene, &mut self.sel);
+                        self.exec(Cmd::Linked, scene, cx, ctx);
                     } else {
                         self.set_tool(Tool::Linked);
                     }
                 }
-                Key::Equals => ops::grow(scene, &mut self.sel),
+                Key::Equals => self.exec(Cmd::Grow, scene, cx, ctx),
                 Key::K => self.set_tool(Tool::LoopCut),
                 Key::G => {
                     if self.tool == Tool::Select && self.grab_ready(scene) {
@@ -2632,22 +2456,13 @@ impl BuildTab {
                     self.commit(scene, "change grid");
                 }
                 Key::Num5 => self.cam.set_view(if self.cam.view == ViewName::Persp { ViewName::Top } else { ViewName::Persp }),
-                Key::Num7 => self.cam.set_view(ViewName::Top),
-                Key::Num9 => self.cam.set_view(ViewName::Front),
-                Key::Num0 => self.cam.set_view(ViewName::Persp),
-                Key::H => {
-                    for id in self.sel.objs.clone() {
-                        if let Some(o) = scene.obj_mut(id) {
-                            o.visible = false;
-                        }
-                    }
-                    scene.touch();
-                    self.commit(scene, "hide");
-                }
+                Key::Num7 => self.exec(Cmd::ViewTop, scene, cx, ctx),
+                Key::Num9 => self.exec(Cmd::ViewFront, scene, cx, ctx),
+                Key::Num0 => self.exec(Cmd::ViewPersp, scene, cx, ctx),
+                Key::H => self.exec(Cmd::Hide, scene, cx, ctx),
                 _ => {}
             }
         }
-        let _ = cx;
     }
     fn ghost_preview(&mut self, scene: &BuildScene, key: &str, ray: (Vec3, Vec3)) {
         let g = scene.grid;
@@ -2794,30 +2609,18 @@ impl BuildTab {
         }
         self.hover = Default::default();
     }
+    pub(super) fn copy(&mut self, scene: &BuildScene) {
+        if self.sel.mode == Mode::Object {
+            self.clip = self.sel.objs.iter().filter_map(|i| scene.obj(*i).cloned()).collect();
+            crate::modules::notify_brief(format!("Copied {}", self.clip.len()));
+        }
+    }
     pub(super) fn paste(&mut self, scene: &mut BuildScene) {
         if self.clip.is_empty() {
             return;
         }
-        let mut ids = vec![];
-        let g = scene.grid;
-        let mut map = HashMap::new();
-        for s in self.clip.clone() {
-            let mut c = s.clone();
-            c.id = scene.alloc_obj_id();
-            c.name = scene.unique_name(&s.name, None);
-            c.pos[0] += g;
-            c.pos[2] += g;
-            c.rev = next_gen();
-            map.insert(s.id, c.id);
-            ids.push(c.id);
-            scene.objects.push(c);
-            scene.reindex();
-        }
-        let extra = ops::dup_skeletons(scene, &ids, &mut map, Vec3::new(g, 0.0, g));
-        ids.extend(extra);
-        scene.touch();
         self.sel.mode = Mode::Object;
-        self.sel.set_objs(ids, scene);
+        ops::add_copies(scene, &mut self.sel, &self.clip);
         self.commit(scene, "paste");
     }
 }

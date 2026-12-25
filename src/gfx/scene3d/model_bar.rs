@@ -81,7 +81,7 @@ impl BuildTab {
         if !self.sel.objs.is_empty() {
             return None;
         }
-        let shown = scene.effective_visible();
+        let shown = self.in_view(scene);
         let mut meshes = scene.objects.iter().enumerate().filter(|(i, o)| {
             let own_shape = o.curve.is_none() && o.text.is_none() && o.fog.is_none() && !o.mesh.verts.is_empty();
             shown[*i] && o.is_mesh() && own_shape && !o.locked && !o.reference && !o.cutter
