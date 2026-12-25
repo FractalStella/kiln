@@ -971,3 +971,17 @@ fn undo_memory_counts_the_layers_taken_out() {
     assert!(!s.history.is_empty() && s.undo(&mut b), "the newest step is still there");
     assert_eq!(s.list.len(), 2, "and brings its layer back");
 }
+
+#[test]
+fn a_copy_of_a_layer_takes_every_setting_but_its_place_and_reference() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.add(&mut b, None, Some("Ink".into()));
+    let l = &mut s.list[1];
+    (l.opacity, l.mode, l.clipped, l.lock_pos, l.reference, l.tint_on) = (0.5, 3, true, true, true, true);
+    s.duplicate(&mut b);
+    let (from, to) = (&s.list[1], &s.list[2]);
+    assert_eq!(to.name, "Ink copy");
+    assert_eq!((to.opacity, to.mode, to.clipped, to.lock_pos, to.tint_on), (0.5, 3, true, true, true));
+    assert!(from.reference && !to.reference, "one reference layer at a time");
+}

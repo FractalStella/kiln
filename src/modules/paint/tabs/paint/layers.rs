@@ -1,5 +1,4 @@
 use super::buf::{PixBuf, Rect};
-use crate::gfx::sprite_sheet::MS_RANGE;
 pub use crate::util::color::BlendSpace;
 
 mod draw_plan;
@@ -12,6 +11,7 @@ mod locked;
 mod mask;
 mod picks;
 mod rulers;
+mod settings;
 mod text_layer;
 mod undo;
 pub use draw_plan::{Draw as PlanDraw, Picture, Step as PlanStep};
@@ -23,6 +23,7 @@ pub use kind::{Edit, LayerKind};
 pub use locked::{Locked, swap as swap_colour};
 pub use mask::{mask_value, values_to_mask};
 pub use rulers::RulerLayer;
+use settings::Meta;
 pub use text_layer::{Align, FONTS, GAP as TEXT_GAP, MAX_SIZE as TEXT_MAX, TextLayer};
 pub use text_layer::{
     covers as text_covers, default_size as text_default_size, image as text_image, line_step as text_line_step, measure as text_measure,
@@ -200,7 +201,7 @@ pub struct Stack {
     history: Vec<(Step, i64)>,
     undone: Vec<(Step, i64)>,
     /// The list as it was when `track` last looked, and which layer was current.
-    last: Option<Vec<undo::Meta>>,
+    last: Option<Vec<Meta>>,
     last_active: u32,
     /// Layers an undo took out of the list, kept while a Redo can bring them back.
     limbo: Vec<Layer>,
@@ -231,7 +232,7 @@ pub struct Stack {
 struct Merge {
     pos: usize,
     /// Each layer that went, with its place in the list and its settings.
-    gone: Vec<(usize, undo::Meta)>,
+    gone: Vec<(usize, Meta)>,
     /// The layer whose mask the step baked in (the lowest layer of a merge, or Apply mask).
     low_mask: Option<u32>,
     /// The layer whose effects the step baked in, with the effects it had.
@@ -518,7 +519,7 @@ impl Stack {
             .map(|k| {
                 let from = &self.list[k];
                 let mut l = Layer::plain(from.uid, "");
-                undo::Meta::of(from).put(&mut l);
+                Meta::of(from).put(&mut l);
                 l.open = from.open;
                 l.buf = Some(same(self.pixels(k, live)));
                 l.mask = self.mask_px(k, live).map(same);
@@ -711,24 +712,8 @@ impl Stack {
     fn hash_layer(&self, k: usize, live: &PixBuf, h: &mut impl std::hash::Hasher) {
         use std::hash::Hash;
         let l = &self.list[k];
-        (
-            l.uid,
-            &l.name,
-            l.shown,
-            l.opacity.to_bits(),
-            l.mode,
-            l.clipped,
-            l.keep_alpha,
-            (l.lock_pixels, l.lock_pos, l.reference),
-            self.pixels(k, live).version,
-        )
-            .hash(h);
-        (l.tint_on, l.tint, l.folder, l.parent, l.open, l.isolated, l.frame, l.fill).hash(h);
-        l.text.hash(h);
-        l.effects.hash(h);
-        // A ruler has no hash of its own (its points are floats): what the file would hold stands for it.
-        l.rulers.as_ref().map(|r| r.json().to_string()).hash(h);
-        (l.masked, l.mask_on, self.mask_px(k, live).map(|b| b.version)).hash(h);
+        Meta::of(l).hash(h);
+        (l.open, self.pixels(k, live).version, self.mask_px(k, live).map(|b| b.version)).hash(h);
     }
     pub fn flat(&self, live: &PixBuf) -> Vec<u8> {
         if self.simple() {
@@ -813,28 +798,14 @@ impl Stack {
         self.edit_mask(live, false);
         let (px, name, from) = (live.px.clone(), format!("{} copy", self.list[self.active].name), self.active);
         let mask = self.mask_copy(from, live);
-        let mask_on = self.list[from].mask_on;
-        let f = &self.list[from];
-        let (o, m, c) = (f.opacity, f.mode, f.clipped);
-        let (shown, keep_alpha, lock_pixels, lock_pos) = (f.shown, f.keep_alpha, f.lock_pixels, f.lock_pos);
-        let (tint_on, tint) = (f.tint_on, f.tint);
-        let fill = f.fill;
-        let text = f.text.clone();
-        let rulers = f.rulers.clone();
-        let effects = f.effects;
+        let settings = Meta::of(&self.list[from]);
         self.add(live, Some(px), Some(name));
         let l = &mut self.list[self.active];
-        l.fill = fill;
-        l.effects = effects;
-        l.text = text;
-        l.rulers = rulers;
-        l.opacity = o;
-        l.mode = m;
-        l.clipped = c;
-        (l.shown, l.keep_alpha, l.lock_pixels, l.lock_pos) = (shown, keep_alpha, lock_pixels, lock_pos);
-        l.tint_on = tint_on;
-        l.tint = tint;
-        (l.masked, l.mask_on, l.mask) = (mask.is_some(), mask_on, mask);
+        // It stays where `add` put it, and there is one reference layer at a time.
+        let (name, parent) = (l.name.clone(), l.parent);
+        settings.put(l);
+        (l.name, l.parent, l.reference) = (name, parent, false);
+        (l.masked, l.mask) = (mask.is_some(), mask);
     }
     /// Deletes the current layer, or the current folder with everything in it. Something always stays.
     pub fn remove(&mut self, live: &mut PixBuf) {
@@ -976,7 +947,7 @@ impl Stack {
             }
         }
         groups.reverse();
-        let away = groups.iter().map(|(k, l)| (*k, undo::Meta::of(&l[0]))).collect();
+        let away = groups.iter().map(|(k, l)| (*k, Meta::of(&l[0]))).collect();
         self.keep_removed(groups);
         // Out of the folders it baked: just under the outermost one that is left, or where it is when none is.
         let to = wrappers.iter().rev().find_map(|&uid| self.index_of(uid)).map_or(low, |f| self.block(f).start);
@@ -1233,17 +1204,18 @@ impl Stack {
         if self.flat_keeps_all() {
             return Ok(None);
         }
-        let mut meta = serde_json::json!({ "blend": self.blend.key(), "active": self.active, "layers": self.list.iter().map(|l| serde_json::json!({ "name": l.name, "shown": l.shown, "opacity": l.opacity, "mode": l.mode, "clipped": l.clipped, "keep_alpha": l.keep_alpha, "lock_pixels": l.lock_pixels, "lock_pos": l.lock_pos, "reference": l.reference, "tint_on": l.tint_on, "tint": l.tint, "folder": l.folder, "isolated": l.isolated, "parent": self.index_of(l.parent), "open": l.open, "fill": l.fill.as_ref().map(Fill::json), "text": l.text.as_ref().map(TextLayer::json), "rulers": l.rulers.as_ref().map(RulerLayer::json), "fx": (l.effects != Effects::default()).then(|| l.effects.json()), "mask_on": l.mask_on })).collect::<Vec<_>>() });
+        let layer = |l: &Layer| {
+            let mut saved = Meta::of(l).json(self.index_of(l.parent));
+            saved["open"] = l.open.into();
+            saved
+        };
+        let layers: Vec<serde_json::Value> = self.list.iter().map(layer).collect();
+        let mut meta = serde_json::json!({ "blend": self.blend.key(), "active": self.active, "layers": layers });
         if let Some(c) = &self.colours {
             meta["colours"] = serde_json::to_value(&**c).map_err(|e| e.to_string())?;
         }
         if let Some(f) = self.frame_at() {
             meta["frame"] = f.into();
-        }
-        for (k, l) in self.list.iter().enumerate() {
-            if let Some(ms) = l.frame {
-                meta["layers"][k]["frame"] = ms.into();
-            }
         }
         let mut masks = vec![];
         for k in 0..self.list.len() {
@@ -1295,30 +1267,9 @@ impl Stack {
         let mut any = false;
         for (k, m) in list.iter().enumerate() {
             stack.next += 1;
-            let mut l = Layer::plain(stack.next, m["name"].as_str().unwrap_or("Layer"));
-            l.shown = m["shown"].as_bool().unwrap_or(true);
-            l.opacity = m["opacity"].as_f64().unwrap_or(1.0) as f32;
-            l.mode = m["mode"].as_u64().unwrap_or(0) as u8;
-            l.clipped = m["clipped"].as_bool().unwrap_or(false);
-            l.keep_alpha = m["keep_alpha"].as_bool().unwrap_or(false);
-            l.lock_pixels = m["lock_pixels"].as_bool().unwrap_or(false);
-            l.lock_pos = m["lock_pos"].as_bool().unwrap_or(false);
-            l.fill = Fill::from_json(&m["fill"]);
-            l.text = TextLayer::from_json(&m["text"]);
-            l.rulers = RulerLayer::from_json(&m["rulers"]);
-            l.effects = Effects::from_json(&m["fx"]);
-            l.reference = m["reference"].as_bool().unwrap_or(false);
-            l.tint_on = m["tint_on"].as_bool().unwrap_or(false);
-            if let Ok(t) = serde_json::from_value::<[u8; 3]>(m["tint"].clone()) {
-                l.tint = t;
-            }
-            l.folder = m["folder"].as_bool().unwrap_or(false);
+            let mut l = Layer::plain(stack.next, "");
+            Meta::read(stack.next, m).put(&mut l);
             l.open = m["open"].as_bool().unwrap_or(true);
-            // Folders saved before pass through was there were all isolated: they keep their look.
-            l.isolated = m["isolated"].as_bool().unwrap_or(true);
-            l.frame = m["frame"].as_u64().map(|ms| (ms as u32).clamp(*MS_RANGE.start(), *MS_RANGE.end()));
-            // Saved as the folder's index; uids here are index + 1.
-            l.parent = m["parent"].as_u64().map_or(0, |p| p as u32 + 1);
             let buf = read(k);
             any |= buf.is_some();
             // A folder or a ruler layer has no pixels to lose.
@@ -1326,7 +1277,6 @@ impl Stack {
                 l.unread = Some(bytes(k));
             }
             l.buf = Some(buf.unwrap_or_else(|| blank(0)));
-            l.mask_on = m["mask_on"].as_bool().unwrap_or(true);
             if let Some(at) = m["mask"].as_u64() {
                 // Mask pictures follow the layers' own (QA-0194).
                 let mask = read(at as usize);

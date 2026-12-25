@@ -1,87 +1,8 @@
 use super::super::buf::PixBuf;
 use super::super::ops::{self, Img};
-use super::{BlendSpace, Effects, Fill, Layer, Locked, Stack, TextLayer};
+use super::settings::Meta;
+use super::{BlendSpace, Fill, Layer, Locked, Stack, TextLayer};
 use std::sync::Arc;
-
-/// What undo restores of a layer: everything but its pixels (they have their own history) and its fold state
-/// (a panel setting, not work).
-#[derive(Clone, PartialEq)]
-pub(super) struct Meta {
-    pub(super) uid: u32,
-    name: String,
-    shown: bool,
-    opacity: f32,
-    mode: u8,
-    clipped: bool,
-    keep_alpha: bool,
-    lock_pixels: bool,
-    lock_pos: bool,
-    reference: bool,
-    tint_on: bool,
-    tint: [u8; 3],
-    folder: bool,
-    isolated: bool,
-    frame: Option<u32>,
-    parent: u32,
-    fill: Option<Fill>,
-    text: Option<TextLayer>,
-    rulers: Option<super::RulerLayer>,
-    effects: Effects,
-    masked: bool,
-    mask_on: bool,
-}
-
-impl Meta {
-    pub(super) fn of(l: &Layer) -> Meta {
-        Meta {
-            uid: l.uid,
-            name: l.name.clone(),
-            shown: l.shown,
-            opacity: l.opacity,
-            mode: l.mode,
-            clipped: l.clipped,
-            keep_alpha: l.keep_alpha,
-            lock_pixels: l.lock_pixels,
-            lock_pos: l.lock_pos,
-            reference: l.reference,
-            tint_on: l.tint_on,
-            tint: l.tint,
-            folder: l.folder,
-            isolated: l.isolated,
-            frame: l.frame,
-            parent: l.parent,
-            fill: l.fill,
-            text: l.text.clone(),
-            rulers: l.rulers.clone(),
-            effects: l.effects,
-            masked: l.masked,
-            mask_on: l.mask_on,
-        }
-    }
-    pub(super) fn put(&self, l: &mut Layer) {
-        l.name = self.name.clone();
-        l.shown = self.shown;
-        l.opacity = self.opacity;
-        l.mode = self.mode;
-        l.clipped = self.clipped;
-        l.keep_alpha = self.keep_alpha;
-        l.lock_pixels = self.lock_pixels;
-        l.lock_pos = self.lock_pos;
-        l.reference = self.reference;
-        l.tint_on = self.tint_on;
-        l.tint = self.tint;
-        l.folder = self.folder;
-        l.isolated = self.isolated;
-        l.frame = self.frame;
-        l.parent = self.parent;
-        l.fill = self.fill;
-        l.text = self.text.clone();
-        l.rulers = self.rulers.clone();
-        l.effects = self.effects;
-        l.masked = self.masked;
-        l.mask_on = self.mask_on;
-    }
-}
 
 /// One undo step of the layer list: the layers, their order and settings before and after, and which layer was current.
 pub(super) struct Change {
