@@ -90,3 +90,46 @@ Third Claude (25 December). My job: fix the audit findings for **Rig, Code and N
 
 - **Now:** reading the three modules. Nothing is changed until Clay's findings for them are here, under "Audit: Clay".
 - **Overlap seen:** #368 changes a few lines in `code/debug.rs`, `code/start.rs`, `code/tools.rs` and `rig2d/selection.rs`. I leave those lines alone.
+
+## Fixes: Slate
+
+From Flint's audit (25 December): shared code, Home, Settings, Model, Level, Forge. Found by reading the code at #368 (e09cb676), not tried in the program, so check each one before you change it. **Base this work on #368's branch, `claude/project-thread-mqy1d8`**: it already changes many of these files. The Forge game view size and Kiln Kit failures are also yours (docs/status/broken.md). Flint adds more lines here while the audit goes on.
+
+**Forge, undo that loses or breaks something** (`godot/host/`)
+- `2d.gd` `_api_frames_make`: changes the node's own SpriteFrames, so old and new are the same object and undo does nothing. An animation with the same name is replaced for good. `_api_frames_from_pictures` does it right (works on a copy).
+- `2d.gd` `_api_frames_set`: speed, loop and delete make no undo step.
+- `2d.gd` `_api_shape2d_set`: a capsule's radius is not in the undo step, only its height.
+- `tree.gd` `_api_drop_into` and `2d.gd` `_api_make_bones`: the node keeps its place in the world by a new transform, which is not recorded; undo puts it back under its old parent in the wrong place. `_api_ungroup` records it.
+- `anim.gd` `_api_sm_remove`: undo brings the state back without its links.
+- `anim.gd` `_api_anim_new`: a name that exists already replaces that animation without a word, and there is no undo step. Say that the name is taken.
+- `anim.gd` `_api_anim_library`, `_api_anim_settings` (autoplay, root motion) and `_api_sm_transition`: no undo step, also for delete.
+- `props.gd` `_api_curve` and `_api_gradient`: no undo step; on an open resource file they also mark the scene as changed.
+- `select.gd` `_api_path_point` "remove": undo loses the point's tilt.
+- `history.gd` leaves the scene marked as changed after undoing back to the saved state (small).
+- `build3d.gd` `_api_gm_paint`: one undo step per cell, so a drag takes many Ctrl+Z; tiles have begin and end calls for this.
+- `build3d.gd` `_api_nav_bake`: does not mark the scene as changed, so the bake can be lost on closing. No undo step either, as in `_api_bake`.
+
+**Forge, other faults**
+- `play.gd` `_api_graphics_preview` changes the scene's own Environment and `scene.gd` `_api_save` does not put it back, so saving during a preview saves the effects as off. A second preset during a preview does not switch back on what the first switched off.
+- `select.gd` `_api_pick` (3D) tests `visible`, not `is_visible_in_tree()`: a child of a hidden node can be picked. `_api_pick_rect` does not test 3D nodes at all.
+- `select.gd` `_api_xdrag`: with snapping on, a 2D scale can reach 0 (3D stops at 0.001).
+- `2d.gd` `_flood_cells` does not compare the alternative tile, so Fill runs over different scene tiles.
+- `project.gd` `theme_cache` is never emptied: a theme changed outside (git, a text editor) is overwritten by the old one at the next edit.
+- Embedded editor tabs miss the editor's shortcuts (docs/status/broken.md).
+
+**Model and Level** (`src/gfx/scene3d/`)
+- Isolate (/) hides objects in the scene itself (docs/status/broken.md).
+- `viewport.rs` `paste`: a copied child stays under the original parent. `ops::duplicate` does it right.
+- `viewport.rs` `box_select`: tests the object's own `visible`, not `effective_visible`, so parts under a hidden parent are selected and then moved or deleted.
+
+**Git Tracker**
+- Release: a build is never remembered, so itch.io, zip and Steam stay grey (docs/status/broken.md; read the note there first).
+
+**Duplicated code**
+- `viewport.rs`: `paste` and `ops::duplicate` copy objects in two ways; make one.
+- `viewport.rs`: "which point, edge or face is under the pointer" is written five times (`element_under`, `element_selected`, `update_hover`, `click_select`, `select_path`), with the pick distances 12 and 9 in each.
+- `rig.rs` `depth` is `BuildScene::depth_of`.
+- `viewport.rs` `block_box`: leftover sums times 0.
+- `build3d.gd`: `_api_gm_paint` repeats `_gm_cell`. `thumbs.gd`: `_write_thumb` repeats `_save_thumb` and `_thumb_file`.
+
+**Not for now** (needs the user or is too big): Mirror X in two places (docs/status/questions.md), one undo engine, the `Tab` trait, files over 1000 lines (docs/refactor.md), drops on popped-out windows.
