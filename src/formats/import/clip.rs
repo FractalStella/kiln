@@ -108,7 +108,7 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
         pos = end;
     }
     let sql = sql.ok_or_else(|| anyhow!("no layer database"))?;
-    let tmp = std::env::temp_dir().join(format!("kiln-clip-{}-{}.db", std::process::id(), buf.len()));
+    let tmp = tempfile::Builder::new().prefix("kiln-clip-").suffix(".db").tempfile()?.into_temp_path();
     std::fs::write(&tmp, buf.get(sql).ok_or_else(|| anyhow!("layer database out of range"))?)?;
     let r = (|| -> Result<ImpDoc> {
         let db = Connection::open_with_flags(&tmp, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
@@ -214,19 +214,19 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
         };
         let inflate = |z: &[u8], cap: usize| -> Option<Vec<u8>> {
             let mut o = Vec::with_capacity(cap);
-            flate2::read::ZlibDecoder::new(z).read_to_end(&mut o).ok()?;
+            flate2::read::ZlibDecoder::new(z).take(cap as u64 + 1).read_to_end(&mut o).ok()?;
             Some(o)
         };
         let decode_mask = |mip: i64| -> Option<Arc<Mask>> {
             let o = offscreen(mip)?;
             let mut a = vec![o.init; o.w * o.h];
-            let tiles: Vec<(usize, Vec<u8>)> = o
+            // A tile that cannot be read stays out; each of the others keeps its own place.
+            let tiles: Vec<(&Tile, Vec<u8>)> = o
                 .tiles
                 .par_iter()
-                .filter_map(|t| inflate(&buf[t.z.clone()], t.bw * t.bh).filter(|r| r.len() == t.bw * t.bh).map(|r| (t.idx, r)))
+                .filter_map(|t| inflate(&buf[t.z.clone()], t.bw * t.bh).filter(|r| r.len() == t.bw * t.bh).map(|r| (t, r)))
                 .collect();
-            for (t, (idx, raw)) in o.tiles.iter().zip(tiles.iter().map(|(i, r)| (*i, r))).map(|(t, x)| (t, x)) {
-                let _ = idx;
+            for (t, raw) in tiles {
                 let (gx, gy) = ((t.idx % o.gw) * 256, (t.idx / o.gw) * 256);
                 for y in 0..t.bh.min(o.h.saturating_sub(gy)) {
                     let n = t.bw.min(o.w.saturating_sub(gx));
@@ -403,6 +403,5 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
         let nodes = walk(root_row.first_child, false, &[], 0, &layers, opts, &mut notes, &decode_mask, &decode_color);
         Ok(ImpDoc { rig: None, width: cw as u32, height: ch as u32, nodes, notes })
     })();
-    let _ = std::fs::remove_file(&tmp);
     r
 }

@@ -118,6 +118,11 @@ pub enum Kind {
     Model,
     Level,
 }
+/// The size of the view in screen pixels, and the pointer's place in it, as the picker takes them.
+fn view_pixels(rect: Rect, ppp: f32, p: egui::Pos2) -> ((u32, u32), Vec2) {
+    (((rect.width() * ppp) as u32, (rect.height() * ppp) as u32), Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp))
+}
+
 impl Kind {
     pub fn allows(self, t: Tool) -> bool {
         match self {
@@ -225,7 +230,6 @@ pub struct BuildTab {
     formats: formatui::FormatState,
     rendering: rendering::RenderState,
     phys: physics::PhysState,
-    phys_dirty: bool,
     hair_dirty: bool,
     rg: rig::RigState,
     solved_key: (u64, u64),
@@ -296,7 +300,8 @@ pub struct BuildTab {
     wp: weights::WeightState,
     journey: journey::JourneyState,
     still: render_image::StillState,
-    env_dirty: bool,
+    /// The panel edit still going on, in the words of its undo step. `settle_edit` makes the step.
+    edit: Option<&'static str>,
     /// The format picked in the Export card.
     export_format: &'static str,
     bundling: Option<crate::auto_export::Pending<(std::path::PathBuf, anyhow::Result<usize>)>>,
@@ -389,7 +394,6 @@ fn new_with(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScen
         formats: Default::default(),
         rendering: Default::default(),
         phys: Default::default(),
-        phys_dirty: false,
         hair_dirty: false,
         rg: Default::default(),
         solved_key: (0, 0),
@@ -445,7 +449,7 @@ fn new_with(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScen
         wp: Default::default(),
         journey: Default::default(),
         still: Default::default(),
-        env_dirty: false,
+        edit: None,
         export_format: "",
         bundling: None,
         order: (0, vec![]),
@@ -519,6 +523,7 @@ impl BuildTab {
         }
         self.undo_idx = self.undo.len() - 1;
         self.key = key;
+        self.edit = None;
     }
     fn commit(&mut self, scene: &mut BuildScene, label: &str) {
         if self.kind == Kind::Level {
@@ -542,6 +547,26 @@ impl BuildTab {
         self.sel.validate(scene);
         self.push_snap(scene, label);
     }
+    /// A panel changed something. Dragging a number or typing a name changes it every frame, so the undo step waits for
+    /// `settle_edit`.
+    fn edited(&mut self, label: &'static str) {
+        self.edit = Some(label);
+    }
+    /// Something else moves the scene over several frames and makes its own step at the end.
+    fn step_waiting(&self) -> bool {
+        self.gdrag.is_some() || self.painting || self.nodes_waiting()
+    }
+    /// The end of a frame of Shape: what the panels changed becomes one undo step once the pointer and the text field are
+    /// let go.
+    fn settle_edit(&mut self, ctx: &egui::Context, scene: &mut BuildScene) {
+        if self.step_waiting() || (self.edit.is_none() && (scene.sgen, scene.xgen) == self.key) {
+            return;
+        }
+        let label = *self.edit.get_or_insert("change settings");
+        if !ctx.input(|i| i.pointer.any_down()) && !ctx.text_edit_focused() {
+            self.commit(scene, label);
+        }
+    }
     fn restore(&mut self, scene: &mut BuildScene, i: usize) {
         let godot = (scene.godot_dir.take(), scene.godot_sync, scene.export_env);
         *scene = self.undo[i].scene.clone();
@@ -559,6 +584,9 @@ impl BuildTab {
         self.do_undo(&mut g);
     }
     fn do_undo(&mut self, scene: &mut BuildScene) {
+        if let Some(label) = self.edit {
+            self.commit(scene, label);
+        }
         if self.undo_idx > 0 {
             self.undo_idx -= 1;
             self.restore(scene, self.undo_idx);

@@ -70,13 +70,10 @@ Games can still run inside Kiln (the old in-process fallback, `KILN_GAME_INPROC=
 `gfx/scene3d/glb.rs` and `formats/export.rs` (with `formats/export/gltf.rs`) each build glTF/GLB files with their own `Bin` buffer (data, views, accessors). Keep one writer in `formats/` and have Model call it. Check first whether the `gltf-json` crate (MIT/Apache) can replace the hand-built JSON.
 
 ## Safe saves everywhere
-About 200 `std::fs::write` calls in src/ write files the user owns. Move them to `util::files::save_file` (docs/coding.md), module by module during the folder review.
-
-## No macOS branches
-Kiln runs on Windows and Linux only. Remove the leftover `cfg!(target_os = "macos")` branches (forge/project/export.rs, project_menu.rs, web.rs, projects/release.rs, app/shell.rs); where one opens a file or folder, call `platform::open_target`. Check first that a branch is not about exporting games to Mac.
+Forge, Model, Level, the shell and the shared engines are done; the calls left there write temp files, markers and build outputs. The other modules still use `std::fs::write` for files the user owns. Move them to `util::files::save_file` (docs/coding.md), module by module during the folder review.
 
 ## One slug
-Nine functions turn a name into a file-safe name, each with its own rules: `formats/export.rs`, `scene3d/glb.rs`, `ui/files/place.rs`, `gfx/texgen/ui.rs`, `audio/sfx` (`slugify`), `music/export.rs`, `dialogue/addon.rs`, `projects/release.rs`, `formats/dialogue/model.rs` (`slug_s`). Keep one in `util::text` (with an option where a caller really needs different rules) and replace the others.
+`util::text::slug` is the shared one. Story (`dialogue/addon.rs`, `formats/dialogue/model.rs` `slug_s`), Textures (`shaders.rs`), Fonts and `projects/release.rs` still have their own; the exporters named in its comment keep theirs, since games refer to the files by those names.
 
 ## One undo
 Kiln has three undo paths: tabs with their own history (`undo_step`, 25 tabs, about 16 with hand-made stacks instead of `ui/history.rs`), shell snapshots (`shell_undo` + `undo_entries` + `undo_restore`, 14 tabs: the shell copies the tab's saved data after each action, src/app/shell/undo.rs), and passing Ctrl+Z on to the focused text field. Replace the first two with recorded steps: every change a tab makes is a step that knows how to undo and redo itself, kept in a shared step stack (an upgrade of `ui/history.rs`, owned by each tab) with a ready-made snapshot step for small documents. Each tab moves to it at its rework; when the last snapshot tab has moved, delete `shell_undo`, `undo_entries`, `undo_restore` and the shell's snapshot code. The trait then keeps `undo_step`, maybe with `undo_name` for the menu label.

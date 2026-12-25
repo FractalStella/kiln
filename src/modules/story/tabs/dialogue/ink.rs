@@ -28,7 +28,7 @@ const RESERVED: &[&str] = &[
 fn num(f: f64) -> String {
     if f.fract() == 0.0 && f.abs() < 1e15 { format!("{}.0", f as i64) } else { f.to_string() }
 }
-fn lit(v: &V) -> String {
+pub(super) fn lit(v: &V) -> String {
     match v {
         V::Null => "0".into(),
         V::Bool(b) => b.to_string(),
@@ -77,7 +77,7 @@ fn ex(e: &Ex, notes: &mut Vec<String>) -> String {
         }
     }
 }
-fn expr_ink(src: &str, notes: &mut Vec<String>) -> String {
+pub(super) fn expr_ink(src: &str, notes: &mut Vec<String>) -> String {
     match expr::parse(src) {
         Ok(e) => {
             let s = ex(&e, notes);
@@ -164,7 +164,7 @@ fn text(s: &str, vars: &HashSet<String>, choice: bool) -> String {
     }
     o
 }
-fn tag(s: &str) -> String {
+pub(super) fn tag(s: &str) -> String {
     s.replace('#', "").replace('\n', " ").trim().to_string()
 }
 
@@ -173,12 +173,57 @@ struct Names {
     stitch: HashMap<(String, String), String>,
 }
 
-pub fn to_ink(d: &Dialogue, name: &str, first: &str) -> String {
-    let mut used: HashSet<String> = HashSet::new();
-    let mut declared: Vec<String> = d.variables.iter().map(|v| v.name.clone()).collect();
-    for v in &declared {
-        used.insert(v.clone());
+/// An expression in ink as a part of a larger one.
+pub(super) fn operand(ink: &str) -> String {
+    if ink.contains(' ') { format!("({ink})") } else { ink.to_string() }
+}
+
+/// What a Set node puts in its variable, or adds to it.
+pub(super) fn set_value(n: &Node, notes: &mut Vec<String>) -> String {
+    let value = expr_ink(&n.value, notes);
+    if matches!(n.op.as_str(), "+=" | "-=") { operand(&value) } else { value }
+}
+
+/// The branches of a Random node that can be taken, each with its share of the roll.
+pub(super) fn rolls(n: &Node) -> Vec<(usize, i64)> {
+    let whole = n.outs.iter().all(|o| o.weight.fract() == 0.0);
+    let share = |weight: f64| (weight.max(0.0) * if whole { 1.0 } else { 100.0 }).round() as i64;
+    n.outs.iter().enumerate().map(|(i, o)| (i, share(o.weight))).filter(|r| r.1 > 0).collect()
+}
+
+/// The node of `g` that the ink text has for a way to `id`: past the steps that are not filled in, which it leaves out.
+/// None is the end of the conversation.
+pub(super) fn landing<'a>(d: &Dialogue, g: &'a Graph, id: &str) -> Option<&'a Node> {
+    let mut n = g.node(id)?;
+    // Each step at most once: a loop of empty steps goes nowhere.
+    for _ in 0..g.nodes.len() {
+        let next = match n.ty {
+            Ty::End | Ty::Comment => return None,
+            Ty::Jump if d.graph(&n.graph).is_none() => return None,
+            Ty::Set if n.variable.is_empty() => &n.next,
+            Ty::Call if n.func.is_empty() => &n.next,
+            Ty::Random if rolls(n).is_empty() => &n.outs.first()?.next,
+            _ => return Some(n),
+        };
+        n = g.node(next)?;
     }
+    None
+}
+
+/// The title of each conversation in the ink text, where no two can be the same.
+pub(super) fn titles(d: &Dialogue) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for g in &d.graphs {
+        let name = g.name.replace('\n', " ");
+        let later: Vec<&str> = d.graphs[out.len() + 1..].iter().map(|g| g.name.as_str()).collect();
+        let title = if out.contains(&name) { super::free_name(&name, out.iter().map(String::as_str).chain(later)) } else { name };
+        out.push(title);
+    }
+    out
+}
+
+/// The functions of the game: name, number of arguments and their names. Also those that only a Call node knows.
+fn functions(d: &Dialogue) -> Vec<(String, usize, Vec<String>)> {
     let mut funcs: Vec<(String, usize, Vec<String>)> = d.functions.iter().map(|f| (f.name.clone(), f.args.len(), f.args.clone())).collect();
     for g in &d.graphs {
         for n in g.nodes.iter().filter(|n| n.ty == Ty::Call && !n.func.is_empty()) {
@@ -187,34 +232,54 @@ pub fn to_ink(d: &Dialogue, name: &str, first: &str) -> String {
             }
         }
     }
-    let fname: HashMap<String, String> = funcs.iter().map(|f| (f.0.clone(), uniq(ident(&f.0), &mut used))).collect();
+    funcs
+}
+
+/// The name of each function in the ink text: its own when ink can read it.
+pub(super) fn function_names(d: &Dialogue) -> HashMap<String, String> {
+    let mut used: HashSet<String> = d.variables.iter().map(|v| v.name.clone()).collect();
+    let reads = |s: &str| s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !s.starts_with(|c: char| c.is_ascii_digit());
+    let name = |s: &str| if reads(s) { s.to_string() } else { ident(s) };
+    functions(d).into_iter().map(|f| (f.0.clone(), uniq(name(&f.0), &mut used))).collect()
+}
+
+/// The variables that nodes use and the story does not declare.
+pub(super) fn undeclared(d: &Dialogue) -> Vec<String> {
     let mut extra: Vec<String> = vec![];
-    for g in &d.graphs {
-        for n in &g.nodes {
-            let mut srcs: Vec<&str> = vec![];
-            match n.ty {
-                Ty::Condition => srcs.push(&n.expr),
-                Ty::Set => srcs.push(&n.value),
-                Ty::Call => srcs.extend(n.args.iter().map(|s| s.as_str())),
-                Ty::Choice => srcs.extend(n.options.iter().map(|o| o.cond.as_str())),
-                _ => {}
+    for n in d.graphs.iter().flat_map(|g| &g.nodes) {
+        let mut srcs: Vec<&str> = vec![];
+        match n.ty {
+            Ty::Condition => srcs.push(&n.expr),
+            Ty::Set => srcs.push(&n.value),
+            Ty::Call => srcs.extend(n.args.iter().map(|s| s.as_str())),
+            Ty::Choice => srcs.extend(n.options.iter().map(|o| o.cond.as_str())),
+            _ => {}
+        }
+        let mut vs = vec![];
+        for s in srcs {
+            if let Ok(e) = expr::parse(s) {
+                vars_in(&e, &mut vs);
             }
-            let mut vs = vec![];
-            for s in srcs {
-                if let Ok(e) = expr::parse(s) {
-                    vars_in(&e, &mut vs);
-                }
-            }
-            if n.ty == Ty::Set && !n.variable.is_empty() {
-                vs.push(n.variable.clone());
-            }
-            for v in vs {
-                if !declared.contains(&v) && !extra.contains(&v) {
-                    extra.push(v);
-                }
+        }
+        if n.ty == Ty::Set && !n.variable.is_empty() {
+            vs.push(n.variable.clone());
+        }
+        for v in vs {
+            if !d.variables.iter().any(|d| d.name == v) && !extra.contains(&v) {
+                extra.push(v);
             }
         }
     }
+    extra
+}
+
+pub fn to_ink(d: &Dialogue, name: &str, first: &str) -> String {
+    let mut declared: Vec<String> = d.variables.iter().map(|v| v.name.clone()).collect();
+    let mut used: HashSet<String> = declared.iter().cloned().collect();
+    let funcs = functions(d);
+    let fname = function_names(d);
+    used.extend(fname.values().cloned());
+    let extra = undeclared(d);
     for v in &extra {
         used.insert(v.clone());
     }
@@ -229,11 +294,11 @@ pub fn to_ink(d: &Dialogue, name: &str, first: &str) -> String {
         .graphs
         .iter()
         .flat_map(|g| g.nodes.iter())
-        .filter(|n| n.ty == Ty::Jump && !n.node.is_empty())
-        .filter_map(|n| d.graph(&n.graph).map(|t| (t.id.clone(), n.node.clone())))
+        .filter(|n| n.ty == Ty::Jump)
+        .filter_map(|n| d.graph(&n.graph).and_then(|t| Some((t.id.clone(), landing(d, t, &n.node)?.id.clone()))))
         .collect();
     for g in &d.graphs {
-        let hs = heads(g, &ext);
+        let hs = heads(d, g, &ext);
         for h in hs.iter().skip(1) {
             let Some(n) = g.node(h) else { continue };
             let base = match n.ty {
@@ -280,13 +345,22 @@ pub fn to_ink(d: &Dialogue, name: &str, first: &str) -> String {
         }
     }
 
-    for g in &d.graphs {
+    for (g, title) in d.graphs.iter().zip(titles(d)) {
         let k = &nm.knot[&g.id];
-        o += &format!("=== {k} ===\n// Conversation: {}\n", g.name.replace('\n', " "));
+        o += &format!("=== {k} ===\n// Conversation: {title}\n");
         for c in g.nodes.iter().filter(|n| n.ty == Ty::Comment) {
             for l in c.text.lines() {
                 o += &format!("// Note: {l}\n");
             }
+        }
+        for n in &g.nodes {
+            let missing = match n.ty {
+                Ty::Set if n.variable.is_empty() => "Set without a variable",
+                Ty::Call if n.func.is_empty() => "Call without a function",
+                Ty::Jump if d.graph(&n.graph).is_none() => "Jump to a missing conversation",
+                _ => continue,
+            };
+            o += &format!("// Kiln: {missing}\n");
         }
         let reach = reachable(g);
         for (i, h) in heads_of[&g.id].iter().enumerate() {
@@ -329,15 +403,22 @@ fn reachable(g: &Graph) -> HashSet<String> {
     }
     seen
 }
-fn heads(g: &Graph, ext: &HashSet<(String, String)>) -> Vec<String> {
-    let flow: Vec<&Node> = g.nodes.iter().filter(|n| n.ty != Ty::Comment).collect();
-    let mut indeg: HashMap<&str, usize> = HashMap::new();
+/// The nodes that get a stitch, in order: more than one way leads there, or a branch does. An end and a jump never do:
+/// a divert says what they say, and a stitch with nothing else in it cannot be read back.
+fn heads(d: &Dialogue, g: &Graph, ext: &HashSet<(String, String)>) -> Vec<String> {
+    let written = |n: &&Node| n.ty != Ty::Jump && landing(d, g, &n.id).is_some_and(|l| l.id == n.id);
+    let flow: Vec<&Node> = g.nodes.iter().filter(written).collect();
+    let ways = |n: &Node| -> Vec<String> {
+        let ends = n.targets().filter_map(|(_, t)| landing(d, g, t)).filter(|t| t.ty != Ty::Jump);
+        ends.map(|t| t.id.clone()).collect()
+    };
+    let mut indeg: HashMap<String, usize> = HashMap::new();
     let mut forced: HashSet<String> = HashSet::new();
     for n in &flow {
-        for (_, t) in n.targets() {
-            *indeg.entry(t).or_default() += 1;
+        for t in ways(n) {
+            *indeg.entry(t.clone()).or_default() += 1;
             if matches!(n.ty, Ty::Choice | Ty::Condition | Ty::Random) || t == n.id {
-                forced.insert(t.to_string());
+                forced.insert(t);
             }
         }
     }
@@ -347,7 +428,6 @@ fn heads(g: &Graph, ext: &HashSet<(String, String)>) -> Vec<String> {
     let mut out = vec![g.start.clone()];
     let mut done: HashSet<String> = HashSet::new();
     let mut i = 0;
-    let mut extra: Vec<String> = vec![];
     loop {
         while i < out.len() {
             let mut cur = out[i].clone();
@@ -357,7 +437,7 @@ fn heads(g: &Graph, ext: &HashSet<(String, String)>) -> Vec<String> {
                     break;
                 }
                 let Some(n) = g.node(&cur) else { break };
-                let ts: Vec<String> = n.targets().map(|(_, t)| t.to_string()).filter(|t| g.node(t).is_some()).collect();
+                let ts = ways(n);
                 let linear = matches!(n.ty, Ty::Start | Ty::Line | Ty::Set | Ty::Call | Ty::Wait);
                 for t in &ts {
                     if (!linear || is_head(t, &forced)) && !out.contains(t) {
@@ -373,7 +453,6 @@ fn heads(g: &Graph, ext: &HashSet<(String, String)>) -> Vec<String> {
         match flow.iter().find(|n| n.ty != Ty::Start && !done.contains(&n.id)) {
             Some(n) => {
                 forced.insert(n.id.clone());
-                extra.push(n.id.clone());
                 out.push(n.id.clone());
             }
             None => break,
@@ -381,16 +460,23 @@ fn heads(g: &Graph, ext: &HashSet<(String, String)>) -> Vec<String> {
     }
     out
 }
+/// Where a divert goes for a way to `t`.
 fn target(d: &Dialogue, g: &Graph, t: &str, nm: &Names) -> String {
-    if t.is_empty() || g.node(t).is_none() {
-        return "END".into();
+    match landing(d, g, t) {
+        None => "END".into(),
+        Some(n) if n.ty == Ty::Jump => jump(d, n, nm),
+        Some(n) => place(g, n, nm),
     }
-    match nm.stitch.get(&(g.id.clone(), t.to_string())) {
-        Some(s) => format!("{}.{}", nm.knot[&g.id], s),
-        None => {
-            let _ = d;
-            nm.knot[&g.id].clone()
-        }
+}
+fn place(g: &Graph, n: &Node, nm: &Names) -> String {
+    let knot = &nm.knot[&g.id];
+    nm.stitch.get(&(g.id.clone(), n.id.clone())).map_or_else(|| knot.clone(), |s| format!("{knot}.{s}"))
+}
+fn jump(d: &Dialogue, n: &Node, nm: &Names) -> String {
+    let Some(to) = d.graph(&n.graph) else { return "END".into() };
+    match landing(d, to, &n.node).filter(|t| t.ty != Ty::Jump) {
+        Some(t) => place(to, t, nm),
+        None => nm.knot[&to.id].clone(),
     }
 }
 fn chain(d: &Dialogue, g: &Graph, head: &str, nm: &Names, vars: &HashSet<String>, fname: &HashMap<String, String>, o: &mut String) {
@@ -408,24 +494,27 @@ fn chain(d: &Dialogue, g: &Graph, head: &str, nm: &Names, vars: &HashSet<String>
         };
         let mut notes: Vec<String> = vec![];
         let next = |o: &mut String, t: &str| -> Option<String> {
-            if !t.is_empty() && g.node(t).is_some() && !nm.stitch.contains_key(&(g.id.clone(), t.to_string())) && t != g.start {
-                Some(t.to_string())
-            } else {
-                *o += &format!("-> {}\n", target(d, g, t, nm));
-                None
+            match landing(d, g, t) {
+                Some(n) if n.id != g.start && !nm.stitch.contains_key(&(g.id.clone(), n.id.clone())) => Some(n.id.clone()),
+                _ => {
+                    *o += &format!("-> {}\n", target(d, g, t, nm));
+                    None
+                }
             }
         };
         let follow = match n.ty {
             Ty::Start => next(o, &n.next),
             Ty::Line => {
                 let who = d.character(&n.speaker).map(|c| c.name.clone()).unwrap_or_default();
-                let mut tags: Vec<String> = vec![];
+                // How they look goes with every row of the line, for each is a line of its own in ink.
+                let mut look: Vec<String> = vec![];
                 if !n.expression.is_empty() && n.expression != "neutral" {
-                    tags.push(format!("expression:{}", tag(&n.expression)));
+                    look.push(format!("expression:{}", tag(&n.expression)));
                 }
                 if !n.side.is_empty() && n.side != "left" {
-                    tags.push(format!("side:{}", tag(&n.side)));
+                    look.push(format!("side:{}", tag(&n.side)));
                 }
+                let mut tags: Vec<String> = vec![];
                 for p in n.tags.split(',') {
                     let mut kv = p.splitn(2, '=');
                     let k = tag(kv.next().unwrap_or(""));
@@ -437,21 +526,22 @@ fn chain(d: &Dialogue, g: &Graph, head: &str, nm: &Names, vars: &HashSet<String>
                         None => k,
                     });
                 }
-                let tg: String = tags.iter().map(|t| format!(" #{t}")).collect();
+                let marks = |tags: &[String]| -> String { tags.iter().map(|t| format!(" #{t}")).collect() };
                 let mut lines: Vec<&str> = n.text.lines().collect();
                 if lines.is_empty() {
                     lines.push("");
                 }
                 for (i, l) in lines.iter().enumerate() {
                     let body = text(l, vars, false);
-                    let l = if i == 0 && !who.is_empty() {
-                        format!("{}: {body}", text(&who, vars, false))
-                    } else if body.trim().is_empty() {
-                        "…".into()
+                    let body = if body.trim().is_empty() { "…".to_string() } else { body };
+                    let l = if who.is_empty() {
+                        // Ink has no narrator: a colon would make what stands before it a speaker.
+                        body.replacen(": ", "\\: ", 1)
                     } else {
-                        body
+                        format!("{}: {body}", text(&who, vars, false))
                     };
-                    *o += &format!("{l}{}\n", if i == 0 { tg.as_str() } else { "" });
+                    let own = if i == 0 { marks(&tags) } else { String::new() };
+                    *o += &format!("{l}{}{own}\n", marks(&look));
                 }
                 next(o, &n.next)
             }
@@ -471,67 +561,36 @@ fn chain(d: &Dialogue, g: &Graph, head: &str, nm: &Names, vars: &HashSet<String>
                 None
             }
             Ty::Set => {
-                let v = expr_ink(&n.value, &mut notes);
-                let var = if n.variable.is_empty() {
-                    notes.push("Set without a variable".into());
-                    String::new()
-                } else {
-                    n.variable.clone()
+                let (var, v) = (&n.variable, set_value(n, &mut notes));
+                *o += &match n.op.as_str() {
+                    "+=" => format!("~ {var} = {var} + {v}\n"),
+                    "-=" => format!("~ {var} = {var} - {v}\n"),
+                    _ => format!("~ {var} = {v}\n"),
                 };
-                if !var.is_empty() {
-                    *o += &match n.op.as_str() {
-                        "+=" => format!("~ {var} = {var} + {v}\n"),
-                        "-=" => format!("~ {var} = {var} - {v}\n"),
-                        _ => format!("~ {var} = {v}\n"),
-                    };
-                }
                 next(o, &n.next)
             }
             Ty::Call => {
-                if n.func.is_empty() {
-                    notes.push("Call without a function".into());
-                } else {
-                    let a: Vec<String> = n.args.iter().map(|s| expr_ink(s, &mut notes)).collect();
-                    *o += &format!("~ {}({})\n", fname[&n.func], a.join(", "));
-                }
+                let a: Vec<String> = n.args.iter().map(|s| expr_ink(s, &mut notes)).collect();
+                *o += &format!("~ {}({})\n", fname[&n.func], a.join(", "));
                 next(o, &n.next)
             }
             Ty::Jump => {
-                match d.graph(&n.graph) {
-                    Some(t) => {
-                        let s = if n.node.is_empty() { None } else { nm.stitch.get(&(t.id.clone(), n.node.clone())) };
-                        *o += &format!("-> {}{}\n", nm.knot[&t.id], s.map(|s| format!(".{s}")).unwrap_or_default());
-                    }
-                    None => *o += "-> END // Jump to a missing conversation\n",
-                }
+                *o += &format!("-> {}\n", jump(d, n, nm));
                 None
             }
             Ty::Random => {
-                let outs: Vec<&Out> = n.outs.iter().collect();
-                if outs.is_empty() {
-                    *o += "-> END\n";
-                } else {
-                    let frac = outs.iter().any(|x| x.weight.fract() != 0.0);
-                    let w: Vec<i64> = outs.iter().map(|x| (x.weight.max(0.0) * if frac { 100.0 } else { 1.0 }).round() as i64).collect();
-                    let tot: i64 = w.iter().sum();
-                    if tot <= 0 {
-                        *o += &format!("-> {}\n", target(d, g, &outs[0].next, nm));
-                    } else {
-                        let r = format!("roll_{}", ident(&n.id));
-                        *o += &format!("~ temp {r} = RANDOM(1, {tot})\n{{\n");
-                        let mut acc = 0;
-                        let live: Vec<usize> = (0..outs.len()).filter(|i| w[*i] > 0).collect();
-                        for (k, &i) in live.iter().enumerate() {
-                            acc += w[i];
-                            if k + 1 == live.len() {
-                                *o += &format!("- else:\n    -> {}\n", target(d, g, &outs[i].next, nm));
-                            } else {
-                                *o += &format!("- {r} <= {acc}:\n    -> {}\n", target(d, g, &outs[i].next, nm));
-                            }
-                        }
-                        *o += "}\n";
-                    }
+                let rolls = rolls(n);
+                let all: i64 = rolls.iter().map(|r| r.1).sum();
+                let r = format!("roll_{}", ident(&n.id));
+                *o += &format!("~ temp {r} = RANDOM(1, {all})\n{{\n");
+                let mut upto = 0;
+                for (k, (i, share)) in rolls.iter().enumerate() {
+                    upto += share;
+                    let to = target(d, g, &n.outs[*i].next, nm);
+                    *o +=
+                        &if k + 1 == rolls.len() { format!("- else:\n    -> {to}\n") } else { format!("- {r} <= {upto}:\n    -> {to}\n") };
                 }
+                *o += "}\n";
                 None
             }
             Ty::Wait => {
@@ -542,11 +601,7 @@ fn chain(d: &Dialogue, g: &Graph, head: &str, nm: &Names, vars: &HashSet<String>
                 );
                 next(o, &n.next)
             }
-            Ty::End => {
-                *o += "-> END\n";
-                None
-            }
-            Ty::Comment => {
+            Ty::End | Ty::Comment => {
                 *o += "-> END\n";
                 None
             }

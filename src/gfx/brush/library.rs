@@ -9,6 +9,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Goes up each time a module saves or removes a brush, so the other module lists the library again.
 static REV: AtomicU64 = AtomicU64::new(0);
+/// The same for the shelf.
+static SHELF_REV: AtomicU64 = AtomicU64::new(0);
 
 pub fn revision() -> u64 {
     REV.load(Ordering::Relaxed)
@@ -41,7 +43,7 @@ pub fn list() -> Vec<(PathBuf, Brush)> {
     v
 }
 
-/// Saves the brush as `<uuid>.kbrush`, replacing an older save of the same brush.
+/// Saves the brush as `<uuid>.kbrush` (letters, digits, `-` and `_` only), replacing an older save of the same brush.
 pub fn save(b: &Brush) -> anyhow::Result<PathBuf> {
     let d = dir().context("no folder for the brush library")?;
     save_in(&d, b)
@@ -49,7 +51,9 @@ pub fn save(b: &Brush) -> anyhow::Result<PathBuf> {
 
 fn save_in(d: &Path, b: &Brush) -> anyhow::Result<PathBuf> {
     std::fs::create_dir_all(d).with_context(|| format!("making {}", d.display()))?;
-    let p = d.join(format!("{}.kbrush", b.uuid));
+    // The id comes from the file, so it may hold anything: never a folder.
+    let id: String = b.uuid.chars().map(|c| if c.is_alphanumeric() || matches!(c, '-' | '_') { c } else { '_' }).collect();
+    let p = d.join(format!("{id}.kbrush"));
     crate::util::files::save_file(&p, b.to_zip()).with_context(|| format!("saving {}", p.display()))?;
     REV.fetch_add(1, Ordering::Relaxed);
     Ok(p)
@@ -104,6 +108,9 @@ pub struct Shelf {
     /// Paint has pinned the brushes that were tools (Smudge, Blur, Spray, Dither, Clone stamp, Healing brush), once:
     /// unpinning one later keeps it off.
     pub tool_pins: bool,
+    /// `SHELF_REV` when this was read.
+    #[serde(skip)]
+    seen: u64,
 }
 
 /// A brush pinned to the tool column: its uuid, and the keys that pick it as `ui::keymap::to_text` writes them
@@ -119,10 +126,33 @@ const SHELF_FILE: &str = "shelf.json";
 
 impl Shelf {
     pub fn load() -> Shelf {
-        dir().and_then(|d| std::fs::read(d.join(SHELF_FILE)).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+        let mut shelf = Shelf::read().unwrap_or_default();
+        shelf.seen = SHELF_REV.load(Ordering::Relaxed);
+        shelf
     }
 
-    pub fn save(&self) -> anyhow::Result<()> {
+    fn read() -> Option<Shelf> {
+        serde_json::from_slice(&std::fs::read(dir()?.join(SHELF_FILE)).ok()?).ok()
+    }
+
+    /// Reads the shelf again when another module changed it. Call it in every frame that shows it.
+    pub fn refresh(&mut self) {
+        if self.seen != SHELF_REV.load(Ordering::Relaxed) {
+            *self = Shelf::load();
+        }
+    }
+
+    /// Makes a change and saves it. The file is read again first: another module or window may have changed the rest.
+    pub fn change(&mut self, change: impl FnOnce(&mut Shelf)) -> anyhow::Result<()> {
+        if let Some(now) = Shelf::read() {
+            *self = now;
+        }
+        change(self);
+        self.seen = SHELF_REV.fetch_add(1, Ordering::Relaxed) + 1;
+        self.save()
+    }
+
+    fn save(&self) -> anyhow::Result<()> {
         let d = dir().context("no folder for the brush library")?;
         std::fs::create_dir_all(&d).with_context(|| format!("making {}", d.display()))?;
         let p = d.join(SHELF_FILE);

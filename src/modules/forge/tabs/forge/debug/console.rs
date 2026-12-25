@@ -402,7 +402,7 @@ impl Engine {
                             egui::Align2::RIGHT_CENTER,
                             format!("×{count}"),
                             mono.clone(),
-                            theme::ACCENT,
+                            theme::TEXT_SECONDARY,
                         );
                         right = used.left() - 12.0;
                     }

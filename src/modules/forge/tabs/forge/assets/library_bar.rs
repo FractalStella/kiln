@@ -356,8 +356,7 @@ impl Engine {
                     .truncate(),
             );
             let bytes = std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0);
-            let weight =
-                if bytes >= 1_048_576 { format!("{:.1} MB", bytes as f32 / 1_048_576.0) } else { format!("{} KB", bytes.div_ceil(1024)) };
+            let weight = crate::util::text::size_text(bytes);
             let facts = match size {
                 Some((w, h)) => format!("{w} × {h} · {weight}"),
                 None => format!("{class_name} · {weight}"),

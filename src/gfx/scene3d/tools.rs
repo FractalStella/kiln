@@ -116,6 +116,26 @@ impl BuildTab {
     pub(super) fn tool_mesh(&mut self, scene: &BuildScene, ray: (Vec3, Vec3)) -> Option<picker::PickHit> {
         self.pick_obj(scene, ray).filter(|h| scene.obj(h.id).is_some_and(|o| o.is_mesh() && !o.cutter && o.fog.is_none() && !o.locked))
     }
+    /// Lights the face under the mouse; on a `press` returns where it hit, the face, and whether it is on another object
+    /// than the active one, which is then selected.
+    fn face_press(&mut self, scene: &BuildScene, rect: Rect, p: Pos2, press: bool) -> Option<(picker::PickHit, usize, bool)> {
+        let hit = self.tool_mesh(scene, self.ray(rect, p));
+        self.hover = Default::default();
+        let active = self.active_mesh(scene);
+        let hit = hit?;
+        let other = Some(hit.id) != active;
+        if !other && self.sel.mode == Mode::Face {
+            self.hover.face = hit.face;
+        }
+        if !press {
+            return None;
+        }
+        let face = hit.face? as usize;
+        if other {
+            self.sel.set_objs(vec![hit.id], scene);
+        }
+        Some((hit, face, other))
+    }
     fn active_mesh(&self, scene: &BuildScene) -> Option<ObjId> {
         self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh()))
     }
@@ -198,14 +218,12 @@ impl BuildTab {
                 }
             }
             DragKind::ExtrudeEdge => {
-                let mut e = md.edges.clone();
                 let d = md.delta;
                 if sym {
                     let o = meshtools::mirror_edges(&m, &md.edges);
                     meshtools::extrude_edges(&mut m, &o, Vec3::new(-d.x, d.y, d.z));
                 }
-                e.retain(|_| true);
-                meshtools::extrude_edges(&mut m, &e, d);
+                meshtools::extrude_edges(&mut m, &md.edges, d);
             }
         }
         if let Some(o) = scene.obj_mut(md.base.id) {
@@ -592,24 +610,10 @@ impl BuildTab {
             }
             return;
         }
-        let hit = self.tool_mesh(scene, self.ray(rect, p));
-        self.hover = Default::default();
-        let active = self.active_mesh(scene);
-        if let Some(h) = &hit {
-            if Some(h.id) == active && self.sel.mode == Mode::Face {
-                self.hover.face = h.face;
-            }
-        }
-        if !(pressed && hovered) {
-            return;
-        }
-        let Some(h) = hit else { return };
-        let Some(f) = h.face else { return };
-        if Some(h.id) != active {
-            self.sel.set_objs(vec![h.id], scene);
+        let Some((h, f, other)) = self.face_press(scene, rect, p, pressed && hovered) else { return };
+        if other {
             self.set_mode(scene, Mode::Face);
         }
-        let f = f as usize;
         if !self.sel.faces.contains(&f) {
             self.sel.clear_sub();
             self.sel.faces.insert(f);
@@ -628,8 +632,7 @@ impl BuildTab {
         if self.sel.mode != Mode::Edge {
             return None;
         }
-        let px = ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32);
-        let cur = Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp);
+        let (px, cur) = view_pixels(rect, ppp, p);
         self.pick_edge(scene, id, px, cur, 9.0 * ppp).map(|e| emesh::edge_key(e.0, e.1))
     }
     fn click_picks_mesh(&mut self, scene: &BuildScene, rect: Rect, p: Pos2, pressed: bool, mode: Mode) -> bool {
@@ -812,8 +815,7 @@ impl BuildTab {
         if self.sel.mode != Mode::Vertex {
             return;
         }
-        let px = ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32);
-        let cur = Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp);
+        let (px, cur) = view_pixels(rect, ppp, p);
         let v = self.pick_vert(scene, id, px, cur, 12.0 * ppp);
         self.hover = Default::default();
         self.hover.vert = v;
@@ -845,22 +847,8 @@ impl BuildTab {
     pub(super) fn separate_input(&mut self, scene: &mut BuildScene, rect: Rect, ptr: Option<Pos2>, hovered: bool, pressed: bool) {
         self.want_mode(scene, Mode::Face);
         let Some(p) = ptr else { return };
-        let hit = self.tool_mesh(scene, self.ray(rect, p));
-        self.hover = Default::default();
-        let active = self.active_mesh(scene);
-        if let Some(h) = &hit {
-            if Some(h.id) == active && self.sel.mode == Mode::Face {
-                self.hover.face = h.face;
-            }
-        }
-        if !(pressed && hovered) {
-            return;
-        }
-        let Some(h) = hit else { return };
-        let Some(f) = h.face else { return };
-        let f = f as usize;
-        if Some(h.id) != active {
-            self.sel.set_objs(vec![h.id], scene);
+        let Some((h, f, other)) = self.face_press(scene, rect, p, pressed && hovered) else { return };
+        if other {
             self.set_mode(scene, Mode::Face);
         }
         let Some(o) = scene.obj(h.id) else { return };
@@ -920,27 +908,12 @@ impl BuildTab {
             self.want_mode(scene, Mode::Face);
         }
         let Some(p) = ptr else { return };
-        let hit = self.tool_mesh(scene, self.ray(rect, p));
-        self.hover = Default::default();
-        let active = self.active_mesh(scene);
-        if let Some(h) = &hit {
-            if Some(h.id) == active && self.sel.mode == Mode::Face {
-                self.hover.face = h.face;
-            }
-        }
-        if !(pressed && hovered) {
-            return;
-        }
-        let Some(h) = hit else { return };
-        let Some(f) = h.face else { return };
-        if Some(h.id) != active {
-            self.sel.set_objs(vec![h.id], scene);
-            if self.sel.mode == Mode::Object {
-                self.set_mode(scene, Mode::Face);
-            }
+        let Some((h, f, other)) = self.face_press(scene, rect, p, pressed && hovered) else { return };
+        if other && self.sel.mode == Mode::Object {
+            self.set_mode(scene, Mode::Face);
         }
         let Some(o) = scene.obj(h.id) else { return };
-        let fs = emesh::connected_faces(&o.mesh, f as usize);
+        let fs = emesh::connected_faces(&o.mesh, f);
         if !mods.shift {
             self.sel.clear_sub();
         }

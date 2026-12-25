@@ -20,6 +20,7 @@ fn doc() -> Doc {
         phys: Default::default(),
     };
     Doc {
+        pictures: Default::default(),
         width: 100,
         height: 100,
         nodes: vec![],

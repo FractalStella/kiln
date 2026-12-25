@@ -1435,3 +1435,26 @@ fn moving_from_a_menu_while_animating_goes_back_to_shape_with_it() {
     h.frames(3);
     assert!(!h.tab.animating && h.tab.grab);
 }
+#[test]
+fn a_panel_edit_is_one_step_when_the_pointer_lets_go() {
+    let mut h = H::new();
+    let corner = egui::pos2(1.0, 1.0);
+    h.mv(corner);
+    let steps = h.tab.undo.len();
+    h.btn(corner, true);
+    for weight in 1..=5 {
+        let handle = h.tab.handle.clone();
+        let mut scene = handle.write().unwrap();
+        scene.texel = weight as f32;
+        scene.touch();
+        h.tab.edited("texel density");
+        drop(scene);
+        h.frame();
+    }
+    assert_eq!(h.tab.undo.len(), steps, "nothing while it is held");
+    h.btn(corner, false);
+    assert_eq!(h.tab.undo.len(), steps + 1);
+    assert_eq!(h.tab.undo.last().unwrap().label, "Texel density");
+    h.tab.do_undo_for_test();
+    assert_ne!(h.tab.handle.read().unwrap().texel, 5.0, "undo takes the whole drag back");
+}

@@ -31,7 +31,7 @@ fn dragging_a_bar_by_hand_moves_the_card() {
     );
     h.run_steps(4);
     let start = days(&today).unwrap();
-    let day = h.state().roadmap.day;
+    let day = h.state().roadmap[&(0, 0)].day;
     let bar = h.ctx.read_response(egui::Id::unique(("roadmap_bar", 0usize, 0usize, 900u32))).expect("the card has a bar").rect;
     let from = bar.center();
     let to = from + vec2(day * 5.0, 0.0);
@@ -87,13 +87,25 @@ fn the_roadmap_opens_on_the_dated_cards() {
         let bar = h.ctx.read_response(egui::Id::unique(("roadmap_bar", 0usize, 0usize, id))).expect("a bar").rect;
         assert!(bar.left() > LABEL && bar.right() < 1024.0, "{id}: {bar:?}");
     }
-    assert_eq!(h.state().roadmap.late_unseen, 0);
-    let zoom = h.state().roadmap.day;
-    h.state_mut().roadmap.to_today = true;
+    assert_eq!(h.state().roadmap[&(0, 0)].late_unseen, 0);
+    let zoom = h.state().roadmap[&(0, 0)].day;
+    h.state_mut().roadmap.get_mut(&(0, 0)).expect("drawn before").to_today = true;
     h.run_steps(4);
-    assert_eq!(h.state().roadmap.day, zoom, "Today keeps the zoom");
+    assert_eq!(h.state().roadmap[&(0, 0)].day, zoom, "Today keeps the zoom");
     let first = h.ctx.read_response(egui::Id::unique(("roadmap_bar", 0usize, 0usize, 900u32))).expect("a bar").rect;
     assert!(first.right() < LABEL, "Today scrolls past the old cards: {first:?}");
-    assert!(h.state().roadmap.late_unseen > 0);
+    assert!(h.state().roadmap[&(0, 0)].late_unseen > 0);
     assert_eq!(opening(Some((0, 4000)), 100, 24.0, 700.0), (95, 24.0), "too long to fit: open on today");
+}
+#[test]
+fn a_card_with_one_date_keeps_the_other_empty() {
+    let one = || Card { due: "2026-12-10".into(), ..Card::default() };
+    let day = days("2026-12-12").unwrap();
+    let dates = |grab, at| {
+        let mut c = one();
+        set_dates(&mut c, grab, at);
+        (c.start, c.due)
+    };
+    assert_eq!(dates(Grab::Move, (day, day)), (String::new(), "2026-12-12".to_string()));
+    assert_eq!(dates(Grab::Start, (day - 4, day - 2)), ("2026-12-08".to_string(), "2026-12-10".to_string()));
 }

@@ -84,31 +84,17 @@ pub(super) fn waveform(ctx: &egui::Context, path: &Path) -> Option<Vec<f32>> {
 }
 
 fn font_image(file: std::path::PathBuf) -> Option<ColorImage> {
-    use ab_glyph::{Font, FontArc, PxScale, ScaleFont, point};
-    let font = FontArc::try_from_vec(std::fs::read(&file).ok()?).ok()?;
-    let scale = PxScale::from(46.0);
-    let scaled = font.as_scaled(scale);
+    let letters = crate::gfx::letters::Letters::with(ab_glyph::FontArc::try_from_vec(std::fs::read(&file).ok()?).ok()?);
+    let em = letters.em_for_line(46.0);
     let (w, h) = (170usize, 66usize);
     let mut pixels = vec![0u8; w * h * 4];
-    let mut x = 6.0f32;
-    let base = 8.0 + scaled.ascent();
-    for ch in "Aa Gg".chars() {
-        let glyph_id = font.glyph_id(ch);
-        let glyph = glyph_id.with_scale_and_position(scale, point(x, base));
-        x += scaled.h_advance(glyph_id);
-        if let Some(outline) = font.outline_glyph(glyph) {
-            let b = outline.px_bounds();
-            outline.draw(|gx, gy, c| {
-                let (px, py) = (b.min.x as i32 + gx as i32, b.min.y as i32 + gy as i32);
-                if px >= 0 && py >= 0 && (px as usize) < w && (py as usize) < h {
-                    let i = (py as usize * w + px as usize) * 4;
-                    let a = (c * 255.0) as u8;
-                    let keep = pixels[i + 3].max(a);
-                    pixels[i..i + 4].copy_from_slice(&[255, 255, 255, keep]);
-                }
-            });
+    letters.draw("Aa Gg", (6.0, 8.0 + letters.ascent(em)), em, |x, y, v| {
+        if x >= 0 && y >= 0 && (x as usize) < w && (y as usize) < h {
+            let i = (y as usize * w + x as usize) * 4;
+            let keep = pixels[i + 3].max((v * 255.0) as u8);
+            pixels[i..i + 4].copy_from_slice(&[255, 255, 255, keep]);
         }
-    }
+    });
     Some(ColorImage::from_rgba_unmultiplied([w, h], &pixels))
 }
 

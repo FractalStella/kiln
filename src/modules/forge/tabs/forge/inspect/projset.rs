@@ -512,7 +512,7 @@ pub(super) struct ProjSet {
 
 impl ProjSet {
     fn load(&mut self, proj: &Path) {
-        let t = std::fs::read_to_string(proj.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
+        let t = crate::project::godot::settings_text(proj);
         self.actions = read_actions(&t);
         self.autoloads = read_autoloads3(&t);
         self.layers = read_layers(&t, LAYER_KINDS[self.kind].0);
@@ -522,17 +522,13 @@ impl ProjSet {
         self.loaded = true;
     }
     fn edit(&mut self, proj: &Path, f: impl FnOnce(&str) -> String) {
-        let p = proj.join(crate::project::godot::GAME_FILE);
-        let t = std::fs::read_to_string(&p).unwrap_or_default();
-        let n = f(&t);
-        if n != t {
-            match crate::util::files::save_file(&p, n) {
-                Ok(_) => {
-                    self.msg = SAVED.into();
-                    self.g.restart_needed = true;
-                }
-                Err(e) => self.msg = e.to_string(),
+        match crate::project::godot::edit_settings(proj, f) {
+            Ok(true) => {
+                self.msg = SAVED.into();
+                self.g.restart_needed = true;
             }
+            Ok(false) => {}
+            Err(e) => self.msg = e.to_string(),
         }
         self.load(proj);
         self.g.loaded = false;
@@ -676,10 +672,10 @@ fn notices(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         }
     });
     if !st.g.msg.is_empty() {
-        ui.label(RichText::new(&st.g.msg).size(crate::theme::text::BODY).color(theme::ACCENT));
+        ui.label(RichText::new(&st.g.msg).size(crate::theme::text::BODY).color(theme::TEXT));
     }
     if !st.msg.is_empty() && st.msg != SAVED {
-        ui.label(RichText::new(&st.msg).size(crate::theme::text::BODY).color(theme::ACCENT));
+        ui.label(RichText::new(&st.msg).size(crate::theme::text::BODY).color(theme::TEXT));
     }
 }
 
@@ -1181,7 +1177,7 @@ fn layers_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
             for (i, k) in LAYER_KINDS.iter().enumerate() {
                 if crate::theme::kit::selectable_label(ui, cur == i, k.1).clicked() {
                     st.kind = i;
-                    st.layers = read_layers(&std::fs::read_to_string(proj.join(crate::project::godot::GAME_FILE)).unwrap_or_default(), k.0);
+                    st.layers = read_layers(&crate::project::godot::settings_text(proj), k.0);
                 }
             }
         });
@@ -1322,7 +1318,7 @@ fn locale_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         if theme::sbtn(ui, "Make a translation template (.pot)").on_hover_text("Collects every tr(\"...\") in scripts and every label, title, tooltip and placeholder text in scenes into translations/translations.pot, ready to hand to translators").clicked() {
             let (text, count) = super::pot::generate(proj);
             let dir = proj.join("translations");
-            let result = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(dir.join("translations.pot"), text));
+            let result = std::fs::create_dir_all(&dir).and_then(|_| crate::util::files::save_file(dir.join("translations.pot"), text));
             match result { Ok(()) => st.msg = format!("Wrote translations/translations.pot with {count} text{}", if count == 1 { "" } else { "s" }), Err(e) => st.msg = format!("Could not write the template: {e}") }
         }
     });
@@ -1332,7 +1328,7 @@ fn locale_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         }
     });
     theme::section(ui, "Pseudolocalization");
-    let t = std::fs::read_to_string(proj.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
+    let t = crate::project::godot::settings_text(proj);
     let key = "internationalization/pseudolocalization/use_pseudolocalization";
     let mut on = pcfg::get(&t, key).as_deref() == Some("true");
     if crate::forge_ui::toggle(
@@ -1404,7 +1400,7 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                             report.missing.join(", ")
                         ))
                         .size(crate::theme::text::BODY)
-                        .color(theme::ACCENT),
+                        .color(theme::WARNING),
                     )
                     .wrap(),
                 );
@@ -1413,7 +1409,7 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     }
     if let Some(i) = flip {
         let path = format!("res://addons/{}/plugin.cfg", st.plugins[i].dir);
-        let mut on = read_list(&std::fs::read_to_string(proj.join(crate::project::godot::GAME_FILE)).unwrap_or_default(), PLUGIN_KEY);
+        let mut on = read_list(&crate::project::godot::settings_text(proj), PLUGIN_KEY);
         let enabling: bool = !st.plugins[i].enabled;
         let report: super::addons::Report = super::addons::report_for(proj, &st.plugins[i].dir);
         if st.plugins[i].enabled {

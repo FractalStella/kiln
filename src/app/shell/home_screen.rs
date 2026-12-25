@@ -108,23 +108,7 @@ impl Shell {
         let after = self.wall_state();
         self.home_undo.changed(before, &after);
         self.search_as_you_type(ctx);
-        self.popped_windows(ctx, dt);
-        self.palette_window(ctx);
-        self.help_window(ctx);
-        self.go_to_asked_tab();
-        self.session_windows(ctx);
-        crate::ui::files::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
-        self.library_inbox(ctx);
-        crate::platform::blender::ui::window(ctx);
-        self.project_windows(ctx);
-        self.switching_screen(ctx);
-        self.toasts(ctx);
-        self.remember_window(ctx);
-        self.autosave_tick();
-        self.poll_dialog(ctx);
-        if self.data_dir.is_some() {
-            self.update_title(ctx);
-        }
+        self.windows(ctx, dt);
         if self.auto_shot.is_some() {
             ctx.request_repaint();
         }

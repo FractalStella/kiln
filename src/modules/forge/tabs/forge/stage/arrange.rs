@@ -85,7 +85,7 @@ impl Engine {
         let size: (f32, f32) = match cached {
             Some((at, size)) if at.elapsed() < Duration::from_secs(5) => size,
             _ => {
-                let text: String = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
+                let text: String = crate::project::godot::settings_text(&project);
                 let read = |name: &str, fallback: f32| pcfg::get(&text, name).and_then(|v| v.trim().parse().ok()).unwrap_or(fallback);
                 let size: (f32, f32) =
                     (read("display/window/size/viewport_width", 1152.0), read("display/window/size/viewport_height", 648.0));

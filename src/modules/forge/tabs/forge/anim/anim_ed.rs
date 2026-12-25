@@ -154,7 +154,7 @@ impl Engine {
                             ui.label(
                                 RichText::new(if title.is_empty() { "(unnamed library)".to_string() } else { title.clone() })
                                     .strong()
-                                    .color(theme::ACCENT),
+                                    .color(theme::TEXT),
                             );
                             if !file.is_empty() && !file.contains("::") {
                                 ui.label(RichText::new(file).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
@@ -569,7 +569,7 @@ impl Engine {
         let selected: String = self.sel.clone();
         let mut change: Option<(&str, Value)> = None;
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(format!("Link {from} → {to}")).color(theme::ACCENT));
+            ui.label(RichText::new(format!("Link {from} → {to}")).color(theme::TEXT));
             let mut fade: f64 = info["xfade_time"].as_f64().unwrap_or(0.0);
             ui.label("Cross-fade");
             if ui.add(crate::theme::kit::DragValue::new(&mut fade).range(0.0..=60.0).speed(0.01).suffix(" s")).changed() {

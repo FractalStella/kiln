@@ -27,9 +27,16 @@ pub struct Float {
 
 impl Mv {
     pub fn lift(buf: &PixBuf, from: Rect, shaped: Option<lasso::Shape>, copy: bool) -> Mv {
+        // Only what lies on the canvas is lifted, so the piece starts at the corner of that part.
+        let (area, shaped) = match shaped {
+            Some(shape) => match shape.clipped(buf.w, buf.h) {
+                Some(shape) => (shape.area, Some(shape)),
+                None => (Rect::new(from.x, from.y, 0, 0), None),
+            },
+            None => (from.clip(buf.w, buf.h), None),
+        };
         let mut base = buf.px.clone();
         if !copy {
-            let area = from.clip(buf.w, buf.h);
             for y in area.y..area.y + area.h {
                 for x in area.x..area.x + area.w {
                     if shaped.as_ref().is_none_or(|s| s.holds(x, y)) {
@@ -39,7 +46,7 @@ impl Mv {
                 }
             }
         }
-        Mv { sx: from.x, sy: from.y, fl: lasso::crop(buf, from, shaped.as_ref()), shaped, base: Arc::new(base) }
+        Mv { sx: area.x, sy: area.y, fl: lasso::crop(buf, area, shaped.as_ref()), shaped, base: Arc::new(base) }
     }
 }
 

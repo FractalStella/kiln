@@ -28,8 +28,7 @@ pub(super) fn messages(method: &str, args: &Value, next_id: &mut i64) -> Vec<(&'
     let mut out: Vec<(&'static str, Vec<Var>)> = vec![];
     match method {
         "set" => {
-            let inner: Vec<String> =
-                args[1].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+            let inner: Vec<String> = crate::util::json::strings(&args[1]);
             let readable = |value: &str| -> Option<Var> {
                 let parsed: Var = dbg::parse_value(value);
                 let lost: bool = matches!(&parsed, Var::Str(s) if s.contains('(') && s.ends_with(')'));

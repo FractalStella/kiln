@@ -8,6 +8,7 @@ use super::tips::{Mask, Mips};
 pub use super::wet::Under;
 use super::wet::{Carry, Wet};
 use crate::gfx::brush::settings::key;
+use crate::util::geom::short_turn;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Pt {
@@ -51,12 +52,6 @@ impl Default for Pt {
             persp: 1.0,
         }
     }
-}
-
-/// An angle difference the short way round, in -π..π: a pen's direction that crosses ±π between two points must not
-/// sweep the tip through a whole turn.
-pub fn turn(d: f32) -> f32 {
-    (d + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI
 }
 
 pub fn path(which: u8, w: f32, h: f32) -> Vec<Pt> {
@@ -126,7 +121,7 @@ impl Rng {
 }
 
 /// A random number 0..1 that only depends on its inputs, for patterns drawn the same every time a stamp is laid.
-fn hash01(x: i32, y: i32, seed: u32) -> f32 {
+pub(super) fn hash01(x: i32, y: i32, seed: u32) -> f32 {
     let mut h = (x as u32).wrapping_mul(0x8DA6_B343) ^ (y as u32).wrapping_mul(0xD816_3841) ^ seed.wrapping_mul(0xCB1A_B31F);
     h ^= h >> 13;
     h = h.wrapping_mul(0x5BD1_E995);
@@ -441,7 +436,7 @@ impl Planner {
             // Eased over distance, so the same line turns it the same however finely the pen's moves split it. Until
             // the line has gone a little way, its heading is taken whole: the first sub-pixel shake must not stick.
             let weight = if self.has_dir { 1.0 - (-length / DIR_SPAN).exp() } else { 1.0 };
-            self.dir += turn(heading - self.dir) * weight;
+            self.dir += short_turn(heading - self.dir) * weight;
             self.has_dir = self.walked + length >= DIR_SPAN * 0.5;
         }
         let (from, to) = (self.walked, self.walked + length);
@@ -453,10 +448,10 @@ impl Planner {
                 y: m(a.y, z.y),
                 p: m(a.p, z.p),
                 tilt: m(a.tilt, z.tilt),
-                az: a.az + turn(z.az - a.az) * t,
+                az: a.az + short_turn(z.az - a.az) * t,
                 speed: m(a.speed, z.speed),
                 time: m(a.time, z.time),
-                rot: (a.rot + turn(z.rot * std::f32::consts::TAU - a.rot * std::f32::consts::TAU) / std::f32::consts::TAU * t)
+                rot: (a.rot + short_turn(z.rot * std::f32::consts::TAU - a.rot * std::f32::consts::TAU) / std::f32::consts::TAU * t)
                     .rem_euclid(1.0),
                 tang: m(a.tang, z.tang),
                 persp: m(a.persp, z.persp),
@@ -550,7 +545,7 @@ impl Planner {
             return dir;
         }
         let held = self.fan_dir.unwrap_or(dir);
-        let now = held + turn(dir - held) * (1.0 - fan);
+        let now = held + short_turn(dir - held) * (1.0 - fan);
         self.fan_dir = Some(now);
         now
     }
@@ -1542,27 +1537,8 @@ pub fn blur_pixels(px: &[[u8; 4]], w: usize, h: usize, r: usize) -> Vec<[f32; 4]
 }
 
 fn box_blur(src: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
-    if r == 0 {
-        return src.to_vec();
-    }
-    let mut tmp = vec![0.0; w * h];
-    let mut out = vec![0.0; w * h];
-    let k = 1.0 / (2 * r + 1) as f32;
-    for y in 0..h {
-        let row = &src[y * w..(y + 1) * w];
-        let mut s: f32 = (0..=r).map(|i| row[i.min(w - 1)]).sum::<f32>() + row[0] * r as f32;
-        for x in 0..w {
-            tmp[y * w + x] = s * k;
-            s += row[(x + r + 1).min(w - 1)] - row[x.saturating_sub(r)];
-        }
-    }
-    for x in 0..w {
-        let mut s: f32 = (0..=r).map(|i| tmp[i.min(h - 1) * w + x]).sum::<f32>() + tmp[x] * r as f32;
-        for y in 0..h {
-            out[y * w + x] = s * k;
-            s += tmp[(y + r + 1).min(h - 1) * w + x] - tmp[y.saturating_sub(r) * w + x];
-        }
-    }
+    let mut out = src.to_vec();
+    crate::gfx::box_blur::blur::<1>(&mut out, w, h, &[r], crate::gfx::box_blur::Edge::Repeat);
     out
 }
 

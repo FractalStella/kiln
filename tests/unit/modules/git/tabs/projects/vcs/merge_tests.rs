@@ -173,8 +173,96 @@ fn fix_by_hand_then_mark_as_fixed_finishes_the_merge() {
 #[test]
 fn markers_are_found_only_at_the_start_of_a_line() {
     assert!(has_markers("a\n<<<<<<< yours\nb\n=======\nc\n>>>>>>> theirs\n"));
-    assert!(has_markers("=======\n"));
+    // How Markdown underlines a title.
+    assert!(!has_markers("Title\n=======\n"));
     assert!(!has_markers("a = \"<<<<<<< not a marker\"\n// ======= banner =======\n"));
+}
+
+#[test]
+fn keep_mine_in_a_text_file_keeps_their_other_lines() {
+    let text = |speed: u32, jump: u32| format!("speed = {speed}\n\n\n\n\n\n\n\njump = {jump}\n").into_bytes();
+    let r = Repo::new("mine-text", &[("player.cfg", &text(5, 2))]);
+    let merged = r.merge(&[("player.cfg", Some(&text(6, 2)))], &[("player.cfg", Some(&text(8, 3)))]);
+    assert!(matches!(&merged, Merged::Conflicts(f) if f == &["player.cfg"]), "{merged:?}");
+    resolve(&r.0, "player.cfg", "ours").unwrap();
+    assert_eq!(r.read("player.cfg").into_bytes(), text(6, 3));
+}
+
+#[test]
+fn a_clash_that_is_being_fixed_by_hand_is_never_written_over() {
+    let r = Repo::new("half-done", &[("player.cfg", b"speed = 5\n")]);
+    r.merge(&[("player.cfg", Some(b"speed = 6\n"))], &[("player.cfg", Some(b"speed = 8\n"))]);
+    let file = r.0.join("player.cfg");
+    std::fs::write(&file, "speed = 7 <<<<<<< not done yet\n").unwrap();
+    // Later than the merge also where the clock of the disk is coarse.
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+    std::fs::File::options().write(true).open(&file).unwrap().set_modified(later).unwrap();
+    assert_eq!(combine_untouched(&r.0), 0);
+    assert_eq!(r.read("player.cfg"), "speed = 7 <<<<<<< not done yet\n");
+}
+
+#[test]
+fn stored_changes_wait_while_a_clash_is_open() {
+    let r = Repo::new("pop-clash", &[("player.cfg", b"speed = 5\n"), ("notes.txt", b"one\n")]);
+    std::fs::write(r.0.join("notes.txt"), "stored\n").unwrap();
+    stash_save(&r.0, "later").unwrap();
+    let id = stash_list(&r.0)[0].id.clone();
+    r.merge(&[("player.cfg", Some(b"speed = 6\n"))], &[("player.cfg", Some(b"speed = 8\n"))]);
+    std::fs::write(r.0.join("player.cfg"), "half fixed\n").unwrap();
+    assert!(stash_pop(&r.0, &id).is_err());
+    assert_eq!(r.read("player.cfg"), "half fixed\n");
+    assert_eq!((r.conflicted(), stash_list(&r.0).len()), (vec!["player.cfg".to_string()], 1));
+}
+
+#[test]
+fn stored_changes_stay_stored_while_a_new_file_of_them_is_missing() {
+    let r = Repo::new("pop-new", &[("items.json", &items(BASE_ITEMS))]);
+    std::fs::write(r.0.join("items.json"), items(&[("sword", "damage", 7), ("shield", "armour", 3)])).unwrap();
+    std::fs::write(r.0.join("new.txt"), "stored\n").unwrap();
+    stash_save(&r.0, "later").unwrap();
+    let id = stash_list(&r.0)[0].id.clone();
+    assert!(!new_files_back(&r.0, &id).unwrap());
+    r.commit(&[("items.json", &items(&[("sword", "damage", 5), ("shield", "armour", 4)])), ("new.txt", b"another\n")], "newer");
+    assert!(stash_pop(&r.0, &id).is_err());
+    assert_eq!(r.read("new.txt"), "another\n");
+    assert_eq!(stash_list(&r.0).len(), 1);
+    std::fs::write(r.0.join("new.txt"), "stored\n").unwrap();
+    assert!(new_files_back(&r.0, &id).unwrap());
+}
+
+#[test]
+fn a_question_about_a_settled_file_deletes_nothing() {
+    let r = Repo::new("settled", &[("player.cfg", b"speed = 5\n")]);
+    r.merge(&[("player.cfg", Some(b"speed = 6\n"))], &[("player.cfg", Some(b"speed = 8\n"))]);
+    std::fs::write(r.0.join("player.cfg"), "speed = 7\n").unwrap();
+    mark_resolved(&r.0, "player.cfg").unwrap();
+    assert!(resolve(&r.0, "player.cfg", "ours").is_err());
+    assert_eq!(r.read("player.cfg"), "speed = 7\n");
+}
+
+#[test]
+fn uncommitted_work_waits_until_the_merge_is_over() {
+    for finish in [true, false] {
+        let r = Repo::new(&format!("shelf-{finish}"), &[("player.cfg", b"speed = 5\n"), ("notes.txt", b"one\n")]);
+        git::run(&r.0, &["switch", "-q", "teammate"]).unwrap();
+        r.commit(&[("player.cfg", b"speed = 8\n")], "theirs");
+        git::run(&r.0, &["switch", "-q", "main"]).unwrap();
+        r.commit(&[("player.cfg", b"speed = 6\n")], "mine");
+        std::fs::write(r.0.join("notes.txt"), "one\nnot committed\n").unwrap();
+        assert!(matches!(merge(&r.0, "teammate").unwrap(), Merged::Conflicts(_)));
+        assert!(shelf::filled(&r.0));
+        assert_eq!(r.read("notes.txt"), "one\n");
+        if finish {
+            resolve(&r.0, "player.cfg", "theirs").unwrap();
+            finish_merge(&r.0, "merged").unwrap();
+        } else {
+            merge_abort(&r.0).unwrap();
+        }
+        assert_eq!(r.read("player.cfg"), if finish { "speed = 8\n" } else { "speed = 6\n" });
+        assert_eq!(r.read("notes.txt"), "one\nnot committed\n");
+        assert_eq!(file_states(&r.0).len(), 1, "the work is not part of the merge");
+        assert!(!shelf::filled(&r.0));
+    }
 }
 
 #[test]

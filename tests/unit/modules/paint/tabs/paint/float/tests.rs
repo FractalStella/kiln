@@ -58,3 +58,18 @@ fn restoring_outside_the_layer_does_nothing_and_a_mismatched_base_is_ignored() {
     restore(&mut buf, &same, Rect::new(20, 20, 3, 3));
     assert_eq!(buf.get(1, 1), RED);
 }
+
+#[test]
+fn a_piece_that_hangs_off_the_canvas_is_carried_from_its_visible_corner() {
+    let mut buf = layer();
+    let shape = lasso::Shape::from_rect(Rect::new(-2, -1, 5, 4));
+    for shaped in [None, shape] {
+        let m = Mv::lift(&buf, Rect::new(-2, -1, 5, 4), shaped, false);
+        assert_eq!((m.sx, m.sy, m.fl.w, m.fl.h), (0, 0, 3, 3));
+        assert!(m.shaped.is_none_or(|s| s.area == Rect::new(0, 0, 3, 3)));
+    }
+    let m = Mv::lift(&buf, Rect::new(-2, -1, 5, 4), None, false);
+    let before = buf.px.clone();
+    place(&mut buf, &m, m.sx, m.sy);
+    assert_eq!(buf.px, before, "put down where it was, the layer is as it was");
+}

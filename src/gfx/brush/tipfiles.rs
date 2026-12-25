@@ -78,39 +78,22 @@ pub fn parse_gih(b: &[u8]) -> Option<(String, Vec<Gbr>)> {
 /// Typed words as a tip: the letters are the paint, on a box that fits them (the longest side `TIP_MAX`). None for
 /// empty text or a font that does not load.
 pub fn text_mask(words: &str) -> Option<Mask> {
-    use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
     static FONT: &[u8] = include_bytes!("../../../assets/fonts/Inter-Medium.ttf");
-    let words = words.trim();
+    let words: String = words.trim().chars().filter(|c| !c.is_control()).take(40).collect();
     if words.is_empty() {
         return None;
     }
-    let font = FontRef::try_from_slice(FONT).ok()?;
-    let scale = PxScale::from(TIP_MAX as f32 / 2.0);
-    let scaled = font.as_scaled(scale);
-    let (mut x, mut prev, mut glyphs) = (0.0f32, None, Vec::new());
-    for c in words.chars().filter(|c| !c.is_control()).take(40) {
-        let id = font.glyph_id(c);
-        if let Some(p) = prev {
-            x += scaled.kern(p, id);
-        }
-        glyphs.push(id.with_scale_and_position(scale, point(x, scaled.ascent())));
-        x += scaled.h_advance(id);
-        prev = Some(id);
-    }
-    let (w, h) = ((x.ceil() as usize + 2).max(1), scaled.height().ceil() as usize + 2);
+    let letters = crate::gfx::letters::Letters::with(ab_glyph::FontArc::try_from_slice(FONT).ok()?);
+    let line = TIP_MAX as f32 / 2.0;
+    let em = letters.em_for_line(line);
+    let (w, h) = ((letters.width(&words, em).ceil() as usize + 2).max(1), line.ceil() as usize + 2);
     let mut a = vec![0u8; w * h];
-    for g in glyphs {
-        if let Some(o) = font.outline_glyph(g) {
-            let r = o.px_bounds();
-            o.draw(|gx, gy, v| {
-                let (px, py) = (r.min.x as i32 + gx as i32 + 1, r.min.y as i32 + gy as i32 + 1);
-                if px >= 0 && py >= 0 && (px as usize) < w && (py as usize) < h {
-                    let i = py as usize * w + px as usize;
-                    a[i] = a[i].max((v * 255.0) as u8);
-                }
-            });
+    letters.draw(&words, (1.0, 1.0 + letters.ascent(em)), em, |x, y, v| {
+        if x >= 0 && y >= 0 && (x as usize) < w && (y as usize) < h {
+            let i = y as usize * w + x as usize;
+            a[i] = a[i].max((v * 255.0) as u8);
         }
-    }
+    });
     Some(Mask { w, h, a }.shrunk(TIP_MAX))
 }
 

@@ -1,5 +1,6 @@
 //! Settings' "Storage" page (what Kiln keeps on this computer) and "Extra tools" page (C# and Blender).
 use crate::ui::dialog::{self, Answer};
+use crate::util::text::size_text;
 use crate::{
     modules::{Level, notify},
     theme::{self, kit},
@@ -29,6 +30,7 @@ pub(super) struct Shelf {
 #[derive(Default)]
 pub(super) struct Storage {
     remove_csharp: bool,
+    remove_blender: bool,
     csharp_busy: bool,
     shelves: Vec<Shelf>,
     loading: Option<mpsc::Receiver<Vec<Shelf>>>,
@@ -47,16 +49,9 @@ pub(super) fn size_of(path: &Path) -> u64 {
     std::fs::read_dir(path).map(|d| d.flatten().map(|e| size_of(&e.path())).sum()).unwrap_or(0)
 }
 
-pub(super) fn human(bytes: u64) -> String {
-    let b = bytes as f64;
-    if b >= 1e9 {
-        format!("{:.1} GB", b / 1e9)
-    } else if b >= 1e6 {
-        format!("{:.1} MB", b / 1e6)
-    } else if b >= 1e3 {
-        format!("{:.0} KB", b / 1e3)
-    } else {
-        format!("{bytes} bytes")
+fn open_folder(dir: &Path) {
+    if let Err(e) = crate::open_target::open_target(&dir.to_string_lossy()) {
+        notify(Level::Error, format!("Could not open {}: {e}", dir.display()));
     }
 }
 
@@ -125,7 +120,7 @@ fn total_bar(ui: &mut egui::Ui, shelves: &[Shelf]) {
         ui.interact(part, ui.scope_id().with(("used", i)), egui::Sense::hover()).on_hover_text(format!(
             "{}: {}",
             shelves[i].title,
-            human(shelves[i].bytes)
+            size_text(shelves[i].bytes)
         ));
     }
 }
@@ -159,19 +154,17 @@ impl Storage {
         let wake = ctx.clone();
         std::thread::spawn(move || {
             let mut list = shelves(&data);
-            if let Some(home) = std::env::var_os("HOME") {
-                list.insert(
-                    0,
-                    Shelf {
-                        title: "Your Kiln folder",
-                        about: "Documents/Kiln: your saved files and projects",
-                        paths: vec![PathBuf::from(home).join("Documents/Kiln")],
-                        removable: false,
-                        bytes: 0,
-                        items: vec![],
-                    },
-                );
-            }
+            list.insert(
+                0,
+                Shelf {
+                    title: "Your Kiln folder",
+                    about: "Your saved files and projects",
+                    paths: vec![crate::workspace::Workspace::load(&data).root()],
+                    removable: false,
+                    bytes: 0,
+                    items: vec![],
+                },
+            );
             let _ = tx.send(list.into_iter().map(measure).collect());
             wake.request_repaint();
         });
@@ -194,17 +187,8 @@ impl Storage {
                     blender::ui::ask("Using Blender features");
                 }
                 if ours {
-                    let arm = egui::Id::unique("remove_blender");
-                    let armed = ui.data(|d| d.get_temp::<bool>(arm)).unwrap_or(false);
-                    let label = if armed { "Click again to remove" } else { "Remove downloaded Blender…" };
-                    if theme::btn_any(ui, theme::danger(label)).clicked() {
-                        ui.data_mut(|d| d.insert_temp(arm, !armed));
-                        if armed {
-                            match get::remove() {
-                                Ok(()) => notify(Level::Success, "The downloaded Blender was removed"),
-                                Err(e) => notify(Level::Warn, format!("{e:#}")),
-                            }
-                        }
+                    if theme::btn_any(ui, theme::danger("Remove downloaded Blender…")).clicked() {
+                        self.remove_blender = true;
                     }
                 }
             });
@@ -285,6 +269,40 @@ impl Storage {
         }
     }
 
+    /// One row for each language server Kiln can download for the code editor.
+    fn server_rows(ui: &mut egui::Ui) {
+        use crate::lang::servers;
+        for (spec, download) in servers::SPECS.iter().filter_map(|s| Some((s, s.download?))) {
+            let about = format!("An extra download, not part of Kiln: completion and error checking for {} in Code.", spec.name);
+            kit::setting_row(ui, &format!("{} language server", spec.name), &about, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    let working = servers::installing(spec);
+                    let status = match servers::find(spec) {
+                        _ if working => "Downloading…",
+                        Some(_) => "Installed",
+                        None => "Not installed",
+                    };
+                    ui.label(RichText::new(status).color(theme::TEXT_MUTED));
+                    if status != "Not installed" {
+                        return;
+                    }
+                    let program = download.binary.trim_end_matches(".exe");
+                    let tip = format!("{program} {}, from github.com", download.version);
+                    if theme::btn(ui, &format!("Download {program}")).on_hover_text(tip).clicked() {
+                        let wake = ui.ctx().clone();
+                        servers::start_install(spec, move |done| {
+                            match done {
+                                Ok(_) => notify(Level::Success, format!("The {} language server is ready", spec.name)),
+                                Err(e) => notify(Level::Error, format!("Could not get the {} language server: {e:#}", spec.name)),
+                            }
+                            wake.request_repaint();
+                        });
+                    }
+                });
+            });
+        }
+    }
+
     fn csharp_confirm(&mut self, ctx: &egui::Context) {
         if !self.remove_csharp {
             return;
@@ -304,11 +322,28 @@ impl Storage {
         }
     }
 
+    fn blender_confirm(&mut self, ctx: &egui::Context) {
+        if !self.remove_blender {
+            return;
+        }
+        let what = "The Blender that Kiln downloaded is deleted. A copy you installed yourself stays.";
+        let answer = dialog::confirm(ctx, "Remove Blender?", what, "Remove Blender");
+        if answer == Answer::Main {
+            match crate::platform::blender::get::remove() {
+                Ok(()) => notify(Level::Success, "The downloaded Blender was removed"),
+                Err(e) => notify(Level::Error, format!("{e:#}")),
+            }
+        }
+        self.remove_blender = answer.waiting();
+    }
+
     /// The "Extra tools" page: optional programs Kiln can use.
     pub(super) fn tools_ui(&mut self, ui: &mut egui::Ui) {
         self.csharp_row(ui);
+        Self::server_rows(ui);
         self.blender_row(ui);
         self.csharp_confirm(ui.ctx());
+        self.blender_confirm(ui.ctx());
     }
 
     pub(super) fn ui(&mut self, ui: &mut egui::Ui) {
@@ -324,7 +359,7 @@ impl Storage {
         let total: u64 = self.shelves.iter().map(|s| s.bytes).sum();
         ui.horizontal_wrapped(|ui| {
             let used =
-                if self.loading.is_some() { "Counting…".to_string() } else { format!("Kiln uses {} on this computer", human(total)) };
+                if self.loading.is_some() { "Counting…".to_string() } else { format!("Kiln uses {} on this computer", size_text(total)) };
             ui.label(RichText::new(used).color(theme::TEXT));
             if self.loading.is_none() && theme::icon_text_button(ui, "refresh", "Count again", false, "Count the sizes again").clicked() {
                 let ctx = ui.ctx().clone();
@@ -335,7 +370,7 @@ impl Storage {
                 && let Some(dir) = crate::shell::data_dir(false)
             {
                 let _ = std::fs::create_dir_all(&dir);
-                let _ = crate::open_target::open_target(&dir.to_string_lossy());
+                open_folder(&dir);
             }
         });
         ui.add_space(theme::SPACE_S);
@@ -344,7 +379,7 @@ impl Storage {
         for shelf in &self.shelves {
             kit::setting_row(ui, shelf.title, shelf.about, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    let size = if shelf.paths.is_empty() { "Nothing yet".to_string() } else { human(shelf.bytes) };
+                    let size = if shelf.paths.is_empty() { "Nothing yet".to_string() } else { size_text(shelf.bytes) };
                     ui.label(RichText::new(size).color(theme::TEXT_MUTED));
                     let Some(first) = shelf.paths.first() else { return };
                     let open = self.open.contains(&shelf.title);
@@ -360,7 +395,7 @@ impl Storage {
                     }
                     if theme::btn(ui, "Open folder").on_hover_text(first.display().to_string()).clicked() {
                         let at = if first.is_dir() { first.clone() } else { first.parent().map(Path::to_path_buf).unwrap_or_default() };
-                        ui.ctx().open_url(egui::OpenUrl::new_tab(format!("file://{}", at.display())));
+                        open_folder(&at);
                     }
                 });
             });
@@ -372,7 +407,7 @@ impl Storage {
                             if shelf.removable && theme::small(ui, theme::danger("Remove…")).clicked() {
                                 self.asked = Some(item.clone());
                             }
-                            ui.label(RichText::new(human(item.bytes)).color(theme::TEXT_MUTED));
+                            ui.label(RichText::new(size_text(item.bytes)).color(theme::TEXT_MUTED));
                             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                                 ui.add(egui::Label::new(RichText::new(&item.name).color(theme::TEXT_SECONDARY)).truncate());
                             });
@@ -383,7 +418,7 @@ impl Storage {
         }
         if let Some(item) = self.asked.clone() {
             let title = format!("Remove {}?", item.name);
-            let what = format!("{} is deleted from this computer. This cannot be undone.", human(item.bytes));
+            let what = format!("{} is deleted from this computer. This cannot be undone.", size_text(item.bytes));
             let answer = dialog::confirm(ui.ctx(), &title, what, "Remove");
             if answer == Answer::Main {
                 let result = if item.path.is_dir() { std::fs::remove_dir_all(&item.path) } else { std::fs::remove_file(&item.path) };

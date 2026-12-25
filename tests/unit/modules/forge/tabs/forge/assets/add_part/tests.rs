@@ -60,8 +60,8 @@ fn a_pick_adds_what_it_shows() {
     let customs = vec![CustomType { name: "Door".into(), base: "Node2D".into(), script: "res://addons/doors/door.gd".into() }];
     let act = |pick: &str| Found::of(pick, &tree, &customs).map(|found| found.act("Level"));
     let is = |act: Option<Act>, call: &str, args: Value| matches!(act, Some(Act::Call(c, a, _)) if c == call && a == args);
-    assert!(is(act("Mesh"), "add_kind", json!(["Level", "MeshInstance3D", "Mesh", {}])));
-    assert!(is(act("Cube"), "add_kind", json!(["Level", "MeshInstance3D", "Cube", { "mesh": "new:BoxMesh" }])));
+    assert!(is(act("Mesh"), "add_kind", json!(["Level", "MeshInstance3D", "Mesh", {}, ""])));
+    assert!(is(act("Cube"), "add_kind", json!(["Level", "MeshInstance3D", "Cube", { "mesh": "new:BoxMesh" }, ""])));
     assert!(is(act("class:GraphEdit"), "add", json!(["Level", "GraphEdit", "GraphEdit"])));
     assert!(is(act("res://addons/doors/door.gd"), "add_custom", json!(["Level", "Node2D", "res://addons/doors/door.gd", "Door"])));
     assert!(act("Gone").is_none());

@@ -452,22 +452,9 @@ pub fn export_declarations(text: &str) -> Vec<String> {
 }
 
 pub fn script_files(root: &Path) -> Vec<PathBuf> {
-    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-            let path = entry.path();
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if name.starts_with('.') || matches!(name.as_str(), "bin" | "obj" | "builds") {
-                continue;
-            }
-            if path.is_dir() {
-                walk(&path, out);
-            } else if path.extension().is_some_and(|x| x == "cs") {
-                out.push(path);
-            }
-        }
-    }
     let mut out = vec![];
-    walk(root, &mut out);
+    let skip = |name: &str| crate::util::files::not_source(name) || matches!(name, "bin" | "obj");
+    crate::util::files::files_into(root, &skip, &|p| crate::util::files::has_ext(p, &["cs"]), &mut out);
     out.sort();
     out
 }

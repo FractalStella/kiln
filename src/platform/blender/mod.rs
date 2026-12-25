@@ -81,7 +81,7 @@ pub fn choose(path: &Path) -> anyhow::Result<String> {
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    std::fs::write(file, program.to_string_lossy().as_bytes())?;
+    crate::util::files::save_file(file, program.to_string_lossy().as_bytes())?;
     refresh();
     Ok(version)
 }

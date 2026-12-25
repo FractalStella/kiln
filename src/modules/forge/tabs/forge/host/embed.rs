@@ -180,7 +180,7 @@ impl Engine {
         if let Some((title, ext)) = chosen {
             match new_editor_file(&project, title, ext) {
                 Ok(path) => {
-                    self.files_at = Instant::now() - Duration::from_secs(60);
+                    self.files_at = crate::util::time::instant_ago(60);
                     if !self.open_asset(path.clone()) {
                         let _ = std::fs::remove_file(path);
                     }
@@ -243,7 +243,7 @@ impl Engine {
             Ok(_) => {
                 e.failed = false;
                 e.note = format!("saved {}", chrono_free_now());
-                self.files_at = Instant::now() - Duration::from_secs(60);
+                self.files_at = crate::util::time::instant_ago(60);
             }
             Err(er) => {
                 e.failed = true;
@@ -262,7 +262,7 @@ impl Engine {
         let name: String = e.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         egui::Frame::NONE.inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(format!("{} editing {name}", e.module)).color(theme::ACCENT).size(crate::theme::text::BODY));
+                ui.label(egui::RichText::new(format!("{} editing {name}", e.module)).color(theme::TEXT).size(crate::theme::text::BODY));
                 ui.label(
                     egui::RichText::new(if e.note.is_empty() && e.path.extension().is_some_and(|x| x.eq_ignore_ascii_case("glb")) {
                         "changes rewrite the model file; the first original is kept beside it as .orig".to_string()

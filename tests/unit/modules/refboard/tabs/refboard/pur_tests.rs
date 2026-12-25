@@ -98,7 +98,7 @@ CREATE TABLE items_drawings (id INTEGER PRIMARY KEY,strokes BLOB);",
     drop(conn);
     let db = std::fs::read(&path).unwrap();
     let _ = std::fs::remove_file(&path);
-    let board = pur::read(&wrap(&db), None).unwrap();
+    let board = pur::read(&wrap(&db), None, false).unwrap();
     assert_eq!(board.pictures.len(), 1);
     assert_eq!(board.placed.len(), 4);
     let plain = &board.placed[0];
@@ -123,13 +123,43 @@ impl pur::Placed {
 fn boards_from_pureref_one_or_other_programs_are_refused_with_a_reason() {
     let mut old = qstring("1.11.1");
     old.extend([0u8; 64]);
-    assert!(format!("{:#}", pur::read(&old, None).unwrap_err()).contains("PureRef 1.11.1"));
-    assert!(pur::read(b"not a board", None).is_err());
+    assert!(format!("{:#}", pur::read(&old, None, false).unwrap_err()).contains("PureRef 1.11.1"));
+    assert!(pur::read(b"not a board", None, false).is_err());
 }
 
 #[test]
 fn note_html_becomes_plain_text() {
     assert_eq!(pur::html_text("<p>A &lt;b&gt;</p><p>B<br>C</p>"), "A <b>\nB\nC");
+    assert_eq!(pur::html_text("<p>İİİ</p><STYLE>p{}</STYLE><p>B</p>"), "İİİ\nB");
+}
+
+#[test]
+fn linked_pictures_are_read_beside_the_board_and_elsewhere_only_when_allowed() {
+    let dir = tempfile::tempdir().unwrap();
+    let (home, away) = (dir.path().join("home"), dir.path().join("away"));
+    for (folder, name) in [(&home, "near.png"), (&away, "far.png")] {
+        std::fs::create_dir_all(folder).unwrap();
+        std::fs::write(folder.join(name), b"bytes").unwrap();
+    }
+    let file = dir.path().join("board.sqlite");
+    let conn = rusqlite::Connection::open(&file).unwrap();
+    conn.execute_batch(
+        "CREATE TABLE images (id INTEGER PRIMARY KEY,source TEXT,data BLOB,width INTEGER,height INTEGER);
+CREATE TABLE items (parent INTEGER,id INTEGER PRIMARY KEY,name TEXT,transform BLOB,z REAL,opacity REAL,locked INTEGER,comment TEXT);
+CREATE TABLE items_images (image INTEGER,id INTEGER PRIMARY KEY,image_transform BLOB,image_bounds BLOB,flags INTEGER);
+CREATE TABLE items_notes (id INTEGER PRIMARY KEY,fixed_size TEXT,text TEXT);",
+    )
+    .unwrap();
+    let far = away.join("far.png");
+    for (id, source) in ["C:\\old\\place\\near.png", far.to_str().unwrap(), "../away/far.png", "gone.png"].iter().enumerate() {
+        conn.execute("INSERT INTO images VALUES (?1,?2,NULL,4,4)", rusqlite::params![id as i64, source]).unwrap();
+    }
+    drop(conn);
+    let board = wrap(&std::fs::read(&file).unwrap());
+    let asked = pur::read(&board, Some(&home), false).unwrap();
+    assert_eq!((asked.pictures.len(), asked.outside), (1, vec![far]));
+    let allowed = pur::read(&board, Some(&home), true).unwrap();
+    assert_eq!((allowed.pictures.len(), allowed.outside.len()), (2, 0));
 }
 
 #[test]
@@ -137,13 +167,13 @@ fn note_html_becomes_plain_text() {
 fn the_downloads_board_opens() {
     let Some(home) = std::env::var_os("HOME") else { return };
     let Ok(bytes) = std::fs::read(std::path::Path::new(&home).join("Downloads/sabu.pur")) else { return };
-    let board = pur::read(&bytes, None).unwrap();
+    let board = pur::read(&bytes, None, false).unwrap();
     println!("pictures {} placed {} missing {} drawings {}", board.pictures.len(), board.placed.len(), board.missing, board.drawings);
     for p in board.placed.iter().take(5) {
         println!("{:?} {:?} {:.1} flip {} crop {:?}", p.center, p.size, p.angle, p.flip, p.crop);
     }
     assert_eq!(board.placed.len(), 26);
     for pic in &board.pictures {
-        assert!(crate::imgfmt::decode_rgba(&pic.bytes).is_some());
+        assert!(crate::imgfmt::decode_rgba(pic.bytes()).is_some());
     }
 }

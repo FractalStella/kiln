@@ -46,6 +46,7 @@ pub fn fit_undo(bufs: &mut [&mut PixBuf], budget: usize) {
     while total > budget {
         let Some(b) = bufs.iter_mut().filter(|b| b.undo.len() > 1).max_by_key(|b| b.undo_bytes) else { return };
         let e = b.undo.remove(0);
+        b.drawn = true;
         b.undo_bytes -= e.bytes();
         total -= e.bytes();
     }
@@ -83,6 +84,8 @@ pub struct PixBuf {
     pub unguarded: Option<Rect>,
     pub resized: bool,
     pub version: u64,
+    /// Drawn on, though no undo step says so: the step was dropped, or this is a copy of a buffer that was.
+    pub drawn: bool,
     undo: Vec<Entry>,
     redo: Vec<Entry>,
     undo_bytes: usize,
@@ -107,6 +110,7 @@ impl PixBuf {
             // buffer: Paint keeps saved PNGs by it (B9). 2^32 buffers of 2^32 versions each: a 40-bit shift wrapped
             // after 16 million buffers, which a long session with many undo steps can make.
             version: FIRST_VERSION.fetch_add(1, std::sync::atomic::Ordering::Relaxed) << 32,
+            drawn: false,
             undo: vec![],
             redo: vec![],
             undo_bytes: 0,
@@ -333,6 +337,7 @@ impl PixBuf {
     fn trim(&mut self) {
         while self.undo.len() > 1 && (self.undo_bytes > UNDO_BUDGET || self.undo.len() > 100) {
             let e = self.undo.remove(0);
+            self.drawn = true;
             self.undo_bytes -= e.bytes();
         }
     }
@@ -391,6 +396,10 @@ impl PixBuf {
         self.undo.push(r);
         true
     }
+    /// Whether anything was drawn here since the buffer was made, leaving out what was undone again.
+    pub fn drawn_on(&self) -> bool {
+        self.drawn || !self.undo.is_empty()
+    }
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
@@ -405,6 +414,7 @@ impl PixBuf {
     /// Drops the whole history: it no longer fits the pixels (`Stack::same_size`).
     pub fn forget(&mut self) {
         self.stroke = None;
+        self.drawn = self.drawn_on();
         self.undo.clear();
         self.redo.clear();
         self.undo_bytes = 0;

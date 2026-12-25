@@ -172,8 +172,8 @@ impl RefBoard {
             tree_list::Part::Picture => {
                 let (r, _) = ui.allocate_exact_size(THUMB, Sense::hover());
                 // The board uploads a picture when it first shows it; until then the row has the icon of its kind.
-                match self.pics.get(&it.id).and_then(|p| p.tex.as_ref()) {
-                    Some((_, tex)) => list_view::show_preview(ui.painter(), r, tex),
+                match self.pictures.texture(it.id) {
+                    Some(tex) => list_view::show_preview(ui.painter(), r, tex),
                     None if it.is_drawing() => theme::glyph(ui.painter(), "pen", r.center(), theme::TEXT),
                     None if it.is_note() => theme::glyph(ui.painter(), if it.bare { "text" } else { "note" }, r.center(), theme::NOTE),
                     None => theme::glyph(ui.painter(), "paint", r.center(), theme::GROUP_6),
@@ -188,7 +188,11 @@ impl RefBoard {
 
     fn palette_dock(&mut self, ui: &mut egui::Ui) {
         if self.doc.picks.is_empty() {
-            theme::empty_note(ui, "paint", "No colours yet", "Hold I over a picture and click to keep a colour here");
+            let how = match super::tools::pick_key() {
+                Some(key) => format!("Hold {key} over a picture and click to keep a colour here"),
+                None => "Click a picture with the Eyedropper to keep a colour here".into(),
+            };
+            theme::empty_note(ui, "paint", "No colours yet", &how);
             return;
         }
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {

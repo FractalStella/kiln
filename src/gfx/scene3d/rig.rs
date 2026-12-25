@@ -867,7 +867,6 @@ pub struct RigState {
     pub grab: Option<(Grab, Vec3)>,
     pub follow: Option<Vec<ObjId>>,
     pub new_group: String,
-    dirty: bool,
 }
 
 impl BuildTab {
@@ -1150,7 +1149,7 @@ impl BuildTab {
             let (h, t) = (Vec3::from(sh), Vec3::from(st));
             edit_bone(scene, id, h, t, self.rg.x_mirror);
             finish_edit(scene);
-            self.rg.dirty = true;
+            self.edited("edit bone");
         }
         ui.horizontal(|ui| {
             ui.label("Roll");
@@ -1167,7 +1166,7 @@ impl BuildTab {
                     }
                 }
                 finish_edit(scene);
-                self.rg.dirty = true;
+                self.edited("edit bone");
             }
         });
         ui.horizontal_wrapped(|ui| {
@@ -1207,11 +1206,6 @@ impl BuildTab {
                 crate::modules::notify_brief(crate::util::text::pl(format!("Mirrored {n} bone(s)")));
             }
         });
-        let released = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().egui_wants_keyboard_input();
-        if self.rg.dirty && released {
-            self.rg.dirty = false;
-            self.commit(scene, "edit bone");
-        }
     }
 
     fn pose_ui(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
@@ -1434,17 +1428,10 @@ impl BuildTab {
                 d.constraints = list;
             }
             scene.touch();
-            if !commit {
-                self.rg.dirty = true;
-            }
+            self.edited("change constraint");
         }
-        let released = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().egui_wants_keyboard_input();
         if commit {
             cons::solve(scene);
-            self.rg.dirty = false;
-            self.commit(scene, "change constraint");
-        } else if self.rg.dirty && released {
-            self.rg.dirty = false;
             self.commit(scene, "change constraint");
         }
     }
@@ -1558,11 +1545,7 @@ impl BuildTab {
         }
         if changed {
             scene.touch();
-            self.rg.dirty = true;
-        }
-        if self.rg.dirty && !ui.input(|i| i.pointer.any_down()) {
-            self.rg.dirty = false;
-            self.commit(scene, "bone groups");
+            self.edited("bone groups");
         }
     }
 }

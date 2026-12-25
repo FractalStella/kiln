@@ -8,6 +8,10 @@ pub(super) enum Rk {
     Overrides(String),
     AnimStart(super::anim_panel::Start),
     TreeInfo,
+    /// `Mut`, with this message when it worked.
+    Done(&'static str),
+    /// The open scene was saved under this name, which is now its own.
+    SavedAs(String),
     LinkInfo,
     TilePick,
     Handles,
@@ -289,7 +293,6 @@ pub(crate) struct Xf {
     pub stats_val: Value,
     pub paused_game: bool,
     pub cmds: Vec<String>,
-    pub place_at: Option<String>,
     pub x: extras::Extras,
 }
 
@@ -348,7 +351,6 @@ impl Default for Xf {
             stats_val: Value::Null,
             paused_game: false,
             cmds: vec![],
-            place_at: None,
             x: extras::Extras::default(),
         }
     }

@@ -34,6 +34,18 @@ pub fn gutter_rect(gx: f32, edit: Rect) -> Rect {
     Rect::from_min_max(pos2(gx, edit.top()), pos2(gx + GUTTER_W, edit.bottom()))
 }
 
+/// The first line of the text that stands below `edge`, for a text whose rows start at `top`. Folded lines do not count.
+pub fn first_shown_line(galley: &egui::Galley, top: f32, edge: f32, hidden: &BTreeSet<usize>) -> usize {
+    let mut line = 0;
+    for row in &galley.rows {
+        if top + row.pos.y + row.height() > edge && !hidden.contains(&line) {
+            break;
+        }
+        line += usize::from(row.ends_with_newline);
+    }
+    line
+}
+
 pub fn paint_gutter(ui: &egui::Ui, galley: &Arc<egui::Galley>, top: egui::Pos2, gx: f32, gutter: Rect, g: &Gutter) {
     let painter = ui.painter();
     let mut line = 0u32;

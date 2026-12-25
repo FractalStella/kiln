@@ -694,7 +694,7 @@ pub fn ensure_attributes(root: &Path) {
     }
     block.push_str(&format!("{DIR}/** binary\n{ATTR_END}\n"));
     let path = root.join(".gitattributes");
-    let old = std::fs::read_to_string(&path).unwrap_or_default();
+    let Ok(old) = crate::util::files::read_or_empty(&path) else { return };
     let new = match (old.find(ATTR_START), old.find(ATTR_END)) {
         (Some(a), Some(b)) if b > a => {
             let end = old[b..].find('\n').map_or(old.len(), |n| b + n + 1);

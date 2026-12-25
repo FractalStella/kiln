@@ -49,3 +49,4 @@ Any of them is an external dependency (approval, docs/dependencies.md). Meanwhil
 - Forge naming (2026-12-21): Ctrl+G "Put the selection in a group node" and the tool column's Group button (clicking a child picks the group) share a name. Rename one? And "Maximise the view" (Shift+Space) is a third cousin of Focus mode: keep, merge or drop?
 - Kiln's top Help menu also has a Report a problem entry (Forge's was removed as useless): remove it too?
 - Forge Editor preferences > Accent (2026-12-22): it recolours chosen rows in all of Kiln, against "one selected look" (UI plan 2.1). Remove it, or keep it as the user's own choice? Kept for now.
+- Model and Level (audit, 2026-12-25): "Mirror X" (options of Select in Edit) and "Mirror-X editing" (options of the Mirror tool) are the same switch in two places. Keep only the one in Edit?

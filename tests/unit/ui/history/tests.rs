@@ -57,3 +57,23 @@ fn steps_undo_redo_and_limits() {
     // 3 records, 2 undos, 1 redo, 1 record, 1 undo; a failed undo or redo is no change.
     assert_eq!(s.revision(), 8);
 }
+
+#[test]
+fn a_recorder_makes_one_step_of_all_that_changed() {
+    use crate::modules::UndoNext;
+    let named = |_: &Vec<i32>, now: &Vec<i32>| (format!("add {}", now.len()), 8);
+    let name = |a: &Vec<i32>, b: &Vec<i32>| named(a, b).0;
+    let mut doc = vec![1];
+    let mut r = Recorder::new(doc.clone(), 10, 1 << 20);
+    r.keep(&doc, named);
+    assert_eq!(r.next(&doc, false, name), UndoNext::Nothing, "nothing changed yet");
+    doc.extend([2, 3]);
+    assert_eq!(r.next(&doc, false, name), UndoNext::Step("add 3".into()), "also before the step is made");
+    r.keep(&doc, named);
+    assert!(r.step(&mut doc, false));
+    assert_eq!((doc.clone(), r.kept()), (vec![1], &vec![1]));
+    assert!(!r.step(&mut doc, false));
+    assert_eq!(r.next(&doc, true, name), UndoNext::Step("add 3".into()));
+    assert!(r.step(&mut doc, true));
+    assert_eq!(doc, [1, 2, 3]);
+}

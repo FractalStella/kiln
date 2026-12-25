@@ -1,23 +1,68 @@
+use super::shelf;
 use crate::platform::git;
 use anyhow::{Context, Result, bail};
 use std::path::Path;
 use std::process::Command;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct FileState {
     pub path: String,
+    /// The old name of a renamed file. Both names go in a commit, or stay out of it, together.
+    pub from: Option<String>,
     pub staged: Option<char>,
     pub unstaged: Option<char>,
     pub conflicted: bool,
 }
 
-pub fn file_states(p: &Path) -> Vec<FileState> {
+impl FileState {
+    /// Whether git already knows the file: a new one is never touched by a merge.
+    pub fn tracked(&self) -> bool {
+        !self.conflicted && !(self.staged.is_none() && self.unstaged == Some('A'))
+    }
+}
+
+/// The branch and the changed files, from one `git status`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Standing {
+    pub branch: Option<String>,
+    pub head: Option<String>,
+    pub files: Vec<FileState>,
+}
+
+/// How the project stands, to show: a renamed file is one entry.
+pub fn standing(p: &Path) -> Result<Standing> {
+    read_status(p, "--find-renames")
+}
+
+/// Every changed path. The old name of a renamed file is a deleted file here, and the new one an added file.
+pub fn changes(p: &Path) -> Result<Vec<FileState>> {
+    Ok(read_status(p, "--no-renames")?.files)
+}
+
+/// The old name of each renamed file by its new one, from the same output `git::parse_status` reads, which drops it.
+fn old_names(raw: &str) -> std::collections::HashMap<&str, &str> {
+    let mut fields = raw.split('\0');
+    let mut out = std::collections::HashMap::new();
+    while let Some(entry) = fields.next() {
+        // `2 <two letters> <seven fields> <path>`, then the old path.
+        if entry.starts_with("2 ")
+            && let (Some(path), Some(old)) = (entry.splitn(10, ' ').nth(9), fields.next())
+        {
+            out.insert(path, old);
+        }
+    }
+    out
+}
+
+fn read_status(p: &Path, renames: &str) -> Result<Standing> {
     #[cfg(feature = "m-engine")]
     crate::modules::forge::tabs::forge::newgame::tidy_git_once(p);
     super::kiln_merge::install_driver_once(p);
-    let Ok(status) = git::status(p) else { return vec![] };
+    let args = ["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all", renames];
+    let raw = git::run(p, &args)?;
+    let (status, old) = (git::parse_status(&raw), old_names(&raw));
     let store = format!("{}/", crate::project::store::DIR);
-    status
+    let files = status
         .changes
         .into_iter()
         // The project store is Kiln's own: it is staged and sealed with the documents, never by hand.
@@ -29,9 +74,24 @@ pub fn file_states(p: &Path) -> Vec<FileState> {
                 Some('T') => Some('M'),
                 other => other,
             };
-            FileState { path: c.path, staged: shown(c.staged), unstaged: shown(c.unstaged), conflicted: c.conflicted }
+            let from = old.get(c.path.as_str()).map(|name| name.to_string());
+            FileState { path: c.path, from, staged: shown(c.staged), unstaged: shown(c.unstaged), conflicted: c.conflicted }
         })
-        .collect()
+        .collect();
+    Ok(Standing { branch: status.branch, head: status.head, files })
+}
+
+#[cfg(test)]
+pub fn file_states(p: &Path) -> Vec<FileState> {
+    changes(p).unwrap()
+}
+
+/// Refuses while there is uncommitted work, for what would mix with it.
+pub fn nothing_open(p: &Path) -> Result<()> {
+    if !changes(p)?.is_empty() {
+        bail!("Commit, stash or discard your changes first");
+    }
+    Ok(())
 }
 
 /// One file only, to set up tests: the commit form stages everything and takes out what is not ticked.
@@ -51,15 +111,41 @@ pub fn unstage(p: &Path, file: &str) -> Result<()> {
         git::run(p, &["rm", "--cached", "-q", "--ignore-unmatch", "--", file]).map(|_| ())
     }
 }
+#[cfg(test)]
 pub fn stage_all(p: &Path) -> Result<()> {
     git::run(p, &["add", "-A"]).map(|_| ())
 }
 
-pub fn diff(p: &Path, file: &str, staged: bool) -> Result<String> {
-    let untracked = !staged && git::status(p)?.changes.iter().any(|c| c.path == file && c.unstaged == Some('?'));
-    if untracked {
+/// Puts exactly the files of `ticked` in the next commit. Files that changed since the list was shown stay out, but
+/// what a merge brought (`merging`) is part of it in any case.
+pub fn stage_only(p: &Path, ticked: &std::collections::BTreeSet<&str>, merging: bool) -> Result<()> {
+    let mut add = vec![];
+    for f in changes(p)? {
+        if !ticked.contains(f.path.as_str()) {
+            if f.staged.is_some() && !merging {
+                unstage(p, &f.path)?;
+            }
+        } else if f.unstaged.is_some() {
+            add.extend(f.path.bytes().chain([0]));
+        }
+    }
+    if !add.is_empty() {
+        git::run_with_input(p, &["add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"], &add)?;
+    }
+    Ok(())
+}
+
+/// What a commit of the whole file would change in it. `from` is the old name of a renamed one.
+pub fn diff(p: &Path, file: &str, from: Option<&str>) -> Result<String> {
+    let args = ["ls-files", "--error-unmatch", "--", file];
+    let new = p.join(file).is_file() && !git::succeeds(p, &args);
+    if new {
         // git diff leaves new files out: show the whole file as added lines.
-        let text = std::fs::read_to_string(p.join(file)).unwrap_or_default();
+        let bytes = std::fs::read(p.join(file))?;
+        let text = String::from_utf8_lossy(&bytes);
+        if text.is_empty() {
+            return Ok(String::new());
+        }
         let mut out = format!("@@ -0,0 +1,{} @@\n", text.lines().count());
         for l in text.lines() {
             out.push('+');
@@ -68,25 +154,25 @@ pub fn diff(p: &Path, file: &str, staged: bool) -> Result<String> {
         }
         return Ok(out);
     }
-    let mut args = vec!["diff", "--no-color", "--no-ext-diff"];
-    if staged {
-        args.push("--cached");
-    }
-    args.extend(["--", file]);
-    git::run(p, &args)
+    let against = if git::has_commits(p) { "HEAD" } else { "--cached" };
+    let renames = if from.is_some() { "--find-renames" } else { "--no-renames" };
+    let args = ["diff", "--no-color", "--no-ext-diff", renames, against, "--", file];
+    git::run(p, &args.into_iter().chain(from).collect::<Vec<_>>())
 }
 
 pub const RESCUE: &str = "kiln-rescue";
 const RESCUES_KEPT: usize = 30;
+/// One merge can make more folders than are kept, so a newer one than this is never deleted.
+const RESCUED_FOR: std::time::Duration = std::time::Duration::from_secs(7 * 24 * 60 * 60);
 
 pub fn rescue(p: &Path, only: Option<&str>) -> Result<Option<std::path::PathBuf>> {
     let files: Vec<String> =
-        file_states(p).into_iter().map(|f| f.path).filter(|f| only.is_none_or(|o| o == f) && p.join(f).is_file()).collect();
+        changes(p)?.into_iter().map(|f| f.path).filter(|f| only.is_none_or(|o| o == f) && p.join(f).is_file()).collect();
     if files.is_empty() {
         return Ok(None);
     }
     let root = git::git_dir(p)?.join(RESCUE);
-    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    let stamp = stamp();
     let folder = (0..).map(|n| root.join(format!("{stamp}-{n:03}"))).find(|f| !f.exists()).context("No free rescue folder")?;
     for file in files {
         let to = folder.join(&file);
@@ -95,7 +181,8 @@ pub fn rescue(p: &Path, only: Option<&str>) -> Result<Option<std::path::PathBuf>
     }
     let mut old: Vec<std::path::PathBuf> = std::fs::read_dir(&root)?.flatten().map(|e| e.path()).collect();
     old.sort();
-    for extra in old.iter().take(old.len().saturating_sub(RESCUES_KEPT)) {
+    let is_old = |f: &Path| f.metadata().and_then(|m| m.modified()).is_ok_and(|at| at.elapsed().is_ok_and(|age| age > RESCUED_FOR));
+    for extra in old.iter().take(old.len().saturating_sub(RESCUES_KEPT)).filter(|f| is_old(f)) {
         let _ = std::fs::remove_dir_all(extra);
     }
     Ok(Some(folder))
@@ -111,9 +198,18 @@ fn restore(p: &Path, file: &str) -> Result<()> {
     git::run(p, &["checkout", "-f", "HEAD", "--", file]).map(|_| ())
 }
 
+/// Puts a file back to the last commit. A renamed one gets its old name back.
 pub fn discard(p: &Path, file: &str) -> Result<()> {
     rescue(p, Some(file))?;
-    restore(p, file)
+    let from = standing(p)?.files.into_iter().find(|f| f.path == file).and_then(|f| f.from);
+    // The new name goes first: where names that differ only in case are one file, the old one comes back after it.
+    restore(p, file)?;
+    match from {
+        // A new file that took the old name is another entry, which nobody asked to discard.
+        Some(from) if p.join(&from).exists() => unstage(p, &from),
+        Some(from) => restore(p, &from),
+        None => Ok(()),
+    }
 }
 
 pub fn discard_all(p: &Path) -> Result<()> {
@@ -121,14 +217,15 @@ pub fn discard_all(p: &Path) -> Result<()> {
         return merge_abort(p);
     }
     rescue(p, None)?;
-    for f in file_states(p) {
+    for f in changes(p)? {
         restore(p, &f.path)?;
     }
     Ok(())
 }
 
+#[cfg(test)]
 pub fn has_tracked_changes(p: &Path) -> bool {
-    file_states(p).iter().any(|f| !(f.staged.is_none() && f.unstaged == Some('A')))
+    file_states(p).iter().any(FileState::tracked)
 }
 
 /// Who Kiln commits as: the person chosen in Team, else git's own settings.
@@ -160,7 +257,7 @@ pub fn who_commits(me: Option<crate::team::Member>, configured: Option<(String, 
     }
     configured
         .filter(|c| !c.0.is_empty())
-        .ok_or_else(|| "Choose who you are first: press “Who are you?” at the top of Kiln".to_string())
+        .ok_or_else(|| "Choose who you are first: press “Who are you?” in Changes".to_string())
         .map_err(anyhow::Error::msg)
 }
 
@@ -197,21 +294,14 @@ pub fn commit_staged(p: &Path, msg: &str, amend: bool) -> Result<String> {
     commit_with(p, msg, &[])
 }
 
-pub fn revert(p: &Path, hash: &str) -> Result<()> {
-    crate::project::store::before_git(p, false)?;
-    let r = git::run_command(as_me(p)?.args(["revert", "--no-commit", hash]));
-    crate::project::store::restore_after_revert(p);
-    if !git::conflicts(p).is_empty() {
-        bail!("The revert has conflicts: resolve them, then commit");
-    }
-    r.map(|_| ())
-}
-
 pub fn reset_hard(p: &Path, rev: &str) -> Result<()> {
+    let _held = shelf::hold();
     rescue(p, None)?;
     crate::project::store::before_git(p, false)?;
     git::run(p, &["reset", "-q", "--hard", rev])?;
-    git::clear_busy(p)
+    git::clear_busy(p)?;
+    shelf::give_back(p);
+    Ok(())
 }
 
 fn parent_count(p: &Path, rev: &str) -> Result<usize> {
@@ -220,9 +310,7 @@ fn parent_count(p: &Path, rev: &str) -> Result<usize> {
 }
 
 pub fn revert_commit(p: &Path, rev: &str) -> Result<String> {
-    if !file_states(p).is_empty() {
-        bail!("Commit, stash or discard your changes first");
-    }
+    nothing_open(p)?;
     let id = git::commit_id(p, rev).context("No such commit")?;
     if parent_count(p, &id)? > 1 {
         bail!("That is a merge commit: revert it with git on the command line");
@@ -244,9 +332,7 @@ pub fn revert_commit(p: &Path, rev: &str) -> Result<String> {
 }
 
 pub fn cherry_pick(p: &Path, rev: &str) -> Result<String> {
-    if !file_states(p).is_empty() {
-        bail!("Commit, stash or discard your changes first");
-    }
+    nothing_open(p)?;
     let id = git::commit_id(p, rev).context("No such commit")?;
     if parent_count(p, &id)? > 1 {
         bail!("That is a merge commit: pick it with git on the command line");
@@ -261,7 +347,7 @@ pub fn cherry_pick(p: &Path, rev: &str) -> Result<String> {
         reset_hard(p, "HEAD")?;
         bail!("That commit clashes with this branch, so it cannot be copied by itself. Nothing was changed");
     }
-    if file_states(p).is_empty() {
+    if changes(p)?.is_empty() {
         git::clear_busy(p)?;
         bail!("That change is already here. Nothing was changed");
     }
@@ -282,15 +368,57 @@ pub fn stash_save(p: &Path, msg: &str) -> Result<()> {
     )
     .map(|_| ())
 }
-pub fn stash_list(p: &Path) -> Vec<String> {
-    let raw = git::run(p, &["stash", "list", "--format=%gs"]).unwrap_or_default();
-    raw.lines().enumerate().map(|(i, m)| format!("{i}: {m}")).collect()
+/// Changes stored for later. `id` is the commit git keeps them in: their place moves with every stash.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stash {
+    pub id: String,
+    pub name: String,
 }
-pub fn stash_pop(p: &Path, index: usize) -> Result<()> {
-    git::run(p, &["stash", "pop", "-q", &format!("stash@{{{index}}}")]).map(|_| ())
+pub fn stash_list(p: &Path) -> Vec<Stash> {
+    let raw = git::run(p, &["stash", "list", "--format=%H%x1f%gs"]).unwrap_or_default();
+    raw.lines().filter_map(|l| l.split_once('\x1f')).map(|(id, name)| Stash { id: id.into(), name: name.into() }).collect()
 }
-pub fn stash_drop(p: &Path, index: usize) -> Result<()> {
-    git::run(p, &["stash", "drop", "-q", &format!("stash@{{{index}}}")]).map(|_| ())
+fn stash_ref(p: &Path, id: &str) -> Result<String> {
+    let place = stash_list(p).iter().position(|s| s.id == id).context("These changes are not stored any more")?;
+    Ok(format!("stash@{{{place}}}"))
+}
+/// Puts stored changes back in the files. Where they clash with newer work the user decides, and they stay stored.
+pub fn stash_pop(p: &Path, id: &str) -> Result<()> {
+    let _held = shelf::hold();
+    // Only then is every conflict after it one of the stored changes, and not a file that is being fixed by hand.
+    ready(p)?;
+    let Err(why) = git::run(p, &["stash", "pop", "-q", &stash_ref(p, id)?]) else { return Ok(()) };
+    if git::conflicts(p).is_empty() {
+        return Err(why);
+    }
+    combine_all(p);
+    let left = git::conflicts(p);
+    if left.is_empty() {
+        if !new_files_back(p, id)? {
+            bail!(
+                "New files among the stored changes are here already with other contents, so they were left alone. The changes stay stored too"
+            );
+        }
+        return stash_drop(p, id);
+    }
+    bail!("The stored changes and newer ones both touch {}. Choose what to keep in Changes. They stay stored too", left.join(", "))
+}
+/// Whether the files that were new when the changes were stored are in the project as they were. git keeps them in a
+/// third parent of the stash, and leaves out every one that already exists.
+fn new_files_back(p: &Path, id: &str) -> Result<bool> {
+    let new = format!("{id}^3");
+    if !git::succeeds(p, &["rev-parse", "-q", "--verify", &new]) {
+        return Ok(true);
+    }
+    for file in git::run(p, &["ls-tree", "-r", "-z", "--name-only", &new])?.split('\0').filter(|f| !f.is_empty()) {
+        if std::fs::read(p.join(file)).ok() != stored(p, &format!("{new}:{file}"))? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+pub fn stash_drop(p: &Path, id: &str) -> Result<()> {
+    git::run(p, &["stash", "drop", "-q", &stash_ref(p, id)?]).map(|_| ())
 }
 
 pub fn tags(p: &Path) -> Vec<String> {
@@ -331,13 +459,13 @@ pub enum Merged {
 }
 
 pub fn merge(p: &Path, branch: &str) -> Result<Merged> {
-    if !has_tracked_changes(p) {
-        return merge_clean(p, branch);
-    }
-    let shelf = super::net::shelve(p)?;
+    let _held = shelf::hold();
+    ready(p)?;
+    shelf::settle(p)?;
+    shelf::fill(p)?;
     let r = merge_clean(p, branch);
     if !in_merge(p) {
-        super::net::put_back(p, &shelf, matches!(r, Ok(Merged::Merged(_) | Merged::FastForward)));
+        shelf::give_back(p);
     }
     r
 }
@@ -373,20 +501,47 @@ fn merge_clean(p: &Path, branch: &str) -> Result<Merged> {
     Ok(Merged::Merged(id))
 }
 pub fn merge_abort(p: &Path) -> Result<()> {
+    if !in_merge(p) {
+        bail!("No merge is waiting any more");
+    }
+    let _held = shelf::hold();
     rescue(p, None)?;
+    git::run(p, &["reset", "-q", "--hard", "HEAD"])?;
     git::clear_busy(p)?;
-    git::run(p, &["reset", "-q", "--hard", "HEAD"]).map(|_| ())
-}
-pub fn in_merge(p: &Path) -> bool {
-    git::busy(p)
+    shelf::give_back(p);
+    Ok(())
 }
 
-fn stamp() -> u128 {
+/// A rebase or bisect that was started on the command line. Only git there can end it.
+pub fn elsewhere(p: &Path) -> Option<&'static str> {
+    let g = git::git_dir(p).ok()?;
+    [("rebase-merge", "rebase"), ("rebase-apply", "rebase"), ("BISECT_LOG", "bisect")]
+        .into_iter()
+        .find(|(file, _)| g.join(file).exists())
+        .map(|(_, name)| name)
+}
+
+pub fn in_merge(p: &Path) -> bool {
+    elsewhere(p).is_none() && git::busy(p)
+}
+
+/// Refuses to start a merge, pull or rebase while something is unfinished.
+pub fn ready(p: &Path) -> Result<()> {
+    if let Some(name) = elsewhere(p) {
+        bail!("A git {name} is not finished. End it in a terminal first");
+    }
+    if git::busy(p) || !git::conflicts(p).is_empty() {
+        bail!("Settle the files that both sides changed first, in Changes of Git Tracker");
+    }
+    Ok(())
+}
+
+pub(super) fn stamp() -> u128 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis())
 }
 
 /// Keeps a version of a conflicted file in .git/kiln-rescue/<time>-<what>/ as `<label>-<name>`.
-fn keep_copy(p: &Path, what: &str, file: &str, label: &str, bytes: &[u8]) -> Result<()> {
+pub(super) fn keep_copy(p: &Path, what: &str, file: &str, label: &str, bytes: &[u8]) -> Result<()> {
     let name = Path::new(file).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let folder = git::git_dir(p)?.join(RESCUE).join(format!("{}-{what}", stamp()));
     let to = folder.join(Path::new(file).parent().unwrap_or(Path::new(""))).join(format!("{label}-{name}"));
@@ -395,29 +550,52 @@ fn keep_copy(p: &Path, what: &str, file: &str, label: &str, bytes: &[u8]) -> Res
     Ok(())
 }
 
+/// A version git keeps (`HEAD:path`, `:2:path`), with the line endings and the large files it has on disk; None when it
+/// is not there.
+pub(super) fn stored(p: &Path, spec: &str) -> Result<Option<Vec<u8>>> {
+    if !git::succeeds(p, &["cat-file", "-e", spec]) {
+        return Ok(None);
+    }
+    git::run_bytes(p, &["cat-file", "--filters", spec]).map(Some)
+}
+
 /// One side of a conflicted file: 1 the common base, 2 mine, 3 theirs.
-fn side(p: &Path, stage: u8, file: &str) -> Option<Vec<u8>> {
-    git::show(p, &format!(":{stage}:{file}"))
+fn side(p: &Path, stage: u8, file: &str) -> Result<Option<Vec<u8>>> {
+    stored(p, &format!(":{stage}:{file}"))
+}
+
+/// Whether a path is a link. Its text in git is where it points to, which must never be written into that file.
+pub(super) fn is_link(at: &Path) -> bool {
+    std::fs::symlink_metadata(at).is_ok_and(|m| m.is_symlink())
 }
 
 pub fn resolve(p: &Path, file: &str, side_name: &str) -> Result<()> {
+    // Without a conflict git has no versions of it, which would read as deleted on both sides.
+    if !git::conflicts(p).iter().any(|f| f == file) {
+        bail!("{file} is not a conflict any more. Nothing was changed");
+    }
     rescue(p, Some(file))?;
     let want = if side_name == "theirs" { 3 } else { 2 };
-    if let Some(other) = side(p, 5 - want, file) {
+    let (chosen, other) = (side(p, want, file)?, side(p, 5 - want, file)?);
+    if let Some(other) = &other {
         let label = if want == 3 { "mine" } else { "theirs" };
-        keep_copy(p, "not-kept", file, label, &other)
+        keep_copy(p, "not-kept", file, label, other)
             .with_context(|| format!("Nothing was changed: the other version of {file} could not be kept"))?;
+    }
+    if chosen.is_some() && is_link(&p.join(file)) {
+        git::run(p, &["checkout", if want == 3 { "--theirs" } else { "--ours" }, "--", file])?;
+        return git::run(p, &["add", "--", file]).map(|_| ());
     }
     // Both versions exist: merge them the Kiln way with the chosen side winning where you both changed the same
     // spot, so the rest of the other side's work stays (their new item, your other fix).
-    if let (Some(chosen), Some(other)) = (side(p, want, file), side(p, 5 - want, file)) {
-        if let Ok(merged) = merge_one(file, side(p, 1, file).as_deref(), &chosen, &other) {
-            std::fs::write(p.join(file), merged.bytes)?;
-            return git::run(p, &["add", "--", file]).map(|_| ());
-        }
+    if let (Some(chosen), Some(other)) = (&chosen, &other)
+        && let Ok(merged) = merge_one(file, side(p, 1, file)?.as_deref(), chosen, other)
+    {
+        std::fs::write(p.join(file), merged.bytes)?;
+        return git::run(p, &["add", "--", file]).map(|_| ());
     }
-    let Some(chosen) = side(p, want, file) else {
-        if p.join(file).is_file() {
+    let Some(chosen) = chosen else {
+        if p.join(file).is_file() || is_link(&p.join(file)) {
             std::fs::remove_file(p.join(file))?;
         }
         return git::run(p, &["rm", "--cached", "-q", "--ignore-unmatch", "--", file]).map(|_| ());
@@ -425,13 +603,23 @@ pub fn resolve(p: &Path, file: &str, side_name: &str) -> Result<()> {
     std::fs::write(p.join(file), chosen)?;
     git::run(p, &["add", "--", file]).map(|_| ())
 }
-pub fn auto_combine(p: &Path) -> usize {
-    combine_all(p).0
+/// Combines what a merge outside Kiln left. Only files that nobody wrote since it stopped: one that is being fixed by
+/// hand is never written over.
+pub fn combine_untouched(p: &Path) -> usize {
+    let time = |f: &Path| std::fs::metadata(f).and_then(|m| m.modified()).ok();
+    let stopped = git::git_dir(p).ok().and_then(|d| time(&d.join("MERGE_HEAD")));
+    let mut files = git::conflicts(p);
+    files.retain(|f| matches!((time(&p.join(f)), stopped), (Some(file), Some(stopped)) if file <= stopped));
+    combine(p, &files).0
 }
+/// Combines every clashing file, right after git stopped at them.
 pub fn combine_all(p: &Path) -> (usize, Vec<String>) {
+    combine(p, &git::conflicts(p))
+}
+fn combine(p: &Path, files: &[String]) -> (usize, Vec<String>) {
     let mut notes = vec![];
     let mut done = 0;
-    for f in &git::conflicts(p) {
+    for f in files {
         match combine_conflict(p, f) {
             Ok(Some(note)) => {
                 done += 1;
@@ -444,9 +632,6 @@ pub fn combine_all(p: &Path) -> (usize, Vec<String>) {
         }
     }
     (done, notes)
-}
-pub fn can_combine(_file: &str) -> bool {
-    true
 }
 /// Kiln's 3-way merge for one file: Godot scenes through Forge's scene merge, everything else through kiln_merge.
 pub struct Merge {
@@ -471,29 +656,30 @@ pub fn merge_one(file: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8]) ->
     Ok(Merge { bytes, note: report.summary(), clash: !report.both_changed.is_empty() })
 }
 pub fn combine_conflict(p: &Path, file: &str) -> Result<Option<String>> {
-    let (base, mine, theirs) = (side(p, 1, file), side(p, 2, file), side(p, 3, file));
+    let (base, mine, theirs) = (side(p, 1, file)?, side(p, 2, file)?, side(p, 3, file)?);
     let (Some(m), Some(t)) = (&mine, &theirs) else {
         if mine.is_none() && theirs.is_none() {
             bail!("No version to keep");
         }
         return Ok(None);
     };
-    let _ = keep_copy(p, "merged", file, "mine", m);
-    let _ = keep_copy(p, "merged", file, "theirs", t);
-    let merged = merge_one(file, base.as_deref(), m, t);
-    match merged {
-        Ok(merged) if !merged.clash => {
-            crate::util::files::save_file(p.join(file), &merged.bytes)?;
-            git::run(p, &["add", "--", file])?;
-            Ok(Some(merged.note))
-        }
-        _ => {
-            if let Some(marked) = with_markers(base.as_deref(), m, t) {
-                crate::util::files::save_file(p.join(file), &marked)?;
-            }
-            Ok(None)
-        }
+    if is_link(&p.join(file)) {
+        return Ok(None);
     }
+    let (bytes, note) = match merge_one(file, base.as_deref(), m, t) {
+        Ok(merged) if !merged.clash => (merged.bytes, Some(merged.note)),
+        _ => match with_markers(base.as_deref(), m, t) {
+            Some(marked) => (marked, None),
+            None => return Ok(None),
+        },
+    };
+    keep_copy(p, "merged", file, "mine", m)?;
+    keep_copy(p, "merged", file, "theirs", t)?;
+    crate::util::files::save_file(p.join(file), &bytes)?;
+    if note.is_some() {
+        git::run(p, &["add", "--", file])?;
+    }
+    Ok(note)
 }
 
 /// Text a person can fix in an editor: UTF-8, no NUL bytes, not a zip.
@@ -510,9 +696,10 @@ pub fn with_markers(base: Option<&[u8]>, mine: &[u8], theirs: &[u8]) -> Option<V
     git::merge_file(base, mine, theirs, ["yours", "common version", "theirs"]).ok().map(|(bytes, _)| bytes)
 }
 
-/// Whether a file still has conflict markers (a line starting with <<<<<<<, ======= or >>>>>>>).
+/// Whether a file still has conflict markers (a line starting with <<<<<<< or >>>>>>>). A line of only ======= is
+/// also how Markdown underlines a title, so it does not count by itself.
 pub fn has_markers(text: &str) -> bool {
-    text.lines().any(|l| l.starts_with("<<<<<<< ") || l == "=======" || l.starts_with(">>>>>>> "))
+    text.lines().any(|l| l.starts_with("<<<<<<< ") || l.starts_with(">>>>>>> "))
 }
 
 pub fn conflict_text(p: &Path, file: &str) -> String {
@@ -521,20 +708,38 @@ pub fn conflict_text(p: &Path, file: &str) -> String {
 pub fn mark_resolved(p: &Path, file: &str) -> Result<()> {
     git::run(p, &["add", "--", file]).map(|_| ())
 }
-pub fn finish_merge(p: &Path, msg: &str) -> Result<String> {
+/// Refuses while a file is conflicted. Checked before files are staged: git takes a staged file for a settled one.
+pub fn all_settled(p: &Path) -> Result<()> {
     if !git::conflicts(p).is_empty() {
         bail!("Resolve every conflicted file first");
     }
+    Ok(())
+}
+/// Commits a merge, without the work that was set aside for it.
+pub(super) fn commit_merge(p: &Path, msg: &str) -> Result<String> {
+    all_settled(p)?;
     let id = commit_with(p, msg, &["--allow-empty"])?;
     git::clear_busy(p)?;
     Ok(id)
 }
+/// Commits a merge that had stopped, then puts the work back that was set aside for it.
+pub fn finish_merge(p: &Path, msg: &str) -> Result<String> {
+    let _held = shelf::hold();
+    let id = commit_merge(p, msg)?;
+    shelf::give_back(p);
+    Ok(id)
+}
 
 pub fn rebase(p: &Path, onto: &str) -> Result<String> {
+    ready(p)?;
     crate::project::store::before_git(p, false)?;
     let count = git::run(p, &["rev-list", "--count", &format!("refs/heads/{onto}..HEAD")])?.trim().parse::<usize>().unwrap_or(0);
-    if git::run_command(as_me(p)?.args(["rebase", "-q", &format!("refs/heads/{onto}")])).is_err() {
-        let _ = git::run(p, &["rebase", "--abort"]);
+    if let Err(why) = git::run_command(as_me(p)?.args(["rebase", "-q", &format!("refs/heads/{onto}")])) {
+        // Without a rebase under way it never started, and there is nothing to cancel.
+        if elsewhere(p).is_none() {
+            return Err(why);
+        }
+        git::run(p, &["rebase", "--abort"])?;
         bail!("The rebase hit a conflict and was cancelled; merge instead");
     }
     Ok(format!("Rebased {count} commit(s) onto {onto}"))
@@ -570,8 +775,14 @@ pub fn add_ignore_and_license(p: &Path, ignore: Option<&str>, license: Option<&s
     if let Some(i) = ignore {
         let t = GITIGNORES.iter().find(|g| g.0 == i).context("Unknown .gitignore template")?.1;
         let f = p.join(".gitignore");
-        let old = std::fs::read_to_string(&f).unwrap_or_default();
+        let old = match std::fs::read_to_string(&f) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            read => read.context("Nothing was changed: .gitignore could not be read")?,
+        };
         let mut out = old.clone();
+        if !out.is_empty() && !out.ends_with('\n') {
+            out.push('\n');
+        }
         for l in t.lines() {
             if !old.lines().any(|x| x == l) {
                 out.push_str(l);
@@ -583,7 +794,7 @@ pub fn add_ignore_and_license(p: &Path, ignore: Option<&str>, license: Option<&s
     if let Some(l) = license {
         let t = LICENSES.iter().find(|g| g.0 == l).context("Unknown licence")?.1;
         let year = 1970 + std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) / 31_556_952;
-        std::fs::write(p.join("LICENSE"), t.replace("{year}", &year.to_string()).replace("{name}", owner))?;
+        crate::util::files::save_file(p.join("LICENSE"), t.replace("{year}", &year.to_string()).replace("{name}", owner))?;
     }
     Ok(())
 }

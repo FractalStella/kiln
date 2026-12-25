@@ -739,10 +739,10 @@ pub fn godot_companions(glb: &std::path::Path) -> anyhow::Result<bool> {
     let tres = format!(
         "[gd_resource type=\"BoneMap\" load_steps=2 format=3]\n\n[sub_resource type=\"SkeletonProfileHumanoid\" id=\"profile\"]\n\n[resource]\nprofile = SubResource(\"profile\")\n{bones}"
     );
-    std::fs::write(&map, tres)?;
+    crate::util::files::save_file(&map, tres)?;
     let settings = format!(
         "[remap]\n\nimporter=\"scene\"\ntype=\"PackedScene\"\n\n[params]\n\n_subresources={{\n\"nodes\": {{\n\"PATH:Skeleton3D\": {{\n\"retarget/bone_map\": Resource(\"res://{inside}\")\n}}\n}}\n}}\n"
     );
-    std::fs::write(import, settings)?;
+    crate::util::files::save_file(import, settings)?;
     Ok(true)
 }

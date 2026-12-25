@@ -120,13 +120,6 @@ pub fn read_snippets(project: &Path) -> Result<Vec<Snippet>, String> {
     read_list(&snippets_file(project))
 }
 
-fn write_json<T: Serialize>(path: &Path, value: &T) -> anyhow::Result<()> {
-    if let Some(folder) = path.parent() {
-        std::fs::create_dir_all(folder)?;
-    }
-    crate::util::files::save_file(path, serde_json::to_vec_pretty(value)?).map_err(anyhow::Error::from)
-}
-
 pub fn test_scripts(project: &Path) -> Vec<String> {
     let mut files = vec![];
     crate::util::files::files_into(
@@ -277,7 +270,7 @@ impl Code {
             }
         });
         if changed {
-            if let Err(why) = write_json(&tasks_file(project), &tasks) {
+            if let Err(why) = crate::util::files::save_json(&tasks_file(project), &tasks) {
                 notify(Level::Error, format!("{why:#}"));
             }
         }
@@ -351,7 +344,7 @@ impl Code {
             changed = true;
         }
         if changed {
-            if let Err(why) = write_json(&snippets_file(project), &snippets) {
+            if let Err(why) = crate::util::files::save_json(&snippets_file(project), &snippets) {
                 notify(Level::Error, format!("{why:#}"));
             }
         }

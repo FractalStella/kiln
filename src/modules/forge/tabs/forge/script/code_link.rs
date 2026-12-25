@@ -333,7 +333,7 @@ impl Engine {
             // Code saves it and tells Forge.
             return scripting::write(file, text, false);
         }
-        let before = std::fs::read_to_string(file).unwrap_or_default();
+        let before = crate::util::files::read_or_empty(file)?;
         self.write_script(file, &text)?;
         self.record_text(file, &before, &text);
         Ok(())

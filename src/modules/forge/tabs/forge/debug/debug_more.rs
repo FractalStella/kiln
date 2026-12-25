@@ -48,22 +48,16 @@ impl MoreDebug {
     }
 }
 
-pub(super) fn bytes_text(bytes: i64) -> String {
-    let value: f64 = bytes.max(0) as f64;
-    if value >= 1_048_576.0 {
-        format!("{:.2} MB", value / 1_048_576.0)
-    } else if value >= 1024.0 {
-        format!("{:.1} KB", value / 1024.0)
-    } else {
-        format!("{value:.0} B")
-    }
+/// The engine sends signed counts; it never means less than nothing.
+fn bytes_text(bytes: i64) -> String {
+    crate::util::text::size_text(bytes.max(0) as u64)
 }
 
 fn graph(ui: &mut egui::Ui, values: &VecDeque<(i64, i64)>) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 70.0), Sense::hover());
     ui.painter().rect_filled(rect, 3.0, theme::BACKGROUND);
     let top: f32 = values.iter().map(|v| v.0.max(v.1)).max().unwrap_or(1).max(1) as f32;
-    for (pick, color) in [(0usize, crate::theme::GROUP_6), (1, theme::ACCENT)] {
+    for (pick, color) in [(0usize, crate::theme::GROUP_6), (1, crate::theme::GROUP_2)] {
         let points: Vec<egui::Pos2> = values
             .iter()
             .enumerate()
@@ -118,7 +112,7 @@ impl Engine {
         let (down, up): (i64, i64) = self.xf.x.netdbg.bandwidth.back().copied().unwrap_or((0, 0));
         ui.horizontal(|ui| {
             ui.label(RichText::new(format!("In {}/s", bytes_text(down))).color(crate::theme::GROUP_6));
-            ui.label(RichText::new(format!("Out {}/s", bytes_text(up))).color(theme::ACCENT));
+            ui.label(RichText::new(format!("Out {}/s", bytes_text(up))).color(crate::theme::GROUP_2));
             if crate::theme::small(ui, "Clear").clicked() {
                 self.xf.x.netdbg.bandwidth.clear();
                 self.xf.x.netdbg.rpc.clear();
@@ -199,7 +193,7 @@ impl Engine {
                         let color: Color32 = if level > 0.0 {
                             crate::theme::DANGER
                         } else if level > -6.0 {
-                            theme::ACCENT
+                            crate::theme::WARNING
                         } else {
                             crate::theme::SUCCESS
                         };
@@ -220,7 +214,7 @@ impl Engine {
         egui::ScrollArea::vertical().id_salt("eng_clicks").auto_shrink([false, false]).show(ui, |ui| {
             for (path, class) in &self.xf.x.netdbg.clicked {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(class).color(theme::ACCENT));
+                    ui.label(RichText::new(class).color(theme::TEXT));
                     ui.label(path);
                 });
             }

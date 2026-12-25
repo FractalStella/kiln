@@ -100,12 +100,13 @@ impl Code {
         let Some(setup) = crate::csharp::setup() else { return };
         self.dbg.godot = root.join(crate::project::godot::GAME_FILE).is_file();
         if self.dbg.godot && !setup.engine_binary().is_file() {
-            self.output.push("Debugging a Godot C# game needs the C# edition of the engine. Settings, under Storage, can add it".into());
+            self.output
+                .push("Debugging a Godot C# game needs the C# edition of the engine. Settings, under Extra tools, can add it".into());
             self.show_panel(docks::OUTPUT);
             return;
         }
         if !setup.dotnet_binary().is_file() {
-            self.output.push("C# is not installed. Settings, under Storage, can add it".into());
+            self.output.push("C# is not installed. Settings, under Extra tools, can add it".into());
             self.show_panel(docks::OUTPUT);
             return;
         }

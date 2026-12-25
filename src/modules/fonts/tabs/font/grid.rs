@@ -58,7 +58,7 @@ impl FontTab {
         let enter = theme::submitted(ui, &field);
         field.on_hover_text("A letter, a name such as comma or acute, or a code such as U+0052. Enter picks the first one");
         let shown = shown_sections(&self.sections, &self.show, |set, c| {
-            self.show.keeps(self.masks.contains_key(&c), self.mark(c)) && find::finds(&self.find, c, &self.label(c), set)
+            self.show.keeps(self.doc.is_drawn(c), self.doc.mark(c)) && find::finds(&self.find, c, &self.doc.label(c), set)
         });
         let searching = !self.find.trim().is_empty();
         if let (true, true, Some(first)) = (enter, searching, shown.first().and_then(|s| s.1.first())) {
@@ -114,7 +114,7 @@ impl FontTab {
 
     /// One character: a click picks it for drawing, the right button gives its actions.
     fn tile(&self, ui: &mut egui::Ui, c: char, side: f32) -> Option<&'static str> {
-        let label = self.label(c);
+        let label = self.doc.label(c);
         let sel = self.sel == c;
         let has = self.thumbs.contains_key(&c);
         let (rect, resp) = theme::kit::hand_drawn_selected(ui, egui::Vec2::splat(side), Sense::click(), &format!("Character {label}"), sel);
@@ -134,7 +134,7 @@ impl FontTab {
                 }
             }
             // Only what still needs work stands out; the Sets panel counts the rest.
-            if let Some(mark @ marks::Mark::Redraw) = self.mark(c) {
+            if let Some(mark @ marks::Mark::Redraw) = self.doc.mark(c) {
                 p.circle_filled(rect.right_top() + vec2(-size::GAP_M, size::GAP_M), sets::DOT_R, mark.ink());
             }
         }
@@ -162,7 +162,7 @@ impl FontTab {
             }
         });
         let name = names::of(c).map_or_else(String::new, |name| format!("\n{name}"));
-        let mark = self.mark(c).map_or_else(String::new, |mark| format!("\n{}", mark.name()));
+        let mark = self.doc.mark(c).map_or_else(String::new, |mark| format!("\n{}", mark.name()));
         let state = if has { "Drawn. Click to edit" } else { "Not drawn yet. Click to draw it" };
         resp.on_hover_text(format!("{label}   {}{name}\n{state}{mark}", chars::code(c)));
         out

@@ -34,16 +34,21 @@ pub struct Loaded {
 
 #[derive(Default)]
 pub struct Loads {
-    jobs: Vec<JoinHandle<Loaded>>,
+    jobs: Vec<(Want, JoinHandle<Loaded>)>,
 }
 
 impl Loads {
     pub fn start(&mut self, path: &Path, want: Want) {
         let path = path.to_path_buf();
-        self.jobs.push(std::thread::spawn(move || {
+        let job = std::thread::spawn(move || {
             let got = read(&path, want);
             Loaded { path, want, got }
-        }));
+        });
+        self.jobs.push((want, job));
+    }
+    /// Forgets the pictures being read for a canvas's layer: their canvases are gone.
+    pub fn drop_layers(&mut self) {
+        self.jobs.retain(|(want, _)| !matches!(want, Want::Layer { .. }));
     }
     pub fn busy(&self) -> bool {
         !self.jobs.is_empty()
@@ -53,8 +58,8 @@ impl Loads {
         let mut done = vec![];
         let mut i = 0;
         while i < self.jobs.len() {
-            if self.jobs[i].is_finished() {
-                let job = self.jobs.remove(i);
+            if self.jobs[i].1.is_finished() {
+                let (_, job) = self.jobs.remove(i);
                 match job.join() {
                     Ok(l) => done.push(l),
                     Err(_) => crate::modules::notify(crate::modules::Level::Error, "Reading a picture failed".to_string()),

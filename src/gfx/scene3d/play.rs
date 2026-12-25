@@ -11,6 +11,8 @@ pub struct Tris {
     pub t: Vec<[Vec3; 3]>,
     cells: HashMap<(i32, i32, i32), Vec<u32>>,
     cell: f32,
+    /// Triangles too large to list cell by cell (a floor kilometres wide): always tested.
+    large: Vec<u32>,
 }
 impl Tris {
     fn key(&self, p: Vec3) -> (i32, i32, i32) {
@@ -18,12 +20,13 @@ impl Tris {
         (q.x as i32, q.y as i32, q.z as i32)
     }
     pub fn new(t: Vec<[Vec3; 3]>) -> Tris {
-        let mut s = Tris { t, cells: HashMap::new(), cell: 2.0 };
+        let mut s = Tris { t, cells: HashMap::new(), cell: 2.0, large: vec![] };
         for (i, tr) in s.t.iter().enumerate() {
             let mn = tr[0].min(tr[1]).min(tr[2]);
             let mx = tr[0].max(tr[1]).max(tr[2]);
             let (a, b) = (s.key(mn), s.key(mx));
             if (b.0 - a.0 + 1) as i64 * (b.1 - a.1 + 1) as i64 * (b.2 - a.2 + 1) as i64 > 200_000 {
+                s.large.push(i as u32);
                 continue;
             }
             for x in a.0..=b.0 {
@@ -38,7 +41,7 @@ impl Tris {
     }
     pub fn near(&self, mn: Vec3, mx: Vec3) -> Vec<u32> {
         let (a, b) = (self.key(mn), self.key(mx));
-        let mut out = vec![];
+        let mut out = self.large.clone();
         for x in a.0..=b.0 {
             for y in a.1..=b.1 {
                 for z in a.2..=b.2 {
@@ -93,36 +96,7 @@ pub fn ray_tri(o: Vec3, d: Vec3, t: &[Vec3; 3]) -> Option<f32> {
     (k > 1e-5).then_some(k)
 }
 pub fn closest_on_tri(p: Vec3, t: &[Vec3; 3]) -> Vec3 {
-    let (a, b, c) = (t[0], t[1], t[2]);
-    let (ab, ac, ap) = (b - a, c - a, p - a);
-    let (d1, d2) = (ab.dot(ap), ac.dot(ap));
-    if d1 <= 0.0 && d2 <= 0.0 {
-        return a;
-    }
-    let bp = p - b;
-    let (d3, d4) = (ab.dot(bp), ac.dot(bp));
-    if d3 >= 0.0 && d4 <= d3 {
-        return b;
-    }
-    let vc = d1 * d4 - d3 * d2;
-    if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
-        return a + ab * (d1 / (d1 - d3));
-    }
-    let cp = p - c;
-    let (d5, d6) = (ab.dot(cp), ac.dot(cp));
-    if d6 >= 0.0 && d5 <= d6 {
-        return c;
-    }
-    let vb = d5 * d2 - d1 * d6;
-    if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
-        return a + ac * (d2 / (d2 - d6));
-    }
-    let va = d3 * d6 - d5 * d4;
-    if va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0 {
-        return b + (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6)));
-    }
-    let den = 1.0 / (va + vb + vc);
-    a + ab * (vb * den) + ac * (vc * den)
+    super::voxel::nearest_on_triangle(p, t[0], t[1], t[2])
 }
 pub fn collision_tris(scene: &BuildScene) -> (Vec<[Vec3; 3]>, bool) {
     let (w, vis) = (scene.world_matrices(), scene.effective_visible());
@@ -288,9 +262,8 @@ impl BuildTab {
             return;
         }
         let tris = Tris::new(t);
-        let spawn = scene.objects.iter().enumerate().find(|(_, o)| o.kind == ObjKind::Spawn).map(|(i, o)| {
+        let spawn = scene.objects.iter().enumerate().find(|(_, o)| o.kind == ObjKind::Spawn).map(|(i, _)| {
             let w = scene.world_matrices()[i];
-            let _ = o;
             (w.transform_point3(Vec3::ZERO), w.to_scale_rotation_translation().1)
         });
         let f = self.cam.forward();
@@ -487,9 +460,9 @@ impl BuildTab {
         }
         let grabbed = self.lv.play.as_ref().is_some_and(|p| p.grabbed);
         let help = format!(
-            "PLAYING  ·  WASD move  ·  Space jump  ·  Shift run  ·  F fly{}  ·  R restart  ·  Esc stop{}",
+            "{}WASD moves, Space jumps, Shift runs, F flies{}, R restarts, Esc stops",
+            if grabbed { "" } else { "Click to capture the mouse. " },
             if fly { " (on: Space up, C down)" } else { "" },
-            if grabbed { "" } else { "  ·  click to capture the mouse" }
         );
         let gal = painter.layout_no_wrap(help, egui::FontId::proportional(crate::theme::text::BODY), crate::theme::TEXT);
         let at = rect.center_top() + vec2(-gal.size().x * 0.5, 10.0);
@@ -607,7 +580,7 @@ pub fn godot_exe() -> Option<std::path::PathBuf> {
             }
         }
     }
-    for p in ["/Applications/Godot.app/Contents/MacOS/Godot", "/usr/local/bin/godot", "/opt/godot/godot"] {
+    for p in ["/usr/local/bin/godot", "/opt/godot/godot"] {
         let p = std::path::PathBuf::from(p);
         if p.exists() {
             return Some(p);
@@ -617,6 +590,6 @@ pub fn godot_exe() -> Option<std::path::PathBuf> {
 }
 pub fn remember_godot(p: &std::path::Path) {
     if let Some(d) = crate::shell::data_dir(false) {
-        let _ = std::fs::write(d.join("godot_path.txt"), p.display().to_string());
+        let _ = crate::util::files::save_file(d.join("godot_path.txt"), p.display().to_string());
     }
 }

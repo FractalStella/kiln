@@ -35,7 +35,7 @@ impl Commit {
                 format!("Where you both changed the same spot, {file} takes {} version. Everything else from both of you is kept, and both versions are saved in .git/kiln-rescue.", if *side == "ours" { "your" } else { "their" }),
                 "Keep this version",
             ),
-            Danger::AbortMerge => ("Cancel the merge?".to_string(), "The pull is undone. Anything you fixed during the merge is copied to .git/kiln-rescue.".to_string(), "Cancel the merge"),
+            Danger::AbortMerge => ("Cancel the merge?".to_string(), "Your files go back to how they were before it, with the work you had not committed. Anything you fixed during the merge is copied to .git/kiln-rescue.".to_string(), "Cancel the merge"),
             Danger::ResetTo { hash, subject } => (format!("Reset to {hash}?"), format!("The branch moves back to “{subject}” and the files match it (git reset --hard). Later commits leave this branch and uncommitted changes are lost."), "Reset hard"),
             Danger::Revert { hash, subject } => (format!("Revert {hash}?"), format!("A new commit is made that undoes “{subject}”. History is kept."), "Revert"),
         };
@@ -45,7 +45,7 @@ impl Commit {
         } else {
             dialog::confirm(ctx, &title, warning, button)
         };
-        if answer == Answer::Main {
+        if answer == Answer::Main && self.free() {
             let project = self.project.clone();
             let result = match &danger {
                 Danger::Discard(file) => vcs::discard(&project, file).map(|_| "Discarded".to_string()),
@@ -78,6 +78,9 @@ impl Commit {
             ui.add(theme::kit::TextEdit::singleline(note).hint_text("Note (optional)").desired_width(f32::INFINITY));
         });
         if answer.waiting() {
+            return false;
+        }
+        if answer == Answer::Main && !self.free() {
             return false;
         }
         let note = self.store.take().unwrap_or_default();

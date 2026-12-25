@@ -21,6 +21,13 @@ pub(super) struct GamePreview {
     tex: Option<(u32, u32, egui::TextureHandle)>,
 }
 
+impl GamePreview {
+    /// Drops the picture drawn: another project's canvas can have the same number and revision.
+    pub(super) fn forget(&mut self) {
+        self.tex = None;
+    }
+}
+
 /// Where the picture goes in `area`: one copy fitted or at `scale` points per pixel, centred. `tiles` is how many
 /// copies fit across and down when tiled, at least one.
 pub(super) fn place(area: ERect, w: f32, h: f32, scale: Scale, tiled: bool) -> (ERect, egui::Vec2) {

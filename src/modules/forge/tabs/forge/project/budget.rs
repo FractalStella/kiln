@@ -21,25 +21,9 @@ const KINDS: [(&str, &[&str]); 7] = [
 ];
 
 pub(super) fn measure(project: &Path) -> Budget {
-    fn walk(d: &Path, out: &mut Vec<(PathBuf, u64)>, depth: u8) {
-        if depth > 12 {
-            return;
-        }
-        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
-            let p = e.path();
-            let n = e.file_name().to_string_lossy().to_string();
-            if crate::util::files::not_source(&n) {
-                continue;
-            }
-            if p.is_dir() {
-                walk(&p, out, depth + 1);
-            } else if let Ok(m) = e.metadata() {
-                out.push((p, m.len()));
-            }
-        }
-    }
-    let mut files: Vec<(PathBuf, u64)> = vec![];
-    walk(project, &mut files, 0);
+    let mut found = vec![];
+    crate::util::files::files_into(project, &crate::util::files::not_source, &|_| true, &mut found);
+    let mut files: Vec<(PathBuf, u64)> = found.into_iter().filter_map(|p| p.metadata().ok().map(|m| (p, m.len()))).collect();
     files.retain(|(p, _)| {
         let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
         !crate::suite::MODULES.iter().any(|m| m.ext == ext)
@@ -113,7 +97,7 @@ impl Engine {
                     let (rect, _) = ui.allocate_exact_size(vec2(width - 230.0, 10.0), egui::Sense::hover());
                     ui.painter().rect_filled(rect, 3.0, theme::BACKGROUND);
                     let w = rect.width() * (*size as f32 / total);
-                    ui.painter().rect_filled(egui::Rect::from_min_size(rect.min, vec2(w.max(2.0), rect.height())), 3.0, theme::ACCENT);
+                    ui.painter().rect_filled(egui::Rect::from_min_size(rect.min, vec2(w.max(2.0), rect.height())), 3.0, theme::GROUP_6);
                     ui.label(RichText::new(crate::util::text::size_text(*size)).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
                 });
             }

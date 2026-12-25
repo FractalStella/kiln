@@ -1,6 +1,7 @@
 //! Layer folders (QA-0149). `Stack::list` stays flat, bottom first; a folder sits right over its contents, which
 //! name it as their `parent`. These helpers keep that shape and read it as a tree.
 use super::super::buf::PixBuf;
+use super::settings::Meta;
 use super::{Layer, Stack};
 use std::collections::HashMap;
 use std::ops::Range;
@@ -190,18 +191,11 @@ impl Stack {
             self.next += 1;
             uids.insert(l.uid, self.next);
             let name = if k == self.active { format!("{} copy", l.name) } else { l.name.clone() };
-            let mut copy =
-                Layer { buf: Some(PixBuf::new(live.w, live.h, self.pixels(k, live).px.clone())), ..Layer::plain(self.next, name) };
-            (copy.shown, copy.opacity, copy.mode, copy.clipped, copy.keep_alpha) = (l.shown, l.opacity, l.mode, l.clipped, l.keep_alpha);
-            (copy.lock_pixels, copy.lock_pos) = (l.lock_pixels, l.lock_pos);
-            copy.fill = l.fill;
-            copy.text = l.text.clone();
-            copy.rulers = l.rulers.clone();
-            copy.effects = l.effects;
-            (copy.tint_on, copy.tint, copy.folder, copy.open, copy.parent) = (l.tint_on, l.tint, l.folder, l.open, l.parent);
-            (copy.isolated, copy.frame) = (l.isolated, l.frame);
+            let mut copy = Layer { buf: Some(PixBuf::new(live.w, live.h, self.pixels(k, live).px.clone())), ..Layer::plain(self.next, "") };
+            Meta::of(l).put(&mut copy);
+            (copy.name, copy.open, copy.reference) = (name, l.open, false);
             copy.mask = self.mask_copy(k, live);
-            (copy.masked, copy.mask_on) = (copy.mask.is_some(), l.mask_on);
+            copy.masked = copy.mask.is_some();
             copies.push(copy);
         }
         for c in &mut copies {

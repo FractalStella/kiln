@@ -27,6 +27,11 @@ fn text_field(ui: &mut egui::Ui, id: egui::Id, cur: &str, multiline: bool) -> Op
     if r.lost_focus() && buf != cur { Some(buf) } else { None }
 }
 
+/// `value` in the range the engine gave, which may be the wrong way round or hold no number (`clamp` panics on both).
+fn within(value: f64, low: f64, high: f64) -> f64 {
+    value.max(low.min(high)).min(high.max(low))
+}
+
 fn vec_parts(s: &str) -> Option<(String, Vec<f32>)> {
     let (name, rest) = s.split_once('(')?;
     let inner = rest.strip_suffix(')')?;
@@ -169,7 +174,7 @@ pub(super) fn spin(
             let clean: String = text.trim().trim_end_matches(suffix.trim()).trim().replace(',', ".");
             if let Ok(mut parsed) = clean.parse::<f64>() {
                 if let Some((low, high)) = range {
-                    parsed = parsed.clamp(low, high);
+                    parsed = within(parsed, low, high);
                 }
                 if parsed != *value {
                     *value = parsed;
@@ -239,7 +244,7 @@ pub(super) fn spin(
                 next = (next / step).round() * step;
             }
             if let Some((low, high)) = range {
-                next = next.clamp(low, high);
+                next = within(next, low, high);
             }
             if next != *value {
                 *value = next;
@@ -859,7 +864,7 @@ impl Engine {
                             if p.thread > 1 { format!(" in thread {}", p.thread) } else { String::new() },
                             if p.error.is_empty() { String::new() } else { format!(": {}", p.error) }
                         ))
-                        .color(theme::ACCENT),
+                        .color(if p.error.is_empty() { theme::TEXT } else { theme::WARNING }),
                     );
                     for (glyph, label, keys, what) in super::menubar::DEBUG_STEPS {
                         if super::menubar::transport_button(ui, glyph, label, &format!("{label} ({keys})"), what == "continue").clicked() {
@@ -884,7 +889,7 @@ impl Engine {
                             );
                         }
                     }
-                    ui.label(egui::RichText::new(this.xf.x.eval_out.clone()).monospace().color(theme::ACCENT));
+                    ui.label(egui::RichText::new(this.xf.x.eval_out.clone()).monospace().color(theme::TEXT));
                 });
                 ui.columns(2, |cols| {
                     cols[0].label(egui::RichText::new("Call stack").color(theme::TEXT_SECONDARY));
@@ -910,7 +915,7 @@ impl Engine {
                             if items.is_empty() {
                                 continue;
                             }
-                            ui.label(egui::RichText::new(title).color(theme::ACCENT).size(crate::theme::text::BODY));
+                            ui.label(egui::RichText::new(title).color(theme::TEXT).size(crate::theme::text::BODY));
                             for i in items {
                                 let (n, _, v) = &p.vars[i];
                                 let raw = p.raw.get(i).cloned().unwrap_or(super::dbg::Var::Nil);
@@ -1037,7 +1042,7 @@ impl Engine {
                                 }
                                 if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && buf != *v {
                                     acts.push(Act::Call("play_set", json!([rsel.clone(), n.clone(), buf.clone()]), Rk::Quiet));
-                                    this.remote_at = Instant::now() - Duration::from_secs(5);
+                                    this.remote_at = crate::util::time::instant_ago(5);
                                 }
                             });
                         }
@@ -1059,7 +1064,7 @@ impl Engine {
                 .clicked()
             {
                 self.remote_sel = p.clone();
-                self.remote_at = Instant::now() - Duration::from_secs(5);
+                self.remote_at = crate::util::time::instant_ago(5);
             }
         });
         if let Some(a) = n["k"].as_array() {
@@ -1081,7 +1086,6 @@ impl Engine {
         };
         let scene3: bool = self.scene.as_ref().is_some_and(|scene| scene.is3d);
         let mut new_recent: Option<String> = None;
-        let _classes = self.classes.clone();
         let sel_class =
             self.scene.as_ref().and_then(|s| find(&s.tree, &self.sel)).and_then(|n| n["c"].as_str()).unwrap_or("Node").to_string();
         let mut unsaved: Option<(String, u8)> = None;

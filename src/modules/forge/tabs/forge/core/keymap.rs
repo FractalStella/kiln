@@ -175,7 +175,6 @@ impl Engine {
         let targets: Vec<String> = self.arrange_targets();
         let parent: String = if self.sel.is_empty() { ".".into() } else { self.sel.clone() };
         let current: String = self.scene.as_ref().map(|s| s.path.clone()).unwrap_or_default();
-        let dirty: bool = self.scene.as_ref().is_some_and(|s| s.dirty);
         match id {
             "save" => {
                 if self.scene.as_ref().is_some_and(|s| s.dirty || self.center == 0) {
@@ -197,19 +196,7 @@ impl Engine {
                     self.dlg = Some(Dlg::NewScene { dir: project, name: "new_scene".into(), root: if flat3d { 1 } else { 0 } });
                 }
             }
-            "close_scene" if self.center == 0 && dirty && self.xf.x.ep.prefs.confirm_discard => self.ops_cmd(scene_ops::Cmd::Close),
-            "close_scene" if self.center == 0 => {
-                if let Some(index) = self.xf.tabs.iter().position(|tab| *tab == current) {
-                    let closed: String = self.xf.tabs.remove(index);
-                    self.xf.x.closed_scenes.push(closed);
-                    if dirty {
-                        self.call("save", json!([]), Rk::Saved(false));
-                    }
-                    if let Some(next) = self.xf.tabs.last().cloned() {
-                        acts.push(Act::OpenScene(next));
-                    }
-                }
-            }
+            "close_scene" if self.center == 0 => self.close_tabs(vec![current]),
             "reopen_scene" => {
                 if let Some(scene) = self.xf.x.closed_scenes.pop() {
                     acts.push(Act::OpenScene(scene));

@@ -76,7 +76,7 @@ impl Engine {
                         "scene:set_object_property",
                         vec![dbg::Var::Int(*id as i64), dbg::Var::Str(name.to_string()), dbg::parse_value(text)],
                     );
-                    self.remote_at = Instant::now() - Duration::from_secs(5);
+                    self.remote_at = crate::util::time::instant_ago(5);
                 }
                 true
             }
@@ -109,7 +109,7 @@ impl Engine {
                         }
                     }
                 }
-                self.remote_at = Instant::now() - Duration::from_secs(5);
+                self.remote_at = crate::util::time::instant_ago(5);
                 true
             }
             "play_undo" => {
@@ -120,7 +120,7 @@ impl Engine {
                             vec![dbg::Var::Int(*id as i64), dbg::Var::Str(name.to_string()), dbg::parse_value(&text)],
                         );
                     }
-                    self.remote_at = Instant::now() - Duration::from_secs(5);
+                    self.remote_at = crate::util::time::instant_ago(5);
                 }
                 true
             }
@@ -317,17 +317,15 @@ impl Engine {
 
     pub(super) fn set_main_scene(&mut self, res: &str) {
         let Some(root) = self.project() else { return };
-        let file: PathBuf = root.join(crate::project::godot::GAME_FILE);
-        let Ok(text) = std::fs::read_to_string(&file) else { return };
-        let next: String = pcfg::set(&text, "application/run/main_scene", &format!("\"{res}\""));
-        match crate::util::files::save_file(&file, next) {
+        let change = |text: &str| pcfg::set(text, "application/run/main_scene", &format!("\"{res}\""));
+        match crate::project::godot::edit_settings(&root, change) {
             Ok(_) => notify(Level::Success, format!("{} is now the main scene", res.trim_start_matches("res://"))),
             Err(e) => notify(Level::Error, format!("Could not save game.kgame: {e}")),
         }
     }
 
     pub(super) fn session_load(&self) -> (Vec<String>, Option<String>) {
-        let Some(root) = self.project() else { return (vec![], None) };
+        let Some(root) = self.project().filter(|_| self.xf.x.ep.prefs.restore_scenes) else { return (vec![], None) };
         let Some(v) = std::fs::read_to_string(root.join(".godot").join("kiln_session.json"))
             .ok()
             .and_then(|t| serde_json::from_str::<Value>(&t).ok())
@@ -343,15 +341,23 @@ impl Engine {
         (tabs, active)
     }
 
+    /// Keeps the open scene and its tabs for the next start. Without an open scene (the engine is still starting)
+    /// nothing is written, so the last session is not lost.
     pub(super) fn session_save(&mut self) {
-        let (Some(root), Some(scene)) = (self.project(), self.scene.as_ref()) else { return };
-        let text: String = json!({"tabs": self.xf.tabs, "active": scene.path}).to_string();
+        if let Some(open) = self.scene.as_ref().map(|s| s.path.clone()) {
+            self.write_session(Some(open));
+        }
+    }
+
+    pub(super) fn write_session(&mut self, open: Option<String>) {
+        let Some(root) = self.project() else { return };
+        let text: String = json!({"tabs": self.xf.tabs, "active": open}).to_string();
         if text == self.xf.x.session_last {
             return;
         }
         self.xf.x.session_last = text.clone();
         let _ = std::fs::create_dir_all(root.join(".godot"));
-        let _ = std::fs::write(root.join(".godot").join("kiln_session.json"), text);
+        let _ = crate::util::files::save_file(root.join(".godot").join("kiln_session.json"), text);
     }
 
     pub(super) fn main_scene_prompt(&mut self, ctx: &egui::Context) {
@@ -435,7 +441,7 @@ impl Engine {
                 self.xf.x.game.blank_since = None;
                 self.xf.x.game.frame = (0, 0);
                 self.playing = true;
-                self.remote_at = Instant::now() - Duration::from_secs(5);
+                self.remote_at = crate::util::time::instant_ago(5);
             }
             Err(e) => {
                 notify(Level::Error, format!("{e:#}"));

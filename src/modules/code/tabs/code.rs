@@ -1048,9 +1048,6 @@ impl Tab for Code {
         self.take_tree(&ctx);
         self.pump_search(&ctx);
         self.follow_breakpoints();
-        if let Ok(mut n) = self.ide.notes.clone().lock() {
-            self.output.extend(n.drain(..));
-        }
         self.pump_debug(&ctx);
         self.pump_tests(&ctx);
         self.pump_task(&ctx);

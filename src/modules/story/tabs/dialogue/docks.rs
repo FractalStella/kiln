@@ -21,8 +21,8 @@ const PANELS: [(&str, PanelTab<'static>); 7] = [
     (PROPERTIES, PanelTab { glyph: "gear", name: "Properties", colour: theme::GROUP_2 }),
     (PLAY, PanelTab { glyph: "play", name: "Play test", colour: theme::GROUP_1 }),
     (INK, PanelTab { glyph: "text", name: "Ink text", colour: theme::GROUP_2 }),
-    (VARIABLES, PanelTab { glyph: "key", name: "Variables", colour: theme::GROUP_3 }),
-    (FUNCTIONS, PanelTab { glyph: "curve", name: "Functions", colour: theme::GROUP_5 }),
+    (VARIABLES, PanelTab { glyph: "variable", name: "Variables", colour: theme::GROUP_3 }),
+    (FUNCTIONS, PanelTab { glyph: "function", name: "Functions", colour: theme::GROUP_5 }),
 ];
 /// The panels that share a dock from the start.
 const LISTS: [&str; 2] = [CONVERSATIONS, CHARACTERS];

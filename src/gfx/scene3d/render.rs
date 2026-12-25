@@ -2306,22 +2306,9 @@ impl Renderer {
     }
 
     fn read_u32(&self, rb: &wgpu::Buffer, bpr: u32, bw: u32, bh: u32) -> Vec<u32> {
-        let slice = rb.slice(..);
-        let (tx, rx) = std::sync::mpsc::channel();
-        slice.map_async(wgpu::MapMode::Read, move |r| {
-            let _ = tx.send(r);
-        });
-        let _ = self.g.device.poll(wgpu::PollType::wait_indefinitely());
-        let _ = rx.recv();
-        let data = slice.get_mapped_range().unwrap();
-        let mut out = Vec::with_capacity((bw * bh) as usize);
-        for y in 0..bh as usize {
-            let row = &data[y * bpr as usize..y * bpr as usize + bw as usize * 4];
-            out.extend(bytemuck::pod_collect_to_vec::<u8, u32>(row));
-        }
-        drop(data);
-        rb.unmap();
-        out
+        let bytes = crate::gfx::gpu::without_padding(&self.g.read_buffer(rb), bpr, bw * 4);
+        debug_assert_eq!(bytes.len(), (bw * bh * 4) as usize);
+        bytemuck::pod_collect_to_vec::<u8, u32>(&bytes)
     }
 
     pub fn box_select(&mut self, scene: &BuildScene, obj: ObjId, cam: &Cam, px: (u32, u32), rect_px: [f32; 4]) -> Vec<bool> {
@@ -2381,43 +2368,13 @@ impl Renderer {
         }
         enc.copy_buffer_to_buffer(&out, 0, &rb, 0, (n * 4) as u64);
         self.g.queue.submit([enc.finish()]);
-        let slice = rb.slice(..);
-        let (tx, rx) = std::sync::mpsc::channel();
-        slice.map_async(wgpu::MapMode::Read, move |r| {
-            let _ = tx.send(r);
-        });
-        let _ = d.poll(wgpu::PollType::wait_indefinitely());
-        let _ = rx.recv();
-        let data = slice.get_mapped_range().unwrap();
-        let res: Vec<bool> = bytemuck::pod_collect_to_vec::<u8, u32>(&data).iter().map(|v| *v != 0).collect();
-        drop(data);
-        rb.unmap();
-        res
+        bytemuck::pod_collect_to_vec::<u8, u32>(&self.g.read_buffer(&rb)).iter().map(|v| *v != 0).collect()
     }
     #[cfg(test)]
     pub fn read_viewport(&self) -> Option<(u32, u32, Vec<u8>)> {
         let t = self.target.as_ref()?;
         let (w, h) = (t.w, t.h);
-        let bpr = (w * 4 + 255) / 256 * 256;
-        let d = &self.g.device;
-        let rb = d.create_buffer(&wgpu::BufferDescriptor {
-            label: None,
-            size: (bpr * h) as u64,
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        let mut enc = d.create_command_encoder(&Default::default());
-        enc.copy_texture_to_buffer(
-            t.resolve.as_image_copy(),
-            wgpu::TexelCopyBufferInfo {
-                buffer: &rb,
-                layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bpr), rows_per_image: Some(h) },
-            },
-            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-        );
-        self.g.queue.submit([enc.finish()]);
-        let px = self.read_u32(&rb, bpr, w, h);
-        Some((w, h, bytemuck::cast_slice::<u32, u8>(&px).to_vec()))
+        Some((w, h, self.g.read_texture(&t.resolve, (w, h), 4)))
     }
 }
 impl Overlay {

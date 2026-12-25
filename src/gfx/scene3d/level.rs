@@ -146,11 +146,18 @@ impl BuildTab {
         self.sel.mode = Mode::Object;
         self.sel.clear_sub();
         self.sel.set_objs(vec![id], scene);
-        self.run(scene, |s, sel| ops::apply_cutters(s, sel));
-        self.picker.invalidate();
+        // One click is one undo step: the hole and the door or glass in it. A hole that cuts nothing leaves nothing.
+        if let Err(e) = ops::apply_cutters(scene, &mut self.sel) {
+            scene.delete_objects(&HashSet::from([id]));
+            self.sel.set_objs(vec![], scene);
+            crate::modules::notify_brief(format!("{e:#}"));
+            return;
+        }
+        let mut label = "cut hole";
         if o.fill && o.kind != OpenKind::Passage {
             let c = m.w_axis.truncate();
-            let (name, thick) = if o.kind == OpenKind::Door { ("Door", 0.05) } else { ("Window glass", 0.02) };
+            let (name, thick, step) =
+                if o.kind == OpenKind::Door { ("Door", 0.05, "add door") } else { ("Window glass", 0.02, "add window") };
             let leaf = Mat4::from_cols(
                 (t * (o.w - 0.01)).extend(0.0),
                 (Vec3::Y * (o.h - 0.01)).extend(0.0),
@@ -162,9 +169,11 @@ impl BuildTab {
                 ob.set_local(leaf);
             }
             self.sel.set_objs(vec![id], scene);
-            scene.touch();
-            self.commit(scene, if o.kind == OpenKind::Door { "add door" } else { "add window" });
+            label = step;
         }
+        scene.touch();
+        self.picker.invalidate();
+        self.commit(scene, label);
     }
     pub(super) fn opening_options(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {

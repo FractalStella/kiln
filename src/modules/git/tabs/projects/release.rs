@@ -1,9 +1,6 @@
 use super::{core::Preset, net};
 use anyhow::Context as _;
-use std::{
-    io::Write,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 type Log<'a> = &'a (dyn Fn(String) + Sync);
 
@@ -39,7 +36,7 @@ pub fn ext(platform: &str) -> &'static str {
 }
 
 pub fn project_name(path: &Path) -> String {
-    let t = std::fs::read_to_string(path.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
+    let t = crate::project::godot::settings_text(path);
     let n = t.lines().find_map(|l| l.strip_prefix("config/name=\"").and_then(|v| v.strip_suffix('"'))).unwrap_or("");
     let c: String = n.chars().map(|c| if c.is_alphanumeric() || "._-".contains(c) { c } else { '_' }).collect();
     if c.trim_matches('_').is_empty() { path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() } else { c }
@@ -191,8 +188,14 @@ pub fn package_zip(dir: &Path, out: &Path, log: Log) -> anyhow::Result<PathBuf> 
             if p.is_dir() {
                 walk(&p, base, z, o, log)?;
             } else {
+                let mut file = std::fs::File::open(&p)?;
+                let about = file.metadata()?;
+                let o = o.large_file(about.len() > u64::from(u32::MAX));
+                // Without its permissions a Linux game does not start after unpacking.
+                #[cfg(unix)]
+                let o = o.unix_permissions(std::os::unix::fs::PermissionsExt::mode(&about.permissions()));
                 z.start_file(rel.clone(), o)?;
-                z.write_all(&std::fs::read(&p)?)?;
+                std::io::copy(&mut file, z)?;
                 log(format!("+ {rel}"));
             }
         }
@@ -231,7 +234,13 @@ pub fn steam_push(vdf: &Path, user: &str, log: Log) -> anyhow::Result<()> {
     if user.trim().is_empty() {
         return Err(anyhow::anyhow!("Enter your Steam build account name"));
     }
-    net::run(crate::quiet_command::quiet_command("steamcmd").args(["+login", user.trim(), "+run_app_build"]).arg(vdf).arg("+quit"), log)
+    net::run(
+        crate::quiet_command::quiet_command(super::remote::steamcmd_here())
+            .args(["+login", user.trim(), "+run_app_build"])
+            .arg(vdf)
+            .arg("+quit"),
+        log,
+    )
 }
 
 #[cfg(test)]

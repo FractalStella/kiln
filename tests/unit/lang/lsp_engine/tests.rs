@@ -1,16 +1,6 @@
 use super::*;
 
 #[test]
-fn uris_and_paths_round_trip_including_spaces() {
-    let path: &Path = Path::new("/home/user/My Game/scripts/a b.gd");
-    let uri: String = uri_of_path(path);
-    assert_eq!(uri, "file:///home/user/My%20Game/scripts/a%20b.gd");
-    assert_eq!(path_of_uri(&uri), Some(path.to_path_buf()));
-    assert_eq!(path_of_uri("untitled:1"), None);
-    assert_eq!(path_of_uri("file:///a%2"), Some(PathBuf::from("/a%2")));
-}
-
-#[test]
 fn completion_items_are_sorted_by_scope_without_repeats() {
     let result: Value = json!({"items": [
         {"display": "zeta", "insert": "zeta", "kind": 3, "location": 1024},
@@ -71,12 +61,12 @@ fn e2e_a_loose_script_and_an_unsaved_script_are_answered_by_the_engine() {
     let mut bridge = EngineBridge::new();
     let folder = std::env::temp_dir().join(format!("kiln-loose-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
-    let loose = uri_of_path(&folder.join("alone.gd"));
+    let loose = crate::util::uri::of_path(&folder.join("alone.gd"));
     let wrong = "extends Node\nfunc f():\n\tvar n: int = \"words\"\n";
     let found = bridge.diagnostics(&loose, wrong, Style::Gd).expect("the engine answers outside a project");
     assert!(found.iter().any(|d| d.line == 2 && !d.warn), "{found:?}");
     std::fs::write(folder.join("game.kgame"), "config_version=5\n").unwrap();
-    let unsaved = uri_of_path(&folder.join("never_saved.gd"));
+    let unsaved = crate::util::uri::of_path(&folder.join("never_saved.gd"));
     let text = "extends Node\nvar speed := 2\nfunc f():\n\treturn speed\n";
     let at = bridge.definition(&unsaved, text, Style::Gd, 3, 10).expect("engine").expect("found");
     assert_eq!((at["uri"].as_str(), at["range"]["start"]["line"].as_u64()), (Some(unsaved.as_str()), Some(1)));
@@ -93,7 +83,7 @@ fn e2e_csharp_style_scripts_are_completed_defined_and_marked_by_the_engine() {
     let folder = std::env::temp_dir().join(format!("kiln-cs-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("game.kgame"), "config_version=5\n").unwrap();
-    let uri = uri_of_path(&folder.join("hero.kn"));
+    let uri = crate::util::uri::of_path(&folder.join("hero.kn"));
     let typing = "public partial class Hero : Node2D\n{\n    public void Walk()\n    {\n        Position.\n    }\n}\n";
     let found = bridge.completion(&uri, typing, Style::Cs, 4, 17).expect("completion");
     assert!(found.as_array().unwrap().iter().any(|i| i["label"] == "Length()" || i["label"] == "X"), "{found}");

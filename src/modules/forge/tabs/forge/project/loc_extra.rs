@@ -151,13 +151,15 @@ pub(super) fn read_map(project: &Path, name: &str) -> BTreeMap<String, String> {
 
 pub(super) fn write_map(project: &Path, name: &str, map: &BTreeMap<String, String>) {
     let _ = std::fs::create_dir_all(project.join("kiln/i18n"));
-    let _ =
-        crate::util::files::save_file(project.join("kiln/i18n").join(name), serde_json::to_string_pretty(map).unwrap_or_default() + "\n");
+    let text = serde_json::to_string_pretty(map).unwrap_or_default() + "\n";
+    if let Err(e) = crate::project::save_game_json(&project.join("kiln/i18n").join(name), &text) {
+        crate::modules::notify(crate::modules::Level::Error, format!("Could not save {name}: {e:#}"));
+    }
 }
 
 /// How many characters fit in the dialogue box of the active text box look (columns × lines).
 pub(super) fn box_capacity(project: &Path) -> usize {
-    let godot = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
+    let godot = crate::project::godot::settings_text(project);
     let read =
         |k: &str, d: f64| godot.lines().find_map(|l| l.trim().strip_prefix(k).and_then(|v| v.trim().parse::<f64>().ok())).unwrap_or(d);
     let (vw, vh) = (read("window/size/viewport_width=", 1152.0), read("window/size/viewport_height=", 648.0));
