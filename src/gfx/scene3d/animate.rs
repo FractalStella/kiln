@@ -480,7 +480,6 @@ impl Animator {
                     Key::Z => self.undo_asked.push(m.shift),
                     Key::Y => self.undo_asked.push(true),
                     Key::A => {
-                        self.sel.mode = Mode::Object;
                         ops::select_all(s, &s.visible_except(aside), &mut self.sel);
                     }
                     Key::C if !copy => self.do_copy(s),
