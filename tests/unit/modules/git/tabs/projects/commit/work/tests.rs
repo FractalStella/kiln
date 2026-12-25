@@ -120,7 +120,8 @@ fn a_project_read_during_a_task_elsewhere_is_put_in_order_after_it() {
     assert!(form.look.unsettled);
     drop(held);
     let ctx = egui::Context::default();
-    let settled = (0..500).any(|_| {
+    // The shelf is one for the whole process: other tests can have it for many seconds where git is slow (Windows).
+    let settled = (0..6000).any(|_| {
         sleep(Duration::from_millis(10));
         form.looked = None;
         form.keep_up(&ctx);

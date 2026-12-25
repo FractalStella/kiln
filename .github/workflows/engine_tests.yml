@@ -219,6 +219,15 @@ jobs:
         run: KILN_TEST_JOBS=2 tools/test.sh "$GROUP"
         env:
           GROUP: ${{ inputs.group }}
+      # A check that passes on its second try still tripped over something once.
+      - name: What a retry hid
+        if: always()
+        run: |
+          for f in target/test-logs/*.first.log; do
+            [ -f "$f" ] || continue
+            echo "== $f"
+            grep -aE -A8 '^(CRASH|HOSTILE|OVERFLOW|SMALL|TINY|CLASH)|panicked at' "$f" | cut -c1-900 | head -n 60 || true
+          done
       - name: Why the tests failed
         if: failure()
         run: |
