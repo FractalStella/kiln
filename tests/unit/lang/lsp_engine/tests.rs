@@ -144,5 +144,33 @@ fn a_node_path_that_no_scene_has_is_reported_and_instanced_scenes_are_trusted() 
 fn connections_into_a_script_are_listed_for_its_node() {
     let scene = "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"res://door.gd\" id=\"1\"]\n\n[node name=\"Level\" type=\"Node2D\"]\n\n[node name=\"Door\" type=\"Area2D\" parent=\".\"]\nscript = ExtResource(\"1\")\n\n[connection signal=\"body_entered\" from=\"Door\" to=\"Door\" method=\"_on_body_entered\"]\n[connection signal=\"ready\" from=\".\" to=\".\" method=\"_on_level_ready\"]\n";
     let uses = super::script_uses_in_scene("res://level.tscn", scene, "res://door.gd");
-    assert_eq!(uses[0].calls, vec![("body_entered".to_string(), "Door".to_string(), "_on_body_entered".to_string())]);
+    let calls: Vec<(&str, &str, &str)> = uses[0].calls.iter().map(|c| (c.signal.as_str(), c.from.as_str(), c.method.as_str())).collect();
+    assert_eq!(calls, [("body_entered", "Door", "_on_body_entered")]);
+}
+
+#[test]
+fn a_connection_to_a_method_the_script_inherits_is_not_reported() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    let scene = "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"res://door.gd\" id=\"1\"]\n\n[node name=\"Door\" type=\"Area2D\"]\nscript = ExtResource(\"1\")\n\n[connection signal=\"body_entered\" from=\".\" to=\".\" method=\"_on_body_entered\"]\n[connection signal=\"body_exited\" from=\".\" to=\".\" method=\"_on_body_exited\"]\n";
+    std::fs::write(root.join("door.tscn"), scene).unwrap();
+    std::fs::write(root.join("base.gd"), "class_name Openable\nextends \"root.gd\"\n").unwrap();
+    std::fs::write(root.join("root.gd"), "extends Area2D\nfunc _on_body_entered(_body):\n\tpass\n").unwrap();
+    let found = missing_connection_diags(root, "res://door.gd", "extends Openable\n");
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].msg.contains("_on_body_exited"), "{found:?}");
+}
+
+#[test]
+fn an_unsaved_copy_keeps_its_line_numbers_and_old_copies_go() {
+    assert_eq!(without_class_name("@tool\nclass_name Hero\nextends Node\n"), "@tool\n\nextends Node\n");
+    assert_eq!(without_class_name("class_name Hero extends Node\nvar a"), "extends Node\nvar a");
+    let folder = tempfile::tempdir().unwrap();
+    let res = shadow_res(folder.path(), Path::new("/nowhere/hero.gd"), "class_name Hero\n").unwrap();
+    let copies = folder.path().join(".godot/kiln_unsaved");
+    assert!(folder.path().join(res.trim_start_matches("res://")).is_file());
+    remove_old_files(&copies, UNSAVED_KEPT);
+    assert_eq!(std::fs::read_dir(&copies).unwrap().count(), 1, "a new copy stays");
+    remove_old_files(&copies, Duration::ZERO);
+    assert_eq!(std::fs::read_dir(&copies).unwrap().count(), 0);
 }

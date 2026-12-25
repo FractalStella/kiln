@@ -4,6 +4,10 @@ use crate::{
         engine_diag::{diagnostics_from_engine, lookup_summary, word_at},
     },
     lint_worker::{LintWorker, project_root, resource_path},
+    project::{
+        class_cache,
+        scene_read::{self, Connection, Scene, SceneNode},
+    },
 };
 use serde_json::{Value, json};
 use std::{
@@ -114,6 +118,9 @@ pub fn signature_help(hint: &str) -> Option<Value> {
     Some(json!({"signatures": [{"label": hint.replace(marker, "")}], "activeSignature": 0, "activeParameter": active}))
 }
 
+const UNSAVED_KEPT: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// Writes a script that is not on disk where the engine can read it, and gives the res:// path of that copy.
 pub fn shadow_res(root: &Path, path: &Path, text: &str) -> Option<String> {
     use std::hash::{Hash, Hasher};
     let mut hash = std::collections::hash_map::DefaultHasher::new();
@@ -121,44 +128,48 @@ pub fn shadow_res(root: &Path, path: &Path, text: &str) -> Option<String> {
     let name = format!("unsaved_{:016x}.gd", hash.finish());
     let folder = root.join(".godot").join("kiln_unsaved");
     std::fs::create_dir_all(&folder).ok()?;
-    let own = text.lines().filter(|l| !l.trim_start().starts_with("class_name ")).collect::<Vec<_>>().join("\n");
-    std::fs::write(folder.join(&name), own).ok()?;
+    let copy = folder.join(&name);
+    if !copy.exists() {
+        remove_old_files(&folder, UNSAVED_KEPT);
+    }
+    std::fs::write(copy, without_class_name(text)).ok()?;
     Some(format!("res://.godot/kiln_unsaved/{name}"))
 }
 
-fn attribute(line: &str, name: &str) -> Option<String> {
-    let from = line.find(&format!(" {name}=\""))? + name.len() + 3;
-    let rest = &line[from..];
-    Some(rest[..rest.find('"')?].to_string())
-}
-
-pub fn scene_node_paths(scene: &str, script: &str) -> Vec<String> {
-    let mut ids: HashSet<String> = HashSet::new();
-    let mut nodes: Vec<(Vec<String>, bool)> = vec![];
-    for line in scene.lines() {
-        if line.starts_with("[ext_resource") && attribute(line, "path").as_deref() == Some(script) {
-            ids.extend(attribute(line, "id"));
-        } else if line.starts_with("[node ") {
-            let Some(name) = attribute(line, "name") else { continue };
-            let path = match attribute(line, "parent").as_deref() {
-                None => vec![],
-                Some(".") => vec![name],
-                Some(parent) => parent.split('/').map(str::to_string).chain([name]).collect(),
-            };
-            nodes.push((path, false));
-        } else if let Some(id) = line.strip_prefix("script = ExtResource(\"").and_then(|r| r.split('"').next())
-            && ids.contains(id)
-            && let Some(last) = nodes.last_mut()
-        {
-            last.1 = true;
+/// Copies of scripts nobody has typed in for a while; one that is still open is written again at the next question.
+fn remove_old_files(folder: &Path, age: Duration) {
+    for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        let old = entry.metadata().and_then(|m| m.modified()).is_ok_and(|at| at.elapsed().is_ok_and(|e| e >= age));
+        if old {
+            let _ = std::fs::remove_file(entry.path());
         }
     }
+}
+
+/// The script without its global name, which the engine would see twice. Every line keeps its number, and what follows the
+/// name on its line (`extends`) stays.
+fn without_class_name(text: &str) -> String {
+    let line_without = |line: &str| -> String {
+        let Some(rest) = line.trim_start().strip_prefix("class_name ") else { return line.to_string() };
+        rest.trim_start().trim_start_matches(|c: char| c.is_alphanumeric() || c == '_').trim_start().to_string()
+    };
+    text.split('\n').map(line_without).collect::<Vec<_>>().join("\n")
+}
+
+/// The scenes of the project that name `res`, with their text. Reads at most 2000 scenes, so a huge project stays quick.
+fn scenes_naming(root: &Path, res: &str) -> impl Iterator<Item = (PathBuf, String)> {
+    crate::util::files::source_files(root, &["tscn"]).into_iter().take(2000).filter_map(move |path| {
+        let scene = std::fs::read_to_string(&path).ok().filter(|s| s.contains(res))?;
+        Some((path, scene))
+    })
+}
+
+/// Every other node of the scene, as a path from the node that has the script.
+pub fn scene_node_paths(scene: &str, script: &str) -> Vec<String> {
+    let nodes = scene_read::read(scene).nodes;
     let mut out = vec![];
-    for (owner, _) in nodes.iter().filter(|n| n.1) {
-        for (other, _) in &nodes {
-            if other == owner {
-                continue;
-            }
+    for owner in nodes.iter().filter(|n| n.script.as_deref() == Some(script)).map(|n| &n.path) {
+        for other in nodes.iter().map(|n| &n.path).filter(|path| *path != owner) {
             let shared = owner.iter().zip(other).take_while(|(a, b)| a == b).count();
             let mut steps: Vec<String> = vec!["..".to_string(); owner.len() - shared];
             steps.extend(other[shared..].iter().cloned());
@@ -171,61 +182,21 @@ pub fn scene_node_paths(scene: &str, script: &str) -> Vec<String> {
     out
 }
 
+/// The nodes under the one that has the script, with their engine class.
 pub fn scene_node_types(scene: &str, script: &str) -> Vec<(String, String)> {
-    let mut ids: HashSet<String> = HashSet::new();
-    let mut nodes: Vec<(Vec<String>, String, bool)> = vec![];
-    for line in scene.lines() {
-        if line.starts_with("[ext_resource") && attribute(line, "path").as_deref() == Some(script) {
-            ids.extend(attribute(line, "id"));
-        } else if line.starts_with("[node ") {
-            let Some(name) = attribute(line, "name") else { continue };
-            let path = match attribute(line, "parent").as_deref() {
-                None => vec![],
-                Some(".") => vec![name],
-                Some(parent) => parent.split('/').map(str::to_string).chain([name]).collect(),
-            };
-            nodes.push((path, attribute(line, "type").unwrap_or_default(), false));
-        } else if let Some(id) = line.strip_prefix("script = ExtResource(\"").and_then(|r| r.split('"').next())
-            && ids.contains(id)
-            && let Some(last) = nodes.last_mut()
-        {
-            last.2 = true;
-        }
-    }
+    let nodes = scene_read::read(scene).nodes;
     let mut out = vec![];
-    for (owner, _, _) in nodes.iter().filter(|n| n.2) {
-        for (other, kind, _) in &nodes {
-            if other == owner || kind.is_empty() || !other.starts_with(owner) {
-                continue;
-            }
-            out.push((other[owner.len()..].join("/"), kind.clone()));
+    for owner in nodes.iter().filter(|n| n.script.as_deref() == Some(script)).map(|n| &n.path) {
+        for other in nodes.iter().filter(|n| n.path != *owner && !n.class.is_empty() && n.path.starts_with(owner)) {
+            out.push((other.path[owner.len()..].join("/"), other.class.clone()));
         }
     }
     out
 }
 
 pub fn node_type_in_project(root: &Path, res: &str, wanted: &str) -> Option<String> {
-    let mut folders = vec![root.to_path_buf()];
-    let mut looked = 0;
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                if !entry.file_name().to_string_lossy().starts_with('.') {
-                    folders.push(path);
-                }
-            } else if path.extension().is_some_and(|e| e == "tscn") && looked < 2000 {
-                looked += 1;
-                let Ok(scene) = std::fs::read_to_string(&path) else { continue };
-                if scene.contains(res) {
-                    if let Some((_, kind)) = scene_node_types(&scene, res).into_iter().find(|(path, _)| path == wanted) {
-                        return Some(kind);
-                    }
-                }
-            }
-        }
-    }
-    None
+    scenes_naming(root, res)
+        .find_map(|(_, scene)| scene_node_types(&scene, res).into_iter().find(|(path, _)| path == wanted).map(|(_, class)| class))
 }
 
 pub fn node_access_before(before: &str) -> Option<(usize, String, String)> {
@@ -272,25 +243,10 @@ pub fn node_prefix(before: &str) -> Option<(String, bool)> {
 
 pub fn project_node_paths(root: &Path, res: &str) -> Vec<String> {
     let mut out: Vec<String> = vec![];
-    let mut folders = vec![root.to_path_buf()];
-    let mut looked = 0;
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                if !entry.file_name().to_string_lossy().starts_with('.') {
-                    folders.push(path);
-                }
-            } else if path.extension().is_some_and(|e| e == "tscn") && looked < 2000 {
-                looked += 1;
-                let Ok(scene) = std::fs::read_to_string(&path) else { continue };
-                if scene.contains(res) {
-                    for found in scene_node_paths(&scene, res) {
-                        if !out.contains(&found) {
-                            out.push(found);
-                        }
-                    }
-                }
+    for (_, scene) in scenes_naming(root, res) {
+        for found in scene_node_paths(&scene, res) {
+            if !out.contains(&found) {
+                out.push(found);
             }
         }
     }
@@ -489,84 +445,26 @@ impl EngineBridge {
 #[path = "../../tests/unit/lang/lsp_engine/tests.rs"]
 mod tests;
 
-/// One place a script is used: the scene file, the node holding the script, every node of that scene,
-/// the nodes that are instanced scenes (their insides are unknown here) and the unique (%) names.
+/// One place a script is used: the scene file, the node holding the script, every node of that scene (the insides of an
+/// instanced one are unknown here) and the connections into that node.
 #[derive(Clone, Debug)]
 pub struct ScriptUse {
     pub scene: String,
-    pub owner: Vec<String>,
-    pub nodes: Vec<Vec<String>>,
-    pub instanced: Vec<Vec<String>>,
-    pub unique: Vec<String>,
-    pub calls: Vec<(String, String, String)>,
+    pub owner: SceneNode,
+    pub nodes: Vec<SceneNode>,
+    pub calls: Vec<Connection>,
 }
 
 pub fn script_uses_in_scene(scene_res: &str, scene: &str, script: &str) -> Vec<ScriptUse> {
-    let mut ids: HashSet<String> = HashSet::new();
-    let mut nodes: Vec<Vec<String>> = vec![];
-    let mut instanced: Vec<Vec<String>> = vec![];
-    let mut unique: Vec<String> = vec![];
-    let mut owners: Vec<Vec<String>> = vec![];
-    let mut connections: Vec<(String, String, String, String)> = vec![];
-    let mut in_string = false;
-    for line in scene.lines() {
-        let was_in_string = in_string;
-        let mut escaped = false;
-        for c in line.chars() {
-            if escaped {
-                escaped = false;
-            } else if c == '\\' && in_string {
-                escaped = true;
-            } else if c == '"' {
-                in_string = !in_string;
-            }
-        }
-        if was_in_string {
-            continue;
-        }
-        if line.starts_with("[connection ") {
-            if let (Some(signal), Some(from), Some(to), Some(method)) =
-                (attribute(line, "signal"), attribute(line, "from"), attribute(line, "to"), attribute(line, "method"))
-            {
-                connections.push((signal, from, to, method));
-            }
-        } else if line.starts_with("[ext_resource") && attribute(line, "path").as_deref() == Some(script) {
-            ids.extend(attribute(line, "id"));
-        } else if line.starts_with("[node ") {
-            let Some(name) = attribute(line, "name") else { continue };
-            let path: Vec<String> = match attribute(line, "parent").as_deref() {
-                None => vec![],
-                Some(".") => vec![name],
-                Some(parent) => parent.split('/').map(str::to_string).chain([name]).collect(),
-            };
-            if line.contains(" instance=") || line.contains(" instance_placeholder=") {
-                instanced.push(path.clone());
-            }
-            nodes.push(path);
-        } else if line.trim() == "unique_name_in_owner = true" {
-            if let Some(last) = nodes.last() {
-                unique.extend(last.last().cloned());
-            }
-        } else if let Some(id) = line.strip_prefix("script = ExtResource(\"").and_then(|r| r.split('"').next())
-            && ids.contains(id)
-            && let Some(last) = nodes.last()
-        {
-            owners.push(last.clone());
-        }
-    }
-    owners
-        .into_iter()
-        .map(|owner| {
-            let me = if owner.is_empty() { ".".to_string() } else { owner.join("/") };
-            let calls = connections.iter().filter(|c| c.2 == me).map(|c| (c.0.clone(), c.1.clone(), c.3.clone())).collect();
-            ScriptUse {
-                scene: scene_res.to_string(),
-                owner,
-                nodes: nodes.clone(),
-                instanced: instanced.clone(),
-                unique: unique.clone(),
-                calls,
-            }
+    let Scene { nodes, connections } = scene_read::read(scene);
+    nodes
+        .iter()
+        .filter(|node| node.script.as_deref() == Some(script))
+        .map(|owner| ScriptUse {
+            scene: scene_res.to_string(),
+            owner: owner.clone(),
+            nodes: nodes.clone(),
+            calls: connections.iter().filter(|c| c.to == owner.written_path()).cloned().collect(),
         })
         .collect()
 }
@@ -583,26 +481,8 @@ fn script_uses(root: &Path, res: &str) -> Vec<ScriptUse> {
     {
         return uses.clone();
     }
-    let mut out: Vec<ScriptUse> = vec![];
-    let mut folders = vec![root.to_path_buf()];
-    let mut looked = 0;
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                if !entry.file_name().to_string_lossy().starts_with('.') {
-                    folders.push(path);
-                }
-            } else if path.extension().is_some_and(|e| e == "tscn") && looked < 2000 {
-                looked += 1;
-                let Ok(scene) = std::fs::read_to_string(&path) else { continue };
-                if scene.contains(res) {
-                    let scene_res = format!("res://{}", path.strip_prefix(root).unwrap_or(&path).to_string_lossy().replace('\\', "/"));
-                    out.extend(script_uses_in_scene(&scene_res, &scene, res));
-                }
-            }
-        }
-    }
+    let out: Vec<ScriptUse> =
+        scenes_naming(root, res).flat_map(|(path, scene)| script_uses_in_scene(&resource_path(root, &path), &scene, res)).collect();
     if let Ok(mut map) = cache.lock() {
         map.insert(key, (Instant::now(), out.clone()));
     }
@@ -703,20 +583,20 @@ fn resolves(using: &ScriptUse, path: &str) -> Option<bool> {
     if path.is_empty() || path.starts_with('/') || path.contains(':') {
         return None;
     }
-    let mut at: Vec<String> = using.owner.clone();
+    let inside_instance = |at: &[String]| using.nodes.iter().any(|n| n.instanced && at.starts_with(&n.path));
+    let mut at: Vec<String> = using.owner.path.clone();
     let mut parts = path.split('/').peekable();
     if let Some(first) = parts.peek()
         && let Some(name) = first.strip_prefix('%')
     {
-        if !using.unique.iter().any(|u| u == name) {
+        let Some(found) = using.nodes.iter().find(|n| n.unique && n.path.last().is_some_and(|last| last == name)) else {
             return Some(false);
-        }
-        let found = using.nodes.iter().find(|n| n.last().is_some_and(|l| l == name))?;
-        at = found.clone();
+        };
+        at = found.path.clone();
         parts.next();
     }
     for part in parts {
-        if using.instanced.iter().any(|inst| at.starts_with(inst)) {
+        if inside_instance(&at) {
             return None;
         }
         match part {
@@ -726,8 +606,8 @@ fn resolves(using: &ScriptUse, path: &str) -> Option<bool> {
             }
             name => at.push(name.to_string()),
         }
-        if !using.nodes.contains(&at) {
-            return if using.instanced.iter().any(|inst| at.starts_with(inst) && at != *inst) { None } else { Some(false) };
+        if !using.nodes.iter().any(|n| n.path == at) {
+            return if inside_instance(&at) { None } else { Some(false) };
         }
     }
     Some(true)
@@ -744,7 +624,7 @@ pub fn missing_node_diags(root: &Path, script_res: &str, text: &str) -> Vec<Diag
         let answers: Vec<Option<bool>> = uses.iter().map(|u| resolves(u, &path)).collect();
         if answers.iter().all(|a| *a == Some(false)) {
             let first = &uses[0];
-            let holder = first.owner.last().cloned().unwrap_or_else(|| "the root".to_string());
+            let holder = first.owner.path.last().cloned().unwrap_or_else(|| "the root".to_string());
             out.push(Diag {
                 line,
                 col,
@@ -761,18 +641,38 @@ pub fn missing_node_diags(root: &Path, script_res: &str, text: &str) -> Vec<Diag
     out
 }
 
-/// Warnings for scene connections into this script whose `_on_…` method the script no longer has.
+/// The GDScript the game runs for this script, and after it that of every project script it extends.
+fn text_with_bases(root: &Path, script_res: &str, text: &str) -> String {
+    let made = (crate::ember::detect(text) == Style::Cs).then(|| crate::ember::compile(text, Style::Cs).ok()).flatten();
+    let mut own = made.map_or_else(|| text.to_string(), |(gdscript, _)| gdscript);
+    let mut all = own.clone();
+    let mut seen = vec![script_res.to_string()];
+    while let Some(base) = class_cache::extended_script(root, seen.last().map_or("", String::as_str), &own) {
+        if seen.contains(&base) {
+            break;
+        }
+        own = std::fs::read_to_string(root.join(base.trim_start_matches("res://"))).unwrap_or_default();
+        all.push_str(&own);
+        seen.push(base);
+    }
+    all
+}
+
+/// Warnings for scene connections into this script whose `_on_…` method neither the script nor one it extends has.
 pub fn missing_connection_diags(root: &Path, script_res: &str, text: &str) -> Vec<Diag> {
     let mut out: Vec<Diag> = vec![];
+    let mut reported: Vec<String> = vec![];
+    let mut all: Option<String> = None;
     for using in script_uses(root, script_res) {
-        for (signal, from, method) in &using.calls {
-            if !method.starts_with("_on_") || text.contains(method.as_str()) {
+        for Connection { signal, from, method, .. } in &using.calls {
+            if !method.starts_with("_on_") || text.contains(method.as_str()) || reported.contains(method) {
                 continue;
             }
-            if out.iter().any(|d| d.msg.contains(&format!("\"{method}\""))) {
+            if all.get_or_insert_with(|| text_with_bases(root, script_res, text)).contains(method.as_str()) {
                 continue;
             }
-            let source = if from == "." { "the root".to_string() } else { from.clone() };
+            reported.push(method.clone());
+            let source = if from == "." { "the root" } else { from };
             out.push(Diag {
                 line: 0,
                 col: 0,

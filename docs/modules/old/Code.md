@@ -44,7 +44,7 @@
 - mod.rs: dotnet/engine paths, .csproj/.sln writing, build and build-line parsing, export checks. outline.rs: C# outline without a server.
 
 ## Other layers already there
-- src/lang/lsp.rs Kiln as LSP server; src/lang/dap.rs Kiln as DAP server in front of Godot; src/lang/lsp_engine.rs, lint_worker.rs Godot analyzer bridge. src/lang/ember (ide.rs, lint.rs).
+- src/lang/lsp.rs Kiln as LSP server; src/lang/dap.rs Kiln as DAP server in front of Godot (shows what the game prints; a game that stops before it connects ends the session); src/lang/lsp_engine.rs, lint_worker.rs Godot analyzer bridge (what a scene holds comes from src/project/scene_read.rs, the one reader of .tscn text; classes and base scripts from src/project/class_cache.rs). src/lang/ember (ide.rs, lint.rs).
 - Debugger client for Godot: src/modules/engine/debug/dbg.rs.
 
 ## Status

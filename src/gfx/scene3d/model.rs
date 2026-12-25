@@ -413,9 +413,13 @@ impl Object {
             .as_ref()
             .filter(|s| self.is_mesh() && !s.joints.is_empty() && s.j.len() == self.mesh.verts.len() && s.w.len() == s.j.len())
     }
-    pub fn active_morphs(&self) -> impl Iterator<Item = &Morph> {
+    /// The shape keys that have a place for every point of the mesh.
+    pub fn fitting_morphs(&self) -> impl Iterator<Item = &Morph> {
         let n = self.mesh.verts.len();
-        self.morphs.iter().filter(move |k| k.weight != 0.0 && k.verts.len() == n)
+        self.morphs.iter().filter(move |k| k.verts.len() == n)
+    }
+    pub fn active_morphs(&self) -> impl Iterator<Item = &Morph> {
+        self.fitting_morphs().filter(|k| k.weight != 0.0)
     }
     pub fn fix_morphs(&mut self) -> bool {
         let n = self.mesh.verts.len();
@@ -1247,11 +1251,15 @@ impl BuildScene {
             if let Some(po) = po.filter(|q| sk.j.len() == nverts || sk.j.len() == q.mesh.verts.len()) {
                 let ps = po.skin.as_ref().unwrap();
                 let nv = &self.objects[i].mesh.verts;
-                let (j, w) = transfer_weights_ex(&po.mesh.verts, &ps.j, &ps.w, nv, po.mesh.verts.len() == nv.len());
-                if j != sk.j || w != sk.w {
-                    sk.j = j;
-                    sk.w = w;
-                    dirty = true;
+                // An edit that gave the new points weights of their own (Apply, a change of level, an import) keeps them.
+                let own = sk.j.len() == nverts && (sk.j != ps.j || sk.w != ps.w);
+                if !own {
+                    let (j, w) = transfer_weights_ex(&po.mesh.verts, &ps.j, &ps.w, nv, po.mesh.verts.len() == nv.len());
+                    if j != sk.j || w != sk.w {
+                        sk.j = j;
+                        sk.w = w;
+                        dirty = true;
+                    }
                 }
             }
             if dirty {

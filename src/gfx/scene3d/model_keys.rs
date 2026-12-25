@@ -1011,6 +1011,11 @@ pub(super) fn own_shape(scene: &BuildScene, ids: &[ObjId]) -> anyhow::Result<()>
     if let Some(o) = ids.iter().filter_map(|id| scene.obj(*id)).find(|o| o.curve.is_some() || o.text.is_some()) {
         return Err(anyhow::anyhow!("{} is a {}: use Convert to mesh first", o.name, if o.curve.is_some() { "curve" } else { "text" }));
     }
+    single_user(scene, ids)
+}
+
+/// An error when one of these objects shares its shape with another.
+pub(super) fn single_user(scene: &BuildScene, ids: &[ObjId]) -> anyhow::Result<()> {
     match ids.iter().find(|id| !scene.sharers(**id).is_empty()) {
         Some(id) => Err(anyhow::anyhow!(
             "{} shares its shape with another object. Use Make single user first",
@@ -1356,19 +1361,7 @@ impl BuildTab {
                 self.hide_side = false;
             }
             Cmd::ApplyModifiers => {
-                if let Err(e) = own_shape(scene, &objects) {
-                    crate::modules::notify_brief(format!("{e:#}"));
-                    return;
-                }
-                for id in objects {
-                    if let Some(o) = scene.obj_mut(id).filter(|o| !o.mods.is_empty()) {
-                        let _ = modifiers::apply(o, None);
-                    }
-                }
-                scene.touch();
-                self.sel.clear_sub();
-                self.sel.touch();
-                self.commit(scene, "apply modifiers");
+                self.apply_modifiers(scene, &objects, None, "apply modifiers");
             }
             Cmd::Union => self.run(scene, |s, sel| ops::boolean(s, sel, csg::BoolOp::Union)),
             Cmd::Intersect => self.run(scene, |s, sel| ops::boolean(s, sel, csg::BoolOp::Intersect)),

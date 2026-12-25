@@ -8,7 +8,7 @@ use std::{
     collections::{HashMap, VecDeque},
     io::{BufRead, Write},
     path::{Path, PathBuf},
-    process::Child,
+    process::{Child, ExitStatus},
     sync::mpsc::{self, Receiver},
     time::{Duration, Instant},
 };
@@ -161,14 +161,32 @@ impl<W: Write> Session<W> {
             self.synced = true;
             self.sync_breakpoints();
         }
-        if self.synced && !self.connected() && self.child.is_some() {
-            self.synced = false;
-            self.event("terminated", json!({}));
-            self.child = None;
-        }
+        // Looked at before the messages are read: what the game sent last is still shown before its end.
+        let connected = self.connected();
+        let status = self.child.as_mut().and_then(|child| child.try_wait().ok().flatten());
         while let Some(message) = self.next_message() {
             self.take(message);
         }
+        if self.child.is_some() && !connected && (self.synced || status.is_some()) {
+            self.game_ended(status);
+        }
+    }
+
+    /// The game closed its connection, or stopped before it made one.
+    fn game_ended(&mut self, status: Option<ExitStatus>) {
+        if !self.synced {
+            self.print("stderr", "The game stopped before it was ready to debug.");
+        }
+        self.synced = false;
+        self.child = None;
+        if let Some(code) = status.and_then(|s| s.code()) {
+            self.event("exited", json!({"exitCode": code}));
+        }
+        self.event("terminated", json!({}));
+    }
+
+    fn print(&mut self, category: &str, text: &str) {
+        self.event("output", json!({"category": category, "output": format!("{text}\n")}));
     }
 
     fn sync_breakpoints(&mut self) {
@@ -218,6 +236,13 @@ impl<W: Write> Session<W> {
                     json!({"category": if warning { "console" } else { "stderr" }, "output": format!("{shown}\n"),
                         "source": {"path": self.local(&text(4))}, "line": message.data.get(6).map(Var::int).unwrap_or(0)}),
                 );
+            }
+            // What the game prints: a list of texts and a list with the kind of each (1 is an error).
+            "output" => {
+                let (Some(Var::Arr(texts)), Some(Var::Arr(kinds))) = (message.data.first(), message.data.get(1)) else { return };
+                for (text, kind) in texts.iter().zip(kinds) {
+                    self.print(if kind.int() == 1 { "stderr" } else { "stdout" }, &text.text());
+                }
             }
             _ => {}
         }

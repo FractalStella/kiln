@@ -128,6 +128,20 @@ pub(crate) fn gdscript_entries(project: &Path) -> Vec<Entry> {
     out
 }
 
+/// The project script this script extends, as its res:// path: named by its path or by its class_name. None for an engine class.
+pub(crate) fn extended_script(project: &Path, script_res: &str, text: &str) -> Option<String> {
+    let extends = head_of(text).extends?;
+    let Some(quoted) = extends.strip_prefix('"') else {
+        let class = extends.split(['.', ' ']).next()?;
+        return gdscript_entries(project).into_iter().find(|e| e.class == class).map(|e| e.path);
+    };
+    let path = quoted.split('"').next()?;
+    if path.contains("://") {
+        return Some(path.to_string());
+    }
+    Some(format!("{}/{path}", script_res.rsplit_once('/')?.0))
+}
+
 fn field<'a>(block: &'a str, key: &str) -> Option<&'a str> {
     let at = block.find(&format!("\"{key}\": "))? + key.len() + 4;
     let rest = &block[at..];
@@ -196,5 +210,5 @@ pub(crate) fn sync(project: &Path) -> bool {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/project/class_cache/tests.rs"]
+#[path = "../../tests/unit/project/class_cache/tests.rs"]
 mod tests;

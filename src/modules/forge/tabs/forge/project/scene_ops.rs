@@ -930,7 +930,7 @@ impl Engine {
             return class.to_string();
         }
         let Some(project) = self.project() else { return class.to_string() };
-        super::class_cache::gdscript_entries(&project)
+        crate::project::class_cache::gdscript_entries(&project)
             .into_iter()
             .find(|e| e.class == class)
             .map_or_else(|| class.to_string(), |e| format!("script:{}", e.path))

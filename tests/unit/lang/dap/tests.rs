@@ -54,3 +54,30 @@ fn stack_frames_come_from_the_engine_dump() {
     assert_eq!(frames.len(), 2);
     assert_eq!((frames[1].res.as_str(), frames[1].line), ("res://b.gd", 9));
 }
+
+#[test]
+fn what_the_game_prints_is_shown() {
+    let mut session = Session::new(vec![]);
+    let texts = Var::Arr(vec![Var::Str("hello".into()), Var::Str("went wrong".into())]);
+    session.take(Msg { name: "output".into(), data: vec![texts, Var::Arr(vec![Var::Int(0), Var::Int(1)])] });
+    let shown = replies(&session.out);
+    assert_eq!((&shown[0]["body"]["category"], &shown[0]["body"]["output"]), (&json!("stdout"), &json!("hello\n")));
+    assert_eq!((&shown[1]["body"]["category"], &shown[1]["body"]["output"]), (&json!("stderr"), &json!("went wrong\n")));
+}
+
+#[test]
+fn a_game_that_stops_before_it_connects_ends_the_session() {
+    let (shell, flag) = if cfg!(windows) { ("cmd", "/C") } else { ("sh", "-c") };
+    let mut session = Session::new(vec![]);
+    session.dbg = Dbg::listen(None);
+    session.child = Some(crate::quiet_command::quiet_command(shell).args([flag, "exit 3"]).spawn().unwrap());
+    let end = Instant::now() + Duration::from_secs(20);
+    while session.child.is_some() && Instant::now() < end {
+        session.poll();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let shown = replies(&session.out);
+    let names: Vec<&str> = shown.iter().filter_map(|m| m["event"].as_str()).collect();
+    assert_eq!(names, ["output", "exited", "terminated"]);
+    assert_eq!(shown[1]["body"]["exitCode"], 3);
+}
