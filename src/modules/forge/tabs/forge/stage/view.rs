@@ -940,7 +940,7 @@ impl Engine {
             } else if boxing {
                 Some(Drag::GmBox)
             } else if gm_tool.is_some() {
-                self.gm_dab((vx, vy), ctx.input(|i| i.modifiers.shift));
+                self.gm_press((vx, vy), ctx.input(|i| i.modifiers.shift));
                 Some(Drag::Paint)
             } else if painting {
                 let sh = ctx.input(|i| i.modifiers.shift);
@@ -1291,7 +1291,7 @@ impl Engine {
             }
             if self.view_drag == Some(Drag::Paint) {
                 if self.sel_class() == "GridMap" {
-                    self.need_refresh = true;
+                    self.gm_release();
                 } else {
                     let sh = ctx.input(|i| i.modifiers.shift);
                     self.tile_release(sh);

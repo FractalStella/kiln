@@ -378,10 +378,7 @@ func _api_wrap(a):
 	made.owner = scene
 	_record(_added(made))
 	for n in chosen:
-		var removed := _rm(n)
-		made.add_child(n, true)
-		_own_tree(n)
-		_record({"k": "reparent", "node": n, "old_parent": removed["parent"], "old_idx": removed["idx"], "new_parent": made, "new_idx": n.get_index()})
+		_put_under(n, made)
 	_paths_follow(before, snap)
 	_one_step(before, "Wrap in " + str(made.name))
 	return _ok({"path": _path(made)})
@@ -458,8 +455,7 @@ func _api_sprite_play(a):
 	var same: bool = not playing_sprite.is_empty() and playing_sprite["node"] == n
 	_sprite_rest()
 	if not same:
-		playing_sprite = {"node": n, "frame": n.frame, "progress": n.frame_progress}
-		n.play()
+		_sprite_play(n, n.animation)
 	return _ok()
 
 # ---- Polygons

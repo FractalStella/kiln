@@ -60,7 +60,6 @@ func _api_particles(a):
 			_record_prop(n, "visibility_aabb", old_box, n.visibility_aabb, true)
 		else:
 			return _err("Processor particles have no visibility box")
-		dirty = true
 		return _ok()
 	if action == "to_cpu":
 		if n == scene or not (n is GPUParticles3D or n is GPUParticles2D):
@@ -175,22 +174,13 @@ func _api_gm_info(a):
 	return _ok({"items": items, "used": n.get_used_cells().size(), "cell": [n.cell_size.x, n.cell_size.y, n.cell_size.z]})
 
 func _api_gm_paint(a):
-	# [path, screen x, screen y, item, erase, floor]
+	# [path, screen x, screen y, item, erase, floor, turns], between tile_begin and tile_end, which make the undo step
 	var n = _node(str(a[0]))
 	if not (n is GridMap) or cam3 == null:
 		return _err("Not a GridMap")
-	var sx: float = float(a[1])
-	var sy: float = float(a[2])
-	var ro: Vector3 = cam3.project_ray_origin(Vector2(sx, sy))
-	var rd: Vector3 = cam3.project_ray_normal(Vector2(sx, sy))
-	var plane_y: float = n.global_position.y + float(a[5]) * n.cell_size.y
-	if absf(rd.y) < 0.0001:
+	var cell = _gm_cell(n, Vector2(a[1], a[2]), int(a[5]))
+	if cell == null:
 		return _ok({"hit": false})
-	var t: float = (plane_y - ro.y) / rd.y
-	if t < 0.0:
-		return _ok({"hit": false})
-	var p: Vector3 = ro + rd * t
-	var cell: Vector3i = n.local_to_map(n.to_local(Vector3(p.x, plane_y + n.cell_size.y * 0.5, p.z)))
 	var old_item: int = n.get_cell_item(cell)
 	var old_orient: int = n.get_cell_item_orientation(cell)
 	var new_item: int = -1 if bool(a[4]) else int(a[3])
@@ -199,7 +189,6 @@ func _api_gm_paint(a):
 	if old_item == new_item and (new_item < 0 or old_orient == orient):
 		return _ok({"hit": true, "same": true, "cell": [cell.x, cell.y, cell.z]})
 	n.set_cell_item(cell, new_item, orient)
-	_record_call("gridmap", n, "set_cell_item", [cell, old_item, old_orient], "set_cell_item", [cell, new_item, orient])
 	return _ok({"hit": true, "cell": [cell.x, cell.y, cell.z]})
 
 func _gm_cell(n: GridMap, at: Vector2, floor_level: int) -> Variant:
@@ -310,10 +299,10 @@ func _api_bone_move(a):
 
 func _api_nav_bake(a):
 	var n = _node(a[0])
-	if n is NavigationRegion3D and n.navigation_mesh != null:
-		n.bake_navigation_mesh(false)
-		return _ok()
-	if n is NavigationRegion2D and n.navigation_polygon != null:
-		n.bake_navigation_polygon(false)
-		return _ok()
-	return _err("Pick a navigation region")
+	var baked: Resource = n.navigation_mesh if n is NavigationRegion3D else n.navigation_polygon if n is NavigationRegion2D else null
+	if baked == null:
+		return _err("Pick a navigation region")
+	var before := _state(baked)
+	n.call("bake_navigation_mesh" if n is NavigationRegion3D else "bake_navigation_polygon", false)
+	_record_state("navigation", baked, before, true)
+	return _ok()
