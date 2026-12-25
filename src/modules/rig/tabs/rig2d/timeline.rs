@@ -311,10 +311,9 @@ impl Rig2d {
     }
     pub(super) fn keys_menu(&mut self, ui: &mut egui::Ui) {
         let n = self.x.ksel.len();
-        let picked = if n == 0 && !self.x.frames.is_empty() {
-            format!("{} frame(s) selected", self.x.frames.len())
-        } else {
-            format!("{n} key(s) selected")
+        let picked = match self.picked_count() {
+            (count, true) => format!("{count} frame(s) selected"),
+            (count, false) => format!("{count} key(s) selected"),
         };
         ui.label(egui::RichText::new(crate::pl(picked)).small().color(theme::TEXT_MUTED));
         if crate::ui::menu::item(ui, "select_all", "Select all  Ctrl+A")
@@ -612,9 +611,14 @@ impl Rig2d {
         let keys = !self.x.curves;
         theme::enabled_group(ui, keys, "The curves have their own zoom", |ui| crate::ui::timeline::zoom_slider(ui, &mut self.x.tl.view));
     }
+    /// How many keys are picked; of whole frames, how many of those (true).
+    fn picked_count(&self) -> (usize, bool) {
+        let frames = self.x.frames.len();
+        if frames > 0 { (frames, true) } else { (self.x.ksel.len(), false) }
+    }
     /// "Edit keys", with how many are picked: not "Keys", which is the view beside "Curves".
     fn edit_keys_name(&self) -> String {
-        match self.x.ksel.len() {
+        match self.picked_count().0 {
             0 => "Edit keys".to_string(),
             n => format!("Edit keys ({n})"),
         }

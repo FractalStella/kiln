@@ -59,8 +59,9 @@ pub struct Wrote {
 /// The last export of a rig file, as `rig_exports.json` keeps it.
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Remembered {
+    /// None once it is forgotten: only the names stay then, so that the next export still replaces its own files.
     #[serde(flatten)]
-    to: super::ext::ExportTo,
+    to: Option<super::ext::ExportTo>,
     #[serde(flatten)]
     used: Used,
     #[serde(default)]
@@ -69,7 +70,7 @@ struct Remembered {
 impl Remembered {
     fn name_in(&self, folder: &str) -> Option<&str> {
         // Older versions called every rig rig2d, and did not write that down.
-        let older = self.to.kind == 0 && self.to.dest == folder;
+        let older = self.to.as_ref().is_some_and(|to| to.kind == 0 && to.dest == folder);
         self.names.get(folder).map(String::as_str).or(older.then_some("rig2d"))
     }
 }
@@ -733,7 +734,7 @@ impl Rig2d {
     pub(super) fn reexport_after_save(&mut self) {
         if let Some(d) = self.doc.as_mut() {
             if d.ext.export_to.is_none() {
-                d.ext.export_to = remembered_export().map(|r| r.to);
+                d.ext.export_to = remembered_export().and_then(|r| r.to);
             }
         }
         let Some(t) = self.doc.as_ref().and_then(|d| d.ext.export_to.clone()).filter(|t| t.on_save) else { return };
@@ -750,7 +751,9 @@ impl Rig2d {
         }
         // Made as it was the last time, whatever the tab shows now.
         let back = (self.anim, self.sheet_scale, self.ex.s.fps, self.ex.asset.clone(), self.ppu, self.cutout);
-        if let Some(u) = remembered_export().filter(|r| r.to.kind == t.kind && r.to.dest == t.dest).map(|r| r.used) {
+        if let Some(u) =
+            remembered_export().filter(|r| r.to.as_ref().is_some_and(|to| to.kind == t.kind && to.dest == t.dest)).map(|r| r.used)
+        {
             let clip = self.doc.as_ref().and_then(|d| d.anims.iter().find(|a| a.name == u.clip)).map(|a| a.id);
             // Another clip must not be written over the one that was exported.
             if (1..=7).contains(&t.kind) && clip.is_none() && !u.clip.is_empty() {
@@ -809,6 +812,14 @@ impl Rig2d {
     }
 }
 
+impl Remembered {
+    /// The names it has in all folders, with the one an older version did not write down.
+    fn all_names(&self) -> Names {
+        let folder = self.to.as_ref().map(|to| to.dest.clone());
+        let older = folder.and_then(|folder| Some((folder.clone(), self.name_in(&folder)?.to_string())));
+        older.into_iter().chain(self.names.clone()).collect()
+    }
+}
 fn exports_file() -> Option<std::path::PathBuf> {
     crate::shell::data_dir(cfg!(test)).map(|d| d.join("rig_exports.json"))
 }
@@ -842,19 +853,16 @@ fn remember_export(t: &super::ext::ExportTo, used: &Used, names: &Names) {
     let Some(p) = crate::modules::project_path() else { return };
     let mut m = exports();
     let rig = p.display().to_string();
-    let before = m.remove(&rig);
-    // The one name an older version did not write down is lost with its folder otherwise.
-    let older = before.as_ref().and_then(|r| Some((r.to.dest.clone(), r.name_in(&r.to.dest)?.to_string())));
-    let mut all: Names = older.into_iter().collect();
-    all.extend(before.map(|r| r.names).unwrap_or_default());
+    let mut all = m.remove(&rig).map(|r| r.all_names()).unwrap_or_default();
     all.extend(names.clone());
-    m.insert(rig, Remembered { to: t.clone(), used: used.clone(), names: all });
+    m.insert(rig, Remembered { to: Some(t.clone()), used: used.clone(), names: all });
     write_exports(&m);
 }
 fn forget_export() {
     let Some(p) = crate::modules::project_path() else { return };
     let mut m = exports();
-    if m.remove(&p.display().to_string()).is_some() {
+    if let Some(r) = m.get_mut(&p.display().to_string()) {
+        *r = Remembered { to: None, used: Used::default(), names: r.all_names() };
         write_exports(&m);
     }
 }

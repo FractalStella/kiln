@@ -83,9 +83,9 @@ fn follow_pivot(pivot: [f32; 2], was: Placed, now: Placed, scale: f32) -> ([f32;
     let on_canvas = |p: [f32; 2], (src, [w, h]): Placed| [src[0] + p[0] * w as f32, src[1] + (1.0 - p[1]) * h as f32];
     let old = on_canvas(pivot, was);
     // Rounding makes a rescaled layer up to a pixel larger or smaller at each edge.
-    let near = if scale == 1.0 { 0.0 } else { 2.0 };
-    let same = was.1.iter().zip(now.1).all(|(a, b)| (*a as f32 * scale - b as f32).abs() <= near);
-    if !same {
+    const NEAR: f32 = 2.0;
+    let rescaled = scale != 1.0 && was.1.iter().zip(now.1).all(|(a, b)| (*a as f32 * scale - b as f32).abs() <= NEAR);
+    if was.1 != now.1 && !rescaled {
         let (src, size) = (now.0, now.1.map(|side| side.max(1) as f32));
         return ([(old[0] - src[0]) / size[0], 1.0 - (old[1] - src[1]) / size[1]], [0.0; 2]);
     }
@@ -234,9 +234,14 @@ impl Doc {
                 self.ext.src_keys.insert(*i, k.clone());
             }
         }
-        let [x, y] = [(self.width, fresh.width), (self.height, fresh.height)].map(|(was, now)| now as f32 / was.max(1) as f32);
-        // Only a file that kept its shape was rescaled; else the canvas was made larger or cropped.
-        let scale = if (x - y).abs() * self.width.max(self.height) as f32 <= 1.0 { x } else { 1.0 };
+        // Only a file that kept its shape can be a rescaled one; else the canvas was made larger or cropped.
+        let (long, short) = if self.width >= self.height {
+            ([self.width, fresh.width], [self.height, fresh.height])
+        } else {
+            ([self.height, fresh.height], [self.width, fresh.width])
+        };
+        let grew = long[1] as f32 / long[0].max(1) as f32;
+        let scale = if (short[0] as f32 * grew - short[1] as f32).abs() <= 1.0 { grew } else { 1.0 };
         recentre(self, fresh.width, fresh.height);
         let mut done = Synced::default();
         for (f, k) in &fresh_keys {

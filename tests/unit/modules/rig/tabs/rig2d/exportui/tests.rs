@@ -29,6 +29,11 @@ fn a_file_the_rig_did_not_write_is_left_alone() {
 fn a_rig_has_a_name_in_each_folder() {
     let to = super::super::ext::ExportTo { kind: 0, dest: "/old".into(), on_save: true };
     let names = Names::from([("/new".to_string(), "hero".to_string())]);
-    let rig = Remembered { to, used: Used::default(), names };
+    let mut rig = Remembered { to: Some(to), used: Used::default(), names };
     assert_eq!((rig.name_in("/new"), rig.name_in("/old"), rig.name_in("/other")), (Some("hero"), Some("rig2d"), None));
+    (rig.names, rig.to) = (rig.all_names(), None);
+    assert_eq!(rig.name_in("/old"), Some("rig2d"), "also once the export is forgotten");
+    let kept = serde_json::to_string(&rig).unwrap();
+    let again: Remembered = serde_json::from_str(&kept).unwrap();
+    assert!(again.to.is_none() && again.name_in("/new") == Some("hero"));
 }

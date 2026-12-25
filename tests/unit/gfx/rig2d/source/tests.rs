@@ -81,6 +81,13 @@ fn a_file_saved_at_another_size_keeps_each_pivot_at_its_part_of_the_picture() {
 }
 
 #[test]
+fn a_picture_that_stayed_the_same_on_a_larger_canvas_takes_its_pivot_along() {
+    let (pivot, by) = follow_pivot([0.5, 0.5], ([10.0, 10.0, 0.0, 0.0], [40, 20]), ([60.0, 60.0, 0.0, 0.0], [40, 20]), 1.1);
+    near(pivot, [0.5, 0.5]);
+    near(by, [50.0, -50.0]);
+}
+
+#[test]
 fn a_pinned_layer_moves_the_way_its_picture_did() {
     let mut d = groups(&[("hand", None)]);
     d.bones.push(Bone { rot: 90.0, ..bone(1, "arm", None, 30.0) });

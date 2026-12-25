@@ -1,8 +1,8 @@
 use super::*;
 use crate::{gfx::rig2d::rig::scene::Attach, theme};
 
-pub const ATTACH_TIP: &str = "Pinned fixes the whole layer (or group) rigidly to one bone: it moves, rotates and scales with the bone like a sprite parented to a bone in Spine / Moho. No mesh deformation, no weights; the layer keeps its current position on screen and you can still move / key it relative to the bone.\nBIND (Mesh & skin) is different: automatic-weight skinning, the mesh bends between several bones.";
-pub const BIND_TIP: &str = "Skinned = auto-weight skinning: every point follows its nearest bones, so the layer bends (arms, tails, hair). Use Pinned instead to move a whole layer rigidly with one bone.";
+pub const ATTACH_TIP: &str = "The whole layer or group moves, turns and scales with one bone, without bending. It stays where it is now and can still be moved and keyed.";
+pub const BIND_TIP: &str = "Every point follows its nearest bones, so the layer bends (arms, tails, hair).";
 
 impl Rig2d {
     pub(super) fn bone_name(&self, id: u32) -> String {
@@ -59,10 +59,18 @@ impl Rig2d {
             [one] => doc.bones.iter().find(|x| x.id == *one).map(|b| crate::gfx::rig2d::rig::display_name(&b.name).to_string()),
             _ => None,
         };
+        if n == 0 {
+            self.status = if skipped > 0 {
+                "Nothing was skinned: these layers are pinned to a bone. Set them to Free first".into()
+            } else {
+                "Nothing was skinned: there is no layer in it".into()
+            };
+            return;
+        }
         self.status = crate::pl(format!(
             "{n} layer(s) skinned to {}{} - refine with the Weights tool (W)",
             to.unwrap_or_else(|| format!("{} bone(s)", set.len())),
-            if skipped > 0 { format!(" ({skipped} attached layer(s) skipped: detach them first)") } else { String::new() }
+            if skipped > 0 { format!(" ({skipped} pinned layer(s) skipped: set them to Free first)") } else { String::new() }
         ));
         bump_rev();
         self.dirty = true;
@@ -127,7 +135,8 @@ impl Rig2d {
             crate::theme::kit::selectable_value(ui, &mut pick, 0, "Free").on_hover_text("Follows only its parent group");
             crate::theme::kit::selectable_value(ui, &mut pick, 1, "Pinned to bone").on_hover_text(ATTACH_TIP);
             if !is_cam {
-                crate::theme::kit::selectable_value(ui, &mut pick, 2, "Skinned to bones").on_hover_text(BIND_TIP);
+                crate::theme::kit::selectable_value(ui, &mut pick, 2, "Skinned to bones")
+                    .on_hover_text(format!("{BIND_TIP} Uses the bones selected with the layer, or all of them."));
             }
         });
         if pick != state {

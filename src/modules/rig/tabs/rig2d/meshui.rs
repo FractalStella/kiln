@@ -239,6 +239,9 @@ impl Rig2d {
             return "Draw bones first (B), then skin the layer to them.";
         }
         let Some(l) = doc.layer(id) else { return "Click a layer: a group has no weights of its own." };
+        if doc.ext.scene.attach.contains_key(&id) {
+            return "This layer is pinned to a bone. Choose Skinned to bones (Rig, in the inspector) to paint weights.";
+        }
         let (Some(bound), Some(bone)) = (&l.bind, self.wp_bone) else {
             return "Click the bone to paint for. The layer has to be skinned to it (Rig, in the inspector).";
         };
