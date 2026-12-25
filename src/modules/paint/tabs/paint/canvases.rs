@@ -6,7 +6,19 @@ impl Paint {
         let t = cx.shared.texture(id)?;
         let (w, h) = (t.w as i32, t.h as i32);
         let kept = self.canvases.kept.get(&id);
-        let (mut stack, buf) = kept.and_then(|(meta, pictures)| layers::Stack::load(meta, pictures, &t.rgba, w, h)).unwrap_or_else(|| {
+        let loaded = kept.and_then(|(meta, pictures)| layers::Stack::load(meta, pictures, &t.rgba, w, h));
+        let news = match &loaded {
+            // Kept layers that no longer make the picture (it was changed elsewhere) are dropped: say so.
+            None => kept.map(|_| format!("{} was changed outside Paint: its layers were replaced by the new picture", t.name)),
+            Some((stack, _)) => Some(stack.unread()).filter(|lost| !lost.is_empty()).map(|lost| {
+                format!(
+                    "Could not read these layers of {}: {}. They are blank, and their saved data is kept until you draw on them",
+                    t.name,
+                    lost.join(", ")
+                )
+            }),
+        };
+        let (mut stack, buf) = loaded.unwrap_or_else(|| {
             let (mut stack, buf) = (layers::Stack::default(), PixBuf::new(w, h, t.rgba.to_vec()));
             // Kept layers that no longer make the picture go, but ruler layers add nothing to it: they stay.
             for r in kept.map(|(meta, _)| layers::Stack::saved_rulers(meta)).unwrap_or_default() {
@@ -18,6 +30,9 @@ impl Paint {
         // `track`, so the move is not an undo step.
         if let Some(rulers) = self.rules.old_rulers.remove(&id).filter(|r| !r.is_empty()) {
             stack.add_ruler_layer(&buf, layers::RulerLayer { rulers, ..Default::default() });
+        }
+        if let Some(news) = news {
+            self.status = news;
         }
         Some(self.doc_from(id, t.rev, stack, buf))
     }
@@ -104,13 +119,7 @@ impl Paint {
         self.tidy_tabs(&ids);
         let id = self.canvases.cur?;
         if !self.canvases.docs.contains_key(&id) {
-            let had_layers = self.canvases.kept.contains_key(&id);
             let d = self.load_doc(cx, id)?;
-            // Kept layers that no longer make the picture (it was changed elsewhere) are dropped: say so.
-            if had_layers && d.stack.flat_keeps_all() {
-                let name = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
-                self.status = format!("{name} was changed outside Paint: its layers were replaced by the new picture");
-            }
             self.canvases.kept.remove(&id);
             self.canvases.docs.insert(id, d);
             self.view.fit_pending = !(self.board.board_on && self.board.view_set);

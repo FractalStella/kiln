@@ -786,11 +786,16 @@ impl Tab for Paint {
                 Ok(None) => {
                     all.remove(id);
                 }
-                // The layers saved last time stay: an empty picture in place of one would lose that layer.
-                Err(e) => crate::modules::notify(
-                    crate::modules::Level::Error,
-                    format!("Paint could not save the layers of a canvas, so their last saved state is kept: {e}"),
-                ),
+                // No layers rather than wrong ones: an empty picture in place of one would lose that layer unseen.
+                Err(e) => {
+                    let name = cx.shared.texture(*id).map_or("a canvas", |t| t.name.as_str());
+                    crate::modules::notify(
+                        crate::modules::Level::Error,
+                        format!(
+                            "This save holds {name} as one flat picture: a layer could not be written ({e}). Keep Paint open and save again"
+                        ),
+                    );
+                }
             }
         }
         self.canvases.pngs.lock().unwrap_or_else(|e| e.into_inner()).retain(|k, _| used.contains(k));
@@ -812,7 +817,14 @@ impl Tab for Paint {
                 continue;
             };
             let Some(meta) = crate::project::parse::<serde_json::Value>(bytes) else { continue };
-            let pictures: Vec<Vec<u8>> = (0..).map_while(|k| e.get(&format!("layers/{id}_{k}.png")).cloned()).collect();
+            // One picture a layer, then at most one mask each. A missing one leaves its place empty, so the ones after
+            // it stay with their layers (`Stack::load` says which are missing).
+            let most = 2 * meta["layers"].as_array().map_or(0, Vec::len);
+            let mut pictures: Vec<Vec<u8>> =
+                (0..most).map(|k| e.get(&format!("layers/{id}_{k}.png")).cloned().unwrap_or_default()).collect();
+            while pictures.last().is_some_and(Vec::is_empty) {
+                pictures.pop();
+            }
             self.canvases.kept.insert(id, (meta, pictures));
         }
         if let Some((s, raw)) =

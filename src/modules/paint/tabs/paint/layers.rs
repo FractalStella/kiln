@@ -104,6 +104,10 @@ pub struct Layer {
     pub mask: Option<PixBuf>,
     /// A deleted mask, kept so undo can bring it back.
     mask_away: Option<PixBuf>,
+    /// The saved picture and mask that could not be read when the file opened: saved again as they were while the
+    /// layer or mask is still blank, so nothing is lost for good.
+    unread: Option<Vec<u8>>,
+    mask_unread: Option<Vec<u8>>,
     /// Outline, drop shadow and glow (QA-0204), drawn under the layer from its shape; they stay editable.
     pub effects: Effects,
 }
@@ -149,6 +153,8 @@ impl Layer {
             mask_on: true,
             mask: None,
             mask_away: None,
+            unread: None,
+            mask_unread: None,
             effects: Effects::default(),
         }
     }
@@ -486,7 +492,50 @@ impl Stack {
     /// One plain layer with nothing a flat picture would lose (a name, locks, fill or text settings): nothing to save
     /// beside the picture.
     pub fn flat_keeps_all(&self) -> bool {
-        self.simple() && self.list[0].keeps_nothing() && self.blend == BlendSpace::default() && self.colours.is_none()
+        self.simple()
+            && self.list[0].keeps_nothing()
+            && self.blend == BlendSpace::default()
+            && self.colours.is_none()
+            && self.unread().is_empty()
+    }
+    /// The layers and masks whose saved picture could not be read, in words.
+    pub fn unread(&self) -> Vec<String> {
+        let mut out = vec![];
+        for l in &self.list {
+            if l.unread.is_some() {
+                out.push(l.name.clone());
+            }
+            if l.mask_unread.is_some() {
+                out.push(format!("the mask of {}", l.name));
+            }
+        }
+        out
+    }
+    /// The layers as they are now, without their undo history, for a worker thread to read while the canvas goes on.
+    pub fn copy(&self, live: &PixBuf) -> (Stack, PixBuf) {
+        let same = |b: &PixBuf| PixBuf::new(b.w, b.h, b.px.clone());
+        let mut list: Vec<Layer> = (0..self.list.len())
+            .map(|k| {
+                let from = &self.list[k];
+                let mut l = Layer::plain(from.uid, "");
+                undo::Meta::of(from).put(&mut l);
+                l.open = from.open;
+                l.buf = Some(same(self.pixels(k, live)));
+                l.mask = self.mask_px(k, live).map(same);
+                l
+            })
+            .collect();
+        let pixels = list[self.active].buf.take().unwrap_or_else(|| same(live));
+        let stack = Stack {
+            list,
+            active: self.active,
+            frame: self.frame,
+            next: self.next,
+            blend: self.blend,
+            colours: self.colours.clone(),
+            ..Stack::default()
+        };
+        (stack, pixels)
     }
     pub fn pixels<'a>(&'a self, k: usize, live: &'a PixBuf) -> &'a PixBuf {
         if k == self.active && !self.mask_edit { live } else { self.list[k].buf.as_ref().unwrap_or(live) }
@@ -734,27 +783,7 @@ impl Stack {
     pub fn with_background(w: i32, h: i32, fill: Vec<u8>) -> (Stack, PixBuf) {
         let mut background = Layer::plain(1, "Background");
         background.buf = Some(PixBuf::new(w, h, fill));
-        let list = vec![background, Layer::plain(2, "Layer 1")];
-        let stack = Stack {
-            list,
-            active: 1,
-            frame: 0,
-            next: 2,
-            history: vec![],
-            undone: vec![],
-            last: None,
-            last_active: 0,
-            limbo: vec![],
-            removed: vec![],
-            merges: vec![],
-            mask_edit: false,
-            mask_view: false,
-            fx_cache: Default::default(),
-            solo_was: None,
-            applied: None,
-            colours: None,
-            blend: BlendSpace::default(),
-        };
+        let stack = Stack { list: vec![background, Layer::plain(2, "Layer 1")], active: 1, next: 2, ..Stack::default() };
         (stack, PixBuf::new(w, h, vec![0; (w * h * 4) as usize]))
     }
     /// The first "Layer N" no layer is called yet, so a canvas with a Background still gets Layer 2 next.
@@ -1220,47 +1249,51 @@ impl Stack {
         for k in 0..self.list.len() {
             if let Some(b) = self.mask_px(k, live) {
                 meta["layers"][k]["mask"] = serde_json::json!(self.list.len() + masks.len());
-                masks.push(png(b).map_err(|e| format!("the mask of {}: {e}", self.list[k].name))?);
+                let kept = self.list[k].mask_unread.as_ref().filter(|_| b.px.iter().all(|v| *v == 255));
+                masks.push(match kept {
+                    Some(bytes) => bytes.clone(),
+                    None => png(b).map_err(|e| format!("the mask of {}: {e}", self.list[k].name))?,
+                });
             }
         }
         let mut pictures = (0..self.list.len())
-            .map(|k| png(self.pixels(k, live)).map_err(|e| format!("{}: {e}", self.list[k].name)))
+            .map(|k| {
+                let b = self.pixels(k, live);
+                // What could not be read goes back as it was, unless the layer was drawn on since.
+                match self.list[k].unread.as_ref().filter(|_| b.px.iter().all(|v| *v == 0)) {
+                    Some(bytes) => Ok(bytes.clone()),
+                    None => png(b).map_err(|e| format!("{}: {e}", self.list[k].name)),
+                }
+            })
             .collect::<Result<Vec<_>, _>>()?;
         pictures.extend(masks);
         Ok(Some((meta, pictures)))
     }
+    /// The saved layers and the current one's pixels. A picture that is missing, damaged or of another size loses only
+    /// its own layer's or mask's pixels: that one comes back blank with the saved data beside it (`unread`). None when
+    /// no picture fits the canvas, or the layers no longer make `flat`.
     pub fn load(meta: &serde_json::Value, pictures: &[Vec<u8>], flat: &[u8], w: i32, h: i32) -> Option<(Stack, PixBuf)> {
         let list = meta["layers"].as_array()?;
-        // Mask pictures follow the layers' own (QA-0194), so there may be more pictures than layers.
-        if list.is_empty() || pictures.len() < list.len() {
+        if list.is_empty() {
             return None;
         }
         let mut stack = Stack {
             list: vec![],
-            active: 0,
             // Saved as the folder's index; uids here are index + 1.
             frame: meta["frame"].as_u64().map_or(0, |k| k as u32 + 1),
             next: 0,
-            history: vec![],
-            undone: vec![],
-            last: None,
-            last_active: 0,
-            limbo: vec![],
-            removed: vec![],
-            merges: vec![],
-            mask_edit: false,
-            mask_view: false,
-            fx_cache: Default::default(),
-            solo_was: None,
-            applied: None,
             colours: Locked::read(&meta["colours"]),
             blend: meta["blend"].as_str().and_then(BlendSpace::from_key).unwrap_or(BlendSpace::Gamma),
+            ..Stack::default()
         };
-        for (k, (m, bytes)) in list.iter().zip(pictures).enumerate() {
-            let (pw, ph, px) = crate::imgfmt::decode_rgba(bytes)?;
-            if (pw as i32, ph as i32) != (w, h) {
-                return None;
-            }
+        let read = |k: usize| {
+            let (pw, ph, px) = crate::imgfmt::decode_rgba(pictures.get(k)?)?;
+            ((pw as i32, ph as i32) == (w, h)).then(|| PixBuf::new(w, h, px))
+        };
+        let bytes = |k: usize| pictures.get(k).cloned().unwrap_or_default();
+        let blank = |v: u8| PixBuf::new(w, h, vec![v; (w * h * 4) as usize]);
+        let mut any = false;
+        for (k, m) in list.iter().enumerate() {
             stack.next += 1;
             let mut l = Layer::plain(stack.next, m["name"].as_str().unwrap_or("Layer"));
             l.shown = m["shown"].as_bool().unwrap_or(true);
@@ -1286,19 +1319,27 @@ impl Stack {
             l.frame = m["frame"].as_u64().map(|ms| (ms as u32).clamp(*MS_RANGE.start(), *MS_RANGE.end()));
             // Saved as the folder's index; uids here are index + 1.
             l.parent = m["parent"].as_u64().map_or(0, |p| p as u32 + 1);
-            l.buf = Some(PixBuf::new(w, h, px));
+            let buf = read(k);
+            any |= buf.is_some();
+            // A folder or a ruler layer has no pixels to lose.
+            if buf.is_none() && !l.folder && l.rulers.is_none() {
+                l.unread = Some(bytes(k));
+            }
+            l.buf = Some(buf.unwrap_or_else(|| blank(0)));
             l.mask_on = m["mask_on"].as_bool().unwrap_or(true);
             if let Some(at) = m["mask"].as_u64() {
-                // A mask picture that is missing or the wrong size loses only that mask, not the document.
-                if let Some((mw, mh, mpx)) = pictures.get(at as usize).and_then(|b| crate::imgfmt::decode_rgba(b))
-                    && (mw as i32, mh as i32) == (w, h)
-                {
-                    l.masked = true;
-                    l.mask = Some(PixBuf::new(w, h, mpx));
+                // Mask pictures follow the layers' own (QA-0194).
+                let mask = read(at as usize);
+                if mask.is_none() {
+                    l.mask_unread = Some(bytes(at as usize));
                 }
+                l.masked = true;
+                l.mask = Some(mask.unwrap_or_else(|| blank(255)));
             }
             stack.list.push(l);
-            let _ = k;
+        }
+        if !any {
+            return None;
         }
         // One reference layer at a time: a hand-edited file with more keeps only the first.
         let mut kept = false;
@@ -1313,6 +1354,10 @@ impl Stack {
         let mut live = stack.list[active].buf.take()?;
         stack.active = active;
         stack.lend_colours(&mut live);
+        // Without all its pixels the stack cannot make the saved picture, so there is nothing to compare.
+        if !stack.unread().is_empty() {
+            return Some((stack, live));
+        }
         let made = stack.flat(&live);
         // Layers are kept beside the shared texture: if another module changed the texture, the saved layers no longer match and are dropped (the flat picture wins).
         let close = made.len() == flat.len() && made.iter().zip(flat).all(|(a, b)| a.abs_diff(*b) <= 2);

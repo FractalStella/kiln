@@ -1,6 +1,13 @@
 //! Moving pictures in and out: import and load starts, finished loads, export and the noise canvas.
 use super::*;
 
+/// Whether a sprite sheet's frames may be written at `p`, which the save window did not ask about: nothing is there, or
+/// an earlier export of the same kind.
+fn may_replace(p: &std::path::Path) -> bool {
+    let old = |b: Vec<u8>| serde_json::from_slice::<serde_json::Value>(&b).is_ok_and(|v| v["frames"].is_array());
+    !p.exists() || std::fs::read(p).is_ok_and(old)
+}
+
 impl Paint {
     pub(super) fn export_as(
         &mut self,
@@ -21,12 +28,16 @@ impl Paint {
         crate::ui::files::save(
             move || crate::ui::files::Dialog::new().add_filter(label, &[ext]).set_file_name(&n),
             move |p| {
-                let beside = job.beside();
+                let beside = job.beside().map(|json| (p.with_extension("frames.json"), json));
+                if let Some((p, _)) = &beside
+                    && !may_replace(p)
+                {
+                    anyhow::bail!("{} is not a frames file from Kiln: move it, or export under another name", p.display());
+                }
                 let b = job.encode().map_err(|e| anyhow::anyhow!("Export failed: {e}"))?;
-                std::fs::write(p, &b).map_err(|e| anyhow::anyhow!("Could not write {}: {e}", p.display()))?;
-                if let Some(json) = beside {
-                    let p = p.with_extension("frames.json");
-                    std::fs::write(&p, json).map_err(|e| anyhow::anyhow!("Could not write {}: {e}", p.display()))?;
+                crate::util::files::save_file(p, &b).map_err(|e| anyhow::anyhow!("Could not write {}: {e}", p.display()))?;
+                if let Some((p, json)) = beside {
+                    crate::util::files::save_file(&p, json).map_err(|e| anyhow::anyhow!("Could not write {}: {e}", p.display()))?;
                 }
                 Ok(format!("Saved {}", p.display()))
             },

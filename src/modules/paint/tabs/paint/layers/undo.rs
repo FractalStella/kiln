@@ -232,7 +232,8 @@ impl Canvas {
     }
 }
 
-/// How many bytes the canvas-wide steps may keep together; past it the oldest go, with every step before them.
+/// How many bytes undo may keep in canvas-wide steps, layers taken out and selections together; past it the oldest
+/// go, with every step before them.
 const CANVAS_BUDGET: usize = 768 << 20;
 
 /// The pictures of `l`, each with its part.
@@ -271,6 +272,19 @@ impl Step {
                 ("blend", if *now == BlendSpace::Linear { "Linear blending on" } else { "Linear blending off" }.to_string())
             }
         }
+    }
+    /// The selection masks the step holds.
+    fn shapes(&self) -> Vec<&super::super::lasso::Shape> {
+        use super::super::aids::Aid;
+        let both = match self {
+            Step::Aid(c) => match (&c.0, &c.1) {
+                (Aid::Selection(a), Aid::Selection(b)) => [&a.1, &b.1],
+                _ => return vec![],
+            },
+            Step::Moved(_, c) => [&c.0.1, &c.1.1],
+            _ => return vec![],
+        };
+        both.into_iter().flatten().collect()
     }
     fn uses(&self, uid: u32) -> bool {
         match self {
@@ -337,11 +351,16 @@ impl Stack {
                 }
             }
         }
-        self.keep_canvas_budget();
-        // A merge still in the order needs its layers too: an undone Bring back leaves them here.
-        let (history, undone, merges) = (&self.history, &self.undone, &self.merges);
-        self.limbo.retain(|l| history.iter().chain(undone).any(|(s, _)| s.uses(l.uid)) || merges.iter().any(|m| m.took(l.uid)));
+        self.keep_budget(CANVAS_BUDGET);
         self.prune_removed();
+    }
+    /// Whether an undo or redo step, or a merge still in the order, can ask for layer `uid`.
+    fn needs(&self, uid: u32) -> bool {
+        self.history.iter().chain(&self.undone).any(|(s, _)| s.uses(uid)) || self.merges.iter().any(|m| m.took(uid))
+    }
+    /// Whether no step needs the layers of removal `e` in "Bring back".
+    fn spare(&self, e: &[(usize, Vec<Layer>)]) -> bool {
+        !e.iter().flat_map(|(_, g)| g).any(|l| self.needs(l.uid))
     }
     /// Forgets the oldest `n` steps.
     pub(super) fn drop_oldest(&mut self, n: usize) {
@@ -358,25 +377,56 @@ impl Stack {
             None => false,
         });
     }
-    /// Past `CANVAS_BUDGET`, the oldest canvas-wide steps go with every step before them (those were made at the
-    /// old size and cannot be undone without it). The newest step always stays.
-    fn keep_canvas_budget(&mut self) {
+    /// The bytes undo holds outside the layers in the list: canvas-wide steps, layers taken out, and selections
+    /// (steps share a selection's mask, which counts once). The newest removal does not count once only "Bring back"
+    /// keeps it: it always stays, and must not cost the steps their place.
+    fn held_bytes(&self) -> usize {
+        let layer = |l: &Layer| [&l.buf, &l.mask, &l.mask_away].into_iter().flatten().map(|b| b.px.len()).sum::<usize>();
+        let newest = self.removed.len().saturating_sub(1);
+        let counted = self.removed.iter().enumerate().filter(|(i, e)| *i < newest || !self.spare(e)).flat_map(|(_, e)| e);
+        let away: usize = self.limbo.iter().chain(counted.flat_map(|(_, g)| g)).map(layer).sum();
+        let mut masks = std::collections::HashMap::new();
+        let mut canvases = 0;
+        for (step, _) in &self.history {
+            if let Step::Canvas(c) = step {
+                canvases += c.bytes();
+            }
+            for shape in step.shapes() {
+                masks.insert(Arc::as_ptr(&shape.bits), shape.bits.len());
+            }
+        }
+        away + canvases + masks.values().sum::<usize>()
+    }
+    /// Past `budget` bytes, first the oldest removals no step needs go, then the oldest steps that hold much, each
+    /// with every step before it (those cannot be undone without it). The newest removal and step always stay.
+    pub(super) fn keep_budget(&mut self, budget: usize) {
         loop {
-            let total: usize = self.history.iter().map(|(s, _)| if let Step::Canvas(c) = s { c.bytes() } else { 0 }).sum();
-            if total <= CANVAS_BUDGET {
+            // A merge still in the order needs its layers too: an undone Bring back leaves them in `limbo`.
+            let limbo = std::mem::take(&mut self.limbo);
+            self.limbo = limbo.into_iter().filter(|l| self.needs(l.uid)).collect();
+            if self.held_bytes() <= budget {
                 return;
             }
+            if let Some(e) = self.removed.iter().position(|e| self.spare(e)).filter(|e| e + 1 < self.removed.len()) {
+                self.removed.remove(e);
+                continue;
+            }
+            let away: Vec<u32> = self.limbo.iter().chain(self.removed.iter().flatten().flat_map(|(_, g)| g)).map(|l| l.uid).collect();
             let last = self.history.len().saturating_sub(1);
-            let Some(i) = self.history[..last].iter().position(|(s, _)| matches!(s, Step::Canvas(_))) else { return };
+            let heavy = |i: &usize| {
+                let step = &self.history[*i].0;
+                matches!(step, Step::Canvas(_))
+                    || !step.shapes().is_empty()
+                    || away.iter().any(|uid| step.uses(*uid) || self.merges.iter().any(|m| m.pos == *i && m.took(*uid)))
+            };
+            let Some(i) = (0..last).find(heavy) else { return };
             self.drop_oldest(i + 1);
         }
     }
     /// "Bring back" keeps the last `REMOVED_KEPT` removals, and longer those an undo or redo step still needs.
     fn prune_removed(&mut self) {
         while self.removed.len() > REMOVED_KEPT {
-            let used =
-                |uid: u32| self.history.iter().chain(&self.undone).any(|(s, _)| s.uses(uid)) || self.merges.iter().any(|m| m.took(uid));
-            let Some(e) = self.removed.iter().position(|e| !e.iter().any(|(_, g)| g.iter().any(|l| used(l.uid)))) else { return };
+            let Some(e) = self.removed.iter().position(|e| self.spare(e)) else { return };
             self.removed.remove(e);
         }
     }

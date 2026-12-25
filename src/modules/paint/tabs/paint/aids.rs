@@ -1,4 +1,5 @@
-//! Canvas state that is neither pixels nor layers, kept by Paint per canvas: the selection and the guides (drawing
+//! Canvas state that is neither pixels nor layers, kept by Paint per canvas: the selection, the guides and the
+//! reference images (drawing
 //! rulers live in ruler layers, card 229). Each change is recorded where it is made (`edit_aid`, with the state before it) and becomes one
 //! `Step::Aid` in the canvas's history at the end of the frame, so it undoes in order with the strokes. Every way to
 //! change the selection goes through `deselect`, `reshape`, `join_sel` or a drag or transform, which record it.
@@ -10,6 +11,7 @@ use super::*;
 pub enum Aid {
     Selection(SelState),
     Guides(Guides),
+    References(Vec<super::references::Reference>),
 }
 
 impl Aid {
@@ -18,12 +20,14 @@ impl Aid {
         match after {
             Aid::Selection(s) => ("hole", if s.0.is_none() { "Deselect" } else { "Selection" }.to_string()),
             Aid::Guides(_) => ("dashed", "Guides".to_string()),
+            Aid::References(_) => ("image", "Reference images".to_string()),
         }
     }
     fn same(&self, other: &Aid) -> bool {
         match (self, other) {
             (Aid::Selection(a), Aid::Selection(b)) => a.0 == b.0 && same_shape(&a.1, &b.1),
             (Aid::Guides(a), Aid::Guides(b)) => a == b,
+            (Aid::References(a), Aid::References(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.same(b)),
             _ => false,
         }
     }
@@ -78,6 +82,7 @@ impl Paint {
         match like {
             Aid::Selection(_) => Aid::Selection((self.pick.sel, self.pick.shape.clone())),
             Aid::Guides(_) => Aid::Guides(self.rules.guides.get(&doc).cloned().unwrap_or_default()),
+            Aid::References(_) => self.references_aid(doc),
         }
     }
     pub(super) fn guides_aid(&self, doc: u32) -> Aid {
@@ -120,6 +125,7 @@ impl Paint {
             let held = match before {
                 Aid::Selection(_) => sel_held,
                 Aid::Guides(_) => guide_held,
+                Aid::References(_) => false,
             };
             if doc != d.id {
                 continue;
@@ -178,6 +184,7 @@ impl Paint {
                 self.rules.guides.insert(d.id, g);
                 self.rules.guide_drag = None;
             }
+            Aid::References(list) => self.put_references(d.id, list),
         }
     }
 }

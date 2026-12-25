@@ -87,16 +87,8 @@ impl ExportFmt {
     /// What an export takes from the canvas, on the UI thread: `ExportJob::encode` can then run on a worker (B8).
     /// `flat` is the picture as every shown layer makes it (`Stack::flat`).
     pub fn prepare(self, stack: &Stack, live: &PixBuf, flat: Vec<u8>, tags: PictureTags, quality: u8, colour: ExportColour) -> ExportJob {
-        let nodes = (self == ExportFmt::Psd).then(|| psd_nodes(stack, live));
-        let mut frames = if self.has_frames() { stack.animation(live) } else { None };
-        let (mut w, mut flat) = (live.w as u32, flat);
-        if self == ExportFmt::Sheet
-            && let Some(f) = &mut frames
-        {
-            (w, flat) = (f.strip_w(), f.strip());
-            f.pictures.clear();
-        }
-        ExportJob { fmt: self, w, h: live.h as u32, flat, nodes, frames, tags, quality, colour, times: 1 }
+        let layers = (self == ExportFmt::Psd || self.has_frames()).then(|| stack.copy(live));
+        ExportJob { fmt: self, w: live.w as u32, h: live.h as u32, flat, layers, tags, quality, colour, times: 1 }
     }
 }
 
@@ -106,9 +98,8 @@ pub struct ExportJob {
     w: u32,
     h: u32,
     flat: Vec<u8>,
-    nodes: Option<Vec<Node>>,
-    /// The frames of a GIF; of a sprite sheet only their places and times, as the sheet itself is `flat`.
-    frames: Option<Frames>,
+    /// A copy of the layers, for the types that hold them or their frames: put together where the job runs.
+    layers: Option<(Stack, PixBuf)>,
     tags: PictureTags,
     quality: u8,
     colour: ExportColour,
@@ -123,15 +114,20 @@ impl ExportJob {
     }
     /// The JSON file that goes beside a sprite sheet: where each frame is and how long it shows.
     pub fn beside(&self) -> Option<String> {
-        if self.fmt == ExportFmt::Sheet { Some(self.frames.as_ref()?.json(self.times)) } else { None }
+        let (stack, live) = self.layers.as_ref().filter(|_| self.fmt == ExportFmt::Sheet)?;
+        let ms = stack.frame_times();
+        (ms.len() > 1).then(|| Frames { w: live.w as u32, h: live.h as u32, pictures: vec![], ms }.json(self.times))
     }
     /// The picture in this format, with the colours converted to another profile and, for PNG and TIFF, 16 bits per
     /// channel (QA-0209). Linear data is never converted. The print resolution goes in wherever the format holds one.
     pub fn encode(self) -> anyhow::Result<Vec<u8>> {
-        let ExportJob { fmt, w, h, flat, nodes, frames, tags, quality, colour, times } = self;
+        let ExportJob { fmt, w, h, flat, layers, tags, quality, colour, times } = self;
+        let frames = layers.as_ref().filter(|_| fmt.has_frames()).and_then(|(stack, live)| stack.animation(live));
         if fmt == ExportFmt::Gif {
             return frames.ok_or_else(|| anyhow::anyhow!("this canvas has no frames"))?.gif(times);
         }
+        // A sprite sheet is its frames side by side.
+        let (w, flat) = frames.map_or((w, flat), |f| (f.strip_w(), f.strip()));
         let (w, h, flat) = if times > 1 { (w * times, h * times, upscale(&flat, w, h, times)) } else { (w, h, flat) };
         let space = if fmt.has_profile() && !tags.linear { colour.space } else { Space::Srgb };
         let deep = fmt.has_deep() && colour.deep;
@@ -146,7 +142,8 @@ impl ExportJob {
                 if !tags.linear {
                     res.push(crate::psd::icc_resource(Space::Srgb.profile().to_icc()));
                 }
-                Ok(crate::psd::write_with(w, h, &nodes.unwrap_or_default(), Some(&flat), &res))
+                let nodes = layers.map_or_else(Vec::new, |(stack, live)| psd_nodes(&stack, &live));
+                Ok(crate::psd::write_with(w, h, &nodes, Some(&flat), &res))
             }
         }
     }
