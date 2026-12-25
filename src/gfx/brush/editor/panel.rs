@@ -385,6 +385,8 @@ fn wanted(state: &State, group: &str, s: &S, v: &Vals) -> bool {
 /// The settings of `brush`, filling `ui`: Paint's brush panel and the Brushes module both show this.
 pub fn panel(ui: &mut egui::Ui, brush: &mut Brush, state: &mut State, host: &mut dyn Host) {
     top_row(ui, brush, state, host);
+    #[cfg(test)]
+    eprintln!("DBG {} min {:?} max {:?}", "top", ui.min_rect(), ui.max_rect());
     ui.add_space(size::GAP_S);
     let body_h = ui.available_height();
     ui.horizontal_top(|ui| {
@@ -394,6 +396,8 @@ pub fn panel(ui: &mut egui::Ui, brush: &mut Brush, state: &mut State, host: &mut
             // Scrolls when a short dock has no room for every icon.
             egui::ScrollArea::vertical().id_salt("brush_groups").auto_shrink([false, false]).show(ui, |ui| rail(ui, brush, state, host));
         });
+        #[cfg(test)]
+        eprintln!("DBG {} min {:?} max {:?}", "rail", ui.min_rect(), ui.max_rect());
         ui.allocate_ui_with_layout(vec2(ui.available_width(), body_h), egui::Layout::top_down(egui::Align::Min), |ui| {
             ui.set_min_height(body_h);
             // A heading's band runs past the rows to the clip rect: keep it off the icons.
@@ -405,7 +409,11 @@ pub fn panel(ui: &mut egui::Ui, brush: &mut Brush, state: &mut State, host: &mut
                     if state.only_changed || !state.search.trim().is_empty() {
                         matches(ui, brush, state, host);
                     } else {
+                        #[cfg(test)]
+                        eprintln!("DBG {} min {:?} max {:?}", "before list", ui.min_rect(), ui.max_rect());
                         group_list(ui, brush, state, host);
+                        #[cfg(test)]
+                        eprintln!("DBG {} min {:?} max {:?}", "list", ui.min_rect(), ui.max_rect());
                     }
                 });
             });
