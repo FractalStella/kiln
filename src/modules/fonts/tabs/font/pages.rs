@@ -113,8 +113,9 @@ impl FontTab {
         let (layouts, threshold, tell) = (self.pages.layouts.clone(), self.threshold, self.teller());
         std::thread::spawn(move || tell(Done::Read(read_pages(&paths, &layouts, threshold))));
     }
-    /// Takes in what the background finished. A stroke that is going on ends first.
-    pub(super) fn take_done(&mut self) {
+    /// Takes in what the background finished, and says whether there was any. A stroke that is going on ends first.
+    pub(super) fn take_done(&mut self) -> bool {
+        let mut any = false;
         while !self.drawing_now() {
             match self.done.1.try_recv() {
                 Ok(Done::Printed(layout)) => {
@@ -122,9 +123,11 @@ impl FontTab {
                     self.pages.layouts.push(layout);
                 }
                 Ok(Done::Read(found)) => self.put_read(found),
-                Err(_) => return,
+                Err(_) => break,
             }
+            any = true;
         }
+        any
     }
     /// The characters of filled pages become drawings, in one step of undo.
     fn put_read(&mut self, found: Vec<(char, Vec<u8>)>) {
