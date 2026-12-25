@@ -125,9 +125,6 @@ struct PSim {
     steps: usize,
     traj: Vec<f32>,
 }
-fn wrap(a: f32) -> f32 {
-    (a + std::f32::consts::PI).rem_euclid(TAU) - std::f32::consts::PI
-}
 fn ang(m: &Aff) -> f32 {
     m[1].atan2(m[0])
 }
@@ -254,7 +251,7 @@ impl Doc {
                     let base = match par {
                         Some(p) => {
                             let pa = ang(&bp[&p].world);
-                            pa + ph.chain.clamp(0.0, 1.0) * wrap(ang(&pf) - pa)
+                            pa + ph.chain.clamp(0.0, 1.0) * crate::util::geom::short_turn(ang(&pf) - pa)
                         }
                         None => 0.0,
                     };
@@ -274,11 +271,12 @@ impl Doc {
                     let env = self.ext.scene.env.at(Some(a), tt);
                     let (we, ge) = env.forces(phi, tt, if looping { Some(l) } else { None }, ph.wind_mul);
                     let gmul = if env.on { env.gravity_mul } else { 1.0 };
-                    let alpha =
-                        (ph.stiffness * wrap(target - phi) - ph.damping * om + wf * cross_w + we) / m + ph.gravity * gmul * cross_g + ge;
+                    let alpha = (ph.stiffness * crate::util::geom::short_turn(target - phi) - ph.damping * om + wf * cross_w + we) / m
+                        + ph.gravity * gmul * cross_g
+                        + ge;
                     om += alpha * DT;
                     phi += om * DT;
-                    let mut dev = wrap(phi - target);
+                    let mut dev = crate::util::geom::short_turn(phi - target);
                     if ph.limit {
                         let (lo, hi) = (ph.lim_min.min(ph.lim_max).to_radians(), ph.lim_min.max(ph.lim_max).to_radians());
                         if dev < lo {
@@ -291,7 +289,7 @@ impl Doc {
                         phi = target + dev;
                     }
                     sim.state[si] = (phi, om);
-                    dev_local = wrap(phi - (ang(&pf) + rot)).to_degrees();
+                    dev_local = crate::util::geom::short_turn(phi - (ang(&pf) + rot)).to_degrees();
                     row[si] = dev_local;
                 }
                 let local = trs(me.x, me.y, me.prot + dev_local, me.sx, me.sy);

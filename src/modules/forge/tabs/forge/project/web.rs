@@ -128,13 +128,10 @@ pub(super) fn apply_intent(o: &mut WebOpts, intent: &str) {
         _ => "contain",
     }
     .into();
-    o.gate = intent == "landing" && false;
+    o.gate = false;
     o.fullscreen_button = true;
     o.threads = false;
     o.pwa = false;
-    if intent == "game" {
-        o.gate = false;
-    }
 }
 
 pub(super) struct Info {
@@ -153,9 +150,8 @@ pub(super) fn project_info(project: &Path) -> Info {
         .filter(|v| !v.is_empty())
         .unwrap_or_else(|| project.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "My game".into()));
     let orientation = match super::refs::ini_get(&t, "display", "window/handheld/orientation").and_then(|v| v.trim().parse::<u32>().ok()) {
-        Some(0) | Some(4) if false => "landscape",
-        Some(0) => "landscape",
-        Some(1) => "portrait",
+        Some(0 | 2 | 4) => "landscape",
+        Some(1 | 3 | 5) => "portrait",
         _ => "any",
     }
     .to_string();
@@ -194,7 +190,7 @@ pub(super) fn load(project: &Path) -> WebOpts {
 
 pub(super) fn save(project: &Path, o: &WebOpts) -> anyhow::Result<()> {
     let _ = std::fs::create_dir_all(project.join("kiln"));
-    crate::util::files::save_file(config_path(project), serde_json::to_string_pretty(o)? + "\n").map_err(anyhow::Error::from)
+    crate::project::save_game_json(&config_path(project), serde_json::to_string_pretty(o)? + "\n").map_err(anyhow::Error::from)
 }
 
 pub(super) use crate::util::text::xml_attr as esc;
@@ -533,18 +529,6 @@ pub(super) fn prepare(project: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn dir_size(dir: &Path) -> u64 {
-    std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| {
-            let p = e.path();
-            if p.is_dir() { dir_size(&p) } else { e.metadata().map(|m| m.len()).unwrap_or(0) }
-        })
-        .sum()
-}
-
 pub(super) fn estimated_download(dir: &Path) -> f64 {
     let mut total = 0u64;
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
@@ -570,24 +554,12 @@ pub(super) fn estimated_download(dir: &Path) -> f64 {
 }
 
 fn zip_dir(dir: &Path, target: &Path) -> anyhow::Result<()> {
-    let file = std::fs::File::create(target)?;
-    let mut z = zip::ZipWriter::new(file);
+    let mut z = zip::ZipWriter::new(std::fs::File::create(target)?);
     let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-    fn walk(root: &Path, d: &Path, z: &mut zip::ZipWriter<std::fs::File>, o: zip::write::SimpleFileOptions) -> anyhow::Result<()> {
-        let mut entries: Vec<PathBuf> = std::fs::read_dir(d)?.flatten().map(|e| e.path()).collect();
-        entries.sort();
-        for p in entries {
-            if p.is_dir() {
-                walk(root, &p, z, o)?;
-            } else {
-                let rel = p.strip_prefix(root).unwrap_or(&p).to_string_lossy().replace('\\', "/");
-                z.start_file(rel, o)?;
-                z.write_all(&std::fs::read(&p)?)?;
-            }
-        }
-        Ok(())
+    for name in files_under(dir) {
+        z.start_file(name.as_str(), opts)?;
+        z.write_all(&std::fs::read(dir.join(&name))?)?;
     }
-    walk(dir, dir, &mut z, opts)?;
     z.finish()?;
     Ok(())
 }
@@ -651,26 +623,24 @@ pub(super) fn finish(project: &Path, out: &Path, log: &(dyn Fn(String) + Sync)) 
         log(format!("Zip for upload: {}", target.display()));
         notes.push(format!("zip:{}", target.display()));
     }
-    log(format!("Web export ready: {:.1} MB on disk, about {:.1} MB to download", dir_size(out) as f64 / 1_048_576.0, mb));
+    let size: u64 = files_under(out).iter().filter_map(|n| std::fs::metadata(out.join(n)).ok()).map(|m| m.len()).sum();
+    log(format!("Web export ready: {:.1} MB on disk, about {:.1} MB to download", size as f64 / 1_048_576.0, mb));
     Ok(notes)
 }
 
-fn files_under(root: &Path, dir: &Path, out: &mut Vec<String>) {
-    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let p = e.path();
-        if p.is_dir() {
-            files_under(root, &p, out);
-        } else if let Ok(rel) = p.strip_prefix(root) {
-            out.push(rel.to_string_lossy().replace('\\', "/"));
-        }
-    }
+/// Every file of an export, sorted, as a path from `dir` with forward slashes.
+fn files_under(dir: &Path) -> Vec<String> {
+    let mut files = vec![];
+    crate::util::files::files_into(dir, &|_| false, &|_| true, &mut files);
+    let mut names: Vec<String> =
+        files.iter().filter_map(|p| p.strip_prefix(dir).ok()).map(|p| p.to_string_lossy().replace('\\', "/")).collect();
+    names.sort();
+    names
 }
 
 /// A short hash of every file's name, size and change time: a new export gets a new cache name.
 pub(super) fn cache_version(out: &Path) -> String {
-    let mut names = vec![];
-    files_under(out, out, &mut names);
-    names.sort();
+    let names = files_under(out);
     let mut text = String::new();
     for n in names.iter().filter(|n| !n.ends_with(".gz") && !n.ends_with(".br") && *n != "sw.js") {
         let meta = std::fs::metadata(out.join(n)).ok();
@@ -686,9 +656,7 @@ pub(super) fn cache_version(out: &Path) -> String {
 }
 
 pub(super) fn site_pwa(o: &WebOpts, out: &Path) -> (String, String) {
-    let mut names = vec![];
-    files_under(out, out, &mut names);
-    names.sort();
+    let names = files_under(out);
     let list: Vec<String> = names
         .iter()
         .filter(|n| {
@@ -734,8 +702,7 @@ pub(super) fn with_pwa_tags(index: &str, version: &str) -> String {
 
 /// Writes name.gz and name.br next to the big text and binary files (wasm, pck, js, html, json, css, svg).
 pub(super) fn precompress(out: &Path) -> anyhow::Result<usize> {
-    let mut names = vec![];
-    files_under(out, out, &mut names);
+    let names = files_under(out);
     let mut made = 0;
     for n in names {
         let ext = n.rsplit('.').next().unwrap_or("").to_lowercase();

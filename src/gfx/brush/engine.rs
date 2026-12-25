@@ -8,6 +8,7 @@ use super::tips::{Mask, Mips};
 pub use super::wet::Under;
 use super::wet::{Carry, Wet};
 use crate::gfx::brush::settings::key;
+use crate::util::geom::short_turn;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Pt {
@@ -51,12 +52,6 @@ impl Default for Pt {
             persp: 1.0,
         }
     }
-}
-
-/// An angle difference the short way round, in -π..π: a pen's direction that crosses ±π between two points must not
-/// sweep the tip through a whole turn.
-pub fn turn(d: f32) -> f32 {
-    (d + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI
 }
 
 pub fn path(which: u8, w: f32, h: f32) -> Vec<Pt> {
@@ -441,7 +436,7 @@ impl Planner {
             // Eased over distance, so the same line turns it the same however finely the pen's moves split it. Until
             // the line has gone a little way, its heading is taken whole: the first sub-pixel shake must not stick.
             let weight = if self.has_dir { 1.0 - (-length / DIR_SPAN).exp() } else { 1.0 };
-            self.dir += turn(heading - self.dir) * weight;
+            self.dir += short_turn(heading - self.dir) * weight;
             self.has_dir = self.walked + length >= DIR_SPAN * 0.5;
         }
         let (from, to) = (self.walked, self.walked + length);
@@ -453,10 +448,10 @@ impl Planner {
                 y: m(a.y, z.y),
                 p: m(a.p, z.p),
                 tilt: m(a.tilt, z.tilt),
-                az: a.az + turn(z.az - a.az) * t,
+                az: a.az + short_turn(z.az - a.az) * t,
                 speed: m(a.speed, z.speed),
                 time: m(a.time, z.time),
-                rot: (a.rot + turn(z.rot * std::f32::consts::TAU - a.rot * std::f32::consts::TAU) / std::f32::consts::TAU * t)
+                rot: (a.rot + short_turn(z.rot * std::f32::consts::TAU - a.rot * std::f32::consts::TAU) / std::f32::consts::TAU * t)
                     .rem_euclid(1.0),
                 tang: m(a.tang, z.tang),
                 persp: m(a.persp, z.persp),
@@ -550,7 +545,7 @@ impl Planner {
             return dir;
         }
         let held = self.fan_dir.unwrap_or(dir);
-        let now = held + turn(dir - held) * (1.0 - fan);
+        let now = held + short_turn(dir - held) * (1.0 - fan);
         self.fan_dir = Some(now);
         now
     }

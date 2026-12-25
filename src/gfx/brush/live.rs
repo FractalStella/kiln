@@ -607,10 +607,11 @@ impl Stroke {
                     y,
                     p: m(p1.p, p2.p),
                     tilt: m(p1.tilt, p2.tilt),
-                    az: p1.az + engine::turn(p2.az - p1.az) * t,
+                    az: p1.az + crate::util::geom::short_turn(p2.az - p1.az) * t,
                     speed: m(p1.speed, p2.speed),
                     time: m(p1.time, p2.time),
-                    rot: (p1.rot + engine::turn((p2.rot - p1.rot) * std::f32::consts::TAU) / std::f32::consts::TAU * t).rem_euclid(1.0),
+                    rot: (p1.rot + crate::util::geom::short_turn((p2.rot - p1.rot) * std::f32::consts::TAU) / std::f32::consts::TAU * t)
+                        .rem_euclid(1.0),
                     tang: m(p1.tang, p2.tang),
                     persp: m(p1.persp, p2.persp),
                     ..Pt::default()

@@ -1396,7 +1396,7 @@ pub(super) fn update_toast(ctx: &egui::Context) {
                     ui.add(egui::Label::new(egui::RichText::new(why).color(theme::TEXT_SECONDARY)).wrap());
                     ui.add_space(4.0);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if theme::primary_button(ui, "", what, "").clicked() {
+                        if theme::btn(ui, what).clicked() {
                             go = true;
                         }
                         if theme::btn(ui, "Later").clicked() {

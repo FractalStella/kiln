@@ -330,7 +330,7 @@ fn bake_rigid(scene: &mut BuildScene, anim: u32, w: &World, tick: &dyn Fn(f32) -
                 bodies[*k].turn = from_turn.slerp(*to_turn, u);
                 bodies[*k].velocity = (*to - *from) * fps;
                 let (axis, angle) = (*to_turn * from_turn.inverse()).to_axis_angle();
-                bodies[*k].spin = axis * if angle > std::f32::consts::PI { angle - std::f32::consts::TAU } else { angle } * fps;
+                bodies[*k].spin = axis * crate::util::geom::short_turn(angle) * fps;
             }
             sim::step_bodies(&mut bodies, &w.air(), dt);
         }

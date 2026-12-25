@@ -1,5 +1,11 @@
 pub type P = [f32; 2];
 
+/// An angle difference the short way round, in -π..π: a direction that crosses ±π between two moments must not sweep
+/// through a whole turn.
+pub fn short_turn(d: f32) -> f32 {
+    (d + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI
+}
+
 pub fn nearest_on_segment(p: P, a: P, b: P) -> (f32, f32) {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let squared = dx * dx + dy * dy;

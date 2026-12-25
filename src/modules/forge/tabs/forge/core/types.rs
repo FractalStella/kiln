@@ -8,6 +8,10 @@ pub(super) enum Rk {
     Overrides(String),
     AnimStart(super::anim_panel::Start),
     TreeInfo,
+    /// `Mut`, with this message when it worked.
+    Done(&'static str),
+    /// The open scene was saved under this name, which is now its own.
+    SavedAs(String),
     LinkInfo,
     TilePick,
     Handles,

@@ -380,6 +380,26 @@ impl Engine {
                     notify(Level::Error, why);
                 }
             }
+            Rk::Done(message) => {
+                if v["ok"] == Value::Bool(true) {
+                    notify(Level::Success, message);
+                    self.handle(Rk::Mut, v);
+                }
+            }
+            Rk::SavedAs(path) => {
+                if v["ok"] == Value::Bool(true) {
+                    if let Some(scene) = &mut self.scene {
+                        let old = std::mem::replace(&mut scene.path, path.clone());
+                        self.xf.tabs.retain(|t| *t != path);
+                        match self.xf.tabs.iter_mut().find(|t| **t == old) {
+                            Some(tab) => *tab = path,
+                            None => self.xf.tabs.push(path),
+                        }
+                    }
+                    self.scan_files();
+                    self.handle(Rk::Saved(false), v);
+                }
+            }
             Rk::Tree => {
                 if let Some(s) = &mut self.scene {
                     s.tree = v["tree"].clone();

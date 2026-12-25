@@ -24,3 +24,11 @@ fn an_arrow_is_a_shaft_and_a_head_at_its_end() {
     assert_eq!(lines[1].1.1, -lines[2].1.1, "one side each way");
     assert!(arrow_lines((1.0, 1.0), (1.0, 1.2), 3.0).is_empty(), "too short to point anywhere");
 }
+
+#[test]
+fn a_direction_turns_the_short_way_round() {
+    use std::f32::consts::PI;
+    assert!((short_turn(PI * 1.9) + PI * 0.1).abs() < 1e-4);
+    assert!((short_turn(-PI * 1.5) - PI * 0.5).abs() < 1e-4);
+    assert!((short_turn(0.3) - 0.3).abs() < 1e-6);
+}

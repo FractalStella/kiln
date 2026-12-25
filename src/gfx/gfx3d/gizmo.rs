@@ -200,13 +200,7 @@ pub fn update(d: &Drag, ray: (Vec3, Vec3), mouse: Vec2, snap: f32) -> Option<Del
         }
         (GizmoMode::Rotate, Handle::Ring(a)) => {
             let p = ray_plane(ray.0, ray.1, d.origin, d.basis[a])?;
-            let mut da = ang(d, p, a) - d.a0;
-            while da > std::f32::consts::PI {
-                da -= std::f32::consts::TAU;
-            }
-            while da < -std::f32::consts::PI {
-                da += std::f32::consts::TAU;
-            }
+            let mut da = crate::util::geom::short_turn(ang(d, p, a) - d.a0);
             if snap > 0.0 {
                 let s = 15f32.to_radians();
                 da = (da / s).round() * s;
