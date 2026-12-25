@@ -122,13 +122,20 @@ From Flint's audit (25 December): shared code, Home, Settings, Model, Level, For
 - `viewport.rs` `paste`: a copied child stays under the original parent. `ops::duplicate` does it right.
 - `viewport.rs` `box_select`: tests the object's own `visible`, not `effective_visible`, so parts under a hidden parent are selected and then moved or deleted.
 
+- `model_keys.rs` `apply_transform`, "Origin to cursor" and `ops::set_anchor`: the points of a mesh with a skin move but the skin's bind matrices (`ibm`) do not, so a rigged mesh stands wrong afterwards. All three, and "Geometry to origin", also delete every shape key without a word; move the keys' points the same way as the mesh.
+- `model_keys.rs` `selection_to` ("Selection to cursor", whole objects): a picked child of a picked parent is moved twice.
+- `model_keys.rs` `circle_input`: points and edges without a face can never be circle-selected.
+
 **Git Tracker**
 - Release: a build is never remembered, so itch.io, zip and Steam stay grey (docs/status/broken.md; read the note there first).
 
 **Duplicated code**
 - `viewport.rs`: `paste` and `ops::duplicate` copy objects in two ways; make one.
 - `viewport.rs`: "which point, edge or face is under the pointer" is written five times (`element_under`, `element_selected`, `update_hover`, `click_select`, `select_path`), with the pick distances 12 and 9 in each.
-- `rig.rs` `depth` is `BuildScene::depth_of`.
+- `rig.rs` `depth` is `BuildScene::depth_of`, and `holding` is `keeping_children` in `model_keys.rs`.
+- `viewport.rs` `handle_keys` does hide, unhide, frame all, copy, duplicate, join and parent itself, beside `model_keys::exec`; let the keys run the `Cmd`. The keys that type a number while moving are there twice too.
+- `model_keys.rs` `exec`: "the picked faces, or the faces of the picked points" four times, and the same for edges.
+- `rig.rs` `group_ui`: the text field for a new group's name also carries the group to select (`\u{1}` and its number), which wipes a typed name. Use a local value. Its buttons "up", "remove" and "select" are not in sentence case (docs/design.md).
 - `viewport.rs` `block_box`: leftover sums times 0.
 - `build3d.gd`: `_api_gm_paint` repeats `_gm_cell`. `thumbs.gd`: `_write_thumb` repeats `_save_thumb` and `_thumb_file`.
 
