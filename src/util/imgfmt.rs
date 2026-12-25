@@ -33,6 +33,33 @@ fn upright(bytes: &[u8]) -> ImageResult<DynamicImage> {
     Ok(picture)
 }
 
+/// A picture's width and height as `load` gives them, from the start of the file: quick, and true also for a picture whose
+/// pixels are damaged further on.
+pub fn size_of(bytes: &[u8]) -> Option<(u32, u32)> {
+    use image::{ImageDecoder, metadata::Orientation};
+    let size = if bytes.starts_with(b"GIF8") {
+        let side = |at: usize| bytes.get(at..at + 2).map(|b| u16::from_le_bytes([b[0], b[1]]) as u32);
+        Some((side(6)?, side(8)?))
+    } else {
+        let decoder = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?.into_decoder();
+        match decoder {
+            Ok(mut d) => {
+                let (w, h) = d.dimensions();
+                let on_its_side = matches!(
+                    d.orientation(),
+                    Ok(Orientation::Rotate90 | Orientation::Rotate270 | Orientation::Rotate90FlipH | Orientation::Rotate270FlipH)
+                );
+                Some(if on_its_side { (h, w) } else { (w, h) })
+            }
+            Err(_) if looks_like_tga(bytes) => {
+                image::ImageReader::with_format(std::io::Cursor::new(bytes), image::ImageFormat::Tga).into_dimensions().ok()
+            }
+            Err(_) => None,
+        }
+    };
+    size.filter(|(w, h)| *w > 0 && *h > 0)
+}
+
 pub fn open(path: impl AsRef<Path>) -> ImageResult<DynamicImage> {
     let path = path.as_ref();
     let bytes = std::fs::read(path).map_err(ImageError::IoError)?;

@@ -56,6 +56,23 @@ impl<T: Clone + PartialEq> History<T> {
     }
 }
 
+/// The undo and redo keys, for a tab that answers them with `Tab::undo_step`: `Some(true)` is redo. A text field that is
+/// being written in keeps them.
+pub fn keys(ctx: &eframe::egui::Context) -> Option<bool> {
+    use eframe::egui::{Key, Modifiers};
+    if ctx.text_edit_focused() {
+        return None;
+    }
+    ctx.input_mut(|i| {
+        // With Shift first: Ctrl+Z also matches while Shift is down.
+        if i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) || i.consume_key(Modifiers::COMMAND, Key::Y) {
+            Some(true)
+        } else {
+            i.consume_key(Modifiers::COMMAND, Key::Z).then_some(false)
+        }
+    })
+}
+
 /// One change a tab made to its document `D`, able to undo and redo itself.
 /// The new way to do undo (docs/refactor.md, "One undo"): a tab records a step for
 /// each change and keeps them in its own `Steps`; `Tab::undo_step` calls `Steps::undo`.

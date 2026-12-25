@@ -9,12 +9,20 @@ pub fn upload(
     rgba: &[u8],
     options: egui::TextureOptions,
 ) -> egui::TextureHandle {
-    let most = ctx.input(|i| i.max_texture_side);
-    let picture = match shrunk(size, rgba, most) {
+    ctx.load_texture(name, prepare(size, rgba, most(ctx)), options)
+}
+
+/// The most pixels the graphics card takes on one side.
+pub fn most(ctx: &egui::Context) -> usize {
+    ctx.input(|i| i.max_texture_side)
+}
+
+/// `upload`'s slow half, for a background thread: the picture ready for `Context::load_texture`, at most `most` a side.
+pub fn prepare(size: [usize; 2], rgba: &[u8], most: usize) -> egui::ColorImage {
+    match shrunk(size, rgba, most) {
         Some((size, rgba)) => egui::ColorImage::from_rgba_unmultiplied(size, &rgba),
         None => egui::ColorImage::from_rgba_unmultiplied(size, rgba),
-    };
-    ctx.load_texture(name, picture, options)
+    }
 }
 
 /// The picture at most `most` pixels wide and tall, None when it already is.

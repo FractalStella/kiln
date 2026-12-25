@@ -1,21 +1,26 @@
 use crate::ui::canvas2d;
-use crate::util::picture_link::{Link, picture_link};
+use crate::ui::files::Asker;
+use crate::ui::history::{Snapshot, Steps};
 use crate::{
-    modules::{Level, Tab, TabCtx, notify},
+    modules::{Tab, TabCtx, UndoNext},
     theme,
 };
-use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2, pos2, vec2};
+use eframe::egui::{self, Pos2, Rect, Vec2, pos2, vec2};
 use serde::{Deserialize, Serialize};
-use std::{collections::HashMap, sync::Arc};
+use std::collections::HashMap;
 
 pub(crate) mod actions;
+mod board;
+mod coming;
 mod docks;
 mod export;
+mod pictures;
 mod props;
 mod pur;
 mod tools;
 
-use tools::{Drawing, LINE_W, Tool, adjusted, turned};
+use pictures::{Packed, Pictures};
+use tools::{Drawing, Tool};
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
@@ -47,6 +52,9 @@ struct Item {
     tags: String,
     /// Where a picture came from: a file, a link or the clipboard.
     source: String,
+    /// A picture's file. None for a picture means that it was missing when the board was opened.
+    #[serde(skip)]
+    file: Option<Packed>,
 }
 impl Default for Item {
     fn default() -> Self {
@@ -73,6 +81,7 @@ impl Default for Item {
             drawing: None,
             tags: String::new(),
             source: String::new(),
+            file: None,
         }
     }
 }
@@ -83,25 +92,25 @@ struct Doc {
     next: u32,
     picks: Vec<[u8; 3]>,
 }
-struct Pic {
-    rgba: Arc<Vec<u8>>,
-    png: Arc<Vec<u8>>,
-    /// The texture, with the greyscale and contrast it was made with.
-    tex: Option<((bool, i32), egui::TextureHandle)>,
-    /// The colours it is mostly made of, once asked for.
-    colours: Option<Vec<[u8; 3]>>,
-}
+/// How many steps undo keeps, and how much the pictures that only they still hold may take.
+const STEPS: usize = 200;
+const STEP_BYTES: usize = 512 << 20;
 
 pub struct RefBoard {
     doc: Doc,
+    /// The board of the last frame, to notice a change, and of the last undo step, to make the next one from.
     seen: Doc,
+    kept: Doc,
+    steps: Steps<Doc>,
     rev: u64,
-    pics: HashMap<u32, Pic>,
+    pictures: Pictures,
     pan: Vec2,
     zoom: f32,
+    /// Where the board stood on the screen in the last frame, and the pointer on the board.
+    view: Option<Rect>,
+    pointer: Option<Pos2>,
     sel: Option<u32>,
-    drag: Option<(u32, bool, Pos2)>,
-    on_top: bool,
+    drag: Option<board::Drag>,
     filter: String,
     editing: Option<u32>,
     /// The note being written was just opened: its text takes the keys.
@@ -113,15 +122,12 @@ pub struct RefBoard {
     /// The points of the line being drawn, on the board.
     stroke: Vec<Pos2>,
     export: export::Options,
-    loading: Vec<std::sync::mpsc::Receiver<anyhow::Result<(Fetched, String)>>>,
-}
-type Fetched = (u32, u32, Vec<u8>, Vec<u8>);
-fn decoded(bytes: Vec<u8>) -> anyhow::Result<Fetched> {
-    let Some((w, h, px)) = crate::imgfmt::decode_rgba(&bytes) else {
-        return Err(anyhow::anyhow!("That link is not a picture Kiln can read. On a web page, use Copy Image rather than Copy Link"));
-    };
-    let png = crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8)?;
-    Ok((w, h, px, png))
+    coming: Vec<coming::Coming>,
+    /// Files dropped since the last frame: they are placed together.
+    dropped: Vec<std::path::PathBuf>,
+    /// A PureRef board waiting for an answer about its linked pictures.
+    asking: Option<Box<coming::PurBoard>>,
+    asker: Asker,
 }
 pub fn new() -> Box<dyn Tab> {
     Box::new(RefBoard::fresh())
@@ -134,6 +140,8 @@ const NEW_NOTE: f32 = 0.4;
 /// The room around a note's text, and the text's size, at scale 1.
 const NOTE_PAD: f32 = 8.0;
 const NOTE_TEXT: f32 = 15.0;
+/// The room between two things in a grid.
+const GAP: f32 = 24.0;
 /// How far the board zooms.
 const ZOOM: std::ops::RangeInclusive<f32> = 0.05..=8.0;
 
@@ -174,13 +182,16 @@ impl RefBoard {
         RefBoard {
             doc: Doc::default(),
             seen: Doc::default(),
+            kept: Doc::default(),
+            steps: Steps::new(STEPS, STEP_BYTES),
             rev: 0,
-            pics: HashMap::new(),
+            pictures: Pictures::default(),
             pan: vec2(40.0, 40.0),
             zoom: 1.0,
+            view: None,
+            pointer: None,
             sel: None,
             drag: None,
-            on_top: false,
             filter: String::new(),
             editing: None,
             focus_note: false,
@@ -189,7 +200,10 @@ impl RefBoard {
             tool: Tool::Select,
             stroke: vec![],
             export: export::Options::default(),
-            loading: vec![],
+            coming: vec![],
+            dropped: vec![],
+            asking: None,
+            asker: Asker::default(),
         }
     }
     fn to_screen(&self, org: Pos2, p: Pos2) -> Pos2 {
@@ -197,141 +211,6 @@ impl RefBoard {
     }
     fn to_board(&self, org: Pos2, p: Pos2) -> Pos2 {
         ((p - org - self.pan) / self.zoom).to_pos2()
-    }
-    fn add_picture(&mut self, w: u32, h: u32, rgba: Vec<u8>, png: Vec<u8>) {
-        let png = if png.is_empty() { crate::imgfmt::png(w, h, &rgba, image::ExtendedColorType::Rgba8).unwrap_or_default() } else { png };
-        self.doc.next += 1;
-        let id = self.doc.next;
-        let right = self.doc.items.iter().map(|i| i.rect().right()).fold(0.0f32, f32::max);
-        let scale = (420.0 / w.max(h) as f32).min(1.0);
-        self.doc.items.push(Item { id, x: right + 24.0, y: 0.0, scale, w, h, ..Item::default() });
-        self.pics.insert(id, Pic { rgba: Arc::new(rgba), png: Arc::new(png), tex: None, colours: None });
-        self.sel = Some(id);
-    }
-    fn add_pur(&mut self, p: &std::path::Path) -> bool {
-        use rayon::prelude::*;
-        let board = match std::fs::read(p).map_err(anyhow::Error::from).and_then(|b| pur::read(&b, p.parent())) {
-            Ok(b) => b,
-            Err(e) => {
-                notify(Level::Warn, format!("{}: {e}", p.display()));
-                return false;
-            }
-        };
-        let decoded: Vec<Option<(u32, u32, Arc<Vec<u8>>, Arc<Vec<u8>>)>> = board
-            .pictures
-            .par_iter()
-            .map(|pic| crate::imgfmt::decode_rgba(&pic.bytes).map(|(w, h, px)| (w, h, Arc::new(px), Arc::new(pic.bytes.clone()))))
-            .collect();
-        let (mut left, mut top) = (f32::MAX, f32::MAX);
-        for it in &board.placed {
-            left = left.min((it.center[0] - it.size[0] / 2.0) as f32);
-            top = top.min((it.center[1] - it.size[1] / 2.0) as f32);
-        }
-        let right = self.doc.items.iter().map(|i| i.rect().right()).fold(f32::MIN, f32::max);
-        let shift = if self.doc.items.is_empty() { vec2(0.0, 0.0) } else { vec2(right + 60.0 - left, -top) };
-        let (mut pictures, mut notes, mut unreadable) = (0usize, 0usize, 0usize);
-        for it in &board.placed {
-            self.doc.next += 1;
-            let id = self.doc.next;
-            let mut item = Item {
-                id,
-                angle: it.angle as f32,
-                flip: it.flip,
-                grey: it.grey,
-                opacity: it.opacity.clamp(0.05, 1.0) as f32,
-                locked: it.locked,
-                comment: it.comment.clone(),
-                name: it.name.clone(),
-                ..Item::default()
-            };
-            let size = vec2(it.size[0] as f32, it.size[1] as f32);
-            let centre = pos2(it.center[0] as f32, it.center[1] as f32) + shift;
-            item.x = centre.x - size.x / 2.0;
-            item.y = centre.y - size.y / 2.0;
-            if let Some(text) = &it.note {
-                item.text = text.clone();
-                item.scale = (size.x / NOTE_SIZE.x).max(0.05);
-                item.stretch = (size.y / NOTE_SIZE.y / item.scale).max(0.05);
-                self.doc.items.push(item);
-                notes += 1;
-                continue;
-            }
-            let Some((w, h, px, bytes)) = it.picture.and_then(|k| decoded[k].clone()) else {
-                self.doc.next -= 1;
-                unreadable += 1;
-                continue;
-            };
-            item.w = w;
-            item.h = h;
-            item.crop = it.crop.map(|c| c as f32);
-            let visible = vec2(w as f32 * (item.crop[2] - item.crop[0]), h as f32 * (item.crop[3] - item.crop[1]));
-            item.scale = (size.x / visible.x.max(1.0)).max(0.001);
-            item.stretch = (size.y / visible.y.max(1.0) / item.scale).max(0.01);
-            item.source = p.display().to_string();
-            self.pics.insert(id, Pic { rgba: px, png: bytes, tex: None, colours: None });
-            self.doc.items.push(item);
-            pictures += 1;
-        }
-        self.todo.push("fit");
-        let mut said = format!("Opened {pictures} picture(s)");
-        if notes > 0 {
-            said.push_str(&format!(" and {notes} note(s)"));
-        }
-        said.push_str(" from the PureRef board");
-        let skipped = board.missing + unreadable;
-        if skipped > 0 {
-            said.push_str(&format!(". {skipped} picture(s) could not be loaded (linked files that are gone, or formats Kiln cannot read)"));
-        }
-        if board.drawings > 0 {
-            said.push_str(&format!(". {} drawing(s) were left out: Kiln does not read them", board.drawings));
-        }
-        notify(if skipped > 0 || board.drawings > 0 { Level::Warn } else { Level::Success }, said);
-        pictures + notes > 0
-    }
-    fn add_file(&mut self, p: &std::path::Path) -> bool {
-        if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pur")) {
-            return self.add_pur(p);
-        }
-        match std::fs::read(p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b).map(|d| (d, b))) {
-            Some(((w, h, px), b)) => {
-                let png = if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")) {
-                    b
-                } else {
-                    crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8).unwrap_or_default()
-                };
-                self.add_picture(w, h, px, png);
-                if let (Some(it), Some(name)) = (self.doc.items.last_mut(), p.file_name()) {
-                    it.name = name.to_string_lossy().into_owned();
-                    it.source = p.display().to_string();
-                }
-                true
-            }
-            None => {
-                notify(Level::Warn, format!("{} is not a picture Kiln can read", p.display()));
-                false
-            }
-        }
-    }
-    fn paste(&mut self) {
-        match arboard::Clipboard::new().and_then(|mut c| c.get_image()) {
-            Ok(img) => {
-                let (w, h) = (img.width as u32, img.height as u32);
-                let px = img.bytes.into_owned();
-                let png = crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8).unwrap_or_default();
-                self.add_picture(w, h, px, png);
-                self.came_from("The clipboard");
-            }
-            Err(_) => match arboard::Clipboard::new().and_then(|mut c| c.get_text()) {
-                Ok(text) if !text.trim().is_empty() => self.paste_text(&text),
-                _ => notify(Level::Info, "There is nothing to paste. Copy an image, a picture link or some text first"),
-            },
-        }
-    }
-    /// Says where the picture just added came from.
-    fn came_from(&mut self, source: &str) {
-        if let Some(it) = self.doc.items.last_mut() {
-            it.source = source.to_string();
-        }
     }
     fn note(&mut self, text: &str, at: Pos2) -> u32 {
         self.doc.next += 1;
@@ -347,57 +226,6 @@ impl RefBoard {
     fn edit(&mut self, id: u32) {
         self.editing = Some(id);
         self.focus_note = true;
-    }
-    fn paste_text(&mut self, text: &str) {
-        let (tx, rx) = std::sync::mpsc::channel();
-        let wake = crate::ui::files::ctx();
-        match picture_link(text) {
-            Some(Link::File(path)) => {
-                self.add_file(&path);
-            }
-            Some(Link::Data(data)) => match decoded(crate::util::text::unb64_lossy(data.trim())) {
-                Ok((w, h, px, png)) => {
-                    self.add_picture(w, h, px, png);
-                    self.came_from("Pasted picture data");
-                }
-                Err(e) => notify(Level::Warn, format!("{e:#}")),
-            },
-            Some(Link::Web(url)) => {
-                notify(Level::Info, "Fetching the picture…");
-                std::thread::spawn(move || {
-                    let got = crate::util::picture_link::fetch(&url).and_then(decoded).map(|got| (got, url));
-                    let _ = tx.send(got);
-                    if let Some(c) = wake {
-                        c.request_repaint();
-                    }
-                });
-                self.loading.push(rx);
-            }
-            None => {
-                let at = pos2(0.0, self.doc.items.iter().map(|i| i.rect().bottom()).fold(0.0f32, f32::max) + 70.0);
-                self.note(text.trim(), at);
-            }
-        }
-    }
-    fn receive(&mut self) {
-        let mut done = vec![];
-        self.loading.retain(|rx| match rx.try_recv() {
-            Ok(r) => {
-                done.push(r);
-                false
-            }
-            Err(std::sync::mpsc::TryRecvError::Empty) => true,
-            Err(_) => false,
-        });
-        for result in done {
-            match result {
-                Ok(((w, h, px, png), url)) => {
-                    self.add_picture(w, h, px, png);
-                    self.came_from(&url);
-                }
-                Err(e) => notify(Level::Warn, format!("{e:#}")),
-            }
-        }
     }
     /// Gives the note being written, and one just added, the height its text needs.
     fn grow_notes(&mut self, ui: &egui::Ui) {
@@ -430,27 +258,6 @@ impl RefBoard {
         if field.lost_focus() {
             self.editing = None;
         }
-    }
-    fn sample(&self, it: &Item, at: Pos2) -> Option<[u8; 3]> {
-        let pic = self.pics.get(&it.id)?;
-        let r = it.rect();
-        let (sn, cs) = it.angle.to_radians().sin_cos();
-        let mid = r.center();
-        let at = mid + vec2((at.x - mid.x) * cs + (at.y - mid.y) * sn, -(at.x - mid.x) * sn + (at.y - mid.y) * cs);
-        if !r.contains(at) {
-            return None;
-        }
-        let (mut u, mut v) = ((at.x - r.left()) / r.width(), (at.y - r.top()) / r.height());
-        for _ in 0..it.turn % 4 {
-            (u, v) = (v, 1.0 - u);
-        }
-        if it.flip {
-            u = 1.0 - u;
-        }
-        (u, v) = (it.crop[0] + u * (it.crop[2] - it.crop[0]), it.crop[1] + v * (it.crop[3] - it.crop[1]));
-        let (x, y) = (((u * it.w as f32) as u32).min(it.w - 1), ((v * it.h as f32) as u32).min(it.h - 1));
-        let i = ((y * it.w + x) * 4) as usize;
-        pic.rgba.get(i..i + 3).map(|c| [c[0], c[1], c[2]])
     }
     /// The commands of one item. Its settings (greyscale, lock, opacity) are in Properties.
     fn item_menu(&mut self, ui: &mut egui::Ui, k: usize) {
@@ -493,7 +300,7 @@ impl RefBoard {
         }
         let sel = self.sel.and_then(|id| self.doc.items.iter().position(|i| i.id == id));
         match what {
-            "import" => crate::ui::files::pick_many("ref_import", || {
+            "import" => crate::ui::files::pick_many(&self.asker.key("ref_import"), || {
                 crate::ui::files::Dialog::new()
                     .set_title("Add pictures to the board")
                     .add_filter("Pictures and PureRef boards", &[crate::imgfmt::EXTS.as_slice(), &["pur"]].concat())
@@ -521,35 +328,26 @@ impl RefBoard {
             }
             "arrange" => {
                 // Drawings are marks over the rest, not things of their own to line up.
-                let placed = self.doc.items.iter().filter(|i| !i.is_drawing()).count();
-                let cols = (placed as f32).sqrt().ceil().max(1.0) as usize;
-                let (mut x, mut y, mut row_h) = (0.0f32, 0.0f32, 0.0f32);
-                for (k, it) in self.doc.items.iter_mut().filter(|i| !i.is_drawing()).enumerate() {
-                    if k > 0 && k % cols == 0 {
-                        x = 0.0;
-                        y += row_h + 24.0;
-                        row_h = 0.0;
-                    }
-                    it.x = x;
-                    it.y = y;
-                    let s = it.size();
-                    x += s.x + 24.0;
-                    row_h = row_h.max(s.y);
+                let loose = |i: &&mut Item| !i.is_drawing() && !i.locked;
+                let mut loose: Vec<&mut Item> = self.doc.items.iter_mut().filter(loose).collect();
+                let places = grid(&loose.iter().map(|i| i.size()).collect::<Vec<_>>());
+                for (it, p) in loose.iter_mut().zip(places) {
+                    (it.x, it.y) = (p.x, p.y);
                 }
                 self.todo.push("fit");
             }
             "flip" => {
-                if let Some(k) = sel.filter(|k| !self.doc.items[*k].is_drawing()) {
+                if let Some(k) = sel.filter(|k| self.doc.items[*k].is_picture()) {
                     self.doc.items[k].mirror(false);
                 }
             }
             "turn" => {
-                if let Some(k) = sel {
+                if let Some(k) = sel.filter(|k| !self.doc.items[*k].locked) {
                     self.doc.items[k].quarter_turn();
                 }
             }
             "grey" => {
-                if let Some(k) = sel {
+                if let Some(k) = sel.filter(|k| self.doc.items[*k].is_picture()) {
                     self.doc.items[k].grey ^= true;
                 }
             }
@@ -572,29 +370,105 @@ impl RefBoard {
             }
             "delete" => {
                 if let Some(k) = sel {
-                    let it = self.doc.items.remove(k);
-                    self.pics.remove(&it.id);
+                    self.doc.items.remove(k);
                     self.sel = None;
                 }
             }
-            "ontop" => {
-                self.on_top = !self.on_top;
-                ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(if self.on_top {
-                    egui::WindowLevel::AlwaysOnTop
-                } else {
-                    egui::WindowLevel::Normal
-                }));
-            }
+            "ontop" => set_on_top(ctx, !on_top(ctx)),
             _ => {}
         }
     }
 }
+/// Where a picture lies in the saved file. The name says .png whatever the kind of picture: older versions of Kiln look
+/// for it, and all of them go by what is in it.
+fn picture_entry(id: u32) -> String {
+    format!("img/{id}.png")
+}
+
+/// Places for boxes of these sizes, side by side in about as many rows as columns.
+fn grid(sizes: &[Vec2]) -> Vec<Vec2> {
+    let columns = (sizes.len() as f32).sqrt().ceil().max(1.0) as usize;
+    let (mut at, mut row) = (Vec2::ZERO, 0.0f32);
+    let place = |(k, size): (usize, &Vec2)| {
+        if k > 0 && k % columns == 0 {
+            at = vec2(0.0, at.y + row + GAP);
+            row = 0.0;
+        }
+        let here = at;
+        at.x += size.x + GAP;
+        row = row.max(size.y);
+        here
+    };
+    sizes.iter().enumerate().map(place).collect()
+}
+
+/// Whether the window stays above others. It is the window's, not one board's, so every open board shows the same.
+fn on_top(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp(egui::Id::new("ref_on_top")).unwrap_or(false))
+}
+fn set_on_top(ctx: &egui::Context, on: bool) {
+    if on != on_top(ctx) {
+        ctx.data_mut(|d| d.insert_temp(egui::Id::new("ref_on_top"), on));
+        let level = if on { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal };
+        ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
+    }
+}
+
+/// What changed between two boards, for "Undo ...".
+fn step_name(before: &Doc, after: &Doc) -> &'static str {
+    let new = |a: &Doc, b: &Doc| b.items.iter().find(|i| a.items.iter().all(|o| o.id != i.id)).map(docks::kind);
+    match (new(before, after), new(after, before)) {
+        (Some("Picture"), _) => return "add picture",
+        (Some("Drawing"), _) => return "draw",
+        (Some(_), _) => return "add note",
+        (None, Some(_)) => return "remove",
+        (None, None) => {}
+    }
+    if before.items == after.items {
+        return "palette";
+    }
+    let changed = |same: fn(&Item, &Item) -> bool| {
+        let old: HashMap<u32, &Item> = before.items.iter().map(|i| (i.id, i)).collect();
+        after.items.iter().all(|i| old.get(&i.id).is_some_and(|o| same(o, i)))
+    };
+    if changed(|a, b| a == b) {
+        "change order"
+    } else if changed(|a, b| Item { x: b.x, y: b.y, ..a.clone() } == *b) {
+        "move"
+    } else if changed(|a, b| Item { text: b.text.clone(), stretch: b.stretch, ..a.clone() } == *b) {
+        "write"
+    } else {
+        "change"
+    }
+}
+
 impl RefBoard {
+    /// Counts a change since the last frame, so that the file is known to be unsaved at once.
+    fn notice_change(&mut self) {
+        if self.doc != self.seen {
+            self.rev += 1;
+            self.seen = self.doc.clone();
+        }
+    }
+    /// Makes one undo step of all that changed since the last one.
+    fn keep_step(&mut self) {
+        if self.doc == self.kept {
+            return;
+        }
+        let name = step_name(&self.kept, &self.doc).to_string();
+        let before = std::mem::replace(&mut self.kept, self.doc.clone());
+        // The steps share the pictures with the board; one that left it is theirs alone.
+        let left = |i: &&Item| self.doc.items.iter().all(|o| o.id != i.id);
+        let pictures: usize = before.items.iter().filter(left).filter_map(|i| i.file.as_ref()).map(|f| f.bytes().len()).sum();
+        let lines: usize = self.doc.items.iter().filter_map(|i| i.drawing.as_ref()).map(|d| d.points.len() * 8).sum();
+        let size = self.doc.items.len() * std::mem::size_of::<Item>() + lines + pictures / 2;
+        self.steps.record(Snapshot { name, before, after: self.doc.clone(), size });
+    }
     /// What is done to the whole board; the view at the right.
     fn bar(&mut self, ui: &mut egui::Ui) {
         let want = std::cell::RefCell::new(vec![]);
         let push = |a: &crate::ui::actions::Action| want.borrow_mut().push(a.id);
-        let (on_top, zoom, some) = (self.on_top, self.zoom, !self.doc.items.is_empty());
+        let (on_top, zoom, some) = (on_top(ui.ctx()), self.zoom, !self.doc.items.is_empty());
         theme::module_bar(
             ui,
             "ref_bar",
@@ -628,17 +502,30 @@ impl RefBoard {
     }
 }
 impl Tab for RefBoard {
-    fn shell_undo(&self) -> bool {
+    fn undo_step(&mut self, redo: bool) -> bool {
+        // A note being written undoes its own typing.
+        if self.editing.is_some() {
+            return false;
+        }
+        self.keep_step();
+        if redo {
+            self.steps.redo(&mut self.doc)
+        } else {
+            self.steps.undo(&mut self.doc)
+        };
+        self.kept = self.doc.clone();
+        self.sel = self.sel.filter(|id| self.doc.items.iter().any(|i| i.id == *id));
+        self.drag = None;
+        self.notice_change();
         true
     }
-    fn undo_restore(&mut self, e: &HashMap<String, Vec<u8>>, cx: &mut TabCtx) {
-        let (pan, zoom, sel, top) = (self.pan, self.zoom, self.sel, self.on_top);
-        self.load_entries(e, cx);
-        self.todo.retain(|t| *t != "fit");
-        self.pan = pan;
-        self.zoom = zoom;
-        self.sel = sel.filter(|id| self.doc.items.iter().any(|i| i.id == *id));
-        self.on_top = top;
+    fn undo_next(&self, redo: bool) -> UndoNext {
+        let unkept = (self.doc != self.kept).then(|| step_name(&self.kept, &self.doc));
+        let name = if redo { self.steps.redo_name().filter(|_| unkept.is_none()) } else { unkept.or(self.steps.undo_name()) };
+        name.map_or(UndoNext::Nothing, |n| UndoNext::Step(n.to_string()))
+    }
+    fn on_hide(&mut self, ctx: &egui::Context) {
+        set_on_top(ctx, false);
     }
     fn id(&self) -> &'static str {
         actions::TAB
@@ -651,258 +538,35 @@ impl Tab for RefBoard {
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
-        if let Some(paths) = crate::ui::files::take_many("ref_import") {
-            for p in paths {
-                self.add_file(&p);
-            }
+        if let Some(paths) = crate::ui::files::take_many(&self.asker.key("ref_import")) {
+            self.add_files(paths, None);
         }
+        let dropped = std::mem::take(&mut self.dropped);
+        self.add_files(dropped, self.pointer);
         self.receive();
-        if !self.loading.is_empty() {
-            ctx.request_repaint_after(std::time::Duration::from_millis(200));
+        if let Some(redo) = crate::ui::history::keys(&ctx) {
+            self.undo_step(redo);
         }
+        self.ask_about_links(&ctx);
         crate::ui::open_items::files(ui, "image");
         self.bar(ui);
         self.status_bar(ui);
         self.tool_column(ui);
         self.docks_ui(ui);
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| {
-            let (rect, bg) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
-            crate::wallpaper::solid(ui, rect, crate::wallpaper::Solid::Canvas);
-            let p = ui.painter_at(rect);
-            let org = rect.min;
-            let step = 40.0 * self.zoom;
-            if step > 8.0 {
-                let off = vec2(self.pan.x.rem_euclid(step), self.pan.y.rem_euclid(step));
-                let mut y = rect.top() + off.y;
-                while y < rect.bottom() {
-                    let mut x = rect.left() + off.x;
-                    while x < rect.right() {
-                        p.circle_filled(pos2(x, y), 1.0, theme::CONTROL);
-                        x += step;
-                    }
-                    y += step;
-                }
-            }
-            if self.doc.items.is_empty() {
-                let (title, note) = ("Nothing on the board yet", "or drop files here, or paste with Ctrl+V");
-                if theme::state_card(ui, rect, theme::StateKind::Empty, "paint", title, "", &[actions::IMPORT.label], note, "").is_some() {
-                    self.todo.push(actions::IMPORT.id);
-                }
-            }
-            let idle: bool = !ctx.text_edit_focused();
-            let pick_key = actions::KEYS.key(actions::PICK.id);
-            let (pointer, held) = ctx.input(|i| (i.pointer.hover_pos(), pick_key.is_some_and(|k| i.key_down(k)) && idle));
-            let picking = held || self.tool == Tool::Pick;
-            if idle && self.tool != Tool::Select && theme::esc_pressed(&ctx) {
-                self.set_tool(Tool::Select);
-            }
-            let on_board = pointer.map(|q| self.to_board(org, q));
-            let slack = 6.0 / self.zoom;
-            if bg.hovered() {
-                let (scroll, at) = ctx.input(|i| (i.smooth_scroll_delta.y, i.pointer.hover_pos()));
-                if scroll != 0.0 {
-                    if let Some(at) = at {
-                        self.zoom_to(self.zoom * (1.0 + scroll * 0.0022), at - org);
-                    }
-                }
-            }
-            let mut hit: Option<(u32, bool)> = None;
-            let mut hovered_comment: Option<String> = None;
-            for it in &self.doc.items {
-                let r = Rect::from_min_max(self.to_screen(org, it.rect().min), self.to_screen(org, it.rect().max));
-                if !r.expand(r.size().max_elem()).intersects(rect) {
-                    continue;
-                }
-                // A note is written upright.
-                let angle = if self.editing == Some(it.id) { 0.0 } else { it.angle };
-                let mid = r.center();
-                let rotp = |q: Pos2| turned(q, mid, angle);
-                let corners = [rotp(r.left_top()), rotp(r.right_top()), rotp(r.right_bottom()), rotp(r.left_bottom())];
-                if it.is_drawing() {
-                    let line = Stroke::new(LINE_W * it.scale * self.zoom, theme::TEXT.gamma_multiply(it.opacity));
-                    for [a, b] in it.strokes() {
-                        p.line_segment([rotp(r.min + a.to_vec2() * self.zoom), rotp(r.min + b.to_vec2() * self.zoom)], line);
-                    }
-                } else if it.is_note() {
-                    if it.bare {
-                    } else if angle == 0.0 {
-                        p.rect_filled(r, 6.0, theme::NOTE);
-                    } else {
-                        p.add(egui::Shape::convex_polygon(corners.to_vec(), theme::NOTE, Stroke::NONE));
-                    }
-                    if self.editing != Some(it.id) {
-                        let z = it.scale * self.zoom;
-                        let font = egui::FontId::proportional(NOTE_TEXT * z);
-                        let ink = if it.bare { theme::TEXT } else { theme::PAPER_TEXT };
-                        let text = p.layout(it.text.clone(), font, ink, r.width() - 2.0 * NOTE_PAD * z);
-                        let at = rotp(r.min + Vec2::splat(NOTE_PAD * z));
-                        p.add(egui::epaint::TextShape::new(at, text, ink).with_angle(angle.to_radians()));
-                    }
-                } else if let Some(pic) = self.pics.get_mut(&it.id) {
-                    let size = [it.w as usize, it.h as usize];
-                    let key = (it.grey, it.contrast as i32);
-                    if pic.tex.as_ref().is_none_or(|t| t.0 != key) {
-                        let px = adjusted(&pic.rgba, it.grey, it.contrast);
-                        let made = crate::ui::texture::upload(&ctx, format!("ref_{}", it.id), size, &px, egui::TextureOptions::LINEAR);
-                        pic.tex = Some((key, made));
-                    }
-                    let uv = it.uvs();
-                    let tint = crate::theme::NO_TINT.gamma_multiply(it.opacity);
-                    let Some((_, tex)) = &pic.tex else { continue };
-                    let mut mesh = egui::Mesh::with_texture(tex.id());
-                    for (c, u) in corners.iter().zip(uv) {
-                        mesh.vertices.push(egui::epaint::Vertex { pos: *c, uv: u, color: tint });
-                    }
-                    mesh.add_triangle(0, 1, 2);
-                    mesh.add_triangle(0, 2, 3);
-                    p.add(mesh);
-                }
-                if self.sel == Some(it.id) {
-                    if angle == 0.0 {
-                        p.rect_stroke(r.expand(2.0), 2.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Outside);
-                    } else {
-                        p.add(egui::Shape::closed_line(corners.to_vec(), Stroke::new(1.5, theme::ACCENT)));
-                    }
-                    if !it.locked {
-                        p.rect_filled(Rect::from_center_size(corners[2], vec2(10.0, 10.0)), 2.0, theme::ACCENT);
-                    }
-                }
-                if let (Some(q), Some(on_board)) = (pointer, on_board) {
-                    if it.hit(on_board, slack) {
-                        hit = Some((it.id, false));
-                        if !it.comment.is_empty() {
-                            hovered_comment = Some(it.comment.clone());
-                        }
-                    }
-                    if self.sel == Some(it.id) && Rect::from_center_size(corners[2], vec2(16.0, 16.0)).contains(q) && !it.locked {
-                        hit = Some((it.id, true));
-                    }
-                }
-            }
-            if let Some(c) = hovered_comment {
-                let _ = bg.clone().on_hover_text(c);
-            }
-            // Before the tool works: one that made a note is Select again, and its click must not pick what lies there.
-            let selecting = !picking && self.tool == Tool::Select;
-            if self.tool == Tool::Hand {
-                ctx.set_cursor_icon(if bg.dragged() { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
-                if bg.dragged() {
-                    self.pan += bg.drag_delta();
-                }
-            } else if !picking && self.tool != Tool::Select {
-                if bg.hovered() {
-                    ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
-                }
-                self.make_with_tool(&bg, on_board);
-                let line: Vec<Pos2> = self.stroke.iter().map(|q| self.to_screen(org, *q)).collect();
-                p.add(egui::Shape::line(line, Stroke::new(LINE_W * self.zoom, theme::TEXT)));
-            } else if picking {
-                if let Some(q) = pointer.filter(|_| bg.hovered()) {
-                    let b = self.to_board(org, q);
-                    let c = self.doc.items.iter().rev().filter(|i| i.w > 0).find_map(|i| self.sample(i, b));
-                    if let Some(c) = c {
-                        let col = Color32::from_rgb(c[0], c[1], c[2]);
-                        p.circle_filled(q + vec2(26.0, -26.0), 16.0, col);
-                        p.circle_stroke(q + vec2(26.0, -26.0), 16.0, Stroke::new(2.0, theme::TEXT));
-                        p.text(
-                            q + vec2(46.0, -26.0),
-                            egui::Align2::LEFT_CENTER,
-                            format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]),
-                            egui::FontId::proportional(theme::text::BODY),
-                            theme::TEXT,
-                        );
-                        if ctx.input(|i| i.pointer.primary_clicked()) {
-                            ctx.copy_text(format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]));
-                            props::keep_colours(&mut self.doc.picks, &[c]);
-                            notify(Level::Success, format!("Copied #{:02X}{:02X}{:02X}", c[0], c[1], c[2]));
-                        }
-                    }
-                    ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
-                }
-            } else if bg.drag_started() {
-                self.drag = hit.and_then(|(id, corner)| {
-                    self.doc.items.iter().find(|i| i.id == id && !i.locked).map(|_| (id, corner, pointer.unwrap_or_default()))
-                });
-                if let Some((id, _)) = hit {
-                    self.sel = Some(id);
-                }
-            }
-            if bg.dragged() && selecting {
-                let d = bg.drag_delta();
-                match self.drag {
-                    Some((id, corner, _)) => {
-                        if let Some(it) = self.doc.items.iter_mut().find(|i| i.id == id) {
-                            if corner {
-                                let s = it.size();
-                                it.scale = (it.scale * (1.0 + (d.x + d.y) / self.zoom / (s.x + s.y).max(1.0))).clamp(0.02, 20.0);
-                            } else {
-                                it.x += d.x / self.zoom;
-                                it.y += d.y / self.zoom;
-                            }
-                        }
-                    }
-                    None => self.pan += d,
-                }
-            }
-            if bg.drag_stopped() {
-                self.drag = None;
-            }
-            if bg.clicked() && selecting {
-                self.sel = hit.map(|h| h.0);
-                if self.editing.is_some() && self.editing != self.sel {
-                    self.editing = None;
-                }
-            }
-            if bg.double_clicked() && selecting {
-                if let Some((id, _)) = hit {
-                    if self.doc.items.iter().any(|i| i.id == id && i.is_note()) {
-                        self.edit(id);
-                    }
-                }
-            }
-            self.grow_notes(ui);
-            self.note_editor(ui, org);
-            self.drop_blank_texts();
-            if bg.secondary_clicked() {
-                self.sel = hit.map(|h| h.0);
-            }
-            let k = self.sel.and_then(|id| self.doc.items.iter().position(|i| i.id == id));
-            crate::ui::menu::right_click(&bg, |ui| match k {
-                Some(k) => self.item_menu(ui, k),
-                None => self.board_menu(ui),
-            });
-            // Every other key comes through `actions`; a paste reaches the board as an event.
-            // Without text on the clipboard it comes as a picture, or as the bare key.
-            let is_paste = |e: &egui::Event| match e {
-                egui::Event::Paste(_) | egui::Event::PasteImage(_) => true,
-                egui::Event::Key { key: egui::Key::V, pressed: true, modifiers, .. } => modifiers.command,
-                _ => false,
-            };
-            if idle && self.editing.is_none() && ctx.input(|i| i.events.iter().any(is_paste)) {
-                self.todo.push(actions::PASTE.id);
-            }
-            for t in std::mem::take(&mut self.todo) {
-                self.run(t, &ctx, rect);
-            }
-        });
-        if self.doc != self.seen {
-            self.rev += 1;
-            self.seen = self.doc.clone();
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| self.board_ui(ui));
+        self.notice_change();
+        // One step for a whole drag, and for a text once it is left.
+        if !ctx.input(|i| i.pointer.any_down()) && !ctx.text_edit_focused() {
+            self.keep_step();
         }
     }
     fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
-        if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pur")) {
-            self.add_pur(p);
-            self.rev += 1;
-            return true;
+        let ours = |e: &str| crate::imgfmt::is_ext(e) || e.eq_ignore_ascii_case("pur");
+        let ours = p.extension().and_then(|e| e.to_str()).is_some_and(ours);
+        if ours {
+            self.dropped.push(p.to_path_buf());
         }
-        if p.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(e)) {
-            self.add_file(p);
-            self.rev += 1;
-            true
-        } else {
-            false
-        }
+        ours
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         if self.doc == Doc::default() {
@@ -910,8 +574,8 @@ impl Tab for RefBoard {
         }
         let mut out = vec![("board.json".to_string(), serde_json::to_vec(&self.doc).unwrap_or_default())];
         for it in &self.doc.items {
-            if let Some(p) = self.pics.get(&it.id) {
-                out.push((format!("img/{}.png", it.id), p.png.to_vec()));
+            if let Some(file) = &it.file {
+                out.push((picture_entry(it.id), file.bytes().to_vec()));
             }
         }
         out
@@ -920,13 +584,16 @@ impl Tab for RefBoard {
         let rev = self.rev + 1;
         *self = RefBoard { rev, ..RefBoard::fresh() };
         self.doc = e.get("board.json").and_then(|b| crate::project::parse(b)).unwrap_or_default();
-        for it in &self.doc.items {
-            if let Some(b) = e.get(&format!("img/{}.png", it.id)) {
-                if let Some((_, _, px)) = crate::imgfmt::decode_rgba(b) {
-                    self.pics.insert(it.id, Pic { rgba: Arc::new(px), png: Arc::new(b.clone()), tex: None, colours: None });
-                }
-            }
+        let mut unreadable = 0;
+        for it in self.doc.items.iter_mut().filter(|i| i.is_picture()) {
+            // Kept as it is, readable or not: the next save must not lose it.
+            it.file = e.get(&picture_entry(it.id)).map(|b| Packed::new(b.clone()));
+            unreadable += usize::from(it.file.as_ref().is_none_or(|f| crate::imgfmt::size_of(f.bytes()).is_none()));
         }
+        if unreadable > 0 {
+            crate::project::note_damage(crate::util::text::pl(format!("{unreadable} picture(s) on the Ref board cannot be read")));
+        }
+        self.kept = self.doc.clone();
         self.seen = self.doc.clone();
         self.todo.push("fit");
     }
@@ -938,7 +605,8 @@ impl Tab for RefBoard {
                     [0, 1, 2].map(|k| (a[k] as f32 * (1.0 - t) + b[k] as f32 * t) as u8).into_iter().chain([255])
                 })
                 .collect();
-            self.add_picture(w, h, px, vec![]);
+            let png = crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8).unwrap_or_default();
+            self.place(coming::New::read(png, String::new(), String::new()).into_iter().collect(), None);
         }
         self.doc.picks = vec![[190, 120, 70], [60, 70, 110]];
         self.sel = self.doc.items.first().map(|i| i.id);
