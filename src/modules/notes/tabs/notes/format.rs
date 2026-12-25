@@ -5,7 +5,7 @@ use crate::theme;
 use eframe::egui;
 
 /// A note's words without their Markdown marks, on one line.
-fn plain(text: &str) -> String {
+pub(super) fn plain(text: &str) -> String {
     let mut out = String::new();
     for line in text.lines() {
         let mut l = line.trim();
