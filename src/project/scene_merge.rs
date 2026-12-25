@@ -1,6 +1,5 @@
 //! Merges three versions of a scene file by its nodes, so two people can change the same scene.
 use super::scene_text::{Doc, Section, node_path, parse_tscn, to_text, unquote};
-use crate::util::textmerge::merge_text;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 type Props = Vec<(String, String)>;

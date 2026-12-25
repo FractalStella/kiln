@@ -1,4 +1,6 @@
 use super::*;
+use crate::util::textmerge::merge_text;
+
 fn nodes_of(t: &str) -> Vec<String> {
     let doc = parse_tscn(t);
     let nodes = doc.sections.iter().filter(|s| s.tag == "node");

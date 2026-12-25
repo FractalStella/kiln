@@ -15,7 +15,7 @@ fn a_git_folder_reports_its_commits() {
     crate::platform::git::run(&d, &["config", "user.name", "T"]).unwrap();
     crate::platform::git::run(&d, &["config", "user.email", "t@example.com"]).unwrap();
     std::fs::write(d.join("a.txt"), "x").unwrap();
-    core::commit_all(&d, "first thing").unwrap();
+    folder::commit_all(&d, "first thing").unwrap();
     let git = read_git(&d).unwrap();
     assert_eq!((git.commits.len(), git.commits[0].summary.as_str(), git.dirty), (1, "first thing", 0));
     let data = gather(&d, "");
@@ -33,7 +33,7 @@ fn a_folder_of_a_larger_repository_reports_its_own_commits_and_changes() {
     for game in ["one", "two"] {
         std::fs::create_dir_all(top.join(game)).unwrap();
         std::fs::write(top.join(game).join("a.txt"), "a").unwrap();
-        core::commit_all(&top, game).unwrap();
+        folder::commit_all(&top, game).unwrap();
         std::fs::write(top.join(game).join("a.txt"), "b").unwrap();
     }
     let git = read_git(&top.join("one")).unwrap();
