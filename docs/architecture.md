@@ -232,8 +232,8 @@ enum Build {
 ### Ember (`.ember`)
 Two languages have had the name. The one of `.kn` files (`src/lang/ember`, below) is older and stays only for the games that have such files; New script no longer offers it. The Ember of `.ember` files lives in its own repository (FractalStella/ember-lang) and is a library in Kiln:
 - `src/lang/dot_ember.rs` is the only file that knows the library: compile, check before an export, breakpoint lines, the names in a paused game, outline, help pages, new-file text.
-- While typing: `kiln --ember-server` is its language server, started like every other one (`lang/servers.rs`), so Code shows its mistakes, suggestions and renames through `services/csharp/server.rs`. It also reports files that are not open (`marks_elsewhere`).
-- In Forge: `forge/script/ember_build.rs` compiles in the background when a script, scene or setting changes, and before Play. The engine runs the compiled files in `.godot/ember` (`godot/patches/ember.patch`); its line numbers are those of the `.ember` file, so nothing is mapped back.
+- While typing: `kiln --ember-server` is its language server, started like every other one (`lang/servers.rs`), so Code shows its mistakes, suggestions and renames through `services/csharp/server.rs`. It is the one with `Spec::whole_project`: files that are not open (`marks_elsewhere`), unused code and hints show too.
+- In Forge: `forge/script/ember_build.rs` compiles in the background when a script, scene or setting changes, and before Play. The last good build stays checked in memory (`dot_ember::Game`) and answers breakpoint lines and paused names, so they fit the game that runs, not the text typed since. The engine runs the compiled files in `.godot/ember` (`godot/patches/ember.patch`); its line numbers are those of the `.ember` file, so nothing is mapped back.
 - Every export asks `project::release::check_export`, which compiles and stops on a mistake.
 
 ### Features per language (survey 2026-12-05)

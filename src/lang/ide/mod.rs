@@ -280,8 +280,9 @@ impl Ide {
                 // Never downloaded unasked: Settings, Extra tools has the button.
                 if let Some(bin) = servers::find(spec) {
                     let args = spec.args.iter().map(|a| a.to_string()).collect();
-                    let server =
-                        Server::start_generic(bin, args, root, servers::language_id(spec, path), spec.name, move || wake.request_repaint());
+                    let language = servers::language_id(spec, path);
+                    let mut server = Server::start_generic(bin, args, root, language, spec.name, move || wake.request_repaint());
+                    server.whole_project = spec.whole_project;
                     self.servers.insert(key.clone(), server);
                 }
             }
@@ -396,19 +397,25 @@ impl Ide {
     fn refresh(&mut self, ctx: &egui::Context, host: &mut dyn Host, path: &Path, text: &str, tokens: bool) {
         let Some(server) = self.server(ctx, host, path) else { return };
         server.sync(path, text);
-        let diags = diags_of(server.marks(path));
         if tokens {
             server.semantic_tokens(path, hash_of(text));
         }
         let replies = server.poll();
-        let fresh = !std::mem::take(&mut server.fresh_marks).is_empty();
+        // A change in one file can bring or solve a mistake in another that is open too.
+        let mut fresh = std::mem::take(&mut server.fresh_marks);
+        let any_fresh = !fresh.is_empty();
+        fresh.retain(|file| file != path);
+        fresh.push(path.to_path_buf());
+        let diags: Vec<_> = fresh.into_iter().map(|file| (diags_of(server.marks(&file)), file)).collect();
         if server.busy() {
             ctx.request_repaint_after(Duration::from_millis(80));
         }
-        if fresh {
+        if any_fresh {
             ctx.request_repaint();
         }
-        host.set_diags(path, diags);
+        for (found, file) in diags {
+            host.set_diags(&file, found);
+        }
         for r in replies {
             self.reply(ctx, host, r);
         }
@@ -669,12 +676,15 @@ impl Ide {
 
     pub fn hover(&mut self, host: &dyn Host, index: usize) -> Option<Tip> {
         let Cur { path, text, .. } = self.here(host)?;
-        if ide_word(&text, index).is_empty() {
+        let (line, col) = line_col(&text, index);
+        let key = if !ide_word(&text, index).is_empty() {
+            (hash_of(&text), word_start(&text, index))
+        } else if self.ready(&path).is_some_and(|s| s.marks(&path).iter().any(|m| diag_of(m).covers(line, col))) {
+            (hash_of(&text), index)
+        } else {
             return None;
-        }
-        let key = (hash_of(&text), word_start(&text, index));
+        };
         if self.hover_asked != Some(key) {
-            let (line, col) = line_col(&text, index);
             if let Some(s) = self.ready(&path) {
                 s.hover(&path, line, col, key);
                 self.hover_asked = Some(key);

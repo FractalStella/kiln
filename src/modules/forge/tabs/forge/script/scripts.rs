@@ -6,7 +6,7 @@ use crate::ui::dialog::{Answer, Dialog};
 use eframe::egui::{Align2, FontId, Rect, RichText, vec2};
 
 pub const LANGUAGES: [(u8, &str, &str); 2] = [
-    (EMBER, "Ember", "Kiln's own language. It finds mistakes in the whole game before it runs. Works on every platform."),
+    (EMBER, "Ember", "Kiln's own language. Finds mistakes before the game runs."),
     (GDSCRIPT, "GDScript", "The engine's native scripting language."),
 ];
 

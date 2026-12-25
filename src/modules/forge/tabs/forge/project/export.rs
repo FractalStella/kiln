@@ -302,7 +302,10 @@ pub(super) fn install_pack(pack: Pack, log: &(dyn Fn(String) + Sync), progress: 
     }
     link_tree(&got, &want)?;
     if !has_pack(&v, pack) {
-        return Err(anyhow::anyhow!("The newest {} templates ({release}) were made for another Kiln version. Update Kiln", pack.what()));
+        return Err(anyhow::anyhow!(
+            "The newest {} templates ({release}) do not fit this Kiln. Update Kiln, or wait for the next release",
+            pack.what()
+        ));
     }
     Ok(format!("Installed the {} templates for {v}", pack.what()))
 }

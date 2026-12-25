@@ -119,7 +119,8 @@ impl Projects {
                 Act::Build(i) => {
                     let pr = self.presets[i].clone();
                     let pa = path.clone();
-                    if let Err(e) = release::check_export(&path, &pr.platform, false) {
+                    // The build itself checks the Ember scripts, away from the window.
+                    if let Err(e) = crate::csharp::check_export(&path, &pr.platform, false) {
                         notify(Level::Error, format!("{e:#}"));
                         continue;
                     }

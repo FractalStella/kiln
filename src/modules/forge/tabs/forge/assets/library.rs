@@ -1638,9 +1638,7 @@ Double-click to open. Drop files on it to move them in.",
                                             let icon: String = self.fcol.icon_of(path).to_string();
                                             folder_menu(ui, path, color, icon_set, &icon, &mut folder_cmd, |ui| {
                                                 if crate::ui::menu::item(ui, "save", "Save its scripts as a reusable asset…")
-                                                    .on_hover_text(
-                                                        "Every .gd, .cs and .kn script in this folder, kept together in your library",
-                                                    )
+                                                    .on_hover_text("Every script in this folder, kept together in your library")
                                                     .clicked()
                                                 {
                                                     acts.push(Act::Part(super::parts_ui::PartCmd::SaveFolder(relative.clone())));

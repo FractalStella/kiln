@@ -1073,7 +1073,7 @@ pub(super) fn autoload_name_problem(name: &str, others: &[String], proj: &Path) 
         };
         if has_it {
             let shown = file.strip_prefix(proj).unwrap_or(&file).to_string_lossy().into_owned();
-            return Some(format!("{shown} already uses class_name {name}. The engine cannot have both; pick another autoload name"));
+            return Some(format!("{shown} already has a class named {name}. The engine cannot have both; pick another autoload name"));
         }
     }
     None

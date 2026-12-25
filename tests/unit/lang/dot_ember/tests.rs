@@ -48,6 +48,7 @@ fn a_mistake_stops_the_export_and_keeps_the_last_good_build() {
     assert_eq!((mistake.line, mistake.col, mistake.end), (10, 14, 18));
     assert!(built.first_error().unwrap().starts_with("enemy.ember:11: "));
     assert!(built.problems.iter().any(|(_, d)| d.faded && d.warn), "a parameter nobody uses is faint");
+    assert!(built.game.is_none());
     assert!(check_export(dir.path()).is_err());
     assert_eq!(std::fs::read(&compiled).unwrap(), good);
 }
@@ -55,15 +56,28 @@ fn a_mistake_stops_the_export_and_keeps_the_last_good_build() {
 #[test]
 fn a_game_without_ember_is_left_alone() {
     let dir = game(&[("old.gd", "extends Node\n")]);
-    assert_eq!(build(dir.path()).unwrap(), Built::default());
+    let built = build(dir.path()).unwrap();
+    assert!(built.problems.is_empty() && built.changed.is_empty() && built.game.is_none());
     assert!(!dir.path().join(".godot").exists());
 }
 
 #[test]
 fn breakpoints_go_to_a_line_that_runs() {
     let dir = game(&[("enemy.ember", ENEMY)]);
-    let file = dir.path().join("enemy.ember");
-    assert_eq!(stops(dir.path(), &file, &[9, 10, 1]), vec![Some(10), Some(10), None]);
+    let running = build(dir.path()).unwrap().game.unwrap();
+    // What is written since changes nothing for the game that runs.
+    std::fs::write(dir.path().join("enemy.ember"), "class Enemy : Node2D\n").unwrap();
+    assert_eq!(running.stops("res://enemy.ember", &[9, 10, 1]), vec![Some(10), Some(10), None]);
+    assert_eq!(running.stops("res://missing.ember", &[0]), vec![None]);
+}
+
+#[test]
+fn deleting_the_last_script_clears_what_was_made_of_it() {
+    let dir = game(&[("enemy.ember", ENEMY)]);
+    build(dir.path()).unwrap();
+    std::fs::remove_file(dir.path().join("enemy.ember")).unwrap();
+    assert!(build(dir.path()).unwrap().classes_changed);
+    assert!(!dir.path().join(".godot/ember/play/enemy.ember.gdc").exists());
 }
 
 #[test]
@@ -109,9 +123,10 @@ fn a_new_handler_has_the_arguments_of_its_signal() {
 fn a_paused_game_speaks_ember() {
     let dir = game(&[("enemy.ember", ENEMY)]);
     let call = ("res://enemy.ember".to_string(), 11, "hit".to_string());
-    assert_eq!(calls(dir.path(), std::slice::from_ref(&call)), vec![Some("hit".to_string())]);
-    let given = [("power".to_string(), "1".to_string()), ("health".to_string(), "100".to_string())];
-    let found = variables(dir.path(), &call, &given);
+    let running = build(dir.path()).unwrap().game.unwrap();
+    assert_eq!(running.calls(std::slice::from_ref(&call)).unwrap(), vec![Some("hit".to_string())]);
+    let given = vec![("power".to_string(), "1".to_string()), ("health".to_string(), "100".to_string())];
+    let found = running.variables(&call, given).unwrap();
     let mut names: Vec<_> = found.iter().map(|v| (v.from, v.name.as_str())).collect();
     names.sort_unstable();
     assert_eq!(names, [(0, "power"), (1, "health")]);

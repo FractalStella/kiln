@@ -29,6 +29,8 @@ pub struct Spec {
     pub args: &'static [&'static str],
     pub download: Option<Download>,
     pub install: &'static str,
+    /// Checks the whole project: Kiln also shows its mistakes in files that are not open, unused code and hints.
+    pub whole_project: bool,
 }
 
 const RUST_ANALYZER: Option<Download> = if cfg!(windows) {
@@ -87,6 +89,7 @@ pub const SPECS: &[Spec] = &[
         args: &[dot_ember::SERVER_FLAG],
         download: None,
         install: "",
+        whole_project: true,
     },
     Spec {
         key: "rust",
@@ -97,6 +100,7 @@ pub const SPECS: &[Spec] = &[
         args: &[],
         download: RUST_ANALYZER,
         install: "",
+        whole_project: false,
     },
     Spec {
         key: "cpp",
@@ -107,6 +111,7 @@ pub const SPECS: &[Spec] = &[
         args: &["--background-index"],
         download: CLANGD,
         install: "",
+        whole_project: false,
     },
     Spec {
         key: "python",
@@ -117,6 +122,7 @@ pub const SPECS: &[Spec] = &[
         args: &["--stdio"],
         download: None,
         install: "pip install basedpyright",
+        whole_project: false,
     },
     Spec {
         key: "typescript",
@@ -127,6 +133,7 @@ pub const SPECS: &[Spec] = &[
         args: &["--stdio"],
         download: None,
         install: "npm install -g typescript typescript-language-server",
+        whole_project: false,
     },
     Spec {
         key: "go",
@@ -137,6 +144,7 @@ pub const SPECS: &[Spec] = &[
         args: &[],
         download: None,
         install: "go install golang.org/x/tools/gopls@latest",
+        whole_project: false,
     },
 ];
 

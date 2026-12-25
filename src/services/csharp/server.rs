@@ -453,15 +453,15 @@ fn blocks_of(v: &Value) -> Option<Tip> {
     (!blocks.is_empty()).then_some(Tip::Blocks(blocks))
 }
 
-/// Hints (severity 4) are never drawn, but a quick fix can be about one.
-fn marks_of(items: &Value, text: &str, roslyn: bool) -> Vec<Mark> {
+/// Hints (severity 4) are never drawn, but a quick fix of a server for the whole project can be about one.
+fn marks_of(items: &Value, text: &str, whole_project: bool) -> Vec<Mark> {
     let mut marks: Vec<Mark> = items
         .as_array()
         .map(|a| {
             a.iter()
                 .filter_map(|d| {
                     let severity = d["severity"].as_u64().unwrap_or(1) as u8;
-                    if severity > if roslyn { 3 } else { 4 } || QUIET_CODES.iter().any(|q| d["code"].as_str() == Some(q)) {
+                    if severity > if whole_project { 4 } else { 3 } || QUIET_CODES.iter().any(|q| d["code"].as_str() == Some(q)) {
                         return None;
                     }
                     let (line, a) = position(&d["range"]["start"]);
@@ -476,7 +476,7 @@ fn marks_of(items: &Value, text: &str, roslyn: bool) -> Vec<Mark> {
                         end_line,
                         end: from_utf16(&text, end_line, b),
                         severity,
-                        faded: !roslyn && d["tags"].as_array().is_some_and(|tags| tags.iter().any(|t| t == 1)),
+                        faded: whole_project && d["tags"].as_array().is_some_and(|tags| tags.iter().any(|t| t == 1)),
                         code,
                         message: d["message"].as_str().unwrap_or_default().to_string(),
                         raw: d.clone(),
@@ -565,6 +565,8 @@ pub struct Server {
     pub language: String,
     pub name: String,
     roslyn: bool,
+    /// As `Spec::whole_project`.
+    pub whole_project: bool,
     legend: Vec<String>,
     /// The letters that this server has suggestions after.
     triggers: Vec<char>,
@@ -673,6 +675,7 @@ impl Server {
             language: "csharp".into(),
             name: "C#".into(),
             roslyn: true,
+            whole_project: false,
             legend: vec![],
             triggers: vec![],
         }
@@ -732,6 +735,7 @@ impl Server {
             language: language.to_string(),
             name: name.to_string(),
             roslyn: false,
+            whole_project: false,
             legend: vec![],
             triggers: vec![],
         }
@@ -817,7 +821,7 @@ impl Server {
     pub fn close(&mut self, file: &Path) {
         if let Some(doc) = self.docs.remove(file) {
             // Such a server speaks up again only when they change.
-            if !self.roslyn && !doc.marks.is_empty() {
+            if self.whole_project && !doc.marks.is_empty() {
                 self.elsewhere.insert(file.to_path_buf(), doc.marks);
             }
             self.notify("textDocument/didClose", json!({"textDocument": {"uri": of_path(file)}}));
@@ -1058,15 +1062,15 @@ impl Server {
                 let Some(file) = m["params"]["uri"].as_str().and_then(to_path) else { return };
                 if let Some(doc) = self.docs.get_mut(&file) {
                     let text = doc.text.clone();
-                    doc.marks = marks_of(&m["params"]["diagnostics"], &text, self.roslyn);
+                    doc.marks = marks_of(&m["params"]["diagnostics"], &text, self.whole_project);
                     if self.state != State::Ready {
                         // Packages are still being fetched or the project is still loading: "name does not exist" would be a false alarm.
                         doc.marks.retain(|mark| !UNRESOLVED_WHILE_LOADING.contains(&mark.code.as_str()));
                     }
                     self.fresh_marks.push(file);
-                } else if !self.roslyn {
+                } else if self.whole_project {
                     let text = std::fs::read_to_string(&file).unwrap_or_default();
-                    let marks = marks_of(&m["params"]["diagnostics"], &text, false);
+                    let marks = marks_of(&m["params"]["diagnostics"], &text, true);
                     if marks.is_empty() {
                         self.elsewhere.remove(&file);
                     } else {
@@ -1088,10 +1092,6 @@ impl Server {
         }
         let Some(want) = m["id"].as_i64().and_then(|id| self.wanted.remove(&id)) else { return };
         if let Some(error) = m.get("error") {
-            // The text changed while the server was thinking. A save still waits for its formatting.
-            if error["code"] == TEXT_CHANGED && !matches!(want, Want::Format(..)) {
-                return;
-            }
             let what = match want {
                 Want::Rename(_) => "rename",
                 Want::Format(..) => "format",
@@ -1102,7 +1102,11 @@ impl Server {
                 Want::Symbols(_) => "search symbols",
                 _ => return,
             };
-            self.replies.push(Reply::Failed { what, message: error["message"].as_str().unwrap_or("unknown error").to_string() });
+            let message = match error["message"].as_str() {
+                _ if error["code"] == TEXT_CHANGED => "the text changed meanwhile. Try again",
+                said => said.unwrap_or("unknown error"),
+            };
+            self.replies.push(Reply::Failed { what, message: message.to_string() });
             return;
         }
         let r = &m["result"];
@@ -1133,7 +1137,7 @@ impl Server {
                     return;
                 }
                 let text = doc.text.clone();
-                doc.marks = marks_of(&r["items"], &text, self.roslyn);
+                doc.marks = marks_of(&r["items"], &text, self.whole_project);
                 doc.marks.sort_by_key(|m| (m.severity, m.line, m.col));
                 self.fresh_marks.push(file);
             }

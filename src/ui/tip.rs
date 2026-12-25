@@ -96,6 +96,11 @@ pub enum BlockKind {
 }
 
 impl Tip {
+    pub fn mistake(message: String, warn: bool) -> Tip {
+        let kind = if warn { BlockKind::Warning } else { BlockKind::Error };
+        Tip::Blocks(vec![Block { kind, parts: vec![(message, None)] }])
+    }
+
     pub fn show(&self, ui: &mut egui::Ui) {
         match self {
             Tip::Plain(text) => code(ui, text),
@@ -118,6 +123,7 @@ impl Block {
         };
         let font = match self.kind {
             BlockKind::Code => FontId::monospace(theme::text::BODY),
+            BlockKind::Hint => FontId::proportional(theme::text::SMALL),
             _ => FontId::proportional(theme::text::BODY),
         };
         let mut job = LayoutJob::default();

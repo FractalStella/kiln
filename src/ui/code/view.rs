@@ -216,12 +216,12 @@ pub fn paint_diags(
     }
 }
 
-/// Code that does nothing, as pieces for `highlight::recolor`.
-pub fn faded_spans(text: &str, diags: &[Diag]) -> Vec<(usize, usize, Color32)> {
+/// Code that does nothing, as pieces for `highlight::fade`.
+pub fn faded_spans(text: &str, diags: &[Diag]) -> Vec<(usize, usize)> {
     let faded = diags.iter().filter(|d| d.faded);
     let place = |d: &Diag, col: u32| char_idx(text, d.line as usize, col as usize);
-    let mut spans: Vec<_> = faded.map(|d| (place(d, d.col), place(d, d.end), crate::theme::TEXT_MUTED)).collect();
-    spans.sort_by_key(|(from, ..)| *from);
+    let mut spans: Vec<_> = faded.map(|d| (place(d, d.col), place(d, d.end))).collect();
+    spans.sort_unstable();
     spans
 }
 
@@ -237,7 +237,7 @@ pub fn paint_messages(
 ) {
     let mut lens: BTreeMap<u32, &Diag> = BTreeMap::new();
     // The message after the line is hidden on the line you are typing on, so a comment or more code can go there; the squiggle and the gutter dot stay.
-    for d in diags.iter().filter(|d| !hidden.contains(&(d.line as usize)) && Some(d.line as usize) != caret_line) {
+    for d in diags.iter().filter(|d| !d.faded && !hidden.contains(&(d.line as usize)) && Some(d.line as usize) != caret_line) {
         let keep = lens.get(&d.line).is_none_or(|old| old.warn && !d.warn);
         if keep {
             lens.insert(d.line, d);

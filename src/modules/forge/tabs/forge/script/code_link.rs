@@ -36,12 +36,17 @@ pub(crate) struct CodeLink {
 }
 
 /// The engine places of these breakpoints. A line that writes no GDScript has none.
-fn places_of(root: &Path, breakpoints: &HashMap<PathBuf, Vec<Breakpoint>>, text_of: impl Fn(&Path) -> Option<String>) -> Places {
+fn places_of(
+    root: &Path,
+    breakpoints: &HashMap<PathBuf, Vec<Breakpoint>>,
+    text_of: impl Fn(&Path) -> Option<String>,
+    ember: Option<&crate::lang::dot_ember::Game>,
+) -> Places {
     let mut places = Places::new();
     for (path, points) in breakpoints.iter().filter(|(path, _)| path.starts_with(root)) {
         let Some(text) = text_of(path) else { continue };
         let lines: Vec<u32> = points.iter().map(|point| point.line).collect();
-        for (point, at) in points.iter().zip(project::engine_places(root, path, &text, &lines)) {
+        for (point, at) in points.iter().zip(project::engine_places(root, path, &text, &lines, ember)) {
             if let Some(at) = at {
                 places.insert(at, point.condition.trim().to_string());
             }
@@ -290,7 +295,7 @@ impl Engine {
 
     pub(super) fn place_breakpoints(&mut self) {
         let Some(root) = self.project() else { return };
-        let now = places_of(&root, &self.xf.x.code.breakpoints, scripting::text_of);
+        let now = places_of(&root, &self.xf.x.code.breakpoints, scripting::text_of, self.xf.x.ember.game.as_ref());
         for (at, on) in place_changes(&self.xf.x.code.places, &now) {
             self.send_breakpoint(at, on);
         }

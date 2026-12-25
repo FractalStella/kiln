@@ -2,7 +2,7 @@
 //! paused game shows its calls and variables in Ember's own words.
 
 use super::*;
-use crate::lang::dot_ember::{self, Built};
+use crate::lang::dot_ember::{self, Built, Game};
 
 #[derive(Default)]
 pub(crate) struct EmberBuild {
@@ -11,6 +11,8 @@ pub(crate) struct EmberBuild {
     again: bool,
     /// The game that was looked at when it opened.
     seen: Option<PathBuf>,
+    /// The last build without mistakes: it is what the engine runs.
+    pub(super) game: Option<Game>,
 }
 
 /// A variable whose value is in a field of the object that the debugger gave: the object is asked for it.
@@ -69,12 +71,12 @@ impl Engine {
     pub(super) fn build_ember(&mut self) -> bool {
         let Some(root) = self.project() else { return true };
         let built = dot_ember::build(&root);
-        let error = built.as_ref().map_or_else(|why| Some(why.clone()), Built::first_error);
-        self.ember_built(built);
-        if let Some(error) = &error {
-            notify(Level::Error, error.clone());
+        let runs = built.as_ref().is_ok_and(|b| b.first_error().is_none());
+        if let Some(error) = built.as_ref().ok().and_then(Built::first_error) {
+            notify(Level::Error, error);
         }
-        error.is_none()
+        self.ember_built(built);
+        runs
     }
 
     fn ember_built(&mut self, built: Result<Built, String>) {
@@ -88,6 +90,10 @@ impl Engine {
         self.project_diags.retain(|(path, _)| !dot_ember::is_ember(path));
         self.project_diags.extend(built.problems);
         self.xf.x.game.classes_changed |= built.classes_changed;
+        if built.game.is_some() {
+            self.xf.x.ember.game = built.game;
+            self.place_breakpoints();
+        }
         if built.changed.is_empty() {
             return;
         }
@@ -100,27 +106,24 @@ impl Engine {
                 game.greload(script);
             }
         }
-        self.place_breakpoints();
     }
 
     /// The names of the paused game's calls. None for those that the compiler made, which are not shown.
     pub(super) fn call_names(&self, frames: &[(String, i64, String)]) -> Vec<Option<String>> {
-        let as_they_are = || frames.iter().map(|f| Some(f.2.clone())).collect();
         let is_ember = |f: &(String, i64, String)| dot_ember::is_ember(Path::new(&f.0));
-        match self.project() {
-            Some(root) if frames.iter().any(is_ember) => dot_ember::calls(&root, frames),
-            _ => as_they_are(),
-        }
+        let game = self.xf.x.ember.game.as_ref().filter(|_| frames.iter().any(is_ember));
+        game.and_then(|game| game.calls(frames)).unwrap_or_else(|| frames.iter().map(|f| Some(f.2.clone())).collect())
     }
 
     /// All variables of a call are here: an Ember one gets them as they are written in the script.
     pub(super) fn name_variables(&mut self) {
-        let Some((root, paused)) = self.project().zip(self.paused.as_mut()) else { return };
+        let Some((game, paused)) = self.xf.x.ember.game.as_ref().zip(self.paused.as_mut()) else { return };
         let Some(call) = paused.frames.get(paused.frame_sel).filter(|f| dot_ember::is_ember(Path::new(&f.0))) else { return };
         let given: Vec<(String, String)> = paused.vars.iter().map(|v| (v.0.clone(), v.2.clone())).collect();
+        let Some(named) = game.variables(call, given) else { return };
         let (mut vars, mut raw, mut boxed) = (vec![], vec![], vec![]);
         paused.engine_names.clear();
-        for variable in dot_ember::variables(&root, call, &given) {
+        for variable in named {
             let (Some(old), Some(value)) = (paused.vars.get(variable.from), paused.raw.get(variable.from)) else { continue };
             if let (Some(field), dbg::Var::Obj(object)) = (variable.inside, value) {
                 boxed.push(Boxed { var: vars.len(), object: *object, field });

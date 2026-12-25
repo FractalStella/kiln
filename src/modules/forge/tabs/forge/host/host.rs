@@ -98,8 +98,16 @@ pub fn shm_path() -> PathBuf {
     base.join(format!("kiln-engine-{}-{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)))
 }
 
+const IMPORT_STAMP: &str = "kiln_import_stamp";
+
+/// Whether the engine has imported this game. The list of class names alone doesn't say so: the Ember compiler writes it too.
+pub fn imported(project: &Path) -> bool {
+    let made = |name: &str| project.join(".godot").join(name).is_file();
+    made("global_script_class_cache.cfg") && (made(IMPORT_STAMP) || made("uid_cache.bin"))
+}
+
 pub fn import_project(bin: &Path, project: &Path, force: bool) -> anyhow::Result<()> {
-    let imported = project.join(".godot").join("global_script_class_cache.cfg").is_file();
+    let imported = imported(project);
     // The engine reads only compiled Ember scripts. What is wrong with them shows in Problems, once Forge is open.
     _ = crate::lang::dot_ember::build(project);
     if !force && imported {
@@ -124,11 +132,11 @@ pub fn import_project(bin: &Path, project: &Path, force: bool) -> anyhow::Result
             .status()
             .map_err(|e| anyhow::anyhow!("Could not start the engine: {e}"))?;
     }
-    // `--import` has crashed on exit after doing its work; the class cache existing means the import itself succeeded.
-    if st.success() || project.join(".godot").join("global_script_class_cache.cfg").is_file() {
+    // `--import` has crashed on exit after doing its work; what it wrote means the import itself succeeded.
+    if st.success() || self::imported(project) {
         // The engine wrote its own list of class names.
         _ = crate::lang::dot_ember::build(project);
-        let _ = std::fs::write(project.join(".godot").join("kiln_import_stamp"), b"");
+        let _ = std::fs::write(project.join(".godot").join(IMPORT_STAMP), b"");
         if let Some(root) = crate::workspace::current_folder().filter(|root| project.starts_with(root)) {
             let _ = crate::auto_export::keep_godot_ids(&root);
         }
@@ -181,8 +189,7 @@ pub fn repair_scene_uids(project: &Path) {
 }
 
 pub fn needs_import(project: &Path) -> bool {
-    let stamp: Option<std::time::SystemTime> =
-        std::fs::metadata(project.join(".godot").join("kiln_import_stamp")).and_then(|m| m.modified()).ok();
+    let stamp: Option<std::time::SystemTime> = std::fs::metadata(project.join(".godot").join(IMPORT_STAMP)).and_then(|m| m.modified()).ok();
     const EXT: [&str; 14] = ["png", "jpg", "jpeg", "webp", "svg", "wav", "ogg", "mp3", "glb", "gltf", "ttf", "otf", "hdr", "exr"];
     fn walk(dir: &Path, stamp: Option<std::time::SystemTime>) -> bool {
         let Ok(rd) = std::fs::read_dir(dir) else { return false };

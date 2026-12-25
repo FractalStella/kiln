@@ -249,13 +249,23 @@ pub fn token_colour(kind: &str) -> Option<Color32> {
 }
 
 pub fn recolor(job: &mut LayoutJob, text: &str, spans: &[(usize, usize, Color32)]) {
+    restyle(job, text, spans, |_, new| new);
+}
+
+/// Lets these pieces (in letters) keep their colours, but weaker.
+pub fn fade(job: &mut LayoutJob, text: &str, spans: &[(usize, usize)]) {
+    let spans: Vec<(usize, usize, ())> = spans.iter().map(|(from, to)| (*from, *to, ())).collect();
+    restyle(job, text, &spans, |old, ()| old.gamma_multiply(0.5));
+}
+
+fn restyle<T: Copy>(job: &mut LayoutJob, text: &str, spans: &[(usize, usize, T)], colour: impl Fn(Color32, T) -> Color32) {
     if spans.is_empty() {
         return;
     }
     let mut bytes: Vec<usize> = text.char_indices().map(|(b, _)| b).collect();
     bytes.push(text.len());
     let at = |c: usize| bytes.get(c).copied().unwrap_or(text.len());
-    let mut marks: Vec<(usize, usize, Color32)> = spans.iter().map(|(a, b, c)| (at(*a), at(*b), *c)).filter(|(a, b, _)| b > a).collect();
+    let mut marks: Vec<(usize, usize, T)> = spans.iter().map(|(a, b, c)| (at(*a), at(*b), *c)).filter(|(a, b, _)| b > a).collect();
     marks.sort_by_key(|m| m.0);
     let mut out = Vec::with_capacity(job.sections.len() + marks.len() * 2);
     for sec in job.sections.drain(..) {
@@ -271,7 +281,7 @@ pub fn recolor(job: &mut LayoutJob, text: &str, spans: &[(usize, usize, Color32)
             if b > a.max(cut) {
                 let mut part = sec.clone();
                 part.byte_range = a.max(cut).into()..b.into();
-                part.format.color = col;
+                part.format.color = colour(part.format.color, col);
                 out.push(part);
             }
             cut = cut.max(b);

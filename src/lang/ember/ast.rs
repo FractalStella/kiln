@@ -222,6 +222,10 @@ impl Diag {
             None => self.msg.clone(),
         }
     }
+    /// Whether it is about the letter at this line and column (from 0).
+    pub fn covers(&self, line: usize, col: usize) -> bool {
+        self.line as usize == line && self.col as usize <= col && col <= self.end.max(self.col + 1) as usize
+    }
     pub fn coded(code: super::warnings::Code, line: u32, col: u32, end: u32, msg: impl Into<String>) -> Diag {
         Diag { line, col, end, msg: msg.into(), warn: true, code: Some(code), faded: false }
     }

@@ -335,7 +335,7 @@ pub fn code_view(
         if code {
             super::highlight::recolor(&mut job, buf.as_str(), &super::brackets::pair_colours(buf.as_str(), style));
         }
-        super::highlight::recolor(&mut job, buf.as_str(), &faded);
+        super::highlight::fade(&mut job, buf.as_str(), &faded);
         if !folded.is_empty() {
             super::fold::hide_lines(&mut job, &super::fold::hidden_lines(buf.as_str(), &folded));
         }
@@ -518,8 +518,9 @@ pub fn code_view(
                         let mut tip: Vec<Tip> = Vec::new();
                         // The blocks of a language's own help have its mistakes in them.
                         if !tips.iter().any(|t| matches!(t, Tip::Blocks(_))) {
-                            let here = |d: &&Diag| d.line as usize == hl && (d.col as usize) <= hc && hc <= d.end.max(d.col + 1) as usize;
-                            tip.extend(doc.diags.iter().filter(here).map(|d| Tip::Plain(d.display())));
+                            // Ember's own help comes in this look too, so nothing jumps when it arrives.
+                            let show = |d: &Diag| if lang == Lang::Ember { Tip::mistake(d.display(), d.warn) } else { Tip::Plain(d.display()) };
+                            tip.extend(doc.diags.iter().filter(|d| d.covers(hl, hc)).map(show));
                         }
                         for one in tips {
                             if !tip.contains(one) {

@@ -36,5 +36,5 @@ fn the_view_draws_and_reports_no_change_without_input() {
 fn unused_code_is_faint_and_has_no_line_under_it() {
     let faded = Diag { faded: true, warn: true, ..Diag::err(1, 4, "nobody uses it") };
     let spans = super::super::view::faded_spans("class A\nint left = 1;\n", &[Diag::err(0, 0, "bad"), Diag { end: 8, ..faded }]);
-    assert_eq!(spans, vec![(12, 16, crate::theme::TEXT_MUTED)]);
+    assert_eq!(spans, vec![(12, 16)]);
 }

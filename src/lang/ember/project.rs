@@ -105,12 +105,13 @@ fn line_map(path: &Path, text: &str) -> Vec<u32> {
 }
 
 /// Where the engine sees these lines (counted from 0) of a script: its res:// path and the line counted from 1. A line that
-/// does nothing in the game has no place.
-pub fn engine_places(root: &Path, path: &Path, text: &str, lines: &[u32]) -> Vec<Option<(String, i64)>> {
+/// does nothing in the game has no place, nor has one of a `.ember` file without the game it was compiled for.
+pub fn engine_places(root: &Path, path: &Path, text: &str, lines: &[u32], ember: Option<&dot_ember::Game>) -> Vec<Option<(String, i64)>> {
     let res = res_path(root, &runs_as(path));
     let at = |line: u32| (res.clone(), i64::from(line) + 1);
     if dot_ember::is_ember(path) {
-        dot_ember::stops(root, path, lines).into_iter().map(|line| line.map(at)).collect()
+        let stops = ember.map_or_else(|| vec![None; lines.len()], |game| game.stops(&res, lines));
+        stops.into_iter().map(|line| line.map(at)).collect()
     } else if has_ext(path, "gd") {
         lines.iter().map(|line| Some(at(*line))).collect()
     } else if is_script(path) {
