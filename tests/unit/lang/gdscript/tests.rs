@@ -75,12 +75,22 @@ fn names_change_case() {
 
 #[test]
 fn formatting_keeps_comments_and_lists_over_several_lines() {
-    let source = "func f(a): # about f\n\tif a: # when set\n\t\tpass\n\telse: # otherwise\n\t\tpass\n\tvar cast = [\n\t\t\"ana\",\n\t\t\"bo\",\n\t]\n\treturn call_it(\n\t\tcast,\n\t\ta\n\t)\n";
+    let source = "func f(a): # about f\n\tif a: # when set\n\t\tpass\n\telif a == 2: # or two\n\t\tpass\n\telse: # otherwise\n\t\tpass\n\tfor i in range(3): # three times\n\t\tprint(i)\n\twhile a: # forever\n\t\tbreak\n\tvar ages = {\n\t\t\"ana\": 1,\n\t\t\"bo\": 2,\n\t}\n\tvar cast = [\n\t\t\"ana\",\n\t\t\"bo\",\n\t]\n\treturn call_it(\n\t\tcast,\n\t\ta\n\t)\n";
     let formatted = format(source).unwrap();
-    for (head, note) in [("func f(a", "about f"), ("if a", "when set"), ("else:", "otherwise")] {
+    for (head, note) in [
+        ("func f(a", "about f"),
+        ("if a", "when set"),
+        ("elif a", "or two"),
+        ("else:", "otherwise"),
+        ("for i", "three times"),
+        ("while a", "forever"),
+    ] {
         assert!(formatted.lines().any(|l| l.contains(head) && l.contains(note)), "`{note}` left `{head}`:\n{formatted}");
     }
-    assert!(formatted.contains("var cast = [\n") && formatted.contains("return call_it(\n"), "{formatted}");
+    assert!(
+        formatted.contains("var ages = {\n") && formatted.contains("var cast = [\n") && formatted.contains("return call_it(\n"),
+        "{formatted}"
+    );
 }
 
 fn strip(s: &Script) -> String {

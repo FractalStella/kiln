@@ -5,7 +5,7 @@ Ember (`.ember`) is another language: docs/architecture.md, "Ember (`.ember`)".
 - Format: parse + re-emit (comments and blank lines kept).
 - A `.gd` that ends with `# kiln-generated-from: <name>.kn` was written by an older Kiln from a language that is gone. It is an ordinary script now; the `.kn` beside it is not read.
 
-## IDE (Forge, script tabs)
+## IDE (Code)
 - Highlighting, line numbers, current line, error/warning squiggles with hover text, auto-indent, Tab/Shift+Tab, comment toggle (Ctrl+/), duplicate line (Ctrl+D), move line (Alt+Up/Down), delete line (Ctrl+Shift+K), Find/Replace (Ctrl+F/H), Go to line (Ctrl+G), Find in files (Files > Search), outline.
 - Completion stays quiet where a new name is being written (`gdscript::spots` `naming_spot`); Esc closes it for good (late replies are dropped).
 - IntelliSense: members of the receiver's type (live Godot class database fetched from the engine on demand), locals/params, script members, inherited members, built-in functions, types, project `class_name`s, autoloads, virtual-method snippets (`_ready`, `_process`...). Ctrl+Space forces it; Enter/Tab accepts. Hover shows signatures and diagnostics.

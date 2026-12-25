@@ -11,10 +11,19 @@ pub struct Mark {
 
 pub fn symbols_of(text: &str, lang: Lang) -> crate::gdscript::ide::Syms {
     match lang {
-        Lang::Cs | Lang::CLike => crate::csharp::outline::symbols(text),
+        Lang::Cs => crate::csharp::outline::symbols(text),
+        Lang::CLike if has_class(text) => crate::csharp::outline::symbols(text),
+        Lang::CLike => Default::default(),
         Lang::Ember => crate::lang::dot_ember::outline(text),
         Lang::Gd | Lang::Script | Lang::Plain => crate::gdscript::ide::symbols(&crate::gdscript::parse_lenient(text).0),
     }
+}
+
+/// A file built around a class (Java, JavaScript, C++) reads close enough to C#. The rest (Rust, Go, shaders, JSON) would give wrong names.
+fn has_class(text: &str) -> bool {
+    const BEFORE: &[&str] = &["export", "default", "public", "abstract", "final", "open"];
+    text.lines()
+        .any(|line| !line.starts_with(char::is_whitespace) && line.split_whitespace().find(|word| !BEFORE.contains(word)) == Some("class"))
 }
 
 pub fn marks_from(found: &crate::gdscript::ide::Syms) -> Vec<Mark> {
@@ -50,3 +59,7 @@ pub fn minimap_marks(ui: &egui::Ui, path: &Path, text: &str, lang: Lang) -> std:
     ui.data_mut(|data| data.insert_temp(id, (key, marks.clone())));
     marks
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/ui/code/outline/tests.rs"]
+mod tests;

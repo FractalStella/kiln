@@ -1,7 +1,10 @@
 use super::*;
 use serde_json::json;
 #[test]
-fn a_method_name_finds_its_documentation() {
+fn a_method_name_finds_its_documentation_from_csharp_or_gdscript() {
+    let cs = "public partial class P : CharacterBody2D {\n  void F() { MoveAndSlide(); }\n}\n";
+    let at = cs.find("MoveAndSlide").unwrap() + 3;
+    assert_eq!(docs_for(cs, at), Some(docs::Target::Member("CharacterBody2D".into(), "move_and_slide".into())));
     let gd = "extends Node2D\nfunc _ready():\n\tadd_child(null)\n";
     assert_eq!(docs_for(gd, gd.find("add_child").unwrap() + 2), Some(docs::Target::Member("Node".into(), "add_child".into())));
     assert_eq!(docs_for("var v = Vector2.ZERO", 10), Some(docs::Target::Class("Vector2".into())));

@@ -230,7 +230,8 @@ impl Code {
         let selected = selection.is_some();
         let (from, to) = selection.unwrap_or_default();
         let sum = crate::ui::menu::item_if(ui, selected, "", "Work out the selection");
-        if sum.on_hover_text("Replaces a sum such as 60 * 60 * 24 with its result").clicked() {
+        let sum = sum.on_hover_text("Replaces a sum such as 60 * 60 * 24 with its result");
+        if sum.on_disabled_hover_text("Select a sum such as 60 * 60 * 24").clicked() {
             self.ask_evaluate(from, to);
             ui.close();
         }

@@ -327,7 +327,7 @@ fn first_sentence(s: &str) -> String {
     }
 }
 
-// ---------------------------------------------------------------- GDScript / Ember source docs
+// ---------------------------------------------------------------- GDScript source docs
 fn split_args(s: &str) -> Vec<Arg> {
     let (mut depth, mut cur, mut parts) = (0i32, String::new(), vec![]);
     for c in s.chars() {
@@ -889,7 +889,7 @@ fn build() -> Docs {
             classes.insert(c.name.clone(), c);
         }
     }
-    let mut entries = parse_entries(include_str!("../../../assets/help/ember.txt"));
+    let mut entries = parse_entries(include_str!("../../../assets/help/gdscript.txt"));
     entries.extend(super::docs_generated_entries());
     let mut by_id = HashMap::new();
     for (i, e) in entries.iter().enumerate() {

@@ -1140,7 +1140,7 @@ pub fn doc_hit(src: &str, line: usize, col: usize, db: &Db) -> Option<DocHit> {
     let chars: Vec<char> = l.chars().collect();
     let prev = if a > 0 { chars.get(a - 1).copied() } else { None };
     let d = docs::get();
-    if matches!(prev, Some('@') | Some('[')) {
+    if prev == Some('@') {
         if let Some(d) = d {
             let id = format!("annotation:{}", w.to_lowercase());
             if d.entry(&id).is_some() {

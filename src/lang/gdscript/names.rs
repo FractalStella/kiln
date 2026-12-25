@@ -122,6 +122,7 @@ pub const BUILTIN_TYPES: &[&str] = &[
     "PackedVector4Array",
     "PackedColorArray",
     "Variant",
+    // Godot's C# names, for the colours of C# files (`Colors` below too).
     "Mathf",
     "GD",
     "Key",
