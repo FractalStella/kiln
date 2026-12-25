@@ -202,14 +202,15 @@ fn lifting_the_pen_on_a_4k_canvas_with_layers_stays_fast() {
     doc.refresh_view();
     paint.move_draw(&mut doc, 1800, 1200, false);
     paint.end_draw(&mut doc);
-    let t = std::time::Instant::now();
+    // A pixel far from the stroke that no layer has: it stays only when nothing but the stroke is composed again.
+    let mark = [1, 2, 3, 255];
+    let corner = doc.buf.px.len() - mark.len();
+    doc.view.as_mut().unwrap().px[corner..].copy_from_slice(&mark);
     Paint::publish(&mut doc, &mut cx);
-    let publish = t.elapsed();
-    let t = std::time::Instant::now();
     let full = doc.stack.flat(&doc.buf);
-    let compose = t.elapsed();
-    assert!(cx.shared.texture(id).unwrap().rgba.as_slice() == full.as_slice(), "the published picture is every layer");
-    assert!(publish * 3 < compose, "publishing took {publish:?}, a full composite {compose:?}");
+    let published = &cx.shared.texture(id).unwrap().rgba;
+    assert!(published[..corner] == full[..corner], "the published picture is every layer");
+    assert_eq!(published[corner..], mark, "publishing composed the whole canvas again");
     paint.canvases.docs.insert(id, doc);
     let t = std::time::Instant::now();
     let after = paint.revision();
