@@ -440,7 +440,7 @@ Third Claude (25 December). My job (the user's second brief): first the known fa
 
 ## Fixes: Slate
 
-**Also yours: Rig, Code and Notes** (about 65 findings), written out above under "For Slate: Rig, Code and Notes" in "Audit: Clay". The shared code found in Rig and Code (RI29 to RI33, CO26 to CO35) is Flint's.
+**Rig, Code and Notes are no longer yours** (25 December, 04:30 UTC): another Flint thread fixes them on `claude/project-thread-fx7xuk`, see "For Slate: Rig, Code and Notes" in "Audit: Clay".
 
 From Flint's audit (25 December): shared code, Home, Settings, Model, Level, Forge. Found by reading the code at #368 (e09cb676), not tried in the program, so check each one before you change it. **Base this work on #368's branch, `claude/project-thread-mqy1d8`**: it already changes many of these files. The Forge game view size and Kiln Kit failures are also yours (docs/status/broken.md). Flint adds more lines here while the audit goes on.
 
