@@ -23,7 +23,7 @@ impl DialogueTab {
             "playtest ok ({lines} line(s), gold={})",
             r.vars.get("gold").map(|v| v.display()).unwrap_or_default()
         )));
-        let files = self.files("story");
+        let files = self.files("story").unwrap_or_else(|e| panic!("{e:#}"));
         let game = files.iter().find(|f| f.0.ends_with(crate::formats::dialogue::GAME_EXT)).map(|f| f.1.len()).unwrap_or(0);
         report.push(crate::util::text::pl(format!("export {} file(s) ({} byte story)", files.len(), game)));
         if let Ok(dir) = crate::dev_env("KILN_DLG_EXPORT") {
