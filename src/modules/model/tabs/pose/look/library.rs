@@ -111,8 +111,7 @@ pub fn raster(tris: &[([Vec3; 3], Vec3, [f32; 3])], wide: u32, high: u32) -> ima
 }
 
 pub fn keep(folder: &Path, name: &str, p: &Prop) -> anyhow::Result<PathBuf> {
-    let clean: String = name.trim().chars().map(|c| if c.is_alphanumeric() || " -_".contains(c) { c } else { '_' }).collect();
-    let stem = if clean.is_empty() { "character".to_string() } else { clean };
+    let stem = crate::util::text::file_name(name, "character");
     std::fs::create_dir_all(folder)?;
     let path = folder.join(format!("{stem}.kchar"));
     crate::util::files::save_file(&path, crate::project::canonical::to_vec(&record(p)))?;

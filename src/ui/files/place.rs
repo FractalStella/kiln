@@ -81,7 +81,7 @@ pub fn is_screen_thread() -> bool {
 }
 
 pub fn slug(title: &str) -> String {
-    crate::util::text::slug(title, '_', "files")
+    crate::util::text::slug(title, "_", "files")
 }
 
 pub use super::layout::asset_base;

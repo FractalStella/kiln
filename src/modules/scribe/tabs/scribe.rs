@@ -64,9 +64,7 @@ fn upgrade(mut d: Doc) -> Doc {
 
 impl Scribe {
     fn file_name(&self, ext: &str) -> String {
-        let n: String =
-            self.ed.doc.title.trim().chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' { c } else { '_' }).collect();
-        format!("{}.{ext}", if n.is_empty() { "document" } else { &n })
+        format!("{}.{ext}", crate::util::text::file_name(&self.ed.doc.title, "document"))
     }
     fn run(&mut self, what: &str) {
         let d = &self.ed.doc;

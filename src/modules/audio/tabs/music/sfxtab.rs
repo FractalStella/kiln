@@ -55,8 +55,7 @@ impl Default for SfxUi {
 }
 
 fn file_name(name: &str) -> String {
-    let s: String = name.chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') { c } else { '_' }).collect();
-    format!("{}.wav", if s.trim().is_empty() { "sound" } else { s.trim() })
+    format!("{}.wav", crate::util::text::file_name(name, "sound"))
 }
 fn unique_files(list: &[SfxEntry]) -> Vec<(String, SfxParams)> {
     let mut used = HashSet::new();

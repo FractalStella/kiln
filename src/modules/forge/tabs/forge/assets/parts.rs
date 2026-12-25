@@ -710,7 +710,7 @@ fn write_part(store: &Path, p: &Part) -> anyhow::Result<()> {
 }
 
 pub(super) fn slug(s: &str) -> String {
-    crate::util::text::slug(s, '-', "part")
+    crate::util::text::slug(s, "-", "part")
 }
 
 #[derive(Clone, Debug, Default)]

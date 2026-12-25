@@ -5,15 +5,7 @@ use std::path::{Path, PathBuf};
 type Log<'a> = &'a (dyn Fn(String) + Sync);
 
 pub fn slug(name: &str) -> String {
-    let mut o = String::new();
-    for c in name.to_lowercase().chars() {
-        if c.is_alphanumeric() {
-            o.push(c);
-        } else if !o.ends_with('-') {
-            o.push('-');
-        }
-    }
-    o.trim_matches('-').to_string()
+    crate::util::text::only(&name.to_lowercase(), "-", char::is_alphanumeric)
 }
 pub fn channel(p: &Preset) -> String {
     match p.platform.as_str() {

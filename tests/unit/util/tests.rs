@@ -129,10 +129,18 @@ fn hex_colours_are_read_with_three_six_or_eight_digits() {
 
 #[test]
 fn slugs_have_one_gap_per_run_and_none_at_the_ends() {
-    assert_eq!(slug("  Laser (Big) 2!", '_', "x"), "laser_big_2");
-    assert_eq!(slug("Door-key", '-', "x"), "door-key");
-    assert_eq!(slug("été", '_', "x"), "t");
-    assert_eq!(slug("??", '_', "untitled"), "untitled");
+    assert_eq!(slug("  Laser (Big) 2!", "_", "x"), "laser_big_2");
+    assert_eq!(slug("Door-key", "-", "x"), "door-key");
+    assert_eq!(slug("été", "_", "x"), "t");
+    assert_eq!(slug("??", "_", "untitled"), "untitled");
+    assert_eq!(only("Été: Demo  2", "-", char::is_alphanumeric), "Été-Demo-2");
+}
+
+#[test]
+fn a_title_stays_readable_as_a_file_name() {
+    assert_eq!(file_name(" Été / Boss: 2_b-c ", "note"), "Été _ Boss_ 2_b-c");
+    assert_eq!(file_name("  ", "note"), "note");
+    assert_eq!(file_name("..", "note"), "__");
 }
 
 #[test]

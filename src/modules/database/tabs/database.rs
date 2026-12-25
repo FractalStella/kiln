@@ -1261,8 +1261,7 @@ impl Tab for Database {
                     .filter(|r| r.iter().any(|c| !c.is_empty()))
                     .map(|r| serde_json::Value::Object(names.iter().cloned().zip(r.into_iter().map(serde_json::Value::String)).collect()))
                     .collect();
-                let sheet: String =
-                    s.name.chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' || c == '_' { c } else { '_' }).collect();
+                let sheet = crate::util::text::file_name(&s.name, "");
                 crate::auto_export::ForgeFile::new(
                     "docs",
                     format!("{stem} {sheet}.json"),

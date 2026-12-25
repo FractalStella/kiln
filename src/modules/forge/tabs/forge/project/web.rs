@@ -212,11 +212,6 @@ pub(super) fn color(c: &str, fallback: &str) -> String {
     let ok = c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|x| x.is_ascii_hexdigit());
     if ok { c.to_string() } else { fallback.to_string() }
 }
-fn slug(s: &str) -> String {
-    let r: String = s.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
-    let t = r.trim_matches('-').to_string();
-    if t.is_empty() { "game".into() } else { t }
-}
 fn media_name(path: &str) -> String {
     let f = path.rsplit(['/', '\\']).next().unwrap_or(path);
     f.chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-' { c } else { '_' }).collect()
@@ -620,7 +615,7 @@ pub(super) fn finish(project: &Path, out: &Path, log: &(dyn Fn(String) + Sync)) 
     }
     std::fs::write(out.join("README-deploy.txt"), deploy_notes(&o))?;
     if o.zip {
-        let target = out.parent().unwrap_or(out).join(format!("{}-web.zip", slug(&o.title)));
+        let target = out.parent().unwrap_or(out).join(format!("{}-web.zip", crate::util::text::slug(&o.title, "-", "game")));
         zip_dir(out, &target)?;
         log(format!("Zip for upload: {}", target.display()));
         notes.push(format!("zip:{}", target.display()));

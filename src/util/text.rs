@@ -121,20 +121,25 @@ pub fn size_text(bytes: u64) -> String {
     }
 }
 
-/// `name` as a part of a file name: small ASCII letters and digits, each run of anything else one `gap`, none at the
-/// ends; `empty` when nothing is left. Exporters whose games already use other names (glb, sfx, screenfx, web, Story, Fonts,
-/// releases) keep theirs.
-pub fn slug(name: &str, gap: char, empty: &str) -> String {
-    let mut out = String::new();
-    for c in name.chars() {
-        if c.is_ascii_alphanumeric() {
-            out.push(c.to_ascii_lowercase());
-        } else if !out.is_empty() && !out.ends_with(gap) {
-            out.push(gap);
-        }
-    }
-    let out = out.trim_end_matches(gap);
-    if out.is_empty() { empty.into() } else { out.into() }
+/// The letters of `name` that `keep` takes, each run of others as one `gap`, none at the ends.
+pub fn only(name: &str, gap: &str, keep: impl Fn(char) -> bool) -> String {
+    name.split(|c: char| !keep(c)).filter(|part| !part.is_empty()).collect::<Vec<_>>().join(gap)
+}
+
+/// `name` as a part of a file name that code refers to: small ASCII letters and digits, each run of anything else one
+/// `gap`, none at the ends; `empty` when nothing is left. Exporters whose games already use names made another way (glb,
+/// sfx, screenfx, shaders, Story, Fonts) keep theirs.
+pub fn slug(name: &str, gap: &str, empty: &str) -> String {
+    let slug = only(name, gap, |c| c.is_ascii_alphanumeric()).to_ascii_lowercase();
+    if slug.is_empty() { empty.into() } else { slug }
+}
+
+/// A title as the name of a file that people read: letters of any language, digits, spaces, `-` and `_` stay, anything
+/// else becomes `_`; `empty` when nothing is left.
+pub fn file_name(title: &str, empty: &str) -> String {
+    let name = title.replace(|c: char| !c.is_alphanumeric() && !" -_".contains(c), "_");
+    let name = name.trim();
+    if name.is_empty() { empty.into() } else { name.into() }
 }
 
 /// What to do about a failed download or web request, from the raw error. The raw text belongs under "Details".
