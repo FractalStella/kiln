@@ -151,8 +151,10 @@ pub(super) fn read_map(project: &Path, name: &str) -> BTreeMap<String, String> {
 
 pub(super) fn write_map(project: &Path, name: &str, map: &BTreeMap<String, String>) {
     let _ = std::fs::create_dir_all(project.join("kiln/i18n"));
-    let _ =
-        crate::util::files::save_file(project.join("kiln/i18n").join(name), serde_json::to_string_pretty(map).unwrap_or_default() + "\n");
+    let text = serde_json::to_string_pretty(map).unwrap_or_default() + "\n";
+    if let Err(e) = crate::project::save_game_json(&project.join("kiln/i18n").join(name), &text) {
+        crate::modules::notify(crate::modules::Level::Error, format!("Could not save {name}: {e:#}"));
+    }
 }
 
 /// How many characters fit in the dialogue box of the active text box look (columns × lines).

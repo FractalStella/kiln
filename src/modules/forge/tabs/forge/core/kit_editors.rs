@@ -368,7 +368,7 @@ impl KitEditors {
         }
         if crate::theme::btn_if(ui, self.regions_dirty, "Save areas").on_disabled_hover_text("Nothing changed").clicked() {
             let text = serde_json::to_string_pretty(&self.document).unwrap_or_default();
-            match crate::util::files::save_file(&file, text.as_bytes()) {
+            match crate::project::save_game_json(&file, &text) {
                 Ok(()) => self.regions_dirty = false,
                 Err(why) => crate::modules::notify(crate::modules::Level::Error, format!("Could not save the areas: {why}")),
             }

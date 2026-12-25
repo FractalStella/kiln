@@ -919,7 +919,7 @@ pub(super) fn registry(project: &Path) -> BTreeMap<String, Installed> {
 }
 fn save_registry(project: &Path, r: &BTreeMap<String, Installed>) -> anyhow::Result<()> {
     let _ = std::fs::create_dir_all(project.join("kiln"));
-    crate::util::files::save_file(registry_path(project), serde_json::to_string_pretty(r)? + "\n").map_err(anyhow::Error::from)
+    crate::project::save_game_json(&registry_path(project), &(serde_json::to_string_pretty(r)? + "\n"))
 }
 
 pub(super) fn installed_for(project: &Path, id: &str) -> Option<(String, Installed)> {

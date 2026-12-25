@@ -1205,7 +1205,7 @@ fn read_array(p: &Path) -> Vec<Value> {
         .unwrap_or_default()
 }
 fn write_json(p: &Path, v: &Value) -> anyhow::Result<()> {
-    crate::util::files::save_file(p, serde_json::to_string_pretty(v).unwrap_or_default() + "\n")
+    crate::project::save_game_json(p, &(serde_json::to_string_pretty(v).unwrap_or_default() + "\n"))
         .map_err(|e| anyhow::anyhow!("Could not save {}: {e}", p.display()))
 }
 fn kept(hs: &mut HubState) -> bool {

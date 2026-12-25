@@ -297,7 +297,7 @@ impl Ide {
             return Some(if host.csharp_project().is_none() {
                 "C#: no .csproj in this folder".into()
             } else if host.csharp_setup().is_none() {
-                "C#: not installed. Settings, under Storage, can add it".into()
+                "C#: not installed. Settings, under Extra tools, can add it".into()
             } else {
                 "C#: waiting".into()
             });

@@ -76,31 +76,23 @@ pub(super) fn compute_heat(proj: &Path) -> Heat {
         .and_then(|a| a.iter().filter_map(|b| b["time"].as_u64()).max())
         .unwrap_or(0);
     let mut h = Heat { last_fire, ..Default::default() };
-    fn walk(root: &Path, dir: &Path, h: &mut Heat) {
-        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-            let p = e.path();
-            let n = e.file_name().to_string_lossy().into_owned();
-            if crate::util::files::not_source(&n) || n == "addons" {
-                continue;
-            }
-            if p.is_dir() {
-                walk(root, &p, h);
-                continue;
-            }
-            // The GDScript written from an Ember file is not the user's: the Ember file stands for both (FG-54).
-            if n.ends_with(".import") || n.ends_with(".uid") || n == "builds.json" || crate::ember::project::is_generated(&p) {
-                continue;
-            }
-            h.total += 1;
-            let Some(m) = e.metadata().ok().and_then(|m| m.modified().ok()).map(secs) else { continue };
-            if m > h.last_fire {
-                let rel = p.strip_prefix(root).unwrap_or(&p).to_string_lossy().into_owned();
-                let st = station_of_path(&rel);
-                h.hot.push((rel, st, m));
-            }
+    let mut files = vec![];
+    let skip = |name: &str| crate::util::files::not_source(name) || name == "addons";
+    crate::util::files::files_into(proj, &skip, &|_| true, &mut files);
+    for p in files {
+        let n = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        // The GDScript written from an Ember file is not the user's: the Ember file stands for both (FG-54).
+        if n.ends_with(".import") || n.ends_with(".uid") || n == "builds.json" || crate::ember::project::is_generated(&p) {
+            continue;
+        }
+        h.total += 1;
+        let Some(m) = p.metadata().ok().and_then(|m| m.modified().ok()).map(secs) else { continue };
+        if m > h.last_fire {
+            let rel = p.strip_prefix(proj).unwrap_or(&p).to_string_lossy().into_owned();
+            let st = station_of_path(&rel);
+            h.hot.push((rel, st, m));
         }
     }
-    walk(proj, proj, &mut h);
     h.hot.sort_by(|a, b| b.2.cmp(&a.2));
     h.at = Some(Instant::now());
     h
