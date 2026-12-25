@@ -31,7 +31,14 @@ impl Paint {
     }
 
     /// One pointer event while the box is up. True when the box used it.
-    pub(in super::super) fn xform_event(&mut self, e: &egui::Event, doc: &mut Doc, inside: bool, space: bool, mods: egui::Modifiers) -> bool {
+    pub(in super::super) fn xform_event(
+        &mut self,
+        e: &egui::Event,
+        doc: &mut Doc,
+        inside: bool,
+        space: bool,
+        mods: egui::Modifiers,
+    ) -> bool {
         let Some(held) = self.pick.xform.as_ref().map(|x| x.held.is_some()) else { return false };
         match e {
             egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, .. } if inside && !space => {

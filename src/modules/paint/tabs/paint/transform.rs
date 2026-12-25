@@ -2,6 +2,8 @@
 //! with handles, as in other raster programs. Drag a corner or an edge to resize, the inside to move, just outside to
 //! turn; Enter or a click away applies, Esc cancels. The layer is redrawn from the lifted piece on every change, inside
 //! one undo step. A picture imported as a layer starts here too, so it can be placed and sized before it stays.
+mod input;
+
 use super::buf::Rect;
 use super::lasso;
 use super::ops::Img;
