@@ -18,6 +18,16 @@ pub struct Views {
     pub diff: Option<(String, String, String)>,
     pub history_for: Option<PathBuf>,
     pub history_sel: usize,
+    /// What Earlier versions shows, so the disk is not read and the texts not compared every frame.
+    shown: Option<Shown>,
+}
+
+struct Shown {
+    path: PathBuf,
+    versions: Vec<(i64, PathBuf)>,
+    /// The version picked and the text now that `rows` compares.
+    of: (usize, u64),
+    rows: Vec<(char, String)>,
 }
 
 fn base() -> Option<PathBuf> {
@@ -112,14 +122,28 @@ impl Code {
     pub(super) fn views_windows(&mut self, ctx: &egui::Context) {
         if let Some((title, old, new)) = self.views.diff.clone() {
             let form = Dialog::new(title).id("code_diff").cancel("Close").width(VIEW_W).height(VIEW_H);
-            if !form.show(ctx, |ui, _| diff_body(ui, &old, &new)).waiting() {
+            let rows = unified(&old, &new);
+            if !form.show(ctx, |ui, _| diff_body(ui, &rows)).waiting() {
                 self.views.diff = None;
             }
         }
-        let Some(path) = self.views.history_for.clone() else { return };
-        let versions = list(&path);
-        let now_text = self.docs.iter().find(|d| d.path == path).map(|d| d.text.clone()).unwrap_or_default();
-        let sel = self.views.history_sel.min(versions.len().saturating_sub(1));
+        let Some(path) = self.views.history_for.clone() else {
+            self.views.shown = None;
+            return;
+        };
+        let mut shown = match self.views.shown.take() {
+            Some(shown) if shown.path == path => shown,
+            _ => Shown { path: path.clone(), versions: list(&path), of: (usize::MAX, 0), rows: vec![] },
+        };
+        let now_text = self.docs.iter().find(|d| d.path == path).map(|d| d.text.as_str()).unwrap_or_default();
+        let sel = self.views.history_sel.min(shown.versions.len().saturating_sub(1));
+        let of = (sel, hash_of(&now_text));
+        if shown.of != of {
+            let old = shown.versions.get(sel).map(|v| std::fs::read_to_string(&v.1).unwrap_or_default());
+            shown.rows = old.map(|old| unified(&old, now_text)).unwrap_or_default();
+            shown.of = of;
+        }
+        let versions = &shown.versions;
         let form = Dialog::new("Earlier versions").main("Restore this version").cancel("Close").width(VIEW_W).height(VIEW_H);
         let answer = form.show(ctx, |ui, buttons| {
             if versions.is_empty() {
@@ -140,10 +164,7 @@ impl Code {
                     });
                 });
                 ui.separator();
-                ui.vertical(|ui| {
-                    let old = std::fs::read_to_string(&versions[sel].1).unwrap_or_default();
-                    diff_body(ui, &old, &now_text);
-                });
+                ui.vertical(|ui| diff_body(ui, &shown.rows));
             });
         });
         if answer == Answer::Main
@@ -155,18 +176,18 @@ impl Code {
         if !answer.waiting() {
             self.views.history_for = None;
         }
+        self.views.shown = Some(shown);
     }
 }
 
-fn diff_body(ui: &mut egui::Ui, old: &str, new: &str) {
-    let lines = unified(old, new);
+fn diff_body(ui: &mut egui::Ui, lines: &[(char, String)]) {
     crate::theme::bars_beside(ui);
     egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
         if lines.is_empty() {
             ui.label(RichText::new("No differences").color(theme::TEXT_MUTED));
         }
         for (k, text) in lines {
-            let (mark, ink, bg) = match k {
+            let (mark, ink, bg) = match *k {
                 '+' => ("+", theme::SUCCESS, theme::SUCCESS.gamma_multiply(0.10)),
                 '-' => ("-", theme::DANGER, theme::DANGER.gamma_multiply(0.10)),
                 '@' => ("", theme::TEXT_MUTED, egui::Color32::TRANSPARENT),

@@ -14,6 +14,10 @@ const CARD_OFFSET: egui::Vec2 = vec2(theme::size::INSET * 3.0, theme::size::ROW)
 
 #[derive(Default)]
 pub struct DebugUi {
+    /// The text the breakpoints of each open file refer to.
+    bp_text: HashMap<PathBuf, String>,
+    /// What the running debugger calls "every exception" and "unhandled ones".
+    filters: (String, String),
     pub session: Option<Session>,
     pub bps: HashMap<PathBuf, Vec<Breakpoint>>,
     pub edit: Option<(PathBuf, Breakpoint)>,
@@ -216,6 +220,7 @@ impl Code {
         let bps = self.dbg.bps.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
         let filters = if self.dbg.on_exceptions { vec![t.filters.0.clone()] } else { vec![t.filters.1.clone()] };
         let filters = filters.into_iter().filter(|f| !f.is_empty()).collect();
+        self.dbg.filters = t.filters.clone();
         self.dbg.session = Some(Session::start(client, &t.id, t.launch, bps, filters));
         self.dbg.shown_stop = None;
         self.output.push(format!("> debugging {}", t.label));
@@ -382,8 +387,11 @@ impl Code {
         }
         if s.state == State::Paused {
             let watch = self.dbg.watch.clone();
+            // Once per stop: a watch such as `i++` would otherwise run again with every answer.
             for w in &watch {
-                s.evaluate(w, "watch");
+                if !s.evals.contains_key(w) {
+                    s.evaluate(w, "watch");
+                }
             }
             if let Some(f) = s.top().cloned() {
                 let key = (f.file.clone().unwrap_or_default(), f.line, s.frames.len());
@@ -415,7 +423,9 @@ impl Code {
         if word.is_empty() {
             return None;
         }
-        s.evaluate(word, "hover");
+        if !s.evals.contains_key(word) {
+            s.evaluate(word, "hover");
+        }
         s.evals.get(word).map(|v| format!("{word} = {v}"))
     }
 
@@ -438,6 +448,35 @@ impl Code {
         self.push_breakpoints(&path);
     }
 
+    /// Breakpoints stay on their lines when lines are added or removed above them.
+    pub(super) fn follow_breakpoints(&mut self) {
+        let mut moved = vec![];
+        for d in &self.docs {
+            let Some(list) = self.dbg.bps.get_mut(&d.path) else {
+                self.dbg.bp_text.remove(&d.path);
+                continue;
+            };
+            match self.dbg.bp_text.get(&d.path) {
+                Some(old) if *old == d.text => continue,
+                Some(old) => {
+                    list.retain_mut(|b| {
+                        let mut line = std::collections::BTreeSet::from([b.line as usize]);
+                        crate::ui::code::fold::shift_marks(old, &d.text, &mut line);
+                        line.first().map(|l| b.line = *l as u32).is_some()
+                    });
+                    moved.push(d.path.clone());
+                }
+                None => {}
+            }
+            self.dbg.bp_text.insert(d.path.clone(), d.text.clone());
+        }
+        let docs = &self.docs;
+        self.dbg.bp_text.retain(|p, _| docs.iter().any(|d| d.path == *p));
+        for path in moved {
+            self.push_breakpoints(&path);
+        }
+    }
+
     fn push_breakpoints(&mut self, path: &Path) {
         let list = self.dbg.bps.get(path).cloned().unwrap_or_default();
         if list.is_empty() {
@@ -457,7 +496,7 @@ impl Code {
     }
 
     pub(super) fn debug_keys(&mut self, ctx: &egui::Context) {
-        let kc = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
+        let kc = |m: Modifiers, k: Key| super::take_key(ctx, m, k);
         if kc(Modifiers::COMMAND | Modifiers::SHIFT, Key::F5) {
             self.debug_stop();
             self.debug_start(ctx);
@@ -592,7 +631,10 @@ impl Code {
                 }
             }
             if crate::theme::kit::checkbox(ui, &mut self.dbg.on_exceptions, "Stop on every exception").changed() {
-                let filters = if self.dbg.on_exceptions { vec!["all".to_string()] } else { vec!["user-unhandled".to_string()] };
+                // Each debugger has its own names for them.
+                let (every, unhandled) = &self.dbg.filters;
+                let filter = if self.dbg.on_exceptions { every } else { unhandled };
+                let filters = if filter.is_empty() { vec![] } else { vec![filter.clone()] };
                 if let Some(s) = &mut self.dbg.session {
                     s.set_exceptions(filters);
                 }

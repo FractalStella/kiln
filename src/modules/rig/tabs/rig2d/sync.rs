@@ -285,6 +285,7 @@ fn refresh_layer(doc: &mut Doc, g: &Gpu, e: Id, fl: LayerData, clip: Option<Id>)
     }
     for a in &mut doc.anims {
         if let Some(t) = a.nodes.get_mut(&e) {
+            super::docops::shift_position(t, [dx, -dy]);
             for k in &mut t.ffd {
                 k.v = if k.v.len() == n_old * 2 { carry(&map, &k.v, 2) } else { vec![0.0; new.len() * 2] };
             }
@@ -300,6 +301,38 @@ fn refresh_layer(doc: &mut Doc, g: &Gpu, e: Id, fl: LayerData, clip: Option<Id>)
         }
     }
     true
+}
+
+/// Takes the source file's new canvas size. Positions are measured from the canvas centre, so what has no parent moves
+/// by half the difference to stay on the same pixels.
+fn recentre(doc: &mut Doc, width: u32, height: u32) {
+    let by = [(doc.width as f32 - width as f32) / 2.0, (height as f32 - doc.height as f32) / 2.0];
+    (doc.width, doc.height) = (width, height);
+    if by == [0.0, 0.0] {
+        return;
+    }
+    let roots: Vec<Id> = doc.roots.iter().copied().filter(|i| !doc.ext.scene.attach.contains_key(i)).collect();
+    let bones: Vec<u32> = doc.bones.iter().filter(|b| b.parent.is_none()).map(|b| b.id).collect();
+    for &i in &roots {
+        doc.nodes[i].xf.x += by[0];
+        doc.nodes[i].xf.y += by[1];
+    }
+    for b in doc.bones.iter_mut().filter(|b| b.parent.is_none()) {
+        b.x += by[0];
+        b.y += by[1];
+    }
+    for a in &mut doc.anims {
+        for (id, t) in &mut a.nodes {
+            if roots.contains(id) {
+                super::docops::shift_position(t, by);
+            }
+        }
+        for (id, t) in &mut a.bones {
+            if bones.contains(id) {
+                super::docops::shift_position(t, by);
+            }
+        }
+    }
 }
 
 impl Rig2d {
@@ -484,6 +517,7 @@ impl Rig2d {
                 doc.ext.src_keys.insert(e, k.clone());
             }
         }
+        recentre(doc, fresh.width, fresh.height);
         let mut refit = 0usize;
         for (&f, &e) in &map {
             if skip.contains(&f) {

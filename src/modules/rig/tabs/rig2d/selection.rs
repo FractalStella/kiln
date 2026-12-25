@@ -47,6 +47,8 @@ pub struct Multi {
     pub last_click: std::cell::Cell<Option<Pos2>>,
     pub drop: Option<(Id, Id, i8)>,
     pub img_rx: Option<std::sync::mpsc::Receiver<Option<Vec<std::path::PathBuf>>>>,
+    /// Pictures being read for new layers.
+    pub img_load: Option<std::sync::mpsc::Receiver<super::images::Pictures>>,
     pub view_mid: crate::gfx::rig2d::rig::V2,
     pub undo_rev: u64,
     pub bone_q: String,
@@ -509,7 +511,7 @@ impl Rig2d {
                 GKind::Rot { a0 } => {
                     let a = (po.y - p.y).atan2(p.x - po.x);
                     let da = wrap_deg((a - a0).to_degrees());
-                    (rot_about(it.o0, g.pivot, da), Some(it.rot0 + da), None)
+                    (rot_about(it.o0, g.pivot, da), Some(turn_from(self.cur_val(it.t, Chan::Rot), it.rot0 + da)), None)
                 }
                 GKind::Scale { d0 } => {
                     let k = ((p - po).length() / d0).max(0.01);
@@ -790,26 +792,15 @@ impl Rig2d {
                 a.bones.remove(g);
             }
         }
-        let mut rebind: Vec<(Id, Vec<u32>)> = vec![];
-        for (i, n) in doc.nodes.iter_mut().enumerate() {
+        for n in doc.nodes.iter_mut() {
             if let Kind::Layer(l) = &mut n.kind {
                 if let Some(bd) = l.bind.as_ref().filter(|bd| bd.bones.iter().any(|x| gone_b.contains(x))) {
-                    let left: Vec<u32> = bd.bones.iter().copied().filter(|x| !gone_b.contains(x)).collect();
-                    if left.is_empty() {
-                        l.bind = None;
-                    } else {
-                        rebind.push((i, left));
-                    }
+                    // The other bones keep the weights painted for them.
+                    l.bind = super::docops::without_bones(bd, bd.wt.len() / 4, &gone_b);
                 }
                 if l.clip.is_some_and(|c| gone.contains(&c)) {
                     l.clip = None;
                 }
-            }
-        }
-        let sharp = self.sharp;
-        for (i, left) in &rebind {
-            if !gone.contains(i) {
-                doc.auto_bind(*i, left, sharp);
             }
         }
         for g in &gone {
@@ -1117,7 +1108,41 @@ impl Doc {
             self.fix_procedural(g);
             self.update_src(new_id);
         }
+        if top {
+            self.relink_copy(id, new_id);
+        }
         Some(new_id)
+    }
+    /// What points at nodes by number (swap sets, pins, cameras, clips and masks) goes to the copy too, and points into
+    /// the copy where it pointed into the copied tree.
+    fn relink_copy(&mut self, from: Id, to: Id) {
+        let mut map: HashMap<Id, Id> = HashMap::new();
+        let mut todo = vec![(from, to)];
+        while let Some((old, new)) = todo.pop() {
+            map.insert(old, new);
+            todo.extend(self.children(old).iter().copied().zip(self.children(new).iter().copied()));
+        }
+        let moved = |i: Id| map.get(&i).copied().unwrap_or(i);
+        for (&old, &new) in &map {
+            if let Some(mut s) = self.ext.rigx.switches.get(&old).cloned() {
+                s.states.iter_mut().for_each(|i| *i = moved(*i));
+                self.ext.rigx.switches.insert(new, s);
+            }
+            if let Some(a) = self.ext.scene.attach.get(&old).cloned() {
+                self.ext.scene.attach.insert(new, a);
+            }
+            if let Some(c) = self.ext.scene.cameras.get(&old).cloned() {
+                self.ext.scene.cameras.insert(new, c);
+            }
+            if let Some(Kind::Layer(l)) = self.nodes.get_mut(new).map(|n| &mut n.kind) {
+                l.clip = l.clip.map(moved);
+            }
+            for m in self.ext.masks.iter_mut().filter(|m| m.target == new) {
+                if let crate::gfx::rig2d::masks::Follow::Node(n) = m.follow {
+                    m.follow = crate::gfx::rig2d::masks::Follow::Node(moved(n));
+                }
+            }
+        }
     }
 }
 fn copy_tex(g: &Gpu, from: &GpuTex, to: &GpuTex) {
