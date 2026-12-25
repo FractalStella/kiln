@@ -316,6 +316,7 @@ impl Home {
                         }
                         let hot = resp.hovered() || resp.has_focus() || over;
                         tile(&q, r, m, &subs[m.id], Some(k), hot, resp.is_pointer_button_down_on());
+                        theme::focus_ring(ui, &resp);
                         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &format!("Pinned {}", m.title)));
                         if resp.clicked() {
                             acts.push(Act::Open(m));
@@ -352,6 +353,7 @@ impl Home {
                             }
                             let hot = resp.hovered() || resp.has_focus();
                             tile(&q, r, m, &subs[m.id], None, hot, resp.is_pointer_button_down_on());
+                            theme::focus_ring(ui, &resp);
                             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &format!("{} {}", m.title, m.tagline)));
                             if resp.clicked() {
                                 acts.push(Act::Open(m));
@@ -373,6 +375,7 @@ impl Home {
                                 });
                             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Add module"));
                             slot(&q, r, resp.hovered(), "Add module");
+                            theme::focus_ring(ui, &resp);
                             if resp.clicked() {
                                 self.adding = true;
                             }
@@ -470,6 +473,7 @@ impl Home {
                                     resp.is_pointer_button_down_on(),
                                     self.picked.contains(&m.id),
                                 );
+                                theme::focus_ring(ui, &resp);
                                 let c = pos2(r.right() - 14.0, r.center().y);
                                 q.rect_stroke(
                                     Rect::from_center_size(c, vec2(14.0, 14.0)),

@@ -134,6 +134,7 @@ impl Home {
             theme::glyph(&q, item.icon, pos2(r.left() + 22.0, r.center().y), theme::TEXT_SECONDARY);
             let sub_col = if item.urgent { theme::WARNING } else { theme::TEXT_MUTED };
             two_lines(&q, r, &item.title, &item.sub, sub_col, r.right() - 8.0);
+            theme::focus_ring(ui, &resp);
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{} {}", item.title, item.sub)));
             if resp
                 .on_hover_text(format!("{}\n{}", item.title, item.sub).trim_end())
@@ -213,6 +214,7 @@ impl Home {
                 (r.width() - 44.0 - age_w).max(10.0),
                 true,
             );
+            theme::focus_ring(ui, &resp);
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &format!("{} {}", file_name(file), m.title)));
             if resp.on_hover_text(file.display().to_string()).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 acts.push(Act::OpenFile(m, file.clone()));

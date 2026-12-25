@@ -169,6 +169,16 @@ pub fn adopt(saved: &serde_json::Map<String, Value>) {
 }
 
 impl Engine {
+    /// Whether the running game is shown without the panels, by Maximise in its own menu.
+    fn game_fills_view(&self) -> bool {
+        self.xf.station == forge::Station::Anvil && self.playing && self.xf.x.game.maximized
+    }
+
+    /// Whether the panels are hidden, by Focus mode or by a maximised game: Focus mode ends both.
+    pub(super) fn panels_hidden(&self) -> bool {
+        self.xf.x.zen || self.game_fills_view()
+    }
+
     pub(super) fn quiet_command(&mut self, id: &str, acts: &mut Vec<Act>) {
         let in_scene: bool = self.scene.is_some();
         let targets: Vec<String> = self.arrange_targets();
@@ -256,12 +266,12 @@ impl Engine {
                 }
             }
             "focus_mode" => {
-                if self.playing && self.xf.x.game.maximized {
+                let on = self.panels_hidden();
+                if self.game_fills_view() {
                     self.xf.x.game.maximized = false;
                     self.xf.x.game.focused_once = false;
-                } else {
-                    self.xf.x.zen = !self.xf.x.zen;
                 }
+                self.xf.x.zen = !on;
             }
             "settings" => self.xf.x.settings_open = true,
             "snap_floor" if in_scene && !targets.is_empty() => acts.push(Act::Call("floor", json!([targets]), Rk::Mut)),

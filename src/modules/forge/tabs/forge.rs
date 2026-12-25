@@ -890,8 +890,7 @@ impl Engine {
         });
         self.status_row(ui);
         if matches!(shown, forge::Station::Stage | forge::Station::Anvil) {
-            let game_only: bool = shown == forge::Station::Anvil && self.playing && self.xf.x.game.maximized;
-            self.docks_ui(ui, self.xf.x.zen || game_only, &mut acts);
+            self.docks_ui(ui, self.panels_hidden(), &mut acts);
         }
         self.draw_center(ui, &ctx, &mut acts);
         self.dialogs(&ctx, &mut acts);
