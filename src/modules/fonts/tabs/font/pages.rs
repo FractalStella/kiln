@@ -95,8 +95,7 @@ impl FontTab {
             return;
         }
         let cell = sheet::BOXES[(self.doc.box_size as usize).min(2)].1;
-        let layout = sheet::paginate(&list, self.doc.paper, cell, self.pages.next_batch);
-        self.pages.next_batch = (self.pages.next_batch + 1) & 7;
+        let layout = sheet::paginate(&list, self.doc.paper, cell, self.pages.take_batch());
         let (doc, faint, tell) = (self.doc.clone(), self.faint, self.teller());
         files::save_into(
             || files::Dialog::new().set_title("Where should the template folder go?"),

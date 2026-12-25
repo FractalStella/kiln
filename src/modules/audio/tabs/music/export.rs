@@ -200,7 +200,7 @@ pub fn sfx_wav(p: &sfx::SfxParams) -> Vec<u8> {
     encode_wav(&[sfx::generate(p, 44100)], 44100, None, 16)
 }
 pub fn slug(s: &str) -> String {
-    crate::util::text::slug(s, '_', "untitled")
+    crate::util::text::slug(s, "_", "untitled")
 }
 
 #[cfg(test)]

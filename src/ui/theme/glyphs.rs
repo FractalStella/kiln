@@ -1233,6 +1233,34 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
                 l((4.6, -5.0), (4.6, 5.0), thin);
             }
         }
+        // The steps of a conversation, with "variable" and "function" above.
+        "flag" => {
+            p.add(Shape::line(
+                [(-4.0, 7.0), (-4.0, -6.5), (5.5, -6.5), (3.0, -3.0), (5.5, 0.5), (-4.0, 0.5)].map(|q| pt(q.0, q.1)).to_vec(),
+                st,
+            ));
+        }
+        "condition" => {
+            p.add(Shape::convex_polygon(vec![pt(0.0, -8.0), pt(8.0, 0.0), pt(0.0, 8.0), pt(-8.0, 0.0)], soft, st));
+            p.text(c, egui::Align2::CENTER_CENTER, "?", egui::FontId::proportional(crate::theme::text::SMALL), col);
+        }
+        "fork" => {
+            l((-7.5, 0.0), (-2.5, 0.0), st);
+            for up in [-1.0, 1.0] {
+                p.add(Shape::line(vec![pt(-2.5, 0.0), pt(1.5, up * 4.5), pt(7.0, up * 4.5)], st));
+                p.add(Shape::line(vec![pt(4.5, up * 4.5 - 2.5), pt(7.0, up * 4.5), pt(4.5, up * 4.5 + 2.5)], st));
+            }
+        }
+        "jump" => {
+            let mut way = arc(-1.0, 4.0, 6.0, PI, PI * 1.5);
+            way.push(pt(7.0, -2.0));
+            p.add(Shape::line(way, st));
+            p.add(Shape::line(vec![pt(4.0, -5.0), pt(7.0, -2.0), pt(4.0, 1.0)], st));
+        }
+        "finish" => {
+            p.circle_stroke(c, 7.0, st);
+            p.rect_filled(Rect::from_center_size(c, vec2(6.0, 6.0)), 0.0, col);
+        }
         "search" => {
             p.circle_stroke(pt(-1.5, -1.5), 4.6, st);
             l((1.8, 1.8), (6.5, 6.5), Stroke::new(1.8, col));

@@ -158,9 +158,7 @@ impl Brush {
         Mask { w: n, h: n, a }
     }
     pub fn file_stem(&self) -> String {
-        let n: String = self.name.chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' || c == '_' { c } else { '_' }).collect();
-        let n = n.trim().to_string();
-        if n.is_empty() { "brush".into() } else { n }
+        crate::util::text::file_name(&self.name, "brush")
     }
 
     pub fn to_zip(&self) -> Vec<u8> {

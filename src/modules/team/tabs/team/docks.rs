@@ -126,7 +126,7 @@ impl TeamTab {
         let mut join: Vec<Member> = Vec::new();
         let readable = self.blocked.is_none();
         if let Some(slug) = self.slug() {
-            let busy = self.fetching.is_some();
+            let busy = self.asked.busy();
             let mut ask = false;
             let line = egui::vec2(ui.available_width(), size::ROW);
             // The button first, so a long name is cut and never pushes it out of the panel.

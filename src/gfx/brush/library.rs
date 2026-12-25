@@ -126,13 +126,21 @@ const SHELF_FILE: &str = "shelf.json";
 
 impl Shelf {
     pub fn load() -> Shelf {
-        let mut shelf = Shelf::read().unwrap_or_default();
+        let mut shelf = dir().and_then(|d| Shelf::read_in(&d).ok()).flatten().unwrap_or_default();
         shelf.seen = SHELF_REV.load(Ordering::Relaxed);
         shelf
     }
 
-    fn read() -> Option<Shelf> {
-        serde_json::from_slice(&std::fs::read(dir()?.join(SHELF_FILE)).ok()?).ok()
+    /// None when there is no shelf yet. One that is there but cannot be read is an error, so that nothing is saved over it.
+    fn read_in(library: &Path) -> anyhow::Result<Option<Shelf>> {
+        let file = library.join(SHELF_FILE);
+        let text = crate::util::files::read_or_empty(&file).with_context(|| format!("reading {}", file.display()))?;
+        if text.is_empty() {
+            return Ok(None);
+        }
+        let shelf =
+            serde_json::from_str(&text).with_context(|| format!("{} is damaged. Repair or remove it, then try again", file.display()))?;
+        Ok(Some(shelf))
     }
 
     /// Reads the shelf again when another module changed it. Call it in every frame that shows it.
@@ -144,19 +152,17 @@ impl Shelf {
 
     /// Makes a change and saves it. The file is read again first: another module or window may have changed the rest.
     pub fn change(&mut self, change: impl FnOnce(&mut Shelf)) -> anyhow::Result<()> {
-        if let Some(now) = Shelf::read() {
+        self.change_in(&dir().context("no folder for the brush library")?, change)
+    }
+
+    fn change_in(&mut self, library: &Path, change: impl FnOnce(&mut Shelf)) -> anyhow::Result<()> {
+        if let Some(now) = Shelf::read_in(library)? {
             *self = now;
         }
         change(self);
         self.seen = SHELF_REV.fetch_add(1, Ordering::Relaxed) + 1;
-        self.save()
-    }
-
-    fn save(&self) -> anyhow::Result<()> {
-        let d = dir().context("no folder for the brush library")?;
-        std::fs::create_dir_all(&d).with_context(|| format!("making {}", d.display()))?;
-        let p = d.join(SHELF_FILE);
-        crate::util::files::save_file(&p, serde_json::to_vec_pretty(self)?).with_context(|| format!("saving {}", p.display()))
+        let file = library.join(SHELF_FILE);
+        crate::util::files::save_json(&file, self).with_context(|| format!("saving {}", file.display()))
     }
 
     pub fn is_pinned(&self, uuid: &str) -> bool {
