@@ -5,9 +5,6 @@ Ask, do not guess. When answered, delete the line, write the answer where it bel
 - CLAUDE.md names `chip_toggle` as an example of a kit helper; it is gone (UI plan 2.2). May it say `kit::switch` instead?
 - Forge: gesture to drag a node out of the scene view onto an `@export` field (dragging in the view moves objects, clicking selects).
 - Web export pages: are the names (fullscreen, framed, embed, landing, `kiln-loader.js`) OK? Include send/on messaging in v1?
-- Kiln projects: how far should a Kiln project drive everything (Forge, every module)? To discuss.
-- Shared library: where does it live (Kiln's data folder or a folder the user picks)?
-- Shared library: may only the module that made an asset change it (Forge uses Paint's picture read-only and opens it in Paint to edit), or can any module change it?
 
 
 - LICENCE.md (Fractal): kept short on purpose. Fill in the copyright holder (a person or a registered company, not "Kiln") and a contact. Copyright of code written by others (the architecture rework) stays with its authors unless they assign it in writing: decide this between you. How players see the licence (Help > About, the website's download page). Not legal advice: have it checked before Kiln leaves closed beta.

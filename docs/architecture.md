@@ -135,6 +135,7 @@ Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with s
 - Every tab implements `Tab` (`src/modules/mod.rs`): `id` and `ui` are required (its name is in `app/shell/tab_table.rs`); the rest have defaults (save and load, undo, opening files, commands, examples).
 - `src/app/suite.rs` lists the modules on the home wall and which tabs each one opens.
 - Tabs get a `TabCtx` (`cx.shared` is the shared library); how they talk to each other: Rule above. A document file: `project::pack` (formats in docs/file-formats.md).
+- What a project holds (owner, 2026-12-25): its files, its team and its exports. Modules keep their own settings.
 - Some state is global: `start_clean` (`src/app/shell/projects_ui.rs`) clears it for a new project. Anything global must be cleared there, or it leaks into the next project.
 - Undo: a tab records each change as a step (`ui::history::Step`) in its own `Steps` stack, with the ready-made `Snapshot` step for small documents, and answers `undo_step`. Older tabs still use the shell's snapshots (`shell_undo`) or `History`; they move at their rework (docs/refactor.md, "One undo").
 - Game add-ons: a module names the Godot add-ons its exports rely on in the catalogue (`suite::Module::kit`); after an export the shell asks once per game to switch on any that are off (`project::godot::enable_plugin`, shared by both editions).
