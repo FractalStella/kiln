@@ -11,6 +11,19 @@ impl Doc {
         }
         self.push_at.set(None);
     }
+    /// The mark saved with this canvas's layers for `t`, its shared texture; None once another module changed that. Kept
+    /// until the texture changes, as reading a big picture at every save takes time.
+    pub(super) fn picture_mark(&self, t: &crate::modules::SharedTex) -> Option<u64> {
+        if t.rev != self.rev.get() {
+            return None;
+        }
+        let mark = match self.mark.get() {
+            Some((rev, mark)) if rev == t.rev => mark,
+            _ => layers::picture_mark(&t.rgba),
+        };
+        self.mark.set(Some((t.rev, mark)));
+        Some(mark)
+    }
     /// Brings the all-layers picture up to date where the live layer changed, so the canvas and publishing read it
     /// instead of composing every layer of a big canvas again (QA-0122). False when one plain layer is the picture.
     pub(super) fn refresh_view(&mut self) -> bool {

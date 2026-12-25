@@ -309,7 +309,7 @@ impl Paint {
                             if let Some(l) = layered.as_ref().filter(|_| (w, h) == (img.w, img.h))
                                 && let Ok(Some(made)) = l.0.save(&l.1)
                             {
-                                self.canvases.kept.insert(id, made);
+                                self.keep_layers(cx, id, made);
                             }
                             self.park(doc);
                         }

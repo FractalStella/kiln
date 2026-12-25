@@ -28,7 +28,7 @@ pub use kind::{Edit, LayerKind};
 pub use locked::{Locked, swap as swap_colour};
 pub use mask::{mask_value, values_to_mask};
 pub use rulers::RulerLayer;
-pub use saving::{Kept, png_of};
+pub use saving::{Kept, picture_mark, png_of, put_mark};
 use settings::Meta;
 pub use text_layer::{Align, FONTS, GAP as TEXT_GAP, MAX_SIZE as TEXT_MAX, TextLayer};
 pub use text_layer::{
@@ -112,7 +112,7 @@ pub struct Layer {
     /// A deleted mask, kept so undo can bring it back.
     mask_away: Option<PixBuf>,
     /// The saved picture and mask that could not be read when the file opened: saved again as they were while the
-    /// layer or mask is still blank, so nothing is lost for good.
+    /// layer or mask is not drawn on, so nothing is lost for good.
     unread: Option<Vec<u8>>,
     mask_unread: Option<Vec<u8>>,
     /// Outline, drop shadow and glow (QA-0204), drawn under the layer from its shape; they stay editable.
@@ -228,6 +228,8 @@ pub struct Stack {
     pub blend: BlendSpace,
     /// The only colours the layers hold, when the canvas is locked to a palette (locked.rs).
     pub colours: Option<std::sync::Arc<Locked>>,
+    /// The mark (`picture_mark`) of the picture the canvas opened with, when a layer could not be read.
+    mark: Option<u64>,
 }
 
 /// The layers a merge took out (their pieces wait in `removed`), tied to the undo step it made (`pos` in
@@ -292,6 +294,7 @@ impl Default for Stack {
             solo_was: None,
             applied: None,
             colours: None,
+            mark: None,
             blend: BlendSpace::default(),
         }
     }

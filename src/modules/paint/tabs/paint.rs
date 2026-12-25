@@ -142,6 +142,8 @@ struct Doc {
     shown_on_gpu: bool,
     /// When `show` last drew this canvas (`drop_idle_gpu`).
     shown_at: Option<Instant>,
+    /// The mark of the shared texture at a revision (`Doc::picture_mark`).
+    mark: Cell<Option<(u32, u64)>>,
 }
 
 impl Paint {
@@ -785,7 +787,10 @@ impl Tab for Paint {
         let mut used = std::collections::HashSet::new();
         for (id, d) in &self.canvases.docs {
             match Self::save_stack(&self.canvases.pngs, &d.stack, held.get(id).unwrap_or(&d.buf), Some(&mut used)) {
-                Ok(Some(made)) => {
+                Ok(Some(mut made)) => {
+                    if let Some(mark) = cx.shared.texture(*id).and_then(|t| d.picture_mark(t)) {
+                        layers::put_mark(&mut made.0, mark);
+                    }
                     all.insert(*id, made);
                 }
                 Ok(None) => {

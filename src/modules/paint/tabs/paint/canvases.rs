@@ -50,6 +50,7 @@ impl Paint {
             layers_gpu: None,
             shown_on_gpu: false,
             shown_at: None,
+            mark: Cell::new(None),
         }
     }
     /// Puts the open canvas back with the others when another one opens in the same frame, so its layers and
@@ -317,8 +318,15 @@ impl Paint {
             cx.shared.set_texture_tags(id, tags);
         }
         if let Some(made) = made {
-            self.canvases.kept.insert(id, made);
+            self.keep_layers(cx, id, made);
         }
+    }
+    /// Keeps the layers of canvas `id`, whose flat picture is the shared texture as it is now.
+    pub(super) fn keep_layers(&mut self, cx: &TabCtx, id: u32, mut made: layers::Kept) {
+        if let Some(t) = cx.shared.texture(id) {
+            layers::put_mark(&mut made.0, layers::picture_mark(&t.rgba));
+        }
+        self.canvases.kept.insert(id, made);
     }
     pub(super) fn mark_changed(doc: &Doc) {
         doc.push_at.set(Some(Instant::now()));

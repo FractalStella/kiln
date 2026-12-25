@@ -11,6 +11,25 @@ pub fn png_of(b: &PixBuf) -> Result<Vec<u8>, String> {
     crate::imgfmt::png(b.w as u32, b.h as u32, &b.px, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())
 }
 
+/// Names the flat picture `px`: saved beside the layers, it tells whether another module changed the picture since when
+/// not every layer can be read to compare.
+pub fn picture_mark(px: &[u8]) -> u64 {
+    crate::auto_export::hash(px)
+}
+/// Puts the mark of the flat picture saved with these layers in their record.
+pub fn put_mark(meta: &mut serde_json::Value, mark: u64) {
+    meta["flat"] = mark_text(mark).into();
+}
+/// As text: not every JSON reader keeps all 64 bits of a number.
+fn mark_text(mark: u64) -> String {
+    format!("{mark:016x}")
+}
+/// Whether two pictures are the same but for rounding.
+fn near(a: &[u8], b: &[u8]) -> bool {
+    const ROUNDING: u8 = 2;
+    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.abs_diff(*b) <= ROUNDING)
+}
+
 impl Stack {
     /// The layers and masks whose saved picture could not be read, in words.
     pub fn unread(&self) -> Vec<String> {
@@ -48,11 +67,14 @@ impl Stack {
         if let Some(f) = self.frame_at() {
             meta["frame"] = f.into();
         }
+        if let Some(mark) = self.mark {
+            put_mark(&mut meta, mark);
+        }
         let mut masks = vec![];
         for k in 0..self.list.len() {
             if let Some(b) = self.mask_px(k, live) {
                 meta["layers"][k]["mask"] = serde_json::json!(self.list.len() + masks.len());
-                let kept = self.list[k].mask_unread.as_ref().filter(|_| b.px.iter().all(|v| *v == 255));
+                let kept = self.list[k].mask_unread.as_ref().filter(|_| !b.drawn_on() && b.px.iter().all(|v| *v == 255));
                 masks.push(match kept {
                     Some(bytes) => bytes.clone(),
                     None => png(b).map_err(|e| format!("the mask of {}: {e}", self.list[k].name))?,
@@ -63,7 +85,7 @@ impl Stack {
             .map(|k| {
                 let b = self.pixels(k, live);
                 // What could not be read goes back as it was, unless the layer was drawn on since.
-                match self.list[k].unread.as_ref().filter(|_| b.px.iter().all(|v| *v == 0)) {
+                match self.list[k].unread.as_ref().filter(|_| !b.drawn_on() && b.px.iter().all(|v| *v == 0)) {
                     Some(bytes) => Ok(bytes.clone()),
                     None => png(b).map_err(|e| format!("{}: {e}", self.list[k].name)),
                 }
@@ -74,7 +96,7 @@ impl Stack {
     }
     /// The saved layers and the current one's pixels. A picture that is missing, damaged or of another size loses only
     /// its own layer's or mask's pixels: that one comes back blank with the saved data beside it (`unread`). None when
-    /// no picture fits the canvas, or the layers no longer make `flat`.
+    /// no picture fits the canvas, or `flat` is no longer the picture the layers were saved with.
     pub fn load(meta: &serde_json::Value, pictures: &[Vec<u8>], flat: &[u8], w: i32, h: i32) -> Option<(Stack, PixBuf)> {
         let list = meta["layers"].as_array()?;
         if list.is_empty() {
@@ -135,13 +157,51 @@ impl Stack {
         let mut live = stack.list[active].buf.take()?;
         stack.active = active;
         stack.lend_colours(&mut live);
-        // Without all its pixels the stack cannot make the saved picture, so there is nothing to compare.
-        if !stack.unread().is_empty() {
-            return Some((stack, live));
-        }
-        let made = stack.flat(&live);
         // Layers are kept beside the shared texture: if another module changed the texture, the saved layers no longer match and are dropped (the flat picture wins).
-        let close = made.len() == flat.len() && made.iter().zip(flat).all(|(a, b)| a.abs_diff(*b) <= 2);
-        close.then_some((stack, live))
+        let made = stack.flat(&live);
+        let mut fits = near(&made, flat);
+        if !stack.unread().is_empty() {
+            // Without all its pixels the stack cannot make the picture it was saved with, but the mark knows that one.
+            let mark = picture_mark(flat);
+            fits = fits
+                || match meta["flat"].as_str() {
+                    Some(saved) => saved == mark_text(mark),
+                    None => stack.fits_where_read(&live, &made, flat),
+                };
+            stack.mark = Some(mark);
+        }
+        fits.then_some((stack, live))
+    }
+    /// For files saved before the mark: whether `flat` is the picture these layers make (`made`) wherever the unread ones
+    /// cannot show, which is where filling them in black and in white changes nothing.
+    fn fits_where_read(&self, live: &PixBuf, made: &[u8], flat: &[u8]) -> bool {
+        let filled = |v: u8| {
+            let (mut stack, mut live) = self.copy(live);
+            let full = |b: &PixBuf| PixBuf::new(b.w, b.h, [v, v, v, 255].repeat(b.px.len() / 4));
+            for (k, l) in self.list.iter().enumerate() {
+                if l.unread.is_some() {
+                    let b = full(&live);
+                    if k == stack.active {
+                        live = b;
+                    } else {
+                        stack.list[k].buf = Some(b);
+                    }
+                }
+                if l.mask_unread.is_some() {
+                    stack.list[k].mask = Some(full(&live));
+                }
+            }
+            stack.flat(&live)
+        };
+        let (black, white) = (filled(0), filled(255));
+        made.len() == flat.len()
+            && (0..made.len()).step_by(4).map(|i| i..i + 4).all(|px| {
+                let shows = made[px.clone()] != black[px.clone()] || made[px.clone()] != white[px.clone()];
+                shows || near(&made[px.clone()], &flat[px])
+            })
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../../tests/unit/modules/paint/tabs/paint/layers/saving/tests.rs"]
+mod tests;

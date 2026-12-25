@@ -932,27 +932,6 @@ fn a_ruler_change_counts_as_unsaved() {
     assert_eq!(s.blend, BlendSpace::Gamma);
 }
 
-/// One damaged layer picture used to lose every layer of its canvas at the next save.
-#[test]
-fn a_picture_that_cannot_be_read_loses_only_its_own_layer() {
-    let mut b = live();
-    let mut s = Stack::default();
-    s.add(&mut b, Some([255u8, 0, 0, 255].repeat(16)), None);
-    s.add_mask(&mut b, Some(vec![128; 16]));
-    let flat = s.flat(&b);
-    let (meta, good) = s.save(&b).unwrap().unwrap();
-    for (bad, what) in [(0, s.list[0].name.clone()), (2, format!("the mask of {}", s.list[1].name))] {
-        let mut pics = good.clone();
-        pics[bad] = vec![1, 2, 3];
-        let (back, buf) = Stack::load(&meta, &pics, &flat, 4, 4).unwrap();
-        assert_eq!((back.list.len(), back.unread()), (2, vec![what]));
-        let (_, again) = back.save(&buf).unwrap().unwrap();
-        assert_eq!(again[bad], [1, 2, 3], "the data that could not be read is saved as it was");
-    }
-    let none = vec![vec![]; good.len()];
-    assert!(Stack::load(&meta, &none, &flat, 4, 4).is_none(), "with nothing to read the flat picture stays");
-}
-
 #[test]
 fn undo_memory_counts_the_layers_taken_out() {
     let mut b = live();

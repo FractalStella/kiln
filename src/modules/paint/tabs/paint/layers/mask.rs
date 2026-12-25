@@ -108,6 +108,7 @@ impl Stack {
         l.mask_on = true;
         l.mask = Some(PixBuf::new(live.w, live.h, values_to_mask(&values)));
         l.mask_away = None;
+        l.mask_unread = None;
         self.edit_mask(live, true);
     }
     /// Takes the current layer's mask away (undo brings it back).

@@ -260,7 +260,9 @@ impl Paint {
             let to = ((a.y + y) * b.w + a.x) as usize * 4;
             px[to..to + row].copy_from_slice(&live.before.d[y as usize * row..(y as usize + 1) * row]);
         }
-        Some(PixBuf::new(b.w, b.h, px))
+        let mut out = PixBuf::new(b.w, b.h, px);
+        out.drawn = b.drawn_on();
+        Some(out)
     }
 
     /// Canvas `doc`'s picture without an open adjustment's preview.
