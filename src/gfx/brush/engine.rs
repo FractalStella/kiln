@@ -431,8 +431,8 @@ impl Planner {
 
     /// Lays the stamp of a tap: call it when the pen lifts. A pen that stayed within a hand's shake (`TAP_REACH`) of its
     /// first point has no direction and no ends to taper, so a tip that follows the line had laid nothing and a tapered
-    /// brush only specks: it leaves one whole stamp. A bristle brush lays
-    /// as many as a line does. Does nothing for a longer stroke, or where the first stamp was whole already.
+    /// brush only specks: it leaves one whole stamp. A bristle brush
+    /// lays as many as a line does. Does nothing for a longer stroke, or where the first stamp was whole already.
     pub fn tap(&mut self, b: &Brush, look: &Look, under: &Under, out: &mut Vec<Dab>) {
         let waiting = self.waiting(b);
         let Some(pt) = self.start.filter(|_| self.far < TAP_REACH && !self.tapped) else { return };
