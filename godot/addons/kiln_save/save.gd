@@ -19,6 +19,8 @@ const FORMAT := 1
 const HEADER := "KSAVE2 "
 const AUTOSAVE_SLOT := 0
 const SETTINGS_FILE := "user://kiln_settings.json"
+# What a save is searched for before it is read: texts (skipped), notes, objects with their class, and files outside the game.
+const SAVE_PARTS := r'(?s)"[^"\\]*(?:\\.[^"\\]*)*+"|;|Object[\x00-\x20]*+\([\x00-\x20]*+(\w*)|Resource[\x00-\x20]*+\([\x00-\x20]*+(?!"(?:res|uid)://(?![^"]*\.\.))'
 
 var dir := "user://kiln_saves"
 ## Set to turn on encrypted save files (leave empty for readable text).
@@ -302,8 +304,7 @@ func save_game(slot: int, meta: Dictionary = {}, thumbnail: Image = null) -> boo
 func autosave(meta: Dictionary = {}) -> bool:
 	if not bool(settings.get("autosave", true)):
 		return false
-	meta["auto"] = true
-	return save_game(AUTOSAVE_SLOT, meta)
+	return save_game(AUTOSAVE_SLOT, meta.merged({"auto": true}, true))
 
 
 func _grab_thumbnail() -> Image:
@@ -350,6 +351,9 @@ func read_slot(slot: int) -> Dictionary:
 		if text.sha256_text() != sum:
 			corrupt.emit(slot)
 			return {}
+	if not _is_only_data(text):
+		corrupt.emit(slot)
+		return {}
 	var payload = str_to_var(text)
 	if not (payload is Dictionary) or not payload.has("data"):
 		return {}
@@ -362,6 +366,22 @@ func read_slot(slot: int) -> Dictionary:
 		payload["game_version"] = from + 1
 		guard += 1
 	return payload
+
+
+## Players share save files, and Godot's reader makes any object a text asks for, a script with its own code included.
+## Objects and files of the game itself are fine; code written in the save, and files outside the game, are not.
+func _is_only_data(text: String) -> bool:
+	var parts := RegEx.create_from_string(SAVE_PARTS)
+	for found in parts.search_all(text):
+		var part := found.get_string()
+		if part.begins_with("\""):
+			continue
+		# A note hides text from this check; saves never have one.
+		if part == ";" or part.contains("Resource"):
+			return false
+		if ClassDB.is_parent_class(found.get_string(1), "Script"):
+			return false
+	return true
 
 
 ## Loads slot [param slot] into the game state: emits [signal loading] first and [signal loaded] when it is done. Returns false if it is missing or damaged.

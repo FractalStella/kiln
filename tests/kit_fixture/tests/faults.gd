@@ -29,6 +29,7 @@ func run(runner: Node) -> void:
 	S.reset_data()
 	await _events()
 	await _loading_a_slot()
+	_shared_saves()
 	await _narration()
 	await _dialogue()
 	await _systems()
@@ -190,6 +191,29 @@ func _esc() -> void:
 	await frames(2)
 
 
+func _shared_saves() -> void:
+	const NOTE := {"chapter": "One"}
+	ok("autosave takes a note that can't change", S.autosave(NOTE) and S.read_slot(0)["meta"] == {"chapter": "One", "auto": true})
+	S.delete_slot(0)
+	S.reset_data()
+	S.set_var("kept", {3: Vector2(1, 2), "said": "Object(GDScript; \"Resource(\" \\", "icon": load("res://kiln/cast.tres"), "own": Gradient.new()})
+	ok("a game keeps numbers, texts, its files and its objects", S.save_game(5) and S.read_slot(5)["data"]["vars"]["kept"][3] == Vector2(1, 2) and S.read_slot(5)["data"]["vars"]["kept"]["own"] is Gradient and S.read_slot(5)["data"]["vars"]["kept"]["icon"] == load("res://kiln/cast.tres"))
+	var evil: Array[String] = [
+		'Object(GDScript,"script/source":"extends Node")',
+		'Object ( GDScript,"script/source":"extends Node")',
+		'Resource("user://evil.tres")',
+		'Resource("res://../evil.tres")',
+		'[; "\nObject(GDScript,"script/source":"extends Node")\n; "\n]',
+	]
+	for text in evil:
+		var f := FileAccess.open(S.slot_file(5), FileAccess.WRITE)
+		f.store_string('{"data": {}, "game_version": 1, "meta": %s}' % text)
+		f.close()
+		ok("a save that brings its own code is not read: " + text.left(24), S.read_slot(5).is_empty())
+	S.delete_slot(5)
+	S.reset_data()
+
+
 func _narration_screens() -> void:
 	var under := Button.new()
 	add_child(under)
@@ -213,6 +237,7 @@ func _narration_screens() -> void:
 	var slots: KilnWindow = U.open_slots("load", 3)
 	await frames(1)
 	ok("the autosave can be loaded from the slots", slots.find_child("Slot0", true, false) != null)
+	S.delete_slot(0)
 	slots.free()
 	var gallery := KilnGalleryView.new()
 	add_child(gallery)

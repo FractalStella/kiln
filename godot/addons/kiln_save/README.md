@@ -54,3 +54,6 @@ KilnSave.register_migration(1, func(old: Dictionary) -> Dictionary:
 	old["data"]["vars"]["gold"] = old["data"]["vars"].get("coins", 0)
 	return old)
 ```
+
+## Saves from other players
+Players share save files. A save can hold values, files of the game and the game's own objects; one that carries a script of its own or points outside the game is not read (`corrupt` is emitted).
