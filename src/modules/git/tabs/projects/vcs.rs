@@ -496,7 +496,7 @@ pub fn spare_ignored(p: &Path, range: &str, what: &str) -> Result<()> {
 /// Both are lists from git, split by NUL.
 fn replaced<'a>(incoming: &str, there: &'a str) -> Vec<&'a str> {
     fn folders(path: &str) -> impl Iterator<Item = &str> {
-        path.match_indices('/').map(|(at, _)| &path[..at])
+        path.match_indices('/').map(move |(at, _)| &path[..at])
     }
     let files: std::collections::HashSet<&str> = incoming.split('\0').filter(|f| !f.is_empty()).collect();
     let parents: std::collections::HashSet<&str> = files.iter().flat_map(|f| folders(f)).collect();
