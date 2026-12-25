@@ -6,3 +6,37 @@ Import("env_modules")
 
 env_kiln = env_modules.Clone()
 env_kiln.add_source_files(env.modules_sources, "*.cpp")
+
+# Ink stories: inkcpp (tools/fetch_inkcpp.sh puts it in ink/inkcpp) and the code around it that knows no Godot.
+env_ink = env_modules.Clone()
+env_ink.disable_warnings()
+INKCPP = "ink/inkcpp/"
+env_ink.Prepend(
+    CPPPATH=[
+        INKCPP + d
+        for d in [
+            "inkcpp/include",
+            "shared/public",
+            "shared/private",
+            "inkcpp_compiler/include",
+            "inkcpp_compiler",
+            "inkcpp",
+        ]
+    ]
+)
+# inkcpp reports errors by throwing, and Godot builds without exceptions. They never leave this folder: ink_player.cpp
+# and ink_compile.cpp catch them. In a web game an unwinder would make every page bigger, so inkcpp aborts there.
+if env["platform"] == "web":
+    env_ink.Append(CPPDEFINES=["INKCPP_NO_EXCEPTIONS"])
+elif env.msvc:
+    env_ink.Append(CXXFLAGS=["/EHsc"])
+else:
+    env_ink.Append(CXXFLAGS=["-fexceptions"])
+# Its story_ptr.h uses dynamic_cast.
+if not env.msvc:
+    env_ink.Append(CXXFLAGS=["-frtti"])
+sources = [INKCPP + "inkcpp/*.cpp", INKCPP + "inkcpp/collections/*.cpp", "ink/ink_player.cpp"]
+if env.editor_build:
+    sources += [INKCPP + "inkcpp_compiler/*.cpp", "ink/ink_compile.cpp"]
+for source in sources:
+    env_ink.add_source_files(env.modules_sources, source)

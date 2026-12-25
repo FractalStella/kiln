@@ -57,6 +57,12 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | zip | 9.1 | MIT | zip archives | zip files (project files, add-ons, downloads) |
 
 
+### C++ library in Kiln's engine (godot/patches/module)
+
+| Library | Version | Licence | What it is | What Kiln uses it for |
+|---|---|---|---|---|
+| inkcpp | 0.1.12 (the inkcpp-py source package from PyPI, SHA256 checked by tools/fetch_inkcpp.sh when the engine is built) | MIT | plays Ink stories | `KilnInk`, dialogue in games (approved 2026-12-25). Carries JSON for Modern C++ (MIT), used by the editor build only |
+
 ### Patched eframe (vendor/eframe)
 
 eframe 0.37.0 (MIT/Apache-2.0, unchanged licence) is vendored, used through `[patch.crates-io]` in Cargo.toml. Approved by the owner (Fractal, 2026-12-13: "cant we fork the library and fix that"; vendored instead of a GitHub fork so the build needs no extra repository).
@@ -79,6 +85,7 @@ eframe 0.37.0 (MIT/Apache-2.0, unchanged licence) is vendored, used through `[pa
 
 | Crate | Version | Licence | What it is | What Kiln uses it for |
 |---|---|---|---|---|
+| bladeink-compiler | 2.1.0 | Apache-2.0 | Ink compiler | compiles the test stories of tools/ink_check.sh, in a small program of its own (approved 2026-12-25) |
 | egui_kittest | 0.37 | MIT/Apache-2.0 | egui test harness | runs the UI without a window, so tests can click and take screenshots |
 | naga | 30 | MIT/Apache-2.0 | shader translator | checks that Kiln's WGSL shaders are valid |
 

@@ -197,7 +197,10 @@ impl Engine {
         }
         ui.separator();
         if menu::check(ui, &mut game.maximized, "Maximise")
-            .on_hover_text("Hide the panels and give the game the room. Shift+Space leaves it while the game does not have the keyboard")
+            .on_hover_text(keymap::KEYS.tip(
+                "Hide the panels and give the game the room. While the game does not have the keyboard, Focus mode leaves it",
+                "focus_mode",
+            ))
             .changed()
         {
             // The keyboard goes back to the game, so the menu may not keep it.

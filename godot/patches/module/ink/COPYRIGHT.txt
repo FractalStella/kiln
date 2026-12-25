@@ -1,0 +1,11 @@
+
+Files: modules/kiln/ink/inkcpp/*
+Comment: inkcpp
+Copyright: 2024, Julian Benda
+ 2020, Brook Jensen
+License: Expat
+
+Files: modules/kiln/ink/inkcpp/inkcpp_compiler/json.hpp
+Comment: JSON for Modern C++
+Copyright: 2013-2022, Niels Lohmann
+License: Expat

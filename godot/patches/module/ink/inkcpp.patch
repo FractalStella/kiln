@@ -1,0 +1,18 @@
+--- a/inkcpp_compiler/binary_emitter.cpp
++++ b/inkcpp_compiler/binary_emitter.cpp
+@@ -498,6 +498,15 @@
+ 	// Search indexed children (which duplicates named childen...)
+ 	// TODO: Merge duplicate child arrays, very error-prone.
+ 	for (auto child : context->indexed_children) {
++		// Kiln: a child that has a name is done above, under its whole path. Here it lost the name of its parent, so
++		// "gate.ask" was stored as "ask", the same as a knot or another knot's stitch of that name.
++		bool named = false;
++		for (const auto& other : context->named_children) {
++			named = named || other.second == child.second;
++		}
++		if (named) {
++			continue;
++		}
+ 		build_container_hash_map(hash_map, data, name, child.second);
+ 	}
+ }

@@ -22,6 +22,12 @@ The node, file and tool icons in Forge come from the Godot editor icon set, Crea
 # Godot Engine 4.8 | MIT License
 Copyright (c) 2014-present Godot Engine contributors. Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. Runs inside Kiln's Forge (https://godotengine.org). Its own bundled third-party notices ship with the engine (Godot: Help > Copyright / COPYRIGHT.txt).
 
+# inkcpp | MIT License
+Copyright (c) 2024 Julian Benda, (c) 2020 Brook Jensen (https://github.com/JBenda/inkcpp). Plays Ink stories in Kiln's engine and in the games made with it.
+
+# JSON for Modern C++ | MIT License
+Copyright (c) 2013-2022 Niels Lohmann (https://json.nlohmann.me). Part of inkcpp, in Kiln's engine.
+
 # spectral.js | MIT License
 By Ronald van Wijnen. Copyright (c) 2025 Ronald van Wijnen (https://github.com/rvanwijnen/spectral.js). Its Kubelka-Munk colour mixing and base spectra are ported to Rust in src/gfx/pigment (Paint's Pigment colour mixing).
 
