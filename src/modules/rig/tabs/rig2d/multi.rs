@@ -119,7 +119,7 @@ impl Rig2d {
     pub(super) fn ungroup_meshes(&mut self, id: Id) {
         self.ungroup(id);
         if self.doc.as_ref().is_some_and(|d| !d.is_live(id)) {
-            self.status = "Deform group dissolved (layers keep their weights)".into();
+            self.status += " · the layers keep their weights";
         }
     }
 

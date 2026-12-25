@@ -282,7 +282,7 @@ impl Rig2d {
                         }
                     });
                 });
-                let keyed = self.cur_anim().is_some_and(|a| a.params.get(&param_name(id, 0)).is_some_and(|k| !k.is_empty()));
+                let keyed = self.param_key_here(&param_name(id, 0));
                 if d.two_d {
                     ui.horizontal(|ui| {
                         let (nv, rel) = xy_pad(ui, &d, v, 96.0);
@@ -314,8 +314,11 @@ impl Rig2d {
                                 self.set_drive_value(id, d.def);
                                 self.commit();
                             }
-                            if keyed {
-                                theme::icon_mark(ui, "key", theme::TEXT).on_hover_text("Has keys in this clip");
+                            if self.mode == Mode::Animate
+                                && crate::ui::timeline::key_button(ui, keyed, "Record a key for this control at the playhead").clicked()
+                            {
+                                self.set_drive_value(id, v);
+                                self.commit();
                             }
                         });
                     });
@@ -333,8 +336,11 @@ impl Rig2d {
                             self.set_drive_value(id, d.def);
                             self.commit();
                         }
-                        if keyed {
-                            theme::icon_mark(ui, "key", theme::TEXT).on_hover_text("Has keys in this clip");
+                        if self.mode == Mode::Animate
+                            && crate::ui::timeline::key_button(ui, keyed, "Record a key for this control at the playhead").clicked()
+                        {
+                            self.set_drive_value(id, v);
+                            self.commit();
                         }
                     });
                 }

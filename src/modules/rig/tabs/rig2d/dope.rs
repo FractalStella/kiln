@@ -128,6 +128,9 @@ impl Rig2d {
         for act in out.acts {
             self.timeline_act(act, &lanes.leads);
         }
+        if let Some(Lead::Target(Target::Node(i))) = out.eye.map(|row| lanes.leads[row]) {
+            self.set_visible(i, !self.own_visible(i));
+        }
         crate::ui::menu::right_click(&out.resp, |ui| self.keys_menu(ui));
         if setup.locked.is_some() {
             return;
@@ -144,12 +147,18 @@ impl Rig2d {
     fn lanes(&self, a: &Anim) -> Lanes {
         let mut l = Lanes::default();
         let picked: HashSet<KSel> = self.x.ksel.iter().copied().collect();
+        // Several keys at one time look as they all do, or as a plain key when they differ.
+        let shape_of = |keys: &[KSel]| {
+            let mut shapes = keys.iter().filter_map(|k| ease_at(a, k)).map(shape);
+            shapes.next().filter(|first| shapes.all(|s| s == *first)).unwrap_or(Shape::Diamond)
+        };
         let groups = |l: &mut Lanes, row: usize, groups: Vec<(i64, Vec<KSel>)>, whole: bool| {
             for (t, keys) in groups {
                 let n = keys.iter().filter(|k| picked.contains(k)).count();
                 let all = (whole && self.x.frames.contains(&t)) || (!keys.is_empty() && n == keys.len());
                 let on = if n > 0 && !all { On::Some } else { all_or_none(all) };
-                l.key(row, t, Pick::Group { t, keys, whole }, Shape::Diamond, on);
+                let shape = shape_of(&keys);
+                l.key(row, t, Pick::Group { t, keys, whole }, shape, on);
             }
         };
         let row = l.row(Row { name: "All keys".into(), ..Default::default() }, Lead::None);
@@ -157,13 +166,18 @@ impl Rig2d {
         if let Some(doc) = self.doc.as_ref().filter(|_| self.x.tl_all) {
             let (nodes, bones) = self.sel_items();
             let chosen: HashSet<Target> = nodes.into_iter().map(Target::Node).chain(bones.into_iter().map(Target::Bone)).collect();
-            let shown = all_targets(a).into_iter().chain(chosen.iter().copied()).collect();
+            // Every bone, keys or not: no row comes or goes with what is picked.
+            let shown = all_targets(a).into_iter().chain(doc.bones.iter().map(|b| Target::Bone(b.id))).collect();
             for (tg, indent) in outline(doc, &shown) {
                 let keyed = track_of(a, tg).is_some_and(|tr| Chan::ALL.iter().any(|c| !tr.chan(*c).is_empty()) || !tr.ffd.is_empty());
                 let open = self.x.tl_open.contains(&tg);
                 let (name, selected) = (self.target_name(tg), chosen.contains(&tg));
-                let row =
-                    l.row(Row { name, indent, open: keyed.then_some(open), selected, mark: true, ..Default::default() }, Lead::Target(tg));
+                let eye = match tg {
+                    // Of a swap set one layer shows at a time, picked in the Layers list.
+                    Target::Node(i) if !doc.nodes[i].parent.is_some_and(|p| doc.is_switch(p)) => Some(self.own_visible(i)),
+                    _ => None,
+                };
+                let row = l.row(Row { name, indent, selected, open: keyed.then_some(open), mark: true, eye }, Lead::Target(tg));
                 groups(&mut l, row, key_groups(select_all(a, &[tg]), &[]), false);
                 if let Some(tr) = track_of(a, tg).filter(|_| open) {
                     for c in Chan::ALL.into_iter().filter(|c| !tr.chan(*c).is_empty()) {

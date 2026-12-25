@@ -191,7 +191,7 @@ impl Rig2d {
                 let m = hs + (ts - hs) * 0.18;
                 let sel = bsel.contains(&b.id);
                 let rel = related.contains(&b.id);
-                // Light, so orange is left for the picked bone. The joint has the colour that marks the bone's layers in the list.
+                // Light, so orange is left for the picked bone.
                 let ink = if sel { theme::ACCENT } else { theme::TEXT };
                 let quiet = !rig_tool && !sel && !rel && hb != Some(b.id);
                 let strength = if sel || rel || hb == Some(b.id) {
@@ -211,11 +211,10 @@ impl Rig2d {
                 let fill = ink.gamma_multiply(if sel { 0.7 } else { 0.3 * strength });
                 painter.add(egui::Shape::convex_polygon(points, fill, Stroke::new(width, ink.gamma_multiply(strength))));
                 let ring = Stroke::new(1.5, ink.gamma_multiply(strength));
-                let joint = images::bone_color(b.id).gamma_multiply(strength);
                 if sel {
                     painter.circle(ts, 4.0, theme::BACKGROUND, ring);
                 }
-                painter.circle(hs, if sel { 5.0 } else { 3.5 }, joint, ring);
+                painter.circle(hs, if sel { 5.0 } else { 3.5 }, theme::BACKGROUND.gamma_multiply(strength), ring);
             }
         }
         if let (Sel::Node(id), true) = (self.sel, self.sel_count() < 2) {

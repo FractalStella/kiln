@@ -46,6 +46,17 @@ pub fn track_mut(a: &mut Anim, t: Target) -> Option<&mut Track> {
         Target::Bone(b) => a.bones.get_mut(&b),
     }
 }
+/// How the value moves on from this key.
+pub fn ease_at(a: &Anim, s: &KSel) -> Option<Ease> {
+    fn find<K>(keys: &[K], at: i64, time: impl Fn(&K) -> f32) -> Option<&K> {
+        keys.get(keys.partition_point(|k| tq(time(k)) < at)).filter(|k| tq(time(k)) == at)
+    }
+    let track = track_of(a, s.target)?;
+    match s.ch {
+        Some(c) => find(track.chan(c), s.t, |k| k.t).map(|k| k.e),
+        None => find(&track.ffd, s.t, |k| k.t).map(|k| k.e),
+    }
+}
 fn track_entry(a: &mut Anim, t: Target) -> &mut Track {
     match t {
         Target::Node(i) => a.nodes.entry(i).or_default(),

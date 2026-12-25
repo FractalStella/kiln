@@ -305,8 +305,9 @@ impl Rig2d {
                 let r = ui.add(crate::theme::drag_value(&mut z).speed(0.01).range(0.05..=20.0).max_decimals(3).prefix("x "));
                 ch = r.changed();
                 done = r.drag_stopped() || r.lost_focus();
+                let keyed = [Chan::X, Chan::Y, Chan::Rot, Chan::Sx, Chan::Sy].iter().all(|c| self.chan_key_here(t, *c));
                 if self.mode == Mode::Animate
-                    && crate::theme::small(ui, "Key").on_hover_text("Record position, rotation and zoom at the playhead").clicked()
+                    && crate::ui::timeline::key_button(ui, keyed, "Record position, rotation and zoom at the playhead").clicked()
                 {
                     ch = true;
                     done = true;

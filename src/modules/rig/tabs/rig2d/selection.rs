@@ -662,7 +662,7 @@ impl Rig2d {
                 egui::Align2::LEFT_TOP,
                 if b.inside { "fully inside" } else { "touching (Alt: inside)" },
                 egui::FontId::proportional(crate::theme::text::SMALL),
-                theme::ACCENT,
+                theme::TEXT,
             );
         }
     }

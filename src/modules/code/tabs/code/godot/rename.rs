@@ -143,7 +143,11 @@ impl Code {
         self.tell_forge(ToForge::Renamed(Renamed { old: old.into(), new: new.into(), script, exported_by }));
         let scenes = values.max(connections);
         let also = if scenes > 0 { format!(", and in {scenes} scene(s)") } else { String::new() };
-        let but = if left.is_empty() { String::new() } else { format!(", but not in {}", left.join(", ")) };
+        let but = match left.as_slice() {
+            [] => String::new(),
+            [file] => format!(", but not in {file}"),
+            files => format!(", but not in {} files (see Output)", files.len()),
+        };
         self.say(format!("Renamed {old} to {new}{also}{but}"));
     }
 

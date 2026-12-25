@@ -185,22 +185,7 @@ impl Rig2d {
                 let sz = th.map_or(vec2(56.0, 40.0), |t| t.1) + vec2(8.0, 18.0);
                 let (rect, r) = crate::theme::kit::hand_drawn(ui, vec2(sz.x.max(60.0), sz.y), egui::Sense::click(), "Swap set");
                 let p = ui.painter();
-                p.rect_filled(rect, 0.0, if i == cur { theme::CONTROL } else { theme::BAR });
-                p.rect_stroke(
-                    rect,
-                    0.0,
-                    Stroke::new(
-                        if i == cur { 2.0 } else { 1.0 },
-                        if i == cur {
-                            theme::ACCENT
-                        } else if r.hovered() {
-                            theme::TEXT_MUTED
-                        } else {
-                            theme::SEPARATOR
-                        },
-                    ),
-                    egui::StrokeKind::Inside,
-                );
+                theme::look::tile(p, rect, theme::look::State::of(&r, i == cur), theme::BAR);
                 if let Some((tid, s)) = th {
                     p.image(
                         tid,

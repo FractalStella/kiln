@@ -621,7 +621,7 @@ impl Rig2d {
     }
     fn timeline_options(&mut self, ui: &mut egui::Ui) {
         crate::ui::menu::check(ui, &mut self.x.tl_all, "Every bone and layer")
-            .on_hover_text("A row for every animated bone and layer. Off: only the values of the selected one");
+            .on_hover_text("A row for every bone and every animated layer. Off: only the values of the selected one");
         if !self.qa.simple {
             theme::kit::prop_row(ui, "Play speed", "How fast the preview plays. Exports keep the real timing", |ui| {
                 theme::kit::ComboBox::from_id_salt("pb_speed").selected_text(format!("{}×", self.qa.speed)).show_ui(ui, |ui| {

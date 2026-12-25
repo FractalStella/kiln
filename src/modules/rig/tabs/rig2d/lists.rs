@@ -690,9 +690,9 @@ impl Rig2d {
             ui.horizontal_wrapped(|ui| {
                 let posing = self.dr.neutral.is_some();
                 if nodes.len() > 1
-                    && crate::theme::enabled_group(ui, !posing, POSING, |ui| crate::theme::btn(ui, "Group"))
-                        .inner
+                    && crate::theme::btn_if(ui, !posing, "Group")
                         .on_hover_text("Put the selected layers into a new group (Ctrl+G)")
+                        .on_disabled_hover_text(POSING)
                         .clicked()
                 {
                     self.group_selection();

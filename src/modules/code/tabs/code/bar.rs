@@ -344,11 +344,10 @@ impl Code {
                 theme::status_item(ui, "warning", ink(warnings, theme::WARNING), &count(warnings, "warning"));
             }
             if let Some(why) = &locked {
-                let words = small(format!("Read only: {why}"));
                 if written_from.is_some() {
-                    from = theme::kit::link(ui, words).clicked();
+                    from = theme::kit::link(ui, small(format!("Read only: {why}"))).clicked();
                 } else {
-                    ui.label(words);
+                    ui.label(small("Read only: not UTF-8".into())).on_hover_text(why);
                 }
             }
             if let Some(server) = &server {

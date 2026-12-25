@@ -288,10 +288,13 @@ impl Code {
         ui.horizontal(|ui| {
             if self.tests_running() {
                 ui.label(RichText::new("Running tests").color(theme::TEXT_MUTED));
-                if let Some(r) = &mut self.checks.testing
-                    && theme::sbtn(ui, "Stop").on_hover_text("End dotnet test and what it started").clicked()
-                {
-                    r.stop();
+                if let Some(r) = &mut self.checks.testing {
+                    if theme::icon_text_button(ui, "stop", "Stop tests", false, "End dotnet test and what it started").clicked() {
+                        r.stop();
+                        self.say("Tests stopped");
+                    }
+                } else if self.testing_scripts() {
+                    ui.label(RichText::new("The engine in Forge runs the test scripts").color(theme::TEXT_MUTED));
                 }
             } else if crate::theme::btn(ui, "Run tests").clicked() {
                 run = true;
