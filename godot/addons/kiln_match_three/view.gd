@@ -94,7 +94,7 @@ func _draw_board(cells: Array) -> void:
 		for state_name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			cell.add_theme_color_override(state_name, tint)
 		cell.modulate = Color(1.6, 1.6, 1.6) if i == _picked else Color.WHITE
-	_status.text = "Score %d / %d    Moves %d" % [board.score, board.target, board.moves_left] if board.target > 0 else "Score %d    Moves %d" % [board.score, board.moves_left]
+	_status.text = tr("Score %d / %d    Moves %d") % [board.score, board.target, board.moves_left] if board.target > 0 else tr("Score %d    Moves %d") % [board.score, board.moves_left]
 
 
 func _show_hint() -> void:

@@ -93,15 +93,14 @@ func _api_reparent(a):
 	var np = _node(a[1])
 	if n == null or np == null or n == scene or np == n or n.is_ancestor_of(np):
 		return _err("Cannot move it there")
+	return _reparent(n, np, int(a[2]) if a.size() > 2 else -1)
+
+func _reparent(n: Node, to: Node, at := -1, stay := false) -> Dictionary:
 	var snap := _path_snapshot()
 	var made := records_made
-	var e1 := _rm(n)
-	np.add_child(n, true)
-	_own_tree(n)
-	if a.size() > 2 and int(a[2]) >= 0:
-		np.move_child(n, min(int(a[2]), np.get_child_count() - 1))
-	_record({"k": "reparent", "node": n, "old_parent": e1["parent"], "old_idx": e1["idx"], "new_parent": np, "new_idx": n.get_index()})
+	_put_under(n, to, at, stay)
 	_paths_follow(made, snap)
+	_one_step(made, "Move " + str(n.name))
 	return _ok({"path": _path(n)})
 
 func _api_drop_into(a):
@@ -112,11 +111,7 @@ func _api_drop_into(a):
 	var target = _node(hit) if hit != "" else scene
 	if target == null or target == n.get_parent():
 		return _ok({"path": _path(n), "same": true})
-	var kept = n.global_transform if (n is Node3D or n is Node2D) else null
-	var result = _api_reparent([a[0], _path(target)])
-	if kept != null and result.get("ok", false):
-		n.global_transform = kept
-	return result
+	return _reparent(n, target, -1, true)
 
 func _api_nudge(a):
 	var n = _node(a[0])
@@ -129,7 +124,6 @@ func _api_nudge(a):
 		return _ok({"path": _path(n)})
 	p.move_child(n, to)
 	_record({"k": "reparent", "node": n, "old_parent": p, "old_idx": old, "new_parent": p, "new_idx": n.get_index()})
-	dirty = true
 	return _ok({"path": _path(n)})
 
 func _api_move(a):
@@ -187,11 +181,9 @@ func _api_group(a):
 		var n = _node(pth)
 		if n == null or n == scene or n == g or n.is_ancestor_of(g):
 			continue
-		var e1 := _rm(n)
-		g.add_child(n, true)
-		_own_tree(n)
-		_record({"k": "reparent", "node": n, "old_parent": e1["parent"], "old_idx": e1["idx"], "new_parent": g, "new_idx": n.get_index()})
+		_put_under(n, g)
 	_paths_follow(made, snap)
+	_one_step(made, "Group")
 	return _ok({"path": _path(g)})
 
 func _api_ungroup(a):
@@ -204,19 +196,12 @@ func _api_ungroup(a):
 	var idx := g.get_index()
 	var kids := g.get_children()
 	for k in kids:
-		var kept = k.global_transform if ((k is Node2D and g is Node2D and par is Node2D) or (k is Node3D and g is Node3D and par is Node3D)) else null
-		var e1 := _rm(k)
-		par.add_child(k, true)
-		_own_tree(k)
-		par.move_child(k, min(idx, par.get_child_count() - 1))
+		var same_kind: bool = (g is Node2D and par is Node2D) or (g is Node3D and par is Node3D)
+		_put_under(k, par, idx, same_kind)
 		idx += 1
-		_record({"k": "reparent", "node": k, "old_parent": e1["parent"], "old_idx": e1["idx"], "new_parent": par, "new_idx": k.get_index()})
-		if kept != null and k.global_transform != kept:
-			var before = k.transform
-			k.global_transform = kept
-			_record_prop(k, "transform", before, k.transform, true)
 	_record(_rm(g))
 	_paths_follow(made, snap)
+	_one_step(made, "Ungroup")
 	return _ok()
 
 func _api_groups(a):
@@ -331,7 +316,6 @@ func _api_scene_group_change(a):
 		if to != "" and not n.is_in_group(to):
 			n.add_to_group(to, true)
 			_record_call("groups", n, "remove_from_group", [to], "add_to_group", [to, true])
-	dirty = true
 	return _ok({"scene_groups": _scene_members()})
 
 func _api_add_image(a):

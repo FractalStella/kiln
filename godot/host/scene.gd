@@ -43,6 +43,8 @@ func _take_stash(path: String) -> bool:
 	scene_packed = kept["packed"]
 	undo_stack.assign(kept["undo"])
 	redo_stack.assign(kept["redo"])
+	# Only a scene with nothing to save is kept.
+	dirty = false
 	scene_stash.erase(path)
 	stash_order.erase(path)
 	return true
@@ -187,19 +189,10 @@ func _api_set_scene_path(a):
 		scene_path = str(a[1])
 	return _ok()
 
-# The animated sprite that plays in the view, and the frame the scene keeps for it.
-var playing_sprite := {}
-
-func _sprite_rest():
-	if not playing_sprite.is_empty() and is_instance_valid(playing_sprite["node"]):
-		playing_sprite["node"].stop()
-		playing_sprite["node"].set_frame_and_progress(playing_sprite["frame"], playing_sprite["progress"])
-	playing_sprite = {}
-
 func _api_save(a):
 	if scene == null:
 		return _err("No scene open")
-	_sprite_rest()
+	_settle()
 	var path := scene_path
 	if a != null and a.size() > 0:
 		path = a[0]
@@ -421,7 +414,6 @@ func _api_save_branch(a):
 			var added := _added(inst)
 			var refs := {"k": "call", "obj": self, "old_method": "_move_refs", "old_args": [inst, n], "new_method": "_move_refs", "new_args": [n, inst]}
 			_record({"k": "multi", "entries": [refs, gone, added]})
-			dirty = true
 			return _ok({"path": _path(inst)})
 	return _ok()
 

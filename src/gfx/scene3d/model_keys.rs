@@ -9,6 +9,29 @@ pub(super) enum Elem {
     Edge(emesh::Edge),
     Face(usize),
 }
+impl Elem {
+    pub(super) fn is_in(&self, sel: &Sel) -> bool {
+        match self {
+            Elem::Vert(v) => sel.verts.contains(v),
+            Elem::Edge(e) => sel.edges.contains(e),
+            Elem::Face(f) => sel.faces.contains(f),
+        }
+    }
+    pub(super) fn join(self, sel: &mut Sel) {
+        match self {
+            Elem::Vert(v) => sel.verts.insert(v),
+            Elem::Edge(e) => sel.edges.insert(e),
+            Elem::Face(f) => sel.faces.insert(f),
+        };
+    }
+    pub(super) fn leave(self, sel: &mut Sel) {
+        match self {
+            Elem::Vert(v) => sel.verts.remove(&v),
+            Elem::Edge(e) => sel.edges.remove(&e),
+            Elem::Face(f) => sel.faces.remove(&f),
+        };
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum MenuKind {
@@ -260,14 +283,14 @@ pub(super) const COMMANDS: &[(Cmd, &str, &str, Needs)] = &[
     (Cmd::ClearLocation, "Clear location", "Alt W", Needs::Object),
     (Cmd::ClearRotation, "Clear rotation", "Alt E", Needs::Object),
     (Cmd::ClearScale, "Clear scale", "Alt R", Needs::Object),
-    (Cmd::OriginToGeometry, "Set Origin: Origin to geometry", "", Needs::AnyMesh),
-    (Cmd::OriginToCursor, "Set Origin: Origin to 3D cursor", "", Needs::AnyMesh),
-    (Cmd::GeometryToOrigin, "Set Origin: Geometry to origin", "", Needs::AnyMesh),
-    (Cmd::Anchor(ops::Anchor::Bottom), "Set Origin: Bottom centre", "", Needs::AnyMesh),
-    (Cmd::Anchor(ops::Anchor::Top), "Set Origin: Top centre", "", Needs::AnyMesh),
-    (Cmd::Anchor(ops::Anchor::Corner), "Set Origin: Lowest corner", "", Needs::AnyMesh),
-    (Cmd::Anchor(ops::Anchor::Selection), "Set Origin: Selected points", "", Needs::Parts),
-    (Cmd::Anchor(ops::Anchor::World), "Set Origin: World origin", "", Needs::AnyMesh),
+    (Cmd::OriginToGeometry, "Set origin: Origin to geometry", "", Needs::AnyMesh),
+    (Cmd::OriginToCursor, "Set origin: Origin to 3D cursor", "", Needs::AnyMesh),
+    (Cmd::GeometryToOrigin, "Set origin: Geometry to origin", "", Needs::AnyMesh),
+    (Cmd::Anchor(ops::Anchor::Bottom), "Set origin: Bottom centre", "", Needs::AnyMesh),
+    (Cmd::Anchor(ops::Anchor::Top), "Set origin: Top centre", "", Needs::AnyMesh),
+    (Cmd::Anchor(ops::Anchor::Corner), "Set origin: Lowest corner", "", Needs::AnyMesh),
+    (Cmd::Anchor(ops::Anchor::Selection), "Set origin: Selected points", "", Needs::Parts),
+    (Cmd::Anchor(ops::Anchor::World), "Set origin: World origin", "", Needs::AnyMesh),
     (Cmd::CursorToOrigin, "Cursor to world origin", "Shift C", Needs::Nothing),
     (Cmd::CursorToSelected, "Cursor to selected", "", Needs::Object),
     (Cmd::CursorToActive, "Cursor to active", "", Needs::Object),
@@ -996,21 +1019,15 @@ pub(super) fn vertex_normals(m: &emesh::EMesh) -> Vec<Vec3> {
     out.into_iter().map(|n| n.normalize_or_zero()).collect()
 }
 
-fn keeping_children(scene: &mut BuildScene, id: ObjId, change: impl FnOnce(&mut BuildScene)) {
-    let kids: Vec<(ObjId, Mat4)> = scene.objects.iter().filter(|k| k.parent == Some(id)).map(|k| (k.id, scene.world_of(k.id))).collect();
-    change(scene);
-    let parent = scene.world_of(id).inverse();
-    for (kid, world) in kids {
-        if let Some(k) = scene.obj_mut(kid) {
-            k.set_local(parent * world);
-        }
-    }
-}
-
 pub(super) fn own_shape(scene: &BuildScene, ids: &[ObjId]) -> anyhow::Result<()> {
     if let Some(o) = ids.iter().filter_map(|id| scene.obj(*id)).find(|o| o.curve.is_some() || o.text.is_some()) {
         return Err(anyhow::anyhow!("{} is a {}: use Convert to mesh first", o.name, if o.curve.is_some() { "curve" } else { "text" }));
     }
+    single_user(scene, ids)
+}
+
+/// An error when one of these objects shares its shape with another.
+pub(super) fn single_user(scene: &BuildScene, ids: &[ObjId]) -> anyhow::Result<()> {
     match ids.iter().find(|id| !scene.sharers(**id).is_empty()) {
         Some(id) => Err(anyhow::anyhow!(
             "{} shares its shape with another object. Use Make single user first",
@@ -1021,13 +1038,18 @@ pub(super) fn own_shape(scene: &BuildScene, ids: &[ObjId]) -> anyhow::Result<()>
 }
 pub(super) fn apply_transform(scene: &mut BuildScene, ids: &[ObjId], location: bool, rotation: bool, scale: bool) -> ops::R {
     own_shape(scene, ids)?;
+    if rotation || scale {
+        let mirrored: Vec<ObjId> =
+            ids.iter().copied().filter(|id| scene.obj(*id).is_some_and(|o| o.scl.iter().product::<f32>() < 0.0)).collect();
+        ops::no_levels(scene, &mirrored)?;
+    }
     let mut done = 0;
     for &id in ids {
         if !scene.obj(id).is_some_and(|o| o.is_mesh()) {
             continue;
         }
         if rotation || scale {
-            keeping_children(scene, id, |scene| {
+            ops::keeping_children(scene, id, |scene| {
                 let Some(o) = scene.obj_mut(id) else { return };
                 let uneven = (o.scl[0] - o.scl[1]).abs() > 1e-5 || (o.scl[1] - o.scl[2]).abs() > 1e-5;
                 let both = rotation && (scale || uneven);
@@ -1040,21 +1062,13 @@ pub(super) fn apply_transform(scene: &mut BuildScene, ids: &[ObjId], location: b
                 } else {
                     s
                 };
-                let m = o.mesh_mut();
-                for p in m.verts.iter_mut() {
-                    *p = bake.transform_point3(Vec3::from(*p)).to_array();
-                }
-                if bake.determinant() < 0.0 {
-                    let all: Vec<usize> = (0..m.faces.len()).collect();
-                    emesh::flip_faces(m, &all);
-                }
+                ops::move_points_and_binds(o, bake);
                 if rotation {
                     o.rot = [0.0; 3];
                 }
                 if scale || both {
                     o.scl = [1.0; 3];
                 }
-                o.morphs.clear();
             });
         }
         done += 1;
@@ -1086,7 +1100,9 @@ pub(super) fn selection_to(scene: &mut BuildScene, sel: &mut Sel, to: Vec3) -> o
     let from = middle(&world_selection(scene, sel)).context("Select something first")?;
     let step = to - from;
     if sel.mode == Mode::Object {
-        for id in sel.objs.clone() {
+        // What hangs on another picked object moves with it.
+        let tops: Vec<ObjId> = sel.objs.iter().copied().filter(|id| !scene.ancestors(*id).any(|p| sel.objs.contains(&p.id))).collect();
+        for id in tops {
             let world = scene.world_of(id);
             let Some(o) = scene.obj(id) else { continue };
             let parent = o.parent.map_or(Mat4::IDENTITY, |p| scene.world_of(p));
@@ -1148,7 +1164,13 @@ impl BuildTab {
                 let child = scene.objects.iter().any(|o| o.parent.is_some_and(|p| self.sel.objs.contains(&p)));
                 (!child).then_some("The selection has no children")
             }
-            Needs::HasModifiers => (!picked().any(|o| !o.mods.is_empty())).then_some("The selection has no modifiers"),
+            Needs::HasModifiers => {
+                let mut mods = picked().flat_map(|o| &o.mods).peekable();
+                match mods.peek() {
+                    None => Some("The selection has no modifiers"),
+                    Some(_) => (!mods.any(|m| m.viewport)).then_some("No modifier is shown in the view"),
+                }
+            }
             Needs::Isolate => (self.sel.objs.is_empty() && self.iso.is_none()).then_some("Select something first"),
         }
     }
@@ -1187,7 +1209,7 @@ impl BuildTab {
             Cmd::Duplicate => {
                 if edit && self.sel.mode != Mode::Face {
                     if let Some(o) = self.sel.active().and_then(|i| scene.obj(i)) {
-                        let faces = emesh::faces_of_verts(&o.mesh, &self.sel.sel_verts(&o.mesh), true);
+                        let faces = self.sel.sel_faces(&o.mesh);
                         if faces.is_empty() {
                             crate::modules::notify_brief("Select whole faces to duplicate them");
                             return;
@@ -1259,11 +1281,7 @@ impl BuildTab {
             Cmd::DeleteEdges => self.run(scene, |s, sel| {
                 let id = sel.active().context("Select a mesh")?;
                 let o = s.obj_mut(id).context("Select a mesh")?;
-                let edges = match sel.mode {
-                    Mode::Edge => sel.edges.clone(),
-                    Mode::Face => emesh::edges_of_faces(&o.mesh, &sel.faces),
-                    _ => emesh::edges_of_verts(&o.mesh, &sel.verts),
-                };
+                let edges = sel.sel_edges(&o.mesh);
                 emesh::delete_edges(o.mesh_mut(), &edges);
                 o.fix_morphs();
                 sel.clear_sub();
@@ -1274,8 +1292,7 @@ impl BuildTab {
             Cmd::DeleteOnlyFaces => self.run(scene, |s, sel| {
                 let id = sel.active().context("Select a mesh")?;
                 let o = s.obj_mut(id).context("Select a mesh")?;
-                let faces =
-                    if sel.mode == Mode::Face { sel.faces.clone() } else { emesh::faces_of_verts(&o.mesh, &sel.sel_verts(&o.mesh), true) };
+                let faces = sel.sel_faces(&o.mesh);
                 if faces.is_empty() {
                     return Err(anyhow::anyhow!("Select whole faces first"));
                 }
@@ -1338,8 +1355,7 @@ impl BuildTab {
             Cmd::DeleteFaces => self.run(scene, |s, sel| {
                 let id = sel.active().context("Select a mesh")?;
                 let o = s.obj_mut(id).context("Select a mesh")?;
-                let faces =
-                    if sel.mode == Mode::Face { sel.faces.clone() } else { emesh::faces_of_verts(&o.mesh, &sel.sel_verts(&o.mesh), true) };
+                let faces = sel.sel_faces(&o.mesh);
                 emesh::delete_faces(o.mesh_mut(), &faces);
                 o.fix_morphs();
                 sel.clear_sub();
@@ -1356,19 +1372,7 @@ impl BuildTab {
                 self.hide_side = false;
             }
             Cmd::ApplyModifiers => {
-                if let Err(e) = own_shape(scene, &objects) {
-                    crate::modules::notify_brief(format!("{e:#}"));
-                    return;
-                }
-                for id in objects {
-                    if let Some(o) = scene.obj_mut(id).filter(|o| !o.mods.is_empty()) {
-                        let _ = modifiers::apply(o, None);
-                    }
-                }
-                scene.touch();
-                self.sel.clear_sub();
-                self.sel.touch();
-                self.commit(scene, "apply modifiers");
+                self.apply_modifiers(scene, &objects, None, "apply modifiers");
             }
             Cmd::Union => self.run(scene, |s, sel| ops::boolean(s, sel, csg::BoolOp::Union)),
             Cmd::Intersect => self.run(scene, |s, sel| ops::boolean(s, sel, csg::BoolOp::Intersect)),
@@ -1451,39 +1455,14 @@ impl BuildTab {
             }
             Cmd::OriginToGeometry => self.anchor(scene, ops::Anchor::Centre),
             Cmd::Anchor(at) => self.anchor(scene, at),
-            Cmd::OriginToCursor => self.run(scene, |s, sel| {
-                own_shape(s, &sel.objs)?;
-                for &id in &sel.objs {
-                    let w = s.world_of(id);
-                    let Some(o) = s.obj(id).filter(|o| o.is_mesh()) else { continue };
-                    let local = w.inverse().transform_point3(cursor);
-                    let parent = o.parent.map_or(Mat4::IDENTITY, |p| s.world_of(p));
-                    let place = parent.inverse().transform_point3(cursor);
-                    keeping_children(s, id, |s| {
-                        if let Some(o) = s.obj_mut(id) {
-                            let m = o.mesh_mut();
-                            for p in m.verts.iter_mut() {
-                                *p = (emesh::v3(*p) - local).to_array();
-                            }
-                            o.pos = place.to_array();
-                            o.morphs.clear();
-                        }
-                    });
-                }
-                s.touch();
-                Ok("origin to cursor")
-            }),
+            Cmd::OriginToCursor => self.anchor(scene, ops::Anchor::Point(cursor)),
             Cmd::GeometryToOrigin => self.run(scene, |s, sel| {
                 own_shape(s, &sel.objs)?;
                 for &id in &sel.objs {
                     let Some(o) = s.obj_mut(id).filter(|o| o.is_mesh() && !o.mesh.verts.is_empty()) else { continue };
                     let b = o.mesh.bounds();
                     let mid = (b.min + b.max) * 0.5;
-                    let m = o.mesh_mut();
-                    for p in m.verts.iter_mut() {
-                        *p = (emesh::v3(*p) - mid).to_array();
-                    }
-                    o.morphs.clear();
+                    ops::move_points(o, Mat4::from_translation(-mid));
                 }
                 s.touch();
                 Ok("geometry to origin")
@@ -1588,8 +1567,7 @@ impl BuildTab {
             Cmd::Split => self.run(scene, |s, sel| {
                 let id = sel.active().context("Select a mesh")?;
                 let o = s.obj_mut(id).context("Select a mesh")?;
-                let faces =
-                    if sel.mode == Mode::Face { sel.faces.clone() } else { emesh::faces_of_verts(&o.mesh, &sel.sel_verts(&o.mesh), true) };
+                let faces = sel.sel_faces(&o.mesh);
                 if faces.is_empty() {
                     return Err(anyhow::anyhow!("Select whole faces to split them off"));
                 }
@@ -1654,7 +1632,7 @@ impl BuildTab {
             Cmd::SeparateSelection => {
                 if self.sel.mode != Mode::Face {
                     if let Some(o) = self.sel.active().and_then(|i| scene.obj(i)) {
-                        let faces = emesh::faces_of_verts(&o.mesh, &self.sel.sel_verts(&o.mesh), true);
+                        let faces = self.sel.sel_faces(&o.mesh);
                         self.sel.clear_sub();
                         self.sel.mode = Mode::Face;
                         self.sel.faces = faces;
@@ -1710,9 +1688,9 @@ impl BuildTab {
             }),
             Cmd::RecalcOutside => self.run(scene, |s, sel| ops::recalc_selection(s, sel)),
             Cmd::FlipNormals => self.run(scene, |s, sel| ops::flip(s, sel)),
-            Cmd::SelectAll => ops::select_all(scene, &mut self.sel),
+            Cmd::SelectAll => ops::select_all(scene, &self.in_view(scene), &mut self.sel),
             Cmd::SelectNone => ops::select_none(scene, &mut self.sel),
-            Cmd::Invert => ops::invert(scene, &mut self.sel),
+            Cmd::Invert => ops::invert(scene, &self.in_view(scene), &mut self.sel),
             Cmd::Linked => ops::select_linked(scene, &mut self.sel),
             Cmd::Grow => ops::grow(scene, &mut self.sel),
             Cmd::Shrink => select_less(scene, &mut self.sel),
@@ -1736,14 +1714,7 @@ impl BuildTab {
                 self.run(scene, |s, sel| {
                     let id = sel.active().context("Select a mesh")?;
                     let o = s.obj_mut(id).context("Select a mesh")?;
-                    let edges: HashSet<emesh::Edge> = match sel.mode {
-                        Mode::Edge => sel.edges.clone(),
-                        Mode::Face => emesh::edges_of_faces(&o.mesh, &sel.faces),
-                        _ => emesh::edges_of_verts(&o.mesh, &sel.verts)
-                            .into_iter()
-                            .filter(|e| sel.verts.contains(&e.0) && sel.verts.contains(&e.1))
-                            .collect(),
-                    };
+                    let edges = sel.sel_edges(&o.mesh);
                     if edges.is_empty() {
                         return Err(anyhow::anyhow!("Select edges to cut along first"));
                     }
@@ -1838,7 +1809,7 @@ impl BuildTab {
             }
             Cmd::ToggleSnap => {
                 self.snap = !self.snap;
-                crate::modules::notify_brief(if self.snap { "Snapping on" } else { "Snapping off" });
+                crate::modules::notify_brief(if self.snap { "Snap on" } else { "Snap off" });
             }
             Cmd::Undo => {
                 if !(self.tool == Tool::ModelPaint && self.paint_undo(cx)) {
@@ -1868,11 +1839,15 @@ impl BuildTab {
     }
 
     /// `exec` for a row clicked outside the view (the ☰, the outliner): a copy stays where it is, as there is no pointer
-    /// in the view for it to follow.
+    /// in the view for it to follow, and the tool in the hand stays.
     pub(super) fn exec_outside(&mut self, cmd: Cmd, scene: &mut BuildScene, cx: &mut TabCtx, ctx: &egui::Context) {
+        let tool = self.tool;
         self.exec(cmd, scene, cx, ctx);
         if matches!(cmd, Cmd::Duplicate | Cmd::DuplicateLinked) {
             self.grab_req = false;
+            if self.tool != tool {
+                self.set_tool(tool);
+            }
         }
     }
 
@@ -2132,22 +2107,8 @@ impl BuildTab {
                     self.end_keyed();
                 }
                 K::Enter => self.modal_confirm = true,
-                K::Num0 | K::Num1 | K::Num2 | K::Num3 | K::Num4 | K::Num5 | K::Num6 | K::Num7 | K::Num8 | K::Num9 => {
-                    self.modal_num.push(k.name().chars().last().unwrap_or('0'))
-                }
-                K::Period => xform::push_dot(&mut self.modal_num),
-                K::Minus => {
-                    if self.modal_num.starts_with('-') {
-                        self.modal_num.remove(0);
-                    } else {
-                        self.modal_num.insert(0, '-');
-                    }
-                }
-                K::Backspace => {
-                    self.modal_num.pop();
-                }
                 K::I | K::O | K::E | K::F => self.drag_option(scene, k),
-                _ => {}
+                _ => xform::type_number(&mut self.modal_num, k),
             }
             return true;
         }
@@ -2200,10 +2161,7 @@ impl BuildTab {
             K::B if ctrl => Some(Cmd::Bevel),
             K::B if plain => Some(Cmd::BoxSelect),
             K::C if ctrl => {
-                if !edit {
-                    self.clip = self.sel.objs.iter().filter_map(|i| scene.obj(*i).cloned()).collect();
-                    crate::modules::notify_brief(format!("Copied {}", self.clip.len()));
-                }
+                self.copy(scene);
                 None
             }
             K::C if shift => {
@@ -2564,7 +2522,12 @@ impl BuildTab {
         let eye = w.inverse().transform_point3(self.cam.eye());
         let through = self.view.xray;
         let facing = |f: &emesh::Face| through || (o.mesh.face_center(f) - eye).dot(o.mesh.face_normal(f)) < 0.0;
-        let seen: HashSet<u32> = o.mesh.faces.iter().filter(|f| facing(f)).flat_map(|f| f.v.iter().copied()).collect();
+        // A point without a face has no back to be hidden by.
+        let mut seen: HashSet<u32> = (0..o.mesh.verts.len() as u32).collect();
+        for v in o.mesh.faces.iter().flat_map(|f| &f.v) {
+            seen.remove(v);
+        }
+        seen.extend(o.mesh.faces.iter().filter(|f| facing(f)).flat_map(|f| f.v.iter().copied()));
         let hit = |v: u32| seen.contains(&v) && inside(emesh::v3(o.mesh.verts[v as usize]));
         match self.sel.mode {
             Mode::Vertex => {
@@ -2579,7 +2542,7 @@ impl BuildTab {
                 }
             }
             Mode::Edge => {
-                for e in emesh::EdgeTable::build(&o.mesh).edges {
+                for e in o.mesh.all_edges() {
                     if seen.contains(&e.0)
                         && seen.contains(&e.1)
                         && inside((emesh::v3(o.mesh.verts[e.0 as usize]) + emesh::v3(o.mesh.verts[e.1 as usize])) * 0.5)

@@ -40,6 +40,12 @@ var _lip: KilnLipSync = null
 var _clock := 0.0
 var _touch := {}
 var _cooled := {}
+# True once the last stage is over (see finished).
+var _over := false
+# What load_def connected to the clickable zones: [area, handler].
+var _zone_links: Array = []
+# The camera in use before a variant switched to its own.
+var _own_camera: Node = null
 
 
 func _ready() -> void:
@@ -54,14 +60,20 @@ func load_def(d: Variant) -> void:
 	player = get_node_or_null(str(def.get("player", "AnimationPlayer"))) as AnimationPlayer
 	if player == null:
 		player = get_parent().get_node_or_null(str(def.get("player", "AnimationPlayer"))) as AnimationPlayer
+	for link in _zone_links:
+		if is_instance_valid(link[0]):
+			link[0].input_event.disconnect(link[1])
+	_zone_links.clear()
 	for z in def.get("zones", []):
 		var a := get_node_or_null(str(z.get("area", ""))) as Area2D
 		if a == null:
 			a = get_parent().get_node_or_null(str(z.get("area", ""))) as Area2D
 		if a != null:
-			a.input_event.connect(func(_vp: Node, ev: InputEvent, _i: int) -> void:
+			var on_click := func(_vp: Node, ev: InputEvent, _i: int) -> void:
 				if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-					zone_action(str(z.get("action", ""))))
+					zone_action(str(z.get("action", "")))
+			a.input_event.connect(on_click)
+			_zone_links.append([a, on_click])
 	_touch = {}
 	_cooled = {}
 	_setup_mouth()
@@ -326,13 +338,20 @@ func _anim_name(st: Dictionary) -> String:
 func play_stage(i: int) -> void:
 	var stages: Array = def.get("stages", [])
 	if i < 0 or i >= stages.size():
+		_over = true
 		finished.emit()
 		return
 	stage = i
+	_over = false
 	_sfx_done.clear()
 	_stage_time = 0.0
 	_auto_t = 0.0
-	var st: Dictionary = stages[i]
+	_show_stage()
+
+
+# Shows the current stage in the current variant, at the time its clock is at.
+func _show_stage() -> void:
+	var st := current()
 	if player != null:
 		var an := _anim_name(st)
 		if player.has_animation(an):
@@ -342,18 +361,22 @@ func play_stage(i: int) -> void:
 	_setup_pose(st)
 	_apply_speed()
 	_apply_camera(st)
-	apply_pose(0.0)
-	stage_started.emit(i)
+	apply_pose(_stage_time)
+	stage_started.emit(stage)
 
 
 func _apply_camera(st: Dictionary) -> void:
 	var v: Dictionary = st.get("variants", {})
-	if variant != "default" and v.has(variant) and v[variant].has("camera"):
-		var cam := get_node_or_null(str(v[variant]["camera"]))
-		if cam == null:
-			cam = get_parent().get_node_or_null(str(v[variant]["camera"]))
-		if cam is Camera2D or cam is Camera3D:
-			cam.make_current()
+	var cam: Node = null
+	if variant != "default" and v.has(variant):
+		cam = _near(str(v[variant].get("camera", "")))
+	if cam is Camera2D or cam is Camera3D:
+		if _own_camera == null:
+			_own_camera = get_viewport().get_camera_2d() if cam is Camera2D else get_viewport().get_camera_3d()
+		cam.make_current()
+	elif is_instance_valid(_own_camera):
+		_own_camera.make_current()
+		_own_camera = null
 
 
 ## Plays the next stage.
@@ -379,12 +402,12 @@ func _apply_speed() -> void:
 		player.speed_scale = _speed_now
 
 
-## Switches the stage to a variant (another animation and camera) and keeps the playing position.
+## Switches the stage to a variant (another animation and camera; "default" goes back to the stage's own) and keeps the playing position.
 func set_variant(v: String) -> void:
 	variant = v
 	if stage >= 0:
 		var pos := player.current_animation_position if player != null else 0.0
-		play_stage(stage)
+		_show_stage()
 		if player != null and player.is_playing():
 			player.seek(pos, true)
 
@@ -467,9 +490,10 @@ func _process(delta: float) -> void:
 	var round_no := int(_stage_time / len) if len > 0.0 else 0
 	for i in range((st.get("sfx", []) as Array).size()):
 		var e: Dictionary = st["sfx"][i]
-		var key := "%d:%d" % [i, round_no if e.get("every_loop", true) else 0]
-		if t >= float(e.get("t", 0.0)) and not _sfx_done.has(key):
-			_sfx_done[key] = true
+		# The loop in which it was last heard; -1 before the first time.
+		var this_round := round_no if e.get("every_loop", true) else 0
+		if t >= float(e.get("t", 0.0)) and int(_sfx_done.get(i, -1)) < this_round:
+			_sfx_done[i] = this_round
 			sfx_requested.emit(str(e.get("path", "")))
 	var br := str(def.get("idle_breath", ""))
 	if br != "" and (player == null or not player.is_playing()):
@@ -479,7 +503,7 @@ func _process(delta: float) -> void:
 		if n != null:
 			_breath_t += delta
 			n.scale = Vector2.ONE * (1.0 + sin(_breath_t * 1.8) * 0.006)
-	if auto_advance_seconds > 0.0:
+	if auto_advance_seconds > 0.0 and not _over:
 		_auto_t += delta
 		if _auto_t >= auto_advance_seconds:
 			next_stage()

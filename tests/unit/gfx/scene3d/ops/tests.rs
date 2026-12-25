@@ -90,7 +90,7 @@ fn inverting_picked_objects_picks_the_others_that_can_be_picked() {
     s.obj_mut(ids[2]).unwrap().locked = true;
     let mut sel = Sel::default();
     sel.set_objs(vec![ids[0]], &s);
-    invert(&s, &mut sel);
+    invert(&s, &s.effective_visible(), &mut sel);
     assert_eq!(sel.objs, [ids[1], ids[3]]);
 }
 #[test]
@@ -118,4 +118,37 @@ fn a_see_through_reference_stays_see_through_when_its_opacity_changes() {
     set_reference_opacity(&s, &mut shared, 1.0);
     let t = shared.textures.last().unwrap();
     assert_eq!((t.rgba[3], t.rgba[7]), (0, 255));
+}
+#[test]
+fn a_copy_hangs_on_the_copy_of_its_parent_or_on_the_parent_itself() {
+    let mut s = BuildScene::default();
+    let ids: Vec<ObjId> = (0..2).map(|k| s.add_mesh_object(&format!("Box{k}"), make_box(1.0, 1.0, 1.0))).collect();
+    s.obj_mut(ids[1]).unwrap().parent = Some(ids[0]);
+    let step = s.grid;
+    let mut sel = Sel::default();
+    let both: Vec<Object> = ids.iter().map(|id| s.obj(*id).unwrap().clone()).collect();
+    add_copies(&mut s, &mut sel, &both);
+    let [parent, child] = sel.objs[..] else { panic!("two copies are picked") };
+    assert_eq!(s.obj(child).unwrap().parent, Some(parent));
+    assert_eq!((s.obj(parent).unwrap().pos, s.obj(child).unwrap().pos), ([step, 0.0, step], [0.0; 3]));
+    add_copies(&mut s, &mut sel, &both[1..]);
+    let alone = s.obj(sel.objs[0]).unwrap();
+    assert_eq!((alone.parent, alone.pos), (Some(ids[0]), [step, 0.0, step]));
+    // Pasted into another scene, where the parent is not there.
+    let mut other = BuildScene::default();
+    other.objects.clear();
+    other.reindex();
+    add_copies(&mut other, &mut sel, &both[1..]);
+    assert_eq!(other.objects[0].parent, None);
+}
+#[test]
+fn a_copy_for_another_scene_lets_go_of_this_one() {
+    let mut arm = Object::new(2, "Arm", ObjKind::Mesh);
+    (arm.parent, arm.cutter_target) = (Some(1), Some(1));
+    arm.skin = Some(Skin { joints: vec![1, 3], ..Default::default() });
+    let mut whole = arm.clone();
+    whole.leave_scene(&HashSet::from([1, 2, 3]));
+    assert_eq!((whole.parent, whole.cutter_target, whole.skin.is_some()), (Some(1), None, true), "its parent and bones come along");
+    arm.leave_scene(&HashSet::from([2, 3]));
+    assert_eq!((arm.parent, arm.skin.is_none()), (None, true), "half a skeleton is none");
 }

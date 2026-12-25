@@ -2028,14 +2028,14 @@ impl Engine {
                                                         let (tx, rx) = mpsc::channel();
                                                         hs.job = Some(rx);
                                                         hs.log.clear();
-                                                        let (p2, app2, ctx2) = (proj.clone(), app.clone(), ctx.clone());
+                                                        let (p2, profile, ctx2) = (proj.clone(), p.clone(), ctx.clone());
                                                         std::thread::spawn(move || {
                                                             let _working = crate::modules::working("Building");
                                                             let log = |l: String| {
                                                                 let _ = tx.send(l);
                                                                 ctx2.request_repaint();
                                                             };
-                                                            match super::store::steam_upload(&p2, &app2, &user, &log) {
+                                                            match super::store::steam_upload(&p2, &profile, &user, &log) {
                                                                 Ok(m) => log(format!("DONE {m}")),
                                                                 Err(e) => log(format!("FAILED {e}")),
                                                             }
@@ -2578,8 +2578,19 @@ fn empty_hub() -> HubState {
     }
 }
 
+/// The app and the depot of a profile that goes to Steam. Steam gives a game's first depot the number after its app id.
+pub(super) fn steam_of(profile: &Value) -> anyhow::Result<Option<(String, String)>> {
+    let field = |key: &str| profile[key].as_str().map(str::trim).filter(|id| !id.is_empty()).map(String::from);
+    let Some(app) = field("steam_app") else { return Ok(None) };
+    let depot = field("steam_depot").or_else(|| Some((app.parse::<u64>().ok()? + 1).to_string())).unwrap_or_default();
+    crate::modules::git::tabs::projects::release::steam_ids(&app, &depot)?;
+    Ok(Some((app, depot)))
+}
+
 /// Stages a copy of the project for a profile (dropping files of left-out moments, writing kiln/build.json) and exports it with Godot.
 pub(super) fn fire_profile(project: &Path, profile: &Value, moments: &[Value], log: &(dyn Fn(String) + Sync)) -> anyhow::Result<PathBuf> {
+    // Found out now, not after the build.
+    steam_of(profile)?;
     let name = profile["name"].as_str().unwrap_or("profile");
     let slug: String = name.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
     let stage = crate::shell::data_dir(false).context("No data folder")?.join("engine").join("stage").join(&slug);
@@ -2701,19 +2712,6 @@ pub(super) fn patch_files(base: &Path, full: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-pub(super) fn steam_vdf(app: &str, depot: &str, content: &Path, version: &str) -> (String, String) {
-    let esc = |p: &Path| p.display().to_string().replace('\\', "/");
-    (
-        format!(
-            "\"AppBuild\"\n{{\n\t\"AppID\" \"{app}\"\n\t\"Desc\" \"{version}\"\n\t\"ContentRoot\" \"{}\"\n\t\"BuildOutput\" \"output\"\n\t\"Depots\"\n\t{{\n\t\t\"{depot}\" \"depot_build_{depot}.vdf\"\n\t}}\n}}\n",
-            esc(content)
-        ),
-        format!(
-            "\"DepotBuild\"\n{{\n\t\"DepotID\" \"{depot}\"\n\t\"FileMapping\"\n\t{{\n\t\t\"LocalPath\" \"*\"\n\t\t\"DepotPath\" \".\"\n\t\t\"recursive\" \"1\"\n\t}}\n}}\n"
-        ),
-    )
-}
-
 pub(super) fn base_profile(project: &Path, name: &str) -> anyhow::Result<Value> {
     let mut found = read_array(&project.join("kiln/fire.json"))
         .into_iter()
@@ -2768,17 +2766,9 @@ fn ship(project: &Path, stage: &Path, out: &Path, profile: &Value, log: &(dyn Fn
         log(format!("Patch of {} file(s) on top of {base}: {}", files.len(), z.display()));
         artifacts.push(z.display().to_string());
     }
-    if let Some(app) = profile["steam_app"].as_str().filter(|a| !a.trim().is_empty()) {
-        let depot = profile["steam_depot"]
-            .as_str()
-            .filter(|d| !d.trim().is_empty())
-            .map(String::from)
-            .unwrap_or_else(|| (app.trim().parse::<u64>().unwrap_or(0) + 1).to_string());
-        let (a, d) = steam_vdf(app.trim(), &depot, out, &version);
-        let sd = parent.join("steam");
-        std::fs::create_dir_all(&sd)?;
-        std::fs::write(sd.join(format!("app_build_{}.vdf", app.trim())), a)?;
-        std::fs::write(sd.join(format!("depot_build_{depot}.vdf")), d)?;
+    if let Some((app, depot)) = steam_of(profile)? {
+        let script = rel::steam_files(out, &app, &depot, &version)?;
+        let sd = script.parent().unwrap_or(&parent);
         log(format!("Steam build files in {} (run steamcmd +run_app_build with them)", sd.display()));
         artifacts.push(sd.display().to_string());
     }

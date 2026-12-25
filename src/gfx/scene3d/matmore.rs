@@ -498,7 +498,7 @@ impl BuildTab {
                 let select = choose.map(|c| c.1) == Some(2);
                 if let Some(o) = scene.obj(id) {
                     let matching: HashSet<usize> = o.mesh.faces.iter().enumerate().filter(|(_, f)| f.m == slot).map(|(i, _)| i).collect();
-                    let mut now = emesh::faces_of_verts(&o.mesh, &self.sel.sel_verts(&o.mesh), true);
+                    let mut now = self.sel.sel_faces(&o.mesh);
                     if select {
                         now.extend(matching);
                     } else {
@@ -663,6 +663,7 @@ impl BuildTab {
                     work_y: 0.0,
                     hover: Default::default(),
                     transient: &transient,
+                    aside: None,
                 };
                 ball.renderer.forget_frame();
                 let _ = ball.renderer.render(&fp);

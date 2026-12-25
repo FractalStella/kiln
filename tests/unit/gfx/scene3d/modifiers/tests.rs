@@ -154,3 +154,82 @@ fn bevel_triangulate_weld_and_roundtrip() {
     assert!(o.mods.is_empty());
     assert_eq!(o.mesh.verts.len(), 12);
 }
+
+/// Half a box from x = 0 to x = 1, held by a bone in the middle and one on its own side; the third bone stands on the other.
+fn half_on_bones(s: &mut BuildScene) -> ObjId {
+    let id = s.add_mesh_object("half", half_box());
+    let bone = |x: f32| Mat4::from_translation(Vec3::new(x, 0.0, 0.0)).inverse().to_cols_array();
+    let o = s.obj_mut(id).unwrap();
+    let far: Vec<bool> = o.mesh.verts.iter().map(|p| p[0] > 0.5).collect();
+    o.skin = Some(Skin {
+        joints: vec![901, 902, 903],
+        ibm: vec![bone(0.0), bone(1.0), bone(-1.0)],
+        j: far.iter().map(|far| [u16::from(*far), 0, 0, 0]).collect(),
+        w: vec![[1.0, 0.0, 0.0, 0.0]; far.len()],
+    });
+    o.mods.push(Modifier::new(ModKind::new("mirror").unwrap()));
+    id
+}
+fn follows_its_side(o: &Object) {
+    let skin = o.valid_skin().expect("a skin that fits");
+    for (p, j) in o.mesh.verts.iter().zip(&skin.j) {
+        let bone = if p[0] > 0.5 { 1 } else { u16::from(p[0] < -0.5) * 2 };
+        assert_eq!(j[0], bone, "{p:?}");
+    }
+    assert!(o.mesh.verts.iter().any(|p| p[0] < -0.5));
+}
+#[test]
+fn a_mirrored_half_follows_the_bones_of_its_own_side() {
+    let mut s = BuildScene::default();
+    let id = half_on_bones(&mut s);
+    follows_its_side(&shown(s.obj(id).unwrap(), false, false));
+    let before = s.clone();
+    assert!(!apply(s.obj_mut(id).unwrap(), None).unwrap());
+    s.fix_skins(&before);
+    follows_its_side(s.obj(id).unwrap());
+}
+#[test]
+fn a_bone_in_the_middle_or_without_a_partner_mirrors_to_itself() {
+    let at = |x: f32, turn: f32| (Mat4::from_translation(Vec3::new(x, 1.0, 0.0)) * Mat4::from_rotation_z(turn)).inverse().to_cols_array();
+    let skin = |ibm: Vec<[f32; 16]>| Skin { joints: (0..ibm.len() as u32).collect(), ibm, j: vec![], w: vec![] };
+    assert_eq!(mirrored_joints(&skin(vec![at(0.0, 0.0), at(0.5, 0.0), at(-0.5, 0.0), at(2.0, 0.0)]), 0), [0, 2, 1, 3]);
+    let legs_from_one_point = skin(vec![at(0.0, 0.4), at(0.0, -0.4), at(0.0, 0.0)]);
+    assert_eq!(mirrored_joints(&legs_from_one_point, 0), [1, 0, 2]);
+}
+#[test]
+fn apply_keeps_what_is_switched_off_and_the_shape_keys_it_can() {
+    let mut s = BuildScene::default();
+    let id = s.add_mesh_object("a", half_box());
+    let o = s.obj_mut(id).unwrap();
+    let tall: Vec<P3> = o.mesh.verts.iter().map(|p| [p[0], p[1] * 2.0, p[2]]).collect();
+    o.morphs.push(Morph { name: "Tall".into(), weight: 0.5, verts: tall });
+    let off = Modifier { viewport: false, ..Modifier::new(ModKind::new("bevel").unwrap()) };
+    o.mods = vec![Modifier::new(ModKind::new("mirror").unwrap()), off.clone()];
+    assert!(!apply(o, None).unwrap());
+    assert_eq!(o.mods, [off]);
+    assert_eq!((o.morphs.len(), o.morphs[0].weight, o.morphs[0].verts.len()), (1, 0.5, o.mesh.verts.len()));
+}
+#[test]
+fn a_shape_key_that_cannot_stay_becomes_part_of_the_mesh_and_is_told() {
+    let mut s = BuildScene::default();
+    let id = s.add_mesh_object("a", make_plane(2.0, 2.0, 2, 2));
+    let o = s.obj_mut(id).unwrap();
+    let mut verts = o.mesh.verts.clone();
+    verts[0][1] += 1.0;
+    o.morphs.push(Morph { name: "Bump".into(), weight: 1.0, verts });
+    o.mods.push(Modifier::new(ModKind::Decimate { ratio: 1.0, planar: true, angle: 5.0 }));
+    assert!(apply(o, None).unwrap());
+    assert!(o.morphs.is_empty() && o.mesh.faces.len() > 1);
+    assert!(o.mesh.verts.iter().any(|p| p[1] > 0.5), "the bump is in the mesh");
+}
+#[test]
+fn decimate_reaches_its_target_on_a_rough_shape() {
+    let mut s = make_sphere(1.0, 24, 16);
+    for (i, p) in s.verts.iter_mut().enumerate() {
+        let size = 1.0 + 0.25 * ((i * 7 % 11) as f32 / 11.0);
+        *p = p.map(|x| x * size);
+    }
+    let t0 = s.tri_count();
+    let t = run(&s, ModKind::Decimate { ratio: 0.2, planar: false, angle: 5.0 }).tri_count();
+    assert!(t <= t0 / 5 + 2, "{t0} -> {t}");
+}

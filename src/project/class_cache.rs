@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Entry {
+pub struct Entry {
     pub class: String,
     pub base: String,
     pub path: String,
@@ -19,6 +19,21 @@ struct Head {
     is_tool: bool,
 }
 
+/// The line behind the notes that can stand before `class_name` and `extends` (`@tool`, `@icon("…")`).
+pub fn after_notes(line: &str) -> &str {
+    let mut rest = line.trim_start();
+    loop {
+        rest = if let Some(after) = rest.strip_prefix("@icon(") {
+            after.split_once(')').map_or("", |(_, r)| r)
+        } else if let Some(after) = ["@tool", "@abstract", "@static_unload"].into_iter().find_map(|note| rest.strip_prefix(note)) {
+            after
+        } else {
+            return rest;
+        }
+        .trim_start();
+    }
+}
+
 fn head_of(text: &str) -> Head {
     let mut head = Head { class: None, extends: None, icon: String::new(), is_abstract: false, is_tool: false };
     for raw in text.lines() {
@@ -34,22 +49,12 @@ fn head_of(text: &str) -> Head {
         {
             break;
         }
-        let mut rest = line;
-        loop {
-            if let Some(after) = rest.strip_prefix("@tool") {
-                head.is_tool = true;
-                rest = after.trim_start();
-            } else if let Some(after) = rest.strip_prefix("@abstract") {
-                head.is_abstract = true;
-                rest = after.trim_start();
-            } else if let Some(after) = rest.strip_prefix("@static_unload") {
-                rest = after.trim_start();
-            } else if let Some(after) = rest.strip_prefix("@icon(") {
-                head.icon = after.split('"').nth(1).unwrap_or("").to_string();
-                rest = after.split_once(')').map_or("", |(_, r)| r).trim_start();
-            } else {
-                break;
-            }
+        let rest = after_notes(line);
+        let notes = &line[..line.len() - rest.len()];
+        head.is_tool |= notes.contains("@tool");
+        head.is_abstract |= notes.contains("@abstract");
+        if let Some((_, icon)) = notes.split_once("@icon(") {
+            head.icon = icon.split('"').nth(1).unwrap_or("").to_string();
         }
         if let Some(after) = rest.strip_prefix("class_name ") {
             let name: String = after.trim().chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
@@ -88,7 +93,7 @@ fn res(project: &Path, file: &Path) -> String {
 }
 
 /// The global classes Godot's editor would list for the project's GDScript files.
-pub(crate) fn gdscript_entries(project: &Path) -> Vec<Entry> {
+pub fn gdscript_entries(project: &Path) -> Vec<Entry> {
     let mut files = vec![];
     scripts(project, &mut files);
     let heads: Vec<(String, Head)> =
@@ -128,6 +133,20 @@ pub(crate) fn gdscript_entries(project: &Path) -> Vec<Entry> {
     out
 }
 
+/// The project script this script extends, as its res:// path: named by its path or by its class_name. None for an engine class.
+pub fn extended_script(project: &Path, script_res: &str, text: &str) -> Option<String> {
+    let extends = head_of(text).extends?;
+    let Some(quoted) = extends.strip_prefix('"') else {
+        let class = extends.split(['.', ' ']).next()?;
+        return gdscript_entries(project).into_iter().find(|e| e.class == class).map(|e| e.path);
+    };
+    let path = quoted.split('"').next()?;
+    if path.contains("://") {
+        return Some(path.to_string());
+    }
+    Some(format!("{}/{path}", script_res.rsplit_once('/')?.0))
+}
+
 fn field<'a>(block: &'a str, key: &str) -> Option<&'a str> {
     let at = block.find(&format!("\"{key}\": "))? + key.len() + 4;
     let rest = &block[at..];
@@ -139,7 +158,7 @@ fn unquote(value: &str) -> String {
     value.trim().trim_start_matches('&').trim_matches('"').to_string()
 }
 
-pub(crate) fn read(text: &str) -> Vec<Entry> {
+pub fn read(text: &str) -> Vec<Entry> {
     let Some(start) = text.find("list=[") else { return vec![] };
     let body = &text[start + 6..];
     body.split('{')
@@ -159,7 +178,7 @@ pub(crate) fn read(text: &str) -> Vec<Entry> {
         .collect()
 }
 
-pub(crate) fn write(entries: &[Entry]) -> String {
+pub fn write(entries: &[Entry]) -> String {
     if entries.is_empty() {
         return "list=[]\n".to_string();
     }
@@ -177,7 +196,7 @@ pub(crate) fn write(entries: &[Entry]) -> String {
 
 /// Brings .godot/global_script_class_cache.cfg in line with the project's GDScript class_names, keeping other languages' entries.
 /// Godot reads only this file when a game starts, so a class_name added in Kiln is otherwise unknown to the game. True when it changed.
-pub(crate) fn sync(project: &Path) -> bool {
+pub fn sync(project: &Path) -> bool {
     let file = project.join(".godot").join("global_script_class_cache.cfg");
     if !project.join(".godot").is_dir() {
         return false;
@@ -196,5 +215,5 @@ pub(crate) fn sync(project: &Path) -> bool {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/project/class_cache/tests.rs"]
+#[path = "../../tests/unit/project/class_cache/tests.rs"]
 mod tests;

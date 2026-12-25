@@ -225,7 +225,7 @@ if [ ${#pick_engine[@]} -gt 0 ] || [ $engine_group = 1 ]; then
       for s in tools/*_test.sh; do
         printf '%s ' "$s"
         if KILN_GODOT="$ENGINE_BIN" timeout 300 "$s" > "$LOGS/$(basename "$s").log" 2>&1; then echo pass; else echo FAIL; scripts_failed+=("$s"); fi
-        # The scripts end well even when a check fails (docs/status/broken.md), so say which did.
+        # Which checks failed.
         grep -E 'FAIL|SCRIPT ERROR' "$LOGS/$(basename "$s").log" | sed 's/^/  check failed: /'
       done
     fi

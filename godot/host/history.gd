@@ -24,8 +24,43 @@ func _own_tree(n: Node):
 func _record_call(label: String, target: Object, old_method: String, old_args: Array, new_method: String, new_args: Array):
 	_record({"k": "call", "obj": target, "label": label, "old_method": old_method, "old_args": old_args, "new_method": new_method, "new_args": new_args})
 
-func _record_prop(target: Object, prop, old, now, nomerge := false):
-	_record({"k": "prop", "obj": target, "name": prop, "old": old, "new": now, "nomerge": nomerge})
+func _record_prop(target: Object, prop, old, now, nomerge := false, res_only := false):
+	_record({"k": "prop", "obj": target, "name": prop, "old": old, "new": now, "nomerge": nomerge, "res_only": res_only})
+
+# What an object keeps in its file, by property.
+func _state(o: Object) -> Dictionary:
+	var out := {}
+	for info in o.get_property_list():
+		if int(info.usage) & PROPERTY_USAGE_STORAGE and info.name != "script":
+			var value = o.get(info.name)
+			out[info.name] = value.duplicate() if value is Array or value is Dictionary else value
+	return out
+
+# One undo step for everything that changed in `o` since `before`, its _state then (take a property out of it to leave that out). `res_only`: the change is in a resource file, not in the scene.
+func _record_state(label: String, o: Object, before: Dictionary, nomerge := false, res_only := false):
+	var old := {}
+	var now := {}
+	var after := _state(o)
+	for prop in after:
+		if before.has(prop) and before[prop] != after[prop]:
+			old[prop] = before[prop]
+			now[prop] = after[prop]
+	if not now.is_empty():
+		_record({"k": "state", "obj": o, "label": label, "old": old, "new": now, "nomerge": nomerge, "res_only": res_only})
+
+# Puts a node under another one, at a place among its children (-1: last). `stay`: it keeps its place in the world.
+func _put_under(n: Node, to: Node, at := -1, stay := false):
+	var kept = n.global_transform if stay and (n is Node2D or n is Node3D) else null
+	var gone := _rm(n)
+	to.add_child(n, true)
+	_own_tree(n)
+	if at >= 0:
+		to.move_child(n, mini(at, to.get_child_count() - 1))
+	_record({"k": "reparent", "node": n, "old_parent": gone["parent"], "old_idx": gone["idx"], "new_parent": to, "new_idx": n.get_index()})
+	if kept != null and n.global_transform != kept:
+		var before = n.transform
+		n.global_transform = kept
+		_record_prop(n, "transform", before, n.transform, true)
 
 func _anim_restore(an: Animation, snapshot: Animation):
 	while an.get_track_count() > 0:
@@ -145,23 +180,34 @@ func _paths_follow(made_before: int, snap: Dictionary):
 	records_made = made_before
 	_record({"k": "multi", "entries": done})
 
+var steps_made := 0
+
+# Whether a change goes on where the last one was, like the next moment of a drag: the two are one undo step.
+# Not across a save, so undo can go back to what was saved.
+func _goes_on(last: Dictionary, entry: Dictionary) -> bool:
+	return last["step"] != saved_step and entry["k"] in ["prop", "state"] and last["k"] == entry["k"] and last["obj"] == entry["obj"] and last.get("name") == entry.get("name") and last.get("label") == entry.get("label") and entry["t"] - int(last.get("t", 0)) < 500
+
 func _record(entry: Dictionary):
-	var now := Time.get_ticks_msec()
-	if entry["k"] == "prop" and undo_stack.size() > 0 and not entry.get("nomerge", false):
+	entry["t"] = Time.get_ticks_msec()
+	steps_made += 1
+	entry["step"] = steps_made
+	redo_stack.clear()
+	if undo_stack.size() > 0 and not entry.get("nomerge", false) and _goes_on(undo_stack[-1], entry):
 		var last: Dictionary = undo_stack[-1]
-		if last["k"] == "prop" and last["obj"] == entry["obj"] and last["name"] == entry["name"] and now - int(last.get("t", 0)) < 500:
+		if entry["k"] == "state":
+			last["old"].merge(entry["old"])
+			last["new"].merge(entry["new"], true)
+		else:
 			last["new"] = entry["new"]
-			last["t"] = now
-			redo_stack.clear()
-			dirty = true
-			return
-	entry["t"] = now
+		last["t"] = entry["t"]
+		last["step"] = entry["step"]
+		return
 	records_made += 1
 	undo_stack.append(entry)
 	if undo_stack.size() > 200:
-		undo_stack.pop_front()
-	redo_stack.clear()
-	dirty = true
+		var dropped: Dictionary = undo_stack.pop_front()
+		if not dropped.get("res_only", false):
+			dropped_step = dropped["step"]
 
 func _rm(n: Node) -> Dictionary:
 	var e := {"k": "tree", "node": n, "present": true}
@@ -200,14 +246,48 @@ func _toggle(e: Dictionary):
 			d.owner = scene
 		e["present"] = true
 
+# The animated sprite that plays in the view, and the animation and frame the scene keeps for it.
+var playing_sprite := {}
+
+func _sprite_rest():
+	if not playing_sprite.is_empty() and is_instance_valid(playing_sprite["node"]):
+		var n = playing_sprite["node"]
+		n.stop()
+		n.animation = playing_sprite["animation"]
+		n.set_frame_and_progress(playing_sprite["frame"], playing_sprite["progress"])
+	playing_sprite = {}
+
+func _sprite_play(n: Node, animation: StringName):
+	_sprite_rest()
+	playing_sprite = {"node": n, "animation": n.animation, "frame": n.frame, "progress": n.frame_progress}
+	n.play(animation)
+
+# The map that is being painted on, and how it was before.
+var stroke := {}
+
+func _begin_stroke(n: Node):
+	if stroke.is_empty() or stroke["node"] != n:
+		_end_stroke()
+		stroke = {"node": n, "before": _state(n)}
+
+# The undo step of what was painted. The end of a stroke can get lost, so the next one, a save and an undo end it too; painting on begins a new one.
+func _end_stroke():
+	if not stroke.is_empty() and is_instance_valid(stroke["node"]):
+		_record_state("tiles", stroke["node"], stroke["before"], true)
+	stroke = {}
+
+# Before a save, an undo or a redo: what only plays goes back to rest, what was painted becomes a step.
+func _settle():
+	_sprite_rest()
+	_end_stroke()
+
 func _api_undo(_a):
+	_settle()
 	if undo_stack.is_empty():
 		return _ok()
 	var e: Dictionary = undo_stack.pop_back()
 	_apply(e, true)
 	redo_stack.append(e)
-	if not bool(e.get("res_only", false)):
-		dirty = true
 	return _ok()
 
 func _api_clear_redo(_a):
@@ -215,19 +295,29 @@ func _api_clear_redo(_a):
 	return _ok()
 
 func _api_redo(_a):
+	_settle()
 	if redo_stack.is_empty():
 		return _ok()
 	var e: Dictionary = redo_stack.pop_back()
 	_apply(e, false)
+	# The next change is a step of its own.
+	e["t"] = 0
 	undo_stack.append(e)
-	if not bool(e.get("res_only", false)):
-		dirty = true
 	return _ok()
 
 func _apply(e: Dictionary, backwards: bool):
 	match e["k"]:
 		"prop":
 			e["obj"].set(e["name"], e["old"] if backwards else e["new"])
+		"state":
+			var values: Dictionary = e["old"] if backwards else e["new"]
+			var others := _state(e["obj"])
+			for prop in values:
+				e["obj"].set(prop, values[prop])
+			# Setting one can change another: new frames send a sprite to its first one.
+			for prop in others:
+				if not values.has(prop) and e["obj"].get(prop) != others[prop]:
+					e["obj"].set(prop, others[prop])
 		"tree":
 			_toggle(e)
 		"reparent":
@@ -267,7 +357,7 @@ func _entry_label(e: Dictionary) -> String:
 		return "Move " + (str(e["node"].name) if is_instance_valid(e["node"]) else "part")
 	if k == "multi":
 		return str(e.get("label", "Layout change"))
-	if k == "call":
+	if k == "call" or k == "state":
 		return "Edit " + str(e.get("label", "settings"))
 	return k
 

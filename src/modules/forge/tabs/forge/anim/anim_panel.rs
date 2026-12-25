@@ -116,7 +116,7 @@ impl Engine {
     fn anim_new(&mut self, acts: &mut Vec<Act>, name: &str) {
         self.anim_pick(name);
         self.xf.x.dope.awaited = true;
-        acts.push(Act::Call("anim_new", json!([self.anim_for, name, NEW_LENGTH]), Rk::Quiet));
+        acts.push(Act::Call("anim_new", json!([self.anim_for, name, NEW_LENGTH]), Rk::Toast));
         self.anim_reload(acts);
     }
 

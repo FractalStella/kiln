@@ -35,3 +35,28 @@ fn the_nearest_edge_wins() {
     assert_eq!(last, 4);
     assert!(nearest_edge(&square[..1], (0.0, 0.0), true).is_none());
 }
+
+#[test]
+fn each_kind_of_gizmo_hides_on_its_own() {
+    let mut nav: Nav = Nav::default();
+    let all: Vec<&str> = GIZMO_KINDS.iter().map(|kind| kind.0).collect();
+    assert_eq!(nav.wanted().gizmos, all);
+    nav.gizmo_kinds[0] = false;
+    assert_eq!(nav.wanted().gizmos, all[1..]);
+    nav.gizmos = false;
+    assert!(nav.wanted().gizmos.is_empty());
+    // Turning gizmos back on keeps what was hidden.
+    nav.gizmos = true;
+    assert_eq!(nav.wanted().gizmos, all[1..]);
+}
+
+#[test]
+fn the_host_and_the_engine_know_every_kind_of_gizmo() {
+    let lines = include_str!("../../../../../../../../godot/host/lines.gd");
+    let engine = include_str!("../../../../../../../../godot/patches/module/kiln_tools.h");
+    for (kind, ..) in GIZMO_KINDS {
+        assert!(lines.contains(&format!("\t\"{kind}\": Color(")), "GIZMO_COLOURS in lines.gd lacks {kind}");
+        // Script gizmos are drawn by the host script, not by the engine.
+        assert!(kind == "scripts" || engine.contains(&format!("(d, \"{kind}\")")), "KilnTools.scene_lines lacks {kind}");
+    }
+}

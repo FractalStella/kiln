@@ -76,6 +76,8 @@ enum After {
     /// Reads this project again, also after a task that failed half way.
     Refresh(PathBuf),
     Cloned(PathBuf),
+    /// Remembers the folder that the job made as this project's last build of an export preset.
+    Built(PathBuf, core::Preset),
 }
 struct Job {
     rx: mpsc::Receiver<Msg>,
@@ -401,8 +403,8 @@ impl Projects {
             match r {
                 Ok(m) => {
                     notify(Level::Success, &m);
+                    self.after_ok(j.after, &m);
                     self.log.push(m);
-                    self.after_ok(j.after);
                 }
                 Err(e) => {
                     let why = format!("{e:#}");
@@ -435,7 +437,8 @@ impl Projects {
             }
         }
     }
-    fn after_ok(&mut self, a: After) {
+    /// `said` is what the finished job gave back.
+    fn after_ok(&mut self, a: After, said: &str) {
         match a {
             After::None => {}
             After::Refresh(project) => self.refresh_project(&project),
@@ -443,7 +446,18 @@ impl Projects {
                 self.clone = None;
                 self.go_to(d);
             }
+            After::Built(project, preset) => self.remember_build(&project, &preset, Some(said)),
         }
+    }
+    /// Notes where the last build of an export preset is, or that there is none.
+    fn remember_build(&mut self, project: &Path, preset: &core::Preset, folder: Option<&str>) {
+        let builds = &mut self.cfg.projects.entry(Self::key(project)).or_default().last_build;
+        let slug = release::slug(&preset.name);
+        match folder {
+            Some(folder) => builds.insert(slug, folder.to_string()),
+            None => builds.remove(&slug),
+        };
+        net::save(&self.cfg);
     }
     /// Selects a project that has just come to this computer.
     fn go_to(&mut self, folder: PathBuf) {

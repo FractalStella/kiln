@@ -33,7 +33,7 @@ impl Engine {
             eprintln!("PLAYTRACE check {:?}", t_play.elapsed());
         }
         if let Some(project) = self.project()
-            && super::class_cache::sync(&project)
+            && crate::project::class_cache::sync(&project)
         {
             self.xf.x.game.classes_changed = true;
         }

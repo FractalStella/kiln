@@ -261,10 +261,14 @@ impl GitTools {
                             }
                         },
                     );
-                    if crate::theme::icon_btn_if(ui, i > 0, "up", "Move earlier: it is not the oldest yet").clicked() {
+                    if crate::theme::icon_btn_if(ui, i > 0, "up", "Move earlier").on_disabled_hover_text("This is the oldest one").clicked()
+                    {
                         moved = Some((i, i - 1));
                     }
-                    if crate::theme::icon_btn_if(ui, i + 1 < count, "down", "Move later: it is not the newest yet").clicked() {
+                    if crate::theme::icon_btn_if(ui, i + 1 < count, "down", "Move later")
+                        .on_disabled_hover_text("This is the newest one")
+                        .clicked()
+                    {
                         moved = Some((i, i + 1));
                     }
                     ui.label(RichText::new(&step.id[..7]).monospace().size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));

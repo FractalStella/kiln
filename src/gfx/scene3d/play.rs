@@ -443,6 +443,7 @@ impl BuildTab {
             work_y: self.work_y,
             hover: render::Hover::default(),
             transient: &none,
+            aside: None,
         };
         let tex = self.r.render(&fp);
         let painter = ui.painter_at(rect);

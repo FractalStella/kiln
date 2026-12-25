@@ -107,7 +107,7 @@ impl Engine {
     pub(super) fn scan_project_classes(&mut self) {
         let Some(root) = self.project() else { return };
         self.project_classes = project::scan(&root, &mut self.db);
-        if class_cache::sync(&root) {
+        if crate::project::class_cache::sync(&root) {
             self.xf.x.game.classes_changed = true;
         }
     }

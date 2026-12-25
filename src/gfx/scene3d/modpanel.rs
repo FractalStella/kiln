@@ -77,12 +77,14 @@ impl BuildTab {
             })
             .response
             .on_hover_text("Non-destructive: the mesh stays as you modelled it; the view and the export show the result");
-            if !mods.is_empty()
-                && crate::theme::btn(ui, "Apply all")
-                    .on_hover_text("Bake every modifier shown in the view into the mesh and clear the stack")
-                    .clicked()
-            {
-                apply = Some(None);
+            if !mods.is_empty() {
+                let shown = mods.iter().any(|m| m.viewport);
+                crate::theme::enabled_group(ui, shown, "No modifier is shown in the view", |ui| {
+                    let tip = "Bake the modifiers shown in the view into the mesh. Hidden ones stay";
+                    if crate::theme::btn(ui, "Apply all").on_hover_text(tip).clicked() {
+                        apply = Some(None);
+                    }
+                });
             }
         });
         let n = mods.len();
@@ -181,16 +183,7 @@ impl BuildTab {
             scene.touch();
         }
         if let Some(which) = apply {
-            let r = scene.obj_mut(id).map(|o| modifiers::apply(o, which));
-            match r {
-                Some(Err(e)) => crate::modules::notify_brief(format!("{e:#}")),
-                _ => {
-                    scene.touch();
-                    self.sel.clear_sub();
-                    self.sel.touch();
-                    self.commit(scene, "apply modifier");
-                }
-            }
+            self.apply_modifiers(scene, &[id], which, "apply modifier");
             return;
         }
         let saved = self.undo.get(self.undo_idx).and_then(|p| p.scene.obj(id)).map(|o| o.mods.clone());
@@ -199,6 +192,34 @@ impl BuildTab {
             self.commit(scene, "change modifier");
         }
     }
+
+    /// Applies modifier `which` of these objects, or every one that is switched on, as one undo step.
+    pub(super) fn apply_modifiers(&mut self, scene: &mut BuildScene, ids: &[ObjId], which: Option<usize>, label: &'static str) {
+        if let Err(e) = super::model_keys::own_shape(scene, ids) {
+            crate::modules::notify_brief(format!("{e:#}"));
+            return;
+        }
+        let mut lost: Vec<String> = vec![];
+        for id in ids {
+            let Some(o) = scene.obj_mut(*id).filter(|o| !o.mods.is_empty()) else { continue };
+            match modifiers::apply(o, which) {
+                Ok(false) => {}
+                Ok(true) => lost.push(o.name.clone()),
+                Err(e) => crate::modules::notify_brief(format!("{e:#}")),
+            }
+        }
+        if !lost.is_empty() {
+            let names = lost.join(", ");
+            let what =
+                format!("These modifiers do not keep shape keys, so those of {names} are now part of the mesh (Ctrl+Z brings them back)");
+            crate::modules::notify(crate::modules::Level::Warn, what);
+        }
+        scene.touch();
+        self.sel.clear_sub();
+        self.sel.touch();
+        self.commit(scene, label);
+    }
+
     fn mod_links(ui: &mut egui::Ui, key: (usize, ObjId), m: &mut Modifier, others: &[(ObjId, String, bool)], groups: &[String]) {
         use super::modmore;
         let lattice = matches!(m.kind, ModKind::Lattice { .. });

@@ -204,11 +204,12 @@ impl BuildTab {
         // On the UV panel the letters are its own, as in Shape.
         let ctrl = ctx.input(|i| i.modifiers.command || i.modifiers.ctrl);
         let keys = self.mk.walk.is_none() && (ctrl || !self.keys_in_uv(ctx));
+        let aside = self.iso.clone();
         self.animator(scene, |a, scene| {
             if !asked.is_empty() {
                 a.key_requested(scene, asked);
             }
-            a.begin(ctx, scene, cx.dt, keys);
+            a.begin(ctx, scene, cx.dt, keys, aside.as_ref());
         });
     }
 
@@ -262,6 +263,7 @@ impl BuildTab {
         let mut stage = Stage {
             r: &mut self.r,
             transient: &self.transient,
+            aside: self.iso.as_ref(),
             work_y: self.work_y,
             basis,
             pivot,

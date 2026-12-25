@@ -77,7 +77,7 @@ func _process(_delta: float) -> bool:
 				lowered = 0.6
 			elif move_mode == 1 and frame_ms > 18.0:
 				lowered = 0.75
-		var want_scale: float = lowered
+		var want_scale: float = lowered * preview_scale
 		if absf(view.scaling_3d_scale - want_scale) > 0.01:
 			view.scaling_3d_scale = want_scale
 	if pause_after:

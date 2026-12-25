@@ -277,7 +277,7 @@ impl Rig2d {
             self.set_switch(id, i);
         }
         ui.horizontal_wrapped(|ui| {
-            if crate::theme::icon_btn_if(ui, cur > 0, "left", "").on_hover_text("Move the shown option earlier in the list").clicked() {
+            if crate::theme::icon_btn_if(ui, cur > 0, "left", "Move the shown option earlier in the list").clicked() {
                 if let Some(d) = self.doc.as_mut() {
                     d.move_state(id, cur, cur - 1);
                 }
@@ -286,10 +286,7 @@ impl Rig2d {
                 self.refresh_pose();
                 self.commit();
             }
-            if crate::theme::icon_btn_if(ui, cur + 1 < states.len(), "right", "")
-                .on_hover_text("Move the shown option later in the list")
-                .clicked()
-            {
+            if crate::theme::icon_btn_if(ui, cur + 1 < states.len(), "right", "Move the shown option later in the list").clicked() {
                 if let Some(d) = self.doc.as_mut() {
                     d.move_state(id, cur, cur + 1);
                 }

@@ -316,6 +316,7 @@ func _ready() -> void:
 	ok("settings screen has controls", slider != null and U.find_child("skip_unseen", true, false) != null and U.find_child("auto_delay", true, false) != null and U.find_child("master", true, false) != null)
 	slider.value = 33
 	ok("settings screen writes settings", is_equal_approx(float(S.get_setting("text_speed")), 33.0))
+	U._settings_panel.free()
 	var sp2 = U.open_slots("save", 3)
 	await get_tree().process_frame
 	var sb: Button = sp2.find_child("Slot2", true, false)
@@ -1221,6 +1222,9 @@ func _ready() -> void:
 	H.portrait_talking(live, false)
 	ok("an animated portrait talks while a line types and rests after", live != null and talking and actor.current_animation == "idle")
 	await _goals_saves_and_safe_area()
+	var faults = load("res://tests/faults.gd").new()
+	add_child(faults)
+	await faults.run(self)
 	print("KITTEST DONE fails=", fails)
 
 

@@ -294,6 +294,23 @@ impl Default for Sprite {
     }
 }
 impl Object {
+    /// Lets go of the other objects of its scene, for a copy that goes to another one, where their numbers mean other objects.
+    /// Only the parent and the skeleton that are in `along` stay.
+    pub fn leave_scene(&mut self, along: &HashSet<ObjId>) {
+        self.parent = self.parent.filter(|p| along.contains(p));
+        self.skin.take_if(|skin| !skin.joints.iter().all(|j| along.contains(j)));
+        self.cutter_target = None;
+        (self.collection, self.instance, self.instanced_from) = (None, None, None);
+        if let Some(phys) = &mut self.phys {
+            phys.hair = None;
+        }
+        if let Some(rig) = &mut self.rig {
+            (rig.group, rig.custom) = (None, None);
+            for c in &mut rig.constraints {
+                (c.target, c.pole) = (None, None);
+            }
+        }
+    }
     pub fn new(id: ObjId, name: &str, kind: ObjKind) -> Self {
         Object {
             multires: None,
@@ -413,9 +430,13 @@ impl Object {
             .as_ref()
             .filter(|s| self.is_mesh() && !s.joints.is_empty() && s.j.len() == self.mesh.verts.len() && s.w.len() == s.j.len())
     }
-    pub fn active_morphs(&self) -> impl Iterator<Item = &Morph> {
+    /// The shape keys that have a place for every point of the mesh.
+    pub fn fitting_morphs(&self) -> impl Iterator<Item = &Morph> {
         let n = self.mesh.verts.len();
-        self.morphs.iter().filter(move |k| k.weight != 0.0 && k.verts.len() == n)
+        self.morphs.iter().filter(move |k| k.verts.len() == n)
+    }
+    pub fn active_morphs(&self) -> impl Iterator<Item = &Morph> {
+        self.fitting_morphs().filter(|k| k.weight != 0.0)
     }
     pub fn fix_morphs(&mut self) -> bool {
         let n = self.mesh.verts.len();
@@ -956,16 +977,12 @@ impl BuildScene {
         }
         false
     }
-    pub fn depth_of(&self, o: &Object) -> usize {
-        let (mut d, mut p) = (0, o.parent.and_then(|p| self.obj(p)));
-        while let Some(q) = p {
-            d += 1;
-            if d > 64 {
-                break;
-            }
-            p = q.parent.and_then(|p| self.obj(p));
-        }
-        d
+    /// The parent of this object, the parent of that one and so on. Ends after 64: a damaged file can hold a loop.
+    pub fn ancestors(&self, id: ObjId) -> impl Iterator<Item = &Object> {
+        std::iter::successors(self.obj(id), |o| o.parent.and_then(|p| self.obj(p))).skip(1).take(64)
+    }
+    pub fn depth_of(&self, id: ObjId) -> usize {
+        self.ancestors(id).count()
     }
     pub fn ordered(&self) -> Vec<(usize, usize)> {
         let mut kids: HashMap<Option<ObjId>, Vec<usize>> = HashMap::new();
@@ -1050,26 +1067,17 @@ impl BuildScene {
         m
     }
     pub fn effective_visible(&self) -> Vec<bool> {
-        self.objects
-            .iter()
-            .map(|o| {
-                if !o.visible {
-                    return false;
-                }
-                let (mut p, mut n) = (o.parent.and_then(|p| self.obj(p)), 0);
-                while let Some(q) = p {
-                    if !q.visible {
-                        return false;
-                    }
-                    n += 1;
-                    if n > 64 {
-                        break;
-                    }
-                    p = q.parent.and_then(|p| self.obj(p));
-                }
-                true
-            })
-            .collect()
+        self.objects.iter().map(|o| o.visible && self.ancestors(o.id).all(|p| p.visible)).collect()
+    }
+    /// What a view draws and picks: the visible objects without those it puts aside (Isolate).
+    pub fn visible_except(&self, aside: Option<&HashSet<ObjId>>) -> Vec<bool> {
+        let mut shown = self.effective_visible();
+        if let Some(aside) = aside {
+            for (shown, o) in shown.iter_mut().zip(&self.objects) {
+                *shown &= !aside.contains(&o.id);
+            }
+        }
+        shown
     }
     pub fn delete_objects(&mut self, ids: &HashSet<ObjId>) {
         let world: HashMap<ObjId, Mat4> = self
@@ -1249,11 +1257,15 @@ impl BuildScene {
             if let Some(po) = po.filter(|q| sk.j.len() == nverts || sk.j.len() == q.mesh.verts.len()) {
                 let ps = po.skin.as_ref().unwrap();
                 let nv = &self.objects[i].mesh.verts;
-                let (j, w) = transfer_weights_ex(&po.mesh.verts, &ps.j, &ps.w, nv, po.mesh.verts.len() == nv.len());
-                if j != sk.j || w != sk.w {
-                    sk.j = j;
-                    sk.w = w;
-                    dirty = true;
+                // An edit that gave the new points weights of their own (Apply, a change of level, an import) keeps them.
+                let own = sk.j.len() == nverts && (sk.j != ps.j || sk.w != ps.w);
+                if !own {
+                    let (j, w) = transfer_weights_ex(&po.mesh.verts, &ps.j, &ps.w, nv, po.mesh.verts.len() == nv.len());
+                    if j != sk.j || w != sk.w {
+                        sk.j = j;
+                        sk.w = w;
+                        dirty = true;
+                    }
                 }
             }
             if dirty {

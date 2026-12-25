@@ -22,3 +22,15 @@ fn the_cache_lists_every_class_name_with_its_base_and_round_trips() {
     assert!(!sync(&dir), "a second sync changes nothing");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_script_names_the_one_it_extends_by_path_or_by_class_name() {
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(folder.path().join("actors")).unwrap();
+    std::fs::write(folder.path().join("actors/base.gd"), "class_name Actor\nextends Node2D\n").unwrap();
+    let extended = |text: &str| extended_script(folder.path(), "res://actors/hero.gd", text);
+    assert_eq!(extended("extends Actor\n").as_deref(), Some("res://actors/base.gd"));
+    assert_eq!(extended("class_name Hero extends \"res://actors/base.gd\"\n").as_deref(), Some("res://actors/base.gd"));
+    assert_eq!(extended("extends \"base.gd\"\n").as_deref(), Some("res://actors/base.gd"));
+    assert_eq!(extended("extends Node2D\n"), None);
+}
