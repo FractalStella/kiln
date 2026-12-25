@@ -305,14 +305,48 @@ fn short_head(p: &Path) -> Result<String> {
 /// Runs a prepared `git commit`. In a larger repository it takes only what is staged in the project's folder: what is
 /// staged elsewhere stays staged.
 fn run_commit(p: &Path, c: &mut Command) -> Result<String> {
-    if git::prefix(p)?.is_empty() {
-        git::run_command(c)?;
-    } else {
-        let staged = ["diff", "--cached", "--name-only", "--no-ext-diff", "--no-renames", "--relative", "-z"];
-        let staged = git::run_bytes(p, &staged)?;
-        git::run_command_with_input(c.args(["--only", "--pathspec-from-file=-", "--pathspec-file-nul"]), &staged)?;
+    let index = own_index(p)?;
+    if let Some(index) = &index {
+        c.env("GIT_INDEX_FILE", index);
     }
+    git::run_command(c)?;
     short_head(p)
+}
+
+/// A copy of the index in which only the project's folder of a larger repository has staged changes. None when that is
+/// so already. (`git commit --only` takes the files from the disk: one that is staged to leave the repository and stays
+/// in the folder would be committed as it is there.)
+fn own_index(p: &Path) -> Result<Option<tempfile::TempPath>> {
+    let prefix = git::prefix(p)?;
+    if prefix.is_empty() {
+        return Ok(None);
+    }
+    if git::busy(p) {
+        // The commit that ends a merge holds what it brought to every folder.
+        bail!(too_wide(&git::toplevel(p).unwrap_or_default()));
+    }
+    let staged = ["diff", "--cached", "--raw", "--no-abbrev", "--no-renames", "--no-relative", "--ignore-submodules=none", "-z"];
+    let staged = git::run_bytes(p, &staged)?;
+    let mut before = vec![];
+    let mut parts = staged.split(|b| *b == 0);
+    // Each is `:old-mode new-mode old-id new-id status`, then the path from the top of the repository.
+    while let (Some(what), Some(path)) = (parts.next(), parts.next()) {
+        let what = String::from_utf8_lossy(what);
+        let mut what = what.trim_start_matches(':').split(' ');
+        let (Some(mode), Some(id), Some(status)) = (what.next(), what.nth(1), what.nth(1)) else { bail!("git gave an unknown list") };
+        // git refuses the commit itself while a file is unsettled (U).
+        if status != "U" && !path.starts_with(prefix.as_bytes()) {
+            before.extend(format!("{mode} {id}\t").bytes().chain(path.iter().copied()).chain([0]));
+        }
+    }
+    if before.is_empty() {
+        return Ok(None);
+    }
+    let dir = git::git_dir(p)?;
+    let index = tempfile::Builder::new().prefix("kiln-index-").tempfile_in(&dir)?.into_temp_path();
+    std::fs::copy(dir.join("index"), &index)?;
+    git::run_command_with_input(git::command(p).env("GIT_INDEX_FILE", &index).args(["update-index", "-z", "--index-info"]), &before)?;
+    Ok(Some(index))
 }
 
 /// Refuses to change the last commit when other folders of a larger repository are in it too.

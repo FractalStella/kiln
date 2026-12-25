@@ -32,7 +32,9 @@ fn pages_are_written_beside_older_ones_and_read_back() {
     assert_eq!(found.iter().map(|f| f.0).collect::<Vec<_>>(), ['B']);
     f.done.0.send(Done::Printed(layout)).unwrap();
     f.done.0.send(Done::Read(found)).unwrap();
-    f.take_done();
+    let before = f.rev;
+    f.while_hidden(&eframe::egui::Context::default());
+    assert_eq!(f.rev, before + 1);
     assert!(f.doc.is_drawn('B') && f.sel == 'B' && f.pages.layouts.len() == 1);
     f.undo_step(false);
     assert!(!f.doc.is_drawn('B') && f.pages.layouts.len() == 1);

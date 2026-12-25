@@ -137,5 +137,7 @@ fn main() -> anyhow::Result<()> {
     if let Err(e) = &r {
         eprintln!("{e}");
     }
+    // The tabs are gone now, and with them the last debug session.
+    kiln_rs::lang::dap_client::wait_ended();
     std::process::exit(if r.is_ok() { 0 } else { 1 })
 }

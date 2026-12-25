@@ -7,7 +7,7 @@ use crate::{
 };
 use eframe::egui::{self, Pos2, Rect, Vec2, pos2, vec2};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 pub(crate) mod actions;
 mod board;
@@ -124,8 +124,8 @@ pub struct RefBoard {
     coming: Vec<coming::Coming>,
     /// Files dropped since the last frame: they are placed together.
     dropped: Vec<std::path::PathBuf>,
-    /// A PureRef board waiting for an answer about its linked pictures.
-    asking: Option<Box<coming::PurBoard>>,
+    /// PureRef boards waiting for an answer about their linked pictures, one after the other.
+    asking: VecDeque<Box<coming::PurBoard>>,
     asker: Asker,
 }
 pub fn new() -> Box<dyn Tab> {
@@ -200,7 +200,7 @@ impl RefBoard {
             export: export::Options::default(),
             coming: vec![],
             dropped: vec![],
-            asking: None,
+            asking: VecDeque::new(),
             asker: Asker::default(),
         }
     }
