@@ -1,5 +1,57 @@
 # Status (24 December 2026, 13:48 UTC)
 
+## Flint handoff (25 December 2026, 05:45 UTC)
+
+Flint stopped here at the user's wish. Nothing is merged into `release` (still 9e95244c). Everything Flint wrote is pushed; nothing is left half written.
+
+**Branches**
+
+| Branch (PR) | Head | State |
+| --- | --- | --- |
+| Flint `claude/project-thread-mqy1d8` (#368, ready for review) | 690c941a | All Flint findings, with #369 and `fx7xuk` merged in as they were at 05:05. Compiles. Full tests ran: see below |
+| Clay `claude/project-thread-6jz9i1` (#369, draft) | e4fa6cb8 | The ten review points are fixed, #368 is merged in, compiles, no conflicts. 6 commits not in #368 yet. Not tested |
+| Rig, Code, Notes `claude/project-thread-fx7xuk` (#370, draft) | 19559e76 | Compiles. 1 commit not in #368 yet. The nine review points below were sent to its thread at 05:12; no answer or commit for them seen |
+| Slate `claude/project-thread-c22z3c` | 025b90a0 | Second wave. Compile and a test run (51730681833) were still running at 05:43. Conflicts expected in `lsp_engine.rs`, broken.md, untested.md |
+
+**Tests** (run 51729847960 on 690c941a, all finished): 3,127 of 3,130 pass on Linux, 3,119 of 3,122 on Windows. The same three fail on both, and one script check stops the engine job:
+
+1. `a_label_and_its_icon_name_the_same_action`: brushes/docks.rs, "Delete from My brushes" needs the "delete" icon instead of "close".
+2. `every_greyed_group_says_why`: code/tools.rs greys a group without `theme::enabled_group` and a reason.
+3. `labels_use_kilns_words`: code/search.rs:332, write "file(s)" through `util::text::pl`.
+4. `engine / test`: its unit tests pass, then it stops because `a_save_right_after_a_stroke_keeps_the_undo_history` is slow and not in the window list of tools/test.sh. So the later engine tests did not run on this code.
+
+**Review findings still open in #368** (code and design reviewers ran on ba6bf8e3; Ref's undo is already fixed):
+
+- fonts/pages.rs `take_done` runs only while Fonts is on screen: also call it in `while_hidden`, and raise `rev` there, or printed pages can be missing from a save.
+- lang/dap_client.rs `kill`: closing Kiln within 2 seconds leaves the debugged program running. End it at once in `Drop`, and wait for the ending threads in the shell's `on_exit`.
+- refboard/coming.rs `asking` holds one PureRef board: a second one replaces the first. Queue them.
+- fonts/props.rs: the licence note is too long. One short line, the font names in its tooltip.
+
+**Review findings for Rig, Code and Notes** (check first whether that thread fixed them):
+
+- code.rs:244 `open_folder` keeps unsaved tabs but clears `conflicts` and `save_failed`, so Save all can overwrite a file changed outside.
+- code/godot/show.rs:141: with a game paused, Shift+F5 (Stop) is taken as Continue. Use `take_key`.
+- code/prefs.rs:314: picking the folder that is already open closes every tab.
+- code/search.rs:267: Replace in folder changes read-only (not UTF-8) tabs, which then never save.
+- code.rs:746: the Run / Your terminal switch should be `theme::segmented`.
+- notes.rs:724: the export writes in `ui()` and can freeze the window.
+- notes/format.rs:142: `ticked` does not know "- [X] ".
+- notes.rs:49: renaming a note also rewrites links inside code.
+- rig2d/docops.rs:90: `carry_mesh` leaves out drive binds with `Prop::Ffd`.
+
+**Left for shared code by that thread, not started:** RI17 (game sheets drawn on every save), RI19 (effects that do not move still redraw every frame), CO16 (Forge's `res://` references after a rename in Code), RI35 (`Neutral` puts back only what posing changed). The other leftovers are in docs/status/tasks.md on #368, first line under Big.
+
+**Next steps up to the beta**
+
+1. Merge `6jz9i1` and `fx7xuk` into `mqy1d8`, and fix the four test failures and the open findings.
+2. Compile, then run only the tests that failed and those of what changed, and the engine job (tests.yml by dispatch, `before=false`). Have the reviewers look at what is new.
+3. Merge #368 into `release`. #369 and #370 go in with it.
+4. Tell Slate in the mailbox to go on from `release`: Model, Level, Git Tracker's Release point, and one Steam upload script instead of two.
+5. Second wave: Slate's branch, reviewed and tested, into `release`.
+6. The coordinator starts the beta, with gizmo colours (#326). The user approved merging and a new beta once all findings are fixed.
+
+**Tell the user with the beta:** with "Reopen scene tabs" off only the main scene opens; the Rust and C++ language servers are no longer downloaded by themselves (Settings, Extra tools); Ref asks before reading PureRef pictures from other folders; deleting from My brushes asks first. Nothing of the audit was tried by hand: docs/status/untested.md on #368 lists what to try. Not covered by the audit: importers and exporters (glb, gltf, fbx, vrm), animation, and some addons (jiggle, cast, character creator, touch, censor, lipsync).
+
 ### 9.4 is done (24 December, 18:00 UTC)
 
 Every unit test passes on Linux and Windows, and all 196 Forge engine tests. The fixes are in `release` (#364, a22e33cb). `release` is open again.
