@@ -26,6 +26,12 @@ impl Past {
         let kept = Arc::new(doc.clone());
         Past { steps: Steps::new(MOST_STEPS, MOST_BYTES), kept, seen: doc.clone(), loose: false, changes }
     }
+    /// Board `k` of `count` has another live file. A board that is not in a step yet gets its link with that step.
+    pub fn keep_link(&mut self, k: usize, link: &str, count: usize) {
+        if self.kept.boards.len() == count {
+            Arc::make_mut(&mut self.kept).boards[k].link = link.to_string();
+        }
+    }
     pub fn changes(&self) -> u64 {
         self.changes
     }
@@ -62,17 +68,17 @@ impl Board {
         let size = serde_json::to_vec(&self.doc).map_or(0, |b| b.len()) / 2;
         self.past.steps.record(Snapshot { name: String::new(), before, after, size });
     }
-    /// Boards that a step put in or took out moved the ones after them.
-    fn follow_boards(&mut self, old: &Doc) {
+    /// The place each board of `old` has after a step, None when the step took it out.
+    fn places(&self, old: &Doc) -> impl Fn(usize) -> Option<usize> + use<> {
         let (was, is) = (old.boards.len(), self.doc.boards.len());
         let same = |(a, b): &(&Bd, &Bd)| a.key == b.key && a.name == b.name;
         let at = old.boards.iter().zip(&self.doc.boards).take_while(same).count();
         let gone = at..at + was.saturating_sub(is);
-        self.move_boards(|b| match b {
+        move |b| match b {
             b if b < at => Some(b),
             b if gone.contains(&b) => None,
             b => Some(b + is - was),
-        });
+        }
     }
     /// A card whose making was undone gives its number to the next new one, which must not get what was kept for it.
     fn drop_undone(&mut self, old: &Doc) {
@@ -91,9 +97,16 @@ impl Board {
         let moved = if redo { steps.redo(&mut doc) } else { steps.undo(&mut doc) };
         if moved {
             let old = std::mem::replace(&mut self.doc, (*doc).clone());
-            self.past.kept = doc;
+            let to = self.places(&old);
+            // Boards stay in the live file they are in now, or in none.
+            for (b, bd) in old.boards.iter().enumerate() {
+                if let Some(b) = to(b) {
+                    self.doc.boards[b].link.clone_from(&bd.link);
+                }
+            }
+            self.past.kept = Arc::new(self.doc.clone());
             if old.boards.len() != self.doc.boards.len() {
-                self.follow_boards(&old);
+                self.move_boards(to);
             } else if !redo {
                 self.drop_undone(&old);
             }

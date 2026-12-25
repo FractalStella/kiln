@@ -220,7 +220,7 @@ impl Board {
             ui.separator();
             row(ui, "open", &actions::LIVE_OPEN);
             row(ui, "sync", &actions::LIVE_SAVE);
-            if linked && menu::item(ui, "stop", "Stop keeping this board in a file").clicked() {
+            if linked && menu::item(ui, "stop", live::STOP).clicked() {
                 self.todo.push("liveoff");
                 ui.close();
             }

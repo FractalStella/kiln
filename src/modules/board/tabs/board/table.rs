@@ -130,7 +130,7 @@ impl Board {
         self.add_board(bd);
         if unread > 0 {
             let what = crate::util::text::pl(format!("{unread} due date(s) could not be read"));
-            notify(Level::Warn, format!("{what}. They stand in the text of their cards"));
+            notify(Level::Warn, format!("{what}. They are kept in the card text"));
         }
         true
     }
