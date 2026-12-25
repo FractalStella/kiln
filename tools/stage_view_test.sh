@@ -109,15 +109,13 @@ open("icon_test.png", "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.p
 w = wave.open("tone.wav", "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(b"\x00\x01" * 800); w.close()
 PYMAKE
 "${KILN_GODOT:?set KILN_GODOT}" --headless --path . --import >/dev/null 2>&1 || true
-for k in compress/mode mipmaps/generate process/fix_alpha_border process/premult_alpha process/size_limit; do if grep -q "^$k=" icon_test.png.import 2>/dev/null; then echo "STAGE picture import has $k PASS"; else echo "STAGE picture import has $k FAIL"; fi; done
-for k in edit/loop_mode force/mono; do if grep -q "^$k=" tone.wav.import 2>/dev/null; then echo "STAGE sound import has $k PASS"; else echo "STAGE sound import has $k FAIL"; fi; done
 cd - >/dev/null
 cat > "$W/t.py" <<PY
 import time, json
 OUT = "$OUT"
-ok = True
-def check(name, cond):
-    global ok; print("STAGE", name, "PASS" if cond else "FAIL"); ok = ok and cond
+for kind, made, keys in (("picture", "icon_test.png", ("compress/mode", "mipmaps/generate", "process/fix_alpha_border", "process/premult_alpha", "process/size_limit")), ("sound", "tone.wav", ("edit/loop_mode", "force/mono"))):
+    made = S + "/project/" + made + ".import"; lines = open(made).read().splitlines() if os.path.exists(made) else []
+    for k in keys: check(kind + " import has " + k, any(l.startswith(k + "=") for l in lines))
 def frame():
     f = open(S + "/shm.bin", "rb"); mg, w, h, seq = struct.unpack("<IIII", f.read(16)); return w, h, f.read(w * h * 4)
 def count(test):
@@ -239,6 +237,6 @@ call("open", ["res://g.tscn"]); call("play", ["res://g.tscn"]); pump(1.0)
 ev = call("play_eval", ["Box", "position"]); check("watch expressions evaluate", ev.get("ok") is True and "Vector2" in ev.get("s", ""))
 bad = call("play_eval", ["Box", "nonsense("]); check("bad watch expressions report an error", bad.get("ok") is False)
 call("stop")
-print("RESULT", "OK" if ok else "FAILED")
 PY
-KILN_HARNESS_DIR="$W" python3 tools/engine_harness.py "$W/t.py" 2>&1 | grep -E "STAGE|RESULT|LOG:|Error|error|COUNT" ; echo "shots: $OUT"
+echo "shots: $OUT"
+KILN_HARNESS_DIR="$W" python3 tools/engine_harness.py "$W/t.py" 2>&1 | grep -E "CHECK|RESULT|LOG:|Error|error|COUNT"

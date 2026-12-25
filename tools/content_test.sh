@@ -16,9 +16,6 @@ printf '[gd_scene format=3]\n\n[ext_resource type="Script" path="res://pad.gd" i
 "${KILN_GODOT:?set KILN_GODOT}" --headless --path . --import >/dev/null 2>&1 || true
 cd - >/dev/null
 cat > "$W/t.py" <<'PY'
-ok = True
-def check(n, c):
-    global ok; print("CONTENT", n, "PASS" if c else "FAIL"); ok = ok and c
 call("open", ["res://c.tscn"])
 check("no tile set yet", call("tile_info", ["T"])["has_set"] is False)
 check("tile set made", call("tileset_make", ["T", "res://sheet.png", 16, 16])["grid"] == [4, 2])
@@ -44,6 +41,5 @@ vals = [l for l in log if l.startswith("VAL")]; check("hot reload changes the ru
 call("play", ["res://pad.tscn"]); time.sleep(1.5); pump(1)
 call("joy", ["btn", 0, 0, True]); call("joy", ["axis", 0, 5, 1.0]); time.sleep(1.5); pump(1)
 pads = [l for l in log if l.startswith("PAD")]; check("gamepad button and trigger reach the game", bool(pads) and pads[0].startswith("PAD false") and pads[-1].startswith("PAD true"))
-print("RESULT", "OK" if ok else "FAILED")
 PY
-HR_FILE="$W/project/hr.gd" KILN_HARNESS_DIR="$W" python3 tools/engine_harness.py "$W/t.py" 2>&1 | grep -E "CONTENT|RESULT|LOG:"
+HR_FILE="$W/project/hr.gd" KILN_HARNESS_DIR="$W" python3 tools/engine_harness.py "$W/t.py" 2>&1 | grep -E "CHECK|RESULT|LOG:"
