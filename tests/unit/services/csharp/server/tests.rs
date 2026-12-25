@@ -269,7 +269,7 @@ fn hints_and_unused_code_are_kept_apart() {
         {"range": range, "severity": 2, "tags": [1], "code": "", "message": "nobody uses it"},
     ]);
     let marks = marks_of(&items, "int a;", true);
-    assert_eq!(marks.iter().map(|m| (m.severity, m.faded)).collect::<Vec<_>>(), [(4, false), (2, true)]);
+    assert_eq!(marks.iter().map(|m| (m.severity, m.faded)).collect::<Vec<_>>(), [(2, true), (4, false)]);
     let others = marks_of(&items, "int a;", false);
     assert_eq!(others.iter().map(|m| (m.severity, m.faded)).collect::<Vec<_>>(), [(2, false)], "other languages stay as they were");
 }
