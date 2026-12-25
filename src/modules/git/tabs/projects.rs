@@ -2,6 +2,7 @@ use crate::ui::dialog::{Answer, Dialog};
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
     theme::{self, size},
+    ui::background::{self, Pending},
     ui::files::repaint,
 };
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, pos2, vec2};
@@ -116,7 +117,7 @@ impl Repo {
 pub struct Projects {
     root: PathBuf,
     list: Vec<Project>,
-    rx: Option<mpsc::Receiver<Vec<Project>>>,
+    rx: Option<Pending<Vec<Project>>>,
     sel: Option<PathBuf>,
     search: String,
     filter: Filter,
@@ -124,7 +125,7 @@ pub struct Projects {
     /// The project `repo` is of.
     repo_of: Option<PathBuf>,
     commits_shown: usize,
-    reading: Option<mpsc::Receiver<(Project, Repo)>>,
+    reading: Option<Pending<(Project, Repo)>>,
     new: Option<NewForm>,
     /// The project the panels were read for; None reads them again.
     shown: Option<PathBuf>,
@@ -254,22 +255,19 @@ fn open_url(u: &str) {
 
 impl Projects {
     fn refresh(&mut self) {
-        let (tx, rx) = mpsc::channel();
         let root = self.root.clone();
         // Clones the user put outside the projects folder.
         let elsewhere: Vec<PathBuf> = self.cfg.elsewhere.values().cloned().collect();
-        self.rx = Some(rx);
         self.shown = None;
-        std::thread::spawn(move || {
+        self.rx = Some(background::start(move || {
             let mut list = core::scan(&root);
             for folder in crate::workspace::folders().into_iter().chain(elsewhere) {
                 if !list.iter().any(|p| p.path == folder) && folder.is_dir() {
                     list.insert(0, core::in_workspace(&folder));
                 }
             }
-            let _ = tx.send(list);
-            repaint();
-        });
+            list
+        }));
     }
     fn current(&self) -> Option<&Project> {
         self.sel.as_ref().and_then(|s| self.list.iter().find(|p| &p.path == s))
@@ -315,31 +313,21 @@ impl Projects {
             self.reading = None;
             return;
         };
-        let (tx, rx) = mpsc::channel();
         let commits = self.commits_shown;
-        self.reading = Some(rx);
-        std::thread::spawn(move || {
+        self.reading = Some(background::start(move || {
             core::fill_git(&mut project);
             let repo = if project.is_git { Repo::read(&project.path, commits) } else { Repo::default() };
-            let _ = tx.send((project, repo));
-            repaint();
-        });
+            (project, repo)
+        }));
     }
     fn poll_reading(&mut self) {
-        let Some(rx) = &self.reading else { return };
-        match rx.try_recv() {
-            Ok((project, repo)) => {
-                self.reading = None;
-                // The selection may have moved on meanwhile.
-                if self.repo_of.as_ref() == Some(&project.path) {
-                    self.repo = repo;
-                }
-                if let Some(entry) = self.list.iter_mut().find(|p| p.path == project.path) {
-                    *entry = project;
-                }
-            }
-            Err(mpsc::TryRecvError::Disconnected) => self.reading = None,
-            Err(mpsc::TryRecvError::Empty) => {}
+        let Some(Some((project, repo))) = background::done(&mut self.reading) else { return };
+        // The selection may have moved on meanwhile.
+        if self.repo_of.as_ref() == Some(&project.path) {
+            self.repo = repo;
+        }
+        if let Some(entry) = self.list.iter_mut().find(|p| p.path == project.path) {
+            *entry = project;
         }
     }
     fn open_in_editor(&self, p: &Project) {
@@ -490,16 +478,11 @@ impl Projects {
         if self.cfg.token.is_empty() || self.repos_rx.is_some() {
             return;
         }
-        let (tx, rx) = mpsc::channel();
-        let t = self.cfg.token.clone();
-        self.repos_rx = Some(rx);
+        let token = self.cfg.token.clone();
         if !matches!(self.repos, Some(Ok(_))) {
             self.repos = None;
         }
-        std::thread::spawn(move || {
-            let _ = tx.send(net::repos(&t));
-            repaint();
-        });
+        self.repos_rx = Some(background::start(move || net::repos(&token)));
     }
 }
 

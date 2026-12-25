@@ -4,7 +4,7 @@ use super::vcs::{self, FileState};
 use crate::{
     modules::{Level, notify},
     theme::{self, size},
-    ui::{menu, tree_list},
+    ui::{background::Pending, menu, tree_list},
 };
 use eframe::egui::{self, RichText, vec2};
 use std::{
@@ -55,7 +55,7 @@ pub(crate) struct Commit {
     amend_of: (Option<String>, String),
     /// The note of "Store changes for later" while it is asked for.
     store: Option<String>,
-    reading: Option<mpsc::Receiver<Look>>,
+    reading: Option<Pending<Look>>,
     looked: Option<Instant>,
     /// What this started itself. Ask [`Commit::busy`], which knows of other tasks too.
     task: Option<work::Task>,
@@ -163,7 +163,7 @@ fn group_head(ui: &mut egui::Ui, ready: bool, count: usize, merging: bool) -> bo
 }
 
 /// Why a button that changes the project is grey.
-pub(super) const BUSY: &str = "Another task is still running";
+pub(crate) const BUSY: &str = "Another task is still running";
 
 /// A changed file: `tick`, its name, its folder and what happened to it.
 fn file_row(ui: &mut egui::Ui, id: egui::Id, f: &FileState, selected: bool, mut tick: impl FnMut(&mut egui::Ui)) -> egui::Response {
@@ -211,10 +211,9 @@ impl Commit {
         self.files.iter().any(|f| f.conflicted)
     }
 
-    /// The files, the commit form and the diff in one panel (Forge's git dock). True when something changed.
+    /// The files, the commit form and the diff in one panel (Forge's git dock).
     #[cfg(any(test, feature = "m-engine"))]
-    pub(crate) fn ui(&mut self, ui: &mut egui::Ui) -> bool {
-        let changed = self.keep_up(ui.ctx());
+    pub(crate) fn ui(&mut self, ui: &mut egui::Ui) {
         let full = ui.available_width();
         let room = ui.clip_rect().bottom() - ui.cursor().top() - 6.0;
         // Too short to stack the commit fields under the files (Forge's bottom dock): put them side by side.
@@ -271,7 +270,6 @@ impl Commit {
                 self.side(ui, true);
             });
         }
-        changed
     }
 
     /// The Changes panel of Git Tracker.

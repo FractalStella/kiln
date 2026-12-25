@@ -7,13 +7,12 @@ use crate::modules::git::tabs::projects::{
 };
 use crate::modules::{Level, notify};
 use crate::platform::git;
-use crate::ui::files::repaint;
+use crate::ui::background::{self, Pending};
 use anyhow::{Result, bail};
 use eframe::egui;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
-    sync::mpsc,
     time::{Duration, Instant},
 };
 
@@ -99,7 +98,7 @@ type Message = (String, String);
 pub(super) struct Task {
     name: &'static str,
     /// Whether it went well, and how the project stands after it.
-    pub end: mpsc::Receiver<(bool, Look)>,
+    pub end: Option<Pending<(bool, Look)>>,
     /// What it commits, to empty the form when that is done.
     pub message: Option<Message>,
 }
@@ -151,13 +150,8 @@ impl Commit {
 
     /// Reads how the project stands. An answer that is still on its way is older, so it is dropped.
     fn read(&mut self, how: fn(&Path) -> Look) {
-        let (tx, rx) = mpsc::channel();
         let project = self.project.clone();
-        std::thread::spawn(move || {
-            let _ = tx.send(how(&project));
-            repaint();
-        });
-        self.reading = Some(rx);
+        self.reading = Some(background::start(move || how(&project)));
         self.looked = Some(Instant::now());
     }
 
@@ -177,25 +171,20 @@ impl Commit {
         }
         // It tells how the project was before the task.
         self.reading = None;
-        let (tx, end) = mpsc::channel();
         let project = self.project.clone();
-        std::thread::spawn(move || {
+        let end = background::start(move || {
+            let _working = crate::modules::working(name);
+            let _held = shelf::hold();
+            let done = work(&project);
+            let well = done.is_ok();
             // Said from here: another project may be on screen by now.
-            let after = {
-                let _working = crate::modules::working(name);
-                let _held = shelf::hold();
-                let done = work(&project);
-                let well = done.is_ok();
-                match done {
-                    Ok(said) => notify(Level::Success, said),
-                    Err(e) => notify(Level::Error, format!("{e:#}")),
-                }
-                (well, Look::settled(&project))
-            };
-            let _ = tx.send(after);
-            repaint();
+            match done {
+                Ok(said) => notify(Level::Success, said),
+                Err(e) => notify(Level::Error, format!("{e:#}")),
+            }
+            (well, Look::settled(&project))
         });
-        self.task = Some(Task { name, end, message });
+        self.task = Some(Task { name, end: Some(end), message });
     }
 
     /// Whether something changes the project now, also a task that Home or Git Tracker started while Forge shows this.
@@ -227,12 +216,7 @@ impl Commit {
 
     /// Takes what the task left. True when it ended.
     fn finish(&mut self) -> bool {
-        let Some(task) = &self.task else { return false };
-        let end = match task.end.try_recv() {
-            Ok(end) => Some(end),
-            Err(mpsc::TryRecvError::Disconnected) => None,
-            Err(mpsc::TryRecvError::Empty) => return false,
-        };
+        let Some(end) = self.task.as_mut().and_then(|t| background::done(&mut t.end)) else { return false };
         let message = self.task.take().and_then(|t| t.message);
         self.ended(end, message);
         true
@@ -260,17 +244,10 @@ impl Commit {
 
     fn watch(&mut self, ctx: &egui::Context) -> bool {
         let mut changed = false;
-        if let Some(rx) = &self.reading {
-            match rx.try_recv() {
-                Ok(look) => {
-                    let (now, was) = (&look.now, &self.look.now);
-                    changed = self.known && (now.files != self.files || (&now.branch, &now.head) != (&was.branch, &was.head));
-                    self.take(look);
-                    self.reading = None;
-                }
-                Err(mpsc::TryRecvError::Disconnected) => self.reading = None,
-                Err(mpsc::TryRecvError::Empty) => {}
-            }
+        if let Some(Some(look)) = background::done(&mut self.reading) {
+            let (now, was) = (&look.now, &self.look.now);
+            changed = self.known && (now.files != self.files || (&now.branch, &now.head) != (&was.branch, &was.head));
+            self.take(look);
         }
         let back = ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::WindowFocused(true))));
         let due = back || self.looked.is_none_or(|at| at.elapsed() >= WATCH_EVERY);

@@ -1,6 +1,7 @@
 pub mod a11y;
 pub mod actions;
 pub mod avatar;
+pub mod background;
 pub mod canvas2d;
 pub mod code;
 pub mod colour;

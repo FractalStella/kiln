@@ -1,21 +1,92 @@
 use super::*;
-use crate::modules::git::tabs::projects::net;
+use crate::modules::git::tabs::projects::{
+    commit::{BUSY, Commit},
+    net, vcs,
+};
+use crate::ui::background::{self, Pending};
+
+const READ_EVERY: Duration = Duration::from_secs(3);
+
+/// The repository that the game is in, as the bar of the dock shows it.
+struct Tracked {
+    /// The project that holds the game.
+    root: PathBuf,
+    branches: Vec<(String, bool)>,
+    /// The checked-out branch, also before the first commit (the branch list is empty then). None: detached.
+    current: Option<String>,
+    /// Why the branch cannot be switched: the project is one folder of a larger repository.
+    too_wide: Option<String>,
+}
+
+impl Tracked {
+    /// `open` is the project open in Kiln. None when the game is not tracked.
+    fn read(game: &Path, open: Option<PathBuf>) -> Option<Tracked> {
+        use crate::platform::git;
+        let root = tracked_project(game, open)?;
+        Some(Tracked {
+            branches: vcs::branches(&root),
+            current: git::branch(&root),
+            too_wide: git::larger(&root).map(|top| vcs::too_wide(&top)),
+            root,
+        })
+    }
+}
+
+/// The lines of a file with who wrote each.
+struct Blame {
+    file: String,
+    text: Option<String>,
+    reading: Option<Pending<String>>,
+}
 
 #[derive(Default)]
 pub struct GitView {
-    pub new_branch: String,
-    pub branches: Vec<(String, bool)>,
-    /// The checked-out branch, also before the first commit (the branch list is empty then). None: detached.
-    pub current: Option<String>,
-    pub branches_at: Option<Instant>,
-    /// The project the panel is about, and the game it was found for. None when it is not tracked.
-    pub root: Option<PathBuf>,
-    pub root_of: PathBuf,
-    /// Why the branch cannot be switched: the project is one folder of a larger repository.
-    pub too_wide: Option<String>,
-    pub page: crate::modules::git::tabs::projects::commit::Commit,
-    pub blame: Option<(String, String)>,
-    pub blame_on: bool,
+    new_branch: String,
+    /// The game that `tracked` is about.
+    game: PathBuf,
+    /// None before it was read, Some(None) for a game that is not tracked.
+    tracked: Option<Option<Tracked>>,
+    reading: Option<Pending<Option<Tracked>>>,
+    read_at: Option<Instant>,
+    page: Commit,
+    blame: Option<Blame>,
+    blame_on: bool,
+}
+
+impl GitView {
+    /// Keeps `tracked` right for the game at `game`.
+    fn follow(&mut self, game: &Path) {
+        if self.game != game {
+            *self = GitView { game: game.to_path_buf(), ..Default::default() };
+        }
+        // After reading that broke off, what was read before stays.
+        if let Some(Some(tracked)) = background::done(&mut self.reading) {
+            // The branch that was asked for is there. A name that git refused stays, to correct it.
+            if tracked.as_ref().and_then(|t| t.current.as_deref()) == Some(self.new_branch.trim()) {
+                self.new_branch.clear();
+            }
+            self.tracked = Some(tracked);
+        }
+        if self.reading.is_none() && self.read_at.is_none_or(|at| at.elapsed() > READ_EVERY) {
+            let (game, open) = (game.to_path_buf(), crate::workspace::current_folder());
+            self.reading = Some(background::start(move || Tracked::read(&game, open)));
+            self.read_at = Some(Instant::now());
+        }
+    }
+
+    /// Who wrote each line of `file`; None while it is read.
+    fn blamed(&mut self, root: &Path, file: &str) -> Option<&str> {
+        if self.blame.as_ref().is_none_or(|b| b.file != file) {
+            let (root, name) = (root.to_path_buf(), file.to_string());
+            let reading = background::start(move || blame_text(&root, &name).unwrap_or_else(|e| format!("{e:#}")));
+            self.blame = Some(Blame { file: file.to_string(), text: None, reading: Some(reading) });
+        }
+        let blame = self.blame.as_mut()?;
+        if let Some(text) = background::done(&mut blame.reading) {
+            blame.text = Some(text.unwrap_or_else(|| "This file could not be read".into()));
+        }
+        blame.text.as_deref()
+    }
 }
 
 fn blame_text(project: &Path, file: &str) -> anyhow::Result<String> {
@@ -41,9 +112,9 @@ fn blame_text(project: &Path, file: &str) -> anyhow::Result<String> {
 
 /// The project that holds the game, where git tracks it: the one open in Kiln, or the game's own folder when that is in
 /// a repository of its own.
-fn tracked_project(game: &Path) -> Option<PathBuf> {
+fn tracked_project(game: &Path, open: Option<PathBuf>) -> Option<PathBuf> {
     use crate::platform::git;
-    let open = crate::workspace::current_folder().filter(|folder| game.starts_with(folder) && git::toplevel(folder) == git::toplevel(game));
+    let open = open.filter(|folder| game.starts_with(folder) && git::toplevel(folder) == git::toplevel(game));
     let project = open.unwrap_or_else(|| game.to_path_buf());
     git::tracked(&project).then_some(project)
 }
@@ -55,19 +126,13 @@ impl Engine {
         if !crate::theme::git_missing(ui) {
             return;
         }
-        let old = self.xf.x.gitv.branches_at.is_none_or(|at| at.elapsed() > Duration::from_secs(3));
-        if old || self.xf.x.gitv.root_of != project {
-            self.xf.x.gitv.root = tracked_project(&project);
-            self.xf.x.gitv.root_of = project;
-            self.xf.x.gitv.branches_at = Some(Instant::now());
-            if let Some(root) = self.xf.x.gitv.root.clone() {
-                self.xf.x.gitv.branches = crate::modules::git::tabs::projects::vcs::branches(&root);
-                self.xf.x.gitv.current = crate::platform::git::branch(&root);
-                self.xf.x.gitv.too_wide =
-                    crate::platform::git::larger(&root).map(|top| crate::modules::git::tabs::projects::vcs::too_wide(&top));
+        let view = &mut self.xf.x.gitv;
+        view.follow(&project);
+        let Some(Tracked { root, branches, current, too_wide }) = view.tracked.as_ref().and_then(Option::as_ref) else {
+            if view.tracked.is_none() {
+                ui.label(egui::RichText::new("Loading…").color(theme::TEXT_MUTED));
+                return;
             }
-        }
-        let Some(root) = self.xf.x.gitv.root.clone() else {
             crate::theme::empty_note(
                 ui,
                 "empty",
@@ -76,46 +141,39 @@ impl Engine {
             );
             return;
         };
-        let branches = self.xf.x.gitv.branches.clone();
+        let root = root.clone();
+        let page = &mut view.page;
+        page.follow(&root);
+        if page.keep_up(ui.ctx()) {
+            view.read_at = None;
+            view.blame = None;
+            acts.push(Act::RefreshFiles);
+        }
         ui.horizontal(|ui| {
             // "HEAD" for a detached one, as Home says it.
-            let current: String = self.xf.x.gitv.current.clone().unwrap_or_else(|| "HEAD".into());
-            crate::theme::kit::menu_button(ui, format!("{current} ▾"), |ui| {
-                let off = self.xf.x.gitv.too_wide.clone();
-                crate::theme::enabled_group(ui, off.is_none(), off.as_deref().unwrap_or_default(), |ui| {
-                    for (name, is_current) in &branches {
-                        if crate::ui::menu::choice(ui, *is_current, &name).clicked() && !is_current {
-                            match net::checkout(&root, name) {
-                                Ok(()) => {
-                                    notify(Level::Success, format!("Now on {name}"));
-                                    acts.push(Act::RefreshFiles);
-                                }
-                                Err(error) => notify(Level::Error, format!("{error:#}")),
-                            }
-                            self.xf.x.gitv.branches_at = None;
+            let shown = current.as_deref().unwrap_or("HEAD");
+            crate::theme::kit::menu_button(ui, format!("{shown} ▾"), |ui| {
+                let off = too_wide.as_deref().or(page.busy().then_some(BUSY));
+                crate::theme::enabled_group(ui, off.is_none(), off.unwrap_or_default(), |ui| {
+                    for (name, is_current) in branches {
+                        if crate::ui::menu::choice(ui, *is_current, name).clicked() && !is_current {
+                            let name = name.clone();
+                            page.run("Switching", move |p| net::checkout(p, &name).map(|_| format!("Now on {name}")));
                             ui.close();
                         }
                     }
                     ui.separator();
-                    ui.add(
-                        crate::theme::kit::TextEdit::singleline(&mut self.xf.x.gitv.new_branch)
-                            .hint_text("New branch name")
-                            .desired_width(160.0),
-                    );
-                    if crate::ui::menu::item(ui, "plus", "Make and switch").clicked() && !self.xf.x.gitv.new_branch.trim().is_empty() {
-                        match net::new_branch(&root, self.xf.x.gitv.new_branch.trim()) {
-                            Ok(()) => self.xf.x.gitv.new_branch.clear(),
-                            Err(error) => notify(Level::Error, format!("{error:#}")),
-                        }
-                        self.xf.x.gitv.branches_at = None;
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut view.new_branch).hint_text("New branch name").desired_width(160.0));
+                    if crate::ui::menu::item(ui, "plus", "Make and switch").clicked() && !view.new_branch.trim().is_empty() {
+                        let name = view.new_branch.trim().to_string();
+                        page.run("Making a branch", move |p| net::new_branch(p, &name).map(|_| format!("Now on {name}")));
                         ui.close();
                     }
                 });
             });
-            let picked = self.xf.x.gitv.page.picked().map(String::from);
-            if picked.is_some() {
-                crate::theme::kit::selectable_value(ui, &mut self.xf.x.gitv.blame_on, false, "Changes");
-                crate::theme::kit::selectable_value(ui, &mut self.xf.x.gitv.blame_on, true, "Who wrote each line");
+            if page.picked().is_some() {
+                crate::theme::kit::selectable_value(ui, &mut view.blame_on, false, "Changes");
+                crate::theme::kit::selectable_value(ui, &mut view.blame_on, true, "Who wrote each line");
             }
             if theme::quiet_button(ui, "Open Git Tracker", "History, branches, push and pull").clicked()
                 && let Some(m) = crate::suite::module("projects")
@@ -123,34 +181,22 @@ impl Engine {
                 crate::modules::mailbox::post("workspace", "module", m.id.to_string());
             }
         });
+        page.branch = current.clone().unwrap_or_default();
         ui.add_space(4.0);
-        if self.xf.x.gitv.blame_on
-            && let Some(file) = self.xf.x.gitv.page.picked().map(String::from)
-        {
-            if self.xf.x.gitv.blame.as_ref().is_none_or(|b| b.0 != file) {
-                let text = blame_text(&root, &file).unwrap_or_else(|e| format!("{e:#}"));
-                self.xf.x.gitv.blame = Some((file.clone(), text));
-            }
-            if let Some((_, text)) = &self.xf.x.gitv.blame {
-                crate::theme::bars_beside(ui);
-                egui::ScrollArea::both().id_salt("eng_git_blame").auto_shrink([false, false]).show(ui, |ui| {
-                    ui.add(
-                        egui::Label::new(egui::RichText::new(text).monospace().size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY))
-                            .extend(),
-                    );
-                });
-            }
+        if let Some(file) = page.picked().filter(|_| view.blame_on).map(String::from) {
+            let Some(text) = view.blamed(&root, &file) else {
+                ui.label(egui::RichText::new("Loading…").color(theme::TEXT_MUTED));
+                return;
+            };
+            crate::theme::bars_beside(ui);
+            egui::ScrollArea::both().id_salt("eng_git_blame").auto_shrink([false, false]).show(ui, |ui| {
+                let text = egui::RichText::new(text).monospace().size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY);
+                ui.add(egui::Label::new(text).extend());
+            });
             return;
         }
-        self.xf.x.gitv.blame = None;
-        let page = &mut self.xf.x.gitv.page;
-        page.follow(&root);
-        page.branch = self.xf.x.gitv.current.clone().unwrap_or_default();
-        if page.ui(ui) {
-            acts.push(Act::RefreshFiles);
-        }
-        if page.confirm_window(ui.ctx()) {
-            acts.push(Act::RefreshFiles);
-        }
+        view.blame = None;
+        view.page.ui(ui);
+        view.page.confirm_window(ui.ctx());
     }
 }

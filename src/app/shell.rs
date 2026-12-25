@@ -588,6 +588,7 @@ impl eframe::App for Shell {
     fn on_exit(&mut self) {
         crate::ui::usage::save();
         crate::auto_export::wait();
+        crate::modules::git::tabs::projects::shelf::wait();
         if let Some(root) = self.ws.current.clone() {
             let _ = crate::auto_export::keep_godot_ids(&root);
         }

@@ -6,10 +6,10 @@ use crate::modules::git::tabs::projects::{
     vcs::{self, FileState},
 };
 use crate::theme::{self, size};
+use crate::ui::background::{self, Pending};
 use eframe::egui::{self, Color32, RichText, vec2};
 use std::{
     path::Path,
-    sync::mpsc,
     time::{Duration, Instant},
 };
 
@@ -28,7 +28,7 @@ pub(super) struct Shown {
     /// The file that `preview` is of, and when it was selected.
     of: Option<(String, Instant)>,
     preview: Option<Preview>,
-    pub reading: Option<mpsc::Receiver<Preview>>,
+    pub reading: Option<Pending<Preview>>,
     /// The file may have changed since it was read.
     old: bool,
 }
@@ -40,7 +40,6 @@ impl Shown {
     }
 
     pub fn arrived(&mut self, preview: Option<Preview>) {
-        self.reading = None;
         self.preview = Some(preview.unwrap_or_else(|| Preview::Note("This file could not be shown".into())));
     }
 
@@ -48,20 +47,13 @@ impl Shown {
         if self.of.as_ref().is_none_or(|(of, _)| *of != file.path) {
             *self = Shown { of: Some((file.path.clone(), Instant::now())), old: true, ..Default::default() };
         }
-        match self.reading.as_ref().map(|rx| rx.try_recv()) {
-            Some(Ok(preview)) => self.arrived(Some(preview)),
-            Some(Err(mpsc::TryRecvError::Disconnected)) => self.arrived(None),
-            Some(Err(mpsc::TryRecvError::Empty)) | None => {}
+        if let Some(preview) = background::done(&mut self.reading) {
+            self.arrived(preview);
         }
         if self.old && self.reading.is_none() {
             self.old = false;
-            let (tx, rx) = mpsc::channel();
             let (ctx, project, file) = (ctx.clone(), project.to_path_buf(), file.clone());
-            std::thread::spawn(move || {
-                let _ = tx.send(look(&ctx, &project, &file, merging));
-                ctx.request_repaint();
-            });
-            self.reading = Some(rx);
+            self.reading = Some(background::start(move || look(&ctx, &project, &file, merging)));
         }
     }
 

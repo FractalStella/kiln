@@ -6,7 +6,7 @@ impl Commit {
     pub(in crate::modules::git::tabs::projects) fn wait(&mut self) -> bool {
         let mut well = true;
         if let Some(task) = self.task.take() {
-            let end = task.end.recv().ok();
+            let end = task.end.and_then(|end| end.recv().ok());
             well = end.as_ref().is_some_and(|end| end.0);
             self.ended(end, task.message);
         }
@@ -54,7 +54,7 @@ fn opened(tag: &str) -> (PathBuf, Commit) {
 #[test]
 fn a_task_keeps_others_out_and_its_end_shows_the_project_as_it_left_it() {
     let (dir, mut form) = opened("task");
-    let (go, wait) = mpsc::channel::<()>();
+    let (go, wait) = std::sync::mpsc::channel::<()>();
     let wait = std::sync::Arc::new(std::sync::Mutex::new(wait));
     while form.task.is_none() {
         let wait = wait.clone();

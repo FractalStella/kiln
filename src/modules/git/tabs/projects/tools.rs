@@ -3,6 +3,7 @@
 use super::commit::{BUSY, Commit};
 use super::{core::Project, history, net, remote, vcs};
 use crate::theme;
+use crate::ui::background::{self, Pending};
 use crate::ui::dialog::{self, Answer, Buttons, Dialog};
 use eframe::egui::{self, RichText};
 use std::{
@@ -63,7 +64,7 @@ pub struct GitTools {
     /// `facts` are still right.
     read: bool,
     facts: Facts,
-    facts_rx: Option<mpsc::Receiver<Facts>>,
+    facts_rx: Option<Pending<Facts>>,
     /// How the last command ended: what it did, or what went wrong.
     out: Option<Result<String, String>>,
     /// Something changed that the panels show.
@@ -197,9 +198,8 @@ impl GitTools {
     }
 
     /// Keeps `facts` right. `head` is the last commit: with another one the steps start over.
-    fn follow(&mut self, ctx: &egui::Context, path: &Path, head: Option<&str>) {
-        if let Some(facts) = self.facts_rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
-            self.facts_rx = None;
+    fn follow(&mut self, path: &Path, head: Option<&str>) {
+        if let Some(Some(facts)) = background::done(&mut self.facts_rx) {
             // What was chosen for the steps stays.
             let steps = std::mem::take(&mut self.facts.steps);
             self.facts = facts;
@@ -214,14 +214,9 @@ impl GitTools {
         }
         if !self.read {
             self.read = true;
-            let (tx, rx) = mpsc::channel();
-            let (ctx, path) = (ctx.clone(), path.to_path_buf());
-            std::thread::spawn(move || {
-                let _ = tx.send(Facts::read(&path));
-                ctx.request_repaint();
-            });
+            let path = path.to_path_buf();
             // An answer that is on its way is older.
-            self.facts_rx = Some(rx);
+            self.facts_rx = Some(background::start(move || Facts::read(&path)));
         }
     }
 
@@ -232,7 +227,7 @@ impl GitTools {
             *self = GitTools { open: self.open, page: self.page, project: path.to_path_buf(), ..Default::default() };
         }
         self.poll(ctx);
-        self.follow(ctx, path, form.head());
+        self.follow(path, form.head());
         let too_wide = p.too_wide();
         let off = too_wide.as_deref().or(form.busy().then_some(BUSY));
         let dialog = Dialog::new("Git commands").cancel("Close").width(DIALOG_W).height(DIALOG_H);

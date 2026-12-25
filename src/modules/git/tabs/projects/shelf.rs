@@ -11,6 +11,7 @@ use std::{
     collections::BTreeSet,
     path::{Path, PathBuf},
     sync::{Mutex, MutexGuard, TryLockError},
+    time::{Duration, Instant},
 };
 
 const FOLDER: &str = "kiln-shelf";
@@ -77,6 +78,16 @@ pub fn hold_if_free() -> Option<Held> {
 /// Whether something changes a project now, also a pull that Home started.
 pub fn moving() -> bool {
     matches!(MOVING.try_lock(), Err(TryLockError::WouldBlock))
+}
+
+/// Waits for what still changes a project, before Kiln closes. Not for ever: a pull can hang on the network, and it can
+/// be broken off without loss.
+pub fn wait() {
+    const LONGEST: Duration = Duration::from_secs(10);
+    let since = Instant::now();
+    while moving() && since.elapsed() < LONGEST {
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 /// A project that is one folder of a larger repository has no shelf: the one there holds files named from the top.
