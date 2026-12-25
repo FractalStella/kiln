@@ -36,7 +36,13 @@ fn an_opened_document_is_scrolled_into_sight_once() {
             let mut events = vec![egui::Event::PointerMoved(pos2(100.0, 10.0))];
             if frame == 0 && wheel != 0.0 {
                 let (unit, phase) = (egui::MouseWheelUnit::Point, egui::TouchPhase::Move);
-                events.push(egui::Event::MouseWheel { unit, delta: vec2(wheel, 0.0), phase, modifiers: egui::Modifiers::NONE });
+                events.push(egui::Event::MouseWheel {
+                    unit,
+                    delta: vec2(wheel, 0.0),
+                    phase,
+                    modifiers: egui::Modifiers::NONE,
+                    source: egui::MouseWheelSource::Unknown,
+                });
             }
             let screen_rect = Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(300.0, 200.0)));
             theme::run_headless(&ctx, egui::RawInput { screen_rect, time: Some(time), events, ..Default::default() }, |ui| {
@@ -58,7 +64,8 @@ fn an_opened_document_is_scrolled_into_sight_once() {
     assert!(seen(left_of(&all[..5], &["first one"], 0.0)["first one"]));
     assert!(seen(left_of(&all, &["last one"], 0.0)["last one"]), "opened again");
     let both = ["first one", "last one"];
-    left_of(&all, &both, 0.0);
-    let scrolled = left_of(&all, &both, 60.0)["first one"];
+    let before = left_of(&all, &both, 0.0)["first one"];
+    let scrolled = left_of(&all, &both, -60.0)["first one"];
+    assert!(scrolled < before, "the wheel scrolls it");
     assert_eq!(left_of(&all, &both, 0.0)["first one"], scrolled, "it stays where it is");
 }
