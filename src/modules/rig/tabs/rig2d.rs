@@ -2018,7 +2018,10 @@ fn wrap_deg(a: f32) -> f32 {
 fn turn_from(from: f32, to: f32) -> f32 {
     from + wrap_deg(to - from)
 }
-use crate::ui::egui_util::seg_dist;
+use crate::{
+    gfx::rig2d::state::{LoadedMask, Saved},
+    ui::egui_util::seg_dist,
+};
 
 pub struct RigSnap {
     gpu: Gpu,
@@ -2032,14 +2035,8 @@ fn clone_tex(t: &GpuTex) -> GpuTex {
 }
 impl RigSnap {
     fn new(gpu: &Gpu, doc: &Doc) -> RigSnap {
-        let mut masks: Vec<Arc<GpuMask>> = vec![];
-        let json = doc.project_json(&mut masks);
-        let layers = doc
-            .nodes
-            .iter()
-            .enumerate()
-            .filter_map(|(i, n)| if let Kind::Layer(l) = &n.kind { Some((i, clone_tex(&l.color))) } else { None })
-            .collect();
+        let Saved { json, layers, masks } = doc.saved();
+        let layers = layers.iter().map(|(id, l)| (*id, clone_tex(&l.color))).collect();
         RigSnap { gpu: gpu.clone(), json, layers, masks: masks.iter().map(|m| clone_tex(&m.tex)).collect(), doc: Mutex::new(None) }
     }
     fn with<R>(&self, f: impl FnOnce(&Gpu, &Doc, &mut Compositor) -> anyhow::Result<R>) -> anyhow::Result<R> {
@@ -2052,7 +2049,7 @@ impl RigSnap {
                 gp,
                 &self.json,
                 &|id| self.layers.iter().find(|l| l.0 == id).map(|(_, t)| (t.w, t.h, gp.read_tex(t, 4))),
-                &|i| self.masks.get(i).map(|t| crate::gfx::rig2d::doc::LoadedMask { w: t.w, h: t.h, a: gp.read_tex(t, 1) }),
+                &|i| self.masks.get(i).map(|t| LoadedMask { w: t.w, h: t.h, a: gp.read_tex(t, 1) }),
             )?;
             *g = Some((d, Compositor::new(gp)));
         }
@@ -2180,7 +2177,7 @@ impl Tab for Rig2d {
         }
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        // Not `project_json`: it builds a fresh map each time, so its order (and the hash) would change on its own.
+        // Not `Doc::saved`: it builds a fresh map each time, so its order (and the hash) would change on its own.
         doc.snapshot().hash(&mut h);
         (doc.width, doc.height, &doc.notes).hash(&mut h);
         for (i, n) in doc.nodes.iter().enumerate() {

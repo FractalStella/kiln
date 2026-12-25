@@ -521,8 +521,9 @@ impl Rig2d {
                     pool.entry((doc.nodes[i].name.clone(), is_group(doc, i))).or_default().push_back(i);
                 }
             }
-            for (f, _) in &fkeys {
-                if map.contains_key(f) {
+            for (f, k) in &fkeys {
+                // A layer that was left out or deleted here must not take the place of another with its name.
+                if map.contains_key(f) || doc.ext.src_skip.contains(k) {
                     continue;
                 }
                 if let Some(e) = pool.get_mut(&fnames[*f]).and_then(|q| q.pop_front()) {
