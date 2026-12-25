@@ -241,8 +241,11 @@ impl Code {
         self.ide.reset();
         self.term = None;
         self.run_term = None;
-        self.conflicts.clear();
-        self.save_failed.clear();
+        // Tabs with unsaved text stay open, and so does what is known about their files.
+        let docs = &self.docs;
+        let open = |p: &PathBuf| docs.iter().any(|d| d.path == *p);
+        self.conflicts.retain(open);
+        self.save_failed.retain(open);
         self.build_from = 0;
         self.root = Some(dir.clone());
         self.classes_changed();
@@ -742,10 +745,8 @@ impl Code {
             self.show_run = false;
         }
         if self.run_term.is_some() {
-            ui.horizontal(|ui| {
-                crate::theme::kit::selectable_value(ui, &mut self.show_run, true, "Run");
-                crate::theme::kit::selectable_value(ui, &mut self.show_run, false, "Your terminal");
-            });
+            let consoles = [(true, "Run", "The program Run started"), (false, "Your terminal", "Your own shell; Run leaves it alone")];
+            theme::segmented(ui, &mut self.show_run, &consoles);
         }
         let run = self.show_run && self.run_term.is_some();
         if !run && self.term.is_none() {

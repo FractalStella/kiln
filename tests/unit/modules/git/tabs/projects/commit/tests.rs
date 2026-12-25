@@ -233,6 +233,25 @@ fn a_failed_pull_with_older_work_set_aside_keeps_the_newer_edit() {
     let _ = std::fs::remove_dir_all(mine);
 }
 #[test]
+fn a_pull_stops_before_it_replaces_an_ignored_file_and_gives_the_work_back() {
+    let origin = repo("ignored-origin");
+    std::fs::write(origin.join(".gitignore"), "*.log\n").unwrap();
+    commit(&origin, "base\n", "first");
+    let mine = clone_of(&origin, "ignored-mine");
+    std::fs::write(origin.join("save.log"), "theirs\n").unwrap();
+    g(&origin, &["add", "-f", "save.log"]);
+    commit(&origin, "theirs\n", "second");
+    std::fs::write(mine.join("save.log"), "mine\n").unwrap();
+    std::fs::write(mine.join("a.txt"), "edited\n").unwrap();
+    let read = |name: &str| std::fs::read_to_string(mine.join(name)).unwrap();
+    let why = format!("{:#}", net::pull(&mine).unwrap_err());
+    assert!(why.contains("The pull would replace files that git ignores here: save.log"), "{why}");
+    assert_eq!((read("save.log"), read("a.txt")), ("mine\n".to_string(), "edited\n".to_string()));
+    assert!(!crate::modules::git::tabs::projects::shelf::filled(&mine));
+    let _ = std::fs::remove_dir_all(origin);
+    let _ = std::fs::remove_dir_all(&mine);
+}
+#[test]
 fn a_push_after_a_teammate_says_so_instead_of_pretending() {
     let bare = std::env::temp_dir().join(format!("kiln-commit-bare-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&bare);

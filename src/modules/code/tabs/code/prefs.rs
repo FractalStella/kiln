@@ -240,6 +240,11 @@ impl Code {
 
     pub(super) fn leave_window(&mut self, ctx: &egui::Context) {
         let Some(leave) = self.leave.clone() else { return };
+        // The folder that is open already: nothing is left, so nothing closes.
+        if matches!(&leave, Leave::Folder(dir, _) if self.root.as_ref() == Some(dir)) {
+            self.leave = None;
+            return;
+        }
         let leaving = |d: &CodeDoc| match &leave {
             Leave::Close(paths) => paths.contains(&d.path),
             Leave::Folder(..) => true,

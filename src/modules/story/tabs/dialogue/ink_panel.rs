@@ -9,18 +9,22 @@ const TYPING_REST: Duration = Duration::from_millis(250);
 const ERRORS_H: f32 = 90.0;
 
 impl DialogueTab {
-    /// Reads the text into the story: as an edit of it, or as an ink file whose mistakes are gone now.
-    fn apply_ink(&mut self, source: &str) -> Result<(), Vec<String>> {
+    /// Reads the text into the story: as an edit of it, or as an ink file whose mistakes are gone now. False when the
+    /// text lacks what the canvas got while it had mistakes.
+    fn apply_ink(&mut self, source: &str) -> Result<bool, Vec<String>> {
         if self.ink_file {
             self.status = self.add_ink(source)?;
             self.drop_ink();
-            return Ok(());
+            return Ok(true);
         }
-        let merged = ink_merge::merge(self.ink_base.as_ref().unwrap_or(&self.d), &self.d, source)?;
-        // What the next edit of this text starts from.
-        self.ink_base = Some(merged.clone());
+        let base = self.ink_base.as_ref().unwrap_or(&self.d);
+        let mut edited = ink_merge::read_edit(base, source)?;
+        let merged = ink_merge::bring_over(base, &self.d, &mut edited);
+        let whole = merged == edited;
+        // What the next edit of this text starts from: only what the text says, or it would seem to take out the rest.
+        self.ink_base = Some(edited);
         if merged == self.d {
-            return Ok(());
+            return Ok(whole);
         }
         self.d = merged;
         self.inline = None;
@@ -28,7 +32,7 @@ impl DialogueTab {
         self.fix_refs();
         self.mark_struct();
         self.commit_now();
-        Ok(())
+        Ok(whole)
     }
 
     /// Forgets the ink text: it is written again when its panel shows.
@@ -38,7 +42,32 @@ impl DialogueTab {
         self.ink_base = None;
         self.ink_seen = None;
         self.ink_file = false;
-        self.ink_discard = false;
+    }
+
+    /// Puts text away that the story could not take. A step of undo brings it back.
+    fn discard_ink(&mut self, words: String, errors: Vec<String>) {
+        self.commit_now();
+        self.undo.discard(undo::TypedInk { words, errors, base: self.ink_base.take(), file: self.ink_file });
+        self.drop_ink();
+    }
+
+    pub(super) fn bring_back_ink(&mut self, ink: &undo::TypedInk) {
+        let waits = self.ink_typed.is_some() || self.ink_text.as_ref().is_some_and(|(_, errors)| !errors.is_empty());
+        if waits {
+            notify(Level::Info, "The discarded ink stays away: newer ink is not in the story yet");
+            return;
+        }
+        self.drop_ink();
+        self.ink_text = Some((ink.words.clone(), ink.errors.clone()));
+        self.ink_base = ink.base.clone();
+        self.ink_file = ink.file;
+    }
+
+    /// Discards the text again, unless something else was typed since.
+    pub(super) fn discard_again(&mut self, ink: &undo::TypedInk) {
+        if self.ink_text.as_ref().is_some_and(|(words, _)| *words == ink.words) {
+            self.drop_ink();
+        }
     }
 
     fn write_ink(&mut self) -> String {
@@ -56,27 +85,27 @@ impl DialogueTab {
             (false, false) => ("The graph waits until this reads correctly", theme::WARNING),
             (false, true) => ("This file is added to the story when it reads correctly", theme::WARNING),
         };
+        let mut discard = false;
         let row = vec2(ui.available_width(), size::ROW);
         ui.allocate_ui_with_layout(row, egui::Layout::right_to_left(egui::Align::Center), |ui| {
             theme::enabled_group(ui, !errors.is_empty(), "The story has everything that was typed", |ui| {
-                if theme::quiet_button(ui, "Discard typed ink", "Shows the ink of the story again, as the graph is now").clicked() {
-                    self.ink_discard = true;
+                if theme::quiet_button(
+                    ui,
+                    "Discard typed ink",
+                    "Shows the ink of the story again, as the graph is now. Undo brings the typed ink back",
+                )
+                .clicked()
+                {
+                    discard = true;
                 }
             });
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.add(egui::Label::new(RichText::new(state).size(text::SMALL).color(ink)).truncate());
             });
         });
-        if self.ink_discard {
-            let question = "Discard the ink that the story could not take? It can't be brought back.";
-            match dialog::confirm(ui.ctx(), "Discard typed ink", question, "Discard") {
-                Answer::Waiting => {}
-                Answer::Main => {
-                    self.drop_ink();
-                    (words, errors) = (self.write_ink(), vec![]);
-                }
-                _ => self.ink_discard = false,
-            }
+        if discard {
+            self.discard_ink(words, errors);
+            (words, errors) = (self.write_ink(), vec![]);
         }
         let id = egui::Id::unique("story_ink_text");
         let font = egui::TextStyle::Monospace.resolve(ui.style());
@@ -145,9 +174,11 @@ impl DialogueTab {
     fn apply_typed(&mut self, words: &str, errors: &mut Vec<String>) {
         self.ink_typed = None;
         match self.apply_ink(words) {
-            Ok(()) => {
+            Ok(whole) => {
                 errors.clear();
-                self.ink_seen = None;
+                if whole {
+                    self.ink_seen = None;
+                }
             }
             Err(e) => *errors = e,
         }

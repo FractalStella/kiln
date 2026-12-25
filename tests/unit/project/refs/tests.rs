@@ -68,3 +68,20 @@ fn renaming_a_method_in_one_script_updates_only_its_own_connections() {
     assert!(after.contains("to=\"Chest\" method=\"_on_body_entered\""), "{after}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_moved_ember_script_takes_its_gdscript_ids_and_references_along() {
+    let dir = std::env::temp_dir().join(format!("kiln-follow-move-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("hero.kn"), "").unwrap();
+    std::fs::write(dir.join("door.gd"), "extends Node\n# kiln-generated-from: door.kn\n").unwrap();
+    std::fs::write(dir.join("door.gd.uid"), "uid://a").unwrap();
+    std::fs::write(dir.join("level.tscn"), "path=\"res://door.gd\"\n").unwrap();
+    let done = follow_move(&dir, &dir.join("door.kn"), &dir.join("hero.kn"));
+    assert_eq!(done, Followed { changed: 1, generated: Some((dir.join("door.gd"), dir.join("hero.gd"))) });
+    assert!(std::fs::read_to_string(dir.join("hero.gd")).unwrap().ends_with("from: hero.kn\n"));
+    assert!(dir.join("hero.gd.uid").is_file());
+    assert_eq!(std::fs::read_to_string(dir.join("level.tscn")).unwrap(), "path=\"res://hero.gd\"\n");
+    let _ = std::fs::remove_dir_all(&dir);
+}

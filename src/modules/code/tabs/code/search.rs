@@ -263,15 +263,17 @@ impl Code {
                 continue;
             };
             let (new, n) = replace_in_lines(&text, &lines, &q);
-            if let Some(d) = self.docs.iter_mut().find(|d| d.path == file) {
-                d.text = new;
-            } else if let Err(e) = self.write_closed(&file, new) {
+            let tab = self.docs.iter().position(|d| d.path == file);
+            let done = match tab {
+                Some(i) => self.give_text(i, new),
+                None => self.write_closed(&file, new),
+            };
+            if let Err(e) = done {
                 self.output.push(format!("{} was not changed: {e:#}", file.display()));
                 failed += 1;
                 continue;
-            } else {
-                saved += 1;
             }
+            saved += usize::from(tab.is_none());
             changed += n;
         }
         let mut note =
@@ -329,7 +331,7 @@ impl Code {
             }
         }
         if let Some(job) = &self.folder.job {
-            let words = format!("Searching: {} of {} files", job.done.load(Ordering::Relaxed), job.total);
+            let words = crate::util::text::pl(format!("Searching: {} of {} file(s)", job.done.load(Ordering::Relaxed), job.total));
             let mut stop = false;
             ui.horizontal(|ui| {
                 ui.label(RichText::new(words).color(theme::TEXT_MUTED));
@@ -490,12 +492,12 @@ impl Code {
                     if to.exists() && !same_file {
                         Err(anyhow::anyhow!("That name is taken"))
                     } else {
-                        std::fs::rename(p, &to).map(|_| self.file_moved(p, Some(&to))).map_err(anyhow::Error::from)
+                        std::fs::rename(p, &to).map(|_| self.renamed_on_disk(p, &to)).map_err(anyhow::Error::from)
                     }
                 }
                 FileAsk::Delete(p) => {
                     let gone = if p.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) };
-                    gone.map(|_| self.file_moved(p, None)).map_err(anyhow::Error::from)
+                    gone.map(|_| self.deleted_on_disk(p)).map_err(anyhow::Error::from)
                 }
             };
             match result {

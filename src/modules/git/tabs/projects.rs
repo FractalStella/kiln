@@ -94,7 +94,9 @@ struct Repo {
 
 impl Repo {
     fn read(p: &Path, commits: usize) -> Self {
-        Self { rows: core::graph(p, commits), branches: vcs::branches(p), tags: vcs::tags(p), stashes: vcs::stash_list(p) }
+        // What is stored in a larger repository can be from any folder of it.
+        let stashes = if crate::platform::git::larger(p).is_some() { vec![] } else { vcs::stash_list(p) };
+        Self { rows: core::graph(p, commits), branches: vcs::branches(p), tags: vcs::tags(p), stashes }
     }
 }
 
@@ -467,7 +469,6 @@ impl Projects {
     }
     fn refresh_project(&mut self, path: &Path) {
         if let Some(pp) = self.list.iter_mut().find(|x| x.path == path) {
-            pp.is_git = pp.path.join(".git").exists();
             core::fill_git(pp);
         }
         if self.sel.as_deref() == Some(path) {
@@ -560,7 +561,7 @@ impl Tab for Projects {
         }
         self.poll(ui);
         self.poll_reading();
-        self.commit.busy = self.job.is_some() || shelf::moving();
+        self.commit.busy = self.job.is_some();
         theme::git_missing(ui);
         if self.signed != crate::github_login::generation() {
             self.signed = crate::github_login::generation();

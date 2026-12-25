@@ -323,6 +323,9 @@ impl Rig2d {
     /// Puts another rig in the tab: nothing of the one before (history, selection, pose, time) stays.
     fn take_doc(&mut self, doc: Doc) {
         self.cancel_drag();
+        // Whatever was still being read for the rig before must not land in this one.
+        self.loading = None;
+        (self.pick_rx, self.multi.img_rx, self.multi.img_load) = (None, None, None);
         self.multi.undo_rev += 1;
         self.undo.clear();
         self.redo.clear();
@@ -331,6 +334,8 @@ impl Rig2d {
         self.doc = Some(doc);
         self.sel = Sel::None;
         self.wp_bone = None;
+        self.text_edit = None;
+        self.ext_ui.sel_mask = None;
         self.bind_set.clear();
         self.x.ksel.clear();
         self.dr.on_restore();
@@ -350,6 +355,7 @@ impl Rig2d {
         self.mode == Mode::Animate || self.playing
     }
     fn commit(&mut self) {
+        self.end_outgrown_pose();
         if let Some(d) = self.doc.as_mut() {
             d.sync_switches();
         }
@@ -677,6 +683,8 @@ impl Rig2d {
     }
 
     fn add_group(&mut self) {
+        // The layers' places are about to be measured from the group.
+        self.drop_pose();
         let Some(doc) = self.doc.as_mut() else { return };
         let (parent, wrap) = match self.sel {
             Sel::Node(i) => (doc.nodes[i].parent, Some(i)),
@@ -751,6 +759,8 @@ impl Rig2d {
         }
         let Kind::Group { children } = &doc.nodes[id].kind else { return };
         let kids = children.clone();
+        self.drop_pose();
+        let Some(doc) = self.doc.as_mut() else { return };
         let parent = doc.nodes[id].parent;
         let rest = doc.eval_pose(None, 0.0);
         let ipw = inv(&parent.map_or(IDENT, |p| rest.nodes[p].world));
@@ -2033,6 +2043,8 @@ impl RigSnap {
         RigSnap { gpu: gpu.clone(), json, layers, masks: masks.iter().map(|m| clone_tex(&m.tex)).collect(), doc: Mutex::new(None) }
     }
     fn with<R>(&self, f: impl FnOnce(&Gpu, &Doc, &mut Compositor) -> anyhow::Result<R>) -> anyhow::Result<R> {
+        // The pose caches belong to the thread, and this one may have drawn another rig before.
+        bump_rev();
         let mut g = self.doc.lock().map_err(|_| anyhow::anyhow!("rig snapshot poisoned"))?;
         if g.is_none() {
             let gp = &self.gpu;
@@ -2126,10 +2138,13 @@ impl Tab for Rig2d {
         self.reexport_after_save();
     }
     fn forge_files(&mut self, stem: &str, cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
-        match &self.doc {
-            Some(d) if d.ext.export_to.is_none() => crate::import::rigforge::files(&mut Compositor::new(cx.gpu), d, stem),
-            _ => vec![],
-        }
+        let Some(d) = self.doc.as_ref().filter(|d| d.ext.export_to.is_none() && !d.anims.is_empty()) else { return vec![] };
+        let Some(place) = crate::import::rigforge::place(stem) else { return vec![] };
+        // Every clip is drawn, which takes a while, so it waits for the worker that writes the files.
+        let (snap, stem) = (RigSnap::new(cx.gpu, d), stem.to_string());
+        vec![crate::auto_export::ForgeFile::set("animations", move || {
+            snap.with(|_, d, c| crate::import::rigforge::files(c, d, &stem, &place))
+        })]
     }
     fn exports_itself_on_save(&self) -> bool {
         self.doc.as_ref().and_then(|d| d.ext.export_to.as_ref()).is_some_and(|t| t.on_save)

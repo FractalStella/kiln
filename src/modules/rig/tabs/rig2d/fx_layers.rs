@@ -45,10 +45,8 @@ pub fn tick(app: &mut Rig2d, ctx: &egui::Context) {
         app.commit();
     }
     let Some(doc) = &app.doc else { return };
-    // Hidden effects draw nothing, so they need no clock.
-    let has = doc.fx.any_effect_active(doc)
-        || doc.fx.layer_stacks.iter().any(|(id, s)| s.any_active() && doc.is_live(*id) && !doc.nodes[*id].hidden);
-    if has && LIVE.with(|l| l.get()) && !app.playing {
+    // Effects that are hidden or stand still need no clock.
+    if doc.fx.any_moving(doc) && LIVE.with(|l| l.get()) && !app.playing {
         screenfx::set_clock(Some(T0.with(|t| t.elapsed().as_secs_f32())));
         app.dirty = true;
         ctx.request_repaint();

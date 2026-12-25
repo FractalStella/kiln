@@ -1,3 +1,4 @@
+use crate::platform::git;
 use serde::Serialize as _;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -112,28 +113,23 @@ fn merge_bytes(name: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8], r: &
         // Whole text files go through git's own 3-way merge, which has no size limit. git calls edits on neighbouring
         // lines a clash; Kiln's line table then gets a try, as it keeps both when no line was changed two ways (and
         // it is the only merge when git cannot run). It returns None on a real clash, which stays the user's call.
-        if let Ok((text, true)) = crate::platform::git::merge_file(b.as_bytes(), mine, theirs, ["yours", "common version", "theirs"]) {
+        if let Ok((text, true)) = git::merge_file(b.as_bytes(), mine, theirs, git::OnClash::Mark(["yours", "common version", "theirs"])) {
             return Ok(text);
         }
         if let Some(text) = crate::util::textmerge::merge_text(b, m, t) {
             return Ok(text.into_bytes());
         }
         r.both_changed.push(name.to_string());
-        return Ok(mine_where_both(b, m, t).unwrap_or_else(|| mine.to_vec()));
+        return Ok(mine_where_both(b, m, t));
     }
     r.both_changed.push(name.to_string());
     Ok(mine.to_vec())
 }
 
 /// Two texts that clash, with mine at each clash and everything else from both.
-fn mine_where_both(base: &str, mine: &str, theirs: &str) -> Option<Vec<u8>> {
-    let dir = tempfile::tempdir().ok()?;
-    let paths = ["mine", "base", "theirs"].map(|n| dir.path().join(n));
-    for (path, text) in paths.iter().zip([mine, base, theirs]) {
-        std::fs::write(path, text).ok()?;
-    }
-    let done = crate::platform::git::output(crate::platform::git::bare().args(["merge-file", "-p", "--ours"]).args(&paths)).ok()?;
-    done.status.success().then_some(done.stdout)
+fn mine_where_both(base: &str, mine: &str, theirs: &str) -> Vec<u8> {
+    git::merge_file(base.as_bytes(), mine.as_bytes(), theirs.as_bytes(), git::OnClash::KeepMine)
+        .map_or_else(|_| mine.as_bytes().to_vec(), |(bytes, _)| bytes)
 }
 
 /// Writes `merged` with the indentation and the last line break of the file it came from.
@@ -448,7 +444,7 @@ fn merge_val(b: Option<&Value>, m: &Value, t: &Value, path: &str, key: &str, r: 
                 Some(s) => Value::String(s),
                 None => {
                     r.both_changed.push(path.to_string());
-                    mine_where_both(b, a, c).and_then(|s| String::from_utf8(s).ok()).map_or_else(|| m.clone(), Value::String)
+                    String::from_utf8(mine_where_both(b, a, c)).map_or_else(|_| m.clone(), Value::String)
                 }
             }
         }
@@ -607,7 +603,6 @@ pub const DRIVER_FLAG: &str = "--git-merge-driver";
 /// Points git's `kiln` merge driver at this program, once per run and repository, so any git merge (Kiln's or the command
 /// line's) merges Kiln documents like Kiln. The driver setting stays local; which files use it is the committed .gitattributes.
 pub fn install_driver_once(dir: &std::path::Path) {
-    use crate::platform::git;
     static DONE: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
     // Tests run as a test binary, which cannot act as the driver.
     if cfg!(test) {
@@ -659,7 +654,7 @@ pub fn run_driver(args: &[String]) -> i32 {
             for (label, bytes) in [("mine", &m), ("theirs", &t)] {
                 let _ = super::vcs::keep_copy(std::path::Path::new("."), "merged", name, label, bytes);
             }
-            if let Some(marked) = super::vcs::with_markers(b.as_deref(), &m, &t) {
+            if let Some(marked) = super::vcs::with_markers(b.as_deref(), &m, &t, &super::vcs::versions(true)) {
                 let _ = std::fs::write(mine, marked);
             }
             match result {

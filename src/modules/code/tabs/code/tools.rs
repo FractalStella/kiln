@@ -228,12 +228,8 @@ impl Code {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(&task.name).strong());
                 ui.label(RichText::new(&task.command).monospace().size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
-                let button = ui.add_enabled_ui(!busy, |ui| theme::sbtn(ui, "Run task")).inner;
-                if button
-                    .on_hover_text("Run this task's command in the project folder")
-                    .on_disabled_hover_text("Another task is running")
-                    .clicked()
-                {
+                let button = theme::enabled_group(ui, !busy, "Another task is running", |ui| theme::sbtn(ui, "Run task")).inner;
+                if button.on_hover_text("Run this task's command in the project folder").clicked() {
                     run = Some(task.clone());
                 }
                 if crate::theme::icon_btn(ui, "delete", "Remove this task").clicked() {

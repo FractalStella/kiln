@@ -207,6 +207,13 @@ impl Step {
         };
         both.into_iter().flatten().collect()
     }
+    /// The reference images the step took off the canvas, which only it still holds.
+    fn references(&self) -> Vec<&super::super::references::Reference> {
+        use super::super::aids::Aid;
+        let Step::Aid(c) = self else { return vec![] };
+        let (Aid::References(before), Aid::References(after)) = (&c.0, &c.1) else { return vec![] };
+        before.iter().filter(|r| !after.iter().any(|a| a.same(r))).collect()
+    }
     fn uses(&self, uid: u32) -> bool {
         match self {
             Step::Paint(_) | Step::Mask(_) | Step::Text(..) | Step::Fill(..) | Step::Aid(_) | Step::Blend(..) | Step::Moved(..) => false,
@@ -298,25 +305,26 @@ impl Stack {
             None => false,
         });
     }
-    /// The bytes undo holds outside the layers in the list: canvas-wide steps, layers taken out, and selections
-    /// (steps share a selection's mask, which counts once). The newest removal does not count once only "Bring back"
-    /// keeps it: it always stays, and must not cost the steps their place.
+    /// The bytes undo holds outside the layers in the list: canvas-wide steps, layers and reference images taken
+    /// out, and selections (steps share a selection's mask, which counts once). The newest removal does not count
+    /// once only "Bring back" keeps it: it always stays, and must not cost the steps their place.
     fn held_bytes(&self) -> usize {
         let layer = |l: &Layer| [&l.buf, &l.mask, &l.mask_away].into_iter().flatten().map(|b| b.px.len()).sum::<usize>();
         let newest = self.removed.len().saturating_sub(1);
         let counted = self.removed.iter().enumerate().filter(|(i, e)| *i < newest || !self.spare(e)).flat_map(|(_, e)| e);
         let away: usize = self.limbo.iter().chain(counted.flat_map(|(_, g)| g)).map(layer).sum();
         let mut masks = std::collections::HashMap::new();
-        let mut canvases = 0;
+        let (mut canvases, mut references) = (0, 0);
         for (step, _) in &self.history {
             if let Step::Canvas(c) = step {
                 canvases += c.bytes();
             }
+            references += step.references().iter().map(|r| r.held_bytes()).sum::<usize>();
             for shape in step.shapes() {
                 masks.insert(Arc::as_ptr(&shape.bits), shape.bits.len());
             }
         }
-        away + canvases + masks.values().sum::<usize>()
+        away + canvases + references + masks.values().sum::<usize>()
     }
     /// Past `budget` bytes, first the oldest removals no step needs go, then the oldest steps that hold much, each
     /// with every step before it (those cannot be undone without it). The newest removal and step always stay.
@@ -338,6 +346,7 @@ impl Stack {
                 let step = &self.history[*i].0;
                 matches!(step, Step::Canvas(_))
                     || !step.shapes().is_empty()
+                    || !step.references().is_empty()
                     || away.iter().any(|uid| step.uses(*uid) || self.merges.iter().any(|m| m.pos == *i && m.took(*uid)))
             };
             let Some(i) = (0..last).find(heavy) else { return };

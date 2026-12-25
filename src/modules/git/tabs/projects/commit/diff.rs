@@ -158,7 +158,7 @@ fn draw_row(ui: &mut egui::Ui, row: &DiffRow) {
     paint.galley(rect.left_top() + vec2(gutter, (LINE_H - text.size().y) / 2.0), text, ink);
 }
 
-fn look(ctx: &egui::Context, project: &Path, file: &FileState) -> Preview {
+fn look(ctx: &egui::Context, project: &Path, file: &FileState, merging: bool) -> Preview {
     let full = project.join(&file.path);
     let ext = full.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     if crate::imgfmt::is_ext(&ext)
@@ -184,12 +184,13 @@ fn look(ctx: &egui::Context, project: &Path, file: &FileState) -> Preview {
         return Preview::Note(format!("A large file ({:.1} MB), not shown", length as f64 / 1_048_576.0));
     }
     if file.conflicted {
+        let [ours, theirs] = vcs::versions(merging).map(|v| v.button);
         return match std::fs::read(&full) {
             Ok(bytes) if !bytes.contains(&0) => Preview::Text(format!(
-                "Both versions are below, between the <<<<<<< and >>>>>>> lines.\nPick one with “Keep mine” or “Use theirs”.\n\n{}",
+                "Both versions are below, between the <<<<<<< and >>>>>>> lines.\nPick one with “{ours}” or “{theirs}”.\n\n{}",
                 String::from_utf8_lossy(&bytes)
             )),
-            _ => Preview::Note("Pick “Keep mine” or “Use theirs” for this file".into()),
+            _ => Preview::Note(format!("Pick “{ours}” or “{theirs}” for this file")),
         };
     }
     // git calls a file binary when it has a NUL, too.
@@ -257,7 +258,7 @@ impl Commit {
                 return;
             }
             if self.preview.is_none() {
-                self.preview = Some(look(ui.ctx(), &self.project, &file));
+                self.preview = Some(look(ui.ctx(), &self.project, &file, self.look.merging));
             }
             self.look_head(ui, &file);
             ui.separator();
@@ -300,9 +301,9 @@ impl Commit {
         let line = vec2(ui.available_width(), size::CONTROL);
         ui.allocate_ui_with_layout(line, egui::Layout::right_to_left(egui::Align::Center), |ui| {
             // During a merge the file is settled in the list of conflicts instead.
-            if !self.look.merging
-                && theme::quiet_button(ui, "Discard…", "Put this file back to the last commit. You are asked first").clicked()
-            {
+            let discard =
+                |ui: &mut egui::Ui| theme::quiet_button(ui, "Discard…", "Put this file back to the last commit. You are asked first");
+            if !self.look.merging && theme::enabled_group(ui, !self.busy(), super::BUSY, discard).inner.clicked() {
                 self.ask = Some(Danger::Discard(file.path.clone()));
             }
             if matches!(self.preview, Some(Preview::Diff(_))) {

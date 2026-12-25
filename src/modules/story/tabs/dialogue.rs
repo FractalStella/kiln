@@ -111,8 +111,6 @@ pub struct DialogueTab {
     ink_base: Option<Dialogue>,
     /// The text is an ink file with mistakes: once it reads correctly its conversations are added to the story.
     ink_file: bool,
-    /// Asking whether the typed ink may go.
-    ink_discard: bool,
     /// Give the keyboard to the main field of the Properties panel at the next frame.
     type_main: bool,
     ink_typed: Option<std::time::Instant>,
@@ -161,7 +159,6 @@ impl DialogueTab {
             ink_text: None,
             ink_base: None,
             ink_file: false,
-            ink_discard: false,
             type_main: false,
             ink_typed: None,
             ink_seen: None,

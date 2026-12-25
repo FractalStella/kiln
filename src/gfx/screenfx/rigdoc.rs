@@ -39,6 +39,12 @@ impl FxDoc {
         self.effect_layers.keys().any(|id| live.get(*id).copied().unwrap_or(false))
             || self.layer_stacks.iter().any(|(id, s)| s.any_active() && live.get(*id).copied().unwrap_or(false))
     }
+    /// Whether a visible effect moves by itself, so that the picture has to be drawn again and again.
+    pub fn any_moving(&self, doc: &crate::gfx::rig2d::doc::Doc) -> bool {
+        let live = live_nodes(doc);
+        let mut stacks = self.effect_layers.iter().map(|(id, e)| (id, &e.stack)).chain(&self.layer_stacks);
+        stacks.any(|(id, s)| s.any_moving() && live.get(*id).copied().unwrap_or(false) && !doc.nodes[*id].hidden)
+    }
     pub fn effect_pass(&self, id: usize, anim: Option<&Anim>, t: f32) -> Option<FxPass> {
         let e = self.effect_layers.get(&id)?;
         if !e.stack.any_active() {

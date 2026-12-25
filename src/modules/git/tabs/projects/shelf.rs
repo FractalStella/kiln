@@ -43,7 +43,9 @@ pub fn moving() -> bool {
     matches!(MOVING.try_lock(), Err(TryLockError::WouldBlock))
 }
 
+/// A project that is one folder of a larger repository has no shelf: the one there holds files named from the top.
 fn folder(p: &Path) -> Result<PathBuf> {
+    vcs::own_only(p)?;
     Ok(git::git_dir(p)?.join(FOLDER))
 }
 
@@ -54,7 +56,7 @@ pub fn filled(p: &Path) -> bool {
 
 /// A file as the last commit has it.
 fn committed(p: &Path, file: &str) -> Result<Option<Vec<u8>>> {
-    vcs::stored(p, &format!("HEAD:{file}"))
+    vcs::stored(p, &format!("HEAD:./{file}"))
 }
 
 /// A file as it is now; None where there is none. A link is refused: writing to it changes the file it points to.

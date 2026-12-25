@@ -185,16 +185,31 @@ pub fn headings(src: &str) -> Vec<Heading> {
 }
 
 /// Where the `[[name]]` links of `text` stand: the bytes of the whole link, and the name without spaces around it.
+/// What is written inside code, a block or between backticks, is no link.
 pub fn wiki_links(text: &str) -> Vec<(std::ops::Range<usize>, &str)> {
-    let (mut out, mut at) = (vec![], 0);
-    while let Some(a) = text[at..].find("[[") {
-        let a = at + a;
-        let Some(b) = text[a + 2..].find("]]") else { break };
-        at = a + 2 + b + 2;
-        let name = text[a + 2..a + 2 + b].trim();
-        if !name.is_empty() && !name.contains('\n') {
-            out.push((a..at, name));
+    let (mut out, mut start, mut fenced) = (vec![], 0, false);
+    for line in text.split_inclusive('\n') {
+        if line.trim_start().starts_with("```") {
+            fenced = !fenced;
+        } else if !fenced {
+            let (mut at, mut code) = (0, false);
+            while let Some(found) = line[at..].find(['`', '[']) {
+                at += found;
+                let rest = &line[at..];
+                let name = rest.strip_prefix("[[").filter(|_| !code).and_then(|r| r.split_once("]]")).map(|(name, _)| name);
+                if let Some(name) = name {
+                    let end = at + "[[".len() + name.len() + "]]".len();
+                    if !name.trim().is_empty() {
+                        out.push((start + at..start + end, name.trim()));
+                    }
+                    at = end;
+                } else {
+                    code ^= rest.starts_with('`');
+                    at += 1;
+                }
+            }
         }
+        start += line.len();
     }
     out
 }
@@ -219,12 +234,7 @@ pub fn linked_spans(text: &str) -> Vec<(String, u8, bool)> {
         let mut piece = String::new();
         let mut put = |piece: &mut String, link: bool| {
             if !piece.is_empty() {
-                let words = std::mem::take(piece);
-                if link && style & 4 != 0 {
-                    out.push((format!("[[{words}]]"), style, false));
-                } else {
-                    out.push((words, style, link));
-                }
+                out.push((std::mem::take(piece), style, link));
             }
         };
         for c in run.chars() {

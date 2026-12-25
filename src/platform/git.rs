@@ -204,7 +204,11 @@ pub fn run_command(c: &mut Command) -> Result<String> {
 }
 
 pub fn run_with_input(dir: &Path, args: &[&str], input: &[u8]) -> Result<String> {
-    Ok(String::from_utf8_lossy(&checked(output_with_input(command(dir).args(args), input)?)?).into_owned())
+    run_command_with_input(command(dir).args(args), input)
+}
+
+pub fn run_command_with_input(c: &mut Command, input: &[u8]) -> Result<String> {
+    Ok(String::from_utf8_lossy(&checked(output_with_input(c, input)?)?).into_owned())
 }
 
 /// True when git exits cleanly: for yes/no questions such as `merge-base --is-ancestor`.
@@ -278,6 +282,43 @@ pub fn git_dir(dir: &Path) -> Result<PathBuf> {
 /// The top folder of the repository holding `dir`, or None when it is not in one.
 pub fn toplevel(dir: &Path) -> Option<PathBuf> {
     line(dir, &["rev-parse", "--show-toplevel"]).map(PathBuf::from)
+}
+
+/// The top folder of the larger repository that keeps `dir`. None where `dir` has a repository of its own or is in none,
+/// and where the larger one ignores it.
+pub fn larger(dir: &Path) -> Option<PathBuf> {
+    if is_top(dir) {
+        return None;
+    }
+    // Asked often, so git is only started where a folder above has a repository.
+    dir.canonicalize().ok()?.ancestors().skip(1).find(|above| is_top(above))?;
+    let top = toplevel(dir)?;
+    // `check-ignore` refuses to run with literal names.
+    let ignored = output(command(dir).env("GIT_LITERAL_PATHSPECS", "0").args(["check-ignore", "-q", "."])).ok()?.status.success();
+    (!ignored).then_some(top)
+}
+
+/// Whether git keeps the files of `dir`, in a repository of its own or as one folder of a larger one.
+pub fn tracked(dir: &Path) -> bool {
+    is_top(dir) || larger(dir).is_some()
+}
+
+fn is_top(dir: &Path) -> bool {
+    dir.join(".git").exists()
+}
+
+/// The path of `dir` in its repository, ending in `/`; empty for the top folder. git names files from the top, while
+/// Kiln's paths start at the project.
+pub fn prefix(dir: &Path) -> Result<String> {
+    if is_top(dir) {
+        return Ok(String::new());
+    }
+    Ok(run(dir, &["rev-parse", "--show-prefix"])?.trim_end_matches(['\r', '\n']).to_string())
+}
+
+/// What limits a command that ends in paths to the folder with this [`prefix`]; nothing for a whole repository.
+pub fn only(prefix: &str) -> &'static [&'static str] {
+    if prefix.is_empty() { &[] } else { &["--", "."] }
 }
 
 pub fn is_repo(dir: &Path) -> bool {
@@ -361,11 +402,22 @@ fn code(c: char) -> Option<char> {
 }
 
 /// Reads `git status --porcelain=v2 -z` (stable for scripts): untracked files listed one by one, ignored files left out.
+/// In a larger repository only the files in `dir`, named from there.
 pub fn status(dir: &Path) -> Result<Status> {
+    let prefix = prefix(dir)?;
     let mut c = command(dir);
     // Only reads: the index is not rewritten, which would also start the folder's hooks.
-    c.env("GIT_OPTIONAL_LOCKS", "0").args(["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"]);
-    Ok(parse_status(&String::from_utf8_lossy(&checked(output(&mut c)?)?)))
+    c.env("GIT_OPTIONAL_LOCKS", "0").args(["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"]).args(only(&prefix));
+    let mut status = parse_status(&String::from_utf8_lossy(&checked(output(&mut c)?)?));
+    for change in &mut status.changes {
+        change.path = inside(&prefix, &change.path);
+    }
+    Ok(status)
+}
+
+/// A path from the top of the repository, as seen from the folder with this [`prefix`].
+pub fn inside(prefix: &str, path: &str) -> String {
+    path.strip_prefix(prefix).unwrap_or(path).to_string()
 }
 
 pub fn parse_status(raw: &str) -> Status {
@@ -408,9 +460,15 @@ pub fn parse_status(raw: &str) -> Status {
     out
 }
 
-/// git's own 3-way text merge (`git merge-file`): the merged text, with conflict markers where both sides changed
-/// the same lines, and whether it is clean. Labels name the sides in the markers.
-pub fn merge_file(base: &[u8], mine: &[u8], theirs: &[u8], labels: [&str; 3]) -> anyhow::Result<(Vec<u8>, bool)> {
+/// What [`merge_file`] writes where both sides changed the same lines.
+pub enum OnClash<'a> {
+    /// Conflict markers that name mine, the common version and theirs.
+    Mark([&'a str; 3]),
+    KeepMine,
+}
+
+/// git's own 3-way text merge (`git merge-file`): the merged text, and whether it has no conflict markers.
+pub fn merge_file(base: &[u8], mine: &[u8], theirs: &[u8], clash: OnClash) -> anyhow::Result<(Vec<u8>, bool)> {
     static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!("kiln-merge-file-{}-{n}", std::process::id()));
@@ -421,7 +479,12 @@ pub fn merge_file(base: &[u8], mine: &[u8], theirs: &[u8], labels: [&str; 3]) ->
             std::fs::write(path, bytes)?;
         }
         let mut c = bare();
-        c.args(["merge-file", "-p", "-L", labels[0], "-L", labels[1], "-L", labels[2]]).args(&paths);
+        c.args(["merge-file", "-p"]);
+        match clash {
+            OnClash::Mark(names) => c.args(names.iter().flat_map(|name| ["-L", *name])),
+            OnClash::KeepMine => c.arg("--ours"),
+        };
+        c.args(&paths);
         let out = output(&mut c)?;
         // The exit code is the number of conflicts; negative (shown as 255 and up) means git failed.
         match out.status.code() {
@@ -434,9 +497,9 @@ pub fn merge_file(base: &[u8], mine: &[u8], theirs: &[u8], labels: [&str; 3]) ->
     done
 }
 
-/// The files with a merge conflict.
+/// The files in `dir` with a merge conflict.
 pub fn conflicts(dir: &Path) -> Vec<String> {
-    let raw = run(dir, &["diff", "--name-only", "--diff-filter=U", "-z"]).unwrap_or_default();
+    let raw = run(dir, &["diff", "--name-only", "--relative", "--diff-filter=U", "-z"]).unwrap_or_default();
     let mut files: Vec<String> = raw.split('\0').filter(|f| !f.is_empty()).map(String::from).collect();
     files.dedup();
     files

@@ -21,18 +21,17 @@ impl Commit {
         if clashing.is_empty() {
             theme::note(ui, theme::Tone::Moss, "All conflicts are solved. Finish the merge below.");
         } else {
-            let who = if merging { "You and a teammate changed" } else { "Stored and newer work both touch" };
+            let who = if merging { "You and a teammate changed" } else { "Your stored changes and newer work changed" };
             theme::note(ui, theme::Tone::Gold, &format!("{who} the same files: keep one version, or fix it by hand."));
             for file in &clashing {
                 ui.add(egui::Label::new(RichText::new(file).color(theme::TEXT)).truncate()).on_hover_text(file);
                 // Text with conflict markers can be fixed in Code; art and other binary files only by picking a side.
                 let marked = self.look.marked.get(file).copied();
                 ui.horizontal_wrapped(|ui| {
-                    if theme::btn(ui, "Keep mine").clicked() {
-                        self.ask = Some(Danger::Side(file.clone(), "ours"));
-                    }
-                    if theme::btn(ui, "Use theirs").clicked() {
-                        self.ask = Some(Danger::Side(file.clone(), "theirs"));
+                    for (version, side) in vcs::versions(merging).iter().zip(["ours", "theirs"]) {
+                        if theme::btn(ui, version.button).clicked() {
+                            self.ask = Some(Danger::Side(file.clone(), side));
+                        }
                     }
                     let Some(marked) = marked else { return };
                     if theme::btn(ui, "Fix by hand").on_hover_text("Edit the file here, beside the list").clicked() {
@@ -45,7 +44,9 @@ impl Commit {
                 });
             }
         }
-        if merging && theme::quiet_button(ui, "Cancel the merge…", "Go back to how things were before it").clicked() {
+        let too_wide = self.look.too_wide.as_deref();
+        let cancel = |ui: &mut egui::Ui| theme::quiet_button(ui, "Cancel the merge…", "Go back to how things were before it");
+        if merging && theme::enabled_group(ui, too_wide.is_none(), too_wide.unwrap_or_default(), cancel).inner.clicked() {
             self.ask = Some(Danger::AbortMerge);
         }
         ui.add_space(theme::size::GAP_M);

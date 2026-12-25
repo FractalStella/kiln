@@ -44,6 +44,7 @@ fn authored(p: &Path, id: &str) -> Result<[(String, String); 3]> {
 /// Applies `steps` (oldest first) on top of the commit below them. Each step is cherry-picked in a detached checkout;
 /// the branch only moves at the end, so a clash leaves it as it was.
 pub fn rewrite(p: &Path, steps: &[Step]) -> Result<String> {
+    super::vcs::own_only(p)?;
     super::vcs::nothing_open(p)?;
     let branch = git::branch(p).context("Switch to a branch first")?;
     let before = editable(p, steps.len());

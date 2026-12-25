@@ -55,6 +55,56 @@ pub fn move_references(project: &Path, old_res: &str, new_res: &str) -> usize {
     changed
 }
 
+/// The files the engine may keep beside a file: how it was imported, and its id.
+pub fn notes_of(file: &Path) -> [PathBuf; 2] {
+    [".import", ".uid"].map(|suffix| PathBuf::from(format!("{}{suffix}", file.display())))
+}
+
+/// Moves the engine's notes beside a file along with it.
+pub fn move_notes(from: &Path, to: &Path) {
+    for (side, new) in notes_of(from).iter().zip(notes_of(to)) {
+        if side.exists() {
+            let _ = std::fs::rename(side, new);
+        }
+    }
+}
+
+/// What `follow_move` did.
+#[derive(Debug, Default, PartialEq)]
+pub struct Followed {
+    /// How many files pointed at the old place.
+    pub changed: usize,
+    /// The GDScript made from an Ember file, which moved with it: its old and new place.
+    pub generated: Option<(PathBuf, PathBuf)>,
+}
+
+/// After a file or folder of a game was moved on the disk: its engine notes, the GDScript made from it, and every path
+/// to it in the game's files.
+pub fn follow_move(project: &Path, from: &Path, to: &Path) -> Followed {
+    use crate::ember::project::res_path;
+    let mut done = Followed::default();
+    let mut follow = |from: &Path, to: &Path| {
+        move_notes(from, to);
+        done.changed += move_references(project, &res_path(project, from), &res_path(project, to));
+    };
+    follow(from, to);
+    if !to.extension().is_some_and(|e| e == "kn") {
+        return done;
+    }
+    let (old_gd, new_gd) = (from.with_extension("gd"), to.with_extension("gd"));
+    let made_from = |file: &Path| format!("# kiln-generated-from: {}", file.file_name().unwrap_or_default().to_string_lossy());
+    let generated = std::fs::read_to_string(&old_gd).ok().filter(|t| t.contains("# kiln-generated-from:"));
+    if let Some(text) = generated
+        && !new_gd.exists()
+        && std::fs::rename(&old_gd, &new_gd).is_ok()
+    {
+        let _ = crate::util::files::save_file(&new_gd, text.replace(&made_from(from), &made_from(to)));
+        follow(&old_gd, &new_gd);
+        done.generated = Some((old_gd, new_gd));
+    }
+    done
+}
+
 /// Renames `method="old"` only in connections whose target node holds `script_res`.
 pub fn rename_method_for_script(project: &Path, script_res: &str, old: &str, new: &str) -> usize {
     let mut files: Vec<PathBuf> = Vec::new();

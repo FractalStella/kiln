@@ -365,19 +365,8 @@ impl DriveEval {
                 continue;
             }
             any = true;
-            match key.as_str() {
-                "opacity" => lq.opacity += dv,
-                "gloss" => lq.gloss += dv,
-                "edge_dark" => lq.edge_dark += dv,
-                "thickness" => lq.thickness += dv,
-                "thick_var" => lq.thick_var += dv,
-                "amount" => lq.amount += dv,
-                "viscosity" => lq.viscosity += dv,
-                "drip_speed" => lq.drip_speed += dv,
-                "gravity" => lq.gravity += dv,
-                "sag" => lq.sag += dv,
-                "wobble" => lq.wobble += dv,
-                _ => {}
+            if let Some(v) = liquid_field(lq, key) {
+                *v += dv;
             }
         }
         any
@@ -392,6 +381,23 @@ impl DriveEval {
 }
 pub const LIQUID_KEYS: [&str; 11] =
     ["opacity", "gloss", "edge_dark", "thickness", "thick_var", "amount", "viscosity", "drip_speed", "gravity", "sag", "wobble"];
+/// The setting of a liquid that one of `LIQUID_KEYS` names.
+fn liquid_field<'a>(l: &'a mut crate::gfx::rig2d::liquid::Liquid, key: &str) -> Option<&'a mut f32> {
+    Some(match key {
+        "opacity" => &mut l.opacity,
+        "gloss" => &mut l.gloss,
+        "edge_dark" => &mut l.edge_dark,
+        "thickness" => &mut l.thickness,
+        "thick_var" => &mut l.thick_var,
+        "amount" => &mut l.amount,
+        "viscosity" => &mut l.viscosity,
+        "drip_speed" => &mut l.drip_speed,
+        "gravity" => &mut l.gravity,
+        "sag" => &mut l.sag,
+        "wobble" => &mut l.wobble,
+        _ => return None,
+    })
+}
 
 impl RigX {
     #[cfg(test)]
@@ -645,6 +651,7 @@ impl crate::gfx::rig2d::ext::Ext {
 
 pub struct Neutral {
     xf: Vec<(Xf, bool)>,
+    parents: Vec<Option<Id>>,
     bones: Vec<Bone>,
     sw: HashMap<usize, usize>,
     off: HashMap<usize, Vec<f32>>,
@@ -660,6 +667,14 @@ pub enum Only {
 fn full_off(l: &crate::gfx::rig2d::doc::LayerData, n: usize) -> Vec<f32> {
     if l.mesh.off.len() == n * 2 { l.mesh.off.clone() } else { vec![0.0; n * 2] }
 }
+fn restore_stack(now: &mut crate::screenfx::stack::FxStack, was: &crate::screenfx::stack::FxStack) {
+    for it in &mut now.items {
+        if let Some(o) = was.items.iter().find(|o| o.uid == it.uid) {
+            it.amount = o.amount;
+            it.params = o.params.clone();
+        }
+    }
+}
 impl Neutral {
     pub fn capture(d: &Doc) -> Neutral {
         let mut off = HashMap::new();
@@ -674,6 +689,7 @@ impl Neutral {
         }
         Neutral {
             xf: d.nodes.iter().map(|n| (n.xf, n.hidden)).collect(),
+            parents: d.nodes.iter().map(|n| n.parent).collect(),
             bones: d.bones.clone(),
             sw: d.ext.rigx.switches.iter().map(|(k, s)| (*k, s.active)).collect(),
             off,
@@ -682,10 +698,29 @@ impl Neutral {
             liquids: d.ext.liquids.clone(),
         }
     }
+    /// Puts back all that was captured, also what no drive can hold, such as an effect added since.
     pub fn restore(&self, d: &mut Doc) {
-        for (i, (xf, h)) in self.xf.iter().enumerate() {
+        self.restore_pose(d);
+        for (i, f) in &self.fx {
+            if let Some(l) = d.layer_mut(*i) {
+                l.fx = f.clone();
+            }
+        }
+        d.fx = self.fxdoc.clone();
+        for (k, l) in &self.liquids {
+            if let Some(x) = d.ext.liquids.get_mut(k) {
+                *x = l.clone();
+            }
+        }
+    }
+    /// Puts back only what a pose is made of (`deltas`). Layers, effects and settings that came since stay.
+    pub fn restore_pose(&self, d: &mut Doc) {
+        for (i, ((xf, h), parent)) in self.xf.iter().zip(&self.parents).enumerate() {
             if let Some(n) = d.nodes.get_mut(i) {
-                n.xf = *xf;
+                // Under another parent the captured place would be a different one.
+                if n.parent == *parent {
+                    n.xf = *xf;
+                }
                 n.hidden = *h;
             }
         }
@@ -705,20 +740,37 @@ impl Neutral {
         }
         for (i, o) in &self.off {
             if let Some(l) = d.layer_mut(*i) {
-                if l.mesh.off.len() == o.len() || o.iter().any(|v| *v != 0.0) || !l.mesh.off.is_empty() {
+                // A mesh made again since has other points.
+                if l.mesh.n_verts() * 2 == o.len() {
                     l.mesh.off = if o.iter().all(|v| *v == 0.0) { vec![] } else { o.clone() };
                 }
             }
         }
-        for (i, f) in &self.fx {
-            if let Some(l) = d.layer_mut(*i) {
-                l.fx = f.clone();
+        for (i, was) in &self.fx {
+            for f in d.layer_mut(*i).into_iter().flat_map(|l| &mut l.fx) {
+                if let Some(o) = was.iter().find(|o| o.id == f.id) {
+                    f.amount = o.amount;
+                    f.p = o.p.clone();
+                }
             }
         }
-        d.fx = self.fxdoc.clone();
-        for (k, l) in &self.liquids {
-            if let Some(x) = d.ext.liquids.get_mut(k) {
-                *x = l.clone();
+        for (i, e) in &mut d.fx.effect_layers {
+            if let Some(was) = self.fxdoc.effect_layers.get(i) {
+                restore_stack(&mut e.stack, &was.stack);
+            }
+        }
+        for (i, s) in &mut d.fx.layer_stacks {
+            if let Some(was) = self.fxdoc.layer_stacks.get(i) {
+                restore_stack(s, was);
+            }
+        }
+        for (i, was) in &self.liquids {
+            let Some(l) = d.ext.liquids.get_mut(i) else { continue };
+            let mut was = was.clone();
+            for key in LIQUID_KEYS {
+                if let (Some(v), Some(o)) = (liquid_field(l, key), liquid_field(&mut was, key)) {
+                    *v = *o;
+                }
             }
         }
     }
@@ -780,7 +832,7 @@ impl Neutral {
             }
             let Kind::Layer(l) = &n.kind else { continue };
             if let Some(o) = self.off.get(&i) {
-                let now = full_off(l, o.len() / 2);
+                let now = full_off(l, l.mesh.n_verts());
                 if now.len() == o.len() && now.iter().zip(o).any(|(a, b)| (a - b).abs() > EPS) {
                     out.push((Prop::Ffd(i), now.iter().zip(o).map(|(a, b)| a - b).collect()));
                 }

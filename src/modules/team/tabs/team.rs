@@ -66,11 +66,7 @@ const BLOCKED: &str = "The team list could not be read. Repair or restore it fir
 
 /// Why the list in `file` cannot be read, so that an empty one is never saved over it. None when there is none yet.
 fn unreadable(file: &Path) -> Option<String> {
-    match std::fs::read(file) {
-        Ok(bytes) => serde_json::from_slice::<Team>(&bytes).err().map(|e| e.to_string()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-        Err(e) => Some(e.to_string()),
-    }
+    team::check(file).err().map(|e| format!("{e:#}"))
 }
 
 /// The people saved before there was a project: only a project can copy them in.

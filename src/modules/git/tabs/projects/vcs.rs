@@ -57,8 +57,12 @@ fn old_names(raw: &str) -> std::collections::HashMap<&str, &str> {
 fn read_status(p: &Path, renames: &str) -> Result<Standing> {
     #[cfg(feature = "m-engine")]
     crate::modules::forge::tabs::forge::newgame::tidy_git_once(p);
-    super::kiln_merge::install_driver_once(p);
-    let args = ["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all", renames];
+    let prefix = git::prefix(p)?;
+    if prefix.is_empty() {
+        super::kiln_merge::install_driver_once(p);
+    }
+    let mut args = vec!["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all", renames];
+    args.extend(git::only(&prefix));
     let raw = git::run(p, &args)?;
     let (status, old) = (git::parse_status(&raw), old_names(&raw));
     let store = format!("{}/", crate::project::store::DIR);
@@ -74,8 +78,9 @@ fn read_status(p: &Path, renames: &str) -> Result<Standing> {
                 Some('T') => Some('M'),
                 other => other,
             };
-            let from = old.get(c.path.as_str()).map(|name| name.to_string());
-            FileState { path: c.path, from, staged: shown(c.staged), unstaged: shown(c.unstaged), conflicted: c.conflicted }
+            let from = old.get(c.path.as_str()).map(|name| git::inside(&prefix, name));
+            let path = git::inside(&prefix, &c.path);
+            FileState { path, from, staged: shown(c.staged), unstaged: shown(c.unstaged), conflicted: c.conflicted }
         })
         .collect();
     Ok(Standing { branch: status.branch, head: status.head, files })
@@ -84,6 +89,22 @@ fn read_status(p: &Path, renames: &str) -> Result<Standing> {
 #[cfg(test)]
 pub fn file_states(p: &Path) -> Vec<FileState> {
     changes(p).unwrap()
+}
+
+/// Why something that changes a whole repository is not done from a project that is one folder of it.
+pub fn too_wide(top: &Path) -> String {
+    format!(
+        "This project is one folder of the repository in {}, and this would change all of it. Do it there, or in a terminal",
+        top.display()
+    )
+}
+
+/// Refuses what cannot be limited to the project's folder in a larger repository.
+pub fn own_only(p: &Path) -> Result<()> {
+    if let Some(top) = git::larger(p) {
+        bail!(too_wide(&top));
+    }
+    Ok(())
 }
 
 /// Refuses while there is uncommitted work, for what would mix with it.
@@ -189,7 +210,7 @@ pub fn rescue(p: &Path, only: Option<&str>) -> Result<Option<std::path::PathBuf>
 }
 
 fn restore(p: &Path, file: &str) -> Result<()> {
-    let committed = git::succeeds(p, &["cat-file", "-e", &format!("HEAD:{file}")]);
+    let committed = git::succeeds(p, &["cat-file", "-e", &format!("HEAD:./{file}")]);
     unstage(p, file)?;
     if !committed {
         let full = p.join(file);
@@ -265,13 +286,38 @@ fn short_head(p: &Path) -> Result<String> {
     Ok(git::run(p, &["rev-parse", "--short=7", "HEAD"])?.trim().to_string())
 }
 
+/// Runs a prepared `git commit`. In a larger repository it takes only what is staged in the project's folder: what is
+/// staged elsewhere stays staged.
+fn run_commit(p: &Path, c: &mut Command) -> Result<String> {
+    if git::prefix(p)?.is_empty() {
+        git::run_command(c)?;
+    } else {
+        let staged = ["diff", "--cached", "--name-only", "--no-ext-diff", "--no-renames", "--relative", "-z"];
+        let staged = git::run_bytes(p, &staged)?;
+        git::run_command_with_input(c.args(["--only", "--pathspec-from-file=-", "--pathspec-file-nul"]), &staged)?;
+    }
+    short_head(p)
+}
+
+/// Refuses to change the last commit when other folders of a larger repository are in it too.
+fn last_is_ours(p: &Path) -> Result<()> {
+    let prefix = git::prefix(p)?;
+    if prefix.is_empty() {
+        return Ok(());
+    }
+    let files = git::run(p, &["diff-tree", "-r", "--root", "--no-commit-id", "--name-only", "--no-renames", "-z", "HEAD"])?;
+    if parent_count(p, "HEAD")? > 1 || !files.split('\0').filter(|f| !f.is_empty()).all(|f| f.starts_with(&prefix)) {
+        bail!("The last commit also changes files outside this project, so it cannot be changed here. Make a new commit instead");
+    }
+    Ok(())
+}
+
 /// Commits with the message kept as written (lines starting with # too).
 fn commit_with(p: &Path, msg: &str, extra: &[&str]) -> Result<String> {
     crate::project::store::before_git(p, true)?;
     let mut c = as_me(p)?;
     c.args(["commit", "-q", "--cleanup=whitespace"]).args(extra).args(["-m", msg]);
-    git::run_command(&mut c)?;
-    short_head(p)
+    run_commit(p, &mut c)
 }
 
 pub fn commit_staged(p: &Path, msg: &str, amend: bool) -> Result<String> {
@@ -279,22 +325,26 @@ pub fn commit_staged(p: &Path, msg: &str, amend: bool) -> Result<String> {
         if !git::has_commits(p) {
             bail!("Nothing to amend");
         }
+        last_is_ours(p)?;
         if msg.trim().is_empty() {
             crate::project::store::before_git(p, true)?;
             let mut c = as_me(p)?;
-            git::run_command(c.args(["commit", "-q", "--amend", "--no-edit", "--allow-empty"]))?;
-            return short_head(p);
+            return run_commit(p, c.args(["commit", "-q", "--amend", "--no-edit", "--allow-empty"]));
         }
         return commit_with(p, msg, &["--amend", "--allow-empty"]);
     }
     // Exit code 0 means the index matches HEAD (or is empty before the first commit).
-    if git::succeeds(p, &["diff", "--cached", "--quiet"]) {
+    let prefix = git::prefix(p)?;
+    let mut args = vec!["diff", "--cached", "--quiet"];
+    args.extend(git::only(&prefix));
+    if git::succeeds(p, &args) {
         bail!("Nothing staged");
     }
     commit_with(p, msg, &[])
 }
 
 pub fn reset_hard(p: &Path, rev: &str) -> Result<()> {
+    own_only(p)?;
     let _held = shelf::hold();
     rescue(p, None)?;
     crate::project::store::before_git(p, false)?;
@@ -310,6 +360,7 @@ fn parent_count(p: &Path, rev: &str) -> Result<usize> {
 }
 
 pub fn revert_commit(p: &Path, rev: &str) -> Result<String> {
+    own_only(p)?;
     nothing_open(p)?;
     let id = git::commit_id(p, rev).context("No such commit")?;
     if parent_count(p, &id)? > 1 {
@@ -332,6 +383,7 @@ pub fn revert_commit(p: &Path, rev: &str) -> Result<String> {
 }
 
 pub fn cherry_pick(p: &Path, rev: &str) -> Result<String> {
+    own_only(p)?;
     nothing_open(p)?;
     let id = git::commit_id(p, rev).context("No such commit")?;
     if parent_count(p, &id)? > 1 {
@@ -360,6 +412,7 @@ pub fn cherry_pick(p: &Path, rev: &str) -> Result<String> {
 }
 
 pub fn stash_save(p: &Path, msg: &str) -> Result<()> {
+    own_only(p)?;
     crate::project::store::before_git(p, false)?;
     let keep_out = crate::project::store::stash_pathspecs(p);
     // Kiln runs git with literal pathspecs; the store exclusion needs pathspec magic.
@@ -384,6 +437,7 @@ fn stash_ref(p: &Path, id: &str) -> Result<String> {
 }
 /// Puts stored changes back in the files. Where they clash with newer work the user decides, and they stay stored.
 pub fn stash_pop(p: &Path, id: &str) -> Result<()> {
+    own_only(p)?;
     let _held = shelf::hold();
     // Only then is every conflict after it one of the stored changes, and not a file that is being fixed by hand.
     ready(p)?;
@@ -411,7 +465,7 @@ fn new_files_back(p: &Path, id: &str) -> Result<bool> {
         return Ok(true);
     }
     for file in git::run(p, &["ls-tree", "-r", "-z", "--name-only", &new])?.split('\0').filter(|f| !f.is_empty()) {
-        if std::fs::read(p.join(file)).ok() != stored(p, &format!("{new}:{file}"))? {
+        if std::fs::read(p.join(file)).ok() != stored(p, &format!("{new}:./{file}"))? {
             return Ok(false);
         }
     }
@@ -459,6 +513,7 @@ pub enum Merged {
 }
 
 pub fn merge(p: &Path, branch: &str) -> Result<Merged> {
+    own_only(p)?;
     let _held = shelf::hold();
     ready(p)?;
     shelf::settle(p)?;
@@ -470,9 +525,51 @@ pub fn merge(p: &Path, branch: &str) -> Result<Merged> {
     r
 }
 
+/// How many file names a message lists before it only counts the rest.
+const NAMED: usize = 5;
+
+/// Refuses what brings in the changes of `range` (two revisions, as `git diff` takes them) while it would replace a file
+/// that git ignores here. git itself writes over those without a word, and its `--no-overwrite-ignore` does nothing in a
+/// merge of two sides.
+pub fn spare_ignored(p: &Path, range: &str, what: &str) -> Result<()> {
+    let root = git::toplevel(p).context("Not a git project")?;
+    let incoming = git::run(&root, &["diff", "--name-only", "--no-ext-diff", "--no-renames", "--diff-filter=d", "-z", range, "--"])?;
+    if incoming.is_empty() {
+        return Ok(());
+    }
+    let ignored = git::run(&root, &["ls-files", "-z", "--others", "--ignored", "--exclude-standard"])?;
+    let hit = replaced(&incoming, &ignored);
+    if hit.is_empty() {
+        return Ok(());
+    }
+    let more = if hit.len() > NAMED { format!(" and {} more", hit.len() - NAMED) } else { String::new() };
+    let names = hit[..hit.len().min(NAMED)].join(", ");
+    bail!("The {what} would replace files that git ignores here: {names}{more}. Nothing was changed. Move or delete them, then try again")
+}
+
+/// The files of `there` that writing `incoming` would replace, also where one side has a folder with the other's name.
+/// Both are lists from git, split by NUL.
+fn replaced<'a>(incoming: &str, there: &'a str) -> Vec<&'a str> {
+    fn folders(path: &str) -> impl Iterator<Item = &str> {
+        path.match_indices('/').map(move |(at, _)| &path[..at])
+    }
+    let files: std::collections::HashSet<&str> = incoming.split('\0').filter(|f| !f.is_empty()).collect();
+    let parents: std::collections::HashSet<&str> = files.iter().flat_map(|f| folders(f)).collect();
+    // Another repository inside this one is listed as a folder, `name/`.
+    let hit = |f: &str| {
+        let name = f.trim_end_matches('/');
+        files.contains(name) || name == f && parents.contains(name) || folders(name).any(|d| files.contains(d))
+    };
+    there.split('\0').filter(|f| !f.is_empty() && hit(f)).collect()
+}
+
 /// Starts a merge of `their` without committing; Kiln's merge driver and [`combine_all`] settle what they can.
 /// Returns the files still in conflict and Kiln's notes on the ones it combined.
 pub fn start_merge(p: &Path, their: &str, why: &str) -> Result<(Vec<String>, Vec<String>)> {
+    // Without a common commit git refuses the merge, and says so.
+    if git::succeeds(p, &["merge-base", "HEAD", their]) {
+        spare_ignored(p, &format!("HEAD...{their}"), why)?;
+    }
     crate::project::store::before_git(p, false)?;
     let started = git::output(as_me(p)?.args(["merge", "--no-commit", "--no-ff", "-q", their]))?;
     if !started.status.success() && !git::busy(p) {
@@ -489,7 +586,7 @@ fn merge_clean(p: &Path, branch: &str) -> Result<Merged> {
         return Ok(Merged::UpToDate);
     }
     if git::succeeds(p, &["merge-base", "--is-ancestor", "HEAD", &their]) {
-        super::net::forward(p, &their)?;
+        super::net::forward(p, &their, "merge")?;
         return Ok(Merged::FastForward);
     }
     let (left, _) = start_merge(p, &their, "merge")?;
@@ -504,6 +601,7 @@ pub fn merge_abort(p: &Path) -> Result<()> {
     if !in_merge(p) {
         bail!("No merge is waiting any more");
     }
+    own_only(p)?;
     let _held = shelf::hold();
     rescue(p, None)?;
     git::run(p, &["reset", "-q", "--hard", "HEAD"])?;
@@ -550,7 +648,7 @@ pub(super) fn keep_copy(p: &Path, what: &str, file: &str, label: &str, bytes: &[
     Ok(())
 }
 
-/// A version git keeps (`HEAD:path`, `:2:path`), with the line endings and the large files it has on disk; None when it
+/// A version git keeps (`HEAD:./path`, `:2:./path`), with the line endings and the large files it has on disk; None when it
 /// is not there.
 pub(super) fn stored(p: &Path, spec: &str) -> Result<Option<Vec<u8>>> {
     if !git::succeeds(p, &["cat-file", "-e", spec]) {
@@ -561,12 +659,34 @@ pub(super) fn stored(p: &Path, spec: &str) -> Result<Option<Vec<u8>>> {
 
 /// One side of a conflicted file: 1 the common base, 2 mine, 3 theirs.
 fn side(p: &Path, stage: u8, file: &str) -> Result<Option<Vec<u8>>> {
-    stored(p, &format!(":{stage}:{file}"))
+    stored(p, &format!(":{stage}:./{file}"))
 }
 
 /// Whether a path is a link. Its text in git is where it points to, which must never be written into that file.
 pub(super) fn is_link(at: &Path) -> bool {
     std::fs::symlink_metadata(at).is_ok_and(|m| m.is_symlink())
+}
+
+/// What one of the two versions of a clashing file is called.
+pub struct Version {
+    pub button: &'static str,
+    /// In git's conflict markers.
+    mark: &'static str,
+    /// In the name of its copy in the rescue folder.
+    copy: &'static str,
+}
+
+/// The names of git's "ours" and "theirs". Where stored changes clash, "ours" is the newer commit and "theirs" the
+/// stored work, so there "mine" would name the wrong one.
+pub fn versions(merging: bool) -> [Version; 2] {
+    if merging {
+        [Version { button: "Keep mine", mark: "yours", copy: "mine" }, Version { button: "Use theirs", mark: "theirs", copy: "theirs" }]
+    } else {
+        [
+            Version { button: "Keep the newer version", mark: "newer", copy: "newer" },
+            Version { button: "Use the stored version", mark: "stored", copy: "stored" },
+        ]
+    }
 }
 
 pub fn resolve(p: &Path, file: &str, side_name: &str) -> Result<()> {
@@ -578,8 +698,9 @@ pub fn resolve(p: &Path, file: &str, side_name: &str) -> Result<()> {
     let want = if side_name == "theirs" { 3 } else { 2 };
     let (chosen, other) = (side(p, want, file)?, side(p, 5 - want, file)?);
     if let Some(other) = &other {
-        let label = if want == 3 { "mine" } else { "theirs" };
-        keep_copy(p, "not-kept", file, label, other)
+        let [ours, theirs] = versions(in_merge(p));
+        let label = if want == 3 { ours } else { theirs };
+        keep_copy(p, "not-kept", file, label.copy, other)
             .with_context(|| format!("Nothing was changed: the other version of {file} could not be kept"))?;
     }
     if chosen.is_some() && is_link(&p.join(file)) {
@@ -666,15 +787,16 @@ pub fn combine_conflict(p: &Path, file: &str) -> Result<Option<String>> {
     if is_link(&p.join(file)) {
         return Ok(None);
     }
+    let names = versions(in_merge(p));
     let (bytes, note) = match merge_one(file, base.as_deref(), m, t) {
         Ok(merged) if !merged.clash => (merged.bytes, Some(merged.note)),
-        _ => match with_markers(base.as_deref(), m, t) {
+        _ => match with_markers(base.as_deref(), m, t, &names) {
             Some(marked) => (marked, None),
             None => return Ok(None),
         },
     };
-    keep_copy(p, "merged", file, "mine", m)?;
-    keep_copy(p, "merged", file, "theirs", t)?;
+    keep_copy(p, "merged", file, names[0].copy, m)?;
+    keep_copy(p, "merged", file, names[1].copy, t)?;
     crate::util::files::save_file(p.join(file), &bytes)?;
     if note.is_some() {
         git::run(p, &["add", "--", file])?;
@@ -687,13 +809,14 @@ pub fn is_text(bytes: &[u8]) -> bool {
     !bytes.contains(&0) && !bytes.starts_with(b"PK\x03\x04") && std::str::from_utf8(bytes).is_ok()
 }
 
-/// git's conflict markers for a clash in a text file (`<<<<<<< yours`, `>>>>>>> theirs`); None when a side is not text.
-pub fn with_markers(base: Option<&[u8]>, mine: &[u8], theirs: &[u8]) -> Option<Vec<u8>> {
+/// git's conflict markers for a clash in a text file, with the two `names`; None when a side is not text.
+pub fn with_markers(base: Option<&[u8]>, mine: &[u8], theirs: &[u8], names: &[Version; 2]) -> Option<Vec<u8>> {
     let base = base.unwrap_or(b"");
     if ![base, mine, theirs].iter().all(|b| is_text(b)) {
         return None;
     }
-    git::merge_file(base, mine, theirs, ["yours", "common version", "theirs"]).ok().map(|(bytes, _)| bytes)
+    let clash = git::OnClash::Mark([names[0].mark, "common version", names[1].mark]);
+    git::merge_file(base, mine, theirs, clash).ok().map(|(bytes, _)| bytes)
 }
 
 /// Whether a file still has conflict markers (a line starting with <<<<<<< or >>>>>>>). A line of only ======= is
@@ -724,6 +847,7 @@ pub(super) fn commit_merge(p: &Path, msg: &str) -> Result<String> {
 }
 /// Commits a merge that had stopped, then puts the work back that was set aside for it.
 pub fn finish_merge(p: &Path, msg: &str) -> Result<String> {
+    own_only(p)?;
     let _held = shelf::hold();
     let id = commit_merge(p, msg)?;
     shelf::give_back(p);
@@ -731,7 +855,9 @@ pub fn finish_merge(p: &Path, msg: &str) -> Result<String> {
 }
 
 pub fn rebase(p: &Path, onto: &str) -> Result<String> {
+    own_only(p)?;
     ready(p)?;
+    spare_ignored(p, &format!("HEAD..refs/heads/{onto}"), "rebase")?;
     crate::project::store::before_git(p, false)?;
     let count = git::run(p, &["rev-list", "--count", &format!("refs/heads/{onto}..HEAD")])?.trim().parse::<usize>().unwrap_or(0);
     if let Err(why) = git::run_command(as_me(p)?.args(["rebase", "-q", &format!("refs/heads/{onto}")])) {
@@ -799,6 +925,9 @@ pub fn add_ignore_and_license(p: &Path, ignore: Option<&str>, license: Option<&s
     Ok(())
 }
 
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/git/tabs/projects/vcs/larger_tests.rs"]
+mod larger_tests;
 #[cfg(test)]
 #[path = "../../../../../tests/unit/modules/git/tabs/projects/vcs/merge_tests.rs"]
 mod merge_tests;

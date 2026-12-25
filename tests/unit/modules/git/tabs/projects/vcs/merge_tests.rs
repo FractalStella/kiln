@@ -215,6 +215,22 @@ fn stored_changes_wait_while_a_clash_is_open() {
 }
 
 #[test]
+fn each_side_of_stored_changes_that_clash_has_its_own_name() {
+    let r = Repo::new("pop-names", &[("player.cfg", b"speed = 5\n")]);
+    for (side, kept) in [("ours", "newer"), ("theirs", "stored")] {
+        r.commit(&[("player.cfg", format!("speed = before {kept}\n").as_bytes())], "base");
+        std::fs::write(r.0.join("player.cfg"), "speed = stored\n").unwrap();
+        stash_save(&r.0, "later").unwrap();
+        r.commit(&[("player.cfg", b"speed = newer\n")], "newer");
+        assert!(stash_pop(&r.0, &stash_list(&r.0)[0].id).is_err());
+        let text = r.read("player.cfg");
+        assert!(text.contains("<<<<<<< newer\nspeed = newer") && text.contains("speed = stored\n>>>>>>> stored"), "{text}");
+        resolve(&r.0, "player.cfg", side).unwrap();
+        assert_eq!(r.read("player.cfg"), format!("speed = {kept}\n"));
+    }
+}
+
+#[test]
 fn stored_changes_stay_stored_while_a_new_file_of_them_is_missing() {
     let r = Repo::new("pop-new", &[("items.json", &items(BASE_ITEMS))]);
     std::fs::write(r.0.join("items.json"), items(&[("sword", "damage", 7), ("shield", "armour", 3)])).unwrap();
@@ -444,4 +460,58 @@ fn the_driver_with_no_common_version_still_merges_json() {
     assert_eq!(code, 0, "{}", String::from_utf8_lossy(&out));
     let v: Value = serde_json::from_slice(&out).unwrap();
     assert_eq!((v["a"].as_i64(), v["b"].as_i64()), (Some(1), Some(2)));
+}
+
+/// `save.log` is ignored: a teammate has it in git all the same, and it holds other text here.
+fn ignored_here(tag: &str) -> Repo {
+    let r = Repo::new(tag, &[(".gitignore", b"*.log\n"), ("a.txt", b"a\n")]);
+    git::run(&r.0, &["switch", "-q", "teammate"]).unwrap();
+    std::fs::write(r.0.join("save.log"), "theirs\n").unwrap();
+    git::run(&r.0, &["add", "-f", "save.log"]).unwrap();
+    git::run(&r.0, &["commit", "-q", "-m", "a log"]).unwrap();
+    git::run(&r.0, &["switch", "-q", "main"]).unwrap();
+    std::fs::write(r.0.join("save.log"), "mine\n").unwrap();
+    r
+}
+
+#[test]
+fn a_merge_switch_or_rebase_stops_before_it_replaces_an_ignored_file() {
+    let r = ignored_here("ignored");
+    let stopped = |done: Result<()>| {
+        let why = format!("{:#}", done.unwrap_err());
+        assert!(why.contains("save.log") && why.contains("Move or delete"), "{why}");
+        assert_eq!(r.read("save.log"), "mine\n");
+        assert!(!in_merge(&r.0));
+    };
+    stopped(super::super::net::checkout(&r.0, "teammate"));
+    stopped(rebase(&r.0, "teammate").map(|_| ()));
+    // Moving forward, then a merge of two sides, both with work that is not committed.
+    std::fs::write(r.0.join("a.txt"), "edited\n").unwrap();
+    stopped(merge(&r.0, "teammate").map(|_| ()));
+    r.commit(&[("b.txt", b"b\n")], "mine");
+    std::fs::write(r.0.join("a.txt"), "edited again\n").unwrap();
+    stopped(merge(&r.0, "teammate").map(|_| ()));
+    assert_eq!(r.read("a.txt"), "edited again\n");
+    assert!(!shelf::filled(&r.0));
+    std::fs::remove_file(r.0.join("save.log")).unwrap();
+    merge(&r.0, "teammate").unwrap();
+    assert_eq!((r.read("save.log"), r.read("a.txt")), ("theirs\n".to_string(), "edited again\n".to_string()));
+}
+
+#[test]
+fn a_file_taken_out_of_git_and_ignored_does_not_stop_a_merge() {
+    let r = Repo::new("untracked-since", &[("own.cfg", b"common\n"), ("a.txt", b"a\n")]);
+    git::run(&r.0, &["switch", "-q", "teammate"]).unwrap();
+    r.commit(&[("a.txt", b"theirs\n")], "theirs");
+    git::run(&r.0, &["switch", "-q", "main"]).unwrap();
+    git::run(&r.0, &["rm", "-q", "--cached", "own.cfg"]).unwrap();
+    r.commit(&[(".gitignore", b"own.cfg\n"), ("own.cfg", b"mine\n")], "mine");
+    merge(&r.0, "teammate").unwrap();
+    assert_eq!((r.read("own.cfg"), r.read("a.txt")), ("mine\n".to_string(), "theirs\n".to_string()));
+}
+
+#[test]
+fn a_folder_and_a_file_of_one_name_replace_each_other() {
+    assert_eq!(replaced("a/b.txt\0c\0", "a\0c/d/e.log\0a/x.log\0cc\0"), ["a", "c/d/e.log"]);
+    assert_eq!(replaced("libs/one\0", "libs/\0libs/one/\0"), ["libs/one/"]);
 }

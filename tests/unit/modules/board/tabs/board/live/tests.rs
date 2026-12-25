@@ -32,6 +32,40 @@ fn undo_reaches_the_live_file() {
 }
 
 #[test]
+fn undo_does_not_bring_a_live_file_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut b, _) = followed(dir.path());
+    b.new_card(0, 0, "second", 0, None);
+    b.commit_now();
+    b.stop_live(0);
+    b.new_card(0, 0, "third", 0, None);
+    for cards in [2, 1, 0] {
+        b.step_board(false);
+        assert_eq!((b.doc.boards[0].cards().count(), b.doc.boards[0].link.as_str()), (cards, ""));
+    }
+    b.step_board(true);
+    assert_eq!((b.doc.boards[0].cards().count(), b.doc.boards[0].link.as_str()), (1, ""));
+}
+
+#[test]
+fn a_board_that_comes_back_has_its_live_file_only_when_it_was_not_stopped() {
+    let dir = tempfile::tempdir().unwrap();
+    for stopped in [false, true] {
+        let mut b = Board::fresh();
+        b.run("board");
+        b.go_live(1, &dir.path().join("live.kboard"), vec![]);
+        b.commit_now();
+        if stopped {
+            b.stop_live(1);
+        }
+        b.step_board(false);
+        assert_eq!(b.doc.boards.len(), 1);
+        b.step_board(true);
+        assert_eq!(b.doc.boards[1].link.is_empty(), stopped);
+    }
+}
+
+#[test]
 fn a_file_that_cannot_be_read_is_not_written_over() {
     let dir = tempfile::tempdir().unwrap();
     let (mut b, path) = followed(dir.path());

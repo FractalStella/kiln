@@ -77,7 +77,11 @@ impl Projects {
                 }
                 let Some(p) = &project else { return };
                 let name = p.name();
-                let button = theme::icon_text_button(ui, "folder", &short(&name), false, &format!("{name}, in {}", p.path.display()));
+                let mut tip = format!("{name}, in {}", p.path.display());
+                if let Some(top) = &p.larger {
+                    tip.push_str(&format!("\nOne folder of the repository in {}", top.display()));
+                }
+                let button = theme::icon_text_button(ui, "folder", &short(&name), false, &tip);
                 menu::of(&button).show(|ui| project_menu(ui, p, &editor, &mut left));
                 if !p.is_git {
                     return;
@@ -89,11 +93,12 @@ impl Projects {
             },
             |ui| {
                 let Some(p) = project.as_ref().filter(|p| p.is_git) else { return };
-                let mut button = |ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, act: Act| {
+                let mut button = |ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, act: Act, off: Option<&str>| {
+                    let off = off.or(busy.then_some("Another task is still running"));
                     let add = |ui: &mut egui::Ui| {
                         if label.is_empty() { theme::icon_btn(ui, icon, tip) } else { theme::btn_icon(ui, icon, label) }
                     };
-                    let resp = theme::enabled_group(ui, !busy, "Another task is still running", add).inner;
+                    let resp = theme::enabled_group(ui, off.is_none(), off.unwrap_or_default(), add).inner;
                     let resp = if label.is_empty() { resp } else { resp.on_hover_text(tip) };
                     if resp.clicked() {
                         right.push(act);
@@ -106,12 +111,15 @@ impl Projects {
                         "Publish to GitHub…",
                         "Create a GitHub repository and push. You are asked who can see it",
                         Act::AskPublish,
+                        p.too_wide().as_deref(),
                     );
                     return;
                 }
-                button(ui, "up", &counted("Push", p.ahead), "Share your commits", Act::Push);
-                button(ui, "down", &counted("Pull", p.behind), "Get your teammates' work", Act::Pull);
-                button(ui, "sync", "", "Check for new work, without changing your files", Act::Fetch);
+                // Both work on the branch, so in a larger repository on every folder of it.
+                let whole = p.larger.as_ref().map(|top| format!(", for all of {}", top.display())).unwrap_or_default();
+                button(ui, "up", &counted("Push", p.ahead), &format!("Share your commits{whole}"), Act::Push, None);
+                button(ui, "down", &counted("Pull", p.behind), &format!("Get your teammates' work{whole}"), Act::Pull, None);
+                button(ui, "sync", "", "Check for new work, without changing your files", Act::Fetch, None);
             },
         );
         self.acts.extend(left);

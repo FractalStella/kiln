@@ -2,6 +2,8 @@
 use super::*;
 use std::path::{Path, PathBuf};
 
+pub(super) const STOP: &str = "Stop keeping this board in a file";
+const USE: &str = "Use the file";
 const EVERY: Duration = Duration::from_millis(700);
 
 /// The file as it was when the two were last alike.
@@ -70,10 +72,16 @@ impl Board {
         self.live.choose(&link);
         self.live.told.remove(&link);
         self.live.files.insert(link.clone(), Live { mtime: mtime(path), bytes });
-        self.doc.boards[k].link = link;
+        self.set_link(k, link);
+    }
+    /// A link is not a step of undo: going back to one would load its file over the board.
+    fn set_link(&mut self, k: usize, link: String) {
+        let old = std::mem::replace(&mut self.doc.boards[k].link, link.clone());
+        self.past.keep_link(k, &old, &link, self.doc.boards.len());
     }
     pub(super) fn stop_live(&mut self, k: usize) {
-        let link = std::mem::take(&mut self.doc.boards[k].link);
+        let link = self.doc.boards[k].link.clone();
+        self.set_link(k, String::new());
         self.live.files.remove(&link);
         self.live.told.remove(&link);
     }
@@ -87,17 +95,19 @@ impl Board {
         theme::edge_bar(ui, "board_live", false, |ui| {
             ui.horizontal(|ui| {
                 ui.add_space(theme::size::INSET);
-                if theme::btn(ui, "Use the live file")
-                    .on_hover_text("The board becomes what the file has, then both follow each other")
-                    .clicked()
-                {
+                let words = format!("This board is kept in {}. Use it on this computer?", file_name(&link));
+                // A long name is cut, so that both answers stay in view.
+                let answers: f32 = [USE, STOP].map(|name| theme::button_width(ui, name) + ui.spacing().item_spacing.x).iter().sum();
+                ui.scope(|ui| {
+                    ui.set_max_width((ui.available_width() - answers).max(0.0));
+                    ui.add(egui::Label::new(words).truncate()).on_hover_text(&link);
+                });
+                if theme::btn(ui, USE).on_hover_text("The board becomes what the file has, then both follow each other").clicked() {
                     self.live.choose(&link);
                 }
-                if theme::btn(ui, "Unlink the live file").on_hover_text("Keep the board as it is here. The file is not touched").clicked() {
+                if theme::btn(ui, STOP).on_hover_text("Keep the board as it is here. The file is not touched").clicked() {
                     self.stop_live(k);
                 }
-                let words = format!("This computer has not used the live file {} yet", file_name(&link));
-                ui.add(egui::Label::new(words).truncate()).on_hover_text(&link);
             });
         });
     }

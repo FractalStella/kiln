@@ -168,3 +168,35 @@ fn replace_in_files_leaves_files_that_changed_since_the_search() {
     assert_eq!(code.docs[0].text, "# new line\nvar a = 1\nvar b = 2\n");
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn a_read_only_file_is_left_alone_by_replace_and_messages() {
+    let (mut code, root, _) = game("locked", "extends Node\n");
+    let old = root.join("old.txt");
+    std::fs::write(&old, b"caf\xe9 = 1\n").unwrap();
+    assert!(code.open_file(&old, None));
+    let shown = code.docs[1].text.clone();
+    code.take_message(ToCode::Write { file: old.clone(), text: "gone\n".into(), undo: false });
+    code.folder.q = crate::ui::code::find::Query { text: "= 1".into(), with: "= 2".into(), ..Default::default() };
+    code.folder.found = code.folder.q.clone();
+    code.folder.texts.insert(old.clone(), hash_of(&shown));
+    code.folder.rows.push(super::super::Row { file: old.clone(), line: 0, col: 0, text: shown.clone(), warn: false });
+    code.replace_in_folder();
+    assert_eq!(code.docs[1].text, shown);
+    assert!(code.folder.note.contains("could not be written"), "{}", code.folder.note);
+    assert_eq!(std::fs::read(&old).unwrap(), b"caf\xe9 = 1\n");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_rename_in_the_tree_changes_the_scenes_and_the_tabs() {
+    let (mut code, root, file) = game("tree-rename", "extends Node\n");
+    let scene = root.join("main.tscn");
+    std::fs::write(&scene, "[ext_resource type=\"Script\" path=\"res://player.gd\" id=\"1\"]\n").unwrap();
+    let new = root.join("hero.gd");
+    std::fs::rename(&file, &new).unwrap();
+    code.renamed_on_disk(&file, &new);
+    assert_eq!(code.docs[0].path, new);
+    assert!(std::fs::read_to_string(&scene).unwrap().contains("res://hero.gd"));
+    let _ = std::fs::remove_dir_all(root);
+}
