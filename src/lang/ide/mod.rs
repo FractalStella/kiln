@@ -65,6 +65,10 @@ pub trait Host {
     fn current(&self) -> Option<Cur>;
     fn text_of(&self, file: &Path) -> Option<String>;
     fn set_text(&mut self, file: &Path, text: String, why: Change);
+    /// The file cannot be edited: a change to several files leaves it out and says so.
+    fn locked(&self, _file: &Path) -> bool {
+        false
+    }
     fn set_caret(&mut self, file: &Path, at: usize);
     fn set_diags(&mut self, file: &Path, diags: Vec<Diag>);
     fn tokens_hash(&self, file: &Path) -> u64;
@@ -548,7 +552,9 @@ impl Ide {
         }
         let mut changed = 0;
         for (file, list) in edits {
-            if let Some(text) = host.text_of(&file) {
+            if host.locked(&file) {
+                host.say(Level::Warn, format!("Not changed, it is read-only: {}", file.display()));
+            } else if let Some(text) = host.text_of(&file) {
                 host.set_text(&file, server::apply(&text, &list), Change::Refactor);
                 changed += 1;
             } else if let Ok(text) = std::fs::read_to_string(&file) {

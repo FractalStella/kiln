@@ -138,7 +138,7 @@ impl Code {
             (Modifiers::NONE, Key::F10, Step::Over),
             (Modifiers::NONE, Key::F11, Step::Into),
         ] {
-            if ctx.input_mut(|i| i.consume_key(modifiers, key)) {
+            if super::super::take_key(ctx, modifiers, key) {
                 self.tell_forge(ToForge::Step(step));
             }
         }

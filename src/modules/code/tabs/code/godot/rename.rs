@@ -101,7 +101,9 @@ impl Code {
         let text = self.docs[i].text.clone();
         if let Some(line) = ask.local {
             let range = ide::function_range(&text, project::style_of(&ask.file, &text), line);
-            self.docs[i].text = renamed(&ask.file, &text, old, new, range);
+            if let Err(e) = self.give_text(i, renamed(&ask.file, &text, old, new, range)) {
+                self.say(format!("Nothing was renamed: {e}"));
+            }
             return;
         }
         let Some(root) = self.root.clone() else { return };
@@ -139,12 +141,13 @@ impl Code {
     /// Through the open document when there is one, so its undo and history keep the old text.
     fn write_renamed(&mut self, file: &Path, text: String) -> anyhow::Result<()> {
         let Some(i) = self.docs.iter().position(|d| d.path == file) else { return self.write_closed(file, text) };
-        self.docs[i].text = text;
+        self.give_text(i, text)?;
         self.save(i)
     }
 
     /// Changes a file that has no tab: its old text is kept, and Forge hears of it.
     pub(in super::super) fn write_closed(&mut self, file: &Path, text: String) -> anyhow::Result<()> {
+        anyhow::ensure!(!self.is_generated(file), "Kiln writes it from an Ember file");
         let (before, form) = super::super::disk::read(file)?;
         anyhow::ensure!(!form.lossy, "it is not UTF-8, so writing it would lose letters");
         super::super::history::keep(file, &before);

@@ -64,3 +64,4 @@
 - Change editor behaviour in ui/code, never in one module only. Shared: double-click word select, Ctrl-link underline, gutter tint for breakpoints, sticky header, inline message hidden on the caret line.
 - Tests: tests/unit/modules/code/*, tests/unit/ui/code/*, tests/unit/lang/{dap_client,debug,servers}/tests.rs, server tests; e2e_code_* (run, debug, C# errors). They ran in the 2026-12-03 full test run.
 - A game's test scripts run from Tests.
+- Rename and Delete in the file tree: `disk.rs` `renamed_on_disk` and `deleted_on_disk`. The scenes, ids and generated GDScript follow through `project::refs::follow_move`; with the game open in Forge, Forge does it (`ToForge::Moved`) and can undo a rename.

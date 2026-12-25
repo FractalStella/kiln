@@ -296,14 +296,7 @@ impl Engine {
             Act::RedoAny => self.redo_any(),
             Act::RenameFile(from, to) => {
                 if self.rename_with_refs(&from, &to) {
-                    self.record_step(
-                        history::Step::Renamed { from: from.clone(), to: to.clone() },
-                        format!(
-                            "Rename {} to {}",
-                            from.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
-                            to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
-                        ),
-                    );
+                    self.record_rename(&from, &to);
                 } else {
                     notify(
                         Level::Error,

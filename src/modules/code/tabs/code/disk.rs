@@ -1,5 +1,7 @@
 //! Code's files on disk: reading them, saving them back as they were, and noticing what other programs do to them.
 use super::{Code, history, preview};
+use crate::modules::scripting::{self, ToForge};
+use crate::project::refs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -59,6 +61,14 @@ impl Code {
     /// The tab cannot be edited: Kiln wrote the file, or its letters could not all be read.
     pub(super) fn read_only(&self, path: &Path) -> bool {
         self.is_generated(path) || self.forms.get(path).is_some_and(|f| f.lossy)
+    }
+
+    /// Puts a text Code worked out into an open tab. A tab that cannot be saved is left as it is.
+    pub(super) fn give_text(&mut self, i: usize, text: String) -> anyhow::Result<()> {
+        let Some(path) = self.docs.get(i).map(|d| d.path.clone()) else { return Ok(()) };
+        anyhow::ensure!(!self.read_only(&path), "it is read-only here");
+        self.docs[i].text = text;
+        Ok(())
     }
 
     pub fn save(&mut self, i: usize) -> anyhow::Result<()> {
@@ -229,7 +239,11 @@ impl Code {
                 *p = new;
             }
         };
-        for d in &mut self.docs {
+        for d in self.docs.iter_mut().filter(|d| d.path.starts_with(from)) {
+            // The language server hears of the new path when the text is next sent to it.
+            if let Some(s) = self.ide.server_mut(&d.path) {
+                s.close(&d.path);
+            }
             renamed(&mut d.path);
         }
         self.pinned.iter_mut().for_each(renamed);
@@ -239,6 +253,41 @@ impl Code {
         self.forms = std::mem::take(&mut self.forms).into_iter().map(|(p, f)| (at(p), f)).collect();
         self.stamps = std::mem::take(&mut self.stamps).into_iter().map(|(p, s)| (at(p), s)).collect();
         self.conflicts = std::mem::take(&mut self.conflicts).into_iter().map(at).collect();
+        self.save_failed = std::mem::take(&mut self.save_failed).into_iter().map(at).collect();
+        self.gone_clean = std::mem::take(&mut self.gone_clean).into_iter().map(|(p, t)| (at(p), t)).collect();
+        self.expanded = std::mem::take(&mut self.expanded).into_iter().map(at).collect();
+        self.previews.retain(|p, _| !p.starts_with(from));
         self.refresh_tree();
+    }
+
+    /// After a rename in the file tree: the tabs, and in a game everything that points at the file.
+    pub(super) fn renamed_on_disk(&mut self, from: &Path, to: &Path) {
+        self.file_moved(from, Some(to));
+        if let Some(root) = scripting::game_of(to) {
+            // Forge has the game open, so it changes the scenes, and undoes it too.
+            scripting::tell_forge(&root, ToForge::Moved { from: from.to_path_buf(), to: Some(to.to_path_buf()) });
+        } else if let Some(root) = crate::lint_worker::project_root(to) {
+            let followed = refs::follow_move(&root, from, to);
+            if let Some((old, new)) = &followed.generated {
+                self.file_moved(old, Some(new));
+            }
+            if followed.changed > 0 {
+                self.say(crate::util::text::pl(format!("Updated {} file(s) that pointed at it", followed.changed)));
+            }
+        }
+        self.classes_changed();
+    }
+
+    /// After a delete in the file tree.
+    pub(super) fn deleted_on_disk(&mut self, path: &Path) {
+        self.file_moved(path, None);
+        for note in refs::notes_of(path) {
+            // Most files have none.
+            let _ = std::fs::remove_file(note);
+        }
+        if let Some(root) = scripting::game_of(path) {
+            scripting::tell_forge(&root, ToForge::Moved { from: path.to_path_buf(), to: None });
+        }
+        self.classes_changed();
     }
 }

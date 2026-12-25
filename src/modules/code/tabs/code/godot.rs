@@ -135,8 +135,10 @@ impl Code {
             ToCode::Write { file, text, undo } => {
                 self.godot.undoing = undo;
                 if let Some(i) = self.docs.iter().position(|d| d.path == file) {
-                    self.docs[i].text = text;
-                    self.save_or_tell(i);
+                    match self.give_text(i, text) {
+                        Ok(()) => self.save_or_tell(i),
+                        Err(e) => self.say(format!("{} was not changed: {e}", file.display())),
+                    }
                 } else if let Err(e) = self.write_closed(&file, text) {
                     self.say(format!("Could not save {}: {e:#}", file.display()));
                 }

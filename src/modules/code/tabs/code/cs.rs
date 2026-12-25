@@ -30,9 +30,15 @@ impl Host for Code {
     }
 
     fn set_text(&mut self, file: &Path, text: String, _why: Change) {
-        if let Some(d) = self.docs.iter_mut().find(|d| d.path == file) {
-            d.text = text;
+        if let Some(i) = self.docs.iter().position(|d| d.path == file)
+            && let Err(e) = self.give_text(i, text)
+        {
+            Code::say(self, format!("{} was not changed: {e}", file.display()));
         }
+    }
+
+    fn locked(&self, file: &Path) -> bool {
+        self.read_only(file)
     }
 
     fn set_caret(&mut self, file: &Path, at: usize) {
