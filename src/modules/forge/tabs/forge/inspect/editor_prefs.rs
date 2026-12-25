@@ -7,7 +7,6 @@ use serde::{Deserialize, Serialize};
 pub struct EditorPrefs {
     pub ui_scale: f32,
     pub compact: bool,
-    pub accent: u8,
     pub autosave_minutes: u32,
     pub grid_size: f32,
     pub snap_step: f32,
@@ -29,7 +28,6 @@ impl Default for EditorPrefs {
         EditorPrefs {
             ui_scale: 1.0,
             compact: false,
-            accent: 0,
             autosave_minutes: 0,
             grid_size: 1.0,
             snap_step: 0.5,
@@ -76,7 +74,6 @@ impl EditorPrefs {
         self.grid_size = self.grid_size.clamp(0.001, 1000.0);
         self.snap_step = self.snap_step.clamp(0.001, 1000.0);
         self.autosave_minutes = self.autosave_minutes.min(240);
-        self.accent = self.accent.min(3);
         self.tooltip_delay = self.tooltip_delay.clamp(0.0, 3.0);
         self
     }
@@ -88,15 +85,11 @@ fn prefs_file() -> Option<PathBuf> {
 
 const CATS: [&str; 6] = ["Interface", "2D and 3D", "File system", "Autosave", "Output", "Run"];
 const CAT_ICONS: [&str; 6] = ["frame", "box", "script", "history", "bug", "play"];
-const ACCENTS: [(&str, Color32); 4] =
-    [("Ember", crate::theme::ACCENT), ("Moss", crate::theme::PLAY), ("Sky", crate::theme::GROUP_6), ("Violet", crate::theme::GROUP_7)];
-
-const ITEMS: [(usize, &str, &str, &str); 17] = [
+const ITEMS: [(usize, &str, &str, &str); 16] = [
     (5, "clear_output_each_run", "Clear the output on Play", "Off keeps earlier messages until you press Clear"),
     (5, "restore_scenes", "Reopen scene tabs", "Open the scenes you had open when the project was last used"),
     (0, "ui_scale", "Interface scale", "Makes every panel bigger or smaller"),
     (0, "compact", "Compact density", "Tighter spacing between controls"),
-    (0, "accent", "Accent colour", "Selection and highlight colour"),
     (0, "tooltip_delay", "Tooltip delay (seconds)", "How long to hover before a tip appears"),
     (1, "grid_size", "Grid size", "Spacing of the scene grid for new scenes"),
     (1, "snap_step", "Snap step", "Distance moved when snapping"),
@@ -120,7 +113,6 @@ pub(super) fn reset_item(prefs: &mut EditorPrefs, defaults: &EditorPrefs, id: &s
     match id {
         "ui_scale" => prefs.ui_scale = defaults.ui_scale,
         "compact" => prefs.compact = defaults.compact,
-        "accent" => prefs.accent = defaults.accent,
         "tooltip_delay" => prefs.tooltip_delay = defaults.tooltip_delay,
         "grid_size" => prefs.grid_size = defaults.grid_size,
         "snap_step" => prefs.snap_step = defaults.snap_step,
@@ -145,13 +137,6 @@ fn control(prefs: &mut EditorPrefs, ui: &mut egui::Ui, id: &str) {
         "compact" => drop(crate::theme::kit::switch(ui, &mut prefs.compact, "", "Compact density")),
         "tooltip_delay" => drop(ui.add(crate::theme::kit::Slider::new(&mut prefs.tooltip_delay, 0.0..=3.0).step_by(0.05))),
         "confirm_discard" => drop(crate::theme::kit::switch(ui, &mut prefs.confirm_discard, "", "Ask before discarding changes")),
-        "accent" => {
-            crate::theme::kit::ComboBox::from_id_salt("ep_accent").selected_text(ACCENTS[prefs.accent as usize % 4].0).show_ui(ui, |ui| {
-                for (index, (name, _)) in ACCENTS.iter().enumerate() {
-                    crate::theme::kit::selectable_value(ui, &mut prefs.accent, index as u8, *name);
-                }
-            });
-        }
         "grid_size" => drop(ui.add(crate::theme::kit::DragValue::new(&mut prefs.grid_size).speed(0.05).range(0.001..=1000.0))),
         "snap_step" => drop(ui.add(crate::theme::kit::DragValue::new(&mut prefs.snap_step).speed(0.05).range(0.001..=1000.0))),
         "look_sensitivity" => drop(ui.add(crate::theme::kit::Slider::new(&mut prefs.look_sensitivity, 0.1..=5.0))),
@@ -180,7 +165,6 @@ pub struct Ep {
     pub query: String,
     pub loaded: bool,
     pub zoom_set: f32,
-    pub accent_set: u8,
     pub compact_set: bool,
     pub autosave_at: Instant,
 }
@@ -194,7 +178,6 @@ impl Default for Ep {
             query: String::new(),
             loaded: false,
             zoom_set: 1.0,
-            accent_set: 0,
             compact_set: false,
             autosave_at: Instant::now(),
         }
@@ -261,12 +244,6 @@ impl Engine {
                 style.spacing.button_padding.y *= factor;
             });
             self.xf.x.ep.compact_set = prefs.compact;
-        }
-        // egui has one colour for every chosen row, so the user's own accent replaces the neutral one of theme::look.
-        if self.xf.x.ep.accent_set != prefs.accent {
-            let color: Color32 = ACCENTS[prefs.accent as usize % 4].1;
-            ctx.all_styles_mut(|style| style.visuals.selection.bg_fill = color.gamma_multiply(0.5));
-            self.xf.x.ep.accent_set = prefs.accent;
         }
         if (ctx.global_style().interaction.tooltip_delay - prefs.tooltip_delay).abs() > 0.001 {
             ctx.all_styles_mut(|style| style.interaction.tooltip_delay = prefs.tooltip_delay);
