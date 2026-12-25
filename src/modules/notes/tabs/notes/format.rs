@@ -139,7 +139,7 @@ pub(super) fn block_at(text: &str, sel: (usize, usize), what: &str) -> (String, 
     let (new, to) = match what {
         "list" | "task" => {
             let mark = if what == "list" { "- " } else { "- [ ] " };
-            let ticked = |l: &str| l.strip_prefix("- [x] ").or_else(|| l.strip_prefix("- [ ] ")).map(str::to_string);
+            let ticked = |l: &str| ["- [ ] ", "- [x] ", "- [X] "].iter().find_map(|m| l.strip_prefix(m)).map(str::to_string);
             let has = |l: &str| if what == "list" { l.starts_with("- ") && ticked(l).is_none() } else { ticked(l).is_some() };
             // All marked already: the marks come off.
             let off = lines.split('\n').all(|l| has(l.trim_start()));

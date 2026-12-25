@@ -94,7 +94,9 @@ pub struct Notes {
     /// The note whose name is being typed, and what it was called before.
     renaming: Option<(u64, String)>,
     /// A folder chosen for an export that would replace files: asked about before writing.
-    replace: Option<(std::path::PathBuf, Vec<files::Out>, usize)>,
+    replace: Option<files::Asked>,
+    /// An export being worked out in the background: it answers when it would replace files.
+    exporting: Option<std::sync::mpsc::Receiver<files::Asked>>,
     index: Index,
     search: String,
     tag: Option<String>,
@@ -211,6 +213,7 @@ impl Notes {
             next_id: 1,
             renaming: None,
             replace: None,
+            exporting: None,
             index: Index::default(),
             search: String::new(),
             tag: None,
@@ -721,21 +724,23 @@ impl Tab for Notes {
             self.take_file(&f);
         }
         if let Some(dir) = crate::ui::files::take("notes_out") {
-            let out = files::plan(&self.doc.notes, &self.imgs);
-            match files::would_replace(&dir, &out) {
-                0 => files::write(&dir, &out),
-                n => self.replace = Some((dir, out, n)),
-            }
+            self.exporting = Some(files::export(dir, self.doc.notes.clone(), self.imgs.clone(), ui.ctx()));
         }
-        if let Some((dir, out, n)) = &self.replace {
+        match self.exporting.as_ref().map(|job| job.try_recv()) {
+            Some(Ok(asked)) => (self.replace, self.exporting) = (Some(asked), None),
+            // Written, with nothing to ask.
+            Some(Err(std::sync::mpsc::TryRecvError::Disconnected)) => self.exporting = None,
+            _ => {}
+        }
+        if let Some((dir, _, n)) = &self.replace {
             let question = crate::util::text::pl(format!("{n} file(s) in {} will be replaced by the notes.", dir.display()));
             match crate::ui::dialog::confirm(ui.ctx(), "Replace files?", question, "Replace") {
                 crate::ui::dialog::Answer::Waiting => {}
                 answer => {
-                    if answer == crate::ui::dialog::Answer::Main {
-                        files::write(dir, out);
+                    let asked = self.replace.take().filter(|_| answer == crate::ui::dialog::Answer::Main);
+                    if let Some((dir, out, _)) = asked {
+                        files::write_later(dir, out);
                     }
-                    self.replace = None;
                 }
             }
         }
@@ -799,6 +804,7 @@ impl Tab for Notes {
         self.cur = 0;
         self.renaming = None;
         self.replace = None;
+        self.exporting = None;
         self.sel = (u64::MAX, 0, 0);
         self.end_naming();
         self.tex.clear();

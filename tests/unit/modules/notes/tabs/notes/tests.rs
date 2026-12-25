@@ -199,3 +199,9 @@ fn a_new_name_takes_the_links_with_it_and_added_files_never_replace_a_note() {
     let paths: Vec<_> = files::plan(&n.doc.notes, &n.imgs).into_iter().map(|f| f.0).collect();
     assert!(paths.iter().all(|p| p.components().all(|c| matches!(c, std::path::Component::Normal(_)))));
 }
+
+#[test]
+fn a_new_name_leaves_code_alone_and_the_checkbox_button_knows_a_capital_x() {
+    assert_eq!(retarget("[[A]] `[[A]]`\n```\n[[A]]\n```", "A", "B").as_deref(), Some("[[B]] `[[A]]`\n```\n[[A]]\n```"));
+    assert_eq!(block_at("- [X] done", (0, 0), "task").0, "done");
+}

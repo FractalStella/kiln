@@ -1,16 +1,23 @@
 //! Notes as files: adding Markdown files as notes, and writing every note out as one.
 use super::{Note, Notes, same_name};
-use crate::modules::{Level, notify};
+use crate::modules::{Level, notify, working};
 use crate::util::text::pl;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::mpsc::Receiver;
 
 /// How deep below the chosen folder notes are looked for.
 const DEPTH: u8 = 6;
 
 /// A file to write, below the chosen folder.
 pub(super) type Out = (PathBuf, Vec<u8>);
+
+/// An export that would replace files: where to, what, and how many.
+pub(super) type Asked = (PathBuf, Vec<Out>, usize);
+
+/// What Kiln says it is busy with during an export.
+const EXPORTING: &str = "Exporting notes";
 
 /// What became of one added file.
 pub(super) enum Took {
@@ -78,7 +85,32 @@ pub(super) fn would_replace(dir: &Path, files: &[Out]) -> usize {
     files.iter().filter(|(p, b)| std::fs::read(dir.join(p)).is_ok_and(|old| old != *b)).count()
 }
 
-pub(super) fn write(dir: &Path, files: &[Out]) {
+/// Exports in the background. Answers, and writes nothing, when files there would be replaced.
+pub(super) fn export(dir: PathBuf, notes: Vec<Note>, imgs: HashMap<u32, Arc<Vec<u8>>>, ctx: &eframe::egui::Context) -> Receiver<Asked> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let ctx = ctx.clone();
+    std::thread::spawn(move || {
+        let working = working(EXPORTING);
+        let out = plan(&notes, &imgs);
+        match would_replace(&dir, &out) {
+            0 => write(&dir, &out),
+            // Nobody listens any more when another project was opened: then nothing is written.
+            n => drop(tx.send((dir, out, n))),
+        }
+        drop(working);
+        ctx.request_repaint();
+    });
+    rx
+}
+
+pub(super) fn write_later(dir: PathBuf, files: Vec<Out>) {
+    std::thread::spawn(move || {
+        let _working = working(EXPORTING);
+        write(&dir, &files);
+    });
+}
+
+fn write(dir: &Path, files: &[Out]) {
     for (path, bytes) in files {
         if let Err(e) = crate::util::files::save_file(dir.join(path), bytes) {
             notify(Level::Error, format!("Could not write {}: {e}", dir.join(path).display()));
