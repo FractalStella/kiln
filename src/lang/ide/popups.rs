@@ -141,7 +141,7 @@ impl Ide {
         self.picker = answer.waiting().then_some(pk);
     }
 
-    fn preview_window(&mut self, ctx: &egui::Context, host: &mut dyn Host) {
+    pub(super) fn preview_window(&mut self, ctx: &egui::Context, host: &mut dyn Host) {
         let Some((mut edits, asked)) = self.rename_preview.clone() else { return };
         let root = host.root();
         let answer = Dialog::new("Check the new names").main("Rename").wide().show(ctx, |ui, buttons| {
