@@ -173,12 +173,7 @@ impl Pose {
                         crate::util::files::save_file(path, picture(&sc, &meshes, w, h)?)?;
                         let extra = if sc.guides && sc.guides_file {
                             let g = rooms::lines_png(rooms::guides_cam(&cam_of(&sc.view), w as f32, h as f32), w as usize, h as usize);
-                            let gp = path.with_file_name(format!(
-                                "{}_guides.png",
-                                path.file_stem().map_or_else(|| "pose".into(), |s| s.to_string_lossy().to_string())
-                            ));
-                            crate::util::files::save_file(&gp, crate::imgfmt::png(w, h, &g, image::ExtendedColorType::Rgba8)?)?;
-                            format!(" and the guides to {}", gp.display())
+                            rooms::save_guides(path, "pose", w, h, &g)?
                         } else {
                             String::new()
                         };

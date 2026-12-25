@@ -19,7 +19,7 @@ fn autoload_path(id: &str, file: &str) -> String {
 }
 
 pub(super) fn scan(project: &Path) -> Vec<Plugin> {
-    let text = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
+    let text = crate::project::godot::settings_text(project);
     let have = super::projset::read_autoloads(&text);
     let mut out = vec![];
     let mut dirs: Vec<PathBuf> = std::fs::read_dir(project.join("addons"))

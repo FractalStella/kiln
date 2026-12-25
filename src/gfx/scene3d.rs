@@ -118,6 +118,11 @@ pub enum Kind {
     Model,
     Level,
 }
+/// The size of the view in screen pixels, and the pointer's place in it, as the picker takes them.
+fn view_pixels(rect: Rect, ppp: f32, p: egui::Pos2) -> ((u32, u32), Vec2) {
+    (((rect.width() * ppp) as u32, (rect.height() * ppp) as u32), Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp))
+}
+
 impl Kind {
     pub fn allows(self, t: Tool) -> bool {
         match self {

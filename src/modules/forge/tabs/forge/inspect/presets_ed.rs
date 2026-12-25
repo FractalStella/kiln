@@ -341,7 +341,8 @@ fn signing_ui(ui: &mut egui::Ui, proj: &Path, ed: &mut Ed, index: usize, game: &
     let current = signing_of(&credentials, index);
     let store = |path: &str, user: &str, password: &str| -> anyhow::Result<()> {
         std::fs::create_dir_all(file.parent().unwrap_or(proj))?;
-        crate::util::files::save_file(&file, &with_signing(&credentials, index, path, user, password)).map_err(anyhow::Error::from)
+        crate::util::files::edit_text(&file, |old| with_signing(old, index, path, user, password))?;
+        Ok(())
     };
     crate::theme::kit::section_card(ui, "Release signing", "The key the stores use to know updates come from you", "lock", |ui| {
         match &current {
@@ -422,8 +423,7 @@ fn signing_ui(ui: &mut egui::Ui, proj: &Path, ed: &mut Ed, index: usize, game: &
 
 fn save(proj: &Path, ed: &mut Ed) -> bool {
     let file = proj.join("export_presets.cfg");
-    let old = std::fs::read_to_string(&file).unwrap_or_default();
-    match write_safe(&file, &write(&old, &ed.list)) {
+    match crate::util::files::read_or_empty(&file).map_err(anyhow::Error::from).and_then(|old| write_safe(&file, &write(&old, &ed.list))) {
         Ok(_) => {
             ed.msg = "Saved".into();
             true

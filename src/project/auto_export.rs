@@ -443,11 +443,7 @@ pub fn ignore(project: &Path, commit_outputs: bool) -> anyhow::Result<()> {
             .collect()
     };
     let file = project.join(".gitignore");
-    let old = std::fs::read_to_string(&file).unwrap_or_default();
-    let new = with_block(&old, &paths);
-    if new != old {
-        crate::util::files::save_file(file, new)?;
-    }
+    crate::util::files::edit_text(file, |old| with_block(old, &paths))?;
     Ok(())
 }
 

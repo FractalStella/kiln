@@ -228,7 +228,7 @@ pub fn needs_import(project: &Path) -> bool {
 pub static AUDIO_PEAKS: Mutex<Vec<(String, f32, f32)>> = Mutex::new(Vec::new());
 
 pub(super) fn asked_renderer(project: &Path) -> String {
-    let text: String = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
+    let text: String = crate::project::godot::settings_text(project);
     super::pcfg::get(&text, "rendering/renderer/rendering_method")
         .map(|v| super::pcfg::unquote(&v))
         .unwrap_or_else(|| "forward_plus".into())

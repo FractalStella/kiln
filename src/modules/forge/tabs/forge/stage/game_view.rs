@@ -806,7 +806,7 @@ pub fn translate_keys(events: &[egui::Event]) -> Vec<KeyOut> {
 mod tests;
 
 pub(super) fn native_game_size(project: &Path) -> (u32, u32) {
-    let text: String = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
+    let text: String = crate::project::godot::settings_text(project);
     let read = |key: &str| -> Option<u32> {
         text.lines().find_map(|line| {
             line.trim().strip_prefix(key).and_then(|rest| rest.strip_prefix('=')).and_then(|value| value.trim().parse::<u32>().ok())

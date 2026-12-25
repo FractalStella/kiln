@@ -128,12 +128,10 @@ impl Engine {
 
     fn set_feature(&mut self, section: &str, key: &str, on: bool) {
         let Some(project) = self.project() else { return };
-        let path: PathBuf = project.join(crate::project::godot::GAME_FILE);
-        let text: String = std::fs::read_to_string(&path).unwrap_or_default();
-        let updated: String = ini_set(&text, section, key, if on { "true" } else { "false" });
-        if updated != text {
-            let _ = crate::util::files::save_file(&path, updated);
-            notify(Level::Info, "Saved. Restart the engine to use it.");
+        match crate::project::godot::edit_settings(&project, |text| ini_set(text, section, key, if on { "true" } else { "false" })) {
+            Ok(true) => notify(Level::Info, "Saved. Restart the engine to use it."),
+            Ok(false) => {}
+            Err(e) => notify(Level::Error, format!("Could not save the setting: {e}")),
         }
     }
 

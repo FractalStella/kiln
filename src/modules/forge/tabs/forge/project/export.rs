@@ -27,7 +27,7 @@ pub(super) fn preset_text(index: usize, platform: &str, export_path: &str) -> St
 pub(super) fn add_preset(project: &Path, platform: &str) -> anyhow::Result<String> {
     let (_, path, _) = PLATFORMS.iter().find(|p| p.0 == platform).context("Unknown platform")?;
     let f = project.join("export_presets.cfg");
-    let old = std::fs::read_to_string(&f).unwrap_or_default();
+    let old = crate::util::files::read_or_empty(&f)?;
     if old.contains(&format!("name=\"{platform}\"")) {
         return Err(anyhow::anyhow!("There is already a {platform} preset"));
     }

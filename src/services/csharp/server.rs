@@ -989,10 +989,7 @@ impl Server {
         let r = &m["result"];
         match want {
             Want::Initialize => {
-                self.legend = r["capabilities"]["semanticTokensProvider"]["legend"]["tokenTypes"]
-                    .as_array()
-                    .map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect())
-                    .unwrap_or_default();
+                self.legend = crate::util::json::strings(&r["capabilities"]["semanticTokensProvider"]["legend"]["tokenTypes"]);
                 self.send(json!({"method": "initialized", "params": {}}));
                 if self.roslyn {
                     let sln = self.project.extension().is_some_and(|e| e == "sln" || e == "slnx");

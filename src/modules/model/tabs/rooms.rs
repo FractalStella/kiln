@@ -892,6 +892,13 @@ pub(crate) fn guides_cam(cam: &Cam, w: f32, h: f32) -> Vec<([f32; 2], [f32; 2], 
 fn guide_png(doc: &Doc, w: usize, h: usize) -> Vec<u8> {
     lines_png(guide_lines(doc, w as f32, h as f32), w, h)
 }
+/// Saves the guide lines beside the picture at `path`; returns what to add to the message about it.
+pub(crate) fn save_guides(path: &std::path::Path, unnamed: &str, w: u32, h: u32, lines: &[u8]) -> anyhow::Result<String> {
+    let name = path.file_stem().map_or_else(|| unnamed.into(), |s| s.to_string_lossy());
+    let file = path.with_file_name(format!("{name}_guides.png"));
+    crate::util::files::save_file(&file, crate::imgfmt::png(w, h, lines, image::ExtendedColorType::Rgba8)?)?;
+    Ok(format!(" and the guides to {}", file.display()))
+}
 pub(crate) fn lines_png(lines: Vec<([f32; 2], [f32; 2], [u8; 4])>, w: usize, h: usize) -> Vec<u8> {
     let mut px = vec![0u8; w * h * 4];
     let lw = ((w as f32 / 900.0).round() as i32).max(1);
@@ -1152,12 +1159,7 @@ impl Rooms {
                         crate::util::files::save_file(path, b)?;
                         let extra = if doc.guides_file {
                             let g = guide_png(&doc, w as usize, h as usize);
-                            let gp = path.with_file_name(format!(
-                                "{}_guides.png",
-                                path.file_stem().map_or_else(|| "room".into(), |s| s.to_string_lossy().to_string())
-                            ));
-                            crate::util::files::save_file(&gp, crate::imgfmt::png(w, h, &g, image::ExtendedColorType::Rgba8)?)?;
-                            format!(" and the guides to {}", gp.display())
+                            save_guides(path, "room", w, h, &g)?
                         } else {
                             String::new()
                         };

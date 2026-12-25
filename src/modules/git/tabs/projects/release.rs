@@ -39,7 +39,7 @@ pub fn ext(platform: &str) -> &'static str {
 }
 
 pub fn project_name(path: &Path) -> String {
-    let t = std::fs::read_to_string(path.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
+    let t = crate::project::godot::settings_text(path);
     let n = t.lines().find_map(|l| l.strip_prefix("config/name=\"").and_then(|v| v.strip_suffix('"'))).unwrap_or("");
     let c: String = n.chars().map(|c| if c.is_alphanumeric() || "._-".contains(c) { c } else { '_' }).collect();
     if c.trim_matches('_').is_empty() { path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() } else { c }

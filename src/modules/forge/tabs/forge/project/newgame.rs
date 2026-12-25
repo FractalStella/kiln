@@ -149,7 +149,7 @@ pub fn keep_generated_out_of_git(game: &Path) -> bool {
         return false;
     }
     let file = game.join(".gitignore");
-    let old = std::fs::read_to_string(&file).unwrap_or_default();
+    let Ok(old) = crate::util::files::read_or_empty(&file) else { return false };
     let have = |line: &str| {
         old.lines().any(|l| l.trim().trim_start_matches('/') == line.trim_end_matches('/') || l.trim().trim_start_matches('/') == line)
     };
@@ -189,7 +189,7 @@ fn untrack(game: &Path, folders: &[&str]) {
 
 /// Kiln packages the project uses but this computer does not have (they are not in git): (name, where to install).
 pub fn missing_packages(game: &Path) -> Vec<(&'static str, &'static str)> {
-    let text = std::fs::read_to_string(game.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
+    let text = crate::project::godot::settings_text(game);
     let mut out = vec![];
     for p in crate::project::packages::PACKAGES {
         if text.contains(&format!("addons/{}/", p.dir)) && !game.join("addons").join(p.dir).is_dir() {

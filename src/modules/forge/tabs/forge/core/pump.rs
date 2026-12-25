@@ -419,13 +419,11 @@ impl Engine {
                 }
             }
             Rk::Locales => {
-                self.xf.x.locales =
-                    v["locales"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+                self.xf.x.locales = crate::util::json::strings(&v["locales"]);
             }
             Rk::Vs => self.take_graph(v),
             Rk::VsClasses => {
-                self.xf.x.vs.classes =
-                    v["classes"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+                self.xf.x.vs.classes = crate::util::json::strings(&v["classes"]);
             }
             Rk::ShaderPreview => {
                 if let Some(file) = v["file"].as_str() {
@@ -456,12 +454,10 @@ impl Engine {
                 }
             }
             Rk::PickList => {
-                self.xf.x.arrange.under_mouse =
-                    v["paths"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+                self.xf.x.arrange.under_mouse = crate::util::json::strings(&v["paths"]);
             }
             Rk::Boxed => {
-                let paths: Vec<String> =
-                    v["paths"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+                let paths: Vec<String> = crate::util::json::strings(&v["paths"]);
                 if let Some(f) = paths.first().cloned() {
                     self.xf.multi = if paths.len() > 1 { paths } else { vec![] };
                     self.select(f);
@@ -479,8 +475,7 @@ impl Engine {
                 self.xf.x.prof.results.insert(expression, (v["ok"].as_bool().unwrap_or(false), v["s"].as_str().unwrap_or("").to_string()));
             }
             Rk::History => {
-                self.xf.x.history =
-                    v["undo"].as_array().map(|a| a.iter().filter_map(|s| s.as_str().map(String::from)).collect()).unwrap_or_default();
+                self.xf.x.history = crate::util::json::strings(&v["undo"]);
             }
             Rk::Material => {
                 self.xf.x.material = v;
@@ -553,8 +548,7 @@ impl Engine {
                     .unwrap_or_default()
             }
             Rk::ResClasses(b) => {
-                let mut l: Vec<String> =
-                    v["classes"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+                let mut l: Vec<String> = crate::util::json::strings(&v["classes"]);
                 let mut own: Vec<String> =
                     self.db.user_classes.keys().filter(|c| self.db.chain(c).iter().any(|x| *x == b)).cloned().collect();
                 own.sort();

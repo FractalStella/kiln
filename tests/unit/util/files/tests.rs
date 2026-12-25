@@ -32,3 +32,14 @@ fn links_are_followed_except_dead_ones_and_ones_that_lead_back_up() {
     assert!(!to.join("art/loop").exists() && !to.join("dead").exists());
     assert_eq!(source_files(&from, &["gd"]), [from.join("addon/s.gd")], "a scan ends too");
 }
+
+#[test]
+fn a_file_that_cannot_be_read_is_never_written_over() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("game.kgame");
+    assert!(edit_text(&file, |old| format!("{old}a")).unwrap(), "a missing file starts empty");
+    assert!(!edit_text(&file, |old| old.to_string()).unwrap());
+    std::fs::write(&file, [0xff, 0xfe, 0x00]).unwrap();
+    assert!(edit_text(&file, |old| format!("{old}b")).is_err());
+    assert_eq!(std::fs::read(&file).unwrap(), [0xff, 0xfe, 0x00]);
+}

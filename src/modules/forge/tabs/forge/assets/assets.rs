@@ -532,8 +532,10 @@ impl Engine {
             acts.push(Act::Reimport);
         }
         if updated != text {
-            let _ = crate::util::files::save_file(&side, &updated);
-            self.xf.x.import_dirty = true;
+            match crate::util::files::save_file(&side, &updated) {
+                Ok(()) => self.xf.x.import_dirty = true,
+                Err(e) => notify(Level::Error, format!("Could not save the import settings: {e}")),
+            }
         }
         if self.xf.x.import_dirty && crate::theme::btn(ui, "Apply").on_hover_text("Import it again with these settings").clicked() {
             self.xf.x.import_dirty = false;
@@ -547,7 +549,13 @@ impl Engine {
             return;
         };
         let path: PathBuf = project.join(crate::project::godot::GAME_FILE);
-        let text: String = std::fs::read_to_string(&path).unwrap_or_default();
+        let text: String = match crate::util::files::read_or_empty(&path) {
+            Ok(text) => text,
+            Err(e) => {
+                theme::note(ui, theme::Tone::Rust, &format!("The game's settings could not be read: {e}"));
+                return;
+            }
+        };
         theme::section(ui, "Picture presets");
         let mut updated: Option<String> = None;
         theme::row(ui, |ui| {
@@ -608,24 +616,20 @@ impl Engine {
 
     fn set_project_setting(&mut self, section: &str, key: &str, value: &str) {
         let Some(project) = self.project() else { return };
-        let path: PathBuf = project.join(crate::project::godot::GAME_FILE);
-        let text: String = std::fs::read_to_string(&path).unwrap_or_default();
-        let updated: String = ini_set(&text, section, key, value);
-        if updated != text {
-            let _ = crate::util::files::save_file(&path, updated);
+        if let Err(e) = crate::project::godot::edit_settings(&project, |text| ini_set(text, section, key, value)) {
+            notify(Level::Error, format!("Could not save the setting: {e}"));
         }
     }
 
     fn save_import_default(&mut self, sidecar_text: &str, params: &[Param]) {
         let Some(project) = self.project() else { return };
-        let path: PathBuf = project.join(crate::project::godot::GAME_FILE);
-        let text: String = std::fs::read_to_string(&path).unwrap_or_default();
-        match set_import_default(&text, sidecar_text, params) {
-            Some(updated) => {
-                let _ = crate::util::files::save_file(&path, updated);
-                notify(Level::Success, "Saved as the default for this type");
-            }
-            None => notify(Level::Info, "Nothing to save yet"),
+        let saved = crate::project::godot::edit_settings(&project, |text| {
+            set_import_default(text, sidecar_text, params).unwrap_or_else(|| text.to_string())
+        });
+        match saved {
+            Ok(true) => notify(Level::Success, "Saved as the default for this type"),
+            Ok(false) => notify(Level::Info, "Nothing new to save"),
+            Err(e) => notify(Level::Error, format!("Could not save the default: {e}")),
         }
     }
 

@@ -43,6 +43,26 @@ pub fn save_file(path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> std::io::Re
     save_with(path, |file| std::io::Write::write_all(file, bytes.as_ref()))
 }
 
+/// The text of `path`, "" when there is no such file. Any other trouble (locked, no access, not text) is an error, so
+/// that text to write back is never made from nothing.
+pub fn read_or_empty(path: impl AsRef<Path>) -> std::io::Result<String> {
+    match std::fs::read_to_string(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        read => read,
+    }
+}
+
+/// Changes a text file with `change` and saves it; says whether anything changed. A file that cannot be read stays as
+/// it is, one that is not there starts empty.
+pub fn edit_text(path: impl AsRef<Path>, change: impl FnOnce(&str) -> String) -> std::io::Result<bool> {
+    let old = read_or_empty(&path)?;
+    let new = change(&old);
+    if new == old {
+        return Ok(false);
+    }
+    save_file(path, new).map(|()| true)
+}
+
 // Writes through `fill` into a temporary file next to `path`, then swaps it in. The
 // temporary file (tempfile) has a unique name and is deleted if anything fails.
 // A symlink is followed, so the file it points to is the one replaced.

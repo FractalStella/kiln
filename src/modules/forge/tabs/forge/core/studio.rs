@@ -32,10 +32,6 @@ pub(super) struct Sim {
     pub counts: Vec<(String, u64)>,
 }
 
-fn strs(v: &Value) -> Vec<String> {
-    v.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default()
-}
-
 pub(super) fn simulate(b: &Value, n: u64, seed: u64) -> Sim {
     let mut r = Rng::new(seed);
     let rates: Vec<(String, f64)> = b["rates"]
@@ -51,8 +47,8 @@ pub(super) fn simulate(b: &Value, n: u64, seed: u64) -> Sim {
     let gmid = p["guarantee_mid_in"].as_i64().unwrap_or(10);
     let base_top = rates.iter().find(|x| x.0 == top).map(|x| x.1).unwrap_or(0.006);
     let featured_rate = b["featured_rate"].as_f64().unwrap_or(0.5);
-    let feat = strs(&b["featured"][top.as_str()]);
-    let pool_top = strs(&b["pool"][top.as_str()]);
+    let feat = crate::util::json::strings(&b["featured"][top.as_str()]);
+    let pool_top = crate::util::json::strings(&b["pool"][top.as_str()]);
     let (mut since_top, mut since_mid, mut lost) = (0i64, 0i64, false);
     let mut s = Sim::default();
     let mut gaps: Vec<u64> = vec![];
@@ -250,8 +246,7 @@ pub(super) fn write_table(
 pub(super) fn register_translations(project: &Path) {
     let langs = languages(project);
     let files: Vec<String> = langs.iter().map(|l| format!("\"res://kiln/i18n/{l}.po\"")).collect();
-    let path = project.join(crate::project::godot::GAME_FILE);
-    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let Ok(text) = std::fs::read_to_string(crate::project::godot::settings_file(project)) else { return };
     let mut out =
         super::refs::ini_set(&text, "internationalization", "locale/translations", &format!("PackedStringArray({})", files.join(", ")));
     let mut remaps = voice_remaps(project, &langs);
@@ -274,8 +269,8 @@ pub(super) fn register_translations(project: &Path) {
             .collect();
         out = super::refs::ini_set(&out, "internationalization", "locale/translation_remaps", &format!("{{{}}}", entries.join(", ")));
     }
-    if out != text {
-        let _ = crate::util::files::save_file(&path, out);
+    if let Err(e) = crate::project::godot::edit_settings(project, |_| out) {
+        notify(Level::Error, format!("Could not list the translations in the game: {e}"));
     }
 }
 
@@ -439,7 +434,7 @@ pub(super) fn gacha_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
               row(ui, "Spark at (pulls)", |ui| { let mut v = b["spark"].as_i64().unwrap_or(0); if ui.add(crate::theme::kit::DragValue::new(&mut v).range(0..=10000)).changed() { b["spark"] = json!(v); ch = true; } });
               theme::section(ui, "Items in the pool"); crate::theme::note(ui, crate::theme::Tone::Teal, "Type the ids of items separated by commas."); 
               let top = b["top"].as_str().unwrap_or("5").to_string();
-              for (k, l) in [("pool", "Top pool (comma)"), ("featured", "Featured (comma)")] { row(ui, l, |ui| { let mut s = strs(&b[k][top.as_str()]).join(", "); if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(260.0)).changed() { b[k][top.as_str()] = json!(s.split(',').map(|x| x.trim()).filter(|x| !x.is_empty()).collect::<Vec<_>>()); ch = true; } }); }
+              for (k, l) in [("pool", "Top pool (comma)"), ("featured", "Featured (comma)")] { row(ui, l, |ui| { let mut s = crate::util::json::strings(&b[k][top.as_str()]).join(", "); if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(260.0)).changed() { b[k][top.as_str()] = json!(s.split(',').map(|x| x.trim()).filter(|x| !x.is_empty()).collect::<Vec<_>>()); ch = true; } }); }
             }
             theme::section(ui, "Test the odds"); crate::theme::note(ui, crate::theme::Tone::Teal, "Runs this banner's rules many times in Kiln. The game rolls its own random numbers, so this is the long-run odds.");
             theme::row(ui, |ui| { ui.add(crate::theme::kit::DragValue::new(&mut st.sim_n).range(1_000..=5_000_000).speed(1000.0).prefix("pulls: ")); if theme::primary_button(ui, "", "Simulate", "Run the pity rules this many times").clicked() { st.sim = Some(simulate(&st.gacha["banners"][sel], st.sim_n, 7)); } if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete banner").color(crate::theme::DANGER)).clicked() { del = true; } });

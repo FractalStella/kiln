@@ -855,14 +855,7 @@ impl Engine {
                     v
                 }
             };
-            let mine: Vec<String> = if path == self.sel {
-                self.groups["groups"]
-                    .as_array()
-                    .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
-                    .unwrap_or_default()
-            } else {
-                vec![]
-            };
+            let mine: Vec<String> = if path == self.sel { crate::util::json::strings(&self.groups["groups"]) } else { vec![] };
             let mut names: Vec<String> = all;
             for m in &mine {
                 if !names.contains(m) {

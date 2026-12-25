@@ -124,7 +124,7 @@ pub(super) fn read_overrides(text: &str) -> Vec<(String, String)> {
 }
 
 fn project_text(project: &Path) -> String {
-    std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).unwrap_or_default()
+    crate::project::godot::settings_text(project)
 }
 
 pub(super) type Edit = Box<dyn Fn(&str) -> String>;
