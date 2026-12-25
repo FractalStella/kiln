@@ -129,6 +129,8 @@ fn build_then(root: &Path, take: bool) -> Result<Built, String> {
     let mut waiting = WAITING.lock().unwrap_or_else(|broken| broken.into_inner());
     let waiting = waiting.get_or_insert_default();
     let before = waiting.remove(root).unwrap_or_default();
+    // A compiler that crashes has written nothing yet.
+    let kept = before.clone();
     let (done, result) = mpsc::channel();
     let (key, root) = (root, root.to_path_buf());
     let work = move || {
@@ -152,7 +154,7 @@ fn build_then(root: &Path, take: bool) -> Result<Built, String> {
         }
     };
     std::thread::Builder::new().stack_size(MEMORY).spawn(work).map_err(|e| e.to_string())?;
-    let (built, changes) = result.recv().unwrap_or_else(|_| (Err(STOPPED.into()), Changes::default()));
+    let (built, changes) = result.recv().unwrap_or_else(|_| (Err(STOPPED.into()), kept));
     if changes != Changes::default() && !(take && built.is_ok()) {
         waiting.insert(key.to_path_buf(), changes);
     }
