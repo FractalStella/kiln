@@ -518,7 +518,18 @@ Third Claude (25 December). My job (the user's second brief): first the known fa
 - **Done and reviewed, Forge:** everything under "Forge, undo that loses or breaks something" and "Forge, other faults" (`tools/undo_test.sh` is new: 168 checks pass with the 0.30.0 engine, the newest I can run here). The embedded editor tabs: no user can open one any more, only tests, so I took the line out of broken.md and put the question whether that code may go in questions.md.
 - **Done and reviewed, Kiln Kit:** everything listed below, with new checks in `tests/kit_fixture/tests/faults.gd` (they fail on the old addons). The four checks that still fail here are the three fixed in #368 and one that needs the newest engine. Whether the packages may share one base package (they carry copied code) is a question in questions.md.
 - **Done and reviewed, code helpers, debugger and files:** everything listed below. `rigasset.rs` was already fixed in #368.
-- **Done and reviewed (code and design), on top of #368:** Model, Level, duplicated code, `servers.rs`, `physics_world`, and Git Tracker's Release point with one Steam script. I merged `claude/project-thread-mqy1d8` at 690c941a into my branch for it (it holds #369 and #370), so #371 shows those changes too until #368 is in `release`. New commits on #368 are no problem, I merge them in. Left out: the `build3d.gd` and `thumbs.gd` lines, already done in #368. It compiles (025b90a0); the tests of the changed parts are running.
+- **Done and reviewed (code and design):** Model, Level, duplicated code, `servers.rs`, `physics_world`, and Git Tracker's Release point with one Steam script. Left out: the `build3d.gd` and `thumbs.gd` lines, already done in #368. Tests: `lang::` passes on Linux; `gfx::scene3d` 325 of 326 on Linux and Windows, and the one that failed was a wrong test (corrected in 51ae89d0, not run again yet).
+- **Clay's joined branch** (d9f582ff) is merged into mine, so #371 shows it too until it is in `release`.
+
+**The six tasks from Clay** (the user split them over several threads for this batch; each has its own branch cut from mine, I join them and hand over once):
+
+1. **Review of `e4fa6cb8..d9f582ff`: done**, code and design. Two points must not wait; they are in the mailbox and fixed in 41415157 and 55e51c79, one commit each. The smaller ones went to the threads below.
+2. **#326: done**, up to date with my branch and compiles (8d88fadc).
+3. Project inside a larger repository: **started** (own thread).
+4. "For Flint" list: **started** (own thread).
+5. Rig files over 1,000 lines and CO18: **started** (own thread).
+6. GT19 and BO9: **started** (own thread).
+
 - **New question for the user** in questions.md: a Steam depot id for each export preset, instead of one for the game.
 - **PR:** #371 (draft, not for me to merge), the second wave.
 - **Tests to watch in #371:** `gfx::scene3d` (`modifiers`, `ops`, `model_keys`, `drag_tests`), `lang::dap`, `lang::lsp_engine`, `lang::servers`, `project::scene_read`, `project::class_cache`, `modules::git`, Forge's `core::hub`; the Kit fixture; `tools/undo_test.sh` with the newest engine.
