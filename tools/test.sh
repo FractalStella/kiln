@@ -238,6 +238,8 @@ flaky=()
 if [ -n "$bad" ]; then
   echo "retrying failures one at a time"
   for name in $bad; do
+    # The retry writes over the log: the first one says what a check that then passes tripped over.
+    log="$LOGS/${name//:/_}"; [ -f "$log.log" ] && cp "$log.log" "$log.first.log"
     SLOT=retry LIMIT=300 "$0" --one "$name" > /dev/null
     if tail -1 "$RESULTS" | grep -q '^pass'; then flaky+=("$name"); else still+=("$name"); fi
   done

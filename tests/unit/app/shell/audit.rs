@@ -846,6 +846,11 @@ fn top_bar_and_text_size_hold_on_every_screen() {
                 let Some(out) = out else { continue };
                 if !["mind", "present", "scenes"].contains(&id) {
                     for line in crate::theme::small_text(&out, 9.95) {
+                        // Scribe's page numbers are print on its page, at the page's own zoom.
+                        let number = line.split('"').nth(1).is_some_and(|t| t.chars().all(|c| c.is_ascii_digit()));
+                        if id == "scribe" && number {
+                            continue;
+                        }
                         small.insert(format!("{id} {width}: {line}"));
                     }
                 }

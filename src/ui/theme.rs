@@ -70,6 +70,21 @@ pub fn beside_scrollbar(ui: &egui::Ui, width: f32, gap: f32) -> f32 {
 fn scroll_bar_room(bar: &egui::style::ScrollStyle) -> f32 {
     bar.bar_width + bar.bar_inner_margin + bar.bar_outer_margin
 }
+/// `add` with no more than `width` of the room: a text it cuts ends there.
+pub fn at_most<R>(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let cut = |ui: &mut egui::Ui| {
+        ui.set_max_width(width);
+        add(ui)
+    };
+    ui.scope(cut).inner
+}
+/// For a scroll area that can be as low (or narrow) as `room`: egui panics when a bar is shorter than its handle's least
+/// length and someone drags it.
+pub fn short_scroll(spacing: &mut egui::style::Spacing, room: f32) {
+    let least = &mut spacing.scroll.handle_min_length;
+    *least = least.min(room.max(0.0) / 2.0);
+}
+
 /// Call this before a `ScrollArea` that scrolls sideways, also when it scrolls down too: its bars take room of their own
 /// then. Without it a bar lies in the margin every list keeps for it at the right, and the one below would cover the
 /// content. It counts for the rest of `ui`: give the area a `ui.scope` of its own when other lists follow it.

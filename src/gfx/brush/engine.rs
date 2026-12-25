@@ -380,6 +380,9 @@ pub struct Planner {
 /// A pen that lifts within this many pixels of where it landed made a tap, not a line.
 const TAP_REACH: f32 = DIR_SPAN * 0.5;
 
+/// The most a bristle brush moves between stamps, as a share of one hair's width.
+const HAIR_STEP: f32 = 0.35;
+
 /// The size, in pixels, at which Auto spacing gives the same gap as plain spacing.
 const AUTO_REF: f32 = 24.0;
 
@@ -428,19 +431,26 @@ impl Planner {
 
     /// Lays the stamp of a tap: call it when the pen lifts. A pen that stayed within a hand's shake (`TAP_REACH`) of its
     /// first point has no direction and no ends to taper, so a tip that follows the line had laid nothing and a tapered
-    /// brush only specks: it leaves one whole stamp. Does nothing for a longer stroke or any other brush.
+    /// brush only specks: it leaves one whole stamp. A bristle brush
+    /// lays as many as a line does. Does nothing for a longer stroke, or where the first stamp was whole already.
     pub fn tap(&mut self, b: &Brush, look: &Look, under: &Under, out: &mut Vec<Dab>) {
         let waiting = self.waiting(b);
         let Some(pt) = self.start.filter(|_| self.far < TAP_REACH && !self.tapped) else { return };
-        if self.other.is_some() || !(waiting || b.num(key::TAPER_START) > 0.0) {
+        if self.other.is_some() {
             return;
         }
         self.tapped = true;
+        // One stamp of thin hairs is a faint print: a line lays this many over each point, and so does a tap.
+        let whole = if self.hairs.is_empty() { 1 } else { (1.0 / HAIR_STEP).round() as usize };
+        // The stamp laid when the pen landed counts, unless a taper shrank it to a speck.
+        let mut laid = usize::from(!waiting && b.num(key::TAPER_START) <= 0.0);
         if waiting {
             self.held.clear();
             // With its second tip's stamps, which nothing has laid yet either.
             self.advance(b, look, pt, pt, under, out);
-        } else {
+            laid = 1;
+        }
+        for _ in laid..whole {
             self.stamp(b, look, pt, under, out);
         }
     }
@@ -541,7 +551,7 @@ impl Planner {
                 * self.reach;
             if !self.hairs.is_empty() {
                 // Each hair draws a line: its stamps sit closer than its own width, whatever the brush's spacing.
-                step = step.min(s * b.num(key::BRISTLE_SIZE) / 100.0 * 0.35);
+                step = step.min(s * b.num(key::BRISTLE_SIZE) / 100.0 * HAIR_STEP);
             }
             self.at += step.max(0.5);
             self.idx += 1;

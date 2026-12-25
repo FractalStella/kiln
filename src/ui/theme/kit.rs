@@ -134,6 +134,7 @@ pub struct ComboBox<'a> {
     /// What egui makes the button's id from, in the same way as its own constructors.
     salt: IdSalt,
     width: Option<f32>,
+    cut: bool,
 }
 
 // Builder methods, forwarded one for one from egui 0.37 (written once by a script, now kept by hand): after an egui
@@ -236,7 +237,7 @@ impl<'a> RadioButton<'a> {
 
 impl<'a> ComboBox<'a> {
     fn made(salt: IdSalt, inner: egui::ComboBox<'a>) -> Self {
-        Self { inner: inner.icon(closed_arrow), salt, width: None }
+        Self { inner: inner.icon(closed_arrow), salt, width: None, cut: false }
     }
     pub fn new(id_salt: impl AsIdSalt, label: impl IntoAtoms<'a>) -> Self {
         Self::made(IdSalt::new(&id_salt), egui::ComboBox::new(id_salt, label))
@@ -263,8 +264,9 @@ impl<'a> ComboBox<'a> {
     pub fn wrap(self) -> Self {
         Self { inner: self.inner.wrap(), ..self }
     }
+    /// Cuts a long choice at the control's own width.
     pub fn truncate(self) -> Self {
-        Self { inner: self.inner.truncate(), ..self }
+        Self { inner: self.inner.truncate(), cut: true, ..self }
     }
     pub fn close_behavior(self, close_behavior: PopupCloseBehavior) -> Self {
         Self { inner: self.inner.close_behavior(close_behavior), ..self }
@@ -288,6 +290,14 @@ impl<'a> ComboBox<'a> {
 
     /// Shows the control as wide as the longest choice it has shown, so a choice does not move what is beside it.
     fn steady<R>(self, ui: &mut Ui, show: impl FnOnce(egui::ComboBox<'a>, &mut Ui) -> (Response, R)) -> R {
+        if self.cut {
+            // egui lets a long choice fill the room that is left, over what stands beside the control.
+            let width = self.width.unwrap_or(ui.spacing().combo_width);
+            let combo = self.inner.width(width).popup_style(crate::ui::menu::style.into());
+            let (resp, out) = crate::theme::at_most(ui, width, |ui| show(combo, ui));
+            finish(ui, resp);
+            return out;
+        }
         let button = ui.make_persistent_id(self.salt);
         let key = button.with("choice_width");
         let least = steady::width(ui, key, self.width.unwrap_or(ui.spacing().combo_width));

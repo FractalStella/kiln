@@ -396,17 +396,18 @@ fn smudge_pushes_the_picture_along_the_stroke() {
 /// A tap leaves a whole stamp with a tapered brush and with a tip that follows the line, once.
 #[test]
 fn a_tap_leaves_one_whole_stamp() {
-    for id in ["kiln-builtin-ink-pen", "kiln-builtin-ribbon-pen", "kiln-builtin-flat-brush"] {
+    for id in ["kiln-builtin-ink-pen", "kiln-builtin-ribbon-pen", "kiln-builtin-flat-brush", "kiln-builtin-mixer-brush"] {
         let mut b = builtin(id);
         b.vals.set(key::SIZE, 20.0);
-        let mut c = BenchCanvas { w: 60, h: 60, px: vec![255; 60 * 60 * 4] };
+        // A clear layer: on white paint a wet brush starts tinted by it, and this counts paint, not its colour.
+        let mut c = BenchCanvas { w: 60, h: 60, px: vec![0; 60 * 60 * 4] };
         let mut s = Stroke::new(&b, (30.0, 30.0), [0, 0, 0], [0, 0, 0], false, false, &Group::new());
         s.dab(&mut c, (30.0, 30.0), 0.3, None);
         // A hand never lifts exactly where it landed.
         s.move_to(&mut c, (30.4, 30.3), 1.0, None, false);
         s.finish(&mut c, None);
-        let dark = c.px.chunks(4).filter(|p| p[0] < 128).count();
-        assert!(dark > 25, "{id}: a tap painted {dark} pixels");
+        let solid = c.px.chunks(4).filter(|p| p[3] > 128).count();
+        assert!(solid > 25, "{id}: a tap painted {solid} pixels");
         let once = c.px.clone();
         s.finish(&mut c, None);
         assert!(c.px == once, "{id}: a second finish draws nothing more");

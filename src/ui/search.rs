@@ -238,6 +238,7 @@ pub fn show(ctx: &egui::Context, search: &mut Search, entries: &[Entry]) -> Answ
             ui.separator();
             search.head = ui.cursor().top() - from;
             ui.spacing_mut().item_spacing.y = 0.0;
+            theme::short_scroll(ui.spacing_mut(), list_h);
             egui::ScrollArea::vertical().max_height(list_h).min_scrolled_height(list_h).auto_shrink([false, false]).show(ui, |ui| {
                 if nothing {
                     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), egui::Sense::hover());
