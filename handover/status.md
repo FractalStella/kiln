@@ -18,6 +18,7 @@ All on Slate's branch (#371), with the joined branch merged in first. In this or
 4. **Go through "For Flint" below** (Brushes, Fonts, Ref, shared code): check each line against the code, mark it done, and fix what is left (for example ST3, ST6, ST8, ST20 with FO25, ST23, and the strip for BO19).
 5. **Rig:** RI22, RI27 and RI28 (files over 1,000 lines), and **Code** CO18.
 6. **Git Tracker** GT19 and **Board** BO9: work that still runs in the interface.
+7. **A Steam depot id for each export preset**, instead of one for the game (the user said yes, 25 December, 06:51). The beta does not wait for it; take the question out of questions.md.
 
 ## Flint handoff (25 December 2026, 05:45 UTC)
 
@@ -530,7 +531,7 @@ Third Claude (25 December). My job (the user's second brief): first the known fa
 5. Rig files over 1,000 lines and CO18: **started** (own thread).
 6. GT19 and BO9: **started** (own thread).
 
-- **New question for the user** in questions.md: a Steam depot id for each export preset, instead of one for the game.
+- **Answered:** each export preset gets its own Steam depot id (task 7 above).
 - **PR:** #371 (draft, not for me to merge), the second wave.
 - **Tests to watch in #371:** `gfx::scene3d` (`modifiers`, `ops`, `model_keys`, `drag_tests`), `lang::dap`, `lang::lsp_engine`, `lang::servers`, `project::scene_read`, `project::class_cache`, `modules::git`, Forge's `core::hub`; the Kit fixture; `tools/undo_test.sh` with the newest engine.
 
