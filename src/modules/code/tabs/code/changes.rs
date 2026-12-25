@@ -30,7 +30,7 @@ impl Code {
     }
 
     /// Changes a file that has no tab: its old text is kept, and Forge hears of it.
-    fn change_closed(&mut self, file: &Path, text: String) -> anyhow::Result<Changed> {
+    pub(super) fn change_closed(&mut self, file: &Path, text: String) -> anyhow::Result<Changed> {
         if let Some(why) = self.locked_because(file) {
             anyhow::bail!(why);
         }

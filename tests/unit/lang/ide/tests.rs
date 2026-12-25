@@ -69,7 +69,7 @@ impl Host for Mock {
     fn text_of(&self, file: &Path) -> Option<String> {
         self.docs.iter().find(|d| d.0 == file).map(|d| d.1.clone())
     }
-    fn set_text(&mut self, file: &Path, text: String, _why: Change) {
+    fn set_text(&mut self, file: &Path, text: String) {
         if let Some(d) = self.docs.iter_mut().find(|d| d.0 == file) {
             d.1 = text;
         }
@@ -96,8 +96,13 @@ impl Host for Mock {
     fn say(&mut self, level: Level, msg: String) {
         self.said.push((level, msg));
     }
-    fn written(&mut self, file: &Path, _: &str, _: &str) {
-        self.written.push(file.to_path_buf());
+    fn change_files(&mut self, files: Vec<(PathBuf, String)>) -> usize {
+        let count = files.len();
+        for (file, text) in files {
+            self.set_text(&file, text);
+            self.written.push(file);
+        }
+        count
     }
     fn show_completion(&mut self, _: &Path, _: usize, _: &str, _: Vec<Suggestion>) {}
     fn hide_completion(&mut self) {}

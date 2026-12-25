@@ -128,7 +128,7 @@ impl Code {
         self.tell_breakpoints();
     }
 
-    fn take_message(&mut self, message: ToCode) {
+    pub(super) fn take_message(&mut self, message: ToCode) {
         match message {
             ToCode::Open { root, file, at } => self.open_asked(root, file, at),
             ToCode::Write { file, text, undo } => {
@@ -138,7 +138,7 @@ impl Code {
                         Ok(()) => self.save_or_tell(i),
                         Err(e) => self.say(format!("{} was not changed: {e}", file.display())),
                     }
-                } else if let Err(e) = self.write_closed(&file, text) {
+                } else if let Err(e) = self.change_closed(&file, text) {
                     self.say(format!("Could not save {}: {e:#}", file.display()));
                 }
                 self.godot.undoing = false;
