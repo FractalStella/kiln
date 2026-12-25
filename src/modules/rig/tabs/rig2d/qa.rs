@@ -107,17 +107,10 @@ impl Rig2d {
             self.set_mode(Mode::Animate);
         }
         let rest = std::mem::replace(&mut self.qa.rest_key, false);
-        for t in bones.iter().map(|b| Target::Bone(*b)).chain(nodes.iter().map(|i| Target::Node(*i))) {
-            for c in [Chan::X, Chan::Y, Chan::Rot, Chan::Sx, Chan::Sy] {
-                let v = self.cur_val(t, c);
-                self.set_chan_nr(t, c, v);
-            }
-        }
+        let targets: Vec<Target> = bones.iter().map(|b| Target::Bone(*b)).chain(nodes.iter().map(|i| Target::Node(*i))).collect();
+        self.key_targets(&targets);
         self.qa.rest_key = rest;
-        bump_rev();
-        self.dirty = true;
-        self.refresh_pose();
-        self.commit();
+        self.changed();
         self.status = crate::pl(format!("Keyed the whole pose at {:.2} s: {} bone(s), {} layer(s)", self.t, bones.len(), nodes.len()));
     }
     pub(super) fn rest_val(&self, t: Target, c: Chan) -> Option<f32> {
@@ -162,11 +155,15 @@ impl Rig2d {
         let name = |p: &PathBuf| p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().to_string());
         let mut act: Option<u8> = None;
         let one = files.len() == 1;
-        // What each button does, in the order they are added. The one that keeps the open rig comes first.
+        // What each button does, in the order they are added. The first is the main answer: what was asked for is to open
+        // the file. Several pictures at once can only be layers.
         let mut choices: Vec<(&str, &str, u8)> = Vec::new();
+        if one {
+            choices.push(("Open in a new tab", "Opens this file as its own rig. The current rig stays as it is.", 2));
+        }
         if images {
             let label = if one { "Add as a new layer" } else { "Add as new layers" };
-            choices.push((label, "Keeps the current rig and adds the picture(s) on top", 1));
+            choices.push((label, "Keeps the current rig and adds what you opened on top", 1));
         }
         if one && crate::gfx::rig2d::source::syncable(&files[0]) {
             choices.push((
@@ -174,9 +171,6 @@ impl Rig2d {
                 "Keeps the current rig and links it to this file: saving the file updates the layers (bones, weights and keys stay)",
                 3,
             ));
-        }
-        if one {
-            choices.push(("Open in a new tab", "Opens this file as its own rig. The current rig stays as it is.", 2));
         }
         let title = if one { format!("Open {}", name(&files[0])) } else { crate::util::text::pl(format!("Open {} file(s)", files.len())) };
         let mut form = Dialog::new(title).wide();

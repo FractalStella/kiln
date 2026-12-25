@@ -223,11 +223,14 @@ pub fn psd_layers(g: &Gpu, doc: &Doc) -> Result<(Vec<u8>, String)> {
     let bytes = crate::psd::write(doc.width.max(1), doc.height.max(1), &items, None);
     Ok((bytes, if skipped > 0 { crate::pl(format!("{skipped} effect layer(s) left out (no pixels)")) } else { String::new() }))
 }
-pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8>, String)> {
-    glb_for(g, doc, ppu, cutout, true)
+/// The rig as a model for Godot: its file name, its bytes, and a line that says what is in it. The file and the folder
+/// of its sounds are called `name`, so that several characters fit in one folder.
+pub fn glb(g: &Gpu, doc: &Doc, name: &str, ppu: f32, cutout: bool) -> Result<(String, Vec<u8>, String)> {
+    glb_for(g, doc, name, ppu, cutout, true)
 }
-pub fn glb_plain(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8>, String)> {
-    glb_for(g, doc, ppu, cutout, false)
+/// The same for any other program, without what only Godot reads.
+pub fn glb_plain(g: &Gpu, doc: &Doc, name: &str, ppu: f32, cutout: bool) -> Result<(String, Vec<u8>, String)> {
+    glb_for(g, doc, name, ppu, cutout, false)
 }
 
 use crc32fast::hash as crc32;

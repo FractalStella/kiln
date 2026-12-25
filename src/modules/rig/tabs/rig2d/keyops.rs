@@ -310,6 +310,31 @@ pub fn set_ease(a: &mut Anim, sel: &[KSel], e: Ease) {
         }
     }
 }
+/// The time `t` when time goes `factor` times as slow around `pivot`.
+fn scaled(t: i64, factor: f32, pivot: f32) -> i64 {
+    tq((pivot + (t as f32 / 10000.0 - pivot) * factor).clamp(0.0, 600.0))
+}
+/// `scale_keys` for what else is on whole frames: visibility, switches and values. The frames go along.
+pub fn scale_extras(a: &mut Anim, frames: &mut Vec<i64>, factor: f32, pivot: f32) {
+    if frames.is_empty() || factor <= 0.01 {
+        return;
+    }
+    for (_, keys) in extra_lists(a) {
+        for k in keys.iter_mut().filter(|k| frames.contains(&tq(k.t))) {
+            k.t = scaled(tq(k.t), factor, pivot) as f32 / 10000.0;
+            for h in [&mut k.hl, &mut k.hr] {
+                h[0] *= factor;
+            }
+        }
+        keys.sort_by(|p, q| p.t.total_cmp(&q.t));
+        keys.dedup_by(|b, a| tq(a.t) == tq(b.t));
+    }
+    frames.iter_mut().for_each(|f| *f = scaled(*f, factor, pivot));
+    frames.sort_unstable();
+    frames.dedup();
+    let last = frames.last().copied().unwrap_or(0) as f32 / 10000.0;
+    a.length = a.length.max(last);
+}
 pub fn scale_keys(a: &mut Anim, sel: &mut Vec<KSel>, factor: f32, pivot: f32) {
     if sel.is_empty() || factor <= 0.01 {
         return;
@@ -317,7 +342,7 @@ pub fn scale_keys(a: &mut Anim, sel: &mut Vec<KSel>, factor: f32, pivot: f32) {
     let mut groups: Vec<(Target, Option<Chan>)> = sel.iter().map(|s| (s.target, s.ch)).collect();
     groups.sort_by_key(|g| format!("{g:?}"));
     groups.dedup();
-    let nt = |t: i64| tq((pivot + (t as f32 / 10000.0 - pivot) * factor).clamp(0.0, 600.0));
+    let nt = |t: i64| scaled(t, factor, pivot);
     for (tg, ch) in groups {
         let times: Vec<i64> = sel.iter().filter(|s| s.target == tg && s.ch == ch).map(|s| s.t).collect();
         let Some(tr) = track_mut(a, tg) else { continue };

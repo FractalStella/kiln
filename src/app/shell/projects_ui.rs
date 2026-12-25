@@ -406,14 +406,7 @@ impl Shell {
                 && !self.quiet_save
                 && self.told_by_hand.insert(m.id)
             {
-                notify(
-                    Level::Info,
-                    if m.id == "rig" {
-                        "Add an animation in Rig and every save after that updates the game".to_string()
-                    } else {
-                        format!("{} does not update the game on save. Use its Export button, then “Add to Forge”", m.title)
-                    },
-                );
+                notify(Level::Info, format!("{}: saving did not change the game. Use its Export button, then “Add to Forge”", m.title));
             }
             return;
         }

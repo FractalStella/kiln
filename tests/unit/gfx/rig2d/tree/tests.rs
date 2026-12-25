@@ -104,3 +104,27 @@ fn a_swap_set_holds_the_node_and_its_neighbours_and_shows_the_node() {
     let (one, n) = d.add_switch(Some(1), false);
     assert_eq!((n, d.neighbours(Some(id)).to_vec()), (1, vec![0, one, 2]));
 }
+
+#[test]
+fn what_a_pinned_group_held_stays_on_its_bone() {
+    let mut d = turned();
+    d.bones.push(bone(1, "root", None, 40.0));
+    d.set_attach(&[0], Some(Attach { bone: 1, ..Default::default() }));
+    let before = places(&d);
+    d.ungroup(0);
+    same_places(&places(&d)[1..], &before[1..]);
+    assert_eq!(d.attach_of(1).map(|a| a.bone), Some(1));
+    d.bones[0].x += 25.0;
+    assert!((places(&d)[1][4] - before[1][4] - 25.0).abs() < 1e-3, "it goes along with the bone");
+}
+
+#[test]
+fn a_node_is_pinned_through_its_group_and_through_the_bones_above() {
+    let mut d = turned();
+    d.bones.extend([bone(1, "root", None, 40.0), bone(2, "hand", Some(1), 10.0), bone(3, "other", None, 0.0)]);
+    d.set_attach(&[0], Some(Attach { bone: 2, ..Default::default() }));
+    assert!(d.is_pinned_to(2, &[1]) && d.is_pinned_to(0, &[2]));
+    assert!(!d.is_pinned_to(2, &[3]) && !d.is_pinned_to(3, &[1, 2]));
+    d.set_attach(&[1], Some(Attach { bone: 3, ..Default::default() }));
+    assert!(d.is_pinned_to(2, &[3]) && !d.is_pinned_to(2, &[1]), "the nearest pin counts");
+}

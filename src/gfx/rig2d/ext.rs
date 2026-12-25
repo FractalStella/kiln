@@ -66,6 +66,9 @@ pub struct Ext {
     pub scene: crate::gfx::rig2d::rig::scene::Scene,
     #[serde(default)]
     pub source: Option<Source>,
+    /// The name of the file the rig was made from, also of one it does not follow.
+    #[serde(default)]
+    pub made_from: Option<String>,
     #[serde(default)]
     pub src_keys: std::collections::BTreeMap<usize, String>,
     #[serde(default)]
@@ -298,7 +301,8 @@ impl Doc {
         let Some(l) = self.layer_mut(id) else { return };
         let w = rest.nodes[id].world;
         let (w0, h0) = (l.w as f32, l.h as f32);
-        l.src = [dw / 2.0 + w[4] - w0 / 2.0, dh / 2.0 - w[5] - h0 / 2.0, w0, h0];
+        let centre = apply(&w, (0.5 - l.pivot[0]) * w0, (0.5 - l.pivot[1]) * h0);
+        l.src = [dw / 2.0 + centre[0] - w0 / 2.0, dh / 2.0 - centre[1] - h0 / 2.0, w0, h0];
     }
     pub fn relayout_liquid(&mut self, g: &Gpu, id: usize, pick: bool) {
         let Some(lq) = self.ext.liquids.get_mut(&id) else { return };
@@ -400,4 +404,7 @@ pub struct Source {
     pub mtime: u64,
     #[serde(default)]
     pub first: bool,
+    /// How it was read when the rig was made: read otherwise, its layers would not be the same ones.
+    #[serde(default)]
+    pub opts: super::model::ImportOpts,
 }

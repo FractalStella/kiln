@@ -221,19 +221,30 @@ impl Rig2d {
         true
     }
     pub(super) fn key_selected(&mut self) {
-        let t = match self.sel {
-            Sel::Node(i) => Target::Node(i),
-            Sel::Bone(b) => Target::Bone(b),
-            Sel::None => return,
-        };
+        let (nodes, mut bones) = self.sel_items();
+        for b in bones.clone() {
+            if let Some((other, _)) = self.mirror_of(b).filter(|(other, _)| !bones.contains(other)) {
+                bones.push(other);
+            }
+        }
+        let targets: Vec<Target> = bones.into_iter().map(Target::Bone).chain(nodes.into_iter().map(Target::Node)).collect();
+        if targets.is_empty() {
+            return;
+        }
         if self.mode != Mode::Animate {
             self.set_mode(Mode::Animate);
         }
-        for c in [Chan::X, Chan::Y, Chan::Rot, Chan::Sx, Chan::Sy] {
-            let v = self.cur_val(t, c);
-            self.set_chan(t, c, v);
+        self.key_targets(&targets);
+        self.changed();
+    }
+    /// Keys each target where it is now. Mirrored bones keep their own values: a key here never changes the pose.
+    pub(super) fn key_targets(&mut self, targets: &[Target]) {
+        for &t in targets {
+            for c in [Chan::X, Chan::Y, Chan::Rot, Chan::Sx, Chan::Sy] {
+                let v = self.cur_val(t, c);
+                self.set_chan_one(t, c, v);
+            }
         }
-        self.commit();
     }
     pub(super) fn playhead_locked(&mut self) -> bool {
         if self.mode == Mode::Setup {
@@ -288,7 +299,7 @@ impl Rig2d {
                 self.tool = Tool::Select;
             }
         }
-        self.x.ksel.clear();
+        self.unpick_all();
         self.dirty = true;
         self.refresh_pose();
     }

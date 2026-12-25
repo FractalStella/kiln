@@ -279,6 +279,15 @@ impl Doc {
     pub fn attach_of(&self, id: Id) -> Option<&Attach> {
         self.ext.scene.attach.get(&id).filter(|a| self.bones.iter().any(|b| b.id == a.bone))
     }
+    /// Whether a node, or a group it is in, is pinned to one of `bones` or to a bone that hangs on one.
+    pub fn is_pinned_to(&self, id: Id, bones: &[u32]) -> bool {
+        let bone = |b: u32| self.bones.iter().find(|x| x.id == b);
+        // Both walks end by their length: a damaged rig can go in circles.
+        let up = |b: u32| std::iter::successors(Some(b), |b| bone(*b)?.parent).take(self.bones.len());
+        let mut groups = std::iter::successors(Some(id), |i| self.nodes.get(*i)?.parent).take(self.nodes.len());
+        // The nearest pin counts: a node with a bone of its own does not follow its group's.
+        groups.find_map(|i| self.attach_of(i)).is_some_and(|a| up(a.bone).any(|b| bones.contains(&b)))
+    }
     pub fn active_camera(&self) -> Option<Id> {
         let ok = |i: &usize| self.ext.scene.cameras.contains_key(i) && *i < self.nodes.len() && self.is_live(*i);
         self.ext.scene.active_cam.filter(ok).or_else(|| self.ext.scene.cameras.keys().copied().find(ok))

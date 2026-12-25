@@ -54,14 +54,16 @@ impl Rig2d {
         let tag = format!("#{:04x}", h & 0xffff);
         let src = "rig2d".to_string();
         let mut v = vec![];
-        let (ppu, cutout) = (self.ppu, self.cutout);
+        let (ppu, cutout, file) = (self.ppu, self.cutout, export::slug(&self.rig_name()));
         let s = snap.clone();
         v.push(crate::project::assets::Provided {
             source: src.clone(),
             kind: crate::project::assets::Kind::Model,
             name: "Rig 2D character".into(),
             detail: crate::util::text::pl(format!("{} bone(s), glTF skeleton + meshes + clips {tag}", doc.bones.len())),
-            files: Arc::new(move || s.with(|g, d, _| export::glb(g, d, ppu, cutout)).map(|(n, b, _)| vec![(n, b)]).unwrap_or_default()),
+            files: Arc::new(move || {
+                s.with(|g, d, _| export::glb(g, d, &file, ppu, cutout)).map(|(n, b, _)| vec![(n, b)]).unwrap_or_default()
+            }),
         });
         let scale = self.sheet_scale;
         for a in &doc.anims {

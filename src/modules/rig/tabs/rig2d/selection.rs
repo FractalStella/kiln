@@ -176,12 +176,11 @@ impl Rig2d {
     pub(super) fn prune_multi(&mut self) {
         let Some(d) = &self.doc else { return };
         let (n, b) = self.sel_items();
-        let n2: Vec<Id> = n.iter().copied().filter(|i| *i < d.nodes.len()).collect();
+        let n2: Vec<Id> = n.iter().copied().filter(|i| d.is_live(*i)).collect();
         let b2: Vec<u32> = b.iter().copied().filter(|x| d.bones.iter().any(|y| y.id == *x)).collect();
         if self.wp_bone.is_some_and(|w| d.bones.iter().all(|x| x.id != w)) {
             self.wp_bone = None;
         }
-        self.bind_set.retain(|x| d.bones.iter().any(|y| y.id == *x));
         if self.ext_ui.sel_mask.is_some_and(|m| d.ext.masks.iter().all(|x| x.id != m)) {
             self.ext_ui.sel_mask = None;
         }
@@ -373,8 +372,10 @@ impl Rig2d {
         let (nodes, bones) = self.sel_items();
         let animate = self.mode == Mode::Animate;
         let mut v = vec![];
+        let moving: Vec<u32> = bones.iter().copied().filter(|b| !self.bone_locked(*b)).collect();
         for i in doc.tops(&nodes) {
-            if self.node_locked(i) || (animate && doc.is_bound(i)) {
+            // What is pinned to one of the bones goes with it already.
+            if self.node_locked(i) || (animate && doc.is_bound(i)) || doc.is_pinned_to(i, &moving) {
                 continue;
             }
             let Some(p) = pose.nodes.get(i) else { continue };
@@ -713,7 +714,7 @@ impl Rig2d {
             self.refresh_deform_groups(None);
         }
         self.set_items(vec![], vec![], None);
-        self.x.ksel.clear();
+        self.unpick_all();
         self.prune_multi();
         self.status = crate::pl(format!("Deleted {} item(s) (Ctrl+Z undoes)", gone.items));
         self.changed();

@@ -95,12 +95,12 @@ fn write_godot_fixture() {
         }
         doc.fx.effect_layers.insert(id, crate::screenfx::rigdoc::EffectLayer { stack: st, alpha_mask: false });
     }
-    let (name, bytes, note) = crate::export::glb(&g, &doc, 100.0, false).unwrap();
-    eprintln!("exported {name}: {} MB; {note}", bytes.len() / 1_000_000);
     let stem = crate::dev_env("KILN_NAME").unwrap_or("rig".into());
+    let (name, bytes, note) = crate::export::glb(&g, &doc, &stem, 100.0, false).unwrap();
+    eprintln!("exported {name}: {} MB; {note}", bytes.len() / 1_000_000);
     let res = crate::dev_env("KILN_RES").unwrap_or("res://".into());
     std::fs::write(format!("{out}/{stem}.glb"), &bytes).unwrap();
-    for (n, b) in crate::export::sfx_files(&doc) {
+    for (n, b) in crate::export::sfx_files(&doc, &stem) {
         let p = std::path::Path::new(&out).join(n);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, b).unwrap();

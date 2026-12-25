@@ -41,9 +41,6 @@ impl Rig2d {
     pub(super) fn create_bone(&mut self, head: V2, tail: V2, parent: Option<u32>) {
         let (Some(doc), Some(pose)) = (self.doc.as_mut(), self.pose.as_ref()) else { return };
         let id = doc.add_bone(head, tail, parent, pose);
-        if !self.bind_set.is_empty() {
-            self.bind_set.insert(id);
-        }
         self.sel = Sel::Bone(id);
         bump_rev();
         let g = self.refresh_deform_groups(Some(id));

@@ -77,16 +77,14 @@ impl Rig2d {
     pub(super) fn fix_sel(&mut self) {
         let Some(d) = &self.doc else { return };
         match self.sel {
-            Sel::Node(i) if i >= d.nodes.len() => self.sel = Sel::None,
+            Sel::Node(i) if !d.is_live(i) => self.sel = Sel::None,
             Sel::Bone(b) if !d.bones.iter().any(|x| x.id == b) => self.sel = Sel::None,
             _ => {}
         }
-        if let Some(a) = self.anim {
-            if !d.anims.iter().any(|x| x.id == a) {
-                self.anim = d.anims.first().map(|a| a.id);
-            }
+        if !self.anim.is_some_and(|a| d.anims.iter().any(|x| x.id == a)) {
+            self.anim = d.anims.first().map(|a| a.id);
         }
-        self.x.ksel.clear();
+        self.unpick_all();
         self.dr.on_restore();
         self.prune_multi();
     }

@@ -1,8 +1,8 @@
 use super::*;
 use crate::{gfx::rig2d::rig::scene::Attach, theme};
 
-pub const ATTACH_TIP: &str = "Pinned fixes the whole layer (or group) rigidly to one bone: it moves, rotates and scales with the bone like a sprite parented to a bone in Spine / Moho. No mesh deformation, no weights; the layer keeps its current position on screen and you can still move / key it relative to the bone.\nBIND (Mesh & skin) is different: automatic-weight skinning, the mesh bends between several bones.";
-pub const BIND_TIP: &str = "Skinned = auto-weight skinning: every point follows its nearest bones, so the layer bends (arms, tails, hair). Use Pinned instead to move a whole layer rigidly with one bone.";
+pub const ATTACH_TIP: &str = "The whole layer or group moves, turns and scales with one bone, without bending. It stays where it is now and can still be moved and keyed.";
+pub const BIND_TIP: &str = "Every point follows its nearest bones, so the layer bends (arms, tails, hair).";
 
 impl Rig2d {
     pub(super) fn bone_name(&self, id: u32) -> String {
@@ -55,16 +55,22 @@ impl Rig2d {
             doc.auto_bind(l, &set, sharp);
             n += 1;
         }
-        let names: Vec<String> = set
-            .iter()
-            .filter_map(|b| doc.bones.iter().find(|x| x.id == *b))
-            .map(|b| crate::gfx::rig2d::rig::display_name(&b.name).to_string())
-            .collect();
-        self.bind_set = set.iter().copied().collect();
+        let to = match &set[..] {
+            [one] => doc.bones.iter().find(|x| x.id == *one).map(|b| crate::gfx::rig2d::rig::display_name(&b.name).to_string()),
+            _ => None,
+        };
+        if n == 0 {
+            self.status = if skipped > 0 {
+                "Nothing was skinned: these layers are pinned to a bone. Set them to Free first".into()
+            } else {
+                "Nothing was skinned: there is no layer in it".into()
+            };
+            return;
+        }
         self.status = crate::pl(format!(
-            "{n} layer(s) skinned to {} with automatic weights{} - refine with the Weights tool (W), or untick bones under Rig in the inspector",
-            names.join(", "),
-            if skipped > 0 { format!(" ({skipped} attached layer(s) skipped: detach them first)") } else { String::new() }
+            "{n} layer(s) skinned to {}{} - refine with the Weights tool (W)",
+            to.unwrap_or_else(|| format!("{} bone(s)", set.len())),
+            if skipped > 0 { format!(" ({skipped} pinned layer(s) skipped: set them to Free first)") } else { String::new() }
         ));
         bump_rev();
         self.dirty = true;
@@ -129,7 +135,8 @@ impl Rig2d {
             crate::theme::kit::selectable_value(ui, &mut pick, 0, "Free").on_hover_text("Follows only its parent group");
             crate::theme::kit::selectable_value(ui, &mut pick, 1, "Pinned to bone").on_hover_text(ATTACH_TIP);
             if !is_cam {
-                crate::theme::kit::selectable_value(ui, &mut pick, 2, "Skinned to bones").on_hover_text(BIND_TIP);
+                crate::theme::kit::selectable_value(ui, &mut pick, 2, "Skinned to bones")
+                    .on_hover_text(format!("{BIND_TIP} Uses the bones selected with the layer, or all of them."));
             }
         });
         if pick != state {
@@ -155,34 +162,11 @@ impl Rig2d {
                     self.attach_nodes(&[id], Some(Attach { bone: b, ..Default::default() }));
                 }
                 2 => {
-                    let all: Vec<u32> = bones.iter().map(|b| b.0).collect();
-                    let picked: Vec<u32> = {
-                        let p = self.sel_items().1;
-                        if p.is_empty() { self.qa.last_bones.iter().copied().filter(|b| all.contains(b)).collect() } else { p }
-                    };
-                    let set: Vec<u32> = if !picked.is_empty() {
-                        picked
-                    } else if self.bind_set.is_empty() {
-                        all.clone()
-                    } else {
-                        all.iter().copied().filter(|b| self.bind_set.contains(b)).collect()
-                    };
-                    let set = if set.is_empty() { all } else { set };
-                    let sh = self.sharp;
-                    if let Some(d) = self.doc.as_mut() {
-                        for l in &layers {
-                            d.auto_bind(*l, &set, sh);
-                        }
-                    }
-                    self.status = crate::pl(format!(
-                        "Skinned {} layer(s) to {} bone(s) with automatic weights: refine with the Weights tool (W)",
-                        layers.len(),
-                        set.len()
-                    ));
-                    bump_rev();
-                    self.dirty = true;
-                    self.refresh_pose();
-                    self.commit();
+                    // The bones picked together with it, else all: each point follows its nearest ones, and the list
+                    // that shows now unticks the rest. Nothing picked or used earlier counts, so it is the same every time.
+                    let picked = self.sel_items().1;
+                    let set = if picked.is_empty() { bones.iter().map(|b| b.0).collect() } else { picked };
+                    self.bind_nodes_to_bones(&[id], set);
                 }
                 _ => {}
             }
@@ -269,7 +253,6 @@ impl Rig2d {
                     }
                 });
                 if rebind && !set.is_empty() {
-                    self.bind_set = set.iter().copied().collect();
                     self.reskin(id, &set);
                 }
             }
