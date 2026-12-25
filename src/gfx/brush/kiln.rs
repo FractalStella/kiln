@@ -268,8 +268,9 @@ const DEFS: &[Def] = &[
     Def {
         name: "Round bristle",
         group: "Paint",
-        note: "A loaded round brush: every hair leaves its own streak of paint",
+        note: "A loaded round brush: hairs that streak, skip over the canvas when light and fill in when pressed",
         soft: Soft { size: 30.0, hardness: 0.85, flow: 0.8, steady: 0.2, ..ROUND },
+        grain: "Canvas",
         set: &[
             (key::BRISTLES_ON, 1.0),
             (key::BRISTLE_COUNT, 80.0),
@@ -277,8 +278,16 @@ const DEFS: &[Def] = &[
             (key::BRISTLE_DRY, 25.0),
             (key::BRISTLE_JIT, 50.0),
             (key::BRI_JIT, 3.0),
+            (key::GRAIN_DEPTH, 80.0),
+            (key::GRAIN_CONTRAST, 30.0),
+            (key::GRAIN_BLEND, 1.0),
         ],
-        dyns: &[(key::SIZE_DYN, dy(PRESS, 0.35, 1.0, false)), FOLLOW],
+        dyns: &[
+            (key::SIZE_DYN, dy(PRESS, 0.35, 1.0, false)),
+            (key::FLOW_DYN, dy(PRESS, 0.3, 0.7, false)),
+            (key::GRAIN_DEPTH_DYN, dy(PRESS, 0.1, 1.0, true)),
+            FOLLOW,
+        ],
         ..BASE
     },
     Def {
@@ -320,9 +329,12 @@ const DEFS: &[Def] = &[
         name: "Paint brush",
         group: "Paint",
         note: "Opaque, matte paint with a soft, slightly ragged edge",
-        soft: Soft { size: 26.0, hardness: 0.8, flow: 0.7, steady: 0.2, pressure_flow: true, ..ROUND },
+        soft: Soft { size: 26.0, hardness: 0.5, flow: 0.8, steady: 0.2, pressure_flow: true, ..ROUND },
         grain: "Canvas",
-        set: &[(key::EDGE_ROUGH, 25.0), (key::GRAIN_DEPTH, 25.0), (key::GRAIN_SCALE, 120.0)],
+        // The soft shoulder is what the canvas bites into: a crisp edge gave the weave nothing to break up, and a rough
+        // edge that changes every stamp is filled in by the next one. The middle still covers in one stroke.
+        set: &[(key::EDGE_ROUGH, 25.0), (key::GRAIN_DEPTH, 45.0), (key::GRAIN_SCALE, 120.0), (key::GRAIN_BLEND, 1.0)],
+        dyns: &[(key::SIZE_DYN, dy(PRESS, 0.35, 1.0, false)), PRESS_TOOTH],
         ..BASE
     },
     Def {
@@ -453,11 +465,13 @@ const DEFS: &[Def] = &[
     Def {
         name: "Blender",
         group: "Wet and blend",
-        note: "Empty brush that blends the colours it passes",
+        note: "Empty brush that blends the colours it passes: the harder you press, the more",
         // Reads one point, so it drags clean colours instead of greying them; thin, so the picture shows through.
         soft: Soft { size: 34.0, hardness: 0.0, flow: 0.35, spacing: 0.05, steady: 0.1, pressure_size: false, ..ROUND },
         set: &[(key::WET_ON, 1.0), (key::WET_LOAD, 0.0), (key::WET_DRAG, 90.0)],
-        dyns: &[(key::FLOW_DYN, dy(PRESS, 0.3, 1.0, false))],
+        // Pressure sets how much one stroke can blend (its opacity). On the flow alone the many close stamps added up to
+        // nearly the full blend under any touch.
+        dyns: &[(key::OPACITY_DYN, dy(PRESS, 0.15, 1.0, false))],
         ..BASE
     },
     Def {
