@@ -441,13 +441,12 @@ Third Claude (25 December). My job (the user's second brief): first the known fa
 
 - **Done:** the Game view size check (`display_server_kiln.h`; it needs newly built engines, so it fits with #326), and the engine check scripts now fail when a check fails (`tools/engine_harness.py`).
 - **Left to #368:** the three Kiln Kit checks, `kit_test.sh` and `gdcheck.sh`, already fixed there.
-- **Done, Forge:** everything under "Forge, undo that loses or breaks something" and "Forge, other faults" (`tools/undo_test.sh` is new: 161 checks pass with the 0.30.0 engine, the newest I can run here). The embedded editor tabs: no user can open one any more, only tests, so I took the line out of broken.md and put the question whether that code may go in questions.md.
-- **Done, Kiln Kit:** everything listed below, with 53 new checks in `tests/kit_fixture/tests/faults.gd` (they fail on the old addons). The four checks that still fail here are the three fixed in #368 and one that needs the newest engine. Whether the packages may share one base package (they carry copied code) is a question in questions.md.
-- **Done, code helpers, debugger and files:** everything listed below but two points: `rigasset.rs` is already fixed in #368, and `servers.rs` is written but waits with Model and Level.
-- **Written, not pushed: Model, Level, duplicated code, `servers.rs`, `physics_world`.** They change the same functions as #368, and the user told me to work from `release`, so I push them as soon as #368 is in `release`. Left out: the `build3d.gd` and `thumbs.gd` lines, already done in #368.
-- **Then:** Git Tracker's Release point, once #369 is in `release`.
-- **PR:** #371 (draft, not for me to merge). It compiles; the code review of the pushed part is running.
-- **Tests to watch in #371:** `gfx::scene3d::modifiers`, `lang::dap`, `lang::lsp_engine`, `project::scene_read`, `project::class_cache`; the Kit fixture; `tools/undo_test.sh` with the newest engine.
+- **Done and reviewed, Forge:** everything under "Forge, undo that loses or breaks something" and "Forge, other faults" (`tools/undo_test.sh` is new: 168 checks pass with the 0.30.0 engine, the newest I can run here). The embedded editor tabs: no user can open one any more, only tests, so I took the line out of broken.md and put the question whether that code may go in questions.md.
+- **Done and reviewed, Kiln Kit:** everything listed below, with new checks in `tests/kit_fixture/tests/faults.gd` (they fail on the old addons). The four checks that still fail here are the three fixed in #368 and one that needs the newest engine. Whether the packages may share one base package (they carry copied code) is a question in questions.md.
+- **Done and reviewed, code helpers, debugger and files:** everything listed below. `rigasset.rs` was already fixed in #368.
+- **Pushed on top of #368, compiling, review next:** Model, Level, duplicated code, `servers.rs`, `physics_world`, and Git Tracker's Release point with one Steam script. I merged `claude/project-thread-mqy1d8` at 690c941a into my branch for it (it holds #369 and #370), so #371 shows those changes too until #368 is in `release`. New commits on #368 are no problem, I merge them in. Left out: the `build3d.gd` and `thumbs.gd` lines, already done in #368.
+- **PR:** #371 (draft, not for me to merge), the second wave.
+- **Tests to watch in #371:** `gfx::scene3d` (`modifiers`, `ops`, `model_keys`, `drag_tests`), `lang::dap`, `lang::lsp_engine`, `lang::servers`, `project::scene_read`, `project::class_cache`, `modules::git`; the Kit fixture; `tools/undo_test.sh` with the newest engine.
 
 ## Fixes: Slate
 
