@@ -83,6 +83,13 @@ pub fn move_tool(col: &mut Column, t: Tool, target: Tool, after: bool) {
     col.retain(|g| !g.is_empty());
 }
 
+/// Takes tool `t` out of its group and gives it one of its own right after; a tool alone in its group stays.
+pub fn split_tool(col: &mut Column, t: Tool) {
+    let Some((g, i)) = place(col, t).filter(|(g, _)| col[*g].len() > 1) else { return };
+    col[g].remove(i);
+    col.insert(g + 1, vec![t]);
+}
+
 /// Moves the group holding `t` next to the group holding `target` (after it when `after`).
 pub fn move_group(col: &mut Column, t: Tool, target: Tool, after: bool) {
     let (Some((g, _)), Some((tg, _))) = (place(col, t), place(col, target)) else { return };

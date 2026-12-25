@@ -135,6 +135,17 @@ impl Paint {
                                 me.borrow_mut().quick_add(super::quick::Entry::Tool(spec.action.id.to_string()));
                                 ui.close();
                             }
+                            if crate::theme::enabled_group(ui, group.len() > 1, "It has a group of its own already", |ui| {
+                                crate::ui::menu::item(ui, "", "Give it a group of its own")
+                            })
+                            .inner
+                            .clicked()
+                            {
+                                let mut col = order.clone();
+                                super::tool_column::split_tool(&mut col, t);
+                                me.borrow_mut().set_tool_order(col);
+                                ui.close();
+                            }
                             let (custom, was) = {
                                 let p = me.borrow();
                                 (p.docks.tool_order != super::tool_column::default_column(), p.docks.tool_order_was.is_some())
