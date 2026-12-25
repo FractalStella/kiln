@@ -469,7 +469,7 @@ fn home(ui: &mut egui::Ui, d: &Docs, nav: &mut Option<Target>) {
             for c in kiln {
                 let r = ui
                     .add(
-                        egui::Label::new(RichText::new(&c.name).size(crate::theme::text::BODY).color(theme::TEXT))
+                        egui::Label::new(RichText::new(&c.name).size(crate::theme::text::BODY).color(accent()))
                             .sense(egui::Sense::click()),
                     )
                     .on_hover_cursor(egui::CursorIcon::PointingHand);
