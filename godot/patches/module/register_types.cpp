@@ -6,9 +6,7 @@
 #include "kiln_tools.h"
 
 #include "modules/modules_enabled.gen.h"
-// KilnLint stays where it was before the move (editor and desktop templates) until Fractal says whether exported
-// games use it (docs/status/questions.md); then this becomes TOOLS_ENABLED only.
-#if defined(MODULE_GDSCRIPT_ENABLED) && (defined(TOOLS_ENABLED) || defined(LINUXBSD_ENABLED) || defined(WINDOWS_ENABLED))
+#if defined(MODULE_GDSCRIPT_ENABLED) && defined(TOOLS_ENABLED)
 #define KILN_LINT
 #include "kiln_lint.h"
 #endif
