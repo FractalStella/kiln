@@ -207,7 +207,7 @@ pub fn workspace_edits(v: &Value) -> FileEdits {
     let mut out: FileEdits = vec![];
     if let Some(list) = v["documentChanges"].as_array() {
         for change in list {
-            if let Some(p) = change["textDocument"]["uri"].as_str().and_then(path_of) {
+            if let Some(p) = change["textDocument"]["uri"].as_str().and_then(to_path) {
                 out.push((p, edits_of(&change["edits"])));
             }
         }
@@ -891,7 +891,7 @@ impl Server {
                     self.recheck();
                 }
             } else if method == "textDocument/publishDiagnostics" {
-                let Some(file) = m["params"]["uri"].as_str().and_then(path_of) else { return };
+                let Some(file) = m["params"]["uri"].as_str().and_then(to_path) else { return };
                 if let Some(doc) = self.docs.get_mut(&file) {
                     let text = doc.text.clone();
                     doc.marks = marks_of(&m["params"]["diagnostics"], &text);

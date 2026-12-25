@@ -568,7 +568,7 @@ impl BuildTab {
                     theme::fact_ink(ui, "problems", format!("{problems} to check (F7)"), theme::WARNING);
                 }
                 if self.iso.is_some() {
-                    theme::fact_ink(ui, "alone", "Selection shown alone (/ shows all)", theme::ACCENT);
+                    theme::fact_ink(ui, "alone", "Selection shown alone (/ shows all)", theme::TEXT_SECONDARY);
                 }
                 if !step.is_empty() {
                     theme::hint(ui, &step);

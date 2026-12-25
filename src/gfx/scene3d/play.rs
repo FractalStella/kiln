@@ -458,18 +458,16 @@ impl BuildTab {
         ] {
             painter.line_segment([c + a, c + b], egui::Stroke::new(2.0, crate::theme::a(crate::theme::TEXT, 200)));
         }
-        // Only until the mouse is captured: nothing else stands over the level while you walk in it.
-        if !self.lv.play.as_ref().is_some_and(|p| p.grabbed) {
-            let help = "Click to capture the mouse. WASD moves, Space jumps, Shift runs, F flies, R restarts, Esc stops";
-            let gal = painter.layout_no_wrap(help.into(), egui::FontId::proportional(crate::theme::text::BODY), crate::theme::TEXT);
-            let at = rect.center_top() + vec2(-gal.size().x * 0.5, 10.0);
-            painter.rect_filled(
-                Rect::from_min_size(at, gal.size()).expand2(vec2(10.0, 5.0)),
-                6.0,
-                crate::theme::a(crate::theme::SHADOW, 150),
-            );
-            painter.galley(at, gal, crate::theme::TEXT);
-        }
+        let grabbed = self.lv.play.as_ref().is_some_and(|p| p.grabbed);
+        let help = format!(
+            "{}WASD moves, Space jumps, Shift runs, F flies{}, R restarts, Esc stops",
+            if grabbed { "" } else { "Click to capture the mouse. " },
+            if fly { " (on: Space up, C down)" } else { "" },
+        );
+        let gal = painter.layout_no_wrap(help, egui::FontId::proportional(crate::theme::text::BODY), crate::theme::TEXT);
+        let at = rect.center_top() + vec2(-gal.size().x * 0.5, 10.0);
+        painter.rect_filled(Rect::from_min_size(at, gal.size()).expand2(vec2(10.0, 5.0)), 6.0, crate::theme::a(crate::theme::SHADOW, 150));
+        painter.galley(at, gal, crate::theme::TEXT);
         painter.text(
             rect.left_bottom() + vec2(10.0, -10.0),
             Align2::LEFT_BOTTOM,

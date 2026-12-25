@@ -26,10 +26,12 @@ fn links_are_followed_except_dead_ones_and_ones_that_lead_back_up() {
     symlink(&shared, from.join("addon")).unwrap();
     symlink(&from, from.join("art/loop")).unwrap();
     symlink(root.path().join("gone"), from.join("dead")).unwrap();
+    symlink(from.join("art"), shared.join("back")).unwrap();
     let to = root.path().join("copy");
     copy_folder(&from, &to, &|_| false).unwrap();
     assert_eq!(std::fs::read(to.join("addon/s.gd")).unwrap(), b"s");
     assert!(!to.join("art/loop").exists() && !to.join("dead").exists());
+    assert!(!to.join("addon/back/loop").exists(), "two folders that link to each other end too");
     assert_eq!(source_files(&from, &["gd"]), [from.join("addon/s.gd")], "a scan ends too");
 }
 

@@ -503,7 +503,7 @@ impl BuildTab {
             let state = if self.active_mat == Some(id) { look::State::Selected } else { look::State::Rest };
             look::tile_edge(ui.painter(), rect, state);
             if scene.mat(id).is_some_and(|m| m.fav) {
-                ui.painter().circle_filled(rect.right_top() + vec2(-7.0, 7.0), 4.0, crate::theme::GROUP_3);
+                ui.painter().circle_filled(rect.right_top() + vec2(-7.0, 7.0), 4.0, crate::theme::DECORATION);
             }
             let used = if level { format!("\nused on {} face(s)", self.uses_of(id)) } else { String::new() };
             let r = r.on_hover_text(format!(
@@ -1753,8 +1753,8 @@ impl Tab for BuildTab {
         if editing {
             self.status_bar(ui, scene);
         }
-        // Model's row is always there. Level's comes with a tool that has options.
-        if self.kind == Kind::Model || (editing && self.has_options(scene)) {
+        // Model's row is always there. Level's comes with a tool that has options, so it stands over the view alone.
+        if self.kind == Kind::Model {
             self.options_row(ui, scene);
         }
         if !self.hide_tools {
@@ -1762,6 +1762,9 @@ impl Tab for BuildTab {
         }
         self.docks_ui(ui, scene, cx);
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
+            if self.kind == Kind::Level && editing && self.has_options(scene) {
+                self.options_row(ui, scene);
+            }
             crate::wallpaper::solid(ui, ui.available_rect_before_wrap(), crate::wallpaper::Solid::Viewport);
             self.viewport(ui, scene, cx);
         });

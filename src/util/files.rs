@@ -115,38 +115,56 @@ pub fn move_folder(from: &Path, to: &Path) -> std::io::Result<()> {
     let name = to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let temporary = to.with_file_name(format!(".{name}.moving"));
     let _ = std::fs::remove_dir_all(&temporary);
-    if let Err(e) = copy_folder(from, &temporary, &|_| false) {
+    let mut left = vec![];
+    if let Err(e) = copy_into(from, &temporary, &|_| false, &mut vec![], &mut left) {
         let _ = std::fs::remove_dir_all(&temporary);
         return Err(e);
+    }
+    // The original goes, so the links that could not be followed move as links.
+    #[cfg(unix)]
+    for (link, at) in left {
+        std::os::unix::fs::symlink(std::fs::read_link(link)?, at)?;
     }
     std::fs::rename(&temporary, to)?;
     std::fs::remove_dir_all(from)
 }
 
 /// Copies a folder, without what `skip` answers true for (it gets each full path). Links are followed, so the copy
-/// stands on its own; a link that leads nowhere or back up to a folder around it is left out.
+/// stands on its own; a link that leads nowhere or back to a folder being copied is left out.
 pub fn copy_folder(from: &Path, to: &Path, skip: &dyn Fn(&Path) -> bool) -> std::io::Result<()> {
+    copy_into(from, to, skip, &mut vec![], &mut vec![])
+}
+
+/// `around`: the real places of the folders being copied, outermost first. `left`: each link left out, and where its
+/// copy would stand.
+fn copy_into(
+    from: &Path,
+    to: &Path,
+    skip: &dyn Fn(&Path) -> bool,
+    around: &mut Vec<PathBuf>,
+    left: &mut Vec<(PathBuf, PathBuf)>,
+) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
+    around.push(std::fs::canonicalize(from)?);
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;
         let path = entry.path();
-        if skip(&path) || (entry.file_type()?.is_symlink() && !link_ends(&path)) {
+        if skip(&path) {
             continue;
         }
         let target = to.join(entry.file_name());
-        if path.is_dir() {
-            copy_folder(&path, &target, skip)?;
+        let ends = !entry.file_type()?.is_symlink()
+            || std::fs::canonicalize(&path).is_ok_and(|real| !around.iter().any(|folder| folder.starts_with(&real)));
+        if !ends {
+            left.push((path, target));
+        } else if path.is_dir() {
+            copy_into(&path, &target, skip, around, left)?;
         } else {
             std::fs::copy(&path, target)?;
         }
     }
+    around.pop();
     Ok(())
-}
-
-/// A link that leads to something, and not to a folder it stands in: following that one never ends.
-fn link_ends(link: &Path) -> bool {
-    let Ok(target) = std::fs::canonicalize(link) else { return false };
-    link.parent().and_then(|p| std::fs::canonicalize(p).ok()).is_none_or(|here| !here.starts_with(&target))
 }
 
 #[cfg(test)]

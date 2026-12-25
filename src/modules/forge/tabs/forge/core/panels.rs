@@ -864,7 +864,7 @@ impl Engine {
                             if p.thread > 1 { format!(" in thread {}", p.thread) } else { String::new() },
                             if p.error.is_empty() { String::new() } else { format!(": {}", p.error) }
                         ))
-                        .color(theme::WARNING),
+                        .color(if p.error.is_empty() { theme::TEXT } else { theme::WARNING }),
                     );
                     for (glyph, label, keys, what) in super::menubar::DEBUG_STEPS {
                         if super::menubar::transport_button(ui, glyph, label, &format!("{label} ({keys})"), what == "continue").clicked() {
