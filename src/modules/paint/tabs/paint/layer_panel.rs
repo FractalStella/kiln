@@ -594,6 +594,10 @@ impl Paint {
         ui.add_space(size::GAP_S);
         let before = d.stack.list.len();
         self.layer_list.layer_marks.retain(|uid| d.stack.list.iter().any(|l| l.uid == *uid));
+        if mask_view.is_some() || menu.is_some() || switch.is_some() || act.is_some() || moved.is_some() {
+            // A transform or adjustment still open becomes its own undo step (or goes) before the layers change under it.
+            self.settle(d);
+        }
         if let Some(k) = mask_view.filter(|k| *k < d.stack.list.len()) {
             // Alt+click on a mask's preview: paint on it with the canvas showing only the mask, or back to the picture.
             let showing = d.stack.mask_view && k == d.stack.active && d.stack.editing_mask();

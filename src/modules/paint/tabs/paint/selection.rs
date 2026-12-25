@@ -194,7 +194,18 @@ impl Paint {
             self.pick.outline.clear();
             self.view.fit_pending = true;
         }
-        self.pick.sel = self.pick.sel.map(|s| s.clip(doc.buf.w, doc.buf.h)).filter(|s| !s.is_empty());
+        // The shape is cut with its box: a shape that no longer fits the box counts as none.
+        let on = match self.active_shape() {
+            Some(shape) => {
+                let shape = shape.clipped(doc.buf.w, doc.buf.h);
+                (shape.as_ref().map(|s| s.area), shape)
+            }
+            None => (self.pick.sel.map(|s| s.clip(doc.buf.w, doc.buf.h)).filter(|s| !s.is_empty()), None),
+        };
+        if on.0 != self.pick.sel {
+            self.rules.aid_check.excuse();
+        }
+        (self.pick.sel, self.pick.shape) = on;
         // The picked ruler's place may have changed with the layers.
         self.rules.assist_picked = None;
         Self::mark_changed(doc);

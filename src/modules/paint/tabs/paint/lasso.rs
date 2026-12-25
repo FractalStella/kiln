@@ -235,6 +235,14 @@ impl Shape {
         Shape::trimmed_on_canvas(dom, bits, width, height)
     }
 
+    /// The part of the selection on the canvas, its mask cut together with its box; `None` when none of it is.
+    pub fn clipped(&self, width: i32, height: i32) -> Option<Shape> {
+        if self.area.clip(width, height) == self.area {
+            return Some(self.clone());
+        }
+        Shape::trimmed_on_canvas(self.area, self.bits.to_vec(), width, height)
+    }
+
     /// Like `trimmed`, after cutting the mask over `area` down to the canvas.
     fn trimmed_on_canvas(area: Rect, bits: Vec<u8>, width: i32, height: i32) -> Option<Shape> {
         let on = area.clip(width, height);

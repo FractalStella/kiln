@@ -154,28 +154,7 @@ impl Paint {
                         self.dialog = None;
                     }
                 }
-                SharedEvent::Reset => {
-                    self.canvases.docs.clear();
-                    self.canvases.kept.clear();
-                    self.canvases.anims.clear();
-                    self.canvases.thumbs.clear();
-                    self.canvases.refs.clear();
-                    self.lapse.timelapse.clear();
-                    self.lapse.replay = None;
-                    self.canvases.open.clear();
-                    self.board.board_pos.clear();
-                    self.board.view_set = false;
-                    self.rules.guides.clear();
-                    self.rules.old_rulers.clear();
-                    self.rules.aid_edits.clear();
-                    self.rules.aid_check.forget();
-                    self.canvases.linked = None;
-                    self.clone_src = None;
-                    self.layer_list.layer_thumbs.clear();
-                    self.canvases.cur = None;
-                    self.pick.sels.clear();
-                    self.reset_view_state();
-                }
+                SharedEvent::Reset => self.forget_project(),
                 SharedEvent::Renamed(_) | SharedEvent::Added(_) | SharedEvent::Updated(_) => {}
             }
         }
@@ -184,6 +163,56 @@ impl Paint {
                 self.select_tex(id);
             }
         }
+    }
+    /// Drops everything kept for the project's canvases, when another project opens or this one is emptied. Canvas
+    /// numbers can repeat between projects, so nothing kept by number may stay.
+    pub(super) fn forget_project(&mut self) {
+        self.canvases.docs.clear();
+        self.canvases.kept.clear();
+        self.canvases.anims.clear();
+        self.canvases.thumbs.clear();
+        self.canvases.refs.clear();
+        self.canvases.open.clear();
+        self.canvases.linked = None;
+        self.canvases.export_name = None;
+        self.canvases.loads.drop_layers();
+        self.lapse.timelapse.clear();
+        self.lapse.replay = None;
+        self.lapse.timelapse_clear_armed = None;
+        self.board.board_pos.clear();
+        self.board.view_set = false;
+        self.rules.guides.clear();
+        self.rules.old_rulers.clear();
+        self.rules.aid_edits.clear();
+        self.rules.aid_check.forget();
+        self.rules.guide_drag = None;
+        self.rules.assist_drag = None;
+        self.rules.assist_picked = None;
+        self.rules.sym_drag = None;
+        self.layer_list.layer_thumbs.clear();
+        self.layer_list.layer_marks.clear();
+        self.layer_list.layer_marks_doc = None;
+        self.layer_list.layer_drag = None;
+        self.layer_list.fx_drag = None;
+        self.text.text_edit = None;
+        self.text.text_synced = None;
+        self.frames = Default::default();
+        self.docks.effects_for = None;
+        self.game.forget();
+        self.nav_tex = None;
+        self.damp = Default::default();
+        self.clone_src = None;
+        self.clone_off = None;
+        self.line_from = None;
+        self.live = None;
+        self.pick.xform = None;
+        self.pick.crop = None;
+        self.pick.sels.clear();
+        if matches!(self.dialog, Some(Dialog::Rename { .. } | Dialog::Delete { .. })) {
+            self.dialog = None;
+        }
+        self.canvases.cur = None;
+        self.reset_view_state();
     }
     /// Another canvas was picked while `d` was open: the stroke, shape or transform under way on it finishes there
     /// as its own undo step, and nothing of it carries over to the next canvas.
@@ -208,17 +237,21 @@ impl Paint {
             self.restore_sel();
         }
     }
-    /// The selection the canvas now shown had when it was left, or none (C12).
+    /// The selection the canvas now shown had when it was left, or none (C12). A lasso being clicked out and a
+    /// floating piece belong to the canvas that was left, so they go.
     pub(super) fn restore_sel(&mut self) {
+        self.pick.outline.clear();
+        self.pick.sel_base = None;
+        self.pick.float = None;
         (self.pick.sel, self.pick.shape) = match self.canvases.cur.and_then(|c| self.pick.sels.remove(&c)) {
             Some((sel, shape)) => (Some(sel), shape),
             None => (None, None),
         };
         self.pick.sel_of = self.canvases.cur;
     }
+    /// The current canvas changed with nothing to finish on the one before (it is gone).
     pub(super) fn reset_view_state(&mut self) {
-        self.pick.sel = None;
-        self.pick.shape = None;
+        self.restore_sel();
         self.drag = None;
         self.view.fit_pending = true;
     }
@@ -256,7 +289,10 @@ impl Paint {
     /// A new canvas with the layers of `d`: its flat picture is the texture and the layers are kept beside it. Duplicate
     /// used to flatten them into one layer.
     pub(super) fn duplicate_canvas(&mut self, cx: &mut TabCtx, d: &Doc, name: &str) {
-        let made = match d.stack.save(&d.buf) {
+        // An open adjustment's preview is not the picture yet, so the copy is made without it.
+        let held = self.unpreviewed(d);
+        let buf = held.as_ref().unwrap_or(&d.buf);
+        let made = match d.stack.save(buf) {
             Ok(made) => made,
             Err(e) => {
                 self.status = format!("Could not copy the layers: {e}");
@@ -264,7 +300,7 @@ impl Paint {
             }
         };
         let tags = cx.shared.texture(d.id).map(|t| t.tags);
-        let id = self.add_tex(cx, name, d.buf.w, d.buf.h, d.stack.flat(&d.buf));
+        let id = self.add_tex(cx, name, buf.w, buf.h, d.stack.flat(buf));
         // The copy keeps the print size and linear-data mark (QA F6).
         if let Some(tags) = tags {
             cx.shared.set_texture_tags(id, tags);

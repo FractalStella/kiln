@@ -530,7 +530,7 @@ impl Tab for Paint {
         let moving = doc.stack.animation(&doc.buf);
         let (w, flat) = match &moving {
             Some(f) => (f.strip_w(), f.strip()),
-            None => (doc.buf.w as u32, doc.stack.flat(&doc.buf)),
+            None => (doc.buf.w as u32, self.settled_flat(doc)),
         };
         let h = doc.buf.h as u32;
         let tags = cx.shared.texture(doc.id).map(|t| t.tags).unwrap_or_default();
@@ -694,7 +694,7 @@ impl Tab for Paint {
         let made = self.canvases.linked.context("this canvas was not opened from the game").and_then(|id| {
             let doc = self.canvases.docs.get(&id).context("the canvas opened from the game was closed")?;
             let tags = cx.shared.texture(id).map(|t| t.tags).unwrap_or_default();
-            crate::imgfmt::png_tagged(doc.buf.w as u32, doc.buf.h as u32, &doc.stack.flat(&doc.buf), tags)
+            crate::imgfmt::png_tagged(doc.buf.w as u32, doc.buf.h as u32, &self.settled_flat(doc), tags)
         });
         Some(made)
     }
@@ -802,14 +802,10 @@ impl Tab for Paint {
         }
         out
     }
-    fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
-        self.canvases.docs.clear();
-        self.canvases.thumbs.clear();
-        self.canvases.anims.clear();
-        self.canvases.kept.clear();
-        // The next document's canvases and layers count from the same numbers.
-        self.frames = Default::default();
-        self.reset_view_state();
+    fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, cx: &mut TabCtx) {
+        self.forget_project();
+        self.canvases.loads = Default::default();
+        self.canvases.imports.clear();
         self.load_timelapse(e);
         for (name, bytes) in e {
             let Some(id) = name.strip_prefix("layers/").and_then(|n| n.strip_suffix(".json")).and_then(|n| n.parse::<u32>().ok()) else {
@@ -830,6 +826,7 @@ impl Tab for Paint {
             self.col.palette = s.palette;
             self.col.palette_before = None;
             self.canvases.cur = s.cur;
+            self.pick.sel_of = s.cur;
             self.tool = s.tool;
             self.col.wheel = s.wheel;
             self.kit = s.kit.unwrap_or_else(|| tool_kit::ToolKit::from_old_state(&raw));
@@ -849,6 +846,8 @@ impl Tab for Paint {
                 }
             }
         }
+        // What was logged before this file came is about other canvases: a reset in it would empty what was just read.
+        self.ev_cursor = cx.shared.cursor();
     }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
         self.scenario(cx);

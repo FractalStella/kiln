@@ -229,6 +229,8 @@ pub(super) struct Canvases {
     pub(super) thumbs: HashMap<u32, (u32, egui::TextureHandle)>,
     /// Pictures being read on worker threads (B8).
     pub(super) loads: loading::Loads,
+    /// Import windows of read pictures, waiting for the open window to close.
+    pub(super) imports: std::collections::VecDeque<Dialog>,
     /// Saved layer and mask PNGs by (pixel storage, length, version): a save encodes only what changed (B9).
     pub(super) pngs: Mutex<HashMap<(usize, usize, u64), Vec<u8>>>,
     pub(super) kept: HashMap<u32, (serde_json::Value, Vec<Vec<u8>>)>,

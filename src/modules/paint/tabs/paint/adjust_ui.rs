@@ -263,6 +263,14 @@ impl Paint {
         Some(PixBuf::new(b.w, b.h, px))
     }
 
+    /// Canvas `doc`'s picture without an open adjustment's preview.
+    pub(super) fn settled_flat(&self, doc: &Doc) -> Vec<u8> {
+        match self.unpreviewed(doc) {
+            Some(b) => doc.stack.flat(&b),
+            None => doc.stack.flat(&doc.buf),
+        }
+    }
+
     /// Makes way for a drag of the current tool on the canvas: a tool that paints gets the layer without the preview,
     /// and `adjust_tick` makes the preview again from what it painted. False when the tool has to wait.
     pub(super) fn adjust_yield(&mut self, doc: &mut Doc) -> bool {

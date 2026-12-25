@@ -604,3 +604,25 @@ fn a_save_right_after_a_stroke_keeps_the_undo_history() {
     let doc = paint.sync(&mut cx).unwrap();
     assert!(doc.stack.has_history());
 }
+
+/// Opening a file can empty the shared pictures first: that reset is about the canvases before it, not the ones read.
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "slow: needs the headless GPU, run by tools/test.sh window"]
+fn a_reset_logged_before_a_file_opened_leaves_its_layers() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    let id = paint.add_tex(&mut cx, "t", 16, 16, vec![0; 16 * 16 * 4]);
+    let mut doc = paint.load_doc(&cx, id).unwrap();
+    doc.stack.add(&mut doc.buf, None, None);
+    paint.canvases.docs.insert(id, doc);
+    let saved: HashMap<String, Vec<u8>> = paint.save_entries(&mut cx).into_iter().collect();
+    cx.shared.reset_textures();
+    let mut opened = Paint::new(&gpu, &rs);
+    opened.load_entries(&saved, &mut cx);
+    opened.consume_shared_events(&mut cx);
+    assert!(opened.canvases.kept.contains_key(&id), "the layers just read are still there");
+    assert_eq!(opened.pick.sel_of, Some(id), "the selection belongs to the canvas that is open");
+}

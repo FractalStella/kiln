@@ -810,11 +810,15 @@ impl Paint {
                 let id = x.doc;
                 match self.canvases.docs.remove(&id) {
                     Some(mut other) => {
+                        // Its selection belongs to that canvas, not to the one shown.
+                        let shown = (self.pick.sel, self.pick.shape.take());
                         self.xform_commit(&mut other);
                         self.canvases.docs.insert(id, other);
-                        // Its selection belongs to that canvas, not to the one shown.
-                        self.pick.sel = None;
-                        self.pick.shape = None;
+                        match self.pick.sel {
+                            Some(sel) => self.pick.sels.insert(id, (sel, self.pick.shape.take())),
+                            None => self.pick.sels.remove(&id),
+                        };
+                        (self.pick.sel, self.pick.shape) = shown;
                     }
                     None => self.pick.xform = None,
                 }

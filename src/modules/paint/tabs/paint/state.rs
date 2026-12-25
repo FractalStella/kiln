@@ -30,6 +30,7 @@ impl Paint {
                 anims: HashMap::new(),
                 thumbs: HashMap::new(),
                 loads: loading::Loads::default(),
+                imports: Default::default(),
                 pngs: Mutex::new(HashMap::new()),
                 kept: HashMap::new(),
                 export_pick: (file_formats::ExportFmt::Png, 90, file_formats::ExportColour::default(), 1),

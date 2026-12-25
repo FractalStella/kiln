@@ -61,8 +61,8 @@ impl Paint {
     }
     /// Opens the pictures the worker threads finished reading, as each was asked for.
     pub(super) fn take_loads(&mut self, doc: &mut Option<Doc>, cx: &mut TabCtx, ctx: &egui::Context) {
-        if self.canvases.loads.busy() {
-            // The worker cannot wake the UI: look again shortly.
+        if self.canvases.loads.busy() || !self.canvases.imports.is_empty() {
+            // The worker cannot wake the UI, and a waiting picture shows once the open window closes: look again shortly.
             ctx.request_repaint_after(std::time::Duration::from_millis(50));
         }
         for l in self.canvases.loads.poll() {
@@ -91,7 +91,7 @@ impl Paint {
                     let max = self.max_side();
                     // Too big for a canvas, it starts shrunk with its shape kept, not cut to the limit on each side.
                     let (iw, ih) = dialogs::fit_size(w as i32, h as i32, max, max, false);
-                    self.dialog = Some(Dialog::Import {
+                    self.canvases.imports.push_back(Dialog::Import {
                         name,
                         img: Img { w: w as i32, h: h as i32, d },
                         into: into && self.canvases.cur.is_some(),
@@ -107,6 +107,8 @@ impl Paint {
                         self.status = "The canvas the picture was for is no longer the open one: add it again".into();
                         continue;
                     };
+                    // What is under way on the canvas becomes its own undo step first.
+                    self.settle(dc);
                     dc.stack.add(&mut dc.buf, None, Some(name));
                     self.place_import(dc, Img { w: w as i32, h: h as i32, d });
                     Self::mark_changed(dc);
@@ -124,6 +126,10 @@ impl Paint {
                     self.canvases.linked = Some(id);
                 }
             }
+        }
+        // One window at a time: several pictures opened at once are offered one after the other.
+        if self.dialog.is_none() {
+            self.dialog = self.canvases.imports.pop_front();
         }
     }
 
