@@ -51,9 +51,10 @@ impl DialogueTab {
             self.commit_now();
         }
     }
+    /// Makes a step of what was changed. Only `mark_struct` says that something was: drawing puts docked nodes back under
+    /// a parent that grew, and as a step that would stand in the way of every step before it.
     pub(super) fn commit_now(&mut self) {
-        self.undo.loose = false;
-        if *self.undo.kept == self.d {
+        if !std::mem::take(&mut self.undo.loose) || *self.undo.kept == self.d {
             return;
         }
         let after = Arc::new(self.d.clone());

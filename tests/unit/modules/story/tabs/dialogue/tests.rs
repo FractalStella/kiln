@@ -67,8 +67,10 @@ fn undo_redo() {
     let mut t = DialogueTab::new();
     t.d.graphs.push(Graph::new("a"));
     t.fix_refs();
+    t.mark_struct();
     t.commit_now();
     t.d.graphs.push(Graph::new("b"));
+    t.mark_struct();
     t.commit_now();
     t.step_story(false);
     assert_eq!(t.d.graphs.len(), 1);
@@ -90,6 +92,27 @@ fn an_edit_counts_before_it_is_a_step_and_undo_takes_back_only_that() {
     assert_eq!(t.d.graphs[0].name, "a");
     t.step_story(true);
     assert_eq!(t.d.graphs[0].name, "typed");
+}
+#[test]
+fn what_drawing_moves_does_not_stand_in_the_way_of_undo() {
+    let mut t = DialogueTab::new();
+    t.d.graphs.push(Graph::new("a"));
+    t.fix_refs();
+    for name in ["b", "c"] {
+        t.mark_struct();
+        t.commit_now();
+        t.d.graphs[0].name = name.into();
+    }
+    t.mark_struct();
+    for name in ["b", "a"] {
+        // A docked node goes back under its parent each time the canvas is drawn.
+        t.d.graphs[0].nodes[0].x += 40.0;
+        t.step_story(false);
+        assert_eq!(t.d.graphs[0].name, name);
+    }
+    t.d.graphs[0].nodes[0].x += 40.0;
+    t.step_story(true);
+    assert_eq!(t.d.graphs[0].name, "b");
 }
 #[test]
 fn a_taken_name_gets_the_next_number() {

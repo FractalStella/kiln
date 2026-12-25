@@ -6,6 +6,8 @@ use crate::theme::{self, kit, size, text};
 const TYPE_W: f32 = 84.0;
 /// A cell never gets narrower than a short word.
 const LEAST_CELL: f32 = 36.0;
+/// What `identifier` does, said where the name is typed.
+const NAME_RULE: &str = "Only plain letters, digits and _ are kept: a space or another sign turns into _";
 const VARIABLE_USE: &str = "In a text: {gold}. In a condition: gold >= 5";
 const FUNCTION_USE: &str =
     "Call nodes run these in your game. In Godot: dlg.register_function(\"name\", callable). The signal function_called fires too";
@@ -38,7 +40,7 @@ fn name_field(ui: &mut egui::Ui, width: f32, name: &mut String, hint: &'static s
     let ink = if trouble.is_some() { RED } else { TEXT };
     let field = kit::TextEdit::singleline(&mut *name).hint_text(hint).text_color(ink);
     let field = ui.add_sized(vec2(width, size::CONTROL), field);
-    let field = if let Some(why) = trouble { field.on_hover_text(why) } else { field };
+    let field = field.on_hover_text(trouble.map_or_else(|| NAME_RULE.to_string(), |why| format!("{why}. {NAME_RULE}")));
     let changed = field.changed();
     if changed {
         *name = identifier(name);
@@ -99,7 +101,7 @@ impl DialogueTab {
             let names: Vec<String> = self.d.variables.iter().map(|v| v.name.clone()).collect();
             for (i, v) in self.d.variables.iter_mut().enumerate() {
                 let bin = table_row(ui, ("variable", i), "Remove this variable", |ui| {
-                    changed |= name_field(ui, widths[0], &mut v.name, "Name", name_trouble(&names, i));
+                    changed |= name_field(ui, widths[0], &mut v.name, "player_gold", name_trouble(&names, i));
                     cell(ui, widths[1], |ui| {
                         kit::ComboBox::from_id_salt("type").width(widths[1]).selected_text(&v.ty).show_ui(ui, |ui| {
                             for t in ["int", "float", "bool", "string"] {
