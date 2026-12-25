@@ -50,7 +50,8 @@ pub fn build_dir(path: &Path, p: &Preset) -> PathBuf {
         .join(slug(&p.name))
 }
 
-// Forge builds go to <project>/builds/<preset>; Kiln only empties folders carrying this mark.
+// Forge builds go to <project>/builds/<preset>; Kiln only empties folders carrying this mark. It stays out of what is
+// sent to players.
 const BUILD_MARK: &str = ".kiln-build";
 
 pub fn project_build_dir(project: &Path, p: &Preset) -> PathBuf {
@@ -111,6 +112,11 @@ pub fn godot_build(path: &Path, p: &Preset, log: Log) -> anyhow::Result<PathBuf>
     Ok(out)
 }
 
+/// The folder of the last build made with this preset, while it is still there.
+pub fn last_build(pc: &net::ProjCfg, p: &Preset) -> Option<PathBuf> {
+    pc.last_build.get(&slug(&p.name)).map(PathBuf::from).filter(|folder| folder.is_dir())
+}
+
 // Pinned butler, checked before use (docs/dependencies.md). itch publishes no checksum of the zip, so these hashes
 // were taken from the downloads themselves.
 const BUTLER_VERSION: &str = "15.32.0";
@@ -166,7 +172,7 @@ pub fn itch_push(dir: &Path, target: &str, channel: &str, key: &str, version: &s
             .arg("push")
             .arg(dir)
             .arg(format!("{target}:{channel}"))
-            .args(["--userversion", version]),
+            .args(["--userversion", version, "--ignore", BUILD_MARK]),
         log,
     )
 }
@@ -185,6 +191,9 @@ pub fn package_zip(dir: &Path, out: &Path, log: Log) -> anyhow::Result<PathBuf> 
         for e in std::fs::read_dir(d)?.flatten() {
             let p = e.path();
             let rel = p.strip_prefix(base).unwrap_or(&p).to_string_lossy().replace('\\', "/");
+            if rel == BUILD_MARK {
+                continue;
+            }
             if p.is_dir() {
                 walk(&p, base, z, o, log)?;
             } else {
@@ -206,17 +215,23 @@ pub fn package_zip(dir: &Path, out: &Path, log: Log) -> anyhow::Result<PathBuf> 
     Ok(out.to_path_buf())
 }
 
+/// Writes the two files that Steam's uploader reads for a build, beside its folder, and gives the one to run. What goes
+/// in them: https://partner.steamgames.com/doc/sdk/uploading.
 pub fn steam_files(dir: &Path, app: &str, depot: &str, desc: &str) -> anyhow::Result<PathBuf> {
-    if app.trim().is_empty() || depot.trim().is_empty() {
-        return Err(anyhow::anyhow!("Set the Steam app id and depot id first"));
+    let (app, depot) = (app.trim(), depot.trim());
+    // They become file names too.
+    let is_id = |id: &str| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit());
+    if !is_id(app) || !is_id(depot) {
+        return Err(anyhow::anyhow!("Set the Steam app id and depot id first. Both are numbers"));
     }
     let s = dir.parent().unwrap_or(dir).join("steam");
     std::fs::create_dir_all(&s)?;
     let q = |p: &Path| p.to_string_lossy().replace('\\', "/");
+    let desc = desc.replace('"', "'");
     std::fs::write(
         s.join(format!("depot_build_{depot}.vdf")),
         format!(
-            "\"DepotBuildConfig\"\n{{\n\t\"DepotID\" \"{depot}\"\n\t\"ContentRoot\" \"{}\"\n\t\"FileMapping\"\n\t{{\n\t\t\"LocalPath\" \"*\"\n\t\t\"DepotPath\" \".\"\n\t\t\"recursive\" \"1\"\n\t}}\n}}\n",
+            "\"DepotBuild\"\n{{\n\t\"DepotID\" \"{depot}\"\n\t\"ContentRoot\" \"{}\"\n\t\"FileMapping\"\n\t{{\n\t\t\"LocalPath\" \"*\"\n\t\t\"DepotPath\" \".\"\n\t\t\"recursive\" \"1\"\n\t}}\n\t\"FileExclusion\" \"{BUILD_MARK}\"\n}}\n",
             q(dir)
         ),
     )?;
@@ -246,3 +261,6 @@ pub fn steam_push(vdf: &Path, user: &str, log: Log) -> anyhow::Result<()> {
 #[cfg(test)]
 #[path = "../../../../../tests/unit/modules/git/tabs/projects/release/build_place_tests.rs"]
 mod build_place_tests;
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/git/tabs/projects/release/tests.rs"]
+mod tests;

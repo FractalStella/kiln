@@ -74,11 +74,6 @@ fn patch_is_the_difference() {
     let _ = std::fs::remove_dir_all(&d);
 }
 #[test]
-fn steam_files() {
-    let (a, d) = steam_vdf("480", "481", Path::new("/b/out"), "1.2");
-    assert!(a.contains("\"AppID\" \"480\"") && a.contains("depot_build_481.vdf") && d.contains("\"DepotID\" \"481\""));
-}
-#[test]
 fn plugin_commands_name_a_real_kit_and_only_show_with_it() {
     for c in ["battle", "shop", "inventory", "quest", "relation", "advance_time", "set_time", "cutscene"] {
         let k = command_kit(c).unwrap();

@@ -2701,19 +2701,6 @@ pub(super) fn patch_files(base: &Path, full: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-pub(super) fn steam_vdf(app: &str, depot: &str, content: &Path, version: &str) -> (String, String) {
-    let esc = |p: &Path| p.display().to_string().replace('\\', "/");
-    (
-        format!(
-            "\"AppBuild\"\n{{\n\t\"AppID\" \"{app}\"\n\t\"Desc\" \"{version}\"\n\t\"ContentRoot\" \"{}\"\n\t\"BuildOutput\" \"output\"\n\t\"Depots\"\n\t{{\n\t\t\"{depot}\" \"depot_build_{depot}.vdf\"\n\t}}\n}}\n",
-            esc(content)
-        ),
-        format!(
-            "\"DepotBuild\"\n{{\n\t\"DepotID\" \"{depot}\"\n\t\"FileMapping\"\n\t{{\n\t\t\"LocalPath\" \"*\"\n\t\t\"DepotPath\" \".\"\n\t\t\"recursive\" \"1\"\n\t}}\n}}\n"
-        ),
-    )
-}
-
 pub(super) fn base_profile(project: &Path, name: &str) -> anyhow::Result<Value> {
     let mut found = read_array(&project.join("kiln/fire.json"))
         .into_iter()
@@ -2769,16 +2756,14 @@ fn ship(project: &Path, stage: &Path, out: &Path, profile: &Value, log: &(dyn Fn
         artifacts.push(z.display().to_string());
     }
     if let Some(app) = profile["steam_app"].as_str().filter(|a| !a.trim().is_empty()) {
+        // Steam gives a game's first depot the number after its app id.
         let depot = profile["steam_depot"]
             .as_str()
             .filter(|d| !d.trim().is_empty())
             .map(String::from)
             .unwrap_or_else(|| (app.trim().parse::<u64>().unwrap_or(0) + 1).to_string());
-        let (a, d) = steam_vdf(app.trim(), &depot, out, &version);
-        let sd = parent.join("steam");
-        std::fs::create_dir_all(&sd)?;
-        std::fs::write(sd.join(format!("app_build_{}.vdf", app.trim())), a)?;
-        std::fs::write(sd.join(format!("depot_build_{depot}.vdf")), d)?;
+        let script = rel::steam_files(out, app, &depot, &version)?;
+        let sd = script.parent().unwrap_or(&parent);
         log(format!("Steam build files in {} (run steamcmd +run_app_build with them)", sd.display()));
         artifacts.push(sd.display().to_string());
     }
