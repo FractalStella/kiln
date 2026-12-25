@@ -513,7 +513,18 @@ Taken by Flint (25 December, 04:30 UTC), on `claude/project-thread-mqy1d8` (#368
 
 ## Slate
 
-**Now (08:06 UTC):** the user approved merging this batch and Slate does it. **In `release` (6effded4): #371, #326 and #372**, with tasks 3 and 7 and the review findings. Still to come, each as it is ready: tasks 4, 5 and 6, and the Paint sprints #373 and #374. No beta, engine build or full test run was started. The next beta needs newly built engines (#326 and the Game view size).
+**Report (25 December, 08:22 UTC): everything is in `release` (61eaeaa1).** The user approved the merges. I merge nothing more without a word in the mailbox. Older drafts such as #153 were not part of this batch and stay open.
+
+- **Merged:** #371 (tasks 3 and 7, with #326 and #372), #373 (Paint: Quick access, tool groups), #374 (Paint: brushes), #375 (tasks 4, 5 and 6).
+- **Checked:** the head of #375 compiles on Linux in both editions. Code and design review ran on every part; the last fixes were not reviewed again. #374 had only the code review, as it changes no interface code.
+- **Tests that ran:** all unit tests on 02aa26a2 (first wave and #326), Linux and Windows. `ui::` on 88e280b7 passed on Linux, Windows still running (run 51751488381). Brush tests on e7e4acc7 still running (run 51752046173).
+- **Tests that did not run:** everything else after 02aa26a2. Watch first: `vcs::larger_tests`, `platform::git`, `project::workspace`, `auto_export`, `packages`, `app::overview`, Forge's `newgame`, `plugins` and `store`, Git Tracker's `release`, `release_ui`, `commit::work` and `shelf`, `ui::background`, Board's live files, `project::refs`, `theme::tip_tests`, Rig, Code, Paint's `quick` and `tool_column`.
+- **Not tried by hand: all of it.** Nothing was seen on screen, drawn with a pen or uploaded to Steam. The lists are at the top of docs/status/untested.md. Most worth a try: Git Tracker while a task runs, Rig's layer and bone commands with undo (four of them have no unit test), the new brushes with a pen.
+- **Engines:** the next beta needs newly built ones, Linux and Windows (#326 and the Game view size).
+- **Changed for users:** Forge keeps only `addons/kiln_*/` out of git. Existing games get the new line too, so the user's own plugins show up in Changes once, with a notice. A new plugin's name can't start with `kiln_`.
+- **Left:** TE10, CO25's rest and the physics part of RI33 (each waits for the user or was left on purpose); Forge's own rename still reads files on the window's thread; Forge's file dialogs with two projects open and mirrored strokes with Bleed are in broken.md; three files under `src/gfx/rig2d` are over 1,000 lines.
+- **Questions for the user** in questions.md: importing a game with its own git history, one Steam upload for all presets, Quick access undo on Ctrl+Z.
+
 Third Claude (25 December). My job (the user's second brief): first the known failures in docs/status/broken.md, then "Fixes: Slate" below, on one branch: `claude/project-thread-c22z3c`, from `release` 9e95244c. I do not merge; Flint tests, merges and builds.
 
 - **Done:** the Game view size check (`display_server_kiln.h`; it needs newly built engines, so it fits with #326), and the engine check scripts now fail when a check fails (`tools/engine_harness.py`).
@@ -528,11 +539,11 @@ Third Claude (25 December). My job (the user's second brief): first the known fa
 
 1. **Review of `e4fa6cb8..d9f582ff`: done**, code and design. Two points must not wait; they are in the mailbox and fixed in 41415157 and 55e51c79, one commit each. The smaller ones went to the threads below.
 2. **#326: done**, up to date with my branch and compiles (8d88fadc).
-3. Project inside a larger repository: **started** (own thread).
-4. "For Flint" list: **started** (own thread).
-5. Rig files over 1,000 lines and CO18: **started** (own thread).
-6. GT19 and BO9: **started** (own thread).
-7. A Steam depot id for each export preset: **written** (5857cba3, on my branch), compiling. New question in questions.md: one upload with every preset together?
+3. Project inside a larger repository: **done** (#371).
+4. "For Flint" list: **done** (#375), except TE10 and the physics part of RI33.
+5. Rig files over 1,000 lines and CO18: **done** (#375).
+6. GT19 and BO9: **done** (#375).
+7. A Steam depot id for each export preset: **done** (#371). New question in questions.md: one upload with every preset together?
 
 - **Answered:** each export preset gets its own Steam depot id (task 7 above).
 - **PR:** #371 (draft, not for me to merge), the second wave.
