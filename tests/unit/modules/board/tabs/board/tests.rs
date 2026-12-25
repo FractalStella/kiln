@@ -1,3 +1,4 @@
+use super::pictures::picture_size;
 use super::*;
 fn titles(b: &Board, bd: usize, col: usize) -> Vec<String> {
     b.doc.boards[bd].columns[col].cards.iter().map(|c| c.title.clone()).collect()
