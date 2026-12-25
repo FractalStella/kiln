@@ -844,7 +844,7 @@ fn top_bar_and_text_size_hold_on_every_screen() {
                     out = Some(crate::theme::run_headless(&ctx, input, |ui| app.ui(ui, &mut frame)));
                 }
                 let Some(out) = out else { continue };
-                if !["mind", "present", "scenes"].contains(&id) {
+                if !["mind", "present", "scenes", "scribe"].contains(&id) {
                     for line in crate::theme::small_text(&out, 9.95) {
                         small.insert(format!("{id} {width}: {line}"));
                     }

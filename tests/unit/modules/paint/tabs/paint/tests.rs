@@ -44,7 +44,8 @@ fn brush_and_layers_work_through_the_real_tab() {
     let mut again = Paint::new(&gpu, &rs);
     again.load_entries(&saved, &mut cx);
     let mut back = again.load_doc(&cx, id).unwrap();
-    assert_eq!(back.stack.list.len(), 2);
+    // The picture, the ruler layer that holds the symmetry, and the second layer.
+    assert_eq!(back.stack.list.len(), 3);
     back.stack.remove(&mut back.buf);
     assert_eq!(&back.stack.flat(&back.buf)[(20 * 64 + 30) * 4..(20 * 64 + 30) * 4 + 3], &[200, 20, 20]);
     let mut doc = paint.canvases.docs.remove(&id).unwrap();

@@ -1451,7 +1451,12 @@ fn nothing_follows_you_into_another_project() {
         let mut found: std::collections::BTreeMap<String, usize> = entries
             .into_iter()
             .map(|(name, bytes)| {
-                let size = if name.ends_with(".kbrush") { 0 } else { bytes.len() };
+                let size = match name.as_str() {
+                    n if n.ends_with(".kbrush") => 0,
+                    // Its counter of picture numbers goes on from project to project on purpose (`Shared::reset_textures`).
+                    "shared.json" => serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["textures"].to_string().len(),
+                    _ => bytes.len(),
+                };
                 (name, size)
             })
             .collect();

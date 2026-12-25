@@ -117,6 +117,8 @@ fn view<R>(ui: &mut Ui, fill: Vec2b, held: bool, margin: Margin, add: impl FnOnc
         dormant_handle_opacity: 1.0,
         ..scroll
     };
+    let room = ui.available_size() - margin.sum();
+    crate::theme::short_scroll(ui.spacing_mut(), room.min_elem());
     let out = egui::ScrollArea::both()
         .id_salt("kiln_window_view")
         .auto_shrink(!fill)

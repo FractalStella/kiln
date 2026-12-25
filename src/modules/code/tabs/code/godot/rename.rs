@@ -146,7 +146,7 @@ impl Code {
         let but = match left.as_slice() {
             [] => String::new(),
             [file] => format!(", but not in {file}"),
-            files => format!(", but not in {} files (see Output)", files.len()),
+            files => crate::util::text::pl(format!(", but not in {} file(s) (see Output)", files.len())),
         };
         self.say(format!("Renamed {old} to {new}{also}{but}"));
     }

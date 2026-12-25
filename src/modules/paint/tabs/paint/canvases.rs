@@ -373,5 +373,7 @@ impl Paint {
         }
         doc.buf.guard = None;
         doc.buf.lock_alpha = false;
+        // A selection or guide changed in this frame came before the step: filed after it, one undo would only take that back.
+        self.flush_aids(doc);
     }
 }
