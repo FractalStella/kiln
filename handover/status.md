@@ -8,9 +8,9 @@ Flint has stopped (out of tokens). **Clay** joins, tests and merges everything a
 - **The second wave is in `release`** (6effded4, merged by Slate with the user's yes): #371 with #326 and #372. Linux and Windows unit tests pass on 02aa26a2 (45 files changed after it); its engine tests still run: https://github.com/FractalStella/kiln/actions/runs/51744405283.
 - **Everything is in `release`** (61eaeaa1, #373 to #375 too). Its full tests (run 51754881942): the engine tests pass, Linux and Windows had the same 2 failures.
 - **The window group** (`tools/test.sh window`, `engine_tests.yml` with group `window`) is never part of `tests.yml`; Clay ran it and 9 checks failed, at least 5 of them since 22 December.
-- **Now: #377** (branch `claude/project-thread-6jz9i1`) fixes those failures and carries Slate's #376. 7 of 9 are confirmed fixed; Brushes' panel width and the random-input check (`monkey`, fails first, passes on retry) are being tested on `claude/project-thread-mqy1d8` (stored engine; its head carries debug prints, never merge it).
-- **Next:** full tests and window group on #377, merge, the beta (`beta.yml`, `engine=always`, needs notes), then 9.3 (delete the screenshots) and this branch.
-- **The user decided (25 December):** a pull stops when it would replace a file that git ignores (done, also for merge, switch and rebase); a project inside a larger repository uses that repository (done in Git Tracker, ba114428; the rest is task 3 below); Rig keeps "Open in a new tab"; code helpers keep starting by themselves. Notes keeps the + beside the note list (NO10, done in 23191c97). A liquid's settings stay in the detailed section (RI26, done in 46c8c8e1).
+- **#377 is merged** (`release` fc3fa12d, 11:30): all failures fixed; Linux, Windows, engine and window tests pass (the random-input check on its second try, see broken.md).
+- **The beta builds** since 11:31: https://github.com/FractalStella/kiln/actions/runs/51778114693. Merge nothing into `release` until it is out.
+- **Next:** 9.3 (delete the screenshots), then this branch goes.
 
 ### Tasks for Slate (the user's wish: more work to Slate)
 
