@@ -36,7 +36,7 @@ Brush settings open from the tool bar's brush button (`drops.rs`, owner 2026-12-
 
 Selection undo: every change of the selection (lasso, marquee, wand, polygon, Select all, Deselect, moving the outline) is one `Step::Aid` in the layer stack's undo order, recorded explicitly (see "Guide undo" above); pixels carried with a selection or kept from a transform make one `Moved` step that holds both. The selection bar stands under the selection, else above it, else inside its lower edge. The selection bar and adjustment card are constrained to the canvas rect so they stay inside at narrow widths.
 
-Undo keys (QA-0147): holding Ctrl+Z or Ctrl+Y repeats undo or redo (the OS key repeat, input.rs); other keys ignore repeats. Other modules keep their own Ctrl+Z handling.
+Undo keys (QA-0147): holding Ctrl+Z or Ctrl+Y repeats undo or redo (the OS key repeat, input.rs); other keys ignore repeats. Other modules keep their own Ctrl+Z handling. Undo and redo both wait for a drag that is not a step yet (`Paint::mid_drag`). Whatever changes the layers from a menu or a panel calls `Paint::settle` first: it cancels an open filter, keeps an open transform and ends a stroke, so no preview stays in a layer without a step.
 
 Toolbar and Layer colour (QA-0148, 0150, 0141): the Animate button is gone from the top bar (the Animate panel UI was deleted 2026-12-13; the QuickAnim data stays). The Layer colour toggle is in the Layers dock (the active layer's row tools), beside the colour button. The active layer's name field has a finite width so the Layers dock row is not wider than the dock.
 ## Alpha lock, eraser cursor, pen priority (QA-0138, 0144, 0153)

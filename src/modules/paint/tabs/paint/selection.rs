@@ -106,14 +106,17 @@ impl Paint {
         self.set_color(button, c);
     }
 
-    pub(super) fn undo(&mut self, doc: &mut Doc) {
-        // Mid-stroke the stroke is not a step yet: undoing under it would tear the history. Same for a guide or ruler drag.
-        if self.drag.is_some()
+    /// A drag that is not a step yet (a stroke, a layer effect, a guide, a ruler, the mirror): undo and redo wait for it,
+    /// or they would tear the history under it.
+    fn mid_drag(&self) -> bool {
+        self.drag.is_some()
             || self.layer_list.fx_drag.is_some()
             || self.rules.guide_drag.is_some()
             || self.rules.assist_drag.is_some()
             || self.rules.sym_drag.is_some()
-        {
+    }
+    pub(super) fn undo(&mut self, doc: &mut Doc) {
+        if self.mid_drag() {
             return;
         }
         if self.live.is_some() {
@@ -131,7 +134,7 @@ impl Paint {
         }
     }
     pub(super) fn redo(&mut self, doc: &mut Doc) {
-        if self.drag.is_some() || self.rules.guide_drag.is_some() || self.rules.assist_drag.is_some() || self.rules.sym_drag.is_some() {
+        if self.mid_drag() {
             return;
         }
         if self.pick.xform.is_some() {
@@ -306,8 +309,8 @@ impl Paint {
             self.status = "Clipboard empty".into();
             return;
         };
-        // A box still open belongs to the layer under it, so it is applied before the new layer comes.
-        self.xform_commit(doc);
+        // What is still open belongs to the layer under it, so it is finished before the new layer comes.
+        self.settle(doc);
         doc.stack.add(&mut doc.buf, None, Some("Pasted".into()));
         self.place_import(doc, img);
     }

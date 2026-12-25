@@ -613,7 +613,7 @@ impl Paint {
         ui.add_space(size::GAP_S);
         let before = d.stack.list.len();
         self.layer_list.layer_marks.retain(|uid| d.stack.list.iter().any(|l| l.uid == *uid));
-        if mask_view.is_some() || menu.is_some() || switch.is_some() || act.is_some() || moved.is_some() {
+        if mask_view.is_some() || switch.is_some() || act.is_some() || moved.is_some() {
             // A transform or adjustment still open becomes its own undo step (or goes) before the layers change under it.
             self.settle(d);
         }
@@ -813,6 +813,8 @@ impl Paint {
 
     /// Does what the layer menu of row `k` asked; `marks` are the picked layers, top first.
     fn layer_menu(&mut self, ctx: &egui::Context, d: &mut Doc, what: Menu, k: usize, marks: &[u32]) {
+        // As for the panel's own buttons: nothing stays open on the canvas while its layers change.
+        self.settle(d);
         let uid = d.stack.list[k].uid;
         let picked = targets(marks, uid);
         let mut clear = true;
