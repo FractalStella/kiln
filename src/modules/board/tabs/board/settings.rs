@@ -39,10 +39,11 @@ impl Board {
                 ui.label("Key");
                 ui.horizontal(|ui| {
                     let mut kk = bd.key.clone();
-                    ui.add(crate::theme::kit::TextEdit::singleline(&mut kk).desired_width(70.0));
-                    bd.key = kk.chars().filter(|c| c.is_ascii_alphanumeric()).take(cards::KEY_MOST).collect::<String>().to_uppercase();
-                    if bd.key.is_empty() {
-                        bd.key = "K".into();
+                    if ui.add(crate::theme::kit::TextEdit::singleline(&mut kk).desired_width(70.0)).changed() {
+                        bd.key = kk.chars().filter(|c| c.is_ascii_alphanumeric()).take(cards::KEY_MOST).collect::<String>().to_uppercase();
+                        if bd.key.is_empty() {
+                            bd.key = "K".into();
+                        }
                     }
                     ui.label(egui::RichText::new(format!("cards read {}-1, {}-2 …", bd.key, bd.key)).small().color(theme::TEXT_MUTED));
                 });
@@ -109,7 +110,7 @@ impl Board {
                         });
                     ui.add(
                         crate::theme::kit::DragValue::new(&mut col.wip)
-                            .range(0..=99)
+                            .range(0..=MOST_WIP)
                             .custom_formatter(|v, _| if v == 0.0 { NO_LIMIT.into() } else { crate::util::text::pl(format!("{v} card(s)")) })
                             .custom_parser(limit),
                     )
@@ -144,14 +145,11 @@ impl Board {
             ui.label(
                 egui::RichText::new("Types").font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold())).color(theme::TEXT_MUTED),
             );
-            if bd.kinds.len() < KINDS.len() {
-                bd.kinds.resize(KINDS.len(), String::new());
-            }
             for k in 0..KINDS.len() {
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(15.0, 15.0), egui::Sense::hover());
                     paint_kind(ui.painter(), r, k as u8);
-                    ui.add(crate::theme::kit::TextEdit::singleline(&mut bd.kinds[k]).hint_text(KINDS[k].0).desired_width(200.0));
+                    own_name(ui, &mut bd.kinds, k, KINDS[k].0);
                 });
             }
             ui.separator();
@@ -160,14 +158,11 @@ impl Board {
                     .font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold()))
                     .color(theme::TEXT_MUTED),
             );
-            if bd.prios.len() < PRIORITY.len() {
-                bd.prios.resize(PRIORITY.len(), String::new());
-            }
             for p in (0..PRIORITY.len()).rev() {
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(14.0, 14.0), egui::Sense::hover());
                     paint_prio(ui.painter(), r, p as u8);
-                    ui.add(crate::theme::kit::TextEdit::singleline(&mut bd.prios[p]).hint_text(PRIORITY[p]).desired_width(200.0));
+                    own_name(ui, &mut bd.prios, p, PRIORITY[p]);
                 });
             }
         });
@@ -181,6 +176,19 @@ impl Board {
         }
     }
 }
+
+/// The field of a board's own name for type or priority `k`, `usual` while it has none. The list grows only when one is
+/// typed: drawing must not change the board, or it is unsaved and undo finds a new step each time.
+fn own_name(ui: &mut egui::Ui, names: &mut Vec<String>, k: usize, usual: &str) {
+    let mut name = names.get(k).cloned().unwrap_or_default();
+    if ui.add(crate::theme::kit::TextEdit::singleline(&mut name).hint_text(usual).desired_width(200.0)).changed() {
+        if names.len() <= k {
+            names.resize(k + 1, String::new());
+        }
+        names[k] = name;
+    }
+}
+
 /// Wide enough for a column's name, state, limit, colour and buttons on one line.
 pub(super) const SETTINGS_W: f32 = 490.0;
 

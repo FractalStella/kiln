@@ -170,6 +170,62 @@ fn settings_stay_on_screen_and_close_with_esc() {
     assert_eq!(b.settings, None);
 }
 #[test]
+fn opening_the_settings_does_not_change_the_board() {
+    let mut b = Board::fresh();
+    let bd = &mut b.doc.boards[0];
+    (bd.kinds, bd.prios, bd.key) = (vec![], vec![], "own-key".into());
+    let before = b.doc.clone();
+    b.settings = Some(0);
+    let ctx = egui::Context::default();
+    for _ in 0..3 {
+        let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+            crate::theme::apply(ui.ctx());
+            b.settings_window(ui.ctx());
+        });
+    }
+    assert!(b.settings == Some(0) && b.doc == before);
+}
+#[test]
+fn a_card_added_by_a_click_elsewhere_is_not_picked() {
+    let mut b = Board::fresh();
+    let ctx = egui::Context::default();
+    let add = |pick| Act::New { b: 0, col: 0, title: "new".into(), parent: 0, lane: None, pick };
+    let clicked = b.new_card(0, 0, "clicked", 0, None);
+    b.apply(vec![Act::Pick(0, clicked, Default::default(), vec![clicked])], &ctx);
+    b.apply(vec![add(false)], &ctx);
+    assert_eq!(b.picked, [clicked]);
+    b.apply(vec![add(true)], &ctx);
+    assert!(b.picked.len() == 1 && b.picked[0] > clicked, "Enter picks the new card");
+}
+#[test]
+fn a_draft_stays_with_its_card_through_undo() {
+    let mut b = Board::fresh();
+    b.commit_now();
+    let id = b.new_card(0, 0, "first", 0, None);
+    b.drafts.insert((0, id), Default::default());
+    b.step_board(false);
+    assert_eq!(b.new_card(0, 0, "second", 0, None), id, "the number is given out again");
+    assert!(!b.drafts.contains_key(&(0, id)), "without what was written on the first card");
+    b.commit_now();
+    // A deleted card comes back with its draft.
+    b.drafts.insert((0, id), Default::default());
+    b.picked = vec![id];
+    b.run("delete");
+    b.step_board(false);
+    assert!(b.drafts.contains_key(&(0, id)));
+    // Boards move when one before them goes and comes back.
+    b.run("board");
+    b.commit_now();
+    b.drafts.clear();
+    b.drafts.insert((1, 1), Default::default());
+    b.delete_board(0);
+    assert!(b.drafts.contains_key(&(0, 1)));
+    b.step_board(false);
+    assert!(b.drafts.contains_key(&(1, 1)));
+    b.step_board(true);
+    assert!(b.drafts.contains_key(&(0, 1)));
+}
+#[test]
 fn closing_a_tab_keeps_the_board_and_a_valid_one_open() {
     let mut b = Board::fresh();
     b.run("board");

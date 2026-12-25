@@ -131,6 +131,8 @@ enum Act {
         title: String,
         parent: u32,
         lane: Option<String>,
+        /// Not when a click elsewhere added it: that click picks what it is on.
+        pick: bool,
     },
     Each(Edit),
     /// The picked cards to a column of their own board.
@@ -457,10 +459,12 @@ impl Board {
                     let (b, ids) = if ids.is_empty() { (self.pb, self.picked_ids()) } else { (b, ids) };
                     self.move_cards(b, &ids, to, col, before, lane.as_deref());
                 }
-                Act::New { b, col, title, parent, lane } => {
+                Act::New { b, col, title, parent, lane, pick } => {
                     let id = self.new_card(b, col, &title, parent, lane.as_deref());
                     if parent == 0 {
                         self.fit_filter(b, id);
+                    }
+                    if pick {
                         self.pb = b;
                         self.picked = vec![id];
                     }

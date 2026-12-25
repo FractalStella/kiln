@@ -93,10 +93,10 @@ impl Board {
                 {
                     self.live.choose(&link);
                 }
-                if theme::btn(ui, "Forget it").on_hover_text("Keep the board as it is here. The file is not touched").clicked() {
+                if theme::btn(ui, "Unlink the live file").on_hover_text("Keep the board as it is here. The file is not touched").clicked() {
                     self.stop_live(k);
                 }
-                let words = format!("This board is linked to the live file {}, which was not chosen on this computer", file_name(&link));
+                let words = format!("This computer has not used the live file {} yet", file_name(&link));
                 ui.add(egui::Label::new(words).truncate()).on_hover_text(&link);
             });
         });

@@ -344,6 +344,9 @@ pub(super) fn move_dates(c: &mut Card, by: Option<i64>, day: &str) {
         c.due = day.to_string();
     }
 }
+/// The highest limit of a column, and the highest estimate of a card.
+pub(super) const MOST_WIP: u32 = 99;
+pub(super) const MOST_POINTS: u32 = 999;
 /// Puts right what another program, or a file edited by hand, can get wrong.
 pub(super) fn repair(doc: &mut Doc) {
     if doc.boards.is_empty() {
@@ -356,8 +359,11 @@ pub(super) fn repair(doc: &mut Doc) {
         let mut seen = HashSet::new();
         let mut next = bd.cards().map(|c| c.id).max().unwrap_or(0).max(bd.next_id);
         for col in &mut bd.columns {
+            // The number fields do the same when they are drawn, and drawing must not change the board.
+            col.wip = col.wip.min(MOST_WIP);
             col.state = col.state.min(STATES.len() as u8 - 1);
             for c in &mut col.cards {
+                c.points = c.points.min(MOST_POINTS);
                 c.priority = c.priority.min(PRIORITY.len() as u8 - 1);
                 c.kind = c.kind.min(KINDS.len() as u8 - 1);
                 if c.id == 0 || !seen.insert(c.id) {

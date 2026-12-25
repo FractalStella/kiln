@@ -411,7 +411,7 @@ fn new_card_field(ui: &mut egui::Ui, adding: &mut Option<(usize, usize, Option<S
     if enter || left && !esc {
         let title = std::mem::take(text).trim().to_string();
         if !title.is_empty() {
-            acts.push(Act::New { b: *b, col: *col, title, parent: 0, lane: lane.clone() });
+            acts.push(Act::New { b: *b, col: *col, title, parent: 0, lane: lane.clone(), pick: enter });
         }
     }
     if esc || left {

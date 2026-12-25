@@ -62,6 +62,27 @@ impl Board {
         let size = serde_json::to_vec(&self.doc).map_or(0, |b| b.len()) / 2;
         self.past.steps.record(Snapshot { name: String::new(), before, after, size });
     }
+    /// Boards that a step put in or took out moved the ones after them.
+    fn follow_boards(&mut self, old: &Doc) {
+        let (was, is) = (old.boards.len(), self.doc.boards.len());
+        let same = |(a, b): &(&Bd, &Bd)| a.key == b.key && a.name == b.name;
+        let at = old.boards.iter().zip(&self.doc.boards).take_while(same).count();
+        let gone = at..at + was.saturating_sub(is);
+        self.move_boards(|b| match b {
+            b if b < at => Some(b),
+            b if gone.contains(&b) => None,
+            b => Some(b + is - was),
+        });
+    }
+    /// A card whose making was undone gives its number to the next new one, which must not get what was kept for it.
+    fn drop_undone(&mut self, old: &Doc) {
+        let had = |(b, id): CardAt| old.boards.get(b).is_some_and(|bd| card(bd, id).is_some());
+        let boards = &self.doc.boards;
+        let undone = |at: CardAt| had(at) && boards.get(at.0).is_none_or(|bd| card(bd, at.1).is_none());
+        self.drafts.retain(|at, _| !undone(*at));
+        self.asked.pictures = self.asked.pictures.filter(|at| !undone(*at));
+        self.asked.file = self.asked.file.filter(|at| !undone(*at));
+    }
     /// One step back or forward. What was changed last is a step of its own first.
     pub(super) fn step_board(&mut self, redo: bool) {
         self.commit_now();
@@ -69,8 +90,13 @@ impl Board {
         let steps = &mut self.past.steps;
         let moved = if redo { steps.redo(&mut doc) } else { steps.undo(&mut doc) };
         if moved {
-            self.doc = (*doc).clone();
+            let old = std::mem::replace(&mut self.doc, (*doc).clone());
             self.past.kept = doc;
+            if old.boards.len() != self.doc.boards.len() {
+                self.follow_boards(&old);
+            } else if !redo {
+                self.drop_undone(&old);
+            }
             self.note_changes();
             self.past.loose = false;
             self.settle();

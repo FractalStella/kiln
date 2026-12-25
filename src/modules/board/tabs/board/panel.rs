@@ -356,7 +356,7 @@ impl Board {
                 let c = card_at(&mut self.doc, at);
                 prop_row(ui, name, "Points or hours: whatever your team counts in", |ui| {
                     let unit = if c.points == 1 { " point" } else { " points" };
-                    ui.add(kit::DragValue::new(&mut c.points).range(0..=999).suffix(unit));
+                    ui.add(kit::DragValue::new(&mut c.points).range(0..=MOST_POINTS).suffix(unit));
                 });
             }
             Prop::Labels => self.labels(ui, at, name),
@@ -495,7 +495,7 @@ impl Board {
                 }
             }
             if let Some(title) = one_more(ui, "board_new_sub", "Add a sub-task, then Enter", new) {
-                acts.push(Act::New { b: at.b, col: at.col, title, parent: at.id, lane: None });
+                acts.push(Act::New { b: at.b, col: at.col, title, parent: at.id, lane: None, pick: false });
             }
         });
     }

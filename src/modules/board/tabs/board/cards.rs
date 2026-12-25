@@ -262,24 +262,32 @@ impl Board {
             return;
         }
         self.doc.boards.remove(k);
-        let fix = |x: usize| if x > k { x - 1 } else { x };
-        self.open = self.open.iter().filter(|x| **x != k).map(|x| fix(*x)).collect();
+        self.move_boards(|b| (b != k).then_some(if b > k { b - 1 } else { b }));
+    }
+    /// The boards have other places now: `to` gives the new one, None for a board that is gone. Everything that is kept for a
+    /// board or a card by its place goes along.
+    pub(super) fn move_boards(&mut self, to: impl Fn(usize) -> Option<usize>) {
+        let card = |(b, id): CardAt| Some((to(b)?, id));
+        self.open = self.open.iter().filter_map(|b| to(*b)).collect();
         if self.open.is_empty() {
             self.open.push(0);
         }
-        self.active = if self.active == k { self.open[0] } else { fix(self.active) };
-        self.split = self.split.filter(|s| *s != k).map(fix);
-        if self.pb == k {
-            self.picked.clear();
+        self.active = to(self.active).unwrap_or(self.open[0]);
+        self.split = self.split.and_then(&to);
+        match to(self.pb) {
+            Some(b) => self.pb = b,
+            None => {
+                self.pb = 0;
+                self.picked.clear();
+            }
         }
-        self.pb = fix(self.pb);
-        // What is kept for a card or a board goes by the board's place, which has changed.
-        let card = |(b, id): (usize, u32)| (b != k).then(|| (fix(b), id));
+        self.settings = self.settings.and_then(&to);
+        self.live.target = self.live.target.and_then(&to);
+        self.quick_add = self.quick_add.take().and_then(|(b, col, lane, title)| Some((to(b)?, col, lane, title)));
         self.drafts = std::mem::take(&mut self.drafts).into_iter().filter_map(|(at, d)| Some((card(at)?, d))).collect();
         self.asked.pictures = self.asked.pictures.and_then(card);
         self.asked.file = self.asked.file.and_then(card);
-        self.quick_add = None;
-        self.roadmap.clear();
+        self.roadmap = std::mem::take(&mut self.roadmap).into_iter().filter_map(|((pane, b), r)| Some(((pane, to(b)?), r))).collect();
     }
     /// The cards other modules sent here (`mailbox`).
     pub(super) fn take_mail(&mut self) {
