@@ -2767,7 +2767,7 @@ fn ship(project: &Path, stage: &Path, out: &Path, profile: &Value, log: &(dyn Fn
         artifacts.push(z.display().to_string());
     }
     if let Some((app, depot)) = steam_of(profile)? {
-        let script = rel::steam_files(out, &app, &depot, &version)?;
+        let script = rel::steam_files(&app, &[(out.to_path_buf(), depot)], &version)?;
         let sd = script.parent().unwrap_or(&parent);
         log(format!("Steam build files in {} (run steamcmd +run_app_build with them)", sd.display()));
         artifacts.push(sd.display().to_string());

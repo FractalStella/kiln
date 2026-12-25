@@ -53,6 +53,8 @@ fn field(ui: &mut egui::Ui, label: &str, text: &mut String, example: &str, width
     ui.add(theme::kit::TextEdit::singleline(text).hint_text(example).desired_width(width))
 }
 
+const NOTHING_BUILT: &str = "Nothing to send yet. Start with step 1.";
+
 impl Projects {
     pub(super) fn release_panel(&mut self, ui: &mut egui::Ui, p: &Project) {
         // Forge writes the presets too.
@@ -126,9 +128,7 @@ impl Projects {
                 match place {
                     Place::Itch => self.itch_card(ui, pc),
                     Place::Steam => self.steam_card(ui, pc),
-                    Place::Zip => {
-                        self.each_build(ui, pc, &[("Make a zip", "Package the last build as a .zip", Act::Zip)], |_, _, _, _| None)
-                    }
+                    Place::Zip => self.each_build(ui, pc, None, &[("Make a zip", "Package the last build as a .zip", Act::Zip)]),
                 }
                 if !place.filled(pc) && theme::quiet_button(ui, "Remove", "Take this place off the page").clicked() {
                     pc.places.retain(|p| p != place.id());
@@ -151,24 +151,17 @@ impl Projects {
         });
     }
 
-    /// A row for each export preset with these buttons (name, tip, what it does), off until that one was built. `own` draws
-    /// what the place asks for each preset, and says what is still missing.
-    fn each_build(
-        &mut self,
-        ui: &mut egui::Ui,
-        pc: &mut net::ProjCfg,
-        buttons: &[(&str, &str, fn(usize) -> Act)],
-        own: impl Fn(&mut egui::Ui, &mut net::ProjCfg, usize, &core::Preset) -> Option<&'static str>,
-    ) {
+    /// A row for each export preset with these buttons (name, tip, what it does), off until that one was built and nothing
+    /// is `missing` on the card.
+    fn each_build(&mut self, ui: &mut egui::Ui, pc: &net::ProjCfg, missing: Option<&str>, buttons: &[(&str, &str, fn(usize) -> Act)]) {
         if self.presets.is_empty() {
-            ui.label(egui::RichText::new("Nothing to send yet. Start with step 1.").color(theme::TEXT_MUTED));
+            ui.label(egui::RichText::new(NOTHING_BUILT).color(theme::TEXT_MUTED));
         }
         let busy = self.commit.busy();
         for (i, preset) in self.presets.iter().enumerate() {
             let built = release::last_build(pc, preset).is_some();
             ui.horizontal_wrapped(|ui| {
                 ui.label(egui::RichText::new(&preset.name).color(theme::TEXT));
-                let missing = own(ui, pc, i, preset);
                 let why = match missing {
                     _ if busy => Some(commit::BUSY),
                     _ if !built => Some("Build it first"),
@@ -193,7 +186,7 @@ impl Projects {
             }
         });
         let missing = (!pc.itch.contains('/')).then_some("Fill in your page first, like your-name/your-game");
-        self.each_build(ui, pc, &[("Push to itch.io", "Upload the last build", Act::Itch)], |_, _, _, _| missing);
+        self.each_build(ui, pc, missing, &[("Push to itch.io", "Upload the last build", Act::Itch)]);
         let note = "The first upload also downloads butler, itch.io's own upload program";
         ui.label(egui::RichText::new(note).color(theme::TEXT_MUTED).size(theme::text::SMALL));
     }
@@ -203,8 +196,6 @@ impl Projects {
             field(ui, "App id", &mut pc.steam_app, "1234560", 90.0);
             field(ui, "Account", &mut self.steam_user, "your build account", 140.0);
         });
-        let files = "Make the files Steam reads for the last build (.vdf), without uploading";
-        let upload = "Replaces what is in this depot. Needs Valve's steamcmd, installed or from ☰ > Project setup";
         if let [only] = self.presets.as_slice()
             && !pc.steam_depot.is_empty()
         {
@@ -214,15 +205,41 @@ impl Projects {
         }
         // Steam numbers the depots of a game after its app id.
         let app: u64 = pc.steam_app.trim().parse().unwrap_or(1234560);
-        let buttons: [(&str, &str, fn(usize) -> Act); 2] =
-            [("Write build files", files, Act::SteamPrep), ("Upload to Steam", upload, Act::SteamUp)];
-        self.each_build(ui, pc, &buttons, |ui, pc, i, preset| {
-            let mut depot = release::steam_depot(pc, preset).to_string();
-            if field(ui, "Depot id", &mut depot, &app.saturating_add(i as u64 + 1).to_string(), 90.0).changed() {
-                pc.steam_depots.insert(release::slug(&preset.name), depot.clone());
-                pc.steam_depot.clear();
-            }
-            release::steam_ids(&pc.steam_app, &depot).is_err().then_some("Fill in the app id and the depot id first. Both are numbers")
+        for (i, preset) in self.presets.iter().enumerate() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(egui::RichText::new(&preset.name).color(theme::TEXT));
+                let mut depot = release::steam_depot(pc, preset).to_string();
+                if field(ui, "Depot id", &mut depot, &app.saturating_add(i as u64 + 1).to_string(), 90.0).changed() {
+                    pc.steam_depots.insert(release::slug(&preset.name), depot.clone());
+                    pc.steam_depot.clear();
+                }
+                let state = match (depot.trim().is_empty(), release::last_build(pc, preset).is_some()) {
+                    (true, _) => "Not sent",
+                    (_, false) => "Not built yet",
+                    _ => return,
+                };
+                ui.label(egui::RichText::new(state).color(theme::TEXT_MUTED).size(theme::text::SMALL));
+            });
+        }
+        if self.presets.is_empty() {
+            ui.label(egui::RichText::new(NOTHING_BUILT).color(theme::TEXT_MUTED));
+            return;
+        }
+        let why = match release::steam_builds(pc, &self.presets) {
+            _ if self.job.is_some() => Some("Another task is still running".to_string()),
+            Err(missing) => Some(missing.to_string()),
+            Ok(_) => None,
+        };
+        let files = "Make the files Steam reads for the last builds (.vdf), without uploading";
+        let upload = "Sends every preset that has a depot id, as one build. Needs Valve's steamcmd, installed or from ☰ > Project setup";
+        theme::enabled_group(ui, why.is_none(), why.as_deref().unwrap_or_default(), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for (label, tip, act) in [("Write build files", files, Act::SteamPrep), ("Upload to Steam", upload, Act::SteamUp)] {
+                    if theme::quiet_button(ui, label, tip).clicked() {
+                        self.acts.push(act);
+                    }
+                }
+            });
         });
     }
 

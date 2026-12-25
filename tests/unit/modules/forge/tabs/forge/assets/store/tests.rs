@@ -32,7 +32,14 @@ fn a_steam_upload_takes_the_newest_build_of_its_own_profile() {
         let name = p["name"].as_str().unwrap();
         let out = d.join("builds").join(name);
         std::fs::create_dir_all(&out).unwrap();
-        made.push(crate::modules::git::tabs::projects::release::steam_files(&out, "480", p["steam_depot"].as_str().unwrap(), "1").unwrap());
+        made.push(
+            crate::modules::git::tabs::projects::release::steam_files(
+                "480",
+                &[(out.clone(), p["steam_depot"].as_str().unwrap().to_string())],
+                "1",
+            )
+            .unwrap(),
+        );
         super::super::hub::record_build(&d, json!({"profile": name, "out": out.display().to_string()})).unwrap();
     }
     assert_eq!([steam_script(&d, &windows).unwrap(), steam_script(&d, &linux).unwrap()], [made[0].clone(), made[1].clone()]);

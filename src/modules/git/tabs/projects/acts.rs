@@ -32,8 +32,8 @@ pub(super) enum Act {
     Build(usize),
     Itch(usize),
     Zip(usize),
-    SteamPrep(usize),
-    SteamUp(usize),
+    SteamPrep,
+    SteamUp,
     Copy(String),
     Url(String),
 }
@@ -149,14 +149,18 @@ impl Projects {
                         release::package_zip(&dir, &out, log).map(|o| format!("Wrote {}", o.display()))
                     });
                 }
-                Act::SteamPrep(i) | Act::SteamUp(i) => {
+                Act::SteamPrep | Act::SteamUp => {
                     let c = self.pcfg(&path);
-                    let pr = &self.presets[i];
-                    let Some(dir) = release::last_build(&c, pr) else { continue };
+                    let builds = match release::steam_builds(&c, &self.presets) {
+                        Ok(builds) => builds,
+                        Err(e) => {
+                            notify(Level::Error, format!("{e:#}"));
+                            continue;
+                        }
+                    };
                     let (user, pa) = (self.steam_user.clone(), path.clone());
-                    let depot = release::steam_depot(&c, pr).to_string();
-                    let files = move || release::steam_files(&dir, &c.steam_app, &depot, &net::version(&pa));
-                    if matches!(a, Act::SteamUp(_)) {
+                    let files = move || release::steam_files(&c.steam_app, &builds, &net::version(&pa));
+                    if matches!(a, Act::SteamUp) {
                         self.spawn("Uploading to Steam…", After::None, move |log| {
                             release::steam_push(&files()?, &user, log).map(|_| "Uploaded to Steam".into())
                         });
