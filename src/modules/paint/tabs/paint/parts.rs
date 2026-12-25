@@ -67,6 +67,8 @@ pub(super) struct Rules {
     pub(super) sym: symmetry::Symmetry,
     /// What `sym` was when read, and on which canvas.
     pub(super) sym_was: Option<(u32, symmetry::Symmetry)>,
+    /// Whether the line can be moved this frame (`Stack::held_rulers`), for the drop-down and the bar's tooltip.
+    pub(super) sym_held: bool,
     pub(super) bar_rulers: bool,
     pub(super) bar_add_ruler: bool,
 }
