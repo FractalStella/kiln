@@ -610,6 +610,7 @@ impl Projects {
             if !self.list.iter().any(|p| p.path == folder) {
                 // How it stands with git comes with the history.
                 self.list.insert(0, core::found(&folder));
+                self.shown = None;
             }
             self.sel = Some(folder);
             self.sel_cloud = None;

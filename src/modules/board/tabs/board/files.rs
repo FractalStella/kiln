@@ -112,6 +112,9 @@ impl Board {
         self.coming.push_back(Some(background::start(move || Opened { read: read_file(&path, &here), path, live })));
     }
     fn opened(&mut self, Opened { path, live, read }: Opened) {
+        if live && self.show_live(&path) {
+            return;
+        }
         let (written, came) = match read {
             Ok(read) => read,
             Err(e) => return notify(Level::Error, format!("Couldn't open {}: {e}", path.display())),

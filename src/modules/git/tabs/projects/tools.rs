@@ -243,7 +243,7 @@ impl GitTools {
                 Page::History => self.history_page(ui, off),
                 Page::ByHash => self.hash_page(ui, off, form),
                 Page::GitHub => self.github_page(ui, branch, slug, cfg),
-                Page::Setup => self.setup_page(ui, path, cfg),
+                Page::Setup => self.setup_page(ui, form.busy().then_some(BUSY), path, cfg),
             }
             self.say(ui, buttons);
         });
@@ -408,14 +408,17 @@ impl GitTools {
         });
     }
 
-    fn setup_page(&mut self, ui: &mut egui::Ui, path: &Path, cfg: &mut net::Cfg) {
+    fn setup_page(&mut self, ui: &mut egui::Ui, off: Option<&str>, path: &Path, cfg: &mut net::Cfg) {
+        let when_free = |ui: &mut egui::Ui, name: &str| {
+            theme::enabled_group(ui, off.is_none(), off.unwrap_or_default(), |ui| theme::btn(ui, name)).inner.clicked()
+        };
         let modules = self.facts.submodules.clone();
         if !modules.is_empty() {
             for (name, present) in &modules {
                 let state = if *present { "fetched" } else { "not fetched yet" };
                 ui.label(RichText::new(format!("Submodule {name}: {state}")).size(crate::theme::text::BODY));
             }
-            if crate::theme::btn(ui, "Fetch submodules").clicked() {
+            if when_free(ui, "Fetch submodules") {
                 let p = path.to_path_buf();
                 self.bg(ui.ctx(), move || history::update_submodules(&p));
             }
@@ -427,7 +430,7 @@ impl GitTools {
                     crate::theme::kit::selectable_value(ui, &mut self.ignore_pick, i, g.0);
                 }
             });
-            if crate::theme::btn(ui, "Add .gitignore lines").clicked() {
+            if when_free(ui, "Add .gitignore lines") {
                 let r = vcs::add_ignore_and_license(path, Some(vcs::GITIGNORES[self.ignore_pick].0), None, "")
                     .map(|_| "Updated .gitignore".into());
                 self.run(r);
@@ -440,8 +443,8 @@ impl GitTools {
                 }
             });
             ui.add(crate::theme::kit::TextEdit::singleline(&mut self.owner).hint_text("Your name").desired_width(140.0));
-            let named = !self.owner.trim().is_empty();
-            if theme::enabled_group(ui, named, "Type your name first", |ui| theme::btn(ui, "Write LICENSE")).inner.clicked() {
+            let off = off.or(self.owner.trim().is_empty().then_some("Type your name first"));
+            if theme::enabled_group(ui, off.is_none(), off.unwrap_or_default(), |ui| theme::btn(ui, "Write LICENSE")).inner.clicked() {
                 if path.join("LICENSE").exists() {
                     self.replace_license = true;
                 } else {

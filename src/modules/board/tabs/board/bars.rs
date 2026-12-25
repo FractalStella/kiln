@@ -256,7 +256,7 @@ impl Board {
     }
 
     /// Goes to board `k`, opening its tab when it was closed.
-    fn show_board(&mut self, k: usize) {
+    pub(super) fn show_board(&mut self, k: usize) {
         if !self.open.contains(&k) {
             self.open.push(k);
         }

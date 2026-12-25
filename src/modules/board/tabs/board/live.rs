@@ -133,12 +133,26 @@ impl Board {
         let link = path.to_string_lossy().to_string();
         self.live.choose(&link);
         self.live.forget(&link);
+        // A file holds one board.
+        for other in (0..self.doc.boards.len()).filter(|i| *i != k) {
+            if self.doc.boards[other].link == link {
+                self.set_link(other, String::new());
+            }
+        }
         self.set_link(k, link.clone());
         let known = match read {
             Some(_) => Live::Alike { mtime: read, board: self.doc.boards[k].clone() },
             None => Live::Chosen,
         };
         self.live.files.insert(link, known);
+    }
+    /// Shows the board that is already kept in the file at `path`. False when there is none.
+    pub(super) fn show_live(&mut self, path: &Path) -> bool {
+        let link = path.to_string_lossy();
+        let Some(k) = self.doc.boards.iter().position(|b| b.link == link) else { return false };
+        self.live.choose(&link);
+        self.show_board(k);
+        true
     }
     /// A link is not a step of undo: going back to one would load its file over the board.
     fn set_link(&mut self, k: usize, link: String) {
@@ -202,7 +216,13 @@ impl Board {
             return;
         }
         let job = self.job(k);
-        self.live.looks.insert(link, Look { answer: Some(background::start(move || job.run())), stale: false });
+        // The project is saved with what is written here, so Kiln closing half way would bring the old board back.
+        let saving = job.board.is_some().then(background::saving);
+        let work = move || {
+            let _saving = saving;
+            job.run()
+        };
+        self.live.looks.insert(link, Look { answer: Some(background::start(work)), stale: false });
     }
     fn job(&self, k: usize) -> Job {
         let board = &self.doc.boards[k];

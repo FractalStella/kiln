@@ -130,3 +130,12 @@ fn a_task_can_hold_the_project_and_call_what_holds_it_too() {
     drop(outer);
     let _again = hold();
 }
+
+#[test]
+fn a_project_that_waits_for_its_turn_counts_as_changing() {
+    let first = hold();
+    let next = std::thread::spawn(|| drop(hold()));
+    assert!(moving() && !next.is_finished());
+    drop(first);
+    next.join().unwrap();
+}

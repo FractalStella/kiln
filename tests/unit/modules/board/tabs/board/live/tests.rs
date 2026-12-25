@@ -151,3 +151,15 @@ fn a_look_from_before_the_file_was_stopped_does_not_count() {
     b.live_step(0);
     assert_eq!(in_file(&path), 1);
 }
+
+#[test]
+fn a_file_is_the_live_file_of_one_board() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut b, path) = followed(dir.path());
+    b.import(files::read_file(&path, &b.imgs).unwrap().1);
+    b.active = 1;
+    assert!(b.show_live(&path) && b.active == 0, "opening it again shows the board that has it");
+    b.go_live(1, &path, None);
+    let links: Vec<_> = b.doc.boards.iter().map(|bd| bd.link.as_str()).collect();
+    assert_eq!(links, ["", path.to_str().unwrap()]);
+}

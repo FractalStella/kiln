@@ -62,6 +62,8 @@ pub(crate) struct Commit {
     ask: Option<Danger>,
     /// The clashing files that are being fixed by hand, by their path.
     drafts: std::collections::BTreeMap<String, Draft>,
+    /// The forms of projects opened before, where something was typed or a task still runs.
+    others: std::collections::HashMap<PathBuf, Commit>,
     /// Git Tracker runs a task of its own (a pull, a build).
     pub(super) busy: bool,
     /// Shown outside Git Tracker (Forge's dock), where there is no Push button.

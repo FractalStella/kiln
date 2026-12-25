@@ -40,6 +40,8 @@ pub(super) struct Look {
     pub larger: Option<PathBuf>,
     /// Why the last commit cannot be changed.
     pub no_amend: Option<String>,
+    /// Something else had the project, so [`Look::settled`] is still to be done.
+    pub unsettled: bool,
 }
 
 pub(super) fn unnamed(project: &Path) -> Option<String> {
@@ -74,13 +76,14 @@ impl Look {
             elsewhere: vcs::elsewhere(project),
             unnamed: unnamed(project),
             larger,
+            unsettled: false,
         }
     }
 
     /// `at`, after what needs no choice: work left on the shelf comes back, and clashes in different places are combined.
     fn settled(project: &Path) -> Look {
-        // Whatever changes the project now does this itself when it ends.
-        let Some(_held) = shelf::hold_if_free() else { return Look::at(project) };
+        // Waiting for it would keep the project from view for as long as a pull takes.
+        let Some(_held) = shelf::hold_if_free() else { return Look { unsettled: true, ..Look::at(project) } };
         shelf::give_back_left_over(project);
         let look = Look::at(project);
         if look.now.files.iter().any(|f| f.conflicted) && vcs::combine_untouched(project) > 0 {
@@ -140,12 +143,26 @@ impl Commit {
     /// Shows `project`, which may have changed since it was read.
     pub(crate) fn open(&mut self, project: &Path) {
         if self.project != project {
-            *self = Commit { project: project.to_path_buf(), ..Default::default() };
+            self.change_to(project);
         }
         // A task reads the project again when it ends.
         if self.task.is_none() {
             self.read(Look::settled);
         }
+    }
+
+    /// Puts the form of another project here. What was typed for this one waits until it is opened again, also because its
+    /// commit can still fail.
+    fn change_to(&mut self, project: &Path) {
+        let mut others = std::mem::take(&mut self.others);
+        let next = others.remove(project).unwrap_or_else(|| Commit { project: project.to_path_buf(), ..Default::default() });
+        let mut last = std::mem::replace(self, next);
+        if last.task.is_some() || !last.summary.is_empty() || !last.body.is_empty() || !last.drafts.is_empty() {
+            // Nobody is asked about a project that is not on screen, and a preview holds textures.
+            (last.ask, last.store, last.shown) = Default::default();
+            others.insert(last.project.clone(), last);
+        }
+        self.others = others;
     }
 
     /// Shows the project that is open in Forge.
@@ -181,7 +198,9 @@ impl Commit {
         // It tells how the project was before the task.
         self.reading = None;
         let project = self.project.clone();
+        let saving = background::saving();
         let end = background::start(move || {
+            let _saving = saving;
             let _working = crate::modules::working(name);
             let _held = shelf::hold();
             let done = work(&project);
@@ -261,7 +280,7 @@ impl Commit {
         let back = ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::WindowFocused(true))));
         let due = back || self.looked.is_none_or(|at| at.elapsed() >= WATCH_EVERY);
         if due && self.reading.is_none() && self.task.is_none() {
-            self.read(Look::at);
+            self.read(if self.look.unsettled { Look::settled } else { Look::at });
             if back {
                 self.shown.again();
             }

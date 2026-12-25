@@ -42,6 +42,8 @@ struct Blame {
 #[derive(Default)]
 pub struct GitView {
     new_branch: String,
+    /// The one that "Make and switch" was pressed for.
+    asked_branch: Option<String>,
     /// The game that `tracked` is about.
     game: PathBuf,
     /// None before it was read, Some(None) for a game that is not tracked.
@@ -57,12 +59,15 @@ impl GitView {
     /// Keeps `tracked` right for the game at `game`.
     fn follow(&mut self, game: &Path) {
         if self.game != game {
-            *self = GitView { game: game.to_path_buf(), ..Default::default() };
+            // The commit form stays: the next game can be in the same project.
+            let (page, blame_on) = (std::mem::take(&mut self.page), self.blame_on);
+            *self = GitView { game: game.to_path_buf(), page, blame_on, ..Default::default() };
         }
         // After reading that broke off, what was read before stays.
         if let Some(Some(tracked)) = background::done(&mut self.reading) {
             // The branch that was asked for is there. A name that git refused stays, to correct it.
-            if tracked.as_ref().and_then(|t| t.current.as_deref()) == Some(self.new_branch.trim()) {
+            if self.asked_branch.is_some() && tracked.as_ref().and_then(|t| t.current.as_ref()) == self.asked_branch.as_ref() {
+                self.asked_branch = None;
                 self.new_branch.clear();
             }
             self.tracked = Some(tracked);
@@ -166,6 +171,7 @@ impl Engine {
                     ui.add(crate::theme::kit::TextEdit::singleline(&mut view.new_branch).hint_text("New branch name").desired_width(160.0));
                     if crate::ui::menu::item(ui, "plus", "Make and switch").clicked() && !view.new_branch.trim().is_empty() {
                         let name = view.new_branch.trim().to_string();
+                        view.asked_branch = Some(name.clone());
                         page.run("Making a branch", move |p| net::new_branch(p, &name).map(|_| format!("Now on {name}")));
                         ui.close();
                     }

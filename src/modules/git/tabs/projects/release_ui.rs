@@ -91,7 +91,7 @@ impl Projects {
             };
             theme::empty_note(ui, "export", "No export presets yet", say);
         }
-        let busy = self.job.is_some();
+        let busy = self.commit.busy();
         for (i, preset) in self.presets.iter().enumerate() {
             ui.horizontal_wrapped(|ui| {
                 ui.label(egui::RichText::new(&preset.name).color(theme::TEXT));
@@ -163,7 +163,7 @@ impl Projects {
         if self.presets.is_empty() {
             ui.label(egui::RichText::new("Nothing to send yet. Start with step 1.").color(theme::TEXT_MUTED));
         }
-        let busy = self.job.is_some();
+        let busy = self.commit.busy();
         for (i, preset) in self.presets.iter().enumerate() {
             let built = release::last_build(pc, preset).is_some();
             ui.horizontal_wrapped(|ui| {

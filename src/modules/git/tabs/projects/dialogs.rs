@@ -180,7 +180,7 @@ impl Projects {
             self.publish = false;
             return;
         }
-        let busy = self.job.is_some();
+        let busy = self.commit.busy();
         let dialog = Dialog::new("Publish to GitHub").main("Publish").tip("Make the repository on GitHub and send your commits");
         let answer = dialog.show(ctx, |ui, buttons| {
             ui.label(format!("Makes the repository {} on GitHub and sends your commits.", p.name()));

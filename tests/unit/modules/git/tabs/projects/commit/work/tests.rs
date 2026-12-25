@@ -93,6 +93,44 @@ fn a_task_that_fails_or_breaks_off_leaves_the_message_and_reads_the_project_agai
 }
 
 #[test]
+fn another_project_leaves_what_was_typed_here_and_the_task_that_runs() {
+    let ((dir, mut form), (other, _)) = (opened("here"), opened("there"));
+    form.summary = "Work".into();
+    let sent = || Some(("Work".to_string(), String::new()));
+    while form.task.is_none() {
+        form.start("Committing", sent(), |_| bail!("no"));
+    }
+    form.open(&other);
+    assert!(form.summary.is_empty() && form.doing().is_none());
+    form.wait();
+    form.open(&dir);
+    assert_eq!((form.summary.as_str(), form.doing()), ("Work", Some("Committing")));
+    assert!(!form.wait());
+    assert_eq!((form.summary.as_str(), form.count(), form.others.len()), ("Work", Some(1), 0));
+    let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::remove_dir_all(other);
+}
+
+#[test]
+fn a_project_read_during_a_task_elsewhere_is_put_in_order_after_it() {
+    let (dir, mut form) = opened("later");
+    let held = shelf::hold();
+    form.open(&dir);
+    form.wait();
+    assert!(form.look.unsettled);
+    drop(held);
+    let ctx = egui::Context::default();
+    let settled = (0..500).any(|_| {
+        sleep(Duration::from_millis(10));
+        form.looked = None;
+        form.keep_up(&ctx);
+        !form.look.unsettled
+    });
+    assert!(settled);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn what_is_typed_while_a_commit_runs_stays() {
     let (dir, mut form) = opened("typed");
     let commit = |form: &mut Commit| form.commit_now(&crate::team::Team::default());
