@@ -93,21 +93,25 @@ pub fn file_states(p: &Path) -> Vec<FileState> {
 
 /// Why something that changes a whole repository is not done from a project that is one folder of it.
 pub fn too_wide(top: &Path) -> String {
-    format!("This project is one folder of the repository in {}, and this works on all of it. {ELSEWHERE}", top.display())
+    format!("This works on the whole repository in {}, and this project is only one folder of it. {ELSEWHERE}", top.display())
 }
-const ELSEWHERE: &str = "To do it, open that folder as a project (Open a folder, on Home) or use a terminal";
+const ELSEWHERE: &str = "Open that folder as a project (Open a folder, on Home) or use a terminal";
 
 /// What the list of conflicts says when none are left in the project's folder of a larger repository.
 pub fn merge_too_wide(top: &Path) -> String {
-    format!("No conflicts are left in this project. The merge is for all of the repository in {}. {ELSEWHERE}", top.display())
+    format!(
+        "No conflicts are left in this project. To finish or cancel the merge, open {} as a project (Open a folder, on Home) or use a terminal",
+        top.display()
+    )
 }
-
-const PULL_MERGES: &str = "You and your team both have new commits, so this pull is a merge";
 
 /// Why a pull is off: in a larger repository it can move the branch forward, but not merge.
 pub fn no_pull(larger: Option<&Path>, ahead: usize, behind: usize) -> Option<String> {
     let top = larger.filter(|_| ahead > 0 && behind > 0)?;
-    Some(format!("{PULL_MERGES}. {}", too_wide(top)))
+    Some(format!(
+        "You and your team both have new commits, so this pull is a merge of the whole repository in {}. {ELSEWHERE}",
+        top.display()
+    ))
 }
 
 /// What push and pull add to their words in a larger repository: they work on the branch, so on every folder of it.
@@ -356,7 +360,10 @@ pub fn last_is_ours(p: &Path) -> Result<()> {
         return Ok(());
     }
     let files = git::run(p, &["diff-tree", "-r", "--root", "--no-commit-id", "--name-only", "--no-renames", "-z", "HEAD"])?;
-    if parent_count(p, "HEAD")? > 1 || !files.split('\0').filter(|f| !f.is_empty()).all(|f| f.starts_with(&prefix)) {
+    if parent_count(p, "HEAD")? > 1 {
+        bail!("The last commit is a merge, so it cannot be changed here. Make a new commit instead");
+    }
+    if !files.split('\0').filter(|f| !f.is_empty()).all(|f| f.starts_with(&prefix)) {
         bail!("The last commit also changes files outside this project, so it cannot be changed here. Make a new commit instead");
     }
     Ok(())

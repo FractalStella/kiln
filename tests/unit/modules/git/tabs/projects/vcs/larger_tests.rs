@@ -153,7 +153,7 @@ fn what_would_change_the_whole_repository_is_refused() {
         super::super::history::rewrite(&one, &[]).map(|_| ()),
     ];
     for done in refused {
-        assert!(format!("{:#}", done.unwrap_err()).contains("one folder of the repository"));
+        assert!(format!("{:#}", done.unwrap_err()).contains("only one folder of it"));
     }
     assert_eq!(std::fs::read_to_string(r.two().join("a.txt")).unwrap(), "unsaved\n");
 }

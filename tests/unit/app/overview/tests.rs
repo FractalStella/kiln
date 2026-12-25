@@ -40,7 +40,7 @@ fn a_folder_of_a_larger_repository_reports_its_own_commits_and_changes() {
     assert_eq!(git.commits.iter().map(|c| c.summary.as_str()).collect::<Vec<_>>(), ["two", "one"]);
     let git = read_git(&top.join("two")).unwrap();
     assert_eq!((git.commits.len(), git.commits[0].summary.as_str(), git.dirty), (1, "two", 1));
-    assert!(git.larger.is_some() && git_chip(&git).tip.contains("shared by all of"));
+    assert!(git.larger.is_some() && git_chip(&git).tip.contains("one folder of"));
     let _ = std::fs::remove_dir_all(top);
 }
 #[test]
@@ -54,7 +54,9 @@ fn work_to_pull_that_needs_a_merge_opens_git_tracker_in_a_larger_repository() {
     let own = pull(git(None));
     assert!(matches!(own.go, Do::Pull) && own.sub == "main");
     let shared = pull(git(Some("/work/mono".into())));
-    assert!(matches!(shared.go, Do::Open(_)) && shared.sub == "main, all of mono");
+    assert!(matches!(shared.go, Do::Open(_)) && shared.sub == "Needs a merge, see Git Tracker");
+    let forward = pull(Git { ahead: 0, ..git(Some("/work/mono".into())) });
+    assert!(matches!(forward.go, Do::Pull) && forward.sub == "main, for all of mono");
 }
 #[test]
 fn the_git_chip_shows_one_state_in_plain_words() {

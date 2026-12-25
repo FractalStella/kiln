@@ -89,9 +89,13 @@ pub(super) fn valid_id(id: &str) -> bool {
         && id.len() <= 40
         && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
         && !id.starts_with(|c: char| c.is_ascii_digit())
-        // Kiln's own packages use these names.
-        && !id.starts_with(crate::project::packages::PREFIX)
-        && crate::project::packages::PACKAGES.iter().all(|p| p.id != id)
+        && !kilns_own(id)
+}
+
+/// Whether Kiln's own packages use the name.
+fn kilns_own(id: &str) -> bool {
+    use crate::project::packages::{PACKAGES, PREFIX};
+    id.starts_with(PREFIX) || PACKAGES.iter().any(|p| p.id == id)
 }
 
 fn class_of(id: &str) -> String {
@@ -104,10 +108,11 @@ fn class_of(id: &str) -> String {
 }
 
 pub(super) fn scaffold(project: &Path, id: &str, name: &str) -> anyhow::Result<String> {
+    if kilns_own(id) {
+        return Err(anyhow::anyhow!("Kiln's own packages use this name. Pick another, and do not start it with kiln_"));
+    }
     if !valid_id(id) {
-        return Err(anyhow::anyhow!(
-            "Use lowercase letters, digits and underscores, starting with a letter. Names of Kiln's packages and names that start with kiln_ are taken"
-        ));
+        return Err(anyhow::anyhow!("Use up to 40 lowercase letters, digits and underscores, starting with a letter"));
     }
     let dir = project.join("addons").join(id);
     if dir.exists() {
