@@ -1,5 +1,7 @@
 #pragma once
 
+// Editor-only, like kiln_tools.h: register_types.cpp includes it only in the editor build.
+
 #include "core/core_globals.h"
 #include "core/error/error_macros.h"
 #include "core/object/class_db.h"
@@ -12,11 +14,9 @@
 #include "modules/gdscript/gdscript_parser.h"
 #include "modules/gdscript/gdscript_warning.h"
 
-#ifdef TOOLS_ENABLED
 #include "modules/gdscript/editor/gdscript_editor_language.h"
-#endif
 
-// Runs Godot's own GDScriptParser and GDScriptAnalyzer (the same check as Godot's script editor), in the editor host, games and the headless lint worker. The host script looks it up with ClassDB.class_exists, so a newer Kiln still starts with an older engine.
+// Runs Godot's own GDScriptParser and GDScriptAnalyzer (the same check as Godot's script editor), in the editor host and the headless lint worker. The host script looks it up with ClassDB.class_exists, so a newer Kiln still starts with an older engine.
 class KilnLint : public Object {
 	GDCLASS(KilnLint, Object);
 
@@ -106,7 +106,6 @@ public:
 		return result;
 	}
 
-#ifdef TOOLS_ENABLED
 	// Since Godot 4.8, completion and lookup live in GDScriptEditorLanguage, which only editor builds have (it is
 	// made at the editor init level, which Kiln's editor binary reaches without loading the editor).
 	static Error editor_complete(const String &p_code, const String &p_path, Object *p_owner, List<EditorLanguage::CompletionOption> *r_options, bool &r_force, String &r_call_hint) {
@@ -178,27 +177,6 @@ public:
 		}
 		return result;
 	}
-#else
-	// Export templates have no editor language (Godot 4.8): no completion, hints or lookup there.
-	Dictionary complete(const String &p_source, const String &p_path, int p_line, int p_column) {
-		Dictionary result;
-		result["ok"] = false;
-		result["items"] = Array();
-		result["force"] = false;
-		result["hint"] = String();
-		return result;
-	}
-
-	String hint(const String &p_source, const String &p_path, int p_line, int p_column) {
-		return String();
-	}
-
-	Dictionary lookup(const String &p_source, const String &p_path, int p_line, int p_column, const String &p_symbol) {
-		Dictionary result;
-		result["ok"] = false;
-		return result;
-	}
-#endif
 };
 
 inline void kiln_register_lint() {
