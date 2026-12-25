@@ -234,9 +234,6 @@ fn plans(ui: &mut egui::Ui) -> Option<usize> {
                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, path.title));
                 let p = ui.painter();
                 p.rect_filled(rect, 8.0, if resp.hovered() { theme::CONTROL } else { theme::DOCK });
-                if resp.hovered() {
-                    p.rect_stroke(rect, 8.0, egui::Stroke::new(1.0, theme::ACCENT), egui::StrokeKind::Inside);
-                }
                 let inner = rect.shrink(SPACE);
                 let title = p.layout(
                     path.title.to_string(),

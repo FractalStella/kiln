@@ -14,6 +14,7 @@ Modelled on: a launcher wall (one tile per tool) plus a project dashboard.
 - To do: what is waiting, most urgent first (`Overview::todo`); "Show" switches kinds off.
 - Decoration (heat lines, sparks) is drawn after the page, keeps to its empty areas (`Home::filled`) and never slows it (docs/design.md).
 - Home has no sparks switch of its own: it reads `wallpaper::Config::sparks` (set in Settings > Look).
+- Home follows the redesign's pictures (owner, 2026-12-25: never back to the older look): plain tiles from `theme::look`, a module's mark bare in its group's colour (no tinted square), names in normal letters, no accent outline on hover, no templates and no module switcher.
 - Home's tiles do not show the red "not reworked" corner (owner, QA-0047); the Add-a-module list still does.
 
 ## Architecture

@@ -129,8 +129,7 @@ pub static KEYS: KeyList = KeyList::new(
                 cmd("screen_game", "Main screen: Game", CTRL, Key::F4),
                 Action::new("library", "Show Assets"),
                 cmd("drawer", "Assets drawer", CTRL, Key::Space),
-                cmd("maximize", "Maximise the view", SHIFT, Key::Space),
-                cmd("focus_mode", "Focus mode", CTRL_SHIFT, Key::F11),
+                cmd("focus_mode", "Focus mode", SHIFT, Key::Space).also(&[KeyboardShortcut::new(CTRL_SHIFT, Key::F11)]),
                 Action::new("settings", "Scene view settings"),
                 own("reference", "Reference", SHIFT, Key::F1),
             ],
@@ -256,15 +255,14 @@ impl Engine {
                     self.toggle_tool(Bottom::Library);
                 }
             }
-            "maximize" => {
+            "focus_mode" => {
                 if self.playing && self.xf.x.game.maximized {
                     self.xf.x.game.maximized = false;
                     self.xf.x.game.focused_once = false;
                 } else {
-                    self.xf.maximized = !self.xf.maximized;
+                    self.xf.x.zen = !self.xf.x.zen;
                 }
             }
-            "focus_mode" => self.xf.x.zen = !self.xf.x.zen,
             "settings" => self.xf.x.settings_open = true,
             "snap_floor" if in_scene && !targets.is_empty() => acts.push(Act::Call("floor", json!([targets]), Rk::Mut)),
             "screen_2d" => self.main_screen(main_screen::Screen::Flat),

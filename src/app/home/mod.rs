@@ -468,7 +468,7 @@ impl Home {
                                     m,
                                     resp.hovered() || resp.has_focus(),
                                     resp.is_pointer_button_down_on(),
-                                    resp.has_focus() || self.picked.contains(&m.id),
+                                    self.picked.contains(&m.id),
                                 );
                                 let c = pos2(r.right() - 14.0, r.center().y);
                                 q.rect_stroke(
@@ -541,7 +541,7 @@ impl Home {
                 self.drag = None;
             } else if let Some(at) = pointer {
                 let ghost = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("home_pin_drag")));
-                shelf_row(&ghost, Rect::from_min_size(at + vec2(10.0, 10.0), vec2(180.0, 36.0)), m, true, false, true);
+                shelf_row(&ghost, Rect::from_min_size(at + vec2(10.0, 10.0), vec2(180.0, 36.0)), m, true, false, false);
                 ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
                 ctx.request_repaint();
             }

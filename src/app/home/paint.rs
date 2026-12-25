@@ -5,14 +5,6 @@ pub(super) fn group_colour(g: &str) -> Color32 {
     suite::group(g).map_or(theme::ACCENT, |g| g.colour)
 }
 
-pub(super) fn mark_well(p: &Painter, r: Rect, m: &suite::Module) {
-    let g = hearth::glaze(m.id);
-    p.rect_filled(r, 8.0, theme::BACKGROUND);
-    p.rect_filled(r, 8.0, theme::a(g, 20));
-    p.line_segment([r.left_top() + vec2(6.0, 0.5), r.right_top() + vec2(-6.0, 0.5)], Stroke::new(1.0, theme::a(theme::SHADOW, 160)));
-    p.line_segment([r.left_bottom() + vec2(6.0, -0.5), r.right_bottom() + vec2(-6.0, -0.5)], Stroke::new(1.0, theme::a(theme::TEXT, 12)));
-    hearth::mark(p, m.id, r.center(), r.height() / 36.0 * 0.66, g);
-}
 pub(super) fn heading(ui: &mut egui::Ui, p: &Painter, w: f32, title: &str) {
     let (r, _) = ui.allocate_exact_size(vec2(w, 20.0), egui::Sense::hover());
     p.text(
@@ -24,25 +16,23 @@ pub(super) fn heading(ui: &mut egui::Ui, p: &Painter, w: f32, title: &str) {
     );
     ui.add_space(6.0);
 }
-pub(super) fn brick_face(p: &Painter, r: Rect, hot: bool, down: bool, lit: bool) {
-    let state = if down { theme::look::State::Pressed } else { theme::look::State::row(false, hot || lit) };
+/// The fill of a tile or card: the same states as every other tile in Kiln.
+pub(super) fn tile_face(p: &Painter, r: Rect, hot: bool, down: bool, picked: bool) {
+    let state = if down && !picked { theme::look::State::Pressed } else { theme::look::State::row(picked, hot) };
     theme::look::tile(p, r, state, theme::BAR);
-    if hot || lit {
-        p.rect_stroke(r, theme::look::ROUND, Stroke::new(1.5, crate::theme::a(crate::theme::ACCENT, 190)), egui::StrokeKind::Inside);
-    }
 }
-pub(super) fn shelf_row(p: &Painter, r: Rect, m: &suite::Module, hot: bool, down: bool, lit: bool) {
-    brick_face(p, r, hot, down, lit);
-    let well = Rect::from_min_size(pos2(r.left() + 5.0, r.center().y - 14.0), vec2(28.0, 28.0));
-    mark_well(p, well, m);
+pub(super) fn shelf_row(p: &Painter, r: Rect, m: &suite::Module, hot: bool, down: bool, picked: bool) {
+    tile_face(p, r, hot, down, picked);
+    hearth::mark(p, m.id, pos2(r.left() + 22.0, r.center().y), 0.55, hearth::glaze(m.id));
+    let text = r.left() + 42.0;
     theme::text_fit(
         p,
-        pos2(well.right() + 10.0, r.center().y),
+        pos2(text, r.center().y),
         egui::Align2::LEFT_CENTER,
         m.title,
         egui::FontId::new(crate::theme::text::BODY, theme::medium()),
-        if hot || lit { theme::TEXT } else { theme::TEXT_SECONDARY },
-        r.right() - well.right() - 16.0,
+        if hot || picked { theme::TEXT } else { theme::TEXT_SECONDARY },
+        r.right() - text - 6.0,
         false,
     );
 }
@@ -84,7 +74,7 @@ pub(super) fn two_lines(p: &Painter, r: Rect, title: &str, sub: &str, sub_col: C
 }
 /// A module's tile: its mark, name and what the project holds for it; a pinned one carries its number.
 pub(super) fn tile(p: &Painter, r: Rect, m: &suite::Module, sub: &str, key: Option<usize>, hot: bool, down: bool) {
-    brick_face(p, r, hot, down, false);
+    tile_face(p, r, hot, down, false);
     hearth::mark(p, m.id, pos2(r.left() + 22.0, r.center().y), 0.55, hearth::glaze(m.id));
     let mut right = r.right() - 8.0;
     if let Some(k) = key
@@ -106,13 +96,8 @@ pub(super) fn tile(p: &Painter, r: Rect, m: &suite::Module, sub: &str, key: Opti
 pub(super) fn slot(p: &Painter, r: Rect, hot: bool, label: &str) {
     p.rect_filled(r, 8.0, theme::a(theme::SHADOW, 210));
     p.line_segment([r.left_top() + vec2(8.0, 0.5), r.right_top() + vec2(-8.0, 0.5)], Stroke::new(1.0, theme::a(theme::SHADOW, 200)));
-    p.rect_stroke(
-        r,
-        8.0,
-        Stroke::new(1.0, if hot { crate::theme::a(crate::theme::ACCENT, 170) } else { theme::SEPARATOR }),
-        egui::StrokeKind::Inside,
-    );
-    let col = if hot { theme::ACCENT } else { theme::TEXT_SECONDARY };
+    p.rect_stroke(r, 8.0, Stroke::new(1.0, if hot { theme::TEXT_MUTED } else { theme::SEPARATOR }), egui::StrokeKind::Inside);
+    let col = if hot { theme::TEXT } else { theme::TEXT_SECONDARY };
     let g = p.layout_no_wrap(label.to_string(), egui::FontId::new(crate::theme::text::BODY, theme::medium()), col);
     let x = r.center().x - (g.size().x + 22.0) * 0.5;
     theme::glyph(p, "plus", pos2(x + 7.0, r.center().y), col);
