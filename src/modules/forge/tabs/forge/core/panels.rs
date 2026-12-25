@@ -881,13 +881,8 @@ impl Engine {
                     );
                     let go: bool =
                         crate::theme::btn(ui, "Evaluate").clicked() || (edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
-                    if go && !this.xf.x.eval_q.trim().is_empty() {
-                        if let Some(d) = &this.dbg {
-                            d.send(
-                                "evaluate",
-                                vec![super::dbg::Var::Str(this.xf.x.eval_q.trim().to_string()), super::dbg::Var::Int(p.frame_sel as i64)],
-                            );
-                        }
+                    if go {
+                        this.xf.x.eval_out = this.evaluate(&this.xf.x.eval_q.clone()).err().unwrap_or_default();
                     }
                     ui.label(egui::RichText::new(this.xf.x.eval_out.clone()).monospace().color(theme::TEXT));
                 });
@@ -988,17 +983,7 @@ impl Engine {
                     }
                 }
                 if let Some(i) = sel_frame {
-                    acts.push(Act::Call("noop", Value::Null, Rk::Quiet));
-                    if let Some(pp) = &mut this.paused {
-                        pp.frame_sel = i;
-                    }
-                    if let Some(f) = p.frames.get(i) {
-                        let (file, line) = (f.0.clone(), f.1);
-                        this.pending_locate = Some((file, line));
-                    }
-                    if let Some(d) = &this.dbg {
-                        d.send("get_stack_frame_vars", vec![super::dbg::Var::Int(i as i64)]);
-                    }
+                    this.select_call(i);
                 }
             }
             Bottom::Debug => {

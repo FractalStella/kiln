@@ -5,7 +5,7 @@ use crate::lang::ide::popups;
 use crate::modules::request_tab;
 use crate::modules::scripting::{Step, ToForge};
 use crate::ui::code::widget::{CodeDoc, Surround};
-use crate::ui::theme;
+use crate::ui::theme::{self, kit};
 use eframe::egui::{self, Key, Modifiers, RichText};
 use std::path::Path;
 
@@ -116,13 +116,45 @@ impl Code {
     pub(in super::super) fn paused_ui(&mut self, ui: &mut egui::Ui) {
         self.paused_bar(ui);
         let Some(paused) = &self.godot.paused else { return };
-        egui::Grid::new("code_paused_values").num_columns(2).show(ui, |ui| {
-            for (name, value) in &paused.vars {
-                ui.label(RichText::new(name).color(theme::TEXT_SECONDARY));
-                ui.label(RichText::new(value).monospace().size(theme::text::BODY));
-                ui.end_row();
-            }
+        let mut tell = None;
+        ui.columns(2, |cols| {
+            let [calls, values] = cols else { return };
+            calls.label(RichText::new("Call stack").color(theme::TEXT_MUTED));
+            egui::ScrollArea::vertical().id_salt("code_paused_calls").auto_shrink(false).show(calls, |ui| {
+                for (call, name) in &paused.calls {
+                    let row = kit::selectable_label(ui, *call == paused.call, RichText::new(name).monospace().size(theme::text::BODY));
+                    if row.clicked() {
+                        tell = Some(ToForge::ShowCall(*call));
+                    }
+                }
+            });
+            values.horizontal(|ui| {
+                let box_width = (ui.available_width() / 2.0).max(theme::size::ROW);
+                let asked = ui.add(
+                    kit::TextEdit::singleline(&mut self.godot.evaluate)
+                        .id_salt("code_paused_evaluate")
+                        .hint_text("Evaluate an expression here, like health * 2")
+                        .desired_width(box_width)
+                        .font(egui::TextStyle::Monospace),
+                );
+                if asked.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                    tell = Some(ToForge::Evaluate(self.godot.evaluate.clone()));
+                }
+                ui.add(egui::Label::new(RichText::new(&paused.answer).monospace().size(theme::text::BODY)).truncate());
+            });
+            egui::ScrollArea::vertical().id_salt("code_paused_values").auto_shrink(false).show(values, |ui| {
+                egui::Grid::new("code_paused_values").num_columns(2).show(ui, |ui| {
+                    for (name, value) in &paused.vars {
+                        ui.label(RichText::new(name).color(theme::TEXT_SECONDARY));
+                        ui.label(RichText::new(value).monospace().size(theme::text::BODY));
+                        ui.end_row();
+                    }
+                });
+            });
         });
+        if let Some(message) = tell {
+            self.tell_forge(message);
+        }
     }
 
     /// The keys that go on from a paused game. True when the game is paused, so the other debugger leaves them alone.

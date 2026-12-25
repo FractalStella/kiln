@@ -1369,7 +1369,7 @@ dependencies = [
 [[package]]
 name = "ember"
 version = "0.1.0"
-source = "git+https://github.com/FractalStella/ember-lang?rev=01d4cad4be8445c08c08933cfc59b74da0a71af8#01d4cad4be8445c08c08933cfc59b74da0a71af8"
+source = "git+https://github.com/FractalStella/ember-lang?rev=c24fa3581d6fe905486e7b8e823f2b52394a98d2#c24fa3581d6fe905486e7b8e823f2b52394a98d2"
 
 [[package]]
 name = "endi"

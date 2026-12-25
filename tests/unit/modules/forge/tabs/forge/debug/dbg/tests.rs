@@ -40,3 +40,21 @@ fn a_message_is_one_packet_with_its_length_first() {
         ]))
     );
 }
+
+#[test]
+fn an_expression_gives_its_value_or_what_is_wrong() {
+    let answer = |kind: i64, value: Var| evaluated(&[Var::Str("x".into()), Var::Int(kind), Var::Int(0), value]);
+    assert_eq!(answer(3, Var::Nil), Ok(Var::Nil), "null is an answer too");
+    assert_eq!(answer(3, Var::Int(4)), Ok(Var::Int(4)));
+    assert_eq!(answer(4, Var::Str("Invalid named index".into())), Err("Invalid named index".into()));
+}
+
+#[test]
+fn a_condition_is_true_as_in_godot() {
+    for value in [Var::Bool(true), Var::Int(2), Var::Float(0.5), Var::Str("a".into()), Var::Obj(7)] {
+        assert!(value.is_true(), "{value:?}");
+    }
+    for value in [Var::Nil, Var::Bool(false), Var::Int(0), Var::Str(String::new()), Var::Obj(0), Var::Arr(vec![])] {
+        assert!(!value.is_true(), "{value:?}");
+    }
+}

@@ -29,6 +29,25 @@
  		build_container_hash_map(hash_map, data, name, child.second);
  	}
  }
+--- a/inkcpp_compiler/binary_stream.cpp
++++ b/inkcpp_compiler/binary_stream.cpp
+@@ -18,14 +18,13 @@
+ 		size_t binary_stream::write(const std::string& value)
+ 		{
+ 			constexpr byte_t ZERO = 0;
+-			size_t           len;
++			size_t           len = 0;
+ 			if (value.length()) {
+ 				len = write(
+ 				    reinterpret_cast<const byte_t*>(value.c_str()), static_cast<size_t>(value.length())
+ 				);
+-			} else {
+-				len = write(' ');
+ 			}
++			// Kiln: an empty text was written as a space, so a function that got "" saw " ".
+ 			len += write(ZERO);
+ 			return len;
+ 		}
 --- a/inkcpp_compiler/json_compiler.cpp
 +++ b/inkcpp_compiler/json_compiler.cpp
 @@ -214,7 +214,7 @@

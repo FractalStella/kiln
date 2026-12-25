@@ -1,5 +1,5 @@
 // Checks kiln_ink::Player without Godot. Not in tests/unit, which is Rust: tools/ink_check.sh builds and runs it with
-// the compiled JSON of gate, gate_changed, gate_renamed, gate_fewer, gate_inline and circles.
+// the compiled JSON of gate, gate_changed, gate_renamed, gate_fewer, gate_inline, circles and empty_text.
 #include "ink_player.h"
 
 #include <cstdio>
@@ -32,7 +32,7 @@ static std::vector<std::string> read(Player &p) {
 }
 
 int main(int argc, char **argv) {
-	if (argc != 7) {
+	if (argc != 8) {
 		return 2;
 	}
 	std::string gate = story(argv[1]), changed = story(argv[2]), renamed = story(argv[3]);
@@ -150,6 +150,28 @@ int main(int argc, char **argv) {
 	while (circles.next(line)) {
 	}
 	CHECK(circles.error.find("circles") != std::string::npos);
+
+	// An empty text stays empty, also after a save.
+	Player empty, empty_again;
+	std::string asked;
+	auto pictures = [&](Player &on) {
+		on.bind("picture", [&](const std::vector<Value> &a) -> Value {
+			asked += "[" + std::get<std::string>(a.at(0)) + "|" + std::get<std::string>(a.at(1)) + "]";
+			return std::string();
+		});
+	};
+	pictures(empty);
+	CHECK(empty.open(story(argv[7])) && std::get<std::string>(empty.variables()["nickname"]).empty());
+	lines = read(empty);
+	CHECK(asked == "[forge|]");
+	CHECK((lines == std::vector<std::string>{ "No nickname.", "Then nothing." }));
+	asked.clear();
+	Save saved_empty = empty.save();
+	pictures(empty_again);
+	CHECK(empty_again.open(story(argv[7])) && empty_again.load(saved_empty, how) && how == Loaded::EXACT);
+	CHECK(empty_again.choose(0));
+	read(empty_again);
+	CHECK(asked == "[|warm]");
 
 	printf(failed ? "%d failed\n" : "all passed\n", failed);
 	return failed != 0;

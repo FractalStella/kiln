@@ -131,68 +131,30 @@ impl Engine {
                     let names = self.call_names(&frames);
                     // The first call that somebody wrote.
                     let shown = names.iter().position(Option::is_some).unwrap_or(0);
-                    let at = frames[shown].clone();
                     let cond: Option<String> = self.stop_condition(&top.0, top.1);
                     let is_breakpoint: bool = self.paused.as_ref().is_some_and(|p| !run_debug::is_error_stop(&p.error));
-                    if let (Some(c), true) = (cond, is_breakpoint) {
-                        if let Some(p) = &mut self.paused {
-                            p.frames = frames;
-                            p.names = names;
-                            p.frame_sel = shown;
-                            p.cond = Some(c.clone());
-                        }
-                        if let Some(d) = &self.dbg {
-                            d.send("evaluate", vec![dbg::Var::Str(c), dbg::Var::Int(0)]);
-                        }
-                        continue;
-                    }
+                    self.xf.x.eval_out.clear();
                     if let Some(p) = &mut self.paused {
                         p.frames = frames;
                         p.names = names;
                         p.frame_sel = shown;
                     }
-                    self.show_stop(&at.0, at.1);
-                    if let Some(d) = &self.dbg {
-                        d.send("get_stack_frame_vars", vec![dbg::Var::Int(shown as i64)]);
+                    if let (Some(cond), true) = (cond, is_breakpoint) {
+                        if let Some(p) = &mut self.paused {
+                            p.cond = Some(cond.clone());
+                        }
+                        if let Err(wrong) = self.evaluate(&cond) {
+                            self.condition_answered(Err(wrong));
+                        }
+                        continue;
                     }
+                    self.select_call(shown);
                 }
                 "evaluation_return" if self.paused.as_ref().is_some_and(|p| p.cond.is_some()) => {
-                    let value: Option<&dbg::Var> = m.data.get(3).or(m.data.last());
-                    let truthy: bool = match value {
-                        Some(dbg::Var::Bool(b)) => *b,
-                        Some(dbg::Var::Int(i)) => *i != 0,
-                        Some(dbg::Var::Float(f)) => *f != 0.0,
-                        Some(dbg::Var::Nil) | None => true,
-                        Some(_) => true,
-                    };
-                    if let Some(p) = &mut self.paused {
-                        p.cond = None;
-                    }
-                    if !truthy {
-                        if let Some(d) = &self.dbg {
-                            d.send("continue", vec![]);
-                        }
-                        self.paused = None;
-                    } else if let Some((at, shown)) =
-                        self.paused.as_ref().and_then(|p| p.frames.get(p.frame_sel).cloned().zip(Some(p.frame_sel)))
-                    {
-                        self.show_stop(&at.0, at.1);
-                        if let Some(d) = &self.dbg {
-                            d.send("get_stack_frame_vars", vec![dbg::Var::Int(shown as i64)]);
-                        }
-                    }
+                    self.condition_answered(dbg::evaluated(&m.data));
                 }
                 "evaluation_return" => {
-                    let value = m
-                        .data
-                        .get(3)
-                        .or(m.data.last())
-                        .map(|x| match x {
-                            dbg::Var::Str(s) | dbg::Var::Path(s) => format!("\"{s}\""),
-                            o => o.show(),
-                        })
-                        .unwrap_or_default();
-                    self.xf.x.eval_out = format!("= {value}");
+                    self.xf.x.eval_out = dbg::evaluated(&m.data).map_or_else(|wrong| wrong, |value| format!("= {}", value.show()));
                 }
                 "stack_frame_vars" => {
                     if let Some(p) = &mut self.paused {

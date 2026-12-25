@@ -37,6 +37,8 @@ pub struct Godot {
     checked_with: Option<SystemTime>,
     check_at: Option<Instant>,
     pub paused: Option<Paused>,
+    /// The expression being typed for the paused game.
+    pub evaluate: String,
     /// The project whose Forge has the breakpoints, and what they were.
     sent_breakpoints: Option<(PathBuf, u64)>,
     /// The text being saved undoes a step of Forge.

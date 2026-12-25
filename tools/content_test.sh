@@ -9,7 +9,7 @@ from PIL import Image
 im = Image.new("RGBA", (64, 32), (200, 100, 50, 255)); im.save("sheet.png")
 PY
 printf '[gd_scene format=3]\n\n[node name="Root" type="Node2D"]\n\n[node name="T" type="TileMapLayer" parent="."]\n\n[node name="A" type="AnimatedSprite2D" parent="."]\n' > c.tscn
-printf 'extends Node\nvar t := 0.0\nfunc value() -> int:\n\treturn 1\nfunc _process(d):\n\tt += d\n\tif t > 0.4:\n\t\tt = 0.0\n\t\tprint("VAL ", value())\n' > hr.gd
+printf 'extends Node\nvar t := 0.0\nfunc _ready():\n\twhile value() == 1:\n\t\tawait get_tree().create_timer(0.1).timeout\n\tprint("WAITED")\nfunc value() -> int:\n\treturn 1\nfunc _process(d):\n\tt += d\n\tif t > 0.4:\n\t\tt = 0.0\n\t\tprint("VAL ", value())\n' > hr.gd
 printf '[gd_scene format=3]\n\n[ext_resource type="Script" path="res://hr.gd" id="1"]\n\n[node name="HR" type="Node"]\nscript = ExtResource("1")\n' > hr.tscn
 printf 'extends Node\nvar t := 0.0\nfunc _ready():\n\tInputMap.add_action("jp")\n\tvar e := InputEventJoypadButton.new()\n\te.button_index = 0\n\tInputMap.action_add_event("jp", e)\n\tInputMap.add_action("jr")\n\tvar m := InputEventJoypadMotion.new()\n\tm.axis = JOY_AXIS_TRIGGER_RIGHT\n\tm.axis_value = 1.0\n\tInputMap.action_add_event("jr", m)\nfunc _process(d):\n\tt += d\n\tif t > 0.3:\n\t\tt = 0.0\n\t\tprint("PAD ", Input.is_action_pressed("jp"), " ", Input.get_action_strength("jr"))\n' > pad.gd
 printf '[gd_scene format=3]\n\n[ext_resource type="Script" path="res://pad.gd" id="1"]\n\n[node name="P" type="Node"]\nscript = ExtResource("1")\n' > pad.tscn
@@ -43,9 +43,10 @@ call("undo"); b = call("bus_list")["buses"]; check("a bus change undoes with its
 call("open", ["res://hr.tscn"]); call("open", ["res://c.tscn"]); call("undo"); check("the buses do not undo from a scene opened again", call("bus_list")["buses"][-1]["n"] == "Music")
 import time
 call("open", ["res://hr.tscn"]); call("play", ["res://hr.tscn"]); time.sleep(2); pump(1)
-open(__import__("os").environ["HR_FILE"], "w").write("extends Node\nvar t := 0.0\nfunc value() -> int:\n\treturn 2\nfunc _process(d):\n\tt += d\n\tif t > 0.4:\n\t\tt = 0.0\n\t\tprint(\"VAL \", value())\n")
+open(__import__("os").environ["HR_FILE"], "w").write("extends Node\nvar t := 0.0\nfunc _ready():\n\twhile value() == 1:\n\t\tawait get_tree().create_timer(0.1).timeout\n\tprint(\"WAITED\")\nfunc value() -> int:\n\treturn 2\nfunc _process(d):\n\tt += d\n\tif t > 0.4:\n\t\tt = 0.0\n\t\tprint(\"VAL \", value())\n")
 call("hot_reload", [["res://hr.gd"]]); time.sleep(2); pump(1)
 vals = [l for l in log if l.startswith("VAL")]; check("hot reload changes the running game", bool(vals) and vals[0].endswith("1") and vals[-1].endswith("2"))
+check("a waiting function goes on after a reload", "WAITED" in [l.strip() for l in log])
 call("play", ["res://pad.tscn"]); time.sleep(1.5); pump(1)
 call("joy", ["btn", 0, 0, True]); call("joy", ["axis", 0, 5, 1.0]); time.sleep(1.5); pump(1)
 pads = [l for l in log if l.startswith("PAD")]; check("gamepad button and trigger reach the game", bool(pads) and pads[0].startswith("PAD false") and pads[-1].startswith("PAD true"))

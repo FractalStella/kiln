@@ -250,6 +250,12 @@ impl Game {
             found.collect()
         })
     }
+
+    /// What the debugger has to work out for an Ember expression in this call, or what is wrong with it.
+    pub fn expression(&self, call: &Call, text: &str) -> Result<String, String> {
+        let (call, text) = (frame(call), text.to_string());
+        self.ask(move |view| view.evaluate(&call, &text)).unwrap_or_else(|| Err(STOPPED.into()))
+    }
 }
 
 /// The classes, states, functions and fields of one script, without a look at the rest of the game.

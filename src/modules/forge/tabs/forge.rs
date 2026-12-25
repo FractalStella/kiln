@@ -122,6 +122,8 @@ mod pad;
 mod parts;
 #[path = "forge/assets/parts_ui.rs"]
 mod parts_ui;
+#[path = "forge/debug/paused.rs"]
+mod paused;
 #[path = "forge/inspect/pcfg.rs"]
 mod pcfg;
 #[cfg(test)]
@@ -406,7 +408,6 @@ pub struct Engine {
     /// What draws the engine's picture. None until the first frame.
     gpu: Option<(crate::gpu::Gpu, egui_wgpu::RenderState)>,
     hub: Option<hub::HubState>,
-    pending_locate: Option<(String, i64)>,
     requested: HashSet<String>,
     remote_ids: std::collections::HashMap<String, u64>,
     db: eide::Db,
@@ -530,7 +531,6 @@ fn make() -> Engine {
         anim_target: String::new(),
         gpu: None,
         hub: None,
-        pending_locate: None,
         requested: HashSet::new(),
         remote_ids: std::collections::HashMap::new(),
         db: eide::Db::new(),

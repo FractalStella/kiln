@@ -1,6 +1,6 @@
 use crate::{
     lint_worker::{project_root, resource_path},
-    modules::forge::tabs::forge::dbg::{Dbg, Msg, Var},
+    modules::forge::tabs::forge::dbg::{self, Dbg, Msg, Var},
     util::rpc,
 };
 use anyhow::Context as _;
@@ -444,8 +444,8 @@ impl<W: Write> Session<W> {
         let frame = args["frameId"].as_i64().unwrap_or(0);
         self.send("evaluate", vec![Var::Str(expression.into()), Var::Int(frame)]);
         let message = self.wait_for("evaluation_return", 3000).context("The game did not answer")?;
-        let value = message.data.get(3).or(message.data.last()).map(Var::show).unwrap_or_default();
-        Ok(json!({"result": value, "variablesReference": 0}))
+        let value = dbg::evaluated(&message.data).map_err(anyhow::Error::msg)?;
+        Ok(json!({"result": value.show(), "variablesReference": 0}))
     }
 }
 

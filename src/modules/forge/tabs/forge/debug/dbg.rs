@@ -85,6 +85,20 @@ impl Var {
             _ => 0,
         }
     }
+    /// As Godot's own `if` sees it.
+    pub fn is_true(&self) -> bool {
+        match self {
+            Var::Nil => false,
+            Var::Bool(b) => *b,
+            Var::Int(i) => *i != 0,
+            Var::Float(f) => *f != 0.0,
+            Var::Str(s) | Var::Path(s) => !s.is_empty(),
+            Var::Obj(id) => *id != 0,
+            Var::Arr(list) => !list.is_empty(),
+            _ => true,
+        }
+    }
+
     pub fn text(&self) -> String {
         match self {
             Var::Str(s) | Var::Path(s) => s.clone(),
@@ -472,6 +486,15 @@ mod tests;
 #[cfg(test)]
 #[path = "../../../../../../tests/unit/modules/forge/tabs/forge/debug/dbg/live.rs"]
 mod live;
+
+/// The type of an answer to `evaluate` that is a mistake's message (godot/patches/evaluate.patch).
+const MISTAKE: i64 = 4;
+
+/// What the game answered to `evaluate`: the value, or why it could not be worked out.
+pub fn evaluated(data: &[Var]) -> Result<Var, String> {
+    let value = data.get(3).cloned().unwrap_or(Var::Nil);
+    if data.get(1).map(Var::int) == Some(MISTAKE) { Err(value.text()) } else { Ok(value) }
+}
 
 pub fn object_fields(data: &[Var]) -> Vec<(u64, Vec<(String, Var)>)> {
     let one = |entry: &[Var]| -> Option<(u64, Vec<(String, Var)>)> {

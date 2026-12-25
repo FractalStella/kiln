@@ -80,6 +80,10 @@ pub enum ToForge {
     /// Every breakpoint of the project.
     Breakpoints(HashMap<PathBuf, Vec<Breakpoint>>),
     Step(Step),
+    /// Of the paused game: show this call of the stack.
+    ShowCall(usize),
+    /// Of the paused game: the value of an expression, which comes back in [`Paused::answer`].
+    Evaluate(String),
     /// A name changed in the scripts: change it in the scenes too.
     Renamed(Renamed),
     /// Code moved a file or folder on the disk, or deleted it when there is no new place.
@@ -131,7 +135,7 @@ pub enum Question {
     Run(String),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Paused {
     pub file: PathBuf,
     /// Counted from 0.
@@ -139,6 +143,12 @@ pub struct Paused {
     /// Names and values in the function the game stopped in.
     pub vars: Vec<(String, String)>,
     pub error: String,
+    /// The functions that led here, the last one called first, each with its number in the engine.
+    pub calls: Vec<(usize, String)>,
+    /// The number of the one that is shown.
+    pub call: usize,
+    /// The value of the last expression that was asked for, or what is wrong with it.
+    pub answer: String,
 }
 
 /// What the engine behind Forge is doing. Forge writes it; Code reads it before asking anything.
