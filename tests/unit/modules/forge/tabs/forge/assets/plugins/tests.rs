@@ -15,6 +15,7 @@ fn ids_are_checked() {
             && !valid_id("")
             && !valid_id("a-b")
             && !valid_id("kiln_save")
+            && !valid_id("kiln_mine")
             && !valid_id("save")
     );
     assert_eq!(class_of("my_plugin"), "MyPlugin");

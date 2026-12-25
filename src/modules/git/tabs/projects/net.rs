@@ -223,8 +223,8 @@ fn pull_with(path: &Path) -> Result<String> {
     let larger = git::larger(path);
     if larger.is_none() {
         shelf::fill(path)?;
-    } else if ahead {
-        super::vcs::own_only(path).context("You and your team both have new commits, so this pull is a merge")?;
+    } else if let Some(why) = super::vcs::no_pull(larger.as_deref(), ahead as usize, 1) {
+        bail!(why);
     }
     let head = git::commit_id(path, "HEAD").context("Make a first commit first")?;
     if ahead {
@@ -243,7 +243,7 @@ fn pull_with(path: &Path) -> Result<String> {
     let news = arrived(path, &head, &theirs);
     // From the top, so that the store of every project in it is ready for new files.
     forward(larger.as_deref().unwrap_or(path), &theirs, "pull")?;
-    let whole = larger.map(|top| format!(", for all of {}", top.display())).unwrap_or_default();
+    let whole = super::vcs::whole(larger.as_deref());
     Ok(if news.is_empty() { format!("Pulled new commits{whole}") } else { format!("Pulled {news}{whole}") })
 }
 
@@ -435,6 +435,7 @@ pub fn new_branch(path: &Path, name: &str) -> Result<()> {
     if !git::has_commits(path) {
         bail!("Make a first commit before branching");
     }
+    super::vcs::own_only(path)?;
     git::run(path, &["switch", "-q", "-c", name]).map(|_| ())
 }
 

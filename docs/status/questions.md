@@ -3,6 +3,8 @@
 Ask, do not guess. When answered, delete the line, write the answer where it belongs (CLAUDE.md, docs/design.md, docs/architecture.md, docs/coding.md or the module note) and act on it.
 
 - CLAUDE.md names `chip_toggle` as an example of a kit helper; it is gone (UI plan 2.2). May it say `kit::switch` instead?
+- Forge, Import from Godot: a game that has a git history of its own, moved into a project that git tracks, leaves one repository inside another, which git cannot follow. Keep the game's history (then the project skips that folder), or track the game with the project and keep the old history aside?
+- Forge: games made before December 2026 have the line `addons/` in .gitignore, which also keeps the user's own plugins and other people's add-ons out of git. New games leave out only Kiln's packages. May Kiln change that line in the old games? (A plugin of the user whose name starts with `kiln_`, which older versions allowed, stays out of git either way: rename it.)
 - Q35: exported games use the Kiln icon by default. Project icon instead, or no Kiln icon?
 - Forge: may the editors inside Forge's own tabs go (`Embedded` and what draws and saves them in `host/embed.rs`)? Files open in their module's own tab now, so only tests can still open one. This also ends the old fault that they miss their key shortcuts.
 - Kiln Kit: the packages can be installed one by one, so several hold a copy of the same code: the window (dim, panel, Close, Escape) in Inventory, Quests, Relations, Time and Mods; keeping data for the player or per slot in Achievements, Gallery and Match three; loading a handler from a project setting in Battle, Relations, Quests and Achievements. May they share a small base package that installs with them, or does each stay whole on its own?

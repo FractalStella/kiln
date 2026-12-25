@@ -93,10 +93,30 @@ pub fn file_states(p: &Path) -> Vec<FileState> {
 
 /// Why something that changes a whole repository is not done from a project that is one folder of it.
 pub fn too_wide(top: &Path) -> String {
+    format!("This works on the whole repository in {}, and this project is only one folder of it. {ELSEWHERE}", top.display())
+}
+const ELSEWHERE: &str = "Open that folder as a project (Open a folder, on Home) or use a terminal";
+
+/// What the list of conflicts says when none are left in the project's folder of a larger repository.
+pub fn merge_too_wide(top: &Path) -> String {
     format!(
-        "This project is one folder of the repository in {}, and this would change all of it. Do it there, or in a terminal",
+        "No conflicts are left in this project. To finish or cancel the merge, open {} as a project (Open a folder, on Home) or use a terminal",
         top.display()
     )
+}
+
+/// Why a pull is off: in a larger repository it can move the branch forward, but not merge.
+pub fn no_pull(larger: Option<&Path>, ahead: usize, behind: usize) -> Option<String> {
+    let top = larger.filter(|_| ahead > 0 && behind > 0)?;
+    Some(format!(
+        "You and your team both have new commits, so this pull is a merge of the whole repository in {}. {ELSEWHERE}",
+        top.display()
+    ))
+}
+
+/// What push and pull add to their words in a larger repository: they work on the branch, so on every folder of it.
+pub fn whole(larger: Option<&Path>) -> String {
+    larger.map(|top| format!(", for all of {}", top.display())).unwrap_or_default()
 }
 
 /// Refuses what cannot be limited to the project's folder in a larger repository.
@@ -334,13 +354,16 @@ fn own_index(p: &Path) -> Result<Option<tempfile::TempPath>> {
 }
 
 /// Refuses to change the last commit when other folders of a larger repository are in it too.
-fn last_is_ours(p: &Path) -> Result<()> {
+pub fn last_is_ours(p: &Path) -> Result<()> {
     let prefix = git::prefix(p)?;
     if prefix.is_empty() {
         return Ok(());
     }
     let files = git::run(p, &["diff-tree", "-r", "--root", "--no-commit-id", "--name-only", "--no-renames", "-z", "HEAD"])?;
-    if parent_count(p, "HEAD")? > 1 || !files.split('\0').filter(|f| !f.is_empty()).all(|f| f.starts_with(&prefix)) {
+    if parent_count(p, "HEAD")? > 1 {
+        bail!("The last commit is a merge, so it cannot be changed here. Make a new commit instead");
+    }
+    if !files.split('\0').filter(|f| !f.is_empty()).all(|f| f.starts_with(&prefix)) {
         bail!("The last commit also changes files outside this project, so it cannot be changed here. Make a new commit instead");
     }
     Ok(())

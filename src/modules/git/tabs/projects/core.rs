@@ -187,14 +187,6 @@ pub fn commit_all(path: &Path, msg: &str) -> anyhow::Result<String> {
         .map_err(|e| if e.to_string() == "Nothing staged" { anyhow::anyhow!("Nothing to commit") } else { e })
 }
 
-/// Starts tracking a folder. One in a larger repository is tracked there already.
-pub fn init_repo(path: &Path) -> anyhow::Result<()> {
-    if git::larger(path).is_some() {
-        return Ok(());
-    }
-    git::init(path)
-}
-
 #[derive(Clone, Debug, Default)]
 pub struct Row {
     pub hash: String,
@@ -484,7 +476,7 @@ pub fn scaffold(dest: &Path, template: &str) -> anyhow::Result<()> {
         }
         crate::util::files::save_file(f, text)?;
     }
-    init_repo(dest).map_err(|e| anyhow::anyhow!("{e:#}"))
+    git::track(dest).map_err(|e| anyhow::anyhow!("{e:#}"))
 }
 
 pub fn godot_projects(root: &Path) -> Vec<PathBuf> {

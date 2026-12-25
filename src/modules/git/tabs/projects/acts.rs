@@ -81,7 +81,7 @@ impl Projects {
                     self.release_read = None;
                     self.read_repo();
                 }
-                Act::Init => match core::init_repo(&path) {
+                Act::Init => match crate::platform::git::track(&path) {
                     Ok(_) => self.refresh_selected(),
                     Err(e) => notify(Level::Error, format!("{e:#}")),
                 },
