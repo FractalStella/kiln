@@ -19,8 +19,8 @@ mod start;
 pub mod tools;
 pub mod tree;
 
-use crate::auto_export::{Pending, done, look_up};
 use crate::modules::{Tab, TabCtx};
+use crate::ui::background::{self, Pending, done};
 use crate::ui::code::widget::{self, CodeDoc, ViewPrefs};
 use crate::ui::dialog::Answer;
 use crate::ui::theme;
@@ -282,7 +282,7 @@ impl Code {
             return self.refresh_tree();
         }
         self.tree_at = Some(Instant::now());
-        self.tree_job = Some(look_up(move || {
+        self.tree_job = Some(background::start(move || {
             let tree = tree::scan(&root, tree::DEPTH);
             (root, tree)
         }));

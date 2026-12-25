@@ -2,6 +2,8 @@ use crate::ui::dialog::{Answer, Dialog};
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
     theme::{self, size},
+    ui::background::{self, Pending},
+    ui::files::repaint,
 };
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, pos2, vec2};
 use std::{
@@ -19,6 +21,7 @@ mod docks;
 mod headline;
 pub mod history;
 mod history_ui;
+mod ignored;
 mod issues_ui;
 pub mod kiln_merge;
 mod list_ui;
@@ -76,6 +79,7 @@ enum After {
     /// Reads this project again, also after a task that failed half way.
     Refresh(PathBuf),
     Cloned(PathBuf),
+    Created(PathBuf),
     /// Remembers the folder that the job made as this project's last build of an export preset.
     Built(PathBuf, core::Preset),
 }
@@ -83,27 +87,37 @@ struct Job {
     rx: mpsc::Receiver<Msg>,
     after: After,
 }
-/// What the History and Branches panels show, read in the background: every read runs the git program.
+/// What the History, Branches and Release panels show, read in the background: every read runs the git program.
 #[derive(Default)]
 struct Repo {
     rows: Vec<Row>,
     branches: Vec<(String, bool)>,
     tags: Vec<String>,
     stashes: Vec<vcs::Stash>,
+    /// The name of this version, the version before it and what is new since then.
+    version: String,
+    changelog: (String, Vec<String>),
 }
 
 impl Repo {
     fn read(p: &Path, commits: usize) -> Self {
         // What is stored in a larger repository can be from any folder of it.
         let stashes = if crate::platform::git::larger(p).is_some() { vec![] } else { vcs::stash_list(p) };
-        Self { rows: core::graph(p, commits), branches: vcs::branches(p), tags: vcs::tags(p), stashes }
+        Self {
+            rows: core::graph(p, commits),
+            branches: vcs::branches(p),
+            tags: vcs::tags(p),
+            stashes,
+            version: net::version(p),
+            changelog: net::changelog(p),
+        }
     }
 }
 
 pub struct Projects {
     root: PathBuf,
     list: Vec<Project>,
-    rx: Option<mpsc::Receiver<Vec<Project>>>,
+    rx: Option<Pending<Vec<Project>>>,
     sel: Option<PathBuf>,
     search: String,
     filter: Filter,
@@ -111,12 +125,12 @@ pub struct Projects {
     /// The project `repo` is of.
     repo_of: Option<PathBuf>,
     commits_shown: usize,
-    reading: Option<(PathBuf, mpsc::Receiver<Repo>)>,
+    reading: Option<Pending<(Project, Repo)>>,
     new: Option<NewForm>,
     /// The project the panels were read for; None reads them again.
     shown: Option<PathBuf>,
     presets: Vec<core::Preset>,
-    /// When the export presets were last written as the Release panel read them and `changelog`; None reads them again.
+    /// When the export presets were last written as the Release panel read them; None reads them again.
     release_read: Option<Option<std::time::SystemTime>>,
     cfg: net::Cfg,
     job: Option<Job>,
@@ -136,9 +150,10 @@ pub struct Projects {
     /// The question who may see it, before the project goes to GitHub.
     publish: bool,
     step: release_ui::Step,
-    changelog: (String, Vec<String>),
     tools: tools::GitTools,
     commit: commit::Commit,
+    /// Files waited for a choice in the last frame.
+    clashed: bool,
     cloud: Vec<net::Repo>,
     sel_cloud: Option<String>,
     everything: bool,
@@ -189,9 +204,9 @@ fn with_root(root: PathBuf) -> Projects {
         private: true,
         publish: false,
         step: release_ui::Step::Build,
-        changelog: (String::new(), vec![]),
         tools: Default::default(),
         commit: Default::default(),
+        clashed: false,
         cloud: vec![],
         sel_cloud: None,
         everything: false,
@@ -240,25 +255,19 @@ fn open_url(u: &str) {
 
 impl Projects {
     fn refresh(&mut self) {
-        let (tx, rx) = mpsc::channel();
         let root = self.root.clone();
         // Clones the user put outside the projects folder.
         let elsewhere: Vec<PathBuf> = self.cfg.elsewhere.values().cloned().collect();
-        let ctx = crate::ui::files::ctx();
-        self.rx = Some(rx);
         self.shown = None;
-        std::thread::spawn(move || {
+        self.rx = Some(background::start(move || {
             let mut list = core::scan(&root);
             for folder in crate::workspace::folders().into_iter().chain(elsewhere) {
                 if !list.iter().any(|p| p.path == folder) && folder.is_dir() {
                     list.insert(0, core::in_workspace(&folder));
                 }
             }
-            let _ = tx.send(list);
-            if let Some(c) = ctx {
-                c.request_repaint();
-            }
-        });
+            list
+        }));
     }
     fn current(&self) -> Option<&Project> {
         self.sel.as_ref().and_then(|s| self.list.iter().find(|p| &p.path == s))
@@ -290,9 +299,6 @@ impl Projects {
         }
         self.release_read = None;
         self.commit.open(&path);
-        if self.commit.clashes() {
-            self.want = Some(docks::CHANGES);
-        }
         self.shown = Some(path);
         self.read_repo();
     }
@@ -301,33 +307,27 @@ impl Projects {
         self.issues_rx = None;
         self.issues_asked = false;
     }
+    /// Reads how the project stands and its history.
     fn read_repo(&mut self) {
-        let Some(folder) = self.current().filter(|p| p.is_git).map(|p| p.path.clone()) else {
+        let Some(mut project) = self.current().cloned() else {
             self.reading = None;
             return;
         };
-        let (tx, rx) = mpsc::channel();
-        let (commits, ctx) = (self.commits_shown, crate::ui::files::ctx());
-        self.reading = Some((folder.clone(), rx));
-        std::thread::spawn(move || {
-            let _ = tx.send(Repo::read(&folder, commits));
-            if let Some(c) = ctx {
-                c.request_repaint();
-            }
-        });
+        let commits = self.commits_shown;
+        self.reading = Some(background::start(move || {
+            core::fill_git(&mut project);
+            let repo = if project.is_git { Repo::read(&project.path, commits) } else { Repo::default() };
+            (project, repo)
+        }));
     }
     fn poll_reading(&mut self) {
-        let Some((folder, rx)) = &self.reading else { return };
-        match rx.try_recv() {
-            // The selection may have moved on meanwhile.
-            Ok(repo) => {
-                if self.repo_of.as_ref() == Some(folder) {
-                    self.repo = repo;
-                }
-                self.reading = None;
-            }
-            Err(mpsc::TryRecvError::Disconnected) => self.reading = None,
-            Err(mpsc::TryRecvError::Empty) => {}
+        let Some(Some((project, repo))) = background::done(&mut self.reading) else { return };
+        // The selection may have moved on meanwhile.
+        if self.repo_of.as_ref() == Some(&project.path) {
+            self.repo = repo;
+        }
+        if let Some(entry) = self.list.iter_mut().find(|p| p.path == project.path) {
+            *entry = project;
         }
     }
     fn open_in_editor(&self, p: &Project) {
@@ -363,22 +363,17 @@ impl Projects {
         self.log.push(title.to_string());
         self.told = false;
         let (tx, rx) = mpsc::channel();
-        let ctx = crate::ui::files::ctx();
         self.job = Some(Job { rx, after });
         std::thread::spawn(move || {
-            let (t2, c2) = (tx.clone(), ctx.clone());
+            let lines = tx.clone();
             let log = move |l: String| {
-                let _ = t2.send(Msg::Line(l));
-                if let Some(c) = &c2 {
-                    c.request_repaint();
-                }
+                let _ = lines.send(Msg::Line(l));
+                repaint();
             };
             // {:#} also shows what an anyhow error was doing when it failed.
             let r = f(&log).map_err(|e| anyhow::anyhow!("{e:#}"));
             let _ = tx.send(Msg::Done(r));
-            if let Some(c) = &ctx {
-                c.request_repaint();
-            }
+            repaint();
         });
     }
     fn poll(&mut self, ui: &egui::Ui) {
@@ -446,6 +441,10 @@ impl Projects {
                 self.clone = None;
                 self.go_to(d);
             }
+            After::Created(d) => {
+                self.new = None;
+                self.go_to(d);
+            }
             After::Built(project, preset) => self.remember_build(&project, &preset, Some(said)),
         }
     }
@@ -467,36 +466,23 @@ impl Projects {
         self.everything = true;
         self.refresh();
     }
+    /// Reads a project again, after something changed it.
     fn refresh_project(&mut self, path: &Path) {
-        if let Some(pp) = self.list.iter_mut().find(|x| x.path == path) {
-            core::fill_git(pp);
-        }
         if self.sel.as_deref() == Some(path) {
             self.shown = None;
-        }
-    }
-    fn refresh_selected(&mut self) {
-        if let Some(path) = self.sel.clone() {
-            self.refresh_project(&path);
+        } else {
+            self.refresh();
         }
     }
     fn load_repos(&mut self) {
         if self.cfg.token.is_empty() || self.repos_rx.is_some() {
             return;
         }
-        let (tx, rx) = mpsc::channel();
-        let t = self.cfg.token.clone();
-        let ctx = crate::ui::files::ctx();
-        self.repos_rx = Some(rx);
+        let token = self.cfg.token.clone();
         if !matches!(self.repos, Some(Ok(_))) {
             self.repos = None;
         }
-        std::thread::spawn(move || {
-            let _ = tx.send(net::repos(&t));
-            if let Some(c) = ctx {
-                c.request_repaint();
-            }
-        });
+        self.repos_rx = Some(background::start(move || net::repos(&token)));
     }
 }
 
@@ -583,11 +569,21 @@ impl Tab for Projects {
         self.follow_workspace();
         self.load_detail();
         let ctx = ui.ctx().clone();
-        if let Some(branch) = self.open_git().map(|p| p.branch.clone()) {
-            self.commit.branch = branch;
+        let branch = self.open_git().map(|p| p.branch.clone());
+        // A task also ends while a repository on GitHub is on screen, or when it was what started tracking the project.
+        if branch.is_some() || self.commit.doing().is_some() {
+            self.commit.branch = branch.unwrap_or_default();
             if self.commit.keep_up(&ctx) {
                 self.acts.push(Act::Reread);
             }
+        }
+        // Half way through a merge every file that both sides changed is a clash.
+        if !self.commit.busy() {
+            let clashes = self.commit.clashes();
+            if clashes && !self.clashed {
+                self.want = Some(docks::CHANGES);
+            }
+            self.clashed = clashes;
         }
         self.headline(ui);
         self.status_bar(ui);
@@ -612,7 +608,9 @@ impl Projects {
         }
         if let Some(folder) = here.filter(|_| !self.everything) {
             if !self.list.iter().any(|p| p.path == folder) {
-                self.list.insert(0, core::in_workspace(&folder));
+                // How it stands with git comes with the history.
+                self.list.insert(0, core::found(&folder));
+                self.shown = None;
             }
             self.sel = Some(folder);
             self.sel_cloud = None;
@@ -631,6 +629,10 @@ impl Projects {
         }
         if self.open_git().is_some() {
             self.commit.look_at(ui);
+        } else if self.current().is_some_and(|p| !p.read) {
+            ui.centered_and_justified(|ui| ui.label(egui::RichText::new("Loading…").color(theme::TEXT_MUTED)));
+        } else if let Some(task) = self.commit.doing().filter(|_| self.current().is_some()) {
+            ui.centered_and_justified(|ui| ui.label(egui::RichText::new(format!("{task}…")).color(theme::TEXT_MUTED)));
         } else if self.current().is_some() {
             let say = "Git keeps every version of your files, so you can always go back.";
             if theme::empty_state(ui, area, "Not tracked with git yet", say, &["Start tracking with git"]).is_some() {

@@ -39,15 +39,6 @@ pub(super) enum Act {
 }
 
 impl Projects {
-    /// Says how a git command ended and reads the project again, also after one that failed half way.
-    pub(super) fn said(&mut self, done: anyhow::Result<String>) {
-        match done {
-            Ok(message) => notify(Level::Success, message),
-            Err(e) => notify(Level::Error, format!("{e:#}")),
-        }
-        self.refresh_selected();
-    }
-
     pub(super) fn do_acts(&mut self, ctx: &egui::Context) {
         let acts = std::mem::take(&mut self.acts);
         for a in &acts {
@@ -75,16 +66,13 @@ impl Projects {
                 Act::Invite => self.invite = Some(String::new()),
                 Act::Key => self.key_edit = Some(self.cfg.itch_key.clone()),
                 Act::Reread => {
-                    if let Some(entry) = self.list.iter_mut().find(|x| x.path == path) {
-                        core::fill_git(entry);
-                    }
                     self.release_read = None;
                     self.read_repo();
                 }
-                Act::Init => match crate::platform::git::track(&path) {
-                    Ok(_) => self.refresh_selected(),
-                    Err(e) => notify(Level::Error, format!("{e:#}")),
-                },
+                Act::Init => self.commit.run("Starting to track", |p| {
+                    crate::platform::git::track(p)?;
+                    Ok("Tracked with git now. Commit your files to keep a first version".into())
+                }),
                 Act::Pull => {
                     let pa = path.clone();
                     self.spawn("Pulling…", again, move |_| net::pull(&pa));
@@ -114,27 +102,14 @@ impl Projects {
                         });
                     }
                 }
-                Act::Checkout(b) => {
-                    let pa = path.clone();
-                    self.spawn("Switching…", again, move |_| net::checkout(&pa, &b).map(|_| format!("On {b}")));
-                }
-                Act::Merge(b) => {
-                    let pa = path.clone();
-                    self.spawn("Merging…", again, move |_| branches_ui::merge(&pa, &b));
-                }
-                Act::Rebase(b) => {
-                    let pa = path.clone();
-                    self.spawn("Rebasing…", again, move |_| vcs::rebase(&pa, &b));
-                }
-                Act::GetBack(id) => {
-                    let pa = path.clone();
-                    self.spawn("Getting the changes back…", again, move |_| {
-                        vcs::stash_pop(&pa, &id).map(|_| "The changes are back in your files".into())
-                    });
-                }
+                Act::Checkout(b) => self.commit.run("Switching", move |p| net::checkout(p, &b).map(|_| format!("On {b}"))),
+                Act::Merge(b) => self.commit.run("Merging", move |p| branches_ui::merge(p, &b)),
+                Act::Rebase(b) => self.commit.run("Rebasing", move |p| vcs::rebase(p, &b)),
+                Act::GetBack(id) => self
+                    .commit
+                    .run("Getting the changes back", move |p| vcs::stash_pop(p, &id).map(|_| "The changes are back in your files".into())),
                 Act::CopyCommit(hash) => {
-                    let pa = path.clone();
-                    self.spawn("Copying the commit…", again, move |_| vcs::cherry_pick(&pa, &hash).map(|new| format!("Copied as {new}")));
+                    self.commit.run("Copying the commit", move |p| vcs::cherry_pick(p, &hash).map(|new| format!("Copied as {new}")))
                 }
                 Act::Url(u) => open_url(&u),
                 Act::Copy(t) => {
@@ -158,21 +133,19 @@ impl Projects {
                     let pr = self.presets[i].clone();
                     let c = self.pcfg(&path);
                     let Some(dir) = release::last_build(&c, &pr) else { continue };
-                    let (t, k, v) = (c.itch, self.cfg.itch_key.clone(), net::version(&path));
+                    let (t, k, pa) = (c.itch, self.cfg.itch_key.clone(), path.clone());
                     self.spawn("Pushing to itch.io…", After::None, move |log| {
-                        release::itch_push(&dir, &t, &release::channel(&pr), &k, &v, log).map(|_| "Pushed to itch.io".into())
+                        release::itch_push(&dir, &t, &release::channel(&pr), &k, &net::version(&pa), log)
+                            .map(|_| "Pushed to itch.io".into())
                     });
                 }
                 Act::Zip(i) => {
                     let pr = self.presets[i].clone();
                     let Some(dir) = release::last_build(&self.pcfg(&path), &pr) else { continue };
-                    let out = dir.parent().unwrap_or(Path::new(".")).join(format!(
-                        "{}-{}-{}.zip",
-                        p.name(),
-                        net::version(&path),
-                        release::channel(&pr)
-                    ));
+                    let (name, pa) = (p.name(), path.clone());
                     self.spawn("Packaging…", After::None, move |log| {
+                        let zip = format!("{name}-{}-{}.zip", net::version(&pa), release::channel(&pr));
+                        let out = dir.parent().unwrap_or(Path::new(".")).join(zip);
                         release::package_zip(&dir, &out, log).map(|o| format!("Wrote {}", o.display()))
                     });
                 }
@@ -180,23 +153,19 @@ impl Projects {
                     let c = self.pcfg(&path);
                     let pr = &self.presets[i];
                     let Some(dir) = release::last_build(&c, pr) else { continue };
-                    match release::steam_files(&dir, &c.steam_app, release::steam_depot(&c, pr), &net::version(&path)) {
-                        Err(e) => notify(Level::Error, format!("{e:#}")),
-                        Ok(vdf) => {
-                            if matches!(a, Act::SteamUp(_)) {
-                                let u = self.steam_user.clone();
-                                self.spawn("Uploading to Steam…", After::None, move |log| {
-                                    release::steam_push(&vdf, &u, log).map(|_| "Uploaded to Steam".into())
-                                });
-                            } else {
-                                notify(Level::Success, format!("Wrote {}", vdf.display()));
-                                self.log = vec![
-                                    format!("Wrote {}", vdf.display()),
-                                    "Run: steamcmd +login <account> +run_app_build <that file> +quit".into(),
-                                ];
-                                self.want = Some(docks::OUTPUT);
-                            }
-                        }
+                    let (user, pa) = (self.steam_user.clone(), path.clone());
+                    let depot = release::steam_depot(&c, pr).to_string();
+                    let files = move || release::steam_files(&dir, &c.steam_app, &depot, &net::version(&pa));
+                    if matches!(a, Act::SteamUp(_)) {
+                        self.spawn("Uploading to Steam…", After::None, move |log| {
+                            release::steam_push(&files()?, &user, log).map(|_| "Uploaded to Steam".into())
+                        });
+                    } else {
+                        self.spawn("Writing the build files…", After::None, move |log| {
+                            log(format!("Wrote {}", files()?.display()));
+                            log("Run: steamcmd +login <account> +run_app_build <that file> +quit".into());
+                            Ok::<_, anyhow::Error>("Wrote the build files for Steam".into())
+                        });
                     }
                 }
             }

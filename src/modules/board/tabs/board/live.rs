@@ -1,20 +1,77 @@
 //! A board kept in a file of its own, which other programs can read and change. The file wins when both changed.
 use super::*;
+use crate::ui::background::{self, Pending};
 use std::path::{Path, PathBuf};
 
 pub(super) const STOP: &str = "Stop keeping this board in a file";
 const USE: &str = "Use the file";
 const EVERY: Duration = Duration::from_millis(700);
 
-/// The file as it was when the two were last alike.
-struct Live {
+/// What is known of the file of a board.
+enum Live {
+    /// It was just chosen, so the board is written to it, whatever it holds.
+    Chosen,
+    /// When it was written and what the board was when the two were last alike.
+    Alike { mtime: Option<SystemTime>, board: Bd },
+}
+
+/// What a look at the file of a board needs.
+struct Job {
+    path: PathBuf,
+    chosen: bool,
+    /// When the file was written, as far as is known.
     mtime: Option<SystemTime>,
-    bytes: Vec<u8>,
+    /// The board, when the file does not have it like this.
+    board: Option<Bd>,
+    next_img: u32,
+    imgs: HashMap<u32, Img>,
+}
+
+enum Found {
+    Alike,
+    /// Something else wrote the file.
+    News(Option<SystemTime>, files::Came),
+    Unreadable(String),
+    /// The board was written, or that failed (`trouble`).
+    Wrote {
+        mtime: Option<SystemTime>,
+        board: Bd,
+        trouble: Option<String>,
+    },
+}
+
+impl Job {
+    /// Reads the file when it has changed, or else writes what changed here.
+    fn run(self) -> Found {
+        let now = mtime(&self.path);
+        if !self.chosen && now.is_some() && now != self.mtime {
+            return match files::read_file(&self.path, &self.imgs) {
+                Ok((mtime, came)) => Found::News(mtime, came),
+                Err(why) => Found::Unreadable(why),
+            };
+        }
+        let Some(board) = self.board else { return Found::Alike };
+        let known = if self.chosen { now } else { self.mtime };
+        let written = crate::project::save_doc(&self.path, &files::own_file(board.clone(), self.next_img, &self.imgs));
+        Found::Wrote {
+            mtime: if written.is_ok() { mtime(&self.path) } else { known },
+            board,
+            trouble: written.err().map(|e| e.to_string()),
+        }
+    }
+}
+
+/// A job that runs. The file of a board has one at a time.
+struct Look {
+    answer: Option<Pending<Found>>,
+    /// The board is not kept in the file any more, or was put in it anew: what this finds does not count.
+    stale: bool,
 }
 
 #[derive(Default)]
 pub(super) struct LiveFiles {
     files: HashMap<String, Live>,
+    looks: HashMap<String, Look>,
     /// The files chosen on this computer. A path that only came with a project waits until the user says so.
     chosen: HashSet<String>,
     /// The files that cannot be read, once the user was told.
@@ -33,12 +90,12 @@ fn stored() -> HashSet<String> {
     store().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
-fn mtime(path: &Path) -> Option<SystemTime> {
+pub(super) fn mtime(path: &Path) -> Option<SystemTime> {
     std::fs::metadata(path).and_then(|m| m.modified()).ok()
 }
 
-fn file_name(link: &str) -> String {
-    Path::new(link).file_name().map_or_else(|| link.to_string(), |n| n.to_string_lossy().to_string())
+fn file_name(path: &Path) -> String {
+    path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().to_string()
 }
 
 impl LiveFiles {
@@ -60,19 +117,42 @@ impl LiveFiles {
             notify(Level::Warn, format!("Couldn't remember the live file for the next time: {e}"));
         }
     }
+    fn forget(&mut self, link: &str) {
+        self.files.remove(link);
+        self.told.remove(link);
+        if let Some(look) = self.looks.get_mut(link) {
+            look.stale = true;
+        }
+    }
 }
 
 impl Board {
-    pub(super) fn live_json(&self, k: usize) -> Vec<u8> {
-        serde_json::to_vec(&self.doc.boards[k]).unwrap_or_default()
-    }
-    /// Board `k` is kept in the file the user chose; `bytes` is the board as the file has it.
-    pub(super) fn go_live(&mut self, k: usize, path: &Path, bytes: Vec<u8>) {
+    /// Board `k` is kept in the file the user chose. `read` says when that was written, for a board that was just read from
+    /// it; without it the board is written to the file.
+    pub(super) fn go_live(&mut self, k: usize, path: &Path, read: Option<SystemTime>) {
         let link = path.to_string_lossy().to_string();
         self.live.choose(&link);
-        self.live.told.remove(&link);
-        self.live.files.insert(link.clone(), Live { mtime: mtime(path), bytes });
-        self.set_link(k, link);
+        self.live.forget(&link);
+        // A file holds one board.
+        for other in (0..self.doc.boards.len()).filter(|i| *i != k) {
+            if self.doc.boards[other].link == link {
+                self.set_link(other, String::new());
+            }
+        }
+        self.set_link(k, link.clone());
+        let known = match read {
+            Some(_) => Live::Alike { mtime: read, board: self.doc.boards[k].clone() },
+            None => Live::Chosen,
+        };
+        self.live.files.insert(link, known);
+    }
+    /// Shows the board that is already kept in the file at `path`. False when there is none.
+    pub(super) fn show_live(&mut self, path: &Path) -> bool {
+        let link = path.to_string_lossy();
+        let Some(k) = self.doc.boards.iter().position(|b| b.link == link) else { return false };
+        self.live.choose(&link);
+        self.show_board(k);
+        true
     }
     /// A link is not a step of undo: going back to one would load its file over the board.
     fn set_link(&mut self, k: usize, link: String) {
@@ -82,8 +162,7 @@ impl Board {
     pub(super) fn stop_live(&mut self, k: usize) {
         let link = self.doc.boards[k].link.clone();
         self.set_link(k, String::new());
-        self.live.files.remove(&link);
-        self.live.told.remove(&link);
+        self.live.forget(&link);
     }
     /// The board in front came with a live file that nobody chose on this computer: asks before the file is used.
     pub(super) fn live_bar(&mut self, ui: &mut egui::Ui) {
@@ -95,7 +174,7 @@ impl Board {
         theme::edge_bar(ui, "board_live", false, |ui| {
             ui.horizontal(|ui| {
                 ui.add_space(theme::size::INSET);
-                let words = format!("This board is kept in {}. Use it on this computer?", file_name(&link));
+                let words = format!("This board is kept in {}. Use it on this computer?", file_name(Path::new(&link)));
                 // A long name is cut, so that both answers stay in view.
                 let answers: f32 = [USE, STOP].map(|name| theme::button_width(ui, name) + ui.spacing().item_spacing.x).iter().sum();
                 ui.scope(|ui| {
@@ -111,75 +190,103 @@ impl Board {
             });
         });
     }
-    fn live_load(&mut self, k: usize, e: &HashMap<String, Vec<u8>>) -> bool {
-        let Some(mut doc) = files::entry(e, "boards.json").and_then(|b| crate::project::parse::<Doc>(b)) else { return false };
-        repair(&mut doc);
-        let Some(mut bd) = doc.boards.into_iter().next() else { return false };
-        // What was changed here just before is a step of its own.
-        self.commit_now();
-        self.adopt_pictures(&mut bd, |name| files::entry(e, name));
-        bd.link = self.doc.boards[k].link.clone();
-        self.doc.boards[k] = bd;
-        true
-    }
+    /// Follows the live files; call it once a frame, also while the tab is hidden.
     pub(super) fn live_sync(&mut self, ctx: &egui::Context) {
+        let found = self.take_looks();
         if !self.doc.boards.iter().any(|b| self.live.follows(&b.link)) {
             return;
         }
         ctx.request_repaint_after(EVERY);
-        if self.live.poll.is_some_and(|t| t.elapsed() < EVERY) {
-            return;
-        }
-        self.live.poll = Some(Instant::now());
-        for k in 0..self.doc.boards.len() {
-            if self.live.follows(&self.doc.boards[k].link) {
-                self.live_step(k);
+        let due = self.live.poll.is_none_or(|t| t.elapsed() >= EVERY);
+        if due {
+            self.live.poll = Some(Instant::now());
+            for k in 0..self.doc.boards.len() {
+                self.look(k);
             }
         }
-        // Also while the tab is hidden, or the file of the project would not be saved with it.
-        self.flush_undo(ctx);
+        if due || found {
+            // The project would not be saved with it otherwise while the tab is hidden.
+            self.flush_undo(ctx);
+        }
     }
-    /// Takes over what changed in the file of board `k`, or else writes what changed here.
-    pub(super) fn live_step(&mut self, k: usize) {
+    /// Looks at the file of board `k` in the background.
+    fn look(&mut self, k: usize) {
         let link = self.doc.boards[k].link.clone();
+        if !self.live.follows(&link) || self.live.looks.contains_key(&link) {
+            return;
+        }
+        let job = self.job(k);
+        // The project is saved with what is written here, so Kiln closing half way would bring the old board back.
+        let saving = job.board.is_some().then(background::saving);
+        let work = move || {
+            let _saving = saving;
+            job.run()
+        };
+        self.live.looks.insert(link, Look { answer: Some(background::start(work)), stale: false });
+    }
+    fn job(&self, k: usize) -> Job {
+        let board = &self.doc.boards[k];
+        let known = self.live.files.get(&board.link);
+        let (mtime, alike) = match known {
+            Some(Live::Alike { mtime, board: as_filed }) => (*mtime, as_filed == board),
+            Some(Live::Chosen) | None => (None, false),
+        };
+        Job {
+            path: PathBuf::from(&board.link),
+            chosen: matches!(known, Some(Live::Chosen)),
+            mtime,
+            board: (!alike).then(|| board.clone()),
+            next_img: self.doc.next_img,
+            imgs: self.imgs.clone(),
+        }
+    }
+    /// Takes in what the looks found. True when one ended.
+    fn take_looks(&mut self) -> bool {
+        let mut ended = vec![];
+        self.live.looks.retain(|link, look| {
+            let Some(found) = background::done(&mut look.answer) else { return true };
+            ended.extend(found.filter(|_| !look.stale).map(|found| (link.clone(), found)));
+            false
+        });
+        let any = !ended.is_empty();
+        for (link, found) in ended {
+            self.found(link, found);
+        }
+        any
+    }
+    fn found(&mut self, link: String, found: Found) {
+        let Some(k) = self.doc.boards.iter().position(|b| b.link == link) else { return };
         let path = PathBuf::from(&link);
-        let now = mtime(&path);
-        let known = self.live.files.get(&link).map(|l| l.mtime);
-        if now.is_some() && known != Some(now) {
-            let read = match crate::project::load_doc(&path) {
-                Ok(e) if self.live_load(k, &e) => Ok(()),
-                Ok(_) => Err("there is no board in it".to_string()),
-                Err(e) => Err(e.to_string()),
-            };
-            if let Err(why) = read {
+        match found {
+            Found::Alike => {}
+            Found::News(mtime, mut came) => {
+                self.live.told.remove(&link);
+                // What was changed here just before is a step of its own.
+                self.commit_now();
+                let mut board = came.boards.swap_remove(0);
+                self.adopt_pictures(&mut board, &came.pictures);
+                board.link = link.clone();
+                self.doc.boards[k] = board.clone();
+                let name = board.name.clone();
+                // The first time it only comes with the project.
+                if self.live.files.insert(link, Live::Alike { mtime, board }).is_some() {
+                    notify(Level::Info, format!("Board {name} updated from {}", file_name(&path)));
+                }
+            }
+            Found::Unreadable(why) => {
                 // Tried again at the next look: another program may be in the middle of writing it.
                 if self.live.told.insert(link) {
                     let what = "Nothing is written to it until it can be read";
                     notify(Level::Warn, format!("Couldn't read the live file {}: {why}. {what}", path.display()));
                 }
-                return;
             }
-            self.live.told.remove(&link);
-            if known.is_some() {
-                notify(Level::Info, format!("Board {} updated from {}", self.doc.boards[k].name, file_name(&link)));
+            Found::Wrote { mtime, board, trouble } => {
+                if let Some(why) = trouble {
+                    notify(Level::Warn, format!("Couldn't write {}: {why}", path.display()));
+                }
+                self.live.files.insert(link, Live::Alike { mtime, board });
             }
-            let bytes = self.live_json(k);
-            self.live.files.insert(link, Live { mtime: now, bytes });
-            return;
         }
-        let bytes = self.live_json(k);
-        if self.live.files.get(&link).is_some_and(|l| l.bytes == bytes) {
-            return;
-        }
-        let entries: Vec<(String, Vec<u8>)> = self.board_entries(&[k]).into_iter().map(|(n, v)| (format!("board/{n}"), v)).collect();
-        let written = match crate::project::save_doc(&path, &entries) {
-            Ok(()) => mtime(&path),
-            Err(e) => {
-                notify(Level::Warn, format!("Couldn't write {}: {e}", path.display()));
-                known.flatten()
-            }
-        };
-        self.live.files.insert(link, Live { mtime: written, bytes });
     }
 }
 

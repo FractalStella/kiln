@@ -1,9 +1,9 @@
 //! The Tasks, Snippets and Sizes tabs under the editor, and running a game's test scripts for the Tests tab.
 
 use super::{Code, docks};
-use crate::auto_export::{Pending, done, look_up};
 use crate::ember::engine_answers::Snippet;
 use crate::modules::{Level, notify};
+use crate::ui::background::{self, Pending, done};
 use crate::ui::theme;
 use eframe::egui::{self, RichText};
 use serde::{Deserialize, Serialize};
@@ -200,7 +200,7 @@ impl Code {
         };
         let Some(root) = self.root.clone() else { return };
         let result = result.to_string();
-        self.checks.script_results = Some(look_up(move || {
+        self.checks.script_results = Some(background::start(move || {
             let at = |file: &Path, test: &str| {
                 let text = std::fs::read_to_string(file).unwrap_or_default();
                 text.lines().position(|l| l.trim_start().starts_with(&format!("func {test}("))).unwrap_or(0)
@@ -362,7 +362,7 @@ impl Code {
         let stale = self.tools.sizes.as_ref().is_none_or(|(at, root, _)| at.elapsed() > COUNT_EVERY || root != project);
         if stale && self.tools.counting.is_none() {
             let root = project.to_path_buf();
-            self.tools.counting = Some(look_up(move || {
+            self.tools.counting = Some(background::start(move || {
                 let all = sizes(&root);
                 (root, all)
             }));

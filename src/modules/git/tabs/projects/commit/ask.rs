@@ -1,7 +1,6 @@
 //! The questions before something that throws work away, and the note for changes stored for later.
 use super::Commit;
 use crate::modules::git::tabs::projects::vcs;
-use crate::modules::{Level, notify};
 use crate::theme;
 use crate::ui::dialog::{self, Answer, Dialog};
 use eframe::egui::{self, RichText};
@@ -21,12 +20,10 @@ impl Commit {
         self.ask = Some(danger);
     }
 
-    /// The open question, if any. True once something was done, so the project has to be read again.
-    pub(crate) fn confirm_window(&mut self, ctx: &egui::Context) -> bool {
-        if self.store_window(ctx) {
-            return true;
-        }
-        let Some(danger) = self.ask.clone() else { return false };
+    /// The open question, if any.
+    pub(crate) fn confirm_window(&mut self, ctx: &egui::Context) {
+        self.store_window(ctx);
+        let Some(danger) = self.ask.clone() else { return };
         let (title, warning, button) = match &danger {
             Danger::Discard(file) => ("Discard changes?".to_string(), format!("{file} goes back to how it was in the last commit. New files are deleted. Kiln keeps a copy in .git/kiln-rescue."), "Discard"),
             Danger::ResetAll => ("Discard all changes?".to_string(), "Every changed file goes back to the last commit, and new files are deleted. Kiln keeps a copy of them in .git/kiln-rescue.".to_string(), "Discard everything"),
@@ -53,54 +50,47 @@ impl Commit {
         } else {
             dialog::confirm(ctx, &title, warning, button)
         };
-        if answer == Answer::Main && self.free() {
-            let project = self.project.clone();
-            let result = match &danger {
-                Danger::Discard(file) => vcs::discard(&project, file).map(|_| "Discarded".to_string()),
-                Danger::ResetAll => vcs::discard_all(&project).map(|_| "All changes discarded. Copies are in .git/kiln-rescue".to_string()),
-                Danger::Side(file, side) => vcs::resolve(&project, file, side).map(|_| format!("Solved {file}")),
-                Danger::AbortMerge => vcs::merge_abort(&project).map(|_| "Merge cancelled".to_string()),
-                Danger::ResetTo { hash, .. } => vcs::reset_hard(&project, hash).map(|_| format!("Reset to {hash}")),
-                Danger::Revert { hash, .. } => vcs::revert_commit(&project, hash).map(|new| format!("Reverted in {new}")),
-            };
-            match result {
-                Ok(message) => notify(Level::Success, message),
-                Err(e) => notify(Level::Error, format!("{e:#}")),
+        if answer.waiting() || answer == Answer::Main && !self.free() {
+            return;
+        }
+        self.ask = None;
+        if answer == Answer::Main {
+            self.go(danger);
+        }
+    }
+
+    /// Does what was asked about.
+    fn go(&mut self, danger: Danger) {
+        match danger {
+            Danger::Discard(file) => self.run("Discarding", move |p| vcs::discard(p, &file).map(|_| "Discarded".into())),
+            Danger::ResetAll => {
+                self.run("Discarding", |p| vcs::discard_all(p).map(|_| "All changes discarded. Copies are in .git/kiln-rescue".into()))
             }
-            self.ask = None;
-            self.open(&project);
-            return true;
+            Danger::Side(file, side) => {
+                self.run("Solving a conflict", move |p| vcs::resolve(p, &file, side).map(|_| format!("Solved {file}")))
+            }
+            Danger::AbortMerge => self.run("Cancelling the merge", |p| vcs::merge_abort(p).map(|_| "Merge cancelled".into())),
+            Danger::ResetTo { hash, .. } => self.run("Resetting", move |p| vcs::reset_hard(p, &hash).map(|_| format!("Reset to {hash}"))),
+            Danger::Revert { hash, .. } => {
+                self.run("Reverting", move |p| vcs::revert_commit(p, &hash).map(|new| format!("Reverted in {new}")))
+            }
         }
-        if answer == Answer::Cancel {
-            self.ask = None;
-        }
-        false
     }
 
     /// Asks for a note, then sets every changed file aside (git stash).
-    fn store_window(&mut self, ctx: &egui::Context) -> bool {
-        let Some(note) = &mut self.store else { return false };
+    fn store_window(&mut self, ctx: &egui::Context) {
+        let Some(note) = &mut self.store else { return };
         let answer = Dialog::new("Store changes for later").main("Store changes").tip("Set them aside (git stash)").show(ctx, |ui, _| {
             let what = "Every changed file goes back to the last commit. Get the changes back under Stored for later in Branches.";
             ui.label(RichText::new(what).color(theme::TEXT_SECONDARY));
             ui.add(theme::kit::TextEdit::singleline(note).hint_text("Note (optional)").desired_width(f32::INFINITY));
         });
-        if answer.waiting() {
-            return false;
-        }
-        if answer == Answer::Main && !self.free() {
-            return false;
+        if answer.waiting() || answer == Answer::Main && !self.free() {
+            return;
         }
         let note = self.store.take().unwrap_or_default();
-        if answer != Answer::Main {
-            return false;
+        if answer == Answer::Main {
+            self.run("Storing the changes", move |p| vcs::stash_save(p, &note).map(|_| "Stored for later".into()));
         }
-        let project = self.project.clone();
-        match vcs::stash_save(&project, &note) {
-            Ok(()) => notify(Level::Success, "Stored for later"),
-            Err(e) => notify(Level::Error, format!("{e:#}")),
-        }
-        self.open(&project);
-        true
     }
 }

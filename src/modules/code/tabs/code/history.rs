@@ -1,5 +1,5 @@
 use super::Code;
-use crate::auto_export::{Pending, done, look_up};
+use crate::ui::background::{self, Pending, done};
 use crate::ui::code::text::hash_of;
 use crate::ui::dialog::{Answer, Dialog};
 use crate::ui::theme;
@@ -116,7 +116,7 @@ impl Code {
     pub(super) fn show_diff_head(&mut self) {
         let Some(d) = self.current() else { return };
         let (path, now) = (d.path.clone(), d.text.clone());
-        self.views.asked_diff = Some(look_up(move || (crate::ui::code::git::head_text(&path), now)));
+        self.views.asked_diff = Some(background::start(move || (crate::ui::code::git::head_text(&path), now)));
     }
 
     pub(super) fn views_windows(&mut self, ctx: &egui::Context) {

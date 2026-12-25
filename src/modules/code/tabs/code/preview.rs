@@ -1,5 +1,5 @@
 use super::Code;
-use crate::auto_export::{Pending, done, look_up};
+use crate::ui::background::{self, Pending, done};
 use crate::ui::canvas2d::{Anchor, View2D};
 use crate::ui::theme;
 use eframe::egui::{self, Rect, RichText, TextureHandle, TextureOptions, pos2, vec2};
@@ -60,7 +60,7 @@ pub fn load(ctx: &egui::Context, path: &Path, kind: Kind) -> Shown {
     if kind == Kind::Image {
         let path = path.to_path_buf();
         let max = ctx.input(|i| i.max_texture_side) as u32;
-        shown.reading = Some(look_up(move || read_picture(&path, max)));
+        shown.reading = Some(background::start(move || read_picture(&path, max)));
     }
     shown
 }

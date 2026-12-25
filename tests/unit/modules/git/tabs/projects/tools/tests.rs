@@ -12,6 +12,8 @@ fn every_page_draws_and_shows_what_it_is_for() {
     ctx.set_fonts(theme::fonts(true));
     let mut t = GitTools { open: true, ..Default::default() };
     let mut cfg = net::Cfg::default();
+    let mut form = Commit::default();
+    let project = super::super::core::in_workspace(&d);
     let mut wrong = vec![];
     // Each page draws, and shows the thing it is for (a whole line of its text).
     for (page, shows) in [
@@ -24,7 +26,7 @@ fn every_page_draws_and_shows_what_it_is_for() {
         let mut text = String::new();
         for _ in 0..2 {
             let out = crate::theme::run_headless(&ctx, egui::RawInput::default(), |ui| {
-                t.show(ui.ctx(), &d, "main", Some("a/b"), &mut cfg);
+                t.show(ui.ctx(), &project, Some("a/b"), &mut cfg, &mut form);
             });
             text = crate::theme::long_text(&out, 0).join("\n");
         }
@@ -43,9 +45,11 @@ fn another_project_starts_with_empty_fields() {
     ctx.set_fonts(theme::fonts(true));
     let mut t = GitTools { open: true, ..Default::default() };
     let mut cfg = net::Cfg::default();
+    let mut form = Commit::default();
     let mut draw = |t: &mut GitTools, at: &Path| {
+        let project = Project { path: at.to_path_buf(), ..Default::default() };
         crate::theme::run_headless(&ctx, egui::RawInput::default(), |ui| {
-            t.show(ui.ctx(), at, "main", None, &mut cfg);
+            t.show(ui.ctx(), &project, None, &mut cfg, &mut form);
         });
     };
     draw(&mut t, &one);

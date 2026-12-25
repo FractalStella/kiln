@@ -1,6 +1,6 @@
 use super::{Code, Row, tree};
-use crate::auto_export::{done, look_up};
 use crate::theme::size;
+use crate::ui::background::{self, done};
 use crate::ui::theme;
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, Sense, Stroke, pos2, vec2};
 use std::collections::{HashMap, HashSet};
@@ -141,7 +141,7 @@ impl Code {
             self.git_files = HashMap::new();
             return;
         };
-        self.git_job = Some(look_up(move || git_state(&root)));
+        self.git_job = Some(background::start(move || git_state(&root)));
     }
 
     fn take_git_state(&mut self) {

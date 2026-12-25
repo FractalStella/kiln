@@ -1,5 +1,5 @@
 use super::{Code, docks, run, tools, tree};
-use crate::auto_export::{Pending, done, look_up};
+use crate::ui::background::{self, Pending, done};
 use crate::ui::code::git::{self, BlameLine};
 use crate::ui::code::text::hash_of;
 use crate::ui::theme;
@@ -102,7 +102,7 @@ impl Code {
         }
         if !self.checks.heads.contains_key(&path) && self.checks.head_job.is_none() {
             let file = path.clone();
-            self.checks.head_job = Some(look_up(move || {
+            self.checks.head_job = Some(background::start(move || {
                 let head = git::head_text(&file);
                 (file, head)
             }));
@@ -150,7 +150,7 @@ impl Code {
             }
             if !self.checks.blames.contains_key(&path) && self.checks.blaming.is_none() {
                 let file = path.clone();
-                self.checks.blaming = Some(look_up(move || {
+                self.checks.blaming = Some(background::start(move || {
                     let lines = git::blame(&file);
                     (file, lines)
                 }));
@@ -187,7 +187,7 @@ impl Code {
         self.show_panel(docks::TESTS);
         if self.game().is_some() {
             let game = root.clone();
-            self.checks.scripts_job = Some(look_up(move || tools::test_scripts(&game)));
+            self.checks.scripts_job = Some(background::start(move || tools::test_scripts(&game)));
             if run::find_project(&root).is_none() {
                 return;
             }
@@ -267,7 +267,7 @@ impl Code {
         // An open tab is searched as it stands, saved or not.
         let open: HashMap<PathBuf, String> =
             self.docs.iter().filter(|d| is_cs(&d.path)).map(|d| (d.path.clone(), d.text.clone())).collect();
-        self.checks.results_job = Some(look_up(move || {
+        self.checks.results_job = Some(background::start(move || {
             let xml = std::fs::read_to_string(root.join("TestResults").join("kiln.trx")).unwrap_or_default();
             let mut results = parse_trx(&xml);
             if results.is_empty() {

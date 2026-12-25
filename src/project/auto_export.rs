@@ -192,34 +192,14 @@ pub fn in_background(work: impl FnOnce() + Send + 'static) {
         work();
     });
 }
-pub type Pending<T> = std::sync::mpsc::Receiver<T>;
+pub use crate::ui::background::{Pending, done};
+/// `background::start`, one at a time with the exports.
 pub fn start<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Pending<T> {
     let (tx, rx) = std::sync::mpsc::channel();
     in_background(move || {
         let _ = tx.send(work());
     });
     rx
-}
-/// `start` for an answer that is only shown: it waits for no other work, and closing Kiln does not wait for it.
-pub fn look_up<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Pending<T> {
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = tx.send(work());
-        if let Some(c) = crate::ui::files::ctx() {
-            c.request_repaint();
-        }
-    });
-    rx
-}
-/// Empties `slot` once the work is through: `Some(None)` when it ended without an answer.
-pub fn done<T>(slot: &mut Option<Pending<T>>) -> Option<Option<T>> {
-    let got = match slot.as_ref()?.try_recv() {
-        Ok(value) => Some(value),
-        Err(std::sync::mpsc::TryRecvError::Disconnected) => None,
-        Err(std::sync::mpsc::TryRecvError::Empty) => return None,
-    };
-    *slot = None;
-    Some(got)
 }
 pub fn wait() {
     for _ in 0..600 {

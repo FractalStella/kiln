@@ -249,7 +249,7 @@ fn pull_with(path: &Path) -> Result<String> {
 
 /// Moves the current branch forward to `to`; git refuses, changing nothing, when uncommitted changes touch the same files.
 pub fn forward(path: &Path, to: &str, why: &str) -> Result<()> {
-    super::vcs::spare_ignored(path, &format!("HEAD..{to}"), why)?;
+    super::ignored::spare(path, "HEAD", to, why)?;
     crate::project::store::before_git(path, false)?;
     git::run(path, &["merge", "--ff-only", "-q", to])
         .map(|_| ())
@@ -426,7 +426,7 @@ pub fn checkout(path: &Path, name: &str) -> Result<()> {
     // A branch that is only on the server is made here by the switch.
     let id = ["heads", "remotes/origin"].iter().find_map(|place| git::commit_id(path, &format!("refs/{place}/{name}")));
     if let Some(id) = id.filter(|_| git::has_commits(path)) {
-        super::vcs::spare_ignored(path, &format!("HEAD..{id}"), "switch")?;
+        super::ignored::spare(path, "HEAD", &id, "switch")?;
     }
     crate::project::store::before_git(path, false)?;
     git::run(path, &["switch", "-q", name]).map(|_| ()).context("Commit or discard your changes first")

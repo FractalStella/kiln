@@ -57,6 +57,7 @@ pub fn rewrite(p: &Path, steps: &[Step]) -> Result<String> {
     }
     let old = git::commit_id(p, "HEAD").context("No commits")?;
     let base = git::commit_id(p, &format!("{}^", before[0].id)).context("The oldest commit has no parent")?;
+    super::ignored::spare_replayed(p, &format!("{base}..HEAD"), "rewrite")?;
     crate::project::store::before_git(p, false)?;
     git::run(p, &["switch", "-q", "--detach", &base])?;
     let done = replay(p, steps, &base);

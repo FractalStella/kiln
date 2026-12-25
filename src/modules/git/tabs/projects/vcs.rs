@@ -1,4 +1,4 @@
-use super::shelf;
+use super::{ignored, shelf};
 use crate::platform::git;
 use anyhow::{Context, Result, bail};
 use std::path::Path;
@@ -403,6 +403,7 @@ pub fn commit_staged(p: &Path, msg: &str, amend: bool) -> Result<String> {
 pub fn reset_hard(p: &Path, rev: &str) -> Result<()> {
     own_only(p)?;
     let _held = shelf::hold();
+    ignored::spare(p, "HEAD", rev, "reset")?;
     rescue(p, None)?;
     crate::project::store::before_git(p, false)?;
     git::run(p, &["reset", "-q", "--hard", rev])?;
@@ -416,6 +417,14 @@ fn parent_count(p: &Path, rev: &str) -> Result<usize> {
     Ok(line.split_whitespace().count().saturating_sub(1))
 }
 
+/// What stood before commit `id`: its parent, or the empty tree for the first commit.
+fn before(p: &Path, id: &str) -> Result<String> {
+    if parent_count(p, id)? > 0 {
+        return Ok(format!("{id}^"));
+    }
+    Ok(git::run(p, &["hash-object", "-t", "tree", "--stdin"])?.trim().to_string())
+}
+
 pub fn revert_commit(p: &Path, rev: &str) -> Result<String> {
     own_only(p)?;
     nothing_open(p)?;
@@ -423,6 +432,7 @@ pub fn revert_commit(p: &Path, rev: &str) -> Result<String> {
     if parent_count(p, &id)? > 1 {
         bail!("That is a merge commit: revert it with git on the command line");
     }
+    ignored::spare(p, &id, &before(p, &id)?, "revert")?;
     crate::project::store::before_git(p, false)?;
     let started = git::run_command(as_me(p)?.args(["revert", "--no-commit", &id]));
     crate::project::store::restore_after_revert(p);
@@ -449,6 +459,7 @@ pub fn cherry_pick(p: &Path, rev: &str) -> Result<String> {
     if git::succeeds(p, &["merge-base", "--is-ancestor", &id, "HEAD"]) {
         bail!("This branch already has that commit");
     }
+    ignored::spare(p, &before(p, &id)?, &id, "copy")?;
     crate::project::store::before_git(p, false)?;
     let started = git::run_command(as_me(p)?.args(["cherry-pick", "--no-commit", &id]));
     if started.is_err() || !git::conflicts(p).is_empty() {
@@ -498,6 +509,7 @@ pub fn stash_pop(p: &Path, id: &str) -> Result<()> {
     let _held = shelf::hold();
     // Only then is every conflict after it one of the stored changes, and not a file that is being fixed by hand.
     ready(p)?;
+    ignored::spare(p, &format!("{id}^"), id, "stored work")?;
     let Err(why) = git::run(p, &["stash", "pop", "-q", &stash_ref(p, id)?]) else { return Ok(()) };
     if git::conflicts(p).is_empty() {
         return Err(why);
@@ -582,50 +594,12 @@ pub fn merge(p: &Path, branch: &str) -> Result<Merged> {
     r
 }
 
-/// How many file names a message lists before it only counts the rest.
-const NAMED: usize = 5;
-
-/// Refuses what brings in the changes of `range` (two revisions, as `git diff` takes them) while it would replace a file
-/// that git ignores here. git itself writes over those without a word, and its `--no-overwrite-ignore` does nothing in a
-/// merge of two sides.
-pub fn spare_ignored(p: &Path, range: &str, what: &str) -> Result<()> {
-    let root = git::toplevel(p).context("Not a git project")?;
-    let incoming = git::run(&root, &["diff", "--name-only", "--no-ext-diff", "--no-renames", "--diff-filter=d", "-z", range, "--"])?;
-    if incoming.is_empty() {
-        return Ok(());
-    }
-    let ignored = git::run(&root, &["ls-files", "-z", "--others", "--ignored", "--exclude-standard"])?;
-    let hit = replaced(&incoming, &ignored);
-    if hit.is_empty() {
-        return Ok(());
-    }
-    let more = if hit.len() > NAMED { format!(" and {} more", hit.len() - NAMED) } else { String::new() };
-    let names = hit[..hit.len().min(NAMED)].join(", ");
-    bail!("The {what} would replace files that git ignores here: {names}{more}. Nothing was changed. Move or delete them, then try again")
-}
-
-/// The files of `there` that writing `incoming` would replace, also where one side has a folder with the other's name.
-/// Both are lists from git, split by NUL.
-fn replaced<'a>(incoming: &str, there: &'a str) -> Vec<&'a str> {
-    fn folders(path: &str) -> impl Iterator<Item = &str> {
-        path.match_indices('/').map(move |(at, _)| &path[..at])
-    }
-    let files: std::collections::HashSet<&str> = incoming.split('\0').filter(|f| !f.is_empty()).collect();
-    let parents: std::collections::HashSet<&str> = files.iter().flat_map(|f| folders(f)).collect();
-    // Another repository inside this one is listed as a folder, `name/`.
-    let hit = |f: &str| {
-        let name = f.trim_end_matches('/');
-        files.contains(name) || name == f && parents.contains(name) || folders(name).any(|d| files.contains(d))
-    };
-    there.split('\0').filter(|f| !f.is_empty() && hit(f)).collect()
-}
-
 /// Starts a merge of `their` without committing; Kiln's merge driver and [`combine_all`] settle what they can.
 /// Returns the files still in conflict and Kiln's notes on the ones it combined.
 pub fn start_merge(p: &Path, their: &str, why: &str) -> Result<(Vec<String>, Vec<String>)> {
     // Without a common commit git refuses the merge, and says so.
-    if git::succeeds(p, &["merge-base", "HEAD", their]) {
-        spare_ignored(p, &format!("HEAD...{their}"), why)?;
+    if let Some(base) = git::line(p, &["merge-base", "HEAD", their]) {
+        ignored::spare(p, &base, their, why)?;
     }
     crate::project::store::before_git(p, false)?;
     let started = git::output(as_me(p)?.args(["merge", "--no-commit", "--no-ff", "-q", their]))?;
@@ -914,7 +888,8 @@ pub fn finish_merge(p: &Path, msg: &str) -> Result<String> {
 pub fn rebase(p: &Path, onto: &str) -> Result<String> {
     own_only(p)?;
     ready(p)?;
-    spare_ignored(p, &format!("HEAD..refs/heads/{onto}"), "rebase")?;
+    ignored::spare(p, "HEAD", &format!("refs/heads/{onto}"), "rebase")?;
+    ignored::spare_replayed(p, &format!("refs/heads/{onto}..HEAD"), "rebase")?;
     crate::project::store::before_git(p, false)?;
     let count = git::run(p, &["rev-list", "--count", &format!("refs/heads/{onto}..HEAD")])?.trim().parse::<usize>().unwrap_or(0);
     if let Err(why) = git::run_command(as_me(p)?.args(["rebase", "-q", &format!("refs/heads/{onto}")])) {

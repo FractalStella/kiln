@@ -250,7 +250,7 @@ impl Board {
     }
 
     /// Goes to board `k`, opening its tab when it was closed.
-    fn show_board(&mut self, k: usize) {
+    pub(super) fn show_board(&mut self, k: usize) {
         if !self.open.contains(&k) {
             self.open.push(k);
         }
@@ -278,6 +278,9 @@ impl Board {
                 theme::fact(ui, "doing", format!("{} in progress", cards(Some(DOING)).count()));
                 theme::fact(ui, "done", format!("{} done", cards(Some(DONE)).count()));
                 theme::fact_ink(ui, "late", format!("{late} late"), if late > 0 { theme::DANGER } else { theme::TEXT_SECONDARY });
+                if !self.coming.is_empty() {
+                    theme::fact(ui, "opening", crate::util::text::pl(format!("Opening {} file(s)…", self.coming.len())));
+                }
             },
             |ui| {
                 theme::fact(

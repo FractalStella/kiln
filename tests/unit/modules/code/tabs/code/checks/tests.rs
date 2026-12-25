@@ -28,7 +28,7 @@ fn another_folder_drops_what_was_asked_about_the_old_one() {
     let mut code = Code::new();
     code.checks.blame_on = true;
     code.checks.problem = Some("old".into());
-    code.checks.scripts_job = Some(look_up(|| vec!["res://test_old.gd".to_string()]));
+    code.checks.scripts_job = Some(background::start(|| vec!["res://test_old.gd".to_string()]));
     assert!(code.tests_running());
     code.forget_checks();
     assert!(!code.tests_running() && code.checks.problem.is_none() && code.checks.blame_on);

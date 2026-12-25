@@ -60,7 +60,6 @@ impl Projects {
         if self.release_read != Some(written) {
             self.release_read = Some(written);
             self.presets = core::godot_presets(&p.path);
-            self.changelog = net::changelog(&p.path);
         }
         let steps = [
             (Step::Build, "1. Build", "Make the files that players run"),
@@ -92,12 +91,12 @@ impl Projects {
             };
             theme::empty_note(ui, "export", "No export presets yet", say);
         }
-        let busy = self.job.is_some();
+        let busy = self.commit.busy();
         for (i, preset) in self.presets.iter().enumerate() {
             ui.horizontal_wrapped(|ui| {
                 ui.label(egui::RichText::new(&preset.name).color(theme::TEXT));
                 ui.label(egui::RichText::new(&preset.platform).color(theme::TEXT_MUTED));
-                theme::enabled_group(ui, !busy, "Another task is still running", |ui| {
+                theme::enabled_group(ui, !busy, commit::BUSY, |ui| {
                     if theme::quiet_button(ui, "Build", "Build the game with this export preset").clicked() {
                         self.acts.push(Act::Build(i));
                     }
@@ -164,14 +163,14 @@ impl Projects {
         if self.presets.is_empty() {
             ui.label(egui::RichText::new("Nothing to send yet. Start with step 1.").color(theme::TEXT_MUTED));
         }
-        let busy = self.job.is_some();
+        let busy = self.commit.busy();
         for (i, preset) in self.presets.iter().enumerate() {
             let built = release::last_build(pc, preset).is_some();
             ui.horizontal_wrapped(|ui| {
                 ui.label(egui::RichText::new(&preset.name).color(theme::TEXT));
                 let missing = own(ui, pc, i, preset);
                 let why = match missing {
-                    _ if busy => Some("Another task is still running"),
+                    _ if busy => Some(commit::BUSY),
                     _ if !built => Some("Build it first"),
                     missing => missing,
                 };
@@ -228,26 +227,31 @@ impl Projects {
     }
 
     fn tell_step(&mut self, ui: &mut egui::Ui, p: &Project) {
-        let (since, changes) = &self.changelog;
+        let (since, changes) = &self.repo.changelog;
         theme::section(ui, &format!("Changes since {}", if since.is_empty() { "the start" } else { since }));
         for line in changes.iter().take(20) {
             ui.label(egui::RichText::new(line).color(theme::TEXT_SECONDARY));
         }
-        if changes.is_empty() {
+        let loading = changes.is_empty() && self.reading.is_some();
+        if loading {
+            ui.label(egui::RichText::new("Loading…").color(theme::TEXT_MUTED));
+        } else if changes.is_empty() {
             theme::empty_note(ui, "empty", "No commits yet", "Tick files in Changes and commit them.");
         }
         let text = changes.join("\n");
-        ui.horizontal_wrapped(|ui| {
-            if theme::quiet_button(ui, "Copy changelog", "").clicked() {
-                self.acts.push(Act::Copy(format!("{} {}\n\n{text}", p.name(), net::version(&p.path))));
-            }
-            if theme::quiet_button(ui, "Copy Patreon post", "A ready post: version, changes, download line").clicked() {
-                self.acts.push(Act::Copy(format!(
-                    "{} {} is out!\n\nWhat's new:\n{text}\n\nDownload: (add your link)",
-                    p.name(),
-                    net::version(&p.path)
-                )));
-            }
+        theme::enabled_group(ui, !loading, "The history is still being read", |ui| {
+            ui.horizontal_wrapped(|ui| {
+                if theme::quiet_button(ui, "Copy changelog", "").clicked() {
+                    self.acts.push(Act::Copy(format!("{} {}\n\n{text}", p.name(), self.repo.version)));
+                }
+                if theme::quiet_button(ui, "Copy Patreon post", "A ready post: version, changes, download line").clicked() {
+                    self.acts.push(Act::Copy(format!(
+                        "{} {} is out!\n\nWhat's new:\n{text}\n\nDownload: (add your link)",
+                        p.name(),
+                        self.repo.version
+                    )));
+                }
+            });
         });
     }
 }
