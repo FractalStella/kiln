@@ -16,3 +16,43 @@
  		build_container_hash_map(hash_map, data, name, child.second);
  	}
  }
+--- a/inkcpp_compiler/json_compiler.cpp
++++ b/inkcpp_compiler/json_compiler.cpp
+@@ -214,7 +214,7 @@
+ 		}
+ 
+ 		else {
+-			throw ink_exception("Failed to container member!");
++			inkFail("Failed to container member!");
+ 		}
+ 	}
+ 
+@@ -332,7 +332,7 @@
+ 	else if (get(command, "^var", val)) {
+ 		int ci;
+ 		if (! get(command, "ci", ci)) {
+-			throw ink_exception("failed to parse ci for pointer!");
++			inkFail("failed to parse ci for pointer!");
+ 		}
+ 		inkAssert(ci < 255, "only support until 255 stack hight for refernces");
+ 		_emitter->write_variable(Command::VALUE_POINTER, static_cast<CommandFlag>(ci + 1), val);
+@@ -417,7 +417,7 @@
+ 	}
+ 
+ 	else {
+-		throw ink_exception("failed to parse complex command!");
++		inkFail("failed to parse complex command!");
+ 	}
+ }
+ 
+--- a/inkcpp_compiler/reporter.cpp
++++ b/inkcpp_compiler/reporter.cpp
+@@ -98,7 +98,7 @@
+ 		if (_throw)
+ 		{
+ 			_throw = false;
+-			throw ink::ink_exception(("CRITICAL ERROR: " + val).c_str());
++			inkFail("CRITICAL ERROR: %s", val.c_str());
+ 		}
+ 
+ 		// Return success

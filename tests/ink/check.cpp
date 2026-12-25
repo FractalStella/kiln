@@ -17,12 +17,7 @@ static int failed = 0;
 
 static std::string story(const char *p_path) {
 	std::ifstream file(p_path, std::ios::binary);
-	std::string json((std::istreambuf_iterator<char>(file)), {}), out, error;
-	if (!compile(json, out, error)) {
-		printf("%s: %s\n", p_path, error.c_str());
-		exit(1);
-	}
-	return out;
+	return std::string((std::istreambuf_iterator<char>(file)), {});
 }
 
 static std::vector<std::string> read(Player &p) {

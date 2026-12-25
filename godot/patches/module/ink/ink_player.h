@@ -46,8 +46,15 @@ enum class Loaded {
 	VARIABLES, // the start of the story with the variables: the knot is gone
 };
 
-// Ink's own compiled JSON to the form the player reads. Needs exceptions, so only the editor has it.
-bool compile(const std::string &p_json, std::string &r_story, std::string &r_error);
+// Ink's own compiled JSON in the form inkcpp reads, with the names it only keeps as numbers.
+struct Story {
+	std::vector<std::string> variables;
+	std::vector<std::string> places;
+	std::string bytes;
+};
+
+// Throws where it can (see TRY_INK).
+bool compile(const std::string &p_json, Story &r_story, std::string &r_error);
 
 // Every call that can fail returns false or nothing and says why in `error`; the player then stands still.
 class Player {
@@ -57,7 +64,7 @@ class Player {
 	bool in_function = false; // the story waits for a bound function: it must not be moved or closed under it
 
 	void bind_now(const std::string &p_name);
-	bool begin();
+	bool begin(const std::string &p_json);
 	void start_over();
 	void bind_all();
 	bool restore(const std::string &p_shot);
@@ -69,7 +76,8 @@ public:
 	Player();
 	~Player();
 
-	bool open(const std::string &p_story);
+	// Takes the JSON that any Ink compiler writes.
+	bool open(const std::string &p_json);
 	// Every knot, and every stitch as knot.stitch.
 	const std::vector<std::string> &knots() const;
 	// Also before `open`, and kept for the next story. The function may read and set variables, not move the story.

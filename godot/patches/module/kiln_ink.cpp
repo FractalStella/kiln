@@ -76,8 +76,8 @@ static Dictionary to_dictionary(const kiln_ink::Line &p_line) {
 	return out;
 }
 
-Error KilnInk::open(const PackedByteArray &p_story) {
-	return player.open(to_std(p_story)) ? OK : ERR_INVALID_DATA;
+Error KilnInk::open(const String &p_json) {
+	return player.open(to_std(p_json)) ? OK : ERR_INVALID_DATA;
 }
 
 String KilnInk::get_error() const {
@@ -198,16 +198,8 @@ KilnInk::Restored KilnInk::restore_state(const String &p_state) {
 	return RESTORED_NOTHING;
 }
 
-#ifdef TOOLS_ENABLED
-PackedByteArray KilnInk::compile(const String &p_json) {
-	std::string story, error;
-	ERR_FAIL_COND_V_MSG(!kiln_ink::compile(to_std(p_json), story, error), PackedByteArray(), "This Ink story cannot be prepared for the game: " + from_std(error));
-	return bytes_of(story);
-}
-#endif
-
 void KilnInk::_bind_methods() {
-	ClassDB::bind_method(D_METHOD("open", "story"), &KilnInk::open);
+	ClassDB::bind_method(D_METHOD("open", "json"), &KilnInk::open);
 	ClassDB::bind_method(D_METHOD("get_error"), &KilnInk::get_error);
 	ClassDB::bind_method(D_METHOD("get_knots"), &KilnInk::get_knots);
 	ClassDB::bind_method(D_METHOD("bind_function", "name", "callable"), &KilnInk::bind_function);
@@ -222,9 +214,6 @@ void KilnInk::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_variable", "name", "value"), &KilnInk::set_variable);
 	ClassDB::bind_method(D_METHOD("save_state"), &KilnInk::save_state);
 	ClassDB::bind_method(D_METHOD("restore_state", "state"), &KilnInk::restore_state);
-#ifdef TOOLS_ENABLED
-	ClassDB::bind_static_method("KilnInk", D_METHOD("compile", "json"), &KilnInk::compile);
-#endif
 	BIND_ENUM_CONSTANT(RESTORED_NOTHING);
 	BIND_ENUM_CONSTANT(RESTORED_EXACT);
 	BIND_ENUM_CONSTANT(RESTORED_CHECKPOINT);
