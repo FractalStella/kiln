@@ -141,3 +141,14 @@ fn a_copy_hangs_on_the_copy_of_its_parent_or_on_the_parent_itself() {
     add_copies(&mut other, &mut sel, &both[1..]);
     assert_eq!(other.objects[0].parent, None);
 }
+#[test]
+fn a_copy_for_another_scene_lets_go_of_this_one() {
+    let mut arm = Object::new(2, "Arm", ObjKind::Mesh);
+    (arm.parent, arm.cutter_target) = (Some(1), Some(1));
+    arm.skin = Some(Skin { joints: vec![1, 3], ..Default::default() });
+    let mut whole = arm.clone();
+    whole.leave_scene(&HashSet::from([1, 2, 3]));
+    assert_eq!((whole.parent, whole.cutter_target, whole.skin.is_some()), (Some(1), None, true), "its parent and bones come along");
+    arm.leave_scene(&HashSet::from([2, 3]));
+    assert_eq!((arm.parent, arm.skin.is_none()), (None, true), "half a skeleton is none");
+}

@@ -77,10 +77,14 @@ impl BuildTab {
             })
             .response
             .on_hover_text("Non-destructive: the mesh stays as you modelled it; the view and the export show the result");
-            if !mods.is_empty()
-                && crate::theme::btn(ui, "Apply all").on_hover_text("Bake every modifier shown in the view into the mesh").clicked()
-            {
-                apply = Some(None);
+            if !mods.is_empty() {
+                let shown = mods.iter().any(|m| m.viewport);
+                crate::theme::enabled_group(ui, shown, "No modifier is shown in the view", |ui| {
+                    let tip = "Bake the modifiers shown in the view into the mesh. Hidden ones stay";
+                    if crate::theme::btn(ui, "Apply all").on_hover_text(tip).clicked() {
+                        apply = Some(None);
+                    }
+                });
             }
         });
         let n = mods.len();
@@ -206,9 +210,9 @@ impl BuildTab {
         }
         if !lost.is_empty() {
             let names = lost.join(", ");
-            crate::modules::notify_brief(format!(
-                "The shape keys of {names} are gone: the modifiers build them differently. The mesh keeps the shape they gave it"
-            ));
+            let what =
+                format!("These modifiers do not keep shape keys, so those of {names} are now part of the mesh (Ctrl+Z brings them back)");
+            crate::modules::notify(crate::modules::Level::Warn, what);
         }
         scene.touch();
         self.sel.clear_sub();

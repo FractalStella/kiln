@@ -294,6 +294,23 @@ impl Default for Sprite {
     }
 }
 impl Object {
+    /// Lets go of the other objects of its scene, for a copy that goes to another one, where their numbers mean other objects.
+    /// Only the parent and the skeleton that are in `along` stay.
+    pub fn leave_scene(&mut self, along: &HashSet<ObjId>) {
+        self.parent = self.parent.filter(|p| along.contains(p));
+        self.skin.take_if(|skin| !skin.joints.iter().all(|j| along.contains(j)));
+        self.cutter_target = None;
+        (self.collection, self.instance, self.instanced_from) = (None, None, None);
+        if let Some(phys) = &mut self.phys {
+            phys.hair = None;
+        }
+        if let Some(rig) = &mut self.rig {
+            (rig.group, rig.custom) = (None, None);
+            for c in &mut rig.constraints {
+                (c.target, c.pole) = (None, None);
+            }
+        }
+    }
     pub fn new(id: ObjId, name: &str, kind: ObjKind) -> Self {
         Object {
             multires: None,

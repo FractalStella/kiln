@@ -167,21 +167,40 @@ pub fn on_path(name: &str) -> Option<PathBuf> {
     dirs.iter().flat_map(|d| endings.iter().map(move |e| d.join(format!("{name}{e}")))).find(|p| p.is_file())
 }
 
-/// The program Kiln downloaded into `dir`, and whether it is the version Kiln asks for now. Each version has its own folder;
-/// one from before that, or an older version, still works until the new one is there.
-fn downloaded(dir: &Path, dl: &Download) -> Option<(PathBuf, bool)> {
-    let now = search(&dir.join(dl.version), dl.binary, 3).map(|p| (p, true));
-    now.or_else(|| search(dir, dl.binary, 4).map(|p| (p, false)))
+/// How a downloaded server compares with the version Kiln asks for now.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Version {
+    Current,
+    Older,
+    /// From before each version had its own folder.
+    Unknown,
+}
+
+/// The program Kiln downloaded into `dir`. Each version has its own folder; one from before that, or an older version, still
+/// works until the new one is there.
+fn downloaded(dir: &Path, dl: &Download) -> Option<(PathBuf, Version)> {
+    let program = search(&dir.join(dl.version), dl.binary, 3).or_else(|| search(dir, dl.binary, 4))?;
+    let folder = program.strip_prefix(dir).ok()?.parent()?.iter().next();
+    let version = match folder.map(|f| f.to_string_lossy()) {
+        None => Version::Unknown,
+        // An archive can have a folder of its own that names the version ("clangd_23.1.0").
+        Some(folder) if folder.contains(dl.version) => Version::Current,
+        Some(_) => Version::Older,
+    };
+    Some((program, version))
+}
+
+fn own_copy(spec: &Spec) -> Option<(PathBuf, Version)> {
+    own_dir(spec).zip(spec.download).and_then(|(dir, dl)| downloaded(&dir, &dl))
 }
 
 pub fn find(spec: &Spec) -> Option<PathBuf> {
-    let ours = own_dir(spec).zip(spec.download).and_then(|(dir, dl)| downloaded(&dir, &dl));
-    ours.map(|(program, _)| program).or_else(|| spec.programs.iter().find_map(|p| on_path(p)))
+    own_copy(spec).map(|(program, _)| program).or_else(|| spec.programs.iter().find_map(|p| on_path(p)))
 }
 
-/// Kiln downloaded this one before, and asks for a newer version now.
-pub fn outdated(spec: &Spec) -> bool {
-    own_dir(spec).zip(spec.download).and_then(|(dir, dl)| downloaded(&dir, &dl)).is_some_and(|(_, current)| !current)
+/// The version of the copy that Kiln downloaded, if there is one.
+pub fn version(spec: &Spec) -> Option<Version> {
+    own_copy(spec).map(|(_, version)| version)
 }
 
 static BUSY: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());

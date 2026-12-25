@@ -546,7 +546,7 @@ impl BuildTab {
         let key = (scene.sgen, scene.xgen, (nav.slope * 100.0) as i32);
         if self.lv.walk_cache.0 != key {
             let cs = nav.slope.to_radians().cos();
-            let (w, vis) = (scene.world_matrices(), scene.effective_visible());
+            let (w, vis) = (scene.world_matrices(), self.in_view(scene));
             let mut out = vec![];
             for (i, o) in scene.objects.iter().enumerate() {
                 if !o.is_mesh() || !vis[i] || o.collision == Collision::None || out.len() > 60_000 {

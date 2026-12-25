@@ -144,6 +144,10 @@ impl Projects {
                 Act::Build(i) => {
                     let pr = self.presets[i].clone();
                     let pa = path.clone();
+                    if let Err(e) = crate::csharp::check_export(&path, &pr.platform, false) {
+                        notify(Level::Error, format!("{e:#}"));
+                        continue;
+                    }
                     // It is made in the folder of the one before, which is emptied first.
                     self.remember_build(&path, &pr, None);
                     self.spawn(&format!("Building {}…", pr.name), After::Built(path.clone(), pr.clone()), move |log| {

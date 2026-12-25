@@ -568,6 +568,15 @@ impl BuildTab {
             self.commit(scene, label);
         }
     }
+    /// Another scene comes in: what this tab still knows by the numbers of the old one goes.
+    fn leave_scene(&mut self) {
+        self.undo.clear();
+        self.iso = None;
+        let along = self.clip.iter().map(|o| o.id).collect();
+        for o in &mut self.clip {
+            o.leave_scene(&along);
+        }
+    }
     fn restore(&mut self, scene: &mut BuildScene, i: usize) {
         let godot = (scene.godot_dir.take(), scene.godot_sync, scene.export_env);
         *scene = self.undo[i].scene.clone();
@@ -575,6 +584,10 @@ impl BuildTab {
         scene.reindex();
         scene.touch();
         self.sel.validate(scene);
+        if let Some(aside) = &mut self.iso {
+            // The next new object gets the number of the one that is gone.
+            aside.retain(|id| scene.obj(*id).is_some());
+        }
         self.key = (scene.sgen, scene.xgen);
         crate::modules::notify_brief(format!("{}", self.undo[i].label));
     }

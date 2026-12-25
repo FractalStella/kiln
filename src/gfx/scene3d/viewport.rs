@@ -585,9 +585,7 @@ impl BuildTab {
                 );
             }
         }
-        if self.kind == Kind::Model {
-            self.keep_hidden_in_edit_only(scene);
-        }
+        self.keep_hidden_in_edit_only(scene);
         self.weight_overlay(scene);
         self.block_preview();
         if self.kind == Kind::Level {
@@ -1092,11 +1090,12 @@ impl BuildTab {
             self.quad_frame = true;
         }
     }
-    /// Shows only the picked meshes in this view, or everything again. The scene does not change.
+    /// Shows only the picked meshes in this tab's views, or everything again. The scene does not change.
     pub(super) fn toggle_isolate(&mut self, scene: &BuildScene) {
         let picked = &self.sel.objs;
         self.iso = (self.iso.is_none() && !picked.is_empty())
             .then(|| scene.objects.iter().filter(|o| o.is_mesh() && !picked.contains(&o.id)).map(|o| o.id).collect());
+        self.lv.walk_cache = Default::default();
     }
     pub(super) fn begin_rename(&mut self, scene: &BuildScene) {
         if let Some(o) = self.sel.active().and_then(|i| scene.obj(i)) {
@@ -2612,7 +2611,7 @@ impl BuildTab {
     pub(super) fn copy(&mut self, scene: &BuildScene) {
         if self.sel.mode == Mode::Object {
             self.clip = self.sel.objs.iter().filter_map(|i| scene.obj(*i).cloned()).collect();
-            crate::modules::notify_brief(format!("Copied {}", self.clip.len()));
+            crate::modules::notify_brief(crate::util::text::pl(format!("Copied {} object(s)", self.clip.len())));
         }
     }
     pub(super) fn paste(&mut self, scene: &mut BuildScene) {

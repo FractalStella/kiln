@@ -1294,6 +1294,19 @@ fn isolate_hides_others_and_restores() {
     }
 }
 #[test]
+fn a_mesh_added_after_an_undo_shows_while_others_are_isolated() {
+    let mut h = H::new();
+    let hd = h.tab.handle.clone();
+    let mut g = hd.write().unwrap_or_else(|e| e.into_inner());
+    let gone = g.add_mesh_object("Other", emesh::make_box(1.0, 1.0, 1.0));
+    h.tab.commit(&mut g, "add");
+    h.tab.toggle_isolate(&g);
+    assert_eq!(h.tab.in_view(&g), [true, false]);
+    h.tab.do_undo(&mut g);
+    assert_eq!(g.add_mesh_object("New", emesh::make_box(1.0, 1.0, 1.0)), gone, "the number is free again");
+    assert_eq!(h.tab.in_view(&g), [true, true]);
+}
+#[test]
 fn knife_drag_makes_one_cut() {
     let mut h = H::new();
     h.tab.set_tool(Tool::Knife);

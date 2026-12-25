@@ -283,14 +283,14 @@ pub(super) const COMMANDS: &[(Cmd, &str, &str, Needs)] = &[
     (Cmd::ClearLocation, "Clear location", "Alt W", Needs::Object),
     (Cmd::ClearRotation, "Clear rotation", "Alt E", Needs::Object),
     (Cmd::ClearScale, "Clear scale", "Alt R", Needs::Object),
-    (Cmd::OriginToGeometry, "Set Origin: Origin to geometry", "", Needs::AnyMesh),
-    (Cmd::OriginToCursor, "Set Origin: Origin to 3D cursor", "", Needs::AnyMesh),
-    (Cmd::GeometryToOrigin, "Set Origin: Geometry to origin", "", Needs::AnyMesh),
-    (Cmd::Anchor(ops::Anchor::Bottom), "Set Origin: Bottom centre", "", Needs::AnyMesh),
-    (Cmd::Anchor(ops::Anchor::Top), "Set Origin: Top centre", "", Needs::AnyMesh),
-    (Cmd::Anchor(ops::Anchor::Corner), "Set Origin: Lowest corner", "", Needs::AnyMesh),
-    (Cmd::Anchor(ops::Anchor::Selection), "Set Origin: Selected points", "", Needs::Parts),
-    (Cmd::Anchor(ops::Anchor::World), "Set Origin: World origin", "", Needs::AnyMesh),
+    (Cmd::OriginToGeometry, "Set origin: Origin to geometry", "", Needs::AnyMesh),
+    (Cmd::OriginToCursor, "Set origin: Origin to 3D cursor", "", Needs::AnyMesh),
+    (Cmd::GeometryToOrigin, "Set origin: Geometry to origin", "", Needs::AnyMesh),
+    (Cmd::Anchor(ops::Anchor::Bottom), "Set origin: Bottom centre", "", Needs::AnyMesh),
+    (Cmd::Anchor(ops::Anchor::Top), "Set origin: Top centre", "", Needs::AnyMesh),
+    (Cmd::Anchor(ops::Anchor::Corner), "Set origin: Lowest corner", "", Needs::AnyMesh),
+    (Cmd::Anchor(ops::Anchor::Selection), "Set origin: Selected points", "", Needs::Parts),
+    (Cmd::Anchor(ops::Anchor::World), "Set origin: World origin", "", Needs::AnyMesh),
     (Cmd::CursorToOrigin, "Cursor to world origin", "Shift C", Needs::Nothing),
     (Cmd::CursorToSelected, "Cursor to selected", "", Needs::Object),
     (Cmd::CursorToActive, "Cursor to active", "", Needs::Object),
@@ -1164,7 +1164,13 @@ impl BuildTab {
                 let child = scene.objects.iter().any(|o| o.parent.is_some_and(|p| self.sel.objs.contains(&p)));
                 (!child).then_some("The selection has no children")
             }
-            Needs::HasModifiers => (!picked().any(|o| !o.mods.is_empty())).then_some("The selection has no modifiers"),
+            Needs::HasModifiers => {
+                let mut mods = picked().flat_map(|o| &o.mods).peekable();
+                match mods.peek() {
+                    None => Some("The selection has no modifiers"),
+                    Some(_) => (!mods.any(|m| m.viewport)).then_some("No modifier is shown in the view"),
+                }
+            }
             Needs::Isolate => (self.sel.objs.is_empty() && self.iso.is_none()).then_some("Select something first"),
         }
     }
@@ -1803,7 +1809,7 @@ impl BuildTab {
             }
             Cmd::ToggleSnap => {
                 self.snap = !self.snap;
-                crate::modules::notify_brief(if self.snap { "Snapping on" } else { "Snapping off" });
+                crate::modules::notify_brief(if self.snap { "Snap on" } else { "Snap off" });
             }
             Cmd::Undo => {
                 if !(self.tool == Tool::ModelPaint && self.paint_undo(cx)) {
@@ -1833,11 +1839,15 @@ impl BuildTab {
     }
 
     /// `exec` for a row clicked outside the view (the ☰, the outliner): a copy stays where it is, as there is no pointer
-    /// in the view for it to follow.
+    /// in the view for it to follow, and the tool in the hand stays.
     pub(super) fn exec_outside(&mut self, cmd: Cmd, scene: &mut BuildScene, cx: &mut TabCtx, ctx: &egui::Context) {
+        let tool = self.tool;
         self.exec(cmd, scene, cx, ctx);
         if matches!(cmd, Cmd::Duplicate | Cmd::DuplicateLinked) {
             self.grab_req = false;
+            if self.tool != tool {
+                self.set_tool(tool);
+            }
         }
     }
 

@@ -277,11 +277,13 @@ impl Storage {
             kit::setting_row(ui, &format!("{} language server", spec.name), &about, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     let working = servers::installing(spec);
-                    let (status, button) = match servers::find(spec) {
+                    let had = servers::version(spec);
+                    let (status, button) = match had {
                         _ if working => ("Downloading…", None),
-                        Some(_) if servers::outdated(spec) => ("Installed, an older version", Some("Update")),
-                        Some(_) => ("Installed", None),
-                        None => ("Not installed", Some("Download")),
+                        Some(servers::Version::Older) => ("Installed, an older version", Some("Update")),
+                        Some(servers::Version::Unknown) => ("Installed, version unknown", Some("Update")),
+                        None if servers::find(spec).is_none() => ("Not installed", Some("Download")),
+                        _ => ("Installed", None),
                     };
                     ui.label(RichText::new(status).color(theme::TEXT_MUTED));
                     let Some(button) = button else { return };
@@ -291,6 +293,11 @@ impl Storage {
                         let wake = ui.ctx().clone();
                         servers::start_install(spec, move |done| {
                             match done {
+                                Ok(_) if had.is_some() => {
+                                    // The old one may be running.
+                                    let done = format!("The {} language server is updated. Code uses it after Kiln restarts", spec.name);
+                                    notify(Level::Success, done);
+                                }
                                 Ok(_) => notify(Level::Success, format!("The {} language server is ready", spec.name)),
                                 Err(e) => notify(Level::Error, format!("Could not get the {} language server: {e:#}", spec.name)),
                             }

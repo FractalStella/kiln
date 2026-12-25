@@ -1319,7 +1319,8 @@ impl BuildTab {
     }
     pub(super) fn cut_hole(&mut self, scene: &mut BuildScene) {
         let back = self.hole_return;
-        self.run(scene, |s, sel| ops::apply_cutters(s, sel));
+        let shown = self.in_view(scene);
+        self.run(scene, |s, sel| ops::apply_cutters(s, &shown, sel));
         if back {
             self.set_tool(Tool::Hole);
         }

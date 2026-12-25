@@ -74,6 +74,15 @@ fn patch_is_the_difference() {
     let _ = std::fs::remove_dir_all(&d);
 }
 #[test]
+fn steam_numbers_are_checked_before_a_build() {
+    assert_eq!(steam_of(&json!({"steam_app": " "})).unwrap(), None);
+    let own = steam_of(&json!({"steam_app": " 480 ", "steam_depot": "490"})).unwrap();
+    assert_eq!(own, Some(("480".to_string(), "490".to_string())));
+    let first = steam_of(&json!({"steam_app": "480"})).unwrap();
+    assert_eq!(first, Some(("480".to_string(), "481".to_string())), "the first depot");
+    assert!(steam_of(&json!({"steam_app": "my game"})).is_err());
+}
+#[test]
 fn plugin_commands_name_a_real_kit_and_only_show_with_it() {
     for c in ["battle", "shop", "inventory", "quest", "relation", "advance_time", "set_time", "cutscene"] {
         let k = command_kit(c).unwrap();

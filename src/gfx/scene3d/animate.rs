@@ -7,7 +7,7 @@ use crate::gfx::scene3d::{
     gizmo,
     helpers::HelperGeo,
     model::*,
-    multisel,
+    multisel, ops,
     picker::Picker,
     render,
     sel::{GizmoMode, Sel},
@@ -434,7 +434,7 @@ impl Animator {
         self.gdrag.is_some() || self.ex.key_menu.is_some()
     }
 
-    fn handle_keys(&mut self, ctx: &egui::Context, s: &mut BuildScene) {
+    fn handle_keys(&mut self, ctx: &egui::Context, s: &mut BuildScene, aside: Option<&HashSet<ObjId>>) {
         if ctx.text_edit_focused() || self.gdrag.is_some() {
             return;
         }
@@ -480,8 +480,8 @@ impl Animator {
                     Key::Z => self.undo_asked.push(m.shift),
                     Key::Y => self.undo_asked.push(true),
                     Key::A => {
-                        let ids = s.objects.iter().filter(|o| !o.locked).map(|o| o.id).collect();
-                        self.sel.set_objs(ids, s);
+                        self.sel.mode = Mode::Object;
+                        ops::select_all(s, &s.visible_except(aside), &mut self.sel);
                     }
                     Key::C if !copy => self.do_copy(s),
                     Key::V if !paste => self.do_paste(s),
@@ -1224,14 +1224,15 @@ impl Animator {
             _ => {}
         }
     }
-    pub(crate) fn begin(&mut self, ctx: &egui::Context, real: &mut BuildScene, dt: f32, keys: bool) {
+    /// `aside` is what the view leaves out (Isolate).
+    pub(crate) fn begin(&mut self, ctx: &egui::Context, real: &mut BuildScene, dt: f32, keys: bool, aside: Option<&HashSet<ObjId>>) {
         self.sync_posed(real);
         if !self.framed && !real.objects.is_empty() {
             self.framed = true;
             preview::frame_all(&mut self.cam, real);
         }
         if keys {
-            self.handle_keys(ctx, real);
+            self.handle_keys(ctx, real, aside);
         }
         if self.playing {
             if let Some(a) = self.anim(real) {

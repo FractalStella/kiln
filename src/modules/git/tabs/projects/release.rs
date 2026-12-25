@@ -215,15 +215,19 @@ pub fn package_zip(dir: &Path, out: &Path, log: Log) -> anyhow::Result<PathBuf> 
     Ok(out.to_path_buf())
 }
 
+/// Steam's numbers for the game and the depot its files go to. They become file names too.
+pub fn steam_ids<'a>(app: &'a str, depot: &'a str) -> anyhow::Result<(&'a str, &'a str)> {
+    let (app, depot) = (app.trim(), depot.trim());
+    if [app, depot].iter().any(|id| id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit())) {
+        return Err(anyhow::anyhow!("Fill in the Steam app id and depot id first. Both are numbers"));
+    }
+    Ok((app, depot))
+}
+
 /// Writes the two files that Steam's uploader reads for a build, beside its folder, and gives the one to run. What goes
 /// in them: https://partner.steamgames.com/doc/sdk/uploading.
 pub fn steam_files(dir: &Path, app: &str, depot: &str, desc: &str) -> anyhow::Result<PathBuf> {
-    let (app, depot) = (app.trim(), depot.trim());
-    // They become file names too.
-    let is_id = |id: &str| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit());
-    if !is_id(app) || !is_id(depot) {
-        return Err(anyhow::anyhow!("Set the Steam app id and depot id first. Both are numbers"));
-    }
+    let (app, depot) = steam_ids(app, depot)?;
     let s = dir.parent().unwrap_or(dir).join("steam");
     std::fs::create_dir_all(&s)?;
     let q = |p: &Path| p.to_string_lossy().replace('\\', "/");

@@ -166,6 +166,8 @@ pub fn add_copies(scene: &mut BuildScene, sel: &mut Sel, originals: &[Object]) {
     let mut map = HashMap::new();
     let mut ids = vec![];
     let step = Vec3::new(scene.grid, 0.0, scene.grid);
+    // Asked before the copies are in: one of them can get the number that its parent had in another scene.
+    let here: HashSet<ObjId> = scene.objects.iter().map(|o| o.id).collect();
     for s in originals {
         let mut c = s.clone();
         c.id = scene.alloc_obj_id();
@@ -179,7 +181,7 @@ pub fn add_copies(scene: &mut BuildScene, sel: &mut Sel, originals: &[Object]) {
     for &id in &ids {
         let parent = scene.obj(id).and_then(|o| o.parent);
         let copied = parent.and_then(|p| map.get(&p).copied());
-        let kept = parent.filter(|p| scene.obj(*p).is_some());
+        let kept = parent.filter(|p| here.contains(p));
         let Some(o) = scene.obj_mut(id) else { continue };
         o.parent = copied.or(kept);
         // What hangs on a copy moves with it.
@@ -437,10 +439,14 @@ pub fn move_points_and_binds(o: &mut Object, by: Mat4) {
         *bind = (Mat4::from_cols_array(bind) * back).to_cols_array();
     }
 }
-/// An error when a mesh to mirror has levels of detail: mirroring turns the faces round, and the finer levels no longer fit them.
+/// An error when a mesh to mirror has Multiresolution levels: mirroring turns the faces round, and the finer levels no longer
+/// fit them.
 pub fn no_levels(scene: &BuildScene, ids: &[ObjId]) -> anyhow::Result<()> {
     match ids.iter().filter_map(|id| scene.obj(*id)).find(|o| o.multires.is_some()) {
-        Some(o) => Err(anyhow::anyhow!("{} has levels of detail, which cannot be mirrored. Apply them first (Multiresolution)", o.name)),
+        Some(o) => Err(anyhow::anyhow!(
+            "This mirrors {}, and its Multiresolution levels cannot follow. Press Apply there first: it keeps only the level on view",
+            o.name
+        )),
         None => Ok(()),
     }
 }
@@ -493,7 +499,7 @@ pub fn set_anchor(scene: &mut BuildScene, sel: &Sel, at: Anchor) -> R {
         return Err(anyhow::anyhow!("Select a mesh first"));
     }
     scene.touch();
-    Ok("anchor point")
+    Ok("set origin")
 }
 pub fn snap_to_grid(scene: &mut BuildScene, sel: &mut Sel) -> R {
     let g = scene.grid;
@@ -628,11 +634,12 @@ pub fn set_cutter(scene: &mut BuildScene, sel: &Sel, on: bool) -> R {
     scene.touch();
     Ok(if on { "make hole shape" } else { "hole shape back to mesh" })
 }
-pub fn apply_cutters(scene: &mut BuildScene, sel: &mut Sel) -> R {
-    let (world, vis) = (scene.world_matrices(), scene.effective_visible());
+/// Cuts the picked hole shapes, or every one that is `shown`, out of the shown meshes they touch.
+pub fn apply_cutters(scene: &mut BuildScene, shown: &[bool], sel: &mut Sel) -> R {
+    let world = scene.world_matrices();
     let picked: Vec<ObjId> = sel.objs.iter().copied().filter(|i| scene.obj(*i).is_some_and(|o| o.cutter)).collect();
     let cutters: Vec<ObjId> = if picked.is_empty() {
-        scene.objects.iter().enumerate().filter(|(i, o)| o.cutter && vis[*i]).map(|(_, o)| o.id).collect()
+        scene.objects.iter().enumerate().filter(|(i, o)| o.cutter && shown[*i]).map(|(_, o)| o.id).collect()
     } else {
         picked
     };
@@ -650,7 +657,7 @@ pub fn apply_cutters(scene: &mut BuildScene, sel: &mut Sel) -> R {
             .iter()
             .enumerate()
             .filter(|(i, o)| {
-                vis[*i]
+                shown[*i]
                     && o.is_mesh()
                     && !o.cutter
                     && o.fog.is_none()

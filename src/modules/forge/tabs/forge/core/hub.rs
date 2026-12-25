@@ -2579,7 +2579,18 @@ fn empty_hub() -> HubState {
 }
 
 /// Stages a copy of the project for a profile (dropping files of left-out moments, writing kiln/build.json) and exports it with Godot.
+/// The app and the depot of a profile that goes to Steam. Steam gives a game's first depot the number after its app id.
+pub(super) fn steam_of(profile: &Value) -> anyhow::Result<Option<(String, String)>> {
+    let field = |key: &str| profile[key].as_str().map(str::trim).filter(|id| !id.is_empty()).map(String::from);
+    let Some(app) = field("steam_app") else { return Ok(None) };
+    let depot = field("steam_depot").or_else(|| Some((app.parse::<u64>().ok()? + 1).to_string())).unwrap_or_default();
+    crate::modules::git::tabs::projects::release::steam_ids(&app, &depot)?;
+    Ok(Some((app, depot)))
+}
+
 pub(super) fn fire_profile(project: &Path, profile: &Value, moments: &[Value], log: &(dyn Fn(String) + Sync)) -> anyhow::Result<PathBuf> {
+    // Found out now, not after the build.
+    steam_of(profile)?;
     let name = profile["name"].as_str().unwrap_or("profile");
     let slug: String = name.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
     let stage = crate::shell::data_dir(false).context("No data folder")?.join("engine").join("stage").join(&slug);
@@ -2755,14 +2766,8 @@ fn ship(project: &Path, stage: &Path, out: &Path, profile: &Value, log: &(dyn Fn
         log(format!("Patch of {} file(s) on top of {base}: {}", files.len(), z.display()));
         artifacts.push(z.display().to_string());
     }
-    if let Some(app) = profile["steam_app"].as_str().filter(|a| !a.trim().is_empty()) {
-        // Steam gives a game's first depot the number after its app id.
-        let depot = profile["steam_depot"]
-            .as_str()
-            .filter(|d| !d.trim().is_empty())
-            .map(String::from)
-            .unwrap_or_else(|| (app.trim().parse::<u64>().unwrap_or(0) + 1).to_string());
-        let script = rel::steam_files(out, app, &depot, &version)?;
+    if let Some((app, depot)) = steam_of(profile)? {
+        let script = rel::steam_files(out, &app, &depot, &version)?;
         let sd = script.parent().unwrap_or(&parent);
         log(format!("Steam build files in {} (run steamcmd +run_app_build with them)", sd.display()));
         artifacts.push(sd.display().to_string());

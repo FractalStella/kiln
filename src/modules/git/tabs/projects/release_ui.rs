@@ -127,7 +127,7 @@ impl Projects {
                 match place {
                     Place::Itch => self.itch_card(ui, pc),
                     Place::Steam => self.steam_card(ui, pc),
-                    Place::Zip => self.each_build(ui, pc, &[("Make a zip", "Package the last build as a .zip", Act::Zip)]),
+                    Place::Zip => self.each_build(ui, pc, None, &[("Make a zip", "Package the last build as a .zip", Act::Zip)]),
                 }
                 if !place.filled(pc) && theme::quiet_button(ui, "Remove", "Take this place off the page").clicked() {
                     pc.places.retain(|p| p != place.id());
@@ -150,8 +150,9 @@ impl Projects {
         });
     }
 
-    /// A row for each export preset with these buttons (name, tip, what it does), off until that one was built.
-    fn each_build(&mut self, ui: &mut egui::Ui, pc: &net::ProjCfg, buttons: &[(&str, &str, fn(usize) -> Act)]) {
+    /// A row for each export preset with these buttons (name, tip, what it does), off until that one was built and nothing
+    /// is `missing` on the card.
+    fn each_build(&mut self, ui: &mut egui::Ui, pc: &net::ProjCfg, missing: Option<&str>, buttons: &[(&str, &str, fn(usize) -> Act)]) {
         if self.presets.is_empty() {
             ui.label(egui::RichText::new("Nothing to send yet. Start with step 1.").color(theme::TEXT_MUTED));
         }
@@ -160,8 +161,12 @@ impl Projects {
             let built = release::last_build(pc, preset).is_some();
             ui.horizontal_wrapped(|ui| {
                 ui.label(egui::RichText::new(&preset.name).color(theme::TEXT));
-                let why = if busy { "Another task is still running" } else { "Build it first" };
-                theme::enabled_group(ui, built && !busy, why, |ui| {
+                let why = match missing {
+                    _ if busy => Some("Another task is still running"),
+                    _ if !built => Some("Build it first"),
+                    missing => missing,
+                };
+                theme::enabled_group(ui, why.is_none(), why.unwrap_or_default(), |ui| {
                     for (label, tip, act) in buttons {
                         if theme::quiet_button(ui, label, tip).clicked() {
                             self.acts.push(act(i));
@@ -179,7 +184,8 @@ impl Projects {
                 self.acts.push(Act::Key);
             }
         });
-        self.each_build(ui, pc, &[("Push to itch.io", "Upload the last build", Act::Itch)]);
+        let missing = (!pc.itch.contains('/')).then_some("Fill in your page first, like your-name/your-game");
+        self.each_build(ui, pc, missing, &[("Push to itch.io", "Upload the last build", Act::Itch)]);
         let note = "The first upload also downloads butler, itch.io's own upload program";
         ui.label(egui::RichText::new(note).color(theme::TEXT_MUTED).size(theme::text::SMALL));
     }
@@ -191,8 +197,11 @@ impl Projects {
             field(ui, "Account", &mut self.steam_user, "your build account", 140.0);
         });
         let files = "Make the files Steam reads for the last build (.vdf), without uploading";
-        let upload = "Needs Valve's steamcmd, installed or from ☰ > Project setup";
-        self.each_build(ui, pc, &[("Write build files", files, Act::SteamPrep), ("Upload to Steam", upload, Act::SteamUp)]);
+        let depot = pc.steam_depot.trim();
+        let upload = format!("Replaces what is in depot {depot}. Needs Valve's steamcmd, installed or from ☰ > Project setup");
+        let missing =
+            release::steam_ids(&pc.steam_app, depot).is_err().then_some("Fill in the app id and the depot id first. Both are numbers");
+        self.each_build(ui, pc, missing, &[("Write build files", files, Act::SteamPrep), ("Upload to Steam", &upload, Act::SteamUp)]);
     }
 
     fn tell_step(&mut self, ui: &mut egui::Ui, p: &Project) {

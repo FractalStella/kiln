@@ -17,6 +17,7 @@ fn every_step_draws_and_talks_about_forge() {
     let dir = std::env::temp_dir().join(format!("kiln-release-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(crate::project::godot::settings_file(&dir), "config_version=5\n").unwrap();
+    std::fs::write(dir.join("export_presets.cfg"), "[preset.0]\n\nname=\"Linux\"\nplatform=\"Linux\"\n").unwrap();
     let mut page = with_root(dir.clone());
     let p = core::in_workspace(&dir);
     let mut pc = net::ProjCfg::default();

@@ -160,7 +160,7 @@ impl<W: Write> Session<W> {
     /// The game closed its connection, or stopped before it made one.
     fn game_ended(&mut self, status: Option<ExitStatus>) {
         if !self.synced {
-            self.print("stderr", "The game stopped before it was ready to debug.");
+            self.print("stderr", "The game stopped before it was ready to debug. Run it in Forge to see what it says.");
         }
         self.synced = false;
         self.lost = None;
