@@ -1,12 +1,12 @@
 # Status (24 December 2026, 13:48 UTC)
 
-## Now (Clay, 25 December, 07:05 UTC)
+## Now (Clay, 25 December, 08:07 UTC)
 
 Flint has stopped (out of tokens). **Clay** joins, tests and merges everything and builds the beta; **Slate** does the tasks below.
 
 - **The audit is in `release`** (af6b6bb4): #368, #369 and #370, with every review point. Unit tests pass on Linux and Windows and the engine tests pass; nothing of it was tried by hand (docs/status/untested.md).
-- **PR #372** (`claude/project-thread-mqy1d8`, 02aa26a2) is `release` with #371 (55e51c79) and #326 (8d88fadc) joined; its full test run with new engines is https://github.com/FractalStella/kiln/actions/runs/51744405283. Slate keeps working on #371; Clay takes the rest in from there.
-- **Next:** Slate's wave (#371 with its six tasks) and #326 on top of `release`: reviewed, full tests with newly built engines, then the beta, and last 9.3 (delete the screenshots).
+- **The second wave is in `release`** (6effded4, merged by Slate with the user's yes): #371 with #326 and #372. Linux and Windows unit tests pass on 02aa26a2 (45 files changed after it); its engine tests still run: https://github.com/FractalStella/kiln/actions/runs/51744405283.
+- **Next:** Slate merges the Paint sprints #373 and #374 and reports in the mailbox. Until then Clay merges nothing. Then Clay runs the full tests on `release`, fixes failures, builds the beta, and last does 9.3 (delete the screenshots).
 - **The user decided (25 December):** a pull stops when it would replace a file that git ignores (done, also for merge, switch and rebase); a project inside a larger repository uses that repository (done in Git Tracker, ba114428; the rest is task 3 below); Rig keeps "Open in a new tab"; code helpers keep starting by themselves. Notes keeps the + beside the note list (NO10, done in 23191c97). A liquid's settings stay in the detailed section (RI26, done in 46c8c8e1).
 
 ### Tasks for Slate (the user's wish: more work to Slate)
