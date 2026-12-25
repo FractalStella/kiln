@@ -86,7 +86,7 @@ impl Code {
     /// Whether running the open file means playing the game: it is a script or a shader of one.
     pub(super) fn is_games(&self) -> bool {
         self.game().is_some_and(|root| match self.current() {
-            Some(d) => project::is_script(&d.path) || d.path.extension().is_some_and(|e| e == "gdshader" || e == "gdshaderinc"),
+            Some(d) => project::is_forges(&d.path) || d.path.extension().is_some_and(|e| e == "gdshader" || e == "gdshaderinc"),
             None => super::run::find_csproj_for(&root, None).is_none(),
         })
     }
@@ -116,7 +116,7 @@ impl Code {
         let Some(d) = self.docs.get_mut(self.cur) else { return };
         drag::undo_steps(ctx, d.id(), self.settings.undo_pause);
         let lang = d.lang();
-        let checked = self.settings.spell_check && matches!(lang, Lang::Gd | Lang::Kn | Lang::Cs);
+        let checked = self.settings.spell_check && matches!(lang, Lang::Gd | Lang::Kn | Lang::Ember | Lang::Cs);
         d.spelling = if checked { spelling::spelling_marks(ctx, &d.text, lang.style(&d.text)) } else { vec![] };
     }
 
@@ -205,7 +205,7 @@ impl Code {
             .dbg
             .bps
             .iter()
-            .filter(|(p, _)| project::is_script(p) && p.starts_with(&root))
+            .filter(|(p, _)| project::is_forges(p) && p.starts_with(&root))
             .map(|(p, b)| (p.clone(), b.clone()))
             .collect();
         let mut sorted: Vec<_> = scripts.iter().collect();

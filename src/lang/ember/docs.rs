@@ -70,6 +70,8 @@ pub enum Target {
     Class(String),
     Member(String, String),
     Entry(String),
+    /// A word of the Ember language (`lang::dot_ember::help`).
+    Word(String),
     Url(String),
 }
 

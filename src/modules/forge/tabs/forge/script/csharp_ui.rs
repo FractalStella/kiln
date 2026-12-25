@@ -67,7 +67,8 @@ impl Engine {
         }
         let changed = self.xf.x.cs.looked.as_ref().is_none_or(|(p, _)| *p != project);
         let is_cs = project.as_deref().is_some_and(csharp::is_csharp_project);
-        self.xf.x.cs.has_ember = self.files.iter().any(|(path, _, dir)| !dir && path.extension().is_some_and(|x| x == "kn"));
+        self.xf.x.cs.has_ember =
+            self.files.iter().any(|(path, _, dir)| !dir && path.extension().is_some_and(|x| x == "kn" || x == "ember"));
         let setup = if cfg!(test) && std::env::var_os("KILN_CSHARP_DATA").is_none() { None } else { csharp::setup() };
         let ready = is_cs && setup.as_ref().is_some_and(|s| s.ready()) && !matches!(install::job(), install::Job::Working(_));
         let rebin = is_cs != self.xf.x.cs.is_cs || ready != self.xf.x.cs.ready;

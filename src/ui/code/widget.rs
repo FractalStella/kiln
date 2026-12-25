@@ -2,6 +2,8 @@ use super::highlight::{CODE_THEME, highlight_as};
 use super::text::{char_idx, line_col};
 use super::view::{self, Gutter};
 use crate::ember::{Diag, Style};
+use crate::lang::dot_ember;
+use crate::ui::tip::Tip;
 use eframe::egui::{
     self, FontId, Rect,
     text::{CCursor, CCursorRange},
@@ -15,6 +17,7 @@ pub enum Lang {
     Plain,
     Gd,
     Kn,
+    Ember,
     Cs,
     CLike,
     Script,
@@ -22,7 +25,7 @@ pub enum Lang {
 
 pub fn lang_of(path: &Path) -> Lang {
     if super::syntax::syntax_for(path).is_some()
-        && !matches!(path.extension().and_then(|e| e.to_str()).unwrap_or(""), "cs" | "csx" | "gd" | "kn")
+        && !matches!(path.extension().and_then(|e| e.to_str()).unwrap_or(""), "cs" | "csx" | "gd" | "kn" | dot_ember::EXT)
     {
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
         return match ext.as_str() {
@@ -34,6 +37,7 @@ pub fn lang_of(path: &Path) -> Lang {
     match path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
         "gd" => Lang::Gd,
         "kn" => Lang::Kn,
+        dot_ember::EXT => Lang::Ember,
         "cs" | "csx" => Lang::Cs,
         "rs" | "c" | "h" | "cpp" | "hpp" | "cc" | "cxx" | "hh" | "java" | "js" | "mjs" | "jsx" | "ts" | "tsx" | "go" | "gdshader"
         | "gdshaderinc" | "shader" | "glsl" | "hlsl" | "json" | "kt" | "swift" | "zig" => Lang::CLike,
@@ -47,7 +51,7 @@ impl Lang {
         match self {
             Lang::Gd | Lang::Plain | Lang::Script => Style::Gd,
             Lang::Kn => crate::ember::detect(text),
-            Lang::Cs | Lang::CLike => Style::Cs,
+            Lang::Cs | Lang::CLike | Lang::Ember => Style::Cs,
         }
     }
     pub fn is_code(self) -> bool {
@@ -196,9 +200,9 @@ fn paint_minimap(ui: &mut egui::Ui, doc: &CodeDoc, id: egui::Id, height: f32, of
         let lead = l.chars().take_while(|c| c.is_whitespace()).count() as f32;
         let len = l.trim_end().chars().count() as f32;
         if len > lead {
-            let ink = if doc.diags.iter().any(|d| d.line as usize == i && !d.warn) {
+            let ink = if doc.diags.iter().any(|d| d.line as usize == i && !d.warn && !d.faded) {
                 crate::theme::DANGER
-            } else if doc.diags.iter().any(|d| d.line as usize == i) {
+            } else if doc.diags.iter().any(|d| d.line as usize == i && !d.faded) {
                 crate::theme::WARNING
             } else {
                 crate::theme::a(crate::theme::TEXT, 46)
@@ -210,7 +214,7 @@ fn paint_minimap(ui: &mut egui::Ui, doc: &CodeDoc, id: egui::Id, height: f32, of
     }
     let lang = doc.lang();
     if lang.is_code() {
-        for mark in super::outline::minimap_marks(ui, &doc.path, &doc.text, lang.style(&doc.text), lang == Lang::Cs).iter() {
+        for mark in super::outline::minimap_marks(ui, &doc.path, &doc.text, lang).iter() {
             let y = rect.top() + mark.line as f32 * line_h;
             if y > rect.bottom() {
                 continue;
@@ -276,7 +280,7 @@ pub fn code_view(
     doc: &mut CodeDoc,
     prefs: &ViewPrefs,
     exec: Option<u32>,
-    tips: &[String],
+    tips: &[Tip],
     host: &mut dyn Surround,
 ) -> ViewOut {
     let mut res = ViewOut::default();
@@ -319,6 +323,7 @@ pub fn code_view(
     let folded = folds.clone();
     let syntax = if lang == Lang::Cs || lang == Lang::Gd || lang == Lang::Kn { None } else { super::syntax::syntax_for(&doc.path) };
     let (tokens, tokens_hash) = (doc.tokens.clone(), doc.tokens_hash);
+    let faded = view::faded_spans(&doc.text, &doc.diags);
     let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap: f32| {
         let mut job = match syntax {
             Some(syn) => super::syntax::highlight_syntax(buf.as_str(), font.clone(), syn),
@@ -330,6 +335,7 @@ pub fn code_view(
         if code {
             super::highlight::recolor(&mut job, buf.as_str(), &super::brackets::pair_colours(buf.as_str(), style));
         }
+        super::highlight::recolor(&mut job, buf.as_str(), &faded);
         if !folded.is_empty() {
             super::fold::hide_lines(&mut job, &super::fold::hidden_lines(buf.as_str(), &folded));
         }
@@ -465,7 +471,12 @@ pub fn code_view(
                 }
                 let painter = ui.painter();
                 view::paint_carets(painter, &galley, top, &doc.carets);
-                view::paint_diags(painter, &galley, top, &doc.text, &doc.diags, &hidden, focused.then(|| line_col(&doc.text, doc.cursor).0));
+                view::paint_diags(painter, &galley, top, &doc.text, &doc.diags, &hidden);
+                // The owner wants Ember's messages only in the tooltip (2026-12-22).
+                if lang != Lang::Ember {
+                    let caret_line = focused.then(|| line_col(&doc.text, doc.cursor).0);
+                    view::paint_messages(painter, &galley, top, &doc.text, &doc.diags, &hidden, caret_line);
+                }
                 if !doc.found.is_empty() {
                     view::paint_found(painter, &galley, top, &doc.text, &doc.found, &hidden);
                 }
@@ -504,21 +515,23 @@ pub fn code_view(
                             view::paint_ctrl_link(&ctx, painter, &galley, top, &doc.text, idx);
                         }
                         let (hl, hc) = line_col(&doc.text, idx);
-                        let mut tip: Vec<String> = doc
-                            .diags
-                            .iter()
-                            .filter(|d| d.line as usize == hl && (d.col as usize) <= hc && hc <= d.end.max(d.col + 1) as usize)
-                            .map(|d| d.display())
-                            .collect();
-                        tip.extend(tips.iter().cloned());
-                        let mut seen = std::collections::HashSet::new();
-                        tip.retain(|t| seen.insert(t.clone()));
+                        let mut tip: Vec<Tip> = Vec::new();
+                        // The blocks of a language's own help have its mistakes in them.
+                        if !tips.iter().any(|t| matches!(t, Tip::Blocks(_))) {
+                            let here = |d: &&Diag| d.line as usize == hl && (d.col as usize) <= hc && hc <= d.end.max(d.col + 1) as usize;
+                            tip.extend(doc.diags.iter().filter(here).map(|d| Tip::Plain(d.display())));
+                        }
+                        for one in tips {
+                            if !tip.contains(one) {
+                                tip.push(one.clone());
+                            }
+                        }
                         tip.truncate(6);
                         if !tip.is_empty() {
                             egui::Tooltip::always_open(ctx.clone(), ui.layer_id(), id.with("tip"), egui::PopupAnchor::Pointer).show(|ui| {
                                 ui.set_max_width(420.0);
                                 for t in &tip {
-                                    crate::ui::tip::code(ui, t);
+                                    t.show(ui);
                                 }
                             });
                         }
@@ -528,7 +541,7 @@ pub fn code_view(
         });
         if code && scrolled.state.clamped_offset().y > 20.0 {
             // Sticky header: the function or class you are inside, pinned at the top while its body scrolls past.
-            let marks = super::outline::minimap_marks(ui, &doc.path, &doc.text, style, real_cs);
+            let marks = super::outline::minimap_marks(ui, &doc.path, &doc.text, lang);
             if let Some(mark) = marks.iter().filter(|m| m.line < first_line).max_by_key(|m| m.line) {
                 let band = Rect::from_min_size(scrolled.inner_rect.min, vec2(scrolled.inner_rect.width(), 22.0));
                 let p = ui.painter_at(band);

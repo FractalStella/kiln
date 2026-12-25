@@ -47,7 +47,7 @@ pub(super) fn users_of(files: &[(PathBuf, usize, bool)], target: &Path, resource
         if !path
             .extension()
             .and_then(|e| e.to_str())
-            .is_some_and(|e| matches!(e, "tscn" | "tres" | "gd" | "cs" | "kn" | "gdshader" | "kgame"))
+            .is_some_and(|e| matches!(e, "tscn" | "tres" | "gd" | "cs" | "kn" | "ember" | "gdshader" | "kgame"))
         {
             continue;
         }
@@ -405,7 +405,7 @@ impl Engine {
                         acts.push(Act::Call("add_sound", json!([parent.clone(), resource.clone()]), Rk::Mut));
                     }
                 }
-                "gd" | "cs" | "kn" | "gdshader" => {
+                "gd" | "cs" | "kn" | "ember" | "gdshader" => {
                     if wide(ui, "Open", "Open in the code editor", true) {
                         acts.push(Act::OpenFile(path.to_path_buf()));
                     }

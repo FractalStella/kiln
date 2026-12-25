@@ -372,13 +372,13 @@ impl Code {
     pub(super) fn symbols(&self) -> Option<Arc<Syms>> {
         let d = self.current()?;
         let lang = d.lang();
-        if !matches!(lang, Lang::Cs | Lang::Gd | Lang::Kn) {
+        if !matches!(lang, Lang::Cs | Lang::Gd | Lang::Kn | Lang::Ember) {
             return None;
         }
         let key = (d.path.clone(), hash_of(&d.text));
         let mut kept = self.symbols.borrow_mut();
         if kept.as_ref().is_none_or(|(k, _)| *k != key) {
-            *kept = Some((key, Arc::new(crate::ui::code::outline::symbols_of(&d.text, lang.style(&d.text), lang == Lang::Cs))));
+            *kept = Some((key, Arc::new(crate::ui::code::outline::symbols_of(&d.text, lang))));
         }
         kept.as_ref().map(|(_, found)| found.clone())
     }

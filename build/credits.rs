@@ -52,7 +52,9 @@ pub fn generate(src: &Path, out: &Path) {
     }
     let mut pk: BTreeMap<(String, String), &Value> = BTreeMap::new();
     for p in d["packages"].as_array().unwrap() {
-        if seen.contains(p["id"].as_str().unwrap()) && !p["source"].is_null() {
+        // Our own crates are not a third party's.
+        let ours = p["source"].as_str().is_none_or(|s| s.contains("github.com/FractalStella/"));
+        if seen.contains(p["id"].as_str().unwrap()) && !ours {
             pk.insert((p["name"].as_str().unwrap().to_string(), p["version"].as_str().unwrap().to_string()), p);
         }
     }

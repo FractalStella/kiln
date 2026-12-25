@@ -128,11 +128,13 @@ impl Engine {
                         continue;
                     }
                     let top = frames[0].clone();
+                    let names = self.call_names(&frames);
                     let cond: Option<String> = self.stop_condition(&top.0, top.1);
                     let is_breakpoint: bool = self.paused.as_ref().is_some_and(|p| !run_debug::is_error_stop(&p.error));
                     if let (Some(c), true) = (cond, is_breakpoint) {
                         if let Some(p) = &mut self.paused {
                             p.frames = frames;
+                            p.names = names;
                             p.frame_sel = 0;
                             p.cond = Some(c.clone());
                         }
@@ -143,6 +145,7 @@ impl Engine {
                     }
                     if let Some(p) = &mut self.paused {
                         p.frames = frames;
+                        p.names = names;
                         p.frame_sel = 0;
                     }
                     self.show_stop(&top.0, top.1);
@@ -189,6 +192,7 @@ impl Engine {
                 "stack_frame_vars" => {
                     if let Some(p) = &mut self.paused {
                         p.vars.clear();
+                        p.boxed.clear();
                         p.raw.clear();
                         p.want_vars = m.data.first().map(|x| x.int()).unwrap_or(0) as usize;
                     }
@@ -200,12 +204,16 @@ impl Engine {
                             p.raw.push(m.data[3].clone());
                         }
                     }
+                    if self.paused.as_ref().is_some_and(|p| p.vars.len() == p.want_vars) {
+                        self.name_variables();
+                    }
                 }
                 "scene:inspect_objects" | "scene:inspect_object" if self.paused.is_some() => {
                     if let Some(p) = &mut self.paused {
                         for (id, fields) in dbg::object_fields(&m.data) {
                             p.inside.insert(id, fields);
                         }
+                        p.unbox();
                     }
                 }
                 "servers:function_signature" => self.xf.x.prof.functions.take_name(&m.data),

@@ -118,7 +118,7 @@ fn asked_a(text: &str) -> Asked {
 }
 
 fn edit(from: (u32, u32), to: (u32, u32), text: &str) -> server::Edit {
-    server::Edit { from, to, text: text.into() }
+    server::Edit { from, to, text: text.into(), ticked: None }
 }
 
 #[test]

@@ -5,6 +5,7 @@ use crate::ember::Diag;
 use crate::lang::servers;
 use crate::ui::code::text::{char_idx, hash_of, ide_word, in_string_or_comment, line_col, word_start};
 use crate::ui::code::widget::{Lang, lang_of};
+use crate::ui::tip::Tip;
 use eframe::egui::{self, Color32};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -97,6 +98,8 @@ pub trait Host {
     fn fallback(&mut self, _index: usize, _tell: bool) -> bool {
         false
     }
+    /// Shows a page of the reference: `godot:Node2D.position` or `ember:tween`.
+    fn open_page(&mut self, _page: &str) {}
     fn openable(&self, file: &Path) -> bool {
         file.is_file()
     }
@@ -111,7 +114,7 @@ pub struct ServerChecker<'a>(pub &'a Ide);
 impl Checker for ServerChecker<'_> {
     fn check(&mut self, path: &Path, _text: &str) -> Vec<Diag> {
         let key = Ide::key_of(path);
-        key.and_then(|k| self.0.servers.get(&k)).map(|s| s.marks(path).iter().map(diag_of).collect()).unwrap_or_default()
+        key.and_then(|k| self.0.servers.get(&k)).map(|s| diags_of(s.marks(path))).unwrap_or_default()
     }
 }
 
@@ -136,7 +139,7 @@ pub struct Ide {
     root: Option<PathBuf>,
     tried: HashMap<String, Instant>,
     pool: Option<(PathBuf, usize, Vec<Suggestion>)>,
-    hover: Option<((u64, usize), Option<String>)>,
+    hover: Option<((u64, usize), Option<Tip>)>,
     hover_asked: Option<(u64, usize)>,
     signature: Option<(PathBuf, String)>,
     sig_asked: Option<(PathBuf, u64, usize)>,
@@ -167,12 +170,20 @@ pub fn diag_of(m: &server::Mark) -> Diag {
         end: if m.end_line == m.line { m.end.max(m.col + 1) } else { m.col + 1 },
         msg: match (m.code.as_str(), modern_reason(&m.code)) {
             (_, Some(reason)) => format!("{reason} ({})", m.code),
+            // Its codes are names for `// ignore: name`, and the quick fix writes that.
             ("", None) => m.message.clone(),
+            _ if m.raw["source"] == crate::lang::dot_ember::EXT => m.message.clone(),
             (code, None) => format!("{code}: {}", m.message),
         },
         warn: m.severity > 1,
         code: None,
+        faded: m.faded,
     }
+}
+
+/// What to draw for these marks: a hint shows only when it is pointed at.
+pub fn diags_of(marks: &[server::Mark]) -> Vec<Diag> {
+    marks.iter().filter(|m| m.severity <= 3 || m.faded).map(diag_of).collect()
 }
 
 pub fn place_rows(host: &dyn Host, spots: &[Spot]) -> Vec<Place> {
@@ -209,6 +220,11 @@ impl Ide {
             return Some("csharp".into());
         }
         servers::spec_for(path).map(|s| s.key.to_string())
+    }
+
+    /// The marks of files that no editor has open.
+    pub fn marks_elsewhere(&self) -> impl Iterator<Item = (&PathBuf, &Vec<server::Mark>)> {
+        self.servers.values().flat_map(|s| s.marks_elsewhere())
     }
 
     pub fn reset(&mut self) {
@@ -380,7 +396,7 @@ impl Ide {
     fn refresh(&mut self, ctx: &egui::Context, host: &mut dyn Host, path: &Path, text: &str, tokens: bool) {
         let Some(server) = self.server(ctx, host, path) else { return };
         server.sync(path, text);
-        let diags: Vec<Diag> = server.marks(path).iter().map(diag_of).collect();
+        let diags = diags_of(server.marks(path));
         if tokens {
             server.semantic_tokens(path, hash_of(text));
         }
@@ -407,12 +423,18 @@ impl Ide {
     pub fn reply(&mut self, ctx: &egui::Context, host: &mut dyn Host, reply: Reply) {
         ctx.request_repaint();
         match reply {
-            Reply::Hover { key, text, .. } => self.hover = Some((key, text)),
+            Reply::Hover { key, tip, .. } => self.hover = Some((key, tip)),
+            Reply::Told { warning, message } => host.say(if warning { Level::Warn } else { Level::Error }, message),
+            Reply::Page(page) => {
+                self.peek_wanted = false;
+                host.open_page(&page);
+            }
             Reply::Completion { file, text, cursor, items } => {
                 let Some(c) = host.current().filter(|c| c.path == file) else { return };
                 let Some((start, typed)) = server::completion_fit(&c.text, c.cursor, &text, cursor) else { return };
                 let list = server::narrow(&items, &typed, SHOWN);
-                self.pool = Some((file.clone(), start, items));
+                // An empty answer says nothing about the words that start here: they are asked for once a letter is typed.
+                self.pool = (!items.is_empty()).then(|| (file.clone(), start, items));
                 match fit_list(list, &typed) {
                     Some(list) => host.show_completion(&file, start, &typed, list),
                     None => host.hide_completion(),
@@ -540,6 +562,7 @@ impl Ide {
         let root = host.root();
         let (edits, outside): (FileEdits, FileEdits) = edits
             .into_iter()
+            .map(|(file, list)| (file, list.into_iter().filter(|e| e.ticked != Some(false)).collect::<Vec<_>>()))
             .filter(|(_, list)| !list.is_empty())
             .partition(|(file, _)| root.as_ref().is_some_and(|r| file.starts_with(r)));
         if edits.iter().any(|(file, _)| host.text_of(file).is_some_and(|text| !asked.fits(file, &text))) {
@@ -580,9 +603,11 @@ impl Ide {
         let (line, col) = line_col(&text, cursor);
         let before: String = text.split('\n').nth(line).unwrap_or("").chars().take(col).collect();
         let last = before.chars().last();
-        let dot = last == Some('.');
-        if !(dot || last.is_some_and(|c| c.is_alphanumeric() || c == '_'))
-            || in_string_or_comment(&before)
+        let eager = Ide::key_of(&path).is_some_and(|k| k == crate::lang::dot_ember::EXT);
+        let asks = |c: char| c == '.' || eager && self.servers.get(crate::lang::dot_ember::EXT).is_some_and(|s| s.suggests_after(c));
+        let trigger = last.filter(|c| asks(*c));
+        if !(trigger.is_some() || last.is_some_and(|c| c.is_alphanumeric() || c == '_'))
+            || !eager && in_string_or_comment(&before)
             || typed.starts_with(|c: char| c.is_ascii_digit())
         {
             host.hide_completion();
@@ -601,10 +626,10 @@ impl Ide {
             None => {
                 host.hide_completion();
                 if let Some(s) = self.server_mut(&path)
-                    && (dot || !s.completing())
+                    && (trigger.is_some() || !s.completing())
                 {
                     s.sync(&path, &text);
-                    s.complete(&path, line, col, cursor, dot.then_some('.'));
+                    s.complete(&path, line, col, cursor, trigger);
                 }
             }
         }
@@ -642,7 +667,7 @@ impl Ide {
         self.signature.as_ref().filter(|(p, _)| *p == path).map(|(_, t)| t.clone())
     }
 
-    pub fn hover(&mut self, host: &dyn Host, index: usize) -> Option<String> {
+    pub fn hover(&mut self, host: &dyn Host, index: usize) -> Option<Tip> {
         let Cur { path, text, .. } = self.here(host)?;
         if ide_word(&text, index).is_empty() {
             return None;

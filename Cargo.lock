@@ -1367,6 +1367,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "ember"
+version = "0.1.0"
+source = "git+https://github.com/FractalStella/ember-lang?rev=f270eb0867820900a0976664d42a6a007a20f6d3#f270eb0867820900a0976664d42a6a007a20f6d3"
+
+[[package]]
 name = "endi"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2446,6 +2451,7 @@ dependencies = [
  "egui",
  "egui-wgpu",
  "egui_kittest",
+ "ember",
  "flate2",
  "getrandom 0.3.4",
  "gif",

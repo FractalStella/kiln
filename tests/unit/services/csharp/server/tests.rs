@@ -46,7 +46,8 @@ fn the_real_checker_completes_lints_and_fixes() {
     let mut hover = None;
     assert!(until(&mut server, 30, |_, r| {
         for x in r {
-            if let Reply::Hover { text, .. } = x {
+            if let Reply::Hover { tip: Some(Tip::Plain(text)), .. } = x {
+                let text = Some(text);
                 hover = text;
             }
         }
@@ -172,13 +173,19 @@ fn columns_count_the_way_the_server_counts() {
 fn edits_apply_in_any_order() {
     let t = "class A\n{\n    int x;\n}\n";
     let edits = [
-        Edit { from: (2, 8), to: (2, 9), text: "speed".into() },
-        Edit { from: (0, 0), to: (0, 0), text: "using Godot;\n\n".into() },
-        Edit { from: (0, 6), to: (0, 7), text: "B".into() },
+        Edit { from: (2, 8), to: (2, 9), text: "speed".into(), ticked: None },
+        Edit { from: (0, 0), to: (0, 0), text: "using Godot;\n\n".into(), ticked: None },
+        Edit { from: (0, 6), to: (0, 7), text: "B".into(), ticked: None },
     ];
     assert_eq!(apply(t, &edits), "using Godot;\n\nclass B\n{\n    int speed;\n}\n");
     assert_eq!(
-        apply("ab", &[Edit { from: (0, 1), to: (0, 1), text: "1".into() }, Edit { from: (0, 1), to: (0, 1), text: "2".into() }]),
+        apply(
+            "ab",
+            &[
+                Edit { from: (0, 1), to: (0, 1), text: "1".into(), ticked: None },
+                Edit { from: (0, 1), to: (0, 1), text: "2".into(), ticked: None }
+            ]
+        ),
         "a12b"
     );
 }
@@ -230,4 +237,38 @@ fn semantic_tokens_decode_relative_positions() {
     let text = "class A {\n  void Go() {}\n}";
     let spans = decode_tokens(&[0, 6, 1, 0, 0, 1, 7, 2, 1, 0], &legend, text);
     assert_eq!(spans, vec![(0, 6, 7, "class".to_string()), (1, 7, 9, "method".to_string())]);
+}
+
+#[test]
+fn ember_help_keeps_the_colours_of_the_code() {
+    let answer = json!({"blocks": [
+        {"kind": "error", "parts": [{"text": "Flam", "colour": "nodePath"}, {"text": " is not there"}]},
+        {"kind": "code", "parts": [{"text": "int", "colour": "keyword"}]},
+    ]});
+    let Some(Tip::Blocks(blocks)) = blocks_of(&answer) else { panic!("no blocks") };
+    assert_eq!((blocks[0].kind, blocks[1].kind), (BlockKind::Error, BlockKind::Code));
+    assert_eq!(blocks[0].parts, vec![("Flam".into(), token_colour("nodePath")), (" is not there".into(), None)]);
+    assert!(token_colour("nodePath").is_some());
+    assert_eq!(blocks_of(&json!({"blocks": []})), None);
+    assert_eq!(blocks_of(&Value::Null), None);
+}
+
+#[test]
+fn a_definition_can_be_a_page() {
+    assert_eq!(page_of(&json!([{"uri": "godot:Node2D.position"}])).as_deref(), Some("godot:Node2D.position"));
+    assert_eq!(page_of(&json!({"uri": "ember:tween"})).as_deref(), Some("ember:tween"));
+    assert_eq!(page_of(&json!([{"uri": "file:///a.ember"}])), None);
+    assert_eq!(page_of(&json!([])), None);
+}
+
+#[test]
+fn hints_and_unused_code_are_kept_apart() {
+    let range = json!({"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 3}});
+    let items = json!([
+        {"range": range, "severity": 4, "code": "", "message": "could be shorter"},
+        {"range": range, "severity": 2, "tags": [1], "code": "", "message": "nobody uses it"},
+    ]);
+    let marks = marks_of(&items, "int a;", false);
+    assert_eq!(marks.iter().map(|m| (m.severity, m.faded)).collect::<Vec<_>>(), [(4, false), (2, true)]);
+    assert_eq!(marks_of(&items, "int a;", true).len(), 1, "C# keeps leaving hints out");
 }

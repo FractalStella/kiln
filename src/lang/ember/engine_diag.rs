@@ -132,11 +132,11 @@ pub fn diagnostics_from_engine(entries: &Value, display_text: &str, own_res: &st
             exact_span(entry, &lines, generated_line, message, is_error)
         };
         let diagnostic: Diag = if is_error {
-            Diag { line, col, end, msg: message.to_string(), warn: false, code: None }
+            Diag { line, col, end, msg: message.to_string(), warn: false, code: None, faded: false }
         } else {
             let code: &str = entry["code"].as_str().unwrap_or("");
             let text: String = if code.is_empty() { message.to_string() } else { format!("{message} ({code})") };
-            Diag { line, col, end, msg: text, warn: true, code: None }
+            Diag { line, col, end, msg: text, warn: true, code: None, faded: false }
         };
         if !diagnostics
             .iter()

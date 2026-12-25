@@ -70,7 +70,7 @@ impl Thing {
             "gdshader" | "gdshaderinc" | "shader" => Thing::Effect,
             "material" => Thing::Material,
             "tscn" | "scn" => Thing::Scene,
-            "gd" | "kn" | "cs" => Thing::Script,
+            "gd" | "kn" | "ember" | "cs" => Thing::Script,
             "ink" => Thing::Text,
             "tres" | "res" | "json" | "csv" | "tsv" => Thing::Data,
             _ => Thing::Other,

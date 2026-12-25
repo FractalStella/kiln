@@ -99,7 +99,10 @@ pub fn shm_path() -> PathBuf {
 }
 
 pub fn import_project(bin: &Path, project: &Path, force: bool) -> anyhow::Result<()> {
-    if !force && project.join(".godot").join("global_script_class_cache.cfg").is_file() {
+    let imported = project.join(".godot").join("global_script_class_cache.cfg").is_file();
+    // The engine reads only compiled Ember scripts. What is wrong with them shows in Problems, once Forge is open.
+    _ = crate::lang::dot_ember::build(project);
+    if !force && imported {
         return Ok(());
     }
     let mut st = crate::quiet_command::quiet_command(bin)
@@ -123,6 +126,8 @@ pub fn import_project(bin: &Path, project: &Path, force: bool) -> anyhow::Result
     }
     // `--import` has crashed on exit after doing its work; the class cache existing means the import itself succeeded.
     if st.success() || project.join(".godot").join("global_script_class_cache.cfg").is_file() {
+        // The engine wrote its own list of class names.
+        _ = crate::lang::dot_ember::build(project);
         let _ = std::fs::write(project.join(".godot").join("kiln_import_stamp"), b"");
         if let Some(root) = crate::workspace::current_folder().filter(|root| project.starts_with(root)) {
             let _ = crate::auto_export::keep_godot_ids(&root);

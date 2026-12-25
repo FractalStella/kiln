@@ -1,3 +1,4 @@
+use super::dot_ember;
 use anyhow::Context as _;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -77,6 +78,16 @@ const CLANGD: Option<Download> = if cfg!(windows) {
 };
 
 pub const SPECS: &[Spec] = &[
+    Spec {
+        key: dot_ember::EXT,
+        language: dot_ember::EXT,
+        name: "Ember",
+        exts: &[dot_ember::EXT],
+        programs: &[],
+        args: &[dot_ember::SERVER_FLAG],
+        download: None,
+        install: "",
+    },
     Spec {
         key: "rust",
         language: "rust",
@@ -195,6 +206,10 @@ fn own_copy(spec: &Spec) -> Option<(PathBuf, Version)> {
 }
 
 pub fn find(spec: &Spec) -> Option<PathBuf> {
+    // Kiln itself is this one.
+    if spec.key == dot_ember::EXT {
+        return crate::update::own_exe();
+    }
     own_copy(spec).map(|(program, _)| program).or_else(|| spec.programs.iter().find_map(|p| on_path(p)))
 }
 

@@ -60,7 +60,7 @@ pub(super) fn build(
     let _ = super::lean::apply(path);
     let is_web = p.platform == "Web";
     if is_web {
-        crate::csharp::check_export(path, &p.platform, false)?;
+        crate::project::release::check_export(path, &p.platform, false)?;
         super::web::prepare(path)?;
         let _ = super::lean::apply(path);
     }
@@ -70,7 +70,7 @@ pub(super) fn build(
         "zip" => "zip",
         _ => "",
     };
-    crate::csharp::check_export(path, &p.platform, debug)?;
+    crate::project::release::check_export(path, &p.platform, debug)?;
     if !debug && pack.is_empty() {
         let out = rel::godot_build(path, p, log)?;
         if is_web {

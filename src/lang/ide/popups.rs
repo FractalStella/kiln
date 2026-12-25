@@ -142,37 +142,41 @@ impl Ide {
     }
 
     fn preview_window(&mut self, ctx: &egui::Context, host: &mut dyn Host) {
-        let Some((edits, asked)) = self.rename_preview.clone() else { return };
+        let Some((mut edits, asked)) = self.rename_preview.clone() else { return };
         let root = host.root();
         let answer = Dialog::new("Check the new names").main("Rename").wide().show(ctx, |ui, _| {
-            let n: usize = edits.iter().map(|(_, e)| e.len()).sum();
+            let n: usize = edits.iter().map(|(_, e)| e.iter().filter(|e| e.ticked != Some(false)).count()).sum();
             ui.label(RichText::new(crate::util::text::pl(format!("{n} change(s) in {} file(s)", edits.len()))).color(theme::TEXT));
             egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
-                for (file, list) in &edits {
+                for (file, list) in &mut edits {
                     let text = host.text_of(file).or_else(|| std::fs::read_to_string(file).ok()).unwrap_or_default();
                     let lines: Vec<&str> = text.lines().collect();
                     ui.label(RichText::new(relative(&root, file)).strong().color(theme::TEXT_SECONDARY));
-                    for e in list.iter().take(30) {
+                    // Those the user has to decide about come first, so none is left out.
+                    list.sort_by_key(|e| (e.ticked.is_none(), e.from));
+                    let asks = list.iter().filter(|e| e.ticked.is_some()).count();
+                    for e in list.iter_mut().take(asks.max(30)) {
                         let l = lines.get(e.from.0 as usize).map(|l| l.trim()).unwrap_or("");
-                        ui.label(
-                            RichText::new(format!("{:>5}  {l}", e.from.0 + 1))
-                                .monospace()
-                                .size(crate::theme::text::BODY)
-                                .color(theme::TEXT_MUTED),
-                        );
+                        let row = RichText::new(format!("{:>5}  {l}", e.from.0 + 1))
+                            .monospace()
+                            .size(crate::theme::text::BODY)
+                            .color(theme::TEXT_MUTED);
+                        match &mut e.ticked {
+                            Some(on) => theme::kit::checkbox(ui, on, row).on_hover_text("This may be something else with the same name"),
+                            None => ui.label(row),
+                        };
                     }
                 }
             });
         });
+        let shown = edits.clone();
         if answer == Answer::Main {
             let n = self.apply_files(host, edits, &asked);
             if n > 0 {
                 host.say(Level::Success, format!("Renamed in {n} file{}", if n == 1 { "" } else { "s" }));
             }
         }
-        if !answer.waiting() {
-            self.rename_preview = None;
-        }
+        self.rename_preview = answer.waiting().then_some((shown, asked));
     }
 }
 

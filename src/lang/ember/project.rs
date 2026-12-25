@@ -3,6 +3,7 @@
 
 use super::ide::{self, ClassInfo, Db, Method};
 use super::{Diag, Style, names};
+use crate::lang::dot_ember;
 use crate::ui::code::refactor::defines;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -22,6 +23,11 @@ fn has_ext(path: &Path, ext: &str) -> bool {
 /// GDScript and Ember files: the scripts Godot runs.
 pub fn is_script(path: &Path) -> bool {
     has_ext(path, "gd") || has_ext(path, "kn")
+}
+
+/// The scripts that Forge plays and stops in: Kiln has no debugger of its own for them.
+pub fn is_forges(path: &Path) -> bool {
+    is_script(path) || dot_ember::is_ember(path)
 }
 
 pub fn style_of(path: &Path, text: &str) -> Style {
@@ -98,17 +104,21 @@ fn line_map(path: &Path, text: &str) -> Vec<u32> {
     super::compile(text, super::detect(text)).map(|made| made.1).unwrap_or_default()
 }
 
-/// Where the engine sees a line (counted from 0) of a script: its res:// path and line counted from 1.
-pub fn engine_place(root: &Path, path: &Path, text: &str, line: u32) -> Option<(String, i64)> {
-    if !is_script(path) {
-        return None;
-    }
+/// Where the engine sees these lines (counted from 0) of a script: its res:// path and the line counted from 1. A line that
+/// does nothing in the game has no place.
+pub fn engine_places(root: &Path, path: &Path, text: &str, lines: &[u32]) -> Vec<Option<(String, i64)>> {
     let res = res_path(root, &runs_as(path));
-    if has_ext(path, "gd") {
-        return Some((res, line as i64 + 1));
+    let at = |line: u32| (res.clone(), i64::from(line) + 1);
+    if dot_ember::is_ember(path) {
+        dot_ember::stops(root, path, lines).into_iter().map(|line| line.map(at)).collect()
+    } else if has_ext(path, "gd") {
+        lines.iter().map(|line| Some(at(*line))).collect()
+    } else if is_script(path) {
+        let map = line_map(path, text);
+        lines.iter().map(|line| map.iter().position(|from| from == line).map(|i| at(i as u32))).collect()
+    } else {
+        vec![None; lines.len()]
     }
-    let at = line_map(path, text).iter().position(|from| *from == line)?;
-    Some((res, at as i64 + 1))
 }
 
 /// The other way round: the file a person edits and its line (from 0) for a place the engine names. `text_of` reads a script.

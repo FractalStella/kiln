@@ -235,6 +235,9 @@ impl Engine {
             super::library_bar::forget_owners();
         }
         if modified.is_empty() {
+            if structural {
+                self.ember_changed();
+            }
             self.after_imports(&root);
             return;
         }
@@ -245,6 +248,9 @@ impl Engine {
             let rel = res_path(&root, p);
             ctx.data_mut(|d| d.insert_temp(egui::Id::unique(("lib_thumb", rel.as_str())), library::ThumbState::Ready(None)));
             ctx.data_mut(|d| d.remove::<library::ThumbState>(egui::Id::unique(("lib_thumb", rel.as_str()))));
+        }
+        if modified.iter().any(|p| super::ember_build::matters(p)) {
+            self.ember_changed();
         }
         self.xf.x.lib_cache = None;
         if self.game_host.is_some() {

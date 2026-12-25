@@ -2,7 +2,7 @@ use super::highlight::zig;
 use super::text::{char_idx, line_col};
 use crate::ember::Diag;
 use crate::ui::theme;
-use eframe::egui::{self, FontId, Rect, Stroke, pos2, text::CCursor, vec2};
+use eframe::egui::{self, Color32, FontId, Rect, Stroke, pos2, text::CCursor, vec2};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -115,7 +115,7 @@ pub fn paint_gutter(ui: &egui::Ui, galley: &Arc<egui::Galley>, top: egui::Pos2, 
                 Stroke::NONE,
             ));
         }
-        if let Some(d) = g.diags.iter().filter(|d| d.line == line).max_by_key(|d| !d.warn) {
+        if let Some(d) = g.diags.iter().filter(|d| d.line == line && !d.faded).max_by_key(|d| !d.warn) {
             painter.circle_filled(
                 pos2(gx + 22.0, y + row.height() * 0.5),
                 3.0,
@@ -200,9 +200,8 @@ pub fn paint_diags(
     text: &str,
     diags: &[Diag],
     hidden: &BTreeSet<usize>,
-    caret_line: Option<usize>,
 ) {
-    for d in diags.iter().filter(|d| !hidden.contains(&(d.line as usize))) {
+    for d in diags.iter().filter(|d| !d.faded && !hidden.contains(&(d.line as usize))) {
         let a = char_idx(text, d.line as usize, d.col as usize);
         let b = char_idx(text, d.line as usize, d.end.max(d.col + 1) as usize);
         let (ra, rb) = (galley.pos_from_cursor(CCursor::new(a)), galley.pos_from_cursor(CCursor::new(b)));
@@ -215,6 +214,27 @@ pub fn paint_diags(
             );
         }
     }
+}
+
+/// Code that does nothing, as pieces for `highlight::recolor`.
+pub fn faded_spans(text: &str, diags: &[Diag]) -> Vec<(usize, usize, Color32)> {
+    let faded = diags.iter().filter(|d| d.faded);
+    let place = |d: &Diag, col: u32| char_idx(text, d.line as usize, col as usize);
+    let mut spans: Vec<_> = faded.map(|d| (place(d, d.col), place(d, d.end), crate::theme::TEXT_MUTED)).collect();
+    spans.sort_by_key(|(from, ..)| *from);
+    spans
+}
+
+/// The message of each mistake beside its line.
+pub fn paint_messages(
+    painter: &egui::Painter,
+    galley: &Arc<egui::Galley>,
+    top: egui::Pos2,
+    text: &str,
+    diags: &[Diag],
+    hidden: &BTreeSet<usize>,
+    caret_line: Option<usize>,
+) {
     let mut lens: BTreeMap<u32, &Diag> = BTreeMap::new();
     // The message after the line is hidden on the line you are typing on, so a comment or more code can go there; the squiggle and the gutter dot stay.
     for d in diags.iter().filter(|d| !hidden.contains(&(d.line as usize)) && Some(d.line as usize) != caret_line) {

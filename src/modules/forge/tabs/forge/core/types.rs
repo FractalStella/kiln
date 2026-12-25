@@ -109,6 +109,11 @@ impl PropItem {
 #[derive(Default, Clone)]
 pub(super) struct Pause {
     pub(super) frames: Vec<(String, i64, String)>,
+    /// How each of them is shown; None for one that is not.
+    pub(super) names: Vec<Option<String>>,
+    /// What the engine calls a variable that is shown under another name.
+    pub(super) engine_names: std::collections::HashMap<String, String>,
+    pub(super) boxed: Vec<super::ember_build::Boxed>,
     pub(super) vars: Vec<(String, i64, String)>,
     pub(super) want_vars: usize,
     pub(super) frame_sel: usize,

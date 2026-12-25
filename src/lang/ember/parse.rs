@@ -117,9 +117,9 @@ impl P {
         let k = self.tok();
         if self.i > 0 && k.line > self.toks[self.i - 1].line && !matches!(self.toks[self.i - 1].t, T::Nl | T::Indent | T::Dedent) {
             let p = &self.toks[self.i - 1];
-            return Err(Diag { line: p.line, col: p.end, end: p.end + 1, msg: m.into(), warn: false, code: None });
+            return Err(Diag { line: p.line, col: p.end, end: p.end + 1, msg: m.into(), warn: false, code: None, faded: false });
         }
-        Err(Diag { line: k.line, col: k.col, end: k.end.max(k.col + 1), msg: m.into(), warn: false, code: None })
+        Err(Diag { line: k.line, col: k.col, end: k.end.max(k.col + 1), msg: m.into(), warn: false, code: None, faded: false })
     }
     fn is_op(&self, s: &str) -> bool {
         matches!(self.t(), T::Op(o) if o == s)

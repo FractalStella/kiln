@@ -194,16 +194,29 @@ pub fn write(entries: &[Entry]) -> String {
     format!("list=[{}]\n", blocks.join(", "))
 }
 
+fn cache_file(project: &Path) -> PathBuf {
+    project.join(".godot").join("global_script_class_cache.cfg")
+}
+
+/// The global classes that a game started now would know, sorted.
+pub fn known(project: &Path) -> Vec<Entry> {
+    let mut found = read(&std::fs::read_to_string(cache_file(project)).unwrap_or_default());
+    found.sort();
+    found
+}
+
 /// Brings .godot/global_script_class_cache.cfg in line with the project's GDScript class_names, keeping other languages' entries.
 /// Godot reads only this file when a game starts, so a class_name added in Kiln is otherwise unknown to the game. True when it changed.
 pub fn sync(project: &Path) -> bool {
-    let file = project.join(".godot").join("global_script_class_cache.cfg");
+    let file = cache_file(project);
     if !project.join(".godot").is_dir() {
         return false;
     }
     let old_text = std::fs::read_to_string(&file).unwrap_or_default();
     let old = read(&old_text);
-    let mut wanted: Vec<Entry> = old.iter().filter(|e| e.language != "GDScript").cloned().collect();
+    // The engine takes Ember scripts for GDScript. Their compiler lists their classes, and a deleted script loses its own here.
+    let ember = |e: &Entry| e.path.ends_with(".ember") && project.join(e.path.trim_start_matches("res://")).is_file();
+    let mut wanted: Vec<Entry> = old.iter().filter(|e| e.language != "GDScript" || ember(e)).cloned().collect();
     wanted.extend(gdscript_entries(project));
     wanted.sort();
     let mut had = old.clone();

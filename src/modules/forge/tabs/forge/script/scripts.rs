@@ -1,16 +1,19 @@
 use super::kind_glyphs;
 use super::kinds::{self, Glyph};
 use super::*;
+use crate::lang::dot_ember;
 use crate::ui::dialog::{Answer, Dialog};
 use eframe::egui::{Align2, FontId, Rect, RichText, vec2};
 
-pub const LANGUAGES: [(u8, &str, &str); 3] = [
-    (2, "Ember, C#-style", "Class and brace syntax. Compiles for every export platform."),
-    (1, "Ember, GDScript-style", "Indentation-based syntax. Compiles for every export platform."),
-    (0, "GDScript", "The engine's native scripting language."),
+pub const LANGUAGES: [(u8, &str, &str); 2] = [
+    (EMBER, "Ember", "Kiln's own language. It finds mistakes in the whole game before it runs. Works on every platform."),
+    (GDSCRIPT, "GDScript", "The engine's native scripting language."),
 ];
 
+// 1 and 2 were the languages of `.kn` files, and can still be the remembered one.
+pub const GDSCRIPT: u8 = 0;
 pub const SHARP: u8 = 3;
+pub const EMBER: u8 = 4;
 
 pub const TEMPLATES: [(&str, &str); 5] = [
     ("Empty", "Just the class"),
@@ -52,9 +55,16 @@ pub fn gd_template(base: &str, template: u8) -> String {
     }
 }
 
-pub fn script_text(base: &str, template: u8, kind: u8, class_hint: &str) -> String {
-    let gd: String = gd_template(base, template);
-    if kind == 2 { crate::ember::convert(&gd, crate::ember::Style::Gd, class_hint).unwrap_or(gd) } else { gd }
+pub fn script_text(base: &str, template: u8, kind: u8, stem: &str) -> String {
+    if kind == EMBER { dot_ember::template(stem, base, template) } else { gd_template(base, template) }
+}
+
+fn extension_of(kind: u8) -> &'static str {
+    match kind {
+        SHARP => "cs",
+        EMBER => dot_ember::EXT,
+        _ => "gd",
+    }
 }
 
 pub fn safe_stem(name: &str) -> String {
@@ -62,6 +72,7 @@ pub fn safe_stem(name: &str) -> String {
         .trim()
         .trim_end_matches(".gd")
         .trim_end_matches(".kn")
+        .trim_end_matches(".ember")
         .chars()
         .map(|letter| if letter.is_alphanumeric() || letter == '_' { letter } else { '_' })
         .collect();
@@ -83,7 +94,7 @@ pub fn uid_text(id: u64) -> String {
 }
 
 pub fn ensure_uid(path: &Path) {
-    if !path.extension().is_some_and(|extension| extension == "gd" || extension == "gdshader") {
+    if !path.extension().is_some_and(|extension| extension == "gd" || extension == "ember" || extension == "gdshader") {
         return;
     }
     let sidecar: PathBuf = PathBuf::from(format!("{}.uid", path.display()));
@@ -94,25 +105,19 @@ pub fn ensure_uid(path: &Path) {
     let _ = crate::util::files::save_file(sidecar, format!("{}\n", uid_text(u64::from_le_bytes(bytes))));
 }
 
-pub fn create_script(dir: &Path, name: &str, kind: u8, template: u8, base: &str) -> anyhow::Result<(PathBuf, PathBuf)> {
+pub fn create_script(dir: &Path, name: &str, kind: u8, template: u8, base: &str) -> anyhow::Result<PathBuf> {
     let stem: String = safe_stem(name);
     if stem.is_empty() {
         return Err(anyhow::anyhow!("Enter a script name"));
     }
-    let extension: &str = if kind == 0 { "gd" } else { "kn" };
-    let source: PathBuf = dir.join(format!("{stem}.{extension}"));
+    let source: PathBuf = dir.join(format!("{stem}.{}", extension_of(kind)));
     if source.exists() || dir.join(format!("{stem}.gd")).exists() {
         return Err(anyhow::anyhow!("A script with that name already exists"));
     }
     std::fs::create_dir_all(dir)?;
-    let text: String = script_text(base, template, kind, &crate::ember::names::to_pascal(&stem));
-    crate::util::files::save_file(&source, &text)?;
-    if kind == 0 {
-        ensure_uid(&source);
-        return Ok((source.clone(), source));
-    }
-    let runtime: PathBuf = write_runtime(&source, &text)?;
-    Ok((source, runtime))
+    crate::util::files::save_file(&source, script_text(base, template, kind, &stem))?;
+    ensure_uid(&source);
+    Ok(source)
 }
 
 fn write_runtime(source: &Path, text: &str) -> anyhow::Result<PathBuf> {
@@ -155,7 +160,7 @@ pub fn script_entries(files: &[(PathBuf, usize, bool)]) -> Vec<ScriptEntry> {
         .filter_map(|(path, _, _)| {
             let extension: &str = path.extension().and_then(|e| e.to_str())?;
             match extension {
-                "kn" => Some(ScriptEntry { path: path.clone(), ember: true }),
+                "kn" | dot_ember::EXT => Some(ScriptEntry { path: path.clone(), ember: true }),
                 "cs" if !path.components().any(|part| part.as_os_str() == ".godot") => {
                     Some(ScriptEntry { path: path.clone(), ember: false })
                 }
@@ -181,8 +186,7 @@ pub(super) fn script_variables(path: &Path, text: &str) -> Vec<(String, String, 
     if path.extension().is_some_and(|e| e == "cs") {
         return vec![];
     }
-    let style = if path.extension().is_some_and(|e| e == "kn") { crate::ember::detect(text) } else { crate::ember::Style::Gd };
-    let found = crate::ui::code::outline::symbols_of(text, style, false);
+    let found = crate::ui::code::outline::symbols_of(text, crate::ui::code::widget::lang_of(path));
     found
         .members
         .iter()
@@ -193,7 +197,7 @@ pub(super) fn script_variables(path: &Path, text: &str) -> Vec<(String, String, 
 
 pub fn language_label(path: &Path) -> &'static str {
     match path.extension().and_then(|extension| extension.to_str()) {
-        Some("kn") => "Ember",
+        Some("kn" | dot_ember::EXT) => "Ember",
         Some("cs") => "C#",
         _ => "GDScript",
     }
@@ -203,14 +207,17 @@ fn language_file() -> Option<PathBuf> {
     crate::shell::data_dir(cfg!(test)).map(|d| d.join("script_language.txt"))
 }
 pub(super) fn last_language() -> u8 {
-    language_file().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| t.trim().parse().ok()).filter(|k| *k <= SHARP).unwrap_or(2)
+    language_file()
+        .and_then(|f| std::fs::read_to_string(f).ok())
+        .and_then(|t| t.trim().parse().ok())
+        .map_or(EMBER, |k: u8| if matches!(k, GDSCRIPT | SHARP) { k } else { EMBER })
 }
 pub(super) fn preferred_language(is_cs: bool, has_ember: bool, last: u8) -> u8 {
     match (is_cs, has_ember) {
         (true, _) => SHARP,
         (false, true) if last != SHARP => last,
-        (false, true) => 2,
-        (false, false) => 0,
+        (false, true) => EMBER,
+        (false, false) => GDSCRIPT,
     }
 }
 fn remember_language(kind: u8) {
@@ -258,7 +265,7 @@ pub(super) fn new_script_window(
         });
         ui.label(RichText::new(TEMPLATES[(*template as usize).min(TEMPLATES.len() - 1)].1).color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
         let stem: String = safe_stem(name);
-        let extension: &str = if *kind == SHARP { "cs" } else if *kind == 0 { "gd" } else { "kn" };
+        let extension: &str = extension_of(*kind);
         let stem: String = if *kind == SHARP && !stem.is_empty() { crate::csharp::identifier(name) } else { stem };
         let relative: String = dir.strip_prefix(project).unwrap_or(dir).join(format!("{stem}.{extension}")).to_string_lossy().into_owned();
         let clash: bool = !stem.is_empty() && (dir.join(format!("{stem}.{extension}")).exists() || dir.join(format!("{stem}.gd")).exists());
@@ -281,7 +288,7 @@ pub(super) fn new_script_window(
         }
         if open {
             let base: &str = target.as_ref().map_or("Node", |entry| entry.1.as_str());
-            let shown: String = if *kind == SHARP { let class = crate::csharp::identifier(name); super::csharp_ui::preview(if name.trim().is_empty() { "Mover" } else { &class }, base, *template) } else { let stem = safe_stem(name); script_text(base, *template, *kind, &crate::ember::names::to_pascal(if stem.is_empty() { "mover" } else { &stem })) };
+            let shown: String = if *kind == SHARP { let class = crate::csharp::identifier(name); super::csharp_ui::preview(if name.trim().is_empty() { "Mover" } else { &class }, base, *template) } else { let stem = safe_stem(name); script_text(base, *template, *kind, if stem.is_empty() { "mover" } else { &stem }) };
             egui::Frame::NONE.fill(theme::BACKGROUND).stroke(egui::Stroke::new(1.0, theme::CONTROL)).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
                 crate::theme::bars_beside(ui);
                 egui::ScrollArea::both().id_salt("script_preview").max_height(190.0).min_scrolled_height(190.0).auto_shrink([false, false]).show(ui, |ui| { ui.add(egui::Label::new(RichText::new(shown.trim_end()).monospace().size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY)).extend()); });
@@ -294,18 +301,18 @@ pub(super) fn new_script_window(
         let target: Option<(String, String)> = attach.filter(|_| !*detached).cloned();
         let base: String = target.as_ref().map(|entry| entry.1.clone()).unwrap_or_else(|| "Node".into());
         let made = if *kind == SHARP {
-            super::csharp_ui::add_script(project, dir, name, *template, &base).map(|source| (source.clone(), source))
+            super::csharp_ui::add_script(project, dir, name, *template, &base)
         } else {
             create_script(dir, name, *kind, *template, &base)
         };
         match made {
-            Ok((source, runtime)) => {
+            Ok(source) => {
                 remember_language(*kind);
                 if let Some((part, _)) = target.as_ref() {
                     acts.push(Act::Select(part.clone()));
-                    acts.push(Act::SetProp("script".into(), res_path(project, &runtime)));
+                    acts.push(Act::SetProp("script".into(), res_path(project, &source)));
                 }
-                acts.push(Act::Created(vec![source.clone(), runtime.clone()]));
+                acts.push(Act::Created(vec![source.clone()]));
                 acts.push(Act::OpenFile(source));
                 acts.push(Act::RefreshFiles);
                 close = true;

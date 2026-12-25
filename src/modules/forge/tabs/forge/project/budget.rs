@@ -16,7 +16,7 @@ const KINDS: [(&str, &[&str]); 7] = [
     ("Models", &["glb", "gltf", "obj", "fbx", "bin"]),
     ("Fonts", &["ttf", "otf", "woff", "woff2"]),
     ("Scenes and resources", &["tscn", "scn", "tres", "res", "gdshader", "material"]),
-    ("Scripts and data", &["gd", "kn", "json", "cfg", "csv", "inkjson", "txt", "md"]),
+    ("Scripts and data", &["gd", "kn", "ember", "json", "cfg", "csv", "inkjson", "txt", "md"]),
     ("Other", &[]),
 ];
 

@@ -37,7 +37,8 @@ func _api_hot_reload(a):
 		var sc = load(pth)
 		if sc is GDScript:
 			var src := FileAccess.get_file_as_string(pth)
-			if sc.source_code == src and not export_renames.has(pth):
+			# An Ember script can be compiled anew without a change of its own text.
+			if sc.source_code == src and not export_renames.has(pth) and pth.get_extension() != "ember":
 				continue
 			sc.source_code = src
 			var e: int = sc.reload(true)
@@ -81,7 +82,7 @@ func _script_files(dir: String, out: Array) -> void:
 		if not n.begins_with("."):
 			if d.current_is_dir():
 				_script_files(dir.path_join(n), out)
-			elif n.get_extension() == "gd":
+			elif n.get_extension() in ["gd", "ember"]:
 				out.append(dir.path_join(n))
 		n = d.get_next()
 	d.list_dir_end()

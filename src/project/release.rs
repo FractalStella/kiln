@@ -86,8 +86,14 @@ pub fn new_build_dir(path: &Path, p: &Preset) -> anyhow::Result<PathBuf> {
     Ok(out)
 }
 
+/// Whether the scripts of this game can go to this platform, with what they need made ready.
+pub fn check_export(project: &Path, platform: &str, debug: bool) -> anyhow::Result<()> {
+    crate::csharp::check_export(project, platform, debug)?;
+    crate::lang::dot_ember::check_export(project)
+}
+
 pub fn godot_build(path: &Path, p: &Preset, log: Log) -> anyhow::Result<PathBuf> {
-    crate::csharp::check_export(path, &p.platform, false)?;
+    check_export(path, &p.platform, false)?;
     let out = new_build_dir(path, p)?;
     let target = if p.platform == "Web" { out.join("index.html") } else { out.join(format!("{}{}", project_name(path), ext(&p.platform))) };
     log(format!("Building {} -> {}", p.name, target.display()));

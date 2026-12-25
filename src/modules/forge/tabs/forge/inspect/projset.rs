@@ -1,5 +1,6 @@
 use super::*;
 use super::{pcfg, psettings};
+use crate::lang::dot_ember;
 use eframe::egui::{Color32, RichText};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1052,7 +1053,7 @@ pub(super) fn autoload_name_problem(name: &str, others: &[String], proj: &Path) 
             }
             if path.is_dir() {
                 scripts(&path, out);
-            } else if path.extension().is_some_and(|e| e == "gd") {
+            } else if path.extension().is_some_and(|e| e == "gd" || e == "ember") {
                 out.push(path);
             }
         }
@@ -1061,11 +1062,16 @@ pub(super) fn autoload_name_problem(name: &str, others: &[String], proj: &Path) 
     scripts(proj, &mut found);
     for file in found {
         let Ok(text) = std::fs::read_to_string(&file) else { continue };
-        if text.lines().any(|l| {
-            l.trim_start()
-                .strip_prefix("class_name ")
-                .is_some_and(|r| r.split(|c: char| !(c.is_alphanumeric() || c == '_')).next() == Some(name))
-        }) {
+        let has_it = if dot_ember::is_ember(&file) {
+            dot_ember::main_class(&text).as_deref() == Some(name)
+        } else {
+            text.lines().any(|l| {
+                l.trim_start()
+                    .strip_prefix("class_name ")
+                    .is_some_and(|r| r.split(|c: char| !(c.is_alphanumeric() || c == '_')).next() == Some(name))
+            })
+        };
+        if has_it {
             let shown = file.strip_prefix(proj).unwrap_or(&file).to_string_lossy().into_owned();
             return Some(format!("{shown} already uses class_name {name}. The engine cannot have both; pick another autoload name"));
         }
@@ -1159,7 +1165,7 @@ fn autoload_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     });
     if let Some(pf) = pick {
         st.pick = Some(pf);
-        crate::ui::files::pick_many("ps_pick2", pick_dialog(proj, &["gd", "tscn", "scn", "kn"]));
+        crate::ui::files::pick_many("ps_pick2", pick_dialog(proj, &["gd", "ember", "tscn", "scn", "kn"]));
     }
     if dirty {
         st.edit(proj, |t| write_autoloads3(t, &new));

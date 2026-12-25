@@ -231,17 +231,19 @@ pub fn zig(p: &egui::Painter, a: egui::Pos2, b: egui::Pos2, c: Color32) {
 pub fn token_colour(kind: &str) -> Option<Color32> {
     let c = CODE_COLOURS[(CODE_THEME.load(std::sync::atomic::Ordering::Relaxed) as usize).min(CODE_COLOURS.len() - 1)];
     Some(match kind {
-        "class" | "struct" | "enum" | "interface" | "type" | "typeParameter" | "delegate" | "recordClass" | "recordStruct" => c[1],
+        "class" | "struct" | "enum" | "interface" | "type" | "typeParameter" | "delegate" | "recordClass" | "recordStruct" | "state" => {
+            c[1]
+        }
         "method" | "function" | "extensionMethod" | "macro" => c[5],
-        "enumMember" | "constant" => c[3],
+        "enumMember" | "constant" | "staticField" => c[3],
         "parameter" => theme::TEXT_SECONDARY,
         "property" | "field" | "event" => theme::TEXT_SECONDARY,
         "namespace" => theme::TEXT_MUTED,
         "keyword" | "controlKeyword" => c[0],
-        "string" => c[2],
-        "number" => c[3],
+        "string" | "nodePath" => c[2],
+        "number" | "unit" => c[3],
         "comment" => c[4],
-        "decorator" | "attribute" => c[6],
+        "decorator" | "attribute" | "gameWord" | "tag" => c[6],
         _ => return None,
     })
 }

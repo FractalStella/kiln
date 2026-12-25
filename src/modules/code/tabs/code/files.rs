@@ -50,6 +50,7 @@ fn badge_name(lower: &str, ext: &str) -> &'static str {
         "java" | "kt" | "kts" => "JV",
         "gd" | "gdshader" | "gdshaderinc" => "GD",
         "kn" => "KN",
+        "ember" => "EM",
         "tscn" | "scn" | "tres" | "res" => "SC",
         "md" | "markdown" | "mdx" => "MD",
         "txt" | "log" | "rtf" => "TXT",

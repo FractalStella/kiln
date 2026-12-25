@@ -176,10 +176,12 @@ pub struct Diag {
     pub msg: String,
     pub warn: bool,
     pub code: Option<super::warnings::Code>,
+    /// Code that does nothing: drawn faint instead of underlined.
+    pub faded: bool,
 }
 impl Diag {
     pub fn err(line: u32, col: u32, msg: impl Into<String>) -> Diag {
-        Diag { line, col, end: col + 1, msg: msg.into(), warn: false, code: None }
+        Diag { line, col, end: col + 1, msg: msg.into(), warn: false, code: None, faded: false }
     }
     pub fn code_name(&self) -> Option<String> {
         if let Some(code) = self.code {
@@ -221,6 +223,6 @@ impl Diag {
         }
     }
     pub fn coded(code: super::warnings::Code, line: u32, col: u32, end: u32, msg: impl Into<String>) -> Diag {
-        Diag { line, col, end, msg: msg.into(), warn: true, code: Some(code) }
+        Diag { line, col, end, msg: msg.into(), warn: true, code: Some(code), faded: false }
     }
 }

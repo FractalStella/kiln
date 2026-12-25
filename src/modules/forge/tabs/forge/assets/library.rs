@@ -35,7 +35,7 @@ fn file_class(path: &Path) -> FileClass {
         "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga" | "exr" | "hdr" => FileClass::Picture,
         "glb" | "gltf" | "fbx" | "obj" | "dae" | "vrm" => FileClass::Model,
         "ogg" | "wav" | "mp3" => FileClass::Sound,
-        "gd" | "kn" | "cs" | "gdshader" | "gdshaderinc" | "shader" => FileClass::Script,
+        "gd" | "kn" | "ember" | "cs" | "gdshader" | "gdshaderinc" | "shader" => FileClass::Script,
         _ => FileClass::Other,
     }
 }
@@ -1789,7 +1789,7 @@ Double-click to open. Drop files on it to move them in.",
                 ui.close();
             }
         }
-        let script = class == FileClass::Script && path.extension().is_some_and(|e| e == "gd" || e == "cs" || e == "kn");
+        let script = class == FileClass::Script && path.extension().is_some_and(|e| e == "gd" || e == "cs" || e == "kn" || e == "ember");
         if class == FileClass::Scene || script {
             super::parts_ui::scene_part_items(ui, project, relative, acts);
         }

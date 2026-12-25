@@ -16,7 +16,7 @@ fn a_line_of_an_ember_file_and_of_its_gdscript_point_at_each_other() {
     std::fs::write(&kn, EMBER).unwrap();
     compile_to_disk(&kn, EMBER).unwrap();
     let line = EMBER.lines().position(|l| l.contains("-= 1")).unwrap() as u32;
-    let (res, gd_line) = engine_place(&dir, &kn, EMBER, line).unwrap();
+    let (res, gd_line) = engine_places(&dir, &kn, EMBER, &[line]).remove(0).unwrap();
     assert_eq!(res, "res://player.gd");
     assert!(std::fs::read_to_string(dir.join("player.gd")).unwrap().lines().nth(gd_line as usize - 1).unwrap().contains("-= 1"));
     assert_eq!(source_place(&dir, &res, gd_line, |_| Some(EMBER.into())), (kn, line));
