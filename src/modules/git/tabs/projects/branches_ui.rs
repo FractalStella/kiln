@@ -15,11 +15,12 @@ pub(super) enum Ask {
 }
 
 /// A section's name with an add button at its end. True when that was pressed.
-fn head(ui: &mut egui::Ui, title: &str, add: &str) -> bool {
+/// `off` says why nothing can be added.
+fn head(ui: &mut egui::Ui, title: &str, add: &str, off: Option<&str>) -> bool {
     ui.horizontal(|ui| {
         theme::section(ui, title);
         let end = egui::Layout::right_to_left(egui::Align::Center);
-        ui.with_layout(end, |ui| !add.is_empty() && theme::icon_btn(ui, "plus", add).clicked()).inner
+        ui.with_layout(end, |ui| !add.is_empty() && theme::icon_btn_if(ui, off.is_none(), "plus", off.unwrap_or(add)).clicked()).inner
     })
     .inner
 }
@@ -68,7 +69,7 @@ impl Projects {
         let too_wide = p.too_wide();
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            if head(ui, "Branches", "New branch") {
+            if head(ui, "Branches", "New branch", too_wide.as_deref()) {
                 ask = Some(Ask::NewBranch(String::new()));
             }
             if self.repo.branches.is_empty() {
@@ -92,7 +93,7 @@ impl Projects {
                 }
             }
             ui.add_space(size::GAP_L);
-            if head(ui, "Tags", "Tag the last commit") {
+            if head(ui, "Tags", "Tag the last commit", None) {
                 ask = Some(Ask::NewTag { name: String::new(), note: String::new() });
             }
             for name in &self.repo.tags {
@@ -115,7 +116,7 @@ impl Projects {
                 return;
             }
             ui.add_space(size::GAP_L);
-            head(ui, "Stored for later", "");
+            head(ui, "Stored for later", "", None);
             for stash in &self.repo.stashes {
                 let (mut back, mut back_too) = (false, false);
                 let tip = "Put these changes back in your files (git stash pop)";

@@ -46,7 +46,7 @@ fn a_folder_of_a_larger_repository_is_tracked_there() {
     let r = Larger::new("place");
     assert_eq!(git::larger(&r.one()).unwrap().canonicalize().unwrap(), r.0.canonicalize().unwrap());
     assert!(git::larger(&r.0).is_none() && git::tracked(&r.0));
-    core::init_repo(&r.one()).unwrap();
+    git::track(&r.one()).unwrap();
     assert!(!r.one().join(".git").exists());
     assert!(core::in_workspace(&r.one()).is_git);
     // A folder that the larger one ignores can have a repository of its own.
@@ -54,7 +54,7 @@ fn a_folder_of_a_larger_repository_is_tracked_there() {
     let apart = r.0.join("apart");
     std::fs::create_dir_all(&apart).unwrap();
     assert!(!git::tracked(&apart));
-    core::init_repo(&apart).unwrap();
+    git::track(&apart).unwrap();
     assert!(apart.join(".git").exists() && git::larger(&apart).is_none());
 }
 
@@ -119,6 +119,7 @@ fn what_would_change_the_whole_repository_is_refused() {
         merge(&one, "other").map(|_| ()),
         rebase(&one, "other").map(|_| ()),
         net::checkout(&one, "other"),
+        net::new_branch(&one, "fresh"),
         net::create_repo("", &one, true).map(|_| ()),
         super::super::history::rewrite(&one, &[]).map(|_| ()),
     ];
@@ -149,7 +150,8 @@ fn a_pull_moves_the_repository_forward_but_does_not_merge() {
     stage_only(&mine.one(), &["a.txt"].into(), false).unwrap();
     commit_staged(&mine.one(), "mine", false).unwrap();
     theirs("again\n");
-    assert!(net::pull(&mine.one()).is_err());
+    assert!(format!("{:#}", net::pull(&mine.one()).unwrap_err()).contains("this pull is a merge"));
+    assert!(no_pull(Some(&mine.0), 1, 1).is_some() && no_pull(Some(&mine.0), 0, 1).is_none() && no_pull(None, 1, 1).is_none());
     assert!(!git::busy(&mine.0) && changes(&mine.0).unwrap().is_empty());
 }
 

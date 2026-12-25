@@ -82,3 +82,16 @@ fn colour_and_notes_stay_on_this_computer() {
     assert_eq!(ws.projects[0].notes, "my own reminder");
     let _ = std::fs::remove_dir_all(root);
 }
+#[test]
+fn a_project_made_inside_a_repository_uses_that_one() {
+    let top = temp("larger");
+    crate::platform::git::init(&top).unwrap();
+    let mut ws = Workspace::default();
+    let folder = ws.create("Moss", &top.join("games"), true).unwrap();
+    assert!(!folder.join(".git").exists() && crate::platform::git::tracked(&folder));
+    std::fs::create_dir_all(folder.join(".godot")).unwrap();
+    std::fs::write(folder.join(".godot").join("cache"), "x").unwrap();
+    let seen = crate::platform::git::status(&folder).unwrap().changes;
+    assert!(seen.iter().any(|c| c.path == MARK) && !seen.iter().any(|c| c.path.starts_with(".godot")));
+    let _ = std::fs::remove_dir_all(top);
+}

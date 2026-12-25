@@ -2,6 +2,9 @@
 //! plugins, the Level entities, Scenes, Dialogue, the 3D player). Installed into a game as
 //! addons/<dir>/; each works on its own in Godot (docs/architecture.md, "Kiln's Godot").
 
+/// How the folder name of every package starts; a plugin made by the user never does.
+pub const PREFIX: &str = "kiln_";
+
 /// One package, from its kiln_plugin.json (the table is made by build/packages.rs).
 pub struct Package {
     /// Short id used by `requires` and `Module::kit`, e.g. "save", "entities".

@@ -423,7 +423,7 @@ pub fn with_block(existing: &str, paths: &BTreeSet<String>) -> String {
 }
 
 pub fn ignore(project: &Path, commit_outputs: bool) -> anyhow::Result<()> {
-    if !project.join(".git").exists() {
+    if !crate::platform::git::tracked(project) {
         return Ok(());
     }
     let paths: BTreeSet<String> = if commit_outputs {

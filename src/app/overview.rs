@@ -1,9 +1,10 @@
 use crate::{
     modules::{
         Level,
-        git::tabs::projects::{core, net},
+        git::tabs::projects::{core, net, vcs},
         notify,
     },
+    platform::git,
     suite, team, theme, workspace,
 };
 use eframe::egui::{self, RichText};
@@ -43,7 +44,24 @@ pub struct Git {
     pub ahead: usize,
     pub behind: usize,
     pub remote: String,
+    /// The newest commits; in a larger repository those that changed the project's folder.
     pub commits: Vec<Commit>,
+    /// The top folder of the larger repository the project is one folder of. What is ahead and behind counts for all of it.
+    pub larger: Option<PathBuf>,
+}
+
+impl Git {
+    /// Why a pull is off here; Git Tracker says it too.
+    fn no_pull(&self) -> Option<String> {
+        vcs::no_pull(self.larger.as_deref(), self.ahead, self.behind)
+    }
+    /// The branch that a push or a pull is about, in a few words.
+    fn shared_branch(&self) -> String {
+        match self.larger.as_deref().and_then(Path::file_name) {
+            Some(top) => format!("{}, all of {}", self.branch, top.to_string_lossy()),
+            None => self.branch.clone(),
+        }
+    }
 }
 #[derive(Clone, Default, Debug, PartialEq)]
 pub struct Task {
@@ -166,7 +184,8 @@ fn files(n: usize) -> String {
 
 /// The chip state, worst first: a choice to make, files changed, waiting to sync, all saved, not started.
 pub fn git_chip(g: &Git) -> GitChip {
-    let on = if g.branch.is_empty() { String::new() } else { format!(" You are on \u{201c}{}\u{201d}.", g.branch) };
+    let shared = g.larger.as_ref().map(|top| format!(", shared by all of {}", top.display())).unwrap_or_default();
+    let on = if g.branch.is_empty() { String::new() } else { format!(" You are on \u{201c}{}\u{201d}{shared}.", g.branch) };
     let (icon, colour, count, text) = if !g.started {
         ("dashed", theme::TEXT_MUTED, 0, "Not saved anywhere yet. Click to open Git Tracker and start saving your work".to_string())
     } else if g.conflicts > 0 {
@@ -190,15 +209,15 @@ pub fn git_chip(g: &Git) -> GitChip {
 }
 
 pub fn read_git(folder: &Path) -> Option<Git> {
-    if !folder.join(".git").exists() {
+    let mut project = core::Project { path: folder.to_path_buf(), ..Default::default() };
+    core::fill_git(&mut project);
+    if !project.is_git {
         return None;
     }
-    let mut project = core::Project { path: folder.to_path_buf(), is_git: true, ..Default::default() };
-    core::fill_git(&mut project);
-    let commits = crate::platform::git::log(folder, &["--date-order", "-n", "30", "HEAD"])
-        .into_iter()
-        .map(|c| Commit { summary: c.subject, who: c.author, email: c.email, at: c.when })
-        .collect();
+    let mut args = vec!["--date-order", "-n", "30", "HEAD"];
+    args.extend(git::only(&git::prefix(folder).unwrap_or_default()));
+    let commits =
+        git::log(folder, &args).into_iter().map(|c| Commit { summary: c.subject, who: c.author, email: c.email, at: c.when }).collect();
     Some(Git {
         branch: project.branch,
         dirty: project.dirty,
@@ -208,6 +227,7 @@ pub fn read_git(folder: &Path) -> Option<Git> {
         behind: project.behind,
         remote: project.remote,
         commits,
+        larger: project.larger,
     })
 }
 
@@ -455,10 +475,13 @@ impl Overview {
                 acts.push(Do::SignIn);
             }
         } else if git.behind > 0 {
-            if theme::btn(ui, &format!("Get the team's work ({} new)", git.behind))
-                .on_hover_text("Your teammates pushed commits you don't have yet. This pulls them")
-                .clicked()
-            {
+            let whole = vcs::whole(git.larger.as_deref());
+            let off = git.no_pull();
+            let get = |ui: &mut egui::Ui| {
+                theme::btn(ui, &format!("Get the team's work ({} new)", git.behind))
+                    .on_hover_text(format!("Your teammates pushed commits you don't have yet. This pulls them{whole}"))
+            };
+            if theme::enabled_group(ui, off.is_none(), off.as_deref().unwrap_or_default(), get).inner.clicked() {
                 acts.push(Do::Pull);
             }
         }
@@ -490,10 +513,14 @@ impl Overview {
             if git.ahead > 0
                 && let Some(go) = module("projects")
             {
-                add(4, "export", format!("{} to push", commits(git.ahead)), git.branch.clone(), false, go);
+                add(4, "export", format!("{} to push", commits(git.ahead)), git.shared_branch(), false, go);
             }
-            if git.behind > 0 {
-                add(5, "import", format!("{} to pull", commits(git.behind)), git.branch.clone(), false, Do::Pull);
+            // Git Tracker says why there is no pull.
+            let get = if git.no_pull().is_some() { module("projects") } else { Some(Do::Pull) };
+            if git.behind > 0
+                && let Some(go) = get
+            {
+                add(5, "import", format!("{} to pull", commits(git.behind)), git.shared_branch(), false, go);
             }
         }
         if shows("jam")

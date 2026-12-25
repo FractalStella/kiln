@@ -115,10 +115,10 @@ impl Projects {
                     );
                     return;
                 }
-                // Both work on the branch, so in a larger repository on every folder of it.
-                let whole = p.larger.as_ref().map(|top| format!(", for all of {}", top.display())).unwrap_or_default();
+                let whole = vcs::whole(p.larger.as_deref());
+                let no_pull = vcs::no_pull(p.larger.as_deref(), p.ahead, p.behind);
                 button(ui, "up", &counted("Push", p.ahead), &format!("Share your commits{whole}"), Act::Push, None);
-                button(ui, "down", &counted("Pull", p.behind), &format!("Get your teammates' work{whole}"), Act::Pull, None);
+                button(ui, "down", &counted("Pull", p.behind), &format!("Get your teammates' work{whole}"), Act::Pull, no_pull.as_deref());
                 button(ui, "sync", "", "Check for new work, without changing your files", Act::Fetch, None);
             },
         );
