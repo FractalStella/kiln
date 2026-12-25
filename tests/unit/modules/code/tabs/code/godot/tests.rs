@@ -197,6 +197,7 @@ fn a_rename_in_the_tree_changes_the_scenes_and_the_tabs() {
     std::fs::rename(&file, &new).unwrap();
     code.renamed_on_disk(&file, &new);
     assert_eq!(code.docs[0].path, new);
+    crate::auto_export::wait();
     assert!(std::fs::read_to_string(&scene).unwrap().contains("res://hero.gd"));
     let _ = std::fs::remove_dir_all(root);
 }

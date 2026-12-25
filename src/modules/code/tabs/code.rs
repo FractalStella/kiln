@@ -19,6 +19,7 @@ mod start;
 pub mod tools;
 pub mod tree;
 
+use crate::auto_export::{Pending, done, look_up};
 use crate::modules::{Tab, TabCtx};
 use crate::ui::code::widget::{self, CodeDoc, ViewPrefs};
 use crate::ui::dialog::Answer;
@@ -107,7 +108,7 @@ pub struct Code {
     /// The problems found in the output so far: the line it was read from, how far, and what was found.
     parsed: std::cell::RefCell<(usize, usize, Vec<Row>)>,
     /// The file list being read again in the background.
-    tree_job: Option<std::sync::mpsc::Receiver<(PathBuf, Vec<tree::Entry>)>>,
+    tree_job: Option<Pending<(PathBuf, Vec<tree::Entry>)>>,
     pub leave: Option<prefs::Leave>,
     pub palette: Option<prefs::Palette>,
     pending: Option<&'static str>,
@@ -126,7 +127,7 @@ pub struct Code {
     pub git_files: HashMap<PathBuf, char>,
     git_at: Option<Instant>,
     /// The git state being read in the background (git_state runs the git program).
-    git_job: Option<std::sync::mpsc::Receiver<HashMap<PathBuf, char>>>,
+    git_job: Option<Pending<HashMap<PathBuf, char>>>,
     reveal: bool,
     /// The open file's functions and variables, by the text they were read from (`symbols`).
     symbols: std::cell::RefCell<Option<nav::Symbols>>,
@@ -280,26 +281,18 @@ impl Code {
             return self.refresh_tree();
         }
         self.tree_at = Some(Instant::now());
-        let (tx, rx) = std::sync::mpsc::channel();
-        self.tree_job = Some(rx);
-        std::thread::spawn(move || {
+        self.tree_job = Some(look_up(move || {
             let tree = tree::scan(&root, tree::DEPTH);
-            let _ = tx.send((root, tree));
-        });
+            (root, tree)
+        }));
     }
 
-    fn take_tree(&mut self, ctx: &egui::Context) {
-        let Some(job) = &self.tree_job else { return };
-        match job.try_recv() {
-            Ok((root, tree)) => {
-                if self.root.as_ref() == Some(&root) {
-                    self.tree = tree;
-                    self.godot.generated.get_mut().clear();
-                }
-                self.tree_job = None;
-            }
-            Err(std::sync::mpsc::TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(100)),
-            Err(_) => self.tree_job = None,
+    fn take_tree(&mut self) {
+        if let Some(Some((root, tree))) = done(&mut self.tree_job)
+            && self.root.as_ref() == Some(&root)
+        {
+            self.tree = tree;
+            self.godot.generated.get_mut().clear();
         }
     }
 
@@ -1046,7 +1039,7 @@ impl Tab for Code {
         self.watch_disk();
         self.pump_runner();
         self.trim_output();
-        self.take_tree(&ctx);
+        self.take_tree();
         self.pump_search(&ctx);
         self.follow_breakpoints();
         self.pump_debug(&ctx);

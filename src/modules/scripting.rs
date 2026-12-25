@@ -198,6 +198,21 @@ pub fn has_unsaved(root: &Path) -> bool {
 pub fn unsaved_text(file: &Path) -> Option<String> {
     UNSAVED.lock().ok().and_then(|u| u.as_ref().and_then(|m| m.get(file).cloned()))
 }
+/// Tells Code that a file or folder moved. A text being edited there is found at its new path from now on, before Code
+/// has read the message.
+pub fn moved(from: &Path, to: &Path) {
+    if let Ok(mut u) = UNSAVED.lock()
+        && let Some(texts) = u.take()
+    {
+        *u = Some(texts.into_iter().map(|(p, text)| (moved_path(&p, from, to).unwrap_or(p), text)).collect());
+    }
+    mailbox::send(ToCode::Moved { from: from.to_path_buf(), to: Some(to.to_path_buf()) });
+}
+/// Where `path` is after `from`, a file or folder, became `to`; None when it is not in it.
+pub fn moved_path(path: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
+    let rest = path.strip_prefix(from).ok()?;
+    Some(if rest.as_os_str().is_empty() { to.to_path_buf() } else { to.join(rest) })
+}
 /// A script as the user sees it now: the text being edited in Code, or else the file.
 pub fn text_of(file: &Path) -> Option<String> {
     unsaved_text(file).or_else(|| std::fs::read_to_string(file).ok())
@@ -275,3 +290,7 @@ pub fn node_drop_text(drop: &NodeDrop, file: &std::path::Path, declare: bool) ->
         format!("@onready var {var}: {} = {fetch}", drop.class)
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/modules/scripting/tests.rs"]
+mod tests;

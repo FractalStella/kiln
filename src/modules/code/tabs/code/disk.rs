@@ -17,6 +17,9 @@ pub struct Form {
     pub lossy: bool,
 }
 
+/// Why a file with letters that could not all be read is not written.
+pub(super) const NOT_UTF8: &str = "this file is not UTF-8, so saving it would lose letters";
+
 /// A file as text with plain line endings, and how to write it back.
 pub fn read(path: &Path) -> std::io::Result<(String, Form)> {
     Ok(decode(std::fs::read(path)?))
@@ -51,22 +54,32 @@ impl Code {
         }
         let (text, form) = decode(bytes);
         if form.lossy {
-            self.say("This file is not UTF-8, so it is read-only here: saving it would lose letters");
+            self.say(format!("Read only: {NOT_UTF8}"));
         }
         self.forms.insert(path.to_path_buf(), form);
         self.docs.push(crate::ui::code::widget::CodeDoc::new(path.to_path_buf(), text));
         true
     }
 
-    /// The tab cannot be edited: Kiln wrote the file, or its letters could not all be read.
+    /// Why the file cannot be edited in its tab, to stand after "Read only: " or "Nothing was renamed: ".
+    pub(super) fn locked_because(&self, path: &Path) -> Option<String> {
+        if self.is_generated(path) {
+            let ember = path.with_extension("kn");
+            let name = ember.file_name().unwrap_or_default().to_string_lossy();
+            return Some(format!("Kiln writes this file from {name}"));
+        }
+        self.forms.get(path).filter(|f| f.lossy).map(|_| NOT_UTF8.to_string())
+    }
     pub(super) fn read_only(&self, path: &Path) -> bool {
-        self.is_generated(path) || self.forms.get(path).is_some_and(|f| f.lossy)
+        self.locked_because(path).is_some()
     }
 
     /// Puts a text Code worked out into an open tab. A tab that cannot be saved is left as it is.
     pub(super) fn give_text(&mut self, i: usize, text: String) -> anyhow::Result<()> {
         let Some(path) = self.docs.get(i).map(|d| d.path.clone()) else { return Ok(()) };
-        anyhow::ensure!(!self.read_only(&path), "it is read-only here");
+        if let Some(why) = self.locked_because(&path) {
+            anyhow::bail!(why);
+        }
         self.docs[i].text = text;
         Ok(())
     }
@@ -85,7 +98,7 @@ impl Code {
         let form = self.forms.get(&path).copied().unwrap_or_default();
         let d = &mut self.docs[i];
         if form.lossy {
-            anyhow::ensure!(!d.dirty(), "it is not UTF-8, so it is read-only here");
+            anyhow::ensure!(!d.dirty(), NOT_UTF8);
             return Ok(());
         }
         if self.settings.trim_on_save && d.lang().is_code() {
@@ -231,9 +244,7 @@ impl Code {
             self.pinned.retain(|p| !p.starts_with(from) || self.docs.iter().any(|d| d.path == *p));
             return;
         };
-        let moved = |p: &Path| -> Option<PathBuf> {
-            p.strip_prefix(from).ok().map(|rest| if rest.as_os_str().is_empty() { to.to_path_buf() } else { to.join(rest) })
-        };
+        let moved = |p: &Path| scripting::moved_path(p, from, to);
         let renamed = |p: &mut PathBuf| {
             if let Some(new) = moved(p) {
                 *p = new;
@@ -264,16 +275,13 @@ impl Code {
     pub(super) fn renamed_on_disk(&mut self, from: &Path, to: &Path) {
         self.file_moved(from, Some(to));
         if let Some(root) = scripting::game_of(to) {
-            // Forge has the game open, so it changes the scenes, and undoes it too.
+            // Forge has the game open, so it changes the scenes, and undoes it too. It asks for unsaved texts by path.
+            self.tell_unsaved();
             scripting::tell_forge(&root, ToForge::Moved { from: from.to_path_buf(), to: Some(to.to_path_buf()) });
-        } else if let Some(root) = crate::lint_worker::project_root(to) {
-            let followed = refs::follow_move(&root, from, to);
-            if let Some((old, new)) = &followed.generated {
-                self.file_moved(old, Some(new));
-            }
-            if followed.changed > 0 {
-                self.say(crate::util::text::pl(format!("Updated {} file(s) that pointed at it", followed.changed)));
-            }
+        } else if let Some(root) = crate::lint_worker::project_root(to)
+            && let Some((old, new)) = refs::follow_move_later(&root, from, to)
+        {
+            self.file_moved(&old, Some(&new));
         }
         self.classes_changed();
     }

@@ -22,3 +22,31 @@ fn only_names_a_script_can_use_are_allowed() {
     assert!(is_name("speed_2") && is_name("_x"));
     assert!(!is_name("") && !is_name("2x") && !is_name("a b") && !is_name("a-b"));
 }
+
+#[test]
+fn a_name_in_a_read_only_tab_stays_everywhere_and_the_reason_is_told() {
+    let root = std::env::temp_dir().join(format!("kiln-code-rename-locked-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join(crate::project::godot::GAME_FILE), "config_version=5\n").unwrap();
+    let (file, other) = (root.join("old.gd"), root.join("other.gd"));
+    std::fs::write(&file, b"extends Node\nvar hp = 1 # caf\xe9\n").unwrap();
+    std::fs::write(&other, "func a(x):\n\tx.hp = 2\n").unwrap();
+    let mut code = Code::new();
+    code.open_folder(root.clone());
+    assert!(code.open_file(&file, None));
+    let ask = RenameAsk {
+        file: file.clone(),
+        old: "hp".into(),
+        new: "health".into(),
+        local: None,
+        everywhere: true,
+        others: vec![other.clone()],
+    };
+    code.rename_name(&ask);
+    let told = code.notice.as_ref().map(|n| n.0.clone()).unwrap_or_default();
+    assert_eq!(told, format!("Nothing was renamed: {}", super::super::super::disk::NOT_UTF8));
+    assert!(code.docs[0].text.contains("var hp"));
+    assert!(std::fs::read_to_string(&other).unwrap().contains("x.hp"));
+    let _ = std::fs::remove_dir_all(root);
+}
