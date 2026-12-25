@@ -106,7 +106,7 @@ pub(super) fn set_autoloads(text: &str, entries: &[(String, String)], remove: &[
 
 /// The kits whose autoload the project already lists in game.kgame (what a teammate's copy needs on this computer).
 pub(super) fn needed_kits(project: &Path) -> HashSet<&'static str> {
-    let text = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
+    let text = crate::project::godot::settings_text(project);
     KITS.iter().filter(|k| k.4.is_some_and(|(_, file)| text.contains(&kit_res(k.0, file)))).map(|k| k.0).collect()
 }
 
@@ -168,10 +168,7 @@ pub(super) fn remove_kit(project: &Path, kit: &str) -> anyhow::Result<()> {
         let _ = std::fs::remove_dir_all(&dir).or_else(|_| std::fs::remove_dir(&dir));
     }
     if let Some((_, _, _, _, Some((n, _)))) = KITS.iter().find(|k| k.0 == kit) {
-        let pg = project.join(crate::project::godot::GAME_FILE);
-        if let Ok(t) = std::fs::read_to_string(&pg) {
-            let _ = crate::util::files::save_file(&pg, set_autoloads(&t, &[], &[n.to_string()]));
-        }
+        crate::project::godot::edit_settings(project, |t| set_autoloads(t, &[], &[n.to_string()]))?;
     }
     Ok(())
 }
@@ -396,7 +393,7 @@ pub(super) fn character_scene(project: &Path, card: &Value) -> anyhow::Result<Pa
     }
     let out = project.join("characters").join(format!("{id}.tscn"));
     std::fs::create_dir_all(out.parent().unwrap_or(project))?;
-    std::fs::write(&out, text)?;
+    crate::util::files::save_file(&out, text)?;
     Ok(out)
 }
 
@@ -953,7 +950,7 @@ pub(super) fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String
         };
         egui::Frame::NONE.fill(theme::BAR).corner_radius(4.0).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
             theme::row(ui, |ui| {
-                ui.label(RichText::new(label).color(theme::ACCENT).strong());
+                ui.label(RichText::new(label).color(theme::TEXT).strong());
                 ui.label(RichText::new(summary).color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if crate::theme::icon_btn(ui, "delete", "Delete").clicked() {
@@ -1110,7 +1107,7 @@ fn system_pages(proj: &Path) -> Vec<(HTab, &'static str, &'static str, &'static 
     if has("gacha") {
         pages.push((HTab::Gacha, "Gacha", "dice", "Banners, pity and odds"));
     }
-    pages.push((HTab::Text, "Translations", "globe", "Every line of text, per language (Godot .po files)"));
+    pages.push((HTab::Text, "Translations", "globe", "Every line of text, per language (.po files)"));
     if has("achievements") {
         pages.push((HTab::Goals, "Achievements", "crown", "Goals that unlock by themselves"));
     }
@@ -1208,17 +1205,8 @@ fn read_array(p: &Path) -> Vec<Value> {
         .unwrap_or_default()
 }
 fn write_json(p: &Path, v: &Value) -> anyhow::Result<()> {
-    let put = || -> std::io::Result<()> {
-        if let Some(d) = p.parent() {
-            std::fs::create_dir_all(d)?;
-        }
-        let mut temp = p.as_os_str().to_owned();
-        temp.push(".tmp");
-        let temp = PathBuf::from(temp);
-        std::fs::write(&temp, serde_json::to_string_pretty(v).unwrap_or_default() + "\n")?;
-        std::fs::rename(&temp, p)
-    };
-    put().map_err(|e| anyhow::anyhow!("Could not save {}: {e}", p.display()))
+    crate::project::save_game_json(p, &(serde_json::to_string_pretty(v).unwrap_or_default() + "\n"))
+        .map_err(|e| anyhow::anyhow!("Could not save {}: {e}", p.display()))
 }
 fn kept(hs: &mut HubState) -> bool {
     if hs.ev_dirty && hs.ev_sel.as_ref().is_some_and(|old| !save_json(old, &hs.ev)) {
@@ -1293,7 +1281,7 @@ pub(super) fn build_ledger(project: &Path, moments: &[Value]) -> (Vec<(String, S
         .iter()
         .map(|m| {
             let id = m["id"].as_str().unwrap_or("").to_string();
-            let tags = m["tags"].as_array().map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect()).unwrap_or_default();
+            let tags = crate::util::json::strings(&m["tags"]);
             let src = sources.get(&id).cloned().unwrap_or_default();
             (id, m["title"].as_str().unwrap_or("").to_string(), tags, src)
         })
@@ -1330,35 +1318,12 @@ impl Engine {
             .collect();
         files.sort();
         self.hub = Some(HubState {
-            tab: HTab::Kits,
-            sel_kits: HashSet::new(),
             cast: super::cast_data::read(&p),
             moments: read_array(&kd.join("moments.json")),
             fire: read_array(&kd.join("fire.json")),
-            fire_next: None,
-            cast_sel: 0,
-            mom_sel: 0,
-            fire_sel: 0,
-            dirty: false,
             events,
-            ev_sel: None,
-            ev: Value::Null,
-            ev_dirty: false,
-            history: Default::default(),
-            kit: Default::default(),
-            data: Default::default(),
-            cutscenes: Default::default(),
-            ledger_rev: 0,
-            staging: Default::default(),
-            page: 0,
-            new_ev: String::new(),
-            ledger: vec![],
-            ledger_problems: vec![],
-            job: None,
-            log: vec![],
             files,
-            st: Default::default(),
-            ps: Default::default(),
+            ..empty_hub()
         });
         if let Some(h) = self.hub.as_mut() {
             if !h.moments.is_empty() {
@@ -2085,10 +2050,7 @@ impl Engine {
                                                 .size(crate::theme::text::BODY),
                                         );
                                         ui.horizontal_wrapped(|ui| {
-                                            let mut ex: Vec<String> = p["exclude_tags"]
-                                                .as_array()
-                                                .map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect())
-                                                .unwrap_or_default();
+                                            let mut ex: Vec<String> = crate::util::json::strings(&p["exclude_tags"]);
                                             for t in &tags_all {
                                                 let mut on = ex.contains(t);
                                                 if crate::theme::kit::checkbox(ui, &mut on, t).changed() {
@@ -2544,7 +2506,7 @@ impl Engine {
         if do_save {
             self.hub = Some(hs);
             self.save_hub();
-            hs = self.hub.take().unwrap_or_else(|| unreachable_hub());
+            hs = self.hub.take().unwrap_or_else(|| empty_hub());
         }
         if let Some(event) = try_event {
             match write_event_preview(&proj, &event) {
@@ -2582,7 +2544,7 @@ pub(super) fn write_event_preview(project: &Path, event: &Path) -> anyhow::Resul
     Ok("res://.kiln_preview/event.tscn".to_string())
 }
 
-fn unreachable_hub() -> HubState {
+fn empty_hub() -> HubState {
     HubState {
         tab: HTab::Kits,
         sel_kits: HashSet::new(),
@@ -2616,24 +2578,6 @@ fn unreachable_hub() -> HubState {
     }
 }
 
-fn copy_tree(from: &Path, to: &Path, skip: &dyn Fn(&Path) -> bool) -> std::io::Result<()> {
-    std::fs::create_dir_all(to)?;
-    for e in std::fs::read_dir(from)? {
-        let e = e?;
-        let p = e.path();
-        if skip(&p) {
-            continue;
-        }
-        let t = to.join(e.file_name());
-        if p.is_dir() {
-            copy_tree(&p, &t, skip)?;
-        } else {
-            std::fs::copy(&p, &t)?;
-        }
-    }
-    Ok(())
-}
-
 /// Stages a copy of the project for a profile (dropping files of left-out moments, writing kiln/build.json) and exports it with Godot.
 pub(super) fn fire_profile(project: &Path, profile: &Value, moments: &[Value], log: &(dyn Fn(String) + Sync)) -> anyhow::Result<PathBuf> {
     let name = profile["name"].as_str().unwrap_or("profile");
@@ -2642,19 +2586,17 @@ pub(super) fn fire_profile(project: &Path, profile: &Value, moments: &[Value], l
     log(format!("Staging {name} in {}", stage.display()));
     let _ = std::fs::remove_dir_all(&stage);
     let root = project.to_path_buf();
-    copy_tree(project, &stage, &|p| {
+    crate::util::files::copy_folder(project, &stage, &|p| {
         let n = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         n == ".git" || (p.parent() == Some(root.as_path()) && n == "builds")
     })?;
-    let exclude: Vec<String> =
-        profile["exclude_tags"].as_array().map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect()).unwrap_or_default();
+    let exclude: Vec<String> = crate::util::json::strings(&profile["exclude_tags"]);
     let censor = profile["censor"].as_str().unwrap_or("none").to_string();
     let rel = |r: &str| r.trim_start_matches("res://").to_string();
     let mut removed = 0;
     let mut kept: Vec<Value> = vec![];
     for m in moments {
-        let tags: Vec<String> =
-            m["tags"].as_array().map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect()).unwrap_or_default();
+        let tags: Vec<String> = crate::util::json::strings(&m["tags"]);
         let mut drop: Vec<String> = vec![];
         let hidden = tags.iter().any(|t| exclude.contains(t));
         if hidden {
@@ -2716,8 +2658,7 @@ pub(super) fn fire_profile(project: &Path, profile: &Value, moments: &[Value], l
         .context("That export preset is not in the project (Project settings > Export)")?;
     log(format!("Exporting preset {}…", pr.name));
     let l2 = |s: String| log(s);
-    let langs: Vec<String> =
-        profile["languages"].as_array().map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect()).unwrap_or_default();
+    let langs: Vec<String> = crate::util::json::strings(&profile["languages"]);
     if profile["per_language"].as_bool().unwrap_or(false) && langs.len() > 1 {
         let mut last = PathBuf::new();
         for l in &langs {
@@ -2792,7 +2733,7 @@ fn ship(project: &Path, stage: &Path, out: &Path, profile: &Value, log: &(dyn Fn
     let tag = profile["tag"].as_str().map(|t| format!("-{t}")).unwrap_or_default();
     let notes = profile["notes"].as_str().unwrap_or("").trim().to_string();
     if !notes.is_empty() && out.is_dir() {
-        let _ = std::fs::write(out.join("CHANGELOG.txt"), format!("{name} {version}\n\n{notes}\n"));
+        std::fs::write(out.join("CHANGELOG.txt"), format!("{name} {version}\n\n{notes}\n"))?;
     }
     let parent = out.parent().unwrap_or(out).to_path_buf();
     let mut artifacts: Vec<String> = vec![];
@@ -2817,9 +2758,9 @@ fn ship(project: &Path, stage: &Path, out: &Path, profile: &Value, log: &(dyn Fn
         for r in &files {
             let to = pd.join(r);
             if let Some(d) = to.parent() {
-                let _ = std::fs::create_dir_all(d);
+                std::fs::create_dir_all(d)?;
             }
-            let _ = std::fs::copy(stage.join(r), &to);
+            std::fs::copy(stage.join(r), &to).with_context(|| format!("The patch needs {}", r.display()))?;
         }
         let z = parent.join(format!("{slug}-{version}{tag}-patch.zip"));
         let q = |_s: String| {};
@@ -2835,9 +2776,9 @@ fn ship(project: &Path, stage: &Path, out: &Path, profile: &Value, log: &(dyn Fn
             .unwrap_or_else(|| (app.trim().parse::<u64>().unwrap_or(0) + 1).to_string());
         let (a, d) = steam_vdf(app.trim(), &depot, out, &version);
         let sd = parent.join("steam");
-        let _ = std::fs::create_dir_all(&sd);
-        let _ = std::fs::write(sd.join(format!("app_build_{}.vdf", app.trim())), a);
-        let _ = std::fs::write(sd.join(format!("depot_build_{depot}.vdf")), d);
+        std::fs::create_dir_all(&sd)?;
+        std::fs::write(sd.join(format!("app_build_{}.vdf", app.trim())), a)?;
+        std::fs::write(sd.join(format!("depot_build_{depot}.vdf")), d)?;
         log(format!("Steam build files in {} (run steamcmd +run_app_build with them)", sd.display()));
         artifacts.push(sd.display().to_string());
     }

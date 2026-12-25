@@ -439,7 +439,7 @@ impl Shell {
             ] {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(egui::RichText::new(what).color(theme::TEXT_SECONDARY));
-                    ui.label(egui::RichText::new(at).monospace().color(theme::ACCENT));
+                    ui.label(egui::RichText::new(at).monospace().color(theme::TEXT));
                 });
             }
             ui.add_space(6.0);

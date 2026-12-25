@@ -650,7 +650,7 @@ impl Engine {
     pub(super) fn watches_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let _ = acts;
         ui.add_space(4.0);
-        ui.label(RichText::new("Watches").size(crate::theme::text::SMALL).color(theme::ACCENT));
+        ui.label(RichText::new("Watches").size(crate::theme::text::SMALL).color(theme::TEXT));
         ui.add(
             egui::Label::new(
                 RichText::new(if self.remote_sel.is_empty() {

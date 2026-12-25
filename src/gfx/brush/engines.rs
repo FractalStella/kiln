@@ -8,7 +8,7 @@ pub mod particle;
 pub mod sketch;
 pub mod stroke;
 
-use super::engine::{Dab, Store};
+use super::engine::{Dab, Store, hash01};
 use super::model::Brush;
 use super::settings::key;
 
@@ -59,15 +59,6 @@ pub const DEFORMS: &[&str] =
 /// Which engine the brush uses.
 pub fn kind(b: &Brush) -> usize {
     b.pick(key::ENGINE)
-}
-
-/// A number 0..1 that depends only on its inputs, so a pattern is the same every time a stamp is laid.
-fn hash(x: i32, y: i32, salt: u32) -> f32 {
-    let mut h = (x as u32).wrapping_mul(0x8DA6_B343) ^ (y as u32).wrapping_mul(0xD816_3841) ^ salt.wrapping_mul(0xCB1A_B31F);
-    h ^= h >> 13;
-    h = h.wrapping_mul(0x5BD1_E995);
-    h ^= h >> 15;
-    (h >> 8) as f32 / 16_777_216.0
 }
 
 /// How much of a one-pixel-wide edge a pixel at `dist` from a shape's edge (negative inside) is covered.
@@ -142,10 +133,10 @@ impl Grid {
         let mut best = 0.0f32;
         for j in cj - 1..=cj + 1 {
             for i in ci - 1..=ci + 1 {
-                let (jx, jy) = ((hash(i, j, 1) - 0.5) * self.jitter, (hash(i, j, 2) - 0.5) * self.jitter);
+                let (jx, jy) = ((hash01(i, j, 1) - 0.5) * self.jitter, (hash01(i, j, 2) - 0.5) * self.jitter);
                 let (cx, cy) = ((i as f32 + 0.5 + jx) * cell, (j as f32 + 0.5 + jy) * cell);
                 let radius = (cell * self.dot * 0.5).max(0.5);
-                let m = edge((x - cx).hypot(y - cy) - radius) * (1.0 - self.rand_op * hash(i, j, 3));
+                let m = edge((x - cx).hypot(y - cy) - radius) * (1.0 - self.rand_op * hash01(i, j, 3));
                 best = best.max(m);
             }
         }
@@ -340,8 +331,8 @@ impl Deform {
                     }
                     // Colour deformation: every pixel takes the colour of a random neighbour.
                     _ => {
-                        let a = hash(x as i32, y as i32, d.seed) * std::f32::consts::TAU;
-                        let dist = hash(x as i32, y as i32, d.seed ^ 0x55) * r * 0.5 * strength * f;
+                        let a = hash01(x as i32, y as i32, d.seed) * std::f32::consts::TAU;
+                        let dist = hash01(x as i32, y as i32, d.seed ^ 0x55) * r * 0.5 * strength * f;
                         (px + a.cos() * dist, py + a.sin() * dist)
                     }
                 };

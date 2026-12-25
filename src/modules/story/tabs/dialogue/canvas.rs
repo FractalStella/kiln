@@ -23,8 +23,8 @@ const NOTE_ROWS: usize = 14;
 /// Below this a double click on a text shows it at full size first, so that it can be typed in.
 const TYPING_ZOOM: f32 = 0.75;
 /// The gap to a node added to the right of another, and between nodes added to one node's several ways out.
-const BESIDE: f32 = 46.0;
-const BRANCH_STEP: f32 = 60.0;
+pub(super) const BESIDE: f32 = 46.0;
+pub(super) const BRANCH_STEP: f32 = 60.0;
 /// How far a detached node moves aside, clear of the widest node.
 const DETACH: f32 = 300.0;
 /// The speaker's picture in the header.
@@ -141,14 +141,14 @@ pub(super) fn icon(ty: Ty) -> &'static str {
         Ty::Line => "dialogue",
         Ty::Choice => "git",
         Ty::Condition => "help",
-        Ty::Set => "edit",
-        Ty::Call => "bolt",
+        Ty::Set => "variable",
+        Ty::Call => "function",
         Ty::Jump => "step_over",
         Ty::Random => "scatter",
         Ty::Wait => "pause",
         // Not "stop": that icon is red, for what stops or destroys.
         Ty::End => "leave",
-        Ty::Comment => "paper",
+        Ty::Comment => "note",
     }
 }
 
@@ -450,8 +450,8 @@ impl Nodes for Script<'_> {
         let who = if ty == Ty::Line { self.d.character(&n.speaker) } else { None };
         let picture = portrait_tex(who, &n.expression);
         let who = who.map(|c| {
-            let initial: String = c.name.chars().take(1).flat_map(char::to_uppercase).collect();
-            (hex_color(&c.color).unwrap_or(crate::theme::TEXT_MUTED), initial)
+            let ground = hex_color(&c.color).unwrap_or(crate::theme::TEXT_MUTED);
+            ([ground.r(), ground.g(), ground.b()], c.name.clone())
         });
         let face = picture.and_then(|t| self.images.tex(ui.ctx(), t));
         let mark = head.left_center() + vec2(PAD + FACE * 0.5, 0.0);
@@ -461,11 +461,7 @@ impl Nodes for Script<'_> {
                 let size = Vec2::splat(FACE);
                 egui::Image::new((face, size)).corner_radius(FACE * 0.5).paint_at(ui, Rect::from_center_size(mark, size));
             }
-            (None, Some((ground, initial))) => {
-                let ink = if egui::Rgba::from(ground).intensity() > 0.2 { crate::theme::BACKGROUND } else { crate::theme::TEXT };
-                p.circle_filled(mark, FACE * 0.5, ground);
-                p.text(mark, Align2::CENTER_CENTER, initial, FontId::new(SMALL, crate::theme::semibold()), ink);
-            }
+            (None, Some((ground, name))) => crate::ui::avatar::paint(p, mark, FACE, &name, ground),
             (None, None) => {
                 p.rect_filled(Rect::from_center_size(mark, Vec2::splat(KIND_TILE)), 4.0, crate::theme::a(card.tint, KIND_FILL));
                 crate::theme::glyph(p, icon(ty), mark, card.tint);
@@ -759,7 +755,7 @@ impl DialogueTab {
         if let Some(n) = self.d.graphs[gi].node_mut(id) {
             n.parent.clear();
             n.x += DETACH;
-            self.dirty = true;
+            self.mark_struct();
         }
     }
 
@@ -774,7 +770,7 @@ impl DialogueTab {
         }
         self.sel = id;
         self.more.clear();
-        self.dirty = true;
+        self.mark_struct();
     }
 
     /// Opens the Add card for a node after the selected one, connected to its first free way out: under it, where the
@@ -855,7 +851,9 @@ impl DialogueTab {
             }
             self.more = picked.into_iter().filter(|id| *id != self.sel).collect();
         }
-        self.dirty |= changed;
+        if changed {
+            self.mark_struct();
+        }
         if self.cv.loose && !ctx.input(|i| i.pointer.any_down()) {
             self.cv.loose = false;
             settle(&mut self.d.graphs[gi]);
@@ -878,7 +876,7 @@ impl DialogueTab {
             Ask::Duplicate => self.duplicate_picked(),
             Ask::Unplug(ids) => {
                 unplug(&mut self.d.graphs[gi], &ids);
-                self.dirty = true;
+                self.mark_struct();
             }
             Ask::Detach(id) => self.detach(&id),
             Ask::PlayFrom(id) => {

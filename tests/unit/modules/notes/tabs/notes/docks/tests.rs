@@ -46,8 +46,20 @@ fn every_panel_draws_with_and_without_notes() {
     theme::apply(&ctx);
     let mut empty = Notes::fresh();
     let mut full = Notes::fresh();
-    full.doc.notes.push(Note { title: "Mira".into(), folder: "Cast".into(), text: "[[Theo]] #main".into(), pinned: true });
-    full.doc.notes.push(Note { title: "Theo".into(), folder: "Cast".into(), text: "about [[Mira]]".into(), pinned: false });
+    full.doc.notes.push(Note {
+        title: "Mira".into(),
+        folder: "Cast".into(),
+        text: "[[Theo]] #main".into(),
+        pinned: true,
+        ..Default::default()
+    });
+    full.doc.notes.push(Note {
+        title: "Theo".into(),
+        folder: "Cast".into(),
+        text: "about [[Mira]]".into(),
+        pinned: false,
+        ..Default::default()
+    });
     full.search = "mira".into();
     for notes in [&mut empty, &mut full] {
         for (panel, ..) in PANELS {

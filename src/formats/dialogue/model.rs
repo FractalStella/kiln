@@ -470,23 +470,38 @@ impl Dialogue {
     }
 }
 
-pub fn slug_s(s: &str) -> String {
+/// `s` with every run of anything but ASCII letters, digits, `_` and `-` as one `_`, none at the ends: the names Story's
+/// exports use in games. "" when nothing is left.
+pub fn plain_name(s: &str) -> String {
     let mut out = String::new();
     let mut in_bad = false;
     for c in s.chars() {
-        if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
-            out.push(c);
-            in_bad = false;
-        } else if !in_bad {
-            out.push('_');
-            in_bad = true;
+        let good = c.is_ascii_alphanumeric() || c == '_' || c == '-';
+        if good || !in_bad {
+            out.push(if good { c } else { '_' });
         }
+        in_bad = !good;
     }
-    let t = out.trim_matches('_').to_lowercase();
-    if t.is_empty() { "x".into() } else { t }
+    out.trim_matches('_').to_string()
 }
-pub fn portrait_path(ch: &Character, p: &Portrait) -> String {
-    format!("portraits/{}_{}.png", slug_s(&ch.name), slug_s(&p.name))
+pub fn slug_s(s: &str) -> String {
+    let name = plain_name(s).to_lowercase();
+    if name.is_empty() { "x".into() } else { name }
+}
+/// Where the export keeps each portrait, by character and portrait. Names that look the same as file names get a number.
+pub fn portrait_paths(d: &Dialogue) -> Vec<Vec<String>> {
+    let mut used = std::collections::HashSet::new();
+    let mut path = |ch: &Character, p: &Portrait| {
+        let base = format!("{}_{}", slug_s(&ch.name), slug_s(&p.name));
+        let mut name = base.clone();
+        let mut k = 2;
+        while !used.insert(name.clone()) {
+            name = format!("{base}_{k}");
+            k += 1;
+        }
+        format!("portraits/{name}.png")
+    };
+    d.characters.iter().map(|c| c.portraits.iter().map(|p| path(c, p)).collect()).collect()
 }
 
 fn node_kdlg(n: &Node) -> Value {
@@ -563,11 +578,12 @@ pub fn to_kdlg(d: &Dialogue, name: &str, has_image: &dyn Fn(u32) -> bool) -> Val
     let chars: Vec<Value> = d
         .characters
         .iter()
-        .map(|c| {
+        .zip(portrait_paths(d))
+        .map(|(c, paths)| {
             let mut ports = Map::new();
-            for p in &c.portraits {
+            for (p, path) in c.portraits.iter().zip(paths) {
                 if p.tex.is_some_and(has_image) {
-                    ports.insert(p.name.clone(), json!(portrait_path(c, p)));
+                    ports.insert(p.name.clone(), json!(path));
                 }
             }
             json!({"id": c.id, "name": c.name, "color": c.color, "portraits": Value::Object(ports)})

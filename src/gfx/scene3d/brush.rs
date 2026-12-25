@@ -437,7 +437,7 @@ impl BuildTab {
             ui.horizontal(|ui| {
                 ui.label(&m.name);
                 let slider = ui.add(crate::theme::slider(&mut m.weight, 0.0..=1.0));
-                changed |= slider.drag_stopped() || (slider.changed() && !slider.dragged());
+                changed |= slider.changed();
                 if crate::theme::icon_btn(ui, "delete", "Delete this layer").clicked() {
                     gone = Some(i);
                 }
@@ -467,7 +467,7 @@ impl BuildTab {
         }
         if changed {
             scene.touch();
-            self.commit(scene, "sculpt layer");
+            self.edited("sculpt layer");
         }
     }
 

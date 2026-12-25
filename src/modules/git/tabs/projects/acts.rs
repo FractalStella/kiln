@@ -25,8 +25,8 @@ pub(super) enum Act {
     Checkout(String),
     Merge(String),
     Rebase(String),
-    /// Puts back the changes stored at this place of the list.
-    GetBack(usize),
+    /// Puts back the stored changes with this id.
+    GetBack(String),
     /// Copies a commit of another branch to this one.
     CopyCommit(String),
     Build(usize),
@@ -61,6 +61,7 @@ impl Projects {
         let tok = self.cfg.token.clone();
         let path = p.path.clone();
         for a in acts {
+            let again = After::Refresh(path.clone());
             match a {
                 Act::Open => self.open_in_editor(&p),
                 Act::Scope(_) | Act::Show(_) => {}
@@ -77,6 +78,7 @@ impl Projects {
                     if let Some(entry) = self.list.iter_mut().find(|x| x.path == path) {
                         core::fill_git(entry);
                     }
+                    self.release_read = None;
                     self.read_repo();
                 }
                 Act::Init => match core::init_repo(&path) {
@@ -85,15 +87,15 @@ impl Projects {
                 },
                 Act::Pull => {
                     let pa = path.clone();
-                    self.spawn("Pulling…", After::Refresh, move |_| net::pull(&pa));
+                    self.spawn("Pulling…", again, move |_| net::pull(&pa));
                 }
                 Act::Fetch => {
                     let pa = path.clone();
-                    self.spawn("Checking for new work…", After::Refresh, move |_| net::fetch(&pa).map(|_| "Checked".into()));
+                    self.spawn("Checking for new work…", again, move |_| net::fetch(&pa).map(|_| "Checked".into()));
                 }
                 Act::Push => {
                     let pa = path.clone();
-                    self.spawn("Pushing…", After::Refresh, move |_| net::push(&pa));
+                    self.spawn("Pushing…", again, move |_| net::push(&pa));
                 }
                 Act::AskPublish => {
                     if tok.is_empty() {
@@ -107,16 +109,33 @@ impl Projects {
                         crate::github_login::ask("Sign in to publish this project");
                     } else {
                         let (pa, tk) = (path.clone(), tok.clone());
-                        self.spawn("Creating the GitHub repository…", After::Refresh, move |_| {
+                        self.spawn("Creating the GitHub repository…", again, move |_| {
                             net::create_repo(&tk, &pa, private).map(|u| format!("Published to {u}"))
                         });
                     }
                 }
-                Act::Checkout(b) => self.said(net::checkout(&path, &b).map(|_| format!("On {b}"))),
-                Act::Merge(b) => self.merge_branch(&path, &b),
-                Act::Rebase(b) => self.said(vcs::rebase(&path, &b)),
-                Act::GetBack(place) => self.said(vcs::stash_pop(&path, place).map(|_| "The changes are back in your files".into())),
-                Act::CopyCommit(hash) => self.said(vcs::cherry_pick(&path, &hash).map(|new| format!("Copied as {new}"))),
+                Act::Checkout(b) => {
+                    let pa = path.clone();
+                    self.spawn("Switching…", again, move |_| net::checkout(&pa, &b).map(|_| format!("On {b}")));
+                }
+                Act::Merge(b) => {
+                    let pa = path.clone();
+                    self.spawn("Merging…", again, move |_| branches_ui::merge(&pa, &b));
+                }
+                Act::Rebase(b) => {
+                    let pa = path.clone();
+                    self.spawn("Rebasing…", again, move |_| vcs::rebase(&pa, &b));
+                }
+                Act::GetBack(id) => {
+                    let pa = path.clone();
+                    self.spawn("Getting the changes back…", again, move |_| {
+                        vcs::stash_pop(&pa, &id).map(|_| "The changes are back in your files".into())
+                    });
+                }
+                Act::CopyCommit(hash) => {
+                    let pa = path.clone();
+                    self.spawn("Copying the commit…", again, move |_| vcs::cherry_pick(&pa, &hash).map(|new| format!("Copied as {new}")));
+                }
                 Act::Url(u) => open_url(&u),
                 Act::Copy(t) => {
                     ctx.copy_text(t);
@@ -125,11 +144,9 @@ impl Projects {
                 Act::Build(i) => {
                     let pr = self.presets[i].clone();
                     let pa = path.clone();
-                    let slug = release::slug(&pr.name);
                     self.spawn(&format!("Building {}…", pr.name), After::None, move |log| {
                         release::godot_build(&pa, &pr, log).map(|d| d.to_string_lossy().into_owned())
                     });
-                    let _ = slug;
                 }
                 Act::Itch(i) => {
                     let pr = self.presets[i].clone();
@@ -155,11 +172,10 @@ impl Projects {
                     });
                 }
                 Act::SteamPrep | Act::SteamUp => {
-                    let Some((slug, dir)) = self.pcfg(&path).last_build.iter().next().map(|(a, b)| (a.clone(), b.clone())) else {
+                    let Some(dir) = self.pcfg(&path).last_build.values().next().cloned() else {
                         notify(Level::Warn, "There is no build to send yet. Press Build on a preset first");
                         continue;
                     };
-                    let _ = slug;
                     let c = self.pcfg(&path);
                     match release::steam_files(Path::new(&dir), &c.steam_app, &c.steam_depot, &net::version(&path)) {
                         Err(e) => notify(Level::Error, format!("{e:#}")),

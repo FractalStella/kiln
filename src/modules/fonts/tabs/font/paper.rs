@@ -33,11 +33,6 @@ impl FontTab {
         }
     }
 
-    /// The characters that go on the pages.
-    fn to_print(&self) -> Vec<char> {
-        self.list.iter().copied().filter(|c| !self.only_missing || !self.masks.contains_key(c)).collect()
-    }
-
     fn steps(&mut self, ui: &mut egui::Ui) {
         theme::section(ui, "1. Choose the pages");
         theme::kit::prop_row(ui, "Paper", "", |ui| {
@@ -61,7 +56,7 @@ impl FontTab {
         let per = sheet::grid(self.doc.paper, cell).per_page().max(1);
         let n = self.to_print().len();
         let pages = n.div_ceil(per);
-        note(ui, &crate::util::text::pl(format!("{n} character(s), {per} per page, {pages} page(s)")));
+        note(ui, &pl(format!("{n} character(s), {per} per page, {pages} page(s)")));
 
         theme::section(ui, "2. Print and fill them in");
         note(
@@ -74,7 +69,7 @@ impl FontTab {
 
         theme::section(ui, "3. Bring them back");
         note(ui, "Scan or photograph the filled pages (flat, in good light), then import them or drop them on the window.");
-        if theme::btn_if(ui, !self.doc.layouts.is_empty(), "Import filled pages…")
+        if theme::btn_if(ui, !self.pages.layouts.is_empty(), "Import filled pages…")
             .on_hover_text("Scans, photos or edited PNGs of pages saved from this project. Ctrl+Z undoes an import")
             .on_disabled_hover_text("Save template pages first (step 2)")
             .clicked()
@@ -95,7 +90,7 @@ impl FontTab {
         let k = (room.x / g.w as f32).min(room.y / g.h as f32).max(0.0);
         let (r, _) = ui.allocate_exact_size(vec2(g.w as f32 * k, g.h as f32 * k), Sense::hover());
         let p = ui.painter();
-        p.rect_filled(r, 2.0, theme::TEXT);
+        p.rect_filled(r, 2.0, theme::PAPER);
         for i in 0..per.min(list.len().max(1)) {
             let (x, y) = g.at(i);
             let b = Rect::from_min_size(r.min + vec2(x as f32 * k, y as f32 * k), vec2(g.cell as f32 * k, g.cell as f32 * k));
@@ -103,7 +98,7 @@ impl FontTab {
             if let Some(c) = list.get(i) {
                 // A picture of the printed page: its letters scale with the page.
                 let font = egui::FontId::proportional((b.height() * 0.22).max(5.0).min(14.0));
-                p.text(b.center_top() - vec2(0.0, 1.0), egui::Align2::CENTER_BOTTOM, self.label(*c), font, theme::SEPARATOR);
+                p.text(b.center_top() - vec2(0.0, 1.0), egui::Align2::CENTER_BOTTOM, self.doc.label(*c), font, theme::SEPARATOR);
             }
         }
         for (cx, cy) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {

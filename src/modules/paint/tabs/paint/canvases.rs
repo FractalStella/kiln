@@ -6,7 +6,19 @@ impl Paint {
         let t = cx.shared.texture(id)?;
         let (w, h) = (t.w as i32, t.h as i32);
         let kept = self.canvases.kept.get(&id);
-        let (mut stack, buf) = kept.and_then(|(meta, pictures)| layers::Stack::load(meta, pictures, &t.rgba, w, h)).unwrap_or_else(|| {
+        let loaded = kept.and_then(|(meta, pictures)| layers::Stack::load(meta, pictures, &t.rgba, w, h));
+        let news = match &loaded {
+            // Kept layers that no longer make the picture (it was changed elsewhere) are dropped: say so.
+            None => kept.map(|_| format!("{} was changed outside Paint: its layers were replaced by the new picture", t.name)),
+            Some((stack, _)) => Some(stack.unread()).filter(|lost| !lost.is_empty()).map(|lost| {
+                format!(
+                    "Could not read these layers of {}: {}. They are blank, and their saved data is kept until you draw on them",
+                    t.name,
+                    lost.join(", ")
+                )
+            }),
+        };
+        let (mut stack, buf) = loaded.unwrap_or_else(|| {
             let (mut stack, buf) = (layers::Stack::default(), PixBuf::new(w, h, t.rgba.to_vec()));
             // Kept layers that no longer make the picture go, but ruler layers add nothing to it: they stay.
             for r in kept.map(|(meta, _)| layers::Stack::saved_rulers(meta)).unwrap_or_default() {
@@ -19,6 +31,9 @@ impl Paint {
         if let Some(rulers) = self.rules.old_rulers.remove(&id).filter(|r| !r.is_empty()) {
             stack.add_ruler_layer(&buf, layers::RulerLayer { rulers, ..Default::default() });
         }
+        if let Some(news) = news {
+            self.status = news;
+        }
         Some(self.doc_from(id, t.rev, stack, buf))
     }
     pub(super) fn doc_from(&self, id: u32, rev: u32, stack: layers::Stack, buf: PixBuf) -> Doc {
@@ -27,7 +42,7 @@ impl Paint {
             id,
             buf,
             gpu: GpuDoc::new(&self.gpu.device, w, h),
-            rev,
+            rev: Cell::new(rev),
             push_at: Cell::new(None),
             stack,
             view: None,
@@ -35,6 +50,7 @@ impl Paint {
             layers_gpu: None,
             shown_on_gpu: false,
             shown_at: None,
+            mark: Cell::new(None),
         }
     }
     /// Puts the open canvas back with the others when another one opens in the same frame, so its layers and
@@ -68,15 +84,13 @@ impl Paint {
     }
     pub(super) fn publish(doc: &mut Doc, cx: &mut TabCtx) {
         let flat = doc.flat();
-        cx.shared.update_texture(doc.id, doc.buf.w as u32, doc.buf.h as u32, flat);
-        doc.rev = cx.shared.texture(doc.id).map_or(doc.rev, |t| t.rev);
-        doc.push_at.set(None);
+        doc.share(cx, flat);
     }
     pub(super) fn sync(&mut self, cx: &mut TabCtx) -> Option<Doc> {
         let ids: Vec<u32> = cx.shared.textures.iter().map(|t| t.id).collect();
         let mut lost = vec![];
         for (id, d) in &self.canvases.docs {
-            if cx.shared.texture(*id).is_some_and(|t| t.rev != d.rev) && d.push_at.get().is_none() {
+            if cx.shared.texture(*id).is_some_and(|t| t.rev != d.rev.get()) && d.push_at.get().is_none() {
                 match Self::save_stack(&self.canvases.pngs, &d.stack, &d.buf, None) {
                     Ok(Some(made)) => {
                         self.canvases.kept.insert(*id, made);
@@ -95,9 +109,9 @@ impl Paint {
         if let Some(name) = lost.first().and_then(|id| cx.shared.texture(*id)).map(|t| t.name.clone()) {
             self.status = format!("{name} was changed outside Paint: its undo history is gone");
         }
-        self.canvases
-            .docs
-            .retain(|id, d| ids.contains(id) && (d.push_at.get().is_some() || cx.shared.texture(*id).is_some_and(|t| t.rev == d.rev)));
+        self.canvases.docs.retain(|id, d| {
+            ids.contains(id) && (d.push_at.get().is_some() || cx.shared.texture(*id).is_some_and(|t| t.rev == d.rev.get()))
+        });
         self.canvases.anims.retain(|id, _| ids.contains(id));
         if self.canvases.cur.is_none_or(|c| !ids.contains(&c)) {
             self.canvases.cur = ids.first().copied();
@@ -106,13 +120,7 @@ impl Paint {
         self.tidy_tabs(&ids);
         let id = self.canvases.cur?;
         if !self.canvases.docs.contains_key(&id) {
-            let had_layers = self.canvases.kept.contains_key(&id);
             let d = self.load_doc(cx, id)?;
-            // Kept layers that no longer make the picture (it was changed elsewhere) are dropped: say so.
-            if had_layers && d.stack.flat_keeps_all() {
-                let name = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
-                self.status = format!("{name} was changed outside Paint: its layers were replaced by the new picture");
-            }
             self.canvases.kept.remove(&id);
             self.canvases.docs.insert(id, d);
             self.view.fit_pending = !(self.board.board_on && self.board.view_set);
@@ -156,28 +164,7 @@ impl Paint {
                         self.dialog = None;
                     }
                 }
-                SharedEvent::Reset => {
-                    self.canvases.docs.clear();
-                    self.canvases.kept.clear();
-                    self.canvases.anims.clear();
-                    self.canvases.thumbs.clear();
-                    self.canvases.refs.clear();
-                    self.lapse.timelapse.clear();
-                    self.lapse.replay = None;
-                    self.canvases.open.clear();
-                    self.board.board_pos.clear();
-                    self.board.view_set = false;
-                    self.rules.guides.clear();
-                    self.rules.old_rulers.clear();
-                    self.rules.aid_edits.clear();
-                    self.rules.aid_check.forget();
-                    self.canvases.linked = None;
-                    self.clone_src = None;
-                    self.layer_list.layer_thumbs.clear();
-                    self.canvases.cur = None;
-                    self.pick.sels.clear();
-                    self.reset_view_state();
-                }
+                SharedEvent::Reset => self.forget_project(),
                 SharedEvent::Renamed(_) | SharedEvent::Added(_) | SharedEvent::Updated(_) => {}
             }
         }
@@ -186,6 +173,57 @@ impl Paint {
                 self.select_tex(id);
             }
         }
+    }
+    /// Drops everything kept for the project's canvases, when another project opens or this one is emptied. Canvas
+    /// numbers can repeat between projects, so nothing kept by number may stay.
+    pub(super) fn forget_project(&mut self) {
+        self.canvases.docs.clear();
+        self.canvases.kept.clear();
+        self.canvases.anims.clear();
+        self.canvases.thumbs.clear();
+        self.canvases.refs.clear();
+        self.canvases.open.clear();
+        self.canvases.linked = None;
+        self.canvases.export_name = None;
+        self.canvases.loads.drop_layers();
+        self.lapse.timelapse.clear();
+        self.lapse.replay = None;
+        self.lapse.timelapse_clear_armed = None;
+        self.board.board_pos.clear();
+        self.board.view_set = false;
+        self.rules.guides.clear();
+        self.rules.old_rulers.clear();
+        self.rules.aid_edits.clear();
+        self.rules.aid_check.forget();
+        self.rules.guide_drag = None;
+        self.rules.assist_drag = None;
+        self.rules.assist_picked = None;
+        self.rules.sym_drag = None;
+        self.rules.sym_arm = false;
+        self.layer_list.layer_thumbs.clear();
+        self.layer_list.layer_marks.clear();
+        self.layer_list.layer_marks_doc = None;
+        self.layer_list.layer_drag = None;
+        self.layer_list.fx_drag = None;
+        self.text.text_edit = None;
+        self.text.text_synced = None;
+        self.frames = Default::default();
+        self.docks.effects_for = None;
+        self.game.forget();
+        self.nav_tex = None;
+        self.damp = Default::default();
+        self.clone_src = None;
+        self.clone_off = None;
+        self.line_from = None;
+        self.live = None;
+        self.pick.xform = None;
+        self.pick.crop = None;
+        self.pick.sels.clear();
+        if matches!(self.dialog, Some(Dialog::Rename { .. } | Dialog::Delete { .. })) {
+            self.dialog = None;
+        }
+        self.canvases.cur = None;
+        self.reset_view_state();
     }
     /// Another canvas was picked while `d` was open: the stroke, shape or transform under way on it finishes there
     /// as its own undo step, and nothing of it carries over to the next canvas.
@@ -210,23 +248,28 @@ impl Paint {
             self.restore_sel();
         }
     }
-    /// The selection the canvas now shown had when it was left, or none (C12).
+    /// The selection the canvas now shown had when it was left, or none (C12). A lasso being clicked out and a
+    /// floating piece belong to the canvas that was left, so they go.
     pub(super) fn restore_sel(&mut self) {
+        self.pick.outline.clear();
+        self.pick.sel_base = None;
+        self.pick.float = None;
         (self.pick.sel, self.pick.shape) = match self.canvases.cur.and_then(|c| self.pick.sels.remove(&c)) {
             Some((sel, shape)) => (Some(sel), shape),
             None => (None, None),
         };
         self.pick.sel_of = self.canvases.cur;
     }
+    /// The current canvas changed with nothing to finish on the one before (it is gone).
     pub(super) fn reset_view_state(&mut self) {
-        self.pick.sel = None;
-        self.pick.shape = None;
+        self.restore_sel();
         self.drag = None;
         self.view.fit_pending = true;
     }
     pub(super) fn select_tex(&mut self, id: u32) {
         if self.canvases.cur != Some(id) {
             self.line_from = None;
+            self.rules.sym_arm = false;
             // The turned board pivots about the current canvas, so keep the new one where the turn has it.
             let turned_at = self.board_turned_centre(id);
             self.canvases.cur = Some(id);
@@ -258,7 +301,10 @@ impl Paint {
     /// A new canvas with the layers of `d`: its flat picture is the texture and the layers are kept beside it. Duplicate
     /// used to flatten them into one layer.
     pub(super) fn duplicate_canvas(&mut self, cx: &mut TabCtx, d: &Doc, name: &str) {
-        let made = match d.stack.save(&d.buf) {
+        // An open adjustment's preview is not the picture yet, so the copy is made without it.
+        let held = self.unpreviewed(d);
+        let buf = held.as_ref().unwrap_or(&d.buf);
+        let made = match d.stack.save(buf) {
             Ok(made) => made,
             Err(e) => {
                 self.status = format!("Could not copy the layers: {e}");
@@ -266,14 +312,21 @@ impl Paint {
             }
         };
         let tags = cx.shared.texture(d.id).map(|t| t.tags);
-        let id = self.add_tex(cx, name, d.buf.w, d.buf.h, d.stack.flat(&d.buf));
+        let id = self.add_tex(cx, name, buf.w, buf.h, d.stack.flat(buf));
         // The copy keeps the print size and linear-data mark (QA F6).
         if let Some(tags) = tags {
             cx.shared.set_texture_tags(id, tags);
         }
         if let Some(made) = made {
-            self.canvases.kept.insert(id, made);
+            self.keep_layers(cx, id, made);
         }
+    }
+    /// Keeps the layers of canvas `id`, whose flat picture is the shared texture as it is now.
+    pub(super) fn keep_layers(&mut self, cx: &TabCtx, id: u32, mut made: layers::Kept) {
+        if let Some(t) = cx.shared.texture(id) {
+            layers::put_mark(&mut made.0, layers::picture_mark(&t.rgba));
+        }
+        self.canvases.kept.insert(id, made);
     }
     pub(super) fn mark_changed(doc: &Doc) {
         doc.push_at.set(Some(Instant::now()));

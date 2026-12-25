@@ -1,7 +1,8 @@
 // Text layers of a rig: their settings (TextDef), fonts, speech bubbles and rasterising.
+use crate::gfx::letters::Letters;
 use crate::gfx::rig2d::doc::*;
 use crate::gpu::{Gpu, GpuTex};
-use ab_glyph::{Font, FontArc, PxScale, ScaleFont};
+use ab_glyph::FontArc;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -205,22 +206,11 @@ pub fn font_name(key: &str) -> String {
 }
 
 fn letter(t: &TextDef) -> (usize, usize, Vec<f32>) {
-    let font = load_font(&t.font);
-    let sf = font.as_scaled(PxScale::from(t.size.max(4.0)));
+    let letters = Letters::with(load_font(&t.font));
+    let line = t.size.max(4.0);
+    let em = letters.em_for_line(line);
+    let adv = |s: &str| letters.width(s, em);
     let wrap = if t.wrap > 20.0 { t.wrap } else { f32::MAX };
-    let adv = |s: &str| {
-        let mut x = 0.0;
-        let mut prev = None;
-        for ch in s.chars() {
-            let g = sf.glyph_id(ch);
-            if let Some(p) = prev {
-                x += sf.kern(p, g);
-            }
-            x += sf.h_advance(g);
-            prev = Some(g);
-        }
-        x
-    };
     let mut lines: Vec<String> = vec![];
     for para in t.text.split('\n') {
         let mut cur = String::new();
@@ -235,36 +225,21 @@ fn letter(t: &TextDef) -> (usize, usize, Vec<f32>) {
         }
         lines.push(cur);
     }
-    let lh = (sf.height() * t.line.max(0.5)).ceil();
+    let lh = (line * t.line.max(0.5)).ceil();
     let pad = (t.outline.ceil() + 2.0 + t.size * t.italic.abs()) as usize;
     let tw = lines.iter().map(|l| adv(l)).fold(1.0f32, f32::max).ceil() as usize;
     let (w, h) = (tw + pad * 2, (lh * lines.len() as f32).ceil() as usize + pad * 2);
     let mut a = vec![0f32; w * h];
     for (k, line) in lines.iter().enumerate() {
-        let base = pad as f32 + k as f32 * lh + sf.ascent();
-        let mut x = pad as f32 + (tw as f32 - adv(line)) / 2.0;
-        let mut prev = None;
-        for ch in line.chars() {
-            let gid = sf.glyph_id(ch);
-            if let Some(p) = prev {
-                x += sf.kern(p, gid);
+        let base = pad as f32 + k as f32 * lh + letters.ascent(em);
+        let x = pad as f32 + (tw as f32 - adv(line)) / 2.0;
+        letters.draw(line, (x, base), em, |x, y, v| {
+            let x = x + ((base - y as f32) * t.italic).round() as i32;
+            if x >= 0 && y >= 0 && (x as usize) < w && (y as usize) < h {
+                let i = y as usize * w + x as usize;
+                a[i] = (a[i] + v).min(1.0);
             }
-            let g = gid.with_scale_and_position(sf.scale(), ab_glyph::point(x, base));
-            x += sf.h_advance(gid);
-            prev = Some(gid);
-            if let Some(o) = font.outline_glyph(g) {
-                let bb = o.px_bounds();
-                o.draw(|gx, gy, c| {
-                    let py = bb.min.y as i32 + gy as i32;
-                    let shear = (base - py as f32) * t.italic;
-                    let px = (bb.min.x + shear).round() as i32 + gx as i32;
-                    if px >= 0 && py >= 0 && (px as usize) < w && (py as usize) < h {
-                        let i = py as usize * w + px as usize;
-                        a[i] = (a[i] + c).min(1.0);
-                    }
-                });
-            }
-        }
+        });
     }
     (w, h, a)
 }
@@ -333,16 +308,16 @@ fn dilate(a: &[f32], w: usize, h: usize, r: f32) -> Vec<f32> {
     }
     a.iter().zip(&d).map(|(c, dd)| c.max((r + 0.5 - (dd.min(1e12) as f32).sqrt()).clamp(0.0, 1.0))).collect()
 }
-type Letters = std::rc::Rc<(usize, usize, Vec<f32>, Option<Vec<f32>>)>;
-fn letters(t: &TextDef) -> Letters {
-    thread_local! { static CACHE: std::cell::RefCell<Vec<(Vec<u32>, String, String, Letters)>> = const { std::cell::RefCell::new(Vec::new()) }; }
+type Drawn = std::rc::Rc<(usize, usize, Vec<f32>, Option<Vec<f32>>)>;
+fn letters(t: &TextDef) -> Drawn {
+    thread_local! { static CACHE: std::cell::RefCell<Vec<(Vec<u32>, String, String, Drawn)>> = const { std::cell::RefCell::new(Vec::new()) }; }
     let key: Vec<u32> = [t.size, t.outline, t.italic, t.line, t.wrap].iter().map(|f| f.to_bits()).collect();
     if let Some(hit) = CACHE.with(|c| c.borrow().iter().find(|e| e.0 == key && e.1 == t.text && e.2 == t.font).map(|e| e.3.clone())) {
         return hit;
     }
     let (lw, lh, la) = letter(t);
     let outl = if t.outline > 0.0 { Some(dilate(&la, lw, lh, t.outline)) } else { None };
-    let v: Letters = std::rc::Rc::new((lw, lh, la, outl));
+    let v: Drawn = std::rc::Rc::new((lw, lh, la, outl));
     CACHE.with(|c| {
         let mut c = c.borrow_mut();
         c.insert(0, (key, t.text.clone(), t.font.clone(), v.clone()));

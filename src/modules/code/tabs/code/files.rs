@@ -72,19 +72,24 @@ fn badge_name(lower: &str, ext: &str) -> &'static str {
 pub fn git_state(root: &Path) -> HashMap<PathBuf, char> {
     let mut out = HashMap::new();
     let Some(work) = crate::platform::git::toplevel(root).and_then(|w| w.canonicalize().ok()) else { return out };
+    let Ok(here) = root.canonicalize() else { return out };
     let Ok(status) = crate::platform::git::status(&work) else { return out };
     for c in status.changes {
         let either = |x: char| c.staged == Some(x) || c.unstaged == Some(x);
-        let mark = if either('A') || either('?') {
-            'A'
-        } else if c.conflicted {
+        // A conflict first: one where both sides added the file also says A.
+        let mark = if c.conflicted {
             '!'
+        } else if either('A') || either('?') {
+            'A'
         } else if either('D') {
             'D'
         } else {
             'M'
         };
-        out.insert(work.join(&c.path), mark);
+        // Written from the tree's own root: on Windows the canonical form (\\?\) matches nothing in the tree.
+        if let Ok(rest) = work.join(&c.path).strip_prefix(&here) {
+            out.insert(root.join(rest), mark);
+        }
     }
     out
 }

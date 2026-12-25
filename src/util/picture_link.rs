@@ -17,38 +17,24 @@ pub fn picture_link(text: &str) -> Option<Link> {
         t = src.0;
     }
     let first = t.lines().find(|l| !l.trim().is_empty() && !l.starts_with('#'))?.trim();
+    // Explorer's "Copy as path" puts the path in quotes.
+    let first = first.strip_prefix('"').and_then(|t| t.strip_suffix('"')).unwrap_or(first);
     if first.starts_with("data:image/") {
         return first.split_once("base64,").map(|x| Link::Data(x.1.to_string()));
     }
     if first.starts_with("http://") || first.starts_with("https://") {
         return (!first.contains(char::is_whitespace)).then(|| Link::Web(first.replace("&amp;", "&")));
     }
-    let path = match first.strip_prefix("file://") {
-        Some(rest) => {
-            let bytes = rest.as_bytes();
-            let mut out = vec![];
-            let mut i = 0;
-            while i < bytes.len() {
-                if bytes[i] == b'%'
-                    && let Some(v) = rest.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok())
-                {
-                    out.push(v);
-                    i += 3;
-                } else {
-                    out.push(bytes[i]);
-                    i += 1;
-                }
-            }
-            std::path::PathBuf::from(String::from_utf8_lossy(&out).into_owned())
-        }
-        None => std::path::PathBuf::from(first),
-    };
+    let path = if first.starts_with("file://") { super::uri::to_path(first)? } else { std::path::PathBuf::from(first) };
     (path.is_absolute() && path.is_file()).then_some(Link::File(path))
 }
 
-/// The bytes behind a web link, at most 40 MB.
+/// The bytes behind a web link, at most 40 MB, within a minute.
 pub fn fetch(url: &str) -> anyhow::Result<Vec<u8>> {
     ureq::get(url)
+        .config()
+        .timeout_global(Some(std::time::Duration::from_secs(60)))
+        .build()
         .header("User-Agent", "Mozilla/5.0 Kiln")
         .call()
         .and_then(|mut r| r.body_mut().with_config().limit(40 << 20).read_to_vec())

@@ -2,13 +2,17 @@
 //! area, are never part of the picture, belong to one canvas and are saved with the project. Drag the header to move
 //! one, drag the corner to resize it, click it to pick a colour from it.
 use super::Paint;
+use super::aids::Aid;
 use egui::{Sense, pos2, vec2};
 use serde::{Deserialize, Serialize};
+use std::sync::{Arc, OnceLock};
 
 const MIN_W: f32 = 80.0;
 const MAX_W: f32 = 1600.0;
 const START_W: f32 = 240.0;
 const HEAD_H: f32 = 22.0;
+/// The height of a reference whose picture is not there, by its width.
+const EMPTY_ASPECT: f32 = 0.5;
 
 /// What is saved in state.json about a reference; the picture itself is `refs/<canvas>_<n>.img`, as it was imported.
 #[derive(Clone, Serialize, Deserialize)]
@@ -18,19 +22,17 @@ pub(super) struct RefMeta {
     pub width: f32,
 }
 
-pub(super) struct Reference {
-    pub bytes: Vec<u8>,
-    pub meta: RefMeta,
+/// A decoded reference picture.
+pub(super) struct Picture {
     w: u32,
     h: u32,
     px: Vec<u8>,
-    tex: Option<egui::TextureHandle>,
 }
 
-impl Reference {
-    pub(super) fn new(bytes: Vec<u8>, meta: RefMeta) -> Option<Self> {
+impl Picture {
+    fn read(bytes: &[u8]) -> Option<Picture> {
         // Converted to sRGB like an imported picture, so colours picked from it match (QA F7).
-        let (w, h, px, _) = crate::imgfmt::decode_rgba_managed(&bytes)?;
+        let (w, h, px, _) = crate::imgfmt::decode_rgba_managed(bytes)?;
         // Kept small: a large photo would pass the GPU's texture limit, and a reference is only looked at.
         let (w, h, px) = if w.max(h) > MAX_SIDE {
             let (w2, h2, p2) = super::ops::thumb(w as usize, h as usize, &px, MAX_SIDE as usize);
@@ -38,10 +40,11 @@ impl Reference {
         } else {
             (w, h, px)
         };
-        (w > 0 && h > 0).then_some(Self { bytes, meta, w, h, px, tex: None })
+        (w > 0 && h > 0).then_some(Picture { w, h, px })
     }
-    fn height(&self) -> f32 {
-        self.meta.width * self.h as f32 / self.w as f32
+    /// Its height shown `width` wide.
+    fn height(&self, width: f32) -> f32 {
+        width * self.h as f32 / self.w as f32
     }
     fn rgb_at(&self, u: f32, v: f32) -> Option<[u8; 3]> {
         let x = ((u * self.w as f32) as u32).min(self.w - 1) as usize;
@@ -49,6 +52,44 @@ impl Reference {
         let p = self.px.get((y * self.w as usize + x) * 4..)?.get(..4)?;
         (p[3] > 0).then_some([p[0], p[1], p[2]])
     }
+}
+
+/// One reference. Undo steps hold copies of it, which share the file and the picture.
+#[derive(Clone)]
+pub struct Reference {
+    /// The picture file as it was picked, saved again as it is even when it cannot be read.
+    bytes: Arc<Vec<u8>>,
+    meta: RefMeta,
+    /// The picture, once the worker has read the file: None inside when it is not a picture.
+    picture: Arc<OnceLock<Option<Picture>>>,
+    tex: Option<egui::TextureHandle>,
+}
+
+impl Reference {
+    fn new(bytes: Vec<u8>, meta: RefMeta) -> Reference {
+        Reference { bytes: Arc::new(bytes), meta, picture: Arc::default(), tex: None }
+    }
+    /// The same picked file, wherever each is shown.
+    pub(super) fn same(&self, other: &Reference) -> bool {
+        Arc::ptr_eq(&self.bytes, &other.bytes)
+    }
+    /// The memory it holds: the file as picked, and the picture once it is read.
+    pub(super) fn held_bytes(&self) -> usize {
+        self.bytes.len() + self.picture.get().and_then(|p| p.as_ref()).map_or(0, |p| p.px.len())
+    }
+}
+
+/// Reads the pictures of `refs` on a worker thread: a large photo took a moment on the interface's.
+fn read_later<'a>(refs: impl Iterator<Item = &'a Reference>) {
+    let work: Vec<_> = refs.map(|r| (r.bytes.clone(), r.picture.clone())).collect();
+    if work.is_empty() {
+        return;
+    }
+    std::thread::spawn(move || {
+        for (bytes, picture) in work {
+            picture.get_or_init(|| Picture::read(&bytes));
+        }
+    });
 }
 
 pub(super) const PICK_KEY: &str = "paint_ref";
@@ -76,6 +117,7 @@ impl Paint {
             crate::theme::enabled_group(ui, n > 0, "This canvas has no reference images", |ui| {
                 if crate::ui::menu::item(ui, "delete", "Remove this canvas's references").clicked() {
                     if let Some(c) = self.canvases.cur {
+                        self.edit_aid(c, self.references_aid(c));
                         self.canvases.refs.remove(&c);
                     }
                     ui.close();
@@ -105,15 +147,28 @@ impl Paint {
             self.status = format!("Could not read {}", path.display());
             return;
         };
+        self.edit_aid(cur, self.references_aid(cur));
         let list = self.canvases.refs.entry(cur).or_default();
         let at = list.len() as f32 * 24.0 + 16.0;
         let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("reference").to_string();
-        match Reference::new(bytes, RefMeta { name, pos: [at, at], width: START_W }) {
-            Some(r) => {
-                list.push(r);
-                self.canvases.refs_shown = true;
+        list.push(Reference::new(bytes, RefMeta { name, pos: [at, at], width: START_W }));
+        read_later(list.last().into_iter());
+        self.canvases.refs_shown = true;
+    }
+    /// Canvas `doc`'s references as they are now, for undo.
+    pub(super) fn references_aid(&self, doc: u32) -> Aid {
+        Aid::References(self.canvases.refs.get(&doc).cloned().unwrap_or_default())
+    }
+    /// Undo or redo of adding or removing references. Moving one is no step: those still shown stay where they are.
+    pub(super) fn put_references(&mut self, doc: u32, mut list: Vec<Reference>) {
+        let now = self.canvases.refs.remove(&doc).unwrap_or_default();
+        for r in &mut list {
+            if let Some(n) = now.iter().find(|n| n.same(r)) {
+                r.meta = n.meta.clone();
             }
-            None => self.status = format!("Could not read {}", path.display()),
+        }
+        if !list.is_empty() {
+            self.canvases.refs.insert(doc, list);
         }
     }
 
@@ -127,14 +182,22 @@ impl Paint {
         for (k, r) in list.iter_mut().enumerate() {
             let max_pos = (area.size() - vec2(40.0, HEAD_H + 20.0)).max(vec2(0.0, 0.0));
             let pos = vec2(r.meta.pos[0].clamp(0.0, max_pos.x), r.meta.pos[1].clamp(0.0, max_pos.y));
-            let tex = r
-                .tex
-                .get_or_insert_with(|| {
-                    let img = egui::ColorImage::from_rgba_unmultiplied([r.w as usize, r.h as usize], &r.px);
-                    ctx.load_texture(format!("paint_ref_{cur}_{k}"), img, egui::TextureOptions::LINEAR)
-                })
-                .id();
-            let (w, ih) = (r.meta.width, r.height());
+            let file = r.picture.clone();
+            if file.get().is_none() {
+                // The worker cannot wake the UI: look again shortly.
+                ctx.request_repaint_after(std::time::Duration::from_millis(50));
+            }
+            let picture = file.get().and_then(Option::as_ref);
+            let tex = picture.map(|p| {
+                r.tex
+                    .get_or_insert_with(|| {
+                        let img = egui::ColorImage::from_rgba_unmultiplied([p.w as usize, p.h as usize], &p.px);
+                        ctx.load_texture(format!("paint_ref_{cur}_{k}"), img, egui::TextureOptions::LINEAR)
+                    })
+                    .id()
+            });
+            let w = r.meta.width;
+            let ih = picture.map_or(w * EMPTY_ASPECT, |p| p.height(w));
             let id = egui::Id::unique(("paint_ref", cur, k));
             egui::Area::new(id).order(egui::Order::Middle).fixed_pos(area.min + pos).constrain_to(area).show(ctx, |ui| {
                 crate::theme::card().outer_margin(egui::Margin::ZERO).inner_margin(egui::Margin::same(4)).show(ui, |ui| {
@@ -169,17 +232,35 @@ impl Paint {
                     if c.on_hover_text("Remove this reference").clicked() {
                         gone = Some(k);
                     }
-                    let (img, iresp) =
-                        crate::theme::kit::hand_drawn(ui, vec2(w, ih), Sense::click(), "Click to pick a colour from this reference");
-                    ui.painter().rect_filled(img, 3.0, crate::theme::BAR);
-                    ui.painter().image(tex, img, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
-                    let iresp =
-                        iresp.on_hover_cursor(egui::CursorIcon::Crosshair).on_hover_text("Click to pick a colour from this reference");
-                    if iresp.clicked()
-                        && let Some(at) = iresp.interact_pointer_pos()
-                    {
-                        picked = r.rgb_at((at.x - img.min.x) / img.width(), (at.y - img.min.y) / img.height());
-                    }
+                    let img = if let (Some(picture), Some(tex)) = (picture, tex) {
+                        let (img, iresp) =
+                            crate::theme::kit::hand_drawn(ui, vec2(w, ih), Sense::click(), "Click to pick a colour from this reference");
+                        ui.painter().rect_filled(img, 3.0, crate::theme::BAR);
+                        ui.painter().image(tex, img, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
+                        let iresp =
+                            iresp.on_hover_cursor(egui::CursorIcon::Crosshair).on_hover_text("Click to pick a colour from this reference");
+                        if iresp.clicked()
+                            && let Some(at) = iresp.interact_pointer_pos()
+                        {
+                            picked = picture.rgb_at((at.x - img.min.x) / img.width(), (at.y - img.min.y) / img.height());
+                        }
+                        img
+                    } else {
+                        let (img, resp) = ui.allocate_exact_size(vec2(w, ih), Sense::hover());
+                        ui.painter().rect_filled(img, 3.0, crate::theme::BAR);
+                        let read = file.get().is_some();
+                        ui.painter().text(
+                            img.center(),
+                            egui::Align2::CENTER_CENTER,
+                            if read { "Not readable" } else { "Opening" },
+                            egui::FontId::proportional(crate::theme::text::SMALL),
+                            crate::theme::TEXT_MUTED,
+                        );
+                        if read {
+                            resp.on_hover_text("Kiln could not read this picture. Its file stays in the project until you remove it");
+                        }
+                        img
+                    };
                     let grip = egui::Rect::from_min_size(img.right_bottom() - vec2(14.0, 14.0), vec2(14.0, 14.0));
                     let g = ui.interact(grip, id.with("grip"), Sense::drag()).on_hover_cursor(egui::CursorIcon::ResizeNwSe);
                     let col = if g.hovered() || g.dragged() { crate::theme::ACCENT } else { crate::theme::TEXT_SECONDARY };
@@ -196,6 +277,7 @@ impl Paint {
             });
         }
         if let Some(k) = gone {
+            self.edit_aid(cur, Aid::References(list.clone()));
             list.remove(k);
         }
         if !list.is_empty() {
@@ -206,7 +288,6 @@ impl Paint {
         }
     }
 
-    /// The references as state.json metas and the picture files to save.
     /// Place and size of every reference, by canvas. Cheap: `saved()` runs every frame for the unsaved check.
     pub(super) fn reference_metas(&self) -> std::collections::BTreeMap<u32, Vec<RefMeta>> {
         self.canvases.refs.iter().map(|(id, list)| (*id, list.iter().map(|r| r.meta.clone()).collect())).collect()
@@ -217,7 +298,7 @@ impl Paint {
         let mut files = vec![];
         for (id, list) in &self.canvases.refs {
             for (k, r) in list.iter().enumerate() {
-                files.push((format!("refs/{id}_{k}.img"), r.bytes.clone()));
+                files.push((format!("refs/{id}_{k}.img"), r.bytes.to_vec()));
             }
         }
         files
@@ -233,12 +314,13 @@ impl Paint {
             let made: Vec<Reference> = list
                 .into_iter()
                 .enumerate()
-                .filter_map(|(k, m)| Reference::new(e.get(&format!("refs/{id}_{k}.img"))?.clone(), m))
+                .map(|(k, m)| Reference::new(e.get(&format!("refs/{id}_{k}.img")).cloned().unwrap_or_default(), m))
                 .collect();
             if !made.is_empty() {
                 self.canvases.refs.insert(id, made);
             }
         }
+        read_later(self.canvases.refs.values().flatten());
     }
 }
 

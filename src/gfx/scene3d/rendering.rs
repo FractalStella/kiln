@@ -434,7 +434,7 @@ impl BuildTab {
             let Some(folder) = &film.folder else { return };
             let mut failed = None;
             for (i, px) in film.made.iter().enumerate() {
-                if let Err(e) = std::fs::write(
+                if let Err(e) = crate::util::files::save_file(
                     folder.join(format!("{}_{:04}.png", film.stem, i + 1)),
                     crate::imgfmt::png(w, h, px, image::ExtendedColorType::Rgba8).unwrap_or_default(),
                 ) {

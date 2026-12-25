@@ -174,6 +174,21 @@ fn undo_brings_back_the_text_with_its_pixels() {
     assert_eq!(live.px, after);
 }
 
+/// A change of a text layer after another step (it was picked in the Layers panel, or the last edit was undone) can be
+/// undone, even when the caller takes it for part of an edit under way.
+#[test]
+fn a_change_with_no_edit_of_its_own_to_join_is_a_step() {
+    let (mut stack, mut live) = Stack::with_background(64, 64, vec![255; 64 * 64 * 4]);
+    stack.add_text(&mut live, layer("Hi"));
+    stack.retext(&mut live, layer("Hello"), false);
+    let words = |s: &Stack| s.list[s.active].text.as_ref().map(|t| t.words.clone());
+    assert!(stack.undo(&mut live));
+    assert_eq!(words(&stack).as_deref(), Some("Hi"));
+    stack.retext(&mut live, layer("Ho"), false);
+    assert!(stack.undo(&mut live));
+    assert_eq!(words(&stack).as_deref(), Some("Hi"));
+}
+
 #[test]
 fn undo_of_rasterize_brings_the_text_back() {
     let (mut stack, mut live) = Stack::with_background(64, 64, vec![255; 64 * 64 * 4]);

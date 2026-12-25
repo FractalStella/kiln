@@ -92,3 +92,29 @@ fn written_tags_read_back() {
     }
     assert_eq!(picture_tags(b"not a picture"), None);
 }
+
+#[test]
+fn a_photo_taken_sideways_is_turned_upright() {
+    let mut jpg = Vec::new();
+    let wide = image::RgbImage::from_fn(16, 8, |x, _| if x < 8 { image::Rgb([255, 0, 0]) } else { image::Rgb([0, 0, 255]) });
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpg, 100).encode_image(&wide).unwrap();
+    // An EXIF block that only says "turn a quarter to the right", after the start marker.
+    let exif = b"Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
+    let mut block = vec![0xFF, 0xE1];
+    block.extend(((exif.len() + 2) as u16).to_be_bytes());
+    block.extend_from_slice(exif);
+    jpg.splice(2..2, block);
+    let px = load(&jpg).unwrap().to_rgb8();
+    assert_eq!(px.dimensions(), (8, 16));
+    assert_eq!(size_of(&jpg), Some((8, 16)));
+    assert!(px.get_pixel(4, 2).0[0] > 200 && px.get_pixel(4, 13).0[2] > 200);
+}
+
+#[test]
+fn the_size_of_a_picture_is_read_without_its_pixels() {
+    let whole = png(3, 2, &[9; 24], image::ExtendedColorType::Rgba8).unwrap();
+    assert_eq!(size_of(&whole), Some((3, 2)));
+    assert_eq!(size_of(&whole[..whole.len() - 20]), Some((3, 2)), "the pixels are damaged, the size is not");
+    assert_eq!(size_of(b"not a picture"), None);
+    assert_eq!(size_of(b"GIF89a\x05\0\x04\0"), Some((5, 4)));
+}

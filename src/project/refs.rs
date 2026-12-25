@@ -7,12 +7,19 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
     crate::util::files::files_into(dir, &crate::util::files::not_source, &|p| crate::util::files::has_ext(p, &TEXT_EXTENSIONS), out)
 }
 
-pub fn replace_path_in_text(text: &str, old: &str, new: &str) -> String {
+/// Rewrites the path `old`. For a `folder` that is the path itself and all that is in it, but not what only begins with
+/// the same name: `res://player.gd` stays when `res://player` moves.
+pub fn replace_path_in_text(text: &str, old: &str, new: &str, folder: bool) -> String {
+    let goes_on = |next: char| match folder {
+        // Names may have any other character in them.
+        true => !matches!(next, '/' | '"' | '\'' | '\\' | '\r' | '\n'),
+        false => next.is_alphanumeric() || next == '_' || next == '-',
+    };
     let mut out: String = String::with_capacity(text.len());
     let mut rest: &str = text;
     while let Some(at) = rest.find(old) {
         let end: usize = at + old.len();
-        let boundary: bool = rest[end..].chars().next().is_none_or(|next| !(next.is_alphanumeric() || next == '_' || next == '-'));
+        let boundary: bool = !rest[end..].chars().next().is_some_and(goes_on);
         out.push_str(&rest[..at]);
         out.push_str(if boundary { new } else { old });
         rest = &rest[end..];
@@ -33,12 +40,13 @@ pub fn users_of(project: &Path, target: &Path) -> Vec<PathBuf> {
         .filter(|file| !file.starts_with(target) && !file.to_string_lossy().ends_with(".import"))
         .filter(|file| {
             let Ok(text) = std::fs::read_to_string(file) else { return false };
-            if folder { text.contains(&format!("{res}/")) } else { replace_path_in_text(&text, &res, "\u{0}") != text }
+            if folder { text.contains(&format!("{res}/")) } else { replace_path_in_text(&text, &res, "\u{0}", false) != text }
         })
         .collect()
 }
 
-pub fn move_references(project: &Path, old_res: &str, new_res: &str) -> usize {
+/// Updates every path to a file, or to a `folder` and what is in it. Returns how many files changed.
+pub fn move_references(project: &Path, old_res: &str, new_res: &str, folder: bool) -> usize {
     let mut files: Vec<PathBuf> = Vec::new();
     walk(project, &mut files);
     let mut changed: usize = 0;
@@ -47,12 +55,62 @@ pub fn move_references(project: &Path, old_res: &str, new_res: &str) -> usize {
         if !text.contains(old_res) {
             continue;
         }
-        let updated: String = replace_path_in_text(&text, old_res, new_res);
+        let updated: String = replace_path_in_text(&text, old_res, new_res, folder);
         if updated != text && crate::util::files::save_file(&file, updated).is_ok() {
             changed += 1;
         }
     }
     changed
+}
+
+/// The files the engine may keep beside a file: how it was imported, and its id.
+pub fn notes_of(file: &Path) -> [PathBuf; 2] {
+    [".import", ".uid"].map(|suffix| PathBuf::from(format!("{}{suffix}", file.display())))
+}
+
+/// Moves the engine's notes beside a file along with it.
+pub fn move_notes(from: &Path, to: &Path) {
+    for (side, new) in notes_of(from).iter().zip(notes_of(to)) {
+        if side.exists() {
+            let _ = std::fs::rename(side, new);
+        }
+    }
+}
+
+/// What `follow_move` did.
+#[derive(Debug, Default, PartialEq)]
+pub struct Followed {
+    /// How many files pointed at the old place.
+    pub changed: usize,
+    /// The GDScript made from an Ember file, which moved with it: its old and new place.
+    pub generated: Option<(PathBuf, PathBuf)>,
+}
+
+/// After a file or folder of a game was moved on the disk: its engine notes, the GDScript made from it, and every path
+/// to it in the game's files.
+pub fn follow_move(project: &Path, from: &Path, to: &Path) -> Followed {
+    use crate::ember::project::res_path;
+    let mut done = Followed::default();
+    let mut follow = |from: &Path, to: &Path| {
+        move_notes(from, to);
+        done.changed += move_references(project, &res_path(project, from), &res_path(project, to), to.is_dir());
+    };
+    follow(from, to);
+    if !to.extension().is_some_and(|e| e == "kn") {
+        return done;
+    }
+    let (old_gd, new_gd) = (from.with_extension("gd"), to.with_extension("gd"));
+    let made_from = |file: &Path| format!("# kiln-generated-from: {}", file.file_name().unwrap_or_default().to_string_lossy());
+    let generated = std::fs::read_to_string(&old_gd).ok().filter(|t| t.contains("# kiln-generated-from:"));
+    if let Some(text) = generated
+        && !new_gd.exists()
+        && std::fs::rename(&old_gd, &new_gd).is_ok()
+    {
+        let _ = crate::util::files::save_file(&new_gd, text.replace(&made_from(from), &made_from(to)));
+        follow(&old_gd, &new_gd);
+        done.generated = Some((old_gd, new_gd));
+    }
+    done
 }
 
 /// Renames `method="old"` only in connections whose target node holds `script_res`.

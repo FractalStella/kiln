@@ -201,7 +201,7 @@ impl BuildTab {
             self.sel.clear_sub();
             self.sel.touch();
             scene.touch();
-            self.commit(scene, "lattice shape");
+            self.edited("lattice shape");
         }
     }
 }

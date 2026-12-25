@@ -2,12 +2,14 @@ mod bar;
 mod checks;
 mod cs;
 mod debug;
+mod disk;
 mod docks;
 mod files;
 mod godot;
 mod history;
 mod nav;
 mod panels;
+mod pick;
 mod prefs;
 mod preview;
 pub mod run;
@@ -19,7 +21,7 @@ pub mod tree;
 
 use crate::modules::{Tab, TabCtx};
 use crate::ui::code::widget::{self, CodeDoc, ViewPrefs};
-use crate::ui::dialog::{Answer, Dialog};
+use crate::ui::dialog::Answer;
 use crate::ui::theme;
 use crate::ui::{menu, tabs};
 use eframe::egui::{self, Key, Modifiers, RichText, vec2};
@@ -34,6 +36,22 @@ pub struct Row {
     pub col: usize,
     pub text: String,
     pub warn: bool,
+}
+
+/// The most lines Output holds.
+const MOST_OUTPUT: usize = 5000;
+
+/// A key with exactly these modifiers: egui's `consume_key` would give Shift+F12 to F12 as well.
+fn take_key(ctx: &egui::Context, mods: Modifiers, key: Key) -> bool {
+    ctx.input_mut(|i| {
+        let mut hit = false;
+        i.events.retain(|e| {
+            let m = matches!(e, egui::Event::Key { key: k, pressed: true, modifiers, .. } if *k == key && modifiers.matches_exact(mods));
+            hit |= m;
+            !m
+        });
+        hit
+    })
 }
 
 pub struct Code {
@@ -61,15 +79,35 @@ pub struct Code {
     pub nav: nav::NavUi,
     pub ide: crate::lang::ide::Ide,
     term: Option<crate::ui::code::terminal::Terminal>,
+    /// The console Run opens; the user's own terminal is left alone.
+    run_term: Option<crate::ui::code::terminal::Terminal>,
+    /// The Terminal panel shows Run's console.
+    show_run: bool,
+    /// The widget of a terminal that was clicked last: while it has the keyboard, Code takes no keys.
+    term_focus: Option<egui::Id>,
     term_dir: Option<PathBuf>,
-    term_run: bool,
     pub checks: checks::Checks,
     pub godot: godot::Godot,
     pub tools: tools::CodeTools,
     pub settings: prefs::Settings,
     /// What Editor settings puts back on Cancel, while it is open.
     settings_before: Option<prefs::Before>,
-    typed_at: Option<Instant>,
+    /// The unsaved text auto save is waiting on, and since when it has not changed.
+    typed_at: Option<(u64, Instant)>,
+    /// How each open file is written on disk.
+    forms: HashMap<PathBuf, disk::Form>,
+    /// Open files another program changed or deleted while they had edits here: not saved by themselves.
+    conflicts: std::collections::HashSet<PathBuf>,
+    /// The text of deleted files that had no edits, so a file that comes back is simply read.
+    gone_clean: std::collections::HashMap<PathBuf, String>,
+    /// Files auto save could not write: left until a save asked for works.
+    save_failed: std::collections::HashSet<PathBuf>,
+    /// The output line the last build or run starts at: Problems reads from there.
+    build_from: usize,
+    /// The problems found in the output so far: the line it was read from, how far, and what was found.
+    parsed: std::cell::RefCell<(usize, usize, Vec<Row>)>,
+    /// The file list being read again in the background.
+    tree_job: Option<std::sync::mpsc::Receiver<(PathBuf, Vec<tree::Entry>)>>,
     pub leave: Option<prefs::Leave>,
     pub palette: Option<prefs::Palette>,
     pending: Option<&'static str>,
@@ -138,7 +176,16 @@ impl Code {
             nav: nav::NavUi::default(),
             term: None,
             term_dir: None,
-            term_run: false,
+            run_term: None,
+            show_run: false,
+            term_focus: None,
+            forms: HashMap::new(),
+            conflicts: Default::default(),
+            gone_clean: Default::default(),
+            save_failed: Default::default(),
+            build_from: 0,
+            parsed: Default::default(),
+            tree_job: None,
             checks: checks::Checks::default(),
             godot: godot::Godot::default(),
             tools: tools::CodeTools::default(),
@@ -193,6 +240,13 @@ impl Code {
         self.cur = 0;
         self.ide.reset();
         self.term = None;
+        self.run_term = None;
+        // Tabs with unsaved text stay open, and so does what is known about their files.
+        let docs = &self.docs;
+        let open = |p: &PathBuf| docs.iter().any(|d| d.path == *p);
+        self.conflicts.retain(open);
+        self.save_failed.retain(open);
+        self.build_from = 0;
         self.root = Some(dir.clone());
         self.classes_changed();
         self.godot.paused = None;
@@ -214,8 +268,39 @@ impl Code {
 
     pub fn refresh_tree(&mut self) {
         self.godot.generated.get_mut().clear();
-        self.tree = self.root.as_deref().map(|r| tree::scan(r, 6)).unwrap_or_default();
+        self.tree = self.root.as_deref().map(|r| tree::scan(r, tree::DEPTH)).unwrap_or_default();
         self.tree_at = Some(Instant::now());
+        self.tree_job = None;
+    }
+
+    /// The same, read in the background: for a save, which must not wait on a big folder.
+    pub(super) fn refresh_tree_later(&mut self) {
+        let Some(root) = self.root.clone() else { return };
+        if cfg!(test) {
+            return self.refresh_tree();
+        }
+        self.tree_at = Some(Instant::now());
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.tree_job = Some(rx);
+        std::thread::spawn(move || {
+            let tree = tree::scan(&root, tree::DEPTH);
+            let _ = tx.send((root, tree));
+        });
+    }
+
+    fn take_tree(&mut self, ctx: &egui::Context) {
+        let Some(job) = &self.tree_job else { return };
+        match job.try_recv() {
+            Ok((root, tree)) => {
+                if self.root.as_ref() == Some(&root) {
+                    self.tree = tree;
+                    self.godot.generated.get_mut().clear();
+                }
+                self.tree_job = None;
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(100)),
+            Err(_) => self.tree_job = None,
+        }
     }
 
     pub fn all_files(&self) -> Vec<PathBuf> {
@@ -238,12 +323,9 @@ impl Code {
                 self.reveal_current();
                 return true;
             }
-            let Ok(bytes) = std::fs::read(path) else { return false };
-            if bytes.len() > 8_000_000 || bytes.iter().take(4096).any(|b| *b == 0) {
+            if !self.read_into_tab(path) {
                 return false;
             }
-            let text = String::from_utf8_lossy(&bytes).replace("\r\n", "\n");
-            self.docs.push(CodeDoc::new(path.to_path_buf(), text));
             self.cur = self.docs.len() - 1;
         }
         if let Some(at) = at {
@@ -277,42 +359,6 @@ impl Code {
         }
     }
 
-    pub fn save(&mut self, i: usize) -> anyhow::Result<()> {
-        let Some(path) = self.docs.get(i).map(|d| d.path.clone()) else { return Ok(()) };
-        if self.root.is_some() && crate::ember::project::is_generated(&path) {
-            return Ok(());
-        }
-        let d = &mut self.docs[i];
-        if self.settings.trim_on_save && d.lang().is_code() {
-            d.text = crate::ui::code::text::trim_lines(&d.text);
-        }
-        // Another program changed the file since it was read: its version is kept too, so nothing is lost.
-        let outside = std::fs::read_to_string(&path).ok().map(|t| t.replace("\r\n", "\n")).filter(|t| *t != d.saved && *t != d.text);
-        if let Some(outside) = &outside {
-            history::keep(&path, outside);
-        }
-        if d.saved != d.text {
-            history::keep(&path, &d.saved);
-        }
-        crate::util::files::save_file(&path, d.text.as_bytes())?;
-        let before = std::mem::replace(&mut d.saved, d.text.clone());
-        if outside.is_some() {
-            self.say("Another program had changed this file. Its version is under Git, Earlier versions of this file");
-        }
-        if let Ok(m) = std::fs::metadata(&path).and_then(|m| m.modified()) {
-            self.stamps.insert(path.clone(), m);
-        }
-        if let Some(s) = self.ide.server_mut(&path) {
-            s.saved(&path);
-        }
-        self.script_saved(i, before);
-        self.git_saved(&path);
-        if self.tree_at.is_none_or(|t| t.elapsed() > Duration::from_secs(1)) {
-            self.refresh_tree();
-        }
-        Ok(())
-    }
-
     pub fn apply_undo(&mut self, ctx: &egui::Context, redo: bool) {
         let Some(d) = self.docs.get_mut(self.cur) else { return };
         let id = d.id();
@@ -330,46 +376,20 @@ impl Code {
         }
     }
 
-    pub fn watch_disk(&mut self) {
-        if self.stamp_at.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) {
-            return;
-        }
-        self.stamp_at = Some(Instant::now());
-        for i in 0..self.docs.len() {
-            let path = self.docs[i].path.clone();
-            let Ok(now) = std::fs::metadata(&path).and_then(|m| m.modified()) else { continue };
-            match self.stamps.get(&path) {
-                None => {
-                    self.stamps.insert(path, now);
-                }
-                Some(old) if *old != now => {
-                    self.stamps.insert(path.clone(), now);
-                    self.classes_changed();
-                    let Ok(text) = std::fs::read_to_string(&path).map(|t| t.replace("\r\n", "\n")) else { continue };
-                    let d = &mut self.docs[i];
-                    if text == d.saved || text == d.text {
-                        d.saved = text;
-                        continue;
-                    }
-                    if d.dirty() {
-                        self.output.push(format!("{} changed outside Code; your edits here are kept", path.display()));
-                        d.saved = text;
-                    } else {
-                        d.cursor = d.cursor.min(text.chars().count());
-                        d.text = text.clone();
-                        d.saved = text;
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-
     pub fn save_all(&mut self) {
+        let mut left = false;
         for i in 0..self.docs.len() {
             if self.docs[i].dirty() {
-                self.save_or_tell(i);
+                // A file changed or deleted outside waits for the answer on its own bar.
+                if self.conflicts.contains(&self.docs[i].path) {
+                    left = true;
+                } else {
+                    self.save_or_tell(i);
+                }
             }
+        }
+        if left {
+            self.say("Not saved: a file that was changed or deleted outside Code. Open its tab to choose which version stays");
         }
     }
 
@@ -385,6 +405,7 @@ impl Code {
 
     /// A new run starts below the old output with a line between them; nothing is erased (only Clear does that).
     pub(super) fn section_break(&mut self) {
+        self.build_from = self.output.len();
         if !self.output.is_empty() {
             self.output.push(String::new());
             self.output.push("────────────────────────────────────────".into());
@@ -419,9 +440,8 @@ impl Code {
             let wake = ctx.clone();
             match crate::ui::code::terminal::Terminal::start_with(&plan.dir, run::terminal_command(&plan), move || wake.request_repaint()) {
                 Ok(t) => {
-                    self.term = Some(t);
-                    self.term_run = true;
-                    self.term_dir = None;
+                    self.run_term = Some(t);
+                    self.show_run = true;
                     self.show_panel(docks::TERMINAL);
                     return;
                 }
@@ -441,10 +461,8 @@ impl Code {
 
     pub fn stop(&mut self) {
         self.stop_game();
-        if self.term_run {
-            if let Some(t) = &mut self.term {
-                t.send(b"\x03");
-            }
+        if let Some(t) = &mut self.run_term {
+            t.send(b"\x03");
         }
         if let Some(r) = &mut self.runner {
             r.stop();
@@ -453,8 +471,7 @@ impl Code {
     }
 
     pub fn running(&self) -> bool {
-        self.runner.is_some()
-            || (self.term_run && self.term.as_ref().is_some_and(|t| t.alive() && !t.text().contains(" exited with code ")))
+        self.runner.is_some() || self.run_term.as_ref().is_some_and(|t| t.alive() && !t.text().contains(" exited with code "))
     }
 
     fn pump_runner(&mut self) {
@@ -476,6 +493,17 @@ impl Code {
         }
     }
 
+    /// A program that prints without end keeps only its last lines.
+    fn trim_output(&mut self) {
+        if self.output.len() > MOST_OUTPUT {
+            let gone = self.output.len() - MOST_OUTPUT * 3 / 4;
+            self.output.drain(..gone);
+            self.build_from = self.build_from.saturating_sub(gone);
+            let parsed = self.parsed.get_mut();
+            (parsed.0, parsed.1) = (self.build_from, parsed.1.saturating_sub(gone));
+        }
+    }
+
     pub fn problems(&self) -> Vec<Row> {
         let mut rows: Vec<Row> = Vec::new();
         for d in &self.docs {
@@ -484,17 +512,28 @@ impl Code {
             }
         }
         if let Some(root) = &self.root {
-            for line in &self.output {
-                let found = crate::csharp::parse_build_line(line)
+            // Only what is new since the last look is read; a new build or a cleared Output starts over.
+            let mut parsed = self.parsed.borrow_mut();
+            let (from, upto, found) = &mut *parsed;
+            if *from != self.build_from || *upto > self.output.len() {
+                (*from, *upto) = (self.build_from, self.build_from);
+                found.clear();
+            }
+            for line in self.output.iter().skip(*upto) {
+                let row = crate::csharp::parse_build_line(line)
                     .map(|p| {
                         let file = if p.file.is_absolute() { p.file } else { root.join(p.file) };
                         Row { file, line: p.line as usize, col: p.col as usize, text: format!("{}: {}", p.code, p.message), warn: p.warn }
                     })
                     .or_else(|| run::short_problem(line, root));
-                if let Some(row) = found {
-                    if !rows.contains(&row) {
-                        rows.push(row);
-                    }
+                if let Some(row) = row.filter(|row| !found.contains(row)) {
+                    found.push(row);
+                }
+            }
+            *upto = self.output.len();
+            for row in found.iter() {
+                if !rows.contains(row) {
+                    rows.push(row.clone());
                 }
             }
         }
@@ -503,14 +542,21 @@ impl Code {
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
-        if !self.paused_keys(ctx) {
-            self.debug_keys(ctx);
+        // A terminal with the keyboard gets every key: Ctrl+R and Ctrl+L belong to its shell.
+        if self.term_focus.is_some_and(|id| ctx.memory(|m| m.has_focus(id))) {
+            if take_key(ctx, Modifiers::COMMAND, Key::Backtick) {
+                self.show_panel(if docks::is_front(ctx, docks::TERMINAL) { docks::OUTPUT } else { docks::TERMINAL });
+            }
+            return;
         }
+        // A paused game takes its own keys first; Stop and the rest still work.
+        self.paused_keys(ctx);
+        self.debug_keys(ctx);
         self.script_keys(ctx);
         self.nav_keys(ctx);
         self.search_keys(ctx);
         self.jetbrains_keys(ctx);
-        let kc = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
+        let kc = |m: Modifiers, k: Key| take_key(ctx, m, k);
         if kc(Modifiers::COMMAND, Key::Backtick) {
             self.show_panel(if docks::is_front(ctx, docks::TERMINAL) { docks::OUTPUT } else { docks::TERMINAL });
         }
@@ -690,14 +736,20 @@ impl Code {
         if self.term.as_ref().is_some_and(|t| !t.alive()) {
             self.term = None;
         }
-        if self.term_run && self.term.as_ref().is_none_or(|t| !t.alive()) {
-            self.term_run = false;
+        if self.run_term.as_ref().is_some_and(|t| !t.alive()) {
+            self.run_term = None;
         }
         let asked: Option<PathBuf> = self.term_dir.take();
         if asked.is_some() {
             self.term = None;
+            self.show_run = false;
         }
-        if self.term.is_none() {
+        if self.run_term.is_some() {
+            let consoles = [(true, "Run", "The program Run started"), (false, "Your terminal", "Your own shell; Run leaves it alone")];
+            theme::segmented(ui, &mut self.show_run, &consoles);
+        }
+        let run = self.show_run && self.run_term.is_some();
+        if !run && self.term.is_none() {
             let dir = asked.or_else(|| self.root.clone()).unwrap_or_else(std::env::temp_dir);
             let wake = ui.ctx().clone();
             match crate::ui::code::terminal::Terminal::start(&dir, move || wake.request_repaint()) {
@@ -708,8 +760,14 @@ impl Code {
                 }
             }
         }
-        if let Some(t) = &mut self.term {
-            t.ui(ui, egui::Id::unique("code_terminal"));
+        let term = if run { &mut self.run_term } else { &mut self.term };
+        if let Some(t) = term {
+            let area = ui.available_rect_before_wrap();
+            t.ui(ui, egui::Id::unique(if run { "code_run_terminal" } else { "code_terminal" }));
+            let pressed = ui.input(|i| i.pointer.primary_clicked().then(|| i.pointer.interact_pos()).flatten());
+            if pressed.is_some_and(|p| area.contains(p)) {
+                self.term_focus = ui.memory(|m| m.focused());
+            }
         }
     }
 
@@ -723,38 +781,9 @@ impl Code {
             .collect();
         hits.sort_by(|a, b| b.0.cmp(&a.0));
         hits.truncate(40);
-        let form = Dialog::new("Go to file").main("Open").wide().height(crate::theme::size::CARD_H);
-        let answer = form.show(ctx, |ui, buttons| {
-            buttons.off_when(hits.is_empty(), "No file has that name");
-            let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut q).desired_width(f32::INFINITY).hint_text("File name"));
-            r.request_focus();
-            if r.changed() {
-                sel = 0;
-            }
-            let before = if r.changed() { usize::MAX } else { sel };
-            if ui.input(|i| i.key_pressed(Key::ArrowDown)) {
-                sel = (sel + 1).min(hits.len().saturating_sub(1));
-            }
-            if ui.input(|i| i.key_pressed(Key::ArrowUp)) {
-                sel = sel.saturating_sub(1);
-            }
-            if ui.input(|i| i.key_pressed(Key::Enter)) && !hits.is_empty() {
-                buttons.pick(Answer::Main);
-            }
-            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                for (i, (_, p)) in hits.iter().enumerate() {
-                    let row = crate::theme::kit::selectable_label(ui, i == sel, tree::relative(&root, p));
-                    if i == sel && sel != before {
-                        row.scroll_to_me(None);
-                    }
-                    if row.clicked() {
-                        sel = i;
-                        buttons.pick(Answer::Main);
-                    }
-                }
-            });
-        });
-        let sel = sel.min(hits.len().saturating_sub(1));
+        let rows: Vec<String> = hits.iter().map(|(_, p)| tree::relative(&root, p)).collect();
+        let words = pick::Words { title: "Go to file", verb: "Open", hint: "File name", none: "No file has that name" };
+        let answer = pick::window(ctx, words, &mut q, &mut sel, &rows);
         self.quick = answer.waiting().then_some((q, sel));
         if let (Answer::Main, Some((_, p))) = (answer, hits.get(sel)) {
             self.open_file(p, None);
@@ -781,8 +810,15 @@ impl Code {
                         self.views.split = None;
                     }
                 });
+                if let Some((path, kind)) = self.docs.get(j).and_then(|d| preview::kind_of(&d.path).map(|k| (d.path.clone(), k))) {
+                    return self.preview_ui(ui, &path, kind);
+                }
+                let locked = self.docs.get(j).is_some_and(|d| self.read_only(&d.path));
                 if let Some(doc) = self.docs.get_mut(j) {
                     let out = widget::code_view(ui, doc, &prefs, None, &[], &mut widget::Plain);
+                    if locked && doc.dirty() {
+                        doc.text = doc.saved.clone();
+                    }
                     if let Some(r) = &out.response {
                         if r.clicked() {
                             self.views.split = self.docs.get(self.cur).map(|d| d.path.clone());
@@ -810,6 +846,7 @@ impl Code {
             }
             tips
         };
+        self.conflict_bar(ui);
         self.sync_doc_breakpoints();
         self.refresh_git();
         let exec = self.docs.get(self.cur).and_then(|d| self.exec_line(&d.path));
@@ -817,7 +854,7 @@ impl Code {
         self.comp_keys(ui.ctx());
         let query = self.find.as_ref().map(|f| f.q.clone());
         self.prepare_doc(ui.ctx());
-        let read_only = self.current().is_some_and(|d| self.is_generated(&d.path));
+        let read_only = self.current().is_some_and(|d| self.read_only(&d.path));
         let mut beside = self.take_beside();
         let Some(doc) = self.docs.get_mut(self.cur) else { return };
         doc.found = query.map(|q| crate::ui::code::find::find_all(&doc.text, &q)).unwrap_or_default();
@@ -883,7 +920,8 @@ impl Tab for Code {
             self.open_folder(p.to_path_buf());
             return true;
         }
-        if self.root.as_ref().is_none_or(|r| !p.starts_with(r)) {
+        // A file from elsewhere opens beside what is open: switching would stop the program and close the terminal.
+        if self.root.is_none() {
             if let Some(parent) = p.parent() {
                 self.open_folder(parent.to_path_buf());
             }
@@ -923,8 +961,8 @@ impl Tab for Code {
         vec![
             ("code_open_folder".into(), "Open folder".into()),
             ("code_new_project".into(), "New project".into()),
-            ("code_go_to_file".into(), "Go to file (Ctrl+P)".into()),
-            ("code_save_all".into(), "Save all (Ctrl+Shift+S)".into()),
+            ("code_go_to_file".into(), "Go to file".into()),
+            ("code_save_all".into(), "Save all".into()),
             ("code_refresh".into(), "Refresh the file list".into()),
             ("code_blame".into(), "Show who last changed each line".into()),
             ("code_tests".into(), "Run tests".into()),
@@ -990,11 +1028,7 @@ impl Tab for Code {
         let ctx = ui.ctx().clone();
         self.pump_godot();
         if let Some(dir) = crate::ui::files::take("code_open_folder") {
-            if self.docs.iter().any(|d| d.dirty()) {
-                self.leave = Some(prefs::Leave::Folder(dir));
-            } else {
-                self.open_folder(dir);
-            }
+            self.leave = Some(prefs::Leave::Folder(dir, None));
         }
         if let Some(p) = self.pending.take() {
             match p {
@@ -1011,9 +1045,10 @@ impl Tab for Code {
         }
         self.watch_disk();
         self.pump_runner();
-        if let Ok(mut n) = self.ide.notes.clone().lock() {
-            self.output.extend(n.drain(..));
-        }
+        self.trim_output();
+        self.take_tree(&ctx);
+        self.pump_search(&ctx);
+        self.follow_breakpoints();
         self.pump_debug(&ctx);
         self.pump_tests(&ctx);
         self.pump_task(&ctx);

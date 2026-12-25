@@ -8,8 +8,8 @@ impl Paint {
     /// `here` is the colour seen under the pointer (`Doc::seen`), with its place.
     pub(super) fn status_bar(&mut self, ui: &mut egui::Ui, doc: Option<&Doc>, here: Option<((i32, i32), [u8; 4])>) {
         use crate::theme::fact;
-        // An old message never sits in the bar.
-        if !crate::theme::message_fresh(ui, "paint", &self.status) {
+        // An old message never sits in the bar, but the one asking for a pinned brush's keys stays until they come.
+        if self.brushes.pin_recording.is_none() && !crate::theme::message_fresh(ui, "paint", &self.status) {
             self.status.clear();
         }
         let note = self.status == self.status_note;

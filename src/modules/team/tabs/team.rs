@@ -6,7 +6,10 @@ mod person;
 mod table;
 
 use crate::{
-    modules::{Tab, TabCtx},
+    modules::{
+        Tab, TabCtx,
+        git::tabs::projects::{net, remote},
+    },
     team::{self, Member, Team},
     theme,
     ui::{dock::tree::Side, menu},
@@ -23,7 +26,7 @@ const FIND_MIN: f32 = 100.0;
 /// How long the cards and commits shown for people are good for.
 const WORK_AGE: f64 = 20.0;
 
-type Fetched = mpsc::Receiver<anyhow::Result<Vec<Member>>>;
+type Fetched = mpsc::Receiver<anyhow::Result<remote::People>>;
 
 /// The project's cards and commits, read in the background.
 #[derive(Default)]
@@ -58,10 +61,12 @@ impl Work {
     }
 }
 
-fn project_slug() -> Option<String> {
-    let folder = crate::workspace::current_folder()?;
-    let url = crate::platform::git::remote_url(&folder, "origin")?;
-    crate::modules::git::tabs::projects::net::github_slug(&url)
+/// Said on everything that would change a list that cannot be read.
+const BLOCKED: &str = "The team list could not be read. Repair or restore it first";
+
+/// Why the list in `file` cannot be read, so that an empty one is never saved over it. None when there is none yet.
+fn unreadable(file: &Path) -> Option<String> {
+    team::check(file).err().map(|e| format!("{e:#}"))
 }
 
 /// The people saved before there was a project: only a project can copy them in.
@@ -86,15 +91,18 @@ pub struct TeamTab {
     sel: usize,
     /// A person being added, not in the list until something is typed.
     draft: Option<Member>,
+    /// Which one is you: while a name is typed, two people can have the same one.
+    you: Option<usize>,
     /// You, while your own name field is empty: the next letters typed there are still your name.
     nameless_me: Option<usize>,
     focus_name: bool,
     error: String,
+    /// Why the list cannot be read, and so not be saved either.
+    blocked: Option<String>,
     from: Option<PathBuf>,
-    slug: (Option<PathBuf>, Option<String>),
     fetching: Option<Fetched>,
     /// Who can open the project on GitHub, once asked.
-    access: Option<Vec<Member>>,
+    access: Option<remote::People>,
     earlier: Vec<Member>,
     work: Work,
     /// What the search field holds.
@@ -114,11 +122,12 @@ impl TeamTab {
             team,
             sel: 0,
             draft: None,
+            you: None,
             nameless_me: None,
             focus_name: false,
             error: String::new(),
+            blocked: team::source().as_deref().and_then(unreadable),
             from: team::source(),
-            slug: (None, None),
             fetching: None,
             access: None,
             earlier: earlier_people(),
@@ -129,12 +138,20 @@ impl TeamTab {
     }
 
     fn reload(&mut self) {
+        if self.blocked.is_some() {
+            self.check_readable();
+            if self.blocked.is_none() {
+                // What was kept of it is the empty list from before.
+                team::forget();
+            }
+        }
         let fresh = team::load();
         if self.from != team::source() {
             self.from = team::source();
             (self.sel, self.draft, self.access) = (0, None, None);
             // An answer about the last project must not land in this one.
             (self.nameless_me, self.fetching) = (None, None);
+            self.check_readable();
             self.earlier = earlier_people();
             self.error.clear();
             self.team = fresh.clone();
@@ -144,10 +161,38 @@ impl TeamTab {
             self.seen = fresh;
         }
         self.sel = self.sel.min(self.team.members.len().saturating_sub(1));
+        self.you = self.me_at();
     }
 
-    fn save(&mut self) {
-        self.error = team::store(&self.team).err().map(|e| format!("{e:#}")).unwrap_or_default();
+    fn check_readable(&mut self) {
+        self.blocked = self.from.as_deref().and_then(unreadable);
+    }
+
+    /// Where you are in the list.
+    fn me_at(&self) -> Option<usize> {
+        let is_me = |m: &Member| !m.name.trim().is_empty() && m.name == self.team.me;
+        self.you.filter(|k| self.team.members.get(*k).is_some_and(is_me)).or_else(|| self.team.members.iter().position(is_me))
+    }
+
+    fn myself(&self) -> Option<&Member> {
+        self.me_at().map(|k| &self.team.members[k])
+    }
+
+    /// Saves the list, and also who you are on this computer when that is not `was` any more: commits carry it.
+    fn save(&mut self, was: Option<&Member>) {
+        self.check_readable();
+        if self.blocked.is_some() {
+            return;
+        }
+        // While your name field is empty you are still who you were.
+        let changed = self.nameless_me.is_none() && self.myself() != was;
+        let kept = if changed { team::set_identity(self.myself()) } else { Ok(()) };
+        self.error = kept.and_then(|_| team::store(&self.team)).err().map(|e| format!("{e:#}")).unwrap_or_default();
+    }
+
+    /// The project's name on GitHub, as it was last read with the commits.
+    fn slug(&self) -> Option<String> {
+        self.work.data.git.as_ref().and_then(|g| net::github_slug(&g.remote))
     }
 
     /// Whether the search shows this person.
@@ -185,9 +230,9 @@ impl TeamTab {
         self.focus_name = true;
     }
 
-    /// A named person joins the list at once, so what is typed next is saved as it is typed.
-    fn keep_named_draft(&mut self) {
-        if self.draft.as_ref().is_some_and(|m| !m.name.trim().is_empty()) {
+    /// A person joins the list once anything is typed for them, so it is saved as it is typed.
+    fn keep_typed_draft(&mut self) {
+        if self.draft.as_ref().is_some_and(typed) {
             self.settle_draft();
             self.sel = self.team.members.len() - 1;
         }
@@ -198,35 +243,34 @@ impl TeamTab {
             return;
         }
         crate::modules::notify(crate::modules::Level::Info, "Removed from the team. Ctrl+Z brings them back");
-        if self.team.members[self.sel].name == self.team.me {
+        if self.me_at() == Some(self.sel) {
             self.claim(String::new());
         }
         self.team.members.remove(self.sel);
-        self.nameless_me = None;
+        (self.you, self.nameless_me) = (None, None);
         self.sel = self.sel.saturating_sub(1);
     }
 
-    /// Keeps you marked as you while you change your own name. An empty name changes nothing yet: it is nobody's, and a
-    /// new person typed in must not become you.
-    fn follow_rename(&mut self, was: &str, name: String) {
-        let you = self.nameless_me == Some(self.sel) || !was.trim().is_empty() && self.team.me == was;
+    /// Keeps you marked as you while your own name changes (`you`: it is yours). An empty name changes nothing yet: it is
+    /// nobody's, and a new person typed in must not become you.
+    fn follow_rename(&mut self, you: bool, name: String) {
+        let you = you || self.nameless_me == Some(self.sel);
         self.nameless_me = (you && name.trim().is_empty()).then_some(self.sel);
         if you && !name.trim().is_empty() {
-            self.team.me = name;
+            (self.you, self.team.me) = (Some(self.sel), name);
         }
     }
 
-    /// Who you are on this computer; "" for nobody.
+    /// The person on screen is you on this computer; "" for nobody.
     fn claim(&mut self, name: String) {
-        self.nameless_me = None;
+        (self.you, self.nameless_me) = (Some(self.sel), None);
         self.team.me = name;
-        self.error = team::keep_me(&self.team).err().map(|e| format!("{e:#}")).unwrap_or_default();
     }
 
     /// Asks GitHub who can open the project, signing in first if needed.
     fn ask_github(&mut self, ctx: &egui::Context) {
-        let Some(slug) = self.slug.1.clone() else { return };
-        let token = crate::modules::git::tabs::projects::net::load().token;
+        let Some(slug) = self.slug() else { return };
+        let token = net::load().token;
         if token.is_empty() {
             crate::github_login::ask_then("Sign in to add your GitHub collaborators.", "team_people");
             return;
@@ -235,7 +279,7 @@ impl TeamTab {
         self.fetching = Some(rx);
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(crate::modules::git::tabs::projects::remote::project_people(&token, &slug));
+            let _ = tx.send(remote::project_people(&token, &slug));
             ctx.request_repaint();
         });
     }
@@ -273,7 +317,7 @@ impl TeamTab {
         };
         let panels = docks::panels(&title);
         let host = docks::host(&panels);
-        let mut add = false;
+        let (mut add, readable) = (false, self.blocked.is_none());
         let count = head_count(self.team.members.len());
         let free = self.cards_read().then(|| {
             let today = free::today();
@@ -290,7 +334,8 @@ impl TeamTab {
                 }
             },
             |ui| {
-                add = theme::primary_button(ui, "plus", "Add person", "Add a teammate").clicked();
+                let button = |ui: &mut egui::Ui| theme::primary_button(ui, "plus", "Add person", "Add a teammate");
+                add = theme::enabled_group(ui, readable, BLOCKED, button).inner.clicked();
                 menu::named(ui, "docks", "Show", |ui| {
                     host.show_rows(ui, docks::default_tree, docks::home, |_| "");
                     ui.separator();
@@ -313,7 +358,7 @@ impl TeamTab {
         let away = Side::ALL.map(|s| tree.edge(s).is_some_and(|n| n.names().iter().all(|p| !self.relevant(p))));
         let hidden = crate::ui::dock::adaptive::tab_hides(&ctx);
         host.show(ui, docks::default_tree, hidden, &mut docks::Panels { tab: self, away });
-        self.keep_named_draft();
+        self.keep_typed_draft();
 
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::DOCK)).show(ui, |ui| self.table(ui));
     }
@@ -327,12 +372,15 @@ impl Tab for TeamTab {
         vec![("team.json".to_string(), serde_json::to_vec(&self.team).unwrap_or_default())]
     }
     fn undo_restore(&mut self, e: &std::collections::HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
+        if self.blocked.is_some() {
+            return;
+        }
         let Some(team) = e.get("team.json").and_then(|b| serde_json::from_slice::<Team>(b).ok()) else { return };
+        let was = self.myself().cloned();
         self.team = team;
-        self.draft = None;
-        self.nameless_me = None;
+        (self.draft, self.you, self.nameless_me) = (None, None, None);
         self.sel = self.sel.min(self.team.members.len().saturating_sub(1));
-        self.save();
+        self.save(was.as_ref());
     }
     fn id(&self) -> &'static str {
         "team"
@@ -341,16 +389,13 @@ impl Tab for TeamTab {
         let ctx = ui.ctx().clone();
         self.reload();
         let project = crate::workspace::current_folder();
-        if self.slug.0 != project {
-            self.slug = (project.clone(), project_slug());
-        }
         self.work.refresh(&ctx, project.as_deref());
         self.poll_github(&ctx);
         if crate::github_login::ready("team_people") {
             self.ask_github(&ctx);
         }
-        let before = self.team.clone();
-        let (delete, rename) = theme::list_keys(&ctx);
+        let (before, was) = (self.team.clone(), self.myself().cloned());
+        let (delete, rename) = if self.blocked.is_none() { theme::list_keys(&ctx) } else { (false, false) };
         if delete {
             self.remove_shown();
         }
@@ -359,7 +404,7 @@ impl Tab for TeamTab {
         }
         self.page(ui);
         if self.team != before {
-            self.save();
+            self.save(was.as_ref());
         }
     }
     fn revision(&self) -> Option<u64> {

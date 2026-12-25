@@ -571,13 +571,8 @@ impl Engine {
             notify(Level::Error, "The file could not be moved. It may be open in another program, or you may not have permission");
             return;
         }
-        for suffix in [".import", ".uid"] {
-            let old: PathBuf = PathBuf::from(format!("{}{}", from.display(), suffix));
-            if old.exists() {
-                let _ = std::fs::rename(&old, PathBuf::from(format!("{}{}", to.display(), suffix)));
-            }
-        }
-        let moved: usize = super::refs::move_references(&project, from_res, &res_path(&project, &to));
+        super::refs::move_notes(&from, &to);
+        let moved: usize = super::refs::move_references(&project, from_res, &res_path(&project, &to), false);
         self.follow_moved_path(&project, &from, &to);
         self.xf.x.last_move = Some((
             res_path(&project, &to),
@@ -642,7 +637,7 @@ impl Engine {
         let mut moved: usize = 0;
         for old in &inside {
             let Ok(relative) = old.strip_prefix(from) else { continue };
-            moved += super::refs::move_references(project, &res_path(project, old), &res_path(project, &to.join(relative)));
+            moved += super::refs::move_references(project, &res_path(project, old), &res_path(project, &to.join(relative)), false);
         }
         self.follow_moved_path(project, from, &to);
         let shown: String = name.to_string_lossy().into_owned();

@@ -809,41 +809,7 @@ impl Compositor {
     }
 
     pub fn read_display(&self) -> Vec<u8> {
-        let (w, h) = self.size;
-        let d = &self.g.device;
-        let tex = self.display.as_ref().unwrap();
-        let bpr = (w * 4 + 255) / 256 * 256;
-        let buf = d.create_buffer(&wgpu::BufferDescriptor {
-            label: None,
-            size: (bpr * h) as u64,
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        let mut enc = d.create_command_encoder(&Default::default());
-        enc.copy_texture_to_buffer(
-            tex.as_image_copy(),
-            wgpu::TexelCopyBufferInfo {
-                buffer: &buf,
-                layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bpr), rows_per_image: Some(h) },
-            },
-            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-        );
-        self.g.queue.submit([enc.finish()]);
-        let slice = buf.slice(..);
-        let (tx, rx) = std::sync::mpsc::channel();
-        slice.map_async(wgpu::MapMode::Read, move |r| {
-            let _ = tx.send(r);
-        });
-        let _ = d.poll(wgpu::PollType::wait_indefinitely());
-        rx.recv().unwrap().unwrap();
-        let data = slice.get_mapped_range().unwrap();
-        let mut out = Vec::with_capacity((w * h * 4) as usize);
-        for y in 0..h as usize {
-            out.extend_from_slice(&data[y * bpr as usize..y * bpr as usize + (w * 4) as usize]);
-        }
-        drop(data);
-        buf.unmap();
-        out
+        self.g.read_texture(self.display.as_ref().unwrap(), self.size, 4)
     }
 }
 #[cfg(test)]
@@ -857,37 +823,48 @@ fn pick<'x>(m: Option<&'x GpuMask>, d: &'x wgpu::TextureView) -> &'x wgpu::Textu
 
 impl Gpu {
     pub fn read_tex(&self, t: &GpuTex, bpp: u32) -> Vec<u8> {
-        let bpr = (t.w * bpp + 255) / 256 * 256;
+        self.read_texture(&t.tex, (t.w, t.h), bpp)
+    }
+
+    /// The pixels of a texture, `bpp` bytes each, row after row without padding. Waits for the GPU.
+    pub fn read_texture(&self, tex: &wgpu::Texture, (w, h): (u32, u32), bpp: u32) -> Vec<u8> {
+        let stride = (w * bpp).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
         let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
-            size: (bpr * t.h) as u64,
+            size: u64::from(stride) * u64::from(h),
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
         let mut enc = self.device.create_command_encoder(&Default::default());
         enc.copy_texture_to_buffer(
-            t.tex.as_image_copy(),
+            tex.as_image_copy(),
             wgpu::TexelCopyBufferInfo {
                 buffer: &buf,
-                layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bpr), rows_per_image: Some(t.h) },
+                layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(stride), rows_per_image: Some(h) },
             },
-            wgpu::Extent3d { width: t.w, height: t.h, depth_or_array_layers: 1 },
+            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
         );
         self.queue.submit([enc.finish()]);
+        without_padding(&self.read_buffer(&buf), stride, w * bpp)
+    }
+
+    /// All bytes of a buffer made for reading (MAP_READ), once the work already submitted is done.
+    pub fn read_buffer(&self, buf: &wgpu::Buffer) -> Vec<u8> {
         let slice = buf.slice(..);
         let (tx, rx) = std::sync::mpsc::channel();
         slice.map_async(wgpu::MapMode::Read, move |r| {
             let _ = tx.send(r);
         });
         let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
-        rx.recv().unwrap().unwrap();
-        let data = slice.get_mapped_range().unwrap();
-        let mut out = Vec::with_capacity((t.w * t.h * bpp) as usize);
-        for y in 0..t.h as usize {
-            out.extend_from_slice(&data[y * bpr as usize..y * bpr as usize + (t.w * bpp) as usize]);
-        }
-        drop(data);
+        // A lost GPU stops here instead of handing back an empty picture that could be saved over a good one.
+        rx.recv().expect("the GPU answers").expect("the GPU's memory can be read");
+        let bytes = slice.get_mapped_range().expect("the buffer was just mapped").to_vec();
         buf.unmap();
-        out
+        bytes
     }
+}
+
+/// Rows of `width` bytes out of rows padded to `stride` bytes.
+pub fn without_padding(bytes: &[u8], stride: u32, width: u32) -> Vec<u8> {
+    bytes.chunks_exact(stride as usize).flat_map(|row| &row[..width as usize]).copied().collect()
 }

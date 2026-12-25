@@ -95,9 +95,9 @@ impl Engine {
                 ui.add_space(8.0);
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
-                        RichText::new(format!("FRAMES OF {}", name.to_uppercase()))
+                        RichText::new(format!("Frames of {name}"))
                             .font(FontId::new(crate::theme::text::BODY, theme::semibold()))
-                            .color(theme::ACCENT),
+                            .color(theme::TEXT),
                     );
                     ui.label(
                         RichText::new(crate::util::text::pl(format!("{total} frame(s)")))

@@ -5,7 +5,7 @@ use crate::platform::git;
 fn g(d: &Path, args: &[&str]) -> String {
     git::run(d, args).unwrap().trim().to_string()
 }
-/// `git clone` of a folder on disk (net::clone only takes server addresses).
+/// `git clone` of a folder on disk (net::clone_logged only takes server addresses).
 fn clone_folder(from: &Path, to: &Path, bare: bool) {
     let mut c = git::bare();
     c.args(["clone", "-q"]);
@@ -194,6 +194,64 @@ fn a_clash_never_loses_work_and_can_be_solved_or_cancelled() {
     }
 }
 #[test]
+fn work_set_aside_for_a_merge_that_ended_in_a_terminal_comes_back_at_the_next_pull() {
+    let origin = repo("terminal-origin");
+    std::fs::write(origin.join("notes.txt"), "notes\n").unwrap();
+    commit(&origin, "base\n", "first");
+    let mine = clone_of(&origin, "terminal-mine");
+    commit(&origin, "theirs\n", "team");
+    commit(&mine, "mine\n", "my work");
+    std::fs::write(mine.join("notes.txt"), "notes\nnot committed\n").unwrap();
+    assert!(net::pull(&mine).is_err());
+    std::fs::write(mine.join("a.txt"), "both\n").unwrap();
+    g(&mine, &["commit", "-q", "-a", "-m", "in a terminal"]);
+    assert_eq!(std::fs::read_to_string(mine.join("notes.txt")).unwrap(), "notes\n");
+    // Something newer waits as well, and comes along with the next pull.
+    std::fs::write(origin.join("more.txt"), "more").unwrap();
+    commit(&origin, "theirs\n", "more");
+    std::fs::write(mine.join("a.txt"), "newer\n").unwrap();
+    net::pull(&mine).unwrap();
+    assert!(mine.join("more.txt").exists());
+    assert_eq!(std::fs::read_to_string(mine.join("notes.txt")).unwrap(), "notes\nnot committed\n");
+    assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "newer\n");
+    for d in [origin, mine] {
+        let _ = std::fs::remove_dir_all(d);
+    }
+}
+#[test]
+fn a_failed_pull_with_older_work_set_aside_keeps_the_newer_edit() {
+    let origin = repo("failed-origin");
+    commit(&origin, "base\n", "first");
+    let mine = clone_of(&origin, "failed-mine");
+    std::fs::write(mine.join("a.txt"), "older\n").unwrap();
+    crate::modules::git::tabs::projects::shelf::fill(&mine).unwrap();
+    std::fs::write(mine.join("a.txt"), "newer\n").unwrap();
+    let _ = std::fs::remove_dir_all(&origin);
+    assert!(net::pull(&mine).is_err());
+    assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "newer\n");
+    assert_eq!(rescued(&mine, "older-a.txt"), ["older\n"]);
+    let _ = std::fs::remove_dir_all(mine);
+}
+#[test]
+fn a_pull_stops_before_it_replaces_an_ignored_file_and_gives_the_work_back() {
+    let origin = repo("ignored-origin");
+    std::fs::write(origin.join(".gitignore"), "*.log\n").unwrap();
+    commit(&origin, "base\n", "first");
+    let mine = clone_of(&origin, "ignored-mine");
+    std::fs::write(origin.join("save.log"), "theirs\n").unwrap();
+    g(&origin, &["add", "-f", "save.log"]);
+    commit(&origin, "theirs\n", "second");
+    std::fs::write(mine.join("save.log"), "mine\n").unwrap();
+    std::fs::write(mine.join("a.txt"), "edited\n").unwrap();
+    let read = |name: &str| std::fs::read_to_string(mine.join(name)).unwrap();
+    let why = format!("{:#}", net::pull(&mine).unwrap_err());
+    assert!(why.contains("The pull would replace files that git ignores here: save.log"), "{why}");
+    assert_eq!((read("save.log"), read("a.txt")), ("mine\n".to_string(), "edited\n".to_string()));
+    assert!(!crate::modules::git::tabs::projects::shelf::filled(&mine));
+    let _ = std::fs::remove_dir_all(origin);
+    let _ = std::fs::remove_dir_all(&mine);
+}
+#[test]
 fn a_push_after_a_teammate_says_so_instead_of_pretending() {
     let bare = std::env::temp_dir().join(format!("kiln-commit-bare-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&bare);
@@ -331,7 +389,7 @@ fn commit_stays_on_screen_in_a_small_window() {
 
 #[test]
 fn files_are_grouped_by_whether_they_go_in_the_commit() {
-    let file = |path: &str| FileState { path: path.into(), staged: None, unstaged: Some('M'), conflicted: false };
+    let file = |path: &str| FileState { path: path.into(), unstaged: Some('M'), ..Default::default() };
     let files = [file("a"), file("b"), file("c")];
     let skip = |paths: &[&str]| paths.iter().map(|p| p.to_string()).collect();
     let all = [Line::Head { ready: true, count: 3 }, Line::File(0), Line::File(1), Line::File(2)];
@@ -339,6 +397,50 @@ fn files_are_grouped_by_whether_they_go_in_the_commit() {
     let two = [Line::Head { ready: true, count: 2 }, Line::File(0), Line::File(2), Line::Head { ready: false, count: 1 }, Line::File(1)];
     assert_eq!(lines(&files, &skip(&["b"])), two);
     assert!(lines(&[], &skip(&[])).is_empty());
+}
+#[test]
+fn a_file_with_conflict_markers_is_never_committed_by_its_tick() {
+    let origin = repo("ticked-clash");
+    commit(&origin, "base\n", "base");
+    let mine = clone_of(&origin, "ticked-clash-mine");
+    commit(&origin, "theirs\n", "theirs");
+    commit(&mine, "mine\n", "mine");
+    let _ = net::pull(&mine);
+    let mut c = Commit::default();
+    c.open(&mine);
+    assert!(c.commit_now(&crate::team::Team::default()).is_err());
+    assert!(vcs::in_merge(&mine) && c.clashes());
+    assert_eq!(g(&mine, &["log", "-1", "--format=%s"]), "mine");
+    for d in [origin, mine] {
+        let _ = std::fs::remove_dir_all(d);
+    }
+}
+#[test]
+fn both_names_of_a_renamed_file_go_in_or_stay_out_together() {
+    let d = repo("renamed");
+    std::fs::write(d.join("other.txt"), "other").unwrap();
+    commit(&d, "some text\n", "base");
+    let names = || g(&d, &["ls-tree", "--name-only", "HEAD"]);
+    let team = crate::team::Team::default();
+    let mut c = Commit::default();
+    for ticked in [false, true] {
+        g(&d, &["mv", "a.txt", "b.txt"]);
+        std::fs::write(d.join("other.txt"), format!("changed {ticked}")).unwrap();
+        c.open(&d);
+        let renamed = c.files.iter().find(|f| f.path == "b.txt").unwrap();
+        assert_eq!((letter(renamed), c.files.len()), ('R', 2));
+        if !ticked {
+            c.skip.insert("b.txt".into());
+        }
+        c.summary = "work".into();
+        c.commit_now(&team).unwrap();
+        assert_eq!(names(), if ticked { "b.txt\nother.txt" } else { "a.txt\nother.txt" });
+        if !ticked {
+            std::fs::rename(d.join("b.txt"), d.join("a.txt")).unwrap();
+        }
+    }
+    assert!(vcs::file_states(&d).is_empty());
+    let _ = std::fs::remove_dir_all(d);
 }
 #[test]
 fn the_last_commit_can_be_changed_with_the_same_form() {

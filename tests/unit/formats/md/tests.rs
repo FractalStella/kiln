@@ -78,3 +78,13 @@ fn headings_are_listed_with_where_their_lines_end() {
     let seen: Vec<_> = found.iter().map(|h| (h.level, h.words.as_str(), h.end)).collect();
     assert_eq!(seen, [(1, "One", 5), (2, "Two Town", 43)]);
 }
+
+#[test]
+fn a_wiki_link_in_code_is_no_link() {
+    let text = "[[A]] `[[B]]` [[C]]\n```\n[[D]]\n```\nlone ` tick [[E]]\n[[F]]";
+    let found = wiki_links(text);
+    assert_eq!(
+        found.iter().map(|(at, name)| (&text[at.clone()], *name)).collect::<Vec<_>>(),
+        [("[[A]]", "A"), ("[[C]]", "C"), ("[[F]]", "F")]
+    );
+}

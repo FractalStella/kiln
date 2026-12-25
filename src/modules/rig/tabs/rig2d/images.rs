@@ -4,6 +4,32 @@ pub fn is_image(p: &std::path::Path) -> bool {
     crate::imgfmt::is_image(p)
 }
 
+/// Pictures read for new layers, with where they go and what could not be read.
+pub struct Pictures {
+    read: Vec<(String, image::RgbaImage)>,
+    bad: Vec<String>,
+    at: Option<V2>,
+}
+
+fn read_pictures(paths: &[PathBuf], max: u32, at: Option<V2>) -> Pictures {
+    let mut out = Pictures { read: vec![], bad: vec![], at };
+    for p in paths {
+        let nm = p.file_stem().map_or("image".to_string(), |s| s.to_string_lossy().into_owned());
+        match crate::imgfmt::open(p) {
+            Ok(i) => {
+                let i = i.to_rgba8();
+                if i.width() == 0 || i.height() == 0 || i.width() > max || i.height() > max {
+                    out.bad.push(format!("{nm} (too large)"));
+                } else {
+                    out.read.push((nm, i));
+                }
+            }
+            Err(e) => out.bad.push(format!("{nm} ({e})")),
+        }
+    }
+    out
+}
+
 pub fn bone_color(id: u32) -> Color32 {
     // The golden ratio spreads neighbouring bones over different groups.
     crate::theme::GROUPS[((id as f32 * 0.618_034 + 0.47).fract() * 8.0) as usize % 8]
@@ -22,6 +48,19 @@ impl Rig2d {
         }
     }
     pub(super) fn poll_images(&mut self) {
+        if let Some(rx) = &self.multi.img_load {
+            match rx.0.try_recv() {
+                Ok(p) => {
+                    self.multi.img_load = None;
+                    self.place_pictures(p);
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.multi.img_load = None;
+                    self.status = "Could not read the pictures. Try adding them again.".into();
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+            }
+        }
         let Some(rx) = &self.multi.img_rx else { return };
         match rx.try_recv() {
             Ok(r) => {
@@ -35,24 +74,28 @@ impl Rig2d {
         }
     }
     pub(super) fn add_image_layers(&mut self, paths: &[PathBuf], at: Option<V2>) {
-        let Some(doc) = self.doc.as_ref() else { return };
-        let max = self.gpu.device.limits().max_texture_dimension_2d;
-        let mut imgs = vec![];
-        let mut bad = vec![];
-        for p in paths {
-            let nm = p.file_stem().map_or("image".to_string(), |s| s.to_string_lossy().into_owned());
-            match crate::imgfmt::open(p) {
-                Ok(i) => {
-                    let i = i.to_rgba8();
-                    if i.width() == 0 || i.height() == 0 || i.width() > max || i.height() > max {
-                        bad.push(format!("{nm} (too large)"));
-                    } else {
-                        imgs.push((nm, i));
-                    }
-                }
-                Err(e) => bad.push(format!("{nm} ({e})")),
-            }
+        if self.doc.is_none() {
+            return;
         }
+        let max = self.gpu.device.limits().max_texture_dimension_2d;
+        // Big pictures take a while to decode, so the window keeps drawing meanwhile.
+        match &self.ectx {
+            Some(ctx) if !cfg!(test) => {
+                if self.multi.img_load.is_some() {
+                    self.status = "Still reading the pictures from before".into();
+                    return;
+                }
+                let paths = paths.to_vec();
+                self.status = "Reading the pictures…".into();
+                let work = crate::modules::working("Reading pictures");
+                self.multi.img_load = Some((crate::modules::dialog_thread(ctx, move || read_pictures(&paths, max, at)), work));
+            }
+            _ => self.place_pictures(read_pictures(paths, max, at)),
+        }
+    }
+    fn place_pictures(&mut self, pictures: Pictures) {
+        let Some(doc) = self.doc.as_ref() else { return };
+        let Pictures { read: imgs, bad, at } = pictures;
         if imgs.is_empty() {
             if !bad.is_empty() {
                 self.status = format!("Could not import: {}", bad.join(", "));

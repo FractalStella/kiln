@@ -3,10 +3,29 @@ use super::*;
 #[test]
 fn paths_are_rewritten_on_whole_names_only() {
     let text: &str = "path=\"res://art/hero.png\"\nother=\"res://art/hero.png.import\"\nlike=\"res://art/hero.png2\"";
-    let out: String = replace_path_in_text(text, "res://art/hero.png", "res://chars/hero.png");
+    let out: String = replace_path_in_text(text, "res://art/hero.png", "res://chars/hero.png", false);
     assert!(out.contains("path=\"res://chars/hero.png\""));
     assert!(out.contains("res://art/hero.png2"));
     assert!(out.contains("res://chars/hero.png.import"));
+}
+
+#[test]
+fn a_folder_that_moves_leaves_its_namesakes_alone() {
+    let dir: PathBuf = std::env::temp_dir().join(format!("kiln-refs-folder-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("player")).unwrap();
+    std::fs::write(
+        dir.join("a.tscn"),
+        "\"res://player/arm.png\"\n\"res://player.gd\"\n\"res://player.tscn\"\n\"res://player 2/arm.png\"\n\"res://player\"\n",
+    )
+    .unwrap();
+    std::fs::rename(dir.join("player"), dir.join("hero")).unwrap();
+    assert_eq!(follow_move(&dir, &dir.join("player"), &dir.join("hero")).changed, 1);
+    assert_eq!(
+        std::fs::read_to_string(dir.join("a.tscn")).unwrap(),
+        "\"res://hero/arm.png\"\n\"res://player.gd\"\n\"res://player.tscn\"\n\"res://player 2/arm.png\"\n\"res://hero\"\n"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -16,7 +35,7 @@ fn project_files_follow_a_rename_on_disk() {
     std::fs::create_dir_all(dir.join("scenes")).unwrap();
     std::fs::write(dir.join("scenes/a.tscn"), "[ext_resource path=\"res://old.gd\"]\n[connection signal=\"x\" method=\"on_hit\"]\n")
         .unwrap();
-    assert_eq!(move_references(&dir, "res://old.gd", "res://new.gd"), 1);
+    assert_eq!(move_references(&dir, "res://old.gd", "res://new.gd", false), 1);
     assert_eq!(rename_method_in_scenes(&dir, "on_hit", "on_damage"), 1);
     let text: String = std::fs::read_to_string(dir.join("scenes/a.tscn")).unwrap();
     assert!(text.contains("res://new.gd") && text.contains("method=\"on_damage\""));
@@ -66,5 +85,22 @@ fn renaming_a_method_in_one_script_updates_only_its_own_connections() {
     let after = std::fs::read_to_string(dir.join("level.tscn")).unwrap();
     assert!(after.contains("to=\"Door\" method=\"_on_door_entered\""), "{after}");
     assert!(after.contains("to=\"Chest\" method=\"_on_body_entered\""), "{after}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_moved_ember_script_takes_its_gdscript_ids_and_references_along() {
+    let dir = std::env::temp_dir().join(format!("kiln-follow-move-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("hero.kn"), "").unwrap();
+    std::fs::write(dir.join("door.gd"), "extends Node\n# kiln-generated-from: door.kn\n").unwrap();
+    std::fs::write(dir.join("door.gd.uid"), "uid://a").unwrap();
+    std::fs::write(dir.join("level.tscn"), "path=\"res://door.gd\"\n").unwrap();
+    let done = follow_move(&dir, &dir.join("door.kn"), &dir.join("hero.kn"));
+    assert_eq!(done, Followed { changed: 1, generated: Some((dir.join("door.gd"), dir.join("hero.gd"))) });
+    assert!(std::fs::read_to_string(dir.join("hero.gd")).unwrap().ends_with("from: hero.kn\n"));
+    assert!(dir.join("hero.gd.uid").is_file());
+    assert_eq!(std::fs::read_to_string(dir.join("level.tscn")).unwrap(), "path=\"res://hero.gd\"\n");
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -101,20 +101,18 @@ impl Paint {
         match act {
             Some(Act::Pick(b)) => self.pick_brush(b),
             Some(Act::Star(uuid)) => {
-                self.brushes.brush_shelf.toggle_favourite(&uuid);
-                self.keep_shelf();
+                self.change_shelf(|s| s.toggle_favourite(&uuid));
             }
             Some(Act::Move(from, to)) => {
-                self.brushes.brush_shelf.move_to(&every, &ids, from, to);
-                self.keep_shelf();
+                self.change_shelf(|s| s.move_to(&every, &ids, from, to));
             }
             None => {}
         }
         self.brushes.brush_lib = Some(view);
     }
 
-    pub(super) fn keep_shelf(&mut self) {
-        if let Err(e) = self.brushes.brush_shelf.save() {
+    pub(super) fn change_shelf(&mut self, change: impl FnOnce(&mut library::Shelf)) {
+        if let Err(e) = self.brushes.brush_shelf.change(change) {
             notify(Level::Error, format!("Could not save the brush order: {e:#}"));
         }
     }
@@ -176,7 +174,7 @@ impl Paint {
             let (title, body) = match (searching, view.category) {
                 (true, _) => ("No brush matches", "Try another word, or clear the search."),
                 (false, Category::Favourites) => ("No favourites yet", "Click the star on a brush to keep it here."),
-                (false, _) => ("No brushes here yet", "Save the current brush with the plus above."),
+                (false, _) => ("No brushes here yet", "Save the current brush with Save above."),
             };
             crate::theme::empty_state(ui, rect, title, body, &[]);
             return None;

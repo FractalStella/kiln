@@ -100,6 +100,7 @@ impl Rig2d {
         }
         set.sort();
         set.dedup();
+        let before = self.undo.last().cloned();
         self.group_selection();
         let Sel::Node(gid) = self.sel else { return };
         let Some(doc) = self.doc.as_mut() else { return };
@@ -126,6 +127,7 @@ impl Rig2d {
         self.dirty = true;
         self.refresh_pose();
         self.commit();
+        self.one_step(before);
     }
     pub(super) fn refresh_deform_groups(&mut self, added: Option<u32>) -> usize {
         let sharp = self.sharp;
@@ -223,6 +225,7 @@ impl Rig2d {
             GpuTex::rgba8(&g, w, h, &px),
             Some(&px),
         );
+        let before = self.undo.last().cloned();
         let doc = self.doc.as_mut().unwrap();
         let id = doc.nodes.len();
         doc.nodes.push(node);
@@ -236,6 +239,7 @@ impl Rig2d {
         self.dirty = true;
         self.refresh_pose();
         self.commit();
+        self.one_step(before);
     }
     pub(super) fn shade_ui(&mut self, ui: &mut egui::Ui, id: Id) {
         let Some(mut s) = self.doc.as_ref().and_then(|d| d.layer(id)).map(|l| l.mesh.shade) else { return };
@@ -261,9 +265,10 @@ impl Rig2d {
             }
             bump_rev();
             self.dirty = true;
-            if done {
-                self.commit();
-            }
+        }
+        // Outside the check above: the value stays the same in the frame a slider is let go.
+        if done {
+            self.commit();
         }
     }
     pub(super) fn multi_actions_menu(&mut self, ui: &mut egui::Ui, nodes: &[Id]) -> bool {

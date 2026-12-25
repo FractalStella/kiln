@@ -86,6 +86,14 @@ impl Engine {
                 }
                 ToForge::Step(step) => self.run(Act::Debug(debug_command(step))),
                 ToForge::Renamed(renamed) => self.name_changed(&renamed),
+                ToForge::Moved { from, to: Some(to) } => {
+                    self.after_rename(&root, &from, &to);
+                    self.record_rename(&from, &to);
+                }
+                ToForge::Moved { from, to: None } => {
+                    self.forget_deleted(&from);
+                    self.scan_files();
+                }
                 ToForge::Play if self.host.as_ref().is_some_and(|h| h.is_ready()) => self.play(None),
                 ToForge::Play => self.pending_play = Some(None),
                 ToForge::Stop => self.stop_playing(),
@@ -333,7 +341,7 @@ impl Engine {
             // Code saves it and tells Forge.
             return scripting::write(file, text, false);
         }
-        let before = std::fs::read_to_string(file).unwrap_or_default();
+        let before = crate::util::files::read_or_empty(file)?;
         self.write_script(file, &text)?;
         self.record_text(file, &before, &text);
         Ok(())

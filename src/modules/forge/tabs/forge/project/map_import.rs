@@ -165,7 +165,7 @@ pub(super) fn import_tiled(project: &Path, map_file: &Path, out_file: &Path) -> 
     if let Some(parent) = out_file.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    std::fs::write(out_file, doc)?;
+    crate::util::files::save_file(out_file, doc)?;
     Ok(placed)
 }
 

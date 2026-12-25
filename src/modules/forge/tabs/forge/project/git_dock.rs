@@ -8,6 +8,9 @@ pub struct GitView {
     /// The checked-out branch, also before the first commit (the branch list is empty then). None: detached.
     pub current: Option<String>,
     pub branches_at: Option<Instant>,
+    /// The project the panel is about, and the game it was found for. None when it is not tracked.
+    pub root: Option<PathBuf>,
+    pub root_of: PathBuf,
     pub page: crate::modules::git::tabs::projects::commit::Commit,
     pub blame: Option<(String, String)>,
     pub blame_on: bool,
@@ -34,6 +37,13 @@ fn blame_text(project: &Path, file: &str) -> anyhow::Result<String> {
     Ok(out)
 }
 
+/// The project that holds the game, where git tracks it: the one open in Kiln, or the game's own folder.
+fn tracked_project(game: &Path) -> Option<PathBuf> {
+    let open = crate::workspace::current_folder().filter(|folder| game.starts_with(folder));
+    let project = open.unwrap_or_else(|| game.to_path_buf());
+    crate::platform::git::tracked(&project).then_some(project)
+}
+
 impl Engine {
     pub(super) fn git_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let Some(project) = self.project() else { return };
@@ -41,8 +51,17 @@ impl Engine {
         if !crate::theme::git_missing(ui) {
             return;
         }
-        let repo_root = crate::platform::git::toplevel(&project);
-        let Some(root) = repo_root else {
+        let old = self.xf.x.gitv.branches_at.is_none_or(|at| at.elapsed() > Duration::from_secs(3));
+        if old || self.xf.x.gitv.root_of != project {
+            self.xf.x.gitv.root = tracked_project(&project);
+            self.xf.x.gitv.root_of = project;
+            self.xf.x.gitv.branches_at = Some(Instant::now());
+            if let Some(root) = self.xf.x.gitv.root.clone() {
+                self.xf.x.gitv.branches = crate::modules::git::tabs::projects::vcs::branches(&root);
+                self.xf.x.gitv.current = crate::platform::git::branch(&root);
+            }
+        }
+        let Some(root) = self.xf.x.gitv.root.clone() else {
             crate::theme::empty_note(
                 ui,
                 "empty",
@@ -51,11 +70,6 @@ impl Engine {
             );
             return;
         };
-        if self.xf.x.gitv.branches_at.is_none_or(|at| at.elapsed() > Duration::from_secs(3)) {
-            self.xf.x.gitv.branches = crate::modules::git::tabs::projects::vcs::branches(&root);
-            self.xf.x.gitv.current = crate::platform::git::branch(&root);
-            self.xf.x.gitv.branches_at = Some(Instant::now());
-        }
         let branches = self.xf.x.gitv.branches.clone();
         ui.horizontal(|ui| {
             // "HEAD" for a detached one, as Home says it.

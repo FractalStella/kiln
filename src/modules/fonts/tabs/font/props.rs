@@ -19,7 +19,7 @@ impl FontTab {
             return;
         }
         let c = self.sel;
-        let has = self.masks.contains_key(&c);
+        let has = self.doc.is_drawn(c);
         self.header(ui, c);
         ui.label(egui::RichText::new(if has { "Drawn" } else { "Not drawn yet" }).small().color(if has {
             theme::SUCCESS
@@ -44,7 +44,7 @@ impl FontTab {
             }
         });
         if let Some(t) = self.thumbs.get(&c) {
-            let adv = self.spacing(c, t.ink).1;
+            let adv = self.doc.spacing(c, t.ink).1;
             theme::section(ui, "Spacing");
             theme::kit::prop_row(ui, "Width", "The room it takes in text, spacing included", |ui| {
                 theme::kit::shown_value(ui, &format!("{} units", adv.round()), false)
@@ -71,11 +71,11 @@ impl FontTab {
     /// The characters that stand closer to `c`, or further from it, when they come right after it.
     fn kern_rows(&mut self, ui: &mut egui::Ui, c: char) {
         theme::section(ui, "Kerning pairs");
-        let own = self.label(c);
+        let own = self.doc.label(c);
         let pairs: Vec<(char, i16)> = self.doc.kern.get(&c).into_iter().flatten().map(|(next, by)| (*next, *by)).collect();
         let mut gone = None;
         for (next, by) in pairs {
-            let name = format!("{own} and {}", self.label(next));
+            let name = format!("{own} and {}", self.doc.label(next));
             let mut now = by;
             theme::kit::prop_row(ui, &name, "Room between the two when they stand side by side. Negative is closer", |ui| {
                 ui.add(theme::drag_value(&mut now).range(KERN).speed(1.0).suffix(" units"));
@@ -108,7 +108,7 @@ impl FontTab {
     /// The note on the character: to redraw, checked, or none.
     fn mark_row(&mut self, ui: &mut egui::Ui, c: char) {
         theme::section(ui, "Mark");
-        let before = self.mark(c);
+        let before = self.doc.mark(c);
         let mut now = before;
         let name = |mark: Option<marks::Mark>| mark.map_or("None", marks::Mark::name);
         theme::kit::prop_row(ui, "Mark", "A note for yourself, counted in the Sets panel. It is not part of the exported font", |ui| {
@@ -134,7 +134,7 @@ impl FontTab {
         let mut to = None;
         ui.horizontal(|ui| {
             // A preview of the font being made, not interface text: its size is written.
-            ui.label(egui::RichText::new(self.label(c)).size(34.0).color(theme::TEXT));
+            ui.label(egui::RichText::new(self.doc.label(c)).size(34.0).color(theme::TEXT));
             ui.vertical(|ui| {
                 ui.set_max_width((ui.available_width() - NEIGHBOURS_W).max(0.0));
                 ui.add_space(size::GAP_S);
@@ -199,26 +199,27 @@ impl FontTab {
             .on_hover_text("The ticked sets, extra characters and ligature letters");
         theme::kit::radio_value(ui, &mut self.doc.fallback_all, true, "Everything the fallback has")
             .on_hover_text("Every character the fallback font knows: a few thousand, so the file gets bigger");
+        let builtin: Vec<&str> = fallback::builtin().iter().map(|f| f.name).collect();
+        let builtin = builtin.join(", ");
         let own = !self.doc.fallback_font.is_empty();
-        let shown = if own {
-            std::path::Path::new(&self.doc.fallback_font)
-                .file_name()
-                .map_or_else(|| self.doc.fallback_font.clone(), |n| n.to_string_lossy().into_owned())
-        } else {
-            "Built-in (Inter, Noto Emoji)".to_string()
-        };
+        let shown = if own { fallback::file_name(&self.doc.fallback_font) } else { "Built-in fonts".to_string() };
+        let full = if own { &self.doc.fallback_font } else { &builtin };
+        ui.label(egui::RichText::new(shown).color(theme::TEXT_SECONDARY)).on_hover_text(full);
+        if own && self.own_font().is_none() {
+            let why = "This font file is missing or cannot be read. The built-in fonts are used until you choose it again.";
+            ui.label(egui::RichText::new(why).small().color(theme::WARNING));
+        }
         ui.horizontal_wrapped(|ui| {
-            let full = if own { self.doc.fallback_font.as_str() } else { "Inter for letters and symbols, Noto Emoji for emoji" };
-            ui.label(egui::RichText::new(shown).color(theme::TEXT_SECONDARY)).on_hover_text(full);
-            let tip = "Use a .ttf or .otf of your own first; anything it lacks still comes from the built-in one. Colour emoji fonts made of pictures cannot be used";
-            if theme::small(ui, "Choose…").on_hover_text(tip).clicked() {
+            let tip = "Use a .ttf or .otf of your own first; anything it lacks still comes from the built-in ones. Colour emoji fonts made of pictures cannot be used";
+            if theme::small(ui, "Choose a font…").on_hover_text(tip).clicked() {
                 self.todo.push("fallback");
             }
-            if own && theme::small(ui, "Built-in").clicked() {
+            if own && theme::small(ui, "Use the built-in fonts").on_hover_text(builtin.as_str()).clicked() {
                 self.doc.fallback_font.clear();
             }
         });
-        let licence = "Borrowed letters keep their font's licence. Inter and Noto Emoji use the SIL Open Font License, which then also covers your font.";
-        ui.label(egui::RichText::new(licence).small().color(theme::TEXT_MUTED));
+        let licence = "Borrowed characters keep their font's licence";
+        ui.label(egui::RichText::new(licence).small().color(theme::TEXT_MUTED))
+            .on_hover_text("Kiln writes the licences into the font file. The SIL Open Font License of Inter, JetBrains Mono and Noto Emoji then also covers your font; emoji-icon-font is under the MIT License, Hack under the MIT and Bitstream Vera licences");
     }
 }

@@ -139,7 +139,7 @@ impl Engine {
                 if let Some(latest) = recent_scenes.first() {
                     let relative: String = res_path(&project, latest);
                     let edited: u64 = std::fs::metadata(latest).and_then(|meta| meta.modified()).map(forge::secs).unwrap_or(0);
-                    ui.label(RichText::new("Continue").size(crate::theme::text::SMALL).color(theme::ACCENT));
+                    ui.label(RichText::new("Continue").size(crate::theme::text::SMALL).color(theme::TEXT));
                     ui.label(
                         RichText::new(relative.trim_start_matches("res://")).size(crate::theme::text::HEADING).strong().color(theme::TEXT),
                     );

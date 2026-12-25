@@ -182,7 +182,7 @@ fn install(plan: &Plan, project: &Path) -> anyhow::Result<usize> {
         let mut entry = archive.by_index(*index)?;
         let mut data: Vec<u8> = vec![];
         entry.read_to_end(&mut data)?;
-        std::fs::write(&target, data)?;
+        crate::util::files::save_file(&target, data)?;
         written += 1;
     }
     Ok(written)
@@ -268,7 +268,7 @@ impl Engine {
                     }
                 });
                 if !self.xf.x.assets.message.is_empty() {
-                    ui.label(RichText::new(&self.xf.x.assets.message).color(theme::ACCENT));
+                    ui.label(RichText::new(&self.xf.x.assets.message).color(theme::TEXT));
                 }
                 ui.separator();
                 if let Some(plan) = self.xf.x.assets.plan.as_mut() {

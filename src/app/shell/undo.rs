@@ -103,7 +103,9 @@ impl Shell {
 impl Shell {
     pub(super) fn autosave_tick(&mut self) {
         self.poll_autosave(false);
-        if self.session.is_some() && (self.baseline.is_some() || !self.popped.is_empty()) && self.autosave_at.elapsed() >= AUTOSAVE_EVERY {
+        // On Home no module is shown, so there is no baseline, but the open ones may hold unsaved work.
+        let settled = self.module.is_none() || self.baseline.is_some() || !self.popped.is_empty();
+        if self.session.is_some() && settled && self.autosave_at.elapsed() >= AUTOSAVE_EVERY {
             self.autosave();
             self.autosave_at = Instant::now();
         }
@@ -155,21 +157,7 @@ impl Shell {
         let mut close = false;
         let mut new_file = false;
         self.with_module(m, |s| {
-            if !s.touched
-                && s.baseline.is_some()
-                && ctx.input(|i| {
-                    !i.raw.dropped_files.is_empty()
-                        || i.events.iter().any(|e| {
-                            matches!(
-                                e,
-                                egui::Event::Key { pressed: true, .. }
-                                    | egui::Event::Text(_)
-                                    | egui::Event::Paste(_)
-                                    | egui::Event::PointerButton { pressed: true, .. }
-                            )
-                        })
-                })
-            {
+            if !s.touched && s.baseline.is_some() && super::acted(&ctx) {
                 s.touched = true;
             }
             if !busy {

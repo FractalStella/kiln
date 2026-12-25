@@ -30,12 +30,20 @@ impl Commit {
         let (title, warning, button) = match &danger {
             Danger::Discard(file) => ("Discard changes?".to_string(), format!("{file} goes back to how it was in the last commit. New files are deleted. Kiln keeps a copy in .git/kiln-rescue."), "Discard"),
             Danger::ResetAll => ("Discard all changes?".to_string(), "Every changed file goes back to the last commit, and new files are deleted. Kiln keeps a copy of them in .git/kiln-rescue.".to_string(), "Discard everything"),
-            Danger::Side(file, side) => (
-                format!("Keep {} version?", if *side == "ours" { "your" } else { "their" }),
-                format!("Where you both changed the same spot, {file} takes {} version. Everything else from both of you is kept, and both versions are saved in .git/kiln-rescue.", if *side == "ours" { "your" } else { "their" }),
-                "Keep this version",
-            ),
-            Danger::AbortMerge => ("Cancel the merge?".to_string(), "The pull is undone. Anything you fixed during the merge is copied to .git/kiln-rescue.".to_string(), "Cancel the merge"),
+            Danger::Side(file, side) => {
+                let whose = match (self.look.merging, *side == "ours") {
+                    (true, true) => "your",
+                    (true, false) => "their",
+                    (false, true) => "the newer",
+                    (false, false) => "the stored",
+                };
+                (
+                    format!("Keep {whose} version?"),
+                    format!("Where both changed the same spot, {file} takes {whose} version. Everything else from both is kept, and both versions are saved in .git/kiln-rescue."),
+                    "Keep this version",
+                )
+            }
+            Danger::AbortMerge => ("Cancel the merge?".to_string(), "Your files go back to how they were before it, with the work you had not committed. Anything you fixed during the merge is copied to .git/kiln-rescue.".to_string(), "Cancel the merge"),
             Danger::ResetTo { hash, subject } => (format!("Reset to {hash}?"), format!("The branch moves back to “{subject}” and the files match it (git reset --hard). Later commits leave this branch and uncommitted changes are lost."), "Reset hard"),
             Danger::Revert { hash, subject } => (format!("Revert {hash}?"), format!("A new commit is made that undoes “{subject}”. History is kept."), "Revert"),
         };
@@ -45,7 +53,7 @@ impl Commit {
         } else {
             dialog::confirm(ctx, &title, warning, button)
         };
-        if answer == Answer::Main {
+        if answer == Answer::Main && self.free() {
             let project = self.project.clone();
             let result = match &danger {
                 Danger::Discard(file) => vcs::discard(&project, file).map(|_| "Discarded".to_string()),
@@ -78,6 +86,9 @@ impl Commit {
             ui.add(theme::kit::TextEdit::singleline(note).hint_text("Note (optional)").desired_width(f32::INFINITY));
         });
         if answer.waiting() {
+            return false;
+        }
+        if answer == Answer::Main && !self.free() {
             return false;
         }
         let note = self.store.take().unwrap_or_default();

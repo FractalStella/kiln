@@ -39,6 +39,8 @@ pub fn list() -> Vec<Asset> {
     let Ok(rd) = std::fs::read_dir(r) else { return vec![] };
     let mut v: Vec<Asset> = rd
         .flatten()
+        // A bake that is not finished (`bake`).
+        .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
         .filter_map(|e| std::fs::read(e.path().join("asset.json")).ok())
         .filter_map(|b| serde_json::from_slice(&b).ok())
         .collect();
@@ -70,6 +72,25 @@ pub fn thumb(a: &Asset) -> Option<(u32, u32, Vec<u8>)> {
     frame(a, a.clips.first()?, 0)
 }
 
+/// Puts the finished folder in the place of `to`; the old one comes back when that fails.
+fn replace_folder(fresh: tempfile::TempDir, to: &std::path::Path) -> Result<()> {
+    let old = fresh.path().with_extension("old");
+    let had = to.exists();
+    if had {
+        std::fs::rename(to, &old)?;
+    }
+    let from = fresh.keep();
+    if let Err(e) = std::fs::rename(&from, to) {
+        let _ = std::fs::remove_dir_all(&from);
+        if had {
+            std::fs::rename(&old, to)?;
+        }
+        return Err(e.into());
+    }
+    let _ = std::fs::remove_dir_all(&old);
+    Ok(())
+}
+
 pub fn bake(c: &mut Compositor, doc: &Doc, name: &str, scale: f32, prog: Option<&export::Progress>) -> Result<Asset> {
     if doc.anims.is_empty() {
         bail!("the rig has no animation clips yet");
@@ -93,9 +114,17 @@ pub fn bake(c: &mut Compositor, doc: &Doc, name: &str, scale: f32, prog: Option<
         let rows = (nf as f32 / cols).ceil();
         scale = scale.min(8192.0 / (cols * (x1 - x0)).max(1.0)).min(8192.0 / (rows * (y1 - y0)).max(1.0));
     }
-    let Some(dir) = root().map(|r| r.join(export::slug(name))) else { bail!("no data folder") };
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir)?;
+    let Some(root) = root() else { bail!("no data folder") };
+    let done = root.join(export::slug(name));
+    if let Some(other) = load(name).filter(|a| a.name != name) {
+        bail!("\"{}\" and \"{name}\" would share one folder. Give this one another name", other.name);
+    }
+    // Drawn beside the old asset and swapped in at the end, so stopping or an error keeps the old one.
+    let fresh = tempfile::Builder::new().prefix(".bake-").tempdir_in({
+        std::fs::create_dir_all(&root)?;
+        &root
+    })?;
+    let dir = fresh.path();
     let (fw, fh) = (((x1 - x0) * scale).round().max(1.0) as u32, ((y1 - y0) * scale).round().max(1.0) as u32);
     let mut clips = vec![];
     let mut used = std::collections::HashSet::new();
@@ -118,11 +147,15 @@ pub fn bake(c: &mut Compositor, doc: &Doc, name: &str, scale: f32, prog: Option<
             file = format!("{}_{k}.png", export::slug(&a.name));
             k += 1;
         }
-        std::fs::write(dir.join(&file), crate::imgfmt::png(cols as u32 * fw, rows as u32 * fh, &px, image::ExtendedColorType::Rgba8)?)?;
+        crate::util::files::save_file(
+            dir.join(&file),
+            crate::imgfmt::png(cols as u32 * fw, rows as u32 * fh, &px, image::ExtendedColorType::Rgba8)?,
+        )?;
         clips.push(Clip { name: a.name.clone(), file, frames: nf, cols, fps: a.fps, looping: a.looping });
     }
     let asset = Asset { name: name.to_string(), fw, fh, origin: [-x0 * scale, y1 * scale], clips };
-    std::fs::write(dir.join("asset.json"), serde_json::to_vec_pretty(&asset)?)?;
+    crate::util::files::save_file(dir.join("asset.json"), serde_json::to_vec_pretty(&asset)?)?;
+    replace_folder(fresh, &done)?;
     Ok(asset)
 }
 
@@ -131,6 +164,7 @@ pub fn sprite_frames(a: &Asset, rel: &str, res: &str) -> Result<(Vec<(String, Ve
     let rel = rel.trim_end_matches('/');
     let res = res.trim_end_matches('/');
     let mut files = vec![];
+    let mut names = std::collections::HashSet::new();
     let (mut ext, mut subs, mut anims) = (String::new(), String::new(), vec![]);
     let mut n = 1usize;
     for (i, c) in a.clips.iter().enumerate() {
@@ -149,11 +183,18 @@ pub fn sprite_frames(a: &Asset, rel: &str, res: &str) -> Result<(Vec<(String, Ve
             list.push(format!("{{\n\"duration\": 1.0,\n\"texture\": SubResource(\"a{i}_{f}\")\n}}"));
             n += 1;
         }
+        let plain = c.name.replace('"', "'");
+        let mut clip = plain.clone();
+        let mut k = 2;
+        while !names.insert(clip.clone()) {
+            clip = format!("{plain}_{k}");
+            k += 1;
+        }
         anims.push(format!(
             "{{\n\"frames\": [{}],\n\"loop\": {},\n\"name\": &\"{}\",\n\"speed\": {}\n}}",
             list.join(", "),
             c.looping,
-            c.name.replace('"', "'"),
+            clip,
             num(c.fps)
         ));
         n += 1;

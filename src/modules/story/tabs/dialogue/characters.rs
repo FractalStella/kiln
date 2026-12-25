@@ -40,7 +40,7 @@ impl DialogueTab {
                         ui.add(kit::TextEdit::singleline(&mut p.name).desired_width(72.0)).changed().then(|| ch = true);
                         ui.vertical(|ui| {
                             if ui
-                                .add_enabled(n_portraits > 1, kit::Button::new("remove").small())
+                                .add_enabled(n_portraits > 1, kit::Button::new("Remove").small())
                                 .on_disabled_hover_text("The last one has to stay")
                                 .on_hover_text(if n_portraits > 1 {
                                     "Remove this portrait"
@@ -82,11 +82,12 @@ impl DialogueTab {
                 self.pick = Some(PickTex { name: "happy".into(), sel: None });
             }
             if theme::btn(ui, "Import image…").clicked() {
+                self.portraits_for = cid.clone();
                 crate::ui::files::pick_many("dlg_portraits", || crate::ui::files::Dialog::new().add_filter("images", &crate::imgfmt::EXTS));
             }
             if let Some(ps) = crate::ui::files::take_many("dlg_portraits") {
-                let n = self.import_images(&cid, ps, cx);
-                self.status = crate::pl(format!("Imported {n} portrait(s)"));
+                let whose = std::mem::take(&mut self.portraits_for);
+                self.import_images(&whose, ps, cx);
             }
             if theme::btn(ui, "Placeholder").clicked() {
                 self.placeholder(&cid, cx);
@@ -108,10 +109,10 @@ impl DialogueTab {
             self.mark_struct();
             self.commit_now();
         } else if ch {
-            self.dirty = true;
+            self.mark_struct();
         }
         if self.pick.is_some() {
-            let answer = Dialog::new("Add expression").main("Add").show(&ctx, |ui, buttons| {
+            let answer = Dialog::new("Add from textures").main("Add").show(&ctx, |ui, buttons| {
                 let p = self.pick.as_mut().unwrap();
                 ui.horizontal(|ui| {
                     ui.label("Name");
@@ -134,6 +135,7 @@ impl DialogueTab {
                 let p = self.pick.take().unwrap();
                 if let Some(t) = p.sel.and_then(|i| cx.shared.textures.get(i)) {
                     let id = self.images.add(&t.name, t.w, t.h, (*t.rgba).clone());
+                    self.images.link(id, t.id, t.rev);
                     let nm = if p.name.trim().is_empty() { "expr".to_string() } else { p.name.trim().to_string() };
                     if let Some(ch) = self.d.characters.iter_mut().find(|c| c.id == cid) {
                         if let Some(e) = ch.portraits.iter_mut().find(|q| q.tex.is_none() && q.name == nm) {
@@ -149,5 +151,29 @@ impl DialogueTab {
                 self.pick = None;
             }
         }
+    }
+
+    pub(super) fn placeholder(&mut self, ch_id: &str, cx: &mut TabCtx) {
+        let Some(ci) = self.d.characters.iter().position(|c| c.id == ch_id) else { return };
+        let ch = &self.d.characters[ci];
+        let have: HashSet<&str> = ch.portraits.iter().map(|p| p.name.as_str()).collect();
+        let mood = ["neutral", "happy", "angry", "surprised"].into_iter().find(|m| !have.contains(m)).unwrap_or("neutral");
+        let k = ci % 4;
+        let skin = ["#d9a679", "#f0c8a0", "#b98a62", "#8a5a3a"][k];
+        let hair = ["#5a3a1e", "#a8441a", "#222222", "#c9b07a"][k];
+        let nm = format!("{}_{mood}", ch.name).to_lowercase();
+        let px = face_pixels(&Face { bg: "#3b3f4a", skin, hair, mood, helmet: false, beard: false });
+        let sid = cx.shared.add_texture(&nm, 32, 32, px.clone());
+        let tex = self.images.add(&nm, 32, 32, px);
+        self.images.link(tex, sid, 1);
+        let ch = &mut self.d.characters[ci];
+        let p = Portrait { name: mood.into(), tex: Some(tex) };
+        if let Some(e) = ch.portraits.iter_mut().find(|p| p.tex.is_none()) {
+            *e = p;
+        } else {
+            ch.portraits.push(p);
+        }
+        self.mark_struct();
+        self.commit_now();
     }
 }

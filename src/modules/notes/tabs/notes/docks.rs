@@ -286,7 +286,7 @@ impl Notes {
         }
         menu::right_click(&row, |ui| self.note_menu(ui, i));
         if !needle.is_empty()
-            && let Some((line, at)) = self.doc.notes.get(i).and_then(|n| super::snippet(&n.text, needle))
+            && let Some((line, at)) = self.doc.notes.get(i).and_then(|n| super::format::snippet(&n.text, needle))
         {
             let font = egui::FontId::proportional(text::SMALL);
             let plain = egui::TextFormat { font_id: font.clone(), color: theme::TEXT_MUTED, ..Default::default() };
@@ -334,10 +334,8 @@ impl Notes {
 
     fn tags_panel(&mut self, ui: &mut egui::Ui) {
         let mut all: BTreeMap<String, usize> = BTreeMap::new();
-        for n in &self.doc.notes {
-            for t in tags(&n.text) {
-                *all.entry(t).or_default() += 1;
-            }
+        for t in self.index().tags.iter().flatten() {
+            *all.entry(t.clone()).or_default() += 1;
         }
         if all.is_empty() {
             theme::empty_note(ui, "tag", "No tags yet", "Write #word anywhere in a note");
@@ -362,7 +360,8 @@ impl Notes {
     fn links_panel(&mut self, ui: &mut egui::Ui) {
         let Some(n) = self.doc.notes.get(self.cur) else { return };
         let out = links(&n.text);
-        let back: Vec<String> = self.backlinks(self.cur).into_iter().map(|i| self.doc.notes[i].title.clone()).collect();
+        let back: Vec<(usize, String)> = self.backlinks(self.cur).into_iter().map(|i| (i, self.doc.notes[i].title.clone())).collect();
+        let mut open = None;
         let mut go = None;
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -380,14 +379,20 @@ impl Notes {
             if back.is_empty() {
                 ui.label(egui::RichText::new("No other note links here yet.").size(text::SMALL).color(theme::TEXT_MUTED));
             }
-            for (k, t) in back.iter().enumerate() {
-                if link_row(ui, ("notes_back", k), t, "Note").clicked() {
-                    go = Some(t.clone());
+            for (k, (i, t)) in back.iter().enumerate() {
+                let title = if t.trim().is_empty() { "Untitled" } else { t };
+                // By place, not by name: two notes may share one.
+                if link_row(ui, ("notes_back", k), title, "Note").clicked() {
+                    open = Some(*i);
                 }
             }
         });
         if go.is_some() {
             self.go = go;
+        }
+        if let Some(i) = open {
+            self.cur = i;
+            self.end_naming();
         }
     }
 
@@ -418,6 +423,7 @@ impl Notes {
     /// The open note's name, which F2 and a new note put the caret in.
     pub(super) fn name_field(&mut self, ui: &mut egui::Ui) {
         let Some(n) = self.doc.notes.get_mut(self.cur) else { return };
+        let before = (n.id, n.title.clone());
         let out = kit::TextEdit::singleline(&mut n.title)
             .id(egui::Id::unique("notes_title"))
             .hint_text("Untitled")
@@ -431,8 +437,14 @@ impl Notes {
             state.store(ui.ctx(), out.response.id);
             out.response.request_focus();
         }
-        if out.response.lost_focus() {
+        let lost = out.response.lost_focus();
+        if (out.response.has_focus() || out.response.changed()) && self.renaming.as_ref().is_none_or(|r| r.0 != before.0) {
+            self.finish_rename();
+            self.renaming = Some(before);
+        }
+        if lost {
             self.naming = false;
+            self.finish_rename();
         }
     }
 
@@ -442,6 +454,13 @@ impl Notes {
         }
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             kit::prop_row(ui, "Name", "What the list shows and [[links]] point at", |ui| self.name_field(ui));
+            if let Some(name) = self.doc.notes.get(self.cur).map(|n| n.title.clone())
+                && !name.trim().is_empty()
+                && self.doc.notes.iter().filter(|n| super::same_name(&n.title, &name)).count() > 1
+            {
+                let words = "Another note has this name. A link opens the first one.";
+                ui.label(egui::RichText::new(words).size(text::SMALL).color(theme::TEXT_MUTED));
+            }
             let Some(n) = self.doc.notes.get_mut(self.cur) else { return };
             kit::prop_row(ui, "Folder", "", |ui| {
                 ui.add(kit::TextEdit::singleline(&mut n.folder).hint_text("None").desired_width(f32::INFINITY));

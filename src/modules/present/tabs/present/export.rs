@@ -1,5 +1,5 @@
 use super::model::*;
-use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
+use crate::gfx::letters::Letters;
 use std::collections::HashMap;
 
 pub type Media = HashMap<String, Vec<u8>>;
@@ -8,15 +8,17 @@ static INTER_MED: &[u8] = include_bytes!("../../../../../assets/fonts/Inter-Medi
 static PETCH: &[u8] = include_bytes!("../../../../../assets/fonts/ChakraPetch-Regular.ttf");
 static PETCH_SEMI: &[u8] = include_bytes!("../../../../../assets/fonts/ChakraPetch-SemiBold.ttf");
 static MONO: &[u8] = include_bytes!("../../../../../assets/fonts/JetBrainsMono.ttf");
-fn font(face: u8, bold: bool) -> Option<FontRef<'static>> {
-    FontRef::try_from_slice(match (face, bold) {
-        (1, false) => PETCH,
-        (1, true) => PETCH_SEMI,
-        (2, _) => MONO,
-        (_, true) => INTER_MED,
-        _ => INTER,
-    })
-    .ok()
+/// Sizes are the height of a line, as `em_for_line` takes them.
+fn font(face: u8, bold: bool) -> Option<&'static Letters> {
+    static READ: [std::sync::OnceLock<Option<Letters>>; 5] = [const { std::sync::OnceLock::new() }; 5];
+    let (n, bytes) = match (face, bold) {
+        (1, false) => (0, PETCH),
+        (1, true) => (1, PETCH_SEMI),
+        (2, _) => (2, MONO),
+        (_, true) => (3, INTER_MED),
+        _ => (4, INTER),
+    };
+    READ[n].get_or_init(|| ab_glyph::FontArc::try_from_slice(bytes).ok().map(Letters::with)).as_ref()
 }
 
 pub fn pad(o: &Obj) -> f32 {
@@ -55,26 +57,14 @@ struct Piece {
     accent: bool,
 }
 fn advance(text: &str, face: u8, bold: bool, size: f32) -> f32 {
-    let Some(f) = font(face, bold) else { return 0.0 };
-    let sf = f.as_scaled(PxScale::from(size));
-    let mut prev = None;
-    let mut w = 0.0;
-    for c in text.chars() {
-        let g = sf.glyph_id(c);
-        if let Some(p) = prev {
-            w += sf.kern(p, g);
-        }
-        w += sf.h_advance(g);
-        prev = Some(g);
-    }
-    w
+    font(face, bold).map_or(0.0, |f| f.width(text, f.em_for_line(size)))
 }
 fn layout(o: &Obj, th: &Theme) -> (Vec<Piece>, f32) {
     let face = face(o.font, th);
     let s = o.size;
     let Some(f) = font(face, o.bold) else { return (vec![], 0.0) };
-    let sf = f.as_scaled(PxScale::from(s));
-    let (asc, line) = (sf.ascent(), sf.height() + sf.line_gap());
+    let em = f.em_for_line(s);
+    let (asc, line) = (f.ascent(em), s + f.gap(em));
     let avail = o.w - 2.0 * pad(o);
     let paras: Vec<&str> = o.text.split('\n').collect();
     let mut out = vec![];
@@ -309,34 +299,18 @@ fn draw_text(cv: &mut Canvas, o: &Obj, s: f32, th: &Theme) {
     let face = face(o.font, th);
     for pc in &pieces {
         let Some(f) = font(face, pc.bold) else { continue };
-        let sc = PxScale::from(o.size * s);
-        let sf = f.as_scaled(sc);
         let (bx, by) = ((-o.w / 2.0 + p + pc.x - org[0]) * s, (-o.h / 2.0 + p + voff + pc.base - org[1]) * s);
-        let mut x = bx;
-        let mut prev = None;
-        for c in pc.text.chars() {
-            let g = sf.glyph_id(c);
-            if let Some(q) = prev {
-                x += sf.kern(q, g);
+        f.draw(&pc.text, (bx, by), f.em_for_line(o.size * s), |x, y, v| {
+            let sh = if pc.italic { ((by - y as f32) * 0.2).round() as i64 } else { 0 };
+            let (xx, yy) = (x as i64 + sh, y as i64);
+            if xx >= 0 && yy >= 0 && (xx as usize) < lw && (yy as usize) < lh {
+                let i = yy as usize * lw + xx as usize;
+                cov[i] = (cov[i] + v).min(1.0);
+                if pc.accent {
+                    acc[i] = true;
+                }
             }
-            prev = Some(g);
-            if let Some(og) = f.outline_glyph(g.with_scale_and_position(sc, point(x, by))) {
-                let r = og.px_bounds();
-                og.draw(|gx, gy, v| {
-                    let yy = r.min.y as i64 + gy as i64;
-                    let sh = if pc.italic { ((by - yy as f32) * 0.2).round() as i64 } else { 0 };
-                    let xx = r.min.x as i64 + gx as i64 + sh;
-                    if xx >= 0 && yy >= 0 && (xx as usize) < lw && (yy as usize) < lh {
-                        let i = yy as usize * lw + xx as usize;
-                        cov[i] = (cov[i] + v).min(1.0);
-                        if pc.accent {
-                            acc[i] = true;
-                        }
-                    }
-                });
-            }
-            x += sf.h_advance(g);
-        }
+        });
     }
     let (ink, ac) = (o.color.rgba(th), Col::T(3).rgba(th));
     let layer: Vec<[f32; 4]> = cov

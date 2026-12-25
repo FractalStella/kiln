@@ -1,3 +1,5 @@
+use crate::platform::git;
+use serde::Serialize as _;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Read, Write};
@@ -94,15 +96,13 @@ fn merge_bytes(name: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8], r: &
         if matches!(crate::project::pack::identify(&mine[..mine.len().min(256)]), crate::project::pack::Ident::Text { .. }) {
             return Ok(crate::project::canonical::to_vec(&merged));
         }
-        let pretty = mine.windows(2).any(|w| w == b"\n ");
-        return if pretty {
-            serde_json::to_vec_pretty(&merged).map_err(anyhow::Error::from)
-        } else {
-            serde_json::to_vec(&merged).map_err(anyhow::Error::from)
-        };
+        return json_like(mine, &merged);
     }
     if is_png(mine) && is_png(theirs) {
-        if let Some(out) = base.and_then(|b| merge_pixels(b, mine, theirs)) {
+        if let Some((out, clash)) = base.and_then(|b| merge_pixels(b, mine, theirs)) {
+            if clash {
+                r.both_changed.push(name.to_string());
+            }
             return Ok(out);
         }
         r.both_changed.push(name.to_string());
@@ -113,18 +113,54 @@ fn merge_bytes(name: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8], r: &
         // Whole text files go through git's own 3-way merge, which has no size limit. git calls edits on neighbouring
         // lines a clash; Kiln's line table then gets a try, as it keeps both when no line was changed two ways (and
         // it is the only merge when git cannot run). It returns None on a real clash, which stays the user's call.
-        if let Ok((text, true)) = crate::platform::git::merge_file(b.as_bytes(), mine, theirs, ["yours", "common version", "theirs"]) {
+        if let Ok((text, true)) = git::merge_file(b.as_bytes(), mine, theirs, git::OnClash::Mark(["yours", "common version", "theirs"])) {
             return Ok(text);
         }
         if let Some(text) = crate::util::textmerge::merge_text(b, m, t) {
             return Ok(text.into_bytes());
         }
+        r.both_changed.push(name.to_string());
+        return Ok(mine_where_both(b, m, t));
     }
     r.both_changed.push(name.to_string());
     Ok(mine.to_vec())
 }
 
-fn merge_pixels(base: &[u8], mine: &[u8], theirs: &[u8]) -> Option<Vec<u8>> {
+/// Two texts that clash, with mine at each clash and everything else from both.
+fn mine_where_both(base: &str, mine: &str, theirs: &str) -> Vec<u8> {
+    git::merge_file(base.as_bytes(), mine.as_bytes(), theirs.as_bytes(), git::OnClash::KeepMine)
+        .map_or_else(|_| mine.as_bytes().to_vec(), |(bytes, _)| bytes)
+}
+
+/// Writes `merged` with the indentation and the last line break of the file it came from.
+fn json_like(old: &[u8], merged: &Value) -> anyhow::Result<Vec<u8>> {
+    let second = old.iter().position(|b| *b == b'\n').map_or(&[][..], |at| &old[at + 1..]);
+    let indent: Vec<u8> = second.iter().copied().take_while(|b| matches!(b, b' ' | b'\t')).collect();
+    let mut out = if indent.is_empty() {
+        serde_json::to_vec(merged)?
+    } else {
+        let mut out = vec![];
+        let look = serde_json::ser::PrettyFormatter::with_indent(&indent);
+        merged.serialize(&mut serde_json::Serializer::with_formatter(&mut out, look))?;
+        out
+    };
+    if old.ends_with(b"\n") {
+        out.push(b'\n');
+    }
+    Ok(out)
+}
+
+/// Whether a PNG has 16 bits for each colour, which the 8-bit merge below would throw away.
+fn is_deep(png: &[u8]) -> bool {
+    const BIT_DEPTH: usize = 24;
+    png.get(BIT_DEPTH) == Some(&16)
+}
+
+/// The picture with both people's strokes, mine on top, and whether both painted the same spot differently.
+fn merge_pixels(base: &[u8], mine: &[u8], theirs: &[u8]) -> Option<(Vec<u8>, bool)> {
+    if [base, mine, theirs].into_iter().any(is_deep) {
+        return None;
+    }
     let (bw, bh, b) = crate::imgfmt::decode_rgba(base)?;
     let (mw, mh, m) = crate::imgfmt::decode_rgba(mine)?;
     let (tw, th, t) = crate::imgfmt::decode_rgba(theirs)?;
@@ -132,12 +168,16 @@ fn merge_pixels(base: &[u8], mine: &[u8], theirs: &[u8]) -> Option<Vec<u8>> {
         return None;
     }
     let mut out = m.clone();
+    let mut clash = false;
     for i in (0..out.len()).step_by(4) {
-        if m[i..i + 4] == b[i..i + 4] {
-            out[i..i + 4].copy_from_slice(&t[i..i + 4]);
+        let at = i..i + 4;
+        if m[at.clone()] == b[at.clone()] {
+            out[at.clone()].copy_from_slice(&t[at]);
+        } else {
+            clash |= t[at.clone()] != b[at.clone()] && t[at.clone()] != m[at];
         }
     }
-    crate::imgfmt::png(mw, mh, &out, image::ExtendedColorType::Rgba8).ok()
+    crate::imgfmt::png(mw, mh, &out, image::ExtendedColorType::Rgba8).ok().map(|png| (png, clash))
 }
 
 fn merge_zip(base: Option<&[u8]>, mine: &[u8], theirs: &[u8], r: &mut Report) -> anyhow::Result<Vec<u8>> {
@@ -399,11 +439,12 @@ fn merge_val(b: Option<&Value>, m: &Value, t: &Value, path: &str, key: &str, r: 
             }
         }
         (Value::String(a), Value::String(c)) if b.and_then(Value::as_str).is_some() && (a.contains('\n') || c.contains('\n')) => {
-            match crate::util::textmerge::merge_text(b.and_then(Value::as_str).unwrap_or(""), a, c) {
+            let b = b.and_then(Value::as_str).unwrap_or("");
+            match crate::util::textmerge::merge_text(b, a, c) {
                 Some(s) => Value::String(s),
                 None => {
                     r.both_changed.push(path.to_string());
-                    m.clone()
+                    String::from_utf8(mine_where_both(b, a, c)).map_or_else(|_| m.clone(), Value::String)
                 }
             }
         }
@@ -430,6 +471,9 @@ fn merge_obj(
             }
             None if bv == Some(mv) => {}
             None => {
+                if bv.is_some() {
+                    r.both_changed.push(format!("{path}/{k} (they removed it, you changed it)"));
+                }
                 out.insert(k.clone(), mv.clone());
             }
         }
@@ -440,10 +484,27 @@ fn merge_obj(
         }
         let bv = b.and_then(|b| b.get(k));
         if bv != Some(tv) {
+            if bv.is_some() {
+                r.both_changed.push(format!("{path}/{k} (you removed it, they changed it)"));
+            }
             out.insert(k.clone(), tv.clone());
         }
     }
     out
+}
+
+/// A value whose place in its list says what it is: a number of a position or colour, or a row of them.
+fn placed(v: &Value) -> bool {
+    match v {
+        Value::Array(a) => a.iter().all(placed),
+        other => other.is_number() || other.is_boolean() || other.is_null(),
+    }
+}
+
+/// Whether a list is a set of names or numbers, where the additions of both people can stand side by side.
+fn set_like(list: &[Value]) -> bool {
+    let mut seen = HashSet::new();
+    list.iter().all(|v| !v.is_f64() && !v.is_array() && seen.insert(v.to_string()))
 }
 
 fn merge_arr(b: Option<&Vec<Value>>, m: &[Value], t: &[Value], path: &str, key: &str, r: &mut Report) -> Vec<Value> {
@@ -451,6 +512,14 @@ fn merge_arr(b: Option<&Vec<Value>>, m: &[Value], t: &[Value], path: &str, key: 
     let (mr, tr): (Vec<&Value>, Vec<&Value>) = (m.iter().collect(), t.iter().collect());
     if let Some(k) = id_key(&[&ba, &mr, &tr]) {
         return merge_keyed(&ba, m, t, k, path, r);
+    }
+    if let Some(b) = b.filter(|b| b.len() == m.len() && m.len() == t.len() && [b.as_slice(), m, t].iter().all(|l| l.iter().all(placed))) {
+        let mut inside = Report::default();
+        let merged = b.iter().zip(m.iter().zip(t)).map(|(b, (m, t))| merge_val(Some(b), m, t, path, "", &mut inside)).collect();
+        if !inside.both_changed.is_empty() {
+            r.both_changed.push(path.to_string());
+        }
+        return merged;
     }
     let line = |v: &Value| serde_json::to_string(v).unwrap_or_default();
     let join = |a: &[&Value]| a.iter().map(|v| line(v)).collect::<Vec<_>>().join("\n");
@@ -460,7 +529,9 @@ fn merge_arr(b: Option<&Vec<Value>>, m: &[Value], t: &[Value], path: &str, key: 
     {
         return parsed;
     }
-    if b.is_none() {
+    // Something both of them replaced is not an addition either.
+    let replaced = ba.iter().any(|v| !m.contains(v) && !t.contains(v));
+    if b.is_none() || replaced || !set_like(m) || !set_like(t) {
         r.both_changed.push(format!("{path} ({key})"));
         return m.to_vec();
     }
@@ -532,7 +603,6 @@ pub const DRIVER_FLAG: &str = "--git-merge-driver";
 /// Points git's `kiln` merge driver at this program, once per run and repository, so any git merge (Kiln's or the command
 /// line's) merges Kiln documents like Kiln. The driver setting stays local; which files use it is the committed .gitattributes.
 pub fn install_driver_once(dir: &std::path::Path) {
-    use crate::platform::git;
     static DONE: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
     // Tests run as a test binary, which cannot act as the driver.
     if cfg!(test) {
@@ -580,8 +650,11 @@ pub fn run_driver(args: &[String]) -> i32 {
         }
         // A real clash is left to the user, as git does: conflict markers in text files, yours in other files.
         result => {
-            keep_sides(name, &m, &t);
-            if let Some(marked) = super::vcs::with_markers(b.as_deref(), &m, &t) {
+            // git starts the driver in the top folder of the project.
+            for (label, bytes) in [("mine", &m), ("theirs", &t)] {
+                let _ = super::vcs::keep_copy(std::path::Path::new("."), "merged", name, label, bytes);
+            }
+            if let Some(marked) = super::vcs::with_markers(b.as_deref(), &m, &t, &super::vcs::versions(true)) {
                 let _ = std::fs::write(mine, marked);
             }
             match result {
@@ -593,18 +666,6 @@ pub fn run_driver(args: &[String]) -> i32 {
             1
         }
     }
-}
-
-/// Both versions go to .git/kiln-rescue/<time>-merged, as the Git Tracker's own merge does.
-fn keep_sides(name: &str, mine: &[u8], theirs: &[u8]) {
-    let Ok(git_dir) = crate::platform::git::git_dir(std::path::Path::new(".")) else { return };
-    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
-    let file = std::path::Path::new(name);
-    let short = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let folder = git_dir.join(super::vcs::RESCUE).join(format!("{stamp}-merged")).join(file.parent().unwrap_or(std::path::Path::new("")));
-    let _ = std::fs::create_dir_all(&folder);
-    let _ = std::fs::write(folder.join(format!("mine-{short}")), mine);
-    let _ = std::fs::write(folder.join(format!("theirs-{short}")), theirs);
 }
 
 #[cfg(test)]

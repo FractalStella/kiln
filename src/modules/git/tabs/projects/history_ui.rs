@@ -1,6 +1,17 @@
 //! The History panel: the commits of every branch as a graph. A right click on one undoes it or goes back to it.
 use super::*;
 
+/// The columns at the end of a row: who, the hash and when.
+const WHO_W: f32 = 130.0;
+const HASH_W: f32 = 64.0;
+const WHEN_W: f32 = 84.0;
+/// Narrower rows say only when, so the subject stays readable.
+const ROOM_FOR_COLUMNS: f32 = 560.0;
+/// The disc of somebody who is not in the team.
+const OUTSIDER: [u8; 3] = [theme::TEXT_MUTED.r(), theme::TEXT_MUTED.g(), theme::TEXT_MUTED.b()];
+/// The disc of a person in a row.
+const AVATAR: f32 = size::ICON;
+
 impl Projects {
     pub(super) fn history_panel(&mut self, ui: &mut egui::Ui) {
         if self.repo.rows.is_empty() {
@@ -13,6 +24,8 @@ impl Projects {
         }
         let (mut undo, mut copy) = (None, None);
         let mut older = false;
+        let too_wide = self.open_project().and_then(Project::too_wide);
+        let (on, off) = (too_wide.is_none(), too_wide.as_deref().unwrap_or_default());
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             let lw = 14.0;
@@ -28,29 +41,33 @@ impl Projects {
                 + 26.0;
             let team = crate::team::load();
             for r in &self.repo.rows {
-                let (rect, hit) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), rh), egui::Sense::click(), "Commit");
+                let (rect, hit) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), rh), egui::Sense::click(), &r.subject);
                 if !ui.is_rect_visible(rect) {
                     continue;
                 }
                 theme::look::row(ui.painter(), rect, theme::look::State::row(false, hit.hovered()));
-                let hit = hit.on_hover_text(format!("{}\nRight-click to undo or copy this commit", r.subject));
+                let hit = hit
+                    .on_hover_text(format!("{}\n{}, {}, {}\nRight-click to undo or copy this commit", r.subject, r.author, r.when, r.hash));
                 crate::ui::menu::right_click(&hit, |ui| {
-                    if crate::ui::menu::item(ui, "undo", "Revert this commit…")
+                    if crate::ui::menu::item_if(ui, on, "undo", "Revert this commit…")
                         .on_hover_text("A new commit that undoes it (git revert)")
+                        .on_disabled_hover_text(off)
                         .clicked()
                     {
                         undo = Some(commit::Danger::Revert { hash: r.hash.clone(), subject: r.subject.clone() });
                         ui.close();
                     }
-                    if crate::ui::menu::item(ui, "reset", "Reset hard to here…")
+                    if crate::ui::menu::item_if(ui, on, "reset", "Reset hard to here…")
                         .on_hover_text("Move the branch back to this commit (git reset --hard)")
+                        .on_disabled_hover_text(off)
                         .clicked()
                     {
                         undo = Some(commit::Danger::ResetTo { hash: r.hash.clone(), subject: r.subject.clone() });
                         ui.close();
                     }
-                    if crate::ui::menu::item(ui, "copy", "Copy this commit to the branch you are on")
+                    if crate::ui::menu::item_if(ui, on, "copy", "Copy this commit to the branch you are on")
                         .on_hover_text("For a commit of another branch (git cherry-pick)")
+                        .on_disabled_hover_text(off)
                         .clicked()
                     {
                         copy = Some(r.hash.clone());
@@ -94,25 +111,24 @@ impl Projects {
                     Some(m) => m.name.as_str(),
                     None => r.author.as_str(),
                 };
-                let who = pa.layout_no_wrap(
-                    format!("{name} · {} · {}", r.when, r.hash),
-                    egui::FontId::monospace(crate::theme::text::SMALL),
-                    theme::TEXT_MUTED,
-                );
-                let left = rect.right() - 6.0 - who.size().x;
-                let room = (left - 20.0 - tx).max(30.0);
-                let subject = theme::elide(pa, &r.subject, &egui::FontId::proportional(crate::theme::text::BODY), room, false);
-                pa.text(
-                    pos2(tx, mid),
-                    egui::Align2::LEFT_CENTER,
-                    subject,
-                    egui::FontId::proportional(crate::theme::text::BODY),
-                    theme::TEXT,
-                );
-                pa.galley(pos2(left, mid - who.size().y / 2.0), who, theme::TEXT_MUTED);
-                if let Some(m) = person {
-                    pa.circle_filled(pos2(left - 9.0, mid), 4.5, Color32::from_rgb(m.colour[0], m.colour[1], m.colour[2]));
+                let small = egui::FontId::proportional(theme::text::SMALL);
+                let wide = rect.width() >= ROOM_FOR_COLUMNS;
+                let when_x = rect.right() - WHEN_W;
+                pa.text(pos2(when_x, mid), egui::Align2::LEFT_CENTER, &r.when, small.clone(), theme::TEXT_MUTED);
+                let mut end = when_x;
+                if wide {
+                    let mono = egui::FontId::monospace(theme::text::SMALL);
+                    pa.text(pos2(when_x - HASH_W, mid), egui::Align2::LEFT_CENTER, &r.hash, mono, theme::TEXT_MUTED);
+                    end = when_x - HASH_W - WHO_W;
+                    let colour = person.map_or(OUTSIDER, |m| m.colour);
+                    crate::ui::avatar::paint(pa, pos2(end + AVATAR / 2.0, mid), AVATAR, person.map_or(&r.author, |m| &m.name), colour);
+                    let name_x = end + AVATAR + size::GAP_S;
+                    let shown = theme::elide(pa, name, &small, when_x - HASH_W - size::GAP_M - name_x, false);
+                    pa.text(pos2(name_x, mid), egui::Align2::LEFT_CENTER, shown, small, theme::TEXT_SECONDARY);
                 }
+                let font = egui::FontId::proportional(theme::text::BODY);
+                let subject = theme::elide(pa, &r.subject, &font, (end - size::GAP_M - tx).max(0.0), false);
+                pa.text(pos2(tx, mid), egui::Align2::LEFT_CENTER, subject, font, theme::TEXT);
             }
 
             // Fewer than asked for means that this is all of them.

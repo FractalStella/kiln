@@ -82,6 +82,11 @@ pub enum ToForge {
     Step(Step),
     /// A name changed in the scripts: change it in the scenes too.
     Renamed(Renamed),
+    /// Code moved a file or folder on the disk, or deleted it when there is no new place.
+    Moved {
+        from: PathBuf,
+        to: Option<PathBuf>,
+    },
     Play,
     Stop,
 }

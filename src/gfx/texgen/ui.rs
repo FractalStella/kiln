@@ -161,16 +161,7 @@ pub fn save_text(name: &str, ext: &str, text: &str) -> Option<String> {
     None
 }
 pub fn slug(s: &str) -> String {
-    let mut r = String::new();
-    for c in s.to_lowercase().chars() {
-        if c.is_ascii_alphanumeric() {
-            r.push(c);
-        } else if !r.ends_with('_') {
-            r.push('_');
-        }
-    }
-    let r = r.trim_matches('_');
-    if r.is_empty() { "texture".into() } else { r.into() }
+    crate::util::text::slug(s, '_', "texture")
 }
 #[cfg(test)]
 #[path = "../../../tests/unit/gfx/texgen/ui/slug_tests.rs"]

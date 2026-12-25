@@ -1,10 +1,11 @@
+use super::shelf;
 use crate::platform::git;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     collections::HashMap,
-    io::{BufRead, BufReader},
+    io::{BufRead, BufReader, Write as _},
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
@@ -46,8 +47,11 @@ pub fn dir() -> Option<PathBuf> {
     crate::shell::data_dir(cfg!(test) || crate::dev_env("KILN_INPUT").is_ok() || crate::dev_env("KILN_SCENARIO").is_ok())
         .map(|d| d.join("projects"))
 }
+fn file() -> Option<PathBuf> {
+    dir().map(|d| d.join("config.json"))
+}
 fn stored() -> Cfg {
-    dir().and_then(|d| std::fs::read_to_string(d.join("config.json")).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    file().and_then(|f| std::fs::read(f).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 pub fn load() -> Cfg {
     let mut c = stored();
@@ -60,19 +64,25 @@ pub fn save(c: &Cfg) {
     let mut sealed = c.clone();
     sealed.token = crate::secret::seal("github", &c.token, &before.token);
     sealed.itch_key = crate::secret::seal("itch", &c.itch_key, &before.itch_key);
-    let c = &sealed;
-    if let Some(d) = dir() {
-        let _ = std::fs::create_dir_all(&d);
-        if let Ok(t) = serde_json::to_string_pretty(c) {
-            let f = d.join("config.json");
-            let _ = std::fs::write(&f, t);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                let _ = std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o600));
-            }
-        }
+    let Some(f) = file() else { return };
+    if let Err(e) = write_cfg(&f, &sealed) {
+        crate::modules::notify(crate::modules::Level::Error, format!("Git Tracker's settings could not be saved: {e:#}"));
     }
+}
+
+/// Swaps the settings in. The file is only for this user, and one that cannot be read is kept beside it.
+fn write_cfg(f: &Path, c: &Cfg) -> Result<()> {
+    let folder = f.parent().context("There is no folder for them")?;
+    std::fs::create_dir_all(folder)?;
+    if std::fs::read(f).is_ok_and(|old| serde_json::from_slice::<Cfg>(&old).is_err()) {
+        std::fs::rename(f, f.with_file_name("config-unreadable.json"))?;
+    }
+    // tempfile makes it readable for its owner alone from the start, which `files::save_file` does not.
+    let mut temp = tempfile::NamedTempFile::new_in(folder)?;
+    temp.write_all(&serde_json::to_vec_pretty(c)?)?;
+    temp.as_file().sync_all()?;
+    temp.persist(f).map_err(|e| e.error)?;
+    Ok(())
 }
 
 /// What both clone forms show in the address field, and say about one `clone_ok` refuses.
@@ -97,9 +107,7 @@ pub fn tidy_url(url: &str) -> String {
 pub fn web_url(remote: &str) -> Option<String> {
     let r = remote.trim().trim_end_matches('/').trim_end_matches(".git");
     if r.starts_with("https://") || r.starts_with("http://") {
-        let (scheme, rest) = r.split_once("://")?;
-        let rest = rest.rsplit_once('@').map_or(rest, |x| x.1);
-        return Some(format!("{scheme}://{rest}"));
+        return Some(without_login(r));
     }
     let r = r.strip_prefix("ssh://").unwrap_or(r).strip_prefix("git@")?;
     let (host, path) = r.split_once([':', '/'])?;
@@ -118,19 +126,25 @@ pub fn repo_name(url: &str) -> String {
         .to_string()
 }
 
-/// `git clone`, showing git's progress lines in `log`. Logins come from git itself (SSH keys, credential helpers).
-pub fn clone(url: &str, dest: &Path) -> Result<()> {
-    clone_logged(url, dest, &|_| {})
+/// An address without the user name and password it may hold, to show.
+pub fn without_login(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else { return url.to_string() };
+    let (host, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+    format!("{scheme}://{}{path}", host.rsplit_once('@').map_or(host, |x| x.1))
 }
+
+/// `git clone`, showing git's progress lines in `log`. Logins come from git itself (SSH keys, credential helpers).
 pub fn clone_logged(url: &str, dest: &Path, log: &(dyn Fn(String) + Sync)) -> Result<()> {
     let url = &tidy_url(url);
     if !clone_ok(url) {
         bail!("Use an https:// or ssh (git@host:user/repo) URL");
     }
-    log(format!("$ git clone {url} \"{}\"", dest.display()));
+    let shown = without_login(url);
+    let clean = |text: String| text.replace(url.as_str(), &shown);
+    log(format!("$ git clone {shown} \"{}\"", dest.display()));
     let mut c = git::bare();
     c.args(["clone", "--progress", "--", url]).arg(dest);
-    git::run_logged(c, log)?;
+    git::run_logged(c, &|l| log(clean(l))).map_err(|e| anyhow::anyhow!(clean(format!("{e:#}"))))?;
     log("Done.".into());
     Ok(())
 }
@@ -173,131 +187,27 @@ pub fn arrived_text(count: usize, people: &[String], newest: &str) -> String {
     out
 }
 
-pub struct Shelved {
-    file: String,
-    base: Option<Vec<u8>>,
-    mine: Option<Vec<u8>>,
-}
-
-pub fn shelve(path: &Path) -> Result<Vec<Shelved>> {
-    if !git::has_commits(path) {
-        bail!("Make a first commit first");
-    }
-    crate::project::store::before_git(path, false)?;
-    super::vcs::rescue(path, None)?;
-    let mut out = vec![];
-    for f in super::vcs::file_states(path) {
-        if f.conflicted || (f.staged.is_none() && f.unstaged == Some('A')) {
-            continue;
-        }
-        let base = git::show(path, &format!("HEAD:{}", f.path));
-        let mine = std::fs::read(path.join(&f.path)).ok();
-        out.push(Shelved { file: f.path, base, mine });
-    }
-    for s in &out {
-        let to = path.join(&s.file);
-        match &s.base {
-            Some(b) => {
-                let _ = to.parent().map(std::fs::create_dir_all);
-                std::fs::write(&to, b).with_context(|| format!("Could not set {} aside. Nothing was changed", s.file))?;
-            }
-            None => {
-                let _ = std::fs::remove_file(&to);
-            }
-        }
-    }
-    if !out.is_empty() {
-        let list: Vec<u8> = out.iter().flat_map(|s| s.file.bytes().chain([0])).collect();
-        git::run_with_input(path, &["reset", "-q", "HEAD", "--pathspec-from-file=-", "--pathspec-file-nul"], &list)?;
-    }
-    Ok(out)
-}
-
-fn keep_theirs(path: &Path, file: &str, bytes: &[u8]) {
-    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
-    let name = Path::new(file).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let to = path
-        .join(".git")
-        .join(super::vcs::RESCUE)
-        .join(format!("{stamp}-merged"))
-        .join(Path::new(file).parent().unwrap_or(Path::new("")))
-        .join(format!("theirs-{name}"));
-    let _ = to.parent().map(std::fs::create_dir_all);
-    let _ = std::fs::write(to, bytes);
-}
-
-pub fn put_back(path: &Path, shelf: &[Shelved], merged: bool) -> Vec<String> {
-    let theirs_of = |file: &str| git::show(path, &format!("HEAD:{file}"));
-
-    let mut notes = vec![];
-    for s in shelf {
-        let to = path.join(&s.file);
-        let theirs = if merged { theirs_of(&s.file) } else { s.base.clone() };
-        let keep: Option<Vec<u8>> = match (&s.mine, &theirs) {
-            (Some(m), Some(t)) if s.base.as_ref() == Some(t) => Some(m.clone()),
-            (Some(m), Some(t)) => match super::kiln_merge::merge_file(&s.file, s.base.as_deref(), m, t) {
-                Ok((bytes, r)) => {
-                    let note = r.summary();
-                    if !r.both_changed.is_empty() {
-                        keep_theirs(path, &s.file, t);
-                    }
-                    if !note.is_empty() {
-                        notes.push(format!("{}: {note}", s.file));
-                    }
-                    Some(bytes)
-                }
-                Err(_) => {
-                    notes.push(format!("{}: kept your version", s.file));
-                    Some(m.clone())
-                }
-            },
-            (Some(m), None) => {
-                if s.base.is_some() {
-                    notes.push(format!("{}: they deleted it, you changed it: kept yours", s.file));
-                }
-                Some(m.clone())
-            }
-            (None, Some(t)) if s.base.as_ref() != Some(t) => {
-                notes.push(format!("{}: you deleted it, they changed it: kept theirs", s.file));
-                Some(t.clone())
-            }
-            (None, _) => None,
-        };
-        match keep {
-            Some(b) => {
-                if std::fs::read(&to).ok().as_ref() != Some(&b) {
-                    let _ = to.parent().map(std::fs::create_dir_all);
-                    let _ = std::fs::write(&to, b);
-                }
-            }
-            None => {
-                let _ = std::fs::remove_file(&to);
-            }
-        }
-    }
-    notes
-}
-
 pub fn pull(path: &Path) -> Result<String> {
-    let mut shelf: Option<Vec<Shelved>> = None;
-    let r = pull_with(path, &mut || {
-        if super::vcs::has_tracked_changes(path) {
-            shelf = Some(shelve(path)?);
-        }
-        Ok(())
-    });
-    let Some(s) = shelf else { return r };
+    let _held = shelf::hold();
+    super::vcs::ready(path)?;
+    shelf::settle(path)?;
+    let done = pull_with(path);
     if super::vcs::in_merge(path) {
-        return r.context("Your work in progress is saved in .git/kiln-rescue");
+        let aside = "Your uncommitted work is set aside. It comes back when you finish or cancel the merge";
+        return if shelf::filled(path) { done.context(aside) } else { done };
     }
-    let notes = put_back(path, &s, r.is_ok());
-    r.map(|m| {
-        let kept = "your work in progress was kept and combined with theirs";
-        if notes.is_empty() { format!("{m}; {kept}") } else { format!("{m}; {kept}: {}", notes.join(" · ")) }
-    })
+    let Some(notes) = shelf::put_back(path) else { return done };
+    let notes = notes.join(" · ");
+    match done {
+        Ok(m) if notes.is_empty() => Ok(format!("{m}; {KEPT}")),
+        Ok(m) => Ok(format!("{m}; {KEPT}: {notes}")),
+        Err(e) if notes.is_empty() => Err(e),
+        Err(e) => Err(e.context(notes)),
+    }
 }
+const KEPT: &str = "your work in progress was kept and combined with theirs";
 
-fn pull_with(path: &Path, before: &mut dyn FnMut() -> Result<()>) -> Result<String> {
+fn pull_with(path: &Path) -> Result<String> {
     fetch(path)?;
     let branch = git::branch(path).context("Detached HEAD")?;
     let theirs = git::line(path, &["rev-parse", "-q", "--verify", "@{upstream}"])
@@ -306,9 +216,15 @@ fn pull_with(path: &Path, before: &mut dyn FnMut() -> Result<()>) -> Result<Stri
     if git::succeeds(path, &["merge-base", "--is-ancestor", &theirs, "HEAD"]) {
         return Ok("Already up to date".into());
     }
-    before()?;
+    let ahead = !git::succeeds(path, &["merge-base", "--is-ancestor", "HEAD", &theirs]);
+    let larger = git::larger(path);
+    if larger.is_none() {
+        shelf::fill(path)?;
+    } else if ahead {
+        super::vcs::own_only(path).context("You and your team both have new commits, so this pull is a merge")?;
+    }
     let head = git::commit_id(path, "HEAD").context("Make a first commit first")?;
-    if !git::succeeds(path, &["merge-base", "--is-ancestor", "HEAD", &theirs]) {
+    if ahead {
         let (left, combined) = super::vcs::start_merge(path, &theirs, "pull")?;
         if !left.is_empty() {
             bail!(
@@ -317,17 +233,20 @@ fn pull_with(path: &Path, before: &mut dyn FnMut() -> Result<()>) -> Result<Stri
             );
         }
         let news = arrived(path, &head, &theirs);
-        super::vcs::finish_merge(path, "Merge remote changes")?;
+        super::vcs::commit_merge(path, "Merge remote changes")?;
         let extra = if combined.is_empty() { String::new() } else { format!(". Combined by Kiln: {}", combined.join(" · ")) };
         return Ok(format!("Pulled and merged {news}{extra}"));
     }
     let news = arrived(path, &head, &theirs);
-    forward(path, &theirs)?;
-    Ok(if news.is_empty() { "Pulled new commits".into() } else { format!("Pulled {news}") })
+    // From the top, so that the store of every project in it is ready for new files.
+    forward(larger.as_deref().unwrap_or(path), &theirs, "pull")?;
+    let whole = larger.map(|top| format!(", for all of {}", top.display())).unwrap_or_default();
+    Ok(if news.is_empty() { format!("Pulled new commits{whole}") } else { format!("Pulled {news}{whole}") })
 }
 
 /// Moves the current branch forward to `to`; git refuses, changing nothing, when uncommitted changes touch the same files.
-pub fn forward(path: &Path, to: &str) -> Result<()> {
+pub fn forward(path: &Path, to: &str, why: &str) -> Result<()> {
+    super::vcs::spare_ignored(path, &format!("HEAD..{to}"), why)?;
     crate::project::store::before_git(path, false)?;
     git::run(path, &["merge", "--ff-only", "-q", to])
         .map(|_| ())
@@ -346,38 +265,80 @@ pub fn push(path: &Path) -> Result<String> {
     let said = String::from_utf8_lossy(&o.stdout);
     let refused = said.lines().find(|l| l.starts_with('!')).map(|l| l.rsplit('\t').next().unwrap_or("").to_string());
     match refused {
+        // The server's newest commit was on this branch once, so it was replaced here and nobody else pushed.
+        Some(why) if why.contains("non-fast-forward") && was_here(path, &b) => bail!(
+            "This branch no longer has commits you pushed before, as they were changed here. Pull to combine both, or push with --force-with-lease in a terminal"
+        ),
         Some(why) if why.contains("[rejected]") => bail!("Your team pushed first. Pull their work, then push again"),
         Some(why) => bail!("The server refused the push, so your commits are not shared yet: {why}"),
         None => bail!("{}", git::friendly(&String::from_utf8_lossy(&o.stderr))),
     }
 }
 
+/// Whether the commit the server has for `branch` was the tip of the branch here at some time.
+fn was_here(path: &Path, branch: &str) -> bool {
+    let Some(theirs) = git::commit_id(path, &format!("refs/remotes/origin/{branch}")) else { return false };
+    git::run(path, &["log", "-g", "--format=%H", &format!("refs/heads/{branch}"), "--"]).is_ok_and(|all| all.lines().any(|l| l == theirs))
+}
+
+/// What `api` says when the sign-in is no good any more. Only this asks to sign in again: a login that git itself needs
+/// is not Kiln's.
+pub const TOKEN_REFUSED: &str = "GitHub rejected the token";
+/// How long GitHub may take to answer.
+const PATIENCE: std::time::Duration = std::time::Duration::from_secs(30);
+
+fn asked<B>(request: ureq::RequestBuilder<B>, token: &str) -> ureq::RequestBuilder<B> {
+    request
+        .header("Authorization", &format!("Bearer {token}"))
+        .header("User-Agent", "kiln")
+        .header("Accept", "application/vnd.github+json")
+        .config()
+        // The body of an error says what is wrong.
+        .http_status_as_error(false)
+        .timeout_global(Some(PATIENCE))
+        .build()
+}
+
 pub fn api(token: &str, method: &str, url: &str, body: Option<Value>) -> anyhow::Result<Value> {
-    let auth = format!("Bearer {token}");
-    let mut resp = match (method, body) {
-        ("PATCH", Some(b)) => ureq::patch(url)
-            .header("Authorization", &auth)
-            .header("User-Agent", "kiln")
-            .header("Accept", "application/vnd.github+json")
-            .send_json(b),
-        ("POST", Some(b)) => ureq::post(url)
-            .header("Authorization", &auth)
-            .header("User-Agent", "kiln")
-            .header("Accept", "application/vnd.github+json")
-            .send_json(b),
-        _ => ureq::get(url)
-            .header("Authorization", &auth)
-            .header("User-Agent", "kiln")
-            .header("Accept", "application/vnd.github+json")
-            .call(),
+    let mut answer = match (method, body) {
+        ("PATCH", Some(b)) => asked(ureq::patch(url), token).send_json(b),
+        ("POST", Some(b)) => asked(ureq::post(url), token).send_json(b),
+        _ => asked(ureq::get(url), token).call(),
+    }?;
+    let status = answer.status().as_u16();
+    if status == 401 {
+        bail!(TOKEN_REFUSED);
     }
-    .map_err(|x| match x {
-        ureq::Error::StatusCode(401) => "GitHub rejected the token".to_string(),
-        ureq::Error::StatusCode(c) => format!("GitHub error {c}"),
-        o => o.to_string(),
-    })
-    .map_err(anyhow::Error::msg)?;
-    resp.body_mut().read_json::<Value>().map_err(anyhow::Error::from)
+    let said = answer.body_mut().read_json::<Value>();
+    if status >= 400 {
+        bail!("{}", refusal(status, &said.unwrap_or_default()));
+    }
+    Ok(said?)
+}
+
+/// GitHub's own words for what it refused.
+pub fn refusal(status: u16, said: &Value) -> String {
+    let texts = [&said["message"], &said["errors"][0]["message"]].into_iter().filter_map(Value::as_str).filter(|t| !t.is_empty());
+    let texts: Vec<&str> = texts.collect();
+    if texts.is_empty() { format!("GitHub error {status}") } else { format!("GitHub said: {}", texts.join(". ")) }
+}
+
+/// Every entry of a GitHub list, read page by page.
+pub fn api_list(token: &str, url: &str) -> Result<Vec<Value>> {
+    const PAGE: usize = 100;
+    const MOST_PAGES: usize = 200;
+    let join = if url.contains('?') { '&' } else { '?' };
+    let mut out = vec![];
+    for page in 1..=MOST_PAGES {
+        let v = api(token, "GET", &format!("{url}{join}per_page={PAGE}&page={page}"), None)?;
+        let Value::Array(entries) = v else { break };
+        let last = entries.len() < PAGE;
+        out.extend(entries);
+        if last {
+            break;
+        }
+    }
+    Ok(out)
 }
 
 pub fn login(token: &str) -> anyhow::Result<String> {
@@ -412,27 +373,12 @@ pub fn repo_from(r: &Value) -> Repo {
 }
 
 pub fn repos(token: &str) -> anyhow::Result<Vec<Repo>> {
-    let mut out = vec![];
-    for page in 1..=200 {
-        let v = api(
-            token,
-            "GET",
-            &format!(
-                "https://api.github.com/user/repos?per_page=100&page={page}&sort=updated&affiliation=owner,collaborator,organization_member"
-            ),
-            None,
-        )?;
-        let a = v.as_array().cloned().unwrap_or_default();
-        let n = a.len();
-        out.extend(a.iter().map(repo_from));
-        if n < 100 {
-            break;
-        }
-    }
-    Ok(out)
+    let url = "https://api.github.com/user/repos?sort=updated&affiliation=owner,collaborator,organization_member";
+    Ok(api_list(token, url)?.iter().map(repo_from).collect())
 }
 
 pub fn create_repo(token: &str, path: &Path, private: bool) -> Result<String> {
+    super::vcs::own_only(path)?;
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let v = api(token, "POST", "https://api.github.com/user/repos", Some(serde_json::json!({ "name": name, "private": private })))
         .map_err(anyhow::Error::msg)?;
@@ -450,15 +396,17 @@ pub struct Issue {
     pub user: String,
     pub url: String,
 }
+/// "owner/repository" of a GitHub address in any form: https, ssh or git@.
 pub fn github_slug(remote: &str) -> Option<String> {
-    let r = remote.strip_prefix("https://github.com/")?.trim_end_matches('/').trim_end_matches(".git");
-    (r.matches('/').count() == 1).then(|| r.to_string())
+    let rest = remote.trim();
+    let rest = rest.split_once("://").map_or(rest, |x| x.1);
+    let rest = rest.split_once('@').map_or(rest, |x| x.1);
+    let (host, path) = rest.split_once([':', '/'])?;
+    let slug = path.trim_matches('/').trim_end_matches(".git");
+    (host.eq_ignore_ascii_case("github.com") && slug.matches('/').count() == 1).then(|| slug.to_string())
 }
 pub fn issues(token: &str, slug: &str) -> anyhow::Result<Vec<Issue>> {
-    let v = api(token, "GET", &format!("https://api.github.com/repos/{slug}/issues?state=open&per_page=50"), None)?;
-    Ok(v.as_array()
-        .cloned()
-        .unwrap_or_default()
+    Ok(api_list(token, &format!("https://api.github.com/repos/{slug}/issues?state=open"))?
         .iter()
         .map(|i| Issue {
             number: i["number"].as_u64().unwrap_or(0),
@@ -471,6 +419,12 @@ pub fn issues(token: &str, slug: &str) -> anyhow::Result<Vec<Issue>> {
 }
 
 pub fn checkout(path: &Path, name: &str) -> Result<()> {
+    super::vcs::own_only(path)?;
+    // A branch that is only on the server is made here by the switch.
+    let id = ["heads", "remotes/origin"].iter().find_map(|place| git::commit_id(path, &format!("refs/{place}/{name}")));
+    if let Some(id) = id.filter(|_| git::has_commits(path)) {
+        super::vcs::spare_ignored(path, &format!("HEAD..{id}"), "switch")?;
+    }
     crate::project::store::before_git(path, false)?;
     git::run(path, &["switch", "-q", name]).map(|_| ()).context("Commit or discard your changes first")
 }
@@ -512,6 +466,8 @@ pub fn version(path: &Path) -> String {
 
 pub fn run(cmd: &mut Command, log: &(dyn Fn(String) + Sync)) -> anyhow::Result<()> {
     let mut ch = cmd
+        // A program that asks for a password stops, instead of waiting for a terminal nobody sees.
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()

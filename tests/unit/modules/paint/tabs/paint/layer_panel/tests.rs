@@ -1,3 +1,4 @@
+use super::thumbs::{THUMB_EVERY, ThumbWait, thumb_wait};
 use super::*;
 #[test]
 fn a_dragged_layer_drops_on_the_row_under_the_pointer_and_clamps_past_the_ends() {
@@ -35,9 +36,9 @@ fn a_menu_acts_on_every_pick_only_from_a_picked_row() {
 #[test]
 fn shift_click_picks_every_listed_row_between() {
     let rows = [9, 5, 3, 1];
-    assert_eq!(pick_range(&rows, 5, 1), vec![5, 3, 1]);
-    assert_eq!(pick_range(&rows, 1, 9), vec![9, 5, 3, 1]);
-    assert_eq!(pick_range(&rows, 2, 3), vec![3], "a current layer folded away picks the clicked row alone");
+    assert_eq!(crate::util::list::range_between(&rows, 5, 1), vec![5, 3, 1]);
+    assert_eq!(crate::util::list::range_between(&rows, 1, 9), vec![9, 5, 3, 1]);
+    assert_eq!(crate::util::list::range_between(&rows, 2, 3), vec![3], "a current layer folded away picks the clicked row alone");
 }
 #[test]
 fn a_changing_preview_is_remade_at_most_every_quarter_second() {

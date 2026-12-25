@@ -122,6 +122,11 @@ impl Engine {
         );
     }
 
+    pub(super) fn record_rename(&mut self, from: &Path, to: &Path) {
+        let label = format!("Rename {} to {}", name_of(from), name_of(to));
+        self.record_step(Step::Renamed { from: from.to_path_buf(), to: to.to_path_buf() }, label);
+    }
+
     pub(super) fn record_created(&mut self, paths: &[PathBuf]) {
         for p in paths {
             self.record_step(Step::Created { path: p.clone(), held: None }, format!("Create {}", name_of(p)));
@@ -153,12 +158,7 @@ impl Engine {
         std::fs::create_dir_all(&slot).ok()?;
         let held = slot.join(path.file_name()?);
         std::fs::rename(path, &held).ok()?;
-        for suffix in [".import", ".uid"] {
-            let side = PathBuf::from(format!("{}{}", path.display(), suffix));
-            if side.exists() {
-                let _ = std::fs::rename(&side, PathBuf::from(format!("{}{}", held.display(), suffix)));
-            }
-        }
+        refs::move_notes(path, &held);
         Some(held)
     }
 
@@ -173,12 +173,7 @@ impl Engine {
         if std::fs::rename(held, path).is_err() {
             return false;
         }
-        for suffix in [".import", ".uid"] {
-            let side = PathBuf::from(format!("{}{}", held.display(), suffix));
-            if side.exists() {
-                let _ = std::fs::rename(&side, PathBuf::from(format!("{}{}", path.display(), suffix)));
-            }
-        }
+        refs::move_notes(held, path);
         true
     }
 
@@ -187,33 +182,15 @@ impl Engine {
         if (to.exists() && !same_file_other_case(from, to)) || std::fs::rename(from, to).is_err() {
             return false;
         }
-        for suffix in [".import", ".uid"] {
-            let side = PathBuf::from(format!("{}{}", from.display(), suffix));
-            if side.exists() {
-                let _ = std::fs::rename(&side, PathBuf::from(format!("{}{}", to.display(), suffix)));
-            }
-        }
-        let mut moved = refs::move_references(&project, &res_path(&project, from), &res_path(&project, to));
-        if to.extension().is_some_and(|e| e == "kn") {
-            let (old_gd, new_gd) = (from.with_extension("gd"), to.with_extension("gd"));
-            let generated = std::fs::read_to_string(&old_gd).ok().filter(|t| t.contains("# kiln-generated-from:"));
-            if let Some(text) = generated
-                && !new_gd.exists()
-                && std::fs::rename(&old_gd, &new_gd).is_ok()
-            {
-                let old_name = from.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                let new_name = to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                let _ = crate::util::files::save_file(
-                    &new_gd,
-                    text.replace(&format!("# kiln-generated-from: {old_name}"), &format!("# kiln-generated-from: {new_name}")),
-                );
-                let side = PathBuf::from(format!("{}.uid", old_gd.display()));
-                if side.exists() {
-                    let _ = std::fs::rename(&side, PathBuf::from(format!("{}.uid", new_gd.display())));
-                }
-                moved += refs::move_references(&project, &res_path(&project, &old_gd), &res_path(&project, &new_gd));
-                self.follow_moved_path(&project, &old_gd, &new_gd);
-            }
+        self.after_rename(&project, from, to);
+        true
+    }
+
+    /// What follows a rename that is done on the disk: the paths in the game's files, the class of a C# file, the open scene.
+    pub(super) fn after_rename(&mut self, project: &Path, from: &Path, to: &Path) {
+        let followed = refs::follow_move(project, from, to);
+        if let Some((old, new)) = &followed.generated {
+            self.follow_moved_path(project, old, new);
         }
         if to.extension().is_some_and(|e| e == "cs") {
             let old_class = from.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -228,12 +205,11 @@ impl Engine {
                 }
             }
         }
-        self.follow_moved_path(&project, from, to);
-        if moved > 0 {
-            notify(Level::Success, format!("Updated {moved} file(s) that pointed at it"));
+        self.follow_moved_path(project, from, to);
+        if followed.changed > 0 {
+            notify(Level::Success, crate::util::text::pl(format!("Updated {} file(s) that pointed at it", followed.changed)));
         }
         self.scan_files();
-        true
     }
 
     pub(super) fn follow_moved_path(&mut self, project: &Path, from: &Path, to: &Path) {
@@ -260,18 +236,8 @@ impl Engine {
         }
         let mut pairs: Vec<(String, String)> = vec![];
         if to.is_dir() {
-            fn files_in(dir: &Path, out: &mut Vec<PathBuf>) {
-                for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-                    let path = entry.path();
-                    if path.is_dir() {
-                        files_in(&path, out);
-                    } else {
-                        out.push(path);
-                    }
-                }
-            }
             let mut inside = vec![];
-            files_in(to, &mut inside);
+            crate::util::files::files_into(to, &|_| false, &|_| true, &mut inside);
             for now in inside {
                 if let Ok(rest) = now.strip_prefix(to) {
                     pairs.push((res_path(project, &from.join(rest)), res_path(project, &now)));

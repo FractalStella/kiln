@@ -5,24 +5,6 @@ use anyhow::Context as _;
 const RELEASES: &str = "https://github.com/FractalStella/kiln-releases/releases/tag/v";
 const PREVIEW_PAGE: &str = "https://kiln.genofrac.com/index.html#preview";
 
-fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(to)?;
-    for entry in std::fs::read_dir(from)? {
-        let entry = entry?;
-        let name = entry.file_name();
-        if matches!(name.to_str(), Some(".godot" | "builds" | "target" | "node_modules")) {
-            continue;
-        }
-        let kind = entry.file_type()?;
-        if kind.is_dir() {
-            copy_tree(&entry.path(), &to.join(&name))?;
-        } else if kind.is_file() {
-            std::fs::copy(entry.path(), to.join(&name))?;
-        }
-    }
-    Ok(())
-}
-
 pub(super) fn backup(folder: &std::path::Path, version: &str) -> anyhow::Result<PathBuf> {
     let name = folder.file_name().map(|n| n.to_string_lossy().into_owned()).context("That folder has no name")?;
     let parent = folder.parent().context("That folder cannot be copied")?;
@@ -30,7 +12,10 @@ pub(super) fn backup(folder: &std::path::Path, version: &str) -> anyhow::Result<
         .map(|n| parent.join(format!("{name} (backup, Kiln {version}){}", if n == 1 { String::new() } else { format!(" {n}") })))
         .find(|p| !p.exists())
         .context("There are too many backups already")?;
-    copy_tree(folder, &to).map_err(|e| anyhow::anyhow!("The backup failed: {e}"))?;
+    crate::util::files::copy_folder(folder, &to, &|p| {
+        matches!(p.file_name().and_then(|n| n.to_str()), Some(".godot" | "builds" | "target" | "node_modules"))
+    })
+    .map_err(|e| anyhow::anyhow!("The backup failed: {e}"))?;
     Ok(to)
 }
 

@@ -41,14 +41,26 @@ fn grey_and_contrast_change_the_pixels_and_keep_the_alpha() {
 
 #[test]
 fn the_export_holds_the_picture_at_its_own_pixels() {
-    use super::super::export::{Detail, Source, area, pixels, render, scale, wrap};
-    let it = Item { id: 1, w: 4, h: 2, scale: 0.5, ..Item::default() };
-    let items = [it];
+    use super::super::export::{Detail, area, pixels, render, scale, wrap};
+    let px: Vec<u8> = (0..8u8).flat_map(|i| [i * 30, 0, 0, 255]).collect();
+    let png = crate::imgfmt::png(4, 2, &px, image::ExtendedColorType::Rgba8).unwrap();
+    let file = Some(super::super::pictures::Packed::new(png));
+    let items = [Item { id: 1, w: 4, h: 2, scale: 0.5, file, ..Item::default() }];
     let a = area(&items, 0.0).unwrap();
     let k = scale(&items, a, Detail::Full);
     assert_eq!(pixels(a, k), (4, 2));
-    let px: Vec<u8> = (0..8u8).flat_map(|i| [i * 30, 0, 0, 255]).collect();
-    let pictures: std::collections::HashMap<u32, Source> = [(1, (4, 2, std::sync::Arc::new(px.clone())))].into();
-    assert_eq!(render(&items, &pictures, a, k, None), (4, 2, px));
+    assert_eq!(render(&items, a, k, None, |_| ()), (4, 2, px));
     assert_eq!(wrap("red scarf\nx", 5.0, |_| 1.0), ["red", "scarf", "x"]);
+}
+
+#[test]
+fn an_exported_line_is_whole_and_crossings_are_no_darker() {
+    use super::super::export::render;
+    let cross = [pos2(10.0, 50.0), pos2(90.0, 50.0), pos2(50.0, 10.0), pos2(50.0, 90.0)];
+    let it = Item { opacity: 0.5, ..Item::drawn(1, &cross, false).unwrap() };
+    let (w, _, px) = render(&[it], Rect::from_min_size(Pos2::ZERO, vec2(100.0, 100.0)), 1.0, None, |_| ());
+    let alpha = |x: u32, y: u32| px[((y * w + x) * 4 + 3) as usize];
+    assert_eq!(alpha(30, 50), 128);
+    assert_eq!(alpha(50, 50), 128);
+    assert_eq!(alpha(15, 15), 0);
 }

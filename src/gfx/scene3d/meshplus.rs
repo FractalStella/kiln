@@ -352,12 +352,6 @@ fn edge_map(m: &EMesh) -> HashMap<Edge, Vec<usize>> {
     }
     e
 }
-fn directed(m: &EMesh, a: u32, b: u32) -> bool {
-    m.faces.iter().any(|f| {
-        let n = f.v.len();
-        (0..n).any(|k| f.v[k] == a && f.v[(k + 1) % n] == b)
-    })
-}
 fn middle(m: &EMesh, vs: &HashSet<u32>) -> Vec3 {
     if vs.is_empty() {
         return Vec3::ZERO;
@@ -798,7 +792,7 @@ fn grid_fill(m: &mut EMesh, edges: &HashSet<Edge>, span: usize, offset: i32) -> 
         |s: usize| [s, s + span, s + half, s + half + span].iter().map(|&i| std::f32::consts::PI - corner(&ring, i % l)).sum::<f32>();
     let best = (0..l).max_by(|a, b| sharpness(*a).total_cmp(&sharpness(*b)).then(b.cmp(a))).unwrap_or(0);
     ring.rotate_left((best as i32 + offset).rem_euclid(l as i32) as usize);
-    if directed(m, ring[0], ring[1]) {
+    if super::meshtools::has_directed(m, ring[0], ring[1]) {
         ring.reverse();
         ring.rotate_right(1);
     }
@@ -855,7 +849,7 @@ fn fill_holes(m: &mut EMesh, pick: &Pick, max_sides: usize) -> anyhow::Result<Pi
         if m.faces.iter().any(|f| f.v.len() == ring.len() && f.v.iter().all(|x| ring.contains(x))) {
             continue;
         }
-        if directed(m, ring[0], ring[1]) {
+        if super::meshtools::has_directed(m, ring[0], ring[1]) {
             ring.reverse();
         }
         let material = m.faces.iter().find(|f| f.v.contains(&ring[0])).and_then(|f| f.m);
@@ -1282,7 +1276,7 @@ fn bisect(m: &mut EMesh, pick: &Pick, at: Vec3, normal: Vec3, fill: bool, clear_
             if !closed || ring.len() < 3 {
                 continue;
             }
-            if directed(m, ring[0], ring[1]) {
+            if super::meshtools::has_directed(m, ring[0], ring[1]) {
                 ring.reverse();
             }
             let material = m.faces.iter().find(|f| f.v.contains(&ring[0])).and_then(|f| f.m);

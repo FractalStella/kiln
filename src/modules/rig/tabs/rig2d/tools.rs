@@ -160,11 +160,15 @@ impl Rig2d {
             (self.ext_ui.mask_op, self.ext_ui.mask_feather, self.ext_ui.mask_invert, self.ext_ui.tpl_name.take());
         let follow = if is_group || self.ext_ui.follow_layer { Follow::Node(target) } else { Follow::None };
         let fref = self.follow_world(follow);
-        if let (Shape::Brush { strokes, .. }, Some(sm)) = (&shape, self.ext_ui.sel_mask) {
-            if let Some(doc) = self.doc.as_mut() {
-                if let Some(m) = doc.ext.masks.iter_mut().find(|m| m.id == sm && m.target == target) {
-                    if let Shape::Brush { strokes: old, .. } = &mut m.shape {
-                        old.extend(strokes.clone());
+        // More strokes go into the picked brush mask when they are of the same kind; else they are a mask of their own.
+        if let (Shape::Brush { strokes, radius }, Some(sm)) = (&shape, self.ext_ui.sel_mask) {
+            let same = |m: &&mut MaskDef| m.id == sm && m.target == target && m.mode == op && m.invert == invert;
+            if let Some(m) = self.doc.as_mut().and_then(|d| d.ext.masks.iter_mut().find(same)) {
+                // The mask may have moved with what it follows, so the strokes go where it was drawn.
+                let back = self.pose.as_ref().map_or(IDENT, |p| inv(&m.matrix(p)));
+                if let Shape::Brush { strokes: old, radius: size } = &mut m.shape {
+                    if *size == *radius {
+                        old.extend(strokes.iter().map(|s| s.iter().map(|p| apply(&back, p[0], p[1])).collect()));
                         self.dirty = true;
                         self.commit();
                         return;
@@ -513,7 +517,7 @@ impl Rig2d {
             Tool::Mask => match self.ext_ui.mask_kind {
                 MaskKind::Freehand => {
                     let pts = std::mem::take(&mut self.ext_ui.mask_draft);
-                    let s = masks::simplify(&pts, 2.5 / self.view.zoom);
+                    let s = crate::util::geom::simplify_line(&pts, 2.5 / self.view.zoom);
                     if s.len() >= 3 {
                         self.add_mask_shape(Shape::Polygon(s));
                     }
@@ -818,14 +822,10 @@ impl Rig2d {
                 done |= r.drag_stopped() || r.lost_focus();
             }};
         }
-        ui.horizontal(|ui| {
-            if crate::ui::colour::button(ui, &mut lq.color).changed() {
-                moved = true;
-                done = true;
-            }
-            ui.label("Colour");
-        });
-        sl!(lq.thickness, 2.0..=160.0, "thickness px");
+        // A jet sets it with its stream, in the section above.
+        if lq.v2.mode != liquid2::Mode::Jet {
+            sl!(lq.thickness, 2.0..=160.0, "thickness px");
+        }
         sl!(lq.amount, 0.0..=2.0, "amount of liquid");
         sl!(lq.grow, 0.0..=10.0, "grow duration s");
         crate::theme::kit::Fold::new("Advanced").id_salt(("liq_adv", id)).show(ui, |ui| {
@@ -836,11 +836,7 @@ impl Rig2d {
                     done |= r.drag_stopped() || r.lost_focus();
                 }};
             }
-            sl!(lq.opacity, 0.1..=1.0, "opacity");
-            sl!(lq.gloss, 0.0..=2.0, "specular");
-            sl!(lq.edge_dark, 0.0..=1.0, "edge darkening");
             sl!(lq.thick_var, 0.0..=1.0, "thickness variation");
-            sl!(lq.viscosity, 0.0..=1.0, "viscosity");
             {
                 let mut d = lq.drips as i32;
                 let r = ui.add(crate::theme::slider(&mut d, 0..=liquid::MAX_DRIPS as i32).text("Drip count"));
@@ -849,10 +845,8 @@ impl Rig2d {
                 done |= r.drag_stopped() || r.lost_focus();
             }
             sl!(lq.drip_speed, 0.1..=4.0, "drip speed");
-            sl!(lq.gravity, 0.1..=4.0, "gravity");
             sl!(lq.sag, 0.0..=240.0, "sag px");
             sl!(lq.wobble, 0.0..=2.0, "wobble");
-            sl!(lq.start, 0.0..=20.0, "start time s");
             sl!(lq.loop_len, 0.0..=20.0, "loop length s (0 = free)");
             sl!(lq.fall, 0.0..=1500.0, "fall distance px");
             {

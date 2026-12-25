@@ -1,6 +1,8 @@
+pub mod box_blur;
 pub mod brush;
 pub mod gfx3d;
 pub mod gpu;
+pub mod letters;
 pub mod pigment;
 pub mod retro;
 pub mod rig2d;

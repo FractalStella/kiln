@@ -39,7 +39,7 @@ fn both_views_draw() {
             theme::apply(&ctx);
             let mut app = FontTab { view, find: "capital".into(), ..FontTab::default() };
             // A drawn character, so its spacing, kerning pairs and mark show too.
-            app.set_mask('A', Some(vec![255; CELL * CELL]));
+            app.doc.draw('A', vec![255; CELL * CELL]);
             kern::add(&mut app.doc.kern, 'A', "VT".chars());
             app.doc.marks.insert('A', marks::Mark::Redraw);
             for _ in 0..3 {

@@ -11,7 +11,8 @@ pub struct State {
 }
 
 pub fn dial(ui: &mut egui::Ui, deg: &mut f32, size: f32) -> egui::Response {
-    let (rect, mut resp) = ui.allocate_exact_size(vec2(size, size), egui::Sense::click_and_drag());
+    let (rect, resp) = ui.allocate_exact_size(vec2(size, size), egui::Sense::click_and_drag());
+    let mut resp = crate::theme::kit::name(ui, resp, "Angle dial");
     let c = rect.center();
     let r = size / 2.0 - 3.0;
     let p = ui.painter();
@@ -242,7 +243,8 @@ impl Rig2d {
                 if let Some(d) = self.doc.as_mut() { for b in d.bones.iter_mut().filter(|b| !b.phys.on) { b.phys = phys::BonePhys { on: true, ..Default::default() }; } }
                 bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
             if crate::theme::btn(ui, "Preview wind").on_hover_text("Play the animation (a clip is created when there is none) to see the wind move the bones. Physics previews while playing or in Animate mode.").clicked() {
-                self.x.phys_on = true; self.ensure_anim(); self.playing = true; self.dirty = true; }
+                self.x.phys_on = true; self.playing = true; self.dirty = true;
+                if self.anim.is_none() { self.ensure_anim(); self.commit(); } }
             if self.cur_anim().is_some_and(|a| a.params.keys().any(|k| k.starts_with("env:"))) && crate::theme::btn_any(ui, crate::theme::danger("Clear wind keys")).on_hover_text("Remove the wind / gravity keys of the current clip").clicked() {
                 if let Some(a) = self.anim_mut() { a.params.retain(|k, _| !k.starts_with("env:")); } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
         });

@@ -17,60 +17,46 @@ impl Commit {
     pub(super) fn conflict_panel(&mut self, ui: &mut egui::Ui) {
         let clashing: Vec<String> = self.files.iter().filter(|f| f.conflicted).map(|f| f.path.clone()).collect();
         let (mut fixed, mut fix) = (None, None);
-        egui::Frame::new().stroke(egui::Stroke::new(1.5, theme::WARNING)).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            if clashing.is_empty() {
-                ui.label(RichText::new("All conflicts are solved. Finish the merge below.").color(theme::SUCCESS));
-            } else {
-                ui.label(RichText::new("You and a teammate changed the same files").strong().color(theme::WARNING));
-                ui.label(
-                    RichText::new("Pick whose version wins where you both changed the same spot (everything else from both of you is kept), or fix it by hand. Both versions are saved in .git/kiln-rescue.")
-                        .color(theme::TEXT_SECONDARY),
-                );
-                egui::ScrollArea::vertical().id_salt("commit_conflicts").max_height(150.0).show(ui, |ui| {
-                    for file in &clashing {
-                        ui.add(egui::Label::new(RichText::new(file).color(theme::TEXT)).truncate()).on_hover_text(file);
-                        // Text with conflict markers can be fixed in Code; art and other binary files only by picking a side.
-                        let text = std::fs::read(self.project.join(file)).ok().filter(|b| vcs::is_text(b)).map(|b| String::from_utf8_lossy(&b).into_owned());
-                        ui.horizontal_wrapped(|ui| {
-                            if crate::theme::btn(ui, "Keep mine").clicked() {
-                                self.ask = Some(Danger::Side(file.clone(), "ours"));
-                            }
-                            if crate::theme::btn(ui, "Use theirs").clicked() {
-                                self.ask = Some(Danger::Side(file.clone(), "theirs"));
-                            }
-                            if let Some(text) = &text {
-                                let marked = vcs::has_markers(text);
-                                if crate::theme::btn(ui, "Fix by hand").on_hover_text("Edit the file here, beside the list").clicked() {
-                                    fix = Some((file.clone(), text.clone()));
-                                }
-                                if crate::theme::enabled_group(
-                                    ui,
-                                    !marked,
-                                    "The file still has conflict markers (<<<<<<<, =======, >>>>>>>)",
-                                    |ui| crate::theme::btn(ui, "Mark as fixed"),
-                                )
-                                .inner
-                                .clicked()
-                                {
-                                    fixed = Some(file.clone());
-                                }
-                            }
-                        });
+        let merging = self.look.merging;
+        if clashing.is_empty() {
+            theme::note(ui, theme::Tone::Moss, "All conflicts are solved. Finish the merge below.");
+        } else {
+            let who = if merging { "You and a teammate changed" } else { "Your stored changes and newer work changed" };
+            theme::note(ui, theme::Tone::Gold, &format!("{who} the same files: keep one version, or fix it by hand."));
+            for file in &clashing {
+                ui.add(egui::Label::new(RichText::new(file).color(theme::TEXT)).truncate()).on_hover_text(file);
+                // Text with conflict markers can be fixed in Code; art and other binary files only by picking a side.
+                let marked = self.look.marked.get(file).copied();
+                ui.horizontal_wrapped(|ui| {
+                    for (version, side) in vcs::versions(merging).iter().zip(["ours", "theirs"]) {
+                        if theme::btn(ui, version.button).clicked() {
+                            self.ask = Some(Danger::Side(file.clone(), side));
+                        }
+                    }
+                    let Some(marked) = marked else { return };
+                    if theme::btn(ui, "Fix by hand").on_hover_text("Edit the file here, beside the list").clicked() {
+                        fix = Some((file.clone(), vcs::conflict_text(&self.project, file)));
+                    }
+                    let why = "The file still has conflict markers (<<<<<<<, =======, >>>>>>>)";
+                    if theme::enabled_group(ui, !marked, why, |ui| theme::btn(ui, "Mark as fixed")).inner.clicked() {
+                        fixed = Some(file.clone());
                     }
                 });
             }
-            if crate::theme::btn_any(ui, theme::danger("Cancel the merge")).on_hover_text("Go back to how things were before the pull").clicked() {
-                self.ask = Some(Danger::AbortMerge);
-            }
-        });
+        }
+        let too_wide = self.look.too_wide.as_deref();
+        let cancel = |ui: &mut egui::Ui| theme::quiet_button(ui, "Cancel the merge…", "Go back to how things were before it");
+        if merging && theme::enabled_group(ui, too_wide.is_none(), too_wide.unwrap_or_default(), cancel).inner.clicked() {
+            self.ask = Some(Danger::AbortMerge);
+        }
+        ui.add_space(theme::size::GAP_M);
         if let Some((file, text)) = fix {
             // What was typed before is kept.
             self.drafts.entry(file.clone()).or_insert_with(|| Draft { was: text.clone(), text });
             self.picked = Some(file);
         }
-        if let Some(file) = fixed {
-            match vcs::mark_resolved(&self.project, &file) {
+        if let Some(file) = fixed.filter(|_| self.free()) {
+            match self.mark_fixed(&file) {
                 Ok(()) => notify(Level::Success, format!("Solved {file}")),
                 Err(e) => notify(Level::Error, format!("{e:#}")),
             }
@@ -113,7 +99,7 @@ impl Commit {
                 notify(Level::Error, format!("Could not open {file}: {e}"));
             }
         }
-        if save {
+        if save && self.free() {
             match self.save_fix(file) {
                 Ok(()) => {
                     notify(Level::Success, format!("Solved {file}"));
@@ -127,6 +113,14 @@ impl Commit {
             self.drafts.remove(file);
             self.preview = None;
         }
+    }
+
+    /// Settles a file that was fixed in another program, which may have changed it since the list was read.
+    fn mark_fixed(&self, file: &str) -> anyhow::Result<()> {
+        if vcs::has_markers(&vcs::conflict_text(&self.project, file)) {
+            anyhow::bail!("{file} still has conflict markers");
+        }
+        vcs::mark_resolved(&self.project, file)
     }
 
     /// Writes what was typed for `file` and marks it as fixed. A failure leaves both the conflict and the text.

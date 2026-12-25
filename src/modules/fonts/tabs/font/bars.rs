@@ -14,9 +14,9 @@ impl FontTab {
             "font",
             |ui| {
                 let empty = total - done;
-                theme::fact(ui, "characters", crate::util::text::pl(format!("{total} character(s), {empty} empty")));
+                theme::fact(ui, "characters", pl(format!("{total} character(s), {empty} empty")));
                 if ligs > 0 {
-                    theme::fact(ui, "ligatures", crate::util::text::pl(format!("{ligs} ligature(s)")));
+                    theme::fact(ui, "ligatures", pl(format!("{ligs} ligature(s)")));
                 }
             },
             |_| {},

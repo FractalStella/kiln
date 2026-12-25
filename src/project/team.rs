@@ -63,11 +63,14 @@ pub fn source() -> Option<PathBuf> {
 fn read(f: Option<&Path>) -> Team {
     f.and_then(|f| std::fs::read(f).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
-fn write(f: &Path, team: &Team) -> anyhow::Result<()> {
-    if let Some(d) = f.parent() {
-        std::fs::create_dir_all(d)?;
+
+/// An error when `file` is there but cannot be read as a team: saving would replace the people in it.
+pub fn check(file: &Path) -> anyhow::Result<()> {
+    let text = crate::util::files::read_or_empty(file).with_context(|| format!("Could not read {}", file.display()))?;
+    if !text.trim().is_empty() {
+        serde_json::from_str::<Team>(&text).with_context(|| format!("{} is damaged, so Kiln does not save over it", file.display()))?;
     }
-    crate::util::files::save_file(f, &serde_json::to_vec_pretty(team)?).map_err(anyhow::Error::from)
+    Ok(())
 }
 
 pub fn identity() -> Option<Member> {
@@ -158,11 +161,12 @@ pub fn load() -> Team {
 pub fn store(team: &Team) -> anyhow::Result<()> {
     let to = file();
     if let Some(f) = &to {
+        check(f)?;
         let mut kept = team.clone();
         if crate::workspace::current_folder().is_some() {
             kept.me.clear();
         }
-        write(f, &kept)?;
+        crate::util::files::save_json(f, &kept)?;
     }
     *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some((to, team.clone()));
     Ok(())

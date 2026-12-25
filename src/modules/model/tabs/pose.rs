@@ -909,13 +909,7 @@ impl Tab for Pose {
                                 if let Some((_, _, o, _)) = gf {
                                     if let Some(c) = to_screen(o) {
                                         let ang = (q.y - c.y).atan2(q.x - c.x);
-                                        let mut da = ang - last;
-                                        if da > std::f32::consts::PI {
-                                            da -= std::f32::consts::TAU;
-                                        }
-                                        if da < -std::f32::consts::PI {
-                                            da += std::f32::consts::TAU;
-                                        }
+                                        let da = crate::util::geom::short_turn(ang - last);
                                         self.grabbed.turned += if axis.dot(cam.eye - o) > 0.0 { -da } else { da };
                                         let want =
                                             if mods.command { snap(self.grabbed.turned, 15f32.to_radians()) } else { self.grabbed.turned };

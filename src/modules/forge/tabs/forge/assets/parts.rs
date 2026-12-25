@@ -706,20 +706,11 @@ pub(super) fn get(store: &Path, id: &str) -> Option<Part> {
 }
 fn write_part(store: &Path, p: &Part) -> anyhow::Result<()> {
     std::fs::create_dir_all(store.join(&p.id))?;
-    std::fs::write(store.join(&p.id).join("part.json"), serde_json::to_string_pretty(p)? + "\n").map_err(anyhow::Error::from)
+    crate::util::files::save_file(store.join(&p.id).join("part.json"), serde_json::to_string_pretty(p)? + "\n").map_err(anyhow::Error::from)
 }
 
 pub(super) fn slug(s: &str) -> String {
-    let r: String = s.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
-    let mut out = String::new();
-    for c in r.chars() {
-        if c == '-' && out.ends_with('-') {
-            continue;
-        }
-        out.push(c);
-    }
-    let t = out.trim_matches('-').to_string();
-    if t.is_empty() { "part".into() } else { t }
+    crate::util::text::slug(s, '-', "part")
 }
 
 #[derive(Clone, Debug, Default)]
@@ -846,7 +837,7 @@ pub(super) fn save_part(project: &Path, store: &Path, spec: &SaveSpec) -> anyhow
         if let Some(parent) = dest.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::write(&dest, bytes)?;
+        crate::util::files::save_file(&dest, bytes)?;
         meta_files.push(PartFile { rel, kind: (*kind).into(), hash: hash(bytes) });
     }
     let mut history = prior.as_ref().map(|p| p.history.clone()).unwrap_or_default();
@@ -928,7 +919,7 @@ pub(super) fn registry(project: &Path) -> BTreeMap<String, Installed> {
 }
 fn save_registry(project: &Path, r: &BTreeMap<String, Installed>) -> anyhow::Result<()> {
     let _ = std::fs::create_dir_all(project.join("kiln"));
-    crate::util::files::save_file(registry_path(project), serde_json::to_string_pretty(r)? + "\n").map_err(anyhow::Error::from)
+    crate::project::save_game_json(&registry_path(project), &(serde_json::to_string_pretty(r)? + "\n"))
 }
 
 pub(super) fn installed_for(project: &Path, id: &str) -> Option<(String, Installed)> {
@@ -984,7 +975,7 @@ pub(super) fn install(project: &Path, store: &Path, id: &str) -> anyhow::Result<
         if let Some(p) = dest.parent() {
             std::fs::create_dir_all(p)?;
         }
-        std::fs::write(&dest, &bytes)?;
+        crate::util::files::save_file(&dest, &bytes)?;
         files.insert(rel, hash(&bytes));
     }
     if !part.requires.is_empty() {
@@ -1135,6 +1126,11 @@ pub(super) fn plan_pull(project: &Path, store: &Path, slug_key: &str) -> anyhow:
     Ok((items, part))
 }
 
+/// Copies a file you changed to `<name>.mine` beside it. The library's version replaces it only when that worked.
+fn keep_mine(file: &Path) -> std::io::Result<u64> {
+    std::fs::copy(file, file.with_extension(format!("{}.mine", file.extension().and_then(|e| e.to_str()).unwrap_or("bak"))))
+}
+
 pub(super) fn apply_pull(project: &Path, store: &Path, slug_key: &str, take_theirs: &BTreeSet<String>) -> anyhow::Result<usize> {
     let (items, part) = plan_pull(project, store, slug_key)?;
     let mut reg = registry(project);
@@ -1150,29 +1146,23 @@ pub(super) fn apply_pull(project: &Path, store: &Path, slug_key: &str, take_thei
                 if let Some(p) = dest.parent() {
                     std::fs::create_dir_all(p)?;
                 }
-                std::fs::write(&dest, &inc[&it.rel])?;
+                crate::util::files::save_file(&dest, &inc[&it.rel])?;
                 inst.files.insert(it.rel.clone(), hash(&inc[&it.rel]));
                 changed += 1;
             }
             PullStatus::Merge if !take_theirs.contains(&it.rel) => {
                 if let Some((bytes, _)) = try_merge(project, store, &part, &installed, &it.rel, &inc[&it.rel]) {
-                    let _ = std::fs::copy(
-                        &dest,
-                        dest.with_extension(format!("{}.mine", dest.extension().and_then(|e| e.to_str()).unwrap_or("bak"))),
-                    );
-                    std::fs::write(&dest, bytes)?;
+                    keep_mine(&dest)?;
+                    crate::util::files::save_file(&dest, bytes)?;
                     inst.files.insert(it.rel.clone(), hash(&inc[&it.rel]));
                     changed += 1;
                 }
             }
             PullStatus::Conflict | PullStatus::Merge if take_theirs.contains(&it.rel) => {
                 if dest.is_file() {
-                    let _ = std::fs::copy(
-                        &dest,
-                        dest.with_extension(format!("{}.mine", dest.extension().and_then(|e| e.to_str()).unwrap_or("bak"))),
-                    );
+                    keep_mine(&dest)?;
                 }
-                std::fs::write(&dest, &inc[&it.rel])?;
+                crate::util::files::save_file(&dest, &inc[&it.rel])?;
                 inst.files.insert(it.rel.clone(), hash(&inc[&it.rel]));
                 changed += 1;
             }
@@ -1301,7 +1291,7 @@ pub(super) fn push(
         if let Some(p) = dest.parent() {
             std::fs::create_dir_all(p)?;
         }
-        std::fs::write(&dest, bytes)?;
+        crate::util::files::save_file(&dest, bytes)?;
         meta_files.push(PartFile { rel: rel.clone(), kind: (*kind).into(), hash: hash(bytes) });
     }
     let mut updated = part.clone();
@@ -1365,7 +1355,7 @@ pub(super) fn restore_version(store: &Path, id: &str, version: u32) -> anyhow::R
         std::fs::create_dir_all(target.parent().unwrap_or(&files_dir))?;
         let mut bytes = vec![];
         std::io::Read::read_to_end(&mut f, &mut bytes)?;
-        std::fs::write(&target, bytes)?;
+        crate::util::files::save_file(&target, bytes)?;
     }
     let old_meta: Option<Part> = std::fs::read_to_string(store.join(id).join("history").join(format!("v{version}.json")))
         .ok()
@@ -1461,7 +1451,7 @@ pub(super) fn import_kasset(store: &Path, file: &Path) -> anyhow::Result<Part> {
         std::fs::create_dir_all(target.parent().unwrap_or(&root))?;
         let mut bytes = vec![];
         std::io::Read::read_to_end(&mut f, &mut bytes)?;
-        std::fs::write(&target, bytes)?;
+        crate::util::files::save_file(&target, bytes)?;
     }
     Ok(meta)
 }

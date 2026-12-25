@@ -138,6 +138,59 @@ impl<D> Steps<D> {
     }
 }
 
+/// Undo for a document small enough to compare and copy whole: it remembers the document as the last step left it, and
+/// makes one step of all that changed since. Big parts (pictures) are shared in the document (`Arc`), not copied.
+pub struct Recorder<D> {
+    kept: D,
+    steps: Steps<D>,
+}
+
+impl<D: Clone + PartialEq + 'static> Recorder<D> {
+    /// Keeps at most `max_steps`, and as many as fit in `max_bytes`.
+    pub fn new(now: D, max_steps: usize, max_bytes: usize) -> Self {
+        Recorder { kept: now, steps: Steps::new(max_steps, max_bytes) }
+    }
+    /// The document as the last step left it.
+    pub fn kept(&self) -> &D {
+        &self.kept
+    }
+    /// Makes a step of what changed since the last one, if anything did. `about` names it ("move") and says roughly how
+    /// many bytes it keeps, from the document before and after.
+    pub fn keep(&mut self, now: &D, about: impl FnOnce(&D, &D) -> (String, usize)) {
+        if *now == self.kept {
+            return;
+        }
+        let (name, size) = about(&self.kept, now);
+        let before = std::mem::replace(&mut self.kept, now.clone());
+        self.steps.record(Snapshot { name, before, after: now.clone(), size: size / 2 });
+    }
+    /// Undoes or redoes one step; false when there is none. Call `keep` first, or what changed since is lost.
+    pub fn step(&mut self, doc: &mut D, redo: bool) -> bool {
+        let done = if redo { self.steps.redo(doc) } else { self.steps.undo(doc) };
+        if done {
+            self.kept = doc.clone();
+        }
+        done
+    }
+    /// What `Tab::undo_next` answers. `name` names what changed since the last step, as in `keep`.
+    pub fn next(&self, now: &D, redo: bool, name: impl FnOnce(&D, &D) -> String) -> crate::modules::UndoNext {
+        use crate::modules::UndoNext::{Nothing, Step};
+        let unkept = *now != self.kept;
+        match (redo, unkept) {
+            (false, true) => Step(name(&self.kept, now)),
+            (true, true) => Nothing,
+            (true, false) => self.steps.redo_name().map_or(Nothing, |n| Step(n.to_string())),
+            (false, false) => self.steps.undo_name().map_or(Nothing, |n| Step(n.to_string())),
+        }
+    }
+}
+
+/// Nothing is being dragged or typed: the moment to make a step of what changed (`Recorder::keep`), so that a whole drag
+/// or a whole text is one.
+pub fn settled(ctx: &eframe::egui::Context) -> bool {
+    !ctx.input(|i| i.pointer.any_down()) && !ctx.text_edit_focused()
+}
+
 /// Ready-made step for small documents: keeps a whole copy from before and after
 /// the change. A big document (a painting, a sound) records smaller steps instead.
 pub struct Snapshot<D> {

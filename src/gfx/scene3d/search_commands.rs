@@ -119,7 +119,7 @@ pub(super) fn toggle_favourite(name: &str) {
     if !cfg!(test)
         && let Some(p) = favourites_path()
         && let Ok(b) = serde_json::to_vec_pretty(&list)
-        && let Err(e) = std::fs::write(p, b)
+        && let Err(e) = crate::util::files::save_file(p, b)
     {
         crate::modules::notify_brief(format!("Could not remember favourites: {e}"));
     }

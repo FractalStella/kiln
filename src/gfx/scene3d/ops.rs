@@ -74,11 +74,12 @@ pub fn select_none(scene: &BuildScene, sel: &mut Sel) {
     }
 }
 pub fn invert(scene: &BuildScene, sel: &mut Sel) {
-    let Some(o) = active_mesh(scene, sel) else {
-        let ids = scene.objects.iter().filter(|o| !sel.objs.contains(&o.id)).map(|o| o.id).collect();
+    if sel.mode == Mode::Object {
+        let ids = scene.objects.iter().filter(|o| o.visible && !o.locked && !sel.objs.contains(&o.id)).map(|o| o.id).collect();
         sel.set_objs(ids, scene);
         return;
-    };
+    }
+    let Some(o) = active_mesh(scene, sel) else { return };
     match sel.mode {
         Mode::Vertex => sel.verts = (0..o.mesh.verts.len() as u32).filter(|v| !sel.verts.contains(v)).collect(),
         Mode::Face => sel.faces = (0..o.mesh.faces.len()).filter(|f| !sel.faces.contains(f)).collect(),
@@ -555,15 +556,7 @@ pub fn subdivide(scene: &mut BuildScene, sel: &mut Sel, smooth: bool) -> R {
 }
 pub fn world_box(o: &Object, w: Mat4) -> (Vec3, Vec3) {
     let (a, b) = BuildScene::local_bounds(o);
-    (0..8)
-        .map(|k| {
-            w.transform_point3(Vec3::new(
-                if k & 1 == 0 { a.x } else { b.x },
-                if k & 2 == 0 { a.y } else { b.y },
-                if k & 4 == 0 { a.z } else { b.z },
-            ))
-        })
-        .fold((Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)), |(p, q), v| (p.min(v), q.max(v)))
+    box_through(&w, a, b)
 }
 pub fn set_cutter(scene: &mut BuildScene, sel: &Sel, on: bool) -> R {
     let mut any = false;
@@ -830,8 +823,10 @@ pub fn set_reference_opacity(scene: &BuildScene, shared: &mut Shared, opacity: f
         .collect();
     for t in shared.textures.iter_mut().filter(|t| ids.contains(&t.id)) {
         let mut px = (*t.rgba).clone();
+        // The see-through parts of the picture stay see-through: its most solid pixel shows the opacity it has now.
+        let now = px.chunks_exact(4).map(|p| p[3]).max().unwrap_or(0).max(1) as f32;
         for p in px.chunks_exact_mut(4) {
-            p[3] = (opacity * 255.0) as u8;
+            p[3] = (p[3] as f32 / now * opacity * 255.0).round() as u8;
         }
         t.rgba = Arc::new(px);
         t.rev += 1;
@@ -1122,7 +1117,7 @@ pub fn paint_at(scene: &mut BuildScene, id: ObjId, world_pt: Vec3, radius: f32, 
     let w = scene.world_of(id);
     let lp = w.inverse().transform_point3(world_pt);
     let Some(o) = scene.obj_mut(id) else { return };
-    let rad = radius / (o.scl[0] * o.scl[1] * o.scl[2]).abs().cbrt().max(1e-3);
+    let rad = radius / w.determinant().abs().cbrt().max(1e-3);
     let m = o.mesh_mut();
     let (verts, faces) = (&m.verts, &mut m.faces);
     faces.par_iter_mut().for_each(|f| {
@@ -1148,18 +1143,14 @@ pub fn bake_light(scene: &mut BuildScene, sel: &Sel, gradient: bool) -> R {
     let amb: Vec<f32> = e.ambient.iter().map(|c| c * e.ambient_energy).collect();
     let sun: Vec<f32> = e.sun.color.iter().map(|c| c * e.sun.energy).collect();
     for id in ids {
-        let Some(o) = scene.obj_mut(id) else { continue };
-        if !o.is_mesh() {
-            continue;
-        }
-        let q = o.quat();
-        let (pos, scl) = (o.pos, o.scl);
-        let ys: Vec<f32> = o.mesh.verts.iter().map(|v| v[1] * scl[1] + pos[1]).collect();
+        let w = scene.world_of(id);
+        let Some(o) = scene.obj_mut(id).filter(|o| o.is_mesh()) else { continue };
+        let ys: Vec<f32> = o.mesh.verts.iter().map(|v| w.transform_point3(Vec3::from(*v)).y).collect();
         let y0 = ys.iter().cloned().fold(f32::MAX, f32::min);
         let y1 = ys.iter().cloned().fold(f32::MIN, f32::max);
-        let y1 = if y1 == 0.0 { y0 + 1.0 } else { y1 };
+        let turn = glam::Mat3::from_mat4(w).inverse().transpose();
         let m = o.mesh_mut();
-        let norms: Vec<Vec3> = m.faces.iter().map(|f| q * m.face_normal(f)).collect();
+        let norms: Vec<Vec3> = m.faces.iter().map(|f| (turn * m.face_normal(f)).normalize_or_zero()).collect();
         for (f, n) in m.faces.iter_mut().zip(norms) {
             let d = n.dot(l).max(0.0);
             f.c = Some(
@@ -1403,13 +1394,9 @@ fn box_cutter(b: (Vec3, Vec3)) -> (EMesh, Mat4) {
 }
 pub fn carve_room(scene: &mut BuildScene, new: ObjId) -> anyhow::Result<Option<ObjId>> {
     let Some(n) = scene.obj(new) else { return Ok(None) };
-    let nin = room_boxes(n, "room_in");
-    if nin.is_empty() {
+    if room_boxes(n, "room_in").is_empty() {
         return Ok(None);
     }
-    let ni = scene.idx(new).unwrap();
-    let nw = scene.world_of(new);
-    let (na, nb) = scene.world_bounds(ni, &nw);
     let eps = 0.01;
     let others: Vec<ObjId> = scene
         .objects
@@ -1423,13 +1410,8 @@ pub fn carve_room(scene: &mut BuildScene, new: ObjId) -> anyhow::Result<Option<O
         let ri = scene.idx(rid).unwrap();
         let rw = scene.world_of(rid);
         let (ra, rb) = scene.world_bounds(ri, &rw);
-        let (cu, cw) = {
-            let i = scene.idx(cur).unwrap();
-            let w = scene.world_of(cur);
-            let _ = (na, nb);
-            (scene.world_bounds(i, &w), w)
-        };
-        let _ = cw;
+        let cwm = scene.world_of(cur);
+        let cu = scene.world_bounds(scene.idx(cur).unwrap(), &cwm);
         if !(ra.cmplt(cu.1 - Vec3::splat(eps)).all() && rb.cmpgt(cu.0 + Vec3::splat(eps)).all()) {
             continue;
         }
@@ -1444,7 +1426,6 @@ pub fn carve_room(scene: &mut BuildScene, new: ObjId) -> anyhow::Result<Option<O
                 .or_else(|e| if e.to_string().contains("do not overlap") { Ok(r_mesh.clone()) } else { Err(e) })?;
         }
         let mut c_mesh = (*scene.obj(cur).unwrap().mesh).clone();
-        let cwm = scene.world_of(cur);
         for b in &rout {
             let (cm, cx) = box_cutter(*b);
             c_mesh = csg::boolean(&c_mesh, &cm, cwm.inverse() * cx, csg::BoolOp::Subtract)
@@ -1470,7 +1451,6 @@ pub fn carve_room(scene: &mut BuildScene, new: ObjId) -> anyhow::Result<Option<O
         cur = rid;
         merged += 1;
     }
-    let _ = nin;
     scene.touch();
     Ok((merged > 0).then_some(cur))
 }

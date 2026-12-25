@@ -228,21 +228,6 @@ pub fn bevel_mitred(
         let tmp = EMesh { verts: m.verts.clone(), faces: old.clone(), ..Default::default() };
         old.iter().map(|f| tmp.face_normal(f)).collect()
     };
-    let interp = |m: &EMesh, f: &Face, k: usize, pos: Vec3| -> ([f32; 2], Option<[f32; 3]>) {
-        let n = f.v.len();
-        let (a, b, c) = (v3(m.verts[f.v[k] as usize]), v3(m.verts[f.v[(k + n - 1) % n] as usize]), v3(m.verts[f.v[(k + 1) % n] as usize]));
-        let (e1, e2, d) = (b - a, c - a, pos - a);
-        let (d11, d12, d22, d1, d2) = (e1.dot(e1), e1.dot(e2), e2.dot(e2), d.dot(e1), d.dot(e2));
-        let det = d11 * d22 - d12 * d12;
-        let (s, t) = if det.abs() < 1e-12 { (0.0, 0.0) } else { ((d1 * d22 - d2 * d12) / det, (d2 * d11 - d1 * d12) / det) };
-        let uv = |i: usize| f.uv.get(i).copied().unwrap_or([0.0; 2]);
-        let (u0, u1, u2) = (uv(k), uv((k + n - 1) % n), uv((k + 1) % n));
-        let col = f.c.as_ref().map(|cc| {
-            let (c0, c1, c2) = (cc[k], cc[(k + n - 1) % n], cc[(k + 1) % n]);
-            [0, 1, 2].map(|i| c0[i] + s * (c1[i] - c0[i]) + t * (c2[i] - c0[i]))
-        });
-        ([u0[0] + s * (u1[0] - u0[0]) + t * (u2[0] - u0[0]), u0[1] + s * (u1[1] - u0[1]) + t * (u2[1] - u0[1])], col)
-    };
     let mut nf: Vec<Face> = Vec::with_capacity(old.len() + strips.len() + caps.len());
     for (fi, f) in old.iter().enumerate() {
         let (mut v, mut uv, mut col): (Vec<u32>, Vec<[f32; 2]>, Vec<[f32; 3]>) = (vec![], vec![], vec![]);
@@ -258,7 +243,7 @@ pub fn bevel_mitred(
                 Some(seq) => {
                     for &nv in seq {
                         v.push(nv);
-                        let (u, c) = interp(m, f, k, p(m, nv));
+                        let (u, c) = super::meshcut::corner_data(m, f, k, p(m, nv));
                         uv.push(u);
                         if let Some(c) = c {
                             col.push(c);

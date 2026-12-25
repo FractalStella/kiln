@@ -62,9 +62,9 @@ pub fn write_editorconfig(root: &Path) -> anyhow::Result<bool> {
             return Ok(false);
         }
         let extra = MODERN_CSHARP.trim_start_matches("root = true\n\n");
-        std::fs::write(&path, format!("{}\n\n{extra}", old.trim_end()))?;
+        crate::util::files::save_file(&path, format!("{}\n\n{extra}", old.trim_end()))?;
     } else {
-        std::fs::write(&path, MODERN_CSHARP)?;
+        crate::util::files::save_file(&path, MODERN_CSHARP)?;
     }
     Ok(true)
 }
@@ -168,7 +168,7 @@ impl Code {
     }
 
     pub(super) fn nav_keys(&mut self, ctx: &egui::Context) {
-        let kc = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
+        let kc = |m: Modifiers, k: Key| super::take_key(ctx, m, k);
         if kc(Modifiers::ALT, Key::ArrowLeft) {
             self.step_history(true);
         }

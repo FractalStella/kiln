@@ -30,6 +30,8 @@ pub struct Project {
     pub behind: usize,
     pub remote: String,
     pub is_git: bool,
+    /// The top folder of the larger repository the project is one folder of; None when it has its own.
+    pub larger: Option<PathBuf>,
 }
 
 impl Project {
@@ -46,18 +48,22 @@ impl Project {
         };
         if self.detail.is_empty() { b.into() } else { format!("{b} ({})", self.detail) }
     }
+    /// Why what changes the whole repository is off; None when the project has its own.
+    pub fn too_wide(&self) -> Option<String> {
+        self.larger.as_deref().map(super::vcs::too_wide)
+    }
     pub fn status(&self) -> String {
         if !self.is_git {
-            return "not a git repo".into();
+            return "Not tracked".into();
         }
-        let mut s = if self.dirty > 0 { format!("{} changed", self.dirty) } else { "clean".into() };
-        if self.ahead > 0 {
-            s += &format!(" ↑{}", self.ahead);
-        }
-        if self.behind > 0 {
-            s += &format!(" ↓{}", self.behind);
-        }
-        s
+        let changed = (self.dirty > 0).then(|| crate::util::text::pl(format!("{} file(s) changed", self.dirty)));
+        let said: Vec<String> = changed.into_iter().chain(self.waiting()).collect();
+        if said.is_empty() { "Up to date".into() } else { said.join(", ") }
+    }
+    /// The commits to share and to get: "2 to push".
+    pub fn waiting(&self) -> Vec<String> {
+        let parts = [(self.ahead, "to push"), (self.behind, "to pull")];
+        parts.iter().filter(|(n, _)| *n > 0).map(|(n, what)| format!("{n} {what}")).collect()
     }
 }
 
@@ -153,6 +159,8 @@ pub fn fill_git(p: &mut Project) {
     p.behind = 0;
     p.branch.clear();
     p.remote.clear();
+    p.larger = git::larger(&p.path);
+    p.is_git = p.larger.is_some() || p.path.join(".git").exists();
     if !p.is_git {
         return;
     }
@@ -179,7 +187,11 @@ pub fn commit_all(path: &Path, msg: &str) -> anyhow::Result<String> {
         .map_err(|e| if e.to_string() == "Nothing staged" { anyhow::anyhow!("Nothing to commit") } else { e })
 }
 
+/// Starts tracking a folder. One in a larger repository is tracked there already.
 pub fn init_repo(path: &Path) -> anyhow::Result<()> {
+    if git::larger(path).is_some() {
+        return Ok(());
+    }
     git::init(path)
 }
 
@@ -215,7 +227,14 @@ pub fn graph(path: &Path, limit: usize) -> Vec<Row> {
         refs.entry(if peeled.is_empty() { direct } else { peeled }.to_string()).or_default().push(short.to_string());
     }
     let limit = limit.to_string();
-    let commits = git::log(path, &["--date-order", "--branches", "--remotes", "--tags", "-n", &limit]);
+    let mut args = vec!["--date-order", "--branches", "--remotes", "--tags", "-n", limit.as_str()];
+    let prefix = git::prefix(path).unwrap_or_default();
+    if !prefix.is_empty() {
+        // The commits that changed the project's folder, each joined to the next one of them.
+        args.push("--parents");
+        args.extend(git::only(&prefix));
+    }
+    let commits = git::log(path, &args);
     let mut lanes: Vec<Option<String>> = vec![];
     let mut rows = vec![];
     for c in commits {

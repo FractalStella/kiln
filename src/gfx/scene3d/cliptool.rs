@@ -1,5 +1,4 @@
 use super::*;
-use egui::Align2;
 use emesh::EMesh;
 
 pub struct ClipTool {
@@ -205,7 +204,6 @@ impl BuildTab {
             }
         }
         self.hud = "Measure: click two points (snaps to the grid); a third click starts again".into();
-        let _ = Align2::LEFT_TOP;
     }
 
     pub(super) fn hollow(&mut self, scene: &mut BuildScene) {
@@ -355,7 +353,7 @@ impl BuildTab {
                         let mut nm = scene.layers[k as usize - 1].clone();
                         if crate::theme::kit::text_edit_singleline(ui, &mut nm).changed() {
                             scene.layers[k as usize - 1] = nm;
-                            changed = Some("rename layer");
+                            self.edited("rename layer");
                         }
                         if crate::ui::menu::item(ui, "delete", "Delete layer (objects go to Default)").clicked() {
                             for o in scene.objects.iter_mut() {

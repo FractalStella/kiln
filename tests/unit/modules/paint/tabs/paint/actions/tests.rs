@@ -39,8 +39,18 @@ fn view_actions_are_real_actions_and_picture_actions_are_not_view_actions() {
     for a in KEYS.actions().filter(|a| view_only(a.id)) {
         assert!(!a.id.starts_with("tool_"), "{}: picking a tool still ends a transform", a.id);
     }
-    for id in ["zoom_in", "zoom_out", "fit", "actual_size", "rotate_left", "rotate_right", "rotate_reset", "brush_bigger", "brush_smaller"]
-    {
+    for id in [
+        "zoom_in",
+        "zoom_out",
+        "fit",
+        "actual_size",
+        "rotate_left",
+        "rotate_right",
+        "rotate_reset",
+        "brush_bigger",
+        "brush_smaller",
+        "hard_pixels",
+    ] {
         assert!(KEYS.find(id).is_some(), "{id} is an action");
         assert!(view_only(id), "{id} leaves a transform or adjustment open");
     }

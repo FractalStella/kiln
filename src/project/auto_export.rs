@@ -256,12 +256,6 @@ pub fn hash(bytes: &[u8]) -> u64 {
 fn read<T: Default + serde::de::DeserializeOwned>(file: &Path) -> T {
     std::fs::read(file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
-fn write<T: Serialize>(file: &Path, value: &T) -> anyhow::Result<()> {
-    if let Some(d) = file.parent() {
-        std::fs::create_dir_all(d)?;
-    }
-    crate::util::files::save_file(file, &serde_json::to_vec_pretty(value)?).map_err(anyhow::Error::from)
-}
 pub fn list(project: &Path) -> List {
     read(&project.join(LIST))
 }
@@ -386,7 +380,7 @@ fn keep_ids(project: &Path) -> anyhow::Result<Vec<String>> {
         }
     }
     if ids != before {
-        write(&project.join(IDS), &ids)?;
+        crate::util::files::save_json(&project.join(IDS), &ids)?;
     }
     Ok(restored)
 }
@@ -443,11 +437,7 @@ pub fn ignore(project: &Path, commit_outputs: bool) -> anyhow::Result<()> {
             .collect()
     };
     let file = project.join(".gitignore");
-    let old = std::fs::read_to_string(&file).unwrap_or_default();
-    let new = with_block(&old, &paths);
-    if new != old {
-        crate::util::files::save_file(file, new)?;
-    }
+    crate::util::files::edit_text(file, |old| with_block(old, &paths))?;
     Ok(())
 }
 
@@ -523,14 +513,14 @@ pub fn apply(project: &Path, game: &Path, source: &Path, files: &[ForgeFile], co
         }
     }
     state.made.insert(source_rel.clone(), made);
-    write(&project.join(STATE), &state)?;
+    crate::util::files::save_json(&project.join(STATE), &state)?;
     if outputs.is_empty() {
         listed.sources.remove(&source_rel);
     } else {
         listed.sources.insert(source_rel, outputs);
     }
     if listed != before {
-        write(&project.join(LIST), &listed)?;
+        crate::util::files::save_json(&project.join(LIST), &listed)?;
     }
     ignore(project, commit_outputs)?;
     keep_ids(project)?;
@@ -545,7 +535,7 @@ pub fn forget_missing(project: &Path) -> anyhow::Result<bool> {
     if listed.sources.len() == before {
         return Ok(false);
     }
-    write(&project.join(LIST), &listed)?;
+    crate::util::files::save_json(&project.join(LIST), &listed)?;
     ignore(project, settings(project).1)?;
     Ok(true)
 }
@@ -593,9 +583,9 @@ pub fn rename_source(project: &Path, old: &Path, new: &Path) -> anyhow::Result<V
     }
     listed.sources.insert(to.clone(), next);
     state.made.insert(to, made);
-    write(&project.join(LIST), &listed)?;
-    write(&project.join(STATE), &state)?;
-    write(&project.join(IDS), &ids)?;
+    crate::util::files::save_json(&project.join(LIST), &listed)?;
+    crate::util::files::save_json(&project.join(STATE), &state)?;
+    crate::util::files::save_json(&project.join(IDS), &ids)?;
     ignore(project, settings(project).1)?;
     Ok(moved)
 }

@@ -205,6 +205,10 @@ impl Rig2d {
             self.status = crate::util::text::pl(format!("copied {} key(s)", c.len() + xc.len()));
             if !c.is_empty() || !xc.is_empty() {
                 self.x.clip_frames = !fr.is_empty();
+                // Ctrl+V reaches the window only when the system clipboard holds text.
+                if let Some(ctx) = &self.ectx {
+                    ctx.copy_text(format!("Kiln keys: {}", c.len() + xc.len()));
+                }
                 self.x.clip = c;
                 self.x.xclip = xc;
             }
@@ -255,8 +259,8 @@ impl Rig2d {
     pub(super) fn new_clip(&mut self) {
         let Some(d) = self.doc.as_mut() else { return };
         let id = d.new_id();
-        let n = d.anims.len() + 1;
-        d.anims.push(Anim::new(id, &format!("anim{n}")));
+        let name = super::docops::free_clip_name(d);
+        d.anims.push(Anim::new(id, &name));
         self.anim = Some(id);
         self.t = 0.0;
         self.commit();
@@ -466,6 +470,7 @@ impl Rig2d {
                                 d.anims.retain(|a| a.id != cid);
                                 self.anim = d.anims.first().map(|a| a.id);
                             }
+                            self.t = 0.0;
                             self.playing = false;
                             self.x.ksel.clear();
                             self.x.del_clip = None;

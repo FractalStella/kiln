@@ -84,3 +84,20 @@ fn every_punctuation_key_shows_as_its_character() {
         assert_eq!(caps, ["Ctrl", &text["Ctrl+".len()..]]);
     }
 }
+
+#[test]
+fn undo_and_redo_are_told_apart() {
+    let press = |modifiers: Modifiers, key: Key| {
+        let ctx = egui::Context::default();
+        let event = egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers };
+        let mut got = None;
+        let _ = ctx.run_ui(egui::RawInput { events: vec![event], ..Default::default() }, |ui| {
+            got = got.or(undo_pressed(ui.ctx()));
+        });
+        got
+    };
+    assert_eq!(press(Modifiers::COMMAND, Key::Z), Some(false));
+    assert_eq!(press(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z), Some(true));
+    assert_eq!(press(Modifiers::COMMAND, Key::Y), Some(true));
+    assert_eq!(press(Modifiers::NONE, Key::Z), None);
+}

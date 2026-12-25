@@ -58,7 +58,7 @@ impl Stack {
     /// folder with a mask, colour or clip, a pass-through folder that fades its contents in, a layer with effects
     /// that is clipped, a clip base that is a folder or has a mask or effects).
     pub fn draw_plan(&self, live: &PixBuf) -> Option<Vec<Step>> {
-        if self.mask_edit && self.mask_view {
+        if self.shows_mask() {
             return None;
         }
         let mut out = vec![];

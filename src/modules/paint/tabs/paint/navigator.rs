@@ -81,7 +81,8 @@ impl Paint {
             if crate::theme::btn_icon_wide(ui, "fit", "Fit", half).on_hover_text("Fit the whole picture on the canvas").clicked() {
                 self.fit(d);
             }
-            if crate::theme::btn_icon_wide(ui, "mirror", "Flip view", half).on_hover_text("Mirror the view (F)").clicked() {
+            let tip = actions::with_keys("Mirror the view", &actions::FLIP);
+            if crate::theme::btn_icon_wide(ui, "mirror", "Flip view", half).on_hover_text(tip).clicked() {
                 self.view.flip_view = !self.view.flip_view;
             }
         });

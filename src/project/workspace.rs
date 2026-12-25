@@ -58,7 +58,8 @@ pub struct Workspace {
     pub sessions: BTreeMap<String, Session>,
 }
 
-fn home() -> PathBuf {
+/// The user's own folder.
+pub fn home() -> PathBuf {
     std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
 }
 
@@ -101,7 +102,7 @@ impl Workspace {
         std::fs::read(data.join("workspace.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
     }
     pub fn save(&self, data: &Path) -> anyhow::Result<()> {
-        crate::util::files::save_file(&data.join("workspace.json"), &serde_json::to_vec_pretty(self)?).map_err(anyhow::Error::from)
+        crate::util::files::save_json(data.join("workspace.json"), self)
     }
     pub fn root(&self) -> PathBuf {
         self.save_root.clone().unwrap_or_else(|| {
@@ -257,7 +258,7 @@ pub fn library_for(project: &Path, shared: &Path, kind: &str) -> PathBuf {
     if !own.exists() && shared.is_dir() {
         let temporary = project.join("kiln").join("library").join(format!(".{kind}.copying"));
         let _ = std::fs::remove_dir_all(&temporary);
-        if copy_folder(shared, &temporary, 0).is_ok() {
+        if crate::util::files::copy_folder(shared, &temporary, &|_| false).is_ok() {
             let _ = std::fs::rename(&temporary, &own);
         }
         if !own.exists() {
@@ -265,21 +266,6 @@ pub fn library_for(project: &Path, shared: &Path, kind: &str) -> PathBuf {
         }
     }
     own
-}
-
-fn copy_folder(from: &Path, to: &Path, depth: u32) -> std::io::Result<()> {
-    std::fs::create_dir_all(to)?;
-    for entry in std::fs::read_dir(from)?.flatten() {
-        let target = to.join(entry.file_name());
-        if entry.file_type()?.is_dir() {
-            if depth < 8 {
-                copy_folder(&entry.path(), &target, depth + 1)?;
-            }
-        } else if entry.file_type()?.is_file() {
-            std::fs::copy(entry.path(), target)?;
-        }
-    }
-    Ok(())
 }
 
 pub fn library_dir(shared: Option<PathBuf>, kind: &str) -> Option<PathBuf> {

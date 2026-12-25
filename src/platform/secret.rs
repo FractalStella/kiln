@@ -66,6 +66,16 @@ mod system {
         }
         super::legacy::read(stored)
     }
+    /// Takes the entry behind a marker out of the system's store. False when it is still there.
+    pub fn delete(stored: &str) -> bool {
+        let Some(name) = stored.strip_prefix(super::STORE).map(str::to_string) else { return super::legacy::delete(stored) };
+        super::ready()
+            && super::within(super::PATIENCE, move || match Entry::new(super::SERVICE, &name).ok()?.delete_credential() {
+                Ok(()) | Err(keyring_core::Error::NoEntry) => Some(()),
+                Err(_) => None,
+            })
+            .is_some()
+    }
 }
 
 // Legacy: reads tokens saved before keyring-core (secret-tool on Linux, DPAPI on Windows).
@@ -81,6 +91,20 @@ mod legacy {
             let spec = std::collections::HashMap::from([("application", "kiln"), ("key", name.as_str())]);
             keyring_core::Entry::search(&spec).ok()?.first()?.get_password().ok()
         })
+    }
+    /// A DPAPI value lives in its marker, so only Linux has an entry to delete.
+    pub fn delete(stored: &str) -> bool {
+        #[cfg(target_os = "linux")]
+        if let Some(name) = stored.strip_prefix(super::KEYRING).map(str::to_string) {
+            return super::ready()
+                && super::within(super::PATIENCE, move || {
+                    let spec = std::collections::HashMap::from([("application", "kiln"), ("key", name.as_str())]);
+                    keyring_core::Entry::search(&spec).ok()?.iter().try_for_each(|e| e.delete_credential()).ok()
+                })
+                .is_some();
+        }
+        let _ = stored;
+        true
     }
     #[cfg(windows)]
     pub fn read(stored: &str) -> Option<String> {
@@ -153,7 +177,19 @@ pub fn open(stored: &str) -> String {
 pub fn seal(name: &str, value: &str, previous: &str) -> String {
     if value.is_empty() {
         let unreadable = UNREADABLE.lock().ok().and_then(|u| u.as_ref().map(|u| u.contains_key(previous))).unwrap_or(false);
-        return if unreadable { previous.to_string() } else { String::new() };
+        if unreadable {
+            return previous.to_string();
+        }
+        // Signed out: the store must not keep it.
+        if is_sealed(previous) && !cfg!(test) {
+            if !system::delete(previous) {
+                eprintln!("The password store did not delete {name}");
+            }
+            if let Ok(mut known) = KNOWN.lock() {
+                *known = None;
+            }
+        }
+        return String::new();
     }
     // Legacy markers are not kept, so the token moves to the store.
     if previous.starts_with(STORE) && open(previous) == value {

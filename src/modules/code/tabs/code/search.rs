@@ -5,6 +5,8 @@ use crate::ui::theme;
 use eframe::egui::{self, Key, Modifiers, RichText};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 #[allow(unused_imports)]
 pub use crate::ui::code::find::{FindBar, Query, find_all, pattern, replace_all};
@@ -26,6 +28,21 @@ pub struct FolderSearch {
     /// The text each row was found in: a file that changed since then is not replaced by line number.
     pub texts: HashMap<PathBuf, u64>,
     pub note: String,
+    job: Option<SearchJob>,
+}
+
+/// A search of every file running in the background.
+struct SearchJob {
+    result: std::sync::mpsc::Receiver<(Vec<Row>, HashMap<PathBuf, u64>)>,
+    stop: Arc<AtomicBool>,
+    done: Arc<AtomicUsize>,
+    total: usize,
+}
+
+impl Drop for SearchJob {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
 }
 
 impl FolderSearch {
@@ -124,7 +141,7 @@ pub enum FileAsk {
 
 impl Code {
     pub(super) fn search_keys(&mut self, ctx: &egui::Context) {
-        let kc = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
+        let kc = |m: Modifiers, k: Key| super::take_key(ctx, m, k);
         if kc(Modifiers::COMMAND | Modifiers::SHIFT, Key::F) {
             self.find_everywhere();
         }
@@ -182,21 +199,53 @@ impl Code {
         // One list of results at a time.
         self.found_title.clear();
         self.found.clear();
-        for file in self.all_files() {
-            // Kiln writes these again from their Ember file.
-            if self.is_generated(&file) {
-                continue;
+        // Kiln writes these again from their Ember file.
+        let files: Vec<PathBuf> = self.all_files().into_iter().filter(|f| !self.is_generated(f)).collect();
+        // An open tab is searched as it stands, saved or not.
+        let open: HashMap<PathBuf, String> = self.docs.iter().map(|d| (d.path.clone(), d.text.clone())).collect();
+        let q = self.folder.q.clone();
+        let (tx, result) = std::sync::mpsc::channel();
+        let (stop, done) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicUsize::new(0)));
+        self.folder.job = Some(SearchJob { result, stop: stop.clone(), done: done.clone(), total: files.len() });
+        std::thread::spawn(move || {
+            let (mut rows, mut texts) = (Vec::new(), HashMap::new());
+            for file in files {
+                if stop.load(Ordering::Relaxed) || rows.len() >= MOST_ROWS {
+                    break;
+                }
+                done.fetch_add(1, Ordering::Relaxed);
+                let Some(text) = open.get(&file).cloned().or_else(|| read_text(&file)) else { continue };
+                let found = search_text(&file, &text, &q);
+                if !found.is_empty() {
+                    texts.insert(file, hash_of(&text));
+                }
+                rows.extend(found);
             }
-            let Some(text) = self.text_now(&file) else { continue };
-            let rows = search_text(&file, &text, &self.folder.q);
-            if !rows.is_empty() {
-                self.folder.texts.insert(file, hash_of(&text));
-            }
-            self.folder.rows.extend(rows);
-            if self.folder.rows.len() >= MOST_ROWS {
-                self.folder.rows.truncate(MOST_ROWS);
-                break;
-            }
+            rows.truncate(MOST_ROWS);
+            let _ = tx.send((rows, texts));
+        });
+        // Tests look at the rows at once.
+        if cfg!(test) {
+            self.take_found(true);
+        }
+    }
+
+    fn take_found(&mut self, wait: bool) {
+        let Some(job) = &self.folder.job else { return };
+        let found = if wait { job.result.recv().ok() } else { job.result.try_recv().ok() };
+        let Some((rows, texts)) = found else { return };
+        self.folder.job = None;
+        self.folder.note = match rows.len() {
+            MOST_ROWS => crate::util::text::pl(format!("The first {MOST_ROWS} line(s): narrow the search to see the others")),
+            n => counted(n, "line"),
+        };
+        (self.folder.rows, self.folder.texts) = (rows, texts);
+    }
+
+    pub(super) fn pump_search(&mut self, ctx: &egui::Context) {
+        if self.folder.job.is_some() {
+            self.take_found(false);
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
     }
 
@@ -214,15 +263,17 @@ impl Code {
                 continue;
             };
             let (new, n) = replace_in_lines(&text, &lines, &q);
-            if let Some(d) = self.docs.iter_mut().find(|d| d.path == file) {
-                d.text = new;
-            } else if let Err(e) = self.write_closed(&file, new) {
+            let tab = self.docs.iter().position(|d| d.path == file);
+            let done = match tab {
+                Some(i) => self.give_text(i, new),
+                None => self.write_closed(&file, new),
+            };
+            if let Err(e) = done {
                 self.output.push(format!("{} was not changed: {e:#}", file.display()));
                 failed += 1;
                 continue;
-            } else {
-                saved += 1;
             }
+            saved += usize::from(tab.is_none());
             changed += n;
         }
         let mut note =
@@ -277,10 +328,18 @@ impl Code {
                 self.folder.note = format!("{e:#}").lines().last().unwrap_or("bad pattern").to_string();
             } else {
                 self.find_in_folder();
-                self.folder.note = match self.folder.rows.len() {
-                    MOST_ROWS => crate::util::text::pl(format!("The first {MOST_ROWS} line(s): narrow the search to see the others")),
-                    n => counted(n, "line"),
-                };
+            }
+        }
+        if let Some(job) = &self.folder.job {
+            let words = crate::util::text::pl(format!("Searching: {} of {} file(s)", job.done.load(Ordering::Relaxed), job.total));
+            let mut stop = false;
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(words).color(theme::TEXT_MUTED));
+                stop = theme::quiet_button(ui, "Stop", "Stop searching").clicked();
+            });
+            if stop {
+                self.folder.job = None;
+                self.folder.note = "Stopped".into();
             }
         }
         if replace {
@@ -401,7 +460,12 @@ impl Code {
             FileAsk::Rename(_, name) => ask_name("Rename", name, FILE_EXAMPLE, "Rename"),
             FileAsk::Delete(p) => {
                 let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                dialog::confirm(ctx, &format!("Delete {name}?"), "It is deleted from this computer for good.", "Delete")
+                let unsaved = self.docs.iter().filter(|d| d.dirty() && d.path.starts_with(p.as_path())).count();
+                let mut question = "It is deleted from this computer for good.".to_string();
+                if unsaved > 0 {
+                    question += &format!(" {} with unsaved text: the text stays open in its tab.", counted(unsaved, "file"));
+                }
+                dialog::confirm(ctx, &format!("Delete {name}?"), question, "Delete")
             }
         };
         let mut close = answer == Answer::Cancel;
@@ -423,23 +487,17 @@ impl Code {
                 FileAsk::NewFolder(dir, name) => std::fs::create_dir_all(dir.join(name.trim())).map_err(anyhow::Error::from),
                 FileAsk::Rename(p, name) => {
                     let to = p.with_file_name(name.trim());
-                    if to.exists() {
+                    // On Windows a name that only changes case is the file itself, not a taken name.
+                    let same_file = cfg!(windows) && p.file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(name.trim()));
+                    if to.exists() && !same_file {
                         Err(anyhow::anyhow!("That name is taken"))
                     } else {
-                        std::fs::rename(p, &to)
-                            .map(|_| {
-                                for d in &mut self.docs {
-                                    if let Ok(rest) = d.path.strip_prefix(p) {
-                                        d.path = if rest.as_os_str().is_empty() { to.clone() } else { to.join(rest) };
-                                    }
-                                }
-                            })
-                            .map_err(anyhow::Error::from)
+                        std::fs::rename(p, &to).map(|_| self.renamed_on_disk(p, &to)).map_err(anyhow::Error::from)
                     }
                 }
                 FileAsk::Delete(p) => {
                     let gone = if p.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) };
-                    gone.map(|_| self.docs.retain(|d| !d.path.starts_with(p))).map_err(anyhow::Error::from)
+                    gone.map(|_| self.deleted_on_disk(p)).map_err(anyhow::Error::from)
                 }
             };
             match result {

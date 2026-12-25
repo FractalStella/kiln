@@ -28,3 +28,9 @@ fn a_shell_runs_a_command() {
     }
     assert!(t.text().matches("kiln_term_ok").count() >= 2, "{}", t.text());
 }
+
+#[test]
+fn pasted_text_cannot_close_its_own_brackets() {
+    assert_eq!(paste_bytes("a\r\nb\n", false), "a\rb\r");
+    assert_eq!(paste_bytes("a\u{1b}[201~\nb", true), "\u{1b}[200~a[201~\rb\u{1b}[201~");
+}

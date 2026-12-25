@@ -1,39 +1,26 @@
+use crate::{platform::quiet_command::end_with_children, util::rpc};
 use anyhow::Context as _;
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufReader, Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Stdio};
+use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
-pub fn frame(v: &Value) -> Vec<u8> {
-    let body = v.to_string();
-    let mut out = format!("Content-Length: {}\r\n\r\n", body.len()).into_bytes();
-    out.extend_from_slice(body.as_bytes());
-    out
-}
+const END_WAIT: Duration = Duration::from_secs(2);
+/// The threads that are ending a debugger.
+static ENDING: Mutex<Vec<JoinHandle<()>>> = Mutex::new(Vec::new());
 
-pub fn read_message<R: BufRead>(r: &mut R) -> Option<Value> {
-    let mut len: usize = 0;
-    loop {
-        let mut line = String::new();
-        if r.read_line(&mut line).ok()? == 0 {
-            return None;
-        }
-        let text = line.trim();
-        if text.is_empty() {
-            if len > 0 {
-                break;
-            }
-            continue;
-        }
-        if let Some(v) = text.to_ascii_lowercase().strip_prefix("content-length:") {
-            len = v.trim().parse().ok()?;
-        }
+/// Waits until every debugger that was stopped has ended, with the program it ran. For when Kiln closes: a thread that
+/// is cut off leaves both running.
+pub fn wait_ended() {
+    let ending = ENDING.lock().map(|mut e| std::mem::take(&mut *e)).unwrap_or_default();
+    for thread in ending {
+        let _ = thread.join();
     }
-    let mut buf = vec![0u8; len];
-    r.read_exact(&mut buf).ok()?;
-    serde_json::from_slice(&buf).ok()
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -81,6 +68,8 @@ impl DapClient {
     ) -> anyhow::Result<DapClient> {
         let mut command = crate::quiet_command::quiet_command(&program);
         command.args(args).envs(env).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut command, 0);
         let mut child = command.spawn().map_err(|e| anyhow::anyhow!("{}: {e}", program.display()))?;
         let stdin: ChildStdin = child.stdin.take().context("no stdin")?;
         let stdout = child.stdout.take().context("no stdout")?;
@@ -93,7 +82,7 @@ impl DapClient {
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
             let mut reader = BufReader::new(output);
-            while let Some(v) = read_message(&mut reader) {
+            while let Some(v) = rpc::read(&mut reader) {
                 if let Some(m) = classify(&v) {
                     if tx.send(m).is_err() {
                         break;
@@ -110,7 +99,7 @@ impl DapClient {
     pub fn request(&mut self, command: &str, arguments: Value) -> i64 {
         self.seq += 1;
         let v = json!({ "seq": self.seq, "type": "request", "command": command, "arguments": arguments });
-        let _ = self.input.write_all(&frame(&v));
+        let _ = self.input.write_all(&rpc::frame(&v));
         let _ = self.input.flush();
         self.sent.insert(self.seq, command.to_string());
         self.seq
@@ -120,7 +109,7 @@ impl DapClient {
         self.seq += 1;
         let v =
             json!({ "seq": self.seq, "type": "response", "request_seq": request_seq, "success": true, "command": command, "body": body });
-        let _ = self.input.write_all(&frame(&v));
+        let _ = self.input.write_all(&rpc::frame(&v));
         let _ = self.input.flush();
     }
 
@@ -132,12 +121,21 @@ impl DapClient {
         out
     }
 
+    /// Ends the debugger. It gets a moment to end the program it runs after a `disconnect`; what is left then is ended
+    /// with it.
     pub fn kill(&mut self) {
-        if let Some(c) = &mut self.child {
-            let _ = c.kill();
-            let _ = c.wait();
+        let Some(mut child) = self.child.take() else { return };
+        let thread = std::thread::spawn(move || {
+            let since = Instant::now();
+            while since.elapsed() < END_WAIT && matches!(child.try_wait(), Ok(None)) {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            end_with_children(&mut child);
+        });
+        if let Ok(mut ending) = ENDING.lock() {
+            ending.retain(|t| !t.is_finished());
+            ending.push(thread);
         }
-        self.child = None;
     }
 }
 

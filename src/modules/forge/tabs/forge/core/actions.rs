@@ -179,7 +179,7 @@ impl Engine {
                 if let Some(root) = self.project() {
                     match assets::create_variant(&root, &base) {
                         Ok(made) => {
-                            self.files_at = Instant::now() - Duration::from_secs(60);
+                            self.files_at = crate::util::time::instant_ago(60);
                             let res = res_path(&root, &made);
                             self.open_scene(res);
                             notify(Level::Success, "Variant created. Changes apply to the variant only.");
@@ -296,14 +296,7 @@ impl Engine {
             Act::RedoAny => self.redo_any(),
             Act::RenameFile(from, to) => {
                 if self.rename_with_refs(&from, &to) {
-                    self.record_step(
-                        history::Step::Renamed { from: from.clone(), to: to.clone() },
-                        format!(
-                            "Rename {} to {}",
-                            from.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
-                            to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
-                        ),
-                    );
+                    self.record_rename(&from, &to);
                 } else {
                     notify(
                         Level::Error,

@@ -237,7 +237,7 @@ impl CutsceneEditor {
             return;
         }
         let text = serde_json::to_string_pretty(&self.data).unwrap_or_default() + "\n";
-        match crate::util::files::save_file(Self::dir(project).join(format!("{}.json", self.current)), text.as_bytes()) {
+        match crate::project::save_game_json(&Self::dir(project).join(format!("{}.json", self.current)), &text) {
             Ok(()) => self.dirty = false,
             Err(why) => crate::modules::notify(crate::modules::Level::Error, format!("Could not save the cutscene: {why}")),
         }

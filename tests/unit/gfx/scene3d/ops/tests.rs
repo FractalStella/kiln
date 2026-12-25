@@ -81,3 +81,41 @@ fn humanoid_is_parented() {
     assert_eq!(s.objects.len(), 17);
     assert!(s.objects.iter().filter(|o| o.parent.is_none()).count() == 1 && s.obj(id).is_some());
 }
+#[test]
+fn inverting_picked_objects_picks_the_others_that_can_be_picked() {
+    let mut s = BuildScene::default();
+    s.objects.clear();
+    s.reindex();
+    let ids: Vec<ObjId> = (0..4).map(|k| s.add_mesh_object(&format!("Box{k}"), make_box(1.0, 1.0, 1.0))).collect();
+    s.obj_mut(ids[2]).unwrap().locked = true;
+    let mut sel = Sel::default();
+    sel.set_objs(vec![ids[0]], &s);
+    invert(&s, &mut sel);
+    assert_eq!(sel.objs, [ids[1], ids[3]]);
+}
+#[test]
+fn a_height_gradient_follows_the_object_wherever_it_stands() {
+    let mut s = BuildScene::default();
+    let id = s.add_mesh_object("Box", make_box(1.0, 2.0, 1.0));
+    // Its top is exactly at height 0, and it hangs under a parent.
+    let parent = s.add_mesh_object("Parent", make_box(1.0, 1.0, 1.0));
+    s.obj_mut(parent).unwrap().pos = [0.0, -3.0, 0.0];
+    let o = s.obj_mut(id).unwrap();
+    o.pos = [0.0, 2.0, 0.0];
+    o.parent = Some(parent);
+    let sel = Sel { objs: vec![id], ..Default::default() };
+    bake_light(&mut s, &sel, true).unwrap();
+    let shades: Vec<f32> = s.obj(id).unwrap().mesh.faces.iter().flat_map(|f| f.c.clone().unwrap()).map(|c| c[0]).collect();
+    let (low, high) = shades.iter().fold((f32::MAX, f32::MIN), |(a, b), c| (a.min(*c), b.max(*c)));
+    assert!((low - 0.35).abs() < 1e-4 && (high - 1.0).abs() < 1e-4, "{low} to {high}");
+}
+#[test]
+fn a_see_through_reference_stays_see_through_when_its_opacity_changes() {
+    let mut s = BuildScene::default();
+    let mut shared = Shared::default();
+    let px = vec![9, 9, 9, 0, 9, 9, 9, 255];
+    add_reference(&mut s, &mut Sel::default(), &mut shared, "r", 2, 1, px, 0, 0.5);
+    set_reference_opacity(&s, &mut shared, 1.0);
+    let t = shared.textures.last().unwrap();
+    assert_eq!((t.rgba[3], t.rgba[7]), (0, 255));
+}

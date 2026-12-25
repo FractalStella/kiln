@@ -34,17 +34,17 @@ impl FontTab {
         .map(|name| p.layout_no_wrap(name, egui::FontId::proportional(theme::text::SMALL), theme::TEXT_MUTED.gamma_multiply(0.8)));
         // On a small canvas the names would run into the guide letter: only the lines stay, the panel has the numbers.
         let widest = names.iter().map(|name| name.size().x).fold(0.0, f32::max);
-        let named = widest + 8.0 < rect.width() * NAMES_PART;
-        for (i, gy) in self.guides().iter().enumerate() {
+        let named = widest + size::GAP_M < rect.left() - area.left() + rect.width() * NAMES_PART;
+        for (i, gy) in self.doc.guides().iter().enumerate() {
             let y = rect.top() + gy * k;
-            if y < rect.top() + 2.0 || y > rect.bottom() - 2.0 {
+            if y < area.top() + 2.0 || y > area.bottom() - 2.0 {
                 continue;
             }
             let col = if i == 3 { theme::ACCENT.gamma_multiply(0.55) } else { theme::TEXT_MUTED.gamma_multiply(0.38) };
-            p.line_segment([pos2(rect.left(), y), pos2(rect.right(), y)], Stroke::new(1.0, col));
+            p.line_segment([pos2(area.left(), y), pos2(area.right(), y)], Stroke::new(1.0, col));
             if named {
                 let name = names[i].clone();
-                p.galley(pos2(rect.left() + 8.0, y - 2.0 - name.size().y), name, theme::TEXT_MUTED);
+                p.galley(pos2(area.left() + size::GAP_M, y - 2.0 - name.size().y), name, theme::TEXT_MUTED);
             }
         }
         let cap_px = (self.doc.cap as f32 / UNIT * k).max(8.0);
@@ -53,13 +53,13 @@ impl FontTab {
             p.text(
                 pos2(rect.center().x, rect.top() + BASE * k + size * 0.24),
                 egui::Align2::CENTER_BOTTOM,
-                self.label(self.sel),
+                self.doc.label(self.sel),
                 egui::FontId::proportional(size),
                 theme::TEXT.gamma_multiply(0.07),
             );
         }
         if let Some(t) = self.thumbs.get(&self.sel) {
-            let (lsb, adv) = self.spacing(self.sel, t.ink);
+            let (lsb, adv) = self.doc.spacing(self.sel, t.ink);
             let x0 = rect.left() + (t.ink.0 as f32 - lsb / UNIT) * k;
             let x1 = x0 + adv / UNIT * k;
             if x1 > rect.left() && x1 < rect.right() {
@@ -79,7 +79,7 @@ impl FontTab {
         if let Some(t) = &self.canvas {
             p.image(t.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::TEXT);
         }
-        if !self.masks.contains_key(&self.sel) && self.pen.is_none() {
+        if !self.doc.is_drawn(self.sel) && self.pen.is_none() {
             p.text(
                 pos2(rect.center().x, rect.bottom() - 14.0),
                 egui::Align2::CENTER_BOTTOM,
@@ -110,18 +110,15 @@ impl FontTab {
                 self.pressure = crate::modules::pen_force(self.pressure, phase, force);
             }
         }
-        let active = self.pen.is_some() || self.moving.is_some();
+        let active = self.drawing_now();
         if (pp || ps) && resp.hovered() && !active && !panning {
             if let Some(q) = latest {
                 self.press(to_canvas(q), ps);
             }
         } else if active && down {
-            if let Some((orig, from)) = &self.moving {
+            if self.moving.is_some() {
                 if let Some(q) = latest {
-                    let d = to_canvas(q) - *from;
-                    let n = shift(orig, d.x.round() as i32, d.y.round() as i32);
-                    self.masks.insert(self.sel, n);
-                    self.touch(self.sel);
+                    self.move_to(to_canvas(q));
                 }
             } else if moves.is_empty() {
                 if let (Some(q), true) = (latest, self.steady > 0.0) {

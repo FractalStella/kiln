@@ -154,14 +154,7 @@ pub struct Bounds {
 
 impl EMesh {
     pub fn face_normal(&self, f: &Face) -> Vec3 {
-        let mut n = Vec3::ZERO;
-        let l = f.v.len();
-        for i in 0..l {
-            let a = v3(self.verts[f.v[i] as usize]);
-            let b = v3(self.verts[f.v[(i + 1) % l] as usize]);
-            n += Vec3::new((a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y));
-        }
-        n.try_normalize().unwrap_or(Vec3::Y)
+        newell_raw(&self.verts, f).try_normalize().unwrap_or(Vec3::Y)
     }
     pub fn face_center(&self, f: &Face) -> Vec3 {
         let mut c = Vec3::ZERO;

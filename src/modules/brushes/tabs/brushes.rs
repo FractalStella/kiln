@@ -2,10 +2,11 @@ pub use crate::gfx::brush::{engine, model, settings, tips};
 
 use crate::gfx::brush::editor::panel;
 use crate::gfx::brush::samples::Previews;
-use crate::modules::{Level, Tab, TabCtx, notify};
+use crate::modules::{Level, Tab, TabCtx, UndoNext, notify};
 use crate::theme;
 use crate::ui::dialog::{self, Answer};
 use crate::ui::files;
+use crate::ui::history::{self, Recorder};
 use crate::util::color::luma;
 use eframe::egui;
 use engine::Look;
@@ -73,8 +74,32 @@ pub struct Brushes {
     todo: Vec<String>,
     /// The brush in hand, while Kiln asks about deleting it.
     ask_delete: bool,
+    /// The file and name of a brush of My brushes, while Kiln asks about deleting it.
+    ask_forget: Option<(std::path::PathBuf, String)>,
+    undo: Recorder<Vec<Brush>>,
+    /// Brushes of the file that this version cannot read, saved again as they came.
+    unread: Vec<Vec<u8>>,
+    asker: files::Asker,
     shelf: Option<crate::gfx::brush::library::Shelf>,
 }
+/// How many steps undo keeps, and how much memory they may take.
+const STEPS: usize = 100;
+const STEP_BYTES: usize = 64 << 20;
+
+/// Roughly what one more copy of a brush takes.
+fn size_of_brush(b: &Brush) -> usize {
+    std::mem::size_of::<Brush>() + b.pics.iter().map(|p| p.png.len() + p.frames.iter().map(Vec::len).sum::<usize>()).sum::<usize>()
+}
+
+/// What changed between two sets, for "Undo ...".
+fn step_name(before: &[Brush], after: &[Brush]) -> &'static str {
+    match after.len().cmp(&before.len()) {
+        std::cmp::Ordering::Greater => "add brush",
+        std::cmp::Ordering::Less => "delete brush",
+        std::cmp::Ordering::Equal => "change brush",
+    }
+}
+
 pub fn new() -> Box<dyn Tab> {
     Box::new(Brushes::fresh())
 }
@@ -115,10 +140,60 @@ impl Brushes {
         }
     }
 
+    /// Asks before a brush leaves My brushes: its file goes, and no undo brings it back.
+    fn forget_question(&mut self, ctx: &egui::Context) {
+        let Some((path, name)) = &self.ask_forget else { return };
+        let question = format!("Delete \"{name}\" from My brushes? It goes from Paint too, for good.");
+        let answer = dialog::confirm(ctx, "Delete brush", question, "Delete");
+        if answer == Answer::Main {
+            if let Err(e) = crate::gfx::brush::library::remove(path) {
+                notify(Level::Error, format!("{e:#}"));
+            }
+            self.saved = None;
+        }
+        if !answer.waiting() {
+            self.ask_forget = None;
+        }
+    }
+
+    /// Adds the brushes in these files to the set and goes to the first of them.
+    fn add_files(&mut self, paths: &[std::path::PathBuf]) {
+        let first = self.set.len();
+        for p in paths {
+            let name = p.file_name().unwrap_or_default().to_string_lossy();
+            let bytes = match std::fs::read(p) {
+                Ok(b) => b,
+                Err(e) => {
+                    notify(Level::Error, format!("{name} could not be read: {e}"));
+                    continue;
+                }
+            };
+            // A .kbrush is a zip with brush.json; a Krita preset (.kpp) is a PNG and a bundle a zip of presets.
+            let found = match Brush::from_zip(&bytes) {
+                Some(b) => vec![b],
+                None => crate::gfx::brush::kpp::import(&bytes),
+            };
+            if found.is_empty() {
+                notify(Level::Warn, format!("{name} is not a brush file"));
+            }
+            self.set.extend(found);
+        }
+        if self.set.len() > first {
+            self.info.cur = first;
+        }
+    }
+
+    /// Makes one undo step of what changed in the brushes. Which one is in hand, the paper and the try colours are no
+    /// steps: they change nothing in a brush.
+    fn keep_step(&mut self) {
+        self.undo.keep(&self.set, |before, now| (step_name(before, now).to_string(), 2 * now.iter().map(size_of_brush).sum::<usize>()));
+    }
+
     fn fresh() -> Brushes {
+        let set = vec![model::preset("Inking pen")];
         Brushes {
             open: vec![],
-            set: vec![model::preset("Inking pen")],
+            set: set.clone(),
             info: SetInfo::default(),
             seen: (vec![], SetInfo::default()),
             rev: 0,
@@ -130,6 +205,10 @@ impl Brushes {
             saved_rev: 0,
             todo: vec![],
             ask_delete: false,
+            ask_forget: None,
+            undo: Recorder::new(set, STEPS, STEP_BYTES),
+            unread: vec![],
+            asker: files::Asker::default(),
             shelf: None,
         }
     }
@@ -180,7 +259,7 @@ impl Brushes {
             }
             "del" => self.ask_delete = self.set.len() > 1,
             "replay" => self.paper.redraw(),
-            "import_kbrush" => files::pick_many("brush_kb", || {
+            "import_kbrush" => files::pick_many(&self.asker.key("brush_kb"), || {
                 crate::ui::files::Dialog::new()
                     .set_title("Add brushes")
                     .add_filter("Brush files and preset packs", &["kbrush", "kpp", "bundle"])
@@ -209,13 +288,14 @@ impl Brushes {
 }
 
 impl Tab for Brushes {
-    fn undo_restore(&mut self, e: &HashMap<String, Vec<u8>>, cx: &mut TabCtx) {
-        let editor = std::mem::take(&mut self.editor);
-        self.load_entries(e, cx);
-        self.editor = editor;
-    }
-    fn shell_undo(&self) -> bool {
+    fn undo_step(&mut self, redo: bool) -> bool {
+        self.keep_step();
+        self.undo.step(&mut self.set, redo);
+        self.info.cur = self.info.cur.min(self.set.len().saturating_sub(1));
         true
+    }
+    fn undo_next(&self, redo: bool) -> UndoNext {
+        self.undo.next(&self.set, redo, |a, b| step_name(a, b).to_string())
     }
     fn id(&self) -> &'static str {
         "brushes"
@@ -259,6 +339,10 @@ impl Tab for Brushes {
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         self.delete_question(ui.ctx());
+        self.forget_question(ui.ctx());
+        if let Some(redo) = crate::ui::keymap::undo_pressed(ui.ctx()) {
+            self.undo_step(redo);
+        }
         // A brush Paint sent here: selected if the set holds it unchanged, else added beside it, so edits made
         // here are never replaced.
         if let Some(b) = crate::gfx::brush::library::take_for_editor() {
@@ -278,20 +362,8 @@ impl Tab for Brushes {
             self.set.push(Brush::default());
         }
         self.info.cur = self.info.cur.min(self.set.len() - 1);
-        if let Some(ps) = files::take_many("brush_kb") {
-            for p in ps {
-                let bytes = std::fs::read(&p).unwrap_or_default();
-                // A .kbrush is a zip with brush.json; a Krita preset (.kpp) is a PNG and a bundle a zip of presets.
-                let found = match Brush::from_zip(&bytes) {
-                    Some(b) => vec![b],
-                    None => crate::gfx::brush::kpp::import(&bytes),
-                };
-                if found.is_empty() {
-                    notify(Level::Warn, format!("{} is not a brush file", p.display()));
-                }
-                self.set.extend(found);
-            }
-            self.info.cur = self.set.len() - 1;
+        if let Some(paths) = files::take_many(&self.asker.key("brush_kb")) {
+            self.add_files(&paths);
         }
 
         self.brush_tabs(ui);
@@ -360,22 +432,39 @@ impl Tab for Brushes {
             let list = self.assets();
             crate::project::assets::provide("brushes", list);
         }
+        if history::settled(ui.ctx()) {
+            self.keep_step();
+        }
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         let mut v = vec![("set.json".to_string(), serde_json::to_vec(&self.info).unwrap_or_default())];
         for (i, b) in self.set.iter().enumerate() {
             v.push((format!("brush_{i:03}.kbrush"), b.to_zip()));
         }
+        for (i, bytes) in self.unread.iter().enumerate() {
+            v.push((format!("brush_{:03}.kbrush", self.set.len() + i), bytes.clone()));
+        }
         v
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         let rev = self.rev + 1;
-        // An undo loads as well: the tabs stay.
-        let open = std::mem::take(&mut self.open);
-        *self = Brushes { rev, open, ..Brushes::fresh() };
+        *self = Brushes { rev, ..Brushes::fresh() };
         let mut names: Vec<&String> = e.keys().filter(|k| k.starts_with("brush_") && k.ends_with(".kbrush")).collect();
         names.sort();
-        let set: Vec<Brush> = names.iter().filter_map(|k| Brush::from_zip(&e[*k])).collect();
+        let mut set: Vec<Brush> = vec![];
+        for name in names {
+            match Brush::from_zip(&e[name]) {
+                Some(b) => set.push(b),
+                None => self.unread.push(e[name].clone()),
+            }
+        }
+        if !self.unread.is_empty() {
+            let after = set.last().map(|b| format!(" (the last one that can is \"{}\")", b.name)).unwrap_or_default();
+            crate::project::note_damage(crate::util::text::pl(format!(
+                "{} brush(es) of this set cannot be read{after}",
+                self.unread.len()
+            )));
+        }
         if !set.is_empty() {
             self.set = set;
         }
@@ -383,6 +472,7 @@ impl Tab for Brushes {
             self.info = i;
         }
         self.seen = (self.set.clone(), self.info.clone());
+        self.undo = Recorder::new(self.set.clone(), STEPS, STEP_BYTES);
     }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool {
         let rev = self.rev + 1;

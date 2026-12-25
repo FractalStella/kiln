@@ -14,6 +14,12 @@ const AREA_CHANGED: f32 = 0.5;
 pub(super) const START_PASTE: usize = 2;
 
 impl Paint {
+    /// Finishes the drag under way, if any, as its own undo step: an action that changes the picture comes after it.
+    pub(super) fn finish_drag(&mut self, d: &mut Doc) {
+        if self.drag.is_some() {
+            self.pointer_up(d);
+        }
+    }
     /// The end of a press on the canvas: the drag is done.
     fn pointer_up(&mut self, d: &mut Doc) {
         self.end_draw(d);
@@ -40,7 +46,7 @@ impl Paint {
                 }
             }
         }
-        if ctx.text_edit_focused() {
+        if self.keys_were.field || ctx.text_edit_focused() {
             return;
         }
         let mut copied = false;
@@ -61,12 +67,14 @@ impl Paint {
                     copied = true;
                 }
                 egui::Event::Cut => {
+                    self.finish_drag(doc);
                     self.copy_sel(doc);
                     self.clear_sel(doc);
                     copied = true;
                 }
                 egui::Event::Paste(_) if !pasted => {
                     pasted = true;
+                    self.finish_drag(doc);
                     self.paste(doc);
                 }
                 egui::Event::Key { key, pressed: true, modifiers, repeat, .. }
@@ -81,10 +89,12 @@ impl Paint {
                             // A picture alone on the clipboard sends no Paste text event, only the key.
                             K::V if !modifiers.shift && !pasted => {
                                 pasted = true;
+                                self.finish_drag(doc);
                                 self.paste(doc);
                             }
                             K::C if !modifiers.shift && !copied => self.copy_or_layer(doc),
                             K::X if !copied => {
+                                self.finish_drag(doc);
                                 self.copy_sel(doc);
                                 self.clear_sel(doc);
                             }
@@ -93,6 +103,8 @@ impl Paint {
                         continue;
                     }
                     match key {
+                        // They closed or answered the open menu or drop-down.
+                        K::Enter | K::Escape if self.keys_were.popup => {}
                         K::Enter if self.pick.xform.is_some() => self.xform_commit(doc),
                         K::Escape if self.pick.xform.is_some() => self.xform_cancel(doc),
                         K::Enter if self.pick.crop.is_some() => self.crop_commit(doc),
@@ -101,6 +113,7 @@ impl Paint {
                         K::Escape if !self.pick.outline.is_empty() => self.pick.outline.clear(),
                         K::Backspace if self.pick.xform.is_some() => {}
                         K::Backspace => {
+                            self.finish_drag(doc);
                             if !self.assist_remove_picked(doc) {
                                 self.clear_sel(doc);
                             }
@@ -113,6 +126,19 @@ impl Paint {
             }
         }
         let _ = mods;
+    }
+
+    /// Drops what waits for a tool that is no longer in use: a half-clicked polygon and a mirror line not yet drawn. A
+    /// held momentary tool gives the tool back, so both wait for it.
+    fn tool_upkeep(&mut self) {
+        if self.spring.is_some() || self.drag.is_some() {
+            return;
+        }
+        if self.tool != Tool::Lasso && !self.pick.outline.is_empty() {
+            self.pick.outline.clear();
+            self.pick.sel_base = None;
+        }
+        self.rules.sym_arm &= self.takes_symmetry();
     }
 
     /// In the 3x3 preview a selection started in any of the nine copies belongs to the middle one (QA-0072): the offset
@@ -356,9 +382,13 @@ impl Paint {
         // A release that never came (let go outside the window, or the window lost the focus) still ends the drag.
         // While the pen is down its system mouse copy can report stray button changes, so then only focus counts.
         let pen_down = self.pen.pen_at.is_some();
-        if self.drag.is_some() && ctx.input(|i| !i.focused || (!pen_down && !i.pointer.any_down())) {
-            self.pointer_up(d);
+        if ctx.input(|i| !i.focused || (!pen_down && !i.pointer.any_down())) {
+            self.finish_drag(d);
+            self.rules.guide_drag = None;
+            self.rules.assist_drag = None;
+            self.rules.sym_drag = None;
         }
+        self.tool_upkeep();
         // A resting pen's tiny moves never reach egui (ui::pointer), so the hover spot is read from the sample.
         if self.drag.is_none()
             && resp.hovered()

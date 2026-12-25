@@ -591,7 +591,9 @@ impl Rig2d {
                 (((w / 14.0).ceil() as u32).clamp(2, 120), ((h / 14.0).ceil() as u32).clamp(cells, 120))
             };
             if l.mesh.cols != cols || l.mesh.rows != rows {
+                let old = super::docops::mesh_data(doc, id);
                 doc.set_grid(&g, id, cols, rows);
+                super::docops::carry_mesh(doc, id, &old);
             }
         }
     }

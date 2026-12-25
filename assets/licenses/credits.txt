@@ -10,6 +10,12 @@ The fonts of Kiln's headings and of code.
 # Kiln Icons | SIL Open Font License 1.1
 Symbols from Noto Emoji, Noto Sans Symbols 2, Noto Sans Symbols and Noto Sans Math, by Google.
 
+# emoji-icon-font | MIT License
+Copyright (c) 2014 John Slegers. Fills in symbols that are not drawn in a font made with Kiln (EmojiIconFont-MIT.txt).
+
+# Hack | MIT License and Bitstream Vera License
+Copyright (c) 2018 Source Foundry Authors. Copyright (c) 2003 by Bitstream, Inc. Fills in like emoji-icon-font (Hack-LICENSE.txt).
+
 # Godot editor icons | Creative Commons Attribution 4.0
 The node, file and tool icons in Forge come from the Godot editor icon set, Creative Commons Attribution 4.0 (c) Godot Engine contributors, https://godotengine.org/license
 

@@ -179,7 +179,9 @@ impl Brushes {
             theme::section(ui, "My brushes");
             let mut add = None;
             let mut del = None;
-            let shelf = self.shelf.get_or_insert_with(crate::gfx::brush::library::Shelf::load).clone();
+            let shelf = self.shelf.get_or_insert_with(crate::gfx::brush::library::Shelf::load);
+            shelf.refresh();
+            let shelf = shelf.clone();
             let mut star = None;
             // Places in the library, not copies: a brush carries its pictures' bytes.
             let list: Vec<usize> = {
@@ -197,13 +199,13 @@ impl Brushes {
             for (p, brush) in list.iter().map(|&k| &saved[k]) {
                 let (n, u) = (&brush.name, &brush.uuid);
                 ui.horizontal(|ui| {
-                    if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Add to this set").clicked() {
+                    if crate::theme::icon_btn(ui, "plus", "Add to this set").clicked() {
                         add = Some(u.clone());
                     }
                     ui.label(n);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if crate::theme::icon_btn(ui, "close", "").on_hover_text("Remove from My brushes").clicked() {
-                            del = Some(p.clone());
+                        if crate::theme::icon_btn(ui, "delete", "Delete from My brushes").clicked() {
+                            del = Some((p.clone(), n.clone()));
                         }
                         let mut fav = shelf.is_favourite(u);
                         let tip =
@@ -218,8 +220,7 @@ impl Brushes {
             }
             if let Some(u) = star {
                 let sh = self.shelf.get_or_insert_with(crate::gfx::brush::library::Shelf::load);
-                sh.toggle_favourite(&u);
-                if let Err(e) = sh.save() {
+                if let Err(e) = sh.change(|s| s.toggle_favourite(&u)) {
                     notify(Level::Error, format!("{e:#}"));
                 }
             }
@@ -234,11 +235,8 @@ impl Brushes {
                     self.info.cur = self.set.len() - 1;
                 }
             }
-            if let Some(p) = del {
-                if let Err(e) = crate::gfx::brush::library::remove(&p) {
-                    notify(Level::Error, format!("{e:#}"));
-                }
-                self.saved = None;
+            if del.is_some() {
+                self.ask_forget = del;
             }
         });
     }

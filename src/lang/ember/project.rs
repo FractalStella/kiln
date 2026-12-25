@@ -154,7 +154,7 @@ pub fn scan(root: &Path, db: &mut Db) -> Vec<String> {
     }
     db.user_classes = parents;
     names::set_pascal_members(pascal);
-    let settings = std::fs::read_to_string(root.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
+    let settings = crate::project::godot::settings_text(root);
     db.autoloads = crate::project::kgame::section(&settings, "autoload").into_iter().map(|(name, _)| name).collect::<HashSet<String>>();
     names::set_globals(db.autoloads.iter().chain(&classes).cloned().collect());
     classes

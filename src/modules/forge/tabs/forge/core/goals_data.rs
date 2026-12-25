@@ -16,7 +16,7 @@ pub(super) fn read(project: &Path) -> Vec<Value> {
 
 pub(super) fn write(project: &Path, goals: &[Value]) -> std::io::Result<()> {
     std::fs::create_dir_all(project.join("kiln"))?;
-    std::fs::write(project.join(FILE), to_tres(goals))
+    crate::util::files::save_file(project.join(FILE), to_tres(goals))
 }
 
 pub(super) fn to_tres(goals: &[Value]) -> String {
