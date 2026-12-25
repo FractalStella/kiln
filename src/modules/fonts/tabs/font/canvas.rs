@@ -11,6 +11,7 @@ impl FontTab {
     pub(super) fn canvas_ui(&mut self, ui: &mut egui::Ui) {
         let area = ui.available_rect_before_wrap();
         let resp = ui.allocate_rect(area, Sense::click_and_drag());
+        crate::wallpaper::solid(ui, area, crate::wallpaper::Solid::Canvas);
         let p = ui.painter_at(area);
         let ctx = ui.ctx().clone();
         let cell = vec2(CELL as f32, CELL as f32);

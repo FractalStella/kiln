@@ -86,9 +86,7 @@ fn tab_row(
             tabs::scroll(ui, id, |ui| {
                 ui.spacing_mut().item_spacing.x = size::GAP_S;
                 for (k, item, open) in items {
-                    let close = format!("Close {thing}");
-                    let tab =
-                        tabs::Document { name: &item.name, open: *open, unsaved: item.unsaved, close: closes.then_some(close.as_str()) };
+                    let tab = tabs::Document { name: &item.name, open: *open, unsaved: item.unsaved, close: closes.then_some("Close tab") };
                     let out = tabs::document(ui, &tab, |p, r| match &item.picture {
                         Picture::Glyph(g) => tabs::icon(g)(p, r),
                         Picture::Image(t) => {
@@ -146,7 +144,7 @@ pub struct Out<K> {
     pub show: Option<K>,
     /// Ask for a new name for this one.
     pub rename: Option<K>,
-    /// This one was double-clicked.
+    /// This one was double-clicked; `show` has it too.
     pub twice: Option<K>,
 }
 
@@ -182,7 +180,11 @@ impl<K: Clone + PartialEq> Strip<'_, K> {
         let mut out = Out { show: None, rename: None, twice: None };
         match ask {
             Some(Ask::Show(k)) => out.show = Some(self.open[k].clone()),
-            Some(Ask::Twice(k)) => out.twice = Some(self.open[k].clone()),
+            Some(Ask::Twice(k)) => {
+                // Two quick clicks on two tabs count as a double-click too, so it shows the tab as one click does.
+                out.show = Some(self.open[k].clone());
+                out.twice = out.show.clone();
+            }
             Some(Ask::Close(k)) => {
                 let k = self.open[k].clone();
                 out.show = close(self.open, &k, self.cur.as_ref());
