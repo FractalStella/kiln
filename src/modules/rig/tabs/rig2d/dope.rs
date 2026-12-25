@@ -126,7 +126,7 @@ impl Rig2d {
             theme::glyph(&painter, icon, *at, if lanes.rows[*row].selected { theme::TEXT } else { theme::TEXT_SECONDARY });
         }
         for act in out.acts {
-            self.timeline_act(act, &lanes.leads, &a);
+            self.timeline_act(act, &lanes.leads);
         }
         crate::ui::menu::right_click(&out.resp, |ui| self.keys_menu(ui));
         if setup.locked.is_some() {
@@ -282,7 +282,7 @@ impl Rig2d {
         }
     }
 
-    fn timeline_act(&mut self, act: Act<Pick>, leads: &[Lead], a: &Anim) {
+    fn timeline_act(&mut self, act: Act<Pick>, leads: &[Lead]) {
         match act {
             Act::Time(t) => self.set_playhead(t),
             Act::Click { key, add } => {

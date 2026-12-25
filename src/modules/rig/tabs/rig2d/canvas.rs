@@ -218,7 +218,6 @@ impl Rig2d {
                 painter.circle(hs, if sel { 5.0 } else { 3.5 }, joint, ring);
             }
         }
-        let Some(doc) = &self.doc else { return };
         if let (Sel::Node(id), true) = (self.sel, self.sel_count() < 2) {
             if let Some((o, r, s)) = self.node_handles(origin, id) {
                 let col = accent();
