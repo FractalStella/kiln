@@ -1,11 +1,21 @@
 //! Moving pictures in and out: import and load starts, finished loads, export and the noise canvas.
 use super::*;
 
+/// Whether `b` is a frames file as Kiln writes it (`Frames::json`): other programs name their list `frames` too, but
+/// put other things in it.
+fn is_frames_file(b: &[u8]) -> bool {
+    use serde_json::Value;
+    const KEYS: [&str; 5] = ["x", "y", "w", "h", "ms"];
+    let Ok(Value::Object(file)) = serde_json::from_slice(b) else { return false };
+    let ours =
+        |f: &Value| f.as_object().is_some_and(|f| f.len() == KEYS.len() && KEYS.iter().all(|k| f.get(*k).is_some_and(Value::is_u64)));
+    file.len() == 1 && file.get("frames").and_then(Value::as_array).is_some_and(|l| !l.is_empty() && l.iter().all(ours))
+}
+
 /// Whether a sprite sheet's frames may be written at `p`, which the save window did not ask about: nothing is there, or
 /// an earlier export of the same kind.
 fn may_replace(p: &std::path::Path) -> bool {
-    let old = |b: Vec<u8>| serde_json::from_slice::<serde_json::Value>(&b).is_ok_and(|v| v["frames"].is_array());
-    !p.exists() || std::fs::read(p).is_ok_and(old)
+    !p.exists() || std::fs::read(p).is_ok_and(|b| is_frames_file(&b))
 }
 
 impl Paint {
@@ -23,8 +33,13 @@ impl Paint {
         let (label, ext) = (fmt.label(), fmt.ext());
         // Encoded on the dialog's worker thread once a place is picked: a big canvas took seconds on the UI (B8).
         // The picture comes from the kept all-layers picture, which composes only what changed since it was read.
-        let flat = doc.flat();
-        let job = fmt.prepare(&doc.stack, &doc.buf, flat, tags, quality, colour).enlarged(times);
+        // An open adjustment's preview is not the picture yet, so it stays out of the file.
+        let held = self.unpreviewed(doc);
+        let flat = match &held {
+            Some(b) => doc.stack.flat(b),
+            None => doc.flat(),
+        };
+        let job = fmt.prepare(&doc.stack, held.as_ref().unwrap_or(&doc.buf), flat, tags, quality, colour).enlarged(times);
         crate::ui::files::save(
             move || crate::ui::files::Dialog::new().add_filter(label, &[ext]).set_file_name(&n),
             move |p| {
@@ -152,3 +167,7 @@ impl Paint {
         i.d
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/paint/tabs/paint/loads/tests.rs"]
+mod tests;
