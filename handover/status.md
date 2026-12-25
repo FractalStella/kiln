@@ -4,9 +4,9 @@
 
 Flint has stopped (out of tokens). **Clay** joins, tests and merges everything and builds the beta; **Slate** does the tasks below.
 
-- **The joined branch** is `claude/project-thread-6jz9i1` at d9f582ff: #368, #369 and #370 with all review points and the four failures of the first test run fixed. Not in `release` yet. It gets tested on `claude/project-thread-mqy1d8` (#368), which has a stored engine.
+- **The joined branch** is `claude/project-thread-6jz9i1` at d9f582ff: #368, #369 and #370 with all review points and the four failures of the first test run fixed. Not in `release` yet. It gets tested on `claude/project-thread-mqy1d8` (#368), which has a stored engine.  The full test run on d9f582ff is https://github.com/FractalStella/kiln/actions/runs/51736396861.
 - **Then:** #368 into `release`, then #371 (Slate) with #326, engines, beta, and last 9.3 (delete the screenshots).
-- **The user decided (25 December):** a pull stops when it would replace a file that git ignores (done, also for merge, switch and rebase); a project inside a larger repository uses that repository (done in Git Tracker, ba114428; the rest is task 3 below); Rig keeps "Open in a new tab"; code helpers keep starting by themselves. Still asked: RI26 and NO10.
+- **The user decided (25 December):** a pull stops when it would replace a file that git ignores (done, also for merge, switch and rebase); a project inside a larger repository uses that repository (done in Git Tracker, ba114428; the rest is task 3 below); Rig keeps "Open in a new tab"; code helpers keep starting by themselves. Notes keeps the + beside the note list (NO10, done in 23191c97). Still asked: RI26.
 
 ### Tasks for Slate (the user's wish: more work to Slate)
 
@@ -168,7 +168,7 @@ Open for the user: RI2 ("Replace the current rig" is now "Open in a new tab": ke
 - **NO7** done (low, bug) notes.rs:776: undoing a delete brings the note back but does not show it. Fix: open the restored note.
 - **NO8** done (low, bug) notes.rs:41, 379, 394: names that differ only in the case of an accented letter ("Été", "été") count as different, unlike plain letters. Fix: compare lower-case text for all letters.
 - **NO9** done (low, bug) notes.rs:610: the status line says "1 folders". Fix: use the shared plural helper.
-- **NO10** (partly: lists are computed only on change; which New note button to remove is the user's choice) (low, design) notes.rs, notes/docks.rs:335, 365: New note stands in three places (panel, tab strip, File menu); the accepted picture has only the one in the panel. Tags, mentions and search also go through every note each frame. Fix: ask the owner which button to remove; compute the lists only when a note changed.
+- **NO10** done (23191c97: the user keeps the + beside the note list; the one in the file tabs is gone) (low, design) notes.rs, notes/docks.rs:335, 365: New note stands in three places (panel, tab strip, File menu); the accepted picture has only the one in the panel. Tags, mentions and search also go through every note each frame. Fix: ask the owner which button to remove; compute the lists only when a note changed.
 
 ### For Flint: Brushes, Fonts, Ref and shared code
 
