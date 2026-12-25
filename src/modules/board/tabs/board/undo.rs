@@ -16,6 +16,8 @@ pub(super) struct Past {
     seen: Doc,
     /// They have changed since the last step.
     loose: bool,
+    /// Live files that a board was taken off: older steps still name them.
+    unlinked: HashSet<String>,
     /// Goes up with every change: the tab's revision.
     changes: u64,
 }
@@ -24,10 +26,13 @@ impl Past {
     /// Nothing to undo, starting from `doc`. `changes` is the revision so far, plus one.
     pub fn new(doc: &Doc, changes: u64) -> Past {
         let kept = Arc::new(doc.clone());
-        Past { steps: Steps::new(MOST_STEPS, MOST_BYTES), kept, seen: doc.clone(), loose: false, changes }
+        Past { steps: Steps::new(MOST_STEPS, MOST_BYTES), kept, seen: doc.clone(), loose: false, unlinked: HashSet::new(), changes }
     }
-    /// Board `k` of `count` has another live file. A board that is not in a step yet gets its link with that step.
-    pub fn keep_link(&mut self, k: usize, link: &str, count: usize) {
+    /// Board `k` of `count` goes from the live file `old` to `link`. A board that is not in a step yet gets its link with
+    /// that step.
+    pub fn keep_link(&mut self, k: usize, old: &str, link: &str, count: usize) {
+        self.unlinked.insert(old.to_string());
+        self.unlinked.remove(link);
         if self.kept.boards.len() == count {
             Arc::make_mut(&mut self.kept).boards[k].link = link.to_string();
         }
@@ -99,6 +104,12 @@ impl Board {
             let old = std::mem::replace(&mut self.doc, (*doc).clone());
             let to = self.places(&old);
             // Boards stay in the live file they are in now, or in none.
+            // One that comes back has the file it had, unless that was stopped or another board has it now.
+            for bd in &mut self.doc.boards {
+                if self.past.unlinked.contains(&bd.link) || old.boards.iter().any(|o| o.link == bd.link) {
+                    bd.link.clear();
+                }
+            }
             for (b, bd) in old.boards.iter().enumerate() {
                 if let Some(b) = to(b) {
                     self.doc.boards[b].link.clone_from(&bd.link);

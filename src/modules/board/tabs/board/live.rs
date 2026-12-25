@@ -76,8 +76,8 @@ impl Board {
     }
     /// A link is not a step of undo: going back to one would load its file over the board.
     fn set_link(&mut self, k: usize, link: String) {
-        self.past.keep_link(k, &link, self.doc.boards.len());
-        self.doc.boards[k].link = link;
+        let old = std::mem::replace(&mut self.doc.boards[k].link, link.clone());
+        self.past.keep_link(k, &old, &link, self.doc.boards.len());
     }
     pub(super) fn stop_live(&mut self, k: usize) {
         let link = self.doc.boards[k].link.clone();
