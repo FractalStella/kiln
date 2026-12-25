@@ -97,7 +97,7 @@ impl Engine {
                     let (rect, _) = ui.allocate_exact_size(vec2(width - 230.0, 10.0), egui::Sense::hover());
                     ui.painter().rect_filled(rect, 3.0, theme::BACKGROUND);
                     let w = rect.width() * (*size as f32 / total);
-                    ui.painter().rect_filled(egui::Rect::from_min_size(rect.min, vec2(w.max(2.0), rect.height())), 3.0, theme::ACCENT);
+                    ui.painter().rect_filled(egui::Rect::from_min_size(rect.min, vec2(w.max(2.0), rect.height())), 3.0, theme::GROUP_6);
                     ui.label(RichText::new(crate::util::text::size_text(*size)).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
                 });
             }

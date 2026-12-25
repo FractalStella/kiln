@@ -1107,7 +1107,7 @@ fn system_pages(proj: &Path) -> Vec<(HTab, &'static str, &'static str, &'static 
     if has("gacha") {
         pages.push((HTab::Gacha, "Gacha", "dice", "Banners, pity and odds"));
     }
-    pages.push((HTab::Text, "Translations", "globe", "Every line of text, per language (Godot .po files)"));
+    pages.push((HTab::Text, "Translations", "globe", "Every line of text, per language (.po files)"));
     if has("achievements") {
         pages.push((HTab::Goals, "Achievements", "crown", "Goals that unlock by themselves"));
     }

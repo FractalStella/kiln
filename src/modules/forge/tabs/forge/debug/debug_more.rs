@@ -57,7 +57,7 @@ fn graph(ui: &mut egui::Ui, values: &VecDeque<(i64, i64)>) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 70.0), Sense::hover());
     ui.painter().rect_filled(rect, 3.0, theme::BACKGROUND);
     let top: f32 = values.iter().map(|v| v.0.max(v.1)).max().unwrap_or(1).max(1) as f32;
-    for (pick, color) in [(0usize, crate::theme::GROUP_6), (1, theme::ACCENT)] {
+    for (pick, color) in [(0usize, crate::theme::GROUP_6), (1, crate::theme::GROUP_2)] {
         let points: Vec<egui::Pos2> = values
             .iter()
             .enumerate()
@@ -112,7 +112,7 @@ impl Engine {
         let (down, up): (i64, i64) = self.xf.x.netdbg.bandwidth.back().copied().unwrap_or((0, 0));
         ui.horizontal(|ui| {
             ui.label(RichText::new(format!("In {}/s", bytes_text(down))).color(crate::theme::GROUP_6));
-            ui.label(RichText::new(format!("Out {}/s", bytes_text(up))).color(theme::ACCENT));
+            ui.label(RichText::new(format!("Out {}/s", bytes_text(up))).color(crate::theme::GROUP_2));
             if crate::theme::small(ui, "Clear").clicked() {
                 self.xf.x.netdbg.bandwidth.clear();
                 self.xf.x.netdbg.rpc.clear();
@@ -193,7 +193,7 @@ impl Engine {
                         let color: Color32 = if level > 0.0 {
                             crate::theme::DANGER
                         } else if level > -6.0 {
-                            theme::ACCENT
+                            crate::theme::WARNING
                         } else {
                             crate::theme::SUCCESS
                         };

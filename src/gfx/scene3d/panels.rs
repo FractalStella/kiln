@@ -503,7 +503,7 @@ impl BuildTab {
             let state = if self.active_mat == Some(id) { look::State::Selected } else { look::State::Rest };
             look::tile_edge(ui.painter(), rect, state);
             if scene.mat(id).is_some_and(|m| m.fav) {
-                ui.painter().circle_filled(rect.right_top() + vec2(-7.0, 7.0), 4.0, crate::theme::ACCENT);
+                ui.painter().circle_filled(rect.right_top() + vec2(-7.0, 7.0), 4.0, crate::theme::GROUP_3);
             }
             let used = if level { format!("\nused on {} face(s)", self.uses_of(id)) } else { String::new() };
             let r = r.on_hover_text(format!(
@@ -726,7 +726,7 @@ impl BuildTab {
                     icon,
                     c,
                     if icon == "trigger" {
-                        crate::theme::ACCENT
+                        crate::theme::GROUP_5
                     } else if icon == "entity" {
                         crate::theme::GROUP_6
                     } else {

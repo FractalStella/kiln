@@ -559,7 +559,7 @@ impl Overview {
         let data = &self.data;
         egui::Frame::new()
             .fill(theme::DOCK)
-            .stroke(egui::Stroke::new(1.5, theme::ACCENT))
+            .stroke(egui::Stroke::new(1.0, theme::SEPARATOR))
             .corner_radius(10.0)
             .inner_margin(egui::Margin::same(14))
             .show(ui, |ui| {
