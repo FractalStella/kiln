@@ -93,7 +93,7 @@ fn export_rig_file() {
         .map(|(k, v)| (k.trim_start_matches("rig2d/").to_string(), v))
         .collect();
     let doc = crate::modules::rig::tabs::rig2d::save::from_entries(&g, &e).unwrap();
-    let (name, bytes, note) = crate::export::glb(&g, &doc, 100.0, false).unwrap();
+    let (name, bytes, note) = crate::export::glb(&g, &doc, "rig", 100.0, false).unwrap();
     let dir = std::path::Path::new(&out);
     std::fs::create_dir_all(dir).unwrap();
     std::fs::write(dir.join(&name), &bytes).unwrap();
@@ -177,7 +177,7 @@ fn dump_deform_glb() {
         ];
     }
     doc.anims.push(a);
-    let (_, bytes, note) = super::glb(&g, &doc, 100.0, false).unwrap();
+    let (_, bytes, note) = super::glb(&g, &doc, "rig", 100.0, false).unwrap();
     eprintln!("{note}");
     std::fs::write(format!("{out}/deform.glb"), &bytes).unwrap();
 }

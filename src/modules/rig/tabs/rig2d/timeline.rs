@@ -264,6 +264,7 @@ impl Rig2d {
         d.anims.push(Anim::new(id, &name));
         self.anim = Some(id);
         self.t = 0.0;
+        self.unpick_all();
         self.commit();
     }
     fn clip_menu(&mut self, ui: &mut egui::Ui) {
@@ -282,6 +283,7 @@ impl Rig2d {
                     c.name = format!("{}_copy", c.name);
                     self.anim = Some(c.id);
                     d.anims.push(c);
+                    self.unpick_all();
                     self.commit();
                 }
             }
@@ -309,7 +311,11 @@ impl Rig2d {
     }
     pub(super) fn keys_menu(&mut self, ui: &mut egui::Ui) {
         let n = self.x.ksel.len();
-        ui.label(egui::RichText::new(crate::pl(format!("{n} key(s) selected"))).small().color(theme::TEXT_MUTED));
+        let picked = match self.picked_count() {
+            (count, true) => format!("{count} frame(s) selected"),
+            (count, false) => format!("{count} key(s) selected"),
+        };
+        ui.label(egui::RichText::new(crate::pl(picked)).small().color(theme::TEXT_MUTED));
         if crate::ui::menu::item(ui, "select_all", "Select all  Ctrl+A")
             .on_hover_text(
                 "All keys of the selected target; with every bone and layer shown, all of them (Ctrl+Shift+A always selects every target)",
@@ -321,8 +327,7 @@ impl Rig2d {
         }
         let any = n > 0 || !self.x.frames.is_empty();
         if crate::ui::menu::item_if(ui, any, "deselect", "Select none").on_disabled_hover_text("Select keys first").clicked() {
-            self.x.ksel.clear();
-            self.x.frames.clear();
+            self.unpick_all();
             ui.close();
         }
         if crate::ui::menu::item(ui, "select", "Select the frame at the playhead")
@@ -378,7 +383,7 @@ impl Rig2d {
             ui.close();
         }
         ui.separator();
-        crate::theme::enabled_group(ui, n > 0, "Select some keys first", |ui| {
+        crate::theme::enabled_group(ui, any, "Select some keys first", |ui| {
             ui.horizontal(|ui| {
                 ui.add(crate::theme::drag_value(&mut self.x.tscale).speed(0.01).range(0.1..=8.0).prefix("x "));
                 if crate::theme::btn_any(ui, "Scale timing")
@@ -388,13 +393,17 @@ impl Rig2d {
                     .clicked()
                 {
                     let (f, t) = (self.x.tscale, self.t);
+                    let mut frames = std::mem::take(&mut self.x.frames);
                     self.edit_keys(|a, sel| {
-                        let lo = sel.iter().map(|s| s.t).min().unwrap_or(0) as f32 / 1e4;
-                        let hi = sel.iter().map(|s| s.t).max().unwrap_or(0) as f32 / 1e4;
+                        let times = || sel.iter().map(|s| s.t).chain(frames.iter().copied());
+                        let lo = times().min().unwrap_or(0) as f32 / 1e4;
+                        let hi = times().max().unwrap_or(0) as f32 / 1e4;
                         let piv = if t >= lo && t <= hi { t } else { lo };
                         scale_keys(a, sel, f, piv);
+                        scale_extras(a, &mut frames, f, piv);
                         true
                     });
+                    self.x.frames = frames;
                 }
             })
         });
@@ -414,7 +423,7 @@ impl Rig2d {
             ui.close();
         }
         crate::ui::menu::check(ui, &mut self.x.loop_at_playhead, "Loop at the playhead")
-            .on_hover_text("On: the copies start at the playhead. Off: after the last key");
+            .on_hover_text("For “Loop: repeat the first key”. On: the copy goes to the playhead. Off: to the end of the clip");
         if !self.qa.simple {
             fx_tracks::toolbar(self, ui);
         }
@@ -473,7 +482,7 @@ impl Rig2d {
                             }
                             self.t = 0.0;
                             self.playing = false;
-                            self.x.ksel.clear();
+                            self.unpick_all();
                             self.x.del_clip = None;
                             self.dirty = true;
                             self.commit();
@@ -528,8 +537,7 @@ impl Rig2d {
         if let Some(id) = pick {
             self.anim = Some(id);
             self.t = 0.0;
-            self.x.ksel.clear();
-            self.x.frames.clear();
+            self.unpick_all();
             self.dirty = true;
             self.refresh_pose();
         }
@@ -603,9 +611,14 @@ impl Rig2d {
         let keys = !self.x.curves;
         theme::enabled_group(ui, keys, "The curves have their own zoom", |ui| crate::ui::timeline::zoom_slider(ui, &mut self.x.tl.view));
     }
+    /// How many keys are picked; of whole frames, how many of those (true).
+    fn picked_count(&self) -> (usize, bool) {
+        let frames = self.x.frames.len();
+        if frames > 0 { (frames, true) } else { (self.x.ksel.len(), false) }
+    }
     /// "Edit keys", with how many are picked: not "Keys", which is the view beside "Curves".
     fn edit_keys_name(&self) -> String {
-        match self.x.ksel.len() {
+        match self.picked_count().0 {
             0 => "Edit keys".to_string(),
             n => format!("Edit keys ({n})"),
         }

@@ -148,7 +148,8 @@ pub struct ImpDoc {
     pub rig: Option<crate::import::gltf_rig::GltfRig>,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct ImportOpts {
     pub hidden: bool,
     pub paper: bool,

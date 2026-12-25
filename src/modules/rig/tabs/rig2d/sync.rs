@@ -22,10 +22,10 @@ pub struct SyncState {
     busy: bool,
 }
 
-fn spawn_watch(ctx: &egui::Context, src: &Source, opts: ImportOpts) -> Watch {
+fn spawn_watch(ctx: &egui::Context, src: &Source) -> Watch {
     let (tx, rx) = mpsc::channel();
     let stop = Arc::new(AtomicBool::new(false));
-    let (p, mut known, ctx, st) = (PathBuf::from(&src.path), src.mtime, ctx.clone(), stop.clone());
+    let (p, mut known, opts, ctx, st) = (PathBuf::from(&src.path), src.mtime, src.opts, ctx.clone(), stop.clone());
     std::thread::spawn(move || {
         let mut seen: Option<u64> = None;
         loop {
@@ -81,7 +81,7 @@ impl Rig2d {
         match &src {
             Some(s) => {
                 if self.qa.sync.watch.as_ref().is_none_or(|w| w.path != s.path) {
-                    self.qa.sync.watch = Some(spawn_watch(ctx, s, self.opts));
+                    self.qa.sync.watch = Some(spawn_watch(ctx, s));
                 }
             }
             None => self.qa.sync.watch = None,
@@ -113,7 +113,7 @@ impl Rig2d {
         let Some(doc) = self.doc.as_mut() else { return };
         let p = canon(&path);
         let same = doc.ext.source.as_ref().is_some_and(|s| s.path == p.to_string_lossy());
-        doc.ext.source = Some(Source { path: p.to_string_lossy().into(), mtime: 0, first: !same });
+        doc.ext.source = Some(Source { path: p.to_string_lossy().into(), mtime: 0, first: !same, opts: self.opts });
         if !same {
             doc.ext.src_keys = keys(doc).into_iter().collect();
             doc.ext.src_skip.clear();

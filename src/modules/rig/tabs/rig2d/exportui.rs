@@ -47,13 +47,32 @@ struct Used {
     ppu: f32,
     cutout: bool,
 }
+/// What the files of a rig's Godot exports are called, by folder.
+type Names = std::collections::BTreeMap<String, String>;
+/// An export that is written: the kind, where to, and what a Godot export's files are called.
+#[derive(Default)]
+pub struct Wrote {
+    kind: u8,
+    to: std::path::PathBuf,
+    model: String,
+}
 /// The last export of a rig file, as `rig_exports.json` keeps it.
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Remembered {
+    /// None once it is forgotten: only the names stay then, so that the next export still replaces its own files.
     #[serde(flatten)]
-    to: super::ext::ExportTo,
+    to: Option<super::ext::ExportTo>,
     #[serde(flatten)]
     used: Used,
+    #[serde(default)]
+    names: Names,
+}
+impl Remembered {
+    fn name_in(&self, folder: &str) -> Option<&str> {
+        // Older versions called every rig rig2d, and did not write that down.
+        let older = self.to.as_ref().is_some_and(|to| to.kind == 0 && to.dest == folder);
+        self.names.get(folder).map(String::as_str).or(older.then_some("rig2d"))
+    }
 }
 
 pub struct ExportUi {
@@ -63,12 +82,30 @@ pub struct ExportUi {
     pub asset: String,
     pub forced: Option<std::path::PathBuf>,
     used: Used,
-    pub rec: Arc<std::sync::Mutex<Option<(u8, std::path::PathBuf)>>>,
+    /// Of this rig, also before it has a file to be remembered under.
+    names: Names,
+    rec: Arc<std::sync::Mutex<Option<Wrote>>>,
 }
 impl Default for ExportUi {
     fn default() -> Self {
         let s = load();
-        ExportUi { s, saved: s, job: None, asset: String::new(), forced: None, used: Used::default(), rec: Default::default() }
+        ExportUi {
+            s,
+            saved: s,
+            job: None,
+            asset: String::new(),
+            forced: None,
+            used: Used::default(),
+            names: Names::default(),
+            rec: Default::default(),
+        }
+    }
+}
+impl ExportUi {
+    /// Another rig is open: nothing of the last one's exports counts for it.
+    pub fn new_rig(&mut self) {
+        self.asset.clear();
+        self.names.clear();
     }
 }
 fn load() -> Saved {
@@ -303,9 +340,7 @@ impl Rig2d {
 
     fn asset_rows(&mut self, ui: &mut egui::Ui, clips: usize) {
         if self.ex.asset.is_empty() {
-            let source = self.doc.as_ref().and_then(|d| d.ext.source.as_ref());
-            let stem = source.and_then(|p| std::path::Path::new(&p.path).file_stem().and_then(|s| s.to_str()).map(String::from));
-            self.ex.asset = stem.unwrap_or_else(|| "rig".into());
+            self.ex.asset = self.rig_name();
         }
         export_card::name_row(ui, &mut self.ex.asset, "rig");
         tip(ui, &format!("Every clip is saved ({clips}), at the size above. Rig assets saved so far: {}.", crate::rigasset::list().len()));
@@ -461,8 +496,7 @@ impl Rig2d {
         if kind == 10 {
             let snap = Arc::new(RigSnap::new(&self.gpu, doc));
             let rec = self.ex.rec.clone();
-            let stem = || crate::modules::project_path().and_then(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned()));
-            let name = Some(self.ex.asset.trim().to_string()).filter(|n| !n.is_empty()).or_else(stem).unwrap_or_else(|| "rig".into());
+            let name = Some(self.ex.asset.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| self.rig_name());
             let scale = self.sheet_scale;
             let prog = Arc::new(export::Progress::default());
             let picking = Arc::new(AtomicBool::new(false));
@@ -476,7 +510,7 @@ impl Rig2d {
             std::thread::spawn(move || {
                 let r = snap.with(|_, d, c| crate::rigasset::bake(c, d, &name, scale, Some(&p2))).map(|a| {
                     if let Ok(mut r) = rec.lock() {
-                        *r = Some((10, std::path::PathBuf::new()));
+                        *r = Some(Wrote { kind: 10, ..Default::default() });
                     }
                     crate::util::text::pl(format!(
                         "Saved the Kiln asset '{}' ({} clip(s), {} × {} px frame(s)): add it in Level (Add > Rig sprite){}",
@@ -496,17 +530,7 @@ impl Rig2d {
         }
         if kind == 9 {
             let snap = Arc::new(RigSnap::new(&self.gpu, doc));
-            let file = format!(
-                "{}.psd",
-                export::slug(
-                    doc.ext
-                        .source
-                        .as_ref()
-                        .and_then(|p| std::path::Path::new(&p.path).file_stem().and_then(|s| s.to_str()).map(String::from))
-                        .as_deref()
-                        .unwrap_or("rig")
-                )
-            );
+            let file = format!("{}.psd", export::slug(&self.rig_name()));
             let (forced, rec) = (self.ex.forced.take(), self.ex.rec.clone());
             let prog = Arc::new(export::Progress::default());
             let picking = Arc::new(AtomicBool::new(true));
@@ -531,7 +555,7 @@ impl Rig2d {
                     let (bytes, note) = snap.with(|g, d, _| export::psd_layers(g, d))?;
                     crate::util::files::save_file(&path, &bytes).map_err(|e| anyhow::anyhow!("Write failed: {e}"))?;
                     if let Ok(mut r) = rec.lock() {
-                        *r = Some((9, path.clone()));
+                        *r = Some(Wrote { kind: 9, to: path.clone(), ..Default::default() });
                     }
                     Ok(format!("Exported {}{}", path.display(), if note.is_empty() { String::new() } else { format!(" - {note}") }))
                 })();
@@ -592,7 +616,7 @@ impl Rig2d {
                 })?;
                 crate::util::files::save_file(&path, &bytes).map_err(|e| anyhow::anyhow!("Write failed: {e}"))?;
                 if let Ok(mut r) = rec.lock() {
-                    *r = Some((kind, path.clone()));
+                    *r = Some(Wrote { kind, to: path.clone(), ..Default::default() });
                 }
                 Ok(format!("Exported {} - {note}", path.display()))
             })();
@@ -608,9 +632,11 @@ impl Rig2d {
         let snap = Arc::new(RigSnap::new(&self.gpu, doc));
         let (ppu, cutout) = (self.ppu, self.cutout);
         let (forced, rec) = (self.ex.forced.take(), self.ex.rec.clone());
+        let (own, me) = (export::slug(&self.rig_name()), crate::modules::project_path().map(|p| p.display().to_string()));
+        let written = self.ex.names.clone();
         let prog = Arc::new(export::Progress::default());
         prog.encoding.store(true, Relaxed);
-        let picking = Arc::new(AtomicBool::new(false));
+        let picking = Arc::new(AtomicBool::new(true));
         let (tx, rx) = mpsc::channel();
         let (p2, pk2, ctx) = (prog.clone(), picking.clone(), self.ectx.clone());
         self.ex.job = Some(Job::new(name(kind).to_string(), prog, picking, rx));
@@ -620,30 +646,38 @@ impl Rig2d {
         }
         std::thread::spawn(move || {
             let r = (|| -> anyhow::Result<String> {
-                let ((name, bytes, note), sounds) = snap.with(|g, d, _| {
-                    let model = if kind == 0 { export::glb(g, d, ppu, cutout) } else { export::glb_plain(g, d, ppu, cutout) }?;
-                    Ok((model, export::sfx_files(d)))
-                })?;
                 let stopped = || p2.cancel.load(Relaxed);
-                if stopped() {
-                    return Err(anyhow::anyhow!("cancelled"));
-                }
-                pk2.store(true, Relaxed);
-                if let Some(c) = &ctx {
-                    c.request_repaint();
-                }
                 let dialog = crate::ui::files::Dialog::new();
                 let picked = forced.or_else(|| {
                     if kind == 0 {
                         dialog.set_title("Save the Godot export into this folder").export_folder()
                     } else {
-                        dialog.set_title("Export").set_file_name(&name).add_filter("GLB", &["glb"]).save_file()
+                        dialog.set_title("Export").set_file_name(format!("{own}.glb")).add_filter("GLB", &["glb"]).save_file()
                     }
                 });
                 let Some(to) = picked else {
                     return Err(anyhow::anyhow!(""));
                 };
                 pk2.store(false, Relaxed);
+                if let Some(c) = &ctx {
+                    c.request_repaint();
+                }
+                // The folder says what the files are called: another rig can have taken the name there.
+                let model = if kind == 0 {
+                    let (all, folder) = (known_exports(), to.display().to_string());
+                    let others: Vec<&str> =
+                        all.iter().filter(|(rig, _)| Some(*rig) != me.as_ref()).filter_map(|(_, r)| r.name_in(&folder)).collect();
+                    let before = me.as_ref().and_then(|rig| all.get(rig)).and_then(|r| r.name_in(&folder));
+                    let mine = written.get(&folder).map(String::as_str).or(before);
+                    let exists = |name: &str| ["glb", "tscn"].iter().any(|ext| to.join(format!("{name}.{ext}")).exists());
+                    model_name(&others, mine, &own, exists)
+                } else {
+                    own
+                };
+                let ((name, bytes, note), sounds) = snap.with(|g, d, _| {
+                    let glb = if kind == 0 { export::glb } else { export::glb_plain };
+                    Ok((glb(g, d, &model, ppu, cutout)?, export::sfx_files(d, &model)))
+                })?;
                 if stopped() {
                     return Err(anyhow::anyhow!("cancelled"));
                 }
@@ -652,7 +686,7 @@ impl Rig2d {
                     let scene = export::godot_scene(&name, &export::res_path(&to)).into_bytes();
                     let imp = format!("{name}.import");
                     let cleared = export::rig_import_cleared(std::fs::read_to_string(to.join(&imp)).ok().as_deref());
-                    let mut files = vec![(name.clone(), bytes), (format!("{}.tscn", name.trim_end_matches(".glb")), scene)];
+                    let mut files = vec![(name.clone(), bytes), (format!("{model}.tscn"), scene)];
                     files.extend(sounds);
                     files.extend(cleared.map(|t| (imp, t.into_bytes())));
                     let mut done = vec![];
@@ -670,7 +704,7 @@ impl Rig2d {
                     format!("Exported {} - {note}", to.display())
                 };
                 if let Ok(mut r) = rec.lock() {
-                    *r = Some((kind, to));
+                    *r = Some(Wrote { kind, to, model });
                 }
                 Ok(done)
             })();
@@ -681,14 +715,17 @@ impl Rig2d {
         });
     }
     pub(super) fn record_export(&mut self) {
-        let Some((kind, p)) = self.ex.rec.lock().ok().and_then(|mut r| r.take()) else { return };
+        let Some(Wrote { kind, to: p, model }) = self.ex.rec.lock().ok().and_then(|mut r| r.take()) else { return };
         if crate::ui::files::inbox::holds(&p) {
             return;
         }
         let Some(d) = self.doc.as_mut() else { return };
         let on = d.ext.export_to.as_ref().is_none_or(|t| t.on_save);
         let t = super::ext::ExportTo { kind, dest: p.display().to_string(), on_save: on };
-        remember_export(&t, &self.ex.used);
+        if kind == 0 {
+            self.ex.names.insert(t.dest.clone(), model);
+        }
+        remember_export(&t, &self.ex.used, &self.ex.names);
         if d.ext.export_to.as_ref() != Some(&t) {
             d.ext.export_to = Some(t);
             self.commit();
@@ -697,7 +734,7 @@ impl Rig2d {
     pub(super) fn reexport_after_save(&mut self) {
         if let Some(d) = self.doc.as_mut() {
             if d.ext.export_to.is_none() {
-                d.ext.export_to = remembered_export().map(|r| r.to);
+                d.ext.export_to = remembered_export().and_then(|r| r.to);
             }
         }
         let Some(t) = self.doc.as_ref().and_then(|d| d.ext.export_to.clone()).filter(|t| t.on_save) else { return };
@@ -714,7 +751,9 @@ impl Rig2d {
         }
         // Made as it was the last time, whatever the tab shows now.
         let back = (self.anim, self.sheet_scale, self.ex.s.fps, self.ex.asset.clone(), self.ppu, self.cutout);
-        if let Some(u) = remembered_export().filter(|r| r.to.kind == t.kind && r.to.dest == t.dest).map(|r| r.used) {
+        if let Some(u) =
+            remembered_export().filter(|r| r.to.as_ref().is_some_and(|to| to.kind == t.kind && to.dest == t.dest)).map(|r| r.used)
+        {
             let clip = self.doc.as_ref().and_then(|d| d.anims.iter().find(|a| a.name == u.clip)).map(|a| a.id);
             // Another clip must not be written over the one that was exported.
             if (1..=7).contains(&t.kind) && clip.is_none() && !u.clip.is_empty() {
@@ -773,6 +812,14 @@ impl Rig2d {
     }
 }
 
+impl Remembered {
+    /// The names it has in all folders, with the one an older version did not write down.
+    fn all_names(&self) -> Names {
+        let folder = self.to.as_ref().map(|to| to.dest.clone());
+        let older = folder.and_then(|folder| Some((folder.clone(), self.name_in(&folder)?.to_string())));
+        older.into_iter().chain(self.names.clone()).collect()
+    }
+}
 fn exports_file() -> Option<std::path::PathBuf> {
     crate::shell::data_dir(cfg!(test)).map(|d| d.join("rig_exports.json"))
 }
@@ -784,19 +831,45 @@ fn write_exports(m: &std::collections::BTreeMap<String, Remembered>) {
         let _ = crate::util::files::save_file(f, b);
     }
 }
-fn remember_export(t: &super::ext::ExportTo, used: &Used) {
+/// The remembered exports of the rigs that are still there.
+fn known_exports() -> std::collections::BTreeMap<String, Remembered> {
+    let mut all = exports();
+    all.retain(|rig, _| std::path::Path::new(rig).is_file());
+    all
+}
+/// What the files of a Godot export into a folder are called. A rig keeps the name it has there (`mine`), so that scenes
+/// with it go on working. A new one is called `own`, with a number when that is another rig's (`others`) or a file there
+/// that this rig did not write (`exists`).
+fn model_name(others: &[&str], mine: Option<&str>, own: &str, exists: impl Fn(&str) -> bool) -> String {
+    // As Windows sees file names: Hero and hero are one.
+    let free = |name: &str| !others.iter().any(|t| t.to_lowercase() == name.to_lowercase());
+    if let Some(name) = mine.filter(|name| free(name)) {
+        return name.to_string();
+    }
+    let numbered = (2..).map(|n| format!("{own}_{n}"));
+    std::iter::once(own.to_string()).chain(numbered).find(|name| free(name) && !exists(name)).unwrap_or_default()
+}
+fn remember_export(t: &super::ext::ExportTo, used: &Used, names: &Names) {
     let Some(p) = crate::modules::project_path() else { return };
     let mut m = exports();
-    m.insert(p.display().to_string(), Remembered { to: t.clone(), used: used.clone() });
+    let rig = p.display().to_string();
+    let mut all = m.remove(&rig).map(|r| r.all_names()).unwrap_or_default();
+    all.extend(names.clone());
+    m.insert(rig, Remembered { to: Some(t.clone()), used: used.clone(), names: all });
     write_exports(&m);
 }
 fn forget_export() {
     let Some(p) = crate::modules::project_path() else { return };
     let mut m = exports();
-    if m.remove(&p.display().to_string()).is_some() {
+    if let Some(r) = m.get_mut(&p.display().to_string()) {
+        *r = Remembered { to: None, used: Used::default(), names: r.all_names() };
         write_exports(&m);
     }
 }
 fn remembered_export() -> Option<Remembered> {
     exports().remove(&crate::modules::project_path()?.display().to_string())
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/rig/tabs/rig2d/exportui/tests.rs"]
+mod tests;

@@ -62,3 +62,14 @@ fn copy_paste_and_scale() {
     scale_keys(&mut a, &mut s2, 2.0, 0.0);
     assert!((a.bones[&5].rot[2].t - 4.0).abs() < 1e-5 && a.length >= 4.0);
 }
+#[test]
+fn whole_frames_scale_with_all_that_is_on_them() {
+    let mut a = anim();
+    a.nodes.entry(4).or_default().vis = vec![Key::new(0.0, 1.0, Ease::Step), Key::new(1.0, 0.0, Ease::Step)];
+    a.params.insert("p".into(), vec![Key::new(2.0, 5.0, Ease::Linear)]);
+    let mut frames = vec![10000, 20000];
+    scale_extras(&mut a, &mut frames, 2.0, 1.0);
+    assert_eq!(frames, [10000, 30000]);
+    assert_eq!(a.nodes[&4].vis.iter().map(|k| tq(k.t)).collect::<Vec<_>>(), [0, 10000]);
+    assert_eq!(tq(a.params["p"][0].t), 30000);
+}

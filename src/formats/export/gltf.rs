@@ -1,6 +1,6 @@
 use super::*;
 
-pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Result<(String, Vec<u8>, String)> {
+pub fn glb_for(g: &Gpu, doc: &Doc, name: &str, ppu: f32, cutout: bool, godot: bool) -> Result<(String, Vec<u8>, String)> {
     let k = 1.0 / ppu.max(1.0);
     let mut bin = Bin { data: vec![], views: vec![], accs: vec![] };
     let mut rest = doc.eval_pose(None, 0.0);
@@ -662,12 +662,12 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
     let sfx_note = if !godot {
         String::new()
     } else {
-        match crate::sfx::godot_table(&sfx_clips(doc), "rig2d_sfx") {
+        match crate::sfx::godot_table(&sfx_clips(doc), &sfx_folder(name)) {
             Some((t, files)) => {
                 let me = nodes.len();
                 nodes.push(json!({"name": "Kiln_SFX", "extras": {"kiln_sfx": t}}));
                 scene_roots.push(me);
-                crate::pl(format!(" · {} sound file(s) in rig2d_sfx/", files.len()))
+                crate::pl(format!(" · {} sound file(s) in {}/", files.len(), sfx_folder(name)))
             }
             None => String::new(),
         }
@@ -713,7 +713,7 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
     out.extend_from_slice(b"BIN\0");
     out.extend_from_slice(&bin.data);
     Ok((
-        "rig2d.glb".into(),
+        format!("{name}.glb"),
         out,
         sfx_note
             + &crate::pl(crate::util::text::pl(format!(

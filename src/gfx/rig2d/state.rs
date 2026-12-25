@@ -89,6 +89,7 @@ struct PictureS {
 pub(crate) struct Pictures(std::sync::Mutex<(u64, Vec<Kept>)>);
 struct Kept {
     id: u64,
+    masks: Vec<Arc<GpuMask>>,
     tex: eframe::wgpu::Texture,
     view: eframe::wgpu::TextureView,
     pick: PickMask,
@@ -104,7 +105,7 @@ impl Pictures {
         all.0 += 1;
         let id = all.0;
         let pick = PickMask { w: l.pick.w, h: l.pick.h, a: l.pick.a.clone() };
-        all.1.push(Kept { id, tex: l.color.tex.clone(), view: l.color.view.clone(), pick });
+        all.1.push(Kept { id, masks: l.masks.clone(), tex: l.color.tex.clone(), view: l.color.view.clone(), pick });
         id
     }
     /// Lets the oldest pictures go that no layer shows, down to `KEPT_BYTES`.
@@ -129,6 +130,7 @@ impl Pictures {
         if k.tex != l.color.tex {
             l.color = GpuTex { tex: k.tex.clone(), view: k.view.clone(), w: k.tex.width(), h: k.tex.height() };
             l.pick = PickMask { w: k.pick.w, h: k.pick.h, a: k.pick.a.clone() };
+            l.masks = k.masks.clone();
         }
         (l.w, l.h, l.src) = (was.w, was.h, was.src);
     }
@@ -149,6 +151,9 @@ struct State {
     bones: Vec<Bone>,
     anims: Vec<Anim>,
     next_id: u32,
+    /// The canvas; only in undo steps, a file has it beside this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    size: Option<[u32; 2]>,
     #[serde(default)]
     ext: Ext,
     #[serde(default)]
@@ -194,6 +199,7 @@ impl Doc {
             bones: self.bones.clone(),
             anims: self.anims.clone(),
             next_id: self.next_id,
+            size: pictures.then_some([self.width, self.height]),
             ext: Ext {
                 liquids: self.ext.liquids.clone(),
                 masks: self.ext.masks.clone(),
@@ -208,6 +214,7 @@ impl Doc {
                 groups: self.ext.groups.clone(),
                 scene: self.ext.scene.clone(),
                 source: self.ext.source.clone(),
+                made_from: self.ext.made_from.clone(),
                 src_keys: self.ext.src_keys.clone(),
                 src_skip: self.ext.src_skip.clone(),
                 // The export list remembers it for this computer (`exportui`): it is a path here.
@@ -253,6 +260,9 @@ impl Doc {
         self.bones = st.bones;
         self.anims = st.anims;
         self.next_id = st.next_id;
+        if let Some(size) = st.size {
+            [self.width, self.height] = size;
+        }
         self.fx = st.fx;
         let was = std::mem::replace(&mut self.ext, st.ext);
         (self.ext.preview_t, self.ext.frozen, self.ext.text_drawn, self.ext.export_to) =
@@ -317,7 +327,7 @@ impl State {
     /// The fields of the document's own parts are all listed, so a new one does not compile until it is decided here. A new
     /// layer number inside a clip, mask, bend, drive or camera is not caught: give it its new number here too.
     fn renumber(&mut self, to: &Places) {
-        let State { nodes, roots, bones: _, anims, next_id: _, ext, fx } = self;
+        let State { nodes, roots, bones: _, anims, next_id: _, size: _, ext, fx } = self;
         let mut old = 0..;
         nodes.retain(|_| old.next().is_some_and(|i| to.of(i).is_some()));
         to.list(roots);
@@ -348,6 +358,7 @@ impl State {
             groups,
             scene,
             source: _,
+            made_from: _,
             src_keys,
             src_skip,
             preview_t: _,

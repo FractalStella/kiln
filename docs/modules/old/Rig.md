@@ -21,7 +21,8 @@ Bar: Setup or Animate, then Show, the zoom and Export. Below it one options row 
 - `events.rs`: the Events panel, the clip's sound events as a list. Its rows' settings and add list are `sfx::ui::event_settings` and `add_rows`, shared with the Sounds lane's right-click menu.
 - The Look panel's pictures: `screenfx::filter::Previews`, drawn once on the demo scene.
 - Where things are: add effect layers, swap sets and groups, duplicate and delete in the Layers panel; cameras and the camera view in Cameras; what can be done with the selection in the inspector; onion skin in the timeline's ⋯; Tip follows the mouse (IK) in Select's options in Animate mode.
-- Export window: `exportui.rs` (`open_export()`), formats and settings in one place.
+- Export window: `exportui.rs` (`open_export()`), formats and settings in one place. The Godot model is named after the rig (`rig_name()`: its file, else its picture) and keeps the name it had in that folder; another rig's name or a file it did not write is never taken (`model_name`, `Names`).
+- Saving a rig writes only the rig: nothing goes into the game until it is exported.
 
 ## Status
 - 2026-11-17: new bones are named after their parent's chain (arm -> arm_2 -> arm_3); root bones boneN (create_bone).

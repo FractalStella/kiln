@@ -140,7 +140,7 @@ impl Rig2d {
             ((x0 + x1) / 2.0 - 140.0).clamp(clip.min.x + 4.0, (clip.max.x - 290.0).max(clip.min.x + 4.0)),
             (y1 + 12.0).min(clip.max.y - 110.0).max(clip.min.y + 4.0),
         );
-        let mut txt = td.text.clone();
+        let (mut txt, mut bubble) = (td.text.clone(), td.bubble);
         let mut changed = false;
         let mut done = false;
         egui::Area::new(egui::Id::unique(("rig2d_textedit", id))).fixed_pos(at).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
@@ -160,9 +160,7 @@ impl Rig2d {
                 ui.horizontal(|ui| {
                     for b in Bubble::ALL {
                         if crate::theme::kit::selectable_label(ui, td.bubble == b, b.label()).clicked() {
-                            if let Some(t) = self.doc.as_mut().and_then(|d| d.ext.texts.get_mut(&id)) {
-                                t.bubble = b;
-                            }
+                            bubble = b;
                             changed = true;
                             done = true;
                         }
@@ -173,7 +171,7 @@ impl Rig2d {
         if changed {
             if let Some(d) = self.doc.as_mut() {
                 if let Some(old) = d.ext.texts.get(&id).cloned() {
-                    let new = TextDef { text: txt.clone(), ..old.clone() };
+                    let new = TextDef { text: txt.clone(), bubble, ..old.clone() };
                     follow_name(d, id, &old, &new);
                     d.ext.texts.insert(id, new);
                 }

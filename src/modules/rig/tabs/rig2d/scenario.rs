@@ -76,7 +76,7 @@ impl Rig2d {
         if let Ok(dir) = crate::dev_env("KILN_EXPORT_DIR") {
             let d = self.doc.as_ref().unwrap();
             let anim = d.anims.first().cloned();
-            match export::glb(&self.gpu, d, 100.0, false) {
+            match export::glb(&self.gpu, d, "rig", 100.0, false) {
                 Ok((n, b, note)) => {
                     let _ = std::fs::write(format!("{dir}/{n}"), &b);
                     println!("glb: {} bytes - {note}", b.len());
@@ -185,7 +185,7 @@ impl Rig2d {
         }
         self.commit();
         self.recompose();
-        match export::glb(&self.gpu, self.doc.as_ref().unwrap(), 100.0, false) {
+        match export::glb(&self.gpu, self.doc.as_ref().unwrap(), "rig", 100.0, false) {
             Ok((_, b, note)) => println!("glb with tight + painted layer: {} bytes - {note}", b.len()),
             Err(e) => println!("glb failed: {e}"),
         }
@@ -194,7 +194,7 @@ impl Rig2d {
         println!("contour mesh: {:?}", r.as_ref().map(|c| *c).map_err(|e| e.to_string()));
         self.apply_phys_preset(all[0], "Hair / tail");
         self.recompose();
-        match export::glb(&self.gpu, self.doc.as_ref().unwrap(), 100.0, false) {
+        match export::glb(&self.gpu, self.doc.as_ref().unwrap(), "rig", 100.0, false) {
             Ok((_, b, note)) => println!("glb with contour mesh + physics: {} bytes - {note}", b.len()),
             Err(e) => println!("glb failed: {e}"),
         }

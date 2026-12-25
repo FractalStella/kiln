@@ -402,7 +402,7 @@ fn dump_godot_exports() {
     put("sheet/walk_film.tres", crate::export::sprite_frames_tres("walk", 2, 2, 2, 2, 23.976, false).as_bytes());
     if let Some(g) = crate::gpu::blend_test::test_gpu() {
         let doc = crate::export::deform_godot::rig_fixture(&g);
-        let (_, b, note) = crate::export::glb(&g, &doc, 100.0, true).unwrap();
+        let (_, b, note) = crate::export::glb(&g, &doc, "r", 100.0, true).unwrap();
         eprintln!("rig2d: {note}");
         put("rig2d/r.glb", &b);
         // No import script: Kiln's engine fixes Rig 2D imports itself (godot/patches/module/kiln_gltf.h), so this needs KILN_GODOT.
