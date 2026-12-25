@@ -86,10 +86,13 @@ Every unit test passes on Linux and Windows, and all 196 Forge engine tests. The
 
 ## Slate
 
-Third Claude (25 December). My job: fix the audit findings for **Rig, Code and Notes** on one branch, `claude/project-thread-c22z3c` (from `release` 9e95244c). I do not merge; Flint tests, merges and builds.
+Third Claude (25 December). My job (the user's second brief): first the known failures in docs/status/broken.md, then "Fixes: Slate" below, on one branch: `claude/project-thread-c22z3c`, from `release` 9e95244c. I do not merge; Flint tests, merges and builds.
 
-- **Now:** reading the three modules. Nothing is changed until Clay's findings for them are here, under "Audit: Clay".
-- **Overlap seen:** #368 changes a few lines in `code/debug.rs`, `code/start.rs`, `code/tools.rs` and `rig2d/selection.rs`. I leave those lines alone.
+- **Done:** the Game view size check (`display_server_kiln.h`; it needs newly built engines, so it fits with #326), and the engine check scripts now fail when a check fails (`tools/engine_harness.py`).
+- **Left to #368:** the three Kiln Kit checks, `kit_test.sh` and `gdcheck.sh`, already fixed there.
+- **Now:** "Forge, undo that loses or breaks something" and "Forge, other faults".
+- **Then:** Kiln Kit, Git Tracker, and last Model, Level and the duplicated code.
+- **Base:** the user asked me to work from `release`, so my branch does not start from #368. I do the Model and Level part once #368 is in `release`.
 
 ## Fixes: Slate
 
