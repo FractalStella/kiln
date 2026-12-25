@@ -311,6 +311,18 @@ impl Rig2d {
         let rest = doc.eval_pose(None, 0.0);
         let d = decompose(&mul(&inv(&parent.map_or(IDENT, |p| rest.nodes[p].world)), &rest.nodes[id].world));
         let old = doc.nodes[id].parent;
+        if old != parent {
+            let was = old.map_or(IDENT, |p| rest.nodes[p].world);
+            let is = parent.map_or(IDENT, |p| rest.nodes[p].world);
+            let from = doc.nodes[id].xf;
+            let grow = |new: f32, old: f32| if old.abs() > 1e-6 { new / old } else { 1.0 };
+            let m = mul(&inv(&is), &was);
+            for a in &mut doc.anims {
+                if let Some(t) = a.nodes.get_mut(&id) {
+                    super::docops::keys_to_parent(t, &m, [from.x, from.y], d.rot - from.rot, [grow(d.sx, from.sx), grow(d.sy, from.sy)]);
+                }
+            }
+        }
         {
             let sib = match old {
                 Some(p) => {

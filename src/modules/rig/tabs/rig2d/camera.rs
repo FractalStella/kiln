@@ -145,8 +145,6 @@ impl Rig2d {
                     theme::TEXT_MUTED,
                 );
             }
-            let sh = cam.shake_at(self.t, None);
-            let _ = sh;
         }
     }
     pub(super) fn camera_view_canvas(&mut self, ui: &mut egui::Ui, resp: &egui::Response, painter: &Painter) {

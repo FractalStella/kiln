@@ -151,6 +151,7 @@ impl Rig2d {
             }
         });
         if pick != state {
+            let steps = self.undo.len();
             let layers = if is_layer { vec![id] } else { self.layers_under(&[id]) };
             if state == 1 {
                 self.attach_nodes(&[id], None);
@@ -203,6 +204,7 @@ impl Rig2d {
                 }
                 _ => {}
             }
+            self.one_step(steps);
             return;
         }
         match state {
