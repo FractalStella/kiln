@@ -122,7 +122,8 @@ pub fn size_text(bytes: u64) -> String {
 }
 
 /// `name` as a part of a file name: small ASCII letters and digits, each run of anything else one `gap`, none at the
-/// ends; `empty` when nothing is left. Exporters whose games already use other names (glb, sfx, screenfx, web) keep theirs.
+/// ends; `empty` when nothing is left. Exporters whose games already use other names (glb, sfx, screenfx, web, Story, Fonts,
+/// releases) keep theirs.
 pub fn slug(name: &str, gap: char, empty: &str) -> String {
     let mut out = String::new();
     for c in name.chars() {

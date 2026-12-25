@@ -1,3 +1,4 @@
+pub mod box_blur;
 pub mod brush;
 pub mod gfx3d;
 pub mod gpu;

@@ -470,20 +470,23 @@ impl Dialogue {
     }
 }
 
-pub fn slug_s(s: &str) -> String {
+/// `s` with every run of anything but ASCII letters, digits, `_` and `-` as one `_`, none at the ends: the names Story's
+/// exports use in games. "" when nothing is left.
+pub fn plain_name(s: &str) -> String {
     let mut out = String::new();
     let mut in_bad = false;
     for c in s.chars() {
-        if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
-            out.push(c);
-            in_bad = false;
-        } else if !in_bad {
-            out.push('_');
-            in_bad = true;
+        let good = c.is_ascii_alphanumeric() || c == '_' || c == '-';
+        if good || !in_bad {
+            out.push(if good { c } else { '_' });
         }
+        in_bad = !good;
     }
-    let t = out.trim_matches('_').to_lowercase();
-    if t.is_empty() { "x".into() } else { t }
+    out.trim_matches('_').to_string()
+}
+pub fn slug_s(s: &str) -> String {
+    let name = plain_name(s).to_lowercase();
+    if name.is_empty() { "x".into() } else { name }
 }
 /// Where the export keeps each portrait, by character and portrait. Names that look the same as file names get a number.
 pub fn portrait_paths(d: &Dialogue) -> Vec<Vec<String>> {

@@ -1537,27 +1537,8 @@ pub fn blur_pixels(px: &[[u8; 4]], w: usize, h: usize, r: usize) -> Vec<[f32; 4]
 }
 
 fn box_blur(src: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
-    if r == 0 {
-        return src.to_vec();
-    }
-    let mut tmp = vec![0.0; w * h];
-    let mut out = vec![0.0; w * h];
-    let k = 1.0 / (2 * r + 1) as f32;
-    for y in 0..h {
-        let row = &src[y * w..(y + 1) * w];
-        let mut s: f32 = (0..=r).map(|i| row[i.min(w - 1)]).sum::<f32>() + row[0] * r as f32;
-        for x in 0..w {
-            tmp[y * w + x] = s * k;
-            s += row[(x + r + 1).min(w - 1)] - row[x.saturating_sub(r)];
-        }
-    }
-    for x in 0..w {
-        let mut s: f32 = (0..=r).map(|i| tmp[i.min(h - 1) * w + x]).sum::<f32>() + tmp[x] * r as f32;
-        for y in 0..h {
-            out[y * w + x] = s * k;
-            s += tmp[(y + r + 1).min(h - 1) * w + x] - tmp[y.saturating_sub(r) * w + x];
-        }
-    }
+    let mut out = src.to_vec();
+    crate::gfx::box_blur::blur::<1>(&mut out, w, h, &[r], crate::gfx::box_blur::Edge::Repeat);
     out
 }
 

@@ -41,19 +41,8 @@ pub fn write_zip(path: &Path, files: &[(String, Vec<u8>)]) -> std::io::Result<()
     })
 }
 pub fn slug(s: &str) -> String {
-    let mut out = String::new();
-    let mut bad = false;
-    for c in s.chars() {
-        if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
-            out.push(c);
-            bad = false;
-        } else if !bad {
-            out.push('_');
-            bad = true;
-        }
-    }
-    let t = out.trim_matches('_');
-    if t.is_empty() { "unnamed".into() } else { t.into() }
+    let name = crate::formats::dialogue::model::plain_name(s);
+    if name.is_empty() { "unnamed".into() } else { name }
 }
 
 #[cfg(test)]

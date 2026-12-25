@@ -1,5 +1,6 @@
 //! One value a pixel over a whole picture: how far the nearest marked pixel is, and a soft blur. Selections (grow,
 //! shrink, feather) and layer effects (outline, glow, shadow) are made from these.
+use crate::gfx::box_blur;
 use rayon::prelude::*;
 
 /// The squared distance where no pixel is marked: finite, so the sums below stay exact.
@@ -111,38 +112,10 @@ pub fn nearest<T: Send + Clone + Default>(
     out
 }
 
-/// One box blur of radius `r` along rows or columns by running sums, beyond the edge counting as empty.
-fn box_pass(src: &[f32], dst: &mut [f32], w: usize, h: usize, r: usize, rows: bool) {
-    let (lines, len) = if rows { (h, w) } else { (w, h) };
-    let at = |line: usize, i: usize| if rows { line * w + i } else { i * w + line };
-    let span = (2 * r + 1) as f32;
-    for line in 0..lines {
-        let mut sum = 0.0f32;
-        for i in 0..=r.min(len.saturating_sub(1)) {
-            sum += src[at(line, i)];
-        }
-        for i in 0..len {
-            dst[at(line, i)] = sum / span;
-            if i + r + 1 < len {
-                sum += src[at(line, i + r + 1)];
-            }
-            if i >= r {
-                sum -= src[at(line, i - r)];
-            }
-        }
-    }
-}
-
 /// `a` blurred by three box passes each way (close to a Gaussian) reaching about `blur` pixels.
 pub fn blur(a: &[f32], w: usize, h: usize, blur: u32) -> Vec<f32> {
     let r = (blur as usize).div_ceil(3);
-    if r == 0 || w == 0 || h == 0 {
-        return a.to_vec();
-    }
-    let (mut x, mut y) = (a.to_vec(), vec![0f32; a.len()]);
-    for _ in 0..3 {
-        box_pass(&x, &mut y, w, h, r, true);
-        box_pass(&y, &mut x, w, h, r, false);
-    }
-    x
+    let mut out = a.to_vec();
+    box_blur::blur::<1>(&mut out, w, h, &[r; 3], box_blur::Edge::Empty);
+    out
 }
