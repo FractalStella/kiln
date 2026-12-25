@@ -20,6 +20,9 @@ How we work: only files of your own modules, compile once after all fixes, code 
 
 ### For Flint's second thread: Rig, Code and Notes
 
+**Stopped 05:45 UTC (user out of tokens).** PR #370 (draft): branch `claude/project-thread-fx7xuk` at 528de27a, with `claude/project-thread-mqy1d8` merged in (that merge commit not checked on CI). The audit thread's 9 new review points are **not started**.
+Open for the user: RI2 ("Replace the current rig" is now "Open in a new tab": keep it?), RI26 (which duplicate liquid and Drive controls to remove), NO10 (which New note button to remove).
+
 **Fixed on `claude/project-thread-fx7xuk`, PR #370, ready for Flint to merge.** CI compile passes on Linux; Windows-only code not compiled; code and design reviewed; no test run, not seen on screen. Shared files touched: `gfx/rig2d/rig/scene.rs` (`rebase_track` is now pub) and `tests/unit/ui/pieces_baseline.txt` (counts only went down).
 
 #### Rig (src/modules/rig)
