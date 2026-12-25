@@ -7,45 +7,43 @@ use crate::formats::dialogue::ink_read::from_ink;
 use eframe::egui;
 use std::collections::{HashMap, HashSet};
 
-/// The story after an edit of its ink text. `base` is the story the text was written from; `now` may have changed since
-/// on the canvas, and keeps that in every conversation the text says nothing new about.
-pub fn merge(base: &Dialogue, now: &Dialogue, source: &str) -> Result<Dialogue, Vec<String>> {
-    let (base, now) = (&own_titles(base), &own_titles(now));
-    let mut new = read(source, now)?;
-    let was = read(&to_ink(base, "", ""), now).unwrap_or_default();
-    follow_rename(base, now, &mut new);
+/// The story after an edit of its ink text. `base` is the story the text was written from.
+pub fn read_edit(base: &Dialogue, source: &str) -> Result<Dialogue, Vec<String>> {
+    let base = &own_titles(base);
+    let mut new = read(source, base)?;
+    let was = read(&to_ink(base, "", ""), base).unwrap_or_default();
+    follow_rename(base, &mut new);
     let same: HashSet<String> = new
         .graphs
         .iter()
         .filter(|g| was.graphs.iter().any(|w| w.id == g.id && w.name == g.name && shape(&was, w) == shape(&new, g)))
         .map(|g| g.id.clone())
         .collect();
-    join_lines(now, &mut new);
+    join_lines(base, &mut new);
 
-    let text = Text::new(now);
+    let text = Text::new(base);
     let mut pairs: HashMap<&str, HashMap<String, Pair>> = HashMap::new();
     let mut kept_id: HashMap<String, String> = HashMap::new();
     for g in &new.graphs {
-        let Some(old) = now.graphs.iter().find(|o| o.id == g.id) else { continue };
-        let own = pair_up(now, old, &new, g, &text);
+        let Some(old) = base.graphs.iter().find(|o| o.id == g.id) else { continue };
+        let own = pair_up(base, old, &new, g, &text);
         kept_id.extend(own.iter().map(|(id, pair)| (pair.new.clone(), id.clone())));
         pairs.insert(&old.id, own);
     }
     let mut out = Dialogue {
-        characters: characters(now, &was, &new),
-        functions: functions(now, &new, &text),
-        variables: variables(base, now, &new),
+        characters: characters(base, &was, &new),
+        functions: functions(base, &new, &text),
+        variables: variables(base, &new),
         graphs: vec![],
     };
-    for old in &now.graphs {
+    for old in &base.graphs {
         match new.graphs.iter().find(|g| g.id == old.id) {
             Some(g) if same.contains(&g.id) => out.graphs.push(old.clone()),
-            Some(g) => out.graphs.push(blend(now, old, &new, g, &pairs[old.id.as_str()], &kept_id, &text)),
-            None if base.graphs.iter().any(|b| b.id == old.id) => {}
-            None => out.graphs.push(old.clone()),
+            Some(g) => out.graphs.push(blend(base, old, &new, g, &pairs[old.id.as_str()], &kept_id, &text)),
+            None => {}
         }
     }
-    for g in new.graphs.iter().filter(|g| !now.graphs.iter().any(|o| o.id == g.id)) {
+    for g in new.graphs.iter().filter(|g| !base.graphs.iter().any(|o| o.id == g.id)) {
         let mut g = g.clone();
         for n in &mut g.nodes {
             text.give_back(n);
@@ -58,6 +56,143 @@ pub fn merge(base: &Dialogue, now: &Dialogue, source: &str) -> Result<Dialogue, 
     }
     out.drop_broken_links();
     Ok(out)
+}
+
+/// `now` with what the edit of the text changed: `edited` is what `read_edit` made of `base`. The story may have changed
+/// on the canvas since `base`, and keeps that wherever the text says nothing new.
+pub fn bring_over(base: &Dialogue, now: &Dialogue, edited: &Dialogue) -> Dialogue {
+    let (base, now, mut edited) = (&own_titles(base), &own_titles(now), edited.clone());
+    same_characters(base, now, &mut edited);
+    let mut out = Dialogue {
+        characters: now.characters.clone(),
+        graphs: merged(&base.graphs, &now.graphs, &edited.graphs, |g| &g.id, merge_graph),
+        functions: merged(&base.functions, &now.functions, &edited.functions, |f| &f.name, pick),
+        variables: merged(&base.variables, &now.variables, &edited.variables, |v| &v.name, pick),
+    };
+    for c in &edited.characters {
+        let known = base.characters.iter().find(|b| b.id == c.id);
+        if let Some(own) = out.characters.iter_mut().find(|o| o.id == c.id) {
+            let known = known.map_or(&[][..], |b| b.portraits.as_slice());
+            add_portraits(own, c, known);
+        } else if known.is_none() || out.graphs.iter().flat_map(|g| &g.nodes).any(|n| n.speaker == c.id) {
+            out.characters.push(c.clone());
+        }
+    }
+    out.drop_broken_links();
+    out
+}
+
+/// A character that came both in the text and on the canvas is one: the lines of the text get the canvas's.
+fn same_characters(base: &Dialogue, now: &Dialogue, edited: &mut Dialogue) {
+    let name = |c: &Character| c.name.trim().to_lowercase();
+    for c in &mut edited.characters {
+        if base.characters.iter().chain(&now.characters).any(|b| b.id == c.id) {
+            continue;
+        }
+        let Some(own) = now.characters.iter().find(|o| name(o) == name(c)) else { continue };
+        for n in edited.graphs.iter_mut().flat_map(|g| &mut g.nodes).filter(|n| n.speaker == c.id) {
+            n.speaker = own.id.clone();
+        }
+        c.id = own.id.clone();
+    }
+}
+
+/// What the text made of a value when it changed it, else the value as it is now.
+fn pick<T: PartialEq + Clone>(base: &T, now: &T, edited: &T) -> T {
+    if edited == base { now.clone() } else { edited.clone() }
+}
+
+/// A list of things that `key` tells apart, in the order they have now, then what the text brought.
+fn merged<T: PartialEq + Clone>(base: &[T], now: &[T], edited: &[T], key: fn(&T) -> &String, both: fn(&T, &T, &T) -> T) -> Vec<T> {
+    let of = |list: &[T], one: &T| list.iter().position(|x| key(x) == key(one));
+    let mut out: Vec<T> = now
+        .iter()
+        .filter_map(|n| match (of(base, n), of(edited, n)) {
+            (Some(b), Some(e)) => Some(both(&base[b], n, &edited[e])),
+            (Some(_), None) => None,
+            (None, _) => Some(n.clone()),
+        })
+        .collect();
+    // What went on the canvas comes back only when the text changed it.
+    let come = |e: &&T| of(now, e).is_none() && of(base, e).is_none_or(|b| base[b] != **e);
+    out.extend(edited.iter().filter(come).cloned());
+    out
+}
+
+/// The same for the options and the branches of a node, which only their place tells apart.
+fn merged_rows<T: PartialEq + Clone>(base: &[T], now: &[T], edited: &[T], both: fn(&T, &T, &T) -> T) -> Vec<T> {
+    let mut out = vec![];
+    for i in 0..now.len().max(edited.len()) {
+        match (base.get(i), now.get(i), edited.get(i)) {
+            (Some(b), Some(n), Some(e)) => out.push(both(b, n, e)),
+            (Some(b), None, Some(e)) if b != e => out.push(e.clone()),
+            (None, n, e) => out.extend(n.into_iter().chain(e).cloned()),
+            _ => {}
+        }
+    }
+    out
+}
+
+fn merge_graph(base: &Graph, now: &Graph, edited: &Graph) -> Graph {
+    let mut out = Graph {
+        id: now.id.clone(),
+        name: pick(&base.name, &now.name, &edited.name),
+        start: now.start.clone(),
+        nodes: merged(&base.nodes, &now.nodes, &edited.nodes, |n| &n.id, merge_node),
+        groups: now.groups.clone(),
+    };
+    let ids: HashSet<String> = out.nodes.iter().map(|n| n.id.clone()).collect();
+    for n in out.nodes.iter_mut().filter(|n| !ids.contains(&n.parent)) {
+        n.parent.clear();
+    }
+    if now.nodes != base.nodes {
+        // The canvas may have something else by now where the new nodes were put.
+        let first_fresh = out.nodes.iter().position(|n| now.node(&n.id).is_none()).unwrap_or(out.nodes.len());
+        for i in first_fresh..out.nodes.len() {
+            move_clear(&mut out, i);
+        }
+    }
+    out
+}
+
+fn merge_node(base: &Node, now: &Node, edited: &Node) -> Node {
+    let mut bends = now.bends.clone();
+    for port in base.bends.keys().chain(edited.bends.keys()) {
+        match edited.bends.get(port) {
+            to if to == base.bends.get(port) => {}
+            Some(to) => {
+                bends.insert(port.clone(), to.clone());
+            }
+            None => {
+                bends.remove(port);
+            }
+        }
+    }
+    // Every field by name, so that a new one cannot be forgotten.
+    macro_rules! node {
+        ($($field:ident)*; $($made:ident: $with:expr),*) => {
+            Node { $($field: pick(&base.$field, &now.$field, &edited.$field),)* $($made: $with),* }
+        };
+    }
+    node!(
+        id ty x y next speaker expression text side tags expr t f variable op value func args graph node seconds parent;
+        options: merged_rows(&base.options, &now.options, &edited.options, merge_option),
+        outs: merged_rows(&base.outs, &now.outs, &edited.outs, merge_out),
+        bends: bends
+    )
+}
+
+fn merge_option(base: &Opt, now: &Opt, edited: &Opt) -> Opt {
+    Opt {
+        text: pick(&base.text, &now.text, &edited.text),
+        cond: pick(&base.cond, &now.cond, &edited.cond),
+        next: pick(&base.next, &now.next, &edited.next),
+        once: pick(&base.once, &now.once, &edited.once),
+    }
+}
+
+fn merge_out(base: &Out, now: &Out, edited: &Out) -> Out {
+    Out { weight: pick(&base.weight, &now.weight, &edited.weight), next: pick(&base.next, &now.next, &edited.next) }
 }
 
 /// `d` with a name of its own for each conversation, as its ink text has them.
@@ -92,9 +227,9 @@ fn reads_as_speaker(name: &str) -> bool {
 }
 
 /// A conversation that has another title now is still the same one, when it is the only one that went and came.
-fn follow_rename(base: &Dialogue, now: &Dialogue, new: &mut Dialogue) {
-    let mut gone = now.graphs.iter().filter(|o| base.graphs.iter().any(|b| b.id == o.id) && !new.graphs.iter().any(|g| g.id == o.id));
-    let mut come = new.graphs.iter().filter(|g| !now.graphs.iter().any(|o| o.id == g.id));
+fn follow_rename(base: &Dialogue, new: &mut Dialogue) {
+    let mut gone = base.graphs.iter().filter(|o| !new.graphs.iter().any(|g| g.id == o.id));
+    let mut come = new.graphs.iter().filter(|g| !base.graphs.iter().any(|o| o.id == g.id));
     let (Some(old), None, Some(fresh), None) = (gone.next(), gone.next(), come.next(), come.next()) else { return };
     let (from, to) = (fresh.id.clone(), old.id.clone());
     for g in &mut new.graphs {
@@ -437,9 +572,15 @@ fn place(g: &mut Graph, at: usize) {
             (left, foot + BESIDE)
         }
     };
-    let others: Vec<egui::Rect> = before.iter().map(node_rect).collect();
     let n = &mut g.nodes[at];
     (n.x, n.y) = (x, y);
+    move_clear(g, at);
+}
+
+/// Moves the node `at` down until it is clear of the ones before it in the list.
+fn move_clear(g: &mut Graph, at: usize) {
+    let others: Vec<egui::Rect> = g.nodes[..at].iter().map(node_rect).collect();
+    let n = &mut g.nodes[at];
     while let Some(other) = others.iter().find(|r| r.intersects(node_rect(n))) {
         // Past the edge: rectangles that touch count as meeting.
         n.y = other.bottom() + BESIDE;
@@ -455,13 +596,18 @@ fn characters(now: &Dialogue, was: &Dialogue, new: &Dialogue) -> Vec<Character> 
             continue;
         };
         let known = was.characters.iter().find(|w| w.id == c.id).map_or(&[][..], |w| w.portraits.as_slice());
-        for p in &c.portraits {
-            if !own.portraits.iter().chain(known).any(|k| k.name == p.name) {
-                own.portraits.push(p.clone());
-            }
-        }
+        add_portraits(own, c, known);
     }
     out
+}
+
+/// Gives `own` the moods of `from` that are not `known`.
+fn add_portraits(own: &mut Character, from: &Character, known: &[Portrait]) {
+    for p in &from.portraits {
+        if !own.portraits.iter().chain(known).any(|k| k.name == p.name) {
+            own.portraits.push(p.clone());
+        }
+    }
 }
 
 fn functions(now: &Dialogue, new: &Dialogue, text: &Text) -> Vec<Func> {
@@ -471,8 +617,8 @@ fn functions(now: &Dialogue, new: &Dialogue, text: &Text) -> Vec<Func> {
     out
 }
 
-fn variables(base: &Dialogue, now: &Dialogue, new: &Dialogue) -> Vec<Var> {
-    let own = |name: &str| now.variables.iter().find(|v| v.name == name);
+fn variables(base: &Dialogue, new: &Dialogue) -> Vec<Var> {
+    let own = |name: &str| base.variables.iter().find(|v| v.name == name);
     // The text declares every variable that is used, also those the story does not.
     let undeclared = ink::undeclared(base);
     let mut out: Vec<Var> = vec![];
@@ -480,9 +626,6 @@ fn variables(base: &Dialogue, now: &Dialogue, new: &Dialogue) -> Vec<Var> {
         let same = own(&v.name).filter(|o| ink::lit(&o.default_value()) == ink::lit(&v.default_value()));
         out.push(same.unwrap_or(v).clone());
     }
-    let added = now.variables.iter().filter(|v| !base.variables.iter().chain(&out).any(|o| o.name == v.name));
-    let added: Vec<Var> = added.cloned().collect();
-    out.extend(added);
     out
 }
 

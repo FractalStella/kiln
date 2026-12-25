@@ -1,5 +1,9 @@
 use super::*;
 
+fn merge(base: &Dialogue, now: &Dialogue, source: &str) -> Result<Dialogue, Vec<String>> {
+    Ok(bring_over(base, now, &read_edit(base, source)?))
+}
+
 fn sample() -> Dialogue {
     let mut d = Dialogue::default();
     let mut n = 0;
@@ -83,6 +87,27 @@ fn the_canvas_keeps_what_changed_there_since_the_text_was_written() {
     let new = merge(&base, &now, &ink).unwrap();
     assert_eq!(new.graphs[1..], now.graphs[1..]);
     assert!(new.graphs[0].nodes.iter().any(|n| n.text == "Off you go."));
+}
+
+#[test]
+fn the_canvas_and_the_text_can_change_one_conversation() {
+    let base = talk();
+    let mut now = base.clone();
+    let g = &mut now.graphs[0];
+    g.node_mut("line").unwrap().text = "Edited on the canvas".into();
+    let warn = g.node_mut("warn").unwrap();
+    (warn.expression, warn.next) = ("sad".into(), "added".into());
+    g.nodes.push(Node { text: "Added on the canvas".into(), ..node(Ty::Line, "added", "end") });
+    let ink = to_ink(&base, "story", "").replace("no gold", "you are poor");
+    let mut wanted = now.clone();
+    wanted.graphs[0].node_mut("warn").unwrap().text = "Warning: you are poor.".into();
+    let edited = read_edit(&base, &ink).unwrap();
+    let new = bring_over(&base, &now, &edited);
+    assert_eq!(new, wanted);
+    // The text still lacks what the canvas added: its next edit does not take that out.
+    let next = read_edit(&edited, &ink.replace("poor", "broke")).unwrap();
+    wanted.graphs[0].node_mut("warn").unwrap().text = "Warning: you are broke.".into();
+    assert_eq!(bring_over(&edited, &new, &next), wanted);
 }
 
 #[test]

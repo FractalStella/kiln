@@ -24,3 +24,19 @@ fn text_with_mistakes_is_kept_while_the_panel_is_away() {
     let (words, errors) = story.ink_text.as_ref().unwrap();
     assert_eq!((words.as_str(), errors.is_empty()), ("= a_stitch_without_a_knot", false));
 }
+
+#[test]
+fn undo_brings_discarded_ink_back() {
+    let mut story = DialogueTab::new();
+    story.d.graphs.push(Graph::new("a"));
+    story.fix_refs();
+    story.mark_struct();
+    story.discard_ink("half a line".into(), vec!["Line 1".into()]);
+    let after = story.d.clone();
+    assert!(story.ink_text.is_none());
+    story.step_story(false);
+    assert_eq!(story.ink_text, Some(("half a line".into(), vec!["Line 1".into()])));
+    assert_eq!(story.d, after, "only the text comes back");
+    story.step_story(true);
+    assert!(story.ink_text.is_none());
+}
