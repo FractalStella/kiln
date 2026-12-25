@@ -274,7 +274,7 @@ impl BuildTab {
             if let Some(n) = scene.obj(id) {
                 *o = Object { name, ..n.clone_light() };
             }
-            return (true, true);
+            return true;
         }
         let Some(c) = cur.and_then(class) else { return false };
         ui.label(egui::RichText::new(c.tip).small().color(crate::theme::TEXT_MUTED));

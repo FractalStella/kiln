@@ -337,7 +337,6 @@ impl BuildTab {
         }
         self.picker.rest = if self.sel.mode != Mode::Object { self.sel.active() } else { None };
         let in_rect = |p: Option<egui::Pos2>| p.filter(|p| rect.contains(*p));
-        let aspect = w / h;
         self.shelf_drop(scene, cx, rect, &ctx);
         if self.modal.is_some() && !matches!(self.tool, Tool::Extrude | Tool::Inset | Tool::Bevel | Tool::LoopCut) {
             self.modal_cancel(scene);
@@ -695,7 +694,6 @@ impl BuildTab {
                 );
             }
         }
-        let _ = aspect;
         self.draw_hud(&painter, rect);
         self.axis_widget(ui, rect);
         if !self.grab && !self.no_menu && !self.mk.keyed && self.mk.circle.is_none() && !mods.shift {

@@ -2760,7 +2760,7 @@ fn ship(project: &Path, stage: &Path, out: &Path, profile: &Value, log: &(dyn Fn
             if let Some(d) = to.parent() {
                 std::fs::create_dir_all(d)?;
             }
-            std::fs::copy(stage.join(r), &to).with_context(|| format!("The patch needs {r}"))?;
+            std::fs::copy(stage.join(r), &to).with_context(|| format!("The patch needs {}", r.display()))?;
         }
         let z = parent.join(format!("{slug}-{version}{tag}-patch.zip"));
         let q = |_s: String| {};
