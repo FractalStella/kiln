@@ -61,14 +61,16 @@ impl Work {
     }
 }
 
+/// Said on everything that would change a list that cannot be read.
+const BLOCKED: &str = "The team list could not be read. Repair or restore it first";
+
 /// Why the list in `file` cannot be read, so that an empty one is never saved over it. None when there is none yet.
 fn unreadable(file: &Path) -> Option<String> {
-    let why = match std::fs::read(file) {
-        Ok(bytes) => serde_json::from_slice::<Team>(&bytes).err()?.to_string(),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
-        Err(e) => e.to_string(),
-    };
-    Some(format!("team.json could not be read, so nothing is saved: {why}"))
+    match std::fs::read(file) {
+        Ok(bytes) => serde_json::from_slice::<Team>(&bytes).err().map(|e| e.to_string()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => Some(e.to_string()),
+    }
 }
 
 /// The people saved before there was a project: only a project can copy them in.
@@ -319,7 +321,7 @@ impl TeamTab {
         };
         let panels = docks::panels(&title);
         let host = docks::host(&panels);
-        let mut add = false;
+        let (mut add, readable) = (false, self.blocked.is_none());
         let count = head_count(self.team.members.len());
         let free = self.cards_read().then(|| {
             let today = free::today();
@@ -336,7 +338,8 @@ impl TeamTab {
                 }
             },
             |ui| {
-                add = theme::primary_button(ui, "plus", "Add person", "Add a teammate").clicked();
+                let button = |ui: &mut egui::Ui| theme::primary_button(ui, "plus", "Add person", "Add a teammate");
+                add = theme::enabled_group(ui, readable, BLOCKED, button).inner.clicked();
                 menu::named(ui, "docks", "Show", |ui| {
                     host.show_rows(ui, docks::default_tree, docks::home, |_| "");
                     ui.separator();
@@ -373,6 +376,9 @@ impl Tab for TeamTab {
         vec![("team.json".to_string(), serde_json::to_vec(&self.team).unwrap_or_default())]
     }
     fn undo_restore(&mut self, e: &std::collections::HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
+        if self.blocked.is_some() {
+            return;
+        }
         let Some(team) = e.get("team.json").and_then(|b| serde_json::from_slice::<Team>(b).ok()) else { return };
         let was = self.myself().cloned();
         self.team = team;
@@ -393,7 +399,7 @@ impl Tab for TeamTab {
             self.ask_github(&ctx);
         }
         let (before, was) = (self.team.clone(), self.myself().cloned());
-        let (delete, rename) = theme::list_keys(&ctx);
+        let (delete, rename) = if self.blocked.is_none() { theme::list_keys(&ctx) } else { (false, false) };
         if delete {
             self.remove_shown();
         }

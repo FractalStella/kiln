@@ -92,6 +92,15 @@ impl TeamTab {
     }
 
     pub(super) fn table(&mut self, ui: &mut egui::Ui) {
+        if let (Some(why), Some(file)) = (&self.blocked, &self.from) {
+            let area = ui.available_rect_before_wrap();
+            let say = format!(
+                "Repair {}, or restore an older version of it. Nothing can be changed here until then, so nothing in it is lost.",
+                file.display()
+            );
+            theme::state_card(ui, area, theme::StateKind::Error, "", "The team list could not be read", &say, &[], "", why);
+            return;
+        }
         if self.team.members.is_empty() && self.draft.is_none() {
             let area = ui.available_rect_before_wrap();
             let say = "Add yourself and your teammates so cards, commits and files show whose work they are.";
@@ -181,9 +190,8 @@ impl TeamTab {
             "team",
             |ui| {
                 theme::fact(ui, "github", format!("{linked} linked to GitHub"));
-                let wrong = self.blocked.as_ref().unwrap_or(&self.error);
-                if !wrong.is_empty() {
-                    theme::fact_ink(ui, "error", wrong, theme::DANGER);
+                if !self.error.is_empty() {
+                    theme::fact_ink(ui, "error", &self.error, theme::DANGER);
                 }
             },
             |ui| {
