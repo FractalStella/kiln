@@ -13,8 +13,8 @@ fn demo(kit: &str) -> Option<(&'static str, &'static str)> {
             "var box := _plugin(\"KilnNarration\")\nawait box.say(\"Kiln\", \"This is the dialogue box. Click to go on.\")\nvar pick: int = await box.choose([\"Yes\", \"No\"], \"Do you like it?\")\nbox.hide_box()\n_say(\"You picked answer \" + str(pick + 1))",
         ),
         "events" => (
-            "KilnEvents runs lists of commands. This one is saved in res://events/common/hello.json.\nTo play a Story conversation, use the command {\"c\": \"dialogue\", \"file\": \"res://dialogue/your_story.kdlg\"}.",
-            "await _plugin(\"KilnEvents\").run_file(\"res://events/common/hello.json\")\nvar stories: Array = Array(DirAccess.get_files_at(\"res://dialogue\")).filter(func(f: String) -> bool: return f.ends_with(\".kdlg\"))\nif stories.is_empty():\n\t_say(\"Event finished. Save a Story in Kiln and press again to hear it here.\")\nelse:\n\tawait _plugin(\"KilnEvents\").run([{\"c\": \"dialogue\", \"file\": \"res://dialogue/\" + str(stories[0])}])\n\t_say(\"Played \" + str(stories[0]))",
+            "KilnEvents runs lists of commands. This one is saved in res://events/common/hello.json.\nTo play a Story conversation, use the command {\"c\": \"dialogue\", \"file\": \"res://dialogue/your_story.inkjson\"}.",
+            "await _plugin(\"KilnEvents\").run_file(\"res://events/common/hello.json\")\nvar stories: Array = Array(DirAccess.get_files_at(\"res://dialogue\")).filter(func(f: String) -> bool: return f.ends_with(\".inkjson\"))\nif stories.is_empty():\n\t_say(\"Event finished. Save a Story in Kiln and press again to hear it here.\")\nelse:\n\tawait _plugin(\"KilnEvents\").run([{\"c\": \"dialogue\", \"file\": \"res://dialogue/\" + str(stories[0])}])\n\t_say(\"Played \" + str(stories[0]))",
         ),
         "inventory" => (
             "KilnInventory keeps the items the player carries, money and equipment. The items are in res://kiln/items.json.",

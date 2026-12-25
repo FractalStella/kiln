@@ -21,7 +21,7 @@ impl DialogueTab {
         let base = self.ink_base.as_ref().unwrap_or(&self.d);
         let mut edited = ink_merge::read_edit(base, source)?;
         // What Kiln reads and a game could not play.
-        ink_compile::compile(source).map_err(|e| vec![e])?;
+        ink_compile::compile(source).map_err(|e| vec![e.to_string()])?;
         let merged = ink_merge::bring_over(base, &self.d, &mut edited);
         let whole = merged == edited;
         // What the next edit of this text starts from: only what the text says, or it would seem to take out the rest.

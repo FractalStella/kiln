@@ -2,9 +2,6 @@
 use super::*;
 use crate::ui::export_card::{self, ExportCard, Format};
 
-/// What is left to do in the game after an export.
-const PLUGIN: &str = "Turn on Kiln Dialogue in Forge, under Settings, Plugins";
-
 /// What the Export card can write.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum StoryFile {
@@ -26,8 +23,11 @@ impl Default for ExportPick {
 }
 
 impl DialogueTab {
-    pub(super) fn files(&self, name: &str) -> Vec<(String, Vec<u8>)> {
+    pub(super) fn files(&self, name: &str) -> anyhow::Result<Vec<(String, Vec<u8>)>> {
         addon::build_files(&self.d, name, &|t| self.images.png(t))
+    }
+    fn files_or_say(&self, name: &str) -> Option<Vec<(String, Vec<u8>)>> {
+        self.files(name).map_err(|e| notify(Level::Error, e.to_string())).ok()
     }
     pub(super) fn json_doc(&self) -> serde_json::Value {
         let used: HashSet<u32> = self.d.characters.iter().flat_map(|c| c.portraits.iter()).filter_map(|p| p.tex).collect();
@@ -82,7 +82,7 @@ impl DialogueTab {
         let named = |ext: &str| format!("{name}.{ext}");
         match what {
             StoryFile::Folder => {
-                let written = self.files(&name);
+                let Some(written) = self.files_or_say(&name) else { return };
                 let game = crate::workspace::current_folder().and_then(|f| crate::workspace::games_in(&f).into_iter().next());
                 files::save_into(
                     move || {
@@ -93,17 +93,18 @@ impl DialogueTab {
                         }
                     },
                     move |dir| {
-                        let wrote = pl(format!("Wrote {} file(s) into {}. {PLUGIN}", written.len(), dir.display()));
+                        let wrote = pl(format!("Wrote {} file(s) into {}", written.len(), dir.display()));
                         addon::write_dir(dir, &written).map(|_| wrote).map_err(|e| anyhow::anyhow!("Export failed: {e}"))
                     },
                 );
             }
             StoryFile::Zip => {
-                let (written, file) = (self.files(&name), format!("{name}_dialogue.zip"));
+                let Some(written) = self.files_or_say(&name) else { return };
+                let file = format!("{name}_dialogue.zip");
                 files::save(
                     move || Dialog::new().add_filter("zip", &["zip"]).set_file_name(file),
                     move |p| {
-                        let wrote = pl(format!("Wrote {} file(s) to {}. {PLUGIN}", written.len(), p.display()));
+                        let wrote = pl(format!("Wrote {} file(s) to {}", written.len(), p.display()));
                         addon::write_zip(p, &written).map(|_| wrote).map_err(|e| anyhow::anyhow!("Zip failed: {e}"))
                     },
                 );

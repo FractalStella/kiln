@@ -234,7 +234,6 @@ fn shell_windows(size: (u32, u32), dir: &Path) {
             })
         }),
         ("import_godot", |a, root, _| a.projects_ui.import_ask = Some(root.join("Some Godot game"))),
-        ("project_addons", |a, _, project| a.projects_ui.kit_ask = vec![(project.to_path_buf(), "addons")]),
         ("dropped_file", |a, root, _| a.drop_choice = Some(root.join("picture.png"))),
         ("recover", |a, root, _| a.recover = vec![root.join("Old project.kiln")]),
         ("unsaved_close", |a, _, _| a.unsaved = Some(crate::app::shell::Act::Close)),

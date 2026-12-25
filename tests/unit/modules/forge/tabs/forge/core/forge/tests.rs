@@ -74,9 +74,9 @@ fn story_project(name: &str) -> PathBuf {
     )
     .unwrap();
     std::fs::write(
-        d.join("talk.kdlg"),
-        r#"{"graphs": [{"id": "g1", "name": "Gate", "start": "s", "nodes": {"s": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "Hi", "next": "j"}, "j": {"type": "jump", "graph": "g2"}}},
-                       {"id": "g2", "name": "Yard", "start": "s2", "nodes": {"s2": {"type": "start", "next": "c"}, "c": {"type": "call", "fn": "open_gate", "next": ""}}}]}"#,
+        d.join("talk.inkjson"),
+        r#"{"kiln": "story/ink", "story": {"graphs": [{"id": "g1", "name": "Gate", "start": "s", "nodes": {"s": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "Hi", "next": "j"}, "j": {"type": "jump", "graph": "g2"}}},
+                       {"id": "g2", "name": "Yard", "start": "s2", "nodes": {"s2": {"type": "start", "next": "c"}, "c": {"type": "call", "fn": "open_gate", "next": ""}, "m": {"type": "line", "text": "Bye"}}}]}}"#,
     )
     .unwrap();
     d
@@ -90,7 +90,7 @@ fn story_map_shows_systems_and_story_jumps() {
     for name in ["battle: slimes", "shop: smithy", "quest: cat", "cutscene: intro", "call: open_gate"] {
         assert!(has(name).is_some(), "{name}");
     }
-    let (gate, yard) = (has("talk.kdlg · Gate").unwrap(), has("talk.kdlg · Yard").unwrap());
+    let (gate, yard) = (has("talk.inkjson · Gate").unwrap(), has("talk.inkjson · Yard").unwrap());
     assert!(edges.iter().any(|e| e.from == gate && e.to == yard && e.why == "jumps to"));
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -98,11 +98,12 @@ fn story_map_shows_systems_and_story_jumps() {
 #[test]
 fn story_coverage_counts_reached_nodes() {
     let d = story_project("cov");
-    let seen = serde_json::json!({"res://talk.kdlg": {"g1": ["l"]}});
+    let seen = serde_json::json!({"res://talk.inkjson": {"g1": ["l"]}});
     let list = story_coverage(&d, &seen);
     let gate = list.iter().find(|c| c.graph == "Gate").unwrap();
-    assert_eq!((gate.seen, gate.total), (1, 2));
-    assert!(gate.missed.iter().any(|m| m.starts_with("jump")));
+    assert_eq!((gate.seen, gate.total), (1, 1), "only what a player meets counts");
+    let yard = list.iter().find(|c| c.graph == "Yard").unwrap();
+    assert_eq!(yard.missed, ["line: Bye"]);
     assert!(user_dir(&d).unwrap().ends_with("app_userdata/Flow") || cfg!(windows));
     let _ = std::fs::remove_dir_all(&d);
 }

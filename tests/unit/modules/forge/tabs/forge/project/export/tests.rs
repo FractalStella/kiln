@@ -30,7 +30,7 @@ fn debug_and_pack_modes_pick_the_godot_flag() {
 }
 #[test]
 fn presets_pack_dialogue_files() {
-    assert!(preset_text(0, "Linux", "builds/linux/game.x86_64").contains("include_filter=\"*.kdlg\""));
+    assert!(preset_text(0, "Linux", "builds/linux/game.x86_64").contains("include_filter=\"*.inkjson\""));
 }
 #[test]
 fn versions() {

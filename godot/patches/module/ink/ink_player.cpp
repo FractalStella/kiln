@@ -13,31 +13,12 @@ namespace kiln_ink {
 
 namespace rt = ink::runtime;
 
-// A compiled story: this mark, the names inkcpp only keeps as numbers (variables, then places), then inkcpp's own data.
-static const char MARK[] = "KILNINK1";
-static const size_t MARK_SIZE = sizeof(MARK) - 1;
-
 static uint64_t hash_of(const std::string &p_bytes) {
 	uint64_t h = 14695981039346656037ull;
 	for (unsigned char c : p_bytes) {
 		h = (h ^ c) * 1099511628211ull;
 	}
 	return h;
-}
-
-static bool read_names(const std::string &p_bytes, size_t &r_at, std::vector<std::string> &r_names) {
-	while (true) {
-		size_t end = p_bytes.find('\n', r_at);
-		if (end == std::string::npos) {
-			return false;
-		}
-		if (end == r_at) {
-			r_at = end + 1;
-			return true;
-		}
-		r_names.push_back(p_bytes.substr(r_at, end - r_at));
-		r_at = end + 1;
-	}
 }
 
 // "gate.pay.0.c-1" is in "gate.pay": a number, and a name with a dash, is Ink's own.
@@ -154,7 +135,7 @@ struct Player::Inner {
 };
 
 // inkcpp reports a story it cannot play by throwing; where the engine is built without exceptions (web) it ends the
-// program instead, so a story is checked in the editor before it gets there.
+// program instead: Story checks what it exports, and a game is tried on a desktop first.
 #ifdef INKCPP_NO_EXCEPTIONS
 #define TRY_INK(m_code) m_code
 #else
@@ -217,36 +198,33 @@ bool Player::restore(const std::string &p_shot) {
 	return true;
 }
 
-bool Player::open(const std::string &p_story) {
+bool Player::open(const std::string &p_json) {
 	if (in_function) {
 		return movable();
 	}
-	in.reset();
-	auto made = std::make_unique<Inner>();
-	size_t at = MARK_SIZE;
-	std::vector<std::string> places;
-	if (p_story.compare(0, MARK_SIZE, MARK) != 0 || !read_names(p_story, at, made->variables) || !read_names(p_story, at, places)) {
-		error = "This is not a story compiled by Kiln";
-		return false;
-	}
-	for (const std::string &place : places) {
-		std::string knot = knot_of(place);
-		if (knot == place) {
-			made->knots.push_back(knot);
-		}
-		made->knot_at[ink::hash_string(place.c_str())] = knot;
-	}
-	made->hash = hash_of(p_story);
-	made->bytes = p_story.substr(at);
-	in = std::move(made);
-	if (!begin()) {
+	in = std::make_unique<Inner>();
+	if (!begin(p_json)) {
 		in.reset();
 	}
 	return in != nullptr;
 }
 
-bool Player::begin() {
+bool Player::begin(const std::string &p_json) {
 	TRY_INK({
+		Story made;
+		if (!compile(p_json, made, error)) {
+			return false;
+		}
+		for (const std::string &place : made.places) {
+			std::string knot = knot_of(place);
+			if (knot == place) {
+				in->knots.push_back(knot);
+			}
+			in->knot_at[ink::hash_string(place.c_str())] = knot;
+		}
+		in->variables = made.variables;
+		in->bytes = made.bytes;
+		in->hash = hash_of(in->bytes);
 		in->story.reset(rt::story::from_binary((const unsigned char *)in->bytes.data(), in->bytes.size(), false));
 		start_over();
 	})

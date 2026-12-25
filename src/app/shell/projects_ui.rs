@@ -39,10 +39,6 @@ pub(super) struct ProjectUi {
     pub(super) import_ask: Option<PathBuf>,
     /// The old git history in the game to import.
     pub(super) import_history: Option<Waiting>,
-    /// Add-ons to ask about (game, addons folder), see `kit_window`.
-    pub(super) kit_ask: Vec<(std::path::PathBuf, &'static str)>,
-    /// Add-ons answered "Not now" in this run.
-    pub(super) kit_later: Vec<(std::path::PathBuf, &'static str)>,
 }
 
 impl Shell {
@@ -444,8 +440,8 @@ impl Shell {
             ui.label("Kiln added what the game needs. Every save keeps it up to date.");
             ui.add_space(6.0);
             for (what, at) in [
-                ("The conversation", format!("res://dialogue/{name}.kdlg")),
-                ("The dialogue plugin", "res://addons/kiln_dialogue/".to_string()),
+                ("The conversation", format!("res://dialogue/{name}.inkjson")),
+                ("The dialogue addon", "res://addons/kiln_dialogue/".to_string()),
                 ("The text box that shows it", "res://addons/kiln_narration/".to_string()),
                 ("A scene that plays it", format!("res://{sample}")),
             ] {
@@ -465,39 +461,6 @@ impl Shell {
         }
         if !answer.waiting() {
             self.projects_ui.story_ready = None;
-        }
-    }
-    /// Asks to switch on an add-on a module's export relies on (`Module::kit`) that is
-    /// in the game but off. Shown after the Story window, one add-on at a time.
-    fn kit_window(&mut self, ctx: &egui::Context) {
-        if self.projects_ui.story_ready.is_some() {
-            return;
-        }
-        let Some((game, dir)) = self.projects_ui.kit_ask.first().cloned() else { return };
-        let who: Vec<&str> = suite::MODULES.iter().filter(|m| m.kit.contains(&dir)).map(|m| m.title).collect();
-        let name = crate::project::godot::plugin_name(&game, dir);
-        let answer = Dialog::new(format!("Switch on the {name} plugin?")).main("Switch on").cancel("Not now").show(ctx, |ui, _| {
-            ui.label(format!("{} needs it to play what it puts in your game.", who.join(", ")));
-        });
-        if answer == Answer::Main {
-            if crate::project::godot::enable_plugin(&game, dir) {
-                notify(Level::Success, format!("{name} plugin switched on. Restart the engine in Forge to use it"));
-            } else {
-                notify(
-                    Level::Error,
-                    format!(
-                        "Could not switch the {name} plugin on: the game's project file could not be changed. Check it is not read-only, then save again"
-                    ),
-                );
-            }
-        }
-        if answer == Answer::Cancel {
-            // Only for this run: the next export after restarting Kiln asks again, so
-            // switching it on from Kiln stays possible.
-            self.projects_ui.kit_later.push((game.clone(), dir));
-        }
-        if !answer.waiting() {
-            self.projects_ui.kit_ask.remove(0);
         }
     }
     fn import_window(&mut self, ctx: &egui::Context) {
@@ -540,15 +503,17 @@ impl Shell {
         self.import_window(ctx);
         self.history_window(ctx);
         self.story_ready_window(ctx);
-        self.kit_window(ctx);
         for done in crate::auto_export::finished() {
             match done.result {
                 Ok(report) => {
-                    for &dir in &done.kit {
-                        let pair = (done.game.clone(), dir);
-                        let asked = self.projects_ui.kit_ask.contains(&pair) || self.projects_ui.kit_later.contains(&pair);
-                        if !asked && crate::project::godot::plugin_is_off(&done.game, dir) {
-                            self.projects_ui.kit_ask.push((done.game.clone(), dir));
+                    for dir in &done.kit {
+                        if let Err(e) = crate::project::godot::retire_plugin(&done.game, dir) {
+                            notify(
+                                Level::Warn,
+                                format!(
+                                    "Could not switch off the old plugin {dir} in the game: {e}. Check that game.kgame and the addons folder are not read-only, then save again"
+                                ),
+                            );
                         }
                     }
                     if let Some(sample) = report.written.iter().find(|p| p.contains("kiln_samples/story/") && p.ends_with(".tscn")) {

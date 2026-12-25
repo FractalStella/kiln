@@ -1,4 +1,5 @@
 use super::studio::text_key;
+use crate::formats::dialogue;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -242,7 +243,7 @@ fn story_graph_texts(v: &Value, out: &mut BTreeMap<String, String>) {
         add_text(out, c["name"].as_str());
     }
     for g in v["graphs"].as_array().into_iter().flatten() {
-        for n in g["nodes"].as_array().into_iter().flatten() {
+        for n in dialogue::nodes_in(g) {
             if matches!(n["type"].as_str(), Some("line") | Some("Line")) {
                 add_text(out, n["text"].as_str());
             }
@@ -254,9 +255,9 @@ fn story_graph_texts(v: &Value, out: &mut BTreeMap<String, String>) {
 }
 
 pub(super) fn extract_story_texts(project: &Path, out: &mut BTreeMap<String, String>) {
-    let files = crate::util::files::source_files(project, &["kdlg"]);
+    let files = crate::util::files::source_files(project, &[dialogue::GAME_EXT]);
     for f in files {
-        if let Some(v) = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
+        if let Some(v) = dialogue::story_in(&f) {
             story_graph_texts(&v, out);
         }
     }

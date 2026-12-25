@@ -23,7 +23,7 @@ pub(super) const EDITOR_ONLY: &[&str] = &[
 ];
 
 /// Plain data files games read with FileAccess: Godot leaves them out of exports unless the preset includes them.
-pub(super) const RUNTIME_DATA: &[&str] = &["*.json", "*.txt", "*.kdlg"];
+pub(super) const RUNTIME_DATA: &[&str] = &["*.json", "*.txt", "*.inkjson"];
 
 pub(super) fn left_out(patterns: &[String], rel: &str) -> bool {
     patterns.iter().any(|p| {

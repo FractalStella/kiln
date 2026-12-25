@@ -1,5 +1,6 @@
 use super::hub;
 use super::*;
+use crate::formats::dialogue;
 use eframe::egui::{Color32, Rect, RichText, Stroke, pos2, vec2};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -33,7 +34,7 @@ pub(super) fn station_of_path(rel: &str) -> Station {
         Station::Cast
     } else if r == "kiln/moments.json" || r == "kiln/ledger.json" {
         Station::Moments
-    } else if r.starts_with("events/") || r.ends_with(".kdlg") {
+    } else if r.starts_with("events/") || r.ends_with(".inkjson") {
         Station::Flow
     } else if r == "kiln/fire.json" || r == "export_presets.cfg" || r.starts_with("store/") {
         Station::Fire
@@ -404,10 +405,10 @@ pub(super) fn build_flow(project: &Path) -> (Vec<FlowNode>, Vec<FlowEdge>) {
             }
         }
     }
-    let mut stories = crate::util::files::source_files(project, &["kdlg"]);
+    let mut stories = crate::util::files::source_files(project, &[dialogue::GAME_EXT]);
     stories.sort();
     for file in &stories {
-        let Some(v) = std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { continue };
+        let Some(v) = dialogue::story_in(file) else { continue };
         let short = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let file_node = get(&mut nodes, 3, short.clone(), Some(file.clone()));
         let graphs = v["graphs"].as_array().cloned().unwrap_or_default();
@@ -415,7 +416,7 @@ pub(super) fn build_flow(project: &Path) -> (Vec<FlowNode>, Vec<FlowEdge>) {
         for g in &graphs {
             let me = get(&mut nodes, 3, format!("{short} · {}", label(g)), Some(file.clone()));
             edges.push(FlowEdge { from: file_node, to: me, why: "has" });
-            for n in g["nodes"].as_object().into_iter().flat_map(|o| o.values()) {
+            for n in dialogue::nodes_in(g) {
                 match n["type"].as_str().unwrap_or("") {
                     "jump" => {
                         let target = n["graph"].as_str().unwrap_or("");
@@ -471,10 +472,10 @@ pub(super) fn user_dir(project: &Path) -> Option<PathBuf> {
 
 pub(super) fn story_coverage(project: &Path, seen: &Value) -> Vec<Coverage> {
     let mut out = vec![];
-    let mut stories = crate::util::files::source_files(project, &["kdlg"]);
+    let mut stories = crate::util::files::source_files(project, &[dialogue::GAME_EXT]);
     stories.sort();
     for file in &stories {
-        let Some(v) = std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { continue };
+        let Some(v) = dialogue::story_in(file) else { continue };
         let res = format!("res://{}", file.strip_prefix(project).unwrap_or(file).to_string_lossy().replace('\\', "/"));
         for g in v["graphs"].as_array().into_iter().flatten() {
             let id = g["id"].as_str().unwrap_or("").to_string();
@@ -484,12 +485,13 @@ pub(super) fn story_coverage(project: &Path, seen: &Value) -> Vec<Coverage> {
             let mut missed = vec![];
             for (node_id, n) in g["nodes"].as_object().into_iter().flatten() {
                 let kind = n["type"].as_str().unwrap_or("");
-                if matches!(kind, "comment" | "start") {
+                // What a player meets: the game tells of no other nodes (#node in the story's ink).
+                if !matches!(kind, "line" | "choice" | "wait") {
                     continue;
                 }
                 total += 1;
                 if !reached.contains(node_id) {
-                    let text = n["text"].as_str().or_else(|| n["expr"].as_str()).unwrap_or(kind);
+                    let text = n["text"].as_str().unwrap_or(kind);
                     missed.push(format!("{kind}: {}", text.chars().take(60).collect::<String>()));
                 }
             }

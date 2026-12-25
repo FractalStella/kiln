@@ -77,7 +77,8 @@ fn ex(e: &Ex, notes: &mut Vec<String>) -> String {
                 "round" => format!("INT(FLOOR({} + 0.5))", at(0)),
                 "int" => format!("INT({})", at(0)),
                 "float" => format!("FLOAT({})", at(0)),
-                "str" => format!("\"{{{}}}\"", at(0)),
+                // Not "{x}": the compiler cannot read such a text in the condition of a choice.
+                "str" => format!("(\"\" + {})", at(0)),
                 o => {
                     notes.push(format!("{o}() has no ink equivalent, written as 0"));
                     "0".into()
@@ -87,9 +88,12 @@ fn ex(e: &Ex, notes: &mut Vec<String>) -> String {
     }
 }
 pub(super) fn expr_ink(src: &str, notes: &mut Vec<String>) -> String {
+    expr_with(src, notes, |e| e)
+}
+fn expr_with(src: &str, notes: &mut Vec<String>, change: impl Fn(Ex) -> Ex) -> String {
     match expr::parse(src) {
         Ok(e) => {
-            let s = ex(&e, notes);
+            let s = ex(&change(e), notes);
             if s.starts_with('(') && s.ends_with(')') && expr::parse(&s[1..s.len() - 1]).is_ok() && balanced(&s[1..s.len() - 1]) {
                 s[1..s.len() - 1].to_string()
             } else {
@@ -101,6 +105,74 @@ pub(super) fn expr_ink(src: &str, notes: &mut Vec<String>) -> String {
             "false".into()
         }
     }
+}
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Text,
+    Decimal,
+    Other,
+}
+/// The kind of value of each variable that is a text or a decimal.
+type Kinds = HashMap<String, Kind>;
+
+fn kinds(d: &Dialogue) -> Kinds {
+    let of = |v: &V| match v {
+        V::Str(_) => Some(Kind::Text),
+        V::Float(_) => Some(Kind::Decimal),
+        _ => None,
+    };
+    d.variables.iter().filter_map(|v| Some((v.name.clone(), of(&v.default_value())?))).collect()
+}
+fn kind(e: &Ex, kinds: &Kinds) -> Kind {
+    let any = |list: &[&Ex]| {
+        let has = |k: Kind| list.iter().any(|e| kind(e, kinds) == k);
+        if has(Kind::Text) {
+            Kind::Text
+        } else if has(Kind::Decimal) {
+            Kind::Decimal
+        } else {
+            Kind::Other
+        }
+    };
+    match e {
+        Ex::Lit(V::Str(_)) => Kind::Text,
+        Ex::Lit(V::Float(_)) => Kind::Decimal,
+        Ex::Lit(_) | Ex::Not(_) => Kind::Other,
+        Ex::Var(n) => kinds.get(n).copied().unwrap_or(Kind::Other),
+        Ex::Neg(a) => kind(a, kinds),
+        Ex::Bin(o, a, b) if matches!(*o, "+" | "-" | "*" | "/" | "%") => any(&[a, b]),
+        Ex::Bin(..) => Kind::Other,
+        Ex::Call(f, a) => match f.as_str() {
+            "str" => Kind::Text,
+            "float" => Kind::Decimal,
+            "abs" | "min" | "max" | "clamp" => any(&a.iter().collect::<Vec<_>>()),
+            _ => Kind::Other,
+        },
+    }
+}
+/// The same expression for the engine's Ink player: a text or a decimal is no answer to a question there, and it has no
+/// FLOAT(). `asked`: the value is used as true or false.
+fn for_player(e: Ex, asked: bool, kinds: &Kinds) -> Ex {
+    let go = |e: Box<Ex>, asked: bool| Box::new(for_player(*e, asked, kinds));
+    let e = match e {
+        Ex::Neg(a) => Ex::Neg(go(a, false)),
+        Ex::Not(a) => Ex::Not(go(a, true)),
+        Ex::Bin(o, a, b) => {
+            let asks = matches!(o, "&&" | "||");
+            Ex::Bin(o, go(a, asks), go(b, asks))
+        }
+        Ex::Call(f, mut a) if f == "float" && a.len() == 1 => {
+            Ex::Bin("*", Box::new(for_player(a.remove(0), false, kinds)), Box::new(Ex::Lit(V::Float(1.0))))
+        }
+        Ex::Call(f, a) => Ex::Call(f, a.into_iter().map(|x| for_player(x, false, kinds)).collect()),
+        e => e,
+    };
+    let nothing = match kind(&e, kinds) {
+        Kind::Text if asked => V::Str(String::new()),
+        Kind::Decimal if asked => V::Float(0.0),
+        _ => return e,
+    };
+    Ex::Bin("!=", Box::new(e), Box::new(Ex::Lit(nothing)))
 }
 fn balanced(s: &str) -> bool {
     let mut d = 0i32;
@@ -177,7 +249,14 @@ pub(super) fn tag(s: &str) -> String {
     s.replace('#', "").replace('\n', " ").trim().to_string()
 }
 
+/// What stands for an empty line in a game: KilnDialogue takes [tags] it does not know out of the text.
+const BLANK: &str = "[blank]";
+
+#[derive(Default)]
 struct Names {
+    /// Written for a game: each line says its node and its speaker's id in tags, and has all its rows.
+    game: bool,
+    kinds: Kinds,
     knot: HashMap<String, String>,
     stitch: HashMap<(String, String), String>,
 }
@@ -189,7 +268,9 @@ pub(super) fn operand(ink: &str) -> String {
 
 /// What a Set node puts in its variable, or adds to it.
 pub(super) fn set_value(n: &Node, notes: &mut Vec<String>) -> String {
-    let value = expr_ink(&n.value, notes);
+    step_value(n, expr_ink(&n.value, notes))
+}
+fn step_value(n: &Node, value: String) -> String {
     if matches!(n.op.as_str(), "+=" | "-=") { operand(&value) } else { value }
 }
 
@@ -282,7 +363,35 @@ pub(super) fn undeclared(d: &Dialogue) -> Vec<String> {
     extra
 }
 
+/// The story as an ink script for people, starting with the conversation `first` when it has it.
 pub fn to_ink(d: &Dialogue, name: &str, first: &str) -> String {
+    write(d, name, first, false).0
+}
+
+pub struct GameInk {
+    pub source: String,
+    /// The knot of each conversation, by its id.
+    pub knots: HashMap<String, String>,
+    /// The name in the ink of each function, by its own.
+    pub functions: HashMap<String, String>,
+}
+
+impl GameInk {
+    /// The conversation that line `n` of the source belongs to.
+    pub fn conversation_at<'a>(&self, d: &'a Dialogue, n: usize) -> Option<&'a Graph> {
+        let knots = self.source.lines().take(n).filter_map(|l| l.strip_prefix("=== ")?.strip_suffix(" ==="));
+        let knot = knots.last()?;
+        d.graphs.iter().find(|g| self.knots.get(&g.id).is_some_and(|k| k == knot))
+    }
+}
+
+/// The story as KilnDialogue plays it.
+pub fn game_ink(d: &Dialogue, name: &str) -> GameInk {
+    let (source, names) = write(d, name, "", true);
+    GameInk { source, knots: names.knot, functions: function_names(d) }
+}
+
+fn write(d: &Dialogue, name: &str, first: &str, game: bool) -> (String, Names) {
     let mut declared: Vec<String> = d.variables.iter().map(|v| v.name.clone()).collect();
     let mut used: HashSet<String> = declared.iter().cloned().collect();
     let funcs = functions(d);
@@ -294,7 +403,7 @@ pub fn to_ink(d: &Dialogue, name: &str, first: &str) -> String {
     }
     declared.extend(extra.iter().cloned());
     let vars: HashSet<String> = declared.iter().cloned().collect();
-    let mut nm = Names { knot: HashMap::new(), stitch: HashMap::new() };
+    let mut nm = Names { game, kinds: kinds(d), ..Default::default() };
     for g in &d.graphs {
         nm.knot.insert(g.id.clone(), uniq(ident(&g.name), &mut used));
     }
@@ -350,7 +459,7 @@ pub fn to_ink(d: &Dialogue, name: &str, first: &str) -> String {
         Some(g) => o += &format!("-> {}\n\n", nm.knot[&g.id]),
         None => {
             o += "-> END\n";
-            return o;
+            return (o, nm);
         }
     }
 
@@ -391,7 +500,7 @@ pub fn to_ink(d: &Dialogue, name: &str, first: &str) -> String {
             pnames(f).join(", ")
         );
     }
-    o
+    (o, nm)
 }
 fn runner_words(s: &str) -> String {
     let (t, _) = super::runner::parse_tags(s, "");
@@ -502,6 +611,10 @@ fn chain(d: &Dialogue, g: &Graph, head: &str, nm: &Names, vars: &HashSet<String>
             return;
         };
         let mut notes: Vec<String> = vec![];
+        let says = |source: &str, asked: bool, notes: &mut Vec<String>| {
+            expr_with(source, notes, |e| if nm.game { for_player(e, asked, &nm.kinds) } else { e })
+        };
+        let node = if nm.game { format!(" #node:{}", tag(&n.id)) } else { String::new() };
         let next = |o: &mut String, t: &str| -> Option<String> {
             match landing(d, g, t) {
                 Some(n) if n.id != g.start && !nm.stitch.contains_key(&(g.id.clone(), n.id.clone())) => Some(n.id.clone()),
@@ -513,7 +626,7 @@ fn chain(d: &Dialogue, g: &Graph, head: &str, nm: &Names, vars: &HashSet<String>
         };
         let follow = match n.ty {
             Ty::Start => next(o, &n.next),
-            Ty::Line => {
+            Ty::Line => 'line: {
                 let who = d.character(&n.speaker).map(|c| c.name.clone()).unwrap_or_default();
                 // How they look goes with every row of the line, for each is a line of its own in ink.
                 let mut look: Vec<String> = vec![];
@@ -536,6 +649,13 @@ fn chain(d: &Dialogue, g: &Graph, head: &str, nm: &Names, vars: &HashSet<String>
                     });
                 }
                 let marks = |tags: &[String]| -> String { tags.iter().map(|t| format!(" #{t}")).collect() };
+                if nm.game {
+                    let rows: Vec<String> = n.text.lines().map(|l| text(l, vars, false)).collect();
+                    let body = if n.text.trim().is_empty() { BLANK.to_string() } else { rows.join("[br]") };
+                    let who = d.character(&n.speaker).map(|c| format!(" #speaker:{}", tag(&c.id))).unwrap_or_default();
+                    *o += &format!("{body}{node}{who}{}{}\n", marks(&look), marks(&tags));
+                    break 'line next(o, &n.next);
+                }
                 let mut lines: Vec<&str> = n.text.lines().collect();
                 if lines.is_empty() {
                     lines.push("");
@@ -556,21 +676,21 @@ fn chain(d: &Dialogue, g: &Graph, head: &str, nm: &Names, vars: &HashSet<String>
             }
             Ty::Choice => {
                 for op in &n.options {
-                    let cond = if op.cond.trim().is_empty() { String::new() } else { format!("{{{}}} ", expr_ink(&op.cond, &mut notes)) };
+                    let cond = if op.cond.trim().is_empty() { String::new() } else { format!("{{{}}} ", says(&op.cond, true, &mut notes)) };
                     let t = if op.text.trim().is_empty() { "…".to_string() } else { text(&op.text, vars, true) };
-                    *o += &format!("{} {cond}[{t}] -> {}\n", if op.once { "*" } else { "+" }, target(d, g, &op.next, nm));
+                    *o += &format!("{} {cond}[{t}{node}] -> {}\n", if op.once { "*" } else { "+" }, target(d, g, &op.next, nm));
                 }
                 // Kiln's ink export writes a closing "+ -> END", conversation names in comments, Random as a shuffle and "x = x + 5" for "+="; the reader undoes each.
                 *o += "+ -> END // fallback: Kiln ends the conversation when no option is available\n";
                 None
             }
             Ty::Condition => {
-                let c = expr_ink(&n.expr, &mut notes);
+                let c = says(&n.expr, true, &mut notes);
                 *o += &format!("{{ {c}:\n    -> {}\n- else:\n    -> {}\n}}\n", target(d, g, &n.t, nm), target(d, g, &n.f, nm));
                 None
             }
             Ty::Set => {
-                let (var, v) = (&n.variable, set_value(n, &mut notes));
+                let (var, v) = (&n.variable, step_value(n, says(&n.value, false, &mut notes)));
                 *o += &match n.op.as_str() {
                     "+=" => format!("~ {var} = {var} + {v}\n"),
                     "-=" => format!("~ {var} = {var} - {v}\n"),
@@ -579,7 +699,7 @@ fn chain(d: &Dialogue, g: &Graph, head: &str, nm: &Names, vars: &HashSet<String>
                 next(o, &n.next)
             }
             Ty::Call => {
-                let a: Vec<String> = n.args.iter().map(|s| expr_ink(s, &mut notes)).collect();
+                let a: Vec<String> = n.args.iter().map(|s| says(s, false, &mut notes)).collect();
                 *o += &format!("~ {}({})\n", fname[&n.func], a.join(", "));
                 next(o, &n.next)
             }
@@ -601,6 +721,11 @@ fn chain(d: &Dialogue, g: &Graph, head: &str, nm: &Names, vars: &HashSet<String>
                 }
                 *o += "}\n";
                 None
+            }
+            // A line of its own, so that what the story does after the wait waits too.
+            Ty::Wait if nm.game => {
+                *o += &format!("{BLANK}{node} #wait:{}\n", num_text(n.seconds));
+                next(o, &n.next)
             }
             Ty::Wait => {
                 *o += &format!(

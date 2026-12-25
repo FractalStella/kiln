@@ -1,19 +1,20 @@
 use super::*;
 
 #[test]
-fn switch_a_plugin_on() {
+fn a_package_that_was_a_plugin_is_switched_off() {
     let game = tempfile::tempdir().unwrap();
     let g = game.path();
-    std::fs::write(g.join("game.kgame"), "[application]\n\nconfig/name=\"Test\"\n").unwrap();
-    assert!(!plugin_is_off(g, "kiln_dialogue"), "a plugin that is not in the game is not \"off\"");
-    std::fs::create_dir_all(g.join("addons/kiln_dialogue")).unwrap();
-    std::fs::write(g.join("addons/kiln_dialogue/plugin.cfg"), "[plugin]\n").unwrap();
-    assert!(plugin_is_off(g, "kiln_dialogue"));
-    assert!(enable_plugin(g, "kiln_dialogue"));
-    assert!(!plugin_is_off(g, "kiln_dialogue"));
+    let with = |list: &str| format!("[application]\n\nconfig/name=\"Test\"\n\n[editor_plugins]\n\nenabled=PackedStringArray({list})\n");
+    std::fs::write(g.join("game.kgame"), with("\"res://addons/kiln_dialogue/plugin.cfg\", \"res://addons/mine/plugin.cfg\"")).unwrap();
+    for dir in ["kiln_dialogue", "mine"] {
+        std::fs::create_dir_all(g.join("addons").join(dir)).unwrap();
+        std::fs::write(g.join("addons").join(dir).join("plugin.cfg"), "[plugin]\n").unwrap();
+    }
+    retire_plugin(g, "kiln_dialogue").unwrap();
+    assert!(!g.join("addons/kiln_dialogue/plugin.cfg").exists() && g.join("addons/mine/plugin.cfg").exists());
     let text = std::fs::read_to_string(g.join("game.kgame")).unwrap();
-    assert!(text.contains("[editor_plugins]") && text.contains("res://addons/kiln_dialogue/plugin.cfg"));
-    assert!(enable_plugin(g, "kiln_dialogue"), "switching on twice is fine");
+    assert_eq!(text, with("\"res://addons/mine/plugin.cfg\""), "the game's own plugins stay on");
+    retire_plugin(g, "kiln_dialogue").unwrap();
     assert_eq!(std::fs::read_to_string(g.join("game.kgame")).unwrap(), text);
 }
 

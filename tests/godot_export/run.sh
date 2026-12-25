@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Usage: run.sh <folder holding the dump from dump_godot_exports>. Imports it in a real Godot, then loads and checks everything.
 D="$1"; here="$(cd "$(dirname "$0")" && pwd)"; cd "$D" || exit 2
-printf 'config_version=5\n[application]\nconfig/name="check"\n[editor_plugins]\nenabled=PackedStringArray("res://addons/kiln_dialogue/plugin.cfg")\n' > game.kgame
+printf 'config_version=5\n[application]\nconfig/name="check"\n' > game.kgame
 cp "$here/check.gd" check.gd
 noise='RID allocations|ObjectDB instances|resources still in use|Leaked instance|Pages in use'
 timeout 300 godot --headless --editor --import --path . > import.log 2>&1

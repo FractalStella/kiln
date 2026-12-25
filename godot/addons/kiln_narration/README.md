@@ -33,7 +33,7 @@ KilnNarration.cast.character_name("mira")
 KilnNarration.cast.portrait("mira", "smile")
 KilnNarration.cast.set_outfit("mira", "coat")   # outfits locked by a gallery moment open with KilnGallery
 ```
-A dialogue line (.kdlg) whose speaker id matches a character uses that character's name, colour and portraits. The outfits worn are saved with Narration's state.
+A dialogue line (.inkjson) whose speaker id matches a character uses that character's name, colour and portraits. The outfits worn are saved with Narration's state.
 
 ## Looks
 Text box looks are Godot resources: a **KilnNarrationLooks** saved as `res://kiln/narration_looks.tres`, holding **KilnNarrationSkin** looks (colours, box edges, picture, font, typing sound) and the name of the active one. Edit it in the inspector or in Kiln's Forge (Systems > Text boxes). Players can pick a look in the settings screen when there are several; `KilnNarration.apply_skin(name_or_look)` switches in code, and KilnEvents' `{"c": "skin", "name": "Night"}` from an event.

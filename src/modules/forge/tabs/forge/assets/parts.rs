@@ -498,14 +498,14 @@ pub(super) fn kind_of(res: &str) -> &'static str {
         "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga" | "exr" | "hdr" => "picture",
         "glb" | "gltf" | "fbx" | "obj" | "dae" | "vrm" => "model",
         "ogg" | "wav" | "mp3" => "sound",
-        "json" | "kdlg" | "cfg" | "txt" | "csv" => "data",
+        "json" | "inkjson" | "cfg" | "txt" | "csv" => "data",
         _ => "other",
     }
 }
 
 fn is_text(res: &str) -> bool {
     matches!(kind_of(res), "scene" | "script" | "shader" | "resource")
-        || matches!(res.rsplit('.').next().unwrap_or(""), "json" | "kdlg" | "cfg" | "txt" | "csv")
+        || matches!(res.rsplit('.').next().unwrap_or(""), "json" | "inkjson" | "cfg" | "txt" | "csv")
 }
 
 pub(super) fn res_strings(text: &str) -> Vec<String> {

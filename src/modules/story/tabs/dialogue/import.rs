@@ -1,6 +1,7 @@
-//! What Story takes in: a conversation of the add-on (.kdlg), Kiln's own JSON, ink and pictures. All are added to the
+//! What Story takes in: the story of a game (.inkjson, or .kdlg from before Ink), Kiln's own JSON, ink and pictures. All are added to the
 //! story that is open.
 use super::*;
+use crate::formats::dialogue::GAME_EXT;
 use std::path::{Component, PathBuf};
 
 /// More mistakes than these are not told in one message.
@@ -20,7 +21,7 @@ impl DialogueTab {
         let ext = p.extension()?.to_string_lossy().to_ascii_lowercase();
         match ext.as_str() {
             "ink" => Some(std::fs::read_to_string(p).map_err(anyhow::Error::from).and_then(|source| self.import_ink(source))),
-            "kdlg" => Some(self.import_kdlg(p, cx)),
+            "kdlg" | GAME_EXT => Some(self.import_game_file(p, cx)),
             "json" => {
                 let bytes = std::fs::read(p).ok()?;
                 let kind = serde_json::from_slice::<serde_json::Value>(&bytes).ok()?["kiln"].clone();
@@ -150,23 +151,28 @@ impl DialogueTab {
         Ok(done)
     }
 
-    fn import_kdlg(&mut self, p: &Path, cx: &mut TabCtx) -> anyhow::Result<String> {
+    fn import_game_file(&mut self, p: &Path, cx: &mut TabCtx) -> anyhow::Result<String> {
         let bytes = std::fs::read(p)?;
         let v: serde_json::Value = serde_json::from_slice(&bytes)?;
         let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "dialogue".into());
-        self.import_kdlg_value(&v, p.parent().unwrap_or(Path::new("")), &stem, &mut *cx.shared)
+        self.import_story_data(v, p.parent().unwrap_or(Path::new("")), &stem, &mut *cx.shared)
     }
 
-    pub(super) fn import_kdlg_value(
+    pub(super) fn import_story_data(
         &mut self,
-        v: &serde_json::Value,
+        file: serde_json::Value,
         dir: &Path,
         stem: &str,
         shared: &mut Shared,
     ) -> anyhow::Result<String> {
-        if v["kiln"] != model::KIND {
-            return Err(anyhow::anyhow!("not a .kdlg dialogue file"));
-        }
+        let v = match file["kiln"].as_str() {
+            Some(model::KIND) => &file["story"],
+            Some(model::OLD_KIND) => &file,
+            _ if !file["inkVersion"].is_null() => {
+                return Err(anyhow::anyhow!("another program compiled this ink, so its conversations are not in it. Import its .ink file"));
+            }
+            _ => return Err(anyhow::anyhow!("this file is not a story exported from Kiln. Choose an .ink, .inkjson or .kdlg file")),
+        };
         let list = |key: &str| v[key].as_array().cloned().unwrap_or_default();
         let id_of = |v: &serde_json::Value, kind: &str| match v["id"].as_str() {
             Some(id) if !id.is_empty() => id.to_string(),
@@ -179,7 +185,7 @@ impl DialogueTab {
         };
         // First, because a node that cannot be read stops the import before anything is added.
         for g in list("graphs") {
-            new.graphs.push(kdlg_graph(&g, id_of(&g, "g"))?);
+            new.graphs.push(graph_from(&g, id_of(&g, "g"))?);
         }
         for c in list("characters") {
             let name = c["name"].as_str().unwrap_or("Character").to_string();
@@ -205,7 +211,7 @@ impl DialogueTab {
         let nodes: usize = new.graphs.iter().map(|g| g.nodes.len()).sum();
         let (graphs, people) = (new.graphs.len(), new.characters.len());
         self.absorb(new);
-        Ok(pl(format!("Imported {stem}.kdlg: {graphs} conversation(s), {nodes} node(s), {people} character(s)")))
+        Ok(pl(format!("Imported {stem}: {graphs} conversation(s), {nodes} node(s), {people} character(s)")))
     }
 
     /// The picture that a character of this story has for a mood.
@@ -216,8 +222,8 @@ impl DialogueTab {
     }
 }
 
-/// One conversation of a .kdlg file, laid out anew: the file has no places.
-fn kdlg_graph(g: &serde_json::Value, id: String) -> anyhow::Result<Graph> {
+/// One conversation of a game file, laid out anew: the file has no places.
+fn graph_from(g: &serde_json::Value, id: String) -> anyhow::Result<Graph> {
     let mut out = Graph {
         id,
         name: g["name"].as_str().unwrap_or("Imported").to_string(),

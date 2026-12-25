@@ -85,3 +85,15 @@ fn merges_and_loops_get_stitches() {
     assert!(o.contains("-> loop.again\n\n= again\nAgain?\n+ [Option 1] -> loop.again\n"), "{o}");
     assert!(o.contains("+ [Option 2] -> END"), "{o}");
 }
+
+#[test]
+fn a_game_gets_questions_its_player_can_answer() {
+    let mut d = Dialogue::default();
+    for (name, ty, default) in [("motto", "string", "\"\""), ("mood", "float", "1.5"), ("gold", "int", "5")] {
+        d.variables.push(Var { name: name.into(), ty: ty.into(), default: default.into(), ..Default::default() });
+    }
+    let kinds = kinds(&d);
+    let game = |src: &str| expr_with(src, &mut vec![], |e| for_player(e, true, &kinds));
+    assert_eq!(game("motto"), "motto != \"\"");
+    assert_eq!(game("not mood and gold"), "not (mood != 0.0) and gold");
+}

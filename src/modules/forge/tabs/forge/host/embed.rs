@@ -17,7 +17,7 @@ pub(crate) fn editors_for(path: &Path) -> Vec<(String, &'static str, bool)> {
         "gif" | "webp" | "jpg" | "jpeg" | "bmp" | "tga" => vec![one("Paint", "paint", false)],
         "wav" => vec![one("Audio", "wavedit", true)],
         "ogg" | "mp3" | "flac" => vec![one("Foley", "foley", false)],
-        "kdlg" => vec![one("Story", "dialogue", true)],
+        "inkjson" => vec![one("Story", "dialogue", true)],
         "glb" => vec![one("Model", "model", true)],
         "gltf" | "obj" | "stl" | "ply" => vec![one("Model", "model", false)],
         _ => crate::suite::MODULES
@@ -90,7 +90,7 @@ impl Engine {
     }
 }
 
-// Picks the bytes differently per type (asset_bytes for .png and .glb, forge_files
+// Picks the bytes differently per type (asset_bytes for .png, .glb and .inkjson, forge_files
 // for .wav); becomes "the file the tab exports to this path" once the
 // tabs return it from export_files (docs/refactor.md, "One export on save").
 pub(crate) fn write_back(tab: &mut dyn Tab, cx: &mut TabCtx, path: &Path) -> anyhow::Result<usize> {
@@ -115,13 +115,9 @@ pub(crate) fn write_back(tab: &mut dyn Tab, cx: &mut TabCtx, path: &Path) -> any
             keep_original(&path)?;
             crate::util::files::save_file(path, &bytes).map(|_| bytes.len()).map_err(anyhow::Error::from)
         })
-    } else if ext == "kdlg" {
-        tab.assets()
-            .iter()
-            .flat_map(|p| (p.files)())
-            .find(|f| f.0.ends_with(".kdlg"))
-            .map(|f| crate::util::files::save_file(path, &f.1).map(|_| f.1.len()).map_err(anyhow::Error::from))
-            .unwrap_or(Err(anyhow::anyhow!("no dialogue to save yet")))
+    } else if ext == "inkjson" {
+        let bytes = tab.asset_bytes("inkjson", cx).unwrap_or(Err(anyhow::anyhow!("this editor cannot write a story")))?;
+        crate::util::files::save_file(path, &bytes).map(|_| bytes.len()).map_err(anyhow::Error::from)
     } else {
         let entries = tab.save_entries(cx);
         crate::project::save_doc(&path, &entries).map(|_| entries.len())

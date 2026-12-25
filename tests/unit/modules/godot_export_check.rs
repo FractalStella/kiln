@@ -428,7 +428,7 @@ fn dump_godot_exports() {
         nid += 1;
         nid
     });
-    for (n, f) in crate::modules::story::tabs::dialogue::addon::build_files(&d, "story", &|_| None) {
+    for (n, f) in crate::modules::story::tabs::dialogue::addon::build_files(&d, "story", &|_| None).unwrap() {
         put(&n, &f);
     }
     {
@@ -441,7 +441,7 @@ fn dump_godot_exports() {
         a.id = "a".into();
         a.variable = "who".into();
         a.op = "+=".into();
-        a.value = "gold".into();
+        a.value = "str(gold)".into();
         a.next = "l".into();
         let mut l = Node::new(Ty::Line, 0.0, 0.0);
         l.id = "l".into();
@@ -455,7 +455,7 @@ fn dump_godot_exports() {
             ],
             ..Default::default()
         };
-        for (n, f) in crate::modules::story::tabs::dialogue::addon::build_files(&mix, "mix", &|_| None) {
+        for (n, f) in crate::modules::story::tabs::dialogue::addon::build_files(&mix, "mix", &|_| None).unwrap() {
             if n.starts_with("dialogue/") {
                 put(&n, &f);
             }

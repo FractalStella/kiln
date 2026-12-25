@@ -4,8 +4,9 @@ Plays branching dialogue written in Kiln's Story module.
 
 ## Install
 1. Copy this folder to `res://addons/kiln_dialogue/` and the Narration package to `res://addons/kiln_narration/` (the KILN export already did both).
-2. *Project > Project Settings > Plugins* > enable **KILN Dialogue** (it imports `.kdlg` files as `KilnDialogueResource`).
-3. Put the exported `dialogue/` folder (the `.kdlg` file and its `portraits/`) anywhere in your project.
+2. Put the exported `dialogue/` folder (the `.inkjson` file and its `portraits/`) anywhere in your project.
+
+The stories are [Ink](https://www.inklestudios.com/ink/). They are played by `KilnInk`, which is part of Kiln's engine and export templates: a plain Godot does not have it.
 
 ## Play it: KilnDialogueBox
 Add a **KilnDialogueBox** node (Add Node), set *Dialogue File* (and optionally *Graph Name*) in the inspector, run the scene.
@@ -13,19 +14,19 @@ It shows the lines through **KilnNarration** (package `kiln_narration`): the sam
 Inspector: *Autostart*, *Hide When Finished*, *Share Variables* (off by default: when on, the dialogue's variables are read from and written to KilnSave's variables).
 
 ```gdscript
-await $KilnDialogueBox.play("res://dialogue/story.kdlg", "Intro")   # returns when the conversation ends
+await $KilnDialogueBox.play("res://dialogue/story.inkjson", "Intro")   # returns when the conversation ends
 $KilnDialogueBox.finished.connect(func(): door.open())
 $KilnDialogueBox.choice_made.connect(func(index): ...)
 $KilnDialogueBox.dialogue.register_function("give_item", func(item): inventory.add(item))
 ```
-From KilnEvents: `{"c": "dialogue", "file": "res://dialogue/story.kdlg", "graph": "Intro"}` does the same.
+From KilnEvents: `{"c": "dialogue", "file": "res://dialogue/story.inkjson", "graph": "Intro"}` does the same.
 
 ## Your own display: KilnDialogue
 To draw the dialogue yourself, use the runner directly:
 ```gdscript
 var dlg := KilnDialogue.new()
 add_child(dlg)
-dlg.load_dialogue("res://dialogue/story.kdlg")      # or assign the `dialogue` resource in the inspector
+dlg.load_dialogue("res://dialogue/story.inkjson")   # or set `dialogue_file` in the inspector
 dlg.register_function("give_item", func(item): inventory.add(item))
 dlg.line_shown.connect(func(speaker, text, expression, portrait, tags): ...)
 dlg.choices_shown.connect(func(options): ...)       # each option: {text, index}
@@ -44,48 +45,41 @@ dlg.start("Sample: The Gatekeeper")
 | `variable_changed(name, value)` | any variable change. |
 | `wait_started(seconds)` | Wait node (auto-continues unless `auto_advance_waits = false`). |
 | `dialogue_started(graph)` / `dialogue_finished()` | |
-| `node_entered(graph_id, node_id)` | every node the runner enters. |
+| `node_entered(graph_id, node_id)` | every line, choice and wait the conversation comes to. |
 
 ## Variables, expressions, saving
-Variables come from the file's defaults: `set_variable()`, `get_variable()`, `variables`.
-Conditions and Set/Call values use Godot's `Expression` syntax with the variables available by name
-(`gold >= 5 and not has_pass`). `evaluate("...")` is public. Note: integer / integer is an integer division in Godot.
-`save_state()` / `load_state(dict)` store variables and the current node (restarts the current line/choice).
+Variables come from the story's own defaults: `set_variable()`, `get_variable()`.
+Conditions and values in the story are Ink's. `evaluate("...")` works out a Godot expression over the story's variables.
+`save_state()` / `load_state(dict)` store the variables, the place in the story and which options were taken; loading shows the current line or choice again. A save still loads after the story changed: it goes on from the last choice, or from the start of its conversation when that choice is gone. When the conversation itself is gone or was renamed, only the variables come back and no conversation is open. Saves from before Ink load too, at the start of their conversation.
+
+A story that goes in circles without a line or a choice stops with an error instead of hanging the game.
+
+## Coming from .kdlg
+Before December 2026 stories were `.kdlg` files with their own importer. Save the story again in Kiln, which writes the `.inkjson`; paths to a `.kdlg` in scenes and events then find it. In your own scripts:
+- Set `dialogue_file` or call `load_dialogue(path)`: the `dialogue` resource and its class are gone.
+- Use `set_variable()`: `variables` is a copy now.
+- `start()` takes only the conversation, and `rng` is gone: Ink rolls for itself.
 
 ## Format
-`.kdlg` is JSON whose first keys are `"kiln": "story/dialogue"` and `"format": 1`. Portraits are PNGs referenced relative to the file (`portraits/<character>_<expression>.png`).
+`.inkjson` is Ink's compiled JSON (`inkVersion`, `root`, `listDefs`), so any Ink player can read it. Kiln adds `"kiln": "story/ink"`, `"format": 1` and `"story"`: what Ink has no place for (characters with their colours and portraits, the conversations and their nodes, the functions). Portraits are PNGs with paths relative to the file (`portraits/<character>_<expression>.png`).
 
-## Writing a .kdlg without Kiln
-A `.kdlg` file is JSON. Kiln's Story module writes it, but you can write or generate it yourself:
+## A story written without Kiln
+Any Ink file compiled to JSON plays here, without the `"story"` part: its knots are the conversations. Open the `.ink` file in Kiln's Story to get the rest, or write the lines like this:
 
-```json
-{
-  "kiln": "story/dialogue", "format": 1, "name": "gate",
-  "characters": [{"id": "guard", "name": "Guard", "color": "#e0a040", "portraits": {"neutral": "portraits/guard_neutral.png"}}],
-  "variables": [{"name": "gold", "type": "int", "default": 0}],
-  "functions": [{"name": "give_item", "args": ["item"], "description": "Adds an item"}],
-  "graphs": [{"id": "g1", "name": "The Gatekeeper", "start": "s", "nodes": {
-    "s":  {"id": "s",  "type": "start", "next": "l1"},
-    "l1": {"id": "l1", "type": "line", "speaker": "guard", "expression": "neutral", "text": "Halt! {gold} gold to pass.", "side": "left", "tags": "", "next": "c1"},
-    "c1": {"id": "c1", "type": "choice", "options": [
-      {"text": "Pay", "cond": "gold >= 10", "next": "p", "once": false},
-      {"text": "Leave", "cond": "", "next": "e", "once": false}]},
-    "p":  {"id": "p",  "type": "set", "variable": "gold", "op": "-=", "value": "10", "next": "e"},
-    "e":  {"id": "e",  "type": "end"}
-  }}]
-}
+```ink
+VAR gold = 0
+EXTERNAL give_item(item)
+
+=== gate ===
+Guard: Halt! {gold} gold to pass. # expression: angry # side: left
++ {gold >= 10} [Pay]
+    ~ gold = gold - 10
+    ~ give_item("pass")
+    Go on, then. # wait: 0.5
+    -> END
++ [Leave] -> END
 ```
 
-Node types (`type`), each with its `id`:
-- `start`: `next`.
-- `line`: `speaker` (a character id), `expression` (a portrait name), `text`, `side`, `tags`, `next`. `{variable}` in the text shows a variable's value.
-- `choice`: `options`, each `{text, cond, next, once}`; `cond` empty means always shown, `once` hides it after it was picked.
-- `condition`: `expr` (a Godot expression over the variables, e.g. `gold >= 10 and met_guard`), `t` (next when true), `f` (next when false).
-- `set`: `variable`, `op` (`=`, `+=`, `-=`), `value`, `next`.
-- `call`: `fn` (a function registered with `register_function`), `args`, `next`.
-- `jump`: `graph` (a graph id), `node` (a node id, empty for its start).
-- `random`: `outs`, each `{weight, next}`.
-- `wait`: `seconds`, `next`.
-- `end`: ends the conversation (any unknown type ends it too).
-
-Variable `type` is `int`, `float`, `bool` or `string`. Portraits are paths relative to the `.kdlg` file.
+- `Name: text` gives the line its speaker; the name shows as written.
+- Tags on a line: `expression`, `side` and `wait` (seconds before the line); every other tag is in `tags` of `line_shown`.
+- A function needs `register_function` in the game; `function_called` is sent for each call.

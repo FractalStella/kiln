@@ -39,7 +39,7 @@ func _ready() -> void:
 	add_child(layer)
 	dlg = KilnDialogue.new()
 	add_child(dlg)
-	dlg.load_dialogue("res://dialogue/ember_run.kdlg")
+	dlg.load_dialogue("res://dialogue/ember_run.inkjson")
 	dlg.line_shown.connect(func(s, t, _e, _p, _tags): hud.text = "%s: %s   [Space]" % [s.get("name", ""), t])
 	dlg.dialogue_finished.connect(func(): _update())
 	dlg.start("intro")

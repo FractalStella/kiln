@@ -1,10 +1,10 @@
 class_name KilnDialogue
 extends Node
-## Plays a dialogue exported from KILN.
+## Plays a dialogue exported from KILN: an Ink story, compiled (.inkjson). KilnInk, in Kiln's engine, does the playing.
 ##
 ##   var d := KilnDialogue.new()
 ##   add_child(d)
-##   d.load_dialogue("res://dialogue/story.kdlg")
+##   d.load_dialogue("res://dialogue/story.inkjson")
 ##   d.register_function("give_item", func(item): inventory.add(item))
 ##   d.line_shown.connect(func(speaker, text, expression, portrait, tags): ...)
 ##   d.start("Sample: The Gatekeeper")
@@ -17,33 +17,42 @@ signal function_called(function_name: String, args: Array)
 signal variable_changed(variable_name: String, value: Variant)
 signal wait_started(seconds: float)
 signal dialogue_finished()
-## Emitted for every node the conversation passes through (for coverage).
+## Emitted for every line, choice and wait the conversation comes to (for coverage).
 signal node_entered(graph_id: String, node_id: String)
 
 enum State { IDLE, LINE, CHOICE, WAIT }
 
-const ResourceScript := preload("kiln_dialogue_resource.gd")
-const KNOWN_BBCODE: Array[String] = ["b", "i", "u", "s", "code", "color", "bgcolor", "fgcolor", "font_size", "outline_size", "outline_color", "center", "left", "right", "fill", "url", "img", "wave", "shake", "tornado", "rainbow", "fade", "pulse", "table", "cell", "ul", "ol", "lb", "rb", "indent", "font", "hint", "p"]
+# KilnInk.Restored, which the script cannot name in an engine without KilnInk.
+const RESTORED_NOTHING := 0
+const RESTORED_EXACT := 1
+const RESTORED_VARIABLES := 4
+## What Kiln writes for a line without words.
+const BLANK := "[blank]"
+const KNOWN_BBCODE: Array[String] = ["b", "i", "u", "s", "code", "color", "bgcolor", "fgcolor", "font_size", "outline_size", "outline_color", "br", "center", "left", "right", "fill", "url", "img", "wave", "shake", "tornado", "rainbow", "fade", "pulse", "table", "cell", "ul", "ol", "lb", "rb", "indent", "font", "hint", "p"]
 
-## Optional: assign a KilnDialogueResource (an imported .kdlg) in the inspector.
-@export var dialogue: Resource
-## Or a path to a .kdlg file.
-@export_file("*.kdlg") var dialogue_file: String = ""
+## The .inkjson file to play: from Kiln's Story, or any Ink story compiled to JSON.
+@export_file("*.inkjson") var dialogue_file: String = ""
 ## Wait nodes continue by themselves after their delay. Turn off to call advance() yourself.
 @export var auto_advance_waits: bool = true
 
-var variables: Dictionary = {}
+## The story's variables as they are now. Change one with set_variable().
+var variables: Dictionary:
+	get:
+		return _ink.get_variables() if _ink != null else {}
 var state: State = State.IDLE
-var rng := RandomNumberGenerator.new()
 
-var _data: Dictionary = {}
+# A KilnInk. Untyped, so that this script also loads in an engine without it and can say so.
+var _ink: Object = null
+var _json: String = ""
+# Kiln's own data in the file: characters, conversations and their knots. Empty for ink from another program.
+var _story: Dictionary = {}
 var _base_dir: String = ""
-var _graph: Dictionary = {}
-var _node_id: String = ""
-var _visible_options: Array = []
-var _taken: Dictionary = {}
+# The conversation (by id) of each node.
+var _graph_of: Dictionary = {}
+# The line on screen or waiting, as KilnInk gave it.
+var _line: Dictionary = {}
 var _functions: Dictionary = {}
-var _var_types: Dictionary = {}
+var _known_values: Dictionary = {}
 var _tex_cache: Dictionary = {}
 var _wait_token: int = 0
 # From dialogue_started to dialogue_finished, also while no line or choice is on screen yet.
@@ -51,115 +60,131 @@ var _open: bool = false
 
 
 func _ready() -> void:
-	rng.randomize()
-	if dialogue != null:
-		load_dialogue(dialogue)
-	elif dialogue_file != "":
+	if dialogue_file != "" and not is_loaded():
 		load_dialogue(dialogue_file)
 
 
-## Load an imported KilnDialogueResource or a path to a .kdlg. Returns true on success.
-func load_dialogue(source: Variant) -> bool:
-	var res: Resource = null
-	var path := ""
-	if source is Resource:
-		res = source
-	elif source is String:
-		path = source
-		if ResourceLoader.exists(path):
-			res = load(path)
-	if res != null and res is ResourceScript:
-		_setup((res as Resource).get("data"), str((res as Resource).get("source_path")))
-		return true
-	if path != "" and FileAccess.file_exists(path):
-		var file := FileAccess.open(path, FileAccess.READ)
-		var parsed: Variant = JSON.parse_string(file.get_as_text())
-		if typeof(parsed) == TYPE_DICTIONARY:
-			_setup(parsed, path)
-			return true
-	push_error("KilnDialogue: could not load %s" % str(source))
-	return false
+## Loads an .inkjson file. Returns true on success.
+func load_dialogue(path: String) -> bool:
+	# Games made before Ink name the .kdlg that this file took the place of.
+	if path.get_extension() == "kdlg":
+		path = path.get_basename() + ".inkjson"
+	if not FileAccess.file_exists(path):
+		push_error("KilnDialogue: %s is not there. Save the story in Kiln again to make it." % path)
+		return false
+	return load_story(FileAccess.get_file_as_string(path), path.get_base_dir())
 
 
-func _setup(data: Dictionary, source_path: String) -> void:
-	_data = data
-	_base_dir = source_path.get_base_dir()
+## Loads a story from the text of an .inkjson file. Portraits are looked for in base_dir.
+func load_story(json: String, base_dir: String = "") -> bool:
+	if not ClassDB.class_exists(&"KilnInk"):
+		push_error("KilnDialogue: this engine cannot play Ink. Run the game with Kiln's engine, and export it with Kiln's export templates.")
+		return false
+	stop()
+	var ink: Object = ClassDB.instantiate(&"KilnInk")
+	var parsed: Variant = JSON.parse_string(json)
+	_story = parsed.get("story", {}) if parsed is Dictionary else {}
+	_ink = null
+	for ink_name: String in _story.get("ink_functions", {}):
+		ink.bind_function(ink_name, _call_function.bind(str(_story["ink_functions"][ink_name])))
+	if _story.is_empty():
+		for function_name: String in _functions:
+			ink.bind_function(function_name, _call_function.bind(function_name))
+	if ink.open(json) != OK:
+		push_error("KilnDialogue: could not read the story. " + ink.get_error())
+		return false
+	_ink = ink
+	_json = json
+	_base_dir = base_dir
 	_tex_cache.clear()
-	reset_variables()
+	_graph_of.clear()
+	for g: Dictionary in _story.get("graphs", []):
+		for id: String in g.get("nodes", {}):
+			_graph_of[id] = str(g.get("id", ""))
+	_known_values = variables
+	return true
 
 
 func is_loaded() -> bool:
-	return not _data.is_empty()
+	return _ink != null
 
 
+## The conversations of the story: their names in Kiln, or the knots of other ink.
 func get_graph_names() -> PackedStringArray:
 	var out := PackedStringArray()
-	for g in _data.get("graphs", []):
-		out.append(str((g as Dictionary).get("name", "")))
+	for g: Dictionary in _story.get("graphs", []):
+		out.append(str(g.get("name", "")))
+	if _story.is_empty() and _ink != null:
+		for knot: String in _ink.get_knots():
+			if not knot.contains("."):
+				out.append(knot)
 	return out
 
 
-## Reset variables to the defaults stored in the file.
+## Starts the story afresh: variables get their first values and options taken once come back.
 func reset_variables() -> void:
-	_taken.clear()
-	variables.clear()
-	_var_types.clear()
-	for v in _data.get("variables", []):
-		var vd: Dictionary = v
-		var vname := str(vd.get("name", ""))
-		_var_types[vname] = str(vd.get("type", "string"))
-		variables[vname] = _coerce(vname, vd.get("default"))
+	if _ink != null:
+		stop()
+		_ink.open(_json)
+		_known_values = variables
 
 
 func set_variable(variable_name: String, value: Variant) -> void:
-	variables[variable_name] = _coerce(variable_name, value)
-	variable_changed.emit(variable_name, variables[variable_name])
+	if _ink == null:
+		return
+	match typeof(_ink.get_variable(variable_name)):
+		TYPE_BOOL:
+			value = _truthy(value)
+		TYPE_STRING:
+			value = str(value) if value != null else ""
+	if not _ink.set_variable(variable_name, value):
+		push_warning("KilnDialogue: " + _ink.get_error())
+		return
+	_tell_changes()
 
 
 func get_variable(variable_name: String, default_value: Variant = null) -> Variant:
 	return variables.get(variable_name, default_value)
 
 
-## Bind a game function that dialogue "Call" nodes can invoke by name.
+## Bind a game function that dialogue "Call" nodes can invoke by name. What it returns goes to the story.
 ## function_called is emitted either way, so you may also just listen to the signal.
 func register_function(function_name: String, callable: Callable) -> void:
 	_functions[function_name] = callable
+	# Ink from another program does not say which functions it wants.
+	if _ink != null and _story.is_empty():
+		_ink.bind_function(function_name, _call_function.bind(function_name))
 
 
 func unregister_function(function_name: String) -> void:
 	_functions.erase(function_name)
 
 
-## Begin a conversation by name or id, optionally from a specific node id.
-func start(graph_name: String, node_id: String = "") -> void:
-	var g := _find_graph(graph_name)
-	if g.is_empty():
+## Begin a conversation by its name or id, or at a place in the ink ("knot" or "knot.stitch").
+func start(graph_name: String) -> void:
+	var graph := _find_graph(graph_name)
+	if _ink == null or not _ink.jump(str(graph.get("knot", graph_name))):
 		push_warning("KilnDialogue: unknown conversation '%s'" % graph_name)
 		return
-	_graph = g
-	_node_id = node_id if node_id != "" else str(g.get("start", ""))
+	_wait_token += 1
 	_open = true
-	dialogue_started.emit(str(g.get("name", "")))
+	dialogue_started.emit(str(graph.get("name", graph_name)))
 	_run()
 
 
 ## Continue after a line (or a wait).
 func advance() -> void:
-	if state != State.LINE and state != State.WAIT:
-		return
-	_wait_token += 1
-	_node_id = str(_current().get("next", ""))
-	_run()
+	if state == State.WAIT:
+		_wait_token += 1
+		_present()
+	elif state == State.LINE:
+		_run()
 
 
 ## Pick one of the options from the last choices_shown (index into that array).
 func choose(index: int) -> void:
-	if state != State.CHOICE or index < 0 or index >= _visible_options.size():
+	if state != State.CHOICE or not _ink.choose(index):
 		return
-	var option: Dictionary = _visible_options[index]
-	if bool(option.get("once", false)):
-		_taken[str(option.get("_key", ""))] = true
-	_node_id = str(option.get("next", ""))
 	_run()
 
 
@@ -171,36 +196,48 @@ func stop() -> void:
 	_finish()
 
 
+## What to keep in a save. It still loads after the story was changed: it then goes on from the last choice.
 func save_state() -> Dictionary:
-	return {"variables": variables.duplicate(true), "taken": _taken.duplicate(), "graph": str(_graph.get("id", "")), "node": _node_id, "state": int(state)}
+	return {"ink": _ink.save_state() if _ink != null else "", "state": int(state), "line": _line.duplicate(true)}
 
 
 func load_state(saved: Dictionary) -> void:
-	variables = (saved.get("variables", {}) as Dictionary).duplicate(true)
-	_taken = (saved.get("taken", {}) as Dictionary).duplicate()
-	var g := _find_graph(str(saved.get("graph", "")))
-	if g.is_empty() or int(saved.get("state", 0)) == int(State.IDLE):
+	_wait_token += 1
+	if _ink == null:
+		return
+	if not saved.has("ink"):
+		_load_old_state(saved)
+		return
+	var restored: int = _ink.restore_state(str(saved["ink"]))
+	_known_values = variables
+	if restored == RESTORED_NOTHING:
+		push_warning("KilnDialogue: " + _ink.get_error())
+	var was := int(saved.get("state", State.IDLE))
+	# With only the variables back, the conversation of the save is gone or has another name: the story stands at its
+	# first conversation, which is not where the player was.
+	if restored == RESTORED_NOTHING or restored == RESTORED_VARIABLES or was == State.IDLE:
 		_finish()
 		return
-	_wait_token += 1
 	_open = true
-	_graph = g
-	_node_id = str(saved.get("node", ""))
-	_run()
+	# In the very same story the line of the save is past already.
+	if restored == RESTORED_EXACT and (was == State.LINE or was == State.WAIT):
+		_line = saved.get("line", {})
+		if was == State.WAIT:
+			_enter()
+		else:
+			_present()
+	else:
+		_run()
 
 
-## Evaluate a KILN expression (e.g. "gold >= 5 and not has_pass") against the current variables.
+## Evaluate a Godot expression (e.g. "gold >= 5 and not has_pass") against the current variables.
 func evaluate(expression: String) -> Variant:
 	var e := Expression.new()
-	var names := PackedStringArray()
-	var values: Array = []
-	for k in variables.keys():
-		names.append(str(k))
-		values.append(variables[k])
-	if e.parse(expression, names) != OK:
+	var now := variables
+	if e.parse(expression, PackedStringArray(now.keys())) != OK:
 		push_warning("KilnDialogue: cannot parse '%s': %s" % [expression, e.get_error_text()])
 		return null
-	var result: Variant = e.execute(values, self, false)
+	var result: Variant = e.execute(now.values(), self, false)
 	if e.has_execute_failed():
 		push_warning("KilnDialogue: failed to evaluate '%s'" % expression)
 		return null
@@ -209,30 +246,22 @@ func evaluate(expression: String) -> Variant:
 
 # ----------------------------------------------------------------- internals
 
+# A save from before Ink: its variables, and the conversation from its start.
+func _load_old_state(saved: Dictionary) -> void:
+	reset_variables()
+	var old: Dictionary = saved.get("variables", {})
+	for key: String in old:
+		if variables.has(key):
+			set_variable(key, old[key])
+	if int(saved.get("state", State.IDLE)) != State.IDLE:
+		start(str(saved.get("graph", "")))
+
+
 func _find_graph(key: String) -> Dictionary:
-	for g in _data.get("graphs", []):
-		var gd: Dictionary = g
-		if str(gd.get("id", "")) == key or str(gd.get("name", "")) == key:
-			return gd
+	for g: Dictionary in _story.get("graphs", []):
+		if str(g.get("id", "")) == key or str(g.get("name", "")) == key:
+			return g
 	return {}
-
-
-func _current() -> Dictionary:
-	var nodes: Dictionary = _graph.get("nodes", {})
-	return nodes.get(_node_id, {})
-
-
-func _coerce(variable_name: String, value: Variant) -> Variant:
-	match str(_var_types.get(variable_name, "")):
-		"int":
-			return int(value) if value != null else 0
-		"float":
-			return float(value) if value != null else 0.0
-		"bool":
-			return _truthy(value)
-		"string":
-			return str(value) if value != null else ""
-	return value
 
 
 # Not bool(value), which only takes numbers: a text or a list counts as true when there is something in it.
@@ -243,149 +272,117 @@ func _truthy(value: Variant) -> bool:
 func _finish() -> void:
 	state = State.IDLE
 	_wait_token += 1
-	_node_id = ""
+	_line = {}
 	if _open:
 		_open = false
 		dialogue_finished.emit()
 
 
 func _run() -> void:
-	for _step in 10000:
-		var nodes: Dictionary = _graph.get("nodes", {})
-		if _node_id == "" or not nodes.has(_node_id):
-			_finish()
-			return
-		var n: Dictionary = nodes[_node_id]
-		node_entered.emit(str(_graph.get("id", "")), _node_id)
-		match str(n.get("type", "")):
-			"start":
-				_node_id = str(n.get("next", ""))
-			"line":
-				_show_line(n)
-				return
-			"choice":
-				_show_choices(n)
-				return
-			"condition":
-				_node_id = str(n.get("t", "")) if _truthy(evaluate(str(n.get("expr", "")))) else str(n.get("f", ""))
-			"set":
-				_apply_set(n)
-				_node_id = str(n.get("next", ""))
-			"call":
-				_do_call(n)
-				_node_id = str(n.get("next", ""))
-			"jump":
-				var g := _find_graph(str(n.get("graph", "")))
-				if g.is_empty():
-					push_warning("KilnDialogue: jump target missing")
-					_finish()
-					return
-				_graph = g
-				var target := str(n.get("node", ""))
-				_node_id = target if target != "" else str(g.get("start", ""))
-			"random":
-				_node_id = _pick_random(n)
-			"wait":
-				_start_wait(n)
-				return
-			_:
-				_finish()
-				return
-	push_warning("KilnDialogue: stopped after too many steps (a loop without any line?)")
-	_finish()
-
-
-func _show_line(n: Dictionary) -> void:
-	var speaker := get_character(str(n.get("speaker", "")))
-	var expression := str(n.get("expression", "neutral"))
-	var parsed := _parse_tags(_interpolate(str(n.get("text", ""))), str(n.get("tags", "")))
-	var tags: Dictionary = parsed["tags"]
-	tags["side"] = str(n.get("side", "left"))
-	state = State.LINE
-	line_shown.emit(speaker, str(parsed["text"]), expression, _portrait(speaker, expression), tags)
-
-
-func _show_choices(n: Dictionary) -> void:
-	_visible_options.clear()
-	var shown: Array = []
-	var at := -1
-	for o in n.get("options", []):
-		at += 1
-		var od: Dictionary = o
-		od["_key"] = "%s#%d" % [str(n.get("id", "")), at]
-		if bool(od.get("once", false)) and _taken.has(od["_key"]):
-			continue
-		var cond := str(od.get("cond", ""))
-		if cond != "" and not _truthy(evaluate(cond)):
-			continue
-		_visible_options.append(od)
-		shown.append({"text": _interpolate(str(od.get("text", ""))), "index": shown.size()})
-	if shown.is_empty():
+	_line = _ink.next()
+	_tell_changes()
+	if not _line.is_empty():
+		_enter()
+		return
+	if _ink.can_continue():
+		push_error("KilnDialogue: the story stopped. " + _ink.get_error())
 		_finish()
 		return
+	var options: Array = _ink.get_choices()
+	if options.is_empty():
+		_finish()
+		return
+	_note(_tags_of(options[0]))
+	var shown: Array = []
+	for option: Dictionary in options:
+		shown.append({"text": str(option["text"]), "index": shown.size()})
 	state = State.CHOICE
 	choices_shown.emit(shown)
 
 
-func _apply_set(n: Dictionary) -> void:
-	var vname := str(n.get("variable", ""))
-	var value: Variant = evaluate(str(n.get("value", "")))
-	var current: Variant = variables.get(vname, 0)
-	var op := str(n.get("op", "="))
-	if op == "+=" or op == "-=":
-		var nums := (typeof(current) == TYPE_INT or typeof(current) == TYPE_FLOAT) and (typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT)
-		var texts := op == "+=" and typeof(current) == TYPE_STRING and typeof(value) == TYPE_STRING
-		if not nums and not texts:
-			push_warning("KilnDialogue: cannot do %s %s %s (%s and %s), skipped" % [vname, op, str(value), type_string(typeof(current)), type_string(typeof(value))])
-			return
-		value = current + value if op == "+=" else current - value
-	set_variable(vname, value)
-
-
-func _do_call(n: Dictionary) -> void:
-	var args: Array = []
-	for a in n.get("args", []):
-		args.append(evaluate(str(a)))
-	var fname := str(n.get("fn", ""))
-	function_called.emit(fname, args)
-	if _functions.has(fname):
-		(_functions[fname] as Callable).callv(args)
-
-
-func _pick_random(n: Dictionary) -> String:
-	var outs: Array = n.get("outs", [])
-	if outs.is_empty():
-		return ""
-	var total := 0.0
-	for o in outs:
-		total += maxf(0.0, float((o as Dictionary).get("weight", 1)))
-	var r := rng.randf() * total
-	for o in outs:
-		r -= maxf(0.0, float((o as Dictionary).get("weight", 1)))
-		if r <= 0.0:
-			return str((o as Dictionary).get("next", ""))
-	return str((outs[0] as Dictionary).get("next", ""))
-
-
-func _start_wait(n: Dictionary) -> void:
-	var seconds := float(n.get("seconds", 0))
+# A new line: its wait comes first.
+func _enter() -> void:
+	var tags := _tags_of(_line)
+	_note(tags)
+	var seconds := float(tags.get("wait", 0))
+	if seconds <= 0.0:
+		_present()
+		return
 	state = State.WAIT
+	_wait_token += 1
+	var token := _wait_token
 	wait_started.emit(seconds)
-	if auto_advance_waits and is_inside_tree():
-		_wait_token += 1
-		var token := _wait_token
+	if auto_advance_waits and is_inside_tree() and token == _wait_token:
 		get_tree().create_timer(seconds).timeout.connect(func() -> void:
 			if token == _wait_token and state == State.WAIT:
 				advance())
 
 
+func _present() -> void:
+	var tags := _tags_of(_line)
+	var text := str(_line.get("text", "")).replace("[br]", "\n")
+	if text == BLANK and tags.has("wait"):
+		_run()
+		return
+	var speaker := {}
+	if tags.has("speaker"):
+		speaker = get_character(str(tags["speaker"]))
+	elif not tags.has("node"):
+		# Ink from another program says who speaks as "Name: text".
+		var who := _name_pattern().search(text)
+		if who != null:
+			speaker = get_character(who.get_string(1))
+			if speaker.is_empty():
+				speaker = {"id": who.get_string(1), "name": who.get_string(1)}
+			text = text.substr(who.get_end())
+	var expression := str(tags.get("expression", "neutral"))
+	tags["side"] = str(tags.get("side", "left"))
+	for own: String in ["node", "speaker", "expression", "wait"]:
+		tags.erase(own)
+	state = State.LINE
+	line_shown.emit(speaker, _take_tags(text, tags), expression, _portrait(speaker, expression), tags)
+
+
+# The tags of a line or an option: "mood: odd" is mood = "odd", "loud" is loud = true.
+func _tags_of(line: Dictionary) -> Dictionary:
+	var out := {}
+	for tag: String in line.get("tags", []):
+		var parts := tag.split(":", true, 1)
+		out[parts[0].strip_edges()] = parts[1].strip_edges() if parts.size() > 1 else true
+	return out
+
+
+func _note(tags: Dictionary) -> void:
+	var node := str(tags.get("node", ""))
+	if _graph_of.has(node):
+		node_entered.emit(_graph_of[node], node)
+
+
+func _tell_changes() -> void:
+	var before := _known_values
+	_known_values = variables
+	for key: String in _known_values:
+		if not before.has(key) or before[key] != _known_values[key]:
+			variable_changed.emit(key, _known_values[key])
+
+
+# KilnInk calls it with what the story gives, then the function's name in Kiln.
+func _call_function(...args: Array) -> Variant:
+	var function_name: String = args.pop_back()
+	function_called.emit(function_name, args)
+	if not _functions.has(function_name):
+		return null
+	return (_functions[function_name] as Callable).callv(args)
+
+
+func _name_pattern() -> RegEx:
+	return RegEx.create_from_string("^([\\p{L}\\p{N}_.'-]+(?: [\\p{L}\\p{N}_.'-]+){0,2}): ")
+
+
 func get_character(id: String) -> Dictionary:
-	if id == "":
-		return {}
-	for c in _data.get("characters", []):
-		var cd: Dictionary = c
-		if str(cd.get("id", "")) == id or str(cd.get("name", "")) == id:
-			return cd
+	for c: Dictionary in _story.get("characters", []):
+		if id != "" and (str(c.get("id", "")) == id or str(c.get("name", "")) == id):
+			return c
 	return {}
 
 
@@ -408,33 +405,18 @@ func _portrait(speaker: Dictionary, expression: String) -> Texture2D:
 	return tex
 
 
-func _interpolate(text: String) -> String:
-	var re := RegEx.new()
-	re.compile("\\{([A-Za-z_][A-Za-z0-9_]*)\\}")
+# Takes the [tags] that are not BBCode out of the text and into `tags`.
+func _take_tags(text: String, tags: Dictionary) -> String:
 	var out := text
-	var matches := re.search_all(text)
-	for i in range(matches.size() - 1, -1, -1):
-		var m: RegExMatch = matches[i]
-		out = out.substr(0, m.get_start()) + str(variables.get(m.get_string(1), "")) + out.substr(m.get_end())
-	return out
-
-
-## Unknown [tags] are removed from the text and returned in "tags"; BBCode tags stay for RichTextLabel.
-func _parse_tags(text: String, extra: String) -> Dictionary:
-	var tags := {}
-	for part in extra.split(",", false):
-		var kv := part.split("=", false, 1)
-		if kv.size() > 0 and kv[0].strip_edges() != "":
-			tags[kv[0].strip_edges()] = kv[1].strip_edges() if kv.size() > 1 else true
-	var re := RegEx.new()
-	re.compile("\\[(/?)([A-Za-z_][A-Za-z0-9_]*)(?:=([^\\]]*))?\\]")
-	var out := text
-	var matches := re.search_all(text)
+	var matches := RegEx.create_from_string("\\[(/?)([A-Za-z_][A-Za-z0-9_]*)(?:=([^\\]]*))?\\]").search_all(text)
 	for i in range(matches.size() - 1, -1, -1):
 		var m: RegExMatch = matches[i]
 		var tag_name := m.get_string(2)
-		if m.get_string(1) == "":
+		if KNOWN_BBCODE.has(tag_name):
+			if m.get_string(1) == "":
+				tags[tag_name] = m.get_string(3) if m.get_string(3) != "" else true
+			continue
+		if m.get_string(1) == "" and m.get_string() != BLANK:
 			tags[tag_name] = m.get_string(3) if m.get_string(3) != "" else true
-		if not KNOWN_BBCODE.has(tag_name):
-			out = out.substr(0, m.get_start()) + out.substr(m.get_end())
-	return {"text": out, "tags": tags}
+		out = out.substr(0, m.get_start()) + out.substr(m.get_end())
+	return out

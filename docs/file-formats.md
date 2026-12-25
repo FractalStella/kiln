@@ -15,7 +15,7 @@ Sizes are estimates from the code (no real projects in the repository), for a mi
 | .kbrush | gfx/brush/model.rs `to_zip`, library.rs | Deflated zip: `brush.json`, `pic0..2.png` | 5-200 KB | Own zip writer, no manifest, deflated (no git delta), not `save_with` |
 | .kbrushes | Brushes `save_entries` | Module zip holding `brush_NNN.kbrush`, each a deflated zip | 0.1-5 MB | Zip inside zip: merge and diff see one opaque blob per brush |
 | .kchar | modules/model/tabs/pose/look/library.rs `keep` | Pretty JSON `{"kiln_character":1,...}` + a sibling .png | 2-10 KB | Plain `std::fs::write` (not crash-safe), own version key |
-| .kdlg | Story export (dialogue/addon.rs), read by Godot's kiln_dialogue importer | JSON `{"format":"kiln_dialogue",...}` | 5-200 KB | Own marker; `formats::dialogue::script_lines` reads every non-.ink file as a zip, so a .kdlg there fails |
+| .inkjson | Story export (dialogue/addon.rs), played by `KilnInk` in Kiln's engine | Ink's compiled JSON with Kiln's `"story"` beside it | 5-200 KB | `"kiln": "story/ink"`; replaced .kdlg (2026-12-25), which Story still imports |
 | Dialogue add-on zip | dialogue/addon.rs `write_zip` | Deflated zip of the add-on | small | Second zip writer, `File::create` (not crash-safe) |
 | project.kproject | project/workspace.rs | Pretty JSON `About` (name, jam, folders, kinds, kiln_version) | < 2 KB | No Kiln/format marker; only the file name says what it is |
 | workspace.json (Kiln data dir) | workspace.rs | Pretty JSON | < 50 KB | Not in git; fine, only needs the marker for consistency |
@@ -230,7 +230,7 @@ kiln-store/**  binary
 
 - **.kbrush**: single-file pack (`brushes/brush`), it travels alone. **.kbrushes**: brushes as entries, not zips in a zip.
 - **.kasset**: single-file pack (`forge/asset`).
-- **.kchar, .kdlg, project.kproject**: canonical JSON, `"kiln"` first (`pose/character`, `story/dialogue`, `kiln/project`). The Godot dialogue importer checks `kiln == "story/dialogue"`; `script_lines` reads .kdlg as JSON. Written through `save_with`.
+- **.kchar, .inkjson, project.kproject**: canonical JSON, `"kiln"` first (`pose/character`, `story/ink`, `kiln/project`). `formats::dialogue::story_in` is the one reader of .inkjson; an old .kdlg (`story/dialogue`) only comes in through Story's import. Written through `save_with`.
 - **game.kgame**: Godot text config. Engine patch: `_save_settings_text` writes `; Kiln game settings (game.kgame), format 1` as its header, so the marker survives engine saves (engine rebuild, task 6). `project::kgame` reads and writes it (sections, keys, Godot-text values, order); Godot drops other comments on its next save, so Kiln does not rely on them. Exported games use `project.binary`, where no header applies.
 
 ## 3. Options considered

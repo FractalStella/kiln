@@ -74,7 +74,7 @@ fn kit_data_and_stories_are_extracted() {
         super::super::time_data::to_tres(&serde_json::json!({"weekdays":["Mon"],"months":[{"name":"Spring","days":9}],"phases":[{"name":"Dawn","from":"05:00"}],"holidays":[{"name":"Fete"}]})),
     )
     .unwrap();
-    std::fs::write(d.join("dialogue/a.kdlg"), r#"{"characters":[{"name":"Ann"}],"graphs":[{"nodes":[{"type":"line","text":"Hi there"},{"type":"choice","options":[{"text":"Yes"}]},{"type":"set","text":"ignored"}]}]}"#).unwrap();
+    std::fs::write(d.join("dialogue/a.inkjson"), r#"{"kiln":"story/ink","story":{"characters":[{"name":"Ann"}],"graphs":[{"nodes":{"a":{"type":"line","text":"Hi there"},"b":{"type":"choice","options":[{"text":"Yes"}]},"c":{"type":"set","text":"ignored"}}}]}}"#).unwrap();
     let mut o = BTreeMap::new();
     extract_kit_texts(&d, &mut o);
     extract_story_texts(&d, &mut o);

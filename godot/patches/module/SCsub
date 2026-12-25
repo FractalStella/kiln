@@ -25,7 +25,7 @@ env_ink.Prepend(
     ]
 )
 # inkcpp reports errors by throwing, and Godot builds without exceptions. They never leave this folder: ink_player.cpp
-# and ink_compile.cpp catch them. In a web game an unwinder would make every page bigger, so inkcpp aborts there.
+# catches them. In a web game an unwinder would make every page bigger, so inkcpp aborts there.
 if env["platform"] == "web":
     env_ink.Append(CPPDEFINES=["INKCPP_NO_EXCEPTIONS"])
 elif env.msvc:
@@ -35,8 +35,11 @@ else:
 # Its story_ptr.h uses dynamic_cast.
 if not env.msvc:
     env_ink.Append(CXXFLAGS=["-frtti"])
-sources = [INKCPP + "inkcpp/*.cpp", INKCPP + "inkcpp/collections/*.cpp", "ink/ink_player.cpp"]
-if env.editor_build:
-    sources += [INKCPP + "inkcpp_compiler/*.cpp", "ink/ink_compile.cpp"]
+sources = [
+    INKCPP + "inkcpp/*.cpp",
+    INKCPP + "inkcpp/collections/*.cpp",
+    INKCPP + "inkcpp_compiler/*.cpp",
+    "ink/*.cpp",
+]
 for source in sources:
     env_ink.add_source_files(env.modules_sources, source)

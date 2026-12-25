@@ -296,14 +296,14 @@ pub(super) fn command_docs() -> Vec<crate::ember::docs::Entry> {
 
 pub(super) fn unused_kits(project: &Path) -> Vec<&'static str> {
     let installed: Vec<String> = installed_kits(project);
-    let files: Vec<PathBuf> = crate::util::files::source_files(project, &["gd", "kn", "cs", "json", "tscn", "kdlg"]);
+    let files: Vec<PathBuf> = crate::util::files::source_files(project, &["gd", "kn", "cs", "json", "tscn", "inkjson"]);
     let mut texts: Vec<(bool, String)> = vec![];
     for file in files.iter().filter(|f| {
         !f.starts_with(project.join("addons"))
             && !f.starts_with(project.join(super::kit_samples::FOLDER))
             && *f != &project.join("events/common/hello.json")
     }) {
-        let json: bool = file.extension().is_some_and(|x| x == "json" || x == "kdlg");
+        let json: bool = file.extension().is_some_and(|x| x == "json" || x == "inkjson");
         if let Ok(text) = std::fs::read_to_string(file) {
             texts.push((json, if json { text.chars().filter(|c| !c.is_whitespace()).collect() } else { text }));
         }
@@ -464,7 +464,7 @@ const CMDS: &[(&str, &str, &[Field])] = &[
         &[f("node", "Node path or group:name", K::Text), f("prop", "Property", K::Text), f("value", "Value (as in scene files)", K::Text)],
     ),
     ("call", "Call a method", &[f("node", "Node path or group:name", K::Text), f("method", "Method", K::Text)]),
-    ("dialogue", "Play a Story dialogue", &[f("file", "Story file (.kdlg)", K::Path), f("graph", "Graph", K::Text)]),
+    ("dialogue", "Play a Story dialogue", &[f("file", "Story file (.inkjson)", K::Path), f("graph", "Graph", K::Text)]),
     ("unlock", "Unlock a moment", &[f("moment", "Moment id", K::Text)]),
     ("moment", "Play a moment", &[f("id", "Moment id", K::Text)]),
     ("battle", "Start a battle", &[f("troop", "Troop", K::Text), f("can_lose", "Losing does not end the game", K::Bool)]),
@@ -1310,7 +1310,7 @@ impl Engine {
         let kd = p.join("kiln");
         let mut events = crate::util::files::source_files(&p.join("events"), &["json"]);
         events.sort();
-        let files = crate::util::files::source_files(&p, &["tscn", "json", "kdlg", "ogg", "wav", "mp3", "png", "webp"]);
+        let files = crate::util::files::source_files(&p, &["tscn", "json", "inkjson", "ogg", "wav", "mp3", "png", "webp"]);
         let mut files: Vec<String> = files
             .iter()
             .filter(|f| !f.starts_with(p.join("addons")) && !f.starts_with(p.join(".godot")))
@@ -1646,7 +1646,7 @@ impl Engine {
                                         });
                                 });
                                 for (k, l) in [
-                                    ("path", "Scene / event file / .kdlg"),
+                                    ("path", "Scene / event file / .inkjson"),
                                     ("thumb", "Thumbnail picture"),
                                     ("graph", "Dialogue graph (dialogue only)"),
                                 ] {

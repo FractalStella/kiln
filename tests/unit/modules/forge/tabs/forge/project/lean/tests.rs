@@ -80,6 +80,6 @@ fn exports_always_include_plain_data_files() {
         .unwrap();
     apply(&dir).unwrap();
     let text = std::fs::read_to_string(dir.join("export_presets.cfg")).unwrap();
-    assert!(text.contains("include_filter=\"levels/*.dat, *.json, *.txt, *.kdlg\""), "{text}");
+    assert!(text.contains("include_filter=\"levels/*.dat, *.json, *.txt, *.inkjson\""), "{text}");
     let _ = std::fs::remove_dir_all(&dir);
 }

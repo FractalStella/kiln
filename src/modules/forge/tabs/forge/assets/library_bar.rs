@@ -168,7 +168,7 @@ impl Engine {
             crate::ui::menu::check(ui, &mut self.xf.x.lib_tree, "Folders beside the files");
             let mut internal: bool = super::library::SHOW_INTERNAL.load(std::sync::atomic::Ordering::Relaxed);
             if crate::ui::menu::check(ui, &mut internal, "Show Kiln's own files")
-                .on_hover_text("The kiln folder and story sources (.kdlg) are Kiln's working files, hidden unless you want them")
+                .on_hover_text("The kiln folder and story sources (.inkjson) are Kiln's working files, hidden unless you want them")
                 .changed()
             {
                 super::library::SHOW_INTERNAL.store(internal, std::sync::atomic::Ordering::Relaxed);
@@ -452,7 +452,7 @@ mod tests;
 
 pub(super) fn module_badge(painter: &egui::Painter, at: egui::Pos2, size: f32, path: &Path) -> bool {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    let module = if ext == "kdlg" { crate::suite::module("story") } else { crate::suite::module_for(path) };
+    let module = if ext == "inkjson" { crate::suite::module("story") } else { crate::suite::module_for(path) };
     let Some(m) = module.filter(|m| m.id != "engine") else { return false };
     let glaze = crate::app::hearth::glaze(m.id);
     painter.circle_filled(at, size, theme::BACKGROUND);

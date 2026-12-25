@@ -25,7 +25,8 @@ public:
 		RESTORED_VARIABLES,
 	};
 
-	Error open(const PackedByteArray &p_story);
+	// The compiled JSON of any Ink compiler, such as an .inkjson file of Kiln's Story.
+	Error open(const String &p_json);
 	String get_error() const;
 	PackedStringArray get_knots() const;
 	void bind_function(const String &p_name, const Callable &p_callable);
@@ -43,11 +44,6 @@ public:
 
 	String save_state() const;
 	Restored restore_state(const String &p_state);
-
-#ifdef TOOLS_ENABLED
-	// Ink's compiled JSON to the bytes `open` takes; empty when it cannot, with the reason in the log.
-	static PackedByteArray compile(const String &p_json);
-#endif
 };
 
 VARIANT_ENUM_CAST(KilnInk::Restored);

@@ -64,7 +64,7 @@ Goals are a `KilnGoals` resource, `res://kiln/achievements.tres` (see `kiln_achi
 See `kiln_gallery/README.md`. Unlocks are kept for the player (`user://gallery.json`) or per save slot (Project Settings `kiln/gallery/scope`).
 - A `KilnGalleryView` lists the moments: locked cards show their `thumb` as a black silhouette (`silhouettes = false` for plain `???`), `show_unlock_all = true` adds an Unlock all switch.
 - A moment with `"options": [{"label": "Swimsuit", ...}]` asks which version to replay; `replay_starting(id, option)` tells the game which, so it can set its own state.
-- A moment of `"kind": "image"` opens a full-screen viewer (`"pages"` for a set), `"scene"` changes scene, `"dialogue"` plays a .kdlg through KilnDialogueBox.
+- A moment of `"kind": "image"` opens a full-screen viewer (`"pages"` for a set), `"scene"` changes scene, `"dialogue"` plays a story (.inkjson) through KilnDialogueBox.
 - `res://kiln/music.json`: `[{"id", "title", "artist", "path", "unlock": "always" | a moment id}]`. `KilnMusicRoom` lists open tracks, `???` for locked ones; `voices = true` lists the cast's voice clips instead.
 
 ## KilnMatchThree (match-three minigame)
@@ -74,7 +74,7 @@ Boards are a `KilnMatchThreeLevels` resource, `res://kiln/match_three.tres` (see
 Players drop `.zip` packs in a `mods` folder next to the game or in the user folder; see `kiln_mods/README.md`. Mod data (`<kind>.json` or `<kind>.tres`) is merged on top of the game's own, and the packages that read it (`KilnInventory`, `KilnBattle`, `KilnQuests`, `KilnRelations`, `KilnGallery`, `KilnMatchThree`, `KilnNarration.cast`) read again after every load. Project Settings `kiln/mods/require_signed` and `kiln/mods/check_scripts`. `open_manager()` shows a `KilnModsView`. Mods can run code: the script check is not a sandbox.
 
 ## Story variables are shared
-A Story (.kdlg) dialogue played by `KilnDialogueBox` (or the `dialogue` event command) keeps its variables to itself unless Share Variables is on (`"share_vars": true` in the command): then it reads the KilnSave variables with the same names at the start and writes every change back.
+A Story (.inkjson) dialogue played by `KilnDialogueBox` (or the `dialogue` event command) keeps its variables to itself unless Share Variables is on (`"share_vars": true` in the command): then it reads the KilnSave variables with the same names at the start and writes every change back.
 
 ## KilnJiggle (secondary motion)
 - Add a `KilnJiggle` node as a child of a Node2D or Node3D part (hair tuft, ear, tail, charm). When whatever it hangs from moves, the part lags, overshoots and settles. `preset` is `hair`, `tail`, `ear`, `chest`, `skirt`, `cloth` or `jelly`; `wobble`, `damping`, `strength`, `limit` and `squash` (2D stretch) override it. `impulse(direction, amount)` kicks it, `push(drive, delta)` drives it yourself, `is_settled()` says it has stopped.

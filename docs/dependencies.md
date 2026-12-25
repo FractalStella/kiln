@@ -62,7 +62,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 
 | Library | Version | Licence | What it is | What Kiln uses it for |
 |---|---|---|---|---|
-| inkcpp | 0.1.12 (the inkcpp-py source package from PyPI, SHA256 checked by tools/fetch_inkcpp.sh when the engine is built) | MIT | plays Ink stories | `KilnInk`, dialogue in games (approved 2026-12-25). Carries JSON for Modern C++ (MIT), used by the editor build only |
+| inkcpp | 0.1.12 (the inkcpp-py source package from PyPI, SHA256 checked by tools/fetch_inkcpp.sh when the engine is built) | MIT | plays Ink stories | `KilnInk`, dialogue in games (approved 2026-12-25). Carries JSON for Modern C++ (MIT) |
 
 ### Patched eframe (vendor/eframe)
 

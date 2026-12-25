@@ -25,7 +25,7 @@ fn temp(n: &str) -> PathBuf {
 #[test]
 fn saved_work_reaches_the_game_and_comes_back_after_a_clone() {
     let d = temp("flow");
-    let source = d.join("kiln/story/tale.kdlg");
+    let source = d.join("kiln/story/tale.inkjson");
     std::fs::write(&source, "v1").unwrap();
     let files = |t: &str| vec![ForgeFile::new("sprites", "a.png", t.as_bytes().to_vec())];
     let r = apply(&d, &d, &source, &files("one"), false).unwrap();
@@ -60,7 +60,7 @@ fn saved_work_reaches_the_game_and_comes_back_after_a_clone() {
 #[test]
 fn removing_a_source_gives_its_files_back_to_git() {
     let d = temp("gone");
-    let source = d.join("kiln/story/old.kdlg");
+    let source = d.join("kiln/story/old.inkjson");
     std::fs::write(&source, "s").unwrap();
     apply(&d, &d, &source, &[ForgeFile::new("sprites", "kept.png", b"x".to_vec())], false).unwrap();
     std::fs::remove_file(&source).unwrap();
@@ -76,7 +76,7 @@ fn removing_a_source_gives_its_files_back_to_git() {
 #[test]
 fn godot_ids_and_import_settings_come_back_after_they_are_lost() {
     let d = temp("ids");
-    let source = d.join("kiln/story/s.kdlg");
+    let source = d.join("kiln/story/s.inkjson");
     std::fs::write(&source, "s").unwrap();
     let files = || {
         vec![
@@ -115,11 +115,11 @@ fn godot_ids_and_import_settings_come_back_after_they_are_lost() {
 #[test]
 fn renaming_a_source_takes_its_game_files_along() {
     let d = temp("ren");
-    let old = d.join("kiln/story/old name.kdlg");
+    let old = d.join("kiln/story/old name.inkjson");
     std::fs::write(&old, "s").unwrap();
     apply(&d, &d, &old, &[ForgeFile::new("sprites", "old name.png", b"x".to_vec())], false).unwrap();
     std::fs::write(d.join("assets/sprites/old name.png.import"), "uid=\"uid://keep\"").unwrap();
-    let new = d.join("kiln/story/new.kdlg");
+    let new = d.join("kiln/story/new.inkjson");
     std::fs::rename(&old, &new).unwrap();
     assert_eq!(rename_source(&d, &old, &new).unwrap(), ["assets/sprites/new.png"]);
     assert!(
@@ -134,7 +134,7 @@ fn renaming_a_source_takes_its_game_files_along() {
 #[test]
 fn a_file_kiln_did_not_make_is_left_alone() {
     let d = temp("own");
-    let source = d.join("kiln/story/x.kdlg");
+    let source = d.join("kiln/story/x.inkjson");
     std::fs::write(&source, "s").unwrap();
     std::fs::create_dir_all(d.join("assets/sprites")).unwrap();
     std::fs::write(d.join("assets/sprites/hero.png"), "mine").unwrap();
