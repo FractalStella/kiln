@@ -20,13 +20,10 @@ impl Paint {
     fn assist_on(&self, doc: &Doc) -> bool {
         self.opts.assist && self.pick.xform.is_none() && !doc.stack.rulers_shown().is_empty()
     }
-    /// The ruler layer whose handles show and take drags: the current layer, when it is a ruler layer that shows
-    /// (QA-0258: rulers cannot be moved unless their layer is selected).
+    /// The rulers whose handles show and take drags, with their layer (`Stack::held_rulers`).
     fn ruler_handles(doc: &Doc) -> Option<(usize, &[Ruler])> {
-        let k = doc.stack.ruler_target().filter(|k| *k == doc.stack.active)?;
-        let l = &doc.stack.list[k];
-        let shows = l.shown && !doc.stack.hidden_by_folder(k);
-        l.rulers.as_ref().filter(|_| shows).map(|r| (k, r.rulers.as_slice()))
+        let k = doc.stack.held_rulers()?;
+        doc.stack.list[k].rulers.as_ref().map(|r| (k, r.rulers.as_slice()))
     }
     /// Where a stroke starts: on the nearest ruler when it starts near one. Sets what the stroke follows.
     pub(super) fn assist_begin(&mut self, doc: &Doc, x: i32, y: i32) -> (i32, i32) {
@@ -200,7 +197,7 @@ impl Paint {
             // Clearing takes the target layer's rulers only, so the entry names it.
             let target = Self::ruler_handles(d).map(|(k, rs)| (k, rs.is_empty()));
             let (on, why) = match target {
-                None => (false, "No ruler layer shows"),
+                None => (false, "Select a ruler layer that shows first"),
                 Some((_, true)) => (false, "No drawing rulers yet"),
                 Some((_, false)) => (true, ""),
             };

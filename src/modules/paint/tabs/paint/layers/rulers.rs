@@ -46,6 +46,11 @@ impl Stack {
         }
         self.ruler_layers().last().map(|(k, _)| k)
     }
+    /// The ruler layer whose rulers and mirror line can be moved by hand: the current layer, when it is a ruler layer
+    /// that shows. From any other layer they guide and mirror strokes but stay where they are.
+    pub fn held_rulers(&self) -> Option<usize> {
+        self.ruler_target().filter(|k| *k == self.active)
+    }
     /// Runs `f` on the target ruler layer. With none showing, the topmost hidden one (outside hidden folders) is shown
     /// again for it, and with none at all one is added at the top, so an edit always lands where it can be seen. The
     /// current layer stays current, so turning on a mirror or adding a ruler never takes the brush off the layer

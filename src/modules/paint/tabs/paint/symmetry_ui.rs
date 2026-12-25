@@ -1,5 +1,5 @@
 //! The symmetry guide on the canvas and its two handles (QA-0187): drag the centre dot to move the axis, drag the
-//! ring on the first ray to turn it. The bar's Mirror button arms one drag that draws the axis anywhere. The maths is in `symmetry.rs`.
+//! ring on the first ray to turn it, only while its ruler layer is the current one. The bar's Mirror button arms one drag that draws the axis anywhere. The maths is in `symmetry.rs`.
 //! The setup lives in a ruler layer (card 229); this frame's copy is `Paint::sym`.
 
 use super::symmetry::{Kind, Sym, Symmetry};
@@ -24,6 +24,7 @@ impl Paint {
         };
         let now = d.stack.ruler_target().and_then(|k| d.stack.list[k].rulers.as_ref()).map_or_else(Symmetry::default, |r| r.sym);
         self.rules.sym = now;
+        self.rules.sym_held = d.stack.held_rulers().is_some();
         self.rules.sym_was = Some((d.id, now));
     }
     /// Writes `sym` back to its ruler layer when this frame changed it (adding the layer when there is none). The
@@ -43,9 +44,9 @@ impl Paint {
         let r = HANDLE / self.view.zoom.max(0.01);
         (s.c.0 + a.cos() * r, s.c.1 + a.sin() * r)
     }
-    /// Where a press grabs a handle, when the symmetry is showing and the tool draws.
+    /// Where a press grabs a handle: the symmetry is showing, the tool draws and its ruler layer is current.
     fn sym_grab(&self, doc: &Doc, pos: Pos2) -> Option<Grab> {
-        if !self.sym_shown(doc) {
+        if !self.sym_shown(doc) || doc.stack.held_rulers().is_none() {
             return None;
         }
         let s = self.sym_now(doc);
@@ -58,7 +59,7 @@ impl Paint {
             None
         }
     }
-    /// The handles show while the symmetry is on, its ruler layer shows and the tool takes it.
+    /// The axis shows while the symmetry is on, its ruler layer shows and the tool takes it.
     fn sym_shown(&self, doc: &Doc) -> bool {
         let layer_shows = doc.stack.ruler_target().is_none_or(|k| doc.stack.list[k].shown && !doc.stack.hidden_by_folder(k));
         self.rules.sym.active() && layer_shows && self.pick.xform.is_none() && self.takes_symmetry()
@@ -112,7 +113,8 @@ impl Paint {
             _ => false,
         }
     }
-    /// The dashed rays, the centre dot and the turn ring over the canvas; `tp` maps a canvas point to the screen.
+    /// The dashed rays over the canvas, with the centre dot and the turn ring while they can be dragged; `tp` maps a
+    /// canvas point to the screen.
     pub(super) fn sym_draw(&self, painter: &egui::Painter, doc: &Doc, tp: &dyn Fn(f32, f32) -> Pos2) {
         if !self.sym_shown(doc) {
             return;
@@ -125,6 +127,9 @@ impl Paint {
         for a in s.rays() {
             let end = tp(s.c.0 + a.cos() * reach, s.c.1 + a.sin() * reach);
             painter.extend(egui::Shape::dashed_line(&[c, end], st, 4.0, 4.0));
+        }
+        if doc.stack.held_rulers().is_none() {
+            return;
         }
         painter.circle_filled(c, 4.5, crate::theme::INFO);
         painter.circle_stroke(c, 4.5, EStroke::new(1.5, crate::theme::BACKGROUND));
@@ -194,23 +199,26 @@ impl Paint {
             );
             o.n = n.round() as u32;
         }
-        if on && o.kind != Kind::Radial {
-            ui.add(
-                crate::theme::BarSlider::new(&mut o.angle, -180.0..=180.0, "Axis angle")
-                    .icon("rotate", crate::theme::GROUP_5)
-                    .suffix(" deg"),
-            );
-        }
         if on {
-            let mut at = (o.at.0 * 100.0, o.at.1 * 100.0);
-            ui.add(crate::theme::BarSlider::new(&mut at.0, 0.0..=100.0, "Centre X").icon("move", crate::theme::GROUP_5).suffix(" %"));
-            ui.add(crate::theme::BarSlider::new(&mut at.1, 0.0..=100.0, "Centre Y").icon("move", crate::theme::GROUP_5).suffix(" %"));
-            o.at = (at.0 / 100.0, at.1 / 100.0);
-            if crate::theme::icon_text_button(ui, "center", "Centre", false, "Centre the axis on the canvas and stand it upright").clicked()
-            {
-                o.at = (0.5, 0.5);
-                o.angle = 0.0;
-            }
+            // These move the line, so like its handles they need the ruler layer current.
+            crate::theme::enabled_group(ui, self.rules.sym_held, "Select the ruler layer to move the line", |ui| {
+                if o.kind != Kind::Radial {
+                    ui.add(
+                        crate::theme::BarSlider::new(&mut o.angle, -180.0..=180.0, "Axis angle")
+                            .icon("rotate", crate::theme::GROUP_5)
+                            .suffix(" deg"),
+                    );
+                }
+                let mut at = (o.at.0 * 100.0, o.at.1 * 100.0);
+                ui.add(crate::theme::BarSlider::new(&mut at.0, 0.0..=100.0, "Centre X").icon("move", crate::theme::GROUP_5).suffix(" %"));
+                ui.add(crate::theme::BarSlider::new(&mut at.1, 0.0..=100.0, "Centre Y").icon("move", crate::theme::GROUP_5).suffix(" %"));
+                o.at = (at.0 / 100.0, at.1 / 100.0);
+                let tip = "Centre the axis on the canvas and stand it upright";
+                if crate::theme::icon_text_button(ui, "center", "Centre", false, tip).clicked() {
+                    o.at = (0.5, 0.5);
+                    o.angle = 0.0;
+                }
+            });
         }
     }
     /// The tool bar's symmetry: one Mirror button. Off to on arms a drag that draws the mirror line anywhere on the
@@ -220,8 +228,10 @@ impl Paint {
         let on = o.active();
         let tip = if self.rules.sym_arm {
             "Mirror: drag across the canvas to draw the mirror line"
-        } else if on {
+        } else if on && self.rules.sym_held {
             "Mirror is on: drag its dot or ring to move or turn the line. Click to turn it off"
+        } else if on {
+            "Mirror is on: select its ruler layer to move or turn the line. Click to turn it off"
         } else {
             "Mirror: click, then drag across the canvas to draw a line the stroke is mirrored over"
         };
