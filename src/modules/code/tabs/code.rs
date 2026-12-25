@@ -21,7 +21,7 @@ pub mod tree;
 
 use crate::modules::{Tab, TabCtx};
 use crate::ui::code::widget::{self, CodeDoc, ViewPrefs};
-use crate::ui::dialog::{Answer, Dialog};
+use crate::ui::dialog::Answer;
 use crate::ui::theme;
 use crate::ui::{menu, tabs};
 use eframe::egui::{self, Key, Modifiers, RichText, vec2};

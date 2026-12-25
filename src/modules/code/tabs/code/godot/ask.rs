@@ -257,7 +257,7 @@ impl Code {
 
     fn show_offered(&mut self, spot: &Spot, start: usize, manual: bool, reply: &Value) {
         let Some(d) = self.current().filter(|d| spot.same_text(d) && d.cursor == spot.at) else { return };
-        let own = self.root.as_deref().map(super::super::tools::read_snippets).unwrap_or_default();
+        let own = self.root.as_deref().and_then(|r| super::super::tools::read_snippets(r).ok()).unwrap_or_default();
         let items = &reply["result"]["items"];
         let list = if items.is_array() { answers::offered(items, &d.path, &d.text, (start, spot.at), &own) } else { vec![] };
         if list.is_empty() {
