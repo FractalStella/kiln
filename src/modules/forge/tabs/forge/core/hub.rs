@@ -950,7 +950,7 @@ pub(super) fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String
         };
         egui::Frame::NONE.fill(theme::BAR).corner_radius(4.0).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
             theme::row(ui, |ui| {
-                ui.label(RichText::new(label).color(theme::ACCENT).strong());
+                ui.label(RichText::new(label).color(theme::TEXT).strong());
                 ui.label(RichText::new(summary).color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if crate::theme::icon_btn(ui, "delete", "Delete").clicked() {

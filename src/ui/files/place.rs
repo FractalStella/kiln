@@ -285,10 +285,8 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
         if let Some(path) = &full {
             let shown = relative(&ask.project, path).unwrap_or_default();
             ui.add(
-                egui::Label::new(
-                    RichText::new(format!("{project}/{shown}")).monospace().size(crate::theme::text::BODY).color(theme::ACCENT),
-                )
-                .wrap(),
+                egui::Label::new(RichText::new(format!("{project}/{shown}")).monospace().size(crate::theme::text::BODY).color(theme::TEXT))
+                    .wrap(),
             );
             if exists {
                 ui.add(egui::Label::new(RichText::new("A file with this name is already there.").color(theme::WARNING)).wrap());

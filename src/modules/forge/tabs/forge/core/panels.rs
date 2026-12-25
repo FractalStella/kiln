@@ -864,7 +864,7 @@ impl Engine {
                             if p.thread > 1 { format!(" in thread {}", p.thread) } else { String::new() },
                             if p.error.is_empty() { String::new() } else { format!(": {}", p.error) }
                         ))
-                        .color(theme::ACCENT),
+                        .color(theme::WARNING),
                     );
                     for (glyph, label, keys, what) in super::menubar::DEBUG_STEPS {
                         if super::menubar::transport_button(ui, glyph, label, &format!("{label} ({keys})"), what == "continue").clicked() {
@@ -889,7 +889,7 @@ impl Engine {
                             );
                         }
                     }
-                    ui.label(egui::RichText::new(this.xf.x.eval_out.clone()).monospace().color(theme::ACCENT));
+                    ui.label(egui::RichText::new(this.xf.x.eval_out.clone()).monospace().color(theme::TEXT));
                 });
                 ui.columns(2, |cols| {
                     cols[0].label(egui::RichText::new("Call stack").color(theme::TEXT_SECONDARY));
@@ -915,7 +915,7 @@ impl Engine {
                             if items.is_empty() {
                                 continue;
                             }
-                            ui.label(egui::RichText::new(title).color(theme::ACCENT).size(crate::theme::text::BODY));
+                            ui.label(egui::RichText::new(title).color(theme::TEXT).size(crate::theme::text::BODY));
                             for i in items {
                                 let (n, _, v) = &p.vars[i];
                                 let raw = p.raw.get(i).cloned().unwrap_or(super::dbg::Var::Nil);

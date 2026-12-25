@@ -383,7 +383,7 @@ impl BuildTab {
             ui.label(
                 egui::RichText::new("Tip: give it a collider (Collider tool) so the player can stand on it or be blocked")
                     .small()
-                    .color(crate::theme::ACCENT),
+                    .color(crate::theme::TEXT_SECONDARY),
             );
         }
         (changed, done)

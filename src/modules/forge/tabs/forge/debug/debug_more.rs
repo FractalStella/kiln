@@ -214,7 +214,7 @@ impl Engine {
         egui::ScrollArea::vertical().id_salt("eng_clicks").auto_shrink([false, false]).show(ui, |ui| {
             for (path, class) in &self.xf.x.netdbg.clicked {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(class).color(theme::ACCENT));
+                    ui.label(RichText::new(class).color(theme::TEXT));
                     ui.label(path);
                 });
             }

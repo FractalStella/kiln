@@ -136,7 +136,7 @@ impl Engine {
         }
         if self.xf.multi.len() > 1 {
             let count = crate::util::text::pl(format!("{} node(s) selected: edits apply to all", self.xf.multi.len()));
-            ui.label(RichText::new(count).color(theme::ACCENT));
+            ui.label(RichText::new(count).color(theme::TEXT));
         }
         ui.horizontal(|ui| {
             let field = (ui.available_width() - size::ICON_BUTTON - ui.spacing().item_spacing.x).max(0.0);

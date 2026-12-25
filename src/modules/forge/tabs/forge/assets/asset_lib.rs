@@ -268,7 +268,7 @@ impl Engine {
                     }
                 });
                 if !self.xf.x.assets.message.is_empty() {
-                    ui.label(RichText::new(&self.xf.x.assets.message).color(theme::ACCENT));
+                    ui.label(RichText::new(&self.xf.x.assets.message).color(theme::TEXT));
                 }
                 ui.separator();
                 if let Some(plan) = self.xf.x.assets.plan.as_mut() {

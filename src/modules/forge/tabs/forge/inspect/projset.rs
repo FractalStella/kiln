@@ -672,10 +672,10 @@ fn notices(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         }
     });
     if !st.g.msg.is_empty() {
-        ui.label(RichText::new(&st.g.msg).size(crate::theme::text::BODY).color(theme::ACCENT));
+        ui.label(RichText::new(&st.g.msg).size(crate::theme::text::BODY).color(theme::TEXT));
     }
     if !st.msg.is_empty() && st.msg != SAVED {
-        ui.label(RichText::new(&st.msg).size(crate::theme::text::BODY).color(theme::ACCENT));
+        ui.label(RichText::new(&st.msg).size(crate::theme::text::BODY).color(theme::TEXT));
     }
 }
 
@@ -1400,7 +1400,7 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                             report.missing.join(", ")
                         ))
                         .size(crate::theme::text::BODY)
-                        .color(theme::ACCENT),
+                        .color(theme::WARNING),
                     )
                     .wrap(),
                 );

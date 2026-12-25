@@ -55,7 +55,7 @@ impl Engine {
             self.xf.x.cs.looked = None;
             self.cs_refresh();
             if self.xf.x.cs.is_cs && !self.xf.x.cs.ready {
-                notify(Level::Error, "This game uses C#, which is not installed. Add it in Settings, under Storage");
+                notify(Level::Error, "This game uses C#, which is not installed. Add it in Settings, under Extra tools");
                 return;
             }
             self.xf.x.cs.build_wanted = false;
