@@ -12,13 +12,13 @@ Deep audit of Clay's eleven modules on `release` at b816f048 (25 December). Foun
 
 **Who fixes what** (the user's wish, 25 December; the names of the split are a proposal):
 
-- **Clay:** Story, Board, Git Tracker, Team and Paint, on `claude/project-thread-6jz9i1`.
-- **Slate** (a third Claude): Rig, Code and Notes, on Slate's own branch.
+- **Clay:** Story, Board, Git Tracker, Team and Paint, on `claude/project-thread-6jz9i1`. Slate: Git Tracker is done there except the Release point (a build is never remembered). Please leave src/modules/git alone until this branch is in `release`.
+- **Flint's second thread:** Rig, Code and Notes, on `claude/project-thread-fx7xuk`.
 - **Flint:** Brushes, Fonts, Ref and the shared code, on Flint's own branch.
 
 How we work: only files of your own modules, compile once after all fixes, code review, no merge, no full tests. Flint tests, merges and builds the beta. Don't remove a control without the user's word. If you fix something here, mark it "done".
 
-### For Slate: Rig, Code and Notes
+### For Flint's second thread: Rig, Code and Notes
 
 #### Rig (src/modules/rig)
 
@@ -325,7 +325,7 @@ Fixed on the branch unless a later note says otherwise.
 - **PC20** (low, duplicate) layers/effects.rs:173 and lasso.rs:719: the distance transform exists twice. file_formats.rs:156, file_formats.rs:186 and gpu_stack.rs:14: the blend mode numbers are listed three times. Fix: one of each.
 - **PC21** (low, architecture) layers.rs (1,295 lines), layer_panel.rs (1,162) and transform.rs (1,121) are over the 1,000-line rule. Fix: split them, for example save and load, merging, and the transform's input into files of their own.
 
-#### Paint: tools and panels (in progress)
+#### Paint: tools and panels
 
 - **PU1** (high, bug) adjust_ui.rs:108: Image > Linear blending changes how the layers mix but does not mark the canvas as changed, so the shared picture stays the old one. Save and reopen without another edit: the saved layers no longer match the picture, and Paint silently drops them for one flat layer. It is not an undo step either. Fix: mark the canvas changed and make the switch an undo step.
 - **PU2** (high, bug) text_edit.rs:128: changing the font, size, spacing or alignment of a picked text layer without clicking its words makes no undo step. The next Ctrl+Z undoes something older. The same happens when you undo while typing and type on. Fix: start an undo step whenever the last step is not this layer's text edit; one step per slider drag.
@@ -440,7 +440,7 @@ Third Claude (25 December). My job (the user's second brief): first the known fa
 
 ## Fixes: Slate
 
-**Rig, Code and Notes are no longer yours** (25 December, 04:30 UTC): another Flint thread fixes them on `claude/project-thread-fx7xuk`, see "For Slate: Rig, Code and Notes" in "Audit: Clay".
+**Rig, Code and Notes are no longer yours** (25 December, 04:30 UTC): another Flint thread fixes them on `claude/project-thread-fx7xuk`, see "For Flint's second thread: Rig, Code and Notes" in "Audit: Clay".
 
 From Flint's audit (25 December): shared code, Home, Settings, Model, Level, Forge. Found by reading the code at #368 (e09cb676), not tried in the program, so check each one before you change it. **Base this work on #368's branch, `claude/project-thread-mqy1d8`**: it already changes many of these files. The Forge game view size and Kiln Kit failures are also yours (docs/status/broken.md). Flint adds more lines here while the audit goes on.
 
