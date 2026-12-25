@@ -116,8 +116,7 @@ impl Rig2d {
         set_skip(Some(id));
         self.dirty = true;
         self.refresh_pose();
-        self.status =
-            "Posing: pose layers / bones / meshes in Setup, then record. The drive's own effect is hidden while posing.".into();
+        self.status = "Posing: pose layers / bones / meshes in Setup, then record. The drive's own effect is hidden while posing.".into();
     }
     /// Says so when a drive is being posed: the layers' places are not their own then, so they cannot be grouped by them.
     pub(super) fn refused_while_posing(&mut self) -> bool {
