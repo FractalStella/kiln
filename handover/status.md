@@ -216,10 +216,10 @@ Taken by Flint (25 December, 04:30 UTC), on `claude/project-thread-mqy1d8` (#368
 
 ### Clay: Story, Board, Git Tracker, Team and Paint
 
-**Fixed on `claude/project-thread-6jz9i1`, PR #369, ready for Flint to merge.** Compiled, code reviewed three times and design reviewed; no test has run and nobody has seen it on screen (what to try by hand: top of `docs/status/untested.md`).
+**Fixed on `claude/project-thread-6jz9i1`, PR #369, ready for Flint to merge.** Compiled, code and design reviewed; no test has run and nobody has used it by hand (what to try by hand: top of `docs/status/untested.md`).
 
 - **Tests to watch:** all of `modules/story`, `board`, `git`, `team` and `paint` (many are new or changed; Git Tracker's run real git), and the piece counters.
-- **Conflicts with #368** (at 9c316f2e), all small: `untested.md` (keep both lines); Paint's `brush_panel.rs` and `pinned.rs` (use your `change_shelf`, and keep the `unpin` and the `note(..)` of this branch); `layer_panel.rs` (keep this branch's `Act` list; `pick_range` goes where you moved it).
+- **#368 is merged into it** (690c941a), and Flint's ten review points are fixed: the branch is at e4fa6cb8. Screenshots of the five modules at both sizes look right.
 - **Left open:** ST8, and the shared part of ST3, ST6, ST20 and ST23; BO19 (Board's tabs keep their own menu until the shared strip can hold it); BO9 (reading a live file still runs in the interface); GT19 (commit, discard and reset still run in the interface); GT22 (a project inside a larger repository shows as not tracked); TE1, TE8, TE10 (shared); PC14 (a layer that cannot be written is reported, but not kept from the last save); PC22 and PU23, PU24 (shared).
 - **For the user to decide:** what "Start tracking" does for a project inside a larger repository; whether a pull may stop when it would replace an ignored file.
 
