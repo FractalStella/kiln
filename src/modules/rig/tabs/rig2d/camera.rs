@@ -119,7 +119,7 @@ impl Rig2d {
             let col = if sel {
                 theme::ACCENT
             } else if is_active {
-                theme::WARNING
+                theme::TEXT
             } else {
                 theme::TEXT_MUTED
             };
@@ -159,14 +159,14 @@ impl Rig2d {
         let Some(cid) = doc.active_camera() else { return };
         let Some(cam) = doc.ext.scene.cameras.get(&cid) else { return };
         if cam.safe {
-            self.guides(painter, [fr.left_top(), fr.right_top(), fr.right_bottom(), fr.left_bottom()], theme::WARNING);
+            self.guides(painter, [fr.left_top(), fr.right_top(), fr.right_bottom(), fr.left_bottom()], theme::TEXT_MUTED);
         }
         painter.text(
             fr.left_top() + vec2(6.0, 6.0),
             egui::Align2::LEFT_TOP,
             format!("Camera view  {}  {} × {}   (Esc or the camera-view button leaves)", doc.nodes[cid].name, cam.w, cam.h),
             egui::FontId::proportional(crate::theme::text::BODY),
-            theme::ACCENT,
+            theme::TEXT,
         );
         let _ = ui;
     }

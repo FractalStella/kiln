@@ -138,11 +138,7 @@ impl Rig2d {
                             if ui
                                 .add(
                                     crate::theme::kit::Button::new(
-                                        egui::RichText::new(format!("{title}  ({})", members.len())).color(if all {
-                                            theme::ACCENT
-                                        } else {
-                                            theme::TEXT
-                                        }),
+                                        egui::RichText::new(format!("{title}  ({})", members.len())).color(theme::TEXT),
                                     )
                                     .selected(all)
                                     .frame(all),
@@ -179,7 +175,7 @@ impl Rig2d {
                                 if ui
                                     .add(
                                         crate::theme::kit::Button::new(egui::RichText::new(n).color(if sel {
-                                            theme::ACCENT
+                                            theme::TEXT
                                         } else {
                                             theme::TEXT_SECONDARY
                                         }))
@@ -267,7 +263,7 @@ impl Rig2d {
                             }
                             if *ph {
                                 let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover());
-                                theme::glyph(ui.painter(), "physics", rr.center(), theme::ACCENT);
+                                theme::glyph(ui.painter(), "physics", rr.center(), tint);
                                 h.on_hover_text("Physics on (jiggle / gravity / wind)");
                             }
                             if d > 6 {

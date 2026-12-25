@@ -197,7 +197,7 @@ pub fn toolbar(app: &mut Rig2d, ui: &mut egui::Ui) {
     }
     let sel = FSEL.with(|s| s.borrow().clone());
     if !sel.is_empty() {
-        ui.label(egui::RichText::new(crate::util::text::pl(format!("{} effect key(s)", sel.len()))).color(theme::ACCENT));
+        ui.label(egui::RichText::new(crate::util::text::pl(format!("{} effect key(s)", sel.len()))).color(theme::TEXT_SECONDARY));
         let first = app
             .cur_anim()
             .and_then(|a| a.params.get(&sel[0].0).and_then(|ks| ks.iter().find(|k| tq(k.t) == sel[0].1)).map(|k| k.e))

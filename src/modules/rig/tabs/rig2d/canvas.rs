@@ -191,43 +191,37 @@ impl Rig2d {
                 let m = hs + (ts - hs) * 0.18;
                 let sel = bsel.contains(&b.id);
                 let rel = related.contains(&b.id);
-                let c = images::bone_color(b.id);
+                // Light, so orange is left for the picked bone. The joint has the colour that marks the bone's layers in the list.
+                let ink = if sel { theme::ACCENT } else { theme::TEXT };
                 let quiet = !rig_tool && !sel && !rel && hb != Some(b.id);
-                let fill = if sel {
-                    c
-                } else if rel {
-                    c.gamma_multiply(0.95)
-                } else if hb == Some(b.id) {
-                    c.gamma_multiply(0.85)
-                } else if quiet {
-                    c.gamma_multiply(0.12)
+                let strength = if sel || rel || hb == Some(b.id) {
+                    1.0
                 } else if !related.is_empty() {
-                    c.gamma_multiply(0.28)
-                } else {
-                    c.gamma_multiply(0.72)
-                };
-                let stroke = if sel {
-                    Stroke::new(2.0, theme::TEXT)
-                } else if rel {
-                    Stroke::new(1.6, theme::TEXT.gamma_multiply(0.85))
+                    0.35
                 } else if quiet {
-                    Stroke::new(1.0, c.gamma_multiply(if related.is_empty() { 0.55 } else { 0.25 }))
+                    0.6
                 } else {
-                    Stroke::new(1.0, theme::BAR)
+                    0.85
                 };
-                painter.add(egui::Shape::convex_polygon(vec![hs, m + nrm * wd, ts, m - nrm * wd], fill, stroke));
+                let points = vec![hs, m + nrm * wd, ts, m - nrm * wd];
+                let width = if sel { 2.0 } else { 1.2 };
+                // A dark edge keeps the outline readable over light pictures.
+                let edge = Stroke::new(width + 2.0, theme::BACKGROUND.gamma_multiply(0.5 * strength));
+                painter.add(egui::Shape::closed_line(points.clone(), edge));
+                let fill = ink.gamma_multiply(if sel { 0.7 } else { 0.3 * strength });
+                painter.add(egui::Shape::convex_polygon(points, fill, Stroke::new(width, ink.gamma_multiply(strength))));
+                let ring = Stroke::new(1.5, ink.gamma_multiply(strength));
+                let joint = images::bone_color(b.id).gamma_multiply(strength);
                 if sel {
-                    painter.circle_filled(hs, 5.0, theme::TEXT);
-                    painter.circle_filled(ts, 5.0, theme::TEXT);
-                } else {
-                    painter.circle_filled(hs, 2.5, c);
+                    painter.circle(ts, 4.0, theme::BACKGROUND, ring);
                 }
+                painter.circle(hs, if sel { 5.0 } else { 3.5 }, joint, ring);
             }
         }
         let Some(doc) = &self.doc else { return };
         if let (Sel::Node(id), true) = (self.sel, self.sel_count() < 2) {
             if let Some((o, r, s)) = self.node_handles(origin, id) {
-                let col = if matches!(doc.nodes[id].kind, Kind::Group { .. }) { theme::GROUP_8 } else { accent() };
+                let col = accent();
                 painter.line_segment([o - vec2(10.0, 0.0), o + vec2(10.0, 0.0)], Stroke::new(1.5, col));
                 painter.line_segment([o - vec2(0.0, 10.0), o + vec2(0.0, 10.0)], Stroke::new(1.5, col));
                 if self.tool == Tool::Select {

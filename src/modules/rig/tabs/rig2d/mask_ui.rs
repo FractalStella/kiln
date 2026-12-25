@@ -1,5 +1,5 @@
 // The masks of a layer in the inspector, and the reveal wipe made of one.
-use super::masks::{self, Follow, MaskDef, MaskMode, Shape};
+use super::masks::{Follow, MaskDef, MaskMode, Shape};
 use super::tools::MaskKind;
 use super::*;
 

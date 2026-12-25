@@ -12,7 +12,7 @@ impl Rig2d {
             }
             ui.separator();
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("Hole").strong().color(accent()));
+                ui.label(egui::RichText::new("Hole").strong());
                 if crate::theme::btn_any(ui, "Make a hole (J)")
                     .on_hover_text("Pick the Hole tool, then drag where the opening is: this object bends into it")
                     .clicked()
@@ -33,7 +33,7 @@ impl Rig2d {
             let mut b = b0.clone();
             ui.separator();
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(&b.name).strong().color(accent()));
+                ui.label(egui::RichText::new(&b.name).strong());
                 crate::forge_ui::toggle(ui, &mut b.enabled, "on", "");
                 if crate::theme::small(ui, "delete").clicked() {
                     del = Some(b.id);
@@ -70,7 +70,7 @@ impl Rig2d {
                     ui.horizontal(|ui| {
                         ui.label(egui::RichText::new("Attached to").strong());
                         ui.label(egui::RichText::new(&cur).color(if an.is_some() || ab.is_some() {
-                            accent()
+                            crate::theme::TEXT
                         } else {
                             crate::theme::TEXT_MUTED
                         }));
@@ -232,7 +232,8 @@ impl Rig2d {
                     done |= r.drag_stopped() || r.lost_focus();
                 }};
             }
-            let keyed = |a: Option<&Anim>, w: &str| a.is_some_and(|a| a.params.get(&bend::key(b0.id, w)).is_some_and(|k| !k.is_empty()));
+            let keyed = |w: &str| self.param_key_here(&bend::key(b0.id, w));
+            let (depth_keyed, swell_keyed) = (keyed("insertion"), keyed("swell"));
             let cur = self.cur_anim().cloned();
             let mut key_ins = None;
             let mut key_swell = None;
@@ -254,9 +255,7 @@ impl Rig2d {
                 if r.drag_stopped() {
                     done = true;
                 }
-                if crate::theme::icon_text_button(ui, "key", "", keyed(cur.as_ref(), "insertion"), "Key the depth at the playhead")
-                    .clicked()
-                {
+                if crate::ui::timeline::key_button(ui, depth_keyed, "Key the depth at the playhead").clicked() {
                     key_ins = Some(v);
                     done = true;
                 }
@@ -349,9 +348,7 @@ impl Rig2d {
                     if r.drag_stopped() {
                         done = true;
                     }
-                    if crate::theme::icon_text_button(ui, "key", "", keyed(cur.as_ref(), "swell"), "Key the swell at the playhead")
-                        .clicked()
-                    {
+                    if crate::ui::timeline::key_button(ui, swell_keyed, "Key the swell at the playhead").clicked() {
                         key_swell = Some(v);
                         done = true;
                     }

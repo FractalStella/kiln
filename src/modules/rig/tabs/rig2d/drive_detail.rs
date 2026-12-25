@@ -232,7 +232,7 @@ impl Rig2d {
                     if nd.two_d { format!("({:.2}, {:.2})", v[0], v[1]) } else { format!("{:.2}", v[0]) }
                 ))
                 .small()
-                .color(theme::ACCENT),
+                .color(theme::TEXT),
             );
         }
         ui.separator();
@@ -276,7 +276,7 @@ impl Rig2d {
                             format!("at {:.2}", kxs.get(p.i).copied().unwrap_or(0.0))
                         };
                         ui.label(egui::RichText::new(pos).small().color(if p.i == ci && p.j == cj {
-                            theme::ACCENT
+                            theme::TEXT
                         } else {
                             theme::TEXT_SECONDARY
                         }));

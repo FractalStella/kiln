@@ -69,6 +69,14 @@ pub fn delete_xkeys(a: &mut Anim, sel: &[XSel]) -> usize {
     n
 }
 
+/// The small diamond in the corner of an eye whose layer shows and hides in the clip: as light as the keys on the timeline.
+pub(super) fn keyed_mark(ui: &egui::Ui, eye: Rect) {
+    const R: f32 = 3.0;
+    let c = eye.right_bottom() - vec2(R, R);
+    let points = vec![c - vec2(0.0, R), c + vec2(R, 0.0), c + vec2(0.0, R), c - vec2(R, 0.0)];
+    ui.painter().add(egui::Shape::convex_polygon(points, theme::TEXT, Stroke::NONE));
+}
+
 impl Rig2d {
     pub(super) fn own_visible(&self, id: Id) -> bool {
         let Some(d) = &self.doc else { return true };
@@ -135,8 +143,7 @@ impl Rig2d {
         let keyed = self.has_vis_keys(id) && self.mode == Mode::Animate;
         let r = theme::eye_toggle(ui, on, "Show / hide");
         if keyed {
-            let c = r.rect.right_bottom() - vec2(3.0, 3.0);
-            ui.painter().rect_filled(Rect::from_center_size(c, vec2(5.0, 5.0)), 0.0, theme::ACCENT);
+            keyed_mark(ui, r.rect);
         }
         if r.on_hover_text(if self.mode == Mode::Animate {
             "Show / hide (records a step key at the playhead)"

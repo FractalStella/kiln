@@ -16,6 +16,25 @@ fn delete_title(layers: usize, bones: usize) -> String {
 #[derive(Clone, Copy)]
 pub struct LayerDrag(pub Id);
 
+/// The icon of a group's or layer's kind.
+pub(super) fn node_glyph(doc: &Doc, id: Id) -> &'static str {
+    if doc.ext.scene.cameras.contains_key(&id) {
+        "camera"
+    } else if doc.is_switch(id) {
+        "switch"
+    } else if matches!(doc.nodes[id].kind, Kind::Group { .. }) {
+        "folder"
+    } else if doc.fx.is_effect(id) {
+        "fxlayer"
+    } else if doc.ext.liquids.contains_key(&id) {
+        "liquid"
+    } else if doc.ext.texts.contains_key(&id) {
+        "text"
+    } else {
+        "box"
+    }
+}
+
 /// A list filling the panel over the row of buttons at its foot.
 fn list_over_footer(ui: &mut egui::Ui, list: impl FnOnce(&mut egui::Ui, f32)) {
     let room = (ui.available_height() - theme::size::FOOTER).max(theme::size::ROW_TALL);
@@ -143,21 +162,7 @@ impl Rig2d {
                     let picture = if is_fx { None } else { self.layer_thumb(id) };
                     let drawn = picture.is_some();
                     let (rect, resp) = tree_list::picture(ui, picture);
-                    let kind = if is_cam {
-                        "camera"
-                    } else if is_sw {
-                        "switch"
-                    } else if is_group {
-                        "folder"
-                    } else if is_fx {
-                        "fxlayer"
-                    } else if is_liq {
-                        "liquid"
-                    } else if is_text {
-                        "text"
-                    } else {
-                        "box"
-                    };
+                    let kind = self.doc.as_ref().map_or("box", |d| node_glyph(d, id));
                     if !drawn {
                         theme::glyph(ui.painter(), kind, rect.center(), tint);
                     } else if is_liq || is_text {

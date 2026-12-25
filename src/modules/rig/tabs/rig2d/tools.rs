@@ -33,7 +33,7 @@ pub struct ExtUi {
     pub mask_invert: bool,
     pub brush_r: f32,
     pub follow_layer: bool,
-    tpl_name: Option<String>,
+    pub(super) tpl_name: Option<String>,
     mask_draft: Vec<V2>,
     drag0: Option<V2>,
     pub sel_mask: Option<u32>,

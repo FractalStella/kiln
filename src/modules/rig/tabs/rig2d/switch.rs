@@ -116,7 +116,7 @@ impl Rig2d {
         let shown =
             self.switch_now(p) == d.ext.rigx.switches.get(&p).and_then(|s| s.states.iter().position(|x| *x == id)).unwrap_or(usize::MAX);
         ui.horizontal(|ui| {
-            theme::switch_icon(ui, theme::ACCENT);
+            theme::switch_icon(ui, theme::TEXT_SECONDARY);
             ui.label(
                 egui::RichText::new(format!("Option of '{name}'{}", if shown { " (shown)" } else { "" }))
                     .small()
@@ -222,7 +222,7 @@ impl Rig2d {
                     egui::Align2::CENTER_CENTER,
                     format!("{} {}", i + 1, names[i].chars().take(9).collect::<String>()),
                     egui::FontId::proportional(crate::theme::text::SMALL),
-                    if i == cur { theme::ACCENT } else { theme::TEXT_SECONDARY },
+                    if i == cur { theme::TEXT } else { theme::TEXT_SECONDARY },
                 );
                 if r.on_hover_text(format!("{} (key {})", names[i], i + 1)).clicked() {
                     pick = Some(i);

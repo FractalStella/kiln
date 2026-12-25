@@ -374,7 +374,7 @@ fn keys_strip(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
 
 pub fn effect_inspector(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
     ui.separator();
-    ui.label(egui::RichText::new("Effect layer").strong().color(accent()));
+    ui.label(egui::RichText::new("Effect layer").strong());
     crate::theme::note(
         ui,
         crate::theme::Tone::Gold,

@@ -66,9 +66,10 @@ pub struct Ext {
     pub tl: crate::ui::timeline::Timeline,
     /// What the drag on the timeline moves.
     pub tl_held: dope::Kind,
-    /// The bones and layers whose rows are folded away.
-    pub tl_folded: std::collections::HashSet<Target>,
+    /// The bones and layers with a row for each of their values under their own.
+    pub tl_open: std::collections::HashSet<Target>,
     pub clip: Vec<ClipKey>,
+    /// A row for each animated bone and layer; otherwise only the values of the selected one.
     pub tl_all: bool,
     pub curves: bool,
     pub loop_at_playhead: bool,
@@ -91,9 +92,9 @@ impl Default for Ext {
             ksel: vec![],
             tl: crate::ui::timeline::Timeline::new("rig_timeline"),
             tl_held: Default::default(),
-            tl_folded: Default::default(),
+            tl_open: Default::default(),
             clip: vec![],
-            tl_all: false,
+            tl_all: true,
             curves: false,
             loop_at_playhead: false,
             tscale: 1.0,
@@ -218,7 +219,7 @@ impl Rig2d {
         let mut targets: Vec<Target> = self.x.ksel.iter().map(|k| k.target).collect();
         targets.dedup();
         if targets.is_empty() {
-            targets = self.tl_targets();
+            targets = self.sel_target().into_iter().collect();
         }
         let mut extras = !self.x.frames.is_empty();
         if targets.is_empty() {
@@ -620,7 +621,7 @@ impl Rig2d {
     }
     fn timeline_options(&mut self, ui: &mut egui::Ui) {
         crate::ui::menu::check(ui, &mut self.x.tl_all, "Every bone and layer")
-            .on_hover_text("Show, select and loop the keys of every animated bone and layer, not just the selection");
+            .on_hover_text("A row for every animated bone and layer. Off: only the values of the selected one");
         if !self.qa.simple {
             theme::kit::prop_row(ui, "Play speed", "How fast the preview plays. Exports keep the real timing", |ui| {
                 theme::kit::ComboBox::from_id_salt("pb_speed").selected_text(format!("{}×", self.qa.speed)).show_ui(ui, |ui| {

@@ -28,10 +28,6 @@ impl DriveUi {
 /// Why something that measures the layers' places is off.
 pub const POSING: &str = "Finish or cancel posing the drive first (Drive panel)";
 
-pub(super) fn pad_col(on: bool) -> Color32 {
-    if on { theme::ACCENT } else { theme::TEXT_SECONDARY }
-}
-
 impl Rig2d {
     pub(super) fn drive_tick(&mut self) {
         self.end_outgrown_pose();
@@ -263,12 +259,12 @@ impl Rig2d {
             .stroke(Stroke::new(if selected { 1.5 } else { 1.0 }, if selected { theme::SELECTED_EDGE } else { theme::SEPARATOR }))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    theme::icon_mark(ui, "drive", if selected { theme::ACCENT } else { theme::TEXT_SECONDARY });
+                    theme::icon_mark(ui, "drive", if selected { theme::TEXT } else { theme::TEXT_SECONDARY });
                     if crate::theme::kit::selectable_label(ui, selected, egui::RichText::new(&d.name).strong()).clicked() {
                         self.dr.sel = Some(id);
                     }
                     if self.dr.neutral.as_ref().is_some_and(|x| x.0 == id) {
-                        ui.label(egui::RichText::new("Posing").small().color(theme::ACCENT));
+                        ui.label(egui::RichText::new("Posing").small().color(theme::TEXT));
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if crate::theme::small(ui, "Del").clicked() {
@@ -319,7 +315,7 @@ impl Rig2d {
                                 self.commit();
                             }
                             if keyed {
-                                ui.label(egui::RichText::new("keyed").small().color(theme::ACCENT));
+                                theme::icon_mark(ui, "key", theme::TEXT).on_hover_text("Has keys in this clip");
                             }
                         });
                     });
@@ -338,7 +334,7 @@ impl Rig2d {
                             self.commit();
                         }
                         if keyed {
-                            ui.label(egui::RichText::new("keyed").small().color(theme::ACCENT));
+                            theme::icon_mark(ui, "key", theme::TEXT).on_hover_text("Has keys in this clip");
                         }
                     });
                 }
@@ -507,13 +503,7 @@ impl Rig2d {
             let v = self.drive_value(d.id);
             let sel = self.dr.sel == Some(d.id);
             let posing = self.dr.neutral.as_ref().is_some_and(|n| n.0 == d.id);
-            let edge = if posing {
-                theme::ACCENT
-            } else if sel {
-                theme::ACCENT
-            } else {
-                theme::TEXT_MUTED
-            };
+            let edge = if posing || sel { theme::ACCENT } else { theme::TEXT_MUTED };
             painter.rect_filled(chip, 0.0, theme::a(theme::BAR, 225));
             painter.rect_stroke(chip, 0.0, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
             painter.text(
@@ -547,7 +537,7 @@ impl Rig2d {
                 painter.line_segment([pos2(kp.x, body.min.y), pos2(kp.x, body.max.y)], Stroke::new(1.0, theme::a(theme::GROUP_2, 90)));
                 painter.line_segment([pos2(body.min.x, kp.y), pos2(body.max.x, kp.y)], Stroke::new(1.0, theme::a(theme::GROUP_2, 90)));
             }
-            painter.circle_filled(kp, 6.0, theme::ACCENT);
+            painter.circle_filled(kp, 6.0, if sel { theme::ACCENT } else { theme::TEXT });
             painter.circle_stroke(kp, 7.5, Stroke::new(1.0, theme::BACKGROUND));
         }
     }
@@ -574,7 +564,7 @@ fn xy_pad(ui: &mut egui::Ui, d: &Drive, v: [f32; 2], size: f32) -> (Option<[f32;
         p.line_segment([pos2(rect.min.x, y), pos2(rect.max.x, y)], lc);
     }
     let kp = pos2(rect.min.x + d.norm(v[0], 0) * size, rect.max.y - d.norm(v[1], 1) * size);
-    p.circle_filled(kp, 5.0, pad_col(true));
+    p.circle_filled(kp, 5.0, theme::TEXT);
     p.circle_stroke(kp, 6.5, Stroke::new(1.0, theme::BACKGROUND));
     if resp.dragged() || resp.clicked() {
         if let Some(m) = resp.interact_pointer_pos() {

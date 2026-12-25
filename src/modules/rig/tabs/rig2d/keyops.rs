@@ -30,6 +30,10 @@ impl std::hash::Hash for Chan {
 pub fn tq(t: f32) -> i64 {
     (t * 10000.0).round() as i64
 }
+/// Whether one of `keys` is at the time `t`.
+pub fn key_at(keys: &[Key], t: f32) -> bool {
+    keys.iter().any(|k| tq(k.t) == tq(t))
+}
 pub fn track_of(a: &Anim, t: Target) -> Option<&Track> {
     match t {
         Target::Node(i) => a.nodes.get(&i),

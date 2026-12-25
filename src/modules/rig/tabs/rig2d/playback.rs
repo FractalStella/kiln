@@ -6,6 +6,14 @@ impl Rig2d {
         let id = self.anim?;
         self.doc.as_ref()?.anims.iter().find(|a| a.id == id)
     }
+    /// Whether this value has a key at the playhead.
+    pub(super) fn chan_key_here(&self, t: Target, c: Chan) -> bool {
+        self.cur_anim().and_then(|a| keyops::track_of(a, t)).is_some_and(|tr| keyops::key_at(tr.chan(c), self.t))
+    }
+    /// The same for a value that is no part of a layer or bone: a bend, a drive, the wind.
+    pub(super) fn param_key_here(&self, name: &str) -> bool {
+        self.cur_anim().and_then(|a| a.params.get(name)).is_some_and(|keys| keyops::key_at(keys, self.t))
+    }
     pub(super) fn show_anim(&self) -> bool {
         self.mode == Mode::Animate || self.playing
     }
