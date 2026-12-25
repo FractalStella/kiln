@@ -502,7 +502,6 @@ impl Tab for RefBoard {
         }
         self.keep_step();
         self.undo.step(&mut self.doc, redo);
-        self.undo = Recorder::new(self.doc.clone(), STEPS, STEP_BYTES);
         self.sel = self.sel.filter(|id| self.doc.items.iter().any(|i| i.id == *id));
         self.drag = None;
         self.notice_change();
