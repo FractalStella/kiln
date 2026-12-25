@@ -185,14 +185,14 @@ impl Default for Ep {
 }
 
 impl Engine {
-    pub(super) fn menu_editor_more(&mut self, ui: &mut egui::Ui, _acts: &mut Vec<Act>) {
+    pub(super) fn menu_editor_more(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         ui.separator();
         // One Focus mode; Distraction-free mode was merged into it (user, 2026-12-21).
-        if crate::ui::menu::tick(ui, self.xf.x.zen, &keymap::KEYS.row("Focus mode", "focus_mode"))
+        if crate::ui::menu::tick(ui, self.panels_hidden(), &keymap::KEYS.row("Focus mode", "focus_mode"))
             .on_hover_text("Hide every panel and keep only the view")
             .clicked()
         {
-            self.xf.x.zen = !self.xf.x.zen;
+            self.quiet_command("focus_mode", acts);
             ui.close();
         }
         let keys = crate::ui::keymap::reserved_label("fullscreen").unwrap_or_default();

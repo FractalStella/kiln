@@ -12,7 +12,6 @@ impl Engine {
         let nodes = self.scene.as_ref().filter(|s| !s.tree.is_null()).map(|s| count_nodes(&s.tree));
         let picked = if self.xf.multi.is_empty() { usize::from(!self.sel.is_empty()) } else { self.xf.multi.len() };
         let problems = (self.error_count(), self.project_diags.iter().filter(|(_, d)| d.warn).count());
-        let playing = self.playing;
         let stats = self.xf.stats.then(|| (self.xf.stats_val.clone(), self.xf.x.latency_ms));
         let mut open_problems = false;
         theme::status_bar(
@@ -30,10 +29,6 @@ impl Engine {
                         let item = theme::kit::name(ui, item, &text).on_hover_text("Open the list of problems");
                         open_problems |= item.on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
                     }
-                }
-                // Said here because the game has the mouse, so the Stop button's tip is out of reach.
-                if playing {
-                    theme::hint(ui, "Esc stops the game");
                 }
                 let work = crate::modules::work_now();
                 if let Some(first) = work.first() {

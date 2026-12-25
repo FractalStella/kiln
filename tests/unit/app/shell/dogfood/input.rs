@@ -117,6 +117,11 @@ impl Played {
         self.h.query_all_by_label(label).next().unwrap_or_else(|| panic!("no widget labelled {label}")).click();
         self.h.run_steps(3);
     }
+    /// A click on text of the status bar that does nothing: it only takes the keyboard from the game.
+    fn click_away(&mut self) {
+        self.h.query_all_by_label_contains(" selected").last().expect("no selection count in the status bar").click();
+        self.h.run_steps(3);
+    }
     /// Maximise, in the Game menu of the row above the game. On a narrow row the menu is only an icon, named by its tooltip.
     fn toggle_maximise(&mut self) {
         let folded = self.h.query_all_by_label_contains("Speed, screen shape").next();
@@ -252,7 +257,7 @@ fn e2e_shell_game_receives_every_key_except_escape_and_the_shell_keeps_out() {
     assert!(s.help.is_none(), "F1 opened Help over a playing game");
     assert_eq!(s.module.map(|m| m.id), Some("engine"), "a global shortcut moved away from the playing game");
     assert!(s.popped.is_empty() && s.unsaved.is_none(), "Ctrl+Shift+P or Ctrl+W acted on the Engine while playing");
-    p.click_label("Esc stops the game");
+    p.click_away();
     p.settle(200);
     p.tap(Key::K, c, None);
     assert!(p.h.state().app.palette.is_some(), "once the game does not have the keyboard, Ctrl+K must open the palette again");
@@ -291,7 +296,7 @@ fn e2e_shell_keys_never_stay_pressed_in_the_game() {
     assert_eq!(p.count("W-"), 1, "losing the window did not release the held key: {:?}", p.lines());
     p.frame(vec![key(Key::W, false, Modifiers::NONE), Event::WindowFocused(true)]);
     p.settle(300);
-    p.click_label("Esc stops the game");
+    p.click_away();
     p.settle(200);
     let pane = p.pane();
     p.frame(vec![
@@ -308,7 +313,7 @@ fn e2e_shell_keys_never_stay_pressed_in_the_game() {
     p.frame(vec![key(Key::W, true, Modifiers::NONE), Event::Text("w".into())]);
     p.settle(500);
     assert_eq!(p.count("W+"), 2, "{:?}", p.lines());
-    p.click_label("Esc stops the game");
+    p.click_away();
     p.settle(300);
     assert_eq!(p.count("W-"), 2, "clicking away from the game did not release the held key: {:?}", p.lines());
     p.frame(vec![key(Key::W, false, Modifiers::NONE)]);
@@ -488,7 +493,7 @@ fn e2e_shell_game_keeps_the_keyboard_through_maximise_restore_and_resize() {
     assert!(p.starts("K 82 dn") > r0, "the keyboard was lost when the window was resized");
     p.tap(Key::Escape, Modifiers::NONE, None);
     p.settle(800);
-    assert!(!p.has_label("Esc stops the game"), "Esc did not stop the game after the layout changes");
+    assert!(!p.has_label("Stop"), "Esc did not stop the game after the layout changes");
 }
 
 #[test]

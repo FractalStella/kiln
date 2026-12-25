@@ -56,7 +56,8 @@ Host: `snap`, `xbegin([paths])`, `xdrag(mode,...)` (absolute from the drag start
 ## W2 to W5 first pass: Stage chrome, Kinds, Library, play loop (2026-11-23)
 - Code: `kinds.rs` (catalog, families from the generated `classes.txt` (`build.rs`, from Godot's doc XML), labels, presets), `kind_glyphs.rs` (Kiln stroke icons + the visibility eye), `add_part.rs` (Add a node), `library.rs` (Library tab, globs, thumbnails with a 3-per-frame decode budget, `+ Scene` menu), `traits_card.rs` (Place / Look / Behaviour cards, All traits, reset arrows from the host's `d` default), `stage_drop.rs` (drop at the cursor: ground ray in 3D, page position in 2D, then `set position`), `stage_cmds.rs` (what the one search lists for Forge, `SOURCE`, and runs; pause/step), `stage_sync.rs`.
 - Host: `add_kind(parent, class, name, preset)` (presets `new:Class` make resources, new parts are placed where the camera looks, one undo step), `props` returns `d` (default text), `pause`, `step` (exactly one frame), `stats`, play and stop unpause.
-- Keys: Ctrl+N new scene, Ctrl+Space Library, Shift+Space maximise the view, F7 pause, F8 step.
+- Keys: Ctrl+N new scene, Ctrl+Space Library, Shift+Space (or Ctrl+Shift+F11) Focus mode, which hides the panels and leaves a maximised game (owner, 2026-12-25), F7 pause, F8 step.
+- A node goes onto a script field by dragging it from the scene list. In the view a drag always moves objects (owner, 2026-12-25).
 - Tests: `tools/stage_view_test.sh` now also covers add_kind, defaults, presets, undo, stats, pause, step and resume; unit tests in `kinds`, `library` (globs), `nav` (ground ray).
 
 ## Batch 3 and the start page (2026-11-23, late)

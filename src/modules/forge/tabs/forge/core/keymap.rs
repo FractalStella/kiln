@@ -129,8 +129,7 @@ pub static KEYS: KeyList = KeyList::new(
                 cmd("screen_game", "Main screen: Game", CTRL, Key::F4),
                 Action::new("library", "Show Assets"),
                 cmd("drawer", "Assets drawer", CTRL, Key::Space),
-                cmd("maximize", "Maximise the view", SHIFT, Key::Space),
-                cmd("focus_mode", "Focus mode", CTRL_SHIFT, Key::F11),
+                cmd("focus_mode", "Focus mode", SHIFT, Key::Space).also(&[KeyboardShortcut::new(CTRL_SHIFT, Key::F11)]),
                 Action::new("settings", "Scene view settings"),
                 own("reference", "Reference", SHIFT, Key::F1),
             ],
@@ -170,6 +169,16 @@ pub fn adopt(saved: &serde_json::Map<String, Value>) {
 }
 
 impl Engine {
+    /// Whether the running game is shown without the panels, by Maximise in its own menu.
+    fn game_fills_view(&self) -> bool {
+        self.xf.station == forge::Station::Anvil && self.playing && self.xf.x.game.maximized
+    }
+
+    /// Whether the panels are hidden, by Focus mode or by a maximised game: Focus mode ends both.
+    pub(super) fn panels_hidden(&self) -> bool {
+        self.xf.x.zen || self.game_fills_view()
+    }
+
     pub(super) fn quiet_command(&mut self, id: &str, acts: &mut Vec<Act>) {
         let in_scene: bool = self.scene.is_some();
         let targets: Vec<String> = self.arrange_targets();
@@ -256,15 +265,14 @@ impl Engine {
                     self.toggle_tool(Bottom::Library);
                 }
             }
-            "maximize" => {
-                if self.playing && self.xf.x.game.maximized {
+            "focus_mode" => {
+                let on = self.panels_hidden();
+                if self.game_fills_view() {
                     self.xf.x.game.maximized = false;
                     self.xf.x.game.focused_once = false;
-                } else {
-                    self.xf.maximized = !self.xf.maximized;
                 }
+                self.xf.x.zen = !on;
             }
-            "focus_mode" => self.xf.x.zen = !self.xf.x.zen,
             "settings" => self.xf.x.settings_open = true,
             "snap_floor" if in_scene && !targets.is_empty() => acts.push(Act::Call("floor", json!([targets]), Rk::Mut)),
             "screen_2d" => self.main_screen(main_screen::Screen::Flat),

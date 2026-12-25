@@ -130,10 +130,11 @@ impl Home {
         for (k, item) in items.into_iter().take(count).enumerate() {
             let r = zone(k);
             let resp = crate::theme::kit::name(ui, ui.interact(r, ui.scope_id().with(("todo", k)), egui::Sense::click()), "To do card");
-            brick_face(&q, r, resp.hovered() || resp.has_focus(), resp.is_pointer_button_down_on(), false);
+            tile_face(&q, r, resp.hovered() || resp.has_focus(), resp.is_pointer_button_down_on(), false);
             theme::glyph(&q, item.icon, pos2(r.left() + 22.0, r.center().y), theme::TEXT_SECONDARY);
             let sub_col = if item.urgent { theme::WARNING } else { theme::TEXT_MUTED };
             two_lines(&q, r, &item.title, &item.sub, sub_col, r.right() - 8.0);
+            theme::focus_ring(ui, &resp);
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{} {}", item.title, item.sub)));
             if resp
                 .on_hover_text(format!("{}\n{}", item.title, item.sub).trim_end())
@@ -177,7 +178,7 @@ impl Home {
             let resp =
                 crate::theme::kit::name(ui, ui.interact(r, ui.scope_id().with(("recent_card", k)), egui::Sense::click()), "Recent file");
             let hot = resp.hovered() || resp.has_focus();
-            brick_face(&q, r, hot, resp.is_pointer_button_down_on(), false);
+            tile_face(&q, r, hot, resp.is_pointer_button_down_on(), false);
             let th = Rect::from_min_size(r.min, vec2(r.width(), pic)).shrink(1.0);
             match self.preview(&ctx, file) {
                 Some(tex) => {
@@ -213,6 +214,7 @@ impl Home {
                 (r.width() - 44.0 - age_w).max(10.0),
                 true,
             );
+            theme::focus_ring(ui, &resp);
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &format!("{} {}", file_name(file), m.title)));
             if resp.on_hover_text(file.display().to_string()).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 acts.push(Act::OpenFile(m, file.clone()));

@@ -316,6 +316,7 @@ impl Home {
                         }
                         let hot = resp.hovered() || resp.has_focus() || over;
                         tile(&q, r, m, &subs[m.id], Some(k), hot, resp.is_pointer_button_down_on());
+                        theme::focus_ring(ui, &resp);
                         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &format!("Pinned {}", m.title)));
                         if resp.clicked() {
                             acts.push(Act::Open(m));
@@ -352,6 +353,7 @@ impl Home {
                             }
                             let hot = resp.hovered() || resp.has_focus();
                             tile(&q, r, m, &subs[m.id], None, hot, resp.is_pointer_button_down_on());
+                            theme::focus_ring(ui, &resp);
                             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &format!("{} {}", m.title, m.tagline)));
                             if resp.clicked() {
                                 acts.push(Act::Open(m));
@@ -373,6 +375,7 @@ impl Home {
                                 });
                             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Add module"));
                             slot(&q, r, resp.hovered(), "Add module");
+                            theme::focus_ring(ui, &resp);
                             if resp.clicked() {
                                 self.adding = true;
                             }
@@ -468,8 +471,9 @@ impl Home {
                                     m,
                                     resp.hovered() || resp.has_focus(),
                                     resp.is_pointer_button_down_on(),
-                                    resp.has_focus() || self.picked.contains(&m.id),
+                                    self.picked.contains(&m.id),
                                 );
+                                theme::focus_ring(ui, &resp);
                                 let c = pos2(r.right() - 14.0, r.center().y);
                                 q.rect_stroke(
                                     Rect::from_center_size(c, vec2(14.0, 14.0)),
@@ -541,7 +545,7 @@ impl Home {
                 self.drag = None;
             } else if let Some(at) = pointer {
                 let ghost = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("home_pin_drag")));
-                shelf_row(&ghost, Rect::from_min_size(at + vec2(10.0, 10.0), vec2(180.0, 36.0)), m, true, false, true);
+                shelf_row(&ghost, Rect::from_min_size(at + vec2(10.0, 10.0), vec2(180.0, 36.0)), m, true, false, false);
                 ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
                 ctx.request_repaint();
             }

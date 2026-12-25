@@ -268,11 +268,9 @@ kiln-store/**  binary
 9. Text files' identity (.kchar, .kdlg + Godot importer, project.kproject with project uuid).
 10. game.kgame header patch (engine rebuild) and `project::kgame`.
 
-## 6. Open questions
+## 6. Settled
 
-1. Tile size 256 (aligned to Paint's 64)?
-2. Kind names as listed?
-3. Folder name `kiln-store/`?
+The owner keeps the plan as it is built (2026-12-25): tile size 256 (aligned to Paint's 64), the kind names as listed, the folder name `kiln-store/`.
 
 ## 7. Review log (2026-12-12)
 

@@ -1,11 +1,10 @@
-use crate::{suite, theme};
+use crate::theme;
 use eframe::egui::{self, Color32, Painter, Pos2, Rect, Stroke, pos2, vec2};
 
-const FIRE: [f32; 3] = [255.0, 128.0, 48.0];
-// not a role: picture (the soot-dark marks on the bricks)
+// not a role: picture (dark writing on a light picture)
 pub const INK: Color32 = Color32::from_rgb(28, 18, 16);
 
-// A module's colour: the colour of its group (suite::GROUPS). Not a module id: a neutral brick.
+// A module's colour: the colour of its group (suite::GROUPS). Not a module id: a neutral grey.
 pub fn glaze(id: &str) -> Color32 {
     crate::suite::colour_of(id).unwrap_or(crate::theme::TEXT_MUTED)
 }
@@ -300,53 +299,6 @@ pub fn mark(p: &Painter, id: &str, c: Pos2, s: f32, col: Color32) {
     }
 }
 
-fn sh(c: [f32; 3], k: f32, fire: f32) -> [f32; 3] {
-    [c[0] * k + FIRE[0] * fire, c[1] * k + FIRE[1] * fire, c[2] * k + FIRE[2] * fire]
-}
-fn rgb(c: [f32; 3]) -> Color32 {
-    Color32::from_rgb(c[0].clamp(0.0, 255.0) as u8, c[1].clamp(0.0, 255.0) as u8, c[2].clamp(0.0, 255.0) as u8)
-}
-fn f3(c: Color32) -> [f32; 3] {
-    [c.r() as f32, c.g() as f32, c.b() as f32]
-}
-#[cfg(test)]
-fn face(dt: f32, db: f32, dl: f32, dr: f32, b: f32) -> usize {
-    let m = dt.min(db).min(dl).min(dr);
-    if m >= b {
-        4
-    } else if m == db {
-        1
-    } else if m == dt {
-        0
-    } else if m == dl {
-        2
-    } else {
-        3
-    }
-}
-fn faces(l: f32) -> [(f32, f32); 5] {
-    [(0.50, 0.0), (0.95, 0.30 * l), (0.82, 0.06 * l), (0.70, 0.02 * l), (0.66 + 0.30 * l, 0.07 * l)]
-}
-
-pub fn glazed_brick(p: &Painter, r: Rect, col: Color32, l: f32) {
-    let b = (r.height() * 0.12).clamp(2.0, 7.0);
-    let i = r.shrink(b);
-    let c = f3(col);
-    let f = faces(l);
-    let quad = |pts: [Pos2; 4], k: usize| {
-        p.add(egui::Shape::convex_polygon(pts.to_vec(), rgb(sh(c, f[k].0, f[k].1)), Stroke::NONE));
-    };
-    quad([r.left_top(), r.right_top(), i.right_top(), i.left_top()], 0);
-    quad([i.left_bottom(), i.right_bottom(), r.right_bottom(), r.left_bottom()], 1);
-    quad([r.left_top(), i.left_top(), i.left_bottom(), r.left_bottom()], 2);
-    quad([i.right_top(), r.right_top(), r.right_bottom(), i.right_bottom()], 3);
-    p.rect_filled(i, 0.0, rgb(sh(c, f[4].0, f[4].1)));
-}
-pub fn stamp(p: &Painter, at: Pos2, align: egui::Align2, text: &str, font: egui::FontId) {
-    p.text(at - vec2(0.0, 1.0), align, text, font.clone(), theme::a(theme::TEXT, 46));
-    p.text(at, align, text, font, INK);
-}
-
 pub fn wordmark(p: &Painter, left_mid: Pos2) {
     theme::kiln_mark(p, left_mid + vec2(14.0, 0.0), 0.95, 0.0);
     p.text(
@@ -357,24 +309,3 @@ pub fn wordmark(p: &Painter, left_mid: Pos2) {
         theme::TEXT,
     );
 }
-pub fn tile(p: &Painter, r: Rect, m: &suite::Module, name: bool) {
-    glazed_brick(p, r, glaze(m.id), 0.8);
-    let s = r.height() / 36.0;
-    if name {
-        mark(p, m.id, pos2(r.left() + r.height() * 0.62, r.center().y), 0.55 * s, INK);
-        stamp(
-            p,
-            pos2(r.left() + r.height() * 1.12, r.center().y),
-            egui::Align2::LEFT_CENTER,
-            &m.title.to_uppercase(),
-            // The logo, scaled with the hearth picture: not a text role.
-            egui::FontId::new(15.0 * s, theme::logo_font()),
-        );
-    } else {
-        mark(p, m.id, r.center(), 0.58 * s, INK);
-    }
-}
-
-#[cfg(test)]
-#[path = "../../tests/unit/app/hearth/tests.rs"]
-mod tests;
