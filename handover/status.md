@@ -508,6 +508,9 @@ From Flint's audit (25 December): shared code, Home, Settings, Model, Level, For
 - `lang/lsp_engine.rs`: `scene_nodes` and `script_uses_in_scene` both read a scene file, and only the second handles text over several lines. Make it one reader.
 - `lang/servers.rs` `find`: takes any helper that is already downloaded, so a newer version in `SPECS` never reaches people who have the old one. Keep the version in the folder name.
 - `formats/rigasset.rs` `bake`: removes the old asset before it renders the new one, so stopping or an error loses it. Render first, then replace. Two clips with the same name also give two animations with one name in `sprite_frames`.
+- `gfx/scene3d/modifiers.rs` `decimate`: when one collapse would flip a face, `ver[a] += 1` also throws away every other queued edge of that vertex and nothing queues them again, so it can stop before the wanted number of faces and pick worse edges. Only skip that one edge.
+- `gfx/scene3d/modifiers.rs` Mirror on a mesh with bones: the mirrored half takes its weights from the nearest vertex of the other half, so a mirrored right arm follows the left arm. Take them from the mirrored place and swap left and right bones.
+- `gfx/scene3d/modifiers.rs` `apply`: "apply all" also deletes modifiers that are switched off, without applying them, and shape keys go without a word. The Modifiers panel and Convert to mesh do not check for a shared shape (`own_shape`) as the menu command does.
 - `gfx/scene3d/physics.rs` `physics_world`: changes to gravity, wind, ground and length are not an undo step, unlike the object settings beside them.
 
 **Duplicated code**
