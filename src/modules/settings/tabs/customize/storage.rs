@@ -277,18 +277,17 @@ impl Storage {
             kit::setting_row(ui, &format!("{} language server", spec.name), &about, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     let working = servers::installing(spec);
-                    let status = match servers::find(spec) {
-                        _ if working => "Downloading…",
-                        Some(_) => "Installed",
-                        None => "Not installed",
+                    let (status, button) = match servers::find(spec) {
+                        _ if working => ("Downloading…", None),
+                        Some(_) if servers::outdated(spec) => ("Installed, an older version", Some("Update")),
+                        Some(_) => ("Installed", None),
+                        None => ("Not installed", Some("Download")),
                     };
                     ui.label(RichText::new(status).color(theme::TEXT_MUTED));
-                    if status != "Not installed" {
-                        return;
-                    }
+                    let Some(button) = button else { return };
                     let program = download.binary.trim_end_matches(".exe");
                     let tip = format!("{program} {}, from github.com", download.version);
-                    if theme::btn(ui, &format!("Download {program}")).on_hover_text(tip).clicked() {
+                    if theme::btn(ui, &format!("{button} {program}")).on_hover_text(tip).clicked() {
                         let wake = ui.ctx().clone();
                         servers::start_install(spec, move |done| {
                             match done {
