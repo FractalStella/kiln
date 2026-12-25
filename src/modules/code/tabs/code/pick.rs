@@ -1,4 +1,4 @@
-//! The list window of Go to file and Code's commands: a field, the matching rows, the arrows and Enter.
+//! The list window of Go to file: a field, the matching rows, the arrows and Enter.
 use crate::ui::dialog::{Answer, Dialog};
 use eframe::egui::{self, Key};
 

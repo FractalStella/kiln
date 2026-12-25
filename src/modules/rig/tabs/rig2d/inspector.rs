@@ -204,7 +204,8 @@ impl Rig2d {
                 return;
             }
             self.opacity_slider(ui, &[id]);
-            if let Some(b0) = layer_blend.filter(|_| kind != SelKind::Effect && !self.qa.simple) {
+            // An effect layer and a liquid have it in their own section.
+            if let Some(b0) = layer_blend.filter(|_| !matches!(kind, SelKind::Effect | SelKind::Liquid) && !self.qa.simple) {
                 let mut b = b0;
                 crate::theme::kit::prop_row(
                     ui,

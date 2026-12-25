@@ -38,7 +38,7 @@ pub(super) const PANELS: [(&str, PanelTab<'static>, Side, &str); 11] = [
     (SIZES, tab("measure", "Sizes", GROUP_6), Side::Bottom, "How long each script is"),
 ];
 
-/// The panels no layout shows until they are asked for in the Show menu or the command palette.
+/// The panels no layout shows until they are asked for in the Show menu or Kiln's search.
 const START_HIDDEN: [&str; 3] = [TASKS, SNIPPETS, SIZES];
 
 /// The files column: wide enough for the names of a game's scripts, two folders deep.

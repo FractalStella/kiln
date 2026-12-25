@@ -31,7 +31,6 @@ pub static CODE: KeyList = KeyList::new(
                 Action::new("close_tab", "Close the file").waits_for(CTRL, Key::W),
                 Action::new("next_tab", "Next file").waits_for(CTRL, Key::Tab),
                 Action::new("save_all", "Save every file").waits_for(CTRL_SHIFT, Key::S),
-                Action::new("commands", "Code commands").waits_for(CTRL_SHIFT, Key::P),
                 act("terminal", "Terminal or output", CTRL, Key::Backtick),
             ],
         ),
@@ -65,7 +64,7 @@ pub static CODE: KeyList = KeyList::new(
             "Edit",
             &[
                 aimed("complete", "Suggestions", CTRL, Key::Space),
-                act("fixes", "Quick fixes", CTRL, Key::Period).also(&[KeyboardShortcut::new(ALT, Key::Enter)]),
+                act("fixes", "Quick fixes", CTRL, Key::Period),
                 act("rename", "Rename everywhere", NONE, Key::F2),
                 act("format", "Format", ALT.plus(SHIFT), Key::F),
                 aimed("comment", "Comment or uncomment", CTRL, Key::Slash),

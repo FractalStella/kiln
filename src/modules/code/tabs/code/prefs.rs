@@ -105,11 +105,6 @@ pub enum Leave {
     Folder(PathBuf, Option<PathBuf>),
 }
 
-pub struct Palette {
-    pub query: String,
-    pub sel: usize,
-}
-
 impl Code {
     pub(super) fn open_settings(&mut self) {
         if self.settings_before.is_none() {
@@ -325,28 +320,6 @@ impl Code {
         }
     }
 
-    pub(super) fn palette_window(&mut self, ctx: &egui::Context) {
-        let Some(mut p) = self.palette.take() else { return };
-        let cmds: Vec<(String, String)> = super::Tab::commands(self)
-            .into_iter()
-            .chain(self.editor_commands())
-            .chain(PALETTE_EXTRA.iter().map(|(a, b)| (a.to_string(), b.to_string())))
-            .filter(|(_, label)| crate::util::text::fuzzy_score(&p.query, label).is_some())
-            .collect();
-        let rows: Vec<String> = cmds.iter().map(|(_, label)| label.clone()).collect();
-        let words = super::pick::Words { title: "Commands", verb: "Run", hint: "Command", none: "No command has that name" };
-        let answer = super::pick::window(ctx, words, &mut p.query, &mut p.sel, &rows);
-        match answer {
-            Answer::Waiting => self.palette = Some(p),
-            Answer::Main => {
-                if let Some((id, _)) = cmds.get(p.sel) {
-                    super::Tab::run_command(self, id);
-                }
-            }
-            _ => {}
-        }
-    }
-
     pub(super) fn jetbrains_keys(&mut self, ctx: &egui::Context) {
         if !self.settings.jetbrains_keys {
             return;
@@ -383,20 +356,6 @@ pub(super) const FILE_ENTRIES: &[(&str, &str, &str)] = &[
     ("code_new_project", "plus", "New project…"),
     ("code_save_all", "save", "Save all"),
     ("code_settings", "gear", "Editor settings…"),
-];
-
-pub const PALETTE_EXTRA: &[(&str, &str)] = &[
-    ("code_settings", "Editor settings"),
-    ("code_terminal", "Show the terminal"),
-    ("code_search", "Find in every file"),
-    ("code_debug", "Start debugging"),
-    ("code_run", "Run"),
-    ("code_watch", "Run and reload on save (dotnet watch)"),
-    ("code_check", "Check everything"),
-    ("code_split", "Show the file beside another"),
-    ("code_outline", "Show the outline of a file"),
-    ("code_diff", "Compare with the last commit"),
-    ("code_history", "Earlier versions of this file"),
 ];
 
 #[cfg(test)]

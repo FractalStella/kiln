@@ -10,7 +10,6 @@ pub enum DDrag {
 pub struct DriveUi {
     pub overlay: bool,
     pub sel: Option<u32>,
-    pub only_sel: bool,
     pub wrap_sibs: bool,
     pub neutral: Option<(u32, usize, Neutral)>,
     pub xsel: Vec<XSel>,

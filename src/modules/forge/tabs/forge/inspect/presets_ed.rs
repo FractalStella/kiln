@@ -579,7 +579,7 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
                         .and_then(|t| super::refs::ini_get(&t, "application", "config/icon"))
                         .map(|v| v.trim().trim_matches('"').to_string())
                         .unwrap_or_default();
-                    let kiln: bool = icon.is_empty() || icon.contains("kiln_icon");
+                    let kiln: bool = icon.is_empty() || super::newgame::is_kiln_icon(proj, &icon);
                     ui.label(RichText::new(if icon.is_empty() { "none set".to_string() } else { icon }).color(if kiln {
                         crate::theme::WARNING
                     } else {

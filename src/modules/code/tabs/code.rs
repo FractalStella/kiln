@@ -110,7 +110,6 @@ pub struct Code {
     /// The file list being read again in the background.
     tree_job: Option<Pending<(PathBuf, Vec<tree::Entry>)>>,
     pub leave: Option<prefs::Leave>,
-    pub palette: Option<prefs::Palette>,
     pending: Option<&'static str>,
     pub views: history::Views,
     pub pinned: Vec<PathBuf>,
@@ -194,7 +193,6 @@ impl Code {
             settings_before: None,
             typed_at: None,
             leave: None,
-            palette: None,
             pending: None,
             views: history::Views::default(),
             pinned: Vec::new(),
@@ -565,9 +563,6 @@ impl Code {
         }
         if kc(Modifiers::COMMAND, Key::W) && !self.docs.is_empty() {
             self.close_tabs(vec![self.docs[self.cur].path.clone()]);
-        }
-        if kc(Modifiers::COMMAND | Modifiers::SHIFT, Key::P) {
-            self.palette = Some(prefs::Palette { query: String::new(), sel: 0 });
         }
         if kc(Modifiers::COMMAND, Key::G) || kc(Modifiers::COMMAND, Key::L) {
             self.find = Some(search::FindBar {
@@ -952,7 +947,7 @@ impl Tab for Code {
         true
     }
     fn commands(&self) -> Vec<(String, String)> {
-        vec![
+        let mut all: Vec<(String, String)> = vec![
             ("code_open_folder".into(), "Open folder".into()),
             ("code_new_project".into(), "New project".into()),
             ("code_go_to_file".into(), "Go to file".into()),
@@ -965,7 +960,20 @@ impl Tab for Code {
             ("code_sizes".into(), "Sizes of the scripts".into()),
             ("code_reference".into(), "Reference: Ember and engine classes (Shift+F1)".into()),
             ("code_editorconfig".into(), "Add modern C# suggestions (.editorconfig)".into()),
-        ]
+            ("code_settings".into(), "Editor settings".into()),
+            ("code_terminal".into(), "Show the terminal".into()),
+            ("code_search".into(), "Find in every file".into()),
+            ("code_debug".into(), "Start debugging".into()),
+            ("code_run".into(), "Run".into()),
+            ("code_watch".into(), "Run and reload on save (dotnet watch)".into()),
+            ("code_check".into(), "Check everything".into()),
+            ("code_split".into(), "Show the file beside another".into()),
+            ("code_outline".into(), "Show the outline of a file".into()),
+            ("code_diff".into(), "Compare with the last commit".into()),
+            ("code_history".into(), "Earlier versions of this file".into()),
+        ];
+        all.extend(self.editor_commands());
+        all
     }
     fn run_command(&mut self, id: &str) {
         match id {
@@ -1083,7 +1091,6 @@ impl Tab for Code {
         self.breakpoint_window(&ctx);
         self.file_window(&ctx);
         self.leave_window(&ctx);
-        self.palette_window(&ctx);
         self.views_windows(&ctx);
         self.rename_window(&ctx);
     }

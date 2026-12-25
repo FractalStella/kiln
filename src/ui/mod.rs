@@ -15,6 +15,7 @@ pub mod files;
 pub mod forge_ui;
 pub mod gradient;
 pub mod help;
+pub mod histories;
 pub mod history;
 pub mod history_list;
 pub mod key_list;

@@ -17,3 +17,12 @@ fn plain_values_pass_through_and_hex_round_trips() {
     assert!(crate::util::text::unhex_bytes("zz").is_none() && !is_sealed("ghp_x"));
     assert!(is_sealed("store:github") && is_sealed("keyring:github") && is_sealed("dpapi:00"));
 }
+#[test]
+fn a_value_no_store_took_is_known_until_kiln_closes() {
+    let marker = hold("held-test", "ghp_secret");
+    assert!(only_this_session(&marker) && !marker.contains("ghp_secret"));
+    assert_eq!(open(&marker), "ghp_secret");
+    assert_eq!(seal("held-test", "ghp_secret", &marker), marker);
+    assert_eq!(seal("held-test", "", &marker), "");
+    assert_eq!(open(&marker), "", "signed out, or a later run");
+}

@@ -212,10 +212,9 @@ impl Engine {
             self.xf.x.zen = !self.xf.x.zen;
             ui.close();
         }
-        // Stays until Kiln has a window-wide key for it: F11 is the debugger's Step into (questions.md).
-        if crate::ui::menu::item(ui, "", "Toggle fullscreen").clicked() {
-            let now: bool = ui.ctx().input(|input| input.viewport().fullscreen.unwrap_or(false));
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Fullscreen(!now));
+        let keys = crate::ui::keymap::reserved_label("fullscreen").unwrap_or_default();
+        if crate::ui::menu::item(ui, "", &format!("Toggle fullscreen  {keys}")).clicked() {
+            crate::ui::egui_util::toggle_fullscreen(ui.ctx());
             ui.close();
         }
     }

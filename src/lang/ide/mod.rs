@@ -760,7 +760,7 @@ impl Ide {
         if kc(Modifiers::ALT | Modifiers::SHIFT, Key::F) {
             self.format(host);
         }
-        if kc(Modifiers::COMMAND, Key::Period) || kc(Modifiers::ALT, Key::Enter) {
+        if kc(Modifiers::COMMAND, Key::Period) {
             self.quick_fixes(host);
         }
         if kc(Modifiers::NONE, Key::F2) {

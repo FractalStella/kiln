@@ -198,26 +198,14 @@ impl Rig2d {
             }
         } else {
             ui.horizontal_wrapped(|ui| {
-                crate::forge_ui::toggle(
-                    ui,
-                    &mut self.dr.only_sel,
-                    "selected only",
-                    "Record only the selected layer / bone instead of everything touched since posing started",
-                );
-                if crate::theme::btn_any(ui, "Record binding")
-                    .on_hover_text("Stores the deltas vs. the neutral pose at this key position, then puts the layers back to neutral")
+                if crate::theme::btn_any(ui, "Record all touched")
+                    .on_hover_text("Stores what changed since posing started at this key position, then goes back to the neutral pose")
                     .clicked()
                 {
-                    let o = self.dr.only_sel;
-                    self.record_binding(id, o);
-                }
-            });
-            ui.horizontal_wrapped(|ui| {
-                if crate::theme::btn(ui, "Record binding for selected").clicked() {
-                    self.record_binding(id, true);
-                }
-                if crate::theme::btn(ui, "Record all touched").clicked() {
                     self.record_binding(id, false);
+                }
+                if crate::theme::btn_any(ui, "Record selected").on_hover_text("The same, for the selected layer or bone only").clicked() {
+                    self.record_binding(id, true);
                 }
                 if crate::theme::btn(ui, "Cancel posing").on_hover_text("Throw the edits away and restore the neutral pose").clicked() {
                     self.stop_posing(true);

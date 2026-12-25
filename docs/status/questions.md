@@ -3,14 +3,8 @@
 Ask, do not guess. When answered, delete the line, write the answer where it belongs (CLAUDE.md, docs/design.md, docs/architecture.md, docs/coding.md or the module note) and act on it.
 
 - CLAUDE.md names `chip_toggle` as an example of a kit helper; it is gone (UI plan 2.2). May it say `kit::switch` instead?
-- Rig: a liquid's settings stand in its detailed section only (owner, 2026-12-25), but its layer still has a blend mode of its own beside it, and Drive has a third record button. May both go?
-- Code has a list of commands of its own (code/nav.rs) that repeats Kiln's search. May it go?
-- Q35: exported games use the Kiln icon by default. Project icon instead, or no Kiln icon?
-- Forge: may the editors inside Forge's own tabs go (`Embedded` and what draws and saves them in `host/embed.rs`)? Files open in their module's own tab now, so only tests can still open one. This also ends the old fault that they miss their key shortcuts.
-- Kiln Kit: the packages can be installed one by one, so several hold a copy of the same code: the window (dim, panel, Close, Escape) in Inventory, Quests, Relations, Time and Mods; keeping data for the player or per slot in Achievements, Gallery and Match three; loading a handler from a project setting in Battle, Relations, Quests and Achievements. May they share a small base package that installs with them, or does each stay whole on its own?
 - Forge: gesture to drag a node out of the scene view onto an `@export` field (dragging in the view moves objects, clicking selects).
 - Web export pages: are the names (fullscreen, framed, embed, landing, `kiln-loader.js`) OK? Include send/on messaging in v1?
-- Architecture: approve the target tree in docs/architecture.md before code moves.
 - Kiln projects: how far should a Kiln project drive everything (Forge, every module)? To discuss.
 - Code module languages: keep Rust, C/C++, Python, TypeScript and Go support? (to discuss)
 - Later: Kiln's own file dialog (project-aware, Kiln's look, with a "System dialog..." button) instead of the system ones (rfd)? Decided: keep the system dialogs for now (2026-12-06).
@@ -21,7 +15,6 @@ Ask, do not guess. When answered, delete the line, write the answer where it bel
 
 - LICENCE.md (Fractal): kept short on purpose. Fill in the copyright holder (a person or a registered company, not "Kiln") and a contact. Copyright of code written by others (the architecture rework) stays with its authors unless they assign it in writing: decide this between you. How players see the licence (Help > About, the website's download page). Not legal advice: have it checked before Kiln leaves closed beta.
 - Release branch (beta): pull requests now go to release. When is release merged into master? (Answered 2026-12-10: alpha and beta builds go to kiln.genofrac.com through `tools/release.sh X.Y.Z-alpha.N`, stable ones to kiln-releases.)
-- Saved tokens on a Linux desktop with no password store running (no GNOME Keyring or KWallet): today the GitHub token and itch key are then written as plain text in Kiln's settings. Keep that, or refuse to save them and say why?
 - Kiln's Godot (Fractal to confirm): a fork made for Kiln, no stock-Godot compatibility kept, games exported with Kiln's own templates; engine changes for what costs games nothing or every game needs, optional features as Kit packages (docs/architecture.md, Kiln's Godot). Agreed with Xwilarg 2026-12-07.
 - Rig 2D export to Godot (for the Rig 2D review): today a character goes out as a .glb (layers as 3D meshes), fixed on import by KilnRigImport in Kiln's engine. Port it to native Godot 2D instead (Skeleton2D, Bone2D, one Polygon2D per layer, AnimationPlayer, written as a .tscn by Kiln)? Easy: bones and weights, order, show/hide, opacity, blend modes, cameras. Medium: masks. Hard: morph shapes (Polygon2D has none) and the screen effects (built on the 3D pipeline). Check the morphs first with a small test. If it goes native, KilnRigImport can be deleted.
 
@@ -47,10 +40,7 @@ Any of them is an external dependency (approval, docs/dependencies.md). Meanwhil
 - Home restyle (redesign): the Home templates and the module switcher were removed by the restyle. Confirm they should stay gone, or say where they come back.
 - Home "Continue": I found no button named Continue in src/app/home; ACCENT is used for the recent card's hover outline (mod.rs:377), the arrange marks (556, 577) and the guide button (735). Is the hover outline right, since the card is not a current item? Tell me which one you meant and I will fix it.
 - Git "Send invitation" (Add a collaborator window, projects.rs) is a filled main button next to other filled buttons on its screen: should it be a normal button, since the screen already has its main action?
-- Stable releases (stable.yml): should a stable ship when some tests fail, like betas do (owner, 2026-12-12), or only when every test passes? It waits for green for now.
 - Perspective sensor (brush batch 4): it needs a vanishing point and Paint has no perspective ruler. Add a perspective guide to the rulers (then the sensor works), or leave the sensor inert? Also Krita's drawing-angle Offset is Kiln's existing Angle setting (it already adds to the line direction), so no second control was added.
-- Forge fullscreen (2026-12-21): Toggle fullscreen was to move to a Kiln-wide F11, but F11 is the debugger's Step into in Code and Forge. Which key for fullscreen? Toggle fullscreen stays in Forge's Editor menu until then.
 - Forge naming (2026-12-21): Ctrl+G "Put the selection in a group node" and the tool column's Group button (clicking a child picks the group) share a name. Rename one? And "Maximise the view" (Shift+Space) is a third cousin of Focus mode: keep, merge or drop?
 - Kiln's top Help menu also has a Report a problem entry (Forge's was removed as useless): remove it too?
 - Forge Editor preferences > Accent (2026-12-22): it recolours chosen rows in all of Kiln, against "one selected look" (UI plan 2.1). Remove it, or keep it as the user's own choice? Kept for now.
-- Model and Level (audit, 2026-12-25): "Mirror X" (options of Select in Edit) and "Mirror-X editing" (options of the Mirror tool) are the same switch in two places. Keep only the one in Edit?

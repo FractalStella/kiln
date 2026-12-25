@@ -67,6 +67,13 @@ pub fn save(c: &Cfg) {
     let mut sealed = c.clone();
     sealed.token = crate::secret::seal("github", &c.token, &before.token);
     sealed.itch_key = crate::secret::seal("itch", &c.itch_key, &before.itch_key);
+    let unsaved = |new: &str, old: &str| crate::secret::only_this_session(new) && new != old;
+    if unsaved(&sealed.token, &before.token) || unsaved(&sealed.itch_key, &before.itch_key) {
+        crate::modules::notify(
+            crate::modules::Level::Warn,
+            "No password store is running, so Kiln forgets your GitHub and itch.io keys when it closes. To have them saved, start GNOME Keyring or KWallet.",
+        );
+    }
     let Some(f) = file() else { return };
     if let Err(e) = write_cfg(&f, &sealed) {
         crate::modules::notify(crate::modules::Level::Error, format!("Git Tracker's settings could not be saved: {e:#}"));

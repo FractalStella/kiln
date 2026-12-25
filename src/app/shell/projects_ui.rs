@@ -1,6 +1,8 @@
 use super::*;
+use crate::project::histories::{self, Choice};
 use crate::theme::kit::{self, form_row};
 use crate::ui::dialog::{Answer, Dialog};
+use crate::ui::histories::Reply;
 use crate::workspace::{self, Ask, Session};
 
 pub const SOURCE_FOLDER: &str = "kiln";
@@ -35,6 +37,8 @@ pub(super) struct ProjectUi {
     pub(super) story_ready: Option<String>,
     /// A stock Godot game picked for import, waiting for the person's yes (its settings file gets renamed).
     pub(super) import_ask: Option<PathBuf>,
+    /// A game with an old git history in it, see `ui::histories`.
+    pub(super) import_history: Option<crate::ui::histories::Waiting>,
     /// Add-ons to ask about (game, addons folder), see `kit_window`.
     pub(super) kit_ask: Vec<(std::path::PathBuf, &'static str)>,
     /// Add-ons answered "Not now" in this run.
@@ -92,7 +96,19 @@ impl Shell {
         self.import_now(picked, ctx);
     }
     fn import_now(&mut self, picked: &std::path::Path, ctx: &egui::Context) {
-        match self.ws.import_godot(picked) {
+        self.projects_ui.import_history = crate::ui::histories::Waiting::about(picked, None);
+        if self.projects_ui.import_history.is_none() {
+            self.finish_import(picked, None, ctx);
+        }
+    }
+    fn finish_import(&mut self, picked: &std::path::Path, history: Option<Choice>, ctx: &egui::Context) {
+        let imported = self.ws.import_godot(picked);
+        if let (Ok(game), Some(choice)) = (&imported, history)
+            && let Err(e) = histories::settle(game, game, choice)
+        {
+            notify(Level::Error, format!("{e:#}"));
+        }
+        match imported {
             Ok(folder) => {
                 self.save_workspace();
                 self.home.overview.welcome = Some(folder.clone());
@@ -504,8 +520,17 @@ impl Shell {
             self.import_now(&picked, ctx);
         }
     }
+    fn history_window(&mut self, ctx: &egui::Context) {
+        let Some(waiting) = self.projects_ui.import_history.take() else { return };
+        match waiting.show(ctx) {
+            Reply::Waiting => self.projects_ui.import_history = Some(waiting),
+            Reply::Cancel => {}
+            Reply::Chosen(choice) => self.finish_import(&waiting.picked, Some(choice), ctx),
+        }
+    }
     fn export_results(&mut self, ctx: &egui::Context) {
         self.import_window(ctx);
+        self.history_window(ctx);
         self.story_ready_window(ctx);
         self.kit_window(ctx);
         for done in crate::auto_export::finished() {

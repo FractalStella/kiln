@@ -30,6 +30,7 @@ pub const RESERVED: &[(Modifiers, Key, &str)] = &[
     (Modifiers::COMMAND, Key::W, "close"),
     (Modifiers::COMMAND, Key::N, "new file"),
     (Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::P, "the dock"),
+    (Modifiers::ALT, Key::Enter, "fullscreen"),
     (Modifiers::NONE, Key::F1, "help"),
     (Modifiers::NONE, Key::Escape, "cancel"),
 ];

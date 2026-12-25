@@ -710,6 +710,7 @@ impl Shell {
                     },
                 );
             }
+            crate::ui::egui_util::fullscreen_key(ctx);
             let m = egui::Modifiers::COMMAND;
             let claims_open = self.module.is_some() && self.tabs.get(self.cur).is_some_and(|t| t.claims_open_key());
             ko = !claims_open && take_key(ctx, m, egui::Key::O);
@@ -763,7 +764,8 @@ impl Shell {
             }
             if let Some(m) = self.module {
                 if take_key(ctx, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::P) {
-                    if m.id == "engine" {
+                    // People know it from other editors as the list of commands.
+                    if matches!(m.id, "engine" | "code") {
                         self.palette = if self.palette.is_some() { None } else { Some(Palette::default()) };
                     } else {
                         self.pop_out(m, ctx);

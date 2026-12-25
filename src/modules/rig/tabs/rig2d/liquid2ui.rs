@@ -465,7 +465,7 @@ impl Rig2d {
             }
             let mut bl = self.doc.as_ref().and_then(|d| d.layer(id)).map_or(Blend::Normal, |l| l.blend);
             let b0 = bl;
-            crate::theme::kit::ComboBox::from_label("layer blend").selected_text(bl.label()).show_ui(ui, |ui| {
+            crate::theme::kit::ComboBox::from_label("Blend").selected_text(bl.label()).show_ui(ui, |ui| {
                 for b in Blend::ALL {
                     crate::theme::kit::selectable_value(ui, &mut bl, b, b.label());
                 }

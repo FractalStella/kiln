@@ -14,11 +14,6 @@ fn settings_round_trip_and_fill_missing_fields() {
 }
 
 #[test]
-fn the_palette_lists_extra_commands() {
-    assert!(PALETTE_EXTRA.iter().any(|(id, _)| *id == "code_debug"));
-}
-
-#[test]
 fn the_open_folder_picked_again_closes_nothing_and_another_keeps_what_is_known_of_unsaved_files() {
     let root = std::env::temp_dir().join(format!("kiln-code-same-folder-{}", std::process::id()));
     let other = root.join("other");

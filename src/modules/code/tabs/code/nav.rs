@@ -193,7 +193,7 @@ impl Code {
     }
 
     /// The right-click menu: the few things done all the time, and the places a name leads to. Everything else about
-    /// the text is in the shell's menu (`shell_menus`) and the command palette.
+    /// the text is in the shell's menu (`shell_menus`) and Kiln's search.
     pub(super) fn editor_menu(&mut self, ui: &mut egui::Ui) {
         ui.set_min_width(MENU_W);
         self.entries(ui, &NAMES);
@@ -260,7 +260,7 @@ impl Code {
         }
     }
 
-    /// The menu entries that are not already in the command palette, for it to list.
+    /// The menu entries that `Tab::commands` does not name itself.
     pub(super) fn editor_commands(&self) -> Vec<(String, String)> {
         let rest = [&NAMES[..], EDIT[0], EDIT[1], EDIT[2], EDIT[3], &DEBUG, &GIT].concat();
         let go_to = GO_TO.iter().map(|e| (*e, "Go to: "));
