@@ -8,25 +8,20 @@ pub(super) enum Screen {
 }
 
 impl Engine {
-    /// None while another module's editor fills the centre.
-    pub(super) fn main_screen_now(&self) -> Option<Screen> {
-        let screen = if self.xf.station == forge::Station::Anvil {
+    pub(super) fn main_screen_now(&self) -> Screen {
+        if self.xf.station == forge::Station::Anvil {
             Screen::Game
-        } else if self.center > 0 {
-            return None;
         } else if self.xf.mode2d || (self.scene.as_ref().is_some_and(|s| !s.is3d) && !self.xf.force3d) {
             Screen::Flat
         } else {
             Screen::Space
-        };
-        Some(screen)
+        }
     }
 
     pub(super) fn main_screen(&mut self, screen: Screen) {
         match screen {
             Screen::Flat | Screen::Space => {
                 self.xf.station = forge::Station::Stage;
-                self.center = 0;
                 let flat: bool = screen == Screen::Flat;
                 let has_space: bool = self.scene.as_ref().is_some_and(|s| s.is3d);
                 if has_space && self.xf.mode2d != flat {

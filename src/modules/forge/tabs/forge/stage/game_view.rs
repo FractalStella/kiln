@@ -292,8 +292,7 @@ impl Engine {
                 self.call("game_size", json!([want.0, want.1]), Rk::Quiet);
             }
         }
-        let gpu_state: Option<(crate::gfx::gpu::Gpu, egui_wgpu::RenderState)> =
-            self.emb_host.as_ref().map(|embed| (embed.gpu.clone(), embed.rs.clone()));
+        let gpu_state: Option<(crate::gfx::gpu::Gpu, egui_wgpu::RenderState)> = self.gpu.clone();
         let host_for_frames: Option<&mut Host> = if self.game_host.is_some() { self.game_host.as_mut() } else { self.host.as_mut() };
         if let (Some(host), Some((gpu, rs))) = (host_for_frames, &gpu_state) {
             if let Some(mut frame) = host.game_frame() {

@@ -171,13 +171,13 @@ pub fn adopt(saved: &serde_json::Map<String, Value>) {
 
 impl Engine {
     pub(super) fn quiet_command(&mut self, id: &str, acts: &mut Vec<Act>) {
-        let in_scene: bool = self.center == 0 && self.scene.is_some();
+        let in_scene: bool = self.scene.is_some();
         let targets: Vec<String> = self.arrange_targets();
         let parent: String = if self.sel.is_empty() { ".".into() } else { self.sel.clone() };
         let current: String = self.scene.as_ref().map(|s| s.path.clone()).unwrap_or_default();
         match id {
             "save" => {
-                if self.scene.as_ref().is_some_and(|s| s.dirty || self.center == 0) {
+                if self.scene.is_some() {
                     self.call("save", json!([]), Rk::Saved(false));
                 }
                 self.save_code();
@@ -188,15 +188,15 @@ impl Engine {
                 kind: scene_ops::Tk::SaveAs,
             })),
             "save_all" => self.ops_cmd(scene_ops::Cmd::SaveAll),
-            "undo" if self.center == 0 => acts.push(Act::UndoAny),
-            "redo" if self.center == 0 => acts.push(Act::RedoAny),
+            "undo" => acts.push(Act::UndoAny),
+            "redo" => acts.push(Act::RedoAny),
             "new_scene" => {
                 if let Some(project) = self.project() {
                     let flat3d: bool = self.scene.as_ref().is_some_and(|s| s.is3d);
                     self.dlg = Some(Dlg::NewScene { dir: project, name: "new_scene".into(), root: if flat3d { 1 } else { 0 } });
                 }
             }
-            "close_scene" if self.center == 0 => self.close_tabs(vec![current]),
+            "close_scene" => self.close_tabs(vec![current]),
             "reopen_scene" => {
                 if let Some(scene) = self.xf.x.closed_scenes.pop() {
                     acts.push(Act::OpenScene(scene));

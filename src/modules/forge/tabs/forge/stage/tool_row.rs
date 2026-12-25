@@ -34,7 +34,7 @@ impl Engine {
     /// work on a running game is greyed there, and the game's own switch and menu join the row.
     pub(super) fn tool_row(&mut self, ui: &mut egui::Ui, game: bool, acts: &mut Vec<Act>) {
         let scene3 = self.scene.as_ref().is_some_and(|s| s.is3d);
-        let flat = if game { self.xf.mode2d || !scene3 } else { self.main_screen_now() == Some(main_screen::Screen::Flat) };
+        let flat = if game { self.xf.mode2d || !scene3 } else { self.main_screen_now() == main_screen::Screen::Flat };
         let playing = self.playing;
         let content = (game, playing, flat, self.xf.nav.shade, self.xf.local, self.through());
         let why = "Only for the scene: open its tab";

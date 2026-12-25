@@ -134,7 +134,6 @@ impl Engine {
                     self.call("save", json!([]), Rk::Saved(false));
                 }
                 self.save_code();
-                self.flush_embedded();
             }
             Cmd::Close => {
                 if dirty {

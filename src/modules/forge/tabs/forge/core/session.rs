@@ -392,7 +392,6 @@ impl Engine {
 
     pub(super) fn open_scene(&mut self, res: String) {
         if self.scene.as_ref().is_some_and(|s| s.path == res) {
-            self.center = 0;
             return;
         }
         if self.scene.as_ref().is_some_and(|s| s.dirty) {
@@ -403,7 +402,6 @@ impl Engine {
             self.call("save", json!([]), Rk::Saved(false));
         }
         self.call("open", json!([res.clone()]), Rk::Open(res));
-        self.center = 0;
     }
 
     /// Stops the running game.

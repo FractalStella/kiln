@@ -47,21 +47,13 @@ impl Engine {
     }
 
     /// Undo and Redo of the open game, file moves and deletes included. The History panel lists every step.
-    /// False while a script is in the middle: there the keys belong to its text.
-    pub(super) fn undo_or_redo(&mut self, redo: bool) -> bool {
-        if self.center != 0 {
-            return false;
-        }
+    pub(super) fn undo_or_redo(&mut self, redo: bool) {
         if self.in_game() {
             self.run(if redo { Act::RedoAny } else { Act::UndoAny });
         }
-        true
     }
 
     pub(super) fn next_step(&self, redo: bool) -> UndoNext {
-        if self.center != 0 {
-            return UndoNext::Unknown;
-        }
         let any = if redo { self.can_redo_any() } else { self.can_undo_any() };
         if !self.in_game() || !any {
             return UndoNext::Nothing;

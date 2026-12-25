@@ -2,11 +2,13 @@ diff --git a/platform/windows/SCsub b/platform/windows/SCsub
 index 0339d14..7de9abc 100644
 --- a/platform/windows/SCsub
 +++ b/platform/windows/SCsub
-@@ -29,6 +29,8 @@ common_win = [
+@@ -29,6 +29,10 @@ common_win = [
      "tts_driver_onecore.cpp",
  ]
  
-+common_win += ["kiln/display_server_kiln.cpp", "kiln/kiln_host.cpp", "kiln/kiln_platform.cpp"]
++# Kiln: the host is only in the editor, not in export templates.
++if env.editor_build:
++    common_win += ["kiln/display_server_kiln.cpp", "kiln/kiln_host.cpp", "kiln/kiln_platform.cpp"]
 +
  if env["angle"]:
      common_win += ["gl_manager_windows_angle.cpp"]
@@ -15,35 +17,44 @@ diff --git a/platform/windows/godot_windows.cpp b/platform/windows/godot_windows
 index 5c55a61..b9856fa 100644
 --- a/platform/windows/godot_windows.cpp
 +++ b/platform/windows/godot_windows.cpp
-@@ -28,6 +28,7 @@
+@@ -28,6 +28,9 @@
  /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
  /**************************************************************************/
  
++#ifdef TOOLS_ENABLED
 +#include "kiln/kiln_host.h"
++#endif
  #include "os_windows.h"
  
  #include "core/profiling/profiling.h"
-@@ -87,7 +88,9 @@ int widechar_main(int argc, wchar_t **argv) {
+@@ -87,7 +90,14 @@ int widechar_main(int argc, wchar_t **argv) {
  
  	TEST_MAIN_PARAM_OVERRIDE(argc, argv_utf8)
  
--	Error err = Main::setup(argv_utf8[0], argc - 1, &argv_utf8[1]);
++#ifdef TOOLS_ENABLED
++	// Kiln: the editor can run as the host; export templates start as stock Godot does.
 +	const char *kiln_shm = nullptr;
 +	std::vector<char *> kiln_args = kiln_host_args(argc, argv_utf8, &kiln_shm);
 +	Error err = Main::setup(argv_utf8[0], (int)kiln_args.size() - 1, &kiln_args[1]);
++#else
+ 	Error err = Main::setup(argv_utf8[0], argc - 1, &argv_utf8[1]);
++#endif
  
  	if (err != OK) {
  		for (int i = 0; i < argc; ++i) {
-@@ -102,7 +105,11 @@ int widechar_main(int argc, wchar_t **argv) {
+@@ -102,7 +112,15 @@ int widechar_main(int argc, wchar_t **argv) {
  	}
  
  	if (Main::start() == EXIT_SUCCESS) {
--		os.run();
++#ifdef TOOLS_ENABLED
 +		if (kiln_shm) {
 +			os.set_exit_code(kiln_host_loop(kiln_shm));
 +		} else {
 +			os.run();
 +		}
++#else
+ 		os.run();
++#endif
  	} else {
  		os.set_exit_code(EXIT_FAILURE);
  	}

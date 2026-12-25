@@ -56,7 +56,6 @@ fn every_setting_can_be_reset_and_new_ones_persist() {
     let mut prefs: EditorPrefs = EditorPrefs {
         ui_scale: 2.0,
         compact: true,
-        accent: 2,
         tooltip_delay: 1.5,
         autosave_minutes: 9,
         grid_size: 4.0,
