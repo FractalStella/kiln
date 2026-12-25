@@ -89,7 +89,7 @@ pub fn save(settings: &Settings) {
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        let _ = std::fs::write(path, settings.to_json().to_string());
+        let _ = crate::util::files::save_file(path, settings.to_json().to_string());
     }
 }
 

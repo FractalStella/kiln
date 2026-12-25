@@ -876,7 +876,7 @@ pub fn write_files(dir: &std::path::Path, files: &[(String, Vec<u8>)]) -> std::i
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d)?;
         }
-        std::fs::write(p, b)?;
+        crate::util::files::save_file(p, b)?;
         n += 1;
     }
     Ok(n)

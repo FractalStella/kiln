@@ -113,11 +113,11 @@ pub(super) fn scaffold(project: &Path, id: &str, name: &str) -> anyhow::Result<S
     std::fs::create_dir_all(&dir)?;
     let class = format!("Plugin{}", class_of(id));
     let manifest = json!({"id": id, "name": if name.trim().is_empty() { id } else { name.trim() }, "description": "", "version": "1", "requires": [], "autoload": {class.clone(): format!("{id}.gd")}});
-    std::fs::write(dir.join("kiln_plugin.json"), serde_json::to_string_pretty(&manifest).unwrap_or_default() + "\n")?;
+    crate::util::files::save_file(dir.join("kiln_plugin.json"), serde_json::to_string_pretty(&manifest).unwrap_or_default() + "\n")?;
     let script = format!(
         "extends Node\n\nfunc _ready() -> void:\n\tvar events := get_node_or_null(\"/root/KilnEvents\")\n\tif events != null:\n\t\tevents.register_command(\"{id}_hello\", func(c: Dictionary) -> void:\n\t\t\tprint(\"{id}: \", c.get(\"text\", \"hello\")))\n"
     );
-    std::fs::write(dir.join(format!("{id}.gd")), script)?;
+    crate::util::files::save_file(dir.join(format!("{id}.gd")), script)?;
     Ok(class)
 }
 

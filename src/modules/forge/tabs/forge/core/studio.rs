@@ -557,8 +557,8 @@ fn export_for_steam(project: &Path, goals: &[Value]) -> anyhow::Result<PathBuf> 
     let folder = project.join("store").join("steam");
     std::fs::create_dir_all(&folder)?;
     let (table, localisation) = steam_files(goals);
-    std::fs::write(folder.join("achievements.csv"), table)?;
-    std::fs::write(folder.join("achievements_english.vdf"), localisation)?;
+    crate::util::files::save_file(folder.join("achievements.csv"), table)?;
+    crate::util::files::save_file(folder.join("achievements_english.vdf"), localisation)?;
     Ok(folder)
 }
 
@@ -615,7 +615,7 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
         );
         if crate::theme::btn(ui, "Export CSV").clicked() {
             let out = proj.join("kiln").join("i18n").join(format!("{}.csv", st.lang));
-            st.msg = match std::fs::write(&out, to_csv(&st.source, &st.table)) {
+            st.msg = match crate::util::files::save_file(&out, to_csv(&st.source, &st.table)) {
                 Ok(_) => format!("Wrote {}", out.display()),
                 Err(e) => e.to_string(),
             };
@@ -639,7 +639,7 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
             let pairs = super::loc_extra::plural_pairs(proj, &st.source);
             let body = super::po::to_po_notes(&st.lang, &st.source, &st.table, true, &super::loc_extra::read_map(proj, "_notes.json"))
                 + &super::loc_extra::po_plurals(&st.lang, &pairs, &st.table, true);
-            st.msg = match std::fs::write(&out, body) {
+            st.msg = match crate::util::files::save_file(&out, body) {
                 Ok(_) => format!("Wrote {}", out.display()),
                 Err(e) => e.to_string(),
             };
@@ -673,7 +673,7 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
         {
             let out = proj.join("kiln").join("i18n").join(format!("{}.xlf", st.lang));
             let notes = super::loc_extra::read_map(proj, "_notes.json");
-            st.msg = match std::fs::write(&out, super::loc_extra::to_xliff(&st.lang, &st.source, &st.table, &notes)) {
+            st.msg = match crate::util::files::save_file(&out, super::loc_extra::to_xliff(&st.lang, &st.source, &st.table, &notes)) {
                 Ok(_) => format!("Wrote {}", out.display()),
                 Err(e) => e.to_string(),
             };

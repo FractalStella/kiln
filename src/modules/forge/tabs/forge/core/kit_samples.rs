@@ -296,7 +296,7 @@ pub(super) fn write(
         if let Some(folder) = file.parent() {
             std::fs::create_dir_all(folder)?;
         }
-        std::fs::write(file, text)?;
+        crate::util::files::save_file(file, text)?;
     }
     Ok(project.join(path(kit)))
 }

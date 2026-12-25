@@ -501,7 +501,7 @@ impl Engine {
                 if let Some(picked) = v["path"].as_str() {
                     if !picked.is_empty() {
                         self.remote_sel = picked.to_string();
-                        self.remote_at = Instant::now() - Duration::from_secs(5);
+                        self.remote_at = crate::util::time::instant_ago(5);
                     }
                 }
             }
@@ -517,12 +517,6 @@ impl Engine {
                 }
             }
             Rk::Mut => {
-                if let Some(position) = self.xf.place_at.take() {
-                    if let Some(created) = v["path"].as_str() {
-                        let created: String = created.to_string();
-                        self.call("set", json!([created, [], "position", position]), Rk::Mut);
-                    }
-                }
                 if let Some((card_id, card_name)) = self.xf.x.cast_bind.take() {
                     if let Some(created) = v["path"].as_str() {
                         let created: String = created.to_string();
@@ -677,7 +671,7 @@ impl Engine {
                     self.xf.x.game.focused_once = false;
                     self.xf.x.game.last_pos = None;
                     self.playing = true;
-                    self.remote_at = Instant::now() - Duration::from_secs(5);
+                    self.remote_at = crate::util::time::instant_ago(5);
                 } else {
                     let why: String = v["err"].as_str().unwrap_or("The game could not start").to_string();
                     self.status = why.clone();

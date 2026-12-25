@@ -362,7 +362,7 @@ pub fn create_variant(project: &Path, base: &Path) -> anyhow::Result<PathBuf> {
         number += 1;
     }
     let root_name: String = crate::ember::names::to_pascal(&stem);
-    std::fs::write(&target, variant_scene_text(&res_path(project, base), &root_name))?;
+    crate::util::files::save_file(&target, variant_scene_text(&res_path(project, base), &root_name))?;
     Ok(target)
 }
 

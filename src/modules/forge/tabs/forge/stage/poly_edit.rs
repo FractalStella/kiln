@@ -171,7 +171,7 @@ impl Engine {
         let points: Vec<[f32; 2]> = poly.points.iter().map(|point| [point.0, point.1]).collect();
         let args = if poly.bends.is_empty() { json!([self.sel, points]) } else { json!([self.sel, points, poly.bends]) };
         self.call("poly_set", args, Rk::Mut);
-        self.xf.x.poly.fetch_at = Instant::now() - Duration::from_secs(5);
+        self.xf.x.poly.fetch_at = crate::util::time::instant_ago(5);
     }
 
     fn poly_point_under(&self, affine: &Affine, view_x: f32, view_y: f32, scale: f32) -> Option<usize> {
@@ -345,7 +345,7 @@ impl Engine {
             self.poly_save();
         }
         if self.xf.x.poly.handle.take().is_some() {
-            self.xf.x.poly.fetch_at = Instant::now() - Duration::from_secs(5);
+            self.xf.x.poly.fetch_at = crate::util::time::instant_ago(5);
         }
     }
 

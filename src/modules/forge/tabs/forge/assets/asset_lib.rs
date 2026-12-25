@@ -182,7 +182,7 @@ fn install(plan: &Plan, project: &Path) -> anyhow::Result<usize> {
         let mut entry = archive.by_index(*index)?;
         let mut data: Vec<u8> = vec![];
         entry.read_to_end(&mut data)?;
-        std::fs::write(&target, data)?;
+        crate::util::files::save_file(&target, data)?;
         written += 1;
     }
     Ok(written)

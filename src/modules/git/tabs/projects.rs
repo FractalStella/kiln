@@ -148,10 +148,7 @@ pub struct Projects {
 }
 
 fn default_root() -> PathBuf {
-    std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(|h| PathBuf::from(h).join("Projects"))
-        .unwrap_or_else(|| PathBuf::from("."))
+    crate::workspace::home().join("Projects")
 }
 
 fn with_root(root: PathBuf) -> Projects {

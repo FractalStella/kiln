@@ -289,7 +289,6 @@ pub(crate) struct Xf {
     pub stats_val: Value,
     pub paused_game: bool,
     pub cmds: Vec<String>,
-    pub place_at: Option<String>,
     pub x: extras::Extras,
 }
 
@@ -348,7 +347,6 @@ impl Default for Xf {
             stats_val: Value::Null,
             paused_game: false,
             cmds: vec![],
-            place_at: None,
             x: extras::Extras::default(),
         }
     }

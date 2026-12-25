@@ -208,7 +208,7 @@ pub fn save_into(dialog: impl FnOnce() -> Dialog + Send + 'static, write: impl F
 }
 pub fn save_bytes(dialog: impl FnOnce() -> Dialog + Send + 'static, bytes: Vec<u8>) {
     save(dialog, move |p| {
-        std::fs::write(p, &bytes)
+        crate::util::files::save_file(p, &bytes)
             .map(|_| format!("Saved {}", p.display()))
             .map_err(|e| anyhow::anyhow!("Could not write {}: {e}", p.display()))
     });

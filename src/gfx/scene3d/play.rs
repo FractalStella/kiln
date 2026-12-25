@@ -93,36 +93,7 @@ pub fn ray_tri(o: Vec3, d: Vec3, t: &[Vec3; 3]) -> Option<f32> {
     (k > 1e-5).then_some(k)
 }
 pub fn closest_on_tri(p: Vec3, t: &[Vec3; 3]) -> Vec3 {
-    let (a, b, c) = (t[0], t[1], t[2]);
-    let (ab, ac, ap) = (b - a, c - a, p - a);
-    let (d1, d2) = (ab.dot(ap), ac.dot(ap));
-    if d1 <= 0.0 && d2 <= 0.0 {
-        return a;
-    }
-    let bp = p - b;
-    let (d3, d4) = (ab.dot(bp), ac.dot(bp));
-    if d3 >= 0.0 && d4 <= d3 {
-        return b;
-    }
-    let vc = d1 * d4 - d3 * d2;
-    if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
-        return a + ab * (d1 / (d1 - d3));
-    }
-    let cp = p - c;
-    let (d5, d6) = (ab.dot(cp), ac.dot(cp));
-    if d6 >= 0.0 && d5 <= d6 {
-        return c;
-    }
-    let vb = d5 * d2 - d1 * d6;
-    if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
-        return a + ac * (d2 / (d2 - d6));
-    }
-    let va = d3 * d6 - d5 * d4;
-    if va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0 {
-        return b + (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6)));
-    }
-    let den = 1.0 / (va + vb + vc);
-    a + ab * (vb * den) + ac * (vc * den)
+    super::voxel::nearest_on_triangle(p, t[0], t[1], t[2])
 }
 pub fn collision_tris(scene: &BuildScene) -> (Vec<[Vec3; 3]>, bool) {
     let (w, vis) = (scene.world_matrices(), scene.effective_visible());
@@ -485,16 +456,18 @@ impl BuildTab {
         ] {
             painter.line_segment([c + a, c + b], egui::Stroke::new(2.0, crate::theme::a(crate::theme::TEXT, 200)));
         }
-        let grabbed = self.lv.play.as_ref().is_some_and(|p| p.grabbed);
-        let help = format!(
-            "PLAYING  ·  WASD move  ·  Space jump  ·  Shift run  ·  F fly{}  ·  R restart  ·  Esc stop{}",
-            if fly { " (on: Space up, C down)" } else { "" },
-            if grabbed { "" } else { "  ·  click to capture the mouse" }
-        );
-        let gal = painter.layout_no_wrap(help, egui::FontId::proportional(crate::theme::text::BODY), crate::theme::TEXT);
-        let at = rect.center_top() + vec2(-gal.size().x * 0.5, 10.0);
-        painter.rect_filled(Rect::from_min_size(at, gal.size()).expand2(vec2(10.0, 5.0)), 6.0, crate::theme::a(crate::theme::SHADOW, 150));
-        painter.galley(at, gal, crate::theme::TEXT);
+        // Only until the mouse is captured: nothing else stands over the level while you walk in it.
+        if !self.lv.play.as_ref().is_some_and(|p| p.grabbed) {
+            let help = "Click to capture the mouse. WASD moves, Space jumps, Shift runs, F flies, R restarts, Esc stops";
+            let gal = painter.layout_no_wrap(help.into(), egui::FontId::proportional(crate::theme::text::BODY), crate::theme::TEXT);
+            let at = rect.center_top() + vec2(-gal.size().x * 0.5, 10.0);
+            painter.rect_filled(
+                Rect::from_min_size(at, gal.size()).expand2(vec2(10.0, 5.0)),
+                6.0,
+                crate::theme::a(crate::theme::SHADOW, 150),
+            );
+            painter.galley(at, gal, crate::theme::TEXT);
+        }
         painter.text(
             rect.left_bottom() + vec2(10.0, -10.0),
             Align2::LEFT_BOTTOM,
@@ -607,7 +580,7 @@ pub fn godot_exe() -> Option<std::path::PathBuf> {
             }
         }
     }
-    for p in ["/Applications/Godot.app/Contents/MacOS/Godot", "/usr/local/bin/godot", "/opt/godot/godot"] {
+    for p in ["/usr/local/bin/godot", "/opt/godot/godot"] {
         let p = std::path::PathBuf::from(p);
         if p.exists() {
             return Some(p);
@@ -617,6 +590,6 @@ pub fn godot_exe() -> Option<std::path::PathBuf> {
 }
 pub fn remember_godot(p: &std::path::Path) {
     if let Some(d) = crate::shell::data_dir(false) {
-        let _ = std::fs::write(d.join("godot_path.txt"), p.display().to_string());
+        let _ = crate::util::files::save_file(d.join("godot_path.txt"), p.display().to_string());
     }
 }

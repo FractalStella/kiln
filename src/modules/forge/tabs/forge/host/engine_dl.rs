@@ -199,10 +199,6 @@ pub(super) fn download(ctx: &egui::Context, dest: PathBuf) {
     });
 }
 
-fn mb(bytes: u64) -> String {
-    format!("{:.0} MB", bytes as f64 / 1_048_576.0)
-}
-
 impl Engine {
     pub(super) fn engine_missing_panel(&mut self, ui: &mut egui::Ui) {
         use crate::theme::Tone;
@@ -260,7 +256,7 @@ impl Engine {
                         if theme::primary_button(
                             ui,
                             "",
-                            &format!("{} the engine ({})", if stale { "Update" } else { "Download" }, mb(size)),
+                            &format!("{} the engine ({})", if stale { "Update" } else { "Download" }, crate::util::text::size_text(size)),
                             &format!("Version {ver}, from the Kiln releases page"),
                         )
                         .clicked()

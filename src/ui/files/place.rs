@@ -81,16 +81,7 @@ pub fn is_screen_thread() -> bool {
 }
 
 pub fn slug(title: &str) -> String {
-    let mut out = String::new();
-    for c in title.chars() {
-        if c.is_ascii_alphanumeric() {
-            out.push(c.to_ascii_lowercase());
-        } else if !out.is_empty() && !out.ends_with('_') {
-            out.push('_');
-        }
-    }
-    let out = out.trim_end_matches('_').to_string();
-    if out.is_empty() { "files".into() } else { out }
+    crate::util::text::slug(title, '_', "files")
 }
 
 pub use super::layout::asset_base;

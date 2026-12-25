@@ -480,7 +480,7 @@ fn write(root: &Path, rel: &str, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(d) = p.parent() {
         std::fs::create_dir_all(d)?;
     }
-    std::fs::write(p, bytes)
+    crate::util::files::save_file(p, bytes)
 }
 
 pub struct Report {

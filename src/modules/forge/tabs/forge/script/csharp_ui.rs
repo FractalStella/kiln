@@ -250,7 +250,7 @@ pub(super) fn add_script(project: &Path, dir: &Path, name: &str, template: u8, b
     }
     csharp::ensure_project(project)?;
     std::fs::create_dir_all(dir)?;
-    std::fs::write(&source, text_for(&stem, base, template))?;
+    crate::util::files::save_file(&source, text_for(&stem, base, template))?;
     super::scripts::ensure_uid(&source);
     Ok(source)
 }

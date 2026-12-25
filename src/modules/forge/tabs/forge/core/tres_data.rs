@@ -92,7 +92,7 @@ pub(super) fn literal(v: &Value) -> String {
 /// Writes `file` (relative to the project) and says what failed and what to do when it cannot.
 pub(super) fn save(project: &Path, file: &str, text: &str, what: &str) -> bool {
     let path = project.join(file);
-    let wrote = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::write(&path, text));
+    let wrote = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| crate::util::files::save_file(&path, text));
     match wrote {
         Ok(()) => true,
         Err(why) => {

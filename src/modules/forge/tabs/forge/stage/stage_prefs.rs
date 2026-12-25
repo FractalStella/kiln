@@ -64,7 +64,7 @@ impl Engine {
                 let _ = std::fs::create_dir_all(parent);
             }
             let first_write: bool = !path.exists();
-            let _ = std::fs::write(path, current.to_string());
+            let _ = crate::util::files::save_file(path, current.to_string());
             if first_write {
                 super::newgame::keep_generated_out_of_git(&project);
             }

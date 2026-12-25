@@ -8,6 +8,9 @@ pub fn files_into(dir: &Path, skip: &dyn Fn(&str) -> bool, keep: &dyn Fn(&Path) 
             continue;
         }
         if path.is_dir() {
+            if entry.file_type().is_ok_and(|t| t.is_symlink()) && !link_ends(&path) {
+                continue;
+            }
             files_into(&path, skip, keep, out);
         } else if keep(&path) {
             out.push(path);
@@ -84,7 +87,7 @@ pub fn move_folder(from: &Path, to: &Path) -> std::io::Result<()> {
     let name = to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let temporary = to.with_file_name(format!(".{name}.moving"));
     let _ = std::fs::remove_dir_all(&temporary);
-    if let Err(e) = copy_all(from, &temporary) {
+    if let Err(e) = copy_folder(from, &temporary, &|_| false) {
         let _ = std::fs::remove_dir_all(&temporary);
         return Err(e);
     }
@@ -92,16 +95,32 @@ pub fn move_folder(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::remove_dir_all(from)
 }
 
-fn copy_all(from: &Path, to: &Path) -> std::io::Result<()> {
+/// Copies a folder, without what `skip` answers true for (it gets each full path). Links are followed, so the copy
+/// stands on its own; a link that leads nowhere or back up to a folder around it is left out.
+pub fn copy_folder(from: &Path, to: &Path, skip: &dyn Fn(&Path) -> bool) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;
+        let path = entry.path();
+        if skip(&path) || (entry.file_type()?.is_symlink() && !link_ends(&path)) {
+            continue;
+        }
         let target = to.join(entry.file_name());
-        if entry.file_type()?.is_dir() {
-            copy_all(&entry.path(), &target)?;
+        if path.is_dir() {
+            copy_folder(&path, &target, skip)?;
         } else {
-            std::fs::copy(entry.path(), target)?;
+            std::fs::copy(&path, target)?;
         }
     }
     Ok(())
 }
+
+/// A link that leads to something, and not to a folder it stands in: following that one never ends.
+fn link_ends(link: &Path) -> bool {
+    let Ok(target) = std::fs::canonicalize(link) else { return false };
+    link.parent().and_then(|p| std::fs::canonicalize(p).ok()).is_none_or(|here| !here.starts_with(&target))
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/util/files/tests.rs"]
+mod tests;

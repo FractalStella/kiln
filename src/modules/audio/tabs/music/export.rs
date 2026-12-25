@@ -200,14 +200,7 @@ pub fn sfx_wav(p: &sfx::SfxParams) -> Vec<u8> {
     encode_wav(&[sfx::generate(p, 44100)], 44100, None, 16)
 }
 pub fn slug(s: &str) -> String {
-    let r: String = s.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
-    let mut o = String::new();
-    for c in r.trim_matches('_').chars() {
-        if !(c == '_' && o.ends_with('_')) {
-            o.push(c);
-        }
-    }
-    if o.is_empty() { "untitled".into() } else { o }
+    crate::util::text::slug(s, '_', "untitled")
 }
 
 #[cfg(test)]

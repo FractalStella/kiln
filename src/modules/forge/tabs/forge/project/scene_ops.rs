@@ -72,7 +72,7 @@ pub(crate) struct Ops {
 impl Ops {
     pub(super) fn forget_recent(&mut self, path: &str) {
         self.recent.retain(|r| r != path);
-        let _ = std::fs::write(recent_file(&self.proj), serde_json::to_string(&self.recent).unwrap_or_default());
+        let _ = crate::util::files::save_file(recent_file(&self.proj), serde_json::to_string(&self.recent).unwrap_or_default());
     }
 }
 
@@ -238,7 +238,7 @@ impl Engine {
             o.recent.insert(0, cur.clone());
             o.recent.truncate(12);
             let _ = std::fs::create_dir_all(proj.join(".godot"));
-            let _ = std::fs::write(recent_file(&proj), serde_json::to_string(&o.recent).unwrap_or_default());
+            let _ = crate::util::files::save_file(recent_file(&proj), serde_json::to_string(&o.recent).unwrap_or_default());
         }
         o.last = cur;
     }
@@ -1045,7 +1045,7 @@ pub(super) fn make_inherited_scene(base: &Path, base_res: &str) -> anyhow::Resul
             text.lines().find(|line| line.starts_with("[node name=\"")).and_then(|line| line.split('"').nth(1).map(String::from))
         })
         .unwrap_or_else(|| stem.clone());
-    std::fs::write(&target, inherited_scene_text(base_res, &root))?;
+    crate::util::files::save_file(&target, inherited_scene_text(base_res, &root))?;
     Ok(target)
 }
 

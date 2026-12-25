@@ -1322,7 +1322,7 @@ fn locale_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         if theme::sbtn(ui, "Make a translation template (.pot)").on_hover_text("Collects every tr(\"...\") in scripts and every label, title, tooltip and placeholder text in scenes into translations/translations.pot, ready to hand to translators").clicked() {
             let (text, count) = super::pot::generate(proj);
             let dir = proj.join("translations");
-            let result = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(dir.join("translations.pot"), text));
+            let result = std::fs::create_dir_all(&dir).and_then(|_| crate::util::files::save_file(dir.join("translations.pot"), text));
             match result { Ok(()) => st.msg = format!("Wrote translations/translations.pot with {count} text{}", if count == 1 { "" } else { "s" }), Err(e) => st.msg = format!("Could not write the template: {e}") }
         }
     });

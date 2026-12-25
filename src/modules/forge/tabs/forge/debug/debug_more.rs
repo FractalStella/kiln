@@ -48,15 +48,9 @@ impl MoreDebug {
     }
 }
 
-pub(super) fn bytes_text(bytes: i64) -> String {
-    let value: f64 = bytes.max(0) as f64;
-    if value >= 1_048_576.0 {
-        format!("{:.2} MB", value / 1_048_576.0)
-    } else if value >= 1024.0 {
-        format!("{:.1} KB", value / 1024.0)
-    } else {
-        format!("{value:.0} B")
-    }
+/// The engine sends signed counts; it never means less than nothing.
+fn bytes_text(bytes: i64) -> String {
+    crate::util::text::size_text(bytes.max(0) as u64)
 }
 
 fn graph(ui: &mut egui::Ui, values: &VecDeque<(i64, i64)>) {

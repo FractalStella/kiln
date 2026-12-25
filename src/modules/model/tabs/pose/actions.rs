@@ -170,14 +170,14 @@ impl Pose {
                             .set_file_name(name)
                     },
                     move |path| {
-                        std::fs::write(path, picture(&sc, &meshes, w, h)?)?;
+                        crate::util::files::save_file(path, picture(&sc, &meshes, w, h)?)?;
                         let extra = if sc.guides && sc.guides_file {
                             let g = rooms::lines_png(rooms::guides_cam(&cam_of(&sc.view), w as f32, h as f32), w as usize, h as usize);
                             let gp = path.with_file_name(format!(
                                 "{}_guides.png",
                                 path.file_stem().map_or_else(|| "pose".into(), |s| s.to_string_lossy().to_string())
                             ));
-                            std::fs::write(&gp, crate::imgfmt::png(w, h, &g, image::ExtendedColorType::Rgba8)?)?;
+                            crate::util::files::save_file(&gp, crate::imgfmt::png(w, h, &g, image::ExtendedColorType::Rgba8)?)?;
                             format!(" and the guides to {}", gp.display())
                         } else {
                             String::new()
@@ -264,7 +264,7 @@ impl Pose {
                                     } else {
                                         let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
                                         let bytes = glbfig::build(&p, vrm, &name)?;
-                                        std::fs::write(path, bytes)?;
+                                        crate::util::files::save_file(path, bytes)?;
                                         let retarget = !vrm && glbfig::godot_companions(path)?;
                                         Ok(if retarget {
                                             format!("Exported {} with humanoid retargeting set up for the engine", path.display())
@@ -333,7 +333,9 @@ impl Pose {
                                 if fbx {
                                     bytes = crate::export::fbx::from_glb(&bytes)?.into_bytes();
                                 }
-                                std::fs::write(path, bytes).map(|_| format!("Exported {}", path.display())).map_err(anyhow::Error::from)
+                                crate::util::files::save_file(path, bytes)
+                                    .map(|_| format!("Exported {}", path.display()))
+                                    .map_err(anyhow::Error::from)
                             },
                         );
                     }
@@ -386,7 +388,9 @@ impl Pose {
                                     if fbx {
                                         bytes = crate::export::fbx::from_glb(&bytes)?.into_bytes();
                                     }
-                                    std::fs::write(path, bytes).map(|_| format!("Exported {}", path.display())).map_err(anyhow::Error::from)
+                                    crate::util::files::save_file(path, bytes)
+                                        .map(|_| format!("Exported {}", path.display()))
+                                        .map_err(anyhow::Error::from)
                                 },
                             );
                         }
@@ -538,6 +542,6 @@ pub(super) fn hand_to_animate(p: &Prop, clip: &str, keys: &clips::Keys) -> anyho
     let folder = std::env::temp_dir().join(format!("kiln_to_animate_{}", std::process::id()));
     std::fs::create_dir_all(&folder)?;
     let file = folder.join(format!("{safe}.glb"));
-    std::fs::write(&file, bytes)?;
+    crate::util::files::save_file(&file, bytes)?;
     Ok(file)
 }

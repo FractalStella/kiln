@@ -238,7 +238,7 @@ impl Engine {
                     Ok(h) => {
                         self.host = Some(h);
                         self.status = "Starting…".into();
-                        self.files_at = Instant::now() - Duration::from_secs(60);
+                        self.files_at = crate::util::time::instant_ago(60);
                     }
                     Err(e) => {
                         self.status = format!("{e:#}");

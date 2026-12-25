@@ -170,12 +170,7 @@ pub(super) fn write_safe(file: &Path, text: &str) -> anyhow::Result<()> {
             let _ = std::fs::write(file.with_extension("cfg.bak"), old);
         }
     }
-    let tmp = file.with_extension("cfg.tmp");
-    std::fs::write(&tmp, text)?;
-    std::fs::rename(&tmp, file).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        anyhow::Error::from(e)
-    })
+    Ok(crate::util::files::save_file(file, text)?)
 }
 
 pub(super) fn opt<'a>(p: &'a Preset, key: &str) -> Option<&'a str> {
@@ -559,7 +554,7 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
             crate::theme::kit::form_row(
                 ui,
                 "Export template",
-                "Godot's export template for this platform. Without it the export cannot run.",
+                "The engine's export template for this platform. Without it the export cannot run.",
                 |ui| {
                     ui.label(RichText::new(if ready { "installed" } else { "missing" }).color(if ready {
                         crate::theme::SUCCESS

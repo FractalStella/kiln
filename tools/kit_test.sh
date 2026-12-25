@@ -17,5 +17,6 @@ for l in log:
     if "FAIL" in l or "SCRIPT ERROR" in l: fails += 1
 print("RESULT", "OK" if fails == 0 and any("DONE" in l for l in log) else "FAILED")
 PY
-KILN_HARNESS_DIR="$W" python3 tools/engine_harness.py "$W/t.py"
+KILN_HARNESS_DIR="$W" python3 tools/engine_harness.py "$W/t.py" | tee "$W/out"
+grep -q "^RESULT OK" "$W/out"
 

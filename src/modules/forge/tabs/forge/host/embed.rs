@@ -180,7 +180,7 @@ impl Engine {
         if let Some((title, ext)) = chosen {
             match new_editor_file(&project, title, ext) {
                 Ok(path) => {
-                    self.files_at = Instant::now() - Duration::from_secs(60);
+                    self.files_at = crate::util::time::instant_ago(60);
                     if !self.open_asset(path.clone()) {
                         let _ = std::fs::remove_file(path);
                     }
@@ -243,7 +243,7 @@ impl Engine {
             Ok(_) => {
                 e.failed = false;
                 e.note = format!("saved {}", chrono_free_now());
-                self.files_at = Instant::now() - Duration::from_secs(60);
+                self.files_at = crate::util::time::instant_ago(60);
             }
             Err(er) => {
                 e.failed = true;

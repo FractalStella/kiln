@@ -440,7 +440,7 @@ impl Engine {
         {
             self.xf.x.view_kicks += 1;
             self.sent_size = (want.0, want.1 + 1);
-            self.want_since = Instant::now() - Duration::from_secs(1);
+            self.want_since = crate::util::time::instant_ago(1);
             let kick: (u32, u32) = if self.xf.nav.quad { ((want.0 * 3 + 1) / 2, want.1 + 1) } else { (want.0, want.1 + 1) };
             self.call("size", json!([kick.0, kick.1]), Rk::Quiet);
             self.send_cams();

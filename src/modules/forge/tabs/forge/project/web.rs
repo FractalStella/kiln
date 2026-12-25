@@ -1211,15 +1211,10 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
                         match serve(out.clone(), o.threads) {
                             Ok(p) => {
                                 let url = format!("http://127.0.0.1:{}/", p.port);
-                                let program = if cfg!(windows) {
-                                    "explorer"
-                                } else if cfg!(target_os = "macos") {
-                                    "open"
-                                } else {
-                                    "xdg-open"
+                                st.msg = match crate::open_target::open_target(&url) {
+                                    Ok(()) => format!("Serving {} at {url}", out.display()),
+                                    Err(e) => format!("Serving {}. Open {url} in a browser (Kiln could not: {e})", out.display()),
                                 };
-                                let _ = crate::quiet_command::quiet_command(program).arg(&url).spawn();
-                                st.msg = format!("Serving {} at {url}", out.display());
                                 st.preview = Some(p);
                             }
                             Err(e) => st.msg = format!("{e:#}"),

@@ -76,7 +76,7 @@ impl Engine {
                         "scene:set_object_property",
                         vec![dbg::Var::Int(*id as i64), dbg::Var::Str(name.to_string()), dbg::parse_value(text)],
                     );
-                    self.remote_at = Instant::now() - Duration::from_secs(5);
+                    self.remote_at = crate::util::time::instant_ago(5);
                 }
                 true
             }
@@ -109,7 +109,7 @@ impl Engine {
                         }
                     }
                 }
-                self.remote_at = Instant::now() - Duration::from_secs(5);
+                self.remote_at = crate::util::time::instant_ago(5);
                 true
             }
             "play_undo" => {
@@ -120,7 +120,7 @@ impl Engine {
                             vec![dbg::Var::Int(*id as i64), dbg::Var::Str(name.to_string()), dbg::parse_value(&text)],
                         );
                     }
-                    self.remote_at = Instant::now() - Duration::from_secs(5);
+                    self.remote_at = crate::util::time::instant_ago(5);
                 }
                 true
             }
@@ -351,7 +351,7 @@ impl Engine {
         }
         self.xf.x.session_last = text.clone();
         let _ = std::fs::create_dir_all(root.join(".godot"));
-        let _ = std::fs::write(root.join(".godot").join("kiln_session.json"), text);
+        let _ = crate::util::files::save_file(root.join(".godot").join("kiln_session.json"), text);
     }
 
     pub(super) fn main_scene_prompt(&mut self, ctx: &egui::Context) {
@@ -435,7 +435,7 @@ impl Engine {
                 self.xf.x.game.blank_since = None;
                 self.xf.x.game.frame = (0, 0);
                 self.playing = true;
-                self.remote_at = Instant::now() - Duration::from_secs(5);
+                self.remote_at = crate::util::time::instant_ago(5);
             }
             Err(e) => {
                 notify(Level::Error, format!("{e:#}"));

@@ -374,7 +374,7 @@ pub fn set_config(mut c: Config) {
     if let Some(d) = dir() {
         let _ = std::fs::create_dir_all(&d);
         if let Ok(t) = serde_json::to_string_pretty(&c) {
-            let _ = std::fs::write(d.join("config.json"), t);
+            let _ = crate::util::files::save_file(d.join("config.json"), t);
         }
     }
     *CFG.lock().unwrap_or_else(|e| e.into_inner()) = Some(c);
@@ -771,25 +771,12 @@ pub fn draw_builtin_behind(
         pieces = pieces.into_iter().flat_map(|p| subtract(p, *dim)).collect();
         faint_pieces.extend(open_pieces(dim.intersect(full), &hole_list));
     }
-    for piece in faint_pieces {
-        let to_u = |x: f32| u0 + (x - full.left()) / full.width() * uv_w;
-        let to_v = |y: f32| v0 + (y - full.top()) / full.height() * uv_h;
-        painter.image(
-            tex.id(),
-            piece,
-            Rect::from_min_max(pos2(to_u(piece.left()), to_v(piece.top())), pos2(to_u(piece.right()), to_v(piece.bottom()))),
-            faint,
-        );
-    }
-    for piece in pieces {
-        let to_u = |x: f32| u0 + (x - full.left()) / full.width() * uv_w;
-        let to_v = |y: f32| v0 + (y - full.top()) / full.height() * uv_h;
-        painter.image(
-            tex.id(),
-            piece,
-            Rect::from_min_max(pos2(to_u(piece.left()), to_v(piece.top())), pos2(to_u(piece.right()), to_v(piece.bottom()))),
-            tint,
-        );
+    let to_u = |x: f32| u0 + (x - full.left()) / full.width() * uv_w;
+    let to_v = |y: f32| v0 + (y - full.top()) / full.height() * uv_h;
+    let faint_first = faint_pieces.into_iter().map(|p| (p, faint)).chain(pieces.into_iter().map(|p| (p, tint)));
+    for (piece, ink) in faint_first {
+        let part = Rect::from_min_max(pos2(to_u(piece.left()), to_v(piece.top())), pos2(to_u(piece.right()), to_v(piece.bottom())));
+        painter.image(tex.id(), piece, part, ink);
     }
     true
 }

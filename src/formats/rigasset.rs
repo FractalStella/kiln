@@ -118,11 +118,14 @@ pub fn bake(c: &mut Compositor, doc: &Doc, name: &str, scale: f32, prog: Option<
             file = format!("{}_{k}.png", export::slug(&a.name));
             k += 1;
         }
-        std::fs::write(dir.join(&file), crate::imgfmt::png(cols as u32 * fw, rows as u32 * fh, &px, image::ExtendedColorType::Rgba8)?)?;
+        crate::util::files::save_file(
+            dir.join(&file),
+            crate::imgfmt::png(cols as u32 * fw, rows as u32 * fh, &px, image::ExtendedColorType::Rgba8)?,
+        )?;
         clips.push(Clip { name: a.name.clone(), file, frames: nf, cols, fps: a.fps, looping: a.looping });
     }
     let asset = Asset { name: name.to_string(), fw, fh, origin: [-x0 * scale, y1 * scale], clips };
-    std::fs::write(dir.join("asset.json"), serde_json::to_vec_pretty(&asset)?)?;
+    crate::util::files::save_file(dir.join("asset.json"), serde_json::to_vec_pretty(&asset)?)?;
     Ok(asset)
 }
 

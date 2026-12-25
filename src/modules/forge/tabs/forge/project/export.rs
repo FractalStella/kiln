@@ -124,8 +124,6 @@ pub(super) fn template_version(version_line: &str) -> Option<String> {
 pub(super) fn templates_dir(version: &str) -> Option<PathBuf> {
     let base = if cfg!(windows) {
         std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("Godot"))
-    } else if cfg!(target_os = "macos") {
-        std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Application Support/Godot"))
     } else {
         std::env::var_os("XDG_DATA_HOME")
             .map(PathBuf::from)

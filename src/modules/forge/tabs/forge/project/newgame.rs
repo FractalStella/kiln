@@ -55,7 +55,7 @@ pub const KILN_LOGO: &str = include_str!("../../../../../../assets/icons/kiln.sv
 pub fn use_kiln_icon(project: &Path) -> Option<String> {
     let target: PathBuf = project.join("kiln_icon.svg");
     if !target.exists() {
-        std::fs::write(&target, KILN_LOGO).ok()?;
+        crate::util::files::save_file(&target, KILN_LOGO).ok()?;
     }
     Some("res://kiln_icon.svg".to_string())
 }
@@ -122,7 +122,7 @@ pub fn keep_kiln_folder_private(game: &Path) {
     for (name, text) in [(".gitignore", "*\n"), (".gdignore", "")] {
         let file = folder.join(name);
         if !file.exists() {
-            let _ = std::fs::write(file, text);
+            let _ = crate::util::files::save_file(file, text);
         }
     }
 }
@@ -226,7 +226,7 @@ pub fn create(parent: &Path, raw_name: &str, template: &Template, git: bool) -> 
         if let Some(folder) = file.parent() {
             std::fs::create_dir_all(folder)?;
         }
-        std::fs::write(&file, text)?;
+        crate::util::files::save_file(&file, text)?;
     }
     if git && !dest.ancestors().skip(1).any(|a| a.join(".git").exists()) {
         let _ = crate::modules::git::tabs::projects::core::init_repo(&dest);

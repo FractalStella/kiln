@@ -27,6 +27,11 @@ fn text_field(ui: &mut egui::Ui, id: egui::Id, cur: &str, multiline: bool) -> Op
     if r.lost_focus() && buf != cur { Some(buf) } else { None }
 }
 
+/// `value` in the range the engine gave, which may be the wrong way round or hold no number (`clamp` panics on both).
+fn within(value: f64, low: f64, high: f64) -> f64 {
+    value.max(low.min(high)).min(high.max(low))
+}
+
 fn vec_parts(s: &str) -> Option<(String, Vec<f32>)> {
     let (name, rest) = s.split_once('(')?;
     let inner = rest.strip_suffix(')')?;
@@ -169,7 +174,7 @@ pub(super) fn spin(
             let clean: String = text.trim().trim_end_matches(suffix.trim()).trim().replace(',', ".");
             if let Ok(mut parsed) = clean.parse::<f64>() {
                 if let Some((low, high)) = range {
-                    parsed = parsed.clamp(low, high);
+                    parsed = within(parsed, low, high);
                 }
                 if parsed != *value {
                     *value = parsed;
@@ -239,7 +244,7 @@ pub(super) fn spin(
                 next = (next / step).round() * step;
             }
             if let Some((low, high)) = range {
-                next = next.clamp(low, high);
+                next = within(next, low, high);
             }
             if next != *value {
                 *value = next;
@@ -1037,7 +1042,7 @@ impl Engine {
                                 }
                                 if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && buf != *v {
                                     acts.push(Act::Call("play_set", json!([rsel.clone(), n.clone(), buf.clone()]), Rk::Quiet));
-                                    this.remote_at = Instant::now() - Duration::from_secs(5);
+                                    this.remote_at = crate::util::time::instant_ago(5);
                                 }
                             });
                         }
@@ -1059,7 +1064,7 @@ impl Engine {
                 .clicked()
             {
                 self.remote_sel = p.clone();
-                self.remote_at = Instant::now() - Duration::from_secs(5);
+                self.remote_at = crate::util::time::instant_ago(5);
             }
         });
         if let Some(a) = n["k"].as_array() {

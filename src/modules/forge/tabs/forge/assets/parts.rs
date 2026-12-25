@@ -706,20 +706,11 @@ pub(super) fn get(store: &Path, id: &str) -> Option<Part> {
 }
 fn write_part(store: &Path, p: &Part) -> anyhow::Result<()> {
     std::fs::create_dir_all(store.join(&p.id))?;
-    std::fs::write(store.join(&p.id).join("part.json"), serde_json::to_string_pretty(p)? + "\n").map_err(anyhow::Error::from)
+    crate::util::files::save_file(store.join(&p.id).join("part.json"), serde_json::to_string_pretty(p)? + "\n").map_err(anyhow::Error::from)
 }
 
 pub(super) fn slug(s: &str) -> String {
-    let r: String = s.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
-    let mut out = String::new();
-    for c in r.chars() {
-        if c == '-' && out.ends_with('-') {
-            continue;
-        }
-        out.push(c);
-    }
-    let t = out.trim_matches('-').to_string();
-    if t.is_empty() { "part".into() } else { t }
+    crate::util::text::slug(s, '-', "part")
 }
 
 #[derive(Clone, Debug, Default)]
@@ -846,7 +837,7 @@ pub(super) fn save_part(project: &Path, store: &Path, spec: &SaveSpec) -> anyhow
         if let Some(parent) = dest.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::write(&dest, bytes)?;
+        crate::util::files::save_file(&dest, bytes)?;
         meta_files.push(PartFile { rel, kind: (*kind).into(), hash: hash(bytes) });
     }
     let mut history = prior.as_ref().map(|p| p.history.clone()).unwrap_or_default();
@@ -984,7 +975,7 @@ pub(super) fn install(project: &Path, store: &Path, id: &str) -> anyhow::Result<
         if let Some(p) = dest.parent() {
             std::fs::create_dir_all(p)?;
         }
-        std::fs::write(&dest, &bytes)?;
+        crate::util::files::save_file(&dest, &bytes)?;
         files.insert(rel, hash(&bytes));
     }
     if !part.requires.is_empty() {
@@ -1150,7 +1141,7 @@ pub(super) fn apply_pull(project: &Path, store: &Path, slug_key: &str, take_thei
                 if let Some(p) = dest.parent() {
                     std::fs::create_dir_all(p)?;
                 }
-                std::fs::write(&dest, &inc[&it.rel])?;
+                crate::util::files::save_file(&dest, &inc[&it.rel])?;
                 inst.files.insert(it.rel.clone(), hash(&inc[&it.rel]));
                 changed += 1;
             }
@@ -1160,7 +1151,7 @@ pub(super) fn apply_pull(project: &Path, store: &Path, slug_key: &str, take_thei
                         &dest,
                         dest.with_extension(format!("{}.mine", dest.extension().and_then(|e| e.to_str()).unwrap_or("bak"))),
                     );
-                    std::fs::write(&dest, bytes)?;
+                    crate::util::files::save_file(&dest, bytes)?;
                     inst.files.insert(it.rel.clone(), hash(&inc[&it.rel]));
                     changed += 1;
                 }
@@ -1172,7 +1163,7 @@ pub(super) fn apply_pull(project: &Path, store: &Path, slug_key: &str, take_thei
                         dest.with_extension(format!("{}.mine", dest.extension().and_then(|e| e.to_str()).unwrap_or("bak"))),
                     );
                 }
-                std::fs::write(&dest, &inc[&it.rel])?;
+                crate::util::files::save_file(&dest, &inc[&it.rel])?;
                 inst.files.insert(it.rel.clone(), hash(&inc[&it.rel]));
                 changed += 1;
             }
@@ -1301,7 +1292,7 @@ pub(super) fn push(
         if let Some(p) = dest.parent() {
             std::fs::create_dir_all(p)?;
         }
-        std::fs::write(&dest, bytes)?;
+        crate::util::files::save_file(&dest, bytes)?;
         meta_files.push(PartFile { rel: rel.clone(), kind: (*kind).into(), hash: hash(bytes) });
     }
     let mut updated = part.clone();
@@ -1365,7 +1356,7 @@ pub(super) fn restore_version(store: &Path, id: &str, version: u32) -> anyhow::R
         std::fs::create_dir_all(target.parent().unwrap_or(&files_dir))?;
         let mut bytes = vec![];
         std::io::Read::read_to_end(&mut f, &mut bytes)?;
-        std::fs::write(&target, bytes)?;
+        crate::util::files::save_file(&target, bytes)?;
     }
     let old_meta: Option<Part> = std::fs::read_to_string(store.join(id).join("history").join(format!("v{version}.json")))
         .ok()
@@ -1461,7 +1452,7 @@ pub(super) fn import_kasset(store: &Path, file: &Path) -> anyhow::Result<Part> {
         std::fs::create_dir_all(target.parent().unwrap_or(&root))?;
         let mut bytes = vec![];
         std::io::Read::read_to_end(&mut f, &mut bytes)?;
-        std::fs::write(&target, bytes)?;
+        crate::util::files::save_file(&target, bytes)?;
     }
     Ok(meta)
 }

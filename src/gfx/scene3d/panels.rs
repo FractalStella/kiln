@@ -259,7 +259,7 @@ impl BuildTab {
                 } else {
                     formats::convert_in(&job).and_then(|bytes| {
                         let out = std::env::temp_dir().join(format!("kiln_converted_{}_{}.glb", std::process::id(), model::next_gen()));
-                        std::fs::write(&out, bytes).map(|()| out).map_err(anyhow::Error::from)
+                        crate::util::files::save_file(&out, bytes).map(|()| out).map_err(anyhow::Error::from)
                     })
                 });
             });

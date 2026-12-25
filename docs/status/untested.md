@@ -592,3 +592,6 @@ QA-0177 to QA-0219 Paint work below compiles in both editions; no unit test was 
 
 ## Paint's Palettes, Gradients, Navigator and workspace button (UI plan 9.2)
 - Not compiled here, no tests ran, not seen on screen. Try: with an older saved layout the Palettes, Gradients and Navigator tabs appear once; add, preset, import and lock in Palettes while Colour follows; Stops in the tool bar with the Gradients tab shown, closed and with Tab; drag in the Navigator; the workspace button at the bar's end (1024 x 700 and wide); the Layers tab names with a fill layer and effects on.
+
+## Audit of the shared code, Home, Settings, Model, Level and Forge
+- Not seen on screen. Try: Settings, Storage (Your Kiln folder follows the project folder you chose, Open folder) and Extra tools (Remove downloaded Blender… asks first); a crash with work on Home open, then start again (it is offered); opening a file while another module has unsaved work, then a crash; duplicating a game that holds a linked folder; Forge: right-click in the scene, Add here (one Ctrl+Z removes the part); Level's play mode shows its keys only until you click.

@@ -300,7 +300,7 @@ impl Engine {
                 self.xf.x.game.frame = (frame.w, frame.h);
                 if let Ok(path) = std::env::var("KILN_DUMP_GAME") {
                     if let Ok(bytes) = crate::imgfmt::png(frame.w as u32, frame.h as u32, &frame.rgba, image::ExtendedColorType::Rgba8) {
-                        let _ = std::fs::write(path, bytes);
+                        let _ = crate::util::files::save_file(path, bytes);
                     }
                 }
                 #[cfg(test)]

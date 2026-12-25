@@ -161,25 +161,7 @@ pub(super) fn rig_from_scene(sc: &crate::gfx::scene3d::model::BuildScene, shared
     if skinned.is_empty() {
         return None;
     }
-    let avg = |t: u32| {
-        shared
-            .textures
-            .iter()
-            .find(|x| x.id == t)
-            .map(|x| {
-                let n = (x.rgba.len() / 4).max(1);
-                let st = (n / 4096).max(1);
-                let (mut a, mut c) = ([0f32; 3], 0f32);
-                for i in (0..n).step_by(st) {
-                    for k in 0..3 {
-                        a[k] += x.rgba[i * 4 + k] as f32;
-                    }
-                    c += 1.0;
-                }
-                a.map(|v| v / c.max(1.0) / 255.0)
-            })
-            .unwrap_or([1.0; 3])
-    };
+    let avg = |t: u32| shared.texture(t).map_or([1.0; 3], |x| crate::util::color::average(&x.rgba));
     let mut bind: HashMap<u32, Mat4> = HashMap::new();
     let mut wsum: HashMap<u32, f32> = HashMap::new();
     let (mut v, mut t, mut cols, mut raw): (Vec<Vec3>, Vec<[u32; 3]>, Vec<[u8; 3]>, Vec<[(u32, f32); 4]>) =

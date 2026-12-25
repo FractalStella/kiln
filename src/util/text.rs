@@ -108,15 +108,32 @@ pub fn wildcard(pattern: &str, text: &str) -> bool {
     p[pi..].iter().all(|c| *c == '*')
 }
 
-/// A byte count for people: "512 bytes", "3.4 KB", "33.2 MB".
+/// A byte count for people: "512 bytes", "3.4 KB", "33.2 MB", "1.5 GB".
 pub fn size_text(bytes: u64) -> String {
     if bytes < 1024 {
         format!("{bytes} bytes")
     } else if bytes < 1024 * 1024 {
         format!("{:.1} KB", bytes as f64 / 1024.0)
-    } else {
+    } else if bytes < 1024 * 1024 * 1024 {
         format!("{:.1} MB", bytes as f64 / 1048576.0)
+    } else {
+        format!("{:.1} GB", bytes as f64 / 1073741824.0)
     }
+}
+
+/// `name` as a part of a file name: small ASCII letters and digits, each run of anything else one `gap`, none at the
+/// ends; `empty` when nothing is left. Exporters whose games already use other names (glb, sfx, screenfx, web) keep theirs.
+pub fn slug(name: &str, gap: char, empty: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c.to_ascii_lowercase());
+        } else if !out.is_empty() && !out.ends_with(gap) {
+            out.push(gap);
+        }
+    }
+    let out = out.trim_end_matches(gap);
+    if out.is_empty() { empty.into() } else { out.into() }
 }
 
 /// What to do about a failed download or web request, from the raw error. The raw text belongs under "Details".

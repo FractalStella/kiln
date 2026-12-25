@@ -170,7 +170,7 @@ impl Library {
             sig: 0,
             files_hash: 0,
             dirty: true,
-            last_refresh: Instant::now() - Duration::from_secs(5),
+            last_refresh: crate::util::time::instant_ago(5),
             refreshed: false,
             time: 0.0,
             src: HashMap::new(),

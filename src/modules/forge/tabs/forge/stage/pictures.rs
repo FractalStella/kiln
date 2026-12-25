@@ -58,7 +58,7 @@ pub(super) fn lossy_webp(files: &[PathBuf], quality: u8) -> anyhow::Result<usize
     let engine = crate::platform::engine::any().context("Lossy WebP needs the engine")?;
     let list = std::env::temp_dir().join(format!("kiln-webp-{}.txt", std::process::id()));
     let lines: Vec<String> = files.iter().map(|f| format!("{}\t{}", f.display(), f.with_extension("webp").display())).collect();
-    std::fs::write(&list, lines.join("\n"))?;
+    crate::util::files::save_file(&list, lines.join("\n"))?;
     let out =
         crate::platform::engine::run_script(&engine, "webp", WEBP, None, &[list.into(), format!("{:.2}", quality as f32 / 100.0).into()])?;
     let text = String::from_utf8_lossy(&out.stdout);
@@ -328,12 +328,15 @@ pub(super) fn pack_atlas_with(
             "[gd_resource type=\"AtlasTexture\" load_steps=2 format=3]\n\n[ext_resource type=\"Texture2D\" path=\"{sheet}\" id=\"1\"]\n\n[resource]\natlas = ExtResource(\"1\")\nregion = Rect2({}, {}, {}, {})\n",
             p.x, p.y, p.w, p.h
         );
-        std::fs::write(out_dir.join(format!("{name}_{}.tres", p.name)), tres)?;
+        crate::util::files::save_file(out_dir.join(format!("{name}_{}.tres", p.name)), tres)?;
     }
     for (i, sheet) in sheets.iter().enumerate() {
         sheet.save_with_format(out_dir.join(format!("{name}_{i}.png")), ImageFormat::Png)?;
     }
-    std::fs::write(out_dir.join(format!("{name}.json")), serde_json::to_string_pretty(&Value::Object(index)).unwrap_or_default() + "\n")?;
+    crate::util::files::save_file(
+        out_dir.join(format!("{name}.json")),
+        serde_json::to_string_pretty(&Value::Object(index)).unwrap_or_default() + "\n",
+    )?;
     Ok((placed.len(), pages))
 }
 

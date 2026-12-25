@@ -297,7 +297,10 @@ impl Shell {
             Act::Open(p) => {
                 self.poll_autosave(true);
                 if self.open_project(&p, true) {
-                    self.remove_own_autosave();
+                    // Another module may still have unsaved work, and this autosave is its only copy.
+                    if self.dirty_modules().is_empty() {
+                        self.remove_own_autosave();
+                    }
                 } else if let Some(m) = self.module.filter(|m| self.files_of(m).len() > 1 && self.project_path.is_none()) {
                     // The tab that was made for it.
                     self.perform(Act::CloseTab(m.id), ctx);

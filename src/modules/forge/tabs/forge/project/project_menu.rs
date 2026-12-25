@@ -21,14 +21,9 @@ impl Engine {
             .clicked()
         {
             if let Some(p) = &project {
-                let opener = if cfg!(windows) {
-                    "explorer"
-                } else if cfg!(target_os = "macos") {
-                    "open"
-                } else {
-                    "xdg-open"
-                };
-                let _ = crate::quiet_command::quiet_command(opener).arg(p).spawn();
+                if let Err(e) = crate::open_target::open_target(&p.to_string_lossy()) {
+                    notify(Level::Error, format!("Could not open the folder: {e}"));
+                }
             }
             ui.close();
         }

@@ -396,7 +396,7 @@ pub(super) fn character_scene(project: &Path, card: &Value) -> anyhow::Result<Pa
     }
     let out = project.join("characters").join(format!("{id}.tscn"));
     std::fs::create_dir_all(out.parent().unwrap_or(project))?;
-    std::fs::write(&out, text)?;
+    crate::util::files::save_file(&out, text)?;
     Ok(out)
 }
 
@@ -1208,17 +1208,8 @@ fn read_array(p: &Path) -> Vec<Value> {
         .unwrap_or_default()
 }
 fn write_json(p: &Path, v: &Value) -> anyhow::Result<()> {
-    let put = || -> std::io::Result<()> {
-        if let Some(d) = p.parent() {
-            std::fs::create_dir_all(d)?;
-        }
-        let mut temp = p.as_os_str().to_owned();
-        temp.push(".tmp");
-        let temp = PathBuf::from(temp);
-        std::fs::write(&temp, serde_json::to_string_pretty(v).unwrap_or_default() + "\n")?;
-        std::fs::rename(&temp, p)
-    };
-    put().map_err(|e| anyhow::anyhow!("Could not save {}: {e}", p.display()))
+    crate::util::files::save_file(p, serde_json::to_string_pretty(v).unwrap_or_default() + "\n")
+        .map_err(|e| anyhow::anyhow!("Could not save {}: {e}", p.display()))
 }
 fn kept(hs: &mut HubState) -> bool {
     if hs.ev_dirty && hs.ev_sel.as_ref().is_some_and(|old| !save_json(old, &hs.ev)) {
@@ -1330,35 +1321,12 @@ impl Engine {
             .collect();
         files.sort();
         self.hub = Some(HubState {
-            tab: HTab::Kits,
-            sel_kits: HashSet::new(),
             cast: super::cast_data::read(&p),
             moments: read_array(&kd.join("moments.json")),
             fire: read_array(&kd.join("fire.json")),
-            fire_next: None,
-            cast_sel: 0,
-            mom_sel: 0,
-            fire_sel: 0,
-            dirty: false,
             events,
-            ev_sel: None,
-            ev: Value::Null,
-            ev_dirty: false,
-            history: Default::default(),
-            kit: Default::default(),
-            data: Default::default(),
-            cutscenes: Default::default(),
-            ledger_rev: 0,
-            staging: Default::default(),
-            page: 0,
-            new_ev: String::new(),
-            ledger: vec![],
-            ledger_problems: vec![],
-            job: None,
-            log: vec![],
             files,
-            st: Default::default(),
-            ps: Default::default(),
+            ..empty_hub()
         });
         if let Some(h) = self.hub.as_mut() {
             if !h.moments.is_empty() {
@@ -2544,7 +2512,7 @@ impl Engine {
         if do_save {
             self.hub = Some(hs);
             self.save_hub();
-            hs = self.hub.take().unwrap_or_else(|| unreachable_hub());
+            hs = self.hub.take().unwrap_or_else(|| empty_hub());
         }
         if let Some(event) = try_event {
             match write_event_preview(&proj, &event) {
@@ -2582,7 +2550,7 @@ pub(super) fn write_event_preview(project: &Path, event: &Path) -> anyhow::Resul
     Ok("res://.kiln_preview/event.tscn".to_string())
 }
 
-fn unreachable_hub() -> HubState {
+fn empty_hub() -> HubState {
     HubState {
         tab: HTab::Kits,
         sel_kits: HashSet::new(),
@@ -2616,24 +2584,6 @@ fn unreachable_hub() -> HubState {
     }
 }
 
-fn copy_tree(from: &Path, to: &Path, skip: &dyn Fn(&Path) -> bool) -> std::io::Result<()> {
-    std::fs::create_dir_all(to)?;
-    for e in std::fs::read_dir(from)? {
-        let e = e?;
-        let p = e.path();
-        if skip(&p) {
-            continue;
-        }
-        let t = to.join(e.file_name());
-        if p.is_dir() {
-            copy_tree(&p, &t, skip)?;
-        } else {
-            std::fs::copy(&p, &t)?;
-        }
-    }
-    Ok(())
-}
-
 /// Stages a copy of the project for a profile (dropping files of left-out moments, writing kiln/build.json) and exports it with Godot.
 pub(super) fn fire_profile(project: &Path, profile: &Value, moments: &[Value], log: &(dyn Fn(String) + Sync)) -> anyhow::Result<PathBuf> {
     let name = profile["name"].as_str().unwrap_or("profile");
@@ -2642,7 +2592,7 @@ pub(super) fn fire_profile(project: &Path, profile: &Value, moments: &[Value], l
     log(format!("Staging {name} in {}", stage.display()));
     let _ = std::fs::remove_dir_all(&stage);
     let root = project.to_path_buf();
-    copy_tree(project, &stage, &|p| {
+    crate::util::files::copy_folder(project, &stage, &|p| {
         let n = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         n == ".git" || (p.parent() == Some(root.as_path()) && n == "builds")
     })?;

@@ -353,25 +353,7 @@ pub(crate) fn mesh_from_scene(
     name: &str,
 ) -> Mesh {
     use crate::gfx::scene3d::import::srgb_enc;
-    let avg = |t: u32| {
-        shared
-            .textures
-            .iter()
-            .find(|x| x.id == t)
-            .map(|x| {
-                let n = (x.rgba.len() / 4).max(1);
-                let st = (n / 4096).max(1);
-                let (mut a, mut c) = ([0f32; 3], 0f32);
-                for i in (0..n).step_by(st) {
-                    for k in 0..3 {
-                        a[k] += x.rgba[i * 4 + k] as f32;
-                    }
-                    c += 1.0;
-                }
-                a.map(|v| v / c.max(1.0) / 255.0)
-            })
-            .unwrap_or([1.0; 3])
-    };
+    let avg = |t: u32| shared.texture(t).map_or([1.0; 3], |x| crate::util::color::average(&x.rgba));
     let mut m = Mesh { name: name.to_string(), ..Mesh::default() };
     let keep = |id: u32| match ids {
         None => true,
@@ -1167,14 +1149,14 @@ impl Rooms {
                         let big = image::RgbaImage::from_raw(w * 2, h * 2, px).context("render failed")?;
                         let small = image::imageops::resize(&big, w, h, image::imageops::FilterType::Triangle);
                         let b = crate::imgfmt::png(w, h, small.as_raw(), image::ExtendedColorType::Rgba8)?;
-                        std::fs::write(path, b)?;
+                        crate::util::files::save_file(path, b)?;
                         let extra = if doc.guides_file {
                             let g = guide_png(&doc, w as usize, h as usize);
                             let gp = path.with_file_name(format!(
                                 "{}_guides.png",
                                 path.file_stem().map_or_else(|| "room".into(), |s| s.to_string_lossy().to_string())
                             ));
-                            std::fs::write(&gp, crate::imgfmt::png(w, h, &g, image::ExtendedColorType::Rgba8)?)?;
+                            crate::util::files::save_file(&gp, crate::imgfmt::png(w, h, &g, image::ExtendedColorType::Rgba8)?)?;
                             format!(" and the guides to {}", gp.display())
                         } else {
                             String::new()

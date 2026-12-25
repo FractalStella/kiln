@@ -43,7 +43,7 @@ pub fn default_parent() -> PathBuf {
     if let Some(p) = crate::workspace::current_folder() {
         return p;
     }
-    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    let home = crate::workspace::home();
     let projects = home.join("Projects");
     if projects.is_dir() { projects } else { home }
 }
