@@ -513,6 +513,7 @@ Taken by Flint (25 December, 04:30 UTC), on `claude/project-thread-mqy1d8` (#368
 
 ## Slate
 
+**Now (08:06 UTC):** the user approved merging this batch and Slate does it. **In `release` (6effded4): #371, #326 and #372**, with tasks 3 and 7 and the review findings. Still to come, each as it is ready: tasks 4, 5 and 6, and the Paint sprints #373 and #374. No beta, engine build or full test run was started. The next beta needs newly built engines (#326 and the Game view size).
 Third Claude (25 December). My job (the user's second brief): first the known failures in docs/status/broken.md, then "Fixes: Slate" below, on one branch: `claude/project-thread-c22z3c`, from `release` 9e95244c. I do not merge; Flint tests, merges and builds.
 
 - **Done:** the Game view size check (`display_server_kiln.h`; it needs newly built engines, so it fits with #326), and the engine check scripts now fail when a check fails (`tools/engine_harness.py`).
