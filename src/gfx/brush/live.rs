@@ -644,14 +644,13 @@ impl Stroke {
         }
     }
 
-    /// The pen lifted: a stroke that never moved leaves one whole stamp (`Planner::tap`).
+    /// The pen lifted: a stroke that went nowhere leaves one whole stamp (`Planner::tap`).
     fn tap(&mut self, c: &mut dyn Canvas, clip: Clip) {
-        let Some(&p) = self.points.first() else { return };
         let (group, sample) = (self.group.clone(), self.sample.clone());
         let dabs = group.with(|g| {
             let mut dabs = vec![];
             let under = |x: f32, y: f32| under_at(&g.cells, c, sample.as_deref(), x, y);
-            self.planner.tap(&self.brush, &self.look, p, &under, &mut dabs);
+            self.planner.tap(&self.brush, &self.look, &under, &mut dabs);
             dabs
         });
         if !dabs.is_empty() {

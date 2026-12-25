@@ -401,7 +401,9 @@ fn a_tap_leaves_one_whole_stamp() {
         b.vals.set(key::SIZE, 20.0);
         let mut c = BenchCanvas { w: 60, h: 60, px: vec![255; 60 * 60 * 4] };
         let mut s = Stroke::new(&b, (30.0, 30.0), [0, 0, 0], [0, 0, 0], false, false, &Group::new());
-        s.dab(&mut c, (30.0, 30.0), 1.0, None);
+        s.dab(&mut c, (30.0, 30.0), 0.3, None);
+        // A hand never lifts exactly where it landed.
+        s.move_to(&mut c, (30.4, 30.3), 1.0, None, false);
         s.finish(&mut c, None);
         let dark = c.px.chunks(4).filter(|p| p[0] < 128).count();
         assert!(dark > 25, "{id}: a tap painted {dark} pixels");
@@ -420,8 +422,26 @@ fn a_flat_tip_starts_in_the_direction_of_the_stroke() {
     let mut c = BenchCanvas { w: 60, h: 90, px: vec![255; 60 * 90 * 4] };
     let mut s = Stroke::new(&b, (30.0, 20.0), [0, 0, 0], [0, 0, 0], false, false, &Group::new());
     s.dab(&mut c, (30.0, 20.0), 1.0, None);
+    // The hand shakes sideways before it sets off.
+    s.move_to(&mut c, (30.3, 20.0), 1.0, None, false);
     s.move_to(&mut c, (30.0, 70.0), 1.0, None, false);
     s.finish(&mut c, None);
     assert_eq!(c.get(30, 12), [255, 255, 255, 255], "no spur behind a stroke drawn straight down");
     assert!(c.get(22, 45)[0] < 128, "the ribbon is as wide as the tip");
+}
+
+/// A tap with a second tip and a first tip that follows the line lays both: the second alone or neither shows nothing.
+#[test]
+fn a_tap_with_a_dual_brush_paints() {
+    let mut b = builtin("kiln-builtin-ribbon-pen");
+    b.vals.set(key::SIZE, 24.0);
+    b.vals.set(key::DUAL_ON, 1.0);
+    b.vals.set(key::DUAL_SIZE, 40.0);
+    b.vals.set(key::DUAL_SCATTER, 0.0);
+    b.pics[2].builtin = "Round".into();
+    let mut c = BenchCanvas { w: 60, h: 60, px: vec![255; 60 * 60 * 4] };
+    let mut s = Stroke::new(&b, (30.0, 30.0), [0, 0, 0], [0, 0, 0], false, false, &Group::new());
+    s.dab(&mut c, (30.0, 30.0), 1.0, None);
+    s.finish(&mut c, None);
+    assert!(c.px.chunks(4).any(|p| p[0] < 128), "the tap painted nothing");
 }
