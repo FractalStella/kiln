@@ -4,7 +4,6 @@
 use crate::ember::Diag;
 use crate::ember::ide::{Sym, SymKind, Syms};
 use crate::ember::names;
-use crate::ember::project::res_path;
 use crate::project::class_cache;
 use crate::util::files::{has_ext, source_files};
 use ember_lang::check::{self, Checked};
