@@ -161,7 +161,6 @@ pub(super) fn install_from_bytes(data: &[u8], dest: &Path, digest: Option<&str>)
 
 pub(super) fn download_blocking(dest: &Path) -> anyhow::Result<()> {
     let (url, digest) = FOUND.lock().ok().and_then(|g| g.clone()).map(|(_, u, d)| (u, d)).context("Nothing to download yet.")?;
-    set(Dl::Downloading);
     PROGRESS.store(0, Ordering::Relaxed);
     let mut resp = ureq::get(&url).header("User-Agent", "kiln-engine").call().map_err(|e| anyhow::anyhow!("Download failed: {e}"))?;
     let total = resp.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
@@ -188,6 +187,7 @@ pub(super) fn download(ctx: &egui::Context, dest: PathBuf) {
     if !matches!(state(), Dl::Found { .. } | Dl::Failed(_)) {
         return;
     }
+    set(Dl::Downloading);
     let ctx = ctx.clone();
     std::thread::spawn(move || {
         let r = download_blocking(&dest);

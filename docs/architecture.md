@@ -92,6 +92,8 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | History panel: the steps, Undo and Redo | `ui::history_list::show` | Paint, Model and Level |
 | Open and save dialogs, where files go | `ui::files` | same |
 | Time ago, file sizes, number text | `util::time::ago`, `util::text::size_text` (2.16), a file name from a title: `util::text::slug` | same |
+| Messages to a language server or debugger (Content-Length and JSON) | `util::rpc` | same |
+| Saving a value as JSON | `util::files::save_json`, for a file of the game `project::save_game_json` | same |
 | Pointer, pen, touchpad | `ui::pointer`, `ui::touchpad` | same |
 
 `tests/unit/ui/pieces.rs` counts what these pieces replace (own windows, stock colour pickers, keys read by hand...) per file. A count may only go down, and a new file starts at zero. The jobs in its `NEVER` list (stock colour pickers, own tabs, menu rows...) are done: no file gets an allowance.

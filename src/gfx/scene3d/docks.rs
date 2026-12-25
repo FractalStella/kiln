@@ -1,9 +1,9 @@
 use super::model_keys::Cmd;
 use super::*;
 use crate::theme::{self, size};
+use crate::ui::dock::PanelTab;
 use crate::ui::dock::host::{self, Content, Host};
 use crate::ui::dock::tree::{Axis, Drop, Node, Side, Tree};
-use crate::ui::dock::{self, PanelTab};
 
 pub(super) const TILE: egui::Vec2 = egui::vec2(56.0, 52.0);
 /// Wider, for a texture's name under its picture.

@@ -157,7 +157,7 @@ impl Shell {
         let mut close = false;
         let mut new_file = false;
         self.with_module(m, |s| {
-            if !s.touched && s.baseline.is_some() && super::acted(ctx) {
+            if !s.touched && s.baseline.is_some() && super::acted(&ctx) {
                 s.touched = true;
             }
             if !busy {

@@ -16,9 +16,13 @@ fn tasks_run_in_the_project_folder_and_their_output_comes_back() {
         run_task(&dir, &Task { name: "list".into(), command: if cfg!(windows) { "type marker.txt" } else { "cat marker.txt" }.into() });
     let lines: Vec<String> = rx.iter().collect();
     assert!(lines.iter().any(|l| l == "here") && lines.last().map(String::as_str) == Some("Finished"), "{lines:?}");
-    write_json(&tasks_file(&dir), &vec![Task { name: "a".into(), command: "b".into() }]).unwrap();
+    crate::util::files::save_json(&tasks_file(&dir), &vec![Task { name: "a".into(), command: "b".into() }]).unwrap();
     assert_eq!(read_tasks(&dir).len(), 1);
-    write_json(&snippets_file(&dir), &vec![Snippet { word: "hp".into(), body: "var hp := 10".into(), about: String::new() }]).unwrap();
+    crate::util::files::save_json(
+        &snippets_file(&dir),
+        &vec![Snippet { word: "hp".into(), body: "var hp := 10".into(), about: String::new() }],
+    )
+    .unwrap();
     assert_eq!(read_snippets(&dir)[0].word, "hp");
     std::fs::create_dir_all(dir.join("tests")).unwrap();
     std::fs::write(dir.join("tests/test_math.gd"), "extends KilnTest\nfunc test_add():\n\tcheck(1 + 1 == 2)\n").unwrap();
