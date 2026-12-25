@@ -14,7 +14,7 @@ impl Projects {
             if self.commit.confirm_window(ctx) {
                 self.refresh_selected();
             }
-            self.tools.busy = self.commit.busy;
+            self.tools.busy = self.commit.busy();
             if self.tools.open && self.tools.show(ctx, &p.path, &p.branch, slug.as_deref(), &mut self.cfg) {
                 self.refresh_selected();
             }

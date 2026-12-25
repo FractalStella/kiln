@@ -65,7 +65,7 @@ fn read(f: Option<&Path>) -> Team {
 }
 
 /// An error when `file` is there but cannot be read as a team: saving would replace the people in it.
-fn check(file: &Path) -> anyhow::Result<()> {
+pub fn check(file: &Path) -> anyhow::Result<()> {
     let text = crate::util::files::read_or_empty(file).with_context(|| format!("Could not read {}", file.display()))?;
     if !text.trim().is_empty() {
         serde_json::from_str::<Team>(&text).with_context(|| format!("{} is damaged, so Kiln does not save over it", file.display()))?;

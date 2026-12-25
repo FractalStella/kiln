@@ -408,9 +408,15 @@ pub fn parse_status(raw: &str) -> Status {
     out
 }
 
-/// git's own 3-way text merge (`git merge-file`): the merged text, with conflict markers where both sides changed
-/// the same lines, and whether it is clean. Labels name the sides in the markers.
-pub fn merge_file(base: &[u8], mine: &[u8], theirs: &[u8], labels: [&str; 3]) -> anyhow::Result<(Vec<u8>, bool)> {
+/// What [`merge_file`] writes where both sides changed the same lines.
+pub enum OnClash<'a> {
+    /// Conflict markers that name mine, the common version and theirs.
+    Mark([&'a str; 3]),
+    KeepMine,
+}
+
+/// git's own 3-way text merge (`git merge-file`): the merged text, and whether it has no conflict markers.
+pub fn merge_file(base: &[u8], mine: &[u8], theirs: &[u8], clash: OnClash) -> anyhow::Result<(Vec<u8>, bool)> {
     static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!("kiln-merge-file-{}-{n}", std::process::id()));
@@ -421,7 +427,12 @@ pub fn merge_file(base: &[u8], mine: &[u8], theirs: &[u8], labels: [&str; 3]) ->
             std::fs::write(path, bytes)?;
         }
         let mut c = bare();
-        c.args(["merge-file", "-p", "-L", labels[0], "-L", labels[1], "-L", labels[2]]).args(&paths);
+        c.args(["merge-file", "-p"]);
+        match clash {
+            OnClash::Mark(names) => c.args(names.iter().flat_map(|name| ["-L", *name])),
+            OnClash::KeepMine => c.arg("--ours"),
+        };
+        c.args(&paths);
         let out = output(&mut c)?;
         // The exit code is the number of conflicts; negative (shown as 255 and up) means git failed.
         match out.status.code() {

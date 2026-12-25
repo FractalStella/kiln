@@ -546,7 +546,7 @@ impl Tab for Projects {
         }
         self.poll(ui);
         self.poll_reading();
-        self.commit.busy = self.job.is_some() || shelf::moving();
+        self.commit.busy = self.job.is_some();
         theme::git_missing(ui);
         if self.signed != crate::github_login::generation() {
             self.signed = crate::github_login::generation();

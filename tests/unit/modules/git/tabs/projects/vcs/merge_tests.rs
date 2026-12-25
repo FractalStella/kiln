@@ -215,6 +215,22 @@ fn stored_changes_wait_while_a_clash_is_open() {
 }
 
 #[test]
+fn each_side_of_stored_changes_that_clash_has_its_own_name() {
+    let r = Repo::new("pop-names", &[("player.cfg", b"speed = 5\n")]);
+    for (side, kept) in [("ours", "newer"), ("theirs", "stored")] {
+        r.commit(&[("player.cfg", format!("speed = before {kept}\n").as_bytes())], "base");
+        std::fs::write(r.0.join("player.cfg"), "speed = stored\n").unwrap();
+        stash_save(&r.0, "later").unwrap();
+        r.commit(&[("player.cfg", b"speed = newer\n")], "newer");
+        assert!(stash_pop(&r.0, &stash_list(&r.0)[0].id).is_err());
+        let text = r.read("player.cfg");
+        assert!(text.contains("<<<<<<< newer\nspeed = newer") && text.contains("speed = stored\n>>>>>>> stored"), "{text}");
+        resolve(&r.0, "player.cfg", side).unwrap();
+        assert_eq!(r.read("player.cfg"), format!("speed = {kept}\n"));
+    }
+}
+
+#[test]
 fn stored_changes_stay_stored_while_a_new_file_of_them_is_missing() {
     let r = Repo::new("pop-new", &[("items.json", &items(BASE_ITEMS))]);
     std::fs::write(r.0.join("items.json"), items(&[("sword", "damage", 7), ("shield", "armour", 3)])).unwrap();

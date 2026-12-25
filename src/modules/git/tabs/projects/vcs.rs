@@ -569,6 +569,28 @@ pub(super) fn is_link(at: &Path) -> bool {
     std::fs::symlink_metadata(at).is_ok_and(|m| m.is_symlink())
 }
 
+/// What one of the two versions of a clashing file is called.
+pub struct Version {
+    pub button: &'static str,
+    /// In git's conflict markers.
+    mark: &'static str,
+    /// In the name of its copy in the rescue folder.
+    copy: &'static str,
+}
+
+/// The names of git's "ours" and "theirs". Where stored changes clash, "ours" is the newer commit and "theirs" the
+/// stored work, so there "mine" would name the wrong one.
+pub fn versions(merging: bool) -> [Version; 2] {
+    if merging {
+        [Version { button: "Keep mine", mark: "yours", copy: "mine" }, Version { button: "Use theirs", mark: "theirs", copy: "theirs" }]
+    } else {
+        [
+            Version { button: "Keep the newer version", mark: "newer", copy: "newer" },
+            Version { button: "Use the stored version", mark: "stored", copy: "stored" },
+        ]
+    }
+}
+
 pub fn resolve(p: &Path, file: &str, side_name: &str) -> Result<()> {
     // Without a conflict git has no versions of it, which would read as deleted on both sides.
     if !git::conflicts(p).iter().any(|f| f == file) {
@@ -578,8 +600,9 @@ pub fn resolve(p: &Path, file: &str, side_name: &str) -> Result<()> {
     let want = if side_name == "theirs" { 3 } else { 2 };
     let (chosen, other) = (side(p, want, file)?, side(p, 5 - want, file)?);
     if let Some(other) = &other {
-        let label = if want == 3 { "mine" } else { "theirs" };
-        keep_copy(p, "not-kept", file, label, other)
+        let [ours, theirs] = versions(in_merge(p));
+        let label = if want == 3 { ours } else { theirs };
+        keep_copy(p, "not-kept", file, label.copy, other)
             .with_context(|| format!("Nothing was changed: the other version of {file} could not be kept"))?;
     }
     if chosen.is_some() && is_link(&p.join(file)) {
@@ -666,15 +689,16 @@ pub fn combine_conflict(p: &Path, file: &str) -> Result<Option<String>> {
     if is_link(&p.join(file)) {
         return Ok(None);
     }
+    let names = versions(in_merge(p));
     let (bytes, note) = match merge_one(file, base.as_deref(), m, t) {
         Ok(merged) if !merged.clash => (merged.bytes, Some(merged.note)),
-        _ => match with_markers(base.as_deref(), m, t) {
+        _ => match with_markers(base.as_deref(), m, t, &names) {
             Some(marked) => (marked, None),
             None => return Ok(None),
         },
     };
-    keep_copy(p, "merged", file, "mine", m)?;
-    keep_copy(p, "merged", file, "theirs", t)?;
+    keep_copy(p, "merged", file, names[0].copy, m)?;
+    keep_copy(p, "merged", file, names[1].copy, t)?;
     crate::util::files::save_file(p.join(file), &bytes)?;
     if note.is_some() {
         git::run(p, &["add", "--", file])?;
@@ -687,13 +711,14 @@ pub fn is_text(bytes: &[u8]) -> bool {
     !bytes.contains(&0) && !bytes.starts_with(b"PK\x03\x04") && std::str::from_utf8(bytes).is_ok()
 }
 
-/// git's conflict markers for a clash in a text file (`<<<<<<< yours`, `>>>>>>> theirs`); None when a side is not text.
-pub fn with_markers(base: Option<&[u8]>, mine: &[u8], theirs: &[u8]) -> Option<Vec<u8>> {
+/// git's conflict markers for a clash in a text file, with the two `names`; None when a side is not text.
+pub fn with_markers(base: Option<&[u8]>, mine: &[u8], theirs: &[u8], names: &[Version; 2]) -> Option<Vec<u8>> {
     let base = base.unwrap_or(b"");
     if ![base, mine, theirs].iter().all(|b| is_text(b)) {
         return None;
     }
-    git::merge_file(base, mine, theirs, ["yours", "common version", "theirs"]).ok().map(|(bytes, _)| bytes)
+    let clash = git::OnClash::Mark([names[0].mark, "common version", names[1].mark]);
+    git::merge_file(base, mine, theirs, clash).ok().map(|(bytes, _)| bytes)
 }
 
 /// Whether a file still has conflict markers (a line starting with <<<<<<< or >>>>>>>). A line of only ======= is

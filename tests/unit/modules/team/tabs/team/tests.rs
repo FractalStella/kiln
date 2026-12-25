@@ -157,8 +157,10 @@ fn a_list_that_cannot_be_read_is_told_apart_from_a_new_one() {
     assert_eq!(unreadable(&file), None, "there is none yet");
     std::fs::write(&file, "{ \"members\": [").unwrap();
     assert!(unreadable(&file).is_some());
-    std::fs::write(&file, "{}").unwrap();
-    assert_eq!(unreadable(&file), None);
+    for fine in ["", "{}"] {
+        std::fs::write(&file, fine).unwrap();
+        assert_eq!(unreadable(&file), None, "{fine}");
+    }
 }
 
 #[test]

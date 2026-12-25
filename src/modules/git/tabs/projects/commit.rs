@@ -101,7 +101,7 @@ pub(crate) struct Commit {
     ask: Option<Danger>,
     /// The clashing files that are being fixed by hand, by their path.
     drafts: std::collections::BTreeMap<String, Draft>,
-    /// Another git task runs, so nothing here may change the project.
+    /// Git Tracker itself runs a git task. Ask [`Commit::busy`], which knows of the others too.
     pub(super) busy: bool,
     /// Shown outside Git Tracker (Forge's dock), where there is no Push button.
     elsewhere: bool,
@@ -204,6 +204,9 @@ fn group_head(ui: &mut egui::Ui, ready: bool, count: usize, merging: bool) -> bo
     })
     .inner
 }
+
+/// Why a button that changes the project is grey.
+const BUSY: &str = "Another task is still running";
 
 /// A changed file: `tick`, its name, its folder and what happened to it.
 fn file_row(ui: &mut egui::Ui, id: egui::Id, f: &FileState, selected: bool, mut tick: impl FnMut(&mut egui::Ui)) -> egui::Response {
@@ -423,12 +426,18 @@ impl Commit {
         });
     }
 
+    /// Whether a git task runs, also one that Home or Git Tracker started while Forge shows this.
+    pub(super) fn busy(&self) -> bool {
+        self.busy || super::shelf::moving()
+    }
+
     /// Whether the project may be changed now; says why when not.
     pub(super) fn free(&self) -> bool {
-        if self.busy {
+        let busy = self.busy();
+        if busy {
             notify(Level::Warn, "Another git task is still running. Wait for it to finish");
         }
-        !self.busy
+        !busy
     }
 
     /// Whether the list of conflicts shows: in a merge, and after stored changes clashed.
@@ -572,8 +581,9 @@ impl Commit {
         let ticked = self.files.iter().filter(|f| !self.skip.contains(&f.path)).count();
         let conflicts = self.files.iter().filter(|f| f.conflicted).count();
         let team = crate::team::load();
-        let why = if self.busy {
-            "Another task is still running".to_string()
+        let busy = self.busy();
+        let why = if busy {
+            BUSY.to_string()
         } else if conflicts > 0 {
             "Solve the conflicts above first".to_string()
         } else if let Some(missing) = &self.look.unnamed {
@@ -585,7 +595,7 @@ impl Commit {
         };
         let written = !self.summary.trim().is_empty();
         // A merge can always be finished: it may leave no file changed, and it needs no message of its own.
-        let can = !self.busy && conflicts == 0 && self.look.unnamed.is_none() && (merging || written && (ticked > 0 || self.amend));
+        let can = !busy && conflicts == 0 && self.look.unnamed.is_none() && (merging || written && (ticked > 0 || self.amend));
         let label = if merging {
             "Finish the merge".to_string()
         } else if self.amend {
@@ -620,9 +630,10 @@ impl Commit {
             ui.close();
         }
         ui.separator();
-        if menu::item_if(ui, some, "delete", "Discard all changes…")
+        let busy = self.busy();
+        if menu::item_if(ui, some && !busy, "delete", "Discard all changes…")
             .on_hover_text("Put every file back to the last commit. You are asked first")
-            .on_disabled_hover_text("Nothing has changed")
+            .on_disabled_hover_text(if busy { BUSY } else { "Nothing has changed" })
             .clicked()
         {
             self.ask = Some(Danger::ResetAll);
