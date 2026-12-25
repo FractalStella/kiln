@@ -441,7 +441,7 @@ impl Shell {
             ui.add_space(6.0);
             for (what, at) in [
                 ("The conversation", format!("res://dialogue/{name}.inkjson")),
-                ("What plays it", "res://addons/kiln_dialogue/".to_string()),
+                ("The dialogue addon", "res://addons/kiln_dialogue/".to_string()),
                 ("The text box that shows it", "res://addons/kiln_narration/".to_string()),
                 ("A scene that plays it", format!("res://{sample}")),
             ] {
@@ -508,7 +508,12 @@ impl Shell {
                 Ok(report) => {
                     for dir in &done.kit {
                         if let Err(e) = crate::project::godot::retire_plugin(&done.game, dir) {
-                            notify(Level::Warn, format!("Could not switch off the old plugin {dir} in the game: {e}"));
+                            notify(
+                                Level::Warn,
+                                format!(
+                                    "Could not switch off the old plugin {dir} in the game: {e}. Check that game.kgame and the addons folder are not read-only, then save again"
+                                ),
+                            );
                         }
                     }
                     if let Some(sample) = report.written.iter().find(|p| p.contains("kiln_samples/story/") && p.ends_with(".tscn")) {

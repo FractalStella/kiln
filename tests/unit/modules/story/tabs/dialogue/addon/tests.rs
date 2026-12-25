@@ -39,3 +39,14 @@ fn the_game_file_is_ink_with_the_story_beside_it() {
     let ink = v["root"].to_string();
     assert!(ink.contains(&format!("node:{}", line.id)) && ink.contains(&format!("speaker:{}", line.speaker)), "{ink}");
 }
+#[test]
+fn a_line_of_the_ink_tells_its_conversation() {
+    let mut d = Dialogue::default();
+    make_sample(&mut d, &mut |_, _| 1);
+    let ink = ink::game_ink(&d, "story");
+    for g in &d.graphs {
+        let at = 1 + ink.source.lines().position(|l| l == format!("=== {} ===", ink.knots[&g.id])).unwrap();
+        assert_eq!(ink.conversation_at(&d, at + 1).unwrap().id, g.id);
+    }
+    assert!(ink.conversation_at(&d, 1).is_none(), "the head of the file is no conversation");
+}

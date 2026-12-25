@@ -171,7 +171,7 @@ impl DialogueTab {
             _ if !file["inkVersion"].is_null() => {
                 return Err(anyhow::anyhow!("another program compiled this ink, so its conversations are not in it. Import its .ink file"));
             }
-            _ => return Err(anyhow::anyhow!("not a story of a game")),
+            _ => return Err(anyhow::anyhow!("this file is not a story exported from Kiln. Choose an .ink, .inkjson or .kdlg file")),
         };
         let list = |key: &str| v[key].as_array().cloned().unwrap_or_default();
         let id_of = |v: &serde_json::Value, kind: &str| match v["id"].as_str() {
