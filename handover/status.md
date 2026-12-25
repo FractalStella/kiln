@@ -134,6 +134,7 @@ From Flint's audit (25 December): shared code, Home, Settings, Model, Level, For
 - `kiln_events/events.gd` "loop": a jump to a label outside the loop (code 3) is ignored, so the loop goes on for ever. A jump to a label that does not exist ends the event without a warning.
 - `kiln_events/events.gd` `value_of` "rand": whole numbers only when both are `int`, but numbers from an event file (JSON) come in as `float`, so a die gives 3.7. Check in the engine first.
 - `kiln_events/events.gd`: a new game (`KilnSave.new_game`) does not clear waiting timers and screen effects, only a load does. An event that is still running when a slot is loaded goes on in the loaded game.
+- `kiln_events/events.gd` "choice": when no option's condition holds, `choose` waits for ever on an empty list. Go on without a choice.
 - `kiln_save/save.gd` `apply_settings`: every change of any setting sets the window mode again, so a maximised window becomes a normal one when the player moves the volume. Setting the language back to "" keeps the last language.
 - `kiln_inventory/inventory.gd` `use`: the item is taken after its commands, so using it twice quickly runs them twice for one item.
 - `kiln_gacha/gacha.gd` `spend_stamina`: each time it is spent, the part already regenerated towards the next point is lost.
