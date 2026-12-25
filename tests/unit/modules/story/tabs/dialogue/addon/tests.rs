@@ -7,7 +7,7 @@ fn files_layout() {
         n += 1;
         n
     });
-    let files = build_files(&d, "story", &|t| Some(vec![t as u8]));
+    let files = build_files(&d, "story", &|t| Some(vec![t as u8])).unwrap();
     let names: Vec<&str> = files.iter().map(|f| f.0.as_str()).collect();
     assert!(
         names.contains(&"dialogue/story.inkjson")

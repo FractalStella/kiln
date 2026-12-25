@@ -486,7 +486,7 @@ fn dogfood_keeper() {
     let ds = r.save("dialogue");
     report.push(format!("dialogue: saved {} entries", ds.len()));
     doc(&root, "story", "smith_intro", ds);
-    let files = addon::build_files(&d, "kiln_keeper", &|_| None);
+    let files = addon::build_files(&d, "kiln_keeper", &|_| None).unwrap();
     report.push(format!("dialogue addon: {} files", files.len()));
     addon::write_dir(&root, &files).unwrap();
 
@@ -699,7 +699,7 @@ fn dogfood_ember() {
     }
     g.nodes.extend([l1, l2, end]);
     d.graphs.push(g);
-    addon::write_dir(&root, &addon::build_files(&d, "ember_run", &|_| None)).unwrap();
+    addon::write_dir(&root, &addon::build_files(&d, "ember_run", &|_| None).unwrap()).unwrap();
     doc(
         &root,
         "story",

@@ -1,6 +1,5 @@
 use super::{ink, ink_compile, model::*};
 use crate::formats::dialogue::GAME_EXT;
-use crate::modules::{Level, notify};
 use serde_json::{Map, Value, json};
 use std::{
     collections::{BTreeMap, HashMap},
@@ -8,16 +7,14 @@ use std::{
     path::Path,
 };
 
-pub fn build_files(d: &Dialogue, name: &str, image_png: &dyn Fn(u32) -> Option<Vec<u8>>) -> Vec<(String, Vec<u8>)> {
+pub fn build_files(d: &Dialogue, name: &str, image_png: &dyn Fn(u32) -> Option<Vec<u8>>) -> anyhow::Result<Vec<(String, Vec<u8>)>> {
     // KilnDialogueBox shows the lines through the Narration package, so both go with every export.
     let mut files: Vec<(String, Vec<u8>)> =
         ["dialogue", "narration"].iter().filter_map(|id| crate::project::packages::package(id)).flat_map(|p| p.game_files("")).collect();
     let png: HashMap<u32, Vec<u8>> =
         d.characters.iter().flat_map(|c| c.portraits.iter()).filter_map(|p| p.tex).filter_map(|t| image_png(t).map(|b| (t, b))).collect();
-    match game_file(d, name, &|t| png.contains_key(&t)) {
-        Ok(story) => files.push((format!("dialogue/{name}.{GAME_EXT}"), story)),
-        Err(e) => notify(Level::Error, format!("The story {name} did not go to the game: its ink cannot be compiled. {e}")),
-    }
+    let story = game_file(d, name, &|t| png.contains_key(&t)).map_err(|e| anyhow::anyhow!("The story cannot be made into Ink. {e}"))?;
+    files.push((format!("dialogue/{name}.{GAME_EXT}"), story));
     for (c, paths) in d.characters.iter().zip(portrait_paths(d)) {
         for (p, path) in c.portraits.iter().zip(paths) {
             if let Some(b) = p.tex.and_then(|t| png.get(&t)) {
@@ -25,7 +22,7 @@ pub fn build_files(d: &Dialogue, name: &str, image_png: &dyn Fn(u32) -> Option<V
             }
         }
     }
-    files
+    Ok(files)
 }
 /// The story for a game: Ink's compiled JSON, with what the ink cannot say under "story".
 fn game_file(d: &Dialogue, name: &str, has_image: &dyn Fn(u32) -> bool) -> Result<Vec<u8>, String> {

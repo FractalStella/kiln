@@ -481,10 +481,17 @@ impl Tab for DialogueTab {
         if self.d.graphs.iter().all(|g| g.nodes.len() < 2) {
             return vec![];
         }
-        let name = addon::slug(stem);
-        let mut files = self.files(&name);
-        files.push((format!("kiln_samples/story/{name}.tscn"), addon::sample_scene(&name).into_bytes()));
-        files.into_iter().map(|(path, bytes)| crate::auto_export::ForgeFile::new("", path, bytes)).collect()
+        let (story, pictures, name) = (self.d.clone(), self.images.pixels(), addon::slug(stem));
+        vec![crate::auto_export::ForgeFile::set("", move || {
+            let mut files = addon::build_files(&story, &name, &|id| pictures.get(&id)?.png())?;
+            files.push((format!("kiln_samples/story/{name}.tscn"), addon::sample_scene(&name).into_bytes()));
+            Ok(files)
+        })]
+    }
+    fn asset_bytes(&mut self, ext: &str, _cx: &mut TabCtx) -> Option<anyhow::Result<Vec<u8>>> {
+        let made = |files: Vec<(String, Vec<u8>)>| files.into_iter().find(|f| f.0.ends_with(&format!(".{ext}"))).map(|f| f.1);
+        (ext == crate::formats::dialogue::GAME_EXT)
+            .then(|| self.files("story").and_then(|files| made(files).ok_or_else(|| anyhow::anyhow!("There is no story to save yet"))))
     }
     fn assets(&self) -> Vec<crate::project::assets::Provided> {
         if self.d.graphs.is_empty() {
@@ -496,7 +503,12 @@ impl Tab for DialogueTab {
             kind: crate::project::assets::Kind::Dialogue,
             name: "Dialogue addon".into(),
             detail: pl(format!("{} conversation(s)", self.d.graphs.len())),
-            files: std::sync::Arc::new(move || addon::build_files(&story, "story", &|id| pictures.get(&id)?.png())),
+            files: std::sync::Arc::new(move || {
+                addon::build_files(&story, "story", &|id| pictures.get(&id)?.png()).unwrap_or_else(|e| {
+                    notify(Level::Error, e.to_string());
+                    vec![]
+                })
+            }),
         }]
     }
     fn id(&self) -> &'static str {

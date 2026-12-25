@@ -35,7 +35,7 @@ fn game_file_roundtrip() {
     make_sample(&mut d, &mut |n, px| imgs.add(n, 32, 32, px));
     t.d = d;
     t.images = imgs;
-    let files = t.files("story");
+    let files = t.files("story").unwrap();
     let dir = std::env::temp_dir().join(format!("inkjson_rt_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     addon::write_dir(&dir, &files).unwrap();

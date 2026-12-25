@@ -25,6 +25,7 @@ enum State { IDLE, LINE, CHOICE, WAIT }
 # KilnInk.Restored, which the script cannot name in an engine without KilnInk.
 const RESTORED_NOTHING := 0
 const RESTORED_EXACT := 1
+const RESTORED_VARIABLES := 4
 ## What Kiln writes for a line without words.
 const BLANK := "[blank]"
 const KNOWN_BBCODE: Array[String] = ["b", "i", "u", "s", "code", "color", "bgcolor", "fgcolor", "font_size", "outline_size", "outline_color", "br", "center", "left", "right", "fill", "url", "img", "wave", "shake", "tornado", "rainbow", "fade", "pulse", "table", "cell", "ul", "ol", "lb", "rb", "indent", "font", "hint", "p"]
@@ -212,7 +213,9 @@ func load_state(saved: Dictionary) -> void:
 	if restored == RESTORED_NOTHING:
 		push_warning("KilnDialogue: " + _ink.get_error())
 	var was := int(saved.get("state", State.IDLE))
-	if restored == RESTORED_NOTHING or was == State.IDLE:
+	# With only the variables back, the conversation of the save is gone or has another name: the story stands at its
+	# first conversation, which is not where the player was.
+	if restored == RESTORED_NOTHING or restored == RESTORED_VARIABLES or was == State.IDLE:
 		_finish()
 		return
 	_open = true

@@ -93,7 +93,7 @@ fn a_game_gets_questions_its_player_can_answer() {
         d.variables.push(Var { name: name.into(), ty: ty.into(), default: default.into(), ..Default::default() });
     }
     let kinds = kinds(&d);
-    let game = |src: &str| crate::formats::dialogue::expr::parse(src).map(|e| ex(&for_player(e, true, &kinds), 0)).unwrap();
+    let game = |src: &str| expr_with(src, &mut vec![], |e| for_player(e, true, &kinds));
     assert_eq!(game("motto"), "motto != \"\"");
     assert_eq!(game("not mood and gold"), "not (mood != 0.0) and gold");
 }

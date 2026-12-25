@@ -214,6 +214,13 @@ func _dialogue() -> void:
 	talk.advance()
 	ok("the story changes its variables", talk.get_variable("who") == "Ann")
 	talk.load_state(kept)
+	var story: String = FileAccess.get_file_as_string("res://talk.inkjson")
+	var renamed := KilnDialogue.new()
+	add_child(renamed)
+	renamed.load_story(story.replace("greet", "hello"))
+	renamed.load_state(kept)
+	ok("a save in a conversation that was renamed keeps its variables and plays nothing", not renamed.is_running() and renamed.get_variable("who") == "Bob")
+	renamed.free()
 	ok("a load shows the line of the save again", said.size() == 3 and said[2] == said[0] and talk.get_variable("who") == "Bob")
 	talk.free()
 

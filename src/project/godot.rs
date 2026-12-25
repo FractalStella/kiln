@@ -80,49 +80,27 @@ pub fn adopt_godot_game(game: &Path) -> anyhow::Result<()> {
     super::kgame::write(game, &settings_text(game))
 }
 
-pub fn plugin_cfg(dir: &str) -> String {
-    format!("res://addons/{dir}/plugin.cfg")
-}
-
-/// The plugin's name as its `plugin.cfg` gives it, or its folder name made readable
-/// ("kiln_dialogue" becomes "Dialogue").
-pub fn plugin_name(game: &Path, dir: &str) -> String {
-    let cfg = std::fs::read_to_string(game.join("addons").join(dir).join("plugin.cfg")).unwrap_or_default();
-    let named = cfg.lines().find_map(|l| l.trim().strip_prefix("name=")).map(|v| v.trim().trim_matches('"').to_string());
-    named.filter(|n| !n.is_empty()).unwrap_or_else(|| {
-        let words = dir.trim_start_matches("kiln_").replace('_', " ");
-        let mut c = words.chars();
-        c.next().map_or_else(String::new, |f| f.to_uppercase().collect::<String>() + c.as_str())
-    })
-}
-
-/// True when the plugin is in the game but not switched on in game.kgame.
-pub fn plugin_is_off(game: &Path, dir: &str) -> bool {
-    game.join("addons").join(dir).join("plugin.cfg").is_file() && !settings_text(game).contains(&plugin_cfg(dir))
-}
-
-/// Switches a plugin on in game.kgame (the person asked for it).
-pub fn enable_plugin(game: &Path, dir: &str) -> bool {
-    let file = settings_file(game);
-    let Ok(text) = std::fs::read_to_string(&file) else { return false };
-    let entry = format!("\"{}\"", plugin_cfg(dir));
-    if text.contains(&plugin_cfg(dir)) {
-        return true;
+/// None of Kiln's packages is an editor plugin any more. A game from before keeps the plugin.cfg and the switch in
+/// game.kgame, and the engine would go on loading it: this takes both away.
+pub fn retire_plugin(game: &Path, dir: &str) -> std::io::Result<()> {
+    let cfg = game.join("addons").join(dir).join("plugin.cfg");
+    if cfg.is_file() {
+        std::fs::remove_file(cfg)?;
     }
-    let mut lines: Vec<String> = text.lines().map(String::from).collect();
-    if let Some(at) = lines.iter().position(|l| l.trim_start().starts_with("enabled=PackedStringArray(")) {
-        let line = lines[at].trim_end().trim_end_matches(')').to_string();
-        lines[at] = if line.ends_with('(') { format!("{line}{entry})") } else { format!("{line}, {entry})") };
-    } else if let Some(at) = lines.iter().position(|l| l.trim() == "[editor_plugins]") {
-        lines.insert(at + 1, String::new());
-        lines.insert(at + 2, format!("enabled=PackedStringArray({entry})"));
-    } else {
-        lines.push(String::new());
-        lines.push("[editor_plugins]".into());
-        lines.push(String::new());
-        lines.push(format!("enabled=PackedStringArray({entry})"));
+    let entry = format!("\"res://addons/{dir}/plugin.cfg\"");
+    let text = settings_text(game);
+    if !text.contains(&entry) {
+        return Ok(());
     }
-    crate::util::files::save_file(&file, lines.join("\n") + "\n").is_ok()
+    let without = |line: &str| {
+        let Some(list) = line.trim().strip_prefix("enabled=PackedStringArray(").and_then(|l| l.strip_suffix(')')) else {
+            return line.to_string();
+        };
+        let kept: Vec<&str> = list.split(',').map(str::trim).filter(|e| *e != entry).collect();
+        format!("enabled=PackedStringArray({})", kept.join(", "))
+    };
+    let lines: Vec<String> = text.lines().map(without).collect();
+    crate::util::files::save_file(settings_file(game), lines.join("\n") + "\n")
 }
 
 #[cfg(test)]

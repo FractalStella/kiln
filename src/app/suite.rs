@@ -13,8 +13,8 @@ pub struct Module {
     /// lists from `crate::formats`. Its tab's `open` still has the final say.
     pub opens: &'static [&'static [&'static str]],
     /// Godot add-ons (folders under the game's `addons/`) that what this module
-    /// exports into a game relies on. After an export, Kiln asks once per game to
-    /// switch on any that are there but off (docs/status/tasks.md, task 7).
+    /// exports into a game relies on. After an export, what is left there of one
+    /// that was an editor plugin goes (`godot::retire_plugin`).
     pub kit: &'static [&'static str],
     // True once the module has been through the architecture rework (docs/modules/<Name>.md rewritten, code reviewed).
     pub reworked: bool,

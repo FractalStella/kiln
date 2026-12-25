@@ -45,14 +45,20 @@ dlg.start("Sample: The Gatekeeper")
 | `variable_changed(name, value)` | any variable change. |
 | `wait_started(seconds)` | Wait node (auto-continues unless `auto_advance_waits = false`). |
 | `dialogue_started(graph)` / `dialogue_finished()` | |
-| `node_entered(graph_id, node_id)` | every node the runner enters. |
+| `node_entered(graph_id, node_id)` | every line, choice and wait the conversation comes to. |
 
 ## Variables, expressions, saving
 Variables come from the story's own defaults: `set_variable()`, `get_variable()`.
 Conditions and values in the story are Ink's. `evaluate("...")` works out a Godot expression over the story's variables.
-`save_state()` / `load_state(dict)` store the variables, the place in the story and which options were taken; loading shows the current line or choice again. A save still loads after the story changed: it goes on from the last choice, or from the start of its conversation when that choice is gone. Saves from before Ink load too, at the start of their conversation.
+`save_state()` / `load_state(dict)` store the variables, the place in the story and which options were taken; loading shows the current line or choice again. A save still loads after the story changed: it goes on from the last choice, or from the start of its conversation when that choice is gone. When the conversation itself is gone or was renamed, only the variables come back and no conversation is open. Saves from before Ink load too, at the start of their conversation.
 
 A story that goes in circles without a line or a choice stops with an error instead of hanging the game.
+
+## Coming from .kdlg
+Before December 2026 stories were `.kdlg` files with their own importer. Save the story again in Kiln, which writes the `.inkjson`; paths to a `.kdlg` in scenes and events then find it. In your own scripts:
+- Set `dialogue_file` or call `load_dialogue(path)`: the `dialogue` resource and its class are gone.
+- Use `set_variable()`: `variables` is a copy now.
+- `start()` takes only the conversation, and `rng` is gone: Ink rolls for itself.
 
 ## Format
 `.inkjson` is Ink's compiled JSON (`inkVersion`, `root`, `listDefs`), so any Ink player can read it. Kiln adds `"kiln": "story/ink"`, `"format": 1` and `"story"`: what Ink has no place for (characters with their colours and portraits, the conversations and their nodes, the functions). Portraits are PNGs with paths relative to the file (`portraits/<character>_<expression>.png`).
