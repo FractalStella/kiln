@@ -501,6 +501,15 @@ From Flint's audit (25 December): shared code, Home, Settings, Model, Level, For
 - `kiln_achievements/achievements.gd`: a goal with "needs" that is added in an update, when its needs are already earned, is never earned.
 - Copied code in the packages: the window (dim, centre, panel, Close, Escape) in inventory, quests, relations, time and mods; "keep for the player or per slot" (`_changed`, `_read_player_file`) in achievements, gallery and match three; loading a handler from a project setting in battle, relations, achievements and others; reading the resource in `reload` and again for mods in relations and match three; pose blending in cutscene and scene player. The packages can be installed one by one, so look at how they share code first.
 
+**Code helpers, debugger and files** (`src/lang`, `src/formats`, `src/gfx/scene3d`)
+- `lang/dap.rs` `poll`: a game that stops before it connects is never noticed, so the debug session stays "running" for ever. Text the game prints is not shown either: `take` has no "output" case and stdout goes to null (check what the engine sends).
+- `lang/lsp_engine.rs` `missing_connection_diags`: warns about an `_on_...` method that the script inherits from its base script. Look in the scripts it extends too.
+- `lang/lsp_engine.rs` `shadow_res`: leaves out the `class_name` line instead of making it empty, so lines in the unsaved copy are one off. The copies in `.godot/kiln_unsaved` are never removed.
+- `lang/lsp_engine.rs`: `scene_nodes` and `script_uses_in_scene` both read a scene file, and only the second handles text over several lines. Make it one reader.
+- `lang/servers.rs` `find`: takes any helper that is already downloaded, so a newer version in `SPECS` never reaches people who have the old one. Keep the version in the folder name.
+- `formats/rigasset.rs` `bake`: removes the old asset before it renders the new one, so stopping or an error loses it. Render first, then replace. Two clips with the same name also give two animations with one name in `sprite_frames`.
+- `gfx/scene3d/physics.rs` `physics_world`: changes to gravity, wind, ground and length are not an undo step, unlike the object settings beside them.
+
 **Duplicated code**
 - `viewport.rs`: `paste` and `ops::duplicate` copy objects in two ways; make one.
 - `viewport.rs`: "which point, edge or face is under the pointer" is written five times (`element_under`, `element_selected`, `update_hover`, `click_select`, `select_path`), with the pick distances 12 and 9 in each.
