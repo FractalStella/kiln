@@ -171,10 +171,15 @@ impl Paint {
         drop_outline(ui.painter(), zone);
         if ctx.input(|i| i.pointer.any_released()) {
             egui::DragAndDrop::clear_payload(&ctx);
-            self.change_shelf(|s| s.pin(&drag.1));
-            let name = self.brush_original(&drag.1).map_or_else(String::new, |b| b.name);
-            self.note(format!("{name} is pinned to the tools. Right-click it to give it keys"));
+            self.pin_brush(&drag.1);
         }
+    }
+
+    /// Pins a brush to the tool column and says where its keys are set.
+    pub(super) fn pin_brush(&mut self, uuid: &str) {
+        self.change_shelf(|s| s.pin(uuid));
+        let name = self.brush_original(uuid).map_or_else(String::new, |b| b.name);
+        self.note(format!("{name} is pinned to the tools. Right-click it to give it keys"));
     }
 
     /// Picks a pinned brush, keeping the brush it leaves for the Brush button.
