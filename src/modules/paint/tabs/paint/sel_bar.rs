@@ -84,9 +84,9 @@ impl Paint {
                             let tip_fill = actions::with_keys("Paint the selection with the main colour", &actions::FILL);
                             let tip_deselect = actions::with_keys_or_esc("Clear the selection", &actions::DESELECT);
                             let items = [
-                                (Act::Fill, "bucket", "Fill", &tip_fill),
-                                (Act::Transform, "scale", "Transform", &tip_transform),
-                                (Act::Deselect, "deselect", "Deselect", &tip_deselect),
+                                (Act::Fill, "bucket", "Fill", tip_fill.as_str()),
+                                (Act::Transform, "scale", "Transform", tip_transform.as_str()),
+                                (Act::Deselect, "deselect", "Deselect", tip_deselect.as_str()),
                                 (Act::Invert, "invert", "Invert selection", "Select everything that is not selected now"),
                                 (Act::Grow, "grow", "Grow", "Make the selection bigger by the Grow / shrink amount"),
                                 (Act::Shrink, "shrink", "Shrink", "Make the selection smaller by the Grow / shrink amount"),

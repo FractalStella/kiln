@@ -560,7 +560,8 @@ impl Tab for DialogueTab {
         if let Some(p) = crate::ui::files::take("story_import")
             && !self.open_path(&p, cx)
         {
-            self.status = format!("Import failed: {}", import::NOT_A_STORY);
+            let file = p.file_name().unwrap_or_default().to_string_lossy();
+            self.status = format!("Could not import {file}: {}", import::NOT_A_STORY);
         }
         if self.sel != self.last_sel {
             if !self.sel.is_empty() {

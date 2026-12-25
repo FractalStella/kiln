@@ -172,8 +172,8 @@ impl Paint {
             }
             ui.separator();
             if crate::theme::enabled_group(ui, selected, none, |ui| {
-                crate::ui::menu::item(ui, "bucket", "Fill selection")
-                    .on_hover_text(actions::with_keys("Paint the selection with the main colour", &actions::FILL))
+                crate::ui::menu::item(ui, "bucket", &actions::menu_label(&actions::FILL))
+                    .on_hover_text("Paint the selection with the main colour")
             })
             .inner
             .clicked()

@@ -198,17 +198,28 @@ fn the_tags_of_a_choice_are_not_in_its_words() {
 
 #[test]
 fn a_speaker_with_an_unusual_name_survives_a_trip_through_ink() {
-    let mut d = Dialogue::default();
-    let mut g = Graph::new("Talk");
-    let c = Character::new("The very old man (tired)", "#ffffff");
-    let mut n = Node::new(Ty::Line, 0.0, 0.0);
-    n.speaker = c.id.clone();
-    n.text = "Listen: go.".into();
-    g.nodes[0].next = n.id.clone();
-    g.nodes.push(n);
-    d.characters.push(c);
-    d.graphs.push(g);
-    assert_eq!(said(&read(&to_ink(&d, "s", ""))), [says("The very old man (tired)", "Listen: go.")]);
+    for name in ["The very old man (tired)", "Guard #2", "A -> B", "Boss // phase 2", "{Echo} \\ Bo", "Mr: Smith"] {
+        let mut d = Dialogue::default();
+        let mut g = Graph::new("Talk");
+        let c = Character::new(name, "#ffffff");
+        let mut n = Node::new(Ty::Line, 0.0, 0.0);
+        n.speaker = c.id.clone();
+        n.text = "Listen: go.".into();
+        g.nodes[0].next = n.id.clone();
+        g.nodes.push(n);
+        d.characters.push(c);
+        d.graphs.push(g);
+        let ink = to_ink(&d, "s", "");
+        assert_eq!(said(&read(&ink)), [says(name, "Listen: go.")]);
+        let again = from_ink(&ink, &d).unwrap();
+        assert_eq!(again.characters.len(), 1, "{name} is found again, not added");
+    }
+}
+
+#[test]
+fn a_tag_after_a_choice_says_nothing() {
+    let d = read("=== a ===\nHello.\n+ [Leave] #slow\n-> END\n");
+    assert_eq!(d.graphs[0].nodes.iter().filter(|n| n.ty == Ty::Line).count(), 1);
 }
 
 #[test]

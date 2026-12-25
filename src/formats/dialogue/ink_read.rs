@@ -426,7 +426,7 @@ impl Builder<'_> {
                     let (before, inside, after) = (&words[..a], &words[a + 1..b], &words[b + 1..]);
                     (
                         format!("{}{}", split_tags(before).0, split_tags(inside).0),
-                        if after.trim().is_empty() { String::new() } else { format!("{before}{after}").trim().to_string() },
+                        if split_tags(after).0.trim().is_empty() { String::new() } else { format!("{before}{after}").trim().to_string() },
                     )
                 }
                 _ => (split_tags(words).0.to_string(), words.to_string()),

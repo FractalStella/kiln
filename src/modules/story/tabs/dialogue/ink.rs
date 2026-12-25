@@ -1,5 +1,6 @@
 use super::expr::{self, Ex, V};
 use super::model::*;
+use crate::formats::dialogue::ink_read::reads_as_name;
 use std::collections::{HashMap, HashSet};
 
 fn ident(s: &str) -> String {
@@ -672,7 +673,7 @@ fn chain(d: &Dialogue, g: &Graph, head: &str, nm: &Names, vars: &HashSet<String>
                         format!("{}: {body}", text(&who, vars, false))
                     };
                     let own = if i == 0 { marks(&tags) } else { String::new() };
-                    let l = if by_tag { format!("{l} #speaker:{}", tag(&who)) } else { l };
+                    let l = if by_tag { format!("{l} #speaker:{}", text(&who.replace('\n', " "), vars, false)) } else { l };
                     *o += &format!("{l}{}{own}\n", marks(&look));
                 }
                 next(o, &n.next)
