@@ -189,7 +189,7 @@ impl Code {
     }
 
     /// The text of an open tab, saved or not, else the file.
-    fn text_now(&self, file: &Path) -> Option<String> {
+    pub(super) fn text_now(&self, file: &Path) -> Option<String> {
         self.docs.iter().find(|d| d.path == file).map(|d| d.text.clone()).or_else(|| read_text(file))
     }
 
@@ -256,7 +256,8 @@ impl Code {
             files.entry(row.file.clone()).or_default().insert(row.line);
         }
         let q = self.folder.replacement();
-        let (mut changed, mut stale, mut failed, mut saved) = (0, 0, 0, 0);
+        let (mut changed, mut stale, mut failed) = (0, 0, 0);
+        let mut written = vec![];
         for (file, lines) in files {
             let text = self.text_now(&file).filter(|text| self.folder.texts.get(&file) == Some(&hash_of(text)));
             let Some(text) = text else {
@@ -264,24 +265,19 @@ impl Code {
                 continue;
             };
             let (new, n) = replace_in_lines(&text, &lines, &q);
-            let tab = self.docs.iter().position(|d| d.path == file);
-            let done = match tab {
-                Some(i) => self.give_text(i, new),
-                None => self.write_closed(&file, new),
-            };
-            if let Err(e) = done {
-                self.output.push(format!("{} was not changed: {e:#}", file.display()));
-                failed += 1;
-                continue;
+            match self.change_file(&file, new) {
+                Ok(file) => written.push(file),
+                Err(e) => {
+                    self.output.push(format!("{} was not changed: {e:#}", file.display()));
+                    failed += 1;
+                    continue;
+                }
             }
-            saved += usize::from(tab.is_none());
             changed += n;
         }
+        self.changed_together(written);
         let mut note =
             format!("Changed {}", if changed == 1 { "1 match".into() } else { crate::util::text::pl(format!("{changed} match(es)")) });
-        if saved > 0 {
-            note += &format!(". {} without a tab saved: the old text is in Earlier versions of this file", counted(saved, "file"));
-        }
         if stale > 0 {
             note += &format!(". {} left alone, changed since the search: find again", counted(stale, "file"));
         }

@@ -137,7 +137,7 @@ impl Code {
                         .desired_width(box_width)
                         .font(egui::TextStyle::Monospace),
                 );
-                if asked.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                if asked.lost_focus() && theme::enter_pressed(ui) {
                     tell = Some(ToForge::Evaluate(self.godot.evaluate.clone()));
                 }
                 ui.add(egui::Label::new(RichText::new(&paused.answer).monospace().size(theme::text::BODY)).truncate());

@@ -119,7 +119,7 @@ impl Code {
             else {
                 continue;
             };
-            if let Err(e) = self.write_renamed(&file, renamed(&before, old, new, None)) {
+            if let Err(e) = self.change_file(&file, renamed(&before, old, new, None)) {
                 if file == ask.file {
                     // Its own script comes first: the others and the scenes keep the name it has.
                     self.say(format!("Nothing was renamed: {e:#}"));
@@ -149,27 +149,6 @@ impl Code {
             files => crate::util::text::pl(format!(", but not in {} file(s) (see Output)", files.len())),
         };
         self.say(format!("Renamed {old} to {new}{also}{but}"));
-    }
-
-    /// Through the open document when there is one, so its undo and history keep the old text.
-    fn write_renamed(&mut self, file: &Path, text: String) -> anyhow::Result<()> {
-        let Some(i) = self.docs.iter().position(|d| d.path == file) else { return self.write_closed(file, text) };
-        self.give_text(i, text)?;
-        self.save(i)
-    }
-
-    /// Changes a file that has no tab: its old text is kept, and Forge hears of it.
-    pub(in super::super) fn write_closed(&mut self, file: &Path, text: String) -> anyhow::Result<()> {
-        if let Some(why) = self.locked_because(file) {
-            anyhow::bail!(why);
-        }
-        let (before, form) = super::super::disk::read(file)?;
-        anyhow::ensure!(!form.lossy, super::super::disk::NOT_UTF8);
-        super::super::history::keep(file, &before);
-        let text = text.replace("\r\n", "\n");
-        crate::util::files::save_file(file, super::super::disk::encode(&text, form))?;
-        self.script_written(file.to_path_buf(), before, text);
-        Ok(())
     }
 }
 

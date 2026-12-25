@@ -376,7 +376,8 @@ pub fn code_view(
                     .layouter(&mut layouter)
                     .desired_width(if prefs.wrap { ui.available_width() } else { f32::INFINITY })
                     .desired_rows(((avail.y - 20.0) / 17.0).max(8.0) as usize)
-                    .lock_focus(true)
+                    // Escape closes a list or the extra carets; the typing goes on.
+                    .event_filter(egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true })
                     .frame(egui::Frame::NONE);
                 if let Some((a, b)) = doc.select.take() {
                     let mut st = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default();

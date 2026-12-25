@@ -294,3 +294,9 @@ fn shots_rename_with_unsure_places() {
         move |ui, _, _| ide.preview_window(ui.ctx(), &mut host)
     });
 }
+
+#[test]
+fn the_rename_window_shows_the_line_with_its_new_name() {
+    let edit = server::Edit { from: (4, 5), to: (4, 10), text: "pace".into(), ticked: None };
+    assert_eq!(popups::renamed_line("\tint speed = 2;  ", &edit), ["int ", "pace", " = 2;"]);
+}

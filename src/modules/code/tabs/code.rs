@@ -1,4 +1,5 @@
 mod bar;
+mod changes;
 mod checks;
 mod cs;
 mod debug;
@@ -134,6 +135,7 @@ pub struct Code {
     stamps: HashMap<PathBuf, std::time::SystemTime>,
     stamp_at: Option<Instant>,
     undo_req: Option<bool>,
+    last_change: changes::LastChange,
     /// Where the caret was last drawn.
     caret_at: Option<egui::Pos2>,
 }
@@ -214,6 +216,7 @@ impl Code {
             stamps: HashMap::new(),
             stamp_at: None,
             undo_req: None,
+            last_change: Default::default(),
             caret_at: None,
         };
         c.settings = prefs::load();
@@ -351,6 +354,9 @@ impl Code {
     }
 
     pub fn apply_undo(&mut self, ctx: &egui::Context, redo: bool) {
+        if self.step_together(redo) {
+            return;
+        }
         let Some(d) = self.docs.get_mut(self.cur) else { return };
         let id = d.id();
         let mut st = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
@@ -553,6 +559,7 @@ impl Code {
         // A paused game takes its own keys first; Stop and the rest still work.
         self.paused_keys(ctx);
         self.debug_keys(ctx);
+        self.change_keys(ctx);
         self.script_keys(ctx);
         self.nav_keys(ctx);
         self.search_keys(ctx);

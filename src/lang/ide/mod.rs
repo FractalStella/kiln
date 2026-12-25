@@ -23,13 +23,6 @@ pub enum Level {
     Error,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Change {
-    Format,
-    Refactor,
-    Extra,
-}
-
 #[derive(Clone, Debug)]
 pub struct Cur {
     pub path: PathBuf,
@@ -65,11 +58,7 @@ pub trait Host {
     fn root(&self) -> Option<PathBuf>;
     fn current(&self) -> Option<Cur>;
     fn text_of(&self, file: &Path) -> Option<String>;
-    fn set_text(&mut self, file: &Path, text: String, why: Change);
-    /// The file cannot be edited: a change to several files leaves it out and says so.
-    fn locked(&self, _file: &Path) -> Option<String> {
-        None
-    }
+    fn set_text(&mut self, file: &Path, text: String);
     fn set_caret(&mut self, file: &Path, at: usize);
     fn set_diags(&mut self, file: &Path, diags: Vec<Diag>);
     fn tokens_hash(&self, file: &Path) -> u64;
@@ -89,8 +78,8 @@ pub trait Host {
     fn tab_size(&self) -> u32 {
         4
     }
-    /// A file that is not open was changed on the disk: keep the `old` text where the user can get it back.
-    fn written(&mut self, file: &Path, old: &str, new: &str);
+    /// Gives these files a new text and saves them all, as one step to undo. Tells how many it could change.
+    fn change_files(&mut self, files: Vec<(PathBuf, String)>) -> usize;
     fn jumped(&mut self) {}
     fn symbols_here(&self) -> Vec<(String, usize)> {
         Vec::new()
@@ -457,7 +446,7 @@ impl Ide {
                 }
                 let cursor = host.current().filter(|c| c.path == file).map_or(0, |c| c.cursor);
                 let (new_text, at) = server::apply_extra(&text, cursor, &edits);
-                host.set_text(&file, new_text, Change::Extra);
+                host.set_text(&file, new_text);
                 host.set_caret(&file, at);
             }
             Reply::Signature { file, text } => self.signature = text.map(|t| (file, t)),
@@ -498,7 +487,7 @@ impl Ide {
             Reply::Formatted { file, edits, asked } => {
                 match host.text_of(&file) {
                     Some(text) if asked.fits(&file, &text) => {
-                        host.set_text(&file, server::apply(&text, &edits), Change::Format);
+                        host.set_text(&file, server::apply(&text, &edits));
                     }
                     Some(_) => host.say(Level::Info, "Not formatted: the text changed in the meantime".into()),
                     None => {}
@@ -580,27 +569,13 @@ impl Ide {
             let names: Vec<String> = outside.iter().map(|(file, _)| file.display().to_string()).collect();
             host.say(Level::Warn, format!("Not changed, outside this folder: {}", names.join(", ")));
         }
-        let mut changed = 0;
-        for (file, list) in edits {
-            if let Some(why) = host.locked(&file) {
-                host.say(Level::Warn, format!("{} was not changed: {why}", file.display()));
-            } else if let Some(text) = host.text_of(&file) {
-                host.set_text(&file, server::apply(&text, &list), Change::Refactor);
-                changed += 1;
-            } else if let Ok(text) = std::fs::read_to_string(&file) {
-                let next = server::apply(&text, &list);
-                if next != text {
-                    match crate::util::files::save_file(&file, next.as_bytes()) {
-                        Ok(()) => {
-                            host.written(&file, &text, &next);
-                            changed += 1;
-                        }
-                        Err(e) => host.say(Level::Error, format!("Could not change {}: {e}", file.display())),
-                    }
-                }
-            }
-        }
-        changed
+        let texts = edits.into_iter().filter_map(|(file, list)| {
+            let text = host.text_of(&file).or_else(|| std::fs::read_to_string(&file).ok())?;
+            let next = server::apply(&text, &list);
+            (next != text).then_some((file, next))
+        });
+        let texts = texts.collect();
+        host.change_files(texts)
     }
 
     pub fn typed(&mut self, host: &mut dyn Host) {

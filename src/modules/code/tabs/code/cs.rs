@@ -1,7 +1,7 @@
 use super::{Code, Row};
 use crate::csharp::server::Suggestion;
 use crate::gdscript::docs::Target;
-use crate::lang::ide::{Change, Cur, Host, Ide, Level, Place};
+use crate::lang::ide::{Cur, Host, Ide, Level, Place};
 use crate::ui::code::text::{completed, splice};
 use crate::ui::code::widget::Lang;
 use crate::ui::tip::Tip;
@@ -31,16 +31,12 @@ impl Host for Code {
         self.docs.iter().find(|d| d.path == file).map(|d| d.text.clone())
     }
 
-    fn set_text(&mut self, file: &Path, text: String, _why: Change) {
+    fn set_text(&mut self, file: &Path, text: String) {
         if let Some(i) = self.docs.iter().position(|d| d.path == file)
             && let Err(e) = self.give_text(i, text)
         {
             Code::say(self, format!("{} was not changed: {e}", file.display()));
         }
-    }
-
-    fn locked(&self, file: &Path) -> Option<String> {
-        self.locked_because(file)
     }
 
     fn set_caret(&mut self, file: &Path, at: usize) {
@@ -130,8 +126,17 @@ impl Host for Code {
         self.prefs.tab_size.max(1) as u32
     }
 
-    fn written(&mut self, file: &Path, old: &str, _new: &str) {
-        super::history::keep(file, old);
+    fn change_files(&mut self, files: Vec<(PathBuf, String)>) -> usize {
+        let mut written = vec![];
+        for (file, text) in files {
+            match self.change_file(&file, text) {
+                Ok(file) => written.push(file),
+                Err(e) => Host::say(self, Level::Error, format!("{} was not changed: {e:#}", file.display())),
+            }
+        }
+        let count = written.len();
+        self.changed_together(written);
+        count
     }
 
     fn jumped(&mut self) {
