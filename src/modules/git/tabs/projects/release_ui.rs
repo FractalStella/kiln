@@ -38,7 +38,7 @@ impl Place {
     fn filled(self, pc: &net::ProjCfg) -> bool {
         match self {
             Place::Itch => !pc.itch.is_empty(),
-            Place::Steam => !pc.steam_app.is_empty() || pc.steam_depots.values().any(|id| !id.is_empty()) || !pc.steam_depot.is_empty(),
+            Place::Steam => !pc.steam_app.is_empty() || pc.steam_depots.values().any(|id| !id.is_empty()),
             Place::Zip => false,
         }
     }
@@ -221,6 +221,7 @@ impl Projects {
             let mut depot = release::steam_depot(pc, preset).to_string();
             if field(ui, "Depot id", &mut depot, &app.saturating_add(i as u64 + 1).to_string(), 90.0).changed() {
                 pc.steam_depots.insert(release::slug(&preset.name), depot.clone());
+                pc.steam_depot.clear();
             }
             release::steam_ids(&pc.steam_app, &depot).is_err().then_some("Fill in the app id and the depot id first. Both are numbers")
         });

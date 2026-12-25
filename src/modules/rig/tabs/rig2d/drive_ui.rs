@@ -271,10 +271,10 @@ impl Rig2d {
                         if crate::theme::small(ui, "Dup").clicked() {
                             self.dup_drive(id);
                         }
-                        if crate::theme::icon_btn_if(ui, n + 1 < count, "down", "").on_hover_text("Move down").clicked() {
+                        if crate::theme::icon_btn_if(ui, n + 1 < count, "down", "Move down").clicked() {
                             self.move_drive(id, 1);
                         }
-                        if crate::theme::icon_btn_if(ui, n > 0, "up", "").on_hover_text("Move up").clicked() {
+                        if crate::theme::icon_btn_if(ui, n > 0, "up", "Move up").clicked() {
                             self.move_drive(id, -1);
                         }
                     });

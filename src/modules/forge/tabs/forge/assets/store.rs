@@ -64,20 +64,23 @@ pub(super) fn check(project: &Path, specs: &[Spec]) -> Vec<(String, bool, String
         .collect()
 }
 
-pub(super) fn steam_upload(project: &Path, app: &str, user: &str, log: &(dyn Fn(String) + Sync)) -> anyhow::Result<String> {
+/// The script that uploads the newest build of a profile.
+fn steam_script(project: &Path, profile: &Value) -> anyhow::Result<PathBuf> {
+    let (app, depot) = super::hub::steam_of(profile)?.context("Fill in the Steam app id first")?;
+    let built = history(project).into_iter().find(|b| b["profile"] == profile["name"]);
+    let out = built.and_then(|b| b["out"].as_str().map(PathBuf::from)).context("Build this profile first")?;
+    let script = crate::modules::git::tabs::projects::release::steam_script(&out, &app, &depot);
+    if !script.exists() {
+        anyhow::bail!("Build the profile with the Steam app id filled in first (it writes the build files)");
+    }
+    Ok(script)
+}
+
+pub(super) fn steam_upload(project: &Path, profile: &Value, user: &str, log: &(dyn Fn(String) + Sync)) -> anyhow::Result<String> {
     if user.trim().is_empty() {
         return Err(anyhow::anyhow!("Type your Steam account name first"));
     }
-    let hist = std::fs::read_to_string(project.join("kiln").join("builds.json"))
-        .ok()
-        .and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok())
-        .unwrap_or_default();
-    let out = hist.iter().rev().find_map(|h| h["out"].as_str().map(PathBuf::from)).context("Build a profile first")?;
-    let sd = out.parent().map(|p| p.join("steam")).context("No build folder")?;
-    let vdf = sd.join(format!("app_build_{}.vdf", app.trim()));
-    if !vdf.exists() {
-        return Err(anyhow::anyhow!("Build the profile with the Steam app id filled in first (it writes the build files)"));
-    }
+    let vdf = steam_script(project, profile)?;
     let exe = crate::modules::git::tabs::projects::remote::steamcmd(log)?;
     log(format!("Uploading with steamcmd as {user}… (the first time Steam may ask for a Guard code in a terminal)"));
     crate::modules::git::tabs::projects::net::run(

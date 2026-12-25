@@ -229,6 +229,11 @@ pub fn steam_ids<'a>(app: &'a str, depot: &'a str) -> anyhow::Result<(&'a str, &
     Ok((app, depot))
 }
 
+/// The script that Steam's uploader runs for the build in `dir`.
+pub fn steam_script(dir: &Path, app: &str, depot: &str) -> PathBuf {
+    dir.parent().unwrap_or(dir).join("steam").join(format!("app_build_{app}_{depot}.vdf"))
+}
+
 /// Writes the two files that Steam's uploader reads for a build, beside its folder, and gives the one to run. What goes
 /// in them: https://partner.steamgames.com/doc/sdk/uploading. Both have the depot in their name, because the builds of
 /// one game share the folder.
@@ -245,7 +250,7 @@ pub fn steam_files(dir: &Path, app: &str, depot: &str, desc: &str) -> anyhow::Re
             q(dir)
         ),
     )?;
-    let app_vdf = s.join(format!("app_build_{app}_{depot}.vdf"));
+    let app_vdf = steam_script(dir, app, depot);
     std::fs::write(
         &app_vdf,
         format!(

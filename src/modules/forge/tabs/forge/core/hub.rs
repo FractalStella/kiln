@@ -2028,14 +2028,14 @@ impl Engine {
                                                         let (tx, rx) = mpsc::channel();
                                                         hs.job = Some(rx);
                                                         hs.log.clear();
-                                                        let (p2, app2, ctx2) = (proj.clone(), app.clone(), ctx.clone());
+                                                        let (p2, profile, ctx2) = (proj.clone(), p.clone(), ctx.clone());
                                                         std::thread::spawn(move || {
                                                             let _working = crate::modules::working("Building");
                                                             let log = |l: String| {
                                                                 let _ = tx.send(l);
                                                                 ctx2.request_repaint();
                                                             };
-                                                            match super::store::steam_upload(&p2, &app2, &user, &log) {
+                                                            match super::store::steam_upload(&p2, &profile, &user, &log) {
                                                                 Ok(m) => log(format!("DONE {m}")),
                                                                 Err(e) => log(format!("FAILED {e}")),
                                                             }

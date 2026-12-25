@@ -119,10 +119,10 @@ pub fn stack_editor(
                     if crate::theme::icon_btn(ui, "close", "").on_hover_text("remove").clicked() {
                         remove = Some(idx);
                     }
-                    if crate::theme::icon_btn_if(ui, idx + 1 < n, "down", "").on_hover_text("move down").clicked() {
+                    if crate::theme::icon_btn_if(ui, idx + 1 < n, "down", "Move down").clicked() {
                         mv = Some((idx, 1));
                     }
-                    if crate::theme::icon_btn_if(ui, idx > 0, "up", "").on_hover_text("move up").clicked() {
+                    if crate::theme::icon_btn_if(ui, idx > 0, "up", "Move up").clicked() {
                         mv = Some((idx, -1));
                     }
                 });
