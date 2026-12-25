@@ -380,6 +380,9 @@ pub struct Planner {
 /// A pen that lifts within this many pixels of where it landed made a tap, not a line.
 const TAP_REACH: f32 = DIR_SPAN * 0.5;
 
+/// The most a bristle brush moves between stamps, as a share of one hair's width.
+const HAIR_STEP: f32 = 0.35;
+
 /// The size, in pixels, at which Auto spacing gives the same gap as plain spacing.
 const AUTO_REF: f32 = 24.0;
 
@@ -442,6 +445,12 @@ impl Planner {
             self.advance(b, look, pt, pt, under, out);
         } else {
             self.stamp(b, look, pt, under, out);
+        }
+        if !self.hairs.is_empty() {
+            // One stamp of thin hairs is a faint print: a line lays this many over each point, and so does a tap.
+            for _ in 1..(1.0 / HAIR_STEP).round() as usize {
+                self.stamp(b, look, pt, under, out);
+            }
         }
     }
 
@@ -541,7 +550,7 @@ impl Planner {
                 * self.reach;
             if !self.hairs.is_empty() {
                 // Each hair draws a line: its stamps sit closer than its own width, whatever the brush's spacing.
-                step = step.min(s * b.num(key::BRISTLE_SIZE) / 100.0 * 0.35);
+                step = step.min(s * b.num(key::BRISTLE_SIZE) / 100.0 * HAIR_STEP);
             }
             self.at += step.max(0.5);
             self.idx += 1;
