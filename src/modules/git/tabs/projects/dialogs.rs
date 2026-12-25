@@ -184,7 +184,7 @@ impl Projects {
     /// Asks who may see the project before it goes to GitHub.
     pub(super) fn publish_window(&mut self, ctx: &egui::Context, p: &Project) {
         // Nothing left to publish: the project may have changed while the sign-in window was open.
-        if !self.publish || !p.is_git || !p.remote.is_empty() {
+        if !self.publish || !p.is_git || p.larger.is_some() || !p.remote.is_empty() {
             self.publish = false;
             return;
         }

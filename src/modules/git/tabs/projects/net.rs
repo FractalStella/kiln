@@ -216,9 +216,15 @@ fn pull_with(path: &Path) -> Result<String> {
     if git::succeeds(path, &["merge-base", "--is-ancestor", &theirs, "HEAD"]) {
         return Ok("Already up to date".into());
     }
-    shelf::fill(path)?;
+    let ahead = !git::succeeds(path, &["merge-base", "--is-ancestor", "HEAD", &theirs]);
+    let larger = git::larger(path);
+    if larger.is_none() {
+        shelf::fill(path)?;
+    } else if ahead {
+        super::vcs::own_only(path).context("You and your team both have new commits, so this pull is a merge")?;
+    }
     let head = git::commit_id(path, "HEAD").context("Make a first commit first")?;
-    if !git::succeeds(path, &["merge-base", "--is-ancestor", "HEAD", &theirs]) {
+    if ahead {
         let (left, combined) = super::vcs::start_merge(path, &theirs, "pull")?;
         if !left.is_empty() {
             bail!(
@@ -232,8 +238,10 @@ fn pull_with(path: &Path) -> Result<String> {
         return Ok(format!("Pulled and merged {news}{extra}"));
     }
     let news = arrived(path, &head, &theirs);
-    forward(path, &theirs, "pull")?;
-    Ok(if news.is_empty() { "Pulled new commits".into() } else { format!("Pulled {news}") })
+    // From the top, so that the store of every project in it is ready for new files.
+    forward(larger.as_deref().unwrap_or(path), &theirs, "pull")?;
+    let whole = larger.map(|top| format!(", for all of {}", top.display())).unwrap_or_default();
+    Ok(if news.is_empty() { format!("Pulled new commits{whole}") } else { format!("Pulled {news}{whole}") })
 }
 
 /// Moves the current branch forward to `to`; git refuses, changing nothing, when uncommitted changes touch the same files.
@@ -370,6 +378,7 @@ pub fn repos(token: &str) -> anyhow::Result<Vec<Repo>> {
 }
 
 pub fn create_repo(token: &str, path: &Path, private: bool) -> Result<String> {
+    super::vcs::own_only(path)?;
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let v = api(token, "POST", "https://api.github.com/user/repos", Some(serde_json::json!({ "name": name, "private": private })))
         .map_err(anyhow::Error::msg)?;
@@ -410,6 +419,7 @@ pub fn issues(token: &str, slug: &str) -> anyhow::Result<Vec<Issue>> {
 }
 
 pub fn checkout(path: &Path, name: &str) -> Result<()> {
+    super::vcs::own_only(path)?;
     // A branch that is only on the server is made here by the switch.
     let id = ["heads", "remotes/origin"].iter().find_map(|place| git::commit_id(path, &format!("refs/{place}/{name}")));
     if let Some(id) = id.filter(|_| git::has_commits(path)) {

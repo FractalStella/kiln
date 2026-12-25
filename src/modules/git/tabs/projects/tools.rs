@@ -60,6 +60,8 @@ pub struct GitTools {
     pr_base: String,
     /// The branch a pull request goes to when none is typed.
     main_branch: String,
+    /// Why what changes the whole repository is off: the project is one folder of a larger one.
+    too_wide: Option<String>,
     num: String,
     comment: String,
     verdict: usize,
@@ -198,6 +200,7 @@ impl GitTools {
         if self.loaded_for != key {
             self.submodules = history::submodules(path);
             self.main_branch = main_branch(path);
+            self.too_wide = crate::platform::git::larger(path).map(|top| vcs::too_wide(&top));
             self.loaded_for = key;
         }
         let dialog = Dialog::new("Git commands").cancel("Close").width(DIALOG_W).height(DIALOG_H);
@@ -277,7 +280,9 @@ impl GitTools {
             self.steps.swap(a, b);
         }
         ui.horizontal(|ui| {
-            if crate::theme::btn(ui, "Rewrite history").clicked() {
+            let why = self.too_wide.as_deref();
+            let rewrite = |ui: &mut egui::Ui| theme::btn(ui, "Rewrite history");
+            if theme::enabled_group(ui, why.is_none(), why.unwrap_or_default(), rewrite).inner.clicked() {
                 self.sure = true;
             }
             if crate::theme::btn(ui, "Reload list").clicked() {
@@ -292,7 +297,9 @@ impl GitTools {
         ui.horizontal(|ui| {
             ui.add(theme::kit::TextEdit::singleline(&mut self.hash).hint_text("Commit hash").desired_width(160.0));
             let ready = !self.hash.trim().is_empty();
-            theme::enabled_group(ui, ready, "Type a commit hash first", |ui| {
+            let too_wide = self.too_wide.clone();
+            let why = too_wide.as_deref().unwrap_or("Type a commit hash first");
+            theme::enabled_group(ui, ready && too_wide.is_none(), why, |ui| {
                 let tip = "Adds that commit from another branch to this one (git cherry-pick)";
                 if theme::btn_icon(ui, "copy", "Copy it here").on_hover_text(tip).clicked() && self.free() {
                     self.run(vcs::cherry_pick(path, self.hash.trim()).map(|new| format!("Copied as {new}")));

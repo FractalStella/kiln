@@ -49,6 +49,8 @@ struct Look {
     marked: std::collections::BTreeMap<String, bool>,
     /// Why git would refuse a commit for lack of a name or e-mail.
     unnamed: Option<String>,
+    /// Why what changes the whole repository is off: the project is one folder of a larger one.
+    too_wide: Option<String>,
 }
 
 impl Look {
@@ -70,6 +72,7 @@ impl Look {
             merging: vcs::in_merge(project),
             elsewhere: vcs::elsewhere(project),
             unnamed: unnamed(project),
+            too_wide: crate::platform::git::larger(project).map(|top| vcs::too_wide(&top)),
         }
     }
 }
@@ -586,6 +589,8 @@ impl Commit {
             BUSY.to_string()
         } else if conflicts > 0 {
             "Solve the conflicts above first".to_string()
+        } else if let Some(why) = self.look.too_wide.as_ref().filter(|_| merging) {
+            why.clone()
         } else if let Some(missing) = &self.look.unnamed {
             if team.mine().is_none() { "Set your name to commit first".to_string() } else { missing.clone() }
         } else if ticked == 0 && !self.amend {
@@ -595,7 +600,10 @@ impl Commit {
         };
         let written = !self.summary.trim().is_empty();
         // A merge can always be finished: it may leave no file changed, and it needs no message of its own.
-        let can = !busy && conflicts == 0 && self.look.unnamed.is_none() && (merging || written && (ticked > 0 || self.amend));
+        let can = !busy
+            && conflicts == 0
+            && self.look.unnamed.is_none()
+            && (merging && self.look.too_wide.is_none() || !merging && written && (ticked > 0 || self.amend));
         let label = if merging {
             "Finish the merge".to_string()
         } else if self.amend {
@@ -621,9 +629,9 @@ impl Commit {
         let some = !self.files.is_empty();
         // Only Git Tracker lists what is stored, so only it stores.
         if !self.elsewhere
-            && menu::item_if(ui, some, "archive", "Store changes for later…")
+            && menu::item_if(ui, some && self.look.too_wide.is_none(), "archive", "Store changes for later…")
                 .on_hover_text("Set them aside and get them back when you like (git stash)")
-                .on_disabled_hover_text("Nothing has changed")
+                .on_disabled_hover_text(self.look.too_wide.as_deref().unwrap_or("Nothing has changed"))
                 .clicked()
         {
             self.store = Some(String::new());
@@ -695,6 +703,7 @@ impl Commit {
         // An old name can be in use again by a new file with a tick of its own.
         let ticked = ticked.flat_map(|f| std::iter::once(f.path.as_str()).chain(f.from.as_deref())).filter(|f| !left_out(f)).collect();
         if vcs::in_merge(p) {
+            vcs::own_only(p)?;
             vcs::all_settled(p)?;
             vcs::stage_only(p, &ticked, true)?;
             return vcs::finish_merge(p, message);

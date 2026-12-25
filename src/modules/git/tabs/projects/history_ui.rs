@@ -24,6 +24,8 @@ impl Projects {
         }
         let (mut undo, mut copy) = (None, None);
         let mut older = false;
+        let too_wide = self.open_project().and_then(Project::too_wide);
+        let (on, off) = (too_wide.is_none(), too_wide.as_deref().unwrap_or_default());
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             let lw = 14.0;
@@ -47,22 +49,25 @@ impl Projects {
                 let hit = hit
                     .on_hover_text(format!("{}\n{}, {}, {}\nRight-click to undo or copy this commit", r.subject, r.author, r.when, r.hash));
                 crate::ui::menu::right_click(&hit, |ui| {
-                    if crate::ui::menu::item(ui, "undo", "Revert this commit…")
+                    if crate::ui::menu::item_if(ui, on, "undo", "Revert this commit…")
                         .on_hover_text("A new commit that undoes it (git revert)")
+                        .on_disabled_hover_text(off)
                         .clicked()
                     {
                         undo = Some(commit::Danger::Revert { hash: r.hash.clone(), subject: r.subject.clone() });
                         ui.close();
                     }
-                    if crate::ui::menu::item(ui, "reset", "Reset hard to here…")
+                    if crate::ui::menu::item_if(ui, on, "reset", "Reset hard to here…")
                         .on_hover_text("Move the branch back to this commit (git reset --hard)")
+                        .on_disabled_hover_text(off)
                         .clicked()
                     {
                         undo = Some(commit::Danger::ResetTo { hash: r.hash.clone(), subject: r.subject.clone() });
                         ui.close();
                     }
-                    if crate::ui::menu::item(ui, "copy", "Copy this commit to the branch you are on")
+                    if crate::ui::menu::item_if(ui, on, "copy", "Copy this commit to the branch you are on")
                         .on_hover_text("For a commit of another branch (git cherry-pick)")
+                        .on_disabled_hover_text(off)
                         .clicked()
                     {
                         copy = Some(r.hash.clone());

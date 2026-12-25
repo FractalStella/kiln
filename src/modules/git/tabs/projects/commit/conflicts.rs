@@ -44,7 +44,9 @@ impl Commit {
                 });
             }
         }
-        if merging && theme::quiet_button(ui, "Cancel the merge…", "Go back to how things were before it").clicked() {
+        let too_wide = self.look.too_wide.as_deref();
+        let cancel = |ui: &mut egui::Ui| theme::quiet_button(ui, "Cancel the merge…", "Go back to how things were before it");
+        if merging && theme::enabled_group(ui, too_wide.is_none(), too_wide.unwrap_or_default(), cancel).inner.clicked() {
             self.ask = Some(Danger::AbortMerge);
         }
         ui.add_space(theme::size::GAP_M);

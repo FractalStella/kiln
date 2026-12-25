@@ -475,7 +475,7 @@ fn ignored_here(tag: &str) -> Repo {
 }
 
 #[test]
-fn a_merge_or_switch_stops_before_it_replaces_an_ignored_file() {
+fn a_merge_switch_or_rebase_stops_before_it_replaces_an_ignored_file() {
     let r = ignored_here("ignored");
     let stopped = |done: Result<()>| {
         let why = format!("{:#}", done.unwrap_err());
@@ -484,6 +484,7 @@ fn a_merge_or_switch_stops_before_it_replaces_an_ignored_file() {
         assert!(!in_merge(&r.0));
     };
     stopped(super::super::net::checkout(&r.0, "teammate"));
+    stopped(rebase(&r.0, "teammate").map(|_| ()));
     // Moving forward, then a merge of two sides, both with work that is not committed.
     std::fs::write(r.0.join("a.txt"), "edited\n").unwrap();
     stopped(merge(&r.0, "teammate").map(|_| ()));

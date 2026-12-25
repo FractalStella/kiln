@@ -65,6 +65,7 @@ impl Projects {
     pub(super) fn branches_panel(&mut self, ui: &mut egui::Ui, p: &Project) {
         let mut ask = None;
         let mut acts = vec![];
+        let too_wide = p.too_wide();
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             if head(ui, "Branches", "New branch") {
@@ -80,7 +81,9 @@ impl Projects {
                     if *current {
                         ui.label(egui::RichText::new(standing(p)).size(theme::text::SMALL).color(theme::TEXT_MUTED));
                     } else {
-                        switch = theme::quiet_button(ui, "Switch", "Work on this branch").clicked();
+                        let button = |ui: &mut egui::Ui| theme::quiet_button(ui, "Switch", "Work on this branch");
+                        let why = too_wide.as_deref().unwrap_or_default();
+                        switch = theme::enabled_group(ui, too_wide.is_none(), why, button).inner.clicked();
                     }
                 };
                 row(ui, "git", "git", name, *current, marks, |ui| branch_menu(ui, p, name, *current, &mut ask, &mut acts));
@@ -199,22 +202,19 @@ pub(super) fn merge(path: &Path, branch: &str) -> anyhow::Result<String> {
 
 fn branch_menu(ui: &mut egui::Ui, p: &Project, name: &str, current: bool, ask: &mut Option<Ask>, acts: &mut Vec<Act>) {
     if !current {
-        if menu::item(ui, "git", "Switch to it").on_hover_text("Work on this branch").clicked() {
-            acts.push(Act::Checkout(name.to_string()));
-            ui.close();
-        }
-        if menu::item(ui, "merge", &format!("Merge into {}", p.branch))
-            .on_hover_text("Bring its commits into the branch you are on")
-            .clicked()
-        {
-            acts.push(Act::Merge(name.to_string()));
-            ui.close();
-        }
+        let too_wide = p.too_wide();
+        let mut row = |ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, act: Act| {
+            let row = menu::item_if(ui, too_wide.is_none(), icon, label).on_hover_text(tip);
+            if row.on_disabled_hover_text(too_wide.as_deref().unwrap_or_default()).clicked() {
+                acts.push(act);
+                ui.close();
+            }
+        };
+        row(ui, "git", "Switch to it", "Work on this branch", Act::Checkout(name.to_string()));
+        let tip = "Bring its commits into the branch you are on";
+        row(ui, "merge", &format!("Merge into {}", p.branch), tip, Act::Merge(name.to_string()));
         let tip = "Put your own commits on top of this branch (git rebase). Only for commits you have not pushed";
-        if menu::item(ui, "up", &format!("Rebase {} onto it", p.branch)).on_hover_text(tip).clicked() {
-            acts.push(Act::Rebase(name.to_string()));
-            ui.close();
-        }
+        row(ui, "up", &format!("Rebase {} onto it", p.branch), tip, Act::Rebase(name.to_string()));
         ui.separator();
     }
     if menu::item(ui, "rename", "Rename…").clicked() {
