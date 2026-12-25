@@ -48,6 +48,7 @@ fn a_zip_leaves_kilns_own_mark_out() {
     std::fs::write(folder.join(BUILD_MARK), "").unwrap();
     let out = package_zip(&folder, &folder.with_file_name("game.zip"), &|_| {}).unwrap();
     let zip = zip::ZipArchive::new(std::fs::File::open(out).unwrap()).unwrap();
-    assert_eq!(zip.file_names().collect::<Vec<_>>(), ["game"]);
+    let names: Vec<String> = zip.file_names().filter_map(|n| n.ok().map(|n| n.to_string())).collect();
+    assert_eq!(names, ["game"]);
     std::fs::remove_dir_all(folder.parent().unwrap()).unwrap();
 }
