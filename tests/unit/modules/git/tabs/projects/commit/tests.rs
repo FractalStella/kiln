@@ -5,7 +5,7 @@ use crate::platform::git;
 fn g(d: &Path, args: &[&str]) -> String {
     git::run(d, args).unwrap().trim().to_string()
 }
-/// `git clone` of a folder on disk (net::clone only takes server addresses).
+/// `git clone` of a folder on disk (net::clone_logged only takes server addresses).
 fn clone_folder(from: &Path, to: &Path, bare: bool) {
     let mut c = git::bare();
     c.args(["clone", "-q"]);
@@ -339,6 +339,23 @@ fn files_are_grouped_by_whether_they_go_in_the_commit() {
     let two = [Line::Head { ready: true, count: 2 }, Line::File(0), Line::File(2), Line::Head { ready: false, count: 1 }, Line::File(1)];
     assert_eq!(lines(&files, &skip(&["b"])), two);
     assert!(lines(&[], &skip(&[])).is_empty());
+}
+#[test]
+fn a_file_with_conflict_markers_is_never_committed_by_its_tick() {
+    let origin = repo("ticked-clash");
+    commit(&origin, "base\n", "base");
+    let mine = clone_of(&origin, "ticked-clash-mine");
+    commit(&origin, "theirs\n", "theirs");
+    commit(&mine, "mine\n", "mine");
+    let _ = net::pull(&mine);
+    let mut c = Commit::default();
+    c.open(&mine);
+    assert!(c.commit_now(&crate::team::Team::default()).is_err());
+    assert!(vcs::in_merge(&mine) && c.clashes());
+    assert_eq!(g(&mine, &["log", "-1", "--format=%s"]), "mine");
+    for d in [origin, mine] {
+        let _ = std::fs::remove_dir_all(d);
+    }
 }
 #[test]
 fn the_last_commit_can_be_changed_with_the_same_form() {

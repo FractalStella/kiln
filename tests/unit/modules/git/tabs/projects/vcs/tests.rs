@@ -25,10 +25,10 @@ fn stage_diff_discard_amend() {
     std::fs::write(d.join("b.txt"), "new").unwrap();
     let s = file_states(&d);
     assert!(s.iter().any(|f| f.path == "a.txt" && f.unstaged == Some('M') && f.staged.is_none()));
-    assert!(diff(&d, "a.txt", false).unwrap().contains("+two"));
+    assert!(diff(&d, "a.txt").unwrap().contains("+two"));
     stage(&d, "a.txt").unwrap();
     assert!(file_states(&d).iter().any(|f| f.path == "a.txt" && f.staged == Some('M')));
-    assert!(diff(&d, "a.txt", true).unwrap().contains("+two"));
+    assert!(diff(&d, "a.txt").unwrap().contains("+two"));
     unstage(&d, "a.txt").unwrap();
     assert!(file_states(&d).iter().any(|f| f.path == "a.txt" && f.staged.is_none()));
     discard(&d, "a.txt").unwrap();
@@ -49,9 +49,17 @@ fn stash_tags_branches() {
     std::fs::write(d.join("a.txt"), "2\n").unwrap();
     stash_save(&d, "wip").unwrap();
     assert_eq!(std::fs::read_to_string(d.join("a.txt")).unwrap(), "1\n");
-    assert_eq!(stash_list(&d).len(), 1);
-    stash_pop(&d, 0).unwrap();
+    let wip = stash_list(&d).remove(0);
+    std::fs::write(d.join("a.txt"), "3\n").unwrap();
+    stash_save(&d, "newer").unwrap();
+    assert_eq!(stash_list(&d).len(), 2);
+    // A newer one took its place in git's list; its id still names it.
+    stash_pop(&d, &wip.id).unwrap();
     assert_eq!(std::fs::read_to_string(d.join("a.txt")).unwrap(), "2\n");
+    assert!(stash_pop(&d, &wip.id).is_err() && stash_drop(&d, &wip.id).is_err());
+    let left = stash_list(&d);
+    assert!(left.len() == 1 && left[0].name.ends_with("newer"), "{left:?}");
+    stash_drop(&d, &left[0].id).unwrap();
     tag_create(&d, "v1", "").unwrap();
     tag_create(&d, "v2", "release").unwrap();
     assert_eq!(tags(&d).len(), 2);
@@ -100,7 +108,7 @@ fn rebase_and_revert() {
     assert!(rebase(&d, &main).unwrap().contains("1 commit"));
     assert!(d.join("m.txt").exists() && d.join("f.txt").exists());
     let h = g(&d, &["rev-parse", "HEAD"]);
-    revert(&d, &h).unwrap();
+    revert_commit(&d, &h).unwrap();
     assert!(!d.join("f.txt").exists());
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -136,5 +144,46 @@ fn cherry_pick_copies_one_commit_and_leaves_the_branch_clean_when_it_clashes() {
     assert_eq!(std::fs::read_to_string(d.join("a.txt")).unwrap(), "main\n");
     assert!(file_states(&d).is_empty());
     assert_eq!(g(&d, &["rev-parse", "HEAD"]), before);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_rebase_started_in_a_terminal_is_left_alone() {
+    let d = repo("elsewhere");
+    commit(&d, "a.txt", "1\n", "base");
+    let main = g(&d, &["branch", "--show-current"]);
+    g(&d, &["switch", "-q", "-c", "feat"]);
+    commit(&d, "a.txt", "feat\n", "feat edit");
+    g(&d, &["switch", "-q", &main]);
+    commit(&d, "a.txt", "main\n", "main edit");
+    g(&d, &["switch", "-q", "feat"]);
+    // A clash here is cancelled, and the branch is as it was.
+    assert!(rebase(&d, &main).unwrap_err().to_string().contains("cancelled"));
+    assert!(elsewhere(&d).is_none());
+    assert_eq!(std::fs::read_to_string(d.join("a.txt")).unwrap(), "feat\n");
+    // The same one started outside Kiln is not Kiln's to cancel.
+    assert!(git::run_command(as_me(&d).unwrap().args(["rebase", "-q", &main])).is_err());
+    assert_eq!(elsewhere(&d), Some("rebase"));
+    assert!(!in_merge(&d));
+    assert!(rebase(&d, &main).is_err() && merge(&d, &main).is_err());
+    assert_eq!(elsewhere(&d), Some("rebase"));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_commit_takes_only_the_files_that_were_ticked() {
+    let d = repo("ticked");
+    commit(&d, "a.txt", "1\n", "base");
+    commit(&d, "gone.txt", "x\n", "gone");
+    std::fs::write(d.join("a.txt"), "2\n").unwrap();
+    std::fs::remove_file(d.join("gone.txt")).unwrap();
+    // Staged elsewhere, and new since the list was shown.
+    std::fs::write(d.join("other.txt"), "other").unwrap();
+    stage(&d, "other.txt").unwrap();
+    std::fs::write(d.join("later.txt"), "later").unwrap();
+    stage_only(&d, &["a.txt", "gone.txt"].into(), false).unwrap();
+    commit_staged(&d, "ticked", false).unwrap();
+    assert_eq!(g(&d, &["show", "--format=", "--name-only", "HEAD"]), "a.txt\ngone.txt");
+    assert_eq!(file_states(&d).iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["later.txt", "other.txt"]);
     let _ = std::fs::remove_dir_all(&d);
 }

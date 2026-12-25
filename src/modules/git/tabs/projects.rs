@@ -26,6 +26,7 @@ pub mod net;
 pub(crate) mod release;
 mod release_ui;
 pub mod remote;
+pub(crate) mod shelf;
 mod tools;
 pub mod vcs;
 use acts::Act;
@@ -72,7 +73,8 @@ enum Msg {
 }
 enum After {
     None,
-    Refresh,
+    /// Reads this project again, also after a task that failed half way.
+    Refresh(PathBuf),
     Cloned(PathBuf),
 }
 struct Job {
@@ -85,7 +87,7 @@ struct Repo {
     rows: Vec<Row>,
     branches: Vec<(String, bool)>,
     tags: Vec<String>,
-    stashes: Vec<String>,
+    stashes: Vec<vcs::Stash>,
 }
 
 impl Repo {
@@ -110,8 +112,8 @@ pub struct Projects {
     /// The project the panels were read for; None reads them again.
     shown: Option<PathBuf>,
     presets: Vec<core::Preset>,
-    /// The Release panel has read `presets` and `changelog` since then.
-    release_read: bool,
+    /// When the export presets were last written as the Release panel read them and `changelog`; None reads them again.
+    release_read: Option<Option<std::time::SystemTime>>,
     cfg: net::Cfg,
     job: Option<Job>,
     /// The running job printed something, so its output came to the front.
@@ -169,7 +171,7 @@ fn with_root(root: PathBuf) -> Projects {
         new: None,
         shown: None,
         presets: vec![],
-        release_read: false,
+        release_read: None,
         cfg: net::load(),
         job: None,
         told: false,
@@ -202,12 +204,7 @@ fn with_root(root: PathBuf) -> Projects {
 }
 
 pub fn new() -> Box<dyn Tab> {
-    let root = net::dir()
-        .and_then(|s| std::fs::read_to_string(s.join("root.txt")).ok())
-        .map(|t| PathBuf::from(t.trim()))
-        .filter(|p| p.is_dir())
-        .unwrap_or_else(default_root);
-    let mut projects: Projects = with_root(root);
+    let mut projects: Projects = with_root(projects_root());
     projects.refresh();
     projects.load_repos();
     Box::new(projects)
@@ -244,12 +241,14 @@ impl Projects {
     fn refresh(&mut self) {
         let (tx, rx) = mpsc::channel();
         let root = self.root.clone();
+        // Clones the user put outside the projects folder.
+        let elsewhere: Vec<PathBuf> = self.cfg.elsewhere.values().cloned().collect();
         let ctx = crate::ui::files::ctx();
         self.rx = Some(rx);
         self.shown = None;
         std::thread::spawn(move || {
             let mut list = core::scan(&root);
-            for folder in crate::workspace::folders() {
+            for folder in crate::workspace::folders().into_iter().chain(elsewhere) {
                 if !list.iter().any(|p| p.path == folder) && folder.is_dir() {
                     list.insert(0, core::in_workspace(&folder));
                 }
@@ -288,8 +287,11 @@ impl Projects {
             self.commits_shown = COMMITS_SHOWN;
             self.forget_issues();
         }
-        self.release_read = false;
+        self.release_read = None;
         self.commit.open(&path);
+        if self.commit.clashes() {
+            self.want = Some(docks::CHANGES);
+        }
         self.shown = Some(path);
         self.read_repo();
     }
@@ -404,10 +406,15 @@ impl Projects {
                     self.after_ok(j.after);
                 }
                 Err(e) => {
-                    if !crate::github_login::ask_if_auth(&format!("{:#}", e)) {
-                        notify(Level::Error, &format!("{:#}", e));
+                    let why = format!("{e:#}");
+                    // A login that git itself needs is not the one Kiln can ask for.
+                    if !(why.contains(net::TOKEN_REFUSED) && crate::github_login::ask_if_auth(&why)) {
+                        notify(Level::Error, &why);
                     }
-                    self.log.push(format!("Failed: {e}"));
+                    self.log.push(format!("Failed: {why}"));
+                    if let After::Refresh(project) = j.after {
+                        self.refresh_project(&project);
+                    }
                 }
             }
         }
@@ -432,25 +439,34 @@ impl Projects {
     fn after_ok(&mut self, a: After) {
         match a {
             After::None => {}
-            After::Refresh => {
-                self.refresh_selected();
-            }
+            After::Refresh(project) => self.refresh_project(&project),
             After::Cloned(d) => {
-                self.sel = Some(d);
-                self.sel_cloud = None;
                 self.clone = None;
-                self.refresh();
+                self.go_to(d);
             }
         }
     }
-    fn refresh_selected(&mut self) {
-        if let Some(s) = self.sel.clone() {
-            if let Some(pp) = self.list.iter_mut().find(|x| x.path == s) {
-                pp.is_git = pp.path.join(".git").exists();
-                core::fill_git(pp);
-            }
+    /// Selects a project that has just come to this computer.
+    fn go_to(&mut self, folder: PathBuf) {
+        self.sel = Some(folder);
+        self.sel_cloud = None;
+        // It is not the one you are working in, which would take the selection back.
+        self.everything = true;
+        self.refresh();
+    }
+    fn refresh_project(&mut self, path: &Path) {
+        if let Some(pp) = self.list.iter_mut().find(|x| x.path == path) {
+            pp.is_git = pp.path.join(".git").exists();
+            core::fill_git(pp);
         }
-        self.shown = None;
+        if self.sel.as_deref() == Some(path) {
+            self.shown = None;
+        }
+    }
+    fn refresh_selected(&mut self) {
+        if let Some(path) = self.sel.clone() {
+            self.refresh_project(&path);
+        }
     }
     fn load_repos(&mut self) {
         if self.cfg.token.is_empty() || self.repos_rx.is_some() {
@@ -533,6 +549,7 @@ impl Tab for Projects {
         }
         self.poll(ui);
         self.poll_reading();
+        self.commit.busy = self.job.is_some() || shelf::moving();
         theme::git_missing(ui);
         if self.signed != crate::github_login::generation() {
             self.signed = crate::github_login::generation();

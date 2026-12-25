@@ -1,6 +1,7 @@
 # Untested: only compiled, or only tested headless
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
+- Git Tracker: pull and merge with uncommitted work and a clash, then Finish and Cancel (the work comes back); fix one clashing file by hand while settling another; Keep mine on a text file; store changes twice and get the older back; a rebase started in a terminal; "Write LICENSE" over an existing one; History's columns at 1600 and 1024 wide; buttons greyed while a job runs; issues of an SSH project; an upload with the steamcmd from Project setup.
 - Board: undo with a card open, in all views and with a live file; open a project with a live file from another computer (the bar under the board); drag bars in the Roadmap and longer cards in the Calendar; Ctrl+A in each view; click beside a half-typed new card; right-click in the Roadmap; link a file of the project.
 - Story: type in a node and press Undo in the top bar, and close Kiln while the cursor is in a field; edit a line in Ink text of a story with notes and bent wires; open an .ink file in a story; start the play test at a choice.
 - 2026-12-24 (what the full test run found, UI plan 9.4, PR 364): the tests ran on Linux and Windows and with the engine; nothing seen on screen. Look at: the row of tools above a narrow 3D scene, Forge's Ledger page (its problems are above the wall now), and dock edges (egui's second line is gone, so every dock is a pixel larger).
