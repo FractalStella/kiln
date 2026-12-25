@@ -24,23 +24,21 @@ pub fn sample_scene(name: &str) -> String {
 }
 pub fn write_dir(root: &Path, files: &[(String, Vec<u8>)]) -> std::io::Result<()> {
     for (p, b) in files {
-        let path = root.join(p);
-        if let Some(par) = path.parent() {
-            std::fs::create_dir_all(par)?;
-        }
-        std::fs::write(path, b)?;
+        crate::util::files::save_file(root.join(p), b)?;
     }
     Ok(())
 }
-pub fn write_zip(path: &Path, files: &[(String, Vec<u8>)]) -> anyhow::Result<()> {
-    let mut z = zip::ZipWriter::new(std::fs::File::create(path)?);
-    let opt = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-    for (n, b) in files {
-        z.start_file(n, opt)?;
-        z.write_all(b)?;
-    }
-    z.finish()?;
-    Ok(())
+pub fn write_zip(path: &Path, files: &[(String, Vec<u8>)]) -> std::io::Result<()> {
+    crate::util::files::save_with(path, |file| {
+        let mut z = zip::ZipWriter::new(file);
+        let opt = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        for (n, b) in files {
+            z.start_file(n, opt)?;
+            z.write_all(b)?;
+        }
+        z.finish()?;
+        Ok(())
+    })
 }
 pub fn slug(s: &str) -> String {
     let mut out = String::new();

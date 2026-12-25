@@ -24,7 +24,7 @@ fn json_import_export_roundtrip() {
     assert_eq!(u.d.characters.len(), 2);
     assert_eq!(u.images.list.len(), 6);
     let tex = u.d.characters[0].portraits[0].tex.unwrap();
-    assert!(u.images.get(tex).is_some());
+    assert!(u.images.png(tex).is_some());
     assert!(u.import_json(b"{\"format\":\"nope\"}").is_err());
 }
 #[test]
@@ -70,8 +70,30 @@ fn undo_redo() {
     t.commit_now();
     t.d.graphs.push(Graph::new("b"));
     t.commit_now();
-    t.do_undo();
+    t.step_story(false);
     assert_eq!(t.d.graphs.len(), 1);
-    t.do_redo();
+    t.step_story(true);
     assert_eq!(t.d.graphs.len(), 2);
+}
+#[test]
+fn an_edit_counts_before_it_is_a_step_and_undo_takes_back_only_that() {
+    let mut t = DialogueTab::new();
+    t.d.graphs.push(Graph::new("a"));
+    t.fix_refs();
+    t.mark_struct();
+    t.commit_now();
+    let saved = t.undo.changes();
+    t.d.graphs[0].name = "typed".into();
+    t.mark_struct();
+    assert_ne!(t.undo.changes(), saved, "closing now has to ask");
+    t.step_story(false);
+    assert_eq!(t.d.graphs[0].name, "a");
+    t.step_story(true);
+    assert_eq!(t.d.graphs[0].name, "typed");
+}
+#[test]
+fn a_taken_name_gets_the_next_number() {
+    assert_eq!(free_name("Talk", ["Other"].into_iter()), "Talk");
+    assert_eq!(free_name("Talk", ["Talk", "Talk 2"].into_iter()), "Talk 3");
+    assert_eq!(free_name("Conversation 1", ["Conversation 1", "Conversation 3"].into_iter()), "Conversation 2");
 }
