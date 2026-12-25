@@ -13,12 +13,15 @@ impl DialogueTab {
     /// text lacks what the canvas got while it had mistakes.
     fn apply_ink(&mut self, source: &str) -> Result<bool, Vec<String>> {
         if self.ink_file {
+            // Not compiled: the story writes its own ink of it, so what only the compiler refuses may stay.
             self.status = self.add_ink(source)?;
             self.drop_ink();
             return Ok(true);
         }
         let base = self.ink_base.as_ref().unwrap_or(&self.d);
         let mut edited = ink_merge::read_edit(base, source)?;
+        // What Kiln reads and a game could not play.
+        ink_compile::compile(source).map_err(|e| vec![e])?;
         let merged = ink_merge::bring_over(base, &self.d, &mut edited);
         let whole = merged == edited;
         // What the next edit of this text starts from: only what the text says, or it would seem to take out the rest.

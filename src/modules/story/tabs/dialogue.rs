@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 pub(crate) mod addon;
-use crate::formats::dialogue::{expr, ink_read, model};
+use crate::formats::dialogue::{expr, ink_compile, ink_read, model};
 mod canvas;
 mod characters;
 mod docks;

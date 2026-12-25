@@ -10,6 +10,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | anyhow | 1.0 | MIT/Apache-2.0 | simple error type | error handling |
 | arboard | 3.7 | MIT/Apache-2.0 | clipboard access | system clipboard (text and pictures) |
 | base64 | 0.22 | MIT/Apache-2.0 | base64 encoding | base64 in Story, Forge's clipboard, Model's glTF import, Mind, Music, Present |
+| bladeink-compiler | 2.1.0 (exact) | Apache-2.0 | Ink compiler | checks and compiles the Ink of Story; tests/ink/compile uses it for tools/ink_check.sh (approved 2026-12-25) |
 | brotli | 8.0 | BSD-3-Clause and MIT | Brotli compression | compresses web exports |
 | bytemuck | 1.25 | Zlib/Apache-2.0/MIT | safe casting of plain data | turns data into GPU buffers |
 | color_quant | 2.0 | MIT | colour palette reduction (NeuQuant) | reduces colours for GIF export |
@@ -85,7 +86,6 @@ eframe 0.37.0 (MIT/Apache-2.0, unchanged licence) is vendored, used through `[pa
 
 | Crate | Version | Licence | What it is | What Kiln uses it for |
 |---|---|---|---|---|
-| bladeink-compiler | 2.1.0 | Apache-2.0 | Ink compiler | compiles the test stories of tools/ink_check.sh, in a small program of its own (approved 2026-12-25) |
 | egui_kittest | 0.37 | MIT/Apache-2.0 | egui test harness | runs the UI without a window, so tests can click and take screenshots |
 | naga | 30 | MIT/Apache-2.0 | shader translator | checks that Kiln's WGSL shaders are valid |
 

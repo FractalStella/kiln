@@ -3,6 +3,7 @@
 use anyhow::Context as _;
 
 pub mod expr;
+pub mod ink_compile;
 pub mod ink_read;
 pub mod model;
 
