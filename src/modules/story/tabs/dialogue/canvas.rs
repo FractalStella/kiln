@@ -137,17 +137,17 @@ pub fn ty_colour(ty: Ty) -> Color32 {
 
 pub(super) fn icon(ty: Ty) -> &'static str {
     match ty {
-        Ty::Start => "play",
+        Ty::Start => "flag",
         Ty::Line => "dialogue",
-        Ty::Choice => "git",
-        Ty::Condition => "help",
+        Ty::Choice => "fork",
+        Ty::Condition => "condition",
         Ty::Set => "variable",
         Ty::Call => "function",
-        Ty::Jump => "step_over",
-        Ty::Random => "scatter",
+        Ty::Jump => "jump",
+        Ty::Random => "dice",
         Ty::Wait => "pause",
         // Not "stop": that icon is red, for what stops or destroys.
-        Ty::End => "leave",
+        Ty::End => "finish",
         Ty::Comment => "note",
     }
 }
