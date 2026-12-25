@@ -239,6 +239,7 @@ impl Checker<'_> {
                         msg: format!("Unknown identifier '{name}'"),
                         warn: true,
                         code: None,
+                        faded: false,
                     });
                 }
             }
@@ -266,6 +267,7 @@ impl Checker<'_> {
                                 msg: format!("'{}' takes {} argument{} but {} given", name, expected, plural, arguments.len()),
                                 warn: false,
                                 code: None,
+                                faded: false,
                             });
                         }
                     }
@@ -401,6 +403,7 @@ impl Checker<'_> {
                                 msg: format!("Cannot assign to the constant '{name}'"),
                                 warn: false,
                                 code: None,
+                                faded: false,
                             });
                         }
                     }
@@ -528,6 +531,7 @@ impl Checker<'_> {
                     msg: format!("'{}' should return a {} on every path", function.name, return_type),
                     warn: true,
                     code: None,
+                    faded: false,
                 });
             }
         }
@@ -540,6 +544,7 @@ impl Checker<'_> {
                 msg: format!("Function names should be snake_case: '{}'", names::to_snake(&function.name)),
                 warn: true,
                 code: None,
+                faded: false,
             });
         }
     }
@@ -567,6 +572,7 @@ fn report_duplicates(items: &[Item], out: &mut Vec<Diag>) {
                     msg: format!("'{name}' is already declared in this script"),
                     warn: false,
                     code: None,
+                    faded: false,
                 });
             }
         }

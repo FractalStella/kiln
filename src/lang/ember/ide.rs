@@ -1305,7 +1305,7 @@ pub fn doc_summary(hit: &DocHit) -> Option<String> {
                     .filter(|s| !s.is_empty()),
                 Target::Member(c, m) => d.member(c, m).map(|(cl, m)| docs::tooltip(&m.doc, &cl.name, false)).filter(|s| !s.is_empty()),
                 Target::Entry(id) => d.entry(id).map(|e| e.summary.clone()),
-                Target::Url(_) => None,
+                Target::Url(_) | Target::Word(_) => None,
             }
         }
     }

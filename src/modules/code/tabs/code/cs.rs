@@ -1,8 +1,10 @@
 use super::{Code, Row};
 use crate::csharp::server::Suggestion;
+use crate::ember::docs::Target;
 use crate::lang::ide::{Change, Cur, Host, Ide, Level, Place};
 use crate::ui::code::text::{completed, splice};
 use crate::ui::code::widget::Lang;
+use crate::ui::tip::Tip;
 use eframe::egui::{self, Color32, Key, Modifiers};
 use std::path::{Path, PathBuf};
 
@@ -67,6 +69,18 @@ impl Host for Code {
 
     fn open_at(&mut self, file: &Path, line: usize, col: usize) {
         self.open_file(file, Some((line, col)));
+    }
+
+    fn open_page(&mut self, page: &str) {
+        let target = match page.split_once(':') {
+            Some(("godot", name)) => match name.split_once('.') {
+                Some((class, member)) => Target::Member(class.into(), member.into()),
+                None => Target::Class(name.into()),
+            },
+            Some((_, word)) => Target::Word(word.into()),
+            None => return,
+        };
+        self.godot.reference.open_at(target);
     }
 
     fn goto_here(&mut self, line: usize) {
@@ -166,9 +180,9 @@ impl Code {
         self.with_ide(|ide, c| ide.typed(c));
     }
 
-    pub(super) fn hover_texts(&mut self, index: usize) -> Vec<String> {
+    pub(super) fn hover_texts(&mut self, index: usize) -> Vec<Tip> {
         if self.script_here() {
-            return self.script_hover(index);
+            return self.script_hover(index).into_iter().map(Tip::Plain).collect();
         }
         self.with_ide(|ide, c| ide.hover(&*c, index)).into_iter().collect()
     }

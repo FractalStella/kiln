@@ -231,29 +231,45 @@ pub fn zig(p: &egui::Painter, a: egui::Pos2, b: egui::Pos2, c: Color32) {
 pub fn token_colour(kind: &str) -> Option<Color32> {
     let c = CODE_COLOURS[(CODE_THEME.load(std::sync::atomic::Ordering::Relaxed) as usize).min(CODE_COLOURS.len() - 1)];
     Some(match kind {
-        "class" | "struct" | "enum" | "interface" | "type" | "typeParameter" | "delegate" | "recordClass" | "recordStruct" => c[1],
+        "class" | "struct" | "enum" | "interface" | "type" | "typeParameter" | "delegate" | "recordClass" | "recordStruct" | "state" => {
+            c[1]
+        }
         "method" | "function" | "extensionMethod" | "macro" => c[5],
-        "enumMember" | "constant" => c[3],
+        "enumMember" | "constant" | "staticField" => c[3],
         "parameter" => theme::TEXT_SECONDARY,
         "property" | "field" | "event" => theme::TEXT_SECONDARY,
         "namespace" => theme::TEXT_MUTED,
         "keyword" | "controlKeyword" => c[0],
-        "string" => c[2],
-        "number" => c[3],
+        "string" | "nodePath" => c[2],
+        "number" | "unit" => c[3],
         "comment" => c[4],
-        "decorator" | "attribute" => c[6],
+        "decorator" | "attribute" | "gameWord" | "tag" => c[6],
         _ => return None,
     })
 }
 
 pub fn recolor(job: &mut LayoutJob, text: &str, spans: &[(usize, usize, Color32)]) {
+    restyle(job, text, spans, |_, new| new);
+}
+
+/// Weaker than docs/design.md allows for text (4.5:1), so that unused code steps back and keeps its colours
+/// (owner, 2026-12-25).
+const FADE: f32 = 0.6;
+
+/// Lets these pieces (in letters) keep their colours, but weaker.
+pub fn fade(job: &mut LayoutJob, text: &str, spans: &[(usize, usize)]) {
+    let spans: Vec<(usize, usize, ())> = spans.iter().map(|(from, to)| (*from, *to, ())).collect();
+    restyle(job, text, &spans, |old, ()| old.gamma_multiply(FADE));
+}
+
+fn restyle<T: Copy>(job: &mut LayoutJob, text: &str, spans: &[(usize, usize, T)], colour: impl Fn(Color32, T) -> Color32) {
     if spans.is_empty() {
         return;
     }
     let mut bytes: Vec<usize> = text.char_indices().map(|(b, _)| b).collect();
     bytes.push(text.len());
     let at = |c: usize| bytes.get(c).copied().unwrap_or(text.len());
-    let mut marks: Vec<(usize, usize, Color32)> = spans.iter().map(|(a, b, c)| (at(*a), at(*b), *c)).filter(|(a, b, _)| b > a).collect();
+    let mut marks: Vec<(usize, usize, T)> = spans.iter().map(|(a, b, c)| (at(*a), at(*b), *c)).filter(|(a, b, _)| b > a).collect();
     marks.sort_by_key(|m| m.0);
     let mut out = Vec::with_capacity(job.sections.len() + marks.len() * 2);
     for sec in job.sections.drain(..) {
@@ -269,7 +285,7 @@ pub fn recolor(job: &mut LayoutJob, text: &str, spans: &[(usize, usize, Color32)
             if b > a.max(cut) {
                 let mut part = sec.clone();
                 part.byte_range = a.max(cut).into()..b.into();
-                part.format.color = col;
+                part.format.color = colour(part.format.color, col);
                 out.push(part);
             }
             cut = cut.max(b);

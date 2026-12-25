@@ -34,6 +34,8 @@ pub struct Settings {
     pub minimap: bool,
     pub guides: bool,
     pub whitespace: bool,
+    /// Mistakes beside their line.
+    pub messages: bool,
     pub jetbrains_keys: bool,
     pub recent: Vec<String>,
 }
@@ -55,6 +57,7 @@ impl Default for Settings {
             minimap: true,
             guides: true,
             whitespace: false,
+            messages: true,
             jetbrains_keys: false,
             recent: Vec::new(),
         }
@@ -73,6 +76,7 @@ impl Settings {
             minimap: self.minimap,
             guides: self.guides,
             whitespace: self.whitespace,
+            messages: self.messages,
         }
     }
 }
@@ -151,6 +155,7 @@ impl Code {
                     ("Minimap", &mut s.minimap),
                     ("Indent guides", &mut s.guides),
                     ("Show spaces and tabs", &mut s.whitespace),
+                    ("Mistakes beside the line", &mut s.messages),
                     ("Check spelling in comments", &mut s.spell_check),
                     ("Format on save", &mut s.format_on_save),
                     ("Trim spaces at line ends on save", &mut s.trim_on_save),

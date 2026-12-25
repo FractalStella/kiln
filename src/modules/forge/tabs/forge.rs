@@ -228,6 +228,8 @@ mod embed;
 pub(crate) use embed::{editors_for, write_back};
 #[path = "forge/inspect/curve_ed.rs"]
 mod curve_ed;
+#[path = "forge/script/ember_build.rs"]
+mod ember_build;
 #[path = "forge/host/engine_lint.rs"]
 mod engine_lint;
 #[path = "forge/core/extras.rs"]

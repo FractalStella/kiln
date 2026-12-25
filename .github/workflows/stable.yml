@@ -94,7 +94,7 @@ jobs:
     uses: ./.github/workflows/kiln_builds.yml
     with:
       version: ${{ needs.prepare.outputs.version }}
-      engine_windows: ${{ needs.prepare.outputs.engine == 'yes' }}
+      engines: ${{ needs.prepare.outputs.engine == 'yes' }}
 
   # The Linux engine built on GitHub, and every test against it (.github/workflows/engine_tests.yml).
   test:
@@ -126,13 +126,13 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: art
-          pattern: "{meta,linux,windows,engine-linux,engine-windows}"
+          pattern: "{meta,linux,windows,engine-linux,engine-windows,export-templates}"
       - name: Files and checksums
         run: |
           set -euo pipefail
           mkdir -p out
           need="kiln-linux-x86_64 kiln-blender-scripts.zip kiln-windows-x86_64.exe kiln-setup-windows-x86_64.exe"
-          [ "$ENGINE" = yes ] && need="$need kiln-engine-linux-x86_64.tar.gz kiln-engine-windows-x86_64.tar.gz"
+          [ "$ENGINE" = yes ] && need="$need kiln-engine-linux-x86_64.tar.gz kiln-engine-windows-x86_64.tar.gz kiln-templates-desktop.zip kiln-templates-web.zip"
           for f in $need; do
             src=$(find art -name "$f" -type f | head -1)
             [ -s "$src" ] || { echo "::error::Missing: $f"; exit 1; }

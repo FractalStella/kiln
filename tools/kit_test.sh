@@ -17,6 +17,7 @@ for l in log:
     if "FAIL" in l or "SCRIPT ERROR" in l: fails += 1
 print("RESULT", "OK" if fails == 0 and any("DONE" in l for l in log) else "FAILED")
 PY
-KILN_HARNESS_DIR="$W" python3 tools/engine_harness.py "$W/t.py" | tee "$W/out"
+# As the engine that plays a game in Forge, not the one that edits its scenes.
+KILN_GAME=1 KILN_HARNESS_DIR="$W" python3 tools/engine_harness.py "$W/t.py" | tee "$W/out"
 grep -q "^RESULT OK" "$W/out"
 

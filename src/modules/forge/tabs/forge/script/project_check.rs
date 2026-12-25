@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::ember::{Style, ide as eide, lint_settings, project};
+use crate::lang::dot_ember;
 use crate::modules::scripting;
 use crate::ui::code::text::hash_of;
 
@@ -100,7 +101,7 @@ impl Engine {
                 ok = false;
             }
         }
-        ok
+        self.build_ember() && ok
     }
 
     // A running game (and the engine checker) only knows global classes from .godot/global_script_class_cache.cfg, which only the Godot editor or --import rewrites, so Kiln keeps it in sync itself.
@@ -137,9 +138,9 @@ impl Engine {
         }
         self.project_lint_pending = 0;
         if !engine_ready {
-            self.project_diags.clear();
+            self.project_diags.retain(|(path, _)| dot_ember::is_ember(path));
         } else {
-            self.project_diags.retain(|(path, _)| files.contains(path));
+            self.project_diags.retain(|(path, _)| files.contains(path) || dot_ember::is_ember(path));
         }
         let texts: Vec<String> = files.iter().map(|p| scripting::text_of(p).unwrap_or_default()).collect();
         let world: u64 = hash_of(&format!("{:?} {}", self.xf.x.lint.settings_stamp, crate::project::godot::settings_text(&root)));

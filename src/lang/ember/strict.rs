@@ -569,7 +569,7 @@ impl<'a> Check<'a> {
     }
 
     fn error(&mut self, line: u32, message: impl Into<String>) {
-        self.out.push(Diag { line, col: 0, end: 80, msg: message.into(), warn: false, code: None });
+        self.out.push(Diag { line, col: 0, end: 80, msg: message.into(), warn: false, code: None, faded: false });
     }
 
     fn ancestors(&self, from: &str) -> Vec<String> {

@@ -19,3 +19,17 @@ fn recolor_splits_sections_without_changing_text() {
     assert!(token_colour("class").is_some());
     assert!(token_colour("whatever").is_none());
 }
+
+#[test]
+fn faded_code_keeps_its_colours_but_weaker() {
+    let text = "let foo = bar;";
+    let mut job = highlight_as(text, Style::Cs, false, FontId::monospace(13.0), true);
+    let colour_at = |job: &LayoutJob, at: usize| {
+        let holds = |s: &&egui::text::LayoutSection| s.byte_range.start.0 <= at && at < s.byte_range.end.0;
+        job.sections.iter().find(holds).unwrap().format.color
+    };
+    let (word, rest) = (colour_at(&job, 4), colour_at(&job, 10));
+    fade(&mut job, text, &[(4, 7)]);
+    assert_eq!(colour_at(&job, 4), word.gamma_multiply(FADE));
+    assert_eq!(colour_at(&job, 10), rest);
+}

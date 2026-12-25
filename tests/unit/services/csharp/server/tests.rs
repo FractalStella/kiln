@@ -46,7 +46,8 @@ fn the_real_checker_completes_lints_and_fixes() {
     let mut hover = None;
     assert!(until(&mut server, 30, |_, r| {
         for x in r {
-            if let Reply::Hover { text, .. } = x {
+            if let Reply::Hover { tip: Some(Tip::Plain(text)), .. } = x {
+                let text = Some(text);
                 hover = text;
             }
         }
@@ -172,13 +173,19 @@ fn columns_count_the_way_the_server_counts() {
 fn edits_apply_in_any_order() {
     let t = "class A\n{\n    int x;\n}\n";
     let edits = [
-        Edit { from: (2, 8), to: (2, 9), text: "speed".into() },
-        Edit { from: (0, 0), to: (0, 0), text: "using Godot;\n\n".into() },
-        Edit { from: (0, 6), to: (0, 7), text: "B".into() },
+        Edit { from: (2, 8), to: (2, 9), text: "speed".into(), ticked: None },
+        Edit { from: (0, 0), to: (0, 0), text: "using Godot;\n\n".into(), ticked: None },
+        Edit { from: (0, 6), to: (0, 7), text: "B".into(), ticked: None },
     ];
     assert_eq!(apply(t, &edits), "using Godot;\n\nclass B\n{\n    int speed;\n}\n");
     assert_eq!(
-        apply("ab", &[Edit { from: (0, 1), to: (0, 1), text: "1".into() }, Edit { from: (0, 1), to: (0, 1), text: "2".into() }]),
+        apply(
+            "ab",
+            &[
+                Edit { from: (0, 1), to: (0, 1), text: "1".into(), ticked: None },
+                Edit { from: (0, 1), to: (0, 1), text: "2".into(), ticked: None }
+            ]
+        ),
         "a12b"
     );
 }
@@ -230,4 +237,111 @@ fn semantic_tokens_decode_relative_positions() {
     let text = "class A {\n  void Go() {}\n}";
     let spans = decode_tokens(&[0, 6, 1, 0, 0, 1, 7, 2, 1, 0], &legend, text);
     assert_eq!(spans, vec![(0, 6, 7, "class".to_string()), (1, 7, 9, "method".to_string())]);
+}
+
+#[test]
+fn ember_help_keeps_the_colours_of_the_code() {
+    let answer = json!({"blocks": [
+        {"kind": "error", "parts": [{"text": "Flam", "colour": "nodePath"}, {"text": " is not there"}]},
+        {"kind": "code", "parts": [{"text": "int", "colour": "keyword"}]},
+    ]});
+    let Some(Tip::Blocks(blocks)) = blocks_of(&answer) else { panic!("no blocks") };
+    assert_eq!((blocks[0].kind, blocks[1].kind), (BlockKind::Error, BlockKind::Code));
+    assert_eq!(blocks[0].parts, vec![("Flam".into(), token_colour("nodePath")), (" is not there".into(), None)]);
+    assert!(token_colour("nodePath").is_some());
+    assert_eq!(blocks_of(&json!({"blocks": []})), None);
+    assert_eq!(blocks_of(&Value::Null), None);
+}
+
+#[test]
+fn a_definition_can_be_a_page() {
+    assert_eq!(page_of(&json!([{"uri": "godot:Node2D.position"}])).as_deref(), Some("godot:Node2D.position"));
+    assert_eq!(page_of(&json!({"uri": "ember:tween"})).as_deref(), Some("ember:tween"));
+    assert_eq!(page_of(&json!([{"uri": "file:///a.ember"}])), None);
+    assert_eq!(page_of(&json!([])), None);
+}
+
+#[test]
+fn hints_and_unused_code_are_kept_apart() {
+    let range = json!({"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 3}});
+    let items = json!([
+        {"range": range, "severity": 4, "code": "", "message": "could be shorter"},
+        {"range": range, "severity": 2, "tags": [1], "code": "", "message": "nobody uses it"},
+    ]);
+    let marks = marks_of(&items, "int a;", true);
+    assert_eq!(marks.iter().map(|m| (m.severity, m.faded)).collect::<Vec<_>>(), [(2, true), (4, false)]);
+    let others = marks_of(&items, "int a;", false);
+    assert_eq!(others.iter().map(|m| (m.severity, m.faded)).collect::<Vec<_>>(), [(2, false)], "other languages stay as they were");
+}
+
+/// Not a test: the program that `ember_through_the_same_client` talks to, which is this one with only this running.
+#[test]
+#[ignore = "started by another test"]
+fn ember_program() {
+    crate::lang::dot_ember::serve().unwrap();
+}
+
+#[test]
+fn ember_through_the_same_client() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_path_buf();
+    std::fs::write(root.join(crate::project::godot::GAME_FILE), "config_version=5\n").unwrap();
+    let (enemy, door) = (root.join("enemy.ember"), root.join("door.ember"));
+    let text = "class Enemy : Node2D\n\nint health = 100;\n\nvoid hit(int power) {\n    health -= powr;\n}\n";
+    std::fs::write(&enemy, text).unwrap();
+    std::fs::write(&door, "class Door : Node\n\nvoid open(Enemy guard) {\n    guard.healt = 0;\n}\n").unwrap();
+    let args = ["services::csharp::server::tests::ember_program", "--exact", "--ignored", "--nocapture", "--quiet"];
+    let program = std::env::current_exe().unwrap();
+    let mut server = Server::start_generic(program, args.map(String::from).to_vec(), root, "ember", "Ember", || {});
+    server.whole_project = true;
+    server.sync(&enemy, text);
+    assert!(
+        until(&mut server, 60, |s, _| s.marks(&enemy).iter().any(|m| m.message.contains("powr")) && s.marks_elsewhere().next().is_some()),
+        "no mistakes arrived: {}",
+        server.status()
+    );
+    assert!(server.marks(&enemy).iter().any(|m| m.faded && m.message.contains("power")), "nobody uses power");
+    assert_eq!(server.marks_elsewhere().next().unwrap().0, &door);
+
+    // A mistake is told in coloured pieces, with the mark of its kind.
+    server.hover(&enemy, 5, 16, (1, 2));
+    let mut tip = None;
+    assert!(until(&mut server, 30, |_, r| {
+        tip = r.into_iter().find_map(|r| if let Reply::Hover { tip, .. } = r { tip } else { None });
+        tip.is_some()
+    }));
+    let Some(Tip::Blocks(blocks)) = tip else { panic!("a plain tip") };
+    assert!(blocks.iter().any(|b| b.kind == BlockKind::Error));
+
+    let fixed = text.replace("powr", "power");
+    server.sync(&enemy, &fixed);
+    assert!(until(&mut server, 30, |s, _| s.marks(&enemy).is_empty()));
+
+    // The name in the closed file is misspelt, so only the two places here change.
+    server.rename(&enemy, 2, 5, "life");
+    let mut edits = vec![];
+    assert!(until(&mut server, 30, |_, r| {
+        for reply in r {
+            if let Reply::Renamed { edits: found, .. } = reply {
+                edits = found;
+            }
+        }
+        !edits.is_empty()
+    }));
+    let here = edits.iter().find(|(file, _)| *file == enemy).unwrap();
+    assert_eq!(here.1.iter().filter(|e| e.ticked.is_none()).count(), 2);
+
+    let typing = fixed.replace("power;", "power;\n    this.");
+    server.sync(&enemy, &typing);
+    server.complete(&enemy, 6, 9, 0, Some('.'));
+    let mut names: Vec<String> = vec![];
+    assert!(until(&mut server, 30, |_, r| {
+        for reply in r {
+            if let Reply::Completion { items, .. } = reply {
+                names = items.into_iter().map(|i| i.label).collect();
+            }
+        }
+        !names.is_empty()
+    }));
+    assert!(names.iter().any(|n| n == "health") && names.iter().any(|n| n == "position"), "{names:?}");
 }

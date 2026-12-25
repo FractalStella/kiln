@@ -1,0 +1,350 @@
+diff --git a/modules/gdscript/gdscript.h b/modules/gdscript/gdscript.h
+index 330120b..0e18bd1 100644
+--- a/modules/gdscript/gdscript.h
++++ b/modules/gdscript/gdscript.h
+@@ -221,6 +221,8 @@ public:
+ #endif
+ 
+ 	static String canonicalize_path(const String &p_path);
++	// Ember scripts are GDScript to the engine: usable and extendable by class name or path.
++	static bool is_script_path(const String &p_path) { return p_path.has_extension("gd") || p_path.has_extension("ember"); }
+ 	_FORCE_INLINE_ static bool is_canonically_equal_paths(const String &p_path_a, const String &p_path_b) {
+ 		return canonicalize_path(p_path_a) == canonicalize_path(p_path_b);
+ 	}
+diff --git a/modules/gdscript/gdscript_analyzer.cpp b/modules/gdscript/gdscript_analyzer.cpp
+index 3bb7b87..f352c1e 100644
+--- a/modules/gdscript/gdscript_analyzer.cpp
++++ b/modules/gdscript/gdscript_analyzer.cpp
+@@ -440,7 +440,7 @@ Error GDScriptAnalyzer::resolve_class_inheritance(GDScriptParser::ClassNode *p_c
+ 			if (p_class->extends_path.is_relative_path()) {
+ 				p_class->extends_path = class_type.script_path.get_base_dir().path_join(p_class->extends_path).simplify_path();
+ 			}
+-			if (!p_class->extends_path.has_extension(GDScriptLanguage::get_singleton()->get_extension())) {
++			if (!GDScript::is_script_path(p_class->extends_path)) {
+ 				push_error(vformat(R"("%s" is not a GDScript.)", p_class->extends_path), p_class, p_class->extends_end_line, p_class->extends_start_column, p_class->extends_end_line, p_class->extends_end_column);
+ 				return ERR_PARSE_ERROR;
+ 			}
+@@ -477,7 +477,7 @@ Error GDScriptAnalyzer::resolve_class_inheritance(GDScriptParser::ClassNode *p_c
+ 
+ 				if (GDScript::is_canonically_equal_paths(base_path, parser->script_path)) {
+ 					base = parser->head->self_type;
+-				} else if (base_path.has_extension(GDScriptLanguage::get_singleton()->get_extension())) {
++				} else if (GDScript::is_script_path(base_path)) {
+ 					Ref<GDScriptParserRef> base_parser = parser->get_depended_parser_for(base_path);
+ 					if (base_parser.is_null()) {
+ 						push_error(vformat(R"(Could not resolve super class "%s".)", name), id);
+@@ -503,7 +503,7 @@ Error GDScriptAnalyzer::resolve_class_inheritance(GDScriptParser::ClassNode *p_c
+ 				}
+ 			} else if (ProjectSettings::get_singleton()->has_autoload(name) && ProjectSettings::get_singleton()->get_autoload(name).is_singleton) {
+ 				const ProjectSettings::AutoloadInfo &info = ProjectSettings::get_singleton()->get_autoload(name);
+-				if (!info.path.has_extension(GDScriptLanguage::get_singleton()->get_extension())) {
++				if (!GDScript::is_script_path(info.path)) {
+ 					push_error(vformat(R"(Singleton %s is not a GDScript.)", info.name), id);
+ 					return ERR_PARSE_ERROR;
+ 				}
+@@ -821,7 +821,7 @@ GDScriptParser::DataType GDScriptAnalyzer::resolve_datatype(GDScriptParser::Type
+ 				result = parser->head->self_type;
+ 			} else {
+ 				const String path = ScriptServer::get_global_class_path(first);
+-				if (path.has_extension(GDScriptLanguage::get_singleton()->get_extension())) {
++				if (GDScript::is_script_path(path)) {
+ 					Ref<GDScriptParserRef> ref = parser->get_depended_parser_for(path);
+ 					if (ref.is_null() || ref->raise_status(GDScriptParserRef::INHERITANCE_SOLVED) != OK) {
+ 						push_error(vformat(R"(Could not parse global class "%s" from "%s".)", first, ScriptServer::get_global_class_path(first)), p_type);
+@@ -3964,7 +3964,7 @@ GDScriptParser::DataType GDScriptAnalyzer::make_global_class_meta_type(const Str
+ 	GDScriptParser::DataType type;
+ 
+ 	const String path = ScriptServer::get_global_class_path(p_class_name);
+-	if (path.has_extension(GDScriptLanguage::get_singleton()->get_extension())) {
++	if (GDScript::is_script_path(path)) {
+ 		Ref<GDScriptParserRef> ref = parser->get_depended_parser_for(path);
+ 		if (ref.is_null()) {
+ 			push_error(vformat(R"(Could not find script for class "%s".)", p_class_name), p_source);
+@@ -6579,7 +6579,7 @@ void GDScriptAnalyzer::push_error(const String &p_message, const GDScriptParser:
+ 
+ void GDScriptAnalyzer::mark_node_unsafe(const GDScriptParser::Node *p_node) const {
+ #ifdef TOOLS_ENABLED
+-	if (p_node == nullptr) {
++	if (p_node == nullptr || parser->script_path.has_extension("ember")) {
+ 		return;
+ 	}
+ 
+diff --git a/modules/gdscript/gdscript_byte_codegen.cpp b/modules/gdscript/gdscript_byte_codegen.cpp
+index 12891df..27803ae 100644
+--- a/modules/gdscript/gdscript_byte_codegen.cpp
++++ b/modules/gdscript/gdscript_byte_codegen.cpp
+@@ -163,6 +163,8 @@ void GDScriptByteCodeGenerator::write_start(GDScript *p_script, const StringName
+ 	function->name = p_function_name;
+ 	function->_script = p_script;
+ 	function->source = p_script->get_script_path();
++	function->_ember = String(function->source).has_extension("ember");
++	function->_ember_runtime = String(function->source).ends_with("/ember/runtime.gd");
+ 
+ #ifdef DEBUG_ENABLED
+ 	function->func_cname = (String(function->source) + " - " + String(p_function_name)).utf8();
+@@ -422,7 +424,7 @@ void GDScriptByteCodeGenerator::set_signature(const String &p_signature) {
+ #endif
+ 
+ void GDScriptByteCodeGenerator::set_initial_line(int p_line) {
+-	function->_initial_line = p_line;
++	function->_initial_line = p_line & ~GDScriptFunction::EMBER_QUIET_LINE;
+ }
+ 
+ #define HAS_BUILTIN_TYPE(m_var) \
+@@ -1839,7 +1841,7 @@ void GDScriptByteCodeGenerator::write_newline(int p_line) {
+ 		// Add newline for debugger and stack tracking if enabled in the project settings.
+ 		append_opcode(GDScriptFunction::OPCODE_LINE);
+ 		append(p_line);
+-		current_line = p_line;
++		current_line = p_line & ~GDScriptFunction::EMBER_QUIET_LINE;
+ 	}
+ }
+ 
+diff --git a/modules/gdscript/gdscript_function.h b/modules/gdscript/gdscript_function.h
+index 4864112..7635ddb 100644
+--- a/modules/gdscript/gdscript_function.h
++++ b/modules/gdscript/gdscript_function.h
+@@ -346,6 +346,8 @@ private:
+ 
+ 	StringName name;
+ 	StringName source;
++	bool _ember = false;
++	bool _ember_runtime = false;
+ 	bool _static = false;
+ 	Vector<GDScriptDataType> argument_types;
+ 	// NOTE: This is the expected return type, but coroutines can actually return a `GDScriptFunctionState` object.
+@@ -356,6 +358,10 @@ private:
+ 
+ 	GDScript *_script = nullptr;
+ 	int _initial_line = 0;
++
++	// Ember: a line number with this bit is of code that the Ember compiler made up. The debugger never stops there.
++	static constexpr int EMBER_QUIET_LINE = 1 << 30;
++	bool _is_inside_ember_line(int p_line) const;
+ 	int _argument_count = 0;
+ 	int _vararg_index = -1;
+ 	int _stack_size = 0;
+diff --git a/modules/gdscript/gdscript_parser.cpp b/modules/gdscript/gdscript_parser.cpp
+index fab86a2..fb71649 100644
+--- a/modules/gdscript/gdscript_parser.cpp
++++ b/modules/gdscript/gdscript_parser.cpp
+@@ -34,6 +34,7 @@
+ #include "gdscript_tokenizer_buffer.h"
+ 
+ #include "core/config/project_settings.h"
++#include "core/io/file_access.h"
+ #include "core/io/resource_loader.h"
+ #include "core/math/math_defs.h"
+ #include "core/object/class_db.h"
+@@ -336,7 +337,10 @@ void GDScriptParser::apply_pending_warnings() {
+ }
+ 
+ void GDScriptParser::evaluate_warning_directory_rules_for_script_path() {
+-	is_script_ignoring_warnings = false;
++	is_script_ignoring_warnings = script_path.ends_with(".ember"); // Ember has warnings of its own.
++	if (is_script_ignoring_warnings) {
++		return;
++	}
+ 	for (const WarningDirectoryRule &rule : warning_directory_rules) {
+ 		if (script_path.begins_with(rule.directory_path)) {
+ 			switch (rule.decision) {
+@@ -446,6 +450,21 @@ void GDScriptParser::set_last_completion_call_arg(int p_argument) {
+ }
+ 
+ Error GDScriptParser::parse(const String &p_source_code, const String &p_script_path, bool p_for_completion, bool p_parse_body) {
++	// Ember: the source is not GDScript. Parse what the Ember compiler made of it, which carries the .ember line numbers.
++	if (p_script_path.has_extension("ember")) {
++		clear();
++		parse_body = p_parse_body;
++		const String compiled = ember_compiled_path(p_script_path);
++		if (!FileAccess::exists(compiled)) {
++			push_error("This Ember script has not been compiled.");
++			return ERR_PARSE_ERROR;
++		}
++		const Error err = parse_binary(FileAccess::get_file_as_bytes(compiled), p_script_path);
++		if (err != OK && errors.is_empty()) { // Callers read the first error: an unreadable file has none of its own.
++			push_error("This Ember script was compiled for another version of the engine.");
++		}
++		return err;
++	}
+ 	clear();
+ 
+ 	String source = p_source_code;
+@@ -537,6 +556,11 @@ Error GDScriptParser::parse(const String &p_source_code, const String &p_script_
+ 	}
+ }
+ 
++String GDScriptParser::ember_compiled_path(const String &p_script_path, bool p_for_export) {
++	const String folder = ProjectSettings::get_singleton()->get_project_data_path().path_join(p_for_export ? "ember/export" : "ember/play");
++	return folder.path_join(p_script_path.trim_prefix("res://") + ".gdc");
++}
++
+ Error GDScriptParser::parse_binary(const Vector<uint8_t> &p_binary, const String &p_script_path) {
+ 	GDScriptTokenizerBuffer *buffer_tokenizer = memnew(GDScriptTokenizerBuffer);
+ 	Error err = buffer_tokenizer->set_code_buffer(p_binary);
+@@ -847,6 +871,11 @@ void GDScriptParser::parse_program() {
+ 		max_line = MIN(max_script_doc_line, head->members[0].get_line() - 1);
+ 	}
+ 
++	// Compiled scripts have no comments, and the lines of Ember's can have a mark that makes them huge.
++	if (comments.is_empty()) {
++		max_line = -1;
++	}
++
+ 	int line = 0;
+ 	while (line <= max_line) {
+ 		// Find the start.
+diff --git a/modules/gdscript/gdscript_parser.h b/modules/gdscript/gdscript_parser.h
+index a30902f..c5b851b 100644
+--- a/modules/gdscript/gdscript_parser.h
++++ b/modules/gdscript/gdscript_parser.h
+@@ -1686,6 +1686,7 @@ private:
+ 
+ public:
+ 	Error parse(const String &p_source_code, const String &p_script_path, bool p_for_completion, bool p_parse_body = true);
++	static String ember_compiled_path(const String &p_script_path, bool p_for_export = false);
+ 	Error parse_binary(const Vector<uint8_t> &p_binary, const String &p_script_path);
+ 	ClassNode *get_tree() const { return head; }
+ 	bool is_tool() const { return _is_tool; }
+diff --git a/modules/gdscript/gdscript_resource_format.cpp b/modules/gdscript/gdscript_resource_format.cpp
+index 70d3506..674637d 100644
+--- a/modules/gdscript/gdscript_resource_format.cpp
++++ b/modules/gdscript/gdscript_resource_format.cpp
+@@ -61,6 +61,7 @@ Ref<Resource> ResourceFormatLoaderGDScript::load(const String &p_path, const Str
+ void ResourceFormatLoaderGDScript::get_recognized_extensions(List<String> *p_extensions) const {
+ 	p_extensions->push_back("gd");
+ 	p_extensions->push_back("gdc");
++	p_extensions->push_back("ember");
+ }
+ 
+ bool ResourceFormatLoaderGDScript::handles_type(const String &p_type) const {
+@@ -69,7 +70,7 @@ bool ResourceFormatLoaderGDScript::handles_type(const String &p_type) const {
+ 
+ String ResourceFormatLoaderGDScript::get_resource_type(const String &p_path) const {
+ 	String el = p_path.get_extension().to_lower();
+-	if (el == "gd" || el == "gdc") {
++	if (el == "gd" || el == "gdc" || el == "ember") {
+ 		return "GDScript";
+ 	}
+ 	return "";
+diff --git a/modules/gdscript/gdscript_vm.cpp b/modules/gdscript/gdscript_vm.cpp
+index d765ef5..466939b 100644
+--- a/modules/gdscript/gdscript_vm.cpp
++++ b/modules/gdscript/gdscript_vm.cpp
+@@ -462,6 +462,23 @@ void (*type_init_function_table[])(Variant *) = {
+ #define METHOD_CALL_ON_NULL_VALUE_ERROR(method_pointer) "Cannot call method '" + (method_pointer)->get_name() + "' on a null value."
+ #define METHOD_CALL_ON_FREED_INSTANCE_ERROR(method_pointer) "Cannot call method '" + (method_pointer)->get_name() + "' on a previously freed instance."
+ 
++// A small function that runs while the line it is written in does, like the one in `enemies.where(e => e.is_near)`.
++bool GDScriptFunction::_is_inside_ember_line(int p_line) const {
++	if (name != SNAME("<anonymous lambda>")) {
++		return false;
++	}
++	int level = 1;
++	const int count = GDScriptLanguage::get_singleton()->debug_get_stack_level_count();
++	while (level < count && GDScriptLanguage::_get_stack_level(level)->function->_ember_runtime) {
++		level++;
++	}
++	if (level >= count) {
++		return false;
++	}
++	const GDScriptLanguage::CallLevel *caller = GDScriptLanguage::_get_stack_level(level);
++	return *caller->line == p_line && caller->function->source == source;
++}
++
+ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_args, int p_argcount, Callable::CallError &r_err, CallState *p_state) {
+ 	GodotProfileZoneScript(this, source, name, name, _initial_line);
+ 
+@@ -502,6 +519,9 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
+ 	GDScript *script;
+ 	int ip = 0;
+ 	int line = _initial_line;
++	// Where the last line of Ember started. What comes after it with the same number still belongs to it.
++	int ember_line = 0;
++	int ember_ip = 0;
+ 
+ 	if (p_state) {
+ 		// Use existing (supplied) state (awaited).
+@@ -509,6 +529,8 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
+ 		instruction_args = (Variant **)&p_state->stack.ptr()[sizeof(Variant) * p_state->stack_size]; // `ptr()` to avoid bounds check.
+ 		line = p_state->line;
+ 		ip = p_state->ip;
++		ember_line = line;
++		ember_ip = ip;
+ 		alloca_size = p_state->stack.size();
+ 		script = p_state->script;
+ 		p_instance = p_state->instance;
+@@ -3912,14 +3934,23 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
+ 			OPCODE(OPCODE_LINE) {
+ 				CHECK_SPACE(2);
+ 
+-				line = _code_ptr[ip + 1];
++				const int written_line = _code_ptr[ip + 1];
++				line = written_line & ~EMBER_QUIET_LINE;
+ 				ip += 2;
+ 
+ 				if (EngineDebugger::is_active()) {
++					bool is_new_line = line == written_line && !_ember_runtime;
++					if (_ember && is_new_line) {
++						// Going back means a loop: that is the same line for the next time.
++						is_new_line = (line != ember_line || ip <= ember_ip) && !_is_inside_ember_line(line);
++						ember_line = line;
++						ember_ip = ip;
++					}
++
+ 					// line
+ 					bool do_break = false;
+ 
+-					if (unlikely(EngineDebugger::get_script_debugger()->get_lines_left() > 0)) {
++					if (unlikely(is_new_line && EngineDebugger::get_script_debugger()->get_lines_left() > 0)) {
+ 						if (EngineDebugger::get_script_debugger()->get_depth() <= 0) {
+ 							EngineDebugger::get_script_debugger()->set_lines_left(EngineDebugger::get_script_debugger()->get_lines_left() - 1);
+ 						}
+@@ -3928,7 +3959,7 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
+ 						}
+ 					}
+ 
+-					if (EngineDebugger::get_script_debugger()->is_breakpoint(line, source)) {
++					if (is_new_line && EngineDebugger::get_script_debugger()->is_breakpoint(line, source)) {
+ 						do_break = true;
+ 					}
+ 
+diff --git a/modules/gdscript/register_types.cpp b/modules/gdscript/register_types.cpp
+index d1ed8f9..1cccd20 100644
+--- a/modules/gdscript/register_types.cpp
++++ b/modules/gdscript/register_types.cpp
+@@ -53,6 +53,7 @@
+ #include "tests/test_gdscript.h"
+ #endif
+ 
++#include "core/config/project_settings.h"
+ #include "core/io/file_access.h"
+ #include "core/io/resource_loader.h"
+ #include "core/io/resource_saver.h"
+@@ -95,9 +96,26 @@ protected:
+ 		if (preset.is_valid()) {
+ 			script_mode = preset->get_script_export_mode();
+ 		}
++
++		// What every Ember script uses. It is no resource of the project, so nothing else would export it.
++		const String ember_runtime = ProjectSettings::get_singleton()->get_project_data_path().path_join("ember/runtime.gd");
++		if (FileAccess::exists(ember_runtime + "c")) {
++			const String remap = "[remap]\n\npath=\"" + ember_runtime + "c\"\n";
++			add_file(ember_runtime + "c", FileAccess::get_file_as_bytes(ember_runtime + "c"), false);
++			add_file(ember_runtime + ".remap", remap.to_utf8_buffer(), false);
++		}
+ 	}
+ 
+ 	virtual void _export_file(const String &p_path, const String &p_type, const HashSet<String> &p_features) override {
++		if (p_path.has_extension("ember")) {
++			const String compiled = GDScriptParser::ember_compiled_path(p_path, true);
++			if (FileAccess::exists(compiled)) {
++				add_file(p_path + ".gdc", FileAccess::get_file_as_bytes(compiled), true);
++			} else {
++				get_export_platform()->add_message(EditorExportPlatform::EXPORT_MESSAGE_ERROR, "Ember", vformat("\"%s\" has not been compiled.", p_path));
++			}
++			return;
++		}
+ 		if (p_path.get_extension() != "gd" || script_mode == EditorExportPreset::MODE_SCRIPT_TEXT) {
+ 			return;
+ 		}

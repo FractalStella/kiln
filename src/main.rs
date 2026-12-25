@@ -65,6 +65,9 @@ fn main() -> anyhow::Result<()> {
         println!("Kiln logo written to {} Godot pictures", done.len());
         return Ok(());
     }
+    if args.get(1).map(String::as_str) == Some(kiln_rs::lang::dot_ember::SERVER_FLAG) {
+        return kiln_rs::lang::dot_ember::serve().map_err(|why| anyhow::anyhow!(why));
+    }
     if args.len() >= 2 && args[1] == "--lsp" {
         let stdin = std::io::stdin();
         kiln_rs::lsp::serve(stdin.lock(), std::io::stdout());

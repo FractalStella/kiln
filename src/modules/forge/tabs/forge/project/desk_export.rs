@@ -101,7 +101,7 @@ impl DeskUi {
 
 fn run(project: &Path, targets: &[&str], tell: &(dyn Fn(Msg) + Sync)) -> anyhow::Result<()> {
     for platform in targets {
-        crate::csharp::check_export(project, platform, false)?;
+        crate::project::release::check_export(project, platform, false)?;
     }
     let (version, _) = super::export::templates_ready();
     if !crate::csharp::is_csharp_project(project) {

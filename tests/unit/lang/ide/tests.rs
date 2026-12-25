@@ -118,7 +118,7 @@ fn asked_a(text: &str) -> Asked {
 }
 
 fn edit(from: (u32, u32), to: (u32, u32), text: &str) -> server::Edit {
-    server::Edit { from, to, text: text.into() }
+    server::Edit { from, to, text: text.into(), ticked: None }
 }
 
 #[test]
@@ -279,4 +279,18 @@ fn any_checker_can_feed_a_host_and_a_missing_server_reports_nothing() {
     let ide = Ide::default();
     assert!(ServerChecker(&ide).check(Path::new("/g/A.cs"), "x").is_empty());
     assert!(ServerChecker(&ide).check(Path::new("/g/a.txt"), "x").is_empty());
+}
+
+#[test]
+#[ignore = "screenshots: tools/shots.sh"]
+fn shots_rename_with_unsure_places() {
+    let text = "class Door : Node\n\nvoid open(Enemy guard, Variant who) {\n    guard.health = 0;\n    who.health = 0;\n}\n";
+    let file = PathBuf::from("/g/door.ember");
+    crate::test_support::shots::window("code_rename_unsure", |_, _| {
+        let mut host = Mock { docs: vec![(file.clone(), text.into(), 0)], ..Default::default() };
+        let mut ide = Ide::default();
+        let edits = vec![edit((3, 10), (3, 16), "life"), server::Edit { ticked: Some(false), ..edit((4, 8), (4, 14), "life") }];
+        ide.rename_preview = Some((vec![(file.clone(), edits)], Asked::of([(file.as_path(), text)])));
+        move |ui, _, _| ide.preview_window(ui.ctx(), &mut host)
+    });
 }

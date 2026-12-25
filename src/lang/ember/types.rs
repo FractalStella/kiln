@@ -111,7 +111,7 @@ impl C<'_> {
     }
     fn mismatch(&mut self, line: u32, at: Option<(u32, u32, u32)>, msg: String) {
         let (l, c, e) = at.unwrap_or((line, 0, 60));
-        self.out.push(Diag { line: l, col: c, end: e, msg, warn: false, code: None });
+        self.out.push(Diag { line: l, col: c, end: e, msg, warn: false, code: None, faded: false });
     }
     fn member_check(&mut self, base: &Expr, name: &str, position: &Pos, is_call: bool) {
         let Some(base_type) = self.ty(base) else { return };
@@ -467,6 +467,7 @@ pub fn check(script: &Script, style: Style, syms: &Syms, db: &Db) -> Vec<Diag> {
                                     msg: format!("Cannot put a {it2} into '{}' which is {t}", v.name),
                                     warn: false,
                                     code: None,
+                                    faded: false,
                                 });
                             }
                         }

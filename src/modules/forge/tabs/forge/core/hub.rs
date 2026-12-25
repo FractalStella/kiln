@@ -296,7 +296,7 @@ pub(super) fn command_docs() -> Vec<crate::ember::docs::Entry> {
 
 pub(super) fn unused_kits(project: &Path) -> Vec<&'static str> {
     let installed: Vec<String> = installed_kits(project);
-    let files: Vec<PathBuf> = crate::util::files::source_files(project, &["gd", "kn", "cs", "json", "tscn", "inkjson"]);
+    let files: Vec<PathBuf> = crate::util::files::source_files(project, &["gd", "kn", "ember", "cs", "json", "tscn", "inkjson"]);
     let mut texts: Vec<(bool, String)> = vec![];
     for file in files.iter().filter(|f| {
         !f.starts_with(project.join("addons"))

@@ -103,6 +103,7 @@ pub fn unknown_action_diags(text: &str, actions: &[String]) -> Vec<Diag> {
                             msg: format!("There is no input action called \"{name}\". Add it in Game settings > Controls, or the game stops here with an error"),
                             warn: true,
                             code: None,
+                            faded: false,
                         });
                     }
                     let used = q + 1 + close + 1;
@@ -207,6 +208,7 @@ pub fn unknown_group_diags(project: &Path, text: &str) -> Vec<Diag> {
                 msg: format!("No scene or script puts a node in the group \"{name}\", so this finds nothing. Check the spelling"),
                 warn: true,
                 code: None,
+                faded: false,
             });
         }
     }
@@ -303,6 +305,7 @@ pub fn unknown_animation_diags(project: &Path, text: &str) -> Vec<Diag> {
             msg: format!("No scene has an animation called \"{name}\", so this plays nothing. Check the spelling"),
             warn: true,
             code: None,
+            faded: false,
         });
     }
     out
@@ -368,6 +371,7 @@ pub fn signal_argument_diags(text: &str) -> Vec<Diag> {
                 ),
                 warn: true,
                 code: None,
+                faded: false,
             });
         }
     }
@@ -405,6 +409,7 @@ pub fn missing_file_diags(project: &Path, text: &str) -> Vec<Diag> {
                     msg: format!("{path} is not in the project. Loading it stops the game with an error"),
                     warn: true,
                     code: None,
+                    faded: false,
                 });
             }
         }

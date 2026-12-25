@@ -96,7 +96,7 @@ pub(super) fn class_exts(hs: &str) -> Vec<&'static str> {
             "Texture2D" | "Texture" | "CompressedTexture2D" | "ImageTexture" => vec!["png", "jpg", "jpeg", "webp", "svg"],
             "PackedScene" => vec!["tscn", "scn", "glb", "gltf"],
             "AudioStream" => vec!["ogg", "wav", "mp3"],
-            "Script" | "GDScript" => vec!["gd"],
+            "Script" | "GDScript" => vec!["gd", "ember"],
             "Font" | "FontFile" => vec!["ttf", "otf", "woff"],
             "Shader" => vec!["gdshader"],
             "Mesh" | "ArrayMesh" => vec!["glb", "tres", "res"],
@@ -895,6 +895,7 @@ impl Engine {
                     cols[0].label(egui::RichText::new("Call stack").color(theme::TEXT_SECONDARY));
                     egui::ScrollArea::vertical().id_salt("eng_stack").auto_shrink([false, false]).show(&mut cols[0], |ui| {
                         for (i, (file, line, func)) in p.frames.iter().enumerate() {
+                            let Some(func) = p.names.get(i).map_or(Some(func), Option::as_ref) else { continue };
                             if crate::theme::kit::selectable_label(
                                 ui,
                                 i == p.frame_sel,
@@ -974,6 +975,7 @@ impl Engine {
                     if let Some(pp) = &mut this.paused {
                         pp.editing = None;
                     }
+                    let name = p.engine_names.get(&name).cloned().unwrap_or(name);
                     if !name.is_empty() {
                         if let Some(d) = &this.dbg {
                             let frame = this.paused.as_ref().map_or(0, |pp| pp.frame_sel as i64);
@@ -1339,8 +1341,10 @@ impl Engine {
     pub(super) fn search_project(&self, q: &str) -> Vec<(PathBuf, u32, String)> {
         let Some(root) = self.project() else { return vec![] };
         let ql = q.to_lowercase();
-        let files =
-            crate::util::files::source_files(&root, &["gd", "kn", "cs", "tscn", "tres", "gdshader", "cfg", "kgame", "json", "md", "txt"]);
+        let files = crate::util::files::source_files(
+            &root,
+            &["gd", "kn", "ember", "cs", "tscn", "tres", "gdshader", "cfg", "kgame", "json", "md", "txt"],
+        );
         let mut out = vec![];
         for p in files {
             let Ok(t) = std::fs::read_to_string(&p) else { continue };

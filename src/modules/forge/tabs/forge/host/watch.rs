@@ -234,6 +234,9 @@ impl Engine {
         if structural || !modified.is_empty() {
             super::library_bar::forget_owners();
         }
+        if structural || modified.iter().any(|p| super::ember_build::matters(p)) {
+            self.ember_changed();
+        }
         if modified.is_empty() {
             self.after_imports(&root);
             return;

@@ -4,6 +4,7 @@
 use super::*;
 use crate::ember::project;
 use crate::lang::debug::Breakpoint;
+use crate::lang::dot_ember;
 use crate::modules::mailbox;
 use crate::modules::scripting::{self, EngineState, OpenGame, Paused, Question, Renamed, Step, ToCode, ToForge};
 use crate::ui::code::external;
@@ -35,12 +36,18 @@ pub(crate) struct CodeLink {
 }
 
 /// The engine places of these breakpoints. A line that writes no GDScript has none.
-fn places_of(root: &Path, breakpoints: &HashMap<PathBuf, Vec<Breakpoint>>, text_of: impl Fn(&Path) -> Option<String>) -> Places {
+fn places_of(
+    root: &Path,
+    breakpoints: &HashMap<PathBuf, Vec<Breakpoint>>,
+    text_of: impl Fn(&Path) -> Option<String>,
+    ember: Option<&crate::lang::dot_ember::Game>,
+) -> Places {
     let mut places = Places::new();
     for (path, points) in breakpoints.iter().filter(|(path, _)| path.starts_with(root)) {
         let Some(text) = text_of(path) else { continue };
-        for point in points {
-            if let Some(at) = project::engine_place(root, path, &text, point.line) {
+        let lines: Vec<u32> = points.iter().map(|point| point.line).collect();
+        for (point, at) in points.iter().zip(project::engine_places(root, path, &text, &lines, ember)) {
+            if let Some(at) = at {
                 places.insert(at, point.condition.trim().to_string());
             }
         }
@@ -119,6 +126,7 @@ impl Engine {
 
     /// Runs after the engine's news of the frame: where the game stopped, what the engine does, and a Play that waited for Code to save.
     pub(super) fn tell_code(&mut self, ctx: &egui::Context) {
+        self.ember_tick();
         self.answer_runs(ctx);
         self.tell_paused();
         let root = self.project();
@@ -259,7 +267,11 @@ impl Engine {
         }
         let now = self.paused.as_ref().filter(|p| p.cond.is_none()).zip(self.xf.x.code.stopped.as_ref()).map(|(p, (file, line))| {
             // They arrive one message each: tell them together.
-            let vars = if p.vars.len() < p.want_vars { vec![] } else { p.vars.iter().map(|v| (v.0.clone(), v.2.clone())).collect() };
+            let vars = if p.vars.len() < p.want_vars || !p.boxed.is_empty() {
+                vec![]
+            } else {
+                p.vars.iter().map(|v| (v.0.clone(), v.2.clone())).collect()
+            };
             Paused { file: file.clone(), line: *line, vars, error: p.error.clone() }
         });
         if now != self.xf.x.code.shown {
@@ -281,9 +293,9 @@ impl Engine {
         }
     }
 
-    fn place_breakpoints(&mut self) {
+    pub(super) fn place_breakpoints(&mut self) {
         let Some(root) = self.project() else { return };
-        let now = places_of(&root, &self.xf.x.code.breakpoints, scripting::text_of);
+        let now = places_of(&root, &self.xf.x.code.breakpoints, scripting::text_of, self.xf.x.ember.game.as_ref());
         for (at, on) in place_changes(&self.xf.x.code.places, &now) {
             self.send_breakpoint(at, on);
         }
@@ -350,7 +362,7 @@ impl Engine {
     /// A signal was connected to this method: the script gets it, when it has none, and Code shows it.
     pub(super) fn add_handler(&mut self, script: &str, method: &str, args: &str) {
         let Some(root) = self.project() else { return };
-        if !script.ends_with(".gd") || script.contains("::") {
+        if !(script.ends_with(".gd") || dot_ember::is_ember(Path::new(script))) || script.contains("::") {
             return;
         }
         let file = project::source_file(&root.join(script.trim_start_matches("res://")));
@@ -360,7 +372,7 @@ impl Engine {
             notify(Level::Info, format!("Connected. Add a {method} method to {name} to handle it"));
             return;
         }
-        let added = wiring::with_method(&text, method, args).and_then(|next| match next {
+        let added = wiring::with_method(&file, &text, method, args).and_then(|next| match next {
             Some(next) => self.change_script(&file, next.clone()).map(|()| Some(next)),
             None => Ok(None),
         });
@@ -398,6 +410,11 @@ impl Engine {
     /// A text file of the game is on disk with this text: the engine and the running game read it again.
     fn script_written(&mut self, file: &Path, text: &str) {
         if !self.project().is_some_and(|root| file.starts_with(root)) {
+            return;
+        }
+        if dot_ember::is_ember(file) {
+            // The engine and the game read it once it is compiled.
+            self.ember_changed();
             return;
         }
         self.scan_project_classes();

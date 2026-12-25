@@ -324,6 +324,7 @@ impl Code {
             Lang::Gd => "GDScript",
             Lang::Kn if lang.style(&d.text) == Style::Cs => "Ember, C#-style",
             Lang::Kn => "Ember, GDScript-like",
+            Lang::Ember => "Ember",
             Lang::Cs => CSHARP,
             _ => "",
         };

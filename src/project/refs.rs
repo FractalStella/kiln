@@ -5,11 +5,27 @@ use std::{
     sync::Mutex,
 };
 
-const TEXT_EXTENSIONS: [&str; 15] =
-    ["tscn", "tres", "gd", "kn", "cs", "cfg", "kgame", "json", "inkjson", "import", "gdshader", "gdshaderinc", "md", "txt", "csv"];
+const TEXT_EXTENSIONS: &[&str] = &[
+    "tscn",
+    "tres",
+    "gd",
+    "kn",
+    "ember",
+    "cs",
+    "cfg",
+    "kgame",
+    "json",
+    "inkjson",
+    "import",
+    "gdshader",
+    "gdshaderinc",
+    "md",
+    "txt",
+    "csv",
+];
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-    crate::util::files::files_into(dir, &crate::util::files::not_source, &|p| crate::util::files::has_ext(p, &TEXT_EXTENSIONS), out)
+    crate::util::files::files_into(dir, &crate::util::files::not_source, &|p| crate::util::files::has_ext(p, TEXT_EXTENSIONS), out)
 }
 
 /// Rewrites the path `old`. For a `folder` that is the path itself and all that is in it, but not what only begins with

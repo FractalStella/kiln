@@ -1,8 +1,8 @@
 # Releasing
 
 Betas are built by GitHub Actions on request; a stable release is built when `release` is merged into `main`
-(.github/workflows/stable.yml). `tools/release.sh` on Bliss stays the fallback, and still builds the export templates
-and C# packs.
+(.github/workflows/stable.yml). `tools/release.sh` on Bliss stays the fallback, and still builds the Android
+export templates and the C# packs.
 
 ## A beta
 
@@ -28,7 +28,7 @@ What it does (.github/workflows/beta.yml):
    required for a real beta because Kiln's update window shows them: plain lines about what testers will see, no card
    numbers. The previous beta is the commit `channels.json` records for the newest build (else its tag); engines are
    rebuilt when `godot/patches` changed since then (`engine` overrides it).
-2. **In parallel**: Linux build, Windows cross build with llvm-mingw (as on Bliss), the Windows engine when needed, and
+2. **In parallel**: Linux build, Windows cross build with llvm-mingw (as on Bliss), when needed the Windows engine and the export templates (Linux, Windows, slim 2D and web; `export-templates`), and
    for the tests on every beta: the Linux engine with a Linux debug export template, and the Linux C# engine
    (`KILN_CSHARP_TESTS=yes tools/build_csharp.sh`), in .github/workflows/engine_tests.yml, which tests.yml shares. These are built once per change of godot/patches or their build scripts and kept in GitHub's cache (nothing builds them on its own: after the engine patches change, run the `engine tests` workflow by hand on `release` with group `none` to build and cache them once; every branch then reads release's cache. A beta or test run on a cache miss builds them itself); otherwise the steps are skipped. Engines built on Bliss need a newer glibc than GitHub's machines,
    so the tests always use these. The beta ships a new engine only when step 1 says so. Then every test
@@ -73,8 +73,8 @@ What it does (.github/workflows/stable.yml, on every push to `main`):
    the tag and a draft, and goes on to Ember when the release is already live with the same files.
 
 A **dry run**: Actions, stable, Run workflow (dry run is ticked), on any branch: steps 1 and 2 only.
-Not done by CI yet: the website's stable download page (kiln-site is still only on Bliss), and the export templates and
-C# packs when the engine changed (upload them from Bliss).
+Not done by CI yet: the website's stable download page (kiln-site is still only on Bliss), and the Android export
+templates and C# packs when the engine changed (upload them from Bliss).
 
 ## Versions
 

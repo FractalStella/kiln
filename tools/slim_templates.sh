@@ -18,7 +18,7 @@ COMMON="target=template_release debug_symbols=no module_mono_enabled=no optimize
 case "$PLATFORM" in
   linux)
     # shellcheck disable=SC2086
-    "$SCONS" platform=linuxbsd $COMMON $EXTRA -j"${KILN_BUILD_JOBS:-$(nproc)}"
+    "$SCONS" platform=linuxbsd $COMMON $EXTRA ${KILN_TEMPLATES_ARGS:-} -j"${KILN_BUILD_JOBS:-$(nproc)}"
     MADE="$(ls -t bin/godot.linuxbsd.template_release.x86_64*kiln_"$KIND" | head -1)"
     TO="$OUT/linux_release_$KIND.x86_64"
     cp "$MADE" "$TO"

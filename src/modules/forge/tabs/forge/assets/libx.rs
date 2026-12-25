@@ -1,4 +1,5 @@
 use super::*;
+use crate::lang::dot_ember;
 use std::time::SystemTime;
 
 pub(super) const SORTS: [&str; 3] = ["Name", "Kind", "Newest first"];
@@ -74,7 +75,8 @@ fn duplicate(path: &Path) -> std::io::Result<PathBuf> {
     let target: PathBuf = copy_name(path);
     if path.extension().is_some_and(|extension| extension == "tscn" || extension == "tres") {
         crate::util::files::save_file(&target, without_header_uid(&std::fs::read_to_string(path)?))?;
-    } else if path.extension().is_some_and(|extension| extension == "gd" || extension == "kn" || extension == "cs") {
+    } else if path.extension().is_some_and(|extension| extension == "gd" || extension == "kn" || extension == "ember" || extension == "cs")
+    {
         let text = std::fs::read_to_string(path)?;
         crate::util::files::save_file(&target, renamed_script_class(&text, path, &target))?;
         super::scripts::ensure_uid(&target);
@@ -90,6 +92,10 @@ pub(super) fn renamed_script_class(text: &str, from: &Path, to: &Path) -> String
     let stem = |p: &Path| p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     if from.extension().is_some_and(|e| e == "cs") {
         return super::history::rename_csharp_class(text, &stem(from), &stem(to));
+    }
+    if dot_ember::is_ember(from) {
+        let class = dot_ember::main_class(text).unwrap_or_default();
+        return super::history::rename_csharp_class(text, &class, &dot_ember::class_name(&stem(to)));
     }
     let mut out: Vec<String> = vec![];
     for line in text.split('\n') {

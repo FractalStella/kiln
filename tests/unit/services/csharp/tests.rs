@@ -49,7 +49,9 @@ fn e2e_a_csharp_game_builds_runs_and_gets_engine_completion() {
         for reply in live.poll() {
             match reply {
                 server::Reply::Completion { items, .. } => names = items.into_iter().map(|i| i.label).collect(),
-                server::Reply::Hover { text, .. } => hint = text,
+                server::Reply::Hover { tip, .. } => {
+                    hint = tip.map(|t| if let crate::ui::tip::Tip::Plain(text) = t { text } else { String::new() });
+                }
                 _ => {}
             }
         }

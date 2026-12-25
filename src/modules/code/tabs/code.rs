@@ -24,6 +24,7 @@ use crate::ui::background::{self, Pending, done};
 use crate::ui::code::widget::{self, CodeDoc, ViewPrefs};
 use crate::ui::dialog::Answer;
 use crate::ui::theme;
+use crate::ui::tip::Tip;
 use crate::ui::{menu, tabs};
 use eframe::egui::{self, Key, Modifiers, RichText, vec2};
 use std::collections::HashMap;
@@ -503,6 +504,16 @@ impl Code {
                 rows.push(Row { file: d.path.clone(), line: g.line as usize, col: g.col as usize, text: g.msg.clone(), warn: g.warn });
             }
         }
+        for (file, marks) in self.ide.marks_elsewhere() {
+            let rows_of = |g: crate::lang::ember::Diag| Row {
+                file: file.clone(),
+                line: g.line as usize,
+                col: g.col as usize,
+                text: g.msg,
+                warn: g.warn,
+            };
+            rows.extend(crate::lang::ide::diags_of(marks).into_iter().map(rows_of));
+        }
         if let Some(root) = &self.root {
             // Only what is new since the last look is read; a new build or a cleared Output starts over.
             let mut parsed = self.parsed.borrow_mut();
@@ -827,10 +838,10 @@ impl Code {
         }
         let hover_tip = {
             let at = ui.ctx().data(|d| d.get_temp::<usize>(egui::Id::unique("code_hover_at")));
-            let mut tips: Vec<String> = Vec::new();
+            let mut tips: Vec<Tip> = Vec::new();
             if let Some(i) = at {
                 let word = self.docs.get(self.cur).map(|d| crate::ui::code::text::ide_word(&d.text, i)).unwrap_or_default();
-                tips.extend(self.paused_value(&word).or_else(|| self.data_tip(&word)));
+                tips.extend(self.paused_value(&word).or_else(|| self.data_tip(&word)).map(Tip::Plain));
                 tips.extend(self.hover_texts(i));
             }
             tips
@@ -936,6 +947,7 @@ impl Tab for Code {
                 msg: "CS0165: Use of unassigned local variable 'total'".into(),
                 warn: false,
                 code: None,
+                faded: false,
             });
         }
         self.dbg.bps.insert(dir.join("Program.cs"), vec![crate::lang::debug::Breakpoint::at(5)]);

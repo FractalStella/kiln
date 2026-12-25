@@ -101,6 +101,7 @@ pub struct Extras {
     pub gitv: super::git_dock::GitView,
     pub code: super::code_link::CodeLink,
     pub cs: super::csharp_ui::CsState,
+    pub ember: super::ember_build::EmberBuild,
     pub locales: Vec<String>,
     pub preview_locale: String,
     pub vs: super::vshader::VsEd,
@@ -143,6 +144,7 @@ impl Default for Extras {
     fn default() -> Self {
         Extras {
             cs: Default::default(),
+            ember: Default::default(),
             lint: Default::default(),
             ops: Default::default(),
             inline: Default::default(),

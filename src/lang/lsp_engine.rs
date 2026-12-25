@@ -292,8 +292,8 @@ impl EngineBridge {
             self.workers.remove(root);
         }
         if !self.workers.contains_key(root) {
-            if !root.join(".godot").join("global_script_class_cache.cfg").is_file() {
-                #[cfg(feature = "m-engine")]
+            #[cfg(feature = "m-engine")]
+            if !crate::modules::forge::tabs::forge::host::imported(root) {
                 let _ = crate::modules::forge::tabs::forge::host::import_project(&engine, root, false);
             }
             match LintWorker::start(&engine, root) {
@@ -617,6 +617,7 @@ pub fn missing_node_diags(root: &Path, script_res: &str, text: &str) -> Vec<Diag
                 ),
                 warn: true,
                 code: None,
+                faded: false,
             });
         }
     }
@@ -666,6 +667,7 @@ pub fn missing_connection_diags(root: &Path, script_res: &str, text: &str) -> Ve
                 msg: format!("{} connects {source}'s {signal} to \"{method}\", which this script does not have. Add it, or the game errors when {signal} fires", using.scene.trim_start_matches("res://")),
                 warn: true,
                 code: None,
+                faded: false,
             });
         }
     }
@@ -698,6 +700,7 @@ pub fn cyclic_preload_diags(root: &Path, script_res: &str, text: &str) -> Vec<Di
                     msg: format!("{} uses this script, so preloading it here makes a loading loop. Use load() inside a function, or get_tree().reload_current_scene()", path.trim_start_matches("res://")),
                     warn: true,
                     code: None,
+                    faded: false,
                 });
             }
         }

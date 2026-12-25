@@ -35,7 +35,7 @@ fn file_class(path: &Path) -> FileClass {
         "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga" | "exr" | "hdr" => FileClass::Picture,
         "glb" | "gltf" | "fbx" | "obj" | "dae" | "vrm" => FileClass::Model,
         "ogg" | "wav" | "mp3" => FileClass::Sound,
-        "gd" | "kn" | "cs" | "gdshader" | "gdshaderinc" | "shader" => FileClass::Script,
+        "gd" | "kn" | "ember" | "cs" | "gdshader" | "gdshaderinc" | "shader" => FileClass::Script,
         _ => FileClass::Other,
     }
 }
@@ -1638,9 +1638,7 @@ Double-click to open. Drop files on it to move them in.",
                                             let icon: String = self.fcol.icon_of(path).to_string();
                                             folder_menu(ui, path, color, icon_set, &icon, &mut folder_cmd, |ui| {
                                                 if crate::ui::menu::item(ui, "save", "Save its scripts as a reusable asset…")
-                                                    .on_hover_text(
-                                                        "Every .gd, .cs and .kn script in this folder, kept together in your library",
-                                                    )
+                                                    .on_hover_text("Every script in this folder, kept together in your library")
                                                     .clicked()
                                                 {
                                                     acts.push(Act::Part(super::parts_ui::PartCmd::SaveFolder(relative.clone())));
@@ -1789,7 +1787,7 @@ Double-click to open. Drop files on it to move them in.",
                 ui.close();
             }
         }
-        let script = class == FileClass::Script && path.extension().is_some_and(|e| e == "gd" || e == "cs" || e == "kn");
+        let script = class == FileClass::Script && path.extension().is_some_and(|e| e == "gd" || e == "cs" || e == "kn" || e == "ember");
         if class == FileClass::Scene || script {
             super::parts_ui::scene_part_items(ui, project, relative, acts);
         }

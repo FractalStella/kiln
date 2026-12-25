@@ -496,7 +496,7 @@ pub(super) fn runtime_errors(lines: &[String]) -> Vec<(String, u32, String)> {
             continue;
         }
         let Some((path, line)) = group_source(&entry) else { continue };
-        if !path.ends_with(".gd") && !path.ends_with(".em") {
+        if !path.ends_with(".gd") && !path.ends_with(".ember") {
             continue;
         }
         let text = plain_message(&entry[0]).to_string();

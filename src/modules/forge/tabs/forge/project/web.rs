@@ -1255,7 +1255,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
 }
 
 pub(super) fn build_web(project: &Path, log: &(dyn Fn(String) + Sync)) -> anyhow::Result<PathBuf> {
-    crate::csharp::check_export(project, "Web", false)?;
+    crate::project::release::check_export(project, "Web", false)?;
     let presets = crate::project::repo::folder::godot_presets(project);
     let preset = match presets.iter().find(|p| p.platform == "Web") {
         Some(p) => p.clone(),

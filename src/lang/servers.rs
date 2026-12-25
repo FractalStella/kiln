@@ -1,3 +1,4 @@
+use super::dot_ember;
 use anyhow::Context as _;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -28,6 +29,8 @@ pub struct Spec {
     pub args: &'static [&'static str],
     pub download: Option<Download>,
     pub install: &'static str,
+    /// Checks the whole project: Kiln also shows its mistakes in files that are not open, unused code and hints.
+    pub whole_project: bool,
 }
 
 const RUST_ANALYZER: Option<Download> = if cfg!(windows) {
@@ -78,6 +81,17 @@ const CLANGD: Option<Download> = if cfg!(windows) {
 
 pub const SPECS: &[Spec] = &[
     Spec {
+        key: dot_ember::EXT,
+        language: dot_ember::EXT,
+        name: "Ember",
+        exts: &[dot_ember::EXT],
+        programs: &[],
+        args: &[dot_ember::SERVER_FLAG],
+        download: None,
+        install: "",
+        whole_project: true,
+    },
+    Spec {
         key: "rust",
         language: "rust",
         name: "Rust",
@@ -86,6 +100,7 @@ pub const SPECS: &[Spec] = &[
         args: &[],
         download: RUST_ANALYZER,
         install: "",
+        whole_project: false,
     },
     Spec {
         key: "cpp",
@@ -96,6 +111,7 @@ pub const SPECS: &[Spec] = &[
         args: &["--background-index"],
         download: CLANGD,
         install: "",
+        whole_project: false,
     },
     Spec {
         key: "python",
@@ -106,6 +122,7 @@ pub const SPECS: &[Spec] = &[
         args: &["--stdio"],
         download: None,
         install: "pip install basedpyright",
+        whole_project: false,
     },
     Spec {
         key: "typescript",
@@ -116,6 +133,7 @@ pub const SPECS: &[Spec] = &[
         args: &["--stdio"],
         download: None,
         install: "npm install -g typescript typescript-language-server",
+        whole_project: false,
     },
     Spec {
         key: "go",
@@ -126,6 +144,7 @@ pub const SPECS: &[Spec] = &[
         args: &[],
         download: None,
         install: "go install golang.org/x/tools/gopls@latest",
+        whole_project: false,
     },
 ];
 
@@ -195,6 +214,10 @@ fn own_copy(spec: &Spec) -> Option<(PathBuf, Version)> {
 }
 
 pub fn find(spec: &Spec) -> Option<PathBuf> {
+    // Kiln itself is this one.
+    if spec.key == dot_ember::EXT {
+        return crate::update::own_exe();
+    }
     own_copy(spec).map(|(program, _)| program).or_else(|| spec.programs.iter().find_map(|p| on_path(p)))
 }
 

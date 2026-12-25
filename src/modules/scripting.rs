@@ -246,6 +246,7 @@ pub struct NodeDrop {
 pub fn node_drop_text(drop: &NodeDrop, file: &std::path::Path, declare: bool) -> String {
     let path = if drop.path.is_empty() { ".".to_string() } else { drop.path.clone() };
     let csharp = file.extension().is_some_and(|e| e == "cs");
+    let ember = crate::lang::dot_ember::is_ember(file);
     let plain = path.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '/' || c == '%');
     let fetch = if csharp {
         format!("GetNode<{}>(\"{path}\")", if drop.class.is_empty() { "Node" } else { &drop.class })
@@ -253,6 +254,8 @@ pub fn node_drop_text(drop: &NodeDrop, file: &std::path::Path, declare: bool) ->
         path.clone()
     } else if plain {
         format!("${path}")
+    } else if ember {
+        format!("$'{path}'")
     } else {
         format!("$\"{path}\"")
     };
@@ -284,6 +287,8 @@ pub fn node_drop_text(drop: &NodeDrop, file: &std::path::Path, declare: bool) ->
     let var = if var.is_empty() || var.starts_with(|c: char| c.is_ascii_digit()) { format!("node_{var}") } else { var };
     if csharp {
         format!("{} {} => {fetch};", if drop.class.is_empty() { "Node" } else { &drop.class }, var)
+    } else if ember {
+        format!("{} {var} = {fetch};", if drop.class.is_empty() { "Node" } else { &drop.class })
     } else if drop.class.is_empty() {
         format!("@onready var {var} = {fetch}")
     } else {

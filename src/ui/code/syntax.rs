@@ -50,6 +50,17 @@ static RUST: Syntax = Syntax {
     ],
     ..NONE
 };
+/// Only until Ember's server has answered with the real colours.
+static EMBER: Syntax = Syntax {
+    name: "Ember",
+    line: &["//"],
+    block: SLASH,
+    strings: "\"'",
+    vars: true,
+    types: true,
+    keywords: ember_lang::parser::RESERVED,
+    ..NONE
+};
 static PYTHON: Syntax = Syntax {
     name: "Python",
     line: &["#"],
@@ -530,6 +541,7 @@ pub fn syntax_for(path: &Path) -> Option<&'static Syntax> {
         "css" | "scss" | "sass" | "less" => &CSS,
         "md" | "markdown" | "mdx" => &MARKDOWN,
         "cs" | "csx" => &CSHARP_PLAIN,
+        crate::lang::dot_ember::EXT => &EMBER,
         _ => return None,
     })
 }

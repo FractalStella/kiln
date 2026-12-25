@@ -309,7 +309,7 @@ pub(super) struct Dep {
 pub(super) fn kind_of(res: &str) -> &'static str {
     match res.rsplit('.').next().unwrap_or("").to_lowercase().as_str() {
         "tscn" | "scn" => "scene",
-        "gd" | "kn" | "cs" => "script",
+        "gd" | "kn" | "ember" | "cs" => "script",
         "gdshader" | "gdshaderinc" | "shader" => "shader",
         "tres" | "res" => "resource",
         "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga" | "exr" | "hdr" => "picture",

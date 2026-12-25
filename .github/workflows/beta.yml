@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       engine:
-        description: Rebuild both engines (auto = only when godot/patches changed since the last beta)
+        description: Rebuild both engines and the export templates (auto = only when godot/patches changed since the last beta)
         type: choice
         options: [auto, always, never]
         default: auto
@@ -159,7 +159,7 @@ jobs:
           path: meta/
           retention-days: 7
 
-  # Linux, Windows and the Windows engine (.github/workflows/kiln_builds.yml, shared with stable.yml).
+  # Linux, Windows, the Windows engine and the export templates (.github/workflows/kiln_builds.yml, shared with stable.yml).
   builds:
     needs: prepare
     if: inputs.deploy_run == ''
@@ -167,7 +167,7 @@ jobs:
     with:
       version: ${{ needs.prepare.outputs.version }}
       linux_only: ${{ needs.prepare.outputs.linux_only == 'true' }}
-      engine_windows: ${{ needs.prepare.outputs.engine == 'yes' && needs.prepare.outputs.linux_only != 'true' }}
+      engines: ${{ needs.prepare.outputs.engine == 'yes' && needs.prepare.outputs.linux_only != 'true' }}
 
   # Owner, 2026-12-17: the beta and the tests are two runs in parallel, so testers get the beta while the tests run.
   start_tests:
@@ -219,15 +219,15 @@ jobs:
           path: art
           run-id: ${{ inputs.deploy_run || github.run_id }}
           github-token: ${{ github.token }}
-          pattern: "{meta,linux,windows,engine-linux,engine-windows}"
+          pattern: "{meta,linux,windows,engine-linux,engine-windows,export-templates}"
       - name: Files and checksums
         run: |
           set -euo pipefail
           out="out/$VERSION"; mkdir -p "$out"
           systems="linux"; [ "$LINUX_ONLY" = true ] || systems="linux windows"
-          dirs="$systems"; [ "$ENGINE" = yes ] && for s in $systems; do dirs="$dirs engine-$s"; done
+          dirs="$systems"; [ "$ENGINE" = yes ] && { for s in $systems; do dirs="$dirs engine-$s"; done; [ "$LINUX_ONLY" = true ] || dirs="$dirs export-templates"; }
           for d in $dirs; do
-            # A beta that says it has new engines but lacks one leaves its testers on an old one.
+            # A beta that says it has new engines but lacks one, or the export templates that go with them, leaves its testers on an old one.
             [ -d "art/$d" ] || { echo "::error::Missing: $d"; exit 1; }
             cp "art/$d"/* "$out/"
           done

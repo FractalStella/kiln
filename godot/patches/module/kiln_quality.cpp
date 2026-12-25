@@ -5,12 +5,14 @@
 #include "core/io/resource_loader.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_db.h"
-#include "scene/3d/world_environment.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/viewport.h"
 #include "scene/main/window.h"
 #include "scene/resources/environment.h"
 #include "servers/rendering/rendering_server.h"
+#ifndef _3D_DISABLED
+#include "scene/3d/world_environment.h"
+#endif
 
 void KilnGraphicsPresets::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_presets", "presets"), &KilnGraphicsPresets::set_presets);
@@ -199,6 +201,9 @@ void KilnQuality::on_scene_changed() {
 }
 
 int KilnQuality::apply_environment(Node *p_root) {
+	int changed = 0;
+	// The slim players for 2D games have no WorldEnvironment.
+#ifndef _3D_DISABLED
 	Node *scene = p_root;
 	if (scene == nullptr && SceneTree::get_singleton() != nullptr) {
 		scene = SceneTree::get_singleton()->get_current_scene();
@@ -210,7 +215,6 @@ int KilnQuality::apply_environment(Node *p_root) {
 	if (Object::cast_to<WorldEnvironment>(scene) != nullptr) {
 		holders.push_back(scene);
 	}
-	int changed = 0;
 	for (int i = 0; i < holders.size(); i++) {
 		WorldEnvironment *holder = Object::cast_to<WorldEnvironment>(holders[i]);
 		Ref<Environment> environment = holder != nullptr ? holder->get_environment() : Ref<Environment>();
@@ -233,5 +237,6 @@ int KilnQuality::apply_environment(Node *p_root) {
 			}
 		}
 	}
+#endif
 	return changed;
 }

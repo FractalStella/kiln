@@ -19,6 +19,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | eframe | 0.37 | MIT/Apache-2.0 | window and app framework for egui | the app window and main loop. Patched copy in vendor/eframe, see "Patched eframe" below |
 | egui | 0.37 | MIT/Apache-2.0 | immediate-mode UI toolkit | the whole UI |
 | egui-wgpu | 0.37 | MIT/Apache-2.0 | egui renderer on wgpu (GPU) | GPU drawing inside the UI (canvases, 3D views) |
+| ember-lang (crate `ember`) | commit in Cargo.toml | ours, no licence chosen yet | the compiler and language server of `.ember` scripts, without dependencies of its own | mistakes, suggestions, play and export of Ember scripts (src/lang/dot_ember.rs). Asked for by the owner 2026-12-25 |
 | flate2 | 1.1 | MIT/Apache-2.0 | gzip/deflate compression | gzip (downloads, archives; build script credits) |
 | getrandom | 0.3 | MIT/Apache-2.0 | OS random numbers | random ids and seeds |
 | gif | 0.13 | MIT/Apache-2.0 | GIF writer | animated GIF export of textures (Kiln keeps its own colour reduction and frame cropping) |

@@ -128,12 +128,17 @@ impl Engine {
                         continue;
                     }
                     let top = frames[0].clone();
+                    let names = self.call_names(&frames);
+                    // The first call that somebody wrote.
+                    let shown = names.iter().position(Option::is_some).unwrap_or(0);
+                    let at = frames[shown].clone();
                     let cond: Option<String> = self.stop_condition(&top.0, top.1);
                     let is_breakpoint: bool = self.paused.as_ref().is_some_and(|p| !run_debug::is_error_stop(&p.error));
                     if let (Some(c), true) = (cond, is_breakpoint) {
                         if let Some(p) = &mut self.paused {
                             p.frames = frames;
-                            p.frame_sel = 0;
+                            p.names = names;
+                            p.frame_sel = shown;
                             p.cond = Some(c.clone());
                         }
                         if let Some(d) = &self.dbg {
@@ -143,11 +148,12 @@ impl Engine {
                     }
                     if let Some(p) = &mut self.paused {
                         p.frames = frames;
-                        p.frame_sel = 0;
+                        p.names = names;
+                        p.frame_sel = shown;
                     }
-                    self.show_stop(&top.0, top.1);
+                    self.show_stop(&at.0, at.1);
                     if let Some(d) = &self.dbg {
-                        d.send("get_stack_frame_vars", vec![dbg::Var::Int(0)]);
+                        d.send("get_stack_frame_vars", vec![dbg::Var::Int(shown as i64)]);
                     }
                 }
                 "evaluation_return" if self.paused.as_ref().is_some_and(|p| p.cond.is_some()) => {
@@ -167,10 +173,12 @@ impl Engine {
                             d.send("continue", vec![]);
                         }
                         self.paused = None;
-                    } else if let Some(top) = self.paused.as_ref().and_then(|p| p.frames.first().cloned()) {
-                        self.show_stop(&top.0, top.1);
+                    } else if let Some((at, shown)) =
+                        self.paused.as_ref().and_then(|p| p.frames.get(p.frame_sel).cloned().zip(Some(p.frame_sel)))
+                    {
+                        self.show_stop(&at.0, at.1);
                         if let Some(d) = &self.dbg {
-                            d.send("get_stack_frame_vars", vec![dbg::Var::Int(0)]);
+                            d.send("get_stack_frame_vars", vec![dbg::Var::Int(shown as i64)]);
                         }
                     }
                 }
@@ -189,6 +197,7 @@ impl Engine {
                 "stack_frame_vars" => {
                     if let Some(p) = &mut self.paused {
                         p.vars.clear();
+                        p.boxed.clear();
                         p.raw.clear();
                         p.want_vars = m.data.first().map(|x| x.int()).unwrap_or(0) as usize;
                     }
@@ -200,12 +209,16 @@ impl Engine {
                             p.raw.push(m.data[3].clone());
                         }
                     }
+                    if self.paused.as_ref().is_some_and(|p| p.vars.len() == p.want_vars) {
+                        self.name_variables();
+                    }
                 }
                 "scene:inspect_objects" | "scene:inspect_object" if self.paused.is_some() => {
                     if let Some(p) = &mut self.paused {
                         for (id, fields) in dbg::object_fields(&m.data) {
                             p.inside.insert(id, fields);
                         }
+                        p.unbox();
                     }
                 }
                 "servers:function_signature" => self.xf.x.prof.functions.take_name(&m.data),

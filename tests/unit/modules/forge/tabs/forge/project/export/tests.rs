@@ -75,6 +75,19 @@ fn bundled_templates_are_linked_into_the_godot_templates_folder() {
 }
 
 #[test]
+fn templates_of_another_engine_are_fetched_again() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(d.path().join("linux_release.x86_64"), "x").unwrap();
+    assert!(!super::pack_in(d.path(), super::Pack::Desktop, "new"), "templates from before the id are old");
+    std::fs::write(d.path().join("kiln-patches-desktop.txt"), "old\n").unwrap();
+    assert!(!super::pack_in(d.path(), super::Pack::Desktop, "new"));
+    std::fs::write(d.path().join("kiln-patches-desktop.txt"), "new\n").unwrap();
+    assert!(super::pack_in(d.path(), super::Pack::Desktop, "new"));
+    assert!(!super::pack_in(d.path(), super::Pack::Web, "new"));
+    assert!(super::pack_in(d.path(), super::Pack::Desktop, ""), "a Kiln built outside git takes any");
+}
+
+#[test]
 fn kiln_templates_unpack_without_writing_through_hard_links() {
     use std::io::Write;
     let d = std::env::temp_dir().join(format!("kiln-tpl-unpack-{}", std::process::id()));

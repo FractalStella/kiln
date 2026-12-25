@@ -5,6 +5,7 @@ fn files_pick_their_language_server() {
     assert_eq!(spec_for(Path::new("main.rs")).unwrap().key, "rust");
     assert_eq!(spec_for(Path::new("a.HPP")).unwrap().key, "cpp");
     assert_eq!(spec_for(Path::new("x.py")).unwrap().key, "python");
+    assert_eq!(spec_for(Path::new("player.ember")).unwrap().key, "ember");
     assert!(spec_for(Path::new("Player.cs")).is_none());
     assert!(spec_for(Path::new("notes.txt")).is_none());
     let cpp = spec_for(Path::new("a.c")).unwrap();

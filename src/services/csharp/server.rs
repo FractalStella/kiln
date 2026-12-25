@@ -1,5 +1,7 @@
 use super::Setup;
+use crate::ui::code::highlight::token_colour;
 use crate::ui::code::text::hash_of;
+use crate::ui::tip::{Block, BlockKind, Tip};
 use crate::util::{
     rpc,
     uri::{of_path, to_path},
@@ -14,6 +16,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// What the protocol calls a question about a text that has changed since.
+const TEXT_CHANGED: i64 = -32801;
 pub const QUIET_CODES: [&str; 2] = ["CA1050", "IDE0130"];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -23,6 +27,8 @@ pub struct Mark {
     pub end_line: u32,
     pub end: u32,
     pub severity: u8,
+    /// Code that does nothing: drawn faint instead of underlined.
+    pub faded: bool,
     pub code: String,
     pub message: String,
     pub raw: Value,
@@ -48,6 +54,8 @@ pub struct Edit {
     pub from: (u32, u32),
     pub to: (u32, u32),
     pub text: String,
+    /// The server isn't sure of it, so the user decides: whether it is ticked. None for a sure one.
+    pub ticked: Option<bool>,
 }
 pub type FileEdits = Vec<(PathBuf, Vec<Edit>)>;
 
@@ -68,7 +76,7 @@ pub enum Reply {
     Hover {
         file: PathBuf,
         key: (u64, usize),
-        text: Option<String>,
+        tip: Option<Tip>,
     },
     Signature {
         file: PathBuf,
@@ -77,6 +85,13 @@ pub enum Reply {
     Definition {
         spots: Vec<Spot>,
         tell: bool,
+    },
+    /// The definition is a page to read: `godot:Node2D.position` or `ember:tween`.
+    Page(String),
+    /// The server has something to tell the user.
+    Told {
+        warning: bool,
+        message: String,
     },
     References {
         word: String,
@@ -268,7 +283,7 @@ fn position(v: &Value) -> (u32, u32) {
 }
 fn edit_of(v: &Value) -> Option<Edit> {
     let range = v.get("range").or_else(|| v.get("replace"))?;
-    Some(Edit { from: position(&range["start"]), to: position(&range["end"]), text: v["newText"].as_str()?.to_string() })
+    Some(Edit { from: position(&range["start"]), to: position(&range["end"]), text: v["newText"].as_str()?.to_string(), ticked: None })
 }
 fn edits_of(v: &Value) -> Vec<Edit> {
     v.as_array().map(|a| a.iter().filter_map(edit_of).collect()).unwrap_or_default()
@@ -279,7 +294,10 @@ pub fn workspace_edits(v: &Value) -> FileEdits {
     if let Some(list) = v["documentChanges"].as_array() {
         for change in list {
             if let Some(p) = change["textDocument"]["uri"].as_str().and_then(to_path) {
-                out.push((p, edits_of(&change["edits"])));
+                let unsure = |a: &Value| v["changeAnnotations"][a["annotationId"].as_str()?]["needsConfirmation"].as_bool();
+                let edits = change["edits"].as_array().into_iter().flatten();
+                let edits = edits.filter_map(|e| Some(Edit { ticked: unsure(e).filter(|u| *u).map(|_| false), ..edit_of(e)? }));
+                out.push((p, edits.collect()));
             }
         }
     } else if let Some(map) = v["changes"].as_object() {
@@ -412,14 +430,38 @@ pub fn symbols_of(v: &Value) -> Vec<(String, String, Spot)> {
 /// Errors that only mean "not loaded yet" while the packages or the project are still loading.
 const UNRESOLVED_WHILE_LOADING: [&str; 6] = ["CS0103", "CS0246", "CS0234", "CS0012", "CS1061", "CS0518"];
 
-fn marks_of(items: &Value, text: &str) -> Vec<Mark> {
+/// A place that is a page instead of a file.
+fn page_of(v: &Value) -> Option<String> {
+    let first = v.as_array().map_or(v, |list| list.first().unwrap_or(&Value::Null));
+    first["uri"].as_str().filter(|uri| ["godot:", "ember:"].iter().any(|kind| uri.starts_with(kind))).map(String::from)
+}
+
+/// What Ember shows for the word under the pointer, in the colours of the code.
+fn blocks_of(v: &Value) -> Option<Tip> {
+    let block = |b: &Value| {
+        let kind = match b["kind"].as_str()? {
+            "code" => BlockKind::Code,
+            "error" => BlockKind::Error,
+            "warning" => BlockKind::Warning,
+            "hint" => BlockKind::Hint,
+            _ => BlockKind::Text,
+        };
+        let part = |p: &Value| Some((p["text"].as_str()?.to_string(), p["colour"].as_str().and_then(token_colour)));
+        Some(Block { kind, parts: b["parts"].as_array()?.iter().filter_map(part).collect() })
+    };
+    let blocks: Vec<Block> = v["blocks"].as_array()?.iter().filter_map(block).collect();
+    (!blocks.is_empty()).then_some(Tip::Blocks(blocks))
+}
+
+/// Hints (severity 4) are never drawn, but a quick fix of a server for the whole project can be about one.
+fn marks_of(items: &Value, text: &str, whole_project: bool) -> Vec<Mark> {
     let mut marks: Vec<Mark> = items
         .as_array()
         .map(|a| {
             a.iter()
                 .filter_map(|d| {
                     let severity = d["severity"].as_u64().unwrap_or(1) as u8;
-                    if severity > 3 || QUIET_CODES.iter().any(|q| d["code"].as_str() == Some(q)) {
+                    if severity > if whole_project { 4 } else { 3 } || QUIET_CODES.iter().any(|q| d["code"].as_str() == Some(q)) {
                         return None;
                     }
                     let (line, a) = position(&d["range"]["start"]);
@@ -434,6 +476,7 @@ fn marks_of(items: &Value, text: &str) -> Vec<Mark> {
                         end_line,
                         end: from_utf16(&text, end_line, b),
                         severity,
+                        faded: whole_project && d["tags"].as_array().is_some_and(|tags| tags.iter().any(|t| t == 1)),
                         code,
                         message: d["message"].as_str().unwrap_or_default().to_string(),
                         raw: d.clone(),
@@ -466,10 +509,10 @@ pub fn decode_tokens(data: &[u32], legend: &[String], text: &str) -> Vec<(u32, u
 }
 
 fn capabilities() -> Value {
-    json!({"workspace": {"configuration": true, "workspaceFolders": true, "diagnostics": {"refreshSupport": true}, "workspaceEdit": {"documentChanges": true}},
+    json!({"workspace": {"configuration": true, "workspaceFolders": true, "diagnostics": {"refreshSupport": true}, "workspaceEdit": {"documentChanges": true, "changeAnnotationSupport": {"groupsOnLabel": false}}},
         "textDocument": {"diagnostic": {"dynamicRegistration": true}, "synchronization": {"didSave": true},
             "completion": {"completionItem": {"snippetSupport": false, "labelDetailsSupport": true, "resolveSupport": {"properties": ["additionalTextEdits", "documentation", "detail"]}}, "completionList": {"itemDefaults": ["data", "editRange"]}},
-            "hover": {"contentFormat": ["plaintext"]}, "semanticTokens": {"requests": {"full": true}, "tokenTypes": ["namespace", "type", "class", "enum", "interface", "struct", "typeParameter", "parameter", "variable", "property", "enumMember", "event", "function", "method", "macro", "keyword", "comment", "string", "number", "operator", "decorator"], "tokenModifiers": [], "formats": ["relative"]}, "signatureHelp": {"signatureInformation": {"parameterInformation": {"labelOffsetSupport": false}}},
+            "hover": {"contentFormat": ["plaintext"]}, "semanticTokens": {"requests": {"full": true}, "tokenTypes": ["namespace", "type", "class", "enum", "interface", "struct", "typeParameter", "parameter", "variable", "property", "enumMember", "event", "function", "method", "macro", "keyword", "comment", "string", "number", "operator", "decorator", "gameWord", "unit", "nodePath", "staticField", "constant", "state", "tag"], "tokenModifiers": [], "formats": ["relative"]}, "signatureHelp": {"signatureInformation": {"parameterInformation": {"labelOffsetSupport": false}}},
             "codeAction": {"codeActionLiteralSupport": {"codeActionKind": {"valueSet": ["quickfix", "refactor", "source"]}}, "resolveSupport": {"properties": ["edit"]}, "dataSupport": true}}})
 }
 
@@ -513,6 +556,8 @@ pub struct Server {
     next: i64,
     wanted: HashMap<i64, Want>,
     docs: HashMap<PathBuf, Doc>,
+    /// The marks of files that are not open.
+    elsewhere: HashMap<PathBuf, Vec<Mark>>,
     queued: Vec<Value>,
     replies: Vec<Reply>,
     project: PathBuf,
@@ -520,7 +565,11 @@ pub struct Server {
     pub language: String,
     pub name: String,
     roslyn: bool,
+    /// As `Spec::whole_project`.
+    pub whole_project: bool,
     legend: Vec<String>,
+    /// The letters that this server has suggestions after.
+    triggers: Vec<char>,
 }
 
 impl Drop for Server {
@@ -618,6 +667,7 @@ impl Server {
             next: 0,
             wanted: HashMap::new(),
             docs: HashMap::new(),
+            elsewhere: HashMap::new(),
             queued: vec![],
             replies: vec![],
             project,
@@ -625,7 +675,9 @@ impl Server {
             language: "csharp".into(),
             name: "C#".into(),
             roslyn: true,
+            whole_project: false,
             legend: vec![],
+            triggers: vec![],
         }
     }
 
@@ -675,6 +727,7 @@ impl Server {
             next: 0,
             wanted: HashMap::new(),
             docs: HashMap::new(),
+            elsewhere: HashMap::new(),
             queued: vec![],
             replies: vec![],
             project: root,
@@ -682,7 +735,9 @@ impl Server {
             language: language.to_string(),
             name: name.to_string(),
             roslyn: false,
+            whole_project: false,
             legend: vec![],
+            triggers: vec![],
         }
     }
 
@@ -731,7 +786,15 @@ impl Server {
         let target = of_path(file);
         match self.docs.get_mut(file) {
             None => {
-                self.docs.insert(file.to_path_buf(), Doc { version: 1, text: text.to_string(), marks: vec![], due: Some(Instant::now()) });
+                self.docs.insert(
+                    file.to_path_buf(),
+                    Doc {
+                        version: 1,
+                        text: text.to_string(),
+                        marks: self.elsewhere.remove(file).unwrap_or_default(),
+                        due: Some(Instant::now()),
+                    },
+                );
                 self.notify(
                     "textDocument/didOpen",
                     json!({"textDocument": {"uri": target, "languageId": self.language.clone(), "version": 1, "text": text}}),
@@ -756,7 +819,11 @@ impl Server {
         }
     }
     pub fn close(&mut self, file: &Path) {
-        if self.docs.remove(file).is_some() {
+        if let Some(doc) = self.docs.remove(file) {
+            // Such a server speaks up again only when they change.
+            if self.whole_project && !doc.marks.is_empty() {
+                self.elsewhere.insert(file.to_path_buf(), doc.marks);
+            }
             self.notify("textDocument/didClose", json!({"textDocument": {"uri": of_path(file)}}));
         }
     }
@@ -776,6 +843,13 @@ impl Server {
         for d in self.docs.values_mut() {
             d.due = Some(Instant::now());
         }
+    }
+    /// The marks of the files that are not open here, from a server that looks at the whole project.
+    pub fn marks_elsewhere(&self) -> impl Iterator<Item = (&PathBuf, &Vec<Mark>)> {
+        self.elsewhere.iter()
+    }
+    pub fn suggests_after(&self, letter: char) -> bool {
+        self.triggers.contains(&letter)
     }
     pub fn marks(&self, file: &Path) -> &[Mark] {
         self.docs.get(file).map_or(&[], |d| d.marks.as_slice())
@@ -807,7 +881,8 @@ impl Server {
     pub fn hover(&mut self, file: &Path, line: usize, col: usize, key: (u64, usize)) {
         if self.ready() {
             let p = self.at(file, line, col);
-            self.ask("textDocument/hover", p, Want::Hover(file.to_path_buf(), key));
+            let method = if self.language == crate::lang::dot_ember::EXT { "ember/hover" } else { "textDocument/hover" };
+            self.ask(method, p, Want::Hover(file.to_path_buf(), key));
         }
     }
     pub fn signature(&mut self, file: &Path, line: usize, col: usize) {
@@ -987,12 +1062,27 @@ impl Server {
                 let Some(file) = m["params"]["uri"].as_str().and_then(to_path) else { return };
                 if let Some(doc) = self.docs.get_mut(&file) {
                     let text = doc.text.clone();
-                    doc.marks = marks_of(&m["params"]["diagnostics"], &text);
+                    doc.marks = marks_of(&m["params"]["diagnostics"], &text, self.whole_project);
                     if self.state != State::Ready {
                         // Packages are still being fetched or the project is still loading: "name does not exist" would be a false alarm.
                         doc.marks.retain(|mark| !UNRESOLVED_WHILE_LOADING.contains(&mark.code.as_str()));
                     }
                     self.fresh_marks.push(file);
+                } else if self.whole_project {
+                    let text = std::fs::read_to_string(&file).unwrap_or_default();
+                    let marks = marks_of(&m["params"]["diagnostics"], &text, true);
+                    if marks.is_empty() {
+                        self.elsewhere.remove(&file);
+                    } else {
+                        self.elsewhere.insert(file.clone(), marks);
+                    }
+                    self.fresh_marks.push(file);
+                }
+            } else if method == "window/showMessage" {
+                let message = m["params"]["message"].as_str().unwrap_or_default().to_string();
+                // 1 is an error, 2 a warning, the others are news.
+                if let Some(kind @ 1..=2) = m["params"]["type"].as_u64() {
+                    self.replies.push(Reply::Told { warning: kind == 2, message });
                 }
             } else if method == "workspace/projectInitializationComplete" {
                 self.state = State::Ready;
@@ -1012,13 +1102,19 @@ impl Server {
                 Want::Symbols(_) => "search symbols",
                 _ => return,
             };
-            self.replies.push(Reply::Failed { what, message: error["message"].as_str().unwrap_or("unknown error").to_string() });
+            let message = match error["message"].as_str() {
+                _ if error["code"] == TEXT_CHANGED => "the text changed meanwhile. Try again",
+                said => said.unwrap_or("unknown error"),
+            };
+            self.replies.push(Reply::Failed { what, message: message.to_string() });
             return;
         }
         let r = &m["result"];
         match want {
             Want::Initialize => {
                 self.legend = crate::util::json::strings(&r["capabilities"]["semanticTokensProvider"]["legend"]["tokenTypes"]);
+                let after = crate::util::json::strings(&r["capabilities"]["completionProvider"]["triggerCharacters"]);
+                self.triggers = after.iter().filter_map(|t| t.chars().next()).collect();
                 self.send(json!({"method": "initialized", "params": {}}));
                 if self.roslyn {
                     let sln = self.project.extension().is_some_and(|e| e == "sln" || e == "slnx");
@@ -1041,7 +1137,7 @@ impl Server {
                     return;
                 }
                 let text = doc.text.clone();
-                doc.marks = marks_of(&r["items"], &text);
+                doc.marks = marks_of(&r["items"], &text, self.whole_project);
                 doc.marks.sort_by_key(|m| (m.severity, m.line, m.col));
                 self.fresh_marks.push(file);
             }
@@ -1062,7 +1158,8 @@ impl Server {
                     .or_else(|| r["contents"].as_str())
                     .map(|s| s.trim().to_string())
                     .filter(|s| !s.is_empty());
-                self.replies.push(Reply::Hover { file, key, text });
+                let tip = blocks_of(r).or(text.map(Tip::Plain));
+                self.replies.push(Reply::Hover { file, key, tip });
             }
             Want::Signature(file) => {
                 let active = r["activeSignature"].as_u64().unwrap_or(0) as usize;
@@ -1081,6 +1178,7 @@ impl Server {
                 });
                 self.replies.push(Reply::Signature { file, text });
             }
+            Want::Definition(_) if page_of(r).is_some() => self.replies.extend(page_of(r).map(Reply::Page)),
             Want::Definition(tell) => self.replies.push(Reply::Definition { spots: spots_of(r), tell }),
             Want::References(word) => self.replies.push(Reply::References { word, spots: spots_of(r) }),
             Want::Rename(asked) => self.replies.push(Reply::Renamed { edits: workspace_edits(r), asked }),

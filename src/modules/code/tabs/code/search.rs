@@ -1,4 +1,5 @@
 use super::{Code, Row, docks, panels, tree};
+use crate::lang::dot_ember;
 use crate::ui::code::text::hash_of;
 use crate::ui::dialog::{self, Answer, Dialog};
 use crate::ui::theme;
@@ -122,6 +123,7 @@ pub fn template_for(root: &Path, file: &Path) -> String {
             format!("namespace {};\n\npublic {kind} {name}\n{{\n}}\n", ns.join("."))
         }
         "gd" | "kn" => "extends Node\n".into(),
+        dot_ember::EXT => dot_ember::template(&stem, "Node", 0),
         _ => String::new(),
     }
 }
