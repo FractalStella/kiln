@@ -66,6 +66,8 @@ func get_state() -> Dictionary:
 func set_state(state: Dictionary) -> void:
 	done = state.get("done", {}).duplicate()
 	counts = state.get("counts", {}).duplicate()
+	# A goal added by an update may need only goals the player has earned already.
+	_grant_dependents()
 
 
 func _read_player_file() -> void:

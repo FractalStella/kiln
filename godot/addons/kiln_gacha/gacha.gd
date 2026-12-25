@@ -181,27 +181,53 @@ func banner_state(banner_id: String) -> Dictionary:
 	return _state_of(_store(), banner_id)
 
 
+# The rates and pity rules of a banner, with the ones it leaves out filled in (as in KilnGachaBanner).
+const RATES := {"5": 0.006, "4": 0.051, "3": 0.943}
+const PITY := {"hard": 90, "soft_start": 74, "soft_step": 0.06, "guarantee_mid_in": 10}
+
+
+func _rates(b: Dictionary) -> Dictionary:
+	return b.get("rates", RATES)
+
+
+func _pity_rules(b: Dictionary) -> Dictionary:
+	return (b.get("pity", {}) as Dictionary).merged(PITY)
+
+
+## The chance (0.0 to 1.0) that the next pull is of the top rarity: the base rate and what pity adds. `st` is the
+## banner's pity state. The pulls and the odds shown to the player both come from here.
+func top_chance(b: Dictionary, st: Dictionary) -> float:
+	var rules := _pity_rules(b)
+	var n := int(st["since_top"]) + 1
+	var hard := int(rules["hard"])
+	if hard > 0 and n >= hard:
+		return 1.0
+	var rate := float(_rates(b).get(str(b.get("top", "5")), 0.0))
+	var soft := int(rules["soft_start"])
+	if soft > 0 and n >= soft:
+		rate += float(n - soft + 1) * float(rules["soft_step"])
+	return clampf(rate, 0.0, 1.0)
+
+
+## The rarities a pull can give although the banner has no item of them.
+func empty_rarities(b: Dictionary) -> Array:
+	var rates := _rates(b)
+	return rates.keys().filter(func(rarity: Variant) -> bool:
+		return float(rates[rarity]) > 0.0 and b.get("pool", {}).get(rarity, []).is_empty() and (str(rarity) != str(b.get("top", "5")) or b.get("featured", {}).get(rarity, []).is_empty()))
+
+
 ## One pull. `st` is the banner's pity state and is updated. Returns {item, rarity, featured}.
 func roll(b: Dictionary, st: Dictionary, r: RandomNumberGenerator) -> Dictionary:
-	var rates: Dictionary = b.get("rates", {"5": 0.006, "4": 0.051, "3": 0.943})
-	var pity: Dictionary = b.get("pity", {})
+	var rates := _rates(b)
 	var top := str(b.get("top", "5"))
 	var mid := str(b.get("mid", "4"))
-	var hard := int(pity.get("hard", 90))
-	var soft := int(pity.get("soft_start", 74))
-	var step := float(pity.get("soft_step", 0.06))
 	var n := int(st["since_top"]) + 1
-	var rate_top := float(rates.get(top, 0.006))
-	if soft > 0 and n >= soft:
-		rate_top += float(n - soft + 1) * step
-	if hard > 0 and n >= hard:
-		rate_top = 1.0
 	var rarity := ""
 	var x := r.randf()
-	if x < rate_top:
+	if x < top_chance(b, st):
 		rarity = top
 	else:
-		var g := int(pity.get("guarantee_mid_in", 10))
+		var g := int(_pity_rules(b)["guarantee_mid_in"])
 		if g > 0 and int(st["since_mid"]) + 1 >= g:
 			rarity = mid
 		else:
@@ -251,7 +277,7 @@ func pull_cost(banner_id: String) -> Dictionary:
 	return {"currency": str(cost.get("currency", "gems")), "amount": int(cost.get("amount", 0))}
 
 
-## Spends the cost and pulls `count` times. Returns the results (empty when the player cannot pay).
+## Spends the cost and pulls `count` times. Returns the results, or none when it cannot be done: `last_error` says why.
 func pull(banner_id: String, count: int = 1) -> Array:
 	var b := banner(banner_id)
 	last_error = ""
@@ -260,6 +286,12 @@ func pull(banner_id: String, count: int = 1) -> Array:
 		return []
 	if window_state(b) != "open":
 		last_error = window_state(b)
+		return []
+	var missing := empty_rarities(b)
+	if not missing.is_empty():
+		# Not paid: the pull could come out empty.
+		push_warning("KilnGacha: banner '%s' has no items of rarity %s" % [banner_id, ", ".join(missing)])
+		last_error = "empty"
 		return []
 	var cost := pull_cost(banner_id)
 	var total := int(cost["amount"]) * count
@@ -317,16 +349,7 @@ func claim_spark(banner_id: String, item_id: String) -> bool:
 func odds_table(banner_id: String) -> Dictionary:
 	var b := banner(banner_id)
 	var st := pity_state(banner_id)
-	var pity: Dictionary = b.get("pity", {})
-	var top := str(b.get("top", "5"))
-	var n := int(st["since_top"]) + 1
-	var rate := float(b.get("rates", {}).get(top, 0.0))
-	var soft := int(pity.get("soft_start", 0))
-	if soft > 0 and n >= soft:
-		rate += float(n - soft + 1) * float(pity.get("soft_step", 0.0))
-	if int(pity.get("hard", 0)) > 0 and n >= int(pity["hard"]):
-		rate = 1.0
-	return {"rates": b.get("rates", {}), "pity": pity, "featured_rate": b.get("featured_rate", 0.5), "next_top_chance": minf(rate, 1.0), "pulls_since_top": st["since_top"]}
+	return {"rates": _rates(b), "pity": _pity_rules(b), "featured_rate": b.get("featured_rate", 0.5), "next_top_chance": top_chance(b, st), "pulls_since_top": st["since_top"]}
 
 
 ## Runs `n` pulls from a fresh state with a fixed seed. Used by Kiln to show you what players will really see.
@@ -409,7 +432,11 @@ func spend_stamina(amount: int, now_override: float = -1.0) -> bool:
 	var cur := stamina_now(now_override)
 	if cur < amount:
 		return false
-	stamina = {"base": cur - amount, "at": now_override if now_override >= 0.0 else Time.get_unix_time_from_system()}
+	var now := now_override if now_override >= 0.0 else Time.get_unix_time_from_system()
+	var regen := float(data["stamina"].get("regen_seconds", 360))
+	# What has already grown towards the next point goes on; a full bar grows nothing.
+	var started := 0.0 if cur >= int(data["stamina"].get("max", 120)) or regen <= 0.0 else fposmod(now - float(stamina.get("at", now)), regen)
+	stamina = {"base": cur - amount, "at": now - started}
 	return true
 
 
@@ -459,9 +486,9 @@ func buy_block(offer_id: String) -> String:
 	return ""
 
 
-## A sentence for a buy_block reason.
+## A sentence for a buy_block reason or a pull's last_error.
 static func block_text(reason: String) -> String:
-	return {"": "", "unknown": "Not sold here", "soon": "Not open yet", "ended": "No longer sold", "limit": "Sold out for now", "currency": "Not enough to pay"}.get(reason, reason)
+	return {"": "", "unknown": "Not sold here", "soon": "Not open yet", "ended": "No longer sold", "empty": "This banner has nothing to win yet", "limit": "Sold out for now", "currency": "Not enough to pay"}.get(reason, reason)
 
 
 ## Buys the offer: pays its price in a currency and grants what it gives. Returns {"ok", "reason"}.
@@ -494,10 +521,10 @@ static func left_text(seconds: float) -> String:
 	if seconds < 0.0:
 		return ""
 	if seconds >= 172800.0:
-		return "%d days left" % int(seconds / 86400.0)
+		return TranslationServer.translate("%d days left") % int(seconds / 86400.0)
 	if seconds >= 3600.0:
-		return "%d hours left" % int(seconds / 3600.0)
-	return "%d minutes left" % maxi(1, int(seconds / 60.0))
+		return TranslationServer.translate("%d hours left") % int(seconds / 3600.0)
+	return TranslationServer.translate("%d minutes left") % maxi(1, int(seconds / 60.0))
 
 
 ## Opens a KilnGachaStore over the game and returns when the player closes it.

@@ -13,6 +13,7 @@ var _menu_box: VBoxContainer = null
 var _log_label: Label = null
 var _choice: Variant = null
 var _can_go_back := false
+var _given_up := false
 
 
 # The KilnBattle autoload, typed so its functions' results keep their types.
@@ -43,6 +44,7 @@ func _style(border: Color) -> StyleBoxFlat:
 ## Makes the screen for the fight that is starting (KilnBattle calls it).
 func build() -> void:
 	clear()
+	_given_up = false
 	var battle := _battle()
 	var backdrop := str(battle.troops.get(battle.troop_id, {}).get("background", ""))
 	if backdrop != "" and ResourceLoader.exists(backdrop):
@@ -127,7 +129,7 @@ func _bar_row(b: Dictionary, with_mp: bool) -> HBoxContainer:
 	bar.show_percentage = false
 	row.add_child(bar)
 	var numbers := Label.new()
-	numbers.text = "HP %d/%d" % [b["hp"], b["max_hp"]] + ("   MP %d" % b["mp"] if with_mp else "")
+	numbers.text = battle.tr("HP %d/%d") % [b["hp"], b["max_hp"]] + ("   " + battle.tr("MP %d") % b["mp"] if with_mp else "")
 	row.add_child(numbers)
 	return row
 
@@ -218,6 +220,8 @@ func _menu(title: String, options: Array) -> Variant:
 	var heading := Label.new()
 	heading.text = title
 	_menu_box.add_child(heading)
+	# The first entry that can be picked has the focus, for keyboard and gamepad; Back only when there is no other.
+	var first: Button = null
 	for entry in options:
 		var button := Button.new()
 		button.name = "Pick_" + str(entry.get("key", entry["text"]))
@@ -229,12 +233,22 @@ func _menu(title: String, options: Array) -> Variant:
 			_choice = value
 			_menu_done.emit())
 		_menu_box.add_child(button)
+		if not button.disabled and (first == null or first.name == "Pick_Back"):
+			first = button
+	if first != null:
+		first.grab_focus()
 	# A menu with a Back entry also goes back on Escape.
 	_can_go_back = options.any(func(o: Dictionary) -> bool: return str(o.get("key", "")) == "Back")
 	await _menu_done
 	_can_go_back = false
 	_clear_menu()
-	return _choice
+	return null if _given_up else _choice
+
+
+## Closes the menu that waits for the player: the fight is over before its end (KilnBattle calls it when a slot is loaded).
+func give_up() -> void:
+	_given_up = true
+	_menu_done.emit()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -259,7 +273,7 @@ func _choose_target(user: Dictionary, skill: Dictionary) -> Variant:
 ## Asks the player what [param b] does; returns an action for KilnBattle.perform.
 func choose_action(b: Dictionary) -> Dictionary:
 	var battle := _battle()
-	while true:
+	while not _given_up:
 		var top: Variant = await _menu(str(b["name"]), [
 			{"text": "Attack", "key": "Attack", "value": "attack"},
 			{"text": "Skills", "key": "Skills", "value": "skills", "enabled": not b["skills"].is_empty()},
@@ -279,7 +293,7 @@ func choose_action(b: Dictionary) -> Dictionary:
 			var options: Array = [{"text": "Back", "key": "Back", "value": null}]
 			for id in b["skills"]:
 				var skill := battle.skill_info(str(id))
-				options.append({"text": "%s  (%d MP)" % [battle.tr(str(skill.get("name", id))), int(skill.get("mp", 0))], "key": "Skill_" + str(id), "value": str(id), "enabled": battle.can_use(b, str(id))})
+				options.append({"text": battle.tr("%s  (%d MP)") % [battle.tr(str(skill.get("name", id))), int(skill.get("mp", 0))], "key": "Skill_" + str(id), "value": str(id), "enabled": battle.can_use(b, str(id))})
 			var chosen: Variant = await _menu("Skills", options)
 			if chosen != null:
 				var target: Variant = await _choose_target(b, battle.skill_info(str(chosen)))

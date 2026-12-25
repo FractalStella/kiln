@@ -37,6 +37,12 @@ var _label: Label = null
 var _label_until := 0.0
 var _voice: AudioStreamPlayer = null
 var _music: AudioStreamPlayer = null
+# Sounds on other buses than Music, each with its own player so none stops another.
+var _sounds: Array[AudioStreamPlayer] = []
+var _shake: Tween = null
+var _shaken: Node = null
+# Where the shaken camera's offset was.
+var _still := Vector2.ZERO
 var _skipped := false
 var _bars: Control = null
 
@@ -48,6 +54,10 @@ func _ready() -> void:
 
 
 func _register_commands() -> void:
+	var save := get_node_or_null("/root/KilnSave")
+	if save != null:
+		if save.has_signal("loading"):
+			save.loading.connect(func(_slot: int) -> void: _end(false))
 	var events := get_node_or_null("/root/KilnEvents")
 	if events == null:
 		return
@@ -132,7 +142,7 @@ func value_at(keys: Array, at: float, like: Variant, kind: String) -> Variant:
 		return _value(keys[0]["value"], like)
 	for i in range(1, keys.size()):
 		var t1 := float(keys[i]["t"])
-		if at <= t1:
+		if at < t1:
 			var t0 := float(keys[i - 1]["t"])
 			var f := 0.0 if t1 <= t0 else (at - t0) / (t1 - t0)
 			var a: Variant = _value(keys[i - 1]["value"], like)
@@ -159,16 +169,25 @@ func apply_properties(at: float) -> void:
 
 
 # Fires the one-shot keys whose time lies in (from, to].
-## Runs the one-shot keys (lines, events, calls) between two times.
+## Runs the one-shot keys (lines, events, calls) between two times, in the order of their times.
 func fire_between(from: float, to: float) -> void:
+	for shot in _shots(func(t: float) -> bool: return t > from and t <= to or (from == 0.0 and t == 0.0 and to >= 0.0 and _first_frame)):
+		_fire(shot["type"], shot["track"], shot["key"])
+
+
+# The one-shot keys at the times [param wanted] accepts, by time; those at the same time keep the order of their tracks.
+func _shots(wanted: Callable) -> Array:
+	var out := []
 	for track in data.get("tracks", []):
 		var type := str(track.get("type", ""))
 		if type == "property" or type == "pose":
 			continue
 		for key in track.get("keys", []):
 			var t := float(key.get("t", 0.0))
-			if t > from and t <= to or (from == 0.0 and t == 0.0 and to >= 0.0 and _first_frame):
-				_fire(type, track, key)
+			if wanted.call(t):
+				out.append({"t": t, "at": out.size(), "type": type, "track": track, "key": key})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["t"] < b["t"] or (a["t"] == b["t"] and a["at"] < b["at"]))
+	return out
 
 
 var _first_frame := true
@@ -180,6 +199,9 @@ func _fire(type: String, track: Dictionary, key: Dictionary) -> void:
 			var node := _node(str(track.get("node", "")))
 			if node is AnimationPlayer and node.has_animation(str(key.get("name", ""))):
 				node.play(str(key["name"]), float(key.get("blend", -1.0)))
+				if _skipped:
+					# As far on as it would be by now.
+					node.seek(minf(time - float(key.get("t", 0.0)), node.current_animation_length), true, true)
 		"audio":
 			_play_audio(str(key.get("path", "")), str(key.get("bus", "Music")), bool(key.get("loop", false)))
 		"line":
@@ -193,7 +215,7 @@ func _fire(type: String, track: Dictionary, key: Dictionary) -> void:
 				var cam := _node(str(key["cut"]))
 				if cam is Camera2D or cam is Camera3D:
 					cam.make_current()
-			if float(key.get("shake", 0.0)) > 0.0:
+			if float(key.get("shake", 0.0)) > 0.0 and not _skipped:
 				shake(float(key["shake"]), float(key.get("time", 0.4)))
 		"call":
 			var node2 := _node(str(track.get("node", "")))
@@ -203,23 +225,36 @@ func _fire(type: String, track: Dictionary, key: Dictionary) -> void:
 
 ## Shakes the current camera by [param strength] pixels (or centimetres in 3D) for [param seconds].
 func shake(strength: float, seconds: float = 0.4) -> void:
-	var cam2 := get_viewport().get_camera_2d()
-	var cam3 := get_viewport().get_camera_3d()
-	var tween := create_tween()
+	# A shake that is still running first puts its camera back, or this one would take the shaken place for the right one.
+	if _shake != null and _shake.is_running():
+		_shake.kill()
+		_shift(Vector2.ZERO)
+	_shaken = get_viewport().get_camera_2d()
+	if _shaken == null:
+		_shaken = get_viewport().get_camera_3d()
+	if _shaken == null:
+		return
+	_still = _shaken.offset if _shaken is Camera2D else Vector2(_shaken.h_offset, _shaken.v_offset)
+	_shake = create_tween()
 	var steps := maxi(int(seconds / 0.04), 1)
+	var last := Vector2.ZERO
 	for i in steps:
 		var fade := 1.0 - float(i) / float(steps)
-		var off := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * strength * fade
-		if cam2 != null:
-			tween.tween_property(cam2, "offset", off, 0.04)
-		elif cam3 != null:
-			tween.tween_property(cam3, "h_offset", off.x * 0.01, 0.04)
-			tween.parallel().tween_property(cam3, "v_offset", off.y * 0.01, 0.04)
-	if cam2 != null:
-		tween.tween_property(cam2, "offset", Vector2.ZERO, 0.04)
-	elif cam3 != null:
-		tween.tween_property(cam3, "h_offset", 0.0, 0.04)
-		tween.parallel().tween_property(cam3, "v_offset", 0.0, 0.04)
+		var next := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * strength * fade
+		_shake.tween_method(_shift, last, next, 0.04)
+		last = next
+	_shake.tween_method(_shift, last, Vector2.ZERO, 0.04)
+
+
+# Moves the shaken camera by [param off] pixels from where it was.
+func _shift(off: Vector2) -> void:
+	if not is_instance_valid(_shaken):
+		return
+	if _shaken is Camera2D:
+		_shaken.offset = _still + off
+	else:
+		_shaken.h_offset = _still.x + off.x * 0.01
+		_shaken.v_offset = _still.y + off.y * 0.01
 
 
 static func _bone_quat(degrees: Variant) -> Quaternion:
@@ -241,7 +276,7 @@ func pose_at(track: Dictionary, at: float) -> Dictionary:
 		b = keys[-1]
 	else:
 		for i in range(1, keys.size()):
-			if at <= float(keys[i]["t"]):
+			if at < float(keys[i]["t"]):
 				a = keys[i - 1]
 				b = keys[i]
 				var t0 := float(a["t"])
@@ -332,15 +367,20 @@ func _play_voice(path: String) -> void:
 func _play_audio(path: String, bus: String, loop: bool) -> void:
 	if test_mode or not ResourceLoader.exists(path):
 		return
-	if _music == null:
-		_music = AudioStreamPlayer.new()
-		add_child(_music)
-	_music.bus = bus if AudioServer.get_bus_index(bus) >= 0 else "Master"
+	var out: AudioStreamPlayer = _music if bus == "Music" else null
+	if out == null:
+		out = AudioStreamPlayer.new()
+		add_child(out)
+		if bus == "Music":
+			_music = out
+		else:
+			_sounds.append(out)
+	out.bus = bus if AudioServer.get_bus_index(bus) >= 0 else "Master"
 	var stream: AudioStream = load(path)
-	if loop and stream is AudioStreamOggVorbis:
+	if loop and "loop" in stream:
 		stream.loop = true
-	_music.stream = stream
-	_music.play()
+	out.stream = stream
+	out.play()
 
 
 # Jumps to `at` seconds as if the cutscene had run up to there (one-shot keys before it do not fire again).
@@ -378,7 +418,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		skip()
 
 
-## Jumps to the end state; events, calls and animations that had not run still run.
+## Jumps to the end state; events, calls, animations and camera cuts that had not run still run, in their order.
 func skip() -> void:
 	if not playing:
 		return
@@ -386,12 +426,9 @@ func skip() -> void:
 	var before := _last_time
 	time = length()
 	apply_properties(time)
-	for track in data.get("tracks", []):
-		var type := str(track.get("type", ""))
-		if type == "event" or type == "call" or type == "animation":
-			for key in track.get("keys", []):
-				if float(key.get("t", 0.0)) > before:
-					_fire(type, track, key)
+	for shot in _shots(func(t: float) -> bool: return t > before):
+		if shot["type"] in ["event", "call", "animation", "camera"]:
+			_fire(shot["type"], shot["track"], shot["key"])
 	_end(true)
 
 
@@ -405,6 +442,9 @@ func _end(skipped: bool) -> void:
 		_voice.stop()
 	if _music != null:
 		_music.stop()
+	for sound in _sounds:
+		sound.queue_free()
+	_sounds.clear()
 	finished.emit(current_id, skipped)
 
 

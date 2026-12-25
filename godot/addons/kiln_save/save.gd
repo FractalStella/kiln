@@ -4,6 +4,8 @@ extends Node
 
 ## Emitted after a slot was written. [param slot] is the slot number.
 signal saved(slot: int)
+## Emitted when a slot is about to replace the game state: what still runs (an event, a line, a cutscene) belongs to the old game and stops.
+signal loading(slot: int)
 ## Emitted after a slot was loaded into the game state.
 signal loaded(slot: int)
 ## Emitted when a setting changes. [param key] is the setting's name.
@@ -46,6 +48,8 @@ var _parts := {}
 var _collectors: Array[Callable] = []
 var _restorers: Array[Callable] = []
 var _migrations := {}
+# Godot's own choice of language, kept while the player's is in force.
+var _own_locale := ""
 
 
 func _init() -> void:
@@ -330,11 +334,12 @@ func read_slot(slot: int) -> Dictionary:
 	return payload
 
 
-## Loads slot [param slot] into the game state and emits [signal loaded]. Returns false if it is missing or damaged.
+## Loads slot [param slot] into the game state: emits [signal loading] first and [signal loaded] when it is done. Returns false if it is missing or damaged.
 func load_game(slot: int) -> bool:
 	var payload := read_slot(slot)
 	if payload.is_empty():
 		return false
+	loading.emit(slot)
 	data = payload["data"]
 	for k in ["switches", "vars", "unlocked", "flags"]:
 		if not data.has(k):
@@ -412,13 +417,22 @@ func save_settings() -> void:
 
 ## Applies volume, fullscreen, language and other settings to the running game.
 func apply_settings() -> void:
-	# The player's language goes to Godot's translations; "" keeps Godot's own choice (the system language).
+	# The player's language goes to Godot's translations; "" is Godot's own choice (the system language).
 	var lang := str(settings.get("language", ""))
-	if lang != "" and TranslationServer.get_locale() != lang:
-		TranslationServer.set_locale(lang)
+	if lang != "":
+		if _own_locale == "":
+			_own_locale = TranslationServer.get_locale()
+		if TranslationServer.get_locale() != lang:
+			TranslationServer.set_locale(lang)
+	elif _own_locale != "":
+		TranslationServer.set_locale(_own_locale)
+		_own_locale = ""
 	for pair in [["Master", "master"], ["Music", "music"], ["SFX", "sfx"], ["Voice", "voice"]]:
 		var idx := AudioServer.get_bus_index(pair[0])
 		if idx >= 0:
 			AudioServer.set_bus_volume_db(idx, linear_to_db(maxf(0.0001, float(settings.get(pair[1], 1.0)))))
 	if DisplayServer.get_name() != "headless" and DisplayServer.get_name() != "kiln":
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if settings.get("fullscreen", false) else DisplayServer.WINDOW_MODE_WINDOWED)
+		# Only when it changes: setting the mode again would make a maximised window small.
+		var full := bool(settings.get("fullscreen", false))
+		if full != (DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]):
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if full else DisplayServer.WINDOW_MODE_WINDOWED)

@@ -46,6 +46,8 @@ var _functions: Dictionary = {}
 var _var_types: Dictionary = {}
 var _tex_cache: Dictionary = {}
 var _wait_token: int = 0
+# From dialogue_started to dialogue_finished, also while no line or choice is on screen yet.
+var _open: bool = false
 
 
 func _ready() -> void:
@@ -136,6 +138,7 @@ func start(graph_name: String, node_id: String = "") -> void:
 		return
 	_graph = g
 	_node_id = node_id if node_id != "" else str(g.get("start", ""))
+	_open = true
 	dialogue_started.emit(str(g.get("name", "")))
 	_run()
 
@@ -169,18 +172,21 @@ func stop() -> void:
 
 
 func save_state() -> Dictionary:
-	return {"variables": variables.duplicate(true), "graph": str(_graph.get("id", "")), "node": _node_id, "state": int(state)}
+	return {"variables": variables.duplicate(true), "taken": _taken.duplicate(), "graph": str(_graph.get("id", "")), "node": _node_id, "state": int(state)}
 
 
 func load_state(saved: Dictionary) -> void:
 	variables = (saved.get("variables", {}) as Dictionary).duplicate(true)
+	_taken = (saved.get("taken", {}) as Dictionary).duplicate()
 	var g := _find_graph(str(saved.get("graph", "")))
-	if g.is_empty():
+	if g.is_empty() or int(saved.get("state", 0)) == int(State.IDLE):
+		_finish()
 		return
+	_wait_token += 1
+	_open = true
 	_graph = g
 	_node_id = str(saved.get("node", ""))
-	if int(saved.get("state", 0)) != int(State.IDLE):
-		_run()
+	_run()
 
 
 ## Evaluate a KILN expression (e.g. "gold >= 5 and not has_pass") against the current variables.
@@ -223,22 +229,23 @@ func _coerce(variable_name: String, value: Variant) -> Variant:
 		"float":
 			return float(value) if value != null else 0.0
 		"bool":
-			return value != null and bool(value)
+			return _truthy(value)
 		"string":
 			return str(value) if value != null else ""
 	return value
 
 
+# Not bool(value), which only takes numbers: a text or a list counts as true when there is something in it.
 func _truthy(value: Variant) -> bool:
-	return value != null and bool(value)
+	return true if value else false
 
 
 func _finish() -> void:
-	var was_running := state != State.IDLE
 	state = State.IDLE
 	_wait_token += 1
 	_node_id = ""
-	if was_running:
+	if _open:
+		_open = false
 		dialogue_finished.emit()
 
 

@@ -22,7 +22,9 @@ Cast = characters (cast.tres) · Moments = content pieces (moments.json) · Flow
 Host Play adds the scene to the root window and captures the root viewport, so change_scene, get_tree().current_scene, autoload state (reloaded each Play) behave like a real run.
 
 ## R7 add-ons
-- VN (`KilnVN`): sprites/backgrounds/voice commands run from events, rollback, read marks, skip-read.
+- VN (`KilnVN`): sprites/backgrounds/voice commands run from events, rollback, read marks, skip-read. The stage is saved with every slot.
+- Loading a slot (`KilnSave.loading`): events, the line or choice on screen, conversations, cutscenes and battles stop, so nothing of the old game touches the loaded one. `KilnEvents.run` returns false when that happened.
+- Checks: `tests/kit_fixture/tests/runner.gd`, and `faults.gd` with one check for each fault the audit of 25 December 2026 found (`tools/kit_test.sh`).
 - Hub tabs Gacha/Text live in src/modules/engine/core/studio.rs; Fire ships via `ship()` in hub.rs (zip, patch_from, steam_app, itch, notes → CHANGELOG.txt, per_language, kiln/builds.json).
 - Tests: tools/kit_test.sh runs the kit fixture (all 362 checks of runner.gd).
 - **KilnInventory** (inventory.gd, kit `inventory`; shops and crafting are the `shops` and `crafting` kits): item list in kiln/items.json, money, buy/sell with price and stack rules, equipment with stats, usable items, shop and bag windows, `shop` and `inventory` event commands. Tested in tests/kit_fixture (24 checks).
