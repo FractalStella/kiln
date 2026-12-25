@@ -293,8 +293,12 @@ impl<'a> Slider<'a> {
     }
 
     /// The arrow keys step the bar that has the keys, or the one under the pointer while nothing else has them (Shift:
-    /// ten steps). The keys are taken, so a tool or canvas shortcut does not also act.
+    /// ten steps). The keys are taken, so a tool or canvas shortcut does not also act. A greyed bar takes none: the
+    /// pointer still counts as over it, so it has to be asked.
     fn keys(&mut self, ui: &Ui, resp: &egui::Response, id: egui::Id) {
+        if !ui.is_enabled() {
+            return;
+        }
         let focused = resp.has_focus();
         let mut steps = 0.0;
         if focused {

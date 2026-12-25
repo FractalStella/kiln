@@ -56,6 +56,18 @@ fn the_target_ruler_layer_gives_the_symmetry() {
 }
 
 #[test]
+fn rulers_are_held_only_from_their_own_layer() {
+    let (mut s, mut b) = stack();
+    s.edit_rulers(&b, |r| r.sym.x = true);
+    assert_eq!(s.held_rulers(), None, "from a paint layer the line mirrors but cannot be moved");
+    let top = s.list.len() - 1;
+    s.switch(&mut b, top);
+    assert_eq!(s.held_rulers(), Some(top));
+    s.list[top].shown = false;
+    assert_eq!(s.held_rulers(), None);
+}
+
+#[test]
 fn a_ruler_layer_takes_no_paint_and_no_merge() {
     let (mut s, mut b) = stack();
     let k = s.add_ruler_layer(&b, RulerLayer::default());

@@ -133,6 +133,7 @@ impl Paint {
                 sym_arm: false,
                 sym: Default::default(),
                 sym_was: None,
+                sym_held: false,
                 bar_rulers: false,
                 bar_add_ruler: false,
             },
