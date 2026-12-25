@@ -236,7 +236,7 @@ fn set_merge(b: &[String], l: &[String], i: &[String]) -> Vec<String> {
 }
 
 #[derive(Debug)]
-pub(crate) struct Merged {
+pub struct Merged {
     pub text: String,
     pub notes: Vec<String>,
     pub added: usize,
@@ -256,7 +256,7 @@ fn find_markers<'a>(text: &'a str, open: &str) -> Vec<&'a str> {
     out
 }
 
-pub(crate) fn merge_scene(base: &str, local: &str, incoming: &str) -> anyhow::Result<Merged> {
+pub fn merge_scene(base: &str, local: &str, incoming: &str) -> anyhow::Result<Merged> {
     let (b, l, i) = (canonical(&parse_tscn(base)), canonical(&parse_tscn(local)), canonical(&parse_tscn(incoming)));
     if l.nodes.is_empty() && i.nodes.is_empty() {
         return Err(anyhow::anyhow!("not a scene"));

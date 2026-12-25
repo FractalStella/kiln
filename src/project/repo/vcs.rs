@@ -795,7 +795,6 @@ pub struct Merge {
 }
 
 pub fn merge_one(file: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8]) -> Result<Merge> {
-    #[cfg(feature = "m-engine")]
     if [".tscn", ".tres", ".escn"].iter().any(|x| file.ends_with(x))
         && let (Ok(b), Ok(m), Ok(t)) = (std::str::from_utf8(base.unwrap_or(b"")), std::str::from_utf8(mine), std::str::from_utf8(theirs))
         && let Ok(merged) = crate::project::scene_merge::merge_scene(b, m, t)
