@@ -92,7 +92,9 @@ pub fn tip_stamp(b: &Brush, side: usize) -> Mask {
     let c = side as f32 / 2.0;
     let at = Pt { x: c, y: c, p: 1.0, ..Pt::default() };
     let mut dabs = vec![];
-    Planner::new(&one, 1.0, 0, None, 1).walk(&one, &look, at, at, &|_, _| [0.0; 4], &mut dabs);
+    let mut planner = Planner::new(&one, 1.0, 0, None, 1);
+    planner.walk(&one, &look, at, at, &|_, _| [0.0; 4], &mut dabs);
+    planner.tap(&one, &look, &|_, _| [0.0; 4], &mut dabs);
     let mut buf = Buf::new(side, side);
     engine::paint(&one, &Pics::of(&one), &mut buf, &dabs);
     // Stretched to full strength, so a faint brush's tip can still be seen.

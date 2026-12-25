@@ -2,6 +2,7 @@
 
 One line per bug: what happens, where, how to see it. Delete the line when fixed; the commit message says how.
 
+- Mirrored strokes of a brush with Bleed: the copies finish one by one and the first to finish bleeds them all, so the last piece (or the tap) of the later copies never bleeds (`live::Stroke::finish_on`, found reading PR 374).
 - Paint window tests fail on release too (found 2026-12-21 while checking PR 240): `brush_and_layers_work_through_the_real_tab` finds 3 layers after a reload where it expects 2 (tests.rs:47), and `canvas_changes_keep_every_layer_and_one_undo_step` gets 32x64 after undoing a 90° rotate where it expects 64x32 (tests.rs:415). Run with `cargo test --profile quick --lib -- --ignored <name>`.
 - Forge's scene tree: nodes missing from `KINDS` (GPUParticles3D, RayCast3D, joints, NavigationRegion3D...) have a grey icon, while their gizmos take the colour of their kind. `kinds::thing_of` should ask the class's ancestors (found 2026-12-23, UI plan 4.10).
 - Paint with a canvas open: some theme bar or rail re-measures on every frame, so every frame runs two passes (found with a debug beta for card 254; harmless for input since PR 224, but it doubles idle CPU). Which `discard_pass` caller fires is not known yet.

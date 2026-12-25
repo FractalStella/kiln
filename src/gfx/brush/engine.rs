@@ -317,6 +317,7 @@ pub fn plan_strokes(b: &Brush, w: f32, h: f32, scale: f32, look: &Look, strokes:
             for p in pts.windows(2) {
                 planner.walk(b, look, p[0], p[1], &under, &mut out);
             }
+            planner.tap(b, look, &under, &mut out);
             for d in &mut out {
                 d.stroke = (number % 2) as u8;
             }
@@ -365,7 +366,19 @@ pub struct Planner {
     reach: f32,
     /// Where the last stamps went, for the Curve engine's lines.
     trail: Vec<(f32, f32)>,
+    /// Whether the stroke turned out to be a tap (`tap`), which has no ends to taper.
+    tapped: bool,
+    /// The stroke's first point with the firmest pressure so far, and how far the pen has been from it.
+    start: Option<Pt>,
+    far: f32,
+    /// The first pieces of the line, kept while a tip that follows it waits for a heading (see `walk`); `going` once
+    /// it has one.
+    held: Vec<(Pt, Pt)>,
+    going: bool,
 }
+
+/// A pen that lifts within this many pixels of where it landed made a tap, not a line.
+const TAP_REACH: f32 = DIR_SPAN * 0.5;
 
 /// The size, in pixels, at which Auto spacing gives the same gap as plain spacing.
 const AUTO_REF: f32 = 24.0;
@@ -405,7 +418,36 @@ impl Planner {
             space_k: 1.0,
             reach: 1.0,
             trail: vec![],
+            tapped: false,
+            start: None,
+            far: 0.0,
+            held: vec![],
+            going: false,
         }
+    }
+
+    /// Lays the stamp of a tap: call it when the pen lifts. A pen that stayed within a hand's shake (`TAP_REACH`) of its
+    /// first point has no direction and no ends to taper, so a tip that follows the line had laid nothing and a tapered
+    /// brush only specks: it leaves one whole stamp. Does nothing for a longer stroke or any other brush.
+    pub fn tap(&mut self, b: &Brush, look: &Look, under: &Under, out: &mut Vec<Dab>) {
+        let waiting = self.waiting(b);
+        let Some(pt) = self.start.filter(|_| self.far < TAP_REACH && !self.tapped) else { return };
+        if self.other.is_some() || !(waiting || b.num(key::TAPER_START) > 0.0) {
+            return;
+        }
+        self.tapped = true;
+        if waiting {
+            self.held.clear();
+            // With its second tip's stamps, which nothing has laid yet either.
+            self.advance(b, look, pt, pt, under, out);
+        } else {
+            self.stamp(b, look, pt, under, out);
+        }
+    }
+
+    /// Whether the tip follows the line and the line has no heading yet.
+    fn waiting(&self, b: &Brush) -> bool {
+        !self.going && self.other.is_none() && b.dynm(key::ANGLE_DYN).src & DIR != 0
     }
 
     /// Starts a wet brush from the paint a last stroke left on it (a brush that is not cleaned).
@@ -423,6 +465,33 @@ impl Planner {
     /// Stamps for the piece of line from `a` to `z`; the first call gives `a == z` for the stroke's first stamp.
     /// `under` is the colour already under a point, for brushes that pick up paint.
     pub fn walk(&mut self, b: &Brush, look: &Look, a: Pt, z: Pt, under: &Under, out: &mut Vec<Dab>) {
+        let start = self.start.get_or_insert(a);
+        start.p = start.p.max(z.p);
+        let (sx, sy) = (start.x, start.y);
+        self.far = self.far.max((z.x - sx).hypot(z.y - sy));
+        // A tip that follows the line lays nothing until the pen is far enough from its first point to tell the heading
+        // from the hand's shake (or lifts, see `tap`). Laid at once, the first stamp faced right whatever way the stroke
+        // went, a spur on every flat brush's start.
+        if self.waiting(b) {
+            if a.x != z.x || a.y != z.y {
+                self.held.push((a, z));
+            }
+            if self.far < TAP_REACH {
+                return;
+            }
+            self.dir = (z.y - sy).atan2(z.x - sx);
+            self.has_dir = true;
+            for (a, z) in std::mem::take(&mut self.held) {
+                self.advance(b, look, a, z, under, out);
+            }
+            return;
+        }
+        self.advance(b, look, a, z, under, out);
+    }
+
+    /// `walk`, once nothing holds the stroke back.
+    fn advance(&mut self, b: &Brush, look: &Look, a: Pt, z: Pt, under: &Under, out: &mut Vec<Dab>) {
+        self.going = true;
         let length = (z.x - a.x).hypot(z.y - a.y);
         if let Some(o) = &mut self.other {
             o.walk(b, look, self.scale, a, z, out);
@@ -437,7 +506,7 @@ impl Planner {
             // the line has gone a little way, its heading is taken whole: the first sub-pixel shake must not stick.
             let weight = if self.has_dir { 1.0 - (-length / DIR_SPAN).exp() } else { 1.0 };
             self.dir += short_turn(heading - self.dir) * weight;
-            self.has_dir = self.walked + length >= DIR_SPAN * 0.5;
+            self.has_dir |= self.walked + length >= DIR_SPAN * 0.5;
         }
         let (from, to) = (self.walked, self.walked + length);
         let lerp = |at: f32| {
@@ -527,7 +596,10 @@ impl Planner {
             o.walk(b, look, self.scale, pt, pt, out);
             return;
         }
-        self.stamp(b, look, pt, under, out);
+        // Resting before the first move: a tip that follows the line still waits for its heading.
+        if !self.waiting(b) {
+            self.stamp(b, look, pt, under, out);
+        }
     }
 
     /// The direction the tip follows for a line going `dir`: the line's own, or with Lock angle the first one it took,
@@ -577,7 +649,8 @@ impl Planner {
             b.dynm(key::GRAIN_DEPTH_DYN),
         );
         let per_tip = b.on(key::COLOR_PER_TIP);
-        let (ts, te) = (b.num(key::TAPER_START) / 100.0 * 0.45, b.num(key::TAPER_END) / 100.0 * 0.45);
+        let ends = if self.tapped { 0.0 } else { 0.45 / 100.0 };
+        let (ts, te) = (b.num(key::TAPER_START) * ends, b.num(key::TAPER_END) * ends);
         let charge = if b.on(key::MIX_ON) { b.num(key::PAINT_AMOUNT) / 100.0 } else { 1.0 };
         let u = at / total.max(1.0);
         let rnd = rng.f();

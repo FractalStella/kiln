@@ -230,11 +230,25 @@ pub const TIPS: &[&str] = &[
     "Grass",
     "Foliage",
     "Cloud",
+    "Graphite",
+    "Worn round",
 ];
 /// Tips drawn at 256 × 256 rather than 128: their fine detail (blades, leaves, crumbs) needs it on big stamps.
-const FINE_TIPS: &[&str] = &["Chalk stick", "Rake", "Grass", "Foliage", "Cloud"];
-pub const GRAINS: &[&str] =
-    &["Paper", "Canvas", "Noise", "Sponge", "Linen", "Rough", "Watercolour paper", "Charcoal paper", "Stipple", "Gesso", "Hatching"];
+const FINE_TIPS: &[&str] = &["Chalk stick", "Rake", "Grass", "Foliage", "Cloud", "Graphite", "Worn round"];
+pub const GRAINS: &[&str] = &[
+    "Paper",
+    "Canvas",
+    "Noise",
+    "Sponge",
+    "Linen",
+    "Rough",
+    "Watercolour paper",
+    "Charcoal paper",
+    "Stipple",
+    "Gesso",
+    "Hatching",
+    "Coarse canvas",
+];
 
 fn hash(x: i32, y: i32, s: u32) -> f32 {
     let mut v = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77) ^ s.wrapping_mul(0xC2B2_AE35);
@@ -406,6 +420,18 @@ fn fine_tip(name: &str, u: f32, v: f32, r: f32) -> Option<f32> {
             let body = (1.0 - r).max(0.0).powf(0.7);
             ((f * 1.6 - 0.45) * body * 2.2).clamp(0.0, 1.0)
         }
+        // A worn pencil lead: an uneven rim and crumbs coarse enough to still show on a stamp a few pixels wide.
+        "Graphite" => {
+            let rim = r + (fbm(u * 3.0 + 11.0, v * 3.0, 64, 201, 3) - 0.5) * 0.35;
+            let crumbs = ((fbm(u * 10.0, v * 10.0, 256, 202, 3) - 0.3) * 2.6).clamp(0.0, 1.0);
+            edge(rim, 0.35) * (0.25 + 0.75 * crumbs)
+        }
+        // Solid in the middle, breaking up into grains towards the edge, like a fingertip or a worn stump.
+        "Worn round" => {
+            let grains = fbm(u * 14.0 + 5.0, v * 14.0, 256, 211, 3);
+            let left = ((1.0 - r) / 0.45).clamp(0.0, 1.0);
+            ((left + grains - 0.75) * 4.0).clamp(0.0, 1.0) * left.powf(0.3)
+        }
         _ => return None,
     })
 }
@@ -422,6 +448,17 @@ pub fn builtin_grain(name: &str) -> Mask {
                     let wx = ((u * 48.0 * std::f32::consts::TAU).sin() * 0.5 + 0.5).powf(0.6);
                     let wy = ((v * 48.0 * std::f32::consts::TAU).sin() * 0.5 + 0.5).powf(0.6);
                     (if ((u * 48.0) as i32 + (v * 48.0) as i32) % 2 == 0 { wx } else { wy }) * 0.7 + fbm(u * 16.0, v * 16.0, 16, 2, 2) * 0.3
+                }
+                // Heavy painting canvas: 24 threads each way, passing over and under one another.
+                "Coarse canvas" => {
+                    let (tx, ty) = (u * 24.0, v * 24.0);
+                    let (i, j) = (tx.floor() as i32, ty.floor() as i32);
+                    let over = |f: f32| (f.fract() * std::f32::consts::PI).sin();
+                    // How round the thread on top is across itself, how far it bows along itself, and which thread it is.
+                    let (across, along, thread) =
+                        if (i + j) % 2 == 0 { (over(ty), over(tx), hash(j, 0, 171)) } else { (over(tx), over(ty), hash(i, 1, 171)) };
+                    let weave = across.max(0.0).powf(0.6) * (0.7 + 0.3 * along) * (0.8 + 0.2 * thread);
+                    weave * 0.85 + fbm(u * 64.0, v * 64.0, 64, 172, 2) * 0.15
                 }
                 "Noise" => hash(xi, yi, 21) * 0.5 + hash(xi / 2, yi / 2, 22) * 0.5,
                 "Sponge" => {
