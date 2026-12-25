@@ -122,7 +122,7 @@ pub fn template_for(root: &Path, file: &Path) -> String {
             };
             format!("namespace {};\n\npublic {kind} {name}\n{{\n}}\n", ns.join("."))
         }
-        "gd" | "kn" => "extends Node\n".into(),
+        "gd" => "extends Node\n".into(),
         dot_ember::EXT => dot_ember::template(&stem, "Node", 0),
         _ => String::new(),
     }
@@ -201,8 +201,7 @@ impl Code {
         // One list of results at a time.
         self.found_title.clear();
         self.found.clear();
-        // Kiln writes these again from their Ember file.
-        let files: Vec<PathBuf> = self.all_files().into_iter().filter(|f| !self.is_generated(f)).collect();
+        let files = self.all_files();
         // An open tab is searched as it stands, saved or not.
         let open: HashMap<PathBuf, String> = self.docs.iter().map(|d| (d.path.clone(), d.text.clone())).collect();
         let q = self.folder.q.clone();

@@ -14,7 +14,7 @@ const SOURCE: &str = "func f():\n\tvar unused = 1\n\tvar wrong: int = \"x\"\n\tp
 
 #[test]
 fn engine_positions_are_used_exactly() {
-    let diagnostics: Vec<Diag> = diagnostics_from_engine(&engine_reply(), SOURCE, "res://a.gd", None);
+    let diagnostics: Vec<Diag> = diagnostics_from_engine(&engine_reply(), SOURCE, "res://a.gd");
     assert_eq!(diagnostics.len(), 3, "{diagnostics:?}");
     let unused: &Diag = &diagnostics[0];
     assert_eq!((unused.line, unused.col, unused.end, unused.warn), (1, 1, 16, true));
@@ -28,7 +28,7 @@ fn engine_positions_are_used_exactly() {
 #[test]
 fn a_multi_line_range_is_cut_at_the_end_of_its_first_line() {
     let reply: Value = json!([{"kind": "warning", "line": 2, "column": 2, "end_line": 5, "end_column": 3, "code": "X", "message": "m"}]);
-    let diagnostics: Vec<Diag> = diagnostics_from_engine(&reply, "func f():\n\tvar x = [\n\t\t1\n\t]\n", "res://a.gd", None);
+    let diagnostics: Vec<Diag> = diagnostics_from_engine(&reply, "func f():\n\tvar x = [\n\t\t1\n\t]\n", "res://a.gd");
     assert_eq!((diagnostics[0].col, diagnostics[0].end), (1, 10));
 }
 
@@ -38,40 +38,26 @@ fn older_engines_without_columns_still_get_a_sensible_mark() {
         {"kind": "warning", "line": 2, "code": "UNUSED_VARIABLE", "message": "The local variable \"unused\" is declared but never used in the block."},
         {"kind": "error", "path": "", "line": 3, "column": 9, "message": "late"}
     ]);
-    let diagnostics: Vec<Diag> = diagnostics_from_engine(&reply, SOURCE, "res://a.gd", None);
+    let diagnostics: Vec<Diag> = diagnostics_from_engine(&reply, SOURCE, "res://a.gd");
     assert_eq!((diagnostics[0].col, diagnostics[0].end), (5, 11));
     assert_eq!(diagnostics[1].col, 8);
 }
 
 #[test]
 fn errors_that_belong_to_another_script_are_left_out() {
-    let diagnostics: Vec<Diag> = diagnostics_from_engine(&engine_reply(), SOURCE, "res://a.gd", None);
+    let diagnostics: Vec<Diag> = diagnostics_from_engine(&engine_reply(), SOURCE, "res://a.gd");
     assert!(!diagnostics.iter().any(|diagnostic| diagnostic.msg.contains("dependency") || diagnostic.msg.contains("another script")));
-}
-
-#[test]
-fn ember_lines_come_back_through_the_source_map_and_names_are_found() {
-    let reply: Value = json!([{"kind": "warning", "line": 3, "column": 2, "end_line": 3, "end_column": 12, "code": "UNUSED_VARIABLE", "message": "The local variable \"max_hp\" is declared but never used in the block."}]);
-    let source: &str = "class A\n{\n    int MaxHp;\n    void Run() { }\n}\n";
-    let diagnostics: Vec<Diag> = diagnostics_from_engine(&reply, source, "res://a.gd", Some(&[0, 1, 2, 3, 4]));
-    assert_eq!(diagnostics.len(), 1);
-    assert_eq!((diagnostics[0].line, diagnostics[0].col, diagnostics[0].end), (2, 8, 13));
-    let shifted: Vec<Diag> = diagnostics_from_engine(&reply, source, "res://a.gd", Some(&[0, 0, 3]));
-    assert_eq!(shifted[0].line, 3);
-    let unnamed: Value = json!([{"kind": "error", "path": "", "line": 1, "column": 1, "message": "Something without a name."}]);
-    let whole: Vec<Diag> = diagnostics_from_engine(&unnamed, source, "res://a.gd", Some(&[3]));
-    assert_eq!((whole[0].line, whole[0].col, whole[0].end), (3, 4, 18));
 }
 
 #[test]
 fn duplicates_and_odd_replies_are_harmless() {
     let twice: Value =
         json!([{"kind": "warning", "line": 1, "code": "A", "message": "m"}, {"kind": "warning", "line": 1, "code": "A", "message": "m"}]);
-    assert_eq!(diagnostics_from_engine(&twice, "x\n", "res://a.gd", None).len(), 1);
-    assert!(diagnostics_from_engine(&json!(null), "", "res://a.gd", None).is_empty());
-    assert!(diagnostics_from_engine(&json!([]), "", "res://a.gd", None).is_empty());
+    assert_eq!(diagnostics_from_engine(&twice, "x\n", "res://a.gd").len(), 1);
+    assert!(diagnostics_from_engine(&json!(null), "", "res://a.gd").is_empty());
+    assert!(diagnostics_from_engine(&json!([]), "", "res://a.gd").is_empty());
     let beyond: Value = json!([{"kind": "error", "path": "", "line": 99, "column": 5, "message": "late"}]);
-    assert_eq!(diagnostics_from_engine(&beyond, "one line\n", "res://a.gd", None).len(), 1);
+    assert_eq!(diagnostics_from_engine(&beyond, "one line\n", "res://a.gd").len(), 1);
 }
 
 #[test]

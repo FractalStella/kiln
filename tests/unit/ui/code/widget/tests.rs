@@ -8,8 +8,8 @@ fn languages_come_from_the_extension() {
     assert_eq!(lang_of(Path::new("main.rs")), Lang::CLike);
     assert_eq!(lang_of(Path::new("notes.txt")), Lang::Plain);
     assert!(!Lang::Plain.is_code());
-    assert_eq!(Lang::Cs.style(""), Style::Cs);
-    assert_eq!(Lang::Plain.style(""), Style::Gd);
+    assert_eq!(Lang::Cs.style(), Style::Braces);
+    assert_eq!(Lang::Plain.style(), Style::Indented);
 }
 
 #[test]

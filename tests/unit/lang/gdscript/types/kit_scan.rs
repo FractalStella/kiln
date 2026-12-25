@@ -19,10 +19,10 @@ fn real_scripts_have_no_type_errors() {
             continue;
         }
         let src = std::fs::read_to_string(&p).unwrap();
-        let (s, _) = crate::gdscript::parse_lenient(&src, Style::Gd);
+        let (s, _) = crate::gdscript::parse_lenient(&src);
         let syms = symbols(&s);
         let db = Db::new();
-        for d in check(&s, Style::Gd, &syms, &db) {
+        for d in check(&s, &syms, &db) {
             if !d.warn {
                 bad.push(format!("{}:{} {}", p.file_name().unwrap().to_string_lossy(), d.line + 1, d.msg));
             }

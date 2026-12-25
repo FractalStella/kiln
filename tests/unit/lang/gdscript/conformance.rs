@@ -1,5 +1,4 @@
 use super::{
-    Style,
     class_table::db_from_json,
     ide::Db,
     lint::{LintOptions, lint_with},
@@ -36,7 +35,7 @@ fn expected_findings(expected_output: &str) -> Vec<Finding> {
 fn kiln_findings(source: &str, db: &Db, file: &str) -> Vec<Finding> {
     let options: LintOptions =
         LintOptions { levels: Levels::all(Level::Warn), resource_path: Some(format!("res://{file}")), style_hints: false };
-    let mut findings: Vec<Finding> = lint_with(source, Style::Gd, db, &[], &options)
+    let mut findings: Vec<Finding> = lint_with(source, db, &[], &options)
         .into_iter()
         .filter(|diagnostic| !matches!(diagnostic.code, Some(Code::UntypedDeclaration | Code::InferredDeclaration)))
         .filter_map(|diagnostic| {
@@ -156,7 +155,7 @@ fn collect_scripts(folder: &Path, found: &mut Vec<PathBuf>) {
 
 fn error_lines(source: &str, db: &Db) -> Vec<(u32, String)> {
     let options: LintOptions = LintOptions { levels: Levels::all(Level::Warn), resource_path: None, style_hints: false };
-    lint_with(source, Style::Gd, db, &[], &options)
+    lint_with(source, db, &[], &options)
         .into_iter()
         .filter(|diagnostic| !diagnostic.warn && diagnostic.code.is_none())
         .map(|diagnostic| (diagnostic.line + 1, diagnostic.msg))

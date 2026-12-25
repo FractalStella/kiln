@@ -1,14 +1,14 @@
 //! Kiln's own checks on a game's scripts, on top of Godot's analyzer: names of actions, groups, animations and files that point at nothing.
 
 use super::ide::{Db, lint_with};
-use super::project::{project_files, project_groups, style_of};
+use super::project::{project_files, project_groups};
 use super::{Diag, lint_settings};
 use std::path::Path;
 
 /// Kiln's own full check of a script, for when the engine's analyzer cannot answer.
 pub fn quick_check(project: Option<&Path>, path: &Path, text: &str, db: &Db, classes: &[String]) -> Vec<Diag> {
     let options = lint_settings::options_for(project, path);
-    let mut found = lint_with(text, style_of(path, text), db, classes, &options);
+    let mut found = lint_with(text, db, classes, &options);
     if let Some(project) = project {
         found.extend(kiln_extra_diags(project, path, text));
     }
@@ -28,7 +28,7 @@ pub fn project_actions(project: &Path) -> Option<Vec<String>> {
     )
 }
 
-const ACTION_CALLS: [&str; 18] = [
+const ACTION_CALLS: [&str; 11] = [
     "is_action_pressed(",
     "is_action_just_pressed(",
     "is_action_just_released(",
@@ -40,13 +40,6 @@ const ACTION_CALLS: [&str; 18] = [
     "get_vector(",
     "action_press(",
     "action_release(",
-    "IsActionPressed(",
-    "IsActionJustPressed(",
-    "IsActionJustReleased(",
-    "GetActionStrength(",
-    "GetAxis(",
-    "GetVector(",
-    "IsAction(",
 ];
 
 /// Warnings for `Input.is_action_pressed("jump")` and friends when "jump" is not in the Input Map: Godot only complains while the game runs.
@@ -57,7 +50,6 @@ pub fn unknown_action_diags(text: &str, actions: &[String]) -> Vec<Diag> {
             Some(at) if !line[..at].contains('"') => &line[..at],
             _ => line,
         };
-        let code = code.split("//").next().unwrap_or(code);
         for call in ACTION_CALLS {
             let mut from = 0;
             while let Some(found) = code[from..].find(call) {
@@ -126,9 +118,8 @@ pub fn kiln_extra_diags(project: &Path, file: &Path, text: &str) -> Vec<Diag> {
     out.extend(unknown_group_diags(project, text));
     out.extend(unknown_animation_diags(project, text));
     out.extend(signal_argument_diags(text));
-    let runtime = if file.extension().is_some_and(|e| e == "kn") { file.with_extension("gd") } else { file.to_path_buf() };
-    if file.extension().is_some_and(|e| e == "gd" || e == "kn")
-        && let Ok(rel) = runtime.strip_prefix(project)
+    if super::project::is_script(file)
+        && let Ok(rel) = file.strip_prefix(project)
     {
         let res = format!("res://{}", rel.to_string_lossy().replace('\\', "/"));
         out.extend(crate::lsp_engine::missing_node_diags(project, &res, text));
@@ -138,18 +129,8 @@ pub fn kiln_extra_diags(project: &Path, file: &Path, text: &str) -> Vec<Diag> {
     out
 }
 
-const GROUP_CALLS: [&str; 10] = [
-    "get_nodes_in_group(",
-    "get_first_node_in_group(",
-    "is_in_group(",
-    "call_group(",
-    "set_group(",
-    "notify_group(",
-    "GetNodesInGroup(",
-    "GetFirstNodeInGroup(",
-    "IsInGroup(",
-    "CallGroup(",
-];
+const GROUP_CALLS: [&str; 6] =
+    ["get_nodes_in_group(", "get_first_node_in_group(", "is_in_group(", "call_group(", "set_group(", "notify_group("];
 
 fn group_candidates(text: &str) -> Vec<(u32, u32, String)> {
     let mut out = vec![];
@@ -180,7 +161,7 @@ fn group_candidates(text: &str) -> Vec<(u32, u32, String)> {
 }
 
 fn group_used_in_scripts(project: &Path, name: &str) -> bool {
-    let files = crate::util::files::source_files(project, &["gd", "kn", "cs"]);
+    let files = crate::util::files::source_files(project, &["gd", "cs"]);
     let wanted = format!("\"{name}\"");
     files.iter().any(|f| {
         std::fs::read_to_string(f).is_ok_and(|t| {
@@ -215,7 +196,7 @@ pub fn unknown_group_diags(project: &Path, text: &str) -> Vec<Diag> {
     out
 }
 
-const ANIMATION_CALLS: [&str; 6] = [".play(", ".play_backwards(", ".queue(", ".Play(", ".PlayBackwards(", ".Queue("];
+const ANIMATION_CALLS: [&str; 3] = [".play(", ".play_backwards(", ".queue("];
 
 fn animation_candidates(text: &str) -> Vec<(u32, u32, String)> {
     let mut out = vec![];
@@ -281,7 +262,7 @@ pub fn unknown_animation_diags(project: &Path, text: &str) -> Vec<Diag> {
             continue;
         }
         let texts = script_cache.get_or_insert_with(|| {
-            let files = crate::util::files::source_files(project, &["gd", "kn", "cs"]);
+            let files = crate::util::files::source_files(project, &["gd", "cs"]);
             files
                 .iter()
                 .filter_map(|f| std::fs::read_to_string(f).ok())

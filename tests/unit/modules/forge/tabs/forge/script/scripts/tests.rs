@@ -8,7 +8,7 @@ fn temp(label: &str) -> PathBuf {
 
 #[test]
 fn names_become_script_stems() {
-    assert_eq!(safe_stem(" Player Mover.kn "), "Player_Mover");
+    assert_eq!(safe_stem(" Player Mover.gd "), "Player_Mover");
     assert_eq!(safe_stem("mover.ember"), "mover");
     assert_eq!(safe_stem("???"), "");
 }
@@ -19,23 +19,11 @@ fn every_template_compiles_in_every_language() {
         for template in 0..TEMPLATES.len() as u8 {
             let gd: String = gd_template(base, template);
             assert!(gd.starts_with(&format!("extends {}", if base == "Node" { "Node" } else { base })), "{base} {template}");
-            crate::gdscript::compile(&gd, crate::gdscript::Style::Gd)
-                .unwrap_or_else(|diag| panic!("{base} template {template} does not compile: {diag:?}"));
+            crate::gdscript::parse(&gd).unwrap_or_else(|diag| panic!("{base} template {template} does not compile: {diag:?}"));
             assert_eq!(script_text(base, template, GDSCRIPT, "thing"), gd);
             assert!(script_text(base, template, EMBER, "thing").starts_with(&format!("class Thing : {base}\n")));
         }
     }
-}
-
-#[test]
-fn braced_light_script_compiles_to_lifecycle_functions() {
-    let source: &str = "public partial class Sun : DirectionalLight3D {\n    int myApple;\n    public void _Ready() { myApple = 1; }\n    public void _Process(float delta) { print(myApple); }\n}\n";
-    let style: crate::gdscript::Style = crate::gdscript::detect(source);
-    let (gd, _lines): (String, Vec<u32>) = crate::gdscript::compile(source, style).unwrap_or_else(|diag| panic!("{diag:?}"));
-    assert!(gd.contains("extends DirectionalLight3D"), "{gd}");
-    assert!(gd.contains("func _ready()"), "{gd}");
-    assert!(gd.contains("func _process(delta: float)"), "{gd}");
-    assert!(gd.contains("print(my_apple)") || gd.contains("print(myApple)"), "{gd}");
 }
 
 #[test]
@@ -52,43 +40,15 @@ fn creating_scripts_writes_the_file_and_its_uid() {
     let _ = std::fs::remove_dir_all(dir.parent().unwrap());
 }
 
-/// A script in the older Ember, which becomes GDScript beside it.
-fn older_ember(dir: &Path, stem: &str) -> (PathBuf, PathBuf) {
-    let text = "public partial class Thing : Node\n{\n}\n";
-    std::fs::create_dir_all(dir).unwrap();
-    let source = dir.join(format!("{stem}.kn"));
-    std::fs::write(&source, text).unwrap();
-    let runtime = write_runtime(&source, text).unwrap();
-    assert!(std::fs::read_to_string(&runtime).unwrap().contains("kiln-generated-from"));
-    (source, runtime)
-}
-
 #[test]
-fn the_runtime_file_follows_the_older_ember_source() {
-    let dir: PathBuf = temp("runtime");
-    let (source, runtime) = older_ember(&dir, "thing");
-    assert_eq!(runtime_for(&source).unwrap(), runtime);
-    assert_eq!(source_for(&runtime), source);
-    std::fs::remove_file(&runtime).unwrap();
-    assert!(runtime_for(&source).unwrap().is_file());
-    let new: PathBuf = dir.join("new.ember");
-    assert_eq!(runtime_for(&new).unwrap(), new);
-    let plain: PathBuf = dir.join("plain.gd");
-    std::fs::write(&plain, "extends Node\n").unwrap();
-    assert_eq!(source_for(&plain), plain);
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn generated_files_are_hidden_from_the_list() {
+fn scripts_are_listed_with_their_language() {
     let dir: PathBuf = temp("list");
-    older_ember(&dir, "a");
     create_script(&dir, "b", GDSCRIPT, 0, "Node").unwrap();
     create_script(&dir, "c", EMBER, 0, "Node").unwrap();
     let files: Vec<(PathBuf, usize, bool)> = std::fs::read_dir(&dir).unwrap().flatten().map(|entry| (entry.path(), 0, false)).collect();
     let entries: Vec<(String, bool)> =
         script_entries(&files).iter().map(|e| (e.path.file_name().unwrap().to_string_lossy().into_owned(), e.ember)).collect();
-    assert_eq!(entries, [("a.kn".to_string(), true), ("b.gd".to_string(), false), ("c.ember".to_string(), true)]);
+    assert_eq!(entries, [("b.gd".to_string(), false), ("c.ember".to_string(), true)]);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -109,7 +69,7 @@ fn templates_raise_no_unused_parameter_warning() {
     for base in ["Node", "Node2D", "Node3D", "CharacterBody2D", "CharacterBody3D", "Sprite2D", "Control"] {
         for template in 0..TEMPLATES.len() as u8 {
             let gd: String = gd_template(base, template);
-            let found = crate::gdscript::lint::lint(&gd, crate::gdscript::Style::Gd, &db, &[]);
+            let found = crate::gdscript::lint::lint(&gd, &db, &[]);
             assert!(!found.iter().any(|d| d.msg.contains("never used")), "{base} template {template}: {found:?}");
         }
     }

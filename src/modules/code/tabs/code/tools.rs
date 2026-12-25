@@ -406,7 +406,7 @@ fn undo_removed(ui: &mut egui::Ui, name: &str) -> bool {
 }
 
 fn sizes(project: &Path) -> Vec<(String, Metrics)> {
-    let mut files = crate::util::files::source_files(project, &["gd", "kn", "ember", "cs"]);
+    let mut files = crate::util::files::source_files(project, &["gd", "ember", "cs"]);
     files.sort();
     let name = |p: &Path| p.strip_prefix(project).unwrap_or(p).to_string_lossy().into_owned();
     files.iter().filter_map(|p| Some((name(p), metrics(&std::fs::read_to_string(p).ok()?)))).collect()

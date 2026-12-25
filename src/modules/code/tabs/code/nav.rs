@@ -372,7 +372,7 @@ impl Code {
     pub(super) fn symbols(&self) -> Option<Arc<Syms>> {
         let d = self.current()?;
         let lang = d.lang();
-        if !matches!(lang, Lang::Cs | Lang::Gd | Lang::Kn | Lang::Ember) {
+        if !matches!(lang, Lang::Cs | Lang::Gd | Lang::Ember) {
             return None;
         }
         let key = (d.path.clone(), hash_of(&d.text));

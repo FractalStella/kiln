@@ -154,7 +154,7 @@ Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with s
 | `formats/` | export, import, PSD writing, rig assets, Godot property tables (`godot_props`) |
 | `gfx/` | GPU passes, screen effects, generated textures, old hardware palettes (`retro`), animation frames as sprite sheets and GIFs (`sprite_sheet`) |
 | `audio/` | sound synthesis |
-| `lang/` | the Ember language and script checking |
+| `lang/` | GDScript's checks and completion, the link to the Ember compiler, language servers |
 | `services/` | optional C# |
 | `platform/` | operating system and network: commands, git (`git`, `git_address`), GitHub (`github`, `github_login`), the accounts games are published with (`accounts`), `steamcmd`, outside editors (`open_target`), secrets, updates, ffmpeg, tablet pens on Wayland (`tablet`), drag-and-drop that winit misses on Wayland and Windows (`drops`), the Wayland reader both share (`wayland`), pictures onto the system clipboard (`clipboard`), Kiln's engine (`engine`: where it is, whether it fits, running engine scripts) |
 | `util/` | small helpers with no interface: geometry, image formats, text, files |
@@ -201,16 +201,16 @@ In `godot/export/web/`. Build `kiln-loader.js`: `createKilnInstance(canvas, {url
 Done 2026-12-21: Forge has no editor. Left: Forge keeps a Problems panel for the whole game (`forge/script/problems.rs`) next to Code's, and the debugger panels for a paused game (`forge/debug/*`, Godot's own protocol) next to Code's (`code/debug.rs`, DAP): share the UI behind a trait, keep both back ends.
 
 ### Languages: one `Language` trait
-Today, GDScript is checked in two layers: Kiln's own Rust checker (src/lang/ember/lint.rs, warnings.rs) answers instantly while typing and when no engine runs (it copies 9 of Godot's 48 warnings, with Godot's default levels, project settings and @warning_ignore); when the engine runs, Godot's own analyzer answers (KilnLint in the engine, or the headless lint worker), exactly like Godot's editor, matching 496 of 496 of Godot's GDScript tests (tools/engine_lint_conformance.py).
+Today, GDScript is checked in two layers: Kiln's own Rust checker (src/lang/gdscript/lint.rs, warnings.rs) answers instantly while typing and when no engine runs (it copies 9 of Godot's 48 warnings, with Godot's default levels, project settings and @warning_ignore); when the engine runs, Godot's own analyzer answers (KilnLint in the engine, or the headless lint worker), exactly like Godot's editor, matching 496 of 496 of Godot's GDScript tests (tools/engine_lint_conformance.py).
 
-Today a language is spread over six places, each matching on the extension: `lang/servers.rs Spec` (LSP), `ui/code/syntax.rs syntax_for` (colours), `code/run.rs plan_for` (run), `code/debug.rs debug_start` (cargo/python only), `code/search.rs template_for` + `engine/script/scripts.rs gd_template` (new file), `lang/ember` + `lint_worker` (checks). Adding a language means touching all of them.
+Today a language is spread over six places, each matching on the extension: `lang/servers.rs Spec` (LSP), `ui/code/syntax.rs syntax_for` (colours), `code/run.rs plan_for` (run), `code/debug.rs debug_start` (cargo/python only), `code/search.rs template_for` + `engine/script/scripts.rs gd_template` (new file), `lang/gdscript` + `lint_worker` (checks). Adding a language means touching all of them.
 Target: `lang/language/` with one trait and a registry; each language is one file (`lang/language/csharp.rs`...). Everything optional except id/name/matches.
 ```
 trait Language: Sync {
   id, name, matches(path)                       // exts + file names (Dockerfile, Cargo.toml)
   syntax() -> Option<&Syntax>                   // colours
   server() -> Option<&Spec>                     // LSP, install/download
-  checker() -> Option<Box<dyn Checker>>         // in-process checks (Ember, GDScript via lint worker)
+  checker() -> Option<Box<dyn Checker>>         // in-process checks (GDScript, also via the lint worker)
   template(root, file) -> String                // new file text
   build(project) -> Build                       // see below
   debugger() -> Option<&dyn DebugBackend>       // DAP (lldb, debugpy, netcoredbg) or Godot remote
@@ -218,57 +218,50 @@ trait Language: Sync {
 enum Build {
   Source { run }                                // runs as written: py, js, sh
   Compiled { project, command, output }         // cs (csproj/sln), rust (Cargo.toml), c/c++
-  Transpiled { to, emit }                       // Ember -> GDScript or C#; emit returns text + line map
-  Hosted { engine }                             // runs inside Godot: GDScript, Forge C#; Run = play
+  Hosted { engine }                             // runs inside Godot: GDScript, Ember, Forge C#; Run = play
 }
 ```
-- Pipeline: `lang::build::resolve(file)` follows `Transpiled` until it reaches Source/Compiled/Hosted. Ember's `emit::gd`/`emit::cs` already return a line map (`Vec<u32>`): errors, breakpoints and stack frames from the later stage are mapped back through it, so the user always sees their own lines.
-- `build` takes the project because the target can depend on it (Ember to GDScript or C# per project; Forge C# is Hosted, a plain csproj is Compiled).
+- `build` takes the project because the target can depend on it (Forge C# is Hosted, a plain csproj is Compiled).
 - Code and Forge both ask the registry; their per-language `match ext` code goes away. Code vs Forge rows above become "implement for the trait once".
-- **One folder per language:** to change a language you look in one place only. `lang/language/<name>/` holds its parser, colours, checks, completion, transpiler, template and docs. Nothing outside it names the language; the rest of Kiln only calls the trait.
-- Ember today (`src/lang/ember` + ~25 outside files): the core is grouped, but Ember logic leaks into Code `code/godot.rs`, Forge `script/scripts.rs`, `lang/lsp_engine.rs` (compile, cursor mapping), and even the generic editor widget (`ui/code/outline.rs`, `spelling.rs`, `highlight.rs` take `ember::Style`). These become trait methods (`outline`, `comment_prefix`, `map_cursor`...) implemented in the Ember folder. Wallpaper "Ember" names are art credits, not the language.
+- **One folder per language:** to change a language you look in one place only. `lang/language/<name>/` holds its parser, colours, checks, completion, template and docs. Nothing outside it names the language; the rest of Kiln only calls the trait.
+- GDScript today (`src/lang/gdscript`): the core is grouped, but its logic leaks into Code `code/godot.rs`, Forge `script/scripts.rs`, `lang/lsp_engine.rs`, and the generic editor widget (`ui/code/outline.rs`, `spelling.rs`). These become trait methods (`outline`, `comment_prefix`...) implemented in its folder. Wallpaper "Ember" names are art credits, not the language.
 - Order: trait + registry with id/matches/syntax/server (moves only) -> template -> build/run (`plan_for`) -> checker -> debugger.
 
 ### Ember (`.ember`)
-Two languages have had the name. The one of `.kn` files (`src/lang/ember`, below) is older and stays only for the games that have such files; New script no longer offers it. The Ember of `.ember` files lives in its own repository (FractalStella/ember-lang) and is a library in Kiln:
+It lives in its own repository (FractalStella/ember-lang) and is a library in Kiln. An older language of the same name (`.kn` files) is gone; the `.gd` files it wrote are ordinary scripts.
 - `src/lang/dot_ember.rs` is the only file that knows the library: compile, check before an export, breakpoint lines, the names in a paused game, outline, help pages, new-file text.
 - While typing: `kiln --ember-server` is its language server, started like every other one (`lang/servers.rs`), so Code shows its mistakes, suggestions and renames through `services/csharp/server.rs`. It is the one with `Spec::whole_project`: files that are not open (`marks_elsewhere`), unused code and hints show too.
 - In Forge: `forge/script/ember_build.rs` compiles in the background when a script, scene or setting changes, and before Play. The last good build stays checked in memory (`dot_ember::Game`) and answers breakpoint lines and paused names, so they fit the game that runs, not the text typed since. The engine runs the compiled files in `.godot/ember` (`godot/patches/ember.patch`); its line numbers are those of the `.ember` file, so nothing is mapped back.
 - Every export asks `project::release::check_export`, which compiles and stops on a mistake.
 
 ### Features per language (survey 2026-12-05)
-Ember (`.kn`) has two syntaxes. GD-style is GDScript itself (plain `.gd` files go through the same Ember tools); C#-style is turned into GDScript. Steps: lex -> parse -> (C#-style only) lower -> rename PascalCase API names to snake_case (`names.rs`) -> emit GDScript + line map -> Godot checks and runs it.
+Ember is not in the table: its own language server and compiler do everything (above).
 
 K = Kiln's own code that understands the language; L = Kiln, simple (keyword colours, fixed template text, launching the language's build/run/test tool); S = outside helper Kiln talks to (language server, debugger, Godot); - = missing.
 
-| Feature | Ember | GD | C# | Rust | Py | C++ | JS/TS | Sh |
-|---|---|---|---|---|---|---|---|---|
-| Colours | K | K | L | L | L | L | L | L |
-| Builds to | GDScript (K) | Godot | .NET (L) | Native (L) | Script | Native (-) | Script | Script |
-| Checks | K+S | K+S | S | S | S | S | S | - |
-| Completion | K | K | S | S | S | S | S | - |
-| Hover | K | K | S | S | S | S | S | - |
-| Signature | K | K | S | S | S | S | S | - |
-| Definition | K | K | S | S | S | S | S | - |
-| References | K | K | S | S | S | S | S | - |
-| Rename | - | - | S | S | S | S | S | - |
-| Quick fixes | - | - | S | S | S | S | S | - |
-| Format | K | K | S | S | S | S | S | - |
-| Outline | K | K | S | S | S | S | S | - |
-| Case convert | K | - | - | - | - | - | - | - |
-| GD<->C# style | K | K | - | - | - | - | - | - |
-| API docs | K | K | S | S | S | S | S | - |
-| Template | L | L | L | - | - | - | - | - |
-| Tests | - | L | L (Code) | - | - | - | - | - |
-tree-sitter: use tree-sitter for colours and simple outlines of every language (replaces the keyword tables in `ui/code/syntax.rs`). Idea to evaluate: Ember grammars that extend existing ones (C#-style = fork/extend `tree-sitter-c-sharp`, GD-style = extend `tree-sitter-gdscript`, the way tree-sitter-typescript extends javascript) to replace `lex.rs` + `parse.rs` (~3000 lines) with a grammar file plus a walker from the tree-sitter tree into the Ember tree. Types, strict, lower, names, emit stay. Measure first: binary size (generated C parsers are large), Windows cross-build (C compiler via llvm-mingw), coverage of everything `parse.rs` accepts (layout keeping for format, error recovery for checks).
+| Feature | GD | C# | Rust | Py | C++ | JS/TS | Sh |
+|---|---|---|---|---|---|---|---|
+| Colours | K | L | L | L | L | L | L |
+| Builds to | Godot | .NET (L) | Native (L) | Script | Native (-) | Script | Script |
+| Checks | K+S | S | S | S | S | S | - |
+| Completion | K | S | S | S | S | S | - |
+| Hover | K | S | S | S | S | S | - |
+| Signature | K | S | S | S | S | S | - |
+| Definition | K | S | S | S | S | S | - |
+| References | K | S | S | S | S | S | - |
+| Rename | - | S | S | S | S | S | - |
+| Quick fixes | - | S | S | S | S | S | - |
+| Format | K | S | S | S | S | S | - |
+| Outline | K | S | S | S | S | S | - |
+| API docs | K | S | S | S | S | S | - |
+| Template | L | L | - | - | - | - | - |
+| Tests | L | L (Code) | - | - | - | - | - |
 
-**Decision: Ember C#-style = option A.** Roslyn reads and types the C#; Kiln keeps its own mapping (`names`, `lower`) and GDScript writer (`emit::gd`, line map). Rokojori's library is not used (no reachable source or licence); its feature list may still serve as a checklist.
+tree-sitter: use tree-sitter for colours and simple outlines of every language (replaces the keyword tables in `ui/code/syntax.rs`).
 
-Rule: do not rebuild what others spent years on; use a library or keep our own code small. Options for Ember C#-style: (A) Roslyn (the real C# compiler, already in our C# pack) reads and types the code, a small C# tool maps it to GDScript (a Roslyn-based C# -> GDScript transpiler exists: Rokojori action library "Transpiler", check licence); needs .NET while editing, not in the game. Cost of option A measured 2026-12-05: writing GDScript is the cheap part and already exists (`emit::gd` ~260 lines + shared expression printer ~270, with line map). Plan: Roslyn tool builds the Ember tree and hands it to Kiln as JSON; Kiln's existing `names`/`lower`/`emit::gd` write the GDScript. New code: Roslyn -> Ember tree walker in C#. Removed: C#-style reading in `parse.rs`. Rokojori transpiler: source and licence not reachable from here (server refuses); it looks built for that library's own code (Rokojori type prefixes, `Rokojori.Null`, no method overloading), so use its feature list as a checklist for our mapping table, not as a dependency. (B) keep Ember's own parser (written and tested, no new dependency). (C) drop C#-style once Godot ships C# web export (official docs still say no; a .NET web prototype exists). GDScript itself: Godot's language server. Colours: tree-sitter.
+Rule: do not rebuild what others spent years on; use a library or keep our own code small. GDScript: Godot's language server. Colours: tree-sitter.
 
-Generic naming and converting: case convert becomes a shared module; each language only returns its naming rules (types Pascal, members snake/Pascal, consts UPPER_SNAKE, locals kept) and the converter maps names between two rule sets. Engine API names that are not just case (`Vector2.Zero` -> `ZERO`, `GD.Print` -> `print`, `.Count` -> `.size()`) stay a mapping table per engine API, not per language. Converting between languages is generic the same way: a language that can read into the shared tree (`to_tree`) and write from it (`from_tree`) converts to any other that can (today Ember GD-style, Ember C#-style, GDScript; `ember::convert` already works this way). Real C# <-> GDScript is not covered: different runtimes, not just syntax.
-
-GDScript as an S language: GDScript only runs inside Godot, and Godot ships a GDScript language server (completion, hover, signature, definition, references, rename, symbols) plus a debug adapter. A headless editor serves both: `godot --path <project> --editor --headless --lsp-port N --dap-port M`. Plan: one headless Godot per project replaces the separate lint process (`lint_worker`); GDScript goes through the shared server client like C#/Rust; Godot debugging can move from the Godot remote protocol (`engine/debug/dbg.rs`) to the same DAP client as Rust/Python. Keep in Kiln: Ember (needs its own parser to transpile), and the scene-aware checks in `lsp_engine.rs` (missing node paths, missing connections, cyclic preload) as extra checks on top. Check first: our Godot build answers with these flags; startup time; Ember C#-style features that rely on Kiln's GDScript tools (cursor mapping `cs_bridge`).
+GDScript as an S language: GDScript only runs inside Godot, and Godot ships a GDScript language server (completion, hover, signature, definition, references, rename, symbols) plus a debug adapter. A headless editor serves both: `godot --path <project> --editor --headless --lsp-port N --dap-port M`. Plan: one headless Godot per project replaces the separate lint process (`lint_worker`); GDScript goes through the shared server client like C#/Rust; Godot debugging can move from the Godot remote protocol (`engine/debug/dbg.rs`) to the same DAP client as Rust/Python. Keep in Kiln: the scene-aware checks in `lsp_engine.rs` (missing node paths, missing connections, cyclic preload) as extra checks on top. Check first: our Godot build answers with these flags; startup time.
 
 Run and debug belong to what the build produces, not to the language:
 
@@ -277,10 +270,10 @@ Run and debug belong to what the build produces, not to the language:
 | Native | L (exe) | S (lldb-dap) | Rust; C++ missing |
 | .NET | L (dotnet) | S (netcoredbg), Code only today | C# |
 | Script | L (python, node, sh) | S (Python only) | Python, JS/TS, shell |
-| Godot | L (play) | S (Godot remote) + K line map for Ember | GDScript, Ember via GDScript |
+| Godot | L (play) | S (Godot remote) | GDScript, Ember |
 
-Design: `Language::build(file) -> Output`, `enum Output { Native, DotNet, Script, Godot }` (closed set), `trait Runner { run, debug }`, `runner_for(&Output)` picks it. A transpiled language hands its result to the target language's build; the line map travels with the Output so errors and breakpoints point at the source. New language = build step only; new output kind = one Runner.
-Ember/GD Godot parts: checks via the engine binary (`lint_worker`), debugging via Godot remote (`engine/debug/dbg.rs`); Ember debugging maps lines back (K). Kiln's own Ember tools are also served to outside editors by `lsp_engine.rs`. S servers go through the shared client (`services/csharp/server.rs`, started per `lang/servers.rs`). Ember/GD tooling is reached only from Forge; server languages only from Code (C# from both, by two copies of the glue).
+Design: `Language::build(file) -> Output`, `enum Output { Native, DotNet, Script, Godot }` (closed set), `trait Runner { run, debug }`, `runner_for(&Output)` picks it. New language = build step only; new output kind = one Runner.
+GDScript's Godot parts: checks via the engine binary (`lint_worker`), debugging via Godot remote (`engine/debug/dbg.rs`); Ember needs no line map (above). Kiln's own GDScript tools are also served to outside editors by `lsp_engine.rs`. S servers go through the shared client (`services/csharp/server.rs`, started per `lang/servers.rs`). GDScript tooling and server languages are both reached from Code.
 
 ### 3D (into `gfx3d`)
 - The real renderer lives in a module: `scene3d/render.rs` 2584, `render/ext.rs`, `scene3d/shaders/*.wgsl`, `picker.rs`, `bvh.rs`, `ray_tri` in `play.rs`, `ray_plane` copy in `viewport.rs` (gizmo.rs has one). Move to `gfx3d::{render, pick}`.

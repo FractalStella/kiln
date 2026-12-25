@@ -155,7 +155,7 @@ impl Engine {
             Cmd::Quick => {
                 let proj = self.project().unwrap_or_default();
                 const KINDS: &[&str] = &[
-                    "tscn", "scn", "gd", "kn", "ember", "cs", "tres", "res", "gdshader", "png", "jpg", "jpeg", "webp", "svg", "wav", "ogg",
+                    "tscn", "scn", "gd", "ember", "cs", "tres", "res", "gdshader", "png", "jpg", "jpeg", "webp", "svg", "wav", "ogg",
                     "mp3", "glb", "gltf", "json", "md", "txt", "cfg", "ttf", "otf",
                 ];
                 self.xf.x.ops.ask =

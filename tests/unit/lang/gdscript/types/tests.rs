@@ -1,10 +1,9 @@
 use super::*;
 fn run(src: &str) -> Vec<String> {
-    let (mut s, _) = crate::gdscript::parse_lenient(src, Style::Gd);
-    let _ = &mut s;
+    let (s, _) = crate::gdscript::parse_lenient(src);
     let syms = symbols(&s);
     let db = Db::new();
-    check(&s, Style::Gd, &syms, &db).into_iter().map(|d| d.msg).collect()
+    check(&s, &syms, &db).into_iter().map(|d| d.msg).collect()
 }
 #[test]
 fn indexing_a_packed_string_array_gives_a_string() {
@@ -16,7 +15,7 @@ fn indexing_a_packed_string_array_gives_a_string() {
 #[test]
 fn a_type_check_narrows_what_follows() {
     let src = "extends Node\nvar thing: Node\nfunc f(n: Node) -> void:\n\tif n is Node3D:\n\t\tvar a := n.transform\n\tif thing is Node3D and thing.transform == null:\n\t\tpass\n\tif not n is Node2D:\n\t\treturn\n\tvar b := n.position\n";
-    let (s, _) = crate::gdscript::parse_lenient(src, Style::Gd);
+    let (s, _) = crate::gdscript::parse_lenient(src);
     let syms = symbols(&s);
     let mut db = Db::new();
     db.parents.extend([
@@ -29,14 +28,10 @@ fn a_type_check_narrows_what_follows() {
         db.info.insert(class.to_string(), ClassInfo { props: vec![(prop.to_string(), "Variant".to_string())], ..Default::default() });
     }
     let said = |code: &Script| {
-        check(code, Style::Gd, &syms, &db)
-            .into_iter()
-            .map(|d| d.msg)
-            .filter(|m| m.contains("transform") || m.contains("position"))
-            .collect::<Vec<_>>()
+        check(code, &syms, &db).into_iter().map(|d| d.msg).filter(|m| m.contains("transform") || m.contains("position")).collect::<Vec<_>>()
     };
     assert_eq!(said(&s), Vec::<String>::new());
-    let (plain, _) = crate::gdscript::parse_lenient("extends Node\nfunc f(n: Node) -> void:\n\tvar a := n.transform\n", Style::Gd);
+    let (plain, _) = crate::gdscript::parse_lenient("extends Node\nfunc f(n: Node) -> void:\n\tvar a := n.transform\n");
     assert_eq!(said(&plain).len(), 1, "without a check it still warns");
 }
 #[test]

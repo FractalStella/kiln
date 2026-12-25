@@ -1,5 +1,4 @@
 use crate::gdscript::{
-    Style,
     ide::{self, LintOptions, lint_with},
     warnings::{Code, Level, Levels},
 };
@@ -24,7 +23,7 @@ fn the_class_table_knows_where_members_live() {
 
 fn unsafe_access_findings(source: &str) -> Vec<String> {
     let options: LintOptions = LintOptions { levels: Levels::all(Level::Warn), resource_path: None, style_hints: false };
-    lint_with(source, Style::Gd, &class_db(), &[], &options)
+    lint_with(source, &class_db(), &[], &options)
         .into_iter()
         .filter(|diagnostic| matches!(diagnostic.code, Some(Code::UnsafePropertyAccess | Code::UnsafeMethodAccess)))
         .map(|diagnostic| format!("{}: {}", diagnostic.line, diagnostic.msg))
@@ -38,7 +37,7 @@ fn unsafe_access_is_hidden_by_default_and_shown_when_enabled() {
     assert_eq!(enabled.len(), 2, "{enabled:?}");
     assert!(enabled[0].contains("The property \"layers\" is not present on the inferred type \"Node\""), "{enabled:?}");
     assert!(enabled[1].contains("The method \"get_instance()\" is not present on the inferred type \"Node\""), "{enabled:?}");
-    assert!(ide::lint(source, Style::Gd, &class_db(), &[]).iter().all(|diagnostic| diagnostic.code.is_none()));
+    assert!(ide::lint(source, &class_db(), &[]).iter().all(|diagnostic| diagnostic.code.is_none()));
 }
 
 #[test]

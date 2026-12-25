@@ -1,5 +1,5 @@
 use crate::{
-    gdscript::{self, Style, ide},
+    gdscript::{self, ide},
     lsp_engine::EngineBridge,
     util::rpc,
 };
@@ -8,10 +8,6 @@ use std::{
     collections::HashMap,
     io::{BufRead, Write},
 };
-
-fn style_of(uri: &str, text: &str) -> Style {
-    if uri.ends_with(".kn") || uri.ends_with(".cs") { gdscript::detect(text) } else { Style::Gd }
-}
 
 fn send<W: Write>(w: &mut W, v: &Value) {
     let _ = rpc::send(w, v);
@@ -36,10 +32,9 @@ pub fn unit_column(text: &str, line: usize, column: usize) -> usize {
 }
 
 fn diags(uri: &str, text: &str, db: &ide::Db, bridge: &mut EngineBridge) -> Value {
-    let st = style_of(uri, text);
-    let from_engine = bridge.diagnostics(uri, text, st);
+    let from_engine = bridge.diagnostics(uri, text);
     let source = if from_engine.is_some() { "godot" } else { "kiln" };
-    let found = from_engine.unwrap_or_else(|| ide::lint(text, st, db, &[]));
+    let found = from_engine.unwrap_or_else(|| ide::lint(text, db, &[]));
     let d: Vec<Value> = found.into_iter().map(|d| json!({"range": {"start": {"line": d.line, "character": unit_column(text, d.line as usize, d.col as usize)}, "end": {"line": d.line, "character": unit_column(text, d.line as usize, d.end as usize)}}, "severity": if d.warn { 2 } else { 1 }, "source": source, "message": d.msg})).collect();
     json!({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": {"uri": uri, "diagnostics": d}})
 }
@@ -67,7 +62,7 @@ pub fn serve_with<R: BufRead, W: Write>(mut r: R, mut w: W, mut bridge: EngineBr
         match method.as_str() {
             "initialize" => reply(
                 &mut w,
-                json!({"capabilities": {"textDocumentSync": 1, "completionProvider": {"triggerCharacters": ["."]}, "hoverProvider": true, "definitionProvider": true, "documentSymbolProvider": true, "signatureHelpProvider": {"triggerCharacters": ["(", ","]}}, "serverInfo": {"name": "kiln-ember"}}),
+                json!({"capabilities": {"textDocumentSync": 1, "completionProvider": {"triggerCharacters": ["."]}, "hoverProvider": true, "definitionProvider": true, "documentSymbolProvider": true, "signatureHelpProvider": {"triggerCharacters": ["(", ","]}}, "serverInfo": {"name": "kiln-gdscript"}}),
             ),
             "shutdown" => reply(&mut w, Value::Null),
             "exit" => break,
@@ -87,35 +82,35 @@ pub fn serve_with<R: BufRead, W: Write>(mut r: R, mut w: W, mut bridge: EngineBr
             }
             "textDocument/completion" => {
                 let t = docs.get(&uri).cloned().unwrap_or_default();
-                if let Some(items) = bridge.completion(&uri, &t, style_of(&uri, &t), line, col) {
+                if let Some(items) = bridge.completion(&uri, &t, line, col) {
                     reply(&mut w, items);
                     continue;
                 }
-                let (_, items) = ide::complete(&t, style_of(&uri, &t), line, col, &db, &[]);
+                let (_, items) = ide::complete(&t, line, col, &db, &[]);
                 reply(&mut w, json!(items.into_iter().map(|i| json!({"label": i.label, "insertText": i.insert, "detail": i.detail, "kind": match i.kind { 'f' => 3, 'v' => 6, 'c' => 21, 's' => 23, 'k' => 14, _ => 1 }})).collect::<Vec<_>>()));
             }
             "textDocument/hover" => {
                 let t = docs.get(&uri).cloned().unwrap_or_default();
-                if let Some(answer) = bridge.hover(&uri, &t, style_of(&uri, &t), line, col) {
+                if let Some(answer) = bridge.hover(&uri, &t, line, col) {
                     reply(&mut w, answer.unwrap_or(Value::Null));
                     continue;
                 }
                 reply(
                     &mut w,
-                    ide::hover(&t, style_of(&uri, &t), line, col, &db)
+                    ide::hover(&t, line, col, &db)
                         .map(|h| json!({"contents": {"kind": "markdown", "value": format!("```\n{h}\n```")}}))
                         .unwrap_or(Value::Null),
                 );
             }
             "textDocument/definition" => {
                 let t = docs.get(&uri).cloned().unwrap_or_default();
-                if let Some(answer) = bridge.definition(&uri, &t, style_of(&uri, &t), line, col) {
+                if let Some(answer) = bridge.definition(&uri, &t, line, col) {
                     reply(&mut w, answer.unwrap_or(Value::Null));
                     continue;
                 }
                 reply(
                     &mut w,
-                    ide::definition(&t, style_of(&uri, &t), line, col)
+                    ide::definition(&t, line, col)
                         .map(|(l, c)| {
                             let c = unit_column(&t, l as usize, c as usize);
                             json!({"uri": uri, "range": {"start": {"line": l, "character": c}, "end": {"line": l, "character": c}}})
@@ -125,20 +120,15 @@ pub fn serve_with<R: BufRead, W: Write>(mut r: R, mut w: W, mut bridge: EngineBr
             }
             "textDocument/signatureHelp" => {
                 let t = docs.get(&uri).cloned().unwrap_or_default();
-                if let Some(answer) = bridge.signature(&uri, &t, style_of(&uri, &t), line, col) {
+                if let Some(answer) = bridge.signature(&uri, &t, line, col) {
                     reply(&mut w, answer.unwrap_or(Value::Null));
                     continue;
                 }
-                reply(&mut w, ide::signature(&t, style_of(&uri, &t), line, col, &db).map(|s| json!({"signatures": [{"label": format!("{}({}){}", s.name, s.params.join(", "), if s.ret.is_empty() { String::new() } else { format!(" -> {}", s.ret) }), "parameters": s.params.iter().map(|p| json!({"label": p})).collect::<Vec<_>>()}], "activeSignature": 0, "activeParameter": s.active})).unwrap_or(Value::Null));
+                reply(&mut w, ide::signature(&t, line, col, &db).map(|s| json!({"signatures": [{"label": format!("{}({}){}", s.name, s.params.join(", "), if s.ret.is_empty() { String::new() } else { format!(" -> {}", s.ret) }), "parameters": s.params.iter().map(|p| json!({"label": p})).collect::<Vec<_>>()}], "activeSignature": 0, "activeParameter": s.active})).unwrap_or(Value::Null));
             }
             "textDocument/documentSymbol" => {
                 let t = docs.get(&uri).cloned().unwrap_or_default();
-                let st = style_of(&uri, &t);
-                let (mut s, _) = gdscript::parse_lenient(&t, st);
-                if st == Style::Cs {
-                    gdscript::names::cs_to_gd(&mut s);
-                }
-                let syms = ide::symbols(&s);
+                let syms = ide::symbols(&gdscript::parse_lenient(&t).0);
                 reply(&mut w, json!(syms.members.iter().map(|m| json!({"name": m.name, "kind": match m.kind { ide::SymKind::Func => 12, ide::SymKind::Var => 13, ide::SymKind::Const => 14, ide::SymKind::Class => 5, ide::SymKind::Signal => 24, _ => 22 }, "location": {"uri": uri, "range": {"start": {"line": m.line, "character": 0}, "end": {"line": m.line, "character": 0}}}})).collect::<Vec<_>>()));
             }
             _ => {

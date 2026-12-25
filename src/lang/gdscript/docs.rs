@@ -367,33 +367,16 @@ fn split_args(s: &str) -> Vec<Arg> {
         .collect()
 }
 
-/// One doc comment line without its marker: `## text` (GDScript) or `/// text` (C# style, XML tags tidied).
+/// One `## text` doc comment line without its marker.
 pub fn doc_line(line: &str) -> Option<String> {
-    let t = line.trim();
-    if let Some(rest) = t.strip_prefix("///") {
-        let rest = rest.strip_prefix(' ').unwrap_or(rest);
-        let mut out = rest
-            .replace("<summary>", "")
-            .replace("</summary>", "")
-            .replace("</param>", "")
-            .replace("<returns>", "Returns ")
-            .replace("</returns>", "");
-        while let Some(at) = out.find("<param name=\"") {
-            let tail = &out[at + 13..];
-            let Some(end) = tail.find("\">") else { break };
-            let name = tail[..end].to_string();
-            out = format!("{}[param {name}]: {}", &out[..at], &tail[end + 2..]);
-        }
-        return Some(out.trim().to_string());
-    }
-    t.strip_prefix("##").map(|d| d.strip_prefix(' ').unwrap_or(d).to_string())
+    line.trim().strip_prefix("##").map(|d| d.strip_prefix(' ').unwrap_or(d).to_string())
 }
 
 fn doc_text(lines: &[String]) -> String {
     lines.iter().filter_map(|l| doc_line(l)).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n")
 }
 
-/// Reads declarations and their `##` doc comments from a GDScript (or Ember, GDScript style) source. Members whose names start with `_` are skipped.
+/// Reads declarations and their `##` doc comments from a GDScript source. Members whose names start with `_` are skipped.
 pub fn from_script(name: &str, src: &str, origin: Origin, file: &str) -> ClassDoc {
     let mut class = ClassDoc {
         name: name.to_string(),
@@ -412,7 +395,7 @@ pub fn from_script(name: &str, src: &str, origin: Origin, file: &str) -> ClassDo
         let line = raw.trim_end();
         let t = line.trim_start();
         let top = line.len() == t.len();
-        if t.starts_with("##") || t.starts_with("///") {
+        if t.starts_with("##") {
             pending.push(t.to_string());
             continue;
         }
@@ -539,7 +522,7 @@ pub fn doc_above(src: &str, line: usize) -> String {
                 out.push(d);
             }
             i -= 1;
-        } else if (t.starts_with('@') || t.starts_with('[')) && i > 0 {
+        } else if t.starts_with('@') {
             i -= 1;
         } else {
             break;

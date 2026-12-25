@@ -1,6 +1,6 @@
 use crate::{
     gdscript::{
-        Diag, Style,
+        Diag,
         engine_diag::{diagnostics_from_engine, lookup_summary, word_at},
     },
     lint_worker::{LintWorker, project_root, resource_path},
@@ -52,19 +52,6 @@ pub fn completion_items(result: &Value) -> Vec<Value> {
             json!({"label": item["display"], "insertText": item["insert"], "detail": KIND_NAMES.get(kind as usize).copied().unwrap_or(""), "kind": lsp_kind(kind)})
         })
         .collect()
-}
-
-fn csharp_item(item: &Value) -> Value {
-    let mut out = item.clone();
-    if matches!(item["detail"].as_str(), Some("function" | "signal" | "variable" | "member")) {
-        for key in ["label", "insertText"] {
-            if let Some(name) = item[key].as_str() {
-                let split = name.find(['(', ')']).unwrap_or(name.len());
-                out[key] = json!(format!("{}{}", crate::gdscript::names::api_name_in_csharp(&name[..split]), &name[split..]));
-            }
-        }
-    }
-    out
 }
 
 pub fn signature_help(hint: &str) -> Option<Value> {
@@ -268,9 +255,9 @@ impl EngineBridge {
         EngineBridge { engine: None, workers: HashMap::new(), failed: HashSet::new() }
     }
 
-    fn prepare(&self, uri: &str, text: &str, style: Style) -> Option<Prepared> {
+    fn prepare(&self, uri: &str, text: &str) -> Option<Prepared> {
         self.engine.as_ref()?;
-        if style != Style::Gd || !(uri.ends_with(".gd") || uri.ends_with(".kn")) {
+        if !uri.ends_with(".gd") {
             return None;
         }
         let path: PathBuf = crate::util::uri::to_path(uri)?;
@@ -278,8 +265,7 @@ impl EngineBridge {
             Some(root) => (root, true),
             None => (loose_project(&crate::shell::data_dir(cfg!(test)).unwrap_or_else(std::env::temp_dir))?, false),
         };
-        let res: String =
-            if inside && path.exists() { resource_path(&root, &path.with_extension("gd")) } else { shadow_res(&root, &path, text)? };
+        let res: String = if inside && path.exists() { resource_path(&root, &path) } else { shadow_res(&root, &path, text)? };
         Some(Prepared { root, res })
     }
 
@@ -314,33 +300,19 @@ impl EngineBridge {
         worker.call(method, args, TIMEOUT).ok().filter(|value| !value.is_null())
     }
 
-    pub fn diagnostics(&mut self, uri: &str, text: &str, style: Style) -> Option<Vec<Diag>> {
-        if style == Style::Cs {
-            let (made, map) = crate::gdscript::compile(text, Style::Cs).ok()?;
-            let prepared: Prepared = self.prepare(uri, &made, Style::Gd)?;
-            let answer: Value = self.ask(&prepared, "validate", json!([made, prepared.res]))?;
-            return Some(diagnostics_from_engine(&answer, text, &prepared.res, Some(&map)));
-        }
-        let prepared: Prepared = self.prepare(uri, text, style)?;
+    pub fn diagnostics(&mut self, uri: &str, text: &str) -> Option<Vec<Diag>> {
+        let prepared: Prepared = self.prepare(uri, text)?;
         let answer: Value = self.ask(&prepared, "validate", json!([text, prepared.res]))?;
-        Some(diagnostics_from_engine(&answer, text, &prepared.res, None))
+        Some(diagnostics_from_engine(&answer, text, &prepared.res))
     }
 
-    pub fn completion(&mut self, uri: &str, text: &str, style: Style, line: usize, column: usize) -> Option<Value> {
-        if style == Style::Cs {
-            let point = crate::gdscript::cs_bridge::cursor_in_gdscript(text, line, column)?;
-            let found = self.completion(uri, &point.source, Style::Gd, point.line, point.column)?;
-            let renamed: Vec<Value> = found.as_array()?.iter().map(csharp_item).collect();
-            return Some(json!(renamed));
-        }
-        let prepared: Prepared = self.prepare(uri, text, style)?;
+    pub fn completion(&mut self, uri: &str, text: &str, line: usize, column: usize) -> Option<Value> {
+        let prepared: Prepared = self.prepare(uri, text)?;
         let before: String = {
             let current = text.split('\n').nth(line).unwrap_or("");
             current.chars().take(column).collect()
         };
-        if style == Style::Gd
-            && let Some((typed, quoted)) = node_prefix(&before)
-        {
+        if let Some((typed, quoted)) = node_prefix(&before) {
             let nodes: Vec<Value> = project_node_paths(&prepared.root, &prepared.res)
                 .into_iter()
                 .filter(|p| p.starts_with(&typed))
@@ -354,18 +326,14 @@ impl EngineBridge {
         answer["items"].is_array().then(|| json!(completion_items(&answer)))
     }
 
-    pub fn signature(&mut self, uri: &str, text: &str, style: Style, line: usize, column: usize) -> Option<Option<Value>> {
-        if style == Style::Cs {
-            let point = crate::gdscript::cs_bridge::cursor_in_gdscript(text, line, column)?;
-            return self.signature(uri, &point.source, Style::Gd, point.line, point.column);
-        }
-        let prepared: Prepared = self.prepare(uri, text, style)?;
+    pub fn signature(&mut self, uri: &str, text: &str, line: usize, column: usize) -> Option<Option<Value>> {
+        let prepared: Prepared = self.prepare(uri, text)?;
         let answer: Value = self.ask(&prepared, "hint", json!([text, prepared.res, line, column]))?;
         Some(signature_help(answer.as_str().unwrap_or("")))
     }
 
-    fn lookup(&mut self, uri: &str, text: &str, style: Style, line: usize, column: usize) -> Option<(Prepared, Value)> {
-        let prepared: Prepared = self.prepare(uri, text, style)?;
+    fn lookup(&mut self, uri: &str, text: &str, line: usize, column: usize) -> Option<(Prepared, Value)> {
+        let prepared: Prepared = self.prepare(uri, text)?;
         let index: usize = text.split('\n').take(line).map(|text_line| text_line.chars().count() + 1).sum::<usize>() + column;
         let symbol: String = word_at(text, index);
         if symbol.is_empty() {
@@ -375,12 +343,8 @@ impl EngineBridge {
         Some((prepared, answer))
     }
 
-    pub fn hover(&mut self, uri: &str, text: &str, style: Style, line: usize, column: usize) -> Option<Option<Value>> {
-        if style == Style::Cs {
-            let (point, _) = crate::gdscript::cs_bridge::symbol_in_gdscript(text, line, column)?;
-            return self.hover(uri, &point.source, Style::Gd, point.line, point.column.saturating_sub(1));
-        }
-        let (_, answer) = self.lookup(uri, text, style, line, column)?;
+    pub fn hover(&mut self, uri: &str, text: &str, line: usize, column: usize) -> Option<Option<Value>> {
+        let (_, answer) = self.lookup(uri, text, line, column)?;
         let summary: Option<String> = if answer["ok"] == Value::Bool(true) { lookup_summary(&answer) } else { None };
         Some(
             summary
@@ -388,21 +352,8 @@ impl EngineBridge {
         )
     }
 
-    pub fn definition(&mut self, uri: &str, text: &str, style: Style, line: usize, column: usize) -> Option<Option<Value>> {
-        if style == Style::Cs {
-            let (point, _) = crate::gdscript::cs_bridge::symbol_in_gdscript(text, line, column)?;
-            let found = self.definition(uri, &point.source, Style::Gd, point.line, point.column.saturating_sub(1))?;
-            return Some(found.map(|mut at| {
-                if at["uri"] == uri
-                    && let Some(own) =
-                        at["range"]["start"]["line"].as_u64().and_then(|l| crate::gdscript::cs_bridge::source_line_of(text, l as usize))
-                {
-                    at["range"] = json!({"start": {"line": own, "character": 0}, "end": {"line": own, "character": 0}});
-                }
-                at
-            }));
-        }
-        let (prepared, answer) = self.lookup(uri, text, style, line, column)?;
+    pub fn definition(&mut self, uri: &str, text: &str, line: usize, column: usize) -> Option<Option<Value>> {
+        let (prepared, answer) = self.lookup(uri, text, line, column)?;
         if answer["ok"] != Value::Bool(true) {
             return Some(None);
         }
@@ -624,13 +575,9 @@ pub fn missing_node_diags(root: &Path, script_res: &str, text: &str) -> Vec<Diag
     out
 }
 
-/// The GDScript the game runs for this script, and after it that of every project script it extends. None while a script in the
-/// C# style has a mistake: what it extends is not known then.
-fn text_with_bases(root: &Path, script_res: &str, text: &str) -> Option<String> {
-    let mut own = match crate::gdscript::detect(text) {
-        Style::Cs => crate::gdscript::compile(text, Style::Cs).ok()?.0,
-        _ => text.to_string(),
-    };
+/// The text of a script, and after it that of every project script it extends.
+fn text_with_bases(root: &Path, script_res: &str, text: &str) -> String {
+    let mut own = text.to_string();
     let mut all = own.clone();
     let mut seen = vec![script_res.to_string()];
     while let Some(base) = class_cache::extended_script(root, seen.last().map_or("", String::as_str), &own) {
@@ -641,20 +588,20 @@ fn text_with_bases(root: &Path, script_res: &str, text: &str) -> Option<String> 
         all.push_str(&own);
         seen.push(base);
     }
-    Some(all)
+    all
 }
 
 /// Warnings for scene connections into this script whose `_on_…` method neither the script nor one it extends has.
 pub fn missing_connection_diags(root: &Path, script_res: &str, text: &str) -> Vec<Diag> {
     let mut out: Vec<Diag> = vec![];
     let mut reported: Vec<String> = vec![];
-    let mut all: Option<Option<String>> = None;
+    let mut all: Option<String> = None;
     for using in script_uses(root, script_res) {
         for Connection { signal, from, method, .. } in &using.calls {
             if !method.starts_with("_on_") || text.contains(method.as_str()) || reported.contains(method) {
                 continue;
             }
-            let Some(all) = all.get_or_insert_with(|| text_with_bases(root, script_res, text)) else { return vec![] };
+            let all = all.get_or_insert_with(|| text_with_bases(root, script_res, text));
             if all.contains(method.as_str()) {
                 continue;
             }

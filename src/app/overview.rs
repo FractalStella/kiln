@@ -94,10 +94,7 @@ pub fn todo_in(line: &str, hash_comments: bool) -> Option<(String, String)> {
 
 fn code_todos(file: &Path, out: &mut Vec<Task>) {
     let ext = file.extension().and_then(|x| x.to_str()).unwrap_or("");
-    if !matches!(ext, "gd" | "kn" | "ember" | "cs" | "gdshader") || std::fs::metadata(file).is_ok_and(|m| m.len() > 600_000) {
-        return;
-    }
-    if ext == "gd" && file.with_extension("kn").is_file() {
+    if !matches!(ext, "gd" | "ember" | "cs" | "gdshader") || std::fs::metadata(file).is_ok_and(|m| m.len() > 600_000) {
         return;
     }
     let Ok(text) = std::fs::read_to_string(file) else { return };
@@ -106,7 +103,7 @@ fn code_todos(file: &Path, out: &mut Vec<Task>) {
         if out.len() >= 200 {
             break;
         }
-        let found = todo_in(line, matches!(ext, "gd" | "kn")).or_else(|| if ext == "kn" { todo_in(line, false) } else { None });
+        let found = todo_in(line, ext == "gd");
         if let Some((title, who)) = found {
             out.push(Task {
                 title,
@@ -315,7 +312,7 @@ pub fn gather(folder: &Path, jam: &str) -> Data {
                 } else {
                     match p.extension().and_then(|x| x.to_str()) {
                         Some("tscn") => out.0 += 1,
-                        Some("gd" | "cs" | "kn" | "ember") => {
+                        Some("gd" | "cs" | "ember") => {
                             out.1 += 1;
                             code_todos(&p, todos);
                         }

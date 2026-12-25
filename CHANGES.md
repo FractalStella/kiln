@@ -15,3 +15,5 @@ The 0.32.0 section is a draft gathered from its betas: edit it before merging in
 - Paint: multi-stop gradients, paper texture, impasto and watercolour bleed; JPEG, WebP, TIFF and layered PSD files,
   colour profiles and 16-bit export; timelapse recording and a pen pressure curve.
 - Kiln can update itself to beta test builds (Settings > Updates), which install next to your normal Kiln.
+- The old Ember language of `.kn` files is gone. Games that used it keep the GDScript files it wrote, which now open and
+  edit like any other script.

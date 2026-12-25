@@ -1,7 +1,7 @@
 //! Reads what Godot's own script tools answer (completion, call hints) and adds what they leave out: constants of a type, snippets, the reference page of a name.
 
-use super::project::{is_script, res_path, runs_as, style_of};
-use super::{Style, cs_bridge, docs, engine_diag, ide as eide};
+use super::project::{is_script, res_path};
+use super::{docs, engine_diag, ide as eide};
 use crate::lang::lsp_engine;
 use crate::ui::code::text::line_col;
 use serde::{Deserialize, Serialize};
@@ -20,42 +20,6 @@ pub struct Snippet {
     pub body: String,
     #[serde(default)]
     pub about: String,
-}
-
-pub fn own_names(items: &Value, written: &std::collections::HashMap<String, String>) -> Value {
-    let mut out = items.clone();
-    for item in out.as_array_mut().into_iter().flatten() {
-        let mut own = false;
-        for key in ["display", "insert"] {
-            if let Some(name) = item[key].as_str() {
-                let split = name.find(['(', ')']).unwrap_or(name.len());
-                if let Some(w) = written.get(&name[..split]) {
-                    item[key] = Value::String(format!("{w}{}", &name[split..]));
-                    own = true;
-                }
-            }
-        }
-        if own {
-            item["own"] = Value::Bool(true);
-        }
-    }
-    out
-}
-
-pub fn csharp_names(items: &Value) -> Value {
-    let mut out = items.clone();
-    for item in out.as_array_mut().into_iter().flatten() {
-        if item["own"] != Value::Bool(true) && matches!(item["kind"].as_i64(), Some(1..=4)) {
-            for key in ["display", "insert"] {
-                if let Some(name) = item[key].as_str() {
-                    let split = name.find(['(', ')']).unwrap_or(name.len());
-                    let renamed = format!("{}{}", super::names::api_name_in_csharp(&name[..split]), &name[split..]);
-                    item[key] = Value::String(renamed);
-                }
-            }
-        }
-    }
-    out
 }
 
 pub fn completion_kind(kind: i64) -> char {
@@ -276,10 +240,10 @@ pub struct Point {
 
 /// The res:// path the engine gets for a script. A script that is not on disk yet borrows a stand-in, so the engine can still place it.
 fn engine_res(root: &Path, path: &Path, text: &str) -> Option<String> {
-    if !path.exists() && style_of(path, text) == Style::Gd {
+    if !path.exists() {
         return lsp_engine::shadow_res(root, path, text);
     }
-    Some(res_path(root, &runs_as(path)))
+    Some(res_path(root, path))
 }
 
 /// Gives `$Node` the type it has in the scene, which the engine only knows for the scene it has open.
@@ -299,10 +263,7 @@ pub fn caret_point(root: &Path, path: &Path, text: &str, cursor: usize) -> Optio
     }
     let (line, column) = line_col(text, cursor);
     let res = engine_res(root, path, text)?;
-    if style_of(path, text) == Style::Cs {
-        let at = cs_bridge::cursor_in_gdscript(text, line, column)?;
-        return Some(Point { source: at.source, res, line: at.line, column: at.column });
-    }
+
     let before: String = text.chars().take(cursor).collect();
     Some(with_node_type(root, path, Point { source: text.to_string(), res, line, column }, &before))
 }
@@ -315,31 +276,16 @@ pub fn symbol_point(root: &Path, path: &Path, text: &str, index: usize) -> Optio
     }
     let (line, column) = line_col(text, index);
     let res = engine_res(root, path, text)?;
-    if style_of(path, text) == Style::Cs {
-        let (at, named) = cs_bridge::symbol_in_gdscript(text, line, column)?;
-        return Some((Point { source: at.source, res, line: at.line, column: at.column.saturating_sub(1) }, named));
-    }
+
     Some((Point { source: text.to_string(), res, line, column }, symbol))
 }
 
-/// What the engine's analyzer reads for a script: the source, its res:// path, and for written GDScript the line each line came from.
-pub fn lint_source(root: &Path, path: &Path, text: &str) -> Option<(String, String, Option<Vec<u32>>)> {
-    if !is_script(path) {
-        return None;
-    }
-    let res = res_path(root, &runs_as(path));
-    match style_of(path, text) {
-        Style::Cs => super::compile(text, Style::Cs).ok().map(|(made, map)| (made, res, Some(map))),
-        _ => Some((text.to_string(), res, None)),
-    }
-}
-
 /// The problems in an analyzer's answer, without the ones about classes the engine has not read yet. Nothing when it could not answer.
-pub fn problems(reply: &Value, text: &str, res: &str, map: Option<&[u32]>, classes: &[String]) -> Option<Vec<super::Diag>> {
+pub fn problems(reply: &Value, text: &str, res: &str, classes: &[String]) -> Option<Vec<super::Diag>> {
     if reply["ok"] != Value::Bool(true) || !reply["diags"].is_array() {
         return None;
     }
-    let mut found = engine_diag::diagnostics_from_engine(&reply["diags"], text, res, map);
+    let mut found = engine_diag::diagnostics_from_engine(&reply["diags"], text, res);
     let unknown = |m: &str| m.contains("not declared") || m.contains("Could not find") || m.contains("Could not resolve");
     found.retain(|d| !(unknown(&d.msg) && classes.iter().any(|c| d.msg.contains(&format!("\"{c}\"")))));
     Some(found)
@@ -347,9 +293,6 @@ pub fn problems(reply: &Value, text: &str, res: &str, map: Option<&[u32]>, class
 
 /// The nodes a `$` or `get_node("` being typed can reach, and where the typed path starts.
 pub fn node_paths(root: &Path, path: &Path, text: &str, cursor: usize) -> Option<(usize, Vec<eide::Item2>)> {
-    if style_of(path, text) != Style::Gd {
-        return None;
-    }
     let before: String = text.chars().take(cursor).collect();
     let (typed, quoted) = lsp_engine::node_prefix(&before)?;
     let items: Vec<eide::Item2> = lsp_engine::project_node_paths(root, &res_path(root, path))
@@ -361,16 +304,11 @@ pub fn node_paths(root: &Path, path: &Path, text: &str, cursor: usize) -> Option
 }
 
 /// The list to offer from the engine's answer, for the word between `start` and `cursor`.
-pub fn offered(items: &Value, path: &Path, text: &str, (start, cursor): (usize, usize), own: &[Snippet]) -> Vec<eide::Item2> {
+pub fn offered(items: &Value, text: &str, (start, cursor): (usize, usize), own: &[Snippet]) -> Vec<eide::Item2> {
     let prefix: String = text.chars().skip(start).take(cursor.saturating_sub(start)).collect();
-    let csharp = style_of(path, text) == Style::Cs;
-    let mut list = if csharp {
-        engine_items(&csharp_names(&own_names(items, &eide::written_names(text))), &prefix)
-    } else {
-        engine_items(items, &prefix)
-    };
+    let mut list = engine_items(items, &prefix);
     add_type_members(&mut list, text, start, &prefix);
-    if !csharp && start.checked_sub(1).and_then(|before| text.chars().nth(before)) != Some('.') {
+    if start.checked_sub(1).and_then(|before| text.chars().nth(before)) != Some('.') {
         list.extend(snippets_for(text, start, &prefix, own));
     }
     list

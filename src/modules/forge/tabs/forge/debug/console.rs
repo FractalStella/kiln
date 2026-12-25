@@ -30,27 +30,6 @@ pub(super) fn source_of(line: &str) -> Option<(String, u32)> {
 
 const TRACE: &str = "[trace] ";
 
-type LineMaps = std::sync::Mutex<HashMap<PathBuf, (std::time::SystemTime, std::sync::Arc<Vec<u32>>)>>;
-static LINE_MAPS: std::sync::LazyLock<LineMaps> = std::sync::LazyLock::new(Default::default);
-
-pub(super) fn written_source(project: &Path, res: &str, line: u32) -> Option<(String, u32)> {
-    let ember = format!("{}.kn", res.strip_suffix(".gd")?);
-    let file = project.join(ember.trim_start_matches("res://"));
-    let changed = std::fs::metadata(&file).ok()?.modified().ok()?;
-    let mut maps = LINE_MAPS.lock().unwrap_or_else(|e| e.into_inner());
-    let map = match maps.get(&file) {
-        Some((at, map)) if *at == changed => map.clone(),
-        _ => {
-            let text = std::fs::read_to_string(&file).ok()?;
-            let map = std::sync::Arc::new(crate::gdscript::compile(&text, crate::gdscript::detect(&text)).ok()?.1);
-            maps.insert(file, (changed, map.clone()));
-            map
-        }
-    };
-    let at = *map.get(line.checked_sub(1)? as usize)?;
-    Some((ember, at + 1))
-}
-
 pub(super) fn is_continuation(line: &str) -> bool {
     let trimmed: &str = line.trim_start();
     (line.starts_with(char::is_whitespace)
@@ -341,9 +320,7 @@ impl Engine {
                     let key = format!("{nth}\u{2}{}", lines[0]);
                     let expanded = opened.as_ref() == Some(&key);
                     let (rect, row) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 25.0), egui::Sense::click());
-                    let source: Option<(String, u32)> = group_source(lines)
-                        .filter(|_| ui.is_rect_visible(rect))
-                        .map(|(p, n)| written_source(&project, &p, n).unwrap_or((p, n)));
+                    let source: Option<(String, u32)> = group_source(lines).filter(|_| ui.is_rect_visible(rect));
                     let text = plain_message(&lines[0]).to_string();
                     row.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &text));
                     let shade = match level {
@@ -432,19 +409,11 @@ impl Engine {
                     if expanded {
                         egui::Frame::NONE.inner_margin(egui::Margin { left: 82, right: 8, top: 3, bottom: 6 }).show(ui, |ui| {
                             for line in lines {
-                                let at = source_of(line);
-                                let mapped = at.as_ref().and_then(|(p, n)| written_source(&project, p, *n));
-                                if let Some((path, number)) =
-                                    mapped.clone().or(at.clone()).filter(|_| level == Level::Info || is_continuation(line))
-                                {
+                                if let Some((path, number)) = source_of(line).filter(|_| level == Level::Info || is_continuation(line)) {
                                     let name = line.trim_start().trim_start_matches(TRACE).trim_start_matches("at: ");
-                                    let text = match &mapped {
-                                        Some((kn, k)) => format!("{name}\n    written in {kn}:{k}"),
-                                        None => name.to_string(),
-                                    };
                                     let link = ui
                                         .add(
-                                            egui::Label::new(RichText::new(text).font(mono.clone()).color(theme::INFO))
+                                            egui::Label::new(RichText::new(name).font(mono.clone()).color(theme::INFO))
                                                 .wrap()
                                                 .sense(egui::Sense::click()),
                                         )

@@ -35,18 +35,12 @@ pub(crate) struct CodeLink {
     open: Option<OpenGame>,
 }
 
-/// The engine places of these breakpoints. A line that writes no GDScript has none.
-fn places_of(
-    root: &Path,
-    breakpoints: &HashMap<PathBuf, Vec<Breakpoint>>,
-    text_of: impl Fn(&Path) -> Option<String>,
-    ember: Option<&crate::lang::dot_ember::Game>,
-) -> Places {
+/// The engine places of these breakpoints. A line that does nothing in the game has none.
+fn places_of(root: &Path, breakpoints: &HashMap<PathBuf, Vec<Breakpoint>>, ember: Option<&crate::lang::dot_ember::Game>) -> Places {
     let mut places = Places::new();
     for (path, points) in breakpoints.iter().filter(|(path, _)| path.starts_with(root)) {
-        let Some(text) = text_of(path) else { continue };
         let lines: Vec<u32> = points.iter().map(|point| point.line).collect();
-        for (point, at) in points.iter().zip(project::engine_places(root, path, &text, &lines, ember)) {
+        for (point, at) in points.iter().zip(project::engine_places(root, path, &lines, ember)) {
             if let Some(at) = at {
                 places.insert(at, point.condition.trim().to_string());
             }
@@ -256,7 +250,7 @@ impl Engine {
     /// Godot named a line (res:// path, counted from 1): Code shows it as where the game stopped.
     pub(super) fn show_stop(&mut self, res: &str, line: i64) {
         let Some(root) = self.project() else { return };
-        self.xf.x.code.stopped = Some(project::source_place(&root, res, line, scripting::text_of));
+        self.xf.x.code.stopped = Some(project::source_place(&root, res, line));
         self.xf.x.code.shown = None;
         crate::modules::request_tab("code");
     }
@@ -295,7 +289,7 @@ impl Engine {
 
     pub(super) fn place_breakpoints(&mut self) {
         let Some(root) = self.project() else { return };
-        let now = places_of(&root, &self.xf.x.code.breakpoints, scripting::text_of, self.xf.x.ember.game.as_ref());
+        let now = places_of(&root, &self.xf.x.code.breakpoints, self.xf.x.ember.game.as_ref());
         for (at, on) in place_changes(&self.xf.x.code.places, &now) {
             self.send_breakpoint(at, on);
         }
@@ -365,13 +359,8 @@ impl Engine {
         if !(script.ends_with(".gd") || dot_ember::is_ember(Path::new(script))) || script.contains("::") {
             return;
         }
-        let file = project::source_file(&root.join(script.trim_start_matches("res://")));
+        let file = root.join(script.trim_start_matches("res://"));
         let text = scripting::text_of(&file).unwrap_or_default();
-        if project::style_of(&file, &text) == gdscript::Style::Cs {
-            let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            notify(Level::Info, format!("Connected. Add a {method} method to {name} to handle it"));
-            return;
-        }
         let added = wiring::with_method(&file, &text, method, args).and_then(|next| match next {
             Some(next) => self.change_script(&file, next.clone()).map(|()| Some(next)),
             None => Ok(None),
@@ -398,11 +387,6 @@ impl Engine {
         if in_code {
             return Ok(());
         }
-        if file.extension().is_some_and(|e| e == "kn")
-            && let Err(d) = project::compile_to_disk(file, text)
-        {
-            notify(Level::Error, format!("Line {}: {}", d.line + 1, d.msg));
-        }
         self.script_written(file, text);
         Ok(())
     }
@@ -422,7 +406,7 @@ impl Engine {
             self.cs_saved(file);
             return;
         }
-        let res = self.res_of(&project::runs_as(file));
+        let res = self.res_of(file);
         if project::is_script(file) {
             self.request_project_lint(file, text);
             self.place_breakpoints();

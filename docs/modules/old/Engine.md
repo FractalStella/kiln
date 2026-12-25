@@ -28,7 +28,7 @@ Godot runs in EDIT mode: the opened scene is instantiated under `KilnView` with 
 - (Checked 2026-12-02: tile painting (stage/tile_ed.rs), 2D/3D move/rotate/scale (godot/host/select.gd xform), box select (pick_rect), visual shader editor (vshader.rs), highlighting and editable children all exist. The old NOT-done list was stale.)
 
 ## R4: language + IDE
-See [[Ember]]. The engine tab gained script editing with highlighting, IntelliSense, lint, refactoring, debugging (Godot remote-debugger protocol over TCP, `--remote-debug`), Problems, Changes. New host calls: `class_list`, `class_info`, `check_script`.
+See [[GDScript]]. The engine tab gained script editing with highlighting, IntelliSense, lint, refactoring, debugging (Godot remote-debugger protocol over TCP, `--remote-debug`), Problems, Changes. New host calls: `class_list`, `class_info`, `check_script`.
 
 ## Build the engine (Linux)
 `python3 -m venv ~/Projects/base/godot-venv && ~/Projects/base/godot-venv/bin/pip install scons`, copy `godot/patches/kiln` into godot-src/platform/linuxbsd/, apply linuxbsd.patch, then
@@ -69,10 +69,9 @@ Host: `snap`, `xbegin([paths])`, `xdrag(mode,...)` (absolute from the drag start
 - Gotcha: `pick` prefers mesh hits over point picks (a group origin no longer steals clicks).
 
 ## Scripts, variants, assets, profiler (2026-11-23, night)
-- `scripts.rs`: templates (5 x 3 languages), `create_script`, `runtime_for`/`source_for` (a `.kn` has a generated `.gd` next to it that scenes attach), `script_entries` (hides generated files), the Add a script window, the Script card, the Attach menu, the Code station file list and welcome page. Dlg::NewScript has `template`; Acts `NewScript`, `FindUses`, `NewVariant`.
+- `scripts.rs`: templates, `create_script`, `script_entries`, the Add a script window, the Script card, the Attach menu, the Code station file list and welcome page. Dlg::NewScript has `template`; Acts `NewScript`, `FindUses`, `NewVariant`.
 - `assets.rs`: import parameter tables and the Import card (edits the `.import` file with `ini_set`, then Reimport), `create_variant` (inherited scene text), `copy_into_project` for OS file drops.
 - `profiler.rs`: `Prof` ring buffer, charts, watch expressions (`play_eval` through the host's Expression class). Host: `_api_open` instantiates inherited scenes with GEN_EDIT_STATE_MAIN_INHERITED, `props` returns `rp` (resource path), `tree` returns `f` (scene file of instanced parts), `stats` has process/physics time, orphans, video memory.
-- Gotcha: attach the compiled `.gd`, open the `.kn`; never list generated `.gd` files.
 - Game pane (2026-11-24): `game.blank_since` times the wait for the first `.game` frame; after 8 s it shows an out-of-date-engine/failed-scene hint. Needs an engine built from the current `godot/patches/kiln` (see [[Gotchas]]).
 
 ## E2E suite (2026-11-24)
@@ -154,7 +153,7 @@ Export templates (`src/modules/engine/project/export.rs` `install_pack`): Kiln's
 - Git: projects keep `kiln/stage.json`, `kiln/builds.json`, `kiln/thumbs/`, `kiln/web/`, `kiln/played`, `.kiln_preview/`, `kiln_samples/` and Kiln's packages (`addons/kiln_*/`) out of git, also in a larger repository; the user's plugins and other people's add-ons stay in it, as nothing could bring them back on another computer: the line `addons/` that Kiln wrote before is taken out, and the user is told, when git reads the game or Forge opens it. A plugin of the user named `kiln_...`, which older versions allowed, stays out of git: rename it (`project/repo/private_files.rs` `KILN_IGNORED`, `keep_generated_out_of_git`, `tidy_git_once` when a git status is read, and on the first write of stage.json). Tracked copies are removed from the index (files stay).
 - Plugin and settings: Game settings is one list at the side with search (`projset::Sub`, `hub::hub_list`, Packages in it too); its pages show a Restart the engine button after a change that needs it; after an export, Kiln asks to switch on an add-on the module relies on (`Module::kit`, e.g. the dialogue plugin for Story) when it is in the game but off.
 - C# in Forge runs on [[Modules/Ide]].
-- Files (2026-12-05): generated `.gd` fold under their `.kn` (`library.rs` `nest_generated`, arrow on the `.kn`, `LibState.gen_open`). Dropping a scene-tree node on an exported node field fills it (`traits_card.rs` `takes_node`, used by every inspector row). The tree row sets one payload, `NodeDrop` (with `from`, the real path); it used to set a second plain-string payload that replaced it, so no field or editor drop ever saw a node. Reparenting in the tree reads `NodeDrop.from`.
+- Dropping a scene-tree node on an exported node field fills it (`traits_card.rs` `takes_node`, used by every inspector row). The tree row sets one payload, `NodeDrop` (with `from`, the real path); it used to set a second plain-string payload that replaced it, so no field or editor drop ever saw a node. Reparenting in the tree reads `NodeDrop.from`.
 - Add a node (`add_part.rs` `Picker`, a `ui::dialog`): pages by purpose (`kinds::GROUPS`, the kinds that fit the scene first), Often used, From add-ons and All nodes (Godot's class tree from the host's `classes` call; its first abstract level starts open). The search covers plain names, one-liners and every Godot class name, and chooses the best match, so Enter adds it. The one line of a class without a kind comes from the Godot reference (`ember::docs`).
 
 ## Moved from Developer notes (to sort when this note is rewritten)

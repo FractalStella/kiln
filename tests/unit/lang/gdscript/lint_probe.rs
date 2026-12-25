@@ -7,7 +7,7 @@ fn probe_which_syntax_errors_the_lint_sees() {
         "extends Node\nfunc _ready():\n\tif true\n\t\tpass\n",
         "extends Node\nfunc _ready():\n\tvar x = (1 + \n",
     ] {
-        let (_, d) = super::parse_lenient(src, super::Style::Gd);
+        let (_, d) = super::parse_lenient(src);
         println!("LINTPROBE {:?} -> {:?}", src.lines().nth(2), d.iter().map(|x| (x.warn, x.msg.clone())).collect::<Vec<_>>());
     }
 }
@@ -27,7 +27,7 @@ fn probe_false_alarms_on_valid_scripts() {
             }
             let Ok(src) = std::fs::read_to_string(&p) else { continue };
             files += 1;
-            for x in super::ide::lint(&src, super::Style::Gd, &db, &[]) {
+            for x in super::ide::lint(&src, &db, &[]) {
                 if x.warn {
                     warns += 1;
                 } else {

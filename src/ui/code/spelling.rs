@@ -10,7 +10,7 @@ pub fn dictionary() -> Option<&'static crate::util::proof::Dictionary> {
         .as_ref()
 }
 
-pub fn spelling_marks(ctx: &egui::Context, text: &str, style: crate::gdscript::Style) -> Vec<(usize, usize)> {
+pub fn spelling_marks(ctx: &egui::Context, text: &str, style: super::widget::Style) -> Vec<(usize, usize)> {
     let Some(words) = dictionary() else { return Vec::new() };
     let key = egui::Id::unique(("spelling", super::text::hash_of(text)));
     if let Some(found) = ctx.data(|d| d.get_temp::<std::sync::Arc<Vec<(usize, usize)>>>(key)) {
@@ -21,15 +21,15 @@ pub fn spelling_marks(ctx: &egui::Context, text: &str, style: crate::gdscript::S
     found
 }
 
-pub fn prose_spans(line: &str, style: crate::gdscript::Style) -> Vec<(usize, usize)> {
+pub fn prose_spans(line: &str, style: super::widget::Style) -> Vec<(usize, usize)> {
     let chars: Vec<char> = line.chars().collect();
     let mut spans = Vec::new();
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i];
-        let comment = if style == crate::gdscript::Style::Cs { c == '/' && chars.get(i + 1) == Some(&'/') } else { c == '#' };
+        let comment = if style == super::widget::Style::Braces { c == '/' && chars.get(i + 1) == Some(&'/') } else { c == '#' };
         if comment {
-            spans.push((i + if style == crate::gdscript::Style::Cs { 2 } else { 1 }, chars.len()));
+            spans.push((i + if style == super::widget::Style::Braces { 2 } else { 1 }, chars.len()));
             break;
         }
         if c == '"' || c == '\'' {
@@ -49,7 +49,7 @@ pub fn prose_spans(line: &str, style: crate::gdscript::Style) -> Vec<(usize, usi
     spans
 }
 
-pub fn misspelled(text: &str, style: crate::gdscript::Style, words: &crate::util::proof::Dictionary) -> Vec<(usize, usize)> {
+pub fn misspelled(text: &str, style: super::widget::Style, words: &crate::util::proof::Dictionary) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut base = 0;
     for line in text.split('\n') {

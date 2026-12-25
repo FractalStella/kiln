@@ -16,7 +16,6 @@ pub struct LibState {
     pub asked_at: Option<Instant>,
     pub picked: std::collections::BTreeSet<String>,
     pub anchor: Option<String>,
-    pub gen_open: std::collections::BTreeSet<PathBuf>,
 }
 
 pub(super) fn can_preview(path: &Path) -> bool {
@@ -75,8 +74,7 @@ fn duplicate(path: &Path) -> std::io::Result<PathBuf> {
     let target: PathBuf = copy_name(path);
     if path.extension().is_some_and(|extension| extension == "tscn" || extension == "tres") {
         crate::util::files::save_file(&target, without_header_uid(&std::fs::read_to_string(path)?))?;
-    } else if path.extension().is_some_and(|extension| extension == "gd" || extension == "kn" || extension == "ember" || extension == "cs")
-    {
+    } else if path.extension().is_some_and(|extension| extension == "gd" || extension == "ember" || extension == "cs") {
         let text = std::fs::read_to_string(path)?;
         crate::util::files::save_file(&target, renamed_script_class(&text, path, &target))?;
         super::scripts::ensure_uid(&target);
@@ -110,20 +108,7 @@ pub(super) fn renamed_script_class(text: &str, from: &Path, to: &Path) -> String
         }
         out.push(line.to_string());
     }
-    let joined = out.join("\n");
-    if joined != text || !from.extension().is_some_and(|e| e == "kn") || !text.contains("[GlobalClass]") {
-        return joined;
-    }
-    let class: Option<String> = text.lines().find_map(|l| {
-        l.split("class ")
-            .nth(1)
-            .map(|r| r.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect::<String>())
-            .filter(|n| !n.is_empty())
-    });
-    match class {
-        Some(name) => super::history::rename_csharp_class(text, &name, &format!("{name}Copy")),
-        None => joined,
-    }
+    out.join("\n")
 }
 
 fn favorites_file(project: &Path) -> PathBuf {

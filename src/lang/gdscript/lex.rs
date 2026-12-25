@@ -24,7 +24,7 @@ pub struct Tok {
 
 const OPS: &[&str] = &[
     "**=", "<<=", ">>=", "...", "**", "<<", ">>", "==", "!=", "<=", ">=", "&&", "||", "->", "=>", "+=", "-=", "*=", "/=", "%=", "&=", "|=",
-    "^=", ":=", "++", "--", "??",
+    "^=", ":=", "??",
 ];
 
 fn lambda_header_ends_here(toks: &[Tok]) -> bool {
@@ -65,7 +65,7 @@ fn lambda_header_ends_here(toks: &[Tok]) -> bool {
     false
 }
 
-pub fn lex(src: &str, style: Style) -> Result<Vec<Tok>, Diag> {
+pub fn lex(src: &str) -> Result<Vec<Tok>, Diag> {
     let chars: Vec<char> = src.chars().collect();
     let n = chars.len();
     let mut toks: Vec<Tok> = vec![];
@@ -80,7 +80,7 @@ pub fn lex(src: &str, style: Style) -> Result<Vec<Tok>, Diag> {
         };
     }
     while i < n {
-        if line_start && style == Style::Gd && (depth == 0 || lam.last().is_some_and(|l| l.0 == depth)) {
+        if line_start && (depth == 0 || lam.last().is_some_and(|l| l.0 == depth)) {
             let mut w = 0u32;
             let mut j = i;
             while j < n && (chars[j] == ' ' || chars[j] == '\t') {
@@ -155,7 +155,7 @@ pub fn lex(src: &str, style: Style) -> Result<Vec<Tok>, Diag> {
         if !matches!(c, '\n' | '\r' | ' ' | '\t') {
             line_start = false;
         }
-        if c == '\n' && style == Style::Gd && depth > 0 && lam.last().is_none_or(|l| l.0 != depth) && lambda_header_ends_here(&toks) {
+        if c == '\n' && depth > 0 && lam.last().is_none_or(|l| l.0 != depth) && lambda_header_ends_here(&toks) {
             lam.push((depth, *indents.last().unwrap_or(&0)));
             push!(T::Nl, line, col, col + 1, false);
             i += 1;
@@ -165,7 +165,7 @@ pub fn lex(src: &str, style: Style) -> Result<Vec<Tok>, Diag> {
             continue;
         }
         if c == '\n' {
-            if style == Style::Gd && (depth == 0 || lam.last().is_some_and(|l| l.0 == depth)) {
+            if depth == 0 || lam.last().is_some_and(|l| l.0 == depth) {
                 if !matches!(toks.last().map(|t| &t.t), Some(T::Nl) | None) {
                     push!(T::Nl, line, col, col + 1, false);
                 }
@@ -211,8 +211,8 @@ pub fn lex(src: &str, style: Style) -> Result<Vec<Tok>, Diag> {
         }
         let (l0, c0) = (line, col);
         let own_line = toks.last().is_none_or(|t| t.line != line || matches!(t.t, T::Indent | T::Dedent));
-        if (style == Style::Gd && c == '#') || (style == Style::Cs && c == '/' && i + 1 < n && chars[i + 1] == '/') {
-            let start = i + if c == '#' { 1 } else { 2 };
+        if c == '#' {
+            let start = i + 1;
             while i < n && chars[i] != '\n' {
                 i += 1;
             }
@@ -222,21 +222,7 @@ pub fn lex(src: &str, style: Style) -> Result<Vec<Tok>, Diag> {
             col += w + 1;
             continue;
         }
-        if style == Style::Cs && c == '/' && i + 1 < n && chars[i + 1] == '*' {
-            let start = i + 2;
-            i += 2;
-            while i + 1 < n && !(chars[i] == '*' && chars[i + 1] == '/') {
-                if chars[i] == '\n' {
-                    line += 1;
-                    col = 0;
-                }
-                i += 1;
-            }
-            let text: String = chars[start..i.min(n)].iter().collect();
-            i = (i + 2).min(n);
-            push!(T::Comment(text.trim().to_string()), l0, c0, c0 + 2, own_line);
-            continue;
-        }
+
         if (c.is_alphabetic() || c == '_' || (!c.is_ascii() && !c.is_whitespace()))
             && !(c == 'r' && i + 1 < n && (chars[i + 1] == '"' || chars[i + 1] == '\''))
         {
@@ -290,26 +276,15 @@ pub fn lex(src: &str, style: Style) -> Result<Vec<Tok>, Diag> {
                     }
                 }
             }
-            let mut s: String = chars[start..i].iter().collect();
+            let s: String = chars[start..i].iter().collect();
             let w = (i - start) as u32;
-            if style == Style::Cs
-                && i < n
-                && matches!(chars[i], 'f' | 'F' | 'd' | 'D' | 'L' | 'l' | 'u' | 'U' | 'm' | 'M')
-                && !(i + 1 < n && (chars[i + 1].is_alphanumeric() || chars[i + 1] == '_'))
-            {
-                if matches!(chars[i], 'f' | 'F') && !s.contains('.') && !s.contains(['e', 'E']) {
-                    s.push_str(".0");
-                }
-                i += 1;
-                col += 1;
-            }
             push!(T::Num(s), l0, c0, c0 + w, false);
             col += w;
             continue;
         }
         let quote_at = |k: usize| k < n && (chars[k] == '"' || chars[k] == '\'');
         let mut pre = 0;
-        if (c == 'r' || c == '&' || c == '^' || (style == Style::Cs && (c == '@' || c == '$'))) && quote_at(i + 1) {
+        if (c == 'r' || c == '&' || c == '^') && quote_at(i + 1) {
             pre = 1;
         }
         if c == '"' || c == '\'' || pre == 1 {
@@ -333,9 +308,6 @@ pub fn lex(src: &str, style: Style) -> Result<Vec<Tok>, Diag> {
                         i += 1;
                     }
                     if i < n && chars[i] == '\n' {
-                        if style != Style::Gd && pre == 0 {
-                            return Err(Diag::err(line, c0, "Unterminated string"));
-                        }
                         line += 1;
                     }
                     i += 1;
@@ -384,9 +356,6 @@ pub fn lex(src: &str, style: Style) -> Result<Vec<Tok>, Diag> {
         }
         let mut found = None;
         for op in OPS {
-            if style == Style::Gd && (*op == "++" || *op == "--") {
-                continue;
-            }
             let o: Vec<char> = op.chars().collect();
             if i + o.len() <= n && chars[i..i + o.len()] == o[..] {
                 found = Some(*op);
@@ -435,14 +404,12 @@ pub fn lex(src: &str, style: Style) -> Result<Vec<Tok>, Diag> {
         i += w as usize;
         col += w;
     }
-    if style == Style::Gd {
-        if !matches!(toks.last().map(|t| &t.t), Some(T::Nl) | None) {
-            toks.push(Tok { t: T::Nl, line, col, end: col, own: false });
-        }
-        while indents.len() > 1 {
-            indents.pop();
-            toks.push(Tok { t: T::Dedent, line, col: 0, end: 0, own: false });
-        }
+    if !matches!(toks.last().map(|t| &t.t), Some(T::Nl) | None) {
+        toks.push(Tok { t: T::Nl, line, col, end: col, own: false });
+    }
+    while indents.len() > 1 {
+        indents.pop();
+        toks.push(Tok { t: T::Dedent, line, col: 0, end: 0, own: false });
     }
     toks.push(Tok { t: T::Eof, line, col, end: col, own: false });
     Ok(toks)

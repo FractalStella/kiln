@@ -1,9 +1,3 @@
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Style {
-    Gd,
-    Cs,
-}
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Pos {
     pub line: u32,
@@ -43,7 +37,6 @@ pub struct VarDecl {
     pub col: u32,
     pub trail: Option<String>,
     pub acc: Vec<Accessor>,
-    pub mods: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -64,7 +57,6 @@ pub struct Func {
     pub line: u32,
     pub end_line: u32,
     pub col: u32,
-    pub mods: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -96,7 +88,6 @@ pub enum Item {
     Blank,
     Extends(String),
     ClassName(String),
-    CsName(String),
     Tool,
     Annot(Annot),
     Var(VarDecl),

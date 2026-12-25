@@ -2,7 +2,7 @@
 
 use super::super::Code;
 use crate::gdscript::ide;
-use crate::gdscript::project::{self, res_path, runs_as};
+use crate::gdscript::project::{self, res_path};
 use crate::modules::scripting::{Renamed, ToForge};
 use crate::project::refs;
 use crate::ui::code::text::line_col;
@@ -26,8 +26,8 @@ pub struct RenameAsk {
 }
 
 /// `text` with every use of `old` renamed, or only the ones in a range of lines.
-fn renamed(path: &Path, text: &str, old: &str, new: &str, range: Option<(u32, u32)>) -> String {
-    let mut places = ide::references(text, project::style_of(path, text), old, range);
+fn renamed(text: &str, old: &str, new: &str, range: Option<(u32, u32)>) -> String {
+    let mut places = ide::references(text, old, range);
     places.sort_by_key(|p| std::cmp::Reverse((p.0, p.1)));
     let mut lines: Vec<Vec<char>> = text.split('\n').map(|l| l.chars().collect()).collect();
     for (line, col, len) in places {
@@ -43,7 +43,7 @@ impl Code {
     pub(in super::super) fn start_script_rename(&mut self) {
         let (Some(old), Some(d)) = (self.name_here(), self.current()) else { return };
         let (line, _) = line_col(&d.text, d.cursor);
-        let local = project::is_local(&d.path, &d.text, &old, line).then_some(line as u32);
+        let local = project::is_local(&d.text, &old, line).then_some(line as u32);
         self.godot.rename = Some(RenameAsk { file: d.path.clone(), new: old.clone(), old, local, everywhere: false, others: vec![] });
     }
 
@@ -100,8 +100,8 @@ impl Code {
         let (old, new) = (ask.old.as_str(), ask.new.as_str());
         let text = self.docs[i].text.clone();
         if let Some(line) = ask.local {
-            let range = ide::function_range(&text, project::style_of(&ask.file, &text), line);
-            if let Err(e) = self.give_text(i, renamed(&ask.file, &text, old, new, range)) {
+            let range = ide::function_range(&text, line);
+            if let Err(e) = self.give_text(i, renamed(&text, old, new, range)) {
                 self.say(format!("Nothing was renamed: {e}"));
             }
             return;
@@ -119,7 +119,7 @@ impl Code {
             else {
                 continue;
             };
-            if let Err(e) = self.write_renamed(&file, renamed(&file, &before, old, new, None)) {
+            if let Err(e) = self.write_renamed(&file, renamed(&before, old, new, None)) {
                 if file == ask.file {
                     // Its own script comes first: the others and the scenes keep the name it has.
                     self.say(format!("Nothing was renamed: {e:#}"));
@@ -131,10 +131,10 @@ impl Code {
                 continue;
             }
             if refs::exports_var(&before, old) {
-                exported_by.push(res_path(&root, &runs_as(&file)));
+                exported_by.push(res_path(&root, &file));
             }
         }
-        let script = (!ask.everywhere).then(|| res_path(&root, &runs_as(&ask.file)));
+        let script = (!ask.everywhere).then(|| res_path(&root, &ask.file));
         let values = if exported_by.is_empty() { 0 } else { refs::rename_property_in_scenes(&root, &exported_by, old, new) };
         let connections = match &script {
             Some(script) => refs::rename_method_for_script(&root, script, old, new),

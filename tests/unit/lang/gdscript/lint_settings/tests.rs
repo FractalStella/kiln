@@ -1,6 +1,5 @@
 use super::*;
 use crate::gdscript::{
-    Style,
     ide::{Db, lint_with},
     warnings::Code,
 };
@@ -17,7 +16,7 @@ const UNUSED: &str = "extends Node\nfunc f():\n\tvar unused = 1\n";
 
 fn unused_count(project: &Path, file: &str) -> Vec<bool> {
     let options: LintOptions = options_for(Some(project), &project.join(file));
-    lint_with(UNUSED, Style::Gd, &Db::new(), &[], &options)
+    lint_with(UNUSED, &Db::new(), &[], &options)
         .into_iter()
         .filter(|diagnostic| diagnostic.code == Some(Code::UnusedVariable))
         .map(|diagnostic| diagnostic.warn)

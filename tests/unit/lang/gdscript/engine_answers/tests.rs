@@ -1,10 +1,7 @@
 use super::*;
 use serde_json::json;
 #[test]
-fn a_method_name_finds_its_documentation_from_csharp_or_gdscript() {
-    let cs = "public partial class P : CharacterBody2D {\n  void F() { MoveAndSlide(); }\n}\n";
-    let at = cs.find("MoveAndSlide").unwrap() + 3;
-    assert_eq!(docs_for(cs, at), Some(docs::Target::Member("CharacterBody2D".into(), "move_and_slide".into())));
+fn a_method_name_finds_its_documentation() {
     let gd = "extends Node2D\nfunc _ready():\n\tadd_child(null)\n";
     assert_eq!(docs_for(gd, gd.find("add_child").unwrap() + 2), Some(docs::Target::Member("Node".into(), "add_child".into())));
     assert_eq!(docs_for("var v = Vector2.ZERO", 10), Some(docs::Target::Class("Vector2".into())));
@@ -89,32 +86,4 @@ fn snippets_appear_at_the_start_of_a_line_with_its_indent() {
     let inline = "var x = fo";
     assert!(snippets_for(inline, inline.chars().count() - 2, "fo", &[]).is_empty());
     assert!(snippets_for(text, start + 1, "f", &[]).is_empty());
-}
-
-#[test]
-fn csharp_style_ember_offers_godot_methods_in_csharp_style() {
-    let items = serde_json::json!([
-        {"display": "move_and_slide()", "insert": "move_and_slide()", "kind": 1},
-        {"display": "velocity", "insert": "velocity", "kind": 4}
-    ]);
-    let out = csharp_names(&items);
-    assert_eq!(out[0]["insert"], "MoveAndSlide()");
-    assert_ne!(out[1]["insert"], "velocity");
-}
-
-#[test]
-fn engine_suggestions_for_own_members_use_the_written_names() {
-    let items = serde_json::json!([
-        {"display": "helper_method()", "insert": "helper_method()", "kind": 1},
-        {"display": "score_count", "insert": "score_count", "kind": 4},
-        {"display": "move_and_slide()", "insert": "move_and_slide()", "kind": 1}
-    ]);
-    let written: std::collections::HashMap<String, String> =
-        [("helper_method".to_string(), "HelperMethod".to_string()), ("score_count".to_string(), "scoreCount".to_string())]
-            .into_iter()
-            .collect();
-    let out = csharp_names(&own_names(&items, &written));
-    assert_eq!(out[0]["insert"], "HelperMethod()");
-    assert_eq!(out[1]["insert"], "scoreCount");
-    assert_eq!(out[2]["insert"], "MoveAndSlide()");
 }

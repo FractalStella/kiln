@@ -29,16 +29,12 @@ fn a_call_hint_becomes_signature_help_with_the_active_parameter() {
 #[test]
 fn without_an_engine_or_a_project_nothing_is_asked() {
     let mut bridge: EngineBridge = EngineBridge::without_engine();
-    assert!(bridge.diagnostics("file:///tmp/a.gd", "extends Node\n", Style::Gd).is_none());
-    assert!(bridge.completion("file:///tmp/a.gd", "x", Style::Gd, 0, 0).is_none());
+    assert!(bridge.diagnostics("file:///tmp/a.gd", "extends Node\n").is_none());
+    assert!(bridge.completion("file:///tmp/a.gd", "x", 0, 0).is_none());
     let with_engine_but_no_project: EngineBridge =
         EngineBridge { engine: Some(PathBuf::from("/does/not/exist")), workers: HashMap::new(), failed: HashSet::new() };
-    assert!(
-        with_engine_but_no_project
-            .prepare("file:///tmp/nowhere/a.gd", "", Style::Gd)
-            .is_some_and(|p| p.root.ends_with("kiln-loose-scripts"))
-    );
-    assert!(with_engine_but_no_project.prepare("file:///tmp/a.txt", "", Style::Gd).is_none());
+    assert!(with_engine_but_no_project.prepare("file:///tmp/nowhere/a.gd", "").is_some_and(|p| p.root.ends_with("kiln-loose-scripts")));
+    assert!(with_engine_but_no_project.prepare("file:///tmp/a.txt", "").is_none());
 }
 
 #[test]
@@ -63,36 +59,13 @@ fn e2e_a_loose_script_and_an_unsaved_script_are_answered_by_the_engine() {
     std::fs::create_dir_all(&folder).unwrap();
     let loose = crate::util::uri::of_path(&folder.join("alone.gd"));
     let wrong = "extends Node\nfunc f():\n\tvar n: int = \"words\"\n";
-    let found = bridge.diagnostics(&loose, wrong, Style::Gd).expect("the engine answers outside a project");
+    let found = bridge.diagnostics(&loose, wrong).expect("the engine answers outside a project");
     assert!(found.iter().any(|d| d.line == 2 && !d.warn), "{found:?}");
     std::fs::write(folder.join("game.kgame"), "config_version=5\n").unwrap();
     let unsaved = crate::util::uri::of_path(&folder.join("never_saved.gd"));
     let text = "extends Node\nvar speed := 2\nfunc f():\n\treturn speed\n";
-    let at = bridge.definition(&unsaved, text, Style::Gd, 3, 10).expect("engine").expect("found");
+    let at = bridge.definition(&unsaved, text, 3, 10).expect("engine").expect("found");
     assert_eq!((at["uri"].as_str(), at["range"]["start"]["line"].as_u64()), (Some(unsaved.as_str()), Some(1)));
-    let _ = std::fs::remove_dir_all(folder);
-}
-
-#[test]
-#[ignore = "needs the patched engine: set KILN_GODOT"]
-fn e2e_csharp_style_scripts_are_completed_defined_and_marked_by_the_engine() {
-    if crate::platform::engine::binary().is_none() {
-        return;
-    }
-    let mut bridge = EngineBridge::new();
-    let folder = std::env::temp_dir().join(format!("kiln-cs-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join("game.kgame"), "config_version=5\n").unwrap();
-    let uri = crate::util::uri::of_path(&folder.join("hero.kn"));
-    let typing = "public partial class Hero : Node2D\n{\n    public void Walk()\n    {\n        Position.\n    }\n}\n";
-    let found = bridge.completion(&uri, typing, Style::Cs, 4, 17).expect("completion");
-    assert!(found.as_array().unwrap().iter().any(|i| i["label"] == "Length()" || i["label"] == "X"), "{found}");
-    let code = "public partial class Hero : Node2D\n{\n    private int speed = 2;\n    public int Walk()\n    {\n        return speed;\n    }\n}\n";
-    let at = bridge.definition(&uri, code, Style::Cs, 5, 16).expect("engine").expect("found");
-    assert_eq!(at["range"]["start"]["line"], 2, "{at}");
-    let wrong = "public partial class Hero : Node2D\n{\n    public void Walk()\n    {\n        int count = \"many\";\n    }\n}\n";
-    let marks = bridge.diagnostics(&uri, wrong, Style::Cs).expect("diagnostics");
-    assert!(marks.iter().any(|d| d.line == 4 && !d.warn), "{marks:?}");
     let _ = std::fs::remove_dir_all(folder);
 }
 

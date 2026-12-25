@@ -65,11 +65,7 @@ fn facts(e: &Expr, truth: bool, out: &mut Vec<(String, String)>) {
     match e {
         Expr::Is(what, class) if truth => match &**what {
             Expr::Ident(name, _) => out.push((name.clone(), class.clone())),
-            Expr::Member(base, name, _)
-                if matches!(&**base, Expr::SelfE) || matches!(&**base, Expr::Ident(b, _) if b == "self" || b == "this") =>
-            {
-                out.push((name.clone(), class.clone()))
-            }
+            Expr::Member(base, name, _) if matches!(&**base, Expr::SelfE) => out.push((name.clone(), class.clone())),
             _ => {}
         },
         Expr::Unary(op, inner) if op == "not" || op == "!" => facts(inner, !truth, out),
@@ -120,13 +116,11 @@ impl C<'_> {
         {
             return;
         }
-        let snake: String = if self.sc.style == Style::Cs { super::names::to_snake(name) } else { name.to_string() };
-        let on_self: bool =
-            matches!(base, Expr::SelfE) || matches!(base, Expr::Ident(identifier, _) if identifier == "self" || identifier == "this");
-        if on_self && self.sc.syms.members.iter().any(|member| member.name == name || member.name == snake) {
+        let on_self: bool = matches!(base, Expr::SelfE);
+        if on_self && self.sc.syms.members.iter().any(|member| member.name == name) {
             return;
         }
-        if self.db.has_member(class, &snake) || self.db.has_member(class, name) || matches!(base_of(&snake), "name" | "script" | "owner") {
+        if self.db.has_member(class, name) || matches!(base_of(name), "name" | "script" | "owner") {
             return;
         }
         let end: u32 = position.col + name.chars().count() as u32;
@@ -174,28 +168,27 @@ impl C<'_> {
             }
             _ => return,
         };
-        let snake: String = if self.sc.style == Style::Cs { super::names::to_snake(name) } else { name.to_string() };
         if let Some(element) = class.strip_prefix("Array[").and_then(|x| x.strip_suffix(']')) {
-            let at = match snake.as_str() {
+            let at = match name {
                 "append" | "push_back" | "push_front" | "has" | "erase" | "count" | "find" | "rfind" | "fill" | "bsearch" => 0,
                 "insert" => 1,
                 _ => return,
             };
             if let Some(arg) = args.get(at) {
-                self.wrong_argument(line, arg, &snake, at, &element.to_string());
+                self.wrong_argument(line, arg, name, at, &element.to_string());
             }
             return;
         }
         if class.starts_with("class:") || PRIMS.contains(&base_of(&class)) || !self.db.loaded(&class) {
             return;
         }
-        let Some((_, method)) = self.db.method(&class, &snake) else { return };
+        let Some((_, method)) = self.db.method(&class, name) else { return };
         for (index, (arg, spec)) in args.iter().zip(method.args.iter()).enumerate() {
             let wanted = spec.split_once(':').map_or("", |(_, t)| t.trim());
             if wanted.is_empty() || wanted == "Variant" || wanted.contains('.') {
                 continue;
             }
-            self.wrong_argument(line, arg, &snake, index, wanted);
+            self.wrong_argument(line, arg, name, index, wanted);
         }
     }
     fn narrow(&mut self, cond: &Expr, truth: bool, line: u32) {
@@ -450,9 +443,9 @@ impl C<'_> {
     }
 }
 
-pub fn check(script: &Script, style: Style, syms: &Syms, db: &Db) -> Vec<Diag> {
+pub fn check(script: &Script, syms: &Syms, db: &Db) -> Vec<Diag> {
     let funcs: Vec<&Func> = script.items.iter().filter_map(|i| if let Item::Func(f) = i { Some(f) } else { None }).collect();
-    let mut c = C { out: vec![], sc: Scope { syms, locals: vec![], db, style }, funcs, ret: None, db, in_lambda: 0 };
+    let mut c = C { out: vec![], sc: Scope { syms, locals: vec![], db }, funcs, ret: None, db, in_lambda: 0 };
     fn visit(items: &[Item], c: &mut C) {
         for it in items {
             match it {

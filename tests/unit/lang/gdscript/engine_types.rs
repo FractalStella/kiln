@@ -28,11 +28,7 @@ fn db() -> Db {
 }
 
 fn errors(src: &str) -> Vec<(u32, String)> {
-    crate::gdscript::lint::lint(src, crate::gdscript::ast::Style::Gd, &db(), &[])
-        .into_iter()
-        .filter(|d| !d.warn)
-        .map(|d| (d.line, d.msg))
-        .collect()
+    crate::gdscript::lint::lint(src, &db(), &[]).into_iter().filter(|d| !d.warn).map(|d| (d.line, d.msg)).collect()
 }
 
 #[test]

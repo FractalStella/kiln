@@ -1,5 +1,5 @@
 //! Ember, the language of `.ember` files. Its compiler and its language server are one library (the crate `ember-lang`) that
-//! Kiln holds: this is all of Kiln that talks to it. `crate::gdscript` is the older language of the `.kn` files.
+//! Kiln holds: this is all of Kiln that talks to it. `crate::gdscript` is GDScript.
 
 use crate::gdscript::Diag;
 use crate::gdscript::ide::{Sym, SymKind, Syms};

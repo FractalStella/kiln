@@ -37,7 +37,7 @@ impl Db {
         Db { parents: names::class_parents(), ..Default::default() }
     }
     pub fn learn_script(&mut self, key: &str, source: &str) {
-        let Ok(script) = super::parse::parse(source, super::Style::Gd) else { return };
+        let Ok(script) = super::parse::parse(source) else { return };
         let mut names = vec![key.to_string()];
         let mut members = vec![];
         let mut tool = false;
@@ -305,12 +305,6 @@ pub const KEYWORDS_GD: &[&str] = &[
     "super",
     "void",
 ];
-pub const KEYWORDS_CS: &[&str] = &[
-    "if", "else", "for", "foreach", "while", "switch", "case", "default", "break", "continue", "return", "class", "new", "is", "in", "as",
-    "this", "base", "signal", "static", "const", "enum", "var", "await", "public", "private", "override", "void", "int", "float", "bool",
-    "string", "true", "false", "null", "using",
-];
-
 pub fn symbols(s: &Script) -> Syms {
     let mut y = Syms { extends: "RefCounted".into(), ..Default::default() };
     fn walk(items: &[Item], y: &mut Syms, top: bool) {
@@ -429,7 +423,6 @@ pub struct Scope<'a> {
     pub syms: &'a Syms,
     pub locals: Vec<Sym>,
     pub db: &'a Db,
-    pub style: Style,
 }
 
 pub fn locals_at(s: &Script, line: u32) -> Vec<Sym> {
@@ -508,22 +501,15 @@ pub fn locals_at(s: &Script, line: u32) -> Vec<Sym> {
     out
 }
 
-fn base_name(style: Style, n: &str) -> String {
-    if style == Style::Cs { names::to_snake(n) } else { n.to_string() }
-}
-
 impl Scope<'_> {
     pub fn find_local(&self, n: &str) -> Option<&Sym> {
         self.locals.iter().rev().find(|s| s.name == n)
     }
     fn find_member(&self, n: &str) -> Option<&Sym> {
-        self.syms
-            .members
-            .iter()
-            .find(|s| s.name == n || (self.style == Style::Cs && base_name(self.style, &s.name) == base_name(self.style, n)))
+        self.syms.members.iter().find(|s| s.name == n)
     }
     pub fn ident_type(&self, n: &str) -> Option<String> {
-        if n == "self" || n == "this" {
+        if n == "self" {
             return Some(self.syms.class_name.clone().unwrap_or_else(|| self.syms.extends.clone()));
         }
         if let Some(l) = self.find_local(n) {
@@ -532,11 +518,10 @@ impl Scope<'_> {
         if let Some(m) = self.find_member(n) {
             return if m.kind == SymKind::Func { Some("Callable".into()) } else { m.ty.clone() };
         }
-        let sn = base_name(self.style, n);
-        if let Some((_, t)) = self.db.prop(&self.syms.extends, &sn) {
+        if let Some((_, t)) = self.db.prop(&self.syms.extends, n) {
             return Some(t);
         }
-        if self.db.method(&self.syms.extends, &sn).is_some() {
+        if self.db.method(&self.syms.extends, n).is_some() {
             return Some("Callable".into());
         }
         if names::is_type(n) {
@@ -550,19 +535,14 @@ impl Scope<'_> {
             Expr::SelfE => self.ident_type("self"),
             Expr::Member(b, n, _) => {
                 let bt = self.expr_type(b)?;
-                let sn = base_name(self.style, n);
                 if let Some(c) = bt.strip_prefix("class:") {
-                    if self.db.has_member(c, &sn) || true {
-                        return None
-                            .or_else(|| self.db.method(c, &sn).map(|_| "Callable".to_string()))
-                            .or_else(|| self.db.prop(c, &sn).map(|p| p.1));
-                    }
+                    return self.db.method(c, n).map(|_| "Callable".to_string()).or_else(|| self.db.prop(c, n).map(|p| p.1));
                 }
                 self.db
-                    .prop(&bt, &sn)
+                    .prop(&bt, n)
                     .map(|p| p.1)
-                    .or_else(|| self.db.method(&bt, &sn).map(|_| "Callable".to_string()))
-                    .or_else(|| vec2_field(&bt, &sn))
+                    .or_else(|| self.db.method(&bt, n).map(|_| "Callable".to_string()))
+                    .or_else(|| vec2_field(&bt, n))
             }
             Expr::Call(c, _) => match &**c {
                 Expr::Ident(n, _) => {
@@ -575,13 +555,12 @@ impl Scope<'_> {
                     if n == "get_node" || n == "get_node_or_null" {
                         return Some("Node".into());
                     }
-                    self.db.method(&self.syms.extends, &base_name(self.style, n)).map(|m| m.1.r)
+                    self.db.method(&self.syms.extends, n).map(|m| m.1.r)
                 }
                 Expr::Member(b, n, _) => {
                     let bt = self.expr_type(b)?;
-                    let sn = base_name(self.style, n);
                     let c = bt.strip_prefix("class:").unwrap_or(&bt).to_string();
-                    self.db.method(&c, &sn).map(|m| m.1.r).filter(|r| !r.is_empty())
+                    self.db.method(&c, n).map(|m| m.1.r).filter(|r| !r.is_empty())
                 }
                 _ => None,
             },
@@ -674,46 +653,17 @@ fn receiver(line: &str, dot: usize) -> String {
     cs[i..dot].iter().collect()
 }
 
-pub fn written_names(src: &str) -> std::collections::HashMap<String, String> {
-    let (mut script, _) = parse_lenient(src, Style::Cs);
-    let before: Vec<Sym> = symbols(&script).members;
-    names::cs_to_gd(&mut script);
-    let after: Vec<Sym> = symbols(&script).members;
-    let mut out = std::collections::HashMap::new();
-    for a in &after {
-        if let Some(b) = before.iter().find(|b| b.line == a.line && b.col == a.col) {
-            if a.name != b.name {
-                out.insert(a.name.clone(), b.name.clone());
-            }
-        }
-    }
-    out
-}
-
-pub fn complete(src: &str, style: Style, line: usize, col: usize, db: &Db, extra: &[String]) -> (usize, Vec<Item2>) {
+pub fn complete(src: &str, line: usize, col: usize, db: &Db, extra: &[String]) -> (usize, Vec<Item2>) {
     let lines: Vec<&str> = src.lines().collect();
     let text = lines.get(line).copied().unwrap_or("");
     let (start, prefix) = word_back(text, col);
     let cs: Vec<char> = text.chars().collect();
     let blanked: String = src.lines().enumerate().map(|(i, l)| if i == line { "" } else { l }).collect::<Vec<_>>().join("\n");
-    let (mut script, _) = parse_lenient(&blanked, style);
-    let mut written: std::collections::HashMap<(u32, u32), String> = std::collections::HashMap::new();
-    if style == Style::Cs {
-        for m in symbols(&script).members.into_iter().chain(locals_at(&script, line as u32)) {
-            written.insert((m.line, m.col), m.name);
-        }
-        names::cs_to_gd(&mut script);
-    }
-    let mut syms = symbols(&script);
-    let mut locals = locals_at(&script, line as u32);
-    for m in syms.members.iter_mut().chain(locals.iter_mut()) {
-        if let Some(n) = written.get(&(m.line, m.col)) {
-            m.name = n.clone();
-        }
-    }
-    let scope = Scope { syms: &syms, locals, db, style };
+    let (script, _) = parse_lenient(&blanked);
+    let syms = symbols(&script);
+    let locals = locals_at(&script, line as u32);
+    let scope = Scope { syms: &syms, locals, db };
     let mut items: Vec<Item2> = vec![];
-    let pas = |n: &str| if style == Style::Cs { names::to_pascal(n) } else { n.to_string() };
     let push_members = |class: &str, only_static: bool, items: &mut Vec<Item2>| {
         for c in db.chain(class) {
             db.want(&c);
@@ -723,8 +673,8 @@ pub fn complete(src: &str, style: Style, line: usize, col: usize, db: &Db, extra
                         continue;
                     }
                     items.push(Item2 {
-                        label: pas(&m.n),
-                        insert: format!("{}(", pas(&m.n)),
+                        label: m.n.clone(),
+                        insert: format!("{}(", m.n),
                         detail: format!(
                             "{}({}){} · {}",
                             m.n,
@@ -737,12 +687,12 @@ pub fn complete(src: &str, style: Style, line: usize, col: usize, db: &Db, extra
                 }
                 if !only_static {
                     for (p, t) in &i.props {
-                        items.push(Item2 { label: pas(p), insert: pas(p), detail: format!("{p}: {t} · {c}"), kind: 'p' });
+                        items.push(Item2 { label: p.clone(), insert: p.clone(), detail: format!("{p}: {t} · {c}"), kind: 'p' });
                     }
                     for (s, a) in &i.signals {
                         items.push(Item2 {
-                            label: pas(s),
-                            insert: pas(s),
+                            label: s.clone(),
+                            insert: s.clone(),
                             detail: format!("signal {s}({}) · {c}", a.join(", ")),
                             kind: 's',
                         });
@@ -756,11 +706,8 @@ pub fn complete(src: &str, style: Style, line: usize, col: usize, db: &Db, extra
     };
     if start > 0 && cs.get(start - 1) == Some(&'.') {
         let recv = receiver(text, start - 1);
-        let mut sub = parse::P::new_expr(&recv, style);
-        let ty = sub
-            .as_mut()
-            .and_then(|e| scope.expr_type(e))
-            .or_else(|| if recv == "self" || recv == "this" { scope.ident_type("self") } else { None });
+        let mut sub = parse::P::new_expr(&recv);
+        let ty = sub.as_mut().and_then(|e| scope.expr_type(e)).or_else(|| if recv == "self" { scope.ident_type("self") } else { None });
         if let Some(t) = ty {
             if let Some(c) = t.strip_prefix("class:") {
                 push_members(c, true, &mut items);
@@ -772,12 +719,12 @@ pub fn complete(src: &str, style: Style, line: usize, col: usize, db: &Db, extra
                         "Vector3" => 3,
                         _ => 4,
                     }) {
-                        items.push(Item2 { label: pas(f), insert: pas(f), detail: format!("{f}: float"), kind: 'p' });
+                        items.push(Item2 { label: f.to_string(), insert: f.to_string(), detail: format!("{f}: float"), kind: 'p' });
                     }
                 }
                 if t == "Color" {
                     for f in ["r", "g", "b", "a"] {
-                        items.push(Item2 { label: pas(f), insert: pas(f), detail: format!("{f}: float"), kind: 'p' });
+                        items.push(Item2 { label: f.to_string(), insert: f.to_string(), detail: format!("{f}: float"), kind: 'p' });
                     }
                 }
                 if t == "Array" || t.starts_with("Array[") {
@@ -804,7 +751,7 @@ pub fn complete(src: &str, style: Style, line: usize, col: usize, db: &Db, extra
                         "duplicate",
                         "slice",
                     ] {
-                        items.push(Item2 { label: pas(m), insert: format!("{}(", pas(m)), detail: format!("Array.{m}()"), kind: 'f' });
+                        items.push(Item2 { label: m.to_string(), insert: format!("{m}("), detail: format!("Array.{m}()"), kind: 'f' });
                     }
                 }
                 if t == "String" {
@@ -831,16 +778,16 @@ pub fn complete(src: &str, style: Style, line: usize, col: usize, db: &Db, extra
                         "trim_prefix",
                         "trim_suffix",
                     ] {
-                        items.push(Item2 { label: pas(m), insert: format!("{}(", pas(m)), detail: format!("String.{m}()"), kind: 'f' });
+                        items.push(Item2 { label: m.to_string(), insert: format!("{m}("), detail: format!("String.{m}()"), kind: 'f' });
                     }
                 }
                 if t == "Dictionary" {
                     for m in ["has", "keys", "values", "get", "erase", "size", "clear", "is_empty", "merge", "duplicate", "get_or_add"] {
-                        items.push(Item2 { label: pas(m), insert: format!("{}(", pas(m)), detail: format!("Dictionary.{m}()"), kind: 'f' });
+                        items.push(Item2 { label: m.to_string(), insert: format!("{m}("), detail: format!("Dictionary.{m}()"), kind: 'f' });
                     }
                 }
             }
-        } else if recv == "self" || recv == "this" {
+        } else if recv == "self" {
             push_members(&syms.extends, false, &mut items);
         }
     } else {
@@ -864,9 +811,9 @@ pub fn complete(src: &str, style: Style, line: usize, col: usize, db: &Db, extra
         }
         push_members(&syms.extends, false, &mut items);
         for (f, d) in BUILTIN_FUNCS {
-            items.push(Item2 { label: pas(f), insert: format!("{}(", f), detail: d.to_string(), kind: 'f' });
+            items.push(Item2 { label: f.to_string(), insert: format!("{f}("), detail: d.to_string(), kind: 'f' });
         }
-        for k in if style == Style::Gd { KEYWORDS_GD } else { KEYWORDS_CS } {
+        for k in KEYWORDS_GD {
             items.push(Item2 { label: k.to_string(), insert: k.to_string(), detail: "keyword".into(), kind: 'k' });
         }
         if prefix.chars().next().is_some_and(|c| c.is_uppercase()) || prefix.len() >= 2 {
@@ -895,19 +842,8 @@ pub fn complete(src: &str, style: Style, line: usize, col: usize, db: &Db, extra
                 } else {
                     ""
                 };
-                let (ins, d) = if style == Style::Gd {
-                    (format!("func {v}({arg}) -> void:\n\t"), format!("override {v}"))
-                } else {
-                    (
-                        format!(
-                            "public override void {}({}) {{\n\t\n}}",
-                            names::to_pascal(v),
-                            arg.replace("delta: float", "float delta").replace("event: InputEvent", "InputEvent @event")
-                        ),
-                        format!("override {v}"),
-                    )
-                };
-                items.push(Item2 { label: pas(v), insert: ins, detail: d, kind: 'm' });
+                let (ins, d) = (format!("func {v}({arg}) -> void:\n\t"), format!("override {v}"));
+                items.push(Item2 { label: v.to_string(), insert: ins, detail: d, kind: 'm' });
             }
         }
     }
@@ -960,7 +896,7 @@ pub struct Sig2 {
     pub owner: String,
 }
 
-pub fn signature(src: &str, style: Style, line: usize, col: usize, db: &Db) -> Option<Sig2> {
+pub fn signature(src: &str, line: usize, col: usize, db: &Db) -> Option<Sig2> {
     let l = src.lines().nth(line)?;
     let cs: Vec<char> = l.chars().collect();
     let mut i = col.min(cs.len());
@@ -991,17 +927,13 @@ pub fn signature(src: &str, style: Style, line: usize, col: usize, db: &Db) -> O
     if name.is_empty() || KEYWORDS_GD.contains(&name.as_str()) {
         return None;
     }
-    let sn = base_name(style, &name);
     let after_dot = start > 0 && cs[start - 1] == '.';
-    let (mut script, _) = parse_lenient(src, style);
-    if style == Style::Cs {
-        names::cs_to_gd(&mut script);
-    }
+    let (script, _) = parse_lenient(src);
     let syms = symbols(&script);
     if !after_dot {
         for it in &script.items {
             if let Item::Func(f) = it {
-                if f.name == sn || f.name == name {
+                if f.name == name {
                     return Some(Sig2 {
                         name: f.name.clone(),
                         params: f
@@ -1021,14 +953,14 @@ pub fn signature(src: &str, style: Style, line: usize, col: usize, db: &Db) -> O
         }
     }
     let class = if after_dot {
-        let scope = Scope { syms: &syms, locals: locals_at(&script, line as u32), db, style };
+        let scope = Scope { syms: &syms, locals: locals_at(&script, line as u32), db };
         let recv = receiver(l, start - 1);
-        parse::P::new_expr(&recv, style).and_then(|e| scope.expr_type(&e)).map(|t| t.strip_prefix("class:").unwrap_or(&t).to_string())
+        parse::P::new_expr(&recv).and_then(|e| scope.expr_type(&e)).map(|t| t.strip_prefix("class:").unwrap_or(&t).to_string())
     } else {
         Some(syms.extends.clone())
     };
     if let Some(c) = class {
-        if let Some((cl, m)) = db.method(&c, &sn) {
+        if let Some((cl, m)) = db.method(&c, &name) {
             return Some(Sig2 { name: m.n.clone(), params: m.args.clone(), ret: m.r.clone(), active: commas, owner: cl });
         }
     }
@@ -1061,37 +993,33 @@ pub fn word_at(src: &str, line: usize, col: usize) -> Option<(String, usize, usi
     if a == b { None } else { Some((cs[a..b].iter().collect(), a, b)) }
 }
 
-pub fn hover(src: &str, style: Style, line: usize, col: usize, db: &Db) -> Option<String> {
+pub fn hover(src: &str, line: usize, col: usize, db: &Db) -> Option<String> {
     let (w, a, _) = word_at(src, line, col)?;
-    let (mut script, _) = parse_lenient(src, style);
-    if style == Style::Cs {
-        names::cs_to_gd(&mut script);
-    }
+    let (script, _) = parse_lenient(src);
     let syms = symbols(&script);
     let locals = locals_at(&script, line as u32);
-    let sw = base_name(style, &w);
     let l = src.lines().nth(line)?;
     let after_dot = l.chars().take(a).last() == Some('.');
     if !after_dot {
         if let Some(s) = locals.iter().rev().find(|s| s.name == w) {
             return Some(format!("{}{}", s.detail, s.ty.as_ref().map(|t| format!(": {t}")).unwrap_or_default()));
         }
-        if let Some(s) = syms.members.iter().find(|s| s.name == w || base_name(style, &s.name) == sw) {
+        if let Some(s) = syms.members.iter().find(|s| s.name == w) {
             return Some(s.detail.clone());
         }
-        if let Some(f) = BUILTIN_FUNCS.iter().find(|f| f.0 == sw) {
+        if let Some(f) = BUILTIN_FUNCS.iter().find(|f| f.0 == w) {
             return Some(f.1.to_string());
         }
     }
-    let scope = Scope { syms: &syms, locals, db, style };
+    let scope = Scope { syms: &syms, locals, db };
     let class = if after_dot {
         let recv = receiver(l, a - 1);
-        parse::P::new_expr(&recv, style).and_then(|e| scope.expr_type(&e)).map(|t| t.strip_prefix("class:").unwrap_or(&t).to_string())
+        parse::P::new_expr(&recv).and_then(|e| scope.expr_type(&e)).map(|t| t.strip_prefix("class:").unwrap_or(&t).to_string())
     } else {
         Some(syms.extends.clone())
     };
     if let Some(c) = class {
-        if let Some((cl, m)) = db.method(&c, &sw) {
+        if let Some((cl, m)) = db.method(&c, &w) {
             return Some(format!(
                 "{}({}){}  ({})",
                 m.n,
@@ -1100,8 +1028,8 @@ pub fn hover(src: &str, style: Style, line: usize, col: usize, db: &Db) -> Optio
                 cl
             ));
         }
-        if let Some((cl, t)) = db.prop(&c, &sw) {
-            return Some(format!("{sw}: {t}  ({cl})"));
+        if let Some((cl, t)) = db.prop(&c, &w) {
+            return Some(format!("{w}: {t}  ({cl})"));
         }
     }
     if names::is_type(&w) {
@@ -1111,15 +1039,12 @@ pub fn hover(src: &str, style: Style, line: usize, col: usize, db: &Db) -> Optio
     None
 }
 
-pub fn tokens_of(src: &str, style: Style) -> Vec<Tok> {
-    lex(src, style).unwrap_or_default()
+pub fn tokens_of(src: &str) -> Vec<Tok> {
+    lex(src).unwrap_or_default()
 }
 
-pub fn function_range(src: &str, style: Style, line: u32) -> Option<(u32, u32)> {
-    let (mut s, _) = parse_lenient(src, style);
-    if style == Style::Cs {
-        names::cs_to_gd(&mut s);
-    }
+pub fn function_range(src: &str, line: u32) -> Option<(u32, u32)> {
+    let (s, _) = parse_lenient(src);
     fn find(items: &[Item], line: u32) -> Option<(u32, u32)> {
         for it in items {
             match it {
@@ -1138,18 +1063,12 @@ pub fn function_range(src: &str, style: Style, line: u32) -> Option<(u32, u32)> 
 }
 
 /// All occurrences (line, col, len) of `name` as a plain identifier (not a member of another object), within an optional line range.
-pub fn references(src: &str, style: Style, name: &str, range: Option<(u32, u32)>) -> Vec<(u32, u32, u32)> {
-    let toks = tokens_of(src, style);
+pub fn references(src: &str, name: &str, range: Option<(u32, u32)>) -> Vec<(u32, u32, u32)> {
+    let toks = tokens_of(src);
     let mut out = vec![];
-    let want = |n: &str| {
-        n == name
-            || (style == Style::Cs
-                && base_name(style, n) == base_name(style, name)
-                && n.chars().next().is_some_and(|c| c.is_uppercase()) == name.chars().next().is_some_and(|c| c.is_uppercase()))
-    };
     for (i, t) in toks.iter().enumerate() {
         if let T::Id(n) = &t.t {
-            if !want(n) {
+            if n != name {
                 continue;
             }
             if let Some((a, b)) = range {
@@ -1157,9 +1076,8 @@ pub fn references(src: &str, style: Style, name: &str, range: Option<(u32, u32)>
                     continue;
                 }
             }
-            let prev_dot = i > 0
-                && matches!(&toks[i - 1].t, T::Op(o) if o == ".")
-                && !(i > 1 && matches!(&toks[i - 2].t, T::Id(s) if s == "self" || s == "this"));
+            let prev_dot =
+                i > 0 && matches!(&toks[i - 1].t, T::Op(o) if o == ".") && !(i > 1 && matches!(&toks[i - 2].t, T::Id(s) if s == "self"));
             if prev_dot {
                 continue;
             }
@@ -1169,22 +1087,18 @@ pub fn references(src: &str, style: Style, name: &str, range: Option<(u32, u32)>
     out
 }
 
-pub fn definition(src: &str, style: Style, line: usize, col: usize) -> Option<(u32, u32)> {
+pub fn definition(src: &str, line: usize, col: usize) -> Option<(u32, u32)> {
     let (w, a, _) = word_at(src, line, col)?;
     let l = src.lines().nth(line)?;
     if l.chars().take(a).last() == Some('.') && !l.chars().take(a).collect::<String>().ends_with("self.") {
         return None;
     }
-    let (mut script, _) = parse_lenient(src, style);
-    if style == Style::Cs {
-        names::cs_to_gd(&mut script);
-    }
+    let (script, _) = parse_lenient(src);
     let syms = symbols(&script);
-    let sw = base_name(style, &w);
     let (cl, cn) = (line as u32, col as u32);
     let _ = cn;
-    if let Some(r) = function_range(src, style, cl) {
-        let toks = tokens_of(src, style);
+    if let Some(r) = function_range(src, cl) {
+        let toks = tokens_of(src);
         for (i, t) in toks.iter().enumerate() {
             if t.line < r.0 || t.line > r.1 {
                 continue;
@@ -1198,7 +1112,7 @@ pub fn definition(src: &str, style: Style, line: usize, col: usize) -> Option<(u
                 }
             }
         }
-        let toks2 = tokens_of(src, style);
+        let toks2 = tokens_of(src);
         for (i, t) in toks2.iter().enumerate() {
             if t.line > r.0 && t.line <= r.1 {
                 if let (T::Id(n), true) = (&t.t, i > 0) {
@@ -1209,7 +1123,7 @@ pub fn definition(src: &str, style: Style, line: usize, col: usize) -> Option<(u
             }
         }
     }
-    syms.members.iter().find(|m| m.name == w || base_name(style, &m.name) == sw).map(|m| (m.line, m.col))
+    syms.members.iter().find(|m| m.name == w).map(|m| (m.line, m.col))
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1218,15 +1132,14 @@ pub enum DocHit {
     Ref(super::docs::Target),
 }
 
-/// What the symbol under the cursor is in the reference: your own declaration (with its `##` comment), a Godot or Kiln class or member, an Ember keyword or annotation.
-pub fn doc_hit(src: &str, style: Style, line: usize, col: usize, db: &Db) -> Option<DocHit> {
+/// What the symbol under the cursor is in the reference: your own declaration (with its `##` comment), a Godot or Kiln class or member, a keyword or annotation.
+pub fn doc_hit(src: &str, line: usize, col: usize, db: &Db) -> Option<DocHit> {
     use super::docs::{self, Target};
     let (w, a, _) = word_at(src, line, col)?;
     let l = src.lines().nth(line)?;
     let chars: Vec<char> = l.chars().collect();
     let prev = if a > 0 { chars.get(a - 1).copied() } else { None };
     let d = docs::get();
-    let sw = base_name(style, &w);
     if matches!(prev, Some('@') | Some('[')) {
         if let Some(d) = d {
             let id = format!("annotation:{}", w.to_lowercase());
@@ -1236,33 +1149,30 @@ pub fn doc_hit(src: &str, style: Style, line: usize, col: usize, db: &Db) -> Opt
         }
     }
     let after_dot = prev == Some('.');
-    let (mut script, _) = parse_lenient(src, style);
-    if style == Style::Cs {
-        names::cs_to_gd(&mut script);
-    }
+    let (script, _) = parse_lenient(src);
     let syms = symbols(&script);
     let locals = locals_at(&script, line as u32);
     if !after_dot {
         if locals.iter().rev().any(|s| s.name == w) {
             return Some(DocHit::Local(String::new()));
         }
-        if let Some(s) = syms.members.iter().find(|s| s.name == w || base_name(style, &s.name) == sw) {
+        if let Some(s) = syms.members.iter().find(|s| s.name == w) {
             return Some(DocHit::Local(docs::doc_above(src, s.line as usize)));
         }
         let d = d?;
-        if let Some((c, m)) = d.global(&sw) {
+        if let Some((c, m)) = d.global(&w) {
             return Some(DocHit::Ref(Target::Member(c.name.clone(), m.name.clone())));
         }
-        if let Some(e) = d.entry(&format!("kw:{sw}")).or_else(|| d.entry(&format!("kw:{w}"))) {
+        if let Some(e) = d.entry(&format!("kw:{w}")) {
             return Some(DocHit::Ref(Target::Entry(e.id.clone())));
         }
         if d.class(&w).is_some() {
             return Some(DocHit::Ref(Target::Class(w)));
         }
-        let scope = Scope { syms: &syms, locals, db, style };
+        let scope = Scope { syms: &syms, locals, db };
         if let Some(cl) = Some(syms.extends.clone()).filter(|c| !c.is_empty()) {
             let _ = &scope;
-            if let Some((c, m)) = d.member(&cl, &sw) {
+            if let Some((c, m)) = d.member(&cl, &w) {
                 return Some(DocHit::Ref(Target::Member(c.name.clone(), m.name.clone())));
             }
         }
@@ -1270,13 +1180,12 @@ pub fn doc_hit(src: &str, style: Style, line: usize, col: usize, db: &Db) -> Opt
     }
     let d = d?;
     let recv = receiver(l, a - 1);
-    let scope = Scope { syms: &syms, locals, db, style };
+    let scope = Scope { syms: &syms, locals, db };
     if d.class(recv.trim()).is_some_and(|c| c.origin == docs::Origin::Kiln) {
-        return Some(DocHit::Ref(Target::Member(recv.trim().to_string(), sw)));
+        return Some(DocHit::Ref(Target::Member(recv.trim().to_string(), w)));
     }
-    let class =
-        parse::P::new_expr(&recv, style).and_then(|e| scope.expr_type(&e)).map(|t| t.strip_prefix("class:").unwrap_or(&t).to_string())?;
-    if let Some((c, m)) = d.member(&class, &sw) {
+    let class = parse::P::new_expr(&recv).and_then(|e| scope.expr_type(&e)).map(|t| t.strip_prefix("class:").unwrap_or(&t).to_string())?;
+    if let Some((c, m)) = d.member(&class, &w) {
         return Some(DocHit::Ref(Target::Member(c.name.clone(), m.name.clone())));
     }
     if d.class(&class).is_some() {

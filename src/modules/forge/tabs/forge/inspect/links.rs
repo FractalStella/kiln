@@ -178,10 +178,7 @@ impl Engine {
                     if clicked && let Some(project) = self.project().filter(|_| script.ends_with(".gd") || script.ends_with(".ember")) {
                         let file: PathBuf = project.join(script.trim_start_matches("res://"));
                         let line: u32 = super::wiring::method_line(&file, method).unwrap_or(0);
-                        let source: PathBuf = super::scripts::source_for(&file);
-                        // The line is one of the generated file: in another source it would point anywhere.
-                        let line = if source == file { line } else { 0 };
-                        acts.push(Act::OpenAt(source, line, 0));
+                        acts.push(Act::OpenAt(file, line, 0));
                     }
                 });
             });

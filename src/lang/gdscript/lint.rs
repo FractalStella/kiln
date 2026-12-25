@@ -18,13 +18,13 @@ impl Default for LintOptions {
     }
 }
 
-pub fn lint(source: &str, style: Style, db: &Db, extra: &[String]) -> Vec<Diag> {
-    lint_with(source, style, db, extra, &LintOptions::default())
+pub fn lint(source: &str, db: &Db, extra: &[String]) -> Vec<Diag> {
+    lint_with(source, db, extra, &LintOptions::default())
 }
 
-pub fn lint_with(source: &str, style: Style, db: &Db, extra: &[String], options: &LintOptions) -> Vec<Diag> {
+pub fn lint_with(source: &str, db: &Db, extra: &[String], options: &LintOptions) -> Vec<Diag> {
     let file_name = options.resource_path.as_deref().and_then(|p| p.rsplit('/').next()).unwrap_or("");
-    let raw: Vec<Diag> = collect(source, style, db, extra, options.style_hints, file_name);
+    let raw: Vec<Diag> = collect(source, db, extra, options.style_hints, file_name);
     apply_levels(raw, source, options)
 }
 
@@ -145,7 +145,6 @@ struct Checker<'a> {
     consts: &'a HashSet<&'a str>,
     funcs: &'a HashMap<&'a str, &'a Func>,
     extra: &'a HashSet<&'a str>,
-    style: Style,
     style_hints: bool,
     source_lines: Vec<&'a str>,
     function_name: String,
@@ -536,7 +535,7 @@ impl Checker<'_> {
             }
         }
         let has_uppercase: bool = function.name.chars().any(|character| character.is_uppercase());
-        if self.style_hints && self.style == Style::Gd && has_uppercase && !function.name.starts_with('_') {
+        if self.style_hints && has_uppercase && !function.name.starts_with('_') {
             self.out.push(Diag {
                 line: function.line,
                 col: function.col,
@@ -579,13 +578,10 @@ fn report_duplicates(items: &[Item], out: &mut Vec<Diag>) {
     }
 }
 
-fn collect(source: &str, style: Style, db: &Db, extra: &[String], style_hints: bool, file_name: &str) -> Vec<Diag> {
+fn collect(source: &str, db: &Db, extra: &[String], style_hints: bool, file_name: &str) -> Vec<Diag> {
     let mut out: Vec<Diag> = Vec::new();
-    let (mut script, syntax) = parse_lenient(source, style);
+    let (script, syntax) = parse_lenient(source);
     out.extend(syntax.into_iter().take(6));
-    if style == Style::Cs {
-        names::cs_to_gd(&mut script);
-    }
     let syms: Syms = symbols(&script);
     let known_extra: HashSet<&str> = extra.iter().map(|name| name.as_str()).collect();
     report_duplicates(&script.items, &mut out);
@@ -604,7 +600,6 @@ fn collect(source: &str, style: Style, db: &Db, extra: &[String], style_hints: b
         consts: &consts,
         funcs: &funcs,
         extra: &known_extra,
-        style,
         style_hints,
         source_lines: source.lines().collect(),
         function_name: String::new(),
@@ -615,8 +610,8 @@ fn collect(source: &str, style: Style, db: &Db, extra: &[String], style_hints: b
     checker.visit(&script.items);
     let mut out: Vec<Diag> = checker.out;
     let syntax_ok = !out.iter().any(|d| !d.warn && d.code.is_none());
-    out.extend(super::types::check(&script, style, &syms, db));
-    if style == Style::Gd && syntax_ok {
+    out.extend(super::types::check(&script, &syms, db));
+    if syntax_ok {
         for found in super::strict::check(&script, source, db, extra, file_name) {
             let error = !found.warn && found.code.is_none();
             let repeated = if error {

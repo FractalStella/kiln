@@ -17,7 +17,6 @@ pub(super) const EDITOR_ONLY: &[&str] = &[
     "kiln/i18n/*.pot",
     "*_optimised/*",
     "atlas/*.json",
-    "*.kn",
     "*.bak",
     "*.md",
 ];

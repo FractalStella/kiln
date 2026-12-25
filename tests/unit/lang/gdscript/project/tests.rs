@@ -7,28 +7,14 @@ fn game(label: &str) -> PathBuf {
     dir
 }
 
-const EMBER: &str = "public partial class Player : Node2D\n{\n    public int Health = 3;\n\n    public void Hurt()\n    {\n        Health -= 1;\n    }\n}\n";
-
 #[test]
-fn a_line_of_an_ember_file_and_of_its_gdscript_point_at_each_other() {
-    let dir = game("map");
-    let kn = dir.join("player.kn");
-    std::fs::write(&kn, EMBER).unwrap();
-    compile_to_disk(&kn, EMBER).unwrap();
-    let line = EMBER.lines().position(|l| l.contains("-= 1")).unwrap() as u32;
-    let (res, gd_line) = engine_places(&dir, &kn, EMBER, &[line], None).remove(0).unwrap();
-    assert_eq!(res, "res://player.gd");
-    assert!(std::fs::read_to_string(dir.join("player.gd")).unwrap().lines().nth(gd_line as usize - 1).unwrap().contains("-= 1"));
-    assert_eq!(source_place(&dir, &res, gd_line, |_| Some(EMBER.into())), (kn, line));
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn gdscript_that_kiln_did_not_write_is_never_overwritten() {
-    let dir = game("keep");
-    std::fs::write(dir.join("player.gd"), "extends Node\n").unwrap();
-    assert!(compile_to_disk(&dir.join("player.kn"), EMBER).is_err());
-    assert_eq!(std::fs::read_to_string(dir.join("player.gd")).unwrap(), "extends Node\n");
+fn a_line_of_a_script_and_its_place_in_the_engine_point_at_each_other() {
+    let dir = game("place");
+    let file = dir.join("player.gd");
+    let (res, line) = engine_places(&dir, &file, &[3], None).remove(0).unwrap();
+    assert_eq!((res.as_str(), line), ("res://player.gd", 4));
+    assert_eq!(source_place(&dir, &res, line), (file, 3));
+    assert_eq!(engine_places(&dir, &dir.join("notes.txt"), &[1], None), [None]);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

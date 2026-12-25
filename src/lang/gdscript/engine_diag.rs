@@ -1,4 +1,4 @@
-use super::{Diag, names::to_snake};
+use super::Diag;
 use serde_json::Value;
 #[cfg(test)]
 use serde_json::json;
@@ -50,20 +50,8 @@ fn find_word(text: &str, word: &str) -> Option<u32> {
     word_spans(text).into_iter().find(|(_, _, found)| found == word).map(|(start, _, _)| start)
 }
 
-fn find_mapped_name(text: &str, name: &str) -> Option<(u32, u32)> {
-    word_spans(text).into_iter().find(|(_, _, found)| found == name || to_snake(found) == name).map(|(start, end, _)| (start, end))
-}
-
 fn quoted_name(message: &str) -> Option<&str> {
     message.split('"').nth(1).filter(|name| !name.is_empty() && name.chars().all(is_word_character))
-}
-
-fn mapped_span(lines: &[&str], line: u32, message: &str) -> (u32, u32) {
-    let text: &str = lines.get(line as usize).copied().unwrap_or("");
-    match quoted_name(message).and_then(|name| find_mapped_name(text, name)) {
-        Some(span) => span,
-        None => whole_line(lines, line),
-    }
 }
 
 fn exact_span(entry: &Value, lines: &[&str], line: u32, message: &str, is_error: bool) -> (u32, u32) {
@@ -90,12 +78,9 @@ fn exact_span(entry: &Value, lines: &[&str], line: u32, message: &str, is_error:
     }
 }
 
-pub fn diagnostics_from_engine(entries: &Value, display_text: &str, own_res: &str, line_map: Option<&[u32]>) -> Vec<Diag> {
+pub fn diagnostics_from_engine(entries: &Value, display_text: &str, own_res: &str) -> Vec<Diag> {
     let lines: Vec<&str> = display_text.lines().collect();
     let mut diagnostics: Vec<Diag> = Vec::new();
-    let generated: String =
-        line_map.and_then(|_| super::compile(display_text, super::Style::Cs).ok()).map(|made| made.0).unwrap_or_default();
-    let generated_lines: Vec<&str> = generated.split('\n').collect();
     for entry in entries.as_array().map(|items| items.as_slice()).unwrap_or(&[]) {
         let message: &str = entry["message"].as_str().unwrap_or("");
         let kind: &str = entry["kind"].as_str().unwrap_or("");
@@ -109,28 +94,8 @@ pub fn diagnostics_from_engine(entries: &Value, display_text: &str, own_res: &st
                 continue;
             }
         }
-        let generated_line: u32 = (entry["line"].as_i64().unwrap_or(1).max(1) - 1) as u32;
-        let line: u32 = match line_map {
-            Some(map) => map.get(generated_line as usize).copied().unwrap_or(generated_line),
-            None => generated_line,
-        };
-        let (col, end): (u32, u32) = if line_map.is_some() {
-            let made: &str = generated_lines.get(generated_line as usize).copied().unwrap_or("");
-            let own: &str = lines.get(line as usize).copied().unwrap_or("");
-            quoted_name(message).and_then(|name| find_mapped_name(own, name)).unwrap_or_else(|| {
-                entry["column"]
-                    .as_i64()
-                    .filter(|column| *column > 0)
-                    .and_then(|column| {
-                        let at = super::cs_bridge::index_of_visual_column(made, column as usize - 1, 4);
-                        super::cs_bridge::matching_word(made, at, own)
-                    })
-                    .map(|(from, to)| (from as u32, to as u32))
-                    .unwrap_or_else(|| mapped_span(&lines, line, message))
-            })
-        } else {
-            exact_span(entry, &lines, generated_line, message, is_error)
-        };
+        let line: u32 = (entry["line"].as_i64().unwrap_or(1).max(1) - 1) as u32;
+        let (col, end): (u32, u32) = exact_span(entry, &lines, line, message, is_error);
         let diagnostic: Diag = if is_error {
             Diag { line, col, end, msg: message.to_string(), warn: false, code: None, faded: false }
         } else {

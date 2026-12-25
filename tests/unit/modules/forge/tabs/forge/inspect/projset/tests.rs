@@ -59,9 +59,7 @@ fn editing_an_action_keeps_the_modifiers_of_its_other_keys() {
 }
 
 #[test]
-fn autoloads_get_godot_names_run_the_generated_script_and_refuse_clashes() {
-    assert_eq!(autoload_runtime("res://game_state.kn"), "res://game_state.gd");
-    assert_eq!(autoload_runtime("res://music.tscn"), "res://music.tscn");
+fn autoloads_get_godot_names_and_refuse_clashes() {
     assert_eq!(autoload_default_name("res://game_state.gd"), "GameState");
     let dir = std::env::temp_dir().join(format!("kiln-autoload-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);

@@ -14,7 +14,7 @@ fn sample_project(root: &Path, name: &str, three_d: bool) -> PathBuf {
         std::fs::write(dir.join(format!("scenes/{scene}.tscn")), format!("[gd_scene format=3]\n\n[node name=\"Main\" type=\"{class}\"]\n"))
             .unwrap();
     }
-    std::fs::write(dir.join("scripts/keeper.kn"), "x").unwrap();
+    std::fs::write(dir.join("scripts/keeper.ember"), "x").unwrap();
     std::fs::write(dir.join("scripts/ember.gd"), "extends Node\n").unwrap();
     dir
 }

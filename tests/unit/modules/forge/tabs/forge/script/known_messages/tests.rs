@@ -85,17 +85,3 @@ fn hidden_messages_are_counted_and_driver_noise_is_one_of_them() {
     assert_eq!(visible(lines.clone(), false), vec![lines[0].clone(), lines[4].clone()]);
     assert_eq!(visible(lines, true).len(), 4);
 }
-
-#[test]
-fn script_errors_in_generated_gdscript_point_at_the_ember_file() {
-    let lookup = |res: &str| {
-        (res == "res://scripts/mathmanager.gd")
-            .then(|| ("res://scripts/mathmanager.kn".to_string(), vec![0u32, 2, 4, 6, 7, 8, 9, 10, 11, 12, 6]))
-    };
-    let line = "   at: GDScript::reload (res://scripts/mathmanager.gd:11)";
-    assert_eq!(kn_locations(line, &lookup), "   at: GDScript::reload (res://scripts/mathmanager.kn:7)");
-    let other = "   at: x (res://other.gd:3)";
-    assert_eq!(kn_locations(other, &lookup), other);
-    let host = "[0] _api_hot_reload (C:/Users/me/kiln_host.gd:3321)";
-    assert_eq!(kn_locations(host, &lookup), host);
-}

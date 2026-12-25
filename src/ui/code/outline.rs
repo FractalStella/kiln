@@ -11,16 +11,10 @@ pub struct Mark {
 
 pub fn symbols_of(text: &str, lang: Lang) -> crate::gdscript::ide::Syms {
     match lang {
-        Lang::Cs => return crate::csharp::outline::symbols(text),
-        Lang::Ember => return crate::lang::dot_ember::outline(text),
-        _ => {}
+        Lang::Cs | Lang::CLike => crate::csharp::outline::symbols(text),
+        Lang::Ember => crate::lang::dot_ember::outline(text),
+        Lang::Gd | Lang::Script | Lang::Plain => crate::gdscript::ide::symbols(&crate::gdscript::parse_lenient(text).0),
     }
-    let style = lang.style(text);
-    let (mut script, _) = crate::gdscript::parse_lenient(text, style);
-    if style == crate::gdscript::Style::Cs {
-        crate::gdscript::names::cs_to_gd(&mut script);
-    }
-    crate::gdscript::ide::symbols(&script)
 }
 
 pub fn marks_from(found: &crate::gdscript::ide::Syms) -> Vec<Mark> {

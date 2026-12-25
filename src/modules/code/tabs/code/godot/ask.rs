@@ -6,7 +6,7 @@ use crate::csharp::server::Suggestion;
 use crate::gdscript::engine_answers::{self as answers, Found};
 use crate::gdscript::ide::{self, DocHit, Item2};
 use crate::gdscript::{docs, engine_diag, project, spots};
-use crate::modules::scripting::{self, Question, ToForge};
+use crate::modules::scripting::{Question, ToForge};
 use crate::ui::code::text::{char_idx, hash_of, line_col, splice, word_start};
 use crate::ui::code::widget::CodeDoc;
 use serde_json::Value;
@@ -35,7 +35,7 @@ enum Want {
     Hint(Spot),
     Hover(Spot),
     Definition { spot: Spot, res: String },
-    Check { path: PathBuf, text: String, res: String, map: Option<Vec<u32>> },
+    Check { path: PathBuf, text: String, res: String },
     Class(String),
     Evaluate { spot: Spot, from: usize, to: usize },
     Shader,
@@ -112,8 +112,11 @@ impl Code {
     /// True when the engine's answer will replace the problems shown now; false when Kiln should check meanwhile.
     pub(super) fn ask_check(&mut self, path: &Path, text: &str) -> bool {
         let Some(root) = self.root.clone() else { return false };
-        let Some((source, res, map)) = answers::lint_source(&root, path, text) else { return false };
-        let want = Want::Check { path: path.to_path_buf(), text: text.to_string(), res: res.clone(), map };
+        if !project::is_script(path) {
+            return false;
+        }
+        let (source, res) = (text.to_string(), project::res_path(&root, path));
+        let want = Want::Check { path: path.to_path_buf(), text: source.clone(), res: res.clone() };
         self.ask(Question::Lint { source, res }, want) && self.godot.asks.trusted
     }
 
@@ -174,8 +177,8 @@ impl Code {
                     self.definition_by_kiln(&spot);
                 }
             }
-            Want::Check { path, text, res, map } => {
-                let found = answers::problems(reply, &text, &res, map.as_deref(), &self.godot.classes);
+            Want::Check { path, text, res } => {
+                let found = answers::problems(reply, &text, &res, &self.godot.classes);
                 self.godot.asks.trusted = found.is_some();
                 let found = match (found, self.root.as_deref()) {
                     (Some(mut found), Some(root)) => {
@@ -227,11 +230,10 @@ impl Code {
     /// After typing in a script: opens, narrows or closes the list of names.
     pub(in super::super) fn script_typed(&mut self) {
         let Some(d) = self.current() else { return };
-        let braces = project::style_of(&d.path, &d.text) == crate::gdscript::Style::Cs;
         let (line, column) = line_col(&d.text, d.cursor);
         let before: String = d.text.split('\n').nth(line).unwrap_or("").chars().take(column).collect();
         let naming = before.ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == '.' || c == '$' || c == '/');
-        if naming && !spots::naming_spot(&before, braces) && (!spots::quiet_spot(&before, braces) || in_node_path(&before)) {
+        if naming && !spots::naming_spot(&before) && (!spots::quiet_spot(&before) || in_node_path(&before)) {
             self.offer(false);
         } else {
             self.comp = None;
@@ -264,7 +266,7 @@ impl Code {
         let Some(d) = self.current().filter(|d| spot.same_text(d) && d.cursor == spot.at) else { return };
         let own = self.root.as_deref().and_then(|r| super::super::tools::read_snippets(r).ok()).unwrap_or_default();
         let items = &reply["result"]["items"];
-        let list = if items.is_array() { answers::offered(items, &d.path, &d.text, (start, spot.at), &own) } else { vec![] };
+        let list = if items.is_array() { answers::offered(items, &d.text, (start, spot.at), &own) } else { vec![] };
         if list.is_empty() {
             self.offer_by_kiln(spot, manual);
         } else {
@@ -274,14 +276,11 @@ impl Code {
 
     fn offer_by_kiln(&mut self, spot: &Spot, manual: bool) {
         let Some(d) = self.current().filter(|d| spot.same_text(d) && d.cursor == spot.at) else { return };
-        let style = project::style_of(&d.path, &d.text);
         let (line, column) = line_col(&d.text, spot.at);
-        let (from, mut items) = ide::complete(&d.text, style, line, column, &self.godot.db, &self.godot.classes);
+        let (from, mut items) = ide::complete(&d.text, line, column, &self.godot.db, &self.godot.classes);
         let start = char_idx(&d.text, line, from);
-        if style == crate::gdscript::Style::Gd {
-            let prefix: String = d.text.chars().skip(start).take(spot.at.saturating_sub(start)).collect();
-            answers::add_type_members(&mut items, &d.text, start, &prefix);
-        }
+        let prefix: String = d.text.chars().skip(start).take(spot.at.saturating_sub(start)).collect();
+        answers::add_type_members(&mut items, &d.text, start, &prefix);
         self.show_unless_written(spot.clone(), start, items, manual);
     }
 
@@ -332,7 +331,7 @@ impl Code {
             Some(sig) => sig,
             None => {
                 let (line, column) = line_col(&text, spot.at);
-                let sig = ide::signature(&text, project::style_of(&path, &text), line, column, &self.godot.db);
+                let sig = ide::signature(&text, line, column, &self.godot.db);
                 self.godot.asks.kiln_hint = Some((spot.clone(), sig.clone()));
                 if sig.is_some()
                     && let Some(point) = self.root.clone().and_then(|root| answers::caret_point(&root, &path, &text, spot.at))
@@ -359,7 +358,7 @@ impl Code {
         let Some(d) = self.current() else { return vec![] };
         let (spot, path, text) = (Spot::of(d, index), d.path.clone(), d.text.clone());
         if self.godot.asks.kiln_hover.as_ref().is_none_or(|(s, _)| *s != spot) {
-            let own = self.hover_by_kiln(&path, &text, index);
+            let own = self.hover_by_kiln(&text, index);
             self.godot.asks.kiln_hover = Some((spot.clone(), own));
             if let Some((point, name)) = self.root.clone().and_then(|root| answers::symbol_point(&root, &path, &text, index)) {
                 self.ask(Question::Lookup(point, name), Want::Hover(spot.clone()));
@@ -370,11 +369,10 @@ impl Code {
     }
 
     /// The parts are marked the way the editor's tooltip reads them (`ui::tip::code`): \u{1} between parts, \u{2} before prose.
-    fn hover_by_kiln(&self, path: &Path, text: &str, index: usize) -> Option<String> {
+    fn hover_by_kiln(&self, text: &str, index: usize) -> Option<String> {
         let (line, column) = line_col(text, index);
-        let style = project::style_of(path, text);
-        let sig = ide::hover(text, style, line, column, &self.godot.db);
-        let hit = ide::doc_hit(text, style, line, column, &self.godot.db);
+        let sig = ide::hover(text, line, column, &self.godot.db);
+        let hit = ide::doc_hit(text, line, column, &self.godot.db);
         let summary = hit.as_ref().and_then(ide::doc_summary);
         let more = match (&hit, &summary) {
             (Some(DocHit::Ref(_)), _) => "\n\u{1}\nCtrl+click or Shift+F1 for the full reference",
@@ -410,12 +408,12 @@ impl Code {
             Some(Found::Page(page)) => self.godot.reference.open_at(page),
             Some(Found::Place(res, line)) => {
                 let (file, line) = if res == own_res {
-                    let Some(d) = self.docs.iter().find(|d| spot.same_text(d)) else { return true };
-                    let csharp = project::style_of(&d.path, &d.text) == crate::gdscript::Style::Cs;
-                    let own = csharp.then(|| crate::gdscript::cs_bridge::source_line_of(&d.text, line)).flatten();
-                    (spot.path.clone(), own.unwrap_or(line))
+                    if !self.docs.iter().any(|d| spot.same_text(d)) {
+                        return true;
+                    }
+                    (spot.path.clone(), line)
                 } else {
-                    let (file, line) = project::source_place(&root, &res, line as i64 + 1, scripting::text_of);
+                    let (file, line) = project::source_place(&root, &res, line as i64 + 1);
                     (file, line as usize)
                 };
                 self.open_file(&file, Some((line, 0)));
@@ -428,11 +426,10 @@ impl Code {
     fn definition_by_kiln(&mut self, spot: &Spot) {
         let Some(i) = self.docs.iter().position(|d| spot.same_text(d)) else { return };
         let (path, text) = (self.docs[i].path.clone(), self.docs[i].text.clone());
-        let style = project::style_of(&path, &text);
         let (line, column) = line_col(&text, spot.at);
-        if let Some((line, column)) = ide::definition(&text, style, line, column) {
+        if let Some((line, column)) = ide::definition(&text, line, column) {
             self.open_file(&path, Some((line as usize, column as usize)));
-        } else if let Some(DocHit::Ref(page)) = ide::doc_hit(&text, style, line, column, &self.godot.db) {
+        } else if let Some(DocHit::Ref(page)) = ide::doc_hit(&text, line, column, &self.godot.db) {
             self.godot.reference.open_at(page);
         } else if !self.show_docs(&text, spot.at) {
             self.say("No definition was found for that name");

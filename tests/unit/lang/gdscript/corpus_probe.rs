@@ -14,7 +14,7 @@ fn files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
 }
 #[test]
 #[ignore = "dev tool: writes or prints data for a person to look at"]
-fn probe_corpus_parse_and_round_trip() {
+fn probe_corpus_parse_and_format() {
     let Ok(dirs) = std::env::var("KILN_CORPUS") else { return };
     let mut all = vec![];
     for d in dirs.split(':') {
@@ -31,26 +31,18 @@ fn probe_corpus_parse_and_round_trip() {
             }
         }
         let Ok(src) = std::fs::read_to_string(&p) else { continue };
-        let (_, errs) = parse_lenient(&src, Style::Gd);
+        let (_, errs) = parse_lenient(&src);
         let errs: Vec<_> = errs.into_iter().filter(|e| !e.warn).collect();
         if !errs.is_empty() {
             bad += 1;
             println!("CORPUS PARSE {} :{} {}", p.display(), errs[0].line + 1, errs[0].msg);
             continue;
         }
-        let cs = match convert(&src, Style::Gd, "X") {
-            Ok(c) => c,
+        let back = match format(&src) {
+            Ok(text) => text,
             Err(d) => {
                 bad += 1;
-                println!("CORPUS TOCS {} :{} {}", p.display(), d.line + 1, d.msg);
-                continue;
-            }
-        };
-        let back = match convert(&cs, Style::Cs, "X") {
-            Ok(c) => c,
-            Err(d) => {
-                bad += 1;
-                println!("CORPUS TOGD {} :{} {}", p.display(), d.line + 1, d.msg);
+                println!("CORPUS FORMAT {} :{} {}", p.display(), d.line + 1, d.msg);
                 continue;
             }
         };

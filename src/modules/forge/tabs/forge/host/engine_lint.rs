@@ -1,5 +1,5 @@
 use super::*;
-use crate::gdscript::{engine_answers as answers, script_checks, warnings};
+use crate::gdscript::{engine_answers as answers, project, script_checks, warnings};
 use crate::modules::scripting;
 use crate::ui::code::text::hash_of;
 use std::time::SystemTime;
@@ -9,7 +9,6 @@ pub(super) struct LintTarget {
     pub path: PathBuf,
     pub text: String,
     pub own_res: String,
-    pub map: Option<Vec<u32>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -55,11 +54,12 @@ impl Engine {
         if !self.engine_lint_ready() || self.xf.x.lint.mode == EngineLintMode::Missing {
             return false;
         }
-        let Some((source, own_res, map)) = self.project().and_then(|root| answers::lint_source(&root, file_path, text)) else {
+        let Some(root) = self.project().filter(|_| project::is_script(file_path)) else {
             return false;
         };
-        let target = LintTarget { path: file_path.to_path_buf(), text: text.to_string(), own_res: own_res.clone(), map };
-        self.call("lint", json!([source, own_res]), Rk::Lint(target));
+        let own_res = project::res_path(&root, file_path);
+        let target = LintTarget { path: file_path.to_path_buf(), text: text.to_string(), own_res: own_res.clone() };
+        self.call("lint", json!([text, own_res]), Rk::Lint(target));
         self.project_lint_pending += 1;
         true
     }
@@ -81,8 +81,8 @@ impl Engine {
     }
 
     pub(super) fn apply_engine_lint(&mut self, target: LintTarget, reply: &Value) {
-        let LintTarget { path, text, own_res, map } = target;
-        let found = answers::problems(reply, &text, &own_res, map.as_deref(), &self.project_classes);
+        let LintTarget { path, text, own_res } = target;
+        let found = answers::problems(reply, &text, &own_res, &self.project_classes);
         self.xf.x.lint.mode = if found.is_some() { EngineLintMode::Works } else { EngineLintMode::Missing };
         let root = self.project();
         let found = match (found, &root) {

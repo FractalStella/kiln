@@ -18,7 +18,7 @@ fn folded_rows_take_almost_no_height() {
     let mut heights: Vec<f32> = vec![];
     let mut output = ctx.run_ui(Default::default(), |ui| {
         for folds in [BTreeSet::new(), [0].into_iter().collect()] {
-            let mut job = super::highlight::highlight(&text, crate::gdscript::Style::Gd, false, FontId::monospace(13.0));
+            let mut job = super::highlight::highlight(&text, super::widget::Style::Indented, false, FontId::monospace(13.0));
             hide_lines(&mut job, &hidden_lines(&text, &folds));
             heights.push(ui.ctx().fonts_mut(|fonts| fonts.layout_job(job)).size().y);
         }
@@ -92,9 +92,9 @@ fn spelling_checks_only_comments_and_text() {
     let words = crate::util::proof::Dictionary::from_list("the\nplayer\nwins\nhello\nworld\n");
     let text = "var plaeyr = 1 # the plaeyr wins\nprint(\"hello wrold\")\nvar url = \"res://some/pathh.png\"";
     let found: Vec<String> =
-        misspelled(text, crate::gdscript::Style::Gd, &words).iter().map(|(a, b)| text.chars().skip(*a).take(b - a).collect()).collect();
+        misspelled(text, super::widget::Style::Indented, &words).iter().map(|(a, b)| text.chars().skip(*a).take(b - a).collect()).collect();
     assert_eq!(found, vec!["plaeyr", "wrold"]);
-    assert_eq!(prose_spans("x = 'a' // b", crate::gdscript::Style::Cs), vec![(5, 6), (10, 12)]);
+    assert_eq!(prose_spans("x = 'a' // b", super::widget::Style::Braces), vec![(5, 6), (10, 12)]);
 }
 
 #[test]

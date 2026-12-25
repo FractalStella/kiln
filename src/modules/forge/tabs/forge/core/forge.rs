@@ -38,7 +38,7 @@ pub(super) fn station_of_path(rel: &str) -> Station {
         Station::Flow
     } else if r == "kiln/fire.json" || r == "export_presets.cfg" || r.starts_with("store/") {
         Station::Fire
-    } else if r.ends_with(".gd") || r.ends_with(".kn") || r.ends_with(".ember") || r.ends_with(".cs") {
+    } else if r.ends_with(".gd") || r.ends_with(".ember") || r.ends_with(".cs") {
         // Scripts belong to the scenes they run in.
         Station::Stage
     } else if r.starts_with("kiln/") || r == crate::project::godot::GAME_FILE {
@@ -82,8 +82,7 @@ pub(super) fn compute_heat(proj: &Path) -> Heat {
     crate::util::files::files_into(proj, &skip, &|_| true, &mut files);
     for p in files {
         let n = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        // The GDScript written from an Ember file is not the user's: the Ember file stands for both (FG-54).
-        if n.ends_with(".import") || n.ends_with(".uid") || n == "builds.json" || crate::gdscript::project::is_generated(&p) {
+        if n.ends_with(".import") || n.ends_with(".uid") || n == "builds.json" {
             continue;
         }
         h.total += 1;
