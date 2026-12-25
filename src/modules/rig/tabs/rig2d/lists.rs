@@ -16,7 +16,62 @@ fn delete_title(layers: usize, bones: usize) -> String {
 #[derive(Clone, Copy)]
 pub struct LayerDrag(pub Id);
 
+/// A list filling the panel over the row of buttons at its foot.
+fn list_over_footer(ui: &mut egui::Ui, list: impl FnOnce(&mut egui::Ui, f32)) {
+    let room = (ui.available_height() - theme::size::FOOTER).max(theme::size::ROW_TALL);
+    ui.allocate_ui(vec2(ui.available_width(), room), |ui| {
+        ui.set_min_height(room);
+        list(ui, room);
+    });
+}
+
 impl Rig2d {
+    pub(super) fn layers_panel(&mut self, ui: &mut egui::Ui) {
+        if ui.ui_contains_pointer() {
+            self.multi.scene_hover = true;
+        }
+        self.prune_layer_thumbs();
+        list_over_footer(ui, |ui, room| {
+            if self.doc.is_none() {
+                theme::empty_note(ui, "layers", "Nothing open", "The picture's layers show here.");
+                return;
+            }
+            theme::scroll_list(ui, "layers_scroll", room, |ui| {
+                if let Some(d) = &self.doc {
+                    let roots = d.roots.clone();
+                    self.layer_tree(ui, roots);
+                }
+            });
+        });
+        self.apply_layer_drop();
+        self.layer_footer(ui);
+    }
+    pub(super) fn bones_panel(&mut self, ui: &mut egui::Ui) {
+        if ui.ui_contains_pointer() {
+            self.multi.scene_hover = true;
+        }
+        list_over_footer(ui, |ui, room| {
+            theme::scroll_list(ui, "bones_scroll", room, |ui| {
+                self.bones_list(ui);
+            });
+        });
+        theme::footer(ui, |ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let tip = "Delete bones (Del): delete the selected bones and their children (selected layers are kept).";
+                if theme::icon_btn(ui, "delete", tip).clicked() {
+                    let b = self.sel_items().1;
+                    if !b.is_empty() {
+                        self.set_items(vec![], b, None);
+                        self.request_delete();
+                    }
+                }
+            });
+        });
+    }
+    pub(super) fn layer_tree(&mut self, ui: &mut egui::Ui, ids: Vec<Id>) {
+        let sn = self.sel_items().0;
+        self.layer_tree_ui(ui, ids, &sn);
+    }
     pub(super) fn layer_tree_ui(&mut self, ui: &mut egui::Ui, ids: Vec<Id>, sn: &[Id]) {
         // The fold arrow's column only stands while there is a folder, so a flat list has no empty column.
         let folders =

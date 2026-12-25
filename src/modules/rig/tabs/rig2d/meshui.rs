@@ -33,6 +33,12 @@ fn inv2(m: [f32; 4]) -> [f32; 4] {
     let det = if det.abs() < 1e-9 { 1e-9 } else { det };
     [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det]
 }
+fn heat(w: f32) -> Color32 {
+    let w = w.clamp(0.0, 1.0);
+    let (r, g, b) = if w < 0.5 { (0.0, w * 2.0, 1.0 - w * 2.0) } else { ((w - 0.5) * 2.0, 1.0 - (w - 0.5) * 2.0, 0.0) };
+    Color32::from_rgb((r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8)
+}
+
 impl Rig2d {
     pub(super) fn nearest_vert(&self, origin: Pos2, p: Pos2, id: Id) -> Option<usize> {
         let (_, v) = self.layer_world.iter().find(|(i, _)| *i == id)?;

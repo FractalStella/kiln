@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::egui_util::seg_dist;
 use crate::{gfx::rig2d::rig::scene::*, theme};
 use egui::{Painter, Shape};
 

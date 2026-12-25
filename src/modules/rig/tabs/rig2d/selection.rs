@@ -733,6 +733,18 @@ impl Rig2d {
         self.set_items(vec![group], vec![], None);
         self.changed();
     }
+    pub(super) fn ungroup(&mut self, id: Id) {
+        if self.refused_while_posing() {
+            return;
+        }
+        let Some(gone) = self.doc.as_mut().and_then(|d| d.ungroup(id)) else { return };
+        self.status = crate::pl(format!("Ungrouped: {} item(s) moved up (Ctrl+Z undoes)", gone.nodes.len()));
+        if !gone.lost.is_empty() {
+            self.status += &format!(" · the group's own {} could not be kept", gone.lost.join(" and "));
+        }
+        self.set_items(gone.nodes, vec![], None);
+        self.changed();
+    }
     pub(super) fn duplicate_selection(&mut self) {
         let nodes = self.sel_items().0;
         if nodes.is_empty() {

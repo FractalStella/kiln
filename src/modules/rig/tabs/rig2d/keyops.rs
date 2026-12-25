@@ -128,7 +128,7 @@ pub fn shift_extras(a: &mut Anim, frames: &[i64], dq: i64) {
         return;
     }
     for (_, k) in extra_lists(a) {
-        shift(k, frames, dq, |k| k.t, |k, t| k.t = t);
+        shift_list(k, frames, dq);
     }
 }
 pub fn delete_extras(a: &mut Anim, frames: &[i64]) -> usize {
@@ -209,14 +209,20 @@ pub fn count_keys(a: &Anim) -> usize {
     a.bones.values().chain(a.nodes.values()).map(|t| Chan::ALL.iter().map(|c| t.chan(*c).len()).sum::<usize>() + t.ffd.len()).sum()
 }
 
-pub fn move_keys(a: &mut Anim, sel: &mut Vec<KSel>, dt: f32) -> f32 {
-    if sel.is_empty() {
-        return 0.0;
+/// `shift` for a list of plain keys.
+pub fn shift_list(keys: &mut Vec<Key>, times: &[i64], dq: i64) {
+    shift(keys, times, dq, |k| k.t, |k, t| k.t = t);
+}
+/// How far the keys at `times` go when they are moved by `dt`: they stay together, and inside the clip.
+pub fn reach(a: &Anim, times: impl Iterator<Item = i64>, dt: f32) -> i64 {
+    let (first, last) = times.fold((i64::MAX, i64::MIN), |(lo, hi), t| (lo.min(t), hi.max(t)));
+    if first > last {
+        return 0;
     }
-    let (mn, mx) = sel.iter().fold((i64::MAX, i64::MIN), |(lo, hi), s| (lo.min(s.t), hi.max(s.t)));
-    let mut dq = tq(dt);
-    dq = dq.max(-mn);
-    dq = dq.min(tq(a.length) - mx).max(-mn);
+    tq(dt).max(-first).min(tq(a.length) - last).max(-first)
+}
+pub fn move_keys(a: &mut Anim, sel: &mut Vec<KSel>, dt: f32) -> f32 {
+    let dq = reach(a, sel.iter().map(|s| s.t), dt);
     if dq == 0 {
         return 0.0;
     }
@@ -227,7 +233,7 @@ pub fn move_keys(a: &mut Anim, sel: &mut Vec<KSel>, dt: f32) -> f32 {
         let times: Vec<i64> = sel.iter().filter(|s| s.target == tg && s.ch == ch).map(|s| s.t).collect();
         let Some(tr) = track_mut(a, tg) else { continue };
         match ch {
-            Some(c) => shift(tr.chan_mut(c), &times, dq, |k| k.t, |k, t| k.t = t),
+            Some(c) => shift_list(tr.chan_mut(c), &times, dq),
             None => shift(&mut tr.ffd, &times, dq, |k| k.t, |k, t| k.t = t),
         }
     }
@@ -236,6 +242,7 @@ pub fn move_keys(a: &mut Anim, sel: &mut Vec<KSel>, dt: f32) -> f32 {
     }
     dq as f32 / 10000.0
 }
+/// Moves the keys at `times` by `dq`. A key that another one lands on goes.
 fn shift<K>(keys: &mut Vec<K>, times: &[i64], dq: i64, get: impl Fn(&K) -> f32, set: impl Fn(&mut K, f32)) {
     let moved: Vec<bool> = keys.iter().map(|k| times.contains(&tq(get(k)))).collect();
     for (k, m) in keys.iter_mut().zip(&moved) {
