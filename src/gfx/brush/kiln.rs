@@ -123,6 +123,11 @@ const FOLLOW: (Key, Dyn) = (key::ANGLE_DYN, dy(DIR, 0.0, 1.0, false));
 /// A grain that shows most under a light touch and fills in under a hard press, as on real paper.
 const PRESS_TOOTH: (Key, Dyn) = (key::GRAIN_DEPTH_DYN, dy(PRESS, 0.35, 1.0, true));
 
+/// How dark a pencil's lead draws: hardly anything under a light touch, so tone is built up in passes.
+const LEAD: Dyn = dy(PRESS, 0.12, 1.2, false);
+/// Each stamp of a picture tip is turned at random, or its specks line up into streaks along the stroke.
+const TURNED: (Key, Dyn) = (key::ANGLE_DYN, rnd(1.0));
+
 /// Kiln's default brush set (2026-12-21): kinds of brush a full painting program offers, each using what makes it
 /// look like its real tool: bristle tips that streak and run dry, rough and speckled edges, paper tooth that a light
 /// touch catches, colour that varies from hair to hair, and wet paint.
@@ -142,7 +147,7 @@ const DEFS: &[Def] = &[
         soft: Soft { size: 3.0, hardness: 0.9, opacity: 0.85, flow: 0.7, steady: 0.15, pressure_opacity: true, ..ROUND },
         grain: "Paper",
         set: &[(key::GRAIN_DEPTH, 55.0), (key::GRAIN_SCALE, 70.0), (key::GRAIN_BLEND, 1.0), (key::SPECKLE, 20.0)],
-        dyns: &[(key::OPACITY_DYN, dy(PRESS, 0.4, 1.0, false)), PRESS_TOOTH],
+        dyns: &[(key::OPACITY_DYN, LEAD), (key::SIZE_DYN, dy(PRESS, 0.7, 1.0, false)), PRESS_TOOTH],
         ..BASE
     },
     Def {
@@ -150,10 +155,10 @@ const DEFS: &[Def] = &[
         group: "Sketch",
         note: "Dark, grainy sketching that fills in as you press",
         soft: Soft { size: 7.0, hardness: 0.7, opacity: 1.0, flow: 0.6, steady: 0.15, pressure_opacity: true, ..ROUND },
-        tip: "Pencil",
+        tip: "Graphite",
         grain: "Paper",
         set: &[(key::GRAIN_DEPTH, 80.0), (key::GRAIN_SCALE, 90.0), (key::GRAIN_BLEND, 1.0), (key::SPECKLE, 10.0)],
-        dyns: &[(key::OPACITY_DYN, dy(PRESS, 0.4, 1.0, false)), (key::SIZE_DYN, dy(PRESS, 0.45, 1.0, false)), PRESS_TOOTH],
+        dyns: &[(key::OPACITY_DYN, LEAD), (key::SIZE_DYN, dy(PRESS, 0.6, 1.0, false)), TURNED, PRESS_TOOTH],
         ..BASE
     },
     Def {
@@ -165,7 +170,7 @@ const DEFS: &[Def] = &[
         set: &[(key::GRAIN_DEPTH, 75.0), (key::GRAIN_BLEND, 1.0), (key::SPECKLE, 20.0)],
         dyns: &[
             (key::SIZE_DYN, dy(TILT, 0.2, 1.0, false)),
-            (key::OPACITY_DYN, dy(PRESS, 0.4, 1.0, false)),
+            (key::OPACITY_DYN, LEAD),
             (key::FLOW_DYN, dy(TILT, 0.45, 1.0, false)),
             PRESS_TOOTH,
         ],
@@ -176,6 +181,7 @@ const DEFS: &[Def] = &[
         group: "Sketch",
         note: "Waxy colour that skips over the paper and shifts a little in shade",
         soft: Soft { size: 6.0, hardness: 0.8, opacity: 0.9, flow: 0.6, steady: 0.15, pressure_opacity: true, ..ROUND },
+        tip: "Graphite",
         grain: "Rough",
         set: &[
             (key::GRAIN_DEPTH, 70.0),
@@ -185,7 +191,7 @@ const DEFS: &[Def] = &[
             (key::HUE_JIT, 2.0),
             (key::BRI_JIT, 5.0),
         ],
-        dyns: &[(key::OPACITY_DYN, dy(PRESS, 0.4, 1.0, false)), PRESS_TOOTH],
+        dyns: &[(key::OPACITY_DYN, LEAD), (key::SIZE_DYN, dy(PRESS, 0.65, 1.0, false)), TURNED, PRESS_TOOTH],
         ..BASE
     },
     // Ink
