@@ -42,7 +42,7 @@ What it does (.github/workflows/beta.yml):
    minutes in `channels.json`), and comments "Shipped in Kiln X" on every QA card named in the commits and pull request
    titles since the previous beta (skipped when the previous beta's commit is not known, so no card is told twice).
 
-Since 2026-12-17 the beta run does not wait for the tests: `skip_tests` defaults to yes, the deploy needs only the Linux and Windows builds, and the `start_tests` job starts a separate tests.yml run on `release` at the same time (it replaces a tests run already going on `release`). A beta that must ship a new engine needs its engines built and cached first (run `engine tests` by hand with group `none`).
+Since 2026-12-17 the beta run does not wait for the tests: `skip_tests` defaults to yes, the deploy needs only the builds (with both engines when the beta ships new ones), and the `start_tests` job starts a separate tests.yml run on `release` at the same time (it replaces a tests run already going on `release`). A file that is missing stops the deploy.
 
 A **dry run** (the `dry_run` input; no workflow runs on its own, on pull requests or on merges) does steps 1 and 2 only. A failure anywhere
 before step 3 publishes nothing. Times on GitHub's 4-core machines: about two hours when the engine patches changed (the
