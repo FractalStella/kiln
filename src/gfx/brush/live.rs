@@ -635,11 +635,26 @@ impl Stroke {
     pub fn finish_on(&mut self, c: &mut dyn Canvas, clip: Clip, damp: &mut Damp, now: f64) {
         // The last piece waited for a point after it; there is none now.
         self.flush(c, clip);
+        self.tap(c, clip);
         let bled = self.bleed(c, clip, damp, now);
         if (bled || engine::has_edges(&self.brush, true))
             && let Some(r) = self.bounds()
         {
             self.show(c, r, true);
+        }
+    }
+
+    /// The pen lifted: a stroke that went nowhere leaves one whole stamp (`Planner::tap`).
+    fn tap(&mut self, c: &mut dyn Canvas, clip: Clip) {
+        let (group, sample) = (self.group.clone(), self.sample.clone());
+        let dabs = group.with(|g| {
+            let mut dabs = vec![];
+            let under = |x: f32, y: f32| under_at(&g.cells, c, sample.as_deref(), x, y);
+            self.planner.tap(&self.brush, &self.look, &under, &mut dabs);
+            dabs
+        });
+        if !dabs.is_empty() {
+            self.lay(c, &dabs, clip);
         }
     }
 

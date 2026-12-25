@@ -118,10 +118,28 @@ const fn dy(src: u32, min: f32, curve: f32, reverse: bool) -> Dyn {
 const fn rnd(jitter: f32) -> Dyn {
     Dyn { src: RAND, min: 0.0, curve: 1.0, jitter, reverse: false, mix: 0, own: [0.0; super::settings::SENSORS] }
 }
+/// Pressure sets the value and a quick hand thins it a little: speed has its own, much flatter curve, so the width
+/// does not flutter with every change of pace.
+const fn press_speed(min: f32, curve: f32, speed_curve: f32) -> Dyn {
+    let mut d = dy(PRESS | SPEED, min, curve, false);
+    d.own[SPEED.trailing_zeros() as usize] = speed_curve;
+    d
+}
+/// Pressure sets the value and each stamp varies by up to `jitter` around it.
+const fn press_rnd(min: f32, jitter: f32) -> Dyn {
+    let mut d = dy(PRESS | RAND, min, 1.0, false);
+    d.jitter = jitter;
+    d
+}
 /// The tip turns with the stroke.
 const FOLLOW: (Key, Dyn) = (key::ANGLE_DYN, dy(DIR, 0.0, 1.0, false));
 /// A grain that shows most under a light touch and fills in under a hard press, as on real paper.
 const PRESS_TOOTH: (Key, Dyn) = (key::GRAIN_DEPTH_DYN, dy(PRESS, 0.35, 1.0, true));
+
+/// How dark a pencil's lead draws: hardly anything under a light touch, so tone is built up in passes.
+const LEAD: Dyn = dy(PRESS, 0.12, 1.2, false);
+/// Each stamp of a picture tip is turned at random, or its specks line up into streaks along the stroke.
+const TURNED: (Key, Dyn) = (key::ANGLE_DYN, rnd(1.0));
 
 /// Kiln's default brush set (2026-12-21): kinds of brush a full painting program offers, each using what makes it
 /// look like its real tool: bristle tips that streak and run dry, rough and speckled edges, paper tooth that a light
@@ -142,7 +160,7 @@ const DEFS: &[Def] = &[
         soft: Soft { size: 3.0, hardness: 0.9, opacity: 0.85, flow: 0.7, steady: 0.15, pressure_opacity: true, ..ROUND },
         grain: "Paper",
         set: &[(key::GRAIN_DEPTH, 55.0), (key::GRAIN_SCALE, 70.0), (key::GRAIN_BLEND, 1.0), (key::SPECKLE, 20.0)],
-        dyns: &[(key::OPACITY_DYN, dy(PRESS, 0.4, 1.0, false)), PRESS_TOOTH],
+        dyns: &[(key::OPACITY_DYN, LEAD), (key::SIZE_DYN, dy(PRESS, 0.7, 1.0, false)), PRESS_TOOTH],
         ..BASE
     },
     Def {
@@ -150,10 +168,10 @@ const DEFS: &[Def] = &[
         group: "Sketch",
         note: "Dark, grainy sketching that fills in as you press",
         soft: Soft { size: 7.0, hardness: 0.7, opacity: 1.0, flow: 0.6, steady: 0.15, pressure_opacity: true, ..ROUND },
-        tip: "Pencil",
+        tip: "Graphite",
         grain: "Paper",
         set: &[(key::GRAIN_DEPTH, 80.0), (key::GRAIN_SCALE, 90.0), (key::GRAIN_BLEND, 1.0), (key::SPECKLE, 10.0)],
-        dyns: &[(key::OPACITY_DYN, dy(PRESS, 0.4, 1.0, false)), (key::SIZE_DYN, dy(PRESS, 0.45, 1.0, false)), PRESS_TOOTH],
+        dyns: &[(key::OPACITY_DYN, LEAD), (key::SIZE_DYN, dy(PRESS, 0.6, 1.0, false)), TURNED, PRESS_TOOTH],
         ..BASE
     },
     Def {
@@ -165,7 +183,7 @@ const DEFS: &[Def] = &[
         set: &[(key::GRAIN_DEPTH, 75.0), (key::GRAIN_BLEND, 1.0), (key::SPECKLE, 20.0)],
         dyns: &[
             (key::SIZE_DYN, dy(TILT, 0.2, 1.0, false)),
-            (key::OPACITY_DYN, dy(PRESS, 0.4, 1.0, false)),
+            (key::OPACITY_DYN, LEAD),
             (key::FLOW_DYN, dy(TILT, 0.45, 1.0, false)),
             PRESS_TOOTH,
         ],
@@ -176,6 +194,7 @@ const DEFS: &[Def] = &[
         group: "Sketch",
         note: "Waxy colour that skips over the paper and shifts a little in shade",
         soft: Soft { size: 6.0, hardness: 0.8, opacity: 0.9, flow: 0.6, steady: 0.15, pressure_opacity: true, ..ROUND },
+        tip: "Graphite",
         grain: "Rough",
         set: &[
             (key::GRAIN_DEPTH, 70.0),
@@ -185,7 +204,7 @@ const DEFS: &[Def] = &[
             (key::HUE_JIT, 2.0),
             (key::BRI_JIT, 5.0),
         ],
-        dyns: &[(key::OPACITY_DYN, dy(PRESS, 0.4, 1.0, false)), PRESS_TOOTH],
+        dyns: &[(key::OPACITY_DYN, LEAD), (key::SIZE_DYN, dy(PRESS, 0.65, 1.0, false)), TURNED, PRESS_TOOTH],
         ..BASE
     },
     // Ink
@@ -215,17 +234,17 @@ const DEFS: &[Def] = &[
     Def {
         name: "Brush pen",
         group: "Ink",
-        note: "A springy brush tip: bold when slow and pressed, hair-thin when quick",
+        note: "A springy brush tip: bold when pressed, thinner when quick",
         soft: Soft { size: 16.0, hardness: 0.95, spacing: 0.05, steady: 0.45, ..ROUND },
         set: &[(key::TAPER_SIZE, 1.0), (key::TAPER_START, 20.0), (key::TAPER_END, 30.0)],
-        dyns: &[(key::SIZE_DYN, dy(PRESS | SPEED, 0.1, 1.4, false))],
+        dyns: &[(key::SIZE_DYN, press_speed(0.1, 1.4, 0.35))],
         ..BASE
     },
     Def {
         name: "Rough ink",
         group: "Ink",
         note: "Ink on toothy paper: a ragged, broken edge",
-        soft: Soft { size: 12.0, hardness: 1.0, spacing: 0.06, steady: 0.35, ..ROUND },
+        soft: Soft { size: 12.0, hardness: 1.0, spacing: 0.14, steady: 0.35, ..ROUND },
         set: &[(key::EDGE_ROUGH, 70.0), (key::SPECKLE, 6.0)],
         dyns: &[(key::SIZE_DYN, dy(PRESS, 0.3, 1.0, false))],
         ..BASE
@@ -249,8 +268,9 @@ const DEFS: &[Def] = &[
     Def {
         name: "Round bristle",
         group: "Paint",
-        note: "A loaded round brush: every hair leaves its own streak of paint",
+        note: "A loaded round brush: hairs that streak, skip over the canvas when light and fill in when pressed",
         soft: Soft { size: 30.0, hardness: 0.85, flow: 0.8, steady: 0.2, ..ROUND },
+        grain: "Canvas",
         set: &[
             (key::BRISTLES_ON, 1.0),
             (key::BRISTLE_COUNT, 80.0),
@@ -258,8 +278,16 @@ const DEFS: &[Def] = &[
             (key::BRISTLE_DRY, 25.0),
             (key::BRISTLE_JIT, 50.0),
             (key::BRI_JIT, 3.0),
+            (key::GRAIN_DEPTH, 80.0),
+            (key::GRAIN_CONTRAST, 30.0),
+            (key::GRAIN_BLEND, 1.0),
         ],
-        dyns: &[(key::SIZE_DYN, dy(PRESS, 0.35, 1.0, false)), FOLLOW],
+        dyns: &[
+            (key::SIZE_DYN, dy(PRESS, 0.35, 1.0, false)),
+            (key::FLOW_DYN, dy(PRESS, 0.3, 0.7, false)),
+            (key::GRAIN_DEPTH_DYN, dy(PRESS, 0.1, 1.0, true)),
+            FOLLOW,
+        ],
         ..BASE
     },
     Def {
@@ -283,7 +311,7 @@ const DEFS: &[Def] = &[
         group: "Paint",
         note: "Little paint on stiff bristles: broken streaks that skip over the canvas",
         soft: Soft { size: 36.0, hardness: 0.9, flow: 0.9, steady: 0.2, pressure_size: false, ..ROUND },
-        grain: "Canvas",
+        grain: "Coarse canvas",
         set: &[
             (key::BRISTLES_ON, 1.0),
             (key::BRISTLE_COUNT, 45.0),
@@ -291,7 +319,7 @@ const DEFS: &[Def] = &[
             (key::BRISTLE_DRY, 60.0),
             (key::BRISTLE_JIT, 85.0),
             (key::GRAIN_DEPTH, 55.0),
-            (key::GRAIN_SCALE, 120.0),
+            (key::GRAIN_SCALE, 80.0),
             (key::GRAIN_BLEND, 1.0),
         ],
         dyns: &[FOLLOW, PRESS_TOOTH],
@@ -301,9 +329,12 @@ const DEFS: &[Def] = &[
         name: "Paint brush",
         group: "Paint",
         note: "Opaque, matte paint with a soft, slightly ragged edge",
-        soft: Soft { size: 26.0, hardness: 0.8, flow: 0.7, steady: 0.2, pressure_flow: true, ..ROUND },
+        soft: Soft { size: 26.0, hardness: 0.5, flow: 0.8, steady: 0.2, pressure_flow: true, ..ROUND },
         grain: "Canvas",
-        set: &[(key::EDGE_ROUGH, 25.0), (key::GRAIN_DEPTH, 25.0), (key::GRAIN_SCALE, 120.0)],
+        // The soft shoulder is what the canvas bites into: a crisp edge gave the weave nothing to break up, and a rough
+        // edge that changes every stamp is filled in by the next one. The middle still covers in one stroke.
+        set: &[(key::EDGE_ROUGH, 25.0), (key::GRAIN_DEPTH, 45.0), (key::GRAIN_SCALE, 120.0), (key::GRAIN_BLEND, 1.0)],
+        dyns: &[(key::SIZE_DYN, dy(PRESS, 0.35, 1.0, false)), PRESS_TOOTH],
         ..BASE
     },
     Def {
@@ -333,7 +364,7 @@ const DEFS: &[Def] = &[
         // Hard and flat with many fine hairs, so the stroke is a solid band of paint with streaks in it; the pooled
         // edge gives it the darker rim of thick paint, as Krita's thick paint brushes have.
         soft: Soft { size: 28.0, hardness: 0.95, flow: 0.8, roundness: 0.4, angle: 90.0, steady: 0.25, ..ROUND },
-        grain: "Canvas",
+        grain: "Coarse canvas",
         set: &[
             (key::WET_ON, 1.0),
             (key::WET_LOAD, 100.0),
@@ -341,7 +372,7 @@ const DEFS: &[Def] = &[
             (key::WET_ENDLESS, 1.0),
             (key::IMPASTO, 40.0),
             (key::GRAIN_DEPTH, 50.0),
-            (key::GRAIN_SCALE, 140.0),
+            (key::GRAIN_SCALE, 100.0),
             (key::EDGE_ROUGH, 20.0),
             (key::BRISTLES_ON, 1.0),
             (key::BRISTLE_COUNT, 120.0),
@@ -399,7 +430,7 @@ const DEFS: &[Def] = &[
         note: "Bristles that streak the colours together",
         // Upright and flat, not turning with the stroke: wide across a sideways stroke, narrow up and down.
         soft: Soft { size: 32.0, hardness: 0.8, flow: 0.85, roundness: 0.65, angle: 90.0, steady: 0.2, ..ROUND },
-        // Many even hairs give a solid body of paint; only the rough edge frays, like Krita's wet bristles.
+        // Many hairs give a solid body of paint; they are a little uneven, so the ends and the rough edge fray, like Krita's wet bristles.
         set: &[
             (key::WET_ON, 1.0),
             (key::WET_LOAD, 100.0),
@@ -407,7 +438,7 @@ const DEFS: &[Def] = &[
             (key::BRISTLES_ON, 1.0),
             (key::BRISTLE_COUNT, 200.0),
             (key::BRISTLE_SIZE, 5.0),
-            (key::BRISTLE_JIT, 0.0),
+            (key::BRISTLE_JIT, 35.0),
             (key::EDGE_ROUGH, 60.0),
         ],
         dyns: &[(key::WET_LOAD_DYN, dy(PRESS, 0.2, 1.0, false))],
@@ -434,11 +465,13 @@ const DEFS: &[Def] = &[
     Def {
         name: "Blender",
         group: "Wet and blend",
-        note: "Empty brush that blends the colours it passes",
+        note: "Empty brush that blends the colours it passes: the harder you press, the more",
         // Reads one point, so it drags clean colours instead of greying them; thin, so the picture shows through.
         soft: Soft { size: 34.0, hardness: 0.0, flow: 0.35, spacing: 0.05, steady: 0.1, pressure_size: false, ..ROUND },
         set: &[(key::WET_ON, 1.0), (key::WET_LOAD, 0.0), (key::WET_DRAG, 90.0)],
-        dyns: &[(key::FLOW_DYN, dy(PRESS, 0.3, 1.0, false))],
+        // Pressure sets how much one stroke can blend (its opacity). On the flow alone the many close stamps added up to
+        // nearly the full blend under any touch.
+        dyns: &[(key::OPACITY_DYN, dy(PRESS, 0.15, 1.0, false))],
         ..BASE
     },
     Def {
@@ -447,8 +480,9 @@ const DEFS: &[Def] = &[
         note: "Pushes the paint along, like a finger",
         // Moves the pixels themselves (no paint of its own), so the colours stay full and streak like Krita's smear.
         soft: Soft { size: 22.0, hardness: 0.7, flow: 0.7, spacing: 0.05, steady: 0.1, pressure_size: false, ..ROUND },
+        tip: "Worn round",
         set: &[(key::SMEAR, 97.0)],
-        dyns: &[(key::FLOW_DYN, dy(PRESS, 0.3, 1.0, false))],
+        dyns: &[(key::FLOW_DYN, dy(PRESS, 0.3, 1.0, false)), TURNED],
         ..BASE
     },
     Def {
@@ -481,7 +515,7 @@ const DEFS: &[Def] = &[
             (key::WC_DARK, 60.0),
             (key::GRAIN_DEPTH, 40.0),
         ],
-        dyns: &[(key::ANGLE_DYN, rnd(1.0)), (key::SIZE_DYN, rnd(0.35)), (key::WET_LOAD_DYN, dy(PRESS, 0.3, 1.0, false))],
+        dyns: &[(key::ANGLE_DYN, rnd(1.0)), (key::SIZE_DYN, press_rnd(0.35, 0.3)), (key::WET_LOAD_DYN, dy(PRESS, 0.3, 1.0, false))],
         ..BASE
     },
     Def {
@@ -520,7 +554,7 @@ const DEFS: &[Def] = &[
             (key::SCATTER, 80.0),
             (key::GRAIN_DEPTH, 35.0),
         ],
-        dyns: &[(key::ANGLE_DYN, rnd(1.0)), (key::SIZE_DYN, rnd(0.4)), (key::FLOW_DYN, dy(PRESS, 0.3, 1.0, false))],
+        dyns: &[(key::ANGLE_DYN, rnd(1.0)), (key::SIZE_DYN, press_rnd(0.5, 0.35)), (key::FLOW_DYN, dy(PRESS, 0.3, 1.0, false))],
         ..BASE
     },
     Def {
@@ -622,16 +656,7 @@ const DEFS: &[Def] = &[
         name: "Airbrush",
         group: "Airbrush",
         note: "Builds colour up slowly with a very soft edge",
-        soft: Soft {
-            size: 80.0,
-            hardness: 0.0,
-            flow: 0.08,
-            spacing: 0.06,
-            steady: 0.1,
-            pressure_size: false,
-            pressure_opacity: true,
-            ..ROUND
-        },
+        soft: Soft { size: 80.0, hardness: 0.0, flow: 0.1, spacing: 0.06, steady: 0.1, pressure_size: false, pressure_flow: true, ..ROUND },
         ..BASE
     },
     Def {
@@ -652,7 +677,7 @@ const DEFS: &[Def] = &[
             spacing: 0.08,
             steady: 0.1,
             pressure_size: false,
-            pressure_opacity: true,
+            pressure_flow: true,
             ..ROUND
         },
         set: &[(key::SPECKLE, 75.0)],
