@@ -92,6 +92,35 @@ fn only_the_files_of_the_folder_are_seen_and_committed() {
 }
 
 #[test]
+fn a_file_that_leaves_the_repository_is_not_committed_as_it_is_on_the_disk() {
+    let r = Larger::new("leaves");
+    let one = r.one();
+    for elsewhere in [false, true] {
+        std::fs::write(one.join("local.cfg"), "before\n").unwrap();
+        r.git(&["add", "-f", "games/one/local.cfg"]);
+        r.git(&["commit", "-q", "-m", "too much"]);
+        if elsewhere {
+            std::fs::write(r.two().join("a.txt"), "staged elsewhere\n").unwrap();
+            std::fs::write(r.two().join("new.txt"), "staged elsewhere\n").unwrap();
+            r.git(&["add", "games/two"]);
+        }
+        r.git(&["rm", "-q", "--cached", "games/one/local.cfg"]);
+        std::fs::write(one.join(".gitignore"), format!("local.cfg\n# {elsewhere}\n")).unwrap();
+        std::fs::write(one.join("local.cfg"), "a password\n").unwrap();
+        stage_only(&one, &[".gitignore", "local.cfg"].into(), false).unwrap();
+        commit_staged(&one, "keep it here", false).unwrap();
+        assert_eq!(r.git(&["show", "--format=", "--name-status", "HEAD", "--", "games/one/local.cfg"]), "D\tgames/one/local.cfg");
+        assert_eq!(std::fs::read_to_string(one.join("local.cfg")).unwrap(), "a password\n");
+        assert!(changes(&one).unwrap().is_empty());
+    }
+    assert_eq!(r.git(&["ls-tree", "-r", "--name-only", "HEAD", "games/two"]), "games/two/a.txt");
+    assert_eq!(r.git(&["show", "HEAD:games/two/a.txt"]), "a");
+    assert_eq!(paths(&changes(&r.two()).unwrap()), ["a.txt", "new.txt"]);
+    let left = std::fs::read_dir(r.0.join(".git")).unwrap().flatten();
+    assert!(!left.into_iter().any(|f| f.file_name().to_string_lossy().starts_with("kiln-index")));
+}
+
+#[test]
 fn discard_puts_back_only_the_folder() {
     let r = Larger::new("discard");
     for game in [r.one(), r.two()] {
