@@ -204,7 +204,7 @@ impl Brushes {
                     }
                     ui.label(n);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if crate::theme::icon_btn(ui, "close", "Delete from My brushes").clicked() {
+                        if crate::theme::icon_btn(ui, "delete", "Delete from My brushes").clicked() {
                             del = Some((p.clone(), n.clone()));
                         }
                         let mut fav = shelf.is_favourite(u);

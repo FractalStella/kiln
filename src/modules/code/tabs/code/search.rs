@@ -331,7 +331,7 @@ impl Code {
             }
         }
         if let Some(job) = &self.folder.job {
-            let words = format!("Searching: {} of {} files", job.done.load(Ordering::Relaxed), job.total);
+            let words = crate::util::text::pl(format!("Searching: {} of {} file(s)", job.done.load(Ordering::Relaxed), job.total));
             let mut stop = false;
             ui.horizontal(|ui| {
                 ui.label(RichText::new(words).color(theme::TEXT_MUTED));
