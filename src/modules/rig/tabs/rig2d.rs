@@ -323,6 +323,9 @@ impl Rig2d {
     /// Puts another rig in the tab: nothing of the one before (history, selection, pose, time) stays.
     fn take_doc(&mut self, doc: Doc) {
         self.cancel_drag();
+        // Whatever was still being read for the rig before must not land in this one.
+        self.loading = None;
+        (self.pick_rx, self.multi.img_rx, self.multi.img_load) = (None, None, None);
         self.multi.undo_rev += 1;
         self.undo.clear();
         self.redo.clear();
