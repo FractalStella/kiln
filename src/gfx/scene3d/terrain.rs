@@ -535,7 +535,7 @@ impl BuildTab {
             ch = true;
         }
         if ch {
-            self.commit(scene, "level settings");
+            self.edited("level settings");
         }
     }
     pub(super) fn draw_walkable(&mut self, scene: &BuildScene) {

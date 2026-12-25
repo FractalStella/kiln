@@ -190,7 +190,7 @@ pub(super) fn load(project: &Path) -> WebOpts {
 
 pub(super) fn save(project: &Path, o: &WebOpts) -> anyhow::Result<()> {
     let _ = std::fs::create_dir_all(project.join("kiln"));
-    crate::project::save_game_json(&config_path(project), serde_json::to_string_pretty(o)? + "\n").map_err(anyhow::Error::from)
+    crate::project::save_game_json(&config_path(project), &(serde_json::to_string_pretty(o)? + "\n")).map_err(anyhow::Error::from)
 }
 
 pub(super) use crate::util::text::xml_attr as esc;

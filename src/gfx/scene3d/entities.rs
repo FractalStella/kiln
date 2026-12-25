@@ -244,11 +244,11 @@ pub fn add(scene: &mut BuildScene, sel: &mut Sel, shared: &mut Shared, cls: &str
 }
 
 impl BuildTab {
-    pub(super) fn entity_ui(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx, o: &mut Object) -> (bool, bool) {
-        let (mut changed, mut done) = (false, false);
+    pub(super) fn entity_ui(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx, o: &mut Object) -> bool {
+        let mut changed = false;
         let id = o.id;
         if matches!(o.kind, ObjKind::Light | ObjKind::Camera | ObjKind::Bone | ObjKind::Spawn) {
-            return (false, false);
+            return false;
         }
         crate::theme::section(ui, "Entity");
         let cur = class_of(o).map(|c| c.id);
@@ -276,7 +276,7 @@ impl BuildTab {
             }
             return (true, true);
         }
-        let Some(c) = cur.and_then(class) else { return (false, false) };
+        let Some(c) = cur.and_then(class) else { return false };
         ui.label(egui::RichText::new(c.tip).small().color(crate::theme::TEXT_MUTED));
         let names: Vec<String> =
             scene.objects.iter().filter(|x| x.id != id && x.props.contains_key("class")).map(|x| x.name.clone()).collect();
@@ -290,7 +290,6 @@ impl BuildTab {
                         if crate::forge_ui::toggle(ui, &mut b, "", "") {
                             v = b.to_string();
                             changed = true;
-                            done = true;
                         }
                     }
                     FK::Num => {
@@ -300,34 +299,27 @@ impl BuildTab {
                             v = format!("{}", (x * 1000.0).round() / 1000.0);
                             changed = true;
                         }
-                        if r.drag_stopped() || r.lost_focus() {
-                            done = true;
-                        }
                     }
                     FK::Vec3 => {
                         let mut a: Vec<f32> = v.split_whitespace().filter_map(|s| s.parse().ok()).collect();
                         a.resize(3, 0.0);
                         let mut ch = false;
-                        let mut dn = false;
                         ui.horizontal(|ui| {
                             for k in 0..3 {
                                 let r = ui.add(crate::theme::drag_value(&mut a[k]).speed(0.05));
                                 ch |= r.changed();
-                                dn |= r.drag_stopped() || r.lost_focus();
                             }
                         });
                         if ch {
                             v = format!("{} {} {}", a[0], a[1], a[2]);
                             changed = true;
                         }
-                        done |= dn;
                     }
                     FK::Target => {
                         ui.horizontal(|ui| {
                             if let Some(n) = super::panels::buffered_text_pub(ui, egui::Id::unique(("ent_t", id, fd.key)), &v) {
                                 v = n;
                                 changed = true;
-                                done = true;
                             }
                             crate::ui::menu::icon(ui, "plus", "", |ui| {
                                 if names.is_empty() {
@@ -342,7 +334,6 @@ impl BuildTab {
                                         }
                                         v = l.join(", ");
                                         changed = true;
-                                        done = true;
                                         ui.close();
                                     }
                                 }
@@ -369,7 +360,6 @@ impl BuildTab {
                         if let Some(n) = super::panels::buffered_text_pub(ui, egui::Id::unique(("ent_x", id, fd.key)), &v) {
                             v = n;
                             changed = true;
-                            done = true;
                         }
                     }
                 }
@@ -386,7 +376,7 @@ impl BuildTab {
                     .color(crate::theme::TEXT_SECONDARY),
             );
         }
-        (changed, done)
+        changed
     }
     pub(super) fn poll_entity_files(&mut self, scene: &mut BuildScene) {
         if let Some(p) = crate::ui::files::take("ent_sound") {

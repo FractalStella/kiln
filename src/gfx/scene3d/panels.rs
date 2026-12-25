@@ -127,8 +127,8 @@ impl BuildTab {
         }
         self.thumbs.get(&id).map(|(_, h)| h.id())
     }
-    /// The object's position, rotation or scale. Returns (changed, done).
-    pub(super) fn f3(ui: &mut egui::Ui, label: &str, v: &mut [f32; 3], speed: f64, deg: bool, ink: Color32) -> (bool, bool) {
+    /// The object's position, rotation or scale. Answers whether it changed.
+    pub(super) fn f3(ui: &mut egui::Ui, label: &str, v: &mut [f32; 3], speed: f64, deg: bool, ink: Color32) -> bool {
         let before = if deg { v.map(f32::to_degrees) } else { *v };
         let mut now = before;
         let row = crate::theme::kit::VecRow::new(label, &mut now).ink(ink).speed(speed).suffix(if deg { "°" } else { "" }).show(ui);
@@ -138,7 +138,7 @@ impl BuildTab {
                 v[i] = if deg { now[i].to_radians() } else { now[i] };
             }
         }
-        (row.changed, row.done)
+        row.changed
     }
 
     pub(super) fn top_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
@@ -962,25 +962,22 @@ impl BuildTab {
             return;
         }
         let (true, Some(mut f)) = (all, cur) else { return };
-        let (mut ch, mut done) = (false, false);
+        let mut ch = false;
         ui.horizontal_wrapped(|ui| {
             ui.label("Colour");
             if crate::ui::colour::button(ui, &mut f.color).changed() {
                 ch = true;
-                done = true;
             }
         });
         ui.horizontal_wrapped(|ui| {
             ui.label("Density");
             let r = ui.add(crate::theme::drag_value(&mut f.density).speed(0.02).range(0.0..=8.0));
             ch |= r.changed();
-            done |= r.drag_stopped() || r.lost_focus();
         });
         ui.horizontal_wrapped(|ui| {
             ui.label("Edge softness");
             let r = ui.add(crate::theme::drag_value(&mut f.edge).speed(0.01).range(0.0..=1.0));
             ch |= r.changed();
-            done |= r.drag_stopped() || r.lost_focus();
         });
         ui.horizontal_wrapped(|ui| {
             ui.label("Shape");
@@ -989,7 +986,6 @@ impl BuildTab {
                     f.shape = k;
                     f.ellipsoid = k == 1;
                     ch = true;
-                    done = true;
                 }
             }
         });
@@ -997,7 +993,6 @@ impl BuildTab {
             ui.label("Emission");
             if crate::ui::colour::button(ui, &mut f.emission).changed() {
                 ch = true;
-                done = true;
             }
         });
         ui.horizontal_wrapped(|ui| {
@@ -1010,19 +1005,16 @@ impl BuildTab {
             ) {
                 f.noise = if on { 0.05 } else { 0.0 };
                 ch = true;
-                done = true;
             }
             if on {
                 let r = ui.add(crate::theme::drag_value(&mut f.noise).speed(0.002).range(0.001..=1.0).prefix("frequency "));
                 ch |= r.changed();
-                done |= r.drag_stopped() || r.lost_focus();
             }
         });
         ui.horizontal_wrapped(|ui| {
             ui.label("Height falloff");
             let r = ui.add(crate::theme::drag_value(&mut f.height_falloff).speed(0.01).range(0.0..=64.0));
             ch |= r.changed();
-            done |= r.drag_stopped() || r.lost_focus();
         });
         if crate::forge_ui::toggle(
             ui,
@@ -1031,7 +1023,6 @@ impl BuildTab {
             "Adds a StaticBody3D so nothing can walk through. Off = only the Area3D, which detects bodies entering",
         ) {
             ch = true;
-            done = true;
         }
         ui.small("Volumetric fog needs the Forward+ renderer");
         if ch {
@@ -1040,10 +1031,8 @@ impl BuildTab {
                     o.fog = Some(f.clone());
                 }
             }
-        }
-        if done {
             scene.touch();
-            self.commit(scene, "fog wall");
+            self.edited("fog wall");
         }
     }
 
@@ -1059,28 +1048,25 @@ impl BuildTab {
         };
         crate::theme::section(ui, "Object");
         let Some(mut o) = scene.obj(id).map(|o| o.clone_light()) else { return };
-        let (mut changed, mut done, mut structural) = (false, false, false);
+        let (mut changed, mut structural) = (false, false);
         crate::theme::kit::prop_row(ui, "Name", "", |ui| {
             if let Some(n) = buffered_text(ui, egui::Id::unique(("obj_name", id)), &o.name) {
                 o.name = scene.unique_name(&n, Some(id));
                 scene.reindex();
                 structural = true;
-                done = true;
                 changed = true;
             }
         });
-        let (c1, d1) = Self::f3(ui, "Position", &mut o.pos, 0.05, false, crate::theme::TEXT_SECONDARY);
-        let (c2, d2) = Self::f3(ui, "Rotation", &mut o.rot, 1.0, true, crate::theme::TEXT_SECONDARY);
-        let (c3, d3) = Self::f3(ui, "Scale", &mut o.scl, 0.02, false, crate::theme::TEXT_SECONDARY);
+        let c1 = Self::f3(ui, "Position", &mut o.pos, 0.05, false, crate::theme::TEXT_SECONDARY);
+        let c2 = Self::f3(ui, "Rotation", &mut o.rot, 1.0, true, crate::theme::TEXT_SECONDARY);
+        let c3 = Self::f3(ui, "Scale", &mut o.scl, 0.02, false, crate::theme::TEXT_SECONDARY);
         changed |= c1 | c2 | c3;
-        done |= d1 | d2 | d3;
         if let Some(l) = &mut o.light {
             use crate::theme::{drag_value, kit::prop_row};
-            // A number of the light: whether it changed, and whether the change is finished.
+            // A number of the light: whether it changed.
             let mut number = |r: egui::Response| {
                 changed |= r.changed();
                 structural |= r.changed();
-                done |= r.drag_stopped() || r.lost_focus();
             };
             let mut picked = false;
             prop_row(ui, "Kind", "", |ui| {
@@ -1102,7 +1088,6 @@ impl BuildTab {
                 prop_row(ui, "Angle", "", |ui| number(ui.add(drag_value(&mut l.angle).range(1.0..=89.0))));
             }
             changed |= picked;
-            done |= picked;
             structural |= picked;
         }
         if o.kind == ObjKind::Empty && o.instance.is_none() {
@@ -1115,7 +1100,6 @@ impl BuildTab {
                             if crate::theme::kit::selectable_label(ui, i == at, *n).clicked() {
                                 o.empty_shape = i as u8;
                                 changed = true;
-                                done = true;
                                 structural = true;
                             }
                         }
@@ -1132,9 +1116,6 @@ impl BuildTab {
                 if r.changed() {
                     changed = true;
                     structural = true;
-                }
-                if r.drag_stopped() || r.lost_focus() {
-                    done = true;
                 }
             });
             ui.small("Child bones start at this bone's tail. Ctrl+P parents meshes to a bone.");
@@ -1154,11 +1135,9 @@ impl BuildTab {
                 crate::theme::kit::Fold::new("All engine settings").id_salt(("obj_engine", id)).show(ui, |ui| {
                     if crate::godot_props::props_ui(ui, classes, &mut o.engine, "obj") {
                         changed = true;
-                        done = true;
                     }
                     if crate::godot_props::links_ui(ui, classes, &mut o.links, cx.shared, "objl") {
                         changed = true;
-                        done = true;
                     }
                 });
             }
@@ -1168,7 +1147,6 @@ impl BuildTab {
             let mut number = |r: egui::Response| {
                 changed |= r.changed();
                 structural |= r.changed();
-                done |= r.drag_stopped() || r.lost_focus();
             };
             prop_row(ui, "Field of view", "", |ui| number(ui.add(drag_value(&mut c.fov).range(5.0..=120.0))));
             prop_row(ui, "Near", "Nothing closer than this shows", |ui| {
@@ -1184,9 +1162,8 @@ impl BuildTab {
             }
         }
         if self.kind == Kind::Level {
-            let (c, d) = self.entity_ui(ui, scene, cx, &mut o);
+            let c = self.entity_ui(ui, scene, cx, &mut o);
             changed |= c;
-            done |= d;
             if c {
                 structural = true;
             }
@@ -1203,7 +1180,6 @@ impl BuildTab {
                     if let Some(n) = buffered_text(ui, egui::Id::unique(("obj_prop", id, &k)), &cur) {
                         o.props.insert(k.clone(), n);
                         changed = true;
-                        done = true;
                         structural = true;
                     }
                     if crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
@@ -1214,7 +1190,6 @@ impl BuildTab {
             if let Some(k) = del {
                 o.props.remove(&k);
                 changed = true;
-                done = true;
                 structural = true;
             }
             ui.horizontal_wrapped(|ui| {
@@ -1224,7 +1199,6 @@ impl BuildTab {
                     o.props.insert(self.new_prop.0.clone(), self.new_prop.1.clone());
                     self.new_prop = Default::default();
                     changed = true;
-                    done = true;
                     structural = true;
                 }
             });
@@ -1248,9 +1222,7 @@ impl BuildTab {
             } else {
                 scene.touch_xf();
             }
-        }
-        if done && changed {
-            self.commit(scene, "change settings");
+            self.edited("change settings");
         }
     }
 
@@ -1310,7 +1282,6 @@ impl BuildTab {
         });
         ui.small(crate::pl(format!("{} face(s), box-projected, {} px/unit", faces.len(), scene.texel)));
         let mut ch = false;
-        let mut done = false;
         for (l, a, b, sp) in [("Offset", 0, 1, 1.0), ("Scale", 2, 3, 0.05)] {
             ui.horizontal_wrapped(|ui| {
                 ui.label(l);
@@ -1325,9 +1296,6 @@ impl BuildTab {
                     if r.changed() {
                         ch = true;
                     }
-                    if r.drag_stopped() || r.lost_focus() {
-                        done = true;
-                    }
                 }
             });
         }
@@ -1336,9 +1304,6 @@ impl BuildTab {
             let r = ui.add(crate::theme::drag_value(&mut tx.rot).speed(1.0));
             if r.changed() {
                 ch = true;
-            }
-            if r.drag_stopped() || r.lost_focus() {
-                done = true;
             }
         });
         if ch {
@@ -1352,9 +1317,7 @@ impl BuildTab {
                 f.tx.rot = t.rot;
                 f.tx.auto = true;
             });
-        }
-        if done && ch {
-            self.commit(scene, "change texture mapping");
+            self.edited("change texture mapping");
         }
         ui.horizontal_wrapped(|ui| {
             let s = self.sel.clone();
@@ -1392,9 +1355,7 @@ impl BuildTab {
             if r.changed() {
                 scene.texel = t;
                 scene.touch();
-            }
-            if r.drag_stopped() || r.lost_focus() {
-                self.commit(scene, "texel density");
+                self.edited("texel density");
             }
         });
     }
@@ -1436,7 +1397,7 @@ impl BuildTab {
             }
             if changed {
                 scene.touch();
-                self.commit(scene, "shape keys");
+                self.edited("shape keys");
             }
         });
     }
@@ -1568,7 +1529,7 @@ impl BuildTab {
                 *t = m;
             }
             scene.touch();
-            self.commit(scene, "change material");
+            self.edited("change material");
         }
     }
     fn vcolor_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
@@ -1642,12 +1603,8 @@ impl BuildTab {
             crate::gfx::scene3d::world::save_env_only(scene, cx.shared);
         }
         if changed {
-            self.env_dirty = true;
             scene.touch_xf();
-        }
-        if self.env_dirty && !ui.ctx().input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused() {
-            self.env_dirty = false;
-            self.commit(scene, "change world");
+            self.edited("change world");
         }
     }
 }
@@ -1690,7 +1647,7 @@ impl BuildTab {
             }
             self.solved_key = (scene.sgen, scene.xgen);
         }
-        if (scene.sgen, scene.xgen) != self.key && self.gdrag.is_none() && !self.painting && !self.nodes_waiting() {
+        if (scene.sgen, scene.xgen) != self.key && self.edit.is_none() && !self.step_waiting() {
             // The Library, Pose and Rooms change the scene too.
             self.push_snap(scene, "change from another module");
             self.sel.validate(scene);
@@ -1811,10 +1768,14 @@ impl Tab for BuildTab {
             crate::wallpaper::solid(ui, ui.available_rect_before_wrap(), crate::wallpaper::Solid::Viewport);
             self.viewport(ui, scene, cx);
         });
+        // While animating, only what a panel named: the animator makes the steps of its own changes.
+        if !self.animating || self.edit.is_some() {
+            self.settle_edit(&ctx, scene);
+        }
         if self.animating {
             self.animate_end(&ctx, scene);
-        } else if self.kind == Kind::Model {
-            let asked = take_key_requests();
+        } else {
+            let asked = if self.kind == Kind::Model { take_key_requests() } else { vec![] };
             if !asked.is_empty() {
                 self.key_from_model(scene, asked);
                 ui.ctx().request_repaint();

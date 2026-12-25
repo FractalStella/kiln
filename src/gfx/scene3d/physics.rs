@@ -1129,15 +1129,8 @@ impl BuildTab {
             }
             scene.touch();
         }
-        let released = !ui.input(|i| i.pointer.any_down()) && !ui.ctx().egui_wants_keyboard_input();
-        if done {
-            self.commit(scene, "physics settings");
-            self.phys_dirty = false;
-        } else if set != before {
-            self.phys_dirty = true;
-        } else if self.phys_dirty && released {
-            self.phys_dirty = false;
-            self.commit(scene, "physics settings");
+        if done || set != before {
+            self.edited("physics settings");
         }
     }
 

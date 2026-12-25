@@ -39,9 +39,9 @@ impl BuildTab {
     fn export_rows(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, end: &mut End) -> &'static str {
         let level = self.kind == Kind::Level;
         let name = export_card::name_row(ui, &mut scene.name, "scene").on_hover_text("The scene's name, and of the files");
-        if name.lost_focus() && self.undo.get(self.undo_idx).is_some_and(|p| p.scene.name != scene.name) {
+        if name.changed() {
             scene.touch();
-            self.commit(scene, "rename scene");
+            self.edited("rename scene");
         }
         let glb = Format::new(GLB, "glTF (.glb)", "For any 3D program: Blender, Unity, Unreal, three.js");
         let bundle = Format::new(BUNDLE, "Godot bundle", "Ready to drag into a Godot game: colliders, materials, lights and clips");

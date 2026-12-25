@@ -295,7 +295,7 @@ impl BuildTab {
         }
         let mut v = sp.v.clone();
         v.resize(params(&sp.kind).len(), 0.0);
-        let (mut ch, mut done) = (false, false);
+        let mut ch = false;
         egui::Grid::new(("shape_p", id)).num_columns(2).show(ui, |ui| {
             for (i, p) in params(&sp.kind).iter().enumerate() {
                 ui.label(p.0);
@@ -308,7 +308,6 @@ impl BuildTab {
                     ui.add(crate::theme::drag_value(&mut v[i]).speed(0.02).range(p.2..=p.3))
                 };
                 ch |= r.changed();
-                done |= r.drag_stopped() || r.lost_focus();
                 ui.end_row();
             }
         });
@@ -324,10 +323,8 @@ impl BuildTab {
                 o.morphs.clear();
                 o.shape = Some(ShapeParams { kind: sp.kind.clone(), v, sig: s });
                 scene.touch();
+                self.edited("shape settings");
             }
-        }
-        if done && ch {
-            self.commit(scene, "shape settings");
         }
         if crate::theme::btn(ui, "Finish (plain brush)")
             .on_hover_text("Forget the settings: it becomes an ordinary brush you edit by hand")
