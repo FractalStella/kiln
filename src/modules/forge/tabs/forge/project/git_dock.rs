@@ -35,8 +35,11 @@ impl Tracked {
 /// The lines of a file with who wrote each.
 struct Blame {
     file: String,
+    since: Instant,
     text: Option<String>,
     reading: Option<Pending<String>>,
+    /// The file may have changed since it was read. What is on screen stays until it was read again.
+    old: bool,
 }
 
 #[derive(Default)]
@@ -79,16 +82,20 @@ impl GitView {
         }
     }
 
-    /// Who wrote each line of `file`; None while it is read.
+    /// Who wrote each line of `file`; None while it is read for the first time.
     fn blamed(&mut self, root: &Path, file: &str) -> Option<&str> {
-        if self.blame.as_ref().is_none_or(|b| b.file != file) {
-            let (root, name) = (root.to_path_buf(), file.to_string());
-            let reading = background::start(move || blame_text(&root, &name).unwrap_or_else(|e| format!("{e:#}")));
-            self.blame = Some(Blame { file: file.to_string(), text: None, reading: Some(reading) });
-        }
-        let blame = self.blame.as_mut()?;
+        let blame = match self.blame.take() {
+            Some(blame) if blame.file == file => blame,
+            _ => Blame { file: file.to_string(), since: Instant::now(), text: None, reading: None, old: true },
+        };
+        let blame = self.blame.insert(blame);
         if let Some(text) = background::done(&mut blame.reading) {
             blame.text = Some(text.unwrap_or_else(|| "This file could not be read".into()));
+        }
+        if blame.old && blame.reading.is_none() {
+            blame.old = false;
+            let (root, name) = (root.to_path_buf(), file.to_string());
+            blame.reading = Some(background::start(move || blame_text(&root, &name).unwrap_or_else(|e| format!("{e:#}"))));
         }
         blame.text.as_deref()
     }
@@ -151,7 +158,9 @@ impl Engine {
         page.follow(&root);
         if page.keep_up(ui.ctx()) {
             view.read_at = None;
-            view.blame = None;
+            if let Some(blame) = &mut view.blame {
+                blame.old = true;
+            }
             acts.push(Act::RefreshFiles);
         }
         ui.horizontal(|ui| {
@@ -190,10 +199,14 @@ impl Engine {
         page.branch = current.clone().unwrap_or_default();
         ui.add_space(4.0);
         if let Some(file) = page.picked().filter(|_| view.blame_on).map(String::from) {
-            let Some(text) = view.blamed(&root, &file) else {
-                ui.label(egui::RichText::new("Loading…").color(theme::TEXT_MUTED));
+            if view.blamed(&root, &file).is_none() {
+                ui.ctx().request_repaint_after(background::SLOW);
+                if view.blame.as_ref().is_some_and(|b| b.since.elapsed() >= background::SLOW) {
+                    ui.label(egui::RichText::new("Loading…").color(theme::TEXT_MUTED));
+                }
                 return;
-            };
+            }
+            let text = view.blame.as_ref().and_then(|b| b.text.as_deref()).unwrap_or_default();
             crate::theme::bars_beside(ui);
             egui::ScrollArea::both().id_salt("eng_git_blame").auto_shrink([false, false]).show(ui, |ui| {
                 let text = egui::RichText::new(text).monospace().size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY);

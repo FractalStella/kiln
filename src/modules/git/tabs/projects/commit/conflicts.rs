@@ -8,6 +8,9 @@ use anyhow::{Result, anyhow, bail};
 use eframe::egui::{self, RichText};
 use std::path::Path;
 
+/// The task that writes what was typed.
+const SAVING: &str = "Saving a fixed file";
+
 /// A clashing file while it is fixed by hand.
 pub(super) struct Draft {
     /// The file as it was read, to see that nothing else wrote it meanwhile.
@@ -88,16 +91,16 @@ impl Commit {
     /// The text of a clashing file, to fix by hand, with the buttons that end it above.
     pub(super) fn fix_editor(&mut self, ui: &mut egui::Ui, file: &str) {
         // What is typed while the file is being written would be lost.
-        let writing = self.task.is_some();
+        let (writing, busy) = (self.doing() == Some(SAVING), self.busy());
         let Some(draft) = self.drafts.get_mut(file) else { return };
         let marked = vcs::has_markers(&draft.text);
         let in_code = crate::suite::reachable("code");
         let (mut save, mut elsewhere, mut leave) = (false, false, false);
         ui.horizontal_wrapped(|ui| {
-            let why = "Delete the marker lines first (<<<<<<<, =======, >>>>>>>)";
+            let why = if busy { BUSY } else { "Delete the marker lines first (<<<<<<<, =======, >>>>>>>)" };
             let tip = "Write the file and settle this conflict";
             let button = |ui: &mut egui::Ui| theme::primary_button(ui, "save", "Save and mark as fixed", tip);
-            save = theme::enabled_group(ui, !marked, why, button).inner.clicked();
+            save = theme::enabled_group(ui, !marked && !busy, why, button).inner.clicked();
             let (label, tip) = if in_code {
                 ("Open in Code", "Fix it in the Code module, then press Mark as fixed")
             } else {
@@ -125,7 +128,7 @@ impl Commit {
         }
         if save && let Some(draft) = self.drafts.get(file) {
             let (file, was, text) = (file.to_string(), draft.was.clone(), draft.text.clone());
-            self.run("Saving a fixed file", move |p| save_fix(p, &file, &was, &text));
+            self.run(SAVING, move |p| save_fix(p, &file, &was, &text));
         }
         if leave {
             self.drafts.remove(file);

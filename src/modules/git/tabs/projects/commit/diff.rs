@@ -6,12 +6,9 @@ use crate::modules::git::tabs::projects::{
     vcs::{self, FileState},
 };
 use crate::theme::{self, size};
-use crate::ui::background::{self, Pending};
+use crate::ui::background::{self, Pending, SLOW};
 use eframe::egui::{self, Color32, RichText, vec2};
-use std::{
-    path::Path,
-    time::{Duration, Instant},
-};
+use std::{path::Path, time::Instant};
 
 /// One line of a diff.
 const LINE_H: f32 = 17.0;
@@ -19,15 +16,15 @@ const LINE_H: f32 = 17.0;
 const MOST_LINES: usize = 20_000;
 /// Longer files are not read for the diff.
 const MOST_BYTES: u64 = 1_500_000;
-/// Reading that takes longer than this says so. Most files take less, and would only flash it.
-const SLOW: Duration = Duration::from_millis(300);
 
 /// The selected file as the work area shows it, read in the background.
 #[derive(Default)]
 pub(super) struct Shown {
-    /// The file that `preview` is of, and when it was selected.
+    /// The selected file, and when that was.
     of: Option<(String, Instant)>,
     preview: Option<Preview>,
+    /// `preview` is still the one of the file before, so that nothing flickers while this one is read.
+    last: bool,
     pub reading: Option<Pending<Preview>>,
     /// The file may have changed since it was read.
     old: bool,
@@ -40,12 +37,15 @@ impl Shown {
     }
 
     pub fn arrived(&mut self, preview: Option<Preview>) {
+        self.last = false;
         self.preview = Some(preview.unwrap_or_else(|| Preview::Note("This file could not be shown".into())));
     }
 
     fn follow(&mut self, ctx: &egui::Context, project: &Path, file: &FileState, merging: bool) {
         if self.of.as_ref().is_none_or(|(of, _)| *of != file.path) {
-            *self = Shown { of: Some((file.path.clone(), Instant::now())), old: true, ..Default::default() };
+            let preview = self.preview.take();
+            *self =
+                Shown { of: Some((file.path.clone(), Instant::now())), last: preview.is_some(), preview, old: true, ..Default::default() };
         }
         if let Some(preview) = background::done(&mut self.reading) {
             self.arrived(preview);
@@ -57,11 +57,15 @@ impl Shown {
         }
     }
 
-    /// Whether the file is taking long, with nothing on screen yet.
-    fn slow(&self, ctx: &egui::Context) -> bool {
-        let Some((_, since)) = self.of.as_ref().filter(|_| self.preview.is_none()) else { return false };
+    /// Whether the file is taking long, with nothing of it on screen yet.
+    fn slow(&mut self, ctx: &egui::Context) -> bool {
+        let Some((_, since)) = self.of.as_ref().filter(|_| self.last || self.preview.is_none()) else { return false };
         ctx.request_repaint_after(SLOW);
-        since.elapsed() >= SLOW
+        let slow = since.elapsed() >= SLOW;
+        if slow && std::mem::take(&mut self.last) {
+            self.preview = None;
+        }
+        slow
     }
 }
 
@@ -300,6 +304,7 @@ impl Commit {
                     return;
                 }
                 if !self.known {
+                    ui.vertical_centered(|ui| ui.label(RichText::new("Loading…").color(theme::TEXT_MUTED)));
                     return;
                 }
                 theme::empty_note(ui, "check", "No changes", "Everything is committed. Edit something and it shows up here.");
@@ -310,6 +315,7 @@ impl Commit {
                 return;
             }
             self.shown.follow(ui.ctx(), &self.project, &file, self.look.merging);
+            let slow = self.shown.slow(ui.ctx());
             self.look_head(ui, &file);
             ui.separator();
             match &self.shown.preview {
@@ -342,7 +348,7 @@ impl Commit {
                 Some(Preview::Note(note)) => {
                     ui.label(RichText::new(note).color(theme::TEXT_MUTED));
                 }
-                None if self.shown.slow(ui.ctx()) => drop(ui.label(RichText::new("Loading…").color(theme::TEXT_MUTED))),
+                None if slow => drop(ui.label(RichText::new("Loading…").color(theme::TEXT_MUTED))),
                 None => {}
             }
         });

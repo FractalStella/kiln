@@ -129,20 +129,13 @@ impl Projects {
     /// The bottom line: what runs now or where you are, and who and what GitHub sees. With none of these there is no bar.
     pub(super) fn status_bar(&self, ui: &mut egui::Ui) {
         let open = self.open_git();
-        if self.job.is_none() && open.is_none() && self.cfg.login.is_empty() {
+        if self.job.is_none() && self.commit.doing().is_none() && open.is_none() && self.cfg.login.is_empty() {
             return;
         }
         theme::status_bar(
             ui,
             "projects",
             |ui| {
-                if self.job.is_some() {
-                    theme::fact(ui, "job", self.log.first().cloned().unwrap_or_default());
-                } else if let Some(task) = self.commit.doing() {
-                    theme::fact(ui, "job", format!("{task}…"));
-                } else if self.rx.is_some() {
-                    theme::fact(ui, "scan", "Scanning…");
-                }
                 if let Some(p) = open {
                     if !p.branch.is_empty() {
                         theme::fact(ui, "branch", p.branch.clone()).on_hover_text("The branch you are on");
@@ -150,6 +143,17 @@ impl Projects {
                     if let Some(files) = self.commit.count() {
                         theme::fact(ui, "changes", changes(files));
                     }
+                }
+                // Last, so that the others keep their place when it comes and goes.
+                if self.job.is_some() {
+                    theme::fact(ui, "job", self.log.first().cloned().unwrap_or_default());
+                } else if let Some(task) = self.commit.doing() {
+                    theme::fact(ui, "job", format!("{task}…"));
+                } else if let Some(task) = crate::modules::work_now().first().filter(|_| self.commit.busy()) {
+                    // Started from Home, from Forge or for another project.
+                    theme::fact(ui, "job", format!("{task}…"));
+                } else if self.rx.is_some() {
+                    theme::fact(ui, "scan", "Scanning…");
                 }
             },
             |ui| {

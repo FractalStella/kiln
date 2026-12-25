@@ -74,7 +74,7 @@ impl Projects {
         let off = too_wide.as_deref().or(busy);
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            if head(ui, "Branches", "New branch", too_wide.as_deref()) {
+            if head(ui, "Branches", "New branch", off) {
                 ask = Some(Ask::NewBranch(String::new()));
             }
             if self.repo.branches.is_empty() {
@@ -91,13 +91,13 @@ impl Projects {
                         switch = theme::enabled_group(ui, off.is_none(), off.unwrap_or_default(), button).inner.clicked();
                     }
                 };
-                row(ui, "git", "git", name, *current, marks, |ui| branch_menu(ui, p, name, *current, off, &mut ask, &mut acts));
+                row(ui, "git", "git", name, *current, marks, |ui| branch_menu(ui, p, name, *current, (off, busy), &mut ask, &mut acts));
                 if switch {
                     acts.push(Act::Checkout(name.clone()));
                 }
             }
             ui.add_space(size::GAP_L);
-            if head(ui, "Tags", "Tag the last commit", None) {
+            if head(ui, "Tags", "Tag the last commit", busy) {
                 ask = Some(Ask::NewTag { name: String::new(), note: String::new() });
             }
             for name in &self.repo.tags {
@@ -109,9 +109,8 @@ impl Projects {
                     false,
                     |_| {},
                     |ui| {
-                        if menu::item(ui, "delete", "Delete tag…").clicked() {
+                        if asking(ui, busy, "delete", "Delete tag…") {
                             ask = Some(Ask::DeleteTag(name.clone()));
-                            ui.close();
                         }
                     },
                 );
@@ -135,9 +134,8 @@ impl Projects {
                         back_too = true;
                         ui.close();
                     }
-                    if menu::item(ui, "delete", "Delete for good…").clicked() {
+                    if asking(ui, busy, "delete", "Delete for good…") {
                         ask = Some(Ask::DropStash(stash.clone()));
-                        ui.close();
                     }
                 });
                 if back || back_too {
@@ -182,7 +180,15 @@ impl Projects {
         if answer != Answer::Main {
             return;
         }
-        self.commit.run("Changing the branches", move |p| match &ask {
+        let name = match &ask {
+            Ask::NewBranch(_) => "Making a branch",
+            Ask::Rename { .. } => "Renaming a branch",
+            Ask::DeleteBranch(_) => "Deleting a branch",
+            Ask::NewTag { .. } => "Adding a tag",
+            Ask::DeleteTag(_) => "Deleting a tag",
+            Ask::DropStash(_) => "Deleting stored changes",
+        };
+        self.commit.run(name, move |p| match &ask {
             Ask::NewBranch(name) => net::new_branch(p, name.trim()).map(|_| format!("On {}", name.trim())),
             Ask::Rename { from, to } => vcs::branch_rename(p, from, to.trim()).map(|_| format!("Renamed to {}", to.trim())),
             Ask::DeleteBranch(name) => vcs::branch_delete(p, name).map(|_| format!("Deleted {name}")),
@@ -206,8 +212,25 @@ pub(super) fn merge(path: &Path, branch: &str) -> anyhow::Result<String> {
     }
 }
 
-/// `off` says why the branch cannot be used now.
-fn branch_menu(ui: &mut egui::Ui, p: &Project, name: &str, current: bool, off: Option<&str>, ask: &mut Option<Ask>, acts: &mut Vec<Act>) {
+/// A row that opens a question, greyed while a task runs.
+fn asking(ui: &mut egui::Ui, busy: Option<&str>, icon: &str, label: &str) -> bool {
+    let clicked = menu::item_if(ui, busy.is_none(), icon, label).on_disabled_hover_text(busy.unwrap_or_default()).clicked();
+    if clicked {
+        ui.close();
+    }
+    clicked
+}
+
+/// `off` says why the branch cannot be used now, `busy` why it cannot be renamed or deleted.
+fn branch_menu(
+    ui: &mut egui::Ui,
+    p: &Project,
+    name: &str,
+    current: bool,
+    (off, busy): (Option<&str>, Option<&str>),
+    ask: &mut Option<Ask>,
+    acts: &mut Vec<Act>,
+) {
     if !current {
         let mut row = |ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, act: Act| {
             let row = menu::item_if(ui, off.is_none(), icon, label).on_hover_text(tip);
@@ -223,13 +246,11 @@ fn branch_menu(ui: &mut egui::Ui, p: &Project, name: &str, current: bool, off: O
         row(ui, "up", &format!("Rebase {} onto it", p.branch), tip, Act::Rebase(name.to_string()));
         ui.separator();
     }
-    if menu::item(ui, "rename", "Rename…").clicked() {
+    if asking(ui, busy, "rename", "Rename…") {
         *ask = Some(Ask::Rename { from: name.to_string(), to: name.to_string() });
-        ui.close();
     }
-    if !current && menu::item(ui, "delete", "Delete branch…").clicked() {
+    if !current && asking(ui, busy, "delete", "Delete branch…") {
         *ask = Some(Ask::DeleteBranch(name.to_string()));
-        ui.close();
     }
 }
 

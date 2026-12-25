@@ -21,6 +21,7 @@ impl Projects {
         }
         self.add_menu(ctx);
         let busy = self.job.is_some();
+        let creating = self.job.as_ref().is_some_and(|j| matches!(j.after, After::Created(_)));
         if let Some(f) = &mut self.new {
             let err = core::valid_name(&f.name)
                 .err()
@@ -52,7 +53,10 @@ impl Projects {
                         }
                         buttons.off_when(true, e.clone());
                     }
-                    buttons.off_when(busy, "Wait for the running task");
+                    if creating {
+                        ui.label(egui::RichText::new("Creating the project…").color(theme::TEXT_MUTED));
+                    }
+                    buttons.off_when(busy, if creating { "The project is being created" } else { "Wait for the running task" });
                 });
             if answer == Answer::Main {
                 let dest = self.root.join(&f.name);

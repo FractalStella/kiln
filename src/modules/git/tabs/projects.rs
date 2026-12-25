@@ -631,6 +631,8 @@ impl Projects {
             self.commit.look_at(ui);
         } else if self.current().is_some_and(|p| !p.read) {
             ui.centered_and_justified(|ui| ui.label(egui::RichText::new("Loading…").color(theme::TEXT_MUTED)));
+        } else if let Some(task) = self.commit.doing().filter(|_| self.current().is_some()) {
+            ui.centered_and_justified(|ui| ui.label(egui::RichText::new(format!("{task}…")).color(theme::TEXT_MUTED)));
         } else if self.current().is_some() {
             let say = "Git keeps every version of your files, so you can always go back.";
             if theme::empty_state(ui, area, "Not tracked with git yet", say, &["Start tracking with git"]).is_some() {

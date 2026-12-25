@@ -7,6 +7,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Work that takes longer than this says "Loading…". Most takes less, and would only flash it.
+pub const SLOW: Duration = Duration::from_millis(300);
+
 /// An answer that is on its way.
 pub type Pending<T> = Receiver<T>;
 

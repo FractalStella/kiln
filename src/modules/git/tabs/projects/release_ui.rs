@@ -231,21 +231,26 @@ impl Projects {
         for line in changes.iter().take(20) {
             ui.label(egui::RichText::new(line).color(theme::TEXT_SECONDARY));
         }
-        if changes.is_empty() {
+        let loading = changes.is_empty() && self.reading.is_some();
+        if loading {
+            ui.label(egui::RichText::new("Loading…").color(theme::TEXT_MUTED));
+        } else if changes.is_empty() {
             theme::empty_note(ui, "empty", "No commits yet", "Tick files in Changes and commit them.");
         }
         let text = changes.join("\n");
-        ui.horizontal_wrapped(|ui| {
-            if theme::quiet_button(ui, "Copy changelog", "").clicked() {
-                self.acts.push(Act::Copy(format!("{} {}\n\n{text}", p.name(), self.repo.version)));
-            }
-            if theme::quiet_button(ui, "Copy Patreon post", "A ready post: version, changes, download line").clicked() {
-                self.acts.push(Act::Copy(format!(
-                    "{} {} is out!\n\nWhat's new:\n{text}\n\nDownload: (add your link)",
-                    p.name(),
-                    self.repo.version
-                )));
-            }
+        theme::enabled_group(ui, !loading, "The history is still being read", |ui| {
+            ui.horizontal_wrapped(|ui| {
+                if theme::quiet_button(ui, "Copy changelog", "").clicked() {
+                    self.acts.push(Act::Copy(format!("{} {}\n\n{text}", p.name(), self.repo.version)));
+                }
+                if theme::quiet_button(ui, "Copy Patreon post", "A ready post: version, changes, download line").clicked() {
+                    self.acts.push(Act::Copy(format!(
+                        "{} {} is out!\n\nWhat's new:\n{text}\n\nDownload: (add your link)",
+                        p.name(),
+                        self.repo.version
+                    )));
+                }
+            });
         });
     }
 }

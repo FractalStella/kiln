@@ -486,7 +486,11 @@ impl Commit {
         }
         let some = !self.files.is_empty();
         let busy = self.busy();
-        let nothing = if busy { BUSY } else { "Nothing has changed" };
+        let nothing = match (busy, self.known) {
+            (true, _) => BUSY,
+            (_, false) => "The changed files are still being read",
+            _ => "Nothing has changed",
+        };
         // Only Git Tracker lists what is stored, so only it stores.
         if !self.elsewhere
             && menu::item_if(ui, some && !busy && self.look.larger.is_none(), "archive", "Store changes for later…")

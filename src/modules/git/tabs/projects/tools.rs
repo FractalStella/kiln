@@ -245,7 +245,7 @@ impl GitTools {
                 Page::GitHub => self.github_page(ui, branch, slug, cfg),
                 Page::Setup => self.setup_page(ui, form.busy().then_some(BUSY), path, cfg),
             }
-            self.say(ui, buttons);
+            self.say(ui, buttons, form.doing());
         });
         self.confirm(ctx, form);
         self.confirm_license(ctx, path);
@@ -255,7 +255,12 @@ impl GitTools {
         std::mem::take(&mut self.changed)
     }
 
-    fn say(&self, ui: &mut egui::Ui, buttons: &mut Buttons) {
+    /// The task that runs, or how the last one ended.
+    fn say(&mut self, ui: &mut egui::Ui, buttons: &mut Buttons, doing: Option<&str>) {
+        if let Some(task) = doing {
+            self.out = None;
+            ui.label(RichText::new(format!("{task}…")).color(theme::TEXT_MUTED));
+        }
         match &self.out {
             Some(Ok(done)) => drop(ui.label(done)),
             Some(Err(why)) => buttons.error(why.clone()),
