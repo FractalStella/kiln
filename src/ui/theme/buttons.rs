@@ -293,9 +293,14 @@ pub fn icon_btn(ui: &mut egui::Ui, id: &str, tip: &str) -> egui::Response {
     })
 }
 
-/// `icon_btn` that can be off: greyed, with its tooltip still showing.
+/// `icon_btn` that can be off: greyed, with its tooltip still showing. Its `on_disabled_hover_text` can add why.
 pub fn icon_btn_if(ui: &mut egui::Ui, enabled: bool, id: &str, tip: &str) -> egui::Response {
-    ui.add_enabled_ui(enabled, |ui| icon_btn(ui, id, tip)).inner
+    let resp = ui.add_enabled_ui(enabled, |ui| icon_btn(ui, id, tip)).inner;
+    // In a group that is off as a whole, the group says why (`enabled_group`).
+    if enabled || !ui.is_enabled() {
+        return resp;
+    }
+    resp.on_disabled_hover_text(crate::ui::key_list::shown_tip(&icon_tip(id, tip)))
 }
 
 /// An icon that switches a setting on or off in a bar or a row: lit in the ember while on. Flips `on` when clicked.

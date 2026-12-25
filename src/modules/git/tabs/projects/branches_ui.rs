@@ -20,7 +20,10 @@ fn head(ui: &mut egui::Ui, title: &str, add: &str, off: Option<&str>) -> bool {
     ui.horizontal(|ui| {
         theme::section(ui, title);
         let end = egui::Layout::right_to_left(egui::Align::Center);
-        ui.with_layout(end, |ui| !add.is_empty() && theme::icon_btn_if(ui, off.is_none(), "plus", off.unwrap_or(add)).clicked()).inner
+        ui.with_layout(end, |ui| {
+            !add.is_empty() && theme::icon_btn_if(ui, off.is_none(), "plus", add).on_disabled_hover_text(off.unwrap_or_default()).clicked()
+        })
+        .inner
     })
     .inner
 }

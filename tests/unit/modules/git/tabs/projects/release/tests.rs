@@ -25,7 +25,7 @@ fn steam_gets_the_two_files_of_its_guide() {
     let folder = built_folder("steam-files");
     let script = steam_files(&folder, " 480 ", "481", "1.2 \"gold\"").unwrap();
     let steam = folder.parent().unwrap().join("steam");
-    assert_eq!(script, steam.join("app_build_480.vdf"));
+    assert_eq!(script, steam.join("app_build_480_481.vdf"));
     let app = std::fs::read_to_string(&script).unwrap();
     assert!(
         app.starts_with("\"AppBuild\"\n{") && app.contains("\"AppID\" \"480\"") && app.contains("\"481\" \"depot_build_481.vdf\""),

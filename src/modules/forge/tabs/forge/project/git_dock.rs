@@ -114,7 +114,7 @@ fn blame_text(project: &Path, file: &str) -> anyhow::Result<String> {
 /// a repository of its own.
 fn tracked_project(game: &Path, open: Option<PathBuf>) -> Option<PathBuf> {
     use crate::platform::git;
-    let open = open.filter(|folder| game.starts_with(folder) && git::toplevel(folder) == git::toplevel(game));
+    let open = open.filter(|folder| folder == game || game.starts_with(folder) && git::toplevel(folder) == git::toplevel(game));
     let project = open.unwrap_or_else(|| game.to_path_buf());
     git::tracked(&project).then_some(project)
 }

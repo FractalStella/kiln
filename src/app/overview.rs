@@ -58,7 +58,7 @@ impl Git {
     /// The branch that a push or a pull is about, in a few words.
     fn shared_branch(&self) -> String {
         match self.larger.as_deref().and_then(Path::file_name) {
-            Some(top) => format!("{}, all of {}", self.branch, top.to_string_lossy()),
+            Some(top) => format!("{}, for all of {}", self.branch, top.to_string_lossy()),
             None => self.branch.clone(),
         }
     }
@@ -184,8 +184,8 @@ fn files(n: usize) -> String {
 
 /// The chip state, worst first: a choice to make, files changed, waiting to sync, all saved, not started.
 pub fn git_chip(g: &Git) -> GitChip {
-    let shared = g.larger.as_ref().map(|top| format!(", shared by all of {}", top.display())).unwrap_or_default();
-    let on = if g.branch.is_empty() { String::new() } else { format!(" You are on \u{201c}{}\u{201d}{shared}.", g.branch) };
+    let shared = g.larger.as_ref().map(|top| format!(" This project is one folder of {}.", top.display())).unwrap_or_default();
+    let on = if g.branch.is_empty() { String::new() } else { format!(" You are on \u{201c}{}\u{201d}.{shared}", g.branch) };
     let (icon, colour, count, text) = if !g.started {
         ("dashed", theme::TEXT_MUTED, 0, "Not saved anywhere yet. Click to open Git Tracker and start saving your work".to_string())
     } else if g.conflicts > 0 {
@@ -516,11 +516,15 @@ impl Overview {
                 add(4, "export", format!("{} to push", commits(git.ahead)), git.shared_branch(), false, go);
             }
             // Git Tracker says why there is no pull.
-            let get = if git.no_pull().is_some() { module("projects") } else { Some(Do::Pull) };
+            let (get, place) = if git.no_pull().is_some() {
+                (module("projects"), "Needs a merge, see Git Tracker".to_string())
+            } else {
+                (Some(Do::Pull), git.shared_branch())
+            };
             if git.behind > 0
                 && let Some(go) = get
             {
-                add(5, "import", format!("{} to pull", commits(git.behind)), git.shared_branch(), false, go);
+                add(5, "import", format!("{} to pull", commits(git.behind)), place, false, go);
             }
         }
         if shows("jam")

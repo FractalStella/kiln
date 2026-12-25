@@ -22,6 +22,9 @@ pub struct ProjCfg {
     pub editor: String,
     pub itch: String,
     pub steam_app: String,
+    /// The depot id each export preset uploads to, by the `slug` of its name.
+    pub steam_depots: HashMap<String, String>,
+    /// The one depot id there was for the whole game until December 2026. Read only.
     pub steam_depot: String,
     pub tasks: Vec<Task>,
     pub milestones: Vec<Task>,

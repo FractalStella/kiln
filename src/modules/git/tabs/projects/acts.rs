@@ -151,9 +151,11 @@ impl Projects {
                 }
                 Act::SteamPrep(i) | Act::SteamUp(i) => {
                     let c = self.pcfg(&path);
-                    let Some(dir) = release::last_build(&c, &self.presets[i]) else { continue };
+                    let pr = &self.presets[i];
+                    let Some(dir) = release::last_build(&c, pr) else { continue };
                     let (user, pa) = (self.steam_user.clone(), path.clone());
-                    let files = move || release::steam_files(&dir, &c.steam_app, &c.steam_depot, &net::version(&pa));
+                    let depot = release::steam_depot(&c, pr).to_string();
+                    let files = move || release::steam_files(&dir, &c.steam_app, &depot, &net::version(&pa));
                     if matches!(a, Act::SteamUp(_)) {
                         self.spawn("Uploading to Steam…", After::None, move |log| {
                             release::steam_push(&files()?, &user, log).map(|_| "Uploaded to Steam".into())
