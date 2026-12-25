@@ -116,22 +116,39 @@ impl Rig2d {
         self.status = format!("switch '{}' -> option {n}", self.doc.as_ref().unwrap().nodes[sw].name);
         true
     }
-    fn sw_thumb(&mut self, id: Id) -> Option<(egui::TextureId, egui::Vec2)> {
-        let d = self.doc.as_ref()?;
-        let lid = first_layer(d, id, 0)?;
-        let l = d.layer(lid)?;
-        let (w, h) = (l.w, l.h);
-        let cached = self.dr.thumbs.get(&id).copied().filter(|c| c.1 == w && c.2 == h);
-        let tid = match cached {
-            Some(c) => c.0,
-            None => {
-                let t = self.rs.renderer.write().register_native_texture(&self.gpu.device, &l.color.view, wgpu::FilterMode::Linear);
-                self.dr.thumbs.insert(id, (t, w, h));
-                t
+    /// The layer's own texture for egui, and its size in pixels. Registered once, and again when the layer gets a new
+    /// texture (or another document's layer takes its number).
+    pub(super) fn layer_thumb(&mut self, id: Id) -> Option<(egui::TextureId, egui::Vec2)> {
+        let l = self.doc.as_ref()?.layer(id)?;
+        let size = vec2(l.w as f32, l.h as f32);
+        if let Some((tex, view)) = self.dr.thumbs.get(&id)
+            && *view == l.color.view
+        {
+            return Some((*tex, size));
+        }
+        let mut renderer = self.rs.renderer.write();
+        let tex = renderer.register_native_texture(&self.gpu.device, &l.color.view, wgpu::FilterMode::Linear);
+        if let Some((old, _)) = self.dr.thumbs.insert(id, (tex, l.color.view.clone())) {
+            renderer.free_texture(&old);
+        }
+        Some((tex, size))
+    }
+    /// Lets go of the pictures of layers that are gone, so their textures are not kept alive.
+    pub(super) fn prune_layer_thumbs(&mut self) {
+        let doc = self.doc.as_ref();
+        let renderer = &self.rs.renderer;
+        self.dr.thumbs.retain(|id, (tex, _)| {
+            let live = doc.is_some_and(|d| *id < d.nodes.len() && d.layer(*id).is_some() && d.is_live(*id));
+            if !live {
+                renderer.write().free_texture(tex);
             }
-        };
-        let k = (56.0 / w.max(1) as f32).min(56.0 / h.max(1) as f32);
-        Some((tid, vec2(w as f32 * k, h as f32 * k)))
+            live
+        });
+    }
+    fn sw_thumb(&mut self, id: Id) -> Option<(egui::TextureId, egui::Vec2)> {
+        let lid = first_layer(self.doc.as_ref()?, id, 0)?;
+        let (tex, size) = self.layer_thumb(lid)?;
+        Some((tex, size * (56.0 / size.max_elem().max(1.0))))
     }
     pub(super) fn swap_option_row(&mut self, ui: &mut egui::Ui, id: Id) {
         let Some(d) = &self.doc else { return };
@@ -190,7 +207,7 @@ impl Rig2d {
         if states.is_empty() {
             crate::theme::empty_note(
                 ui,
-                "star",
+                "empty",
                 "No options yet",
                 "drag layers onto this set in the layer list (or right-click > Move to group).",
             );

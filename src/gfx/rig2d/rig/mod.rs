@@ -171,6 +171,26 @@ impl Mesh {
             && (!self.is_contour() || (self.rest == o.rest && self.tris == o.tris))
     }
 }
+/// A layer names its bones by a number of one byte (`Bind::idx`). With more than 256 of them only the ones that move the
+/// layer most stay; `near` (bones and shares of each point) is numbered again to match.
+fn fewer_bones(ids: Vec<u32>, near: &mut [Vec<(usize, f32)>]) -> Vec<u32> {
+    const MOST: usize = 256;
+    if ids.len() <= MOST {
+        return ids;
+    }
+    let mut share = vec![0.0f32; ids.len()];
+    for (k, w) in near.iter().flatten() {
+        share[*k] += w;
+    }
+    let mut kept: Vec<usize> = (0..ids.len()).collect();
+    kept.sort_by(|a, b| share[*b].total_cmp(&share[*a]));
+    kept.truncate(MOST);
+    kept.sort_unstable();
+    for c in near {
+        c.retain_mut(|(k, _)| kept.binary_search(k).map(|at| *k = at).is_ok());
+    }
+    kept.into_iter().map(|k| ids[k]).collect()
+}
 pub fn grid_tris(cols: usize, rows: usize, keep: &[bool]) -> Vec<u32> {
     let mut idx = vec![];
     let keep = if keep.len() == cols * rows && keep.iter().any(|k| *k) { keep } else { &[][..] };
@@ -1146,7 +1166,8 @@ impl Doc {
             })
             .collect();
         let (mut idx, mut wt) = (vec![0u8; v.len() * 4], vec![0f32; v.len() * 4]);
-        for (i, p) in v.iter().enumerate() {
+        let mut near: Vec<Vec<(usize, f32)>> = Vec::with_capacity(v.len());
+        for p in &v {
             let q = apply(&m0, p[0], p[1]);
             let mut c: Vec<(usize, f32)> = seg
                 .iter()
@@ -1161,6 +1182,10 @@ impl Doc {
                 .collect();
             c.sort_by(|a, b| b.1.total_cmp(&a.1));
             c.truncate(4);
+            near.push(c);
+        }
+        let ids = fewer_bones(ids, &mut near);
+        for (i, c) in near.iter().enumerate() {
             let sum: f32 = c.iter().map(|x| x.1).sum::<f32>().max(1e-9);
             for (j, (k, w)) in c.iter().enumerate() {
                 idx[i * 4 + j] = *k as u8;

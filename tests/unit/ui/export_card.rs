@@ -163,3 +163,14 @@ fn only_the_card_draws_an_export_button() {
     }
     assert!(own.is_empty(), "draw these with ui::export_card from Tab::bar_end: {own:?}");
 }
+
+#[test]
+fn a_quiet_export_button_is_not_filled() {
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    let out = theme::run_headless(&ctx, egui::RawInput::default(), |ui| {
+        ExportCard::new("a", "").quiet().show(ui, |_, _| {});
+    });
+    let filled = |c: &egui::epaint::ClippedShape| matches!(&c.shape, egui::Shape::Rect(r) if r.fill == theme::ACCENT_FILL);
+    assert!(!out.shapes.iter().any(filled));
+}

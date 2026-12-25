@@ -90,7 +90,7 @@ fn the_real_checker_completes_lints_and_fixes() {
     let mut renamed: FileEdits = vec![];
     assert!(until(&mut server, 30, |_, r| {
         for x in r {
-            if let Reply::Renamed { edits } = x {
+            if let Reply::Renamed { edits, .. } = x {
                 renamed = edits;
             }
         }
@@ -112,7 +112,7 @@ fn the_real_checker_completes_lints_and_fixes() {
         .find(|a| a["title"] == "using System.Text;")
         .unwrap_or_else(|| panic!("{:?}", actions.iter().map(|a| a["title"].clone()).collect::<Vec<_>>()))
         .clone();
-    server.run_action(&using);
+    server.run_action(&using, Asked::default());
     let mut applied: FileEdits = vec![];
     assert!(until(&mut server, 30, |_, r| {
         for x in r {
@@ -156,10 +156,10 @@ fn the_real_checker_completes_lints_and_fixes() {
 #[test]
 fn addresses_survive_the_round_trip() {
     let p = Path::new("/home/a b/My Game #1/Player.cs");
-    let u = uri(p);
+    let u = of_path(p);
     assert_eq!(u, "file:///home/a%20b/My%20Game%20%231/Player.cs");
-    assert_eq!(path_of(&u).unwrap(), p);
-    assert!(path_of("untitled:x").is_none());
+    assert_eq!(to_path(&u).unwrap(), p);
+    assert!(to_path("untitled:x").is_none());
 }
 #[test]
 fn columns_count_the_way_the_server_counts() {

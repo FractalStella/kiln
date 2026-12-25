@@ -23,12 +23,15 @@ const NOTE_ROWS: usize = 14;
 /// Below this a double click on a text shows it at full size first, so that it can be typed in.
 const TYPING_ZOOM: f32 = 0.75;
 /// The gap to a node added to the right of another, and between nodes added to one node's several ways out.
-const BESIDE: f32 = 46.0;
-const BRANCH_STEP: f32 = 60.0;
+pub(super) const BESIDE: f32 = 46.0;
+pub(super) const BRANCH_STEP: f32 = 60.0;
 /// How far a detached node moves aside, clear of the widest node.
 const DETACH: f32 = 300.0;
 /// The speaker's picture in the header.
 const FACE: f32 = 18.0;
+/// The tile behind the icon of a node's kind, and how strong its colour is.
+const KIND_TILE: f32 = 20.0;
+const KIND_FILL: u8 = 46;
 
 pub fn node_w(ty: Ty) -> f32 {
     match ty {
@@ -132,19 +135,20 @@ pub fn ty_colour(ty: Ty) -> Color32 {
     }
 }
 
-fn icon(ty: Ty) -> &'static str {
+pub(super) fn icon(ty: Ty) -> &'static str {
     match ty {
         Ty::Start => "play",
         Ty::Line => "dialogue",
         Ty::Choice => "git",
         Ty::Condition => "help",
-        Ty::Set => "pencil",
-        Ty::Call => "bolt",
+        Ty::Set => "variable",
+        Ty::Call => "function",
         Ty::Jump => "step_over",
         Ty::Random => "scatter",
         Ty::Wait => "pause",
-        Ty::End => "stop",
-        Ty::Comment => "paper",
+        // Not "stop": that icon is red, for what stops or destroys.
+        Ty::End => "leave",
+        Ty::Comment => "note",
     }
 }
 
@@ -227,7 +231,7 @@ impl Numbers {
 pub struct Cv {
     pub view: nodekit::View,
     /// Open the conversation anew at the next frame: another one, or the same one laid out again.
-    pub fit_next: bool,
+    pub open_next: bool,
     numbers: Numbers,
     /// Nodes were moved and stand between whole numbers until the pointer lets go.
     loose: bool,
@@ -446,8 +450,8 @@ impl Nodes for Script<'_> {
         let who = if ty == Ty::Line { self.d.character(&n.speaker) } else { None };
         let picture = portrait_tex(who, &n.expression);
         let who = who.map(|c| {
-            let initial: String = c.name.chars().take(1).flat_map(char::to_uppercase).collect();
-            (hex_color(&c.color).unwrap_or(crate::theme::TEXT_MUTED), initial)
+            let ground = hex_color(&c.color).unwrap_or(crate::theme::TEXT_MUTED);
+            ([ground.r(), ground.g(), ground.b()], c.name.clone())
         });
         let face = picture.and_then(|t| self.images.tex(ui.ctx(), t));
         let mark = head.left_center() + vec2(PAD + FACE * 0.5, 0.0);
@@ -457,12 +461,11 @@ impl Nodes for Script<'_> {
                 let size = Vec2::splat(FACE);
                 egui::Image::new((face, size)).corner_radius(FACE * 0.5).paint_at(ui, Rect::from_center_size(mark, size));
             }
-            (None, Some((ground, initial))) => {
-                let ink = if egui::Rgba::from(ground).intensity() > 0.2 { crate::theme::BACKGROUND } else { crate::theme::TEXT };
-                p.circle_filled(mark, FACE * 0.5, ground);
-                p.text(mark, Align2::CENTER_CENTER, initial, FontId::new(SMALL, crate::theme::semibold()), ink);
+            (None, Some((ground, name))) => crate::ui::avatar::paint(p, mark, FACE, &name, ground),
+            (None, None) => {
+                p.rect_filled(Rect::from_center_size(mark, Vec2::splat(KIND_TILE)), 4.0, crate::theme::a(card.tint, KIND_FILL));
+                crate::theme::glyph(p, icon(ty), mark, card.tint);
             }
-            (None, None) => crate::theme::glyph(p, icon(ty), mark, card.tint),
         }
         let left = mark.x + FACE * 0.5 + 8.0;
         let font = FontId::new(BODY, crate::theme::semibold());
@@ -553,7 +556,7 @@ impl Nodes for Script<'_> {
         &mut self.layout
     }
     fn habits(&self) -> Habits {
-        Habits { flow: true, number_keys: true, wheel_zooms: true, names_below: 0.6, zoom: 0.2..=2.0 }
+        Habits { flow: true, number_keys: true, wheel_zooms: true, names_below: 0.6, zoom: 0.2..=2.0, map: true }
     }
     fn menu(&mut self, ui: &mut Ui, picked: &[u32]) -> bool {
         use crate::ui::menu::{item, item_if};
@@ -568,7 +571,7 @@ impl Nodes for Script<'_> {
                 ask = Some(Ask::PlayFrom(id.clone()));
             }
             if !n.parent.is_empty()
-                && item(ui, "separate", "Detach from the node above").on_hover_text("It stays connected, and moves on its own").clicked()
+                && item(ui, "unlink", "Detach from the node above").on_hover_text("It stays connected, and moves on its own").clicked()
             {
                 ask = Some(Ask::Detach(id.clone()));
             }
@@ -578,7 +581,7 @@ impl Nodes for Script<'_> {
             ask = Some(Ask::Duplicate);
         }
         let wired = self.links().iter().any(|l| picked.contains(&l.from) || picked.contains(&l.to));
-        if item_if(ui, wired, "wire", "Unplug").on_disabled_hover_text("Nothing is connected to it").clicked() {
+        if item_if(ui, wired, "unlink", "Unplug").on_disabled_hover_text("Nothing is connected to it").clicked() {
             ask = Some(Ask::Unplug(ids.clone()));
         }
         if ask.is_some() {
@@ -752,7 +755,7 @@ impl DialogueTab {
         if let Some(n) = self.d.graphs[gi].node_mut(id) {
             n.parent.clear();
             n.x += DETACH;
-            self.dirty = true;
+            self.mark_struct();
         }
     }
 
@@ -767,28 +770,32 @@ impl DialogueTab {
         }
         self.sel = id;
         self.more.clear();
-        self.dirty = true;
+        self.mark_struct();
     }
 
-    /// Opens the Add card for a node after the selected one, connected to its first free way out. From the button at
-    /// `button` the node goes to the right, from the keys under it, where the card opens too.
-    pub(super) fn add_after_selected(&mut self, button: Option<Pos2>) {
+    /// Opens the Add card for a node after the selected one, connected to its first free way out: under it, where the
+    /// node goes. With a `kind` (its place in `ADD_ORDER`) that node is added at once, to the right, or in the middle of
+    /// the view when nothing with a free way out is selected.
+    pub(super) fn add_after_selected(&mut self, kind: Option<usize>) {
         let after = self.gi().and_then(|gi| self.d.graphs[gi].node(&self.sel));
-        let Some(n) = after.filter(|n| button.is_none() || free_port(n).is_some()) else {
-            if let Some(at) = button {
-                self.cv.view.open_add(at);
+        let Some(n) = after.filter(|n| kind.is_none() || free_port(n).is_some()) else {
+            if let Some(kind) = kind {
+                self.cv.view.add_kind(kind, None, None);
             }
             return;
         };
         let free = free_port(n);
         let r = node_rect(n);
-        let at = match (button, free) {
+        let at = match (kind, free) {
             (Some(_), Some(port)) => pos2(r.right() + BESIDE, r.top() + port as f32 * BRANCH_STEP),
             _ => pos2(r.left(), r.bottom() + DOCK_GAP),
         };
         let from = free.map(|port| (self.cv.numbers.of(&n.id), port));
         self.inline = None;
-        self.cv.view.open_add_at(at, from, button);
+        match kind {
+            Some(kind) => self.cv.view.add_kind(kind, Some(at), from),
+            None => self.cv.view.open_add_at(at, from),
+        }
     }
 
     /// Puts the node being played in the middle of the canvas.
@@ -811,9 +818,10 @@ impl DialogueTab {
             }
             return;
         };
-        if std::mem::take(&mut self.cv.fit_next) {
-            self.cv.view.reopen();
-            self.cv.view.fit();
+        if std::mem::take(&mut self.cv.open_next) {
+            // At full size from its start: a whole conversation is too small to read. Fit shows all of it.
+            let start = self.d.graphs[gi].nodes.iter().find(|n| n.ty == Ty::Start);
+            self.cv.view.open_at(start.map(node_rect));
         }
         let ctx = ui.ctx().clone();
         if self.prompt.is_none() && !self.sel.is_empty() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter)) {
@@ -843,7 +851,9 @@ impl DialogueTab {
             }
             self.more = picked.into_iter().filter(|id| *id != self.sel).collect();
         }
-        self.dirty |= changed;
+        if changed {
+            self.mark_struct();
+        }
         if self.cv.loose && !ctx.input(|i| i.pointer.any_down()) {
             self.cv.loose = false;
             settle(&mut self.d.graphs[gi]);
@@ -866,7 +876,7 @@ impl DialogueTab {
             Ask::Duplicate => self.duplicate_picked(),
             Ask::Unplug(ids) => {
                 unplug(&mut self.d.graphs[gi], &ids);
-                self.dirty = true;
+                self.mark_struct();
             }
             Ask::Detach(id) => self.detach(&id),
             Ask::PlayFrom(id) => {

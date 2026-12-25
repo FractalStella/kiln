@@ -5,13 +5,21 @@ use super::*;
 use crate::ui::tree_list::{Part, Row};
 use theme::size;
 
-/// One row that picks what the grid shows.
-fn pick(ui: &mut egui::Ui, name: &str, count: usize, on: bool) -> bool {
+/// Half the width of the dot that stands for a mark.
+pub(super) const DOT_R: f32 = 3.5;
+
+/// One row that picks what the grid shows. A mark has its `dot`.
+fn pick(ui: &mut egui::Ui, name: &str, dot: Option<Color32>, count: usize, on: bool) -> bool {
     let row = Row::new(egui::Id::unique(("font_show", name)), name).selected(on);
-    let shown = row.show(ui, |ui, part| {
-        if matches!(part, Part::Marks) {
+    let shown = row.show(ui, |ui, part| match (part, dot) {
+        (Part::Picture, Some(ink)) => {
+            let (at, _) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), Sense::hover());
+            ui.painter().circle_filled(at.center(), DOT_R, ink);
+        }
+        (Part::Marks, _) => {
             ui.label(egui::RichText::new(count.to_string()).small().color(theme::TEXT_MUTED));
         }
+        _ => {}
     });
     shown.row.clicked()
 }
@@ -27,21 +35,28 @@ impl FontTab {
     }
 
     fn show_rows(&mut self, ui: &mut egui::Ui) {
-        if pick(ui, "All", self.list.len(), self.show == Show::All) {
+        if pick(ui, "All", None, self.list.len(), self.show == Show::All) {
             self.show = Show::All;
         }
         let mut chosen = None;
         for (name, chars) in &self.sections {
             let on = matches!(&self.show, Show::Set(n) if n == name);
-            if pick(ui, name, chars.len(), on) {
+            if pick(ui, name, None, chars.len(), on) {
                 chosen = Some(Show::Set(name.clone()));
             }
         }
         if let Some(s) = chosen {
             self.show = s;
         }
+        theme::section(ui, "Marked");
+        for mark in marks::Mark::ALL {
+            let count = self.list.iter().filter(|c| self.doc.mark(**c) == Some(mark)).count();
+            if pick(ui, mark.name(), Some(mark.ink()), count, self.show == Show::Marked(mark)) {
+                self.show = Show::Marked(mark);
+            }
+        }
         let empty = self.list.len() - self.drawn(&self.list);
-        if pick(ui, "Not drawn yet", empty, self.show == Show::Missing) {
+        if pick(ui, "Empty", Some(theme::TEXT_MUTED.gamma_multiply(0.6)), empty, self.show == Show::Missing) {
             self.show = Show::Missing;
         }
     }
@@ -64,7 +79,7 @@ impl FontTab {
                     if theme::small(ui, "Tick all").clicked() {
                         bulk = Some((group, true));
                     }
-                    if theme::small(ui, "None").clicked() {
+                    if theme::small(ui, "Untick all").clicked() {
                         bulk = Some((group, false));
                     }
                 });
@@ -97,7 +112,7 @@ impl FontTab {
 
     fn ligature_rows(&mut self, ui: &mut egui::Ui) {
         theme::section(ui, "Ligatures");
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let r = ui.add(theme::kit::TextEdit::singleline(&mut self.lig_new).hint_text("fi").desired_width(56.0));
             let enter = theme::submitted(ui, &r);
             let tip = "Letters that become one drawing when typed together, like fi or ->";
@@ -107,7 +122,7 @@ impl FontTab {
                     self.add_lig(&t);
                 }
             }
-            if theme::btn(ui, "Common").on_hover_text("Add ff, fi, fl, ffi and ffl").clicked() {
+            if theme::btn(ui, "Add common ligatures").on_hover_text("ff, fi, fl, ffi and ffl").clicked() {
                 let keep = self.sel;
                 for t in ["ff", "fi", "fl", "ffi", "ffl"] {
                     self.add_lig(t);
@@ -118,7 +133,7 @@ impl FontTab {
         let mut drop = None;
         ui.horizontal_wrapped(|ui| {
             for (i, l) in self.doc.ligs.iter().enumerate() {
-                let done = self.masks.contains_key(&l.cp);
+                let done = self.doc.is_drawn(l.cp);
                 let text = egui::RichText::new(&l.seq).color(if done { theme::TEXT } else { theme::TEXT_MUTED });
                 if theme::kit::selectable_label(ui, self.sel == l.cp, text)
                     .on_hover_text(if done { "Drawn. Click to edit" } else { "Not drawn yet. Click to draw it" })
@@ -127,7 +142,7 @@ impl FontTab {
                     self.sel = l.cp;
                     self.view = View::Draw;
                 }
-                if theme::icon_btn(ui, "close", "Remove this ligature and its drawing").clicked() {
+                if theme::icon_btn(ui, "delete", "Remove this ligature and its drawing").clicked() {
                     drop = Some(i);
                 }
                 ui.add_space(size::GAP_S);
@@ -135,24 +150,21 @@ impl FontTab {
         });
         if let Some(i) = drop {
             let l = self.doc.ligs.remove(i);
-            if self.masks.contains_key(&l.cp) {
-                self.checkpoint(&[l.cp]);
-                self.set_mask(l.cp, None);
-            }
+            self.doc.forget(l.cp);
         }
     }
 
     fn accent_rows(&mut self, ui: &mut egui::Ui) {
-        let accented = self.list.iter().filter(|c| !self.masks.contains_key(c) && chars::decompose(**c).is_some()).count();
+        let accented = self.list.iter().filter(|c| !self.doc.is_drawn(**c) && chars::decompose(**c).is_some()).count();
         if accented == 0 {
             return;
         }
         theme::section(ui, "Accents");
-        let n = self.buildable();
+        let n = self.list.iter().filter(|c| !self.doc.is_drawn(**c) && self.doc.parts(**c).is_some()).count();
         if n == 0 {
             let how = "With Accent marks on, é, ñ and ü are built from your letters.";
             ui.label(egui::RichText::new(how).small().color(theme::TEXT_MUTED));
-        } else if theme::btn(ui, &crate::util::text::pl(format!("Build {n} accented letter(s)")))
+        } else if theme::btn(ui, &pl(format!("Build {n} accented letter(s)")))
             .on_hover_text("Puts accented letters together from the letters and marks you drew")
             .clicked()
         {

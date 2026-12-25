@@ -29,7 +29,7 @@ pub struct Prefs {
     pub group_order: Vec<String>,
     pub tab_groups: Vec<tab_groups::TabGroup>,
     pub update_channel: Option<crate::update::Channel>,
-    /// Feature usage counting: None until the user answered the first-start question.
+    /// Feature usage counting (Settings > Privacy): None until the user answered the first-start question.
     pub usage: Option<bool>,
 }
 
@@ -39,7 +39,7 @@ impl Prefs {
     }
 
     pub fn save(&self, dir: &Path) -> anyhow::Result<()> {
-        Ok(crate::util::files::save_file(&dir.join("prefs.json"), &serde_json::to_vec_pretty(self)?)?)
+        crate::util::files::save_json(dir.join("prefs.json"), self)
     }
 
     pub(super) fn add_recent(&mut self, module: &str, p: &Path) {

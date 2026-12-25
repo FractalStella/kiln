@@ -206,13 +206,21 @@ fn body(ui: &mut egui::Ui, s: &Show, bd: &Bd, c: &Card, done: bool, blocked: boo
     });
 }
 
-pub(super) fn card_menu(ui: &mut egui::Ui, boards: &[Bd], b: usize, acts: &mut Vec<Act>) {
+/// The card a right click on card `id` is about, None when that is several picked ones. `here`: they are of its board.
+pub(super) fn alone(here: bool, picked: &[u32], id: u32) -> Option<u32> {
+    (!(here && picked.len() > 1 && picked.contains(&id))).then_some(id)
+}
+
+/// `one` is the card when the menu is about a single one (`alone`).
+pub(super) fn card_menu(ui: &mut egui::Ui, boards: &[Bd], b: usize, one: Option<u32>, acts: &mut Vec<Act>) {
     let bd = &boards[b];
-    if menu::item(ui, "open", "Open").clicked() {
-        acts.push(Act::Cmd("open"));
+    if let Some(id) = one
+        && menu::item(ui, "open", "Open").clicked()
+    {
+        acts.push(Act::Open(b, id));
         ui.close();
     }
-    menu::sub(ui, "check", "Status", |ui| {
+    menu::sub(ui, "columns", "Status", |ui| {
         for (k, col) in bd.columns.iter().enumerate() {
             if menu::badge(ui, &col.name, |p, r| bars::dot(p, r, col.color)).clicked() {
                 acts.push(Act::Status(k));
@@ -266,7 +274,7 @@ pub(super) fn keep_or_drop(ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         acts.push(Act::Cmd(actions::DUPLICATE.id));
         ui.close();
     }
-    if actions::row(ui, "duplicate", &actions::COPY_KEY).clicked() {
+    if actions::row(ui, "copy", &actions::COPY_KEY).clicked() {
         acts.push(Act::Cmd(actions::COPY_KEY.id));
         ui.close();
     }

@@ -3,7 +3,8 @@ use super::graph::*;
 use super::matmore::MapKind;
 use super::vpaint::Blend;
 use super::*;
-use crate::ui::window;
+use crate::theme::size;
+use crate::ui::menu;
 use rayon::prelude::*;
 
 const MIXES: &[&str] = &["Mix", "Add", "Subtract", "Multiply", "Lighten", "Darken", "Screen", "Overlay"];
@@ -564,6 +565,10 @@ pub struct MatNodeState {
     view: nodeui::View,
     size: u32,
     dirty: bool,
+    /// Bake at `size`, whatever changed.
+    full: bool,
+    /// Baked since the last undo step.
+    baked: bool,
     settled: bool,
 }
 
@@ -575,6 +580,8 @@ impl BuildTab {
             }
         }
         self.matnodes = MatNodeState { open: Some(id), size: 512, ..Default::default() };
+        self.geo_view.front = false;
+        self.want_panel = Some(docks::NODES);
     }
 
     fn rebake(&mut self, scene: &mut BuildScene, shared: &mut Shared, id: MatId, size: u32) {
@@ -593,93 +600,92 @@ impl BuildTab {
         scene.touch();
     }
 
-    pub(super) fn material_node_window(&mut self, ctx: &egui::Context, scene: &mut BuildScene, shared: &mut Shared) {
-        let Some(id) = self.matnodes.open else { return };
-        let Some(material) = scene.mat(id) else {
-            self.matnodes.open = None;
-            return;
-        };
-        let name = material.name.clone();
-        let mut graph = material.nodes.clone().unwrap_or_else(|| preset("plain"));
-        let pictures: Vec<(u32, String)> =
-            shared.textures.iter().filter(|t| !t.name.starts_with(&format!("{name}_nodes"))).map(|t| (t.id, t.name.clone())).collect();
-        let mut open = true;
-        let mut changed = false;
-        let mut full = false;
-        let mut replaced = None;
-        window::Window::new(format!("Material nodes: {name}"))
-            .id(egui::Id::unique("material_nodes"))
-            .open(&mut open)
-            .esc_closes(false)
-            .default_size(vec2(900.0, 520.0))
-            .show(ctx, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    crate::theme::kit::menu_button(ui, "Start from…", |ui| {
-                        for (key, label) in PRESETS {
-                            if crate::ui::menu::item(ui, "", &label).clicked() {
-                                replaced = Some(preset(key));
-                                ui.close();
-                            }
-                        }
-                    });
-                    ui.label("Texture size");
-                    crate::theme::kit::ComboBox::from_id_salt("bake_size")
-                        .selected_text(format!("{} px", self.matnodes.size))
-                        .width(80.0)
-                        .show_ui(ui, |ui| {
-                            for s in [64u32, 128, 256, 512, 1024, 2048] {
-                                if crate::theme::kit::selectable_value(ui, &mut self.matnodes.size, s, format!("{s} px")).changed() {
-                                    full = true;
-                                }
-                            }
-                        });
-                    if crate::theme::btn_any(ui, "Bake now")
-                        .on_hover_text("Writes the textures at this size. They update by themselves while you edit")
-                        .clicked()
-                    {
-                        full = true;
+    /// The material whose nodes are open, while it still exists.
+    pub(super) fn material_nodes_open(&self, scene: &BuildScene) -> bool {
+        self.matnodes.open.is_some_and(|id| scene.mat(id).is_some())
+    }
+
+    /// Whether a change of the nodes waits to be baked at full size and to become one undo step.
+    pub(super) fn material_nodes_waiting(&self) -> bool {
+        self.matnodes.open.is_some() && !self.matnodes.settled
+    }
+
+    /// The bar's part of the open material: `material_nodes_ui` draws the nodes under it.
+    pub(super) fn material_nodes_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
+        let Some(material) = self.matnodes.open.and_then(|id| scene.mat_mut(id)) else { return };
+        menu::pick(ui, "nodes", "Start from", false, "Replaces the nodes with a ready-made set", |ui| {
+            for (key, label) in PRESETS {
+                if menu::item(ui, "", &label).clicked() {
+                    material.nodes = Some(preset(key));
+                    self.matnodes.view = Default::default();
+                    (self.matnodes.full, self.matnodes.settled) = (true, false);
+                    ui.close();
+                }
+            }
+        });
+        crate::theme::kit::ComboBox::from_id_salt("bake_size")
+            .selected_text(format!("{} px", self.matnodes.size))
+            .width(size::NUMBER_W)
+            .show_ui(ui, |ui| {
+                for s in [64u32, 128, 256, 512, 1024, 2048] {
+                    if crate::theme::kit::selectable_value(ui, &mut self.matnodes.size, s, format!("{s} px")).changed() {
+                        self.matnodes.full = true;
                     }
-                    ui.small("The result is ordinary textures, so it looks the same in your game engine.");
-                });
-                changed = nodeui::show(ui, &mut graph, &BOOK, &mut self.matnodes.view, &pictures);
-            });
-        if let Some(next) = replaced {
-            graph = next;
-            self.matnodes.view = Default::default();
-            changed = true;
-            full = true;
+                }
+            })
+            .response
+            .on_hover_text("The size of the textures the nodes make");
+        let tip = "Writes the textures at this size. They update by themselves while you edit, and are ordinary textures: the material \
+                   looks the same in your game engine";
+        if crate::theme::btn_any(ui, "Bake now").on_hover_text(tip).clicked() {
+            self.matnodes.full = true;
         }
-        if changed {
+    }
+
+    pub(super) fn material_nodes_ui(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, shared: &Shared) {
+        let Some(material) = self.matnodes.open.and_then(|id| scene.mat_mut(id)) else { return };
+        let mut graph = material.nodes.clone().unwrap_or_else(|| preset("plain"));
+        let own = format!("{}_nodes", material.name);
+        let pictures: Vec<(u32, String)> =
+            shared.textures.iter().filter(|t| !t.name.starts_with(&own)).map(|t| (t.id, t.name.clone())).collect();
+        if nodeui::show(ui, &mut graph, &BOOK, &mut self.matnodes.view, &pictures) {
+            // Moving a card changes nothing that is baked.
             let looks =
                 |g: &Graph| (g.links.clone(), g.nodes.iter().map(|n| (n.id, n.key.clone(), format!("{:?}", n.values))).collect::<Vec<_>>());
-            let moved_only = scene.mat(id).and_then(|m| m.nodes.as_ref()).is_some_and(|old| looks(old) == looks(&graph));
-            if let Some(m) = scene.mat_mut(id) {
-                m.nodes = Some(graph);
-            }
-            if !moved_only {
+            if !material.nodes.as_ref().is_some_and(|old| looks(old) == looks(&graph)) {
                 self.matnodes.dirty = true;
             }
+            material.nodes = Some(graph);
             self.matnodes.settled = false;
         }
+    }
+
+    /// Bakes what changed, small while the pointer is held, and makes one undo step of it once it is let go. Every
+    /// frame, so a panel put away in the middle of a change leaves nothing behind.
+    pub(super) fn material_nodes_settle(&mut self, ctx: &egui::Context, scene: &mut BuildScene, shared: &mut Shared) {
+        let Some(id) = self.matnodes.open else { return };
+        if scene.mat(id).is_none() {
+            self.matnodes.open = None;
+            return;
+        }
         let held = ctx.input(|i| i.pointer.any_down());
-        if full {
+        self.matnodes.baked |= self.matnodes.full || self.matnodes.dirty;
+        if std::mem::take(&mut self.matnodes.full) {
             self.rebake(scene, shared, id, self.matnodes.size);
-            self.matnodes.dirty = false;
-            self.matnodes.settled = false;
-        } else if self.matnodes.dirty {
+            (self.matnodes.dirty, self.matnodes.settled) = (false, false);
+        } else if std::mem::take(&mut self.matnodes.dirty) {
             self.rebake(scene, shared, id, self.matnodes.size.min(if held { 128 } else { 256 }));
-            self.matnodes.dirty = false;
         }
         if !held && !self.matnodes.settled && !ctx.text_edit_focused() {
             let saved = self.undo.get(self.undo_idx).and_then(|p| p.scene.mat(id)).and_then(|m| m.nodes.clone());
             if saved != scene.mat(id).and_then(|m| m.nodes.clone()) {
                 self.rebake(scene, shared, id, self.matnodes.size);
-                self.commit(scene, "material nodes");
+                self.commit(scene, "change material nodes");
+            } else if self.matnodes.baked {
+                self.commit(scene, "bake material nodes");
             }
+            self.matnodes.baked = false;
             self.matnodes.settled = true;
-        }
-        if !open {
-            self.matnodes.open = None;
         }
     }
 }

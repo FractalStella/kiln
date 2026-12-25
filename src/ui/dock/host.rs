@@ -38,12 +38,23 @@ pub trait Content {
     fn hides(&self, _side: Side) -> bool {
         false
     }
+    /// The share of the window's width the work area keeps before the side docks narrow and then close to icon strips.
+    /// A module whose side panel is itself a place of work (Fonts' character grid) asks for less.
+    fn work_share(&self) -> f32 {
+        size::WORK_SHARE
+    }
     /// `least_body` in a column too short for every dock at its least: a panel that can give way a little more (a
     /// picture that shrinks, a list with fewer rows) says how far, and the column folds a dock only when that is not
     /// enough.
     fn tight_body(&self, panel: &str) -> f32 {
         self.least_body(panel)
     }
+}
+
+/// Draws a panel's body under an id of its own. Without one every panel of a module shares the ids egui gives by place,
+/// and a list in one dock got the scroll bar and the position of the list in another.
+fn body(ui: &mut egui::Ui, content: &mut dyn Content, panel: &str) {
+    ui.push_id(panel, |ui| content.body(ui, panel));
 }
 
 /// The least body height of a panel that does not say (a header's worth of room, twice).
@@ -223,8 +234,10 @@ impl Host<'_> {
         }
     }
 
-    /// The adaptive plan for `room`, from the tree's edges and the least height of each panel's body.
-    pub fn plan(&self, ctx: &egui::Context, tree: &Tree, room: egui::Vec2, hidden: bool, body: &dyn Fn(&str) -> f32) -> Plan {
+    /// The adaptive plan for `room`, from the tree's edges, the least height of each panel's body and the share of the
+    /// width the work area keeps.
+    pub fn plan(&self, ctx: &egui::Context, tree: &Tree, room: egui::Vec2, hidden: bool, content: &dyn Content) -> Plan {
+        let body = |p: &str| content.least_body(p);
         // Each side as wide as it is drawn, and the least it may narrow to: its columns at their least width.
         let span = |side: Side| match tree.edge(side) {
             Some(n) => {
@@ -242,7 +255,8 @@ impl Host<'_> {
             right,
             left_min,
             right_min,
-            cramped: [Side::Left, Side::Right].map(|s| tree.edge(s).is_some_and(|n| n.tightest(body) > room.y)),
+            cramped: [Side::Left, Side::Right].map(|s| tree.edge(s).is_some_and(|n| n.tightest(&body) > room.y)),
+            share: content.work_share(),
         };
         adaptive::plan(adaptive::fit(ctx), need, hidden)
     }
@@ -328,6 +342,35 @@ impl Host<'_> {
         self.front(ctx, default, panel);
     }
 
+    /// Whether the body of `panel` is drawn now: not hidden, folded, behind another tab or closed to an icon. A panel
+    /// frees what only its picture needs while it is not.
+    pub fn on_screen(&self, ctx: &egui::Context, panel: &str) -> bool {
+        drawn(ctx, self.module, panel)
+    }
+
+    /// Gives `panel` its place in a saved layout that has never heard of it (a later version added it), leaving the tab
+    /// it joins in front. One the user hid stays hidden.
+    pub fn adopt(&self, ctx: &egui::Context, default: impl FnOnce() -> Tree, panel: &str, home: impl FnOnce(&Tree) -> Drop) {
+        let mut tree = self.load(ctx, default);
+        let to = home(&tree);
+        let size = if let Drop::Edge(side) = to { self.dock(side).default } else { self.column.default };
+        if tree.adopt(panel, to, size) {
+            write(ctx, self.module, &tree);
+        }
+    }
+
+    /// The key or button of one panel: puts `panel` away while its body is on screen, brings it to the front otherwise.
+    /// Whether it is there now.
+    pub fn flip(&self, ctx: &egui::Context, default: impl Fn() -> Tree, panel: &str, home: impl FnOnce(&Tree) -> Drop) -> bool {
+        let away = drawn(ctx, self.module, panel);
+        if away {
+            self.put_away(ctx, default, panel);
+        } else {
+            self.bring(ctx, default, panel, home);
+        }
+        !away
+    }
+
     /// A Show menu's row for each panel, ticked while it is shown: one that was hidden comes back in front, where it was
     /// or at `home`. `tip` says what a panel is for ("" for none).
     pub fn show_rows(
@@ -355,7 +398,7 @@ impl Host<'_> {
 
     /// The last row of a Show menu.
     pub fn reset_row(&self, ui: &mut egui::Ui, default: impl FnOnce() -> Tree) {
-        if crate::ui::menu::item(ui, "", "Reset the panels").on_hover_text("Puts every panel back where it started").clicked() {
+        if crate::ui::menu::item(ui, "reset", "Reset the panels").on_hover_text("Puts every panel back where it started").clicked() {
             write(ui.ctx(), self.module, &default());
             ui.close();
         }
@@ -386,7 +429,7 @@ impl Host<'_> {
         let used_before = used(&ctx, self.module);
         let away = Side::ALL.map(|s| if content.hides(s) { tree.edges[s as usize].take() } else { None });
         let body = |p: &str| content.least_body(p);
-        let plan = self.plan(&ctx, &tree, area.size(), hidden, &body);
+        let plan = self.plan(&ctx, &tree, area.size(), hidden, content);
         let rows = self.row_heights(&ctx, &tree, area.height(), &body);
         let mut frame = Frame {
             targets: Vec::new(),
@@ -487,7 +530,9 @@ impl Host<'_> {
             let want = if shut { shut_row(side, &node) } else { room.unwrap_or(tree.sizes[i]).clamp(least, max) };
             // No fill under the whole edge: each dock fills itself and only the gaps between docks get the gap colour,
             // so a see-through dock is no darker than the rest of the chrome (two see-through layers hid the picture).
-            let res = panel.resizable(false).exact_size(want).frame(egui::Frame::NONE).show(ui, |ui| {
+            // egui's own line would take a pixel of the dock, beside the line drawn here.
+            let panel = panel.resizable(false).show_separator_line(false).exact_size(want).frame(egui::Frame::NONE);
+            let res = panel.show(ui, |ui| {
                 let r = ui.available_rect_before_wrap();
                 // The same thin line parts an edge from the work area as parts two docks.
                 let inner = off_work_area(r, side);
@@ -643,7 +688,7 @@ impl Host<'_> {
         child.painter().rect_filled(r, 0.0, theme::chrome(theme::DOCK));
         let counts: Vec<usize> = shown.iter().map(|i| content.borrow().count(&tabs[*i])).collect();
         let parts = Parts { menu: Some(&mut menu), counts: &counts, ..Default::default() };
-        let out = super::show(&mut child, &spec, parts, |ui| content.borrow_mut().body(ui, &front));
+        let out = super::show(&mut child, &spec, parts, |ui| body(ui, &mut **content.borrow_mut(), &front));
         if out.inner.is_some() {
             note_drawn(&ctx, self.module, &front);
         }
@@ -718,7 +763,7 @@ impl Host<'_> {
                         go = place_menu(ui, tab.name, true).or(go);
                     };
                     let parts = Parts { menu: Some(&mut menu), counts: &counts, ..Default::default() };
-                    super::show(ui, &spec, parts, |ui| content.borrow_mut().body(ui, &torn.panel));
+                    super::show(ui, &spec, parts, |ui| body(ui, &mut **content.borrow_mut(), &torn.panel));
                 });
                 ui.ctx().input(|i| i.viewport().close_requested())
             });
@@ -924,7 +969,7 @@ impl Host<'_> {
                 let card_id = format!("{}_card_{}", self.module, names[i]);
                 let content = &mut *frame.content;
                 let name = names[i].clone();
-                let keep = super::card(&ctx, &card_id, rect, strip, tabs[i], &mut pinned, |ui| content.body(ui, &name));
+                let keep = super::card(&ctx, &card_id, rect, strip, tabs[i], &mut pinned, |ui| body(ui, content, &name));
                 note_drawn(&ctx, self.module, &names[i]);
                 state.pinned = pinned;
                 if !keep {
@@ -954,9 +999,9 @@ fn place_menu(ui: &mut egui::Ui, name: &str, own_window: bool) -> Option<Go> {
         ("open", format!("Float {name}"), "Over the work area, where you drag it", Go::Float),
     ];
     if !own_window {
-        rows.push(("export", format!("Open {name} in its own window"), "For another screen. Closing it puts the panel back", Go::Window));
+        rows.push(("pop_out", format!("Open {name} in its own window"), "For another screen. Closing it puts the panel back", Go::Window));
     }
-    rows.push(("eye", format!("Hide {name}"), "Show it again from the module's menus", Go::Hide));
+    rows.push(("eye_off", format!("Hide {name}"), "Show it again from the module's menus", Go::Hide));
     let mut out = None;
     for (icon, label, tip, go) in rows {
         if crate::ui::menu::item(ui, icon, &label).on_hover_text(tip).clicked() {

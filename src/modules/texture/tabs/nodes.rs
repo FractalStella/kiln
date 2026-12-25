@@ -431,9 +431,6 @@ impl Tab for NodesTab {
     fn shell_undo(&self) -> bool {
         true
     }
-    fn help(&self) -> &'static str {
-        "Right click or Shift+A - add a node      Drag a node - move it      Del / Backspace - delete\nDrag from a right dot to a left dot - connect      Click or drag a wired left dot - disconnect\nScroll / drag background - pan      Ctrl+scroll - zoom\nShift+drag selects several · Ctrl+click adds one · Ctrl+G groups them · double-click a line to bend it"
-    }
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if crate::ui::menu::item_if(ui, self.graph().is_some(), "delete", "Remove animation")
             .on_disabled_hover_text("This texture has no animation")

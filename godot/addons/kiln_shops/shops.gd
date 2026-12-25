@@ -131,24 +131,24 @@ func _fill() -> void:
 			var each: int = int(entry.get("price", inv.price_of(id)))
 			var left := _stock_left(entry)
 			var can: bool = inv.items.has(id) and inv.gold() >= each and inv.count(id) < inv.max_stack(id) and left != 0
-			var detail := "%d  (have %d)" % [each, inv.count(id)] + ("" if left < 0 else "  left %d" % left)
+			var detail := tr("%d  (have %d)") % [each, inv.count(id)] + ("" if left < 0 else "  " + tr("left %d") % left)
 			inv.add_row(inv.item_name(id), detail, tr("Buy"), "Buy_" + id, can, func() -> void:
 				var result := buy(id, 1, each)
 				if result["ok"]:
 					if left >= 0:
 						_use_stock(entry)
-					inv.say("Bought %s." % inv.item_name(id))
+					inv.say(tr("Bought %s.") % inv.item_name(id))
 				else:
-					inv.say({"gold": "Not enough %s." % currency, "full": "You cannot carry more.", "unknown": "Not for sale."}.get(result["reason"], "Cannot buy."))
+					inv.say({"gold": tr("Not enough %s.") % tr(currency), "full": "You cannot carry more.", "unknown": "Not for sale."}.get(result["reason"], "Cannot buy."))
 				inv.refresh_window(), id)
 		return
 	var any := false
 	for id in inv.items:
 		if inv.count(id) > 0 and can_sell(id):
 			any = true
-			inv.add_row(inv.item_name(id), "%d  (have %d)" % [sell_price(id), inv.count(id)], tr("Sell"), "Sell_" + id, true, func() -> void:
+			inv.add_row(inv.item_name(id), tr("%d  (have %d)") % [sell_price(id), inv.count(id)], tr("Sell"), "Sell_" + id, true, func() -> void:
 				var result := sell(id, 1)
-				inv.say("Sold %s for %d." % [inv.item_name(id), result["earned"]] if result["ok"] else "Cannot sell that.")
+				inv.say(tr("Sold %s for %d.") % [inv.item_name(id), result["earned"]] if result["ok"] else "Cannot sell that.")
 				inv.refresh_window(), id)
 	if not any:
 		inv.add_row(tr("Nothing to sell."), "", "", "", false, Callable())

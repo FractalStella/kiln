@@ -302,46 +302,19 @@ impl BuildTab {
             ui.spacing_mut().item_spacing = egui::vec2(2.0, 2.0);
             ui.spacing_mut().button_padding = egui::vec2(4.0, 2.0);
             for (k, s) in stages.iter().enumerate() {
-                let colour = if self.journey.open == Some(k) {
-                    crate::theme::TEXT
-                } else {
-                    match s.mark {
-                        Mark::Done => crate::theme::SUCCESS,
-                        Mark::Fix => crate::theme::WARNING,
-                        Mark::Later => crate::theme::TEXT_MUTED,
+                let (icon, ink) = match s.mark {
+                    Mark::Done => ("check", crate::theme::SUCCESS),
+                    Mark::Fix => ("warning", crate::theme::WARNING),
+                    Mark::Later => ("dashed", crate::theme::TEXT_MUTED),
+                };
+                let open = self.journey.open == Some(k);
+                ui.horizontal(|ui| {
+                    crate::theme::icon_mark(ui, icon, ink);
+                    let stage = crate::theme::kit::selectable_label(ui, open, s.name).on_hover_text(s.notes.join("\n"));
+                    if stage.clicked() {
+                        picked = Some(k);
                     }
-                };
-                let glyph = match s.mark {
-                    Mark::Done => "●",
-                    Mark::Fix => "▲",
-                    Mark::Later => "○",
-                };
-                let mut text = egui::text::LayoutJob::default();
-                text.append(
-                    glyph,
-                    0.0,
-                    egui::TextFormat {
-                        color: colour,
-                        font_id: egui::FontId::proportional(crate::theme::text::SMALL),
-                        ..Default::default()
-                    },
-                );
-                text.append(
-                    s.name,
-                    3.0,
-                    egui::TextFormat {
-                        color: if self.journey.open == Some(k) { crate::theme::TEXT } else { crate::theme::TEXT_SECONDARY },
-                        font_id: egui::FontId::proportional(crate::theme::text::SMALL),
-                        ..Default::default()
-                    },
-                );
-                if ui
-                    .add(crate::theme::kit::Button::selectable(self.journey.open == Some(k), text))
-                    .on_hover_text(s.notes.join("\n"))
-                    .clicked()
-                {
-                    picked = Some(k);
-                }
+                });
             }
         });
         if let Some(k) = picked {
@@ -414,9 +387,9 @@ impl BuildTab {
                     s.touch();
                     Ok("unwrap")
                 });
-                self.uv.open = true;
+                self.want_panel = Some(super::docks::UV);
             }
-            Act::LayOut => self.uv.open = true,
+            Act::LayOut => self.want_panel = Some(super::docks::UV),
             Act::GiveMaterial => {
                 let have = self.active_mat.filter(|m| scene.mat(*m).is_some()).or_else(|| scene.materials.first().map(|m| m.id));
                 let mat = have.unwrap_or_else(|| scene.new_material("material", None));

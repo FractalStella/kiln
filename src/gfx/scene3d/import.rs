@@ -51,23 +51,11 @@ pub(crate) fn load_uri(uri: &str, base: Option<&Path>) -> Result<Vec<u8>> {
         let (_, data) = rest.split_once(',').ok_or_else(|| anyhow!("bad data uri"))?;
         return crate::util::text::unb64(data).ok_or_else(|| anyhow!("bad base64"));
     }
-    let dec: String = {
-        let mut o = String::new();
-        let b = uri.as_bytes();
-        let mut i = 0;
-        while i < b.len() {
-            if b[i] == b'%' && i + 2 < b.len() {
-                if let Ok(v) = u8::from_str_radix(&uri[i + 1..i + 3], 16) {
-                    o.push(v as char);
-                    i += 3;
-                    continue;
-                }
-            }
-            o.push(b[i] as char);
-            i += 1;
-        }
-        o
-    };
+    let dec = crate::util::uri::decode(uri).ok_or_else(|| anyhow!("bad file name {uri}"))?;
+    // glTF names files beside itself. A full path could be anything on this computer or another one.
+    if Path::new(&dec).components().any(|c| matches!(c, std::path::Component::Prefix(_) | std::path::Component::RootDir)) {
+        return Err(anyhow!("{dec}: not a file beside the model"));
+    }
     let p = base.ok_or_else(|| anyhow!("external file {uri} needs a path"))?.join(dec);
     Ok(std::fs::read(&p).map_err(|e| anyhow!("{}: {e}", p.display()))?)
 }
@@ -112,6 +100,8 @@ fn build_mesh(m: gltf::Mesh, bufs: &[Vec<u8>], mat_map: &HashMap<usize, MatId>) 
             gltf::mesh::Mode::TriangleFan => (1..idx.len().saturating_sub(1)).map(|i| [idx[0], idx[i], idx[i + 1]]).collect(),
             _ => continue,
         };
+        // A broken file can name points it does not have.
+        let tris: Vec<[u32; 3]> = tris.into_iter().filter(|t| t.iter().all(|&i| (i as usize) < pos.len())).collect();
         if !smooth && !nrm.is_empty() {
             smooth = tris.iter().any(|t| {
                 let g = |i: u32| glam::Vec3::from(pos[i as usize]);
@@ -149,9 +139,6 @@ fn build_mesh(m: gltf::Mesh, bufs: &[Vec<u8>], mat_map: &HashMap<usize, MatId>) 
             v
         };
         for t in tris {
-            if t.iter().any(|&i| i as usize >= pos.len()) {
-                continue;
-            }
             let vs: Vec<u32> = t.iter().map(|&i| vert(i, &mut e, &mut deltas_abs)).collect();
             if vs[0] == vs[1] || vs[1] == vs[2] || vs[0] == vs[2] {
                 continue;

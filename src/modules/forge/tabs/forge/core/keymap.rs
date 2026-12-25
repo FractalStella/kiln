@@ -11,7 +11,7 @@ const SHIFT: M = M::SHIFT;
 const CTRL_SHIFT: M = M::COMMAND.plus(M::SHIFT);
 const CTRL_ALT: M = M::COMMAND.plus(M::ALT);
 
-/// A command: `quiet_command` runs it, from its keys or the command palette.
+/// A command: `quiet_command` runs it, from its keys or the search.
 const fn cmd(id: &'static str, label: &'static str, mods: M, key: Key) -> Action {
     Action::new(id, label).keys(mods, key)
 }
@@ -26,13 +26,14 @@ const fn mouse(id: &'static str, label: &'static str, gesture: &'static str) -> 
 }
 
 /// Commands on keys that are the same in every module: F1 lists them once, under Everywhere, and nobody changes them.
-static FIXED: [Action; 6] = [
-    cmd("save", "Save", CTRL, Key::S),
-    cmd("save_as", "Save the scene as", CTRL_SHIFT, Key::S),
-    cmd("undo", "Undo", CTRL, Key::Z),
-    cmd("redo", "Redo", CTRL, Key::Y).also(&[KeyboardShortcut::new(CTRL_SHIFT, Key::Z)]),
-    cmd("new_scene", "New scene", CTRL, Key::N),
-    cmd("open_scene", "Open a scene", CTRL, Key::O),
+/// Each with its keys as the search shows them.
+pub(super) static FIXED: [(Action, &str); 6] = [
+    (cmd("save", "Save", CTRL, Key::S), "Ctrl+S"),
+    (cmd("save_as", "Save the scene as", CTRL_SHIFT, Key::S), "Ctrl+Shift+S"),
+    (cmd("undo", "Undo", CTRL, Key::Z), "Ctrl+Z"),
+    (cmd("redo", "Redo", CTRL, Key::Y).also(&[KeyboardShortcut::new(CTRL_SHIFT, Key::Z)]), "Ctrl+Y"),
+    (cmd("new_scene", "New scene", CTRL, Key::N), "Ctrl+N"),
+    (cmd("open_scene", "Open a scene", CTRL, Key::O), "Ctrl+O"),
 ];
 
 pub static KEYS: KeyList = KeyList::new(
@@ -56,7 +57,7 @@ pub static KEYS: KeyList = KeyList::new(
         (
             "Scenes",
             &[
-                cmd("save_all", "Save everything", CTRL_ALT, Key::S),
+                cmd("save_all", "Save all", CTRL_ALT, Key::S),
                 cmd("quick_open", "Quick open a file", CTRL_SHIFT, Key::O),
                 Action::new("close_scene", "Close the scene tab"),
                 cmd("reopen_scene", "Reopen the closed scene", CTRL_SHIFT, Key::T),
@@ -126,12 +127,12 @@ pub static KEYS: KeyList = KeyList::new(
                 cmd("screen_3d", "Main screen: 3D", CTRL, Key::F2),
                 cmd("screen_script", "Open Code", CTRL, Key::F3),
                 cmd("screen_game", "Main screen: Game", CTRL, Key::F4),
-                Action::new("library", "Show the Library"),
-                cmd("drawer", "Library drawer", CTRL, Key::Space),
+                Action::new("library", "Show Assets"),
+                cmd("drawer", "Assets drawer", CTRL, Key::Space),
                 cmd("maximize", "Maximise the view", SHIFT, Key::Space),
                 cmd("focus_mode", "Focus mode", CTRL_SHIFT, Key::F11),
-                Action::new("settings", "Stage settings"),
-                own("reference", "Reference: Ember, Kiln and Godot", SHIFT, Key::F1),
+                Action::new("settings", "Scene view settings"),
+                own("reference", "Reference", SHIFT, Key::F1),
             ],
         ),
         (
@@ -148,15 +149,9 @@ pub static KEYS: KeyList = KeyList::new(
     ],
 );
 
-/// The commands of the palette with their keys, "" for none.
-pub fn commands() -> impl Iterator<Item = (&'static Action, String)> {
-    let fixed = FIXED.iter().map(|a| (a, a.keys.map(|k| crate::ui::keymap::label(&k)).unwrap_or_default()));
-    fixed.chain(KEYS.actions().filter(|a| a.in_palette).map(|a| (a, KEYS.label(a.id))))
-}
-
 /// The commands whose keys were pressed this frame.
 pub fn pressed(ctx: &egui::Context) -> Vec<&'static str> {
-    let fixed = FIXED.iter().filter(|a| a.keys.iter().chain(a.also).any(|k| was_pressed(ctx, k)));
+    let fixed = FIXED.iter().map(|(a, _)| a).filter(|a| a.keys.iter().chain(a.also).any(|k| was_pressed(ctx, k)));
     let own = KEYS.actions().filter(|a| a.in_palette && KEYS.pressed(ctx, a.id));
     fixed.chain(own).map(|a| a.id).collect()
 }
@@ -180,7 +175,6 @@ impl Engine {
         let targets: Vec<String> = self.arrange_targets();
         let parent: String = if self.sel.is_empty() { ".".into() } else { self.sel.clone() };
         let current: String = self.scene.as_ref().map(|s| s.path.clone()).unwrap_or_default();
-        let dirty: bool = self.scene.as_ref().is_some_and(|s| s.dirty);
         match id {
             "save" => {
                 if self.scene.as_ref().is_some_and(|s| s.dirty || self.center == 0) {
@@ -202,19 +196,7 @@ impl Engine {
                     self.dlg = Some(Dlg::NewScene { dir: project, name: "new_scene".into(), root: if flat3d { 1 } else { 0 } });
                 }
             }
-            "close_scene" if self.center == 0 && dirty && self.xf.x.ep.prefs.confirm_discard => self.ops_cmd(scene_ops::Cmd::Close),
-            "close_scene" if self.center == 0 => {
-                if let Some(index) = self.xf.tabs.iter().position(|tab| *tab == current) {
-                    let closed: String = self.xf.tabs.remove(index);
-                    self.xf.x.closed_scenes.push(closed);
-                    if dirty {
-                        self.call("save", json!([]), Rk::Saved(false));
-                    }
-                    if let Some(next) = self.xf.tabs.last().cloned() {
-                        acts.push(Act::OpenScene(next));
-                    }
-                }
-            }
+            "close_scene" if self.center == 0 => self.close_tabs(vec![current]),
             "reopen_scene" => {
                 if let Some(scene) = self.xf.x.closed_scenes.pop() {
                     acts.push(Act::OpenScene(scene));

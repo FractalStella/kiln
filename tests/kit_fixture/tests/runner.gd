@@ -71,6 +71,7 @@ func _ready() -> void:
 	var ev := KilnEvent.new()
 	ev.event_json = '{"pages": [{"trigger": "action", "commands": [{"c": "set_var", "name": "page", "value": 1}]}, {"trigger": "action", "conditions": {"switch": "door"}, "commands": [{"c": "set_var", "name": "page", "value": 2}]}]}'
 	add_child(ev)
+	S.set_switch("door", true)
 	await ev.run()
 	ok("event node uses last matching page", S.get_var("page") == 2)
 	# --- maps
@@ -315,6 +316,7 @@ func _ready() -> void:
 	ok("settings screen has controls", slider != null and U.find_child("skip_unseen", true, false) != null and U.find_child("auto_delay", true, false) != null and U.find_child("master", true, false) != null)
 	slider.value = 33
 	ok("settings screen writes settings", is_equal_approx(float(S.get_setting("text_speed")), 33.0))
+	U._settings_panel.free()
 	var sp2 = U.open_slots("save", 3)
 	await get_tree().process_frame
 	var sb: Button = sp2.find_child("Slot2", true, false)
@@ -453,7 +455,7 @@ func _ready() -> void:
 	B.begin("slimes", ["hero"])
 	ok("begin builds both sides", B.party.size() == 1 and B.foes.size() == 2 and B.foes[0]["name"] == "Slime A" and B.foes[1]["name"] == "Slime B")
 	ok("stats grow with level", B.make_actor("hero")["max_hp"] == 60)
-	S.set_flag("actor:hero", {"level": 3})
+	B.records["hero"] = {"level": 3}
 	ok("level raises max hp and stats", B.make_actor("hero")["max_hp"] == 80 and B.make_actor("hero")["stats"]["attack"] == 18.0)
 	S.reset_data()
 	var hero: Dictionary = B.make_actor("hero")
@@ -556,7 +558,7 @@ func _ready() -> void:
 	ok("auto battle is won", won == "win" and B.last_rewards["exp"] == 12 and B.last_rewards["gold"] == 8)
 	ok("rewards reach the inventory", INV.money == 8 and B.actor_record("hero").get("exp", 0) == 2)
 	ok("a level-up raises max HP at once", B.level_of("hero") == 2 and B.party[0]["max_hp"] == 70)
-	ok("hp is kept after the battle", B.actor_record("hero")["hp"] > 0 and B.actor_record("hero")["hp"] <= 60)
+	ok("hp is kept after the battle", B.actor_record("hero")["hp"] > 0 and B.actor_record("hero")["hp"] <= B.party[0]["max_hp"])
 	B.heal_party(["hero", "mira"])
 	ok("heal_party resets stored hp", not B.actor_record("hero").has("hp"))
 	var gained: String = await B.run("slimes", ["hero"])
@@ -1220,6 +1222,9 @@ func _ready() -> void:
 	H.portrait_talking(live, false)
 	ok("an animated portrait talks while a line types and rests after", live != null and talking and actor.current_animation == "idle")
 	await _goals_saves_and_safe_area()
+	var faults = load("res://tests/faults.gd").new()
+	add_child(faults)
+	await faults.run(self)
 	print("KITTEST DONE fails=", fails)
 
 

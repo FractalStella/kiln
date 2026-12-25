@@ -1,4 +1,5 @@
 use super::super::buf::{PixBuf, Rect};
+use super::super::fields::{blur, nearest};
 use super::{BlendSpace, Layer, Merge, Stack, mask, mix};
 use std::sync::Arc;
 
@@ -164,126 +165,33 @@ impl Effects {
     }
 }
 
-/// Far for a pixel with no shape in its row or column; finite so the parabola sums below stay exact in f64.
-const FAR: f64 = 1e12;
-
-/// One pass of the exact squared distance transform (Felzenszwalb and Huttenlocher, "Distance Transforms of Sampled
-/// Functions"): `f` in, the lower envelope of the parabolas it starts in `out`, and in `near` the index whose
-/// parabola that is.
-fn envelope(f: &[f64], out: &mut [f64], near: &mut [usize], v: &mut [usize], z: &mut [f64]) {
-    let n = f.len();
-    if n == 0 {
-        return;
-    }
-    let mut k = 0usize;
-    v[0] = 0;
-    z[0] = f64::NEG_INFINITY;
-    z[1] = f64::INFINITY;
-    for q in 1..n {
-        let qf = q as f64;
-        let mut s;
-        loop {
-            let p = v[k] as f64;
-            s = ((f[q] + qf * qf) - (f[v[k]] + p * p)) / (2.0 * qf - 2.0 * p);
-            if s <= z[k] && k > 0 {
-                k -= 1;
-            } else {
-                break;
-            }
-        }
-        k += 1;
-        v[k] = q;
-        z[k] = s;
-        z[k + 1] = f64::INFINITY;
-    }
-    k = 0;
-    for (q, (o, at)) in out.iter_mut().zip(near.iter_mut()).enumerate() {
-        while z[k + 1] < q as f64 {
-            k += 1;
-        }
-        let d = q as f64 - v[k] as f64;
-        *o = d * d + f[v[k]];
-        *at = v[k];
-    }
-}
-
 /// How far each pixel is from the nearest pixel at least half covered by `alpha`, in pixels (0 inside).
 pub fn distance(alpha: &[u8], w: usize, h: usize) -> Vec<f32> {
-    field(alpha, w, h, false).0
+    nearest(
+        w,
+        h,
+        |x, y| alpha[y * w + x] >= 128,
+        |_, near, out| {
+            for (o, n) in out.iter_mut().zip(near) {
+                *o = n.d.sqrt() as f32;
+            }
+        },
+    )
 }
 
-/// How far each pixel is from the nearest pixel at least half covered by `alpha` or, when `soft`, with any paint
-/// at all; with `soft` also how strong that nearest paint is (its alpha against half cover, at most 1).
-fn field(alpha: &[u8], w: usize, h: usize, soft: bool) -> (Vec<f32>, Vec<f32>) {
-    let n = w.max(h);
-    let (mut v, mut z) = (vec![0usize; n], vec![0f64; n + 1]);
-    let (mut f, mut out, mut near) = (vec![0f64; n], vec![0f64; n], vec![0usize; n]);
-    let seed = |a: u8| if soft { a > 0 } else { a >= 128 };
-    let mut grid: Vec<f64> = alpha.iter().map(|a| if seed(*a) { 0.0 } else { FAR }).collect();
-    // The row of the nearest paint in each pixel's column, to find which pixel the nearest paint is.
-    let mut row_of = if soft { vec![0u32; w * h] } else { vec![] };
-    for x in 0..w {
-        for y in 0..h {
-            f[y] = grid[y * w + x];
-        }
-        envelope(&f[..h], &mut out[..h], &mut near[..h], &mut v, &mut z);
-        for y in 0..h {
-            grid[y * w + x] = out[y];
-            if soft {
-                row_of[y * w + x] = near[y] as u32;
+/// How far each pixel is from the nearest pixel with any paint in `alpha`, and how strong that paint is (its alpha
+/// against half cover, at most 1).
+fn soft_distance(alpha: &[u8], w: usize, h: usize) -> Vec<(f32, f32)> {
+    nearest(
+        w,
+        h,
+        |x, y| alpha[y * w + x] > 0,
+        |_, near, out| {
+            for (o, n) in out.iter_mut().zip(near) {
+                *o = (n.d.sqrt() as f32, (alpha[n.y * w + n.x] as f32 / 128.0).min(1.0));
             }
-        }
-    }
-    let mut strength = if soft { vec![0f32; w * h] } else { vec![] };
-    for y in 0..h {
-        f[..w].copy_from_slice(&grid[y * w..(y + 1) * w]);
-        envelope(&f[..w], &mut out[..w], &mut near[..w], &mut v, &mut z);
-        grid[y * w..(y + 1) * w].copy_from_slice(&out[..w]);
-        if soft {
-            for x in 0..w {
-                let sx = near[x];
-                let a = alpha[row_of[y * w + sx] as usize * w + sx];
-                strength[y * w + x] = (a as f32 / 128.0).min(1.0);
-            }
-        }
-    }
-    (grid.into_iter().map(|d| (d.min(FAR) as f32).sqrt()).collect(), strength)
-}
-
-/// One box blur pass of radius `r` along rows (`step` 1) or columns (`step` w), by running sums.
-fn box_pass(src: &[f32], dst: &mut [f32], w: usize, h: usize, r: usize, rows: bool) {
-    let (lines, len) = if rows { (h, w) } else { (w, h) };
-    let at = |line: usize, i: usize| if rows { line * w + i } else { i * w + line };
-    let span = (2 * r + 1) as f32;
-    for line in 0..lines {
-        let mut sum = 0.0f32;
-        for i in 0..=r.min(len.saturating_sub(1)) {
-            sum += src[at(line, i)];
-        }
-        for i in 0..len {
-            dst[at(line, i)] = sum / span;
-            if i + r + 1 < len {
-                sum += src[at(line, i + r + 1)];
-            }
-            if i >= r {
-                sum -= src[at(line, i - r)];
-            }
-        }
-    }
-}
-
-/// `a` blurred by three box passes each way (close to a Gaussian) reaching about `blur` pixels.
-pub fn blur(a: &[f32], w: usize, h: usize, blur: u32) -> Vec<f32> {
-    let r = (blur as usize).div_ceil(3);
-    if r == 0 || w == 0 || h == 0 {
-        return a.to_vec();
-    }
-    let (mut x, mut y) = (a.to_vec(), vec![0f32; a.len()]);
-    for _ in 0..3 {
-        box_pass(&x, &mut y, w, h, r, true);
-        box_pass(&y, &mut x, w, h, r, false);
-    }
-    x
+        },
+    )
 }
 
 /// `colour` laid over `under` at coverage `cover` (0..1).
@@ -326,10 +234,10 @@ pub fn render(fx: &Effects, alpha: &[u8], w: usize, h: usize) -> Vec<u8> {
     }
     let dist = distance(alpha, w, h);
     // Paint under half cover (a soft brush's edge, a faint stroke) gets the effects too, as strongly as it is covered.
-    let soft = alpha.iter().any(|a| (1..128).contains(a)).then(|| field(alpha, w, h, true));
+    let soft = alpha.iter().any(|a| (1..128).contains(a)).then(|| soft_distance(alpha, w, h));
     for (i, o) in out.chunks_exact_mut(4).enumerate() {
         let (d, own) = (dist[i], alpha[i] as f32 / 255.0);
-        let soft_here = soft.as_ref().map(|(sd, st)| (sd[i], st[i]));
+        let soft_here = soft.as_ref().map(|s| s[i]);
         let cover = |by: &dyn Fn(f32) -> f32| soft_here.map_or(by(d), |(sd, st)| by(d).max(by(sd) * st)).max(own);
         let mut p = [o[0], o[1], o[2], o[3]];
         if fx.glow.on {
@@ -586,7 +494,7 @@ impl Stack {
         let low_fx = self.bake_fx_into(a, &mut out, live.w, live.h);
         live.replace_all(live.w, live.h, out);
         self.wrote();
-        self.merges.push(Merge { pos: self.history.len() - 1, uids: vec![], low_mask, low_fx, low_set, look: None });
+        self.merges.push(Merge { pos: self.history.len() - 1, gone: vec![], low_mask, low_fx, low_set, look: None });
         self.resync();
     }
 }

@@ -62,9 +62,9 @@ pub fn write_editorconfig(root: &Path) -> anyhow::Result<bool> {
             return Ok(false);
         }
         let extra = MODERN_CSHARP.trim_start_matches("root = true\n\n");
-        std::fs::write(&path, format!("{}\n\n{extra}", old.trim_end()))?;
+        crate::util::files::save_file(&path, format!("{}\n\n{extra}", old.trim_end()))?;
     } else {
-        std::fs::write(&path, MODERN_CSHARP)?;
+        crate::util::files::save_file(&path, MODERN_CSHARP)?;
     }
     Ok(true)
 }
@@ -168,7 +168,7 @@ impl Code {
     }
 
     pub(super) fn nav_keys(&mut self, ctx: &egui::Context) {
-        let kc = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
+        let kc = |m: Modifiers, k: Key| super::take_key(ctx, m, k);
         if kc(Modifiers::ALT, Key::ArrowLeft) {
             self.step_history(true);
         }
@@ -200,7 +200,18 @@ impl Code {
         ui.separator();
         self.entries(ui, &CLIPBOARD);
         ui.separator();
-        menu::sub(ui, "", "Go to", |ui| self.entries(ui, &GO_TO));
+        menu::sub(ui, "open", "Go to", |ui| self.entries(ui, &GO_TO));
+    }
+
+    /// Code's rows in the shell's Edit menu (`Tab::edit_items`).
+    pub(super) fn edit_rows(&mut self, ui: &mut egui::Ui) {
+        if self.current().is_none() {
+            return;
+        }
+        for group in &EDIT {
+            ui.separator();
+            self.entries(ui, group);
+        }
     }
 
     /// Code's menus in the shell's one menu (`Tab::menus`).
@@ -208,18 +219,10 @@ impl Code {
         if self.current().is_none() {
             return;
         }
-        menu::named(ui, "pen", "Edit", |ui| {
-            for (k, group) in EDIT.iter().enumerate() {
-                if k > 0 {
-                    ui.separator();
-                }
-                self.entries(ui, group);
-            }
-        });
-        menu::named(ui, "step_over", "Debug", |ui| self.entries(ui, &DEBUG));
+        menu::named(ui, "bug", "Debug", |ui| self.entries(ui, &DEBUG));
         menu::named(ui, "git", "Git", |ui| self.entries(ui, &GIT));
         if self.script_here() {
-            menu::named(ui, "text", "Script", |ui| self.script_submenu(ui));
+            menu::named(ui, "script", "Script", |ui| self.script_submenu(ui));
         }
     }
 

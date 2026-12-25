@@ -63,3 +63,18 @@ fn a_wiki_link_is_a_run_of_its_own_and_not_inside_code() {
     assert_eq!(of(" now"), Some((1, false)));
     assert_eq!(of("[[x]]"), Some((4, false)));
 }
+
+#[test]
+fn tags_are_found_where_they_stand() {
+    let text = "a #lore, (#Quest-1) not #123, a#b or # alone";
+    let found = tag_marks(text);
+    assert_eq!(found.iter().map(|(_, t)| *t).collect::<Vec<_>>(), ["lore", "Quest-1"]);
+    assert_eq!(found.iter().map(|(at, _)| &text[at.clone()]).collect::<Vec<_>>(), ["#lore", "#Quest-1"]);
+}
+
+#[test]
+fn headings_are_listed_with_where_their_lines_end() {
+    let found = headings("# One\n```\n# not one\n```\n## **Two** [[Town]]");
+    let seen: Vec<_> = found.iter().map(|h| (h.level, h.words.as_str(), h.end)).collect();
+    assert_eq!(seen, [(1, "One", 5), (2, "Two Town", 43)]);
+}

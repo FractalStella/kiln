@@ -39,7 +39,7 @@ const QUIET := {"cam3": true, "stats": true, "lint": true, "complete": true, "lo
 
 # QUIET (above) is a different list: calls that need no gizmo redraw.
 # Calls that change nothing in the scene (reads, camera, view, input): they never count as an edit, or Forge would re-read panels on every camera move.
-const READS := {"frame_all": true, "cam2": true, "cam3": true, "view3": true, "view_mode": true, "size": true, "game_size": true, "dual": true, "focus": true, "joy": true, "frame_rate": true, "make_thumbs": true, "anim_seek": true, "preview_locale": true, "pseudoloc": true, "play_pick": true, "pause": true, "step": true, "stats": true, "lint": true, "complete": true, "lookup": true, "hint": true, "info": true, "handles": true, "pick": true, "pick_all": true, "pick_rect": true, "tree": true, "props": true, "tile_info": true, "frames_info": true, "bus_list": true, "history": true, "play_tree": true, "play_props": true, "play_eval": true, "sm": true, "tree_info": true, "groups": true, "material": true, "bones": true, "poly_get": true, "shape2d": true, "anims": true, "anim_len": true, "resclasses": true, "classes": true, "class_info": true, "node_methods": true, "locales": true, "gm_info": true, "scene_groups": true, "overrides": true, "vs_classes": true, "noop": true}
+const READS := {"frame_all": true, "cam2": true, "cam3": true, "view3": true, "view_mode": true, "size": true, "game_size": true, "dual": true, "focus": true, "joy": true, "frame_rate": true, "make_thumbs": true, "anim_seek": true, "preview_locale": true, "pseudoloc": true, "play_pick": true, "pause": true, "step": true, "stats": true, "lint": true, "complete": true, "lookup": true, "hint": true, "info": true, "handles": true, "pick": true, "pick_all": true, "pick_rect": true, "tree": true, "props": true, "tile_info": true, "frames_info": true, "bus_list": true, "history": true, "play_tree": true, "play_props": true, "play_eval": true, "sm": true, "tree_info": true, "groups": true, "material": true, "bones": true, "poly_get": true, "shape2d": true, "anims": true, "anim_len": true, "resclasses": true, "classes": true, "class_info": true, "node_methods": true, "locales": true, "gm_info": true, "gm_pick": true, "uv": true, "listen": true, "sprite_play": true, "scene_groups": true, "overrides": true, "vs_classes": true, "noop": true}
 var edits: int = 0
 var edits_told: int = 0
 
@@ -77,7 +77,7 @@ func _process(_delta: float) -> bool:
 				lowered = 0.6
 			elif move_mode == 1 and frame_ms > 18.0:
 				lowered = 0.75
-		var want_scale: float = lowered
+		var want_scale: float = lowered * preview_scale
 		if absf(view.scaling_3d_scale - want_scale) > 0.01:
 			view.scaling_3d_scale = want_scale
 	if pause_after:

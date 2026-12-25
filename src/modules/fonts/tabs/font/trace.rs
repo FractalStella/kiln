@@ -90,44 +90,6 @@ pub fn relax(p: &[P]) -> Vec<P> {
         .collect()
 }
 
-pub fn simplify(p: &[P], tol: f32) -> Vec<P> {
-    let n = p.len();
-    if n < 4 {
-        return p.to_vec();
-    }
-    let far = (1..n)
-        .max_by(|a, b| {
-            let d = |k: usize| (p[k][0] - p[0][0]).powi(2) + (p[k][1] - p[0][1]).powi(2);
-            d(*a).total_cmp(&d(*b))
-        })
-        .unwrap_or(n / 2);
-    let mut keep = vec![false; n + 1];
-    keep[0] = true;
-    keep[far] = true;
-    keep[n] = true;
-    let at = |k: usize| p[k % n];
-    let mut stack = vec![(0usize, far), (far, n)];
-    while let Some((a, b)) = stack.pop() {
-        if b <= a + 1 {
-            continue;
-        }
-        let (mut worst, mut wd) = (a, 0.0f32);
-        for k in a + 1..b {
-            let d = crate::util::geom::segment_distance(at(k), at(a), at(b));
-            if d > wd {
-                wd = d;
-                worst = k;
-            }
-        }
-        if wd > tol {
-            keep[worst] = true;
-            stack.push((a, worst));
-            stack.push((worst, b));
-        }
-    }
-    (0..n).filter(|k| keep[*k]).map(|k| p[k]).collect()
-}
-
 pub fn fit(poly: &[P], corner_deg: f32, reach: f32) -> Vec<(f32, f32, bool)> {
     let n = poly.len();
     if n < 3 {

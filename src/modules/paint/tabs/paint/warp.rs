@@ -6,8 +6,9 @@
 //!
 //! Liquify: a field over the lifted piece saying, for each pixel, where its colour is read from (an offset in the
 //! piece's own pixels). Brush dabs reshape the field; the piece is resampled through it before the box draws it.
-use super::lasso;
+use super::lasso::{self, put};
 use super::ops::Img;
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::rc::Rc;
 
@@ -182,17 +183,6 @@ pub fn dab(
     touched.then_some((x0, y0, x1, y1))
 }
 
-fn put(d: &mut [u8], i: usize, s: [f32; 4]) {
-    if s[3] > 0.0 {
-        for k in 0..3 {
-            d[i + k] = (s[k] / s[3]).round().clamp(0.0, 255.0) as u8;
-        }
-        d[i + 3] = s[3].round().clamp(0.0, 255.0) as u8;
-    } else {
-        d[i..i + 4].fill(0);
-    }
-}
-
 /// Redraws the pixels (x0, y0, x1, y1) of `out` (the piece's size) from `src` read through the field.
 pub fn liquify_region(src: &Img, f: &Field, smooth: bool, out: &mut Img, b: (i32, i32, i32, i32)) {
     for y in b.1.max(0)..b.3.min(out.h) {
@@ -315,22 +305,25 @@ pub fn mesh_render(image: &Img, pts: &[(f32, f32)], side: usize, smooth: bool, c
     let image = reduced.as_ref().map_or(image, |r| &r.0);
     let (w, h) = (x1 - x0, y1 - y0);
     let mut d = vec![0u8; (w * h * 4) as usize];
-    for t in triangles(side) {
-        let (a, b, c) = (pts[t[0].0], pts[t[1].0], pts[t[2].0]);
-        let bx0 = (a.0.min(b.0).min(c.0).floor() as i32).max(x0);
-        let by0 = (a.1.min(b.1).min(c.1).floor() as i32).max(y0);
-        let bx1 = (a.0.max(b.0).max(c.0).ceil() as i32).min(x1);
-        let by1 = (a.1.max(b.1).max(c.1).ceil() as i32).min(y1);
-        for y in by0..by1 {
+    let cells: Vec<_> = triangles(side).collect();
+    // Row by row, each going through the cells in order, so the later ones still win.
+    d.par_chunks_mut((w * 4) as usize).zip(y0..y1).for_each(|(row, y)| {
+        for t in &cells {
+            let (a, b, c) = (pts[t[0].0], pts[t[1].0], pts[t[2].0]);
+            if y < a.1.min(b.1).min(c.1).floor() as i32 || y >= a.1.max(b.1).max(c.1).ceil() as i32 {
+                continue;
+            }
+            let bx0 = (a.0.min(b.0).min(c.0).floor() as i32).max(x0);
+            let bx1 = (a.0.max(b.0).max(c.0).ceil() as i32).min(x1);
             for x in bx0..bx1 {
                 let Some((wa, wb, wc)) = bary(a, b, c, (x as f32 + 0.5, y as f32 + 0.5)) else { continue };
                 let (ta, tb, tc) = (t[0].1, t[1].1, t[2].1);
                 let u = (ta.0 * wa + tb.0 * wb + tc.0 * wc) * image.w as f32;
                 let v = (ta.1 * wa + tb.1 * wb + tc.1 * wc) * image.h as f32;
-                put(&mut d, (((y - y0) * w + (x - x0)) * 4) as usize, lasso::sample(image, u, v, smooth));
+                put(row, ((x - x0) * 4) as usize, lasso::sample(image, u, v, smooth));
             }
         }
-    }
+    });
     (Img { w, h, d }, x0, y0)
 }
 

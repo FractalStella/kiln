@@ -1,8 +1,7 @@
 use super::*;
 pub(super) use crate::ember::project::{project_files, project_groups};
-use crate::ui::window;
+use crate::ui::dialog::{self, Answer, Dialog};
 use anyhow::Context as _;
-use eframe::egui::Key;
 
 #[derive(Clone)]
 pub(super) enum Ask {
@@ -67,35 +66,16 @@ pub(crate) struct Ops {
     recent: Vec<String>,
     last: String,
     res_edit: Option<String>,
-    kept_tabs: Option<String>,
 }
 
 impl Ops {
     pub(super) fn forget_recent(&mut self, path: &str) {
         self.recent.retain(|r| r != path);
-        let _ = std::fs::write(recent_file(&self.proj), serde_json::to_string(&self.recent).unwrap_or_default());
+        let _ = crate::util::files::save_file(recent_file(&self.proj), serde_json::to_string(&self.recent).unwrap_or_default());
     }
 }
 
 const ASSET_EXT: [&str; 14] = ["tres", "res", "png", "jpg", "jpeg", "webp", "svg", "wav", "ogg", "mp3", "glb", "gltf", "ttf", "otf"];
-const PRESETS: [(&str, i64); 16] = [
-    ("Top left", 0),
-    ("Top right", 1),
-    ("Bottom left", 2),
-    ("Bottom right", 3),
-    ("Centre left", 4),
-    ("Centre top", 5),
-    ("Centre right", 6),
-    ("Centre bottom", 7),
-    ("Centre", 8),
-    ("Left wide", 9),
-    ("Top wide", 10),
-    ("Right wide", 11),
-    ("Bottom wide", 12),
-    ("Vertical centre wide", 13),
-    ("Horizontal centre wide", 14),
-    ("Full rect", 15),
-];
 const FLAGS: [(&str, i64, &str); 4] = [
     ("Fill", 1, "Stretch to the room it is given"),
     ("Expand", 2, "Take the spare room inside a container"),
@@ -135,11 +115,9 @@ fn scene_ext(text: &str) -> String {
     if t.ends_with(".tscn") || t.ends_with(".scn") { t } else { format!("{t}.tscn") }
 }
 
-fn run(ui: &mut egui::Ui, acts: &mut Vec<Act>, label: &str, enabled: bool, cmd: Cmd) {
-    if crate::theme::btn_if(ui, enabled, label)
-        .on_disabled_hover_text(if label.starts_with("Reopen") { "No scene was closed" } else { "Open a scene first" })
-        .clicked()
-    {
+/// A menu row that runs `cmd`; dimmed while no scene is open.
+fn menu_run(ui: &mut egui::Ui, acts: &mut Vec<Act>, icon: &str, label: &str, enabled: bool, cmd: Cmd) {
+    if crate::ui::menu::item_if(ui, enabled, icon, label).on_disabled_hover_text("Open a scene first").clicked() {
         acts.push(Act::Ops(cmd));
         ui.close();
     }
@@ -199,8 +177,7 @@ impl Engine {
                 self.need_refresh = true;
             }
             Cmd::SaveRes => {
-                self.call("res_save_edit", json!([]), Rk::Quiet);
-                notify(Level::Success, "Resource saved");
+                self.call("res_save_edit", json!([]), Rk::Done("Resource saved"));
             }
             Cmd::Copy(p) => self.call("copy", json!([[p]]), Rk::Quiet),
             Cmd::Cut(p) => {
@@ -222,15 +199,44 @@ impl Engine {
         }
     }
 
+    /// Closes scene tabs. The open scene asks first when it has changes, or is saved when the user turned asking off.
+    pub(super) fn close_tabs(&mut self, gone: Vec<String>) {
+        let open = self.scene.as_ref().map(|s| s.path.clone());
+        let (open_goes, others): (Vec<String>, Vec<String>) = gone.into_iter().partition(|t| Some(t) == open.as_ref());
+        let others: Vec<String> = others.into_iter().filter(|t| self.xf.tabs.contains(t)).collect();
+        self.xf.tabs.retain(|t| !others.contains(t));
+        self.xf.x.closed_scenes.extend(others);
+        if open_goes.is_empty() {
+            return;
+        }
+        if self.scene.as_ref().is_some_and(|s| s.dirty) {
+            if self.xf.x.ep.prefs.confirm_discard {
+                self.ops_cmd(Cmd::Close);
+                return;
+            }
+            self.call("save", json!([]), Rk::Saved(false));
+        }
+        self.close_scene();
+    }
+
+    /// Closes the open scene without asking, then opens the scene of the tab that takes its place.
     fn close_scene(&mut self) {
         self.call("close", json!([]), Rk::Quiet);
-        if let Some(path) = self.scene.as_ref().map(|s| s.path.clone()) {
-            self.xf.tabs.retain(|t| *t != path);
+        let mut next: Option<String> = None;
+        if let Some(path) = self.scene.take().map(|s| s.path) {
+            if let Some(at) = self.xf.tabs.iter().position(|t| *t == path) {
+                self.xf.tabs.remove(at);
+                self.xf.x.closed_scenes.push(path);
+                next = self.xf.tabs.get(at).or(self.xf.tabs.last()).cloned();
+            }
         }
-        self.scene = None;
         self.sel = ".".into();
         self.sub.clear();
         self.props.clear();
+        match next {
+            Some(next) => self.open_scene(next),
+            None => self.write_session(None),
+        }
     }
 
     pub(super) fn reload_scene(&mut self) {
@@ -247,10 +253,7 @@ impl Engine {
             o.proj = proj.clone();
             o.last.clear();
             o.recent = std::fs::read_to_string(recent_file(&proj)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-            o.kept_tabs = None;
         }
-        self.keep_scene_tabs(&proj);
-        let o = &mut self.xf.x.ops;
         if cur == o.last {
             return;
         }
@@ -259,74 +262,56 @@ impl Engine {
             o.recent.insert(0, cur.clone());
             o.recent.truncate(12);
             let _ = std::fs::create_dir_all(proj.join(".godot"));
-            let _ = std::fs::write(recent_file(&proj), serde_json::to_string(&o.recent).unwrap_or_default());
+            let _ = crate::util::files::save_file(recent_file(&proj), serde_json::to_string(&o.recent).unwrap_or_default());
         }
         o.last = cur;
     }
 
-    fn keep_scene_tabs(&mut self, project: &Path) {
-        let file: PathBuf = project.join(".kiln").join("open_scenes.txt");
-        let Some(kept) = self.xf.x.ops.kept_tabs.clone() else {
-            let stored: String = std::fs::read_to_string(&file).unwrap_or_default();
-            if self.xf.x.ep.prefs.restore_scenes {
-                for scene in stored.lines().filter(|line| project.join(line.trim_start_matches("res://")).is_file()) {
-                    if !self.xf.tabs.iter().any(|tab| tab == scene) {
-                        self.xf.tabs.push(scene.to_string());
-                    }
-                }
-            }
-            self.xf.x.ops.kept_tabs = Some(stored);
-            return;
-        };
-        let now: String = self.xf.tabs.join("\n");
-        if now != kept && !now.is_empty() {
-            if let Some(folder) = file.parent() {
-                let _ = std::fs::create_dir_all(folder);
-            }
-            let _ = crate::util::files::save_file(&file, &now);
-            self.xf.x.ops.kept_tabs = Some(now);
-        }
-    }
-
     fn overrides_window(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
         let Some((node, found)) = self.xf.x.ops.overrides.clone() else { return };
-        let mut open = true;
-        window::Window::new("Changed from the original").open(&mut open).collapsible(false).default_width(520.0).show(ctx, |ui| {
-            let file = found["file"].as_str().unwrap_or("").to_string();
-            ui.label(egui::RichText::new(&file).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
-            if crate::theme::btn(ui, "Open the original scene").clicked() {
-                acts.push(Act::OpenScene(file.clone()));
-            }
-            let list = found["list"].as_array().cloned().unwrap_or_default();
-            if list.is_empty() {
-                ui.label("Nothing differs from the original.");
-            }
-            egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-                for (i, change) in list.iter().enumerate() {
-                    ui.push_id(i, |ui| {
-                        let text = |k: &str| change[k].as_str().unwrap_or("").to_string();
-                        ui.horizontal(|ui| {
-                            if crate::theme::btn(ui, "Put back").on_hover_text("Use the original value again").clicked() {
-                                acts.push(Act::Call(
-                                    "override_revert",
-                                    json!([node, text("inside"), text("prop")]),
-                                    Rk::Overrides(node.clone()),
-                                ));
-                            }
-                            ui.vertical(|ui| {
-                                ui.label(format!("{}: {}", text("node"), text("prop")));
-                                let values = format!("{}  was  {}", text("now"), text("was"));
-                                ui.add(
-                                    egui::Label::new(egui::RichText::new(values).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL))
+        let file = found["file"].as_str().unwrap_or("").to_string();
+        let answer = Dialog::new("Changed from the original")
+            .id("forge_overrides")
+            .height(460.0)
+            .cancel("Close")
+            .other("Open the original scene", "")
+            .show(ctx, |ui, _| {
+                ui.label(egui::RichText::new(&file).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
+                let list = found["list"].as_array().cloned().unwrap_or_default();
+                if list.is_empty() {
+                    ui.label("Nothing differs from the original.");
+                }
+                egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                    for (i, change) in list.iter().enumerate() {
+                        ui.push_id(i, |ui| {
+                            let text = |k: &str| change[k].as_str().unwrap_or("").to_string();
+                            ui.horizontal(|ui| {
+                                if crate::theme::btn(ui, "Put back").on_hover_text("Use the original value again").clicked() {
+                                    acts.push(Act::Call(
+                                        "override_revert",
+                                        json!([node, text("inside"), text("prop")]),
+                                        Rk::Overrides(node.clone()),
+                                    ));
+                                }
+                                ui.vertical(|ui| {
+                                    ui.label(format!("{}: {}", text("node"), text("prop")));
+                                    let values = format!("{}  was  {}", text("now"), text("was"));
+                                    ui.add(
+                                        egui::Label::new(
+                                            egui::RichText::new(values).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL),
+                                        )
                                         .truncate(),
-                                );
+                                    );
+                                });
                             });
                         });
-                    });
-                }
+                    }
+                });
             });
-        });
-        if !open {
+        if let Answer::Other(_) = answer {
+            acts.push(Act::OpenScene(file));
+        }
+        if !answer.waiting() {
             self.xf.x.ops.overrides = None;
         }
     }
@@ -334,174 +319,119 @@ impl Engine {
     pub(super) fn ops_frame(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
         self.ops_track();
         let Some(proj) = self.project() else { return };
-        if !self.playing {}
         if self.xf.x.ops.res_edit.is_some() && !self.sel.starts_with("@res:") {
             self.xf.x.ops.res_edit = None;
         }
-        if let Some(p) = self.xf.x.ops.res_edit.clone() {
-            window::Window::new(format!("Editing {}", p.rsplit('/').next().unwrap_or(&p)))
-                .id(egui::Id::unique("ops_res_edit"))
-                .anchor(egui::Align2::RIGHT_TOP, [-12.0, 48.0])
-                .collapsible(false)
-                .resizable(false)
-                .show(ctx, |ui| {
-                    theme::dialog_look(ui);
-                    ui.label(egui::RichText::new(&p).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
-                    ui.horizontal(|ui| {
-                        if theme::primary_button(ui, "", "Save resource", "").clicked() {
-                            acts.push(Act::Ops(Cmd::SaveRes));
-                        }
-                        if crate::theme::btn(ui, "Close resource").clicked() {
-                            acts.push(Act::Ops(Cmd::CloseRes));
-                        }
-                    });
-                });
-        }
         self.overrides_window(ctx, acts);
         let Some(mut ask) = self.xf.x.ops.ask.take() else { return };
-        let anchor = egui::Align2::CENTER_CENTER;
         let mut done: bool = false;
-        let mut keep: bool = true;
+        let mut keep: bool;
         match &mut ask {
-            Ask::Text { title, text, kind } => {
-                window::Window::new(title.clone()).collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
-                    theme::dialog_look(ui);
-                    let r = ui.add(crate::theme::kit::TextEdit::singleline(text).desired_width(340.0));
-                    if !r.has_focus() && !r.lost_focus() {
-                        r.request_focus();
-                    }
-                    let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-                    window::footer(ui, |ui| {
-                        // The button says what happens (docs/design.md), not "OK".
-                        let label = match kind {
-                            Tk::SaveAs | Tk::SaveBranch(_) | Tk::SaveRes { .. } => "Save",
-                        };
-                        if (theme::primary_button(ui, "", label, "Enter").clicked() || enter) && !text.trim().is_empty() {
-                            done = true;
-                        }
-                        if crate::theme::btn(ui, "Cancel").clicked() {
-                            keep = false;
-                        }
-                    });
-                    if theme::esc_pressed(ctx) {
-                        keep = false;
-                    }
-                });
+            Ask::Text { title, text, .. } => {
+                // People read project paths without res://; `ops_text` puts it back.
+                if let Some(short) = text.strip_prefix("res://") {
+                    *text = short.to_string();
+                }
+                let answer = dialog::ask_text(ctx, title, text, "Name", "Save");
+                done = answer == Answer::Main;
+                keep = answer.waiting() || done;
             }
             Ask::Confirm { msg, kind } => {
-                let yes = match kind {
-                    Ck::Delete(_) => "Delete the node and its children",
-                    Ck::Close => "Close and lose the changes",
-                    Ck::Reload => "Reload the saved scene",
+                // Deleting a node can be undone; throwing away unsaved changes cannot, so Enter alone does not.
+                let form = match kind {
+                    Ck::Delete(_) => Dialog::new("Delete the node").main("Delete the node and its children"),
+                    Ck::Close => Dialog::new("Close the scene").main("Close and lose the changes").destroys(),
+                    Ck::Reload => Dialog::new("Reload the scene").main("Reload and lose the changes").destroys(),
                 };
-                window::Window::new("Are you sure?").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
-                    theme::dialog_look(ui);
+                let answer = form.show(ctx, |ui, _| {
                     ui.label(msg.as_str());
-                    window::footer(ui, |ui| {
-                        if theme::primary_button(ui, "", yes, "Enter").clicked() || theme::enter_ctx(ctx) {
-                            done = true;
-                        }
-                        if crate::theme::btn(ui, "Cancel").clicked() || theme::esc_pressed(ctx) {
-                            keep = false;
-                        }
-                    });
                 });
+                done = answer == Answer::Main;
+                keep = answer.waiting() || done;
             }
             Ask::Pick { title, items, q, kind } => {
                 let mut chosen: Option<String> = None;
-                window::Window::new(title.clone())
-                    .min_height(crate::theme::size::CARD_H)
-                    .collapsible(false)
-                    .anchor(egui::Align2::CENTER_TOP, [0.0, 90.0])
-                    .default_width(480.0)
-                    .show(ctx, |ui| {
-                        theme::dialog_look(ui);
-                        let r = ui.add(crate::theme::kit::TextEdit::singleline(q).hint_text("Type to filter").desired_width(f32::INFINITY));
-                        if !r.has_focus() {
-                            r.request_focus();
-                        }
-                        let mut hits: Vec<(i32, &String)> =
-                            items.iter().filter_map(|i| crate::util::text::fuzzy_score(q, i).map(|s| (s, i))).collect();
-                        hits.sort_by(|a, b| b.0.cmp(&a.0));
-                        if ui.input(|i| i.key_pressed(Key::Enter)) {
-                            chosen = hits.first().map(|h| h.1.clone());
-                        }
-                        if ui.input(|i| i.key_pressed(Key::Escape)) {
-                            keep = false;
-                        }
-                        egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
-                            let mut budget: u32 = 6;
-                            for (_, item) in hits.iter().take(80) {
-                                let relative: &str = item.as_str();
-                                let file: PathBuf = proj.join(relative.trim_start_matches("res://"));
-                                let (rect, resp) =
-                                    crate::theme::kit::hand_drawn(ui, egui::vec2(ui.available_width(), 42.0), egui::Sense::click(), "File");
-                                if !ui.is_rect_visible(rect) {
-                                    continue;
+                let form = Dialog::new(title.clone()).id("forge_pick").height(480.0);
+                let answer = form.show(ctx, |ui, buttons| {
+                    ui.add(crate::theme::kit::TextEdit::singleline(q).hint_text("Type to filter").desired_width(f32::INFINITY));
+                    let mut hits: Vec<(i32, &String)> =
+                        items.iter().filter_map(|i| crate::util::text::fuzzy_score(q, i).map(|s| (s, i))).collect();
+                    hits.sort_by(|a, b| b.0.cmp(&a.0));
+                    if theme::enter_ctx(ui.ctx()) {
+                        chosen = hits.first().map(|h| h.1.clone());
+                    }
+                    egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                        let mut budget: u32 = 6;
+                        for (_, item) in hits.iter().take(80) {
+                            let relative: &str = item.as_str();
+                            let file: PathBuf = proj.join(relative.trim_start_matches("res://"));
+                            let (rect, resp) =
+                                crate::theme::kit::hand_drawn(ui, egui::vec2(ui.available_width(), 42.0), egui::Sense::click(), "File");
+                            if !ui.is_rect_visible(rect) {
+                                continue;
+                            }
+                            let tint = super::file_kinds::tint(&file);
+                            let p = ui.painter();
+                            if resp.hovered() {
+                                p.rect_filled(rect, 6.0, theme::a(tint, 30));
+                            }
+                            let tile = egui::Rect::from_min_size(rect.min + egui::vec2(4.0, 4.0), egui::vec2(34.0, 34.0));
+                            p.rect_filled(tile, 5.0, theme::BACKGROUND);
+                            let ext: String = file.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+                            let is_picture: bool = matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga");
+                            let texture = if is_picture {
+                                crate::modules::forge::tabs::forge::library::thumb(ctx, &proj, relative, &mut budget)
+                            } else {
+                                None
+                            };
+                            match texture {
+                                Some(id) => {
+                                    p.image(
+                                        id,
+                                        tile.shrink(1.0),
+                                        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                                        crate::theme::TEXT,
+                                    );
                                 }
-                                let tint = super::file_kinds::tint(&file);
-                                let p = ui.painter();
-                                if resp.hovered() {
-                                    p.rect_filled(rect, 6.0, theme::a(tint, 30));
-                                }
-                                let tile = egui::Rect::from_min_size(rect.min + egui::vec2(4.0, 4.0), egui::vec2(34.0, 34.0));
-                                p.rect_filled(tile, 5.0, theme::BACKGROUND);
-                                let ext: String = file.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-                                let is_picture: bool = matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga");
-                                let texture = if is_picture {
-                                    crate::modules::forge::tabs::forge::library::thumb(ctx, &proj, relative, &mut budget)
-                                } else {
-                                    None
-                                };
-                                match texture {
-                                    Some(id) => {
-                                        p.image(
-                                            id,
-                                            tile.shrink(1.0),
-                                            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                                            crate::theme::TEXT,
-                                        );
-                                    }
-                                    None => {
-                                        p.rect_stroke(tile, 5.0, egui::Stroke::new(1.0, theme::a(tint, 120)), egui::StrokeKind::Inside);
-                                        p.text(
-                                            tile.center(),
-                                            egui::Align2::CENTER_CENTER,
-                                            ext.to_uppercase().chars().take(4).collect::<String>(),
-                                            egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
-                                            tint,
-                                        );
-                                    }
-                                }
-                                let (folder, name) = relative
-                                    .trim_start_matches("res://")
-                                    .rsplit_once('/')
-                                    .map_or(("", relative.trim_start_matches("res://")), |(a, b)| (a, b));
-                                p.text(
-                                    rect.left_center() + egui::vec2(48.0, -8.0),
-                                    egui::Align2::LEFT_CENTER,
-                                    name,
-                                    egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
-                                    theme::TEXT,
-                                );
-                                p.text(
-                                    rect.left_center() + egui::vec2(48.0, 9.0),
-                                    egui::Align2::LEFT_CENTER,
-                                    if folder.is_empty() { "project root" } else { folder },
-                                    egui::FontId::proportional(crate::theme::text::SMALL),
-                                    theme::TEXT_MUTED,
-                                );
-                                if resp.clicked() {
-                                    chosen = Some((*item).clone());
+                                None => {
+                                    p.rect_stroke(tile, 5.0, egui::Stroke::new(1.0, theme::a(tint, 120)), egui::StrokeKind::Inside);
+                                    p.text(
+                                        tile.center(),
+                                        egui::Align2::CENTER_CENTER,
+                                        ext.to_uppercase().chars().take(4).collect::<String>(),
+                                        egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
+                                        tint,
+                                    );
                                 }
                             }
-                        });
-                        window::footer(ui, |ui| {
-                            if crate::theme::btn(ui, "Cancel").clicked() {
-                                keep = false;
+                            let (folder, name) = relative
+                                .trim_start_matches("res://")
+                                .rsplit_once('/')
+                                .map_or(("", relative.trim_start_matches("res://")), |(a, b)| (a, b));
+                            p.text(
+                                rect.left_center() + egui::vec2(48.0, -8.0),
+                                egui::Align2::LEFT_CENTER,
+                                name,
+                                egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
+                                theme::TEXT,
+                            );
+                            p.text(
+                                rect.left_center() + egui::vec2(48.0, 9.0),
+                                egui::Align2::LEFT_CENTER,
+                                if folder.is_empty() { "project root" } else { folder },
+                                egui::FontId::proportional(crate::theme::text::SMALL),
+                                theme::TEXT_MUTED,
+                            );
+                            if resp.clicked() {
+                                chosen = Some((*item).clone());
                             }
-                        });
+                        }
                     });
+                    if chosen.is_some() {
+                        buttons.pick(Answer::Main);
+                    }
+                });
+                keep = answer.waiting();
                 if let Some(item) = chosen {
                     let kind = kind.clone();
                     self.ops_pick(kind, item, &proj, acts);
@@ -571,12 +501,7 @@ impl Engine {
                 if let Some(dir) = disk_path(proj, &to).parent() {
                     let _ = std::fs::create_dir_all(dir);
                 }
-                self.call("save", json!([to.clone()]), Rk::Saved(false));
-                if let Some(s) = &mut self.scene {
-                    s.path = to;
-                    s.dirty = false;
-                }
-                acts.push(Act::RefreshFiles);
+                self.call("save", json!([to.clone()]), Rk::SavedAs(to));
             }
             Tk::SaveBranch(path) => {
                 let to = scene_ext(&text);
@@ -587,8 +512,11 @@ impl Engine {
                 if let Some(dir) = disk_path(proj, &to).parent() {
                     let _ = std::fs::create_dir_all(dir);
                 }
-                self.call("save_branch", json!([path, to, true]), Rk::Mut);
-                notify(Level::Success, "Branch saved as a scene and put back here as an instance of it");
+                self.call(
+                    "save_branch",
+                    json!([path, to, true]),
+                    Rk::Done("Branch saved as a scene and put back here as an instance of it"),
+                );
                 acts.push(Act::RefreshFiles);
             }
             Tk::SaveRes { path, sub, prop } => {
@@ -619,16 +547,11 @@ impl Engine {
                 super::parts_ui::scene_part_items(ui, &project, &path, acts);
             }
         }
-        run(
-            ui,
-            acts,
-            "Save scene as…",
-            has_scene,
-            Cmd::Ask(Ask::Text { title: "Save scene as".into(), text: path.clone(), kind: Tk::SaveAs }),
-        );
-        run(ui, acts, "Save all", true, Cmd::SaveAll);
-        run(ui, acts, "Reload saved scene", has_scene, Cmd::Reload);
-        crate::ui::menu::sub(ui, "folder", "Open recent", |ui| {
+        let save_as = Cmd::Ask(Ask::Text { title: "Save scene as".into(), text: path.clone(), kind: Tk::SaveAs });
+        menu_run(ui, acts, "save", "Save scene as…", has_scene, save_as);
+        menu_run(ui, acts, "save", "Save all", true, Cmd::SaveAll);
+        menu_run(ui, acts, "refresh", "Reload saved scene", has_scene, Cmd::Reload);
+        crate::ui::menu::sub(ui, "history", "Open recent", |ui| {
             ui.set_min_width(180.0);
             if recent.is_empty() {
                 ui.label("Nothing opened yet");
@@ -642,7 +565,7 @@ impl Engine {
         });
         ui.separator();
         // One picker for every project file; the old scene/script/any-file trio was merged (user, 2026-12-21).
-        run(ui, acts, "Quick open…  Ctrl+Shift+O", true, Cmd::Quick);
+        menu_run(ui, acts, "search", "Quick open…  Ctrl+Shift+O", true, Cmd::Quick);
     }
 
     /// Where Paste puts nodes: into the picked node, or into the scene's root when nothing is picked.
@@ -652,7 +575,13 @@ impl Engine {
 
     /// The picked nodes the edit commands act on; a resource open in the inspector is not a node.
     fn edit_targets(&self) -> Vec<String> {
-        if self.sel.starts_with("@res:") { vec![] } else { self.arrange_targets() }
+        if self.sel.starts_with("@res:") {
+            return vec![];
+        }
+        let picked = self.arrange_targets();
+        // A node goes along with the node it is in; naming it too would copy it twice, or delete one that is gone.
+        let inside = |a: &str, b: &str| a.strip_prefix(b).is_some_and(|rest| rest.starts_with('/'));
+        picked.iter().filter(|a| !picked.iter().any(|b| inside(a, b))).cloned().collect()
     }
 
     /// The one place Cut/Copy/Paste/Duplicate/Delete of the picked nodes turn into host calls: the Edit menu and the keys use it.
@@ -682,7 +611,7 @@ impl Engine {
     }
 
     /// Cut/Copy/Paste/Duplicate/Delete naming what they act on, greyed when nothing is picked (user, 2026-12-21).
-    /// The old Node submenu here acted on the scene root when nothing was selected; right-click and "+ Node" keep it.
+    /// The old Node submenu here acted on the scene root when nothing was selected; right-click and Add a node keep it.
     pub(super) fn menu_edit_more(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let Some(scene) = &self.scene else { return };
         let targets: Vec<String> = self.edit_targets();
@@ -700,9 +629,9 @@ impl Engine {
         let duplicate_keys: String = keymap::KEYS.label("duplicate");
         let delete_keys: String = keymap::KEYS.label("delete");
         for (edit, icon, verb, keys) in [
-            (NodeEdit::Cut, "", "Cut", "Ctrl+X"),
-            (NodeEdit::Copy, "duplicate", "Copy", "Ctrl+C"),
-            (NodeEdit::Paste, "import", "Paste into", "Ctrl+V"),
+            (NodeEdit::Cut, "cut", "Cut", "Ctrl+X"),
+            (NodeEdit::Copy, "copy", "Copy", "Ctrl+C"),
+            (NodeEdit::Paste, "paste", "Paste into", "Ctrl+V"),
             (NodeEdit::Duplicate, "duplicate", "Duplicate", duplicate_keys.as_str()),
             (NodeEdit::Delete, "delete", "Delete", delete_keys.as_str()),
         ] {
@@ -731,19 +660,19 @@ impl Engine {
             acts.push(Act::Dlg(Dlg::AddNode { parent: path.to_string(), q: String::new(), name: String::new() }));
             ui.close();
         }
-        if crate::ui::menu::item(ui, "pen", &format!("Rename  {}", keys("rename"))).clicked() {
+        if crate::ui::menu::item(ui, "rename", &format!("Rename  {}", keys("rename"))).clicked() {
             acts.push(Act::StartRename(path.to_string()));
             ui.close();
         }
-        if !root && crate::ui::menu::item(ui, "knife", "Cut  Ctrl+X").clicked() {
+        if !root && crate::ui::menu::item(ui, "cut", "Cut  Ctrl+X").clicked() {
             acts.push(Act::Ops(Cmd::Cut(path.into())));
             ui.close();
         }
-        if crate::ui::menu::item(ui, "duplicate", "Copy  Ctrl+C").clicked() {
+        if crate::ui::menu::item(ui, "copy", "Copy  Ctrl+C").clicked() {
             acts.push(Act::Ops(Cmd::Copy(path.into())));
             ui.close();
         }
-        if crate::ui::menu::item(ui, "import", "Paste  Ctrl+V").clicked() {
+        if crate::ui::menu::item(ui, "paste", "Paste  Ctrl+V").clicked() {
             acts.push(Act::Call("paste", json!([path]), Rk::Mut));
             ui.close();
         }
@@ -761,23 +690,23 @@ impl Engine {
             ui.close();
         }
         ui.separator();
-        crate::ui::menu::sub(ui, "menu", "More", |ui| self.node_more_menu(ui, acts, row));
+        crate::ui::menu::sub(ui, "dots", "More", |ui| self.node_more_menu(ui, acts, row));
     }
 
     fn node_more_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, row: &NodeRow) {
         let NodeRow { node, path, shown_path, name, class, idx, count } = *row;
         let root: bool = path == ".";
         let proj = self.project().unwrap_or_default();
-        if crate::ui::menu::item(ui, "import", "Place a scene inside…").clicked() {
+        if crate::ui::menu::item(ui, "instance", "Place a scene inside…").clicked() {
             let list = self.placeable(self.project().map(|p| super::panels::scenes_in(&p)).unwrap_or_default());
             acts.push(Act::Dlg(Dlg::Instance { parent: path.to_string(), q: String::new(), list }));
             ui.close();
         }
-        if crate::ui::menu::item(ui, "pen", "Add a script…").clicked() {
+        if crate::ui::menu::item(ui, "plus", "Add a script…").clicked() {
             acts.push(Act::NewScript(Some((path.to_string(), class.to_string()))));
             ui.close();
         }
-        if crate::ui::menu::item(ui, "text", "Use in the open script")
+        if crate::ui::menu::item(ui, "script", "Use in the open script")
             .on_hover_text("Puts the code that reaches this node at the cursor in Code. Hold Ctrl to make a variable of it")
             .clicked()
         {
@@ -790,7 +719,7 @@ impl Engine {
             acts.push(Act::UseInScript(drop));
             ui.close();
         }
-        if crate::ui::menu::item(ui, "duplicate", "Copy node path").clicked() {
+        if crate::ui::menu::item(ui, "copy", "Copy node path").clicked() {
             ui.ctx().copy_text(path.to_string());
             ui.close();
         }
@@ -804,8 +733,19 @@ impl Engine {
                 acts.push(Act::Call("move", json!([path, idx + 1]), Rk::Mut));
                 ui.close();
             }
+            let grouped: bool = node["g"].as_bool() == Some(true);
+            if crate::ui::menu::tick(ui, grouped, "Pick as one in the view")
+                .on_hover_text("A click on a child of this node in the view picks this node")
+                .clicked()
+            {
+                // The whole selection when this node is part of it, else this node alone.
+                let picked = self.arrange_targets();
+                let targets = if picked.iter().any(|p| p == path) { picked } else { vec![path.to_string()] };
+                acts.push(Act::Call("edit_group", json!([targets, !grouped]), Rk::Mut));
+                ui.close();
+            }
             if node["k"].as_array().is_some_and(|k| !k.is_empty())
-                && crate::ui::menu::item(ui, "group", "Ungroup (move children up)").clicked()
+                && crate::ui::menu::item(ui, "ungroup", "Ungroup (move children up)").clicked()
             {
                 acts.push(Act::Call("ungroup", json!([path]), Rk::Mut));
                 acts.push(Act::Select(".".into()));
@@ -823,16 +763,16 @@ impl Engine {
             })));
             ui.close();
         }
-        if crate::ui::menu::item(ui, "", "Save branch as scene…").clicked() {
+        if crate::ui::menu::item(ui, "save", "Save as its own scene…").clicked() {
             let name = path.rsplit('/').next().unwrap_or("branch").trim_matches('.').to_lowercase();
             acts.push(Act::Ops(Cmd::Ask(Ask::Text {
-                title: "Save branch as scene".into(),
+                title: "Save as its own scene".into(),
                 text: format!("res://scenes/{}.tscn", if name.is_empty() { "branch" } else { &name }),
                 kind: Tk::SaveBranch(path.into()),
             })));
             ui.close();
         }
-        if crate::ui::menu::item(ui, "library", "Save branch as a reusable asset…")
+        if crate::ui::menu::item(ui, "save", "Save as a reusable asset…")
             .on_hover_text("Saves this node and its children as their own scene, then opens the asset dialog for it")
             .clicked()
         {
@@ -871,7 +811,7 @@ impl Engine {
             ui.close();
         }
         if let Some(file) = node["f"].as_str().filter(|f| !f.is_empty())
-            && crate::ui::menu::item(ui, "open", "Open the original scene").on_hover_text(file).clicked()
+            && crate::ui::menu::item(ui, "open", "Open scene").on_hover_text(file).clicked()
         {
             acts.push(Act::OpenScene(file.to_string()));
             ui.close();
@@ -890,14 +830,11 @@ impl Engine {
                 acts.push(Act::Call("placeholder", json!([path, held]), Rk::Mut));
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "search", "What was changed here")
-                .on_hover_text("Values that differ from the original scene")
-                .clicked()
-            {
+            if crate::ui::menu::item(ui, "search", "See changes").on_hover_text("Values that differ from the original scene").clicked() {
                 acts.push(Act::Call("overrides", json!([path]), Rk::Overrides(path.to_string())));
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "linked", "Make local")
+            if crate::ui::menu::item(ui, "unlink", "Unlink from the original")
                 .on_hover_text("Turn this instance into ordinary nodes of this scene")
                 .clicked()
             {
@@ -921,14 +858,7 @@ impl Engine {
                     v
                 }
             };
-            let mine: Vec<String> = if path == self.sel {
-                self.groups["groups"]
-                    .as_array()
-                    .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
-                    .unwrap_or_default()
-            } else {
-                vec![]
-            };
+            let mine: Vec<String> = if path == self.sel { crate::util::json::strings(&self.groups["groups"]) } else { vec![] };
             let mut names: Vec<String> = all;
             for m in &mine {
                 if !names.contains(m) {
@@ -962,7 +892,7 @@ impl Engine {
 
     pub(super) fn layout_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, path: &str) {
         crate::ui::menu::sub(ui, "anchor", "Anchor preset", |ui| {
-            for (name, id) in PRESETS {
+            for (id, name) in super::pick_menus::anchor_presets() {
                 if crate::ui::menu::item(ui, "", &name).clicked() {
                     acts.push(Act::Call("anchors", json!([path, id]), Rk::Mut));
                     ui.close();
@@ -996,7 +926,7 @@ impl Engine {
             return class.to_string();
         }
         let Some(project) = self.project() else { return class.to_string() };
-        super::class_cache::gdscript_entries(&project)
+        crate::project::class_cache::gdscript_entries(&project)
             .into_iter()
             .find(|e| e.class == class)
             .map_or_else(|| class.to_string(), |e| format!("script:{}", e.path))
@@ -1041,15 +971,15 @@ impl Engine {
             })));
             ui.close();
         }
-        if has && crate::ui::menu::item(ui, "pen", "Edit").on_hover_text("Open this resource in the inspector").clicked() {
+        if has && crate::ui::menu::item(ui, "edit", "Edit").on_hover_text("Open this resource in the inspector").clicked() {
             acts.push(Act::PushSub(item.n.clone()));
             ui.close();
         }
-        if has && crate::ui::menu::item(ui, "duplicate", "Copy").clicked() {
+        if has && crate::ui::menu::item(ui, "copy", "Copy").clicked() {
             acts.push(Act::Call("res_copy", at(&self.sel, &self.sub, &item.n), Rk::Quiet));
             ui.close();
         }
-        if crate::ui::menu::item(ui, "import", "Paste").clicked() {
+        if crate::ui::menu::item(ui, "paste", "Paste").clicked() {
             acts.push(Act::Call("res_paste", at(&self.sel, &self.sub, &item.n), Rk::Mut));
             ui.close();
         }
@@ -1059,7 +989,7 @@ impl Engine {
             acts.push(Act::Call("res_unique", at(&self.sel, &self.sub, &item.n), Rk::Mut));
             ui.close();
         }
-        if has && crate::ui::menu::item(ui, "", "Save as…").clicked() {
+        if has && crate::ui::menu::item(ui, "save", "Save as…").clicked() {
             acts.push(Act::Ops(Cmd::Ask(Ask::Text {
                 title: "Save resource as".into(),
                 text: format!("res://{}.tres", item.n),
@@ -1079,12 +1009,12 @@ impl Engine {
         if has
             && item.rp.starts_with("res://")
             && !item.rp.contains("::")
-            && crate::ui::menu::item(ui, "pen", "Edit resource file").clicked()
+            && crate::ui::menu::item(ui, "edit", "Edit resource file").clicked()
         {
             acts.push(Act::Ops(Cmd::EditRes(item.rp.clone())));
             ui.close();
         }
-        if has && crate::ui::menu::item(ui, "close", "Clear").clicked() {
+        if has && crate::ui::menu::item(ui, "clear", "Clear").clicked() {
             acts.push(Act::SetProp(item.n.clone(), String::new()));
             ui.close();
         }
@@ -1111,7 +1041,7 @@ pub(super) fn make_inherited_scene(base: &Path, base_res: &str) -> anyhow::Resul
             text.lines().find(|line| line.starts_with("[node name=\"")).and_then(|line| line.split('"').nth(1).map(String::from))
         })
         .unwrap_or_else(|| stem.clone());
-    std::fs::write(&target, inherited_scene_text(base_res, &root))?;
+    crate::util::files::save_file(&target, inherited_scene_text(base_res, &root))?;
     Ok(target)
 }
 

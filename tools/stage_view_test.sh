@@ -109,15 +109,13 @@ open("icon_test.png", "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.p
 w = wave.open("tone.wav", "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(b"\x00\x01" * 800); w.close()
 PYMAKE
 "${KILN_GODOT:?set KILN_GODOT}" --headless --path . --import >/dev/null 2>&1 || true
-for k in compress/mode mipmaps/generate process/fix_alpha_border process/premult_alpha process/size_limit; do if grep -q "^$k=" icon_test.png.import 2>/dev/null; then echo "STAGE picture import has $k PASS"; else echo "STAGE picture import has $k FAIL"; fi; done
-for k in edit/loop_mode force/mono; do if grep -q "^$k=" tone.wav.import 2>/dev/null; then echo "STAGE sound import has $k PASS"; else echo "STAGE sound import has $k FAIL"; fi; done
 cd - >/dev/null
 cat > "$W/t.py" <<PY
 import time, json
 OUT = "$OUT"
-ok = True
-def check(name, cond):
-    global ok; print("STAGE", name, "PASS" if cond else "FAIL"); ok = ok and cond
+for kind, made, keys in (("picture", "icon_test.png", ("compress/mode", "mipmaps/generate", "process/fix_alpha_border", "process/premult_alpha", "process/size_limit")), ("sound", "tone.wav", ("edit/loop_mode", "force/mono"))):
+    made = S + "/project/" + made + ".import"; lines = open(made).read().splitlines() if os.path.exists(made) else []
+    for k in keys: check(kind + " import has " + k, any(l.startswith(k + "=") for l in lines))
 def frame():
     f = open(S + "/shm.bin", "rb"); mg, w, h, seq = struct.unpack("<IIII", f.read(16)); return w, h, f.read(w * h * 4)
 def count(test):
@@ -155,6 +153,9 @@ pr = call("props", ["Cube2", []]); check("the cube has a box mesh", any(i.get("n
 check("properties carry defaults", any(i.get("n") == "position" and i.get("d") == "Vector3(0, 0, 0)" for i in pr["props"]))
 shape = call("add_kind", [".", "CollisionShape3D", "Shape2", {"shape": "new:BoxShape3D"}]); pr = call("props", ["Shape2", []])
 check("presets make resources", any(i.get("n") == "shape" and "BoxShape3D" in i.get("s", "") for i in pr["props"]))
+call("add_kind", [".", "MeshInstance3D", "Put", {}, "Vector3(1, 2, 3)"]); pr = call("props", ["Put", []])
+check("a part goes where it was put", any(i.get("n") == "position" and i.get("s") == "Vector3(1, 2, 3)" for i in pr["props"]))
+call("undo"); check("adding a part at a place is one undo step", "Put" not in json.dumps(call("tree")))
 call("undo"); call("undo"); check("each new part is one undo step", call("props", [".", []]).get("ok") is True and "Cube2" not in json.dumps(call("tree")))
 st = call("stats"); check("stats report fps and memory", "fps" in st and st.get("mem", 0) > 0)
 def ticks(): return sum(1 for l in log if l.strip() == "TICK")
@@ -204,10 +205,15 @@ call("sm_disconnect", ["Tree", "Idle", "Walk"]); check("links can be removed", [
 call("sm_remove", ["Tree", "Walk"]); call("undo"); check("removing a state undoes", any(s["n"] == "Walk" for s in call("sm", ["Tree"])["states"]))
 call("anim_new", ["Player", "walk", 2.0]); call("anim_key", ["Player", "walk", "Thing", "position", 0.0]); call("anim_key", ["Player", "walk", "Thing", "position", 1.0])
 an = call("anims", ["Player"])["anims"][0]; check("keys are listed with values", len(an["tracks"]) == 1 and len(an["tracks"][0]["k"]) == 2 and "kt" in an["tracks"][0])
-call("anim_key_move", ["Player", "walk", 0, 1, 1.5]); an = call("anims", ["Player"])["anims"][0]; check("a key can move in time", an["tracks"][0]["k"][1] == 1.5)
-call("anim_key_ease", ["Player", "walk", 0, 0, 2.0]); an = call("anims", ["Player"])["anims"][0]; check("a key takes an easing", an["tracks"][0]["kt"][0] == 2.0)
-call("anim_key_del", ["Player", "walk", 0, 1]); an = call("anims", ["Player"])["anims"][0]; check("a key can be removed", len(an["tracks"][0]["k"]) == 1)
+call("anim_keys_move", ["Player", "walk", [[0, 1]], 0.5, False]); an = call("anims", ["Player"])["anims"][0]; check("a key can move in time", an["tracks"][0]["k"][1] == 1.5)
+call("anim_keys_ease", ["Player", "walk", [[0, 0]], 2.0]); an = call("anims", ["Player"])["anims"][0]; check("a key takes an easing", an["tracks"][0]["kt"][0] == 2.0)
+call("anim_keys_del", ["Player", "walk", [[0, 1]]]); an = call("anims", ["Player"])["anims"][0]; check("a key can be removed", len(an["tracks"][0]["k"]) == 1)
 call("undo"); an = call("anims", ["Player"])["anims"][0]; check("key removal undoes", len(an["tracks"][0]["k"]) == 2)
+call("anim_keys_move", ["Player", "walk", [[0, 0], [0, 1]], 0.25, False]); an = call("anims", ["Player"])["anims"][0]; check("keys move together", an["tracks"][0]["k"] == [0.25, 1.75] and an["tracks"][0]["kt"][0] == 2.0)
+call("undo"); an = call("anims", ["Player"])["anims"][0]; check("a move of several keys is one undo step", an["tracks"][0]["k"] == [0.0, 1.5])
+call("anim_keys_move", ["Player", "walk", [[0, 0]], 0.5, True]); an = call("anims", ["Player"])["anims"][0]; check("a key can be copied", an["tracks"][0]["k"] == [0.0, 0.5, 1.5]); call("undo")
+call("anim_insert", ["Player", "walk", [0], 1.0, ""]); an = call("anims", ["Player"])["anims"][0]; check("a key takes the node's value", len(an["tracks"][0]["k"]) == 3); call("undo")
+call("anim_key", ["Player", "walk", "Thing", "rotation", 0.0]); call("anim_key", ["Player", "walk", "Thing", "scale", 0.0]); call("anim_track", ["Player", "walk", 2, "move", 0]); an = call("anims", ["Player"])["anims"][0]; check("a track moves to another's place", [t["p"].split(":")[1] for t in an["tracks"]] == ["scale", "position", "rotation"]); call("undo"); call("undo"); call("undo")
 # ---- running game: pick, edit, undo and the second frame for the Game view
 def game_header():
     f = open(S + "/shm.bin.game", "rb"); mg, w, h, seq = struct.unpack("<IIII", f.read(16)); return w, h, seq
@@ -234,6 +240,6 @@ call("open", ["res://g.tscn"]); call("play", ["res://g.tscn"]); pump(1.0)
 ev = call("play_eval", ["Box", "position"]); check("watch expressions evaluate", ev.get("ok") is True and "Vector2" in ev.get("s", ""))
 bad = call("play_eval", ["Box", "nonsense("]); check("bad watch expressions report an error", bad.get("ok") is False)
 call("stop")
-print("RESULT", "OK" if ok else "FAILED")
 PY
-KILN_HARNESS_DIR="$W" python3 tools/engine_harness.py "$W/t.py" 2>&1 | grep -E "STAGE|RESULT|LOG:|Error|error|COUNT" ; echo "shots: $OUT"
+echo "shots: $OUT"
+KILN_HARNESS_DIR="$W" python3 tools/engine_harness.py "$W/t.py" 2>&1 | grep -E "CHECK|RESULT|LOG:|Error|error|COUNT"

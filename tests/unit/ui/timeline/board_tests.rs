@@ -15,6 +15,8 @@ struct Bench {
     axis: Option<Axis>,
     lanes: Rect,
     ruler: Rect,
+    /// What the last frame gave back beside its acts: marks, a clicked eye, a right-clicked name.
+    beside: (Vec<(usize, Pos2)>, Option<usize>, Option<usize>),
 }
 
 impl Bench {
@@ -23,7 +25,18 @@ impl Bench {
         theme::apply(&ctx);
         let timeline = Timeline::new("test_timeline");
         let (axis, lanes, ruler) = (None, Rect::NOTHING, Rect::NOTHING);
-        let mut b = Bench { ctx, timeline, time: 0.0, length: 1.0, keys: [0.2, 0.5], locked: false, axis, lanes, ruler };
+        let mut b = Bench {
+            ctx,
+            timeline,
+            time: 0.0,
+            length: 1.0,
+            keys: [0.2, 0.5],
+            locked: false,
+            axis,
+            lanes,
+            ruler,
+            beside: Default::default(),
+        };
         b.frame(vec![]);
         b.frame(vec![]);
         b
@@ -32,8 +45,10 @@ impl Bench {
         let mut acts = vec![];
         let input = RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), SIZE)), events, ..Default::default() };
         let _ = theme::run_headless(&self.ctx.clone(), input, |ui| {
-            let rows =
-                [Row { name: "Head".into(), open: Some(true), ..Default::default() }, Row { name: "Arm".into(), ..Default::default() }];
+            let rows = [
+                Row { name: "Head".into(), open: Some(true), ..Default::default() },
+                Row { name: "Arm".into(), mark: true, eye: Some(true), ..Default::default() },
+            ];
             let keys: Vec<Key<usize>> =
                 (0..2).map(|i| Key { row: i, time: self.keys[i], id: i, shape: Shape::Diamond, on: On::No, note: String::new() }).collect();
             let setup =
@@ -42,6 +57,7 @@ impl Bench {
             self.axis = Some(out.axis);
             self.lanes = out.lanes;
             self.ruler = out.ruler;
+            self.beside = (out.marks, out.eye, out.menu_row);
             acts.extend(out.acts);
         });
         acts
@@ -140,4 +156,29 @@ fn pinned_rows_stay_while_the_others_scroll() {
     assert_eq!(rows, vec![(0, 0), (4, 1), (5, 2), (6, 3)]);
     assert_eq!(visible(2, 1, 0, 8).collect::<Vec<_>>(), vec![(0, 0), (1, 1)]);
     assert_eq!(visible(5, 3, 0, 1).count(), 1, "a very low timeline still shows a row");
+}
+
+#[test]
+fn a_free_timeline_does_not_hold_the_playhead_to_frames() {
+    let mut b = Bench::new();
+    b.timeline.free = true;
+    let acts = b.drag(&[b.on_ruler(0.51)]);
+    assert!(matches!(acts[0], Act::Time(t) if (t - 0.51).abs() < 1e-4), "{acts:?}");
+}
+
+#[test]
+fn a_row_has_an_eye_a_mark_and_a_menu() {
+    let mut b = Bench::new();
+    let y = b.lane(0.0, 1).y;
+    let marks = &b.beside.0;
+    assert!(marks.len() == 1 && marks[0].0 == 1 && marks[0].1.y == y, "{marks:?}");
+    let eye = pos2(b.lanes.left() - size::GAP_M - size::ICON / 2.0, y);
+    assert_eq!(b.drag(&[eye]), vec![], "the eye does not select the row");
+    assert_eq!((b.beside.1, b.beside.2), (Some(1), None));
+    let name = pos2(80.0, y);
+    let button = |pressed| Event::PointerButton { pos: name, button: PointerButton::Secondary, pressed, modifiers: Modifiers::NONE };
+    b.frame(vec![Event::PointerMoved(name)]);
+    b.frame(vec![button(true)]);
+    assert_eq!(b.frame(vec![button(false)]), vec![]);
+    assert_eq!((b.beside.1, b.beside.2), (None, Some(1)));
 }

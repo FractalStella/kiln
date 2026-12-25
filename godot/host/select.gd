@@ -67,7 +67,7 @@ func _api_pick(a):
 		var pt_best := ""
 		var bd := 1e20
 		for n in nodes:
-			if not (n is Node3D) or (n != scene and n.owner != scene) or not n.visible or _is_locked(n):
+			if not (n is Node3D) or (n != scene and n.owner != scene) or not n.is_visible_in_tree() or _is_locked(n):
 				continue
 			if n is VisualInstance3D and not (n is Light3D):
 				var d := _ray_dist(n, at)
@@ -278,6 +278,13 @@ func _api_xdrag(a):
 	_around_shared_middle(str(a[0]))
 	return _ok()
 
+# A node with a scale of 0 cannot be scaled back, picked or drawn.
+const LEAST_SCALE := 0.001
+
+func _snap_scale(v: float, step: float) -> float:
+	var out := _snapf(v, step)
+	return out if absf(out) >= LEAST_SCALE else (-LEAST_SCALE if v < 0.0 else LEAST_SCALE)
+
 func _xdrag_one(n, xstate: Dictionary, a):
 	var mode := str(a[0])
 	if n is Node3D:
@@ -305,7 +312,7 @@ func _xdrag_one(n, xstate: Dictionary, a):
 			var b := Basis(dir, ang) * g.basis
 			n.global_transform = Transform3D(b, g.origin)
 		elif mode == "scale":
-			var f := maxf(_snapf(float(a[2]), float(xsnap["scale"])), 0.001)
+			var f := maxf(_snapf(float(a[2]), float(xsnap["scale"])), LEAST_SCALE)
 			var t: Transform3D = xstate["t"]
 			var v := Vector3.ONE
 			v[int(a[1])] = f
@@ -331,7 +338,7 @@ func _xdrag_one(n, xstate: Dictionary, a):
 		var sc: Vector2 = xstate["scale"]
 		var r := sc * Vector2(float(a[1]), float(a[2]))
 		var ss := float(xsnap["scale"])
-		n.scale = Vector2(_snapf(r.x, ss), _snapf(r.y, ss))
+		n.scale = Vector2(_snap_scale(r.x, ss), _snap_scale(r.y, ss))
 
 func _snap_rect(n: CanvasItem) -> Rect2:
 	return n.get_global_transform() * _local_rect(n)
@@ -416,7 +423,7 @@ func _api_pick_rect(a):
 		if n == scene or n.owner != scene or _is_locked(n):
 			continue
 		if n is Node3D and cam3 != null:
-			if not cam3.is_position_behind(n.global_position) and r.has_point(cam3.unproject_position(n.global_position)):
+			if n.is_visible_in_tree() and not cam3.is_position_behind(n.global_position) and r.has_point(cam3.unproject_position(n.global_position)):
 				out.append(_path(n))
 		elif n is CanvasItem and n.is_visible_in_tree():
 			var inv: Transform2D = view.canvas_transform
@@ -427,11 +434,51 @@ func _api_pick_rect(a):
 
 var handle_old = null
 
-func _handle_list(n: Node) -> Array:
+# Which way a path runs at a point, in its own space.
+func _curve_forward(curve: Curve3D, i: int) -> Vector3:
+	var from: Vector3 = curve.get_point_position(maxi(i - 1, 0))
+	var to: Vector3 = curve.get_point_position(mini(i + 1, curve.point_count - 1))
+	return from.direction_to(to) if not from.is_equal_approx(to) else Vector3.FORWARD
+
+# Where a curve handle stands: a handle that is not pulled out yet stands a quarter of the way to its neighbour.
+func _curve_handle(curve: Curve3D, i: int, out_side: bool) -> Vector3:
+	var pulled: Vector3 = curve.get_point_out(i) if out_side else curve.get_point_in(i)
+	if not pulled.is_zero_approx():
+		return pulled
+	var other: int = clampi(i + (1 if out_side else -1), 0, curve.point_count - 1)
+	return (curve.get_point_position(other) - curve.get_point_position(i)) * 0.25
+
+func _tilt_up(forward: Vector3) -> Vector3:
+	var up := Vector3.UP - forward * forward.dot(Vector3.UP)
+	return up.normalized() if up.length() > 0.001 else Vector3.RIGHT
+
+const TILT_REACH := 0.12
+
+# `mode`: "curve" and "tilt" show those handles of a path instead of its points.
+func _handle_list(n: Node, mode := "") -> Array:
 	var out := []
 	if n is Path3D and n.curve != null:
 		for i in n.curve.point_count:
-			out.append({"id": "point:" + str(i), "at": n.global_transform * n.curve.get_point_position(i), "tip": "Point " + str(i + 1)})
+			var point: Vector3 = n.curve.get_point_position(i)
+			if mode == "curve":
+				if i > 0:
+					out.append({"id": "in:" + str(i), "at": n.global_transform * (point + _curve_handle(n.curve, i, false)), "from": n.global_transform * point, "tip": "Curve before point " + str(i + 1)})
+				if i < n.curve.point_count - 1:
+					out.append({"id": "out:" + str(i), "at": n.global_transform * (point + _curve_handle(n.curve, i, true)), "from": n.global_transform * point, "tip": "Curve after point " + str(i + 1)})
+			elif mode == "tilt":
+				var forward := _curve_forward(n.curve, i)
+				var arm: Vector3 = _tilt_up(forward).rotated(forward, n.curve.get_point_tilt(i))
+				var here: Vector3 = n.global_transform * point
+				var reach: float = cam3.global_position.distance_to(here) * TILT_REACH
+				out.append({"id": "tilt:" + str(i), "at": here + (n.global_basis * arm).normalized() * reach, "from": here, "tip": "Tilt of point " + str(i + 1)})
+			else:
+				out.append({"id": "point:" + str(i), "at": n.global_transform * point, "tip": "Point " + str(i + 1)})
+	if n is NavigationObstacle3D:
+		for i in n.vertices.size():
+			out.append({"id": "point:" + str(i), "at": n.global_transform * n.vertices[i], "tip": "Point " + str(i + 1)})
+	if n is AudioStreamPlayer3D:
+		var heard: float = n.max_distance if n.max_distance > 0.0 else n.unit_size
+		out.append({"id": "heard", "at": n.global_transform * Vector3(heard, 0, 0), "tip": "How far it is heard"})
 	var shape: Object = n
 	if n is CollisionShape3D:
 		shape = n.shape
@@ -462,11 +509,16 @@ func _api_handles(a):
 	if n == null or cam3 == null or not (n is Node3D):
 		return _ok({"handles": [], "path": a[0]})
 	var out := []
-	for handle in _handle_list(n):
+	for handle in _handle_list(n, str(a[1]) if a.size() > 1 else ""):
 		var world: Vector3 = handle["at"]
 		if not cam3.is_position_behind(world):
 			var screen: Vector2 = cam3.unproject_position(world)
-			out.append({"id": handle["id"], "tip": handle["tip"], "x": screen.x, "y": screen.y, "w": [world.x, world.y, world.z]})
+			var shown := {"id": handle["id"], "tip": handle["tip"], "x": screen.x, "y": screen.y, "w": [world.x, world.y, world.z]}
+			if handle.has("from") and not cam3.is_position_behind(handle["from"]):
+				var root_at: Vector2 = cam3.unproject_position(handle["from"])
+				shown["fx"] = root_at.x
+				shown["fy"] = root_at.y
+			out.append(shown)
 	return _ok({"handles": out, "path": a[0], "curve": n is Path3D})
 
 func _handle_target(n: Node) -> Object:
@@ -494,7 +546,12 @@ func _api_handle_begin(a):
 		return _ok()
 	var which: String = a[1]
 	if target is Curve3D:
-		handle_old = {"key": "point", "value": target.get_point_position(int(which.get_slice(":", 1)))}
+		var point: int = int(which.get_slice(":", 1))
+		handle_old = {"key": "point", "value": target.get_point_position(point), "in": target.get_point_in(point), "out": target.get_point_out(point), "tilt": target.get_point_tilt(point)}
+	elif target is NavigationObstacle3D:
+		handle_old = {"key": "vertices", "value": target.vertices}
+	elif target is AudioStreamPlayer3D:
+		handle_old = {"key": "max_distance", "value": target.max_distance}
 	elif target is Skeleton3D and which.begins_with("bone:"):
 		var turned: int = target.get_bone_parent(int(which.get_slice(":", 1)))
 		handle_old = {"key": "bone", "bone": turned, "value": target.get_bone_pose_rotation(turned)}
@@ -532,6 +589,43 @@ func _api_handle_drag(a):
 			var now_global: Basis = base.basis * target.get_bone_global_pose(turned).basis
 			var wanted: Basis = Basis(swing) * now_global
 			target.set_bone_pose_rotation(turned, (parent_global.inverse() * wanted).orthonormalized().get_rotation_quaternion())
+	elif target is NavigationObstacle3D:
+		var corner: int = int(which.get_slice(":", 1))
+		var points: PackedVector3Array = target.vertices
+		if corner >= points.size():
+			return _err("No handle")
+		var ground = Plane(Vector3.UP, base * points[corner]).intersects_ray(cam3.project_ray_origin(at), cam3.project_ray_normal(at))
+		if ground != null:
+			points[corner] = base.affine_inverse() * ground
+			target.vertices = points
+	elif target is Curve3D and which.begins_with("tilt:"):
+		var index: int = int(which.get_slice(":", 1))
+		var forward := _curve_forward(target, index)
+		var middle: Vector3 = base * target.get_point_position(index)
+		var hit = Plane((base.basis * forward).normalized(), middle).intersects_ray(cam3.project_ray_origin(at), cam3.project_ray_normal(at))
+		if hit == null:
+			# Seen from the side the plane is only a line: the ray from below or behind misses it.
+			return _ok()
+		var arm: Vector3 = base.basis.inverse() * (hit - middle)
+		if arm.length() > 0.0001:
+			var turned: float = _tilt_up(forward).signed_angle_to(arm, forward)
+			target.set_point_tilt(index, deg_to_rad(_snapf(rad_to_deg(turned), float(xsnap["rot"]) if bool(xsnap["on"]) else 0.0)))
+	elif target is Curve3D and (which.begins_with("in:") or which.begins_with("out:")):
+		var index: int = int(which.get_slice(":", 1))
+		var out_side: bool = which.begins_with("out:")
+		var point: Vector3 = target.get_point_position(index)
+		var now: Vector3 = base * (point + _curve_handle(target, index, out_side))
+		var hit = Plane(cam3.global_transform.basis.z.normalized(), now).intersects_ray(cam3.project_ray_origin(at), cam3.project_ray_normal(at))
+		if hit != null:
+			var pulled: Vector3 = base.affine_inverse() * hit - point
+			# a[4] and a[5]: the other handle keeps the opposite direction, and the same length.
+			var other: Vector3 = target.get_point_in(index) if out_side else target.get_point_out(index)
+			if a.size() > 4 and bool(a[4]):
+				other = -pulled.normalized() * (pulled.length() if bool(a[5]) or other.is_zero_approx() else other.length())
+			elif a.size() > 5 and bool(a[5]) and not other.is_zero_approx():
+				other = other.normalized() * pulled.length()
+			target.set_point_out(index, pulled if out_side else other)
+			target.set_point_in(index, other if out_side else pulled)
 	elif target is Curve3D:
 		var index: int = int(which.get_slice(":", 1))
 		var now: Vector3 = base * target.get_point_position(index)
@@ -561,6 +655,8 @@ func _api_handle_drag(a):
 			target.height = length * 2.0
 		elif which == "reach":
 			target.spot_range = length
+		elif which == "heard":
+			target.max_distance = length
 	lines_dirty = true
 	return _ok()
 
@@ -573,6 +669,12 @@ func _api_handle_end(a):
 	if target is Skeleton3D and handle_old["key"] == "bone":
 		var bone: int = handle_old["bone"]
 		_record_call("bone pose", target, "set_bone_pose_rotation", [bone, handle_old["value"]], "set_bone_pose_rotation", [bone, target.get_bone_pose_rotation(bone)])
+	elif target is Curve3D and not which.begins_with("point:"):
+		var index: int = int(which.get_slice(":", 1))
+		var entries := []
+		for part in ["in", "out", "tilt"]:
+			entries.append({"k": "call", "obj": target, "label": "path point", "old_method": "set_point_" + part, "old_args": [index, handle_old[part]], "new_method": "set_point_" + part, "new_args": [index, target.call("get_point_" + part, index)]})
+		_record({"k": "multi", "entries": entries})
 	elif target is Curve3D:
 		var index: int = int(which.get_slice(":", 1))
 		_record_call("path point", target, "set_point_position", [index, handle_old["value"]], "set_point_position", [index, target.get_point_position(index)])
@@ -581,8 +683,29 @@ func _api_handle_end(a):
 	handle_old = null
 	return _ok()
 
+# The same for the outline of an obstacle, whose points lie on the floor.
+func _obstacle_point(n: NavigationObstacle3D, a) -> Dictionary:
+	var old: PackedVector3Array = n.vertices
+	var points: PackedVector3Array = old.duplicate()
+	if str(a[1]) == "remove":
+		if int(a[2]) < 0 or int(a[2]) >= points.size():
+			return _err("No such point")
+		points.remove_at(int(a[2]))
+	else:
+		var at := Vector2(a[2], a[3])
+		var hit = Plane(Vector3.UP, n.global_position).intersects_ray(cam3.project_ray_origin(at), cam3.project_ray_normal(at))
+		if hit == null:
+			return _err("Click on the floor of the obstacle")
+		points.append(n.global_transform.affine_inverse() * hit)
+	n.vertices = points
+	_record_prop(n, "vertices", old, points, true)
+	lines_dirty = true
+	return _ok()
+
 func _api_path_point(a):
 	var n = _node(a[0])
+	if n is NavigationObstacle3D and cam3 != null:
+		return _obstacle_point(n, a)
 	if not (n is Path3D) or cam3 == null:
 		return _err("Pick a path")
 	if n.curve == null:
@@ -592,9 +715,9 @@ func _api_path_point(a):
 		var index: int = int(a[2])
 		if index < 0 or index >= curve.point_count:
 			return _err("No such point")
-		var kept := [curve.get_point_position(index), curve.get_point_in(index), curve.get_point_out(index)]
+		var before := _state(curve)
 		curve.remove_point(index)
-		_record_call("path point", curve, "add_point", [kept[0], kept[1], kept[2], index], "remove_point", [index])
+		_record_state("path point", curve, before, true)
 	else:
 		var at := Vector2(a[2], a[3])
 		var level: float = n.global_position.y if curve.point_count == 0 else (n.global_transform * curve.get_point_position(curve.point_count - 1)).y

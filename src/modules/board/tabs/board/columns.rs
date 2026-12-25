@@ -9,11 +9,11 @@ use eframe::egui::{Align, Layout, Margin, Sense, UiBuilder};
 const OPEN_MAX: f32 = 264.0;
 const OPEN_MIN: f32 = 220.0;
 const FOLDED_W: f32 = 42.0;
-/// As low as its text and icons allow: with Kiln's top bar, the tabs and the bar above it, the first card starts
-/// under 110 px.
+/// As low as its text and icons allow, so the cards start high.
 pub(super) const HEAD: f32 = 17.0;
-/// Between the head and the first card; what is left of those 110 px.
-const HEAD_GAP: f32 = theme::SPACE_XS;
+/// Above the head, so that it does not stand against the bar, and between it and the first card.
+const HEAD_TOP: f32 = size::GAP_M;
+const HEAD_GAP: f32 = theme::SPACE_S;
 /// The least height of a column in a swimlane, so that an empty one can be dropped on.
 const LANE_H: f32 = 54.0;
 /// The least height for the turned name of a folded column.
@@ -71,8 +71,10 @@ impl Board {
             }
             out
         };
+        crate::theme::bars_beside(ui);
         egui::ScrollArea::horizontal().id_salt(("board_scroll", pane, b)).auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
+            ui.add_space(HEAD_TOP);
             let (row, _) = ui.allocate_exact_size(vec2(total, HEAD), Sense::hover());
             for (ci, r) in places(row).into_iter().enumerate() {
                 self.column_head(ui, r, b, ci, &lanes, acts);
@@ -128,7 +130,7 @@ impl Board {
         end.spacing_mut().interact_size.y = HEAD;
         end.spacing_mut().item_spacing.x = 0.0;
         if col.folded {
-            if theme::icon_btn(&mut end, "right", "Unfold the column").clicked() {
+            if theme::icon_btn(&mut end, "expand", "Unfold the column").clicked() {
                 acts.push(Act::ColOp(b, ci, ColOp::Fold));
             }
             return;
@@ -242,6 +244,10 @@ impl Board {
                 if let Some(h) = ui.data(|d| d.get_temp::<f32>(hid)) {
                     let guess = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), h));
                     if !ui.clip_rect().expand(240.0).intersects(guess) {
+                        if self.pb == b && self.reveal == Some(c.id) {
+                            ui.scroll_to_rect(guess, None);
+                            self.reveal = None;
+                        }
                         let (r, _) = ui.allocate_exact_size(guess.size(), Sense::hover());
                         ys.push((r.center().y, c.id));
                         cells.order.push(c.id);
@@ -262,18 +268,23 @@ impl Board {
                     egui::Id::unique(("bcard", pane, b, c.id)),
                 );
                 ui.data_mut(|d| d.insert_temp(hid, r.rect.height()));
+                if self.pb == b && self.reveal == Some(c.id) {
+                    r.scroll_to_me(None);
+                    self.reveal = None;
+                }
                 ys.push((r.rect.center().y, c.id));
                 cells.order.push(c.id);
                 if r.clicked() {
                     acts.push(Act::Pick(b, c.id, ui.input(|i| i.modifiers), vec![]));
                 }
                 if r.drag_started() {
-                    acts.push(Act::Drag(b, c.id));
+                    acts.push(Act::Drag(b, c.id, None));
                 }
                 if r.secondary_clicked() {
                     acts.push(Act::PickIfNot(b, c.id));
                 }
-                menu::right_click(&r, |ui| card_menu(ui, &self.doc.boards, b, acts));
+                let one = card::alone(self.pb == b, &self.picked, c.id);
+                menu::right_click(&r, |ui| card_menu(ui, &self.doc.boards, b, one, acts));
             }
         };
         let adding = matches!(&self.quick_add, Some((qb, qc, ql, _)) if *qb == b && *qc == ci && ql.as_deref() == lane);
@@ -313,7 +324,7 @@ fn lanes(bd: &Bd, g: u8, f: &Flt, blocked: &HashSet<u32>) -> Vec<(String, String
     values.into_iter().map(|v| (v.clone(), lane_name(bd, g, &v))).collect()
 }
 
-fn lane_key(b: usize, g: u8, value: &str) -> String {
+pub(super) fn lane_key(b: usize, g: u8, value: &str) -> String {
     format!("{b}:{g}:{value}")
 }
 
@@ -327,7 +338,7 @@ pub(super) fn tally(col: &Column) -> (u32, u32) {
 }
 
 pub(super) fn count_tip(col: &Column, count: u32, points: u32) -> String {
-    let mut out = format!("{count} card{}", if count == 1 { "" } else { "s" });
+    let mut out = crate::util::text::pl(format!("{count} card(s)"));
     if points > 0 {
         out += &crate::util::text::pl(format!(", {points} point(s) in all"));
     }
@@ -353,7 +364,7 @@ fn column_menu(ui: &mut egui::Ui, b: usize, ci: usize, n: usize, count: u32, act
     row(ui, count > 1, "sort", "Sort by priority", ColOp::SortPrio);
     row(ui, count > 1, "calendar", "Sort by due date", ColOp::SortDue);
     ui.separator();
-    row(ui, true, "up", "Fold", ColOp::Fold);
+    row(ui, true, "collapse", "Fold", ColOp::Fold);
     row(ui, ci > 0, "left", "Move left", ColOp::Left).on_disabled_hover_text("It is the first column");
     row(ui, ci + 1 < n, "right", "Move right", ColOp::Right).on_disabled_hover_text("It is the last column");
     ui.separator();
@@ -376,7 +387,8 @@ fn folded_column(ui: &mut egui::Ui, col: &Column, whole: bool) {
     p.add(egui::epaint::TextShape::new(at, name, ink).with_angle(std::f32::consts::FRAC_PI_2));
 }
 
-/// The field for the title of a new card, where that card will stand. It stays for the next one until Esc.
+/// The field for the title of a new card, where that card will stand. It stays for the next one until Esc; a click
+/// elsewhere adds the card too, so that what was typed is not lost.
 fn new_card_field(ui: &mut egui::Ui, adding: &mut Option<(usize, usize, Option<String>, String)>, id: egui::Id, acts: &mut Vec<Act>) {
     let Some((b, col, lane, text)) = adding else { return };
     let fresh = !ui.memory(|m| m.has_focus(id)) && !ui.input(|i| i.pointer.any_down() || i.pointer.any_released());
@@ -394,13 +406,15 @@ fn new_card_field(ui: &mut egui::Ui, adding: &mut Option<(usize, usize, Option<S
     }
     // Shift+Enter is a new line.
     let enter = theme::enter_pressed(ui) && !ui.input(|i| i.modifiers.shift);
-    if enter {
+    let esc = theme::esc_pressed(ui.ctx());
+    let left = e.lost_focus() && !enter;
+    if enter || left && !esc {
         let title = std::mem::take(text).trim().to_string();
         if !title.is_empty() {
-            acts.push(Act::New { b: *b, col: *col, title, parent: 0, lane: lane.clone() });
+            acts.push(Act::New { b: *b, col: *col, title, parent: 0, lane: lane.clone(), pick: enter });
         }
     }
-    if theme::esc_pressed(ui.ctx()) || e.lost_focus() && !enter {
+    if esc || left {
         *adding = None;
     }
 }

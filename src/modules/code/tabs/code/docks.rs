@@ -28,10 +28,10 @@ pub(super) const PANELS: [(&str, PanelTab<'static>, Side, &str); 11] = [
     (FILES, tab("open", "Files", GROUP_1), Side::Left, "The files of the open folder"),
     (OUTLINE, tab("rows", "Outline", GROUP_6), Side::Right, "The functions and variables of the open file"),
     (PROBLEMS, tab("warning", "Problems", WARNING), Side::Bottom, "The errors and warnings of the open files and the last build"),
-    (OUTPUT, tab("menu", "Output", GROUP_6), Side::Bottom, "What a build or a program prints"),
-    (TERMINAL, tab("text", "Terminal", GROUP_4), Side::Bottom, "A command line in the open folder"),
+    (OUTPUT, tab("terminal", "Output", GROUP_6), Side::Bottom, "What a build or a program prints"),
+    (TERMINAL, tab("terminal", "Terminal", GROUP_4), Side::Bottom, "A command line in the open folder"),
     (TESTS, tab("check", "Tests", SUCCESS), Side::Bottom, "Run the project's tests and see which fail"),
-    (DEBUG, tab("step_over", "Debug", GROUP_6), Side::Bottom, "The breakpoints, and the values while a program is paused"),
+    (DEBUG, tab("bug", "Debug", GROUP_6), Side::Bottom, "The breakpoints, and the values while a program is paused"),
     (SEARCH, tab("search", "Search", GROUP_4), Side::Bottom, "Find and replace in every file of the folder"),
     (TASKS, tab("play", "Tasks", GROUP_6), Side::Bottom, "Commands you run often"),
     (SNIPPETS, tab("duplicate", "Snippets", GROUP_6), Side::Bottom, "Pieces of code a short word turns into"),
@@ -40,6 +40,9 @@ pub(super) const PANELS: [(&str, PanelTab<'static>, Side, &str); 11] = [
 
 /// The panels no layout shows until they are asked for in the Show menu or the command palette.
 const START_HIDDEN: [&str; 3] = [TASKS, SNIPPETS, SIZES];
+
+/// The files column: wide enough for the names of a game's scripts, two folders deep.
+const FILES_W: size::DockSize = size::DockSize { default: 240.0, min: size::DOCK_NARROW.min, max: 360.0 };
 
 /// The bottom row: tall enough for a few lines of output or the debugger's three lists.
 const ROW: size::DockSize = size::DockSize { default: 180.0, min: size::DOCK_BOTTOM.min, max: 420.0 };
@@ -57,7 +60,7 @@ fn home(panel: &str) -> Side {
 
 fn edge_size(side: Side) -> f32 {
     match side {
-        Side::Left => size::DOCK_NARROW.default,
+        Side::Left => FILES_W.default,
         Side::Right => size::DOCK_SIDE.default,
         Side::Top | Side::Bottom => ROW.default,
     }
@@ -82,7 +85,7 @@ pub(super) fn home_drop(t: &Tree, panel: &str) -> Drop {
 }
 
 fn host<'a>(panels: &'a [(&'a str, PanelTab<'a>)]) -> Host<'a> {
-    Host { module: MODULE, panels, column: size::DOCK_NARROW, row: ROW, fixed: 0.0 }
+    Host { module: MODULE, panels, column: FILES_W, row: ROW, fixed: 0.0 }
 }
 
 fn tabs() -> [(&'static str, PanelTab<'static>); PANELS.len()] {

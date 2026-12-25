@@ -1,6 +1,6 @@
 pub mod popups;
 
-use crate::csharp::server::{self, FileEdits, Reply, Server, Spot, Suggestion};
+use crate::csharp::server::{self, Asked, FileEdits, Reply, Server, Spot, Suggestion};
 use crate::ember::Diag;
 use crate::lang::servers;
 use crate::ui::code::text::{char_idx, hash_of, ide_word, in_string_or_comment, line_col, word_start};
@@ -8,10 +8,11 @@ use crate::ui::code::widget::{Lang, lang_of};
 use eframe::egui::{self, Color32};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 pub const SHOWN: usize = 60;
+/// How long a save waits for the text to be formatted first.
+const FORMAT_WAIT: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Level {
@@ -83,7 +84,8 @@ pub trait Host {
     fn tab_size(&self) -> u32 {
         4
     }
-    fn written(&mut self, _file: &Path, _old: &str, _new: &str) {}
+    /// A file that is not open was changed on the disk: keep the `old` text where the user can get it back.
+    fn written(&mut self, file: &Path, old: &str, new: &str);
     fn jumped(&mut self) {}
     fn symbols_here(&self) -> Vec<(String, usize)> {
         Vec::new()
@@ -117,19 +119,18 @@ pub fn run_check(host: &mut dyn Host, checker: &mut dyn Checker, path: &Path, te
 #[derive(Default)]
 pub struct Ide {
     pub servers: HashMap<String, Server>,
-    pub notes: Arc<Mutex<Vec<String>>>,
-    pub actions: Option<(PathBuf, Vec<serde_json::Value>)>,
+    pub actions: Option<(PathBuf, Vec<serde_json::Value>, Asked)>,
     pub rename: Option<String>,
-    pub save_after_format: Option<PathBuf>,
+    /// The file to save once it is formatted, and since when it waits.
+    pub save_after_format: Option<(PathBuf, Instant)>,
     pub peek: Option<Peek>,
     pub peek_wanted: bool,
     pub def_word: String,
     pub picker: Option<Picker>,
     pub project_syms: Vec<(String, String, Spot)>,
-    pub rename_preview: Option<FileEdits>,
+    pub rename_preview: Option<(FileEdits, Asked)>,
     root: Option<PathBuf>,
     tried: HashMap<String, Instant>,
-    tried_download: Vec<String>,
     pool: Option<(PathBuf, usize, Vec<Suggestion>)>,
     hover: Option<((u64, usize), Option<String>)>,
     hover_asked: Option<(u64, usize)>,
@@ -256,32 +257,12 @@ impl Ide {
                     }
                 }
             } else if let Some(spec) = servers::spec_for(path) {
-                match servers::find(spec) {
-                    Some(bin) => {
-                        let args = spec.args.iter().map(|a| a.to_string()).collect();
-                        let server = Server::start_generic(bin, args, root, servers::language_id(spec, path), spec.name, move || {
-                            wake.request_repaint()
-                        });
-                        self.servers.insert(key.clone(), server);
-                    }
-                    None if spec.download.is_some() && !servers::installing(spec) && !self.tried_download.contains(&key) => {
-                        self.tried_download.push(key.clone());
-                        let notes = self.notes.clone();
-                        let name = spec.name;
-                        if let Ok(mut n) = notes.lock() {
-                            n.push(format!("Getting the {name} language server"));
-                        }
-                        servers::start_install(spec, move |r| {
-                            if let Ok(mut n) = notes.lock() {
-                                n.push(match r {
-                                    Ok(_) => format!("The {name} language server is ready"),
-                                    Err(e) => format!("Could not get the {name} language server: {e}"),
-                                });
-                            }
-                            wake.request_repaint();
-                        });
-                    }
-                    None => {}
+                // Never downloaded unasked: Settings, Extra tools has the button.
+                if let Some(bin) = servers::find(spec) {
+                    let args = spec.args.iter().map(|a| a.to_string()).collect();
+                    let server =
+                        Server::start_generic(bin, args, root, servers::language_id(spec, path), spec.name, move || wake.request_repaint());
+                    self.servers.insert(key.clone(), server);
                 }
             }
         }
@@ -297,7 +278,7 @@ impl Ide {
             return Some(if host.csharp_project().is_none() {
                 "C#: no .csproj in this folder".into()
             } else if host.csharp_setup().is_none() {
-                "C#: not installed. Settings, under Storage, can add it".into()
+                "C#: not installed. Settings, under Extra tools, can add it".into()
             } else {
                 "C#: waiting".into()
             });
@@ -305,8 +286,8 @@ impl Ide {
         let spec = servers::spec_for(path)?;
         Some(if servers::installing(spec) {
             format!("{}: getting the language server", spec.name)
-        } else if spec.install.is_empty() {
-            format!("{}: no language server", spec.name)
+        } else if spec.download.is_some() {
+            format!("{}: not installed. Settings, under Extra tools, can add it", spec.name)
         } else {
             format!("{}: no language server ({})", spec.name, spec.install)
         })
@@ -331,12 +312,37 @@ impl Ide {
         let (line, col) = line_col(&c.text, c.cursor);
         let word = ide_word(&c.text, c.cursor);
         if let Some(s) = self.ready_say(host, &c.path) {
+            // An answer may change other open files too.
+            s.sync_all(|f| host.text_of(f));
             s.sync(&c.path, &c.text);
             f(s, &c, line, col, &word);
         }
     }
 
+    /// Saves the file that waits for its formatting, formatted or not.
+    fn save_waiting(&mut self, host: &mut dyn Host, file: &Path) {
+        if self.save_after_format.take_if(|(waiting, _)| waiting == file).is_some()
+            && let Err(e) = host.save(file)
+        {
+            host.say(Level::Error, format!("Could not save: {e}"));
+        }
+    }
+
+    /// Saves the file that waits when its formatting takes too long or the server is gone.
+    fn save_overdue(&mut self, host: &mut dyn Host) {
+        let Some((file, since)) = self.save_after_format.clone() else { return };
+        if since.elapsed() < FORMAT_WAIT && self.ready(&file).is_some() {
+            return;
+        }
+        if let Some(s) = self.server_mut(&file) {
+            s.forget_format();
+        }
+        self.save_waiting(host, &file);
+        host.say(Level::Warn, "Saved without formatting: the language server did not answer".into());
+    }
+
     pub fn pump(&mut self, ctx: &egui::Context, host: &mut dyn Host) {
+        self.save_overdue(host);
         let cur = self.here(host);
         let current = cur.as_ref().and_then(|c| Ide::key_of(&c.path));
         let mut stray: Vec<Reply> = Vec::new();
@@ -408,8 +414,14 @@ impl Ide {
                     None => host.hide_completion(),
                 }
             }
-            Reply::Extra { file, edits } => {
+            Reply::Extra { file, text: asked, edits } => {
                 let Some(text) = host.text_of(&file) else { return };
+                // Typing below the edits, as after accepting a completion, does not move them.
+                let last = edits.iter().map(|e| e.to.0).max().unwrap_or(0) as usize + 1;
+                if !text.split('\n').take(last).eq(asked.split('\n').take(last)) {
+                    host.say(Level::Info, "The import was not added: the text above changed".into());
+                    return;
+                }
                 let cursor = host.current().filter(|c| c.path == file).map_or(0, |c| c.cursor);
                 let (new_text, at) = server::apply_extra(&text, cursor, &edits);
                 host.set_text(&file, new_text, Change::Extra);
@@ -443,38 +455,44 @@ impl Ide {
                 }
             }
             Reply::References { word, spots } => host.places(format!("Where {word} is used"), place_rows(host, &spots)),
-            Reply::Renamed { edits } => {
+            Reply::Renamed { edits, asked } => {
                 if edits.iter().all(|(_, e)| e.is_empty()) {
                     host.say(Level::Info, "Nothing there can be renamed".into());
                 } else {
-                    self.rename_preview = Some(edits);
+                    self.rename_preview = Some((edits, asked));
                 }
             }
-            Reply::Formatted { file, edits } => {
-                if let Some(text) = host.text_of(&file) {
-                    host.set_text(&file, server::apply(&text, &edits), Change::Format);
-                }
-                if self.save_after_format.as_ref() == Some(&file) {
-                    self.save_after_format = None;
-                    if let Err(e) = host.save(&file) {
-                        host.say(Level::Error, format!("Could not save: {e}"));
+            Reply::Formatted { file, edits, asked } => {
+                match host.text_of(&file) {
+                    Some(text) if asked.fits(&file, &text) => {
+                        host.set_text(&file, server::apply(&text, &edits), Change::Format);
                     }
+                    Some(_) => host.say(Level::Info, "Not formatted: the text changed in the meantime".into()),
+                    None => {}
                 }
+                self.save_waiting(host, &file);
             }
-            Reply::Actions { file, actions } => {
+            Reply::Actions { file, actions, asked } => {
                 if actions.is_empty() {
                     host.say(Level::Info, "No quick fix for this line".into());
                 } else {
-                    self.actions = Some((file, actions));
+                    self.actions = Some((file, actions, asked));
                 }
             }
-            Reply::Applied { title, edits } => {
-                if self.apply_files(host, edits) == 0 {
+            Reply::Applied { title, edits, asked } => {
+                let nothing = edits.iter().all(|(_, e)| e.is_empty());
+                self.apply_files(host, edits, &asked);
+                if nothing {
                     host.say(Level::Info, format!("'{title}' needs more steps than Kiln can do yet"));
                 }
             }
             Reply::Failed { what, message } => {
                 host.say(Level::Warn, format!("Could not {what}: {message}"));
+                if what == "format"
+                    && let Some((file, _)) = self.save_after_format.clone()
+                {
+                    self.save_waiting(host, &file);
+                }
                 if matches!(what, "list callers" | "list related types" | "find where it is implemented") {
                     self.references(host);
                 }
@@ -512,13 +530,24 @@ impl Ide {
         }
     }
 
-    pub fn apply_files(&mut self, host: &mut dyn Host, edits: FileEdits) -> usize {
+    /// Makes the changes and answers with the number of files changed. None are made when one of the files is no longer
+    /// what the server answered about (`asked`); files outside the folder are left out, and named.
+    pub fn apply_files(&mut self, host: &mut dyn Host, edits: FileEdits, asked: &Asked) -> usize {
         let root = host.root();
+        let (edits, outside): (FileEdits, FileEdits) = edits
+            .into_iter()
+            .filter(|(_, list)| !list.is_empty())
+            .partition(|(file, _)| root.as_ref().is_some_and(|r| file.starts_with(r)));
+        if edits.iter().any(|(file, _)| host.text_of(file).is_some_and(|text| !asked.fits(file, &text))) {
+            host.say(Level::Warn, "Nothing was changed: the text is no longer what it was when you asked. Try again".into());
+            return 0;
+        }
+        if !outside.is_empty() {
+            let names: Vec<String> = outside.iter().map(|(file, _)| file.display().to_string()).collect();
+            host.say(Level::Warn, format!("Not changed, outside this folder: {}", names.join(", ")));
+        }
         let mut changed = 0;
         for (file, list) in edits {
-            if list.is_empty() || !root.as_ref().is_some_and(|r| file.starts_with(r)) {
-                continue;
-            }
             if let Some(text) = host.text_of(&file) {
                 host.set_text(&file, server::apply(&text, &list), Change::Refactor);
                 changed += 1;
@@ -675,7 +704,7 @@ impl Ide {
         if self.ready(&c.path).is_none() {
             return false;
         }
-        self.save_after_format = Some(file.to_path_buf());
+        self.save_after_format = Some((file.to_path_buf(), Instant::now()));
         self.format(host);
         true
     }
@@ -704,11 +733,11 @@ impl Ide {
         self.picker = Some(Picker { project, ..Default::default() });
     }
 
-    pub fn run_action(&mut self, host: &mut dyn Host, file: &Path, action: &serde_json::Value) {
+    pub fn run_action(&mut self, host: &mut dyn Host, file: &Path, action: &serde_json::Value, asked: Asked) {
         if let Some(text) = host.text_of(file) {
             if let Some(s) = self.ready(file) {
                 s.sync(file, &text);
-                s.run_action(action);
+                s.run_action(action, asked);
             }
         }
     }

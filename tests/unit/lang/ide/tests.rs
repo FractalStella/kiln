@@ -56,6 +56,7 @@ struct Mock {
     opened: Vec<(PathBuf, usize, usize)>,
     places: Vec<(String, usize)>,
     saved: Vec<PathBuf>,
+    written: Vec<PathBuf>,
     tokens: Vec<(PathBuf, u64, usize)>,
 }
 impl Host for Mock {
@@ -95,6 +96,9 @@ impl Host for Mock {
     fn say(&mut self, level: Level, msg: String) {
         self.said.push((level, msg));
     }
+    fn written(&mut self, file: &Path, _: &str, _: &str) {
+        self.written.push(file.to_path_buf());
+    }
     fn show_completion(&mut self, _: &Path, _: usize, _: &str, _: Vec<Suggestion>) {}
     fn hide_completion(&mut self) {}
     fn save(&mut self, file: &Path) -> anyhow::Result<()> {
@@ -109,6 +113,10 @@ impl Host for Mock {
     }
 }
 
+fn asked_a(text: &str) -> Asked {
+    Asked::of([(Path::new("/g/A.cs"), text)])
+}
+
 fn edit(from: (u32, u32), to: (u32, u32), text: &str) -> server::Edit {
     server::Edit { from, to, text: text.into() }
 }
@@ -117,9 +125,10 @@ fn edit(from: (u32, u32), to: (u32, u32), text: &str) -> server::Edit {
 fn a_format_reply_replaces_the_text_then_saves_when_asked() {
     let mut host = Mock { docs: vec![(PathBuf::from("/g/A.cs"), "int  x;".into(), 0)], ..Default::default() };
     let mut ide = Ide::default();
-    ide.save_after_format = Some(PathBuf::from("/g/A.cs"));
+    ide.save_after_format = Some((PathBuf::from("/g/A.cs"), Instant::now()));
     let ctx = egui::Context::default();
-    ide.reply(&ctx, &mut host, Reply::Formatted { file: PathBuf::from("/g/A.cs"), edits: vec![edit((0, 3), (0, 5), " ")] });
+    let asked = asked_a("int  x;");
+    ide.reply(&ctx, &mut host, Reply::Formatted { file: PathBuf::from("/g/A.cs"), edits: vec![edit((0, 3), (0, 5), " ")], asked });
     assert_eq!(host.docs[0].1, "int x;");
     assert_eq!(host.saved, vec![PathBuf::from("/g/A.cs")]);
     assert!(ide.save_after_format.is_none());
@@ -156,9 +165,10 @@ fn a_rename_waits_for_the_preview_and_an_empty_one_says_nothing_to_rename() {
     let mut host = Mock::default();
     let mut ide = Ide::default();
     let ctx = egui::Context::default();
-    ide.reply(&ctx, &mut host, Reply::Renamed { edits: vec![(PathBuf::from("/g/A.cs"), vec![])] });
+    ide.reply(&ctx, &mut host, Reply::Renamed { edits: vec![(PathBuf::from("/g/A.cs"), vec![])], asked: Asked::default() });
     assert!(ide.rename_preview.is_none() && host.said.len() == 1);
-    ide.reply(&ctx, &mut host, Reply::Renamed { edits: vec![(PathBuf::from("/g/A.cs"), vec![edit((0, 0), (0, 1), "y")])] });
+    let edits = vec![(PathBuf::from("/g/A.cs"), vec![edit((0, 0), (0, 1), "y")])];
+    ide.reply(&ctx, &mut host, Reply::Renamed { edits, asked: Asked::default() });
     assert!(ide.rename_preview.is_some());
 }
 
@@ -169,8 +179,42 @@ fn applied_edits_change_open_documents_and_ignore_files_outside_the_project() {
     let n = ide.apply_files(
         &mut host,
         vec![(PathBuf::from("/g/A.cs"), vec![edit((0, 0), (0, 1), "X")]), (PathBuf::from("/other/B.cs"), vec![edit((0, 0), (0, 1), "Y")])],
+        &asked_a("abc"),
     );
     assert_eq!((n, host.docs[0].1.as_str()), (1, "Xbc"));
+    assert!(host.said[0].1.contains("B.cs"), "{:?}", host.said);
+}
+
+#[test]
+fn edits_made_for_an_older_text_are_dropped_and_the_file_is_still_saved() {
+    let a = PathBuf::from("/g/A.cs");
+    let mut host = Mock { docs: vec![(a.clone(), "int  xy;".into(), 0)], ..Default::default() };
+    let mut ide = Ide::default();
+    let ctx = egui::Context::default();
+    let old = asked_a("int  x;");
+    ide.save_after_format = Some((a.clone(), Instant::now()));
+    ide.reply(&ctx, &mut host, Reply::Formatted { file: a.clone(), edits: vec![edit((0, 3), (0, 5), " ")], asked: old.clone() });
+    assert_eq!((host.docs[0].1.as_str(), host.saved.len()), ("int  xy;", 1));
+    assert_eq!(ide.apply_files(&mut host, vec![(a.clone(), vec![edit((0, 0), (0, 1), "X")])], &old), 0);
+    assert_eq!(host.docs[0].1, "int  xy;");
+    ide.save_after_format = Some((a.clone(), Instant::now()));
+    ide.reply(&ctx, &mut host, Reply::Failed { what: "format", message: "no".into() });
+    ide.save_after_format = Some((a, Instant::now()));
+    ide.pump(&ctx, &mut host);
+    assert_eq!((host.saved.len(), ide.save_after_format.is_none()), (3, true));
+}
+
+#[test]
+fn an_import_is_added_while_the_user_types_on_below_it() {
+    let a = PathBuf::from("/g/A.cs");
+    let mut host = Mock { docs: vec![(a.clone(), "using X;\nfoo.Bar".into(), 16)], ..Default::default() };
+    let mut ide = Ide::default();
+    let ctx = egui::Context::default();
+    let add = |text: &str| Reply::Extra { file: a.clone(), text: text.into(), edits: vec![edit((0, 0), (0, 0), "using Y;\n")] };
+    ide.reply(&ctx, &mut host, add("using X;\nfoo.B"));
+    assert_eq!(host.docs[0].1, "using Y;\nusing X;\nfoo.Bar");
+    ide.reply(&ctx, &mut host, add("using X;\nfoo.B"));
+    assert_eq!(host.docs[0].1, "using Y;\nusing X;\nfoo.Bar");
 }
 
 #[test]

@@ -15,6 +15,7 @@ impl Engine {
         for (id, tool) in super::stage_overlay::TOOL_KEYS.into_iter().zip(0u8..) {
             if KEYS.pressed(ctx, id) {
                 self.xf.tool = tool;
+                self.drop_pick_tool();
             }
         }
         if KEYS.pressed(ctx, "snap") {

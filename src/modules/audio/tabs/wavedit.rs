@@ -1,6 +1,6 @@
 use crate::ui::dialog::{Answer, Dialog};
 use crate::{
-    modules::{Level, Tab, TabCtx, audio::tabs::studio::rec::Recorder, notify},
+    modules::{Level, Tab, TabCtx, UndoNext, audio::tabs::studio::rec::Recorder, notify},
     sfx::{self, Pcm},
     theme,
 };
@@ -733,36 +733,31 @@ impl WaveEdit {
         }
         self.peaks.as_ref().map_or(&[], |p| &p.1)
     }
+    /// Edit sound's rows in Edit (`Tab::edit_items`).
+    fn edit_rows(&mut self, ui: &mut egui::Ui) {
+        let mut act: Vec<&'static str> = vec![];
+        ui.separator();
+        menu_item(ui, &mut act, "cut", "Cut", "Ctrl+X");
+        menu_item(ui, &mut act, "copy", "Copy", "Ctrl+C");
+        menu_item(ui, &mut act, "paste", "Paste", "Ctrl+V");
+        menu_item(ui, &mut act, "duplicate", "Duplicate", "Ctrl+D");
+        menu_item(ui, &mut act, "delete", "Delete", "Del");
+        ui.separator();
+        menu_item(ui, &mut act, "trim", "Trim to selection", "Ctrl+T");
+        menu_item(ui, &mut act, "silence", "Silence audio", "Ctrl+L");
+        self.todo.extend(act);
+    }
+
     /// Edit sound's menus in the ☰ (`Tab::menus`).
     fn menu_rows(&mut self, ui: &mut egui::Ui) {
         let mut act: Vec<&'static str> = vec![];
         let mut fx = None;
-        let (can_undo, can_redo) = (self.undo.last().map(|u| u.3), self.redo.last().map(|u| u.3));
-        let item = |ui: &mut egui::Ui, act: &mut Vec<&'static str>, what: &'static str, label: &str, keys: &str| {
-            if crate::ui::menu::item(ui, "", &format!("{label}  {keys}")).clicked() {
-                act.push(what);
-                ui.close();
-            }
-        };
+        let item = menu_item;
         crate::ui::menu::named(ui, "volume", "Sound", |ui| {
             ui.set_min_width(250.0);
             item(ui, &mut act, "open", "Open or add audio…", "Ctrl+O");
             item(ui, &mut act, "export", "Export as WAV…", "Ctrl+Shift+E");
             item(ui, &mut act, "bank", "Send to the sound bank", "");
-        });
-        crate::ui::menu::named(ui, "pen", "Edit", |ui| {
-            ui.set_min_width(250.0);
-            item(ui, &mut act, "undo", &can_undo.map_or("Undo".to_string(), |u| format!("Undo {u}")), "Ctrl+Z");
-            item(ui, &mut act, "redo", &can_redo.map_or("Redo".to_string(), |u| format!("Redo {u}")), "Ctrl+Y");
-            ui.separator();
-            item(ui, &mut act, "cut", "Cut", "Ctrl+X");
-            item(ui, &mut act, "copy", "Copy", "Ctrl+C");
-            item(ui, &mut act, "paste", "Paste", "Ctrl+V");
-            item(ui, &mut act, "duplicate", "Duplicate", "Ctrl+D");
-            item(ui, &mut act, "delete", "Delete", "Del");
-            ui.separator();
-            item(ui, &mut act, "trim", "Trim to selection", "Ctrl+T");
-            item(ui, &mut act, "silence", "Silence audio", "Ctrl+L");
         });
         crate::ui::menu::named(ui, "select", "Select", |ui| {
             ui.set_min_width(250.0);
@@ -993,7 +988,22 @@ impl WaveEdit {
     }
 }
 
+/// A menu row with its keys: a click asks for `what` and closes the menu.
+fn menu_item(ui: &mut egui::Ui, act: &mut Vec<&'static str>, what: &'static str, label: &str, keys: &str) {
+    if crate::ui::menu::item(ui, theme::action_icon(label), &format!("{label}  {keys}")).clicked() {
+        act.push(what);
+        ui.close();
+    }
+}
+
 impl Tab for WaveEdit {
+    fn edit_items(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.edit_rows(ui);
+    }
+    fn undo_next(&self, redo: bool) -> UndoNext {
+        let next = if redo { self.redo.last() } else { self.undo.last() };
+        next.map_or(UndoNext::Nothing, |step| UndoNext::Step(step.3.to_string()))
+    }
     fn undo_step(&mut self, redo: bool) -> bool {
         self.history(!redo);
         true
@@ -1044,24 +1054,25 @@ impl Tab for WaveEdit {
         let name = &mut self.name;
         let left = |ui: &mut egui::Ui| {
             let mut button = |ui: &mut egui::Ui, what: &'static str, label: &str, tip: &str, on: bool| {
-                if ui
-                    .add(crate::theme::kit::Button::new(label).wrap_mode(egui::TextWrapMode::Extend).selected(on).wide(54.0))
-                    .on_hover_text(tip)
-                    .clicked()
-                {
+                let icon = match what {
+                    "start" => "skip_start",
+                    "end" => "skip_end",
+                    _ => what,
+                };
+                if theme::icon_text_button(ui, icon, label, on, tip).clicked() {
                     act.push(what);
                 }
             };
             button(ui, "pause", "Pause", "P", false);
-            button(ui, "play", "▶ Play", "Space", playing);
-            button(ui, "stop", "■ Stop", "Space", false);
-            button(ui, "start", "⏮ Start", "Home", false);
-            button(ui, "end", "End ⏭", "End", false);
-            button(ui, "record", "● Record", "R", recording);
+            button(ui, "play", "Play", "Space", playing);
+            button(ui, "stop", "Stop", "Space", false);
+            button(ui, "start", "Start", "Home", false);
+            button(ui, "end", "End", "End", false);
+            button(ui, "record", "Record", "R", recording);
             button(ui, "loop", "Loop", "Shift+Space", playing && self.looping);
             ui.separator();
-            button(ui, "zoom_in", "Zoom +", "Ctrl+1", false);
-            button(ui, "zoom_out", "Zoom −", "Ctrl+3", false);
+            button(ui, "zoom_in", "Zoom in", "Ctrl+1", false);
+            button(ui, "zoom_out", "Zoom out", "Ctrl+3", false);
             button(ui, "fit", "Fit", "Ctrl+Shift+F", false);
             if let Some(s) = secs {
                 ui.label(RichText::new(format!("● recording {s:.1} s")).color(theme::DANGER));
@@ -1148,9 +1159,6 @@ impl Tab for WaveEdit {
     fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["wav", "ogg", "mp3", "flac"].iter().any(|x| e.eq_ignore_ascii_case(x)))
             && self.open_file(p)
-    }
-    fn help(&self) -> &'static str {
-        "A waveform editor with the same keys as Audacity\nSpace play or stop, Shift+Space loop, R record, P pause, Home and End skip\nDrag to select, Shift+click to extend, double-click selects all\nCtrl+X C V D cut copy paste duplicate, Del delete, Ctrl+T trim, Ctrl+L silence, Ctrl+Z undo\nCtrl+1 2 3 zoom, Ctrl+E zoom to selection, Ctrl+Shift+F fit, Ctrl+wheel zooms at the pointer\nEffects work on the selection, or on everything"
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         if self.audio.is_empty() && self.others.is_empty() {

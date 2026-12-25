@@ -20,8 +20,10 @@ mod section;
 pub use super::bar_slider::Slider;
 pub use field::{DragValue, TextEdit};
 pub use row::{
-    PropRow, ROW_MAX_W, ROW_RAIL_MIN, ROW_VALUE_W, VecResponse, VecRow, form_row, label_width, prop_row, row_label, shown_value, slider_row,
+    PropRow, ROW_MAX_W, ROW_RAIL_MIN, ROW_VALUE_W, VecResponse, VecRow, form_row, label_width, prop_row, row_label, setting_row,
+    shown_value, slider_row,
 };
+pub(super) use section::fold_arrow;
 pub use section::{
     Fold, FoldResponse, MENU_SECTION_MAX_W, SECTION_ROW, disclosure, fold, group, group_frame, item_card, section, section_card,
     section_card_fold, section_row, section_title,
@@ -36,9 +38,10 @@ pub(super) fn finish(ui: &Ui, resp: Response) -> Response {
 
 mod chip;
 mod choice;
+mod steady;
 mod switch;
 pub use chip::{chip, chip_at, chip_size};
-pub use choice::{Tile, segmented, segmented_icons, segmented_rows, segmented_str, tiles};
+pub use choice::{Tile, even_widths, segmented, segmented_even, segmented_icons, segmented_rows, segmented_str, side_row, tiles};
 pub use switch::{Mark, switch, tick};
 
 /// The one arrow of everything that opens a list below it: drop-downs, menu buttons, and any button whose label
@@ -126,7 +129,12 @@ impl Widget for RadioButton<'_> {
 }
 
 #[must_use]
-pub struct ComboBox<'a>(egui::ComboBox<'a>);
+pub struct ComboBox<'a> {
+    inner: egui::ComboBox<'a>,
+    /// What egui makes the button's id from, in the same way as its own constructors.
+    salt: IdSalt,
+    width: Option<f32>,
+}
 
 // Builder methods, forwarded one for one from egui 0.37 (written once by a script, now kept by hand): after an egui
 // upgrade, compare them with the new builders and add or drop methods to match.
@@ -227,48 +235,68 @@ impl<'a> RadioButton<'a> {
 }
 
 impl<'a> ComboBox<'a> {
+    fn made(salt: IdSalt, inner: egui::ComboBox<'a>) -> Self {
+        Self { inner: inner.icon(closed_arrow), salt, width: None }
+    }
     pub fn new(id_salt: impl AsIdSalt, label: impl IntoAtoms<'a>) -> Self {
-        Self(egui::ComboBox::new(id_salt, label).icon(closed_arrow))
+        Self::made(IdSalt::new(&id_salt), egui::ComboBox::new(id_salt, label))
     }
     pub fn from_label(label: impl IntoAtoms<'a>) -> Self {
-        Self(egui::ComboBox::from_label(label).icon(closed_arrow))
+        let label = label.into_atoms();
+        Self::made(label.salt(), egui::ComboBox::from_label(label))
     }
     pub fn from_id_salt(id_salt: impl AsIdSalt) -> Self {
-        Self(egui::ComboBox::from_id_salt(id_salt).icon(closed_arrow))
+        Self::made(IdSalt::new(&id_salt), egui::ComboBox::from_id_salt(id_salt))
     }
     pub fn width(self, width: f32) -> Self {
-        Self(self.0.width(width))
+        Self { width: Some(width), ..self }
     }
     pub fn height(self, height: f32) -> Self {
-        Self(self.0.height(height))
+        Self { inner: self.inner.height(height), ..self }
     }
     pub fn selected_text(self, selected_text: impl IntoAtoms<'a>) -> Self {
-        Self(self.0.selected_text(selected_text))
+        Self { inner: self.inner.selected_text(selected_text), ..self }
     }
     pub fn wrap_mode(self, wrap_mode: TextWrapMode) -> Self {
-        Self(self.0.wrap_mode(wrap_mode))
+        Self { inner: self.inner.wrap_mode(wrap_mode), ..self }
     }
     pub fn wrap(self) -> Self {
-        Self(self.0.wrap())
+        Self { inner: self.inner.wrap(), ..self }
     }
     pub fn truncate(self) -> Self {
-        Self(self.0.truncate())
+        Self { inner: self.inner.truncate(), ..self }
     }
     pub fn close_behavior(self, close_behavior: PopupCloseBehavior) -> Self {
-        Self(self.0.close_behavior(close_behavior))
+        Self { inner: self.inner.close_behavior(close_behavior), ..self }
     }
 }
 
 impl<'a> ComboBox<'a> {
     pub fn show_ui<R>(self, ui: &mut Ui, menu_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<Option<R>> {
-        let mut out = self.0.popup_style(crate::ui::menu::style.into()).show_ui(ui, menu_contents);
-        out.response = finish(ui, out.response);
-        out
+        self.steady(ui, |combo, ui| {
+            let out = combo.show_ui(ui, menu_contents);
+            (out.response.clone(), out)
+        })
     }
 
     pub fn show_index<Text: IntoAtoms<'a>>(self, ui: &mut Ui, selected: &mut usize, len: usize, get: impl Fn(usize) -> Text) -> Response {
-        let resp = self.0.popup_style(crate::ui::menu::style.into()).show_index(ui, selected, len, get);
-        finish(ui, resp)
+        self.steady(ui, |combo, ui| {
+            let resp = combo.show_index(ui, selected, len, get);
+            (resp.clone(), resp)
+        })
+    }
+
+    /// Shows the control as wide as the longest choice it has shown, so a choice does not move what is beside it.
+    fn steady<R>(self, ui: &mut Ui, show: impl FnOnce(egui::ComboBox<'a>, &mut Ui) -> (Response, R)) -> R {
+        let button = ui.make_persistent_id(self.salt);
+        let key = button.with("choice_width");
+        let least = steady::width(ui, key, self.width.unwrap_or(ui.spacing().combo_width));
+        let (resp, out) = show(self.inner.width(least).popup_style(crate::ui::menu::style.into()), ui);
+        // The answer's own area holds the label too.
+        let drawn = ui.ctx().read_response(button).map_or(least, |r| r.rect.width());
+        steady::keep(ui, key, drawn, least);
+        finish(ui, resp);
+        out
     }
 }
 

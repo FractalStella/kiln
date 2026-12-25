@@ -55,7 +55,7 @@ impl Board {
 
     fn bar_right(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let tip = format!("{}: in the column of the picked card, or the first", actions::tip(&actions::NEW_CARD));
-        if theme::icon_text_button(ui, "plus", "New card", false, &tip).clicked() {
+        if theme::primary_button(ui, "plus", "New card", &tip).clicked() {
             acts.push(Act::Cmd(actions::NEW_CARD.id));
         }
         menu::named(ui, "eye", "Show", |ui| self.show_menu(ui, acts));
@@ -160,7 +160,7 @@ impl Board {
                         self.settings = Some(b);
                         ui.close();
                     }
-                    if !on && menu::item(ui, "docks", "Show on the right").clicked() {
+                    if !on && menu::item(ui, "eye", "Show on the right").clicked() {
                         self.split = Some(b);
                         ui.close();
                     }
@@ -185,16 +185,10 @@ impl Board {
     }
 
     pub(super) fn close_tab(&mut self, slot: usize) {
-        let b = self.open.remove(slot);
-        if self.split == Some(b) {
-            self.split = None;
-        }
-        if self.active == b {
-            self.active = self.open[slot.min(self.open.len() - 1)];
-            if self.split == Some(self.active) {
-                self.split = None;
-            }
-        }
+        let b = self.open[slot];
+        let next = crate::ui::open_items::close(&mut self.open, &b, Some(&self.active));
+        self.active = next.unwrap_or(self.active);
+        self.split = self.split.filter(|s| self.open.contains(s) && *s != self.active);
     }
 
     /// Everything about boards, in the one menu of Kiln.
@@ -242,7 +236,8 @@ impl Board {
         let Some(board) = self.doc.boards.get(self.active) else { return };
         let none = board.columns.iter().all(|c| c.cards.is_empty());
         let mut what = "";
-        let pressed = ExportCard::new("board", "This board as a file or a table").show(ui, |ui, end| {
+        // Quiet: New card is Board's one filled button.
+        let pressed = ExportCard::new("board", "This board as a file or a table").quiet().show(ui, |ui, end| {
             let list = [
                 Format::new(
                     actions::SAVE_FILE.id,

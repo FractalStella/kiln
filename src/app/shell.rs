@@ -45,31 +45,19 @@ mod windows;
 #[allow(unused_imports)]
 use windows::*;
 mod tab_strip;
+mod top_bar;
 #[allow(unused_imports)]
 use tab_strip::*;
-mod menus;
-mod prefs_window;
-mod usage_window;
-#[allow(unused_imports)]
-use menus::*;
 mod home_screen;
+mod search;
 mod undo;
+mod usage_question;
 #[allow(unused_imports)]
 use undo::*;
 
 const AUTOSAVE_EVERY: Duration = Duration::from_secs(120);
-fn tab_shape(p: &egui::Painter, r: egui::Rect, on: bool, hot: bool, accent: egui::Color32) {
-    let r = r.shrink2(vec2(0.0, 1.0));
-    if on {
-        p.rect_filled(r, 8.0, theme::DOCK);
-        p.rect_filled(
-            egui::Rect::from_center_size(egui::pos2(r.center().x, r.bottom() - 1.5), vec2((r.width() * 0.5).min(56.0), 2.0)),
-            1.0,
-            accent,
-        );
-    } else if hot {
-        p.rect_filled(r, 8.0, crate::theme::a(crate::theme::TEXT, 10));
-    }
+fn tab_shape(p: &egui::Painter, r: egui::Rect, on: bool, hot: bool) {
+    theme::look::choice(p, r.shrink2(vec2(0.0, 1.0)), theme::look::State::row(on, hot));
 }
 const HEADER: egui::Color32 = crate::theme::WINDOW_GAP;
 const RECENT_MAX: usize = 8;
@@ -141,6 +129,37 @@ struct AutosaveJob {
     handle: Option<std::thread::JoinHandle<()>>,
 }
 
+/// The autosaves of Kilns that are gone, newest first: unsaved work that can be recovered.
+fn leftovers(data: &Path) -> Vec<PathBuf> {
+    let dir = data.join("autosave");
+    let pid = std::process::id();
+    let mut found: Vec<(std::time::SystemTime, PathBuf)> = vec![];
+    let legacy = data.join("autosave.kiln");
+    if legacy.exists() {
+        found.push((mtime(&legacy), legacy));
+    }
+    if let Ok(rd) = std::fs::read_dir(&dir) {
+        for e in rd.flatten() {
+            let p = e.path();
+            let Some(stem) = p.file_stem().map(|s| s.to_string_lossy().to_string()) else { continue };
+            match p.extension().and_then(|x| x.to_str()) {
+                Some("kiln") if stem != pid.to_string() => {
+                    if !lock_held(&dir.join(format!("{stem}.lock"))) {
+                        found.push((mtime(&p), p));
+                    }
+                }
+                Some("lock") if stem != pid.to_string() => {
+                    if !dir.join(format!("{stem}.kiln")).exists() && !lock_held(&p) {
+                        let _ = std::fs::remove_file(&p);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    found.sort_by(|a, b| b.0.cmp(&a.0));
+    found.into_iter().map(|x| x.1).collect()
+}
 struct Session {
     dir: PathBuf,
     own: PathBuf,
@@ -155,34 +174,13 @@ impl Session {
         }
         let pid = std::process::id();
         let own = dir.join(format!("{pid}.kiln"));
+        // Process numbers come back after a restart: an autosave under ours is a crashed Kiln's, not one to write over.
+        if own.exists() {
+            let _ = std::fs::rename(&own, dir.join(format!("{pid}-{}.kiln", crate::util::time::unix_now())));
+        }
         let lock_path = dir.join(format!("{pid}.lock"));
         let lock = std::fs::File::create(&lock_path).ok().filter(|f| f.try_lock().is_ok());
-        let mut found: Vec<(std::time::SystemTime, PathBuf)> = vec![];
-        let legacy = data.join("autosave.kiln");
-        if legacy.exists() {
-            found.push((mtime(&legacy), legacy));
-        }
-        if let Ok(rd) = std::fs::read_dir(&dir) {
-            for e in rd.flatten() {
-                let p = e.path();
-                let Some(stem) = p.file_stem().map(|s| s.to_string_lossy().to_string()) else { continue };
-                match p.extension().and_then(|x| x.to_str()) {
-                    Some("kiln") if stem != pid.to_string() => {
-                        if !lock_held(&dir.join(format!("{stem}.lock"))) {
-                            found.push((mtime(&p), p));
-                        }
-                    }
-                    Some("lock") if stem != pid.to_string() => {
-                        if !dir.join(format!("{stem}.kiln")).exists() && !lock_held(&p) {
-                            let _ = std::fs::remove_file(&p);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
-        found.sort_by(|a, b| b.0.cmp(&a.0));
-        (Some(Session { dir, own, lock_path, _lock: lock }), found.into_iter().map(|x| x.1).collect())
+        (Some(Session { dir, own, lock_path, _lock: lock }), leftovers(data))
     }
     fn forget(&self, p: &Path) {
         let _ = std::fs::remove_file(p);
@@ -252,6 +250,8 @@ struct ModDoc {
     unsaved: bool,
 }
 
+#[path = "shell/file_tabs.rs"]
+mod file_tabs;
 #[path = "shell/linked.rs"]
 mod linked;
 #[path = "shell/messages.rs"]
@@ -287,11 +287,8 @@ pub struct Shell {
     asset_sig: HashMap<&'static str, String>,
     asset_rev: HashMap<&'static str, u64>,
     switching: Option<(Option<PathBuf>, u8)>,
-    /// The open window about Kiln itself. One at a time.
-    info: Option<windows::Info>,
-    usage: usage_window::UsageView,
-    prefs_zoom: Option<f32>,
-    sheet: Option<&'static Module>,
+    /// The F1 window, while it is open.
+    help: Option<Box<crate::ui::help::HelpWindow>>,
     palette: Option<Palette>,
     data_dir: Option<PathBuf>,
     session: Option<Session>,
@@ -317,6 +314,8 @@ pub struct Shell {
     live_poll: Instant,
     live_told: std::collections::HashSet<PathBuf>,
     inst_tabs: HashMap<&'static str, Vec<usize>>,
+    /// The copy shown last, by module, for the ones with file tabs.
+    file_used: HashMap<&'static str, &'static str>,
     inst_free: Vec<&'static Module>,
     sundo: HashMap<usize, ShellUndo>,
     home_undo: home::History<home::WallState>,
@@ -356,31 +355,7 @@ pub struct Shell {
     ready: bool,
 }
 
-#[derive(Default)]
-struct Palette {
-    query: String,
-    sel: usize,
-}
-#[derive(Clone, Copy)]
-enum Cmd {
-    Tab(usize),
-    Module(usize),
-    Wall,
-    New,
-    Open,
-    Save,
-    SaveAs,
-    Help,
-    Prefs,
-    About,
-    Messages,
-    Usage,
-    ControlNames,
-    Here(usize),
-    // Index into the current tab's `actions()`.
-    Action(&'static crate::ui::key_list::KeyList, &'static crate::ui::actions::Action),
-    File(usize),
-}
+type Palette = crate::ui::search::Search;
 
 impl Shell {
     pub fn new(
@@ -404,13 +379,11 @@ impl Shell {
         if let Some(d) = &data_dir {
             migrate_separate_programs(d, &mut prefs);
         }
-        for list in [&mut prefs.wall, &mut prefs.open_tabs, &mut prefs.popped] {
-            list.retain(|id| !suite::is_panel(id));
-        }
+        prefs.wall.retain(|id| !suite::is_panel(id));
         // Scripted and screenshot runs never count: their clicks are not a person's.
         let counted = auto_shot.is_none() && crate::dev_env("KILN_INPUT").is_err();
         crate::ui::usage::start(data_dir.as_deref().filter(|_| counted), prefs.usage == Some(true));
-        crate::ui::usage::set_kiln_windows(&usage_window::KILN_WINDOWS);
+        crate::ui::usage::set_kiln_windows(&usage_question::KILN_WINDOWS);
         crate::ui::usage::install(&cc.egui_ctx);
         let cur = tab.clone().and_then(|t| tabs.iter().position(|x| x.id() == t)).unwrap_or(0);
         let script = match crate::dev_env("KILN_INPUT") {
@@ -453,7 +426,7 @@ impl Shell {
             asset_sig: HashMap::new(),
             asset_rev: HashMap::new(),
             prefs_saved: {
-                // Old switches that moved from Preferences to Settings > Looks and storage: carried over once.
+                // Old switches that moved from Preferences to Settings > Look: carried over once.
                 if prefs.no_heat || prefs.still {
                     let mut look = crate::wallpaper::config();
                     look.heat &= !prefs.no_heat;
@@ -464,6 +437,8 @@ impl Shell {
                     prefs.still = false;
                 }
                 theme::set_density(&cc.egui_ctx, prefs.density);
+                crate::sfx::play::set_volume(1.0 - prefs.volume_down);
+                crate::sfx::play::set_muted(prefs.muted);
                 if prefs.ui_scale > 0.1 {
                     cc.egui_ctx.set_zoom_factor(theme::clamp_scale(prefs.ui_scale));
                 }
@@ -502,10 +477,7 @@ impl Shell {
             to_rebuild: vec![],
             rebuild_seen: 0,
             ids_checked: Instant::now(),
-            info: None,
-            usage: Default::default(),
-            prefs_zoom: None,
-            sheet: None,
+            help: None,
             palette: None,
             script,
             input_frame: 0,
@@ -529,6 +501,7 @@ impl Shell {
             live_poll: Instant::now(),
             live_told: Default::default(),
             inst_tabs: HashMap::new(),
+            file_used: HashMap::new(),
             inst_free: vec![],
             sundo: HashMap::new(),
             home_undo: Default::default(),
@@ -572,16 +545,12 @@ impl Shell {
 }
 
 fn has_undo_buttons(module: &str) -> bool {
-    !matches!(suite::base_id(module), "customize" | "projects" | "engine" | "assets")
+    !matches!(suite::base_id(module), "customize" | "projects" | "assets")
 }
 
 fn press(raw: &mut egui::RawInput, key: egui::Key, mut modifiers: egui::Modifiers) {
     if modifiers.command {
-        if cfg!(target_os = "macos") {
-            modifiers.mac_cmd = true;
-        } else {
-            modifiers.ctrl = true;
-        }
+        modifiers.ctrl = true;
     }
     raw.events.push(egui::Event::ModifiersChanged(modifiers));
     for pressed in [true, false] {
@@ -646,6 +615,32 @@ impl eframe::App for Shell {
 }
 
 impl Shell {
+    /// What stands over or beside Home and every module alike, and the work done once a frame after them.
+    fn windows(&mut self, ctx: &egui::Context, dt: f32) {
+        self.popped_windows(ctx, dt);
+        self.palette_window(ctx);
+        self.help_window(ctx);
+        self.go_to_asked_tab();
+        self.usage_question(ctx);
+        self.session_windows(ctx);
+        crate::ui::files::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
+        self.library_inbox(ctx);
+        crate::platform::blender::ui::window(ctx);
+        self.project_windows(ctx);
+        self.switching_screen(ctx);
+        self.toasts(ctx);
+        self.remember_window(ctx);
+        if self.module.is_some() && self.baseline.is_none() && self.frame >= self.baseline_frame {
+            self.baseline = Some(self.current_fp(true));
+            self.autosave_at = Instant::now();
+        }
+        self.autosave_tick();
+        self.poll_dialog(ctx);
+        if self.data_dir.is_some() {
+            self.update_title(ctx);
+        }
+    }
+
     fn frame_ui(&mut self, ui: &mut egui::Ui) {
         crate::modules::set_project_path(self.project_path.clone());
         let ctx = ui.ctx().clone();
@@ -662,9 +657,8 @@ impl Shell {
             let behind = ctx.layer_painter(egui::LayerId::background());
             let picture = crate::wallpaper::draw_builtin_behind(&behind, ctx, group, module, &key, &holes, &dims);
             let cfg = crate::wallpaper::config();
-            crate::backdrop::choose(&crate::wallpaper::pattern_for(&cfg, module), cfg.pattern_strength);
-            let pattern = self.content_rect.is_some_and(|area| crate::wallpaper::draw_pattern_behind(&behind, ctx, module, area, &holes));
-            theme::set_see_through(ctx, picture || pattern);
+            crate::backdrop::choose(&cfg.pattern, cfg.pattern_strength);
+            theme::set_see_through(ctx, picture);
         }
         self.manage_focus(ctx);
         if (ctx.zoom_factor() - theme::clamp_scale(ctx.zoom_factor())).abs() > 0.001 {
@@ -727,7 +721,7 @@ impl Shell {
                 ks = take_key(ctx, m, egui::Key::S);
             }
             if !modal && take_key(ctx, m, egui::Key::Comma) {
-                self.info = Some(windows::Info::Prefs);
+                self.open_settings();
             }
             // The Messages page is also reachable after its toast has gone (QA review F11).
             if !modal && take_key(ctx, m | egui::Modifiers::SHIFT, egui::Key::M) {
@@ -801,25 +795,9 @@ impl Shell {
             }
         }
         self.frame += 1;
-        if self.module.is_some()
-            && !self.touched
-            && self.baseline.is_some()
-            && ctx.input(|i| {
-                !i.raw.dropped_files.is_empty()
-                    || i.events.iter().any(|e| {
-                        matches!(
-                            e,
-                            egui::Event::Key { pressed: true, .. }
-                                | egui::Event::Text(_)
-                                | egui::Event::Paste(_)
-                                | egui::Event::PointerButton { pressed: true, .. }
-                        )
-                    })
-            })
-        {
+        if self.module.is_some() && !self.touched && self.baseline.is_some() && acted(ctx) {
             self.touched = true;
         }
-        crate::sfx::play::set_master(if self.prefs.muted { 0.0 } else { 1.0 - self.prefs.volume_down });
         self.home.overview.relaxed = self.module.is_some();
         if self.module.is_some() {
             let jam = self.ws.active().map_or_else(String::new, |p| p.about.jam.clone());
@@ -833,7 +811,6 @@ impl Shell {
             crate::ui::usage::visit(ctx, crate::ui::usage::HOME);
             self.home_screen(ui, ctx, dt);
             crate::ui::usage::collect(ctx, crate::ui::usage::HOME);
-            self.usage_windows(ctx);
             return;
         };
         crate::ui::usage::visit(ctx, suite::base_id(_module.id));
@@ -843,6 +820,7 @@ impl Shell {
         self.shared.sync_events();
         let cur = self.cur;
         let away = self.is_popped(_module.id);
+        self.offer_files(ctx);
         let mut cx = cx!(self, dt);
         let crashed = self.crashed.as_ref().filter(|c| c.0 == cur).map(|c| c.1.clone());
         let (mut crash_now, mut card) = (false, 0u8);
@@ -902,10 +880,11 @@ impl Shell {
         }
         self.shared.sync_events();
         tabs::set_current_tab("");
+        self.answer_files(ctx);
         if let Some(path) = tabs::take_open_file() {
             let ext: String = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
             if let Some(m) = suite::MODULES.iter().find(|m| !m.ext.is_empty() && m.ext == ext && suite::built(m.id)) {
-                self.switch_to(Some(m));
+                self.switch_to(Some(self.last_file_of(m)));
                 self.request(Act::Open(path), ui.ctx());
             } else if let [m] = suite::opening(&ext)[..] {
                 // Only when one module opens this type: with several, guessing could be wrong.
@@ -925,56 +904,23 @@ impl Shell {
                 }
             }
         }
-        if let Some(t) = tabs::take_tab_request() {
-            let owner = if self.module.is_some_and(|m| m.tabs.contains(&t.as_str())) {
-                self.module
-            } else {
-                suite::MODULES.iter().find(|m| suite::built(m.id) && m.tabs.contains(&t.as_str()))
-            };
-            if let Some(m) = owner {
-                self.switch_to(Some(m));
-                if let Some(i) = self.tabs.iter().position(|x| x.id() == t) {
-                    self.cur = i;
-                }
-            }
+        if crate::modules::take_search_request() {
+            self.palette = Some(Palette::default());
         }
         if let Some(id) = crate::modules::take_beside_request() {
             match suite::module(&id).filter(|m| suite::built(m.id)) {
                 Some(m) => {
-                    if !self.open.iter().any(|o| o.id == m.id) {
+                    if !self.open.iter().any(|o| suite::base_id(o.id) == m.id) {
                         let back = self.module;
                         self.switch_to(Some(m));
                         self.switch_to(back);
                     }
-                    self.pop_out(m, ctx);
+                    self.pop_out(self.last_file_of(m), ctx);
                 }
                 None => notify(Level::Info, "That module is not part of this edition of Kiln"),
             }
         }
-        self.popped_windows(ctx, dt);
-        self.palette_window(ctx);
-        self.prefs_window(ctx);
-        self.sheet_window(ctx);
-        self.about_window(ctx);
-        self.help_window(ctx);
-        self.usage_windows(ctx);
-        self.session_windows(ctx);
-        crate::ui::files::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
-        self.library_inbox(ctx);
-        crate::platform::blender::ui::window(ctx);
-        self.project_windows(ctx);
-        self.switching_screen(ctx);
-        self.toasts(ctx);
-        self.remember_window(ctx);
-        if self.module.is_some() && self.baseline.is_none() && self.frame >= self.baseline_frame {
-            self.baseline = Some(self.current_fp(true));
-            self.autosave_at = Instant::now();
-        }
-        self.autosave_tick();
-        self.poll_dialog(ctx);
-        if self.data_dir.is_some() {
-            self.update_title(ctx);
-        }
+        self.windows(ctx, dt);
         let shoot = |p: PathBuf, exit: bool| screenshot(ctx, p, exit);
         if let Some(s) = &self.script {
             for p in s.shots_at(self.input_frame) {
@@ -1016,7 +962,7 @@ impl Shell {
     }
 }
 
-/// Shows or hides every control's name over it (palette or Preferences > Debug, betas only), for checking names by eye.
+/// Shows or hides every control's name over it (palette or Settings > Updates, betas only), for checking names by eye.
 fn toggle_control_names() {
     notify(
         Level::Info,
@@ -1095,17 +1041,15 @@ fn screenshot(ctx: &egui::Context, p: PathBuf, exit: bool) {
     });
 }
 
-/// `compact`: the bar is narrow, so the idle version chip (not an action) is left out rather than drawn over the tabs.
-fn update_ui(ui: &mut egui::Ui, compact: bool) {
+/// The button of an update of Kiln that waits, loads or is ready. With none there is nothing here. It is quiet: the
+/// filled button of the top bar is the module's Export.
+fn update_ui(ui: &mut egui::Ui) {
     use crate::update::{self, State};
     let ctx = ui.ctx().clone();
     match update::state() {
         State::Available { ver, notes, .. } => {
             let flag = egui::Id::unique("update_window_open");
-            if crate::theme::primary_button(ui, "", &format!("Update to {ver}"), "")
-                .on_hover_text("See what is new before you install")
-                .clicked()
-            {
+            if crate::theme::btn(ui, &format!("Update to {ver}")).on_hover_text("See what is new before you install").clicked() {
                 ctx.data_mut(|d| d.insert_temp(flag, true));
             }
             if ctx.data(|d| d.get_temp::<bool>(flag)).unwrap_or(false) {
@@ -1169,7 +1113,7 @@ fn update_ui(ui: &mut egui::Ui, compact: bool) {
             ui.add(crate::theme::look::progress(update::progress()).desired_width(112.0).text("Downloading"));
         }
         State::Ready { ver } => {
-            if crate::theme::primary_button(ui, "", "Restart to update", "")
+            if crate::theme::btn(ui, "Restart to update")
                 .on_hover_text(format!("{ver} is installed; it starts after a restart (you will be asked to save first)"))
                 .clicked()
             {
@@ -1177,24 +1121,7 @@ fn update_ui(ui: &mut egui::Ui, compact: bool) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         }
-        _ if compact => {}
-        st => {
-            let (txt, tip) = match &st {
-                State::Checking => ("checking…".to_string(), "Looking for a newer version".to_string()),
-                State::UpToDate => (format!("v{} · up to date", update::VERSION), "Click to check again".into()),
-                State::Failed(e) => (format!("v{}", update::VERSION), format!("Update check failed: {e}\nClick to retry")),
-                _ => (format!("v{}", update::VERSION), "Click to check for updates".into()),
-            };
-            let build = update::build_channel();
-            let col = if build == update::Channel::Stable { theme::TEXT_MUTED } else { build.colour() };
-            if ui
-                .add(egui::Label::new(egui::RichText::new(txt).small().color(col)).sense(egui::Sense::click()))
-                .on_hover_text(tip)
-                .clicked()
-            {
-                update::check(&ctx);
-            }
-        }
+        State::Idle | State::Checking | State::UpToDate | State::Failed(_) => {}
     }
 }
 
@@ -1220,6 +1147,8 @@ pub fn install_panic_hook(dir: Option<PathBuf>) {
 #[cfg(test)]
 pub fn audit_hook() {
     std::panic::set_hook(Box::new(|info| {
+        // Without this a failed test names itself and not its reason.
+        eprintln!("{info}");
         let trace = std::backtrace::Backtrace::force_capture().to_string();
         let ours: Vec<&str> = trace
             .lines()
@@ -1235,7 +1164,6 @@ pub fn audit_hook() {
 }
 fn crash_card(ui: &mut egui::Ui, title: &str, msg: &str) -> u8 {
     let mut out = 0;
-    theme::heat_lines(ui, ui.max_rect(), 0.8);
     ui.vertical_centered(|ui| {
         ui.add_space(ui.available_height() * 0.25);
         ui.label(egui::RichText::new(format!("{title} hit a problem")).size(crate::theme::text::TITLE).color(theme::TEXT));
@@ -1343,8 +1271,9 @@ fn canon_fingerprint(entries: &[(String, Vec<u8>)]) -> u64 {
     fingerprint(&norm)
 }
 
-const TAB_ACTIVE_EXTRA: f32 = 84.0;
-const TAB_IDLE_EXTRA: f32 = 62.0;
+/// What a tab takes beside its name: the icon, the unsaved dot, Pop out (open tabs only) and the close cross.
+const TAB_ACTIVE_EXTRA: f32 = 92.0;
+const TAB_IDLE_EXTRA: f32 = 70.0;
 
 fn move_on_wall(wall: &mut Vec<String>, from: &str, to: &str) {
     let (Some(a), Some(b)) = (wall.iter().position(|w| w == from), wall.iter().position(|w| w == to)) else { return };
@@ -1398,6 +1327,10 @@ mod tutorial;
 #[path = "../../tests/unit/app/shell/new_key.rs"]
 mod new_key;
 
+#[cfg(test)]
+#[path = "../../tests/unit/app/shell/recovery.rs"]
+mod recovery;
+
 static UPDATE_LATER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The toast's height plus gap: other toasts stack above it.
@@ -1442,13 +1375,13 @@ pub(super) fn update_toast(ctx: &egui::Context) {
                     ui.set_width(width - 24.0);
                     ui.horizontal(|ui| {
                         let (r, _) = ui.allocate_exact_size(vec2(20.0, 20.0), egui::Sense::hover());
-                        theme::glyph(ui.painter(), theme::infer_glyph("install"), r.center(), theme::SUCCESS);
+                        theme::glyph(ui.painter(), "import", r.center(), theme::SUCCESS);
                         ui.label(egui::RichText::new(format!("Kiln {ver} is ready")).strong().color(theme::TEXT));
                     });
                     ui.add(egui::Label::new(egui::RichText::new(why).color(theme::TEXT_SECONDARY)).wrap());
                     ui.add_space(4.0);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if theme::primary_button(ui, "", what, "").clicked() {
+                        if theme::btn(ui, what).clicked() {
                             go = true;
                         }
                         if theme::btn(ui, "Later").clicked() {
@@ -1468,4 +1401,20 @@ pub(super) fn update_toast(ctx: &egui::Context) {
             update::install(ctx);
         }
     }
+}
+
+/// Whether the person did something this frame that can change a file: typed, clicked, pasted or dropped.
+fn acted(ctx: &egui::Context) -> bool {
+    ctx.input(|i| {
+        !i.raw.dropped_files.is_empty()
+            || i.events.iter().any(|e| {
+                matches!(
+                    e,
+                    egui::Event::Key { pressed: true, .. }
+                        | egui::Event::Text(_)
+                        | egui::Event::Paste(_)
+                        | egui::Event::PointerButton { pressed: true, .. }
+                )
+            })
+    })
 }

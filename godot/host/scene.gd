@@ -15,7 +15,13 @@ func _drop_stash(path: String):
 	scene_stash.erase(path)
 	stash_order.erase(path)
 
+# The buses belong to the project, not to one scene: kept with a scene, undoing there would also take back what was changed since.
+func _forget_buses(steps: Array):
+	steps.assign(steps.filter(func(step): return step.get("old_method") != "_restore_buses"))
+
 func _stash_current():
+	_forget_buses(undo_stack)
+	_forget_buses(redo_stack)
 	if scene == null or scene_path == "" or dirty or (undo_stack.is_empty() and redo_stack.is_empty()):
 		return
 	_drop_stash(scene_path)
@@ -37,6 +43,8 @@ func _take_stash(path: String) -> bool:
 	scene_packed = kept["packed"]
 	undo_stack.assign(kept["undo"])
 	redo_stack.assign(kept["redo"])
+	# Only a scene with nothing to save is kept.
+	dirty = false
 	scene_stash.erase(path)
 	stash_order.erase(path)
 	return true
@@ -184,6 +192,7 @@ func _api_set_scene_path(a):
 func _api_save(a):
 	if scene == null:
 		return _err("No scene open")
+	_settle()
 	var path := scene_path
 	if a != null and a.size() > 0:
 		path = a[0]
@@ -336,7 +345,7 @@ func _api_make_root(a):
 	if n == null or n == scene:
 		return _err("Pick a node below the root")
 	if n.owner != scene or n.scene_file_path != "":
-		return _err("A node from another scene cannot become the root. Use Make local first")
+		return _err("A node from another scene cannot become the root. Use Unlink from the original first")
 	if scene_packed != null and scene_packed.get_state().get_base_scene_state() != null:
 		return _err("The root of an inherited scene cannot change")
 	var old_root: Node = scene
@@ -405,7 +414,6 @@ func _api_save_branch(a):
 			var added := _added(inst)
 			var refs := {"k": "call", "obj": self, "old_method": "_move_refs", "old_args": [inst, n], "new_method": "_move_refs", "new_args": [n, inst]}
 			_record({"k": "multi", "entries": [refs, gone, added]})
-			dirty = true
 			return _ok({"path": _path(inst)})
 	return _ok()
 

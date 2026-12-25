@@ -88,6 +88,6 @@ fn shots_invite_window() {
     crate::test_support::shots::window("git_invite", |_, _| {
         let mut page = with_root(std::env::temp_dir());
         page.invite = Some(String::new());
-        move |ui, _, _| page.invite_window(ui.ctx(), Some("owner/demo-game".into()))
+        move |ui, _, _| page.invite_window(ui.ctx(), &std::env::temp_dir(), Some("owner/demo-game".into()))
     });
 }

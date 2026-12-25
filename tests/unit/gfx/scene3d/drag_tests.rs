@@ -300,7 +300,7 @@ fn dragging_in_weight_paint_moves_weight_onto_the_chosen_bone() {
 #[test]
 fn the_uv_editor_moves_scales_and_picks_islands_with_the_model_keys() {
     let mut h = H::new();
-    h.tab.uv.open = true;
+    h.tab.want_panel = Some(docks::UV);
     h.frames(4);
     let canvas = h.tab.uv.canvas;
     assert!(canvas.width() > 100.0, "the layout is on screen");
@@ -585,11 +585,11 @@ fn q_opens_the_tools_you_starred_and_numbers_run_them() {
     let mut h = H::new();
     h.key(egui::Key::Q);
     assert!(h.tab.mk.menu.is_none(), "nothing starred yet");
-    h.tab.toggle_favourite("Shade smooth");
-    h.tab.toggle_favourite("Duplicate linked");
-    h.tab.toggle_favourite("Shade flat");
-    h.tab.toggle_favourite("Duplicate linked");
-    assert_eq!(h.tab.favourites().clone(), vec!["Shade smooth".to_string(), "Shade flat".to_string()]);
+    super::search_commands::toggle_favourite("Shade smooth");
+    super::search_commands::toggle_favourite("Duplicate linked");
+    super::search_commands::toggle_favourite("Shade flat");
+    super::search_commands::toggle_favourite("Duplicate linked");
+    assert_eq!(super::search_commands::favourites(), vec!["Shade smooth".to_string(), "Shade flat".to_string()]);
     h.key(egui::Key::Q);
     assert!(h.tab.mk.menu.as_ref().is_some_and(|m| m.kind == model_keys::MenuKind::Favourites));
     h.frames(2);
@@ -599,9 +599,6 @@ fn q_opens_the_tools_you_starred_and_numbers_run_them() {
     h.key(egui::Key::Q);
     h.key(egui::Key::Num2);
     assert!(!h.tab.handle.read().unwrap().objects[0].smooth);
-    h.key(egui::Key::F3);
-    h.frames(3);
-    assert!(h.tab.mk.search.is_some());
 }
 #[test]
 fn ctrl_number_sets_the_subdivision_level() {
@@ -749,12 +746,8 @@ fn model_tab_search_and_repeat() {
     assert_eq!(h.tab.sel.faces.len(), 6);
     let at = h.tab.vp_rect.center();
     h.mv(at);
-    h.key(egui::Key::F3);
-    assert!(h.tab.mk.search.is_some());
-    h.ev.push(egui::Event::Text("triang".into()));
+    h.tab.run_command("cmd:Triangulate faces");
     h.frames(2);
-    h.key(egui::Key::Enter);
-    assert!(h.tab.mk.search.is_none());
     assert_eq!(h.faces(), 12, "search ran Triangulate");
     h.ctrl(egui::Key::Z);
     h.press(egui::Key::R, egui::Modifiers::SHIFT);
@@ -797,6 +790,53 @@ fn y_is_up_in_model_and_level() {
         let at = h.tab.handle.read().unwrap().objects[0].pos;
         assert!((at[1] - 2.0).abs() < 1e-3, "{kind:?}: G Y 2 goes up: {at:?}");
         assert!((at[2] - 3.0).abs() < 1e-3, "{kind:?}: G Z 3 comes towards the front view: {at:?}");
+    }
+}
+#[test]
+fn level_keys_do_what_the_menu_rows_do() {
+    let mut h = H::new();
+    h.tab.kind = Kind::Level;
+    h.frames(1);
+    let p = h.tab.vp_rect.center();
+    h.mv(p);
+    let count = |h: &H| h.tab.handle.read().unwrap().objects.len();
+    let before = count(&h);
+    h.ctrl(egui::Key::D);
+    assert_eq!(count(&h), before + 1);
+    assert!(!h.tab.grab, "the copy stays where it is");
+    let copy = h.tab.sel.objs[0];
+    let shown = |h: &H| h.tab.handle.read().unwrap().obj(copy).unwrap().visible;
+    h.key(egui::Key::H);
+    assert!(!shown(&h));
+    h.press(egui::Key::H, egui::Modifiers::ALT);
+    assert!(shown(&h));
+    h.press(egui::Key::D, egui::Modifiers::SHIFT);
+    assert_eq!(count(&h), before + 2);
+    assert!(h.tab.grab, "and with Shift D it follows the pointer");
+}
+#[test]
+fn circle_select_takes_points_and_edges_without_a_face() {
+    for mode in [Mode::Vertex, Mode::Edge] {
+        let mut h = H::new();
+        let [a, b] = {
+            let hd = h.tab.handle.clone();
+            let mut g = hd.write().unwrap();
+            let m = g.objects[0].mesh_mut();
+            let ends = [m.add_vert([0.0, 1.5, 0.0]), m.add_vert([0.2, 1.5, 0.0])];
+            m.add_wire(ends[0], ends[1]);
+            g.touch();
+            ends
+        };
+        h.tab.sel.mode = mode;
+        h.tab.sel.clear_sub();
+        h.frames(2);
+        h.tab.mk.circle = Some(20.0);
+        let p = h.screen(Vec3::new(0.1, 1.5, 0.0));
+        h.click(p);
+        match mode {
+            Mode::Edge => assert_eq!(h.tab.sel.edges, HashSet::from([emesh::edge_key(a, b)])),
+            _ => assert_eq!(h.tab.sel.verts, HashSet::from([a, b])),
+        }
     }
 }
 #[test]
@@ -1119,11 +1159,11 @@ fn locked_modes_stay_locked() {
 #[test]
 fn uv_editor_click_drag_moves_a_face_and_undo_restores() {
     let mut h = H::new();
-    h.tab.uv.open = true;
+    h.tab.want_panel = Some(docks::UV);
     h.tab.uv.pixel_snap = false;
     h.frames(4);
     let c = h.tab.uv.canvas;
-    assert!(c.width() > 100.0, "the window opened: {c:?}");
+    assert!(c.width() > 100.0, "the panel opened: {c:?}");
     {
         let hd = h.tab.handle.clone();
         let mut g = hd.write().unwrap_or_else(|e| e.into_inner());
@@ -1134,8 +1174,8 @@ fn uv_editor_click_drag_moves_a_face_and_undo_restores() {
     }
     h.frames(3);
     let m0 = h.mesh();
-    let side = (c.width().min(c.height()) - 12.0).max(16.0);
-    let area = Rect::from_center_size(c.center(), vec2(side, side));
+    let area = h.tab.uv.view.content_rect(c, vec2(h.tab.uv.size.0 as f32, h.tab.uv.size.1 as f32));
+    let side = area.width();
     let f0 = &m0.faces[0];
     let mid = f0.uv.iter().fold([0.0, 0.0], |a, u| [a[0] + u[0] / f0.uv.len() as f32, a[1] + u[1] / f0.uv.len() as f32]);
     let p = egui::pos2(area.min.x + mid[0] * side, area.max.y - mid[1] * side);
@@ -1203,10 +1243,11 @@ fn four_views_each_draw_and_the_hovered_one_takes_input() {
     h.frames(3);
     assert_eq!(h.tab.pane, 0);
     let r = h.tab.vp_rect;
-    let area = Rect::from_min_max(r.min, pos2(r.max.x + r.width() + 2.0, r.max.y + r.height() + 2.0));
-    h.mv(pos2(area.min.x + 40.0, area.max.y - 40.0));
+    // The large view takes 0.7 of the width; the three small ones stand in a column at its right.
+    let right = r.min.x + (r.width() + 1.0) / 0.7;
+    h.mv(pos2(right - 40.0, r.center().y));
     assert_eq!(h.tab.pane, 2);
-    assert_eq!(h.tab.cam.view, ViewName::Front, "bottom left is the front view");
+    assert_eq!(h.tab.cam.view, ViewName::Front, "the middle of the column is the front view");
     h.frames(2);
     let ids: Vec<_> = (0..4)
         .map(|i| {
@@ -1240,12 +1281,30 @@ fn isolate_hides_others_and_restores() {
     {
         let mut g = hd.write().unwrap_or_else(|e| e.into_inner());
         g.add_mesh_object("Other", emesh::make_box(1.0, 1.0, 1.0));
-        h.tab.toggle_isolate(&mut g);
-        assert!(g.objects[0].visible);
-        assert!(!g.objects[1].visible);
-        h.tab.toggle_isolate(&mut g);
-        assert!(g.objects[1].visible);
+        let before = (g.sgen, g.xgen);
+        h.tab.toggle_isolate(&g);
+        assert_eq!(h.tab.in_view(&g), [true, false]);
+        assert_eq!(((g.sgen, g.xgen), g.effective_visible()), (before, vec![true, true]), "the scene itself does not change");
+        ops::select_all(&g, &h.tab.in_view(&g), &mut h.tab.sel);
+        assert_eq!(h.tab.sel.objs, [g.objects[0].id], "what is put aside is not selected");
+        g.add_mesh_object("New", emesh::make_box(1.0, 1.0, 1.0));
+        assert_eq!(h.tab.in_view(&g), [true, false, true], "a new mesh shows");
+        h.tab.toggle_isolate(&g);
+        assert_eq!(h.tab.in_view(&g), [true, true, true]);
     }
+}
+#[test]
+fn a_mesh_added_after_an_undo_shows_while_others_are_isolated() {
+    let mut h = H::new();
+    let hd = h.tab.handle.clone();
+    let mut g = hd.write().unwrap_or_else(|e| e.into_inner());
+    let gone = g.add_mesh_object("Other", emesh::make_box(1.0, 1.0, 1.0));
+    h.tab.commit(&mut g, "add");
+    h.tab.toggle_isolate(&g);
+    assert_eq!(h.tab.in_view(&g), [true, false]);
+    h.tab.do_undo(&mut g);
+    assert_eq!(g.add_mesh_object("New", emesh::make_box(1.0, 1.0, 1.0)), gone, "the number is free again");
+    assert_eq!(h.tab.in_view(&g), [true, true]);
 }
 #[test]
 fn knife_drag_makes_one_cut() {
@@ -1300,4 +1359,167 @@ fn soft_move_pulls_neighbours_less() {
     let d: Vec<f32> = m1.verts.iter().zip(&m0.verts).map(|(a, b)| emesh::v3(*a).distance(emesh::v3(*b))).collect();
     assert!(d[0] > 0.05);
     assert!(d.iter().skip(1).any(|x| *x > 0.001 && *x < d[0]), "{d:?}");
+}
+#[test]
+fn the_uv_key_brings_the_panel_and_puts_it_away() {
+    let mut h = H::new();
+    let shift_u = |h: &mut H| h.press(egui::Key::U, egui::Modifiers { shift: true, ..Default::default() });
+    h.mv(h.tab.vp_rect.center());
+    shift_u(&mut h);
+    h.frames(2);
+    assert!(h.tab.uv.shown);
+    let c = h.tab.uv.canvas;
+    assert!(c.height() > 150.0, "the row below the view makes room for the layout: {c:?}");
+    shift_u(&mut h);
+    h.frames(2);
+    assert!(!h.tab.uv.shown && !h.tab.uv.canvas.is_positive());
+}
+#[test]
+fn a_move_by_key_is_undone_when_the_uv_panel_goes_away() {
+    let mut h = H::new();
+    h.tab.want_panel = Some(docks::UV);
+    h.frames(4);
+    h.mv(h.tab.uv.canvas.center());
+    h.key(egui::Key::A);
+    h.key(egui::Key::G);
+    let before = h.mesh().faces[0].uv.clone();
+    h.mv(h.tab.uv.canvas.center() + vec2(30.0, 10.0));
+    assert!(h.mesh().faces[0].uv != before && h.tab.uv.modal.is_some());
+    h.tab.flip_panel = Some(docks::UV);
+    h.frames(3);
+    assert!(h.tab.uv.modal.is_none() && !h.tab.painting);
+    assert_eq!(h.mesh().faces[0].uv, before);
+}
+#[test]
+fn a_node_change_is_one_named_step() {
+    let mut h = H::new();
+    let handle = h.tab.handle.clone();
+    let mat = handle.write().unwrap().new_material("Clay", None);
+    h.frames(2);
+    h.tab.open_material_nodes(&mut handle.write().unwrap(), mat);
+    h.frames(4);
+    let labels: Vec<&str> = h.tab.undo.iter().map(|s| s.label.as_str()).collect();
+    assert_eq!(labels.last(), Some(&"Change material nodes"), "{labels:?}");
+    let outside = labels.iter().filter(|l| **l == "Change from another module").count();
+    assert!(outside <= 1, "only the material made outside: {labels:?}");
+}
+#[test]
+fn a_workspace_without_uv_puts_its_panel_away() {
+    let mut h = H::new();
+    h.tab.want_panel = Some(docks::UV);
+    h.frames(3);
+    assert!(h.tab.uv.shown);
+    let handle = h.tab.handle.clone();
+    h.tab.workspace(&mut handle.write().unwrap(), 6);
+    h.frames(3);
+    assert!(!h.tab.uv.shown, "the timeline covers it");
+    h.tab.workspace(&mut handle.write().unwrap(), 0);
+    h.frames(3);
+    assert!(!h.tab.animating && !h.tab.uv.shown);
+}
+
+impl H {
+    fn ask(&mut self, command: &str) {
+        self.tab.pending = Some(command.to_string());
+        self.frames(4);
+    }
+}
+
+#[test]
+fn animate_moves_nothing_but_the_row_below_the_view() {
+    let mut h = H::new();
+    let (shape, cam, picked) = (h.tab.vp_rect, h.tab.cam.view_matrix(), h.tab.sel.objs.clone());
+    h.ask("animate");
+    assert!(h.tab.animating);
+    let posing = h.tab.vp_rect;
+    assert_eq!((posing.min, posing.right()), (shape.min, shape.right()));
+    assert!(posing.bottom() < shape.bottom(), "the timeline is there: {posing:?}, {shape:?}");
+    assert_eq!((h.tab.cam.view_matrix(), &h.tab.sel.objs), (cam, &picked));
+    h.ask("modelling");
+    assert!(!h.tab.animating);
+    assert_eq!(h.tab.vp_rect, shape);
+    assert_eq!((h.tab.cam.view_matrix(), &h.tab.sel.objs), (cam, &picked));
+}
+
+#[test]
+fn a_shaping_tool_picked_while_animating_goes_back_to_shape() {
+    let mut h = H::new();
+    h.ask("animate");
+    h.tab.set_tool(Tool::Bone);
+    h.frames(2);
+    assert!(!h.tab.animating && h.tab.tool == Tool::Bone);
+    h.ask("animate");
+    assert!(h.tab.animating && h.tab.tool == Tool::Select);
+    h.ask("tool:Measure");
+    assert!(!h.tab.animating && h.tab.tool == Tool::Measure);
+}
+
+#[test]
+fn the_view_and_panel_keys_work_while_animating() {
+    let mut h = H::new();
+    h.ask("animate");
+    h.key(egui::Key::Num7);
+    assert!(h.tab.cam.view == ViewName::Top);
+    h.key(egui::Key::N);
+    h.key(egui::Key::T);
+    assert!(h.tab.hide_side && h.tab.hide_tools && h.tab.animating);
+}
+
+#[test]
+fn undo_takes_back_a_key_and_then_an_outliner_change() {
+    let mut h = H::new();
+    h.ask("animate");
+    let seen = |h: &H| {
+        let g = h.tab.handle.read().unwrap_or_else(|e| e.into_inner());
+        (g.objects[0].visible, g.anims.iter().map(|a| a.key_count()).sum::<usize>())
+    };
+    {
+        let scene = h.tab.handle.clone();
+        let mut scene = scene.write().unwrap();
+        scene.objects[0].visible = false;
+        h.tab.commit(&mut scene, "hide");
+    }
+    h.ask("anim:key");
+    let (visible, keys) = seen(&h);
+    assert!(!visible && keys > 0);
+    h.ask("undo");
+    assert_eq!(seen(&h), (false, 0));
+    while h.tab.undo_idx > 0 {
+        h.ask("undo");
+    }
+    assert_eq!(seen(&h), (true, 0));
+    assert!(h.tab.animating);
+}
+
+#[test]
+fn moving_from_a_menu_while_animating_goes_back_to_shape_with_it() {
+    let mut h = H::new();
+    h.ask("animate");
+    h.mv(h.tab.vp_rect.center());
+    h.tab.move_freely();
+    h.frames(3);
+    assert!(!h.tab.animating && h.tab.grab);
+}
+#[test]
+fn a_panel_edit_is_one_step_when_the_pointer_lets_go() {
+    let mut h = H::new();
+    let corner = egui::pos2(1.0, 1.0);
+    h.mv(corner);
+    let steps = h.tab.undo.len();
+    h.btn(corner, true);
+    for weight in 1..=5 {
+        let handle = h.tab.handle.clone();
+        let mut scene = handle.write().unwrap();
+        scene.texel = weight as f32;
+        scene.touch();
+        h.tab.edited("texel density");
+        drop(scene);
+        h.frame();
+    }
+    assert_eq!(h.tab.undo.len(), steps, "nothing while it is held");
+    h.btn(corner, false);
+    assert_eq!(h.tab.undo.len(), steps + 1);
+    assert_eq!(h.tab.undo.last().unwrap().label, "Texel density");
+    h.tab.do_undo_for_test();
+    assert_ne!(h.tab.handle.read().unwrap().texel, 5.0, "undo takes the whole drag back");
 }

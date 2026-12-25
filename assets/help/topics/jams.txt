@@ -1,0 +1,17 @@
+# Finding jams
+Browse jams lists itch.io's calendar; filter by when, length, NSFW, ranked and no-AI, and click a jam to read its rules (NSFW, theme, host). Check shown reads the pages of those showing, and double-click or Add puts one in My jams.
+
+# Adding a jam
+Paste an itch.io jam link and press Add jam to read its title, host, banner, dates, people joined and rules. Theme and NSFW are guessed from the rules (marked "guess"), so set them yourself to confirm.
+
+# Deadlines
+FOCUS names the running, unsubmitted jam with the highest priority and nearest deadline. Times are in your computer's time zone.
+
+# The timeline
+A bar is a jam running, a diamond its submission deadline (green once submitted), purple is voting and the orange line is now.
+
+# Keeping up
+Mark submitted now records when you submitted, and the checklist tracks the steps. Refresh reads the jam page again, as hosts often extend deadlines.
+
+# Calendar and Board
+Calendar (.ics) exports every deadline with a 24-hour reminder. Deadline to Board sends a card to Board.

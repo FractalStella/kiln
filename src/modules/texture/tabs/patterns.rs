@@ -1585,7 +1585,7 @@ impl PatternsTab {
                 ui.label("Size"); let mut n = d.n; crate::theme::kit::ComboBox::from_id_salt("pd_cell").selected_text(format!("{n} px")).width(80.0).show_ui(ui, |ui| { for s in CELLS { crate::theme::kit::selectable_value(ui, &mut n, *s, format!("{s} px")); } }).response.on_hover_text("The one tile you paint; the canvas and the export repeat it"); if n != d.n { d.resize(n); }
                 crate::theme::kit::menu_button(ui, "Edit tile", |ui| {
                     if crate::ui::menu::item(ui, "wrap", "Shift by half").on_hover_text("Moves the tile seams to the middle so you can paint over them").clicked() { d.transform(|x, y, n| (x + n / 2, y + n / 2)); ui.close(); }
-                    if crate::ui::menu::item(ui, "mirror", "Flip left-right").clicked() { d.transform(|x, y, n| (n - 1 - x, y)); ui.close(); } if crate::ui::menu::item(ui, "mirror", "Flip top-bottom").clicked() { d.transform(|x, y, n| (x, n - 1 - y)); ui.close(); }
+                    if crate::ui::menu::item(ui, "mirror", "Flip left-right").clicked() { d.transform(|x, y, n| (n - 1 - x, y)); ui.close(); } if crate::ui::menu::item(ui, "mirror_h", "Flip top-bottom").clicked() { d.transform(|x, y, n| (x, n - 1 - y)); ui.close(); }
                     if crate::ui::menu::item(ui, "rotate", "Rotate 90 deg").clicked() { d.transform(|x, y, n| (y, n - 1 - x)); ui.close(); }
                     ui.separator();
                     if crate::ui::menu::item(ui, "bucket", "Fill with secondary").clicked() { d.push_undo(); d.img = Design::blank(d.n, d.c2); d.touch(); ui.close(); } if crate::ui::menu::item(ui, "eraser", "Clear to transparent").clicked() { d.push_undo(); d.img = vec![0; d.img.len()]; d.touch(); ui.close(); }
@@ -2299,9 +2299,6 @@ impl Tab for PatternsTab {
     }
     fn id(&self) -> &'static str {
         "patterns"
-    }
-    fn help(&self) -> &'static str {
-        "B pencil, A airbrush, E eraser, U smudge, L line, R rect, O ellipse, K stamp (HD shapes)\nS spray, D dither, N hatch, P pattern, G fill, C recolour, W shade, I picker\nStabilizer (tool options): the brush trails the pointer on a string for smooth lines\nLeft / right mouse - draw primary / secondary colour\nHold Alt or I - pick a colour (tap I = Picker tool)      X - swap colours\n[ ] - brush size      H - grid      F - recentre\nSpace+drag / middle drag - pan      Wheel / pinch - zoom\nCtrl+Z / Ctrl+Y (Ctrl+Shift+Z) - undo / redo\nStrokes mirror / wrap per the symmetry group"
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if self.d.linked.is_some_and(|id| cx.shared.texture(id).is_none()) {

@@ -152,7 +152,7 @@ pub(super) fn checks_ui(ui: &mut egui::Ui, project: &Path, title: &str, specs: &
     ui.label(RichText::new(title).color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY));
     for (what, ok, note) in check(project, specs) {
         theme::row(ui, |ui| {
-            ui.label(RichText::new(if ok { "✓" } else { "✗" }).color(if ok { crate::theme::SUCCESS } else { crate::theme::DANGER }));
+            theme::icon_mark(ui, if ok { "check" } else { "close" }, if ok { theme::SUCCESS } else { theme::DANGER });
             ui.label(RichText::new(format!("{what}   {note}")).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
         });
     }

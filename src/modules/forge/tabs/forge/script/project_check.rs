@@ -107,7 +107,7 @@ impl Engine {
     pub(super) fn scan_project_classes(&mut self) {
         let Some(root) = self.project() else { return };
         self.project_classes = project::scan(&root, &mut self.db);
-        if class_cache::sync(&root) {
+        if crate::project::class_cache::sync(&root) {
             self.xf.x.game.classes_changed = true;
         }
     }
@@ -142,11 +142,7 @@ impl Engine {
             self.project_diags.retain(|(path, _)| files.contains(path));
         }
         let texts: Vec<String> = files.iter().map(|p| scripting::text_of(p).unwrap_or_default()).collect();
-        let world: u64 = hash_of(&format!(
-            "{:?} {}",
-            self.xf.x.lint.settings_stamp,
-            std::fs::read_to_string(root.join(crate::project::godot::GAME_FILE)).unwrap_or_default()
-        ));
+        let world: u64 = hash_of(&format!("{:?} {}", self.xf.x.lint.settings_stamp, crate::project::godot::settings_text(&root)));
         let scripts: Vec<lint_scope::Script> =
             files.iter().zip(&texts).map(|(p, text)| lint_scope::Script { res: self.res_of(p), stamp: hash_of(text), text }).collect();
         let again = !engine_ready || force || self.xf.x.lint.world != world;
@@ -182,8 +178,7 @@ impl Engine {
     pub(super) fn fix_errors_first(&mut self) {
         let lines: Vec<String> =
             self.visible_log().into_iter().rev().filter(|m| m.starts_with("SCRIPT ERROR") || m.starts_with("ERROR")).take(40).collect();
-        let count: usize = lines.len().clamp(1, 99);
         let first: String = lines.first().cloned().unwrap_or_else(|| "A script could not be compiled. See Problems and Output.".into());
-        self.dlg = Some(Dlg::FixErrors { count, first });
+        self.dlg = Some(Dlg::FixErrors { first });
     }
 }

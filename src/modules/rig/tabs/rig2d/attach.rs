@@ -151,6 +151,7 @@ impl Rig2d {
             }
         });
         if pick != state {
+            let before = self.undo.last().cloned();
             let layers = if is_layer { vec![id] } else { self.layers_under(&[id]) };
             if state == 1 {
                 self.attach_nodes(&[id], None);
@@ -203,6 +204,7 @@ impl Rig2d {
                 }
                 _ => {}
             }
+            self.one_step(before);
             return;
         }
         match state {
@@ -330,7 +332,7 @@ impl Rig2d {
         if pinned.is_empty() && skinned.is_empty() {
             crate::theme::empty_note(
                 ui,
-                "star",
+                "empty",
                 "None yet",
                 "Select layers and this bone together (Ctrl+click) to pin or skin them, or use a layer's Rig section.",
             );
@@ -338,7 +340,7 @@ impl Rig2d {
         for (list, pin) in [(pinned, true), (skinned, false)] {
             for (id, name) in list {
                 ui.horizontal(|ui| {
-                    chrome::inline_glyph(ui, if pin { "anchor" } else { "bone" }, theme::TEXT_SECONDARY);
+                    theme::icon_mark(ui, if pin { "anchor" } else { "bone" }, theme::TEXT_SECONDARY);
                     if crate::theme::kit::link(ui, &name)
                         .on_hover_text(if pin { "Pinned (rigid). Click to select" } else { "Skinned (bends). Click to select" })
                         .clicked()

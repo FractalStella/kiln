@@ -261,14 +261,7 @@ impl FolderColors {
     }
     pub fn set_icon(&mut self, dir: &Path, icon: Option<&str>) {
         let key = self.key_of(dir);
-        match icon {
-            Some(i) => {
-                self.icons.insert(key, i.to_string());
-            }
-            None => {
-                self.icons.remove(&key);
-            }
-        }
+        put(&mut self.icons, key, icon);
         self.save();
     }
     fn save(&self) {
@@ -276,9 +269,12 @@ impl FolderColors {
         if let Some(d) = p.parent() {
             let _ = std::fs::create_dir_all(d);
         }
-        let old = std::fs::read_to_string(&p).unwrap_or_default();
-        let _ =
-            crate::util::files::save_file(&p, write_sections(&old, &[("folder_colors", &self.map), ("kiln_folder_icons", &self.icons)]));
+        let saved = crate::util::files::edit_text(&p, |old| {
+            write_sections(old, &[("folder_colors", &self.map), ("kiln_folder_icons", &self.icons)])
+        });
+        if let Err(e) = saved {
+            crate::modules::notify(crate::modules::Level::Error, format!("Could not save the folder's look: {e}"));
+        }
     }
     pub fn color_of(&self, proj: &Path, dir: &Path) -> Color32 {
         let picked: Color32 = self.picked_color(proj, dir);
@@ -331,16 +327,16 @@ impl FolderColors {
     }
     pub fn set(&mut self, dir: &Path, color: Option<&str>) {
         let key = self.key_of(dir);
-        match color {
-            Some(c) => {
-                self.map.insert(key, c.to_string());
-            }
-            None => {
-                self.map.remove(&key);
-            }
-        }
+        put(&mut self.map, key, color);
         self.save();
     }
+}
+
+fn put(map: &mut BTreeMap<String, String>, key: String, value: Option<&str>) {
+    match value {
+        Some(v) => map.insert(key, v.to_string()),
+        None => map.remove(&key),
+    };
 }
 
 #[cfg(test)]

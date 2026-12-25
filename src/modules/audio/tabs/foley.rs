@@ -534,13 +534,10 @@ impl Foley {
                     theme::TEXT_MUTED,
                 );
                 if s.rating > 0 {
-                    p.text(
-                        pos2(r.right() - 10.0, r.top() + 15.0),
-                        egui::Align2::RIGHT_CENTER,
-                        "★".repeat(s.rating as usize),
-                        egui::FontId::proportional(crate::theme::text::SMALL),
-                        theme::DECORATION,
-                    );
+                    for i in 0..s.rating {
+                        let at = pos2(r.right() - 16.0 - f32::from(i) * theme::size::BADGE, r.top() + 15.0);
+                        theme::glyph_sized(p, "star", at, theme::DECORATION, theme::size::BADGE);
+                    }
                 }
                 if resp.clicked() {
                     let add = ui.input(|i| i.modifiers.command || i.modifiers.shift);
@@ -631,19 +628,7 @@ impl Foley {
         ui.horizontal(|ui| {
             lab(ui, "Rating");
             for i in 1..=5u8 {
-                if ui
-                    .add(
-                        crate::theme::kit::Button::new(
-                            egui::RichText::new(if s.rating >= i { "★" } else { "☆" })
-                                .size(crate::theme::text::ICON)
-                                .color(if s.rating >= i { theme::DECORATION } else { theme::TEXT_MUTED }),
-                        )
-                        .wrap_mode(egui::TextWrapMode::Extend)
-                        .frame(false)
-                        .wide(22.0),
-                    )
-                    .clicked()
-                {
+                if theme::icon_text_button(ui, "star", "", s.rating >= i, &format!("{i} of 5")).clicked() {
                     s.rating = if s.rating == i { 0 } else { i };
                 }
             }
@@ -652,7 +637,7 @@ impl Foley {
             lab(ui, "Tags");
             let mut drop = None;
             for (i, t) in s.tags.iter().enumerate() {
-                if crate::theme::small(ui, format!("{t}  ×")).on_hover_text("Remove").clicked() {
+                if theme::icon_text_button(ui, "delete", t, false, "Remove").clicked() {
                     drop = Some(i);
                 }
             }
@@ -884,9 +869,6 @@ impl Tab for Foley {
             s.fade = [0.0, 0.2];
         }
         self.sel = self.doc.sounds.get(2).map(|s| s.id);
-    }
-    fn help(&self) -> &'static str {
-        "Add sounds (or drop WAV, OGG, MP3, FLAC on the window), or Record from the microphone\nClick a sound to hear it; Ctrl or Shift click picks several; Space plays, Del removes\nDrag the white handles on the waveform to trim; set gain or normalise, fades, kind, rating, tags\nSearch finds names, tags and notes\nExport WAV writes the chosen sounds as they sound here; Send to sound bank shares them with the other modules"
     }
     fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         if p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "wav" | "ogg" | "mp3" | "flac"))

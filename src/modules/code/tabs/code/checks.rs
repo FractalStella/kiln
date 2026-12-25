@@ -21,6 +21,7 @@ pub struct Checks {
     pub marked: HashMap<PathBuf, u64>,
     pub blame_on: bool,
     pub blames: HashMap<PathBuf, BTreeMap<u32, BlameLine>>,
+    blaming: Option<(PathBuf, std::sync::mpsc::Receiver<BTreeMap<u32, BlameLine>>)>,
     pub tests: Vec<TestResult>,
     pub testing: Option<run::Runner>,
     pub test_lines: Vec<String>,
@@ -126,9 +127,20 @@ impl Code {
             }
         }
         if self.checks.blame_on {
-            if !self.checks.blames.contains_key(&path) {
-                let b = git::blame(&path);
-                self.checks.blames.insert(path.clone(), b);
+            // git reads the whole history of the file, so it is asked in the background.
+            if let Some((file, job)) = &self.checks.blaming
+                && let Ok(b) = job.try_recv()
+            {
+                self.checks.blames.insert(file.clone(), b);
+                self.checks.blaming = None;
+            }
+            if !self.checks.blames.contains_key(&path) && self.checks.blaming.is_none() {
+                let (tx, rx) = std::sync::mpsc::channel();
+                let file = path.clone();
+                self.checks.blaming = Some((path.clone(), rx));
+                std::thread::spawn(move || {
+                    let _ = tx.send(git::blame(&file));
+                });
             }
             let (line, _) = crate::ui::code::text::line_col(&d.text, d.cursor);
             let dirty = d.git.contains_key(&(line as u32));

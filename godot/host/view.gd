@@ -515,7 +515,35 @@ func _debug_draw_for(which: int) -> int:
 		Viewport.DEBUG_DRAW_INTERNAL_BUFFER, Viewport.DEBUG_DRAW_DISABLE_LOD, Viewport.DEBUG_DRAW_CLUSTER_OMNI_LIGHTS, Viewport.DEBUG_DRAW_CLUSTER_SPOT_LIGHTS, Viewport.DEBUG_DRAW_OCCLUDERS]
 	return modes[clampi(which, 0, modes.size() - 1)]
 
+# The effects the graphics preview switches off, as properties of an environment.
+var preview_off := []
+var preview_env: Environment
+var preview_from: Environment
+
+# The preview shows a copy of the scene's environment, so the scene keeps its own and saves it as it is.
+func _show_env_preview():
+	if view == null or (preview_off.is_empty() and preview_env == null):
+		return
+	var world := view.find_world_3d()
+	var own: Environment = preview_from if preview_env != null and world.environment == preview_env else world.environment
+	if own == null or preview_off.is_empty():
+		world.environment = own
+		preview_env = null
+		preview_from = null
+		return
+	if own != preview_from:
+		preview_from = own
+		preview_env = own.duplicate()
+	var state := _state(own)
+	for prop in state:
+		var shown = false if prop in preview_off else state[prop]
+		if preview_env.get(prop) != shown:
+			preview_env.set(prop, shown)
+	if world.environment != preview_env:
+		world.environment = preview_env
+
 func _refresh_env():
+	_show_env_preview()
 	if cam3 == null or scene == null or not (scene is Node3D):
 		return
 	var use_scene: bool = scene_env

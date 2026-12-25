@@ -4,6 +4,7 @@
 
 use super::{angle_jitter, dynamic, gated, input_names, needs, other_engine, row, with_pen_room};
 use crate::gfx::brush::model::Brush;
+use crate::gfx::brush::samples;
 use crate::gfx::brush::settings::{K, Key, S, TABLE, Vals, find, key};
 use crate::theme::kit::{ComboBox, Fold, PropRow, TextEdit, selectable_value, switch};
 use crate::theme::{self, size};
@@ -26,6 +27,10 @@ pub trait Host {
         None
     }
     fn lock(&mut self, _secs: &[&str], _on: bool) {}
+    /// Whether the group `group`, folded elsewhere, starts open here.
+    fn opens(&self, _group: &str) -> bool {
+        false
+    }
     /// Rows of its own at the end of the group `group`.
     fn after(&mut self, _ui: &mut egui::Ui, _group: &str) {}
 }
@@ -39,11 +44,13 @@ pub struct State {
     follows: Key,
     /// The group to open and scroll to.
     to: Option<&'static str>,
+    /// The tip's picture, with what of the brush it was made of.
+    tip: Option<(String, egui::TextureHandle)>,
 }
 
 impl Default for State {
     fn default() -> Self {
-        State { search: String::new(), only_changed: false, follows: key::SIZE_DYN, to: None }
+        State { search: String::new(), only_changed: false, follows: key::SIZE_DYN, to: None, tip: None }
     }
 }
 
@@ -90,6 +97,11 @@ pub const PEN: &str = "Pen and motion";
 /// The group of the brush's texture, where Paint adds its paper.
 pub const GRAIN: &str = "Grain";
 const SCATTER: &str = "Scatter and spray";
+/// The group of the tip, under its picture.
+pub const SHAPE: &str = "Size and shape";
+/// The tip's picture: the side it is drawn at, in pixels, and shown at.
+const TIP_PIXELS: usize = 128;
+const TIP_SIDE: f32 = 96.0;
 
 /// Every setting but the dynamics (`PEN` lists those) stands in one group, once.
 static GROUPS: [Group; 10] = [
@@ -113,7 +125,7 @@ static GROUPS: [Group; 10] = [
         parts: &[part("", &[key::FADE_STEPS], &[])],
     },
     Group {
-        name: "Size and shape",
+        name: SHAPE,
         icon: "nib",
         help: "The tip's picture, angle and edge",
         open: false,
@@ -338,12 +350,6 @@ static GROUPS: [Group; 10] = [
 
 /// The column of icons: a button and its scroll bar's gap.
 const RAIL_W: f32 = size::ICON_BUTTON + size::GAP_S;
-/// The narrowest the panel's body still shows every row whole: the icons, then a name, a bar with its number and a pen
-/// button, and the scroll bar.
-pub const LEAST_W: f32 =
-    RAIL_W + size::INSET + theme::LABEL_W + theme::ROW_VALUE_W + theme::ROW_RAIL_MIN + size::ICON_BUTTON + 2.0 * size::GAP_M + SCROLL_W;
-/// Kiln's solid scroll bar with its gap.
-const SCROLL_W: f32 = 14.0;
 /// The dot of a group with changed settings, on its icon.
 const DOT_R: f32 = 2.0;
 
@@ -448,7 +454,8 @@ fn group_list(ui: &mut egui::Ui, brush: &mut Brush, state: &mut State, host: &mu
             continue;
         }
         let wanted = to == Some(g.name);
-        let fold = Fold::new(g.name).default_open(g.open).unfold(wanted).help(g.help).icon(g.icon, theme::TEXT_SECONDARY);
+        let fold =
+            Fold::new(g.name).default_open(g.open || host.opens(g.name)).unfold(wanted).help(g.help).icon(g.icon, theme::TEXT_SECONDARY);
         let head = fold.show(ui, |ui| group_rows(ui, g, brush, state, host)).header_response;
         if wanted {
             head.scroll_to_me(Some(egui::Align::TOP));
@@ -459,6 +466,9 @@ fn group_list(ui: &mut egui::Ui, brush: &mut Brush, state: &mut State, host: &mu
 fn group_rows(ui: &mut egui::Ui, g: &Group, brush: &mut Brush, state: &mut State, host: &mut dyn Host) {
     if g.name == PEN {
         pen_rows(ui, brush, state, host);
+    }
+    if g.name == SHAPE {
+        tip_picture(ui, brush, state);
     }
     for p in g.parts {
         // An engine's own settings show while it is the brush's engine; the search finds them all.
@@ -505,6 +515,25 @@ fn setting(ui: &mut egui::Ui, brush: &mut Brush, s: &'static S, state: &mut Stat
     {
         state.follows = id;
     }
+}
+
+/// One stamp of the tip as it paints: its shape, roundness, angle and bristles.
+fn tip_picture(ui: &mut egui::Ui, brush: &Brush, state: &mut State) {
+    let of = samples::key_of(brush);
+    if state.tip.as_ref().is_none_or(|(k, _)| *k != of) {
+        let m = samples::tip_stamp(brush, TIP_PIXELS);
+        let px = super::pictures::inked(&m);
+        let t = crate::ui::texture::upload(ui.ctx(), "brush_tip_stamp", [m.w, m.h], &px, egui::TextureOptions::LINEAR);
+        state.tip = Some((of, t));
+    }
+    let Some((_, t)) = &state.tip else { return };
+    ui.vertical_centered(|ui| {
+        let (r, resp) = ui.allocate_exact_size(vec2(TIP_SIDE, TIP_SIDE), egui::Sense::hover());
+        ui.painter().rect_filled(r, size::GAP_S, theme::BACKGROUND);
+        let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+        ui.painter().image(t.id(), r.shrink(size::GAP_S), uv, theme::NO_TINT);
+        resp.on_hover_text("One firm stamp of the tip");
+    });
 }
 
 /// A dynamic's name without the word they all end in.

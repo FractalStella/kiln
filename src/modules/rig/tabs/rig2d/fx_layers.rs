@@ -45,7 +45,9 @@ pub fn tick(app: &mut Rig2d, ctx: &egui::Context) {
         app.commit();
     }
     let Some(doc) = &app.doc else { return };
-    let has = doc.fx.any_effect(doc);
+    // Hidden effects draw nothing, so they need no clock.
+    let has = doc.fx.any_effect_active(doc)
+        || doc.fx.layer_stacks.iter().any(|(id, s)| s.any_active() && doc.is_live(*id) && !doc.nodes[*id].hidden);
     if has && LIVE.with(|l| l.get()) && !app.playing {
         screenfx::set_clock(Some(T0.with(|t| t.elapsed().as_secs_f32())));
         app.dirty = true;
@@ -500,8 +502,11 @@ pub fn effect_inspector(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
         }
         let mut pick = app.doc.as_ref().and_then(|d| d.fx.effect_layers.get(&id)).map(|e| Some(e.stack.clone())).unwrap_or(None);
         if shader_picker(ui, ("fxpick", id), &mut pick) {
-            if let (Some(p), Some(e)) = (pick, app.doc.as_mut().and_then(|d| d.fx.effect_layers.get_mut(&id))) {
-                e.stack = p;
+            if let (Some(p), Some(d)) = (pick, app.doc.as_mut()) {
+                super::docops::drop_effect_keys(d, id);
+                if let Some(e) = d.fx.effect_layers.get_mut(&id) {
+                    e.stack = p;
+                }
                 app.dirty = true;
                 app.commit();
             }
@@ -525,6 +530,7 @@ pub fn layer_shader_section(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
             let mut cur = app.doc.as_ref().and_then(|d| d.fx.layer_stacks.get(&id).cloned());
             if shader_picker(ui, ("lsh", id), &mut cur) {
                 if let Some(d) = app.doc.as_mut() {
+                    super::docops::drop_effect_keys(d, id);
                     match cur.clone() {
                         Some(s) => {
                             d.fx.layer_stacks.insert(id, s);
@@ -538,13 +544,16 @@ pub fn layer_shader_section(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
                 app.commit();
             }
             if cur.is_some() {
+                let mut added = false;
                 crate::theme::kit::menu_button(ui, "+ Add effect", |ui| {
                     if let Some(s) = app.doc.as_mut().and_then(|d| d.fx.layer_stacks.get_mut(&id)) {
-                        if fxui::add_menu(ui, s).is_some() {
-                            app.dirty = true;
-                        }
+                        added = fxui::add_menu(ui, s).is_some();
                     }
                 });
+                if added {
+                    app.dirty = true;
+                    app.commit();
+                }
                 edit_stack(app, ui, id);
                 keys_strip(app, ui, id);
                 crate::theme::note(ui, crate::theme::Tone::Gold, "Clipped to this layer. For glows or shadows use an effect layer.");

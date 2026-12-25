@@ -14,7 +14,7 @@ pub struct DriveUi {
     pub wrap_sibs: bool,
     pub neutral: Option<(u32, usize, Neutral)>,
     pub xsel: Vec<XSel>,
-    pub thumbs: HashMap<Id, (egui::TextureId, u32, u32)>,
+    pub thumbs: HashMap<Id, (egui::TextureId, wgpu::TextureView)>,
     pub drag: Option<DDrag>,
 }
 impl DriveUi {
@@ -242,7 +242,7 @@ impl Rig2d {
             .stroke(Stroke::new(if selected { 1.5 } else { 1.0 }, if selected { theme::SELECTED_EDGE } else { theme::SEPARATOR }))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    theme::drive_icon(ui, if selected { theme::ACCENT } else { theme::TEXT_SECONDARY });
+                    theme::icon_mark(ui, "drive", if selected { theme::ACCENT } else { theme::TEXT_SECONDARY });
                     if crate::theme::kit::selectable_label(ui, selected, egui::RichText::new(&d.name).strong()).clicked() {
                         self.dr.sel = Some(id);
                     }
@@ -505,7 +505,8 @@ impl Rig2d {
                 changed = true;
                 committed = true;
             }
-            if crate::theme::btn(ui, "Grid 3x3").on_hover_text("Min / default / max on every axis").clicked() {
+            if crate::theme::btn(ui, "Grid 3x3").on_hover_text("Min / default / max on every axis. Clears what is bound so far.").clicked()
+            {
                 nd.kx = vec![nd.min[0], nd.def[0], nd.max[0]];
                 nd.kx.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
                 if nd.two_d {
@@ -975,10 +976,10 @@ impl Rig2d {
         }
     }
 }
-impl Drive {}
 
 fn xy_pad(ui: &mut egui::Ui, d: &Drive, v: [f32; 2], size: f32) -> (Option<[f32; 2]>, bool) {
     let (rect, resp) = ui.allocate_exact_size(vec2(size, size), egui::Sense::click_and_drag());
+    let resp = crate::theme::kit::name(ui, resp, "Drive pad");
     let p = ui.painter();
     p.rect_filled(rect, 0.0, theme::BACKGROUND);
     p.rect_stroke(

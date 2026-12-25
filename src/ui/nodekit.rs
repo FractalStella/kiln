@@ -100,6 +100,64 @@ pub struct Wire {
     pub a: Pos2,
     pub b: Pos2,
     pub stroke: Stroke,
+    /// The bends that take it round the cards in its way (`round`). Bends of the user's own come first.
+    pub round: Vec<[f32; 2]>,
+}
+
+fn bends_of<'a>(layout: &'a Layout, w: &'a Wire) -> &'a [[f32; 2]] {
+    layout.bends.get(&w.key).filter(|b| !b.is_empty()).unwrap_or(&w.round)
+}
+
+/// The room between a card and a wire that goes round it.
+const ROUND_ROOM: f32 = 18.0;
+/// A wire is looked at this often along its way, which is less than the height of the smallest card.
+const ROUND_STEP: f32 = 12.0;
+/// How many more cards in a row a wire may meet on its way round before it goes straight after all.
+const ROUND_TRIES: usize = 6;
+
+/// The cards a wire passes behind, as one block.
+fn behind(a: Pos2, bends: &[[f32; 2]], b: Pos2, cards: &[Rect]) -> Option<Rect> {
+    let way = reach(a, bends, b);
+    let near: Vec<Rect> = cards.iter().copied().filter(|c| c.intersects(way)).collect();
+    if near.is_empty() {
+        return None;
+    }
+    let mut block: Option<Rect> = None;
+    for pair in path(a, bends, b).windows(2) {
+        let steps = (pair[0].distance(pair[1]) / ROUND_STEP).ceil().max(1.0) as usize;
+        for k in 0..=steps {
+            let p = pair[0].lerp(pair[1], k as f32 / steps as f32);
+            for c in near.iter().filter(|c| c.contains(p)) {
+                block = Some(block.map_or(*c, |b| b.union(*c)));
+            }
+        }
+    }
+    block
+}
+
+/// The bends that take a wire over or under the `cards` between its ends, whichever is nearer, so that it never runs
+/// behind one. None when its way is free, or when there is no way round.
+fn round(a: Pos2, b: Pos2, cards: &[Rect]) -> Vec<[f32; 2]> {
+    let Some(first) = behind(a, &[], b, cards) else { return vec![] };
+    let middle = (a.y + b.y) * 0.5;
+    let way = |over: bool| {
+        let mut block = first;
+        for _ in 0..ROUND_TRIES {
+            let y = if over { block.top() - ROUND_ROOM } else { block.bottom() + ROUND_ROOM };
+            let mut bends = vec![[block.left(), y], [block.right(), y]];
+            if b.x < a.x {
+                bends.reverse();
+            }
+            let Some(more) = behind(a, &bends, b, cards) else { return Some(((y - middle).abs(), bends)) };
+            let all = block.union(more);
+            if all == block {
+                return None;
+            }
+            block = all;
+        }
+        None
+    };
+    [way(true), way(false)].into_iter().flatten().min_by(|x, y| x.0.total_cmp(&y.0)).map(|w| w.1).unwrap_or_default()
 }
 
 fn cubic(a: Pos2, b: Pos2) -> [Pos2; 4] {
@@ -146,24 +204,35 @@ fn draw_wires(ui: &Ui, layout: &Layout, wires: &[Wire]) -> usize {
     let area = ui.clip_rect();
     let mut drawn = 0;
     for w in wires {
-        let bends = layout.bends.get(&w.key).map(Vec::as_slice).unwrap_or(&[]);
+        let bends = bends_of(layout, w);
         if !area.intersects(reach(w.a, bends, w.b)) {
             continue;
         }
         drawn += 1;
         painter.add(Shape::line(path(w.a, bends, w.b), w.stroke));
-        for p in bends {
+        for p in layout.bends.get(&w.key).into_iter().flatten() {
             painter.circle(pos2(p[0], p[1]), 4.5, crate::theme::BAR, Stroke::new(2.0, w.stroke.color));
         }
     }
     drawn
 }
 
+/// The user's bends of a wire, to add one to. A wire that went round a card by itself keeps that way.
+fn own_bends<'a>(layout: &'a mut Layout, key: &str, wires: &[Wire]) -> &'a mut Vec<[f32; 2]> {
+    let list = layout.bends.entry(key.to_string()).or_default();
+    if list.is_empty()
+        && let Some(w) = wires.iter().find(|w| w.key == key)
+    {
+        list.clone_from(&w.round);
+    }
+    list
+}
+
 /// The wire closest to `p`: its distance, its place in `wires`, and which stretch between two bends.
 fn nearest(layout: &Layout, wires: &[Wire], p: Pos2) -> Option<(f32, usize, usize)> {
     let mut best: Option<(f32, usize, usize)> = None;
     for (wi, w) in wires.iter().enumerate() {
-        let bends = layout.bends.get(&w.key).map(Vec::as_slice).unwrap_or(&[]);
+        let bends = bends_of(layout, w);
         let mut stops = vec![w.a];
         stops.extend(bends.iter().map(|b| pos2(b[0], b[1])));
         stops.push(w.b);
@@ -298,7 +367,7 @@ fn interact(
             picks.set = layout.groups[k].members.iter().copied().collect();
         }
         crate::ui::menu::right_click(&r, |ui| {
-            if crate::ui::menu::item(ui, "pen", "Rename").clicked() {
+            if crate::ui::menu::item(ui, "rename", "Rename").clicked() {
                 picks.renaming = Some((k, layout.groups[k].name.clone()));
                 ui.close();
             }
@@ -306,7 +375,7 @@ fn interact(
                 picks.set = layout.groups[k].members.iter().copied().collect();
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "group", "Ungroup").on_hover_text("The nodes stay; only the frame goes").clicked() {
+            if crate::ui::menu::item(ui, "ungroup", "Ungroup").on_hover_text("The nodes stay; only the frame goes").clicked() {
                 drop_group = Some(k);
                 ui.close();
             }
@@ -362,7 +431,7 @@ fn interact(
             if touch.flow {
                 out.cut = Some(wi);
             } else {
-                layout.bends.entry(wires[wi].key.clone()).or_default().insert(si, [wp.x.round(), wp.y.round()]);
+                own_bends(layout, &wires[wi].key, wires).insert(si, [wp.x.round(), wp.y.round()]);
                 out.changed = true;
             }
         }
@@ -462,7 +531,7 @@ fn drag_wire(
     if let Hold::Wire { key, at: bend, placed } = &mut picks.hold {
         let spot = [at.x.round(), at.y.round()];
         if dragging && !*placed {
-            let list = layout.bends.entry(key.clone()).or_default();
+            let list = own_bends(layout, key, wires);
             *bend = (*bend).min(list.len());
             list.insert(*bend, spot);
             *placed = true;

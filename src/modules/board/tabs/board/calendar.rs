@@ -47,6 +47,7 @@ impl Board {
         }
         let gap = size::GAP_S;
         let mut order = vec![];
+        crate::theme::bars_beside(ui);
         egui::ScrollArea::both().id_salt(("board_cal", pane, b)).auto_shrink([false, false]).show(ui, |ui| {
             let room = ui.available_size();
             let day = vec2(
@@ -108,12 +109,13 @@ impl Board {
                         acts.push(Act::Pick(b, c.id, ui.input(|i| i.modifiers), vec![]));
                     }
                     if resp.drag_started() {
-                        acts.push(Act::Drag(b, c.id));
+                        acts.push(Act::Drag(b, c.id, Some(date.clone())));
                     }
                     if resp.secondary_clicked() {
                         acts.push(Act::PickIfNot(b, c.id));
                     }
-                    crate::ui::menu::right_click(&resp, |ui| card_menu(ui, &self.doc.boards, b, acts));
+                    let one = card::alone(self.pb == b, &self.picked, c.id);
+                    crate::ui::menu::right_click(&resp, |ui| card_menu(ui, &self.doc.boards, b, one, acts));
                 }
                 zones.push(Zone { b, col: 0, lane: None, day: Some(date), rect: r.intersect(ui.clip_rect()), cards: vec![] });
             }

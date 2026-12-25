@@ -25,6 +25,7 @@ pub mod graph;
 pub(crate) mod key_lists;
 pub mod matmore;
 pub mod matnodes;
+mod menus;
 pub mod meshcut;
 pub mod meshplus;
 pub mod meshtools;
@@ -60,14 +61,18 @@ pub mod entities;
 mod exportui;
 pub mod foliage;
 mod geonodewin;
+mod history_panel;
+mod nodes_panel;
 pub use crate::gfx::gfx3d::gizmo;
 pub mod glb;
 pub mod helpers;
 pub mod import;
 pub mod journey;
 mod level;
+mod level_bar;
 pub(crate) mod levelgen;
 pub mod model;
+mod model_bar;
 mod model_keys;
 mod model_ops;
 pub mod modelpaint;
@@ -86,6 +91,7 @@ pub mod render_image;
 pub mod rig;
 mod scenario;
 pub mod sculptmesh;
+pub(crate) mod search_commands;
 pub mod sel;
 pub(crate) mod shapes;
 pub mod sprite;
@@ -94,6 +100,7 @@ mod texlevel;
 mod tools;
 pub mod unwrap;
 mod uv_editor;
+mod uv_panel;
 mod viewport;
 pub mod weights;
 use camera::*;
@@ -111,6 +118,11 @@ pub enum Kind {
     Model,
     Level,
 }
+/// The size of the view in screen pixels, and the pointer's place in it, as the picker takes them.
+fn view_pixels(rect: Rect, ppp: f32, p: egui::Pos2) -> ((u32, u32), Vec2) {
+    (((rect.width() * ppp) as u32, (rect.height() * ppp) as u32), Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp))
+}
+
 impl Kind {
     pub fn allows(self, t: Tool) -> bool {
         match self {
@@ -125,7 +137,6 @@ impl Kind {
                     | Tool::Opening
                     | Tool::Path
                     | Tool::Clip
-                    | Tool::Measure
                     | Tool::Poly
                     | Tool::Sculpt
                     | Tool::Scatter
@@ -184,8 +195,13 @@ struct BoneSt {
     tail: Vec3,
     normal: Vec3,
 }
+/// How many states undo keeps, the one now included.
+const STEPS_KEPT: usize = 150;
+
 struct Snap {
     label: String,
+    /// The Unix second it was done.
+    at: i64,
     scene: BuildScene,
 }
 
@@ -214,7 +230,6 @@ pub struct BuildTab {
     formats: formatui::FormatState,
     rendering: rendering::RenderState,
     phys: physics::PhysState,
-    phys_dirty: bool,
     hair_dirty: bool,
     rg: rig::RigState,
     solved_key: (u64, u64),
@@ -227,6 +242,8 @@ pub struct BuildTab {
     picker: picker::Picker,
     tool: Tool,
     gizmo_mode: GizmoMode,
+    /// Select was picked over Move, Rotate and Scale: no gizmo, so only one of the four is lit.
+    select_only: bool,
     local_space: bool,
     snap: bool,
     view: render::ViewOpts,
@@ -253,6 +270,12 @@ pub struct BuildTab {
     mk: model_keys::State,
     /// A panel to show in front at the next frame.
     want_panel: Option<&'static str>,
+    /// A panel whose key or button was pressed: away if it is on screen, else in front.
+    flip_panel: Option<&'static str>,
+    /// A workspace without UV was picked: its panel goes away if it is the tab in front.
+    leave_uv: bool,
+    /// The height asked for the row below the view because of the panel in front there (docks.rs).
+    row_for: Option<f32>,
     converting: Option<(std::sync::mpsc::Receiver<anyhow::Result<std::path::PathBuf>>, std::path::PathBuf)>,
     hud: String,
     vp_rect: Rect,
@@ -277,7 +300,8 @@ pub struct BuildTab {
     wp: weights::WeightState,
     journey: journey::JourneyState,
     still: render_image::StillState,
-    env_dirty: bool,
+    /// The panel edit still going on, in the words of its undo step. `settle_edit` makes the step.
+    edit: Option<&'static str>,
     /// The format picked in the Export card.
     export_format: &'static str,
     bundling: Option<crate::auto_export::Pending<(std::path::PathBuf, anyhow::Result<usize>)>>,
@@ -296,9 +320,9 @@ pub struct BuildTab {
     quad_frame: bool,
     pane: usize,
     panes: [Cam; 4],
-    iso: Option<Vec<(ObjId, bool)>>,
+    /// Isolate is on: the meshes this view puts aside. A mesh made meanwhile is not among them, so it shows.
+    iso: Option<HashSet<ObjId>>,
     rename: Option<String>,
-    history: bool,
     list_q: String,
     ctrl_held: bool,
     pending: Option<String>,
@@ -371,7 +395,6 @@ fn new_with(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScen
         formats: Default::default(),
         rendering: Default::default(),
         phys: Default::default(),
-        phys_dirty: false,
         hair_dirty: false,
         rg: Default::default(),
         solved_key: (0, 0),
@@ -384,6 +407,7 @@ fn new_with(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScen
         picker: picker::Picker::default(),
         tool: Tool::Select,
         gizmo_mode: GizmoMode::Translate,
+        select_only: false,
         local_space: false,
         snap: true,
         view: render::ViewOpts::default(),
@@ -409,6 +433,9 @@ fn new_with(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScen
         fonts: None,
         mk: Default::default(),
         want_panel: None,
+        flip_panel: None,
+        leave_uv: false,
+        row_for: None,
         converting: None,
         hud: String::new(),
         vp_rect: Rect::NOTHING,
@@ -423,7 +450,7 @@ fn new_with(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScen
         wp: Default::default(),
         journey: Default::default(),
         still: Default::default(),
-        env_dirty: false,
+        edit: None,
         export_format: "",
         bundling: None,
         order: (0, vec![]),
@@ -453,7 +480,6 @@ fn new_with(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScen
         panes: [Cam::default(), Cam::default(), Cam::default(), Cam::default()],
         iso: None,
         rename: None,
-        history: false,
         list_q: String::new(),
         ctrl_held: false,
         pending: None,
@@ -492,12 +518,13 @@ impl BuildTab {
     fn push_owned(&mut self, scene: BuildScene, label: &str) {
         let key = (scene.sgen, scene.xgen);
         self.undo.truncate(self.undo_idx + 1);
-        self.undo.push(Snap { label: label.into(), scene });
-        if self.undo.len() > 150 {
+        self.undo.push(Snap { label: history_panel::step_words(label), at: crate::util::time::unix_now(), scene });
+        if self.undo.len() > STEPS_KEPT {
             self.undo.remove(0);
         }
         self.undo_idx = self.undo.len() - 1;
         self.key = key;
+        self.edit = None;
     }
     fn commit(&mut self, scene: &mut BuildScene, label: &str) {
         if self.kind == Kind::Level {
@@ -521,6 +548,35 @@ impl BuildTab {
         self.sel.validate(scene);
         self.push_snap(scene, label);
     }
+    /// A panel changed something. Dragging a number or typing a name changes it every frame, so the undo step waits for
+    /// `settle_edit`.
+    fn edited(&mut self, label: &'static str) {
+        self.edit = Some(label);
+    }
+    /// Something else moves the scene over several frames and makes its own step at the end.
+    fn step_waiting(&self) -> bool {
+        self.gdrag.is_some() || self.painting || self.nodes_waiting()
+    }
+    /// The end of a frame of Shape: what the panels changed becomes one undo step once the pointer and the text field are
+    /// let go.
+    fn settle_edit(&mut self, ctx: &egui::Context, scene: &mut BuildScene) {
+        if self.step_waiting() || (self.edit.is_none() && (scene.sgen, scene.xgen) == self.key) {
+            return;
+        }
+        let label = *self.edit.get_or_insert("change settings");
+        if !ctx.input(|i| i.pointer.any_down()) && !ctx.text_edit_focused() {
+            self.commit(scene, label);
+        }
+    }
+    /// Another scene comes in: what this tab still knows by the numbers of the old one goes.
+    fn leave_scene(&mut self) {
+        self.undo.clear();
+        self.iso = None;
+        let along = self.clip.iter().map(|o| o.id).collect();
+        for o in &mut self.clip {
+            o.leave_scene(&along);
+        }
+    }
     fn restore(&mut self, scene: &mut BuildScene, i: usize) {
         let godot = (scene.godot_dir.take(), scene.godot_sync, scene.export_env);
         *scene = self.undo[i].scene.clone();
@@ -528,6 +584,10 @@ impl BuildTab {
         scene.reindex();
         scene.touch();
         self.sel.validate(scene);
+        if let Some(aside) = &mut self.iso {
+            // The next new object gets the number of the one that is gone.
+            aside.retain(|id| scene.obj(*id).is_some());
+        }
         self.key = (scene.sgen, scene.xgen);
         crate::modules::notify_brief(format!("{}", self.undo[i].label));
     }
@@ -538,6 +598,9 @@ impl BuildTab {
         self.do_undo(&mut g);
     }
     fn do_undo(&mut self, scene: &mut BuildScene) {
+        if let Some(label) = self.edit {
+            self.commit(scene, label);
+        }
         if self.undo_idx > 0 {
             self.undo_idx -= 1;
             self.restore(scene, self.undo_idx);
@@ -595,7 +658,7 @@ impl BuildTab {
                     self.cam.dist = 7.5;
                 }
             }
-            self.push_snap(scene, "open");
+            self.push_snap(scene, history_panel::OPENED);
         }
     }
 
@@ -608,8 +671,12 @@ impl BuildTab {
     fn gsnap(&self, scene: &BuildScene) -> f32 {
         if self.snap { scene.grid } else { 0.0 }
     }
+    /// Which objects this view draws and picks.
+    fn in_view(&self, scene: &BuildScene) -> Vec<bool> {
+        scene.visible_except(self.iso.as_ref())
+    }
     fn pick_obj(&mut self, scene: &BuildScene, ray: (Vec3, Vec3)) -> Option<picker::PickHit> {
-        let (w, v) = (scene.world_matrices(), scene.effective_visible());
+        let (w, v) = (scene.world_matrices(), self.in_view(scene));
         let pose = self.tool == Tool::Pose;
         let skinning = self.tool == Tool::Weights;
         self.picker
@@ -625,6 +692,9 @@ impl BuildTab {
         }
         let t = (self.work_y - o.y) / d.y;
         if t > 0.0 { Some(o + d * t) } else { None }
+    }
+    fn gizmo_hidden(&self) -> bool {
+        self.select_only && self.tool == Tool::Select
     }
     fn gizmo_frame(&self, scene: &BuildScene) -> Option<(Vec3, [Vec3; 3])> {
         if !matches!(self.tool, Tool::Select | Tool::Pose) || self.block.is_some() {
@@ -821,7 +891,8 @@ impl BuildTab {
         }
         let moving = model_ops::Moving { objects: &objects, part: part.as_ref().map(|p| (p.0, &p.1)) };
         let from = if bases.is_empty() { g.d.origin } else { bases.iter().sum::<Vec3>() / bases.len() as f32 };
-        let (target, normal) = model_ops::snap_target(scene, &self.cam, size, mouse, ray, self.mk.snap_to, &moving, from)?;
+        let (target, normal) =
+            model_ops::snap_target(scene, &self.in_view(scene), &self.cam, size, mouse, ray, self.mk.snap_to, &moving, from)?;
         self.mk.snap_normal = normal;
         let base = bases.into_iter().min_by(|a, b| a.distance_squared(target).total_cmp(&b.distance_squared(target)))?;
         let mut delta = target - base;

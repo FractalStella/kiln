@@ -1,9 +1,6 @@
 use super::{core::Preset, net};
 use anyhow::Context as _;
-use std::{
-    io::Write,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 type Log<'a> = &'a (dyn Fn(String) + Sync);
 
@@ -39,7 +36,7 @@ pub fn ext(platform: &str) -> &'static str {
 }
 
 pub fn project_name(path: &Path) -> String {
-    let t = std::fs::read_to_string(path.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
+    let t = crate::project::godot::settings_text(path);
     let n = t.lines().find_map(|l| l.strip_prefix("config/name=\"").and_then(|v| v.strip_suffix('"'))).unwrap_or("");
     let c: String = n.chars().map(|c| if c.is_alphanumeric() || "._-".contains(c) { c } else { '_' }).collect();
     if c.trim_matches('_').is_empty() { path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() } else { c }
@@ -53,7 +50,8 @@ pub fn build_dir(path: &Path, p: &Preset) -> PathBuf {
         .join(slug(&p.name))
 }
 
-// Forge builds go to <project>/builds/<preset>; Kiln only empties folders carrying this mark.
+// Forge builds go to <project>/builds/<preset>; Kiln only empties folders carrying this mark. It stays out of what is
+// sent to players.
 const BUILD_MARK: &str = ".kiln-build";
 
 pub fn project_build_dir(project: &Path, p: &Preset) -> PathBuf {
@@ -114,6 +112,11 @@ pub fn godot_build(path: &Path, p: &Preset, log: Log) -> anyhow::Result<PathBuf>
     Ok(out)
 }
 
+/// The folder of the last build made with this preset, while it is still there.
+pub fn last_build(pc: &net::ProjCfg, p: &Preset) -> Option<PathBuf> {
+    pc.last_build.get(&slug(&p.name)).map(PathBuf::from).filter(|folder| folder.is_dir())
+}
+
 // Pinned butler, checked before use (docs/dependencies.md). itch publishes no checksum of the zip, so these hashes
 // were taken from the downloads themselves.
 const BUTLER_VERSION: &str = "15.32.0";
@@ -169,7 +172,7 @@ pub fn itch_push(dir: &Path, target: &str, channel: &str, key: &str, version: &s
             .arg("push")
             .arg(dir)
             .arg(format!("{target}:{channel}"))
-            .args(["--userversion", version]),
+            .args(["--userversion", version, "--ignore", BUILD_MARK]),
         log,
     )
 }
@@ -188,11 +191,20 @@ pub fn package_zip(dir: &Path, out: &Path, log: Log) -> anyhow::Result<PathBuf> 
         for e in std::fs::read_dir(d)?.flatten() {
             let p = e.path();
             let rel = p.strip_prefix(base).unwrap_or(&p).to_string_lossy().replace('\\', "/");
+            if rel == BUILD_MARK {
+                continue;
+            }
             if p.is_dir() {
                 walk(&p, base, z, o, log)?;
             } else {
+                let mut file = std::fs::File::open(&p)?;
+                let about = file.metadata()?;
+                let o = o.large_file(about.len() > u64::from(u32::MAX));
+                // Without its permissions a Linux game does not start after unpacking.
+                #[cfg(unix)]
+                let o = o.unix_permissions(std::os::unix::fs::PermissionsExt::mode(&about.permissions()));
                 z.start_file(rel.clone(), o)?;
-                z.write_all(&std::fs::read(&p)?)?;
+                std::io::copy(&mut file, z)?;
                 log(format!("+ {rel}"));
             }
         }
@@ -203,17 +215,27 @@ pub fn package_zip(dir: &Path, out: &Path, log: Log) -> anyhow::Result<PathBuf> 
     Ok(out.to_path_buf())
 }
 
-pub fn steam_files(dir: &Path, app: &str, depot: &str, desc: &str) -> anyhow::Result<PathBuf> {
-    if app.trim().is_empty() || depot.trim().is_empty() {
-        return Err(anyhow::anyhow!("Set the Steam app id and depot id first"));
+/// Steam's numbers for the game and the depot its files go to. They become file names too.
+pub fn steam_ids<'a>(app: &'a str, depot: &'a str) -> anyhow::Result<(&'a str, &'a str)> {
+    let (app, depot) = (app.trim(), depot.trim());
+    if [app, depot].iter().any(|id| id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit())) {
+        return Err(anyhow::anyhow!("Fill in the Steam app id and depot id first. Both are numbers"));
     }
+    Ok((app, depot))
+}
+
+/// Writes the two files that Steam's uploader reads for a build, beside its folder, and gives the one to run. What goes
+/// in them: https://partner.steamgames.com/doc/sdk/uploading.
+pub fn steam_files(dir: &Path, app: &str, depot: &str, desc: &str) -> anyhow::Result<PathBuf> {
+    let (app, depot) = steam_ids(app, depot)?;
     let s = dir.parent().unwrap_or(dir).join("steam");
     std::fs::create_dir_all(&s)?;
     let q = |p: &Path| p.to_string_lossy().replace('\\', "/");
+    let desc = desc.replace('"', "'");
     std::fs::write(
         s.join(format!("depot_build_{depot}.vdf")),
         format!(
-            "\"DepotBuildConfig\"\n{{\n\t\"DepotID\" \"{depot}\"\n\t\"ContentRoot\" \"{}\"\n\t\"FileMapping\"\n\t{{\n\t\t\"LocalPath\" \"*\"\n\t\t\"DepotPath\" \".\"\n\t\t\"recursive\" \"1\"\n\t}}\n}}\n",
+            "\"DepotBuild\"\n{{\n\t\"DepotID\" \"{depot}\"\n\t\"ContentRoot\" \"{}\"\n\t\"FileMapping\"\n\t{{\n\t\t\"LocalPath\" \"*\"\n\t\t\"DepotPath\" \".\"\n\t\t\"recursive\" \"1\"\n\t}}\n\t\"FileExclusion\" \"{BUILD_MARK}\"\n}}\n",
             q(dir)
         ),
     )?;
@@ -231,9 +253,18 @@ pub fn steam_push(vdf: &Path, user: &str, log: Log) -> anyhow::Result<()> {
     if user.trim().is_empty() {
         return Err(anyhow::anyhow!("Enter your Steam build account name"));
     }
-    net::run(crate::quiet_command::quiet_command("steamcmd").args(["+login", user.trim(), "+run_app_build"]).arg(vdf).arg("+quit"), log)
+    net::run(
+        crate::quiet_command::quiet_command(super::remote::steamcmd_here())
+            .args(["+login", user.trim(), "+run_app_build"])
+            .arg(vdf)
+            .arg("+quit"),
+        log,
+    )
 }
 
 #[cfg(test)]
 #[path = "../../../../../tests/unit/modules/git/tabs/projects/release/build_place_tests.rs"]
 mod build_place_tests;
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/git/tabs/projects/release/tests.rs"]
+mod tests;

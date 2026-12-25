@@ -354,17 +354,63 @@ pub(super) fn write_layers(text: &str, kind: &str, names: &[String]) -> String {
     lines.join("\n") + "\n"
 }
 
+/// A page of Game settings, in the order of the list at the side.
 #[derive(Clone, Copy, PartialEq, Default, Debug)]
 pub(super) enum Sub {
     #[default]
-    General,
+    Game,
+    Window,
+    Controls,
     Graphics,
-    Input,
-    Autoloads,
+    Sound,
+    Loaded,
     Layers,
     Groups,
-    Locale,
+    Languages,
     Plugins,
+    Advanced,
+}
+impl Sub {
+    pub(super) const ALL: [Sub; 11] = [
+        Sub::Game,
+        Sub::Window,
+        Sub::Controls,
+        Sub::Graphics,
+        Sub::Sound,
+        Sub::Loaded,
+        Sub::Layers,
+        Sub::Groups,
+        Sub::Languages,
+        Sub::Plugins,
+        Sub::Advanced,
+    ];
+
+    /// Its name, its icon, and the words search finds it by besides its settings.
+    fn about(self) -> (&'static str, &'static str, &'static str) {
+        match self {
+            Sub::Game => ("Game", "play", "name icon start scene splash physics"),
+            Sub::Window => ("Window", "frame", "screen size fullscreen"),
+            Sub::Controls => ("Controls", "keyboard", "input map action key button gamepad controller touch"),
+            Sub::Graphics => ("Graphics", "gauge", "quality preset renderer theme font"),
+            Sub::Sound => ("Sound", "volume", "audio bus"),
+            Sub::Loaded => ("Always loaded", "refresh", "autoload singleton shader globals"),
+            Sub::Layers => ("Layer names", "layers", "physics collision render navigation"),
+            Sub::Groups => ("Groups", "group", "global groups"),
+            Sub::Languages => ("Languages", "globe", "translation localization locale remap pseudolocalization"),
+            Sub::Plugins => ("Plugins", "plug", "addons add-ons"),
+            Sub::Advanced => ("Advanced", "sliders", "every setting engine per-platform override upgrade project files"),
+        }
+    }
+    pub(super) fn name(self) -> &'static str {
+        self.about().0
+    }
+    pub(super) fn icon(self) -> &'static str {
+        self.about().1
+    }
+    fn found(self, q: &str) -> bool {
+        let (name, _, words) = self.about();
+        name.to_lowercase().contains(q) || words.contains(q)
+    }
 }
 #[derive(Clone, Copy, PartialEq)]
 enum PickFor {
@@ -466,7 +512,7 @@ pub(super) struct ProjSet {
 
 impl ProjSet {
     fn load(&mut self, proj: &Path) {
-        let t = std::fs::read_to_string(proj.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
+        let t = crate::project::godot::settings_text(proj);
         self.actions = read_actions(&t);
         self.autoloads = read_autoloads3(&t);
         self.layers = read_layers(&t, LAYER_KINDS[self.kind].0);
@@ -476,17 +522,13 @@ impl ProjSet {
         self.loaded = true;
     }
     fn edit(&mut self, proj: &Path, f: impl FnOnce(&str) -> String) {
-        let p = proj.join(crate::project::godot::GAME_FILE);
-        let t = std::fs::read_to_string(&p).unwrap_or_default();
-        let n = f(&t);
-        if n != t {
-            match crate::util::files::save_file(&p, n) {
-                Ok(_) => {
-                    self.msg = "Saved. Restart the engine to apply".into();
-                    self.g.restart_needed = true;
-                }
-                Err(e) => self.msg = e.to_string(),
+        match crate::project::godot::edit_settings(proj, f) {
+            Ok(true) => {
+                self.msg = SAVED.into();
+                self.g.restart_needed = true;
             }
+            Ok(false) => {}
+            Err(e) => self.msg = e.to_string(),
         }
         self.load(proj);
         self.g.loaded = false;
@@ -542,45 +584,35 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
             }
         }
     }
-    ui.horizontal(|ui| {
-        theme::segmented(
-            ui,
-            &mut st.sub,
-            &[
-                (Sub::General, "General", "Name, icon, splash, window, physics, rendering and every other setting"),
-                (Sub::Graphics, "Graphics", "Quality presets: Low to Ultra, Mobile, Web, Pixel art"),
-                (Sub::Input, "Input Map", "Actions and the keys, buttons and sticks that trigger them"),
-                (Sub::Autoloads, "Autoloads", "Scripts and scenes loaded at start"),
-                (Sub::Layers, "Layer names", "Names for physics, render, navigation and avoidance layers"),
-                (Sub::Groups, "Groups", "Global groups"),
-                (Sub::Locale, "Localization", "Translations and pseudolocalization"),
-                (Sub::Plugins, "Plugins", "Plugins found in addons"),
-            ],
-        );
-    });
-    ui.add_space(4.0);
+    psettings::tick(ui, &mut st.g, proj);
+    notices(ui, st, proj);
+    let query = st.g.search.trim().to_lowercase();
+    if !query.is_empty() {
+        results(ui, st, proj, &query);
+        return;
+    }
     match st.sub {
-        Sub::General => {
-            let known: Vec<(String, String)> = st.g.rows.iter().map(|r| (r.name.clone(), r.val.clone())).collect();
-            if let Some(change) = super::projset_more::overrides_ui(ui, &mut st.more, proj, &known) {
-                st.edit(proj, |t| change(t));
-            }
-            psettings::ui(ui, &mut st.g, proj);
+        Sub::Game | Sub::Window | Sub::Sound => psettings::page(ui, &mut st.g, proj, st.sub),
+        Sub::Graphics => {
+            super::graphics::ui(ui, &mut st.gfx, proj);
+            psettings::page(ui, &mut st.g, proj, st.sub);
         }
-        Sub::Graphics => super::graphics::ui(ui, &mut st.gfx, proj),
-        Sub::Input => crate::theme::kit::section_card(
-            ui,
-            "Input map",
-            "The actions your game listens for and the keys, buttons and sticks that trigger them",
-            "setup",
-            |ui| input_ui(ui, st, proj),
-        ),
-        Sub::Autoloads => {
+        Sub::Controls => {
             crate::theme::kit::section_card(
                 ui,
-                "Autoloads",
+                "Input map",
+                "The actions your game listens for and the keys, buttons and sticks that trigger them",
+                "sliders",
+                |ui| input_ui(ui, st, proj),
+            );
+            psettings::page(ui, &mut st.g, proj, st.sub);
+        }
+        Sub::Loaded => {
+            crate::theme::kit::section_card(
+                ui,
+                "Always loaded",
                 "Scripts and scenes that load before everything else and stay for the whole game",
-                "setup",
+                "sliders",
                 |ui| autoload_ui(ui, st, proj),
             );
             crate::theme::kit::Fold::new("Shader globals: values every shader in the game can read").id_salt("ps_shader_globals").show(
@@ -596,35 +628,76 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
             ui,
             "Layer names",
             "Readable names for the physics, render and navigation layers",
-            "setup",
+            "sliders",
             |ui| layers_ui(ui, st, proj),
         ),
-        Sub::Groups => crate::theme::kit::section_card(ui, "Global groups", "Groups every scene in the game can use", "setup", |ui| {
+        Sub::Groups => crate::theme::kit::section_card(ui, "Global groups", "Groups every scene in the game can use", "sliders", |ui| {
             groups_ui(ui, st, proj)
         }),
-        Sub::Locale => crate::theme::kit::section_card(ui, "Translations", "Languages and the files that hold the words", "setup", |ui| {
-            locale_ui(ui, st, proj)
-        }),
-        Sub::Plugins => {
-            crate::theme::kit::section_card(ui, "Plugins", "Add-ons switched on for this project", "setup", |ui| plugins_ui(ui, st, proj))
+        Sub::Languages => {
+            psettings::page(ui, &mut st.g, proj, st.sub);
+            crate::theme::kit::section_card(ui, "Translations", "Languages and the files that hold the words", "sliders", |ui| {
+                locale_ui(ui, st, proj)
+            });
         }
-    }
-    if st.sub != Sub::General && !st.msg.is_empty() {
-        ui.label(RichText::new(&st.msg).size(crate::theme::text::BODY).color(crate::theme::SUCCESS));
-    }
-    if st.sub != Sub::General && st.g.restart_needed {
-        if theme::primary_button(ui, "restart", "Restart the engine now", "Reload every script and setting so the change takes effect")
-            .clicked()
-        {
-            st.g.restart = true;
-            st.g.restart_needed = false;
-            st.msg.clear();
+        Sub::Plugins => {
+            crate::theme::kit::section_card(ui, "Plugins", "Add-ons switched on for this project", "sliders", |ui| plugins_ui(ui, st, proj))
+        }
+        Sub::Advanced => {
+            let known: Vec<(String, String)> = st.g.rows.iter().map(|r| (r.name.clone(), r.val.clone())).collect();
+            if let Some(change) = super::projset_more::overrides_ui(ui, &mut st.more, proj, &known) {
+                st.edit(proj, |t| change(t));
+            }
+            psettings::advanced(ui, &mut st.g, proj);
         }
     }
 }
 
+const SAVED: &str = "Saved. Restart the engine to apply";
+
+/// What every page says at its top: what was saved, what went wrong, and the way to read the file again.
+fn notices(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
+    theme::row(ui, |ui| {
+        if theme::quiet_button(ui, "Reload", "Read game.kgame and the engine again").clicked() {
+            st.g.load(proj);
+            st.loaded = false;
+        }
+        if st.g.restart_needed {
+            ui.label(RichText::new(SAVED).size(crate::theme::text::BODY).color(crate::theme::SUCCESS));
+            if theme::primary_button(ui, "refresh", "Restart the engine", "Reload every script and setting").clicked() {
+                st.g.restart = true;
+                st.g.restart_needed = false;
+                st.msg.clear();
+            }
+        }
+    });
+    if !st.g.msg.is_empty() {
+        ui.label(RichText::new(&st.g.msg).size(crate::theme::text::BODY).color(theme::TEXT));
+    }
+    if !st.msg.is_empty() && st.msg != SAVED {
+        ui.label(RichText::new(&st.msg).size(crate::theme::text::BODY).color(theme::TEXT));
+    }
+}
+
+/// The settings that match, then the other pages that hold what was asked for.
+fn results(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path, query: &str) {
+    let mut found = false;
+    for page in Sub::ALL {
+        if page.found(query) {
+            found = true;
+            if theme::btn_any(ui, format!("Open {}", page.name())).clicked() {
+                st.sub = page;
+                st.g.search.clear();
+            }
+        }
+    }
+    if !psettings::matching(ui, &mut st.g, proj, query) && !found {
+        ui.label(RichText::new("No settings match").color(theme::TEXT_MUTED));
+    }
+}
+
 fn ev_chip(ui: &mut egui::Ui, text: String, tip: &str) -> bool {
-    theme::sbtn(ui, format!("{text} ×")).on_hover_text(tip).clicked()
+    theme::icon_text_button(ui, "delete", &text, false, tip).clicked()
 }
 fn name_cell(ui: &mut egui::Ui, text: &str, col: Color32) {
     ui.add_sized([theme::LABEL_W, theme::ROW_H], egui::Label::new(RichText::new(text).monospace().color(col)).truncate());
@@ -750,7 +823,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     let f = st.afilter.trim().to_lowercase();
     let mut del: Option<usize> = None;
     let mut changed = false;
-    egui::ScrollArea::vertical().id_salt("ps_input").max_height((ui.available_height() - 80.0).max(120.0)).show(ui, |ui| {
+    ui.scope(|ui| {
         theme::grid("ps_input_grid").show(ui, |ui| {
             for h in ["Action", "Keys and buttons", "Add", "Deadzone", ""] {
                 ui.label(RichText::new(h).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
@@ -994,14 +1067,14 @@ pub(super) fn autoload_name_problem(name: &str, others: &[String], proj: &Path) 
                 .is_some_and(|r| r.split(|c: char| !(c.is_alphanumeric() || c == '_')).next() == Some(name))
         }) {
             let shown = file.strip_prefix(proj).unwrap_or(&file).to_string_lossy().into_owned();
-            return Some(format!("{shown} already uses class_name {name}. Godot cannot have both; pick another autoload name"));
+            return Some(format!("{shown} already uses class_name {name}. The engine cannot have both; pick another autoload name"));
         }
     }
     None
 }
 
 fn autoload_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
-    info(ui, "Autoloads start with the game, in this order. A singleton is reachable by its name from every script.");
+    info(ui, "These start with the game, in this order. A singleton is reachable by its name from every script.");
     let list = st.autoloads.clone();
     let mut new = list.clone();
     let mut dirty = false;
@@ -1044,7 +1117,7 @@ fn autoload_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         }
     });
     if list.is_empty() {
-        info(ui, "No autoloads yet");
+        info(ui, "Nothing is always loaded yet");
     }
     ui.separator();
     let (nid, pid) = (egui::Id::unique("ps_auto_name"), egui::Id::unique("ps_auto_path"));
@@ -1104,7 +1177,7 @@ fn layers_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
             for (i, k) in LAYER_KINDS.iter().enumerate() {
                 if crate::theme::kit::selectable_label(ui, cur == i, k.1).clicked() {
                     st.kind = i;
-                    st.layers = read_layers(&std::fs::read_to_string(proj.join(crate::project::godot::GAME_FILE)).unwrap_or_default(), k.0);
+                    st.layers = read_layers(&crate::project::godot::settings_text(proj), k.0);
                 }
             }
         });
@@ -1114,7 +1187,7 @@ fn layers_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         }
     });
     let mut save = false;
-    egui::ScrollArea::vertical().id_salt("ps_layer_rows").auto_shrink([false, false]).show(ui, |ui| {
+    ui.scope(|ui| {
         theme::grid("ps_layer_grid").show(ui, |ui| {
             for i in 0..32 {
                 ui.add_sized(
@@ -1245,7 +1318,7 @@ fn locale_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         if theme::sbtn(ui, "Make a translation template (.pot)").on_hover_text("Collects every tr(\"...\") in scripts and every label, title, tooltip and placeholder text in scenes into translations/translations.pot, ready to hand to translators").clicked() {
             let (text, count) = super::pot::generate(proj);
             let dir = proj.join("translations");
-            let result = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(dir.join("translations.pot"), text));
+            let result = std::fs::create_dir_all(&dir).and_then(|_| crate::util::files::save_file(dir.join("translations.pot"), text));
             match result { Ok(()) => st.msg = format!("Wrote translations/translations.pot with {count} text{}", if count == 1 { "" } else { "s" }), Err(e) => st.msg = format!("Could not write the template: {e}") }
         }
     });
@@ -1255,7 +1328,7 @@ fn locale_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         }
     });
     theme::section(ui, "Pseudolocalization");
-    let t = std::fs::read_to_string(proj.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
+    let t = crate::project::godot::settings_text(proj);
     let key = "internationalization/pseudolocalization/use_pseudolocalization";
     let mut on = pcfg::get(&t, key).as_deref() == Some("true");
     if crate::forge_ui::toggle(
@@ -1266,7 +1339,7 @@ fn locale_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     ) {
         st.edit(proj, |t| if on { pcfg::set(t, key, "true") } else { pcfg::remove(t, key) });
     }
-    info(ui, "More options (expansion ratio, prefix, suffix) are under General, Localization (Advanced).");
+    info(ui, "More options (expansion ratio, prefix, suffix) are under Advanced, Localization.");
 }
 
 fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
@@ -1327,7 +1400,7 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                             report.missing.join(", ")
                         ))
                         .size(crate::theme::text::BODY)
-                        .color(theme::ACCENT),
+                        .color(theme::WARNING),
                     )
                     .wrap(),
                 );
@@ -1336,7 +1409,7 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     }
     if let Some(i) = flip {
         let path = format!("res://addons/{}/plugin.cfg", st.plugins[i].dir);
-        let mut on = read_list(&std::fs::read_to_string(proj.join(crate::project::godot::GAME_FILE)).unwrap_or_default(), PLUGIN_KEY);
+        let mut on = read_list(&crate::project::godot::settings_text(proj), PLUGIN_KEY);
         let enabling: bool = !st.plugins[i].enabled;
         let report: super::addons::Report = super::addons::report_for(proj, &st.plugins[i].dir);
         if st.plugins[i].enabled {

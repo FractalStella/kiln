@@ -113,7 +113,6 @@ pub(crate) static MODEL: KeyList = KeyList::new(
                 act("repeat", "Repeat the last action", SHIFT, Key::R),
                 act("adjust_last", "Adjust the last action", NONE, Key::F9),
                 act("favourites", "Favourite tools", NONE, Key::Q),
-                Action::new("find_tool", "Find a tool").waits_for(NONE, Key::F3),
             ],
         ),
         (
@@ -268,6 +267,29 @@ pub(crate) static ANIMATE: KeyList = KeyList::new(
             ],
         ),
         ("Gizmo", &[MOVE, ROTATE, SCALE]),
+        (
+            "View",
+            &[
+                act("view_1", "Front view", NONE, Key::Num1),
+                act("view_2", "Turn the view down", NONE, Key::Num2),
+                act("view_3", "Right view", NONE, Key::Num3),
+                act("view_4", "Turn the view left", NONE, Key::Num4),
+                act("view_6", "Turn the view right", NONE, Key::Num6),
+                act("view_8", "Turn the view up", NONE, Key::Num8),
+                act("view_7", "Top view", NONE, Key::Num7),
+                act("view_9", "Opposite side", NONE, Key::Num9),
+                act("view_5", "Perspective or flat", NONE, Key::Num5),
+                act("view_0", "Perspective view", NONE, Key::Num0),
+                act("frame_all", "Frame everything", NONE, Key::Home),
+                act("isolate", "Only the selection", NONE, Key::Slash),
+                act("show_hidden", "Show what is hidden", ALT, Key::H),
+                act("quad", "One view or four", ALT, Key::Q),
+                act("walk", "Walk around", SHIFT, Key::Backtick),
+                act("sidebar", "Side panel", NONE, Key::N),
+                act("toolbar", "Tools", NONE, Key::T),
+                act("panels", "Hide or show every panel", CTRL, Key::Space),
+            ],
+        ),
         ("Fly, with the right mouse button down", FLY),
     ],
 );
@@ -358,7 +380,7 @@ pub(crate) static LEVEL: KeyList = KeyList::new(
             "Textures",
             &[
                 act("texture_paint", "Texture faces", NONE, Key::T),
-                act("texture_lock", "Texture lock", ALT, Key::T),
+                act("texture_lock", "Keep textures in place", ALT, Key::T),
                 act("copy_texture", "Copy the face's texture", CTRL_SHIFT, Key::C),
                 act("paste_texture", "Paste the texture", CTRL_SHIFT, Key::V),
                 act("model_paint", "Paint on the shape", NONE, Key::M),
@@ -421,14 +443,13 @@ impl BuildTab {
             || self.mk.keyed
             || self.mk.menu.is_some()
             || self.mk.circle.is_some()
-            || self.mk.search.is_some()
             || self.curve_ui.moving()
             || self.uv.modal.is_some()
             || self.lv.play.is_some();
         if busy {
             return &[];
         }
-        let in_uv = self.uv.open && ctx.input(|i| i.pointer.latest_pos()).is_some_and(|p| self.uv.canvas.contains(p));
+        let in_uv = ctx.input(|i| i.pointer.latest_pos()).is_some_and(|p| self.uv.canvas.contains(p));
         match (self.kind, in_uv) {
             (Kind::Model, false) => MODEL_NOW,
             (Kind::Model, true) => MODEL_UV_NOW,

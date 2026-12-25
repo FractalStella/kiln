@@ -94,6 +94,15 @@ impl Hist {
 fn name_of(p: &Path) -> String {
     p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
+/// Moves the engine's notes beside a file (.import, .uid) along with it.
+pub(super) fn move_notes(from: &Path, to: &Path) {
+    for suffix in [".import", ".uid"] {
+        let side = PathBuf::from(format!("{}{suffix}", from.display()));
+        if side.exists() {
+            let _ = std::fs::rename(&side, PathBuf::from(format!("{}{suffix}", to.display())));
+        }
+    }
+}
 fn join_res(dir: &str, name: &str) -> String {
     if dir.is_empty() { format!("res://{name}") } else { format!("res://{}/{}", dir.trim_end_matches('/'), name) }
 }
@@ -153,12 +162,7 @@ impl Engine {
         std::fs::create_dir_all(&slot).ok()?;
         let held = slot.join(path.file_name()?);
         std::fs::rename(path, &held).ok()?;
-        for suffix in [".import", ".uid"] {
-            let side = PathBuf::from(format!("{}{}", path.display(), suffix));
-            if side.exists() {
-                let _ = std::fs::rename(&side, PathBuf::from(format!("{}{}", held.display(), suffix)));
-            }
-        }
+        move_notes(path, &held);
         Some(held)
     }
 
@@ -173,12 +177,7 @@ impl Engine {
         if std::fs::rename(held, path).is_err() {
             return false;
         }
-        for suffix in [".import", ".uid"] {
-            let side = PathBuf::from(format!("{}{}", held.display(), suffix));
-            if side.exists() {
-                let _ = std::fs::rename(&side, PathBuf::from(format!("{}{}", path.display(), suffix)));
-            }
-        }
+        move_notes(held, path);
         true
     }
 
@@ -187,12 +186,7 @@ impl Engine {
         if (to.exists() && !same_file_other_case(from, to)) || std::fs::rename(from, to).is_err() {
             return false;
         }
-        for suffix in [".import", ".uid"] {
-            let side = PathBuf::from(format!("{}{}", from.display(), suffix));
-            if side.exists() {
-                let _ = std::fs::rename(&side, PathBuf::from(format!("{}{}", to.display(), suffix)));
-            }
-        }
+        move_notes(from, to);
         let mut moved = refs::move_references(&project, &res_path(&project, from), &res_path(&project, to));
         if to.extension().is_some_and(|e| e == "kn") {
             let (old_gd, new_gd) = (from.with_extension("gd"), to.with_extension("gd"));
@@ -221,7 +215,10 @@ impl Engine {
             if let Ok(text) = std::fs::read_to_string(to) {
                 let renamed = rename_csharp_class(&text, &old_class, &new_class);
                 if renamed != text && self.write_text(to, &renamed) {
-                    notify(Level::Info, format!("Renamed the class {old_class} to {new_class} so it matches the file, as Godot needs"));
+                    notify(
+                        Level::Info,
+                        format!("Renamed the class {old_class} to {new_class} so it matches the file, as the engine needs"),
+                    );
                 }
             }
         }
@@ -257,18 +254,8 @@ impl Engine {
         }
         let mut pairs: Vec<(String, String)> = vec![];
         if to.is_dir() {
-            fn files_in(dir: &Path, out: &mut Vec<PathBuf>) {
-                for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-                    let path = entry.path();
-                    if path.is_dir() {
-                        files_in(&path, out);
-                    } else {
-                        out.push(path);
-                    }
-                }
-            }
             let mut inside = vec![];
-            files_in(to, &mut inside);
+            crate::util::files::files_into(to, &|_| false, &|_| true, &mut inside);
             for now in inside {
                 if let Ok(rest) = now.strip_prefix(to) {
                     pairs.push((res_path(project, &from.join(rest)), res_path(project, &now)));

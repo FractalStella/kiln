@@ -1,5 +1,9 @@
 use std::path::{Path, PathBuf};
 
+/// How deep the file list goes; a link that leads back up would otherwise never end.
+pub const DEPTH: usize = 32;
+
+/// Build and editor folders that are hidden from the list besides what `util::files::not_source` names.
 pub const SKIP: &[&str] = &[".git", ".godot", ".import", "bin", "obj", "target", "node_modules", ".vs", ".idea", ".kiln", "__pycache__"];
 
 #[derive(Clone, Debug, Default)]
@@ -18,7 +22,9 @@ pub fn scan(root: &Path, depth: usize) -> Vec<Entry> {
             let name = e.file_name().to_string_lossy().into_owned();
             let path = e.path();
             let dir = path.is_dir();
-            if dir && SKIP.contains(&name.as_str()) {
+            // Hidden folders such as .github are part of the game and stay listed.
+            let not_ours = !crate::util::files::hidden(&name) && crate::util::files::not_source(&name);
+            if dir && (SKIP.contains(&name.as_str()) || not_ours) {
                 return None;
             }
             let children = if dir && depth > 0 { scan(&path, depth - 1) } else { Vec::new() };

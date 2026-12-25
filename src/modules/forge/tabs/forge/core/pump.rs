@@ -380,6 +380,26 @@ impl Engine {
                     notify(Level::Error, why);
                 }
             }
+            Rk::Done(message) => {
+                if v["ok"] == Value::Bool(true) {
+                    notify(Level::Success, message);
+                    self.handle(Rk::Mut, v);
+                }
+            }
+            Rk::SavedAs(path) => {
+                if v["ok"] == Value::Bool(true) {
+                    if let Some(scene) = &mut self.scene {
+                        let old = std::mem::replace(&mut scene.path, path.clone());
+                        self.xf.tabs.retain(|t| *t != path);
+                        match self.xf.tabs.iter_mut().find(|t| **t == old) {
+                            Some(tab) => *tab = path,
+                            None => self.xf.tabs.push(path),
+                        }
+                    }
+                    self.scan_files();
+                    self.handle(Rk::Saved(false), v);
+                }
+            }
             Rk::Tree => {
                 if let Some(s) = &mut self.scene {
                     s.tree = v["tree"].clone();
@@ -388,11 +408,12 @@ impl Engine {
             Rk::Props(p, sub) => {
                 if (p.clone(), sub.clone()) == self.props_for {
                     self.props = parse_props(&v);
+                    self.xf.x.insp.props_of = p;
                     self.props_cls = v["cls"].as_str().unwrap_or("").into();
                 }
             }
             Rk::BusInfo => {
-                self.xf.ainfo = v;
+                self.buses_came(v);
             }
             Rk::TileInfo => {
                 self.xf.tinfo = v;
@@ -418,13 +439,11 @@ impl Engine {
                 }
             }
             Rk::Locales => {
-                self.xf.x.locales =
-                    v["locales"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+                self.xf.x.locales = crate::util::json::strings(&v["locales"]);
             }
             Rk::Vs => self.take_graph(v),
             Rk::VsClasses => {
-                self.xf.x.vs.classes =
-                    v["classes"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+                self.xf.x.vs.classes = crate::util::json::strings(&v["classes"]);
             }
             Rk::ShaderPreview => {
                 if let Some(file) = v["file"].as_str() {
@@ -450,17 +469,15 @@ impl Engine {
                     } else {
                         self.xf.x.tiles.scene_tile = v["scene_tile"].as_i64().unwrap_or(-1);
                     }
-                    self.xf.x.tiles.tool = 0;
+                    self.xf.x.tiles.tool = super::tile_ed::TileTool::Paint;
                     self.xf.paint = true;
                 }
             }
             Rk::PickList => {
-                self.xf.x.arrange.under_mouse =
-                    v["paths"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+                self.xf.x.arrange.under_mouse = crate::util::json::strings(&v["paths"]);
             }
             Rk::Boxed => {
-                let paths: Vec<String> =
-                    v["paths"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+                let paths: Vec<String> = crate::util::json::strings(&v["paths"]);
                 if let Some(f) = paths.first().cloned() {
                     self.xf.multi = if paths.len() > 1 { paths } else { vec![] };
                     self.select(f);
@@ -478,8 +495,7 @@ impl Engine {
                 self.xf.x.prof.results.insert(expression, (v["ok"].as_bool().unwrap_or(false), v["s"].as_str().unwrap_or("").to_string()));
             }
             Rk::History => {
-                self.xf.x.history =
-                    v["undo"].as_array().map(|a| a.iter().filter_map(|s| s.as_str().map(String::from)).collect()).unwrap_or_default();
+                self.xf.x.history = crate::util::json::strings(&v["undo"]);
             }
             Rk::Material => {
                 self.xf.x.material = v;
@@ -500,7 +516,7 @@ impl Engine {
                 if let Some(picked) = v["path"].as_str() {
                     if !picked.is_empty() {
                         self.remote_sel = picked.to_string();
-                        self.remote_at = Instant::now() - Duration::from_secs(5);
+                        self.remote_at = crate::util::time::instant_ago(5);
                     }
                 }
             }
@@ -516,12 +532,6 @@ impl Engine {
                 }
             }
             Rk::Mut => {
-                if let Some(position) = self.xf.place_at.take() {
-                    if let Some(created) = v["path"].as_str() {
-                        let created: String = created.to_string();
-                        self.call("set", json!([created, [], "position", position]), Rk::Mut);
-                    }
-                }
                 if let Some((card_id, card_name)) = self.xf.x.cast_bind.take() {
                     if let Some(created) = v["path"].as_str() {
                         let created: String = created.to_string();
@@ -558,8 +568,7 @@ impl Engine {
                     .unwrap_or_default()
             }
             Rk::ResClasses(b) => {
-                let mut l: Vec<String> =
-                    v["classes"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+                let mut l: Vec<String> = crate::util::json::strings(&v["classes"]);
                 let mut own: Vec<String> =
                     self.db.user_classes.keys().filter(|c| self.db.chain(c).iter().any(|x| *x == b)).cloned().collect();
                 own.sort();
@@ -584,6 +593,8 @@ impl Engine {
                     self.xf.x.ops.overrides = Some((node, v.clone()));
                 }
             }
+            Rk::Uv => self.xf.x.pick.uv = v,
+            Rk::GmPick => gm_paint::picked(&v),
             Rk::GmInfo => {
                 let mut state = gm_paint::get();
                 if v["ok"] == Value::Bool(true) {
@@ -612,7 +623,7 @@ impl Engine {
                 }
             }
             Rk::Anims => {
-                self.anims = v["anims"].clone();
+                self.anims_came(v["anims"].clone());
                 self.xf.x.anim.libraries = v["libraries"].clone();
                 self.xf.x.anim.autoplay = v["autoplay"].as_str().unwrap_or("").to_string();
                 self.xf.x.anim.root_motion = v["root_motion"].as_str().unwrap_or("").to_string();
@@ -674,7 +685,7 @@ impl Engine {
                     self.xf.x.game.focused_once = false;
                     self.xf.x.game.last_pos = None;
                     self.playing = true;
-                    self.remote_at = Instant::now() - Duration::from_secs(5);
+                    self.remote_at = crate::util::time::instant_ago(5);
                 } else {
                     let why: String = v["err"].as_str().unwrap_or("The game could not start").to_string();
                     self.status = why.clone();

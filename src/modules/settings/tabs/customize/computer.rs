@@ -61,33 +61,37 @@ impl Computer {
         let busy = self.fetching.is_some();
         let (mut connect, mut from_git) = (ready, false);
         theme::section(ui, "You");
-        theme::kit::form_row(ui, "Your name", "Cards, commits and files with this name count as yours", |ui| match &me {
-            Some(name) => {
-                ui.label(name);
-            }
-            None => {
-                ui.label(RichText::new("Not set").color(theme::TEXT_MUTED));
-                from_git = theme::quiet_button(ui, "Use my git name", "Uses the name and e-mail your commits already have").clicked();
-            }
-        });
-        theme::kit::form_row(ui, "GitHub account", "The account Kiln is signed in with", |ui| {
-            theme::enabled_group(ui, !busy, "Asking GitHub…", |ui| match &signed_in {
-                None => {
-                    connect |= theme::btn(ui, "Connect GitHub")
-                        .on_hover_text("Fills in your own name, e-mail and handle, and marks that person as you")
-                        .clicked();
+        theme::kit::setting_row(ui, "Your name", "Cards, commits and files with this name count as yours", |ui| {
+            ui.horizontal_wrapped(|ui| match &me {
+                Some(name) => {
+                    ui.label(name);
                 }
-                Some(login) => {
-                    ui.label(if login.is_empty() { "Signed in" } else { login.as_str() });
-                    if me.is_none() {
-                        connect |= theme::btn(ui, "Add me from GitHub")
+                None => {
+                    ui.label(RichText::new("Not set").color(theme::TEXT_MUTED));
+                    from_git = theme::quiet_button(ui, "Use my git name", "Uses the name and e-mail your commits already have").clicked();
+                }
+            });
+        });
+        theme::kit::setting_row(ui, "GitHub account", "The account Kiln is signed in with", |ui| {
+            theme::enabled_group(ui, !busy, "Asking GitHub…", |ui| {
+                ui.horizontal_wrapped(|ui| match &signed_in {
+                    None => {
+                        connect |= theme::btn(ui, "Connect GitHub")
                             .on_hover_text("Fills in your own name, e-mail and handle, and marks that person as you")
                             .clicked();
                     }
-                    if theme::quiet_button(ui, "Account…", "See who is signed in, or sign out to use another account").clicked() {
-                        crate::github_login::account();
+                    Some(login) => {
+                        ui.label(if login.is_empty() { "Signed in" } else { login.as_str() });
+                        if me.is_none() {
+                            connect |= theme::btn(ui, "Add me from GitHub")
+                                .on_hover_text("Fills in your own name, e-mail and handle, and marks that person as you")
+                                .clicked();
+                        }
+                        if theme::quiet_button(ui, "Account…", "See who is signed in, or sign out to use another account").clicked() {
+                            crate::github_login::account();
+                        }
                     }
-                }
+                })
             });
             if busy {
                 ui.spinner();

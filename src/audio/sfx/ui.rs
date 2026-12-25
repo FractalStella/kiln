@@ -45,6 +45,120 @@ pub struct LaneOut {
     pub commit: bool,
 }
 
+/// `t` on a frame of a clip `len` seconds long.
+fn snap(t: f32, len: f32, fps: f32) -> f32 {
+    ((t * fps.max(1.0)).round() / fps.max(1.0)).min(len.max(0.0)).max(0.0)
+}
+
+/// The settings of the sound event at `i`, with play, duplicate and delete: the lane's right-click menu and a module's
+/// list of events show the same. True when the menu they are in should close.
+pub fn event_settings(
+    ui: &mut egui::Ui,
+    evs: &mut Vec<SfxEvent>,
+    i: usize,
+    names: &[(u32, String)],
+    len: f32,
+    fps: f32,
+    st: &mut Lane,
+    out: &mut LaneOut,
+) -> bool {
+    let Some(e) = evs.get_mut(i) else { return false };
+    let name = names.iter().find(|n| n.0 == e.sound).map_or("(missing)", |n| n.1.as_str());
+    crate::theme::kit::ComboBox::from_id_salt("sfx_pick").selected_text(name).show_ui(ui, |ui| {
+        for (id, n) in names {
+            if crate::theme::kit::selectable_value(ui, &mut e.sound, *id, n).clicked() {
+                out.commit = true;
+                out.changed = true;
+            }
+        }
+    });
+    let vol = ui.add(crate::theme::slider(&mut e.vol, 0.0..=2.0).text("Volume"));
+    let pitch = ui.add(crate::theme::slider(&mut e.pitch, -12.0..=12.0).text("Pitch (semitones)"));
+    let rand = ui
+        .add(crate::theme::slider(&mut e.rand, 0.0..=6.0).text("Random pitch"))
+        .on_hover_text("Each play picks a pitch within +- this many semitones (footsteps, hits)");
+    for r in [vol, pitch, rand] {
+        out.changed |= r.changed();
+        out.commit |= r.drag_stopped() || (r.changed() && !r.dragged());
+    }
+    let (mut dup, mut del) = (false, false);
+    ui.horizontal(|ui| {
+        if crate::theme::btn(ui, "Play").clicked() {
+            play::event(e);
+        }
+        dup = crate::theme::btn(ui, "Duplicate").clicked();
+        del = crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked();
+    });
+    if dup {
+        let mut d = evs[i].clone();
+        d.id = super::next_id(evs);
+        d.t = snap(d.t + 0.25, len, fps);
+        st.sel = Some(d.id);
+        evs.push(d);
+    }
+    if del {
+        let id = evs[i].id;
+        evs.retain(|x| x.id != id);
+        st.sel = None;
+    }
+    if dup || del {
+        out.commit = true;
+        out.changed = true;
+    }
+    dup || del
+}
+
+/// The rows that add a sound at `t`: the bank's sounds, then import and the sound editor. True when the menu they are in
+/// should close.
+pub fn add_rows(ui: &mut egui::Ui, evs: &mut Vec<SfxEvent>, t: f32, names: &[(u32, String)], st: &mut Lane, out: &mut LaneOut) -> bool {
+    let mut close = false;
+    egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+        for (id, n) in names {
+            if crate::ui::menu::item(ui, "", n).clicked() {
+                let e = SfxEvent { id: super::next_id(evs), t, sound: *id, vol: 1.0, pitch: 0.0, rand: 0.0 };
+                st.sel = Some(e.id);
+                play::event(&e);
+                evs.push(e);
+                out.commit = true;
+                out.changed = true;
+                close = true;
+            }
+        }
+    });
+    if names.is_empty() {
+        ui.label(egui::RichText::new("No sounds yet").weak());
+    }
+    ui.separator();
+    if crate::ui::menu::item(ui, "import", "Import sound files…").clicked() {
+        st.import = Some((pick_audio(ui.ctx()), t));
+        close = true;
+    }
+    if crate::suite::reachable("studio") && crate::ui::menu::item(ui, "open", "Open the sound editor (Studio > Sound bank)").clicked() {
+        crate::modules::request_tab("studio");
+        crate::modules::mailbox::post("studio", "view", "bank".into());
+        close = true;
+    }
+    close
+}
+
+/// Places the files an import asked for, once the file window answers. Whatever shows the events calls it each frame.
+pub fn poll_import(evs: &mut Vec<SfxEvent>, len: f32, fps: f32, st: &mut Lane, out: &mut LaneOut) {
+    let Some((rx, t)) = &st.import else { return };
+    let Ok(picked) = rx.try_recv() else { return };
+    let t = *t;
+    st.import = None;
+    let Some(paths) = picked else { return };
+    let (ids, _) = import(&paths);
+    for (k, id) in ids.into_iter().enumerate() {
+        let at = snap(t + k as f32 * 0.25, len, fps);
+        let e = SfxEvent { id: super::next_id(evs), t: at, sound: id, vol: 1.0, pitch: 0.0, rand: 0.0 };
+        st.sel = Some(e.id);
+        evs.push(e);
+        out.commit = true;
+        out.changed = true;
+    }
+}
+
 pub fn lane(
     ui: &mut egui::Ui,
     rect: Rect,
@@ -57,7 +171,7 @@ pub fn lane(
 ) -> LaneOut {
     let mut out = LaneOut::default();
     let p = ui.painter_at(rect);
-    let snap = |t: f32| ((t * fps.max(1.0)).round() / fps.max(1.0)).clamp(0.0, len.max(0.0));
+    let snap = |t: f32| snap(t, len, fps);
     p.rect_filled(rect, 0.0, theme::DOCK);
     p.line_segment([rect.left_top(), rect.right_top()], Stroke::new(1.0, theme::SEPARATOR));
     p.text(
@@ -150,100 +264,22 @@ pub fn lane(
         }
     }
     let (menu_ev, menu_t) = st.menu.unwrap_or((None, 0.0));
-    let mut close = false;
     crate::ui::menu::right_click(&resp, |ui| {
-        match menu_ev.and_then(|id| evs.iter().position(|e| e.id == id)) {
+        let close = match menu_ev.and_then(|id| evs.iter().position(|e| e.id == id)) {
             Some(i) => {
-                let e = &mut evs[i];
-                ui.label(egui::RichText::new(format!("Sound at {:.2} s", e.t)).small().weak());
-                crate::theme::kit::ComboBox::from_id_salt("sfx_pick").selected_text(name_of(e.sound)).show_ui(ui, |ui| {
-                    for (id, n) in &names {
-                        if crate::theme::kit::selectable_value(ui, &mut e.sound, *id, n).clicked() {
-                            out.commit = true;
-                        }
-                    }
-                });
-                out.commit |= ui.add(crate::theme::slider(&mut e.vol, 0.0..=2.0).text("Volume")).drag_stopped();
-                out.commit |= ui.add(crate::theme::slider(&mut e.pitch, -12.0..=12.0).text("Pitch (semitones)")).drag_stopped();
-                out.commit |= ui
-                    .add(crate::theme::slider(&mut e.rand, 0.0..=6.0).text("Random pitch"))
-                    .on_hover_text("Each play picks a pitch within +- this many semitones (footsteps, hits)")
-                    .drag_stopped();
-                let (mut dup, mut del) = (false, false);
-                ui.horizontal(|ui| {
-                    if crate::theme::btn(ui, "Play").clicked() {
-                        play::event(e);
-                    }
-                    dup = crate::theme::btn(ui, "Duplicate").clicked();
-                    del = crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked();
-                });
-                if dup {
-                    let mut d = evs[i].clone();
-                    d.id = super::next_id(evs);
-                    d.t = snap(d.t + 0.25);
-                    st.sel = Some(d.id);
-                    evs.push(d);
-                    out.commit = true;
-                    close = true;
-                }
-                if del {
-                    let id = evs[i].id;
-                    evs.retain(|x| x.id != id);
-                    st.sel = None;
-                    out.commit = true;
-                    close = true;
-                }
+                ui.label(egui::RichText::new(format!("Sound at {:.2} s", evs[i].t)).small().weak());
+                event_settings(ui, evs, i, &names, len, fps, st, &mut out)
             }
             None => {
                 ui.label(egui::RichText::new(format!("Add a sound at {menu_t:.2} s")).small().weak());
-                egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
-                    for (id, n) in &names {
-                        if crate::ui::menu::item(ui, "", &n).clicked() {
-                            let e = SfxEvent { id: super::next_id(evs), t: menu_t, sound: *id, vol: 1.0, pitch: 0.0, rand: 0.0 };
-                            st.sel = Some(e.id);
-                            play::event(&e);
-                            evs.push(e);
-                            out.commit = true;
-                            close = true;
-                        }
-                    }
-                });
-                if names.is_empty() {
-                    ui.label(egui::RichText::new("No sounds yet").weak());
-                }
-                ui.separator();
-                if crate::ui::menu::item(ui, "import", "Import sound files…").clicked() {
-                    st.import = Some((pick_audio(ui.ctx()), menu_t));
-                    close = true;
-                }
-                if crate::suite::reachable("studio")
-                    && crate::ui::menu::item(ui, "volume", "Open the sound editor (Studio > Sound bank)").clicked()
-                {
-                    crate::modules::request_tab("studio");
-                    crate::modules::mailbox::post("studio", "view", "bank".into());
-                    close = true;
-                }
+                add_rows(ui, evs, menu_t, &names, st, &mut out)
             }
-        }
+        };
         if close {
             ui.close();
         }
     });
-    if let Some((rx, t)) = &st.import {
-        if let Ok(r) = rx.try_recv() {
-            let t = *t;
-            st.import = None;
-            if let Some(ps) = r {
-                let (ids, _) = import(&ps);
-                for (k, id) in ids.into_iter().enumerate() {
-                    let e = SfxEvent { id: super::next_id(evs), t: snap(t + k as f32 * 0.25), sound: id, vol: 1.0, pitch: 0.0, rand: 0.0 };
-                    st.sel = Some(e.id);
-                    evs.push(e);
-                    out.commit = true;
-                }
-            }
-        }
-    }
+    poll_import(evs, len, fps, st, &mut out);
     if out.commit {
         out.changed = true;
     }

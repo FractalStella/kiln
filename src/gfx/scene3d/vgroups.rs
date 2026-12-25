@@ -11,10 +11,7 @@ pub(super) fn assign(m: &mut emesh::EMesh, group: usize, verts: &HashSet<u32>, w
 }
 
 pub(super) fn free_name(m: &emesh::EMesh) -> String {
-    (1..)
-        .map(|n| if n == 1 { "Group".to_string() } else { format!("Group.{:03}", n - 1) })
-        .find(|n| m.group(n).is_none())
-        .unwrap_or_default()
+    (1..).map(|n| if n == 1 { "Group".to_string() } else { format!("Group {n}") }).find(|n| m.group(n).is_none()).unwrap_or_default()
 }
 
 pub(super) fn rename(o: &mut Object, at: usize, to: &str) {
@@ -53,7 +50,7 @@ impl BuildTab {
                         self.mk.group_at = i;
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if crate::theme::icon_btn(ui, "close", "Remove this group").clicked() {
+                        if crate::theme::icon_btn(ui, "delete", "Remove this group").clicked() {
                             remove = Some(i);
                         }
                     });
@@ -204,7 +201,7 @@ impl BuildTab {
             self.sel.clear_sub();
             self.sel.touch();
             scene.touch();
-            self.commit(scene, "lattice shape");
+            self.edited("lattice shape");
         }
     }
 }

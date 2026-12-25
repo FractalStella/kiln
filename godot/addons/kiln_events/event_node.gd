@@ -95,7 +95,7 @@ func run() -> void:
 	if once and s != null and s.get_flag(_key()):
 		return
 	_busy = true
-	await ev.run(page.get("commands", []), name)
-	if once and s != null:
+	var ended: bool = await ev.run(page.get("commands", []), name)
+	if ended and once and s != null:
 		s.set_flag(_key(), true)
 	_busy = false

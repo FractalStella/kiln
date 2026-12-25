@@ -1,0 +1,24 @@
+# Characters
+Every character of the font is listed; click one to draw it. Tick what the font covers in Sets.
+[Ctrl+C / Ctrl+V] Copy and paste a drawing
+
+# Find a character
+Type its letter, its name (comma, acute), its set or its code (U+0052) over the grid. Enter picks the first one.
+
+# Print and scan
+Save the template pages, print them at 100% or draw over the PNGs, then import the scans, photos or edited files, or drop them on the window.
+
+# Accents
+Draw letters and accent marks once, then use Build accented letters (Sets panel or the menu).
+
+# Ligatures
+Add letters that join (fi, ->) in Sets and draw them. They switch in automatically where the font is used.
+
+# Kerning
+In Properties, type what comes after the picked character and set the room between the two; negative is closer. The type test and the exported font have it.
+
+# Marks
+Mark a drawn character To redraw or Checked in Properties; Sets counts the marks and shows only those. The exported font does not have them.
+
+# The Font panel
+It has the designer, smoothing, spacing, guide lines and filling of undrawn characters from a fallback font.

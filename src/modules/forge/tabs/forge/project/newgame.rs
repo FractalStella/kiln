@@ -55,7 +55,7 @@ pub const KILN_LOGO: &str = include_str!("../../../../../../assets/icons/kiln.sv
 pub fn use_kiln_icon(project: &Path) -> Option<String> {
     let target: PathBuf = project.join("kiln_icon.svg");
     if !target.exists() {
-        std::fs::write(&target, KILN_LOGO).ok()?;
+        crate::util::files::save_file(&target, KILN_LOGO).ok()?;
     }
     Some("res://kiln_icon.svg".to_string())
 }
@@ -122,7 +122,7 @@ pub fn keep_kiln_folder_private(game: &Path) {
     for (name, text) in [(".gitignore", "*\n"), (".gdignore", "")] {
         let file = folder.join(name);
         if !file.exists() {
-            let _ = std::fs::write(file, text);
+            let _ = crate::util::files::save_file(file, text);
         }
     }
 }
@@ -149,7 +149,7 @@ pub fn keep_generated_out_of_git(game: &Path) -> bool {
         return false;
     }
     let file = game.join(".gitignore");
-    let old = std::fs::read_to_string(&file).unwrap_or_default();
+    let Ok(old) = crate::util::files::read_or_empty(&file) else { return false };
     let have = |line: &str| {
         old.lines().any(|l| l.trim().trim_start_matches('/') == line.trim_end_matches('/') || l.trim().trim_start_matches('/') == line)
     };
@@ -189,7 +189,7 @@ fn untrack(game: &Path, folders: &[&str]) {
 
 /// Kiln packages the project uses but this computer does not have (they are not in git): (name, where to install).
 pub fn missing_packages(game: &Path) -> Vec<(&'static str, &'static str)> {
-    let text = std::fs::read_to_string(game.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
+    let text = crate::project::godot::settings_text(game);
     let mut out = vec![];
     for p in crate::project::packages::PACKAGES {
         if text.contains(&format!("addons/{}/", p.dir)) && !game.join("addons").join(p.dir).is_dir() {
@@ -226,7 +226,7 @@ pub fn create(parent: &Path, raw_name: &str, template: &Template, git: bool) -> 
         if let Some(folder) = file.parent() {
             std::fs::create_dir_all(folder)?;
         }
-        std::fs::write(&file, text)?;
+        crate::util::files::save_file(&file, text)?;
     }
     if git && !dest.ancestors().skip(1).any(|a| a.join(".git").exists()) {
         let _ = crate::modules::git::tabs::projects::core::init_repo(&dest);

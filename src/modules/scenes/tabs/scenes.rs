@@ -502,7 +502,7 @@ impl Scenes {
 
     fn left(&mut self, ui: &mut egui::Ui) {
         theme::section(ui, "Game");
-        if crate::theme::kit::selectable_label(ui, self.sel == Sel::Menu, "◧  Main menu")
+        if crate::theme::kit::selectable_label(ui, self.sel == Sel::Menu, "Main menu")
             .on_hover_text("The title screen: one button per scene")
             .clicked()
         {
@@ -590,7 +590,7 @@ impl Scenes {
                         {
                             self.pick("sc_pick", "menu_bg", Sel::Menu, 0);
                         }
-                        if !self.g.menu_bg.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() {
+                        if !self.g.menu_bg.is_empty() && crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
                             self.g.menu_bg.clear();
                         }
                     });
@@ -605,7 +605,7 @@ impl Scenes {
                         {
                             self.pick("sc_pick", "menu_music", Sel::Menu, 0);
                         }
-                        if !self.g.menu_music.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() {
+                        if !self.g.menu_music.is_empty() && crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
                             self.g.menu_music.clear();
                         }
                     });
@@ -687,7 +687,7 @@ impl Scenes {
                         if crate::theme::btn_any(ui, if s.bg.is_empty() { "Picture…".to_string() } else { file_name(&s.bg) }).clicked() {
                             picks.push("bg");
                         }
-                        if !s.bg.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() {
+                        if !s.bg.is_empty() && crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
                             s.bg.clear();
                         }
                     });
@@ -699,7 +699,7 @@ impl Scenes {
                         {
                             picks.push("music");
                         }
-                        if !s.music.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() {
+                        if !s.music.is_empty() && crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
                             s.music.clear();
                         }
                     })
@@ -713,7 +713,7 @@ impl Scenes {
                         {
                             picks.push("thumb");
                         }
-                        if !s.thumb.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() {
+                        if !s.thumb.is_empty() && crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
                             s.thumb.clear();
                         }
                     })
@@ -827,7 +827,7 @@ impl Scenes {
                 {
                     pick_pic = Some(what);
                 }
-                if !path.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() {
+                if !path.is_empty() && crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
                     path.clear();
                 }
             });
@@ -841,7 +841,7 @@ impl Scenes {
                 ui.add(theme::drag_value(&mut s.at).speed(0.02).range(0.0..=600.0).prefix("at ").suffix(" s"))
                     .on_hover_text("Seconds after the step starts");
                 ui.add(theme::drag_value(&mut s.volume).speed(0.01).range(0.0..=2.0).prefix("vol "));
-                if crate::theme::icon_btn(ui, "close", "Remove").clicked() {
+                if crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
                     drop_snd = Some(n);
                 }
             });
@@ -868,6 +868,7 @@ impl Scenes {
         let mut act: Option<(u8, usize)> = None;
         let cur = self.step_i();
         let on_step = matches!(self.sel, Sel::Step(..));
+        crate::theme::bars_beside(ui);
         egui::ScrollArea::horizontal().auto_shrink([false, true]).show(ui, |ui| {
             ui.horizontal(|ui| {
                 for (k, st) in self.g.scenes[i].steps.iter().enumerate() {
@@ -1306,9 +1307,6 @@ impl Tab for Scenes {
     fn id(&self) -> &'static str {
         "scenes"
     }
-    fn help(&self) -> &'static str {
-        "1. In Rig, save your character with Export > Kiln asset (every clip is baked).\n2. Add a scene: pick the character, a background, music. Each step under the stage plays a clip, can show a dialogue line (speaker + text) and play sounds a number of seconds in.\n3. Play mode tries it: the stage's Next / Back / Menu buttons work, sounds play, steps with 'Go on when it ends' move on by themselves. In Edit mode drag the character to place it.\n4. Export: an empty folder becomes a runnable game (menu.tscn is the main scene); a game's folder gets a kiln_scenes subfolder."
-    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if crate::theme::rename_key(ui.ctx()) {
             crate::theme::focus_field(ui.ctx(), "scenes_name");
@@ -1358,7 +1356,10 @@ impl Tab for Scenes {
                         crate::sfx::play::stop();
                     }
                 }
-                if crate::theme::btn(ui, "⟲ Step").on_hover_text("Restart the current step (clip, typewriter, sounds)").clicked() {
+                if crate::theme::btn_icon(ui, "refresh", "Step")
+                    .on_hover_text("Restart the current step (clip, typewriter, sounds)")
+                    .clicked()
+                {
                     self.t0 = now;
                     self.fired.clear();
                     crate::sfx::play::stop();

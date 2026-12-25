@@ -17,6 +17,36 @@ fn no_setting_names_another_program() {
     }
 }
 
+#[test]
+fn undo_covers_the_brushes_and_nothing_else() {
+    let mut b = Brushes::fresh();
+    b.set.push(model::preset("Chalk"));
+    b.keep_step();
+    b.info = SetInfo { cur: 1, main: [1, 2, 3], ..b.info.clone() };
+    b.playing = false;
+    b.keep_step();
+    assert_eq!(b.undo.next(&b.set, false, |_, _| String::new()), UndoNext::Step("add brush".into()));
+    b.set[1].name = "Soft chalk".into();
+    assert!(b.undo_step(false));
+    assert_eq!((b.set[1].name.as_str(), b.info.cur, b.playing), ("Chalk", 1, false));
+    b.undo_step(false);
+    assert_eq!((b.set.len(), b.info.cur, b.info.main), (1, 0, [1, 2, 3]));
+}
+
+#[test]
+fn a_file_that_cannot_be_read_adds_nothing_and_moves_nowhere() {
+    let dir = tempfile::tempdir().unwrap();
+    let (good, bad) = (dir.path().join("a.kbrush"), dir.path().join("b.kbrush"));
+    std::fs::write(&good, model::preset("Pencil").to_zip()).unwrap();
+    std::fs::write(&bad, b"not a brush").unwrap();
+    let mut b = Brushes::fresh();
+    b.set.push(model::preset("Chalk"));
+    b.add_files(&[bad.clone(), dir.path().join("gone.kbrush")]);
+    assert_eq!((b.set.len(), b.info.cur), (2, 0));
+    b.add_files(&[good, bad]);
+    assert_eq!((b.set.len(), b.info.cur), (3, 2));
+}
+
 /// A brush with every setting away from its default, so every row shows Back to default and every dynamics row its
 /// second line. `high` puts numbers at the top of their range (the widest values), else near the bottom, where
 /// logarithmic sliders show decimals.
@@ -95,16 +125,4 @@ fn every_settings_group_fits_its_panel() {
     }
     bad.dedup();
     assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-#[test]
-fn the_two_pictures_fill_a_narrow_panel_and_keep_their_shape_in_a_wide_one() {
-    // The preview panel at 1024 by 700, and at 1600 by 900.
-    let shown = |width: f32, room: f32| 2.0 * picture_h(width, room) as f32 * width / CW as f32;
-    let (narrow, wide) = (shown(376.0, 480.0), shown(952.0, 680.0));
-    assert!(narrow <= 480.0 && narrow > 480.0 - 2.0 * CH_STEP, "{narrow}");
-    assert!(wide <= 680.0, "{wide}");
-    // Never flatter than it was, however little room: the panel scrolls then.
-    assert_eq!(picture_h(900.0, 0.0), CH_LEAST);
-    assert_eq!(picture_h(0.0, 900.0), CH_MOST);
 }

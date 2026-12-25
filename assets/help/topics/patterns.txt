@@ -1,0 +1,19 @@
+# Tools
+Stabilizer (tool options) makes the brush trail the pointer on a string for smooth lines. Strokes mirror or wrap by the symmetry group.
+[B A E U] Pencil, airbrush, eraser, smudge
+[L R O K] Line, rectangle, ellipse, stamp (HD shapes)
+[S D N P] Spray, dither, hatch, pattern
+[G C W I] Fill, recolour, shade, picker
+
+# Colours
+Left and right mouse draw the primary and secondary colour.
+[Alt or hold I] Pick a colour (tap I for the Picker)
+[X] Swap colours
+
+# Moving around
+The wheel or a pinch zooms.
+[[ ]] Brush size
+[H] Grid
+[F] Recentre
+[Space+drag or middle drag] Pan
+[Ctrl+Z / Ctrl+Y or Ctrl+Shift+Z] Undo and redo

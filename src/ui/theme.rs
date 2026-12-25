@@ -2,13 +2,17 @@ use eframe::egui::{
     self, Color32, CornerRadius, FontFamily, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, TextStyle, epaint::Shadow, pos2, vec2,
 };
 mod glyphs;
-#[cfg(test)]
-pub use glyphs::PANEL_OVERFLOW;
 #[allow(unused_imports)]
 use glyphs::*;
+#[cfg(test)]
+pub use glyphs::{PANEL_OVERFLOW, has_glyph};
 pub use glyphs::{
-    collider_toggle, corner_badge, drive_icon, eye_toggle, fixed_panel, glyph, glyph_sized, kind_icon, lock_toggle, radio_eye, switch_icon,
+    collider_toggle, corner_badge, eye_toggle, fixed_panel, fold_mark, glyph, glyph_sized, icon_mark, lock_toggle, radio_eye, scaled,
+    switch_icon,
 };
+mod icons;
+mod scene_icons;
+pub use icons::action_icon;
 mod colours;
 pub use colours::*;
 mod kinds;
@@ -29,8 +33,9 @@ mod buttons;
 pub mod kit;
 use buttons::split_arrow;
 pub use buttons::{
-    btn, btn_any, btn_icon, btn_icon_wide, btn_if, danger_button, icon_btn, icon_btn_if, icon_ink, icon_text_button, icon_toggle,
-    primary_button, primary_button_if, quiet_button, sbtn, small, symbol_button, tool_button, tool_button_drawn,
+    btn, btn_any, btn_icon, btn_icon_wide, btn_if, button_width, danger_button, icon_btn, icon_btn_if, icon_ink, icon_text_button,
+    icon_toggle, primary_button, primary_button_if, primary_button_wide, quiet_button, sbtn, small, symbol_button, tool_button,
+    tool_button_drawn,
 };
 pub use kit::{segmented, segmented_icons, segmented_rows, segmented_str};
 mod keys;
@@ -40,8 +45,8 @@ mod bar_slider;
 pub use bar_slider::BarSlider;
 pub mod bars;
 pub use bars::{
-    Slots, bar, chrome_scale, edge_bar, fact, fact_ink, hint, inset_foot, inset_row, message, message_fresh, module_bar, module_bar_slots,
-    rail, rail_width, status_bar, tool_row, tool_strip,
+    End, Slots, bar, chrome_scale, edge_bar, fact, fact_ink, folding_bar, footer, hint, inset_foot, inset_row, message, message_fresh,
+    module_bar, module_bar_slots, rail, rail_width, status_bar, tool_column, tool_row, tool_strip,
 };
 mod widgets;
 pub use crate::ui::tip::steady as steady_tip;
@@ -52,7 +57,7 @@ pub use kit::{
 #[allow(unused_imports)]
 use widgets::*;
 pub use widgets::{
-    danger, destroys, drag_value, icon_count_button, icon_tip, infer_glyph, named, not_reworked_corner, parse_number, slider, status_item,
+    danger, destroys, drag_value, icon_count_button, icon_tip, named, not_reworked_corner, parse_number, slider, status_item,
     stretch_button, stretch_symbol,
 };
 /// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
@@ -60,15 +65,25 @@ pub const PAGE_GAP: f32 = 16.0;
 /// The width a vertical scroll area's content may use so it stops `gap` short of the scrollbar instead of
 /// running under or against it (QA-0003, QA-0048). `width` is the scroll area's whole width.
 pub fn beside_scrollbar(ui: &egui::Ui, width: f32, gap: f32) -> f32 {
-    let bar = ui.spacing().scroll;
-    (width - (bar.bar_width + bar.bar_inner_margin + bar.bar_outer_margin) - gap).max(0.0)
+    (width - scroll_bar_room(&ui.spacing().scroll) - gap).max(0.0)
+}
+fn scroll_bar_room(bar: &egui::style::ScrollStyle) -> f32 {
+    bar.bar_width + bar.bar_inner_margin + bar.bar_outer_margin
+}
+/// Call this before a `ScrollArea` that scrolls sideways, also when it scrolls down too: its bars take room of their own
+/// then. Without it a bar lies in the margin every list keeps for it at the right, and the one below would cover the
+/// content. It counts for the rest of `ui`: give the area a `ui.scope` of its own when other lists follow it.
+pub fn bars_beside(ui: &mut egui::Ui) {
+    let scroll = &mut ui.spacing_mut().scroll;
+    scroll.floating = false;
+    scroll.content_margin = egui::Margin::ZERO;
 }
 mod chrome;
 #[allow(unused_imports)]
 use chrome::*;
 pub use chrome::{
-    back_fill, brick_motif, chrome, delete_here, dialog_look, esc, focus_field, hairline, heat_lines, heat_lines_later, heat_on, list_keys,
-    rename_key, scroll_list, scrollbar, see_through, set_heat, set_see_through, window_heat,
+    back_fill, chrome, delete_here, dialog_look, esc, focus_field, hairline, heat_lines_later, heat_on, list_keys, rename_key, scroll_list,
+    scrollbar, see_through, set_heat, set_see_through,
 };
 mod textcheck;
 #[cfg(test)]
@@ -122,8 +137,7 @@ pub fn empty_part(ui: &mut egui::Ui, rect: Rect, title: &str, body: &str, button
     empty_card(ui, rect, StateKind::EmptyPart, title, body, buttons)
 }
 fn empty_card(ui: &mut egui::Ui, rect: Rect, kind: StateKind, title: &str, body: &str, buttons: &[&str]) -> Option<usize> {
-    heat_lines(ui, rect, 1.0);
-    let badge = buttons.first().map(|b| infer_glyph(b)).filter(|g| !g.is_empty()).unwrap_or("");
+    let badge = buttons.first().map(|b| action_icon(b)).filter(|g| !g.is_empty()).unwrap_or("");
     state_card(ui, rect, kind, badge, title, body, buttons, "", "")
 }
 pub fn semibold() -> FontFamily {
@@ -152,12 +166,8 @@ pub fn bar_card() -> egui::Frame {
     card().fill(BAR).inner_margin(egui::Margin::symmetric(10, 6))
 }
 /// A docked panel (docs/design.md, Redesign system): the dock fill, split from its neighbours and the window edges by
-/// a dark gap (half of size::SPLIT on each side), never an outline; an inset so its content never sits on the edge.
-pub fn dock() -> egui::Frame {
-    let inset = size::INSET as i8;
-    flush_dock().inner_margin(egui::Margin::same(inset))
-}
-/// A dock with no inset, for a panel frame (crate::ui::dock) that places its header, rows and footer itself.
+/// a dark gap (half of size::SPLIT on each side), never an outline. It has no inset: the panel frame (crate::ui::dock)
+/// places its header, rows and footer itself.
 pub fn flush_dock() -> egui::Frame {
     egui::Frame::new().fill(chrome(DOCK)).stroke(Stroke::new(size::SPLIT / 2.0, chrome(WINDOW_GAP)))
 }
@@ -259,15 +269,19 @@ pub fn apply(ctx: &egui::Context) {
     });
     style.spacing.indent = 16.0;
     style.spacing.scroll.bar_width = 10.0;
-    style.spacing.scroll.floating = false;
+    // The bar lies in a margin that is always there, so a list keeps its width when it grows past its room.
+    style.spacing.scroll.floating = true;
+    style.spacing.scroll.floating_allocated_width = 0.0;
+    style.spacing.scroll.floating_width = style.spacing.scroll.bar_width;
     style.spacing.scroll.handle_min_length = 28.0;
     style.spacing.scroll.bar_inner_margin = 3.0;
     style.spacing.scroll.bar_outer_margin = 1.0;
+    style.spacing.scroll.content_margin = egui::Margin { right: scroll_bar_room(&style.spacing.scroll) as i8, ..egui::Margin::ZERO };
     style.spacing.scroll.foreground_color = false;
     style.spacing.scroll.dormant_background_opacity = 0.5;
     style.spacing.scroll.active_background_opacity = 0.8;
     style.spacing.scroll.interact_background_opacity = 1.0;
-    style.spacing.scroll.dormant_handle_opacity = 0.75;
+    style.spacing.scroll.dormant_handle_opacity = 1.0;
     style.spacing.scroll.active_handle_opacity = 1.0;
     style.spacing.scroll.interact_handle_opacity = 1.0;
     style.spacing.menu_margin = egui::Margin::same(6);
@@ -378,6 +392,10 @@ pub fn enabled_group<R>(ui: &mut egui::Ui, enabled: bool, why: &str, add: impl F
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/glyph_tests.rs"]
 mod glyph_tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/ui/theme/stillness.rs"]
+mod stillness;
 
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/look_tests.rs"]

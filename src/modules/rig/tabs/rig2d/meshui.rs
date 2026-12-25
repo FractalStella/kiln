@@ -398,7 +398,7 @@ impl Rig2d {
         let Some(doc) = self.doc.as_mut() else { return };
         let Some(l) = doc.layer(id) else { return };
         let (m, w, h) = (l.mesh.clone(), l.w, l.h);
-        let bound: Option<Vec<u32>> = l.bind.as_ref().map(|b| b.bones.clone());
+        let old = super::docops::mesh_data(doc, id);
         if tight {
             match doc.set_contour(&g, id, m.detail, m.density, m.margin) {
                 Ok((v, t)) => self.status = format!("Tight mesh: {v} vertices, {t} triangles"),
@@ -413,11 +413,9 @@ impl Rig2d {
                 l.mesh.detail = m.detail;
                 l.mesh.margin = m.margin;
             }
-            if let Some(b) = bound {
-                doc.auto_bind(id, &b, 2.0);
-            }
             self.status = format!("Grid mesh {c}x{r}");
         }
+        super::docops::carry_mesh(doc, id, &old);
         bump_rev();
         self.dirty = true;
         self.commit();
@@ -511,13 +509,11 @@ impl Rig2d {
                     let b = ui.add(crate::theme::drag_value(&mut rows_n).range(1..=120).prefix("rows "));
                     if a.drag_stopped() || b.drag_stopped() || a.lost_focus() || b.lost_focus() {
                         let g = self.gpu.clone();
-                        let bound = self.doc.as_ref().and_then(|d| d.layer(id)).and_then(|l| l.bind.as_ref().map(|b| b.bones.clone()));
                         if let Some(d) = self.doc.as_mut() {
                             if d.layer(id).is_some_and(|l| l.mesh.cols != cols || l.mesh.rows != rows_n) {
+                                let old = super::docops::mesh_data(d, id);
                                 d.set_grid(&g, id, cols, rows_n);
-                                if let Some(b) = bound {
-                                    d.auto_bind(id, &b, 2.0);
-                                }
+                                super::docops::carry_mesh(d, id, &old);
                             }
                         }
                         bump_rev();
@@ -529,7 +525,7 @@ impl Rig2d {
         ui.horizontal(|ui| {
             if theme::icon_text_button(
                 ui,
-                "mesh",
+                "edit",
                 "Edit points",
                 self.tool == Tool::Mesh,
                 "Mesh tool (M): drag the points on the canvas to bend the picture (soft radius in the row above)",

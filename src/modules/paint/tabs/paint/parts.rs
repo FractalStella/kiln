@@ -71,6 +71,16 @@ pub(super) struct Rules {
     pub(super) bar_add_ruler: bool,
 }
 
+/// Who had the keys when the last frame ended. egui takes the focus from a field on Esc before the frame starts, and on
+/// Enter before the canvas is reached, so by then the field no longer shows that the key was its own.
+#[derive(Default)]
+pub(super) struct KeysWere {
+    /// A text field was being typed in.
+    pub(super) field: bool,
+    /// A menu or drop-down was open.
+    pub(super) popup: bool,
+}
+
 /// The pen: pressure readings, its curve and calibration (pen_curve.rs).
 pub(super) struct Pen {
     /// A pen has sent a pressure reading: a press with none yet is the pen touching down, not a mouse click.
@@ -169,7 +179,7 @@ pub(super) struct BrushPanel {
     pub(super) brush_shelf: crate::gfx::brush::library::Shelf,
     /// The Brushes dock's search, category and tiles-or-list view.
     pub(super) brush_lib: Option<brush_library::View>,
-    pub(super) brush_previews: brush_panel::Previews,
+    pub(super) brush_previews: crate::gfx::brush::samples::Previews,
     /// The sample last shown in the brush drop-down: kept while a slider is dragged (B17).
     pub(super) brush_sample: Option<egui::TextureHandle>,
     pub(super) brush_name: String,
@@ -229,6 +239,8 @@ pub(super) struct Canvases {
     pub(super) thumbs: HashMap<u32, (u32, egui::TextureHandle)>,
     /// Pictures being read on worker threads (B8).
     pub(super) loads: loading::Loads,
+    /// Import windows of read pictures, waiting for the open window to close.
+    pub(super) imports: std::collections::VecDeque<Dialog>,
     /// Saved layer and mask PNGs by (pixel storage, length, version): a save encodes only what changed (B9).
     pub(super) pngs: Mutex<HashMap<(usize, usize, u64), Vec<u8>>>,
     pub(super) kept: HashMap<u32, (serde_json::Value, Vec<Vec<u8>>)>,

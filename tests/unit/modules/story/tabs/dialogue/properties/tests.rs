@@ -37,3 +37,15 @@ fn text_is_shortened_by_letters() {
     assert_eq!(trunc("a  b", 5), "a b");
     assert_eq!(trunc("abcdef", 4), "abc…");
 }
+
+#[test]
+fn bends_stay_with_their_wires_when_an_option_goes() {
+    let mut n = Node::new(Ty::Choice, 0.0, 0.0);
+    n.options.push(Opt::default());
+    n.bends.insert("o0".into(), vec![[0.0, 0.0]]);
+    n.bends.insert("o2".into(), vec![[2.0, 2.0]]);
+    remove_way(&mut n, 1);
+    assert_eq!(n.options.len(), 2);
+    assert_eq!(n.bends.keys().collect::<Vec<_>>(), ["o0", "o1"]);
+    assert_eq!(n.bends["o1"], [[2.0, 2.0]]);
+}

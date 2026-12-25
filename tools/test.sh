@@ -168,6 +168,7 @@ window=(
   app::shell::audit::dragging_around_in_cut_paint_model_and_rig_never_crashes
   modules::git::tabs::projects::buttons::every_projects_button_can_be_clicked_without_a_crash
   app::shell::audit::top_bar_and_text_size_hold_on_every_screen
+  app::shell::audit::the_top_bar_is_the_same_in_every_module
   app::shell::audit::hostile_files
   app::shell::audit::command_search_opens_in_any_window_size
   app::shell::audit::monkey
@@ -222,6 +223,8 @@ if [ ${#pick_engine[@]} -gt 0 ] || [ $engine_group = 1 ]; then
       for s in tools/*_test.sh; do
         printf '%s ' "$s"
         if KILN_GODOT="$ENGINE_BIN" timeout 300 "$s" > "$LOGS/$(basename "$s").log" 2>&1; then echo pass; else echo FAIL; scripts_failed+=("$s"); fi
+        # Which checks failed.
+        grep -E 'FAIL|SCRIPT ERROR' "$LOGS/$(basename "$s").log" | sed 's/^/  check failed: /'
       done
     fi
   fi

@@ -33,7 +33,7 @@ impl Engine {
             eprintln!("PLAYTRACE check {:?}", t_play.elapsed());
         }
         if let Some(project) = self.project()
-            && super::class_cache::sync(&project)
+            && crate::project::class_cache::sync(&project)
         {
             self.xf.x.game.classes_changed = true;
         }
@@ -41,7 +41,7 @@ impl Engine {
             self.xf.x.game.classes_changed = false;
             self.pending_play = Some(path);
             self.xf.x.game.host_used = false;
-            notify(Level::Info, "Starting a fresh engine so the game runs like a new Godot launch…");
+            notify(Level::Info, "Starting a fresh engine so the game runs like a new launch…");
             self.crash = Crash::default();
             self.stop();
             return;
@@ -55,7 +55,7 @@ impl Engine {
             self.xf.x.cs.looked = None;
             self.cs_refresh();
             if self.xf.x.cs.is_cs && !self.xf.x.cs.ready {
-                notify(Level::Error, "This game uses C#, which is not installed. Add it in Settings, under Storage");
+                notify(Level::Error, "This game uses C#, which is not installed. Add it in Settings, under Extra tools");
                 return;
             }
             self.xf.x.cs.build_wanted = false;
@@ -238,7 +238,7 @@ impl Engine {
                     Ok(h) => {
                         self.host = Some(h);
                         self.status = "Starting…".into();
-                        self.files_at = Instant::now() - Duration::from_secs(60);
+                        self.files_at = crate::util::time::instant_ago(60);
                     }
                     Err(e) => {
                         self.status = format!("{e:#}");

@@ -8,6 +8,7 @@ pub mod kpp;
 pub mod library;
 pub mod live;
 pub mod model;
+pub mod samples;
 pub mod settings;
 pub mod tipfiles;
 pub mod tips;

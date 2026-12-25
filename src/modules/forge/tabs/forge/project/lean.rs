@@ -1,4 +1,5 @@
 use super::*;
+use crate::util::text::size_text;
 use eframe::egui::RichText;
 
 pub(super) const EDITOR_ONLY: &[&str] = &[
@@ -154,20 +155,16 @@ pub(super) fn report(project: &Path) -> Report {
     r
 }
 
-fn mb(b: u64) -> String {
-    if b >= 1_000_000 { format!("{:.1} MB", b as f64 / 1e6) } else { format!("{:.0} KB", (b as f64 / 1e3).max(0.0)) }
-}
-
 pub(super) fn ui(ui: &mut egui::Ui, r: &Report) {
     use crate::theme::kit::{form_row, section_card};
-    section_card(ui, "Lean report", "What goes into the exported game and what stays out", "setup", |ui| {
+    section_card(ui, "Lean report", "What goes into the exported game and what stays out", "sliders", |ui| {
         let line = |ui: &mut egui::Ui, label: &str, tip: &str, text: String| {
             form_row(ui, label, tip, |ui| {
                 ui.add(egui::Label::new(RichText::new(text).size(crate::theme::text::BODY).color(theme::TEXT)).wrap());
             });
         };
-        line(ui, "In the game", "The size of your files that are exported", mb(r.kept));
-        line(ui, "Left out", "Editor notes, copies, translator files and switched-off plugins", mb(r.left));
+        line(ui, "In the game", "The size of your files that are exported", size_text(r.kept));
+        line(ui, "Left out", "Editor notes, copies, translator files and switched-off plugins", size_text(r.left));
         let on: Vec<&str> = r.plugins.iter().filter(|p| p.1).map(|p| p.0.as_str()).collect();
         line(ui, "Plugins included", "Only switched-on plugins add code", if on.is_empty() { "none".to_string() } else { on.join(", ") });
         if !r.folders.is_empty() {
@@ -175,7 +172,7 @@ pub(super) fn ui(ui: &mut egui::Ui, r: &Report) {
                 ui,
                 "Biggest folders",
                 "Where the exported size comes from",
-                r.folders.iter().take(6).map(|(f, b)| format!("{f} {}", mb(*b))).collect::<Vec<_>>().join(",  "),
+                r.folders.iter().take(6).map(|(f, b)| format!("{f} {}", size_text(*b))).collect::<Vec<_>>().join(",  "),
             );
         }
         if !r.biggest_left.is_empty() {
@@ -183,7 +180,7 @@ pub(super) fn ui(ui: &mut egui::Ui, r: &Report) {
                 ui,
                 "Biggest left out",
                 "The largest files that are not exported",
-                r.biggest_left.iter().map(|(f, b)| format!("{f} ({})", mb(*b))).collect::<Vec<_>>().join(",  "),
+                r.biggest_left.iter().map(|(f, b)| format!("{f} ({})", size_text(*b))).collect::<Vec<_>>().join(",  "),
             );
         }
     });

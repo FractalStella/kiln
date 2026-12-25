@@ -65,10 +65,8 @@ pub fn rename_method_for_script(project: &Path, script_res: &str, old: &str, new
         if !text.contains(script_res) || !text.contains(&format!("method=\"{old}\"")) {
             continue;
         }
-        let owners: Vec<String> = crate::lsp_engine::script_uses_in_scene("", &text, script_res)
-            .into_iter()
-            .map(|u| if u.owner.is_empty() { ".".to_string() } else { u.owner.join("/") })
-            .collect();
+        let owners: Vec<String> =
+            crate::lsp_engine::script_uses_in_scene("", &text, script_res).into_iter().map(|u| u.owner.written_path()).collect();
         let mut out: Vec<String> = vec![];
         let mut touched = false;
         for line in text.split('\n') {

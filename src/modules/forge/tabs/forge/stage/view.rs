@@ -25,6 +25,29 @@ pub(super) enum Drag {
     GmBox,
 }
 
+impl Drag {
+    /// Moves, turns or sizes the selected nodes, so the whole drag is one undo step.
+    fn transforms(self) -> bool {
+        matches!(
+            self,
+            Drag::Move2d
+                | Drag::Rotate2d
+                | Drag::Scale2d(_)
+                | Drag::Move3d(_)
+                | Drag::Plane3d(_)
+                | Drag::Rotate3d(..)
+                | Drag::Scale3d(_)
+                | Drag::Rect2d(_)
+        )
+    }
+}
+
+/// The eight handles of a 2D selection, clockwise from the top left. Their order is the engine's too.
+fn rect_handles(r: &[f32]) -> [Pos2; 8] {
+    let r = Rect::from_min_size(pos2(r[0], r[1]), vec2(r[2], r[3]));
+    [r.left_top(), r.center_top(), r.right_top(), r.right_center(), r.right_bottom(), r.center_bottom(), r.left_bottom(), r.left_center()]
+}
+
 pub(super) fn godot_key(k: egui::Key) -> Option<i64> {
     use egui::Key::*;
     let s = |n: i64| 4194304 + n;
@@ -116,26 +139,50 @@ pub(super) fn godot_key(k: egui::Key) -> Option<i64> {
 
 use crate::ui::egui_util::seg_dist;
 
+/// The pages that open as a tab beside the scenes: (their place in `WORKSPACES`, name, icon).
+const PAGES: [(usize, &str, &str); 5] = [
+    (0, "Overview", "info"),
+    (workspaces::WORKSPACE_GAME, "Game", "play"),
+    (workspaces::WORKSPACE_STORY, "Story", "dialogue"),
+    (workspaces::WORKSPACE_SHIP, "Export", "export"),
+    (workspaces::WORKSPACE_PROJECT, "Settings", "gear"),
+];
+
 impl Engine {
-    pub(super) fn draw_center(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        egui::CentralPanel::default().frame(theme::card().inner_margin(egui::Margin::same(6))).show(ui, |ui| {
-            crate::wallpaper::dim(ui.max_rect());
-            self.draw_center_inner(ui, acts)
+    /// The middle of Forge: the row of open scenes and pages, then what is open.
+    pub(super) fn draw_center(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, acts: &mut Vec<Act>) {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::BACKGROUND)).show(ui, |ui| {
+            // The two rows and the picture touch; a page keeps the usual room between its lines.
+            let line_gap = std::mem::take(&mut ui.spacing_mut().item_spacing.y);
+            self.document_row(ui, acts);
+            match self.xf.station {
+                forge::Station::Stage => self.stage_ui(ui, acts),
+                forge::Station::Anvil => self.game_page(ui, acts),
+                _ => {
+                    ui.spacing_mut().item_spacing.y = line_gap;
+                    self.page_view(ui, ctx);
+                }
+            }
         });
     }
 
     pub(super) fn scene_tabs(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, dirty: bool) {
-        let _ = &acts;
         let cur = self.scene.as_ref().map(|s| s.path.clone()).unwrap_or_default();
         let mut close_tab: Option<usize> = None;
         let mut close_others: Option<usize> = None;
         let mut close_right: Option<usize> = None;
         let mut go: Option<String> = None;
         let mut reorder: Option<(usize, usize)> = None;
+        let in_front = self.xf.station == forge::Station::Stage && self.center == 0;
         ui.spacing_mut().item_spacing.x = crate::theme::size::GAP_S;
         for (i, t) in self.xf.tabs.clone().iter().enumerate() {
             let n = t.rsplit('/').next().unwrap_or(t);
-            let tab = crate::ui::tabs::Document { name: n, open: *t == cur, unsaved: *t == cur && dirty, close: Some("Close this scene") };
+            let tab = crate::ui::tabs::Document {
+                name: n,
+                open: *t == cur && in_front,
+                unsaved: *t == cur && dirty,
+                close: Some("Close this scene"),
+            };
             let out = crate::ui::tabs::document(ui, &tab, crate::ui::tabs::icon("play_scene"));
             let (closed, clicked) = (out.closed, !out.closed && out.tab.clicked());
             let tab_resp = out.tab.on_hover_text(t);
@@ -145,19 +192,23 @@ impl Engine {
             if let Some(from) = tab_resp.dnd_release_payload::<SceneTab>() {
                 reorder = Some((from.0, i));
             }
-            if clicked && *t != cur {
-                go = Some(t.clone());
+            if clicked {
+                self.xf.station = forge::Station::Stage;
+                self.center = 0;
+                if *t != cur {
+                    go = Some(t.clone());
+                }
             }
             if closed {
                 close_tab = Some(i);
             }
             crate::ui::menu::right_click(&tab_resp, |ui| {
                 if *t == cur {
-                    if crate::ui::menu::item(ui, "", "Save").clicked() {
+                    if crate::ui::menu::item(ui, "save", "Save").clicked() {
                         self.call("save", json!([]), Rk::Saved(false));
                         ui.close();
                     }
-                    if crate::ui::menu::item(ui, "", "Save as…").clicked() {
+                    if crate::ui::menu::item(ui, "save", "Save as…").clicked() {
                         self.ops_cmd(super::scene_ops::Cmd::Ask(super::scene_ops::Ask::Text {
                             title: "Save scene as".into(),
                             text: t.clone(),
@@ -174,7 +225,7 @@ impl Engine {
                     }
                     ui.close();
                 }
-                if crate::ui::menu::item(ui, "library", "Show in the Library").clicked() {
+                if crate::ui::menu::item(ui, "open", "Show in Assets").clicked() {
                     self.reveal_in_library(t);
                     ui.close();
                 }
@@ -192,7 +243,7 @@ impl Engine {
                     ui.close();
                 }
                 ui.separator();
-                if crate::ui::menu::item(ui, "duplicate", "Copy the res:// path").clicked() {
+                if crate::ui::menu::item(ui, "copy", "Copy the res:// path").clicked() {
                     ui.ctx().copy_text(t.clone());
                     ui.close();
                 }
@@ -204,71 +255,99 @@ impl Engine {
                 self.xf.tabs.insert(to, moved);
             }
         }
-        if let Some(i) = close_others {
-            let keep: String = self.xf.tabs[i].clone();
-            let gone: Vec<String> = self.xf.tabs.iter().filter(|x| **x != keep).cloned().collect();
-            self.xf.x.closed_scenes.extend(gone);
-            self.xf.tabs = vec![keep.clone()];
-            if keep != cur {
-                go = Some(keep);
-            }
-        }
-        if let Some(i) = close_right {
-            let gone: Vec<String> = self.xf.tabs.split_off(i + 1);
-            self.xf.x.closed_scenes.extend(gone);
-            if !self.xf.tabs.contains(&cur) {
-                go = self.xf.tabs.last().cloned();
-            }
-        }
-        if close_tab.is_some_and(|i| self.xf.tabs.get(i) == Some(&cur)) && dirty && self.xf.x.ep.prefs.confirm_discard {
-            self.ops_cmd(scene_ops::Cmd::Close);
-        } else if let Some(i) = close_tab {
-            let t = self.xf.tabs.remove(i);
-            self.xf.x.closed_scenes.push(t.clone());
-            if t == cur {
-                go = self.xf.tabs.last().cloned();
-            }
+        let gone: Vec<String> = if let Some(i) = close_others {
+            let keep = &self.xf.tabs[i];
+            self.xf.tabs.iter().filter(|t| *t != keep).cloned().collect()
+        } else if let Some(i) = close_right {
+            self.xf.tabs[i + 1..].to_vec()
+        } else {
+            close_tab.and_then(|i| self.xf.tabs.get(i).cloned()).into_iter().collect()
+        };
+        if !gone.is_empty() {
+            self.close_tabs(gone);
         }
         if let Some(t) = go {
             acts.push(Act::OpenScene(t));
         }
-        let scene_dir: PathBuf = self.project().unwrap_or_default();
-        crate::ui::menu::icon(ui, "plus", "New scene: flat, 3D, screen or empty  Ctrl+N", |ui| {
-            super::library::new_scene_menu(ui, &scene_dir, acts);
-        });
-        ui.separator();
     }
-    fn draw_center_inner(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        let center = self.center;
-        crate::ui::tabs::strip(ui, |ui| {
-            crate::ui::tabs::scroll(ui, "engine_center_tabs", |ui| {
+
+    /// The first row: open scenes, open editors, the open page and what else can be opened. No menus or tools.
+    fn document_row(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        use crate::ui::tabs;
+        let on_stage = self.xf.station == forge::Station::Stage;
+        tabs::strip(ui, |ui| {
+            tabs::scroll(ui, "engine_center_tabs", |ui| {
                 let dirty = self.scene.as_ref().is_some_and(|s| s.dirty);
-                self.main_screen_switcher(ui, dirty);
-                if !self.emb.is_empty() {
-                    ui.separator();
-                }
                 self.scene_tabs(ui, acts, dirty);
                 let mut close_emb: Option<usize> = None;
                 for (k, e) in self.emb.iter().enumerate() {
                     let nm = e.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    let tab = crate::ui::tabs::Document {
-                        name: &nm,
-                        open: center == k + 1,
-                        unsaved: false,
-                        close: Some("Close this editor (saves first)"),
-                    };
-                    let out = crate::ui::tabs::document(ui, &tab, crate::ui::tabs::icon("pencil"));
+                    let open = on_stage && self.center == k + 1;
+                    let tab = tabs::Document { name: &nm, open, unsaved: false, close: Some("Close this editor (saves first)") };
+                    let out = tabs::document(ui, &tab, tabs::icon("edit"));
                     if out.closed {
                         close_emb = Some(k);
                     } else if out.tab.clicked() {
+                        self.xf.station = forge::Station::Stage;
                         self.center = k + 1;
                     }
                 }
                 if let Some(k) = close_emb {
                     self.close_embedded(k);
                 }
+                self.page_tabs(ui);
+                let folder: PathBuf = self.project().unwrap_or_default();
+                crate::ui::menu::icon(ui, "plus", "New scene, or open a page  Ctrl+N", |ui| {
+                    super::library::new_scene_menu(ui, &folder, acts);
+                    crate::theme::section(ui, "Open");
+                    self.page_rows(ui);
+                });
             });
         });
+    }
+
+    /// The tab of the open page. A running game keeps its tab while something else is in front.
+    fn page_tabs(&mut self, ui: &mut egui::Ui) {
+        use crate::ui::tabs;
+        let station = self.xf.station;
+        if self.playing || station == forge::Station::Anvil {
+            let close = (!self.playing).then_some("Close the Game tab");
+            let tab = tabs::Document { name: "Game", open: station == forge::Station::Anvil, unsaved: false, close };
+            let out = tabs::document(ui, &tab, tabs::icon("play"));
+            if out.closed {
+                self.xf.station = forge::Station::Stage;
+            } else if out.tab.clicked() {
+                self.xf.station = forge::Station::Anvil;
+            }
+        }
+        if !matches!(station, forge::Station::Stage | forge::Station::Anvil) {
+            let (name, glyph) = PAGES.iter().find(|p| p.0 == self.workspace_now()).map_or(("Page", "frame"), |p| (p.1, p.2));
+            let tab = tabs::Document { name, open: true, unsaved: false, close: Some("Close this page (Esc)") };
+            if tabs::document(ui, &tab, tabs::icon(glyph)).closed {
+                self.close_page();
+            }
+        }
+    }
+
+    /// The pages of the game, in the + menu.
+    fn page_rows(&mut self, ui: &mut egui::Ui) {
+        let story = self.content_installed();
+        for (page, name, glyph) in PAGES {
+            // Export is its own button in the top bar, and the project's settings are in the Project menu.
+            let listed = match page {
+                workspaces::WORKSPACE_STORY => story,
+                workspaces::WORKSPACE_SHIP | workspaces::WORKSPACE_PROJECT => false,
+                _ => true,
+            };
+            if listed && crate::ui::menu::item(ui, glyph, name).on_hover_text(workspaces::WORKSPACES[page].1).clicked() {
+                self.apply_workspace(page);
+                ui.close();
+            }
+        }
+    }
+
+    /// The scene, or the editor of another module that is open in its place.
+    fn stage_ui(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         if self.center > self.emb.len() {
             self.center = 0;
         }
@@ -277,6 +356,7 @@ impl Engine {
         } else if self.scene.is_none() {
             self.welcome(ui, acts);
         } else {
+            self.tool_row(ui, false, acts);
             self.draw_view(ui, acts);
         }
     }
@@ -369,7 +449,7 @@ impl Engine {
         {
             self.xf.x.view_kicks += 1;
             self.sent_size = (want.0, want.1 + 1);
-            self.want_since = Instant::now() - Duration::from_secs(1);
+            self.want_since = crate::util::time::instant_ago(1);
             let kick: (u32, u32) = if self.xf.nav.quad { ((want.0 * 3 + 1) / 2, want.1 + 1) } else { (want.0, want.1 + 1) };
             self.call("size", json!([kick.0, kick.1]), Rk::Quiet);
             self.send_cams();
@@ -705,17 +785,7 @@ impl Engine {
                     painter.rect_filled(Rect::from_center_size(o + vec2(14.0, 14.0), vec2(9.0, 9.0)), 1.0, theme::ACCENT);
                 }
                 4 => {
-                    let local = Rect::from_min_size(pos2(rr[0], rr[1]), vec2(rr[2], rr[3]));
-                    for p in [
-                        local.left_top(),
-                        local.center_top(),
-                        local.right_top(),
-                        local.right_center(),
-                        local.right_bottom(),
-                        local.center_bottom(),
-                        local.left_bottom(),
-                        local.left_center(),
-                    ] {
+                    for p in rect_handles(&rr) {
                         painter.rect_filled(Rect::from_center_size(map(p.x, p.y), vec2(9.0, 9.0)), 1.5, theme::ACCENT);
                     }
                 }
@@ -839,8 +909,8 @@ impl Engine {
                 None
             };
             let poly_claim: bool = prim && !alt && !self.xf.nav.cinematic && self.poly_press(vx, vy, k);
-            let painting = self.xf.paint && prim && !alt && !is3d && self.sel_class() == "TileMapLayer" && self.tool_open(Bottom::Tiles);
-            let gm_painting: bool = gm_paint::painting() && prim && !alt && is3d && !self.xf.nav.cinematic && self.sel_class() == "GridMap";
+            let painting = prim && !alt && !is3d && self.painting_tiles();
+            let gm_tool = gm_paint::painting().filter(|_| prim && !alt && is3d && !self.xf.nav.cinematic && self.sel_class() == "GridMap");
             let mut guide_origin: Option<bool> = guide_origin;
             if guide_origin.is_none() && !painting && !poly_claim && prim && !alt && !is3d && self.xf.nav.rulers {
                 if let Some(i) = resp.interact_pointer_pos().and_then(|pt| grid2d::guide_hit(&mapper, &self.xf.nav.guides, pt, 5.0)) {
@@ -854,7 +924,7 @@ impl Engine {
                 self.xf.x.arrange.ruler = Some(((vx, vy), (vx, vy)));
             }
             let grabbed_handle: Option<String> = if is3d && prim && !alt && !ruling { self.handle_under(vx, vy, 9.0 / k) } else { None };
-            let boxing: bool = gm_painting && gm_paint::get().boxed;
+            let boxing: bool = gm_tool == Some(tile_ed::TileTool::Box);
             if boxing {
                 self.xf.x.tiles.from = Some((vx, vy));
                 self.xf.x.tiles.to = (vx, vy);
@@ -868,11 +938,8 @@ impl Engine {
                 Some(Drag::Handle)
             } else if boxing {
                 Some(Drag::GmBox)
-            } else if gm_painting {
-                let s = self.sel.clone();
-                let g = gm_paint::get();
-                let sh = ctx.input(|i| i.modifiers.shift);
-                self.call("gm_paint", json!([s, vx, vy, g.item, sh, g.floor, g.turns]), Rk::Quiet);
+            } else if gm_tool.is_some() {
+                self.gm_press((vx, vy), ctx.input(|i| i.modifiers.shift));
                 Some(Drag::Paint)
             } else if painting {
                 let sh = ctx.input(|i| i.modifiers.shift);
@@ -929,21 +996,8 @@ impl Engine {
                             }
                         }
                         4 => {
-                            let local = Rect::from_min_size(pos2(rr[0], rr[1]), vec2(rr[2], rr[3]));
                             let mut hit: Option<Drag> = None;
-                            for (i, p) in [
-                                local.left_top(),
-                                local.center_top(),
-                                local.right_top(),
-                                local.right_center(),
-                                local.right_bottom(),
-                                local.center_bottom(),
-                                local.left_bottom(),
-                                local.left_center(),
-                            ]
-                            .iter()
-                            .enumerate()
-                            {
+                            for (i, p) in rect_handles(&rr).iter().enumerate() {
                                 let sx = gt[0] * p.x + gt[2] * p.y + gt[4];
                                 let sy = gt[1] * p.x + gt[3] * p.y + gt[5];
                                 if (pos2(vx, vy) - pos2(sx, sy)).length() < 9.0 / k {
@@ -1034,19 +1088,7 @@ impl Engine {
             } else {
                 None
             };
-            if matches!(
-                self.view_drag,
-                Some(
-                    Drag::Move2d
-                        | Drag::Rotate2d
-                        | Drag::Scale2d(_)
-                        | Drag::Move3d(_)
-                        | Drag::Plane3d(_)
-                        | Drag::Rotate3d(..)
-                        | Drag::Scale3d(_)
-                        | Drag::Rect2d(_)
-                )
-            ) {
+            if self.view_drag.is_some_and(Drag::transforms) {
                 let s = if self.xf.multi.is_empty() { json!([self.sel.clone()]) } else { json!(self.xf.multi.clone()) };
                 self.call("xbegin", json!([s]), Rk::Quiet);
             }
@@ -1069,10 +1111,7 @@ impl Engine {
                         self.xf.box_b = cur;
                     }
                     Drag::Paint if self.sel_class() == "GridMap" => {
-                        let s = self.sel.clone();
-                        let g = gm_paint::get();
-                        let sh = ctx.input(|i| i.modifiers.shift);
-                        self.call("gm_paint", json!([s, cur.0, cur.1, g.item, sh, g.floor, g.turns]), Rk::Quiet);
+                        self.gm_dab(cur, ctx.input(|i| i.modifiers.shift));
                     }
                     Drag::Paint => {
                         let sh = ctx.input(|i| i.modifiers.shift);
@@ -1084,7 +1123,9 @@ impl Engine {
                     Drag::Handle => {
                         if let Some(handle) = self.xf.x.handles.active.clone() {
                             let s = self.sel.clone();
-                            self.call("handle_drag", json!([s, handle, cur.0, cur.1]), Rk::Quiet);
+                            let mirror = &self.xf.x.pick;
+                            let args = json!([s, handle, cur.0, cur.1, mirror.mirror_angle, mirror.mirror_length]);
+                            self.call("handle_drag", args, Rk::Quiet);
                         }
                     }
                     Drag::Pan => {
@@ -1130,13 +1171,7 @@ impl Engine {
                     Drag::Rotate2d => {
                         if gt.len() == 6 {
                             let a = (cur.1 - gt[5]).atan2(cur.0 - gt[4]);
-                            let mut dd = a - self.xf.ang_last;
-                            while dd > std::f32::consts::PI {
-                                dd -= std::f32::consts::TAU;
-                            }
-                            while dd < -std::f32::consts::PI {
-                                dd += std::f32::consts::TAU;
-                            }
+                            let dd = crate::util::geom::short_turn(a - self.xf.ang_last);
                             self.xf.ang_last = a;
                             self.xf.ang_acc += dd;
                             let t = self.xf.ang_acc;
@@ -1185,13 +1220,7 @@ impl Engine {
                     Drag::Rotate3d(i, sign) => {
                         if o3.len() == 2 {
                             let a = (cur.1 - o3[1]).atan2(cur.0 - o3[0]);
-                            let mut dd = a - self.xf.ang_last;
-                            while dd > std::f32::consts::PI {
-                                dd -= std::f32::consts::TAU;
-                            }
-                            while dd < -std::f32::consts::PI {
-                                dd += std::f32::consts::TAU;
-                            }
+                            let dd = crate::util::geom::short_turn(a - self.xf.ang_last);
                             self.xf.ang_last = a;
                             self.xf.ang_acc += dd * sign;
                             let t = self.xf.ang_acc;
@@ -1224,7 +1253,7 @@ impl Engine {
             }
             if self.view_drag == Some(Drag::Paint) {
                 if self.sel_class() == "GridMap" {
-                    self.need_refresh = true;
+                    self.gm_release();
                 } else {
                     let sh = ctx.input(|i| i.modifiers.shift);
                     self.tile_release(sh);
@@ -1239,12 +1268,7 @@ impl Engine {
             }
             if self.view_drag == Some(Drag::GmBox) {
                 if let Some(from) = self.xf.x.tiles.from.take() {
-                    let to = self.xf.x.tiles.to;
-                    let s = self.sel.clone();
-                    let g = gm_paint::get();
-                    let sh = ctx.input(|i| i.modifiers.shift);
-                    self.call("gm_box", json!([s, from.0, from.1, to.0, to.1, sh, g.floor, g.item, g.turns]), Rk::Mut);
-                    self.need_refresh = true;
+                    self.gm_box(from, self.xf.x.tiles.to, ctx.input(|i| i.modifiers.shift));
                 }
             }
             if self.view_drag == Some(Drag::Box) {
@@ -1255,19 +1279,7 @@ impl Engine {
                     }
                 }
             }
-            if matches!(
-                self.view_drag,
-                Some(
-                    Drag::Move2d
-                        | Drag::Rotate2d
-                        | Drag::Scale2d(_)
-                        | Drag::Move3d(_)
-                        | Drag::Plane3d(_)
-                        | Drag::Rotate3d(..)
-                        | Drag::Scale3d(_)
-                        | Drag::Rect2d(_)
-                )
-            ) {
+            if self.view_drag.is_some_and(Drag::transforms) {
                 self.call("xend", Value::Null, Rk::Quiet);
                 let into =
                     ctx.input(|i| i.modifiers.alt) && matches!(self.view_drag, Some(Drag::Move2d | Drag::Move3d(_) | Drag::Plane3d(_)));
@@ -1299,19 +1311,20 @@ impl Engine {
                 );
             }
         }
-        if is3d && self.sel_class() == "Path3D" && resp.clicked_by(egui::PointerButton::Primary) {
+        if is3d && self.points_in_3d() && resp.clicked_by(egui::PointerButton::Primary) {
             if let Some(p) = resp.interact_pointer_pos() {
                 let (vx, vy) = to_view(p);
                 let alt_now = ctx.input(|i| i.modifiers.alt);
                 let under = self.handle_under(vx, vy, 9.0 / k);
                 let s = self.sel.clone();
-                if alt_now {
+                let tool = self.xf.x.poly.tool;
+                if alt_now || tool == poly_edit::PointTool::Remove {
                     if let Some(index) = under.as_deref().and_then(|id| id.strip_prefix("point:")).and_then(|n| n.parse::<i64>().ok()) {
                         self.call("path_point", json!([s, "remove", index]), Rk::Mut);
                         self.need_refresh = true;
                         return;
                     }
-                } else if self.xf.x.handles.adding && under.is_none() {
+                } else if tool == poly_edit::PointTool::Add && under.is_none() {
                     self.call("path_point", json!([s, "add", vx, vy]), Rk::Mut);
                     self.need_refresh = true;
                     return;
@@ -1337,18 +1350,13 @@ impl Engine {
                 theme::ACCENT,
             );
         }
-        self.arrange_windows(&ctx);
         self.arrange_sync();
         if resp.clicked_by(egui::PointerButton::Primary) && !self.xf.x.arrange.ruler_on && !self.xf.nav.cinematic {
             if let Some(p) = resp.interact_pointer_pos() {
                 let (vx, vy) = to_view(p);
-                if is3d && gm_paint::painting() && self.sel_class() == "GridMap" {
-                    let s = self.sel.clone();
-                    let g = gm_paint::get();
-                    let sh = ctx.input(|i| i.modifiers.shift);
-                    self.call("gm_paint", json!([s, vx, vy, g.item, sh, g.floor, g.turns]), Rk::Quiet);
-                    self.call("gm_info", json!([self.sel.clone()]), Rk::GmInfo);
-                } else if !is3d && self.xf.paint && self.sel_class() == "TileMapLayer" && self.tool_open(Bottom::Tiles) {
+                if is3d && gm_paint::painting().is_some() && self.sel_class() == "GridMap" {
+                    self.gm_click((vx, vy), ctx.input(|i| i.modifiers.shift));
+                } else if !is3d && self.painting_tiles() {
                     let sh = ctx.input(|i| i.modifiers.shift);
                     self.tile_press((vx, vy), sh);
                     self.tile_release(sh);
@@ -1378,7 +1386,7 @@ impl Engine {
                 self.call("pick_all", json!([vx, vy]), Rk::PickList);
             }
         }
-        self.view_overlay(ui, &ctx, &resp, scene3, is3d);
+        self.view_overlay(ui, &ctx, &resp, is3d);
         let menu_at: Option<(f32, f32)> = resp.hover_pos().map(|pt| to_view(pt));
         if !poly_on && !list_click && !self.xf.nav.cinematic {
             self.view_context(&resp, acts, is3d, menu_at);

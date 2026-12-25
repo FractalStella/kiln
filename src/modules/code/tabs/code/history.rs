@@ -1,11 +1,16 @@
 use super::Code;
 use crate::ui::code::text::hash_of;
+use crate::ui::dialog::{Answer, Dialog};
 use crate::ui::theme;
-use crate::ui::window;
-use eframe::egui::{self, RichText, vec2};
+use eframe::egui::{self, RichText};
 use std::path::{Path, PathBuf};
 
 pub const KEEP: usize = 50;
+/// The window of a comparison: two columns of code are read in it.
+const VIEW_W: f32 = 780.0;
+const VIEW_H: f32 = 520.0;
+/// The list of earlier versions: wide enough for "12 minutes ago".
+const VERSIONS_W: f32 = 170.0;
 
 #[derive(Default)]
 pub struct Views {
@@ -13,6 +18,16 @@ pub struct Views {
     pub diff: Option<(String, String, String)>,
     pub history_for: Option<PathBuf>,
     pub history_sel: usize,
+    /// What Earlier versions shows, so the disk is not read and the texts not compared every frame.
+    shown: Option<Shown>,
+}
+
+struct Shown {
+    path: PathBuf,
+    versions: Vec<(i64, PathBuf)>,
+    /// The version picked and the text now that `rows` compares.
+    of: (usize, u64),
+    rows: Vec<(char, String)>,
 }
 
 fn base() -> Option<PathBuf> {
@@ -106,65 +121,73 @@ impl Code {
 
     pub(super) fn views_windows(&mut self, ctx: &egui::Context) {
         if let Some((title, old, new)) = self.views.diff.clone() {
-            let mut open = true;
-            window::Window::new(title).open(&mut open).default_size(vec2(760.0, 520.0)).show(ctx, |ui| {
-                diff_body(ui, &old, &new);
-            });
-            if !open {
+            let form = Dialog::new(title).id("code_diff").cancel("Close").width(VIEW_W).height(VIEW_H);
+            let rows = unified(&old, &new);
+            if !form.show(ctx, |ui, _| diff_body(ui, &rows)).waiting() {
                 self.views.diff = None;
             }
         }
-        let Some(path) = self.views.history_for.clone() else { return };
-        let versions = list(&path);
-        let now_text = self.docs.iter().find(|d| d.path == path).map(|d| d.text.clone()).unwrap_or_default();
-        let mut open = true;
-        let mut restore: Option<String> = None;
-        window::Window::new("Earlier versions").open(&mut open).default_size(vec2(820.0, 520.0)).show(ctx, |ui| {
+        let Some(path) = self.views.history_for.clone() else {
+            self.views.shown = None;
+            return;
+        };
+        let mut shown = match self.views.shown.take() {
+            Some(shown) if shown.path == path => shown,
+            _ => Shown { path: path.clone(), versions: list(&path), of: (usize::MAX, 0), rows: vec![] },
+        };
+        let now_text = self.docs.iter().find(|d| d.path == path).map(|d| d.text.as_str()).unwrap_or_default();
+        let sel = self.views.history_sel.min(shown.versions.len().saturating_sub(1));
+        let of = (sel, hash_of(&now_text));
+        if shown.of != of {
+            let old = shown.versions.get(sel).map(|v| std::fs::read_to_string(&v.1).unwrap_or_default());
+            shown.rows = old.map(|old| unified(&old, now_text)).unwrap_or_default();
+            shown.of = of;
+        }
+        let versions = &shown.versions;
+        let form = Dialog::new("Earlier versions").main("Restore this version").cancel("Close").width(VIEW_W).height(VIEW_H);
+        let answer = form.show(ctx, |ui, buttons| {
             if versions.is_empty() {
+                buttons.no_main();
                 ui.label(RichText::new("No earlier versions yet. Each save keeps one.").color(theme::TEXT_MUTED));
                 return;
             }
             ui.horizontal_top(|ui| {
                 ui.vertical(|ui| {
-                    ui.set_width(170.0);
-                    for (i, (ms, _)) in versions.iter().enumerate() {
-                        let label = crate::util::time::ago(ms / 1000, super::now_unix());
-                        if crate::theme::kit::selectable_label(ui, i == self.views.history_sel, label).clicked() {
-                            self.views.history_sel = i;
+                    ui.set_width(VERSIONS_W);
+                    egui::ScrollArea::vertical().id_salt("code_versions").show(ui, |ui| {
+                        for (i, (ms, _)) in versions.iter().enumerate() {
+                            let label = crate::util::time::ago(ms / 1000, super::now_unix());
+                            if crate::theme::kit::selectable_label(ui, i == sel, label).clicked() {
+                                self.views.history_sel = i;
+                            }
                         }
-                    }
+                    });
                 });
                 ui.separator();
-                ui.vertical(|ui| {
-                    let sel = self.views.history_sel.min(versions.len() - 1);
-                    let old = std::fs::read_to_string(&versions[sel].1).unwrap_or_default();
-                    if crate::theme::btn(ui, "Restore this version").clicked() {
-                        restore = Some(old.clone());
-                    }
-                    diff_body(ui, &old, &now_text);
-                });
+                ui.vertical(|ui| diff_body(ui, &shown.rows));
             });
         });
-        if let Some(text) = restore {
-            if let Some(d) = self.docs.iter_mut().find(|d| d.path == path) {
-                d.text = text;
-            }
-            open = false;
+        if answer == Answer::Main
+            && let Some(old) = versions.get(sel).and_then(|v| std::fs::read_to_string(&v.1).ok())
+            && let Some(d) = self.docs.iter_mut().find(|d| d.path == path)
+        {
+            d.text = old;
         }
-        if !open {
+        if !answer.waiting() {
             self.views.history_for = None;
         }
+        self.views.shown = Some(shown);
     }
 }
 
-fn diff_body(ui: &mut egui::Ui, old: &str, new: &str) {
-    let lines = unified(old, new);
+fn diff_body(ui: &mut egui::Ui, lines: &[(char, String)]) {
+    crate::theme::bars_beside(ui);
     egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
         if lines.is_empty() {
             ui.label(RichText::new("No differences").color(theme::TEXT_MUTED));
         }
         for (k, text) in lines {
-            let (mark, ink, bg) = match k {
+            let (mark, ink, bg) = match *k {
                 '+' => ("+", theme::SUCCESS, theme::SUCCESS.gamma_multiply(0.10)),
                 '-' => ("-", theme::DANGER, theme::DANGER.gamma_multiply(0.10)),
                 '@' => ("", theme::TEXT_MUTED, egui::Color32::TRANSPARENT),

@@ -19,7 +19,7 @@ fn autoload_path(id: &str, file: &str) -> String {
 }
 
 pub(super) fn scan(project: &Path) -> Vec<Plugin> {
-    let text = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
+    let text = crate::project::godot::settings_text(project);
     let have = super::projset::read_autoloads(&text);
     let mut out = vec![];
     let mut dirs: Vec<PathBuf> = std::fs::read_dir(project.join("addons"))
@@ -113,11 +113,11 @@ pub(super) fn scaffold(project: &Path, id: &str, name: &str) -> anyhow::Result<S
     std::fs::create_dir_all(&dir)?;
     let class = format!("Plugin{}", class_of(id));
     let manifest = json!({"id": id, "name": if name.trim().is_empty() { id } else { name.trim() }, "description": "", "version": "1", "requires": [], "autoload": {class.clone(): format!("{id}.gd")}});
-    std::fs::write(dir.join("kiln_plugin.json"), serde_json::to_string_pretty(&manifest).unwrap_or_default() + "\n")?;
+    crate::util::files::save_file(dir.join("kiln_plugin.json"), serde_json::to_string_pretty(&manifest).unwrap_or_default() + "\n")?;
     let script = format!(
         "extends Node\n\nfunc _ready() -> void:\n\tvar events := get_node_or_null(\"/root/KilnEvents\")\n\tif events != null:\n\t\tevents.register_command(\"{id}_hello\", func(c: Dictionary) -> void:\n\t\t\tprint(\"{id}: \", c.get(\"text\", \"hello\")))\n"
     );
-    std::fs::write(dir.join(format!("{id}.gd")), script)?;
+    crate::util::files::save_file(dir.join(format!("{id}.gd")), script)?;
     Ok(class)
 }
 
@@ -131,7 +131,7 @@ pub(crate) struct PluginUi {
 pub(super) fn ui(ui: &mut egui::Ui, st: &mut PluginUi, proj: &Path) -> bool {
     let mut changed = false;
     ui.add_space(8.0);
-    crate::theme::kit::section_card(ui, "Your plugins", "Folders in addons/ that Kiln can switch on and off", "setup", |ui| {
+    crate::theme::kit::section_card(ui, "Your plugins", "Folders in addons/ that Kiln can switch on and off", "sliders", |ui| {
         for p in scan(proj) {
             crate::theme::kit::item_card(ui, "plug", if p.enabled { theme::SUCCESS } else { theme::TEXT_MUTED }, false, false, |ui| {
                 theme::row(ui, |ui| {

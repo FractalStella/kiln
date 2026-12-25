@@ -1091,7 +1091,7 @@ impl Tiles {
             ui.add_space(10.0);
             crate::theme::empty_note(
                 ui,
-                "star",
+                "empty",
                 "No tileset yet: draw one (+ › New tileset) or import a PNG sheet of equal-sized tiles",
                 "",
             );
@@ -1166,6 +1166,7 @@ impl Tiles {
                 .color(theme::TEXT_MUTED),
             );
         }
+        crate::theme::bars_beside(ui);
         egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
             let Some(tid) = self.tex(ctx, self.set) else { return };
             let s = self.map.sets[self.set].clone();
@@ -1260,20 +1261,7 @@ impl Tiles {
             for i in (0..self.map.layers.len()).rev() {
                 ui.horizontal(|ui| {
                     let on = self.map.layers[i].visible;
-                    if ui
-                        .add(
-                            crate::theme::kit::Button::new(egui::RichText::new(if on { "●" } else { "○" }).color(if on {
-                                theme::ACCENT
-                            } else {
-                                theme::TEXT_MUTED
-                            }))
-                            .wrap_mode(egui::TextWrapMode::Extend)
-                            .frame(false)
-                            .wide(22.0),
-                        )
-                        .on_hover_text(if on { "Shown: click to hide" } else { "Hidden: click to show" })
-                        .clicked()
-                    {
+                    if theme::eye_toggle(ui, on, if on { "Shown: click to hide" } else { "Hidden: click to show" }).clicked() {
                         self.map.layers[i].visible = !on;
                     }
                     if i == self.layer && self.renaming {
@@ -1301,7 +1289,7 @@ impl Tiles {
                         }
                         crate::ui::menu::right_click(&r, |ui| {
                             self.layer = i;
-                            if crate::ui::menu::item(ui, "pen", "Rename").clicked() {
+                            if crate::ui::menu::item(ui, "rename", "Rename").clicked() {
                                 self.renaming = true;
                                 ui.close();
                             }
@@ -1367,6 +1355,7 @@ impl Tiles {
             ui.label(egui::RichText::new(format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])).monospace().color(theme::TEXT_MUTED));
             let room = (ui.available_width() - 560.0).max(60.0);
             let mut drop = None;
+            crate::theme::bars_beside(ui);
             egui::ScrollArea::horizontal().id_salt("tiles_pal").max_width(room).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
@@ -1823,7 +1812,7 @@ impl Tab for Tiles {
             self.todo.push("sheet");
             ui.close();
         }
-        if crate::ui::menu::item_if(ui, has, "", "Save this tileset as PNG…")
+        if crate::ui::menu::item_if(ui, has, "save", "Save this tileset as PNG…")
             .on_disabled_hover_text("Make or import a tileset first")
             .clicked()
         {
@@ -2158,9 +2147,6 @@ impl Tab for Tiles {
             self.rev += 1;
             self.seen = self.map.clone();
         }
-    }
-    fn help(&self) -> &'static str {
-        "Add a tileset (draw a new one, or import a PNG sheet), click a tile or drag over several, then paint on the map\nDraw tiles: B pencil, E eraser, G fill, L line, R box, I picker; Tile view (with Same tile / Neighbours around it) or On the map\nB brush, E eraser, G fill, R box, I picker; the right mouse button erases with any tool\nScroll zooms, middle mouse drag moves the map; Ctrl+Z / Ctrl+Shift+Z undo / redo\nTilesets on the left, layers on the right: the top of the list is drawn on top\nMark solid tiles: those tiles collide in Godot\nExport: Godot scene with TileMapLayer nodes and a TileSet, a PNG of the map, JSON, or CSV per layer"
     }
     fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         if p.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(e)) {

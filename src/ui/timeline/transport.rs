@@ -1,7 +1,7 @@
 //! The play buttons, the clip's frame, length and speed, and the zoom: what stands in the bar above a timeline.
 use super::{Shape, View};
 use crate::theme::{self, size};
-use eframe::egui::{self, Color32, Painter, Pos2, Rect, Stroke, pos2, vec2};
+use eframe::egui::{self, Stroke, pos2, vec2};
 
 const FPS_MOST: f32 = 240.0;
 /// The longest clip that can be typed, in seconds.
@@ -33,51 +33,6 @@ pub struct Moved {
     pub done: bool,
 }
 
-#[derive(Clone, Copy)]
-enum Symbol {
-    Start,
-    KeyBefore,
-    Back,
-    On,
-    KeyAfter,
-    End,
-}
-
-fn draw(p: &Painter, symbol: Symbol, c: Pos2, ink: Color32) {
-    let arrow = |x: f32, s: f32, right: bool| {
-        let d = if right { 0.5 } else { -0.5 };
-        let points = vec![c + vec2(x - d * s, -s * 0.6), c + vec2(x + d * s, 0.0), c + vec2(x - d * s, s * 0.6)];
-        p.add(egui::Shape::convex_polygon(points, ink, Stroke::NONE));
-    };
-    let bar = |x: f32| {
-        p.rect_filled(Rect::from_center_size(c + vec2(x, 0.0), vec2(2.0, 10.0)), 0.0, ink);
-    };
-    let dot = |x: f32| {
-        let points = vec![c + vec2(x, -4.0), c + vec2(x + 4.0, 0.0), c + vec2(x, 4.0), c + vec2(x - 4.0, 0.0)];
-        p.add(egui::Shape::convex_polygon(points, ink, Stroke::NONE));
-    };
-    match symbol {
-        Symbol::Start => {
-            bar(-5.0);
-            arrow(1.5, 10.0, false);
-        }
-        Symbol::KeyBefore => {
-            arrow(-4.0, 8.0, false);
-            dot(4.0);
-        }
-        Symbol::Back => arrow(0.0, 8.0, false),
-        Symbol::On => arrow(0.0, 8.0, true),
-        Symbol::KeyAfter => {
-            dot(-4.0);
-            arrow(4.0, 8.0, true);
-        }
-        Symbol::End => {
-            arrow(-1.5, 10.0, true);
-            bar(5.0);
-        }
-    }
-}
-
 /// Start, key before, a frame back, play, a frame on, key after, end. `keys` are the times of the clip's keys, in
 /// order; None leaves the two key buttons out. "A frame on" may pass `length`: a module that stops there clamps it.
 pub fn play_buttons(
@@ -91,27 +46,27 @@ pub fn play_buttons(
     let mut moved = Moved::default();
     let frame = 1.0 / fps.max(1.0);
     let now = *time;
-    let mut step = |ui: &mut egui::Ui, symbol: Symbol, name: &str, key: &str, to: Option<f32>| {
+    let mut step = |ui: &mut egui::Ui, icon: &str, name: &str, key: &str, to: Option<f32>| {
         let tip = if key.is_empty() { name.to_string() } else { format!("{name}  {key}") };
-        if theme::symbol_button(ui, false, name, |p, c, ink| draw(p, symbol, c, ink)).on_hover_text(tip).clicked()
+        if theme::symbol_button(ui, false, name, |p, c, ink| theme::glyph(p, icon, c, ink)).on_hover_text(tip).clicked()
             && let Some(to) = to
         {
             *time = to;
             moved.time = true;
         }
     };
-    step(ui, Symbol::Start, "Go to the start", hints.start, Some(0.0));
+    step(ui, "skip_start", "Go to the start", hints.start, Some(0.0));
     if let Some(keys) = keys {
-        step(ui, Symbol::KeyBefore, "Go to the key before", hints.key_before, key_before(keys, now));
+        step(ui, "key_before", "Go to the key before", hints.key_before, key_before(keys, now));
     }
-    step(ui, Symbol::Back, "One frame back", hints.back, Some((now - frame).max(0.0)));
+    step(ui, "frame_back", "One frame back", hints.back, Some((now - frame).max(0.0)));
     let (icon, name, tip) = if playing { ("pause", "Pause", "Stop here") } else { ("play", "Play", "Play from the playhead") };
     let play = theme::tool_button(ui, icon, playing, name, hints.play, tip).clicked();
-    step(ui, Symbol::On, "One frame on", hints.on, Some(now + frame));
+    step(ui, "frame_on", "One frame on", hints.on, Some(now + frame));
     if let Some(keys) = keys {
-        step(ui, Symbol::KeyAfter, "Go to the key after", hints.key_after, key_after(keys, now));
+        step(ui, "key_after", "Go to the key after", hints.key_after, key_after(keys, now));
     }
-    step(ui, Symbol::End, "Go to the end", hints.end, Some(length));
+    step(ui, "skip_end", "Go to the end", hints.end, Some(length));
     moved.play = play;
     moved
 }

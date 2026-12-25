@@ -1,5 +1,5 @@
 //! The Game preview dock (redesign, Main.png): the picture as the game shows it, pixels unsmoothed, fitted or at 1x
-//! or 2x, alone or tiled, with its size. Its second tab is the Navigator.
+//! or 2x, alone or tiled, with its size.
 use super::*;
 use crate::theme::size;
 
@@ -19,6 +19,13 @@ pub(super) struct GamePreview {
     pub scale: Scale,
     pub tiled: bool,
     tex: Option<(u32, u32, egui::TextureHandle)>,
+}
+
+impl GamePreview {
+    /// Drops the picture drawn: another project's canvas can have the same number and revision.
+    pub(super) fn forget(&mut self) {
+        self.tex = None;
+    }
 }
 
 /// Where the picture goes in `area`: one copy fitted or at `scale` points per pixel, centred. `tiles` is how many

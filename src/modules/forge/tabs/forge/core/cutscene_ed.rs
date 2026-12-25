@@ -1,6 +1,7 @@
 use super::data_editors::{Fl, T, edit_fields};
-use crate::theme;
-use eframe::egui::{self, Color32, Pos2, Rect, RichText, Sense, Stroke, pos2, vec2};
+use crate::theme::{self, size};
+use crate::ui::timeline::{self, Act, Key, On, Row, Setup, Shape, Timeline};
+use eframe::egui::{self, Color32, Rect, RichText, vec2};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
@@ -69,6 +70,24 @@ fn colour(kind: &str) -> Color32 {
         _ => Track::Value,
     }
     .colour()
+}
+
+fn track_name(track: &Value) -> String {
+    let text = |key: &str| track[key].as_str().unwrap_or("?");
+    match text("type") {
+        "property" => format!("{} · {}", text("node"), text("prop")),
+        kind @ ("animation" | "call" | "pose") => format!("{kind} · {}", text("node")),
+        other => other.to_string(),
+    }
+}
+
+/// The time of each key of a track, and how long it shows when it is a line.
+fn key_times(track: &Value) -> impl Iterator<Item = (f32, Option<f32>)> + '_ {
+    let line = track["type"] == "line";
+    track["keys"].as_array().into_iter().flatten().map(move |key| {
+        let hold = line.then(|| key["hold"].as_f64().unwrap_or(LINE_HOLD) as f32);
+        (key["t"].as_f64().unwrap_or(0.0) as f32, hold)
+    })
 }
 
 pub(super) fn ease(f: f64, kind: &str) -> f64 {
@@ -140,7 +159,14 @@ pub(super) fn pose_bones(pose: &[[f32; 3]]) -> Value {
     Value::Object(bones)
 }
 
-#[derive(Default)]
+/// Keys and the playhead stop on twentieths of a second.
+const FPS: f32 = 20.0;
+/// How many rows the timeline has room for at least, and shows before it scrolls.
+const ROWS: std::ops::RangeInclusive<usize> = 3..=12;
+/// How long a line shows when it does not say.
+const LINE_HOLD: f64 = 2.0;
+const MARK_R: f32 = 4.0;
+
 pub(super) struct CutsceneEditor {
     project: PathBuf,
     files: Vec<String>,
@@ -152,8 +178,27 @@ pub(super) struct CutsceneEditor {
     track_sel: Option<usize>,
     new_name: String,
     new_type: usize,
-    drag: Option<(usize, usize)>,
+    timeline: Timeline,
     playing: Option<std::time::Instant>,
+}
+
+impl Default for CutsceneEditor {
+    fn default() -> Self {
+        CutsceneEditor {
+            project: PathBuf::new(),
+            files: vec![],
+            current: String::new(),
+            data: Value::Null,
+            dirty: false,
+            playhead: 0.0,
+            selected: None,
+            track_sel: None,
+            new_name: String::new(),
+            new_type: 0,
+            timeline: Timeline::new("cutscene_timeline"),
+            playing: None,
+        }
+    }
 }
 
 impl CutsceneEditor {
@@ -192,7 +237,7 @@ impl CutsceneEditor {
             return;
         }
         let text = serde_json::to_string_pretty(&self.data).unwrap_or_default() + "\n";
-        match crate::util::files::save_file(Self::dir(project).join(format!("{}.json", self.current)), text.as_bytes()) {
+        match crate::project::save_game_json(&Self::dir(project).join(format!("{}.json", self.current)), &text) {
             Ok(()) => self.dirty = false,
             Err(why) => crate::modules::notify(crate::modules::Level::Error, format!("Could not save the cutscene: {why}")),
         }
@@ -248,14 +293,7 @@ impl CutsceneEditor {
             if crate::forge_ui::toggle(ui, &mut skip, "Players can skip it", "") {
                 self.data["skippable"] = json!(skip);
             }
-            let label = if self.playing.is_some() { "Pause" } else { "Play" };
-            if crate::theme::btn_any(ui, label).clicked() {
-                self.playing = if self.playing.is_some() { None } else { Some(std::time::Instant::now()) };
-            }
-            if crate::theme::btn(ui, "To start").clicked() {
-                self.playhead = 0.0;
-            }
-            ui.label(RichText::new(format!("{:.2} s", self.playhead)).monospace());
+            self.play_bar(ui);
         });
         if let Some(at) = self.playing {
             let now = std::time::Instant::now();
@@ -316,128 +354,104 @@ impl CutsceneEditor {
         }
     }
 
+    fn play_bar(&mut self, ui: &mut egui::Ui) {
+        let mut times: Vec<f32> = self.tracks().iter().flat_map(|track| key_times(track)).map(|(t, _)| t).collect();
+        times.sort_by(f32::total_cmp);
+        let mut time = self.playhead as f32;
+        let length = self.length() as f32;
+        let playing = self.playing.is_some();
+        let moved = timeline::play_buttons(ui, &mut time, playing, (length, FPS), Some(&times), &timeline::Hints::default());
+        if moved.time {
+            self.playhead = time.min(length) as f64;
+            self.playing = None;
+        }
+        if moved.play {
+            self.playing = (!playing).then(std::time::Instant::now);
+            if !playing && time >= length {
+                self.playhead = 0.0;
+            }
+        }
+        theme::fact(ui, "time", format!("{:.2} s", self.playhead));
+    }
+
+    fn tracks(&self) -> &[Value] {
+        self.data["tracks"].as_array().map_or(&[], |tracks| tracks.as_slice())
+    }
+
     fn timeline(&mut self, ui: &mut egui::Ui) {
-        let tracks: Vec<Value> = self.data["tracks"].as_array().cloned().unwrap_or_default();
-        let row = 26.0;
-        let head = 22.0;
-        let label_w = 150.0;
-        let width = ui.available_width().max(300.0);
-        let (rect, response) = ui.allocate_exact_size(vec2(width, head + row * tracks.len().max(1) as f32 + 6.0), Sense::click_and_drag());
-        let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 6.0, theme::DOCK);
-        let lane = Rect::from_min_max(pos2(rect.left() + label_w, rect.top()), rect.right_bottom());
+        let (mut rows, mut keys) = (vec![], vec![]);
+        for (row, track) in self.tracks().iter().enumerate() {
+            rows.push(Row { name: track_name(track), selected: self.track_sel == Some(row), mark: true, ..Default::default() });
+            keys.extend(key_times(track).enumerate().map(|(index, (time, _))| Key {
+                row,
+                time,
+                id: (row, index),
+                shape: Shape::Diamond,
+                on: if self.selected == Some((row, index)) { On::All } else { On::No },
+                note: String::new(),
+            }));
+        }
+        let setup = Setup { length: self.length() as f32, fps: FPS, time: self.playhead as f32, pinned: 0, foot: 0.0, locked: None };
+        let height = timeline::RULER_H + (rows.len().clamp(*ROWS.start(), *ROWS.end()) + 1) as f32 * size::ROW;
+        let shown = ui.allocate_ui(vec2(ui.available_width(), height), |ui| self.timeline.show(ui, &setup, &rows, &keys));
+        let out = shown.inner;
+        for (row, at) in &out.marks {
+            let track = &self.tracks()[*row];
+            let ink = colour(track["type"].as_str().unwrap_or(""));
+            ui.painter().circle_filled(*at, MARK_R, ink);
+            // How long each line shows, along the foot of the row: clear of the keys.
+            let foot = at.y + size::ROW / 2.0;
+            for (time, hold) in key_times(track).filter_map(|(time, hold)| Some((time, hold?))) {
+                let bar = Rect::from_x_y_ranges(out.axis.x(time)..=out.axis.x(time + hold), foot - theme::SPACE_XS..=foot);
+                ui.painter_at(out.lanes).rect_filled(bar, 0.0, theme::a(ink, 90));
+            }
+        }
+        for act in out.acts {
+            self.did(act);
+        }
+    }
+
+    fn select(&mut self, key: Option<(usize, usize)>) {
+        self.selected = key;
+        self.track_sel = key.map(|key| key.0).or(self.track_sel);
+    }
+
+    /// Carries out what was done on the timeline. One key is selected at a time: its fields are under it.
+    fn did(&mut self, act: Act<(usize, usize)>) {
         let length = self.length();
-        let x_of = |t: f64| lane.left() + 8.0 + ((t / length) as f32).clamp(0.0, 1.0) * (lane.width() - 16.0);
-        let t_of = |x: f32| (((x - lane.left() - 8.0) / (lane.width() - 16.0)).clamp(0.0, 1.0) as f64) * length;
-        let step = if length > 60.0 {
-            10.0
-        } else if length > 20.0 {
-            5.0
-        } else {
-            1.0
-        };
-        let mut s = 0.0;
-        while s <= length + 1e-6 {
-            let x = x_of(s);
-            painter.line_segment([pos2(x, rect.top() + 2.0), pos2(x, rect.top() + 8.0)], Stroke::new(1.0, theme::TEXT_MUTED));
-            painter.text(
-                pos2(x + 2.0, rect.top() + 12.0),
-                egui::Align2::LEFT_CENTER,
-                format!("{s:.0}"),
-                egui::FontId::proportional(crate::theme::text::SMALL),
-                theme::TEXT_MUTED,
-            );
-            s += step;
-        }
-        let pointer: Option<Pos2> = response.interact_pointer_pos();
-        let mut hit_key: Option<(usize, usize)> = None;
-        for (ti, track) in tracks.iter().enumerate() {
-            let y = rect.top() + head + row * ti as f32;
-            let kind = track["type"].as_str().unwrap_or("");
-            let lit = self.track_sel == Some(ti);
-            let label_rect = Rect::from_min_size(pos2(rect.left(), y), vec2(label_w, row));
-            if lit {
-                painter.rect_filled(Rect::from_min_max(pos2(rect.left(), y), pos2(rect.right(), y + row)), 0.0, theme::CONTROL);
+        match act {
+            Act::Time(time) => {
+                self.playhead = time as f64;
+                self.playing = None;
             }
-            let name = match kind {
-                "property" => format!("{} · {}", track["node"].as_str().unwrap_or("?"), track["prop"].as_str().unwrap_or("?")),
-                "animation" | "call" | "pose" => format!("{kind} · {}", track["node"].as_str().unwrap_or("?")),
-                other => other.to_string(),
-            };
-            painter.text(
-                label_rect.left_center() + vec2(8.0, 0.0),
-                egui::Align2::LEFT_CENTER,
-                name,
-                egui::FontId::proportional(crate::theme::text::SMALL),
-                colour(kind),
-            );
-            painter.line_segment([pos2(lane.left(), y + row), pos2(lane.right(), y + row)], Stroke::new(0.5, theme::a(theme::TEXT, 20)));
-            for (ki, key) in track["keys"].as_array().into_iter().flatten().enumerate() {
-                let t = key["t"].as_f64().unwrap_or(0.0);
-                let centre = pos2(x_of(t), y + row / 2.0);
-                if kind == "line" {
-                    let end = x_of(t + key["hold"].as_f64().unwrap_or(2.0));
-                    painter.rect_filled(
-                        Rect::from_min_max(centre - vec2(0.0, 4.0), pos2(end, centre.y + 4.0)),
-                        2.0,
-                        colour(kind).gamma_multiply(0.35),
-                    );
-                }
-                let chosen = self.selected == Some((ti, ki));
-                let r = if chosen { 6.5 } else { 5.0 };
-                painter.add(egui::Shape::convex_polygon(
-                    vec![centre + vec2(0.0, -r), centre + vec2(r, 0.0), centre + vec2(0.0, r), centre + vec2(-r, 0.0)],
-                    colour(kind),
-                    Stroke::new(if chosen { 2.0 } else { 0.0 }, theme::TEXT),
-                ));
-                if pointer.is_some_and(|p| p.distance(centre) < 8.0) {
-                    hit_key = Some((ti, ki));
-                }
+            Act::Click { key, .. } | Act::Grab { key, .. } | Act::Menu(key) => self.select(Some(key)),
+            Act::Box { keys, .. } => self.select(keys.first().copied()),
+            Act::Empty { .. } => self.selected = None,
+            Act::Row { row, .. } => {
+                self.track_sel = Some(row);
+                self.selected = self.selected.filter(|key| key.0 == row);
             }
-            if response.clicked() && pointer.is_some_and(|p| label_rect.contains(p)) {
-                self.track_sel = Some(ti);
+            Act::Move(by) => {
+                let Some(key) = self.selected.and_then(|(track, key)| self.data["tracks"][track]["keys"].get_mut(key)) else { return };
+                let was = key["t"].as_f64().unwrap_or(0.0);
+                let now = (((was + by as f64) * FPS as f64).round() / FPS as f64).clamp(0.0, length);
+                key["t"] = json!(now);
+                self.timeline.moved((now - was) as f32);
             }
-        }
-        let ph = x_of(self.playhead);
-        painter.line_segment([pos2(ph, rect.top()), pos2(ph, rect.bottom())], Stroke::new(1.6, theme::ACCENT));
-        if response.drag_started() {
-            self.drag = hit_key;
-            if let Some(k) = hit_key {
-                self.selected = Some(k);
-                self.track_sel = Some(k.0);
+            Act::Drop => {
+                // A key that passed others gets their place in the list.
+                let Some((track, key)) = self.selected else { return };
+                let Some(track_data) = self.data["tracks"].get_mut(track) else { return };
+                let moved = track_data["keys"][key].clone();
+                sort_keys(track_data);
+                let place = track_data["keys"].as_array().and_then(|keys| keys.iter().position(|key| *key == moved));
+                self.selected = place.map(|place| (track, place));
             }
-        }
-        if response.clicked() {
-            if let Some(k) = hit_key {
-                self.selected = Some(k);
-                self.track_sel = Some(k.0);
-            } else if let Some(p) = pointer.filter(|p| p.x > lane.left()) {
-                self.playhead = t_of(p.x);
+            Act::Length(to) => {
+                self.data["length"] = json!((to as f64 * FPS as f64).round() / FPS as f64);
+                self.playhead = self.playhead.min(self.length());
             }
-        }
-        if response.dragged() {
-            if let Some(p) = pointer {
-                match self.drag {
-                    Some((ti, ki)) => {
-                        let t = (t_of(p.x) * 20.0).round() / 20.0;
-                        if let Some(key) = self.data["tracks"][ti]["keys"].get_mut(ki) {
-                            key["t"] = json!(t);
-                        }
-                    }
-                    None if p.x > lane.left() => self.playhead = t_of(p.x),
-                    None => {}
-                }
-            }
-        }
-        if response.drag_stopped() {
-            if let Some((ti, ki)) = self.drag.take() {
-                let t = self.data["tracks"][ti]["keys"][ki]["t"].as_f64();
-                if let Some(track) = self.data["tracks"].get_mut(ti) {
-                    sort_keys(track);
-                    let index = track["keys"].as_array().and_then(|k| k.iter().position(|x| x["t"].as_f64() == t)).unwrap_or(ki);
-                    self.selected = Some((ti, index));
-                }
-            }
+            Act::LengthDone | Act::Fold(_) | Act::Locked => {}
         }
     }
 

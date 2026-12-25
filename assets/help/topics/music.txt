@@ -1,0 +1,20 @@
+# Playing notes
+The computer keyboard is a piano, and the octave box moves it up or down.
+[Z S X D C V G B H N J M ,] Lower row keys
+[Q 2 W 3 E R 5 T 6 Y 7 U I] Upper row keys
+[Space] Play or stop
+[Ctrl+Z / Ctrl+Y] Undo and redo
+
+# Tracker
+Cells take hex digits for instrument, volume and effect.
+[Arrows] Move
+[Enter / Delete] Edit cells
+
+# Piano roll
+Drag to draw or move notes.
+[Right-drag] Erase
+[Scroll] Zoom
+[Shift+Scroll] Pan
+
+# Instruments and songs
+Drag the green loop markers on the waveform of a sample instrument. Drop .sf2, .wav, .ogg, .mp3 or .flac to add instruments, or .kmus.json to import songs (web files work).

@@ -85,17 +85,17 @@ impl Paint {
                             let items = [
                                 (Act::Fill, "bucket", "Fill", "Paint the selection with the main colour"),
                                 (Act::Transform, "scale", "Transform", &tip_transform),
-                                (Act::Deselect, "close", "Deselect", &tip_deselect),
-                                (Act::Invert, "hole", "Invert selection", "Select everything that is not selected now"),
+                                (Act::Deselect, "deselect", "Deselect", &tip_deselect),
+                                (Act::Invert, "invert", "Invert selection", "Select everything that is not selected now"),
                                 (Act::Grow, "grow", "Grow", "Make the selection bigger by the Grow / shrink amount"),
-                                (Act::Shrink, "fit", "Shrink", "Make the selection smaller by the Grow / shrink amount"),
+                                (Act::Shrink, "shrink", "Shrink", "Make the selection smaller by the Grow / shrink amount"),
                             ];
                             for (what, icon, label, tip) in items {
                                 if crate::theme::btn_icon(ui, icon, label).on_hover_text(tip).clicked() {
                                     act = Some(what);
                                 }
                             }
-                            crate::ui::menu::icon(ui, "menu", "More: Feather, and how many pixels Grow, Shrink and Feather use", |ui| {
+                            crate::ui::menu::icon(ui, "dots", "More: Feather, and how many pixels Grow, Shrink and Feather use", |ui| {
                                 if crate::ui::menu::item(ui, "liquid", "Feather")
                                     .on_hover_text("Soften the edge by the Feather amount")
                                     .clicked()

@@ -5,17 +5,19 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
 
 1. **One piece per job.** Every button, menu, dialog, panel, tab, list and picker is the shared one. Find it in docs/architecture.md, "Shared pieces", before building UI. If it cannot do what you need, improve it there.
 2. **One entry point per feature.** A control stands in one place. A menu row, a key and Search may lead to the same action; a second button may not. Removing a repeat needs the owner's yes, module by module.
-3. **One filled button per screen:** the main action, Export where the module has one, at the right end of the top bar (`Tab::bar_end`). A screen without Export may fill its own main action. An open dialog counts as its own screen.
+3. **One filled button per screen:** the main action, Export where the module has one, at the right end of the top bar (`Tab::bar_end`). A screen without Export may fill its own main action. Where the accepted picture fills another action (Board: New card), that is the filled one and Export stays in the top bar, quiet (`ExportCard::quiet`). An open dialog counts as its own screen.
 4. **One selected look.** A chosen row, tile, choice or tool gets the quiet SELECTED fill. Rows add a 2 px light edge on the left, tiles a light outline. It is one colour everywhere, also where the pictures vary by a shade. Never an orange fill, bold text or another size.
 5. **Orange means "this one":** the open tab's line, the current tool's icon, what is selected in the work area, the playhead, ticks, and the main button. Never decoration.
 6. **Nothing is darker than the panel it sits on:** fields, lists, tiles, pictures and the area around a canvas are the same or lighter. Only header strips, the top and status bars, and the seams between panels are darker.
-7. **Nothing moves or resizes by itself.** Bars are solid and fixed, never floating over the work. A panel or window changes size only when the user drags it or resizes Kiln's window.
+7. **Nothing moves or resizes by itself.** Bars are solid and fixed, never floating over the work. A panel or window changes size only when the user drags it or resizes Kiln's window. A list keeps a margin for its scroll bar, so it is as wide with the bar as without (call `theme::bars_beside` before an area that scrolls sideways). The kit's numbers and drop-downs keep the width of the longest they showed, and a tool bar the height of its tallest tool. The tests in `tests/unit/ui/theme/stillness.rs` hold these.
 8. **A setting that does not apply** is greyed with the reason in its tooltip, not removed. A tool for another mode is not shown.
 
 ## Habits per module, one kit for all (Fractal, 2026-12-11; made clear 2026-12-22)
 - Inside a module, the habits of the apps its people already use come first: which key does what, which tools there are, what a drag does, which panels are open at the start. Someone who paints expects what painting apps do. Write such a choice in the module's note (docs/modules/<Name>.md).
 - This is never a reason for separate code or a separate look: the keys run through the shared key list, the panels through the shared docks, the menus through the shared menu.
 - Before following or adding a rule, ask how it affects a specialist using that module.
+- Paint is the baseline the other modules are compared with. All its tools stand in the left column, none under a "more tools" button (owner, redesign).
+- A long list (such as the brushes) can be dragged with a pen, not only scrolled with a wheel (owner, redesign).
 
 ## General
 - Icons stand on their own next to their label (no tinted box behind them). Tool and action icons are neutral, the current tool's is orange. Icons of things (a picture, a scene, a sound) take the colour of their kind.
@@ -42,7 +44,7 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
   - Small, 11: secondary details (units, shortcut keys, hints, metadata).
   - Body, 12: most text (buttons, labels, lists, values).
   - Heading, 16: headings inside panels and cards, and the question on a start screen.
-  - Icon, 16: symbols drawn as text that act as icons (+, −, ▶).
+  - Icon, 16: a big single character in a picture of a thing (a letter in a tile). An action never uses a font symbol: it has an icon.
   - Title, 22: screen titles and full-page section titles.
   - Display, 28: large headings, rare (the home page).
   In code: `theme::text::SMALL`, `BODY`, `HEADING`, `TITLE`, `DISPLAY`, `ICON`, never a written number.
@@ -57,7 +59,7 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
 - British spelling, one word per thing ("Shuffle", "Nothing selected"), "×" between sizes, `util::time::ago` for ages, and counts as "{n} layer(s)" through `util::text::pl`. The word list is tests/unit/words_tests.rs.
 - Little text on screen: no line that repeats a heading or sells a feature; a needed instruction is one short sentence.
 - Every input says what it expects: a unit next to numbers (px, s, %), and a greyed example inside empty text fields (e.g. "player_jump").
-- A button's tooltip says what it does and its keys ("Pencil (B)"), built from the tab's action (`Action::tooltip`); an explanation of a tool goes there too, not in a help text. F1 lists, for each open tab, its name, its description and the keys and mouse gestures of its actions, all generated, so they cannot drift. A concept bigger than one button goes in the module's docs note.
+- A button's tooltip says what it does and its keys ("Pencil (B)"), built from the tab's action (`Action::tooltip`); an explanation of a tool goes there too, not in a help text. F1 lists the keys and mouse gestures of the actions, generated, so they cannot drift. A concept bigger than one button is a help topic of that tab (`assets/help/topics/<tab id>.txt`): a title, one or two sentences, and `[keys] what they do` lines only for what has no action.
 - Everything lines up: label, value and icon of a row sit on one middle line; one grid per screen, columns aligned to the left, no mix of alignments (for example the Home wall, and the rows in Settings).
 - Kiln's look comes from its forge theme (warm dark colours, the ember accent, heat lines on Home) and the wallpaper, which dims behind panels. Colours come from the palette below.
 - Animations are quiet and never make you wait.
@@ -67,13 +69,13 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
 - After a big action (import, export), the next step is on screen.
 - Status stays true: nothing claims done or pending when it isn't. A module or game package that has not been through the rework yet (`Module::reworked`, `"reworked"` in kiln_plugin.json) has a small red corner on its card (`theme::not_reworked_corner`), with no text: on the Add-a-module list and Forge's package cards, not on Home's tiles (owner, QA-0047: a corner on every tile looked bad).
 - An empty screen says what to do next, with the button for it.
-- Every action that can have an icon gets one, always the same one. On/off settings are the one switch, `kit::switch`: a box with an orange tick, as in the accepted pictures. In a bar an icon that lights up (`theme::icon_toggle`).
+- Every action that can have an icon gets one, always the same one, and no two actions share one (the table: `ACTIONS` in src/ui/theme/icons.rs). The usual pictures: bin delete, disk save, hand pan, open eye visible. On/off settings are the one switch, `kit::switch`: a box with an orange tick, as in the accepted pictures. In a bar an icon that lights up (`theme::icon_toggle`).
 - Saving: new work saves into the project. "Save to library" puts a copy in the shared library, which any project can reuse and which stays when a project is deleted. The library never keeps two copies of the same thing. As few file dialogs as possible.
 
 
 ## Shortcuts
 Every 3D view uses the same keys and axes (owner, 2026-12-22): W, E, R show the move, rotate and scale gizmo, and Y is up. The keys, axis names and axis colours are in `gfx::gfx3d::gizmo` (`mode_key`, `mode_for_key`, `AXIS_NAMES`, `axis_color`): use them, never write the letters again. Q and E fly the camera only while the right button is held.
-Every module lists its actions and keys as `ui::actions::Action`s, grouped in a `ui::key_list::KeyList` that stands in the registry `modules::key_lists`. F1 (`ui/help.rs`) is the one place that shows them, for every module, and changes any of them; no module has a help window or a page of keys of its own. Choices are saved Kiln-wide in shortcuts.json by `ui/keymap.rs`, whose `RESERVED` list is the fixed keys below plus the shell's. Tooltips, menu labels and F1 read keys from `ui::keymap` or the list (`tip`, `row`), never hard-code them; hints still written by hand in a module whose code looks for its default keys (`Runs::InTab`) are turned into the user's keys where they are drawn (`key_list::shown`).
+Every module lists its actions and keys as `ui::actions::Action`s, grouped in a `ui::key_list::KeyList` that stands in the registry `modules::key_lists`. F1 (`ui/help.rs`) is the one place that shows them, for every module, beside the help topics, and changes any of them; no module has a help window or a page of keys of its own. Choices are saved Kiln-wide in shortcuts.json by `ui/keymap.rs`, whose `RESERVED` list is the fixed keys below plus the shell's. Tooltips, menu labels and F1 read keys from `ui::keymap` or the list (`tip`, `row`), never hard-code them; hints still written by hand in a module whose code looks for its default keys (`Runs::InTab`) are turned into the user's keys where they are drawn (`key_list::shown`).
 The defaults differ per module, like the standard apps of its field (Habits, above); the code that reads, shows and changes them is one. Only these keys mean the same in every module (plus the shell's own: Ctrl+K, Ctrl+P or F3 command palette, Ctrl+Tab and Ctrl+Shift+Tab next and previous module, Ctrl+W close, Ctrl+, settings, Ctrl+Shift+M messages, Ctrl+Shift+D developer overlay):
 
 | Keys | Does |
@@ -119,7 +121,7 @@ Surfaces, darkest to lightest:
 | SELECTED_EDGE | #c9bbb0 | the 2 px edge of a chosen row, the outline of a chosen tile |
 | SHADOW | #120f0e | only see-through: the shadow under what floats, the dimming behind words on a picture |
 
-States are never coloured by hand: `theme::look` draws a row, tile, choice, control or main button in its `State` (rest, hover, pressed, selected, off, error), and `theme::focus_ring` the 2 px ring of key focus. The main button keeps its colour under the pointer and gains a light outline, so its label stays readable.
+States are never coloured by hand: `theme::look` draws a row, tile, choice, control or main button in its `State` (rest, hover, pressed, selected, off, error; a main or delete button that is off is a grey control with a muted label, so it does not look pressable), and `theme::focus_ring` the 2 px ring of key focus. The main button keeps its colour under the pointer and gains a light outline, so its label stays readable.
 
 Text:
 - TEXT #f3ebe4: main text
@@ -212,16 +214,16 @@ Mockups: docs/design/redesign-modules/*.png (13 modules, Home, Shell, Adaptive, 
 - Inside a module follow the habits of the apps its users know, with Kiln's identity (links to where things are used in the project, the project palette, Forest-jam style sample content). Never name a real product in the UI, except tools Kiln really integrates (Blender, Ink, GDScript, Godot).
 
 ### Shell and Home (M-Home, M-Shell)
-- Home keeps today's structure: header "What are you making?" with a find field; Project dropdown, "New to making games?", Clone from GitHub (optional, needs a network), Git Tracker shortcut; Pinned row (6 slots, numbers 1 to 6, "drag a module here"; a pinned module no longer shows in its group); Recent files with thumbnails; Arrange modules; compact grouped module columns (Art, Planning, 3D with Levels, Writing with Forge, Kiln) with only the kept modules.
+- Home (redesign 3.5): a Projects column; "What are you making?"; Pinned row (6 slots, numbers 1 to 6; a pinned module shows only there); More modules tiles; To do cards; Recent files with pictures. Search is the top bar's (Ctrl K) only.
 - Everything fits at normal window sizes without scrolling and without a visible scrollbar.
-- No module switcher dropdown, no project templates, no big module tiles. Modules open from Home, the pinned row, Search (Ctrl K) or the open-module tabs in the top bar (Home first, then one tab per open module with its icon, close on hover).
-- Top bar, as in the accepted pictures: Kiln, ☰, Home, the open modules' tabs (with their icon) and the project drop-down at the left; Play in the middle (Forge); Undo, Redo, Search (Ctrl K), Settings, account, Help and Export at the right. Version and update status keep a place (task 3.1 picks it).
+- No module switcher dropdown, no project templates, no big module tiles (Home's tiles are one row high). Modules open from Home, the pinned row, Search (Ctrl K) or the open-module tabs in the top bar (Home first, then one tab per open module with its icon, close on hover).
+- Top bar, the same in every module and for every account (`app/shell/tab_strip.rs` and `top_bar.rs`): Kiln (it is Home), ☰ (File, Edit, then the module's menus; a plain icon button, coloured only while open), the open modules' tabs and the project drop-down at the left; what runs the module in the middle (Play in Forge, Run in Code); at the right, each at a fixed place, the file's name with a quiet saved state (empty while there is no file to name), Undo, Redo, Search (Ctrl K), Settings, your picture, Help and Export. A module without Export leaves its place empty. What comes and goes (Git, the team's work, an update of Kiln) stands left of the fixed places. The version is in Settings > About, and on Home in the file's place. Undo and Redo are also the first rows of Edit in every module (`Tab::edit_items` adds the rest). Unsaved work has one mark: an orange dot after the tab's name, beside the close cross.
 - Dialogs name the thing and put the safe choice first. The update toast never blocks (Later, Restart to update).
 
 ### Background picture and pattern
-- The heat-line pattern with sparks shows, faint, only in Home's empty areas, never behind text, windows, menus or work (owner, 2026-12-22; the code still draws it in modules until task 2.15). The picture sits behind see-through chrome (panel backgrounds and the gaps between panels), under a warm tint set by Strength.
+- The heat-line pattern with sparks shows, faint, only in Home's empty areas, never behind text, windows, menus or work (owner, 2026-12-22): Home cuts its content columns out of both (`HeatSlot::fill`). The picture sits behind see-through chrome (panel backgrounds and the gaps between panels), under a warm tint set by Strength.
 - Never draw them where colour or pixels must be exact: colour wheel and sliders, swatches and palettes, canvases, viewports and previews, thumbnails and layer images, text fields and code. Define these areas once in the shared panel system (extend wallpaper::exclude), never per module. A picture behind the colour wheel caused visible lines.
-- How it is built (step 2): the shell paints the window's back, the picture (alpha set by Strength: the tint) and the pattern on the background layer before any panel; while either shows, chrome surfaces (`theme::chrome`: docks, panel headers, gaps; `theme::back_fill` for the back) are see-through at CHROME_ALPHA, otherwise exact. Floating windows, menus, controls and fields stay opaque. Solid areas: `wallpaper::solid(ui, rect, Solid::..)` before drawing (an opaque backing now, cut out of the picture and pattern from the next frame); `wallpaper::exclude(rect)` for canvases and views that paint themselves opaque.
+- How it is built (step 2): the shell paints the window's back, the picture (alpha set by Strength: the tint) on the background layer before any panel; while it shows, chrome surfaces (`theme::chrome`: docks, panel headers, gaps; `theme::back_fill` for the back) are see-through at CHROME_ALPHA, otherwise exact. Floating windows, menus, controls and fields stay opaque. Solid areas: `wallpaper::solid(ui, rect, Solid::..)` before drawing (an opaque backing now, cut out of the picture from the next frame); `wallpaper::exclude(rect)` for canvases and views that paint themselves opaque.
 - Keep every Look control (strength, per-module pick, random pool, adult toggle, heat lines, pattern strength, motion, sparks, reset). Settings shows the list as "Where the picture never shows".
 
 ### States and accessibility (M-States, M-Access)

@@ -1,5 +1,5 @@
+use super::model_keys::{Cmd, Elem};
 use super::*;
-use crate::ui::window;
 use egui::Align2;
 use rayon::prelude::*;
 
@@ -12,6 +12,21 @@ fn axis_of(n: Vec3) -> usize {
     } else {
         2
     }
+}
+
+/// How much of the width the large view takes when there are four.
+const LARGE_VIEW: f32 = 0.7;
+
+/// One large view and, in a column at its right, three small ones (top, front, side), 2 px apart.
+fn quad_rects(area: Rect) -> [Rect; 4] {
+    let x = area.min.x + area.width() * LARGE_VIEW;
+    let h = area.height() / 3.0;
+    let small = |i: f32| {
+        let top = if i == 0.0 { area.min.y } else { area.min.y + h * i + 1.0 };
+        let bottom = if i == 2.0 { area.max.y } else { area.min.y + h * (i + 1.0) - 1.0 };
+        Rect::from_min_max(pos2(x + 1.0, top), pos2(area.max.x, bottom))
+    };
+    [Rect::from_min_max(area.min, pos2(x - 1.0, area.max.y)), small(0.0), small(1.0), small(2.0)]
 }
 
 impl BuildTab {
@@ -37,14 +52,7 @@ impl BuildTab {
             self.r.select_slot(0);
             ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| self.viewport_pane(ui, scene, cx));
         } else {
-            let (cx0, cy0) = (area.center().x, area.center().y);
-            let g = 1.0;
-            let rects = [
-                Rect::from_min_max(area.min, pos2(cx0 - g, cy0 - g)),
-                Rect::from_min_max(pos2(cx0 + g, area.min.y), pos2(area.max.x, cy0 - g)),
-                Rect::from_min_max(pos2(area.min.x, cy0 + g), pos2(cx0 - g, area.max.y)),
-                Rect::from_min_max(pos2(cx0 + g, cy0 + g), area.max),
-            ];
+            let rects = quad_rects(area);
             let busy = ctx.input(|i| i.pointer.any_down()) || self.gdrag.is_some() || self.modal.is_some() || self.grab;
             if !busy {
                 if let Some(i) = ctx.input(|i| i.pointer.latest_pos()).and_then(|p| rects.iter().position(|r| r.contains(p))) {
@@ -64,8 +72,9 @@ impl BuildTab {
                 }
                 let r = rects[i];
                 self.r.select_slot(i);
+                let posed = self.anim.as_ref().filter(|_| self.animating).and_then(|a| a.posed());
                 let fp = render::FrameParams {
-                    scene,
+                    scene: posed.unwrap_or(scene),
                     shared: &*cx.shared,
                     cam: &self.panes[i],
                     px: ((r.width() * ppp) as u32, (r.height() * ppp) as u32),
@@ -74,6 +83,7 @@ impl BuildTab {
                     work_y: self.work_y,
                     hover: render::Hover::default(),
                     transient: &none,
+                    aside: self.iso.as_ref(),
                 };
                 let tex = self.r.render(&fp);
                 let p = ui.painter_at(r);
@@ -87,8 +97,13 @@ impl BuildTab {
             ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| self.viewport_pane(ui, scene, cx));
             let p = ui.painter();
             self.pane_label(p, r, self.cam.view, crate::theme::TEXT, scene);
-            p.line_segment([pos2(cx0, area.min.y), pos2(cx0, area.max.y)], egui::Stroke::new(2.0, crate::theme::BAR));
-            p.line_segment([pos2(area.min.x, cy0), pos2(area.max.x, cy0)], egui::Stroke::new(2.0, crate::theme::BAR));
+            // The seams: left of the small views and between them.
+            let gap = egui::Stroke::new(2.0, crate::theme::WINDOW_GAP);
+            let x = rects[1].min.x - 1.0;
+            p.line_segment([pos2(x, area.min.y), pos2(x, area.max.y)], gap);
+            for s in &rects[2..] {
+                p.line_segment([pos2(x, s.min.y - 1.0), pos2(area.max.x, s.min.y - 1.0)], gap);
+            }
             p.rect_stroke(r, 0.0, egui::Stroke::new(1.0, crate::theme::SEPARATOR), egui::StrokeKind::Inside);
         }
     }
@@ -102,6 +117,10 @@ impl BuildTab {
         }
     }
     fn viewport_pane(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
+        if self.animating {
+            self.animate_pane(ui, scene, cx);
+            return;
+        }
         let ctx = ui.ctx().clone();
         let ppp = ctx.pixels_per_point();
         let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
@@ -135,7 +154,7 @@ impl BuildTab {
         let (pressed, down, released) = ctx.input(|i| {
             (i.pointer.button_pressed(PointerButton::Primary), i.pointer.primary_down(), i.pointer.button_released(PointerButton::Primary))
         });
-        let covered = self.mk.menu.is_some() || self.mk.search.is_some();
+        let covered = self.mk.menu.is_some();
         let (pressed, released) = (pressed && !covered, released && !covered);
         let right_press = ctx.input(|i| i.pointer.button_pressed(PointerButton::Secondary));
         if self.kind == Kind::Model && right_press && mods.shift && !self.grab && !self.mk.keyed {
@@ -221,58 +240,7 @@ impl BuildTab {
             self.cancel_modal(scene);
             self.no_menu = true;
         }
-        if resp.dragged_by(PointerButton::Secondary) && !self.grab && self.mk.lasso.is_none() && !walking {
-            let d = resp.drag_delta();
-            if self.cam.view == ViewName::Persp {
-                self.cam.orbit(d.x, d.y);
-            } else {
-                self.cam.pan(d.x, d.y, h);
-            }
-            if self.cam.view == ViewName::Persp && self.cam.through.is_none() {
-                let k = |key| ctx.input(|i| i.key_down(key));
-                let mut mv = Vec3::ZERO;
-                if k(Key::W) {
-                    mv.z += 1.0;
-                }
-                if k(Key::S) {
-                    mv.z -= 1.0;
-                }
-                if k(Key::D) {
-                    mv.x += 1.0;
-                }
-                if k(Key::A) {
-                    mv.x -= 1.0;
-                }
-                if k(Key::E) {
-                    mv.y += 1.0;
-                }
-                if k(Key::Q) {
-                    mv.y -= 1.0;
-                }
-                if mv != Vec3::ZERO {
-                    self.cam.fly(mv.normalize() * (if mods.shift { 24.0 } else { 8.0 }) * cx.dt.max(0.001));
-                    ctx.request_repaint();
-                }
-            }
-            if self.block.is_some() {
-                self.block = None;
-            }
-        }
-        if resp.dragged_by(PointerButton::Middle) {
-            let d = resp.drag_delta();
-            if self.kind == Kind::Model && mods.shift {
-                self.cam.pan(d.x, d.y, h);
-            } else if self.kind == Kind::Model && (mods.ctrl || mods.command) {
-                self.cam.zoom(-d.y * 0.5);
-            } else if self.kind == Kind::Model {
-                if self.cam.view != ViewName::Persp {
-                    self.cam.set_view(ViewName::Persp);
-                }
-                self.cam.orbit(d.x, d.y);
-            } else {
-                self.cam.pan(d.x, d.y, h);
-            }
-        }
+        self.steer(&ctx, &resp, mods, walking, cx.dt);
         if self.mk.keyed && self.tool == Tool::LoopCut && self.modal.is_none() {
             let steps: i32 = ctx.input(|i| {
                 i.events.iter().map(|e| if let egui::Event::MouseWheel { delta, .. } = e { delta.y.signum() as i32 } else { 0 }).sum()
@@ -371,19 +339,7 @@ impl BuildTab {
         }
         self.picker.rest = if self.sel.mode != Mode::Object { self.sel.active() } else { None };
         let in_rect = |p: Option<egui::Pos2>| p.filter(|p| rect.contains(*p));
-        let aspect = w / h;
-        if let Some(key) = self.shelf_drag.clone() {
-            self.hud = "Drop to place - release over the viewport".into();
-            if let Some(p) = in_rect(ptr) {
-                self.ghost_preview(scene, &key, self.ray(rect, p));
-            }
-            if ctx.input(|i| i.pointer.any_released()) {
-                if let Some(p) = in_rect(ptr) {
-                    self.drop_shelf(scene, cx, &key, self.ray(rect, p));
-                }
-                self.shelf_drag = None;
-            }
-        }
+        self.shelf_drop(scene, cx, rect, &ctx);
         if self.modal.is_some() && !matches!(self.tool, Tool::Extrude | Tool::Inset | Tool::Bevel | Tool::LoopCut) {
             self.modal_cancel(scene);
         }
@@ -629,11 +585,9 @@ impl BuildTab {
                 );
             }
         }
-        if self.kind == Kind::Model {
-            self.keep_hidden_in_edit_only(scene);
-        }
+        self.keep_hidden_in_edit_only(scene);
         self.weight_overlay(scene);
-        self.block_preview(scene);
+        self.block_preview();
         if self.kind == Kind::Level {
             self.draw_links(scene);
             self.draw_walkable(scene);
@@ -663,6 +617,7 @@ impl BuildTab {
             work_y: self.work_y,
             hover: self.hover,
             transient: &self.transient,
+            aside: self.iso.as_ref(),
         };
         let tex = self.r.render(&fp);
         if self.r.animating() {
@@ -703,7 +658,7 @@ impl BuildTab {
             painter.image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             self.rendered = true;
         }
-        if let Some((org, basis)) = self.gizmo_frame(scene) {
+        if let Some((org, basis)) = self.gizmo_frame(scene).filter(|_| !self.gizmo_hidden() || self.gdrag.is_some()) {
             let view = gizmo::GView { cam: &self.cam, size: Vec2::new(w, h), origin: org, basis };
             let active = self.gdrag.as_ref().map(|g| g.d.handle);
             gizmo::draw(&painter, rect, self.gizmo_mode, &view, self.gizmo_hover, active);
@@ -724,16 +679,7 @@ impl BuildTab {
             self.draw_cursor(rect, &painter);
             self.circle_input(scene, rect, &ctx, &painter);
         }
-        if let (Some(t), Some(p)) = (self.mat_drag, ptr) {
-            if let Some(img) = (t != u32::MAX).then(|| self.thumb(&ctx, cx.shared, t)).flatten() {
-                ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("mat_drag"))).image(
-                    img,
-                    Rect::from_center_size(p, vec2(44.0, 44.0)),
-                    Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                    crate::theme::a(crate::theme::TEXT, 220),
-                );
-            }
-        }
+        self.mat_drag_picture(&ctx, cx.shared);
         if self.tool == Tool::Merge {
             self.merge_draw(scene, &painter, rect, in_rect(ptr));
         }
@@ -749,7 +695,122 @@ impl BuildTab {
                 );
             }
         }
-        let _ = aspect;
+        self.draw_hud(&painter, rect);
+        self.axis_widget(ui, rect);
+        if !self.grab && !self.no_menu && !self.mk.keyed && self.mk.circle.is_none() && !mods.shift {
+            crate::ui::menu::right_click(&resp, |ui| {
+                self.view_rows(ui, scene, cx);
+            });
+        }
+        if ctx.input(|i| i.pointer.any_released()) && !cancelled {
+            self.no_menu = false;
+        }
+        if let Some(at) = self.add_menu {
+            let mut added = false;
+            let area = crate::ui::menu::at_point(&ctx, egui::Id::unique("build_add"), at, "Add", |ui| added = self.add_rows(ui, scene, cx));
+            let away = crate::theme::esc_pressed(&ctx)
+                || ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !area.contains(p)));
+            if added || away {
+                self.add_menu = None;
+            }
+        }
+        self.ctrl_held = mods.ctrl || mods.command;
+        if self.kind == Kind::Model {
+            self.adjust_panel(scene, &ctx);
+            self.model_popups(scene, cx, &ctx);
+        }
+    }
+
+    /// Turning, moving and flying the view with the right and the middle button.
+    pub(super) fn steer(&mut self, ctx: &egui::Context, resp: &egui::Response, mods: egui::Modifiers, walking: bool, dt: f32) {
+        let h = resp.rect.height().max(1.0);
+        if resp.dragged_by(PointerButton::Secondary) && !self.grab && self.mk.lasso.is_none() && !walking {
+            let d = resp.drag_delta();
+            if self.cam.view == ViewName::Persp {
+                self.cam.orbit(d.x, d.y);
+            } else {
+                self.cam.pan(d.x, d.y, h);
+            }
+            if self.cam.view == ViewName::Persp && self.cam.through.is_none() {
+                let k = |key| ctx.input(|i| i.key_down(key));
+                let mut mv = Vec3::ZERO;
+                if k(Key::W) {
+                    mv.z += 1.0;
+                }
+                if k(Key::S) {
+                    mv.z -= 1.0;
+                }
+                if k(Key::D) {
+                    mv.x += 1.0;
+                }
+                if k(Key::A) {
+                    mv.x -= 1.0;
+                }
+                if k(Key::E) {
+                    mv.y += 1.0;
+                }
+                if k(Key::Q) {
+                    mv.y -= 1.0;
+                }
+                if mv != Vec3::ZERO {
+                    self.cam.fly(mv.normalize() * (if mods.shift { 24.0 } else { 8.0 }) * dt.max(0.001));
+                    ctx.request_repaint();
+                }
+            }
+            if self.block.is_some() {
+                self.block = None;
+            }
+        }
+        if resp.dragged_by(PointerButton::Middle) {
+            let d = resp.drag_delta();
+            if self.kind == Kind::Model && mods.shift {
+                self.cam.pan(d.x, d.y, h);
+            } else if self.kind == Kind::Model && (mods.ctrl || mods.command) {
+                self.cam.zoom(-d.y * 0.5);
+            } else if self.kind == Kind::Model {
+                if self.cam.view != ViewName::Persp {
+                    self.cam.set_view(ViewName::Persp);
+                }
+                self.cam.orbit(d.x, d.y);
+            } else {
+                self.cam.pan(d.x, d.y, h);
+            }
+        }
+    }
+
+    /// A shape dragged in from the shelf: where it would land, and putting it there.
+    pub(super) fn shelf_drop(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, rect: Rect, ctx: &egui::Context) {
+        let at = ctx.input(|i| i.pointer.latest_pos()).filter(|p| rect.contains(*p));
+        if let Some(key) = self.shelf_drag.clone() {
+            self.hud = "Drop to place - release over the viewport".into();
+            if let Some(p) = at {
+                self.ghost_preview(scene, &key, self.ray(rect, p));
+            }
+            if ctx.input(|i| i.pointer.any_released()) {
+                if let Some(p) = at {
+                    self.drop_shelf(scene, cx, &key, self.ray(rect, p));
+                }
+                self.shelf_drag = None;
+            }
+        }
+    }
+
+    /// The texture being dragged onto a model, at the pointer.
+    pub(super) fn mat_drag_picture(&mut self, ctx: &egui::Context, shared: &Shared) {
+        let ptr = ctx.input(|i| i.pointer.latest_pos());
+        if let (Some(t), Some(p)) = (self.mat_drag, ptr) {
+            if let Some(img) = (t != u32::MAX).then(|| self.thumb(ctx, shared, t)).flatten() {
+                ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("mat_drag"))).image(
+                    img,
+                    Rect::from_center_size(p, vec2(44.0, 44.0)),
+                    Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                    crate::theme::a(crate::theme::TEXT, 220),
+                );
+            }
+        }
+    }
+
+    pub(super) fn draw_hud(&self, painter: &egui::Painter, rect: Rect) {
         if !self.hud.is_empty() {
             painter.text(
                 rect.center_top() + vec2(0.0, 12.0),
@@ -758,65 +819,6 @@ impl BuildTab {
                 egui::FontId::proportional(crate::theme::text::BODY),
                 crate::theme::DECORATION,
             );
-        }
-        self.axis_widget(ui, rect);
-        if !self.grab && !self.no_menu && !self.mk.keyed && self.mk.circle.is_none() && !mods.shift {
-            crate::ui::menu::right_click(&resp, |ui| {
-                if self.kind == Kind::Model { self.context_items(ui, scene, cx) } else { self.view_menu(ui, scene) }
-            });
-        }
-        if ctx.input(|i| i.pointer.any_released()) && !cancelled {
-            self.no_menu = false;
-        }
-        if let Some(at) = self.add_menu {
-            let mut add: Option<&'static str> = None;
-            let mut tool: Option<Tool> = None;
-            let area = crate::ui::menu::at_point(&ctx, egui::Id::unique("build_add"), at, "Add", |ui| {
-                ui.label(egui::RichText::new("Mesh").small().color(crate::theme::TEXT_MUTED));
-                for (l, k) in [
-                    ("Cube", "box"),
-                    ("Plane", "plane"),
-                    ("Cylinder", "cylinder"),
-                    ("Cone", "cone"),
-                    (if self.kind == Kind::Model { "UV Sphere" } else { "Sphere" }, "sphere"),
-                    ("Torus", "torus"),
-                    ("Pyramid", "pyramid"),
-                    ("Dome", "dome"),
-                    ("Tube", "tube"),
-                    ("Wedge", "wedge"),
-                    ("Prism", "prism"),
-                ] {
-                    if crate::ui::menu::item(ui, "cube", l).clicked() {
-                        add = Some(k);
-                    }
-                }
-                ui.separator();
-                for (icon, l, t) in [("bone", "Bone", Tool::Bone), ("light", "Light", Tool::Light), ("camera", "Camera", Tool::Camera)] {
-                    if crate::ui::menu::item(ui, icon, l).clicked() {
-                        tool = Some(t);
-                    }
-                }
-            });
-            let outside = ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !area.contains(p)));
-            if let Some(k) = add {
-                let at = if self.kind == Kind::Model { self.mk.cursor } else { Vec3::ZERO };
-                let pl = ops::Place { x: at.x, y: at.y, z: at.z, rot_y: 0.0, snap: self.snap && self.kind == Kind::Level };
-                let mt = self.active_mat;
-                if ops::add_primitive(scene, &mut self.sel, cx.shared, k, &pl, mt).is_some() {
-                    self.as_model_primitive(scene, k);
-                }
-                self.add_menu = None;
-            } else if let Some(t) = tool {
-                self.set_tool(t);
-                self.add_menu = None;
-            } else if outside {
-                self.add_menu = None;
-            }
-        }
-        self.ctrl_held = mods.ctrl || mods.command;
-        if self.kind == Kind::Model {
-            self.adjust_panel(scene, &ctx);
-            self.model_popups(scene, cx, &ctx);
         }
     }
 
@@ -956,7 +958,7 @@ impl BuildTab {
             self.hud = crate::util::text::pl(format!("Knife: {} point(s). Enter cuts, Esc cancels", self.knife.len()));
         }
     }
-    fn drop_preview(&mut self, scene: &BuildScene, rect: Rect, ptr: Option<egui::Pos2>) {
+    pub(super) fn drop_preview(&mut self, scene: &BuildScene, rect: Rect, ptr: Option<egui::Pos2>) {
         let Some(p) = ptr.filter(|p| rect.contains(*p)) else { return };
         let Some(h) = self.pick_obj(scene, self.ray(rect, p)) else { return };
         let Some(o) = scene.obj(h.id).filter(|o| o.is_mesh()) else { return };
@@ -1017,7 +1019,7 @@ impl BuildTab {
         }
     }
 
-    fn axis_widget(&mut self, ui: &mut egui::Ui, rect: Rect) {
+    pub(super) fn axis_widget(&mut self, ui: &mut egui::Ui, rect: Rect) {
         let c = rect.right_top() + vec2(-40.0, 40.0);
         let v = self.cam.view_matrix();
         let mut items: Vec<(f32, egui::Vec2, &str, ViewName, Color32, bool)> = vec![];
@@ -1062,98 +1064,6 @@ impl BuildTab {
             self.cam.set_view(v);
         }
     }
-    fn view_menu(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
-        ui.set_min_width(190.0);
-        let edit = self.sel.mode != Mode::Object;
-        let n = if edit { self.sel.sub_count() } else { self.sel.objs.len() };
-        let row = |ui: &mut egui::Ui, on: bool, l: &str, k: &str| {
-            crate::ui::menu::item_if(ui, on, "", &format!("{}  {}", &l, k)).on_disabled_hover_text("Select something first").clicked()
-        };
-        if edit {
-            if row(ui, n > 0, "Move freely", "G") {
-                self.move_freely();
-                ui.close();
-            }
-            if row(ui, n > 0, "Fill", "") {
-                let m = self.active_mat;
-                self.run(scene, |s, sel| ops::fill_selection(s, sel, m));
-                ui.close();
-            }
-            if row(ui, n > 0, "Dissolve", "") {
-                self.run(scene, |s, sel| ops::dissolve_selection(s, sel));
-                ui.close();
-            }
-            if row(ui, n > 0, "Delete", "X") {
-                self.run(scene, |s, sel| ops::delete_selection(s, sel));
-                ui.close();
-            }
-            ui.separator();
-            if row(ui, n > 0, "Select linked", "L") {
-                ops::select_linked(scene, &mut self.sel);
-                ui.close();
-            }
-            if row(ui, n > 0, "Grow selection", "=") {
-                ops::grow(scene, &mut self.sel);
-                ui.close();
-            }
-            if row(ui, true, "Invert selection", "Ctrl+I") {
-                ops::invert(scene, &mut self.sel);
-                ui.close();
-            }
-            ui.separator();
-            if row(ui, true, "Back to object mode", "Tab") {
-                self.set_tool(Tool::Select);
-                self.set_mode(scene, Mode::Object);
-                ui.close();
-            }
-        } else {
-            if row(ui, n > 0, "Move freely", "G") {
-                self.move_freely();
-                ui.close();
-            }
-            if row(ui, n > 0, "Duplicate and move", "Shift+D") {
-                self.run(scene, |s, sel| ops::duplicate(s, sel));
-                self.move_freely();
-                ui.close();
-            }
-            if row(ui, n > 0, "Rename", "F2") {
-                self.begin_rename(scene);
-                ui.close();
-            }
-            if row(ui, n > 0, "Delete", "X") {
-                self.run(scene, |s, sel| ops::delete_selection(s, sel));
-                ui.close();
-            }
-            ui.separator();
-            if row(ui, n > 0, "Edit mesh", "Tab") {
-                self.set_mode(scene, Mode::Face);
-                ui.close();
-            }
-            if row(ui, n > 0, "Hide", "H") {
-                for id in self.sel.objs.clone() {
-                    if let Some(o) = scene.obj_mut(id) {
-                        o.visible = false;
-                    }
-                }
-                scene.touch();
-                self.commit(scene, "hide");
-                ui.close();
-            }
-            if row(ui, n > 0 || self.iso.is_some(), if self.iso.is_some() { "Exit isolate" } else { "Isolate" }, "/") {
-                self.toggle_isolate(scene);
-                ui.close();
-            }
-        }
-        ui.separator();
-        if row(ui, true, "Frame", "F") {
-            self.focus(scene);
-            ui.close();
-        }
-        if row(ui, true, if self.quad { "One view" } else { "Four views" }, "Alt+Q") {
-            self.toggle_quad();
-            ui.close();
-        }
-    }
     pub(super) fn toggle_quad(&mut self) {
         self.quad = !self.quad;
         if self.quad {
@@ -1180,30 +1090,12 @@ impl BuildTab {
             self.quad_frame = true;
         }
     }
-    pub(super) fn toggle_isolate(&mut self, scene: &mut BuildScene) {
-        match self.iso.take() {
-            Some(saved) => {
-                for (id, v) in saved {
-                    if let Some(o) = scene.obj_mut(id) {
-                        o.visible = v;
-                    }
-                }
-            }
-            None => {
-                if self.sel.objs.is_empty() {
-                    return;
-                }
-                self.iso = Some(scene.objects.iter().map(|o| (o.id, o.visible)).collect());
-                let keep = self.sel.objs.clone();
-                for o in scene.objects.iter_mut() {
-                    if o.is_mesh() && !keep.contains(&o.id) {
-                        o.visible = false;
-                    }
-                }
-            }
-        }
-        scene.touch();
-        self.key = (scene.sgen, scene.xgen);
+    /// Shows only the picked meshes in this tab's views, or everything again. The scene does not change.
+    pub(super) fn toggle_isolate(&mut self, scene: &BuildScene) {
+        let picked = &self.sel.objs;
+        self.iso = (self.iso.is_none() && !picked.is_empty())
+            .then(|| scene.objects.iter().filter(|o| o.is_mesh() && !picked.contains(&o.id)).map(|o| o.id).collect());
+        self.lv.walk_cache = Default::default();
     }
     pub(super) fn begin_rename(&mut self, scene: &BuildScene) {
         if let Some(o) = self.sel.active().and_then(|i| scene.obj(i)) {
@@ -1225,45 +1117,12 @@ impl BuildTab {
         });
         if done {
             if let Some(id) = self.sel.active() {
-                let u = scene.unique_name(&n, Some(id));
-                if let Some(o) = scene.obj_mut(id) {
-                    o.name = u;
-                }
-                scene.reindex();
+                entities::rename(scene, id, &n);
                 scene.touch();
                 self.commit(scene, "rename");
             }
         } else if !cancel {
             self.rename = Some(n);
-        }
-    }
-    pub(super) fn history_window(&mut self, ctx: &egui::Context, scene: &mut BuildScene) {
-        if !self.history {
-            return;
-        }
-        let mut open = true;
-        let mut go = None;
-        window::Window::new("History")
-            .open(&mut open)
-            .esc_closes(false)
-            .default_size(vec2(240.0, 320.0))
-            .default_pos(self.vp_rect.right_top() + vec2(-260.0, 40.0))
-            .show(ctx, |ui| {
-                egui::ScrollArea::vertical().auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
-                    for (i, s) in self.undo.iter().enumerate() {
-                        if crate::theme::kit::selectable_label(ui, i == self.undo_idx, &s.label)
-                            .on_hover_text("Go back to this point")
-                            .clicked()
-                        {
-                            go = Some(i);
-                        }
-                    }
-                });
-            });
-        self.history = open;
-        if let Some(i) = go {
-            self.undo_idx = i;
-            self.restore(scene, i);
         }
     }
     pub(super) fn run_named(&mut self, id: &str, scene: &mut BuildScene) {
@@ -1278,8 +1137,8 @@ impl BuildTab {
             "modelling" => self.leave_animate(scene),
             "quad" => self.toggle_quad(),
             "frame" => self.focus(scene),
-            "history" => self.history = !self.history,
-            "uv" => self.uv.open = !self.uv.open,
+            "history" => self.flip_panel = Some(super::docks::HISTORY),
+            "uv" => self.flip_panel = Some(super::docks::UV),
             "isolate" => self.toggle_isolate(scene),
             "undo" => self.do_undo(scene),
             "redo" => self.do_redo(scene),
@@ -1328,7 +1187,7 @@ impl BuildTab {
             Tool::LoopCut => "Hover an edge to preview the ring. Press and drag to slide it, release to cut.",
             Tool::Subdivide => "Click a face to split it. Shift-click for the whole mesh. Smooth rounds the whole mesh.",
             Tool::Collider => "Pick a type above, then click meshes to apply it. Green wire shows what collides.",
-            Tool::Fog => "Drag the footprint, move up and click for the height. Its settings are in the Object tab on the right.",
+            Tool::Fog => "Drag the footprint, move up and click for the height. Its settings are in the Properties tab on the right.",
             Tool::Merge => "Drag a vertex onto another, or click one then the other. Selected vertices go together. Esc cancels.",
             Tool::Separate => "Click a connected part to make it its own object. Clicking a selected face splits off the selection.",
             Tool::Mirror => "Pick an axis above, then click a mesh. Symmetrize keeps the side you click and copies it across.",
@@ -1363,22 +1222,21 @@ impl BuildTab {
         }
     }
 
-    fn drop_shelf(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, key: &str, ray: (Vec3, Vec3)) {
+    /// Where something dropped along `ray` lands, and its height: on what is under it, else on the work plane.
+    fn drop_spot(&mut self, scene: &BuildScene, ray: (Vec3, Vec3)) -> Option<(Vec3, f32)> {
+        if let Some(h) = self.pick_obj(scene, ray) {
+            return Some((h.point, if h.normal.y > 0.5 { h.point.y } else { ops::snap(h.point.y, scene.grid, self.snap) }));
+        }
         let (o, d) = ray;
-        let g = scene.grid;
-        let (pt, y) = match self.pick_obj(scene, ray) {
-            Some(h) => (h.point, if h.normal.y > 0.5 { h.point.y } else { ops::snap(h.point.y, g, self.snap) }),
-            None => {
-                if d.y.abs() < 1e-6 {
-                    return;
-                }
-                let t = (self.work_y - o.y) / d.y;
-                if t <= 0.0 {
-                    return;
-                }
-                (o + d * t, self.work_y)
-            }
-        };
+        if d.y.abs() < 1e-6 {
+            return None;
+        }
+        let t = (self.work_y - o.y) / d.y;
+        (t > 0.0).then(|| (o + d * t, self.work_y))
+    }
+
+    fn drop_shelf(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, key: &str, ray: (Vec3, Vec3)) {
+        let Some((pt, y)) = self.drop_spot(scene, ray) else { return };
         let pl = ops::Place { x: pt.x, y, z: pt.z, rot_y: 0.0, snap: self.snap };
         self.tool = Tool::Select;
         self.lv.drop_normal = self.pick_obj(scene, ray).map(|h| h.normal);
@@ -1411,7 +1269,7 @@ impl BuildTab {
         let frame = self.gizmo_frame(scene);
         let local = |p: egui::Pos2| Vec2::new(p.x - rect.min.x, p.y - rect.min.y);
         self.gizmo_hover = None;
-        if let (Some((org, basis)), Some(p), true) = (&frame, ptr, hovered && self.gdrag.is_none()) {
+        if let (Some((org, basis)), Some(p), true) = (&frame, ptr, hovered && self.gdrag.is_none() && !self.gizmo_hidden()) {
             let v = gizmo::GView { cam: &self.cam, size, origin: *org, basis: *basis };
             self.gizmo_hover = gizmo::hit_test(self.gizmo_mode, &v, local(p));
         }
@@ -1662,46 +1520,37 @@ impl BuildTab {
             }
         }
     }
-    fn element_under(&mut self, scene: &BuildScene, rect: Rect, ppp: f32, p: egui::Pos2) -> bool {
-        let ray = self.ray(rect, p);
-        if self.sel.mode == Mode::Object {
-            return self.pick_obj(scene, ray).is_some();
-        }
-        let Some(id) = self.sel.active() else { return false };
-        let px = ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32);
-        let cur = Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp);
+    /// The point, edge or face of the edited mesh under the pointer.
+    pub(super) fn element_at(&mut self, scene: &BuildScene, rect: Rect, ppp: f32, p: egui::Pos2) -> Option<Elem> {
+        let id = self.sel.active()?;
+        let (px, cur) = view_pixels(rect, ppp, p);
         match self.sel.mode {
-            Mode::Vertex => self.pick_vert(scene, id, px, cur, 12.0 * ppp).is_some(),
-            Mode::Edge => self.pick_edge(scene, id, px, cur, 9.0 * ppp).is_some(),
-            _ => self.picker.pick_object(scene, id, ray.0, ray.1).and_then(|h| h.face).is_some(),
+            Mode::Object => None,
+            Mode::Vertex => self.pick_vert(scene, id, px, cur, 12.0 * ppp).map(Elem::Vert),
+            Mode::Edge => self.pick_edge(scene, id, px, cur, 9.0 * ppp).map(|e| Elem::Edge(emesh::edge_key(e.0, e.1))),
+            Mode::Face => {
+                let ray = self.ray(rect, p);
+                self.picker.pick_object(scene, id, ray.0, ray.1).and_then(|h| h.face).map(|f| Elem::Face(f as usize))
+            }
+        }
+    }
+    fn element_under(&mut self, scene: &BuildScene, rect: Rect, ppp: f32, p: egui::Pos2) -> bool {
+        match self.sel.mode {
+            Mode::Object => self.pick_obj(scene, self.ray(rect, p)).is_some(),
+            _ => self.element_at(scene, rect, ppp, p).is_some(),
         }
     }
     fn element_selected(&mut self, scene: &BuildScene, rect: Rect, ppp: f32, p: egui::Pos2) -> bool {
-        let ray = self.ray(rect, p);
-        if self.sel.mode == Mode::Object {
-            return self.pick_obj(scene, ray).is_some_and(|h| self.sel.objs.contains(&h.id));
-        }
-        let Some(id) = self.sel.active() else { return false };
-        let px = ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32);
-        let cur = Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp);
         match self.sel.mode {
-            Mode::Vertex => self.pick_vert(scene, id, px, cur, 12.0 * ppp).is_some_and(|v| self.sel.verts.contains(&v)),
-            Mode::Edge => {
-                let e = self.pick_edge(scene, id, px, cur, 9.0 * ppp);
-                e.is_some_and(|e| self.sel.edges.contains(&emesh::edge_key(e.0, e.1)))
-            }
-            _ => self
-                .picker
-                .pick_object(scene, id, ray.0, ray.1)
-                .and_then(|h| h.face)
-                .is_some_and(|f| self.sel.faces.contains(&(f as usize))),
+            Mode::Object => self.pick_obj(scene, self.ray(rect, p)).is_some_and(|h| self.sel.objs.contains(&h.id)),
+            _ => self.element_at(scene, rect, ppp, p).is_some_and(|e| e.is_in(&self.sel)),
         }
     }
-    fn draw_wires(&mut self, scene: &BuildScene) {
+    pub(super) fn draw_wires(&mut self, scene: &BuildScene) {
         if !scene.objects.iter().any(|o| o.is_mesh() && !o.mesh.wires.is_empty()) {
             return;
         }
-        let (world, shown) = (scene.world_matrices(), scene.effective_visible());
+        let (world, shown) = (scene.world_matrices(), self.in_view(scene));
         let edited = if self.editing() { self.sel.active() } else { None };
         for (i, o) in scene.objects.iter().enumerate() {
             if !shown[i] || !o.is_mesh() || o.mesh.wires.is_empty() || Some(o.id) == edited {
@@ -1724,7 +1573,7 @@ impl BuildTab {
             }
         }
     }
-    pub(super) fn pick_vert(&mut self, scene: &BuildScene, id: ObjId, px: (u32, u32), cur: Vec2, rad: f32) -> Option<u32> {
+    fn pick_vert(&mut self, scene: &BuildScene, id: ObjId, px: (u32, u32), cur: Vec2, rad: f32) -> Option<u32> {
         let o = scene.obj(id).filter(|o| o.is_mesh() && o.mesh.has_geometry())?;
         let gone = model_ops::hidden_only(&o.mesh);
         if o.mesh.verts.len() > 400_000 {
@@ -1753,7 +1602,7 @@ impl BuildTab {
         }
         if self.view.xray { c.first().map(|x| x.1) } else { None }
     }
-    pub(super) fn pick_edge(&mut self, scene: &BuildScene, id: ObjId, px: (u32, u32), cur: Vec2, rad: f32) -> Option<(u32, u32)> {
+    fn pick_edge(&mut self, scene: &BuildScene, id: ObjId, px: (u32, u32), cur: Vec2, rad: f32) -> Option<(u32, u32)> {
         let o = scene.obj(id).filter(|o| o.is_mesh() && o.mesh.has_geometry())?;
         if o.mesh.verts.len() > 400_000 {
             return self
@@ -1818,19 +1667,12 @@ impl BuildTab {
         }
     }
     fn update_hover(&mut self, scene: &BuildScene, rect: Rect, ppp: f32, p: egui::Pos2) {
-        let Some(id) = self.sel.active() else { return };
-        self.hover = Default::default();
-        let px = ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32);
-        let cur = Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp);
-        match self.sel.mode {
-            Mode::Vertex => self.hover.vert = self.pick_vert(scene, id, px, cur, 12.0 * ppp),
-            Mode::Edge => self.hover.edge = self.pick_edge(scene, id, px, cur, 9.0 * ppp),
-            Mode::Face => {
-                let ray = self.ray(rect, p);
-                self.hover.face = self.picker.pick_object(scene, id, ray.0, ray.1).and_then(|h| h.face);
-            }
-            Mode::Object => {}
-        }
+        self.hover = match self.element_at(scene, rect, ppp, p) {
+            Some(Elem::Vert(v)) => render::Hover { vert: Some(v), ..Default::default() },
+            Some(Elem::Edge(e)) => render::Hover { edge: Some(e), ..Default::default() },
+            Some(Elem::Face(f)) => render::Hover { face: Some(f as u32), ..Default::default() },
+            None => Default::default(),
+        };
     }
     fn click_select(&mut self, scene: &mut BuildScene, rect: Rect, ppp: f32, p: egui::Pos2, mods: egui::Modifiers) {
         let (add, tog) = (mods.shift, mods.command || mods.ctrl);
@@ -1840,7 +1682,7 @@ impl BuildTab {
             return;
         }
         if self.sel.mode == Mode::Object {
-            let (w, v) = (scene.world_matrices(), scene.effective_visible());
+            let (w, v) = (scene.world_matrices(), self.in_view(scene));
             let pose = self.tool == Tool::Pose;
             let skip: Vec<ObjId> =
                 if !add && !tog && !mods.alt && self.sel.objs.len() == 1 && scene.obj(self.sel.objs[0]).is_some_and(|o| !o.is_mesh()) {
@@ -1918,70 +1760,31 @@ impl BuildTab {
             self.sel.set_objs(ids, scene);
             return;
         }
-        if mods.alt {
-            if let Some(id) = self.sel.active() {
-                if let Some(o) = scene.obj(id) {
-                    if modelling && tog && self.sel.mode == Mode::Edge {
-                        let (px, cur) = (
-                            ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32),
-                            Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp),
-                        );
-                        if let Some(e) = self.pick_edge(scene, id, px, cur, 9.0 * ppp) {
-                            let ring = meshplus::edge_ring(&o.mesh, &[emesh::edge_key(e.0, e.1)].into());
-                            if !add {
-                                self.sel.clear_sub();
-                            }
-                            self.sel.edges.extend(ring);
-                            self.sel.touch();
-                            return;
-                        }
-                    }
-                    if self.sel.mode == Mode::Edge {
-                        let (px, cur) = (
-                            ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32),
-                            Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp),
-                        );
-                        if let Some(e) = self.pick_edge(scene, id, px, cur, 9.0 * ppp) {
-                            let l = meshtools::edge_loop(&o.mesh, emesh::edge_key(e.0, e.1));
-                            if !add {
-                                self.sel.clear_sub();
-                            }
-                            self.sel.edges.extend(l);
-                            self.sel.touch();
-                            return;
-                        }
-                    }
-                    if self.sel.mode == Mode::Face {
-                        if let Some(h) = self.picker.pick_object(scene, id, ray.0, ray.1) {
-                            if let Some(f) = h.face {
-                                let lp = scene.world_of(id).inverse().transform_point3(h.point);
-                                let l = meshtools::face_ring(&o.mesh, f as usize, lp);
-                                if !add {
-                                    self.sel.clear_sub();
-                                }
-                                self.sel.faces.extend(l);
-                                self.sel.touch();
-                                return;
-                            }
-                        }
-                    }
+        let Some(id) = self.sel.active() else { return };
+        let under = self.element_at(scene, rect, ppp, p);
+        if mods.alt
+            && let Some(o) = scene.obj(id)
+        {
+            let row: Vec<Elem> = match under {
+                Some(Elem::Edge(e)) if modelling && tog => meshplus::edge_ring(&o.mesh, &[e].into()).into_iter().map(Elem::Edge).collect(),
+                Some(Elem::Edge(e)) => meshtools::edge_loop(&o.mesh, e).into_iter().map(Elem::Edge).collect(),
+                Some(Elem::Face(f)) => {
+                    let hit = self.picker.pick_object(scene, id, ray.0, ray.1).map_or(ray.0, |h| h.point);
+                    let at = scene.world_of(id).inverse().transform_point3(hit);
+                    meshtools::face_ring(&o.mesh, f, at).into_iter().map(Elem::Face).collect()
                 }
+                _ => vec![],
+            };
+            if !row.is_empty() {
+                if !add {
+                    self.sel.clear_sub();
+                }
+                row.into_iter().for_each(|e| e.join(&mut self.sel));
+                self.sel.touch();
+                return;
             }
         }
-        let Some(id) = self.sel.active() else { return };
-        let px = ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32);
-        let cur = Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp);
-        enum K {
-            V(u32),
-            E((u32, u32)),
-            F(usize),
-        }
-        let k = match self.sel.mode {
-            Mode::Vertex => self.pick_vert(scene, id, px, cur, 12.0 * ppp).map(K::V),
-            Mode::Edge => self.pick_edge(scene, id, px, cur, 9.0 * ppp).map(K::E),
-            _ => self.picker.pick_object(scene, id, ray.0, ray.1).and_then(|h| h.face).map(|f| K::F(f as usize)),
-        };
-        let Some(k) = k else {
+        let Some(chosen) = under else {
             if let Some(h) = self.pick_obj(scene, ray) {
                 if h.id != id && scene.obj(h.id).is_some_and(|o| o.is_mesh()) {
                     self.sel.set_objs(vec![h.id], scene);
@@ -1998,70 +1801,23 @@ impl BuildTab {
             self.sel.clear_sub();
         }
         let tog = tog || (modelling && add);
-        let chosen = match k {
-            K::V(v) => model_keys::Elem::Vert(v),
-            K::E(e) => model_keys::Elem::Edge(emesh::edge_key(e.0, e.1)),
-            K::F(f) => model_keys::Elem::Face(f),
-        };
         if !tog || self.mk.first.is_none() {
             self.mk.first = Some(chosen);
         }
         self.mk.clicked = Some(chosen);
-        match k {
-            K::V(v) => {
-                if tog && self.sel.verts.contains(&v) {
-                    self.sel.verts.remove(&v);
-                } else {
-                    self.sel.verts.insert(v);
-                }
-            }
-            K::E(e) => {
-                if tog && self.sel.edges.contains(&e) {
-                    self.sel.edges.remove(&e);
-                } else {
-                    self.sel.edges.insert(e);
-                }
-            }
-            K::F(f) => {
-                if mods.alt {
-                    if let Some(m) = scene.obj(id).and_then(|o| o.mesh.faces[f].m) {
-                        self.active_mat = Some(m);
-                    }
-                }
-                if tog && self.sel.faces.contains(&f) {
-                    self.sel.faces.remove(&f);
-                } else {
-                    self.sel.faces.insert(f);
-                }
-            }
+        if tog && chosen.is_in(&self.sel) {
+            chosen.leave(&mut self.sel);
+        } else {
+            chosen.join(&mut self.sel);
         }
         self.sel.touch();
     }
     fn select_path(&mut self, scene: &BuildScene, rect: Rect, ppp: f32, p: egui::Pos2) -> bool {
-        use model_keys::Elem;
         let (Some(id), Some(from)) = (self.sel.active(), self.mk.clicked) else { return false };
-        let px = ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32);
-        let cur = Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp);
-        let ray = self.ray(rect, p);
-        let to = match self.sel.mode {
-            Mode::Vertex => self.pick_vert(scene, id, px, cur, 12.0 * ppp).map(Elem::Vert),
-            Mode::Edge => self.pick_edge(scene, id, px, cur, 9.0 * ppp).map(|e| Elem::Edge(emesh::edge_key(e.0, e.1))),
-            _ => self.picker.pick_object(scene, id, ray.0, ray.1).and_then(|h| h.face).map(|f| Elem::Face(f as usize)),
-        };
-        let (Some(to), Some(o)) = (to, scene.obj(id)) else { return false };
+        let (Some(to), Some(o)) = (self.element_at(scene, rect, ppp, p), scene.obj(id)) else { return false };
         let Some(path) = model_keys::shortest_path(&o.mesh, from, to) else { return false };
         for step in path {
-            match step {
-                Elem::Vert(v) => {
-                    self.sel.verts.insert(v);
-                }
-                Elem::Edge(e) => {
-                    self.sel.edges.insert(e);
-                }
-                Elem::Face(f) => {
-                    self.sel.faces.insert(f);
-                }
-            }
+            step.join(&mut self.sel);
         }
         self.mk.clicked = Some(to);
         self.sel.touch();
@@ -2084,11 +1840,12 @@ impl BuildTab {
                 ok && rel.contains(pos2(s.x, s.y))
             };
             let hv = self.view.helpers;
+            let shown = self.in_view(scene);
             let ids: Vec<ObjId> = scene
                 .objects
                 .par_iter()
                 .enumerate()
-                .filter(|(_, o)| o.visible && !o.locked && (self.tool != Tool::Pose || o.kind == ObjKind::Bone) && (hv || o.is_mesh()))
+                .filter(|(i, o)| shown[*i] && !o.locked && (self.tool != Tool::Pose || o.kind == ObjKind::Bone) && (hv || o.is_mesh()))
                 .filter(|(i, o)| {
                     if o.is_mesh() && !o.mesh.faces.is_empty() {
                         hit.get(*i).copied().unwrap_or(false)
@@ -2208,21 +1965,18 @@ impl BuildTab {
         }
         self.block = Some(b);
     }
-    fn block_box(&self, scene: &BuildScene) -> Option<(Vec3, Vec3)> {
+    fn block_box(&self) -> Option<(Vec3, Vec3)> {
         let b = self.block.as_ref()?;
-        let depth = if self.block_depth > 0.0 { self.block_depth } else { scene.grid * 4.0 };
         let s = if b.n[b.ax] >= 0.0 { 1.0 } else { -1.0 };
         let c0 = b.p0[b.ax];
-        let hv = if b.phase >= 2 { b.h * s } else { s * depth * 0.0 + 0.0 };
-        let hv = if b.phase >= 2 { hv } else { s * depth.min(scene.grid * 4.0) * 0.0 + 0.0 };
         let (mut mn, mut mx) = (b.p0.min(b.p1), b.p0.max(b.p1));
-        let ext = if b.phase >= 2 { hv } else { s * 0.02 };
+        let ext = s * if b.phase >= 2 { b.h } else { 0.02 };
         mn[b.ax] = c0.min(c0 + ext);
         mx[b.ax] = c0.max(c0 + ext);
         Some((mn, mx))
     }
-    fn block_preview(&mut self, scene: &BuildScene) {
-        let Some((mn, mx)) = self.block_box(scene) else { return };
+    fn block_preview(&mut self) {
+        let Some((mn, mx)) = self.block_box() else { return };
         let o = [1.0, 0.42, 0.1, 1.0];
         helpers::wire_box(&mut self.transient.lines_top, mn, mx, o);
         helpers::fill_box(&mut self.transient.tris_top, mn, mx, [1.0, 0.42, 0.1, 0.18]);
@@ -2237,7 +1991,7 @@ impl BuildTab {
     }
     fn block_commit(&mut self, scene: &mut BuildScene) {
         let fog = self.tool == Tool::Fog;
-        if let Some((mn, mx)) = self.block_box(scene) {
+        if let Some((mn, mx)) = self.block_box() {
             let room = self.block.as_ref().is_some_and(|b| b.room);
             self.block = None;
             let m = self.active_mat;
@@ -2329,6 +2083,10 @@ impl BuildTab {
         }
     }
 
+    /// Whether the keys that the UV panel has too (`uv_key`) are its own: the pointer is on it, or it is moving something.
+    pub(super) fn keys_in_uv(&self, ctx: &egui::Context) -> bool {
+        self.uv.modal.is_some() || ctx.input(|i| i.pointer.latest_pos()).is_some_and(|p| self.uv.canvas.contains(p))
+    }
     pub(super) fn handle_keys(&mut self, ctx: &egui::Context, scene: &mut BuildScene, cx: &mut TabCtx) {
         if ctx.text_edit_focused() {
             return;
@@ -2352,44 +2110,15 @@ impl BuildTab {
             )
         });
         let ctrl = m.command || m.ctrl;
-        let in_uv =
-            self.uv.modal.is_some() || (self.uv.open && ctx.input(|i| i.pointer.latest_pos()).is_some_and(|p| self.uv.canvas.contains(p)));
+        let in_uv = self.keys_in_uv(ctx);
         for k in pressed {
-            if in_uv
-                && !ctrl
-                && matches!(
-                    k,
-                    Key::G
-                        | Key::W
-                        | Key::E
-                        | Key::R
-                        | Key::A
-                        | Key::L
-                        | Key::X
-                        | Key::Y
-                        | Key::Enter
-                        | Key::Escape
-                        | Key::Num0
-                        | Key::Num1
-                        | Key::Num2
-                        | Key::Num3
-                        | Key::Num4
-                        | Key::Num5
-                        | Key::Num6
-                        | Key::Num7
-                        | Key::Num8
-                        | Key::Num9
-                        | Key::Period
-                        | Key::Minus
-                        | Key::Backspace
-                )
-            {
+            if in_uv && !ctrl && uv_key(k) {
                 continue;
             }
             if self.grab {
                 if k == Key::G && self.kind == Kind::Model && self.sel.mode != Mode::Object && self.modal_kind == GizmoMode::Translate {
                     self.cancel_modal(scene);
-                    self.exec(model_keys::Cmd::EdgeSlide, scene, cx, ctx);
+                    self.exec(Cmd::EdgeSlide, scene, cx, ctx);
                     continue;
                 }
                 let switch_to = if k == Key::G { Some(GizmoMode::Translate) } else { gizmo::mode_for_key(k) };
@@ -2407,32 +2136,8 @@ impl BuildTab {
                         };
                         self.modal_axis = Some((axis, m.shift))
                     }
-                    Key::Num0
-                    | Key::Num1
-                    | Key::Num2
-                    | Key::Num3
-                    | Key::Num4
-                    | Key::Num5
-                    | Key::Num6
-                    | Key::Num7
-                    | Key::Num8
-                    | Key::Num9 => {
-                        let d = k.name().chars().last().unwrap_or('0');
-                        self.modal_num.push(d);
-                    }
-                    Key::Period => xform::push_dot(&mut self.modal_num),
-                    Key::Minus => {
-                        if self.modal_num.starts_with('-') {
-                            self.modal_num.remove(0);
-                        } else {
-                            self.modal_num.insert(0, '-');
-                        }
-                    }
-                    Key::Backspace => {
-                        self.modal_num.pop();
-                    }
                     Key::Enter => self.modal_confirm = true,
-                    _ => {}
+                    _ => xform::type_number(&mut self.modal_num, k),
                 }
                 if k != Key::Escape {
                     continue;
@@ -2470,7 +2175,7 @@ impl BuildTab {
                 scene.tex_lock = !scene.tex_lock;
                 let on = scene.tex_lock;
                 self.commit(scene, "texture lock");
-                crate::modules::notify_brief(if on { "Texture lock on" } else { "Texture lock off" });
+                crate::modules::notify_brief(if on { "Textures stay in place" } else { "Textures move with their faces" });
                 continue;
             }
             if ctrl && m.shift && k == Key::H && self.kind == Kind::Level {
@@ -2479,54 +2184,33 @@ impl BuildTab {
             }
             if ctrl {
                 match k {
-                    Key::Z => {
-                        if self.tool == Tool::ModelPaint && !m.shift && self.paint_undo(cx) {
-                            continue;
-                        }
-                        if m.shift { self.do_redo(scene) } else { self.do_undo(scene) }
-                    }
+                    Key::Z => self.exec(if m.shift { Cmd::Redo } else { Cmd::Undo }, scene, cx, ctx),
                     Key::B => {
                         let w = self.bevel_w;
                         self.run(scene, |s, sel| ops::bevel(s, sel, w));
                     }
-                    Key::Y => self.do_redo(scene),
-                    Key::D => self.run(scene, |s, sel| ops::duplicate(s, sel)),
-                    Key::J => self.run(scene, |s, sel| ops::join(s, sel)),
-                    Key::P => self.run(scene, |s, sel| ops::parent_to_active(s, sel)),
-                    Key::A => ops::select_all(scene, &mut self.sel),
-                    Key::I => ops::invert(scene, &mut self.sel),
-                    Key::C => {
-                        if self.sel.mode == Mode::Object {
-                            self.clip = self.sel.objs.iter().filter_map(|i| scene.obj(*i).cloned()).collect();
-                            crate::modules::notify_brief(format!("Copied {}", self.clip.len()));
-                        }
-                    }
+                    Key::Y => self.exec(Cmd::Redo, scene, cx, ctx),
+                    // The copy stays where it is; with Shift D it follows the pointer.
+                    Key::D => self.exec_outside(Cmd::Duplicate, scene, cx, ctx),
+                    Key::J => self.exec(Cmd::Join, scene, cx, ctx),
+                    Key::P => self.exec(Cmd::ParentActive, scene, cx, ctx),
+                    Key::A => self.exec(Cmd::SelectAll, scene, cx, ctx),
+                    Key::I => self.exec(Cmd::Invert, scene, cx, ctx),
+                    Key::C => self.copy(scene),
                     Key::V => self.paste(scene),
                     _ => {}
                 }
                 continue;
             }
-            if m.shift && k == Key::D {
-                self.run(scene, |s, sel| ops::duplicate(s, sel));
-                if self.tool == Tool::Select {
-                    self.move_freely();
-                }
-                continue;
-            }
-            if m.alt && k == Key::A {
-                ops::select_none(scene, &mut self.sel);
-                continue;
-            }
-            if m.alt && k == Key::P {
-                self.run(scene, |s, sel| ops::clear_parent(s, sel));
-                continue;
-            }
-            if m.alt && k == Key::H {
-                for o in scene.objects.iter_mut() {
-                    o.visible = true;
-                }
-                scene.touch();
-                self.commit(scene, "unhide");
+            let same = match k {
+                Key::D if m.shift => Some(Cmd::Duplicate),
+                Key::A if m.alt => Some(Cmd::SelectNone),
+                Key::P if m.alt => Some(Cmd::ClearParent),
+                Key::H if m.alt => Some(Cmd::Reveal),
+                _ => None,
+            };
+            if let Some(cmd) = same {
+                self.exec(cmd, scene, cx, ctx);
                 continue;
             }
             if m.shift && k == Key::L {
@@ -2555,7 +2239,7 @@ impl BuildTab {
                 continue;
             }
             if k == Key::F2 {
-                self.begin_rename(scene);
+                self.exec(Cmd::Rename, scene, cx, ctx);
                 continue;
             }
             if self.kind == Kind::Level && !ctrl && !m.alt {
@@ -2602,39 +2286,17 @@ impl BuildTab {
                 self.run_checks(scene, cx.shared);
                 continue;
             }
-            if !ctrl && !m.alt && k == Key::Slash {
-                self.toggle_isolate(scene);
-                continue;
-            }
-            if !ctrl && !m.alt && k == Key::Home {
-                let keep = std::mem::take(&mut self.sel.objs);
-                self.focus(scene);
-                self.sel.objs = keep;
-                continue;
-            }
-            if !ctrl && !m.alt && !m.shift && k == Key::Z && !self.grab {
-                self.view.wire = !self.view.wire;
-                continue;
-            }
-            if m.shift && k == Key::U {
-                self.uv.open = !self.uv.open;
-                continue;
-            }
-            if m.command && matches!(k, Key::Num1 | Key::Num3 | Key::Num7) {
-                self.cam.set_view(match k {
-                    Key::Num1 => ViewName::Front,
-                    Key::Num3 => ViewName::Right,
-                    _ => ViewName::Top,
-                });
-                continue;
-            }
-            if m.shift && k == Key::G {
-                self.snap = !self.snap;
-                crate::modules::notify_brief(if self.snap { "Snap on" } else { "Snap off" });
-                continue;
-            }
-            if m.shift && k == Key::O {
-                self.soft_on = !self.soft_on;
+            let same = match k {
+                Key::Slash if !m.alt => Some(Cmd::LocalView),
+                Key::Home if !m.alt => Some(Cmd::FrameAll),
+                Key::Z if !m.alt && !m.shift && !self.grab => Some(Cmd::Wireframe),
+                Key::U if m.shift => Some(Cmd::UvEditor),
+                Key::G if m.shift => Some(Cmd::ToggleSnap),
+                Key::O if m.shift => Some(Cmd::ToggleProportional),
+                _ => None,
+            };
+            if let Some(cmd) = same {
+                self.exec(cmd, scene, cx, ctx);
                 continue;
             }
             if m.shift && k == Key::M {
@@ -2708,25 +2370,28 @@ impl BuildTab {
                 Key::T => self.set_tool(Tool::TexPaint),
                 Key::C => self.set_tool(Tool::VPaint),
                 Key::Q if m.shift && self.kind == Kind::Model => self.set_tool(Tool::Brush),
-                Key::Q => self.set_tool(Tool::Select),
+                Key::Q => {
+                    self.set_tool(Tool::Select);
+                    self.select_only = true;
+                }
                 Key::P => {
                     if face_sel {
-                        self.run(scene, |s, sel| ops::separate(s, sel))
+                        self.exec(Cmd::SeparateSelection, scene, cx, ctx)
                     } else {
                         self.set_tool(Tool::Pose)
                     }
                 }
-                Key::A => ops::select_all(scene, &mut self.sel),
-                Key::F | Key::Period => self.focus(scene),
-                Key::X | Key::Delete | Key::Backspace => self.run(scene, |s, sel| ops::delete_selection(s, sel)),
+                Key::A => self.exec(Cmd::SelectAll, scene, cx, ctx),
+                Key::F | Key::Period => self.exec(Cmd::FrameSelected, scene, cx, ctx),
+                Key::X | Key::Delete | Key::Backspace => self.exec(Cmd::DeleteNow, scene, cx, ctx),
                 Key::L => {
                     if self.sel.sub_count() > 0 {
-                        ops::select_linked(scene, &mut self.sel);
+                        self.exec(Cmd::Linked, scene, cx, ctx);
                     } else {
                         self.set_tool(Tool::Linked);
                     }
                 }
-                Key::Equals => ops::grow(scene, &mut self.sel),
+                Key::Equals => self.exec(Cmd::Grow, scene, cx, ctx),
                 Key::K => self.set_tool(Tool::LoopCut),
                 Key::G => {
                     if self.tool == Tool::Select && self.grab_ready(scene) {
@@ -2783,46 +2448,24 @@ impl BuildTab {
                 }
                 Key::M => self.set_tool(Tool::ModelPaint),
                 Key::OpenBracket | Key::CloseBracket => {
-                    let l = [0.0625, 0.125, 0.25, 0.5, 1.0, 2.0, 4.0];
+                    let l = panels::GRID_SIZES;
                     let i = l.iter().position(|v| (*v - scene.grid).abs() < 1e-4).unwrap_or(3) as i32
                         + if k == Key::CloseBracket { 1 } else { -1 };
                     scene.grid = l[i.clamp(0, 6) as usize];
-                    self.commit(scene, "grid");
+                    self.commit(scene, "change grid");
                 }
                 Key::Num5 => self.cam.set_view(if self.cam.view == ViewName::Persp { ViewName::Top } else { ViewName::Persp }),
-                Key::Num7 => self.cam.set_view(ViewName::Top),
-                Key::Num9 => self.cam.set_view(ViewName::Front),
-                Key::Num0 => self.cam.set_view(ViewName::Persp),
-                Key::H => {
-                    for id in self.sel.objs.clone() {
-                        if let Some(o) = scene.obj_mut(id) {
-                            o.visible = false;
-                        }
-                    }
-                    scene.touch();
-                    self.commit(scene, "hide");
-                }
+                Key::Num7 => self.exec(Cmd::ViewTop, scene, cx, ctx),
+                Key::Num9 => self.exec(Cmd::ViewFront, scene, cx, ctx),
+                Key::Num0 => self.exec(Cmd::ViewPersp, scene, cx, ctx),
+                Key::H => self.exec(Cmd::Hide, scene, cx, ctx),
                 _ => {}
             }
         }
-        let _ = cx;
     }
     fn ghost_preview(&mut self, scene: &BuildScene, key: &str, ray: (Vec3, Vec3)) {
-        let (o, d) = ray;
         let g = scene.grid;
-        let (pt, y) = match self.pick_obj(scene, ray) {
-            Some(h) => (h.point, if h.normal.y > 0.5 { h.point.y } else { ops::snap(h.point.y, g, self.snap) }),
-            None => {
-                if d.y.abs() < 1e-6 {
-                    return;
-                }
-                let t = (self.work_y - o.y) / d.y;
-                if t <= 0.0 {
-                    return;
-                }
-                (o + d * t, self.work_y)
-            }
-        };
+        let Some((pt, y)) = self.drop_spot(scene, ray) else { return };
         let (x, z) = (ops::snap(pt.x, g, self.snap), ops::snap(pt.z, g, self.snap));
         let col = [1.0, 0.62, 0.2, 0.9];
         if key.starts_with("ent:") {
@@ -2856,6 +2499,7 @@ impl BuildTab {
             self.set_tool(Tool::Select);
         }
         self.gizmo_mode = mode;
+        self.select_only = false;
     }
     /// The selection follows the pointer from the next frame, until a click.
     pub(super) fn move_freely(&mut self) {
@@ -2946,6 +2590,7 @@ impl BuildTab {
     }
     pub(super) fn set_mode(&mut self, scene: &BuildScene, m: Mode) {
         if m != Mode::Object {
+            self.pick_only_mesh(scene);
             if let Some(o) = self.sel.active().and_then(|i| scene.obj(i)) {
                 if o.curve.is_some() || o.text.is_some() {
                     let what = if o.curve.is_some() {
@@ -2963,30 +2608,18 @@ impl BuildTab {
         }
         self.hover = Default::default();
     }
+    pub(super) fn copy(&mut self, scene: &BuildScene) {
+        if self.sel.mode == Mode::Object {
+            self.clip = self.sel.objs.iter().filter_map(|i| scene.obj(*i).cloned()).collect();
+            crate::modules::notify_brief(crate::util::text::pl(format!("Copied {} object(s)", self.clip.len())));
+        }
+    }
     pub(super) fn paste(&mut self, scene: &mut BuildScene) {
         if self.clip.is_empty() {
             return;
         }
-        let mut ids = vec![];
-        let g = scene.grid;
-        let mut map = HashMap::new();
-        for s in self.clip.clone() {
-            let mut c = s.clone();
-            c.id = scene.alloc_obj_id();
-            c.name = scene.unique_name(&s.name, None);
-            c.pos[0] += g;
-            c.pos[2] += g;
-            c.rev = next_gen();
-            map.insert(s.id, c.id);
-            ids.push(c.id);
-            scene.objects.push(c);
-            scene.reindex();
-        }
-        let extra = ops::dup_skeletons(scene, &ids, &mut map, Vec3::new(g, 0.0, g));
-        ids.extend(extra);
-        scene.touch();
         self.sel.mode = Mode::Object;
-        self.sel.set_objs(ids, scene);
+        ops::add_copies(scene, &mut self.sel, &self.clip);
         self.commit(scene, "paste");
     }
 }
@@ -2997,4 +2630,11 @@ pub(super) fn ray_plane(ray: (Vec3, Vec3), p: Vec3, n: Vec3) -> Option<Vec3> {
     }
     let t = (p - ray.0).dot(n) / den;
     if t < 0.0 { None } else { Some(ray.0 + ray.1 * t) }
+}
+
+/// A key that the UV panel answers itself.
+pub(super) fn uv_key(k: Key) -> bool {
+    use Key::*;
+    let number = matches!(k, Num0 | Num1 | Num2 | Num3 | Num4 | Num5 | Num6 | Num7 | Num8 | Num9);
+    number || matches!(k, G | W | E | R | A | L | X | Y | Enter | Escape | Period | Minus | Backspace)
 }

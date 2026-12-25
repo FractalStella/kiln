@@ -17,6 +17,10 @@ pub(super) const BOLD: Action = Action::new("bold", "Bold").keys(M::COMMAND, Key
 pub(super) const ITALIC: Action = Action::new("italic", "Italic").keys(M::COMMAND, Key::I);
 pub(super) const LIST: Action = Action::new("list", "Bulleted list");
 pub(super) const TASK: Action = Action::new("task", "Checkbox");
+pub(super) const QUOTE: Action = Action::new("quote", "Quote");
+pub(super) const CODE: Action = Action::new("code", "Code block");
+pub(super) const PICTURE: Action = Action::new("picture", "Put a picture in").mouse("Drop one on the note");
+pub(super) const TABLE: Action = Action::new("table", "Table");
 pub(super) const LINK: Action = Action::new("link", "A web link");
 pub(super) const WIKI: Action = Action::new("wiki", "Link to another note").mouse("Type [[its name]]");
 pub(super) const TAG: Action = Action::new("tag", "Tag").mouse("Type #word anywhere in a note");
@@ -29,7 +33,7 @@ pub static KEYS: KeyList = KeyList::new(
     Runs::ByShell,
     &[
         ("Notes", &[NEW, NEW_FOLDER, RENAME, DELETE, IMPORT, EXPORT]),
-        ("Write", &[HEADING, BOLD, ITALIC, LIST, TASK, LINK, WIKI, TAG]),
+        ("Write", &[HEADING, BOLD, ITALIC, LIST, TASK, QUOTE, CODE, LINK, PICTURE, TABLE, WIKI, TAG]),
         (
             "Mouse",
             &[

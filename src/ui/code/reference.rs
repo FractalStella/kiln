@@ -97,7 +97,7 @@ fn spans_inner(ui: &mut egui::Ui, spans: &[Span], nav: &mut Option<Target>, size
                     ui.label(RichText::new(t).size(size).line_height(Some(size * 1.5)).italics().color(theme::TEXT));
                 }
                 Span::Code(t) => {
-                    ui.label(RichText::new(t).monospace().size(size).line_height(Some(size * 1.5)).color(theme::ACCENT));
+                    ui.label(RichText::new(t).monospace().size(size).line_height(Some(size * 1.5)).color(theme::TEXT));
                 }
                 Span::Link(t, target) => {
                     let r = ui
@@ -160,6 +160,7 @@ fn code_box(ui: &mut egui::Ui, code: &str) {
             {
                 ui.ctx().copy_text(code.to_string());
             }
+            crate::theme::bars_beside(ui);
             egui::ScrollArea::horizontal().id_salt(("code", code.len(), code.chars().take(12).collect::<String>())).show(ui, |ui| {
                 ui.add(
                     egui::Label::new(RichText::new(code).monospace().size(crate::theme::text::BODY).color(theme::TEXT))
@@ -178,7 +179,7 @@ fn code_box(ui: &mut egui::Ui, code: &str) {
 
 fn heading(ui: &mut egui::Ui, text: &str) {
     ui.add_space(12.0);
-    ui.label(RichText::new(text).size(crate::theme::text::SMALL).color(theme::ACCENT));
+    ui.label(RichText::new(text).size(crate::theme::text::SMALL).color(theme::TEXT));
     let y = ui.cursor().top();
     ui.painter().line_segment(
         [egui::pos2(ui.max_rect().left(), y), egui::pos2(ui.max_rect().right(), y)],
@@ -217,7 +218,7 @@ fn class_page(ui: &mut egui::Ui, d: &Docs, c: &docs::ClassDoc, selected: Option<
             crate::theme::kit::chip(
                 ui,
                 match c.origin {
-                    Origin::Godot => "Godot class",
+                    Origin::Godot => "Engine class",
                     Origin::Kiln => "Kiln plugin",
                     Origin::Project => "Your script",
                 },
@@ -411,7 +412,7 @@ fn signature_spans(m: &docs::Member) -> Vec<Span> {
 }
 
 fn entry_page(ui: &mut egui::Ui, e: &docs::Entry, nav: &mut Option<Target>) {
-    ui.label(RichText::new(e.group.as_str()).size(crate::theme::text::SMALL).color(theme::ACCENT));
+    ui.label(RichText::new(e.group.as_str()).size(crate::theme::text::SMALL).color(theme::TEXT));
     ui.label(RichText::new(&e.title).font(egui::FontId::new(crate::theme::text::TITLE, theme::display())).color(theme::TEXT));
     if !e.sig.is_empty() {
         ui.add_space(4.0);
@@ -468,8 +469,7 @@ fn home(ui: &mut egui::Ui, d: &Docs, nav: &mut Option<Target>) {
             for c in kiln {
                 let r = ui
                     .add(
-                        egui::Label::new(RichText::new(&c.name).size(crate::theme::text::BODY).color(theme::ACCENT))
-                            .sense(egui::Sense::click()),
+                        egui::Label::new(RichText::new(&c.name).size(crate::theme::text::BODY).color(accent())).sense(egui::Sense::click()),
                     )
                     .on_hover_cursor(egui::CursorIcon::PointingHand);
                 if crate::ui::tip::titled(r, &c.name, &c.brief).clicked() {
@@ -480,7 +480,7 @@ fn home(ui: &mut egui::Ui, d: &Docs, nav: &mut Option<Target>) {
         });
     });
     let godot = d.classes.values().filter(|c| c.origin == Origin::Godot).count();
-    crate::theme::kit::section_card(ui, "Godot classes", &format!("{godot} classes: search by name, or start here"), "chip", |ui| {
+    crate::theme::kit::section_card(ui, "Engine classes", &format!("{godot} classes: search by name, or start here"), "chip", |ui| {
         ui.horizontal_wrapped(|ui| {
             for n in [
                 "Node",
@@ -534,8 +534,8 @@ impl Reference {
             ui.horizontal(|ui| {
                 if crate::ui::tip::titled(crate::theme::btn_if(ui, !st.back.is_empty(), "Back").on_disabled_hover_text("Nothing to go back to"), "Back", "Return to the page you were reading.").clicked() { step = -1; }
                 if crate::ui::tip::titled(crate::theme::btn_if(ui, !st.fwd.is_empty(), "Forward").on_disabled_hover_text("Nothing to go forward to"), "Forward", "Go to the page you came back from.").clicked() { step = 1; }
-                if crate::ui::tip::titled(crate::theme::btn(ui, "Home"), "Reference home", "The overview: the guide, the language, Kiln plugins and Godot classes.").clicked() { st.cur = None; st.top = true; }
-                let r = crate::ui::tip::titled(ui.add(crate::theme::kit::TextEdit::search(&mut st.query, "Search Ember, Kiln plugins, event commands and Godot classes").desired_width(f32::INFINITY)), "Search", "Type a word, a class (Node2D) or a member (CharacterBody2D.velocity). Everything is searched at once."); if r.changed() && !st.query.trim().is_empty() { st.cur = None; }
+                if crate::ui::tip::titled(crate::theme::btn(ui, "Home"), "Reference home", "The overview: the guide, the language, Kiln plugins and engine classes.").clicked() { st.cur = None; st.top = true; }
+                let r = crate::ui::tip::titled(ui.add(crate::theme::kit::TextEdit::search(&mut st.query, "Search Ember, Kiln plugins, event commands and engine classes").desired_width(f32::INFINITY)), "Search", "Type a word, a class (Node2D) or a member (CharacterBody2D.velocity). Everything is searched at once."); if r.changed() && !st.query.trim().is_empty() { st.cur = None; }
             });
             ui.separator();
             let full = ui.available_size(); let list_w = 300.0; let h = full.y.max(300.0);
@@ -557,7 +557,7 @@ impl Reference {
                         for fam in ["2D nodes", "3D nodes", "Interface (Control)", "Other nodes", "Resources", "Everything else"] {
                             let list: Vec<&&docs::ClassDoc> = godot.iter().filter(|c| family(&c.name) == fam).collect();
                             if list.is_empty() { continue; }
-                            crate::theme::kit::Fold::new(format!("Godot: {fam} ({})", list.len())).id_salt(("docs_fam", fam)).show(ui, |ui| {
+                            crate::theme::kit::Fold::new(format!("Engine: {fam} ({})", list.len())).id_salt(("docs_fam", fam)).show(ui, |ui| {
                                 for c in list {
                                     let on = matches!(&st.cur, Some(Target::Class(n)) | Some(Target::Member(n, _)) if *n == c.name);
                                     if crate::theme::kit::selectable_label(ui, on, &c.name).clicked() { nav = Some(Target::Class(c.name.clone())); }

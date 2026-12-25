@@ -141,7 +141,7 @@ func _api_props(a):
 	for p in o.get_property_list():
 		var u: int = p.usage
 		if u & PROPERTY_USAGE_CATEGORY:
-			out.append({"cat": p.name})
+			out.append({"cat": p.name, "hs": p.hint_string})
 			continue
 		if u & PROPERTY_USAGE_GROUP or u & PROPERTY_USAGE_SUBGROUP:
 			out.append({"group": p.name, "sub": bool(u & PROPERTY_USAGE_SUBGROUP), "hs": p.hint_string})
@@ -173,6 +173,10 @@ func _api_tool_button(a):
 	dirty = true
 	return _ok()
 
+# Whether a call is about the resource file that is open, not about a node: the scene has nothing new to save then.
+func _in_res_file(a) -> bool:
+	return str(a[0]).begins_with("@res:")
+
 func _api_set(a):
 	var o := _target([a[0], a[1]])
 	if o == null:
@@ -185,11 +189,7 @@ func _api_set(a):
 	if nv is PackedScene and scene_path != "" and (nv.resource_path == scene_path or _scene_uses(nv.resource_path, scene_path, 0)):
 		return _err("A scene cannot hold itself (it would never finish loading). To restart, call get_tree().reload_current_scene() instead")
 	o.set(name, nv)
-	var scene_was_dirty := dirty
-	var in_a_resource_file := str(a[0]).begins_with("@res:")
-	_record({"k": "prop", "obj": o, "name": name, "old": old, "new": o.get(name), "res_only": in_a_resource_file})
-	if in_a_resource_file:
-		dirty = scene_was_dirty
+	_record_prop(o, name, old, o.get(name), false, _in_res_file(a))
 	return _ok({"s": _show(o.get(name), typeof(o.get(name)))})
 
 func _api_newres(a):
@@ -210,25 +210,29 @@ func _api_newres(a):
 		r = ClassDB.instantiate(a[3])
 	var old = o.get(a[2])
 	o.set(a[2], r)
-	_record_prop(o, a[2], old, r)
+	_record_prop(o, a[2], old, r, false, _in_res_file(a))
 	return _ok()
 
 var audio_preview: AudioStreamPlayer
 
-func _api_audio_preview(a):
+func _hear(stream: AudioStream) -> Dictionary:
 	if audio_preview == null:
 		audio_preview = AudioStreamPlayer.new()
 		audio_preview.process_mode = Node.PROCESS_MODE_ALWAYS
 		root.add_child(audio_preview)
-	audio_preview.stop()
+	audio_preview.stream = stream
+	audio_preview.play()
+	return _ok({"length": stream.get_length()})
+
+func _api_audio_preview(a):
+	if audio_preview != null:
+		audio_preview.stop()
 	if str(a[0]) == "":
 		return _ok()
 	var stream = load(str(a[0])) if str(a[0]).begins_with("res://") else null
 	if not (stream is AudioStream):
 		return _err("Save the sound as a file first, then it can be heard here")
-	audio_preview.stream = stream
-	audio_preview.play()
-	return _ok({"length": stream.get_length()})
+	return _hear(stream)
 
 func _api_new_res_file(a):
 	if not ClassDB.class_exists(a[0]) or not ClassDB.can_instantiate(a[0]):
@@ -289,16 +293,15 @@ func _api_curve(a):
 	if not (o is Curve):
 		return _err("Not a Curve")
 	var op: String = str(a[2])
+	var before := _state(o)
 	if op == "set":
 		var i: int = o.set_point_offset(int(a[3]), float(a[4]))
 		o.set_point_value(i, float(a[5]))
-		dirty = true
 	elif op == "add":
 		o.add_point(Vector2(float(a[4]), float(a[5])))
-		dirty = true
 	elif op == "del":
 		o.remove_point(int(a[3]))
-		dirty = true
+	_record_state("curve", o, before, op != "set", _in_res_file(a))
 	var pts: Array = []
 	for i in o.point_count:
 		var p: Vector2 = o.get_point_position(i)
@@ -314,17 +317,15 @@ func _api_gradient(a):
 	if not (o is Gradient):
 		return _err("Not a Gradient")
 	var op: String = str(a[2])
+	var before := _state(o)
 	if op == "move":
 		o.set_offset(int(a[3]), clampf(float(a[4]), 0.0, 1.0))
-		dirty = true
 	elif op == "add":
 		var off: float = float(a[4])
 		o.add_point(off, o.sample(off))
-		dirty = true
 	elif op == "del":
 		if o.get_point_count() > 1:
 			o.remove_point(int(a[3]))
-			dirty = true
 	elif op == "flip":
 		var offsets := PackedFloat32Array()
 		var colors := PackedColorArray()
@@ -333,11 +334,10 @@ func _api_gradient(a):
 			colors.append(o.get_color(i))
 		o.offsets = offsets
 		o.colors = colors
-		dirty = true
 	elif op == "color":
 		var c: Array = a[5]
 		o.set_color(int(a[3]), Color(float(c[0]), float(c[1]), float(c[2]), float(c[3])))
-		dirty = true
+	_record_state("gradient", o, before, not (op in ["move", "color"]), _in_res_file(a))
 	var stops: Array = []
 	for i in o.get_point_count():
 		var col: Color = o.get_color(i)
@@ -348,7 +348,7 @@ func _api_gradient(a):
 		line.append([s.r, s.g, s.b, s.a])
 	return _ok({"stops": stops, "line": line})
 
-const MAT_PROPS: Array = ["albedo_color", "albedo_texture", "metallic", "roughness", "emission_enabled", "emission", "emission_energy_multiplier", "transparency", "cull_mode", "shading_mode"]
+const MAT_PROPS: Array = ["albedo_color", "albedo_texture", "metallic", "roughness", "emission_enabled", "emission", "emission_energy_multiplier", "transparency", "cull_mode", "shading_mode", "normal_texture", "roughness_texture", "metallic_texture", "emission_texture", "ao_texture", "heightmap_texture"]
 
 func _mat_target(n: Node):
 	if n is GeometryInstance3D:
@@ -370,7 +370,10 @@ func _api_material(a):
 	if m is BaseMaterial3D:
 		for pn in MAT_PROPS:
 			out.append({"n": pn, "s": _show(m.get(pn), typeof(m.get(pn)))})
-	return _ok({"has": m != null, "std": m is BaseMaterial3D, "kind": m.get_class() if m != null else "", "props": out})
+	var called: String = ""
+	if m != null:
+		called = m.resource_name if m.resource_name != "" else m.resource_path.get_file().get_basename() if not "::" in m.resource_path else ""
+	return _ok({"has": m != null, "name": called, "std": m is BaseMaterial3D, "kind": m.get_class() if m != null else "", "props": out})
 
 func _api_material_set(a):
 	var n = _node(a[0])
@@ -392,25 +395,29 @@ func _api_material_set(a):
 	return _ok()
 
 const ANCHOR_PROPS: Array = ["anchor_left", "anchor_top", "anchor_right", "anchor_bottom", "offset_left", "offset_top", "offset_right", "offset_bottom"]
+# Setting a preset writes the anchors and offsets, so these come after it both on the way back and on the way forward.
+# It also turns layout_mode to anchors, so an undo (last to first) puts the mode back after the preset.
+const LAYOUT_PROPS: Array = ANCHOR_PROPS + ["layout_mode", "anchors_preset"] + ANCHOR_PROPS
 
+# What an undo step keeps of where a screen part stands: `old` holds the values before.
+func _layout_entries(n: Control, old: Dictionary) -> Array:
+	return LAYOUT_PROPS.map(func(pn): return {"k": "prop", "obj": n, "name": pn, "old": old[pn], "new": n.get(pn), "nomerge": true})
+
+# a = [path, preset, keep its size, distance from the edge]
 func _api_anchors(a):
 	var n = _node(a[0])
 	if not (n is Control):
 		return _err("Not a screen part")
 	var old: Dictionary = {}
-	for pn in ["layout_mode", "anchors_preset"] + ANCHOR_PROPS:
+	for pn in LAYOUT_PROPS:
 		old[pn] = n.get(pn)
 	# Like Godot's editor: a preset switches the part to anchors layout (1), or Godot ignores and hides the anchors.
 	if int(n.get("layout_mode")) != 1:
 		n.set("layout_mode", 1)
 	n.set("anchors_preset", int(a[1]))
-	n.set_anchors_and_offsets_preset(int(a[1]), Control.PRESET_MODE_MINSIZE, 0)
-	var entries: Array = []
-	for pn in ["layout_mode", "anchors_preset"] + ANCHOR_PROPS:
-		if n.get(pn) != old[pn]:
-			entries.append({"k": "prop", "obj": n, "name": pn, "old": old[pn], "new": n.get(pn), "nomerge": true})
-	if entries.size() > 0:
-		_record({"k": "multi", "entries": entries})
+	var keep: bool = a.size() > 2 and bool(a[2])
+	n.set_anchors_and_offsets_preset(int(a[1]), Control.PRESET_MODE_KEEP_SIZE if keep else Control.PRESET_MODE_MINSIZE, int(a[3]) if a.size() > 3 else 0)
+	_record({"k": "multi", "entries": _layout_entries(n, old)})
 	return _ok()
 
 var res_clip: Resource
@@ -440,7 +447,7 @@ func _api_res_paste(a):
 	o.set(a[2], r)
 	if o.get(a[2]) != r:
 		return _err("That resource does not fit this slot")
-	_record_prop(o, a[2], old, r, true)
+	_record_prop(o, a[2], old, r, true, _in_res_file(a))
 	return _ok()
 
 func _api_res_unique(a):
@@ -450,7 +457,7 @@ func _api_res_unique(a):
 	var old: Resource = o.get(a[2])
 	var r: Resource = old.duplicate()
 	o.set(a[2], r)
-	_record_prop(o, a[2], old, r, true)
+	_record_prop(o, a[2], old, r, true, _in_res_file(a))
 	return _ok()
 
 func _api_res_save(a):

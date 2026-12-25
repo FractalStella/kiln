@@ -1,5 +1,5 @@
 //! Changing the keys of an action (QA-0119): a row with its name and its keys as key caps; click the keys, press new
-//! ones. The F1 window (`ui::help`) shows the rows; the choices live in `ui::keymap`.
+//! ones. Settings > Keys shows the rows, the F1 window (`ui::help`) only the keys; the choices live in `ui::keymap`.
 
 use super::actions::Action;
 use super::key_list::KeyList;
@@ -22,8 +22,8 @@ fn recording_id() -> egui::Id {
     egui::Id::unique("shortcuts_recording")
 }
 
-/// True while the F1 window waits for keys, on this frame or the one before: the shell then runs no action,
-/// so the keys being recorded do not also act. Lapses by itself when the window is closed or not drawn.
+/// True while Settings > Keys waits for keys, on this frame or the one before: the shell then runs no action,
+/// so the keys being recorded do not also act. Lapses by itself when the page is not drawn.
 pub fn recording(ctx: &egui::Context) -> bool {
     ctx.data(|d| d.get_temp::<u64>(recording_id())).is_some_and(|marked| marked + 1 >= main_pass(ctx))
 }
@@ -43,7 +43,7 @@ pub struct KeyEditor {
 }
 
 impl KeyEditor {
-    /// Drops what was going on: the window closed, or the keys were put back.
+    /// Drops what was going on: another page was opened, or the keys were put back.
     pub fn stop(&mut self) {
         *self = KeyEditor::default();
     }
@@ -69,10 +69,16 @@ impl KeyEditor {
 
     /// One action: its name, its keys, and what changes them.
     pub fn row(&mut self, ui: &mut egui::Ui, list: &KeyList, action: &'static Action) {
-        ui.horizontal(|ui| {
-            name(ui, action.label, name_width(ui));
-            self.keys(ui, list, action);
-        });
+        if ui.available_width() >= 2.0 * KEYS_W + TOOLS_W {
+            ui.horizontal(|ui| {
+                name(ui, action.label, name_width(ui, TOOLS_W));
+                self.keys(ui, list, action);
+            });
+        } else {
+            // A narrow page: the name has a line of its own, so that nothing is pushed off the side.
+            name(ui, action.label, ui.available_width());
+            ui.horizontal(|ui| self.keys(ui, list, action));
+        }
     }
 
     fn keys(&mut self, ui: &mut egui::Ui, list: &KeyList, action: &'static Action) {
@@ -111,6 +117,7 @@ impl KeyEditor {
                 let before = ticks;
                 for (on, name) in ticks.iter_mut().zip(["Ctrl", "Alt", "Shift"]) {
                     crate::theme::kit::checkbox(ui, on, name).on_hover_text(format!("Hold {name} with the key"));
+                    ui.add_space(theme::SPACE_M);
                 }
                 if ticks != before {
                     m = egui::Modifiers::NONE;
@@ -128,10 +135,10 @@ impl KeyEditor {
                     }
                 }
             }
-            if theme::icon_btn_if(ui, keys.is_some(), "close", "Remove the keys").clicked() {
+            if theme::icon_btn_if(ui, keys.is_some(), "delete", "Remove the keys").clicked() {
                 keymap::set(tab, action, None);
             }
-            if theme::icon_btn_if(ui, keymap::is_changed(tab, action), "undo", "Put back the default keys").clicked() {
+            if theme::icon_btn_if(ui, keymap::is_changed(tab, action), "reset", "Put back the default keys").clicked() {
                 keymap::set(tab, action, action.keys);
             }
             if let Some(k) = keys {
@@ -181,31 +188,35 @@ fn name(ui: &mut egui::Ui, text: &str, width: f32) {
     });
 }
 
-/// A row for keys nobody can change.
+/// A row that only shows keys; empty for none.
 pub fn fixed_row(ui: &mut egui::Ui, what: &str, keys: &str) {
-    told_row(ui, what, |ui| {
+    // Nothing stands after these keys, so the name keeps the tools' room.
+    told_row(ui, what, 0.0, |ui| {
         let (rect, _) = ui.allocate_exact_size(egui::vec2(KEYS_W, theme::ROW_H - theme::SPACE_XS), egui::Sense::hover());
         let right = rect.right_center() - egui::vec2(theme::SPACE_S, 0.0);
-        theme::keycaps(ui.painter(), right, keys, theme::TEXT_SECONDARY);
+        if !keys.is_empty() {
+            theme::keycaps(ui.painter(), right, keys, theme::TEXT_SECONDARY);
+        }
     });
 }
 
 /// A row for what the mouse does, in words.
 pub fn mouse_row(ui: &mut egui::Ui, what: &str, gesture: &str) {
-    told_row(ui, what, |ui| {
-        ui.add(egui::Label::new(egui::RichText::new(gesture).color(theme::TEXT_SECONDARY)).truncate());
+    told_row(ui, what, 0.0, |ui| {
+        ui.add(egui::Label::new(egui::RichText::new(gesture).color(theme::TEXT_SECONDARY)).wrap());
     });
 }
 
-fn told_row(ui: &mut egui::Ui, what: &str, add: impl FnOnce(&mut egui::Ui)) {
+fn told_row(ui: &mut egui::Ui, what: &str, after: f32, add: impl FnOnce(&mut egui::Ui)) {
     ui.horizontal(|ui| {
-        name(ui, what, name_width(ui));
+        name(ui, what, name_width(ui, after));
         add(ui);
     });
 }
 
-fn name_width(ui: &egui::Ui) -> f32 {
-    (ui.available_width() - KEYS_W - TOOLS_W - 2.0 * ui.spacing().item_spacing.x).max(KEYS_W)
+/// What is left for the name, with `after` kept free behind the keys.
+fn name_width(ui: &egui::Ui, after: f32) -> f32 {
+    (ui.available_width() - KEYS_W - after - 2.0 * ui.spacing().item_spacing.x).max(KEYS_W)
 }
 
 #[cfg(test)]

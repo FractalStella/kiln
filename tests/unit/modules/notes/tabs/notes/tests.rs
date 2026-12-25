@@ -55,7 +55,7 @@ fn a_format_button_uses_only_the_open_notes_selection() {
     let mut n = Notes::fresh();
     n.apply("new");
     n.doc.notes[0].text = "# Mira".into();
-    n.sel = (0, 2, 6);
+    n.sel = (n.doc.notes[0].id, 2, 6);
     n.apply("link");
     assert_eq!(n.doc.notes[0].text, "# [Mira](https://)");
     n.apply("new");
@@ -159,4 +159,43 @@ fn a_new_note_goes_where_it_was_asked_for_and_asks_for_its_name() {
     assert!(n.doc.folders.is_empty());
     n.add_folder(" Story ");
     assert_eq!(n.doc.folders, ["Story"]);
+}
+
+#[test]
+fn the_block_buttons_work_on_whole_lines() {
+    let at = |t: &str, a: usize, b: usize, what: &str| block_at(t, (a, b), what);
+    assert_eq!(at("one\ntwo", 1, 1, "quote"), ("> one\ntwo".into(), (3, 3)));
+    assert_eq!(at("> one\n> two", 0, 11, "quote").0, "one\ntwo");
+    assert_eq!(at("", 0, 0, "code"), ("```\ncode\n```".into(), (4, 8)));
+    assert_eq!(at("a\nlet x\nb", 4, 4, "code").0, "a\n```\nlet x\n```\nb");
+    let (text, (from, to)) = at("words", 5, 5, "table");
+    assert_eq!(text.chars().skip(from).take(to - from).collect::<String>(), "Column");
+    assert!(matches!(md::parse(&text).as_slice(), [md::Block::Para(_), md::Block::Table(rows)] if rows.len() == 2));
+}
+
+#[test]
+fn a_picture_goes_under_the_caret_line_and_stays_with_the_file() {
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbaImage::new(2, 2).write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let mut n = Notes::fresh();
+    n.apply("new");
+    n.doc.notes[0].text = "one\ntwo".into();
+    n.sel = (n.doc.notes[0].id, 1, 1);
+    assert!(n.add_picture(png.into_inner(), "lamp"));
+    assert_eq!(n.doc.notes[0].text, "one\n![lamp](img:1)\ntwo");
+}
+
+#[test]
+fn a_new_name_takes_the_links_with_it_and_added_files_never_replace_a_note() {
+    assert_eq!(retarget("see [[été]] and [[Other]]", "Été", "Summer").as_deref(), Some("see [[Summer]] and [[Other]]"));
+    let mut n = Notes::fresh();
+    n.take_note("README", "a", "one".into());
+    n.take_note("README", "b", "two".into());
+    n.take_note("README", "a", "three".into());
+    n.take_note("README", "a", "one".into());
+    let names: Vec<_> = n.doc.notes.iter().map(|n| (n.folder.as_str(), n.title.as_str())).collect();
+    assert_eq!(names, vec![("a", "README"), ("b", "README"), ("a", "README 2")]);
+    n.doc.notes[1].folder = "../x".into();
+    let paths: Vec<_> = files::plan(&n.doc.notes, &n.imgs).into_iter().map(|f| f.0).collect();
+    assert!(paths.iter().all(|p| p.components().all(|c| matches!(c, std::path::Component::Normal(_)))));
 }

@@ -163,7 +163,7 @@ pub(crate) fn editor_with(ui: &mut egui::Ui, id: egui::Id, label: &str, text: &s
                         ui.label(egui::RichText::new(i.to_string()).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                         field(ui, &mut literal.items[i], 0, if choices.is_empty() { 200.0 } else { 176.0 });
                         if !choices.is_empty() {
-                            crate::theme::kit::menu_button(ui, "▾", |ui| {
+                            crate::ui::menu::of(&crate::theme::icon_btn(ui, "down", "Pick from the list")).show(|ui| {
                                 egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
                                     if crate::ui::menu::item(ui, "", "<empty>").clicked() {
                                         literal.items[i] = "null".to_string();
@@ -178,11 +178,11 @@ pub(crate) fn editor_with(ui: &mut egui::Ui, id: egui::Id, label: &str, text: &s
                                 });
                             });
                         }
-                        if i > 0 && theme::sbtn(ui, "↑").on_hover_text("Move up").clicked() {
+                        if i > 0 && crate::theme::icon_btn(ui, "up", "Move up").clicked() {
                             swap = Some(i);
                         }
                     }
-                    if theme::sbtn(ui, "×").on_hover_text("Remove").clicked() {
+                    if crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
                         remove = Some(i);
                     }
                 });

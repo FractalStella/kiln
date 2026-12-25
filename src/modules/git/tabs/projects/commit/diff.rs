@@ -11,12 +11,40 @@ use std::path::Path;
 
 /// One line of a diff.
 const LINE_H: f32 = 17.0;
+/// The most lines of a diff that are shown.
+const MOST_LINES: usize = 20_000;
+/// Longer files are not read for the diff.
+const MOST_BYTES: u64 = 1_500_000;
 
 pub(super) enum Preview {
     Picture(egui::TextureHandle, [usize; 2]),
-    Diff(Vec<String>),
+    Diff(Diff),
     Text(String),
     Note(String),
+}
+
+/// The changes of a file, ready to draw.
+pub(super) struct Diff {
+    rows: Vec<DiffRow>,
+    pairs: Vec<(Option<String>, Option<String>)>,
+    /// Lines added and removed, also those past the cut.
+    added: usize,
+    removed: usize,
+    cut: bool,
+}
+
+impl Diff {
+    fn of(patch: &str) -> Diff {
+        let changed = |mark: char| patch.lines().skip_while(|l| !l.starts_with("@@")).filter(|l| l.starts_with(mark)).count();
+        let shown: Vec<String> = patch.lines().take(MOST_LINES).map(String::from).collect();
+        Diff {
+            rows: diff_rows(&shown),
+            pairs: history::side_by_side(&shown.join("\n")),
+            added: changed('+'),
+            removed: changed('-'),
+            cut: patch.lines().nth(MOST_LINES).is_some(),
+        }
+    }
 }
 
 pub(super) struct DiffRow {
@@ -152,7 +180,7 @@ fn look(ctx: &egui::Context, project: &Path, file: &FileState) -> Preview {
         );
     }
     let length = std::fs::metadata(&full).map(|m| m.len()).unwrap_or(0);
-    if length > 1_500_000 {
+    if length > MOST_BYTES {
         return Preview::Note(format!("A large file ({:.1} MB), not shown", length as f64 / 1_048_576.0));
     }
     if file.conflicted {
@@ -164,20 +192,25 @@ fn look(ctx: &egui::Context, project: &Path, file: &FileState) -> Preview {
             _ => Preview::Note("Pick “Keep mine” or “Use theirs” for this file".into()),
         };
     }
-    let mut patch = vcs::diff(project, &file.path, false).unwrap_or_default();
-    if patch.trim().is_empty() {
-        patch = vcs::diff(project, &file.path, true).unwrap_or_default();
-    }
-    if patch.contains('\0') {
+    // git calls a file binary when it has a NUL, too.
+    let bytes = std::fs::read(&full).ok();
+    if bytes.as_ref().is_some_and(|b| b.contains(&0)) {
         return Preview::Note(format!("Not a text file ({length} bytes)"));
     }
-    if !patch.trim().is_empty() {
-        return Preview::Diff(patch.lines().take(1500).map(String::from).collect());
+    let patch = match vcs::diff(project, &file.path, file.from.as_deref()) {
+        Ok(patch) => patch,
+        Err(e) => return Preview::Note(format!("git could not compare this file: {e:#}")),
+    };
+    if patch.lines().any(|l| l.starts_with("@@")) {
+        return Preview::Diff(Diff::of(&patch));
     }
-    match std::fs::read(&full) {
-        Ok(bytes) if !bytes.contains(&0) => Preview::Text(String::from_utf8_lossy(&bytes).chars().take(60_000).collect()),
-        Ok(bytes) => Preview::Note(format!("Not a text file ({} bytes)", bytes.len())),
-        Err(_) => Preview::Note("This file was deleted".into()),
+    if let Some(from) = &file.from {
+        return Preview::Note(format!("Renamed from {from}. The text is the same"));
+    }
+    match bytes {
+        Some(bytes) if bytes.is_empty() => Preview::Note("This file is empty".into()),
+        Some(_) => Preview::Note("The text is the same. Its line endings or permissions changed".into()),
+        None => Preview::Note("This file was deleted".into()),
     }
 }
 
@@ -211,6 +244,11 @@ impl Commit {
             ui.set_min_size(ui.available_size());
             let Some(file) = file else {
                 ui.add_space(ui.available_height() * 0.3);
+                if let Some(why) = &self.look.trouble {
+                    let next = "Kiln tries again by itself. Run “git status” in the project's folder to see more.";
+                    theme::empty_note(ui, "warning", "git could not read this project", &format!("{why}\n{next}"));
+                    return;
+                }
                 theme::empty_note(ui, "check", "No changes", "Everything is committed. Edit something and it shows up here.");
                 return;
             };
@@ -221,11 +259,7 @@ impl Commit {
             if self.preview.is_none() {
                 self.preview = Some(look(ui.ctx(), &self.project, &file));
             }
-            let rows = match &self.preview {
-                Some(Preview::Diff(lines)) => diff_rows(lines),
-                _ => vec![],
-            };
-            self.look_head(ui, &file, &rows);
+            self.look_head(ui, &file);
             ui.separator();
             match &self.preview {
                 Some(Preview::Picture(picture, pixels)) => {
@@ -236,18 +270,19 @@ impl Commit {
                     ui.add(egui::Image::new(picture).fit_to_exact_size(s * k));
                     ui.label(RichText::new(format!("{} × {} px", pixels[0], pixels[1])).small().color(theme::TEXT_MUTED));
                 }
-                Some(Preview::Diff(lines)) => {
+                Some(Preview::Diff(diff)) => {
                     ui.spacing_mut().item_spacing.y = 0.0;
-                    let pairs = if self.side_by_side { history::side_by_side(&lines.join("\n")) } else { vec![] };
-                    let count = if self.side_by_side { pairs.len() } else { rows.len() };
+                    let count = if self.side_by_side { diff.pairs.len() } else { diff.rows.len() };
+                    crate::theme::bars_beside(ui);
                     let scroll = egui::ScrollArea::both().id_salt("commit_diff").auto_shrink([false, false]);
                     scroll.show_rows(ui, LINE_H, count, |ui, range| {
                         for i in range {
-                            if self.side_by_side { draw_pair(ui, &pairs[i]) } else { draw_row(ui, &rows[i]) }
+                            if self.side_by_side { draw_pair(ui, &diff.pairs[i]) } else { draw_row(ui, &diff.rows[i]) }
                         }
                     });
                 }
                 Some(Preview::Text(text)) => {
+                    crate::theme::bars_beside(ui);
                     egui::ScrollArea::both().id_salt("commit_text").auto_shrink([false, false]).show(ui, |ui| {
                         let text = RichText::new(text).monospace().size(theme::text::BODY).color(theme::TEXT_SECONDARY);
                         ui.add(egui::Label::new(text).extend());
@@ -261,23 +296,25 @@ impl Commit {
         });
     }
 
-    fn look_head(&mut self, ui: &mut egui::Ui, file: &FileState, rows: &[DiffRow]) {
+    fn look_head(&mut self, ui: &mut egui::Ui, file: &FileState) {
         let line = vec2(ui.available_width(), size::CONTROL);
         ui.allocate_ui_with_layout(line, egui::Layout::right_to_left(egui::Align::Center), |ui| {
             // During a merge the file is settled in the list of conflicts instead.
-            if !self.merging && theme::quiet_button(ui, "Discard…", "Put this file back to the last commit. You are asked first").clicked()
+            if !self.look.merging
+                && theme::quiet_button(ui, "Discard…", "Put this file back to the last commit. You are asked first").clicked()
             {
                 self.ask = Some(Danger::Discard(file.path.clone()));
             }
-            if !rows.is_empty() {
+            if matches!(self.preview, Some(Preview::Diff(_))) {
                 theme::icon_toggle(ui, &mut self.side_by_side, "columns", "Side by side: the old text at the left, the new at the right");
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                let count = |kind: char| rows.iter().filter(|r| r.kind == kind).count();
-                let (added, removed) = (count('+'), count('-'));
-                if added + removed > 0 {
-                    ui.label(RichText::new(format!("{added} added")).color(theme::SUCCESS));
-                    ui.label(RichText::new(format!("{removed} removed")).color(theme::DANGER));
+                if let Some(Preview::Diff(diff)) = &self.preview {
+                    ui.label(RichText::new(format!("{} added", diff.added)).color(theme::SUCCESS));
+                    ui.label(RichText::new(format!("{} removed", diff.removed)).color(theme::DANGER));
+                    if diff.cut {
+                        ui.label(RichText::new(format!("The first {MOST_LINES} lines")).color(theme::WARNING));
+                    }
                 }
                 ui.add(egui::Label::new(RichText::new(&file.path).strong().color(theme::TEXT)).truncate());
             });

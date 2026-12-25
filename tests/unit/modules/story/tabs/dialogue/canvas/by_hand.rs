@@ -125,20 +125,17 @@ fn a_conversation_opens_at_full_size() {
     assert_eq!(h.state().cv.view.scale(), 1.0, "body text is text::BODY on screen, details text::SMALL");
 }
 #[test]
-fn a_large_conversation_opens_with_every_node_in_view() {
+fn a_large_conversation_opens_readable_at_its_start() {
     let (mut h, _, b) = setup();
     let t = h.state_mut();
     let gi = t.gi().unwrap();
     t.d.graphs[gi].nodes.iter_mut().find(|n| n.id == b).unwrap().x = 2400.0;
-    t.cv.fit_next = true;
-    // The second size is a dock that opens beside it.
-    for size in [vec2(1200.0, 700.0), vec2(800.0, 500.0)] {
-        h.set_size(size);
-        h.run_steps(3);
-        let area: Rect = h.ctx.data(|d| d.get_temp(egui::Id::unique("node_canvas_for_tests"))).unwrap();
-        let all: Vec<Rect> = h.state().d.graphs[gi].nodes.iter().map(node_rect).collect();
-        assert!(all.iter().all(|r| area.contains(at(&h, r.min)) && area.contains(at(&h, r.max))), "{size:?}");
-    }
+    t.cv.open_next = true;
+    h.run_steps(3);
+    assert_eq!(h.state().cv.view.scale(), 1.0);
+    let area: Rect = h.ctx.data(|d| d.get_temp(egui::Id::unique("node_canvas_for_tests"))).unwrap();
+    let start = h.state().d.graphs[gi].nodes.iter().find(|n| n.ty == Ty::Start).map(node_rect).unwrap();
+    assert!(area.contains(at(&h, start.min)) && area.contains(at(&h, start.max)));
 }
 #[test]
 fn the_marks_of_a_line_take_no_room_on_its_card() {
@@ -252,4 +249,30 @@ fn the_sample_and_tidy_leave_no_node_on_another() {
         auto_layout(g, &|n| (node_w(n.ty), node_h(n)));
         clear(g);
     }
+}
+#[test]
+fn a_kind_from_the_bar_goes_after_the_selected_node_or_stands_alone() {
+    let (mut h, _, b) = setup();
+    let before = h.state().d.graphs[0].nodes.len();
+    h.state_mut().sel = b.clone();
+    h.run_steps(2);
+    h.state_mut().add_after_selected(Some(1));
+    h.run_steps(3);
+    let next = node(&h, &b).next.clone();
+    assert_eq!(node(&h, &next).ty, ADD_ORDER[1]);
+    assert_eq!(h.state().sel, next);
+    // Nothing selected: the node is added in the view, connected to nothing.
+    h.state_mut().cv.view.add_kind(0, None, None);
+    h.run_steps(3);
+    assert_eq!(h.state().d.graphs[0].nodes.len(), before + 2);
+}
+#[test]
+fn the_bar_zooms_about_the_middle() {
+    let (mut h, ..) = setup();
+    h.state_mut().cv.view.zoom_to(0.5);
+    h.run_steps(2);
+    assert!((h.state().cv.view.scale() - 0.5).abs() < 0.01);
+    h.state_mut().cv.view.zoom_to(100.0);
+    h.run_steps(2);
+    assert!(h.state().cv.view.scale() <= 2.01, "never past the largest zoom");
 }

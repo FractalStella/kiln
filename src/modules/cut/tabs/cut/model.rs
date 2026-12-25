@@ -239,7 +239,7 @@ pub const FX: &[FxDef] = &[
         params: &[("Amount", 0.0, 60.0, 18.0)],
     },
     FxDef { id: "pixelate", name: "Pixelate", group: "Stylise", tip: "Big square pixels", params: &[("Block size", 2.0, 80.0, 16.0)] },
-    FxDef { id: "posterize", name: "Posterize", group: "Stylise", tip: "Few flat colour steps", params: &[("Levels", 2.0, 12.0, 4.0)] },
+    FxDef { id: "posterize", name: "Posterise", group: "Stylise", tip: "Few flat colour steps", params: &[("Levels", 2.0, 12.0, 4.0)] },
     FxDef { id: "sketch", name: "Sketch", group: "Stylise", tip: "Coloured edge drawing", params: &[] },
     FxDef { id: "mirror", name: "Mirror", group: "Stylise", tip: "Flip left and right", params: &[] },
     FxDef {

@@ -1,29 +1,34 @@
-//! Ref's panels on the shared dock host (crate::ui::dock::host): what is on the board, and the colours picked from it.
+//! Ref's panels on the shared dock host (crate::ui::dock::host): what is on the board, the picked item's properties and
+//! the colours picked from the board.
 use super::{Item, RefBoard, actions};
 use crate::theme::{self, size, text};
 use crate::ui::dock::PanelTab;
 use crate::ui::dock::host::{self, Content, Host};
 use crate::ui::dock::tree::{Axis, Drop, Node, Side, Tree};
-use crate::ui::{menu, tree_list};
+use crate::ui::{list_view, menu, tree_list};
 use eframe::egui::{self, Align2, FontId, Sense, vec2};
 
 const ITEMS: &str = "items";
 const PALETTE: &str = "palette";
-const PANELS: [(&str, PanelTab<'static>); 2] = [
+const PROPERTIES: &str = "properties";
+const PANELS: [(&str, PanelTab<'static>); 3] = [
     (ITEMS, PanelTab { glyph: "layers", name: "On this board", colour: theme::GROUP_6 }),
+    (PROPERTIES, PanelTab { glyph: "sliders", name: "Properties", colour: theme::GROUP_5 }),
     (PALETTE, PanelTab { glyph: "grid", name: "Palette", colour: theme::GROUP_2 }),
 ];
 const HOST: Host<'static> = Host { module: actions::TAB, panels: &PANELS, column: size::DOCK_MEDIUM, row: size::DOCK_BOTTOM, fixed: 0.0 };
 /// What the list needs to be usable: the search field and three rows.
-const LEAST_LIST: f32 = size::CONTROL + size::GAP_S + size::ROW * 3.0;
-/// The list gets most of the column, the colours the rest.
-const LIST_SHARE: f32 = 0.7;
+const LEAST_LIST: f32 = size::CONTROL + size::GAP_S + size::ROW_TALL * 3.0;
+/// A row's picture: as tall as a tall row allows and half as wide again, since most references are wider than tall.
+const THUMB: egui::Vec2 = vec2(size::ROW_TALL * 1.5, size::ROW_TALL - 2.0 * size::GAP_S);
+/// The list's part of the column; the properties and the palette have the rest.
+const LIST_SHARE: f32 = 0.45;
 const SWATCH_COLUMNS: usize = 4;
 
-/// One column at the right: the list above, the palette below.
+/// One column at the right: the list above, the properties and the palette below.
 fn default_tree() -> Tree {
     let mut t = Tree::default();
-    let kids = vec![(LIST_SHARE, Node::tabs(&[ITEMS])), (1.0 - LIST_SHARE, Node::tabs(&[PALETTE]))];
+    let kids = vec![(LIST_SHARE, Node::tabs(&[ITEMS])), (1.0 - LIST_SHARE, Node::tabs(&[PROPERTIES, PALETTE]))];
     t.set_edge(Side::Right, Node::Split { axis: Axis::Column, kids }, size::DOCK_SIDE.default);
     t
 }
@@ -31,6 +36,22 @@ fn default_tree() -> Tree {
 /// Where a hidden panel comes back when the place it had is gone.
 fn home(_: &Tree, _: &str) -> Drop {
     Drop::Edge(Side::Right)
+}
+
+/// A layout saved before there was a Properties panel, where the bar's settings of the picked item went: it goes in
+/// front of the palette, or under the list. True when the tree changed.
+fn adopt_properties(t: &mut Tree) -> bool {
+    if t.knows(PROPERTIES) {
+        return false;
+    }
+    if let Some(Node::Tabs { tabs, active, folded }) = t.group_mut(PALETTE) {
+        tabs.insert(0, PROPERTIES.to_string());
+        (*active, *folded) = (0, false);
+    } else {
+        let to = if t.docked(ITEMS) { Drop::Beside(vec![ITEMS.to_string()], Side::Bottom) } else { Drop::Edge(Side::Right) };
+        t.move_panel(PROPERTIES, to, size::DOCK_SIDE.default);
+    }
+    true
 }
 
 /// The bar's Show menu: every panel, on when it shows.
@@ -48,6 +69,9 @@ pub(super) fn hex(c: [u8; 3]) -> String {
 
 /// The row name of an item: a picture's file, its comment or its number; a note's first line.
 pub(super) fn item_name(it: &Item) -> String {
+    if let Some(d) = &it.drawing {
+        return format!("{} {}", if d.arrow { "Arrow" } else { "Line" }, it.id);
+    }
     let texts = if it.is_note() { [it.text.as_str(), ""] } else { [it.name.as_str(), it.comment.as_str()] };
     let line = texts.iter().filter_map(|s| s.lines().map(str::trim).find(|l| !l.is_empty())).next();
     match line {
@@ -57,30 +81,47 @@ pub(super) fn item_name(it: &Item) -> String {
     }
 }
 
-/// What stands at the right of a row: a picture's visible size in pixels, "Note" for a note.
+/// What stands at the right of a row: a picture's visible size in pixels, else what kind of thing it is.
 pub(super) fn item_size(it: &Item) -> String {
-    if it.is_note() {
-        return "Note".into();
+    if !it.is_picture() {
+        return kind(it).into();
     }
     let (cw, ch) = ((it.crop[2] - it.crop[0]).max(0.0), (it.crop[3] - it.crop[1]).max(0.0));
     format!("{} \u{d7} {}", (it.w as f32 * cw).round(), (it.h as f32 * ch).round())
+}
+
+/// What an item is, in one word.
+pub(super) fn kind(it: &Item) -> &'static str {
+    match () {
+        _ if it.is_drawing() => "Drawing",
+        _ if it.bare => "Text",
+        _ if it.is_note() => "Note",
+        _ => "Picture",
+    }
 }
 
 /// "3 pictures, 1 note": what the board holds.
 pub(super) fn counts(items: &[Item]) -> String {
     let notes = items.iter().filter(|i| i.is_note()).count();
     let some = |n: usize, one: &str| format!("{n} {one}{}", if n == 1 { "" } else { "s" });
-    match (items.len() - notes, notes) {
-        (p, 0) => some(p, "picture"),
-        (0, n) => some(n, "note"),
-        (p, n) => format!("{}, {}", some(p, "picture"), some(n, "note")),
+    let drawings = items.iter().filter(|i| i.is_drawing()).count();
+    let pictures = items.len() - notes - drawings;
+    let mut said: Vec<String> = [(pictures, "picture"), (notes, "note"), (drawings, "drawing")]
+        .iter()
+        .filter(|(n, _)| *n > 0)
+        .map(|(n, one)| some(*n, one))
+        .collect();
+    if said.is_empty() {
+        said.push(some(0, "picture"));
     }
+    said.join(", ")
 }
 
 impl Content for RefBoard {
     fn body(&mut self, ui: &mut egui::Ui, panel: &str) {
         egui::Frame::NONE.inner_margin(egui::Margin::same(size::INSET as i8)).show(ui, |ui| match panel {
             ITEMS => self.items_dock(ui),
+            PROPERTIES => self.properties_dock(ui),
             _ => self.palette_dock(ui),
         });
     }
@@ -93,18 +134,16 @@ impl RefBoard {
     /// The panels around the board, which goes in what is left.
     pub(super) fn docks_ui(&mut self, ui: &mut egui::Ui) {
         let hidden = crate::ui::dock::adaptive::tab_hides(ui.ctx());
+        let mut tree = HOST.load(ui.ctx(), default_tree);
+        if adopt_properties(&mut tree) {
+            host::write(ui.ctx(), HOST.module, &tree);
+        }
         HOST.show(ui, default_tree, hidden, self);
     }
 
     fn items_dock(&mut self, ui: &mut egui::Ui) {
-        let top = vec2(ui.available_width(), size::CONTROL);
-        ui.allocate_ui_with_layout(top, egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if theme::icon_btn(ui, "text", &actions::tip(&actions::NOTE)).clicked() {
-                self.todo.push(actions::NOTE.id);
-            }
-            let room = vec2(ui.available_width(), size::CONTROL);
-            ui.add_sized(room, theme::kit::TextEdit::search(&mut self.filter, "Search the board"));
-        });
+        let room = vec2(ui.available_width(), size::CONTROL);
+        ui.add_sized(room, theme::kit::TextEdit::search(&mut self.filter, "Search the board"));
         ui.add_space(size::GAP_S);
         let needle = self.filter.trim().to_lowercase();
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -112,12 +151,12 @@ impl RefBoard {
             for k in 0..self.doc.items.len() {
                 let it = &self.doc.items[k];
                 let name = item_name(it);
-                if !needle.is_empty() && !name.to_lowercase().contains(&needle) {
+                if !needle.is_empty() && !name.to_lowercase().contains(&needle) && !it.tags.to_lowercase().contains(&needle) {
                     continue;
                 }
                 let id = it.id;
-                let row = tree_list::Row::new(egui::Id::unique(("ref_item", id)), &name).selected(self.sel == Some(id));
-                let row = row.show(ui, |ui, part| self.row_part(ui, k, part)).row;
+                let row = tree_list::Row::new(egui::Id::unique(("ref_item", id)), &name).height(size::ROW_TALL);
+                let row = row.selected(self.sel == Some(id)).show(ui, |ui, part| self.row_part(ui, k, part)).row;
                 if row.clicked() || row.secondary_clicked() {
                     self.sel = Some(id);
                 }
@@ -131,16 +170,12 @@ impl RefBoard {
         let it = &self.doc.items[k];
         match part {
             tree_list::Part::Picture => {
-                let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), Sense::hover());
+                let (r, _) = ui.allocate_exact_size(THUMB, Sense::hover());
                 // The board uploads a picture when it first shows it; until then the row has the icon of its kind.
-                match self.pics.get(&it.id).and_then(|p| p.tex.as_ref()) {
-                    Some(tex) => {
-                        let full = vec2(it.w as f32, it.h as f32);
-                        let fitted = full * (size::ICON / full.max_elem().max(1.0));
-                        let whole = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
-                        ui.painter().image(tex.id(), egui::Rect::from_center_size(r.center(), fitted), whole, theme::NO_TINT);
-                    }
-                    None if it.is_note() => theme::glyph(ui.painter(), "text", r.center(), theme::NOTE),
+                match self.pictures.texture(it.id) {
+                    Some(tex) => list_view::show_preview(ui.painter(), r, tex),
+                    None if it.is_drawing() => theme::glyph(ui.painter(), "pen", r.center(), theme::TEXT),
+                    None if it.is_note() => theme::glyph(ui.painter(), if it.bare { "text" } else { "note" }, r.center(), theme::NOTE),
                     None => theme::glyph(ui.painter(), "paint", r.center(), theme::GROUP_6),
                 }
             }
@@ -153,7 +188,11 @@ impl RefBoard {
 
     fn palette_dock(&mut self, ui: &mut egui::Ui) {
         if self.doc.picks.is_empty() {
-            theme::empty_note(ui, "paint", "No colours yet", "Hold I over a picture and click to keep a colour here");
+            let how = match super::tools::pick_key() {
+                Some(key) => format!("Hold {key} over a picture and click to keep a colour here"),
+                None => "Click a picture with the Eyedropper to keep a colour here".into(),
+            };
+            theme::empty_note(ui, "paint", "No colours yet", &how);
             return;
         }
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {

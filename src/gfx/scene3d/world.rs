@@ -312,7 +312,7 @@ pub fn save_env_only(scene: &BuildScene, shared: &Shared) {
                 if let Some(d) = p.parent() {
                     let _ = std::fs::create_dir_all(d);
                 }
-                std::fs::write(p, f).map_err(|e| format!("Export failed: {e}")).map_err(anyhow::Error::msg)?;
+                crate::util::files::save_file(p, f).map_err(|e| format!("Export failed: {e}")).map_err(anyhow::Error::msg)?;
             }
             Ok(crate::util::text::pl(format!("Wrote {} file(s) to {}", files.len(), dir.display())))
         },

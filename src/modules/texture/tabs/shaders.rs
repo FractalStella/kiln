@@ -224,7 +224,7 @@ impl ShadersTab {
                     pick = Some(i);
                 }
                 crate::ui::menu::right_click(&r, |ui| {
-                    for (l, icon, a) in [("Rename", "pen", "rename"), ("Duplicate", "duplicate", "dup"), ("Delete", "delete", "del")] {
+                    for (l, icon, a) in [("Rename", "rename", "rename"), ("Duplicate", "duplicate", "dup"), ("Delete", "delete", "del")] {
                         if crate::ui::menu::item(ui, icon, l).clicked() {
                             act = Some((i, a));
                             ui.close();
@@ -336,6 +336,7 @@ impl ShadersTab {
             );
         }
         ui.separator();
+        crate::theme::bars_beside(ui);
         egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
             if self.editing {
                 let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, wrap: f32| {
@@ -631,9 +632,6 @@ impl Tab for ShadersTab {
     fn shell_undo(&self) -> bool {
         true
     }
-    fn help(&self) -> &'static str {
-        "Drag in the preview - orbit      Scroll - zoom\nDouble-click a shader name - rename (Enter commits, Esc cancels)\nTick an effect card to enable it, click its arrow to open the sliders"
-    }
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         // Screen effects have no shader of their own.
         if self.fx_mode {
@@ -649,7 +647,7 @@ impl Tab for ShadersTab {
             }
         });
         crate::theme::enabled_group(ui, cur.is_some(), "Pick a shader first", |ui| {
-            for (l, icon, a) in [("Rename", "pen", "rename"), ("Duplicate", "duplicate", "dup"), ("Delete", "delete", "del")] {
+            for (l, icon, a) in [("Rename", "rename", "rename"), ("Duplicate", "duplicate", "dup"), ("Delete", "delete", "del")] {
                 if crate::ui::menu::item(ui, icon, l).clicked() {
                     self.act(a);
                     ui.close();
@@ -658,7 +656,7 @@ impl Tab for ShadersTab {
         });
         ui.separator();
         crate::theme::enabled_group(ui, cur == Some(true), "The code has not been changed by hand", |ui| {
-            if crate::ui::menu::item(ui, "undo", "Reset to generated code").clicked() {
+            if crate::ui::menu::item(ui, "reset", "Reset to generated code").clicked() {
                 self.act("reset");
                 ui.close();
             }

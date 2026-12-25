@@ -1,5 +1,5 @@
 //! Paint's Navigator (QA-0173): a small view of the whole picture with the part on screen outlined. Drag inside it to
-//! pan; the zoom slider, Fit and Flip view sit under it. A tab of the Game preview dock, which floats like any tab.
+//! pan; the zoom slider, Fit and Flip view sit under it. A tab beside Layers and History, which floats like any tab.
 
 use super::*;
 use crate::theme::size;
@@ -81,13 +81,14 @@ impl Paint {
             if crate::theme::btn_icon_wide(ui, "fit", "Fit", half).on_hover_text("Fit the whole picture on the canvas").clicked() {
                 self.fit(d);
             }
-            if crate::theme::btn_icon_wide(ui, "mirror", "Flip view", half).on_hover_text("Mirror the view (F)").clicked() {
+            let tip = actions::with_keys("Mirror the view", &actions::FLIP);
+            if crate::theme::btn_icon_wide(ui, "mirror", "Flip view", half).on_hover_text(tip).clicked() {
                 self.view.flip_view = !self.view.flip_view;
             }
         });
     }
 
-    /// The Navigator as a tab of the Game preview dock.
+    /// The Navigator's tab.
     pub(super) fn navigator_tab(&mut self, ui: &mut egui::Ui, cx: &TabCtx, d: &Doc) {
         ui.add_space(size::GAP_M);
         // The picture takes the room the dock has, less the controls under it, and its texture follows the shown size.

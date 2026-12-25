@@ -1,0 +1,10 @@
+# Making an effect
+Start from a preset, then change the emitters on the right; the preview updates as you go. Loop is the length of one cycle, and bursts fire each loop.
+[Space] Pause
+[Scroll] Zoom the preview
+
+# Emitters
+Each emitter is a layer: tick to show it, and + Add makes another (flames plus embers, glow plus motes).
+
+# Export
+Export a Godot CPUParticles2D scene with its textures, a sprite sheet, or a GIF of one loop.

@@ -1,11 +1,9 @@
 //! What Paint's Brushes dock (`brush_library.rs`) stands on (QA-0008): the brushes in the shared brush library
-//! ("Mine", `gfx::brush::library`, which the Brushes module edits too), sample strokes, what is done to the current brush, picking a brush.
+//! ("Mine", `gfx::brush::library`, which the Brushes module edits too), what is done to the current brush, picking a brush.
 
 use super::Paint;
-use super::buf::PixBuf;
 use super::soft;
 use super::tools::Tool;
-use crate::gfx::brush::settings::key;
 use crate::gfx::brush::{kiln, library, model::Brush};
 use crate::modules::{Level, notify};
 use eframe::egui;
@@ -42,51 +40,6 @@ pub fn load_mine() -> Mine {
     Mine { list: library::list(), rev: library::revision() }
 }
 
-/// A sample S-shaped stroke with the brush, pressure rising then falling, in `colour` on a clear `w` x `h` picture,
-/// the brush at its own size up to `size_max`. The pen leans over with the pressure, so a brush that follows tilt
-/// (QA-0145) shows it too.
-pub fn preview_pixels(brush: &Brush, colour: [u8; 3], [w, h]: [usize; 2], size_max: f32) -> PixBuf {
-    let mut b = PixBuf::new(w as i32, h as i32, vec![0; w * h * 4]);
-    let mut brush = brush.clone();
-    brush.vals.set(key::SIZE, brush.vals.num(key::SIZE).min(size_max));
-    brush.vals.set(key::STABILIZE, 0.0);
-    let margin = size_max / 2.0;
-    let point = |t: f32| {
-        let x = margin + t * (w as f32 - 2.0 * margin);
-        let y = h as f32 / 2.0 + (t * std::f32::consts::TAU).sin() * (h as f32 / 2.0 - margin / 2.0).max(1.0);
-        (x, y)
-    };
-    let pressure = |t: f32| (t * std::f32::consts::PI).sin().max(0.2);
-    // Smudge and Blur carry no paint, so their sample stroke drags across two stripes of colour.
-    if crate::gfx::brush::engine::carries_no_paint(&brush) {
-        for y in 0..h {
-            for x in 0..w {
-                let stripe = (y * 4 / h) % 2 == 0;
-                b.put(x as i32, y as i32, if stripe { [236, 120, 70, 255] } else { [70, 130, 210, 255] });
-            }
-        }
-    }
-    b.begin();
-    let mut s = soft::Stroke::new(&brush, point(0.0), colour, colour, false, false, &soft::Group::new());
-    s.dab(&mut b, point(0.0), pressure(0.0), None);
-    const STEPS: usize = 48;
-    for k in 1..=STEPS {
-        let t = k as f32 / STEPS as f32;
-        s.lean(crate::platform::tablet::Lean { tilt: pressure(t), az: std::f32::consts::FRAC_PI_4 * 3.0 });
-        // The sample speeds up to the middle and slows down again, so a brush that follows speed shows it.
-        s.pace(crate::gfx::brush::live::FAST_HAND * pressure(t));
-        s.move_to(&mut b, point(t), pressure(t), None, false);
-    }
-    s.finish(&mut b, None);
-    b.end();
-    b
-}
-
-/// What a preview depends on, short of the picture bytes.
-fn preview_key(b: &Brush) -> String {
-    format!("{}|{:?}|{:?}", b.uuid, b.vals, b.pics.iter().map(|p| (&p.builtin, p.png.len())).collect::<Vec<_>>())
-}
-
 impl Paint {
     pub(super) fn mine_ids(&self) -> std::collections::HashSet<String> {
         self.brushes.brushes_mine.list.iter().map(|(_, b)| b.uuid.clone()).collect()
@@ -95,6 +48,7 @@ impl Paint {
     /// Lists Mine again when the library changed, and follows the current brush: one saved in the Brushes module
     /// replaces Paint's copy, unless Paint holds changes to it, which stay with a "Changed in Brushes" offer (QA-0241).
     pub(super) fn refresh_mine(&mut self) {
+        self.brushes.brush_shelf.refresh();
         if self.brushes.brushes_mine.rev == library::revision() {
             return;
         }
@@ -115,7 +69,7 @@ impl Paint {
     /// as a new brush, and, only when the Brushes module changed the brush, its new version.
     pub(super) fn brush_tools(&mut self, ui: &mut egui::Ui) {
         crate::ui::menu::more(ui, "Current brush", |ui| self.brush_menu(ui));
-        let save = crate::theme::icon_btn(ui, "plus", "Save as a new brush in Mine, the brush library the Brushes module shares");
+        let save = crate::theme::icon_btn(ui, "save", "Save as a new brush in Mine, the brush library the Brushes module shares");
         crate::ui::menu::of(&save).stays_open().show(|ui| self.save_brush_form(ui));
         if self.kit.changed_outside().is_some() {
             let tip = "Changed in Brushes: take the new version, dropping the changes made here";
@@ -131,17 +85,13 @@ impl Paint {
         let mine = self.brushes.brushes_mine.list.iter().find(|(_, b)| b.uuid == uuid).cloned();
         let changed = mine.as_ref().is_some_and(|(_, stored)| stored != self.kit.brush());
         let tip = "In Mine, where the Brushes module sees them";
-        if menu::item_if(ui, changed, "check", "Save changes to this brush").on_hover_text(tip).clicked() {
+        if menu::item_if(ui, changed, "save", "Save changes to this brush").on_hover_text(tip).clicked() {
             let b = self.kit.brush().clone();
-            if let Err(e) = library::save(&b) {
-                notify(Level::Error, format!("Could not save the brush: {e:#}"));
-            }
-            self.kit.saved(b);
-            self.brushes.brushes_mine = load_mine();
+            self.keep_brush(b);
             ui.close();
         }
         let folder = library::dir();
-        if menu::item_if(ui, folder.is_some(), "folder", "Open the brush folder").clicked()
+        if menu::item_if(ui, folder.is_some(), "open", "Open the brush folder").clicked()
             && let Some(d) = folder
         {
             let shown = std::fs::create_dir_all(&d).and_then(|_| crate::platform::open_target::open_target(&d.to_string_lossy()));
@@ -175,10 +125,13 @@ impl Paint {
     fn reset_after_delete(&mut self) {
         let gone = self.kit.brush().uuid.clone();
         self.kit.deleted(&gone);
-        self.brushes.brush_shelf.favourites.retain(|u| *u != gone);
+        self.change_shelf(|s| {
+            s.favourites.retain(|u| *u != gone);
+            s.unpin(&gone);
+        });
     }
 
-    /// The name field and Save button of the header's plus.
+    /// The name field and Save button of the header's Save.
     fn save_brush_form(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.add(
@@ -218,12 +171,20 @@ impl Paint {
         if b.author == "Kiln" {
             b.author.clear();
         }
-        self.brushes.brush_name.clear();
+        if self.keep_brush(b) {
+            self.brushes.brush_name.clear();
+        }
+    }
+
+    /// Writes `b` to Mine. False when that failed: the brush in use then still counts as changed, to save again.
+    fn keep_brush(&mut self, b: Brush) -> bool {
         if let Err(e) = library::save(&b) {
             notify(Level::Error, format!("Could not save the brush: {e:#}"));
+            return false;
         }
         self.kit.saved(b);
         self.brushes.brushes_mine = load_mine();
+        true
     }
 
     /// The brush as it is stored (built in or in Mine), before any change made in Paint.
@@ -289,72 +250,12 @@ impl Paint {
 
     /// The brush's sample stroke, made once per brush setting.
     pub(super) fn brush_preview(&mut self, ctx: &egui::Context, brush: &Brush) -> egui::TextureHandle {
-        self.brush_preview_sized(ctx, brush, [PREVIEW_W, PREVIEW_H], PREVIEW_SIZE_MAX)
+        self.brushes.brush_previews.sized(ctx, brush, [PREVIEW_W, PREVIEW_H], PREVIEW_SIZE_MAX)
     }
 
-    pub(super) fn brush_preview_cached(&self, brush: &Brush, size: [usize; 2]) -> Option<egui::TextureHandle> {
-        self.brushes.brush_previews.get(&format!("{size:?}|{}", preview_key(brush)))
-    }
     /// The drop-down's sample of `brush` when it was made already.
     pub(super) fn brush_preview_ready(&self, brush: &Brush) -> Option<egui::TextureHandle> {
-        self.brush_preview_cached(brush, [PREVIEW_W, PREVIEW_H])
-    }
-
-    pub(super) fn brush_preview_sized(
-        &mut self,
-        ctx: &egui::Context,
-        brush: &Brush,
-        size: [usize; 2],
-        size_max: f32,
-    ) -> egui::TextureHandle {
-        let key = format!("{size:?}|{}", preview_key(brush));
-        if let Some(t) = self.brushes.brush_previews.get(&key) {
-            return t;
-        }
-        let ink = crate::theme::TEXT;
-        let b = preview_pixels(brush, [ink.r(), ink.g(), ink.b()], size, size_max);
-        let img = egui::ColorImage::from_rgba_unmultiplied(size, &b.px);
-        let t = ctx.load_texture(format!("paint_brush_{}", self.brushes.brush_previews.made), img, egui::TextureOptions::LINEAR);
-        self.brushes.brush_previews.put(key, t.clone());
-        t
-    }
-}
-
-/// The most brush samples kept: every setting a slider passes through made one, and none was let go (B17).
-pub(super) const PREVIEWS_KEPT: usize = 400;
-
-/// Brush samples by brush setting and size, the least recently shown let go past `PREVIEWS_KEPT`.
-#[derive(Default)]
-pub(super) struct Previews {
-    map: std::collections::HashMap<String, (egui::TextureHandle, std::cell::Cell<u64>)>,
-    /// Counts lookups: each entry keeps the count of its last one.
-    clock: std::cell::Cell<u64>,
-    /// Samples made so far (names their textures).
-    pub made: u64,
-}
-
-impl Previews {
-    pub fn get(&self, key: &str) -> Option<egui::TextureHandle> {
-        let (t, used) = self.map.get(key)?;
-        self.clock.set(self.clock.get() + 1);
-        used.set(self.clock.get());
-        Some(t.clone())
-    }
-    pub fn put(&mut self, key: String, t: egui::TextureHandle) {
-        if self.map.len() >= PREVIEWS_KEPT {
-            // A quarter at once, so a full cache is not sorted on every new sample.
-            let mut ages: Vec<u64> = self.map.values().map(|(_, u)| u.get()).collect();
-            ages.sort_unstable();
-            let cut = ages[PREVIEWS_KEPT / 4];
-            self.map.retain(|_, (_, u)| u.get() > cut);
-        }
-        self.clock.set(self.clock.get() + 1);
-        self.map.insert(key, (t, std::cell::Cell::new(self.clock.get())));
-        self.made += 1;
-    }
-    #[cfg(test)]
-    pub fn len(&self) -> usize {
-        self.map.len()
+        self.brushes.brush_previews.cached(brush, [PREVIEW_W, PREVIEW_H])
     }
 }
 

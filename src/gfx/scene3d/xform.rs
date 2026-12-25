@@ -84,9 +84,24 @@ pub fn push_operator(typed: &mut String, text: &str) {
     }
 }
 
-pub fn push_dot(typed: &mut String) {
+fn push_dot(typed: &mut String) {
     if !typed.rsplit(|c: char| !c.is_ascii_digit() && c != '.').next().unwrap_or("").contains('.') {
         typed.push('.');
+    }
+}
+
+/// What a key does to a number typed while something moves. The other signs of a sum come as text (`push_operator`).
+pub fn type_number(typed: &mut String, key: egui::Key) {
+    match key {
+        egui::Key::Period => push_dot(typed),
+        egui::Key::Minus if typed.starts_with('-') => {
+            typed.remove(0);
+        }
+        egui::Key::Minus => typed.insert(0, '-'),
+        egui::Key::Backspace => {
+            typed.pop();
+        }
+        _ => typed.extend(key.name().parse::<u8>().ok().filter(|n| *n < 10).map(|n| char::from(b'0' + n))),
     }
 }
 
@@ -332,11 +347,12 @@ impl BuildTab {
         }
         let from: Vec<Vec3> = moving.iter().filter(|i| scene.obj(**i).is_some()).map(|&i| scene.world_of(i).w_axis.truncate()).collect();
         let radius = self.soft_radius.max(0.001);
+        let shown = self.in_view(scene);
         scene
             .objects
             .iter()
             .enumerate()
-            .filter(|(_, o)| !moving.contains(&o.id) && o.visible && !o.locked && o.parent.is_none())
+            .filter(|(i, o)| !moving.contains(&o.id) && shown[*i] && !o.locked && o.parent.is_none())
             .filter_map(|(i, o)| {
                 let w = scene.world_of(o.id);
                 let at = w.w_axis.truncate();

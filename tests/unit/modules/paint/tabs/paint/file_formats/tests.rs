@@ -1,4 +1,5 @@
 use super::*;
+use crate::gfx::rig2d::model::Blend;
 use std::sync::Arc;
 
 fn layer(name: &str, x: i32, y: i32, w: u32, h: u32, c: [u8; 4]) -> ImpNode {

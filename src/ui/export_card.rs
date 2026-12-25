@@ -1,5 +1,5 @@
 //! The one Export (docs/architecture.md, "Shared pieces"): the main button at the right end of Kiln's top bar and the
-//! card under it. Every module draws it from `Tab::bar_end`, so it is always in the same place and reads the same way:
+//! card under it (quiet where another action is the screen's main one). Every module draws it from `Tab::bar_end`, so it is always in the same place and reads the same way:
 //! what is exported, the format, the size, where it goes, one main button.
 //!
 //! - `ExportCard::new(module, tip).show(ui, |ui, end| ..)` draws both and answers true when the main button is pressed.
@@ -88,12 +88,13 @@ pub struct ExportCard<'a> {
     tip: &'a str,
     nothing: Option<&'a str>,
     room: f32,
+    quiet: bool,
 }
 
 impl<'a> ExportCard<'a> {
     /// `module` is the tab's id, `tip` the tooltip of the button.
     pub fn new(module: &'a str, tip: &'a str) -> Self {
-        ExportCard { module, tip, nothing: None, room: 0.0 }
+        ExportCard { module, tip, nothing: None, room: 0.0, quiet: false }
     }
 
     /// While there is `nothing` to export the card only says so, and `how` to get something.
@@ -108,12 +109,19 @@ impl<'a> ExportCard<'a> {
         self
     }
 
+    /// For a module whose accepted picture fills another main action (Board: New card): the button is not filled, so
+    /// the screen still has one filled button. The card's own main button is.
+    pub fn quiet(mut self) -> Self {
+        self.quiet = true;
+        self
+    }
+
     /// Draws the button, and the card while it is open. True when the main button was pressed.
     pub fn show(self, ui: &mut Ui, add: impl FnOnce(&mut Ui, &mut End)) -> bool {
         // With nothing to export the filled button of the screen is the one that makes something.
-        let button = match self.nothing {
-            Some(_) => theme::icon_text_button(ui, "export", "Export", false, self.tip),
-            None => theme::primary_button(ui, "export", "Export", self.tip),
+        let button = match self.nothing.is_some() || self.quiet {
+            true => theme::icon_text_button(ui, "export", "Export", false, self.tip),
+            false => theme::primary_button(ui, "export", "Export", self.tip),
         };
         let ctx = ui.ctx().clone();
         let was_open = is_open(&ctx, self.module);
@@ -162,6 +170,21 @@ impl End {
             .inner
         })
     }
+}
+
+/// The width of the Export button, which the top bar keeps free in a module without one.
+pub fn button_width(ui: &Ui) -> f32 {
+    theme::button_width(ui, "Export")
+}
+
+/// The Export button of a module whose export is a page of its own (Forge: a game has a budget, profiles and builds, too
+/// much for a card). While that page is `open` its own main button is the filled one. True when it was pressed.
+pub fn page_button(ui: &mut Ui, open: bool, tip: &str) -> bool {
+    let button = match open {
+        true => theme::icon_text_button(ui, "export", "Export", true, tip),
+        false => theme::primary_button(ui, "export", "Export", tip),
+    };
+    button.clicked()
 }
 
 /// What the export is called: the name of the file or folder, without its ending.

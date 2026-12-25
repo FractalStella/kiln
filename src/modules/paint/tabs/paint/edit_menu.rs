@@ -1,70 +1,82 @@
-//! The Edit menu of Paint's top bar: the clipboard and the selection, where painting apps keep them (QA review F2,
+//! Paint's part of the Edit menu: the clipboard and the selection, where painting apps keep them (QA review F2,
 //! F3). It only calls what Paint already has; their keys work too (the ones in
 //! `actions.rs`, which the user can change).
 use super::{Doc, Paint, actions, lasso};
 use eframe::egui;
 
+/// Why the menus that change pixels are off.
+pub(super) const ADJUSTING: &str = "Apply or cancel the open adjustment first";
+
 impl Paint {
-    /// The Edit menu; `d` is the canvas that is open.
-    pub(super) fn edit_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
-        let selected = self.pick.sel.is_some();
-        crate::ui::menu::named(ui, "pen", "Edit", |ui| {
-            let none = "Select an area first";
-            if crate::ui::menu::item(ui, "duplicate", "Copy").on_hover_text("Copy the selection, or the whole layer (Ctrl+C)").clicked() {
-                self.copy_or_layer(d);
-                ui.close();
-            }
-            if crate::theme::enabled_group(ui, selected, none, |ui| {
-                crate::ui::menu::item(ui, "knife", "Cut selection").on_hover_text("Copy the selected area, then clear it (Ctrl+X)")
-            })
-            .inner
-            .clicked()
-            {
-                self.copy_sel(d);
-                self.clear_sel(d);
-                ui.close();
-            }
-            if crate::ui::menu::item(ui, "import", "Paste")
-                .on_hover_text("Paste a copied area or a picture from the clipboard as a new layer (Ctrl+V)")
-                .clicked()
-            {
-                self.paste(d);
-                ui.close();
-            }
-            if crate::theme::enabled_group(ui, selected, none, |ui| {
-                crate::ui::menu::item(ui, "eraser", "Erase selected area").on_hover_text("Make the selected area transparent (Delete)")
-            })
-            .inner
-            .clicked()
-            {
-                self.clear_sel(d);
-                ui.close();
-            }
-            if crate::theme::enabled_group(ui, selected, none, |ui| {
-                crate::ui::menu::item(ui, "brush", "Use selection as brush tip")
-                    .on_hover_text("Make the selection the tip of the brush in use")
-            })
-            .inner
-            .clicked()
-            {
-                self.tip_from_selection(d);
-                ui.close();
-            }
-            if crate::ui::menu::item(ui, "", &actions::menu_label(&actions::COPY_CANVAS))
-                .on_hover_text("Copy all visible layers, or the selection, to paste elsewhere")
-                .clicked()
-            {
-                self.copy_canvas(d);
-                ui.close();
-            }
-            if crate::ui::menu::item(ui, "", &actions::menu_label(&actions::TRANSFORM))
-                .on_hover_text("Put handles on the selection (or this layer's drawing) to move, resize and turn it")
-                .clicked()
-            {
-                self.start_transform(d);
-                ui.close();
+    /// An open adjustment holds the layer: the rows wait, as the menus that change pixels do.
+    pub(super) fn shell_edit_items(&mut self, ui: &mut egui::Ui) {
+        self.with_doc(|p, doc| {
+            if let Some(d) = doc.as_mut() {
+                let free = p.live.is_none();
+                crate::theme::enabled_group(ui, free, ADJUSTING, |ui| p.edit_rows(ui, d));
             }
         });
+    }
+
+    /// Paint's rows in Edit (`Tab::edit_items`); `d` is the canvas that is open.
+    fn edit_rows(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
+        let selected = self.pick.sel.is_some();
+        ui.separator();
+        let none = "Select an area first";
+        if crate::ui::menu::item(ui, "copy", "Copy").on_hover_text("Copy the selection, or the whole layer (Ctrl+C)").clicked() {
+            self.copy_or_layer(d);
+            ui.close();
+        }
+        if crate::theme::enabled_group(ui, selected, none, |ui| {
+            crate::ui::menu::item(ui, "cut", "Cut selection").on_hover_text("Copy the selected area, then clear it (Ctrl+X)")
+        })
+        .inner
+        .clicked()
+        {
+            self.copy_sel(d);
+            self.clear_sel(d);
+            ui.close();
+        }
+        if crate::ui::menu::item(ui, "paste", "Paste")
+            .on_hover_text("Paste a copied area or a picture from the clipboard as a new layer (Ctrl+V)")
+            .clicked()
+        {
+            self.paste(d);
+            ui.close();
+        }
+        if crate::theme::enabled_group(ui, selected, none, |ui| {
+            crate::ui::menu::item(ui, "eraser", "Erase selected area")
+                .on_hover_text(actions::with_keys("Make the selected area transparent", &actions::ERASE))
+        })
+        .inner
+        .clicked()
+        {
+            self.clear_sel(d);
+            ui.close();
+        }
+        if crate::theme::enabled_group(ui, selected, none, |ui| {
+            crate::ui::menu::item(ui, "brush", "Use selection as brush tip").on_hover_text("Make the selection the tip of the brush in use")
+        })
+        .inner
+        .clicked()
+        {
+            self.tip_from_selection(d);
+            ui.close();
+        }
+        if crate::ui::menu::item(ui, "", &actions::menu_label(&actions::COPY_CANVAS))
+            .on_hover_text("Copy all visible layers, or the selection, to paste elsewhere")
+            .clicked()
+        {
+            self.copy_canvas(d);
+            ui.close();
+        }
+        if crate::ui::menu::item(ui, "", &actions::menu_label(&actions::TRANSFORM))
+            .on_hover_text("Put handles on the selection (or this layer's drawing) to move, resize and turn it")
+            .clicked()
+        {
+            self.start_transform(d);
+            ui.close();
+        }
     }
 
     /// The selected area as the tip of the brush in use (shaped by the selection, so a lasso gives a lasso-shaped tip).
@@ -87,12 +99,12 @@ impl Paint {
         let selected = self.pick.sel.is_some();
         crate::ui::menu::named(ui, "select", "Select", |ui| {
             let none = "Select an area first";
-            if crate::ui::menu::item(ui, "select", "Select all").on_hover_text(&actions::tip(&actions::SELECT_ALL)).clicked() {
+            if crate::ui::menu::item(ui, "select_all", "Select all").on_hover_text(&actions::tip(&actions::SELECT_ALL)).clicked() {
                 self.select_all(d);
                 ui.close();
             }
             if crate::theme::enabled_group(ui, selected, "Nothing is selected", |ui| {
-                crate::ui::menu::item(ui, "close", "Deselect").on_hover_text(&format!("{} or Esc", actions::tip(&actions::DESELECT)))
+                crate::ui::menu::item(ui, "deselect", "Deselect").on_hover_text(&format!("{} or Esc", actions::tip(&actions::DESELECT)))
             })
             .inner
             .clicked()
@@ -102,7 +114,7 @@ impl Paint {
             }
             ui.separator();
             if crate::theme::enabled_group(ui, selected, none, |ui| {
-                crate::ui::menu::item(ui, "hole", "Invert selection").on_hover_text("Select what is not selected now")
+                crate::ui::menu::item(ui, "invert", "Invert selection").on_hover_text("Select what is not selected now")
             })
             .inner
             .clicked()
@@ -130,7 +142,7 @@ impl Paint {
                 ui.close();
             }
             if crate::theme::enabled_group(ui, selected, none, |ui| {
-                crate::ui::menu::item(ui, "fit", "Shrink").on_hover_text("Make the selection smaller by the Grow / shrink amount")
+                crate::ui::menu::item(ui, "shrink", "Shrink").on_hover_text("Make the selection smaller by the Grow / shrink amount")
             })
             .inner
             .clicked()
@@ -178,7 +190,7 @@ impl Paint {
             }
             ui.separator();
             if crate::theme::enabled_group(ui, selected, none, |ui| {
-                crate::ui::menu::item(ui, "fit", "Crop to selection")
+                crate::ui::menu::item(ui, "crop", "Crop to selection")
                     .on_hover_text("Cut the canvas down to the selection's bounds, on every layer")
             })
             .inner

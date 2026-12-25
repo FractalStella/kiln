@@ -1,12 +1,12 @@
 use super::{
-    After, Projects, cloud, core,
+    After, Projects, cloud, core, list_ui,
     net::{self, Repo},
     open_url,
 };
 use crate::modules::{Level, notify};
 use crate::theme;
 use crate::ui::files;
-use eframe::egui::{self, Rect, vec2};
+use eframe::egui;
 use std::path::PathBuf;
 
 impl Projects {
@@ -91,37 +91,10 @@ impl Projects {
 
     fn cloud_row(&self, ui: &mut egui::Ui, repo: &Repo) -> bool {
         let selected: bool = self.sel_cloud.as_deref() == Some(repo.full.as_str());
-        let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), egui::Sense::click());
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, repo.full.clone()));
-        let painter: &egui::Painter = ui.painter();
-        if selected || response.hovered() {
-            painter.rect_filled(rect, 4.0, if selected { theme::CONTROL } else { theme::DOCK });
-        }
-        painter.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 6.0), vec2(3.0, 34.0)), 1.5, theme::TEXT_MUTED);
-        let text_width: f32 = rect.width() - 20.0;
-        theme::text_fit(
-            painter,
-            rect.min + vec2(12.0, 14.0),
-            egui::Align2::LEFT_CENTER,
-            &repo.full,
-            egui::FontId::proportional(crate::theme::text::BODY),
-            theme::TEXT,
-            text_width,
-            true,
-        );
-        let subtitle: String = format!("Not cloned · {} · updated {}", cloud::visibility_label(repo), repo.updated);
-        theme::text_fit(
-            painter,
-            rect.min + vec2(12.0, 32.0),
-            egui::Align2::LEFT_CENTER,
-            &subtitle,
-            egui::FontId::proportional(crate::theme::text::BODY),
-            theme::TEXT_MUTED,
-            text_width,
-            false,
-        );
+        let about: String = format!("Not cloned, {}, updated {}", cloud::visibility_label(repo), repo.updated);
+        let mut response: egui::Response = list_ui::two_line_row(ui, &repo.full, &about, selected, theme::TEXT_MUTED);
         if !repo.desc.is_empty() {
-            response.clone().on_hover_text(repo.desc.clone());
+            response = response.on_hover_text(repo.desc.clone());
         }
         response.clicked()
     }
@@ -131,7 +104,9 @@ impl Projects {
         let destination: PathBuf = self.root.join(&folder_name);
         let name_error: Option<String> = core::valid_name(&folder_name).err().map(|e| e.to_string());
         let busy: bool = self.job.is_some();
-        if let Some(parent) = files::take_many("cloud_clone_into").and_then(|mut picked| picked.pop()) {
+        // The answer belongs to the repository it was asked for, whichever is selected when it comes.
+        let (into_key, have_key): (String, String) = (format!("cloud_clone_into {}", repo.full), format!("cloud_have {}", repo.full));
+        if let Some(parent) = files::take_many(&into_key).and_then(|mut picked| picked.pop()) {
             let target: PathBuf = parent.join(&folder_name);
             if target.exists() {
                 notify(Level::Warn, format!("{} already exists", target.display()));
@@ -140,11 +115,10 @@ impl Projects {
                 self.clone_into(repo, target);
             }
         }
-        if let Some(folder) = files::take_many("cloud_have").and_then(|mut picked| picked.pop()) {
+        if let Some(folder) = files::take_many(&have_key).and_then(|mut picked| picked.pop()) {
             if cloud::folder_has_remote(&folder, &repo.full) {
-                self.remember_elsewhere(&repo.full, folder);
-                self.sel_cloud = None;
-                self.update_cloud();
+                self.remember_elsewhere(&repo.full, folder.clone());
+                self.go_to(folder);
                 return;
             }
             notify(Level::Warn, format!("That folder is not a clone of {}", repo.full));
@@ -173,12 +147,12 @@ impl Projects {
                             "Wait for the running task, or fix the folder name",
                             |ui| {
                                 if theme::quiet_button(ui, "Clone into…", "Download it into another folder").clicked() {
-                                    files::pick_folder("cloud_clone_into", || crate::ui::files::Dialog::new().outside_projects());
+                                    files::pick_folder(&into_key, || crate::ui::files::Dialog::new().outside_projects());
                                 }
                             },
                         );
                         if theme::quiet_button(ui, "I already have it…", "Point to the folder where you cloned it").clicked() {
-                            files::pick_folder("cloud_have", || crate::ui::files::Dialog::new().outside_projects());
+                            files::pick_folder(&have_key, || crate::ui::files::Dialog::new().outside_projects());
                         }
                         if !repo.html.is_empty()
                             && theme::quiet_button(ui, "Open on GitHub", "Open the repository page in the browser").clicked()

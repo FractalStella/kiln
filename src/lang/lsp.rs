@@ -1,6 +1,7 @@
 use crate::{
     ember::{self, Style, ide},
     lsp_engine::EngineBridge,
+    util::rpc,
 };
 use serde_json::{Value, json};
 use std::{
@@ -12,29 +13,8 @@ fn style_of(uri: &str, text: &str) -> Style {
     if uri.ends_with(".kn") || uri.ends_with(".cs") { ember::detect(text) } else { Style::Gd }
 }
 
-fn read_msg<R: BufRead>(r: &mut R) -> Option<Value> {
-    let mut len = 0usize;
-    loop {
-        let mut l = String::new();
-        if r.read_line(&mut l).ok()? == 0 {
-            return None;
-        }
-        let t = l.trim();
-        if t.is_empty() {
-            break;
-        }
-        if let Some(v) = t.to_ascii_lowercase().strip_prefix("content-length:") {
-            len = v.trim().parse().ok()?;
-        }
-    }
-    let mut buf = vec![0u8; len];
-    r.read_exact(&mut buf).ok()?;
-    serde_json::from_slice(&buf).ok()
-}
 fn send<W: Write>(w: &mut W, v: &Value) {
-    let s = v.to_string();
-    let _ = write!(w, "Content-Length: {}\r\n\r\n{}", s.len(), s);
-    let _ = w.flush();
+    let _ = rpc::send(w, v);
 }
 
 pub fn char_column(text: &str, line: usize, units: usize) -> usize {
@@ -71,7 +51,7 @@ pub fn serve<R: BufRead, W: Write>(r: R, w: W) {
 pub fn serve_with<R: BufRead, W: Write>(mut r: R, mut w: W, mut bridge: EngineBridge) {
     let db = ide::Db::new();
     let mut docs: HashMap<String, String> = HashMap::new();
-    while let Some(m) = read_msg(&mut r) {
+    while let Some(m) = rpc::read(&mut r) {
         let method = m["method"].as_str().unwrap_or("").to_string();
         let id = m.get("id").cloned();
         let p = &m["params"];

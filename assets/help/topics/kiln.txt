@@ -1,0 +1,14 @@
+# Undo and redo
+Each module has its own undo and redo, which act in the one you are looking at. Opening or creating a project clears the undo history.
+
+# A module in its own window
+Right-click a module's tab, or click its small window button, to move it into its own window, for example on a second screen. Keys pressed there act on that module, and Dock back or closing the window returns it with its file, Save and unsaved changes.
+
+# Saving and recovery
+Projects save themselves every 2 minutes while there are unsaved changes, and after a crash the work is offered back on the next start. A dot in the window title means unsaved changes.
+
+# Dropping files
+Drop files on the window: a Kiln file opens in its module, anything else in the module that can use it.
+
+# The Kiln tab
+Click a module's brick to open it, right-click it for its recent files, and use the empty cell to add a module. Going back to the Kiln tab leaves the module's work open.

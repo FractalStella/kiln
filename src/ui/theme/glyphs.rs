@@ -124,44 +124,6 @@ fn icon(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
     true
 }
 
-pub fn kind_icon(ui: &mut egui::Ui, kind: &str, col: Color32) {
-    let (rect, _) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::hover());
-    let p = ui.painter();
-    let c = rect.center();
-    let st = Stroke::new(1.3, col);
-    let pt = |x: f32, y: f32| pos2(c.x + x, c.y + y);
-    match kind {
-        "mesh" => {
-            p.add(Shape::closed_line(vec![pt(0.0, -6.5), pt(5.6, -3.2), pt(5.6, 3.2), pt(0.0, 6.5), pt(-5.6, 3.2), pt(-5.6, -3.2)], st));
-            p.line_segment([pt(0.0, 0.0), pt(0.0, 6.5)], st);
-            p.line_segment([pt(0.0, 0.0), pt(5.6, -3.2)], st);
-            p.line_segment([pt(0.0, 0.0), pt(-5.6, -3.2)], st);
-        }
-        "light" => {
-            p.circle_filled(c, 2.6, col);
-            for k in 0..8 {
-                let t = k as f32 * std::f32::consts::FRAC_PI_4;
-                p.line_segment([pt(t.cos() * 4.4, t.sin() * 4.4), pt(t.cos() * 6.8, t.sin() * 6.8)], st);
-            }
-        }
-        "spawn" => {
-            p.add(Shape::convex_polygon(vec![pt(0.0, -6.5), pt(5.0, 6.0), pt(0.0, 3.0), pt(-5.0, 6.0)], a(col, 90), st));
-        }
-        "bone" => {
-            p.circle_stroke(pt(-4.5, 4.5), 2.4, st);
-            p.circle_stroke(pt(4.5, -4.5), 1.8, st);
-            p.line_segment([pt(-3.0, 3.0), pt(3.2, -3.2)], st);
-        }
-        "camera" => {
-            p.rect_stroke(Rect::from_center_size(pt(-1.0, 0.0), vec2(9.0, 7.0)), 1.0, st, StrokeKind::Inside);
-            p.add(Shape::closed_line(vec![pt(3.5, -1.5), pt(7.0, -3.5), pt(7.0, 3.5), pt(3.5, 1.5)], st));
-        }
-        _ => {
-            p.add(Shape::closed_line(vec![pt(0.0, -6.0), pt(6.0, 0.0), pt(0.0, 6.0), pt(-6.0, 0.0)], st));
-        }
-    }
-}
-
 pub(super) fn icon_button(ui: &mut egui::Ui, tip: &str, draw: impl FnOnce(&Painter, Pos2, bool)) -> egui::Response {
     let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(20.0, 18.0), egui::Sense::click(), tip);
     let hot = resp.hovered();
@@ -172,27 +134,41 @@ pub(super) fn icon_button(ui: &mut egui::Ui, tip: &str, draw: impl FnOnce(&Paint
     resp.on_hover_text(tip)
 }
 
-pub fn eye_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
-    icon_button(ui, "Show / hide", |p, c, hot| {
-        let col = if on { if hot { TEXT } else { TEXT_SECONDARY } } else { TEXT_MUTED };
-        let st = Stroke::new(1.3, col);
-        if on {
-            let pts: Vec<Pos2> = (0..=12)
-                .map(|i| {
-                    let t = i as f32 / 12.0;
-                    pos2(c.x - 7.0 + 14.0 * t, c.y - (t * std::f32::consts::PI).sin() * 4.2)
-                })
-                .chain((0..=12).rev().map(|i| {
-                    let t = i as f32 / 12.0;
-                    pos2(c.x - 7.0 + 14.0 * t, c.y + (t * std::f32::consts::PI).sin() * 4.2)
-                }))
-                .collect();
-            p.add(Shape::closed_line(pts, st));
-            p.circle_filled(c, 2.2, col);
+/// An icon in a line of text or a row, with nothing to click.
+pub fn icon_mark(ui: &mut egui::Ui, id: &str, col: Color32) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(size::ICON, size::ICON), egui::Sense::hover());
+    glyph(ui.painter(), id, rect.center(), col);
+    resp
+}
+
+/// The arrow of a row that folds: down while its content shows, right while it is shut.
+pub fn fold_mark(p: &Painter, c: Pos2, open: bool, col: Color32) {
+    glyph_sized(p, kit::fold_arrow(open), c, col, size::BADGE);
+}
+
+pub fn eye_toggle(ui: &mut egui::Ui, on: bool, tip: &str) -> egui::Response {
+    icon_button(ui, tip, |p, c, hot| {
+        let col = if on && hot {
+            TEXT
+        } else if on {
+            TEXT_SECONDARY
         } else {
-            p.line_segment([pos2(c.x - 7.0, c.y), pos2(c.x + 7.0, c.y)], st);
-            p.line_segment([pos2(c.x - 5.0, c.y + 3.0), pos2(c.x + 5.0, c.y + 3.0)], Stroke::new(1.0, a(col, 120)));
-        }
+            TEXT_MUTED
+        };
+        glyph(p, if on { "eye" } else { "eye_off" }, c, col);
+    })
+}
+
+pub fn lock_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
+    icon_button(ui, "Lock / unlock: locked items cannot be picked or moved on the canvas", |p, c, hot| {
+        let col = if on {
+            ACCENT
+        } else if hot {
+            TEXT_SECONDARY
+        } else {
+            TEXT_MUTED
+        };
+        glyph(p, if on { "lock" } else { "unlock" }, c, col);
     })
 }
 
@@ -250,27 +226,6 @@ pub fn fixed_panel<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -
 #[cfg(test)]
 pub static PANEL_OVERFLOW: std::sync::Mutex<Vec<(f32, f32)>> = std::sync::Mutex::new(Vec::new());
 
-pub fn lock_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
-    icon_button(ui, "Lock / unlock: locked items cannot be picked or moved on the canvas", |p, c, hot| {
-        let col = if on {
-            ACCENT
-        } else if hot {
-            TEXT_SECONDARY
-        } else {
-            SEPARATOR
-        };
-        let st = Stroke::new(1.3, col);
-        p.rect_stroke(Rect::from_min_size(pos2(c.x - 4.5, c.y - 1.0), vec2(9.0, 6.5)), 1.0, st, StrokeKind::Inside);
-        if on {
-            p.rect_filled(Rect::from_min_size(pos2(c.x - 4.5, c.y - 1.0), vec2(9.0, 6.5)), 1.0, a(col, 90));
-        }
-        let top = if on { c.y - 5.5 } else { c.y - 6.5 };
-        p.line_segment([pos2(c.x - 2.8, c.y - 1.0), pos2(c.x - 2.8, top + 1.5)], st);
-        p.line_segment([pos2(c.x + 2.8, c.y - 1.0), pos2(c.x + 2.8, if on { top + 1.5 } else { c.y - 3.5 })], st);
-        p.line_segment([pos2(c.x - 2.8, top + 1.5), pos2(c.x + 2.8, top + 1.5)], st);
-    })
-}
-
 pub fn radio_eye(ui: &mut egui::Ui, on: bool) -> egui::Response {
     icon_button(ui, "show this option", |p, c, hot| {
         let col = if on {
@@ -304,11 +259,6 @@ pub fn switch_icon(ui: &mut egui::Ui, col: Color32) {
     resp.on_hover_text("Swap set: exactly one option is shown");
 }
 
-pub fn drive_icon(ui: &mut egui::Ui, col: Color32) {
-    let (rect, _) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::hover());
-    glyph(ui.painter(), "drive", rect.center(), col);
-}
-
 /// `glyph` drawn `width` wide instead of `size::ICON`.
 pub fn glyph_sized(p: &Painter, id: &str, c: Pos2, col: Color32, width: f32) {
     scaled(p, c, width / size::ICON, || glyph(p, id, c, col));
@@ -316,7 +266,7 @@ pub fn glyph_sized(p: &Painter, id: &str, c: Pos2, col: Color32, width: f32) {
 
 /// What the closure `draw` adds to `p`, scaled by `s` about `c`. Icons are drawn for one size, so their shapes are scaled
 /// afterwards (line widths too) rather than every icon taking a size.
-fn scaled<R>(p: &Painter, c: Pos2, s: f32, draw: impl FnOnce() -> R) -> R {
+pub fn scaled<R>(p: &Painter, c: Pos2, s: f32, draw: impl FnOnce() -> R) -> R {
     let first = p.add(Shape::Noop);
     let out = draw();
     let end = p.add(Shape::Noop);
@@ -349,6 +299,12 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
     }
 }
 
+/// Whether the icon `id` is drawn by anything.
+#[cfg(test)]
+pub fn has_glyph(p: &Painter, id: &str) -> bool {
+    draw_glyph(p, id, Pos2::ZERO, crate::theme::TEXT)
+}
+
 /// Draws the icon `id`, or says that there is none. Every icon id of Kiln is known here: the arms below, then the
 /// modules' own icons.
 pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
@@ -374,7 +330,7 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
                 st,
             ));
         }
-        "light" | "lamp" => {
+        "light" => {
             p.circle_stroke(pt(0.0, -1.5), 4.2, st);
             l((-2.0, 3.6), (2.0, 3.6), thin);
             l((-1.5, 5.6), (1.5, 5.6), thin);
@@ -430,6 +386,15 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
             l((6.5, -6.0), (6.5, 6.0), thin);
             l((0.0, -8.0), (0.0, 8.0), st);
         }
+        "door" => {
+            p.add(Shape::line(vec![pt(-5.0, 7.0), pt(-5.0, -7.0), pt(5.0, -7.0), pt(5.0, 7.0)], st));
+            l((-7.5, 7.0), (7.5, 7.0), thin);
+            p.circle_filled(pt(2.2, 0.5), 1.4, col);
+        }
+        "corridor" => {
+            p.add(Shape::line(vec![pt(-7.0, 7.0), pt(-7.0, -7.0), pt(7.0, -7.0)], st));
+            p.add(Shape::line(vec![pt(0.0, 7.0), pt(0.0, 0.0), pt(7.0, 0.0)], st));
+        }
         "hole" => {
             l((-6.5, -6.5), (6.5, -6.5), thin);
             l((6.5, -6.5), (6.5, 6.5), thin);
@@ -444,13 +409,6 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
             l((-6.5, 6.5), (-6.5, -6.5), st);
             l((0.0, -6.5), (0.0, 6.5), thin);
             l((-6.5, 0.0), (6.5, 0.0), thin);
-        }
-        "collider" => {
-            for (a, b) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
-                l((a * 7.0, b * 7.0), (a * 3.0, b * 7.0), st);
-                l((a * 7.0, b * 7.0), (a * 7.0, b * 3.0), st);
-            }
-            p.circle_stroke(pt(0.0, 0.0), 2.2, thin);
         }
         "fog" => {
             l((-7.0, -4.0), (3.0, -4.0), st);
@@ -488,6 +446,14 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
             l((-5.0, 2.5), (5.0, 2.5), thin);
             l((5.0, 2.5), (5.0, 7.0), thin);
             l((5.0, 7.0), (-5.0, 2.5), thin);
+        }
+        "eyedropper" => {
+            // Bulb, collar, glass tube and a drop at the tip (QA-0142).
+            l((4.0, -4.0), (6.0, -6.0), Stroke::new(3.6, col));
+            l((1.5, -1.5), (4.5, -4.5), Stroke::new(1.6, col));
+            l((2.5, -5.5), (5.5, -2.5), Stroke::new(1.6, col));
+            l((-4.5, 4.5), (1.5, -1.5), Stroke::new(2.4, col.gamma_multiply(0.7)));
+            p.circle_filled(pt(-6.0, 6.0), 1.2, col);
         }
         "radial" => {
             p.circle_filled(pt(0.0, 0.0), 1.6, col);
@@ -588,11 +554,6 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
                 ));
             }
         }
-        "rotate" => {
-            p.add(Shape::line(arc(0.0, 0.0, 6.0, -0.4, PI * 1.55), st));
-            let e = pt(6.0 * (-0.4f32).cos(), 6.0 * (-0.4f32).sin());
-            p.add(Shape::convex_polygon(vec![e + vec2(-3.4, -1.0), e + vec2(2.6, -2.6), e + vec2(0.6, 3.2)], col, Stroke::NONE));
-        }
         "scale" => {
             p.rect_stroke(Rect::from_min_max(pt(-7.0, -1.0), pt(1.0, 7.0)), 0.0, thin, StrokeKind::Inside);
             l((-2.0, 2.0), (6.5, -6.5), st);
@@ -632,7 +593,7 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
                 p.circle_filled(q, 2.0, col);
             }
         }
-        "bone" | "bones" => {
+        "bone" => {
             p.add(Shape::convex_polygon(vec![pt(-6.0, 6.0), pt(-2.2, 0.8), pt(6.0, -6.0), pt(0.8, 2.2)], soft, thin));
             p.circle_filled(pt(-6.0, 6.0), 2.4, col);
             p.circle_stroke(pt(6.0, -6.0), 1.6, thin);
@@ -675,11 +636,6 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
             p.circle_filled(c, 4.2, soft);
             p.circle_stroke(c, 4.2, thin);
         }
-        "assets" => {
-            p.rect_stroke(Rect::from_center_size(c, vec2(15.0, 12.0)), 1.0, st, StrokeKind::Inside);
-            p.add(Shape::line(vec![pt(-6.5, 4.0), pt(-2.5, -1.0), pt(0.5, 2.5), pt(3.0, 0.0), pt(6.5, 4.0)], thin));
-            p.circle_filled(pt(3.5, -2.8), 1.3, col);
-        }
         "onion" => {
             p.circle_stroke(pt(-3.0, 0.0), 5.2, Stroke::new(1.2, a(col, 120)));
             p.circle_stroke(pt(3.0, 0.0), 5.2, st);
@@ -700,8 +656,8 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
             }
         }
         "step_frame" => {
-            p.add(Shape::convex_polygon(vec![pt(-6.0, -6.0), pt(2.5, 0.0), pt(-6.0, 6.0)], col, Stroke::NONE));
-            p.rect_filled(Rect::from_center_size(pt(5.0, 0.0), vec2(3.0, 12.0)), 1.0, col);
+            p.add(Shape::convex_polygon(vec![pt(-2.5, -6.0), pt(6.0, 0.0), pt(-2.5, 6.0)], col, Stroke::NONE));
+            p.rect_filled(Rect::from_center_size(pt(-5.0, 0.0), vec2(3.0, 12.0)), 1.0, col);
         }
         "step_into" => {
             l((0.0, -8.0), (0.0, 0.0), st);
@@ -726,11 +682,6 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
         "key" => {
             p.add(Shape::convex_polygon(vec![pt(0.0, -6.5), pt(5.5, 0.0), pt(0.0, 6.5), pt(-5.5, 0.0)], soft, st));
         }
-        "loop" | "restart" => {
-            p.add(Shape::line(arc(0.0, 0.0, 5.6, -0.6, TAU - 1.0), st));
-            let e = pt(5.6 * (-0.6f32).cos(), 5.6 * (-0.6f32).sin());
-            p.add(Shape::convex_polygon(vec![e + vec2(-3.0, -2.6), e + vec2(3.2, -1.2), e + vec2(-0.6, 3.4)], col, Stroke::NONE));
-        }
         "curve" => {
             p.add(Shape::line(
                 (0..=16)
@@ -750,11 +701,6 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
                 let x = [-3.5f32, 2.5, -0.5][i];
                 p.add(Shape::convex_polygon(vec![pt(x, y - 2.8), pt(x + 2.8, *y), pt(x, y + 2.8), pt(x - 2.8, *y)], col, Stroke::NONE));
             }
-        }
-        "lock" => {
-            p.rect_filled(Rect::from_min_size(pt(-5.0, -0.5), vec2(10.0, 7.5)), 1.0, soft);
-            p.rect_stroke(Rect::from_min_size(pt(-5.0, -0.5), vec2(10.0, 7.5)), 1.0, st, StrokeKind::Inside);
-            p.add(Shape::line(arc(0.0, -1.0, 3.2, PI, TAU), st));
         }
         "columns" => {
             p.rect_stroke(Rect::from_min_max(pt(-7.0, -6.0), pt(7.0, 6.0)), 1.5, st, StrokeKind::Inside);
@@ -781,6 +727,18 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
                 p.circle_filled(pt(-6.0, y), 1.3, col);
                 l((-2.5, y), (7.0, y), st);
             }
+        }
+        "quote" => {
+            // A bar down the side of three lines.
+            l((-5.5, -6.0), (-5.5, 6.0), Stroke::new(2.2, col));
+            for (y, to) in [(-4.5, 6.5), (0.0, 6.5), (4.5, 2.5)] {
+                l((-2.0, y), (to, y), st);
+            }
+        }
+        "code" => {
+            p.add(Shape::line(vec![pt(-4.0, -4.0), pt(-7.0, 0.0), pt(-4.0, 4.0)], st));
+            p.add(Shape::line(vec![pt(4.0, -4.0), pt(7.0, 0.0), pt(4.0, 4.0)], st));
+            l((1.5, -6.0), (-1.5, 6.0), st);
         }
         "checkbox" => {
             p.rect_stroke(Rect::from_min_max(pt(-6.5, -6.5), pt(6.5, 6.5)), 2.0, st, StrokeKind::Inside);
@@ -836,36 +794,6 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
             p.add(Shape::closed_line(vec![pt(-7.0, -6.0), pt(0.0, -6.0), pt(7.0, 1.0), pt(1.0, 7.0), pt(-7.0, -1.0)], st));
             p.circle_filled(pt(-3.5, -2.5), 1.4, col);
         }
-        "pin" => {
-            l((-4.0, -7.5), (4.0, -7.5), st);
-            p.add(Shape::convex_polygon(vec![pt(-2.4, -7.5), pt(2.4, -7.5), pt(3.4, -1.0), pt(-3.4, -1.0)], soft, st));
-            l((-5.5, 0.5), (5.5, 0.5), st);
-            l((0.0, 0.5), (0.0, 7.5), st);
-        }
-        "eye" => {
-            let top: Vec<Pos2> = (0..=12)
-                .map(|i| {
-                    let t = i as f32 / 12.0;
-                    pt(-8.0 + 16.0 * t, -(t * PI).sin() * 5.0)
-                })
-                .collect();
-            let bot: Vec<Pos2> = (0..=12)
-                .rev()
-                .map(|i| {
-                    let t = i as f32 / 12.0;
-                    pt(-8.0 + 16.0 * t, (t * PI).sin() * 5.0)
-                })
-                .collect();
-            p.add(Shape::closed_line(top.into_iter().chain(bot).collect(), thin));
-            p.circle_filled(c, 2.4, col);
-        }
-        "group" => {
-            p.add(Shape::convex_polygon(
-                vec![pt(-8.0, -5.0), pt(-3.0, -5.0), pt(-1.5, -3.0), pt(8.0, -3.0), pt(8.0, 6.0), pt(-8.0, 6.0)],
-                soft,
-                st,
-            ));
-        }
         "effect" => {
             p.add(Shape::convex_polygon(
                 vec![pt(0.0, -8.0), pt(1.9, -1.9), pt(8.0, 0.0), pt(1.9, 1.9), pt(0.0, 8.0), pt(-1.9, 1.9), pt(-8.0, 0.0), pt(-1.9, -1.9)],
@@ -897,13 +825,6 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
             l((0.0, -7.0), (0.0, 3.5), st);
             p.add(Shape::line(vec![pt(-3.5, 0.2), pt(0.0, 3.8), pt(3.5, 0.2)], st));
             p.add(Shape::line(vec![pt(-7.0, 1.0), pt(-7.0, 7.0), pt(7.0, 7.0), pt(7.0, 1.0)], st));
-        }
-        "setup" => {
-            p.circle_stroke(pt(0.0, -5.5), 2.4, st);
-            l((0.0, -3.0), (0.0, 3.0), st);
-            l((-5.0, -0.5), (5.0, -0.5), st);
-            l((0.0, 3.0), (-3.5, 8.0), st);
-            l((0.0, 3.0), (3.5, 8.0), st);
         }
         "volume" | "mute" => {
             p.add(Shape::convex_polygon(
@@ -949,11 +870,6 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
             p.add(Shape::closed_line(vec![pt(-4.5, -3.5), pt(-3.8, 7.0), pt(3.8, 7.0), pt(4.5, -3.5)], st));
             l((-1.4, -1.0), (-1.2, 4.5), thin);
             l((1.4, -1.0), (1.2, 4.5), thin);
-        }
-        "duplicate" => {
-            p.rect_stroke(Rect::from_min_size(pt(-7.0, -7.0), vec2(9.5, 9.5)), 0.0, thin, StrokeKind::Inside);
-            p.rect_filled(Rect::from_min_size(pt(-2.5, -2.5), vec2(9.5, 9.5)), 0.0, soft);
-            p.rect_stroke(Rect::from_min_size(pt(-2.5, -2.5), vec2(9.5, 9.5)), 0.0, st, StrokeKind::Inside);
         }
         "paint" => {
             // Three paint dots, fading out: the colour wheel's stand-in in the Docks menu.
@@ -1048,7 +964,7 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
                 (0..=14)
                     .map(|i| {
                         let t = i as f32 / 14.0;
-                        pt(-8.0 + 16.0 * t, 5.0 - (t * PI).sin().powf(1.6) * 9.0)
+                        pt(-8.0 + 16.0 * t, 5.0 - (t * PI).sin().max(0.0).powf(1.6) * 9.0)
                     })
                     .collect(),
                 st,
@@ -1063,12 +979,6 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
             }
         }
         // A ferrule with separate hairs fanning out below it, for the brush's Bristles section.
-        "bristles" => {
-            p.rect_stroke(Rect::from_center_size(pt(0.0, -5.0), vec2(8.0, 5.0)), 1.0, st, StrokeKind::Inside);
-            for x in [-3.0f32, -1.0, 1.0, 3.0] {
-                l((x, -2.5), (x * 1.6, 7.0), thin);
-            }
-        }
         "entity" => {
             p.add(Shape::convex_polygon(vec![pt(0.0, -7.5), pt(7.0, 0.0), pt(0.0, 7.5), pt(-7.0, 0.0)], soft, st));
             p.circle_filled(c, 1.8, col);
@@ -1185,11 +1095,6 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
                 st,
             ));
         }
-        "filter" => {
-            p.circle_stroke(pt(-2.5, 0.0), 5.5, st);
-            p.circle_filled(pt(2.5, 0.0), 5.5, soft);
-            p.circle_stroke(pt(2.5, 0.0), 5.5, thin);
-        }
         "blend" => {
             p.circle_filled(pt(-2.5, 0.0), 4.8, a(col, 110));
             p.circle_stroke(pt(2.5, 0.0), 4.8, thin);
@@ -1211,11 +1116,6 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
             p.rect_stroke(Rect::from_center_size(c, vec2(14.0, 14.0)), 2.0, thin, StrokeKind::Inside);
             l((0.0, -4.0), (0.0, 4.0), st);
             l((-4.0, 0.0), (4.0, 0.0), st);
-        }
-        "overlays" => {
-            p.rect_stroke(Rect::from_min_size(pt(-7.5, -7.5), vec2(11.0, 11.0)), 1.0, thin, StrokeKind::Inside);
-            p.rect_filled(Rect::from_min_size(pt(-3.5, -3.5), vec2(11.0, 11.0)), 1.0, soft);
-            p.rect_stroke(Rect::from_min_size(pt(-3.5, -3.5), vec2(11.0, 11.0)), 1.0, st, StrokeKind::Inside);
         }
         "wire" => {
             p.add(Shape::closed_line(vec![pt(-7.0, -6.0), pt(7.0, -6.0), pt(7.0, 6.0), pt(-7.0, 6.0)], thin));
@@ -1278,13 +1178,6 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
                 p.add(Shape::line(arc(0.0, 0.0, 6.0, a0, a0 + TAU / 16.0 * 1.2), thin));
             }
         }
-        "pencil" => {
-            l((-5.5, 5.5), (-4.5, 2.0), st);
-            l((-5.5, 5.5), (-2.0, 4.5), st);
-            l((-4.5, 2.0), (3.5, -6.0), st);
-            l((-2.0, 4.5), (6.0, -3.5), st);
-            l((3.5, -6.0), (6.0, -3.5), st);
-        }
         // A pen leaning over, with an arc for how far it leans (pen tilt, QA-0145).
         "tilt" => {
             l((-6.0, 6.0), (-5.0, 3.0), st);
@@ -1329,6 +1222,17 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
             p.circle_stroke(c, 7.0, st);
             p.text(c + vec2(0.0, 0.5), egui::Align2::CENTER_CENTER, "?", egui::FontId::proportional(crate::theme::text::SMALL), col);
         }
+        "variable" | "function" => {
+            let name = if id == "variable" { "x" } else { "f" };
+            p.text(c, egui::Align2::CENTER_CENTER, name, egui::FontId::proportional(crate::theme::text::SMALL), col);
+            if id == "variable" {
+                p.add(Shape::line(arc(0.0, 0.0, 6.6, PI - 0.7, PI + 0.7), thin));
+                p.add(Shape::line(arc(0.0, 0.0, 6.6, -0.7, 0.7), thin));
+            } else {
+                l((-4.6, -5.0), (-4.6, 5.0), thin);
+                l((4.6, -5.0), (4.6, 5.0), thin);
+            }
+        }
         "search" => {
             p.circle_stroke(pt(-1.5, -1.5), 4.6, st);
             l((1.8, 1.8), (6.5, 6.5), Stroke::new(1.8, col));
@@ -1349,6 +1253,7 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
             }
             p.add(Shape::convex_polygon(v, soft, st));
         }
+        _ if icons::draw(p, id, c, col) || scene_icons::draw(p, id, c, col) => {}
         // The module icons are drawn larger than the rest, so they are brought down to the same box.
         _ => return scaled(p, c, 0.85, || icon(p, id, c, col)),
     }

@@ -91,7 +91,7 @@ impl BuildTab {
         if pressed && hovered {
             if let Some(p) = inr {
                 let world = scene.world_matrices();
-                let vis = scene.effective_visible();
+                let vis = self.in_view(scene);
                 if mods.alt {
                     let ray = self.ray(rect, p);
                     let st = Stroke { world, vis, last: None, before: HashMap::new(), pivot_x: 0.0 };

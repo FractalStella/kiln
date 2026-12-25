@@ -268,3 +268,12 @@ fn triangulate_gives_nothing_for_fewer_than_three_points_and_one_triangle_for_th
     assert!(triangulate(&[(0.0, 0.0), (1.0, 1.0)]).is_empty());
     assert_eq!(triangulate(&[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]), vec![[0, 1, 2]]);
 }
+
+#[test]
+fn a_selection_cut_to_the_canvas_keeps_its_shape() {
+    let s = Shape::from_ellipse(Rect::new(-4, 0, 8, 8)).unwrap();
+    let on = s.clipped(8, 8).unwrap();
+    assert_eq!(on.area, Rect::new(0, 0, 4, 8));
+    assert!((0..8).all(|y| (0..8).all(|x| on.cover(x, y) == s.cover(x, y))));
+    assert!(s.moved_to(20, 20).clipped(8, 8).is_none());
+}

@@ -63,14 +63,6 @@ fn kiln_paint_draws_every_preset_too() {
 }
 
 #[test]
-fn a_direction_turns_the_short_way_round() {
-    use std::f32::consts::PI;
-    assert!((turn(PI * 1.9) + PI * 0.1).abs() < 1e-4);
-    assert!((turn(-PI * 1.5) - PI * 0.5).abs() < 1e-4);
-    assert!((turn(0.3) - 0.3).abs() < 1e-6);
-}
-
-#[test]
 fn a_tip_outline_follows_the_tip_shape() {
     let mut b = super::super::model::preset("Inking pen");
     b.vals.set(key::TIP_KIND, 0.0);

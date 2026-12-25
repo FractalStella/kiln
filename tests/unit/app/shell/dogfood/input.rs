@@ -117,6 +117,16 @@ impl Played {
         self.h.query_all_by_label(label).next().unwrap_or_else(|| panic!("no widget labelled {label}")).click();
         self.h.run_steps(3);
     }
+    /// Maximise, in the Game menu of the row above the game. On a narrow row the menu is only an icon, named by its tooltip.
+    fn toggle_maximise(&mut self) {
+        let folded = self.h.query_all_by_label_contains("Speed, screen shape").next();
+        // The last one: the tab of the running game has the same name and comes first.
+        let menu = folded.or_else(|| self.h.query_all_by_label("Game").last());
+        menu.expect("no Game menu above the game").click();
+        self.h.run_steps(3);
+        self.settle(200);
+        self.click_label("Maximise");
+    }
     fn has_label(&self, label: &str) -> bool {
         self.h.query_all_by_label(label).next().is_some()
     }
@@ -239,7 +249,7 @@ fn e2e_shell_game_receives_every_key_except_escape_and_the_shell_keeps_out() {
     }
     let s = &p.h.state().app;
     assert!(s.palette.is_none(), "Ctrl+K, Ctrl+P or F3 opened the palette over a playing game");
-    assert!(s.info.is_none(), "F1 opened Help over a playing game");
+    assert!(s.help.is_none(), "F1 opened Help over a playing game");
     assert_eq!(s.module.map(|m| m.id), Some("engine"), "a global shortcut moved away from the playing game");
     assert!(s.popped.is_empty() && s.unsaved.is_none(), "Ctrl+Shift+P or Ctrl+W acted on the Engine while playing");
     p.click_label("Esc stops the game");
@@ -415,9 +425,11 @@ fn e2e_shell_mouse_reaches_the_game_where_it_is_drawn_with_buttons_wheel_and_rel
         first.len() == 2 && (first[0] - vp[0] / 2.0).abs() < 4.0 && (first[1] - vp[1] / 2.0).abs() < 4.0,
         "the middle of the game pane must be the middle of the game (clicks land where the picture is drawn, also when the pane and the game have different shapes): the game saw {first:?}, its screen is {vp:?}, the pane is {pane:?}"
     );
+    // In the game's own pixels: the pane may show the game smaller than it is.
+    let second = motion.get(1).map(|m| nums(m, "M ")).unwrap_or_default();
     let rel = motion.get(1).map(|m| nums(m, "rel=")).unwrap_or_default();
     assert!(
-        rel.len() == 2 && rel[0] > 25.0 && rel[0] < 40.0 && rel[1] > 8.0 && rel[1] < 14.0,
+        rel.len() == 2 && second.len() == 2 && rel[0] > 25.0 && rel[1] > 8.0 && (0..2).all(|i| (second[i] - first[i] - rel[i]).abs() < 2.0),
         "mouse motion never carried its relative movement (look and drag controls need it): {motion:?}"
     );
     for (i, name) in [(1, "left"), (2, "right"), (3, "middle")] {
@@ -443,9 +455,9 @@ fn e2e_shell_game_keeps_the_keyboard_through_maximise_restore_and_resize() {
     p.play();
     p.tap(Key::Q, Modifiers::NONE, Some("q"));
     let q0 = p.starts("K 81 dn");
-    p.click_label("Maximise");
+    p.toggle_maximise();
     p.settle(900);
-    assert!(p.has_label("Restore"), "Maximise did not take effect");
+    assert!(!p.has_label("Properties"), "Maximise did not take effect");
     p.tap(Key::Q, Modifiers::NONE, Some("q"));
     assert!(p.starts("K 81 dn") > q0, "the keyboard did not follow the game into the maximised view: {:?}", p.lines());
     p.tap(Key::Space, Modifiers::SHIFT, Some(" "));
@@ -453,9 +465,9 @@ fn e2e_shell_game_keeps_the_keyboard_through_maximise_restore_and_resize() {
         p.lines().iter().any(|x| x.starts_with("K 32 dn new") && x.contains("shift=1")),
         "Shift+Space (sprint and jump) never reached the game"
     );
-    assert!(p.has_label("Restore"), "Shift+Space changed the layout while the game had the keyboard");
+    assert!(!p.has_label("Properties"), "Shift+Space changed the layout while the game had the keyboard");
     let e0 = p.starts("K 69 dn");
-    p.click_label("Restore");
+    p.toggle_maximise();
     p.settle(900);
     p.tap(Key::E, Modifiers::NONE, Some("e"));
     assert!(p.starts("K 69 dn") > e0, "the keyboard did not follow the game back out of the maximised view");

@@ -455,7 +455,7 @@ impl Tab for Cut {
             self.todo.push("pack");
             ui.close();
         }
-        if crate::ui::menu::item(ui, "fit", "Video size and frame rate…").clicked() {
+        if crate::ui::menu::item(ui, "scale", "Video size and frame rate…").clicked() {
             self.export_open = true;
             ui.close();
         }
@@ -650,9 +650,6 @@ impl Tab for Cut {
         }
         self.read_media(path.to_path_buf(), true);
         true
-    }
-    fn help(&self) -> &'static str {
-        "Add media or drop files onto the window, then press + next to a file to put it on the timeline\nSpace or the Play button plays the timeline from the playhead; J and L step a second, arrows a frame, up and down jump between cuts\nDrag a clip edge to trim it; clips snap to each other and the playhead (N turns snapping off)\nShift+Delete removes a clip and closes the hole; Ctrl+D duplicates; Ctrl+Z undoes; + and - zoom the timeline\nDrag an effect onto the FX row to apply it to everything for a stretch of time\nClick or drag in the ruler to move the playhead; the picture above shows that moment\nDrag a clip sideways to move it; S splits the selected clip at the playhead; Delete removes it\nThe inspector (right, only while something is selected) has Clip, Effects, Motion and Key & mask pages\nEffects and Transitions in the bin: drag one onto a clip (or click it to add it to the selected clip)\nViewer tools above the picture: Move, Crop, Mask and Zoom in on… work right on the picture; K adds a keyframe; Esc stops a tool\nV2 and up sit on top of V1: drag a clip up to layer it, key or mask it to see through\nClips on a track play one after another; a gap shows black, Close gaps removes them\nExport makes an MP4. Saving a file inside a project with a game also puts the video in the game (OGV)\nCut needs the ffmpeg program installed for adding media, the preview and exporting"
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         crate::modules::json_entry("cut.json", &self.doc, &Doc::default())

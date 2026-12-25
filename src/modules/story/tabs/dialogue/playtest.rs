@@ -72,7 +72,13 @@ impl DialogueTab {
         }
         match act.or(self.play_keys(ui.ctx())) {
             Some(Act::GoOn) => self.advance(),
-            Some(Act::Start) => self.start_test(false),
+            Some(Act::Start) => {
+                // Follow may show another conversation by now than the one that was started.
+                if self.stage.active && self.d.graphs.iter().any(|g| g.id == self.played) {
+                    self.show_graph(self.played.clone());
+                }
+                self.start_test(false);
+            }
             Some(Act::StartFromSelected) => self.start_test(true),
             Some(Act::Back) => self.step_back(),
             Some(Act::Choose(i)) => self.choose(i),
@@ -91,7 +97,7 @@ impl DialogueTab {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = size::GAP_S;
             let (icon, label, tip) = if self.stage.active {
-                ("loop", "Restart", "Restart: play again from the start of the conversation")
+                ("refresh", "Restart", "Restart: play again from the start of the conversation")
             } else {
                 ("play", "Start", "Play from the start of the conversation")
             };
@@ -208,23 +214,32 @@ impl DialogueTab {
     }
 
     fn play_variables(&mut self, ui: &mut egui::Ui) {
-        let runner = self.runner.get_or_insert_with(|| Runner::new(&self.d, self.seed >> 1));
+        // While nothing plays, these are what the story would start with now.
+        let stale = !self.stage.active && self.starts_seen != self.undo.changes();
+        if stale || self.runner.is_none() {
+            self.runner = Some(Runner::new(&self.d, self.seed >> 1));
+            self.starts_seen = self.undo.changes();
+        }
+        let Some(runner) = &mut self.runner else { return };
         if runner.vars.0.is_empty() {
             ui.label(RichText::new("This story has no variables").color(DIM));
             return;
         }
         for (name, value) in runner.vars.0.iter_mut() {
-            let edited = kit::prop_row(ui, name, "", |ui| match &mut *value {
-                expr::V::Bool(b) => kit::checkbox(ui, b, if *b { "true" } else { "false" }).changed(),
-                expr::V::Int(n) => ui.add(kit::DragValue::new(n).speed(0.2)).changed(),
-                expr::V::Float(n) => ui.add(kit::DragValue::new(n).speed(0.05)).changed(),
-                expr::V::Str(words) => ui.add(kit::TextEdit::singleline(words)).changed(),
-                expr::V::Null => {
-                    ui.label("Null");
-                    false
-                }
+            let field = kit::prop_row(ui, name, "", |ui| match &mut *value {
+                expr::V::Bool(b) => kit::checkbox(ui, b, if *b { "true" } else { "false" }),
+                expr::V::Int(n) => ui.add(kit::DragValue::new(n).speed(0.2)),
+                expr::V::Float(n) => ui.add(kit::DragValue::new(n).speed(0.05)),
+                expr::V::Str(words) => ui.add(kit::TextEdit::singleline(words)),
+                expr::V::Null => ui.label("Null"),
             });
-            if edited {
+            let key = field.id.with("edited");
+            if field.changed() {
+                ui.data_mut(|d| d.insert_temp(key, true));
+            }
+            // One line for an edit, not one for each letter or each step of a drag.
+            let resting = !field.dragged() && (matches!(value, expr::V::Bool(_)) || !field.has_focus());
+            if resting && ui.data_mut(|d| d.remove_temp::<bool>(key)).is_some() {
                 self.rlog.push(format!("{name} set to {} by hand", value.display()));
             }
         }
@@ -248,6 +263,155 @@ impl DialogueTab {
         match number.filter(|n| *n < self.stage.choices.len()) {
             Some(n) => Some(Act::Choose(n)),
             None => (go && self.stage.choices.is_empty()).then_some(Act::GoOn),
+        }
+    }
+}
+
+impl DialogueTab {
+    pub(super) fn start_test(&mut self, from_sel: bool) {
+        let Some(gi) = self.gi() else {
+            self.status = "Pick a conversation first".into();
+            return;
+        };
+        self.seed = self.seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.past.clear();
+        self.followed.clear();
+        self.stage = Stage::default();
+        self.rlog.clear();
+        let mut r = Runner::new(&self.d, self.seed >> 1);
+        let g = &self.d.graphs[gi];
+        let n = if from_sel { g.node(&self.sel).filter(|n| n.ty != Ty::Comment) } else { None };
+        self.rlog.push(format!("> {}{}", g.name, n.map(|n| format!(" @ {}", n.ty.label())).unwrap_or_default()));
+        r.start(&self.d, &self.gid.clone(), n.map(|n| n.id.as_str()).unwrap_or(""));
+        self.runner = Some(r);
+        self.played = self.gid.clone();
+        self.pump();
+    }
+    fn pump(&mut self) {
+        let Some(r) = &mut self.runner else { return };
+        for l in r.log.drain(..) {
+            self.rlog.push(l);
+        }
+        let events: Vec<Event> = r.events.drain(..).collect();
+        for e in events {
+            match e {
+                Event::Started | Event::Vars => {}
+                Event::Line { speaker, expression, text, tags } => {
+                    self.stage.who = speaker.as_ref().map(|c| c.name.clone()).unwrap_or_else(|| "(narrator)".into());
+                    self.stage.color = speaker.as_ref().and_then(|c| canvas::hex_color(&c.color));
+                    self.stage.face = portrait_tex(speaker.as_ref(), &expression);
+                    self.stage.right = tags.iter().any(|(k, v)| k == "side" && *v == TagVal::Val("right".into()));
+                    self.stage.full = text;
+                    self.stage.shown = 0.0;
+                    self.stage.choices.clear();
+                    self.stage.wait = None;
+                    self.stage.active = true;
+                    let extra: Vec<String> = tags
+                        .iter()
+                        .filter(|(k, _)| k != "side")
+                        .map(|(k, v)| match v {
+                            TagVal::Flag => k.clone(),
+                            TagVal::Val(s) => format!("{k}={s}"),
+                        })
+                        .collect();
+                    self.stage.tags = extra;
+                }
+                Event::Choices(c) => {
+                    self.stage.active = true;
+                    self.stage.choices = c;
+                    self.stage.wait = None;
+                }
+                Event::Call(f, _) => {
+                    if !self.d.functions.iter().any(|x| x.name == f) {
+                        self.rlog.push(format!("! {f} is not declared in Functions"));
+                    }
+                }
+                Event::Wait(s) => {
+                    self.stage.active = true;
+                    self.stage.full = format!("[i]... {}s ...[/i]", num_text(s));
+                    self.stage.tags.clear();
+                    self.stage.shown = 1e9;
+                    self.stage.wait = Some((s as f32).min(1.5));
+                }
+                Event::Finished => {
+                    self.stage.choices.clear();
+                    self.stage.wait = None;
+                }
+            }
+        }
+        if self.rlog.len() > 60 {
+            let k = self.rlog.len() - 60;
+            self.rlog.drain(..k);
+        }
+    }
+    fn finish_typing(&mut self) -> bool {
+        let v = runner::visible_len(&self.stage.full) as f32;
+        if self.stage.shown < v {
+            self.stage.shown = 1e9;
+            true
+        } else {
+            false
+        }
+    }
+    fn remember_step(&mut self) {
+        if let Some(r) = &self.runner {
+            self.past.push((r.clone(), self.stage.clone(), self.rlog.len()));
+            if self.past.len() > 300 {
+                self.past.remove(0);
+            }
+        }
+    }
+    fn step_back(&mut self) {
+        if let Some((r, mut stage, log)) = self.past.pop() {
+            stage.shown = 1e9;
+            self.runner = Some(r);
+            self.stage = stage;
+            self.rlog.truncate(log);
+        }
+    }
+    pub(super) fn advance(&mut self) {
+        if self.finish_typing() || !self.can_go_on() {
+            return;
+        }
+        self.remember_step();
+        if let Some(mut r) = self.runner.take() {
+            r.advance(&self.d);
+            self.runner = Some(r);
+            self.pump();
+        }
+    }
+    fn choose(&mut self, i: usize) {
+        self.remember_step();
+        if let Some(mut r) = self.runner.take() {
+            r.choose(&self.d, i);
+            self.runner = Some(r);
+            self.pump();
+        }
+    }
+    pub(super) fn tick_stage(&mut self, dt: f32, ctx: &egui::Context) {
+        let v = runner::visible_len(&self.stage.full) as f32;
+        if self.stage.shown < v {
+            self.stage.shown += dt * 55.0;
+            ctx.request_repaint();
+        } else if self.stage.choices.is_empty()
+            && self.runner.as_ref().is_some_and(|r| r.choice_follows(&self.d))
+            && let Some(mut r) = self.runner.take()
+        {
+            r.advance(&self.d);
+            self.runner = Some(r);
+            self.pump();
+        }
+        if let Some(w) = &mut self.stage.wait {
+            *w -= dt;
+            ctx.request_repaint();
+            if *w <= 0.0 {
+                self.stage.wait = None;
+                if let Some(mut r) = self.runner.take() {
+                    r.advance(&self.d);
+                    self.runner = Some(r);
+                    self.pump();
+                }
+            }
         }
     }
 }

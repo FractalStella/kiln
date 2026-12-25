@@ -1,0 +1,170 @@
+//! The Layers dock's pages for one layer: a fill layer's settings, and Layer effects.
+use super::super::docks::{dock_form, dock_hint};
+use super::super::{Doc, Paint, layers};
+use eframe::egui;
+
+/// The layer effects colour: the menu entries and the Layer effects tab's icons share it (QA-0204).
+const FX_TINT: egui::Color32 = crate::theme::GROUP_3;
+
+/// One whole-pixel setting of the layer effects as a bar slider with its icon (u32 or i32 fields).
+fn px_bar<N: Copy + TryFrom<i64> + Into<i64>>(ui: &mut egui::Ui, v: &mut N, range: std::ops::RangeInclusive<N>, label: &str, icon: &str) {
+    let mut f = Into::<i64>::into(*v) as f32;
+    let (lo, hi) = (Into::<i64>::into(*range.start()) as f32, Into::<i64>::into(*range.end()) as f32);
+    ui.add(crate::theme::BarSlider::new(&mut f, lo..=hi, label).icon(icon, crate::theme::GROUP_3).suffix(" px").in_row());
+    if let Ok(n) = N::try_from(f.round() as i64) {
+        *v = n;
+    }
+}
+
+impl Paint {
+    /// The Fill layer tab (QA-0201) of the Layers dock for the current fill layer: its kind, colours and cell size.
+    /// Changes make the layer's pixels again.
+    pub(in super::super) fn fill_page(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
+        let active = d.stack.active;
+        let Some(mut fill) = d.stack.list[active].fill else {
+            dock_hint(ui, "Pick a fill layer, then Fill settings in its menu.");
+            return;
+        };
+        let (brush, second) = (self.paint_colour(1), self.paint_colour(2));
+        let (mut raster, before) = (false, fill);
+        dock_form(ui, |ui| {
+            crate::theme::kit::ComboBox::from_id_salt("paint_fill_kind").selected_text(fill.kind.name()).show_ui(ui, |ui| {
+                for kind in layers::FILL_KINDS {
+                    crate::theme::kit::selectable_value(ui, &mut fill.kind, kind, kind.name());
+                }
+            });
+            let mut cell = fill.cell as f32;
+            ui.add(crate::theme::BarSlider::new(&mut cell, 1.0..=512.0, "Cell").icon("grid", crate::theme::GROUP_5).suffix(" px").in_row());
+            fill.cell = cell.round() as u32;
+            if crate::theme::btn_icon(ui, "brush", "Use brush colours").clicked() {
+                fill.ink = brush;
+                fill.paper = second;
+            }
+            if crate::theme::btn_icon(ui, "pixels", "Rasterize")
+                .on_hover_text("Keep the pixels, drop the settings: paint tools work on it")
+                .clicked()
+            {
+                raster = true;
+            }
+        });
+        // One undo step per press: a slider drag changes the fill every frame.
+        let held_id = egui::Id::unique("paint_fill_held");
+        let held = ui.input(|i| i.pointer.any_down());
+        let was_held = ui.data(|m| m.get_temp::<bool>(held_id).unwrap_or(false));
+        if raster {
+            d.stack.rasterize();
+        } else if fill != before {
+            d.stack.refill(&mut d.buf, fill, !was_held);
+            Self::mark_changed(d);
+        }
+        ui.data_mut(|m| m.insert_temp(held_id, held && (was_held || fill != before)));
+    }
+
+    /// Layer effects held in `fx_drag` reach their layer once nothing is held, also when the Layer effects tab is
+    /// no longer drawn (B13).
+    pub(in super::super) fn fx_drag_settle(&mut self, ctx: &egui::Context, doc: &mut Option<Doc>) {
+        if self.layer_list.fx_drag.is_none() || ctx.input(|i| i.pointer.any_down()) {
+            return;
+        }
+        let Some((id, uid, fx)) = self.layer_list.fx_drag.take() else { return };
+        if let Some(d) = doc.as_mut().filter(|d| d.id == id)
+            && let Some(l) = d.stack.list.iter_mut().find(|l| l.uid == uid)
+        {
+            l.effects = fx;
+            Self::touch_all(d);
+        }
+    }
+    /// The Layer effects tab (QA-0204) of the Layers dock for the current layer: outline, drop shadow and glow,
+    /// each with its switch, colour and sizes.
+    pub(in super::super) fn effects_page(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
+        use layers::{FX_MAX_OFFSET, FX_MAX_SIZE};
+        let active = d.stack.active;
+        let l = &d.stack.list[active];
+        let folder = l.folder;
+        let before = l.effects;
+        let mut fx = self.layer_list.fx_drag.filter(|(id, uid, _)| *id == d.id && *uid == l.uid).map_or(before, |(_, _, fx)| fx);
+        let mut apply = false;
+        let colour = |ui: &mut egui::Ui, c: &mut [u8; 4]| {
+            let mut f = c.map(|v| v as f32 / 255.0);
+            if crate::ui::colour::button(ui, &mut f).changed() {
+                *c = f.map(|v| (v * 255.0).round() as u8);
+            }
+        };
+        let head = |ui: &mut egui::Ui, on: &mut bool, icon: &str, name: &str, c: &mut [u8; 4]| {
+            ui.horizontal(|ui| {
+                crate::theme::icon_toggle(ui, on, icon, &format!("{name} on or off"));
+                ui.label(egui::RichText::new(name).color(if *on { FX_TINT } else { crate::theme::TEXT_MUTED }));
+                colour(ui, c);
+            });
+        };
+        dock_form(ui, |ui| {
+            // An effect that is off shows only its switch: its settings fold away until it is on.
+            head(ui, &mut fx.outline.on, "edge", "Outline", &mut fx.outline.rings[0].colour);
+            if fx.outline.on {
+                // Nested rings (QA-0262): the first under the header, each next one around it with its own colour.
+                let mut remove = None;
+                // The first ring's colour is the header's; its row is named only once there are more.
+                let several = fx.outline.used().len() > 1;
+                for (i, ring) in fx.outline.used_mut().iter_mut().enumerate() {
+                    if i == 0 && several {
+                        ui.label(egui::RichText::new("Ring 1").color(FX_TINT));
+                    }
+                    if i > 0 {
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new(format!("Ring {}", i + 1)).color(FX_TINT));
+                            colour(ui, &mut ring.colour);
+                            if crate::theme::icon_btn(ui, "delete", &format!("Remove ring {}", i + 1)).clicked() {
+                                remove = Some(i);
+                            }
+                        });
+                    }
+                    px_bar(ui, &mut ring.size, 1..=FX_MAX_SIZE, "Size", "scale");
+                }
+                if let Some(i) = remove {
+                    fx.outline.remove_ring(i);
+                }
+                let full = fx.outline.used().len() >= layers::FX_MAX_RINGS;
+                let tip = format!("At most {} rings", layers::FX_MAX_RINGS);
+                let tip = if full { tip } else { "Add an outline ring around the others".to_string() };
+                if crate::theme::icon_btn_if(ui, !full, "plus", &tip).clicked() {
+                    fx.outline.add_ring();
+                }
+            }
+            crate::theme::hairline(ui);
+            head(ui, &mut fx.shadow.on, "light", "Drop shadow", &mut fx.shadow.colour);
+            if fx.shadow.on {
+                px_bar(ui, &mut fx.shadow.dx, -FX_MAX_OFFSET..=FX_MAX_OFFSET, "X", "move");
+                px_bar(ui, &mut fx.shadow.dy, -FX_MAX_OFFSET..=FX_MAX_OFFSET, "Y", "move");
+                px_bar(ui, &mut fx.shadow.blur, 0..=FX_MAX_SIZE, "Blur", "liquid");
+            }
+            crate::theme::hairline(ui);
+            head(ui, &mut fx.glow.on, "sparkle", "Glow", &mut fx.glow.colour);
+            if fx.glow.on {
+                px_bar(ui, &mut fx.glow.size, 1..=FX_MAX_SIZE, "Size", "scale");
+            }
+            // A folder has no Apply effects, as in its row menu: it bakes with Convert to layer.
+            if !folder {
+                crate::theme::hairline(ui);
+                if crate::theme::enabled_group(ui, fx.any(), "No effect is on", |ui| crate::theme::btn_icon(ui, "apply", "Apply effects"))
+                    .inner
+                    .clicked()
+                {
+                    apply = true;
+                }
+            }
+        });
+        // While a slider or colour is held the settings wait in `fx_drag`; they reach the layer on release (B13).
+        let held = ui.ctx().input(|i| i.pointer.any_down());
+        let changed = fx != before && !held;
+        self.layer_list.fx_drag = (fx != before && held).then_some((d.id, d.stack.list[active].uid, fx));
+        if changed {
+            d.stack.list[active].effects = fx;
+        }
+        if apply {
+            d.stack.apply_effects(&mut d.buf);
+        }
+        if changed || apply {
+            Self::touch_all(d);
+        }
+    }
+}

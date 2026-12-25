@@ -73,3 +73,9 @@ fn every_state_has_its_own_fill_and_the_tool_in_use_its_ember_icon() {
     assert_eq!(State::Hover.tool_ink(), TEXT);
     assert_eq!(State::row(true, true), State::Selected);
 }
+
+#[test]
+fn a_filled_button_that_is_off_is_grey() {
+    let drawn = rects(|ui| look::main(ui.painter(), ui.max_rect(), State::Off));
+    assert!(drawn.iter().any(|r| r.0 == CONTROL), "{drawn:?}");
+}

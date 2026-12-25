@@ -1,6 +1,5 @@
 //! Paint's tool column, document picker, gallery, top bar and palettes.
 use super::*;
-use crate::ui::colour::swatch;
 
 /// The Canvases list's name for its saved list view.
 const GALLERY_DOCK: &str = "paint.canvases";
@@ -9,8 +8,6 @@ const GALLERY_GAP: f32 = 6.0;
 const GALLERY_SCROLLBAR: f32 = 12.0;
 const GALLERY_MAX_H: f32 = 560.0;
 
-/// Room the colour squares and the swap button need under the tools.
-const COLOUR_BLOCK_H: f32 = 96.0;
 const TOOL_COLUMN_ID: &str = "paint_tools";
 
 /// A tool button being dragged (card 226): the tool, and whether its whole group goes (Shift held as the drag began).
@@ -75,13 +72,13 @@ impl Paint {
     }
 
     pub(super) fn tool_column(&mut self, ui: &mut egui::Ui) {
-        // The colours stay in view: when the window is short the tools scroll above them (the shared rail).
+        // Tools only: the colours are in the Colour dock, so the rail has the whole height and stays one column longer.
         let zone = ui.available_rect_before_wrap();
         let me = std::cell::RefCell::new(&mut *self);
         crate::theme::rail(
             ui,
             "paint_tools",
-            COLOUR_BLOCK_H,
+            0.0,
             |ui, columns| {
                 let order = me.borrow().docks.tool_order.clone();
                 // Each button's rect by group, and the drag hovering or dropped on a button, settled after the loop
@@ -134,7 +131,7 @@ impl Paint {
                             over = over.or(Some((*d, t, false)));
                         }
                         crate::ui::menu::right_click(&resp, |ui| {
-                            if crate::ui::menu::item(ui, "bolt", "Add to Quick access").clicked() {
+                            if crate::ui::menu::item(ui, "plus", "Add to Quick access").clicked() {
                                 me.borrow_mut().quick_add(super::quick::Entry::Tool(spec.action.id.to_string()));
                                 ui.close();
                             }
@@ -143,7 +140,7 @@ impl Paint {
                                 (p.docks.tool_order != super::tool_column::default_column(), p.docks.tool_order_was.is_some())
                             };
                             if !custom && was {
-                                if crate::ui::menu::item(ui, "undo", "Bring back my tool order").clicked() {
+                                if crate::ui::menu::item(ui, "reset", "Bring back my tool order").clicked() {
                                     let mut p = me.borrow_mut();
                                     if let Some(col) = p.docks.tool_order_was.take() {
                                         p.set_tool_order(col);
@@ -151,7 +148,7 @@ impl Paint {
                                     ui.close();
                                 }
                             } else if crate::theme::enabled_group(ui, custom, "The tools are in Kiln's order", |ui| {
-                                crate::ui::menu::item(ui, "undo", "Reset the tool order")
+                                crate::ui::menu::item(ui, "reset", "Reset the tool order")
                             })
                             .inner
                             .clicked()
@@ -183,60 +180,21 @@ impl Paint {
                 }
                 me.borrow_mut().pinned_buttons(ui, columns);
             },
-            |ui| me.borrow_mut().colour_block(ui),
+            |_| {},
         );
         self.pin_drop(ui, zone);
     }
 
-    /// The two colour squares under the tools: primary in front, secondary behind.
-    fn colour_block(&mut self, ui: &mut egui::Ui) {
-        ui.vertical_centered(|ui| {
-            ui.add_space(crate::theme::size::GAP_M);
-            let (r, _) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::hover());
-            let back = ERect::from_min_size(r.min + vec2(13.0, 13.0), vec2(22.0, 22.0));
-            let front = ERect::from_min_size(r.min + vec2(1.0, 1.0), vec2(22.0, 22.0));
-            // The second colour swaps in without opening the picker (QA-0089); the front square shows the Colour dock.
-            let swap_hit =
-                crate::theme::kit::name(ui, ui.interact(back, ui.scope_id().with("second_colour"), Sense::click()), "Swap colours");
-            let resp = crate::theme::kit::name(ui, ui.interact(front, ui.scope_id().with("brush_colour"), Sense::click()), "Brush colour");
-            if crate::theme::steady_tip(swap_hit, |ui| {
-                ui.label(colour_panel::SECOND_COLOUR_TIP);
-            })
-            .clicked()
-            {
-                self.swap_colors();
-            }
-            let p = ui.painter();
-            swatch(p, back, self.col.shown(1));
-            p.rect_stroke(back, 3.0, EStroke::new(1.0, crate::theme::SEPARATOR), egui::StrokeKind::Outside);
-            swatch(p, front, self.col.shown(0));
-            p.rect_stroke(
-                front,
-                3.0,
-                EStroke::new(1.5, if resp.hovered() { crate::theme::ACCENT } else { crate::theme::BACKGROUND }),
-                egui::StrokeKind::Outside,
-            );
-            let resp = crate::theme::steady_tip(resp, |ui| {
-                ui.label("Colours: primary (left mouse) and secondary (right mouse). Click to pick colours in the Colour dock");
-            });
-            if resp.clicked() {
-                self.show_panel("colour");
-            }
-            if crate::theme::icon_btn(ui, "switch", "Swap the brush colour and the second colour (X)").clicked() {
-                self.swap_colors();
-            }
-        });
-    }
     /// The Docks menu (QA-0125): one row per family of panels to show or hide it, and one to bring them all back.
     pub(super) fn docks_menu(&mut self, ui: &mut egui::Ui) {
         crate::ui::menu::sub(ui, "docks", "Docks", |ui| {
             let ctx = ui.ctx().clone();
             // One row per docks::FAMILIES entry, in its order.
             let rows: [(&str, &str); 6] = [
-                ("Colour", "The colour wheel, the palette and the sliders"),
+                ("Colour", "The colour wheel, Palettes and Gradients"),
                 ("Brushes", "Every brush: search, categories, favourites"),
-                ("Layers", "The layers of this canvas, History, Fill layer and Layer effects"),
-                ("Game preview", "The picture as the game shows it, the Navigator and the Timelapse"),
+                ("Layers", "The layers of this canvas, History, Navigator, Fill layer and Layer effects"),
+                ("Game preview", "The picture as the game shows it and the Timelapse"),
                 ("Quick access", "Sets of the tools, brushes, colours and actions you use most"),
                 ("Frames", "The frames of an animation: draw, play and time them"),
             ];
@@ -262,7 +220,7 @@ impl Paint {
                 self.show_panel("timelapse");
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "docks", "Show all docks").clicked() {
+            if crate::ui::menu::item(ui, "eye", "Show all docks").clicked() {
                 for k in (0..docks::FAMILIES.len()).filter(|k| *k != docks::FRAMES) {
                     docks::set_family(&ctx, k, true);
                 }
@@ -332,7 +290,7 @@ impl Paint {
                         crate::ui::menu::right_click(&resp, |ui| {
                             for (icon, l, a) in [
                                 ("open", "Open", "open"),
-                                ("pen", "Rename…", "rename"),
+                                ("rename", "Rename…", "rename"),
                                 ("duplicate", "Duplicate", "dup"),
                                 ("delete", "Delete…", "delete"),
                             ] {
@@ -399,14 +357,6 @@ impl Paint {
         }
     }
 
-    /// The open canvases as tabs, in a row on top of the canvas area (topbar mockup, rec 1366): Paint has no menu
-    /// bar of its own any more, its menus are in the shell's one top bar (`Tab::menus`).
-    pub(super) fn canvas_tabs_row(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
-        crate::theme::edge_bar(ui, "paint_canvas_tabs", true, |ui| {
-            crate::ui::tabs::strip(ui, |ui| self.tab_strip(ui, cx, doc));
-        });
-    }
-
     /// Runs `f` with the canvas being shown taken out of `docs`, as `ui` does, for the shell's top bar (drawn before
     /// the tab): its menus need the canvas.
     pub(super) fn with_doc(&mut self, f: impl FnOnce(&mut Self, &mut Option<Doc>)) {
@@ -429,8 +379,7 @@ impl Paint {
             if let Some(d) = doc.as_mut() {
                 // An open adjustment holds the layer: the menus that change pixels, layers or the selection wait.
                 let free = p.live.is_none();
-                crate::theme::enabled_group(ui, free, "Apply or cancel the open adjustment first", |ui| {
-                    p.edit_menu(ui, d);
+                crate::theme::enabled_group(ui, free, super::edit_menu::ADJUSTING, |ui| {
                     p.image_menu(ui, d);
                     p.layer_bar_menu(ui, d);
                     p.select_menu(ui, d);
@@ -459,12 +408,12 @@ impl Paint {
             ui.separator();
             let id = d.id;
             let name = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
-            if crate::ui::menu::item(ui, "pen", "Rename canvas…").clicked() {
+            if crate::ui::menu::item(ui, "rename", "Rename canvas…").clicked() {
                 self.dialog = Some(Dialog::Rename { id, name: name.clone() });
                 ui.close();
             }
             if crate::suite::reachable("generate")
-                && crate::ui::menu::item(ui, "generate", "Open in Generate").on_hover_text("Open this canvas in Generate").clicked()
+                && crate::ui::menu::item(ui, "open", "Open in Generate").on_hover_text("Open this canvas in Generate").clicked()
             {
                 mailbox::post("generate", "texture", id.to_string());
                 request_tab("generate");
@@ -472,7 +421,7 @@ impl Paint {
             }
             if crate::suite::reachable("nodes")
                 && let Some(g) = self.canvases.anims.get(&id).and_then(|a| a.graph_json())
-                && crate::ui::menu::item(ui, "nodes", "Open animation in Anim nodes")
+                && crate::ui::menu::item(ui, "open", "Open animation in Anim nodes")
                     .on_hover_text("Open this canvas's saved animation in Anim nodes")
                     .clicked()
             {
@@ -510,27 +459,15 @@ impl Paint {
         if crate::ui::menu::item(ui, "rotate", &format!("Rotate view   {keys}")).on_hover_text(ROTATE_TIP).clicked() {
             self.rotate_view(ROTATE_STEP);
         }
-        if self.view.rot != 0.0 && crate::ui::menu::item(ui, "undo", "Reset rotation").clicked() {
+        if self.view.rot != 0.0 && crate::ui::menu::item(ui, "reset", "Reset rotation").clicked() {
             self.view.rot = 0.0;
             ui.close();
         }
         ui.separator();
         self.references_menu(ui);
         self.docks_menu(ui);
-        // Workspace and Paint settings had buttons in Paint's own menu bar; that bar is gone (one top bar, owner
-        // 2026-12-16), so they live here.
-        let now = self.layout_now(ui.ctx());
-        let label = match crate::ui::dock::workspace::store(ui.ctx(), docks::MODULE).current {
-            Some(name) => format!("Workspace: {name}"),
-            None => "Workspace".to_string(),
-        };
-        let mut picked = None;
-        crate::ui::menu::sub(ui, "docks", &label, |ui| {
-            picked = crate::ui::dock::workspace::menu(ui, docks::MODULE, &docks::presets(), &now);
-        });
-        if let Some(l) = picked {
-            self.apply_layout(ui.ctx(), &l);
-        }
+        // Paint settings had a button in Paint's own menu bar; that bar is gone (one top bar, owner 2026-12-16), so
+        // it lives here. The workspaces are at the end of the tool bar.
         if crate::ui::menu::item(ui, "gear", "Paint settings…").on_hover_text("The layout grid, pen pressure and drawing").clicked() {
             self.dialog = Some(Dialog::Settings);
             ui.close();

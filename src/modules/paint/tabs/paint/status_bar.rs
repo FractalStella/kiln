@@ -1,5 +1,5 @@
-//! Paint's status bar and palette row, laid out as the redesign mockup (docs/design/paint-ui/redesign/Main.png): facts
-//! about the canvas along the bottom, the palette in the Colour dock.
+//! Paint's status bar and palette: facts about the canvas along the bottom; the palette's swatches in the Colour dock
+//! and, with its Add, menu and presets, in the Palettes panel.
 use super::*;
 use crate::ui::colour::{Press, Swatches};
 
@@ -8,8 +8,8 @@ impl Paint {
     /// `here` is the colour seen under the pointer (`Doc::seen`), with its place.
     pub(super) fn status_bar(&mut self, ui: &mut egui::Ui, doc: Option<&Doc>, here: Option<((i32, i32), [u8; 4])>) {
         use crate::theme::fact;
-        // An old message never sits in the bar.
-        if !crate::theme::message_fresh(ui, "paint", &self.status) {
+        // An old message never sits in the bar, but the one asking for a pinned brush's keys stays until they come.
+        if self.brushes.pin_recording.is_none() && !crate::theme::message_fresh(ui, "paint", &self.status) {
             self.status.clear();
         }
         let note = self.status == self.status_note;
@@ -53,8 +53,24 @@ impl Paint {
         );
     }
 
-    /// Add the brush colour to the palette, and the palette's menu: at the end of the Colour dock's row of values.
-    pub(super) fn palette_tools(&mut self, ui: &mut egui::Ui, mut doc: Option<&mut Doc>) {
+    /// The Palettes panel: add and the palette's menu, the palette, then the ready-made ones.
+    pub(super) fn palettes_panel(&mut self, ui: &mut egui::Ui, mut doc: Option<&mut Doc>) {
+        docks::dock_form(ui, |ui| {
+            ui.horizontal(|ui| self.palette_tools(ui, doc.as_deref_mut()));
+            self.palette_rows(ui, doc.as_deref_mut());
+            crate::theme::section(ui, "Presets");
+            ui.horizontal_wrapped(|ui| {
+                for (name, cols) in ops::palette_presets() {
+                    if crate::theme::btn(ui, name).on_hover_text("Replace the palette with this one").clicked() {
+                        self.replace_palette(doc.as_deref_mut(), cols.iter().filter_map(|h| ops::hex2rgb(h)).collect());
+                    }
+                }
+            });
+        });
+    }
+
+    /// Add the brush colour to the palette, and the palette's menu: at the top of the Palettes panel.
+    fn palette_tools(&mut self, ui: &mut egui::Ui, mut doc: Option<&mut Doc>) {
         if crate::theme::enabled_group(ui, !self.col.clear[0], "A transparent colour cannot go in the palette", |ui| {
             crate::theme::icon_btn(ui, "plus", "Add the brush colour to the palette")
         })
@@ -89,7 +105,7 @@ impl Paint {
         let pal = self.palette_shown(doc.as_deref());
         let locked = doc.as_ref().is_some_and(|d| d.stack.colours.is_some());
         if pal.is_empty() {
-            ui.label(egui::RichText::new("Empty palette").color(crate::theme::TEXT_MUTED));
+            ui.label(egui::RichText::new("Empty palette. Add colours in the Palettes tab").color(crate::theme::TEXT_MUTED));
         } else {
             match Swatches::new(&pal, size).second().removable().show(ui) {
                 Some(Press::Pick(c)) => {
@@ -128,14 +144,6 @@ impl Paint {
 
     fn palette_more(&mut self, ui: &mut egui::Ui, mut doc: Option<&mut Doc>) {
         crate::ui::menu::more(ui, "Palette", |ui| {
-            crate::ui::menu::sub(ui, "paint", "Presets", |ui| {
-                for (name, cols) in ops::palette_presets() {
-                    if crate::ui::menu::item(ui, "", name).clicked() {
-                        self.replace_palette(doc.as_deref_mut(), cols.iter().filter_map(|h| ops::hex2rgb(h)).collect());
-                        ui.close();
-                    }
-                }
-            });
             // A locked canvas's palette changes are steps of its own history.
             let locked = doc.as_ref().is_some_and(|d| d.stack.colours.is_some());
             if let Some(n) = self.col.palette_before.as_ref().map(Vec::len).filter(|_| !locked)
@@ -159,7 +167,7 @@ impl Paint {
                 crate::ui::files::save_bytes(|| crate::ui::files::Dialog::new().set_file_name("palette.hex"), t.into_bytes());
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "delete", "Clear palette").clicked() {
+            if crate::ui::menu::item(ui, "clear", "Clear palette").clicked() {
                 self.replace_palette(doc.as_deref_mut(), vec![]);
                 ui.close();
             }

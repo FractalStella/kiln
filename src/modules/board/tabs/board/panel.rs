@@ -6,7 +6,7 @@ use crate::theme::{look, size, text};
 use crate::ui::menu::{self, Found};
 use crate::ui::{date, files};
 use eframe::egui::{CornerRadius, CursorIcon, FontId, Label, Layout, RichText, ScrollArea, Sense, Ui};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The pictures of a card, small enough for a few in one row.
 const THUMB_H: f32 = 80.0;
@@ -15,7 +15,7 @@ const PROGRESS_H: f32 = 4.0;
 /// The cover colours stay in two rows.
 const COVER_W: f32 = 260.0;
 /// The dialog for a linked file.
-const PICK_FILE: &str = "board_work_file";
+pub(super) const PICK_FILE: &str = "board_work_file";
 
 /// A property that a card can go without. Status is always there.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -78,6 +78,16 @@ impl Props {
     }
 }
 
+/// What is being written on a card and is not on it yet.
+#[derive(Default)]
+pub(super) struct Draft {
+    comment: String,
+    step: String,
+    sub_task: String,
+    /// The description opens as a field, not as it reads.
+    edit: bool,
+}
+
 /// Where the card is in the file.
 #[derive(Clone, Copy)]
 struct At {
@@ -124,15 +134,51 @@ impl Around {
 }
 
 /// A linked file or module: its name, its tooltip and the module it opens in.
-fn describe_link(link: &str) -> (String, String, Option<&'static crate::suite::Module>) {
+fn describe_link(ui: &Ui, link: &str) -> (String, String, Option<&'static crate::suite::Module>) {
     if let Some(id) = link.strip_prefix("module:") {
         let m = crate::suite::module(id);
         return (format!("Open {}", m.map_or(id, |m| m.title)), "Opens the module".into(), m);
     }
-    let path = Path::new(link);
+    let path = linked_path(crate::workspace::current_folder().as_deref(), link);
     let name = path.file_name().map_or_else(|| link.to_string(), |n| n.to_string_lossy().to_string());
-    let tip = if path.exists() { link.to_string() } else { format!("{link}\n(not found)") };
-    (name, tip, crate::suite::module_for(path))
+    let tip = if there(ui, &path) { path.display().to_string() } else { format!("{}\n(not found)", path.display()) };
+    (name, tip, crate::suite::module_for(&path))
+}
+
+/// How a card keeps a file: from the folder of the project when it is in there, so that it is found on every computer.
+fn link_to(folder: Option<&Path>, path: &Path) -> String {
+    match folder.and_then(|f| path.strip_prefix(f).ok()) {
+        Some(inside) => inside.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/"),
+        None => path.display().to_string(),
+    }
+}
+
+/// The file of a link. An older one has its whole path.
+fn linked_path(folder: Option<&Path>, link: &str) -> PathBuf {
+    folder.map_or_else(|| PathBuf::from(link), |f| f.join(link))
+}
+
+pub(super) fn link_file(c: &mut Card, path: &Path) {
+    let folder = crate::workspace::current_folder();
+    let link = link_to(folder.as_deref(), path);
+    let known = |l: &String| linked_path(folder.as_deref(), l) == path;
+    if !c.files.iter().any(known) {
+        c.files.push(link);
+    }
+}
+
+/// Whether the file exists. The disk is asked every few seconds, not on every frame.
+fn there(ui: &Ui, path: &Path) -> bool {
+    const EVERY: f64 = 3.0;
+    let id = egui::Id::unique(("board_link_there", path));
+    let now = ui.input(|i| i.time);
+    let last: Option<(f64, bool)> = ui.data(|d| d.get_temp(id));
+    if let Some((_, there)) = last.filter(|(at, _)| now - at < EVERY) {
+        return there;
+    }
+    let there = path.exists();
+    ui.data_mut(|d| d.insert_temp(id, (now, there)));
+    there
 }
 
 /// A folded section, open at first when there is something in it. `count` stands after its name.
@@ -212,7 +258,7 @@ impl Board {
                 ui.separator();
                 card::keep_or_drop(ui, acts);
             });
-            if theme::icon_btn(ui, "duplicate", "Copy key and title").clicked() {
+            if theme::icon_btn(ui, "copy", "Copy key and title").clicked() {
                 acts.push(Act::Cmd(actions::COPY_KEY.id));
             }
         };
@@ -310,7 +356,7 @@ impl Board {
                 let c = card_at(&mut self.doc, at);
                 prop_row(ui, name, "Points or hours: whatever your team counts in", |ui| {
                     let unit = if c.points == 1 { " point" } else { " points" };
-                    ui.add(kit::DragValue::new(&mut c.points).range(0..=999).suffix(unit));
+                    ui.add(kit::DragValue::new(&mut c.points).range(0..=MOST_POINTS).suffix(unit));
                 });
             }
             Prop::Labels => self.labels(ui, at, name),
@@ -361,7 +407,7 @@ impl Board {
         let id = egui::Id::unique(("board_desc", at.b, at.id));
         let c = card_at(&mut self.doc, at);
         let empty = c.text.trim().is_empty();
-        let start = &mut self.edit_md;
+        let start = &mut self.drafts.entry((at.b, at.id)).or_default().edit;
         section(ui, at, "Description", "", !empty, |ui| {
             if empty || *start || ui.memory(|m| m.has_focus(id)) {
                 let field = kit::TextEdit::multiline(&mut c.text)
@@ -392,7 +438,7 @@ impl Board {
 
     fn checklist(&mut self, ui: &mut Ui, at: At) {
         let c = card_at(&mut self.doc, at);
-        let new = &mut self.new_check;
+        let new = &mut self.drafts.entry((at.b, at.id)).or_default().step;
         let ticked = c.checks.iter().filter(|k| k.0).count();
         let count = if c.checks.is_empty() { String::new() } else { format!("{ticked} of {}", c.checks.len()) };
         section(ui, at, "Checklist", &count, !c.checks.is_empty(), |ui| {
@@ -434,6 +480,7 @@ impl Board {
 
     fn sub_tasks(&mut self, ui: &mut Ui, at: At, around: &Around, acts: &mut Vec<Act>) {
         let kids = &around.kids;
+        let new = &mut self.drafts.entry((at.b, at.id)).or_default().sub_task;
         let done = kids.iter().filter(|k| k.done).count();
         let count = if kids.is_empty() { String::new() } else { format!("{done} of {}", kids.len()) };
         section(ui, at, "Sub-tasks", &count, !kids.is_empty(), |ui| {
@@ -447,8 +494,8 @@ impl Board {
                     acts.push(Act::Open(at.b, kid.id));
                 }
             }
-            if let Some(title) = one_more(ui, "board_new_sub", "Add a sub-task, then Enter", &mut self.new_sub) {
-                acts.push(Act::New { b: at.b, col: at.col, title, parent: at.id, lane: None });
+            if let Some(title) = one_more(ui, "board_new_sub", "Add a sub-task, then Enter", new) {
+                acts.push(Act::New { b: at.b, col: at.col, title, parent: at.id, lane: None, pick: false });
             }
         });
     }
@@ -499,8 +546,8 @@ impl Board {
 
     fn linked_files(&mut self, ui: &mut Ui, at: At) {
         let c = card_at(&mut self.doc, at);
-        // Also while the section is folded: the dialog answers later.
-        let mut add = files::take(PICK_FILE).map(|p| p.display().to_string());
+        let mut add = None;
+        let asked = &mut self.asked.file;
         let count = if c.files.is_empty() { String::new() } else { c.files.len().to_string() };
         section(ui, at, "Linked files", &count, !c.files.is_empty(), |ui| {
             let mut gone = None;
@@ -512,17 +559,22 @@ impl Board {
             if let Some(n) = gone {
                 c.files.remove(n);
             }
-            menu::named(ui, "plus", "Link a file or module", |ui| {
-                if let Some(link) = find_file(ui) {
+            menu::named(ui, "link", "Link a file or module", |ui| {
+                if let Some(link) = find_file(ui, || *asked = Some((at.b, at.id))) {
                     add = Some(link);
                     ui.close();
                 }
             });
         });
-        if let Some(link) = add
-            && !c.files.contains(&link)
-        {
-            c.files.push(link);
+        match add {
+            Some(Link::File(path)) => link_file(c, &path),
+            Some(Link::Module(id)) => {
+                let link = format!("module:{id}");
+                if !c.files.contains(&link) {
+                    c.files.push(link);
+                }
+            }
+            None => {}
         }
     }
 
@@ -534,7 +586,12 @@ impl Board {
         section(ui, at, "Pictures", &count, !c.images.is_empty(), |ui| {
             ui.horizontal_wrapped(|ui| {
                 for (n, id) in c.images.iter().enumerate() {
-                    let Some(t) = imgs.get(id).and_then(|m| m.tex.as_ref()) else { continue };
+                    let Some(t) = imgs.get(id).and_then(|m| m.tex.as_ref()) else {
+                        if imgs.get(id).is_some_and(Img::unread) && theme::btn(ui, "Remove the picture that can't be read").clicked() {
+                            gone = Some(*id);
+                        }
+                        continue;
+                    };
                     let full = t.size_vec2();
                     let room = vec2((THUMB_H * full.x / full.y.max(1.0)).min(ui.available_width()), THUMB_H);
                     let image = egui::Image::new(t).fit_to_exact_size(room).corner_radius(CornerRadius::same(look::ROUND as u8));
@@ -563,14 +620,13 @@ impl Board {
         });
         if let Some(id) = gone {
             c.images.retain(|x| *x != id);
-            self.imgs.remove(&id);
         }
     }
 
     /// Always open at first: its field is what the panel ends with.
     fn comments(&mut self, ui: &mut Ui, at: At) {
         let c = card_at(&mut self.doc, at);
-        let new = &mut self.new_comment;
+        let new = &mut self.drafts.entry((at.b, at.id)).or_default().comment;
         let today = today_s();
         let count = if c.comments.is_empty() { String::new() } else { c.comments.len().to_string() };
         section(ui, at, "Comments", &count, true, |ui| {
@@ -620,8 +676,9 @@ impl Board {
 
 /// A step of the checklist: its grip, its tick and its words.
 fn step(ui: &mut Ui, at: At, n: usize, done: &mut bool, words: &mut String) {
-    let grip = Label::new(RichText::new("≡").size(text::ICON).color(theme::TEXT_MUTED)).selectable(false).sense(Sense::drag());
-    let grip = ui.add(grip).on_hover_text("Drag to reorder");
+    let (place, grip) = ui.allocate_exact_size(egui::Vec2::splat(theme::size::ICON), Sense::drag());
+    theme::glyph(ui.painter(), "grip", place.center(), theme::TEXT_MUTED);
+    let grip = grip.on_hover_text("Drag to reorder");
     if grip.dragged() {
         ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
     } else if grip.hovered() {
@@ -635,7 +692,7 @@ fn step(ui: &mut Ui, at: At, n: usize, done: &mut bool, words: &mut String) {
 
 /// A linked file with the module it opens in.
 fn file_line(ui: &mut Ui, link: &str) {
-    let (name, tip, module) = describe_link(link);
+    let (name, tip, module) = describe_link(ui, link);
     let to_module = link.strip_prefix("module:").is_some();
     ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
         if let Some(m) = module.filter(|_| !to_module) {
@@ -647,14 +704,19 @@ fn file_line(ui: &mut Ui, link: &str) {
             }
             match module.filter(|_| to_module) {
                 Some(m) => crate::modules::request_tab(m.tabs[0]),
-                None => crate::modules::request_open_file(Path::new(link)),
+                None => crate::modules::request_open_file(&linked_path(crate::workspace::current_folder().as_deref(), link)),
             }
         });
     });
 }
 
-/// What a card can be linked to, in an open menu.
-fn find_file(ui: &mut Ui) -> Option<String> {
+enum Link {
+    File(PathBuf),
+    Module(&'static str),
+}
+
+/// What a card can be linked to, in an open menu. `asked` is called when a dialog opens for it, which answers later.
+fn find_file(ui: &mut Ui, asked: impl FnOnce()) -> Option<Link> {
     let mut picked = None;
     if let Some(folder) = crate::workspace::current_folder() {
         menu::sub(ui, "folder", "From this project", |ui| {
@@ -669,13 +731,14 @@ fn find_file(ui: &mut Ui) -> Option<String> {
             let names: Vec<&str> = found.iter().map(|f| f.0.as_str()).collect();
             let hit = menu::find(ui, "Find a file", "", &names, |ui, i| menu::item(ui, "linked", names[i]).on_hover_text(found[i].2));
             if let Some(Found::Row(i)) = hit {
-                picked = Some(found[i].1.display().to_string());
+                picked = Some(Link::File(found[i].1.clone()));
             }
             menu::keep(ui, id, found);
         });
     }
     if menu::item(ui, "open", "Choose a file…").clicked() {
         files::pick(PICK_FILE, || files::Dialog::new().set_title("Link a file to this card"));
+        asked();
         ui.close();
     }
     menu::sub(ui, "box", "A module to do it in", |ui| {
@@ -683,7 +746,7 @@ fn find_file(ui: &mut Ui) -> Option<String> {
         let names: Vec<&str> = modules.iter().map(|m| m.title).collect();
         let hit = menu::find(ui, "Find a module", "", &names, |ui, i| menu::item(ui, "", names[i]).on_hover_text(modules[i].tagline));
         if let Some(Found::Row(i)) = hit {
-            picked = Some(format!("module:{}", modules[i].id));
+            picked = Some(Link::Module(modules[i].id));
         }
     });
     picked

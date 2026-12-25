@@ -842,7 +842,7 @@ impl Tab for Particles {
         }
     }
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
-        if crate::ui::menu::item(ui, "portrait", "Use my own picture as the particle…")
+        if crate::ui::menu::item(ui, "image", "Use my own picture as the particle…")
             .on_hover_text("A PNG for the selected emitter's look")
             .clicked()
         {
@@ -959,20 +959,7 @@ impl Tab for Particles {
                     for i in 0..n {
                         ui.horizontal(|ui| {
                             let on = self.fx.emitters[i].on;
-                            if ui
-                                .add(
-                                    crate::theme::kit::Button::new(egui::RichText::new(if on { "●" } else { "○" }).color(if on {
-                                        theme::ACCENT
-                                    } else {
-                                        theme::TEXT_MUTED
-                                    }))
-                                    .wrap_mode(egui::TextWrapMode::Extend)
-                                    .frame(false)
-                                    .wide(22.0),
-                                )
-                                .on_hover_text(if on { "Shown: click to hide" } else { "Hidden: click to show" })
-                                .clicked()
-                            {
+                            if theme::eye_toggle(ui, on, if on { "Shown: click to hide" } else { "Hidden: click to show" }).clicked() {
                                 self.fx.emitters[i].on = !on;
                             }
                             let e = &self.fx.emitters[i];
@@ -1117,7 +1104,7 @@ impl Tab for Particles {
                                         pick = Some((i, false));
                                         ui.close();
                                     }
-                                    if crate::ui::menu::item(ui, "layers", "Add its layers to this effect").clicked() {
+                                    if crate::ui::menu::item(ui, "plus", "Add its layers to this effect").clicked() {
                                         pick = Some((i, true));
                                         ui.close();
                                     }
@@ -1455,9 +1442,6 @@ impl Tab for Particles {
             self.rev += 1;
             self.seen = self.fx.clone();
         }
-    }
-    fn help(&self) -> &'static str {
-        "Start from a preset, then change the emitters on the right; the preview updates as you go\nEach emitter is a layer: tick to show it, + Add for another (flames plus embers, glow plus motes)\nSpace pauses, scroll zooms the preview, Loop is the length of one cycle (bursts fire each loop)\nExport: a Godot CPUParticles2D scene with its textures, a sprite sheet, or a GIF of one loop"
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         if self.fx == Effect::default() && self.custom_png.is_empty() {

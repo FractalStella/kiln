@@ -6,6 +6,8 @@ fn accent_tables_line_up() {
     }
     assert_eq!(decompose('é'), Some(('e', '´', Place::Above)));
     assert_eq!(decompose('Ç'), Some(('C', '¸', Place::Below)));
+    assert_eq!(decompose('ď'), Some(('d', 'ˇ', Place::Right)));
+    assert_eq!(decompose('Ď'), Some(('D', 'ˇ', Place::Above)));
     assert_eq!(decompose('x'), None);
 }
 #[test]

@@ -100,6 +100,54 @@ fn line(ui: &mut egui::Ui, rect: Rect, slot: Slot) -> (f32, Rect) {
 /// Added to the bar's width for a slot that takes several lines, so `place` never takes it for one that fits.
 const WIDER: f32 = 1.0;
 
+/// The two ends of a `folding_bar`.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum End {
+    Left,
+    /// Laid out from the bar's end: add the right-most control first.
+    Right,
+}
+
+/// A bar that never wraps: `draw` gets the end to draw and a fold, 0 with every label out, up to `folds - 1` with
+/// everything in icons and menus. The first fold that fits is used. `content` names what is in the bar now (the tool
+/// buttons of this selection): widths are kept for each, so a bar opens up again when its content gets shorter.
+pub fn folding_bar(
+    ui: &mut egui::Ui,
+    id: &str,
+    content: impl std::hash::Hash + std::fmt::Debug,
+    height: f32,
+    folds: usize,
+    mut draw: impl FnMut(&mut egui::Ui, End, usize),
+) {
+    let key = egui::Id::unique(("kiln_folding_bar", id, content));
+    // The width of (left, right) at each fold; 0 is not drawn yet, so it counts as fitting and is measured now.
+    let mut widths: Vec<(f32, f32)> = ui.data(|d| d.get_temp(key)).unwrap_or_default();
+    widths.resize(folds.max(1), (0.0, 0.0));
+    let full = ui.available_rect_before_wrap();
+    let inner = Rect::from_min_max(pos2(full.left() + size::INSET, full.top()), pos2(full.right() - size::INSET, full.top() + height));
+    let fits = |w: &(f32, f32)| w.0 + w.1 + size::GAP_L <= inner.width() + 0.5;
+    let fold = widths.iter().position(fits).unwrap_or(widths.len() - 1);
+    let (right_w, _right) = line_from_end(ui, inner, Box::new(|ui| draw(ui, End::Right, fold)));
+    let room = Rect::from_min_max(inner.min, pos2((inner.right() - right_w - size::GAP_L).max(inner.left()), inner.bottom()));
+    // In a window too narrow even for the last fold the left end is cut, never drawn over the right one.
+    let clip = ui.clip_rect();
+    ui.set_clip_rect(clip.intersect(Rect::from_x_y_ranges(clip.left()..=room.right(), clip.y_range())));
+    let (left_w, _left) = line(ui, room, Box::new(|ui| draw(ui, End::Left, fold)));
+    ui.set_clip_rect(clip);
+    let now = (left_w, right_w);
+    if !fits(&now) && fold + 1 < widths.len() {
+        crate::ui::pointer::discard_pass(ui.ctx(), "a bar folded to fit");
+    }
+    #[cfg(test)]
+    if fits(&now) {
+        let used = Rect::from_min_size(full.min, vec2(full.width(), height));
+        probe("bar", id, used, vec![("left", _left), ("right", _right)]);
+    }
+    widths[fold] = now;
+    ui.data_mut(|d| d.insert_temp(key, widths));
+    ui.advance_cursor_after_rect(Rect::from_min_size(full.min, vec2(full.width(), height)));
+}
+
 /// Draws a bar of `height` (one line; it grows by lines when it wraps) over the width left in `ui`, with `INSET`
 /// margins at both ends. `id` keeps the slot widths between frames.
 pub fn bar(ui: &mut egui::Ui, id: &str, height: f32, slots: Slots) {
@@ -229,6 +277,16 @@ pub fn tool_row<R>(ui: &mut egui::Ui, id: &str, add: impl FnOnce(&mut egui::Ui) 
 /// The bar's margins, as a frame without a fill.
 pub fn inset_row() -> egui::Frame {
     egui::Frame::NONE.inner_margin(egui::Margin::symmetric(size::INSET as i8, size::GAP_S as i8))
+}
+
+/// The row of buttons under a panel's list: create actions first, Delete at the right end.
+pub fn footer(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    let room = egui::vec2(ui.available_width(), size::FOOTER);
+    ui.allocate_ui_with_layout(room, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        // The buttons are more than a narrow dock holds with a wider gap.
+        ui.spacing_mut().item_spacing.x = size::GAP_S;
+        add(ui);
+    });
 }
 
 /// The one bar at the top of a module, the same height in all of them. Its menus are not here but in Kiln's ☰
@@ -361,6 +419,14 @@ pub fn rail_columns_for(width: f32) -> usize {
     ((width - size::GAP_S) / (size::TOOL_BUTTON + size::GAP_S)).round().clamp(1.0, RAIL_MAX_COLUMNS as f32) as usize
 }
 
+/// A module's tool column: a `rail` in its own strip at the left edge. Returns the width it took.
+pub fn tool_column(ui: &mut egui::Ui, id: &str, body: impl FnOnce(&mut egui::Ui, usize)) -> f32 {
+    let width = rail_width(ui.ctx(), id);
+    let panel = egui::Panel::left(egui::Id::unique(id).with("kiln_tool_column")).exact_size(width).resizable(false);
+    panel.frame(super::flush_dock()).show(ui, |ui| rail(ui, id, 0.0, body, |_| {}));
+    width
+}
+
 /// A rail: square buttons, centred with equal margins in a column `rail_width` wide. `body` adds them, told how many
 /// columns there are; anything below them (`foot`) stays pinned to
 /// the bottom. When even two columns do not fit, the buttons scroll with a floating scrollbar.
@@ -376,6 +442,7 @@ pub fn rail(ui: &mut egui::Ui, id: &str, foot_h: f32, body: impl FnOnce(&mut egu
     child.set_clip_rect(top.intersect(ui.clip_rect()));
     child.spacing_mut().scroll.floating = true;
     child.spacing_mut().scroll.bar_width = size::GAP_S;
+    child.spacing_mut().scroll.content_margin = egui::Margin::ZERO;
     let out = egui::ScrollArea::vertical().id_salt(("kiln_rail", id)).auto_shrink([false, false]).show(&mut child, |ui| {
         ui.add_space(size::GAP_S);
         let start = ui.cursor().top();

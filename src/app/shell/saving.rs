@@ -251,7 +251,7 @@ impl Shell {
     }
 
     pub(super) fn request(&mut self, a: Act, ctx: &egui::Context) {
-        if self.unsaved.is_some() {
+        if self.unsaved.is_some() || !self.make_tab_for(&a, ctx) {
             return;
         }
         let dirty = match a {
@@ -297,7 +297,13 @@ impl Shell {
             Act::Open(p) => {
                 self.poll_autosave(true);
                 if self.open_project(&p, true) {
-                    self.remove_own_autosave();
+                    // Another module may still have unsaved work, and this autosave is its only copy.
+                    if self.dirty_modules().is_empty() {
+                        self.remove_own_autosave();
+                    }
+                } else if let Some(m) = self.module.filter(|m| self.files_of(m).len() > 1 && self.project_path.is_none()) {
+                    // The tab that was made for it.
+                    self.perform(Act::CloseTab(m.id), ctx);
                 }
             }
             Act::Recover(p) => {
@@ -326,10 +332,22 @@ impl Shell {
             }
             Act::CloseTab(id) => {
                 self.links.remove(id);
+                // The next file stands for the module in the top bar, so it takes the place in its tab group.
+                let heir = suite::module(id).and_then(|m| self.files_of(m).into_iter().find(|o| o.id != id));
+                if let Some(heir) = heir {
+                    for name in self.prefs.tab_groups.iter_mut().flat_map(|g| g.members.iter_mut()).filter(|n| n.as_str() == id) {
+                        *name = heir.id.to_string();
+                    }
+                }
                 crate::wallpaper::module_closed(id);
                 let k = self.open.iter().position(|o| o.id == id);
                 if self.module.is_some_and(|m| m.id == id) {
-                    let next = k.and_then(|k| if k > 0 { self.open.get(k - 1) } else { self.open.get(k + 1) }).copied();
+                    let near = |k: usize| if k > 0 { self.open.get(k - 1) } else { self.open.get(k + 1) };
+                    // Another file of the module first, as its tabs stand side by side.
+                    let files: Vec<_> = self.module.map(|m| self.files_of(m)).unwrap_or_default();
+                    let at = files.iter().position(|o| o.id == id);
+                    let file = at.and_then(|at| files.get(at + 1).or_else(|| at.checked_sub(1).and_then(|b| files.get(b))));
+                    let next = file.or_else(|| k.and_then(near)).copied();
                     self.switch_to(next);
                 }
                 self.open.retain(|o| o.id != id);

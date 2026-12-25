@@ -9,6 +9,10 @@ on:
         description: KILN_SHOT_TABS (empty shoots everything)
         type: string
         default: ""
+      before:
+        description: also shoot the release the branch started from
+        type: boolean
+        default: true
 permissions:
   contents: write
   actions: read
@@ -55,7 +59,7 @@ jobs:
         run: tools/shots.sh here "$RUNNER_TEMP/shots/after"
       # Also when "after" failed, and failing softly: a release from before tools/shots.sh cannot be shot.
       - name: Before (the release it started from)
-        if: success() || failure()
+        if: (success() || failure()) && inputs.before
         run: |
           base=$(git merge-base origin/release HEAD)
           git worktree add "$RUNNER_TEMP/before" "$base"

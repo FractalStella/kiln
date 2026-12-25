@@ -3,10 +3,10 @@ use super::*;
 #[test]
 fn frames_round_trip() {
     let v = json!({ "seq": 1, "type": "event", "event": "output", "body": { "output": "héllo\n" } });
-    let bytes = frame(&v);
+    let bytes = rpc::frame(&v);
     let mut r = std::io::BufReader::new(&bytes[..]);
-    assert_eq!(read_message(&mut r), Some(v));
-    assert_eq!(read_message(&mut r), None);
+    assert_eq!(rpc::read(&mut r), Some(v));
+    assert_eq!(rpc::read(&mut r), None);
 }
 
 #[test]

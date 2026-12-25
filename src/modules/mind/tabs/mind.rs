@@ -352,33 +352,17 @@ impl Mind {
                 0.0,
                 |ui, _| {
                     fn b(ui: &mut egui::Ui, cur: &mut Tool, t: Tool, g: &str, tip: &str) {
-                        if ui
-                            .add(
-                                crate::theme::kit::Button::new(egui::RichText::new(g).size(crate::theme::text::ICON))
-                                    .wrap_mode(egui::TextWrapMode::Extend)
-                                    .selected(*cur == t)
-                                    .wide(theme::size::TOOL_BUTTON),
-                            )
-                            .on_hover_text(tip)
-                            .clicked()
-                        {
+                        if theme::tool_button(ui, g, *cur == t, tip, "", "").clicked() {
                             *cur = t;
                         }
                     }
-                    b(ui, &mut tool, Tool::Select, "➚", "Select (V)");
-                    b(ui, &mut tool, Tool::Hand, "✋", "Move around (H, or hold Space)");
-                    b(ui, &mut tool, Tool::Sticky, "▤", "Sticky note (N)");
-                    b(ui, &mut tool, Tool::Text, "T", "Text (T)");
+                    b(ui, &mut tool, Tool::Select, "select", "Select (V)");
+                    b(ui, &mut tool, Tool::Hand, "hand", "Move around (H, or hold Space)");
+                    b(ui, &mut tool, Tool::Sticky, "note", "Sticky note (N)");
+                    b(ui, &mut tool, Tool::Text, "text", "Text (T)");
                     let shape_on = matches!(tool, Tool::Shape(_));
                     let f = if let Tool::Shape(f) = tool { f } else { Form::Rect };
-                    let r = ui
-                        .add(
-                            crate::theme::kit::Button::new(egui::RichText::new("◆").size(crate::theme::text::ICON))
-                                .wrap_mode(egui::TextWrapMode::Extend)
-                                .selected(shape_on)
-                                .wide(theme::size::TOOL_BUTTON),
-                        )
-                        .on_hover_text("Shapes (S)");
+                    let r = theme::tool_button(ui, "poly", shape_on, "Shapes (S)", "", "");
                     if r.clicked() {
                         tool = Tool::Shape(f);
                     }
@@ -402,31 +386,32 @@ impl Mind {
                             })
                         });
                     }
-                    b(ui, &mut tool, Tool::Node, "◉", "Mind-map node (M); Tab adds a child, Enter a sibling");
-                    b(ui, &mut tool, Tool::Connect, "↗", "Connector (C): drag from one thing to another");
-                    b(ui, &mut tool, Tool::Pen, "✎", "Pen (P)");
-                    b(ui, &mut tool, Tool::Marker, "▰", "Highlighter");
-                    b(ui, &mut tool, Tool::Eraser, "⌫", "Eraser (E): rub out pen strokes");
-                    b(ui, &mut tool, Tool::Frame, "⬚", "Frame (F): a named area that carries what is in it");
-                    b(ui, &mut tool, Tool::Stamp, STAMPS[self.stamp], "Stamp: click to place; right-click to choose");
-                    let r = ui
-                        .add(
-                            crate::theme::kit::Button::new(egui::RichText::new("▣").size(crate::theme::text::ICON))
-                                .wrap_mode(egui::TextWrapMode::Extend)
-                                .wide(theme::size::TOOL_BUTTON),
-                        )
-                        .on_hover_text("Picture (or drop / paste one)");
+                    b(ui, &mut tool, Tool::Node, "entity", "Mind-map node (M); Tab adds a child, Enter a sibling");
+                    b(ui, &mut tool, Tool::Connect, "connector", "Connector (C): drag from one thing to another");
+                    b(ui, &mut tool, Tool::Pen, "pen", "Pen (P)");
+                    b(ui, &mut tool, Tool::Marker, "highlighter", "Highlighter");
+                    b(ui, &mut tool, Tool::Eraser, "eraser", "Eraser (E): rub out pen strokes");
+                    b(ui, &mut tool, Tool::Frame, "frame", "Frame (F): a named area that carries what is in it");
+                    // The stamp itself, a character the user picked, not an icon.
+                    let stamp = theme::tool_button_drawn(
+                        ui,
+                        tool == Tool::Stamp,
+                        "Stamp: click to place; right-click to choose",
+                        "",
+                        "",
+                        |p, c, ink| {
+                            p.text(c, egui::Align2::CENTER_CENTER, STAMPS[self.stamp], egui::FontId::proportional(theme::text::ICON), ink);
+                        },
+                    );
+                    if stamp.clicked() {
+                        tool = Tool::Stamp;
+                    }
+                    let r = theme::tool_button(ui, "image", false, "Picture (or drop / paste one)", "", "");
                     if r.clicked() {
                         self.todo.push("picture");
                     }
                     ui.separator();
-                    let r = ui
-                        .add(
-                            crate::theme::kit::Button::new(egui::RichText::new("⊞").size(crate::theme::text::ICON))
-                                .wrap_mode(egui::TextWrapMode::Extend)
-                                .wide(theme::size::TOOL_BUTTON),
-                        )
-                        .on_hover_text("Templates");
+                    let r = theme::tool_button(ui, "table", false, "Templates", "", "");
                     crate::ui::menu::of(&r).beside().show(|ui| {
                         ui.set_min_width(220.0);
                         for (id, n, tip) in templates::ALL {
@@ -501,10 +486,10 @@ impl Mind {
                     if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Zoom in").clicked() {
                         self.zoom_at(c, 1.25);
                     }
-                    if crate::theme::small(ui, "⛶").on_hover_text("Fit everything (Shift+1)").clicked() {
+                    if theme::icon_btn(ui, "fit", "Fit everything (Shift+1)").clicked() {
                         self.todo.push("fit");
                     }
-                    if ui.add(crate::theme::kit::Button::new("▦").selected(self.minimap)).on_hover_text("Minimap").clicked() {
+                    if theme::tool_button(ui, "patterns", self.minimap, "Minimap", "", "").clicked() {
                         self.minimap = !self.minimap;
                     }
                     let frames: Vec<(u32, String)> = self
@@ -704,8 +689,10 @@ impl Mind {
                                 let b = !first.bold;
                                 each(&mut self.doc, &|o| o.bold = b);
                             }
-                            for (a, g) in [(0u8, "⬅"), (1, "↔"), (2, "➡")] {
-                                if ui.add(crate::theme::kit::Button::new(g).selected(first.align == a)).clicked() {
+                            for (a, g, tip) in
+                                [(0u8, "align_left", "Align left"), (1, "align_center", "Centre"), (2, "align_right", "Align right")]
+                            {
+                                if theme::icon_text_button(ui, g, "", first.align == a, tip).clicked() {
                                     each(&mut self.doc, &|o| o.align = a);
                                 }
                             }
@@ -732,10 +719,10 @@ impl Mind {
                                     }
                                 }
                                 if sel.len() > 2 {
-                                    if crate::ui::menu::item(ui, "grid", "Distribute across").clicked() {
+                                    if crate::ui::menu::item(ui, "distribute_across", "Distribute across").clicked() {
                                         self.doc.distribute(&sel, false);
                                     }
-                                    if crate::ui::menu::item(ui, "grid", "Distribute down").clicked() {
+                                    if crate::ui::menu::item(ui, "distribute_down", "Distribute down").clicked() {
                                         self.doc.distribute(&sel, true);
                                     }
                                 }
@@ -744,7 +731,7 @@ impl Mind {
                             if sel.len() > 1 && crate::ui::menu::item(ui, "group", "Group   Ctrl+G").clicked() {
                                 self.doc.group(&sel);
                             }
-                            if crate::ui::menu::item(ui, "group", "Ungroup   Ctrl+Shift+G").clicked() {
+                            if crate::ui::menu::item(ui, "ungroup", "Ungroup   Ctrl+Shift+G").clicked() {
                                 self.doc.ungroup(&sel);
                             }
                             let locked = first.locked;
@@ -760,11 +747,11 @@ impl Mind {
                             if first.kind == Kind::Frame && crate::ui::menu::item(ui, "export", "Export this frame as PNG").clicked() {
                                 self.todo.push("pngframe");
                             }
-                            if matches!(first.kind, Kind::Node) && crate::ui::menu::item(ui, "grid", "Tidy this map").clicked() {
+                            if matches!(first.kind, Kind::Node) && crate::ui::menu::item(ui, "tidy", "Tidy this map").clicked() {
                                 self.todo.push("tidy");
                             }
                         });
-                        if crate::theme::btn_any(ui, egui::RichText::new("🗑").color(theme::DANGER)).on_hover_text("Delete").clicked() {
+                        if theme::icon_btn(ui, "delete", "Delete").clicked() {
                             self.todo.push("delete");
                         }
                     })
@@ -788,7 +775,6 @@ impl Mind {
         let resp = ui.interact(rect, egui::Id::unique("mind_board"), egui::Sense::click_and_drag());
         let p = ui.painter_at(rect);
         p.rect_filled(rect, 0.0, theme::BACKGROUND);
-        theme::heat_lines(ui, rect, 0.3);
         let v = self.view();
         let mut grid = vec![];
         draw::grid(&mut grid, rect, &v);
@@ -1418,7 +1404,7 @@ impl Tab for Mind {
             self.todo.push("import");
             ui.close();
         }
-        if crate::ui::menu::item(ui, "grid", "Tidy the mind map").clicked() {
+        if crate::ui::menu::item(ui, "tidy", "Tidy the mind map").clicked() {
             self.todo.push("tidy");
             ui.close();
         }
@@ -1505,9 +1491,6 @@ impl Tab for Mind {
         self.doc.paste(&k, vec2(0.0, 520.0));
         self.hist.sync(&self.doc);
         self.placed = false;
-    }
-    fn help(&self) -> &'static str {
-        "Tools on the left: Select (V), Hand (H / Space / middle drag), Sticky (N), Text (T), Shapes (S, right-click for forms), Mind-map node (M), Connector (C), Pen (P), Highlighter, Eraser (E), Frame (F), Stamp, Picture, Templates\nWheel zooms at the cursor, Shift+wheel pans; Shift+1 fits everything, Shift+2 the selection; minimap and frame list bottom right\nClick selects, Shift adds, drag empty space to box-select; white squares resize (Shift keeps shape), the dot turns; drag a blue dot to connect or to grow a new sticky\nDouble-click edits text (empty space: new sticky); Tab adds a child, Enter a sibling; Esc stops\nThe bar over the selection: colour, shape, border, text size, bold, align, + Child, ⋯ (order, align, group, lock, duplicate); connectors: straight / elbow / curved, ends, colour, width, dash, label\nCtrl+C / X / V / D, Ctrl+G group, Ctrl+Z / Y, arrows nudge. Drop or paste pictures. Export: PNG (board or frame), SVG, Markdown outline"
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         if self.doc.objs.is_empty() && self.doc.conns.is_empty() {

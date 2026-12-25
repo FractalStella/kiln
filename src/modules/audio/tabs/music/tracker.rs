@@ -220,6 +220,7 @@ pub fn show(
     let (cur_ch, cur_row, cur_sub) = (st.ch, st.row, st.sub);
     let want_scroll = std::mem::take(&mut st.scroll_to);
     let sub_x = |ch: usize, sub: usize| ROWW + ch as f32 * chw + 8.0 + SUB_X[sub] * cw;
+    crate::theme::bars_beside(ui);
     egui::ScrollArea::both().auto_shrink([false, false]).show_viewport(ui, |ui, vp| {
         let (rect, _) = ui.allocate_exact_size(vec2(w.max(ui.available_width()), h), Sense::hover());
         let resp = crate::theme::kit::name(ui, ui.interact(rect, id, Sense::click()), "Pattern grid");

@@ -305,22 +305,7 @@ impl PaintCanvas {
         let mut enc = d.create_command_encoder(&Default::default());
         enc.copy_buffer_to_buffer(&self.buf, 0, &rb, 0, size);
         g.queue.submit([enc.finish()]);
-        let slice = rb.slice(..);
-        let (tx, rx) = std::sync::mpsc::channel();
-        slice.map_async(wgpu::MapMode::Read, move |r| {
-            let _ = tx.send(r);
-        });
-        let _ = d.poll(wgpu::PollType::wait_indefinitely());
-        let _ = rx.recv();
-        let data = slice.get_mapped_range().unwrap();
-        let mut out = Vec::with_capacity((self.w * self.h * 4) as usize);
-        for y in 0..self.h as usize {
-            let s = y * self.pitch as usize * 4;
-            out.extend_from_slice(&data[s..s + self.w as usize * 4]);
-        }
-        drop(data);
-        rb.unmap();
-        out
+        crate::gfx::gpu::without_padding(&g.read_buffer(&rb), self.pitch * 4, self.w * 4)
     }
 }
 

@@ -50,6 +50,13 @@ func _ready() -> void:
 	_voice = AudioStreamPlayer.new()
 	_voice.bus = "Voice" if AudioServer.get_bus_index("Voice") >= 0 else "Master"
 	add_child(_voice)
+	_register.call_deferred()
+
+
+func _register() -> void:
+	var save := _save()
+	if save != null:
+		save.register("vn", state, restore_state)
 
 
 func _save() -> Node:
@@ -114,12 +121,12 @@ func _fast() -> bool:
 
 
 # ---- stage state -----------------------------------------------------------
-## A copy of the stage: the background path and every character with its face and position.
+## A copy of the stage: the background path and every character with its face and position. Saved with KilnSave slots when it is there.
 func state() -> Dictionary:
 	return {"bg": bg_path, "chars": chars.duplicate(true)}
 
 
-## Rebuilds the stage from a state() copy, with no fades.
+## Rebuilds the stage from a state() copy, with no fades ({} empties it, as for a new game).
 func restore_state(st: Dictionary) -> void:
 	clear_stage()
 	bg_path = ""
@@ -411,6 +418,7 @@ func play(commands: Array) -> void:
 	var s := _save()
 	if ev == null or s == null:
 		return
+	var game: int = ev._game
 	running = true
 	_snaps.clear()
 	var i := 0
@@ -423,7 +431,7 @@ func play(commands: Array) -> void:
 		_snaps.append({"i": i, "kind": kind, "data": s.data.duplicate(true), "stage": state(), "hist": history.size()})
 		if _snaps.size() > 300:
 			_snaps.pop_front()
-		var code: int = await ev._exec([c])
+		var code: int = await ev._exec([c], game)
 		if _rollback_req:
 			_rollback_req = false
 			var target := -1
@@ -440,18 +448,16 @@ func play(commands: Array) -> void:
 				_snaps.resize(target)
 				rolled_back.emit()
 				continue
-		if code == 2:
+		if game != ev._game or code == ev.END:
 			break
-		if code == 3:
-			var found := false
-			for j in range(commands.size()):
-				if commands[j] is Dictionary and commands[j].get("c", "") == "label" and commands[j].get("name", "") == ev._jump_name:
-					i = j + 1
-					found = true
-					break
-			if found:
+		if code == ev.JUMP:
+			var label: int = ev.find_label(commands)
+			if label >= 0:
+				i = label + 1
 				continue
+			ev.warn_no_label("the script")
 			break
 		i += 1
 	running = false
-	ev.running = false
+	if game == ev._game:
+		ev.running = false

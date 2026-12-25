@@ -45,7 +45,7 @@ impl Engine {
         let Some(root) = repo_root else {
             crate::theme::empty_note(
                 ui,
-                "star",
+                "empty",
                 "This game is not tracked with git",
                 "Open Git Tracker from the Kiln home to start tracking it.",
             );
@@ -60,7 +60,7 @@ impl Engine {
         ui.horizontal(|ui| {
             // "HEAD" for a detached one, as Home says it.
             let current: String = self.xf.x.gitv.current.clone().unwrap_or_else(|| "HEAD".into());
-            crate::theme::kit::menu_button(ui, format!("⎇ {current} ▾"), |ui| {
+            crate::theme::kit::menu_button(ui, format!("{current} ▾"), |ui| {
                 for (name, is_current) in &branches {
                     if crate::ui::menu::choice(ui, *is_current, &name).clicked() && !is_current {
                         match net::checkout(&root, name) {
@@ -109,6 +109,7 @@ impl Engine {
                 self.xf.x.gitv.blame = Some((file.clone(), text));
             }
             if let Some((_, text)) = &self.xf.x.gitv.blame {
+                crate::theme::bars_beside(ui);
                 egui::ScrollArea::both().id_salt("eng_git_blame").auto_shrink([false, false]).show(ui, |ui| {
                     ui.add(
                         egui::Label::new(egui::RichText::new(text).monospace().size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY))

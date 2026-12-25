@@ -551,7 +551,7 @@ impl Engine {
                 crate::theme::note(
                     ui,
                     crate::theme::Tone::Gold,
-                    "A compile while playing is a hitch players feel, usually the first time an effect shows. Godot precompiles what a scene uses while it loads (Forward+ and Mobile); load effects with the scene instead of later. On Compatibility, show new materials once during loading.",
+                    "A compile while playing is a hitch players feel, usually the first time an effect shows. The engine precompiles what a scene uses while it loads (Forward+ and Mobile); load effects with the scene instead of later. On Compatibility, show new materials once during loading.",
                 );
                 for stall in prof.stalls.iter().rev().take(5) {
                     ui.add(
@@ -650,7 +650,7 @@ impl Engine {
     pub(super) fn watches_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let _ = acts;
         ui.add_space(4.0);
-        ui.label(RichText::new("Watches").size(crate::theme::text::SMALL).color(theme::ACCENT));
+        ui.label(RichText::new("Watches").size(crate::theme::text::SMALL).color(theme::TEXT));
         ui.add(
             egui::Label::new(
                 RichText::new(if self.remote_sel.is_empty() {
@@ -670,10 +670,9 @@ impl Engine {
                     .hint_text("Expression, for example position.x * 2")
                     .desired_width(280.0),
             );
-            let add: bool =
-                theme::primary_button(ui, "", "Add", "Shows its value on the selected running node, refreshed about twice a second.")
-                    .clicked()
-                    || (response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)));
+            let add: bool = theme::quiet_button(ui, "Add", "Shows its value on the selected running node, refreshed about twice a second.")
+                .clicked()
+                || (response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)));
             if add && !self.xf.x.prof.input.trim().is_empty() {
                 let expression: String = std::mem::take(&mut self.xf.x.prof.input).trim().to_string();
                 if !self.xf.x.prof.watches.contains(&expression) {
@@ -701,7 +700,7 @@ impl Engine {
                 if crate::theme::kit::checkbox(ui, &mut stop, "Pause when it changes").changed() {
                     toggled = Some((expression.clone(), stop));
                 }
-                if crate::ui::tip::titled(theme::sbtn(ui, "x"), "Stop watching", "Removes this expression.").clicked() {
+                if theme::icon_btn(ui, "delete", "Stop watching: removes this expression").clicked() {
                     remove = Some(index);
                 }
             });

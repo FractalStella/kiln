@@ -24,11 +24,16 @@ fn thumb(ctx: &egui::Context, key: &str, mask: impl FnOnce() -> Mask) -> egui::T
         return t.id();
     }
     let m = mask().shrunk(64);
-    let px: Vec<u8> = m.a.iter().flat_map(|v| [235, 228, 218, *v]).collect();
+    let px = inked(&m);
     let t = crate::ui::texture::upload(ctx, format!("brush_pic_{key}"), [m.w, m.h], &px, egui::TextureOptions::LINEAR);
     let tid = t.id();
     ctx.data_mut(|d| d.insert_temp(id, t));
     tid
+}
+
+/// A mask as the brush pictures show it: light ink on clear.
+pub(super) fn inked(m: &Mask) -> Vec<u8> {
+    m.a.iter().flat_map(|v| [235, 228, 218, *v]).collect()
 }
 
 fn tile(ui: &mut egui::Ui, tex: egui::TextureId, selected: bool, tip: &str) -> egui::Response {

@@ -124,7 +124,7 @@ pub(super) fn read_overrides(text: &str) -> Vec<(String, String)> {
 }
 
 fn project_text(project: &Path) -> String {
-    std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).unwrap_or_default()
+    crate::project::godot::settings_text(project)
 }
 
 pub(super) type Edit = Box<dyn Fn(&str) -> String>;
@@ -135,7 +135,7 @@ pub(super) fn globals_ui(ui: &mut egui::Ui, more: &mut More, project: &Path) -> 
     let mut next: Option<Vec<(String, String, String)>> = None;
     theme::grid("ps_globals_grid").show(ui, |ui| {
         for (index, (name, kind, value)) in list.iter().enumerate() {
-            ui.label(RichText::new(name).monospace().color(theme::ACCENT));
+            ui.label(RichText::new(name).monospace().color(theme::TEXT));
             ui.label(RichText::new(kind).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
             let id: egui::Id = egui::Id::unique(("ps_global_value", name));
             let mut buffer: String = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| value.clone());
@@ -265,7 +265,7 @@ pub(super) fn remaps_ui(ui: &mut egui::Ui, more: &mut More, project: &Path) -> O
         for (at, remap) in list.iter().enumerate() {
             for (to_at, (path, locale)) in remap.to.iter().enumerate() {
                 ui.add(egui::Label::new(RichText::new(&remap.from).size(crate::theme::text::BODY)).truncate());
-                ui.label(RichText::new(format!("{locale} →")).size(crate::theme::text::BODY).color(theme::ACCENT));
+                ui.label(RichText::new(format!("{locale} →")).size(crate::theme::text::BODY).color(theme::TEXT));
                 ui.add(egui::Label::new(RichText::new(path).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY)).truncate());
                 if theme::sbtn(ui, "Remove").clicked() {
                     let mut changed = list.clone();

@@ -4,7 +4,27 @@ var view: SubViewport
 var scene: Node
 var undo_stack := []
 var redo_stack := []
-var dirty := false
+# Whether the scene has something to save. It is worked out from the undo steps, so undoing back to what was saved counts as saved.
+# Setting it to true is for a change that has no undo step: only a save clears that.
+var dirty: bool:
+	get:
+		return changed_without_step or _step_now() != saved_step
+	set(on):
+		changed_without_step = on
+		if not on:
+			saved_step = _step_now()
+var changed_without_step := false
+var saved_step := 0
+# The last step that fell off the start of the undo list: where undoing everything ends.
+var dropped_step := 0
+
+# The number of the last undo step that changed the scene.
+func _step_now() -> int:
+	for i in range(undo_stack.size() - 1, -1, -1):
+		if not undo_stack[i].get("res_only", false):
+			return undo_stack[i]["step"]
+	return dropped_step
+
 var size := Vector2i(1280, 720)
 var kiln_tools := KilnTools.new()
 

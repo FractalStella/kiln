@@ -7,7 +7,8 @@ fn face_edges(f: &Face) -> impl Iterator<Item = Edge> + '_ {
     (0..n).map(move |k| edge_key(f.v[k], f.v[(k + 1) % n]))
 }
 
-fn corner_data(m: &EMesh, f: &Face, k: usize, pos: Vec3) -> ([f32; 2], Option<[f32; 3]>) {
+/// The texture place and the vertex colour at `pos`, carried on from corner `k` of `f`.
+pub(super) fn corner_data(m: &EMesh, f: &Face, k: usize, pos: Vec3) -> ([f32; 2], Option<[f32; 3]>) {
     let n = f.v.len();
     let p = |i: usize| v3(m.verts[f.v[i] as usize]);
     let (a, b, c) = (p(k), p((k + n - 1) % n), p((k + 1) % n));

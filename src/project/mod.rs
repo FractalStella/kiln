@@ -1,6 +1,7 @@
 pub mod assets;
 pub mod auto_export;
 pub mod canonical;
+pub mod class_cache;
 pub mod doc;
 pub mod entries;
 pub mod godot;
@@ -8,6 +9,7 @@ pub mod kgame;
 pub mod pack;
 pub mod packages;
 pub mod refs;
+pub mod scene_read;
 pub mod store;
 pub mod team;
 pub mod tres;
@@ -59,6 +61,19 @@ pub fn keep_copy(root: &Path, file: &Path) -> Result<PathBuf> {
     let kept = folder.join(format!("{stamp}-{name}"));
     std::fs::copy(file, &kept)?;
     Ok(kept)
+}
+/// Saves a JSON file of a game. An editor shows a file it cannot read (git's conflict marks, a slip made by hand) as
+/// empty, so such a file is first copied to `.kiln/overwritten`; without the copy nothing is written.
+pub fn save_game_json(path: &Path, text: &str) -> Result<()> {
+    let unreadable = |old: Vec<u8>| !old.trim_ascii().is_empty() && serde_json::from_slice::<serde::de::IgnoredAny>(&old).is_err();
+    if path.extension().is_some_and(|x| x == "json") && std::fs::read(path).is_ok_and(unreadable) {
+        let root = godot::game_of(path).or_else(|| path.parent().map(Path::to_path_buf)).unwrap_or_default();
+        let kept = keep_copy(&root, path)?;
+        let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        let told = format!("{name} could not be read, so it was replaced. The old file is in {}", kept.display());
+        crate::modules::notify(crate::modules::Level::Warn, told);
+    }
+    Ok(crate::util::files::save_file(path, text)?)
 }
 /// Saves a document's entries: as text with its data in the project store inside
 /// a Kiln project, as one self-contained file elsewhere (docs/file-formats.md).

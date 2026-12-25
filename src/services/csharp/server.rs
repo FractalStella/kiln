@@ -1,10 +1,15 @@
 use super::Setup;
+use crate::ui::code::text::hash_of;
+use crate::util::{
+    rpc,
+    uri::{of_path, to_path},
+};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader},
     path::{Path, PathBuf},
-    process::{Child, Stdio},
+    process::{Child, ChildStdin, ChildStdout, Stdio},
     sync::mpsc,
     time::{Duration, Instant},
 };
@@ -48,41 +53,111 @@ pub type FileEdits = Vec<(PathBuf, Vec<Edit>)>;
 
 #[derive(Clone, Debug)]
 pub enum Reply {
-    Completion { file: PathBuf, text: String, cursor: usize, items: Vec<Suggestion> },
-    Extra { file: PathBuf, edits: Vec<Edit> },
-    Hover { file: PathBuf, key: (u64, usize), text: Option<String> },
-    Signature { file: PathBuf, text: Option<String> },
-    Definition { spots: Vec<Spot>, tell: bool },
-    References { word: String, spots: Vec<Spot> },
-    Renamed { edits: FileEdits },
-    Formatted { file: PathBuf, edits: Vec<Edit> },
-    Actions { file: PathBuf, actions: Vec<Value> },
-    Applied { title: String, edits: FileEdits },
-    Failed { what: &'static str, message: String },
-    Places { title: String, spots: Vec<Spot> },
-    Symbols { query: String, items: Vec<(String, String, Spot)> },
-    Tokens { file: PathBuf, hash: u64, spans: Vec<(u32, u32, u32, String)> },
+    Completion {
+        file: PathBuf,
+        text: String,
+        cursor: usize,
+        items: Vec<Suggestion>,
+    },
+    /// `text` is the file as it was when this was asked for.
+    Extra {
+        file: PathBuf,
+        text: String,
+        edits: Vec<Edit>,
+    },
+    Hover {
+        file: PathBuf,
+        key: (u64, usize),
+        text: Option<String>,
+    },
+    Signature {
+        file: PathBuf,
+        text: Option<String>,
+    },
+    Definition {
+        spots: Vec<Spot>,
+        tell: bool,
+    },
+    References {
+        word: String,
+        spots: Vec<Spot>,
+    },
+    Renamed {
+        edits: FileEdits,
+        asked: Asked,
+    },
+    Formatted {
+        file: PathBuf,
+        edits: Vec<Edit>,
+        asked: Asked,
+    },
+    Actions {
+        file: PathBuf,
+        actions: Vec<Value>,
+        asked: Asked,
+    },
+    Applied {
+        title: String,
+        edits: FileEdits,
+        asked: Asked,
+    },
+    Failed {
+        what: &'static str,
+        message: String,
+    },
+    Places {
+        title: String,
+        spots: Vec<Spot>,
+    },
+    Symbols {
+        query: String,
+        items: Vec<(String, String, Spot)>,
+    },
+    Tokens {
+        file: PathBuf,
+        hash: u64,
+        spans: Vec<(u32, u32, u32, String)>,
+    },
+}
+
+/// The texts the server knew when it was asked for changes. The places in its answer fit those texts only.
+#[derive(Clone, Debug, Default)]
+pub struct Asked(HashMap<PathBuf, u64>);
+
+impl Asked {
+    pub fn of<'a>(texts: impl IntoIterator<Item = (&'a Path, &'a str)>) -> Asked {
+        Asked(texts.into_iter().map(|(file, text)| (file.to_path_buf(), hash_of(text))).collect())
+    }
+
+    /// Whether `file`, which now holds `text`, is still what the server answered about. It read a file it was not told
+    /// about from the disk.
+    pub fn fits(&self, file: &Path, text: &str) -> bool {
+        match self.0.get(file) {
+            Some(hash) => *hash == hash_of(text),
+            None => std::fs::read_to_string(file).is_ok_and(|disk| disk == text || disk.replace("\r\n", "\n") == text),
+        }
+    }
 }
 
 enum Want {
     Initialize,
     Diagnostics(PathBuf, i64),
     Completion(PathBuf, String, usize),
-    Resolve(PathBuf),
+    Resolve(PathBuf, String),
     Hover(PathBuf, (u64, usize)),
     Signature(PathBuf),
     Definition(bool),
     References(String),
-    Rename,
-    Format(PathBuf),
-    Actions(PathBuf),
-    Action(String),
+    Rename(Asked),
+    Format(PathBuf, Asked),
+    Actions(PathBuf, Asked),
+    Action(String, Asked),
     Places(String),
     PrepareCalls(String),
     PrepareTypes(String, bool),
     Symbols(String),
     Tokens(PathBuf, u64),
-    Organize(PathBuf),
+    Organize(Asked),
 }
 
 struct Doc {
@@ -99,46 +174,6 @@ pub enum State {
     Loading,
     Ready,
     Stopped,
-}
-
-pub fn uri(path: &Path) -> String {
-    let mut out = String::from("file://");
-    let text = path.to_string_lossy().replace('\\', "/");
-    if !text.starts_with('/') {
-        out.push('/');
-    }
-    for b in text.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'_' | b'.' | b'~' | b':') {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
-}
-
-pub fn path_of(uri: &str) -> Option<PathBuf> {
-    let rest = uri.strip_prefix("file://")?;
-    let raw = rest.as_bytes();
-    let mut out = vec![];
-    let mut i = 0;
-    while i < raw.len() {
-        if raw[i] == b'%'
-            && i + 2 < raw.len()
-            && let Some(v) = std::str::from_utf8(&raw[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok())
-        {
-            out.push(v);
-            i += 3;
-            continue;
-        }
-        out.push(raw[i]);
-        i += 1;
-    }
-    let mut text = String::from_utf8(out).ok()?;
-    if cfg!(windows) && text.len() > 2 && text.as_bytes()[0] == b'/' && text.as_bytes()[2] == b':' {
-        text.remove(0);
-    }
-    Some(PathBuf::from(text))
 }
 
 pub fn to_utf16(text: &str, line: usize, col: usize) -> u32 {
@@ -243,13 +278,13 @@ pub fn workspace_edits(v: &Value) -> FileEdits {
     let mut out: FileEdits = vec![];
     if let Some(list) = v["documentChanges"].as_array() {
         for change in list {
-            if let Some(p) = change["textDocument"]["uri"].as_str().and_then(path_of) {
+            if let Some(p) = change["textDocument"]["uri"].as_str().and_then(to_path) {
                 out.push((p, edits_of(&change["edits"])));
             }
         }
     } else if let Some(map) = v["changes"].as_object() {
         for (k, edits) in map {
-            if let Some(p) = path_of(k) {
+            if let Some(p) = to_path(k) {
                 out.push((p, edits_of(edits)));
             }
         }
@@ -268,7 +303,7 @@ fn spots_of(v: &Value) -> Vec<Spot> {
             let target = l["uri"].as_str().or_else(|| l["targetUri"].as_str())?;
             let range = l.get("range").or_else(|| l.get("targetSelectionRange"))?;
             let (line, col) = position(&range["start"]);
-            Some(Spot { file: path_of(target)?, line, col })
+            Some(Spot { file: to_path(target)?, line, col })
         })
         .collect()
 }
@@ -351,7 +386,7 @@ fn setting(section: &str) -> Value {
 fn item_spot(v: &Value) -> Option<Spot> {
     let range = v.get("selectionRange").or_else(|| v.get("range"))?;
     let (line, col) = position(&range["start"]);
-    Some(Spot { file: path_of(v["uri"].as_str()?)?, line, col })
+    Some(Spot { file: to_path(v["uri"].as_str()?)?, line, col })
 }
 
 pub fn hierarchy_spots(v: &Value) -> Vec<Spot> {
@@ -438,32 +473,34 @@ fn capabilities() -> Value {
             "codeAction": {"codeActionLiteralSupport": {"codeActionKind": {"valueSet": ["quickfix", "refactor", "source"]}}, "resolveSupport": {"properties": ["edit"]}, "dataSupport": true}}})
 }
 
-fn read_message<R: BufRead>(r: &mut R) -> Option<Value> {
-    let mut length = 0usize;
-    loop {
-        let mut line = String::new();
-        if r.read_line(&mut line).ok()? == 0 {
-            return None;
-        }
-        let t = line.trim();
-        if t.is_empty() {
-            break;
-        }
-        if let Some(v) = t.to_ascii_lowercase().strip_prefix("content-length:") {
-            length = v.trim().parse().ok()?;
-        }
-    }
-    let mut body = vec![0u8; length];
-    r.read_exact(&mut body).ok()?;
-    serde_json::from_slice(&body).ok()
-}
-
 enum Start {
     State(State),
     Running(Child, mpsc::Sender<Value>),
     Message(Value),
     Error(String),
     Closed,
+}
+
+/// Passes messages both ways until the server closes. False when nobody listens any more.
+fn converse(child: Child, mut stdin: ChildStdin, stdout: ChildStdout, tell: &impl Fn(Start) -> bool) -> bool {
+    let (send, sends) = mpsc::channel::<Value>();
+    std::thread::spawn(move || {
+        for message in sends {
+            if rpc::send(&mut stdin, &message).is_err() {
+                break;
+            }
+        }
+    });
+    if !tell(Start::Running(child, send)) {
+        return false;
+    }
+    let mut reader = BufReader::new(stdout);
+    while let Some(m) = rpc::read(&mut reader) {
+        if !tell(Start::Message(m)) {
+            return false;
+        }
+    }
+    true
 }
 
 pub struct Server {
@@ -542,7 +579,7 @@ impl Server {
                     return;
                 }
             };
-            let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+            let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
                 let _ = child.kill();
                 return;
             };
@@ -560,23 +597,8 @@ impl Server {
                     }
                 })
             });
-            let (send, sends) = mpsc::channel::<Value>();
-            std::thread::spawn(move || {
-                for message in sends {
-                    let body = message.to_string();
-                    if write!(stdin, "Content-Length: {}\r\n\r\n{}", body.len(), body).and_then(|_| stdin.flush()).is_err() {
-                        break;
-                    }
-                }
-            });
-            if !tell(Start::Running(child, send)) {
+            if !converse(child, stdin, stdout, &tell) {
                 return;
-            }
-            let mut reader = BufReader::new(stdout);
-            while let Some(m) = read_message(&mut reader) {
-                if !tell(Start::Message(m)) {
-                    return;
-                }
             }
             if let Some(t) = errors {
                 let _ = t.join();
@@ -634,27 +656,12 @@ impl Server {
                     return;
                 }
             };
-            let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+            let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
                 let _ = child.kill();
                 return;
             };
-            let (send, sends) = mpsc::channel::<Value>();
-            std::thread::spawn(move || {
-                for message in sends {
-                    let body = message.to_string();
-                    if write!(stdin, "Content-Length: {}\r\n\r\n{}", body.len(), body).and_then(|_| stdin.flush()).is_err() {
-                        break;
-                    }
-                }
-            });
-            if !tell(Start::Running(child, send)) {
+            if !converse(child, stdin, stdout, &tell) {
                 return;
-            }
-            let mut reader = BufReader::new(stdout);
-            while let Some(m) = read_message(&mut reader) {
-                if !tell(Start::Message(m)) {
-                    return;
-                }
             }
             tell(Start::Closed);
         });
@@ -721,7 +728,7 @@ impl Server {
     }
 
     pub fn sync(&mut self, file: &Path, text: &str) {
-        let target = uri(file);
+        let target = of_path(file);
         match self.docs.get_mut(file) {
             None => {
                 self.docs.insert(file.to_path_buf(), Doc { version: 1, text: text.to_string(), marks: vec![], due: Some(Instant::now()) });
@@ -744,14 +751,26 @@ impl Server {
     }
     pub fn saved(&mut self, file: &Path) {
         if self.docs.contains_key(file) {
-            self.notify("textDocument/didSave", json!({"textDocument": {"uri": uri(file)}}));
+            self.notify("textDocument/didSave", json!({"textDocument": {"uri": of_path(file)}}));
             self.recheck();
         }
     }
     pub fn close(&mut self, file: &Path) {
         if self.docs.remove(file).is_some() {
-            self.notify("textDocument/didClose", json!({"textDocument": {"uri": uri(file)}}));
+            self.notify("textDocument/didClose", json!({"textDocument": {"uri": of_path(file)}}));
         }
+    }
+    /// Tells the server what every file it knows holds now; `text_of` says None for one that is closed.
+    pub fn sync_all(&mut self, text_of: impl Fn(&Path) -> Option<String>) {
+        for file in self.docs.keys().cloned().collect::<Vec<_>>() {
+            match text_of(&file) {
+                Some(text) => self.sync(&file, &text),
+                None => self.close(&file),
+            }
+        }
+    }
+    fn asked(&self) -> Asked {
+        Asked::of(self.docs.iter().map(|(file, d)| (file.as_path(), d.text.as_str())))
     }
     pub fn recheck(&mut self) {
         for d in self.docs.values_mut() {
@@ -764,7 +783,7 @@ impl Server {
 
     fn at(&self, file: &Path, line: usize, col: usize) -> Value {
         let units = self.docs.get(file).map_or(col as u32, |d| to_utf16(&d.text, line, col));
-        json!({"textDocument": {"uri": uri(file)}, "position": {"line": line, "character": units}})
+        json!({"textDocument": {"uri": of_path(file)}, "position": {"line": line, "character": units}})
     }
     pub fn complete(&mut self, file: &Path, line: usize, col: usize, cursor: usize, trigger: Option<char>) {
         if !self.ready() {
@@ -781,7 +800,8 @@ impl Server {
     }
     pub fn resolve(&mut self, file: &Path, item: &Value) {
         if self.ready() {
-            self.ask("completionItem/resolve", item.clone(), Want::Resolve(file.to_path_buf()));
+            let text = self.docs.get(file).map_or_else(String::new, |d| d.text.clone());
+            self.ask("completionItem/resolve", item.clone(), Want::Resolve(file.to_path_buf(), text));
         }
     }
     pub fn hover(&mut self, file: &Path, line: usize, col: usize, key: (u64, usize)) {
@@ -838,7 +858,7 @@ impl Server {
             self.wanted.retain(|_, w| !matches!(w, Want::Tokens(f, _) if f == file));
             self.ask(
                 "textDocument/semanticTokens/full",
-                json!({"textDocument": {"uri": uri(file)}}),
+                json!({"textDocument": {"uri": of_path(file)}}),
                 Want::Tokens(file.to_path_buf(), hash),
             );
         }
@@ -847,17 +867,23 @@ impl Server {
         if self.ready() {
             let mut p = self.at(file, line, col);
             p["newName"] = json!(to);
-            self.ask("textDocument/rename", p, Want::Rename);
+            let asked = self.asked();
+            self.ask("textDocument/rename", p, Want::Rename(asked));
         }
     }
     pub fn format(&mut self, file: &Path, tab: u32) {
         if self.ready() {
+            let asked = self.asked();
             self.ask(
                 "textDocument/formatting",
-                json!({"textDocument": {"uri": uri(file)}, "options": {"tabSize": tab, "insertSpaces": true}}),
-                Want::Format(file.to_path_buf()),
+                json!({"textDocument": {"uri": of_path(file)}, "options": {"tabSize": tab, "insertSpaces": true}}),
+                Want::Format(file.to_path_buf(), asked),
             );
         }
+    }
+    /// The answer to `format` is no longer wanted.
+    pub fn forget_format(&mut self) {
+        self.wanted.retain(|_, w| !matches!(w, Want::Format(..)));
     }
     pub fn actions(&mut self, file: &Path, line: usize, col: usize) {
         if !self.ready() {
@@ -869,10 +895,11 @@ impl Server {
             || json!({"start": {"line": line, "character": units}, "end": {"line": line, "character": units}}),
             |d| d["range"].clone(),
         );
+        let asked = self.asked();
         self.ask(
             "textDocument/codeAction",
-            json!({"textDocument": {"uri": uri(file)}, "range": range, "context": {"diagnostics": here, "triggerKind": 1}}),
-            Want::Actions(file.to_path_buf()),
+            json!({"textDocument": {"uri": of_path(file)}, "range": range, "context": {"diagnostics": here, "triggerKind": 1}}),
+            Want::Actions(file.to_path_buf(), asked),
         );
     }
     pub fn organize(&mut self, file: &Path) {
@@ -880,19 +907,21 @@ impl Server {
             return;
         }
         let end = self.docs.get(file).map(|d| end_of(&d.text)).unwrap_or((0, 0));
+        let asked = self.asked();
         self.ask(
             "textDocument/codeAction",
-            json!({"textDocument": {"uri": uri(file)}, "range": {"start": {"line": 0, "character": 0}, "end": {"line": end.0, "character": end.1}}, "context": {"diagnostics": [], "only": ["source.organizeImports"], "triggerKind": 1}}),
-            Want::Organize(file.to_path_buf()),
+            json!({"textDocument": {"uri": of_path(file)}, "range": {"start": {"line": 0, "character": 0}, "end": {"line": end.0, "character": end.1}}, "context": {"diagnostics": [], "only": ["source.organizeImports"], "triggerKind": 1}}),
+            Want::Organize(asked),
         );
     }
-    pub fn run_action(&mut self, action: &Value) {
+    /// `asked` comes with the list the action is from.
+    pub fn run_action(&mut self, action: &Value, asked: Asked) {
         let title = action["title"].as_str().unwrap_or("change").to_string();
         if action.get("edit").is_some() {
             let edits = workspace_edits(&action["edit"]);
-            self.replies.push(Reply::Applied { title, edits });
+            self.replies.push(Reply::Applied { title, edits, asked });
         } else {
-            self.ask("codeAction/resolve", action.clone(), Want::Action(title));
+            self.ask("codeAction/resolve", action.clone(), Want::Action(title, asked));
         }
     }
 
@@ -908,7 +937,7 @@ impl Server {
                 Start::Running(child, out) => {
                     self.child = Some(child);
                     self.out = Some(out);
-                    let folder = uri(&self.root);
+                    let folder = of_path(&self.root);
                     let name = self.root.file_name().map_or_else(|| "game".into(), |n| n.to_string_lossy().into_owned());
                     self.ask("initialize", json!({"processId": std::process::id(), "rootUri": folder, "workspaceFolders": [{"uri": folder, "name": name}], "capabilities": capabilities()}), Want::Initialize);
                 }
@@ -927,7 +956,7 @@ impl Server {
                 })
                 .collect();
             for (file, version) in due {
-                self.ask("textDocument/diagnostic", json!({"textDocument": {"uri": uri(&file)}}), Want::Diagnostics(file, version));
+                self.ask("textDocument/diagnostic", json!({"textDocument": {"uri": of_path(&file)}}), Want::Diagnostics(file, version));
             }
         }
         std::mem::take(&mut self.replies)
@@ -955,7 +984,7 @@ impl Server {
                     self.recheck();
                 }
             } else if method == "textDocument/publishDiagnostics" {
-                let Some(file) = m["params"]["uri"].as_str().and_then(path_of) else { return };
+                let Some(file) = m["params"]["uri"].as_str().and_then(to_path) else { return };
                 if let Some(doc) = self.docs.get_mut(&file) {
                     let text = doc.text.clone();
                     doc.marks = marks_of(&m["params"]["diagnostics"], &text);
@@ -974,9 +1003,9 @@ impl Server {
         let Some(want) = m["id"].as_i64().and_then(|id| self.wanted.remove(&id)) else { return };
         if let Some(error) = m.get("error") {
             let what = match want {
-                Want::Rename => "rename",
-                Want::Format(_) => "format",
-                Want::Action(_) => "apply that fix",
+                Want::Rename(_) => "rename",
+                Want::Format(..) => "format",
+                Want::Action(..) => "apply that fix",
                 Want::Places(_) => "find where it is implemented",
                 Want::PrepareCalls(_) => "list callers",
                 Want::PrepareTypes(..) => "list related types",
@@ -989,17 +1018,14 @@ impl Server {
         let r = &m["result"];
         match want {
             Want::Initialize => {
-                self.legend = r["capabilities"]["semanticTokensProvider"]["legend"]["tokenTypes"]
-                    .as_array()
-                    .map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect())
-                    .unwrap_or_default();
+                self.legend = crate::util::json::strings(&r["capabilities"]["semanticTokensProvider"]["legend"]["tokenTypes"]);
                 self.send(json!({"method": "initialized", "params": {}}));
                 if self.roslyn {
                     let sln = self.project.extension().is_some_and(|e| e == "sln" || e == "slnx");
                     if sln {
-                        self.send(json!({"method": "solution/open", "params": {"solution": uri(&self.project)}}));
+                        self.send(json!({"method": "solution/open", "params": {"solution": of_path(&self.project)}}));
                     } else {
-                        self.send(json!({"method": "project/open", "params": {"projects": [uri(&self.project)]}}));
+                        self.send(json!({"method": "project/open", "params": {"projects": [of_path(&self.project)]}}));
                     }
                     self.state = State::Loading;
                 } else {
@@ -1024,10 +1050,10 @@ impl Server {
                 let items = list.iter().map(|i| suggestion(i, &r["itemDefaults"])).collect();
                 self.replies.push(Reply::Completion { file, text, cursor, items });
             }
-            Want::Resolve(file) => {
+            Want::Resolve(file, text) => {
                 let edits = edits_of(&r["additionalTextEdits"]);
                 if !edits.is_empty() {
-                    self.replies.push(Reply::Extra { file, edits });
+                    self.replies.push(Reply::Extra { file, text, edits });
                 }
             }
             Want::Hover(file, key) => {
@@ -1057,9 +1083,9 @@ impl Server {
             }
             Want::Definition(tell) => self.replies.push(Reply::Definition { spots: spots_of(r), tell }),
             Want::References(word) => self.replies.push(Reply::References { word, spots: spots_of(r) }),
-            Want::Rename => self.replies.push(Reply::Renamed { edits: workspace_edits(r) }),
-            Want::Format(file) => self.replies.push(Reply::Formatted { file, edits: edits_of(r) }),
-            Want::Actions(file) => {
+            Want::Rename(asked) => self.replies.push(Reply::Renamed { edits: workspace_edits(r), asked }),
+            Want::Format(file, asked) => self.replies.push(Reply::Formatted { file, edits: edits_of(r), asked }),
+            Want::Actions(file, asked) => {
                 let actions = r
                     .as_array()
                     .cloned()
@@ -1067,17 +1093,18 @@ impl Server {
                     .into_iter()
                     .filter(|a| a.get("disabled").is_none() && (a.get("edit").is_some() || a.get("data").is_some()))
                     .collect();
-                self.replies.push(Reply::Actions { file, actions });
+                self.replies.push(Reply::Actions { file, actions, asked });
             }
-            Want::Organize(file) => {
+            Want::Organize(asked) => {
                 let list = r.as_array().cloned().unwrap_or_default();
                 match list.into_iter().find(|a| a.get("edit").is_some() || a.get("data").is_some()) {
-                    Some(a) => self.run_action(&a),
+                    Some(a) => self.run_action(&a, asked),
                     None => self.replies.push(Reply::Failed { what: "sort usings", message: "nothing to remove or sort".into() }),
                 }
-                let _ = file;
             }
-            Want::Action(title) => self.replies.push(Reply::Applied { title, edits: workspace_edits(&r["edit"]) }),
+            Want::Action(title, asked) => {
+                self.replies.push(Reply::Applied { title, edits: workspace_edits(&r["edit"]), asked });
+            }
             Want::Places(title) => {
                 let spots = if r.get("from").is_some() || r.as_array().is_some_and(|a| a.first().is_some_and(|x| x.get("from").is_some())) {
                     hierarchy_spots(r)

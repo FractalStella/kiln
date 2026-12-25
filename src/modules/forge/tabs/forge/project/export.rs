@@ -27,7 +27,7 @@ pub(super) fn preset_text(index: usize, platform: &str, export_path: &str) -> St
 pub(super) fn add_preset(project: &Path, platform: &str) -> anyhow::Result<String> {
     let (_, path, _) = PLATFORMS.iter().find(|p| p.0 == platform).context("Unknown platform")?;
     let f = project.join("export_presets.cfg");
-    let old = std::fs::read_to_string(&f).unwrap_or_default();
+    let old = crate::util::files::read_or_empty(&f)?;
     if old.contains(&format!("name=\"{platform}\"")) {
         return Err(anyhow::anyhow!("There is already a {platform} preset"));
     }
@@ -102,7 +102,7 @@ pub(super) fn build(
         log,
     )?;
     if !target.exists() {
-        return Err(anyhow::anyhow!("Godot finished but made no file. Check the export templates are installed"));
+        return Err(anyhow::anyhow!("The export finished but made no file. Check the export templates are installed"));
     }
     if is_web && pack.is_empty() {
         super::web::finish(path, &out, log)?;
@@ -124,8 +124,6 @@ pub(super) fn template_version(version_line: &str) -> Option<String> {
 pub(super) fn templates_dir(version: &str) -> Option<PathBuf> {
     let base = if cfg!(windows) {
         std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("Godot"))
-    } else if cfg!(target_os = "macos") {
-        std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Application Support/Godot"))
     } else {
         std::env::var_os("XDG_DATA_HOME")
             .map(PathBuf::from)

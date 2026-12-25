@@ -16,6 +16,13 @@ pub struct Terminal {
     scroll: usize,
 }
 
+/// Pasted text as a terminal sends it. A shell that asked for brackets shows several lines and waits for Enter instead of
+/// running them at once. Escape characters go, or the text could close the brackets itself.
+fn paste_bytes(text: &str, bracketed: bool) -> String {
+    let text = text.replace('\u{1b}', "").replace("\r\n", "\r").replace('\n', "\r");
+    if bracketed { format!("\u{1b}[200~{text}\u{1b}[201~") } else { text }
+}
+
 fn nz(v: u16) -> NonZeroU16 {
     NonZeroU16::new(v.max(1)).unwrap_or(NonZeroU16::MIN)
 }
@@ -188,11 +195,12 @@ impl Terminal {
                 m.set_focus_lock_filter(id, egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true })
             });
             let events = ui.input(|i| i.events.clone());
+            let bracketed = self.parser.lock().is_ok_and(|p| p.screen().bracketed_paste());
             let mut out: Vec<u8> = Vec::new();
             for e in events {
                 match e {
                     egui::Event::Text(t) => out.extend_from_slice(t.as_bytes()),
-                    egui::Event::Paste(t) => out.extend_from_slice(t.as_bytes()),
+                    egui::Event::Paste(t) => out.extend_from_slice(paste_bytes(&t, bracketed).as_bytes()),
                     egui::Event::Copy => out.push(3),
                     egui::Event::Cut => out.push(24),
                     egui::Event::Key { key, pressed: true, modifiers, .. } => {

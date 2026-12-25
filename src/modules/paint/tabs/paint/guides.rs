@@ -243,7 +243,7 @@ impl Paint {
             ui.separator();
             let has = self.rules.guides.get(&d.id).is_some_and(|g| !g.is_empty());
             if crate::theme::enabled_group(ui, has, "There are no guides on this canvas", |ui| {
-                crate::ui::menu::item(ui, "delete", "Clear guides").on_hover_text("Take every guide off this canvas")
+                crate::ui::menu::item(ui, "clear", "Clear guides").on_hover_text("Take every guide off this canvas")
             })
             .inner
             .clicked()

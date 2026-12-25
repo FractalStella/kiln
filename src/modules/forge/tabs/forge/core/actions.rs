@@ -65,7 +65,10 @@ impl Engine {
                 }
             }
         }
-        let open: Vec<Bottom> = [Bottom::Tiles, Bottom::Frames, Bottom::Audio].into_iter().filter(|tool| self.tool_open(*tool)).collect();
+        self.tile_layer_sync();
+        // Painting needs the layer's tiles also while their tab is shut.
+        let read = |tool: &Bottom| self.tool_open(*tool) || (*tool == Bottom::Tiles && self.painting_tiles());
+        let open: Vec<Bottom> = [Bottom::Tiles, Bottom::Frames, Bottom::Audio].into_iter().filter(read).collect();
         let panel_for: Option<(Vec<Bottom>, String)> = Some((open.clone(), self.sel.clone()));
         if !open.is_empty()
             && self.scene.is_some()
@@ -134,25 +137,7 @@ impl Engine {
             self.call("sm", json!([s]), Rk::Sm);
             ctx.request_repaint_after(Duration::from_millis(250));
         }
-        if self.anim_play {
-            let dt = ctx.input(|i| i.stable_dt);
-            self.anim_time += dt;
-            let len = self
-                .anims
-                .as_array()
-                .and_then(|a| a.iter().find(|x| x["n"].as_str() == Some(&self.anim_cur)))
-                .and_then(|x| x["len"].as_f64())
-                .unwrap_or(1.0) as f32;
-            if self.anim_time > len {
-                self.anim_time = 0.0;
-            }
-            if self.anim_sent.elapsed() > Duration::from_millis(30) {
-                self.anim_sent = Instant::now();
-                let (s, c, t) = (self.anim_for.clone(), self.anim_cur.clone(), self.anim_time);
-                self.call("anim_seek", json!([s, c, t]), Rk::Quiet);
-            }
-            ctx.request_repaint();
-        }
+        self.anim_tick(ctx);
     }
 
     pub(super) fn run(&mut self, a: Act) {
@@ -194,7 +179,7 @@ impl Engine {
                 if let Some(root) = self.project() {
                     match assets::create_variant(&root, &base) {
                         Ok(made) => {
-                            self.files_at = Instant::now() - Duration::from_secs(60);
+                            self.files_at = crate::util::time::instant_ago(60);
                             let res = res_path(&root, &made);
                             self.open_scene(res);
                             notify(Level::Success, "Variant created. Changes apply to the variant only.");
@@ -202,10 +187,6 @@ impl Engine {
                         Err(error) => notify(Level::Error, format!("{error:#}")),
                     }
                 }
-            }
-            Act::TogglePolyEdit => {
-                self.xf.x.poly.on = !self.xf.x.poly.on;
-                self.xf.x.poly.for_sel.clear();
             }
             Act::Restart => {
                 self.crash = Crash::default();
@@ -331,7 +312,7 @@ impl Engine {
                 }
             }
             Act::ShowWiring => self.xf.x.dock_asks.push(docks::Ask::Show(docks::LINKS)),
-            Act::PathAdding(on) => self.xf.x.handles.adding = on,
+            Act::ShowScript(node) => self.xf.x.insp.to_script = Some(node),
             Act::PickLink(link) => {
                 self.xf.x.anim.link = link.clone();
                 self.xf.x.anim.link_info = Value::Null;
@@ -403,6 +384,7 @@ impl Engine {
             h.tab = tab;
             if let Some(sub) = sub {
                 h.ps.sub = sub;
+                h.ps.g.search.clear();
             }
         }
         self.apply_workspace(workspaces::WORKSPACE_PROJECT);

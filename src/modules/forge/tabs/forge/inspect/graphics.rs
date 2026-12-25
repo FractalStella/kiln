@@ -189,7 +189,7 @@ fn section_key(full: &str) -> (&str, &str) {
 }
 
 pub(super) fn read_current(project: &Path) -> BTreeMap<String, String> {
-    let text = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
+    let text = crate::project::godot::settings_text(project);
     let mut out = BTreeMap::new();
     for (full, ..) in ROWS {
         let (sec, key) = section_key(full);
@@ -441,9 +441,9 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
         );
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            if crate::theme::btn_any(ui, format!("Preview {} in the Stage", PRESETS[p].0))
+            if crate::theme::btn_any(ui, format!("Preview {} in the scene view", PRESETS[p].0))
                 .on_hover_text(
-                    "Shows anti-aliasing, 3D scale and scene effects of this preset in the Stage view without changing the project",
+                    "Shows anti-aliasing, 3D scale and scene effects of this preset in the scene view without changing the project",
                 )
                 .clicked()
             {

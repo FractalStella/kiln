@@ -43,6 +43,7 @@ mod drops;
 mod edit_menu;
 mod effects;
 mod exporting;
+mod fields;
 mod file_formats;
 mod fill;
 mod filter_brush;
@@ -127,7 +128,8 @@ struct Doc {
     id: u32,
     buf: PixBuf,
     gpu: GpuDoc,
-    rev: u32,
+    /// The shared texture's revision this canvas last put there or was read from.
+    rev: Cell<u32>,
     push_at: Cell<Option<Instant>>,
     stack: layers::Stack,
     /// The all-layers picture on the CPU, composed only when something reads it while the GPU draws the canvas.
@@ -140,6 +142,8 @@ struct Doc {
     shown_on_gpu: bool,
     /// When `show` last drew this canvas (`drop_idle_gpu`).
     shown_at: Option<Instant>,
+    /// The mark of the shared texture at a revision (`Doc::picture_mark`).
+    mark: Cell<Option<(u32, u64)>>,
 }
 
 impl Paint {
@@ -375,6 +379,7 @@ pub struct Paint {
     pen: parts::Pen,
     /// The pointer is over the canvas, so the Back button (pen, mouse, Alt+Left) undoes instead of leaving Paint.
     back_undoes: bool,
+    keys_were: parts::KeysWere,
     /// The pointer button that started the drag in progress.
     drag_button: Option<egui::PointerButton>,
     /// The Navigator's picture, kept while the canvas does not change: (doc id, revision, texture).
@@ -529,7 +534,7 @@ impl Tab for Paint {
         let moving = doc.stack.animation(&doc.buf);
         let (w, flat) = match &moving {
             Some(f) => (f.strip_w(), f.strip()),
-            None => (doc.buf.w as u32, doc.stack.flat(&doc.buf)),
+            None => (doc.buf.w as u32, self.settled_flat(doc)),
         };
         let h = doc.buf.h as u32;
         let tags = cx.shared.texture(doc.id).map(|t| t.tags).unwrap_or_default();
@@ -548,6 +553,9 @@ impl Tab for Paint {
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         self.shell_menus(ui);
     }
+    fn edit_items(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.shell_edit_items(ui);
+    }
     fn has_file_items(&self) -> bool {
         true
     }
@@ -558,15 +566,17 @@ impl Tab for Paint {
         self.shell_bar_end(ui, cx);
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
-        if crate::theme::rename_key(ui.ctx()) {
-            crate::theme::focus_field(ui.ctx(), "paint_layer_name");
-        }
+        let rename = crate::theme::rename_key(ui.ctx());
         let ctx = ui.ctx().clone();
         // One type scale and control size for all of Paint's chrome (docs/design.md, Redesign system).
         crate::theme::chrome_scale(ui.style_mut());
         self.consume_shared_events(cx);
         self.board_pick(ui);
         let mut doc = self.sync(cx);
+        if rename && let Some(d) = &doc {
+            self.show_panel("layers");
+            layer_panel::rename_layer(&ctx, d.stack.list[d.stack.active].uid);
+        }
         self.sym_load(doc.as_ref());
         self.pick.doc_open = doc.as_ref().map(|d| d.id);
         self.timelapse_capture(cx);
@@ -600,6 +610,9 @@ impl Tab for Paint {
             let name = cx.shared.texture(d.id).map_or("texture".into(), |t| t.name.clone());
             self.duplicate_canvas(cx, d, &format!("{name}_copy"));
         }
+        // Directly under Kiln's top bar, above the tool bar (the accepted picture): the bar's options belong to the canvas
+        // the tab shows.
+        self.canvas_tabs(ui, cx, &mut doc);
         if doc.is_some() {
             crate::theme::tool_strip(ui, "paint_tool_bar", |ui| self.tool_bar(ui, &mut doc));
         }
@@ -623,7 +636,6 @@ impl Tab for Paint {
         let empty = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {
-                self.canvas_tabs_row(ui, cx, &mut doc);
                 let empty = self.canvas_ui(ui, &mut doc);
                 self.board_ui(ui, cx);
                 empty
@@ -669,6 +681,7 @@ impl Tab for Paint {
             self.canvases.docs.insert(d.id, d);
         }
         self.pick.doc_open = None;
+        self.keys_were = parts::KeysWere { field: ctx.text_edit_focused(), popup: egui::Popup::is_any_open(&ctx) };
     }
     fn open_asset_file(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         // Read on a worker (B8); `take_loads` makes the canvas, or says why it could not.
@@ -688,7 +701,7 @@ impl Tab for Paint {
         let made = self.canvases.linked.context("this canvas was not opened from the game").and_then(|id| {
             let doc = self.canvases.docs.get(&id).context("the canvas opened from the game was closed")?;
             let tags = cx.shared.texture(id).map(|t| t.tags).unwrap_or_default();
-            crate::imgfmt::png_tagged(doc.buf.w as u32, doc.buf.h as u32, &doc.stack.flat(&doc.buf), tags)
+            crate::imgfmt::png_tagged(doc.buf.w as u32, doc.buf.h as u32, &self.settled_flat(doc), tags)
         });
         Some(made)
     }
@@ -744,11 +757,12 @@ impl Tab for Paint {
             if d.push_at.get().is_some() {
                 let flat = match (&d.view, held.get(&d.id)) {
                     (_, Some(b)) => d.stack.flat(b),
-                    (Some(view), None) if d.buf.dirty.is_none() && d.stale.is_none() && !d.stack.simple() => view.px.clone(),
+                    (Some(view), None) if d.buf.dirty.is_none() && d.stale.is_none() && !d.stack.simple() && !d.stack.shows_mask() => {
+                        view.px.clone()
+                    }
                     _ => d.stack.flat(&d.buf),
                 };
-                cx.shared.update_texture(d.id, d.buf.w as u32, d.buf.h as u32, flat);
-                d.push_at.set(None);
+                d.share(cx, flat);
             }
         }
         let saved = self.saved();
@@ -773,17 +787,25 @@ impl Tab for Paint {
         let mut used = std::collections::HashSet::new();
         for (id, d) in &self.canvases.docs {
             match Self::save_stack(&self.canvases.pngs, &d.stack, held.get(id).unwrap_or(&d.buf), Some(&mut used)) {
-                Ok(Some(made)) => {
+                Ok(Some(mut made)) => {
+                    if let Some(mark) = cx.shared.texture(*id).and_then(|t| d.picture_mark(t)) {
+                        layers::put_mark(&mut made.0, mark);
+                    }
                     all.insert(*id, made);
                 }
                 Ok(None) => {
                     all.remove(id);
                 }
-                // The layers saved last time stay: an empty picture in place of one would lose that layer.
-                Err(e) => crate::modules::notify(
-                    crate::modules::Level::Error,
-                    format!("Paint could not save the layers of a canvas, so their last saved state is kept: {e}"),
-                ),
+                // No layers rather than wrong ones: an empty picture in place of one would lose that layer unseen.
+                Err(e) => {
+                    let name = cx.shared.texture(*id).map_or("a canvas", |t| t.name.as_str());
+                    crate::modules::notify(
+                        crate::modules::Level::Error,
+                        format!(
+                            "This save holds {name} as one flat picture: a layer could not be written ({e}). Keep Paint open and save again"
+                        ),
+                    );
+                }
             }
         }
         self.canvases.pngs.lock().unwrap_or_else(|e| e.into_inner()).retain(|k, _| used.contains(k));
@@ -795,21 +817,24 @@ impl Tab for Paint {
         }
         out
     }
-    fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
-        self.canvases.docs.clear();
-        self.canvases.thumbs.clear();
-        self.canvases.anims.clear();
-        self.canvases.kept.clear();
-        // The next document's canvases and layers count from the same numbers.
-        self.frames = Default::default();
-        self.reset_view_state();
+    fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, cx: &mut TabCtx) {
+        self.forget_project();
+        self.canvases.loads = Default::default();
+        self.canvases.imports.clear();
         self.load_timelapse(e);
         for (name, bytes) in e {
             let Some(id) = name.strip_prefix("layers/").and_then(|n| n.strip_suffix(".json")).and_then(|n| n.parse::<u32>().ok()) else {
                 continue;
             };
             let Some(meta) = crate::project::parse::<serde_json::Value>(bytes) else { continue };
-            let pictures: Vec<Vec<u8>> = (0..).map_while(|k| e.get(&format!("layers/{id}_{k}.png")).cloned()).collect();
+            // One picture a layer, then at most one mask each. A missing one leaves its place empty, so the ones after
+            // it stay with their layers (`Stack::load` says which are missing).
+            let most = 2 * meta["layers"].as_array().map_or(0, Vec::len);
+            let mut pictures: Vec<Vec<u8>> =
+                (0..most).map(|k| e.get(&format!("layers/{id}_{k}.png")).cloned().unwrap_or_default()).collect();
+            while pictures.last().is_some_and(Vec::is_empty) {
+                pictures.pop();
+            }
             self.canvases.kept.insert(id, (meta, pictures));
         }
         if let Some((s, raw)) =
@@ -823,6 +848,7 @@ impl Tab for Paint {
             self.col.palette = s.palette;
             self.col.palette_before = None;
             self.canvases.cur = s.cur;
+            self.pick.sel_of = s.cur;
             self.tool = s.tool;
             self.col.wheel = s.wheel;
             self.kit = s.kit.unwrap_or_else(|| tool_kit::ToolKit::from_old_state(&raw));
@@ -842,6 +868,8 @@ impl Tab for Paint {
                 }
             }
         }
+        // What was logged before this file came is about other canvases: a reset in it would empty what was just read.
+        self.ev_cursor = cx.shared.cursor();
     }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
         self.scenario(cx);

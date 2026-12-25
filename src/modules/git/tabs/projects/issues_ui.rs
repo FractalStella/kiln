@@ -24,7 +24,7 @@ impl Projects {
             }
             Some(Ok(v)) => {
                 if v.is_empty() {
-                    crate::theme::empty_note(ui, "star", "Nothing open", "");
+                    crate::theme::empty_note(ui, "empty", "Nothing open", "");
                 }
                 for i in v {
                     ui.horizontal_wrapped(|ui| {

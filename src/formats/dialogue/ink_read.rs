@@ -668,7 +668,8 @@ pub fn from_ink(source: &str, keep: &Dialogue) -> Result<Dialogue, Vec<String>> 
     for (name, parts) in sections {
         let title = titles.get(&name).cloned().unwrap_or_else(|| name.clone());
         let mut graph = Graph::new(&title);
-        if let Some(old) = keep.graphs.iter().find(|g| g.name == title) {
+        // Two conversations may have one name: each keeps its own, in order.
+        if let Some(old) = keep.graphs.iter().find(|g| g.name == title && d.graphs.iter().all(|made| made.id != g.id)) {
             graph.id = old.id.clone();
             graph.groups = old.groups.clone();
         }

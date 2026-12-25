@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug)]
 pub struct Comp {
+    /// The file the list was asked for.
+    pub file: PathBuf,
     pub start: usize,
     pub items: Vec<Suggestion>,
     pub sel: usize,
@@ -81,8 +83,8 @@ impl Host for Code {
         Code::say(self, msg);
     }
 
-    fn show_completion(&mut self, _file: &Path, start: usize, _typed: &str, items: Vec<Suggestion>) {
-        self.comp = Some(Comp { start, items, sel: 0 });
+    fn show_completion(&mut self, file: &Path, start: usize, _typed: &str, items: Vec<Suggestion>) {
+        self.comp = Some(Comp { file: file.to_path_buf(), start, items, sel: 0 });
     }
 
     fn hide_completion(&mut self) {
@@ -106,6 +108,10 @@ impl Host for Code {
 
     fn tab_size(&self) -> u32 {
         self.prefs.tab_size.max(1) as u32
+    }
+
+    fn written(&mut self, file: &Path, old: &str, _new: &str) {
+        super::history::keep(file, old);
     }
 
     fn jumped(&mut self) {
@@ -239,9 +245,25 @@ impl Code {
         self.ide.accepted(&path, &text, &item.raw);
     }
 
+    /// The list still belongs to the word at the caret: the same file, and nothing but a name since its start.
+    fn comp_fits(&self) -> bool {
+        let (Some(c), Some(d)) = (&self.comp, self.docs.get(self.cur)) else { return false };
+        d.path == c.file
+            && d.cursor >= c.start
+            && d.text.chars().skip(c.start).take(d.cursor - c.start).all(|ch| ch.is_alphanumeric() || ch == '_')
+    }
+
     pub(super) fn comp_keys(&mut self, ctx: &egui::Context) {
+        if self.comp.is_some() && !self.comp_fits() {
+            self.comp = None;
+        }
+        // Another field with the keyboard keeps its arrows and Enter.
+        let editing = self.docs.get(self.cur).is_some_and(|d| ctx.memory(|m| m.has_focus(d.id())));
         let Some(c) = &mut self.comp else { return };
-        let kc = |k: Key| ctx.input_mut(|i| i.consume_key(Modifiers::NONE, k));
+        if !editing {
+            return;
+        }
+        let kc = |k: Key| super::take_key(ctx, Modifiers::NONE, k);
         if kc(Key::ArrowDown) {
             c.sel = (c.sel + 1).min(c.items.len().saturating_sub(1));
         } else if kc(Key::ArrowUp) {

@@ -244,7 +244,9 @@ pub(super) fn font_menu(ui: &mut egui::Ui, ed: &mut Editor, st: &Style, filter: 
     crate::theme::kit::ComboBox::from_id_salt("scribe_font")
         .width(128.0)
         .height(520.0)
-        .selected_text(label)
+        .selected_text(label.as_str())
+        // A computer's font names have any length; the tip has the whole name.
+        .truncate()
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show_ui(ui, |ui| {
             ui.set_min_width(250.0);
@@ -297,7 +299,7 @@ pub(super) fn font_menu(ui: &mut egui::Ui, ed: &mut Editor, st: &Style, filter: 
             }
         })
         .response
-        .on_hover_text("Font");
+        .on_hover_text(format!("Font: {label}"));
     if let Some(path) = crate::ui::files::take("scribe_face") {
         match faces::own_folder().ok_or_else(|| anyhow::anyhow!("No data folder")).and_then(|d| faces::import(&path, &d)) {
             Ok(name) => {
@@ -371,16 +373,42 @@ pub(super) fn ruler(ui: &mut egui::Ui, ed: &mut Editor) {
     }
 }
 
+/// A menu row with its keys, which closes the menu when it is clicked.
+fn menu_item(ui: &mut egui::Ui, label: &str, keys: &str) -> bool {
+    let clicked = crate::ui::menu::item(ui, "", &format!("{label}  {keys}")).clicked();
+    if clicked {
+        ui.close();
+    }
+    clicked
+}
+
 impl Scribe {
+    /// Scribe's rows in Edit (`Tab::edit_items`).
+    pub(super) fn edit_rows(&mut self, ui: &mut egui::Ui) {
+        ui.separator();
+        if menu_item(ui, "Cut", "Ctrl+X") {
+            let ctx = ui.ctx().clone();
+            self.ed.cut_selection(&ctx);
+        }
+        if menu_item(ui, "Copy", "Ctrl+C") {
+            let ctx = ui.ctx().clone();
+            self.ed.copy(&ctx);
+        }
+        if menu_item(ui, "Select all", "Ctrl+A") {
+            self.ed.select_all();
+        }
+        ui.separator();
+        if menu_item(ui, "Find", "Ctrl+F") {
+            self.todo.push("find");
+        }
+        if menu_item(ui, "Find and replace", "Ctrl+H") {
+            self.todo.push("replace");
+        }
+    }
+
     /// Scribe's menus in the ☰ (`Tab::menus`).
     pub(super) fn menu_rows(&mut self, ui: &mut egui::Ui) {
-        let item = |ui: &mut egui::Ui, label: &str, keys: &str| {
-            let r = crate::ui::menu::item(ui, "", &format!("{label}  {keys}")).clicked();
-            if r {
-                ui.close();
-            }
-            r
-        };
+        let item = menu_item;
         crate::ui::menu::named(ui, "paper", "Document", |ui| {
             ui.set_min_width(250.0);
             if item(ui, "Open a document…", "Ctrl+O") {
@@ -404,34 +432,6 @@ impl Scribe {
                 }
             });
         });
-        crate::ui::menu::named(ui, "pen", "Edit", |ui| {
-            ui.set_min_width(220.0);
-            if item(ui, "Undo", "Ctrl+Z") {
-                self.ed.undo();
-            }
-            if item(ui, "Redo", "Ctrl+Y") {
-                self.ed.redo();
-            }
-            ui.separator();
-            if item(ui, "Cut", "Ctrl+X") {
-                let ctx = ui.ctx().clone();
-                self.ed.cut_selection(&ctx);
-            }
-            if item(ui, "Copy", "Ctrl+C") {
-                let ctx = ui.ctx().clone();
-                self.ed.copy(&ctx);
-            }
-            if item(ui, "Select all", "Ctrl+A") {
-                self.ed.select_all();
-            }
-            ui.separator();
-            if item(ui, "Find", "Ctrl+F") {
-                self.todo.push("find");
-            }
-            if item(ui, "Find and replace", "Ctrl+H") {
-                self.todo.push("replace");
-            }
-        });
         crate::ui::menu::named(ui, "eye", "View", |ui| {
             ui.set_min_width(200.0);
             crate::ui::menu::check(ui, &mut self.outline, "Outline");
@@ -449,7 +449,7 @@ impl Scribe {
             if item(ui, "Picture…", "") {
                 self.todo.push("image");
             }
-            crate::ui::menu::sub(ui, "grid", "Table", |ui| {
+            crate::ui::menu::sub(ui, "table", "Table", |ui| {
                 for (r, c) in [(2, 2), (3, 3), (4, 3), (5, 4), (8, 5)] {
                     if crate::ui::menu::item(ui, "", &crate::util::text::pl(format!("{c} column(s) × {r} rows"))).clicked() {
                         self.ed.insert_table(r, c);
@@ -582,12 +582,12 @@ impl Scribe {
                 }
             },
             |ui| {
-                if crate::theme::btn(ui, "+").on_hover_text("Zoom in").clicked() {
+                if crate::theme::icon_btn(ui, "zoom_in", "Zoom in").clicked() {
                     zoom = (zoom + 0.1).min(3.0);
                 }
                 ui.spacing_mut().slider_width = 110.0;
                 ui.add(crate::theme::kit::Slider::new(&mut zoom, 0.4..=3.0).show_value(false));
-                if crate::theme::btn(ui, "−").on_hover_text("Zoom out").clicked() {
+                if crate::theme::icon_btn(ui, "zoom_out", "Zoom out").clicked() {
                     zoom = (zoom - 0.1).max(0.4);
                 }
                 theme::fact(ui, "zoom", format!("{:.0}%", zoom * 100.0));

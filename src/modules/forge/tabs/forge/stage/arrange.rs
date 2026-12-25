@@ -1,5 +1,4 @@
 use super::*;
-use crate::ui::window;
 use eframe::egui::{Pos2, Rect, Stroke, pos2, vec2};
 
 #[derive(Clone)]
@@ -8,6 +7,7 @@ pub struct Arrange {
     pub ruler: Option<((f32, f32), (f32, f32))>,
     pub rot_step: f32,
     pub scale_step: f32,
+    /// Asks the row above the scene to open its snap steps.
     pub snap_open: bool,
     pub under_mouse: Vec<String>,
     pub surface: bool,
@@ -50,8 +50,8 @@ impl Engine {
         vec![self.sel.clone()]
     }
 
-    /// The Arrange drop-down was removed (user, 2026-12-21): its entries live in the tool column, the selection's
-    /// buttons and keys. This keeps the host's smart snap in step with the tool column's switch.
+    /// The Arrange drop-down was removed (user, 2026-12-21): its entries live in the row above the scene and in keys. This
+    /// keeps the host's smart snap in step with that row's switches.
     pub(super) fn arrange_sync(&mut self) {
         if self.xf.x.arrange.smart != self.xf.x.arrange.smart_sent {
             self.xf.x.arrange.smart_sent = self.xf.x.arrange.smart;
@@ -75,28 +75,6 @@ impl Engine {
         self.send_cams();
     }
 
-    pub(super) fn arrange_windows(&mut self, ctx: &egui::Context) {
-        if self.xf.x.arrange.snap_open {
-            let mut open: bool = true;
-            window::Window::new("Snap settings").collapsible(false).resizable(false).open(&mut open).show(ctx, |ui| {
-                theme::dialog_look(ui);
-                egui::Grid::new("snap_settings").num_columns(2).show(ui, |ui| {
-                    ui.label("Move step");
-                    ui.add(crate::theme::kit::DragValue::new(&mut self.xf.step).range(0.01..=1000.0).speed(0.1));
-                    ui.end_row();
-                    ui.label("Turn step");
-                    ui.add(crate::theme::kit::DragValue::new(&mut self.xf.x.arrange.rot_step).range(0.1..=180.0).speed(0.5).suffix("°"));
-                    ui.end_row();
-                    ui.label("Size step");
-                    ui.add(crate::theme::kit::DragValue::new(&mut self.xf.x.arrange.scale_step).range(0.01..=10.0).speed(0.01));
-                    ui.end_row();
-                });
-                crate::forge_ui::toggle(ui, &mut self.xf.snap, &keymap::KEYS.row("Snapping on", "snap"), "");
-            });
-            self.xf.x.arrange.snap_open = open;
-        }
-    }
-
     pub(super) fn draw_screen_frame(&self, painter: &egui::Painter, mapper: &nav::Mapper) {
         if !self.xf.nav.show_frame {
             return;
@@ -107,7 +85,7 @@ impl Engine {
         let size: (f32, f32) = match cached {
             Some((at, size)) if at.elapsed() < Duration::from_secs(5) => size,
             _ => {
-                let text: String = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
+                let text: String = crate::project::godot::settings_text(&project);
                 let read = |name: &str, fallback: f32| pcfg::get(&text, name).and_then(|v| v.trim().parse().ok()).unwrap_or(fallback);
                 let size: (f32, f32) =
                     (read("display/window/size/viewport_width", 1152.0), read("display/window/size/viewport_height", 648.0));

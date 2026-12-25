@@ -871,3 +871,96 @@ fn linear_light_mixes_saturated_colours_without_going_dark() {
     // Opaque colours over each other are the same in both: only the in-between changes.
     assert_eq!(mix(green, red, 1.0, 0, BlendSpace::Linear), red);
 }
+
+/// The mask shown in grey is only on the screen: saved with that as its picture, a canvas lost its layers.
+#[test]
+fn the_picture_stays_the_picture_while_the_canvas_shows_a_mask() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.add(&mut b, Some([255u8, 0, 0, 255].repeat(16)), None);
+    s.add_mask(&mut b, Some(vec![255; 16]));
+    s.mask_view = true;
+    assert!(s.shows_mask());
+    let flat = s.flat(&b);
+    assert_eq!(&flat[0..4], &[255, 0, 0, 255]);
+    let mut screen = vec![0; b.px.len()];
+    s.show_into(&b, &mut screen, b.full());
+    assert_eq!(&screen[0..4], &[255, 255, 255, 255], "the canvas shows the mask");
+    let (meta, pictures) = s.save(&b).unwrap().unwrap();
+    assert!(Stack::load(&meta, &pictures, &flat, 4, 4).is_some(), "the saved layers still make the saved picture");
+}
+
+#[test]
+fn undoing_a_merge_after_an_undone_bring_back_returns_its_layers() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.track(true);
+    s.add(&mut b, Some([255u8, 0, 0, 255].repeat(16)), Some("Top".into()));
+    s.track(true);
+    s.merge_down(&mut b);
+    assert_eq!(s.list.len(), 1);
+    s.restore(&mut b);
+    s.track(true);
+    assert_eq!(s.list.len(), 2);
+    assert!(s.undo(&mut b));
+    assert_eq!(s.list.len(), 1, "the brought back layer goes");
+    assert!(s.undo(&mut b));
+    assert_eq!(names(&s), ["Layer 1", "Top"], "and the merge gives it back");
+    assert!(s.redo(&mut b));
+    assert_eq!(s.list.len(), 1);
+}
+
+fn revision_of(s: &Stack, b: &PixBuf) -> u64 {
+    use std::hash::Hasher;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    s.revision(b, &mut h);
+    h.finish()
+}
+#[test]
+fn a_ruler_change_counts_as_unsaved() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.edit_rulers(&b, |r| r.sym.x = false);
+    let before = revision_of(&s, &b);
+    s.edit_rulers(&b, |r| r.sym.x = true);
+    assert_ne!(revision_of(&s, &b), before);
+    s.set_blend(&mut b, BlendSpace::Gamma);
+    assert_eq!(s.steps().0.last().map(|r| r.text.as_str()), Some("Linear blending off"));
+    assert!(s.undo(&mut b));
+    assert_eq!(s.blend, BlendSpace::Linear);
+    assert!(s.redo(&mut b));
+    assert_eq!(s.blend, BlendSpace::Gamma);
+}
+
+#[test]
+fn undo_memory_counts_the_layers_taken_out() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.track(true);
+    for _ in 0..6 {
+        s.add(&mut b, None, None);
+        s.track(true);
+        s.remove(&mut b);
+        s.track(true);
+    }
+    assert_eq!((s.removed.len(), s.history.len()), (6, 12));
+    let layer = 4 * 4 * 4;
+    s.keep_budget(2 * layer);
+    assert!(s.removed.len() <= 3, "the oldest removals went");
+    assert!(!s.history.is_empty() && s.undo(&mut b), "the newest step is still there");
+    assert_eq!(s.list.len(), 2, "and brings its layer back");
+}
+
+#[test]
+fn a_copy_of_a_layer_takes_every_setting_but_its_place_and_reference() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.add(&mut b, None, Some("Ink".into()));
+    let l = &mut s.list[1];
+    (l.opacity, l.mode, l.clipped, l.lock_pos, l.reference, l.tint_on) = (0.5, 3, true, true, true, true);
+    s.duplicate(&mut b);
+    let (from, to) = (&s.list[1], &s.list[2]);
+    assert_eq!(to.name, "Ink copy");
+    assert_eq!((to.opacity, to.mode, to.clipped, to.lock_pos, to.tint_on), (0.5, 3, true, true, true));
+    assert!(from.reference && !to.reference, "one reference layer at a time");
+}

@@ -13,6 +13,22 @@ thread_local! {
     static CURVES: Cell<bool> = const { Cell::new(false) };
     static FSEL: RefCell<Vec<(String, i64)>> = const { RefCell::new(vec![]) };
     static FDRAG: RefCell<FDrag> = const { RefCell::new(FDrag::None) };
+    /// Whose picked keys `FSEL` holds, and what the other Rig tabs had picked.
+    static OWNER: Cell<u64> = const { Cell::new(0) };
+    static OTHERS: RefCell<std::collections::HashMap<u64, Vec<(String, i64)>>> = RefCell::default();
+}
+/// Hands the picked keys to the tab `tab`, so that one rig's keys are never moved or deleted from another's timeline.
+pub fn owned_by(tab: u64) {
+    let before = OWNER.with(|o| o.replace(tab));
+    if before == tab {
+        return;
+    }
+    FDRAG.with(|d| *d.borrow_mut() = FDrag::None);
+    OTHERS.with(|o| {
+        let mut o = o.borrow_mut();
+        let mine = o.remove(&tab).unwrap_or_default();
+        o.insert(before, FSEL.with(|s| std::mem::replace(&mut *s.borrow_mut(), mine)));
+    });
 }
 fn tq(t: f32) -> i64 {
     (t * 10000.0).round() as i64

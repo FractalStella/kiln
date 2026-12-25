@@ -15,10 +15,10 @@ const LIST_H: f32 = 240.0;
 
 /// Each page with its icon, its name and what it holds: the rows of the module's menu too.
 pub const PAGES: [(Page, &str, &str, &str); 4] = [
-    (Page::History, "pencil", "Rewrite history", "Reorder, rename, join or drop recent commits"),
-    (Page::ByHash, "duplicate", "Commit by its hash", "Copy one commit here, or undo it, by its hash (git cherry-pick, git revert)"),
+    (Page::History, "edit", "Rewrite history", "Reorder, rename, join or drop recent commits"),
+    (Page::ByHash, "commit", "Commit by its hash", "Copy one commit here, or undo it, by its hash (git cherry-pick, git revert)"),
     (Page::GitHub, "note", "Issues and pull requests", "Write, answer, review and close them on GitHub"),
-    (Page::Setup, "setup", "Project setup", "Editor, .gitignore, licence, steamcmd"),
+    (Page::Setup, "gear", "Project setup", "Editor, .gitignore, licence, steamcmd"),
 ];
 
 #[derive(Clone, Copy, PartialEq, Default)]
@@ -34,6 +34,12 @@ pub enum Page {
 pub struct GitTools {
     pub open: bool,
     page: Page,
+    /// Another git task runs, so nothing here may change the project.
+    pub busy: bool,
+    /// Something was written to GitHub, so what it lists is read again.
+    pub posted: bool,
+    /// The project all of this is about: another one starts with empty fields.
+    project: String,
     /// The project the fields below were read for.
     loaded_for: String,
     submodules: Vec<(String, bool)>,
@@ -45,15 +51,21 @@ pub struct GitTools {
     steps_for: String,
     /// The question before the history is rewritten is open.
     sure: bool,
+    /// The question before a LICENSE file is replaced is open.
+    replace_license: bool,
     hash: String,
     issue_title: String,
     issue_body: String,
     pr_head: String,
     pr_base: String,
+    /// The branch a pull request goes to when none is typed.
+    main_branch: String,
     num: String,
     comment: String,
     verdict: usize,
     net_rx: Option<mpsc::Receiver<anyhow::Result<String>>>,
+    /// Empties the fields that were sent, once they have arrived.
+    sent: Option<fn(&mut GitTools)>,
     ignore_pick: usize,
     license_pick: usize,
     owner: String,
@@ -66,6 +78,25 @@ fn action_name(a: history::Action) -> &'static str {
         history::Action::Join => "Join up",
         history::Action::Drop => "Drop",
     }
+}
+
+fn empty_title(tools: &mut GitTools) {
+    tools.issue_title.clear();
+    tools.issue_body.clear();
+}
+
+fn empty_comment(tools: &mut GitTools) {
+    tools.comment.clear();
+}
+
+/// The branch the server calls its main one, or else the likeliest here.
+fn main_branch(path: &Path) -> String {
+    let named = crate::platform::git::line(path, &["symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"]);
+    if let Some(name) = named.as_deref().and_then(|n| n.strip_prefix("origin/")) {
+        return name.to_string();
+    }
+    let here = vcs::branches(path);
+    ["main", "master"].into_iter().find(|n| here.iter().any(|b| b.0 == *n)).unwrap_or("main").to_string()
 }
 
 impl GitTools {
@@ -84,11 +115,43 @@ impl GitTools {
     fn bg<E: std::fmt::Display>(&mut self, ctx: &egui::Context, f: impl FnOnce() -> Result<String, E> + Send + 'static) {
         let (tx, rx) = mpsc::channel();
         self.net_rx = Some(rx);
+        self.sent = None;
         let c = ctx.clone();
         std::thread::spawn(move || {
             let _ = tx.send(f().map_err(|e| anyhow::anyhow!("{e:#}")));
             c.request_repaint();
         });
+    }
+
+    /// Writes to GitHub in the background; `sent` empties the fields it took.
+    fn post(&mut self, ctx: &egui::Context, sent: fn(&mut GitTools), f: impl FnOnce() -> anyhow::Result<String> + Send + 'static) {
+        self.bg(ctx, f);
+        self.sent = Some(sent);
+    }
+
+    /// Whether the project may be changed now; says why when not.
+    fn free(&mut self) -> bool {
+        if self.busy {
+            self.out = Some(Err("Another git task is still running. Wait for it to finish".into()));
+        }
+        !self.busy
+    }
+
+    fn write_license(&mut self, path: &Path) {
+        let done = vcs::add_ignore_and_license(path, None, Some(vcs::LICENSES[self.license_pick].0), self.owner.trim());
+        self.run(done.map(|_| "Wrote LICENSE".to_string()));
+    }
+
+    fn confirm_license(&mut self, ctx: &egui::Context, path: &Path) {
+        if !self.replace_license {
+            return;
+        }
+        let answer =
+            dialog::confirm(ctx, "Replace LICENSE?", "The project already has a LICENSE file. Its text is lost.", "Replace LICENSE");
+        if answer == Answer::Main {
+            self.write_license(path);
+        }
+        self.replace_license = answer.waiting();
     }
 
     fn confirm(&mut self, ctx: &egui::Context, path: &Path) {
@@ -98,7 +161,7 @@ impl GitTools {
         let warning =
             "Dropped and joined commits are changed for good. Only do this to commits you have not pushed.\nThis cannot be undone.";
         let answer = dialog::confirm(ctx, "Rewrite history?", warning, "Rewrite");
-        if answer == Answer::Main {
+        if answer == Answer::Main && self.free() {
             let r = history::rewrite(path, &self.steps);
             if r.is_ok() {
                 self.steps_for.clear();
@@ -111,6 +174,10 @@ impl GitTools {
     fn poll(&mut self, ctx: &egui::Context) {
         if let Some(rx) = &self.net_rx {
             if let Ok(r) = rx.try_recv() {
+                if let Some(empty) = self.sent.take().filter(|_| r.is_ok()) {
+                    empty(self);
+                    self.posted = true;
+                }
                 self.out = Some(r.map_err(|e| format!("{e:#}")));
                 self.net_rx = None;
                 // It may have fetched submodules.
@@ -123,10 +190,14 @@ impl GitTools {
 
     /// Draws the dialog. True when it changed something that the panels show.
     pub fn show(&mut self, ctx: &egui::Context, path: &Path, branch: &str, slug: Option<&str>, cfg: &mut net::Cfg) -> bool {
-        self.poll(ctx);
         let key = path.to_string_lossy().into_owned();
+        if self.project != key {
+            *self = GitTools { open: self.open, page: self.page, busy: self.busy, project: key.clone(), ..Default::default() };
+        }
+        self.poll(ctx);
         if self.loaded_for != key {
             self.submodules = history::submodules(path);
+            self.main_branch = main_branch(path);
             self.loaded_for = key;
         }
         let dialog = Dialog::new("Git commands").cancel("Close").width(DIALOG_W).height(DIALOG_H);
@@ -147,6 +218,7 @@ impl GitTools {
             self.say(ui, buttons);
         });
         self.confirm(ctx, path);
+        self.confirm_license(ctx, path);
         if !answer.waiting() {
             self.open = false;
         }
@@ -222,11 +294,11 @@ impl GitTools {
             let ready = !self.hash.trim().is_empty();
             theme::enabled_group(ui, ready, "Type a commit hash first", |ui| {
                 let tip = "Adds that commit from another branch to this one (git cherry-pick)";
-                if theme::btn_icon(ui, "duplicate", "Copy it here").on_hover_text(tip).clicked() {
+                if theme::btn_icon(ui, "copy", "Copy it here").on_hover_text(tip).clicked() && self.free() {
                     self.run(vcs::cherry_pick(path, self.hash.trim()).map(|new| format!("Copied as {new}")));
                 }
                 let tip = "Makes a new commit that undoes it. History is kept (git revert)";
-                if theme::btn_icon(ui, "undo", "Undo it").on_hover_text(tip).clicked() {
+                if theme::btn_icon(ui, "undo", "Undo it").on_hover_text(tip).clicked() && self.free() {
                     self.run(vcs::revert_commit(path, self.hash.trim()).map(|new| format!("Undone in {new}")));
                 }
             });
@@ -250,19 +322,21 @@ impl GitTools {
         ui.add(
             crate::theme::kit::TextEdit::multiline(&mut self.issue_body).hint_text("Details").desired_rows(3).desired_width(f32::INFINITY),
         );
+        let waiting = self.net_rx.is_some();
+        const WAIT: &str = "Waiting for GitHub";
         ui.horizontal(|ui| {
-            if crate::theme::btn(ui, "New issue").clicked() {
+            if theme::enabled_group(ui, !waiting, WAIT, |ui| theme::btn(ui, "New issue")).inner.clicked() {
                 let (s, t, b, k) = (slug.clone(), self.issue_title.clone(), self.issue_body.clone(), tok.clone());
-                self.bg(ui.ctx(), move || remote::create_issue(&k, &s, &t, &b, &[]).map(|u| format!("Created {u}")));
+                self.post(ui.ctx(), empty_title, move || remote::create_issue(&k, &s, &t, &b, &[]).map(|u| format!("Created {u}")));
             }
             ui.add(crate::theme::kit::TextEdit::singleline(&mut self.pr_head).hint_text(branch).desired_width(100.0));
             ui.label("→");
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.pr_base).hint_text("main").desired_width(100.0));
-            if crate::theme::btn(ui, "Open pull request").clicked() {
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.pr_base).hint_text(self.main_branch.as_str()).desired_width(100.0));
+            if theme::enabled_group(ui, !waiting, WAIT, |ui| theme::btn(ui, "Open pull request")).inner.clicked() {
                 let head = if self.pr_head.is_empty() { branch.to_string() } else { self.pr_head.clone() };
-                let base = if self.pr_base.is_empty() { "main".to_string() } else { self.pr_base.clone() };
+                let base = if self.pr_base.is_empty() { self.main_branch.clone() } else { self.pr_base.clone() };
                 let (s, t, b, k) = (slug.clone(), self.issue_title.clone(), self.issue_body.clone(), tok.clone());
-                self.bg(ui.ctx(), move || remote::create_pr(&k, &s, &t, &b, &head, &base).map(|u| format!("Opened {u}")));
+                self.post(ui.ctx(), empty_title, move || remote::create_pr(&k, &s, &t, &b, &head, &base).map(|u| format!("Opened {u}")));
             }
         });
         ui.separator();
@@ -277,20 +351,24 @@ impl GitTools {
                     }
                 });
         });
-        ui.horizontal(|ui| {
-            let n: u64 = self.num.trim().trim_start_matches('#').parse().unwrap_or(0);
-            if crate::theme::btn(ui, "Comment").clicked() {
-                let (s, c, k) = (slug.clone(), self.comment.clone(), tok.clone());
-                self.bg(ui.ctx(), move || remote::comment(&k, &s, n, &c).map(|u| format!("Commented {u}")));
-            }
-            if crate::theme::btn(ui, "Submit review").clicked() {
-                let (s, c, k, v) = (slug.clone(), self.comment.clone(), tok.clone(), ["comment", "approve", "changes"][self.verdict]);
-                self.bg(ui.ctx(), move || remote::review(&k, &s, n, v, &c).map(|u| format!("Reviewed {u}")));
-            }
-            if crate::theme::btn(ui, "Close issue or pull request").clicked() {
-                let (s, k) = (slug.clone(), tok.clone());
-                self.bg(ui.ctx(), move || remote::close_issue(&k, &s, n).map(|_| "Closed".into()));
-            }
+        let number = self.num.trim().trim_start_matches('#').parse::<u64>().ok().filter(|n| *n > 0);
+        let why = if waiting { WAIT } else { "Type the number of the issue or pull request first" };
+        theme::enabled_group(ui, !waiting && number.is_some(), why, |ui| {
+            ui.horizontal(|ui| {
+                let n = number.unwrap_or_default();
+                if crate::theme::btn(ui, "Comment").clicked() {
+                    let (s, c, k) = (slug.clone(), self.comment.clone(), tok.clone());
+                    self.post(ui.ctx(), empty_comment, move || remote::comment(&k, &s, n, &c).map(|u| format!("Commented {u}")));
+                }
+                if crate::theme::btn(ui, "Submit review").clicked() {
+                    let (s, c, k, v) = (slug.clone(), self.comment.clone(), tok.clone(), ["comment", "approve", "changes"][self.verdict]);
+                    self.post(ui.ctx(), empty_comment, move || remote::review(&k, &s, n, v, &c).map(|u| format!("Reviewed {u}")));
+                }
+                if crate::theme::btn(ui, "Close issue or pull request").clicked() {
+                    let (s, k) = (slug.clone(), tok.clone());
+                    self.post(ui.ctx(), |_| {}, move || remote::close_issue(&k, &s, n).map(|_| "Closed".into()));
+                }
+            });
         });
     }
 
@@ -326,10 +404,13 @@ impl GitTools {
                 }
             });
             ui.add(crate::theme::kit::TextEdit::singleline(&mut self.owner).hint_text("Your name").desired_width(140.0));
-            if crate::theme::btn(ui, "Write LICENSE").clicked() {
-                let r = vcs::add_ignore_and_license(path, None, Some(vcs::LICENSES[self.license_pick].0), self.owner.trim())
-                    .map(|_| "Wrote LICENSE".into());
-                self.run(r);
+            let named = !self.owner.trim().is_empty();
+            if theme::enabled_group(ui, named, "Type your name first", |ui| theme::btn(ui, "Write LICENSE")).inner.clicked() {
+                if path.join("LICENSE").exists() {
+                    self.replace_license = true;
+                } else {
+                    self.write_license(path);
+                }
             }
         });
         let key = path.to_string_lossy().into_owned();

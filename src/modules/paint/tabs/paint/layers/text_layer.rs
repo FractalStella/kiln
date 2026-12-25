@@ -2,7 +2,9 @@ use super::super::buf::PixBuf;
 use super::super::ops::Img;
 use super::Stack;
 use super::undo::Step;
-use ab_glyph::{Font as _, FontRef, PxScale, ScaleFont as _, point};
+use crate::gfx::letters::Letters;
+use ab_glyph::FontArc;
+use std::sync::OnceLock;
 
 /// How the lines of a text layer sit against each other (QA-0192).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -106,11 +108,16 @@ impl TextLayer {
     }
 }
 
-/// The parsed font `n` of `FONTS`, parsed once: parsing on every frame and keystroke made typing lag.
-fn font_of(n: u8) -> Option<FontRef<'static>> {
-    static PARSED: [std::sync::OnceLock<Option<FontRef<'static>>>; FONTS.len()] = [const { std::sync::OnceLock::new() }; FONTS.len()];
+/// The letters of font `n` of `FONTS`, made once: parsing on every frame and keystroke made typing lag.
+fn letters(n: u8) -> Option<&'static Letters> {
+    static MADE: [OnceLock<Option<Letters>>; FONTS.len()] = [const { OnceLock::new() }; FONTS.len()];
     let n = usize::from(n).min(FONTS.len() - 1);
-    PARSED[n].get_or_init(|| FontRef::try_from_slice(FONTS[n].1).ok()).clone()
+    MADE[n].get_or_init(|| FontArc::try_from_slice(FONTS[n].1).ok().map(Letters::with)).as_ref()
+}
+
+/// The em of `t`: its size is the height of a line.
+fn em(t: &TextLayer, letters: &Letters) -> f32 {
+    letters.em_for_line(t.size.clamp(4, MAX_SIZE) as f32)
 }
 
 /// What the size of a text box depends on: its words, font, size and line spacing (not its place, colour or alignment).
@@ -121,44 +128,22 @@ thread_local! {
     static MEASURED: std::cell::RefCell<std::collections::HashMap<MeasureKey, (i32, i32)>> = Default::default();
 }
 
-/// The glyphs of `t` placed from (0, 0), with the size of the box that holds them.
-fn lay_out(t: &TextLayer) -> Option<(FontRef<'static>, Vec<ab_glyph::Glyph>, i32, i32)> {
-    let font = font_of(t.font)?;
-    let scaled = font.as_scaled(PxScale::from(t.size.clamp(4, MAX_SIZE) as f32));
-    let step = line_step(t);
-    let lines: Vec<&str> = t.words.split('\n').map(|l| l.trim_end_matches('\r')).collect();
-    let mut rows: Vec<(Vec<(ab_glyph::GlyphId, f32)>, f32)> = vec![];
-    for line in &lines {
-        let (mut x, mut prev, mut row) = (0.0f32, None, vec![]);
-        for letter in line.chars() {
-            let id = font.glyph_id(letter);
-            if let Some(p) = prev {
-                x += scaled.kern(p, id);
-            }
-            row.push((id, x));
-            x += scaled.h_advance(id);
-            prev = Some(id);
-        }
-        rows.push((row, x));
-    }
-    let widest = rows.iter().fold(0.0f32, |m, r| m.max(r.1));
-    let mut glyphs = vec![];
-    for (n, (row, width)) in rows.iter().enumerate() {
-        let start = line_x(widest, *width, t.align);
-        for (id, x) in row {
-            glyphs.push(id.with_scale_and_position(scaled.scale(), point(start + x, scaled.ascent() + n as f32 * step)));
-        }
-    }
+/// The lines of `t`, each with how wide it is, and the size of the box that holds them.
+fn lay_out<'a>(t: &'a TextLayer, letters: &Letters) -> (Vec<(&'a str, f32)>, i32, i32) {
+    let em = em(t, letters);
+    let line = |l: &'a str| l.trim_end_matches('\r');
+    let lines: Vec<(&str, f32)> = t.words.split('\n').map(line).map(|l| (l, letters.width(l, em))).collect();
+    let widest = lines.iter().fold(0.0f32, |m, l| m.max(l.1));
     let w = (widest.ceil() as i32 + 2).min(8192);
-    let h = ((scaled.height() + (lines.len().max(1) - 1) as f32 * step).ceil() as i32 + 2).min(8192);
-    Some((font, glyphs, w, h))
+    let h = ((letters.line(em) + (lines.len() - 1) as f32 * line_step(t)).ceil() as i32 + 2).min(8192);
+    (lines, w, h)
 }
 
 /// How far apart `t`'s lines are, in pixels: the font's line height times the layer's line spacing.
 pub fn line_step(t: &TextLayer) -> f32 {
-    let Some(font) = font_of(t.font) else { return t.size as f32 };
-    let scaled = font.as_scaled(PxScale::from(t.size.clamp(4, MAX_SIZE) as f32));
-    (scaled.height() + scaled.line_gap()) * t.gap as f32 / 100.0
+    let Some(letters) = letters(t.font) else { return t.size as f32 };
+    let em = em(t, letters);
+    (letters.line(em) + letters.gap(em)) * t.gap as f32 / 100.0
 }
 
 /// The size of the box around `t`'s words, in pixels.
@@ -167,7 +152,10 @@ pub fn measure(t: &TextLayer) -> (i32, i32) {
     if let Some(hit) = MEASURED.with(|m| m.borrow().get(&key).copied()) {
         return hit;
     }
-    let size = lay_out(t).map_or((0, 0), |(_, _, w, h)| (w, h));
+    let size = letters(t.font).map_or((0, 0), |l| {
+        let (_, w, h) = lay_out(t, l);
+        (w, h)
+    });
     MEASURED.with(|m| {
         let mut m = m.borrow_mut();
         if m.len() > 64 {
@@ -186,24 +174,19 @@ pub fn covers(t: &TextLayer, x: i32, y: i32) -> bool {
 
 /// The words of `t` as a picture (the box only). None when nothing is inked.
 pub fn image(t: &TextLayer, smooth: bool) -> Option<Img> {
-    let (font, glyphs, w, h) = lay_out(t)?;
+    let letters = letters(t.font)?;
+    let (lines, w, h) = lay_out(t, letters);
+    let (em, step) = (em(t, letters), line_step(t));
+    let widest = lines.iter().fold(0.0f32, |m, l| m.max(l.1));
     let mut d = vec![0u8; (w * h * 4) as usize];
     let mut inked = false;
-    for glyph in glyphs {
-        let Some(outline) = font.outline_glyph(glyph) else { continue };
-        let at = outline.px_bounds();
-        outline.draw(|gx, gy, cover| {
-            let (x, y) = (at.min.x as i32 + gx as i32, at.min.y as i32 + gy as i32);
-            let cover = if smooth {
-                cover
-            } else if cover >= 0.5 {
-                1.0
-            } else {
-                0.0
-            };
+    for (n, (line, width)) in lines.into_iter().enumerate() {
+        let start = (line_x(widest, width, t.align), letters.ascent(em) + n as f32 * step);
+        letters.draw(line, start, em, |x, y, cover| {
+            let cover = if smooth { cover } else { f32::from(cover >= 0.5) };
             if x >= 0 && y >= 0 && x < w && y < h && cover > 0.0 {
                 let i = ((y * w + x) * 4) as usize;
-                let alpha = (cover.min(1.0) * t.ink[3] as f32).round() as u8;
+                let alpha = (cover * t.ink[3] as f32).round() as u8;
                 if alpha > d[i + 3] {
                     d[i..i + 3].copy_from_slice(&t.ink[..3]);
                     d[i + 3] = alpha;
@@ -274,18 +257,20 @@ impl Stack {
         self.list[self.active].text = Some(t);
     }
     /// Gives the current text layer new settings and makes its pixels again. `undo` makes it one undo step; the
-    /// keystrokes of one edit pass false after the first so the history keeps one step for the whole edit. Does
-    /// nothing on a layer that is not a text layer, or whose pixels are locked.
+    /// keystrokes of one edit pass false after the first so the history keeps one step for the whole edit; when that
+    /// step is no longer the last one, a new one starts. Does nothing on a layer that is not a text layer, or whose
+    /// pixels are locked.
     pub fn retext(&mut self, live: &mut PixBuf, t: TextLayer, undo: bool) {
         if self.list[self.active].text.is_none() || self.list[self.active].lock_pixels {
             return;
         }
+        let uid = self.list[self.active].uid;
+        let undo = undo || !matches!(self.history.last(), Some((Step::Text(u, _), _)) if *u == uid);
         // The words are the layer's pixels, never its mask.
         self.edit_mask(live, false);
         if !undo && let Some(old) = self.list[self.active].text.clone() {
             // A keystroke only touches the old and new boxes, so only that part of the layer is made again.
             let (r, px) = paint_rect(&old, &t, live.w, live.h);
-            let uid = self.list[self.active].uid;
             if let Some((Step::Text(u, pair), _)) = self.history.last_mut()
                 && *u == uid
             {
@@ -308,7 +293,6 @@ impl Stack {
         if !t.blank() {
             self.list[self.active].name = t.title();
         }
-        let uid = self.list[self.active].uid;
         if undo {
             let before = self.list[self.active].text.replace(t.clone());
             live.replace_all(live.w, live.h, px);

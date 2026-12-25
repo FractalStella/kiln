@@ -1,4 +1,5 @@
 use super::pcfg;
+use super::projset::Sub;
 use super::*;
 use eframe::egui::RichText;
 use std::sync::mpsc;
@@ -281,13 +282,10 @@ fn parts(name: &str) -> (String, String, String) {
 pub(super) struct PSet {
     pub rows: Vec<Row>,
     pub loaded: bool,
-    pub adv: bool,
     pub host_ready: bool,
     pub host_loaded: bool,
     pub requested: bool,
     pub search: String,
-    pub cat: String,
-    pub sub: String,
     pub out: Vec<(&'static str, String)>,
     pub rx: Option<mpsc::Receiver<String>>,
     pub restart_needed: bool,
@@ -301,7 +299,7 @@ pub(super) struct PSet {
 
 impl PSet {
     pub(super) fn load(&mut self, proj: &Path) {
-        let t = std::fs::read_to_string(proj.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
+        let t = crate::project::godot::settings_text(proj);
         self.rows = basic_specs()
             .into_iter()
             .map(|(n, l, d, k, def)| Row {
@@ -398,20 +396,17 @@ impl PSet {
         self.write(proj, name, None);
     }
     fn write(&mut self, proj: &Path, name: &str, val: Option<&str>) {
-        let p = proj.join(crate::project::godot::GAME_FILE);
-        let t = std::fs::read_to_string(&p).unwrap_or_default();
-        let n = match val {
-            Some(v) => pcfg::set(&t, name, v),
-            None => pcfg::remove(&t, name),
-        };
-        if n != t {
-            match crate::util::files::save_file(&p, n) {
-                Ok(_) => {
-                    self.restart_needed = true;
-                    self.msg.clear();
-                }
-                Err(e) => self.msg = e.to_string(),
+        let saved = crate::project::godot::edit_settings(proj, |t| match val {
+            Some(v) => pcfg::set(t, name, v),
+            None => pcfg::remove(t, name),
+        });
+        match saved {
+            Ok(true) => {
+                self.restart_needed = true;
+                self.msg.clear();
             }
+            Ok(false) => {}
+            Err(e) => self.msg = e.to_string(),
         }
     }
 
@@ -560,7 +555,9 @@ fn editor(st: &mut PSet, ui: &mut egui::Ui, r: &Row, proj: &Path) -> Option<Ev> 
         Kind::Str | Kind::Text | Kind::Raw | Kind::File(_) | Kind::Dir | Kind::Image => {
             let quoted = !matches!(r.kind, Kind::Raw);
             let cur = if quoted { pcfg::unquote(&r.val) } else { r.val.clone() };
-            if let Some(t) = st.text_field(ui, &r.name, &cur, 260.0) {
+            // Room is left for Browse, Clear and Reset.
+            let width = (ui.available_width() - 180.0).clamp(120.0, 260.0);
+            if let Some(t) = st.text_field(ui, &r.name, &cur, width) {
                 ev = Some(Ev::Val(if quoted { pcfg::quote(&t) } else { t }, true));
             }
             if matches!(r.kind, Kind::File(_) | Kind::Dir | Kind::Image) {
@@ -599,7 +596,56 @@ fn dialog(proj: &Path, kind: &Kind) -> impl FnOnce() -> crate::ui::files::Dialog
     }
 }
 
-pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
+/// Which page of Game settings a common setting is on.
+pub(super) fn page_of(name: &str) -> Sub {
+    match name {
+        "application/run/max_fps" => Sub::Graphics,
+        "application/run/low_processor_mode" => Sub::Window,
+        n if n.starts_with("internationalization/") => Sub::Languages,
+        n if n.starts_with("display/") => Sub::Window,
+        n if n.starts_with("input_devices/") => Sub::Controls,
+        n if n.starts_with("rendering/") || n.starts_with("gui/") => Sub::Graphics,
+        n if n.starts_with("audio/") => Sub::Sound,
+        _ => Sub::Game,
+    }
+}
+
+/// The card a common setting is under on its page.
+fn heading_of(name: &str) -> &'static str {
+    match name {
+        "application/run/max_fps" => "Drawing",
+        "application/run/low_processor_mode" => "Display",
+        n if n.starts_with("application/boot_splash/") => "Splash screen",
+        n if n.starts_with("application/") => "The game",
+        n if n.starts_with("physics/") => "Physics",
+        n if n.starts_with("debug/") => "Debugging",
+        n if n.starts_with("display/window/size/") => "Window",
+        n if n.starts_with("display/window/stretch/") => "Scaling",
+        n if n.starts_with("display/") => "Display",
+        n if n.starts_with("input_devices/") => "Touch and mouse",
+        n if n.starts_with("rendering/") => "Drawing",
+        n if n.starts_with("gui/") => "Your game's interface",
+        n if n.starts_with("audio/") => "Sound",
+        _ => "Language",
+    }
+}
+
+fn add_to(groups: &mut Vec<(String, Vec<usize>)>, head: String, row: usize) {
+    match groups.iter_mut().find(|g| g.0 == head) {
+        Some(g) => g.1.push(row),
+        None => groups.push((head, vec![row])),
+    }
+}
+
+/// An engine setting's group under its category, as a card title.
+fn engine_heading(name: &str) -> String {
+    let (_, s, g) = parts(name);
+    let head = std::iter::once(s.as_str()).chain(g.split('/')).filter(|x| !x.is_empty()).map(pretty).collect::<Vec<_>>().join(" / ");
+    if head.is_empty() { "General".into() } else { head }
+}
+
+/// Reads the file and the engine's answers, and takes a picked file. Call once a frame, before drawing rows.
+pub(super) fn tick(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
     if !st.loaded {
         st.load(proj);
     }
@@ -620,190 +666,118 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
             }
         }
     }
-    ui.horizontal(|ui| {
-        ui.add(crate::theme::kit::TextEdit::search(&mut st.search, "Search settings").desired_width(220.0));
-        theme::segmented(
-            ui,
-            &mut st.adv,
-            &[(false, "Basic", "The settings most games change"), (true, "Advanced", "Every setting the engine has")],
-        );
-        if theme::quiet_button(ui, "Reload", "Read game.kgame and the engine again").clicked() {
-            st.load(proj);
+}
+
+/// One setting: its name and what it does at the left, its control in the shared value column.
+fn row(ui: &mut egui::Ui, st: &mut PSet, proj: &Path, i: usize) {
+    let r = st.rows[i].clone();
+    // A setting the engine listed has no description, so its key stands there.
+    let about = if r.basic { r.desc.as_str() } else { r.name.as_str() };
+    let mut ev = None;
+    crate::theme::kit::PropRow::new(&r.label).about(about).help(&r.name).changed(r.changed()).show(ui, |ui| {
+        ev = editor(st, ui, &r, proj);
+        if r.changed() && theme::sbtn(ui, "Reset").on_hover_text(format!("Back to {}", r.def)).clicked() {
+            ev = Some(Ev::Reset);
         }
-        if st.restart_needed {
-            ui.label(RichText::new("Saved. Restart the engine to apply").size(crate::theme::text::BODY).color(crate::theme::SUCCESS));
-            if theme::primary_button(ui, "", "Restart the engine", "Reload every script and setting").clicked() {
-                st.restart = true;
-                st.restart_needed = false;
+    });
+    match ev {
+        Some(Ev::Val(v, now)) => {
+            st.rows[i].val = v.clone();
+            if now {
+                st.set_val(proj, &r.name, &v);
+            } else if !st.pending.contains(&r.name) {
+                st.pending.push(r.name.clone());
             }
         }
-    });
-    if st.adv && !st.host_loaded {
-        ui.label(
-            RichText::new(if st.host_ready {
-                "Asking the engine for every setting…"
-            } else {
-                "Start the engine to see every setting. Showing the common ones."
-            })
-            .size(crate::theme::text::BODY)
-            .color(theme::TEXT_MUTED),
-        );
-    }
-    if !st.msg.is_empty() {
-        ui.label(RichText::new(&st.msg).size(crate::theme::text::BODY).color(theme::ACCENT));
-    }
-    let q = st.search.trim().to_lowercase();
-    let adv = st.adv;
-    let shown: Vec<usize> = st
-        .rows
-        .iter()
-        .enumerate()
-        .filter(|(_, r)| {
-            (adv || r.basic)
-                && (q.is_empty()
-                    || r.name.to_lowercase().contains(&q)
-                    || r.label.to_lowercase().contains(&q)
-                    || r.desc.to_lowercase().contains(&q))
-        })
-        .map(|(i, _)| i)
-        .collect();
-    let mut cats: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> = Default::default();
-    for r in st.rows.iter().filter(|r| adv || r.basic) {
-        let (c, s, _) = parts(&r.name);
-        cats.entry(c).or_default().insert(s);
-    }
-    let mut order: Vec<String> = CAT_ORDER.iter().filter(|c| cats.contains_key(**c)).map(|c| c.to_string()).collect();
-    for c in cats.keys() {
-        if !order.contains(c) {
-            order.push(c.clone());
+        Some(Ev::Reset) => st.reset(proj, &r.name),
+        Some(Ev::Browse) => {
+            st.pick = Some(r.name.clone());
+            crate::ui::files::pick_many("ps_pick", dialog(proj, &r.kind));
         }
+        None => {}
     }
-    ui.add_space(4.0);
-    ui.horizontal_top(|ui| {
-        ui.allocate_ui_with_layout(egui::vec2(190.0, ui.available_height().max(300.0)), egui::Layout::top_down(egui::Align::Min), |ui| {
-            egui::ScrollArea::vertical().id_salt("ps_tree").show(ui, |ui| {
-                if crate::theme::kit::selectable_label(ui, st.cat.is_empty(), "All").clicked() {
-                    st.cat.clear();
-                    st.sub.clear();
-                }
-                for c in &order {
-                    if crate::theme::kit::selectable_label(ui, st.cat == *c && st.sub.is_empty(), pretty(c)).clicked() {
-                        st.cat = c.clone();
-                        st.sub.clear();
-                    }
-                    if st.cat == *c {
-                        for s in cats[c].iter().filter(|s| !s.is_empty()) {
-                            ui.horizontal(|ui| {
-                                ui.add_space(14.0);
-                                if crate::theme::kit::selectable_label(ui, st.sub == *s, pretty(s)).clicked() {
-                                    st.sub = s.clone();
-                                }
-                            });
-                        }
-                    }
-                }
-            });
+}
+
+fn cards(ui: &mut egui::Ui, st: &mut PSet, proj: &Path, groups: Vec<(String, Vec<usize>)>) {
+    for (head, idxs) in groups {
+        crate::theme::kit::section_card(ui, &head, "", "sliders", |ui| {
+            for i in idxs {
+                row(ui, st, proj, i);
+            }
         });
-        ui.vertical(|ui| {
-            egui::ScrollArea::vertical().id_salt("ps_rows").auto_shrink([false, false]).show(ui, |ui| {
-                let _last = String::new();
-                let _any = false;
-                let mut any = false;
-                let mut groups: Vec<(String, Vec<usize>)> = vec![];
-                for i in shown {
-                    let r = st.rows[i].clone();
-                    let (c, s, g) = parts(&r.name);
-                    if q.is_empty() && ((!st.cat.is_empty() && st.cat != c) || (!st.sub.is_empty() && st.sub != s)) {
-                        continue;
-                    }
-                    let head = [
-                        if st.cat.is_empty() || !q.is_empty() { pretty(&c) } else { String::new() },
-                        pretty(&s),
-                        g.split('/').filter(|x| !x.is_empty()).map(pretty).collect::<Vec<_>>().join(" / "),
-                    ]
-                    .into_iter()
-                    .filter(|x| !x.is_empty() && x != "Pretty")
-                    .collect::<Vec<_>>()
-                    .join(" / ");
-                    if groups.last().map(|g| g.0 != head).unwrap_or(true) {
-                        groups.push((head, vec![]));
-                    }
-                    groups.last_mut().unwrap().1.push(i);
-                    any = true;
-                }
-                for (head, idxs) in groups {
-                    crate::theme::kit::section_card(
-                        ui,
-                        &if head.is_empty() { "Settings".to_string() } else { head.clone() },
-                        "",
-                        "setup",
-                        |ui| {
-                            for i in idxs {
-                                let r = st.rows[i].clone();
-                                let mut ev = None;
-                                ui.horizontal_top(|ui| {
-                                    ui.vertical(|ui| {
-                                        ui.set_width(300.0);
-                                        ui.horizontal(|ui| {
-                                            let (spot, mark) = ui.allocate_exact_size(egui::vec2(8.0, 14.0), egui::Sense::hover());
-                                            if r.changed() {
-                                                ui.painter().circle_filled(spot.center(), 3.5, theme::ACCENT);
-                                                mark.on_hover_text("Changed from the default");
-                                            }
-                                            let name = if adv && !r.basic {
-                                                r.name.rsplit('/').next().unwrap_or(&r.name).replace('_', " ")
-                                            } else {
-                                                r.label.clone()
-                                            };
-                                            ui.label(RichText::new(name).color(theme::TEXT)).on_hover_text(&r.name);
-                                        });
-                                        if !r.desc.is_empty() {
-                                            ui.label(RichText::new(&r.desc).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
-                                        }
-                                    });
-                                    ui.vertical(|ui| {
-                                        theme::row(ui, |ui| {
-                                            ev = editor(st, ui, &r, proj);
-                                            if r.changed() && theme::sbtn(ui, "Reset").on_hover_text(format!("Back to {}", r.def)).clicked()
-                                            {
-                                                ev = Some(Ev::Reset);
-                                            }
-                                        });
-                                    });
-                                });
-                                ui.add_space(3.0);
-                                match ev {
-                                    Some(Ev::Val(v, now)) => {
-                                        st.rows[i].val = v.clone();
-                                        if now {
-                                            st.set_val(proj, &r.name, &v);
-                                        } else if !st.pending.contains(&r.name) {
-                                            st.pending.push(r.name.clone());
-                                        }
-                                    }
-                                    Some(Ev::Reset) => st.reset(proj, &r.name),
-                                    Some(Ev::Browse) => {
-                                        st.pick = Some(r.name.clone());
-                                        crate::ui::files::pick_many("ps_pick", dialog(proj, &r.kind));
-                                    }
-                                    None => {}
-                                }
-                            }
-                        },
-                    );
-                }
-                if !any {
-                    ui.label(RichText::new("No settings match").color(theme::TEXT_MUTED));
-                }
-            });
-        });
-    });
+    }
+    // A dragged value is written when it is let go.
     if !st.pending.is_empty() && !ui.input(|i| i.pointer.any_down()) {
         for n in std::mem::take(&mut st.pending) {
             let v = st.rows.iter().find(|r| r.name == n).map(|r| r.val.clone()).unwrap_or_default();
             st.set_val(proj, &n, &v);
         }
     }
+}
+
+/// The common settings of one page.
+pub(super) fn page(ui: &mut egui::Ui, st: &mut PSet, proj: &Path, page: Sub) {
+    let mut groups = vec![];
+    for spec in basic_specs().iter().filter(|s| page_of(s.0) == page) {
+        if let Some(i) = st.rows.iter().position(|r| r.name == spec.0) {
+            add_to(&mut groups, heading_of(spec.0).into(), i);
+        }
+    }
+    cards(ui, st, proj, groups);
+}
+
+fn engine_note(ui: &mut egui::Ui, st: &PSet) {
+    if st.host_loaded {
+        return;
+    }
+    let text = if st.host_ready {
+        "Asking the engine for every setting…"
+    } else {
+        "Start the engine to see every setting. Showing the common ones."
+    };
+    ui.label(RichText::new(text).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
+}
+
+/// Every setting the engine has, a fold for each of its categories.
+pub(super) fn advanced(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
+    engine_note(ui, st);
+    let mut cats: Vec<String> = vec![];
+    for r in &st.rows {
+        let c = parts(&r.name).0;
+        if !cats.contains(&c) {
+            cats.push(c);
+        }
+    }
+    cats.sort_by_key(|c| (CAT_ORDER.iter().position(|o| o == c).unwrap_or(CAT_ORDER.len()), c.clone()));
+    for c in cats {
+        crate::theme::kit::Fold::new(pretty(&c)).id_salt(("ps_cat", &c)).show(ui, |ui| {
+            let mut groups = vec![];
+            for (i, r) in st.rows.iter().enumerate().filter(|(_, r)| parts(&r.name).0 == c) {
+                add_to(&mut groups, engine_heading(&r.name), i);
+            }
+            cards(ui, st, proj, groups);
+        });
+    }
+}
+
+/// Every setting whose name, description or key holds `q`. False when none does.
+pub(super) fn matching(ui: &mut egui::Ui, st: &mut PSet, proj: &Path, q: &str) -> bool {
+    let q = q.to_lowercase();
+    let mut groups = vec![];
+    for (i, r) in st.rows.iter().enumerate() {
+        if [&r.name, &r.label, &r.desc].iter().any(|t| t.to_lowercase().contains(&q)) {
+            let head = if r.basic {
+                page_of(&r.name).name().to_string()
+            } else {
+                format!("{}: {}", pretty(&parts(&r.name).0), engine_heading(&r.name))
+            };
+            add_to(&mut groups, head, i);
+        }
+    }
+    let any = !groups.is_empty();
+    engine_note(ui, st);
+    cards(ui, st, proj, groups);
+    any
 }
 
 #[cfg(test)]

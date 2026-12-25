@@ -145,8 +145,6 @@ impl Rig2d {
                     theme::TEXT_MUTED,
                 );
             }
-            let sh = cam.shake_at(self.t, None);
-            let _ = sh;
         }
     }
     pub(super) fn camera_view_canvas(&mut self, ui: &mut egui::Ui, resp: &egui::Response, painter: &Painter) {
@@ -437,7 +435,7 @@ impl Rig2d {
         if cams.is_empty() {
             crate::theme::empty_note(
                 ui,
-                "star",
+                "empty",
                 "No camera yet",
                 "add one above. Without a camera, exports use the auto bounds of the animation.",
             );

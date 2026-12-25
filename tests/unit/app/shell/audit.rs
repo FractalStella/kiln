@@ -641,7 +641,6 @@ fn small_click_targets() {
         if let Some(m) = suite::MODULES.iter().find(|m| m.tabs.contains(&id)) {
             app.switch_to(Some(m));
         }
-        app.sheet = None;
         app.cur = t;
         for stage in 0..2 {
             if stage == 1 {
@@ -769,15 +768,11 @@ fn main_buttons(shape: &egui::Shape, clip: egui::Rect, out: &mut Vec<egui::Rect>
 
 #[test]
 fn one_filled_button_per_screen() {
+    let _turn = crate::test_support::whole_app_turn();
     let (ctx, rs, mut app, mut frame) = setup();
     let mut wrong = vec![];
     let mut when = 0.0;
     for m in suite::MODULES.iter().filter(|m| suite::built(m.id) && m.id != "engine") {
-        // A panel opens over the current screen, so it is opened over Home and is never the current tab as well.
-        let panel = suite::is_panel(m.id);
-        if panel {
-            app.switch_to(None);
-        }
         app.switch_to(Some(m));
         for t in app.tabs_of(m) {
             let id = app.tabs[t].id();
@@ -791,9 +786,7 @@ fn one_filled_button_per_screen() {
                 let mut seen = vec![];
                 for _ in 0..3 {
                     when += 0.4;
-                    if !panel {
-                        app.cur = t;
-                    }
+                    app.cur = t;
                     let input = egui::RawInput {
                         screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 900.0))),
                         time: Some(when),
@@ -830,7 +823,6 @@ fn top_bar_and_text_size_hold_on_every_screen() {
         if let Some(m) = suite::MODULES.iter().find(|m| m.tabs.contains(&id)) {
             app.switch_to(Some(m));
         }
-        app.sheet = None;
         app.cur = t;
         for stage in 0..2 {
             if stage == 1 {
@@ -874,6 +866,53 @@ fn top_bar_and_text_size_hold_on_every_screen() {
         println!("CLASH {line}");
     }
     assert!(small.is_empty() && clash.is_empty(), "{} small texts, {} top bar overlaps", small.len(), clash.len());
+}
+/// UI plan 3.1: Undo, Redo, Search, Settings, you and Help stand at the same place in every module, saved or not.
+#[test]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn the_top_bar_is_the_same_in_every_module() {
+    let (ctx, _rs, mut app, mut frame) = setup();
+    ctx.enable_accesskit();
+    let mut when = 0.0;
+    let mut first: Option<(String, Vec<(String, egui::Rect)>)> = None;
+    for id in ["paint", "model", "level", "board", "code"] {
+        let Some(m) = suite::module(id).filter(|m| suite::built(m.id)) else { continue };
+        for dirty in [false, true] {
+            app.switch_to(Some(m));
+            let mut out = None;
+            for _ in 0..4 {
+                when += 0.1;
+                app.dirty_shown = dirty;
+                app.dirty_at = Instant::now();
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 900.0))),
+                    time: Some(when),
+                    ..Default::default()
+                };
+                out = Some(crate::theme::run_headless(&ctx, input, |ui| app.ui(ui, &mut frame)));
+            }
+            let nodes = out.and_then(|o| o.platform_output.accesskit_update).map(|u| u.nodes).unwrap_or_default();
+            let fixed = ["Undo", "Redo", "Search Kiln", "Settings:", "Team and you", "Shortcuts and tips"];
+            let mut places = vec![];
+            for (_, node) in &nodes {
+                let (Some(label), Some(b)) = (node.label(), node.bounds()) else { continue };
+                if b.y1 > f64::from(theme::size::TOP_BAR) {
+                    continue;
+                }
+                if let Some(name) = fixed.iter().find(|f| label.starts_with(**f)) {
+                    let min = egui::pos2(b.x0 as f32, b.y0 as f32);
+                    places.push((name.to_string(), egui::Rect::from_min_max(min, egui::pos2(b.x1 as f32, b.y1 as f32))));
+                }
+            }
+            places.sort_by(|a, b| a.0.cmp(&b.0));
+            assert_eq!(places.len(), fixed.len(), "{id}: {places:?}");
+            match &first {
+                None => first = Some((id.to_string(), places)),
+                Some((other, seen)) => assert_eq!(seen, &places, "{id} (unsaved: {dirty}) against {other}"),
+            }
+        }
+    }
+    assert!(first.is_some());
 }
 #[test]
 #[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
@@ -1047,7 +1086,6 @@ fn dragging_around_in_cut_paint_model_and_rig_never_crashes() {
         if let Some(m) = suite::MODULES.iter().find(|m| m.tabs.contains(&id)) {
             app.switch_to(Some(m));
         }
-        app.sheet = None;
         app.cur = t;
         if app.tabs[t].placeholder() {
             app.tabs[t] = make_tab(t, &app.gpu, &rs);
@@ -1319,10 +1357,26 @@ fn text_inside_open_menus_and_popups_never_overlaps() {
 }
 
 #[test]
-fn team_and_git_tracker_open_as_tabs() {
+fn a_page_of_settings_opens_from_home() {
+    let _turn = crate::test_support::whole_app_turn();
+    let (ctx, _rs, mut app, mut frame) = setup();
+    app.switch_to(None);
+    crate::modules::settings::open(crate::modules::settings::Page::Sound);
+    for _ in 0..3 {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 900.0))),
+            ..Default::default()
+        };
+        crate::theme::run_headless(&ctx, input, |ui| app.ui(ui, &mut frame));
+    }
+    assert!(app.module.is_some_and(|m| m.id == "customize"), "Home leaves the request waiting");
+}
+
+#[test]
+fn team_git_tracker_and_settings_open_as_tabs() {
     let (_ctx, _rs, mut app, _frame) = setup();
-    for id in ["team", "projects"] {
+    for id in ["team", "projects", "customize"] {
         app.switch_to(suite::module(id));
-        assert!(app.sheet.is_none() && app.module.is_some_and(|m| m.id == id), "{id} opens as a tab");
+        assert!(app.module.is_some_and(|m| m.id == id), "{id} opens as a tab");
     }
 }

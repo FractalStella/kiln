@@ -1,6 +1,7 @@
 use crate::{
     lint_worker::{project_root, resource_path},
     modules::forge::tabs::forge::dbg::{Dbg, Msg, Var},
+    util::rpc,
 };
 use anyhow::Context as _;
 use serde_json::{Value, json};
@@ -8,42 +9,18 @@ use std::{
     collections::{HashMap, VecDeque},
     io::{BufRead, Write},
     path::{Path, PathBuf},
-    process::Child,
+    process::{Child, ExitStatus},
     sync::mpsc::{self, Receiver},
     time::{Duration, Instant},
 };
-
-fn read_msg<R: BufRead>(r: &mut R) -> Option<Value> {
-    let mut len = 0usize;
-    loop {
-        let mut line = String::new();
-        if r.read_line(&mut line).ok()? == 0 {
-            return None;
-        }
-        let text = line.trim();
-        if text.is_empty() {
-            break;
-        }
-        if let Some(v) = text.to_ascii_lowercase().strip_prefix("content-length:") {
-            len = v.trim().parse().ok()?;
-        }
-    }
-    let mut buf = vec![0u8; len];
-    std::io::Read::read_exact(r, &mut buf).ok()?;
-    serde_json::from_slice(&buf).ok()
-}
-
-fn write_msg<W: Write>(w: &mut W, v: &Value) {
-    let s = v.to_string();
-    let _ = write!(w, "Content-Length: {}\r\n\r\n{}", s.len(), s);
-    let _ = w.flush();
-}
 
 const LOCALS: i64 = 0;
 const MEMBERS: i64 = 1;
 const GLOBALS: i64 = 2;
 const SCOPE_BASE: i64 = 100;
 const OBJECT_BASE: i64 = 1_000_000;
+/// How long a game that closed its connection gets to stop, so that its exit code can be told.
+const STOPPING: Duration = Duration::from_secs(2);
 
 struct Frame {
     res: String,
@@ -59,6 +36,8 @@ struct Session<W: Write> {
     project: PathBuf,
     breakpoints: HashMap<String, Vec<i64>>,
     synced: bool,
+    /// Since when the connection that was there is gone.
+    lost: Option<Instant>,
     ready: bool,
     thread: i64,
     frames: Vec<Frame>,
@@ -71,7 +50,7 @@ pub fn serve<R: BufRead + Send + 'static, W: Write>(input: R, out: W) {
     let (tx, rx) = mpsc::channel::<Value>();
     std::thread::spawn(move || {
         let mut input = input;
-        while let Some(message) = read_msg(&mut input) {
+        while let Some(message) = rpc::read(&mut input) {
             if tx.send(message).is_err() {
                 break;
             }
@@ -91,6 +70,7 @@ impl<W: Write> Session<W> {
             project: PathBuf::new(),
             breakpoints: HashMap::new(),
             synced: false,
+            lost: None,
             ready: false,
             thread: 1,
             frames: vec![],
@@ -122,7 +102,7 @@ impl<W: Write> Session<W> {
     fn event(&mut self, name: &str, body: Value) {
         let seq = self.seq;
         self.seq += 1;
-        write_msg(&mut self.out, &json!({"seq": seq, "type": "event", "event": name, "body": body}));
+        let _ = rpc::send(&mut self.out, &json!({"seq": seq, "type": "event", "event": name, "body": body}));
     }
 
     fn reply(&mut self, request: &Value, result: anyhow::Result<Value>) {
@@ -136,7 +116,7 @@ impl<W: Write> Session<W> {
                 json!({"seq": seq, "type": "response", "request_seq": id, "success": false, "command": command, "message": format!("{error:#}")})
             }
         };
-        write_msg(&mut self.out, &message);
+        let _ = rpc::send(&mut self.out, &message);
     }
 
     fn send(&self, command: &str, data: Vec<Var>) {
@@ -161,14 +141,41 @@ impl<W: Write> Session<W> {
             self.synced = true;
             self.sync_breakpoints();
         }
-        if self.synced && !self.connected() && self.child.is_some() {
-            self.synced = false;
-            self.event("terminated", json!({}));
-            self.child = None;
-        }
+        // Looked at before the messages are read: what the game sent last is still shown before its end.
+        let connected = self.connected();
+        let status = self.child.as_mut().and_then(|child| child.try_wait().ok().flatten());
         while let Some(message) = self.next_message() {
             self.take(message);
         }
+        if self.child.is_none() || connected {
+            self.lost = None;
+            return;
+        }
+        let waited = self.synced && self.lost.get_or_insert_with(Instant::now).elapsed() >= STOPPING;
+        if status.is_some() || waited {
+            self.game_ended(status);
+        }
+    }
+
+    /// The game closed its connection, or stopped before it made one.
+    fn game_ended(&mut self, status: Option<ExitStatus>) {
+        if !self.synced {
+            self.print("stderr", "The game stopped before it was ready to debug. Run it in Forge to see what it says.");
+        }
+        self.synced = false;
+        self.lost = None;
+        if let Some(mut child) = self.child.take().filter(|_| status.is_none()) {
+            // Still busy, perhaps with saving: it may finish, and leaves no dead process behind.
+            std::thread::spawn(move || child.wait());
+        }
+        if let Some(code) = status.and_then(|s| s.code()) {
+            self.event("exited", json!({"exitCode": code}));
+        }
+        self.event("terminated", json!({}));
+    }
+
+    fn print(&mut self, category: &str, text: &str) {
+        self.event("output", json!({"category": category, "output": format!("{text}\n")}));
     }
 
     fn sync_breakpoints(&mut self) {
@@ -218,6 +225,13 @@ impl<W: Write> Session<W> {
                     json!({"category": if warning { "console" } else { "stderr" }, "output": format!("{shown}\n"),
                         "source": {"path": self.local(&text(4))}, "line": message.data.get(6).map(Var::int).unwrap_or(0)}),
                 );
+            }
+            // What the game prints: a list of texts and a list with the kind of each (1 is an error).
+            "output" => {
+                let (Some(Var::Arr(texts)), Some(Var::Arr(kinds))) = (message.data.first(), message.data.get(1)) else { return };
+                for (text, kind) in texts.iter().zip(kinds) {
+                    self.print(if kind.int() == 1 { "stderr" } else { "stdout" }, &text.text());
+                }
             }
             _ => {}
         }

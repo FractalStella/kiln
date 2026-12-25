@@ -31,7 +31,7 @@ fn shallow(dir: &Path, depth: usize, exts: &[&str], out: &mut Vec<PathBuf>) {
     if depth > 0 {
         for p in entries.iter().filter(|p| p.is_dir()) {
             let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            if !super::tree::SKIP.contains(&name.as_str()) {
+            if !super::tree::SKIP.contains(&name.as_str()) && !crate::util::files::not_source(&name) {
                 shallow(p, depth - 1, exts, out);
             }
         }
@@ -133,7 +133,12 @@ pub struct Runner {
     pub lines: Arc<Mutex<Vec<String>>>,
     pub started: Instant,
     pub label: String,
+    /// When the program was first seen to have ended, while its last lines were still coming.
+    ended: Option<Instant>,
 }
+
+/// How long the last lines of an ended program are waited for: something it started may hold the pipes open.
+const LAST_LINES: std::time::Duration = std::time::Duration::from_millis(1500);
 
 impl Runner {
     pub fn start(plan: &Plan, stdin: Option<String>, wake: impl Fn() + Send + Sync + 'static) -> anyhow::Result<Runner> {
@@ -154,13 +159,45 @@ impl Runner {
 
     fn spawn(plan: &Plan, stdin: Option<String>, interactive: bool, wake: impl Fn() + Send + Sync + 'static) -> anyhow::Result<Runner> {
         let mut command = Runner::command_for(plan);
+        command.args(&plan.args).current_dir(&plan.dir);
+        Runner::spawn_command(command, &plan.label, stdin, interactive, wake)
+    }
+
+    /// A command line of the user's own, run by the system's shell in `dir`.
+    pub fn start_shell(line: &str, dir: &Path, wake: impl Fn() + Send + Sync + 'static) -> anyhow::Result<Runner> {
+        #[cfg(windows)]
+        let mut command = {
+            use std::os::windows::process::CommandExt;
+            let mut c = crate::quiet_command::quiet_command("cmd");
+            // As typed: the usual quoting of arguments would mangle the quotes in it.
+            c.raw_arg(format!("/S /C \"{line}\""));
+            c
+        };
+        #[cfg(not(windows))]
+        let mut command = {
+            let mut c = crate::quiet_command::quiet_command("sh");
+            c.args(["-c", line]);
+            c
+        };
+        command.current_dir(dir);
+        Runner::spawn_command(command, line, None, false, wake)
+    }
+
+    fn spawn_command(
+        mut command: std::process::Command,
+        label: &str,
+        stdin: Option<String>,
+        interactive: bool,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> anyhow::Result<Runner> {
+        // A group of its own, so that Stop also ends what the program starts (`cargo run`, `dotnet watch`).
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut command, 0);
         command
-            .args(&plan.args)
-            .current_dir(&plan.dir)
             .stdin(if stdin.is_some() || interactive { Stdio::piped() } else { Stdio::null() })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        let mut child = command.spawn().map_err(|e| anyhow::anyhow!("{}: {e}", plan.program.display()))?;
+        let mut child = command.spawn().map_err(|e| anyhow::anyhow!("{label}: {e}"))?;
         let mut input: Option<std::process::ChildStdin> = None;
         let pipe = child.stdin.take();
         match (stdin, pipe) {
@@ -221,18 +258,16 @@ impl Runner {
                 wake();
             }));
         }
-        Ok(Runner { child, input, partials, readers, lines, started: Instant::now(), label: plan.label.clone() })
+        Ok(Runner { child, input, partials, readers, lines, started: Instant::now(), label: label.to_string(), ended: None })
     }
 
     pub fn finished(&mut self) -> Option<Option<i32>> {
         match self.child.try_wait() {
             Ok(Some(status)) => {
-                // The program is over but its last lines may still be in the pipes: let the readers finish, or "Done" appears with no output.
-                let waited = Instant::now();
-                while waited.elapsed() < std::time::Duration::from_millis(1500) && self.readers.iter().any(|h| !h.is_finished()) {
-                    std::thread::sleep(std::time::Duration::from_millis(4));
-                }
-                Some(status.code())
+                // The program is over but its last lines may still be in the pipes: "Done" must not come before them.
+                // Looked at again each frame, never waited for.
+                let since = *self.ended.get_or_insert_with(Instant::now);
+                (since.elapsed() >= LAST_LINES || self.readers.iter().all(|h| h.is_finished())).then(|| status.code())
             }
             Ok(None) => None,
             Err(_) => Some(None),
@@ -263,6 +298,7 @@ impl Runner {
     }
 
     pub fn stop(&mut self) {
+        end_tree(self.child.id());
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -278,6 +314,20 @@ impl Drop for Runner {
             self.stop();
         }
     }
+}
+
+/// Ends the process and everything it started.
+fn end_tree(id: u32) {
+    let mut command = if cfg!(windows) {
+        let mut c = crate::quiet_command::quiet_command("taskkill");
+        c.args(["/T", "/F", "/PID", &id.to_string()]);
+        c
+    } else {
+        let mut c = crate::quiet_command::quiet_command("sh");
+        c.args(["-c", &format!("kill -s KILL -- -{id} 2>/dev/null")]);
+        c
+    };
+    let _ = command.status();
 }
 
 pub fn short_problem(line: &str, root: &Path) -> Option<super::Row> {
@@ -332,7 +382,9 @@ pub fn terminal_command(plan: &Plan) -> portable_pty::CommandBuilder {
     let mut out = if cfg!(windows) {
         let mut c = portable_pty::CommandBuilder::new("cmd");
         c.arg("/c");
-        c.arg(format!("{line} & echo. & echo {} exited with code %errorlevel%. & pause", plan.label));
+        // `call` reads the exit code after the program has ended. The label is left out: it holds a file name,
+        // which cmd could take for a command.
+        c.arg(format!("{line} & echo. & call echo The program exited with code %^errorlevel%. & pause"));
         c
     } else {
         let mut c = portable_pty::CommandBuilder::new("sh");
@@ -343,6 +395,10 @@ pub fn terminal_command(plan: &Plan) -> portable_pty::CommandBuilder {
         ));
         c
     };
+    if cfg!(windows) {
+        // cmd would run a python.exe or node.exe lying in the opened folder instead of the installed one.
+        out.env("NoDefaultCurrentDirectoryInExePath", "1");
+    }
     for (key, value) in command.get_envs() {
         match value {
             Some(v) => out.env(key, v),

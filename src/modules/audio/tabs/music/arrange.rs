@@ -394,7 +394,7 @@ impl Music {
                 if ui.input(|i| i.pointer.any_released()) && r.hovered() && !r.dragged() {}
             }
             if list.is_empty() {
-                crate::theme::empty_note(ui, "star", "Nothing here yet", "Record or add sounds first.");
+                crate::theme::empty_note(ui, "empty", "Nothing here yet", "Record or add sounds first.");
             }
         });
         let _ = si;
@@ -629,20 +629,17 @@ impl Music {
             child.horizontal(|ui| {
                 ui.add_space(4.0);
                 if tm.audio {
-                    if ui
-                        .add(
-                            crate::theme::kit::Button::new(egui::RichText::new(if rec_on { "■ stop" } else { "● rec" }).color(if rec_on {
-                                crate::theme::TEXT
-                            } else {
-                                DANGER
-                            }))
-                            .fill(if rec_on { DANGER } else { crate::theme::FIELD })
-                            .small(),
-                        )
-                        .on_hover_text(
-                            "Record from the Studio's microphone onto this track, starting at the cursor (plays the song while you record)",
-                        )
-                        .clicked()
+                    if crate::theme::icon_text_button(
+                        ui,
+                        if rec_on { "stop" } else { "record" },
+                        if rec_on { "Stop" } else { "Record" },
+                        rec_on,
+                        "",
+                    )
+                    .on_hover_text(
+                        "Record from the Studio's microphone onto this track, starting at the cursor (plays the song while you record)",
+                    )
+                    .clicked()
                     {
                         rec_click = Some(ti);
                     }
@@ -1029,6 +1026,7 @@ impl Music {
                 });
             });
         }
+        crate::theme::bars_beside(ui);
         egui::ScrollArea::horizontal().auto_shrink([false, false]).show(ui, |ui| {
             ui.horizontal_top(|ui| {
                 let song = &mut self.d.songs[si];

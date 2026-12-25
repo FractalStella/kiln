@@ -71,16 +71,6 @@ pub fn draw_metronome(p: &egui::Painter, at: egui::Pos2, c: egui::Color32) {
     );
     p.line_segment([pos2(r.center().x, b - 3.0), pos2(r.right() + 1.0, t + 2.0)], Stroke::new(1.5, c));
 }
-pub fn draw_rewind(p: &egui::Painter, at: egui::Pos2, c: egui::Color32) {
-    let r = Rect::from_center_size(at, SYMBOL);
-    p.rect_filled(Rect::from_min_size(r.left_top(), vec2(2.0, r.height())), 0.0, c);
-    p.add(egui::Shape::convex_polygon(
-        vec![pos2(r.left() + 3.0, r.center().y), pos2(r.right(), r.top()), pos2(r.right(), r.bottom())],
-        c,
-        Stroke::NONE,
-    ));
-}
-
 /// The width of a clock in a module bar: the time and one short fact beside it.
 pub const LCD_W: f32 = 180.0;
 

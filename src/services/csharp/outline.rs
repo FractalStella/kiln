@@ -260,6 +260,54 @@ fn later_names(all: &[Token], from: usize, to: usize, kind: SymKind, header: &[T
     }
 }
 
+/// Words that start something done, never something declared.
+const STATEMENT: [&str; 21] = [
+    "if",
+    "else",
+    "for",
+    "foreach",
+    "while",
+    "do",
+    "switch",
+    "lock",
+    "fixed",
+    "try",
+    "catch",
+    "finally",
+    "checked",
+    "unchecked",
+    "return",
+    "throw",
+    "await",
+    "yield",
+    "goto",
+    "case",
+    "new",
+];
+
+/// Whether the name `header[at]` is being declared: a type or a modifier stands before it (before "IFoo." too), so it
+/// is not a call or an assignment such as `Console.WriteLine(x)`. `opens` says a body follows, as after a constructor
+/// written without a modifier.
+fn declared(header: &[Token], mut at: usize, opens: bool) -> bool {
+    if header.first().is_some_and(|t| STATEMENT.contains(&t.text.as_str()) && t.text != "new") {
+        return false;
+    }
+    let dotted = at > 0 && header[at - 1].text == ".";
+    while at >= 2 && header[at - 1].text == "." {
+        at -= 2;
+    }
+    match at.checked_sub(1) {
+        Some(before) => header[before].text != "new",
+        None => opens && !dotted,
+    }
+}
+
+/// Where in `header` the name a field or property declares stands: its last word, when that is a name.
+fn declared_field(header: &[Token]) -> bool {
+    let first = top_level(header).iter().find(|(_, t)| t.text == ",").map_or(header.len(), |(k, _)| *k);
+    first > 0 && is_name(&header[first - 1].text) && declared(header, first - 1, false)
+}
+
 fn members(all: &[Token], from: usize, to: usize, found: &mut Syms) {
     let mut start = from;
     let mut i = from;
@@ -329,7 +377,12 @@ fn members(all: &[Token], from: usize, to: usize, found: &mut Syms) {
         } else if let Some(at) = indexer {
             add(found, &header[at], SymKind::Var, detail_of(header));
         } else if let Some(at) = call {
-            if let Some(name) = name_before(header, at) {
+            let opens = matches!(text, "{" | "=>");
+            let at_name = name_before(header, at).filter(|name| {
+                let k = header[..at].iter().rposition(|t| t == *name);
+                k.is_some_and(|k| declared(header, k, opens))
+            });
+            if let Some(name) = at_name {
                 let kind = if signal {
                     SymKind::Signal
                 } else if has("delegate") {
@@ -349,7 +402,7 @@ fn members(all: &[Token], from: usize, to: usize, found: &mut Syms) {
                     found.funcs.push((name.text.clone(), name.line, all.get(last).map_or(name.line, |t| t.line)));
                 }
             }
-        } else if header.len() >= 2 {
+        } else if header.len() >= 2 && (has("event") || declared_field(header)) {
             let kind = if has("event") {
                 SymKind::Signal
             } else if has("const") {
@@ -381,7 +434,7 @@ fn members(all: &[Token], from: usize, to: usize, found: &mut Syms) {
             }
             "=" => {
                 end = statement_end(all, i);
-                if call.is_none() && header.len() >= 2 {
+                if call.is_none() && header.len() >= 2 && declared_field(header) {
                     later_names(all, i + 1, end, if has("const") { SymKind::Const } else { SymKind::Var }, header, found);
                 }
             }

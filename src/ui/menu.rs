@@ -277,10 +277,19 @@ pub fn open_on(resp: &Response) -> bool {
 
 /// The menu of a right click on `resp`, at the pointer.
 pub fn right_click<R>(resp: &Response, add: impl FnOnce(&mut Ui) -> R) -> Option<egui::InnerResponse<R>> {
+    context(resp, Popup::context_menu(resp), add)
+}
+
+/// `right_click` for a tab: the menu opens under it, so it never covers the tab it is about.
+pub fn right_click_under<R>(resp: &Response, add: impl FnOnce(&mut Ui) -> R) -> Option<egui::InnerResponse<R>> {
+    context(resp, Popup::context_menu(resp).anchor(resp), add)
+}
+
+fn context<R>(resp: &Response, popup: Popup<'_>, add: impl FnOnce(&mut Ui) -> R) -> Option<egui::InnerResponse<R>> {
     let id = right_click_id(resp);
     // With no room below the pointer egui moves the menu up; no taller than the work area, it stays under the top bar.
     let height = work_area(&resp.ctx).height();
-    Popup::context_menu(resp)
+    popup
         .id(id)
         .style(style)
         .align(RectAlign::BOTTOM_START)
@@ -349,6 +358,15 @@ pub fn named(ui: &mut Ui, icon: &str, text: &str, add: impl FnOnce(&mut Ui)) -> 
         return sub(ui, icon, text, add).response;
     }
     let button = crate::theme::icon_text_button(ui, icon, text, false, &format!("{text} menu"));
+    of(&button).stays_open().show(add);
+    button
+}
+
+/// `named` for a bar's button that shows what is picked now (a view, a size) or the ways of one tool: an arrow after
+/// the text, and a `tip` that says what it does. With no `text` it is the icon alone.
+pub fn pick(ui: &mut Ui, icon: &str, text: &str, selected: bool, tip: &str, add: impl FnOnce(&mut Ui)) -> Response {
+    let label = if text.is_empty() { String::new() } else { format!("{text} ▾") };
+    let button = crate::theme::icon_text_button(ui, icon, &label, selected, tip);
     of(&button).stays_open().show(add);
     button
 }
@@ -485,6 +503,7 @@ pub(super) fn style(style: &mut egui::Style) {
     // Over the rows: a bar with a column of its own slides in, and the menu widens while it opens.
     style.spacing.scroll.floating = true;
     style.spacing.scroll.floating_allocated_width = 0.0;
+    style.spacing.scroll.content_margin = egui::Margin::ZERO;
 }
 
 /// The rows, scrolling when they are taller than `height`. Remembers their full height for `place`.

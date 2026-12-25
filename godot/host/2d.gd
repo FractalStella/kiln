@@ -1,40 +1,62 @@
 extends "project.gd"
 
+# The outline of the solid pixels of a sprite: "points" in the sprite's own space, "pixels" on its picture. Empty when there are none.
+func _sprite_outline(n: Sprite2D) -> Dictionary:
+	var none := {"points": PackedVector2Array(), "pixels": PackedVector2Array()}
+	var image: Image = n.texture.get_image()
+	if image == null:
+		return none
+	if image.is_compressed():
+		image.decompress()
+	# One frame of the sheet, inside the region when only a part of the picture shows.
+	var shown := Rect2(Vector2.ZERO, image.get_size())
+	if n.region_enabled:
+		shown = Rect2(n.region_rect).intersection(shown)
+	shown.size /= Vector2(n.hframes, n.vframes)
+	shown.position += shown.size * Vector2(n.frame_coords)
+	if Vector2i(shown.size).x < 1 or Vector2i(shown.size).y < 1:
+		return none
+	image = image.get_region(Rect2i(shown))
+	var bits := BitMap.new()
+	bits.create_from_image_alpha(image, 0.1)
+	var outlines: Array[PackedVector2Array] = bits.opaque_to_polygons(Rect2i(Vector2i.ZERO, image.get_size()), 2.0)
+	if outlines.is_empty():
+		return none
+	var outline: PackedVector2Array = outlines[0]
+	for o in outlines:
+		if o.size() > outline.size():
+			outline = o
+	var rect: Rect2 = n.get_rect()
+	var points := PackedVector2Array()
+	var pixels := PackedVector2Array()
+	for p in outline:
+		var share: Vector2 = p / Vector2(image.get_size())
+		if n.flip_h:
+			share.x = 1.0 - share.x
+		if n.flip_v:
+			share.y = 1.0 - share.y
+		points.append(rect.position + share * rect.size)
+		pixels.append(shown.position + p)
+	return {"points": points, "pixels": pixels}
+
 func _api_sprite_collision(a):
 	var n = _node(a[0])
 	if not (n is Sprite2D) or n.texture == null:
 		return _err("Pick a sprite with a picture first")
 	if n == scene:
 		return _err("The scene root has no parent to put a sibling in")
-	var image: Image = n.texture.get_image()
-	if image == null:
-		return _err("Could not read the picture")
-	if image.is_compressed():
-		image.decompress()
-	var rect: Rect2 = n.get_rect()
-	if n.region_enabled:
-		image = image.get_region(Rect2i(n.region_rect))
-	var bits := BitMap.new()
-	bits.create_from_image_alpha(image, 0.1)
-	var outlines: Array[PackedVector2Array] = bits.opaque_to_polygons(Rect2i(Vector2i.ZERO, image.get_size()), 2.0)
-	if outlines.is_empty():
+	var points: PackedVector2Array = _sprite_outline(n)["points"]
+	if points.is_empty():
 		return _err("The picture has no solid pixels")
-	var outline: PackedVector2Array = outlines[0]
-	for o in outlines:
-		if o.size() > outline.size():
-			outline = o
-	var scale_to: Vector2 = rect.size / Vector2(image.get_size())
-	var points := PackedVector2Array()
-	for p in outline:
-		points.append(rect.position + p * scale_to)
 	var poly := CollisionPolygon2D.new()
 	poly.name = "CollisionPolygon2D"
 	poly.polygon = points
 	poly.transform = n.transform
-	var parent: Node = n.get_parent()
-	return _adopt(parent, poly)
+	return _adopt(n.get_parent(), poly)
 
 func _api_make_bones(a):
+	var snap := _path_snapshot()
+	var before := records_made
 	var chosen := []
 	for path in a[0]:
 		var n = _node(path)
@@ -52,7 +74,7 @@ func _api_make_bones(a):
 		skeleton.name = "Skeleton2D"
 		holder.add_child(skeleton, true)
 		skeleton.owner = scene
-		_record({"k": "tree", "node": skeleton, "parent": holder, "idx": skeleton.get_index(), "present": true, "owned": []})
+		_record(_added(skeleton))
 	else:
 		skeleton = holder if holder is Bone2D or holder is Skeleton2D else skeleton
 	var under: Node = skeleton
@@ -64,18 +86,14 @@ func _api_make_bones(a):
 		bone.owner = scene
 		bone.global_position = n.global_position
 		bone.rest = bone.transform
-		_record({"k": "tree", "node": bone, "parent": under, "idx": bone.get_index(), "present": true, "owned": []})
-		var keep: Transform2D = n.global_transform
-		var removed := _rm(n)
-		bone.add_child(n, true)
-		_own_tree(n)
-		n.global_transform = keep
-		_record({"k": "reparent", "node": n, "old_parent": removed["parent"], "old_idx": removed["idx"], "new_parent": bone, "new_idx": n.get_index()})
+		_record(_added(bone))
+		_put_under(n, bone, -1, true)
 		under = bone
 		made.append(_path(bone))
+	_paths_follow(before, snap)
+	_one_step(before, "Make bones")
 	return _ok({"paths": made})
 
-var tile_old = null
 
 func _api_tile_info(a):
 	var n = _node(a[0])
@@ -286,7 +304,9 @@ func _line_cells(from: Vector2i, to: Vector2i) -> Array:
 	return out
 
 func _flood_cells(n: TileMapLayer, start: Vector2i) -> Array:
-	var wanted := [n.get_cell_source_id(start), n.get_cell_atlas_coords(start)]
+	# The alternative tile too: it tells the scene tiles of one source apart, and turned tiles from straight ones.
+	var tile := func(at: Vector2i) -> Array: return [n.get_cell_source_id(at), n.get_cell_atlas_coords(at), n.get_cell_alternative_tile(at)]
+	var wanted: Array = tile.call(start)
 	var bounds: Rect2i = n.get_used_rect().grow(1)
 	if not bounds.has_point(start):
 		bounds = bounds.expand(start).grow(1)
@@ -298,7 +318,7 @@ func _flood_cells(n: TileMapLayer, start: Vector2i) -> Array:
 		out.append(cell)
 		for step in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 			var next: Vector2i = cell + step
-			if not seen.has(next) and bounds.has_point(next) and n.get_cell_source_id(next) == wanted[0] and n.get_cell_atlas_coords(next) == wanted[1]:
+			if not seen.has(next) and bounds.has_point(next) and tile.call(next) == wanted:
 				seen[next] = true
 				open.append(next)
 	return out
@@ -398,15 +418,19 @@ func _cell_at(n: TileMapLayer, sx: float, sy: float) -> Vector2i:
 	var p: Vector2 = view.canvas_transform.affine_inverse() * Vector2(sx, sy)
 	return n.local_to_map(n.to_local(p))
 
+# A stroke on a TileMapLayer or a GridMap, from press to release, is one undo step.
 func _api_tile_begin(a):
+	_end_stroke()
 	var n = _node(a[0])
-	tile_old = n.tile_map_data if n is TileMapLayer else null
+	if n is TileMapLayer or n is GridMap:
+		_begin_stroke(n)
 	return _ok()
 
 func _api_tile_paint(a):
 	var n = _node(a[0])
 	if not (n is TileMapLayer) or n.tile_set == null:
 		return _err("No tile set")
+	_begin_stroke(n)
 	var c := _cell_at(n, float(a[1]), float(a[2]))
 	var auto: bool = a.size() > 6 and bool(a[6])
 	var src: int = int(a[7]) if a.size() > 7 and int(a[7]) >= 0 else n.tile_set.get_source_id(0)
@@ -419,11 +443,8 @@ func _api_tile_paint(a):
 			_auto_refresh(n, c + off, int(a[4]))
 	return _ok({"cell": [c.x, c.y]})
 
-func _api_tile_end(a):
-	var n = _node(a[0])
-	if n is TileMapLayer and tile_old != null and n.tile_map_data != tile_old:
-		_record_prop(n, "tile_map_data", tile_old, n.tile_map_data, true)
-	tile_old = null
+func _api_tile_end(_a):
+	_end_stroke()
 	return _ok()
 
 func _api_frames_info(a):
@@ -459,18 +480,7 @@ func _api_frames_make(a):
 		return _err("Could not load the picture")
 	var cols := maxi(1, int(a[2]))
 	var rows := maxi(1, int(a[3]))
-	var name := str(a[4])
-	var sf: SpriteFrames = n.sprite_frames
-	var old = sf
-	if sf == null:
-		sf = SpriteFrames.new()
-		if sf.has_animation("default"):
-			sf.remove_animation("default")
-	if sf.has_animation(name):
-		sf.remove_animation(name)
-	sf.add_animation(name)
-	sf.set_animation_speed(name, float(a[5]))
-	sf.set_animation_loop(name, true)
+	var pictures := []
 	var fw: int = int(tex.get_width()) / cols
 	var fh: int = int(tex.get_height()) / rows
 	for y in rows:
@@ -478,11 +488,31 @@ func _api_frames_make(a):
 			var at := AtlasTexture.new()
 			at.atlas = tex
 			at.region = Rect2(x * fw, y * fh, fw, fh)
-			sf.add_frame(name, at)
+			pictures.append(at)
+	return _add_frames(n, str(a[4]), float(a[5]), pictures)
+
+# A new animation of the node, shown at once. A name that is taken gets the new pictures.
+func _add_frames(n: AnimatedSprite2D, name: String, speed: float, pictures: Array) -> Dictionary:
+	_sprite_rest()
+	var before := _state(n)
+	if n.sprite_frames == null:
+		# Without frames the engine refuses every name.
+		before.erase("animation")
+	# A copy: undo needs the frames as they were.
+	var sf: SpriteFrames = n.sprite_frames.duplicate() if n.sprite_frames != null else SpriteFrames.new()
+	if n.sprite_frames == null and sf.has_animation("default"):
+		sf.remove_animation("default")
+	if sf.has_animation(name):
+		sf.remove_animation(name)
+	sf.add_animation(name)
+	sf.set_animation_speed(name, speed)
+	sf.set_animation_loop(name, true)
+	for picture in pictures:
+		sf.add_frame(name, picture)
 	n.sprite_frames = sf
 	n.animation = name
-	_record_prop(n, "sprite_frames", old, sf)
-	return _ok({"frames": cols * rows})
+	_record_state("frames", n, before, true)
+	return _ok({"frames": pictures.size()})
 
 func _frames_from(paths) -> Array:
 	var out := []
@@ -499,22 +529,7 @@ func _api_frames_from_pictures(a):
 	var pictures := _frames_from(a[1])
 	if pictures.is_empty():
 		return _err("None of those pictures could be read. Pick pictures inside the project")
-	var name := str(a[2])
-	var old = n.sprite_frames
-	var sf: SpriteFrames = old.duplicate() if old != null else SpriteFrames.new()
-	if old == null and sf.has_animation("default"):
-		sf.remove_animation("default")
-	if sf.has_animation(name):
-		sf.remove_animation(name)
-	sf.add_animation(name)
-	sf.set_animation_speed(name, float(a[3]))
-	sf.set_animation_loop(name, true)
-	for picture in pictures:
-		sf.add_frame(name, picture)
-	n.sprite_frames = sf
-	n.animation = name
-	_record_prop(n, "sprite_frames", old, sf, true)
-	return _ok({"frames": pictures.size()})
+	return _add_frames(n, str(a[2]), float(a[3]), pictures)
 
 func _api_frames_set(a):
 	var n = _node(a[0])
@@ -524,52 +539,60 @@ func _api_frames_set(a):
 	var name := str(a[1])
 	if not sf.has_animation(name):
 		return _err("No such animation")
-	if str(a[2]) == "frame_move" or str(a[2]) == "add_pictures":
-		var next: SpriteFrames = sf.duplicate()
-		if str(a[2]) == "add_pictures":
+	var action := str(a[2])
+	if action == "play":
+		_sprite_play(n, name)
+		return _ok()
+	var shown: StringName = n.animation if n.is_playing() else &""
+	_sprite_rest()
+	if action == "stop":
+		# Not stop(), which goes to the first frame.
+		n.pause()
+		return _ok()
+	var before := _state(n)
+	# A copy: undo needs the frames as they were.
+	var next: SpriteFrames = sf.duplicate()
+	match action:
+		"use":
+			n.animation = name
+			if shown != &"":
+				shown = StringName(name)
+		"fps":
+			next.set_animation_speed(name, float(a[3]))
+		"loop":
+			next.set_animation_loop(name, bool(a[3]))
+		"delete":
+			next.remove_animation(name)
+		"add_pictures":
 			var pictures := _frames_from(a[3])
 			if pictures.is_empty():
 				return _err("None of those pictures could be read")
 			for picture in pictures:
 				next.add_frame(name, picture)
-		else:
+		"frame_move":
 			var from: int = int(a[3][0])
 			var to: int = clampi(int(a[3][1]), 0, sf.get_frame_count(name) - 1)
 			if from < 0 or from >= sf.get_frame_count(name) or from == to:
 				return _ok()
-			var texture = sf.get_frame_texture(name, from)
-			var length: float = sf.get_frame_duration(name, from)
 			next.remove_frame(name, from)
-			next.add_frame(name, texture, length, to)
+			next.add_frame(name, sf.get_frame_texture(name, from), sf.get_frame_duration(name, from), to)
+		"frame_dup", "frame_del":
+			var at: int = int(a[3])
+			if at < 0 or at >= sf.get_frame_count(name):
+				return _err("No such frame")
+			if action == "frame_dup":
+				next.add_frame(name, sf.get_frame_texture(name, at), sf.get_frame_duration(name, at), at + 1)
+			else:
+				next.remove_frame(name, at)
+	if action != "use":
+		# New frames send the sprite to its first one.
 		n.sprite_frames = next
-		_record_prop(n, "sprite_frames", sf, next, true)
-		return _ok()
-	if str(a[2]) == "frame_dup" or str(a[2]) == "frame_del":
-		var at: int = int(a[3])
-		if at < 0 or at >= sf.get_frame_count(name):
-			return _err("No such frame")
-		var next: SpriteFrames = sf.duplicate()
-		if str(a[2]) == "frame_dup":
-			next.add_frame(name, sf.get_frame_texture(name, at), sf.get_frame_duration(name, at), at + 1)
-		else:
-			next.remove_frame(name, at)
-		n.sprite_frames = next
-		_record_prop(n, "sprite_frames", sf, next, true)
-		return _ok()
-	match str(a[2]):
-		"fps":
-			sf.set_animation_speed(name, float(a[3]))
-		"loop":
-			sf.set_animation_loop(name, bool(a[3]))
-		"delete":
-			sf.remove_animation(name)
-		"use":
-			n.animation = name
-		"play":
-			n.play(name)
-		"stop":
-			n.stop()
-	dirty = true
+		if n.animation == before["animation"]:
+			n.set_frame_and_progress(before["frame"], before["frame_progress"])
+	_record_state("frames", n, before, action != "fps")
+	# New frames stop the sprite: go on when it was playing in the view.
+	if shown != &"" and n.sprite_frames.has_animation(shown):
+		_sprite_play(n, shown)
 	return _ok()
 
 func _auto_mask(n: TileMapLayer, c: Vector2i) -> int:
@@ -592,10 +615,18 @@ func _auto_refresh(n: TileMapLayer, c: Vector2i, row: int):
 
 func _api_poly_get(a):
 	var n = _node(a[0])
+	# The curve handles of each point of a path: in x, in y, out x, out y, from the point.
+	var bends: Array = []
 	var pts: PackedVector2Array = PackedVector2Array()
 	var kind: String = ""
 	if n is Polygon2D or n is CollisionPolygon2D:
 		pts = n.polygon
+		kind = "polygon"
+	elif n is LightOccluder2D:
+		pts = n.occluder.polygon if n.occluder != null else pts
+		kind = "polygon"
+	elif n is NavigationObstacle2D:
+		pts = n.vertices
 		kind = "polygon"
 	elif n is Line2D:
 		pts = n.points
@@ -604,6 +635,7 @@ func _api_poly_get(a):
 		if n.curve != null:
 			for i in n.curve.point_count:
 				pts.append(n.curve.get_point_position(i))
+				bends.append([n.curve.get_point_in(i).x, n.curve.get_point_in(i).y, n.curve.get_point_out(i).x, n.curve.get_point_out(i).y])
 		kind = "line"
 	if kind == "":
 		return _ok({"kind": ""})
@@ -611,7 +643,7 @@ func _api_poly_get(a):
 	var out: Array = []
 	for p in pts:
 		out.append([p.x, p.y])
-	return _ok({"kind": kind, "pts": out, "gt": [t.x.x, t.x.y, t.y.x, t.y.y, t.origin.x, t.origin.y]})
+	return _ok({"kind": kind, "pts": out, "bends": bends, "gt": [t.x.x, t.x.y, t.y.x, t.y.y, t.origin.x, t.origin.y]})
 
 func _api_poly_set(a):
 	var n = _node(a[0])
@@ -621,7 +653,11 @@ func _api_poly_set(a):
 	if n is Path2D:
 		var old_curve = n.curve
 		var made: Curve2D = old_curve.duplicate() if old_curve != null else Curve2D.new()
-		if made.point_count == pts.size():
+		if a.size() > 2 and a[2].size() == pts.size():
+			made.clear_points()
+			for i in pts.size():
+				made.add_point(pts[i], Vector2(a[2][i][0], a[2][i][1]), Vector2(a[2][i][2], a[2][i][3]))
+		elif made.point_count == pts.size():
 			for i in pts.size():
 				made.set_point_position(i, pts[i])
 		else:
@@ -638,16 +674,30 @@ func _api_poly_set(a):
 		n.curve = made
 		_record_prop(n, "curve", old_curve, made, true)
 		return _ok()
-	var prop: String = "polygon" if (n is Polygon2D or n is CollisionPolygon2D) else "points"
-	if not (n is Polygon2D or n is CollisionPolygon2D or n is Line2D):
+	if n is LightOccluder2D:
+		var cast: OccluderPolygon2D = n.occluder.duplicate() if n.occluder != null else OccluderPolygon2D.new()
+		cast.polygon = pts
+		_record_prop(n, "occluder", n.occluder, cast, true)
+		n.occluder = cast
+		return _ok()
+	var prop: String = "polygon" if (n is Polygon2D or n is CollisionPolygon2D) else ("vertices" if n is NavigationObstacle2D else "points")
+	if not (n is Polygon2D or n is CollisionPolygon2D or n is Line2D or n is NavigationObstacle2D):
 		return _err("Pick a polygon or line")
 	var old = n.get(prop)
 	n.set(prop, pts)
 	_record_prop(n, prop, old, pts, true)
 	return _ok()
 
+# How far a 2D lamp shines at texture_scale 1.
+func _lamp_reach(n: PointLight2D) -> float:
+	return n.texture.get_size().x * 0.5 if n.texture != null else 0.0
+
 func _api_shape2d(a):
 	var n = _node(a[0])
+	if n is AudioStreamPlayer2D or (n is PointLight2D and _lamp_reach(n) > 0.0):
+		var at: Transform2D = n.get_global_transform_with_canvas()
+		var reach: float = n.max_distance if n is AudioStreamPlayer2D else _lamp_reach(n) * n.texture_scale
+		return _ok({"kind": "circle", "range": true, "r": reach, "gt": [at.x.x, at.x.y, at.y.x, at.y.y, at.origin.x, at.origin.y]})
 	if not (n is CollisionShape2D) or n.shape == null:
 		return _ok({"kind": ""})
 	var t: Transform2D = n.get_global_transform_with_canvas()
@@ -663,20 +713,22 @@ func _api_shape2d(a):
 
 func _api_shape2d_set(a):
 	var n = _node(a[0])
+	if n is AudioStreamPlayer2D or (n is PointLight2D and _lamp_reach(n) > 0.0):
+		var key: String = "max_distance" if n is AudioStreamPlayer2D else "texture_scale"
+		var before: float = n.get(key)
+		n.set(key, maxf(float(a[1]), 1.0) if n is AudioStreamPlayer2D else maxf(float(a[1]) / _lamp_reach(n), 0.01))
+		_record_prop(n, key, before, n.get(key))
+		return _ok()
 	if not (n is CollisionShape2D) or n.shape == null:
 		return _err("Pick a collision shape")
 	var sh: Shape2D = n.shape
+	var old := _state(sh)
 	if sh is RectangleShape2D:
-		var old: Vector2 = sh.size
 		sh.size = Vector2(maxf(float(a[1]), 1.0), maxf(float(a[2]), 1.0))
-		_record_prop(sh, "size", old, sh.size)
 	elif sh is CircleShape2D:
-		var oldr: float = sh.radius
 		sh.radius = maxf(float(a[1]), 1.0)
-		_record_prop(sh, "radius", oldr, sh.radius)
 	elif sh is CapsuleShape2D:
-		var oldh: float = sh.height
 		sh.radius = maxf(float(a[1]), 1.0)
 		sh.height = maxf(float(a[2]), sh.radius * 2.0)
-		_record_prop(sh, "height", oldh, sh.height)
+	_record_state("shape size", sh, old)
 	return _ok()

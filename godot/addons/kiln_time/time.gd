@@ -105,12 +105,12 @@ func reload() -> void:
 			holidays.append({"name": h.name, "month": h.month, "day": h.day})
 
 
-## Turns "HH:MM" into minutes since midnight.
+## Turns "HH:MM" into minutes since midnight ("24:00" is the end of the day).
 static func parse_time(text: String) -> int:
 	var parts := text.split(":")
 	if parts.size() < 2:
 		return 0
-	return clampi(int(parts[0]), 0, 23) * 60 + clampi(int(parts[1]), 0, 59)
+	return mini(clampi(int(parts[0]), 0, 24) * 60 + clampi(int(parts[1]), 0, 59), DAY)
 
 
 ## Turns minutes since midnight into "HH:MM".
@@ -296,12 +296,12 @@ func advance_days(days: int, time_text: String = "") -> void:
 
 # ---- schedules ---------------------------------------------------------------------------
 func _entry_matches(entry: KilnScheduleEntry, at_day: int, at_minute: int) -> bool:
-	if not entry.days.is_empty() and not entry.days.has(weekday(at_day)):
-		return false
 	var from := parse_time(entry.from) if entry.from != "" else 0
-	var to := DAY
-	if entry.to != "":
-		to = DAY if entry.to == "24:00" else parse_time(entry.to)
+	var to := parse_time(entry.to) if entry.to != "" else DAY
+	# The hours after midnight belong to the night that began the day before.
+	var began := at_day - 1 if from > to and at_minute < to else at_day
+	if not entry.days.is_empty() and not entry.days.has(weekday(began)):
+		return false
 	if from <= to:
 		return at_minute >= from and at_minute < to
 	return at_minute >= from or at_minute < to

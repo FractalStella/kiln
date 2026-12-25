@@ -219,8 +219,7 @@ pub fn anim_image_with(
     let clip = crate::texgen::animenc::Clip::fixed_fps(fw, fh, frames, fps);
     let bytes = crate::texgen::animenc::encode_with(fmt, &clip, &o.gif, &o.vid)?;
     let base = slug(&a.name);
-    let kb = bytes.len() / 1024;
-    let size = if kb >= 1024 { format!("{:.1} MB", kb as f32 / 1024.0) } else { format!("{kb} KB") };
+    let size = crate::util::text::size_text(bytes.len() as u64);
     let mut note = crate::util::text::pl(format!(
         "{nf} frame(s) of {fw}x{fh}px at {fps:.0} fps, {size}, encoded in {:.1} s",
         t0.elapsed().as_secs_f64()

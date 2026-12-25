@@ -161,30 +161,6 @@ pub fn px_bounds(shapes: &[MaskShape]) -> Option<[f32; 4]> {
     }
     if b[0] > b[2] { None } else { Some(b) }
 }
-pub fn simplify(pts: &[V2], eps: f32) -> Vec<V2> {
-    if pts.len() < 3 {
-        return pts.to_vec();
-    }
-    let (a, b) = (pts[0], pts[pts.len() - 1]);
-    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-    let l = dx.hypot(dy).max(1e-9);
-    let (mut best, mut bi) = (0.0f32, 0);
-    for (i, p) in pts.iter().enumerate().take(pts.len() - 1).skip(1) {
-        let d = if l < 1e-6 { (p[0] - a[0]).hypot(p[1] - a[1]) } else { ((p[0] - a[0]) * dy - (p[1] - a[1]) * dx).abs() / l };
-        if d > best {
-            best = d;
-            bi = i;
-        }
-    }
-    if best <= eps {
-        return vec![a, b];
-    }
-    let mut l1 = simplify(&pts[..=bi], eps);
-    let r = simplify(&pts[bi..], eps);
-    l1.pop();
-    l1.extend(r);
-    l1
-}
 pub fn point_in_poly(pts: &[V2], p: V2) -> bool {
     crate::geom::inside_polygon(p, pts.iter().copied())
 }

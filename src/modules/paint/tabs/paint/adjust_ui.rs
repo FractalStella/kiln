@@ -38,7 +38,7 @@ const AUTO_CLIP: f32 = 0.001;
 impl Paint {
     /// The Image menu: the adjustments, then what changes the whole canvas.
     pub(super) fn image_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
-        crate::ui::menu::named(ui, "portrait", "Image", |ui| {
+        crate::ui::menu::named(ui, "image", "Image", |ui| {
             for kind in ADJUSTMENTS {
                 let label = match kind {
                     Kind::Levels => actions::menu_label(&actions::LEVELS),
@@ -57,7 +57,7 @@ impl Paint {
                 self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Smooth, anchor: (1, 1), keep_shape: true });
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "fit", "Trim edges").on_hover_text("Cut off the see-through edges, on every layer").clicked() {
+            if crate::ui::menu::item(ui, "crop", "Trim edges").on_hover_text("Cut off the see-through edges, on every layer").clicked() {
                 self.trim(d);
                 ui.close();
             }
@@ -92,7 +92,7 @@ impl Paint {
                             self.filter(d, false, |i| ops::flip_v(&i));
                         }
                     } else {
-                        self.reshape_canvas(d, ("mirror", "Flip vertical"), None, ops::flip_v);
+                        self.reshape_canvas(d, ("mirror_h", "Flip vertical"), None, ops::flip_v);
                     }
                     ui.close();
                 }
@@ -110,9 +110,10 @@ impl Paint {
                 .on_hover_text("Mix colours as light, so saturated blends stay bright. Off mixes the sRGB numbers, as older canvases did")
                 .changed()
             {
-                d.stack.blend = if linear { layers::BlendSpace::Linear } else { layers::BlendSpace::Gamma };
-                d.stale = Some(d.buf.full());
-                d.buf.dirty = Some(d.buf.full());
+                // A transform still open is a step of its own, before this one.
+                self.xform_commit(d);
+                d.stack.set_blend(&mut d.buf, if linear { layers::BlendSpace::Linear } else { layers::BlendSpace::Gamma });
+                Self::mark_changed(d);
             }
             if crate::ui::menu::item(ui, "duplicate", "Duplicate canvas").clicked() {
                 self.canvases.copy_wanted = true;
@@ -163,7 +164,7 @@ impl Paint {
             });
             ui.close();
         }
-        if crate::ui::menu::item(ui, "assets", "Snap to palette").on_hover_text("Move every colour to the nearest palette colour").clicked()
+        if crate::ui::menu::item(ui, "paint", "Snap to palette").on_hover_text("Move every colour to the nearest palette colour").clicked()
         {
             self.snap_to_palette(d);
             ui.close();
@@ -259,7 +260,17 @@ impl Paint {
             let to = ((a.y + y) * b.w + a.x) as usize * 4;
             px[to..to + row].copy_from_slice(&live.before.d[y as usize * row..(y as usize + 1) * row]);
         }
-        Some(PixBuf::new(b.w, b.h, px))
+        let mut out = PixBuf::new(b.w, b.h, px);
+        out.drawn = b.drawn_on();
+        Some(out)
+    }
+
+    /// Canvas `doc`'s picture without an open adjustment's preview.
+    pub(super) fn settled_flat(&self, doc: &Doc) -> Vec<u8> {
+        match self.unpreviewed(doc) {
+            Some(b) => doc.stack.flat(&b),
+            None => doc.stack.flat(&doc.buf),
+        }
     }
 
     /// Makes way for a drag of the current tool on the canvas: a tool that paints gets the layer without the preview,
@@ -349,11 +360,13 @@ impl Paint {
             live.hist = [0, 1, 2, 3].map(|c| adjust::histogram(&live.before, c));
         }
         let mut act = live.act.take();
+        // A field or menu that had the keys took this Esc or Enter.
+        let ours = !self.keys_were.field && !self.keys_were.popup;
         // Only Esc or Cancel cancels: a press on the canvas does not (QA F14).
-        if crate::theme::esc(ctx) {
+        if ours && crate::theme::esc(ctx) {
             act = Some(false);
         }
-        if !ctx.egui_wants_keyboard_input() && ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
+        if ours && !ctx.egui_wants_keyboard_input() && ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
             act = Some(true);
         }
         match act {

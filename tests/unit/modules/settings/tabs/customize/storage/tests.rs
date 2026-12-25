@@ -15,8 +15,16 @@ fn sizes_add_up_per_shelf_and_missing_folders_count_as_nothing() {
         all.iter().filter(|s| matches!(s.title, "Recovery copies" | "Game engine" | "Game jams")).all(|s| !s.removable),
         "things Kiln needs cannot be removed here"
     );
-    assert_eq!((human(12).as_str(), human(2_500_000).as_str()), ("12 bytes", "2.5 MB"));
+    assert_eq!((size_text(12).as_str(), size_text(3 << 30).as_str()), ("12 bytes", "3.0 GB"));
     let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn the_bar_is_shared_out_by_size_and_leaves_out_what_is_too_thin() {
+    let got = bar_parts(&[750, 0, 250, 1], 100.0);
+    assert_eq!(got.iter().map(|p| p.0).collect::<Vec<_>>(), [0, 2]);
+    assert!(got[0].1 == 0.0 && got[0].2 < got[1].1 && got[1].2 <= 100.0);
+    assert!(bar_parts(&[], 100.0).is_empty() && bar_parts(&[0, 0], 100.0).is_empty());
 }
 
 #[test]

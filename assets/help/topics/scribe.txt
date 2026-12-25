@@ -1,0 +1,19 @@
+# Writing and formatting
+The bar above the page sets style, font, size, colour, highlight, link, alignment, spacing, lists, indent and Insert. The ☰ menus (Document, Edit, View and more) hold everything.
+[Ctrl+B / I / U] Bold, italic, underline
+[Ctrl+K] Link
+[Ctrl+Alt+1 to 3] Headings (0 is normal)
+[Tab / Shift+Tab] Indent lists
+[Ctrl+Enter] Page break
+[Ctrl+F / Ctrl+H] Find, replace
+[Ctrl+Z / Y] Undo and redo
+[Ctrl+Wheel] Zoom
+
+# Spelling and fonts
+F7 checks spelling and grammar. The font list has every font on this computer and takes your own .ttf and .otf files.
+
+# Pictures and page
+Drop a picture on the page and drag its corner to resize it. Page setup has paper, orientation, margins, header, footer and page numbers; drag the arrows on the ruler to change margins.
+
+# Files
+Export makes Word (.docx), a web page (print to PDF), Markdown or text. Open .docx, .md or .txt from ☰.

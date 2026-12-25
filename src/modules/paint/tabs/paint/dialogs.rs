@@ -122,7 +122,7 @@ impl Paint {
                 {
                     // The picture as it shows, every layer, not only the current one.
                     let seen = Img { w: d.buf.w, h: d.buf.h, d: d.stack.flat(&d.buf) };
-                    let p = ops::extract_palette(&seen, self.col.extract_n as usize);
+                    let p = crate::util::color::main_colours(&seen.d, self.col.extract_n as usize);
                     if !p.is_empty() {
                         self.replace_palette(Some(d), p);
                     }
@@ -179,7 +179,7 @@ impl Paint {
                         &[
                             (ResizeMode::Smooth, "blend", "Scale smooth", "Scale the picture with smooth resampling"),
                             (ResizeMode::Scale, "paint", "Scale pixels", "Scale the picture keeping hard pixels (nearest)"),
-                            (ResizeMode::Crop, "fit", "Crop or pad", "Keep the pixels as they are: cut the edges or add room"),
+                            (ResizeMode::Crop, "crop", "Crop or pad", "Keep the pixels as they are: cut the edges or add room"),
                         ],
                     );
                     // Always there, so choosing "Crop or pad" moves nothing.
@@ -198,7 +198,7 @@ impl Paint {
                             ResizeMode::Crop => ((1.0, 1.0), ((w - ow) * anchor.0 / 2, (h - oh) * anchor.1 / 2)),
                             _ => ((w as f32 / ow as f32, h as f32 / oh as f32), (0, 0)),
                         };
-                        self.reshape_canvas(d, ("fit", "Resize canvas"), Some(frame), resize);
+                        self.reshape_canvas(d, ("scale", "Resize canvas"), Some(frame), resize);
                     }
                 }
                 if answer.waiting() {
@@ -264,7 +264,7 @@ impl Paint {
                         Some((cw, ch)) => fit_size(img.w, img.h, cw, ch, true),
                         None => {
                             size_ui(ui, &mut w, &mut h);
-                            if crate::theme::btn_icon(ui, "fit", "Source size")
+                            if crate::theme::btn_icon(ui, "reset", "Source size")
                                 .on_hover_text("The picture's own size, shrunk to fit if it is too big")
                                 .clicked()
                             {
@@ -288,20 +288,20 @@ impl Paint {
                     }
                 });
                 if answer == Answer::Main {
+                    let named = Some(name.trim()).filter(|n| !n.is_empty()).unwrap_or("Imported");
                     match (into, doc.as_mut()) {
                         (true, Some(d)) => {
                             // An open adjustment or transform would take the new layer's pixels into its step.
                             self.adjust_cancel(d);
                             self.xform_commit(d);
                             let out = fit_into(&img, d.buf.w, d.buf.h, smooth);
-                            let n = name.trim();
-                            d.stack.add(&mut d.buf, Some(out.d), Some(if n.is_empty() { "Imported" } else { n }.to_string()));
+                            d.stack.add(&mut d.buf, Some(out.d), Some(named.to_string()));
                             Self::mark_changed(d);
                         }
                         _ => {
                             let (w, h) = (w.clamp(new_texture::MIN_SIDE, max), h.clamp(new_texture::MIN_SIDE, max));
                             let out = scaled(&img, w, h, smooth);
-                            let id = self.add_tex(cx, name.trim(), w, h, out.d);
+                            let id = self.add_tex(cx, named, w, h, out.d);
                             // The picture's print size and linear-data mark come with it (QA F6).
                             if let Some(t) = tags {
                                 cx.shared.set_texture_tags(id, t);
@@ -309,7 +309,7 @@ impl Paint {
                             if let Some(l) = layered.as_ref().filter(|_| (w, h) == (img.w, img.h))
                                 && let Ok(Some(made)) = l.0.save(&l.1)
                             {
-                                self.canvases.kept.insert(id, made);
+                                self.keep_layers(cx, id, made);
                             }
                             self.park(doc);
                         }

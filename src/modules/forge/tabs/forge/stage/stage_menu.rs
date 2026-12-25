@@ -38,20 +38,19 @@ impl Engine {
                 ui.separator();
             }
             ui.label(egui::RichText::new("Add here").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
-            let order: [kinds::Group; 5] = if is3d {
-                [kinds::Group::World, kinds::Group::Shapes, kinds::Group::Screen, kinds::Group::Logic, kinds::Group::Flat]
-            } else {
-                [kinds::Group::Flat, kinds::Group::Screen, kinds::Group::Logic, kinds::Group::World, kinds::Group::Shapes]
-            };
-            for group in order {
-                let title: &str = kinds::GROUPS.iter().find(|entry| entry.0 == group).map(|entry| entry.1).unwrap_or("");
-                crate::ui::menu::sub(ui, "", &title, |ui| {
-                    for known in kinds::KINDS.iter().filter(|candidate| candidate.group == group) {
-                        if crate::ui::menu::item(ui, "", &known.name).on_hover_text(known.blurb).clicked() {
-                            if let Some((vx, vy)) = spot {
-                                self.xf.place_at = Some(self.place_text(vx, vy, is3d));
-                            }
-                            acts.push(super::add_part::create(&parent, known));
+            for (group, title, _, _) in kinds::GROUPS {
+                crate::ui::menu::sub(ui, "", title, |ui| {
+                    let known = kinds::of_group(group, is3d);
+                    let others = known.iter().position(|kind| !kinds::fits(kind, is3d));
+                    for (place, known) in known.into_iter().enumerate() {
+                        if others == Some(place) {
+                            ui.separator();
+                            let lead = if is3d { "For 2D scenes" } else { "For 3D scenes" };
+                            ui.label(egui::RichText::new(lead).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
+                        }
+                        if crate::ui::menu::item(ui, "", known.name).on_hover_text(known.blurb).clicked() {
+                            let position = spot.map_or_else(String::new, |(vx, vy)| self.place_text(vx, vy, is3d));
+                            acts.push(super::add_part::create_at(&parent, known, &position));
                             ui.close();
                         }
                     }
@@ -65,7 +64,25 @@ impl Engine {
                 acts.push(Act::Call("focus", json!([self.sel.clone()]), Rk::Focus));
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "import", "Paste   Ctrl+V").clicked() {
+            if is3d {
+                let targets = self.arrange_targets();
+                if crate::ui::menu::item_if(ui, has_selection, "snap_surface", &keymap::KEYS.row("Drop to floor", "snap_floor"))
+                    .on_hover_text("Onto whatever is under it, or onto height 0")
+                    .on_disabled_hover_text("Select a node first")
+                    .clicked()
+                {
+                    acts.push(Act::Call("floor", json!([targets]), Rk::Mut));
+                    ui.close();
+                }
+            } else if crate::ui::menu::item_if(ui, has_selection, "own_pivot", "Set pivot")
+                .on_hover_text("Then click in the view where the pivot should be")
+                .on_disabled_hover_text("Select a node first")
+                .clicked()
+            {
+                self.xf.x.arrange.pivot_next = true;
+                ui.close();
+            }
+            if crate::ui::menu::item(ui, "paste", "Paste   Ctrl+V").clicked() {
                 acts.push(Act::Call("paste", json!([parent.clone()]), Rk::Mut));
                 ui.close();
             }

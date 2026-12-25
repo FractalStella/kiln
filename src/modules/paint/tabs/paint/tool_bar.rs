@@ -5,7 +5,7 @@
 //! brush's full settings, the gradient's stops and the symmetry's settings drop down under their buttons (`drops.rs`).
 use super::drops::{BRUSH, GRADIENT, SYMMETRY};
 use super::lasso::SelMode;
-use super::{Doc, Paint, Sample, Tool, actions, soft};
+use super::{Doc, Paint, Sample, Tool, actions, docks, soft};
 use crate::gfx::brush::settings::{Key, key};
 use crate::theme::{BarSlider, size};
 use eframe::egui;
@@ -14,6 +14,10 @@ use eframe::egui;
 const SLIDER_W: f32 = 150.0;
 /// The widest the brush name shows in the tool bar; a longer one ends in an ellipsis and the tip has it whole.
 const BRUSH_NAME_W: f32 = 110.0;
+
+/// The narrowest window where the workspace button names the workspace; under it the icon and arrow stand alone, so
+/// the bar does not take a second row for them.
+const WORKSPACE_NAMED_FROM: f32 = 1280.0;
 
 /// The zoom field, wide enough for its longest value.
 const ZOOM_W: f32 = 56.0;
@@ -177,10 +181,16 @@ impl Paint {
         }
     }
 
-    /// The view at the bar's end, laid out from the end: zoom out, the zoom typed or picked, zoom in, fit, then turn the
-    /// view, its angle, upright and flip.
+    /// The bar's end, laid out from the end: the workspace, then the view (zoom out, the zoom typed or picked, zoom in,
+    /// fit, then turn the view, its angle, upright and flip).
     fn view_buttons(&mut self, ui: &mut egui::Ui) {
         use crate::ui::{canvas2d, menu};
+        let now = self.layout_now(ui.ctx());
+        let named = ui.ctx().content_rect().width() >= WORKSPACE_NAMED_FROM;
+        if let Some(l) = crate::ui::dock::workspace::switcher(ui, docks::MODULE, &docks::presets(), &now, named) {
+            self.apply_layout(ui.ctx(), &l);
+        }
+        ui.separator();
         let flip =
             crate::theme::tool_button(ui, "mirror", self.view.flip_view, "Flip view", &actions::keys(&actions::FLIP), super::FLIP_TIP);
         if flip.clicked() {

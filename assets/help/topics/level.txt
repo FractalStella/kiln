@@ -1,0 +1,27 @@
+# Views
+One view or Four views (right of the bar) shows Top, Front, Side and 3D at once, and you can draw brushes in any of them.
+
+# Doors, corridors and stairs
+Click a wall with the door or window tool to cut it and add the door or glass. For a corridor, wall or stairs, click points on the floor and Enter builds it, straight unless Alt bends it.
+
+# Editing brushes
+Drag the coloured squares on a selected brush's sides to move a wall, floor or ceiling, snapping to the grid. Subdivide, loop cut, inset and bevel work on brushes too.
+
+# Clip and carve
+Clip takes 2 points in a flat view or 3 on surfaces; Tab picks the side and Enter cuts. The Object menu has Subtract (carve).
+
+# Shapes and entities
+Library shapes (arch, stairs, spiral stairs, pipe and more) and entities are on the Shapes shelf.
+
+# Textures
+Choose World or Object alignment and Keep textures in place. Alt+click picks a face's texture and mapping.
+[Ctrl+click] Stamp it
+
+# Play and check
+Play from here walks the level in first person, from the spawn, or in Godot. The problem check shows leaks as a red line.
+
+# Material nodes
+Right-click or Shift+A adds a node; drag from a socket to wire, and click a wired input to unplug. Ctrl+G groups what you selected.
+[Del] Remove
+[Shift+drag] Select several
+[Double-click a line] Bend it

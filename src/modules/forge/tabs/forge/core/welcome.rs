@@ -43,7 +43,7 @@ impl Engine {
         egui::Frame::NONE.inner_margin(egui::Margin::same(28)).show(ui, |ui| {
             ui.label(RichText::new(format!("Welcome to {name}")).size(crate::theme::text::DISPLAY).strong().color(theme::TEXT));
             ui.add_space(18.0);
-            ui.label(RichText::new("Start a scene").strong().color(theme::ACCENT));
+            ui.label(RichText::new("Start a scene").strong().color(theme::TEXT));
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
                 for (index, (title, blurb, glyph)) in [
@@ -86,7 +86,7 @@ impl Engine {
                 }
             });
             ui.add_space(20.0);
-            ui.label(RichText::new("Recent scenes").strong().color(theme::ACCENT));
+            ui.label(RichText::new("Recent scenes").strong().color(theme::TEXT));
             ui.add_space(4.0);
             if recent.is_empty() {
                 crate::theme::empty_note(ui, "nodes", "No scenes", "");
@@ -107,11 +107,11 @@ impl Engine {
                 }
             }
             ui.add_space(20.0);
-            ui.label(RichText::new("Shortcuts").strong().color(theme::ACCENT));
+            ui.label(RichText::new("Shortcuts").strong().color(theme::TEXT));
             for tip in [
                 "Hold the right mouse button in a 3D scene to look around and fly with W A S D.",
-                "Drag a picture, a model or a scene from the Library into the view to place it.",
-                "Ctrl+Space opens the Library, Ctrl+K searches every command, Shift+Space gives the view the whole window.",
+                "Drag a picture, a model or a scene from Assets into the view to place it.",
+                "Ctrl+Space opens Assets, Ctrl+K searches every command, Shift+Space gives the view the whole window.",
             ] {
                 ui.label(RichText::new(tip).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
             }

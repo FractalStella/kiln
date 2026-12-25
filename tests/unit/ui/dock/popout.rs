@@ -44,13 +44,15 @@ struct Module {
     buttons: usize,
     /// Whether the docks are hidden (Tab).
     hidden: bool,
+    /// Whether the buttons are `home_button`s.
+    home: bool,
 }
 
 impl Module {
     fn new() -> Self {
         let ctx = egui::Context::default();
         theme::apply(&ctx);
-        let me = Module { ctx, buttons: SAMPLES.len(), hidden: false };
+        let me = Module { ctx, buttons: SAMPLES.len(), hidden: false, home: false };
         me.frame(vec![]);
         me.frame(vec![]);
         me
@@ -70,7 +72,11 @@ impl Module {
                 for (s, out) in SAMPLES.iter().zip(&outs).take(self.buttons) {
                     let r = theme::btn(ui, s.1.name);
                     seen.buttons.push(r.rect);
-                    out.button(&r, Tree::default);
+                    if self.home {
+                        out.home_button(&r, Tree::default);
+                    } else {
+                        out.button(&r, Tree::default);
+                    }
                 }
             });
             seen.esc_before |= theme::esc_pressed(&ctx);
@@ -241,7 +247,7 @@ fn a_card_closes_on_a_press_outside_and_with_its_button() {
     assert!(m.click(pos2(200.0, 700.0)).cards.is_empty());
     assert_eq!(names(&m.click_button(0).cards), ["colour"]);
     assert_eq!(names(&m.click_button(1).cards), ["checker"], "one card at a time");
-    let without = Module { ctx: m.ctx.clone(), buttons: 0, hidden: false };
+    let without = Module { ctx: m.ctx.clone(), buttons: 0, hidden: false, home: false };
     assert!(without.frame(vec![]).cards.is_empty(), "the button went with its tool");
 }
 
@@ -300,4 +306,14 @@ fn the_esc_that_closes_a_card_does_nothing_else() {
     m.frame(vec![]);
     let seen = m.press_key(Key::Escape);
     assert_eq!((seen.esc_before, seen.esc_after), (true, true), "with no card open the work area gets it");
+}
+
+#[test]
+fn a_home_button_never_shuts_its_panel() {
+    let mut m = Module::new();
+    m.home = true;
+    let body = m.click_button(0).cards[0].1;
+    m.click(pin_of(body));
+    assert_eq!(names(&m.click_button(0).panels), [SAMPLES[0].0]);
+    assert_eq!(names(&m.click_button(0).panels), [SAMPLES[0].0]);
 }

@@ -1,8 +1,8 @@
 //! Paint's Colour dock (QA-0006): a big colour wheel with the two colours small in its corner, the values and the hex
 //! under it, then the palette and the folded sliders, as in the usual paint programs. Swatches and Sliders were tabs of their own; they are sections here.
-//! The tool column's swatches show this dock (owner 2026-12-16: no second picker in a popover).
+//! The corner pair is Paint's only one (owner 2026-12-16: no second picker in a popover).
 
-use super::{Doc, Paint};
+use super::{Doc, Paint, actions};
 use crate::theme::{BORDER_WIDTH, GROUP_2, GROUP_4, SPACE_XS, size};
 use crate::ui::colour::wheel::{self, Shape};
 use crate::ui::colour::{self, Press, SWATCH_ROUND, Swatches, swatch};
@@ -34,10 +34,8 @@ const UNDER_WHEEL: [f32; 3] =
 const RING_INSET: f32 = size::SELECTED_EDGE + BORDER_WIDTH;
 /// The wheel-shape button's mark: a little heavier than a border so the small shape reads.
 const SHAPE_MARK: f32 = 1.5;
-/// The palette's Add and More, one above the other.
-const PALETTE_TOOLS_H: f32 = size::ICON_BUTTON + size::TOOL_BUTTON_H;
 /// The second swatch swaps it with the brush colour, as X does.
-pub(super) const SECOND_COLOUR_TIP: &str = "Second colour (right mouse). Click to swap it with the brush colour (X)";
+const SECOND_COLOUR_TIP: &str = "Second colour (right mouse). Click to swap it with the brush colour";
 
 /// The wheel's side: the dock's width, or what a dock `height` tall leaves above the rest, so a short dock never cuts it
 /// (PA-25); never under WHEEL_TIGHT.
@@ -67,7 +65,7 @@ impl Paint {
     /// The Colour dock: the wheel as big as the dock has room for, the row of values under it, then the palette (two rows
     /// of swatches by default) and the folded Sliders section (the dock cleanup's colour_dock.png mockup). Only the
     /// corners beside the wheel hold buttons; a dock near its least, opened sliders or a long palette scroll.
-    pub(super) fn colour_dock(&mut self, ui: &mut egui::Ui, mut doc: Option<&mut Doc>) {
+    pub(super) fn colour_dock(&mut self, ui: &mut egui::Ui, doc: Option<&mut Doc>) {
         let height = ui.available_height() - size::INSET * 2.0;
         // The view ends where the wheel left room for whole rows: with the inset under it inside the view, the top of
         // the next row of swatches looked out there.
@@ -77,9 +75,7 @@ impl Paint {
             let around = egui::Margin { bottom: 0, ..egui::Margin::same(size::INSET as i8) };
             egui::Frame::NONE.inner_margin(around).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                // Clear of the scroll bar, which floats over the content: it covered the Sliders header's end.
-                ui.set_max_width(crate::theme::beside_scrollbar(ui, ui.available_width(), 0.0));
-                self.colour_panel(ui, height, doc.as_deref_mut());
+                self.colour_panel(ui, height);
                 self.palette_rows(ui, doc);
                 self.sliders_section(ui);
             });
@@ -112,9 +108,9 @@ impl Paint {
         }
     }
 
-    /// The wheel in the middle, with the two colours, transparent, the wheel shape and the palette's Add and More in its
-    /// four corners, and under it the values and the hex.
-    fn colour_panel(&mut self, ui: &mut egui::Ui, height: f32, mut doc: Option<&mut Doc>) {
+    /// The wheel in the middle, with the two colours, transparent and the wheel shape in its corners, and under it the
+    /// values and the hex.
+    fn colour_panel(&mut self, ui: &mut egui::Ui, height: f32) {
         // The colour changed elsewhere (picker, palette, tool column): follow it, keeping the hue when it is a grey.
         wheel::follow(&mut self.col.wheel_hsv, self.col.c1);
         let side = wheel_size(ui.available_width(), height);
@@ -130,11 +126,15 @@ impl Paint {
         });
         let corner = |align: egui::Align2, size: Vec2| align.align_size_within_rect(size, area);
         part(corner(egui::Align2::LEFT_TOP, Vec2::splat(SECOND_OFFSET + SECOND_SIDE)), "colours", &mut |ui| self.two_colours(ui));
+        // Under the two squares, as in the accepted picture.
+        let swap = Rect::from_min_size(area.min + vec2(0.0, SECOND_OFFSET + SECOND_SIDE), Vec2::splat(CORNER));
+        part(swap, "swap", &mut |ui| {
+            if crate::theme::icon_btn(ui, "swap", &actions::tip(&actions::SWAP)).clicked() {
+                self.swap_colors();
+            }
+        });
         part(corner(egui::Align2::LEFT_BOTTOM, Vec2::splat(CORNER)), "clear", &mut |ui| self.clear_button(ui));
         part(corner(egui::Align2::RIGHT_TOP, Vec2::splat(CORNER)), "shape", &mut |ui| self.wheel_shape(ui));
-        part(corner(egui::Align2::RIGHT_BOTTOM, vec2(size::TOOL_BUTTON, PALETTE_TOOLS_H)), "palette", &mut |ui| {
-            ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| self.palette_tools(ui, doc.as_deref_mut()));
-        });
         ui.add_space(size::GAP_M);
         let typed = colour::values(ui, &mut self.col.wheel_hsv, false);
         if turned || typed.is_some() {
@@ -142,7 +142,7 @@ impl Paint {
         }
     }
 
-    /// The brush colour over the second colour, small, as they stand in the tool column.
+    /// The brush colour over the second colour, small.
     fn two_colours(&mut self, ui: &mut egui::Ui) {
         let at = ui.max_rect().min;
         let front = Rect::from_min_size(at, Vec2::splat(CORNER));
@@ -159,7 +159,7 @@ impl Paint {
         ring(ui, front, size::SELECTED_EDGE, crate::theme::ACCENT);
         swatch(ui.painter(), front.shrink(RING_INSET), self.col.shown(0));
         first.on_hover_text("Brush colour (left mouse): the wheel edits it");
-        if second.on_hover_text(SECOND_COLOUR_TIP).clicked() {
+        if second.on_hover_text(actions::with_keys(SECOND_COLOUR_TIP, &actions::SWAP)).clicked() {
             self.swap_colors();
         }
     }

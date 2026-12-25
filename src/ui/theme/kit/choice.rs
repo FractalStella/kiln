@@ -1,6 +1,5 @@
 //! Picking one of a few: a row of choices (`segmented`) and choice tiles (`tiles`).
 use crate::theme::*;
-use crate::ui::forge_ui;
 use eframe::egui::{self, Align2, Color32, FontId, Rect, pos2, vec2};
 
 /// Where `segmented` puts each choice in `room`: (index, x, row).
@@ -61,6 +60,22 @@ pub fn segmented_str(ui: &mut egui::Ui, value: &mut String, items: &[(&str, &str
 /// `segmented` with an icon on each choice, `(value, glyph, label, tip)`: a choice with an empty label is the icon
 /// alone (the tip names it). The chosen one looks the same whatever its icon is.
 pub fn segmented_icons<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &[(T, &str, &str, &str)]) -> bool {
+    choices(ui, value, items, false)
+}
+
+/// `segmented_icons` across all the room there is, every choice as wide as the others: for a settings row. Where they
+/// do not fit on one line it wraps as `segmented_icons` does.
+pub fn segmented_even<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &[(T, &str, &str, &str)]) -> bool {
+    choices(ui, value, items, true)
+}
+
+/// The widths of `segmented_even`: equal shares of `room` when the widest fits one, else as they are.
+pub fn even_widths(natural: &[f32], room: f32) -> Vec<f32> {
+    let share = room / natural.len().max(1) as f32;
+    if natural.iter().all(|w| *w <= share) { vec![share; natural.len()] } else { natural.to_vec() }
+}
+
+fn choices<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &[(T, &str, &str, &str)], even: bool) -> bool {
     /// The dark edge of the row around its choices.
     const EDGE: f32 = 1.0;
     let icon_w = size::ICON + SPACE_XS;
@@ -87,6 +102,9 @@ pub fn segmented_icons<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, it
         .zip(items)
         .map(|(t, (_, g, label, _))| ui.painter().layout_no_wrap(t.clone(), font.clone(), TEXT).size().x + extra(g, label))
         .collect();
+    if even && avail > 60.0 {
+        ws = even_widths(&ws, room);
+    }
     let mut places = segmented_rows(&ws, if avail > 60.0 { room } else { f32::INFINITY });
     if places.last().is_some_and(|p| p.2 > 0) {
         places = even_rows(&mut ws, &places, room);
@@ -170,7 +188,7 @@ fn tile(ui: &mut egui::Ui, width: f32, t: &Tile, selected: bool) -> egui::Respon
     focus_ring(ui, &resp);
     let y = rect.center().y;
     // Some tile icons are still drawn there; task 2.10 (docs/refactor.md) moves them into the one icon set.
-    forge_ui::icon(p, t.icon, pos2(rect.left() + size::GAP_L + size::ICON / 2.0, y), if resp.enabled() { t.ink } else { TEXT_MUTED });
+    glyph(p, t.icon, pos2(rect.left() + size::GAP_L + size::ICON / 2.0, y), if resp.enabled() { t.ink } else { TEXT_MUTED });
     let x = rect.left() + 2.0 * size::GAP_L + size::ICON;
     let room = rect.right() - x - size::GAP_M;
     let line = |dy: f32, text: &str, font: FontId, ink: Color32| {
@@ -184,4 +202,21 @@ fn tile(ui: &mut egui::Ui, width: f32, t: &Tile, selected: bool) -> egui::Respon
         line(size::GAP_M, t.about, FontId::proportional(text::SMALL), TEXT_SECONDARY);
     }
     if t.tip.is_empty() { resp } else { resp.on_hover_text(t.tip) }
+}
+
+/// One entry of a list at the side that switches pages: an icon and a name, the chosen one marked.
+pub fn side_row(ui: &mut egui::Ui, name: &str, icon: &str, chosen: bool) -> egui::Response {
+    let room = vec2(ui.available_width(), size::CONTROL + SPACE_XS);
+    let (rect, resp) = crate::theme::kit::hand_drawn_selected(ui, room, egui::Sense::click(), name, chosen);
+    let state = crate::theme::look::State::of(&resp, chosen);
+    let p = ui.painter();
+    crate::theme::look::row(p, rect, state);
+    let at = pos2(rect.left() + SPACE_M + size::ICON / 2.0, rect.center().y);
+    glyph(p, icon, at, state.ink());
+    let left = at.x + size::ICON / 2.0 + SPACE_M;
+    let font = FontId::proportional(text::BODY);
+    let shown = elide(p, name, &font, rect.right() - left - SPACE_S, false);
+    p.text(pos2(left, rect.center().y), Align2::LEFT_CENTER, shown, font, state.ink());
+    focus_ring(ui, &resp);
+    resp
 }

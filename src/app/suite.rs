@@ -245,7 +245,7 @@ pub const MODULES: &[Module] = &[
         group: "art",
         title: "Brushes",
         tagline: "Make your own brushes",
-        blurb: "Make a brush, try it on the pad, and use it in Paint",
+        blurb: "Make a brush, try it on paper, and use it in Paint",
         tabs: &["brushes"],
         ext: "kbrushes",
         opens: &[],
@@ -256,8 +256,8 @@ pub const MODULES: &[Module] = &[
         id: "customize",
         group: "kiln",
         title: "Settings",
-        tagline: "Looks and storage",
-        blurb: "Wallpapers and looks for every module, and what you imported with the space it takes",
+        tagline: "Look, keys, storage",
+        blurb: "How Kiln looks, sounds and behaves, its keys, updates and licences, and what you imported with the space it takes",
         tabs: &["customize"],
         ext: "",
         opens: &[],
@@ -353,7 +353,7 @@ pub const MODULES: &[Module] = &[
         group: "game",
         title: "Forge",
         tagline: "2D and 3D games",
-        blurb: "A general-purpose game engine: build scenes on the Stage, write scripts, play and export for every platform",
+        blurb: "A general-purpose game engine: build scenes, write scripts, play and export for every platform",
         tabs: &["engine"],
         // A game is a folder, not one document: Forge opens game.kgame (the game's settings) instead of owning an ext.
         ext: "",
@@ -441,6 +441,7 @@ pub const ALL_TABS: &[&str] = &[
     "wavedit",
 ];
 
+/// Settings: opened from the top bar only, so it never stands on the Home wall or in its list of modules.
 pub fn is_panel(id: &str) -> bool {
     base_id(id) == "customize"
 }
@@ -509,8 +510,13 @@ pub fn base_id(id: &str) -> &str {
 pub fn is_instance(id: &str) -> bool {
     id.contains(':')
 }
+/// The modules whose open files stand as tabs over their work (`ui::open_items`), each a copy of the module. The top bar
+/// shows such a module once.
+pub fn file_tabs(id: &str) -> bool {
+    matches!(base_id(id), "rig" | "fonts" | "ref")
+}
 pub fn multi(id: &str) -> bool {
-    matches!(base_id(id), "rig" | "engine")
+    file_tabs(id) || base_id(id) == "engine"
 }
 
 static CURRENT: std::sync::Mutex<Option<&'static Module>> = std::sync::Mutex::new(None);

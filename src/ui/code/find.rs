@@ -27,20 +27,38 @@ impl FindBar {
 
 pub fn pattern(q: &Query) -> anyhow::Result<regex::Regex> {
     let core = if q.regex { q.text.clone() } else { regex::escape(&q.text) };
-    let core = if q.word { format!(r"\b{core}\b") } else { core };
+    let core = if q.word { format!(r"\b(?:{core})\b") } else { core };
     regex::RegexBuilder::new(&core).case_insensitive(!q.case).multi_line(true).build().map_err(anyhow::Error::from)
 }
 
-fn char_at(text: &str, byte: usize) -> usize {
-    text[..byte].chars().count()
+/// The last search of this thread: the text's hash, what was searched and the matches. The bar and the page ask for the
+/// same matches in every frame.
+type Last = (u64, Query, Vec<(usize, usize)>);
+thread_local! {
+    static LAST: std::cell::RefCell<Option<Last>> = const { std::cell::RefCell::new(None) };
 }
 
+/// The matches as places counted in letters. A match of nothing (`x*`) is left out.
 pub fn find_all(text: &str, q: &Query) -> Vec<(usize, usize)> {
     if q.text.is_empty() {
         return Vec::new();
     }
+    let hash = super::text::hash_of(text);
+    if let Some(known) = LAST.with_borrow(|l| l.as_ref().filter(|l| l.0 == hash && l.1 == *q).map(|l| l.2.clone())) {
+        return known;
+    }
     let Ok(re) = pattern(q) else { return Vec::new() };
-    re.find_iter(text).filter(|m| m.end() > m.start()).map(|m| (char_at(text, m.start()), char_at(text, m.end()))).collect()
+    // Counted along from match to match: from the start each time takes minutes in a big file.
+    let (mut byte, mut letter) = (0, 0);
+    let mut letters_to = |to: usize| {
+        letter += text[byte..to].chars().count();
+        byte = to;
+        letter
+    };
+    let found: Vec<(usize, usize)> =
+        re.find_iter(text).filter(|m| !m.is_empty()).map(|m| (letters_to(m.start()), letters_to(m.end()))).collect();
+    LAST.set(Some((hash, q.clone(), found.clone())));
+    found
 }
 
 pub fn replace_all(text: &str, q: &Query) -> (String, usize) {
@@ -48,9 +66,20 @@ pub fn replace_all(text: &str, q: &Query) -> (String, usize) {
         return (text.to_string(), 0);
     }
     let Ok(re) = pattern(q) else { return (text.to_string(), 0) };
-    let n = re.find_iter(text).filter(|m| m.end() > m.start()).count();
-    let with = if q.regex { q.with.clone() } else { q.with.replace('$', "$$") };
-    (re.replace_all(text, with.as_str()).into_owned(), n)
+    let mut n = 0;
+    let new = re.replace_all(text, |found: &regex::Captures| {
+        let mut with = String::new();
+        if !found[0].is_empty() {
+            n += 1;
+            if q.regex {
+                found.expand(&q.with, &mut with);
+            } else {
+                with.push_str(&q.with);
+            }
+        }
+        with
+    });
+    (new.into_owned(), n)
 }
 
 /// What the bar edits: the text, the caret, and where to scroll and what to select next.
@@ -122,10 +151,10 @@ pub fn bar_ui(ui: &mut egui::Ui, bar: &mut Option<FindBar>, t: &mut Target, id: 
         } else if !fb.q.text.is_empty() && !fb.line_mode {
             ui.label(RichText::new(format!("{count} found")).color(theme::TEXT_MUTED));
         }
-        if crate::theme::btn(ui, "↑").on_hover_text("Shift+Enter or Shift+F3").clicked() {
+        if crate::theme::icon_btn(ui, "up", "Previous match  Shift+Enter or Shift+F3").clicked() {
             next = Some(true);
         }
-        if crate::theme::btn(ui, "↓").on_hover_text("Enter or F3").clicked() {
+        if crate::theme::icon_btn(ui, "down", "Next match  Enter or F3").clicked() {
             next = Some(false);
         }
         if theme::quiet_button(ui, "Replace", "Ctrl+H").clicked() {
@@ -146,11 +175,12 @@ pub fn bar_ui(ui: &mut egui::Ui, bar: &mut Option<FindBar>, t: &mut Target, id: 
             }
         });
     }
-    if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F3)) {
-        next = Some(false);
-    }
+    // Shift first: a key without modifiers is also found while Shift is down.
     if ui.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::F3)) {
         next = Some(true);
+    }
+    if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F3)) {
+        next = Some(false);
     }
     fb.line_mode = fb.q.text.starts_with(':');
     let mut message = None;
@@ -173,3 +203,7 @@ pub fn bar_ui(ui: &mut egui::Ui, bar: &mut Option<FindBar>, t: &mut Target, id: 
     *bar = if close { None } else { Some(fb) };
     message
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/ui/code/find/tests.rs"]
+mod tests;

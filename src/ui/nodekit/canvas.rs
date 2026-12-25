@@ -1,7 +1,7 @@
 //! The one node canvas. A graph implements [`Nodes`]; cards, sockets, wires, pan and zoom, selection, groups,
 //! the Add card and the right-click menu are the same in every graph.
 
-use super::{Layout, Picks, Touch, Wire, draw_frames, draw_wires, interact, link_key, pointer_in};
+use super::{Layout, Picks, Touch, Wire, draw_frames, draw_wires, interact, link_key, pointer_in, round};
 use egui::{Align2, Color32, FontId, Id, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use std::collections::{BTreeSet, HashMap};
 use std::ops::RangeInclusive;
@@ -69,11 +69,14 @@ pub struct Habits {
     /// Zoomed out further than this, a card shows only its name, in a size that stays readable. 0 for never.
     pub names_below: f32,
     pub zoom: RangeInclusive<f32>,
+    /// A small map of the whole graph in the corner, where there is room for one. A click or a drag on it moves over the
+    /// graph.
+    pub map: bool,
 }
 
 impl Default for Habits {
     fn default() -> Self {
-        Self { flow: false, number_keys: false, wheel_zooms: false, names_below: 0.0, zoom: 0.25..=1.5 }
+        Self { flow: false, number_keys: false, wheel_zooms: false, names_below: 0.0, zoom: 0.25..=1.5, map: false }
     }
 }
 
@@ -169,8 +172,10 @@ struct Adding {
     from: Option<(u32, usize)>,
 }
 
-/// The Add card asked for from outside the canvas.
+/// The Add card, or a node, asked for from outside the canvas.
 struct Asked {
+    /// The kind already picked, by its place in `choices()`: it is added without the card.
+    choice: Option<usize>,
     /// Without one the card opens where the node goes.
     screen: Option<Pos2>,
     /// Without one the node goes to the middle of the view.
@@ -182,7 +187,11 @@ enum Go {
     FullSize(Pos2),
     Reveal(Rect),
     Centre(Pos2),
+    Zoom(f32),
 }
+
+/// By wire: its two ends and the bends that take it round the cards.
+type Rounds = std::collections::HashMap<String, ((Pos2, Pos2), Vec<[f32; 2]>)>;
 
 pub struct View {
     /// The part of the graph on screen; empty until the graph is first shown.
@@ -198,6 +207,11 @@ pub struct View {
     add_asked: Option<Asked>,
     group_asked: bool,
     go: Option<Go>,
+    /// Where the graph is read from, for `open_at`.
+    first: Option<Rect>,
+    /// The wires' ways round the cards at the last frame, and where the cards were.
+    rounds: Rounds,
+    laid: Vec<(u32, Rect)>,
     search: String,
     pub picks: Picks,
     /// How many cards and wires were in view at the last frame.
@@ -217,6 +231,9 @@ impl Default for View {
             add_asked: None,
             group_asked: false,
             go: None,
+            first: None,
+            rounds: Rounds::new(),
+            laid: vec![],
             search: String::new(),
             picks: Picks::default(),
             drawn: (0, 0),
@@ -232,13 +249,23 @@ impl View {
 
     /// Opens the Add card at `screen`, for a button outside the canvas; the node goes to the middle of the view.
     pub fn open_add(&mut self, screen: Pos2) {
-        self.add_asked = Some(Asked { screen: Some(screen), at: None, from: None });
+        self.add_asked = Some(Asked { choice: None, screen: Some(screen), at: None, from: None });
     }
 
-    /// Opens the Add card for a node at `at` in the graph, connected to the output `from`. The card opens at `screen`,
-    /// or where the node goes.
-    pub fn open_add_at(&mut self, at: Pos2, from: Option<(u32, usize)>, screen: Option<Pos2>) {
-        self.add_asked = Some(Asked { screen, at: Some(at), from });
+    /// Opens the Add card where its node goes, at `at` in the graph, connected to the output `from`.
+    pub fn open_add_at(&mut self, at: Pos2, from: Option<(u32, usize)>) {
+        self.add_asked = Some(Asked { choice: None, screen: None, at: Some(at), from });
+    }
+
+    /// Adds the node of `choices()[choice]` at the next frame, connected to the output `from`: at `at`, or in the middle
+    /// of the view.
+    pub fn add_kind(&mut self, choice: usize, at: Option<Pos2>, from: Option<(u32, usize)>) {
+        self.add_asked = Some(Asked { choice: Some(choice), screen: None, at, from });
+    }
+
+    /// Draws the graph at `scale` (1 is full size), its middle where it is.
+    pub fn zoom_to(&mut self, scale: f32) {
+        self.go = Some(Go::Zoom(scale));
     }
 
     /// Opens the graph as if for the first time, for another graph in the same view.
@@ -247,6 +274,13 @@ impl View {
         self.pulling = None;
         self.adding = None;
         self.picks.let_go();
+    }
+
+    /// `reopen` at the card `first`, where the graph is read from: at full size, so its text can be read.
+    pub fn open_at(&mut self, first: Option<Rect>) {
+        self.reopen();
+        self.fit_all = false;
+        self.first = first;
     }
 
     /// How large the graph was drawn at the last frame; 1 is full size.
@@ -286,6 +320,8 @@ impl View {
 }
 
 const MARGIN: f32 = 24.0;
+/// A socket of a flow graph: small beside the text of its card; what catches the pointer is larger.
+const SOCKET_R: f32 = 3.5;
 /// How far outside its rectangle a card may draw (sockets, the mark of the playing node).
 const OUTSIDE: f32 = 40.0;
 /// The Add card's width, and the room it wants below it.
@@ -309,6 +345,21 @@ pub(crate) fn frame(bounds: Rect, area: Vec2, fit_all: bool) -> Rect {
     }
 }
 
+/// `frame` for a graph that is read from the card `first`: too large to show whole, it opens with that card at the left,
+/// halfway down.
+pub(crate) fn opening(bounds: Rect, area: Vec2, first: Rect) -> Rect {
+    let whole = frame(bounds, area, false);
+    if whole.contains_rect(bounds) {
+        return whole;
+    }
+    let wanted = bounds.expand(MARGIN);
+    // Not past the graph's own edges, or half the canvas would be empty.
+    let into = |at: f32, low: f32, high: f32| at.min(high).max(low);
+    let x = into(first.left() - MARGIN, wanted.left(), wanted.right() - area.x);
+    let y = into(first.center().y - area.y * 0.5, wanted.top(), wanted.bottom() - area.y);
+    Rect::from_min_size(pos2(x, y), area)
+}
+
 fn card_rect<G: Nodes + ?Sized>(g: &G, id: u32) -> Option<Rect> {
     g.card(id).map(|c| Rect::from_min_size(g.at(id), vec2(g.width(id), c.height)))
 }
@@ -322,12 +373,16 @@ fn bounds<G: Nodes + ?Sized>(g: &G) -> Rect {
 }
 
 pub fn show<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt::Debug, g: &mut G, view: &mut View) -> bool {
-    let size = ui.available_size().max(vec2(320.0, 220.0));
+    // As small as its panel: a bigger one would run past the panel's edge.
+    let size = ui.available_size().max(vec2(crate::theme::size::CONTROL, crate::theme::size::CONTROL));
     let area = Rect::from_min_size(ui.cursor().min, size);
     let habits = g.habits();
     let fit = view.fit_all || view.size != size && view.fitted == Some(view.scene);
     if !view.scene.is_positive() || fit {
-        view.scene = frame(bounds(g), size, fit);
+        view.scene = match view.first.take().filter(|_| !fit) {
+            Some(first) => opening(bounds(g), size, first),
+            None => frame(bounds(g), size, fit),
+        };
         view.fitted = fit.then_some(view.scene);
         view.fit_all = false;
     } else if view.size != size {
@@ -343,6 +398,10 @@ pub fn show<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
         }
         Some(Go::Centre(at)) => {
             view.scene = Rect::from_center_size(at, size / zoom(size, view.scene, &habits.zoom));
+        }
+        Some(Go::Zoom(scale)) => {
+            let scale = scale.clamp(*habits.zoom.start(), *habits.zoom.end());
+            view.scene = Rect::from_center_size(view.scene.center(), size / scale);
         }
         None => {}
     }
@@ -388,12 +447,16 @@ pub fn show<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
             view.added = view.added.wrapping_add(1);
             middle - vec2(WIDTH / 2.0 - step, 40.0 - step)
         });
-        let screen = asked.screen.unwrap_or_else(|| {
-            let p = view.on_screen(area, world);
-            let last = area.max - vec2(ADD_WIDTH + MARGIN, ADD_HEIGHT);
-            pos2(p.x.min(last.x).max(area.left() + 8.0), p.y.min(last.y).max(area.top() + 8.0))
-        });
-        view.ask(Adding { screen, world, from: asked.from });
+        if let Some(choice) = asked.choice {
+            changed |= put(g, view, choice, world, asked.from);
+        } else {
+            let screen = asked.screen.unwrap_or_else(|| {
+                let p = view.on_screen(area, world);
+                let last = area.max - vec2(ADD_WIDTH + MARGIN, ADD_HEIGHT);
+                pos2(p.x.min(last.x).max(area.left() + 8.0), p.y.min(last.y).max(area.top() + 8.0))
+            });
+            view.ask(Adding { screen, world, from: asked.from });
+        }
     }
     changed | add_card(ui.ctx(), Id::unique((salt, "add_node")), g, view, habits.number_keys)
 }
@@ -412,6 +475,17 @@ pub(super) fn typed_number(events: &mut Vec<egui::Event>) -> Option<usize> {
         _ => true,
     });
     number
+}
+
+/// Adds the node of `choices()[choice]` and picks it. False when there is no such node to add.
+fn put<G: Nodes>(g: &mut G, view: &mut View, choice: usize, at: Pos2, from: Option<(u32, usize)>) -> bool {
+    let Some(id) = g.add_from(choice, at, from) else { return false };
+    view.picks.set = [id].into();
+    // A node added beside another can land outside the view.
+    if let Some(rect) = card_rect(g, id) {
+        view.reveal(rect);
+    }
+    true
 }
 
 fn add_card<G: Nodes>(ctx: &egui::Context, id: Id, g: &mut G, view: &mut View, number_keys: bool) -> bool {
@@ -448,18 +522,11 @@ fn add_card<G: Nodes>(ctx: &egui::Context, id: Id, g: &mut G, view: &mut View, n
         }
     });
     let outside = ctx.input(|i| i.pointer.primary_pressed() && i.pointer.interact_pos().is_some_and(|p| !rect.expand(6.0).contains(p)));
-    let made = add.and_then(|k| g.add_from(k, world, from));
-    if made.is_some() || outside || crate::theme::esc_pressed(ctx) {
+    let made = add.is_some_and(|k| put(g, view, k, world, from));
+    if made || outside || crate::theme::esc_pressed(ctx) {
         view.adding = None;
     }
-    if let Some(id) = made {
-        view.picks.set = [id].into();
-        // A node added beside another can land outside the view.
-        if let Some(rect) = card_rect(g, id) {
-            view.reveal(rect);
-        }
-    }
-    made.is_some()
+    made
 }
 
 fn add_item(ui: &mut Ui, title: &str, tip: &str, colour: Color32, key: Option<usize>) -> egui::Response {
@@ -496,6 +563,9 @@ fn contents<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
     grid(ui, area);
     let pointer = pointer_in(ui);
     let scale = ui.ctx().layer_transform_to_global(ui.layer_id()).map_or(1.0, |t| t.scaling);
+    let map = if habits.map { map_place(area, scale) } else { None };
+    // What lies under the map does not feel the pointer.
+    let pointer = pointer.filter(|p| !map.is_some_and(|m| m.contains(*p)));
     let names = scale < habits.names_below;
     // A flow graph is worked on zoomed out too: its sockets and wires stay as easy to hit there.
     let ease = if habits.flow { 1.0 / scale.min(1.0) } else { 1.0 };
@@ -508,13 +578,29 @@ fn contents<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
     let links = g.links();
     let mut wires: Vec<Wire> = vec![];
     let mut wired: Vec<Link> = vec![];
+    // The ways round the cards are looked for only when a card or a wire's end moved.
+    let same = view.laid == rects;
+    let mut rounds = Rounds::new();
     for l in links.iter().filter(|l| !l.hidden) {
         let (Some((a, colour)), Some((b, _))) = (outputs.get(&(l.from, l.out)), inputs.get(&(l.to, l.input))) else { continue };
         let hot = habits.flow && (view.picks.set.contains(&l.from) || view.picks.set.contains(&l.to));
         let stroke = if hot { Stroke::new(3.0, crate::theme::ACCENT) } else { Stroke::new(2.0, *colour) };
         let stroke = if names { Stroke::new(stroke.width * (habits.names_below / scale), stroke.color) } else { stroke };
-        wires.push(Wire { key: l.key(), a: *a, b: *b, stroke });
+        let key = l.key();
+        let own = g.layout().bends.get(&key).is_some_and(|b| !b.is_empty());
+        let known = same.then(|| view.rounds.get(&key)).flatten().filter(|r| r.0 == (*a, *b));
+        let way = match known {
+            _ if own => vec![],
+            Some(r) => r.1.clone(),
+            None => round(*a, *b, &rects.iter().filter(|r| r.0 != l.from && r.0 != l.to).map(|r| r.1).collect::<Vec<_>>()),
+        };
+        rounds.insert(key.clone(), ((*a, *b), way.clone()));
+        wires.push(Wire { key, a: *a, b: *b, stroke, round: way });
         wired.push(*l);
+    }
+    view.rounds = rounds;
+    if !same {
+        view.laid.clone_from(&rects);
     }
     let rect_of = |id: u32| place.get(&id).copied();
     draw_frames(ui, g.layout(), &rect_of);
@@ -522,7 +608,7 @@ fn contents<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
     if let (Some(from), Some(p)) = (view.pulling, pointer)
         && let Some((a, _)) = outputs.get(&from)
     {
-        let pull = [Wire { key: String::new(), a: *a, b: p, stroke: Stroke::new(2.0, crate::theme::ACCENT) }];
+        let pull = [Wire { key: String::new(), a: *a, b: p, stroke: Stroke::new(2.0, crate::theme::ACCENT), round: vec![] }];
         draw_wires(ui, &Layout::default(), &pull);
     }
     let mut gone = vec![];
@@ -554,6 +640,9 @@ fn contents<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
         );
         let head = Rect::from_min_size(frame.min, vec2(frame.width(), HEAD));
         if names {
+            // Without its header the card says its kind by colour.
+            let edge = Rect::from_min_size(frame.min, vec2(KIND_EDGE / scale, frame.height())).intersect(frame);
+            ui.painter().rect_filled(edge, egui::CornerRadius { nw: 8, sw: 8, ne: 0, se: 0 }, card.tint);
             let font = FontId::new(crate::theme::text::SMALL / scale, crate::theme::semibold());
             crate::theme::text_fit(
                 ui.painter(),
@@ -706,6 +795,13 @@ fn contents<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
         view.picks.rename(k, &layout);
         changed = true;
     }
+    // After the wires and the selection box, so a click on it is the map's.
+    if let Some(place) = map
+        && let Some(at) = draw_map(ui, Id::unique((salt, "map")), place, scale, area, &rects, &view.picks)
+    {
+        view.go = Some(Go::Centre(at));
+        ui.ctx().request_repaint();
+    }
     if changed {
         *g.layout_mut() = layout;
     }
@@ -748,6 +844,57 @@ fn contents<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
     changed
 }
 
+/// The map's size on screen and its distance from the corner, and the room round the graph on it.
+const MAP: Vec2 = vec2(176.0, 78.0);
+const MAP_INSET: f32 = 12.0;
+const MAP_PAD: f32 = 6.0;
+/// A canvas fewer maps wide or high than this has no room for one.
+const MAP_LEAST: f32 = 3.0;
+/// The coloured edge of a card that shows only its name.
+const KIND_EDGE: f32 = 4.0;
+
+/// Where the map stands, in the graph's own measure: `area` is what is in view, drawn at `scale`.
+pub(crate) fn map_place(area: Rect, scale: f32) -> Option<Rect> {
+    let seen = area.size() * scale;
+    if seen.x < MAP.x * MAP_LEAST || seen.y < MAP.y * MAP_LEAST {
+        return None;
+    }
+    let corner = area.max - Vec2::splat(MAP_INSET / scale);
+    Some(Rect::from_min_max(corner - MAP / scale, corner))
+}
+
+/// Draws the map: every card, the picked ones in orange, and the part in view. Gives back the place a click or a drag
+/// on it asks for.
+fn draw_map(ui: &mut Ui, id: Id, place: Rect, scale: f32, area: Rect, cards: &[(u32, Rect)], picks: &Picks) -> Option<Pos2> {
+    let mut all = Rect::NOTHING;
+    for (_, r) in cards {
+        all = all.union(*r);
+    }
+    if !all.is_positive() {
+        return None;
+    }
+    let one = 1.0 / scale;
+    let inner = place.shrink(MAP_PAD * one);
+    let small = (inner.width() / all.width()).min(inner.height() / all.height());
+    let on_map = |p: Pos2| inner.center() + (p - all.center()) * small;
+    let resp = crate::theme::kit::name(ui, ui.interact(place, id, Sense::click_and_drag()), "Map");
+    let p = ui.painter().with_clip_rect(place.intersect(area));
+    p.rect_filled(place, 6.0 * one, crate::theme::BAR);
+    p.rect_stroke(place, 6.0 * one, Stroke::new(one, crate::theme::SEPARATOR), StrokeKind::Inside);
+    for (id, r) in cards {
+        let ink = if picks.set.contains(id) { crate::theme::ACCENT } else { crate::theme::TEXT_MUTED };
+        p.rect_filled(Rect::from_min_max(on_map(r.min), on_map(r.max)), one, ink);
+    }
+    let seen = Rect::from_min_max(on_map(area.min), on_map(area.max)).intersect(place.shrink(2.0 * one));
+    if seen.is_positive() {
+        p.rect_stroke(seen, 2.0 * one, Stroke::new(one, crate::theme::TEXT_SECONDARY), StrokeKind::Inside);
+    }
+    let asked = resp.clicked() || resp.dragged_by(egui::PointerButton::Primary);
+    resp.on_hover_text("Click or drag to move over the graph");
+    let at = pointer_in(ui).filter(|_| asked)?;
+    Some(all.center() + (at - inner.center()) / small)
+}
+
 /// Where the wires of a node with its corner at `corner` end, and their colour.
 fn ends(id: u32, corner: Pos2, sockets: Vec<Socket>) -> impl Iterator<Item = ((u32, usize), (Pos2, Color32))> {
     sockets.into_iter().map(move |s| ((id, s.port), (corner + s.at, s.colour)))
@@ -758,7 +905,7 @@ fn socket_dot(ui: &Ui, at: Pos2, ink: Color32, plugged: bool, ground: Color32, h
     if hovered {
         ui.painter().circle_filled(at, 9.0, crate::theme::a(crate::theme::ACCENT, 110));
     }
-    ui.painter().circle(at, 5.0, if plugged { ink } else { ground }, Stroke::new(2.0, ink));
+    ui.painter().circle(at, SOCKET_R, if plugged { ink } else { ground }, Stroke::new(1.5, ink));
 }
 
 /// Marks the node that runs now. `grow` keeps the words readable where the graph is zoomed out.
@@ -767,13 +914,7 @@ fn draw_playing(ui: &Ui, card: Rect, grow: f32) {
     p.rect_stroke(card.expand(5.0), 10.0, Stroke::new(3.0 * grow, crate::theme::ACCENT), StrokeKind::Outside);
     let tag = Rect::from_min_size(card.min - vec2(5.0, 28.0 * grow), vec2(76.0, 20.0) * grow);
     p.rect_filled(tag, 6.0 * grow, crate::theme::ACCENT);
-    p.text(
-        tag.center(),
-        Align2::CENTER_CENTER,
-        "▶ playing",
-        FontId::proportional(crate::theme::text::BODY * grow),
-        crate::theme::BACKGROUND,
-    );
+    p.text(tag.center(), Align2::CENTER_CENTER, "Playing", FontId::proportional(crate::theme::text::BODY * grow), crate::theme::BACKGROUND);
 }
 
 fn grid(ui: &Ui, area: Rect) {

@@ -58,7 +58,8 @@ pub struct Workspace {
     pub sessions: BTreeMap<String, Session>,
 }
 
-fn home() -> PathBuf {
+/// The user's own folder.
+pub fn home() -> PathBuf {
     std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
 }
 
@@ -101,7 +102,7 @@ impl Workspace {
         std::fs::read(data.join("workspace.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
     }
     pub fn save(&self, data: &Path) -> anyhow::Result<()> {
-        crate::util::files::save_file(&data.join("workspace.json"), &serde_json::to_vec_pretty(self)?).map_err(anyhow::Error::from)
+        crate::util::files::save_json(data.join("workspace.json"), self)
     }
     pub fn root(&self) -> PathBuf {
         self.save_root.clone().unwrap_or_else(|| {
@@ -257,7 +258,7 @@ pub fn library_for(project: &Path, shared: &Path, kind: &str) -> PathBuf {
     if !own.exists() && shared.is_dir() {
         let temporary = project.join("kiln").join("library").join(format!(".{kind}.copying"));
         let _ = std::fs::remove_dir_all(&temporary);
-        if copy_folder(shared, &temporary, 0).is_ok() {
+        if crate::util::files::copy_folder(shared, &temporary, &|_| false).is_ok() {
             let _ = std::fs::rename(&temporary, &own);
         }
         if !own.exists() {
@@ -265,21 +266,6 @@ pub fn library_for(project: &Path, shared: &Path, kind: &str) -> PathBuf {
         }
     }
     own
-}
-
-fn copy_folder(from: &Path, to: &Path, depth: u32) -> std::io::Result<()> {
-    std::fs::create_dir_all(to)?;
-    for entry in std::fs::read_dir(from)?.flatten() {
-        let target = to.join(entry.file_name());
-        if entry.file_type()?.is_dir() {
-            if depth < 8 {
-                copy_folder(&entry.path(), &target, depth + 1)?;
-            }
-        } else if entry.file_type()?.is_file() {
-            std::fs::copy(entry.path(), target)?;
-        }
-    }
-    Ok(())
 }
 
 pub fn library_dir(shared: Option<PathBuf>, kind: &str) -> Option<PathBuf> {
@@ -388,9 +374,14 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
                         ask = Some(Ask::Switch(Some(p.folder.clone())));
                         ui.close();
                     }
-                    if crate::theme::kit::selectable_label(ui, p.pinned, "📌")
-                        .on_hover_text(if p.pinned { "Unpin" } else { "Pin to the front" })
-                        .clicked()
+                    if crate::theme::icon_text_button(
+                        ui,
+                        if p.pinned { "unpin" } else { "pin" },
+                        "",
+                        p.pinned,
+                        if p.pinned { "Unpin" } else { "Pin to the front" },
+                    )
+                    .clicked()
                     {
                         ask = Some(Ask::Pin(p.folder.clone()));
                     }
@@ -404,15 +395,25 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
         ask = Some(Ask::New);
         ui.close();
     }
-    if crate::ui::menu::item(ui, "git", "Clone from Git…").on_hover_text("Downloads a repository and opens it as a project").clicked() {
+    if crate::ui::menu::item(ui, "import", "Clone from Git…").on_hover_text("Downloads a repository and opens it as a project").clicked()
+    {
         ask = Some(Ask::FromGit);
         ui.close();
     }
-    if crate::ui::menu::item(ui, "folder", "Open folder…").on_hover_text("Makes a folder of work you already have a project").clicked() {
+    if crate::ui::menu::item(ui, "open", "Open folder…").on_hover_text("Makes a folder of work you already have a project").clicked() {
         ask = Some(Ask::AddFolder);
         ui.close();
     }
-    if crate::ui::menu::item(ui, "import", "Open Godot game…")
+    if let Some(more) = menu_more(ui, ws) {
+        ask = Some(more);
+    }
+    ask
+}
+
+/// The rarer project actions: the end of the project menu, and the More menu beside Home's project list.
+pub fn menu_more(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
+    let mut ask = None;
+    if crate::ui::menu::item(ui, "open", "Open Godot game…")
         .on_hover_text("Pick the game's folder: it becomes a Kiln game where it is")
         .clicked()
     {

@@ -38,7 +38,7 @@ pub const BUILTIN: [(&str, &str, &[u8]); 12] = [
     ("deep_slate", "Deep slate", &[]),
 ];
 
-// Backgrounds only shown when "Show adult backgrounds" is on. To add one, put it in BUILTIN and list its id here.
+// Backgrounds only shown when "Show adult pictures" is on. To add one, put it in BUILTIN and list its id here.
 pub const ADULT: [&str; 2] = ["ember_nehneh_nsfw", "ember_sweaterweather_nsfw"];
 pub fn is_adult(id: &str) -> bool {
     ADULT.contains(&id)
@@ -241,8 +241,6 @@ pub fn alpha_off(strength: f32) -> bool {
 pub struct Config {
     pub on: bool,
     pub opacity: f32,
-    #[serde(default = "one")]
-    pub zoom: f32,
     #[serde(default = "yes")]
     pub heat: bool,
     #[serde(default = "yes")]
@@ -257,10 +255,6 @@ pub struct Config {
     pub pattern: String,
     #[serde(default = "one")]
     pub pattern_strength: f32,
-    #[serde(default = "yes")]
-    pub pattern_inside: bool,
-    #[serde(default)]
-    pub pattern_by: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     pub hidden: Vec<String>,
     #[serde(default = "balanced")]
@@ -333,7 +327,6 @@ impl Default for Config {
         Config {
             on: true,
             opacity: DEFAULT_OWN_STRENGTH,
-            zoom: 1.0,
             heat: true,
             ligatures: true,
             sparks: true,
@@ -350,8 +343,6 @@ impl Default for Config {
             builtin_pool: vec![],
             pattern: first_pattern(),
             pattern_strength: 1.0,
-            pattern_inside: true,
-            pattern_by: Default::default(),
         }
     }
 }
@@ -383,7 +374,7 @@ pub fn set_config(mut c: Config) {
     if let Some(d) = dir() {
         let _ = std::fs::create_dir_all(&d);
         if let Ok(t) = serde_json::to_string_pretty(&c) {
-            let _ = std::fs::write(d.join("config.json"), t);
+            let _ = crate::util::files::save_file(d.join("config.json"), t);
         }
     }
     *CFG.lock().unwrap_or_else(|e| e.into_inner()) = Some(c);
@@ -479,9 +470,6 @@ pub fn draw_on(painter: &egui::Painter, ctx: &egui::Context, rect: Rect, key: &s
 
 pub fn apply_look(ctx: &egui::Context) {
     let c = config();
-    if (ctx.zoom_factor() - crate::theme::clamp_scale(c.zoom)).abs() > 0.001 {
-        ctx.set_zoom_factor(crate::theme::clamp_scale(c.zoom));
-    }
     crate::theme::set_heat(c.heat);
     crate::theme::set_ligatures(ctx, c.ligatures);
 }
@@ -717,24 +705,12 @@ pub fn take_holes() -> Vec<Rect> {
     HOLES.lock().map(|mut h| std::mem::take(&mut *h)).unwrap_or_default()
 }
 
-pub fn pattern_for(cfg: &Config, module: &str) -> String {
-    cfg.pattern_by.get(module).cloned().unwrap_or_else(|| cfg.pattern.clone())
-}
-
 thread_local! { static CUT: RefCell<Option<(usize, Vec<Rect>, std::sync::Arc<egui::Mesh>)>> = const { RefCell::new(None) }; }
 
-/// The pattern over the work area, behind the chrome; false when it is not drawn.
-pub fn draw_pattern_behind(painter: &egui::Painter, ctx: &egui::Context, module: &str, area: Rect, solids: &[Rect]) -> bool {
-    let cfg = config();
-    if !cfg.heat || !crate::theme::heat_on() || !cfg.pattern_inside || module == "home" || area.width() < 40.0 || area.height() < 40.0 {
-        return false;
-    }
-    let pattern = pattern_for(&cfg, module);
-    let Some(egui::Shape::Mesh(whole)) = crate::backdrop::shape(ctx, area, &pattern, 0.32 * cfg.pattern_strength.clamp(0.1, 2.5)) else {
-        return false;
-    };
-    let key = std::sync::Arc::as_ptr(&whole) as usize;
-    let cut = CUT.with(|c| {
+/// `cut_mesh`, kept while neither the pattern's mesh nor the solid areas change.
+pub fn cut_cached(whole: &std::sync::Arc<egui::Mesh>, solids: &[Rect]) -> std::sync::Arc<egui::Mesh> {
+    let key = std::sync::Arc::as_ptr(whole) as usize;
+    CUT.with(|c| {
         let mut c = c.borrow_mut();
         if let Some((k, s, made)) = c.as_ref()
             && *k == key
@@ -742,12 +718,10 @@ pub fn draw_pattern_behind(painter: &egui::Painter, ctx: &egui::Context, module:
         {
             return made.clone();
         }
-        let made = std::sync::Arc::new(cut_mesh(&whole, solids));
+        let made = std::sync::Arc::new(cut_mesh(whole, solids));
         *c = Some((key, solids.to_vec(), made.clone()));
         made
-    });
-    painter.with_clip_rect(area).add(egui::Shape::Mesh(cut));
-    true
+    })
 }
 
 /// The built-in picture over the whole window, behind the chrome, except on solid areas; false when not drawn.
@@ -797,25 +771,12 @@ pub fn draw_builtin_behind(
         pieces = pieces.into_iter().flat_map(|p| subtract(p, *dim)).collect();
         faint_pieces.extend(open_pieces(dim.intersect(full), &hole_list));
     }
-    for piece in faint_pieces {
-        let to_u = |x: f32| u0 + (x - full.left()) / full.width() * uv_w;
-        let to_v = |y: f32| v0 + (y - full.top()) / full.height() * uv_h;
-        painter.image(
-            tex.id(),
-            piece,
-            Rect::from_min_max(pos2(to_u(piece.left()), to_v(piece.top())), pos2(to_u(piece.right()), to_v(piece.bottom()))),
-            faint,
-        );
-    }
-    for piece in pieces {
-        let to_u = |x: f32| u0 + (x - full.left()) / full.width() * uv_w;
-        let to_v = |y: f32| v0 + (y - full.top()) / full.height() * uv_h;
-        painter.image(
-            tex.id(),
-            piece,
-            Rect::from_min_max(pos2(to_u(piece.left()), to_v(piece.top())), pos2(to_u(piece.right()), to_v(piece.bottom()))),
-            tint,
-        );
+    let to_u = |x: f32| u0 + (x - full.left()) / full.width() * uv_w;
+    let to_v = |y: f32| v0 + (y - full.top()) / full.height() * uv_h;
+    let faint_first = faint_pieces.into_iter().map(|p| (p, faint)).chain(pieces.into_iter().map(|p| (p, tint)));
+    for (piece, ink) in faint_first {
+        let part = Rect::from_min_max(pos2(to_u(piece.left()), to_v(piece.top())), pos2(to_u(piece.right()), to_v(piece.bottom())));
+        painter.image(tex.id(), piece, part, ink);
     }
     true
 }

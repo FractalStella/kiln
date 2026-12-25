@@ -157,7 +157,8 @@ fn search(dir: &Path, name: &str, depth: usize) -> Option<PathBuf> {
     if depth == 0 {
         return None;
     }
-    std::fs::read_dir(dir).ok()?.flatten().filter(|e| e.path().is_dir()).find_map(|e| search(&e.path(), name, depth - 1))
+    let hidden = |e: &std::fs::DirEntry| crate::util::files::hidden(&e.file_name().to_string_lossy());
+    std::fs::read_dir(dir).ok()?.flatten().filter(|e| !hidden(e) && e.path().is_dir()).find_map(|e| search(&e.path(), name, depth - 1))
 }
 
 pub fn on_path(name: &str) -> Option<PathBuf> {
@@ -166,13 +167,40 @@ pub fn on_path(name: &str) -> Option<PathBuf> {
     dirs.iter().flat_map(|d| endings.iter().map(move |e| d.join(format!("{name}{e}")))).find(|p| p.is_file())
 }
 
+/// How a downloaded server compares with the version Kiln asks for now.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Version {
+    Current,
+    Older,
+    /// From before each version had its own folder.
+    Unknown,
+}
+
+/// The program Kiln downloaded into `dir`. Each version has its own folder; one from before that, or an older version, still
+/// works until the new one is there.
+fn downloaded(dir: &Path, dl: &Download) -> Option<(PathBuf, Version)> {
+    let program = search(&dir.join(dl.version), dl.binary, 3).or_else(|| search(dir, dl.binary, 4))?;
+    let folder = program.strip_prefix(dir).ok()?.parent()?.iter().next();
+    let version = match folder.map(|f| f.to_string_lossy()) {
+        None => Version::Unknown,
+        // An archive can have a folder of its own that names the version ("clangd_23.1.0").
+        Some(folder) if folder.contains(dl.version) => Version::Current,
+        Some(_) => Version::Older,
+    };
+    Some((program, version))
+}
+
+fn own_copy(spec: &Spec) -> Option<(PathBuf, Version)> {
+    own_dir(spec).zip(spec.download).and_then(|(dir, dl)| downloaded(&dir, &dl))
+}
+
 pub fn find(spec: &Spec) -> Option<PathBuf> {
-    if let (Some(d), Some(dl)) = (own_dir(spec), spec.download) {
-        if let Some(p) = search(&d, dl.binary, 3) {
-            return Some(p);
-        }
-    }
-    spec.programs.iter().find_map(|p| on_path(p))
+    own_copy(spec).map(|(program, _)| program).or_else(|| spec.programs.iter().find_map(|p| on_path(p)))
+}
+
+/// The version of the copy that Kiln downloaded, if there is one.
+pub fn version(spec: &Spec) -> Option<Version> {
+    own_copy(spec).map(|(_, version)| version)
 }
 
 static BUSY: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
@@ -185,32 +213,45 @@ pub fn install(spec: &'static Spec) -> anyhow::Result<PathBuf> {
     let dl = spec.download.context("No download for this language")?;
     let dir = own_dir(spec).context("No data folder")?;
     std::fs::create_dir_all(&dir)?;
-    let archive = dir.join(if dl.pack == Pack::Zip { "download.zip" } else { "download.gz" });
+    // Unpacked in a hidden folder and moved to its place when it is whole, so half a download is never found.
+    let fresh = tempfile::Builder::new().prefix(".new-").tempdir_in(&dir)?;
+    let archive = fresh.path().join(if dl.pack == Pack::Zip { "download.zip" } else { "download.gz" });
     crate::csharp::install::fetch(dl.url, &archive)?;
     let got = crate::csharp::install::file_digest::<sha2::Sha256>(&archive)?;
     if got != dl.sha256 {
-        let _ = std::fs::remove_file(&archive);
         return Err(anyhow::anyhow!("The {} download did not match its checksum", spec.name));
     }
-    let done = match dl.pack {
-        Pack::Zip => crate::csharp::install::unpack_zip(&archive, &dir),
-        Pack::Gz => (|| {
-            let file = std::fs::File::open(&archive)?;
+    match dl.pack {
+        Pack::Zip => crate::csharp::install::unpack_zip(&archive, fresh.path())?,
+        Pack::Gz => {
             let mut bytes = Vec::new();
-            flate2::read::GzDecoder::new(file).read_to_end(&mut bytes)?;
-            std::fs::write(dir.join(dl.binary), bytes)
-        })()
-        .map_err(anyhow::Error::from),
-    };
-    let _ = std::fs::remove_file(&archive);
-    done?;
-    let bin = search(&dir, dl.binary, 3).context("The download had no program in it")?;
+            flate2::read::GzDecoder::new(std::fs::File::open(&archive)?).read_to_end(&mut bytes)?;
+            crate::util::files::save_file(fresh.path().join(dl.binary), bytes)?;
+        }
+    }
+    std::fs::remove_file(&archive)?;
+    let bin = search(fresh.path(), dl.binary, 3).context("The download had no program in it")?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755));
     }
-    Ok(bin)
+    put_in_place(fresh, &dir, dl.version)?;
+    downloaded(&dir, &dl).map(|(program, _)| program).context("The download had no program in it")
+}
+
+/// Moves the unpacked version to its folder in `dir` and removes the others. An old one that is still running stays (Windows
+/// keeps its file) and goes with the next update.
+fn put_in_place(fresh: tempfile::TempDir, dir: &Path, version: &str) -> std::io::Result<()> {
+    let home = dir.join(version);
+    if home.exists() {
+        std::fs::remove_dir_all(&home)?;
+    }
+    std::fs::rename(fresh.path(), &home)?;
+    for old in std::fs::read_dir(dir)?.flatten().map(|e| e.path()).filter(|p| *p != home) {
+        let _ = if old.is_dir() { std::fs::remove_dir_all(&old) } else { std::fs::remove_file(&old) };
+    }
+    Ok(())
 }
 
 pub fn start_install(spec: &'static Spec, done: impl FnOnce(anyhow::Result<PathBuf>) + Send + 'static) {

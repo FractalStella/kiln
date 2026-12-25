@@ -12,7 +12,7 @@ const FILTERS: [(Filter, &str, &str); 7] = [
     (Filter::Software, "Software", "Programs"),
     (Filter::Other, "Other", "Everything else"),
     (Filter::Cloud, "Not cloned", "Repositories on GitHub that are not on this computer"),
-    (Filter::Removed, "Removed", "Projects you took off the list. Right-click one to put it back"),
+    (Filter::Removed, "Removed", "Projects you removed from the list. Right-click one to put it back"),
 ];
 
 impl Projects {
@@ -22,7 +22,7 @@ impl Projects {
             self.new = Some(NewForm { name: String::new(), template: 0 });
             return true;
         }
-        if menu::item(ui, "git", "Clone from GitHub…").on_hover_text("Download a repository into your projects folder").clicked() {
+        if menu::item(ui, "import", "Clone from Git…").on_hover_text("Download a repository into your projects folder").clicked() {
             self.clone = Some(CloneForm { url: String::new(), name: String::new() });
             self.load_repos();
             return true;
@@ -36,7 +36,7 @@ impl Projects {
         match (left_out, self.search.is_empty()) {
             (true, false) => Some(format!("No project matches “{}”", self.search)),
             (true, true) if self.filter != Filter::All => Some("No project in this filter".to_string()),
-            (true, true) => Some("Every project is off the list".to_string()),
+            (true, true) => Some("Every project is removed from the list".to_string()),
             _ => None,
         }
     }
@@ -138,9 +138,9 @@ impl Projects {
                     headline::project_menu(ui, p, &self.pcfg(&p.path).editor, &mut acts);
                     ui.separator();
                     let (icon, label, tip) = if self.hidden(p) {
-                        ("undo", "Put back in the list", "Show it with the others again")
+                        ("reset", "Put back in the list", "Show it with the others again")
                     } else {
-                        ("close", "Remove from the list", "Its files stay where they are")
+                        ("delete", "Remove from the list", "Its files stay where they are")
                     };
                     if menu::item(ui, icon, label).on_hover_text(tip).clicked() {
                         acts.push(Act::Hide(!self.hidden(p)));
@@ -167,18 +167,23 @@ impl Projects {
     }
 }
 
-fn project_row(ui: &mut egui::Ui, p: &Project, on: bool) -> egui::Response {
-    let (rect, resp) = theme::kit::hand_drawn_selected(ui, vec2(ui.available_width(), ROW_H), egui::Sense::click(), "Project", on);
+/// A row of the list: a name over a line about it, with a mark in the colour of its kind.
+pub(super) fn two_line_row(ui: &mut egui::Ui, name: &str, about: &str, on: bool, mark: Color32) -> egui::Response {
+    let (rect, resp) = theme::kit::hand_drawn_selected(ui, vec2(ui.available_width(), ROW_H), egui::Sense::click(), name, on);
     let pa = ui.painter();
     theme::look::row(pa, rect, theme::look::State::row(on, resp.hovered()));
-    pa.rect_filled(Rect::from_min_size(rect.min + vec2(4.0, 6.0), vec2(3.0, 34.0)), 1.5, kind_col(p.kind));
+    pa.rect_filled(Rect::from_min_size(rect.min + vec2(4.0, 6.0), vec2(3.0, 34.0)), 1.5, mark);
     let font = egui::FontId::proportional(theme::text::BODY);
-    let about = format!("{}, {}", p.label(), p.status());
-    for (y, text, ink) in [(14.0, p.name(), theme::TEXT), (32.0, about, theme::TEXT_MUTED)] {
+    for (y, text, ink) in [(14.0, name, theme::TEXT), (32.0, about, theme::TEXT_MUTED)] {
         let at = rect.min + vec2(14.0, y);
-        theme::text_fit(pa, at, egui::Align2::LEFT_CENTER, &text, font.clone(), ink, rect.width() - 20.0, false);
+        theme::text_fit(pa, at, egui::Align2::LEFT_CENTER, text, font.clone(), ink, rect.width() - 20.0, false);
     }
-    resp.on_hover_text(p.path.to_string_lossy())
+    resp
+}
+
+fn project_row(ui: &mut egui::Ui, p: &Project, on: bool) -> egui::Response {
+    let about = format!("{}, {}", p.label(), p.status());
+    two_line_row(ui, &p.name(), &about, on, kind_col(p.kind)).on_hover_text(p.path.to_string_lossy())
 }
 
 #[cfg(test)]

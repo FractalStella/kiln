@@ -250,7 +250,7 @@ impl Animator {
             }
             r.clone().on_hover_text(format!("{}  ·  {:.2} s\nDrag to move, double-click to rename, right-click for more", m.name, m.t));
             crate::ui::menu::right_click(&r, |ui| {
-                if crate::ui::menu::item(ui, "pen", "Rename").clicked() {
+                if crate::ui::menu::item(ui, "rename", "Rename").clicked() {
                     rename = Some((i, m.name.clone()));
                     ui.close();
                 }
@@ -289,34 +289,23 @@ impl Animator {
         }
     }
 
-    pub(super) fn show_menu(&mut self, ui: &mut egui::Ui) {
-        crate::theme::kit::menu_button(ui, "Show", |ui| {
-            ui.set_min_width(240.0);
-            crate::ui::menu::check(ui, &mut self.ex.paths, "Motion paths")
-                .on_hover_text("The path each selected object or bone tip travels through the clip. Dots are keys");
-            crate::ui::menu::check(ui, &mut self.ex.onion, "Onion skin")
-                .on_hover_text("Faint outlines of the selection a few frames before and after");
-            if self.ex.every == 0 {
-                self.ex.before = 2;
-                self.ex.after = 2;
-                self.ex.every = 4;
-            }
-            crate::theme::enabled_group(ui, self.ex.onion, "Turn onion skin on first", |ui| {
-                for (label, v, max) in [
-                    ("Ghosts before", &mut self.ex.before, 8u32),
-                    ("Ghosts after", &mut self.ex.after, 8),
-                    ("Frames apart", &mut self.ex.every, 30),
-                ] {
-                    crate::theme::kit::prop_row(ui, label, "", |ui| {
-                        ui.add(crate::theme::kit::DragValue::new(v).range(if max == 30 { 1 } else { 0 }..=max).speed(0.1));
-                    });
-                }
-            });
-            ui.separator();
-            if crate::ui::menu::item(ui, "plus", "Add a marker at the playhead").clicked() {
-                self.ex.key_menu = None;
-                ui.close();
-                ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("anim_add_marker"), true));
+    pub(super) fn onion_menu(&mut self, ui: &mut egui::Ui) {
+        ui.set_min_width(240.0);
+        crate::ui::menu::check(ui, &mut self.ex.onion, "Onion skin");
+        if self.ex.every == 0 {
+            self.ex.before = 2;
+            self.ex.after = 2;
+            self.ex.every = 4;
+        }
+        crate::theme::enabled_group(ui, self.ex.onion, "Turn onion skin on first", |ui| {
+            for (label, v, max) in [
+                ("Ghosts before", &mut self.ex.before, 8u32),
+                ("Ghosts after", &mut self.ex.after, 8),
+                ("Frames apart", &mut self.ex.every, 30),
+            ] {
+                crate::theme::kit::prop_row(ui, label, "", |ui| {
+                    ui.add(crate::theme::kit::DragValue::new(v).range(if max == 30 { 1 } else { 0 }..=max).speed(0.1));
+                });
             }
         });
     }
@@ -426,10 +415,10 @@ impl Animator {
                             s.muted = !on;
                         }
                         ui.add_sized([110.0, 18.0], egui::Label::new(egui::RichText::new(name).strong()).truncate());
-                        if n > 0 && crate::theme::kit::small_button(ui, "up").clicked() {
+                        if n > 0 && crate::theme::kit::small_button(ui, "Up").clicked() {
                             raise = Some(n);
                         }
-                        if crate::theme::kit::small_button(ui, "remove").clicked() {
+                        if crate::theme::kit::small_button(ui, "Remove").clicked() {
                             remove = Some(n);
                         }
                     });
@@ -528,7 +517,7 @@ impl Animator {
                                 }
                             },
                         );
-                        if crate::theme::kit::small_button(ui, "remove").clicked() {
+                        if crate::theme::kit::small_button(ui, "Remove").clicked() {
                             remove = Some(i);
                         }
                     });

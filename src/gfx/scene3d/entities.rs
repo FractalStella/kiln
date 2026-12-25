@@ -165,6 +165,47 @@ fn targets(o: &Object) -> Vec<String> {
     o.props.get("target").map(|t| t.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()).unwrap_or_default()
 }
 
+/// Names an object `want` (made unique) and keeps what points at it by name: entity targets and scattered copies.
+pub fn rename(scene: &mut BuildScene, id: ObjId, want: &str) -> String {
+    let new = scene.unique_name(want, Some(id));
+    let Some(old) = scene.obj(id).map(|o| o.name.clone()).filter(|old| *old != new) else { return new };
+    for o in scene.objects.iter_mut() {
+        if class_of(o).is_some() && targets(o).contains(&old) {
+            let list: Vec<String> = targets(o).into_iter().map(|t| if t == old { new.clone() } else { t }).collect();
+            o.props.insert("target".into(), list.join(", "));
+        }
+        for key in ["scatter_of", "scatter_group"] {
+            if o.props.get(key) == Some(&old) {
+                o.props.insert(key.into(), new.clone());
+            }
+        }
+        if o.id == id {
+            o.name = new.clone();
+        }
+    }
+    scene.reindex();
+    new
+}
+
+/// Where a sound goes in the export. Two files with the same name from different folders get different places.
+fn sound_path(src: &std::path::Path, used: &mut HashMap<String, std::path::PathBuf>) -> (String, bool) {
+    let stem = glb::slug(&src.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
+    let ext = src.extension().map(|e| format!(".{}", e.to_string_lossy().to_lowercase())).unwrap_or_default();
+    let mut rel = format!("sounds/{stem}{ext}");
+    let mut k = 2;
+    loop {
+        match used.get(&rel) {
+            None => {
+                used.insert(rel.clone(), src.to_path_buf());
+                return (rel, true);
+            }
+            Some(p) if p == src => return (rel, false),
+            Some(_) => rel = format!("sounds/{stem}_{k}{ext}"),
+        }
+        k += 1;
+    }
+}
+
 pub fn volume_material(scene: &mut BuildScene, shared: &mut Shared) -> MatId {
     if let Some(m) = scene.materials.iter().find(|m| m.name == "kiln_trigger") {
         return m.id;
@@ -244,11 +285,11 @@ pub fn add(scene: &mut BuildScene, sel: &mut Sel, shared: &mut Shared, cls: &str
 }
 
 impl BuildTab {
-    pub(super) fn entity_ui(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx, o: &mut Object) -> (bool, bool) {
-        let (mut changed, mut done) = (false, false);
+    pub(super) fn entity_ui(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx, o: &mut Object) -> bool {
+        let mut changed = false;
         let id = o.id;
         if matches!(o.kind, ObjKind::Light | ObjKind::Camera | ObjKind::Bone | ObjKind::Spawn) {
-            return (false, false);
+            return false;
         }
         crate::theme::section(ui, "Entity");
         let cur = class_of(o).map(|c| c.id);
@@ -274,9 +315,9 @@ impl BuildTab {
             if let Some(n) = scene.obj(id) {
                 *o = Object { name, ..n.clone_light() };
             }
-            return (true, true);
+            return true;
         }
-        let Some(c) = cur.and_then(class) else { return (false, false) };
+        let Some(c) = cur.and_then(class) else { return false };
         ui.label(egui::RichText::new(c.tip).small().color(crate::theme::TEXT_MUTED));
         let names: Vec<String> =
             scene.objects.iter().filter(|x| x.id != id && x.props.contains_key("class")).map(|x| x.name.clone()).collect();
@@ -290,7 +331,6 @@ impl BuildTab {
                         if crate::forge_ui::toggle(ui, &mut b, "", "") {
                             v = b.to_string();
                             changed = true;
-                            done = true;
                         }
                     }
                     FK::Num => {
@@ -300,34 +340,27 @@ impl BuildTab {
                             v = format!("{}", (x * 1000.0).round() / 1000.0);
                             changed = true;
                         }
-                        if r.drag_stopped() || r.lost_focus() {
-                            done = true;
-                        }
                     }
                     FK::Vec3 => {
                         let mut a: Vec<f32> = v.split_whitespace().filter_map(|s| s.parse().ok()).collect();
                         a.resize(3, 0.0);
                         let mut ch = false;
-                        let mut dn = false;
                         ui.horizontal(|ui| {
                             for k in 0..3 {
                                 let r = ui.add(crate::theme::drag_value(&mut a[k]).speed(0.05));
                                 ch |= r.changed();
-                                dn |= r.drag_stopped() || r.lost_focus();
                             }
                         });
                         if ch {
                             v = format!("{} {} {}", a[0], a[1], a[2]);
                             changed = true;
                         }
-                        done |= dn;
                     }
                     FK::Target => {
                         ui.horizontal(|ui| {
                             if let Some(n) = super::panels::buffered_text_pub(ui, egui::Id::unique(("ent_t", id, fd.key)), &v) {
                                 v = n;
                                 changed = true;
-                                done = true;
                             }
                             crate::ui::menu::icon(ui, "plus", "", |ui| {
                                 if names.is_empty() {
@@ -342,7 +375,6 @@ impl BuildTab {
                                         }
                                         v = l.join(", ");
                                         changed = true;
-                                        done = true;
                                         ui.close();
                                     }
                                 }
@@ -369,7 +401,6 @@ impl BuildTab {
                         if let Some(n) = super::panels::buffered_text_pub(ui, egui::Id::unique(("ent_x", id, fd.key)), &v) {
                             v = n;
                             changed = true;
-                            done = true;
                         }
                     }
                 }
@@ -383,10 +414,10 @@ impl BuildTab {
             ui.label(
                 egui::RichText::new("Tip: give it a collider (Collider tool) so the player can stand on it or be blocked")
                     .small()
-                    .color(crate::theme::ACCENT),
+                    .color(crate::theme::TEXT_SECONDARY),
             );
         }
-        (changed, done)
+        changed
     }
     pub(super) fn poll_entity_files(&mut self, scene: &mut BuildScene) {
         if let Some(p) = crate::ui::files::take("ent_sound") {
@@ -433,7 +464,7 @@ pub fn records(scene: &BuildScene, node_path: &dyn Fn(ObjId) -> Option<String>, 
     let vis = scene.effective_visible();
     let names = glb::export_names(scene);
     let mut out = vec![];
-    let mut used_snd: HashSet<String> = HashSet::new();
+    let mut used_snd = HashMap::new();
     let xf = |m: Mat4| {
         let c = m.to_cols_array();
         json!([c[0], c[1], c[2], c[4], c[5], c[6], c[8], c[9], c[10], c[12], c[13], c[14]])
@@ -459,14 +490,10 @@ pub fn records(scene: &BuildScene, node_path: &dyn Fn(ObjId) -> Option<String>, 
                 }
                 FK::File => {
                     let src = std::path::Path::new(&v);
-                    match (src.file_name(), std::fs::read(src)) {
-                        (Some(n), Ok(b)) => {
-                            let rel = format!(
-                                "sounds/{}",
-                                glb::slug(&n.to_string_lossy().rsplit_once('.').map(|x| x.0.to_string()).unwrap_or_default())
-                                    + &src.extension().map(|e| format!(".{}", e.to_string_lossy().to_lowercase())).unwrap_or_default()
-                            );
-                            if used_snd.insert(rel.clone()) {
+                    match std::fs::read(src) {
+                        Ok(b) => {
+                            let (rel, first) = sound_path(src, &mut used_snd);
+                            if first {
                                 sounds.push((rel.clone(), b));
                             }
                             json!(rel)
@@ -658,8 +685,6 @@ pub fn godot(scene: &BuildScene, res: &str, ext_id: &str) -> (Vec<String>, Strin
     (ext, nodes, files)
 }
 
-/// The single-script version written next to levels exported before the package existed;
-/// kept so the old export test still compares against it. Not written by new exports.
 impl BuildTab {
     pub(super) fn level_drop(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, key: &str, pl: &ops::Place) -> bool {
         if let Some(c) = key.strip_prefix("ent:").filter(|c| class(c).is_some()) {
@@ -669,8 +694,7 @@ impl BuildTab {
             return true;
         }
         if let Some(k) = key.strip_prefix("shape:") {
-            if let Some(id) = super::shapes::add_shape(scene, &mut self.sel, k, pl, self.active_mat) {
-                let _ = id;
+            if super::shapes::add_shape(scene, &mut self.sel, k, pl, self.active_mat).is_some() {
                 self.commit(scene, "add shape");
             }
             return true;

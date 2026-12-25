@@ -31,7 +31,7 @@ impl Place {
     fn words(self) -> (&'static str, &'static str) {
         match self {
             Place::Itch => ("itch.io", "Upload builds to your game's page on itch.io"),
-            Place::Steam => ("Steam", "Upload the last build to Steam"),
+            Place::Steam => ("Steam", "Upload builds to Steam"),
             Place::Zip => ("Zip file", "For shops where you upload a file yourself (DLsite, Fanza, Patreon)"),
         }
     }
@@ -55,8 +55,10 @@ fn field(ui: &mut egui::Ui, label: &str, text: &mut String, example: &str, width
 
 impl Projects {
     pub(super) fn release_panel(&mut self, ui: &mut egui::Ui, p: &Project) {
-        if !self.release_read {
-            self.release_read = true;
+        // Forge writes the presets too.
+        let written = std::fs::metadata(p.path.join("export_presets.cfg")).and_then(|m| m.modified()).ok();
+        if self.release_read != Some(written) {
+            self.release_read = Some(written);
             self.presets = core::godot_presets(&p.path);
             self.changelog = net::changelog(&p.path);
         }
@@ -84,7 +86,7 @@ impl Projects {
         let in_forge = crate::project::godot::is_game(&p.path);
         if self.presets.is_empty() {
             let say = if in_forge {
-                "Add one per platform in Forge, under Ship."
+                "Add one per platform in Forge, under Export."
             } else {
                 "Import this game into a Kiln project in Forge first."
             };
@@ -100,8 +102,8 @@ impl Projects {
                         self.acts.push(Act::Build(i));
                     }
                 });
-                if let Some(built) = pc.last_build.get(&release::slug(&preset.name)) {
-                    ui.label(egui::RichText::new(built).color(theme::TEXT_MUTED).size(theme::text::SMALL));
+                if let Some(built) = release::last_build(pc, preset) {
+                    ui.label(egui::RichText::new(built.to_string_lossy()).color(theme::TEXT_MUTED).size(theme::text::SMALL));
                 }
             });
         }
@@ -112,7 +114,7 @@ impl Projects {
                 }
             });
         }
-        if in_forge && theme::btn(ui, "Open in Forge").on_hover_text("The export presets are under Ship").clicked() {
+        if in_forge && theme::btn(ui, "Open in Forge").on_hover_text("The export presets are under Export").clicked() {
             // Not `Act::Open`: that may be the editor chosen for the project.
             crate::modules::request_open_file(&crate::project::godot::settings_file(&p.path));
         }
@@ -125,7 +127,7 @@ impl Projects {
                 match place {
                     Place::Itch => self.itch_card(ui, pc),
                     Place::Steam => self.steam_card(ui, pc),
-                    Place::Zip => self.each_build(ui, pc, "Make a zip", "Package the last build as a .zip", Act::Zip),
+                    Place::Zip => self.each_build(ui, pc, None, &[("Make a zip", "Package the last build as a .zip", Act::Zip)]),
                 }
                 if !place.filled(pc) && theme::quiet_button(ui, "Remove", "Take this place off the page").clicked() {
                     pc.places.retain(|p| p != place.id());
@@ -148,20 +150,27 @@ impl Projects {
         });
     }
 
-    /// A button for each export preset, off until that one was built.
-    fn each_build(&mut self, ui: &mut egui::Ui, pc: &net::ProjCfg, label: &str, tip: &str, act: fn(usize) -> Act) {
+    /// A row for each export preset with these buttons (name, tip, what it does), off until that one was built and nothing
+    /// is `missing` on the card.
+    fn each_build(&mut self, ui: &mut egui::Ui, pc: &net::ProjCfg, missing: Option<&str>, buttons: &[(&str, &str, fn(usize) -> Act)]) {
         if self.presets.is_empty() {
             ui.label(egui::RichText::new("Nothing to send yet. Start with step 1.").color(theme::TEXT_MUTED));
         }
         let busy = self.job.is_some();
         for (i, preset) in self.presets.iter().enumerate() {
-            let built = pc.last_build.get(&release::slug(&preset.name)).is_some_and(|b| Path::new(b).exists());
+            let built = release::last_build(pc, preset).is_some();
             ui.horizontal_wrapped(|ui| {
                 ui.label(egui::RichText::new(&preset.name).color(theme::TEXT));
-                let why = if busy { "Another task is still running" } else { "Build it first" };
-                theme::enabled_group(ui, built && !busy, why, |ui| {
-                    if theme::quiet_button(ui, label, tip).clicked() {
-                        self.acts.push(act(i));
+                let why = match missing {
+                    _ if busy => Some("Another task is still running"),
+                    _ if !built => Some("Build it first"),
+                    missing => missing,
+                };
+                theme::enabled_group(ui, why.is_none(), why.unwrap_or_default(), |ui| {
+                    for (label, tip, act) in buttons {
+                        if theme::quiet_button(ui, label, tip).clicked() {
+                            self.acts.push(act(i));
+                        }
                     }
                 });
             });
@@ -175,7 +184,8 @@ impl Projects {
                 self.acts.push(Act::Key);
             }
         });
-        self.each_build(ui, pc, "Push to itch.io", "Upload the last build", Act::Itch);
+        let missing = (!pc.itch.contains('/')).then_some("Fill in your page first, like your-name/your-game");
+        self.each_build(ui, pc, missing, &[("Push to itch.io", "Upload the last build", Act::Itch)]);
         let note = "The first upload also downloads butler, itch.io's own upload program";
         ui.label(egui::RichText::new(note).color(theme::TEXT_MUTED).size(theme::text::SMALL));
     }
@@ -186,17 +196,12 @@ impl Projects {
             field(ui, "Depot id", &mut pc.steam_depot, "1234561", 90.0);
             field(ui, "Account", &mut self.steam_user, "your build account", 140.0);
         });
-        ui.horizontal_wrapped(|ui| {
-            theme::enabled_group(ui, self.job.is_none(), "Another task is still running", |ui| {
-                let tip = "Make the files Steam reads for the last build (.vdf), without uploading";
-                if theme::quiet_button(ui, "Write build files", tip).clicked() {
-                    self.acts.push(Act::SteamPrep);
-                }
-                if theme::quiet_button(ui, "Upload to Steam", "Needs Valve's steamcmd installed").clicked() {
-                    self.acts.push(Act::SteamUp);
-                }
-            });
-        });
+        let files = "Make the files Steam reads for the last build (.vdf), without uploading";
+        let depot = pc.steam_depot.trim();
+        let upload = format!("Replaces what is in depot {depot}. Needs Valve's steamcmd, installed or from ☰ > Project setup");
+        let missing =
+            release::steam_ids(&pc.steam_app, depot).is_err().then_some("Fill in the app id and the depot id first. Both are numbers");
+        self.each_build(ui, pc, missing, &[("Write build files", files, Act::SteamPrep), ("Upload to Steam", &upload, Act::SteamUp)]);
     }
 
     fn tell_step(&mut self, ui: &mut egui::Ui, p: &Project) {
@@ -206,7 +211,7 @@ impl Projects {
             ui.label(egui::RichText::new(line).color(theme::TEXT_SECONDARY));
         }
         if changes.is_empty() {
-            theme::empty_note(ui, "star", "No commits yet", "Tick files in Changes and commit them.");
+            theme::empty_note(ui, "empty", "No commits yet", "Tick files in Changes and commit them.");
         }
         let text = changes.join("\n");
         ui.horizontal_wrapped(|ui| {

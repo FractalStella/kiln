@@ -12,9 +12,6 @@ cat > "$W/t.py" <<'PY'
 import math
 def props(p):
     r = call("props", [p, []]); return {i["n"]: i["s"] for i in r["props"] if "n" in i and i["n"] in ("position", "rotation", "scale")}
-ok = True
-def check(name, cond):
-    global ok; print("XFORM", name, "PASS" if cond else "FAIL"); ok = ok and cond
 call("open", ["res://a.tscn"])
 call("xbegin", [["S"]]); call("xdrag", ["move", 10, 20]); call("xend"); check("2d move", props("S")["position"] == "Vector2(110, 70)")
 call("snap", [{"on": True, "move": 8, "rot": 15, "scale": 0.5}])
@@ -22,7 +19,8 @@ call("xbegin", [["S"]]); call("xdrag", ["move", 13, 3]); call("xend"); check("2d
 call("xbegin", [["S"]]); call("xdrag", ["rotate", 0.5]); call("xend"); check("2d snapped rotate", props("S")["rotation"].startswith("0.5235"))
 call("xbegin", [["S"]]); call("xdrag", ["scale", 2.2, 1.0]); call("xend"); check("2d snapped scale", props("S")["scale"] == "Vector2(2, 1)")
 for _ in range(4): call("undo")
-check("2d undo", props("S")["position"] == "Vector2(100, 50)" and props("S")["scale"] == "Vector2(1, 1)")
+call("xbegin", [["S"]]); call("xdrag", ["scale", 0.1, -0.1]); call("xend"); check("2d scale never gets to zero", props("S")["scale"] == "Vector2(0.001, -0.001)")
+call("undo"); check("2d undo", props("S")["position"] == "Vector2(100, 50)" and props("S")["scale"] == "Vector2(1, 1)")
 call("snap", [{"on": False}]); call("add", [".", "Node2D", "T"])
 call("xbegin", [["S", "T"]]); call("xdrag", ["move", 5, 7]); call("xend"); check("multi move", props("T")["position"] == "Vector2(5, 7)" and props("S")["position"] == "Vector2(105, 57)")
 check("copy", call("copy", [["S"]])["count"] == 1); check("paste", call("paste", ["T"])["paths"] == ["T/S"])
@@ -35,6 +33,5 @@ call("snap", [{"on": True, "move": 0.5}]); call("xbegin", [["B"]]); call("xdrag"
 call("snap", [{"on": False, "local": True}]); call("xbegin", [["B"]]); call("xdrag", ["rotate", 1, math.pi / 2]); call("xend"); check("3d rotate", props("B")["rotation"].startswith("Vector3(0, 1.57"))
 call("xbegin", [["B"]]); call("xdrag", ["move", 0, 1.0]); call("xend"); check("3d local move follows the turn", props("B")["position"] == "Vector3(2.3, 1.5, -1)")
 call("xbegin", [["B"]]); call("xdrag", ["scale", 2, 3.0]); call("xend"); check("3d scale", props("B")["scale"] == "Vector3(1, 1, 3)")
-print("RESULT", "OK" if ok else "FAILED")
 PY
-KILN_HARNESS_DIR="$W" python3 tools/engine_harness.py "$W/t.py" 2>&1 | grep -E "XFORM|RESULT|LOG:"
+KILN_HARNESS_DIR="$W" python3 tools/engine_harness.py "$W/t.py" 2>&1 | grep -E "CHECK|RESULT|LOG:"

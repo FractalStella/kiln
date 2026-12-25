@@ -294,6 +294,23 @@ impl Default for Sprite {
     }
 }
 impl Object {
+    /// Lets go of the other objects of its scene, for a copy that goes to another one, where their numbers mean other objects.
+    /// Only the parent and the skeleton that are in `along` stay.
+    pub fn leave_scene(&mut self, along: &HashSet<ObjId>) {
+        self.parent = self.parent.filter(|p| along.contains(p));
+        self.skin.take_if(|skin| !skin.joints.iter().all(|j| along.contains(j)));
+        self.cutter_target = None;
+        (self.collection, self.instance, self.instanced_from) = (None, None, None);
+        if let Some(phys) = &mut self.phys {
+            phys.hair = None;
+        }
+        if let Some(rig) = &mut self.rig {
+            (rig.group, rig.custom) = (None, None);
+            for c in &mut rig.constraints {
+                (c.target, c.pole) = (None, None);
+            }
+        }
+    }
     pub fn new(id: ObjId, name: &str, kind: ObjKind) -> Self {
         Object {
             multires: None,
@@ -413,9 +430,13 @@ impl Object {
             .as_ref()
             .filter(|s| self.is_mesh() && !s.joints.is_empty() && s.j.len() == self.mesh.verts.len() && s.w.len() == s.j.len())
     }
-    pub fn active_morphs(&self) -> impl Iterator<Item = &Morph> {
+    /// The shape keys that have a place for every point of the mesh.
+    pub fn fitting_morphs(&self) -> impl Iterator<Item = &Morph> {
         let n = self.mesh.verts.len();
-        self.morphs.iter().filter(move |k| k.weight != 0.0 && k.verts.len() == n)
+        self.morphs.iter().filter(move |k| k.verts.len() == n)
+    }
+    pub fn active_morphs(&self) -> impl Iterator<Item = &Morph> {
+        self.fitting_morphs().filter(|k| k.weight != 0.0)
     }
     pub fn fix_morphs(&mut self) -> bool {
         let n = self.mesh.verts.len();
@@ -768,6 +789,22 @@ impl Default for BuildScene {
     }
 }
 
+/// `name` without the number at its end: "Box" for "Box 2", and for "Box.001" as other programs count.
+fn name_stem(name: &str) -> &str {
+    let t = name.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end_matches(['.', '_', ' ']);
+    if t.is_empty() { name } else { t }
+}
+
+/// The box around the box `mn`..`mx` once `w` has moved, turned and sized it.
+pub fn box_through(w: &Mat4, mn: Vec3, mx: Vec3) -> (Vec3, Vec3) {
+    (0..8)
+        .map(|k| {
+            let pick = |bit: usize, a: f32, b: f32| if k & bit == 0 { a } else { b };
+            w.transform_point3(Vec3::new(pick(1, mn.x, mx.x), pick(2, mn.y, mx.y), pick(4, mn.z, mx.z)))
+        })
+        .fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(a, b), p| (a.min(p), b.max(p)))
+}
+
 impl BuildScene {
     pub fn sharers(&self, id: ObjId) -> Vec<ObjId> {
         let Some(group) = self.linked.get(&id) else { return vec![] };
@@ -898,15 +935,10 @@ impl BuildScene {
         let n = if !self.names.contains(base) {
             base.to_string()
         } else {
-            let stem = {
-                let t = base.trim_end_matches(|c: char| c.is_ascii_digit());
-                let t = t.trim_end_matches(['.', '_']);
-                if t.is_empty() { base } else { t }
-            }
-            .to_string();
-            let mut i = self.name_next.get(&stem).copied().unwrap_or(1);
+            let stem = name_stem(base).to_string();
+            let mut i = self.name_next.get(&stem).copied().unwrap_or(2);
             loop {
-                let c = format!("{stem}.{i:03}");
+                let c = format!("{stem} {i}");
                 i += 1;
                 if !self.names.contains(&c) {
                     self.name_next.insert(stem, i);
@@ -922,13 +954,9 @@ impl BuildScene {
         if !names.contains(base) {
             return base.to_string();
         }
-        let stem = {
-            let t = base.trim_end_matches(|c: char| c.is_ascii_digit());
-            let t = t.trim_end_matches(['.', '_']);
-            if t.is_empty() { base } else { t }
-        };
-        for i in 1.. {
-            let n = format!("{stem}.{i:03}");
+        let stem = name_stem(base);
+        for i in 2.. {
+            let n = format!("{stem} {i}");
             if !names.contains(n.as_str()) {
                 return n;
             }
@@ -949,16 +977,12 @@ impl BuildScene {
         }
         false
     }
-    pub fn depth_of(&self, o: &Object) -> usize {
-        let (mut d, mut p) = (0, o.parent.and_then(|p| self.obj(p)));
-        while let Some(q) = p {
-            d += 1;
-            if d > 64 {
-                break;
-            }
-            p = q.parent.and_then(|p| self.obj(p));
-        }
-        d
+    /// The parent of this object, the parent of that one and so on. Ends after 64: a damaged file can hold a loop.
+    pub fn ancestors(&self, id: ObjId) -> impl Iterator<Item = &Object> {
+        std::iter::successors(self.obj(id), |o| o.parent.and_then(|p| self.obj(p))).skip(1).take(64)
+    }
+    pub fn depth_of(&self, id: ObjId) -> usize {
+        self.ancestors(id).count()
     }
     pub fn ordered(&self) -> Vec<(usize, usize)> {
         let mut kids: HashMap<Option<ObjId>, Vec<usize>> = HashMap::new();
@@ -1043,26 +1067,17 @@ impl BuildScene {
         m
     }
     pub fn effective_visible(&self) -> Vec<bool> {
-        self.objects
-            .iter()
-            .map(|o| {
-                if !o.visible {
-                    return false;
-                }
-                let (mut p, mut n) = (o.parent.and_then(|p| self.obj(p)), 0);
-                while let Some(q) = p {
-                    if !q.visible {
-                        return false;
-                    }
-                    n += 1;
-                    if n > 64 {
-                        break;
-                    }
-                    p = q.parent.and_then(|p| self.obj(p));
-                }
-                true
-            })
-            .collect()
+        self.objects.iter().map(|o| o.visible && self.ancestors(o.id).all(|p| p.visible)).collect()
+    }
+    /// What a view draws and picks: the visible objects without those it puts aside (Isolate).
+    pub fn visible_except(&self, aside: Option<&HashSet<ObjId>>) -> Vec<bool> {
+        let mut shown = self.effective_visible();
+        if let Some(aside) = aside {
+            for (shown, o) in shown.iter_mut().zip(&self.objects) {
+                *shown &= !aside.contains(&o.id);
+            }
+        }
+        shown
     }
     pub fn delete_objects(&mut self, ids: &HashSet<ObjId>) {
         let world: HashMap<ObjId, Mat4> = self
@@ -1122,15 +1137,7 @@ impl BuildScene {
         } else {
             (Vec3::splat(-0.3), Vec3::splat(0.3))
         };
-        let (mut a, mut b) = (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY));
-        for k in 0..8 {
-            let c =
-                Vec3::new(if k & 1 == 0 { mn.x } else { mx.x }, if k & 2 == 0 { mn.y } else { mx.y }, if k & 4 == 0 { mn.z } else { mx.z });
-            let p = w.transform_point3(c);
-            a = a.min(p);
-            b = b.max(p);
-        }
-        (a, b)
+        box_through(w, mn, mx)
     }
     pub fn skin_matrices(&self, i: usize, world: &[Mat4]) -> Option<Vec<Mat4>> {
         let o = self.objects.get(i)?;
@@ -1250,11 +1257,15 @@ impl BuildScene {
             if let Some(po) = po.filter(|q| sk.j.len() == nverts || sk.j.len() == q.mesh.verts.len()) {
                 let ps = po.skin.as_ref().unwrap();
                 let nv = &self.objects[i].mesh.verts;
-                let (j, w) = transfer_weights_ex(&po.mesh.verts, &ps.j, &ps.w, nv, po.mesh.verts.len() == nv.len());
-                if j != sk.j || w != sk.w {
-                    sk.j = j;
-                    sk.w = w;
-                    dirty = true;
+                // An edit that gave the new points weights of their own (Apply, a change of level, an import) keeps them.
+                let own = sk.j.len() == nverts && (sk.j != ps.j || sk.w != ps.w);
+                if !own {
+                    let (j, w) = transfer_weights_ex(&po.mesh.verts, &ps.j, &ps.w, nv, po.mesh.verts.len() == nv.len());
+                    if j != sk.j || w != sk.w {
+                        sk.j = j;
+                        sk.w = w;
+                        dirty = true;
+                    }
                 }
             }
             if dirty {

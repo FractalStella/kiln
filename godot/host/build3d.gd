@@ -1,5 +1,40 @@
 extends "2d.gd"
 
+# A particles node of the other kind in the place of `n`, with everything both kinds have.
+func _particles_swap(n: Node, made: Node):
+	for p in made.get_property_list():
+		if not (p.usage & PROPERTY_USAGE_STORAGE) or p.name in ["name", "owner", "scene_file_path", "script"]:
+			continue
+		if p.name in n and typeof(n.get(p.name)) == p.type:
+			made.set(p.name, n.get(p.name))
+	made.convert_from_particles(n)
+	for group in n.get_groups():
+		if not str(group).begins_with("_"):
+			made.add_to_group(group, true)
+	_ct_swap(n, made)
+	_record({"k": "call", "obj": self, "old_method": "_ct_swap", "old_args": [made, n], "new_method": "_ct_swap", "new_args": [n, made]})
+
+# Up to `most` solid pixels of a picture, spread evenly, around its middle.
+func _picture_points(file: String, most: int) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var texture = load(file)
+	var image: Image = texture.get_image() if texture is Texture2D else null
+	if image == null:
+		return out
+	if image.is_compressed():
+		image.decompress()
+	var middle := Vector2(image.get_size()) * 0.5
+	for y in image.get_height():
+		for x in image.get_width():
+			if image.get_pixel(x, y).a > 0.5:
+				out.append(Vector3(x + 0.5 - middle.x, y + 0.5 - middle.y, 0.0))
+	if out.size() <= most:
+		return out
+	var some := PackedVector3Array()
+	for i in most:
+		some.append(out[int(i * float(out.size()) / most)])
+	return some
+
 func _api_particles(a):
 	var n = _node(a[0])
 	if n == null or not (n is GPUParticles3D or n is GPUParticles2D or n is CPUParticles3D or n is CPUParticles2D):
@@ -25,30 +60,39 @@ func _api_particles(a):
 			_record_prop(n, "visibility_aabb", old_box, n.visibility_aabb, true)
 		else:
 			return _err("Processor particles have no visibility box")
-		dirty = true
 		return _ok()
 	if action == "to_cpu":
 		if n == scene or not (n is GPUParticles3D or n is GPUParticles2D):
 			return _err("Pick a graphics card particles node below the root")
 		var made: Node = CPUParticles3D.new() if n is GPUParticles3D else CPUParticles2D.new()
-		for p in made.get_property_list():
-			if not (p.usage & PROPERTY_USAGE_STORAGE) or p.name in ["name", "owner", "scene_file_path", "script"]:
-				continue
-			if p.name in n and typeof(n.get(p.name)) == p.type:
-				made.set(p.name, n.get(p.name))
-		made.convert_from_particles(n)
-		for group in n.get_groups():
-			if not str(group).begins_with("_"):
-				made.add_to_group(group, true)
-		_ct_swap(n, made)
-		_record({"k": "call", "obj": self, "old_method": "_ct_swap", "old_args": [made, n], "new_method": "_ct_swap", "new_args": [n, made]})
+		_particles_swap(n, made)
 		return _ok({"path": _path(made)})
-	var source = _node(a[2])
-	if source == null or not (source is MeshInstance3D) or source.mesh == null or not (n is Node3D):
-		return _err("Pick a mesh node with a mesh")
-	var points: PackedVector3Array = kiln_tools.surface_points(source.mesh, n.global_transform.affine_inverse() * source.global_transform, int(a[3]))
-	if points.is_empty():
-		return _err("That mesh has no faces")
+	if action == "to_gpu":
+		if n == scene or not (n is CPUParticles3D or n is CPUParticles2D):
+			return _err("Pick a processor particles node below the root")
+		var turned: Node = GPUParticles3D.new() if n is CPUParticles3D else GPUParticles2D.new()
+		_particles_swap(n, turned)
+		return _ok({"path": _path(turned)})
+	var points := PackedVector3Array()
+	if action == "from_picture":
+		points = _picture_points(str(a[2]), int(a[3]))
+		if points.is_empty():
+			return _err("That picture has no solid pixels")
+	else:
+		var source = _node(a[2])
+		if source == null or not (source is MeshInstance3D) or source.mesh == null or not (n is Node3D):
+			return _err("Pick a mesh node with a mesh")
+		points = kiln_tools.surface_points(source.mesh, n.global_transform.affine_inverse() * source.global_transform, int(a[3]))
+		if points.is_empty():
+			return _err("That mesh has no faces")
+	if n is CPUParticles2D:
+		var flat := PackedVector2Array()
+		for p in points:
+			flat.append(Vector2(p.x, p.y))
+		_record({"k": "multi", "entries": [{"k": "prop", "obj": n, "name": "emission_shape", "old": n.emission_shape, "new": CPUParticles2D.EMISSION_SHAPE_POINTS, "nomerge": true}, {"k": "prop", "obj": n, "name": "emission_points", "old": n.emission_points, "new": flat, "nomerge": true}]})
+		n.emission_shape = CPUParticles2D.EMISSION_SHAPE_POINTS
+		n.emission_points = flat
+		return _ok()
 	if n is CPUParticles3D:
 		var old_shape = n.emission_shape
 		var old_points = n.emission_points
@@ -70,44 +114,6 @@ func _api_particles(a):
 	n.process_material = material
 	_record_prop(n, "process_material", before, material, true)
 	return _ok()
-
-func _api_mesh_collision(a):
-	var n = _node(a[0])
-	if not (n is MeshInstance3D) or n.mesh == null:
-		return _err("Pick a mesh with a shape first")
-	var mode: String = str(a[1])
-	var shape: Shape3D
-	if mode == "convex":
-		shape = n.mesh.create_convex_shape(true, false)
-	elif mode == "convex_simple":
-		shape = n.mesh.create_convex_shape(true, true)
-	else:
-		shape = n.mesh.create_trimesh_shape()
-	if shape == null:
-		return _err("This mesh has no faces to build a shape from")
-	var cs := CollisionShape3D.new()
-	cs.shape = shape
-	var made: Node3D
-	var parent: Node
-	if mode == "static":
-		var body := StaticBody3D.new()
-		body.name = "StaticBody3D"
-		body.add_child(cs, true)
-		parent = n
-		made = body
-	else:
-		if n == scene:
-			return _err("The scene root has no parent to put a sibling in")
-		cs.transform = n.transform
-		parent = n.get_parent()
-		made = cs
-	cs.name = "CollisionShape3D"
-	parent.add_child(made, true)
-	made.owner = scene
-	cs.owner = scene
-	_record({"k": "tree", "node": made, "parent": parent, "idx": made.get_index(), "present": true, "owned": [cs] if made != cs else []})
-	dirty = true
-	return _ok({"path": _path(made)})
 
 func _api_mesh_outline(a):
 	var n = _node(a[0])
@@ -168,22 +174,14 @@ func _api_gm_info(a):
 	return _ok({"items": items, "used": n.get_used_cells().size(), "cell": [n.cell_size.x, n.cell_size.y, n.cell_size.z]})
 
 func _api_gm_paint(a):
-	# [path, screen x, screen y, item, erase, floor]
+	# [path, screen x, screen y, item, erase, floor, turns], between tile_begin and tile_end, which make the undo step
 	var n = _node(str(a[0]))
 	if not (n is GridMap) or cam3 == null:
 		return _err("Not a GridMap")
-	var sx: float = float(a[1])
-	var sy: float = float(a[2])
-	var ro: Vector3 = cam3.project_ray_origin(Vector2(sx, sy))
-	var rd: Vector3 = cam3.project_ray_normal(Vector2(sx, sy))
-	var plane_y: float = n.global_position.y + float(a[5]) * n.cell_size.y
-	if absf(rd.y) < 0.0001:
+	var cell = _gm_cell(n, Vector2(a[1], a[2]), int(a[5]))
+	if cell == null:
 		return _ok({"hit": false})
-	var t: float = (plane_y - ro.y) / rd.y
-	if t < 0.0:
-		return _ok({"hit": false})
-	var p: Vector3 = ro + rd * t
-	var cell: Vector3i = n.local_to_map(n.to_local(Vector3(p.x, plane_y + n.cell_size.y * 0.5, p.z)))
+	_begin_stroke(n)
 	var old_item: int = n.get_cell_item(cell)
 	var old_orient: int = n.get_cell_item_orientation(cell)
 	var new_item: int = -1 if bool(a[4]) else int(a[3])
@@ -192,7 +190,6 @@ func _api_gm_paint(a):
 	if old_item == new_item and (new_item < 0 or old_orient == orient):
 		return _ok({"hit": true, "same": true, "cell": [cell.x, cell.y, cell.z]})
 	n.set_cell_item(cell, new_item, orient)
-	_record_call("gridmap", n, "set_cell_item", [cell, old_item, old_orient], "set_cell_item", [cell, new_item, orient])
 	return _ok({"hit": true, "cell": [cell.x, cell.y, cell.z]})
 
 func _gm_cell(n: GridMap, at: Vector2, floor_level: int) -> Variant:
@@ -303,10 +300,10 @@ func _api_bone_move(a):
 
 func _api_nav_bake(a):
 	var n = _node(a[0])
-	if n is NavigationRegion3D and n.navigation_mesh != null:
-		n.bake_navigation_mesh(false)
-		return _ok()
-	if n is NavigationRegion2D and n.navigation_polygon != null:
-		n.bake_navigation_polygon(false)
-		return _ok()
-	return _err("Pick a navigation region")
+	var baked: Resource = n.navigation_mesh if n is NavigationRegion3D else n.navigation_polygon if n is NavigationRegion2D else null
+	if baked == null:
+		return _err("Pick a navigation region")
+	var before := _state(baked)
+	n.call("bake_navigation_mesh" if n is NavigationRegion3D else "bake_navigation_polygon", false)
+	_record_state("navigation", baked, before, true)
+	return _ok()

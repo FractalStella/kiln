@@ -6,26 +6,32 @@
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 
 ## Layout
-Picture: board.png of the accepted pictures. From the top: the open boards as tabs and one bar, in one strip; the columns; the status bar. The first card starts at 109 px of the window, Kiln's top bar included (under 110 is the aim, a test checks it).
-- Bar: the five views, My cards, Filter; at the right Search (/), Show (swimlanes, two boards side by side, what cards say), New card (N).
+Picture: board.png of the accepted pictures. From the top: the open boards as tabs and one bar, in one strip; the columns; the status bar. The first card starts under 125 px of the window, Kiln's top bar included (a test checks it).
+- Bar: the five views, My cards, Filter; at the right Search (/), Show (swimlanes, two boards side by side, what cards say), New card (N), Board's one filled button. Export in the top bar is quiet.
 - A card: picture, title, owner and due date; then one quiet line (priority, labels, counts, key), where Show picks what is on it. Types and estimates are off at first.
-- A picked card opens its panel on the shared dock host (`docks.rs`): it docks, floats, folds, or opens large from its header menu. In a board narrower than `size::LAPTOP` it is a card over the right side. Closing it lets go of the card. Several picked cards have their own rows in the same place.
+- A picked card opens its panel on the shared dock host (`docks.rs`): it docks, floats, folds, or opens large from its header menu. It stands beside the columns (they scroll sideways, the picked card is brought into view); only where the host has folded its side to icons it lies over them. Closing it lets go of the card. Several picked cards have their own rows in the same place.
 - The panel: key and what it is part of; ⋯ has icon, cover colour, duplicate, copy, archive, delete. Only properties that are set have a row (`Props`), Add property has the rest. Then folded sections; empty ones start shut, Comments is open.
 - Filter: a card under its button, or a panel when it is pinned.
 - Icons are kept in the file as emoji (old files still open) and drawn as Kiln's own (`marks::ICONS`); one that is not in the list is shown as it is.
 - Board menu in Kiln's ☰: settings, add a column, new and duplicate board, every board of the file (a closed tab is opened again here), files, CSV, live file. A right click on a tab is for that board only.
 - Open columns share the width of the view, 264 px at most and 220 at least; it scrolls sideways only below that.
-- A column's head (17 px and a gap of 2: the 110 px leave no room for a higher one): name (type to rename), count (its tooltip has the points, the limit and whether its cards count as finished), + for a card, ⋯ for sort, fold, move, delete. State, colour and limit: Board settings, Columns. With swimlanes + asks in which lane.
+- A column's head (17 px, with room above and below so it does not stand against the bar): name (type to rename), count (its tooltip has the points, the limit and whether its cards count as finished), + for a card, ⋯ for sort, fold, move, delete. State, colour and limit: Board settings, Columns. With swimlanes + asks in which lane.
 - New card (N) asks for the title in the column of the picked card; in the other views and with swimlanes it makes the card at once.
 - Keys: `board/actions.rs`. Esc and Ctrl+V are read in `Tab::ui`, because they stay Kiln's.
 
 ## Code map
-- `board.rs`: the data, `apply()` for `Act`s, `run()` for actions, `settings_window()`, `picture_window()`, `Tab::ui`.
-- `board/actions.rs` keys and gestures; `bars.rs` tabs, bar, ☰ and status bar; `columns.rs` the Board view; `list.rs` List and Archive (`places` gives headings and rows the same columns); `calendar.rs`; `roadmap.rs`; `card.rs` a card and its menu; `panel.rs` the card's panel; `bulk.rs` several cards; `fields.rs` the drop-downs both and the filter share; `filter.rs`; `docks.rs`; `marks.rs` icons, types, priorities, owners.
+- `board.rs`: the tab, `apply()` for `Act`s, `run()` for actions, `Tab::ui`.
+- `board/model.rs` the data and what can be read off it; `cards.rs` what is done to cards and boards; `undo.rs`; `pictures.rs`; `files.rs` other files in and out; `table.rs` CSV; `live.rs` live files; `settings.rs` Board settings; `sample.rs` the test content.
+- `board/actions.rs` keys and gestures; `bars.rs` tabs, bar, ☰ and status bar; `columns.rs` the Board view; `list.rs` List and Archive (`places` gives headings and rows the same columns); `calendar.rs`; `roadmap.rs`; `card.rs` a card and its menu; `panel.rs` the card's panel; `bulk.rs` several cards; `fields.rs` the drop-downs both and the filter share; `filter.rs` the filter, and what a view shows; `docks.rs`; `marks.rs` icons, types, priorities, owners.
 
 ## Status
 - 2026-12-23: bars and menus (UI plan 7.3), then cards, card panel and Filter (7.4). Written without a compiler and never seen on screen: docs/status/untested.md.
-- 2026-11-27: live board files. Board menu: Keep this board in a live file / Open a live board file / Stop. `Bd.link` is the .kboard path; `live_sync` (every 0.7 s, also from `Tab::background` while the tab is hidden) reloads the board when the file's mtime changes (file wins) and writes the file when the board changes. Lets an outside tool (Claude) read and move cards. Both changing within 0.7 s loses the local edit. Untested in the GUI.
+- Undo (`undo.rs`): own steps on `ui::history::Steps`, one for each rested edit. It leaves the picked card, filter, view and month alone. Pictures taken off a card stay in memory until the file is closed, so undo can bring them back; only used ones are saved. Every difference in the document counts as an edit, so drawing must not change it (no padding or clamping there: `model::repair` does that on opening). What is kept by a board's place (drafts, open tabs, roadmaps) moves with `move_boards`.
+- Live board files: Board menu: Keep this board in a live file / Open a live board file / Stop. `Bd.link` is the .kboard path; `live_sync` (every 0.7 s, also from `Tab::while_hidden`) reloads the board when the file's mtime changes (file wins) and writes the file when the board changes, undo included. A file that cannot be read is told once and not written to until it can. A path is only followed once it was chosen on this computer (`board_live.json` in Kiln's data folder); else a bar under the board offers it. Both changing within 0.7 s loses the local edit (Undo has it).
+- Drafts (comment, step, sub-task) belong to their card (`panel::Draft`), and a file dialog answers for the card that asked (`Asked`).
+- Linked files inside the project are kept from its folder, others with their whole path.
+- The roadmap has a state for each side of the view and each board; dates are written when a bar is let go.
+- CSV: comma, semicolon or tab, UTF-8, UTF-16 or Latin-1; a due date that can be read in two ways stays in the text of the card.
 - 2026-11-17: top bar rebuilt: it wrapped and overlapped at 1280 (Split over the quick filters). Quick filters, owner and types moved into one Filter popover; swimlanes into Display.
 
 - 2026-11-28: Roadmap view; waits-for shown in all views; owners come from Team.

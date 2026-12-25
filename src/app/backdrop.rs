@@ -32,6 +32,9 @@ pub fn animated(id: &str) -> bool {
     PATTERNS.iter().any(|p| p.0 == id && p.2)
 }
 
+// Longer than any contour or wave segment, so only the straight patterns are split.
+const PIECE: f32 = 34.0;
+
 struct Pen<'a> {
     mesh: &'a mut egui::Mesh,
     screen: Rect,
@@ -47,7 +50,15 @@ impl Pen<'_> {
     fn ink(alpha: u8) -> Color32 {
         crate::theme::a(crate::theme::ACCENT, alpha)
     }
+    // In short pieces: the cut over solid areas (wallpaper::cut_mesh) keeps or drops whole triangles.
     fn line(&mut self, a: Pos2, b: Pos2, width: f32, base: f32) {
+        let pieces = ((b - a).length() / PIECE).ceil().max(1.0);
+        let at = |k: f32| a + (b - a) * (k / pieces);
+        for k in 0..pieces as u32 {
+            self.piece(at(k as f32), at(k as f32 + 1.0), width, base);
+        }
+    }
+    fn piece(&mut self, a: Pos2, b: Pos2, width: f32, base: f32) {
         let d = b - a;
         let length = d.length();
         if length < 0.01 {
@@ -271,6 +282,16 @@ fn contours(pen: &mut Pen, rect: Rect, t: f32) {
     }
 }
 
+/// The moment a still picture of a pattern shows.
+const STILL_S: f64 = 3.0;
+
+/// A small picture of a pattern, for choosing one: laid out within `rect` itself (the sparse ones would be blank in a
+/// piece of the window's field) and not moving.
+pub fn still(rect: Rect, id: &str, strength: f32) -> Option<Shape> {
+    let made = cached(id, rect, rect, STILL_S, strength);
+    (!made.is_empty()).then_some(Shape::Mesh(made))
+}
+
 type Key = ([u32; 7], u64, i64);
 static CACHE: Mutex<Vec<(Key, std::sync::Arc<egui::Mesh>)>> = Mutex::new(Vec::new());
 
@@ -296,12 +317,6 @@ pub fn cached(id: &str, rect: Rect, screen: Rect, time: f64, strength: f32) -> s
 }
 
 // Animated patterns repaint at ~25 fps, and only while the window is focused, to spare the CPU in the background.
-pub fn paint(painter: &egui::Painter, ctx: &egui::Context, rect: Rect, id: &str, strength: f32) {
-    if let Some(made) = shape(ctx, rect, id, strength) {
-        painter.add(made);
-    }
-}
-
 // Decoration never slows the work (docs/design.md): after a late frame the lines stay where they were
 // (the cached mesh is reused) instead of moving on, so the next frame does no extra work.
 pub fn shape(ctx: &egui::Context, rect: Rect, id: &str, strength: f32) -> Option<Shape> {

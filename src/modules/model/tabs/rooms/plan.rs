@@ -1,6 +1,6 @@
-use super::{Cam, Rooms};
+use super::{Cam, Rooms, docks, labels::Labels, stepped};
 use crate::{
-    modules::{Level, notify},
+    modules::{Level, TabCtx, notify},
     theme,
 };
 use eframe::egui::{self, Color32, PointerButton, Pos2, Rect, Stroke, pos2, vec2};
@@ -137,6 +137,8 @@ pub(super) struct PlanUi {
     pub draft: Vec<[f32; 2]>,
     pub zoom: f32,
     pub pan: Vec2,
+    /// The view was zoomed, moved or worked in: from then on Kiln leaves it where it is.
+    moved: bool,
     pub three_d: bool,
     pub snap: f32,
     orbit: [f32; 3],
@@ -152,6 +154,7 @@ impl Default for PlanUi {
             draft: vec![],
             zoom: 48.0,
             pan: Vec2::new(-2.0, -2.0),
+            moved: false,
             three_d: false,
             snap: 0.25,
             orbit: [35.0, 48.0, 1.0],
@@ -176,7 +179,7 @@ fn along(a: Vec2, b: Vec2, q: Vec2) -> (f32, f32) {
 pub(super) fn centre(points: &[[f32; 2]]) -> Vec2 {
     points.iter().map(|p| v(*p)).sum::<Vec2>() / points.len().max(1) as f32
 }
-fn rect_points(a: Vec2, b: Vec2) -> Vec<[f32; 2]> {
+pub(super) fn rect_points(a: Vec2, b: Vec2) -> Vec<[f32; 2]> {
     let (lo, hi) = (a.min(b), a.max(b));
     vec![[lo.x, lo.y], [hi.x, lo.y], [hi.x, hi.y], [lo.x, hi.y]]
 }
@@ -420,7 +423,8 @@ impl Plan {
         let mut walls: Vec<(Vec2, Vec2)> = vec![];
         for area in &self.areas {
             let flat: Vec<Vec2> = area.points.iter().map(|p| v(*p)).collect();
-            let col = PURPOSES[area.purpose as usize % PURPOSES.len()].1;
+            // Muted as on the plan, so a room keeps one colour in both.
+            let col = PURPOSES[area.purpose as usize % PURPOSES.len()].1.map(|c| (c as f32 * 0.55 + 25.0) as u8);
             for t in crate::gfx::scene3d::shapes::triangulate(&flat) {
                 quad(at(flat[t[0]], 0.0), at(flat[t[1]], 0.0), at(flat[t[2]], 0.0), at(flat[t[2]], 0.0), col, area.texture);
             }
@@ -698,23 +702,8 @@ pub(super) fn proto(texture: u8, a: f32, b: f32) -> f32 {
 }
 
 impl Rooms {
-    pub(super) fn plan_mode(&mut self, ui: &mut egui::Ui) {
-        crate::ui::dock::side_panel("plan_tools", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_NARROW).frame(theme::card()).show(
-            ui,
-            |ui| {
-                theme::fixed_panel(ui, |ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.plan_tools(ui));
-                })
-            },
-        );
-        crate::ui::dock::side_panel("plan_props", crate::ui::dock::Edge::Right, crate::theme::size::DOCK_MEDIUM).frame(theme::card()).show(
-            ui,
-            |ui| {
-                theme::fixed_panel(ui, |ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.plan_inspector(ui));
-                })
-            },
-        );
+    pub(super) fn plan_mode(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        docks::show(self, ui, cx);
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(theme::BACKGROUND))
             .show(ui, |ui| if self.pu.three_d { self.plan_orbit(ui) } else { self.plan_canvas(ui) });
@@ -771,94 +760,12 @@ impl Rooms {
             self.pu.tool = Tool::Select;
         }
     }
-    fn plan_tools(&mut self, ui: &mut egui::Ui) {
-        theme::section(ui, "Draw");
-        for (tool, name, key, tip) in [
-            (Tool::Select, "Select and move", "V", "Drag rooms, corners, walls, doors and blocks"),
-            (Tool::Rect, "Square room", "R", "Drag out a rectangular room"),
-            (Tool::Shape, "Any shape", "P", "Click corner by corner; click the first corner or press Enter to finish"),
-            (Tool::Door, "Door", "D", "Click on a wall. A door on a shared wall joins the two rooms"),
-            (Tool::Window, "Window", "W", "Click on a wall"),
-            (Tool::Block, "Blockout box", "B", "Drag out a labelled box: furniture, cover, platforms, stairs-to-be"),
-            (Tool::Link, "Connect rooms", "L", "Drag from one room to another: stairs, teleports, story order"),
-        ] {
-            if ui
-                .add(crate::theme::kit::Button::selectable(self.pu.tool == tool, format!("{name}   ({key})")).wide(ui.available_width()))
-                .on_hover_text(tip)
-                .clicked()
-            {
-                self.pu.tool = tool;
-                self.pu.draft.clear();
-                self.pu.three_d = false;
-            }
-        }
-        theme::section(ui, "Ready-made shapes");
-        ui.horizontal_wrapped(|ui| {
-            for (name, w, d) in [
-                ("Small 3×3", 3.0, 3.0),
-                ("Medium 5×4", 5.0, 4.0),
-                ("Hall 12×8", 12.0, 8.0),
-                ("Corridor 8×2", 8.0, 2.0),
-                ("L-shape", 0.0, 0.0),
-            ] {
-                if crate::theme::btn_any(ui, name).on_hover_text("Adds it next to what you have; drag it into place").clicked() {
-                    let right = self.doc.plan.areas.iter().flat_map(|a| a.points.iter().map(|p| p[0])).fold(0.0f32, f32::max);
-                    let at = Vec2::new(if self.doc.plan.areas.is_empty() { 0.0 } else { right }, 0.0);
-                    let points = if w > 0.0 { rect_points(at, at + Vec2::new(w, d)) } else { l_shape(at) };
-                    if let Some(id) = self.doc.plan.add_area(points) {
-                        self.pu.pick = Some(Pick::Area(id));
-                        self.pu.tool = Tool::Select;
-                    }
-                }
-            }
-        });
-        theme::section(ui, "Rooms");
-        let (order, problems) = self.doc.plan.walk();
-        if self.doc.plan.areas.is_empty() {
-            ui.label(egui::RichText::new("None yet").color(theme::TEXT_MUTED));
-        }
-        let listed: Vec<u32> =
-            order.iter().copied().chain(self.doc.plan.areas.iter().map(|a| a.id).filter(|id| !order.contains(id))).collect();
-        for id in listed {
-            if let Some(a) = self.doc.plan.area(id) {
-                let step = order.iter().position(|x| *x == id).map_or("–".to_string(), |k| (k + 1).to_string());
-                if ui
-                    .add(
-                        crate::theme::kit::Button::selectable(
-                            self.pu.pick == Some(Pick::Area(id)),
-                            format!("{step}.  {}  ·  {}", a.name, PURPOSES[a.purpose as usize % PURPOSES.len()].0),
-                        )
-                        .truncate(),
-                    )
-                    .on_hover_text("The number is the order a player can reach it")
-                    .clicked()
-                {
-                    self.pu.pick = Some(Pick::Area(id));
-                }
-            }
-        }
-        if !self.doc.plan.areas.is_empty() {
-            theme::section(ui, "Level check");
-            if problems.is_empty() {
-                ui.label(egui::RichText::new("Every room can be reached").color(theme::SUCCESS));
-            }
-            for p in problems {
-                ui.add(egui::Label::new(egui::RichText::new(p).color(theme::DANGER)).wrap());
-            }
-        }
-    }
-    fn plan_inspector(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn plan_inspector(&mut self, ui: &mut egui::Ui) {
         let names: Vec<(u32, String)> = self.doc.plan.areas.iter().map(|a| (a.id, a.name.clone())).collect();
         let name_of = |id: u32| names.iter().find(|n| n.0 == id).map_or_else(|| "?".to_string(), |n| n.1.clone());
         let Some(pick) = self.pu.pick else {
-            ui.label(egui::RichText::new("Nothing selected").size(crate::theme::text::HEADING).color(theme::TEXT));
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new("Select a room, door or box. The level check uses room contents and door locks.")
-                        .color(theme::TEXT_SECONDARY),
-                )
-                .wrap(),
-            );
+            let body = "Select a room, door or box. The level check uses room contents and door locks.";
+            theme::empty_note(ui, "select", "Nothing selected", body);
             return;
         };
         let mut remove = false;
@@ -918,7 +825,7 @@ impl Rooms {
                     ui.horizontal(|ui| {
                         crate::theme::kit::checkbox(ui, &mut b.0, "");
                         ui.add(egui::Label::new(&b.1).truncate());
-                        if crate::theme::small(ui, "✖").on_hover_text("Remove").clicked() {
+                        if crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
                             drop = Some(k);
                         }
                     });
@@ -936,19 +843,19 @@ impl Rooms {
                     beat.clear();
                 }
                 theme::section(ui, "Shape");
-                ui.horizontal_wrapped(|ui| {
+                let split =
+                    theme::quiet_button(ui, "Split a wall  ▾", "Adds a corner in the middle of a wall, to bend it into a new shape");
+                crate::ui::menu::of(&split).show(|ui| {
                     for i in 0..a.points.len() {
                         let (p, q) = (v(a.points[i]), v(a.points[(i + 1) % a.points.len()]));
-                        if crate::theme::small(ui, format!("Split wall {} ({:.2} m)", i + 1, p.distance(q)))
-                            .on_hover_text("Adds a corner in the middle of this wall, to bend it into a new shape")
-                            .clicked()
-                        {
+                        if crate::ui::menu::item(ui, "split", &format!("Wall {} ({:.2} m)", i + 1, p.distance(q))).clicked() {
                             corner = Some(i);
+                            ui.close();
                         }
                     }
                 });
                 if a.points.len() == 4
-                    && crate::theme::btn_any(ui, "Furnish and photograph this room")
+                    && crate::theme::btn_any(ui, "Furnish this room")
                         .on_hover_text("Opens it in Background shot with this size; furniture you already placed there stays")
                         .clicked()
                 {
@@ -1100,6 +1007,23 @@ impl Rooms {
             theme::TEXT_MUTED,
         );
     }
+    /// A plan that runs out of a view of `size` is zoomed out and centred until all of it shows, sizes included.
+    fn show_whole_plan(&mut self, size: egui::Vec2) {
+        /// Room around the walls for their sizes.
+        const EDGE: f32 = 48.0;
+        let points = self.doc.plan.areas.iter().flat_map(|a| a.points.iter().map(|p| v(*p)));
+        let Some((lo, hi)) = points.fold(None, |b: Option<(Vec2, Vec2)>, p| Some(b.map_or((p, p), |(l, h)| (l.min(p), h.max(p))))) else {
+            return;
+        };
+        let (from, to) = ((lo - self.pu.pan) * self.pu.zoom, (hi - self.pu.pan) * self.pu.zoom);
+        if from.x >= 0.0 && from.y >= 0.0 && to.x <= size.x && to.y <= size.y {
+            return;
+        }
+        let room = Vec2::new(size.x, size.y) - Vec2::splat(2.0 * EDGE);
+        let span = (hi - lo).max(Vec2::ONE);
+        self.pu.zoom = (room.x / span.x).min(room.y / span.y).clamp(8.0, 48.0);
+        self.pu.pan = (lo + hi) * 0.5 - Vec2::new(size.x, size.y) * 0.5 / self.pu.zoom;
+    }
     pub(super) fn plan_canvas(&mut self, ui: &mut egui::Ui) {
         let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
         crate::wallpaper::exclude(rect);
@@ -1116,13 +1040,18 @@ impl Rooms {
                 let off = Vec2::new(at.x - rect.left(), at.y - rect.top());
                 self.pu.pan += off / z0 - off / z1;
                 self.pu.zoom = z1;
+                self.pu.moved = true;
             }
+        }
+        self.pu.moved |= resp.clicked() || resp.drag_started();
+        if !self.pu.moved {
+            self.show_whole_plan(rect.size());
         }
         let (zoom, pan) = (self.pu.zoom, self.pu.pan);
         let s = |q: Vec2| pos2(rect.left() + (q.x - pan.x) * zoom, rect.top() + (q.y - pan.y) * zoom);
         let back = |q: Pos2| Vec2::new((q.x - rect.left()) / zoom + pan.x, (q.y - rect.top()) / zoom + pan.y);
-        let step = self.pu.snap.max(0.01);
-        let snap = |q: Vec2| (q / step).round() * step;
+        let step = self.pu.snap;
+        let snap = |q: Vec2| Vec2::new(stepped(q.x, step), stepped(q.y, step));
         let every = if zoom < 20.0 { 5.0 } else { 1.0 };
         let mut x = (pan.x / every).floor() * every;
         while s(Vec2::new(x, 0.0)).x < rect.right() {
@@ -1332,7 +1261,7 @@ impl Rooms {
                         let n = a.points.len();
                         let dir = (v(*b0) - v(*a0)).normalize_or_zero();
                         let side = Vec2::new(-dir.y, dir.x);
-                        let amount = ((q - *from).dot(side) / step).round() * step;
+                        let amount = stepped((q - *from).dot(side), step);
                         if *i < n {
                             a.points[*i] = (v(*a0) + side * amount).into();
                             a.points[(*i + 1) % n] = (v(*b0) + side * amount).into();
@@ -1341,7 +1270,7 @@ impl Rooms {
                 }
                 Held::Size(id) => {
                     if let Some(b) = self.doc.plan.blocks.iter_mut().find(|b| b.id == *id) {
-                        b.size = (snap(q) - v(b.min)).max(Vec2::splat(step)).into();
+                        b.size = (snap(q) - v(b.min)).max(Vec2::splat(step.max(0.05))).into();
                     }
                 }
                 Held::Rect(from) | Held::Block(from) => {
@@ -1372,7 +1301,7 @@ impl Rooms {
                     Held::Block(from) => {
                         let to = snap(q);
                         let (lo, hi) = (from.min(to), from.max(to));
-                        if hi.x - lo.x >= step && hi.y - lo.y >= step {
+                        if hi.x - lo.x >= step.max(0.05) && hi.y - lo.y >= step.max(0.05) {
                             let id = self.doc.plan.add_block(lo, hi - lo);
                             self.pu.pick = Some(Pick::Block(id));
                         }
@@ -1441,10 +1370,15 @@ impl Rooms {
             false,
         );
     }
-    fn paint_plan(&self, p: &egui::Painter, s: &dyn Fn(Vec2) -> Pos2, zoom: f32) {
+    /// Draws the plan and returns where its labels went.
+    pub(super) fn paint_plan(&self, p: &egui::Painter, s: &dyn Fn(Vec2) -> Pos2, zoom: f32) -> Labels {
         let plan = &self.doc.plan;
         let (order, _) = plan.walk();
         let pick = self.pu.pick;
+        // Text is gathered while the shapes are drawn and placed last, over all of them: (text, ink, spots).
+        let mut notes: Vec<(String, Color32, [Pos2; 3])> = vec![];
+        let mut sizes: Vec<(String, Color32, [Pos2; 3])> = vec![];
+        let mut measured = HashSet::new();
         for a in &plan.areas {
             let c = PURPOSES[a.purpose as usize % PURPOSES.len()].1;
             let colour = Color32::from_rgb(c[0], c[1], c[2]);
@@ -1476,21 +1410,19 @@ impl Rooms {
                     p.line_segment([s(x.lerp(y, from)), s(y)], Stroke::new(width, col));
                 }
                 let len = x.distance(y);
-                if len * zoom > 56.0 && (on || zoom >= 30.0) {
+                // A wall two rooms share is measured once.
+                let key = |q: Vec2| ((q.x * 100.0).round() as i32, (q.y * 100.0).round() as i32);
+                let ends = (key(x).min(key(y)), key(x).max(key(y)));
+                if len * zoom > 56.0 && (on || zoom >= 30.0) && measured.insert(ends) {
                     let mid = (x + y) * 0.5;
                     let dir = (y - x).normalize_or_zero();
                     let mut side = Vec2::new(-dir.y, dir.x);
                     if contains(&a.points, mid + side * 0.05) {
                         side = -side;
                     }
-                    let at = s(mid) + vec2(side.x, side.y) * 14.0;
-                    p.text(
-                        at,
-                        egui::Align2::CENTER_CENTER,
-                        format!("{len:.2}"),
-                        egui::FontId::proportional(crate::theme::text::SMALL),
-                        if on { theme::ACCENT } else { theme::TEXT_MUTED },
-                    );
+                    let out = vec2(side.x, side.y);
+                    let spots = [s(mid) + out * 18.0, s(mid) - out * 18.0, s(mid) + out * 36.0];
+                    sizes.push((format!("{len:.2}"), if on { theme::ACCENT } else { theme::TEXT_MUTED }, spots));
                 }
             }
             if on {
@@ -1529,35 +1461,23 @@ impl Rooms {
                         .collect();
                     p.add(egui::Shape::line(pts, Stroke::new(1.0, col)));
                     if !o.needs.trim().is_empty() && zoom > 22.0 {
-                        p.text(
-                            s((a + b) * 0.5) + vec2(0.0, -12.0),
-                            egui::Align2::CENTER_BOTTOM,
-                            format!("needs {}", o.needs.trim()),
-                            egui::FontId::proportional(crate::theme::text::SMALL),
-                            theme::DANGER,
-                        );
+                        let at = s((a + b) * 0.5);
+                        let spots = [at - vec2(0.0, 18.0), at + vec2(0.0, 18.0), at - vec2(0.0, 40.0)];
+                        notes.push((format!("needs {}", o.needs.trim()), theme::DANGER, spots));
                     }
                 }
             }
         }
+        let body = egui::FontId::proportional(crate::theme::text::BODY);
+        let mut labels = Labels::default();
+        let mut boxes = vec![];
         for b in &plan.blocks {
             let r = Rect::from_two_pos(s(v(b.min)), s(v(b.min) + v(b.size)));
             let c = Color32::from_rgb(b.color[0], b.color[1], b.color[2]);
             let on = pick == Some(Pick::Block(b.id));
             p.rect_filled(r, 2.0, c.gamma_multiply(0.55));
             p.rect_stroke(r, 2.0, Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::ACCENT } else { c }), egui::StrokeKind::Inside);
-            if r.width() > 26.0 && r.height() > 14.0 {
-                theme::text_fit(
-                    p,
-                    r.center(),
-                    egui::Align2::CENTER_CENTER,
-                    &b.label,
-                    egui::FontId::proportional(crate::theme::text::BODY),
-                    theme::TEXT,
-                    r.width() - 6.0,
-                    false,
-                );
-            }
+            boxes.push((r, b.label.as_str()));
             if on {
                 p.circle(r.right_bottom(), 5.5, theme::BACKGROUND, Stroke::new(2.0, theme::ACCENT));
             }
@@ -1589,16 +1509,18 @@ impl Rooms {
                     format!("{} (needs {})", l.label, l.needs.trim())
                 };
                 if !text.is_empty() {
-                    p.text(
-                        x.lerp(y, 0.5) + vec2(0.0, -8.0),
-                        egui::Align2::CENTER_BOTTOM,
-                        text,
-                        egui::FontId::proportional(crate::theme::text::BODY),
-                        col,
-                    );
+                    let at = x.lerp(y, 0.5);
+                    notes.push((text, col, [at - vec2(0.0, 12.0), at + vec2(0.0, 12.0), at - vec2(0.0, 32.0)]));
                 }
             }
         }
+        // Boxes first (they are small), then the rooms' names, what doors and links say, and the sizes.
+        for (r, label) in &boxes {
+            let spots = [r.center(), r.center_bottom() + vec2(0.0, 12.0), r.center_top() - vec2(0.0, 12.0)];
+            let fits = p.layout_no_wrap((*label).to_string(), body.clone(), theme::TEXT).size().x <= r.width() - 4.0;
+            labels.draw(p, &[(label, body.clone(), theme::TEXT)], &spots[usize::from(!fits)..], &[], !fits);
+        }
+        let taken: Vec<Rect> = boxes.iter().map(|b| b.0).collect();
         for a in &plan.areas {
             let at = s(centre(&a.points));
             let wide =
@@ -1607,33 +1529,28 @@ impl Rooms {
                 continue;
             }
             let step = order.iter().position(|x| *x == a.id).map(|k| format!("{}. ", k + 1)).unwrap_or_default();
-            theme::text_fit(
-                p,
-                at,
-                egui::Align2::CENTER_CENTER,
-                &format!("{step}{}", a.name),
-                egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
-                theme::TEXT,
-                wide - 12.0,
-                false,
-            );
+            let bold = egui::FontId::new(crate::theme::text::BODY, theme::semibold());
+            let name = theme::elide(p, &format!("{step}{}", a.name), &bold, wide - 12.0, false);
             let done = a.beats.iter().filter(|b| b.0).count();
             let sub = if a.beats.is_empty() {
                 format!("{:.1} m²", surface(&a.points))
             } else {
                 format!("{:.1} m² · {done}/{} built", surface(&a.points), a.beats.len())
             };
-            theme::text_fit(
-                p,
-                at + vec2(0.0, 17.0),
-                egui::Align2::CENTER_CENTER,
-                &sub,
-                egui::FontId::proportional(crate::theme::text::BODY),
-                theme::TEXT_MUTED,
-                wide - 12.0,
-                false,
-            );
+            let mut spots: Vec<Pos2> = [0.0, -44.0, 44.0, -72.0, 72.0].map(|dy| at + vec2(0.0, dy)).to_vec();
+            // A name moved out of its room would read as the neighbour's.
+            let shape: Vec<Pos2> = a.points.iter().map(|q| s(v(*q))).collect();
+            spots.retain(|q| crate::geom::inside_polygon([q.x, q.y], shape.iter().map(|c| [c.x, c.y])));
+            let lines = [(name.as_str(), bold, theme::TEXT), (sub.as_str(), body.clone(), theme::TEXT_MUTED)];
+            if !labels.draw(p, &lines, &spots, &taken, false) {
+                labels.draw(p, &lines[..1], &spots, &taken, false);
+            }
         }
+        let small = egui::FontId::proportional(crate::theme::text::SMALL);
+        for (text, ink, spots) in notes.iter().chain(&sizes) {
+            labels.draw(p, &[(text, small.clone(), *ink)], spots, &taken, true);
+        }
+        labels
     }
 }
 

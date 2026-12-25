@@ -9,11 +9,16 @@ use std::collections::HashMap;
 
 pub(crate) mod actions;
 mod docks;
+mod files;
+mod format;
+use format::*;
 
 /// The widest the written page gets: a longer line is hard to read.
 const PAGE_W: f32 = 820.0;
 /// Narrower than this, the two halves of Both stand one over the other.
 const SIDE_BY_SIDE: f32 = 560.0;
+/// The empty table the table button writes.
+const TABLE: &str = "| Column | Column |\n| --- | --- |\n|  |  |";
 /// How much of a note a search result shows before the match, and in all (characters).
 const SNIP_BEFORE: usize = 24;
 const SNIP_LEN: usize = 70;
@@ -21,6 +26,8 @@ const SNIP_LEN: usize = 70;
 #[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)]
 #[serde(default)]
 struct Note {
+    /// Stays with the note for its whole life: the editor's caret and undo, and links opened by place, go by it.
+    id: u64,
     title: String,
     folder: String,
     text: String,
@@ -33,10 +40,26 @@ struct Doc {
     folders: Vec<String>,
 }
 
+/// Whether two names are the same to Kiln: case does not count, in any alphabet.
+fn same_name(a: &str, b: &str) -> bool {
+    a.trim().to_lowercase() == b.trim().to_lowercase()
+}
+
+/// `text` with every link to `old` pointing at `new`; `None` when it has none.
+fn retarget(text: &str, old: &str, new: &str) -> Option<String> {
+    let mut out = text.to_string();
+    for (at, name) in md::wiki_links(text).into_iter().rev() {
+        if same_name(name, old) {
+            out.replace_range(at, &format!("[[{new}]]"));
+        }
+    }
+    (out != text).then_some(out)
+}
+
 pub fn links(text: &str) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for (_, n) in md::wiki_links(text) {
-        if !out.iter().any(|x| x.eq_ignore_ascii_case(n)) {
+        if !out.iter().any(|x| same_name(x, n)) {
             out.push(n.to_string());
         }
     }
@@ -44,170 +67,21 @@ pub fn links(text: &str) -> Vec<String> {
 }
 pub fn tags(text: &str) -> Vec<String> {
     let mut out: Vec<String> = vec![];
-    for w in text.split(|c: char| c.is_whitespace() || matches!(c, ',' | '.' | ';' | '(' | ')')) {
-        if let Some(t) = w.strip_prefix('#') {
-            let t = t.to_lowercase();
-            if !t.is_empty()
-                && t.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_')
-                && !t.chars().all(|c| c.is_ascii_digit())
-                && !out.contains(&t)
-            {
-                out.push(t);
-            }
+    for (_, t) in md::tag_marks(text) {
+        let t = t.to_lowercase();
+        if !out.contains(&t) {
+            out.push(t);
         }
     }
     out
-}
-
-/// A note's words without their Markdown marks, on one line.
-fn plain(text: &str) -> String {
-    let mut out = String::new();
-    for line in text.lines() {
-        let mut l = line.trim();
-        l = l.trim_start_matches(['#', '>']).trim_start();
-        l = l.strip_prefix("- ").or_else(|| l.strip_prefix("* ")).or_else(|| l.strip_prefix("+ ")).unwrap_or(l);
-        l = ["[ ] ", "[x] ", "[X] "].iter().find_map(|m| l.strip_prefix(m)).unwrap_or(l);
-        let digits = l.bytes().take_while(u8::is_ascii_digit).count();
-        if digits > 0 {
-            l = l[digits..].strip_prefix(". ").unwrap_or(l);
-        }
-        // `[words](address)` and `![words](picture)` leave their words.
-        let mut rest = l.replace("[[", "").replace("]]", "");
-        while let Some(mid) = rest.find("](") {
-            let Some(open) = rest[..mid].rfind('[') else { break };
-            let Some(end) = rest[mid..].find(')') else { break };
-            let start = if rest[..open].ends_with('!') { open - 1 } else { open };
-            let words = rest[open + 1..mid].to_string();
-            rest.replace_range(start..mid + end + 1, &words);
-        }
-        for (run, _) in md::spans(&rest) {
-            out.push_str(&run);
-        }
-        out.push(' ');
-    }
-    out.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-/// The words around the first place `needle` (lower case) stands in a note, without marks and cut between words: the
-/// line, and the bytes of the match in it.
-fn snippet(text: &str, needle: &str) -> Option<(String, std::ops::Range<usize>)> {
-    let words: Vec<char> = plain(text).chars().collect();
-    // One lower-case character for each, so that the places in both lists agree.
-    let low = |c: char| c.to_lowercase().next().unwrap_or(c);
-    let small: Vec<char> = words.iter().map(|c| low(*c)).collect();
-    let find: Vec<char> = needle.chars().map(low).collect();
-    if find.is_empty() {
-        return None;
-    }
-    let at = small.windows(find.len()).position(|w| w == find)?;
-    let end = at + find.len();
-    let mut from = at.saturating_sub(SNIP_BEFORE);
-    if from > 0 {
-        // On to the next word, or back to the match when it is inside a long one.
-        from = (from - 1..at).find(|i| words[*i] == ' ').map_or(at, |i| i + 1);
-    }
-    let mut to = (from + SNIP_LEN).min(words.len()).max(end);
-    if to < words.len() {
-        to = (end..=to).rev().find(|i| words[*i] == ' ').unwrap_or(end);
-    }
-    let text_of = |r: std::ops::Range<usize>| words[r].iter().collect::<String>();
-    let lead = if from > 0 { "\u{2026}" } else { "" };
-    let tail = if to < words.len() { "\u{2026}" } else { "" };
-    let before = format!("{lead}{}", text_of(from..at));
-    let hit = text_of(at..end);
-    let range = before.len()..before.len() + hit.len();
-    Some((format!("{before}{hit}{}{tail}", text_of(end..to)), range))
-}
-
-/// The source as the editor shows it: a `[[name]]` link in the link colour, its brackets quieter.
-fn source_job(text: &str, link: egui::Color32) -> egui::text::LayoutJob {
-    let font = egui::FontId::monospace(theme::text::BODY);
-    let ink = |color| egui::TextFormat { font_id: font.clone(), color, ..Default::default() };
-    let mut job = egui::text::LayoutJob::default();
-    let mut from = 0;
-    for (at, _) in md::wiki_links(text) {
-        job.append(&text[from..at.start], 0.0, ink(theme::TEXT));
-        job.append("[[", 0.0, ink(theme::TEXT_MUTED));
-        job.append(&text[at.start + 2..at.end - 2], 0.0, ink(link));
-        job.append("]]", 0.0, ink(theme::TEXT_MUTED));
-        from = at.end;
-    }
-    job.append(&text[from..], 0.0, ink(theme::TEXT));
-    job
-}
-
-/// What the H, B, I and URL buttons do to `text` with the characters `sel` selected (a caret when both ends are
-/// equal): the new text and what to select in it.
-fn format_at(text: &str, sel: (usize, usize), what: &str) -> (String, (usize, usize)) {
-    let mut chars: Vec<char> = text.chars().collect();
-    let (a, b) = (sel.0.min(chars.len()), sel.1.min(chars.len()));
-    if what == "bold" || what == "italic" {
-        // Around the selected words; with none, around a sample that is left selected.
-        let mark = if what == "bold" { "**" } else { "*" };
-        let words: String = if a == b { what.into() } else { chars[a..b].iter().collect() };
-        let at = a + mark.len();
-        let to = at + words.chars().count();
-        chars.splice(a..b, format!("{mark}{words}{mark}").chars());
-        return (chars.into_iter().collect(), (at, to));
-    }
-    if what == "link" {
-        // Wraps the selected words and leaves the address selected, ready to be typed over.
-        let label: String = if a == b { "text".into() } else { chars[a..b].iter().collect() };
-        let at = a + label.chars().count() + 3;
-        chars.splice(a..b, format!("[{label}](https://)").chars());
-        return (chars.into_iter().collect(), (at, at + "https://".len()));
-    }
-    // Heading: the caret's line goes none, #, ##, ###, none, and never gets a second marker.
-    let mut start = chars[..a].iter().rposition(|c| *c == '\n').map_or(0, |i| i + 1);
-    start += chars[start..].iter().take_while(|c| **c == ' ' || **c == '\t').count();
-    let hashes = chars[start..].iter().take_while(|c| **c == '#').count();
-    let (level, old) = if (1..=6).contains(&hashes) && chars.get(start + hashes) == Some(&' ') { (hashes, hashes + 1) } else { (0, 0) };
-    let next = match level {
-        0..=2 => level + 1,
-        _ => 0,
-    };
-    let marker = if next == 0 { String::new() } else { format!("{} ", "#".repeat(next)) };
-    let new = marker.len();
-    chars.splice(start..start + old, marker.chars());
-    let moved = |p: usize| if p < start { p } else { p.saturating_sub(start + old) + start + new };
-    (chars.into_iter().collect(), (moved(a), moved(b)))
-}
-fn continue_list(text: &str, at: usize) -> Option<(String, usize)> {
-    let chars: Vec<char> = text.chars().collect();
-    if at == 0 || at > chars.len() || chars[at - 1] != '\n' {
-        return None;
-    }
-    let start = chars[..at - 1].iter().rposition(|c| *c == '\n').map_or(0, |i| i + 1);
-    let line: String = chars[start..at - 1].iter().collect();
-    let body = line.trim_start();
-    let indent = &line[..line.len() - body.len()];
-    let digits = body.bytes().take_while(u8::is_ascii_digit).count();
-    let (used, next) = if let Some(m) =
-        ["- [ ] ", "- [x] ", "- [X] ", "* [ ] ", "[ ] ", "[x] "].iter().find(|m| body.starts_with(**m) || body == m.trim_end())
-    {
-        (m.trim_end().len(), m.replace(['x', 'X'], " "))
-    } else if let Some(m) = ["- ", "* ", "+ ", "> "].iter().find(|m| body.starts_with(**m) || body == m.trim_end()) {
-        (1, m.to_string())
-    } else if (1..9).contains(&digits) && body[digits..].starts_with('.') && body[digits + 1..].chars().next().is_none_or(|c| c == ' ') {
-        (digits + 1, format!("{}. ", body[..digits].parse::<u32>().ok()? + 1))
-    } else {
-        return None;
-    };
-    let mut out: Vec<char> = chars.clone();
-    if body.get(used..).is_none_or(|r| r.trim().is_empty()) {
-        out.drain(start..at);
-        return Some((out.into_iter().collect(), start));
-    }
-    let add: Vec<char> = format!("{indent}{next}").chars().collect();
-    let n = add.len();
-    out.splice(at..at, add);
-    Some((out.into_iter().collect(), at + n))
 }
 
 #[derive(Clone, Copy)]
 struct NoteDrag(usize);
 
 pub struct Notes {
+    /// The notes with a tab over the writing, in order, by `open_items::by_name`.
+    tabs: Vec<(String, usize)>,
     imgs: HashMap<u32, std::sync::Arc<Vec<u8>>>,
     tex: HashMap<u32, egui::TextureHandle>,
     new_folder: Option<String>,
@@ -215,13 +89,20 @@ pub struct Notes {
     seen: Doc,
     rev: u64,
     cur: usize,
+    /// The id the next new note gets; it only goes up, so an id is never used twice.
+    next_id: u64,
+    /// The note whose name is being typed, and what it was called before.
+    renaming: Option<(u64, String)>,
+    /// A folder chosen for an export that would replace files: asked about before writing.
+    replace: Option<(std::path::PathBuf, Vec<files::Out>, usize)>,
+    index: Index,
     search: String,
     tag: Option<String>,
     view: u8,
-    /// The editor's selection: the note it was made in, then its two ends in characters.
-    sel: (usize, usize, usize),
+    /// The editor's selection: the id of the note it was made in, then its two ends in characters.
+    sel: (u64, usize, usize),
     /// The note whose editor still has to be given `sel`, after a format button changed its text.
-    reselect: Option<usize>,
+    reselect: Option<u64>,
     todo: Vec<&'static str>,
     /// The folder the next new note goes into, from a folder's own menu.
     new_in: Option<String>,
@@ -231,6 +112,17 @@ pub struct Notes {
     focus_name: bool,
     /// The link that was clicked, to open once the frame is drawn.
     go: Option<String>,
+    /// The heading of the open note (by its place among them) that the Outline was clicked on.
+    jump: Option<usize>,
+}
+
+/// Each note's tags, links and lower-case words, read again only when a note changed.
+#[derive(Default)]
+struct Index {
+    of: Vec<Note>,
+    tags: Vec<Vec<String>>,
+    links: Vec<Vec<String>>,
+    words: Vec<(String, String)>,
 }
 
 pub fn new() -> Box<dyn Tab> {
@@ -262,11 +154,14 @@ impl Notes {
         let id = self.imgs.keys().max().map_or(1, |k| k + 1);
         self.imgs.insert(id, std::sync::Arc::new(bytes));
         let at = self.cur.min(self.doc.notes.len() - 1);
+        let caret = (self.sel.0 == self.doc.notes[at].id).then_some(self.sel.2);
         let t = &mut self.doc.notes[at].text;
-        if !t.is_empty() && !t.ends_with('\n') {
-            t.push('\n');
-        }
-        t.push_str(&format!("![{}](img:{id})\n", name.replace(['[', ']', '(', ')'], " ")));
+        // Under the line the caret is in, else at the end of the note. A picture is a line of its own.
+        let from = caret.and_then(|c| t.char_indices().nth(c)).map_or(t.len(), |(byte, _)| byte);
+        let cut = t[from..].find('\n').map_or(t.len(), |i| from + i + 1);
+        let lead = if cut > 0 && !t[..cut].ends_with('\n') { "\n" } else { "" };
+        let line = format!("{lead}![{}](img:{id})\n", name.replace(['[', ']', '(', ')'], " "));
+        t.insert_str(cut, &line);
         if self.view == 0 {
             self.view = 1;
         }
@@ -277,7 +172,10 @@ impl Notes {
         if !crate::imgfmt::is_ext(&ext) {
             return false;
         }
-        let Ok(b) = std::fs::read(p) else { return false };
+        let Ok(b) = std::fs::read(p) else {
+            notify(Level::Warn, format!("That picture could not be read: {}", p.display()));
+            return false;
+        };
         let name = p.file_stem().map_or_else(|| "picture".to_string(), |n| n.to_string_lossy().to_string());
         self.add_picture(b, &name)
     }
@@ -302,6 +200,7 @@ impl Notes {
     }
     fn fresh() -> Notes {
         Notes {
+            tabs: vec![],
             imgs: HashMap::new(),
             tex: HashMap::new(),
             new_folder: None,
@@ -309,44 +208,99 @@ impl Notes {
             seen: Doc::default(),
             rev: 0,
             cur: 0,
+            next_id: 1,
+            renaming: None,
+            replace: None,
+            index: Index::default(),
             search: String::new(),
             tag: None,
             view: 1,
-            sel: (0, 0, 0),
+            // No note yet: nothing has a caret.
+            sel: (u64::MAX, 0, 0),
             reselect: None,
             todo: vec![],
             new_in: None,
             naming: false,
             focus_name: false,
             go: None,
+            jump: None,
         }
     }
     fn find(&self, title: &str) -> Option<usize> {
-        self.doc.notes.iter().position(|n| n.title.trim().eq_ignore_ascii_case(title.trim()))
+        self.doc.notes.iter().position(|n| same_name(&n.title, title))
+    }
+    /// Gives every note without an id of its own one.
+    fn number(&mut self) {
+        let mut next = self.doc.notes.iter().map(|n| n.id + 1).max().unwrap_or(1).max(self.next_id);
+        let mut seen = std::collections::HashSet::new();
+        for n in &mut self.doc.notes {
+            if n.id == 0 || !seen.insert(n.id) {
+                n.id = next;
+                seen.insert(next);
+                next += 1;
+            }
+        }
+        self.next_id = next;
+    }
+    fn push_note(&mut self, note: Note) -> usize {
+        self.doc.notes.push(Note { id: 0, ..note });
+        self.number();
+        self.doc.notes.len() - 1
     }
     fn open(&mut self, title: &str) {
         self.cur = match self.find(title) {
             Some(i) => i,
             None => {
                 let folder = self.doc.notes.get(self.cur).map_or_else(String::new, |n| n.folder.clone());
-                self.doc.notes.push(Note { title: title.trim().to_string(), folder, ..Note::default() });
-                self.doc.notes.len() - 1
+                self.push_note(Note { title: title.trim().to_string(), folder, ..Note::default() })
             }
         };
     }
-    fn backlinks(&self, i: usize) -> Vec<usize> {
-        let Some(t) = self.doc.notes.get(i).map(|n| n.title.clone()) else { return vec![] };
-        (0..self.doc.notes.len())
-            .filter(|k| *k != i && links(&self.doc.notes[*k].text).iter().any(|l| l.eq_ignore_ascii_case(t.trim())))
-            .collect()
+    /// Once a new name is finished, the links to the old one follow it.
+    fn finish_rename(&mut self) {
+        let Some((id, old)) = self.renaming.take() else { return };
+        let Some(i) = self.doc.notes.iter().position(|n| n.id == id) else { return };
+        let new = self.doc.notes[i].title.trim().to_string();
+        let others = |name: &str| self.doc.notes.iter().enumerate().any(|(k, n)| k != i && same_name(&n.title, name));
+        // Links to a name another note still has keep pointing there.
+        if old.trim().is_empty() || new.is_empty() || same_name(&old, &new) || others(&old) {
+            return;
+        }
+        if others(&new) {
+            notify(Level::Warn, format!("Another note is already called “{new}”, so links to “{old}” were left as they are"));
+            return;
+        }
+        for n in &mut self.doc.notes {
+            if let Some(text) = retarget(&n.text, &old, &new) {
+                n.text = text;
+            }
+        }
     }
-    fn shown(&self) -> Vec<usize> {
+    fn index(&mut self) -> &Index {
+        if self.index.of != self.doc.notes {
+            let notes = &self.doc.notes;
+            self.index = Index {
+                of: notes.clone(),
+                tags: notes.iter().map(|n| tags(&n.text)).collect(),
+                links: notes.iter().map(|n| links(&n.text)).collect(),
+                words: notes.iter().map(|n| (n.title.to_lowercase(), n.text.to_lowercase())).collect(),
+            };
+        }
+        &self.index
+    }
+    fn backlinks(&mut self, i: usize) -> Vec<usize> {
+        let Some(t) = self.doc.notes.get(i).map(|n| n.title.clone()) else { return vec![] };
+        let found = &self.index().links;
+        (0..found.len()).filter(|k| *k != i && found[*k].iter().any(|l| same_name(l, &t))).collect()
+    }
+    fn shown(&mut self) -> Vec<usize> {
         let f = self.search.trim().to_lowercase();
+        self.index();
+        let index = &self.index;
         let mut v: Vec<usize> = (0..self.doc.notes.len())
             .filter(|i| {
-                let n = &self.doc.notes[*i];
-                (f.is_empty() || n.title.to_lowercase().contains(&f) || n.text.to_lowercase().contains(&f))
-                    && self.tag.as_ref().is_none_or(|t| tags(&n.text).contains(t))
+                let (title, text) = &index.words[*i];
+                (f.is_empty() || title.contains(&f) || text.contains(&f)) && self.tag.as_ref().is_none_or(|t| index.tags[*i].contains(t))
             })
             .collect();
         v.sort_by_key(|i| {
@@ -362,7 +316,7 @@ impl Notes {
     }
     fn add_folder(&mut self, name: &str) {
         let name = name.trim();
-        if !name.is_empty() && !self.all_folders().iter().any(|f| f.eq_ignore_ascii_case(name)) {
+        if !name.is_empty() && !self.all_folders().iter().any(|f| same_name(f, name)) {
             self.doc.folders.push(name.to_string());
         }
     }
@@ -406,51 +360,35 @@ impl Notes {
                     notify(Level::Info, "Write a note first");
                     return;
                 }
-                let notes = self.doc.notes.clone();
-                crate::ui::files::save_into(
-                    || crate::ui::files::Dialog::new().set_title("Folder to write the notes into, one .md each"),
-                    move |dir| {
-                        for n in &notes {
-                            let name: String = n
-                                .title
-                                .chars()
-                                .map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') { c } else { '_' })
-                                .collect();
-                            let d = if n.folder.trim().is_empty() { dir.to_path_buf() } else { dir.join(n.folder.trim()) };
-                            std::fs::create_dir_all(&d).map_err(|e| e.to_string()).map_err(anyhow::Error::msg)?;
-                            std::fs::write(d.join(format!("{}.md", if name.trim().is_empty() { "note" } else { name.trim() })), &n.text)
-                                .map_err(|e| e.to_string())
-                                .map_err(anyhow::Error::msg)?;
-                        }
-                        Ok(crate::util::text::pl(format!("Wrote {} note(s) to {}", notes.len(), dir.display())))
-                    },
-                );
+                crate::ui::files::pick_folder("notes_out", || {
+                    crate::ui::files::Dialog::new().set_title("Folder to write the notes into, one .md each")
+                });
             }
-            "heading" | "bold" | "italic" | "list" | "task" | "link" | "wiki" | "tag" => {
-                let sel = if self.sel.0 == self.cur { (self.sel.1, self.sel.2) } else { (0, 0) };
+            "picture" => crate::ui::files::pick("notes_picture", || {
+                let dialog = crate::ui::files::Dialog::new().set_title("Picture to put in the note");
+                dialog.add_filter("Pictures", &crate::imgfmt::EXTS)
+            }),
+            "heading" | "bold" | "italic" | "list" | "task" | "quote" | "code" | "table" | "link" | "wiki" | "tag" => {
+                let Some(id) = self.doc.notes.get(self.cur).map(|n| n.id) else { return };
+                let sel = if self.sel.0 == id { (self.sel.1, self.sel.2) } else { (0, 0) };
                 // Read shows no source: a change to it comes with the source in sight, as an added picture does.
                 if self.view == 2 {
                     self.view = 1;
                 }
-                let Some(n) = self.doc.notes.get_mut(self.cur) else { return };
+                let n = &mut self.doc.notes[self.cur];
                 let (text, to) = if matches!(what, "heading" | "bold" | "italic" | "link") {
                     format_at(&n.text, sel, what)
+                } else if matches!(what, "list" | "task" | "quote" | "code" | "table" | "wiki") {
+                    block_at(&n.text, sel, what)
                 } else {
-                    let snip = match what {
-                        "list" => "- ",
-                        "task" => "- [ ] ",
-                        "wiki" => "[[Note name]]",
-                        _ => "#",
-                    };
                     let mut chars: Vec<char> = n.text.chars().collect();
                     let at = sel.0.min(chars.len());
-                    chars.splice(at..at, snip.chars());
-                    let to = at + snip.chars().count();
-                    (chars.into_iter().collect(), (to, to))
+                    chars.insert(at, '#');
+                    (chars.into_iter().collect(), (at + 1, at + 1))
                 };
                 n.text = text;
-                self.sel = (self.cur, to.0, to.1);
-                self.reselect = Some(self.cur);
+                self.sel = (id, to.0, to.1);
+                self.reselect = Some(id);
             }
             _ => {}
         }
@@ -459,8 +397,14 @@ impl Notes {
     fn edit_pane(&mut self, ui: &mut egui::Ui) {
         let cur = self.cur;
         page(ui, "notes_edit", |ui| {
-            let id = egui::Id::unique(("notes_text", cur));
-            if self.reselect.take() == Some(cur) {
+            let note = self.doc.notes[cur].id;
+            let id = egui::Id::unique(("notes_text", note));
+            let jumped = self.jump.and_then(|k| md::headings(&self.doc.notes[cur].text).get(k).map(|h| h.end));
+            if let Some(end) = jumped {
+                self.sel = (note, end, end);
+                self.reselect = Some(note);
+            }
+            if self.reselect.take() == Some(note) {
                 let mut st = egui::text_edit::TextEditState::load(ui.ctx(), id).unwrap_or_default();
                 let at = |i| egui::text::CCursor::new(egui::text::CharIndex(i));
                 st.cursor.set_char_range(Some(egui::text::CCursorRange::two(at(self.sel.1), at(self.sel.2))));
@@ -482,9 +426,13 @@ impl Notes {
                 .hint_text("Markdown. [[Another note]] links, #tag tags")
                 .layouter(&mut layouter)
                 .show(ui);
+            if let Some(end) = jumped {
+                let caret = out.galley.pos_from_cursor(egui::text::CCursor::new(egui::text::CharIndex(end)));
+                ui.scroll_to_rect(caret.translate(out.galley_pos.to_vec2()), Some(egui::Align::TOP));
+            }
             if let Some(r) = &out.cursor_range {
                 let (a, b) = (r.primary.index.0, r.secondary.index.0);
-                self.sel = (cur, a.min(b), a.max(b));
+                self.sel = (note, a.min(b), a.max(b));
             }
             if out.response.changed()
                 && theme::enter_pressed(ui)
@@ -523,6 +471,9 @@ impl Notes {
             if clicked.link.is_some() {
                 self.go = clicked.link;
             }
+            if let Some(at) = self.jump.and_then(|k| clicked.headings.get(k)) {
+                ui.scroll_to_rect(*at, Some(egui::Align::TOP));
+            }
         });
     }
     fn status(&self, ui: &mut egui::Ui) {
@@ -535,7 +486,7 @@ impl Notes {
                 }
             },
             |ui| {
-                theme::fact(ui, "folders", format!("{} folders", self.all_folders().len()));
+                theme::fact(ui, "folders", crate::util::text::pl(format!("{} folder(s)", self.all_folders().len())));
                 theme::fact(ui, "notes", crate::util::text::pl(format!("{} note(s)", self.doc.notes.len())));
             },
         );
@@ -548,8 +499,14 @@ impl Notes {
             |ui| {
                 let groups: [&[(&str, &crate::ui::actions::Action)]; 3] = [
                     &[("heading", &actions::HEADING), ("bold", &actions::BOLD), ("italic", &actions::ITALIC)],
-                    &[("bullets", &actions::LIST), ("checkbox", &actions::TASK)],
-                    &[("link", &actions::LINK), ("wikilink", &actions::WIKI), ("tag", &actions::TAG)],
+                    &[("bullets", &actions::LIST), ("checkbox", &actions::TASK), ("quote", &actions::QUOTE), ("code", &actions::CODE)],
+                    &[
+                        ("link", &actions::LINK),
+                        ("wikilink", &actions::WIKI),
+                        ("image", &actions::PICTURE),
+                        ("table", &actions::TABLE),
+                        ("tag", &actions::TAG),
+                    ],
                 ];
                 for (k, group) in groups.into_iter().enumerate() {
                     if k > 0 {
@@ -567,7 +524,7 @@ impl Notes {
                     ui,
                     &mut self.view,
                     &[
-                        (0u8, "pencil", "Write", "Only the Markdown"),
+                        (0u8, "edit", "Write", "Only the Markdown"),
                         (1, "columns", "Both", "The Markdown and the finished note; one over the other where narrow"),
                         (2, "eye", "Read", "Only the finished note"),
                     ],
@@ -575,6 +532,37 @@ impl Notes {
             },
         );
     }
+    /// The open notes as tabs. A tab that is closed stays in the Notes panel.
+    fn note_tabs(&mut self, ui: &mut egui::Ui) {
+        use crate::ui::open_items::{self, Item, Picture, Strip};
+        let keys = open_items::by_name(self.doc.notes.iter().map(|n| n.title.as_str()));
+        let cur = keys.get(self.cur).cloned();
+        open_items::settle(&mut self.tabs, &keys, cur.as_ref());
+        let notes = &self.doc.notes;
+        let mut new = false;
+        let strip = Strip { id: "note_tabs", thing: "note", open: &mut self.tabs, cur };
+        let out = strip.show(
+            ui,
+            |k| {
+                let n = &notes[keys.iter().position(|o| o == k)?];
+                Some(Item { name: n.title.clone(), tip: n.folder.clone(), unsaved: false, picture: Picture::Glyph("note") })
+            },
+            |ui| new = theme::icon_btn(ui, "plus", "New note").clicked(),
+        );
+        if let Some(i) = out.show.or(out.rename.clone()).and_then(|k| keys.iter().position(|o| *o == k))
+            && i != self.cur
+        {
+            self.cur = i;
+            self.end_naming();
+        }
+        if out.rename.is_some() {
+            self.todo.push(actions::RENAME.id);
+        }
+        if new {
+            self.todo.push(actions::NEW.id);
+        }
+    }
+
     /// The open note, under the bar; with no note yet, how to make one.
     fn work(&mut self, ui: &mut egui::Ui) {
         let frame = egui::Frame::new().fill(theme::BACKGROUND);
@@ -590,6 +578,7 @@ impl Notes {
             });
             return;
         }
+        self.note_tabs(ui);
         self.bar(ui);
         egui::CentralPanel::default().frame(frame.inner_margin(egui::Margin::same(size::INSET as i8))).show(ui, |ui| match self.view {
             0 => self.edit_pane(ui),
@@ -607,48 +596,6 @@ impl Notes {
             }
         });
     }
-    fn import_dir(&mut self, root: &std::path::Path) {
-        fn walk(d: &std::path::Path, out: &mut Vec<std::path::PathBuf>, depth: u8) {
-            if depth > 6 {
-                return;
-            }
-            if let Ok(rd) = std::fs::read_dir(d) {
-                for e in rd.flatten() {
-                    let p = e.path();
-                    if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) {
-                        continue;
-                    }
-                    if p.is_dir() {
-                        walk(&p, out, depth + 1);
-                    } else if p.extension().is_some_and(|x| x == "md" || x == "markdown" || x == "txt") {
-                        out.push(p);
-                    }
-                }
-            }
-        }
-        let mut files = vec![];
-        walk(root, &mut files, 0);
-        files.sort();
-        let mut n = 0;
-        for p in files {
-            let Ok(text) = std::fs::read_to_string(&p) else { continue };
-            let title = p.file_stem().map_or_else(String::new, |s| s.to_string_lossy().to_string());
-            let folder = p.parent().and_then(|d| d.strip_prefix(root).ok()).map_or_else(String::new, |d| d.display().to_string());
-            match self.find(&title) {
-                Some(i) => self.doc.notes[i].text = text,
-                None => self.doc.notes.push(Note { title, folder, text, pinned: false }),
-            }
-            n += 1;
-        }
-        notify(
-            if n > 0 { Level::Success } else { Level::Warn },
-            if n > 0 {
-                crate::util::text::pl(format!("Added {n} note(s) from {}", root.display()))
-            } else {
-                "No .md or .txt files in that folder".to_string()
-            },
-        );
-    }
 }
 impl Tab for Notes {
     /// Ctrl+N adds a note to the open file (`actions::NEW`).
@@ -660,15 +607,15 @@ impl Tab for Notes {
     }
     fn undo_restore(&mut self, e: &HashMap<String, Vec<u8>>, cx: &mut TabCtx) {
         let (cur, search, tag, view, rev) = (self.cur, self.search.clone(), self.tag.clone(), self.view, self.rev);
-        let title = self.doc.notes.get(cur).map(|n| n.title.clone());
-        let before = self.doc.notes.len();
+        let open = self.doc.notes.get(cur).map(|n| n.id);
+        let had: Vec<u64> = self.doc.notes.iter().map(|n| n.id).collect();
         self.load_entries(e, cx);
-        self.cur = if self.doc.notes.len() > before {
-            (0..self.doc.notes.len()).find(|i| *i == cur).unwrap_or(0)
-        } else {
-            title.and_then(|t| self.doc.notes.iter().position(|n| n.title == t)).unwrap_or(cur)
-        }
-        .min(self.doc.notes.len().saturating_sub(1));
+        // A note that came back is shown; else the one that was open stays.
+        let back = self.doc.notes.iter().position(|n| !had.contains(&n.id));
+        self.cur = back
+            .or_else(|| self.doc.notes.iter().position(|n| Some(n.id) == open))
+            .unwrap_or(cur)
+            .min(self.doc.notes.len().saturating_sub(1));
         self.search = search;
         self.tag = tag;
         self.view = view;
@@ -689,16 +636,7 @@ impl Tab for Notes {
         }
         let Ok(text) = std::fs::read_to_string(p) else { return false };
         let title = p.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Note".into());
-        match self.find(&title) {
-            Some(i) => {
-                self.doc.notes[i].text = text;
-                self.cur = i;
-            }
-            None => {
-                self.doc.notes.push(Note { title, folder: String::new(), text, pinned: false });
-                self.cur = self.doc.notes.len() - 1;
-            }
-        }
+        self.cur = self.take_note(&title, "", text).0;
         true
     }
     fn id(&self) -> &'static str {
@@ -708,7 +646,7 @@ impl Tab for Notes {
         self.todo.push(action.id);
     }
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
-        let n = |t: &str, f: &str, x: &str| Note { title: t.into(), folder: f.into(), text: x.into(), pinned: false };
+        let n = |t: &str, f: &str, x: &str| Note { title: t.into(), folder: f.into(), text: x.into(), ..Note::default() };
         self.doc.notes = vec![
             n(
                 "Mira",
@@ -732,6 +670,7 @@ impl Tab for Notes {
                 "1. The storm closes the ferry\n2. [[Mira]] and [[Theo]] stuck at the bar\n3. Choice: stay or walk her home\n\n#outline",
             ),
         ];
+        self.number();
         self.cur = 0;
     }
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
@@ -741,7 +680,7 @@ impl Tab for Notes {
         true
     }
     fn file_items(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
-        let rows = [("plus", &actions::NEW, true), ("pencil", &actions::RENAME, !self.doc.notes.is_empty())];
+        let rows = [("plus", &actions::NEW, true), ("rename", &actions::RENAME, !self.doc.notes.is_empty())];
         for (icon, action, on) in rows {
             if crate::ui::menu::item_if(ui, on, icon, &crate::ui::keymap::menu_label(actions::TAB, action))
                 .on_disabled_hover_text("Write a note first")
@@ -778,10 +717,34 @@ impl Tab for Notes {
         if let Some(d) = crate::ui::files::take("notes_dir") {
             self.import_dir(&d);
         }
+        if let Some(f) = crate::ui::files::take("notes_picture") {
+            self.take_file(&f);
+        }
+        if let Some(dir) = crate::ui::files::take("notes_out") {
+            let out = files::plan(&self.doc.notes, &self.imgs);
+            match files::would_replace(&dir, &out) {
+                0 => files::write(&dir, &out),
+                n => self.replace = Some((dir, out, n)),
+            }
+        }
+        if let Some((dir, out, n)) = &self.replace {
+            let question = crate::util::text::pl(format!("{n} file(s) in {} will be replaced by the notes.", dir.display()));
+            match crate::ui::dialog::confirm(ui.ctx(), "Replace files?", question, "Replace") {
+                crate::ui::dialog::Answer::Waiting => {}
+                answer => {
+                    if answer == crate::ui::dialog::Answer::Main {
+                        files::write(dir, out);
+                    }
+                    self.replace = None;
+                }
+            }
+        }
+        self.number();
         self.cur = self.cur.min(self.doc.notes.len().saturating_sub(1));
         self.status(ui);
         let area = ui.available_rect_before_wrap();
         let hidden = crate::ui::dock::adaptive::tab_hides(ui.ctx());
+        docks::adopt_outline(ui.ctx());
         let plan = docks::HOST.show(ui, docks::default_tree, hidden, self);
         if self.naming && !self.doc.notes.is_empty() {
             let w = size::DOCK_MEDIUM.default;
@@ -790,6 +753,7 @@ impl Tab for Notes {
             docks::HOST.keep_in_sight(ui.ctx(), &plan, docks::PROPERTIES, card, |ui| self.name_field(ui));
         }
         self.work(ui);
+        self.jump = None;
         if let Some(t) = self.go.take() {
             self.open(&t);
             self.end_naming();
@@ -802,6 +766,9 @@ impl Tab for Notes {
             } else if t == actions::NEW_FOLDER.id {
                 docks::bring(ui.ctx(), docks::NOTES);
             }
+        }
+        if self.renaming.is_some() && !ui.memory(|m| m.has_focus(egui::Id::unique("notes_title"))) {
+            self.finish_rename();
         }
         if self.doc != self.seen {
             self.rev += 1;
@@ -823,9 +790,16 @@ impl Tab for Notes {
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         self.doc = e.get("notes.json").and_then(|b| crate::project::parse(b)).unwrap_or_default();
+        for n in &mut self.doc.notes {
+            n.folder = n.folder.replace('\\', "/");
+        }
+        self.number();
         self.seen = self.doc.clone();
         self.rev += 1;
         self.cur = 0;
+        self.renaming = None;
+        self.replace = None;
+        self.sel = (u64::MAX, 0, 0);
         self.end_naming();
         self.tex.clear();
         self.imgs =

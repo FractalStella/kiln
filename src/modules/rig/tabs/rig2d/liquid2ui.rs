@@ -184,7 +184,7 @@ impl Rig2d {
                 ui,
                 |ui| {
                     for st in Style::ALL {
-                        let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(230.0, 38.0), egui::Sense::click(), "Gravity");
+                        let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(230.0, 38.0), egui::Sense::click(), st.label());
                         if ui.is_rect_visible(rect) {
                             let p = ui.painter_at(rect);
                             crate::theme::look::row(&p, rect, crate::theme::look::State::row(st == cur, resp.hovered()));

@@ -280,16 +280,17 @@ func stat(stat_name: String, owner_id: String = "player", base: float = 0.0) -> 
 	return total
 
 
-## Runs the item's [code]use[/code] event commands and consumes it unless [code]consume: false[/code]. Await it.
+## Consumes the item (unless [code]consume: false[/code]) and runs its [code]use[/code] event commands. Await it.
 func use(id: String, _owner_id: String = "player") -> bool:
 	var entry := info(id)
 	if entry.is_empty() or count(id) < 1 or not entry.has("use"):
 		return false
+	# Before the commands, which may wait for the player: using it again meanwhile must find one less.
+	if bool(entry.get("consume", true)):
+		take(id, 1)
 	var events := get_node_or_null("/root/KilnEvents")
 	if events != null:
 		await events.run(entry["use"], "item:" + id)
-	if bool(entry.get("consume", true)):
-		take(id, 1)
 	changed.emit()
 	return true
 
@@ -498,7 +499,7 @@ func _refresh_inventory() -> void:
 		var slot := str(entry.get("slot", ""))
 		if slot != "":
 			var on: bool = str(worn.get(slot, "")) == id
-			add_row(item_name(id), "x%d" % have + ("  worn" if on else ""), "Take off" if on else "Wear", "Equip_" + id, true, func() -> void:
+			add_row(item_name(id), "x%d" % have + ("  " + tr("worn") if on else ""), "Take off" if on else "Wear", "Equip_" + id, true, func() -> void:
 				if on:
 					unequip(slot, _owner)
 				else:

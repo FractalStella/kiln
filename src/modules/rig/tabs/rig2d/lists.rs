@@ -1,7 +1,7 @@
 use super::chrome;
 use super::*;
 use crate::ui::dialog::{Answer, Dialog};
-use crate::ui::tree_list::{Part, Row};
+use crate::ui::tree_list::{self, Part, Row};
 use crate::{gfx::rig2d::rig::scene::Attach, theme};
 
 /// The question before deleting `layers` (groups count as one) and `bones`. Pure.
@@ -18,9 +18,12 @@ pub struct LayerDrag(pub Id);
 
 impl Rig2d {
     pub(super) fn layer_tree_ui(&mut self, ui: &mut egui::Ui, ids: Vec<Id>, sn: &[Id]) {
-        self.layer_rows(ui, ids, sn, 0);
+        // The fold arrow's column only stands while there is a folder, so a flat list has no empty column.
+        let folders =
+            self.doc.as_ref().is_some_and(|d| ids.iter().any(|&i| d.nodes.get(i).is_some_and(|n| matches!(n.kind, Kind::Group { .. }))));
+        self.layer_rows(ui, ids, sn, 0, folders);
     }
-    fn layer_rows(&mut self, ui: &mut egui::Ui, ids: Vec<Id>, sn: &[Id], depth: usize) {
+    fn layer_rows(&mut self, ui: &mut egui::Ui, ids: Vec<Id>, sn: &[Id], depth: usize, folders: bool) {
         let rename_key = egui::Id::unique("rig2d_rename");
         for id in ids.into_iter().rev() {
             let Some(doc) = self.doc.as_ref() else { return };
@@ -61,42 +64,52 @@ impl Rig2d {
                 theme::TEXT_SECONDARY
             };
             let ink = if hidden || locked { theme::TEXT_MUTED } else { theme::TEXT };
-            let line = Row::new(egui::Id::unique(("rig2d_layer_row", id)), &label)
+            let mut line = Row::new(egui::Id::unique(("rig2d_layer_row", id)), &label)
                 .depth(depth)
-                .height(theme::size::ROW)
+                .height(theme::size::ROW_TALL)
                 .selected(selected)
                 .marked(mark.is_some())
                 .ink(ink)
                 .eye_right()
-                .fold(is_group.then_some(open), if open { "Fold" } else { "Unfold" })
                 .lock(locked)
                 .renaming(renaming);
+            if folders {
+                line = line.fold(is_group.then_some(open), if open { "Fold" } else { "Unfold" });
+            }
             let hr = line.show(ui, |ui, part| match part {
                 Part::Eye => {
                     if in_switch || !selected || sn.len() <= 1 {
                         self.tree_eye(ui, id);
-                    } else if theme::eye_toggle(ui, !hidden).clicked() {
+                    } else if theme::eye_toggle(ui, !hidden, "Show / hide").clicked() {
                         self.selection_set_hidden(sn, !hidden);
                     }
                 }
                 Part::Picture => {
-                    if is_sw {
-                        theme::switch_icon(ui, tint);
+                    let picture = if is_fx { None } else { self.layer_thumb(id) };
+                    let drawn = picture.is_some();
+                    let (rect, resp) = tree_list::picture(ui, picture);
+                    let kind = if is_cam {
+                        "camera"
+                    } else if is_sw {
+                        "switch"
+                    } else if is_group {
+                        "folder"
+                    } else if is_fx {
+                        "fxlayer"
+                    } else if is_liq {
+                        "liquid"
+                    } else if is_text {
+                        "text"
                     } else {
-                        let kind = if is_cam {
-                            "camera"
-                        } else if is_group {
-                            "folder"
-                        } else if is_fx {
-                            "fxlayer"
-                        } else if is_liq {
-                            "liquid"
-                        } else if is_text {
-                            "text"
-                        } else {
-                            "box"
-                        };
-                        chrome::inline_glyph(ui, kind, tint);
+                        "box"
+                    };
+                    if !drawn {
+                        theme::glyph(ui.painter(), kind, rect.center(), tint);
+                    } else if is_liq || is_text {
+                        theme::corner_badge(ui.painter(), rect, kind, tint);
+                    }
+                    if is_sw {
+                        resp.on_hover_text("Swap set: exactly one option is shown");
                     }
                 }
                 Part::Name => {
@@ -137,6 +150,7 @@ impl Rig2d {
                         let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover());
                         theme::glyph(ui.painter(), "anchor", rr.center(), col);
                         h.on_hover_text(format!("Pinned to bone '{b}' (moves rigidly with it)"));
+                        Self::bone_note(ui, b);
                     }
                     if blended {
                         let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover());
@@ -213,9 +227,61 @@ impl Rig2d {
                 crate::ui::menu::right_click(&row, |ui| self.row_menu(ui));
             }
             if is_group && open {
-                self.layer_rows(ui, kids, sn, depth + 1);
+                self.layer_rows(ui, kids, sn, depth + 1, folders);
             }
         }
+    }
+    /// The layer buttons at the foot of the panel, as in Paint: making things at the left, Delete at the right.
+    pub(super) fn layer_footer(&mut self, ui: &mut egui::Ui) {
+        let has = self.doc.is_some();
+        let (nodes, bones) = self.sel_items();
+        let picked = !(nodes.is_empty() && bones.is_empty());
+        let why = if has { "Pick a layer first" } else { chrome::NO_FILE };
+        let button =
+            |ui: &mut egui::Ui, on: bool, icon: &str, tip: &str| theme::icon_btn_if(ui, on, icon, if on { tip } else { why }).clicked();
+        theme::footer(ui, |ui| {
+            if button(
+                ui,
+                true,
+                "import",
+                "Import images (Ctrl+Shift+I): add PNG, JPG or WebP pictures as new layers above the selected one. You can also drop image files on the window.",
+            ) {
+                self.import_images_dialog(ui.ctx());
+            }
+            if button(ui, has, "fxlayer", "Add an effect layer: it applies Screen FX (god rays, rain, bloom...) to everything below it.") {
+                fx_layers::add_effect_layer(self);
+            }
+            if button(
+                ui,
+                has,
+                "group",
+                "Group (Ctrl+G): put the selected layers into a new group. With nothing selected, adds an empty group.",
+            ) {
+                self.group_selection();
+            }
+            if button(
+                ui,
+                has,
+                "switch",
+                "Swap set: several options of which only one shows (mouths, hands, eyes). Hold Shift to make every neighbouring layer an option too. With nothing selected: an empty swap set.",
+            ) {
+                let sibs = ui.input(|i| i.modifiers.shift) || self.dr.wrap_sibs;
+                self.new_switch(sibs);
+            }
+            if button(ui, has && picked, "duplicate", "Duplicate (Ctrl+D): copy the selected layers or groups.") {
+                self.duplicate_selection();
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if button(
+                    ui,
+                    has && picked,
+                    "delete",
+                    "Delete (Del): delete the selected layers and groups. In Animate mode you are asked first.",
+                ) {
+                    self.request_delete();
+                }
+            });
+        });
     }
     pub(super) fn apply_layer_drop(&mut self) {
         let Some((id, onto, how)) = self.multi.drop.take() else { return };
@@ -245,6 +311,20 @@ impl Rig2d {
         let rest = doc.eval_pose(None, 0.0);
         let d = decompose(&mul(&inv(&parent.map_or(IDENT, |p| rest.nodes[p].world)), &rest.nodes[id].world));
         let old = doc.nodes[id].parent;
+        if old != parent {
+            let was = old.map_or(IDENT, |p| rest.nodes[p].world);
+            let is = parent.map_or(IDENT, |p| rest.nodes[p].world);
+            let from = doc.nodes[id].xf;
+            // A pinned node's keys are measured from its bone, whatever its parent.
+            if !doc.ext.scene.attach.contains_key(&id) {
+                let m = mul(&inv(&is), &was);
+                for a in &mut doc.anims {
+                    if let Some(t) = a.nodes.get_mut(&id) {
+                        crate::gfx::rig2d::rig::scene::rebase_track(t, &m, &from);
+                    }
+                }
+            }
+        }
         {
             let sib = match old {
                 Some(p) => {
@@ -317,7 +397,7 @@ impl Rig2d {
         ui.label(egui::RichText::new(format!("{n} selected")).small().color(theme::TEXT_MUTED));
         if let ([id], true) = (&nodes[..], bones.is_empty()) {
             let id = *id;
-            if crate::ui::menu::item(ui, "pen", "Rename").clicked() {
+            if crate::ui::menu::item(ui, "rename", "Rename").clicked() {
                 ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("rig2d_rename"), id));
                 ui.close();
                 return;
@@ -345,24 +425,24 @@ impl Rig2d {
                 ui.close();
                 return;
             }
-            if crate::ui::menu::item(ui, "up", "Bring forward").on_hover_text("Draw above its neighbour").clicked() {
+            if crate::ui::menu::item(ui, "to_front", "Bring forward").on_hover_text("Draw above its neighbour").clicked() {
                 self.move_in_parent(id, 1);
                 ui.close();
                 return;
             }
-            if crate::ui::menu::item(ui, "down", "Send backward").on_hover_text("Draw below its neighbour").clicked() {
+            if crate::ui::menu::item(ui, "to_back", "Send backward").on_hover_text("Draw below its neighbour").clicked() {
                 self.move_in_parent(id, -1);
                 ui.close();
                 return;
             }
             if is_group && !is_cam {
                 if self.is_deform_group(id) {
-                    if crate::ui::menu::item(ui, "group", "Ungroup deform group").clicked() {
+                    if crate::ui::menu::item(ui, "ungroup", "Ungroup deform group").clicked() {
                         self.ungroup_meshes(id);
                         ui.close();
                         return;
                     }
-                } else if crate::ui::menu::item(ui, "group", "Ungroup")
+                } else if crate::ui::menu::item(ui, "ungroup", "Ungroup")
                     .on_hover_text("The children take the group's place; the group goes")
                     .clicked()
                 {
@@ -405,7 +485,7 @@ impl Rig2d {
             .clicked()
         {
             self.lock_all_others();
-        } else if crate::ui::menu::item(ui, "lock", "Unlock all").clicked() {
+        } else if crate::ui::menu::item(ui, "unlock", "Unlock all").clicked() {
             self.unlock_all();
         } else {
             done = false;
@@ -419,12 +499,12 @@ impl Rig2d {
             let blist: Vec<(u32, String)> =
                 self.doc.as_ref().map(|d| d.bones.iter().map(|b| (b.id, b.name.clone())).collect()).unwrap_or_default();
             if let (false, Some(b)) = (bones.is_empty(), bones.first().copied()) {
-                if crate::ui::menu::item(ui, "bones", "Pin selected layers to selected bone").on_hover_text(attach::ATTACH_TIP).clicked() {
+                if crate::ui::menu::item(ui, "bone", "Pin selected layers to selected bone").on_hover_text(attach::ATTACH_TIP).clicked() {
                     self.attach_nodes(&nodes, Some(Attach { bone: b, ..Default::default() }));
                     ui.close();
                     return;
                 }
-                if crate::ui::menu::item(ui, "bones", "Skin selected layers to this bone chain").on_hover_text(attach::BIND_TIP).clicked() {
+                if crate::ui::menu::item(ui, "bone", "Skin selected layers to this bone chain").on_hover_text(attach::BIND_TIP).clicked() {
                     self.bind_nodes_to_chain(&nodes, b);
                     ui.close();
                     return;
@@ -434,7 +514,7 @@ impl Rig2d {
             if !blist.is_empty() {
                 crate::ui::menu::sub(ui, "bone", "Pin to bone", |ui| {
                     ui.label(egui::RichText::new("Rigid, no bending").small().color(theme::TEXT_MUTED));
-                    if crate::ui::menu::item(ui, "close", "(none)  free").clicked() {
+                    if crate::ui::menu::item(ui, "none", "(none)  free").clicked() {
                         pick = Some(None);
                         ui.close();
                     }
@@ -451,7 +531,7 @@ impl Rig2d {
                 ui.close();
                 return;
             }
-            crate::ui::menu::sub(ui, "overlays", "Opacity", |ui| {
+            crate::ui::menu::sub(ui, "opacity", "Opacity", |ui| {
                 for v in [100.0f32, 75.0, 50.0, 25.0, 0.0] {
                     if crate::ui::menu::item(ui, "", &format!("{v:.0}%")).clicked() {
                         self.set_opacity(&nodes, v);
@@ -523,14 +603,14 @@ impl Rig2d {
         };
         crate::theme::kit::group(ui, |ui| {
             ui.horizontal(|ui| {
-                chrome::inline_glyph(ui, "layers", theme::TEXT_SECONDARY);
+                theme::icon_mark(ui, "layers", theme::TEXT_SECONDARY);
                 crate::theme::kit::chip(ui, "Selection", theme::TEXT_SECONDARY);
                 ui.label(egui::RichText::new(&summary).strong().color(theme::TEXT));
             });
             ui.horizontal(|ui| {
                 if !nodes.is_empty() {
                     let all_hidden = nodes.iter().all(|i| !self.own_visible(*i));
-                    if theme::eye_toggle(ui, !all_hidden).on_hover_text("Show / hide every selected layer (Animate: step keys)").clicked() {
+                    if theme::eye_toggle(ui, !all_hidden, "Show / hide every selected layer (Animate: step keys)").clicked() {
                         self.selection_set_hidden(&nodes, !all_hidden);
                     }
                 }

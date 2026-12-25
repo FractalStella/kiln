@@ -1,0 +1,5 @@
+# Layers
+Stack layers of noise, cells, bricks, lines and colour, each mixing with what is under it. Pick a layer to change its size, warp, colours and mixing.
+
+# Starting and saving
+Everything tiles seamlessly; start from Rock, Brick wall and others, or Blank. Save PNG, save a normal map for 3D lighting, or send it to Assets.

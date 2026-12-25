@@ -9,7 +9,7 @@ pub mod popout;
 pub mod tree;
 pub mod workspace;
 
-use crate::theme::{self, size};
+use crate::theme::{self, SPACE_XS, size};
 use crate::ui::tabs;
 use eframe::egui::{self, Color32, FontId, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
 
@@ -112,20 +112,27 @@ pub fn layout(frame: Rect, spec: &PanelSpec, text_widths: &[f32], folded: bool) 
     let mut left = frame.left() + size::INSET;
     let named = |i: usize| tab_width(text_widths.get(i).copied().unwrap_or(0.0));
     let all: f32 = (0..spec.tabs.len()).map(|i| named(i) + size::GAP_M).sum::<f32>() - size::GAP_M;
-    // When the names do not all fit, the tabs that are not showing keep only their icon (the tip names them), so no
-    // name is cut off at the header's end.
-    let compact = all > limit - left;
+    // When the names do not all fit, their gaps tighten first. Still too wide, the tabs that are not showing keep only
+    // their icon (the tip names them), so no name is cut off at the header's end.
+    let tight = |i: usize| named(i) - 2.0 * (size::GAP_L - size::GAP_M);
+    let gap = if all > limit - left { SPACE_XS } else { size::GAP_M };
+    let compact = all > limit - left && (0..spec.tabs.len()).map(|i| tight(i) + gap).sum::<f32>() - gap > limit - left;
+    let squeeze = all > limit - left && !compact;
     let tabs = spec
         .tabs
         .iter()
         .enumerate()
         .map(|(i, _)| {
-            let want = if compact && i != spec.active { icon_tab_width() } else { named(i) };
+            let want = match (compact, squeeze) {
+                (true, _) if i != spec.active => icon_tab_width(),
+                (_, true) => tight(i),
+                _ => named(i),
+            };
             let room = (limit - left).max(0.0);
             // A tab that does not fit whole is left out rather than cut through (the current one always shows).
             let w = if want <= room || i == spec.active { want.min(room) } else { 0.0 };
             let r = Rect::from_min_size(pos2(left, header.top()), vec2(w, header.height()));
-            left = (left + w + size::GAP_M).min(limit);
+            left = (left + w + gap).min(limit);
             r
         })
         .collect();
@@ -256,9 +263,17 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
             }
             continue;
         }
-        let at = pos2(r.left() + size::GAP_L, r.center().y);
+        // A squeezed tab is narrower than its name and two full gaps.
+        let count = count_text(i);
+        let pad = if count.is_some() {
+            size::GAP_L
+        } else {
+            let name_w = p.layout_no_wrap(tab.name.to_string(), tabs::font(on), tabs::ink(on, resp.hovered())).size().x;
+            ((r.width() - name_w) / 2.0).clamp(size::GAP_S, size::GAP_L)
+        };
+        let at = pos2(r.left() + pad, r.center().y);
         let name = p.text(at, egui::Align2::LEFT_CENTER, tab.name, tabs::font(on), tabs::ink(on, resp.hovered()));
-        if let Some(n) = count_text(i) {
+        if let Some(n) = count {
             let galley = p.layout_no_wrap(n, count_font.clone(), theme::TEXT_SECONDARY);
             let pill = Rect::from_min_size(
                 pos2(name.right() + size::GAP_S, r.center().y - size::ICON / 2.0),
@@ -370,7 +385,7 @@ pub fn tool_bar_drawn(
         if !pending {
             return;
         }
-        if theme::btn_icon(ui, "check", "Apply  Enter").clicked() {
+        if theme::btn_icon(ui, "apply", "Apply  Enter").clicked() {
             out.set(Some(Pending::Apply));
         }
         if theme::btn_icon(ui, "close", "Cancel  Esc").clicked() {
@@ -378,7 +393,10 @@ pub fn tool_bar_drawn(
         }
     };
     let slots = theme::Slots { left: Some(Box::new(left)), centre: None, right: Some(Box::new(right)) };
+    let at = ui.cursor().min;
+    let width = ui.available_width();
     theme::bar(ui, &format!("tool_bar_{name}"), size::BAR, slots);
+    keep_height(ui, at, width);
     let mut out = out.get();
     if pending && out.is_none() && !ui.ctx().egui_wants_keyboard_input() {
         out = ui.input_mut(|i| {
@@ -392,6 +410,19 @@ pub fn tool_bar_drawn(
         });
     }
     out
+}
+
+/// The bar stays as tall as its tallest tool made it at this width, so the work under it does not move when a tool needs
+/// one line and the next one two.
+fn keep_height(ui: &mut egui::Ui, at: egui::Pos2, width: f32) {
+    let key = ui.scope_id().with("tool_bar_height");
+    let used = ui.min_rect().bottom() - at.y;
+    let (for_width, tallest) = ui.data(|d| d.get_temp::<(f32, f32)>(key)).unwrap_or((width, 0.0));
+    let tallest = if for_width == width { tallest.max(used) } else { used };
+    ui.data_mut(|d| d.insert_temp(key, (width, tallest)));
+    if tallest > used {
+        ui.advance_cursor_after_rect(Rect::from_min_size(at, vec2(width, tallest)));
+    }
 }
 
 fn active_id(id: &str) -> egui::Id {

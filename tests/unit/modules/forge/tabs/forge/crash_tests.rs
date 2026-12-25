@@ -19,6 +19,7 @@ fn hub_pages_draw_and_show_what_they_are_for() {
     let proj = temp_project();
     let mut e = make();
     e.proj = Some(proj.clone());
+    super::hub::install_kits(&proj, &["gacha", "achievements"].into_iter().collect()).unwrap();
     e.open_hub();
     let ctx = egui::Context::default();
     let mut wrong = vec![];
@@ -27,24 +28,23 @@ fn hub_pages_draw_and_show_what_they_are_for() {
         (hub::HTab::Kits, "Install / update selected"),
         (hub::HTab::Cast, "Pick a character on the left."),
         (hub::HTab::Moments, "Pick a moment on the left. Events unlock it by its id."),
-        (hub::HTab::Ledger, "Write kiln/ledger.json"),
-        (hub::HTab::Fire, "Export to your computer"),
+        (hub::HTab::Ledger, "The list and its problems"),
+        (hub::HTab::Fire, "Advanced"),
         (hub::HTab::Events, "Pick an event on the left, or make one."),
         (hub::HTab::Gacha, "A banner is one pool you can pull from. The id is used by scripts, the name is what players see."),
         (hub::HTab::Text, "Language"),
-        (hub::HTab::Project, "Upgrade project files"),
+        (hub::HTab::Project, "Always loaded"),
         (hub::HTab::Goals, "Count to"),
     ]
     .into_iter()
     .enumerate()
     {
-        if let Some(h) = &mut e.hub {
-            h.tab = t;
-        }
+        e.show_hub_tab(t);
         let mut text = String::new();
         for _ in 0..3 {
             let out = crate::theme::run_headless(&ctx, egui::RawInput::default(), |ui| {
-                e.hub_ui(ui.ctx(), None);
+                let c = ui.ctx().clone();
+                e.hub_ui(&c, ui);
             });
             text = crate::theme::long_text(&out, 0).join("\n");
         }

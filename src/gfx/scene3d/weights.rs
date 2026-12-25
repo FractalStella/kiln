@@ -714,6 +714,34 @@ impl BuildTab {
         }
     }
 
+    /// The brush that paints a bone's or a group's weights: its kind, value, strength and radius.
+    fn weight_brush(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_wrapped(|ui| {
+            for (b, l, tip) in [
+                (WeightBrush::Draw, "Draw", "Pull towards the value"),
+                (WeightBrush::Add, "Add", "Add the value. Ctrl subtracts"),
+                (WeightBrush::Subtract, "Subtract", "Take the value away. Ctrl adds"),
+                (WeightBrush::Blur, "Blur", "Even out neighbours. Shift does this with any brush"),
+                (WeightBrush::Gradient, "Gradient", "Drag a line: full value at the start, nothing at the end"),
+            ] {
+                if crate::theme::kit::selectable_label(ui, self.wp.brush == b, l).on_hover_text(tip).clicked() {
+                    self.wp.brush = b;
+                }
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label("Value");
+            ui.add(crate::theme::slider(&mut self.wp.value, 0.0..=1.0));
+        });
+        ui.horizontal(|ui| {
+            ui.label("Strength");
+            ui.add(crate::theme::slider(&mut self.wp.strength, 0.05..=1.0));
+        });
+        ui.horizontal(|ui| {
+            ui.label("Radius");
+            ui.add(crate::theme::drag_value(&mut self.wp.radius).speed(0.01).range(0.02..=20.0)).on_hover_text("[ and ] change it");
+        });
+    }
     pub(super) fn weight_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         crate::theme::section(ui, "Weight paint");
         let Some(mesh) = self.weight_target(scene) else {
@@ -786,31 +814,7 @@ impl BuildTab {
                 });
             }
         });
-        ui.horizontal_wrapped(|ui| {
-            for (b, l, tip) in [
-                (WeightBrush::Draw, "Draw", "Pull towards the value"),
-                (WeightBrush::Add, "Add", "Add the value. Ctrl subtracts"),
-                (WeightBrush::Subtract, "Subtract", "Take the value away. Ctrl adds"),
-                (WeightBrush::Blur, "Blur", "Even out neighbours. Shift does this with any brush"),
-                (WeightBrush::Gradient, "Gradient", "Drag a line: full value at the start, nothing at the end"),
-            ] {
-                if crate::theme::kit::selectable_label(ui, self.wp.brush == b, l).on_hover_text(tip).clicked() {
-                    self.wp.brush = b;
-                }
-            }
-        });
-        ui.horizontal(|ui| {
-            ui.label("Value");
-            ui.add(crate::theme::slider(&mut self.wp.value, 0.0..=1.0));
-        });
-        ui.horizontal(|ui| {
-            ui.label("Strength");
-            ui.add(crate::theme::slider(&mut self.wp.strength, 0.05..=1.0));
-        });
-        ui.horizontal(|ui| {
-            ui.label("Radius");
-            ui.add(crate::theme::drag_value(&mut self.wp.radius).speed(0.01).range(0.02..=20.0)).on_hover_text("[ and ] change it");
-        });
+        self.weight_brush(ui);
         let mut mirror = scene.obj(mesh).is_some_and(|o| o.sym_x);
         if crate::theme::kit::checkbox(ui, &mut mirror, "Paint both sides (X)").changed() {
             if let Some(o) = scene.obj_mut(mesh) {
@@ -910,29 +914,7 @@ impl BuildTab {
             scene.touch();
             self.commit(scene, "new vertex group");
         }
-        ui.horizontal_wrapped(|ui| {
-            for (b, l) in [
-                (WeightBrush::Draw, "Draw"),
-                (WeightBrush::Add, "Add"),
-                (WeightBrush::Subtract, "Subtract"),
-                (WeightBrush::Blur, "Blur"),
-                (WeightBrush::Gradient, "Gradient"),
-            ] {
-                crate::theme::kit::selectable_value(ui, &mut self.wp.brush, b, l);
-            }
-        });
-        ui.horizontal(|ui| {
-            ui.label("Value");
-            ui.add(crate::theme::slider(&mut self.wp.value, 0.0..=1.0));
-        });
-        ui.horizontal(|ui| {
-            ui.label("Strength");
-            ui.add(crate::theme::slider(&mut self.wp.strength, 0.05..=1.0));
-        });
-        ui.horizontal(|ui| {
-            ui.label("Radius");
-            ui.add(crate::theme::drag_value(&mut self.wp.radius).speed(0.01).range(0.02..=20.0));
-        });
+        self.weight_brush(ui);
         if ui
             .add_enabled(list.len() > 1, crate::theme::kit::Button::new("Normalise all groups"))
             .on_disabled_hover_text("Needs two groups or more")

@@ -2,6 +2,17 @@
 use super::*;
 pub(super) use crate::gfx::rig2d::text::*;
 
+/// A text layer's name follows its words only while it is still the name Kiln gave it.
+fn follow_name(doc: &mut Doc, id: Id, old: &TextDef, new: &TextDef) {
+    let given = layer_name(old);
+    let words = given.split_once(": ").map_or("", |p| p.1);
+    let Some(n) = doc.nodes.get_mut(id) else { return };
+    let kinds = ["Text", old.bubble.label(), new.bubble.label()];
+    if n.name.split_once(": ").is_some_and(|(kind, rest)| kinds.contains(&kind) && rest == words) {
+        n.name = layer_name(new);
+    }
+}
+
 impl Rig2d {
     pub(super) fn rebuild_text(&mut self, id: Id) {
         let (g, sharp) = (self.gpu.clone(), self.sharp);
@@ -182,10 +193,10 @@ impl Rig2d {
         });
         if changed {
             if let Some(d) = self.doc.as_mut() {
-                if let Some(t) = d.ext.texts.get_mut(&id) {
-                    t.text = txt.clone();
-                    let nm = layer_name(t);
-                    d.nodes[id].name = nm;
+                if let Some(old) = d.ext.texts.get(&id).cloned() {
+                    let new = TextDef { text: txt.clone(), ..old.clone() };
+                    follow_name(d, id, &old, &new);
+                    d.ext.texts.insert(id, new);
                 }
             }
             self.rebuild_text(id);
@@ -282,10 +293,8 @@ impl Rig2d {
         if t != t0 {
             let rename = t.text != t0.text || t.bubble != t0.bubble;
             if let Some(d) = self.doc.as_mut() {
-                let first = t0.text.lines().next().unwrap_or("");
-                let auto = [layer_name(&t0), format!("Text: {first}"), format!("{}: {first}", t0.bubble.label())];
-                if rename && d.nodes.get(id).is_some_and(|n| auto.contains(&n.name)) {
-                    d.nodes[id].name = layer_name(&t);
+                if rename {
+                    follow_name(d, id, &t0, &t);
                 }
                 if let Some(x) = d.ext.texts.get_mut(&id) {
                     *x = t;

@@ -40,3 +40,14 @@ fn a_basis_keeps_its_up_and_stays_square() {
         b[1].distance(Vec3::new(1.0, 1.0, 0.0).normalize()) < 1e-5 && b[0].dot(b[1]).abs() < 1e-5 && b[0].cross(b[1]).distance(b[2]) < 1e-5
     );
 }
+#[test]
+fn keys_type_a_number() {
+    let mut t = String::new();
+    for k in [egui::Key::Num1, egui::Key::Num0, egui::Key::Period, egui::Key::Period, egui::Key::Num5, egui::Key::Minus, egui::Key::A] {
+        type_number(&mut t, k);
+    }
+    assert_eq!(t, "-10.5");
+    type_number(&mut t, egui::Key::Backspace);
+    type_number(&mut t, egui::Key::Minus);
+    assert_eq!(t, "10.");
+}

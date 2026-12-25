@@ -7,21 +7,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub fn remote_slug(remote_url: &str) -> Option<String> {
-    let trimmed: &str = remote_url.trim();
-    let without_scheme: &str = trimmed.split_once("://").map_or(trimmed, |(_, rest)| rest);
-    let without_user: &str = without_scheme.split_once('@').map_or(without_scheme, |(_, rest)| rest);
-    let (host, path): (&str, &str) = without_user.split_once([':', '/'])?;
-    if !host.eq_ignore_ascii_case("github.com") {
-        return None;
-    }
-    let slug: &str = path.trim_matches('/').trim_end_matches(".git");
-    let well_formed: bool = slug.matches('/').count() == 1 && !slug.starts_with('/') && !slug.ends_with('/');
-    well_formed.then(|| slug.to_lowercase())
+/// GitHub does not tell upper from lower case in a repository's name.
+fn lowercase_slug(remote: &str) -> Option<String> {
+    net::github_slug(remote).map(|slug| slug.to_lowercase())
 }
 
 pub fn not_cloned(repos: &[Repo], local_projects: &[Project], projects_folder: &Path, elsewhere: &HashMap<String, PathBuf>) -> Vec<Repo> {
-    let cloned_slugs: HashSet<String> = local_projects.iter().filter_map(|project| remote_slug(&project.remote)).collect();
+    let cloned_slugs: HashSet<String> = local_projects.iter().filter_map(|project| lowercase_slug(&project.remote)).collect();
     repos
         .iter()
         .filter(|repo| {
@@ -60,7 +52,7 @@ pub fn likely_kind(repo: &Repo) -> Kind {
 
 pub fn folder_has_remote(folder: &Path, full: &str) -> bool {
     let urls = crate::platform::git::run(folder, &["config", "--get-regexp", r"^remote\..*\.url$"]).unwrap_or_default();
-    urls.lines().filter_map(|l| l.split_once(' ')).any(|(_, url)| remote_slug(url).is_some_and(|slug| slug == full.to_lowercase()))
+    urls.lines().filter_map(|l| l.split_once(' ')).any(|(_, url)| lowercase_slug(url).is_some_and(|slug| slug == full.to_lowercase()))
 }
 
 #[cfg(test)]

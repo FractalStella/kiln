@@ -1,5 +1,5 @@
 // Markdown drawn in egui (Notes, Mind, Scribe); parsing is formats/md.rs.
-use crate::formats::md::{Block, linked_spans, spans};
+use crate::formats::md::{Block, linked_spans, spans, tag_marks};
 use crate::theme::{self, kit};
 use eframe::egui::{self, Color32};
 
@@ -49,11 +49,42 @@ struct Text {
     slanted: bool,
     done: bool,
 }
+/// What a run of rich inline text is.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Run {
+    Words,
+    /// A `[[name]]` link: the run is the name.
+    Link,
+    /// A `#tag`: the run is the word without its `#`.
+    Tag,
+}
+/// The runs of a line with its links and tags apart. Code stays as typed.
+fn runs(text: &str) -> Vec<(String, u8, Run)> {
+    let mut out = vec![];
+    for (words, f, link) in linked_spans(text) {
+        if link || f & 4 != 0 {
+            out.push((words, f, if link { Run::Link } else { Run::Words }));
+            continue;
+        }
+        let mut from = 0;
+        for (at, tag) in tag_marks(&words) {
+            if at.start > from {
+                out.push((words[from..at.start].to_string(), f, Run::Words));
+            }
+            out.push((tag.to_string(), f, Run::Tag));
+            from = at.end;
+        }
+        if from < words.len() {
+            out.push((words[from..].to_string(), f, Run::Words));
+        }
+    }
+    out
+}
 /// The inline text of a block, `width` wide. With `links` a `[[name]]` in it can be clicked, and the name lands in
-/// `clicked`.
+/// `clicked`; its `#tags` are drawn as chips.
 fn line(ui: &mut egui::Ui, text: &str, t: Text, k: &Look, width: f32, links: bool, clicked: &mut Option<String>) {
-    let runs = if links && text.contains("[[") { linked_spans(text) } else { vec![] };
-    if !runs.iter().any(|r| r.2) {
+    let runs = if links { runs(text) } else { vec![] };
+    if runs.iter().all(|r| r.2 == Run::Words) {
         let mut j = job(text, t.size, t.strong, t.slanted, k, width);
         if t.done {
             j.sections.iter_mut().for_each(|s| strike(&mut s.format, k));
@@ -68,12 +99,16 @@ fn line(ui: &mut egui::Ui, text: &str, t: Text, k: &Look, width: f32, links: boo
         ui.horizontal_wrapped(|ui| {
             // The runs stand against each other, as one line of text.
             ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
-            for (words, f, link) in runs {
+            for (words, f, run) in runs {
+                if run == Run::Tag {
+                    kit::chip(ui, &words, theme::TEXT_SECONDARY);
+                    continue;
+                }
                 let mut format = format(f, t.size, t.strong, t.slanted, k);
                 if t.done {
                     strike(&mut format, k);
                 }
-                if !link {
+                if run != Run::Link {
                     ui.label(egui::text::LayoutJob::single_section(words, format));
                     continue;
                 }
@@ -92,6 +127,8 @@ const HEAD: [f32; 6] = [2.0, 1.55, 1.25, 1.1, 1.0, 1.0];
 pub struct Clicked {
     pub task: Option<usize>,
     pub link: Option<String>,
+    /// Where each heading was drawn, in order (formats::md::headings), to scroll to one.
+    pub headings: Vec<egui::Rect>,
 }
 pub fn show(ui: &mut egui::Ui, blocks: &[Block], k: &Look) {
     draw(ui, blocks, k, &mut |_| None, false);
@@ -122,6 +159,7 @@ fn draw(
                     let hs = s * HEAD[(*l as usize).clamp(1, 6) - 1];
                     ui.add_space(hs * 0.3);
                     let w = ui.available_width();
+                    clicked.headings.push(egui::Rect::from_min_size(ui.cursor().min, egui::vec2(w, hs)));
                     line(ui, t, Text { size: hs, strong: true, ..Text::default() }, k, w, links, &mut clicked.link);
                     ui.add_space(hs * 0.25);
                 }
@@ -153,10 +191,14 @@ fn draw(
                         ui,
                         |ui| {
                             let w = ui.available_width();
+                            ui.set_width(w);
                             line(ui, t, Text { slanted: true, ..plain }, k, w, links, &mut clicked.link);
                         },
                     );
-                    ui.add_space(s * 0.6);
+                    // The lines of one quote stand in one box.
+                    if !matches!(blocks.get(at + 1), Some(Block::Quote(_))) {
+                        ui.add_space(s * 0.6);
+                    }
                 }
                 Block::Code(t) => {
                     egui::Frame::new().fill(k.panel).corner_radius(4.0).inner_margin(egui::Margin::same((s * 0.6) as i8)).show(ui, |ui| {
@@ -186,6 +228,7 @@ fn draw(
                     egui::Frame::new().stroke(egui::Stroke::new(1.0, k.soft)).corner_radius(4.0).inner_margin(egui::Margin::same(6)).show(
                         ui,
                         |ui| {
+                            crate::theme::bars_beside(ui);
                             egui::ScrollArea::horizontal().id_salt(("md_table_scroll", tables)).show(ui, |ui| {
                                 egui::Grid::new(("md_table", tables)).striped(true).spacing(egui::vec2(14.0, 6.0)).max_col_width(w).show(
                                     ui,

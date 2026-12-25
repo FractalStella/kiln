@@ -103,13 +103,10 @@ fn view_toggle(ui: &mut egui::Ui, view: &mut u8) {
 }
 
 impl Engine {
-    fn library_back(&mut self, ui: &mut egui::Ui) {
+    /// Back and forward through the folders looked at.
+    fn library_steps(&mut self, ui: &mut egui::Ui) {
         let can = !self.xf.x.lib.back.is_empty() || !self.xf.x.lib_dir.is_empty();
-        if ui
-            .add_enabled(can, crate::theme::kit::Button::new("‹").min_size(vec2(28.0, crate::theme::size::CONTROL)))
-            .on_disabled_hover_text("Nothing to go back to")
-            .on_hover_text("Back to the folder before")
-            .clicked()
+        if crate::theme::icon_btn_if(ui, can, "left", "Back to the folder before").on_disabled_hover_text("Nothing to go back to").clicked()
         {
             if let Some(dir) = self.xf.x.lib.back.pop() {
                 let here = std::mem::replace(&mut self.xf.x.lib_dir, dir);
@@ -119,20 +116,17 @@ impl Engine {
                 self.library_go(&up);
             }
         }
+        let on = !self.xf.x.lib.forward.is_empty();
+        if crate::theme::icon_btn_if(ui, on, "right", "Forward again").on_disabled_hover_text("Nothing to go forward to").clicked()
+            && let Some(dir) = self.xf.x.lib.forward.pop()
+        {
+            let here = std::mem::replace(&mut self.xf.x.lib_dir, dir);
+            self.xf.x.lib.back.push(here);
+        }
     }
 
     fn library_more(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, project: &Path) {
-        crate::theme::kit::menu_button(ui, "⋯", |ui| {
-            if crate::ui::menu::item_if(ui, !self.xf.x.lib.forward.is_empty(), "right", "Forward again")
-                .on_disabled_hover_text("Nothing to go forward to")
-                .clicked()
-            {
-                if let Some(dir) = self.xf.x.lib.forward.pop() {
-                    let here = std::mem::replace(&mut self.xf.x.lib_dir, dir);
-                    self.xf.x.lib.back.push(here);
-                }
-                ui.close();
-            }
+        crate::ui::menu::of(&crate::theme::icon_btn(ui, "dots", "More: favourites, search text, asset library, sorting")).show(|ui| {
             self.load_favorites(project);
             let favorites = self.xf.x.lib.favorites.clone();
             crate::ui::menu::sub(ui, "star", "Favourites", |ui| {
@@ -162,7 +156,7 @@ impl Engine {
                 ui.close();
             }
             ui.separator();
-            crate::ui::menu::sub(ui, "rows", "Sort by", |ui| {
+            crate::ui::menu::sub(ui, "sort", "Sort by", |ui| {
                 for (index, name) in super::libx::SORTS.iter().enumerate() {
                     if crate::ui::menu::choice(ui, self.xf.x.lib.sort as usize == index, &name).clicked() {
                         self.xf.x.lib.sort = index as u8;
@@ -179,16 +173,7 @@ impl Engine {
             {
                 super::library::SHOW_INTERNAL.store(internal, std::sync::atomic::Ordering::Relaxed);
             }
-            if self.xf.lib_view == 0 {
-                ui.horizontal(|ui| {
-                    ui.label("Picture size");
-                    ui.add(crate::theme::kit::Slider::new(&mut self.xf.lib_size, 56.0..=200.0).show_value(false))
-                        .on_hover_text("Ctrl+scroll does this too");
-                });
-            }
-        })
-        .response
-        .on_hover_text("Search text, asset library, sorting and more");
+        });
     }
 
     fn library_new(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, here: &Path) {
@@ -205,7 +190,11 @@ impl Engine {
                 ui.close();
             }
             self.add_editor_menu(ui);
-            if crate::ui::menu::item(ui, "pen", "Script...").on_hover_text("Write a new script in Ember or GDScript").clicked() {
+            if crate::ui::menu::item(ui, "plus", "Resource…").on_hover_text("Make a new resource file").clicked() {
+                self.new_resource(acts);
+                ui.close();
+            }
+            if crate::ui::menu::item(ui, "script", "Script...").on_hover_text("Write a new script in Ember or GDScript").clicked() {
                 acts.push(Act::NewScript(None));
                 ui.close();
             }
@@ -220,6 +209,22 @@ impl Engine {
                 ui.close();
             }
         });
+    }
+
+    /// Asks which kind of resource to make, once the engine has listed them.
+    fn new_resource(&mut self, acts: &mut Vec<Act>) {
+        match self.resclasses.get("Resource") {
+            Some(list) => acts.push(Act::Ops(super::scene_ops::Cmd::Ask(super::scene_ops::Ask::Pick {
+                title: "New resource".into(),
+                items: list.clone(),
+                q: String::new(),
+                kind: super::scene_ops::Pk::NewResFile,
+            }))),
+            None => {
+                acts.push(Act::Call("resclasses", json!(["Resource"]), Rk::ResClasses("Resource".into())));
+                notify(Level::Info, "Reading the resource types: choose New resource again");
+            }
+        }
     }
 
     fn library_chips(&mut self, ui: &mut egui::Ui, content: bool) {
@@ -244,6 +249,12 @@ impl Engine {
                 }
                 self.library_more(ui, acts, project);
                 view_toggle(ui, &mut self.xf.lib_view);
+                if self.xf.lib_view == 0 {
+                    // Beside the pictures it sizes.
+                    ui.spacing_mut().slider_width = 70.0;
+                    ui.add(crate::theme::kit::Slider::new(&mut self.xf.lib_size, 56.0..=200.0).show_value(false).named("Picture size"))
+                        .on_hover_text("Picture size. Ctrl+scroll does this too");
+                }
                 if wide {
                     self.library_chips(ui, content);
                 }
@@ -251,8 +262,9 @@ impl Engine {
                 ui.add(crate::theme::kit::TextEdit::search(&mut query, "Find files: name, *.png").desired_width(room));
                 if ui.available_width() > 90.0 {
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        self.library_back(ui);
+                        self.library_steps(ui);
                         if crumbs {
+                            crate::theme::bars_beside(ui);
                             egui::ScrollArea::horizontal()
                                 .id_salt("lib_crumb_scroll")
                                 .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
@@ -344,8 +356,7 @@ impl Engine {
                     .truncate(),
             );
             let bytes = std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0);
-            let weight =
-                if bytes >= 1_048_576 { format!("{:.1} MB", bytes as f32 / 1_048_576.0) } else { format!("{} KB", bytes.div_ceil(1024)) };
+            let weight = crate::util::text::size_text(bytes);
             let facts = match size {
                 Some((w, h)) => format!("{w} × {h} · {weight}"),
                 None => format!("{class_name} · {weight}"),

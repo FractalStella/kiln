@@ -12,6 +12,8 @@ pub struct Glyph {
 pub struct Info<'a> {
     pub family: &'a str,
     pub author: &'a str,
+    /// The licences of what is in it that others made; empty when there is nothing.
+    pub notice: &'a str,
     pub ascender: i16,
     pub descender: i16,
     pub line_gap: i16,
@@ -20,6 +22,10 @@ pub struct Info<'a> {
 }
 
 pub const UPM: u16 = 1000;
+/// `gsub` counts its offsets in 16 bits.
+pub const MOST_LIGATURES: usize = 400;
+/// The longest name a font file may have for PostScript.
+const PS_NAME: usize = 63;
 
 #[derive(Default)]
 struct W(Vec<u8>);
@@ -169,7 +175,19 @@ fn gsub(ligs: &[(Vec<u16>, u16)]) -> Vec<u8> {
     w.0
 }
 
-pub fn build(info: &Info, mut glyphs: Vec<Glyph>, ligs: &[(Vec<char>, char)]) -> Vec<u8> {
+/// The font's name as PostScript takes it: only plain letters and digits. A name without any (Japanese, Greek) is made of
+/// its letters' codes, so that two fonts do not get the same one. Pure.
+fn ps_name(family: &str) -> String {
+    let style = "-Regular";
+    let mut plain: String = family.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    if plain.is_empty() {
+        plain = family.chars().filter(|c| !c.is_whitespace()).map(|c| format!("u{:04X}", c as u32)).collect();
+    }
+    plain.truncate(PS_NAME - style.len());
+    plain + style
+}
+
+pub fn build(info: &Info, mut glyphs: Vec<Glyph>, ligs: &[(Vec<char>, char)], kern: &[(char, char, i16)]) -> Vec<u8> {
     glyphs.retain(|g| g.ch != '\0');
     glyphs.sort_by_key(|g| g.ch as u32);
     glyphs.dedup_by_key(|g| g.ch as u32);
@@ -228,8 +246,10 @@ pub fn build(info: &Info, mut glyphs: Vec<Glyph>, ligs: &[(Vec<char>, char)]) ->
         min_rsb = 0;
         max_extent = 0;
     }
-    let asc = info.ascender.max(fy1);
-    let desc = info.descender.min(fy0);
+    // The line height is what the user set. Windows cuts off what stands out of its own two numbers, so those take in
+    // everything that is drawn.
+    let (asc, desc) = (info.ascender, info.descender);
+    let (win_asc, win_desc) = (asc.max(fy1).max(0) as u16, (-(desc.min(fy0) as i32)).max(0) as u16);
 
     let map: Vec<(u32, u32)> = glyphs.iter().enumerate().skip(1).map(|(i, g)| (g.ch as u32, i as u32)).collect();
     let mut runs: Vec<(u32, u32, u32)> = vec![];
@@ -355,6 +375,17 @@ pub fn build(info: &Info, mut glyphs: Vec<Glyph>, ligs: &[(Vec<char>, char)]) ->
         cp1 |= 8;
     }
     let (first, last) = (map.first().map_or(0x20, |m| m.0.min(0xFFFF)) as u16, map.last().map_or(0x20, |m| m.0.min(0xFFFF)) as u16);
+    let gid = |c: char| map.binary_search_by_key(&(c as u32), |m| m.0).ok().map(|i| map[i].1 as u16);
+    let mut seen = std::collections::HashSet::new();
+    let lg: Vec<(Vec<u16>, u16)> = ligs
+        .iter()
+        .filter(|l| l.0.len() >= 2 && l.0.len() <= 8 && seen.insert(l.0.clone()))
+        .filter_map(|l| Some((l.0.iter().map(|c| gid(*c)).collect::<Option<Vec<u16>>>()?, gid(l.1)?)))
+        .take(MOST_LIGATURES)
+        .collect();
+    let pairs: Vec<(u16, u16, i16)> = kern.iter().filter_map(|&(a, b, by)| Some((gid(a)?, gid(b)?, by))).collect();
+    // How many characters a program has to look at together: the longest ligature, or a pair.
+    let context = lg.iter().map(|l| l.0.len() as u16).max().unwrap_or(1).max(if pairs.is_empty() { 1 } else { 2 });
     let mut os2 = W::default();
     os2.u16(4);
     os2.i16(if adv_n > 0 { (adv_sum / adv_n) as i16 } else { 500 });
@@ -379,29 +410,30 @@ pub fn build(info: &Info, mut glyphs: Vec<Glyph>, ligs: &[(Vec<char>, char)]) ->
     os2.i16(asc);
     os2.i16(desc);
     os2.i16(info.line_gap);
-    os2.u16(asc.max(0) as u16);
-    os2.u16((-(desc as i32)).max(0) as u16);
+    os2.u16(win_asc);
+    os2.u16(win_desc);
     os2.u32(cp1);
     os2.u32(0);
     os2.i16(info.x_height);
     os2.i16(info.cap_height);
     os2.u16(0);
     os2.u16(0x20);
-    os2.u16(1);
+    os2.u16(context);
     let family = if info.family.trim().is_empty() { "Untitled" } else { info.family.trim() };
-    let ps: String = family.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
-    let ps = format!("{}-Regular", if ps.is_empty() { "Untitled" } else { &ps });
     let mut names: Vec<(u16, String)> = vec![
         (1, family.into()),
         (2, "Regular".into()),
         (3, format!("Kiln:{family}:Regular")),
         (4, family.into()),
         (5, "Version 1.000".into()),
-        (6, ps),
+        (6, ps_name(family)),
     ];
     if !info.author.trim().is_empty() {
         names.insert(0, (0, format!("Copyright (c) {}", info.author.trim())));
         names.push((9, info.author.trim().into()));
+    }
+    if !info.notice.is_empty() {
+        names.push((13, info.notice.into()));
     }
     let mut name = W::default();
     let mut strings: Vec<u8> = vec![];
@@ -429,14 +461,6 @@ pub fn build(info: &Info, mut glyphs: Vec<Glyph>, ligs: &[(Vec<char>, char)]) ->
         post.u32(0);
     }
 
-    let gid = |c: char| map.binary_search_by_key(&(c as u32), |m| m.0).ok().map(|i| map[i].1 as u16);
-    let mut seen = std::collections::HashSet::new();
-    let lg: Vec<(Vec<u16>, u16)> = ligs
-        .iter()
-        .filter(|l| l.0.len() >= 2 && l.0.len() <= 8 && seen.insert(l.0.clone()))
-        .filter_map(|l| Some((l.0.iter().map(|c| gid(*c)).collect::<Option<Vec<u16>>>()?, gid(l.1)?)))
-        .take(400)
-        .collect();
     let mut tables: Vec<(&[u8; 4], Vec<u8>)> = vec![
         (b"OS/2", os2.0),
         (b"cmap", cmap.0),
@@ -450,8 +474,13 @@ pub fn build(info: &Info, mut glyphs: Vec<Glyph>, ligs: &[(Vec<char>, char)]) ->
         (b"post", post.0),
     ];
     if !lg.is_empty() {
-        tables.insert(0, (b"GSUB", gsub(&lg)));
+        tables.push((b"GSUB", gsub(&lg)));
     }
+    if !pairs.is_empty() {
+        tables.push((b"kern", super::kern::table(pairs)));
+    }
+    // The directory is read by halves, so it is in order of the names.
+    tables.sort_by_key(|t| *t.0);
     let nt = tables.len() as u16;
     let es = 15 - nt.leading_zeros() as u16;
     let sr = 16 * (1u16 << es);

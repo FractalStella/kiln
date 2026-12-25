@@ -108,15 +108,7 @@ impl Rig2d {
         let mut sounds = a.sfx.clone();
         let axis = out.axis;
         let o = crate::sfx::ui::lane(ui, out.foot, &|t| axis.x(t), &|x| axis.time(x), a.length, a.fps, &mut sounds, &mut self.x.sfx_lane);
-        if o.changed {
-            if let Some(an) = self.anim_mut() {
-                an.sfx = sounds;
-            }
-            self.dirty = true;
-        }
-        if o.commit {
-            self.commit();
-        }
+        self.set_sounds(sounds, o);
     }
 
     fn lanes(&self, a: &Anim) -> Lanes {

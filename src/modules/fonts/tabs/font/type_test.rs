@@ -37,7 +37,7 @@ impl FontTab {
         let d = &self.doc;
         let line = (d.asc + d.desc + d.line_gap) as f32 / UNIT * k;
         let faint = theme::TEXT_MUTED.gamma_multiply(0.6);
-        let text = self.joined(&self.preview);
+        let text = self.doc.joined(&self.preview, |c| self.covers(c));
         // A character that is not drawn yet shows in the interface font, faint.
         let missing: Vec<_> = text
             .iter()
@@ -49,10 +49,14 @@ impl FontTab {
         let pieces: Vec<(f32, bool)> = text
             .iter()
             .zip(&missing)
-            .map(|(c, g)| match (self.thumbs.get(c), g) {
-                (_, _) if *c == ' ' => ((d.space + d.tracking).max(0) as f32 / UNIT * k, true),
-                (Some(t), _) => (self.spacing(*c, t.ink).1 / UNIT * k, false),
-                (None, g) => (g.as_ref().map_or(0.0, |g| g.size().x) + 1.0, false),
+            .zip(kern::after(&d.kern, &text))
+            .map(|((c, g), by)| {
+                let (wide, space) = match (self.thumbs.get(c), g) {
+                    (_, _) if *c == ' ' => ((d.space + d.tracking).max(0) as f32 / UNIT * k, true),
+                    (Some(t), _) => (self.doc.spacing(*c, t.ink).1 / UNIT * k, false),
+                    (None, g) => (g.as_ref().map_or(0.0, |g| g.size().x) + 1.0, false),
+                };
+                (wide + by as f32 / UNIT * k, space)
             })
             .collect();
         let width = ui.available_width();
@@ -66,7 +70,7 @@ impl FontTab {
             let x = rect.left() + x;
             let base = rect.top() + size::GAP_M + d.asc as f32 / UNIT * k + row as f32 * line;
             if let Some(t) = self.thumbs.get(c) {
-                let lsb = self.spacing(*c, t.ink).0;
+                let lsb = self.doc.spacing(*c, t.ink).0;
                 let min = pos2(x + (lsb / UNIT - t.ink.0 as f32) * k, base - BASE * k);
                 p.image(t.tex.id(), Rect::from_min_size(min, vec2(CELL as f32 * k, CELL as f32 * k)), uv, theme::TEXT);
             } else if let Some(g) = g {

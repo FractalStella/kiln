@@ -1,0 +1,19 @@
+# Recording
+Drop an audio file to use it as a take, or a .txt file to load it as the script.
+[R] Record or stop (hold it in push-to-talk mode)
+[Esc] Throw away the running take
+[Up / Down or P / N] Previous or next script line
+
+# Listening
+Space plays the selection, picked clip or take.
+[B] Bypass effects to hear the raw take
+[Wheel] Zoom the waveform
+[Shift+Wheel] Scroll
+
+# Takes and clips
+Drag on the waveform to select.
+[Enter] Make a clip from the selection
+[A] Split the take at pauses
+[S] Star the current take
+[Delete] Delete the selected clips
+[Ctrl+Z / Ctrl+Shift+Z] Undo and redo takes, clips, script and effects

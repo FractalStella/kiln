@@ -4,21 +4,27 @@ use std::sync::OnceLock;
 
 const CLASS_LIST: &str = include_str!(concat!(env!("OUT_DIR"), "/godot_api/classes.txt"));
 
+/// What a node is for: the pages of Add a node and the submenus of "Add here".
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Group {
-    World,
     Shapes,
-    Flat,
+    Physics,
+    Light,
+    Sound,
+    Motion,
     Screen,
-    Logic,
+    Helpers,
 }
 
-pub const GROUPS: [(Group, &str, &str); 5] = [
-    (Group::World, "World", "Things in a 3D world"),
-    (Group::Shapes, "Shapes", "Quick blocks to build with"),
-    (Group::Flat, "Flat", "Things in a 2D world"),
-    (Group::Screen, "Screen", "Text, buttons and layout for menus"),
-    (Group::Logic, "Logic", "Timers, animation and grouping"),
+/// Each purpose with its name, its one line and its picture.
+pub const GROUPS: [(Group, &str, &str, Glyph); 7] = [
+    (Group::Shapes, "Shapes and pictures", "What the player sees: models, blocks, sprites and tiles", Glyph::Mesh),
+    (Group::Physics, "Characters and physics", "What moves, falls, blocks or notices", Glyph::Mover),
+    (Group::Light, "Light and cameras", "Lights, the sky and what the player looks through", Glyph::Sun),
+    (Group::Sound, "Sound", "Music and sounds, with or without a place", Glyph::Sound),
+    (Group::Motion, "Animation and effects", "Animations, particles and paths", Glyph::Particles),
+    (Group::Screen, "Interface", "Text, buttons and layout for menus", Glyph::Button),
+    (Group::Helpers, "Groups and helpers", "Nodes that hold others, mark a place or wait", Glyph::Empty),
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -90,63 +96,63 @@ const fn kind(
 }
 
 pub const KINDS: &[Kind] = &[
-    kind("Empty", "Node3D", Group::World, Glyph::Empty, "A transform that groups other nodes", &[]),
-    kind("Mesh", "MeshInstance3D", Group::World, Glyph::Mesh, "A visible 3D model", &[]),
-    kind("Solid", "StaticBody3D", Group::World, Glyph::Solid, "Static collider", &[]),
-    kind("Mover", "CharacterBody3D", Group::World, Glyph::Mover, "Moved by script, collides with solids", &[]),
-    kind("Physical", "RigidBody3D", Group::World, Glyph::Physical, "Simulated by physics", &[]),
-    kind("Zone", "Area3D", Group::World, Glyph::Zone, "Detects bodies entering and leaving", &[]),
+    kind("Empty", "Node3D", Group::Helpers, Glyph::Empty, "A transform that groups other nodes", &[]),
+    kind("Mesh", "MeshInstance3D", Group::Shapes, Glyph::Mesh, "A visible 3D model", &[]),
+    kind("Solid", "StaticBody3D", Group::Physics, Glyph::Solid, "Static collider", &[]),
+    kind("Mover", "CharacterBody3D", Group::Physics, Glyph::Mover, "Moved by script, collides with solids", &[]),
+    kind("Physical", "RigidBody3D", Group::Physics, Glyph::Physical, "Simulated by physics", &[]),
+    kind("Zone", "Area3D", Group::Physics, Glyph::Zone, "Detects bodies entering and leaving", &[]),
     kind(
         "Collision",
         "CollisionShape3D",
-        Group::World,
+        Group::Physics,
         Glyph::Shape,
         "The collision shape of a solid, mover or zone",
         &[("shape", "new:BoxShape3D")],
     ),
-    kind("Sun", "DirectionalLight3D", Group::World, Glyph::Sun, "Directional light, such as sunlight", &[]),
-    kind("Lamp", "OmniLight3D", Group::World, Glyph::Lamp, "Point light", &[]),
-    kind("Spotlight", "SpotLight3D", Group::World, Glyph::Spot, "Cone-shaped light", &[]),
-    kind("Camera", "Camera3D", Group::World, Glyph::Camera, "Defines the rendered view", &[]),
-    kind("Sound", "AudioStreamPlayer3D", Group::World, Glyph::Sound, "Positional sound", &[]),
+    kind("Sun", "DirectionalLight3D", Group::Light, Glyph::Sun, "Directional light, such as sunlight", &[]),
+    kind("Lamp", "OmniLight3D", Group::Light, Glyph::Lamp, "Point light", &[]),
+    kind("Spotlight", "SpotLight3D", Group::Light, Glyph::Spot, "Cone-shaped light", &[]),
+    kind("Camera", "Camera3D", Group::Light, Glyph::Camera, "Defines the rendered view", &[]),
+    kind("Sound", "AudioStreamPlayer3D", Group::Sound, Glyph::Sound, "Positional sound", &[]),
     kind(
         "Sky and fog",
         "WorldEnvironment",
-        Group::World,
+        Group::Light,
         Glyph::Sky,
         "Sky, fog, glow and colour grading",
         &[("environment", "new:Environment")],
     ),
-    kind("Particles", "CPUParticles3D", Group::World, Glyph::Particles, "Particle emitter", &[]),
-    kind("Path", "Path3D", Group::World, Glyph::Path, "A curve for paths and movement", &[("curve", "new:Curve3D")]),
-    kind("Marker", "Marker3D", Group::World, Glyph::Marker, "A named reference point", &[]),
+    kind("Particles", "CPUParticles3D", Group::Motion, Glyph::Particles, "Particle emitter", &[]),
+    kind("Path", "Path3D", Group::Motion, Glyph::Path, "A curve for paths and movement", &[("curve", "new:Curve3D")]),
+    kind("Marker", "Marker3D", Group::Helpers, Glyph::Marker, "A named reference point", &[]),
     kind("Cube", "MeshInstance3D", Group::Shapes, Glyph::Mesh, "Box", &[("mesh", "new:BoxMesh")]),
     kind("Sphere", "MeshInstance3D", Group::Shapes, Glyph::Sphere, "Sphere", &[("mesh", "new:SphereMesh")]),
     kind("Cylinder", "MeshInstance3D", Group::Shapes, Glyph::Cylinder, "Cylinder", &[("mesh", "new:CylinderMesh")]),
     kind("Capsule", "MeshInstance3D", Group::Shapes, Glyph::Capsule, "Capsule", &[("mesh", "new:CapsuleMesh")]),
     kind("Plane", "MeshInstance3D", Group::Shapes, Glyph::Plane, "Flat plane", &[("mesh", "new:PlaneMesh")]),
-    kind("Empty 2D", "Node2D", Group::Flat, Glyph::Empty, "A transform that groups other nodes", &[]),
-    kind("Sprite", "Sprite2D", Group::Flat, Glyph::Sprite, "A 2D image", &[]),
-    kind("Animated sprite", "AnimatedSprite2D", Group::Flat, Glyph::Sprite, "An image that plays frame animations", &[]),
-    kind("Solid 2D", "StaticBody2D", Group::Flat, Glyph::Solid, "Static collider", &[]),
-    kind("Mover 2D", "CharacterBody2D", Group::Flat, Glyph::Mover, "Moved by script", &[]),
-    kind("Physical 2D", "RigidBody2D", Group::Flat, Glyph::Physical, "Simulated by physics", &[]),
-    kind("Zone 2D", "Area2D", Group::Flat, Glyph::Zone, "Detects bodies entering and leaving", &[]),
+    kind("Empty 2D", "Node2D", Group::Helpers, Glyph::Empty, "A transform that groups other nodes", &[]),
+    kind("Sprite", "Sprite2D", Group::Shapes, Glyph::Sprite, "A 2D image", &[]),
+    kind("Animated sprite", "AnimatedSprite2D", Group::Shapes, Glyph::Sprite, "An image that plays frame animations", &[]),
+    kind("Solid 2D", "StaticBody2D", Group::Physics, Glyph::Solid, "Static collider", &[]),
+    kind("Mover 2D", "CharacterBody2D", Group::Physics, Glyph::Mover, "Moved by script", &[]),
+    kind("Physical 2D", "RigidBody2D", Group::Physics, Glyph::Physical, "Simulated by physics", &[]),
+    kind("Zone 2D", "Area2D", Group::Physics, Glyph::Zone, "Detects bodies entering and leaving", &[]),
     kind(
         "Collision 2D",
         "CollisionShape2D",
-        Group::Flat,
+        Group::Physics,
         Glyph::Shape,
         "The collision shape of a solid, mover or zone",
         &[("shape", "new:RectangleShape2D")],
     ),
-    kind("Tile layer", "TileMapLayer", Group::Flat, Glyph::Tiles, "A grid of tiles", &[]),
-    kind("Light 2D", "PointLight2D", Group::Flat, Glyph::Lamp, "A 2D point light", &[]),
-    kind("Camera 2D", "Camera2D", Group::Flat, Glyph::Camera, "Defines the rendered view", &[]),
-    kind("Sound 2D", "AudioStreamPlayer2D", Group::Flat, Glyph::Sound, "Positional sound", &[]),
-    kind("Particles 2D", "CPUParticles2D", Group::Flat, Glyph::Particles, "Particle emitter", &[]),
-    kind("Path 2D", "Path2D", Group::Flat, Glyph::Path, "A curve for paths and movement", &[("curve", "new:Curve2D")]),
-    kind("Marker 2D", "Marker2D", Group::Flat, Glyph::Marker, "A named reference point", &[]),
+    kind("Tile layer", "TileMapLayer", Group::Shapes, Glyph::Tiles, "A grid of tiles", &[]),
+    kind("Light 2D", "PointLight2D", Group::Light, Glyph::Lamp, "A 2D point light", &[]),
+    kind("Camera 2D", "Camera2D", Group::Light, Glyph::Camera, "Defines the rendered view", &[]),
+    kind("Sound 2D", "AudioStreamPlayer2D", Group::Sound, Glyph::Sound, "Positional sound", &[]),
+    kind("Particles 2D", "CPUParticles2D", Group::Motion, Glyph::Particles, "Particle emitter", &[]),
+    kind("Path 2D", "Path2D", Group::Motion, Glyph::Path, "A curve for paths and movement", &[("curve", "new:Curve2D")]),
+    kind("Marker 2D", "Marker2D", Group::Helpers, Glyph::Marker, "A named reference point", &[]),
     kind("Screen", "Control", Group::Screen, Glyph::GenericScreen, "A blank UI area", &[]),
     kind("Text", "Label", Group::Screen, Glyph::Text, "A text label", &[("text", "Text")]),
     kind("Rich text", "RichTextLabel", Group::Screen, Glyph::Text, "Formatted text", &[]),
@@ -164,10 +170,10 @@ pub const KINDS: &[Kind] = &[
     kind("Bar", "ProgressBar", Group::Screen, Glyph::Button, "A progress bar", &[]),
     kind("Tick box", "CheckBox", Group::Screen, Glyph::Button, "A toggle", &[("text", "Option")]),
     kind("Choice list", "OptionButton", Group::Screen, Glyph::Button, "A drop-down list", &[]),
-    kind("Group", "Node", Group::Logic, Glyph::Empty, "A plain node without a transform", &[]),
-    kind("Animator", "AnimationPlayer", Group::Logic, Glyph::Animator, "Plays keyed animations", &[]),
-    kind("Timer", "Timer", Group::Logic, Glyph::Timer, "Fires after a delay", &[]),
-    kind("Sound player", "AudioStreamPlayer", Group::Logic, Glyph::Sound, "Non-positional sound", &[]),
+    kind("Group", "Node", Group::Helpers, Glyph::Empty, "A plain node without a transform", &[]),
+    kind("Animator", "AnimationPlayer", Group::Motion, Glyph::Animator, "Plays keyed animations", &[]),
+    kind("Timer", "Timer", Group::Helpers, Glyph::Timer, "Fires after a delay", &[]),
+    kind("Sound player", "AudioStreamPlayer", Group::Sound, Glyph::Sound, "Non-positional sound", &[]),
 ];
 
 fn parent_map() -> &'static HashMap<&'static str, &'static str> {
@@ -175,7 +181,6 @@ fn parent_map() -> &'static HashMap<&'static str, &'static str> {
     MAP.get_or_init(|| CLASS_LIST.lines().filter_map(|line| line.split_once(':')).collect())
 }
 
-#[cfg(test)]
 pub fn class_exists(class: &str) -> bool {
     parent_map().contains_key(class)
 }
@@ -193,6 +198,36 @@ pub fn is_a(class: &str, ancestor: &str) -> bool {
         }
     }
     false
+}
+
+/// The classes `class` comes from, from Node down to itself. Empty for a class that is not a node.
+pub fn ancestry(class: &str) -> Vec<&str> {
+    let map: &HashMap<&'static str, &'static str> = parent_map();
+    let mut out: Vec<&str> = vec![class];
+    while let Some(last) = out.last().filter(|last| **last != "Node") {
+        match map.get(last) {
+            Some(parent) => out.push(parent),
+            None => return vec![],
+        }
+    }
+    out.reverse();
+    out
+}
+
+/// Whether `kind` goes in a scene of this kind. What is neither 2D nor 3D goes in both.
+pub fn fits(kind: &Kind, scene3: bool) -> bool {
+    match family(kind.class) {
+        Family::ThreeD => scene3,
+        Family::TwoD => !scene3,
+        Family::Screen | Family::Other => true,
+    }
+}
+
+/// The kinds of one purpose, those that fit the scene first.
+pub fn of_group(group: Group, scene3: bool) -> Vec<&'static Kind> {
+    let mut out: Vec<&'static Kind> = KINDS.iter().filter(|kind| kind.group == group).collect();
+    out.sort_by_key(|kind| !fits(kind, scene3));
+    out
 }
 
 pub fn family(class: &str) -> Family {

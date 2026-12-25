@@ -684,12 +684,8 @@ impl BuildTab {
             .order(egui::Order::Foreground)
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    let arrow = if last.open { "▼" } else { "▶" };
-                    if ui
-                        .add(crate::theme::kit::Button::new(format!("{arrow} {}", last.what.title())).frame_when_inactive(false))
-                        .on_hover_text("Adjust the last operation (F9)")
-                        .clicked()
-                    {
+                    let arrow = if last.open { "down" } else { "right" };
+                    if crate::theme::icon_text_button(ui, arrow, last.what.title(), false, "Adjust the last operation (F9)").clicked() {
                         last.open = !last.open;
                     }
                     if !last.open {
@@ -1128,6 +1124,7 @@ fn hit_triangle(ray: (Vec3, Vec3), a: Vec3, b: Vec3, c: Vec3) -> Option<f32> {
 
 pub(super) fn snap_target(
     scene: &BuildScene,
+    shown: &[bool],
     cam: &camera::Cam,
     size: glam::Vec2,
     mouse: glam::Vec2,
@@ -1136,7 +1133,7 @@ pub(super) fn snap_target(
     moving: &Moving,
     from: Vec3,
 ) -> Option<(Vec3, Option<Vec3>)> {
-    let (worlds, shown) = (scene.world_matrices(), scene.effective_visible());
+    let worlds = scene.world_matrices();
     let mut best: Option<(f32, Vec3, Option<Vec3>)> = None;
     let mut offer = |score: f32, at: Vec3, facing: Option<Vec3>| {
         if best.is_none_or(|b| score < b.0) {

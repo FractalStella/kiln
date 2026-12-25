@@ -148,7 +148,7 @@ fn decode_plane(data: &[u8], w: usize, h: usize, depth: usize, big: bool) -> Opt
         }
         2 | 3 => {
             let mut o = Vec::with_capacity(raw.len());
-            flate2::read::ZlibDecoder::new(d).read_to_end(&mut o).ok()?;
+            flate2::read::ZlibDecoder::new(d).take(raw.len() as u64).read_to_end(&mut o).ok()?;
             let n = raw.len().min(o.len());
             raw[..n].copy_from_slice(&o[..n]);
             if comp == 3 {

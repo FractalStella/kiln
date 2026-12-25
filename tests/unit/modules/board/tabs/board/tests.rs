@@ -1,3 +1,4 @@
+use super::pictures::picture_size;
 use super::*;
 fn titles(b: &Board, bd: usize, col: usize) -> Vec<String> {
     b.doc.boards[bd].columns[col].cards.iter().map(|c| c.title.clone()).collect()
@@ -162,11 +163,67 @@ fn settings_stay_on_screen_and_close_with_esc() {
     for _ in 0..4 {
         frame(&mut b, vec![]);
     }
-    let window = ctx.memory(|m| m.area_rect(egui::Id::unique("board_settings"))).expect("the window is open");
+    let window = ctx.memory(|m| m.area_rect(egui::Id::unique(("kiln_dialog", "Board settings")))).expect("the window is open");
     assert!(screen.contains_rect(window), "{window:?}");
     let esc = egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
     frame(&mut b, vec![esc]);
     assert_eq!(b.settings, None);
+}
+#[test]
+fn opening_the_settings_does_not_change_the_board() {
+    let mut b = Board::fresh();
+    let bd = &mut b.doc.boards[0];
+    (bd.kinds, bd.prios, bd.key) = (vec![], vec![], "own-key".into());
+    let before = b.doc.clone();
+    b.settings = Some(0);
+    let ctx = egui::Context::default();
+    for _ in 0..3 {
+        let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+            crate::theme::apply(ui.ctx());
+            b.settings_window(ui.ctx());
+        });
+    }
+    assert!(b.settings == Some(0) && b.doc == before);
+}
+#[test]
+fn a_card_added_by_a_click_elsewhere_is_not_picked() {
+    let mut b = Board::fresh();
+    let ctx = egui::Context::default();
+    let add = |pick| Act::New { b: 0, col: 0, title: "new".into(), parent: 0, lane: None, pick };
+    let clicked = b.new_card(0, 0, "clicked", 0, None);
+    b.apply(vec![Act::Pick(0, clicked, Default::default(), vec![clicked])], &ctx);
+    b.apply(vec![add(false)], &ctx);
+    assert_eq!(b.picked, [clicked]);
+    b.apply(vec![add(true)], &ctx);
+    assert!(b.picked.len() == 1 && b.picked[0] > clicked, "Enter picks the new card");
+}
+#[test]
+fn a_draft_stays_with_its_card_through_undo() {
+    let mut b = Board::fresh();
+    b.commit_now();
+    let id = b.new_card(0, 0, "first", 0, None);
+    b.drafts.insert((0, id), Default::default());
+    b.step_board(false);
+    assert_eq!(b.new_card(0, 0, "second", 0, None), id, "the number is given out again");
+    assert!(!b.drafts.contains_key(&(0, id)), "without what was written on the first card");
+    b.commit_now();
+    // A deleted card comes back with its draft.
+    b.drafts.insert((0, id), Default::default());
+    b.picked = vec![id];
+    b.run("delete");
+    b.step_board(false);
+    assert!(b.drafts.contains_key(&(0, id)));
+    // Boards move when one before them goes and comes back.
+    b.run("board");
+    b.commit_now();
+    b.drafts.clear();
+    b.drafts.insert((1, 1), Default::default());
+    b.delete_board(0);
+    assert!(b.drafts.contains_key(&(0, 1)));
+    b.step_board(false);
+    assert!(b.drafts.contains_key(&(1, 1)));
+    b.step_board(true);
+    assert!(b.drafts.contains_key(&(0, 1)));
 }
 #[test]
 fn closing_a_tab_keeps_the_board_and_a_valid_one_open() {
@@ -227,4 +284,95 @@ fn the_status_a_card_has_does_not_move_it() {
     assert_eq!(b.picked, [ids[0], ids[2]], "all stay picked");
     b.set_status(3);
     assert_eq!((titles(&b, 0, 0), titles(&b, 0, 3)), (vec!["b".to_string()], vec!["a".to_string(), "c".to_string()]));
+}
+
+#[test]
+fn undo_keeps_what_is_open_and_brings_pictures_back() {
+    let mut b = Board::fresh();
+    let id = b.new_card(0, 0, "crane", 0, None);
+    b.picked = vec![id];
+    b.add_image(2, 2, vec![255; 16]);
+    b.commit_now();
+    b.filter = "cr".into();
+    b.view = View::List;
+    b.picked = vec![id];
+    let im = b.doc.boards[0].columns[0].cards[0].images[0];
+    b.run("delete");
+    b.step_board(false);
+    assert_eq!(card(&b.doc.boards[0], id).unwrap().images, [im]);
+    assert!(b.imgs.contains_key(&im) && b.view == View::List && b.filter == "cr");
+    assert_eq!(b.past.next(false), crate::modules::UndoNext::Step(String::new()));
+    b.step_board(true);
+    assert!(card(&b.doc.boards[0], id).is_none());
+    assert_eq!(b.past.next(true), crate::modules::UndoNext::Nothing);
+}
+#[test]
+fn select_all_picks_what_the_view_shows() {
+    let mut b = Board::fresh();
+    let ids: Vec<u32> = (0..3).map(|k| b.new_card(0, k, "x", 0, None)).collect();
+    card_mut(&mut b.doc.boards[0], ids[0]).unwrap().archived = true;
+    b.doc.boards[0].columns[1].folded = true;
+    b.run("selall");
+    assert_eq!(b.picked, [ids[2]], "not the archived one, nor the one in a folded column");
+    b.view = View::Archive;
+    b.run("selall");
+    assert_eq!(b.picked, [ids[0]]);
+    b.view = View::List;
+    b.run("selall");
+    assert_eq!(b.picked, ids[1..]);
+}
+#[test]
+fn a_lane_of_another_board_gives_its_own_label() {
+    let mut b = Board::fresh();
+    let id = b.new_card(0, 0, "x", 0, None);
+    card_mut(&mut b.doc.boards[0], id).unwrap().labels = vec![0];
+    b.run("board");
+    b.doc.boards[1].labels = vec![("Late".into(), PALETTE[0]), ("Early".into(), PALETTE[1])];
+    b.group = 5;
+    b.move_cards(0, &[id], 1, 0, None, Some("1"));
+    let bd = &b.doc.boards[1];
+    let names: Vec<&str> = bd.columns[0].cards[0].labels.iter().map(|l| bd.labels[*l].0.as_str()).collect();
+    assert_eq!(names, ["Early", "Art"]);
+}
+#[test]
+fn a_picture_that_cannot_be_read_is_kept() {
+    let mut b = Board::fresh();
+    let id = b.new_card(0, 0, "x", 0, None);
+    card_mut(&mut b.doc.boards[0], id).unwrap().images = vec![7];
+    let mut e: HashMap<String, Vec<u8>> = b.entries_of(&[0], true).into_iter().collect();
+    e.insert("img/7.png".into(), b"broken".to_vec());
+    let mut c = Board::fresh();
+    c.import(&e);
+    assert_eq!(c.board_entries(&[1])[1].1, b"broken");
+}
+#[test]
+fn a_copied_board_keeps_its_pictures_and_has_its_own_name() {
+    let mut b = Board::fresh();
+    let id = b.new_card(0, 0, "x", 0, None);
+    b.picked = vec![id];
+    b.add_image(2, 2, vec![255; 16]);
+    b.run("dupboard");
+    b.active = 0;
+    b.run("dupboard");
+    let names: Vec<(&str, &str)> = b.doc.boards.iter().map(|b| (b.name.as_str(), b.key.as_str())).collect();
+    assert_eq!(names, [("Board", "KLN"), ("Board copy", "KLN2"), ("Board copy 2", "KLN3")]);
+    assert_eq!(b.board_entries(&[1]).len(), 2);
+}
+#[test]
+fn a_day_moves_both_dates_of_a_card() {
+    let mut c = Card { start: "2026-12-01".into(), due: "2026-12-05".into(), ..Card::default() };
+    move_dates(&mut c, Some(2), "2026-12-05");
+    assert_eq!((c.start.as_str(), c.due.as_str()), ("2026-12-03", "2026-12-07"));
+    let mut c = Card::default();
+    move_dates(&mut c, Some(2), "2026-12-05");
+    assert_eq!((c.start.as_str(), c.due.as_str()), ("", "2026-12-05"));
+}
+#[test]
+fn a_file_edited_by_hand_is_put_right() {
+    let mut doc: Doc =
+        serde_json::from_str(r#"{"boards":[{"columns":[]},{"columns":[{"state":9,"cards":[{"priority":200,"kind":80}]}]}]}"#).unwrap();
+    repair(&mut doc);
+    assert_eq!(doc.boards[0].columns.len(), 1);
+    let col = &doc.boards[1].columns[0];
+    assert_eq!((col.state, col.cards[0].priority, col.cards[0].kind, col.cards[0].id), (4, 4, 5, 1));
 }

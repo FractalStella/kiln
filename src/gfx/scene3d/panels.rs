@@ -1,5 +1,6 @@
+use super::model_keys::Cmd;
 use super::*;
-use anyhow::Context as _;
+use crate::theme::{SPACE_XS, look};
 use std::cell::RefCell;
 
 type ShapeThumb = Vec<(Vec<egui::Pos2>, f32)>;
@@ -110,6 +111,9 @@ pub(super) fn ask_import_dialog() {
     });
 }
 
+/// The grid sizes the bars and the bracket keys offer, in metres.
+pub(super) const GRID_SIZES: [f32; 7] = [0.0625, 0.125, 0.25, 0.5, 1.0, 2.0, 4.0];
+
 impl BuildTab {
     pub(super) fn ask_import(&mut self) {
         ask_import_dialog();
@@ -123,336 +127,25 @@ impl BuildTab {
         }
         self.thumbs.get(&id).map(|(_, h)| h.id())
     }
-    /// The object's position, rotation or scale. Returns (changed, done).
-    fn f3(ui: &mut egui::Ui, label: &str, v: &mut [f32; 3], speed: f64, deg: bool) -> (bool, bool) {
+    /// The object's position, rotation or scale. Answers whether it changed.
+    pub(super) fn f3(ui: &mut egui::Ui, label: &str, v: &mut [f32; 3], speed: f64, deg: bool, ink: Color32) -> bool {
         let before = if deg { v.map(f32::to_degrees) } else { *v };
         let mut now = before;
-        let row = crate::theme::kit::VecRow::new(label, &mut now).speed(speed).suffix(if deg { "°" } else { "" }).show(ui);
+        let row = crate::theme::kit::VecRow::new(label, &mut now).ink(ink).speed(speed).suffix(if deg { "°" } else { "" }).show(ui);
         for i in 0..3 {
             // Only what was edited: turning degrees into radians and back is not exact.
             if now[i] != before[i] {
                 v[i] = if deg { now[i].to_radians() } else { now[i] };
             }
         }
-        (row.changed, row.done)
+        row.changed
     }
 
     pub(super) fn top_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        let level = self.kind == Kind::Level;
-        let me = RefCell::new((&mut *self, &mut *scene, &mut *cx));
-        crate::theme::module_bar(
-            ui,
-            if level { "level" } else { "model" },
-            |ui| {
-                let mut g = me.borrow_mut();
-                let (this, scene, cx) = &mut *g;
-                if this.kind == Kind::Model {
-                    this.mode_switch(ui, scene);
-                }
-                if this.kind == Kind::Level {
-                    let mut q = this.quad;
-                    if crate::theme::segmented(
-                        ui,
-                        &mut q,
-                        &[(false, "1 view", "One big view (Alt+Q)"), (true, "4 views", "Top, front, side and 3D at once (Alt+Q)")],
-                    ) && q != this.quad
-                    {
-                        this.toggle_quad();
-                    }
-                    if ui
-                        .add(crate::theme::kit::Button::new("✨ Generate…").selected(this.lgen.open))
-                        .on_hover_text("Dungeons, caves, mazes and arenas from a seed: preview the map, shuffle, build")
-                        .clicked()
-                    {
-                        this.lgen.open = !this.lgen.open;
-                    }
-                    let pl = crate::theme::kit::menu_button(ui, "Play", |ui| {
-                        if crate::ui::menu::item(ui, "play", "Play from here  F5")
-                            .on_hover_text("Walk the level in first person from the camera, with collision")
-                            .clicked()
-                        {
-                            let c = ui.ctx().clone();
-                            this.start_play(scene, &c, false);
-                            ui.close();
-                        }
-                        if crate::ui::menu::item(ui, "play", "Play from the spawn  Shift+F5").clicked() {
-                            let c = ui.ctx().clone();
-                            this.start_play(scene, &c, true);
-                            ui.close();
-                        }
-                        ui.separator();
-                        if crate::ui::menu::item(ui, "play", "Run in Godot  Ctrl+F5")
-                            .on_hover_text("Export into your Godot project and open it there with a simple first-person player")
-                            .clicked()
-                        {
-                            this.run_in_godot(scene, cx);
-                            ui.close();
-                        }
-                    });
-                    let _ = pl;
-                    let n = this.lv.check.items.iter().filter(|p| p.level > 0).count();
-                    let lab = if this.lv.check.ran && n > 0 { format!("Check ({n})") } else { "Check".to_string() };
-                    if ui
-                        .add(crate::theme::kit::Button::new(lab).selected(this.checker_shown(ui.ctx())))
-                        .on_hover_text(
-                            "Find problems: no spawn, spawn in a wall, no colliders, leaks, flickering faces, missing textures (F7)",
-                        )
-                        .clicked()
-                    {
-                        this.toggle_checker(ui.ctx(), scene, cx.shared);
-                    }
-                    ui.separator();
-                }
-                let mut edit = this.sel.mode != Mode::Object;
-                if crate::theme::segmented(
-                    ui,
-                    &mut edit,
-                    &[
-                        (false, "Object", "Work on whole objects (Tab)"),
-                        (true, "Edit", "Work on the faces, edges and vertices of the selected mesh (Tab)"),
-                    ],
-                ) {
-                    let m = if edit {
-                        if this.last_edit_mode == Mode::Object { Mode::Face } else { this.last_edit_mode }
-                    } else {
-                        if this.sel.mode != Mode::Object {
-                            this.last_edit_mode = this.sel.mode;
-                        }
-                        Mode::Object
-                    };
-                    if !this.tool.modes().contains(&m) {
-                        this.set_tool(Tool::Select);
-                    }
-                    this.set_mode(scene, m);
-                }
-                if edit {
-                    ui.spacing_mut().item_spacing.x = 2.0;
-                    for (m, icon, k, l) in [
-                        (Mode::Vertex, "vertex", "1", "Vertex select"),
-                        (Mode::Edge, "edge", "2", "Edge select"),
-                        (Mode::Face, "face", "3", "Face select"),
-                    ] {
-                        let ok = this.tool.modes().contains(&m);
-                        let note = this.tool.mode_note();
-                        let r = crate::theme::enabled_group(ui, ok, "This part cannot be picked on this object", |ui| {
-                            crate::theme::tool_button(ui, icon, this.sel.mode == m, l, k, "Pick and edit this part of the mesh")
-                                .on_disabled_hover_text(note)
-                        })
-                        .inner;
-                        if r.clicked() {
-                            this.set_mode(scene, m);
-                        }
-                    }
-                    ui.spacing_mut().item_spacing.x = 6.0;
-                }
-                ui.add_space(4.0);
-                crate::ui::menu::named(ui, "eye", "View", |ui| this.view_menu_bar(ui, scene));
-                if this.kind == Kind::Level
-                    && crate::theme::kit::selectable_label(ui, this.view.game, "Game look")
-                        .on_hover_text("The level with its own sun, fog and sky, as in the game. Set them under Scene > Environment. Top, Front and Side stay evenly lit")
-                        .clicked()
-                {
-                    this.view.game = !this.view.game;
-                }
-                if this.kind == Kind::Level {
-                    crate::ui::menu::named(ui, "world", "World", |ui| {
-                        for (name, env) in crate::gfx::scene3d::world::presets() {
-                            if crate::ui::menu::item(ui, "", &name)
-                                .on_hover_text("Start from this sky, fog and light. Everything stays editable in Env")
-                                .clicked()
-                            {
-                                scene.env = env;
-                                scene.touch_xf();
-                                this.commit(scene, "environment");
-                                ui.close();
-                            }
-                        }
-                    });
-                    crate::ui::menu::named(ui, "camera", "Camera", |ui| {
-                        for v in [ViewName::Persp, ViewName::Top, ViewName::Front, ViewName::Right] {
-                            if crate::ui::menu::choice(ui, this.cam.view == v, &v.label()).clicked() {
-                                this.cam.set_view(v);
-                                ui.close();
-                            }
-                        }
-                        let cams: Vec<(ObjId, String)> =
-                            scene.objects.iter().filter(|o| o.kind == ObjKind::Camera).map(|o| (o.id, o.name.clone())).collect();
-                        if !cams.is_empty() {
-                            ui.separator();
-                        }
-                        for (id, name) in cams {
-                            if crate::ui::menu::item(ui, "camera", &format!("Look through {name}")).clicked() {
-                                if let Some(o) = scene.obj(id) {
-                                    let fov = o.cam.as_ref().map_or(50.0, |c| c.fov);
-                                    let w = scene.world_of(id);
-                                    this.cam.look_through(w, fov);
-                                }
-                                ui.close();
-                            }
-                        }
-                    });
-                }
-                crate::theme::kit::menu_button(ui, "Select", |ui| {
-                    this.select_menu(ui, scene);
-                    if edit && this.kind == Kind::Model {
-                        ui.separator();
-                        crate::ui::menu::sub(ui, "select", "More ways to select", |ui| {
-                            let list = super::model_keys::entries(super::model_keys::MenuKind::SelectTools)
-                                .1
-                                .into_iter()
-                                .map(|e| (e.0, e.2))
-                                .collect();
-                            this.command_buttons(ui, scene, cx, list);
-                        });
-                    }
-                });
-                crate::theme::kit::menu_button(ui, "Add", |ui| this.add_menu_bar(ui, scene, cx));
-                if edit {
-                    crate::theme::kit::menu_button(ui, "Mesh", |ui| {
-                        if let Some(op) = this.mesh_items(ui, scene) {
-                            this.mesh_op(scene, op);
-                        }
-                    });
-                }
-                if edit && this.kind == Kind::Model {
-                    use super::model_keys::MenuKind;
-                    for (title, kind) in [
-                        ("Vertex", MenuKind::VertexMenu),
-                        ("Edge", MenuKind::EdgeMenu),
-                        ("Face", MenuKind::FaceMenu),
-                        ("Shape tools", MenuKind::MeshTools),
-                        ("UV", MenuKind::Uv),
-                    ] {
-                        crate::theme::kit::menu_button(ui, title, |ui| {
-                            let list = super::model_keys::entries(kind).1.into_iter().map(|e| (e.0, e.2)).collect();
-                            this.command_buttons(ui, scene, cx, list);
-                        });
-                    }
-                } else {
-                    crate::theme::kit::menu_button(ui, "Object", |ui| {
-                        if this.kind == Kind::Model {
-                            use super::model_keys::MenuKind;
-                            for (title, kind) in [("Apply", MenuKind::Apply), ("Snap", MenuKind::Snap), ("Mirror", MenuKind::Mirror)] {
-                                crate::ui::menu::sub(ui, "", &title, |ui| {
-                                    let list = super::model_keys::entries(kind).1.into_iter().map(|e| (e.0, e.2)).collect();
-                                    this.command_buttons(ui, scene, cx, list);
-                                });
-                            }
-                            crate::ui::menu::sub(ui, "pivot", "Set Origin", |ui| {
-                                use super::model_keys::Cmd;
-                                this.command_buttons(
-                                    ui,
-                                    scene,
-                                    cx,
-                                    vec![
-                                        ("Origin to Geometry", Cmd::OriginToGeometry),
-                                        ("Origin to 3D Cursor", Cmd::OriginToCursor),
-                                        ("Geometry to Origin", Cmd::GeometryToOrigin),
-                                    ],
-                                );
-                            });
-                            ui.separator();
-                        }
-                        if let Some(op) = this.object_items(ui, scene) {
-                            this.obj_op(scene, op);
-                        }
-                    });
-                }
-            },
-            |ui| {
-                let mut g = me.borrow_mut();
-                let (this, scene, _) = &mut *g;
-                if crate::theme::quiet_button(ui, "Import…", "Import a .glb, .gltf, .vrm or .fbx (or drop one on the window): meshes, hierarchy, materials + textures, cameras, lights, bones, shape keys, animations").clicked() { ask_import_dialog(); }
-                ui.add_space(6.0);
-                let mut gs = scene.grid;
-                crate::theme::kit::ComboBox::from_id_salt("grid")
-                    .selected_text(format!("{gs} m"))
-                    .width(64.0)
-                    .show_ui(ui, |ui| {
-                        for v in [0.0625, 0.125, 0.25, 0.5, 1.0, 2.0, 4.0] {
-                            crate::theme::kit::selectable_value(ui, &mut gs, v, format!("{v} m"));
-                        }
-                    })
-                    .response
-                    .on_hover_text(if level { "Grid size ([ and ])" } else { "Grid size" });
-                if gs != scene.grid {
-                    scene.grid = gs;
-                    this.commit(scene, "grid");
-                }
-                if this.kind == Kind::Model {
-                    use super::model_ops::Pivot;
-                    crate::theme::kit::ComboBox::from_id_salt("model_pivot")
-                        .selected_text(this.mk.pivot.label())
-                        .width(104.0)
-                        .show_ui(ui, |ui| {
-                            for p in Pivot::ALL {
-                                crate::theme::kit::selectable_value(ui, &mut this.mk.pivot, p, p.label());
-                            }
-                        })
-                        .response
-                        .on_hover_text("Pivot point for rotating and scaling");
-                }
-                if this.kind == Kind::Model {
-                    this.workspace_box(ui, scene);
-                }
-                if this.kind == Kind::Model {
-                    use super::xform::Orient;
-                    crate::theme::kit::ComboBox::from_id_salt("model_orient")
-                        .selected_text(this.mk.orient.label())
-                        .width(70.0)
-                        .show_ui(ui, |ui| {
-                            for (o, l) in Orient::ALL {
-                                crate::theme::kit::selectable_value(ui, &mut this.mk.orient, o, l);
-                            }
-                        })
-                        .response
-                        .on_hover_text("Orientation: which way the move, turn and scale axes point. Press an axis key twice to switch");
-                }
-                if this.kind == Kind::Model {
-                    use super::model_ops::SnapTo;
-                    crate::theme::kit::ComboBox::from_id_salt("model_snap_to")
-                        .selected_text(this.mk.snap_to.label())
-                        .width(86.0)
-                        .show_ui(ui, |ui| {
-                            for to in SnapTo::ALL {
-                                crate::theme::kit::selectable_value(ui, &mut this.mk.snap_to, to, to.label());
-                            }
-                            ui.separator();
-                            crate::theme::kit::checkbox(ui, &mut this.mk.snap_align, "Turn objects to face the surface");
-                        })
-                        .response
-                        .on_hover_text("Snap To: what moving snaps to while Snap is on, or while Ctrl is held");
-                }
-                crate::theme::kit::switch(ui, &mut this.snap, "Snap", "").on_hover_text(if level {
-                    "Snap moves and new brushes to the grid (Shift+G)"
-                } else {
-                    "Snap moves and new shapes to the grid"
-                });
-                if level {
-                    let mut l = scene.tex_lock;
-                    if crate::theme::kit::switch(ui, &mut l, "Texture lock", "").on_hover_text("On: moving a brush takes its world-aligned textures along. Off: object-aligned textures stay put in the world while the brush slides under them (Alt+T)").changed() { scene.tex_lock = l; this.commit(scene, "texture lock"); }
-                }
-            },
-        );
-        self.poll_files(ui, scene, cx);
-    }
-    pub(super) fn workspace_box(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
-        const NAMES: [&str; 8] =
-            ["Modelling", "Sculpting", "UV editing", "Texture painting", "Materials", "Rigging", "Animation", "Rendering"];
-        let now = self.mk.workspace.min(7) as usize;
-        crate::theme::kit::ComboBox::from_id_salt("model_workspace")
-            .selected_text(NAMES[now])
-            .width(112.0)
-            .show_ui(ui, |ui| {
-                for (i, n) in NAMES.iter().enumerate() {
-                    if crate::theme::kit::selectable_label(ui, i == now, *n).clicked() {
-                        self.workspace(scene, i as u8);
-                        ui.ctx().request_repaint();
-                    }
-                }
-            })
-            .response
-            .on_hover_text("Workspace: sets the tools and panels up for one kind of work");
+        match self.kind {
+            Kind::Model => self.model_bar(ui, scene, cx),
+            Kind::Level => self.level_bar(ui, scene, cx),
+        }
     }
     pub(super) fn poll_files(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         self.poll_conversion(ui.ctx(), scene, cx.shared);
@@ -481,262 +174,14 @@ impl BuildTab {
         }
         self.poll_refs(scene, cx);
     }
-    fn view_menu_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
-        ui.set_min_width(290.0);
-        let model = self.kind == Kind::Model;
-        for (v, k) in [
-            (ViewName::Persp, if model { "Numpad 0" } else { "" }),
-            (ViewName::Top, if model { "Numpad 7" } else { "" }),
-            (ViewName::Front, if model { "Numpad 1" } else { "" }),
-            (ViewName::Right, if model { "Numpad 3" } else { "" }),
-        ] {
-            if crate::ui::menu::choice(ui, self.cam.view == v, &format!("{}  {}", &v.label(), k)).clicked() {
-                self.cam.set_view(v);
-                ui.close();
-            }
+    pub(super) fn show_hidden(&mut self, scene: &mut BuildScene) {
+        for o in scene.objects.iter_mut() {
+            o.visible = true;
         }
-        if model {
-            if crate::ui::menu::tick(ui, self.cam.view == ViewName::Persp && self.cam.flat, "Orthographic  Numpad 5").clicked() {
-                self.cam.free();
-                self.cam.flat = !self.cam.flat;
-                ui.close();
-            }
-        }
-        if crate::ui::menu::item(ui, "portrait", &format!("Render image…  {}", if model { "F12" } else { "" }))
-            .on_hover_text("A PNG with the game lighting: any size, see-through background, or a sheet from many directions")
-            .clicked()
-        {
-            self.still.open = true;
-            self.still.status.clear();
-            ui.close();
-        }
-        if crate::ui::menu::tick(ui, self.quad, "Four views  Alt+Q").on_hover_text("Top, front, side and 3D at once").clicked() {
-            self.toggle_quad();
-            ui.close();
-        }
-        ui.separator();
-        if crate::ui::menu::item(ui, "select", &format!("Frame selected  {}", if model { "Numpad ." } else { "F" })).clicked() {
-            self.focus(scene);
-            ui.close();
-        }
-        if crate::ui::menu::tick(ui, self.iso.is_some(), "Isolate selection  /").clicked() {
-            self.toggle_isolate(scene);
-            ui.close();
-        }
-        if crate::ui::menu::item(ui, "eye", "Show hidden  Alt+H").clicked() {
-            for o in scene.objects.iter_mut() {
-                o.visible = true;
-            }
-            scene.touch();
-            self.commit(scene, "unhide");
-            ui.close();
-        }
-        if model {
-            self.overlay_menu(ui);
-            if crate::ui::menu::item(ui, "move", "Walk through the scene  Shift+`").clicked() {
-                self.start_walk();
-                ui.close();
-            }
-        }
-        crate::theme::section(ui, "Overlays and look");
-        render::view_ui(ui, "build", &mut self.view, render::ViewUi { game: true, xray: true, shading: true });
-        crate::ui::menu::check(ui, &mut self.view.colliders, "Colliders")
-            .on_hover_text("Green wire over every mesh with a collider. Collider-only meshes always show as wire");
-        ui.horizontal(|ui| {
-            ui.label("Gizmo axes");
-            crate::theme::kit::selectable_value(ui, &mut self.local_space, false, "World");
-            crate::theme::kit::selectable_value(ui, &mut self.local_space, true, "Local");
-        });
-        if self.view.filter_animates() {
-            ui.ctx().request_repaint();
-        }
+        scene.touch();
+        self.commit(scene, "unhide");
     }
-    fn select_menu(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
-        ui.set_min_width(220.0);
-        let edit = self.sel.mode != Mode::Object;
-        let n = if edit { self.sel.sub_count() } else { self.sel.objs.len() };
-        if crate::ui::menu::item(ui, "select", "All  A").clicked() {
-            ops::select_all(scene, &mut self.sel);
-            ui.close();
-        }
-        if crate::ui::menu::item(ui, "close", "None  Alt+A").clicked() {
-            ops::select_none(scene, &mut self.sel);
-            ui.close();
-        }
-        if crate::ui::menu::item(ui, "invert", "Invert  Ctrl+I").clicked() {
-            ops::invert(scene, &mut self.sel);
-            ui.close();
-        }
-        ui.separator();
-        if edit {
-            if crate::ui::menu::item_if(ui, n > 0, "grow", &format!("Grow  {}", if self.kind == Kind::Model { "Ctrl+Num +" } else { "=" }))
-                .on_disabled_hover_text("Select something first")
-                .on_hover_text("Adds the elements around the selection")
-                .clicked()
-            {
-                ops::grow(scene, &mut self.sel);
-                ui.close();
-            }
-            if crate::ui::menu::item_if(ui, n > 0, "linked", "Linked  Ctrl+L")
-                .on_disabled_hover_text("Select something first")
-                .on_hover_text("Everything connected to the selection")
-                .clicked()
-            {
-                ops::select_linked(scene, &mut self.sel);
-                ui.close();
-            }
-        } else {
-            let kids = scene.objects.iter().any(|o| o.parent.is_some_and(|p| self.sel.objs.contains(&p)));
-            if crate::ui::menu::item_if(ui, kids, "group", "Children").on_disabled_hover_text("The selection has no children").clicked() {
-                ops::select_children(scene, &mut self.sel);
-                ui.close();
-            }
-        }
-        if crate::ui::menu::choice(
-            ui,
-            self.tool == Tool::Linked,
-            &format!("Linked under the pointer…  {}", if self.kind == Kind::Level { "L" } else { "" }),
-        )
-        .on_hover_text("Tool: click a part to select everything connected to it")
-        .clicked()
-        {
-            self.set_tool(Tool::Linked);
-            ui.close();
-        }
-    }
-    pub(super) fn add_menu_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        ui.set_min_width(220.0);
-        let level = self.kind == Kind::Level;
-        if level {
-            if crate::ui::menu::item(ui, "cube", "Block brush  B").on_hover_text("Drag on the grid or a surface to draw a box").clicked() { self.set_tool(Tool::Block); ui.close(); }
-            if crate::ui::menu::item(ui, "room", "Room  N").on_hover_text("Drag to draw a room (floor, walls, open top)").clicked() { self.set_tool(Tool::Room); ui.close(); }
-            if crate::ui::menu::item(ui, "fog", "Fog wall  Shift+F").clicked() { self.set_tool(Tool::Fog); ui.close(); }
-            self.sprite_menu(ui, scene, cx);
-        } else if crate::ui::menu::item(ui, "user", "New low-poly character").on_hover_text("Half a cube with a Mirror modifier (clipping on), a fine grid and Extrude ready: model one side, the other follows. Add Subdivision Surface in the Modifiers tab for a smoother look").clicked() { self.new_character(scene); ui.close(); }
-        if !level
-            && crate::ui::menu::item(ui, "vertex", "Single vertex")
-                .on_hover_text("One point at the 3D cursor. Extrude it (Shift+E) to draw edges")
-                .clicked()
-        {
-            self.single_vertex(scene);
-            ui.close();
-        }
-        if !level {
-            crate::ui::menu::sub(ui, "curve", "Curve", |ui| {
-                for (key, label) in curves::PRESETS {
-                    if crate::ui::menu::item(ui, "", &label).clicked() {
-                        self.add_curve(scene, key);
-                        ui.close();
-                    }
-                }
-                if crate::ui::menu::item(ui, "edge", "From the selected loose edges").clicked() {
-                    self.curve_from_wires(scene);
-                    ui.close();
-                }
-            });
-        }
-        if !level {
-            let list = scene.collections.clone();
-            if !list.is_empty() {
-                crate::ui::menu::sub(ui, "group", "Collection instance", |ui| {
-                    for c in list {
-                        if crate::ui::menu::item(ui, "", &c.name).clicked() {
-                            self.add_instance(scene, c.id);
-                            ui.close();
-                        }
-                    }
-                });
-            }
-        }
-        if !level && crate::ui::menu::item(ui, "text", "3D text").clicked() {
-            self.add_text(scene, cx);
-            ui.close();
-        }
-        if !level
-            && crate::ui::menu::item(ui, "grid", "Lattice")
-                .on_hover_text("A cage that bends a mesh. With a mesh selected it is fitted round it and wired up")
-                .clicked()
-        {
-            self.add_lattice(scene);
-            ui.close();
-        }
-        crate::ui::menu::sub(ui, "cube", "Shape", |ui| {
-            for p in emesh::PRIMS.iter().filter(|p| p.group.is_empty()) {
-                if crate::ui::menu::item(ui, "", &p.short).clicked() {
-                    self.add_prim(scene, cx, p.key);
-                    ui.close();
-                }
-            }
-        });
-        crate::ui::menu::sub(ui, "scatter", "Foliage", |ui| {
-            for p in emesh::PRIMS.iter().filter(|p| p.group == "foliage") {
-                if crate::ui::menu::item(ui, "", &p.short).clicked() {
-                    self.add_prim(scene, cx, p.key);
-                    ui.close();
-                }
-            }
-        });
-        crate::ui::menu::sub(ui, "user", "Character part", |ui| {
-            for p in emesh::PRIMS.iter().filter(|p| p.group == "character") {
-                if crate::ui::menu::item(ui, "", &p.short).clicked() {
-                    self.add_prim(scene, cx, p.key);
-                    ui.close();
-                }
-            }
-        });
-        ui.separator();
-        for (k, l) in [
-            ("omni", "Light"),
-            ("spot", "Spot light"),
-            ("dir", "Sun"),
-            ("area", "Area light"),
-            ("spawn", "Player spawn"),
-            ("empty", "Marker"),
-        ] {
-            if crate::ui::menu::item(ui, "", &l).clicked() {
-                let pl = self.place(self.view_center(), 0.0);
-                self.set_tool(Tool::Select);
-                ops::add_entity(scene, &mut self.sel, k, &pl);
-                self.commit(scene, "add entity");
-                ui.close();
-            }
-        }
-        if crate::ui::menu::item(ui, "camera", &format!("Camera  {}", if level { "Shift+K" } else { "" }))
-            .on_hover_text("Click in the view to place it")
-            .clicked()
-        {
-            self.set_tool(Tool::Camera);
-            ui.close();
-        }
-        if !level && crate::ui::menu::item(ui, "bone", "Bone").on_hover_text("Drag in the view to draw a bone chain").clicked() {
-            self.set_tool(Tool::Bone);
-            ui.close();
-        }
-        ui.separator();
-        crate::ui::menu::sub(ui, "portrait", "Reference image", |ui| {
-            crate::theme::note(ui, crate::theme::Tone::Teal, "An image behind your model to trace, never exported");
-            for (key, l) in [("ref_0", "Front…"), ("ref_1", "Side…"), ("ref_2", "Top…")] {
-                if crate::ui::menu::item(ui, "", &l).clicked() {
-                    crate::ui::files::pick(key, || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
-                    ui.close();
-                }
-            }
-        });
-        crate::theme::note(ui, crate::theme::Tone::Teal, "Or drag one in from the Shapes shelf under the view");
-    }
-    fn add_prim(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, key: &str) {
-        let pl = self.place(self.view_center(), 0.0);
-        self.set_tool(Tool::Select);
-        let m = self.active_mat;
-        if ops::add_primitive(scene, &mut self.sel, cx.shared, key, &pl, m).is_some() {
-            if self.kind == Kind::Model {
-                self.as_model_primitive(scene, key);
-            } else {
-                self.commit(scene, "add shape");
-            }
-        }
-    }
-    fn new_character(&mut self, scene: &mut BuildScene) {
+    pub(super) fn new_character(&mut self, scene: &mut BuildScene) {
         let id = scene.add_mesh_object("Character", {
             let mut m = emesh::make_box(1.0, 1.0, 1.0);
             for f in m.faces.iter_mut() {
@@ -761,152 +206,6 @@ impl BuildTab {
         self.want_panel = Some(super::docks::OBJECT);
         self.commit(scene, "new character");
         self.focus(scene);
-    }
-    fn object_items(&self, ui: &mut egui::Ui, scene: &BuildScene) -> Option<ObjOp> {
-        ui.set_min_width(230.0);
-        let n = self.sel.objs.len();
-        let meshes = self.sel.objs.iter().filter(|i| scene.obj(**i).is_some_and(|o| o.is_mesh())).count();
-        let has_parent = self.sel.objs.iter().any(|i| scene.obj(*i).is_some_and(|o| o.parent.is_some()));
-        let has_kids = scene.objects.iter().any(|o| o.parent.is_some_and(|p| self.sel.objs.contains(&p)));
-        let mut out = None;
-        if self.kind == Kind::Model {
-            let tip = "Copies the detail of one model onto a simpler one as a picture. Uses the free program Blender";
-            if crate::platform::blender::ui::button(ui, "Bake normal map…", tip, "Baking a normal map") {
-                out = Some(ObjOp::BakeNormal);
-                ui.close();
-            }
-            ui.separator();
-        }
-        let mut row = |ui: &mut egui::Ui, on: bool, l: &str, k: &str, tip: &str, off: &str, op: ObjOp| {
-            let r = crate::ui::menu::item_if(ui, on, "", &format!("{}  {}", &l, k));
-            let r = if tip.is_empty() { r } else { r.on_hover_text(tip) };
-            if r.on_disabled_hover_text(off).clicked() {
-                out = Some(op);
-                ui.close();
-            }
-        };
-        let one = "Select an object first";
-        row(ui, n > 0, "Duplicate", "Shift+D", "", one, ObjOp::Duplicate);
-        row(ui, n > 0, "Rename", "F2", "", one, ObjOp::Rename);
-        row(ui, n > 0, "Delete", "X", "", one, ObjOp::Delete);
-        ui.separator();
-        row(ui, n > 1, "Join", "Ctrl+J", "Make the selected meshes one object", "Select two or more meshes", ObjOp::Join);
-        row(
-            ui,
-            n > 1,
-            "Parent to active",
-            "Ctrl+P",
-            "The last clicked becomes the parent of the others",
-            "Select two or more objects: the last clicked becomes the parent",
-            ObjOp::Parent,
-        );
-        row(ui, has_parent, "Clear parent", "Alt+P", "", "The selection has no parent", ObjOp::Unparent);
-        row(ui, has_kids, "Select children", "", "", "The selection has no children", ObjOp::Children);
-        ui.separator();
-        row(
-            ui,
-            meshes > 0,
-            "Shade smooth",
-            "",
-            "Normals averaged across faces less than 60 degrees apart (hard edges stay hard)",
-            "Select a mesh",
-            ObjOp::Smooth,
-        );
-        row(ui, meshes > 0, "Shade flat", "", "Hard faceted look", "Select a mesh", ObjOp::Flat);
-        row(ui, meshes > 0, "Apply scale", "", "Bake the scale into the mesh: scale becomes 1", "Select a mesh", ObjOp::ApplyScale);
-        row(
-            ui,
-            meshes > 0,
-            "Modifiers…",
-            "",
-            "Mirror, Subdivision Surface, Solidify, Bevel, Array, Decimate…: the Modifiers tab on the right",
-            "Select a mesh",
-            ObjOp::Modifiers,
-        );
-        let with_mods = self.sel.objs.iter().any(|i| scene.obj(*i).is_some_and(|o| !o.mods.is_empty()));
-        row(
-            ui,
-            with_mods,
-            "Apply modifiers",
-            "",
-            "Bake the modifiers shown in the view into the mesh (Convert to mesh)",
-            "The selection has no modifiers",
-            ObjOp::ApplyMods,
-        );
-        let picked = self.sel.sub_count() > 0;
-        let mut anchor = None;
-        crate::theme::enabled_group(ui, meshes > 0, "The scene has no meshes yet", |ui| {
-            crate::ui::menu::sub(ui, "anchor", "Anchor point", |ui| {
-                use ops::Anchor as A;
-                for (a, label, tip, on) in [
-                    (A::Bottom, "Bottom centre", "Stands on the floor: handy for props, doors and characters", true),
-                    (A::Centre, "Centre", "The middle of the shape", true),
-                    (A::Top, "Top centre", "For things that hang", true),
-                    (A::Corner, "Lowest corner", "Lines up cleanly on the grid", true),
-                    (
-                        A::Selection,
-                        "Selected points",
-                        "The middle of the points, edges or faces picked in edit mode: put a hinge on an edge",
-                        picked,
-                    ),
-                    (A::World, "World origin", "The middle of the scene", true),
-                ] {
-                    if crate::ui::menu::item_if(ui, on, "", &label)
-                        .on_hover_text(tip)
-                        .on_disabled_hover_text("Pick points, edges or faces first")
-                        .clicked()
-                    {
-                        anchor = Some(ObjOp::Anchor(a));
-                        ui.close();
-                    }
-                }
-            })
-            .response
-            .on_hover_text("The point an object turns, scales and snaps around. The shape itself does not move")
-        });
-        ui.separator();
-        row(
-            ui,
-            meshes > 1,
-            "Merge shapes",
-            "",
-            "Fuses them into one shell, removing what ends up inside. The last clicked acts on the others, then gets hidden",
-            "Select two or more meshes",
-            ObjOp::Union,
-        );
-        row(
-            ui,
-            meshes > 1,
-            "Keep overlap",
-            "",
-            "Keeps only where they overlap. The last clicked acts on the others, then gets hidden",
-            "Select two or more meshes",
-            ObjOp::Intersect,
-        );
-        if self.kind == Kind::Level {
-            row(
-                ui,
-                meshes > 1,
-                "Subtract (carve)",
-                "",
-                "Carves the last clicked brush out of the others, then hides it",
-                "Select the brushes to carve, then Shift-click the carving brush last",
-                ObjOp::Subtract,
-            );
-            row(
-                ui,
-                meshes > 0,
-                "Hollow",
-                "Ctrl+Shift+H",
-                "Turns a solid brush into a room with walls (thickness in the Clip options)",
-                "Select a solid brush",
-                ObjOp::Hollow,
-            );
-        }
-        ui.separator();
-        row(ui, n > 0, "Hide", "H", "", one, ObjOp::Hide);
-        row(ui, n > 0 || self.iso.is_some(), if self.iso.is_some() { "Exit isolate" } else { "Isolate" }, "/", "", one, ObjOp::Isolate);
-        anchor.or(out)
     }
     pub(super) fn set_subdivision(&mut self, scene: &mut BuildScene, level: u8) {
         let ids: Vec<ObjId> = self.sel.objs.iter().copied().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())).collect();
@@ -941,282 +240,6 @@ impl BuildTab {
         self.commit(scene, "subdivision level");
         crate::modules::notify_brief(format!("Subdivision level {level}"));
     }
-    pub(super) fn obj_op(&mut self, scene: &mut BuildScene, op: ObjOp) {
-        match op {
-            ObjOp::BakeNormal => self.open_normal_bake(),
-            ObjOp::Duplicate => self.run(scene, |s, sel| ops::duplicate(s, sel)),
-            ObjOp::Delete => self.run(scene, |s, sel| ops::delete_selection(s, sel)),
-            ObjOp::Rename => self.begin_rename(scene),
-            ObjOp::Join => self.run(scene, |s, sel| ops::join(s, sel)),
-            ObjOp::Parent => self.run(scene, |s, sel| ops::parent_to_active(s, sel)),
-            ObjOp::Unparent => self.run(scene, |s, sel| ops::clear_parent(s, sel)),
-            ObjOp::Children => ops::select_children(scene, &mut self.sel),
-            ObjOp::Flat | ObjOp::Smooth => {
-                let on = op == ObjOp::Smooth;
-                for id in self.sel.objs.clone() {
-                    if let Some(o) = scene.obj_mut(id).filter(|o| o.is_mesh()) {
-                        o.smooth = on;
-                        o.rev = super::model::next_gen();
-                    }
-                }
-                scene.touch();
-                self.commit(scene, if on { "shade smooth" } else { "shade flat" });
-            }
-            ObjOp::ApplyScale => {
-                let s = self.sel.clone();
-                self.run(scene, |sc, _| {
-                    super::model_keys::own_shape(sc, &s.objs)?;
-                    ops::apply_scale(sc, &s)
-                });
-            }
-            ObjOp::Anchor(a) => {
-                let s = self.sel.clone();
-                self.run(scene, |sc, _| {
-                    super::model_keys::own_shape(sc, &s.objs)?;
-                    ops::set_anchor(sc, &s, a)
-                });
-            }
-            ObjOp::Union => self.run(scene, |s, sel| ops::boolean(s, sel, super::csg::BoolOp::Union)),
-            ObjOp::Subtract => self.run(scene, |s, sel| ops::boolean(s, sel, super::csg::BoolOp::Subtract)),
-            ObjOp::Hollow => self.hollow(scene),
-            ObjOp::Intersect => self.run(scene, |s, sel| ops::boolean(s, sel, super::csg::BoolOp::Intersect)),
-            ObjOp::Modifiers => {
-                self.want_panel = Some(super::docks::MODIFIERS);
-                self.hide_side = false;
-            }
-            ObjOp::ApplyMods => {
-                if let Err(e) = super::model_keys::own_shape(scene, &self.sel.objs) {
-                    crate::modules::notify_brief(format!("{e:#}"));
-                    return;
-                }
-                for id in self.sel.objs.clone() {
-                    if let Some(o) = scene.obj_mut(id).filter(|o| !o.mods.is_empty()) {
-                        let _ = modifiers::apply(o, None);
-                    }
-                }
-                scene.touch();
-                self.sel.clear_sub();
-                self.sel.touch();
-                self.commit(scene, "apply modifiers");
-            }
-            ObjOp::Hide => {
-                for id in self.sel.objs.clone() {
-                    if let Some(o) = scene.obj_mut(id) {
-                        o.visible = false;
-                    }
-                }
-                scene.touch();
-                self.commit(scene, "hide");
-            }
-            ObjOp::Isolate => self.toggle_isolate(scene),
-        }
-    }
-    fn mesh_items(&self, ui: &mut egui::Ui, scene: &BuildScene) -> Option<MeshOp> {
-        ui.set_min_width(230.0);
-        let o = self.sel.active().and_then(|i| scene.obj(i)).filter(|o| o.is_mesh());
-        let n = self.sel.sub_count();
-        let vs = o.map_or(0, |o| self.sel.sel_verts(&o.mesh).len());
-        let ec = self.sel.edges.len();
-        let edge = self.sel.mode == Mode::Edge;
-        let holes = o.map_or(0, |o| meshtools::open_edges(&o.mesh).len());
-        let mut out = None;
-        let some = "Select something first";
-        let mut row = |ui: &mut egui::Ui, on: bool, l: &str, k: &str, tip: &str, off: &str, op: MeshOp| {
-            let r = crate::ui::menu::item_if(ui, on, "", &format!("{}  {}", &l, k));
-            let r = if tip.is_empty() { r } else { r.on_hover_text(tip) };
-            if r.on_disabled_hover_text(off).clicked() {
-                out = Some(op);
-                ui.close();
-            }
-        };
-        row(
-            ui,
-            self.sel.mode == Mode::Face && !self.sel.faces.is_empty(),
-            "Extrude individually",
-            "",
-            "Pull each selected face out along its own normal",
-            "Select faces first (press 3)",
-            MeshOp::ExtrudeEach,
-        );
-        row(
-            ui,
-            vs >= 3,
-            "Fill",
-            "F",
-            "Make a face through the selected vertices or edges",
-            "Select at least 3 vertices or 2 connected edges",
-            MeshOp::Fill,
-        );
-        row(
-            ui,
-            edge && ec >= 2,
-            "Bridge edge loops",
-            "",
-            "Join two edge loops with faces. Alt+click selects a loop, Shift+Alt+click adds another",
-            "In edge mode, select two edge loops",
-            MeshOp::Bridge,
-        );
-        crate::ui::menu::sub(ui, "merge", "Merge", |ui| {
-            ui.set_min_width(170.0);
-            row(
-                ui,
-                vs >= 2,
-                "At centre",
-                "",
-                "All selected vertices become one, in their middle",
-                "Select two or more vertices",
-                MeshOp::MergeCenter,
-            );
-            row(
-                ui,
-                vs >= 2,
-                "Collapse",
-                "",
-                "Each connected group of selected vertices becomes one",
-                "Select two or more vertices",
-                MeshOp::Collapse,
-            );
-            row(
-                ui,
-                o.is_some(),
-                "By distance",
-                "",
-                "Weld vertices that sit on top of each other (the Merge tool sets the distance)",
-                "Select a mesh",
-                MeshOp::ByDistance,
-            );
-            row(ui, o.is_some(), "Drag one onto another", "M", "The Merge tool", "Select a mesh", MeshOp::MergeTool);
-        });
-        row(
-            ui,
-            n > 0,
-            "Dissolve",
-            "",
-            "Remove the selection but keep the surface: faces merge instead of leaving a hole",
-            some,
-            MeshOp::Dissolve,
-        );
-        row(ui, n > 0, "Delete", "X", "Leaves a hole. Dissolve keeps the surface", some, MeshOp::Delete);
-        ui.separator();
-        row(ui, o.is_some(), "Duplicate", "Shift+D", "", "Select a mesh", MeshOp::Duplicate);
-        row(ui, n > 0, "Smooth vertices", "", "Relax the selected vertices toward their neighbours", some, MeshOp::Smooth);
-        row(ui, n > 0, "Snap to grid", "", "", some, MeshOp::SnapGrid);
-        ui.separator();
-        row(
-            ui,
-            o.is_some(),
-            "Triangulate",
-            "",
-            "Selected faces, or the whole mesh when none are selected",
-            "Select a mesh",
-            MeshOp::Triangulate,
-        );
-        row(
-            ui,
-            o.is_some(),
-            "Tris to quads",
-            "",
-            "Merge neighbouring triangles that lie nearly flat",
-            "Select a mesh",
-            MeshOp::TrisToQuads,
-        );
-        ui.separator();
-        row(ui, o.is_some(), "Flip normals", "", "", "Select a mesh", MeshOp::Flip);
-        row(
-            ui,
-            o.is_some(),
-            "Recalculate normals",
-            "",
-            "Make every face point outward. Use when parts look inside out",
-            "Select a mesh",
-            MeshOp::Recalc,
-        );
-        let hl = if holes > 0 { format!("Select holes ({holes} open edges)") } else { "Select holes".to_string() };
-        row(ui, holes > 0, &hl, "", "Selects the edges that border only one face", "This mesh has no holes", MeshOp::Holes);
-        out
-    }
-    fn command_buttons(
-        &mut self,
-        ui: &mut egui::Ui,
-        scene: &mut BuildScene,
-        cx: &mut TabCtx,
-        list: Vec<(&'static str, super::model_keys::Cmd)>,
-    ) {
-        ui.set_min_width(210.0);
-        let ctx = ui.ctx().clone();
-        for (label, cmd) in list {
-            let known = super::model_keys::info(cmd);
-            let off = known.and_then(|i| self.missing(scene, i.3));
-            if crate::ui::menu::item_if(ui, off.is_none(), "", &format!("{}  {}", &label, known.map_or("", |i| i.2)))
-                .on_disabled_hover_text(off.unwrap_or(""))
-                .clicked()
-            {
-                self.exec(cmd, scene, cx, &ctx);
-                ui.close();
-            }
-        }
-    }
-    pub(super) fn mesh_op(&mut self, scene: &mut BuildScene, op: MeshOp) {
-        match op {
-            MeshOp::MergeCenter => self.run(scene, |s, sel| ops::merge_center(s, sel, false)),
-            MeshOp::Collapse => self.run(scene, |s, sel| ops::merge_center(s, sel, true)),
-            MeshOp::ByDistance => {
-                let e = self.merge_eps;
-                self.run(scene, |s, sel| ops::weld(s, sel, e));
-            }
-            MeshOp::MergeTool => self.set_tool(Tool::Merge),
-            MeshOp::ExtrudeEach => {
-                let d = self.extrude_dist;
-                self.run(scene, |s, sel| ops::extrude_individual(s, sel, d));
-            }
-            MeshOp::Fill => {
-                let m = self.active_mat;
-                self.run(scene, |s, sel| ops::fill_selection(s, sel, m));
-            }
-            MeshOp::Bridge => self.run(scene, |s, sel| ops::bridge_selection(s, sel)),
-            MeshOp::Dissolve => self.run(scene, |s, sel| ops::dissolve_selection(s, sel)),
-            MeshOp::Delete => self.run(scene, |s, sel| ops::delete_selection(s, sel)),
-            MeshOp::Duplicate => self.run(scene, |s, sel| ops::duplicate(s, sel)),
-            MeshOp::Smooth => self.run(scene, |s, sel| {
-                let id = sel.active().context("Select a mesh")?;
-                let o = s.obj_mut(id).context("Select a mesh")?;
-                let vs = sel.sel_verts(&o.mesh);
-                meshtools::smooth(o.mesh_mut(), Some(&vs), 0.5);
-                s.touch();
-                Ok("smooth")
-            }),
-            MeshOp::Triangulate => self.run(scene, |s, sel| {
-                let id = sel.active().context("Select a mesh")?;
-                let f = if sel.mode == Mode::Face { sel.faces.clone() } else { HashSet::new() };
-                let o = s.obj_mut(id).context("Select a mesh")?;
-                meshtools::triangulate(o.mesh_mut(), &f);
-                o.fix_morphs();
-                sel.clear_sub();
-                s.touch();
-                Ok("triangulate")
-            }),
-            MeshOp::TrisToQuads => self.run(scene, |s, sel| {
-                let id = sel.active().context("Select a mesh")?;
-                let o = s.obj_mut(id).context("Select a mesh")?;
-                meshtools::tris_to_quads(o.mesh_mut());
-                sel.clear_sub();
-                s.touch();
-                Ok("tris to quads")
-            }),
-            MeshOp::SnapGrid => self.run(scene, |s, sel| ops::snap_to_grid(s, sel)),
-            MeshOp::Flip => self.run(scene, |s, sel| ops::flip(s, sel)),
-            MeshOp::Recalc => self.run(scene, |s, sel| ops::recalc_selection(s, sel)),
-            MeshOp::Holes => {
-                if let Some(o) = self.sel.active().and_then(|i| scene.obj(i)) {
-                    let e = meshtools::open_edges(&o.mesh);
-                    let _ = ops::set_mode(scene, &mut self.sel, Mode::Edge);
-                    self.sel.clear_sub();
-                    self.sel.edges = e;
-                    self.sel.touch();
-                }
-            }
-        }
-    }
     pub(super) fn import_path(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, p: &std::path::Path) -> anyhow::Result<String> {
         let is_fbx = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("fbx"));
         let other = p.extension().map(|e| e.to_string_lossy().to_lowercase()).is_some_and(|e| formats::CONVERTED.contains(&e.as_str()));
@@ -1236,7 +259,7 @@ impl BuildTab {
                 } else {
                     formats::convert_in(&job).and_then(|bytes| {
                         let out = std::env::temp_dir().join(format!("kiln_converted_{}_{}.glb", std::process::id(), model::next_gen()));
-                        std::fs::write(&out, bytes).map(|()| out).map_err(anyhow::Error::from)
+                        crate::util::files::save_file(&out, bytes).map(|()| out).map_err(anyhow::Error::from)
                     })
                 });
             });
@@ -1250,7 +273,7 @@ impl BuildTab {
     fn begin_import(&mut self, scene: &mut BuildScene) {
         if self.undo.is_empty() {
             self.initialized = true;
-            self.push_snap(scene, "open");
+            self.push_snap(scene, super::history_panel::OPENED);
         }
     }
     pub(super) fn poll_conversion(&mut self, ctx: &egui::Context, scene: &mut BuildScene, shared: &mut Shared) {
@@ -1309,78 +332,6 @@ impl BuildTab {
         format!("Imported {}: {}{vrm}{warn}", p.file_name().and_then(|n| n.to_str()).unwrap_or("file"), rep.summary())
     }
 
-    pub(super) fn tool_panel(&mut self, ui: &mut egui::Ui, _scene: &mut BuildScene) {
-        let tb = |ui: &mut egui::Ui, on: bool, icon: &str, name: &str, key: &str, tip: &str| {
-            crate::theme::tool_button(ui, icon, on, name, key, tip).clicked()
-        };
-        let gap = |ui: &mut egui::Ui| {
-            ui.add_space(crate::theme::size::GAP_S);
-            let r = ui.available_rect_before_wrap();
-            ui.painter().line_segment(
-                [egui::pos2(r.left() + crate::theme::size::GAP_S, r.top()), egui::pos2(r.right() - crate::theme::size::GAP_S, r.top())],
-                egui::Stroke::new(crate::theme::size::SPLIT / 2.0, crate::theme::SEPARATOR),
-            );
-            ui.add_space(crate::theme::size::GAP_S);
-        };
-        let grid = |ui: &mut egui::Ui, f: &mut dyn FnMut(&mut egui::Ui)| {
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = egui::vec2(crate::theme::size::GAP_S, crate::theme::size::GAP_S);
-                f(ui);
-            });
-        };
-        let sel = self.tool == Tool::Select;
-        let level = self.kind == Kind::Level;
-        let bk = !level;
-        let key = |b: &'static str, o: &'static str| if bk { b } else { o };
-        egui::ScrollArea::vertical().scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
-            grid(ui, &mut |ui| {
-                if tb(ui, sel && self.gizmo_mode == GizmoMode::Translate, "select", "Select", key("", "Q"), "Click objects (Shift adds); drag the gizmo to transform") { self.set_tool(Tool::Select); }
-                if tb(ui, self.tool == Tool::Block, "cube", if level { "Block brush" } else { "Block" }, key("", "B"), "Drag on the grid or a surface to draw a box") { self.set_tool(Tool::Block); }
-                if level && tb(ui, self.tool == Tool::Room, "room", "Room", "N", "Drag to draw a room (floor, walls, open top)") { self.set_tool(Tool::Room); }
-                if level && tb(ui, self.tool == Tool::Opening, "hole", "Door / window", "D", "Click a wall to cut a door, window or opening (with the door or glass)") { self.set_tool(Tool::Opening); }
-                if level && tb(ui, self.tool == Tool::Path, "extrude", "Corridor / wall / stairs", "C", "Click points on the floor to lay a corridor, a wall or a flight of stairs") { self.set_tool(Tool::Path); }
-                for (g, icon, l) in [(GizmoMode::Translate, "move", "Move"), (GizmoMode::Rotate, "rotate", "Rotate"), (GizmoMode::Scale, "scale", "Scale")] {
-                    if tb(ui, sel && self.gizmo_mode == g, icon, l, gizmo::mode_key(g).name(), "Gizmo mode for the selection") { self.set_tool(Tool::Select); self.gizmo_mode = g; } }
-            });
-            gap(ui);
-            grid(ui, &mut |ui| {
-                for (t, icon, l, k, tip) in [(Tool::Extrude, "extrude", "Extrude", "Shift+E", "Press a face and drag to pull it out"), (Tool::Inset, "inset", "Inset", key("I", "I"), "Press a face and drag to make a smaller face inside it"), (Tool::Bevel, "bevel", "Bevel", key("Ctrl+B", "Shift+B"), "Press an edge and drag to round it off"),
-                    (Tool::Curve, "path", "Edit curve", key("Tab", ""), "Edit the points of a curve (Add > Curve makes one)"), (Tool::Brush, "sculpt", "Sculpt mesh", key("", "Shift+Q"), "Sculpt with 23 brushes: build up clay, crease, grab, pull out limbs, mask"), (Tool::LoopCut, "loopcut", "Loop cut", key("Ctrl+R", "K"), "Hover an edge to preview a ring of cuts, click to cut"), (Tool::Knife, "knife", "Knife", key("K", "V"), "Click points on edges, Enter slices the faces"), (Tool::Hole, "hole", "Hole", key("", "O"), "Pick a shape, drag on a surface to size it, Enter cuts"),
-                    (Tool::Subdivide, "subdiv", "Subdivide", key("", "U"), "Click a face to split it, or round the whole mesh"), (Tool::Merge, "merge", "Merge", key("M", "Shift+M"), "Drag a vertex onto another to fuse them"), (Tool::Separate, "separate", "Separate", key("P", "Shift+P"), "Click a part to make it its own object"), (Tool::Mirror, "mirror", "Mirror", key("Ctrl+M", "Shift+X"), "Flip a mesh, or copy one side onto the other"),
-                    (Tool::Linked, "linked", "Select linked", key("L over a part", "L"), "Click a part to select everything connected to it")] { if self.kind.allows(t) && tb(ui, self.tool == t, icon, l, k, tip) { self.set_tool(t); } }
-            });
-            gap(ui);
-            grid(ui, &mut |ui| {
-                if level {
-                    if tb(ui, self.tool == Tool::Collider, "collider", "Collider", "Shift+C", "Click brushes to set what the player collides with") { self.set_tool(Tool::Collider); }
-                    if tb(ui, self.tool == Tool::Fog, "fog", "Fog wall", "Shift+F", "Draw a volume of fog") { self.set_tool(Tool::Fog); }
-                    if tb(ui, self.tool == Tool::Clip, "clip", "Clip", "S", "Slice the selected brushes along a plane: 2 points in a flat view or 3 on surfaces, Tab picks the side, Enter cuts") { self.set_tool(Tool::Clip); }
-                    if tb(ui, self.tool == Tool::Poly, "poly", "Poly shape", "Shift+N", "Click the outline of a room, platform or pillar on the floor, Enter raises it") { self.set_tool(Tool::Poly); }
-                    if tb(ui, self.tool == Tool::Sculpt, "sculpt", "Terrain", "Shift+T", "Raise, lower, smooth, flatten and paint a terrain") { self.set_tool(Tool::Sculpt); }
-                    if tb(ui, self.tool == Tool::Scatter, "scatter", "Scatter", "Shift+S", "Paint copies of an object (rocks, grass, trees) over surfaces") { self.set_tool(Tool::Scatter); }
-                    if tb(ui, self.tool == Tool::Measure, "measure", "Measure", "Shift+R", "Click two points to see the distance") { self.set_tool(Tool::Measure); }
-                } else {
-                    if tb(ui, self.tool == Tool::Measure, "measure", "Measure", "", "Click two points to see the distance") { self.set_tool(Tool::Measure); }
-                    if tb(ui, self.tool == Tool::Annotate, "brush", "Annotate", "", "Sketch notes on the model") { self.set_tool(Tool::Annotate); }
-                    if tb(ui, self.tool == Tool::Bone, "bone", "Bone", "", "Drag to draw a bone chain") { self.set_tool(Tool::Bone); }
-                    if tb(ui, self.tool == Tool::Pose, "pose", "Pose", "", "Rotate bones to test the skin") { self.set_tool(Tool::Pose); }
-                }
-                if tb(ui, self.tool == Tool::Light, "light", "Light", key("", "Shift+L"), if level { "Click to place a light" } else { "Click to place a light for previews and renders" }) { self.set_tool(Tool::Light); }
-                if tb(ui, self.tool == Tool::Camera, "camera", "Camera", key("", "Shift+K"), "Click to place a camera") { self.set_tool(Tool::Camera); }
-            });
-            gap(ui);
-            grid(ui, &mut |ui| {
-                if tb(ui, self.tool == Tool::TexPaint, "brush", if level { "Texture faces" } else { "Texture" }, key("", "T"), "Click faces to apply the active texture") { self.set_tool(Tool::TexPaint); }
-                if !level {
-                    if tb(ui, self.tool == Tool::Weights, "bone", "Weights", "", "Paint which bones move which parts of a mesh") { self.set_tool(Tool::Weights); self.want_panel = Some(super::docks::OBJECT); self.hide_side = false; }
-                    if tb(ui, self.tool == Tool::VPaint, "vcolor", "Vertex colour", "", "Paint colours onto vertices") { self.set_tool(Tool::VPaint); }
-                    if tb(ui, self.tool == Tool::ModelPaint, "paint3d", "Paint 3D", "", "Paint directly on the model's texture") { self.set_tool(Tool::ModelPaint); }
-                }
-                if tb(ui, self.uv.open, "uv", "UV editor", "Shift+U", "Lay the faces out on the texture by hand") { self.uv.open = !self.uv.open; }
-            });
-        });
-    }
-
     fn material_of(scene: &mut BuildScene, tex: u32, name: &str) -> MatId {
         match scene.materials.iter().find(|m| m.tex == Some(tex) && m.shader_id.is_none()) {
             Some(m) => m.id,
@@ -1399,7 +350,10 @@ impl BuildTab {
     fn drop_on_model(&mut self, ctx: &egui::Context, scene: &mut BuildScene, what: DropMat) {
         let Some(p) = ctx.input(|i| i.pointer.latest_pos()).filter(|p| self.vp_rect.contains(*p)) else { return };
         let shift = ctx.input(|i| i.modifiers.shift);
-        let Some(h) = self.pick_obj(scene, self.ray(self.vp_rect, p)) else { return };
+        let ray = self.ray(self.vp_rect, p);
+        let hit =
+            if self.animating { self.with_posed(|this, posed| this.pick_obj(posed, ray)).flatten() } else { self.pick_obj(scene, ray) };
+        let Some(h) = hit else { return };
         if !scene.obj(h.id).is_some_and(|o| o.is_mesh()) {
             return;
         }
@@ -1463,7 +417,7 @@ impl BuildTab {
                     o.visible = hidden;
                 }
                 scene.touch();
-                self.commit(scene, "references");
+                self.commit(scene, "change references");
             }
         });
         if any {
@@ -1503,26 +457,53 @@ impl BuildTab {
         if level && self.lv.tex_filter == 2 {
             mats.sort_by_key(|m| self.lv.recent.iter().position(|r| *r == m.0).unwrap_or(usize::MAX));
         }
+        // Before the tiles, so it never wraps out of sight under them.
+        crate::ui::menu::icon(ui, "plus", "", |ui| {
+            ui.label("New material from shared texture:");
+            let texs: Vec<(u32, String)> = cx.shared.textures.iter().map(|t| (t.id, t.name.clone())).collect();
+            if texs.is_empty() {
+                crate::theme::note(ui, crate::theme::Tone::Teal, "(no textures yet - make some in Paint)");
+            }
+            for (id, name) in texs {
+                if crate::ui::menu::item(ui, "", &name).clicked() {
+                    let m = scene.new_material(&name, Some(id));
+                    self.active_mat = Some(m);
+                    self.commit(scene, "new material");
+                    ui.close();
+                }
+            }
+            ui.separator();
+            if crate::ui::menu::item(ui, "shaders", "Flat colour material").clicked() {
+                let m = scene.new_material("colour", None);
+                self.active_mat = Some(m);
+                self.commit(scene, "new material");
+                ui.close();
+            }
+        })
+        .on_hover_text("New material");
         for (id, name, tex, color) in mats {
-            let (rect, r) = ui.allocate_exact_size(super::docks::TILE, egui::Sense::click_and_drag());
+            let (rect, r) = ui.allocate_exact_size(super::docks::TEXTURE_TILE, egui::Sense::click_and_drag());
+            let font = egui::FontId::proportional(crate::theme::text::SMALL);
+            let picture = Rect::from_min_max(rect.min, pos2(rect.max.x, rect.max.y - font.size - SPACE_XS * 2.0));
             if let Some(t) = tex.and_then(|t| self.thumb(ui.ctx(), cx.shared, t)) {
-                ui.painter().image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
+                // A band from the middle of the texture, so it is not squashed.
+                let v = 0.5 * picture.height() / picture.width();
+                let uv = Rect::from_min_max(pos2(0.0, 0.5 - v), pos2(1.0, 0.5 + v));
+                ui.painter().image(t, picture, uv, crate::theme::NO_TINT);
             } else {
                 ui.painter().rect_filled(
-                    rect,
+                    picture,
                     2.0,
                     Color32::from_rgb((color[0] * 255.0) as u8, (color[1] * 255.0) as u8, (color[2] * 255.0) as u8),
                 );
             }
-            let on = self.active_mat == Some(id);
-            ui.painter().rect_stroke(
-                rect,
-                2.0,
-                egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { crate::theme::ACCENT } else { crate::theme::SELECTED }),
-                egui::StrokeKind::Inside,
-            );
+            let short = crate::theme::elide(ui.painter(), &name, &font, rect.width() - SPACE_XS, false);
+            let at = rect.center_bottom() - vec2(0.0, SPACE_XS);
+            ui.painter().text(at, egui::Align2::CENTER_BOTTOM, short, font, crate::theme::TEXT_SECONDARY);
+            let state = if self.active_mat == Some(id) { look::State::Selected } else { look::State::Rest };
+            look::tile_edge(ui.painter(), rect, state);
             if scene.mat(id).is_some_and(|m| m.fav) {
-                ui.painter().circle_filled(rect.right_top() + vec2(-7.0, 7.0), 4.0, crate::theme::ACCENT);
+                ui.painter().circle_filled(rect.right_top() + vec2(-7.0, 7.0), 4.0, crate::theme::DECORATION);
             }
             let used = if level { format!("\nused on {} face(s)", self.uses_of(id)) } else { String::new() };
             let r = r.on_hover_text(format!(
@@ -1535,7 +516,7 @@ impl BuildTab {
             }
             if let Some(t) = tex {
                 if crate::texgen::anim::store_has(t) {
-                    Self::anim_badge(ui, rect);
+                    Self::anim_badge(ui, picture);
                 }
             }
             if r.dragged() {
@@ -1563,7 +544,7 @@ impl BuildTab {
                     }
                     if let Some(a) = self.active_mat.filter(|a| *a != id) {
                         let an = scene.mat(a).map(|m| m.name.clone()).unwrap_or_default();
-                        if crate::ui::menu::item(ui, "switch", &format!("Replace everywhere with {an}"))
+                        if crate::ui::menu::item(ui, "replace", &format!("Replace everywhere with {an}"))
                             .on_hover_text("Every face in the level that uses this texture gets the active one")
                             .clicked()
                         {
@@ -1583,7 +564,7 @@ impl BuildTab {
                     }
                     ui.close();
                 }
-                if crate::ui::menu::item(ui, "shaders", "Edit material…").clicked() {
+                if crate::ui::menu::item(ui, "edit", "Edit material…").clicked() {
                     self.active_mat = Some(id);
                     self.want_panel = Some(super::docks::LOOK);
                     self.hide_side = false;
@@ -1596,7 +577,7 @@ impl BuildTab {
                         let (i, nm) = (n.id, n.name.clone());
                         *n = Material { id: i, name: nm, ..m };
                         self.active_mat = Some(nid);
-                        self.commit(scene, "dup material");
+                        self.commit(scene, "duplicate material");
                     }
                     ui.close();
                 }
@@ -1666,35 +647,16 @@ impl BuildTab {
                 }
             }
         }
-        crate::ui::menu::icon(ui, "plus", "", |ui| {
-            ui.label("New material from shared texture:");
-            let texs: Vec<(u32, String)> = cx.shared.textures.iter().map(|t| (t.id, t.name.clone())).collect();
-            if texs.is_empty() {
-                crate::theme::note(ui, crate::theme::Tone::Teal, "(no textures yet - make some in Paint)");
-            }
-            for (id, name) in texs {
-                if crate::ui::menu::item(ui, "", &name).clicked() {
-                    let m = scene.new_material(&name, Some(id));
-                    self.active_mat = Some(m);
-                    self.commit(scene, "new material");
-                    ui.close();
-                }
-            }
-            ui.separator();
-            if crate::ui::menu::item(ui, "shaders", "Flat colour material").clicked() {
-                let m = scene.new_material("colour", None);
-                self.active_mat = Some(m);
-                self.commit(scene, "new material");
-                ui.close();
-            }
-        })
-        .on_hover_text("New material");
     }
 
     /// The Object panel: what is selected, its place first.
     pub(super) fn object_body(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         if self.tool == Tool::Weights {
             self.weight_panel(ui, scene);
+            return;
+        }
+        if self.animating {
+            self.pose_panel(ui, scene);
             return;
         }
         self.inspector(ui, scene, cx);
@@ -1764,7 +726,7 @@ impl BuildTab {
                     icon,
                     c,
                     if icon == "trigger" {
-                        crate::theme::ACCENT
+                        crate::theme::GROUP_5
                     } else if icon == "entity" {
                         crate::theme::GROUP_6
                     } else {
@@ -1816,7 +778,7 @@ impl BuildTab {
         }
     }
 
-    pub(super) fn scene_list(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, h: f32) {
+    pub(super) fn scene_list(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx, h: f32) {
         if self.order.0 != scene.sgen || self.order.1.len() != scene.objects.len() {
             self.order = (scene.sgen, scene.ordered());
         }
@@ -1828,10 +790,11 @@ impl BuildTab {
             .copied()
             .filter(|(i, _)| q.is_empty() || scene.objects.get(*i).is_some_and(|o| o.name.to_lowercase().contains(&q)))
             .collect();
+        let keyed = self.anim.as_ref().filter(|_| self.animating).map(|a| a.keyed(scene)).unwrap_or_default();
         let mut toggles: Vec<(ObjId, u8)> = vec![];
         let mut clicks: Vec<(ObjId, egui::Modifiers)> = vec![];
         let mut colliders: Vec<(ObjId, Option<u8>, Option<bool>)> = vec![];
-        let mut ctx_op: Option<ObjOp> = None;
+        let mut asked: Option<Cmd> = None;
         egui::ScrollArea::vertical().id_salt("objlist").max_height(h.max(crate::theme::size::ROW)).auto_shrink([false, false]).show_rows(
             ui,
             crate::theme::size::CONTROL,
@@ -1842,28 +805,36 @@ impl BuildTab {
                     let Some(o) = scene.objects.get(i) else { continue };
                     use crate::ui::tree_list::{Part, Row};
                     let kind = match o.kind {
-                        ObjKind::Mesh => "mesh",
+                        ObjKind::Mesh => "cube",
                         ObjKind::Light => "light",
                         ObjKind::Spawn => "spawn",
-                        ObjKind::Empty => "empty",
+                        ObjKind::Empty => "axes",
                         ObjKind::Bone => "bone",
                         ObjKind::Camera => "camera",
                     };
                     let on = self.sel.objs.contains(&o.id);
+                    let has_keys = keyed.contains(&o.id);
+                    let aside = self.iso.as_ref().is_some_and(|aside| aside.contains(&o.id));
+                    let ink = match (o.visible && !aside, has_keys) {
+                        (false, _) => crate::theme::TEXT_MUTED,
+                        (true, true) => crate::theme::DECORATION,
+                        (true, false) => crate::theme::TEXT,
+                    };
                     let line = Row::new(egui::Id::unique(("scene_row", o.id)), &o.name)
                         .depth(depth)
                         .selected(on)
-                        .ink(if o.visible { crate::theme::TEXT } else { crate::theme::TEXT_MUTED })
+                        .ink(ink)
                         .eye_right()
                         .lock(o.locked);
                     let hr = line.show(ui, |ui, part| match part {
                         Part::Eye => {
-                            if crate::theme::eye_toggle(ui, o.visible).clicked() {
+                            let tip = if aside { "Left out by Isolate (/ shows all)" } else { "Show / hide" };
+                            if crate::theme::eye_toggle(ui, o.visible, tip).clicked() {
                                 toggles.push((o.id, 0));
                             }
                         }
                         Part::Picture => {
-                            crate::theme::kind_icon(ui, kind, if on { crate::theme::TEXT } else { crate::theme::TEXT_MUTED });
+                            crate::theme::icon_mark(ui, kind, if on { crate::theme::TEXT } else { crate::theme::TEXT_MUTED });
                         }
                         Part::Marks => {
                             if o.fog.is_some() {
@@ -1906,20 +877,20 @@ impl BuildTab {
                     if hr.lock_clicked {
                         toggles.push((o.id, 1));
                     }
-                    let r = hr.row;
+                    let r = if has_keys { hr.row.on_hover_text("Has keys in this clip") } else { hr.row };
                     if r.clicked() || (r.secondary_clicked() && !on) {
                         clicks.push((o.id, if r.clicked() { ui.input(|i| i.modifiers) } else { egui::Modifiers::NONE }));
                     }
                     crate::ui::menu::right_click(&r, |ui| {
-                        if let Some(op) = self.object_items(ui, scene) {
-                            ctx_op = Some(op);
+                        if let Some(cmd) = self.menu_rows(ui, scene, menus::mesh_menu(self.sel.mode)) {
+                            asked = Some(cmd);
                         }
                     });
                 }
             },
         );
         if scene.objects.is_empty() {
-            crate::theme::empty_note(ui, "star", "Empty", "Press B and drag in the view, or drag a shape in from the shelf below.");
+            crate::theme::empty_note(ui, "empty", "Empty", "Press B and drag in the view, or drag a shape in from the shelf below.");
         }
         for (id, m) in clicks {
             if self.sel.mode != Mode::Object {
@@ -1944,8 +915,8 @@ impl BuildTab {
             scene.touch();
             self.commit(scene, if k == 0 { "visibility" } else { "lock" });
         }
-        if let Some(op) = ctx_op {
-            self.obj_op(scene, op);
+        if let Some(cmd) = asked {
+            self.exec_outside(cmd, scene, cx, &ui.ctx().clone());
         }
     }
 
@@ -1959,7 +930,7 @@ impl BuildTab {
             }
         }
         scene.touch();
-        self.commit(scene, "collider");
+        self.commit(scene, "change collider");
     }
     fn fog_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         let ids: Vec<ObjId> = self.sel.objs.iter().copied().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())).collect();
@@ -1993,25 +964,22 @@ impl BuildTab {
             return;
         }
         let (true, Some(mut f)) = (all, cur) else { return };
-        let (mut ch, mut done) = (false, false);
+        let mut ch = false;
         ui.horizontal_wrapped(|ui| {
             ui.label("Colour");
             if crate::ui::colour::button(ui, &mut f.color).changed() {
                 ch = true;
-                done = true;
             }
         });
         ui.horizontal_wrapped(|ui| {
             ui.label("Density");
             let r = ui.add(crate::theme::drag_value(&mut f.density).speed(0.02).range(0.0..=8.0));
             ch |= r.changed();
-            done |= r.drag_stopped() || r.lost_focus();
         });
         ui.horizontal_wrapped(|ui| {
             ui.label("Edge softness");
             let r = ui.add(crate::theme::drag_value(&mut f.edge).speed(0.01).range(0.0..=1.0));
             ch |= r.changed();
-            done |= r.drag_stopped() || r.lost_focus();
         });
         ui.horizontal_wrapped(|ui| {
             ui.label("Shape");
@@ -2020,7 +988,6 @@ impl BuildTab {
                     f.shape = k;
                     f.ellipsoid = k == 1;
                     ch = true;
-                    done = true;
                 }
             }
         });
@@ -2028,7 +995,6 @@ impl BuildTab {
             ui.label("Emission");
             if crate::ui::colour::button(ui, &mut f.emission).changed() {
                 ch = true;
-                done = true;
             }
         });
         ui.horizontal_wrapped(|ui| {
@@ -2041,19 +1007,16 @@ impl BuildTab {
             ) {
                 f.noise = if on { 0.05 } else { 0.0 };
                 ch = true;
-                done = true;
             }
             if on {
                 let r = ui.add(crate::theme::drag_value(&mut f.noise).speed(0.002).range(0.001..=1.0).prefix("frequency "));
                 ch |= r.changed();
-                done |= r.drag_stopped() || r.lost_focus();
             }
         });
         ui.horizontal_wrapped(|ui| {
             ui.label("Height falloff");
             let r = ui.add(crate::theme::drag_value(&mut f.height_falloff).speed(0.01).range(0.0..=64.0));
             ch |= r.changed();
-            done |= r.drag_stopped() || r.lost_focus();
         });
         if crate::forge_ui::toggle(
             ui,
@@ -2062,7 +1025,6 @@ impl BuildTab {
             "Adds a StaticBody3D so nothing can walk through. Off = only the Area3D, which detects bodies entering",
         ) {
             ch = true;
-            done = true;
         }
         ui.small("Volumetric fog needs the Forward+ renderer");
         if ch {
@@ -2071,10 +1033,8 @@ impl BuildTab {
                     o.fog = Some(f.clone());
                 }
             }
-        }
-        if done {
             scene.touch();
-            self.commit(scene, "fog wall");
+            self.edited("fog wall");
         }
     }
 
@@ -2090,28 +1050,24 @@ impl BuildTab {
         };
         crate::theme::section(ui, "Object");
         let Some(mut o) = scene.obj(id).map(|o| o.clone_light()) else { return };
-        let (mut changed, mut done, mut structural) = (false, false, false);
+        let (mut changed, mut structural) = (false, false);
         crate::theme::kit::prop_row(ui, "Name", "", |ui| {
             if let Some(n) = buffered_text(ui, egui::Id::unique(("obj_name", id)), &o.name) {
-                o.name = scene.unique_name(&n, Some(id));
-                scene.reindex();
+                o.name = entities::rename(scene, id, &n);
                 structural = true;
-                done = true;
                 changed = true;
             }
         });
-        let (c1, d1) = Self::f3(ui, "Position", &mut o.pos, 0.05, false);
-        let (c2, d2) = Self::f3(ui, "Rotation", &mut o.rot, 1.0, true);
-        let (c3, d3) = Self::f3(ui, "Scale", &mut o.scl, 0.02, false);
+        let c1 = Self::f3(ui, "Position", &mut o.pos, 0.05, false, crate::theme::TEXT_SECONDARY);
+        let c2 = Self::f3(ui, "Rotation", &mut o.rot, 1.0, true, crate::theme::TEXT_SECONDARY);
+        let c3 = Self::f3(ui, "Scale", &mut o.scl, 0.02, false, crate::theme::TEXT_SECONDARY);
         changed |= c1 | c2 | c3;
-        done |= d1 | d2 | d3;
         if let Some(l) = &mut o.light {
             use crate::theme::{drag_value, kit::prop_row};
-            // A number of the light: whether it changed, and whether the change is finished.
+            // A number of the light: whether it changed.
             let mut number = |r: egui::Response| {
                 changed |= r.changed();
                 structural |= r.changed();
-                done |= r.drag_stopped() || r.lost_focus();
             };
             let mut picked = false;
             prop_row(ui, "Kind", "", |ui| {
@@ -2133,7 +1089,6 @@ impl BuildTab {
                 prop_row(ui, "Angle", "", |ui| number(ui.add(drag_value(&mut l.angle).range(1.0..=89.0))));
             }
             changed |= picked;
-            done |= picked;
             structural |= picked;
         }
         if o.kind == ObjKind::Empty && o.instance.is_none() {
@@ -2146,7 +1101,6 @@ impl BuildTab {
                             if crate::theme::kit::selectable_label(ui, i == at, *n).clicked() {
                                 o.empty_shape = i as u8;
                                 changed = true;
-                                done = true;
                                 structural = true;
                             }
                         }
@@ -2163,9 +1117,6 @@ impl BuildTab {
                 if r.changed() {
                     changed = true;
                     structural = true;
-                }
-                if r.drag_stopped() || r.lost_focus() {
-                    done = true;
                 }
             });
             ui.small("Child bones start at this bone's tail. Ctrl+P parents meshes to a bone.");
@@ -2185,11 +1136,9 @@ impl BuildTab {
                 crate::theme::kit::Fold::new("All engine settings").id_salt(("obj_engine", id)).show(ui, |ui| {
                     if crate::godot_props::props_ui(ui, classes, &mut o.engine, "obj") {
                         changed = true;
-                        done = true;
                     }
                     if crate::godot_props::links_ui(ui, classes, &mut o.links, cx.shared, "objl") {
                         changed = true;
-                        done = true;
                     }
                 });
             }
@@ -2199,7 +1148,6 @@ impl BuildTab {
             let mut number = |r: egui::Response| {
                 changed |= r.changed();
                 structural |= r.changed();
-                done |= r.drag_stopped() || r.lost_focus();
             };
             prop_row(ui, "Field of view", "", |ui| number(ui.add(drag_value(&mut c.fov).range(5.0..=120.0))));
             prop_row(ui, "Near", "Nothing closer than this shows", |ui| {
@@ -2215,16 +1163,15 @@ impl BuildTab {
             }
         }
         if self.kind == Kind::Level {
-            let (c, d) = self.entity_ui(ui, scene, cx, &mut o);
+            let c = self.entity_ui(ui, scene, cx, &mut o);
             changed |= c;
-            done |= d;
             if c {
                 structural = true;
             }
         }
         if o.kind != ObjKind::Light {
             ui.separator();
-            ui.small("custom properties -> glTF extras");
+            ui.small("Extra values for the game").on_hover_text("Saved with the model when you export it");
             let keys: Vec<String> = o.props.keys().cloned().collect();
             let mut del = None;
             for k in keys {
@@ -2234,10 +1181,9 @@ impl BuildTab {
                     if let Some(n) = buffered_text(ui, egui::Id::unique(("obj_prop", id, &k)), &cur) {
                         o.props.insert(k.clone(), n);
                         changed = true;
-                        done = true;
                         structural = true;
                     }
-                    if crate::theme::icon_btn(ui, "close", "Remove").clicked() {
+                    if crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
                         del = Some(k.clone());
                     }
                 });
@@ -2245,17 +1191,15 @@ impl BuildTab {
             if let Some(k) = del {
                 o.props.remove(&k);
                 changed = true;
-                done = true;
                 structural = true;
             }
             ui.horizontal_wrapped(|ui| {
                 ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_prop.0).hint_text("Key").desired_width(70.0));
                 ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_prop.1).hint_text("Value").desired_width(70.0));
-                if crate::theme::small(ui, "+ property").clicked() && !self.new_prop.0.is_empty() {
+                if crate::theme::small(ui, "Add value").clicked() && !self.new_prop.0.is_empty() {
                     o.props.insert(self.new_prop.0.clone(), self.new_prop.1.clone());
                     self.new_prop = Default::default();
                     changed = true;
-                    done = true;
                     structural = true;
                 }
             });
@@ -2279,9 +1223,7 @@ impl BuildTab {
             } else {
                 scene.touch_xf();
             }
-        }
-        if done && changed {
-            self.commit(scene, "inspector");
+            self.edited("change settings");
         }
     }
 
@@ -2295,7 +1237,7 @@ impl BuildTab {
         let meshes: Vec<bool> = self.sel.objs.iter().filter_map(|i| scene.obj(*i)).filter(|o| o.is_mesh()).map(|o| o.smooth).collect();
         ui.horizontal_wrapped(|ui| { ui.label("Shading");
             let mut cur = if meshes.iter().all(|s| *s) { 1u8 } else if meshes.iter().all(|s| !*s) { 0 } else { 2 };
-            if crate::theme::segmented(ui, &mut cur, &[(0u8, "Flat", "Hard faceted look. Applies to every selected mesh"), (1, "Smooth", "Smooth shading: normals averaged across faces less than 60 degrees apart (hard edges stay hard). Applies to every selected mesh")]) { self.obj_op(scene, if cur == 1 { ObjOp::Smooth } else { ObjOp::Flat }); }
+            if crate::theme::segmented(ui, &mut cur, &[(0u8, "Flat", "Hard faceted look. Applies to every selected mesh"), (1, "Smooth", "Smooth shading: normals averaged across faces less than 60 degrees apart (hard edges stay hard). Applies to every selected mesh")]) { self.shade(scene, cur == 1); }
             if cur == 2 { ui.weak("(mixed)"); } });
         if self.sel.mode == Mode::Object {
             ui.horizontal_wrapped(|ui| {
@@ -2304,11 +1246,7 @@ impl BuildTab {
                 }
             });
         } else {
-            ui.label(
-                egui::RichText::new(format!("{} selected: {}", self.sel.mode.label().to_lowercase(), self.sel.sub_count()))
-                    .small()
-                    .color(crate::theme::TEXT_MUTED),
-            );
+            ui.label(egui::RichText::new(picked_words(self.sel.mode, self.sel.sub_count())).small().color(crate::theme::TEXT_MUTED));
         }
     }
     fn uv_section(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
@@ -2317,7 +1255,7 @@ impl BuildTab {
         crate::theme::kit::Fold::new("Texture mapping").id_salt("texture_mapping").default_open(level).show(ui, |ui| {
             self.uv_panel(ui, scene, cx);
             if crate::theme::btn(ui, "UV editor…").on_hover_text("Lay the faces out on the texture by hand (Shift+U)").clicked() {
-                self.uv.open = true;
+                self.want_panel = Some(super::docks::UV);
             }
         });
     }
@@ -2345,7 +1283,6 @@ impl BuildTab {
         });
         ui.small(crate::pl(format!("{} face(s), box-projected, {} px/unit", faces.len(), scene.texel)));
         let mut ch = false;
-        let mut done = false;
         for (l, a, b, sp) in [("Offset", 0, 1, 1.0), ("Scale", 2, 3, 0.05)] {
             ui.horizontal_wrapped(|ui| {
                 ui.label(l);
@@ -2360,9 +1297,6 @@ impl BuildTab {
                     if r.changed() {
                         ch = true;
                     }
-                    if r.drag_stopped() || r.lost_focus() {
-                        done = true;
-                    }
                 }
             });
         }
@@ -2371,9 +1305,6 @@ impl BuildTab {
             let r = ui.add(crate::theme::drag_value(&mut tx.rot).speed(1.0));
             if r.changed() {
                 ch = true;
-            }
-            if r.drag_stopped() || r.lost_focus() {
-                done = true;
             }
         });
         if ch {
@@ -2387,14 +1318,12 @@ impl BuildTab {
                 f.tx.rot = t.rot;
                 f.tx.auto = true;
             });
-        }
-        if done && ch {
-            self.commit(scene, "uv");
+            self.edited("change texture mapping");
         }
         ui.horizontal_wrapped(|ui| {
             let s = self.sel.clone();
             if crate::theme::btn(ui, "Reset").clicked() {
-                self.run(scene, |sc, _| ops::edit_tx(sc, &s, "reset uv", |f| f.tx = emesh::Tx::default()));
+                self.run(scene, |sc, _| ops::edit_tx(sc, &s, "reset texture mapping", |f| f.tx = emesh::Tx::default()));
             }
             if crate::theme::btn(ui, "Fit to face").clicked() {
                 let dims: HashMap<MatId, (u32, u32)> =
@@ -2404,17 +1333,17 @@ impl BuildTab {
             }
             if crate::theme::btn(ui, "Rot +90").clicked() {
                 self.run(scene, |sc, _| {
-                    ops::edit_tx(sc, &s, "uv", |f| {
+                    ops::edit_tx(sc, &s, "rotate texture", |f| {
                         f.tx.rot = (f.tx.rot + 90.0) % 360.0;
                         f.tx.auto = true;
                     })
                 });
             }
             if crate::theme::btn(ui, "Flip U").clicked() {
-                self.run(scene, |sc, _| ops::edit_tx(sc, &s, "uv", |f| f.tx.sx = -f.tx.sx));
+                self.run(scene, |sc, _| ops::edit_tx(sc, &s, "flip texture across", |f| f.tx.sx = -f.tx.sx));
             }
             if crate::theme::btn(ui, "Flip V").clicked() {
-                self.run(scene, |sc, _| ops::edit_tx(sc, &s, "uv", |f| f.tx.sy = -f.tx.sy));
+                self.run(scene, |sc, _| ops::edit_tx(sc, &s, "flip texture down", |f| f.tx.sy = -f.tx.sy));
             }
         });
         if self.kind == Kind::Level {
@@ -2427,9 +1356,7 @@ impl BuildTab {
             if r.changed() {
                 scene.texel = t;
                 scene.touch();
-            }
-            if r.drag_stopped() || r.lost_focus() {
-                self.commit(scene, "texel density");
+                self.edited("texel density");
             }
         });
     }
@@ -2451,7 +1378,7 @@ impl BuildTab {
                 ui.horizontal_wrapped(|ui| {
                     changed |= ui.add(crate::theme::kit::TextEdit::singleline(&mut m.name).desired_width(70.0)).changed();
                     changed |= ui.add(crate::theme::slider(&mut m.weight, 0.0..=1.0)).changed();
-                    if crate::theme::icon_btn(ui, "close", "Remove").clicked() {
+                    if crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
                         del = Some(i);
                     }
                 });
@@ -2471,7 +1398,7 @@ impl BuildTab {
             }
             if changed {
                 scene.touch();
-                self.commit(scene, "shape keys");
+                self.edited("shape keys");
             }
         });
     }
@@ -2541,6 +1468,12 @@ impl BuildTab {
                     crate::modules::notify_brief(format!("Made {name}_normal"));
                 }
             }
+            if self.kind == Kind::Model {
+                let tip = "Copies the detail of one model onto a simpler one as a picture. Uses the free program Blender";
+                if crate::platform::blender::ui::button(ui, "Bake normal map…", tip, "Baking a normal map") {
+                    self.open_normal_bake();
+                }
+            }
         });
         Fold::new("Light and see-through").id_salt("material_light").show(ui, |ui| {
             prop_row(ui, "Emissive", "The light it gives off, and how strong", |ui| {
@@ -2597,7 +1530,7 @@ impl BuildTab {
                 *t = m;
             }
             scene.touch();
-            self.commit(scene, "material");
+            self.edited("change material");
         }
     }
     fn vcolor_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
@@ -2645,7 +1578,8 @@ impl BuildTab {
         );
         let cams: Vec<(ObjId, String)> =
             scene.objects.iter().filter(|o| o.kind == ObjKind::Camera).map(|o| (o.id, o.name.clone())).collect();
-        if !cams.is_empty() {
+        // Level looks through them from its camera menu.
+        if !cams.is_empty() && self.kind == Kind::Model {
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new("Look through").color(crate::theme::TEXT_MUTED));
                 crate::theme::kit::ComboBox::from_id_salt("env_cam").selected_text("Camera…").width(130.0).show_ui(ui, |ui| {
@@ -2670,12 +1604,8 @@ impl BuildTab {
             crate::gfx::scene3d::world::save_env_only(scene, cx.shared);
         }
         if changed {
-            self.env_dirty = true;
             scene.touch_xf();
-        }
-        if self.env_dirty && !ui.ctx().input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused() {
-            self.env_dirty = false;
-            self.commit(scene, "environment");
+            self.edited("change world");
         }
     }
 }
@@ -2683,49 +1613,6 @@ impl BuildTab {
 enum DropMat {
     Existing(MatId),
     Texture(u32, String),
-}
-#[derive(Clone, Copy, PartialEq)]
-pub(super) enum ObjOp {
-    Duplicate,
-    Delete,
-    Rename,
-    Join,
-    Parent,
-    Unparent,
-    Children,
-    Flat,
-    Smooth,
-    ApplyScale,
-    Modifiers,
-    ApplyMods,
-    Anchor(ops::Anchor),
-    Union,
-    Intersect,
-    Subtract,
-    Hollow,
-    Hide,
-    Isolate,
-    BakeNormal,
-}
-#[derive(Clone, Copy, PartialEq)]
-pub(super) enum MeshOp {
-    ExtrudeEach,
-    MergeCenter,
-    Collapse,
-    ByDistance,
-    MergeTool,
-    Fill,
-    Bridge,
-    Dissolve,
-    Delete,
-    Duplicate,
-    Smooth,
-    SnapGrid,
-    Triangulate,
-    TrisToQuads,
-    Flip,
-    Recalc,
-    Holes,
 }
 pub(super) fn write_bundle(scene: &BuildScene, shared: &Shared, dir: &std::path::Path) -> anyhow::Result<usize> {
     let files = glb::engine_bundle(scene, shared, dir)?;
@@ -2746,6 +1633,39 @@ fn start_bundle(
         let result = write_bundle(&copy, &textures, &dir);
         (dir, result)
     })
+}
+
+impl BuildTab {
+    /// Before a frame of Shape is drawn: what changed elsewhere, the keys and the command that was picked.
+    fn shape_start(&mut self, ctx: &egui::Context, scene: &mut BuildScene, cx: &mut TabCtx) {
+        if (scene.sgen, scene.xgen) != self.solved_key {
+            let clean = (scene.sgen, scene.xgen) == self.key;
+            if constraints::solve(scene) {
+                scene.touch_xf();
+                if clean {
+                    self.key = (scene.sgen, scene.xgen);
+                }
+            }
+            self.solved_key = (scene.sgen, scene.xgen);
+        }
+        if (scene.sgen, scene.xgen) != self.key && self.edit.is_none() && !self.step_waiting() {
+            // The Library, Pose and Rooms change the scene too.
+            self.push_snap(scene, "change from another module");
+            self.sel.validate(scene);
+        }
+        self.handle_keys(ctx, scene, cx);
+        self.poll_entity_files(scene);
+        if let Some(p) = crate::ui::files::take("godot_exe") {
+            super::play::remember_godot(&p);
+            self.run_in_godot(scene, cx);
+        }
+        if self.kind == Kind::Model {
+            self.physics_tick(ctx, scene);
+        }
+        if let Some(c) = self.pending.take() {
+            self.run_asked(&c, scene, cx, ctx);
+        }
+    }
 }
 
 impl Tab for BuildTab {
@@ -2787,36 +1707,21 @@ impl Tab for BuildTab {
     fn loaded(&self) -> bool {
         self.rendered
     }
-    fn help(&self) -> &'static str {
-        match self.kind {
-            Kind::Model if self.animating => crate::gfx::scene3d::animate::HELP,
-            Kind::Model => {
-                "Animate: the Shape | Animate switch in the top bar (or the Animation workspace) opens the timeline, graph editor, clips and sounds. Press F1 there for its keys\nMiddle mouse orbits, Shift+middle pans, Ctrl+middle or the wheel zooms. F3 searches every tool. Right-click opens the menu for what you are editing\nViews: 1 front, 3 right, 7 top (Ctrl: the opposite side), 9 flips, 5 perspective or flat, 4 6 8 2 turn the view, . frames the selection, Home frames all, / shows the selection alone, ` view menu. In edit mode 1 2 3 choose vertex, edge or face\nTab switches between object and edit mode. A skinned mesh shows in its rest pose while you edit it, and its weights follow the edit\nSelect: click, Shift+click adds or removes, Ctrl+click picks the shortest path, Alt+click a loop, B box, C circle, A all, double A or Alt+A none, Ctrl+I invert, L linked under the pointer (Shift+L removes), Ctrl+L linked, Ctrl + and Ctrl - more or less\nW move, E rotate, R scale: drag the gizmo, as in every 3D view. G moves freely with the pointer, then E or R turns or scales instead: X Y Z lock an axis (Y is up; press again for local, a third time to free), Shift+X locks the plane, type a value, hold Shift for precision, Ctrl to snap. Click or Enter confirms, right-click or Esc cancels. Alt+W E R clear (in edit mode Alt+E is the extrude menu)\nEdit: Shift+E extrude, Alt+E extrude menu, I inset, Ctrl+B bevel, Ctrl+R loop cut (wheel sets the number), K knife, F make face, J connect, M merge, X delete menu, Ctrl+X dissolve, Ctrl+Shift+E crease, P separate, Y split, Alt+S shrink or fatten, Shift+N recalculate normals, Ctrl+T triangulate, Alt+J tris to quads, U UV, Ctrl+V E F vertex, edge and face menus\nObjects: Shift+A add at the 3D cursor, Shift+D duplicate, X delete, Ctrl+J join, Ctrl+P and Alt+P parent, H, Shift+H, Alt+H hide and show, Ctrl+A apply, Ctrl+M mirror, F2 rename\nMore: V rips, Ctrl+Shift+B bevels vertices, G twice slides edges, H hides parts in edit mode (Alt+H shows them), F9 adjusts the last operation, the Pivot box sets what rotate and scale turn around\nCursor and view: Shift+right-click places the 3D cursor, Shift+S snap menu, Shift+C resets, Z shading menu, Shift+Z wireframe, Alt+Z x-ray, N sidebar, T toolbar, O proportional editing, comma global or local axes, Shift+Tab snapping, Shift+R repeats the last tool\nGeometry and material nodes: right-click or Shift+A adds a node, drag from a socket to wire, click a wired input to unplug, Del removes, Shift+drag selects several, Ctrl+G groups, double-click a line to bend it"
-            }
-            Kind::Level => {
-                "1 view / 4 views (top bar, Alt+Q): Top, Front, Side and 3D at once; draw brushes in any of them\nD door / window: click a wall to cut it (adds the door or glass)\nC corridor / wall / stairs: click points on the floor, Enter builds (straight by default, Alt bends)\nSubdivide, loop cut, inset and bevel work on brushes too\nSelect a brush: drag the coloured squares on its sides to move a wall, floor or ceiling (snaps to the grid)\nB block brush, N room, Q select; W E R move / rotate / scale gizmo; G grab (X Y Z lock, E or R turns or scales instead), Shift+D duplicate, X or Delete delete\nShift+E extrude, V knife, O hole, Shift+M merge; T texture faces, Shift+C collider, Shift+F fog, Shift+L light, Shift+K camera\nRight mouse drag looks around (W A S D Q E fly), middle mouse pans, scroll zooms; [ ] grid size, Shift+G snap\nTab object / face; 1 2 3 4 vertex / edge / face / object; F frames the selection; Ctrl+Z / Ctrl+Shift+Z undo / redo\nF5 play from here (walk in first person), Shift+F5 from the spawn, Ctrl+F5 run in Godot; F7 check for problems (leaks show as a red line)\nS clip (2 points in a flat view or 3 on surfaces, Tab picks the side, Enter cuts); Ctrl+Shift+H hollow; Object menu: Subtract (carve)\nShift+N poly shape, Shift+T terrain, Shift+S scatter, Shift+R measure; library shapes (arch, stairs, spiral stairs, pipe...) and entities are on the Shapes shelf\nTextures: World / Object alignment, Texture lock (Alt+T), Alt+click picks a face's texture and mapping, Ctrl+click stamps it, Ctrl+Shift+C / V copy and paste\nMaterial nodes: right-click or Shift+A adds a node, drag from a socket to wire, click a wired input to unplug, Del removes, Shift+drag selects several, Ctrl+G groups, double-click a line to bend it"
-            }
-        }
-    }
     fn bar_end(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let handle = self.handle.clone();
         let mut scene = handle.write().unwrap_or_else(|e| e.into_inner());
         self.export_card(ui, &mut scene, cx);
     }
-    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
-        if crate::ui::menu::tick(ui, self.history, "History…").on_hover_text("Every step you can go back to").clicked() {
-            self.history = !self.history;
-            ui.close();
+    fn menus(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        if self.kind == Kind::Model {
+            let handle = self.handle.clone();
+            let mut scene = handle.write().unwrap_or_else(|e| e.into_inner());
+            self.model_menus(ui, &mut scene, cx);
         }
-        if self.animating {
-            return;
-        }
-        if crate::ui::menu::tick(ui, self.uv.open, "UV editor")
-            .on_hover_text("Lay the faces out on the texture by hand (Shift+U)")
-            .clicked()
-        {
-            self.uv.open = !self.uv.open;
-            ui.close();
+        if self.kind == Kind::Level {
+            let handle = self.handle.clone();
+            let mut scene = handle.write().unwrap_or_else(|e| e.into_inner());
+            self.level_menus(ui, &mut scene, cx);
         }
         if crate::ui::menu::tick(ui, !self.hide_tools, "Tool column").on_hover_text("T").clicked() {
             self.hide_tools = !self.hide_tools;
@@ -2831,44 +1736,17 @@ impl Tab for BuildTab {
         let mut guard = handle.write().unwrap_or_else(|e| e.into_inner());
         let scene: &mut BuildScene = &mut guard;
         self.ensure_defaults(scene, cx);
-        if self.animating {
-            self.animate_frame(ui, scene, cx);
-            return;
-        }
-        if (scene.sgen, scene.xgen) != self.solved_key {
-            let clean = (scene.sgen, scene.xgen) == self.key;
-            if constraints::solve(scene) {
-                scene.touch_xf();
-                if clean {
-                    self.key = (scene.sgen, scene.xgen);
-                }
-            }
-            self.solved_key = (scene.sgen, scene.xgen);
-        }
-        if (scene.sgen, scene.xgen) != self.key && self.gdrag.is_none() && !self.painting {
-            self.push_snap(scene, "external edit");
-            self.sel.validate(scene);
-        }
         let ctx = ui.ctx().clone();
-        self.handle_keys(&ctx, scene, cx);
-        self.poll_entity_files(scene);
-        if let Some(p) = crate::ui::files::take("godot_exe") {
-            super::play::remember_godot(&p);
-            self.run_in_godot(scene, cx);
+        if self.animating {
+            self.animate_start(&ctx, scene, cx);
         }
-        self.uv_window(&ui.ctx().clone(), scene, cx);
-        self.material_node_window(&ui.ctx().clone(), scene, cx.shared);
-        self.geometry_node_window(&ui.ctx().clone(), scene);
-        if self.kind == Kind::Model {
-            self.physics_tick(&ui.ctx().clone(), scene);
+        // Not an else: a command that only shaping answers has just left Animate.
+        if !self.animating {
+            self.shape_start(&ctx, scene, cx);
         }
-        self.render_window(&ui.ctx().clone(), scene, cx.shared);
-        self.history_window(&ui.ctx().clone(), scene);
-        self.generator_window(&ui.ctx().clone(), scene);
-        self.rename_popup_pub(&ui.ctx().clone(), scene);
-        if let Some(c) = self.pending.take() {
-            self.run_named(&c, scene);
-        }
+        self.render_window(&ctx, scene, cx.shared);
+        self.rename_popup_pub(&ctx, scene);
+        // From here on Shape and Animate are drawn by the same code, so switching moves nothing but the timeline.
         if self.lv.play.is_none() {
             self.top_bar(ui, scene, cx);
         }
@@ -2877,19 +1755,29 @@ impl Tab for BuildTab {
         if editing {
             self.status_bar(ui, scene);
         }
+        // Model's row is always there. Level's comes with a tool that has options, so it stands over the view alone.
+        if self.kind == Kind::Model {
+            self.options_row(ui, scene);
+        }
         if !self.hide_tools {
-            self.tool_column(ui, scene);
+            self.tool_rail(ui);
         }
         self.docks_ui(ui, scene, cx);
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
-            if editing && self.has_options(scene) {
-                self.tool_bar_row(ui, scene);
+            if self.kind == Kind::Level && editing && self.has_options(scene) {
+                self.options_row(ui, scene);
             }
             crate::wallpaper::solid(ui, ui.available_rect_before_wrap(), crate::wallpaper::Solid::Viewport);
             self.viewport(ui, scene, cx);
         });
-        if self.kind == Kind::Model {
-            let asked = take_key_requests();
+        // While animating, only what a panel named: the animator makes the steps of its own changes.
+        if !self.animating || self.edit.is_some() {
+            self.settle_edit(&ctx, scene);
+        }
+        if self.animating {
+            self.animate_end(&ctx, scene);
+        } else {
+            let asked = if self.kind == Kind::Model { take_key_requests() } else { vec![] };
             if !asked.is_empty() {
                 self.key_from_model(scene, asked);
                 ui.ctx().request_repaint();
@@ -2919,7 +1807,7 @@ impl Tab for BuildTab {
                 g.objects.iter().flat_map(|o| o.mesh.faces.iter().filter_map(|f| f.m)).collect();
             g.materials.retain(|m| used.contains(&m.id));
         }
-        self.undo.clear();
+        self.leave_scene();
         self.initialized = true;
         ok
     }
@@ -2964,16 +1852,16 @@ impl Tab for BuildTab {
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         if let Some(s) = BuildScene::from_entries(e) {
+            self.leave_scene();
             let mut g = self.handle.write().unwrap_or_else(|e| e.into_inner());
             *g = s;
             self.sel = Sel::default();
             self.picker.invalidate();
-            self.undo.clear();
             self.initialized = true;
             self.active_mat = g.materials.first().map(|m| m.id);
             let sc = g.clone();
             drop(g);
-            self.push_snap(&sc, "open");
+            self.push_snap(&sc, super::history_panel::OPENED);
         }
         if self.kind != Kind::Model {
             return;
@@ -2985,7 +1873,7 @@ impl Tab for BuildTab {
             self.mk.workspace = 0;
         }
         if let Some(bytes) = e.get(super::animating::STATE) {
-            let mut a = Box::new(crate::gfx::scene3d::animate::new(&self.gpu, &self.rs, self.handle.clone()));
+            let mut a = Box::new(crate::gfx::scene3d::animate::new());
             let open = a.load_state(bytes);
             self.anim = Some(a);
             if open {
@@ -3012,37 +1900,6 @@ impl Tab for BuildTab {
             Ok(n) => notify(Level::Success, crate::util::text::pl(format!("Synced {n} file(s) to {}", d.display()))),
             Err(e) => notify(Level::Error, format!("Godot sync failed: {e}")),
         });
-    }
-    fn commands(&self) -> Vec<(String, String)> {
-        let mut v: Vec<(String, String)> =
-            TOOLS.iter().filter(|t| self.kind.allows(**t)).map(|t| (format!("Tool: {}", t.name()), format!("tool:{}", t.name()))).collect();
-        if self.kind == Kind::Model {
-            if self.animating {
-                v.push(("Back to modelling".into(), "modelling".into()));
-                v.extend(super::animating::COMMANDS.iter().map(|c| (c.0.to_string(), c.1.to_string())));
-            } else {
-                v.push(("Animate: open the timeline".into(), "animate".into()));
-            }
-        }
-        for (l, id) in [
-            ("Four views", "quad"),
-            ("Frame selection", "frame"),
-            ("History", "history"),
-            ("UV editor", "uv"),
-            ("Isolate selection", "isolate"),
-            ("Undo", "undo"),
-            ("Redo", "redo"),
-            ("Rename", "rename"),
-            ("Toggle wireframe", "wire"),
-            ("Toggle snap", "snap"),
-            ("Recalculate normals", "recalc"),
-            ("Fill", "fill"),
-            ("Bridge edge loops", "bridge"),
-            ("Dissolve", "dissolve"),
-        ] {
-            v.push((l.to_string(), id.to_string()));
-        }
-        v
     }
     fn run_command(&mut self, id: &str) {
         self.pending = Some(id.to_string());
@@ -3077,7 +1934,7 @@ impl Tab for BuildTab {
             self.lgen.rooms = 7;
             self.lgen.ceiling = false;
             if step == "gen" {
-                self.lgen.open = true;
+                self.want_panel = Some(super::docks::GENERATE);
                 return;
             }
             self.build_generated(scene);
@@ -3099,6 +1956,17 @@ impl Tab for BuildTab {
         }
         self.scenario(cx);
     }
+}
+
+/// "1 face selected", "4 vertices selected".
+fn picked_words(mode: Mode, n: usize) -> String {
+    let (one, many) = match mode {
+        Mode::Object => ("object", "objects"),
+        Mode::Vertex => ("vertex", "vertices"),
+        Mode::Edge => ("edge", "edges"),
+        Mode::Face => ("face", "faces"),
+    };
+    format!("{n} {} selected", if n == 1 { one } else { many })
 }
 
 #[cfg(test)]

@@ -94,14 +94,30 @@ impl Shell {
         }
     }
 
-    pub(super) fn switch_to(&mut self, m: Option<&'static Module>) {
-        if let Some(p) = m.filter(|p| suite::is_panel(p.id)) {
-            self.ensure_built(p);
-            self.sheet = Some(p);
-            self.palette = None;
-            return;
+    /// Opens the tab something asked for with `modules::request_tab`, from Home as well.
+    pub(super) fn go_to_asked_tab(&mut self) {
+        let Some(t) = tabs::take_tab_request() else { return };
+        let owner = if self.module.is_some_and(|m| m.tabs.contains(&t.as_str())) {
+            self.module
+        } else {
+            suite::MODULES.iter().find(|m| suite::built(m.id) && m.tabs.contains(&t.as_str()))
+        };
+        if let Some(m) = owner {
+            self.switch_to(Some(m));
+            if let Some(i) = self.scope().into_iter().find(|i| self.tabs[*i].id() == t) {
+                self.cur = i;
+            }
         }
-        self.sheet = None;
+    }
+
+    /// Settings on the page it was left on. `modules::settings::open` goes to a certain page.
+    pub(super) fn open_settings(&mut self) {
+        self.switch_to(suite::module("customize"));
+    }
+
+    pub(super) fn switch_to(&mut self, m: Option<&'static Module>) {
+        // A module whose first file was closed is still open with its others: it shows one of those.
+        let m = m.map(|m| if self.open.iter().any(|o| o.id == m.id) { m } else { self.last_file_of(m) });
         if self.module.map(|x| x.id) == m.map(|x| x.id) {
             return;
         }
@@ -120,6 +136,9 @@ impl Shell {
             );
         }
         self.module = m;
+        if let Some(m) = m {
+            self.file_used.insert(suite::base_id(m.id), m.id);
+        }
         suite::set_current(m);
         self.crashed = None;
         self.palette = None;
@@ -149,7 +168,7 @@ impl Shell {
                 self.project_path = None;
                 self.cur = self.tabs_of(m).first().copied().unwrap_or(0);
                 self.mark_clean_soon();
-                if let Some(p) = self.file_to_resume(m).filter(|_| self.data_dir.is_some())
+                if let Some(p) = self.file_to_resume(m).filter(|p| self.data_dir.is_some() && self.holder_of(m, p).is_none())
                     && !self.open_project(&p, false)
                 {
                     self.forget_last_file(m.id);
@@ -346,7 +365,7 @@ impl Shell {
         let target = suite::module_for(&p)
             .map(|m| match self.module {
                 Some(c) if suite::base_id(c.id) == m.id => c,
-                _ => m,
+                _ => self.last_file_of(m),
             })
             .or(self.module)
             .or_else(|| legacy_owner(&p, &self.prefs.wall));

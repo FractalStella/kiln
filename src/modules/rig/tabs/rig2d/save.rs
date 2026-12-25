@@ -11,7 +11,11 @@ pub fn entries(g: &Gpu, doc: &Doc) -> Vec<(String, Vec<u8>)> {
         .nodes
         .iter()
         .enumerate()
-        .filter_map(|(i, n)| if let Kind::Layer(l) = &n.kind { Some((i, l.w, l.h, g.read_tex(&l.color, 4))) } else { None })
+        .filter_map(|(i, n)| {
+            let Kind::Layer(l) = &n.kind else { return None };
+            // A deleted layer keeps its place in the list, so it needs a picture: the smallest one.
+            Some(if doc.is_live(i) { (i, l.w, l.h, g.read_tex(&l.color, 4)) } else { (i, 1, 1, vec![0; 4]) })
+        })
         .collect();
     let mask_px: Vec<(usize, u32, u32, Vec<u8>)> =
         masks.iter().enumerate().map(|(i, m)| (i, m.tex.w, m.tex.h, g.read_tex(&m.tex, 1))).collect();
@@ -20,14 +24,21 @@ pub fn entries(g: &Gpu, doc: &Doc) -> Vec<(String, Vec<u8>)> {
         layer_px
             .into_par_iter()
             .map(|(i, w, h, px)| {
-                (format!("layer/{i}.png"), crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8).unwrap_or_default())
+                // Panicking fails the save, which keeps the file as it was; an empty layer could not be opened again.
+                #[allow(clippy::expect_used)]
+                let png = crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8).expect("a layer as PNG");
+                (format!("layer/{i}.png"), png)
             })
             .collect::<Vec<_>>(),
     );
     out.extend(
         mask_px
             .into_par_iter()
-            .map(|(i, w, h, px)| (format!("mask/{i}.png"), crate::imgfmt::png(w, h, &px, image::ExtendedColorType::L8).unwrap_or_default()))
+            .map(|(i, w, h, px)| {
+                #[allow(clippy::expect_used)]
+                let png = crate::imgfmt::png(w, h, &px, image::ExtendedColorType::L8).expect("a mask as PNG");
+                (format!("mask/{i}.png"), png)
+            })
             .collect::<Vec<_>>(),
     );
     out

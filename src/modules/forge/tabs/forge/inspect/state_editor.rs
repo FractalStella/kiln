@@ -56,10 +56,7 @@ impl Engine {
             return;
         }
         let sel: String = self.sel.clone();
-        let anims: Vec<String> = data["anims"]
-            .as_array()
-            .map(|list| list.iter().filter_map(|name| name.as_str().map(String::from)).collect())
-            .unwrap_or_default();
+        let anims: Vec<String> = crate::util::json::strings(&data["anims"]);
         ui.horizontal_wrapped(|ui| {
             ui.add(crate::theme::kit::TextEdit::singleline(&mut self.xf.x.states.new_name).hint_text("State name").desired_width(120.0));
             crate::theme::kit::ComboBox::from_id_salt("sm_anim")

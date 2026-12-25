@@ -81,3 +81,74 @@ fn humanoid_is_parented() {
     assert_eq!(s.objects.len(), 17);
     assert!(s.objects.iter().filter(|o| o.parent.is_none()).count() == 1 && s.obj(id).is_some());
 }
+#[test]
+fn inverting_picked_objects_picks_the_others_that_can_be_picked() {
+    let mut s = BuildScene::default();
+    s.objects.clear();
+    s.reindex();
+    let ids: Vec<ObjId> = (0..4).map(|k| s.add_mesh_object(&format!("Box{k}"), make_box(1.0, 1.0, 1.0))).collect();
+    s.obj_mut(ids[2]).unwrap().locked = true;
+    let mut sel = Sel::default();
+    sel.set_objs(vec![ids[0]], &s);
+    invert(&s, &s.effective_visible(), &mut sel);
+    assert_eq!(sel.objs, [ids[1], ids[3]]);
+}
+#[test]
+fn a_height_gradient_follows_the_object_wherever_it_stands() {
+    let mut s = BuildScene::default();
+    let id = s.add_mesh_object("Box", make_box(1.0, 2.0, 1.0));
+    // Its top is exactly at height 0, and it hangs under a parent.
+    let parent = s.add_mesh_object("Parent", make_box(1.0, 1.0, 1.0));
+    s.obj_mut(parent).unwrap().pos = [0.0, -3.0, 0.0];
+    let o = s.obj_mut(id).unwrap();
+    o.pos = [0.0, 2.0, 0.0];
+    o.parent = Some(parent);
+    let sel = Sel { objs: vec![id], ..Default::default() };
+    bake_light(&mut s, &sel, true).unwrap();
+    let shades: Vec<f32> = s.obj(id).unwrap().mesh.faces.iter().flat_map(|f| f.c.clone().unwrap()).map(|c| c[0]).collect();
+    let (low, high) = shades.iter().fold((f32::MAX, f32::MIN), |(a, b), c| (a.min(*c), b.max(*c)));
+    assert!((low - 0.35).abs() < 1e-4 && (high - 1.0).abs() < 1e-4, "{low} to {high}");
+}
+#[test]
+fn a_see_through_reference_stays_see_through_when_its_opacity_changes() {
+    let mut s = BuildScene::default();
+    let mut shared = Shared::default();
+    let px = vec![9, 9, 9, 0, 9, 9, 9, 255];
+    add_reference(&mut s, &mut Sel::default(), &mut shared, "r", 2, 1, px, 0, 0.5);
+    set_reference_opacity(&s, &mut shared, 1.0);
+    let t = shared.textures.last().unwrap();
+    assert_eq!((t.rgba[3], t.rgba[7]), (0, 255));
+}
+#[test]
+fn a_copy_hangs_on_the_copy_of_its_parent_or_on_the_parent_itself() {
+    let mut s = BuildScene::default();
+    let ids: Vec<ObjId> = (0..2).map(|k| s.add_mesh_object(&format!("Box{k}"), make_box(1.0, 1.0, 1.0))).collect();
+    s.obj_mut(ids[1]).unwrap().parent = Some(ids[0]);
+    let step = s.grid;
+    let mut sel = Sel::default();
+    let both: Vec<Object> = ids.iter().map(|id| s.obj(*id).unwrap().clone()).collect();
+    add_copies(&mut s, &mut sel, &both);
+    let [parent, child] = sel.objs[..] else { panic!("two copies are picked") };
+    assert_eq!(s.obj(child).unwrap().parent, Some(parent));
+    assert_eq!((s.obj(parent).unwrap().pos, s.obj(child).unwrap().pos), ([step, 0.0, step], [0.0; 3]));
+    add_copies(&mut s, &mut sel, &both[1..]);
+    let alone = s.obj(sel.objs[0]).unwrap();
+    assert_eq!((alone.parent, alone.pos), (Some(ids[0]), [step, 0.0, step]));
+    // Pasted into another scene, where the parent is not there.
+    let mut other = BuildScene::default();
+    other.objects.clear();
+    other.reindex();
+    add_copies(&mut other, &mut sel, &both[1..]);
+    assert_eq!(other.objects[0].parent, None);
+}
+#[test]
+fn a_copy_for_another_scene_lets_go_of_this_one() {
+    let mut arm = Object::new(2, "Arm", ObjKind::Mesh);
+    (arm.parent, arm.cutter_target) = (Some(1), Some(1));
+    arm.skin = Some(Skin { joints: vec![1, 3], ..Default::default() });
+    let mut whole = arm.clone();
+    whole.leave_scene(&HashSet::from([1, 2, 3]));
+    assert_eq!((whole.parent, whole.cutter_target, whole.skin.is_some()), (Some(1), None, true), "its parent and bones come along");
+    arm.leave_scene(&HashSet::from([2, 3]));
+    assert_eq!((arm.parent, arm.skin.is_none()), (None, true), "half a skeleton is none");
+}

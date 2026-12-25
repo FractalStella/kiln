@@ -1,6 +1,6 @@
 use super::refs::{ini_get, ini_set};
 use super::*;
-use crate::ui::window;
+use crate::ui::dialog::Dialog;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum NavStyle {
@@ -46,13 +46,13 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { style: NavStyle::Unity, fly_speed: 1.0, inertia: true, grid: true, max_on_play: true }
+        Settings { style: NavStyle::Unity, fly_speed: 1.0, inertia: true, grid: true, max_on_play: false }
     }
 }
 
 impl Settings {
     pub fn to_json(&self) -> Value {
-        json!({"style": self.style.name(), "fly": self.fly_speed, "inertia": self.inertia, "grid": self.grid, "max_on_play": self.max_on_play})
+        json!({"style": self.style.name(), "fly": self.fly_speed, "inertia": self.inertia, "grid": self.grid, "fill_on_play": self.max_on_play})
     }
 
     pub fn from_json(value: &Value) -> Settings {
@@ -61,7 +61,8 @@ impl Settings {
             fly_speed: value["fly"].as_f64().unwrap_or(1.0).clamp(0.05, 40.0) as f32,
             inertia: value["inertia"].as_bool().unwrap_or(true),
             grid: value["grid"].as_bool().unwrap_or(true),
-            max_on_play: value["max_on_play"].as_bool().unwrap_or(true),
+            // Not the old "max_on_play": that was on for everyone and did nothing, so it is nobody's choice.
+            max_on_play: value["fill_on_play"].as_bool().unwrap_or(false),
         }
     }
 }
@@ -88,7 +89,7 @@ pub fn save(settings: &Settings) {
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        let _ = std::fs::write(path, settings.to_json().to_string());
+        let _ = crate::util::files::save_file(path, settings.to_json().to_string());
     }
 }
 
@@ -127,12 +128,10 @@ impl Engine {
 
     fn set_feature(&mut self, section: &str, key: &str, on: bool) {
         let Some(project) = self.project() else { return };
-        let path: PathBuf = project.join(crate::project::godot::GAME_FILE);
-        let text: String = std::fs::read_to_string(&path).unwrap_or_default();
-        let updated: String = ini_set(&text, section, key, if on { "true" } else { "false" });
-        if updated != text {
-            let _ = crate::util::files::save_file(&path, updated);
-            notify(Level::Info, "Saved. Restart the engine to use it.");
+        match crate::project::godot::edit_settings(&project, |text| ini_set(text, section, key, if on { "true" } else { "false" })) {
+            Ok(true) => notify(Level::Info, "Saved. Restart the engine to use it."),
+            Ok(false) => {}
+            Err(e) => notify(Level::Error, format!("Could not save the setting: {e}")),
         }
     }
 
@@ -147,22 +146,21 @@ impl Engine {
         if !self.xf.x.settings_open {
             return;
         }
-        let mut open: bool = true;
         let before: Settings = self.xf.x.settings.clone();
         let mut restart: bool = false;
         let mut feature_change: Vec<(String, bool)> = Vec::new();
-        window::Window::new("Stage settings")
-            .default_height(crate::theme::size::CARD_H)
-            .open(&mut open)
-            .default_width(480.0)
-            .collapsible(false)
-            .show(ctx, |ui| {
-                theme::dialog_look(ui);
+        let answer = Dialog::new("Scene view settings")
+            .id("forge_stage")
+            .width(480.0)
+            // Fixed, so the tabs stay under the pointer: as tall as the Navigation page.
+            .height(theme::size::CARD_H - 2.0 * theme::ROW_H)
+            .cancel("Close")
+            .show(ctx, |ui, _| {
                 theme::segmented(
                     ui,
                     &mut self.xf.x.settings_tab,
                     &[
-                        (0u8, "Navigation", "How the camera moves in the Stage"),
+                        (0u8, "Navigation", "How the camera moves in the scene view"),
                         (1, "Engine features", "Switch engine features on or off"),
                         (2, "Import defaults", "What new pictures and models start with"),
                     ],
@@ -216,10 +214,13 @@ impl Engine {
                             ui,
                             &mut self.xf.x.settings.max_on_play,
                             "Maximise the game view when playing starts",
-                            "Press Play and the game view fills the editor. Press Stop to get the layout back.",
+                            "Press Play and the panels hide, Output too. Press Stop to get them back.",
                         );
                     }
-                    2 => self.import_defaults_page(ui),
+                    // Only this list can outgrow the dialog.
+                    2 => {
+                        egui::ScrollArea::vertical().max_height(ui.available_height()).show(ui, |ui| self.import_defaults_page(ui));
+                    }
                     _ => {
                         crate::theme::note(
                             ui,
@@ -240,6 +241,7 @@ impl Engine {
                     }
                 }
             });
+        let open = answer.waiting();
         for (pair, on) in feature_change {
             if let Some((section, key)) = pair.split_once('|') {
                 self.set_feature(section, key, on);

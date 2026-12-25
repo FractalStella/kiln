@@ -82,8 +82,7 @@ pub(super) fn with_paths(text: &str, sdk: &Path, java: Option<&Path>) -> String 
 pub(super) fn write_settings(version: &str, sdk: &Path, java: Option<&Path>) -> anyhow::Result<PathBuf> {
     let file = editor_settings(version).context("No settings folder")?;
     std::fs::create_dir_all(file.parent().unwrap_or(Path::new(".")))?;
-    let text = std::fs::read_to_string(&file).unwrap_or_default();
-    crate::util::files::save_file(&file, with_paths(&text, sdk, java))?;
+    crate::util::files::edit_text(&file, |text| with_paths(text, sdk, java))?;
     Ok(file)
 }
 

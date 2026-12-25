@@ -1,10 +1,17 @@
 use super::{Code, Row, tree};
+use crate::theme::size;
 use crate::ui::theme;
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, Sense, Stroke, pos2, vec2};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 pub const ROW_H: f32 = 22.0;
+
+/// The icon of an open file's tab.
+pub fn tab_glyph(name: &str) -> &'static str {
+    let ext = name.rsplit_once('.').map_or(String::new(), |(_, e)| e.to_ascii_lowercase());
+    if theme::Thing::of_ext(&ext) == theme::Thing::Effect { "shaders" } else { "note" }
+}
 
 /// The short name on a file's badge; its colour is that of its kind.
 pub fn badge_of(name: &str) -> (&'static str, Color32) {
@@ -65,19 +72,24 @@ fn badge_name(lower: &str, ext: &str) -> &'static str {
 pub fn git_state(root: &Path) -> HashMap<PathBuf, char> {
     let mut out = HashMap::new();
     let Some(work) = crate::platform::git::toplevel(root).and_then(|w| w.canonicalize().ok()) else { return out };
+    let Ok(here) = root.canonicalize() else { return out };
     let Ok(status) = crate::platform::git::status(&work) else { return out };
     for c in status.changes {
         let either = |x: char| c.staged == Some(x) || c.unstaged == Some(x);
-        let mark = if either('A') || either('?') {
-            'A'
-        } else if c.conflicted {
+        // A conflict first: one where both sides added the file also says A.
+        let mark = if c.conflicted {
             '!'
+        } else if either('A') || either('?') {
+            'A'
         } else if either('D') {
             'D'
         } else {
             'M'
         };
-        out.insert(work.join(&c.path), mark);
+        // Written from the tree's own root: on Windows the canonical form (\\?\) matches nothing in the tree.
+        if let Ok(rest) = work.join(&c.path).strip_prefix(&here) {
+            out.insert(root.join(rest), mark);
+        }
     }
     out
 }
@@ -170,14 +182,14 @@ impl Code {
             if theme::icon_btn(ui, "plus", "New file in the folder").clicked() {
                 pick = Some((root.clone(), true, "new_file"));
             }
-            if theme::icon_btn(ui, "open", "New folder").clicked() {
+            if theme::icon_btn(ui, "folder", "New folder").clicked() {
                 pick = Some((root.clone(), true, "new_folder"));
             }
-            if theme::icon_btn(ui, "loop", "Read the folder again").clicked() {
+            if theme::icon_btn(ui, "refresh", "Read the folder again").clicked() {
                 self.refresh_tree();
                 self.refresh_git_state();
             }
-            if theme::icon_btn(ui, "up", "Close every folder").clicked() {
+            if theme::icon_btn(ui, "collapse", "Close every folder").clicked() {
                 self.expanded.clear();
             }
             if theme::icon_btn(ui, "select", "Find the open file in the tree").clicked() {
@@ -224,13 +236,7 @@ impl Code {
                     let ink = if here { theme::TEXT } else { theme::TEXT_SECONDARY };
                     let text_x;
                     if e.dir {
-                        p.text(
-                            pos2(x + 5.0, mid),
-                            egui::Align2::CENTER_CENTER,
-                            if is_open { "▾" } else { "▸" },
-                            FontId::proportional(crate::theme::text::SMALL),
-                            theme::TEXT_MUTED,
-                        );
+                        theme::fold_mark(p, pos2(x + 5.0, mid), is_open, theme::TEXT_MUTED);
                         paint_folder(p, pos2(x + 13.0, mid - 7.0), theme::Thing::Folder.colour(), is_open);
                         text_x = x + 33.0;
                     } else {
@@ -238,7 +244,9 @@ impl Code {
                         paint_badge(p, pos2(x + 12.0, mid - 7.0), label, col);
                         text_x = x + 45.0;
                     }
-                    let right = rect.right() - if bad { 34.0 } else { 14.0 };
+                    // Room is kept only for the marks the row has: the rest is the name's.
+                    let marks = usize::from(state.is_some()) + usize::from(bad);
+                    let right = rect.right() - [size::GAP_S, 14.0 + size::GAP_S, 34.0][marks];
                     let font = FontId::proportional(crate::theme::text::BODY);
                     let shown = crate::theme::elide(p, &e.name, &font, (right - text_x).max(20.0), false);
                     p.text(pos2(text_x, mid), egui::Align2::LEFT_CENTER, shown, font, ink);
@@ -276,10 +284,10 @@ impl Code {
                         for (id, icon, label) in [
                             ("new_file", "plus", "New file"),
                             ("new_folder", "folder", "New folder"),
-                            ("rename", "pen", "Rename"),
-                            ("copy_path", "duplicate", "Copy path"),
+                            ("rename", "rename", "Rename"),
+                            ("copy_path", "copy", "Copy path"),
                             ("reveal", "open", "Open in the file explorer"),
-                            ("terminal_here", "", "Open a terminal here"),
+                            ("terminal_here", "terminal", "Open a terminal here"),
                             ("delete", "delete", "Delete"),
                         ] {
                             if id == "delete" {

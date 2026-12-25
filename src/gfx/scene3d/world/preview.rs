@@ -1,82 +1,7 @@
-use crate::gfx::scene3d::{camera::Cam, helpers::HelperGeo, model::*, render, sel::Sel};
-use crate::gpu::Gpu;
+use crate::gfx::scene3d::{camera::Cam, model::*, sel::Sel};
 use crate::modules::Shared;
-use eframe::{egui, egui_wgpu};
-use egui::{PointerButton, Rect, pos2};
 use glam::Vec3;
-use std::cell::RefCell;
 
-thread_local! { static RENDERER: RefCell<Option<render::Renderer>> = const { RefCell::new(None) }; }
-
-pub fn paint(
-    ui: &egui::Ui,
-    rect: Rect,
-    gpu: &Gpu,
-    rs: &egui_wgpu::RenderState,
-    scene: &BuildScene,
-    shared: &Shared,
-    cam: &Cam,
-    view: &render::ViewOpts,
-    sel: &Sel,
-    transient: &HelperGeo,
-) {
-    let ppp = ui.ctx().pixels_per_point();
-    let px = ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32);
-    let tex = RENDERER.with(|r| {
-        let mut r = r.borrow_mut();
-        let r = r.get_or_insert_with(|| render::Renderer::new(gpu, rs));
-        r.render(&render::FrameParams { scene, shared, cam, px, view, sel, work_y: 0.0, hover: Default::default(), transient })
-    });
-    if let Some(t) = tex {
-        ui.painter_at(rect).image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
-    }
-}
-
-pub fn navigate(ui: &egui::Ui, resp: &egui::Response, cam: &mut Cam, scene: &BuildScene, dt: f32) {
-    let ctx = ui.ctx();
-    let h = resp.rect.height().max(1.0);
-    if resp.dragged_by(PointerButton::Secondary) {
-        let d = resp.drag_delta();
-        cam.orbit(d.x, d.y);
-        let k = |key| ctx.input(|i| i.key_down(key));
-        let mut mv = Vec3::ZERO;
-        if k(egui::Key::W) {
-            mv.z += 1.0;
-        }
-        if k(egui::Key::S) {
-            mv.z -= 1.0;
-        }
-        if k(egui::Key::D) {
-            mv.x += 1.0;
-        }
-        if k(egui::Key::A) {
-            mv.x -= 1.0;
-        }
-        if k(egui::Key::E) {
-            mv.y += 1.0;
-        }
-        if k(egui::Key::Q) {
-            mv.y -= 1.0;
-        }
-        if mv != Vec3::ZERO {
-            cam.fly(mv.normalize() * (if ctx.input(|i| i.modifiers.shift) { 24.0 } else { 8.0 }) * dt.max(0.001));
-            ctx.request_repaint();
-        }
-    }
-    if resp.dragged_by(PointerButton::Middle) {
-        let d = resp.drag_delta();
-        cam.pan(d.x, d.y, h);
-    }
-    if resp.hovered() {
-        let sc = ctx.input(|i| i.smooth_scroll_delta.y);
-        if sc != 0.0 {
-            cam.zoom(sc);
-        }
-        if !ctx.egui_wants_keyboard_input() && ctx.input(|i| i.key_pressed(egui::Key::Home)) {
-            frame_all(cam, scene);
-        }
-    }
-}
 pub fn frame_all(cam: &mut Cam, scene: &BuildScene) {
     let w = scene.world_matrices();
     let (mut mn, mut mx) = (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY));
@@ -94,18 +19,7 @@ pub fn frame_all(cam: &mut Cam, scene: &BuildScene) {
 pub fn demo_scene(scene: &mut BuildScene, shared: &mut Shared) -> (ObjId, ObjId) {
     use crate::gfx::scene3d::{emesh, ops};
     let mut sel = Sel::default();
-    let mut px = vec![0u8; 64 * 64 * 4];
-    for y in 0..64 {
-        for x in 0..64 {
-            let c: [u8; 3] = if (x / 8 + y / 8) % 2 == 1 { [122, 111, 93] } else { [156, 144, 122] };
-            let edge = x == 0 || y == 0 || x == 63 || y == 63;
-            let c = if edge { [61, 54, 43] } else { c };
-            let i = (y * 64 + x) * 4;
-            px[i..i + 3].copy_from_slice(&c);
-            px[i + 3] = 255;
-        }
-    }
-    let t = shared.add_texture("checker", 64, 64, px);
+    let t = shared.add_texture("checker", 64, 64, crate::gfx::scene3d::starter_checker());
     let m = Some(scene.new_material("checker", Some(t)));
     let mut fl = emesh::make_box(16.0, 0.5, 16.0);
     for f in fl.faces.iter_mut() {

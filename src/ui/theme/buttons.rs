@@ -44,6 +44,13 @@ pub(super) fn split_arrow(text: &str) -> (&str, bool) {
     }
 }
 
+/// How wide a button with an icon and this name is, for a place that must stay when the button is not there.
+pub fn button_width(ui: &egui::Ui, text: &str) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let name = ui.painter().layout_no_wrap(text.to_string(), font, Color32::PLACEHOLDER);
+    size::ICON + ICON_GAP + name.size().x + 2.0 * PAD
+}
+
 /// Every button with an icon, a main or a quiet look is drawn here: one height, one font, everything on one line.
 fn drawn(ui: &mut egui::Ui, job: Job, selected: bool, face: Face) -> egui::Response {
     let (text, arrow) = split_arrow(face.text);
@@ -80,7 +87,7 @@ fn drawn(ui: &mut egui::Ui, job: Job, selected: bool, face: Face) -> egui::Respo
     }
     focus_ring(ui, &resp);
     let ink = match job {
-        Job::Main | Job::Danger => TEXT_ON_ACCENT,
+        Job::Main | Job::Danger if state != look::State::Off => TEXT_ON_ACCENT,
         Job::Normal if state == look::State::Rest => TEXT,
         // Red text on the hover fill is only just readable: there the red icon alone keeps the warning.
         Job::Quiet if destroys(text) && state == look::State::Rest => DANGER,
@@ -89,7 +96,13 @@ fn drawn(ui: &mut egui::Ui, job: Job, selected: bool, face: Face) -> egui::Respo
     let mut x = rect.center().x - content / 2.0;
     let y = rect.center().y;
     if !face.icon.is_empty() {
-        let tint = if state == look::State::Off || matches!(job, Job::Main | Job::Danger) { ink } else { icon_ink(face.icon, ink) };
+        let tint = if state == look::State::Off || matches!(job, Job::Main | Job::Danger) {
+            ink
+        } else if destroys(text) {
+            DANGER
+        } else {
+            icon_ink(face.icon, ink)
+        };
         glyph(p, face.icon, pos2(x + size::ICON / 2.0, y), tint);
         x += icon_w;
     }
@@ -112,12 +125,6 @@ fn with_tip(resp: egui::Response, tip: &str) -> egui::Response {
     if tip.is_empty() { resp } else { resp.on_hover_text(crate::ui::key_list::shown_tip(tip)) }
 }
 
-/// The icon a label asks for: a red bin when it removes something.
-fn icon_of(text: &str) -> &'static str {
-    let (text, _) = crate::theme::split_keys(text);
-    if destroys(text) { "delete" } else { infer_glyph(text) }
-}
-
 /// The longest label drawn on one line; a longer one goes to `kit::Button`, which wraps where room is short.
 const ONE_LINE: usize = 30;
 
@@ -125,7 +132,7 @@ const ONE_LINE: usize = 30;
 /// A shortcut at the end of `text` ("Duplicate   Ctrl+D") is drawn as key caps on the right, not as part of the label.
 pub fn btn(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let (label, keys) = crate::theme::split_keys(text);
-    let id = icon_of(text);
+    let id = action_icon(text);
     if id.is_empty() || label.chars().count() > ONE_LINE {
         let own = crate::ui::key_list::shown(keys);
         let keys = own.as_deref().unwrap_or(keys);
@@ -182,13 +189,18 @@ pub fn small(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> egui::Resp
 
 /// The one filled button of a screen or dialog: its main action. An empty `id` takes the icon from the label.
 pub fn primary_button(ui: &mut egui::Ui, id: &str, text: &str, tip: &str) -> egui::Response {
-    let icon = if id.is_empty() { infer_glyph(text) } else { id };
+    let icon = if id.is_empty() { action_icon(text) } else { id };
     with_tip(drawn(ui, Job::Main, false, Face { icon, text, min_width: 0.0, tip }), tip)
+}
+
+/// `primary_button` at least `min_width` wide, for one that stands in a column with `btn_icon_wide`.
+pub fn primary_button_wide(ui: &mut egui::Ui, text: &str, tip: &str, min_width: f32) -> egui::Response {
+    with_tip(drawn(ui, Job::Main, false, Face { icon: action_icon(text), text, min_width, tip }), tip)
 }
 
 /// The filled button of a dialog whose main action removes something for good.
 pub fn danger_button(ui: &mut egui::Ui, id: &str, text: &str, tip: &str) -> egui::Response {
-    let icon = if id.is_empty() { icon_of(text) } else { id };
+    let icon = if id.is_empty() { action_icon(text) } else { id };
     with_tip(drawn(ui, Job::Danger, false, Face { icon, text, min_width: 0.0, tip }), tip)
 }
 
@@ -199,7 +211,7 @@ pub fn primary_button_if(ui: &mut egui::Ui, enabled: bool, id: &str, text: &str)
 
 /// A button without a fill at rest, for what stands beside the main action.
 pub fn quiet_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response {
-    let id = icon_of(text);
+    let id = action_icon(text);
     let resp = if text.chars().count() > ONE_LINE {
         ui.add(kit::Button::new(text).frame_when_inactive(false))
     } else {

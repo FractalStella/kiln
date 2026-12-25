@@ -75,15 +75,6 @@ impl Tab for MusicTab {
             Flavor::Sfx => "soundfx",
         }
     }
-    fn help(&self) -> &'static str {
-        if self.flavor == Flavor::Sfx {
-            "Pick a kind on the left (Coin, Laser, Explosion…): every click rolls a new one. Mutate makes a close variation, Back returns to the one before. A sound an instrument uses is copied first, not rolled over\nShape it with the sliders; tick a lock to keep a slider while rolling\nSpace or a click on the wave plays it\nKeep a copy builds a set; Export writes WAV files. Send to sound bank makes it usable in Rig, Model and Audio. Use as instrument plays it as notes"
-        } else if self.flavor == Flavor::Tracker {
-            self.core.borrow().help()
-        } else {
-            "Space - play / stop from the cursor      click the ruler - move the cursor, drag the ruler - loop region\nARRANGE: drag sounds from the left list onto audio tracks; drag clips to move (also to another audio track), drag their edges to trim\nS - split the selected clip at the cursor      Ctrl+D - duplicate the clip / the selected bars of an instrument track      Delete - delete\nDouble-click an instrument track - open it in the piano roll      wheel - scroll tracks, Shift+wheel - scroll time, Ctrl+wheel - zoom\n● rec on an audio track - record from the Studio's microphone while the song plays\nCtrl+Z / Ctrl+Shift+Z - undo / redo (shared with the Tracker)"
-        }
-    }
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if self.flavor != Flavor::Sfx {
             let mut m = self.core.borrow_mut();
@@ -962,10 +953,7 @@ impl Music {
                     crate::theme::segmented(ui, &mut view, views);
                 })),
                 centre: Some(Box::new(|ui| {
-                    if crate::theme::symbol_button(ui, false, "Back to the start", kit::draw_rewind)
-                        .on_hover_text("Back to the start")
-                        .clicked()
-                    {
+                    if crate::theme::icon_btn(ui, "skip_start", "Back to the start").clicked() {
                         act = Some("rewind");
                     }
                     if kit::play_button(ui, playing, crate::theme::size::CONTROL, "Space - play / stop").clicked() {
@@ -1140,7 +1128,7 @@ impl Music {
             }
             ui.close();
         }
-        if crate::ui::menu::item(ui, "music", "Load the demo songs").clicked() {
+        if crate::ui::menu::item(ui, "import", "Load the demo songs").clicked() {
             self.load_demos();
             ui.close();
         }
@@ -1287,7 +1275,7 @@ impl Music {
                     dbl = true;
                 }
                 crate::ui::menu::right_click(&r, |ui| {
-                    if crate::ui::menu::item(ui, "pen", "Edit").clicked() {
+                    if crate::ui::menu::item(ui, "edit", "Edit").clicked() {
                         pick = Some((i.id.clone(), k));
                         dbl = true;
                         ui.close();
@@ -1681,7 +1669,7 @@ impl Music {
                 ui.label(egui::RichText::new(format!("Instrument - {}", ty.label())).strong());
                 ui.horizontal(|ui| { ui.label("Name"); let r = crate::theme::kit::text_edit_singleline(ui, &mut inst.name); if r.lost_focus() && r.changed() { f.commit = true; } });
                 slider_row(ui, "volume", &mut inst.p.gain, 0.0..=1.5, &mut f);
-                if ui.horizontal(|ui| ui.add(crate::theme::kit::Button::new("▶  Play C-4").min_size(vec2(0.0, crate::theme::size::CONTROL)))).inner.clicked() { aud = Some(60 + 12 * (oct - 4)); }
+                if crate::theme::btn(ui, "Play C-4").clicked() { aud = Some(60 + 12 * (oct - 4)); }
                 if ty.is_osc() {
                     ui.separator(); ui.label(egui::RichText::new("Envelope").strong()); let p = &mut inst.p;
                     let (rc, _) = ui.allocate_exact_size(vec2(ui.available_width().min(320.0), 90.0), Sense::hover()); let pa = ui.painter_at(rc); pa.rect_filled(rc, 2.0, panel_bg());
@@ -2008,28 +1996,8 @@ fn slider_row(ui: &mut egui::Ui, label: &str, v: &mut f32, r: std::ops::RangeInc
     });
 }
 fn mute_solo(ui: &mut egui::Ui, m: &mut Mix, commit: &mut bool) {
-    if ui
-        .add_sized(
-            [24.0, 20.0],
-            crate::theme::kit::Button::new("M").wrap_mode(egui::TextWrapMode::Extend).selected(m.mute).min_size(egui::vec2(24.0, 20.0)),
-        )
-        .on_hover_text("mute")
-        .clicked()
-    {
-        m.mute = !m.mute;
-        *commit = true;
-    }
-    if ui
-        .add_sized(
-            [24.0, 20.0],
-            crate::theme::kit::Button::new("S").wrap_mode(egui::TextWrapMode::Extend).selected(m.solo).min_size(egui::vec2(24.0, 20.0)),
-        )
-        .on_hover_text("solo")
-        .clicked()
-    {
-        m.solo = !m.solo;
-        *commit = true;
-    }
+    let (mute, solo) = crate::ui::mixer::mute_solo(ui, &mut m.mute, &mut m.solo);
+    *commit |= mute || solo;
 }
 fn mix_sliders(ui: &mut egui::Ui, m: &mut Mix, commit: &mut bool) {
     let mut f = Flags::default();
@@ -2107,9 +2075,6 @@ impl Tab for Music {
                 })
             })
             .collect()
-    }
-    fn help(&self) -> &'static str {
-        "Space - play / stop      Z S X D C V G B H N J M , - piano keys (lower row), Q 2 W 3 E R 5 T 6 Y 7 U I - upper row\n+/- octave via the octave box      Ctrl+Z / Ctrl+Y - undo / redo\nTracker: arrows move, Enter / Delete edit cells, hex digits type instrument / volume / effect\nPiano roll: drag to draw / move notes, right-drag to erase, scroll to zoom, Shift+scroll to pan\nSample instruments: drag the green loop markers on the waveform\nDrop .sf2 / .wav / .ogg / .mp3 / .flac to add instruments, .kmus.json to import songs (web files work)"
     }
     fn assets(&self) -> Vec<crate::project::assets::Provided> {
         let bank_sounds: Vec<(u32, String, f32, String)> = {

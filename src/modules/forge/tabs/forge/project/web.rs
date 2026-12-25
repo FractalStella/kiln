@@ -128,13 +128,10 @@ pub(super) fn apply_intent(o: &mut WebOpts, intent: &str) {
         _ => "contain",
     }
     .into();
-    o.gate = intent == "landing" && false;
+    o.gate = false;
     o.fullscreen_button = true;
     o.threads = false;
     o.pwa = false;
-    if intent == "game" {
-        o.gate = false;
-    }
 }
 
 pub(super) struct Info {
@@ -146,16 +143,15 @@ pub(super) struct Info {
 }
 
 pub(super) fn project_info(project: &Path) -> Info {
-    let t = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
+    let t = crate::project::godot::settings_text(project);
     let num = |k: &str, d: u32| super::refs::ini_get(&t, "display", k).and_then(|v| v.trim().parse::<u32>().ok()).unwrap_or(d);
     let name = super::refs::ini_get(&t, "application", "config/name")
         .map(|v| v.trim().trim_matches('"').to_string())
         .filter(|v| !v.is_empty())
         .unwrap_or_else(|| project.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "My game".into()));
     let orientation = match super::refs::ini_get(&t, "display", "window/handheld/orientation").and_then(|v| v.trim().parse::<u32>().ok()) {
-        Some(0) | Some(4) if false => "landscape",
-        Some(0) => "landscape",
-        Some(1) => "portrait",
+        Some(0 | 2 | 4) => "landscape",
+        Some(1 | 3 | 5) => "portrait",
         _ => "any",
     }
     .to_string();
@@ -194,7 +190,7 @@ pub(super) fn load(project: &Path) -> WebOpts {
 
 pub(super) fn save(project: &Path, o: &WebOpts) -> anyhow::Result<()> {
     let _ = std::fs::create_dir_all(project.join("kiln"));
-    crate::util::files::save_file(config_path(project), serde_json::to_string_pretty(o)? + "\n").map_err(anyhow::Error::from)
+    crate::project::save_game_json(&config_path(project), &(serde_json::to_string_pretty(o)? + "\n")).map_err(anyhow::Error::from)
 }
 
 pub(super) use crate::util::text::xml_attr as esc;
@@ -533,18 +529,6 @@ pub(super) fn prepare(project: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn dir_size(dir: &Path) -> u64 {
-    std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| {
-            let p = e.path();
-            if p.is_dir() { dir_size(&p) } else { e.metadata().map(|m| m.len()).unwrap_or(0) }
-        })
-        .sum()
-}
-
 pub(super) fn estimated_download(dir: &Path) -> f64 {
     let mut total = 0u64;
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
@@ -570,24 +554,12 @@ pub(super) fn estimated_download(dir: &Path) -> f64 {
 }
 
 fn zip_dir(dir: &Path, target: &Path) -> anyhow::Result<()> {
-    let file = std::fs::File::create(target)?;
-    let mut z = zip::ZipWriter::new(file);
+    let mut z = zip::ZipWriter::new(std::fs::File::create(target)?);
     let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-    fn walk(root: &Path, d: &Path, z: &mut zip::ZipWriter<std::fs::File>, o: zip::write::SimpleFileOptions) -> anyhow::Result<()> {
-        let mut entries: Vec<PathBuf> = std::fs::read_dir(d)?.flatten().map(|e| e.path()).collect();
-        entries.sort();
-        for p in entries {
-            if p.is_dir() {
-                walk(root, &p, z, o)?;
-            } else {
-                let rel = p.strip_prefix(root).unwrap_or(&p).to_string_lossy().replace('\\', "/");
-                z.start_file(rel, o)?;
-                z.write_all(&std::fs::read(&p)?)?;
-            }
-        }
-        Ok(())
+    for name in files_under(dir) {
+        z.start_file(name.as_str(), opts)?;
+        z.write_all(&std::fs::read(dir.join(&name))?)?;
     }
-    walk(dir, dir, &mut z, opts)?;
     z.finish()?;
     Ok(())
 }
@@ -612,7 +584,9 @@ pub(super) fn finish(project: &Path, out: &Path, log: &(dyn Fn(String) + Sync)) 
         for m in &media {
             let src = project.join(m.trim_start_matches("res://"));
             if src.is_file() {
-                let _ = std::fs::copy(&src, out.join("media").join(media_name(m)));
+                if let Err(e) = std::fs::copy(&src, out.join("media").join(media_name(m))) {
+                    notes.push(format!("{m} was not copied: {e}"));
+                }
             } else {
                 notes.push(format!("Picture not found: {m}"));
             }
@@ -651,26 +625,24 @@ pub(super) fn finish(project: &Path, out: &Path, log: &(dyn Fn(String) + Sync)) 
         log(format!("Zip for upload: {}", target.display()));
         notes.push(format!("zip:{}", target.display()));
     }
-    log(format!("Web export ready: {:.1} MB on disk, about {:.1} MB to download", dir_size(out) as f64 / 1_048_576.0, mb));
+    let size: u64 = files_under(out).iter().filter_map(|n| std::fs::metadata(out.join(n)).ok()).map(|m| m.len()).sum();
+    log(format!("Web export ready: {:.1} MB on disk, about {:.1} MB to download", size as f64 / 1_048_576.0, mb));
     Ok(notes)
 }
 
-fn files_under(root: &Path, dir: &Path, out: &mut Vec<String>) {
-    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let p = e.path();
-        if p.is_dir() {
-            files_under(root, &p, out);
-        } else if let Ok(rel) = p.strip_prefix(root) {
-            out.push(rel.to_string_lossy().replace('\\', "/"));
-        }
-    }
+/// Every file of an export, sorted, as a path from `dir` with forward slashes.
+fn files_under(dir: &Path) -> Vec<String> {
+    let mut files = vec![];
+    crate::util::files::files_into(dir, &|_| false, &|_| true, &mut files);
+    let mut names: Vec<String> =
+        files.iter().filter_map(|p| p.strip_prefix(dir).ok()).map(|p| p.to_string_lossy().replace('\\', "/")).collect();
+    names.sort();
+    names
 }
 
 /// A short hash of every file's name, size and change time: a new export gets a new cache name.
 pub(super) fn cache_version(out: &Path) -> String {
-    let mut names = vec![];
-    files_under(out, out, &mut names);
-    names.sort();
+    let names = files_under(out);
     let mut text = String::new();
     for n in names.iter().filter(|n| !n.ends_with(".gz") && !n.ends_with(".br") && *n != "sw.js") {
         let meta = std::fs::metadata(out.join(n)).ok();
@@ -686,9 +658,7 @@ pub(super) fn cache_version(out: &Path) -> String {
 }
 
 pub(super) fn site_pwa(o: &WebOpts, out: &Path) -> (String, String) {
-    let mut names = vec![];
-    files_under(out, out, &mut names);
-    names.sort();
+    let names = files_under(out);
     let list: Vec<String> = names
         .iter()
         .filter(|n| {
@@ -734,8 +704,7 @@ pub(super) fn with_pwa_tags(index: &str, version: &str) -> String {
 
 /// Writes name.gz and name.br next to the big text and binary files (wasm, pck, js, html, json, css, svg).
 pub(super) fn precompress(out: &Path) -> anyhow::Result<usize> {
-    let mut names = vec![];
-    files_under(out, out, &mut names);
+    let names = files_under(out);
     let mut made = 0;
     for n in names {
         let ext = n.rsplit('.').next().unwrap_or("").to_lowercase();
@@ -893,8 +862,6 @@ pub(crate) struct WebUi {
     pub opts: Option<WebOpts>,
     pub root: PathBuf,
     pub msg: String,
-    pub log: Vec<String>,
-    pub job: Option<std::sync::mpsc::Receiver<String>>,
     pub preview: Option<Preview>,
     pub out: Option<PathBuf>,
     pub new_link: (String, String),
@@ -1004,7 +971,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
                     "responsive",
                     "Width of the page",
                     "For scrolling pages",
-                    "layers2",
+                    "layers",
                     "Height follows the width. Use it when the game sits inside a page that scrolls.",
                 ),
             ];
@@ -1056,7 +1023,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
         else { text_row(ui, "Play button text", "The words on the Play button.", &mut o.gate_text, 160.0, "Play"); }
     }).is_some() {}
     if o.template == "landing" {
-        crate::theme::kit::section_card(ui, "Website content", "What the landing page says", "text", |ui| {
+        crate::theme::kit::section_card(ui, "Website content", "What the landing page says", "info", |ui| {
             ui.label(RichText::new("About").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
             ui.add(crate::theme::kit::TextEdit::multiline(&mut o.description).desired_rows(3).desired_width(f32::INFINITY));
             ui.label(RichText::new("Features (one per line)").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
@@ -1115,7 +1082,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
             });
         });
     }
-    crate::theme::kit::section_card_fold(ui, &mut folds[1], "Behaviour", "Fullscreen, phones, threads, installable app", "setup", |ui| {
+    crate::theme::kit::section_card_fold(ui, &mut folds[1], "Behaviour", "Fullscreen, phones, threads, installable app", "sliders", |ui| {
         if !site {
             f::toggle(
                 ui,
@@ -1203,51 +1170,9 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
         f::toggle(ui, &mut o.zip, "Also make a .zip of the whole export", "One file to upload anywhere.");
     });
     folds[3] = true;
-    crate::theme::kit::section_card(ui, "Build", "Exports the game and writes the page, the site and the hosting files", "export", |ui| {
-        let building = st.job.is_some();
-        ui.horizontal(|ui| {
-            crate::theme::enabled_group(ui, !building, "A build is running", |ui| {
-                if theme::primary_button(
-                    ui,
-                    "export",
-                    "Build the web export",
-                    "Exports the game for the web and writes the page, site and hosting files",
-                )
-                .clicked()
-                {
-                    let _ = save(proj, &o);
-                    st.log.clear();
-                    let (tx, rx) = std::sync::mpsc::channel();
-                    st.job = Some(rx);
-                    let p = proj.to_path_buf();
-                    let c = ctx.clone();
-                    std::thread::spawn(move || {
-                        let _working = crate::modules::working("Building the web export");
-                        let log = |l: String| {
-                            let _ = tx.send(l);
-                            c.request_repaint();
-                        };
-                        match build_web(&p, &log) {
-                            Ok(out) => log(format!("DONE {}", out.display())),
-                            Err(e) => log(format!("FAILED {e}")),
-                        }
-                    });
-                }
-            });
-            if building {
-                crate::theme::kit::chip(ui, "Building...", Tone::Gold);
-            }
-            if let Some(out) = st.out.clone() {
-                if theme::quiet_button(ui, "Open the folder", "Show the finished export in your file manager").clicked() {
-                    let program = if cfg!(windows) {
-                        "explorer"
-                    } else if cfg!(target_os = "macos") {
-                        "open"
-                    } else {
-                        "xdg-open"
-                    };
-                    let _ = crate::quiet_command::quiet_command(program).arg(&out).spawn();
-                }
+    if let Some(out) = st.out.clone() {
+        crate::theme::kit::section_card(ui, "Test the web export", "Try the last web export before you upload it", "globe", |ui| {
+            ui.horizontal_wrapped(|ui| {
                 if st.preview.is_none() {
                     if theme::quiet_button(ui, "Test in the browser", "Starts a small local web server for the export and opens it")
                         .clicked()
@@ -1255,15 +1180,10 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
                         match serve(out.clone(), o.threads) {
                             Ok(p) => {
                                 let url = format!("http://127.0.0.1:{}/", p.port);
-                                let program = if cfg!(windows) {
-                                    "explorer"
-                                } else if cfg!(target_os = "macos") {
-                                    "open"
-                                } else {
-                                    "xdg-open"
+                                st.msg = match crate::open_target::open_target(&url) {
+                                    Ok(()) => format!("Serving {} at {url}", out.display()),
+                                    Err(e) => format!("Serving {}. Open {url} in a browser (Kiln could not: {e})", out.display()),
                                 };
-                                let _ = crate::quiet_command::quiet_command(program).arg(&url).spawn();
-                                st.msg = format!("Serving {} at {url}", out.display());
                                 st.preview = Some(p);
                             }
                             Err(e) => st.msg = format!("{e:#}"),
@@ -1304,53 +1224,29 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
                     st.https = None;
                     st.msg = "Stopped".into();
                 }
+            });
+            if let Some(Ok(result)) = st.picture_job.as_ref().map(|rx| rx.try_recv()) {
+                st.picture_job = None;
+                match result.and_then(|path| crate::imgfmt::open(&path).map_err(anyhow::Error::from)) {
+                    Ok(img) => {
+                        let rgba = img.to_rgba8();
+                        let image =
+                            egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw());
+                        st.picture = Some(ctx.load_texture("web_preview", image, egui::TextureOptions::LINEAR));
+                    }
+                    Err(e) => st.msg = format!("{e:#}"),
+                }
+            }
+            if let Some(tex) = &st.picture {
+                let size = tex.size_vec2();
+                let scale = (ui.available_width() / size.x).min(1.0);
+                ui.image((tex.id(), size * scale));
+            }
+            if !st.msg.is_empty() {
+                crate::theme::note(ui, Tone::Teal, &st.msg);
             }
         });
-        if let Some(Ok(result)) = st.picture_job.as_ref().map(|rx| rx.try_recv()) {
-            st.picture_job = None;
-            match result.and_then(|path| crate::imgfmt::open(&path).map_err(anyhow::Error::from)) {
-                Ok(img) => {
-                    let rgba = img.to_rgba8();
-                    let image = egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw());
-                    st.picture = Some(ctx.load_texture("web_preview", image, egui::TextureOptions::LINEAR));
-                }
-                Err(e) => st.msg = format!("{e:#}"),
-            }
-        }
-        if let Some(tex) = &st.picture {
-            let size = tex.size_vec2();
-            let scale = (ui.available_width() / size.x).min(1.0);
-            ui.image((tex.id(), size * scale));
-        }
-        if let Some(rx) = &st.job {
-            while let Ok(l) = rx.try_recv() {
-                if let Some(p) = l.strip_prefix("DONE ") {
-                    st.out = Some(PathBuf::from(p));
-                }
-                st.log.push(l);
-            }
-        }
-        if st.log.last().is_some_and(|l| l.starts_with("DONE") || l.starts_with("FAILED")) {
-            st.job = None;
-        }
-        if !st.msg.is_empty() {
-            crate::theme::note(ui, Tone::Teal, &st.msg);
-        }
-        if !st.log.is_empty() {
-            egui::Frame::NONE.fill(theme::BACKGROUND).corner_radius(8).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                egui::ScrollArea::vertical().id_salt("web_log").max_height(130.0).stick_to_bottom(true).show(ui, |ui| {
-                    for l in &st.log {
-                        ui.label(RichText::new(l).monospace().size(crate::theme::text::SMALL).color(if l.starts_with("FAILED") {
-                            theme::DANGER
-                        } else {
-                            theme::TEXT_SECONDARY
-                        }));
-                    }
-                });
-            });
-        }
-    });
+    }
     if o != before {
         let _ = save(proj, &o);
     }

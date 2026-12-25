@@ -1,5 +1,4 @@
 use super::*;
-use crate::ui::window;
 use glam::{Mat4, Vec3};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -11,7 +10,6 @@ pub enum GenKind {
 }
 #[derive(Clone, Debug)]
 pub struct GenOpts {
-    pub open: bool,
     pub kind: GenKind,
     pub seed: u64,
     pub w: usize,
@@ -34,7 +32,6 @@ pub struct GenOpts {
 impl Default for GenOpts {
     fn default() -> Self {
         GenOpts {
-            open: false,
             kind: GenKind::Dungeon,
             seed: 1,
             w: 40,
@@ -394,160 +391,184 @@ pub fn plan_boxes(p: &Plan, c: f32, height: f32, t: f32, ceiling: bool) -> [Vec<
     [floor, walls, ceil]
 }
 
-impl BuildTab {
-    pub(super) fn generator_window(&mut self, ctx: &egui::Context, scene: &mut BuildScene) {
-        if !self.lgen.open {
-            return;
+/// The least width of one column of the Generate panel: its widest row, the walls and the ceiling.
+const GEN_COLUMN: f32 = 240.0;
+/// How small and how large the map's longer side is drawn.
+const MAP_LEAST: f32 = 120.0;
+const MAP_MOST: f32 = 360.0;
+
+fn gen_shape(ui: &mut egui::Ui, g: &mut GenOpts) {
+    let dv = |ui: &mut egui::Ui, l: &str, v: &mut usize, lo: usize, hi: usize| {
+        ui.horizontal(|ui| {
+            ui.label(l);
+            ui.add(crate::theme::kit::DragValue::new(v).range(lo..=hi));
+        });
+    };
+    dv(ui, "Width (cells)", &mut g.w, 8, 200);
+    dv(ui, "Depth (cells)", &mut g.h, 8, 200);
+    match g.kind {
+        GenKind::Dungeon => {
+            dv(ui, "Rooms", &mut g.rooms, 1, 60);
+            dv(ui, "Smallest room", &mut g.room_min, 2, 30);
+            dv(ui, "Largest room", &mut g.room_max, 2, 40);
+            dv(ui, "Corridor width", &mut g.corridor, 1, 4);
+            ui.add(crate::theme::kit::Slider::new(&mut g.loops, 0.0..=1.0).text("Loops"));
         }
-        let mut open = true;
+        GenKind::Cave => {
+            ui.add(crate::theme::kit::Slider::new(&mut g.fill, 0.3..=0.6).text("Rock"));
+            dv(ui, "Lit spots", &mut g.rooms, 0, 60);
+        }
+        GenKind::Maze => {
+            ui.add(crate::theme::kit::Slider::new(&mut g.loops, 0.0..=1.0).text("Shortcuts"));
+        }
+        GenKind::Arena => {
+            dv(ui, "Cover blocks", &mut g.rooms, 0, 60);
+        }
+    }
+}
+
+fn gen_size(ui: &mut egui::Ui, g: &mut GenOpts) {
+    ui.horizontal(|ui| {
+        ui.label("Cell");
+        ui.add(crate::theme::kit::DragValue::new(&mut g.cell).range(0.5..=10.0).speed(0.05).suffix(" m"));
+        ui.label("Height");
+        ui.add(crate::theme::kit::DragValue::new(&mut g.height).range(1.0..=30.0).speed(0.05).suffix(" m"));
+    });
+    ui.horizontal(|ui| {
+        ui.label("Walls");
+        ui.add(crate::theme::kit::DragValue::new(&mut g.wall).range(0.05..=2.0).speed(0.01).suffix(" m"));
+        crate::forge_ui::toggle(ui, &mut g.ceiling, "Ceiling", "");
+    });
+    ui.horizontal(|ui| {
+        crate::forge_ui::toggle(ui, &mut g.lights, "A light per room", "");
+        crate::forge_ui::toggle(ui, &mut g.spawn, "Player spawn", "");
+    });
+    ui.horizontal(|ui| {
+        ui.label("Seed");
+        ui.add(crate::theme::kit::DragValue::new(&mut g.seed));
+        if crate::theme::btn(ui, "Shuffle").on_hover_text("A new random layout").clicked() {
+            g.edit = None;
+            g.seed = g.seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407) >> 16;
+        }
+    });
+}
+
+fn gen_map(ui: &mut egui::Ui, g: &mut GenOpts, side: f32) {
+    let plan = g.plan().clone();
+    let side = side.min(ui.available_width());
+    let k = side / plan.w.max(plan.h) as f32;
+    let (r, resp) = ui.allocate_exact_size(egui::vec2(plan.w as f32 * k, plan.h as f32 * k), egui::Sense::click_and_drag());
+    if let Some(q) = resp.interact_pointer_pos()
+        && (resp.dragged() || resp.clicked() || resp.secondary_clicked() || resp.dragged_by(egui::PointerButton::Secondary))
+        && r.contains(q)
+    {
+        let (x, z) = (((q.x - r.min.x) / k) as usize, ((q.y - r.min.y) / k) as usize);
+        let on = !ui.input(|i| i.pointer.secondary_down()) && !resp.secondary_clicked();
+        let mut e = g.edit.clone().unwrap_or_else(|| plan.clone());
+        if x > 0 && z > 0 && x + 1 < e.w && z + 1 < e.h {
+            e.f[z][x] = on;
+        }
+        g.edit = Some(e);
+    }
+    let plan = g.edit.clone().unwrap_or(plan);
+    let p = ui.painter();
+    p.rect_filled(r, 4.0, crate::theme::BACKGROUND);
+    for z in 0..plan.h {
+        for x in 0..plan.w {
+            if plan.f[z][x] {
+                p.rect_filled(
+                    egui::Rect::from_min_size(r.min + egui::vec2(x as f32 * k, z as f32 * k), egui::vec2(k + 0.4, k + 0.4)),
+                    0.0,
+                    crate::theme::TEXT_SECONDARY,
+                );
+            }
+        }
+    }
+    for q in &plan.rooms {
+        let c = r.min + egui::vec2((q.0 as f32 + q.2 as f32 * 0.5) * k, (q.1 as f32 + q.3 as f32 * 0.5) * k);
+        p.circle_filled(c, (k * 0.45).max(2.0), crate::theme::GROUP_6);
+    }
+    let n = plan.f.iter().flatten().filter(|b| **b).count();
+    crate::theme::note(ui, crate::theme::Tone::Teal, "Paint on the map: left adds floor, right removes");
+    ui.horizontal_wrapped(|ui| {
+        if g.edit.is_some() && crate::theme::small(ui, "Undo my edits").clicked() {
+            g.edit = None;
+        }
+        if crate::theme::small(ui, "Blank map").on_hover_text("Start from nothing and paint your own layout").clicked() {
+            let mut e = plan.clone();
+            for row in e.f.iter_mut() {
+                for c in row.iter_mut() {
+                    *c = false;
+                }
+            }
+            e.rooms.clear();
+            g.edit = Some(e);
+        }
+    });
+    ui.label(
+        egui::RichText::new(crate::util::text::pl(format!(
+            "{:.0} × {:.0} m · {} floor cells · {} room(s)",
+            plan.w as f32 * g.cell,
+            plan.h as f32 * g.cell,
+            n,
+            plan.rooms.len()
+        )))
+        .small()
+        .color(crate::theme::TEXT_MUTED),
+    );
+}
+
+impl BuildTab {
+    /// The Generate panel: the settings beside the map in as many columns as fit, so it works as a low shelf along the
+    /// bottom and as a narrow floating panel.
+    pub(super) fn generator_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
+        use crate::theme::{self, size};
         let mut build = false;
-        window::Window::new("Generate a level")
-            .min_height(crate::theme::size::CARD_H)
-            .open(&mut open)
-            .default_width(crate::theme::size::WINDOW_FORM_W)
-            .resizable(true)
-            .collapsible(false)
-            .show(ctx, |ui| {
-                let g = &mut self.lgen;
-                ui.horizontal(|ui| {
-                    for (k, l, tip) in [
-                        (GenKind::Dungeon, "Dungeon", "Rooms joined by corridors"),
-                        (GenKind::Cave, "Cave", "Organic caverns grown from noise"),
-                        (GenKind::Maze, "Maze", "Corridors that branch and dead-end"),
-                        (GenKind::Arena, "Arena", "One big hall with mirrored cover blocks"),
-                    ] {
-                        if crate::theme::kit::selectable_label(ui, g.kind == k, l).on_hover_text(tip).clicked() {
-                            g.kind = k;
-                        }
+        let height = ui.available_height();
+        egui::ScrollArea::vertical().id_salt("level_generate").auto_shrink([false, false]).show(ui, |ui| {
+            let g = &mut self.lgen;
+            ui.horizontal_wrapped(|ui| {
+                for (k, l, tip) in [
+                    (GenKind::Dungeon, "Dungeon", "Rooms joined by corridors"),
+                    (GenKind::Cave, "Cave", "Organic caverns grown from noise"),
+                    (GenKind::Maze, "Maze", "Corridors that branch and dead-end"),
+                    (GenKind::Arena, "Arena", "One big hall with mirrored cover blocks"),
+                ] {
+                    if theme::kit::selectable_label(ui, g.kind == k, l).on_hover_text(tip).clicked() {
+                        g.kind = k;
                     }
-                });
-                ui.separator();
-                ui.columns(2, |cols| {
-                    let ui = &mut cols[0];
-                    let dv = |ui: &mut egui::Ui, l: &str, v: &mut usize, lo: usize, hi: usize| {
-                        ui.horizontal(|ui| {
-                            ui.label(l);
-                            ui.add(crate::theme::kit::DragValue::new(v).range(lo..=hi));
-                        });
-                    };
-                    dv(ui, "Width (cells)", &mut g.w, 8, 200);
-                    dv(ui, "Depth (cells)", &mut g.h, 8, 200);
-                    match g.kind {
-                        GenKind::Dungeon => {
-                            dv(ui, "Rooms", &mut g.rooms, 1, 60);
-                            dv(ui, "Smallest room", &mut g.room_min, 2, 30);
-                            dv(ui, "Largest room", &mut g.room_max, 2, 40);
-                            dv(ui, "Corridor width", &mut g.corridor, 1, 4);
-                            ui.add(crate::theme::kit::Slider::new(&mut g.loops, 0.0..=1.0).text("Loops"));
-                        }
-                        GenKind::Cave => {
-                            ui.add(crate::theme::kit::Slider::new(&mut g.fill, 0.3..=0.6).text("Rock"));
-                            dv(ui, "Lit spots", &mut g.rooms, 0, 60);
-                        }
-                        GenKind::Maze => {
-                            ui.add(crate::theme::kit::Slider::new(&mut g.loops, 0.0..=1.0).text("Shortcuts"));
-                        }
-                        GenKind::Arena => {
-                            dv(ui, "Cover blocks", &mut g.rooms, 0, 60);
-                        }
-                    }
-                    ui.separator();
-                    ui.horizontal(|ui| {
-                        ui.label("Cell");
-                        ui.add(crate::theme::kit::DragValue::new(&mut g.cell).range(0.5..=10.0).speed(0.05).suffix(" m"));
-                        ui.label("Height");
-                        ui.add(crate::theme::kit::DragValue::new(&mut g.height).range(1.0..=30.0).speed(0.05).suffix(" m"));
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("Walls");
-                        ui.add(crate::theme::kit::DragValue::new(&mut g.wall).range(0.05..=2.0).speed(0.01).suffix(" m"));
-                        crate::forge_ui::toggle(ui, &mut g.ceiling, "Ceiling", "");
-                    });
-                    ui.horizontal(|ui| {
-                        crate::forge_ui::toggle(ui, &mut g.lights, "A light per room", "");
-                        crate::forge_ui::toggle(ui, &mut g.spawn, "Player spawn", "");
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("Seed");
-                        ui.add(crate::theme::kit::DragValue::new(&mut g.seed));
-                        if crate::theme::btn(ui, "🎲 Shuffle").on_hover_text("A new random layout").clicked() {
-                            g.edit = None;
-                            g.seed = g.seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407) >> 16;
-                        }
-                    });
-                    ui.add_space(8.0);
-                    if crate::theme::primary_button(ui, "cube", "Build it", "Add floor, walls and ceiling as three editable meshes")
-                        .clicked()
-                    {
-                        build = true;
-                    }
-                    let ui = &mut cols[1];
-                    let plan = g.plan().clone();
-                    let side = ui.available_width().min(360.0);
-                    let k = side / plan.w.max(plan.h) as f32;
-                    let (r, resp) = ui.allocate_exact_size(egui::vec2(plan.w as f32 * k, plan.h as f32 * k), egui::Sense::click_and_drag());
-                    if let Some(q) = resp.interact_pointer_pos()
-                        && (resp.dragged() || resp.clicked() || resp.secondary_clicked() || resp.dragged_by(egui::PointerButton::Secondary))
-                        && r.contains(q)
-                    {
-                        let (x, z) = (((q.x - r.min.x) / k) as usize, ((q.y - r.min.y) / k) as usize);
-                        let on = !ui.input(|i| i.pointer.secondary_down()) && !resp.secondary_clicked();
-                        let mut e = g.edit.clone().unwrap_or_else(|| plan.clone());
-                        if x > 0 && z > 0 && x + 1 < e.w && z + 1 < e.h {
-                            e.f[z][x] = on;
-                        }
-                        g.edit = Some(e);
-                    }
-                    let plan = g.edit.clone().unwrap_or(plan);
-                    let p = ui.painter();
-                    p.rect_filled(r, 4.0, crate::theme::BACKGROUND);
-                    for z in 0..plan.h {
-                        for x in 0..plan.w {
-                            if plan.f[z][x] {
-                                p.rect_filled(
-                                    egui::Rect::from_min_size(r.min + egui::vec2(x as f32 * k, z as f32 * k), egui::vec2(k + 0.4, k + 0.4)),
-                                    0.0,
-                                    crate::theme::TEXT_SECONDARY,
-                                );
-                            }
-                        }
-                    }
-                    for q in &plan.rooms {
-                        let c = r.min + egui::vec2((q.0 as f32 + q.2 as f32 * 0.5) * k, (q.1 as f32 + q.3 as f32 * 0.5) * k);
-                        p.circle_filled(c, (k * 0.45).max(2.0), crate::theme::ACCENT);
-                    }
-                    let n = plan.f.iter().flatten().filter(|b| **b).count();
-                    // A callout is as wide as its column: in one row with the buttons it pushed them out of the window.
-                    crate::theme::note(ui, crate::theme::Tone::Teal, "Paint on the map: left adds floor, right removes");
-                    ui.horizontal(|ui| {
-                        if g.edit.is_some() && crate::theme::small(ui, "Undo my edits").clicked() {
-                            g.edit = None;
-                        }
-                        if crate::theme::small(ui, "Blank map").on_hover_text("Start from nothing and paint your own layout").clicked() {
-                            let mut e = plan.clone();
-                            for row in e.f.iter_mut() {
-                                for c in row.iter_mut() {
-                                    *c = false;
-                                }
-                            }
-                            e.rooms.clear();
-                            g.edit = Some(e);
-                        }
-                    });
-                    ui.label(
-                        egui::RichText::new(crate::util::text::pl(format!(
-                            "{:.0} × {:.0} m · {} floor cells · {} room(s)",
-                            plan.w as f32 * g.cell,
-                            plan.h as f32 * g.cell,
-                            n,
-                            plan.rooms.len()
-                        )))
-                        .small()
-                        .color(crate::theme::TEXT_MUTED),
-                    );
-                });
+                }
+                if theme::btn_icon(ui, "cube", "Build it").on_hover_text("Add floor, walls and ceiling as three editable meshes").clicked()
+                {
+                    build = true;
+                }
             });
-        self.lgen.open = open;
+            // Shape, size and the map: side by side when there is room, one under the other when not.
+            let columns = ((ui.available_width() / GEN_COLUMN) as usize).clamp(1, 3);
+            let side = if columns == 1 { ui.available_width() } else { height - size::CONTROL - size::GAP_M };
+            let side = side.clamp(MAP_LEAST, MAP_MOST);
+            match columns {
+                1 => {
+                    gen_shape(ui, g);
+                    gen_size(ui, g);
+                    gen_map(ui, g, side);
+                }
+                2 => {
+                    ui.columns(2, |c| {
+                        gen_shape(&mut c[0], g);
+                        gen_size(&mut c[0], g);
+                        gen_map(&mut c[1], g, side);
+                    });
+                }
+                _ => {
+                    ui.columns(3, |c| {
+                        gen_shape(&mut c[0], g);
+                        gen_size(&mut c[1], g);
+                        gen_map(&mut c[2], g, side);
+                    });
+                }
+            }
+        });
         if build {
             self.build_generated(scene);
         }

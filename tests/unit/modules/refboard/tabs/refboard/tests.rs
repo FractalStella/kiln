@@ -5,39 +5,89 @@ fn pasted_plain_text_becomes_a_note() {
     b.paste_text("remember the red scarf");
     assert_eq!(b.doc.items[0].text, "remember the red scarf");
 }
-#[test]
-fn pictures_are_placed_turned_and_sampled() {
-    let mut b = RefBoard::fresh();
-    let mut px = vec![0u8; 4 * 2 * 1];
-    px[0..4].copy_from_slice(&[255, 0, 0, 255]);
-    px[4..8].copy_from_slice(&[0, 0, 255, 255]);
-    b.add_picture(2, 1, px, vec![]);
-    let it = b.doc.items[0].clone();
-    let r = it.rect();
-    assert_eq!(it.scale, 1.0);
-    assert_eq!(b.sample(&it, pos2(r.left() + 0.2, r.center().y)), Some([255, 0, 0]));
-    assert_eq!(b.sample(&it, pos2(r.right() - 0.2, r.center().y)), Some([0, 0, 255]));
-    let mut f = it.clone();
-    f.flip = true;
-    assert_eq!(b.sample(&f, pos2(r.left() + 0.2, r.center().y)), Some([0, 0, 255]));
-    let mut t = it.clone();
-    t.turn = 1;
-    assert_eq!(t.size(), vec2(1.0, 2.0));
-    assert_eq!(b.sample(&t, pos2(t.rect().center().x, t.rect().top() + 0.2)), Some([255, 0, 0]));
-    b.add_picture(2, 1, vec![0; 8], vec![]);
-    assert!(b.doc.items[1].x > r.right());
+fn picture(px: &[[u8; 4]]) -> coming::New {
+    let png = crate::imgfmt::png(px.len() as u32, 1, &px.concat(), image::ExtendedColorType::Rgba8).unwrap();
+    coming::New::read(png, String::new(), String::new()).unwrap()
 }
 
 #[test]
-fn a_picture_keeps_its_file_name() {
-    let dir = std::env::temp_dir().join(format!("kiln_ref_{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("harbour.png");
-    std::fs::write(&file, crate::imgfmt::png(1, 1, &[1, 2, 3, 255], image::ExtendedColorType::Rgba8).unwrap()).unwrap();
+fn the_part_of_a_picture_under_a_point_follows_its_turn_and_mirror() {
+    let it = Item { id: 1, w: 2, h: 1, ..Item::default() };
+    let r = it.rect();
+    let left = pos2(r.left() + 0.2, r.center().y);
+    let near = |p: Option<Pos2>, x: f32| assert!((p.unwrap().x - x).abs() < 0.01, "{p:?} is not {x}");
+    near(it.part_at(left), 0.1);
+    near(Item { flip: true, ..it.clone() }.part_at(left), 0.9);
+    let turned = Item { turn: 1, ..it.clone() };
+    assert_eq!(turned.size(), vec2(1.0, 2.0));
+    near(turned.part_at(pos2(turned.rect().center().x, turned.rect().top() + 0.2)), 0.1);
+    assert_eq!(it.part_at(pos2(9.0, 9.0)), None);
+}
+
+#[test]
+fn undo_gives_back_a_removed_picture_and_keeps_the_view() {
     let mut b = RefBoard::fresh();
-    assert!(b.add_file(&file));
-    std::fs::remove_dir_all(&dir).unwrap();
-    assert_eq!(b.doc.items[0].name, "harbour.png");
+    b.place(vec![picture(&[[1, 2, 3, 255]])], None);
+    b.keep_step();
+    let whole = b.doc.clone();
+    b.zoom = 2.0;
+    b.tool = Tool::Hand;
+    b.doc.items.clear();
+    let before = b.rev;
+    assert_eq!(b.undo_next(false), UndoNext::Step("remove".into()), "also before the step is made");
+    assert!(b.undo_step(false));
+    assert_eq!(b.doc, whole);
+    assert!(b.doc.items[0].file.is_some());
+    assert_eq!((b.zoom, b.tool), (2.0, Tool::Hand));
+    assert_ne!(b.rev, before);
+    assert_eq!(b.undo_next(false), UndoNext::Step("add picture".into()));
+    b.undo_step(true);
+    assert!(b.doc.items.is_empty());
+    assert_eq!(b.undo_next(true), UndoNext::Nothing);
+}
+
+#[test]
+fn each_change_has_a_name_for_undo() {
+    let mut b = RefBoard::fresh();
+    b.place(vec![picture(&[[1, 2, 3, 255]])], None);
+    b.note("a", pos2(0.0, 0.0));
+    let name = |change: &dyn Fn(&mut Doc)| {
+        let mut after = b.doc.clone();
+        change(&mut after);
+        step_name(&b.doc, &after)
+    };
+    assert_eq!(name(&|d| d.items[0].x += 5.0), "move");
+    assert_eq!(name(&|d| d.items[1].text.push('b')), "write");
+    assert_eq!(name(&|d| d.items.reverse()), "change order");
+    assert_eq!(name(&|d| d.items[0].grey = true), "change");
+    assert_eq!(name(&|d| d.picks.push([1, 2, 3])), "palette");
+}
+
+#[test]
+fn a_locked_item_stays_when_the_board_is_arranged_or_it_is_turned() {
+    let ctx = egui::Context::default();
+    let view = Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0));
+    let mut b = RefBoard::fresh();
+    b.place(vec![picture(&[[1, 2, 3, 255]]), picture(&[[1, 2, 3, 255]])], Some(pos2(500.0, 500.0)));
+    b.doc.items[1].locked = true;
+    let locked = b.doc.items[1].clone();
+    for what in ["arrange", "turn"] {
+        b.run(what, &ctx, view);
+    }
+    assert_eq!(b.doc.items[1], locked);
+    assert_eq!((b.doc.items[0].x, b.doc.items[0].y), (0.0, 0.0));
+}
+
+#[test]
+fn a_note_has_no_greys_and_no_mirror() {
+    let ctx = egui::Context::default();
+    let mut b = RefBoard::fresh();
+    b.note("a", pos2(0.0, 0.0));
+    let before = b.doc.clone();
+    for what in ["grey", "flip"] {
+        b.run(what, &ctx, Rect::EVERYTHING);
+    }
+    assert_eq!(b.doc, before);
 }
 
 #[test]
@@ -85,13 +135,14 @@ fn the_bar_status_and_docks_draw_with_a_picture_a_note_and_nothing() {
     let mut b = RefBoard::fresh();
     for stage in 0..3 {
         match stage {
-            1 => b.add_picture(2, 1, vec![255; 8], vec![]),
+            1 => b.place(vec![picture(&[[255; 4]; 2])], None),
             2 => {
                 let id = b.note("remember the red scarf, and everything else that does not fit on one line of a note", pos2(0.0, 0.0));
                 b.edit(id);
             }
             _ => {}
         }
+        b.todo.clear();
         for _ in 0..3 {
             let screen_rect = Some(Rect::from_min_size(Pos2::ZERO, vec2(1024.0, 700.0)));
             theme::run_headless(&ctx, egui::RawInput { screen_rect, ..Default::default() }, |ui| {

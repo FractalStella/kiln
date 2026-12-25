@@ -40,7 +40,7 @@ pub(super) struct Ext {
     bgl_ol: wgpu::BindGroupLayout,
     ol_pipe: [wgpu::RenderPipeline; 2],
     ol: Option<OlBuf>,
-    ol_key: (u64, u64, u64),
+    pub(super) ol_key: (u64, u64, u64),
     bgl_flag: wgpu::BindGroupLayout,
     ob_pre: wgpu::RenderPipeline,
     ob_flag: [wgpu::RenderPipeline; 2],
@@ -211,7 +211,7 @@ impl Ext {
             mat_gen: 0,
             shader_ver: u64::MAX,
             shader_list: Arc::new(vec![]),
-            anim_poll: Instant::now() - Duration::from_secs(5),
+            anim_poll: crate::util::time::instant_ago(5),
             anim_sigs: HashMap::new(),
             anim_graphs: HashMap::new(),
             anim_ver: 0,
@@ -647,18 +647,7 @@ impl Renderer {
         }
         enc.copy_buffer_to_buffer(&flags, 0, &rb, 0, (n * 4) as u64);
         self.g.queue.submit([enc.finish()]);
-        let slice = rb.slice(..);
-        let (tx, rx) = std::sync::mpsc::channel();
-        slice.map_async(wgpu::MapMode::Read, move |r| {
-            let _ = tx.send(r);
-        });
-        let _ = d.poll(wgpu::PollType::wait_indefinitely());
-        let _ = rx.recv();
-        let data = slice.get_mapped_range().unwrap();
-        let res: Vec<bool> = bytemuck::pod_collect_to_vec::<u8, u32>(&data).iter().map(|v| *v != 0).collect();
-        drop(data);
-        rb.unmap();
-        res
+        bytemuck::pod_collect_to_vec::<u8, u32>(&self.g.read_buffer(&rb)).iter().map(|v| *v != 0).collect()
     }
 
     pub fn paint_begin(&mut self, t: &crate::modules::SharedTex) {

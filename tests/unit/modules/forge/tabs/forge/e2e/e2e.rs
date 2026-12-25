@@ -33,6 +33,24 @@ fn app_here() -> H<'static> {
         .build_ui_state(
             |ui, st: &mut App| {
                 let mut cx = TabCtx { gpu: &st.gpu, rs: &st.rs, shared: &mut st.shared, dt: 0.016 };
+                // Kiln's top bar holds Forge's Play, Export and menus; Play first, so it is on screen at every width.
+                egui::Panel::top("stand_in_top_bar").show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        st.eng.bar_middle(ui, &mut cx);
+                        st.eng.bar_end(ui, &mut cx);
+                        // Kiln draws Edit itself: Undo and Redo, then Forge's rows.
+                        crate::ui::menu::named(ui, "edit", "Edit", |ui| {
+                            for redo in [false, true] {
+                                if crate::ui::menu::item(ui, "", if redo { "Redo" } else { "Undo" }).clicked() {
+                                    st.eng.undo_step(redo);
+                                    ui.close();
+                                }
+                            }
+                            st.eng.edit_items(ui, &mut cx);
+                        });
+                        st.eng.menus(ui, &mut cx);
+                    });
+                });
                 st.eng.ui(ui, &mut cx);
                 // eframe submits to the GPU queue after every frame; this harness draws nothing, so do it here. Without it
                 // wgpu keeps every texture upload and every dropped texture waiting, which on a machine without a GPU
@@ -191,7 +209,7 @@ fn e2e_new_2d_project_then_play_shows_a_frame() {
     click(&mut h, "Create");
     until(&mut h, 20, "game.kgame written", |_| dir.join("E2EGame").join("game.kgame").is_file());
     until(&mut h, 90, "engine host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
-    click(&mut h, "Scene");
+    station(&mut h, STAGE);
     until(&mut h, 20, "Play button", |h| has(h, "Play"));
     let playing_before = h.state().eng.playing;
     assert!(!playing_before);
@@ -218,12 +236,23 @@ fn new_game(h: &mut H, template: &str, name: &str) -> PathBuf {
     dir.join(name)
 }
 fn station(h: &mut H, tip: &str) {
-    if !has(h, tip) {
+    let page = match tip {
+        HOME => Some(0),
+        STAGE => Some(1),
+        PLAY => Some(workspaces::WORKSPACE_GAME), // the Game tab: the Play button would start the game
+        _ => None,
+    };
+    // While a game runs, Stop is in the place of Play.
+    let ready = |h: &H| if page.is_some() { has(h, PLAY) || has(h, "Stop") } else { has(h, tip) };
+    if !ready(h) {
         let from = std::time::Instant::now();
-        until(h, 90, "the engine is back after restarting", |h| has(h, tip));
+        until(h, 90, "the engine is back after restarting", |h| ready(h));
         eprintln!("ENGINE RESTARTED, back after {:?}, status {}", from.elapsed(), h.state().eng.status);
     }
-    click(h, tip);
+    match page {
+        Some(page) => h.state_mut().eng.apply_workspace(page),
+        None => click(h, tip),
+    }
     h.run_steps(5);
 }
 /// Project › Game settings… (the bar's Settings button was removed, owner 2026-12-21).
@@ -247,7 +276,8 @@ fn animation_screen(h: &mut H) {
 }
 const STAGE: &str = "Scene";
 const PLAY: &str = "Play";
-const BUILD: &str = "Ship";
+const BUILD: &str = "Export";
+const HOME: &str = "Overview";
 
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
@@ -342,13 +372,13 @@ fn e2e_add_node_undo_and_save() {
     let base = std::fs::read_to_string(proj.join("scenes/main.tscn")).unwrap();
     let nodes0 = base.matches("[node ").count();
     add_node_via_dialog(&mut h, "Sprite2D");
-    menu_item(&mut h, "File", "Save");
+    menu_item(&mut h, "Scene", "Save");
     wait_frames(&mut h, 3);
     let saved = std::fs::read_to_string(proj.join("scenes/main.tscn")).unwrap();
     assert!(saved.matches("[node ").count() > nodes0, "saving after adding a node left the scene unchanged:\n{saved}");
     menu_item(&mut h, "Edit", "Undo");
     wait_frames(&mut h, 2);
-    menu_item(&mut h, "File", "Save");
+    menu_item(&mut h, "Scene", "Save");
     wait_frames(&mut h, 3);
     let undone = std::fs::read_to_string(proj.join("scenes/main.tscn")).unwrap();
     assert_eq!(undone.matches("[node ").count(), nodes0, "Undo did not remove the node:\n{undone}");
@@ -384,9 +414,11 @@ fn e2e_build_profile_and_project_input() {
     wait_frames(&mut h, 1);
     let b = labels(&h);
     if !has(&h, "+ Profile") {
-        h.get_all_by_label("Advanced: release profiles").next().expect("the folded profiles").scroll_to_me();
+        h.get_all_by_label("Advanced").next().expect("the folded options").scroll_to_me();
         h.run_steps(5);
-        click(&mut h, "Advanced: release profiles");
+        click(&mut h, "Advanced");
+        wait_frames(&mut h, 1);
+        click(&mut h, "Release profiles");
         wait_frames(&mut h, 1);
         h.run_steps(5);
     }
@@ -399,7 +431,7 @@ fn e2e_build_profile_and_project_input() {
     let p = labels(&h);
     h.state_mut().eng.hub.as_mut().expect("hub state exists on the Project station").ps.new_action = "jump".into();
     h.run_steps(2);
-    click(&mut h, "Input Map");
+    click(&mut h, "Controls");
     click(&mut h, "Add action");
     wait_frames(&mut h, 1);
     println!("ACTION: {:?}", fresh(&h, &p));
@@ -741,7 +773,8 @@ fn e2e_content_package_cast_moments_ledger() {
     click(&mut h, "Install / update selected");
     wait_frames(&mut h, 4);
     wait_frames(&mut h, 2);
-    click(&mut h, "Story");
+    h.state_mut().eng.apply_workspace(workspaces::WORKSPACE_STORY);
+    h.run_steps(3);
     until(&mut h, 10, "content stations appear after the package install", |h| has(h, CAST) && has(h, MOMENTS) && has(h, LEDGER));
     click_last(&mut h, CAST);
     wait_frames(&mut h, 2);
@@ -874,6 +907,7 @@ fn e2e_escape_stops_the_game_and_shift_space_restores() {
     let mut h = app();
     new_game(&mut h, "2D project", "EscGame");
     station(&mut h, STAGE);
+    h.state_mut().eng.xf.x.settings.max_on_play = true;
     click(&mut h, "Play");
     until(&mut h, 30, "playing", |h| h.state().eng.playing);
     until(&mut h, 30, "frame", |h| h.state().eng.xf.x.game.tex.is_some());
@@ -886,7 +920,7 @@ fn e2e_escape_stops_the_game_and_shift_space_restores() {
             h.run_steps(2);
         }
     }
-    assert!(h.state().eng.xf.x.game.maximized, "the game view should be maximised when play starts");
+    assert!(h.state().eng.xf.x.game.maximized, "the game view fills the room when play starts, as the setting says");
     h.key_press(egui::Key::Escape);
     h.run_steps(4);
     let stopped = wait_for(&mut h, 10, |h| !h.state().eng.playing);
@@ -1051,6 +1085,7 @@ fn e2e_monkey_clicks_visible_controls_without_crashing() {
     let skip = [
         "Download",
         "Build",
+        "Export this profile",
         "Fire",
         "Publish",
         "Push",
@@ -1129,7 +1164,7 @@ fn e2e_edit_a_number_in_the_inspector_and_save() {
     h.key_press(egui::Key::Enter);
     h.run_steps(4);
     wait_frames(&mut h, 2);
-    menu_item(&mut h, "File", "Save");
+    menu_item(&mut h, "Scene", "Save");
     wait_frames(&mut h, 3);
     let saved = std::fs::read_to_string(proj.join("scenes/main.tscn")).unwrap();
     assert!(saved.contains("Vector2(120"), "typing 120 into the inspector's position x and saving did not move the node:\n{saved}");
@@ -1144,8 +1179,8 @@ fn e2e_workspace_tabs_set_station_bottom_panel_and_library_filter() {
     let mut h = app();
     new_game(&mut h, "2D project", "Workspaces");
     wait_frames(&mut h, 2);
-    for name in ["Forge", "Scene", "Game", "Code", "Ship", "Menu"] {
-        assert!(has(&h, name) || name == "Menu", "the top bar misses {name:?}; visible: {:?}", labels(&h));
+    for name in ["Play", "Export", "Scene", "Edit", "Project", "Debug", "View", "Help"] {
+        assert!(has(&h, name), "the top bar misses {name:?}; visible: {:?}", labels(&h));
     }
     assert!(
         !has(&h, "Story") && !has(&h, "Art") && !has(&h, "Motion") && !has(&h, "Test"),
@@ -1167,10 +1202,10 @@ fn e2e_workspace_tabs_set_station_bottom_panel_and_library_filter() {
     h.set_size(egui::vec2(1600.0, 900.0));
     h.run_steps(3);
     station(&mut h, STAGE);
-    click(&mut h, "Animate");
+    click(&mut h, "Animation");
     assert!(
         [Bottom::Anim, Bottom::States, Bottom::Frames].iter().any(|tool| h.state().eng.tool_open(*tool)),
-        "the Animate tab should open the animation panels"
+        "the Animation tab should open the animation panels"
     );
     {
         let n = h.query_all_by_label("Audio").next().unwrap();
@@ -1178,21 +1213,19 @@ fn e2e_workspace_tabs_set_station_bottom_panel_and_library_filter() {
         h.run_steps(3);
     }
     assert!(h.state().eng.tool_open(Bottom::Audio), "the bottom strip's Audio button should open the Audio panel");
-    click(&mut h, "Files");
+    click(&mut h, "Assets");
     click(&mut h, "Pictures");
     assert!(h.state().eng.xf.lib_tab == 2, "the Pictures chip should filter the Library");
-    click(&mut h, "Code");
-    assert!(h.state().eng.xf.station == forge::Station::Stage, "Code opens its own module, Forge stays where it was");
     click(&mut h, "Play");
     assert!(h.state().eng.xf.station == forge::Station::Anvil);
-    click(&mut h, "Ship");
+    station(&mut h, BUILD);
     assert!(h.state().eng.xf.station == forge::Station::Fire);
     assert!(h.state().eng.xf.station != forge::Station::Systems && !has(&h, "Story"), "Story must not exist without the Content package");
     project_page(&mut h);
     assert!(h.state().eng.xf.station == forge::Station::Systems);
-    click(&mut h, "Forge"); // the Forge button at the left of the bar opens the game page (no Home tab since 4f707338)
+    station(&mut h, HOME);
     assert!(h.state().eng.xf.station == forge::Station::Forge);
-    click(&mut h, "Scene");
+    click(&mut h, "Close this page (Esc)");
     assert!(h.state().eng.xf.station == forge::Station::Stage);
 }
 
@@ -1518,7 +1551,7 @@ fn e2e_timings_report_for_open_play_and_stop() {
     let t_files = t0.elapsed();
     until(&mut h, 90, "engine host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
     let t_ready = t0.elapsed();
-    click(&mut h, "Scene");
+    station(&mut h, STAGE);
     until(&mut h, 20, "Play button", |h| has(h, "Play"));
     let t_scene = t0.elapsed();
     let mut worst = Duration::ZERO;
@@ -1969,9 +2002,7 @@ fn e2e_plugin_rows_hub_profiler_and_asset_windows_never_overlap_text() {
             eng.proj = Some(a.clone());
             eng.scan_files();
             eng.open_hub();
-            if let Some(hs) = eng.hub.as_mut() {
-                hs.tab = tab;
-            }
+            eng.show_hub_tab(tab);
             let mut h = Harness::builder()
                 .with_size(egui::vec2(width.max(900.0), 800.0))
                 .with_context_setup(|ctx| theme::apply(ctx))
@@ -1980,12 +2011,19 @@ fn e2e_plugin_rows_hub_profiler_and_asset_windows_never_overlap_text() {
                 .build_ui_state(
                     |ui, w: &mut W| {
                         let c = ui.ctx().clone();
-                        w.eng.hub_ui(&c, None);
+                        w.eng.hub_ui(&c, ui);
                     },
                     W { eng, plug: Default::default(), dir: a.clone() },
                 );
             h.run_steps(5);
-            assert!(h.query_all_by_label_contains("Kits & Hub").next().is_some(), "the Hub window did not open for {tab:?}");
+            // The pages without something to save show their own first control.
+            let shows = match tab {
+                super::hub::HTab::Kits => "Install / update selected",
+                super::hub::HTab::Project => "Always loaded",
+                super::hub::HTab::Fire => "Export the game",
+                _ => "Save changes",
+            };
+            assert!(h.query_all_by_label_contains(shows).next().is_some(), "no Hub page for {tab:?}");
             let bad = theme::text_overlaps(h.output());
             assert!(bad.is_empty(), "Hub tab {tab:?}, width {width}: {bad:?}");
         }
@@ -2163,12 +2201,12 @@ fn e2e_pictures_studio_help_settings_and_project_pages_never_overlap_text() {
         let bad = theme::text_overlaps(h.output());
         assert!(bad.is_empty(), "Gacha with a banner, width {width}: {bad:?}");
         for sub in [
-            super::projset::Sub::General,
-            super::projset::Sub::Input,
-            super::projset::Sub::Autoloads,
+            super::projset::Sub::Game,
+            super::projset::Sub::Controls,
+            super::projset::Sub::Loaded,
             super::projset::Sub::Layers,
             super::projset::Sub::Groups,
-            super::projset::Sub::Locale,
+            super::projset::Sub::Languages,
             super::projset::Sub::Plugins,
         ] {
             let eng = {
@@ -2401,13 +2439,13 @@ fn e2e_ship_settings_and_home_are_pages_that_go_back_to_the_stage() {
     new_game(&mut h, "2D project", "FloatGame");
     station(&mut h, STAGE);
     wait_frames(&mut h, 2);
-    assert!(has(&h, "+ Node"), "the Stage panels are missing before opening anything");
-    for (tip, want) in [("Forge", forge::Station::Forge), ("Ship", forge::Station::Fire)] {
+    assert!(has_tree(&h), "the Stage panels are missing before opening anything");
+    for (tip, want) in [(HOME, forge::Station::Forge), (BUILD, forge::Station::Fire)] {
         if want == forge::Station::Forge {
             station(&mut h, tip);
             wait_frames(&mut h, 1);
             assert_eq!(h.state().eng.xf.station, want);
-            assert!(!has(&h, "+ Node"), "Home must fill the whole window, not float over the Stage");
+            assert!(!has_tree(&h), "Home must fill the whole window, not float over the Stage");
             station(&mut h, STAGE);
             wait_frames(&mut h, 1);
             continue;
@@ -2416,9 +2454,9 @@ fn e2e_ship_settings_and_home_are_pages_that_go_back_to_the_stage() {
         wait_frames(&mut h, 1);
         assert_eq!(h.state().eng.xf.station, want, "{tip} did not open its page");
         assert_eq!(h.state().eng.xf.x.under, forge::Station::Stage, "{tip} should keep the Stage underneath");
-        assert!(!has(&h, "+ Node") && has(&h, "Back to the Stage"), "{tip} should be a full page with a way back");
+        assert!(!has_tree(&h) && has(&h, "Close this page (Esc)"), "{tip} should be a full page with a way back");
         if want == forge::Station::Fire {
-            click(&mut h, "Back to the Stage");
+            click(&mut h, "Close this page (Esc)");
             assert_eq!(h.state().eng.xf.station, forge::Station::Stage, "Back did not return to the Stage");
             station(&mut h, tip);
         }
@@ -2520,7 +2558,10 @@ fn e2e_scene_ops() {
     let saved = std::fs::read_to_string(proj.join("scenes/saved_as.tscn")).unwrap();
     assert!(saved.contains("name=\"Thing\" type=\"Node2D\""), "change type did not stick:\n{saved}");
     assert!(saved.contains("type=\"Sprite2D\""), "paste did not add a Sprite2D copy:\n{saved}");
-    assert_eq!(h.state().eng.scene.as_ref().map(|s| s.path.clone()).as_deref(), Some("res://scenes/saved_as.tscn"));
+    until(&mut h, 5, "the scene took its new name", |h| {
+        h.state().eng.scene.as_ref().is_some_and(|s| s.path == "res://scenes/saved_as.tscn")
+    });
+    assert_eq!(h.state().eng.xf.tabs, ["res://scenes/saved_as.tscn"], "its tab kept the old name");
 }
 
 #[test]
@@ -2539,8 +2580,7 @@ fn e2e_project_settings() {
     {
         let hs = h.state_mut().eng.hub.as_mut().unwrap();
         hs.tab = hub::HTab::Project;
-        hs.ps.sub = projset::Sub::General;
-        hs.ps.g.adv = true;
+        hs.ps.sub = projset::Sub::Advanced;
     }
     until(&mut h, 30, "the engine lists its settings", |h| {
         h.state().eng.hub.as_ref().is_some_and(|hs| hs.ps.g.rows.len() > 150 && hs.ps.g.host_loaded)
@@ -2574,8 +2614,8 @@ fn e2e_bottom_dock_resizes_by_dragging_its_top_edge() {
     station(&mut h, STAGE);
     wait_frames(&mut h, 3);
     let files = |h: &Harness<App>| {
-        let tab = egui_kittest::kittest::By::new().role(egui::accesskit::Role::Tab).label("Files");
-        h.query_all(tab).next().expect("the Files dock has no tab").rect()
+        let tab = egui_kittest::kittest::By::new().role(egui::accesskit::Role::Tab).label("Assets");
+        h.query_all(tab).next().expect("the Assets dock has no tab").rect()
     };
     let before = files(&h);
     let start = egui::pos2(before.right() + 300.0, before.top() - 1.0);
@@ -2621,7 +2661,7 @@ fn e2e_scenes_show_their_first_picture_from_library_recent_and_switching() {
     ] {
         shown(&mut h, res);
     }
-    click(&mut h, "File");
+    click(&mut h, "Scene");
     click(&mut h, "Open recent");
     let entry = h.query_all_by_label("scenes/second.tscn").last().expect("Open recent lists no second scene");
     entry.click();
@@ -2650,27 +2690,15 @@ fn e2e_main_scene_and_session_are_remembered() {
     h.run_steps(3);
     let (tabs, active) = h.state().eng.session_load();
     assert!(tabs.len() == 2 && active.as_deref() == Some("res://scenes/second.tscn"), "session not saved: {tabs:?} {active:?}");
-}
-
-fn floating_window_only(out: &egui::FullOutput, title: &str) -> egui::FullOutput {
-    fn text_of(shape: &egui::epaint::Shape, title: &str) -> bool {
-        match shape {
-            egui::epaint::Shape::Vec(list) => list.iter().any(|s| text_of(s, title)),
-            egui::epaint::Shape::Text(t) => t.galley.text() == title,
-            _ => false,
-        }
-    }
-    fn is_panel(shape: &egui::epaint::Shape) -> bool {
-        match shape {
-            egui::epaint::Shape::Vec(list) => list.iter().any(is_panel),
-            egui::epaint::Shape::Rect(r) => r.rect.width() > 300.0 && r.rect.height() > 200.0 && r.fill.a() > 200,
-            _ => false,
-        }
-    }
-    let heading = out.shapes.iter().rposition(|c| text_of(&c.shape, title)).expect("the floating window has its title");
-    let start = out.shapes[..heading].iter().rposition(|c| is_panel(&c.shape)).expect("the floating window has a background");
-    assert!(out.shapes.len() - start > 25, "only {} shapes were taken as the window", out.shapes.len() - start);
-    egui::FullOutput { shapes: out.shapes[start..].to_vec(), ..Default::default() }
+    h.state_mut().eng.close_tabs(vec!["res://scenes/second.tscn".into()]);
+    until(&mut h, 8, "the other tab's scene took its place", |h| {
+        h.state().eng.scene.as_ref().is_some_and(|s| s.path == "res://scenes/main.tscn")
+    });
+    h.state_mut().eng.close_tabs(vec!["res://scenes/main.tscn".into()]);
+    h.run_steps(3);
+    let eng = &h.state().eng;
+    assert!(eng.scene.is_none() && eng.xf.tabs.is_empty(), "the last tab closed but its scene stayed open");
+    assert_eq!(eng.session_load(), (vec![], None));
 }
 
 #[test]
@@ -2683,17 +2711,13 @@ fn e2e_ui_meets_basic_usability_rules_on_every_screen() {
     new_game(&mut h, "2D project", "Usability");
     wait_frames(&mut h, 2);
     let mut report: Vec<String> = Vec::new();
-    for screen in ["Forge", "Scene", "Game", "Code", "Ship"] {
-        click(&mut h, screen);
+    for screen in [HOME, STAGE, BUILD] {
+        station(&mut h, screen);
         wait_frames(&mut h, 1);
         for (w, hh) in [(800.0, 560.0), (1280.0, 720.0), (1920.0, 1080.0), (2560.0, 1440.0)] {
             h.set_size(egui::vec2(w, hh));
             h.run_steps(4);
-            let overlaps = if screen == "Ship" {
-                theme::text_overlaps(&floating_window_only(h.output(), screen))
-            } else {
-                theme::text_overlaps(h.output())
-            };
+            let overlaps = theme::text_overlaps(h.output());
             for line in overlaps {
                 report.push(format!("{screen} {w}: {line}"));
             }
@@ -3957,7 +3981,7 @@ fn e2e_ui_frame_time_with_a_big_scene_open() {
         h.run_steps(4);
     }
     if std::env::var("KILN_ALL_STATIONS").is_ok() {
-        for st in ["Forge", "Scene", "Game", "Code", "Ship"] {
+        for st in [HOME, STAGE, BUILD] {
             station(&mut h, st);
             wait_frames(&mut h, 2);
             let t = Instant::now();
@@ -4258,15 +4282,13 @@ fn e2e_ship_page_fills_the_window_with_its_header() {
     h.set_size(egui::vec2(2560.0, 1440.0));
     station(&mut h, STAGE);
     wait_frames(&mut h, 2);
-    station(&mut h, "Ship");
+    station(&mut h, BUILD);
     wait_frames(&mut h, 2);
     h.run_steps(4);
-    // A full page since cd162838: its Back button sits at the top left, not on a centred window.
-    // "Back to ..." names the page it returns to (the Stage, or the project overview).
-    let back =
-        h.query_all_by_label_contains("Back to").next().unwrap_or_else(|| panic!("no Back button; visible: {:?}", labels(&h))).rect();
-    assert!(back.left() < 400.0 && back.top() < 300.0, "the Ship page header is not at the top left: {back:?}");
-    assert!(!has(&h, "+ Node"), "the Ship page should replace the Stage panels");
+    // A page in place of the panels: its tab is at the top left, under the top bar.
+    let tab = h.query_all_by_label("Close this page (Esc)").next().unwrap_or_else(|| panic!("no tab; visible: {:?}", labels(&h))).rect();
+    assert!(tab.left() < 800.0 && tab.top() < 300.0, "the page's tab is not at the top left: {tab:?}");
+    assert!(!has_tree(&h), "the Ship page should replace the Stage panels");
 }
 
 #[test]
@@ -4284,12 +4306,12 @@ fn e2e_animation_workspace_shows_the_scene_view_with_a_tall_timeline() {
         h.state().eng.xf.station == forge::Station::Stage && h.state().eng.tool_open(Bottom::Anim),
         "Animation did not set up the scene view with the timeline"
     );
-    assert!(has(&h, "+ Node"), "the node tree is missing in the Animation workspace");
-    station(&mut h, "Scene");
+    assert!(has_tree(&h), "the node tree is missing in the Animation workspace");
+    station(&mut h, STAGE);
     wait_frames(&mut h, 1);
     assert!(h.state().eng.tool_open(Bottom::Library) && !h.state().eng.xf.x.anim_view, "Scene did not leave the Animation layout");
-    // Ship is a button on the right of the bar, not part of the centre selector; game settings are in the Project menu
-    station(&mut h, "Ship");
+    // Export is in Kiln's top bar; game settings are in the Project menu
+    station(&mut h, BUILD);
     wait_frames(&mut h, 1);
     assert_eq!(h.state().eng.xf.station, forge::Station::Fire);
     project_page(&mut h);
@@ -4306,7 +4328,7 @@ fn e2e_home_lists_script_problems_and_opens_them() {
     let mut h = app();
     let proj = new_game(&mut h, "2D project", "HomeProblems");
     std::fs::write(proj.join("broken.gd"), "extends Node\nfunc _ready():\n\tvar x = (1 + \n").unwrap();
-    station(&mut h, "Forge");
+    station(&mut h, HOME);
     wait_frames(&mut h, 2);
     h.run_steps(4);
     let shown = wait_for(&mut h, 10, |h| h.query_all_by_label_contains("broken.gd:").next().is_some());
@@ -4323,17 +4345,32 @@ fn e2e_home_lists_script_problems_and_opens_them() {
     );
 }
 
-fn add_node_via_dialog(h: &mut H, class: &str) {
-    click(h, "+ Node");
-    wait_frames(h, 1);
+/// Whether the panel with the scene's tree is on screen.
+fn has_tree(h: &H) -> bool {
+    h.query_all_by_label_contains(ADD_NODE).next().is_some()
+}
+
+const ADD_NODE: &str = "Add a node under the selected one";
+
+/// Searches the open Add a node dialog for `class`, chooses its row and adds it.
+fn pick_node(h: &mut H, class: &str) {
     if let Some(Dlg::AddNode { q, .. }) = &mut h.state_mut().eng.dlg {
         *q = class.to_string();
     }
     h.run_steps(3);
-    click(h, class);
+    let label = format!(", {class}");
+    let row = h.query_all_by_label_contains(&label).next();
+    row.unwrap_or_else(|| panic!("{class} is not in the list: {:?}", labels(h))).click();
     h.run_steps(2);
-    click(h, "Create");
+    click(h, "Add node");
     wait_frames(h, 2);
+}
+
+fn add_node_via_dialog(h: &mut H, class: &str) {
+    h.query_all_by_label_contains(ADD_NODE).next().expect("the scene tree's Add button").click();
+    h.run_steps(3);
+    wait_frames(h, 1);
+    pick_node(h, class);
 }
 
 #[test]
@@ -4353,24 +4390,13 @@ fn e2e_create_node_dialog_searches_the_class_tree_and_creates_the_node() {
     h.run_steps(4);
     h.set_size(egui::vec2(1280.0, 720.0));
     h.run_steps(4);
+    click(&mut h, "All nodes");
     assert!(has(&h, "Node2D") && has(&h, "Control"), "the class tree is missing: {:?}", labels(&h));
-    // The dialog is drawn over the Stage, so its own row is the last "Node2D" on screen.
-    h.query_all_by_label("Node2D").last().unwrap().click();
-    h.run_steps(2);
-    for _ in 0..3 {
-        if h.query_all_by_label("Sprite2D").count() > 0 {
-            break;
-        }
-        h.run_steps(2);
-    }
     let before = h.state().eng.scene.as_ref().map(|s| s.tree.to_string().matches("\"c\"").count()).unwrap_or(0);
-    h.query_all_by_label("Sprite2D").last().unwrap().click();
-    h.run_steps(2);
-    click(&mut h, "Create");
-    wait_frames(&mut h, 2);
+    pick_node(&mut h, "Sprite2D");
     let after = h.state().eng.scene.as_ref().map(|s| s.tree.to_string()).unwrap_or_default();
     assert!(after.matches("\"c\"").count() > before && after.contains("Sprite2D"), "the node was not created: {after}");
-    assert_eq!(h.state().eng.xf.x.recent_nodes.first().map(String::as_str), Some("Sprite2D"));
+    assert_eq!(h.state().eng.xf.x.recent_nodes.first().map(String::as_str), Some("Sprite"));
 }
 
 #[test]
@@ -4405,7 +4431,7 @@ fn e2e_godot_editor_shortcuts_work() {
     });
     h.run_steps(2);
     key(&mut h, egui::Key::A, ctrl);
-    assert!(matches!(h.state().eng.dlg, Some(Dlg::AddNode { .. })), "Ctrl+A did not open the Create new node dialog");
+    assert!(matches!(h.state().eng.dlg, Some(Dlg::AddNode { .. })), "Ctrl+A did not open Add a node");
     key(&mut h, egui::Key::Escape, Default::default());
     h.state_mut().eng.dlg = None;
     h.run_steps(2);
@@ -5005,7 +5031,13 @@ fn e2e_a_sub_resource_can_be_read_and_changed_in_place() {
     h.state_mut().eng.select(".".to_string());
     until(&mut h, 30, "the material is listed", |h| h.state().eng.props.iter().any(|p| p.n == "material"));
     wait_frames(&mut h, 1);
-    click(&mut h, "Show CanvasItemMaterial");
+    // The group starts closed, below what the panel shows.
+    for label in ["Material", "Show CanvasItemMaterial"] {
+        h.get_all_by_label(label).next().unwrap_or_else(|| panic!("no {label}")).scroll_to_me();
+        h.run_steps(5);
+        click(&mut h, label);
+        wait_frames(&mut h, 1);
+    }
     until(&mut h, 30, "the values show under the row", |h| {
         has(h, "Hide CanvasItemMaterial") && labels(h).iter().any(|l| l.to_lowercase().contains("light mode"))
     });
@@ -5167,8 +5199,8 @@ fn e2e_collision_is_made_from_a_mesh_and_from_a_sprite_outline() {
     until(&mut h, 60, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
     h.state_mut().eng.call("open", json!(["res://box.tscn"]), Rk::Open("res://box.tscn".to_string()));
     wait_frames(&mut h, 3);
-    h.state_mut().eng.call("mesh_collision", json!(["Box", "static"]), Rk::Mut);
-    h.state_mut().eng.call("mesh_collision", json!(["Box", "convex"]), Rk::Mut);
+    h.state_mut().eng.call("mesh_collision", json!(["Box", "exact", true]), Rk::Mut);
+    h.state_mut().eng.call("mesh_collision", json!(["Box", "convex", false]), Rk::Mut);
     wait_frames(&mut h, 3);
     h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
     until(&mut h, 30, "the bodies are saved", |_| {
@@ -5231,6 +5263,8 @@ fn e2e_every_station_with_a_real_project_never_overlaps_text() {
             add_node_via_dialog(&mut h, "Sprite2D");
             wait_frames(&mut h, 2);
         }
+        // The pointer rests where the dialog's button was: a tooltip there covers text on purpose.
+        h.event(egui::Event::PointerGone);
         for size in [egui::vec2(1600.0, 900.0), egui::vec2(1280.0, 760.0)] {
             h.set_size(size);
             h.run_steps(6);
@@ -6141,26 +6175,17 @@ fn e2e_inspector_review_every_node() {
         }
         wait_frames(&mut h, 2);
         let props = h.state().eng.props.clone();
-        let sections = h.state().eng.property_sections(&props, "");
         let listing: String =
             props.iter().map(|p| format!("{} t={} h={} hs={} s={} group={} cat={}\n", p.n, p.t, p.h, p.hs, p.s, p.group, p.cat)).collect();
         std::fs::write(PathBuf::from(&dir).join(format!("insp_{class}.txt")), listing).unwrap();
-        for section in &sections {
-            for (group, _) in &section.2 {
-                ctx.data_mut(|d| d.insert_temp(egui::Id::unique(("prop_group", &section.1, group)), true));
-            }
-        }
-        let keys: Vec<String> = super::inspector_pages::stops(&sections).iter().map(|s| s.key.clone()).collect();
-        for key in keys {
-            h.state_mut().eng.xf.x.insp.page = key.clone();
-            let st = h.state_mut();
-            let (gpu, rs) = (st.gpu.clone(), st.rs.clone());
-            let path = PathBuf::from(&dir).join(format!("insp_{class}_{}.png", key.replace(['/', ' ', ':'], "_")));
-            super::shots::png(&rs, &ctx, (1600, 2400), &path, |ui| {
-                let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut st.shared, dt: 0.016 };
-                st.eng.ui(ui, &mut cx);
-            });
-        }
+        h.state_mut().eng.fold_all(true);
+        let st = h.state_mut();
+        let (gpu, rs) = (st.gpu.clone(), st.rs.clone());
+        let path = PathBuf::from(&dir).join(format!("insp_{class}.png"));
+        super::shots::png(&rs, &ctx, (1600, 2400), &path, |ui| {
+            let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut st.shared, dt: 0.016 };
+            st.eng.ui(ui, &mut cx);
+        });
     }
 }
 

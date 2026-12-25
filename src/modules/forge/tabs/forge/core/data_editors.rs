@@ -331,7 +331,7 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
                 set_or_remove(obj, fd.key, (!text.is_empty()).then(|| json!(text)));
             }
             if matches!(fd.ty, T::Path) && !files.is_empty() {
-                crate::theme::kit::menu_button(ui, "…", |ui| {
+                crate::ui::menu::of(&crate::theme::icon_btn(ui, "down", "Pick a file of the project")).show(|ui| {
                     egui::ScrollArea::vertical().max_height(240.0).min_scrolled_height(240.0).show(ui, |ui| {
                         for file in files {
                             if crate::ui::menu::item(ui, "", &file).clicked() {
@@ -475,7 +475,7 @@ fn stats_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, id: egui::Id, any: b
                     map.insert(key.clone(), value);
                 }
             }
-            if theme::sbtn(ui, "x").clicked() {
+            if theme::icon_btn(ui, "delete", "Remove").clicked() {
                 remove = Some(key.clone());
             }
         });
@@ -652,7 +652,7 @@ impl DataEditors {
         } else {
             serde_json::to_string_pretty(&self.data).unwrap_or_default() + "\n"
         };
-        match crate::util::files::save_file(project.join(DOCS[self.doc].file), text.as_bytes()) {
+        match crate::project::save_game_json(&project.join(DOCS[self.doc].file), &text) {
             Ok(()) => self.dirty = false,
             Err(why) => crate::modules::notify(crate::modules::Level::Error, format!("Could not save {}: {why}", DOCS[self.doc].file)),
         }

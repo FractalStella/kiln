@@ -1,23 +1,69 @@
+//! The fonts undrawn characters come from: the user's own and the built-in ones.
 use super::ttf::{Glyph, Pt};
 use ab_glyph::{Font, FontArc, OutlineCurve, Point};
+use std::sync::LazyLock;
 
-pub fn builtin_faces() -> Vec<FontArc> {
-    let mut v: Vec<FontArc> = [
-        &include_bytes!("../../../../../assets/fonts/Inter-Regular.ttf")[..],
-        &include_bytes!("../../../../../assets/fonts/JetBrainsMono.ttf")[..],
-    ]
-    .into_iter()
-    .filter_map(|b| FontArc::try_from_slice(b).ok())
-    .collect();
-    let d = eframe::egui::FontDefinitions::default();
-    for k in ["NotoEmoji-Regular", "emoji-icon-font", "Hack"] {
-        if let Some(f) = d.font_data.get(k) {
-            if let Ok(f) = FontArc::try_from_vec((*f.font).as_ref().to_vec()) {
-                v.push(f);
-            }
-        }
+/// A font that comes with Kiln, and what has to stand in a font file that borrows from it.
+pub struct Builtin {
+    pub name: &'static str,
+    pub notice: String,
+    pub font: FontArc,
+    /// All its characters count for "everything the fallback has"; the others only fill in.
+    pub whole: bool,
+}
+
+/// The built-in fonts, in the order they are asked.
+pub fn builtin() -> &'static [Builtin] {
+    static ALL: LazyLock<Vec<Builtin>> = LazyLock::new(|| {
+        let open = |who: &str| format!("{who}\nSIL Open Font License, Version 1.1: https://openfontlicense.org");
+        let egui = eframe::egui::FontDefinitions::default();
+        let of_egui = |key: &str| FontArc::try_from_vec((*egui.font_data.get(key)?.font).as_ref().to_vec()).ok();
+        let own = |bytes: &'static [u8]| FontArc::try_from_slice(bytes).ok();
+        [
+            (
+                "Inter",
+                own(include_bytes!("../../../../../assets/fonts/Inter-Regular.ttf")),
+                open("Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)"),
+                true,
+            ),
+            (
+                "JetBrains Mono",
+                own(include_bytes!("../../../../../assets/fonts/JetBrainsMono.ttf")),
+                open("Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)"),
+                false,
+            ),
+            ("Noto Emoji", of_egui("NotoEmoji-Regular"), open("Copyright 2013 Google LLC"), true),
+            (
+                "emoji-icon-font",
+                of_egui("emoji-icon-font"),
+                include_str!("../../../../../assets/licenses/EmojiIconFont-MIT.txt").into(),
+                false,
+            ),
+            ("Hack", of_egui("Hack"), include_str!("../../../../../assets/licenses/Hack-LICENSE.txt").into(), false),
+        ]
+        .into_iter()
+        .filter_map(|(name, font, notice, whole)| Some(Builtin { name, notice, font: font?, whole }))
+        .collect()
+    });
+    &ALL
+}
+
+/// The user's font at `path`; None when none is chosen or it cannot be read.
+pub fn own(path: &str) -> Option<FontArc> {
+    if path.is_empty() {
+        return None;
     }
-    v
+    FontArc::try_from_vec(std::fs::read(path).ok()?).ok()
+}
+
+/// The name of a font file, as the panel and messages show it.
+pub fn file_name(path: &str) -> String {
+    std::path::Path::new(path).file_name().map_or_else(|| path.to_owned(), |n| n.to_string_lossy().into_owned())
+}
+
+/// Whether `font` has a picture of `c`.
+pub fn has(font: &FontArc, c: char) -> bool {
+    font.glyph_id(c).0 != 0
 }
 
 pub struct Source {
@@ -33,9 +79,6 @@ impl Source {
             None => em / (font.ascent_unscaled() - font.descent_unscaled()).max(1.0),
         };
         Source { font, k }
-    }
-    pub fn has(&self, c: char) -> bool {
-        self.font.glyph_id(c).0 != 0
     }
     pub fn chars(&self) -> Vec<char> {
         self.font.codepoint_ids().map(|(_, c)| c).collect()

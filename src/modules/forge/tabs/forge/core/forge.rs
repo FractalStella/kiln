@@ -1,6 +1,5 @@
 use super::hub;
 use super::*;
-use crate::ui::window::StillPanel as _;
 use eframe::egui::{Color32, Rect, RichText, Stroke, pos2, vec2};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -17,10 +16,10 @@ pub(crate) enum Station {
 }
 
 pub(super) const STATIONS: &[(Station, &str, &str)] = &[
-    (Station::Forge, "Home", "Project overview: scenes, changes, builds"),
-    (Station::Stage, "Stage", "Build scenes: nodes, properties, library, timeline"),
+    (Station::Forge, "Overview", "Project overview: scenes, changes, builds"),
+    (Station::Stage, "Scene", "Build scenes: nodes, properties, assets, timeline"),
     (Station::Anvil, "Play", "Run the game"),
-    (Station::Fire, "Build", "Export for each platform and store"),
+    (Station::Fire, "Export", "Export for each platform and store"),
     (Station::Systems, "Project", "Input, layers, autoloads and packages"),
     (Station::Cast, "Cast", "Content package: characters, outfits, expressions, voices"),
     (Station::Moments, "Moments", "Content package: scenes, CGs and cutscenes with variants and tags"),
@@ -64,9 +63,6 @@ impl Heat {
     pub fn count(&self, s: Station) -> usize {
         self.hot.iter().filter(|h| h.1 == s).count()
     }
-    pub fn level(&self) -> f32 {
-        if self.hot.is_empty() { 0.0 } else { ((self.hot.len() as f32).ln_1p() / 4.0).clamp(0.08, 1.0) }
-    }
 }
 
 pub(super) fn secs(t: std::time::SystemTime) -> u64 {
@@ -80,30 +76,23 @@ pub(super) fn compute_heat(proj: &Path) -> Heat {
         .and_then(|a| a.iter().filter_map(|b| b["time"].as_u64()).max())
         .unwrap_or(0);
     let mut h = Heat { last_fire, ..Default::default() };
-    fn walk(root: &Path, dir: &Path, h: &mut Heat) {
-        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-            let p = e.path();
-            let n = e.file_name().to_string_lossy().into_owned();
-            if crate::util::files::not_source(&n) || n == "addons" {
-                continue;
-            }
-            if p.is_dir() {
-                walk(root, &p, h);
-                continue;
-            }
-            if n.ends_with(".import") || n.ends_with(".uid") || n == "builds.json" {
-                continue;
-            }
-            h.total += 1;
-            let Some(m) = e.metadata().ok().and_then(|m| m.modified().ok()).map(secs) else { continue };
-            if m > h.last_fire {
-                let rel = p.strip_prefix(root).unwrap_or(&p).to_string_lossy().into_owned();
-                let st = station_of_path(&rel);
-                h.hot.push((rel, st, m));
-            }
+    let mut files = vec![];
+    let skip = |name: &str| crate::util::files::not_source(name) || name == "addons";
+    crate::util::files::files_into(proj, &skip, &|_| true, &mut files);
+    for p in files {
+        let n = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        // The GDScript written from an Ember file is not the user's: the Ember file stands for both (FG-54).
+        if n.ends_with(".import") || n.ends_with(".uid") || n == "builds.json" || crate::ember::project::is_generated(&p) {
+            continue;
+        }
+        h.total += 1;
+        let Some(m) = p.metadata().ok().and_then(|m| m.modified().ok()).map(secs) else { continue };
+        if m > h.last_fire {
+            let rel = p.strip_prefix(proj).unwrap_or(&p).to_string_lossy().into_owned();
+            let st = station_of_path(&rel);
+            h.hot.push((rel, st, m));
         }
     }
-    walk(proj, proj, &mut h);
     h.hot.sort_by(|a, b| b.2.cmp(&a.2));
     h.at = Some(Instant::now());
     h
@@ -111,37 +100,6 @@ pub(super) fn compute_heat(proj: &Path) -> Heat {
 
 pub(super) fn is_content(station: Station) -> bool {
     matches!(station, Station::Cast | Station::Moments | Station::Flow | Station::Ledger)
-}
-
-/// The Fire gauge: climbs with how much changed since the last build.
-pub(super) fn gauge(ui: &mut egui::Ui, level: f32, width: f32) {
-    let (rect, _) = ui.allocate_exact_size(vec2(width, 16.0), egui::Sense::hover());
-    let pa = ui.painter();
-    pa.rect_filled(rect, 8.0, theme::BAR);
-    pa.rect_stroke(rect, 8.0, Stroke::new(1.0, theme::CONTROL), egui::StrokeKind::Inside);
-    let fill = Rect::from_min_size(rect.min, vec2((rect.width() * level).max(if level > 0.0 { 10.0 } else { 0.0 }), rect.height()));
-    let col = |t: f32| {
-        let (a, b, c) = (crate::theme::SEPARATOR, theme::ACCENT, crate::theme::TEXT);
-        if t < 0.5 { lerp(a, b, t * 2.0) } else { lerp(b, c, (t - 0.5) * 2.0) }
-    };
-    let steps = 24;
-    for i in 0..steps {
-        let x0 = fill.left() + fill.width() * i as f32 / steps as f32;
-        let x1 = fill.left() + fill.width() * (i + 1) as f32 / steps as f32;
-        pa.rect_filled(
-            Rect::from_min_max(pos2(x0, fill.top() + 2.0), pos2(x1 + 0.5, fill.bottom() - 2.0)),
-            if i == 0 { 6.0 } else { 0.0 },
-            col(i as f32 / steps as f32 * level.max(0.2)),
-        );
-    }
-    for i in 1..10 {
-        let x = rect.left() + rect.width() * i as f32 / 10.0;
-        pa.line_segment([pos2(x, rect.bottom() - 4.0), pos2(x, rect.bottom() - 1.0)], Stroke::new(1.0, theme::CONTROL));
-    }
-}
-fn lerp(a: Color32, b: Color32, t: f32) -> Color32 {
-    let f = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t.clamp(0.0, 1.0)) as u8;
-    Color32::from_rgb(f(a.r(), b.r()), f(a.g(), b.g()), f(a.b(), b.b()))
 }
 
 // ---------------------------------------------------------------- Ledger wall
@@ -673,29 +631,16 @@ impl Engine {
         self.xf.x.content_on
     }
 
-    // A station page (Cast, Moments, Flow, Ledger, Fire, Systems...) is a full page in place of the Stage, not a
-    // window over it (docs/design.md: popups are only for settings and tooltips). Back or Esc returns.
+    // A station page (Cast, Moments, Flow, Ledger, Fire, Systems...) is a full page in place of the scene, not a window
+    // over it (docs/design.md: popups are only for settings and tooltips). Its tab says what it is and closes it; so
+    // does Esc.
     pub(super) fn page_view(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let st: Station = self.xf.station;
-        let title: &str = super::workspaces::WORKSPACES[self.workspace_now().min(6)].0;
-        let back_to: &str = match self.xf.x.under {
-            Station::Anvil => "Back to Play",
-            Station::Forge => "Back to the project overview",
-            _ => "Back to the Stage",
-        };
         let mut next: Station = st;
-        let mut close = false;
-        // The same header as Home's Add a module page.
-        let gap = theme::PAGE_GAP;
-        ui.add_space(gap * 0.5);
-        ui.horizontal(|ui| {
-            if crate::theme::btn(ui, back_to).on_hover_text("Close this page (Esc)").clicked() {
-                close = true;
-            }
-            ui.add_space(gap);
-            ui.label(RichText::new(title).size(crate::theme::text::TITLE).strong().color(theme::TEXT));
-            if is_content(st) {
-                ui.add_space(gap);
+        ui.add_space(theme::size::GAP_M);
+        if is_content(st) {
+            ui.horizontal(|ui| {
+                ui.add_space(theme::size::INSET);
                 theme::segmented(
                     ui,
                     &mut next,
@@ -706,86 +651,42 @@ impl Engine {
                         (Station::Ledger, "Ledger", "What the player can unlock"),
                     ],
                 );
-            }
-        });
-        ui.add_space(gap * 1.5);
+            });
+            ui.add_space(theme::size::GAP_M);
+        }
         self.station_page(ui, ctx);
         if next != st {
             self.xf.station = next;
         }
-        if close || (theme::esc_pressed(ctx) && !ctx.egui_wants_keyboard_input()) {
-            self.xf.station = self.xf.x.under;
+        if st != Station::Forge && theme::esc_pressed(ctx) && !ctx.egui_wants_keyboard_input() {
+            self.close_page();
         }
+    }
+
+    /// Leaves the open page for what was there before it.
+    pub(super) fn close_page(&mut self) {
+        self.xf.station = if self.xf.station == Station::Forge { Station::Stage } else { self.xf.x.under };
     }
 
     pub(super) fn station_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         if self.xf.station == Station::Forge {
             self.project_home(ui);
         } else {
-            self.hub_ui(ctx, Some(ui));
+            self.hub_ui(ctx, ui);
         }
     }
 
-    pub(super) fn anvil_page(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        let ready = self.host.as_ref().is_some_and(|h| h.is_ready());
-        let has_output: bool = self.visible_log().iter().any(|m| !m.trim().is_empty());
-        if self.playing || has_output {
-            egui::Panel::bottom("game_output")
-                .resizable(true)
-                .default_size(170.0)
-                .size_range(60.0..=520.0)
-                .frame(egui::Frame::NONE.fill(theme::DOCK).inner_margin(egui::Margin::symmetric(8, 4)))
-                .show_still(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("Output").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
-                    });
-                    self.output_panel(ui, acts);
-                });
-        }
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(crate::theme::BACKGROUND)).show(ui, |ui| {
-            if !ready {
-                let rect: egui::Rect = ui.max_rect();
-                let status: String = self.status.lines().next().unwrap_or("").to_string();
-                crate::loader::paint(ui, rect, "Warming up the kiln…", &status);
-            } else if self.playing {
-                self.game_pane_ui(ui, acts);
-            } else if self.scene.as_ref().is_some_and(|s| s.is3d) {
-                // Stopped: the Game tab shows what the scene's camera sees, with no editor lines (was the camera menu's
-                // Cinematic preview, user 2026-12-21). stage_sync turns `nav.cinematic` on while this page shows.
-                // Outside the picture, so it is readable and covers nothing of the game. Play is in the top bar.
-                ui.vertical_centered(|ui| {
-                    let words = format!("{}.", keymap::KEYS.tip("The game shows here while it runs. Press Play", "play"));
-                    ui.label(RichText::new(words).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
-                });
-                self.draw_view(ui, acts);
-            } else {
-                ui.add_space((ui.available_height() * 0.42).max(40.0));
-                self.play_invite(ui);
-            }
-        });
-    }
-
-    /// What the Game tab says while nothing runs.
-    fn play_invite(&mut self, ui: &mut egui::Ui) {
-        let mut start: bool = false;
-        ui.vertical_centered(|ui| {
-            ui.label(RichText::new("The game shows here while it runs.").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
-            ui.add_space(10.0);
-            if ui
-                .add(
-                    crate::theme::kit::Button::new(RichText::new("Play the game").size(crate::theme::text::BODY).color(crate::theme::TEXT))
-                        .wrap_mode(egui::TextWrapMode::Extend)
-                        .fill(theme::PLAY)
-                        .wide(170.0),
-                )
-                .on_hover_text(keymap::KEYS.tip("Run the game", "play"))
-                .clicked()
-            {
-                start = true;
-            }
-        });
-        if start {
-            self.play(None);
+    /// The Game tab: the running game, or what the scene's camera sees.
+    pub(super) fn game_page(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        self.tool_row(ui, true, acts);
+        if self.playing {
+            self.game_pane_ui(ui);
+        } else if self.scene.as_ref().is_some_and(|s| s.is3d) {
+            // Stopped: what the scene's camera sees, with no editor lines (was the camera menu's Cinematic preview, user
+            // 2026-12-21). stage_sync turns `nav.cinematic` on while this page shows.
+            self.draw_view(ui, acts);
+        } else {
+            theme::empty_note(ui, "play", "No game is running", "It shows here after you press Play in the top bar");
         }
     }
 }

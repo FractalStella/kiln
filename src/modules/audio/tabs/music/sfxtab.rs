@@ -232,8 +232,7 @@ impl Music {
                 ui.spacing_mut().slider_width = 90.0;
                 ui.add(crate::theme::kit::Slider::new(loud, 0.0..=1.0).show_value(false))
                     .on_hover_text("How loud it plays here. The saved sound does not change");
-                if ui
-                    .add_enabled(can_back, crate::theme::kit::Button::new("◀ Back"))
+                if theme::btn_if(ui, can_back, "Back")
                     .on_disabled_hover_text("Nothing to go back to")
                     .on_hover_text("The sound as it was before the last change")
                     .clicked()

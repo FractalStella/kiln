@@ -1,30 +1,44 @@
-Kiln includes the following third-party software and fonts. Thanks to their authors.
+Everything Kiln carries that is not a Rust crate, shown in Settings > About and licences. An entry is a line
+"# Name | Licence" and its text (build/credits.rs reads it and adds the crates and the fonts' licence texts).
 
-FONTS
-=====
-Inter, Chakra Petch and JetBrains Mono, SIL Open Font License 1.1
+# Inter | SIL Open Font License 1.1
+The font of Kiln's text.
 
-ICONS
-=====
-The node, file and tool icons in the Engine tab come from the Godot editor icon set, Creative Commons Attribution 4.0 (c) Godot Engine contributors, https://godotengine.org/license
+# Chakra Petch and JetBrains Mono | SIL Open Font License 1.1
+The fonts of Kiln's headings and of code.
 
-GAME ENGINE
-===========
-Godot Engine 4.8, MIT License. Copyright (c) 2014-present Godot Engine contributors. Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. Runs inside Kiln's Engine module (https://godotengine.org). Its own bundled third-party notices ship with the engine (Godot: Help > Copyright / COPYRIGHT.txt).
+# Kiln Icons | SIL Open Font License 1.1
+Symbols from Noto Emoji, Noto Sans Symbols 2, Noto Sans Symbols and Noto Sans Math, by Google.
 
-PIGMENT MIXING
-==============
-spectral.js by Ronald van Wijnen, MIT License, Copyright (c) 2025 Ronald van Wijnen (https://github.com/rvanwijnen/spectral.js). Its Kubelka-Munk colour mixing and base spectra are ported to Rust in src/gfx/pigment (Paint's Pigment colour mixing).
+# emoji-icon-font | MIT License
+Copyright (c) 2014 John Slegers. Fills in symbols that are not drawn in a font made with Kiln (EmojiIconFont-MIT.txt).
 
-3D MODELS
-=========
-Human Base Meshes v1.4.1 by Blender Studio (blender.org), CC0 1.0 Universal (public domain). Used by Pose (assets/humans).
-Universal Base Characters by Quaternius (quaternius.com), CC0 1.0 Universal (public domain). Pose's stylised figures.
+# Hack | MIT License and Bitstream Vera License
+Copyright (c) 2018 Source Foundry Authors. Copyright (c) 2003 by Bitstream, Inc. Fills in like emoji-icon-font (Hack-LICENSE.txt).
 
-PROGRAMS KILN DOWNLOADS
-=======================
-MinGit 2.56.1 (Git for Windows), GNU General Public License version 2. On Windows Kiln downloads it on first use into its own data folder and runs it as a separate program for every git job; it is not part of Kiln's code. Source: https://github.com/git-for-windows/git (the release tag v2.56.1.windows.2). Its licence and those of the libraries it carries are inside the download (LICENSE.txt, mingw64/share/licenses).
+# Godot editor icons | Creative Commons Attribution 4.0
+The node, file and tool icons in Forge come from the Godot editor icon set, Creative Commons Attribution 4.0 (c) Godot Engine contributors, https://godotengine.org/license
 
-CODE
-====
+# Godot Engine 4.8 | MIT License
+Copyright (c) 2014-present Godot Engine contributors. Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. Runs inside Kiln's Forge (https://godotengine.org). Its own bundled third-party notices ship with the engine (Godot: Help > Copyright / COPYRIGHT.txt).
+
+# spectral.js | MIT License
+By Ronald van Wijnen. Copyright (c) 2025 Ronald van Wijnen (https://github.com/rvanwijnen/spectral.js). Its Kubelka-Munk colour mixing and base spectra are ported to Rust in src/gfx/pigment (Paint's Pigment colour mixing).
+
+# Human Base Meshes v1.4.1 | CC0 1.0 Universal (public domain)
+By Blender Studio (blender.org). Used by Pose (assets/humans).
+
+# Universal Base Characters | CC0 1.0 Universal (public domain)
+By Quaternius (quaternius.com). Pose's stylised figures.
+
+# MinGit 2.56.1 (Git for Windows) | GNU General Public License version 2
+On Windows Kiln downloads it on first use into its own data folder and runs it as a separate program for every git job; it is not part of Kiln's code. Source: https://github.com/git-for-windows/git (the release tag v2.56.1.windows.2). Its licence and those of the libraries it carries are inside the download (LICENSE.txt, mingw64/share/licenses).
+
+# winit's drop handler | Apache License 2.0
 Kiln's drop target on Windows (src/platform/drops/win.rs) follows winit's drop_handler.rs, Apache License 2.0, (c) the winit contributors (https://github.com/rust-windowing/winit).
+
+# SQLite | Public domain
+A C library built into Kiln (https://sqlite.org).
+
+# Symphonia | Mozilla Public License 2.0
+Reads sound files. Its source is available from its repository: https://github.com/pdeljanov/Symphonia

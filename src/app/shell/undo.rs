@@ -103,7 +103,9 @@ impl Shell {
 impl Shell {
     pub(super) fn autosave_tick(&mut self) {
         self.poll_autosave(false);
-        if self.session.is_some() && (self.baseline.is_some() || !self.popped.is_empty()) && self.autosave_at.elapsed() >= AUTOSAVE_EVERY {
+        // On Home no module is shown, so there is no baseline, but the open ones may hold unsaved work.
+        let settled = self.module.is_none() || self.baseline.is_some() || !self.popped.is_empty();
+        if self.session.is_some() && settled && self.autosave_at.elapsed() >= AUTOSAVE_EVERY {
             self.autosave();
             self.autosave_at = Instant::now();
         }
@@ -155,21 +157,7 @@ impl Shell {
         let mut close = false;
         let mut new_file = false;
         self.with_module(m, |s| {
-            if !s.touched
-                && s.baseline.is_some()
-                && ctx.input(|i| {
-                    !i.raw.dropped_files.is_empty()
-                        || i.events.iter().any(|e| {
-                            matches!(
-                                e,
-                                egui::Event::Key { pressed: true, .. }
-                                    | egui::Event::Text(_)
-                                    | egui::Event::Paste(_)
-                                    | egui::Event::PointerButton { pressed: true, .. }
-                            )
-                        })
-                })
-            {
+            if !s.touched && s.baseline.is_some() && super::acted(&ctx) {
                 s.touched = true;
             }
             if !busy {
@@ -217,14 +205,13 @@ impl Shell {
                 .frame(egui::Frame::NONE.fill(HEADER).inner_margin(egui::Margin::symmetric(10, 0)))
                 .show(ui, |ui| {
                     let full = ui.max_rect();
-                    theme::heat_lines(ui, full, 0.5);
                     ui.painter().line_segment(
                         [full.left_bottom() - vec2(0.0, 0.5), full.right_bottom() - vec2(0.0, 0.5)],
                         egui::Stroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 60)),
                     );
                     ui.horizontal_centered(|ui| {
-                        let (br, _) = ui.allocate_exact_size(vec2(18.0, 12.0), egui::Sense::hover());
-                        hearth::glazed_brick(ui.painter(), br.shrink(1.0), hearth::glaze(m.id), 0.8);
+                        let (br, _) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::hover());
+                        hearth::mark(ui.painter(), m.id, br.center(), 0.45, hearth::glaze(m.id));
                         ui.label(egui::RichText::new(m.title).strong().color(theme::TEXT));
                         let idx = s.tabs_of(m);
                         if idx.len() > 1 {
@@ -247,8 +234,12 @@ impl Shell {
                                 if s.tabs[cur].has_file_items() {
                                     crate::ui::menu::sub(ui, "folder", "File", |ui| s.tabs[cur].file_items(ui, &mut cx));
                                 }
+                                s.edit_menu(ui, m, &ctx, busy);
+                                let mut cx = cx!(s, 0.0);
                                 s.tabs[cur].menus(ui, &mut cx);
                             });
+                            let mut cx = cx!(s, 0.0);
+                            s.tabs[cur].bar_middle(ui, &mut cx);
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             ui.spacing_mut().item_spacing.x = 4.0;
@@ -284,30 +275,12 @@ impl Shell {
                                 {
                                     s.save_project(&ctx, false);
                                 }
-                                let name = s
-                                    .project_path
-                                    .as_ref()
-                                    .and_then(|p| p.file_name())
-                                    .map_or("Untitled".to_string(), |n| n.to_string_lossy().to_string());
-                                let tip = match &s.project_path {
-                                    Some(p) => format!("{}\n{}", p.display(), if dirty { "Unsaved changes" } else { "All changes saved" }),
-                                    None => "Not saved yet".to_string(),
-                                };
-                                ui.add(
-                                    egui::Label::new(egui::RichText::new(&name).color(if dirty {
-                                        theme::TEXT
-                                    } else {
-                                        theme::TEXT_SECONDARY
-                                    }))
-                                    .truncate(),
-                                )
-                                .on_hover_text(tip);
-                                if dirty {
-                                    let (d, _) = ui.allocate_exact_size(vec2(8.0, 8.0), egui::Sense::hover());
-                                    ui.painter().circle_filled(d.center(), 3.5, theme::ACCENT);
-                                }
-                            } else {
-                                ui.label(egui::RichText::new("Saved automatically").small().color(theme::TEXT_MUTED));
+                            }
+                            // No tab stands in this window, so these words are its one unsaved mark.
+                            let words = top_bar::file_words(s.project_path.as_deref(), has_file, dirty);
+                            let place = top_bar::quiet_place(ui, top_bar::file_width(full.width()), &words);
+                            if place.clicked() && has_file && !busy {
+                                s.save_project(&ctx, false);
                             }
                         });
                     });
@@ -319,18 +292,14 @@ impl Shell {
             {
                 let mut cx = cx!(s, dt);
                 let all = &mut s.tabs;
-                egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::BACKGROUND)).show(ui, |ui| {
-                    theme::heat_lines(ui, ui.max_rect(), 0.6);
-                    match &crashed {
-                        Some(msg) => card = crash_card(ui, tab_title(all[cur].id()), msg),
-                        None => {
-                            let tab = &mut all[cur];
-                            tabs::set_current_tab(tab.id());
-                            crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                                crate::modules::show_tab(tab.as_mut(), ui, &mut cx)
-                            }))
-                            .is_err();
-                        }
+                egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::BACKGROUND)).show(ui, |ui| match &crashed {
+                    Some(msg) => card = crash_card(ui, tab_title(all[cur].id()), msg),
+                    None => {
+                        let tab = &mut all[cur];
+                        tabs::set_current_tab(tab.id());
+                        crash_now =
+                            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::modules::show_tab(tab.as_mut(), ui, &mut cx)))
+                                .is_err();
                     }
                 });
             }

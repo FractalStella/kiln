@@ -67,7 +67,10 @@ impl panel::Host for BrushHost<'_> {
     fn hint(&self, id: Key) -> Option<String> {
         match id {
             key::SIZE => Some(format!("{} and {} change it", actions::keys(&actions::SMALLER), actions::keys(&actions::BIGGER))),
-            key::OPACITY => Some("The number keys set it".into()),
+            key::OPACITY => {
+                let [first, .., last] = &actions::OPACITY;
+                Some(format!("{} to {} set it", actions::keys(first), actions::keys(last)))
+            }
             _ => None,
         }
     }
@@ -89,11 +92,18 @@ impl panel::Host for BrushHost<'_> {
 impl Paint {
     /// Wires a tool bar button to the drop-down `panel`: a click opens it under the button, a second click closes it.
     pub(super) fn drop_button(&mut self, r: &egui::Response, panel: &str) {
-        popout(&docks::host(&r.ctx), panel).button(r, docks::default_tree);
+        let host = docks::host(&r.ctx);
+        // Gradients has a tab beside Colour: its button brings that to the front and never shuts it.
+        if panel == GRADIENT {
+            popout(&host, panel).home_button(r, docks::default_tree);
+        } else {
+            popout(&host, panel).button(r, docks::default_tree);
+        }
     }
 
     pub(super) fn drop_open(&self, ctx: &egui::Context, panel: &str) -> bool {
-        popout(&docks::host(ctx), panel).is_open(ctx, docks::default_tree)
+        let host = docks::host(ctx);
+        if panel == GRADIENT { popout(&host, panel).in_view_now(ctx) } else { popout(&host, panel).is_open(ctx, docks::default_tree) }
     }
 
     /// The open drop-down, drawn after the tool bar.
@@ -160,7 +170,7 @@ impl Paint {
                     crate::gfx::brush::library::send_to_editor(self.kit.brush());
                     crate::modules::request_tab("brushes");
                 }
-                reset = theme::icon_btn_if(ui, changed, "undo", "Reset the brush to how it is saved").clicked();
+                reset = theme::icon_btn_if(ui, changed, "reset", "Reset the brush to how it is saved").clicked();
             });
         });
         reset
@@ -177,7 +187,7 @@ impl Paint {
             if let Some(edit) = gradient::editor(ui, egui::Id::unique("paint_gradient_stops"), &view) {
                 gradient::apply(&mut o.gstops, edit);
             }
-            if theme::icon_text_button(ui, "switch", "Two colours", false, "Back to the brush and second colour").clicked() {
+            if theme::icon_text_button(ui, "swap", "Two colours", false, "Back to the brush and second colour").clicked() {
                 o.gstops.clear();
             }
         } else {
@@ -199,7 +209,7 @@ impl Paint {
 fn paper_rows(ui: &mut egui::Ui, o: &mut Opts) {
     theme::section(ui, "Paper (every brush)");
     ui.horizontal(|ui| {
-        crate::forge_ui::toggle(ui, &mut o.paper, "Paper", "Paper texture: every brush stroke catches on it");
+        theme::kit::switch(ui, &mut o.paper, "Paper", "Paper texture: every brush stroke catches on it");
     });
     if !o.paper {
         return;

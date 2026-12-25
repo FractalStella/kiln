@@ -48,16 +48,16 @@ impl Project {
     }
     pub fn status(&self) -> String {
         if !self.is_git {
-            return "not a git repo".into();
+            return "Not tracked".into();
         }
-        let mut s = if self.dirty > 0 { format!("{} changed", self.dirty) } else { "clean".into() };
-        if self.ahead > 0 {
-            s += &format!(" ↑{}", self.ahead);
-        }
-        if self.behind > 0 {
-            s += &format!(" ↓{}", self.behind);
-        }
-        s
+        let changed = (self.dirty > 0).then(|| crate::util::text::pl(format!("{} file(s) changed", self.dirty)));
+        let said: Vec<String> = changed.into_iter().chain(self.waiting()).collect();
+        if said.is_empty() { "Up to date".into() } else { said.join(", ") }
+    }
+    /// The commits to share and to get: "2 to push".
+    pub fn waiting(&self) -> Vec<String> {
+        let parts = [(self.ahead, "to push"), (self.behind, "to pull")];
+        parts.iter().filter(|(n, _)| *n > 0).map(|(n, what)| format!("{n} {what}")).collect()
     }
 }
 

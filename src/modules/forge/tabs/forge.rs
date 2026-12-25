@@ -1,5 +1,5 @@
 use crate::{
-    modules::{Level, Tab, TabCtx, notify, notify_detail},
+    modules::{Level, Tab, TabCtx, UndoNext, notify, notify_detail},
     theme,
 };
 use eframe::egui::{self, Color32};
@@ -14,22 +14,28 @@ use std::{
 mod addons;
 #[path = "forge/project/android_setup.rs"]
 mod android_setup;
+#[path = "forge/anim/anim_curves.rs"]
+mod anim_curves;
 #[path = "forge/anim/anim_ed.rs"]
 mod anim_ed;
+#[path = "forge/anim/anim_fields.rs"]
+mod anim_fields;
+#[path = "forge/anim/anim_keys.rs"]
+mod anim_keys;
 #[path = "forge/anim/anim_panel.rs"]
 mod anim_panel;
 #[path = "forge/stage/arrange.rs"]
 mod arrange;
 #[path = "forge/assets/asset_lib.rs"]
 mod asset_lib;
+#[path = "forge/core/audio_panel.rs"]
+mod audio_panel;
 #[path = "forge/core/battle_data.rs"]
 mod battle_data;
 #[path = "forge/core/bg.rs"]
 mod bg;
 #[path = "forge/core/cast_data.rs"]
 mod cast_data;
-#[path = "forge/project/class_cache.rs"]
-mod class_cache;
 #[path = "forge/script/code_link.rs"]
 mod code_link;
 #[path = "forge/script/csharp_ui.rs"]
@@ -46,6 +52,8 @@ mod debug_more;
 mod engine_dl;
 #[path = "forge/project/export.rs"]
 mod export;
+#[path = "forge/inspect/family_rail.rs"]
+mod family_rail;
 #[path = "forge/core/flags.rs"]
 mod flags;
 #[path = "forge/core/forge.rs"]
@@ -66,6 +74,8 @@ mod gizmo_live;
 mod goals_data;
 #[path = "forge/inspect/graphics.rs"]
 mod graphics;
+#[path = "forge/inspect/groups_page.rs"]
+mod groups_page;
 #[path = "forge/core/history.rs"]
 mod history;
 #[path = "forge/core/home.rs"]
@@ -119,6 +129,10 @@ mod pcfg;
 #[cfg(test)]
 #[path = "../../../../tests/unit/modules/forge/tabs/forge/perf.rs"]
 mod perf;
+#[path = "forge/stage/pick_menus.rs"]
+mod pick_menus;
+#[path = "forge/stage/pick_tools.rs"]
+mod pick_tools;
 #[path = "forge/stage/pictures.rs"]
 mod pictures;
 #[path = "forge/assets/plugins.rs"]
@@ -141,17 +155,25 @@ mod relations_data;
 mod runtime_xform;
 #[path = "forge/core/scene_def.rs"]
 mod scene_def;
+#[path = "forge/core/scene_tree.rs"]
+mod scene_tree;
 #[cfg(test)]
 #[path = "../../../../tests/unit/modules/forge/tabs/forge/shots.rs"]
 pub(crate) mod shots;
+#[path = "forge/core/status_row.rs"]
+mod status_row;
 #[path = "forge/assets/store.rs"]
 mod store;
 #[path = "forge/core/studio.rs"]
 mod studio;
 #[path = "forge/stage/tile_ed.rs"]
 mod tile_ed;
+#[path = "forge/stage/tile_panel.rs"]
+mod tile_panel;
 #[path = "forge/core/time_data.rs"]
 mod time_data;
+#[path = "forge/stage/tool_row.rs"]
+mod tool_row;
 #[path = "forge/core/tres_data.rs"]
 mod tres_data;
 #[path = "forge/core/types.rs"]
@@ -234,6 +256,8 @@ mod kinds;
 mod known_messages;
 #[path = "forge/assets/library.rs"]
 mod library;
+#[path = "forge/inspect/links.rs"]
+mod links;
 #[path = "forge/host/lint_scope.rs"]
 mod lint_scope;
 #[path = "forge/inspect/list_edit.rs"]
@@ -268,6 +292,8 @@ mod run_debug;
 mod scene_ops;
 #[path = "forge/script/scripts.rs"]
 mod scripts;
+#[path = "forge/inspect/sections.rs"]
+mod sections;
 #[path = "forge/core/settings.rs"]
 mod settings;
 #[path = "forge/inspect/special_cards.rs"]
@@ -275,7 +301,7 @@ mod special_cards;
 #[path = "forge/inspect/sprite_card.rs"]
 mod sprite_card;
 #[path = "forge/stage/stage_cmds.rs"]
-mod stage_cmds;
+pub(crate) mod stage_cmds;
 #[path = "forge/stage/stage_drop.rs"]
 mod stage_drop;
 #[path = "forge/stage/stage_keys.rs"]
@@ -377,7 +403,6 @@ pub struct Engine {
     anim_play: bool,
     anim_sent: Instant,
     anim_for: String,
-    anim_new: String,
     anim_target: String,
     emb: Vec<embed::Embedded>,
     emb_host: Option<embed::EmbedHost>,
@@ -401,7 +426,6 @@ pub struct Engine {
     remote_sel: String,
     remote_props: Vec<(String, String)>,
     remote_at: Instant,
-    connect_form: (String, String, String),
 }
 
 fn scene_by_uid(root: &Path, uid: &str) -> Option<String> {
@@ -506,7 +530,6 @@ fn make() -> Engine {
         anim_play: false,
         anim_sent: now,
         anim_for: String::new(),
-        anim_new: String::new(),
         anim_target: String::new(),
         emb: vec![],
         emb_host: None,
@@ -530,7 +553,6 @@ fn make() -> Engine {
         remote_sel: ".".into(),
         remote_props: vec![],
         remote_at: now,
-        connect_form: (String::new(), String::new(), String::new()),
     }
 }
 
@@ -611,14 +633,8 @@ impl Tab for Engine {
     fn claims_open_key(&self) -> bool {
         true
     }
-    fn commands(&self) -> Vec<(String, String)> {
-        stage_cmds::list()
-    }
     fn run_command(&mut self, id: &str) {
         self.xf.cmds.push(id.to_string());
-    }
-    fn help(&self) -> &'static str {
-        "Make a game: start or open a project, build scenes on the Stage, play it and export it. Scripts open in Code."
     }
     fn open_path(&mut self, p: &Path, _cx: &mut TabCtx) -> bool {
         let game = if p.file_name().is_some_and(crate::project::godot::is_game_file) { p.parent().unwrap_or(p) } else { p };
@@ -640,6 +656,24 @@ impl Tab for Engine {
     // Code asks the engine while it is on screen, and the game keeps running behind it.
     fn while_hidden(&mut self, ctx: &egui::Context) {
         self.run_hidden(ctx);
+    }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.menus_ui(ui);
+    }
+    fn edit_items(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.edit_rows(ui);
+    }
+    fn undo_step(&mut self, redo: bool) -> bool {
+        self.undo_or_redo(redo)
+    }
+    fn undo_next(&self, redo: bool) -> UndoNext {
+        self.next_step(redo)
+    }
+    fn bar_middle(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.play_buttons(ui);
+    }
+    fn bar_end(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.export_button(ui);
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
@@ -740,240 +774,20 @@ impl Engine {
             }
         }
         self.was_playing = self.playing;
-        let (mut want_start, mut want_stop, want_pick, want_refresh) = (false, false, false, false);
         let mut acts: Vec<Act> = vec![];
         let running = self.host.is_some();
         let ready = self.host.as_ref().is_some_and(|h| h.is_ready());
         let starting = self.starting.is_some();
         let has_bin = self.bin.is_some();
-        let _playing = self.playing;
-        let (dirty, has_scene) = self.scene.as_ref().map_or((false, false), |s| (s.dirty, true));
-        let on_start: bool = self.xf.x.start_open || self.proj.is_none();
-        let mut go_home: bool = false;
-        let ws_now: usize = self.workspace_now();
-        let mut pick_workspace: Option<usize> = None;
-        let mut want_pause: bool = false;
-        let mut want_step: bool = false;
-        let mut stop_play = false;
-        let mut play_main = false;
-        let mut play_scene = false;
-        let mut do_save = false;
-        let mut bar: menubar::BarCmds = menubar::BarCmds::default();
-        let mut tr: menubar::Transport = menubar::Transport::default();
-        theme::tool_row(ui, "eng_bar", |ui| {
-            crate::wallpaper::dim(ui.max_rect());
-            let (row, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 32.0), egui::Sense::hover());
-            let full_nav: bool = running && ready && !on_start;
-            let compact: bool = row.width() < 1500.0;
-            let left_w: f32 = if full_nav { if compact { 250.0 } else { 520.0 } } else { row.width() * 0.5 };
-            let right_w: f32 = if full_nav { 300.0 } else { 260.0 };
-            let tight: bool = row.width() < 1250.0;
-            let transport_w: f32 = if !(running && !on_start) {
-                0.0
-            } else if tight {
-                if self.playing { 4.0 * 38.0 } else { 2.0 * 38.0 }
-            } else if self.playing {
-                330.0
-            } else {
-                196.0
-            };
-            ui.scope_builder(
-                egui::UiBuilder::new()
-                    .max_rect(egui::Rect::from_min_size(row.min, egui::vec2(left_w.min(row.width() * 0.4), row.height())))
-                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
-                |ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    let cur = self
-                        .proj
-                        .as_ref()
-                        .and_then(|p| p.file_name())
-                        .map(|n| n.to_string_lossy().into_owned())
-                        .unwrap_or_else(|| "No project".into());
-                    // The game's own home; other games are on the switcher there (the games page is gone).
-                    if home_button(ui, "Forge", &format!("{cur}: the game's home page")).clicked() {
-                        go_home = true;
-                    }
-                    if full_nav {
-                        ui.add_space(6.0);
-                        ui.scope(|ui| {
-                            let v = ui.visuals_mut();
-                            let none = egui::Stroke::NONE;
-                            v.widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
-                            v.widgets.inactive.bg_fill = Color32::TRANSPARENT;
-                            v.widgets.inactive.bg_stroke = none;
-                            v.widgets.hovered.weak_bg_fill = theme::CONTROL;
-                            v.widgets.hovered.bg_stroke = none;
-                            v.widgets.active.weak_bg_fill = theme::CONTROL;
-                            v.widgets.active.bg_stroke = none;
-                            v.widgets.open.weak_bg_fill = theme::CONTROL;
-                            v.widgets.open.bg_stroke = none;
-                            ui.spacing_mut().button_padding = egui::vec2(9.0, 5.0);
-                            ui.spacing_mut().item_spacing.x = 0.0;
-                            self.menubar(ui, &mut acts, &mut bar, compact);
-                        });
-                    } else if !self.status.is_empty() && self.crash.count <= 3 {
-                        let short = self.status.lines().next().unwrap_or("").to_string();
-                        ui.add(egui::Label::new(egui::RichText::new(short).color(theme::TEXT_MUTED)).truncate());
-                    }
-                },
-            );
-            ui.scope_builder(
-                egui::UiBuilder::new()
-                    .max_rect(egui::Rect::from_min_max(egui::pos2(row.right() - right_w, row.top()), row.right_bottom()))
-                    .layout(egui::Layout::right_to_left(egui::Align::Center)),
-                |ui| {
-                    ui.spacing_mut().item_spacing.x = 6.0;
-                    if running && !on_start && !full_nav {
-                        self.transport(ui, ready, &mut tr, tight);
-                    }
-                    if full_nav {
-                        ui.add_space(8.0);
-                        if top_button(ui, "Ship", ws_now == workspaces::WORKSPACE_SHIP, "Budget, profiles and builds").clicked() {
-                            pick_workspace = Some(workspaces::WORKSPACE_SHIP);
-                        }
-                        ui.add_space(8.0);
-                        self.language_badge(ui);
-                        work_chips(ui);
-                    }
-                },
-            );
-            if full_nav {
-                let story_on: bool = self.content_installed();
-                let items: Vec<(usize, &str, &str)> = workspaces::BAR_ORDER
-                    .iter()
-                    .filter(|i| **i != workspaces::WORKSPACE_STORY || story_on)
-                    .map(|i| (*i, workspaces::WORKSPACES[*i].0, workspaces::WORKSPACES[*i].1))
-                    .collect();
-                let natural: f32 = items
-                    .iter()
-                    .map(|(_, t, _)| {
-                        ui.painter()
-                            .layout_no_wrap(t.to_string(), egui::FontId::new(crate::theme::text::BODY, theme::semibold()), theme::TEXT)
-                            .size()
-                            .x
-                            + 22.0
-                    })
-                    .sum::<f32>()
-                    + 4.0;
-                let room: f32 = (row.width() - left_w - right_w - transport_w - 40.0).max(200.0);
-                let w: f32 = natural.min(room) + transport_w + 16.0;
-                let mut centre: egui::Rect = self.centred(row, w);
-                let shift: f32 =
-                    (row.left() + left_w + 12.0 - centre.left()).max(0.0).min(((row.right() - right_w - 12.0) - centre.right()).max(0.0));
-                centre = centre.translate(egui::vec2(shift, 0.0));
-                ui.scope_builder(egui::UiBuilder::new().max_rect(centre).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
-                    let mut ws: usize = ws_now;
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    if theme::segmented(ui, &mut ws, &items) {
-                        pick_workspace = Some(ws);
-                    }
-                    ui.add_space(10.0);
-                    self.transport(ui, ready, &mut tr, tight);
-                });
-            }
-        });
-        if tr.stop {
-            stop_play = true;
-        }
-        if tr.step {
-            want_step = true;
-        }
-        if tr.pause {
-            want_pause = true;
-        }
-        if tr.play {
-            play_main = true;
-        }
-        if tr.play_scene {
-            play_scene = true;
-        }
-        if bar.save {
-            do_save = true;
-        }
-        if bar.restart {
-            want_stop = true;
-        }
-        if let Some(w) = bar.workspace {
-            pick_workspace = Some(w);
-        }
-        if go_home {
-            self.xf.station = forge::Station::Forge;
-        }
-        if let Some(w) = pick_workspace {
-            self.apply_workspace(w);
-        }
-        if want_pause {
-            self.toggle_pause();
-        }
-        if want_step {
-            self.step_game();
-        }
-
-        if want_pick {
-            crate::ui::files::pick_folder("engine_pick", || crate::ui::files::Dialog::new().outside_projects());
-        }
-        if let Some(mut v) = crate::ui::files::take_many("engine_pick") {
-            if let Some(p) = v.pop() {
-                if p.join(crate::project::godot::GAME_FILE).exists() {
-                    if !self.projects.contains(&p) {
-                        self.projects.push(p.clone());
-                    }
-                    if running {
-                        self.stop();
-                    }
-                    self.crash = Crash::default();
-                    self.proj = Some(p);
-                    self.purge_old_trash();
-                    self.xf.x.start_open = false;
-                    self.xf.station = forge::Station::Forge;
-                } else if p.join(crate::project::godot::GODOT_FILE).is_file() {
-                    crate::modules::mailbox::post("workspace", "import", p.display().to_string());
-                } else {
-                    notify(Level::Warn, "That folder is not a Kiln game yet. Start a new game instead.");
-                }
-            }
-        }
-        if want_refresh {
-            self.projects = crate::modules::git::tabs::projects::godot_projects();
-            if self.proj.is_none() {
-                self.proj = self.projects.first().cloned();
-            }
-        }
-
         if has_bin && self.proj.is_some() && !running && !starting && self.crash.retry_at.is_none() && self.crash.count == 0 {
-            want_start = true;
-        }
-        if want_start {
             self.crash = Crash::default();
             self.start(&ctx);
         }
-        if want_stop {
-            self.crash = Crash::default();
-            self.stop();
-        }
-        if stop_play {
-            self.stop_playing();
-        }
-        if play_main {
-            if has_scene && dirty {
-                self.call("save", json!([]), Rk::Saved(false));
-            }
-            self.play(None);
-        }
-        if play_scene {
-            if let Some(s) = &self.scene {
-                let p = s.path.clone();
-                if s.dirty {
-                    self.call("save", json!([]), Rk::Saved(true));
-                } else {
-                    self.play(Some(p));
-                }
-            }
-        }
-        if do_save {
-            self.call("save", json!([]), Rk::Saved(false));
-        }
         if self.xf.x.start_open || self.proj.is_none() {
+            // Picked in the search with no game open: said now, not run when one opens later.
+            if !std::mem::take(&mut self.xf.cmds).is_empty() {
+                notify(Level::Info, "Open a game first");
+            }
             self.gate_page(ui);
             return;
         }
@@ -1082,29 +896,12 @@ impl Engine {
             forge::Station::Cast | forge::Station::Moments | forge::Station::Flow | forge::Station::Ledger => "engine_story",
             _ => "",
         });
-        match shown {
-            forge::Station::Stage => {
-                let game_full: bool = false;
-                if game_full {
-                    egui::CentralPanel::default().frame(theme::card()).show(ui, |ui| {
-                        self.game_pane_ui(ui, &mut acts);
-                    });
-                } else {
-                    self.docks_ui(ui, self.xf.maximized || self.xf.x.zen, &mut acts);
-                }
-                if !game_full {
-                    self.draw_center(ui, &mut acts);
-                }
-            }
-            forge::Station::Anvil => {
-                self.anvil_page(ui, &mut acts);
-            }
-            forge::Station::Forge => {
-                self.station_page(ui, &ctx);
-            }
-            _ if page => self.page_view(ui, &ctx),
-            _ => {}
+        self.status_row(ui);
+        if matches!(shown, forge::Station::Stage | forge::Station::Anvil) {
+            let game_only: bool = shown == forge::Station::Anvil && self.playing && self.xf.x.game.maximized;
+            self.docks_ui(ui, self.xf.maximized || self.xf.x.zen || game_only, &mut acts);
         }
+        self.draw_center(ui, &ctx, &mut acts);
         self.dialogs(&ctx, &mut acts);
         self.settings_window(&ctx);
         self.editor_prefs_windows(&ctx);
@@ -1295,17 +1092,6 @@ impl Engine {
 #[path = "../../../../tests/unit/modules/forge/tabs/forge/crash_tests.rs"]
 mod crash_tests;
 
-fn work_chips(ui: &mut egui::Ui) {
-    let now = crate::modules::work_now();
-    if now.is_empty() {
-        return;
-    }
-    let shown = if now.len() == 1 { now[0].clone() } else { format!("{} and {} more", now[0], now.len() - 1) };
-    ui.add(egui::Spinner::new().size(12.0).color(theme::ACCENT)).on_hover_text(now.join("\n"));
-    ui.label(egui::RichText::new(shown).size(crate::theme::text::SMALL).color(theme::TEXT_SECONDARY));
-    ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
-}
-
 pub(crate) fn inproc() -> bool {
     std::env::var_os("KILN_GAME_INPROC").is_some()
 }
@@ -1322,67 +1108,6 @@ pub fn kit_autoload_for(file: &str) -> Option<String> {
 }
 pub fn event_command_docs() -> Vec<crate::ember::docs::Entry> {
     hub::command_docs()
-}
-
-fn home_button(ui: &mut egui::Ui, label: &str, tip: &str) -> egui::Response {
-    use egui::{Rect, pos2, vec2};
-    let font: egui::FontId = egui::FontId::new(crate::theme::text::HEADING, theme::logo_font());
-    let galley = ui.painter().layout_no_wrap(label.to_string(), font.clone(), theme::TEXT);
-    let (rect, response) = crate::theme::kit::hand_drawn(ui, vec2(14.0 + 18.0 + galley.size().x + 14.0, 28.0), egui::Sense::click(), tip);
-    let fill: Color32 = if response.is_pointer_button_down_on() {
-        theme::CONTROL
-    } else if response.hovered() {
-        theme::CONTROL
-    } else {
-        theme::DOCK
-    };
-    ui.painter().rect_filled(rect, 8.0, fill);
-    ui.painter().rect_stroke(
-        rect,
-        8.0,
-        egui::Stroke::new(1.0, if response.hovered() { theme::SELECTED_EDGE } else { theme::CONTROL }),
-        egui::StrokeKind::Inside,
-    );
-    let c: egui::Pos2 = pos2(rect.left() + 14.0 + 7.0, rect.center().y + 1.0);
-    let st = egui::Stroke::new(1.6, theme::ACCENT);
-    let roof: Vec<egui::Pos2> = vec![c + vec2(-8.0, -1.0), c + vec2(0.0, -8.0), c + vec2(8.0, -1.0)];
-    ui.painter().add(egui::Shape::line(roof, st));
-    ui.painter().add(egui::Shape::line(vec![c + vec2(-5.5, -2.0), c + vec2(-5.5, 7.0), c + vec2(5.5, 7.0), c + vec2(5.5, -2.0)], st));
-    ui.painter().rect_stroke(
-        Rect::from_center_size(c + vec2(0.0, 4.0), vec2(3.5, 6.0)),
-        1.0,
-        egui::Stroke::new(1.2, theme::ACCENT),
-        egui::StrokeKind::Middle,
-    );
-    ui.painter().galley(pos2(rect.left() + 14.0 + 18.0, rect.center().y - galley.size().y * 0.5), galley, theme::TEXT);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-    response.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand)
-}
-
-fn top_button(ui: &mut egui::Ui, label: &str, on: bool, tip: &str) -> egui::Response {
-    use egui::{Rect, pos2, vec2};
-    let font: egui::FontId = egui::FontId::new(crate::theme::text::BODY, theme::semibold());
-    let galley = ui.painter().layout_no_wrap(label.to_string(), font, if on { theme::TEXT } else { theme::TEXT_SECONDARY });
-    let (rect, response) = crate::theme::kit::hand_drawn(ui, vec2(galley.size().x + 24.0, 28.0), egui::Sense::click(), tip);
-    let fill: Color32 = if on {
-        theme::SELECTED
-    } else if response.hovered() {
-        theme::CONTROL
-    } else {
-        theme::DOCK
-    };
-    ui.painter().rect_filled(rect, 8.0, fill);
-    ui.painter().rect_stroke(
-        rect,
-        8.0,
-        egui::Stroke::new(1.0, if on { theme::SELECTED_EDGE } else { theme::CONTROL }),
-        egui::StrokeKind::Inside,
-    );
-    let at: egui::Pos2 = pos2(rect.left() + 12.0, rect.center().y - galley.size().y * 0.5);
-    let _ = Rect::NOTHING;
-    ui.painter().galley(at, galley, theme::TEXT);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-    response.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 #[cfg(test)]

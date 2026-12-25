@@ -485,22 +485,6 @@ pub fn ui(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
             todo.push("char_load");
         }
     });
-    ui.horizontal_wrapped(|ui| {
-        if theme::primary_button(
-            ui,
-            "",
-            "Export GLB…",
-            "A skinned glTF with the skeleton, body, clothes and hair: use it in Model, Animate or an engine",
-        )
-        .clicked()
-        {
-            todo.push("char_glb");
-        }
-        if crate::theme::btn(ui, "Export VRM…").on_hover_text("VRM 1.0 humanoid (T-pose)").clicked() {
-            todo.push("char_vrm");
-        }
-    });
-    ui.label(egui::RichText::new("Exports use a T-pose.").small().color(theme::TEXT_MUTED));
 }
 
 #[cfg(test)]

@@ -153,7 +153,7 @@ impl Code {
     }
 
     pub(in super::super) fn script_keys(&mut self, ctx: &egui::Context) {
-        let kc = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
+        let kc = |m: Modifiers, k: Key| super::super::take_key(ctx, m, k);
         // The JetBrains keys use B to go to definitions.
         if !self.settings.jetbrains_keys {
             if kc(Modifiers::COMMAND | Modifiers::ALT, Key::B) {
@@ -247,14 +247,14 @@ impl Code {
             self.ask_evaluate(from, to);
             ui.close();
         }
-        let extract = crate::ui::menu::item_if(ui, selected && gd_style, "", "Make a function from the selection");
+        let extract = crate::ui::menu::item_if(ui, selected && gd_style, "plus", "Make a function from the selection");
         if extract.on_disabled_hover_text("Select whole lines inside a function of a GDScript-style script").clicked() {
             self.extract_selection(from, to);
             ui.close();
         }
         ui.separator();
         if editor_script {
-            let run = crate::ui::menu::item(ui, "", "Run as an editor script");
+            let run = crate::ui::menu::item(ui, "play", "Run as an editor script");
             if run.on_hover_text("Runs _run() on the scene open in Forge").clicked() {
                 self.ask_editor_script();
                 ui.close();
