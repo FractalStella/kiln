@@ -49,6 +49,10 @@ impl Paint {
     /// Undoes the last change to the sets, or with `redo` makes it again.
     fn step_quick(&mut self, redo: bool) {
         if self.docks.quick_history.step(&mut self.docks.quick, redo) {
+            // The step may have brought the deleted set back itself; a second "Bring back" would double it.
+            if self.docks.quick_deleted.as_ref().is_some_and(|(_, set)| self.docks.quick.sets.contains(set)) {
+                self.docks.quick_deleted = None;
+            }
             self.keep_quick();
         }
     }
@@ -284,8 +288,6 @@ impl Paint {
             act = Some(QuickAct::Delete);
         }
         if let Some((_, set)) = &self.docks.quick_deleted
-            // An undo may have brought it back already.
-            && !self.docks.quick.sets.contains(set)
             && crate::ui::menu::item(ui, "reset", &format!("Bring back {}", set.name)).clicked()
         {
             act = Some(QuickAct::Restore);

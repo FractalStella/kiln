@@ -136,7 +136,7 @@ impl Paint {
                                 ui.close();
                             }
                             if crate::theme::enabled_group(ui, group.len() > 1, "It has a group of its own already", |ui| {
-                                crate::ui::menu::item(ui, "", "Give it a group of its own")
+                                crate::ui::menu::item(ui, "ungroup", "Give it a group of its own")
                             })
                             .inner
                             .clicked()
