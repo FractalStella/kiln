@@ -185,16 +185,10 @@ impl Board {
     }
 
     pub(super) fn close_tab(&mut self, slot: usize) {
-        let b = self.open.remove(slot);
-        if self.split == Some(b) {
-            self.split = None;
-        }
-        if self.active == b {
-            self.active = self.open[slot.min(self.open.len() - 1)];
-            if self.split == Some(self.active) {
-                self.split = None;
-            }
-        }
+        let b = self.open[slot];
+        let next = crate::ui::open_items::close(&mut self.open, &b, Some(&self.active));
+        self.active = next.unwrap_or(self.active);
+        self.split = self.split.filter(|s| self.open.contains(s) && *s != self.active);
     }
 
     /// Everything about boards, in the one menu of Kiln.

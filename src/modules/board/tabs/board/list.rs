@@ -44,7 +44,7 @@ fn sort_key((ci, c): &(usize, &Card), by: usize) -> String {
         1 => c.kind.to_string(),
         2 => c.title.to_lowercase(),
         3 => format!("{ci:04}"),
-        4 => (9 - c.priority).to_string(),
+        4 => (9 - c.priority.min(9)).to_string(),
         5 => or(&c.who, "~"),
         6 => format!("{:08}", c.points),
         7 => or(&c.start, "9999"),
@@ -117,7 +117,8 @@ impl Board {
                     if resp.secondary_clicked() {
                         acts.push(Act::PickIfNot(b, c.id));
                     }
-                    crate::ui::menu::right_click(&resp, |ui| card_menu(ui, &self.doc.boards, b, acts));
+                    let one = card::alone(self.pb == b, &self.picked, c.id);
+                    crate::ui::menu::right_click(&resp, |ui| card_menu(ui, &self.doc.boards, b, one, acts));
                 }
             });
         });

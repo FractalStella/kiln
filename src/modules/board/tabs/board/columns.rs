@@ -278,12 +278,13 @@ impl Board {
                     acts.push(Act::Pick(b, c.id, ui.input(|i| i.modifiers), vec![]));
                 }
                 if r.drag_started() {
-                    acts.push(Act::Drag(b, c.id));
+                    acts.push(Act::Drag(b, c.id, None));
                 }
                 if r.secondary_clicked() {
                     acts.push(Act::PickIfNot(b, c.id));
                 }
-                menu::right_click(&r, |ui| card_menu(ui, &self.doc.boards, b, acts));
+                let one = card::alone(self.pb == b, &self.picked, c.id);
+                menu::right_click(&r, |ui| card_menu(ui, &self.doc.boards, b, one, acts));
             }
         };
         let adding = matches!(&self.quick_add, Some((qb, qc, ql, _)) if *qb == b && *qc == ci && ql.as_deref() == lane);
@@ -323,7 +324,7 @@ fn lanes(bd: &Bd, g: u8, f: &Flt, blocked: &HashSet<u32>) -> Vec<(String, String
     values.into_iter().map(|v| (v.clone(), lane_name(bd, g, &v))).collect()
 }
 
-fn lane_key(b: usize, g: u8, value: &str) -> String {
+pub(super) fn lane_key(b: usize, g: u8, value: &str) -> String {
     format!("{b}:{g}:{value}")
 }
 
@@ -337,7 +338,7 @@ pub(super) fn tally(col: &Column) -> (u32, u32) {
 }
 
 pub(super) fn count_tip(col: &Column, count: u32, points: u32) -> String {
-    let mut out = format!("{count} card{}", if count == 1 { "" } else { "s" });
+    let mut out = crate::util::text::pl(format!("{count} card(s)"));
     if points > 0 {
         out += &crate::util::text::pl(format!(", {points} point(s) in all"));
     }
@@ -386,7 +387,8 @@ fn folded_column(ui: &mut egui::Ui, col: &Column, whole: bool) {
     p.add(egui::epaint::TextShape::new(at, name, ink).with_angle(std::f32::consts::FRAC_PI_2));
 }
 
-/// The field for the title of a new card, where that card will stand. It stays for the next one until Esc.
+/// The field for the title of a new card, where that card will stand. It stays for the next one until Esc; a click
+/// elsewhere adds the card too, so that what was typed is not lost.
 fn new_card_field(ui: &mut egui::Ui, adding: &mut Option<(usize, usize, Option<String>, String)>, id: egui::Id, acts: &mut Vec<Act>) {
     let Some((b, col, lane, text)) = adding else { return };
     let fresh = !ui.memory(|m| m.has_focus(id)) && !ui.input(|i| i.pointer.any_down() || i.pointer.any_released());
@@ -404,13 +406,15 @@ fn new_card_field(ui: &mut egui::Ui, adding: &mut Option<(usize, usize, Option<S
     }
     // Shift+Enter is a new line.
     let enter = theme::enter_pressed(ui) && !ui.input(|i| i.modifiers.shift);
-    if enter {
+    let esc = theme::esc_pressed(ui.ctx());
+    let left = e.lost_focus() && !enter;
+    if enter || left && !esc {
         let title = std::mem::take(text).trim().to_string();
         if !title.is_empty() {
             acts.push(Act::New { b: *b, col: *col, title, parent: 0, lane: lane.clone() });
         }
     }
-    if theme::esc_pressed(ui.ctx()) || e.lost_focus() && !enter {
+    if esc || left {
         *adding = None;
     }
 }

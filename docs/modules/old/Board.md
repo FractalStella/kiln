@@ -20,12 +20,18 @@ Picture: board.png of the accepted pictures. From the top: the open boards as ta
 - Keys: `board/actions.rs`. Esc and Ctrl+V are read in `Tab::ui`, because they stay Kiln's.
 
 ## Code map
-- `board.rs`: the data, `apply()` for `Act`s, `run()` for actions, `settings_window()` and `picture_window()` (both `ui::dialog`), `Tab::ui`.
-- `board/actions.rs` keys and gestures; `bars.rs` tabs, bar, ☰ and status bar; `columns.rs` the Board view; `list.rs` List and Archive (`places` gives headings and rows the same columns); `calendar.rs`; `roadmap.rs`; `card.rs` a card and its menu; `panel.rs` the card's panel; `bulk.rs` several cards; `fields.rs` the drop-downs both and the filter share; `filter.rs`; `docks.rs`; `marks.rs` icons, types, priorities, owners.
+- `board.rs`: the tab, `apply()` for `Act`s, `run()` for actions, `Tab::ui`.
+- `board/model.rs` the data and what can be read off it; `cards.rs` what is done to cards and boards; `undo.rs`; `pictures.rs`; `files.rs` other files in and out; `table.rs` CSV; `live.rs` live files; `settings.rs` Board settings; `sample.rs` the test content.
+- `board/actions.rs` keys and gestures; `bars.rs` tabs, bar, ☰ and status bar; `columns.rs` the Board view; `list.rs` List and Archive (`places` gives headings and rows the same columns); `calendar.rs`; `roadmap.rs`; `card.rs` a card and its menu; `panel.rs` the card's panel; `bulk.rs` several cards; `fields.rs` the drop-downs both and the filter share; `filter.rs` the filter, and what a view shows; `docks.rs`; `marks.rs` icons, types, priorities, owners.
 
 ## Status
 - 2026-12-23: bars and menus (UI plan 7.3), then cards, card panel and Filter (7.4). Written without a compiler and never seen on screen: docs/status/untested.md.
-- 2026-11-27: live board files. Board menu: Keep this board in a live file / Open a live board file / Stop. `Bd.link` is the .kboard path; `live_sync` (every 0.7 s, also from `Tab::background` while the tab is hidden) reloads the board when the file's mtime changes (file wins) and writes the file when the board changes. Lets an outside tool (Claude) read and move cards. Both changing within 0.7 s loses the local edit. Untested in the GUI.
+- Undo (`undo.rs`): own steps on `ui::history::Steps`, one for each rested edit. It leaves the picked card, filter, view and month alone. Pictures taken off a card stay in memory until the file is closed, so undo can bring them back; only used ones are saved.
+- Live board files: Board menu: Keep this board in a live file / Open a live board file / Stop. `Bd.link` is the .kboard path; `live_sync` (every 0.7 s, also from `Tab::while_hidden`) reloads the board when the file's mtime changes (file wins) and writes the file when the board changes, undo included. A file that cannot be read is told once and not written to until it can. A path is only followed once it was chosen on this computer (`board_live.json` in Kiln's data folder); else a bar under the board offers it. Both changing within 0.7 s loses the local edit (Undo has it).
+- Drafts (comment, step, sub-task) belong to their card (`panel::Draft`), and a file dialog answers for the card that asked (`Asked`).
+- Linked files inside the project are kept from its folder, others with their whole path.
+- The roadmap has a state for each side of the view and each board; dates are written when a bar is let go.
+- CSV: comma, semicolon or tab, UTF-8, UTF-16 or Latin-1; a due date that can be read in two ways stays in the text of the card.
 - 2026-11-17: top bar rebuilt: it wrapped and overlapped at 1280 (Split over the quick filters). Quick filters, owner and types moved into one Filter popover; swimlanes into Display.
 
 - 2026-11-28: Roadmap view; waits-for shown in all views; owners come from Team.

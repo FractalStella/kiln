@@ -48,3 +48,11 @@ fn only_finished_counts_are_marked_done() {
     assert_eq!(done((2, 2)), [false, true, false, false]);
     assert_eq!(done((2, 1)), [false; 4]);
 }
+
+#[test]
+fn a_menu_is_about_one_card_or_all_picked_ones() {
+    assert_eq!(alone(true, &[1, 2], 2), None);
+    assert_eq!(alone(true, &[1, 2], 3), Some(3));
+    assert_eq!(alone(true, &[1], 1), Some(1));
+    assert_eq!(alone(false, &[1, 2], 2), Some(2), "a card of the other board");
+}

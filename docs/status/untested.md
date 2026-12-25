@@ -1,6 +1,7 @@
 # Untested: only compiled, or only tested headless
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
+- Board: undo with a card open, in all views and with a live file; open a project with a live file from another computer (the bar under the board); drag bars in the Roadmap and longer cards in the Calendar; Ctrl+A in each view; click beside a half-typed new card; right-click in the Roadmap; link a file of the project.
 - Story: type in a node and press Undo in the top bar, and close Kiln while the cursor is in a field; edit a line in Ink text of a story with notes and bent wires; open an .ink file in a story; start the play test at a choice.
 - 2026-12-24 (what the full test run found, UI plan 9.4, PR 364): the tests ran on Linux and Windows and with the engine; nothing seen on screen. Look at: the row of tools above a narrow 3D scene, Forge's Ledger page (its problems are above the wall now), and dock edges (egui's second line is gone, so every dock is a pixel larger).
 - 2026-12-24 (file tabs, UI plan 9.2): compiled only. Try by hand: in Rig, Fonts and Ref open two files (Ctrl+O, the +, Home, a recent file, one that is open already), switch, change one, close each tab, Close other tabs, Ctrl+W, close the module in the top bar with two unsaved files (Save, Don't save, Cancel), Ctrl+N, pop the module out, quit and start again, recover after a crash. In Story, Notes, Brushes and Paint: tabs open on a click in the list, rename, delete, close, undo.

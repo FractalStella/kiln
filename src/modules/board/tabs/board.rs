@@ -1,4 +1,3 @@
-use crate::formats::csv::write_csv;
 use crate::ui::colour;
 use crate::ui::date::{MONTHS, shift, short as short_date, today as today_s};
 use crate::ui::dialog::{self, Answer, Dialog};
@@ -14,181 +13,9 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-#[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)]
-#[serde(default)]
-struct Comment {
-    date: String,
-    text: String,
-}
+/// A board that a card is on, and the number of the card.
+type CardAt = (usize, u32);
 
-#[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)]
-#[serde(default)]
-struct Card {
-    id: u32,
-    title: String,
-    text: String,
-    kind: u8,
-    icon: String,
-    labels: Vec<usize>,
-    start: String,
-    due: String,
-    who: String,
-    priority: u8,
-    points: u32,
-    checks: Vec<(bool, String)>,
-    images: Vec<u32>,
-    parent: u32,
-    blocks: Vec<u32>,
-    comments: Vec<Comment>,
-    log: Vec<(String, String)>,
-    cover: Option<[u8; 3]>,
-    archived: bool,
-    created: String,
-    files: Vec<String>,
-}
-#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
-#[serde(default)]
-struct Column {
-    name: String,
-    cards: Vec<Card>,
-    color: [u8; 3],
-    wip: u32,
-    state: u8,
-    folded: bool,
-}
-impl Default for Column {
-    fn default() -> Self {
-        Column { name: "New column".into(), cards: vec![], color: [130, 120, 112], wip: 0, state: 1, folded: false }
-    }
-}
-
-#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
-#[serde(default)]
-struct Bd {
-    name: String,
-    key: String,
-    icon: String,
-    color: [u8; 3],
-    columns: Vec<Column>,
-    labels: Vec<(String, [u8; 3])>,
-    next_id: u32,
-    link: String,
-    kinds: Vec<String>,
-    prios: Vec<String>,
-}
-impl Bd {
-    fn kind_names(&self) -> Vec<String> {
-        (0..KINDS.len()).map(|k| self.kind_name(k as u8)).collect()
-    }
-    fn prio_names(&self) -> Vec<String> {
-        (0..PRIORITY.len()).map(|p| self.prio_name(p as u8)).collect()
-    }
-    fn kind_name(&self, k: u8) -> String {
-        let k = (k as usize).min(KINDS.len() - 1);
-        self.kinds.get(k).filter(|n| !n.trim().is_empty()).cloned().unwrap_or_else(|| KINDS[k].0.to_string())
-    }
-    fn prio_name(&self, p: u8) -> String {
-        let p = (p as usize).min(PRIORITY.len() - 1);
-        self.prios.get(p).filter(|n| !n.trim().is_empty()).cloned().unwrap_or_else(|| PRIORITY[p].to_string())
-    }
-}
-impl Default for Bd {
-    fn default() -> Self {
-        Bd {
-            name: "Board".into(),
-            key: "KLN".into(),
-            icon: "📋".into(),
-            color: [232, 132, 72],
-            columns: [
-                ("Backlog", 0, [130, 120, 112]),
-                ("To do", 1, [92, 160, 232]),
-                ("Doing", 2, [232, 180, 80]),
-                ("Review", 2, [168, 120, 220]),
-                ("Done", 3, [130, 196, 100]),
-            ]
-            .iter()
-            .map(|(n, s, c)| Column { name: n.to_string(), state: *s, color: *c, ..Column::default() })
-            .collect(),
-            labels: vec![
-                ("Art".into(), [214, 96, 150]),
-                ("Code".into(), [92, 160, 232]),
-                ("Audio".into(), [150, 204, 110]),
-                ("Writing".into(), [232, 180, 80]),
-                ("Bug".into(), [232, 92, 80]),
-            ],
-            next_id: 0,
-            link: String::new(),
-            kinds: vec![],
-            prios: vec![],
-        }
-    }
-}
-
-#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
-#[serde(default)]
-struct Doc {
-    v: u32,
-    boards: Vec<Bd>,
-    next_img: u32,
-}
-impl Default for Doc {
-    fn default() -> Self {
-        Doc { v: 2, boards: vec![Bd::default()], next_img: 0 }
-    }
-}
-#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
-#[serde(default)]
-struct Open {
-    open: Vec<usize>,
-    active: usize,
-    split: Option<usize>,
-}
-#[derive(Deserialize, Default)]
-#[serde(default)]
-struct Legacy {
-    columns: Vec<Column>,
-    labels: Vec<(String, [u8; 3])>,
-    next_img: u32,
-}
-
-/// The place of an epic in `KINDS`: the card others are part of.
-const EPIC: u8 = 3;
-const KINDS: [(&str, Color32); 6] = [
-    ("Task", crate::theme::GROUP_6),
-    ("Bug", crate::theme::GROUP_1),
-    ("Story", crate::theme::GROUP_4),
-    ("Epic", crate::theme::GROUP_7),
-    ("Idea", crate::theme::GROUP_2),
-    ("Chore", crate::theme::TEXT_MUTED),
-];
-const PRIORITY: [&str; 5] = ["None", "Low", "Medium", "High", "Urgent"];
-pub const STATES: [&str; 5] = ["Backlog", "To do", "In progress", "Done", "Cancelled"];
-const GROUPS: [&str; 6] = ["No swimlanes", "Owner", "Priority", "Type", "Epic", "Label"];
-const PALETTE: [[u8; 3]; 12] = [
-    [214, 96, 150],
-    [92, 160, 232],
-    [150, 204, 110],
-    [232, 180, 80],
-    [232, 92, 80],
-    [168, 120, 220],
-    [72, 170, 180],
-    [220, 132, 72],
-    [130, 120, 112],
-    [236, 206, 90],
-    [110, 132, 220],
-    [200, 110, 200],
-];
-struct Live {
-    mtime: Option<SystemTime>,
-    bytes: Vec<u8>,
-}
-struct Img {
-    png: Arc<Vec<u8>>,
-    rgba: Arc<Vec<u8>>,
-    w: u32,
-    h: u32,
-    tex: Option<egui::TextureHandle>,
-}
 #[derive(Clone, Copy, PartialEq)]
 enum View {
     Board,
@@ -207,32 +34,40 @@ mod bulk;
 mod calendar;
 #[path = "board/card.rs"]
 mod card;
+#[path = "board/cards.rs"]
+mod cards;
 #[path = "board/columns.rs"]
 mod columns;
 #[path = "board/docks.rs"]
 mod docks;
 #[path = "board/fields.rs"]
 mod fields;
+#[path = "board/files.rs"]
+mod files;
 #[path = "board/filter.rs"]
 mod filter;
 #[path = "board/list.rs"]
 mod list;
+#[path = "board/live.rs"]
+mod live;
 #[path = "board/marks.rs"]
 mod marks;
+#[path = "board/model.rs"]
+mod model;
 #[path = "board/panel.rs"]
 mod panel;
+#[path = "board/pictures.rs"]
+mod pictures;
 #[path = "board/roadmap.rs"]
 mod roadmap;
-#[derive(Clone, PartialEq, Default)]
-struct Quick {
-    overdue: bool,
-    soon: bool,
-    high: bool,
-    blocked: bool,
-    hide_done: bool,
-    who: String,
-    kinds: u8,
-}
+#[path = "board/sample.rs"]
+mod sample;
+#[path = "board/settings.rs"]
+mod settings;
+#[path = "board/table.rs"]
+mod table;
+#[path = "board/undo.rs"]
+mod undo;
 #[derive(Clone, Copy)]
 struct Show {
     key: bool,
@@ -279,7 +114,8 @@ struct CheckDrag(usize);
 enum Act {
     Pick(usize, u32, egui::Modifiers, Vec<u32>),
     PickIfNot(usize, u32),
-    Drag(usize, u32),
+    /// The day it was taken from, in the Calendar.
+    Drag(usize, u32, Option<String>),
     Open(usize, u32),
     Move {
         b: usize,
@@ -304,7 +140,13 @@ enum Act {
     Cmd(&'static str),
     /// The card panel large in the middle, or back at the side.
     Large,
-    Due(usize, Vec<u32>, String),
+    /// Dropped on a day of the Calendar, so many days from where they were taken.
+    Day {
+        b: usize,
+        ids: Vec<u32>,
+        day: String,
+        by: Option<i64>,
+    },
 }
 #[derive(Clone)]
 enum Edit {
@@ -332,16 +174,21 @@ struct Deleted {
     after: Doc,
     what: String,
 }
+/// The card that is being dragged, with those picked beside it.
+struct Dragged {
+    at: CardAt,
+    /// The day it was taken from, in the Calendar.
+    day: Option<String>,
+}
 pub struct Board {
     doc: Doc,
-    seen: Doc,
-    rev: u64,
+    past: undo::Past,
     open: Vec<usize>,
     active: usize,
     split: Option<usize>,
     pb: usize,
     picked: Vec<u32>,
-    drag: Option<(usize, u32)>,
+    drag: Option<Dragged>,
     filter: String,
     quick: Quick,
     view: View,
@@ -350,13 +197,12 @@ pub struct Board {
     sort: (usize, bool),
     month: (i32, u32),
     folded_lanes: HashSet<String>,
-    roadmap: roadmap::Roadmap,
-    new_check: String,
+    /// For each side of the view and each board.
+    roadmap: HashMap<(usize, usize), roadmap::Roadmap>,
+    drafts: HashMap<CardAt, panel::Draft>,
+    asked: pictures::Asked,
     new_label: String,
-    new_sub: String,
-    new_comment: String,
     quick_add: Option<(usize, usize, Option<String>, String)>,
-    edit_md: bool,
     /// The card panel was brought up for the picked cards: once the user closes it, they are let go.
     panel_up: bool,
     /// The card to scroll into view, once the panel has taken its room beside the columns.
@@ -370,199 +216,27 @@ pub struct Board {
     todo: Vec<&'static str>,
     /// The format picked in the Export card: the id of the action that writes it.
     export_format: &'static str,
-    live: HashMap<String, Live>,
-    live_poll: Option<Instant>,
-    live_target: Option<usize>,
+    live: live::LiveFiles,
 }
 pub fn new() -> Box<dyn Tab> {
     Box::new(Board::fresh())
 }
 
 use crate::ui::egui_util::rgb;
-use card::{card_menu, card_ui};
-use marks::{AVATAR, avatar, kind_badge, paint_avatar, paint_kind, paint_prio, prio_icon};
-fn key(bd: &Bd, id: u32) -> String {
-    format!("{}-{id}", bd.key)
-}
-fn calendar_days(start: &str, due: &str) -> Vec<String> {
-    match (crate::util::time::is_date(start).then(|| days(start)).flatten(), crate::util::time::is_date(due).then(|| days(due)).flatten()) {
-        (Some(a), Some(z)) if a <= z => (a.max(z - 61)..=z).map(ymd).collect(),
-        (_, Some(_)) => vec![due.to_string()],
-        (Some(_), None) => vec![start.to_string()],
-        _ => vec![],
-    }
-}
 use crate::util::time::{days, ymd};
-fn is_late(due: &str, today: &str) -> bool {
-    crate::util::time::is_date(due) && due < today
-}
-/// The colour of a due date: red only when it is late, quiet once the card is done.
-fn due_ink(due: &str, today: &str, done: bool) -> Color32 {
-    match (done, is_late(due, today)) {
-        (true, _) => theme::TEXT_MUTED,
-        (_, true) => theme::DANGER,
-        _ => theme::TEXT_SECONDARY,
-    }
-}
-fn find(bd: &Bd, id: u32) -> Option<(usize, usize)> {
-    bd.columns.iter().enumerate().find_map(|(c, col)| col.cards.iter().position(|x| x.id == id).map(|i| (c, i)))
-}
-fn card(bd: &Bd, id: u32) -> Option<&Card> {
-    find(bd, id).map(|(c, i)| &bd.columns[c].cards[i])
-}
-fn card_mut(bd: &mut Bd, id: u32) -> Option<&mut Card> {
-    find(bd, id).map(|(c, i)| &mut bd.columns[c].cards[i])
-}
-fn blocked_set(bd: &Bd) -> HashSet<u32> {
-    bd.columns
-        .iter()
-        .filter(|c| c.state < 3)
-        .flat_map(|c| c.cards.iter())
-        .filter(|c| !c.archived)
-        .flat_map(|c| c.blocks.iter().copied())
-        .collect()
-}
-fn label_text(bd: &Bd, c: &Card) -> String {
-    c.labels.iter().filter_map(|l| bd.labels.get(*l).map(|x| x.0.clone())).collect::<Vec<_>>().join(" ")
-}
-fn state_for(name: &str) -> u8 {
-    match name.to_lowercase().as_str() {
-        "backlog" | "ideas" => 0,
-        "doing" | "in progress" | "review" | "testing" => 2,
-        "done" | "finished" | "shipped" => 3,
-        "cancelled" | "canceled" | "dropped" => 4,
-        _ => 1,
-    }
-}
-
-struct Flt {
-    text: String,
-    q: Quick,
-    today: String,
-    soon: String,
-}
-fn shows(f: &Flt, bd: &Bd, col: &Column, c: &Card, blocked: &HashSet<u32>) -> bool {
-    !c.archived && matches(f, bd, col, c, blocked)
-}
-// The search and the filters alone, so the Archive can use them too.
-fn matches(f: &Flt, bd: &Bd, col: &Column, c: &Card, blocked: &HashSet<u32>) -> bool {
-    let t = &f.text;
-    if !t.is_empty()
-        && !(c.title.to_lowercase().contains(t)
-            || c.who.to_lowercase().contains(t)
-            || c.text.to_lowercase().contains(t)
-            || key(bd, c.id).to_lowercase() == *t
-            || label_text(bd, c).to_lowercase().contains(t))
-    {
-        return false;
-    }
-    let q = &f.q;
-    let open = col.state < 3;
-    let dated = crate::util::time::is_date(&c.due);
-    !(q.overdue && !(open && dated && c.due < f.today)
-        || q.soon && !(open && dated && c.due >= f.today && c.due <= f.soon)
-        || q.high && c.priority < 3
-        || q.blocked && !blocked.contains(&c.id)
-        || q.hide_done && !open
-        || !q.who.is_empty() && !c.who.eq_ignore_ascii_case(&q.who)
-        || q.kinds != 0 && q.kinds & (1 << c.kind.min(7)) == 0)
-}
-
-// Archived cards the search and filters let through, and how many they hide.
-fn archived_rows<'a>(f: &Flt, bd: &'a Bd) -> (Vec<(&'a Column, &'a Card)>, usize) {
-    let blocked = blocked_set(bd);
-    let all: Vec<(&Column, &Card)> =
-        bd.columns.iter().flat_map(|col| col.cards.iter().filter(|c| c.archived).map(move |c| (col, c))).collect();
-    let n = all.len();
-    let rows: Vec<_> = all.into_iter().filter(|(col, c)| matches(f, bd, col, c, &blocked)).collect();
-    let hidden = n - rows.len();
-    (rows, hidden)
-}
-// Why a column (or lane cell) shows nothing although it holds cards.
-fn hidden_note(f: &Flt, bd: &Bd, col: &Column, lane: Option<(u8, &str)>, blocked: &HashSet<u32>) -> Option<String> {
-    let here = col.cards.iter().filter(|c| !c.archived && lane.is_none_or(|(g, v)| lane_val(c, g) == v));
-    let (shown, hidden) = here.fold((0, 0), |(s, h), c| if shows(f, bd, col, c, blocked) { (s + 1, h) } else { (s, h + 1) });
-    if shown > 0 || hidden == 0 {
-        return None;
-    }
-    if lane.is_some() {
-        return Some(format!("{hidden} hidden"));
-    }
-    let mine = crate::team::load().mine().is_some_and(|m| m.name.eq_ignore_ascii_case(&f.q.who));
-    Some(if mine { format!("None of yours ({hidden} hidden)") } else { format!("{hidden} hidden by filters") })
-}
-fn lane_val(c: &Card, g: u8) -> String {
-    match g {
-        1 => c.who.trim().to_string(),
-        2 => c.priority.to_string(),
-        3 => c.kind.to_string(),
-        4 => c.parent.to_string(),
-        5 => c.labels.first().map_or(String::new(), |l| l.to_string()),
-        _ => String::new(),
-    }
-}
-fn lane_name(bd: &Bd, g: u8, v: &str) -> String {
-    let n = v.parse::<usize>().unwrap_or(0);
-    match g {
-        1 => {
-            if v.is_empty() {
-                "Unassigned".into()
-            } else {
-                v.to_string()
-            }
-        }
-        2 => bd.prio_name(n as u8),
-        3 => bd.kind_name(n as u8),
-        4 => {
-            if n == 0 {
-                "No epic".into()
-            } else {
-                card(bd, n as u32).map_or("Removed card".into(), |c| format!("{}  {}", key(bd, c.id), c.title))
-            }
-        }
-        5 => bd.labels.get(n).filter(|_| !v.is_empty()).map_or("No label".into(), |l| l.0.clone()),
-        _ => String::new(),
-    }
-}
-fn lane_sort(g: u8, v: &str) -> (i64, String) {
-    let n = v.parse::<i64>().unwrap_or(0);
-    match g {
-        1 => (v.is_empty() as i64, v.to_lowercase()),
-        2 => (-n, String::new()),
-        4 => (if n == 0 { i64::MAX } else { n }, String::new()),
-        5 => (if v.is_empty() { i64::MAX } else { n }, String::new()),
-        _ => (n, String::new()),
-    }
-}
-fn set_lane(c: &mut Card, g: u8, v: &str) {
-    match g {
-        1 => c.who = v.to_string(),
-        2 => c.priority = v.parse::<u8>().unwrap_or(0).min(4),
-        3 => c.kind = v.parse::<u8>().unwrap_or(0).min(KINDS.len() as u8 - 1),
-        4 => {
-            let p = v.parse().unwrap_or(0);
-            if p != c.id {
-                c.parent = p;
-            }
-        }
-        5 => match v.parse::<usize>() {
-            Ok(k) => {
-                c.labels.retain(|x| *x != k);
-                c.labels.insert(0, k);
-            }
-            Err(_) => c.labels.clear(),
-        },
-        _ => {}
-    }
-}
+use card::{card_menu, card_ui};
+use filter::{Flt, Quick, archived_rows, hidden_note, shows};
+use marks::{AVATAR, avatar, kind_badge, paint_avatar, paint_kind, paint_prio, prio_icon};
+pub use model::STATES;
+use model::*;
+use pictures::Img;
 
 impl Board {
     fn fresh() -> Board {
         let (y, m, _) = crate::util::time::today();
         Board {
             doc: Doc::default(),
-            seen: Doc::default(),
-            rev: 0,
+            past: undo::Past::new(&Doc::default(), 0),
             open: vec![0],
             active: 0,
             split: None,
@@ -577,16 +251,14 @@ impl Board {
             sort: (0, false),
             month: (y, m),
             folded_lanes: HashSet::new(),
-            new_check: String::new(),
             new_label: String::new(),
-            new_sub: String::new(),
-            new_comment: String::new(),
             quick_add: None,
-            edit_md: false,
             panel_up: false,
             reveal: None,
             props: Default::default(),
-            roadmap: Default::default(),
+            roadmap: HashMap::new(),
+            drafts: HashMap::new(),
+            asked: Default::default(),
             imgs: HashMap::new(),
             pic: None,
             settings: None,
@@ -594,12 +266,10 @@ impl Board {
             deleted: None,
             todo: vec![],
             export_format: "",
-            live: HashMap::new(),
-            live_poll: None,
-            live_target: None,
+            live: live::LiveFiles::load(),
         }
     }
-    fn focus(&self) -> Option<(usize, u32)> {
+    fn focus(&self) -> Option<CardAt> {
         self.picked.last().map(|id| (self.pb, *id))
     }
     fn picked_ids(&self) -> Vec<u32> {
@@ -635,589 +305,27 @@ impl Board {
             self.picked = vec![id];
         }
     }
-    fn add_label(bd: &mut Bd, name: &str) -> Option<usize> {
-        let n = name.trim();
-        if n.is_empty() {
-            return None;
+    /// Keeps what is open and picked to the boards and cards there are.
+    fn settle(&mut self) {
+        let nb = self.doc.boards.len();
+        self.open.retain(|b| *b < nb);
+        self.open.dedup();
+        if self.open.is_empty() {
+            self.open.push(0);
         }
-        if let Some(k) = bd.labels.iter().position(|l| l.0.eq_ignore_ascii_case(n)) {
-            return Some(k);
+        if !self.open.contains(&self.active) {
+            self.active = self.open[0];
         }
-        bd.labels.push((n.to_string(), PALETTE[bd.labels.len() % PALETTE.len()]));
-        Some(bd.labels.len() - 1)
-    }
-    fn add_image(&mut self, w: u32, h: u32, rgba: Vec<u8>) {
-        let Some((b, id)) = self.focus().filter(|_| self.picked.len() == 1) else {
-            notify(Level::Info, "Pick one card first, then paste or add its picture");
-            return;
-        };
-        self.doc.next_img += 1;
-        let im = self.doc.next_img;
-        let png = crate::imgfmt::png(w, h, &rgba, image::ExtendedColorType::Rgba8).unwrap_or_default();
-        self.imgs.insert(im, Img { png: Arc::new(png), rgba: Arc::new(rgba), w, h, tex: None });
-        if let Some(c) = card_mut(&mut self.doc.boards[b], id) {
-            c.images.push(im);
+        self.split = self.split.filter(|s| *s < nb && *s != self.active && self.open.contains(s));
+        if self.pb >= nb {
+            self.pb = 0;
+            self.picked.clear();
         }
-    }
-    fn tex(&mut self, ctx: &egui::Context, id: u32) {
-        if let Some(s) = self.imgs.get_mut(&id) {
-            if s.tex.is_none() {
-                s.tex = Some(crate::ui::texture::upload(
-                    ctx,
-                    format!("board_{id}"),
-                    [s.w as usize, s.h as usize],
-                    &s.rgba,
-                    egui::TextureOptions::LINEAR,
-                ));
-            }
-        }
+        self.picked = self.picked_ids();
     }
     fn flt(&self) -> Flt {
         let today = today_s();
         Flt { text: self.filter.trim().to_lowercase(), q: self.quick.clone(), soon: shift(&today, 7), today }
-    }
-    fn new_card(&mut self, b: usize, col: usize, title: &str, parent: u32, lane: Option<&str>) -> u32 {
-        let g = self.group;
-        let bd = &mut self.doc.boards[b];
-        let col = col.min(bd.columns.len().saturating_sub(1));
-        if bd.columns.is_empty() {
-            bd.columns.push(Column::default());
-        }
-        bd.next_id += 1;
-        let id = bd.next_id;
-        let t = today_s();
-        let made = match crate::team::load().mine() {
-            Some(me) => format!("Created by {}", me.name),
-            None => "Created".to_string(),
-        };
-        let mut c = Card { id, title: title.to_string(), parent, created: t.clone(), log: vec![(t, made)], ..Card::default() };
-        if let Some(l) = lane {
-            set_lane(&mut c, g, l);
-        }
-        bd.columns[col].cards.push(c);
-        id
-    }
-    /// Moves the picked cards to column `col`. Those that are in it stay where they stand, and all stay picked.
-    fn set_status(&mut self, col: usize) {
-        let (b, picked) = (self.pb, self.picked_ids());
-        let Some(bd) = self.doc.boards.get(b) else { return };
-        let moving: Vec<u32> = picked.iter().copied().filter(|id| find(bd, *id).is_some_and(|at| at.0 != col)).collect();
-        self.move_cards(b, &moving, b, col, None, None);
-        self.picked = picked;
-    }
-    fn move_cards(&mut self, b: usize, ids: &[u32], to: usize, col: usize, before: Option<u32>, lane: Option<&str>) {
-        if b >= self.doc.boards.len() || to >= self.doc.boards.len() || col >= self.doc.boards[to].columns.len() {
-            return;
-        }
-        let order: Vec<u32> =
-            self.doc.boards[b].columns.iter().flat_map(|c| c.cards.iter().map(|x| x.id)).filter(|id| ids.contains(id)).collect();
-        if order.is_empty() {
-            return;
-        }
-        let t = today_s();
-        let g = self.group;
-        let idx = before
-            .and_then(|x| self.doc.boards[to].columns[col].cards.iter().position(|c| c.id == x))
-            .unwrap_or(self.doc.boards[to].columns[col].cards.len());
-        let at = if b == to {
-            idx - self.doc.boards[to].columns[col].cards[..idx].iter().filter(|c| order.contains(&c.id)).count()
-        } else {
-            idx
-        };
-        let me = crate::team::load().mine().map(|m| m.name.clone()).filter(|_| !cfg!(test));
-        let by = me.as_ref().map_or_else(String::new, |n| format!(" by {n}"));
-        let mut moving = vec![];
-        for id in &order {
-            let Some((c, i)) = find(&self.doc.boards[b], *id) else { continue };
-            let mut card = self.doc.boards[b].columns[c].cards.remove(i);
-            let (from_name, to_name) = (self.doc.boards[b].columns[c].name.clone(), self.doc.boards[to].columns[col].name.clone());
-            if b != to {
-                card.log.push((t.clone(), format!("Moved from board {} to {}", self.doc.boards[b].name, self.doc.boards[to].name)));
-            } else if c != col {
-                card.log.push((t.clone(), format!("{from_name} → {to_name}{by}")));
-                if self.doc.boards[to].columns[col].state == 2
-                    && card.who.trim().is_empty()
-                    && let Some(me) = &me
-                {
-                    card.who = me.clone();
-                }
-            }
-            if let Some(l) = lane {
-                set_lane(&mut card, g, l);
-            }
-            moving.push(card);
-        }
-        if b != to {
-            let names: Vec<(String, [u8; 3])> = self.doc.boards[b].labels.clone();
-            for bd in [b] {
-                for colm in &mut self.doc.boards[bd].columns {
-                    for c in &mut colm.cards {
-                        if order.contains(&c.parent) {
-                            c.parent = 0;
-                        }
-                        c.blocks.retain(|x| !order.contains(x));
-                    }
-                }
-            }
-            for card in &mut moving {
-                let tb = &mut self.doc.boards[to];
-                tb.next_id += 1;
-                card.id = tb.next_id;
-                card.parent = 0;
-                card.blocks.clear();
-                let ls: Vec<usize> = card
-                    .labels
-                    .iter()
-                    .filter_map(|l| names.get(*l))
-                    .map(|(n, c)| {
-                        let k = Board::add_label(tb, n);
-                        if let Some(k) = k {
-                            tb.labels[k].1 = *c;
-                        }
-                        k
-                    })
-                    .flatten()
-                    .collect();
-                card.labels = ls;
-            }
-        }
-        let new_ids: Vec<u32> = moving.iter().map(|c| c.id).collect();
-        let cards = &mut self.doc.boards[to].columns[col].cards;
-        let at = at.min(cards.len());
-        for (k, c) in moving.into_iter().enumerate() {
-            cards.insert(at + k, c);
-        }
-        self.pb = to;
-        self.picked = new_ids;
-    }
-    fn each(&mut self, e: Edit) {
-        let ids = self.picked_ids();
-        let b = self.pb;
-        let t = today_s();
-        for id in &ids {
-            let Some(c) = card_mut(&mut self.doc.boards[b], *id) else { continue };
-            match &e {
-                Edit::Prio(p) => c.priority = *p,
-                Edit::Kind(k) => c.kind = *k,
-                Edit::Archive(a) => {
-                    c.archived = *a;
-                    c.log.push((t.clone(), if *a { "Archived" } else { "Restored" }.into()));
-                }
-                Edit::Who(w) => c.who = w.clone(),
-                Edit::Due(d) => c.due = d.clone(),
-                Edit::Points(p) => c.points = *p,
-                Edit::Parent(p) => {
-                    if *p != c.id {
-                        c.parent = *p
-                    }
-                }
-                Edit::Label(k, on) => {
-                    if *on {
-                        if !c.labels.contains(k) {
-                            c.labels.push(*k);
-                        }
-                    } else {
-                        c.labels.retain(|x| x != k);
-                    }
-                }
-            }
-        }
-        if matches!(e, Edit::Archive(true)) {
-            self.picked.clear();
-        }
-    }
-    fn delete_and_offer_undo(&mut self, b: usize, ids: &[u32]) {
-        let Some(bd) = self.doc.boards.get(b) else { return };
-        let gone: Vec<&Card> = ids.iter().filter_map(|id| card(bd, *id)).collect();
-        let what = match gone.as_slice() {
-            [] => return,
-            [c] => format!("Deleted “{}”", c.title),
-            many => crate::util::text::pl(format!("Deleted {} card(s)", many.len())),
-        };
-        self.delete_cards(b, ids);
-        self.deleted = Some(Deleted { after: self.doc.clone(), what });
-    }
-    // A new card must be seen: it takes the filtered owner, and filters that would still hide it go off.
-    fn fit_filter(&mut self, b: usize, id: u32) {
-        if !self.quick.who.is_empty() {
-            let who = self.quick.who.clone();
-            if let Some(c) = card_mut(&mut self.doc.boards[b], id) {
-                c.who = who;
-            }
-        }
-        let f = self.flt();
-        let bd = &self.doc.boards[b];
-        let blocked = blocked_set(bd);
-        let hidden = find(bd, id).is_some_and(|(ci, k)| !shows(&f, bd, &bd.columns[ci], &bd.columns[ci].cards[k], &blocked));
-        if hidden {
-            self.quick = Quick::default();
-            self.filter.clear();
-            notify(Level::Info, "Filters cleared so the new card shows");
-        }
-    }
-    fn delete_cards(&mut self, b: usize, ids: &[u32]) {
-        let Some(bd) = self.doc.boards.get_mut(b) else { return };
-        for col in &mut bd.columns {
-            col.cards.retain(|c| {
-                let gone = ids.contains(&c.id);
-                gone.then(|| {
-                    for i in &c.images {
-                        self.imgs.remove(i);
-                    }
-                });
-                !gone
-            });
-            for c in &mut col.cards {
-                if ids.contains(&c.parent) {
-                    c.parent = 0;
-                }
-                c.blocks.retain(|x| !ids.contains(x));
-            }
-        }
-        self.picked.retain(|x| !ids.contains(x));
-    }
-    fn duplicate(&mut self) {
-        let b = self.pb;
-        let ids = self.picked_ids();
-        let mut out = vec![];
-        for id in ids {
-            let Some((c, i)) = find(&self.doc.boards[b], id) else { continue };
-            let mut n = self.doc.boards[b].columns[c].cards[i].clone();
-            self.doc.boards[b].next_id += 1;
-            n.id = self.doc.boards[b].next_id;
-            n.title = format!("{} (copy)", n.title);
-            n.comments.clear();
-            n.log = vec![(today_s(), format!("Copied from {}", key(&self.doc.boards[b], id)))];
-            n.images = n
-                .images
-                .iter()
-                .filter_map(|im| {
-                    let m = self.imgs.get(im)?;
-                    let x = Img { png: m.png.clone(), rgba: m.rgba.clone(), w: m.w, h: m.h, tex: None };
-                    self.doc.next_img += 1;
-                    self.imgs.insert(self.doc.next_img, x);
-                    Some(self.doc.next_img)
-                })
-                .collect();
-            out.push(n.id);
-            self.doc.boards[b].columns[c].cards.insert(i + 1, n);
-        }
-        if !out.is_empty() {
-            self.picked = out;
-        }
-    }
-    fn new_board(&mut self, from: Option<usize>) {
-        let mut bd = match from {
-            Some(k) => {
-                let mut x = self.doc.boards[k].clone();
-                x.name = format!("{} copy", x.name);
-                x.link.clear();
-                for col in &mut x.columns {
-                    for c in &mut col.cards {
-                        c.images.clear();
-                    }
-                }
-                x
-            }
-            None => Bd { name: format!("Board {}", self.doc.boards.len() + 1), ..Bd::default() },
-        };
-        if from.is_none() {
-            let n = self.doc.boards.len();
-            bd.color = PALETTE[(n * 5 + 7) % PALETTE.len()];
-            bd.icon = marks::ICONS[(n * 7) % marks::ICONS.len()].0.to_string();
-            bd.key = format!("B{}", n + 1);
-        }
-        self.doc.boards.push(bd);
-        let k = self.doc.boards.len() - 1;
-        self.open.push(k);
-        self.active = k;
-        if from.is_none() {
-            self.settings = Some(k);
-        }
-    }
-    /// A table of tasks becomes a board: the status column makes the columns, the task column makes the cards, every other column goes into the card text.
-    fn import_csv(&mut self, text: &str, sep: char, name: &str) -> bool {
-        let rows = crate::formats::csv::parse_csv(text, sep);
-        let Some(head) = rows.first() else { return false };
-        let find = |keys: &[&str]| head.iter().position(|h| keys.iter().any(|k| h.trim().eq_ignore_ascii_case(k)));
-        let Some(title_col) = find(&["task", "title", "name", "card", "item", "summary"]).or(Some(0)) else { return false };
-        let status_col = find(&["status", "state", "column", "stage", "list"]);
-        let who_col = find(&["who", "owner", "assignee", "assigned"]);
-        let due_col = find(&["due", "date", "deadline"]);
-        if rows.len() < 2 {
-            return false;
-        }
-        let state_of = |n: &str| match n.trim().to_lowercase().as_str() {
-            "backlog" | "idea" | "ideas" => 0u8,
-            "doing" | "in progress" | "wip" | "started" | "review" => 2,
-            "done" | "finished" | "complete" | "completed" | "shipped" => 3,
-            _ => 1,
-        };
-        let mut bd = Bd { name: name.to_string(), columns: vec![], ..Bd::default() };
-        let n = self.doc.boards.len();
-        bd.color = PALETTE[(n * 5 + 7) % PALETTE.len()];
-        bd.icon = marks::ICONS[(n * 7) % marks::ICONS.len()].0.to_string();
-        bd.key = format!("B{}", n + 1);
-        for r in &rows[1..] {
-            let title = r.get(title_col).map(|t| t.trim().to_string()).unwrap_or_default();
-            if title.is_empty() {
-                continue;
-            }
-            let status =
-                status_col.and_then(|c| r.get(c)).map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).unwrap_or_else(|| "To do".into());
-            let ci = match bd.columns.iter().position(|c| c.name.eq_ignore_ascii_case(&status)) {
-                Some(i) => i,
-                None => {
-                    let st = state_of(&status);
-                    let color = [[130, 120, 112], [92, 160, 232], [232, 180, 80], [130, 196, 100]][st as usize];
-                    bd.columns.push(Column { name: status.clone(), state: st, color, ..Column::default() });
-                    bd.columns.len() - 1
-                }
-            };
-            bd.next_id += 1;
-            let t = today_s();
-            let extra: Vec<String> = head
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| *i != title_col && Some(*i) != status_col && Some(*i) != who_col && Some(*i) != due_col)
-                .filter_map(|(i, h)| r.get(i).filter(|v| !v.trim().is_empty()).map(|v| format!("{}: {}", h.trim(), v.trim())))
-                .collect();
-            bd.columns[ci].cards.push(Card {
-                id: bd.next_id,
-                title,
-                text: extra.join("\n"),
-                who: who_col.and_then(|c| r.get(c)).cloned().unwrap_or_default(),
-                due: due_col.and_then(|c| r.get(c)).cloned().unwrap_or_default(),
-                created: t.clone(),
-                log: vec![(t, "Imported".into())],
-                ..Card::default()
-            });
-        }
-        if bd.columns.is_empty() {
-            return false;
-        }
-        self.doc.boards.push(bd);
-        let k = self.doc.boards.len() - 1;
-        self.open.push(k);
-        self.active = k;
-        true
-    }
-    fn delete_board(&mut self, k: usize) {
-        if self.doc.boards.len() <= 1 || k >= self.doc.boards.len() {
-            return;
-        }
-        let ids: Vec<u32> = self.doc.boards[k].columns.iter().flat_map(|c| c.cards.iter()).flat_map(|c| c.images.iter().copied()).collect();
-        for i in ids {
-            self.imgs.remove(&i);
-        }
-        self.doc.boards.remove(k);
-        let fix = |x: usize| if x > k { x - 1 } else { x };
-        self.open = self.open.iter().filter(|x| **x != k).map(|x| fix(*x)).collect();
-        if self.open.is_empty() {
-            self.open.push(0);
-        }
-        self.active = if self.active == k { self.open[0] } else { fix(self.active) };
-        self.split = self.split.filter(|s| *s != k).map(fix);
-        if self.pb == k {
-            self.picked.clear();
-        }
-        self.pb = fix(self.pb);
-    }
-    fn import(&mut self, e: &HashMap<String, Vec<u8>>) -> usize {
-        let get = |n: &str| e.get(n).or_else(|| e.get(&format!("board/{n}")));
-        let doc = match get("boards.json").and_then(|b| crate::project::parse::<Doc>(b)) {
-            Some(d) => d,
-            None => match get("board.json").and_then(|b| crate::project::parse::<Legacy>(b)) {
-                Some(l) => migrate(l),
-                None => return 0,
-            },
-        };
-        let n = doc.boards.len();
-        for mut bd in doc.boards {
-            for col in &mut bd.columns {
-                for c in &mut col.cards {
-                    c.images = c
-                        .images
-                        .iter()
-                        .filter_map(|im| {
-                            let png = get(&format!("img/{im}.png"))?;
-                            let (w, h, px) = crate::imgfmt::decode_rgba(png)?;
-                            self.doc.next_img += 1;
-                            self.imgs.insert(self.doc.next_img, Img { png: Arc::new(png.clone()), rgba: Arc::new(px), w, h, tex: None });
-                            Some(self.doc.next_img)
-                        })
-                        .collect();
-                }
-            }
-            self.doc.boards.push(bd);
-            let k = self.doc.boards.len() - 1;
-            self.open.push(k);
-            self.active = k;
-        }
-        n
-    }
-    fn board_entries(&self, ks: &[usize]) -> Vec<(String, Vec<u8>)> {
-        self.entries_of(ks, false)
-    }
-    fn entries_of(&self, ks: &[usize], keep_link: bool) -> Vec<(String, Vec<u8>)> {
-        let mut doc =
-            Doc { v: 2, boards: ks.iter().filter_map(|k| self.doc.boards.get(*k).cloned()).collect(), next_img: self.doc.next_img };
-        if !keep_link {
-            for bd in &mut doc.boards {
-                bd.link.clear();
-            }
-        }
-        let mut v = vec![("boards.json".to_string(), serde_json::to_vec(&doc).unwrap_or_default())];
-        for bd in &doc.boards {
-            for col in &bd.columns {
-                for c in &col.cards {
-                    for id in &c.images {
-                        if let Some(m) = self.imgs.get(id) {
-                            v.push((format!("img/{id}.png"), (*m.png).clone()));
-                        }
-                    }
-                }
-            }
-        }
-        v
-    }
-    fn live_json(&self, k: usize) -> Vec<u8> {
-        serde_json::to_vec(&self.doc.boards[k]).unwrap_or_default()
-    }
-    fn live_load(&mut self, k: usize, e: &HashMap<String, Vec<u8>>) -> bool {
-        let get = |n: &str| e.get(n).or_else(|| e.get(&format!("board/{n}")));
-        let Some(mut doc) = get("boards.json").and_then(|b| crate::project::parse::<Doc>(b)) else { return false };
-        repair(&mut doc);
-        let Some(mut bd) = doc.boards.into_iter().next() else { return false };
-        let old: Vec<u32> = self.doc.boards[k].columns.iter().flat_map(|c| c.cards.iter()).flat_map(|c| c.images.iter().copied()).collect();
-        for i in old {
-            self.imgs.remove(&i);
-        }
-        for col in &mut bd.columns {
-            for c in &mut col.cards {
-                c.images = c
-                    .images
-                    .iter()
-                    .filter_map(|im| {
-                        let png = get(&format!("img/{im}.png"))?;
-                        let (w, h, px) = crate::imgfmt::decode_rgba(png)?;
-                        self.doc.next_img += 1;
-                        self.imgs.insert(self.doc.next_img, Img { png: Arc::new(png.clone()), rgba: Arc::new(px), w, h, tex: None });
-                        Some(self.doc.next_img)
-                    })
-                    .collect();
-            }
-        }
-        bd.link = self.doc.boards[k].link.clone();
-        self.doc.boards[k] = bd;
-        true
-    }
-    fn live_sync(&mut self, ctx: &egui::Context) {
-        if self.doc.boards.iter().all(|b| b.link.is_empty()) {
-            return;
-        }
-        let every = Duration::from_millis(700);
-        ctx.request_repaint_after(every);
-        if self.live_poll.is_some_and(|t| t.elapsed() < every) {
-            return;
-        }
-        self.live_poll = Some(Instant::now());
-        for k in 0..self.doc.boards.len() {
-            let link = self.doc.boards[k].link.clone();
-            if link.is_empty() {
-                continue;
-            }
-            let path = std::path::PathBuf::from(&link);
-            let mtime = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
-            let known = self.live.get(&link).map(|l| l.mtime);
-            if mtime.is_some() && known != Some(mtime) {
-                let Ok(e) = crate::project::load_doc(&path) else { continue };
-                if self.live_load(k, &e) {
-                    if known.is_some() {
-                        notify(
-                            Level::Info,
-                            format!(
-                                "Board {} updated from {}",
-                                self.doc.boards[k].name,
-                                path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
-                            ),
-                        );
-                    }
-                } else {
-                    notify(
-                        Level::Warn,
-                        format!("Couldn't read the board in {}; fix the file or change the board here to overwrite it", path.display()),
-                    );
-                }
-                let bytes = self.live_json(k);
-                self.live.insert(link, Live { mtime, bytes });
-                continue;
-            }
-            let bytes = self.live_json(k);
-            if known.is_none() || self.live.get(&link).is_some_and(|l| l.bytes != bytes) {
-                let entries: Vec<(String, Vec<u8>)> =
-                    self.entries_of(&[k], false).into_iter().map(|(n, v)| (format!("board/{n}"), v)).collect();
-                match crate::project::save_doc(&path, &entries) {
-                    Ok(()) => {
-                        let m2 = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
-                        self.live.insert(link, Live { mtime: m2, bytes });
-                    }
-                    Err(e) => {
-                        notify(Level::Warn, format!("Couldn't write {}: {e}", path.display()));
-                        self.live.insert(link, Live { mtime: known.flatten(), bytes });
-                    }
-                }
-            }
-        }
-    }
-    fn csv(&self, b: usize) -> String {
-        let bd = &self.doc.boards[b];
-        let mut rows = vec![
-            [
-                "Key",
-                "Type",
-                "Title",
-                "Status",
-                "Priority",
-                "Estimate",
-                "Labels",
-                "Owner",
-                "Start",
-                "Due",
-                "Checklist",
-                "Parent",
-                "Archived",
-                "Notes",
-            ]
-            .iter()
-            .map(|s| s.to_string())
-            .collect::<Vec<_>>(),
-        ];
-        for col in &bd.columns {
-            for c in &col.cards {
-                rows.push(vec![
-                    key(bd, c.id),
-                    bd.kind_name(c.kind),
-                    c.title.clone(),
-                    col.name.clone(),
-                    bd.prio_name(c.priority),
-                    if c.points > 0 { c.points.to_string() } else { String::new() },
-                    label_text(bd, c),
-                    c.who.clone(),
-                    c.start.clone(),
-                    c.due.clone(),
-                    if c.checks.is_empty() {
-                        String::new()
-                    } else {
-                        format!("{}/{}", c.checks.iter().filter(|k| k.0).count(), c.checks.len())
-                    },
-                    if c.parent > 0 { key(bd, c.parent) } else { String::new() },
-                    if c.archived { "yes".into() } else { String::new() },
-                    c.text.clone(),
-                ]);
-            }
-        }
-        write_csv(&rows)
     }
     fn run(&mut self, what: &str) {
         let b = self.active.min(self.doc.boards.len() - 1);
@@ -1254,9 +362,12 @@ impl Board {
                 }
                 Err(_) => notify(Level::Info, "There is no picture on the clipboard"),
             },
-            "image" => crate::ui::files::pick_many("board_imgs", || {
-                crate::ui::files::Dialog::new().set_title("Pictures for this card").add_filter("Pictures", &crate::imgfmt::EXTS)
-            }),
+            "image" => {
+                self.asked.pictures = self.focus();
+                crate::ui::files::pick_many("board_imgs", || {
+                    crate::ui::files::Dialog::new().set_title("Pictures for this card").add_filter("Pictures", &crate::imgfmt::EXTS)
+                });
+            }
             "import" => crate::ui::files::pick_many("board_import", || {
                 crate::ui::files::Dialog::new().set_title("Open boards from another file").add_filter("Kiln board", &["kboard", "kiln"])
             }),
@@ -1279,7 +390,7 @@ impl Board {
                 );
             }
             "livesave" => {
-                self.live_target = Some(b);
+                self.live.target = Some(b);
                 let name = format!("{}.kboard", self.doc.boards[b].name);
                 crate::ui::files::ask_save("board_live_new", move || {
                     crate::ui::files::Dialog::new()
@@ -1291,16 +402,9 @@ impl Board {
             "liveopen" => crate::ui::files::pick("board_live_open", || {
                 crate::ui::files::Dialog::new().set_title("Open a board file and keep it live").add_filter("Kiln board", &["kboard"])
             }),
-            "liveoff" => {
-                let l = std::mem::take(&mut self.doc.boards[b].link);
-                self.live.remove(&l);
-            }
+            "liveoff" => self.stop_live(b),
             "selall" => {
-                let f = &self.flt();
-                let bd = &self.doc.boards[b];
-                let bl = &blocked_set(bd);
-                self.picked =
-                    bd.columns.iter().flat_map(|col| col.cards.iter().filter(move |c| shows(f, bd, col, c, bl)).map(|c| c.id)).collect();
+                self.picked = self.showing(b);
                 self.pb = b;
             }
             "csv" => {
@@ -1317,9 +421,7 @@ impl Board {
                 );
             }
             "nextboard" => {
-                if let Some(k) = self.open.iter().position(|x| *x == self.active) {
-                    self.active = self.open[(k + 1) % self.open.len()];
-                }
+                self.active = crate::ui::open_items::step(&self.open, Some(&self.active), 1).unwrap_or(self.active);
             }
             _ => {}
         }
@@ -1334,12 +436,12 @@ impl Board {
                         self.picked = vec![id];
                     }
                 }
-                Act::Drag(b, id) => {
+                Act::Drag(b, id, day) => {
                     if !(self.pb == b && self.picked.contains(&id)) {
                         self.pb = b;
                         self.picked = vec![id];
                     }
-                    self.drag = Some((b, id));
+                    self.drag = Some(Dragged { at: (b, id), day });
                 }
                 Act::Open(b, id) => {
                     self.pb = b;
@@ -1377,10 +479,10 @@ impl Board {
                         }
                     }
                 }
-                Act::Due(b, ids, d) => {
+                Act::Day { b, ids, day, by } => {
                     for id in ids {
                         if let Some(c) = card_mut(&mut self.doc.boards[b], id) {
-                            c.due = d.clone();
+                            move_dates(c, by, &day);
                         }
                     }
                 }
@@ -1401,20 +503,13 @@ impl Board {
                             }
                         }
                         ColOp::Fold => bd.columns[ci].folded = !bd.columns[ci].folded,
-                        ColOp::Delete => {
-                            if bd.columns.len() > 1 {
-                                let cards = bd.columns.remove(ci).cards;
-                                let to = ci.min(bd.columns.len() - 1);
-                                bd.columns[to].cards.extend(cards);
-                            }
-                        }
+                        ColOp::Delete => bd.remove_column(ci),
                         ColOp::SortPrio => bd.columns[ci].cards.sort_by(|a, b| b.priority.cmp(&a.priority)),
                         ColOp::SortDue => {
                             bd.columns[ci].cards.sort_by_key(|c| if c.due.is_empty() { "9999".to_string() } else { c.due.clone() })
                         }
                     }
                 }
-                Act::Cmd("open") => {}
                 Act::Cmd("copykey") => {
                     let bd = &self.doc.boards[self.pb];
                     let t: Vec<String> =
@@ -1426,299 +521,15 @@ impl Board {
             }
         }
     }
-
-    /// The picture that was clicked, over the middle of the board and no larger than it.
-    fn picture_window(&mut self, ctx: &egui::Context, room: Rect) {
-        let Some(id) = self.pic else { return };
-        let Some(t) = self.imgs.get(&id).and_then(|m| m.tex.clone()) else {
-            self.pic = None;
-            return;
-        };
-        let size = picture_size(t.size_vec2(), room.size());
-        let answer = Dialog::new("Picture")
-            // One for each picture: a window keeps the size it opened with.
-            .id(&format!("board_picture_{id}"))
-            .cancel("Close")
-            .width(size.x.max(theme::size::CARD_W))
-            .height(size.y)
-            .show(ctx, |ui, _| {
-                ui.centered_and_justified(|ui| ui.add(egui::Image::new(&t).shrink_to_fit()));
-            });
-        if !answer.waiting() {
-            self.pic = None;
-        }
-    }
-    fn settings_window(&mut self, ctx: &egui::Context) {
-        let Some(k) = self.settings.filter(|k| *k < self.doc.boards.len()) else {
-            self.settings = None;
-            return;
-        };
-        // Asked in the settings' place, so there is never one question over another.
-        if self.confirm_del == Some(k) {
-            let question = format!("Delete the board “{}” and its cards?", self.doc.boards[k].name);
-            match dialog::confirm(ctx, "Delete board", question, "Delete") {
-                Answer::Waiting => {}
-                Answer::Main => {
-                    self.delete_board(k);
-                    self.settings = None;
-                    self.confirm_del = None;
-                }
-                _ => self.confirm_del = None,
-            }
-            return;
-        }
-        let mut del_label = None;
-        let n_boards = self.doc.boards.len();
-        // No main button: Enter in a field ends that field, not the settings. Every change is kept at once.
-        let form = Dialog::new("Board settings").cancel("Done").width(SETTINGS_W);
-        let answer = form.show(ctx, |ui, buttons| {
-            if n_boards > 1 {
-                buttons.other("Delete board…", "Delete this board and its cards");
-            }
-            let bd = &mut self.doc.boards[k];
-            egui::Grid::new("board_settings").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
-                ui.label("Name");
-                ui.add(crate::theme::kit::TextEdit::singleline(&mut bd.name).desired_width(220.0));
-                ui.end_row();
-                ui.label("Key");
-                ui.horizontal(|ui| {
-                    let mut kk = bd.key.clone();
-                    ui.add(crate::theme::kit::TextEdit::singleline(&mut kk).desired_width(70.0));
-                    bd.key = kk.chars().filter(|c| c.is_ascii_alphanumeric()).take(6).collect::<String>().to_uppercase();
-                    if bd.key.is_empty() {
-                        bd.key = "K".into();
-                    }
-                    ui.label(egui::RichText::new(format!("cards read {}-1, {}-2 …", bd.key, bd.key)).small().color(theme::TEXT_MUTED));
-                });
-                ui.end_row();
-                ui.label("Icon");
-                fields::board_icon(ui, bd);
-                ui.end_row();
-                ui.label("Colour");
-                colour::choice(ui, &PALETTE, &mut bd.color);
-                ui.end_row();
-                if !bd.link.is_empty() {
-                    ui.label("Live file");
-                    ui.add_sized(
-                        vec2(220.0, 0.0),
-                        egui::Label::new(egui::RichText::new(bd.link.as_str()).small().color(theme::TEXT_MUTED)).wrap(),
-                    );
-                    ui.end_row();
-                }
-            });
-            ui.separator();
-            ui.label(
-                egui::RichText::new("Labels")
-                    .font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold()))
-                    .color(theme::TEXT_MUTED),
-            );
-            for (n, (name, col)) in bd.labels.iter_mut().enumerate() {
-                ui.horizontal(|ui| {
-                    crate::ui::colour::button(ui, col).on_hover_text("Pick any colour");
-                    ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(200.0));
-                    if crate::theme::icon_btn(ui, "close", "").on_hover_text("Delete this label from every card").clicked() {
-                        del_label = Some(n);
-                    }
-                });
-            }
-            ui.horizontal(|ui| {
-                let e = ui.add(
-                    crate::theme::kit::TextEdit::singleline(&mut self.new_label).hint_text("New label, then Enter").desired_width(200.0),
-                );
-                if e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                    let n = std::mem::take(&mut self.new_label);
-                    Board::add_label(bd, &n);
-                }
-            });
-            ui.separator();
-            ui.label(
-                egui::RichText::new("Columns")
-                    .font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold()))
-                    .color(theme::TEXT_MUTED),
-            );
-            let mut col_op: Option<(usize, i8)> = None;
-            egui::Grid::new("board_cols").num_columns(6).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
-                let n_cols = bd.columns.len();
-                for (ci, col) in bd.columns.iter_mut().enumerate() {
-                    // A fixed size: a grid squeezes a field that only asks for a width down to one letter.
-                    let size = vec2(130.0, ui.spacing().interact_size.y);
-                    ui.add_sized(size, crate::theme::kit::TextEdit::singleline(&mut col.name));
-                    crate::theme::kit::ComboBox::from_id_salt(("bcolstate", ci))
-                        .selected_text(STATES[(col.state as usize).min(4)])
-                        .width(100.0)
-                        .show_ui(ui, |ui| {
-                            for (s, t) in STATES.iter().enumerate() {
-                                crate::theme::kit::selectable_value(ui, &mut col.state, s as u8, *t);
-                            }
-                        });
-                    ui.add(
-                        crate::theme::kit::DragValue::new(&mut col.wip)
-                            .range(0..=99)
-                            .custom_formatter(
-                                |v, _| if v == 0.0 { "no limit".into() } else { crate::util::text::pl(format!("{v} card(s)")) },
-                            )
-                            .custom_parser(|s| s.trim_end_matches(" cards").trim().parse().ok().or(Some(0.0))),
-                    )
-                    .on_hover_text("WIP limit: the most cards this column should hold (0 = no limit)");
-                    crate::ui::colour::button(ui, &mut col.color).on_hover_text("Pick any colour");
-                    ui.horizontal(|ui| {
-                        if ci > 0 && crate::theme::icon_btn(ui, "left", "").on_hover_text("Move left").clicked() {
-                            col_op = Some((ci, -1));
-                        }
-                        if ci + 1 < n_cols && crate::theme::icon_btn(ui, "right", "").on_hover_text("Move right").clicked() {
-                            col_op = Some((ci, 1));
-                        }
-                    });
-                    if n_cols > 1
-                        && crate::theme::icon_btn(ui, "close", "").on_hover_text("Delete column (cards move to its neighbour)").clicked()
-                    {
-                        col_op = Some((ci, 0));
-                    }
-                    ui.end_row();
-                }
-            });
-            if crate::theme::btn(ui, "Add column").clicked() {
-                bd.columns.push(Column::default());
-            }
-            match col_op {
-                Some((ci, 0)) => {
-                    let cards = bd.columns.remove(ci).cards;
-                    let to = ci.min(bd.columns.len() - 1);
-                    bd.columns[to].cards.extend(cards);
-                }
-                Some((ci, d)) => {
-                    let to = (ci as i64 + d as i64) as usize;
-                    bd.columns.swap(ci, to);
-                }
-                None => {}
-            }
-            ui.separator();
-            ui.label(
-                egui::RichText::new("Types").font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold())).color(theme::TEXT_MUTED),
-            );
-            if bd.kinds.len() < KINDS.len() {
-                bd.kinds.resize(KINDS.len(), String::new());
-            }
-            for k in 0..KINDS.len() {
-                ui.horizontal(|ui| {
-                    let (r, _) = ui.allocate_exact_size(vec2(15.0, 15.0), egui::Sense::hover());
-                    paint_kind(ui.painter(), r, k as u8);
-                    ui.add(crate::theme::kit::TextEdit::singleline(&mut bd.kinds[k]).hint_text(KINDS[k].0).desired_width(200.0));
-                });
-            }
-            ui.separator();
-            ui.label(
-                egui::RichText::new("Priorities")
-                    .font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold()))
-                    .color(theme::TEXT_MUTED),
-            );
-            if bd.prios.len() < PRIORITY.len() {
-                bd.prios.resize(PRIORITY.len(), String::new());
-            }
-            for p in (0..PRIORITY.len()).rev() {
-                ui.horizontal(|ui| {
-                    let (r, _) = ui.allocate_exact_size(vec2(14.0, 14.0), egui::Sense::hover());
-                    paint_prio(ui.painter(), r, p as u8);
-                    ui.add(crate::theme::kit::TextEdit::singleline(&mut bd.prios[p]).hint_text(PRIORITY[p]).desired_width(200.0));
-                });
-            }
-        });
-        if let Some(l) = del_label {
-            let bd = &mut self.doc.boards[k];
-            bd.labels.remove(l);
-            for col in &mut bd.columns {
-                for c in &mut col.cards {
-                    c.labels.retain(|x| *x != l);
-                    for x in c.labels.iter_mut() {
-                        if *x > l {
-                            *x -= 1;
-                        }
-                    }
-                }
-            }
-        }
-        match answer {
-            Answer::Waiting => {}
-            Answer::Other(_) => self.confirm_del = Some(k),
-            _ => self.settings = None,
-        }
-    }
-}
-
-/// Wide enough for a column's name, state, limit, colour and buttons on one line.
-const SETTINGS_W: f32 = 490.0;
-
-/// How large the window of a picture opens in `room`: the picture and its frame, all of it in view.
-fn picture_size(picture: egui::Vec2, room: egui::Vec2) -> egui::Vec2 {
-    // The dialog's margins, its title and its row of buttons.
-    let buttons = theme::size::CONTROL + 2.0 * theme::size::GAP_M;
-    let frame = vec2(theme::SPACE_XL, theme::SPACE_XL + theme::size::HEADER + buttons);
-    let well = (room - frame - egui::Vec2::splat(2.0 * theme::SPACE_XL)).max(egui::Vec2::splat(1.0));
-    crate::ui::list_view::fitted(picture, well) + frame
-}
-
-fn migrate(l: Legacy) -> Doc {
-    let mut bd = Bd { name: "Board".into(), columns: l.columns, labels: l.labels, ..Bd::default() };
-    let mut n = 0;
-    for (k, col) in bd.columns.iter_mut().enumerate() {
-        col.state = state_for(&col.name);
-        col.color = [[130, 120, 112], [232, 180, 80], [168, 120, 220], [130, 196, 100], [92, 160, 232]][k % 5];
-        for c in &mut col.cards {
-            n += 1;
-            c.id = n;
-            c.priority = (c.priority + 1).min(3);
-        }
-    }
-    bd.next_id = n;
-    Doc { v: 2, boards: vec![bd], next_img: l.next_img }
-}
-fn repair(doc: &mut Doc) {
-    if doc.boards.is_empty() {
-        doc.boards.push(Bd::default());
-    }
-    for bd in &mut doc.boards {
-        let mut seen = HashSet::new();
-        let mut next = bd.columns.iter().flat_map(|c| c.cards.iter()).map(|c| c.id).max().unwrap_or(0).max(bd.next_id);
-        for col in &mut bd.columns {
-            for c in &mut col.cards {
-                if c.id == 0 || !seen.insert(c.id) {
-                    next += 1;
-                    c.id = next;
-                    seen.insert(next);
-                }
-            }
-        }
-        bd.next_id = next;
-    }
 }
 
 impl Tab for Board {
-    fn shell_undo(&self) -> bool {
+    fn undo_step(&mut self, redo: bool) -> bool {
+        self.step_board(redo);
         true
     }
-    fn undo_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
-        self.save_entries(cx).into_iter().filter(|e| e.0 != "view.json").collect()
-    }
-    fn undo_restore(&mut self, e: &HashMap<String, Vec<u8>>, cx: &mut TabCtx) {
-        let (open, active, split, view, group, show, sort) =
-            (self.open.clone(), self.active, self.split, self.view, self.group, self.show, self.sort);
-        let (filter, folded) = (self.filter.clone(), self.folded_lanes.clone());
-        let rev = self.rev;
-        self.load_entries(e, cx);
-        let boards = self.doc.boards.len();
-        self.open = open.into_iter().filter(|b| *b < boards).collect();
-        if self.open.is_empty() && boards > 0 {
-            self.open.push(0);
-        }
-        self.active = if active < boards { active } else { 0 };
-        self.split = split.filter(|b| *b < boards);
-        self.view = view;
-        self.group = group;
-        self.show = show;
-        self.sort = sort;
-        self.filter = filter;
-        self.folded_lanes = folded;
-        self.rev = rev + 1;
+    fn undo_next(&self, redo: bool) -> crate::modules::UndoNext {
+        self.past.next(redo)
     }
     fn id(&self) -> &'static str {
         actions::TAB
@@ -1727,68 +538,7 @@ impl Tab for Board {
         self.todo.push(action.id);
     }
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
-        let mut id = 0;
-        let mut c = |t: &str, kind: u8, l: &[usize], due: &str, who: &str, pr: u8, pts: u32, ch: &[(bool, &str)]| {
-            id += 1;
-            Card {
-                id,
-                title: t.into(),
-                kind,
-                labels: l.to_vec(),
-                due: due.into(),
-                who: who.into(),
-                priority: pr,
-                points: pts,
-                checks: ch.iter().map(|(d, s)| (*d, s.to_string())).collect(),
-                ..Card::default()
-            }
-        };
-        let cols = [
-            vec![c("Chapter 3 route", 3, &[3], "", "Ash", 2, 0, &[]), c("Night version of the bar", 0, &[0], "", "", 0, 2, &[])],
-            vec![
-                c("Write chapter 3 branches", 2, &[3], "2026-12-02", "Ash", 2, 5, &[]),
-                c("Sketch Mira's outfit variants", 0, &[0], "2026-11-28", "June", 2, 3, &[(false, "Casual"), (false, "Swimwear")]),
-            ],
-            vec![
-                c(
-                    "Rig Mira's idle loop",
-                    0,
-                    &[0],
-                    "2026-11-20",
-                    "June",
-                    3,
-                    8,
-                    &[(true, "Bones"), (true, "Weights"), (false, "Breathing"), (false, "Blink")],
-                ),
-                c("Bedroom background, evening", 0, &[0], "2026-11-22", "Ash", 2, 3, &[]),
-                c("Gallery unlock screen", 0, &[1], "", "Kit", 2, 5, &[(true, "Layout"), (false, "Save slots")]),
-            ],
-            vec![
-                c("Footstep foley pass", 5, &[2], "2026-11-18", "Kit", 1, 2, &[(true, "Wood"), (true, "Carpet")]),
-                c("Choice timer crashes on load", 1, &[1, 4], "2026-11-16", "Kit", 4, 3, &[]),
-            ],
-            vec![
-                c("Main menu music loop", 0, &[2], "", "Ash", 2, 3, &[(true, "Mix"), (true, "Loop point")]),
-                c("Prologue script", 2, &[3], "", "Ash", 2, 5, &[]),
-            ],
-        ];
-        let bd = &mut self.doc.boards[0];
-        bd.name = "Game".into();
-        bd.icon = "🎮".into();
-        for (col, cards) in bd.columns.iter_mut().zip(cols) {
-            col.cards = cards;
-        }
-        bd.next_id = id;
-        bd.columns[1].cards[0].parent = 1;
-        bd.columns[2].cards[2].blocks = vec![9];
-        bd.columns[1].cards[1].comments.push(Comment { date: today_s(), text: "Keep the palette warm".into() });
-        let mut art = Bd { name: "Art".into(), key: "ART".into(), icon: "🎨".into(), color: PALETTE[0], ..Bd::default() };
-        art.next_id = 1;
-        art.columns[1].cards.push(Card { id: 1, title: "Key art".into(), priority: 3, ..Card::default() });
-        self.doc.boards.push(art);
-        self.open = vec![0, 1];
-        self.pb = 0;
-        self.picked = vec![3];
+        self.fill_sample();
     }
     fn while_hidden(&mut self, ctx: &egui::Context) {
         self.live_sync(ctx);
@@ -1801,112 +551,26 @@ impl Tab for Board {
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
-        for (kind, payload) in crate::modules::mailbox::take("board") {
-            if kind != "card" {
-                continue;
-            }
-            let Ok(v) = serde_json::from_str::<serde_json::Value>(&payload) else { continue };
-            let b = self.active.min(self.doc.boards.len() - 1);
-            let label = v["label"].as_str().unwrap_or("").to_string();
-            let id = self.new_card(b, 0, v["title"].as_str().unwrap_or("Card"), 0, None);
-            let bd = &mut self.doc.boards[b];
-            let l = bd.labels.iter().position(|l| !label.is_empty() && l.0 == label);
-            if let Some(c) = card_mut(bd, id) {
-                c.text = v["text"].as_str().unwrap_or("").to_string();
-                c.labels = l.into_iter().collect();
-                c.priority = match v["priority"].as_u64().unwrap_or(1) {
-                    0 => 1,
-                    1 => 2,
-                    _ => 3,
-                };
-                if label == "Bug" {
-                    c.kind = 1;
-                }
-                if let Some(d) = v["due"].as_str().filter(|d| crate::util::time::is_date(d)) {
-                    c.due = d.to_string();
-                }
-                if let Some(k) = v["kind"].as_u64() {
-                    c.kind = (k as u8).min(KINDS.len() as u8 - 1);
-                }
-                c.log = vec![(today_s(), format!("Sent from {}", v["from"].as_str().unwrap_or("Playtest")))];
+        let command = |key| ctx.input(|i| i.modifiers.command && i.key_pressed(key));
+        if !ctx.text_edit_focused() {
+            let redo = ctx.input(|i| i.modifiers.shift);
+            if command(egui::Key::Z) {
+                self.step_board(redo);
+            } else if command(egui::Key::Y) {
+                self.step_board(true);
             }
         }
-        if let Some(p) = crate::ui::files::take("board_live_new") {
-            let p = if p.extension().is_some() { p } else { p.with_extension("kboard") };
-            let k = self.live_target.take().unwrap_or(self.active).min(self.doc.boards.len() - 1);
-            let link = p.to_string_lossy().to_string();
-            let mtime = std::fs::metadata(&p).and_then(|m| m.modified()).ok();
-            self.live.insert(link.clone(), Live { mtime, bytes: vec![] });
-            self.doc.boards[k].link = link;
-        }
-        if let Some(p) = crate::ui::files::take("board_live_open") {
-            match crate::project::load_doc(&p) {
-                Ok(e) => {
-                    let n = self.import(&e);
-                    if n == 0 {
-                        notify(Level::Warn, format!("No boards in {}", p.display()));
-                    } else {
-                        let k = self.doc.boards.len() - n;
-                        let link = p.to_string_lossy().to_string();
-                        self.doc.boards[k].link = link.clone();
-                        self.active = k;
-                        let mtime = std::fs::metadata(&p).and_then(|m| m.modified()).ok();
-                        let bytes = self.live_json(k);
-                        self.live.insert(link, Live { mtime, bytes });
-                        notify(Level::Success, format!("{} is live: changes here and in the file keep each other up to date", p.display()));
-                    }
-                }
-                Err(e) => notify(Level::Warn, format!("Couldn't open {}: {e}", p.display())),
-            }
-        }
-        if let Some(ps) = crate::ui::files::take_many("board_imgs") {
-            for p in ps {
-                match std::fs::read(&p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)) {
-                    Some((w, h, px)) => self.add_image(w, h, px),
-                    None => notify(Level::Warn, format!("Couldn't read {}", p.display())),
-                }
-            }
-        }
-        if let Some(ps) = crate::ui::files::take_many("board_import") {
-            for p in ps {
-                match crate::project::load_doc(&p) {
-                    Ok(e) => {
-                        let n = self.import(&e);
-                        if n == 0 {
-                            notify(Level::Warn, format!("No boards in {}", p.display()));
-                        } else {
-                            notify(Level::Success, format!("Opened {n} board{} from {}", if n == 1 { "" } else { "s" }, p.display()));
-                        }
-                    }
-                    Err(e) => notify(Level::Error, format!("Couldn't open {}: {e}", p.display())),
-                }
-            }
-        }
+        self.take_mail();
+        self.take_files();
         let ids: Vec<u32> = self.imgs.keys().copied().collect();
         for id in ids {
             self.tex(&ctx, id);
         }
-        let nb = self.doc.boards.len();
-        self.open.retain(|b| *b < nb);
-        self.open.dedup();
-        if self.open.is_empty() {
-            self.open.push(0);
-        }
-        if !self.open.contains(&self.active) {
-            self.active = self.open[0];
-        }
-        self.split = self.split.filter(|s| *s < nb && *s != self.active && self.open.contains(s));
-        if self.pb >= nb {
-            self.pb = 0;
-            self.picked.clear();
-        }
-        self.picked = self.picked_ids();
+        self.settle();
         let (paste_img, paste_key) = ctx.input(|i| {
-            (
-                i.events.iter().any(|e| matches!(e, egui::Event::PasteImage(_))),
-                i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))) || i.modifiers.command && i.key_pressed(egui::Key::V),
-            )
+            (i.events.iter().any(|e| matches!(e, egui::Event::PasteImage(_))), i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))))
         });
+        let paste_key = paste_key || command(egui::Key::V);
         let typing = ctx.memory(|m| m.focused().is_some());
         if self.picked.len() == 1
             && (paste_img || paste_key && !typing)
@@ -1942,19 +606,24 @@ impl Tab for Board {
         if self.deleted.as_ref().is_some_and(|d| d.after != self.doc) {
             self.deleted = None;
         }
+        let mut undo = false;
         if let Some(d) = &self.deleted {
             theme::edge_bar(ui, "board_deleted", false, |ui| {
                 ui.horizontal(|ui| {
                     ui.add_space(theme::size::INSET);
                     // The button first, so a long title can't push it off the window.
-                    if crate::theme::btn(ui, "Undo delete").on_hover_text("Bring back what was deleted (Ctrl+Z)").clicked() {
-                        crate::modules::request_undo();
-                        ui.ctx().request_repaint();
-                    }
+                    undo = crate::theme::btn(ui, "Undo delete").on_hover_text("Bring back what was deleted (Ctrl+Z)").clicked();
                     ui.add(egui::Label::new(&d.what).truncate());
                 });
             });
         }
+        if undo {
+            self.step_board(false);
+            ctx.request_repaint();
+        }
+        self.live_bar(ui);
+        // An undo can take a board away.
+        let nb = self.doc.boards.len();
         let mut zones = vec![];
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin {
@@ -1981,7 +650,7 @@ impl Tab for Board {
                                         .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
                                         .color(rgb(bd.color)),
                                 );
-                                if k == 1 && crate::theme::icon_btn(ui, "close", "").on_hover_text("Close the right side").clicked() {
+                                if k == 1 && crate::theme::icon_btn(ui, "close", "Close the right side").clicked() {
                                     self.split = None;
                                 }
                             });
@@ -2007,7 +676,8 @@ impl Tab for Board {
                 }
             });
         let (pointer, released) = ctx.input(|i| (i.pointer.interact_pos(), i.pointer.any_released()));
-        if let (Some((fb, id)), Some(pos)) = (self.drag, pointer) {
+        if let (Some(Dragged { at: (fb, id), day }), Some(pos)) = (&self.drag, pointer) {
+            let (fb, id) = (*fb, *id);
             let ids = if self.pb == fb && self.picked.contains(&id) { self.picked_ids() } else { vec![id] };
             if let Some(c) = self.doc.boards.get(fb).and_then(|bd| card(bd, id)) {
                 let t = if ids.len() > 1 { crate::util::text::pl(format!("{} card(s)", ids.len())) } else { c.title.clone() };
@@ -2021,7 +691,8 @@ impl Tab for Board {
             if released {
                 if let Some(z) = zones.iter().find(|z| z.rect.contains(pos)) {
                     if let Some(d) = &z.day {
-                        acts.push(Act::Due(fb, ids, d.clone()));
+                        let by = day.as_deref().and_then(days).zip(days(d)).map(|(from, to)| to - from);
+                        acts.push(Act::Day { b: fb, ids, day: d.clone(), by });
                     } else {
                         let before = z.cards.iter().find(|(y, _)| *y > pos.y).map(|c| c.1);
                         acts.push(Act::Move { b: fb, ids, to: z.b, col: z.col, before, lane: z.lane.clone() });
@@ -2043,10 +714,7 @@ impl Tab for Board {
             self.apply(todo, &ctx);
             ctx.request_repaint();
         }
-        if self.doc != self.seen {
-            self.rev += 1;
-            self.seen = self.doc.clone();
-        }
+        self.flush_undo(&ctx);
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         if self.doc == Doc::default() {
@@ -2061,59 +729,41 @@ impl Tab for Board {
         v
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
-        let rev = self.rev + 1;
-        *self = Board { rev, ..Board::fresh() };
         let mut doc = match e.get("boards.json").and_then(|b| crate::project::parse::<Doc>(b)) {
             Some(d) => d,
             None => e.get("board.json").and_then(|b| crate::project::parse::<Legacy>(b)).map(migrate).unwrap_or_default(),
         };
         repair(&mut doc);
-        self.doc = doc;
-        self.seen = self.doc.clone();
-        for bd in &self.doc.boards {
-            for col in &bd.columns {
-                for c in &col.cards {
-                    for id in &c.images {
-                        if let Some(png) = e.get(&format!("img/{id}.png")) {
-                            if let Some((w, h, px)) = crate::imgfmt::decode_rgba(png) {
-                                self.imgs.insert(*id, Img { png: Arc::new(png.clone()), rgba: Arc::new(px), w, h, tex: None });
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        let changes = self.past.changes() + 1;
+        *self = Board { doc, ..Board::fresh() };
+        self.load_pictures(e);
+        self.past = undo::Past::new(&self.doc, changes);
         if let Some(o) = e.get("view.json").and_then(|b| serde_json::from_slice::<Open>(b).ok()) {
             self.open = o.open;
             self.active = o.active;
             self.split = o.split;
         }
-        let nb = self.doc.boards.len();
-        self.open.retain(|b| *b < nb);
-        if self.open.is_empty() {
-            self.open = vec![0];
-        }
-        if !self.open.contains(&self.active) {
-            self.active = self.open[0];
-        }
+        self.settle();
     }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool {
-        let rev = self.rev + 1;
-        *self = Board { rev, ..Board::fresh() };
+        let changes = self.past.changes() + 1;
+        *self = Board::fresh();
+        self.past = undo::Past::new(&self.doc, changes);
         true
     }
     fn revision(&self) -> Option<u64> {
-        Some(self.rev)
+        Some(self.past.changes())
     }
     fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         let ext = p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
         if matches!(ext.as_str(), "csv" | "tsv") {
-            let sep = if ext == "tsv" { '\t' } else { ',' };
             let name = p.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Imported".into());
-            return match std::fs::read_to_string(p) {
-                Ok(t) => self.import_csv(&t, sep, &name),
-                Err(_) => false,
-            };
+            let Ok(bytes) = std::fs::read(p) else { return false };
+            let text = table::text_of(&bytes);
+            let sep = if ext == "tsv" { '\t' } else { table::separator(&text) };
+            let done = self.import_csv(&text, sep, &name);
+            self.note_changes();
+            return done;
         }
         if !crate::imgfmt::is_ext(&ext) {
             return false;
@@ -2130,6 +780,7 @@ impl Tab for Board {
             self.picked = vec![id];
         }
         self.add_image(w, h, px);
+        self.note_changes();
         true
     }
 }
