@@ -390,11 +390,7 @@ pub fn drop_down<'a>(ui: &mut Ui, value: impl egui::IntoAtoms<'a>, add: impl FnO
 fn under_wide(ui: &mut Ui, button: crate::theme::kit::Button<'_>, width: f32, add: impl FnOnce(&mut Ui)) -> Response {
     let button = button.right_text(crate::theme::kit::arrow()).min_size(vec2(width, size::CONTROL)).truncate();
     // A long value is cut at `width` too: it would push what stands after it out of the row.
-    let add_button = |ui: &mut Ui| {
-        ui.set_max_width(width);
-        ui.add(button)
-    };
-    let button = ui.scope(add_button).inner;
+    let button = crate::theme::at_most(ui, width, |ui| ui.add(button));
     of(&button).stays_open().show(|ui| {
         ui.set_min_width(width);
         add(ui)
