@@ -284,17 +284,22 @@ bool Player::can_continue() const {
 }
 
 bool Player::next(Line &r_line) {
-	if (!movable() || !can_continue()) {
+	if (!movable()) {
 		return false;
 	}
 	TRY_INK({
-		r_line.text = trimmed(in->runner->getline().c_str());
-		r_line.tags.clear();
-		for (size_t i = 0; i < in->runner->num_tags(); i++) {
-			r_line.tags.push_back(trimmed(in->runner->get_tag(i)));
+		while (can_continue()) {
+			r_line.text = trimmed(in->runner->getline().c_str());
+			r_line.tags.clear();
+			for (size_t i = 0; i < in->runner->num_tags(); i++) {
+				r_line.tags.push_back(trimmed(in->runner->get_tag(i)));
+			}
+			if (!r_line.text.empty() || !r_line.tags.empty()) {
+				return true;
+			}
 		}
 	})
-	return true;
+	return false;
 }
 
 std::vector<Line> Player::choices() const {

@@ -107,3 +107,48 @@ fn unchanged_nodes_keep_their_place() {
     let halt = |g: &Graph| g.nodes.iter().find(|n| n.text.starts_with("Halt")).map(|n| (n.x, n.y));
     assert_eq!(halt(&back.graphs[0]), halt(old));
 }
+#[test]
+fn a_game_can_play_the_ink_of_every_kind_of_node() {
+    let mut d = sample();
+    let odd = "- \"quoted\" {braces} #tag [x] | // no comment \\ * -> <> é 50%";
+    d.variables.push(Var { name: "motto".into(), ty: "string".into(), default: odd.into() });
+    let mut g = Graph::new(odd);
+    let mut last = g.start.clone();
+    let mut add = |ty: Ty, fill: &dyn Fn(&mut Node)| {
+        let mut n = Node::new(ty, 0.0, 0.0);
+        fill(&mut n);
+        let id = n.id.clone();
+        g.nodes.push(n);
+        let before = g.node_mut(&last).unwrap();
+        before.next = id.clone();
+        for o in &mut before.options {
+            o.next = id.clone();
+        }
+        for o in &mut before.outs {
+            o.next = id.clone();
+        }
+        (before.t, before.f) = (id.clone(), id.clone());
+        last = id;
+    };
+    add(Ty::Line, &|n| (n.text, n.tags) = (format!("{odd}\n\n* {odd}"), "mood=odd,#x".into()));
+    add(Ty::Set, &|n| (n.variable, n.op, n.value) = ("motto".into(), "=".into(), "\"a \\\"b\\\" {c} // d\"".into()));
+    add(Ty::Set, &|n| (n.variable, n.op, n.value) = ("new_one".into(), "+=".into(), "round(gold * 1.5) - -2".into()));
+    add(Ty::Set, &|_| ());
+    add(Ty::Condition, &|n| n.expr = "not (gold % 2 == 0) and motto != \"x\" or str(gold) == \"5\"".into());
+    add(Ty::Call, &|n| (n.func, n.args) = ("Give item".into(), vec!["\"pass\"".into(), "gold + 1".into()]));
+    add(Ty::Call, &|_| ());
+    add(Ty::Wait, &|n| n.seconds = 1.5);
+    add(Ty::Random, &|n| {
+        n.outs = vec![Out { weight: 0.5, ..Default::default() }, Out::default(), Out { weight: 0.0, ..Default::default() }]
+    });
+    add(Ty::Choice, &|n| {
+        n.options[0] = Opt { text: odd.into(), cond: "gold > 1 && has_pass".into(), once: true, ..Default::default() };
+        n.options[1].text.clear();
+    });
+    add(Ty::Jump, &|_| ());
+    d.graphs.push(g);
+    let ink = to_ink(&d, "story", "");
+    if let Err(e) = crate::formats::dialogue::ink_compile::compile(&ink) {
+        panic!("{e}\n{ink}");
+    }
+}

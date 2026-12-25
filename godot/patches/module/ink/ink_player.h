@@ -77,6 +77,7 @@ public:
 
 	bool jump(const std::string &p_knot);
 	bool can_continue() const;
+	// False too when only empty lines are left (a choice whose text is all in brackets leaves one).
 	bool next(Line &r_line);
 	std::vector<Line> choices() const;
 	bool choose(size_t p_index);

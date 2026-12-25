@@ -40,6 +40,8 @@ egui-wgpu = "0.37.0"
 egui = { version = "0.37.0", default-features = false, features = ["monochrome_emoji_fonts"] }
 flate2 = "1.1.10"
 brotli = "8.0.2"
+# exact: tests/ink/compile checks the engine's Ink player with the stories of this version
+bladeink-compiler = "=2.1.0"
 tar = "0.4"
 gilrs = { version = "0.11", optional = true }
 portable-pty = "0.9"
