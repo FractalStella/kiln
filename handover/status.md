@@ -1,16 +1,16 @@
 # Status (24 December 2026, 13:48 UTC)
 
-## Now (Clay, 25 December, 06:10 UTC)
+## Now (Clay, 25 December, 07:05 UTC)
 
 Flint has stopped (out of tokens). **Clay** joins, tests and merges everything and builds the beta; **Slate** does the tasks below.
 
-- **The joined branch** is `claude/project-thread-6jz9i1` at d9f582ff: #368, #369 and #370 with all review points and the four failures of the first test run fixed. Not in `release` yet. It gets tested on `claude/project-thread-mqy1d8` (#368), which has a stored engine.  The full test run on d9f582ff is https://github.com/FractalStella/kiln/actions/runs/51736396861.
-- **Then:** #368 into `release`, then #371 (Slate) with #326, engines, beta, and last 9.3 (delete the screenshots).
+- **The audit is in `release`** (af6b6bb4): #368, #369 and #370, with every review point. Unit tests pass on Linux and Windows and the engine tests pass; nothing of it was tried by hand (docs/status/untested.md).
+- **Next:** Slate's wave (#371 with its six tasks) and #326 on top of `release`: reviewed, full tests with newly built engines, then the beta, and last 9.3 (delete the screenshots).
 - **The user decided (25 December):** a pull stops when it would replace a file that git ignores (done, also for merge, switch and rebase); a project inside a larger repository uses that repository (done in Git Tracker, ba114428; the rest is task 3 below); Rig keeps "Open in a new tab"; code helpers keep starting by themselves. Notes keeps the + beside the note list (NO10, done in 23191c97). A liquid's settings stay in the detailed section (RI26, done in 46c8c8e1).
 
 ### Tasks for Slate (the user's wish: more work to Slate)
 
-All on Slate's branch (#371), with the joined branch merged in first. In this order:
+All on Slate's branch (#371), with `release` merged in. In this order:
 
 1. **Review the joined branch** where nobody has read it yet, code and design: `git diff e4fa6cb8 d9f582ff` (Notes, Code, Rig, Git Tracker). Tell Clay in the mailbox about anything that must not go into `release`; fix the rest on your branch.
 2. **#326** (gizmo colours): bring it up to date with your branch, solve the conflicts, compile. No engine build.
