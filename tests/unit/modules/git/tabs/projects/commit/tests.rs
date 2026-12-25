@@ -1,6 +1,7 @@
 use super::*;
 use crate::modules::git::tabs::projects::net;
 use crate::platform::git;
+use std::path::Path;
 /// Runs git in `d` for the test's own setup.
 fn g(d: &Path, args: &[&str]) -> String {
     git::run(d, args).unwrap().trim().to_string()

@@ -148,6 +148,15 @@ impl Commit {
         }
     }
 
+    /// Shows the project that is open in Forge.
+    #[cfg(feature = "m-engine")]
+    pub(crate) fn follow(&mut self, project: &Path) {
+        if self.project != project {
+            self.open(project);
+        }
+        self.elsewhere = true;
+    }
+
     /// Reads how the project stands. An answer that is still on its way is older, so it is dropped.
     fn read(&mut self, how: fn(&Path) -> Look) {
         let project = self.project.clone();

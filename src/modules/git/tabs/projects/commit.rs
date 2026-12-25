@@ -8,7 +8,7 @@ use crate::{
 };
 use eframe::egui::{self, RichText, vec2};
 use std::{
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::mpsc,
     time::{Duration, Instant},
 };
@@ -196,14 +196,6 @@ impl Commit {
     #[cfg(feature = "m-engine")]
     pub(crate) fn picked(&self) -> Option<&str> {
         self.picked.as_deref()
-    }
-
-    #[cfg(feature = "m-engine")]
-    pub(crate) fn follow(&mut self, project: &Path) {
-        if self.project != project {
-            self.open(project);
-        }
-        self.elsewhere = true;
     }
 
     /// Whether files wait for the user's choice.
