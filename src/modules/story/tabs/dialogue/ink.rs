@@ -35,7 +35,16 @@ pub(super) fn lit(v: &V) -> String {
         V::Int(i) => i.to_string(),
         V::Float(f) => num(*f),
         V::Str(s) => {
-            format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"").replace('{', "\\{").replace('}', "\\}").replace("//", "/\\/").replace('\n', " "))
+            format!(
+                "\"{}\"",
+                s.replace('\\', "\\\\")
+                    .replace('"', "\\\"")
+                    .replace('{', "\\{")
+                    .replace('}', "\\}")
+                    .replace("//", "/\\/")
+                    .replace("/*", "/\\*")
+                    .replace('\n', " ")
+            )
         }
     }
 }

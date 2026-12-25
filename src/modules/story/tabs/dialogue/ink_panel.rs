@@ -13,6 +13,7 @@ impl DialogueTab {
     /// text lacks what the canvas got while it had mistakes.
     fn apply_ink(&mut self, source: &str) -> Result<bool, Vec<String>> {
         if self.ink_file {
+            // Not compiled: the story writes its own ink of it, so what only the compiler refuses may stay.
             self.status = self.add_ink(source)?;
             self.drop_ink();
             return Ok(true);

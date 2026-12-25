@@ -110,7 +110,7 @@ fn unchanged_nodes_keep_their_place() {
 #[test]
 fn a_game_can_play_the_ink_of_every_kind_of_node() {
     let mut d = sample();
-    let odd = "- \"quoted\" {braces} #tag [x] | // no comment \\ * -> <> é 50%";
+    let odd = "- \"quoted\" {braces} #tag [x] | // no /* comment \\ * -> <> é 50%";
     d.variables.push(Var { name: "motto".into(), ty: "string".into(), default: odd.into() });
     let mut g = Graph::new(odd);
     let mut last = g.start.clone();
@@ -132,7 +132,7 @@ fn a_game_can_play_the_ink_of_every_kind_of_node() {
     };
     add(Ty::Line, &|n| (n.text, n.tags) = (format!("{odd}\n\n* {odd}"), "mood=odd,#x".into()));
     add(Ty::Set, &|n| (n.variable, n.op, n.value) = ("motto".into(), "=".into(), "\"a \\\"b\\\" {c} // d\"".into()));
-    add(Ty::Set, &|n| (n.variable, n.op, n.value) = ("new_one".into(), "+=".into(), "round(gold * 1.5) - -2".into()));
+    add(Ty::Set, &|n| (n.variable, n.op, n.value) = ("été".into(), "+=".into(), "round(gold * 1.5) - -2".into()));
     add(Ty::Set, &|_| ());
     add(Ty::Condition, &|n| n.expr = "not (gold % 2 == 0) and motto != \"x\" or str(gold) == \"5\"".into());
     add(Ty::Call, &|n| (n.func, n.args) = ("Give item".into(), vec!["\"pass\"".into(), "gold + 1".into()]));
