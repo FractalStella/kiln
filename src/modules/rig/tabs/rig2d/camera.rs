@@ -28,16 +28,10 @@ impl Rig2d {
     pub(super) fn add_camera(&mut self, w: u32, h: u32) {
         let Some(doc) = self.doc.as_mut() else { return };
         let s = (doc.width as f32 / w as f32).min(doc.height as f32 / h as f32).max(0.05);
-        let id = doc.nodes.len();
         let n = doc.ext.scene.cameras.len() + 1;
-        doc.nodes.push(Node {
-            name: if n == 1 { "Camera".into() } else { format!("Camera {n}") },
-            parent: None,
-            hidden: false,
-            xf: Xf { sx: s, sy: s, ..Default::default() },
-            kind: Kind::Group { children: vec![] },
-        });
-        doc.roots.push(id);
+        let mut node = Node::group(if n == 1 { "Camera".into() } else { format!("Camera {n}") });
+        (node.xf.sx, node.xf.sy) = (s, s);
+        let id = doc.add(node, None, Spot::Top);
         doc.ext.scene.cameras.insert(id, Cam { w, h, ..Default::default() });
         if doc.active_camera().is_none() || doc.ext.scene.active_cam.is_none() {
             doc.ext.scene.active_cam = Some(id);
@@ -383,7 +377,7 @@ impl Rig2d {
         ui.label(egui::RichText::new("Follow").strong().small());
         let opts: Vec<(FTarget, String)> = {
             let d = self.doc.as_ref().unwrap();
-            self.paint_order()
+            d.paint_order()
                 .into_iter()
                 .rev()
                 .filter(|i| *i != id && !d.ext.scene.cameras.contains_key(i))

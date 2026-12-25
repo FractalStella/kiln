@@ -13,59 +13,15 @@ fn first_layer(d: &Doc, id: Id, depth: usize) -> Option<Id> {
 
 impl Rig2d {
     pub(super) fn new_switch(&mut self, siblings: bool) {
+        let of = self.sel_node();
         let Some(doc) = self.doc.as_mut() else { return };
-        let (parent, sel) = match self.sel {
-            Sel::Node(i) if i < doc.nodes.len() => (doc.nodes[i].parent, Some(i)),
-            _ => (None, None),
-        };
-        let list: Vec<Id> = match parent {
-            Some(p) => doc.children(p).to_vec(),
-            None => doc.roots.clone(),
-        };
-        let members: Vec<Id> = match sel {
-            Some(_) if siblings => list.iter().copied().filter(|i| !doc.fx.is_effect(*i)).collect(),
-            Some(s) => vec![s],
-            None => vec![],
-        };
-        let id = doc.nodes.len();
-        let n = doc.ext.rigx.switches.len() + 1;
-        doc.nodes.push(Node {
-            name: format!("Switch {n}"),
-            parent,
-            hidden: false,
-            xf: Xf::default(),
-            kind: Kind::Group { children: members.clone() },
-        });
-        let sib = match parent {
-            Some(p) => {
-                if let Kind::Group { children } = &mut doc.nodes[p].kind {
-                    children
-                } else {
-                    return;
-                }
-            }
-            None => &mut doc.roots,
-        };
-        let at = members.first().and_then(|m| sib.iter().position(|x| x == m)).unwrap_or(sib.len());
-        sib.retain(|x| !members.contains(x));
-        sib.insert(at.min(sib.len()), id);
-        for m in &members {
-            doc.nodes[*m].parent = Some(id);
-        }
-        doc.make_switch(id);
-        if let (Some(s), Some(sw)) = (sel, doc.ext.rigx.switches.get_mut(&id)) {
-            sw.active = sw.states.iter().position(|x| *x == s).unwrap_or(0);
-        }
+        let (id, options) = doc.add_switch(of, siblings);
         self.sel = Sel::Node(id);
-        self.dirty = true;
-        bump_rev();
-        self.refresh_pose();
-        self.commit();
-        self.status = if members.is_empty() {
-            "Empty swap set: drag layers onto it in the layer list to add options".into()
-        } else {
-            crate::pl(format!("Swap set with {} option(s)", members.len()))
+        self.status = match options {
+            0 => "Empty swap set: drag layers onto it in the layer list to add options".into(),
+            n => crate::pl(format!("Swap set with {n} option(s)")),
         };
+        self.changed();
     }
     pub(super) fn set_switch(&mut self, sw: Id, idx: usize) {
         if self.mode == Mode::Animate {

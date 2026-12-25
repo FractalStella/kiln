@@ -259,7 +259,7 @@ impl Rig2d {
     pub(super) fn new_clip(&mut self) {
         let Some(d) = self.doc.as_mut() else { return };
         let id = d.new_id();
-        let name = super::docops::free_clip_name(d);
+        let name = d.free_clip_name();
         d.anims.push(Anim::new(id, &name));
         self.anim = Some(id);
         self.t = 0.0;

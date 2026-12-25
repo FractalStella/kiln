@@ -1144,15 +1144,8 @@ impl Rig2d {
         let aid = self.ensure_anim();
         let len = self.anim.and_then(|a| self.doc.as_ref()?.anims.iter().find(|x| x.id == a)).map_or(1.0, |a| a.length).min(1.0);
         let Some(doc) = self.doc.as_mut() else { return };
-        let cid = doc.nodes.len();
-        doc.nodes.push(Node {
-            name: format!("Wipe control {}", doc.ext.masks.len() + 1),
-            parent: None,
-            hidden: false,
-            xf: Xf::default(),
-            kind: Kind::Group { children: vec![] },
-        });
-        doc.roots.push(cid);
+        let name = format!("Wipe control {}", doc.ext.masks.len() + 1);
+        let cid = doc.add(Node::group(name), None, Spot::Top);
         let mid = doc.ext.next_mask_id();
         let mut m = MaskDef::new(
             mid,

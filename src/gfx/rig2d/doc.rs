@@ -169,6 +169,10 @@ impl Doc {
         self.next_id += 1;
         self.next_id
     }
+    /// The first of "anim1", "anim2"… that no clip has.
+    pub fn free_clip_name(&self) -> String {
+        (1..).map(|n| format!("anim{n}")).find(|name| self.anims.iter().all(|a| a.name != *name)).unwrap_or_default()
+    }
     pub fn from_import(g: &Gpu, imp: ImpDoc) -> Doc {
         if let Some(rig) = imp.rig {
             return Doc::from_gltf_rig(g, rig);
@@ -485,6 +489,20 @@ impl Doc {
                 self.ext.groups.get(&id).is_some_and(|g| g.isolated && g.blend() != Blend::Normal) || self.needs_isolation(children)
             }
         })
+    }
+    /// Moves the point a layer turns around, given as a part of its width and height, and leaves the picture where it is.
+    pub fn set_pivot(&mut self, id: Id, to: [f32; 2]) -> Result<(), &'static str> {
+        if self.anims.iter().any(|a| a.nodes.get(&id).is_some_and(|t| t.animates_trs())) {
+            return Err("Move the pivot before animating this layer (it has keys)");
+        }
+        let rest = self.eval_pose(None, 0.0);
+        let Some(l) = self.layer_mut(id) else { return Ok(()) };
+        let by = [(to[0] - l.pivot[0]) * l.w as f32, (to[1] - l.pivot[1]) * l.h as f32];
+        (l.pivot, l.bind) = (to, None);
+        let (now, xf) = (&rest.nodes[id], &mut self.nodes[id].xf);
+        let world = apply(&now.world, by[0], by[1]);
+        [xf.x, xf.y] = apply(&inv(&now.parent_world), world[0], world[1]);
+        Ok(())
     }
     pub fn set_grid(&mut self, g: &Gpu, id: Id, cols: u32, rows: u32) {
         if let Some(l) = self.layer_mut(id) {

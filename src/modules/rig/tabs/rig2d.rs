@@ -1,3 +1,7 @@
+use crate::gfx::rig2d::{
+    mesh_carry::{MeshData, carry_mesh},
+    tree::Spot,
+};
 use crate::modules::{Tab, TabCtx};
 use crate::theme;
 use crate::{export, gfx::rig2d::doc::*, gfx::rig2d::model::*, gfx::rig2d::rig::*, gpu::*, import, texgen::animenc::Format};
@@ -17,7 +21,6 @@ mod chain;
 mod chrome;
 mod curves;
 mod docks;
-mod docops;
 mod dope;
 mod drive_ui;
 mod events;
@@ -298,7 +301,7 @@ impl Rig2d {
         match res {
             Ok(imp) => {
                 let mut doc = Doc::from_import(&self.gpu, imp);
-                sync::link(&mut doc, &path);
+                doc.follow_file(&path);
                 let (mut l, mut g) = (0, 0);
                 for n in &doc.nodes {
                     match n.kind {
@@ -379,6 +382,13 @@ impl Rig2d {
                 self.undo.drain(i + 1..self.undo.len() - 1);
             }
         }
+    }
+    /// After a command changed the document: the pose and the picture follow, and it is an undo step.
+    fn changed(&mut self) {
+        bump_rev();
+        self.dirty = true;
+        self.refresh_pose();
+        self.commit();
     }
     fn do_undo(&mut self) {
         self.cancel_drag();
@@ -560,7 +570,7 @@ impl Rig2d {
         }
         let doc = self.doc.as_mut()?;
         let id = doc.new_id();
-        let name = docops::free_clip_name(doc);
+        let name = doc.free_clip_name();
         doc.anims.push(Anim::new(id, &name));
         self.anim = Some(id);
         Some(id)
@@ -682,221 +692,31 @@ impl Rig2d {
         Some((o, o + vec2(-r.sin(), -r.cos()) * 64.0, o + vec2(r.cos(), -r.sin()) * 64.0))
     }
 
-    fn add_group(&mut self) {
-        // The layers' places are about to be measured from the group.
-        self.drop_pose();
-        let Some(doc) = self.doc.as_mut() else { return };
-        let (parent, wrap) = match self.sel {
-            Sel::Node(i) => (doc.nodes[i].parent, Some(i)),
-            _ => (None, None),
-        };
-        let id = doc.nodes.len();
-        let mut xf = Xf::default();
-        if let Some(w) = wrap.filter(|w| !doc.ext.scene.attach.contains_key(w)) {
-            xf.x = doc.nodes[w].xf.x;
-            xf.y = doc.nodes[w].xf.y;
-            doc.nodes[w].xf.x = 0.0;
-            doc.nodes[w].xf.y = 0.0;
-            // The group took over the position, so the keys are now measured from it.
-            for a in &mut doc.anims {
-                if let Some(t) = a.nodes.get_mut(&w) {
-                    docops::shift_position(t, [-xf.x, -xf.y]);
-                }
-            }
-        }
-        doc.nodes.push(Node { name: format!("Group {}", id), parent, hidden: false, xf, kind: Kind::Group { children: vec![] } });
-        let siblings = match parent {
-            Some(p) => {
-                if let Kind::Group { children } = &mut doc.nodes[p].kind {
-                    children
-                } else {
-                    return;
-                }
-            }
-            None => &mut doc.roots,
-        };
-        if let Some(w) = wrap {
-            if let Some(pos) = siblings.iter().position(|x| *x == w) {
-                siblings[pos] = id;
-            } else {
-                siblings.push(id);
-            }
-            doc.nodes[w].parent = Some(id);
-            if let Kind::Group { children } = &mut doc.nodes[id].kind {
-                children.push(w);
-            }
-        } else {
-            siblings.push(id);
-        }
-        self.sel = Sel::Node(id);
-        self.commit();
-    }
-    fn move_in_parent(&mut self, id: Id, dir: i32) {
-        let Some(doc) = self.doc.as_mut() else { return };
-        let parent = doc.nodes[id].parent;
-        let siblings = match parent {
-            Some(p) => {
-                if let Kind::Group { children } = &mut doc.nodes[p].kind {
-                    children
-                } else {
-                    return;
-                }
-            }
-            None => &mut doc.roots,
-        };
-        if let Some(i) = siblings.iter().position(|x| *x == id) {
-            let j = i as i32 + dir;
-            if j >= 0 && (j as usize) < siblings.len() {
-                siblings.swap(i, j as usize);
-            }
-        }
-        self.commit();
-    }
-    fn ungroup(&mut self, id: Id) {
-        let Some(doc) = self.doc.as_mut() else { return };
-        if id >= doc.nodes.len() || doc.ext.scene.cameras.contains_key(&id) {
+    pub(super) fn ungroup(&mut self, id: Id) {
+        if self.refused_while_posing() {
             return;
         }
-        let Kind::Group { children } = &doc.nodes[id].kind else { return };
-        let kids = children.clone();
-        self.drop_pose();
-        let Some(doc) = self.doc.as_mut() else { return };
-        let parent = doc.nodes[id].parent;
-        let rest = doc.eval_pose(None, 0.0);
-        let ipw = inv(&parent.map_or(IDENT, |p| rest.nodes[p].world));
-        // What the group added to its children goes into them and their keys.
-        let group = mul(&ipw, &rest.nodes[id].world);
-        let (hidden, alpha) = (doc.nodes[id].hidden, doc.nodes[id].xf.alpha);
-        let lost_blend = doc.ext.groups.get(&id).is_some_and(|p| p.blend() != Blend::Normal || p.isolated);
-        let lost_keys =
-            doc.anims.iter().any(|a| a.nodes.get(&id).is_some_and(|t| t.animates_trs() || !t.alpha.is_empty() || !t.ffd.is_empty()));
-        for &k in &kids {
-            let d = decompose(&mul(&ipw, &rest.nodes[k].world));
-            // A pinned node's place and keys are measured from its bone, not from the group.
-            let pinned = doc.ext.scene.attach.contains_key(&k);
-            let base = doc.nodes[k].xf;
-            for a in &mut doc.anims {
-                if let Some(t) = a.nodes.get_mut(&k) {
-                    if !pinned {
-                        crate::gfx::rig2d::rig::scene::rebase_track(t, &group, &base);
-                    }
-                    t.alpha.iter_mut().for_each(|key| key.v *= alpha);
-                }
-            }
-            let n = &mut doc.nodes[k];
-            n.hidden |= hidden;
-            n.xf.alpha *= alpha;
-            n.parent = parent;
-            if !pinned {
-                n.xf.x = d.x;
-                n.xf.y = d.y;
-                n.xf.rot = d.rot;
-                n.xf.sx = d.sx;
-                n.xf.sy = d.sy;
-            }
+        let Some(gone) = self.doc.as_mut().and_then(|d| d.ungroup(id)) else { return };
+        self.status = crate::pl(format!("Ungrouped: {} item(s) moved up (Ctrl+Z undoes)", gone.nodes.len()));
+        if !gone.lost.is_empty() {
+            self.status += &format!(" · the group's own {} could not be kept", gone.lost.join(" and "));
         }
-        if let Kind::Group { children } = &mut doc.nodes[id].kind {
-            children.clear();
-        }
-        let sib = match parent {
-            Some(p) => {
-                if let Kind::Group { children } = &mut doc.nodes[p].kind {
-                    children
-                } else {
-                    return;
-                }
-            }
-            None => &mut doc.roots,
-        };
-        let at = sib.iter().position(|x| *x == id).unwrap_or(sib.len());
-        sib.retain(|x| *x != id);
-        let at = at.min(sib.len());
-        for (k, c) in kids.iter().enumerate() {
-            sib.insert(at + k, *c);
-        }
-        doc.nodes[id].parent = None;
-        doc.ext.deform.remove(&id);
-        doc.ext.groups.remove(&id);
-        doc.ext.rigx.switches.remove(&id);
-        doc.ext.locked.remove(&id);
-        doc.ext.scene.attach.remove(&id);
-        doc.ext.masks.retain(|m| m.target != id);
-        for a in &mut doc.anims {
-            a.nodes.remove(&id);
-        }
-        let n = kids.len();
-        self.set_items(kids, vec![], None);
-        self.status = crate::pl(format!("Ungrouped: {n} item(s) moved up (Ctrl+Z undoes)"));
-        let lost = match (lost_blend, lost_keys) {
-            (true, true) => "blending and animation",
-            (true, false) => "blending",
-            (false, true) => "animation",
-            (false, false) => "",
-        };
-        if !lost.is_empty() {
-            self.status += &format!(" · the group's own {lost} could not be kept");
-        }
-        bump_rev();
-        self.dirty = true;
-        self.refresh_pose();
-        self.commit();
+        self.set_items(gone.nodes, vec![], None);
+        self.changed();
     }
     fn create_bone(&mut self, head: V2, tail: V2, parent: Option<u32>) {
         let (Some(doc), Some(pose)) = (self.doc.as_mut(), self.pose.as_ref()) else { return };
-        let pw = parent.and_then(|p| pose.bones.get(&p)).map_or(IDENT, |b| b.world);
-        let iv = inv(&pw);
-        let lh = apply(&iv, head[0], head[1]);
-        let dir = [tail[0] - head[0], tail[1] - head[1]];
-        let ld = [iv[0] * dir[0] + iv[2] * dir[1], iv[1] * dir[0] + iv[3] * dir[1]];
-        let id = doc.new_id();
-        let n = doc.bones.len() + 1;
+        let id = doc.add_bone(head, tail, parent, pose);
         if !self.bind_set.is_empty() {
             self.bind_set.insert(id);
         }
-        let name = {
-            let taken = |s: &str| doc.bones.iter().any(|b| b.name == s);
-            match parent.and_then(|p| doc.bones.iter().find(|b| b.id == p)).map(|b| b.name.clone()) {
-                Some(pn) => {
-                    let (base, k) = match pn.rsplit_once('_') {
-                        Some((b, d)) if !b.is_empty() && d.parse::<u32>().is_ok() => (b.to_string(), d.parse::<u32>().unwrap_or(1)),
-                        _ => (pn.clone(), 1),
-                    };
-                    let mut k = k + 1;
-                    while taken(&format!("{base}_{k}")) {
-                        k += 1;
-                    }
-                    format!("{base}_{k}")
-                }
-                None => {
-                    let mut k = n;
-                    while taken(&format!("bone{k}")) {
-                        k += 1;
-                    }
-                    format!("bone{k}")
-                }
-            }
-        };
-        doc.bones.push(Bone {
-            id,
-            name,
-            parent,
-            x: lh[0],
-            y: lh[1],
-            rot: ld[1].atan2(ld[0]).to_degrees(),
-            sx: 1.0,
-            sy: 1.0,
-            len: dir[0].hypot(dir[1]) / pw[0].hypot(pw[1]).max(1e-6),
-            phys: Default::default(),
-        });
         self.sel = Sel::Bone(id);
         bump_rev();
-        self.refresh_pose();
         let g = self.refresh_deform_groups(Some(id));
         if g > 0 {
             self.status = crate::pl(format!("New bone joined {g} deform group(s): re-skinned"));
-            self.refresh_pose();
         }
-        self.commit();
+        self.changed();
     }
     fn pivot_at_world(&mut self, id: Id, w: V2) {
         let (Some(doc), Some(pose)) = (&self.doc, &self.pose) else { return };
@@ -909,26 +729,10 @@ impl Rig2d {
         self.set_pivot(id, loc[0] / lw + px, loc[1] / lh + py);
     }
     fn set_pivot(&mut self, id: Id, nx: f32, ny: f32) {
-        let Some(doc) = self.doc.as_mut() else { return };
-        if doc.anims.iter().any(|a| a.nodes.get(&id).is_some_and(|t| t.animates_trs())) {
-            self.status = "Move the pivot before animating this layer (it has keys)".into();
-            return;
+        match self.doc.as_mut().map(|d| d.set_pivot(id, [nx, ny])) {
+            Some(Err(why)) => self.status = why.into(),
+            _ => self.changed(),
         }
-        let Some(l) = doc.layer(id) else { return };
-        let (w, h, pv) = (l.w as f32, l.h as f32, l.pivot);
-        let (lx, ly) = ((nx - pv[0]) * w, (ny - pv[1]) * h);
-        let rest = doc.eval_pose(None, 0.0);
-        let np = &rest.nodes[id];
-        let wp = apply(&np.world, lx, ly);
-        let lp = apply(&inv(&np.parent_world), wp[0], wp[1]);
-        if let Some(l) = doc.layer_mut(id) {
-            l.pivot = [nx, ny];
-            l.bind = None;
-        }
-        doc.nodes[id].xf.x = lp[0];
-        doc.nodes[id].xf.y = lp[1];
-        self.refresh_pose();
-        self.commit();
     }
 }
 

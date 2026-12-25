@@ -23,22 +23,7 @@ pub fn decorate(doc: &Doc, id: Id, name: &str) -> String {
 
 pub fn tick(app: &mut Rig2d, ctx: &egui::Context) {
     if let Some(d) = app.doc.as_mut() {
-        if let Some(id) = d.ext.filter_layer.filter(|id| *id < d.nodes.len()) {
-            if let Some(p) = d.nodes[id].parent.filter(|p| *p < d.nodes.len() && d.children(*p).contains(&id) && linked(d, *p)) {
-                if let Kind::Group { children } = &mut d.nodes[p].kind {
-                    children.retain(|x| *x != id);
-                }
-                d.nodes[id].parent = None;
-                d.nodes[id].xf = Xf::default();
-                d.roots.push(id);
-                app.dirty = true;
-            }
-            if d.roots.last() != Some(&id) && d.roots.contains(&id) {
-                d.roots.retain(|x| *x != id);
-                d.roots.push(id);
-                app.dirty = true;
-            }
-        }
+        app.dirty |= d.keep_filter_on_top();
     }
     if FILTER_PENDING.with(|f| f.get()) && !ctx.input(|i| i.pointer.any_down()) {
         FILTER_PENDING.with(|f| f.set(false));
@@ -79,13 +64,7 @@ pub fn look_panel(app: &mut Rig2d, ui: &mut egui::Ui) {
     }
 }
 fn live_filter(d: &Doc) -> Option<Id> {
-    d.ext.filter_layer.filter(|id| *id < d.nodes.len() && d.fx.effect_layers.contains_key(id) && linked(d, *id))
-}
-fn linked(d: &Doc, id: Id) -> bool {
-    match d.nodes[id].parent {
-        None => d.roots.contains(&id),
-        Some(p) => p < d.nodes.len() && d.children(p).contains(&id) && linked(d, p),
-    }
+    d.ext.filter_layer.filter(|id| d.fx.effect_layers.contains_key(id) && d.is_live(*id))
 }
 #[cfg(test)]
 pub fn filter_label(app: &Rig2d) -> Option<String> {
@@ -128,12 +107,7 @@ fn apply_filter(app: &mut Rig2d, f: Option<FxStack>) {
         }
         (None, Some(id)) => {
             if let Some(d) = app.doc.as_mut() {
-                d.roots.retain(|x| *x != id);
-                if let Some(p) = d.nodes[id].parent {
-                    if let Kind::Group { children } = &mut d.nodes[p].kind {
-                        children.retain(|x| *x != id);
-                    }
-                }
+                d.unlink(id);
                 d.fx.effect_layers.remove(&id);
                 d.ext.filter_layer = None;
             }
@@ -151,52 +125,12 @@ pub fn add_effect_layer(app: &mut Rig2d) {
     app.commit();
 }
 fn add_effect_layer_nc(app: &mut Rig2d) {
-    let g = app.gpu.clone();
-    let sel = app.sel;
+    let selected = app.sel_node();
     let Some(doc) = app.doc.as_mut() else { return };
-    let id = doc.nodes.len();
-    let (parent, after) = match sel {
-        Sel::Node(i) if i < doc.nodes.len() => {
-            if matches!(doc.nodes[i].kind, Kind::Group { .. }) {
-                (Some(i), None)
-            } else {
-                (doc.nodes[i].parent, Some(i))
-            }
-        }
-        _ => (None, None),
-    };
-    let color = GpuTex::rgba8(&g, 1, 1, &[0, 0, 0, 0]);
-    let ld = LayerData {
-        w: 1,
-        h: 1,
-        pivot: [0.5, 0.5],
-        src: [0.0, 0.0, 1.0, 1.0],
-        blend: Blend::Normal,
-        tint: [1.0; 3],
-        color,
-        geo: LayerGeo::new(&g, 1, 1),
-        masks: vec![],
-        clip: None,
-        mesh: Mesh { cols: 1, rows: 1, ..Default::default() },
-        bind: None,
-        fx: vec![],
-        pick: PickMask::from_rgba(1, 1, &[0, 0, 0, 0]),
-    };
-    doc.nodes.push(Node { name: "Effect layer".into(), parent, hidden: false, xf: Xf::default(), kind: Kind::Layer(ld) });
-    let siblings = match parent {
-        Some(p) => {
-            if let Kind::Group { children } = &mut doc.nodes[p].kind {
-                children
-            } else {
-                return;
-            }
-        }
-        None => &mut doc.roots,
-    };
-    match after.and_then(|a| siblings.iter().position(|x| *x == a)) {
-        Some(pos) => siblings.insert(pos + 1, id),
-        None => siblings.push(id),
-    }
+    let (parent, spot) = doc.beside(selected);
+    let color = GpuTex::rgba8(&app.gpu, 1, 1, &[0; 4]);
+    let node = Node::layer(&app.gpu, "Effect layer".into(), Xf::default(), color, PickMask::from_rgba(1, 1, &[0; 4]), [1, 1]);
+    let id = doc.add(node, parent, spot);
     let mut st = FxStack::new("Effects");
     st.add("god_rays");
     st.add("vignette");
@@ -501,7 +435,7 @@ pub fn effect_inspector(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
         let mut pick = app.doc.as_ref().and_then(|d| d.fx.effect_layers.get(&id)).map(|e| Some(e.stack.clone())).unwrap_or(None);
         if shader_picker(ui, ("fxpick", id), &mut pick) {
             if let (Some(p), Some(d)) = (pick, app.doc.as_mut()) {
-                super::docops::drop_effect_keys(d, id);
+                rigdoc::drop_keys(&mut d.anims, id);
                 if let Some(e) = d.fx.effect_layers.get_mut(&id) {
                     e.stack = p;
                 }
@@ -528,7 +462,7 @@ pub fn layer_shader_section(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
             let mut cur = app.doc.as_ref().and_then(|d| d.fx.layer_stacks.get(&id).cloned());
             if shader_picker(ui, ("lsh", id), &mut cur) {
                 if let Some(d) = app.doc.as_mut() {
-                    super::docops::drop_effect_keys(d, id);
+                    rigdoc::drop_keys(&mut d.anims, id);
                     match cur.clone() {
                         Some(s) => {
                             d.fx.layer_stacks.insert(id, s);

@@ -1,4 +1,4 @@
-use super::*;
+use super::{tracks::rebase_track, *};
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
@@ -452,40 +452,6 @@ impl Doc {
         let i1 = (i0 + 1).min(traj.len() - 1);
         let u = (fi - i0 as f32).clamp(0.0, 1.0);
         [traj[i0][0] + (traj[i1][0] - traj[i0][0]) * u, traj[i0][1] + (traj[i1][1] - traj[i0][1]) * u]
-    }
-}
-
-pub fn rebase_track(tr: &mut Track, m: &Aff, base: &Xf) {
-    if !tr.animates_trs() {
-        return;
-    }
-    let mut times: Vec<f32> = tr.x.iter().chain(&tr.y).chain(&tr.rot).chain(&tr.sx).chain(&tr.sy).map(|k| k.t).collect();
-    times.sort_by(|a, b| a.total_cmp(b));
-    times.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
-    for t in times {
-        let (x, y, r, sx, sy) = (
-            sample_keys(&tr.x, t, base.x),
-            sample_keys(&tr.y, t, base.y),
-            sample_keys(&tr.rot, t, base.rot),
-            sample_keys(&tr.sx, t, base.sx),
-            sample_keys(&tr.sy, t, base.sy),
-        );
-        let d = decompose(&mul(m, &trs(x, y, r, sx, sy)));
-        let rot = r + {
-            let mut dr = d.rot - r;
-            while dr > 180.0 {
-                dr -= 360.0;
-            }
-            while dr < -180.0 {
-                dr += 360.0;
-            }
-            dr
-        };
-        set_key(&mut tr.x, t, d.x);
-        set_key(&mut tr.y, t, d.y);
-        set_key(&mut tr.rot, t, rot);
-        set_key(&mut tr.sx, t, d.sx);
-        set_key(&mut tr.sy, t, d.sy);
     }
 }
 

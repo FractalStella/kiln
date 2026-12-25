@@ -25,6 +25,9 @@ impl DriveUi {
     }
 }
 
+/// Why something that measures the layers' places is off.
+pub const POSING: &str = "Finish or cancel posing the drive first (Drive panel)";
+
 fn pad_col(on: bool) -> Color32 {
     if on { theme::ACCENT } else { theme::TEXT_SECONDARY }
 }
@@ -121,20 +124,24 @@ impl Rig2d {
         self.status =
             "Posing: pose layers / bones / meshes in Setup, then 'Record binding'. The drive's own effect is hidden while posing.".into();
     }
+    /// Says so when a drive is being posed: the layers' places are not their own then, so they cannot be grouped by them.
+    pub(super) fn refused_while_posing(&mut self) -> bool {
+        let posing = self.dr.neutral.is_some();
+        if posing {
+            self.status = POSING.into();
+        }
+        posing
+    }
     /// Layers added while posing end it. Called before each commit, so the posed values do not get into the new step.
     pub(super) fn end_outgrown_pose(&mut self) {
         let layers = self.doc.as_ref().map(|d| d.nodes.len());
-        if self.dr.neutral.as_ref().is_some_and(|(_, n, _)| layers != Some(*n)) {
-            self.drop_pose();
-        }
-    }
-    /// Lets go of a pose that was not recorded: the rig's own values come back, whatever else changed stays.
-    pub(super) fn drop_pose(&mut self) {
-        let Some((_, _, neutral)) = self.dr.neutral.take() else { return };
+        let Some((_, _, neutral)) = self.dr.neutral.take_if(|(_, n, _)| layers != Some(*n)) else { return };
+        // The rig's own values come back, whatever else changed stays.
         if let Some(d) = self.doc.as_mut() {
             neutral.restore_pose(d);
         }
         set_skip(None);
+        self.status += " · posing ended, so what was not recorded is gone";
         bump_rev();
         self.dirty = true;
         self.refresh_pose();
