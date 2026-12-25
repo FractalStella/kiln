@@ -138,7 +138,7 @@ pub struct Doc {
     pub next_id: u32,
     pub ext: crate::gfx::rig2d::ext::Ext,
     pub fx: crate::screenfx::rigdoc::FxDoc,
-    pictures: Pictures,
+    pub(crate) pictures: Pictures,
 }
 
 fn rect_of(n: &ImpNode) -> [f32; 4] {
@@ -647,11 +647,11 @@ struct PictureS {
 /// The pictures of the layers as the undo steps know them, by number. They are shared with the layers, not copied; one
 /// no layer shows any more stays for undo until such pictures take more than `KEPT_BYTES`.
 #[derive(Default)]
-struct Pictures(std::sync::Mutex<(u64, Vec<Kept>)>);
+pub(crate) struct Pictures(std::sync::Mutex<(u64, Vec<Kept>)>);
 struct Kept {
     id: u64,
-    tex: wgpu::Texture,
-    view: wgpu::TextureView,
+    tex: eframe::wgpu::Texture,
+    view: eframe::wgpu::TextureView,
     pick: PickMask,
 }
 const KEPT_BYTES: u64 = 256 << 20;

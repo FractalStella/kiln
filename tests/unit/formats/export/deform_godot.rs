@@ -1,6 +1,7 @@
 pub fn rig_fixture(g: &crate::gpu::Gpu) -> crate::gfx::rig2d::doc::Doc {
     use crate::{gfx::rig2d::doc::*, gfx::rig2d::model::Blend, gfx::rig2d::rig::scene::Cam, gfx::rig2d::rig::*, gpu::*};
     let mut doc = Doc {
+        pictures: Default::default(),
         width: 400,
         height: 400,
         nodes: vec![],
@@ -110,6 +111,7 @@ fn dump_deform_glb() {
     let Ok(out) = std::env::var("KILN_OUT") else { return };
     let g = crate::gpu::blend_test::test_gpu().expect("gpu");
     let mut doc = Doc {
+        pictures: Default::default(),
         width: 400,
         height: 400,
         nodes: vec![],

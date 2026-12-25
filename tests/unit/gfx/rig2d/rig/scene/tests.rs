@@ -2,6 +2,7 @@ use super::*;
 use crate::gfx::rig2d::doc::{Kind, Node};
 fn doc() -> Doc {
     let mut d = Doc {
+        pictures: Default::default(),
         width: 100,
         height: 100,
         nodes: vec![],
