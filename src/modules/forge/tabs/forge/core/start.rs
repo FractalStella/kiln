@@ -42,7 +42,10 @@ impl Engine {
         super::newgame::keep_kiln_folder_private(&path);
         super::gate::mark_opened(&path);
         if super::newgame::keep_generated_out_of_git(&path) {
-            notify(Level::Info, "Kiln's own files (packages, samples, builds) are now ignored by git, so they are not pushed");
+            notify(
+                Level::Info,
+                ".gitignore was updated: git skips what Kiln makes or installs (packages, samples, builds) and keeps your own plugins and add-ons",
+            );
         }
         for (what, where_) in super::newgame::missing_packages(&path) {
             notify(

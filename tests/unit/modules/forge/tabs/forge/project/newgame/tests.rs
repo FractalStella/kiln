@@ -133,6 +133,25 @@ fn a_game_inside_a_larger_repository_keeps_only_kilns_own_files_out() {
 }
 
 #[test]
+fn the_old_line_for_all_add_ons_gives_way_to_kilns_packages() {
+    let dir = std::env::temp_dir().join(format!("kiln-ignore-old-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    crate::platform::git::init(&dir).unwrap();
+    let file = dir.join(".gitignore");
+    std::fs::write(&file, ".godot/\naddons/\nmine.txt\n").unwrap();
+    assert!(keep_generated_out_of_git(&dir));
+    let text = std::fs::read_to_string(&file).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(!lines.contains(&"addons/") && lines.contains(&"addons/kiln_*/") && lines.contains(&"mine.txt"), "{text}");
+    assert!(!keep_generated_out_of_git(&dir), "second call must change nothing");
+    std::fs::write(&file, format!("{text}addons/\n")).unwrap();
+    assert!(keep_generated_out_of_git(&dir), "also beside the new line");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn an_ignore_line_also_covers_what_is_in_the_folder_it_names() {
     assert!(covers("/addons/", "addons/kiln_*/") && covers(".godot", ".godot/") && covers("kiln", "kiln/web/"));
     assert!(!covers("", "builds/") && !covers(".kiln/", ".kiln_preview/") && !covers("# builds/", "builds/"));
