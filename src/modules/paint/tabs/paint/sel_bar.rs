@@ -80,12 +80,13 @@ impl Paint {
                         rest.bg_stroke = egui::Stroke::NONE;
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = size::GAP_S;
-                            let tip_transform = format!("Move, resize and turn what is selected ({})", actions::tip(&actions::TRANSFORM));
-                            let tip_deselect = format!("Clear the selection ({} or Esc)", actions::tip(&actions::DESELECT));
+                            let tip_transform = actions::with_keys("Move, resize and turn what is selected", &actions::TRANSFORM);
+                            let tip_fill = actions::with_keys("Paint the selection with the main colour", &actions::FILL);
+                            let tip_deselect = actions::with_keys_or_esc("Clear the selection", &actions::DESELECT);
                             let items = [
-                                (Act::Fill, "bucket", "Fill", "Paint the selection with the main colour"),
-                                (Act::Transform, "scale", "Transform", &tip_transform),
-                                (Act::Deselect, "deselect", "Deselect", &tip_deselect),
+                                (Act::Fill, "bucket", "Fill", tip_fill.as_str()),
+                                (Act::Transform, "scale", "Transform", tip_transform.as_str()),
+                                (Act::Deselect, "deselect", "Deselect", tip_deselect.as_str()),
                                 (Act::Invert, "invert", "Invert selection", "Select everything that is not selected now"),
                                 (Act::Grow, "grow", "Grow", "Make the selection bigger by the Grow / shrink amount"),
                                 (Act::Shrink, "shrink", "Shrink", "Make the selection smaller by the Grow / shrink amount"),

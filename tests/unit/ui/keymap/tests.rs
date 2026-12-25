@@ -101,3 +101,29 @@ fn undo_and_redo_are_told_apart() {
     assert_eq!(press(Modifiers::COMMAND, Key::Y), Some(true));
     assert_eq!(press(Modifiers::NONE, Key::Z), None);
 }
+
+/// On a slow frame a quick Ctrl+N arrives whole: Ctrl is up again before the frame looks at the keys.
+#[test]
+fn a_quick_shortcut_counts_after_ctrl_is_let_go() {
+    let key = |pressed: bool, modifiers: Modifiers| egui::Event::Key { key: Key::N, physical_key: None, pressed, repeat: false, modifiers };
+    let ctx = egui::Context::default();
+    let mut raw = egui::RawInput::default();
+    raw.events = vec![
+        egui::Event::ModifiersChanged(Modifiers::COMMAND),
+        key(true, Modifiers::COMMAND),
+        key(false, Modifiers::COMMAND),
+        egui::Event::ModifiersChanged(Modifiers::NONE),
+    ];
+    let mut got = None;
+    let _ = ctx.run_ui(raw, |ui| {
+        let c = ui.ctx();
+        got.get_or_insert_with(|| {
+            [
+                take_key(c, Modifiers::COMMAND | Modifiers::SHIFT, Key::N),
+                take_key(c, Modifiers::COMMAND, Key::N),
+                take_key(c, Modifiers::COMMAND, Key::N),
+            ]
+        });
+    });
+    assert_eq!(got, Some([false, true, false]), "with its own modifiers, and once");
+}

@@ -82,7 +82,7 @@ impl KeyList {
     }
 
     /// The keys that run the action `id`: the user's, or every default.
-    fn all_keys(&self, id: &str) -> impl Iterator<Item = KeyboardShortcut> + use<> {
+    pub fn all_keys(&self, id: &str) -> impl Iterator<Item = KeyboardShortcut> + use<> {
         let action = self.find(id);
         let also = action.filter(|a| !keymap::is_changed(self.id, a)).map_or(&[][..], |a| a.also);
         action.and_then(|a| keymap::keys(self.id, a)).into_iter().chain(also.iter().copied())

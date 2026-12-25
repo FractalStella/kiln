@@ -614,6 +614,8 @@ impl Paint {
                 }
                 if d.tool == Tool::Select && d.new_sel && self.pick.sel.is_some_and(|s| s.w * s.h <= 1) {
                     self.pick.sel = None;
+                    // With the ellipse on, the one pixel is a shape too: left here it would be joined to the selection.
+                    self.pick.shape = None;
                 }
                 if d.tool.selects()
                     && !d.tool.spec().click

@@ -110,8 +110,8 @@ impl Paint {
                 .on_hover_text("Mix colours as light, so saturated blends stay bright. Off mixes the sRGB numbers, as older canvases did")
                 .changed()
             {
-                // A transform still open is a step of its own, before this one.
-                self.xform_commit(d);
+                // A transform still open is a step of its own, before this one, and an adjustment's preview goes.
+                self.settle(d);
                 d.stack.set_blend(&mut d.buf, if linear { layers::BlendSpace::Linear } else { layers::BlendSpace::Gamma });
                 Self::mark_changed(d);
             }

@@ -47,3 +47,30 @@ fn a_changing_preview_is_remade_at_most_every_quarter_second() {
     assert_eq!(thumb_wait(3, Duration::from_millis(100), 4), ThumbWait::Later(THUMB_EVERY - Duration::from_millis(100)));
     assert_eq!(thumb_wait(3, THUMB_EVERY, 4), ThumbWait::Remake);
 }
+
+/// The Layer menu and the frames change layers as the panel's buttons do: a filter still open goes first, so its preview
+/// is not left in the layer with no undo step.
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "slow: needs the headless GPU, run by tools/test.sh window"]
+fn the_layer_menu_leaves_no_filter_preview_behind() {
+    use crate::modules::paint::tabs::paint::adjust;
+    use crate::modules::{Shared, TabCtx};
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    let id = paint.add_tex(&mut cx, "t", 32, 32, [0u8, 0, 255, 255].repeat(32 * 32));
+    let mut doc = paint.load_doc(&cx, id);
+    let ctx = egui::Context::default();
+    let clean = doc.as_ref().unwrap().buf.px.clone();
+    paint.adjust.hsbc = [90.0, 0.0, 0.0, 0.0];
+    paint.adjust_open(doc.as_mut().unwrap(), adjust::Kind::HueSat);
+    paint.adjust_tick(&ctx, &mut doc);
+    let d = doc.as_mut().unwrap();
+    assert_ne!(d.buf.px, clean, "the preview shows");
+    let k = d.stack.active;
+    paint.layer_menu(&ctx, d, Menu::Above, k, &[]);
+    assert!(paint.live.is_none());
+    assert_eq!(d.stack.pixels(k, &d.buf).px, clean, "the layer under the new one is as it was");
+}

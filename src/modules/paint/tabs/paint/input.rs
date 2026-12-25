@@ -111,7 +111,8 @@ impl Paint {
                         K::Escape if self.pick.crop.is_some() => self.pick.crop = None,
                         K::Enter if !self.pick.outline.is_empty() => self.poly_close(doc),
                         K::Escape if !self.pick.outline.is_empty() => self.pick.outline.clear(),
-                        K::Backspace if self.pick.xform.is_some() => {}
+                        // Alt+Backspace is Fill selection's, unless the user gave that other keys.
+                        K::Backspace if self.pick.xform.is_some() || modifiers.alt => {}
                         K::Backspace => {
                             self.finish_drag(doc);
                             if !self.assist_remove_picked(doc) {

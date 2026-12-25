@@ -104,7 +104,8 @@ impl Paint {
                 ui.close();
             }
             if crate::theme::enabled_group(ui, selected, "Nothing is selected", |ui| {
-                crate::ui::menu::item(ui, "deselect", "Deselect").on_hover_text(&format!("{} or Esc", actions::tip(&actions::DESELECT)))
+                crate::ui::menu::item(ui, "deselect", "Deselect")
+                    .on_hover_text(actions::with_keys_or_esc("Clear the selection", &actions::DESELECT))
             })
             .inner
             .clicked()
@@ -171,7 +172,8 @@ impl Paint {
             }
             ui.separator();
             if crate::theme::enabled_group(ui, selected, none, |ui| {
-                crate::ui::menu::item(ui, "bucket", "Fill selection").on_hover_text("Paint the selection with the main colour")
+                crate::ui::menu::item(ui, "bucket", &actions::menu_label(&actions::FILL))
+                    .on_hover_text("Paint the selection with the main colour")
             })
             .inner
             .clicked()

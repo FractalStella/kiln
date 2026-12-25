@@ -38,3 +38,11 @@ fn ctrl_a_selects_the_text_of_a_field_first() {
     assert!(press(&ctx, Key::A, Modifiers::COMMAND, |i| ALL.pressed(i, false)));
     assert!(!press(&ctx, Key::A, Modifiers::COMMAND, |i| ALL.pressed(i, true)));
 }
+
+#[test]
+fn deleting_keys_belong_to_the_field_being_typed_in() {
+    const FILL: Action = Action::new("fill", "Fill").keys(Modifiers::ALT, Key::Backspace);
+    let ctx = Context::default();
+    assert!(press(&ctx, Key::Backspace, Modifiers::ALT, |i| FILL.pressed(i, false)));
+    assert!(!press(&ctx, Key::Backspace, Modifiers::ALT, |i| FILL.pressed(i, true)), "Alt+Backspace deletes a word");
+}

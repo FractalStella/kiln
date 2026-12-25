@@ -586,9 +586,7 @@ impl Tab for Paint {
         self.run_pinned(&ctx, doc.as_mut());
         // Ctrl+N adds a canvas to the project, as painting apps do (Tab::claims_new_key); Esc on the window keeps the
         // canvas that was open.
-        // Exact match, as the shell's take_key: Ctrl+Shift+N stays free.
-        let cmd = egui::Modifiers::COMMAND;
-        if self.dialog.is_none() && ctx.input_mut(|i| i.modifiers.matches_exact(cmd) && i.consume_key(cmd, egui::Key::N)) {
+        if self.dialog.is_none() && crate::ui::keymap::take_key(&ctx, egui::Modifiers::COMMAND, egui::Key::N) {
             self.new_dialog(cx);
         }
         self.thumbs(&ctx, cx);

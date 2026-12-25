@@ -251,15 +251,20 @@ impl DialogueTab {
         }
     }
 
-    /// Space or Enter goes on, a number picks an answer.
+    /// Space or Enter goes on, a number picks an answer. With Ctrl or Alt they are for something else
+    /// (Ctrl+Enter adds a node).
     fn play_keys(&self, ctx: &egui::Context) -> Option<Act> {
         if !self.stage.active || ctx.egui_wants_keyboard_input() {
             return None;
         }
-        let (go, number) = ctx.input(|i| {
-            let go = i.key_pressed(egui::Key::Space) || i.key_pressed(egui::Key::Enter);
-            (go, NUMBERS.iter().position(|k| i.key_pressed(*k)))
-        });
+        // With Shift too: some keyboards need it for a number.
+        let pressed = |key: egui::Key| {
+            [egui::Modifiers::NONE, egui::Modifiers::SHIFT]
+                .iter()
+                .any(|with| crate::ui::key_list::was_pressed(ctx, &egui::KeyboardShortcut::new(*with, key)))
+        };
+        let go = pressed(egui::Key::Space) || pressed(egui::Key::Enter);
+        let number = NUMBERS.iter().position(|k| pressed(*k));
         match number.filter(|n| *n < self.stage.choices.len()) {
             Some(n) => Some(Act::Choose(n)),
             None => (go && self.stage.choices.is_empty()).then_some(Act::GoOn),
@@ -331,6 +336,7 @@ impl DialogueTab {
                     self.stage.full = format!("[i]... {}s ...[/i]", num_text(s));
                     self.stage.tags.clear();
                     self.stage.shown = 1e9;
+                    self.stage.choices.clear();
                     self.stage.wait = Some((s as f32).min(1.5));
                 }
                 Event::Finished => {

@@ -472,7 +472,7 @@ fn bin(op: &str, a: V, b: V) -> anyhow::Result<V> {
         },
         "/" => match (&a, &b) {
             (V::Int(_), V::Int(0)) => return Err(anyhow::anyhow!("division by zero")),
-            (V::Int(x), V::Int(y)) => V::Int(x / y),
+            (V::Int(x), V::Int(y)) => V::Int(x.checked_div(*y).context("integer overflow")?),
             _ => {
                 let (x, y) = nums(&a, &b)?;
                 V::Float(x / y)
@@ -480,7 +480,7 @@ fn bin(op: &str, a: V, b: V) -> anyhow::Result<V> {
         },
         "%" => match (&a, &b) {
             (V::Int(_), V::Int(0)) => return Err(anyhow::anyhow!("division by zero")),
-            (V::Int(x), V::Int(y)) => V::Int(x % y),
+            (V::Int(x), V::Int(y)) => V::Int(x.checked_rem(*y).context("integer overflow")?),
             _ => return Err(anyhow::anyhow!("'%' needs two whole numbers {GODOT}: use int() on both sides")),
         },
         "==" => {
@@ -526,7 +526,7 @@ fn call(f: &str, a: &[V]) -> anyhow::Result<V> {
         "abs" => wrap(n(0)?.abs()),
         "min" => wrap(n(0)?.min(n(1)?)),
         "max" => wrap(n(0)?.max(n(1)?)),
-        "clamp" => wrap(n(0)?.clamp(n(1)?, n(2)?.max(n(1)?))),
+        "clamp" => wrap(n(0)?.max(n(1)?).min(n(2)?.max(n(1)?))),
         "floor" => V::Int(n(0)?.floor() as i64),
         "ceil" => V::Int(n(0)?.ceil() as i64),
         "round" => V::Int(n(0)?.round() as i64),
@@ -550,7 +550,7 @@ pub fn eval_ex(e: &Ex, vars: &Vars) -> anyhow::Result<V> {
         Ex::Lit(v) => v.clone(),
         Ex::Var(n) => vars.get(n).cloned().with_context(|| format!("unknown variable '{n}'"))?,
         Ex::Neg(a) => match eval_ex(a, vars)? {
-            V::Int(i) => V::Int(-i),
+            V::Int(i) => V::Int(i.checked_neg().context("integer overflow")?),
             V::Float(f) => V::Float(-f),
             o => return Err(anyhow::anyhow!("cannot negate {} {GODOT}", kind(&o))),
         },

@@ -189,7 +189,7 @@ impl Main {
             if self.destroys {
                 theme::danger_button(ui, self.icon, &self.label, &self.tip)
             } else {
-                theme::primary_button(ui, self.icon, &self.label, &self.tip)
+                theme::primary_button_steady(ui, self.icon, &self.label, &self.tip)
             }
         };
         theme::enabled_group(ui, off.is_none(), off.unwrap_or_default(), button).inner.clicked()
@@ -346,6 +346,7 @@ impl Dialog {
         let on_top = opened.first < frame && ctx.memory(|m| m.top_modal_layer()) == Some(layer);
         ctx.memory_mut(|m| m.set_modal_layer(layer));
         dim(ctx, id);
+        block_pointer(ctx, layer);
 
         let menu_was_open = egui::Popup::is_any_open(ctx);
         let mut window = Window::new(title)
@@ -405,6 +406,14 @@ impl Dialog {
 pub(crate) fn dim(ctx: &Context, id: Id) {
     let dim = ctx.layer_painter(LayerId::new(Order::Middle, id.with("dim")));
     dim.rect_filled(ctx.content_rect(), 0.0, theme::a(theme::SHADOW, DIM));
+}
+
+/// Takes every click and drag beside the dialog. The modal layer alone keeps only the keyboard from what is behind: egui
+/// still gives a click to the topmost control under the pointer. Drawn first, so the dialog's own controls win.
+fn block_pointer(ctx: &Context, layer: LayerId) {
+    let id = layer.id.with("behind");
+    let ui = Ui::new(ctx.clone(), id, egui::UiBuilder::new().layer_id(layer).max_rect(ctx.content_rect()));
+    ui.interact(ctx.content_rect(), id.with("pointer"), egui::Sense::CLICK | egui::Sense::DRAG);
 }
 
 fn first_field_key() -> Id {

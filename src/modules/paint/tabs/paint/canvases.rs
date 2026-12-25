@@ -151,7 +151,9 @@ impl Paint {
                     self.canvases.anims.remove(&id);
                     self.canvases.thumbs.remove(&id);
                     self.canvases.refs.remove(&id);
+                    self.rules.guides.remove(&id);
                     self.rules.old_rulers.remove(&id);
+                    self.board.board_pos.remove(&id);
                     self.lapse.timelapse.remove(&id);
                     if self.lapse.replay.as_ref().is_some_and(|r| r.id == id) {
                         self.lapse.replay = None;

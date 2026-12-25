@@ -3,7 +3,7 @@
 use super::canvas::{BESIDE, BRANCH_STEP, node_h, node_rect, node_w};
 use super::ink::{self, expr_ink, function_names, landing, rolls, to_ink};
 use super::model::*;
-use crate::formats::dialogue::ink_read::from_ink;
+use crate::formats::dialogue::ink_read::{from_ink, reads_as_name};
 use eframe::egui;
 use std::collections::{HashMap, HashSet};
 
@@ -230,7 +230,7 @@ fn own_titles(d: &Dialogue) -> Dialogue {
 fn read(source: &str, keep: &Dialogue) -> Result<Dialogue, Vec<String>> {
     let mut d = from_ink(source, keep)?;
     // The reader takes only a short name before a colon for a speaker; these are known to be speakers.
-    let long: Vec<&Character> = keep.characters.iter().filter(|c| !reads_as_speaker(&c.name)).collect();
+    let long: Vec<&Character> = keep.characters.iter().filter(|c| !c.name.trim().is_empty() && !reads_as_name(c.name.trim())).collect();
     for n in d.graphs.iter_mut().flat_map(|g| &mut g.nodes).filter(|n| n.ty == Ty::Line && n.speaker.is_empty()) {
         for c in &long {
             if let Some(said) = n.text.strip_prefix(c.name.trim()).and_then(|t| t.strip_prefix(": ")) {
@@ -240,11 +240,6 @@ fn read(source: &str, keep: &Dialogue) -> Result<Dialogue, Vec<String>> {
         }
     }
     Ok(d)
-}
-
-fn reads_as_speaker(name: &str) -> bool {
-    let plain = |c: char| c.is_alphanumeric() || matches!(c, ' ' | '\'' | '-' | '.' | '_');
-    name.split_whitespace().count() <= 3 && name.chars().all(plain)
 }
 
 /// A conversation that has another title now is still the same one, when it is the only one that went and came.
