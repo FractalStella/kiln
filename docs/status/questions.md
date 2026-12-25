@@ -8,7 +8,6 @@ Ask, do not guess. When answered, delete the line, write the answer where it bel
 
 
 - LICENCE.md (Fractal): kept short on purpose. Fill in the copyright holder (a person or a registered company, not "Kiln") and a contact. Copyright of code written by others (the architecture rework) stays with its authors unless they assign it in writing: decide this between you. How players see the licence (Help > About, the website's download page). Not legal advice: have it checked before Kiln leaves closed beta.
-- Rig 2D export to Godot (for the Rig 2D review): today a character goes out as a .glb (layers as 3D meshes), fixed on import by KilnRigImport in Kiln's engine. Port it to native Godot 2D instead (Skeleton2D, Bone2D, one Polygon2D per layer, AnimationPlayer, written as a .tscn by Kiln)? Easy: bones and weights, order, show/hide, opacity, blend modes, cameras. Medium: masks. Hard: morph shapes (Polygon2D has none) and the screen effects (built on the 3D pipeline). Check the morphs first with a small test. If it goes native, KilnRigImport can be deleted.
 
 ## Ink for dialogue? (2026-12-09, Xwilarg; for Fractal too)
 Idea: let the Dialogue package play Ink (a known, documented language with its own editor, Inky), so games can write conversations without Story, and drop most of our own runner (433 lines) and importer. Story would export Ink instead of .kdlg (a Rust Ink writer, mapping portraits and expressions to tags, functions to external functions). All three runtimes are MIT:
