@@ -31,8 +31,8 @@ impl Waiting {
         let names: Vec<_> = self.found.iter().map(|f| f.file_name().unwrap_or_default().to_string_lossy()).collect();
         let answer = Dialog::new("Keep the old git history?").main("Keep it").other("Start fresh", "").show(ctx, |ui, _| {
             ui.label(format!("{} already has a git history. Git can't follow one history inside another.", names.join(", ")));
-            ui.label("Keep it: the project's git skips that folder.");
-            ui.label(format!("Start fresh: the project's git tracks it. The old history stays in its {ASIDE} folder."));
+            ui.label("Keep it: git in the project skips that folder.");
+            ui.label(format!("Start fresh: git in the project can track it. The old history stays in it as {ASIDE}."));
         });
         match answer {
             Answer::Waiting => Reply::Waiting,

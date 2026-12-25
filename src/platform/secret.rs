@@ -226,13 +226,15 @@ pub fn seal(name: &str, value: &str, previous: &str) -> String {
     if cfg!(test) {
         return value.to_string();
     }
+    // Asked before what is known is dropped: an older place that has the value is better than none.
+    let safe = is_sealed(previous) && open(previous) == value;
     if let Ok(mut known) = KNOWN.lock() {
         *known = None;
     }
     if let Ok(mut lost) = UNREADABLE.lock() {
         *lost = None;
     }
-    system::store(name, value).unwrap_or_else(|| hold(name, value))
+    system::store(name, value).unwrap_or_else(|| if safe { previous.to_string() } else { hold(name, value) })
 }
 
 #[cfg(test)]

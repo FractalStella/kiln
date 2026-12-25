@@ -226,7 +226,7 @@ impl Projects {
             return;
         }
         let why = match release::steam_builds(pc, &self.presets) {
-            _ if self.job.is_some() => Some("Another task is still running".to_string()),
+            _ if self.job.is_some() => Some(commit::BUSY.to_string()),
             Err(missing) => Some(missing.to_string()),
             Ok(_) => None,
         };

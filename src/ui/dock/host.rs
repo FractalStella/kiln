@@ -752,6 +752,9 @@ impl Host<'_> {
                 .with_min_inner_size([self.column.min, size::CARD_H / 2.0]);
             let mut go = None;
             let shut = ctx.show_viewport_immediate(self.window_id(&torn.panel), builder, |ui, _| {
+                if !crate::ui::shortcuts_window::recording(ui.ctx()) {
+                    crate::ui::keymap::answer_fullscreen(ui.ctx());
+                }
                 egui::CentralPanel::default().frame(theme::flush_dock()).show(ui, |ui| {
                     theme::chrome_scale(ui.style_mut());
                     let id = format!("{}_window_{}", self.module, torn.panel);

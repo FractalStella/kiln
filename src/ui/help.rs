@@ -45,7 +45,7 @@ const EVERYWHERE: &[(&str, &str)] = &[
     ("the next open module", "Next open module"),
     ("the module before", "Module before"),
     ("close", "Close the module"),
-    ("the dock", "Move the module into its own window, or back"),
+    ("the dock", "Move the module into its own window, or back (Code and Forge: search)"),
     ("fullscreen", "Fullscreen, or back"),
     ("settings", "Settings"),
     ("messages", "Messages"),

@@ -65,14 +65,20 @@ pub fn load() -> Cfg {
 pub fn save(c: &Cfg) {
     let before = stored();
     let mut sealed = c.clone();
+    let was = (crate::secret::open(&before.token), crate::secret::open(&before.itch_key));
     sealed.token = crate::secret::seal("github", &c.token, &before.token);
     sealed.itch_key = crate::secret::seal("itch", &c.itch_key, &before.itch_key);
-    let unsaved = |new: &str, old: &str| crate::secret::only_this_session(new) && new != old;
-    if unsaved(&sealed.token, &before.token) || unsaved(&sealed.itch_key, &before.itch_key) {
-        crate::modules::notify(
-            crate::modules::Level::Warn,
-            "No password store is running, so Kiln forgets your GitHub and itch.io keys when it closes. To have them saved, start GNOME Keyring or KWallet.",
-        );
+    // Said once for each new key, not at every save.
+    if [(&sealed.token, &c.token, was.0), (&sealed.itch_key, &c.itch_key, was.1)]
+        .iter()
+        .any(|(stored, key, was)| crate::secret::only_this_session(stored) && *key != was)
+    {
+        let why = if cfg!(windows) {
+            "Windows did not save the key, so Kiln forgets it when it closes. Sign in again to try once more."
+        } else {
+            "No password store is running, so Kiln forgets your keys when it closes. To have them saved, start GNOME Keyring or KWallet."
+        };
+        crate::modules::notify(crate::modules::Level::Warn, why);
     }
     let Some(f) = file() else { return };
     if let Err(e) = write_cfg(&f, &sealed) {

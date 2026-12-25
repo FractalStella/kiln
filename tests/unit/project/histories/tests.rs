@@ -56,3 +56,20 @@ fn a_fresh_start_tracks_the_files_and_keeps_the_old_history() {
     assert!(game.join(ASIDE).join("HEAD").is_file());
     assert!(inside(&game, &project.0).is_empty());
 }
+
+#[test]
+fn a_submodule_is_left_alone_and_a_history_kept_elsewhere_is_not() {
+    let (project, game) = place("file");
+    let addon = game.join("addons").join("dialog");
+    let modules = game.join(".git").join("modules");
+    std::fs::create_dir_all(&modules).unwrap();
+    std::fs::rename(addon.join(".git"), modules.join("dialog")).unwrap();
+    std::fs::write(addon.join(".git"), "gitdir: ../../.git/modules/dialog\n").unwrap();
+    assert_eq!(inside(&game, &project.0), [game.clone()]);
+    let elsewhere = project.0.join("elsewhere");
+    std::fs::rename(modules.join("dialog"), &elsewhere).unwrap();
+    std::fs::write(addon.join(".git"), format!("gitdir: {}\n", elsewhere.display())).unwrap();
+    assert_eq!(inside(&game, &game), [addon.clone()]);
+    settle(&game, &game, Choice::Fresh).unwrap();
+    assert!(!addon.join(".git").exists() && addon.join(ASIDE).is_file());
+}

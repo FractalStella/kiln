@@ -21,13 +21,20 @@ pub enum Choice {
 pub fn inside(game: &Path, project: &Path) -> Vec<PathBuf> {
     let mut found = vec![];
     look(game, &mut found);
-    found.retain(|f| f != project);
+    found.retain(|f| f != project && !is_submodule(f, &[game, project]));
     found
 }
 
+/// Whether the repository of one of `around` follows `folder` itself: its `.git` is a file that names a place in there. The
+/// file of a worktree, or of a history kept elsewhere, names another.
+fn is_submodule(folder: &Path, around: &[&Path]) -> bool {
+    let Ok(text) = std::fs::read_to_string(folder.join(".git")) else { return false };
+    let Some(place) = text.strip_prefix("gitdir:").and_then(|to| folder.join(to.trim()).canonicalize().ok()) else { return false };
+    around.iter().any(|a| a.join(".git").canonicalize().is_ok_and(|git| place.starts_with(git)))
+}
+
 fn look(folder: &Path, found: &mut Vec<PathBuf>) {
-    // A submodule has a file there, and git follows that.
-    if folder.join(".git").is_dir() {
+    if folder.join(".git").exists() {
         found.push(folder.to_path_buf());
     }
     for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
@@ -62,7 +69,9 @@ fn put_aside(folder: &Path) -> Result<()> {
     std::fs::rename(folder.join(".git"), &aside)
         .with_context(|| format!("The old history in {} could not be put aside", folder.display()))?;
     // It keeps itself out of the new history.
-    std::fs::write(aside.join(".gitignore"), "*\n")?;
+    if aside.is_dir() {
+        std::fs::write(aside.join(".gitignore"), "*\n")?;
+    }
     Ok(())
 }
 
