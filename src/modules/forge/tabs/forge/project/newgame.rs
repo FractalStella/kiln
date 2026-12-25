@@ -173,7 +173,7 @@ pub fn keep_generated_out_of_git(game: &Path) -> bool {
     if !text.is_empty() && !text.ends_with('\n') {
         text.push('\n');
     }
-    if !text.contains(IGNORE_MARK) {
+    if !missing.is_empty() && !text.contains(IGNORE_MARK) {
         text.push_str(IGNORE_MARK);
         text.push('\n');
     }
