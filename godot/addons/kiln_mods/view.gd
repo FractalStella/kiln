@@ -1,8 +1,11 @@
 class_name KilnModsView
-extends KilnWindow
+extends Control
 ## Kiln Kit: the mods window: one switch per mod (name, version, author, signed), the problems found, Reload and
 ## Close (or Esc). KilnMods.open_manager() shows one over the game; to use yours, put a KilnModsView in a scene (restyle or
 ## extend it) and set KilnMods.view to it.
+
+## The player presses Close, or Esc.
+signal closed
 
 const WARNING := Color("#f0b840")
 const SIGNED := Color("#6fbf5a")
@@ -15,11 +18,8 @@ func _mods() -> Node:
 	return get_node_or_null("/root/KilnMods")
 
 
-func _init() -> void:
-	super("Mods", Vector2(600, 420), KilnWindow.look())
-
-
 func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_build()
 	var mods := _mods()
 	if mods != null:
@@ -28,6 +28,10 @@ func _ready() -> void:
 
 
 func _build() -> void:
+	var window := KilnWindow.new("Mods", Vector2(600, 420), KilnWindow.look())
+	window.closed.connect(func() -> void: closed.emit())
+	add_child(window)
+	var column := window.column
 	var note := Label.new()
 	note.name = "Note"
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -43,7 +47,7 @@ func _build() -> void:
 	column.add_child(_restart)
 	_list = VBoxContainer.new()
 	_list.name = "List"
-	add_scroll(_list, 240)
+	window.add_scroll(_list, 240)
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_END
 	column.add_child(buttons)
@@ -55,7 +59,7 @@ func _build() -> void:
 		if mods != null:
 			mods.apply_now())
 	buttons.add_child(reload)
-	add_close(buttons)
+	window.add_close(buttons)
 
 
 ## Lists the mods KilnMods found again.

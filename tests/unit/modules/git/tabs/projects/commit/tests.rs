@@ -93,7 +93,7 @@ fn pulled_commits_change_the_files_and_leave_nothing_to_commit() {
 }
 #[test]
 fn shared_github_addresses_become_the_repository() {
-    use crate::modules::git::tabs::projects::net;
+    use crate::platform::git_address;
     for url in [
         "https://github.com/dee/game/invitations",
         "https://github.com/dee/game",

@@ -3,7 +3,7 @@
 Players drop mod packs into a folder to add items, quests, characters, music, match-three boards, translations and scripts to your game. Mod data is merged on top of yours; a window lets the player switch mods on and off.
 
 ## Set up
-- Add `mods.gd` as an autoload named **KilnMods** (Kiln's Forge does it when you install the package). It needs no other package.
+- Add `mods.gd` as an autoload named **KilnMods** (Kiln's Forge does it when you install the package). It needs the Base package, which comes along.
 - Project Settings:
   - `kiln/mods/check_scripts` (on by default): refuses a pack when any script in it (`.gd` files and scripts inside `.tscn` / `.tres`) uses files, the network, the OS, threads, `ProjectSettings`, `ResourceLoader` and the like, or points a scene or resource at a file outside `res://`, or holds code that cannot be read (compiled scripts, native libraries, binary `.scn` / `.res`). With it on, `.pck` packs are refused, since their files cannot be read before they are loaded. **This reads the source text; it is not a sandbox.** A determined mod can get around it, so tell players to install only packs they trust.
   - `kiln/mods/require_signed` (off by default): refuses packs without a valid signature. Make a key in Kiln's Forge ("Mods: template and signing"); it puts `res://kiln/mods_key.pub` in the game and keeps the private key in Kiln's data folder. Sign packs there too.

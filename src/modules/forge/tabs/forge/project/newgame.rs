@@ -217,14 +217,13 @@ fn untrack(game: &Path) {
 
 /// Kiln packages the project uses but this computer does not have (they are not in git): (name, where to install).
 pub fn missing_packages(game: &Path) -> Vec<(&'static str, &'static str)> {
+    use crate::project::packages::PACKAGES;
     let text = crate::project::godot::settings_text(game);
-    let mut out = vec![];
-    for p in crate::project::packages::PACKAGES {
-        if text.contains(&format!("addons/{}/", p.dir)) && !game.join("addons").join(p.dir).is_dir() {
-            out.push((p.name, "Project > Packages"));
-        }
-    }
-    out
+    let named = PACKAGES.iter().filter(|p| text.contains(&format!("addons/{}/", p.dir))).map(|p| p.id).collect();
+    // With what they need: a package without an autoload is not in game.kgame.
+    let used = super::hub::with_deps(&named);
+    let missing = |p: &&crate::project::packages::Package| used.contains(p.id) && !game.join("addons").join(p.dir).is_dir();
+    PACKAGES.iter().filter(missing).map(|p| (p.name, "Project > Packages")).collect()
 }
 
 pub fn files_for(name: &str, template: &Template) -> Vec<(String, String)> {

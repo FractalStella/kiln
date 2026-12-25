@@ -336,8 +336,10 @@ pub(super) fn unused_kits(project: &Path) -> Vec<&'static str> {
         .filter(|c| command_kit(c) == Some(kit))
         .map(|c| format!("\"command\":\"{c}\""))
         .collect();
+        let classes = KIT_FILES.iter().filter(|f| f.kit == kit).flat_map(|f| f.text.lines()).filter_map(|l| l.strip_prefix("class_name "));
+        let names: Vec<&str> = class.into_iter().chain(classes.filter_map(|c| c.split_whitespace().next())).collect();
         texts.iter().any(|(json, text)| {
-            (!json && class.is_some_and(|c| text.contains(c))) || (*json && commands.iter().any(|c| text.contains(c.as_str())))
+            (!json && names.iter().any(|n| text.contains(n))) || (*json && commands.iter().any(|c| text.contains(c.as_str())))
         })
     };
     let direct: Vec<&'static str> = KITS.iter().map(|k| k.0).filter(|k| installed.iter().any(|i| i == k) && used_directly(k)).collect();
