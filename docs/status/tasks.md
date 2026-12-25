@@ -87,7 +87,6 @@ Hidden and off for now (`Hidden::HoldSnap` in `tools::HIDDEN`). When it comes ba
   5. Size tokens, first pass done (docs/design.md lists the tokens: dock, number field, drop-down, gallery, narrow window widths, `fit_width`). Left: the other ~100 local size consts in paint/ (new_texture LEFT_W/RIGHT_W, status_bar, tool_bar SLIDER_W, layer_panel, colour_panel...) and `fit_width`/fractions for them, `references.rs` MAX_W, SEL_BAR_HALF_W.
   6. Split the `Paint` struct (~145 fields) into parts, last, in small PRs (owner approved the order).
   Also: move the Paint-only `tool_pins` flag out of the shared `library::Shelf`.
-- Paint Quick access (card 227): taking out or moving an entry has no undo, and brush tiles in the Brushes dock have no right-click "Add to Quick access" (they reach it by dragging onto the dock).
 - Paint tool column (card 226): a dragged tool always joins the target's group, so a tool cannot start a group of its own, and a moved tool keeps its own group colour among the others. Consider a drop in the gap between groups that makes a new group.
 - Paint text tool (low priority, owner 2026-12-15): add text boxes and make it fast (currently too bare and laggy).
 - Forge engine page (design review 2026-12-11): `Tone::Gold` maps to DECORATION, not WARNING (forge_ui.rs), yet warning callouts use it; fix it in Tone, not per call. The page subtitle says "with Godot inside", against the identity test (Godot never named).

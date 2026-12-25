@@ -195,9 +195,10 @@ pub(super) struct Docks {
     /// its menu can bring back (the reset would otherwise lose many drags in one click).
     pub(super) tool_order: tool_column::Column,
     pub(super) tool_order_was: Option<tool_column::Column>,
-    /// The Quick access sets (card 227, `quick.rs`), the set name being typed, and the set just deleted, which the
-    /// set menu can bring back.
+    /// The Quick access sets (card 227, `quick.rs`), their undo, the set name being typed, and the set just deleted,
+    /// which the set menu can bring back.
     pub(super) quick: quick::Quick,
+    pub(super) quick_history: quick::History,
     pub(super) quick_renaming: Option<String>,
     pub(super) quick_deleted: Option<(usize, quick::Set)>,
     /// A panel to show and bring to the front at the next frame (docks::show_panel).

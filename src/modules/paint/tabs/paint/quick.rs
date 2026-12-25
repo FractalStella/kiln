@@ -104,6 +104,55 @@ impl Quick {
     }
 }
 
+/// How many changes can be undone; older ones go.
+const UNDO_KEPT: usize = 50;
+
+/// One change to the sets: what it did, in words for the menu, and the sets on its other side.
+struct Change {
+    what: String,
+    sets: Quick,
+}
+
+/// Undo and redo for the sets, until Kiln closes. They have their own because the sets are app-wide, while Ctrl+Z
+/// belongs to one canvas.
+#[derive(Default)]
+pub struct History {
+    done: Vec<Change>,
+    undone: Vec<Change>,
+}
+
+impl History {
+    /// Runs `change` on `quick` as one step called `what`. False, and no step, when the sets stay as they were
+    /// (showing another set is not a change).
+    pub fn change(&mut self, quick: &mut Quick, what: String, change: impl FnOnce(&mut Quick)) -> bool {
+        let before = quick.clone();
+        change(quick);
+        if quick.sets == before.sets {
+            return false;
+        }
+        self.done.push(Change { what, sets: before });
+        if self.done.len() > UNDO_KEPT {
+            self.done.remove(0);
+        }
+        self.undone.clear();
+        true
+    }
+
+    /// Undoes the last change, or with `redo` makes the last undone one again; false when there is none.
+    pub fn step(&mut self, quick: &mut Quick, redo: bool) -> bool {
+        let (from, to) = if redo { (&mut self.undone, &mut self.done) } else { (&mut self.done, &mut self.undone) };
+        let Some(Change { what, sets }) = from.pop() else { return false };
+        to.push(Change { what, sets: std::mem::replace(quick, sets) });
+        true
+    }
+
+    /// What the next undo, or with `redo` the next redo, is about.
+    pub fn next(&self, redo: bool) -> Option<&str> {
+        let steps = if redo { &self.undone } else { &self.done };
+        steps.last().map(|c| c.what.as_str())
+    }
+}
+
 const FILE: &str = "paint_quick_access.json";
 
 /// The saved sets, or none when nothing is saved or the file cannot be read.
