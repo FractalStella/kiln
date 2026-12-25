@@ -20,19 +20,20 @@ fn a_build_writes_what_the_engine_reads_and_says_what_changed() {
     ]);
     let first = build(dir.path()).unwrap();
     assert_eq!(first.first_error(), None);
-    assert!(first.classes_changed);
-    assert_eq!(first.changed.len(), 2);
+    // The engine still gets what a build for something else has changed, and gets it once.
+    assert_eq!(build_for_engine(dir.path()).unwrap().changes, first.changes);
+    assert!(first.changes.classes);
+    assert_eq!(first.changes.scripts.len(), 2);
     assert!(dir.path().join(".godot/ember/play/enemy.ember.gdc").is_file());
     assert!(dir.path().join(".godot/ember/export/enemy.ember.gdc").is_file());
     // Kiln's own look at the classes leaves Ember's alone.
     assert!(!class_cache::sync(dir.path()));
 
-    let again = build(dir.path()).unwrap();
-    assert_eq!((again.changed, again.classes_changed), (vec![], false));
+    assert_eq!(build_for_engine(dir.path()).unwrap().changes, Changes::default());
 
     std::fs::write(dir.path().join("enemy.ember"), ENEMY.replace("100", "50")).unwrap();
-    let next = build(dir.path()).unwrap();
-    assert_eq!((next.changed, next.classes_changed), (vec!["res://enemy.ember".to_string()], false));
+    let next = build_for_engine(dir.path()).unwrap();
+    assert_eq!(next.changes, Changes { scripts: ["res://enemy.ember".to_string()].into(), classes: false });
 }
 
 #[test]
@@ -57,7 +58,7 @@ fn a_mistake_stops_the_export_and_keeps_the_last_good_build() {
 fn a_game_without_ember_is_left_alone() {
     let dir = game(&[("old.gd", "extends Node\n")]);
     let built = build(dir.path()).unwrap();
-    assert!(built.problems.is_empty() && built.changed.is_empty() && built.game.is_none());
+    assert!(built.problems.is_empty() && built.changes == Changes::default() && built.game.is_none());
     assert!(!dir.path().join(".godot").exists());
 }
 
@@ -76,7 +77,7 @@ fn deleting_the_last_script_clears_what_was_made_of_it() {
     let dir = game(&[("enemy.ember", ENEMY)]);
     build(dir.path()).unwrap();
     std::fs::remove_file(dir.path().join("enemy.ember")).unwrap();
-    assert!(build(dir.path()).unwrap().classes_changed);
+    assert!(build(dir.path()).unwrap().changes.classes);
     assert!(!dir.path().join(".godot/ember/play/enemy.ember.gdc").exists());
 }
 

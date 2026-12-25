@@ -13,6 +13,7 @@ use ember_lang::editor::paused;
 use ember_lang::godot::Godot;
 use ember_lang::project::{Project, Source};
 use ember_lang::source::{Level, Lines, Problem};
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, mpsc};
 
@@ -52,13 +53,23 @@ pub fn serve() -> Result<(), String> {
 #[derive(Default)]
 pub struct Built {
     pub problems: Vec<(PathBuf, Diag)>,
-    /// The scripts (res://) that the engine has to read again.
-    pub changed: Vec<String>,
-    /// The game has other class names than before.
-    pub classes_changed: bool,
+    /// What the engine has to read again, with what builds before this one left.
+    pub changes: Changes,
     /// What the engine runs now. None when a mistake kept the scripts from being written.
     pub game: Option<Game>,
 }
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Changes {
+    /// Scripts (res://).
+    pub scripts: BTreeSet<String>,
+    /// The game has other class names than before.
+    pub classes: bool,
+}
+
+/// The changes of each game that Forge hasn't given to its engine yet: an export or an import compiles too. Held while a
+/// build runs, since a save and Play can both ask, and they write the same files.
+static WAITING: Mutex<Option<HashMap<PathBuf, Changes>>> = Mutex::new(None);
 
 type Question = Box<dyn FnOnce(&View) + Send>;
 
@@ -102,20 +113,29 @@ fn diag_of(lines: &Lines, text: &str, problem: &Problem) -> Diag {
 /// Finds the mistakes in every Ember script of the game and, when there are none, writes what the engine runs. The engine
 /// runs only what was written here, so this comes before each start, reload and export.
 pub fn build(root: &Path) -> Result<Built, String> {
+    build_then(root, false)
+}
+
+/// `build` for the engine that has the game open: it gets each change once.
+pub fn build_for_engine(root: &Path) -> Result<Built, String> {
+    build_then(root, true)
+}
+
+fn build_then(root: &Path, take: bool) -> Result<Built, String> {
     // Scripts that were all deleted leave something to clear.
     if !has_scripts(root) && !root.join(".godot/ember").is_dir() {
         return Ok(Built::default());
     }
-    // A save and Play can both ask, and they write the same files.
-    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|broken| broken.into_inner());
+    let mut waiting = WAITING.lock().unwrap_or_else(|broken| broken.into_inner());
+    let waiting = waiting.get_or_insert_default();
+    let before = waiting.remove(root).unwrap_or_default();
     let (done, result) = mpsc::channel();
-    let root = root.to_path_buf();
+    let (key, root) = (root, root.to_path_buf());
     let work = move || {
         let project = match Project::load(&root) {
             Ok(project) => project,
             Err(why) => {
-                _ = done.send(Err(why));
+                _ = done.send((Err(why), before));
                 return;
             }
         };
@@ -123,29 +143,45 @@ pub fn build(root: &Path) -> Result<Built, String> {
         let (ask, questions) = mpsc::channel::<Question>();
         // With a mistake nothing was written: `ask` ends here, and with it this thread.
         let keep = (!checked.problems.has_errors()).then_some(Game(ask));
-        _ = done.send(write(&root, &project, &checked).map(|built| Built { game: keep, ..built }));
+        let mut changes = before;
+        let written = write(&root, &project, &checked, &mut changes);
+        _ = done.send((written.map(|problems| Built { problems, changes: changes.clone(), game: keep }), changes));
         let view = View::new(&checked);
         for question in questions {
             question(&view);
         }
     };
     std::thread::Builder::new().stack_size(MEMORY).spawn(work).map_err(|e| e.to_string())?;
-    result.recv().unwrap_or_else(|_| Err(STOPPED.into()))
+    let (built, changes) = result.recv().unwrap_or_else(|_| (Err(STOPPED.into()), Changes::default()));
+    if changes != Changes::default() && !(take && built.is_ok()) {
+        waiting.insert(key.to_path_buf(), changes);
+    }
+    built
 }
 
-fn write(root: &Path, project: &Project, checked: &Checked) -> Result<Built, String> {
-    let mut built = Built::default();
+type Problems = Vec<(PathBuf, Diag)>;
+
+fn write(root: &Path, project: &Project, checked: &Checked, changes: &mut Changes) -> Result<Problems, String> {
+    let mut found = Problems::new();
     for (source, problems) in project.sources.iter().zip(&checked.problems.files) {
         let path = root.join(source.path.trim_start_matches("res://"));
-        built.problems.extend(problems.iter().map(|p| (path.clone(), diag_of(&source.lines, &source.text, p))));
+        found.extend(problems.iter().map(|p| (path.clone(), diag_of(&source.lines, &source.text, p))));
     }
     if !checked.problems.has_errors() {
         let before = class_cache::known(root);
-        built.changed = ember_lang::emit::build(checked, root)?;
+        let written = ember_lang::emit::build(checked, root);
         class_cache::sync(root);
-        built.classes_changed = before != class_cache::known(root);
+        changes.classes |= before != class_cache::known(root);
+        match written {
+            Ok(scripts) => changes.scripts.extend(scripts),
+            Err(why) => {
+                // Some of them were written, and nobody knows which.
+                changes.scripts.extend(project.sources.iter().map(|s| s.path.clone()));
+                return Err(why);
+            }
+        }
     }
-    Ok(built)
+    Ok(found)
 }
 
 /// Before an export: a game whose Ember scripts have mistakes, or were never compiled, would start without them.

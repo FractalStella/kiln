@@ -518,9 +518,8 @@ pub fn code_view(
                         let mut tip: Vec<Tip> = Vec::new();
                         // The blocks of a language's own help have its mistakes in them.
                         if !tips.iter().any(|t| matches!(t, Tip::Blocks(_))) {
-                            // Ember's own help comes in this look too, so nothing jumps when it arrives.
-                            let show = |d: &Diag| if lang == Lang::Ember { Tip::mistake(d.display(), d.warn) } else { Tip::Plain(d.display()) };
-                            tip.extend(doc.diags.iter().filter(|d| d.covers(hl, hc)).map(show));
+                            let here = doc.diags.iter().filter(|d| d.covers(hl, hc));
+                            tip.extend(here.map(|d| Tip::mistake(d.display(), d.warn)));
                         }
                         for one in tips {
                             if !tip.contains(one) {

@@ -99,11 +99,20 @@ pub fn shm_path() -> PathBuf {
 }
 
 const IMPORT_STAMP: &str = "kiln_import_stamp";
+const CLASS_LIST: &str = "global_script_class_cache.cfg";
+const UIDS: &str = "uid_cache.bin";
 
 /// Whether the engine has imported this game. The list of class names alone doesn't say so: the Ember compiler writes it too.
 pub fn imported(project: &Path) -> bool {
     let made = |name: &str| project.join(".godot").join(name).is_file();
-    made("global_script_class_cache.cfg") && (made(IMPORT_STAMP) || made("uid_cache.bin"))
+    made(CLASS_LIST) && (made(IMPORT_STAMP) || made(UIDS))
+}
+
+/// The next start imports the game again.
+pub fn forget_import(project: &Path) {
+    for name in [CLASS_LIST, IMPORT_STAMP, UIDS] {
+        _ = std::fs::remove_file(project.join(".godot").join(name));
+    }
 }
 
 pub fn import_project(bin: &Path, project: &Path, force: bool) -> anyhow::Result<()> {

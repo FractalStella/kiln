@@ -199,7 +199,7 @@ impl Engine {
                     for sub in ["imported", "shader_cache"] {
                         let _ = std::fs::remove_dir_all(p.join(".godot").join(sub));
                     }
-                    let _ = std::fs::remove_file(p.join(".godot").join("global_script_class_cache.cfg"));
+                    host::forget_import(&p);
                     self.crash = Crash::default();
                     notify(Level::Info, "Project cache cleared. The engine restarts and rebuilds it.");
                 }

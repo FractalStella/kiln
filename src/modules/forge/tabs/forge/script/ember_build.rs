@@ -40,7 +40,7 @@ impl Engine {
         let (tx, rx) = mpsc::channel();
         let ctx = crate::ui::files::ctx();
         std::thread::spawn(move || {
-            _ = tx.send(dot_ember::build(&root));
+            _ = tx.send(dot_ember::build_for_engine(&root));
             if let Some(ctx) = ctx {
                 ctx.request_repaint();
             }
@@ -70,7 +70,7 @@ impl Engine {
     /// Compiles now. False when a mistake keeps the game from running.
     pub(super) fn build_ember(&mut self) -> bool {
         let Some(root) = self.project() else { return true };
-        let built = dot_ember::build(&root);
+        let built = dot_ember::build_for_engine(&root);
         let runs = built.as_ref().is_ok_and(|b| b.first_error().is_none());
         if let Some(error) = built.as_ref().ok().and_then(Built::first_error) {
             notify(Level::Error, error);
@@ -89,20 +89,21 @@ impl Engine {
         };
         self.project_diags.retain(|(path, _)| !dot_ember::is_ember(path));
         self.project_diags.extend(built.problems);
-        self.xf.x.game.classes_changed |= built.classes_changed;
+        self.xf.x.game.classes_changed |= built.changes.classes;
         if built.game.is_some() {
             self.xf.x.ember.game = built.game;
             self.place_breakpoints();
         }
-        if built.changed.is_empty() {
+        let scripts = built.changes.scripts;
+        if scripts.is_empty() {
             return;
         }
         // The game that runs keeps its state, as with GDScript.
         if self.host.as_ref().is_some_and(|h| h.is_ready()) {
-            self.call("hot_reload", json!([built.changed]), if self.playing { Rk::Quiet } else { Rk::Mut });
+            self.call("hot_reload", json!([scripts]), if self.playing { Rk::Quiet } else { Rk::Mut });
         }
         if let Some(game) = self.game_host.as_mut() {
-            for script in &built.changed {
+            for script in &scripts {
                 game.greload(script);
             }
         }
