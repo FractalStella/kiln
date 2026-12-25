@@ -68,6 +68,7 @@ impl Paint {
                 pen_cal: Vec::new(),
             },
             back_undoes: false,
+            keys_were: Default::default(),
             drag_button: None,
             nav_tex: None,
             lapse: parts::Lapse { timelapse: HashMap::new(), replay: None, timelapse_short: false, timelapse_clear_armed: None },

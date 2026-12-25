@@ -358,11 +358,13 @@ impl Paint {
             live.hist = [0, 1, 2, 3].map(|c| adjust::histogram(&live.before, c));
         }
         let mut act = live.act.take();
+        // A field or menu that had the keys took this Esc or Enter.
+        let ours = !self.keys_were.field && !self.keys_were.popup;
         // Only Esc or Cancel cancels: a press on the canvas does not (QA F14).
-        if crate::theme::esc(ctx) {
+        if ours && crate::theme::esc(ctx) {
             act = Some(false);
         }
-        if !ctx.egui_wants_keyboard_input() && ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
+        if ours && !ctx.egui_wants_keyboard_input() && ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
             act = Some(true);
         }
         match act {

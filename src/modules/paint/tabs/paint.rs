@@ -377,6 +377,7 @@ pub struct Paint {
     pen: parts::Pen,
     /// The pointer is over the canvas, so the Back button (pen, mouse, Alt+Left) undoes instead of leaving Paint.
     back_undoes: bool,
+    keys_were: parts::KeysWere,
     /// The pointer button that started the drag in progress.
     drag_button: Option<egui::PointerButton>,
     /// The Navigator's picture, kept while the canvas does not change: (doc id, revision, texture).
@@ -563,15 +564,17 @@ impl Tab for Paint {
         self.shell_bar_end(ui, cx);
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
-        if crate::theme::rename_key(ui.ctx()) {
-            crate::theme::focus_field(ui.ctx(), "paint_layer_name");
-        }
+        let rename = crate::theme::rename_key(ui.ctx());
         let ctx = ui.ctx().clone();
         // One type scale and control size for all of Paint's chrome (docs/design.md, Redesign system).
         crate::theme::chrome_scale(ui.style_mut());
         self.consume_shared_events(cx);
         self.board_pick(ui);
         let mut doc = self.sync(cx);
+        if rename && let Some(d) = &doc {
+            self.show_panel("layers");
+            layer_panel::rename_layer(&ctx, d.stack.list[d.stack.active].uid);
+        }
         self.sym_load(doc.as_ref());
         self.pick.doc_open = doc.as_ref().map(|d| d.id);
         self.timelapse_capture(cx);
@@ -676,6 +679,7 @@ impl Tab for Paint {
             self.canvases.docs.insert(d.id, d);
         }
         self.pick.doc_open = None;
+        self.keys_were = parts::KeysWere { field: ctx.text_edit_focused(), popup: egui::Popup::is_any_open(&ctx) };
     }
     fn open_asset_file(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         // Read on a worker (B8); `take_loads` makes the canvas, or says why it could not.

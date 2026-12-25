@@ -276,6 +276,16 @@ pub(super) fn drop_place(folder: bool, moving_up: bool, lower_half: bool) -> lay
     }
 }
 
+/// Where it is noted that the layer's row shows its name field.
+fn rename_id(uid: u32) -> egui::Id {
+    egui::Id::unique(("paint_layer_name", uid))
+}
+
+/// Opens the name field in the row of the layer `uid`, the current one.
+pub(super) fn rename_layer(ctx: &egui::Context, uid: u32) {
+    ctx.data_mut(|m| m.insert_temp(rename_id(uid), true));
+}
+
 impl Paint {
     pub(super) fn layer_panel(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         let mut changed = false;
@@ -336,7 +346,7 @@ impl Paint {
                 let l = &mut d.stack.list[k];
                 ui.push_id(l.uid, |ui| {
                     use crate::ui::tree_list::{Part, Row};
-                    let edit_id = egui::Id::unique(("paint_layer_name", l.uid));
+                    let edit_id = rename_id(l.uid);
                     let renaming = k == active && ui.data(|d| d.get_temp::<bool>(edit_id)).unwrap_or(false);
                     if !renaming {
                         // Leaving the rename (the row stops being active, or undo) must not reopen it later.
@@ -854,7 +864,7 @@ impl Paint {
                     Menu::MergeDown => d.stack.merge_down(&mut d.buf),
                     Menu::Convert => d.stack.convert_to_layer(&mut d.buf),
                     _ => {
-                        ctx.data_mut(|m| m.insert_temp(egui::Id::unique(("paint_layer_name", uid)), true));
+                        rename_layer(ctx, uid);
                         clear = false;
                     }
                 }

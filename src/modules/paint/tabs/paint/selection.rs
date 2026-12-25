@@ -104,7 +104,6 @@ impl Paint {
         }
         let c = sum.map(|v| (v / alpha).round().clamp(0.0, 255.0) as u8);
         self.set_color(button, c);
-        self.push_recent(c);
     }
 
     pub(super) fn undo(&mut self, doc: &mut Doc) {
@@ -189,6 +188,8 @@ impl Paint {
     /// After an undo or redo that changed the canvas from `size`: a canvas-wide step changes its size, so the
     /// selection goes and the view fits again.
     pub(super) fn after_history(&mut self, doc: &Doc, size: (i32, i32)) {
+        // Words typed after an undo are a new step, not part of the one that is now last.
+        self.text.text_fresh = true;
         if (doc.buf.w, doc.buf.h) != size {
             self.drop_selection();
             self.pick.outline.clear();

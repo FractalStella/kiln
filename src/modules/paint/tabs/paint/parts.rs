@@ -71,6 +71,16 @@ pub(super) struct Rules {
     pub(super) bar_add_ruler: bool,
 }
 
+/// Who had the keys when the last frame ended. egui takes the focus from a field on Esc before the frame starts, and on
+/// Enter before the canvas is reached, so by then the field no longer shows that the key was its own.
+#[derive(Default)]
+pub(super) struct KeysWere {
+    /// A text field was being typed in.
+    pub(super) field: bool,
+    /// A menu or drop-down was open.
+    pub(super) popup: bool,
+}
+
 /// The pen: pressure readings, its curve and calibration (pen_curve.rs).
 pub(super) struct Pen {
     /// A pen has sent a pressure reading: a press with none yet is the pen touching down, not a mouse click.

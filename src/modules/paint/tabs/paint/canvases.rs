@@ -198,6 +198,7 @@ impl Paint {
         self.rules.assist_drag = None;
         self.rules.assist_picked = None;
         self.rules.sym_drag = None;
+        self.rules.sym_arm = false;
         self.layer_list.layer_thumbs.clear();
         self.layer_list.layer_marks.clear();
         self.layer_list.layer_marks_doc = None;
@@ -267,6 +268,7 @@ impl Paint {
     pub(super) fn select_tex(&mut self, id: u32) {
         if self.canvases.cur != Some(id) {
             self.line_from = None;
+            self.rules.sym_arm = false;
             // The turned board pivots about the current canvas, so keep the new one where the turn has it.
             let turned_at = self.board_turned_centre(id);
             self.canvases.cur = Some(id);

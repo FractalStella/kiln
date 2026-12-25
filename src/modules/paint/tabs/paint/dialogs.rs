@@ -288,20 +288,20 @@ impl Paint {
                     }
                 });
                 if answer == Answer::Main {
+                    let named = Some(name.trim()).filter(|n| !n.is_empty()).unwrap_or("Imported");
                     match (into, doc.as_mut()) {
                         (true, Some(d)) => {
                             // An open adjustment or transform would take the new layer's pixels into its step.
                             self.adjust_cancel(d);
                             self.xform_commit(d);
                             let out = fit_into(&img, d.buf.w, d.buf.h, smooth);
-                            let n = name.trim();
-                            d.stack.add(&mut d.buf, Some(out.d), Some(if n.is_empty() { "Imported" } else { n }.to_string()));
+                            d.stack.add(&mut d.buf, Some(out.d), Some(named.to_string()));
                             Self::mark_changed(d);
                         }
                         _ => {
                             let (w, h) = (w.clamp(new_texture::MIN_SIDE, max), h.clamp(new_texture::MIN_SIDE, max));
                             let out = scaled(&img, w, h, smooth);
-                            let id = self.add_tex(cx, name.trim(), w, h, out.d);
+                            let id = self.add_tex(cx, named, w, h, out.d);
                             // The picture's print size and linear-data mark come with it (QA F6).
                             if let Some(t) = tags {
                                 cx.shared.set_texture_tags(id, t);
