@@ -96,7 +96,7 @@ impl SaveDlg {
                 let mut w = vec![];
                 if let Some(sc) = &self.scene {
                     if let Ok(text) = std::fs::read_to_string(parts::res_file(project, sc)) {
-                        let full = parts::parse_tscn(&text);
+                        let full = crate::project::scene_text::parse_tscn(&text);
                         w.extend(parts::node_warnings(project, &full, &self.excluded_nodes));
                     }
                 }
@@ -181,7 +181,7 @@ impl Engine {
                 };
                 if is_scene {
                     if let Ok(text) = std::fs::read_to_string(parts::res_file(&project, &res)) {
-                        dlg.nodes = parts::nodes(&parts::parse_tscn(&text));
+                        dlg.nodes = parts::nodes(&crate::project::scene_text::parse_tscn(&text));
                     }
                 }
                 let rel = res.trim_start_matches("res://");

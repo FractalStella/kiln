@@ -44,7 +44,7 @@ Out of scope (foreign or export formats, stay as they are): music export zip, ga
 - `util::files::save_with`: crash-safe writes (temp file, fsync, rename, folder fsync).
 - Zips are **Stored** (no compression). That is right for git: git compresses objects itself and delta-compresses similar blobs in packs, which only works when the bytes are not already deflated.
 - The zip crate is built without the `time` feature, so entry timestamps are fixed: an unchanged entry gives the same bytes.
-- **A Kiln merge driver exists**: git module `kiln_merge.rs` merges zips entry by entry, JSON by ids (with renumbering of clashing new ids), PNGs pixel by pixel against the base, text through `git merge-file`. `install_driver_once` registers it in `.git/config` and `.git/info/attributes` (`* merge=kiln`), only on the machine that ran Kiln.
+- **A Kiln merge driver exists**: `src/project/repo/kiln_merge.rs` merges zips entry by entry, JSON by ids (with renumbering of clashing new ids), PNGs pixel by pixel against the base, text through `git merge-file`. `install_driver_once` registers it in `.git/config` and `.git/info/attributes` (`* merge=kiln`), only on the machine that ran Kiln.
 - There is **no diff driver**: `git diff` on any Kiln document says "Binary files differ".
 
 ## 2. Proposal: text documents, a write-once project store, single-file packs

@@ -1,6 +1,7 @@
 //! The Branches panel: the one place to make, switch, merge, rename and delete branches, with the tags and the changes
 //! stored for later under them.
 use super::*;
+use crate::project::repo::shelf;
 use crate::ui::dialog::{ask_text, confirm};
 use crate::ui::{menu, tree_list};
 

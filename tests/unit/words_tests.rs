@@ -46,7 +46,7 @@ const NOT_OURS: &[&str] = &[
     "/anim/dope_sheet.rs",
     "/inspect/list_edit.rs",
     "/inspect/projset.rs",
-    "/projects/vcs.rs",
+    "/repo/vcs.rs",
     "/shaders/highlight.rs",
 ];
 

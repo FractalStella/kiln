@@ -785,7 +785,7 @@ fn combine(p: &Path, files: &[String]) -> (usize, Vec<String>) {
     }
     (done, notes)
 }
-/// Kiln's 3-way merge for one file: Godot scenes through Forge's scene merge, everything else through kiln_merge.
+/// Kiln's 3-way merge for one file: Godot scenes through `project::scene_merge`, everything else through kiln_merge.
 pub struct Merge {
     pub bytes: Vec<u8>,
     /// What Kiln did, for the user ("2 new items from both of you kept side by side").
