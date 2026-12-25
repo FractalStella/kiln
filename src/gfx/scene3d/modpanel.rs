@@ -207,7 +207,7 @@ impl BuildTab {
         if !lost.is_empty() {
             let names = lost.join(", ");
             crate::modules::notify_brief(format!(
-                "The shape keys of {names} are part of the mesh now: the modifiers build them differently"
+                "The shape keys of {names} are gone: the modifiers build them differently. The mesh keeps the shape they gave it"
             ));
         }
         scene.touch();

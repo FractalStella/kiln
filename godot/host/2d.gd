@@ -94,8 +94,6 @@ func _api_make_bones(a):
 	_one_step(before, "Make bones")
 	return _ok({"paths": made})
 
-# The map as it was before the stroke that is being painted.
-var map_old := {}
 
 func _api_tile_info(a):
 	var n = _node(a[0])
@@ -422,14 +420,17 @@ func _cell_at(n: TileMapLayer, sx: float, sy: float) -> Vector2i:
 
 # A stroke on a TileMapLayer or a GridMap, from press to release, is one undo step.
 func _api_tile_begin(a):
+	_end_stroke()
 	var n = _node(a[0])
-	map_old = _state(n) if n is TileMapLayer or n is GridMap else {}
+	if n is TileMapLayer or n is GridMap:
+		_begin_stroke(n)
 	return _ok()
 
 func _api_tile_paint(a):
 	var n = _node(a[0])
 	if not (n is TileMapLayer) or n.tile_set == null:
 		return _err("No tile set")
+	_begin_stroke(n)
 	var c := _cell_at(n, float(a[1]), float(a[2]))
 	var auto: bool = a.size() > 6 and bool(a[6])
 	var src: int = int(a[7]) if a.size() > 7 and int(a[7]) >= 0 else n.tile_set.get_source_id(0)
@@ -442,11 +443,8 @@ func _api_tile_paint(a):
 			_auto_refresh(n, c + off, int(a[4]))
 	return _ok({"cell": [c.x, c.y]})
 
-func _api_tile_end(a):
-	var n = _node(a[0])
-	if n != null and not map_old.is_empty():
-		_record_state("tiles", n, map_old, true)
-	map_old = {}
+func _api_tile_end(_a):
+	_end_stroke()
 	return _ok()
 
 func _api_frames_info(a):
@@ -548,7 +546,8 @@ func _api_frames_set(a):
 	var shown: StringName = n.animation if n.is_playing() else &""
 	_sprite_rest()
 	if action == "stop":
-		n.stop()
+		# Not stop(), which goes to the first frame.
+		n.pause()
 		return _ok()
 	var before := _state(n)
 	# A copy: undo needs the frames as they were.
@@ -556,6 +555,8 @@ func _api_frames_set(a):
 	match action:
 		"use":
 			n.animation = name
+			if shown != &"":
+				shown = StringName(name)
 		"fps":
 			next.set_animation_speed(name, float(a[3]))
 		"loop":
@@ -584,7 +585,10 @@ func _api_frames_set(a):
 			else:
 				next.remove_frame(name, at)
 	if action != "use":
+		# New frames send the sprite to its first one.
 		n.sprite_frames = next
+		if n.animation == before["animation"]:
+			n.set_frame_and_progress(before["frame"], before["frame_progress"])
 	_record_state("frames", n, before, action != "fps")
 	# New frames stop the sprite: go on when it was playing in the view.
 	if shown != &"" and n.sprite_frames.has_animation(shown):

@@ -197,6 +197,8 @@ func _pity_rules(b: Dictionary) -> Dictionary:
 ## The chance (0.0 to 1.0) that the next pull is of the top rarity: the base rate and what pity adds. `st` is the
 ## banner's pity state. The pulls and the odds shown to the player both come from here.
 func top_chance(b: Dictionary, st: Dictionary) -> float:
+	if not _gives(b, str(b.get("top", "5"))):
+		return 0.0
 	var rules := _pity_rules(b)
 	var n := int(st["since_top"]) + 1
 	var hard := int(rules["hard"])
@@ -209,11 +211,20 @@ func top_chance(b: Dictionary, st: Dictionary) -> float:
 	return clampf(rate, 0.0, 1.0)
 
 
+# The banner has items of this rarity.
+func _has_items(b: Dictionary, rarity: String) -> bool:
+	return not b.get("pool", {}).get(rarity, []).is_empty() or (rarity == str(b.get("top", "5")) and not b.get("featured", {}).get(rarity, []).is_empty())
+
+
+# The banner has this rarity at all. Pity never gives one that it leaves out.
+func _gives(b: Dictionary, rarity: String) -> bool:
+	return float(_rates(b).get(rarity, 0.0)) > 0.0 or _has_items(b, rarity)
+
+
 ## The rarities a pull can give although the banner has no item of them.
 func empty_rarities(b: Dictionary) -> Array:
 	var rates := _rates(b)
-	return rates.keys().filter(func(rarity: Variant) -> bool:
-		return float(rates[rarity]) > 0.0 and b.get("pool", {}).get(rarity, []).is_empty() and (str(rarity) != str(b.get("top", "5")) or b.get("featured", {}).get(rarity, []).is_empty()))
+	return rates.keys().filter(func(rarity: Variant) -> bool: return float(rates[rarity]) > 0.0 and not _has_items(b, str(rarity)))
 
 
 ## One pull. `st` is the banner's pity state and is updated. Returns {item, rarity, featured}.
@@ -227,7 +238,7 @@ func roll(b: Dictionary, st: Dictionary, r: RandomNumberGenerator) -> Dictionary
 	if x < top_chance(b, st):
 		rarity = top
 	else:
-		var g := int(_pity_rules(b)["guarantee_mid_in"])
+		var g := int(_pity_rules(b)["guarantee_mid_in"]) if _gives(b, mid) else 0
 		if g > 0 and int(st["since_mid"]) + 1 >= g:
 			rarity = mid
 		else:
@@ -257,14 +268,14 @@ func roll(b: Dictionary, st: Dictionary, r: RandomNumberGenerator) -> Dictionary
 	var item := ""
 	var is_feat := false
 	if rarity == top and feat.size() > 0:
-		var use_feat: bool = bool(st["lost_5050"]) or r.randf() < float(b.get("featured_rate", 0.5))
+		var others := pool.filter(func(i): return not feat.has(i))
+		var use_feat: bool = others.is_empty() or bool(st["lost_5050"]) or r.randf() < float(b.get("featured_rate", 0.5))
 		if use_feat:
 			item = feat[r.randi() % feat.size()]
 			is_feat = true
 			st["lost_5050"] = false
 		else:
-			var others := pool.filter(func(i): return not feat.has(i))
-			item = (others if others.size() > 0 else pool)[r.randi() % maxi(1, (others if others.size() > 0 else pool).size())]
+			item = others[r.randi() % others.size()]
 			st["lost_5050"] = true
 	elif pool.size() > 0:
 		item = pool[r.randi() % pool.size()]

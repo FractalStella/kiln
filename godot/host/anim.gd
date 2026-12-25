@@ -296,6 +296,15 @@ func _library_rename(library: AnimationLibrary, from: StringName, to: StringName
 	_own_library(library)
 
 # Does _library_put and records it.
+# What the engine refuses in the name of an animation or a library.
+func _bad_name(name: String) -> bool:
+	for c in ["/", ":", ",", "["]:
+		if name.contains(c):
+			return true
+	return false
+
+const BAD_NAME := "A name cannot have / : , or ["
+
 func _library_change(library: AnimationLibrary, item: StringName, an: Animation):
 	var old: Animation = library.get_animation(item) if library.has_animation(item) else null
 	_library_put(library, item, an)
@@ -309,6 +318,8 @@ func _api_anim_library(a):
 	var library_name := StringName(str(a[2]))
 	var item := StringName(str(a[3]))
 	var value: String = str(a[4])
+	if (action in ["add", "load"] and _bad_name(library_name)) or (action in ["rename", "rename_library"] and _bad_name(value)):
+		return _err(BAD_NAME)
 	if action == "add":
 		if p.has_animation_library(library_name):
 			return _err("A library with that name is already here")
@@ -437,6 +448,8 @@ func _api_anim_new(a):
 	if p == null:
 		return _err("Not an AnimationPlayer")
 	var name := StringName(str(a[1]))
+	if name == &"" or _bad_name(name):
+		return _err(BAD_NAME if name != &"" else "Give it a name")
 	if p.has_animation(name):
 		return _err("There is already an animation called " + str(name))
 	var made := records_made

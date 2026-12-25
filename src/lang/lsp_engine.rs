@@ -136,9 +136,17 @@ pub fn shadow_res(root: &Path, path: &Path, text: &str) -> Option<String> {
     Some(format!("res://.godot/kiln_unsaved/{name}"))
 }
 
-/// Copies of scripts nobody has typed in for a while; one that is still open is written again at the next question.
+/// Copies of scripts nobody has typed in for a while; one that is still open is written again at the next question. Only files
+/// with the name of such a copy go.
 fn remove_old_files(folder: &Path, age: Duration) {
+    let is_copy = |name: &str| {
+        let id = name.strip_prefix("unsaved_").and_then(|n| n.strip_suffix(".gd"));
+        id.is_some_and(|id| id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+    };
     for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        if !entry.file_name().to_str().is_some_and(is_copy) {
+            continue;
+        }
         let old = entry.metadata().and_then(|m| m.modified()).is_ok_and(|at| at.elapsed().is_ok_and(|e| e >= age));
         if old {
             let _ = std::fs::remove_file(entry.path());
@@ -150,8 +158,10 @@ fn remove_old_files(folder: &Path, age: Duration) {
 /// name on its line (`extends`) stays.
 fn without_class_name(text: &str) -> String {
     let line_without = |line: &str| -> String {
-        let Some(rest) = line.trim_start().strip_prefix("class_name ") else { return line.to_string() };
-        rest.trim_start().trim_start_matches(|c: char| c.is_alphanumeric() || c == '_').trim_start().to_string()
+        let named = class_cache::after_notes(line);
+        let Some(rest) = named.strip_prefix("class_name ") else { return line.to_string() };
+        let notes = &line[..line.len() - named.len()];
+        notes.to_string() + rest.trim_start().trim_start_matches(|c: char| c.is_alphanumeric() || c == '_').trim_start()
     };
     text.split('\n').map(line_without).collect::<Vec<_>>().join("\n")
 }
@@ -641,10 +651,13 @@ pub fn missing_node_diags(root: &Path, script_res: &str, text: &str) -> Vec<Diag
     out
 }
 
-/// The GDScript the game runs for this script, and after it that of every project script it extends.
-fn text_with_bases(root: &Path, script_res: &str, text: &str) -> String {
-    let made = (crate::ember::detect(text) == Style::Cs).then(|| crate::ember::compile(text, Style::Cs).ok()).flatten();
-    let mut own = made.map_or_else(|| text.to_string(), |(gdscript, _)| gdscript);
+/// The GDScript the game runs for this script, and after it that of every project script it extends. None while a script in the
+/// C# style has a mistake: what it extends is not known then.
+fn text_with_bases(root: &Path, script_res: &str, text: &str) -> Option<String> {
+    let mut own = match crate::ember::detect(text) {
+        Style::Cs => crate::ember::compile(text, Style::Cs).ok()?.0,
+        _ => text.to_string(),
+    };
     let mut all = own.clone();
     let mut seen = vec![script_res.to_string()];
     while let Some(base) = class_cache::extended_script(root, seen.last().map_or("", String::as_str), &own) {
@@ -655,20 +668,21 @@ fn text_with_bases(root: &Path, script_res: &str, text: &str) -> String {
         all.push_str(&own);
         seen.push(base);
     }
-    all
+    Some(all)
 }
 
 /// Warnings for scene connections into this script whose `_on_…` method neither the script nor one it extends has.
 pub fn missing_connection_diags(root: &Path, script_res: &str, text: &str) -> Vec<Diag> {
     let mut out: Vec<Diag> = vec![];
     let mut reported: Vec<String> = vec![];
-    let mut all: Option<String> = None;
+    let mut all: Option<Option<String>> = None;
     for using in script_uses(root, script_res) {
         for Connection { signal, from, method, .. } in &using.calls {
             if !method.starts_with("_on_") || text.contains(method.as_str()) || reported.contains(method) {
                 continue;
             }
-            if all.get_or_insert_with(|| text_with_bases(root, script_res, text)).contains(method.as_str()) {
+            let Some(all) = all.get_or_insert_with(|| text_with_bases(root, script_res, text)) else { return vec![] };
+            if all.contains(method.as_str()) {
                 continue;
             }
             reported.push(method.clone());

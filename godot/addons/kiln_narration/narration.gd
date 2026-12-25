@@ -94,9 +94,8 @@ func _connect_kits() -> void:
 	var save := _save()
 	if save != null:
 		save.register("narration", get_state, set_state)
-		# After this frame, when everything that waits for the player knows that its game is gone.
 		if save.has_signal("loading"):
-			save.loading.connect(func(_slot: int) -> void: _stop.call_deferred())
+			save.loading.connect(func(_slot: int) -> void: _stop())
 	var events := get_node_or_null("/root/KilnEvents")
 	if events != null:
 		events.register_command("skin", func(c: Dictionary) -> void: apply_skin(str(c.get("name", ""))))
@@ -608,17 +607,20 @@ func _type_line(who: String, text: String, opts: Dictionary) -> void:
 func _wait_advance() -> bool:
 	_auto_t = 0.0
 	_skip_t = 0.0
-	_stopped = false
+	var game := _loads
+	_waits_in = game
 	await advanced
-	return not _stopped
+	return game == _loads
 
 
-var _stopped := false
+# Counts the loaded slots. _waits_in: the count when the newest line or choice began to wait.
+var _loads := 0
+var _waits_in := 0
 
 
 # Ends the line or choice on screen, for whoever waits for it, and closes the box and the log: another game was loaded.
 func _stop() -> void:
-	_stopped = true
+	_loads += 1
 	_typing = false
 	_waiting = false
 	_talk(false)
@@ -629,6 +631,14 @@ func _stop() -> void:
 	nvl_clear()
 	if _nvl_panel != null:
 		_nvl_panel.visible = false
+	# After this frame, when everything that waits for the player knows that its game is gone.
+	_let_go.call_deferred()
+
+
+# Ends the line or choice of the game before, unless the loaded one has its own by now.
+func _let_go() -> void:
+	if _waits_in == _loads:
+		return
 	advanced.emit()
 	if _choices.visible:
 		choice_made.emit(-1)
@@ -762,6 +772,8 @@ func choose(options: Array, prompt: String = "", timeout: float = 0.0, default_i
 		_choice_timer = create_tween()
 		_choice_timer.tween_property(bar, "value", 0.0, timeout)
 		_choice_timer.finished.connect(func() -> void: choice_made.emit(pick))
+	var game := _loads
+	_waits_in = game
 	var index: int = await choice_made
 	if _choice_timer != null:
 		# Or it would still pick, for the choice that comes after this one.
@@ -770,7 +782,7 @@ func choose(options: Array, prompt: String = "", timeout: float = 0.0, default_i
 	_choices.visible = false
 	for c in _choices.get_children():
 		c.queue_free()
-	return index
+	return index if game == _loads else -1
 
 
 ## Shows a portrait picture next to the text box (null hides it).

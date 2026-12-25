@@ -246,7 +246,43 @@ func _toggle(e: Dictionary):
 			d.owner = scene
 		e["present"] = true
 
+# The animated sprite that plays in the view, and the animation and frame the scene keeps for it.
+var playing_sprite := {}
+
+func _sprite_rest():
+	if not playing_sprite.is_empty() and is_instance_valid(playing_sprite["node"]):
+		var n = playing_sprite["node"]
+		n.stop()
+		n.animation = playing_sprite["animation"]
+		n.set_frame_and_progress(playing_sprite["frame"], playing_sprite["progress"])
+	playing_sprite = {}
+
+func _sprite_play(n: Node, animation: StringName):
+	_sprite_rest()
+	playing_sprite = {"node": n, "animation": n.animation, "frame": n.frame, "progress": n.frame_progress}
+	n.play(animation)
+
+# The map that is being painted on, and how it was before.
+var stroke := {}
+
+func _begin_stroke(n: Node):
+	if stroke.is_empty() or stroke["node"] != n:
+		_end_stroke()
+		stroke = {"node": n, "before": _state(n)}
+
+# The undo step of what was painted. The end of a stroke can get lost, so the next one, a save and an undo end it too; painting on begins a new one.
+func _end_stroke():
+	if not stroke.is_empty() and is_instance_valid(stroke["node"]):
+		_record_state("tiles", stroke["node"], stroke["before"], true)
+	stroke = {}
+
+# Before a save, an undo or a redo: what only plays goes back to rest, what was painted becomes a step.
+func _settle():
+	_sprite_rest()
+	_end_stroke()
+
 func _api_undo(_a):
+	_settle()
 	if undo_stack.is_empty():
 		return _ok()
 	var e: Dictionary = undo_stack.pop_back()
@@ -259,6 +295,7 @@ func _api_clear_redo(_a):
 	return _ok()
 
 func _api_redo(_a):
+	_settle()
 	if redo_stack.is_empty():
 		return _ok()
 	var e: Dictionary = redo_stack.pop_back()
@@ -274,8 +311,13 @@ func _apply(e: Dictionary, backwards: bool):
 			e["obj"].set(e["name"], e["old"] if backwards else e["new"])
 		"state":
 			var values: Dictionary = e["old"] if backwards else e["new"]
+			var others := _state(e["obj"])
 			for prop in values:
 				e["obj"].set(prop, values[prop])
+			# Setting one can change another: new frames send a sprite to its first one.
+			for prop in others:
+				if not values.has(prop) and e["obj"].get(prop) != others[prop]:
+					e["obj"].set(prop, others[prop])
 		"tree":
 			_toggle(e)
 		"reparent":

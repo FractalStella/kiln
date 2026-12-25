@@ -44,6 +44,8 @@ const MEMBERS: i64 = 1;
 const GLOBALS: i64 = 2;
 const SCOPE_BASE: i64 = 100;
 const OBJECT_BASE: i64 = 1_000_000;
+/// How long a game that closed its connection gets to stop, so that its exit code can be told.
+const STOPPING: Duration = Duration::from_secs(2);
 
 struct Frame {
     res: String,
@@ -59,6 +61,8 @@ struct Session<W: Write> {
     project: PathBuf,
     breakpoints: HashMap<String, Vec<i64>>,
     synced: bool,
+    /// Since when the connection that was there is gone.
+    lost: Option<Instant>,
     ready: bool,
     thread: i64,
     frames: Vec<Frame>,
@@ -91,6 +95,7 @@ impl<W: Write> Session<W> {
             project: PathBuf::new(),
             breakpoints: HashMap::new(),
             synced: false,
+            lost: None,
             ready: false,
             thread: 1,
             frames: vec![],
@@ -167,7 +172,12 @@ impl<W: Write> Session<W> {
         while let Some(message) = self.next_message() {
             self.take(message);
         }
-        if self.child.is_some() && !connected && (self.synced || status.is_some()) {
+        if self.child.is_none() || connected {
+            self.lost = None;
+            return;
+        }
+        let waited = self.synced && self.lost.get_or_insert_with(Instant::now).elapsed() >= STOPPING;
+        if status.is_some() || waited {
             self.game_ended(status);
         }
     }
@@ -178,7 +188,11 @@ impl<W: Write> Session<W> {
             self.print("stderr", "The game stopped before it was ready to debug.");
         }
         self.synced = false;
-        self.child = None;
+        self.lost = None;
+        if let Some(mut child) = self.child.take().filter(|_| status.is_none()) {
+            // Still busy, perhaps with saving: it may finish, and leaves no dead process behind.
+            std::thread::spawn(move || child.wait());
+        }
         if let Some(code) = status.and_then(|s| s.code()) {
             self.event("exited", json!({"exitCode": code}));
         }

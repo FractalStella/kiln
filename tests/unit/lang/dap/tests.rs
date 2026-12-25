@@ -65,19 +65,31 @@ fn what_the_game_prints_is_shown() {
     assert_eq!((&shown[1]["body"]["category"], &shown[1]["body"]["output"]), (&json!("stderr"), &json!("went wrong\n")));
 }
 
-#[test]
-fn a_game_that_stops_before_it_connects_ends_the_session() {
+/// The events of a session whose game stops with code 3 without a connection.
+fn events_of_a_stop(was_connected: bool) -> Vec<Value> {
     let (shell, flag) = if cfg!(windows) { ("cmd", "/C") } else { ("sh", "-c") };
     let mut session = Session::new(vec![]);
     session.dbg = Dbg::listen(None);
+    session.synced = was_connected;
     session.child = Some(crate::quiet_command::quiet_command(shell).args([flag, "exit 3"]).spawn().unwrap());
     let end = Instant::now() + Duration::from_secs(20);
     while session.child.is_some() && Instant::now() < end {
         session.poll();
         std::thread::sleep(Duration::from_millis(5));
     }
-    let shown = replies(&session.out);
+    replies(&session.out)
+}
+#[test]
+fn a_game_that_stops_before_it_connects_ends_the_session() {
+    let shown = events_of_a_stop(false);
     let names: Vec<&str> = shown.iter().filter_map(|m| m["event"].as_str()).collect();
     assert_eq!(names, ["output", "exited", "terminated"]);
     assert_eq!(shown[1]["body"]["exitCode"], 3);
+}
+#[test]
+fn a_game_that_quits_after_closing_its_connection_still_tells_its_exit_code() {
+    let shown = events_of_a_stop(true);
+    let names: Vec<&str> = shown.iter().filter_map(|m| m["event"].as_str()).collect();
+    assert_eq!(names, ["exited", "terminated"]);
+    assert_eq!(shown[0]["body"]["exitCode"], 3);
 }

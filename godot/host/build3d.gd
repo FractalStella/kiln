@@ -181,6 +181,7 @@ func _api_gm_paint(a):
 	var cell = _gm_cell(n, Vector2(a[1], a[2]), int(a[5]))
 	if cell == null:
 		return _ok({"hit": false})
+	_begin_stroke(n)
 	var old_item: int = n.get_cell_item(cell)
 	var old_orient: int = n.get_cell_item_orientation(cell)
 	var new_item: int = -1 if bool(a[4]) else int(a[3])

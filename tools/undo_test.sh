@@ -131,6 +131,13 @@ undoes("the loop of frames", frames, ("frames_set", ["Sprite", "walk", "loop", F
 undoes("taking out a frame", frames, ("frames_set", ["Sprite", "walk", "frame_del", 0]))
 undoes("deleting frames", frames, ("frames_set", ["Sprite", "walk", "delete", 0]))
 call("undo"); call("save"); call("frames_set", ["Sprite", "walk", "play", 0]); call("frames_set", ["Sprite", "walk", "stop", 0]); check("playing frames in the view changes nothing", not dirty())
+frame = lambda: (prop("Sprite", "animation"), prop("Sprite", "frame"))
+call("frames_make", ["Sprite", "res://sheet.png", 4, 2, "run", 8]); call("set", ["Sprite", [], "frame", "3"]); call("save"); was = frame()
+call("frames_set", ["Sprite", "run", "stop", 0]); check("stopping keeps the frame", was[1] == "3" and frame() == was)
+call("frames_set", ["Sprite", "run", "fps", 5]); check("a new speed keeps the frame", frame() == was)
+call("frames_set", ["Sprite", "run", "play", 0]); pump(0.5); call("undo"); check("undo while frames play puts the frame back", frame() == was and not dirty())
+call("frames_set", ["Sprite", "run", "play", 0]); call("frames_set", ["Sprite", "walk", "use", 0]); check("picking other frames while some play shows those", "walk" in prop("Sprite", "animation"))
+call("frames_set", ["Sprite", "walk", "stop", 0]); check("and the scene keeps them", "walk" in prop("Sprite", "animation"))
 undoes("a capsule's size", lambda: [call("shape2d", ["Shape"])[k] for k in ("r", "h")], ("shape2d_set", ["Shape", 40, 100]))
 undoes("a point of a gradient", lambda: call("gradient", ["Line", ["gradient"], "get"])["stops"], ("gradient", ["Line", ["gradient"], "add", 0, 0.5]))
 undoes("moving a gradient's colour", lambda: call("gradient", ["Line", ["gradient"], "get"])["stops"], ("gradient", ["Line", ["gradient"], "move", 1, 0.6]), ("gradient", ["Line", ["gradient"], "move", 1, 0.7]))
@@ -150,6 +157,7 @@ def anims():
     r = call("anims", ["Player"]); return [[(x["n"], x["len"]) for x in r["anims"]], r["libraries"], r["autoplay"], r["root_motion"]]
 undoes("a new animation", anims, ("anim_new", ["Player", "walk", 2.0]))
 taken = call("anim_new", ["Player", "walk", 5.0]); check("a name that is taken is refused", taken.get("ok") is False and "walk" in taken.get("err", "") and "5.0" not in json.dumps(anims()))
+check("a name the engine refuses is no step", all(call(m, a).get("ok") is False for m, a in (("anim_new", ["Player", "a/b", 1.0]), ("anim_library", ["Player", "rename", "", "walk", "a:b"]), ("anim_library", ["Player", "add", "a,b", "", ""]))))
 undoes("a copy of an animation", anims, ("anim_library", ["Player", "duplicate", "", "walk", ""]))
 undoes("renaming an animation", anims, ("anim_library", ["Player", "rename", "", "walk", "run"]))
 undoes("deleting an animation", anims, ("anim_library", ["Player", "delete", "", "run", ""]))
@@ -171,6 +179,8 @@ undoes("taking out a point of a path", lambda: saved("Path"), ("path_point", ["P
 undoes("baking navigation", lambda: saved("Region"), ("nav_bake", ["Region"]))
 used = lambda: call("gm_info", ["Grid"])["used"]
 undoes("a stroke on a grid map", used, ("tile_begin", ["Grid"]), ("gm_paint", ["Grid", 600, 500, 0, False, 0]), ("gm_paint", ["Grid", 700, 560, 0, False, 0]), ("tile_end", ["Grid"]))
+call("save"); was = used(); call("tile_begin", ["Grid"]); call("gm_paint", ["Grid", 640, 420, 0, False, 0]); now = used(); call("undo")
+check("a stroke whose end got lost can be undone", now != was and used() == was and not dirty())
 size = [0, 0, 1280, 720]
 check("a part under a hidden one is not picked", not any("Hidden/Inside" in json.dumps(call(m, a)) for m, a in (("pick", [640, 360]), ("pick_rect", size))))
 

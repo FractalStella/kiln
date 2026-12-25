@@ -93,11 +93,26 @@ func _loading_a_slot() -> void:
 	S.load_game(5)
 	await frames(3)
 	ok("loading a slot stops a choice", ended.size() == 2 and S.get_var("x") == 1 and not U._choices.visible)
+	var after := []
+	var resume := func(_slot: int) -> void: after.append(await U.choose(["Yes", "No"]))
+	S.loaded.connect(resume)
+	(func() -> void: ended.append(await E.run(story))).call()
+	await frames(2)
+	S.load_game(5)
+	await frames(3)
+	var kept: bool = after.is_empty() and U._choices.visible
+	U.choice_made.emit(1)
+	await frames(2)
+	S.loaded.disconnect(resume)
+	ok("what the loaded game asks right away stays open", kept and after == [1])
+	U.advanced.emit()
+	await frames(2)
+	ok("and the event of the game before ends", ended.size() == 3 and S.get_var("x") == 1)
 	(func() -> void: ended.append(await E.run([{"c": "wait", "seconds": 0.1}, story[1]]))).call()
 	S.load_game(5)
 	ok("nothing runs right after a load", not E.running)
 	await seconds(0.2)
-	ok("a stopped event does not touch the loaded game", ended.size() == 3 and S.get_var("x") == 1)
+	ok("a stopped event does not touch the loaded game", ended.size() == 4 and S.get_var("x") == 1)
 	var stage = get_node("/root/KilnVN")
 	U.test_mode = true
 	stage.set_background("res://none.png", 0.0)
@@ -212,6 +227,11 @@ func _systems() -> void:
 	G.pity_state("plain")["since_top"] = 89
 	var draws := RandomNumberGenerator.new()
 	ok("the odds shown are the ones used", G.odds_table("plain")["next_top_chance"] == 1.0 and G.roll(G.banner("plain"), {"since_top": 89, "since_mid": 0, "lost_5050": false, "total": 0, "spark": 0}, draws)["rarity"] == "5")
+	var only := {"pool": {"3": ["c"]}, "featured": {"5": ["a"]}, "rates": {"5": 0.5, "3": 0.5}}
+	var got := {}
+	for i in 60:
+		got[G.roll(only, {"since_top": 0, "since_mid": 20, "lost_5050": false, "total": 0, "spark": 0}, draws)["item"]] = true
+	ok("a banner with only featured top items, and without the middle rarity, never comes out empty", G.empty_rarities(only).is_empty() and got.keys().size() == 2 and not got.has(""))
 	G.add_currency("gems", 5)
 	ok("a pull that could come out empty is not paid", G.pull("bare").is_empty() and G.balance("gems") == 5 and G.last_error == "empty")
 	G.data = before

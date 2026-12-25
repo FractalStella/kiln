@@ -19,6 +19,21 @@ struct Head {
     is_tool: bool,
 }
 
+/// The line behind the notes that can stand before `class_name` and `extends` (`@tool`, `@icon("…")`).
+pub fn after_notes(line: &str) -> &str {
+    let mut rest = line.trim_start();
+    loop {
+        rest = if let Some(after) = rest.strip_prefix("@icon(") {
+            after.split_once(')').map_or("", |(_, r)| r)
+        } else if let Some(after) = ["@tool", "@abstract", "@static_unload"].into_iter().find_map(|note| rest.strip_prefix(note)) {
+            after
+        } else {
+            return rest;
+        }
+        .trim_start();
+    }
+}
+
 fn head_of(text: &str) -> Head {
     let mut head = Head { class: None, extends: None, icon: String::new(), is_abstract: false, is_tool: false };
     for raw in text.lines() {
@@ -34,22 +49,12 @@ fn head_of(text: &str) -> Head {
         {
             break;
         }
-        let mut rest = line;
-        loop {
-            if let Some(after) = rest.strip_prefix("@tool") {
-                head.is_tool = true;
-                rest = after.trim_start();
-            } else if let Some(after) = rest.strip_prefix("@abstract") {
-                head.is_abstract = true;
-                rest = after.trim_start();
-            } else if let Some(after) = rest.strip_prefix("@static_unload") {
-                rest = after.trim_start();
-            } else if let Some(after) = rest.strip_prefix("@icon(") {
-                head.icon = after.split('"').nth(1).unwrap_or("").to_string();
-                rest = after.split_once(')').map_or("", |(_, r)| r).trim_start();
-            } else {
-                break;
-            }
+        let rest = after_notes(line);
+        let notes = &line[..line.len() - rest.len()];
+        head.is_tool |= notes.contains("@tool");
+        head.is_abstract |= notes.contains("@abstract");
+        if let Some((_, icon)) = notes.split_once("@icon(") {
+            head.icon = icon.split('"').nth(1).unwrap_or("").to_string();
         }
         if let Some(after) = rest.strip_prefix("class_name ") {
             let name: String = after.trim().chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();

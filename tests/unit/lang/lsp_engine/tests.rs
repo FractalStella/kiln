@@ -165,12 +165,16 @@ fn a_connection_to_a_method_the_script_inherits_is_not_reported() {
 fn an_unsaved_copy_keeps_its_line_numbers_and_old_copies_go() {
     assert_eq!(without_class_name("@tool\nclass_name Hero\nextends Node\n"), "@tool\n\nextends Node\n");
     assert_eq!(without_class_name("class_name Hero extends Node\nvar a"), "extends Node\nvar a");
+    assert_eq!(without_class_name("@tool class_name Hero extends Node\n"), "@tool extends Node\n");
+    assert_eq!(without_class_name("@icon(\"res://a.png\") class_name Hero"), "@icon(\"res://a.png\") ");
     let folder = tempfile::tempdir().unwrap();
     let res = shadow_res(folder.path(), Path::new("/nowhere/hero.gd"), "class_name Hero\n").unwrap();
     let copies = folder.path().join(".godot/kiln_unsaved");
     assert!(folder.path().join(res.trim_start_matches("res://")).is_file());
     remove_old_files(&copies, UNSAVED_KEPT);
     assert_eq!(std::fs::read_dir(&copies).unwrap().count(), 1, "a new copy stays");
+    std::fs::write(copies.join("unsaved_notes.gd"), "mine").unwrap();
     remove_old_files(&copies, Duration::ZERO);
-    assert_eq!(std::fs::read_dir(&copies).unwrap().count(), 0);
+    let left: Vec<_> = std::fs::read_dir(&copies).unwrap().flatten().map(|e| e.file_name()).collect();
+    assert_eq!(left, ["unsaved_notes.gd"], "only its own copies go");
 }
