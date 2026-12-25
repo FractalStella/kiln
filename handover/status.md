@@ -435,7 +435,8 @@ Third Claude (25 December). My job (the user's second brief): first the known fa
 - **Done:** the Game view size check (`display_server_kiln.h`; it needs newly built engines, so it fits with #326), and the engine check scripts now fail when a check fails (`tools/engine_harness.py`).
 - **Left to #368:** the three Kiln Kit checks, `kit_test.sh` and `gdcheck.sh`, already fixed there.
 - **Done, Forge:** everything under "Forge, undo that loses or breaks something" and "Forge, other faults" (`tools/undo_test.sh` is new: 161 checks pass with the 0.30.0 engine, the newest I can run here). The embedded editor tabs: no user can open one any more, only tests, so I took the line out of broken.md and put the question whether that code may go in questions.md.
-- **Now:** Kiln Kit. **Then:** code helpers, debugger and files, Git Tracker, and last Model, Level and the duplicated code.
+- **Done, Kiln Kit:** everything listed below, with 53 new checks in `tests/kit_fixture/tests/faults.gd` (they fail on the old addons). The four checks that still fail here are the three fixed in #368 and one that needs the newest engine. Whether the packages may share one base package (they carry copied code) is a question in questions.md.
+- **Now:** code helpers, debugger and files. **Then:** Git Tracker's Release point once Clay's branch is in `release`, and last Model, Level and the duplicated code.
 - **Base:** the user asked me to work from `release`, so my branch does not start from #368. I do the Model and Level part once #368 is in `release`.
 
 ## Fixes: Slate
