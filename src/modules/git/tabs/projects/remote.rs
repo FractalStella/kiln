@@ -90,11 +90,20 @@ pub fn my_profile(token: &str) -> anyhow::Result<crate::team::Member> {
     }
     Ok(person_from(&v))
 }
-pub fn project_people(token: &str, slug: &str) -> anyhow::Result<Vec<crate::team::Member>> {
+/// The people of a repository on GitHub.
+pub struct People {
+    pub list: Vec<crate::team::Member>,
+    /// GitHub tells who can open it only to those who may push. Without that, these are the people who committed to it.
+    pub only_committed: bool,
+}
+pub fn project_people(token: &str, slug: &str) -> anyhow::Result<People> {
     slug_ok(slug)?;
-    let list = |what: &str| api(token, "GET", &format!("https://api.github.com/repos/{slug}/{what}?per_page=100"), None);
-    let found = list("collaborators").or_else(|_| list("contributors"))?;
-    Ok(found.as_array().cloned().unwrap_or_default().iter().filter(|v| v["type"].as_str() != Some("Bot")).map(person_from).collect())
+    let list = |what: &str| super::net::api_list(token, &format!("https://api.github.com/repos/{slug}/{what}"));
+    let (found, only_committed) = match list("collaborators") {
+        Ok(found) => (found, false),
+        Err(_) => (list("contributors")?, true),
+    };
+    Ok(People { list: found.iter().filter(|v| v["type"].as_str() != Some("Bot")).map(person_from).collect(), only_committed })
 }
 pub fn add_collaborator(token: &str, slug: &str, user: &str) -> anyhow::Result<String> {
     slug_ok(slug)?;
@@ -103,7 +112,7 @@ pub fn add_collaborator(token: &str, slug: &str, user: &str) -> anyhow::Result<S
         return Err(anyhow::anyhow!("Type a GitHub username, such as octocat"));
     }
     if token.is_empty() {
-        return Err(anyhow::anyhow!("Authentication required: sign in to GitHub"));
+        return Err(anyhow::anyhow!("{}. Sign in to GitHub", super::net::TOKEN_REFUSED));
     }
     let url = format!("https://api.github.com/repos/{slug}/collaborators/{user}");
     let answer = ureq::put(&url)
@@ -196,9 +205,16 @@ pub fn steamcmd_url() -> &'static str {
         "https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz"
     }
 }
+fn steamcmd_in(folder: &Path) -> PathBuf {
+    folder.join(if cfg!(windows) { "steamcmd.exe" } else { "steamcmd.sh" })
+}
+/// The steamcmd that Kiln downloaded, or else the one that is installed.
+pub fn steamcmd_here() -> PathBuf {
+    steamcmd_dir().map(|d| steamcmd_in(&d)).filter(|exe| exe.exists()).unwrap_or_else(|| "steamcmd".into())
+}
 pub fn steamcmd(log: &(dyn Fn(String) + Sync)) -> anyhow::Result<PathBuf> {
     let d = steamcmd_dir().context("No data folder")?;
-    let exe = d.join(if cfg!(windows) { "steamcmd.exe" } else { "steamcmd.sh" });
+    let exe = steamcmd_in(&d);
     if exe.exists() {
         return Ok(exe);
     }
@@ -230,11 +246,22 @@ fn program_path(program: &str, search: Option<std::ffi::OsString>, windows: bool
     }
     plain
 }
+/// The program and the arguments of an editor setting. A program whose path has spaces stands in quotes, or alone.
+fn editor_parts(editor: &str) -> Option<(&str, Vec<&str>)> {
+    let editor = editor.trim();
+    if Path::new(editor).is_file() {
+        return Some((editor, vec![]));
+    }
+    let (program, rest) = match editor.strip_prefix('"') {
+        Some(quoted) => quoted.split_once('"')?,
+        None => editor.split_once(char::is_whitespace).unwrap_or((editor, "")),
+    };
+    (!program.is_empty()).then(|| (program, rest.split_whitespace().collect()))
+}
 pub fn open_with(editor: &str, path: &Path) -> anyhow::Result<()> {
-    let mut parts = editor.split_whitespace();
-    let prog = parts.next().context("No editor set for this project")?;
+    let (prog, args) = editor_parts(editor).context("No editor set for this project")?;
     crate::quiet_command::quiet_command(program_path(prog, std::env::var_os("PATH"), cfg!(windows)))
-        .args(parts)
+        .args(args)
         .arg(path)
         .spawn()
         .map(|_| ())

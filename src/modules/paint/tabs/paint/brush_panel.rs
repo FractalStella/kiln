@@ -87,11 +87,7 @@ impl Paint {
         let tip = "In Mine, where the Brushes module sees them";
         if menu::item_if(ui, changed, "save", "Save changes to this brush").on_hover_text(tip).clicked() {
             let b = self.kit.brush().clone();
-            if let Err(e) = library::save(&b) {
-                notify(Level::Error, format!("Could not save the brush: {e:#}"));
-            }
-            self.kit.saved(b);
-            self.brushes.brushes_mine = load_mine();
+            self.keep_brush(b);
             ui.close();
         }
         let folder = library::dir();
@@ -129,10 +125,13 @@ impl Paint {
     fn reset_after_delete(&mut self) {
         let gone = self.kit.brush().uuid.clone();
         self.kit.deleted(&gone);
-        self.change_shelf(|s| s.favourites.retain(|u| *u != gone));
+        self.change_shelf(|s| {
+            s.favourites.retain(|u| *u != gone);
+            s.unpin(&gone);
+        });
     }
 
-    /// The name field and Save button of the header's plus.
+    /// The name field and Save button of the header's Save.
     fn save_brush_form(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.add(
@@ -172,12 +171,20 @@ impl Paint {
         if b.author == "Kiln" {
             b.author.clear();
         }
-        self.brushes.brush_name.clear();
+        if self.keep_brush(b) {
+            self.brushes.brush_name.clear();
+        }
+    }
+
+    /// Writes `b` to Mine. False when that failed: the brush in use then still counts as changed, to save again.
+    fn keep_brush(&mut self, b: Brush) -> bool {
         if let Err(e) = library::save(&b) {
             notify(Level::Error, format!("Could not save the brush: {e:#}"));
+            return false;
         }
         self.kit.saved(b);
         self.brushes.brushes_mine = load_mine();
+        true
     }
 
     /// The brush as it is stored (built in or in Mine), before any change made in Paint.

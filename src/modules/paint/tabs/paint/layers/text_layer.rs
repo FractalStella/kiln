@@ -274,18 +274,20 @@ impl Stack {
         self.list[self.active].text = Some(t);
     }
     /// Gives the current text layer new settings and makes its pixels again. `undo` makes it one undo step; the
-    /// keystrokes of one edit pass false after the first so the history keeps one step for the whole edit. Does
-    /// nothing on a layer that is not a text layer, or whose pixels are locked.
+    /// keystrokes of one edit pass false after the first so the history keeps one step for the whole edit; when that
+    /// step is no longer the last one, a new one starts. Does nothing on a layer that is not a text layer, or whose
+    /// pixels are locked.
     pub fn retext(&mut self, live: &mut PixBuf, t: TextLayer, undo: bool) {
         if self.list[self.active].text.is_none() || self.list[self.active].lock_pixels {
             return;
         }
+        let uid = self.list[self.active].uid;
+        let undo = undo || !matches!(self.history.last(), Some((Step::Text(u, _), _)) if *u == uid);
         // The words are the layer's pixels, never its mask.
         self.edit_mask(live, false);
         if !undo && let Some(old) = self.list[self.active].text.clone() {
             // A keystroke only touches the old and new boxes, so only that part of the layer is made again.
             let (r, px) = paint_rect(&old, &t, live.w, live.h);
-            let uid = self.list[self.active].uid;
             if let Some((Step::Text(u, pair), _)) = self.history.last_mut()
                 && *u == uid
             {
@@ -308,7 +310,6 @@ impl Stack {
         if !t.blank() {
             self.list[self.active].name = t.title();
         }
-        let uid = self.list[self.active].uid;
         if undo {
             let before = self.list[self.active].text.replace(t.clone());
             live.replace_all(live.w, live.h, px);

@@ -35,3 +35,23 @@ fn every_page_draws_and_shows_what_it_is_for() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn another_project_starts_with_empty_fields() {
+    let (one, two) = (std::env::temp_dir().join("kiln-tools-one"), std::env::temp_dir().join("kiln-tools-two"));
+    let ctx = egui::Context::default();
+    ctx.set_fonts(theme::fonts(true));
+    let mut t = GitTools { open: true, ..Default::default() };
+    let mut cfg = net::Cfg::default();
+    let mut draw = |t: &mut GitTools, at: &Path| {
+        crate::theme::run_headless(&ctx, egui::RawInput::default(), |ui| {
+            t.show(ui.ctx(), at, "main", None, &mut cfg);
+        });
+    };
+    draw(&mut t, &one);
+    t.issue_title = "For the first".into();
+    draw(&mut t, &one);
+    assert_eq!(t.issue_title, "For the first");
+    draw(&mut t, &two);
+    assert!(t.issue_title.is_empty() && t.open);
+}

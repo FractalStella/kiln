@@ -55,8 +55,10 @@ fn field(ui: &mut egui::Ui, label: &str, text: &mut String, example: &str, width
 
 impl Projects {
     pub(super) fn release_panel(&mut self, ui: &mut egui::Ui, p: &Project) {
-        if !self.release_read {
-            self.release_read = true;
+        // Forge writes the presets too.
+        let written = std::fs::metadata(p.path.join("export_presets.cfg")).and_then(|m| m.modified()).ok();
+        if self.release_read != Some(written) {
+            self.release_read = Some(written);
             self.presets = core::godot_presets(&p.path);
             self.changelog = net::changelog(&p.path);
         }
@@ -192,7 +194,7 @@ impl Projects {
                 if theme::quiet_button(ui, "Write build files", tip).clicked() {
                     self.acts.push(Act::SteamPrep);
                 }
-                if theme::quiet_button(ui, "Upload to Steam", "Needs Valve's steamcmd installed").clicked() {
+                if theme::quiet_button(ui, "Upload to Steam", "Needs Valve's steamcmd, installed or from ☰ > Project setup").clicked() {
                     self.acts.push(Act::SteamUp);
                 }
             });

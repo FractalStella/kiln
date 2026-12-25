@@ -6,7 +6,7 @@ use crate::{
     theme::{self, size},
     ui::{menu, tree_list},
 };
-use eframe::egui::{self, Color32, RichText, vec2};
+use eframe::egui::{self, RichText, vec2};
 use std::{
     path::{Path, PathBuf},
     sync::mpsc,
@@ -28,28 +28,62 @@ const FOLDER_SHARE: f32 = 0.45;
 /// The height of the diff under the files, where there is no room beside them.
 const NARROW_DIFF_H: f32 = 340.0;
 
-pub(super) fn dot(ui: &mut egui::Ui, m: &crate::team::Member) {
-    let (r, _) = ui.allocate_exact_size(vec2(20.0, 20.0), egui::Sense::hover());
-    ui.painter().circle_filled(r.center(), 9.0, Color32::from_rgb(m.colour[0], m.colour[1], m.colour[2]));
-    let initials: String = m.name.split_whitespace().filter_map(|w| w.chars().next()).take(2).collect();
-    ui.painter().text(
-        r.center(),
-        egui::Align2::CENTER_CENTER,
-        initials.to_uppercase(),
-        egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
-        crate::theme::TEXT,
-    );
+/// Across a person's disc beside their name.
+const AVATAR: f32 = size::ICON + size::GAP_S;
+
+/// When a file was last written, and how long it is.
+type Stamp = Option<(std::time::SystemTime, u64)>;
+
+/// How the project stands, read in the background: every part of it runs git or reads files.
+#[derive(Default)]
+struct Look {
+    now: vcs::Standing,
+    /// Of each file of `now`, so that a second edit of a changed file is seen too.
+    stamps: Vec<Stamp>,
+    /// Why git could not say how the project stands.
+    trouble: Option<String>,
+    merging: bool,
+    /// A rebase or bisect that only a terminal can end.
+    elsewhere: Option<&'static str>,
+    /// The clashing files that are text, and whether each still has conflict markers.
+    marked: std::collections::BTreeMap<String, bool>,
+    /// Why git would refuse a commit for lack of a name or e-mail.
+    unnamed: Option<String>,
+}
+
+impl Look {
+    fn at(project: &Path) -> Look {
+        let (now, trouble) = match vcs::standing(project) {
+            Ok(now) => (now, None),
+            Err(e) => (Default::default(), Some(format!("{e:#}"))),
+        };
+        let stamp = |f: &FileState| std::fs::metadata(project.join(&f.path)).ok().and_then(|m| Some((m.modified().ok()?, m.len())));
+        let marks = |f: &FileState| {
+            let bytes = std::fs::read(project.join(&f.path)).ok().filter(|b| vcs::is_text(b))?;
+            Some((f.path.clone(), vcs::has_markers(&String::from_utf8_lossy(&bytes))))
+        };
+        Look {
+            stamps: now.files.iter().map(stamp).collect(),
+            marked: now.files.iter().filter(|f| f.conflicted).filter_map(marks).collect(),
+            now,
+            trouble,
+            merging: vcs::in_merge(project),
+            elsewhere: vcs::elsewhere(project),
+            unnamed: unnamed(project),
+        }
+    }
 }
 
 #[derive(Default)]
 pub(crate) struct Commit {
     project: PathBuf,
     files: Vec<FileState>,
+    /// The rest of how the project stands.
+    look: Look,
     pub(crate) summary: String,
     pub(super) body: String,
     with: Vec<String>,
     skip: std::collections::BTreeSet<String>,
-    merging: bool,
     profile: Option<mpsc::Receiver<anyhow::Result<crate::team::Member>>>,
     pub(crate) branch: String,
     picked: Option<String>,
@@ -62,13 +96,13 @@ pub(crate) struct Commit {
     amend_of: (Option<String>, String),
     /// The note of "Store changes for later" while it is asked for.
     store: Option<String>,
-    watch: Option<mpsc::Receiver<(Vec<FileState>, Option<String>)>>,
+    watch: Option<mpsc::Receiver<Look>>,
     looked: Option<Instant>,
     ask: Option<Danger>,
     /// The clashing files that are being fixed by hand, by their path.
     drafts: std::collections::BTreeMap<String, Draft>,
-    /// Why git would refuse a commit for lack of a name or e-mail.
-    unnamed: Option<String>,
+    /// Another git task runs, so nothing here may change the project.
+    pub(super) busy: bool,
     /// Shown outside Git Tracker (Forge's dock), where there is no Push button.
     elsewhere: bool,
 }
@@ -92,8 +126,12 @@ pub(super) fn full_message(summary: &str, body: &str) -> String {
 }
 
 pub(super) fn with_people(message: &str, team: &crate::team::Team, with: &[String]) -> String {
-    let lines: Vec<String> =
-        with.iter().filter_map(|n| team.who(n)).map(|m| format!("Co-authored-by: {} <{}>", m.name.trim(), m.email.trim())).collect();
+    // Without an e-mail or a GitHub name there is only the name to credit.
+    let credit = |m: &crate::team::Member| match vcs::who_commits(Some(m.clone()), None) {
+        Ok((name, email)) => format!("Co-authored-by: {name} <{email}>"),
+        Err(_) => format!("Co-authored-by: {}", m.name.trim()),
+    };
+    let lines: Vec<String> = with.iter().filter_map(|n| team.who(n)).map(credit).collect();
     if lines.is_empty() { message.to_string() } else { format!("{message}\n\n{}", lines.join("\n")) }
 }
 
@@ -120,7 +158,13 @@ fn lines(files: &[FileState], skip: &std::collections::BTreeSet<String>) -> Vec<
 }
 
 fn letter(f: &FileState) -> char {
-    if f.conflicted { '!' } else { f.unstaged.or(f.staged).unwrap_or('M') }
+    if f.conflicted {
+        '!'
+    } else if f.from.is_some() && f.unstaged != Some('D') {
+        'R'
+    } else {
+        f.unstaged.or(f.staged).unwrap_or('M')
+    }
 }
 
 /// The link that says who commits, while nobody is picked.
@@ -169,9 +213,10 @@ fn file_row(ui: &mut egui::Ui, id: egui::Id, f: &FileState, selected: bool, mut 
         'A' => "New file",
         'D' => "Deleted",
         '!' => "Conflict: both sides changed it",
-        'R' => "Renamed",
         _ => "Changed",
     };
+    let renamed = f.from.as_ref().filter(|_| letter == 'R').map(|from| format!("Renamed from {from}"));
+    let word = renamed.as_deref().unwrap_or(word);
     let row = tree_list::Row::new(id, name).height(size::ROW).selected(selected);
     let shown = row.show(ui, |ui, part| match part {
         tree_list::Part::Picture => tick(ui),
@@ -205,23 +250,32 @@ impl Commit {
         if self.project != project {
             *self = Commit { project: project.to_path_buf(), ..Default::default() };
         }
-        let mut files = vcs::file_states(project);
-        if files.iter().any(|f| f.conflicted && vcs::can_combine(&f.path)) && vcs::auto_combine(project) > 0 {
+        super::shelf::give_back_left_over(project);
+        let mut look = Look::at(project);
+        if look.now.files.iter().any(|f| f.conflicted) && vcs::combine_untouched(project) > 0 {
             notify(Level::Success, "Combined: everyone's work is kept");
-            files = vcs::file_states(project);
+            look = Look::at(project);
         }
-        self.take(files);
-        self.unnamed = unnamed(project);
+        // An answer that was asked for before this one is older.
+        self.watch = None;
+        self.take(look);
         self.looked = Some(Instant::now());
     }
 
-    fn take(&mut self, files: Vec<FileState>) {
-        self.merging = !self.project.as_os_str().is_empty() && vcs::in_merge(&self.project);
-        if files != self.files {
+    /// Whether files wait for the user's choice.
+    pub(super) fn clashes(&self) -> bool {
+        self.files.iter().any(|f| f.conflicted)
+    }
+
+    fn take(&mut self, mut look: Look) {
+        let files = std::mem::take(&mut look.now.files);
+        if files != self.files || look.stamps != self.look.stamps {
             self.preview = None;
         }
         self.files = files;
-        self.drop_old_amend();
+        self.look = look;
+        let head = self.look.now.head.clone();
+        self.drop_old_amend(head);
         self.drafts.retain(|p, _| self.files.iter().any(|f| f.conflicted && &f.path == p));
         // One file is always picked while there are any, so the work area never says that nothing changed.
         if !self.picked.as_ref().is_some_and(|p| self.files.iter().any(|f| &f.path == p)) {
@@ -234,10 +288,10 @@ impl Commit {
         let mut changed = false;
         if let Some(rx) = &self.watch {
             match rx.try_recv() {
-                Ok((files, unnamed)) => {
-                    self.unnamed = unnamed;
-                    changed = files != self.files;
-                    self.take(files);
+                Ok(look) => {
+                    let (now, was) = (&look.now, &self.look.now);
+                    changed = now.files != self.files || (&now.branch, &now.head) != (&was.branch, &was.head);
+                    self.take(look);
                     self.watch = None;
                 }
                 Err(mpsc::TryRecvError::Disconnected) => self.watch = None,
@@ -250,7 +304,7 @@ impl Commit {
             let project = self.project.clone();
             let wake = ctx.clone();
             std::thread::spawn(move || {
-                let _ = tx.send((vcs::file_states(&project), unnamed(&project)));
+                let _ = tx.send(Look::at(&project));
                 wake.request_repaint();
             });
             self.watch = Some(rx);
@@ -287,7 +341,7 @@ impl Commit {
                 };
                 column(ui, list, &mut |ui| {
                     // The conflict list needs its own scroll; without one the file list is the only scroll.
-                    if self.merging {
+                    if self.settling() {
                         egui::ScrollArea::vertical()
                             .id_salt("commit_side")
                             .auto_shrink([false, false])
@@ -369,11 +423,33 @@ impl Commit {
         });
     }
 
+    /// Whether the project may be changed now; says why when not.
+    pub(super) fn free(&self) -> bool {
+        if self.busy {
+            notify(Level::Warn, "Another git task is still running. Wait for it to finish");
+        }
+        !self.busy
+    }
+
+    /// Whether the list of conflicts shows: in a merge, and after stored changes clashed.
+    fn settling(&self) -> bool {
+        self.look.merging || self.clashes()
+    }
+
     fn changed_files(&mut self, ui: &mut egui::Ui, narrow: bool) {
-        let merging = self.merging;
+        let merging = self.look.merging;
+        if let Some(name) = self.look.elsewhere {
+            theme::note(ui, theme::Tone::Gold, &format!("A git {name} is not finished. Continue or end it in a terminal."));
+        }
         if merging {
             self.skip.clear();
+        }
+        if self.settling() {
             self.conflict_panel(ui);
+        }
+        // The work area says why.
+        if self.look.trouble.is_some() {
+            return;
         }
         if self.files.is_empty() {
             ui.label(RichText::new("No changed files").color(theme::TEXT_MUTED));
@@ -492,13 +568,15 @@ impl Commit {
 
     /// The one way to commit.
     fn commit_button(&mut self, ui: &mut egui::Ui, did: &mut Option<anyhow::Result<()>>) {
-        let merging = self.merging;
+        let merging = self.look.merging;
         let ticked = self.files.iter().filter(|f| !self.skip.contains(&f.path)).count();
         let conflicts = self.files.iter().filter(|f| f.conflicted).count();
         let team = crate::team::load();
-        let why = if conflicts > 0 {
+        let why = if self.busy {
+            "Another task is still running".to_string()
+        } else if conflicts > 0 {
             "Solve the conflicts above first".to_string()
-        } else if let Some(missing) = &self.unnamed {
+        } else if let Some(missing) = &self.look.unnamed {
             if team.mine().is_none() { "Set your name to commit first".to_string() } else { missing.clone() }
         } else if ticked == 0 && !self.amend {
             "Tick the files to put in the commit".to_string()
@@ -507,7 +585,7 @@ impl Commit {
         };
         let written = !self.summary.trim().is_empty();
         // A merge can always be finished: it may leave no file changed, and it needs no message of its own.
-        let can = conflicts == 0 && self.unnamed.is_none() && (merging || written && (ticked > 0 || self.amend));
+        let can = !self.busy && conflicts == 0 && self.look.unnamed.is_none() && (merging || written && (ticked > 0 || self.amend));
         let label = if merging {
             "Finish the merge".to_string()
         } else if self.amend {
@@ -572,8 +650,8 @@ impl Commit {
 
     /// Switches the change of the last commit off once that is another commit (a switch of branch, a pull, a reset), so
     /// it never replaces one the user did not mean. True when it did.
-    fn drop_old_amend(&mut self) -> bool {
-        let old = self.amend && crate::platform::git::commit_id(&self.project, "HEAD") != self.amend_of.0;
+    fn drop_old_amend(&mut self, head: Option<String>) -> bool {
+        let old = self.amend && head != self.amend_of.0;
         if old {
             self.set_amend(false);
         }
@@ -581,11 +659,11 @@ impl Commit {
     }
 
     fn commit_now(&mut self, team: &crate::team::Team) -> anyhow::Result<()> {
-        if self.drop_old_amend() {
+        if self.drop_old_amend(crate::platform::git::commit_id(&self.project, "HEAD")) {
             anyhow::bail!("The last commit is another one now, so nothing was changed. Look at the message, then commit again");
         }
         let mut message = full_message(&self.summary, &self.body);
-        if self.merging && message.is_empty() {
+        if self.look.merging && message.is_empty() {
             message = "Merge".into();
         }
         let hash = self.commit_ticked(&with_people(&message, team, &self.with))?;
@@ -601,18 +679,18 @@ impl Commit {
 
     fn commit_ticked(&self, message: &str) -> anyhow::Result<String> {
         let p = &self.project;
-        vcs::stage_all(p)?;
+        let left_out = |path: &str| self.skip.contains(path);
+        let ticked = self.files.iter().filter(|f| !left_out(&f.path));
+        // An old name can be in use again by a new file with a tick of its own.
+        let ticked = ticked.flat_map(|f| std::iter::once(f.path.as_str()).chain(f.from.as_deref())).filter(|f| !left_out(f)).collect();
         if vcs::in_merge(p) {
+            vcs::all_settled(p)?;
+            vcs::stage_only(p, &ticked, true)?;
             return vcs::finish_merge(p, message);
         }
-        let done = self
-            .files
-            .iter()
-            .filter(|f| self.skip.contains(&f.path))
-            .try_for_each(|f| vcs::unstage(p, &f.path))
-            .and_then(|_| vcs::commit_staged(p, message, self.amend));
+        let done = vcs::stage_only(p, &ticked, false).and_then(|_| vcs::commit_staged(p, message, self.amend));
         if done.is_err() {
-            for f in vcs::file_states(p).iter().filter(|f| f.staged.is_some()) {
+            for f in vcs::changes(p).unwrap_or_default().iter().filter(|f| f.staged.is_some()) {
                 let _ = vcs::unstage(p, &f.path);
             }
         }
@@ -633,7 +711,7 @@ impl Commit {
                             match saved {
                                 Err(e) => notify(Level::Error, format!("{e:#}")),
                                 Ok(()) => {
-                                    self.unnamed = unnamed(&self.project);
+                                    self.look.unnamed = unnamed(&self.project);
                                     notify(Level::Success, format!("Connected to GitHub as {}", team.members[at].name));
                                 }
                             }
@@ -671,20 +749,20 @@ impl Commit {
         let tip = "Your commits carry this person's name and e-mail";
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if !self.merging {
+                if !self.look.merging {
                     menu::icon(ui, "dots", "More to do with the changes", |ui| self.changes_menu(ui));
                 }
                 let wrapped = egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true);
                 ui.with_layout(wrapped, |ui| {
                     if let Some(m) = &mine {
-                        dot(ui, m);
+                        crate::ui::avatar::show(ui, AVATAR, &m.name, m.colour);
                         let label = RichText::new(format!("Committing as {}", m.name)).color(theme::TEXT);
                         crate::theme::kit::menu_button(ui, label, |ui| people(ui, &mut pick, &mut connect, &mut open_team))
                             .response
                             .on_hover_text(tip);
                     } else {
                         // A plain line with a link: it is something to do, not a warning or a second button.
-                        let say = if self.unnamed.is_some() { "Set your name to commit" } else { "Nobody picked yet" };
+                        let say = if self.look.unnamed.is_some() { "Set your name to commit" } else { "Nobody picked yet" };
                         let link_w = theme::button_width(ui, WHO);
                         // Beside the link only where both fit on the line.
                         if ui.available_width() >= link_w + theme::button_width(ui, say) {
@@ -706,7 +784,7 @@ impl Commit {
             if let Err(e) = saved {
                 notify(Level::Error, format!("{e:#}"));
             }
-            self.unnamed = unnamed(&self.project);
+            self.look.unnamed = unnamed(&self.project);
         }
         if connect || crate::github_login::ready("git_connect") {
             let token = super::net::load().token;

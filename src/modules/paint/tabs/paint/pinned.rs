@@ -173,7 +173,7 @@ impl Paint {
             egui::DragAndDrop::clear_payload(&ctx);
             self.change_shelf(|s| s.pin(&drag.1));
             let name = self.brush_original(&drag.1).map_or_else(String::new, |b| b.name);
-            self.status = format!("{name} is pinned to the tools. Right-click it to give it keys");
+            self.note(format!("{name} is pinned to the tools. Right-click it to give it keys"));
         }
     }
 
@@ -193,7 +193,7 @@ impl Paint {
         if let Some(uuid) = self.brushes.pin_recording.clone() {
             crate::ui::shortcuts_window::hold_recording(ctx);
             let name = self.brush_original(&uuid).map_or_else(String::new, |b| b.name);
-            self.status = format!("Press the keys for {name}. Esc cancels, Backspace removes the keys");
+            self.note(format!("Press the keys for {name}. Esc cancels, Backspace removes the keys"));
             if let Some((key, modifiers)) = take_key(ctx) {
                 self.brushes.pin_recording = None;
                 self.status.clear();
@@ -221,6 +221,7 @@ impl Paint {
                 continue;
             }
             if let Some(d) = doc.as_deref_mut() {
+                self.finish_drag(d);
                 self.xform_commit(d);
             }
             self.pick_pinned(&pin.uuid);
@@ -241,7 +242,7 @@ impl Paint {
             self.status = format!("{shown} already picks another pinned brush");
         } else {
             self.change_shelf(|s| s.set_pin_keys(uuid, &text));
-            self.status = format!("{shown} picks this brush");
+            self.note(format!("{shown} picks this brush"));
         }
     }
 }

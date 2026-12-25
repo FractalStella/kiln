@@ -45,7 +45,8 @@ impl Paint {
             ui.close();
         }
         if crate::theme::enabled_group(ui, selected, none, |ui| {
-            crate::ui::menu::item(ui, "eraser", "Erase selected area").on_hover_text("Make the selected area transparent (Delete)")
+            crate::ui::menu::item(ui, "eraser", "Erase selected area")
+                .on_hover_text(actions::with_keys("Make the selected area transparent", &actions::ERASE))
         })
         .inner
         .clicked()

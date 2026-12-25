@@ -44,9 +44,7 @@ fn authored(p: &Path, id: &str) -> Result<[(String, String); 3]> {
 /// Applies `steps` (oldest first) on top of the commit below them. Each step is cherry-picked in a detached checkout;
 /// the branch only moves at the end, so a clash leaves it as it was.
 pub fn rewrite(p: &Path, steps: &[Step]) -> Result<String> {
-    if !super::vcs::file_states(p).is_empty() {
-        bail!("Commit, stash or discard your changes first");
-    }
+    super::vcs::nothing_open(p)?;
     let branch = git::branch(p).context("Switch to a branch first")?;
     let before = editable(p, steps.len());
     let mut wanted: Vec<&str> = steps.iter().map(|s| s.id.as_str()).collect();
@@ -134,10 +132,11 @@ pub fn side_by_side(patch: &str) -> Vec<(Option<String>, Option<String>)> {
         gone.clear();
         came.clear();
     };
-    for line in patch.lines() {
-        if let Some(rest) = line.strip_prefix('-').filter(|_| !line.starts_with("--- ")) {
+    // The names of the files stand before the first @@; after it "--- " can be a line of the file.
+    for line in patch.lines().skip_while(|l| !l.starts_with("@@")) {
+        if let Some(rest) = line.strip_prefix('-') {
             gone.push(rest.to_string());
-        } else if let Some(rest) = line.strip_prefix('+').filter(|_| !line.starts_with("+++ ")) {
+        } else if let Some(rest) = line.strip_prefix('+') {
             came.push(rest.to_string());
         } else {
             flush(&mut rows, &mut gone, &mut came);

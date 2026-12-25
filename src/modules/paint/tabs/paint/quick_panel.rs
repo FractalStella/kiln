@@ -38,12 +38,12 @@ impl Paint {
     /// Adds `e` to the shown set and brings the dock up, so the painter sees where it went.
     pub(super) fn quick_add(&mut self, e: Entry) {
         let name = self.entry_name(&e).unwrap_or_else(|| "It".to_string());
-        self.status = if self.docks.quick.add(e) {
+        if self.docks.quick.add(e) {
             self.keep_quick();
-            format!("{name} is in Quick access")
+            self.note(format!("{name} is in Quick access"));
         } else {
-            format!("{name} is in Quick access already")
-        };
+            self.note(format!("{name} is in Quick access already"));
+        }
         self.show_panel(PANEL);
     }
 

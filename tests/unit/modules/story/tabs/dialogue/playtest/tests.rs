@@ -71,3 +71,21 @@ fn nothing_overlaps_in_a_wide_or_a_narrow_panel() {
         assert!(bad.is_empty(), "{size:?}: {bad:?}");
     }
 }
+
+/// Puts the play test at the first choice of the conversation, as "From the selected node" does.
+fn at_a_choice(story: &mut DialogueTab) {
+    let choice = story.d.graphs[0].nodes.iter().find(|n| n.ty == Ty::Choice).unwrap();
+    story.sel = choice.id.clone();
+    story.start_test(true);
+}
+
+#[test]
+fn a_test_can_start_at_a_choice() {
+    let mut story = DialogueTab::new();
+    make_sample(&mut story.d, &mut |_, _| 1);
+    story.fix_refs();
+    at_a_choice(&mut story);
+    assert!(story.stage.active && !story.stage.choices.is_empty());
+    story.advance();
+    assert!(story.past.is_empty(), "nothing went on, so there is nothing to go back to");
+}

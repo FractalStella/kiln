@@ -1,5 +1,7 @@
 use super::buf::{PixBuf, Rect};
+use super::fields;
 use super::ops::Img;
+use rayon::prelude::*;
 use std::sync::Arc;
 
 #[derive(Clone, Debug)]
@@ -162,18 +164,15 @@ impl Shape {
         if on.is_empty() {
             return None;
         }
-        // Three box blurs of about a third of the radius each look like a Gaussian; the margin is their reach.
-        let k = ((radius.max(0) as f32 / 3.0).ceil() as usize).max(1);
-        let m = 3 * k as i32;
+        // The blur is three box blurs of a third of the radius each, rounded up; the margin is their reach.
+        let radius = radius.max(1) as u32;
+        let m = 3 * radius.div_ceil(3) as i32;
         let area = Rect::new(on.x - m, on.y - m, on.w + 2 * m, on.h + 2 * m);
         let (w, h) = (area.w as usize, area.h as usize);
-        let mut a: Vec<f32> = (0..w * h)
+        let a: Vec<f32> = (0..w * h)
             .map(|i| self.cover((area.x + (i % w) as i32).clamp(0, width - 1), (area.y + (i / w) as i32).clamp(0, height - 1)) as f32)
             .collect();
-        for _ in 0..3 {
-            a = blur_line(&a, w, h, k, true);
-            a = blur_line(&a, w, h, k, false);
-        }
+        let a = fields::blur(&a, w, h, radius);
         Shape::trimmed_on_canvas(area, a.iter().map(|v| v.round().clamp(0.0, 255.0) as u8).collect(), width, height)
     }
 
@@ -221,10 +220,10 @@ impl Shape {
                 (false, false) => !held || !inside,
             }
         };
-        let bits = distance_rows(w, h, seed, |y, dist, out| {
+        let bits = fields::nearest(w, h, seed, |y, near, out: &mut [u8]| {
             for (x, o) in out.iter_mut().enumerate() {
                 let (cx, cy) = at(x, y);
-                let (d, c) = (dist[x].sqrt(), self.cover(cx, cy));
+                let (d, c) = (near[x].d.sqrt(), self.cover(cx, cy));
                 *o = if grow {
                     c.max(((reach + 1.0 - d).clamp(0.0, 1.0) * 255.0).round() as u8)
                 } else {
@@ -233,6 +232,14 @@ impl Shape {
             }
         });
         Shape::trimmed_on_canvas(dom, bits, width, height)
+    }
+
+    /// The part of the selection on the canvas, its mask cut together with its box; `None` when none of it is.
+    pub fn clipped(&self, width: i32, height: i32) -> Option<Shape> {
+        if self.area.clip(width, height) == self.area {
+            return Some(self.clone());
+        }
+        Shape::trimmed_on_canvas(self.area, self.bits.to_vec(), width, height)
     }
 
     /// Like `trimmed`, after cutting the mask over `area` down to the canvas.
@@ -428,6 +435,18 @@ pub fn cut(buf: &mut PixBuf, image: &Img, x0: i32, y0: i32) {
     }
 }
 
+/// Writes a premultiplied texel at byte `i` of `d`, straight again.
+pub(super) fn put(d: &mut [u8], i: usize, s: [f32; 4]) {
+    if s[3] > 0.0 {
+        for k in 0..3 {
+            d[i + k] = (s[k] / s[3]).round().clamp(0.0, 255.0) as u8;
+        }
+        d[i + 3] = s[3].round().clamp(0.0, 255.0) as u8;
+    } else {
+        d[i..i + 4].fill(0);
+    }
+}
+
 /// A texel as premultiplied colour and alpha, zero outside the picture.
 fn read_px(image: &Img, x: i32, y: i32) -> [f32; 4] {
     if x < 0 || y < 0 || x >= image.w || y >= image.h {
@@ -539,7 +558,7 @@ pub fn warp(image: &Img, p: [(f32, f32); 4], smooth: bool, canvas: (i32, i32)) -
     let (cx, cy) = (p.iter().map(|q| q.0 as f64).sum::<f64>() / 4.0, p.iter().map(|q| q.1 as f64).sum::<f64>() / 4.0);
     let side = (inv[6] * cx + inv[7] * cy + inv[8]).signum();
     let mut d = vec![0u8; (w * h * 4) as usize];
-    for y in 0..h {
+    d.par_chunks_mut((w * 4) as usize).zip(0..h).for_each(|(row, y)| {
         for x in 0..w {
             let (fx, fy) = ((x0 + x) as f64 + 0.5, (y0 + y) as f64 + 0.5);
             let den = inv[6] * fx + inv[7] * fy + inv[8];
@@ -548,16 +567,9 @@ pub fn warp(image: &Img, p: [(f32, f32); 4], smooth: bool, canvas: (i32, i32)) -
             }
             let u = ((inv[0] * fx + inv[1] * fy + inv[2]) / den) as f32 * image.w as f32;
             let v = ((inv[3] * fx + inv[4] * fy + inv[5]) / den) as f32 * image.h as f32;
-            let s = sample(image, u, v, smooth);
-            if s[3] > 0.0 {
-                let i = ((y * w + x) * 4) as usize;
-                for k in 0..3 {
-                    d[i + k] = (s[k] / s[3]).round().clamp(0.0, 255.0) as u8;
-                }
-                d[i + 3] = s[3].round().clamp(0.0, 255.0) as u8;
-            }
+            put(row, (x * 4) as usize, sample(image, u, v, smooth));
         }
-    }
+    });
     (Img { w, h, d }, x0, y0)
 }
 
@@ -593,22 +605,15 @@ pub fn transform(
     };
     let (w, h) = ((x1 - x0) as i32, (y1 - y0) as i32);
     let mut d = vec![0u8; (w * h * 4) as usize];
-    for y in 0..h {
+    d.par_chunks_mut((w * 4) as usize).zip(0..h).for_each(|(row, y)| {
         for x in 0..w {
             let dx = (x0 - px + x as i64) as f32 + 0.5 - full_w as f32 / 2.0;
             let dy = (y0 - py + y as i64) as f32 + 0.5 - full_h as f32 / 2.0;
             let u = ((dx * cos + dy * sin) / sx + half_w) / fx;
             let v = ((-dx * sin + dy * cos) / sy + half_h) / fy;
-            let sample = sample(src, u, v, smooth);
-            if sample[3] > 0.0 {
-                let i = ((y * w + x) * 4) as usize;
-                for k in 0..3 {
-                    d[i + k] = (sample[k] / sample[3]).round().clamp(0.0, 255.0) as u8;
-                }
-                d[i + 3] = sample[3].round().clamp(0.0, 255.0) as u8;
-            }
+            put(row, (x * 4) as usize, sample(src, u, v, smooth));
         }
-    }
+    });
     (Img { w, h, d }, x0 as i32, y0 as i32)
 }
 
@@ -623,7 +628,7 @@ pub(super) fn prefiltered(image: &Img, kx: f32, ky: f32) -> Option<(Img, i32, i3
     }
     let (w, h) = ((image.w + fx - 1) / fx, (image.h + fy - 1) / fy);
     let mut d = vec![0u8; (w * h * 4) as usize];
-    for y in 0..h {
+    d.par_chunks_mut((w * 4) as usize).zip(0..h).for_each(|(row, y)| {
         for x in 0..w {
             let (mut sum, mut n) = ([0.0f32; 4], 0.0f32);
             for sy in y * fy..((y + 1) * fy).min(image.h) {
@@ -636,14 +641,14 @@ pub(super) fn prefiltered(image: &Img, kx: f32, ky: f32) -> Option<(Img, i32, i3
                 }
             }
             if sum[3] > 0.0 {
-                let i = ((y * w + x) * 4) as usize;
+                let i = (x * 4) as usize;
                 for k in 0..3 {
-                    d[i + k] = (sum[k] / sum[3]).round().clamp(0.0, 255.0) as u8;
+                    row[i + k] = (sum[k] / sum[3]).round().clamp(0.0, 255.0) as u8;
                 }
-                d[i + 3] = (sum[3] / n).round().clamp(0.0, 255.0) as u8;
+                row[i + 3] = (sum[3] / n).round().clamp(0.0, 255.0) as u8;
             }
         }
-    }
+    });
     Some((Img { w, h, d }, fx, fy))
 }
 
@@ -710,107 +715,4 @@ pub enum SelMode {
     Add,
     Subtract,
     Intersect,
-}
-
-/// A squared distance standing for "no seed anywhere": finite, so sums with it stay numbers.
-const FAR: f64 = 1e20;
-
-/// The scratch space of one line of the distance transform.
-struct DistLine {
-    f: Vec<f64>,
-    d: Vec<f64>,
-    v: Vec<usize>,
-    z: Vec<f64>,
-}
-
-impl DistLine {
-    fn new(n: usize) -> Self {
-        DistLine { f: vec![0.0; n], d: vec![0.0; n], v: vec![0; n], z: vec![0.0; n + 1] }
-    }
-    /// `d` = for each of the first `n` cells, the least (q - p)² + f(p): the lower envelope of parabolas.
-    fn run(&mut self, n: usize) {
-        let (f, d, v, z) = (&self.f, &mut self.d, &mut self.v, &mut self.z);
-        let mut k = 0;
-        v[0] = 0;
-        z[0] = f64::NEG_INFINITY;
-        z[1] = f64::INFINITY;
-        for q in 1..n {
-            let qf = q as f64;
-            let mut s;
-            loop {
-                let p = v[k] as f64;
-                s = ((f[q] + qf * qf) - (f[v[k]] + p * p)) / (2.0 * (qf - p));
-                if s > z[k] || k == 0 {
-                    break;
-                }
-                k -= 1;
-            }
-            k += 1;
-            v[k] = q;
-            z[k] = s;
-            z[k + 1] = f64::INFINITY;
-        }
-        k = 0;
-        for q in 0..n {
-            let qf = q as f64;
-            while z[k + 1] < qf {
-                k += 1;
-            }
-            let p = v[k] as f64;
-            d[q] = (qf - p) * (qf - p) + f[v[k]];
-        }
-    }
-}
-
-/// The exact squared distance from every cell of a `w` by `h` grid to the nearest cell where `seed(x, y)` holds
-/// (Felzenszwalb and Huttenlocher's two-pass transform, linear in the cells, run in parallel). Each row of distances
-/// goes to `row(y, distances, out)`, which fills that row of the returned one-byte-per-cell grid.
-fn distance_rows(w: usize, h: usize, seed: impl Fn(usize, usize) -> bool + Sync, row: impl Fn(usize, &[f64], &mut [u8]) + Sync) -> Vec<u8> {
-    use rayon::prelude::*;
-    let cols: Vec<Vec<f32>> = (0..w)
-        .into_par_iter()
-        .map_init(
-            || DistLine::new(h),
-            |l, x| {
-                for y in 0..h {
-                    l.f[y] = if seed(x, y) { 0.0 } else { FAR };
-                }
-                l.run(h);
-                l.d[..h].iter().map(|v| *v as f32).collect()
-            },
-        )
-        .collect();
-    let mut out = vec![0u8; w * h];
-    out.par_chunks_mut(w).enumerate().for_each_init(
-        || DistLine::new(w),
-        |l, (y, o)| {
-            for x in 0..w {
-                l.f[x] = cols[x][y] as f64;
-            }
-            l.run(w);
-            row(y, &l.d[..w], o);
-        },
-    );
-    out
-}
-
-/// A box blur of half-width `k` along rows (`rows`) or columns, edges counting as empty.
-fn blur_line(a: &[f32], w: usize, h: usize, k: usize, rows: bool) -> Vec<f32> {
-    let (len, lines) = if rows { (w, h) } else { (h, w) };
-    let idx = |line: usize, i: usize| if rows { line * w + i } else { i * w + line };
-    let mut out = vec![0.0; a.len()];
-    let span = (2 * k + 1) as f32;
-    for line in 0..lines {
-        let mut sum: f32 = (0..=k.min(len - 1)).map(|i| a[idx(line, i)]).sum();
-        for i in 0..len {
-            out[idx(line, i)] = sum / span;
-            if i + k + 1 < len {
-                sum += a[idx(line, i + k + 1)];
-            }
-            if i >= k {
-                sum -= a[idx(line, i - k)];
-            }
-        }
-    }
-    out
 }

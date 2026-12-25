@@ -70,7 +70,7 @@ pub(super) const PREV_FRAME: Action = Action::new("prev_frame", "Previous frame"
 pub(super) const PLAY_FRAMES: Action = Action::new("play_frames", "Play or stop the frames").not_in_palette();
 
 /// Brush opacity 10 % to 100 % on the number keys, smooth brush only.
-const OPACITY: [Action; 10] = [
+pub(super) const OPACITY: [Action; 10] = [
     Action::new("opacity_10", "Brush opacity 10%").keys(M::NONE, Key::Num1).not_in_palette(),
     Action::new("opacity_20", "Brush opacity 20%").keys(M::NONE, Key::Num2).not_in_palette(),
     Action::new("opacity_30", "Brush opacity 30%").keys(M::NONE, Key::Num3).not_in_palette(),
@@ -125,6 +125,14 @@ pub(super) fn tip(action: &Action) -> String {
     crate::ui::keymap::tooltip(TAB, action)
 }
 
+/// `text` with the action's keys after it, "Mirror the view (F)", for a tip that says more than the action's name.
+pub(super) fn with_keys(text: &str, action: &Action) -> String {
+    match crate::ui::keymap::keys_label(TAB, action) {
+        Some(keys) => format!("{text} ({keys})"),
+        None => text.to_string(),
+    }
+}
+
 /// A menu label with the keys after two spaces ("Transform  Ctrl+T"), drawn as key caps by the kit.
 pub(super) fn menu_label(action: &Action) -> String {
     crate::ui::keymap::menu_label(TAB, action)
@@ -145,6 +153,7 @@ pub(super) fn view_only(id: &str) -> bool {
                 | "grid"
                 | "tile"
                 | "play_frames"
+                | "hard_pixels"
                 | "flip_view"
                 | "rotate_left"
                 | "rotate_right"
@@ -167,7 +176,7 @@ impl Paint {
     /// Runs the actions the shell or the palette handed over since the last frame. `doc` is the open canvas; actions
     /// on a canvas wait for one. A window over the canvas (New canvas, Import...) has the keys, so they are dropped then.
     /// While an adjustment is open only view actions run: the others would land in, or throw away, its preview.
-    /// Any other action first commits an open transform; view actions leave it open.
+    /// Any other action first finishes the stroke under way and commits an open transform; view actions leave both.
     pub(super) fn run_queued(&mut self, mut doc: Option<&mut Doc>) {
         let queued = std::mem::take(&mut self.queued);
         if self.dialog.is_some() {
@@ -180,6 +189,7 @@ impl Paint {
                     continue;
                 }
                 if let Some(d) = doc.as_deref_mut() {
+                    self.finish_drag(d);
                     self.xform_commit(d);
                 }
             }

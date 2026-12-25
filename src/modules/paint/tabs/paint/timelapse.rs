@@ -328,7 +328,7 @@ impl Paint {
                 let go = animenc::GifOpts::default();
                 let vo = animenc::VideoOpts { quality: 2, bg: [255, 255, 255] };
                 let bytes = animenc::encode_with(f, &c, &go, &vo)?;
-                std::fs::write(p, bytes).map_err(|e| anyhow::anyhow!("Could not write {}: {e}", p.display()))?;
+                crate::util::files::save_file(p, bytes).map_err(|e| anyhow::anyhow!("Could not write {}: {e}", p.display()))?;
                 Ok(format!("Saved {}", p.display()))
             },
         );

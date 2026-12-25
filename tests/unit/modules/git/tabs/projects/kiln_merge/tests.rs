@@ -133,6 +133,58 @@ fn new_pictures_with_the_same_number_are_renumbered_with_their_links() {
     assert_eq!(d["images"].as_array().unwrap().len(), 3);
 }
 
+fn merged(base: Value, mine: Value, theirs: Value) -> (Value, usize) {
+    let mut r = Report::default();
+    let out = merge_json(Some(&base), &mine, theirs, "doc", &mut r);
+    (out, r.both_changed.len())
+}
+
+#[test]
+fn a_position_is_merged_number_by_number() {
+    let at = |x: f64, y: f64| json!({"at": [x, y, 0.0]});
+    assert_eq!(merged(at(0.0, 0.0), at(1.5, 0.0), at(0.0, 2.5)), (at(1.5, 2.5), 0));
+    let (out, clashes) = merged(at(0.0, 0.0), at(1.5, 0.0), at(3.5, 0.0));
+    assert_eq!((out, clashes), (at(1.5, 0.0), 1), "never four numbers in a position");
+}
+
+#[test]
+fn a_field_one_removed_and_the_other_changed_is_asked() {
+    let base = json!({"name": "Door", "lock": "red"});
+    let (out, clashes) = merged(base.clone(), json!({"name": "Door"}), json!({"name": "Door", "lock": "blue"}));
+    assert_eq!((out["lock"].as_str(), clashes), (Some("blue"), 1));
+    let (out, clashes) = merged(base.clone(), json!({"name": "Door", "lock": "blue"}), json!({"name": "Door"}));
+    assert_eq!((out["lock"].as_str(), clashes), (Some("blue"), 1));
+    let (out, clashes) = merged(base.clone(), json!({"name": "Gate", "lock": "red"}), json!({"name": "Door"}));
+    assert_eq!((out, clashes), (json!({"name": "Gate"}), 0));
+}
+
+#[test]
+fn pixels_both_painted_are_asked() {
+    let base = png(&[0, 0, 0, 255, 0, 0, 0, 255]);
+    let mine = png(&[255, 0, 0, 255, 0, 0, 0, 255]);
+    let theirs = png(&[0, 255, 0, 255, 0, 0, 255, 255]);
+    let (out, r) = merge_file("l.png", Some(&base), &mine, &theirs).unwrap();
+    assert_eq!(crate::imgfmt::decode_rgba(&out).unwrap().2, vec![255, 0, 0, 255, 0, 0, 255, 255]);
+    assert_eq!(r.both_changed, ["l.png"]);
+}
+
+#[test]
+fn a_merged_json_file_keeps_how_it_was_written() {
+    let text = |a: u8, b: u8| format!("{{\n\t\"a\": {a},\n\t\"b\": {b}\n}}\n");
+    let (out, r) = merge_file("x.json", Some(text(1, 1).as_bytes()), text(2, 1).as_bytes(), text(1, 2).as_bytes()).unwrap();
+    assert_eq!(String::from_utf8(out).unwrap(), text(2, 2));
+    assert!(r.both_changed.is_empty());
+}
+
+#[test]
+fn a_text_clash_keeps_mine_there_and_the_rest_of_theirs() {
+    let text = |a: &str, b: &str| format!("{a}\n1\n2\n3\n4\n5\n6\n{b}\n");
+    let (out, r) =
+        merge_file("a.txt", Some(text("a", "b").as_bytes()), text("mine", "b").as_bytes(), text("theirs", "new").as_bytes()).unwrap();
+    assert_eq!(String::from_utf8(out).unwrap(), text("mine", "new"));
+    assert_eq!(r.both_changed, ["a.txt"]);
+}
+
 fn repo_pair(tag: &str) -> (std::path::PathBuf, std::path::PathBuf) {
     let make = |name: &str| {
         let d = std::env::temp_dir().join(format!("kiln-merge-{tag}-{name}-{}", std::process::id()));

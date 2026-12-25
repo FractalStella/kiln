@@ -19,8 +19,11 @@ pub(super) struct Held {
     pub from_x: f32,
     pub start: i64,
     pub due: i64,
+    /// Where the bar is now: the card gets these dates when it is let go.
+    pub now: (i64, i64),
 }
 
+/// How the roadmap of one board stands on one side of the view.
 pub(super) struct Roadmap {
     pub day: f32,
     pub held: Option<Held>,
@@ -49,8 +52,22 @@ pub(super) fn dragged(grab: Grab, start: i64, due: i64, by: i64) -> (i64, i64) {
     }
 }
 
+/// Writes the dates of a bar that was moved or stretched. A card with one date keeps the other one empty, unless that end
+/// was drawn out.
+pub(super) fn set_dates(c: &mut Card, grab: Grab, (start, due): (i64, i64)) {
+    let (has_start, has_due) = (days(&c.start).is_some(), days(&c.due).is_some());
+    let both = has_start && has_due;
+    if both || grab == Grab::Start || grab == Grab::Move && has_start {
+        c.start = ymd(start);
+    }
+    if both || grab == Grab::End || grab == Grab::Move && has_due {
+        c.due = ymd(due);
+    }
+}
+
 impl Board {
     pub(super) fn roadmap_view(&mut self, ui: &mut egui::Ui, b: usize, pane: usize, f: &Flt, acts: &mut Vec<Act>) {
+        let mut road = self.roadmap.remove(&(pane, b)).unwrap_or_default();
         let bd = &self.doc.boards[b];
         let blocked = blocked_set(bd);
         let mut dated: Vec<(u32, i64, i64)> = vec![];
@@ -69,47 +86,47 @@ impl Board {
         let last = dated.iter().map(|x| x.2).max().unwrap_or(today).max(today) + 60;
         let last = last.min(first + 1500);
         let mut open_on = None;
-        if !self.roadmap.centred {
+        if !road.centred {
             let span = dated.iter().map(|x| x.1).min().zip(dated.iter().map(|x| x.2).max());
-            let (from, day) = opening(span, today, self.roadmap.day, ui.available_width() - LABEL);
-            self.roadmap.day = day;
+            let (from, day) = opening(span, today, road.day, ui.available_width() - LABEL);
+            road.day = day;
             open_on = Some(from);
         }
-        if std::mem::take(&mut self.roadmap.to_today) {
+        if std::mem::take(&mut road.to_today) {
             open_on = Some(today - 5);
         }
-        let late_unseen = self.roadmap.late_unseen;
+        let late_unseen = road.late_unseen;
         ui.horizontal(|ui| {
             if late_unseen > 0 {
-                let s = if late_unseen > 1 { "s" } else { "" };
-                ui.label(egui::RichText::new(format!("{late_unseen} overdue card{s} out of view")).color(theme::DANGER));
+                let words = crate::util::text::pl(format!("{late_unseen} overdue card(s) out of view"));
+                ui.label(egui::RichText::new(words).color(theme::DANGER));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if crate::theme::btn(ui, "Today").clicked() {
-                    self.roadmap.to_today = true;
+                    road.to_today = true;
                     ui.ctx().request_repaint();
                 }
                 ui.spacing_mut().slider_width = 110.0;
-                ui.add(crate::theme::kit::Slider::new(&mut self.roadmap.day, DAY_MIN..=DAY_MAX).show_value(false)).on_hover_text("Zoom");
+                ui.add(crate::theme::kit::Slider::new(&mut road.day, DAY_MIN..=DAY_MAX).show_value(false)).on_hover_text("Zoom");
                 ui.label(egui::RichText::new("Zoom").small().color(theme::TEXT_MUTED));
             });
         });
-        let day = self.roadmap.day;
+        let day = road.day;
         let width = LABEL + (last - first + 1) as f32 * day;
-        let mut change: Option<(u32, i64, i64)> = None;
-        let mut schedule: Option<u32> = None;
-        let held = self.roadmap.held;
+        let mut change: Option<(u32, Grab, (i64, i64))> = None;
+        let mut schedule: Option<(u32, i64)> = None;
+        let held = road.held;
         crate::theme::bars_beside(ui);
         let mut area = egui::ScrollArea::both()
             .id_salt(("board_roadmap", pane, b))
             .auto_shrink([false, false])
             .scroll_source(egui::scroll_area::ScrollSource { drag: egui::scroll_area::DragScroll::Never, ..Default::default() });
         if let Some(from) = open_on {
-            self.roadmap.centred = true;
+            road.centred = true;
             area = area.horizontal_scroll_offset(((from - first) as f32 * day).max(0.0));
         }
         let mut unseen = 0;
-        let order: Vec<u32> = dated.iter().map(|x| x.0).collect();
+        let order: Vec<u32> = dated.iter().map(|x| x.0).chain(undated.iter().copied()).collect();
         area.show_viewport(ui, |ui, seen| {
             let rows = dated.len() + if undated.is_empty() { 0 } else { undated.len() + 1 };
             let (all, _) = ui.allocate_exact_size(vec2(width, HEAD + rows as f32 * ROW + 20.0), egui::Sense::hover());
@@ -138,10 +155,7 @@ impl Board {
             }
             let mut bars: HashMap<u32, Rect> = HashMap::new();
             for (row, (id, a, z)) in dated.iter().enumerate() {
-                let (a, z) = match change {
-                    Some((c, a2, z2)) if c == *id => (a2, z2),
-                    _ => (*a, *z),
-                };
+                let (a, z) = held.filter(|h| h.id == *id).map_or((*a, *z), |h| h.now);
                 bars.insert(*id, Rect::from_min_max(pos2(x_of(a), y_of(row) + 5.0), pos2(x_of(z + 1) - 1.0, y_of(row) + ROW - 5.0)));
             }
             for col in &bd.columns {
@@ -197,19 +211,23 @@ impl Board {
                     } else {
                         Grab::Move
                     };
-                    self.roadmap.held = Some(Held { id: *id, grab, from_x: q.x, start: *a, due: *z });
+                    road.held = Some(Held { id: *id, grab, from_x: q.x, start: *a, due: *z, now: (*a, *z) });
                 }
                 if let Some(h) = held.filter(|h| h.id == *id)
                     && resp.dragged()
                     && let Some(q) = resp.interact_pointer_pos()
                 {
-                    let (a2, z2) = dragged(h.grab, h.start, h.due, ((q.x - h.from_x) / day).round() as i64);
-                    if (a2, z2) != (*a, *z) {
-                        change = Some((*id, a2, z2));
+                    let now = dragged(h.grab, h.start, h.due, ((q.x - h.from_x) / day).round() as i64);
+                    if now != h.now {
+                        road.held = Some(Held { now, ..h });
+                        ui.ctx().request_repaint();
                     }
                 }
-                if resp.drag_stopped() {
-                    self.roadmap.held = None;
+                if resp.drag_stopped()
+                    && let Some(h) = road.held.take()
+                    && h.now != (h.start, h.due)
+                {
+                    change = Some((*id, h.grab, h.now));
                 }
                 let done = col.state >= 3;
                 let late = !done && *z < today;
@@ -246,14 +264,13 @@ impl Board {
                 if resp.clicked() || title.clicked() {
                     acts.push(Act::Pick(b, *id, ui.input(|i| i.modifiers), order.clone()));
                 }
-                let text = format!("{}{}  {}", if blocked.contains(id) { "⛔ " } else { "" }, key(bd, *id), c.title);
+                let text = format!("{}  {}", key(bd, *id), c.title);
                 let tip = format!(
-                    "{}\n{} → {}  ({} day{}){}{}",
+                    "{}\n{} → {}  ({}){}{}",
                     c.title,
                     ymd(*a),
                     ymd(*z),
-                    z - a + 1,
-                    if z > a { "s" } else { "" },
+                    crate::util::text::pl(format!("{} day(s)", z - a + 1)),
                     waits_for(bd, *id).map_or(String::new(), |w| format!("\nWaits for {w}")),
                     if c.blocks.is_empty() {
                         String::new()
@@ -261,19 +278,32 @@ impl Board {
                         format!("\nBlocks {}", c.blocks.iter().map(|x| key(bd, *x)).collect::<Vec<_>>().join(", "))
                     }
                 );
-                resp.on_hover_text(&tip);
+                if resp.secondary_clicked() || title.secondary_clicked() {
+                    acts.push(Act::PickIfNot(b, *id));
+                }
+                let one = card::alone(self.pb == b, &self.picked, *id);
+                let resp = resp.on_hover_text(&tip);
+                for r in [&resp, &title] {
+                    crate::ui::menu::right_click(r, |ui| card_menu(ui, &self.doc.boards, b, one, acts));
+                }
                 p.rect_filled(label, 0.0, theme::BACKGROUND);
                 if picked || title.hovered() {
                     p.rect_filled(label, 4.0, if picked { theme::SELECTED } else { theme::DOCK });
                 }
+                let mut left = label.left() + theme::size::GAP_M;
+                if blocked.contains(id) {
+                    let mark = pos2(left + theme::size::BADGE / 2.0, label.center().y);
+                    theme::glyph_sized(&p, "warning", mark, theme::DANGER, theme::size::BADGE);
+                    left += theme::size::BADGE + theme::size::GAP_S;
+                }
                 theme::text_fit(
                     &p,
-                    pos2(label.left() + 8.0, label.center().y),
+                    pos2(left, label.center().y),
                     egui::Align2::LEFT_CENTER,
                     &text,
                     egui::FontId::proportional(crate::theme::text::BODY),
                     if done { theme::TEXT_MUTED } else { theme::TEXT },
-                    LABEL - 20.0,
+                    label.right() - left - theme::size::GAP_M,
                     false,
                 );
                 title.on_hover_text(tip);
@@ -304,8 +334,7 @@ impl Board {
                             theme::ACCENT.gamma_multiply(0.4),
                         );
                         if lane.clicked() {
-                            change = Some((*id, d, d));
-                            schedule = Some(*id);
+                            schedule = Some((*id, d));
                         }
                     }
                     let label = Rect::from_min_size(pos2(label_x, y), vec2(LABEL - 4.0, ROW));
@@ -315,8 +344,13 @@ impl Board {
                         "Card",
                     );
                     if title.clicked() {
-                        acts.push(Act::Pick(b, *id, ui.input(|i| i.modifiers), vec![]));
+                        acts.push(Act::Pick(b, *id, ui.input(|i| i.modifiers), order.clone()));
                     }
+                    if title.secondary_clicked() {
+                        acts.push(Act::PickIfNot(b, *id));
+                    }
+                    let one = card::alone(self.pb == b, &self.picked, *id);
+                    crate::ui::menu::right_click(&title, |ui| card_menu(ui, &self.doc.boards, b, one, acts));
                     p.rect_filled(label, 0.0, theme::BACKGROUND);
                     theme::text_fit(
                         &p,
@@ -365,21 +399,25 @@ impl Board {
                 }
             }
         });
-        if unseen != self.roadmap.late_unseen {
-            self.roadmap.late_unseen = unseen;
+        if unseen != road.late_unseen {
+            road.late_unseen = unseen;
             ui.ctx().request_repaint();
         }
         if !ui.input(|i| i.pointer.any_down()) {
-            self.roadmap.held = None;
+            road.held = None;
         }
-        if let Some((id, a, z)) = change
+        self.roadmap.insert((pane, b), road);
+        if let Some((id, grab, dates)) = change
             && let Some(c) = card_mut(&mut self.doc.boards[b], id)
         {
-            c.start = ymd(a);
-            c.due = ymd(z);
-            if schedule == Some(id) {
-                acts.push(Act::Pick(b, id, Default::default(), vec![]));
-            }
+            set_dates(c, grab, dates);
+        }
+        if let Some((id, day)) = schedule
+            && let Some(c) = card_mut(&mut self.doc.boards[b], id)
+        {
+            c.start = ymd(day);
+            c.due = ymd(day);
+            acts.push(Act::Pick(b, id, Default::default(), vec![]));
         }
     }
 }

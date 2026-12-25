@@ -84,3 +84,14 @@ fn a_section_that_is_emptied_stays_open() {
     assert!(drawn(1, false), "the last step went");
     assert!(!drawn(2, false), "an empty one starts shut");
 }
+
+#[test]
+fn a_file_of_the_project_is_kept_from_its_folder() {
+    let folder = Path::new("/work/game");
+    let inside = folder.join("art").join("crane.png");
+    assert_eq!(link_to(Some(folder), &inside), "art/crane.png");
+    assert_eq!(linked_path(Some(folder), "art/crane.png"), inside);
+    let outside = Path::new("/work/notes.txt");
+    assert_eq!(link_to(Some(folder), outside), outside.display().to_string());
+    assert_eq!(link_to(None, &inside), inside.display().to_string());
+}

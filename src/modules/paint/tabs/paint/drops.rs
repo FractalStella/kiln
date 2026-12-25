@@ -67,7 +67,10 @@ impl panel::Host for BrushHost<'_> {
     fn hint(&self, id: Key) -> Option<String> {
         match id {
             key::SIZE => Some(format!("{} and {} change it", actions::keys(&actions::SMALLER), actions::keys(&actions::BIGGER))),
-            key::OPACITY => Some("The number keys set it".into()),
+            key::OPACITY => {
+                let [first, .., last] = &actions::OPACITY;
+                Some(format!("{} to {} set it", actions::keys(first), actions::keys(last)))
+            }
             _ => None,
         }
     }
@@ -206,7 +209,7 @@ impl Paint {
 fn paper_rows(ui: &mut egui::Ui, o: &mut Opts) {
     theme::section(ui, "Paper (every brush)");
     ui.horizontal(|ui| {
-        crate::forge_ui::toggle(ui, &mut o.paper, "Paper", "Paper texture: every brush stroke catches on it");
+        theme::kit::switch(ui, &mut o.paper, "Paper", "Paper texture: every brush stroke catches on it");
     });
     if !o.paper {
         return;
