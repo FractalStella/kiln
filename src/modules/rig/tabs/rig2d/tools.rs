@@ -822,13 +822,6 @@ impl Rig2d {
                 done |= r.drag_stopped() || r.lost_focus();
             }};
         }
-        ui.horizontal(|ui| {
-            if crate::ui::colour::button(ui, &mut lq.color).changed() {
-                moved = true;
-                done = true;
-            }
-            ui.label("Colour");
-        });
         // A jet sets it with its stream, in the section above.
         if lq.v2.mode != liquid2::Mode::Jet {
             sl!(lq.thickness, 2.0..=160.0, "thickness px");
