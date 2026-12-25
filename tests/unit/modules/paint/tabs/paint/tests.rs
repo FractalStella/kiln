@@ -144,6 +144,15 @@ fn selections_move_without_new_holes_and_clear_from_every_tool() {
     paint.pick.sel = Some(Rect::new(1, 1, 5, 5));
     press(&mut paint, &mut doc, egui::Modifiers::NONE, egui::Key::Escape);
     assert!(paint.pick.sel.is_none(), "Esc deselects");
+
+    // Fill selection's keys (Alt+Delete, Alt+Backspace) fill, and Backspace does not also erase.
+    paint.pick.sel = Some(Rect::new(1, 1, 5, 5));
+    paint.queued.push(actions::FILL.id);
+    paint.run_queued(Some(&mut doc));
+    let filled = doc.buf.get(3, 3);
+    assert_eq!(filled[..3], paint.col.c1[..3], "filled with the main colour");
+    press(&mut paint, &mut doc, egui::Modifiers::ALT, egui::Key::Backspace);
+    assert_eq!(doc.buf.get(3, 3), filled);
 }
 #[test]
 fn tool_buttons_show_their_name_and_hint_on_hover() {

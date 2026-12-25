@@ -656,6 +656,8 @@ fn chain(d: &Dialogue, g: &Graph, head: &str, nm: &Names, vars: &HashSet<String>
                     *o += &format!("{body}{node}{who}{}{}\n", marks(&look), marks(&tags));
                     break 'line next(o, &n.next);
                 }
+                // "Name: text" is only read back as a speaker for a plain, short name.
+                let by_tag = !who.is_empty() && !reads_as_name(&who);
                 let mut lines: Vec<&str> = n.text.lines().collect();
                 if lines.is_empty() {
                     lines.push("");
@@ -663,13 +665,14 @@ fn chain(d: &Dialogue, g: &Graph, head: &str, nm: &Names, vars: &HashSet<String>
                 for (i, l) in lines.iter().enumerate() {
                     let body = text(l, vars, false);
                     let body = if body.trim().is_empty() { "…".to_string() } else { body };
-                    let l = if who.is_empty() {
+                    let l = if who.is_empty() || by_tag {
                         // Ink has no narrator: a colon would make what stands before it a speaker.
                         body.replacen(": ", "\\: ", 1)
                     } else {
                         format!("{}: {body}", text(&who, vars, false))
                     };
                     let own = if i == 0 { marks(&tags) } else { String::new() };
+                    let l = if by_tag { format!("{l} #speaker:{}", tag(&who)) } else { l };
                     *o += &format!("{l}{}{own}\n", marks(&look));
                 }
                 next(o, &n.next)

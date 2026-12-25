@@ -138,11 +138,7 @@ impl DialogueTab {
                     self.images.link(id, t.id, t.rev);
                     let nm = if p.name.trim().is_empty() { "expr".to_string() } else { p.name.trim().to_string() };
                     if let Some(ch) = self.d.characters.iter_mut().find(|c| c.id == cid) {
-                        if let Some(e) = ch.portraits.iter_mut().find(|q| q.tex.is_none() && q.name == nm) {
-                            e.tex = Some(id);
-                        } else {
-                            ch.portraits.push(Portrait { name: nm, tex: Some(id) });
-                        }
+                        ch.set_portrait(&nm, id);
                     }
                     self.mark_struct();
                     self.commit_now();
@@ -156,23 +152,21 @@ impl DialogueTab {
     pub(super) fn placeholder(&mut self, ch_id: &str, cx: &mut TabCtx) {
         let Some(ci) = self.d.characters.iter().position(|c| c.id == ch_id) else { return };
         let ch = &self.d.characters[ci];
-        let have: HashSet<&str> = ch.portraits.iter().map(|p| p.name.as_str()).collect();
-        let mood = ["neutral", "happy", "angry", "surprised"].into_iter().find(|m| !have.contains(m)).unwrap_or("neutral");
+        let named = |m: &str| ch.portraits.iter().any(|p| p.name == m);
+        // A slot without a picture keeps its name; with every slot filled comes the next mood.
+        let mood = ch.portraits.iter().find(|p| p.tex.is_none()).map(|p| p.name.clone());
+        let mood = mood
+            .or_else(|| ["neutral", "happy", "angry", "surprised"].into_iter().find(|m| !named(m)).map(Into::into))
+            .unwrap_or_else(|| free_name("neutral", ch.portraits.iter().map(|p| p.name.as_str())));
         let k = ci % 4;
         let skin = ["#d9a679", "#f0c8a0", "#b98a62", "#8a5a3a"][k];
         let hair = ["#5a3a1e", "#a8441a", "#222222", "#c9b07a"][k];
         let nm = format!("{}_{mood}", ch.name).to_lowercase();
-        let px = face_pixels(&Face { bg: "#3b3f4a", skin, hair, mood, helmet: false, beard: false });
+        let px = face_pixels(&Face { bg: "#3b3f4a", skin, hair, mood: &mood, helmet: false, beard: false });
         let sid = cx.shared.add_texture(&nm, 32, 32, px.clone());
         let tex = self.images.add(&nm, 32, 32, px);
         self.images.link(tex, sid, 1);
-        let ch = &mut self.d.characters[ci];
-        let p = Portrait { name: mood.into(), tex: Some(tex) };
-        if let Some(e) = ch.portraits.iter_mut().find(|p| p.tex.is_none()) {
-            *e = p;
-        } else {
-            ch.portraits.push(p);
-        }
+        self.d.characters[ci].set_portrait(&mood, tex);
         self.mark_struct();
         self.commit_now();
     }

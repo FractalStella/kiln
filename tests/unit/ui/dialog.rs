@@ -313,3 +313,29 @@ fn a_choice_under_more_is_counted_on_from_the_other_buttons() {
     s.draw(button(row, true), &mut ask);
     assert_eq!(s.draw(button(row, false), &mut ask), Answer::Other(2));
 }
+
+/// A click beside an open dialog, on a control behind it, does nothing (Rename conversation, 2026-12-25).
+#[test]
+fn clicks_stop_at_the_dialog() {
+    let mut s = Screen::new();
+    let mut hits = 0;
+    let mut screen = |ui: &mut Ui, open: bool| {
+        if theme::btn(ui, "Behind").clicked() {
+            hits += 1;
+        }
+        let answer = if open { Dialog::new("Ask").main("Keep").show(ui.ctx(), |_, _| ()) } else { Answer::Waiting };
+        (hits, answer)
+    };
+    let behind = find(&mut s, "Behind", |ui| screen(ui, false));
+    s.settle(|ui| screen(ui, true));
+    s.draw(button(behind, true), |ui| screen(ui, true));
+    s.draw(button(behind, false), |ui| screen(ui, true));
+    assert_eq!(s.draw(vec![], |ui| screen(ui, true)), (0, Answer::Waiting));
+    let keep = find(&mut s, "Keep", |ui| screen(ui, true));
+    s.draw(button(keep, true), |ui| screen(ui, true));
+    assert_eq!(s.draw(button(keep, false), |ui| screen(ui, true)), (0, Answer::Main), "the dialog still hears its own");
+    s.settle(|ui| screen(ui, false));
+    s.draw(button(behind, true), |ui| screen(ui, false));
+    s.draw(button(behind, false), |ui| screen(ui, false));
+    assert_eq!(s.draw(vec![], |ui| screen(ui, false)).0, 1);
+}

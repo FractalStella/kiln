@@ -478,8 +478,7 @@ fn run_pressed_actions(tab: &mut dyn Tab, ctx: &egui::Context, cx: &mut TabCtx) 
     let typing = ctx.egui_wants_keyboard_input();
     let tab_id = tab.id();
     for (list, a) in lists.flat_map(|l| l.actions().filter(|a| !a.held).map(move |a| (l, a))) {
-        let keys = crate::ui::keymap::keys(list.id, a);
-        if ctx.input_mut(|i| a.pressed_with(keys, i, typing)) {
+        if list.all_keys(a.id).any(|keys| ctx.input_mut(|i| a.pressed_with(Some(keys), i, typing))) {
             let place = crate::suite::MODULES.iter().find(|m| m.tabs.contains(&tab_id)).map_or(tab_id, |m| m.id);
             crate::ui::usage::used_keys(place, a.label);
             tab.run(a, cx);

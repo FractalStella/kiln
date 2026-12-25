@@ -35,7 +35,6 @@ use crate::theme::{DANGER as RED, TEXT, TEXT_SECONDARY as DIM};
 use crate::util::text::{b64, pl, unb64_lossy as unb64};
 /// Why a control of the bar is greyed.
 const NO_GRAPH: &str = "Make a conversation first";
-const CHAR_COLORS: [&str; 5] = ["#e8400c", "#1f5fd6", "#2f7d32", "#8a5cd6", "#b57a00"];
 
 #[derive(Default, Clone)]
 struct Stage {
@@ -51,10 +50,11 @@ struct Stage {
     wait: Option<f32>,
     active: bool,
 }
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum PromptKind {
     NewGraph,
-    RenameGraph,
+    /// The conversation by its id: another one may be shown before the answer comes.
+    RenameGraph(String),
     NewChar,
 }
 struct Prompt {
@@ -200,11 +200,15 @@ impl DialogueTab {
 
     /// Adds a character and shows it.
     fn add_character(&mut self, name: &str) {
-        let colour = CHAR_COLORS[self.d.characters.len() % CHAR_COLORS.len()];
-        let c = Character::new(name, colour);
+        let c = Character::new(name, &self.d.next_colour());
         self.charid = c.id.clone();
         self.d.characters.push(c);
         self.mark_struct();
+    }
+
+    /// A name for a new character that no other has.
+    fn new_character_name(&self) -> String {
+        free_name(&format!("Character {}", self.d.characters.len() + 1), self.d.characters.iter().map(|c| c.name.as_str()))
     }
 
     fn auto_layout(&mut self) {
@@ -253,15 +257,15 @@ impl DialogueTab {
         for ev in cx.shared.poll(&mut self.ev_cursor) {
             match ev {
                 SharedEvent::Updated(id) => {
-                    if let (Some(im), Some(t)) = (self.images.list.iter_mut().find(|i| i.shared == Some(id)), cx.shared.texture(id)) {
-                        if t.rev != im.rev {
-                            im.w = t.w;
-                            im.h = t.h;
-                            im.rgba = t.rgba.clone();
-                            im.rev = t.rev;
-                            im.tex = None;
-                            self.undo.touch();
-                        }
+                    let Some(t) = cx.shared.texture(id) else { continue };
+                    // Several portraits can show one texture.
+                    for im in self.images.list.iter_mut().filter(|i| i.shared == Some(id) && i.rev != t.rev) {
+                        im.w = t.w;
+                        im.h = t.h;
+                        im.rgba = t.rgba.clone();
+                        im.rev = t.rev;
+                        im.tex = None;
+                        self.undo.touch();
                     }
                 }
                 SharedEvent::Removed(id) => {
@@ -328,8 +332,8 @@ impl DialogueTab {
     }
     fn ask_rename_graph(&mut self) {
         if let Some(gi) = self.gi() {
-            let text = self.d.graphs[gi].name.clone();
-            self.prompt = Some(Prompt { kind: PromptKind::RenameGraph, title: "Rename conversation", text });
+            let (id, text) = (self.d.graphs[gi].id.clone(), self.d.graphs[gi].name.clone());
+            self.prompt = Some(Prompt { kind: PromptKind::RenameGraph(id), title: "Rename conversation", text });
         }
     }
 
@@ -390,7 +394,7 @@ impl DialogueTab {
             self.prompt = Some(Prompt { kind, title, text: String::new() });
         }
         let Some(p) = &mut self.prompt else { return };
-        let verb = if matches!(p.kind, PromptKind::RenameGraph) { "Rename" } else { "Create" };
+        let verb = if matches!(p.kind, PromptKind::RenameGraph(_)) { "Rename" } else { "Create" };
         let answer = dialog::ask_text(ctx, p.title, &mut p.text, "Name", verb);
         if answer == Answer::Cancel {
             self.prompt = None;
@@ -399,8 +403,8 @@ impl DialogueTab {
         if answer == Answer::Main {
             let again = ctx.input(|i| i.modifiers.command);
             let p = self.prompt.take().unwrap();
-            if again && !p.text.trim().is_empty() && !matches!(p.kind, PromptKind::RenameGraph) {
-                self.reopen = Some((p.kind, p.title));
+            if again && !p.text.trim().is_empty() && !matches!(p.kind, PromptKind::RenameGraph(_)) {
+                self.reopen = Some((p.kind.clone(), p.title));
             }
             let name = p.text.trim().to_string();
             if name.is_empty() {
@@ -410,16 +414,14 @@ impl DialogueTab {
                 PromptKind::NewGraph => {
                     let name = free_name(&name, self.d.graphs.iter().map(|g| g.name.as_str()));
                     let g = Graph::new(&name);
-                    self.gid = g.id.clone();
+                    let id = g.id.clone();
                     self.d.graphs.push(g);
-                    self.sel.clear();
-                    self.cv.open_next = true;
-                    self.runner = None;
+                    self.show_graph(id);
                 }
-                PromptKind::RenameGraph => {
-                    if let Some(gi) = self.gi() {
-                        let others = self.d.graphs.iter().filter(|g| g.id != self.gid);
-                        self.d.graphs[gi].name = free_name(&name, others.map(|g| g.name.as_str()));
+                PromptKind::RenameGraph(id) => {
+                    let name = free_name(&name, self.d.graphs.iter().filter(|g| g.id != id).map(|g| g.name.as_str()));
+                    if let Some(g) = self.d.graphs.iter_mut().find(|g| g.id == id) {
+                        g.name = name;
                     }
                 }
                 PromptKind::NewChar => {
@@ -515,11 +517,11 @@ impl Tab for DialogueTab {
         "dialogue"
     }
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
-        if crate::ui::menu::item(ui, "import", "Import JSON…")
-            .on_hover_text("Adds the conversations of a Kiln dialogue JSON file")
+        if crate::ui::menu::item(ui, "import", "Import…")
+            .on_hover_text("Adds the conversations of an ink file, or of a story exported from Kiln")
             .clicked()
         {
-            crate::ui::files::pick("dlg_json", || crate::ui::files::Dialog::new().add_filter("KILN dialogue graphs", &["json"]));
+            crate::ui::files::pick("story_import", || crate::ui::files::Dialog::new().add_filter("Stories", &import::STORIES));
             ui.close();
         }
         ui.separator();
@@ -533,13 +535,8 @@ impl Tab for DialogueTab {
             self.ask_rename_graph();
         }
         let ctx = ui.ctx().clone();
-        if !ctx.text_edit_focused() && ctx.input(|i| i.modifiers.command) {
-            let (z, y, shift) = ctx.input(|i| (i.key_pressed(egui::Key::Z), i.key_pressed(egui::Key::Y), i.modifiers.shift));
-            if z && !shift {
-                self.step_story(false);
-            } else if y || (z && shift) {
-                self.step_story(true);
-            }
+        if let Some(redo) = crate::ui::keymap::undo_pressed(&ctx) {
+            self.step_story(redo);
         }
         self.sync_shared(cx);
         self.tick_stage(cx.dt, &ctx);
@@ -560,11 +557,10 @@ impl Tab for DialogueTab {
         if let Some(sz) = self.want_size.take() {
             ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(sz + vec2(104.0, 0.0)));
         }
-        if let Some(p) = crate::ui::files::take("dlg_json") {
-            self.status = match std::fs::read(&p).map_err(anyhow::Error::from).and_then(|b| self.import_json(&b)) {
-                Ok(s) => s,
-                Err(e) => format!("Import failed: {e}"),
-            };
+        if let Some(p) = crate::ui::files::take("story_import")
+            && !self.open_path(&p, cx)
+        {
+            self.status = format!("Import failed: {}", import::NOT_A_STORY);
         }
         if self.sel != self.last_sel {
             if !self.sel.is_empty() {
@@ -591,7 +587,7 @@ impl Tab for DialogueTab {
     fn open_path_active(&mut self, p: &Path, cx: &mut TabCtx) -> bool {
         if p.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(e)) {
             if !self.d.characters.iter().any(|c| c.id == self.charid) {
-                self.add_character(&format!("Character {}", self.d.characters.len() + 1));
+                self.add_character(&self.new_character_name());
             }
             let id = self.charid.clone();
             self.import_images(&id, vec![p.to_path_buf()], cx);
@@ -605,7 +601,7 @@ impl Tab for DialogueTab {
         true
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
-        if self.d.graphs.is_empty() && self.d.characters.is_empty() && self.d.variables.is_empty() {
+        if self.d == Dialogue::default() {
             return vec![];
         }
         let used: HashSet<u32> = self.d.characters.iter().flat_map(|c| c.portraits.iter()).filter_map(|p| p.tex).collect();
@@ -659,6 +655,9 @@ impl Tab for DialogueTab {
         self.past.clear();
         self.drop_ink();
         self.runner = None;
+        self.rlog.clear();
+        self.prompt = None;
+        self.pick = None;
         self.d = d;
         self.images = images;
         self.gid = v["gid"].as_str().unwrap_or("").into();

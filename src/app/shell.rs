@@ -1,4 +1,5 @@
 use crate::ui::dialog::{Answer, Dialog};
+use crate::ui::keymap::take_key;
 use crate::{
     app::inject::Script,
     gpu::Gpu,
@@ -984,18 +985,6 @@ pub(crate) fn shell_takes_new_key(has_files: bool, tab_claims: bool) -> bool {
     has_files && !tab_claims
 }
 
-// Exact match: egui's consume_key ignores an extra Shift or Alt, so Ctrl+S would also take Ctrl+Shift+S.
-fn take_key(ctx: &egui::Context, mods: egui::Modifiers, key: egui::Key) -> bool {
-    ctx.input_mut(|i| {
-        let mut hit = false;
-        i.events.retain(|e| {
-            let m = matches!(e, egui::Event::Key { key: k, pressed: true, modifiers, .. } if *k == key && modifiers.matches_exact(mods));
-            hit |= m;
-            !m
-        });
-        hit
-    })
-}
 fn release_focus(ctx: &egui::Context, last: &mut Option<egui::Id>, by_key: &mut bool) {
     let focused = ctx.memory(|m| m.focused());
     let pass = ctx.cumulative_pass_nr();

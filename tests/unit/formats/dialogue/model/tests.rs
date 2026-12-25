@@ -141,3 +141,37 @@ fn portraits_whose_names_look_the_same_as_files_get_a_path_each() {
     }
     assert_eq!(portrait_paths(&d).concat(), ["portraits/x_happy.png", "portraits/x_happy_2.png", "portraits/bo_happy.png"]);
 }
+
+/// The contrast WCAG asks of text.
+const READABLE: f32 = 4.5;
+
+fn light(rgb: [u8; 3]) -> f32 {
+    let [r, g, b] = rgb.map(|v| crate::util::color::srgb_to_linear(f32::from(v) / 255.0));
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+#[test]
+fn new_characters_get_readable_colours_of_their_own() {
+    let mut d = Dialogue::default();
+    for i in 0..crate::theme::GROUPS.len() {
+        let c = Character::new(&format!("C{i}"), &d.next_colour());
+        let [r, g, b, _] = crate::util::color::parse_hex(&c.color).unwrap();
+        let on = crate::theme::BAR;
+        let ratio = (light([r, g, b]) + 0.05) / (light([on.r(), on.g(), on.b()]) + 0.05);
+        assert!(ratio >= READABLE, "{} on the bar: {ratio}", c.color);
+        assert!(d.characters.iter().all(|x| x.color != c.color), "{} twice", c.color);
+        d.characters.push(c);
+    }
+    let gone = d.characters.remove(3).color;
+    assert_eq!(d.next_colour(), gone, "a colour nobody has comes first");
+}
+
+#[test]
+fn a_mood_has_one_picture() {
+    let mut c = Character::new("Mira", "#ffffff");
+    c.set_portrait("happy", 1);
+    c.set_portrait("sad", 2);
+    c.set_portrait("happy", 3);
+    let has: Vec<_> = c.portraits.iter().map(|p| (p.name.as_str(), p.tex)).collect();
+    assert_eq!(has, [("happy", Some(3)), ("sad", Some(2))]);
+}

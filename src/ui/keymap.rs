@@ -176,6 +176,19 @@ pub fn reserved_for(keys: &KeyboardShortcut) -> Option<&'static str> {
     RESERVED.iter().find(|(m, k, _)| to_text(&KeyboardShortcut::new(*m, *k)) == text).map(|(.., what)| *what)
 }
 
+/// Takes a press of `key` with exactly `mods`, by the modifiers of the press itself: on a slow frame Ctrl is up again
+/// before the frame begins, so `InputState::modifiers` misses a quick Ctrl+N. Not egui's `consume_key` either: that one
+/// ignores an extra Shift or Alt, so Ctrl+S would also take Ctrl+Shift+S.
+pub fn take_key(ctx: &egui::Context, mods: Modifiers, key: Key) -> bool {
+    ctx.input_mut(|i| {
+        let before = i.events.len();
+        i.events.retain(
+            |e| !matches!(e, egui::Event::Key { key: k, pressed: true, modifiers, .. } if *k == key && modifiers.matches_exact(mods)),
+        );
+        i.events.len() < before
+    })
+}
+
 /// Takes the undo and redo keys, for a tab that answers them with `Tab::undo_step`: `Some(true)` is redo. A text field
 /// that is being written in keeps them.
 pub fn undo_pressed(ctx: &egui::Context) -> Option<bool> {

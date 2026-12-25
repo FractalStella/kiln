@@ -153,3 +153,76 @@ fn a_game_can_play_the_ink_of_every_kind_of_node() {
         }
     }
 }
+
+fn read(ink: &str) -> Dialogue {
+    from_ink(ink, &Dialogue::default()).unwrap_or_else(|e| panic!("{e:?}\n{ink}"))
+}
+
+/// Who says each line of the first conversation, and what.
+fn said(d: &Dialogue) -> Vec<(String, String)> {
+    let who = |n: &Node| d.character(&n.speaker).map_or(String::new(), |c| c.name.clone());
+    d.graphs[0].nodes.iter().filter(|n| n.ty == Ty::Line).map(|n| (who(n), n.text.clone())).collect()
+}
+
+fn says(who: &str, text: &str) -> (String, String) {
+    (who.into(), text.into())
+}
+
+#[test]
+fn a_speaker_tag_says_who_speaks() {
+    let d = read(
+        "=== a ===\nEvening. #speaker: Mira\nOne thing: hurry. # Speaker:Mira #expression:angry\nBrom: Halt! #speaker:Brom\nNight falls. #speaker:\n",
+    );
+    assert_eq!(said(&d), [says("Mira", "Evening."), says("Mira", "One thing: hurry."), says("Brom", "Halt!"), says("", "Night falls.")]);
+    assert_eq!(d.characters.len(), 2);
+    assert!(d.graphs[0].nodes.iter().all(|n| n.tags.is_empty()), "a speaker is not also a tag");
+    assert!(d.graphs[0].nodes.iter().any(|n| n.expression == "angry"));
+}
+
+#[test]
+fn tags_on_a_row_of_their_own_belong_to_the_next_line() {
+    let d = read("# title: Ferry\n# author: me\n-> a\n=== a ===\n#speaker:Mira\n#loud\nEvening.\nMorning.\n");
+    assert_eq!(said(&d), [says("Mira", "Evening."), says("", "Morning.")]);
+    assert_eq!(d.graphs.len(), 1, "tags about the file are not a conversation");
+    let first = d.graphs[0].nodes.iter().find(|n| n.text == "Evening.").unwrap();
+    assert_eq!(first.tags, "loud");
+}
+
+#[test]
+fn the_tags_of_a_choice_are_not_in_its_words() {
+    let d = read("=== a ===\n+ Go home #speaker:Mira\n+ Stay [a while] here #slow\n- Done.\n");
+    let choice = d.graphs[0].nodes.iter().find(|n| n.ty == Ty::Choice).unwrap();
+    assert_eq!(choice.options.iter().map(|o| o.text.as_str()).collect::<Vec<_>>(), ["Go home", "Stay a while"]);
+    assert!(said(&d).contains(&says("Mira", "Go home")));
+}
+
+#[test]
+fn a_speaker_with_an_unusual_name_survives_a_trip_through_ink() {
+    let mut d = Dialogue::default();
+    let mut g = Graph::new("Talk");
+    let c = Character::new("The very old man (tired)", "#ffffff");
+    let mut n = Node::new(Ty::Line, 0.0, 0.0);
+    n.speaker = c.id.clone();
+    n.text = "Listen: go.".into();
+    g.nodes[0].next = n.id.clone();
+    g.nodes.push(n);
+    d.characters.push(c);
+    d.graphs.push(g);
+    assert_eq!(said(&read(&to_ink(&d, "s", ""))), [says("The very old man (tired)", "Listen: go.")]);
+}
+
+#[test]
+fn a_named_gather_can_be_gone_back_to() {
+    let d = read("=== a ===\nHello.\n- (again)\nWhat now?\n+ [Ask] -> again\n+ [Leave] -> END\n");
+    let g = &d.graphs[0];
+    let ask = g.nodes.iter().find(|n| n.ty == Ty::Choice).unwrap();
+    assert_eq!(g.node(&ask.options[0].next).unwrap().text, "What now?");
+}
+
+#[test]
+fn a_knot_without_words_begins_at_its_first_stitch() {
+    let d = read("=== a ===\n= one\nFirst.\n-> END\n= two\nSecond.\n-> END\nVAR quote = \"say \\\"hi\\\"\"\n");
+    let g = &d.graphs[0];
+    assert_eq!(g.node(&g.nodes[0].next).unwrap().text, "First.");
+    assert_eq!(d.variables[0].default, "say \"hi\"");
+}

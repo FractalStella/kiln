@@ -4,6 +4,10 @@ use super::*;
 use crate::formats::dialogue::GAME_EXT;
 use std::path::{Component, PathBuf};
 
+/// The files Import… offers.
+pub(super) const STORIES: [&str; 4] = ["ink", GAME_EXT, "kdlg", "json"];
+pub(super) const NOT_A_STORY: &str = "this file is not a story. Choose an .ink file, or an .inkjson, .kdlg or .json exported from Kiln";
+
 /// More mistakes than these are not told in one message.
 const TOLD: usize = 3;
 
@@ -115,13 +119,7 @@ impl DialogueTab {
             let sid = cx.shared.add_texture(&name, w, h, rgba.clone().into_raw());
             let tex = self.images.add(&name, w, h, rgba.into_raw());
             self.images.link(tex, sid, 1);
-            let ch = &mut self.d.characters[ci];
-            let portrait = Portrait { name: mood, tex: Some(tex) };
-            if ch.portraits.len() == 1 && ch.portraits[0].tex.is_none() {
-                ch.portraits[0] = portrait;
-            } else {
-                ch.portraits.push(portrait);
-            }
+            self.d.characters[ci].set_portrait(&mood, tex);
             done += 1;
         }
         if done > 0 {
@@ -171,7 +169,7 @@ impl DialogueTab {
             _ if !file["inkVersion"].is_null() => {
                 return Err(anyhow::anyhow!("another program compiled this ink, so its conversations are not in it. Import its .ink file"));
             }
-            _ => return Err(anyhow::anyhow!("this file is not a story exported from Kiln. Choose an .ink, .inkjson or .kdlg file")),
+            _ => return Err(anyhow::anyhow!(NOT_A_STORY)),
         };
         let list = |key: &str| v[key].as_array().cloned().unwrap_or_default();
         let id_of = |v: &serde_json::Value, kind: &str| match v["id"].as_str() {
@@ -189,8 +187,8 @@ impl DialogueTab {
         }
         for c in list("characters") {
             let name = c["name"].as_str().unwrap_or("Character").to_string();
-            let mut ch =
-                Character { id: id_of(&c, "c"), name, color: c["color"].as_str().unwrap_or(CHAR_COLORS[0]).to_string(), portraits: vec![] };
+            let color = c["color"].as_str().map_or_else(|| new.next_colour(), Into::into);
+            let mut ch = Character { id: id_of(&c, "c"), name, color, portraits: vec![] };
             for (mood, path) in c["portraits"].as_object().into_iter().flatten() {
                 let tex = self.own_portrait(&ch.id, mood).or_else(|| {
                     let picture = crate::imgfmt::open(&beside(dir, path.as_str()?)?).ok()?.to_rgba8();

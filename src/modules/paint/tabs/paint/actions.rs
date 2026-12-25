@@ -6,7 +6,7 @@ use super::{Doc, Paint, SPECS, Tool};
 use crate::gfx::brush::settings::key;
 use crate::ui::actions::Action;
 use crate::ui::key_list::{KeyList, Runs};
-use egui::{Key, Modifiers as M};
+use egui::{Key, KeyboardShortcut, Modifiers as M};
 
 /// Paint's tab id, which keeps the user's keys apart from other tabs'.
 pub(super) const TAB: &str = "paint";
@@ -44,6 +44,9 @@ pub(super) const BIGGER: Action = Action::new("brush_bigger", "Bigger brush").ke
 pub(super) const SELECT_ALL: Action = Action::new("select_all", "Select all").keys(M::COMMAND, Key::A);
 pub(super) const DESELECT: Action = Action::new("deselect", "Deselect").keys(M::COMMAND, Key::D);
 pub(super) const ERASE: Action = Action::new("erase_selection", "Erase selected area").keys(M::NONE, Key::Delete);
+/// Alt+Backspace too, as in other painting apps.
+pub(super) const FILL: Action =
+    Action::new("fill_selection", "Fill selection").keys(M::ALT, Key::Delete).also(&[KeyboardShortcut::new(M::ALT, Key::Backspace)]);
 pub(super) const TRANSFORM: Action = Action::new("transform", "Transform").keys(M::COMMAND, Key::T);
 pub(super) const COPY_CANVAS: Action = Action::new("copy_canvas", "Copy canvas to clipboard").keys(M::COMMAND.plus(M::SHIFT), Key::C);
 pub(super) const NEXT_CANVAS: Action = Action::new("next_canvas", "Next canvas").keys(M::COMMAND, Key::PageDown);
@@ -105,7 +108,7 @@ pub static KEYS: KeyList = KeyList::new(
         ("Tools", &TOOL_ACTIONS),
         ("Brush and shape", &[SMALLER, BIGGER, SWAP, HARD_PIXELS, SHAPE_FORM]),
         ("Brush opacity", &OPACITY),
-        ("Select and edit", &[SELECT_ALL, DESELECT, ERASE, TRANSFORM, DUPLICATE_LAYER, COPY_CANVAS, NEXT_CANVAS, PREV_CANVAS]),
+        ("Select and edit", &[SELECT_ALL, DESELECT, ERASE, FILL, TRANSFORM, DUPLICATE_LAYER, COPY_CANVAS, NEXT_CANVAS, PREV_CANVAS]),
         ("Adjust", &[LEVELS, CURVES, HUE_SAT, BALANCE]),
         ("View", &[FIT, ACTUAL_SIZE, ZOOM_IN, ZOOM_OUT, FLIP, ROTATE_LEFT, ROTATE_RIGHT, ROTATE_RESET, TILE]),
         ("Grid, rulers and guides", &[GRID, LAYOUT_GRID, RULERS, GUIDES, SNAP, DRAW_RULERS]),
@@ -130,6 +133,14 @@ pub(super) fn with_keys(text: &str, action: &Action) -> String {
     match crate::ui::keymap::keys_label(TAB, action) {
         Some(keys) => format!("{text} ({keys})"),
         None => text.to_string(),
+    }
+}
+
+/// The same for an action that Esc also does: "Clear the selection (Ctrl+D or Esc)".
+pub(super) fn with_keys_or_esc(text: &str, action: &Action) -> String {
+    match crate::ui::keymap::keys_label(TAB, action) {
+        Some(keys) => format!("{text} ({keys} or Esc)"),
+        None => format!("{text} (Esc)"),
     }
 }
 
@@ -263,6 +274,8 @@ impl Paint {
                             self.clear_sel(doc);
                         }
                     }
+                    "fill_selection" if self.pick.sel.is_none() => self.status = "Select an area to fill first".into(),
+                    "fill_selection" => self.fill_selection(doc),
                     "transform" => self.start_transform(doc),
                     "copy_canvas" => self.copy_canvas(doc),
                     "levels" => self.adjust_open(doc, super::adjust::Kind::Levels),
