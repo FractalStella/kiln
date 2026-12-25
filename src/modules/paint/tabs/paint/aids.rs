@@ -1,7 +1,6 @@
 //! Canvas state that is neither pixels nor layers, kept by Paint per canvas: the selection, the guides and the
-//! reference images (drawing
-//! rulers live in ruler layers, card 229). Each change is recorded where it is made (`edit_aid`, with the state before it) and becomes one
-//! `Step::Aid` in the canvas's history at the end of the frame, so it undoes in order with the strokes. Every way to
+//! reference images (drawing rulers live in ruler layers, card 229). Each change is recorded where it is made
+//! (`edit_aid`, with the state before it) and becomes one `Step::Aid` in the canvas's history at the end of the frame, so it undoes in order with the strokes. Every way to
 //! change the selection goes through `deselect`, `reshape`, `join_sel` or a drag or transform, which record it.
 use super::guides::Guides;
 use super::selection::{SelState, same_shape};
