@@ -64,6 +64,15 @@ fn read(f: Option<&Path>) -> Team {
     f.and_then(|f| std::fs::read(f).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
+/// An error when `file` is there but cannot be read as a team: saving would replace the people in it.
+fn check(file: &Path) -> anyhow::Result<()> {
+    let text = crate::util::files::read_or_empty(file).with_context(|| format!("Could not read {}", file.display()))?;
+    if !text.trim().is_empty() {
+        serde_json::from_str::<Team>(&text).with_context(|| format!("{} is damaged, so Kiln does not save over it", file.display()))?;
+    }
+    Ok(())
+}
+
 pub fn identity() -> Option<Member> {
     let saved = identity_file().and_then(|f| std::fs::read(f).ok());
     match saved {
@@ -152,6 +161,7 @@ pub fn load() -> Team {
 pub fn store(team: &Team) -> anyhow::Result<()> {
     let to = file();
     if let Some(f) = &to {
+        check(f)?;
         let mut kept = team.clone();
         if crate::workspace::current_folder().is_some() {
             kept.me.clear();

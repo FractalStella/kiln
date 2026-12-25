@@ -48,6 +48,7 @@ impl Paint {
     /// Lists Mine again when the library changed, and follows the current brush: one saved in the Brushes module
     /// replaces Paint's copy, unless Paint holds changes to it, which stay with a "Changed in Brushes" offer (QA-0241).
     pub(super) fn refresh_mine(&mut self) {
+        self.brushes.brush_shelf.refresh();
         if self.brushes.brushes_mine.rev == library::revision() {
             return;
         }
@@ -128,7 +129,7 @@ impl Paint {
     fn reset_after_delete(&mut self) {
         let gone = self.kit.brush().uuid.clone();
         self.kit.deleted(&gone);
-        self.brushes.brush_shelf.favourites.retain(|u| *u != gone);
+        self.change_shelf(|s| s.favourites.retain(|u| *u != gone));
     }
 
     /// The name field and Save button of the header's plus.

@@ -269,6 +269,40 @@ impl Storage {
         }
     }
 
+    /// One row for each language server Kiln can download for the code editor.
+    fn server_rows(ui: &mut egui::Ui) {
+        use crate::lang::servers;
+        for (spec, download) in servers::SPECS.iter().filter_map(|s| Some((s, s.download?))) {
+            let about = format!("An extra download, not part of Kiln: completion and error checking for {} in Code.", spec.name);
+            kit::setting_row(ui, &format!("{} language server", spec.name), &about, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    let working = servers::installing(spec);
+                    let status = match servers::find(spec) {
+                        _ if working => "Downloading…",
+                        Some(_) => "Installed",
+                        None => "Not installed",
+                    };
+                    ui.label(RichText::new(status).color(theme::TEXT_MUTED));
+                    if status != "Not installed" {
+                        return;
+                    }
+                    let program = download.binary.trim_end_matches(".exe");
+                    let tip = format!("{program} {}, from github.com", download.version);
+                    if theme::btn(ui, format!("Download {program}")).on_hover_text(tip).clicked() {
+                        let wake = ui.ctx().clone();
+                        servers::start_install(spec, move |done| {
+                            match done {
+                                Ok(_) => notify(Level::Success, format!("The {} language server is ready", spec.name)),
+                                Err(e) => notify(Level::Error, format!("Could not get the {} language server: {e:#}", spec.name)),
+                            }
+                            wake.request_repaint();
+                        });
+                    }
+                });
+            });
+        }
+    }
+
     fn csharp_confirm(&mut self, ctx: &egui::Context) {
         if !self.remove_csharp {
             return;
@@ -306,6 +340,7 @@ impl Storage {
     /// The "Extra tools" page: optional programs Kiln can use.
     pub(super) fn tools_ui(&mut self, ui: &mut egui::Ui) {
         self.csharp_row(ui);
+        Self::server_rows(ui);
         self.blender_row(ui);
         self.csharp_confirm(ui.ctx());
         self.blender_confirm(ui.ctx());

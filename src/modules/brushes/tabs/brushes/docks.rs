@@ -179,7 +179,9 @@ impl Brushes {
             theme::section(ui, "My brushes");
             let mut add = None;
             let mut del = None;
-            let shelf = self.shelf.get_or_insert_with(crate::gfx::brush::library::Shelf::load).clone();
+            let shelf = self.shelf.get_or_insert_with(crate::gfx::brush::library::Shelf::load);
+            shelf.refresh();
+            let shelf = shelf.clone();
             let mut star = None;
             // Places in the library, not copies: a brush carries its pictures' bytes.
             let list: Vec<usize> = {
@@ -218,8 +220,7 @@ impl Brushes {
             }
             if let Some(u) = star {
                 let sh = self.shelf.get_or_insert_with(crate::gfx::brush::library::Shelf::load);
-                sh.toggle_favourite(&u);
-                if let Err(e) = sh.save() {
+                if let Err(e) = sh.change(|s| s.toggle_favourite(&u)) {
                     notify(Level::Error, format!("{e:#}"));
                 }
             }

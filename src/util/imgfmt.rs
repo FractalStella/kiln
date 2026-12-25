@@ -19,8 +19,18 @@ pub fn load(bytes: &[u8]) -> ImageResult<DynamicImage> {
     if bytes.starts_with(b"GIF8") {
         return gif_first_frame(bytes).map(DynamicImage::ImageRgba8).ok_or_else(|| bad("damaged GIF"));
     }
-    image::load_from_memory(bytes)
+    upright(bytes)
         .or_else(|e| if looks_like_tga(bytes) { image::load_from_memory_with_format(bytes, image::ImageFormat::Tga) } else { Err(e) })
+}
+
+/// Decodes a picture and applies the turn a camera or phone wrote beside the pixels (EXIF).
+fn upright(bytes: &[u8]) -> ImageResult<DynamicImage> {
+    use image::ImageDecoder;
+    let mut decoder = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?.into_decoder()?;
+    let turn = decoder.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
+    let mut picture = DynamicImage::from_decoder(decoder)?;
+    picture.apply_orientation(turn);
+    Ok(picture)
 }
 
 pub fn open(path: impl AsRef<Path>) -> ImageResult<DynamicImage> {

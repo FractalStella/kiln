@@ -43,19 +43,21 @@ pub(super) fn with_tool_pins(mut shelf: crate::gfx::brush::library::Shelf) -> cr
     if shelf.tool_pins {
         return shelf;
     }
-    for (uuid, key) in TOOL_PINS {
-        let keys = key.map(|k| keymap::to_text(&KeyboardShortcut::new(egui::Modifiers::NONE, k))).unwrap_or_default();
-        let taken = !keys.is_empty() && shelf.pins.iter().any(|p| p.keys == keys);
-        if !shelf.is_pinned(uuid) {
-            shelf.pin(uuid);
-            if !taken {
-                shelf.set_pin_keys(uuid, &keys);
+    let pinned = shelf.change(|shelf| {
+        for (uuid, key) in TOOL_PINS {
+            let keys = key.map(|k| keymap::to_text(&KeyboardShortcut::new(egui::Modifiers::NONE, k))).unwrap_or_default();
+            let taken = !keys.is_empty() && shelf.pins.iter().any(|p| p.keys == keys);
+            if !shelf.is_pinned(uuid) {
+                shelf.pin(uuid);
+                if !taken {
+                    shelf.set_pin_keys(uuid, &keys);
+                }
             }
         }
-    }
-    shelf.tool_pins = true;
+        shelf.tool_pins = true;
+    });
     // Not saved, they are pinned again next time; the painter hears why.
-    if let Err(e) = shelf.save() {
+    if let Err(e) = pinned {
         crate::modules::notify(crate::modules::Level::Warn, format!("Paint could not save the pinned brushes: {e:#}"));
     }
     shelf
@@ -76,6 +78,7 @@ pub(super) fn drop_outline(p: &egui::Painter, zone: ERect) {
 impl Paint {
     /// The pinned brushes' buttons, under the tool groups. `columns` is the rail's column count.
     pub(super) fn pinned_buttons(&mut self, ui: &mut egui::Ui, columns: usize) {
+        self.brushes.brush_shelf.refresh();
         let pins = self.brushes.brush_shelf.pins.clone();
         let shown: Vec<(usize, String, Brush)> =
             pins.iter().enumerate().filter_map(|(n, p)| self.brush_original(&p.uuid).map(|b| (n, p.keys.clone(), b))).collect();
@@ -146,16 +149,13 @@ impl Paint {
             Some(PinAct::Keys(uuid)) => self.brushes.pin_recording = Some(uuid),
             Some(PinAct::Quick(uuid)) => self.quick_add(super::quick::Entry::Brush(uuid)),
             Some(PinAct::ClearKeys(uuid)) => {
-                self.brushes.brush_shelf.set_pin_keys(&uuid, "");
-                self.keep_shelf();
+                self.change_shelf(|s| s.set_pin_keys(&uuid, ""));
             }
             Some(PinAct::Remove(uuid)) => {
-                self.brushes.brush_shelf.unpin(&uuid);
-                self.keep_shelf();
+                self.change_shelf(|s| s.unpin(&uuid));
             }
             Some(PinAct::Move(from, to)) => {
-                self.brushes.brush_shelf.move_pin(from, to);
-                self.keep_shelf();
+                self.change_shelf(|s| s.move_pin(from, to));
             }
             None => {}
         }
@@ -171,8 +171,7 @@ impl Paint {
         drop_outline(ui.painter(), zone);
         if ctx.input(|i| i.pointer.any_released()) {
             egui::DragAndDrop::clear_payload(&ctx);
-            self.brushes.brush_shelf.pin(&drag.1);
-            self.keep_shelf();
+            self.change_shelf(|s| s.pin(&drag.1));
             let name = self.brush_original(&drag.1).map_or_else(String::new, |b| b.name);
             self.status = format!("{name} is pinned to the tools. Right-click it to give it keys");
         }
@@ -201,8 +200,7 @@ impl Paint {
                 match key {
                     Key::Escape => {}
                     Key::Backspace | Key::Delete => {
-                        self.brushes.brush_shelf.set_pin_keys(&uuid, "");
-                        self.keep_shelf();
+                        self.change_shelf(|s| s.set_pin_keys(&uuid, ""));
                     }
                     _ => self.give_pin_keys(&uuid, KeyboardShortcut::new(modifiers, key)),
                 }
@@ -242,8 +240,7 @@ impl Paint {
         } else if self.brushes.brush_shelf.pins.iter().any(|p| p.uuid != uuid && p.keys == text) {
             self.status = format!("{shown} already picks another pinned brush");
         } else {
-            self.brushes.brush_shelf.set_pin_keys(uuid, &text);
-            self.keep_shelf();
+            self.change_shelf(|s| s.set_pin_keys(uuid, &text));
             self.status = format!("{shown} picks this brush");
         }
     }

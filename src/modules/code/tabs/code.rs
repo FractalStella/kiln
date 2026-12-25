@@ -1011,9 +1011,6 @@ impl Tab for Code {
         }
         self.watch_disk();
         self.pump_runner();
-        if let Ok(mut n) = self.ide.notes.clone().lock() {
-            self.output.extend(n.drain(..));
-        }
         self.pump_debug(&ctx);
         self.pump_tests(&ctx);
         self.pump_task(&ctx);

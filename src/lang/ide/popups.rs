@@ -28,7 +28,7 @@ impl Ide {
     }
 
     fn fixes_window(&mut self, ctx: &egui::Context, host: &mut dyn Host) {
-        let Some((file, actions)) = self.actions.clone() else { return };
+        let Some((file, actions, asked)) = self.actions.clone() else { return };
         let mut run: Option<serde_json::Value> = None;
         let answer = Dialog::new("Quick fixes").show(ctx, |ui, buttons| {
             egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
@@ -42,7 +42,7 @@ impl Ide {
             });
         });
         if let Some(a) = run {
-            self.run_action(host, &file, &a);
+            self.run_action(host, &file, &a, asked);
         }
         if !answer.waiting() {
             self.actions = None;
@@ -142,7 +142,7 @@ impl Ide {
     }
 
     fn preview_window(&mut self, ctx: &egui::Context, host: &mut dyn Host) {
-        let Some(edits) = self.rename_preview.clone() else { return };
+        let Some((edits, asked)) = self.rename_preview.clone() else { return };
         let root = host.root();
         let answer = Dialog::new("Check the new names").main("Rename").wide().show(ctx, |ui, _| {
             let n: usize = edits.iter().map(|(_, e)| e.len()).sum();
@@ -165,8 +165,10 @@ impl Ide {
             });
         });
         if answer == Answer::Main {
-            let n = self.apply_files(host, edits);
-            host.say(Level::Success, format!("Renamed in {n} file{}", if n == 1 { "" } else { "s" }));
+            let n = self.apply_files(host, edits, &asked);
+            if n > 0 {
+                host.say(Level::Success, format!("Renamed in {n} file{}", if n == 1 { "" } else { "s" }));
+            }
         }
         if !answer.waiting() {
             self.rename_preview = None;

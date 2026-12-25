@@ -670,6 +670,8 @@ impl Shell {
                 let mut cx = cx!(self, 0.0);
                 let tab = &mut self.tabs[i];
                 if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.load_entries(&mine, &mut cx))).is_err() {
+                    // Noted, so the shell does not save the empty tab over the file.
+                    project::note_damage(format!("{id}: this part could not be loaded"));
                     notify(Level::Error, format!("{id}: this part of the file is damaged and could not be loaded"));
                     self.tabs[i] = self.fresh_tab(i);
                 }

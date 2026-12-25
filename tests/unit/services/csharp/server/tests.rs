@@ -90,7 +90,7 @@ fn the_real_checker_completes_lints_and_fixes() {
     let mut renamed: FileEdits = vec![];
     assert!(until(&mut server, 30, |_, r| {
         for x in r {
-            if let Reply::Renamed { edits } = x {
+            if let Reply::Renamed { edits, .. } = x {
                 renamed = edits;
             }
         }
@@ -112,7 +112,7 @@ fn the_real_checker_completes_lints_and_fixes() {
         .find(|a| a["title"] == "using System.Text;")
         .unwrap_or_else(|| panic!("{:?}", actions.iter().map(|a| a["title"].clone()).collect::<Vec<_>>()))
         .clone();
-    server.run_action(&using);
+    server.run_action(&using, Asked::default());
     let mut applied: FileEdits = vec![];
     assert!(until(&mut server, 30, |_, r| {
         for x in r {

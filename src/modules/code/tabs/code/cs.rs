@@ -108,6 +108,10 @@ impl Host for Code {
         self.prefs.tab_size.max(1) as u32
     }
 
+    fn written(&mut self, file: &Path, old: &str, _new: &str) {
+        super::history::keep(file, old);
+    }
+
     fn jumped(&mut self) {
         self.record_jump();
     }

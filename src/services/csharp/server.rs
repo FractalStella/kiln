@@ -1,4 +1,5 @@
 use super::Setup;
+use crate::ui::code::text::hash_of;
 use crate::util::{
     rpc,
     uri::{of_path, to_path},
@@ -52,41 +53,111 @@ pub type FileEdits = Vec<(PathBuf, Vec<Edit>)>;
 
 #[derive(Clone, Debug)]
 pub enum Reply {
-    Completion { file: PathBuf, text: String, cursor: usize, items: Vec<Suggestion> },
-    Extra { file: PathBuf, edits: Vec<Edit> },
-    Hover { file: PathBuf, key: (u64, usize), text: Option<String> },
-    Signature { file: PathBuf, text: Option<String> },
-    Definition { spots: Vec<Spot>, tell: bool },
-    References { word: String, spots: Vec<Spot> },
-    Renamed { edits: FileEdits },
-    Formatted { file: PathBuf, edits: Vec<Edit> },
-    Actions { file: PathBuf, actions: Vec<Value> },
-    Applied { title: String, edits: FileEdits },
-    Failed { what: &'static str, message: String },
-    Places { title: String, spots: Vec<Spot> },
-    Symbols { query: String, items: Vec<(String, String, Spot)> },
-    Tokens { file: PathBuf, hash: u64, spans: Vec<(u32, u32, u32, String)> },
+    Completion {
+        file: PathBuf,
+        text: String,
+        cursor: usize,
+        items: Vec<Suggestion>,
+    },
+    /// `text` is the file as it was when this was asked for.
+    Extra {
+        file: PathBuf,
+        text: String,
+        edits: Vec<Edit>,
+    },
+    Hover {
+        file: PathBuf,
+        key: (u64, usize),
+        text: Option<String>,
+    },
+    Signature {
+        file: PathBuf,
+        text: Option<String>,
+    },
+    Definition {
+        spots: Vec<Spot>,
+        tell: bool,
+    },
+    References {
+        word: String,
+        spots: Vec<Spot>,
+    },
+    Renamed {
+        edits: FileEdits,
+        asked: Asked,
+    },
+    Formatted {
+        file: PathBuf,
+        edits: Vec<Edit>,
+        asked: Asked,
+    },
+    Actions {
+        file: PathBuf,
+        actions: Vec<Value>,
+        asked: Asked,
+    },
+    Applied {
+        title: String,
+        edits: FileEdits,
+        asked: Asked,
+    },
+    Failed {
+        what: &'static str,
+        message: String,
+    },
+    Places {
+        title: String,
+        spots: Vec<Spot>,
+    },
+    Symbols {
+        query: String,
+        items: Vec<(String, String, Spot)>,
+    },
+    Tokens {
+        file: PathBuf,
+        hash: u64,
+        spans: Vec<(u32, u32, u32, String)>,
+    },
+}
+
+/// The texts the server knew when it was asked for changes. The places in its answer fit those texts only.
+#[derive(Clone, Debug, Default)]
+pub struct Asked(HashMap<PathBuf, u64>);
+
+impl Asked {
+    pub fn of<'a>(texts: impl IntoIterator<Item = (&'a Path, &'a str)>) -> Asked {
+        Asked(texts.into_iter().map(|(file, text)| (file.to_path_buf(), hash_of(text))).collect())
+    }
+
+    /// Whether `file`, which now holds `text`, is still what the server answered about. It read a file it was not told
+    /// about from the disk.
+    pub fn fits(&self, file: &Path, text: &str) -> bool {
+        match self.0.get(file) {
+            Some(hash) => *hash == hash_of(text),
+            None => std::fs::read_to_string(file).is_ok_and(|disk| disk == text || disk.replace("\r\n", "\n") == text),
+        }
+    }
 }
 
 enum Want {
     Initialize,
     Diagnostics(PathBuf, i64),
     Completion(PathBuf, String, usize),
-    Resolve(PathBuf),
+    Resolve(PathBuf, String),
     Hover(PathBuf, (u64, usize)),
     Signature(PathBuf),
     Definition(bool),
     References(String),
-    Rename,
-    Format(PathBuf),
-    Actions(PathBuf),
-    Action(String),
+    Rename(Asked),
+    Format(PathBuf, Asked),
+    Actions(PathBuf, Asked),
+    Action(String, Asked),
     Places(String),
     PrepareCalls(String),
     PrepareTypes(String, bool),
     Symbols(String),
     Tokens(PathBuf, u64),
-    Organize(PathBuf),
+    Organize(Asked),
 }
 
 struct Doc {
@@ -689,6 +760,18 @@ impl Server {
             self.notify("textDocument/didClose", json!({"textDocument": {"uri": of_path(file)}}));
         }
     }
+    /// Tells the server what every file it knows holds now; `text_of` says None for one that is closed.
+    pub fn sync_all(&mut self, text_of: impl Fn(&Path) -> Option<String>) {
+        for file in self.docs.keys().cloned().collect::<Vec<_>>() {
+            match text_of(&file) {
+                Some(text) => self.sync(&file, &text),
+                None => self.close(&file),
+            }
+        }
+    }
+    fn asked(&self) -> Asked {
+        Asked::of(self.docs.iter().map(|(file, d)| (file.as_path(), d.text.as_str())))
+    }
     pub fn recheck(&mut self) {
         for d in self.docs.values_mut() {
             d.due = Some(Instant::now());
@@ -717,7 +800,8 @@ impl Server {
     }
     pub fn resolve(&mut self, file: &Path, item: &Value) {
         if self.ready() {
-            self.ask("completionItem/resolve", item.clone(), Want::Resolve(file.to_path_buf()));
+            let text = self.docs.get(file).map_or_else(String::new, |d| d.text.clone());
+            self.ask("completionItem/resolve", item.clone(), Want::Resolve(file.to_path_buf(), text));
         }
     }
     pub fn hover(&mut self, file: &Path, line: usize, col: usize, key: (u64, usize)) {
@@ -783,17 +867,23 @@ impl Server {
         if self.ready() {
             let mut p = self.at(file, line, col);
             p["newName"] = json!(to);
-            self.ask("textDocument/rename", p, Want::Rename);
+            let asked = self.asked();
+            self.ask("textDocument/rename", p, Want::Rename(asked));
         }
     }
     pub fn format(&mut self, file: &Path, tab: u32) {
         if self.ready() {
+            let asked = self.asked();
             self.ask(
                 "textDocument/formatting",
                 json!({"textDocument": {"uri": of_path(file)}, "options": {"tabSize": tab, "insertSpaces": true}}),
-                Want::Format(file.to_path_buf()),
+                Want::Format(file.to_path_buf(), asked),
             );
         }
+    }
+    /// The answer to `format` is no longer wanted.
+    pub fn forget_format(&mut self) {
+        self.wanted.retain(|_, w| !matches!(w, Want::Format(..)));
     }
     pub fn actions(&mut self, file: &Path, line: usize, col: usize) {
         if !self.ready() {
@@ -805,10 +895,11 @@ impl Server {
             || json!({"start": {"line": line, "character": units}, "end": {"line": line, "character": units}}),
             |d| d["range"].clone(),
         );
+        let asked = self.asked();
         self.ask(
             "textDocument/codeAction",
             json!({"textDocument": {"uri": of_path(file)}, "range": range, "context": {"diagnostics": here, "triggerKind": 1}}),
-            Want::Actions(file.to_path_buf()),
+            Want::Actions(file.to_path_buf(), asked),
         );
     }
     pub fn organize(&mut self, file: &Path) {
@@ -816,19 +907,21 @@ impl Server {
             return;
         }
         let end = self.docs.get(file).map(|d| end_of(&d.text)).unwrap_or((0, 0));
+        let asked = self.asked();
         self.ask(
             "textDocument/codeAction",
             json!({"textDocument": {"uri": of_path(file)}, "range": {"start": {"line": 0, "character": 0}, "end": {"line": end.0, "character": end.1}}, "context": {"diagnostics": [], "only": ["source.organizeImports"], "triggerKind": 1}}),
-            Want::Organize(file.to_path_buf()),
+            Want::Organize(asked),
         );
     }
-    pub fn run_action(&mut self, action: &Value) {
+    /// `asked` comes with the list the action is from.
+    pub fn run_action(&mut self, action: &Value, asked: Asked) {
         let title = action["title"].as_str().unwrap_or("change").to_string();
         if action.get("edit").is_some() {
             let edits = workspace_edits(&action["edit"]);
-            self.replies.push(Reply::Applied { title, edits });
+            self.replies.push(Reply::Applied { title, edits, asked });
         } else {
-            self.ask("codeAction/resolve", action.clone(), Want::Action(title));
+            self.ask("codeAction/resolve", action.clone(), Want::Action(title, asked));
         }
     }
 
@@ -910,9 +1003,9 @@ impl Server {
         let Some(want) = m["id"].as_i64().and_then(|id| self.wanted.remove(&id)) else { return };
         if let Some(error) = m.get("error") {
             let what = match want {
-                Want::Rename => "rename",
-                Want::Format(_) => "format",
-                Want::Action(_) => "apply that fix",
+                Want::Rename(_) => "rename",
+                Want::Format(..) => "format",
+                Want::Action(..) => "apply that fix",
                 Want::Places(_) => "find where it is implemented",
                 Want::PrepareCalls(_) => "list callers",
                 Want::PrepareTypes(..) => "list related types",
@@ -957,10 +1050,10 @@ impl Server {
                 let items = list.iter().map(|i| suggestion(i, &r["itemDefaults"])).collect();
                 self.replies.push(Reply::Completion { file, text, cursor, items });
             }
-            Want::Resolve(file) => {
+            Want::Resolve(file, text) => {
                 let edits = edits_of(&r["additionalTextEdits"]);
                 if !edits.is_empty() {
-                    self.replies.push(Reply::Extra { file, edits });
+                    self.replies.push(Reply::Extra { file, text, edits });
                 }
             }
             Want::Hover(file, key) => {
@@ -990,9 +1083,9 @@ impl Server {
             }
             Want::Definition(tell) => self.replies.push(Reply::Definition { spots: spots_of(r), tell }),
             Want::References(word) => self.replies.push(Reply::References { word, spots: spots_of(r) }),
-            Want::Rename => self.replies.push(Reply::Renamed { edits: workspace_edits(r) }),
-            Want::Format(file) => self.replies.push(Reply::Formatted { file, edits: edits_of(r) }),
-            Want::Actions(file) => {
+            Want::Rename(asked) => self.replies.push(Reply::Renamed { edits: workspace_edits(r), asked }),
+            Want::Format(file, asked) => self.replies.push(Reply::Formatted { file, edits: edits_of(r), asked }),
+            Want::Actions(file, asked) => {
                 let actions = r
                     .as_array()
                     .cloned()
@@ -1000,17 +1093,18 @@ impl Server {
                     .into_iter()
                     .filter(|a| a.get("disabled").is_none() && (a.get("edit").is_some() || a.get("data").is_some()))
                     .collect();
-                self.replies.push(Reply::Actions { file, actions });
+                self.replies.push(Reply::Actions { file, actions, asked });
             }
-            Want::Organize(file) => {
+            Want::Organize(asked) => {
                 let list = r.as_array().cloned().unwrap_or_default();
                 match list.into_iter().find(|a| a.get("edit").is_some() || a.get("data").is_some()) {
-                    Some(a) => self.run_action(&a),
+                    Some(a) => self.run_action(&a, asked),
                     None => self.replies.push(Reply::Failed { what: "sort usings", message: "nothing to remove or sort".into() }),
                 }
-                let _ = file;
             }
-            Want::Action(title) => self.replies.push(Reply::Applied { title, edits: workspace_edits(&r["edit"]) }),
+            Want::Action(title, asked) => {
+                self.replies.push(Reply::Applied { title, edits: workspace_edits(&r["edit"]), asked });
+            }
             Want::Places(title) => {
                 let spots = if r.get("from").is_some() || r.as_array().is_some_and(|a| a.first().is_some_and(|x| x.get("from").is_some())) {
                     hierarchy_spots(r)
