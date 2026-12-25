@@ -1051,8 +1051,7 @@ impl BuildTab {
         let (mut changed, mut structural) = (false, false);
         crate::theme::kit::prop_row(ui, "Name", "", |ui| {
             if let Some(n) = buffered_text(ui, egui::Id::unique(("obj_name", id)), &o.name) {
-                o.name = scene.unique_name(&n, Some(id));
-                scene.reindex();
+                o.name = entities::rename(scene, id, &n);
                 structural = true;
                 changed = true;
             }

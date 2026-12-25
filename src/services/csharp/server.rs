@@ -1,5 +1,8 @@
 use super::Setup;
-use crate::util::rpc;
+use crate::util::{
+    rpc,
+    uri::{of_path, to_path},
+};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
@@ -100,46 +103,6 @@ pub enum State {
     Loading,
     Ready,
     Stopped,
-}
-
-pub fn uri(path: &Path) -> String {
-    let mut out = String::from("file://");
-    let text = path.to_string_lossy().replace('\\', "/");
-    if !text.starts_with('/') {
-        out.push('/');
-    }
-    for b in text.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'_' | b'.' | b'~' | b':') {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
-}
-
-pub fn path_of(uri: &str) -> Option<PathBuf> {
-    let rest = uri.strip_prefix("file://")?;
-    let raw = rest.as_bytes();
-    let mut out = vec![];
-    let mut i = 0;
-    while i < raw.len() {
-        if raw[i] == b'%'
-            && i + 2 < raw.len()
-            && let Some(v) = std::str::from_utf8(&raw[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok())
-        {
-            out.push(v);
-            i += 3;
-            continue;
-        }
-        out.push(raw[i]);
-        i += 1;
-    }
-    let mut text = String::from_utf8(out).ok()?;
-    if cfg!(windows) && text.len() > 2 && text.as_bytes()[0] == b'/' && text.as_bytes()[2] == b':' {
-        text.remove(0);
-    }
-    Some(PathBuf::from(text))
 }
 
 pub fn to_utf16(text: &str, line: usize, col: usize) -> u32 {
@@ -250,7 +213,7 @@ pub fn workspace_edits(v: &Value) -> FileEdits {
         }
     } else if let Some(map) = v["changes"].as_object() {
         for (k, edits) in map {
-            if let Some(p) = path_of(k) {
+            if let Some(p) = to_path(k) {
                 out.push((p, edits_of(edits)));
             }
         }
@@ -269,7 +232,7 @@ fn spots_of(v: &Value) -> Vec<Spot> {
             let target = l["uri"].as_str().or_else(|| l["targetUri"].as_str())?;
             let range = l.get("range").or_else(|| l.get("targetSelectionRange"))?;
             let (line, col) = position(&range["start"]);
-            Some(Spot { file: path_of(target)?, line, col })
+            Some(Spot { file: to_path(target)?, line, col })
         })
         .collect()
 }
@@ -352,7 +315,7 @@ fn setting(section: &str) -> Value {
 fn item_spot(v: &Value) -> Option<Spot> {
     let range = v.get("selectionRange").or_else(|| v.get("range"))?;
     let (line, col) = position(&range["start"]);
-    Some(Spot { file: path_of(v["uri"].as_str()?)?, line, col })
+    Some(Spot { file: to_path(v["uri"].as_str()?)?, line, col })
 }
 
 pub fn hierarchy_spots(v: &Value) -> Vec<Spot> {
@@ -694,7 +657,7 @@ impl Server {
     }
 
     pub fn sync(&mut self, file: &Path, text: &str) {
-        let target = uri(file);
+        let target = of_path(file);
         match self.docs.get_mut(file) {
             None => {
                 self.docs.insert(file.to_path_buf(), Doc { version: 1, text: text.to_string(), marks: vec![], due: Some(Instant::now()) });
@@ -717,13 +680,13 @@ impl Server {
     }
     pub fn saved(&mut self, file: &Path) {
         if self.docs.contains_key(file) {
-            self.notify("textDocument/didSave", json!({"textDocument": {"uri": uri(file)}}));
+            self.notify("textDocument/didSave", json!({"textDocument": {"uri": of_path(file)}}));
             self.recheck();
         }
     }
     pub fn close(&mut self, file: &Path) {
         if self.docs.remove(file).is_some() {
-            self.notify("textDocument/didClose", json!({"textDocument": {"uri": uri(file)}}));
+            self.notify("textDocument/didClose", json!({"textDocument": {"uri": of_path(file)}}));
         }
     }
     pub fn recheck(&mut self) {
@@ -737,7 +700,7 @@ impl Server {
 
     fn at(&self, file: &Path, line: usize, col: usize) -> Value {
         let units = self.docs.get(file).map_or(col as u32, |d| to_utf16(&d.text, line, col));
-        json!({"textDocument": {"uri": uri(file)}, "position": {"line": line, "character": units}})
+        json!({"textDocument": {"uri": of_path(file)}, "position": {"line": line, "character": units}})
     }
     pub fn complete(&mut self, file: &Path, line: usize, col: usize, cursor: usize, trigger: Option<char>) {
         if !self.ready() {
@@ -811,7 +774,7 @@ impl Server {
             self.wanted.retain(|_, w| !matches!(w, Want::Tokens(f, _) if f == file));
             self.ask(
                 "textDocument/semanticTokens/full",
-                json!({"textDocument": {"uri": uri(file)}}),
+                json!({"textDocument": {"uri": of_path(file)}}),
                 Want::Tokens(file.to_path_buf(), hash),
             );
         }
@@ -827,7 +790,7 @@ impl Server {
         if self.ready() {
             self.ask(
                 "textDocument/formatting",
-                json!({"textDocument": {"uri": uri(file)}, "options": {"tabSize": tab, "insertSpaces": true}}),
+                json!({"textDocument": {"uri": of_path(file)}, "options": {"tabSize": tab, "insertSpaces": true}}),
                 Want::Format(file.to_path_buf()),
             );
         }
@@ -844,7 +807,7 @@ impl Server {
         );
         self.ask(
             "textDocument/codeAction",
-            json!({"textDocument": {"uri": uri(file)}, "range": range, "context": {"diagnostics": here, "triggerKind": 1}}),
+            json!({"textDocument": {"uri": of_path(file)}, "range": range, "context": {"diagnostics": here, "triggerKind": 1}}),
             Want::Actions(file.to_path_buf()),
         );
     }
@@ -855,7 +818,7 @@ impl Server {
         let end = self.docs.get(file).map(|d| end_of(&d.text)).unwrap_or((0, 0));
         self.ask(
             "textDocument/codeAction",
-            json!({"textDocument": {"uri": uri(file)}, "range": {"start": {"line": 0, "character": 0}, "end": {"line": end.0, "character": end.1}}, "context": {"diagnostics": [], "only": ["source.organizeImports"], "triggerKind": 1}}),
+            json!({"textDocument": {"uri": of_path(file)}, "range": {"start": {"line": 0, "character": 0}, "end": {"line": end.0, "character": end.1}}, "context": {"diagnostics": [], "only": ["source.organizeImports"], "triggerKind": 1}}),
             Want::Organize(file.to_path_buf()),
         );
     }
@@ -881,7 +844,7 @@ impl Server {
                 Start::Running(child, out) => {
                     self.child = Some(child);
                     self.out = Some(out);
-                    let folder = uri(&self.root);
+                    let folder = of_path(&self.root);
                     let name = self.root.file_name().map_or_else(|| "game".into(), |n| n.to_string_lossy().into_owned());
                     self.ask("initialize", json!({"processId": std::process::id(), "rootUri": folder, "workspaceFolders": [{"uri": folder, "name": name}], "capabilities": capabilities()}), Want::Initialize);
                 }
@@ -900,7 +863,7 @@ impl Server {
                 })
                 .collect();
             for (file, version) in due {
-                self.ask("textDocument/diagnostic", json!({"textDocument": {"uri": uri(&file)}}), Want::Diagnostics(file, version));
+                self.ask("textDocument/diagnostic", json!({"textDocument": {"uri": of_path(&file)}}), Want::Diagnostics(file, version));
             }
         }
         std::mem::take(&mut self.replies)
@@ -967,9 +930,9 @@ impl Server {
                 if self.roslyn {
                     let sln = self.project.extension().is_some_and(|e| e == "sln" || e == "slnx");
                     if sln {
-                        self.send(json!({"method": "solution/open", "params": {"solution": uri(&self.project)}}));
+                        self.send(json!({"method": "solution/open", "params": {"solution": of_path(&self.project)}}));
                     } else {
-                        self.send(json!({"method": "project/open", "params": {"projects": [uri(&self.project)]}}));
+                        self.send(json!({"method": "project/open", "params": {"projects": [of_path(&self.project)]}}));
                     }
                     self.state = State::Loading;
                 } else {

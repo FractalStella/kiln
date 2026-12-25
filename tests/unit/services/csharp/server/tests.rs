@@ -156,10 +156,10 @@ fn the_real_checker_completes_lints_and_fixes() {
 #[test]
 fn addresses_survive_the_round_trip() {
     let p = Path::new("/home/a b/My Game #1/Player.cs");
-    let u = uri(p);
+    let u = of_path(p);
     assert_eq!(u, "file:///home/a%20b/My%20Game%20%231/Player.cs");
-    assert_eq!(path_of(&u).unwrap(), p);
-    assert!(path_of("untitled:x").is_none());
+    assert_eq!(to_path(&u).unwrap(), p);
+    assert!(to_path("untitled:x").is_none());
 }
 #[test]
 fn columns_count_the_way_the_server_counts() {

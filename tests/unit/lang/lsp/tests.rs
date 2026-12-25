@@ -23,7 +23,7 @@ fn e2e_answers_with_godots_own_analyzer_when_the_file_is_in_a_project() {
     std::fs::create_dir_all(root.join("scripts")).unwrap();
     std::fs::write(root.join("game.kgame"), "config_version=5\n\n[application]\n\nconfig/name=\"lsp\"\n").unwrap();
     let file = root.join("scripts/a.gd");
-    let uri = crate::lsp_engine::uri_of_path(&file);
+    let uri = crate::util::uri::of_path(&file);
     let text = "extends Node\nvar speed := 1\nfunc f():\n\tvar unused = 1\n\tsp\n\tprint(speed)\n";
     std::fs::write(&file, text).unwrap();
     let input = [frame(json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})), frame(json!({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": uri, "text": text}}})),

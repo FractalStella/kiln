@@ -23,26 +23,7 @@ pub fn picture_link(text: &str) -> Option<Link> {
     if first.starts_with("http://") || first.starts_with("https://") {
         return (!first.contains(char::is_whitespace)).then(|| Link::Web(first.replace("&amp;", "&")));
     }
-    let path = match first.strip_prefix("file://") {
-        Some(rest) => {
-            let bytes = rest.as_bytes();
-            let mut out = vec![];
-            let mut i = 0;
-            while i < bytes.len() {
-                if bytes[i] == b'%'
-                    && let Some(v) = rest.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok())
-                {
-                    out.push(v);
-                    i += 3;
-                } else {
-                    out.push(bytes[i]);
-                    i += 1;
-                }
-            }
-            std::path::PathBuf::from(String::from_utf8_lossy(&out).into_owned())
-        }
-        None => std::path::PathBuf::from(first),
-    };
+    let path = if first.starts_with("file://") { super::uri::to_path(first)? } else { std::path::PathBuf::from(first) };
     (path.is_absolute() && path.is_file()).then_some(Link::File(path))
 }
 

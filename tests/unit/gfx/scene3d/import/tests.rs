@@ -61,3 +61,11 @@ fn roundtrip_export_import() {
     assert_eq!(tr.morph["Up"].len(), 2);
     assert!((Vec3::from(f.mesh.bounds().max) - Vec3::new(1.0, 0.5, 1.0)).length() < 1e-4);
 }
+
+#[test]
+fn a_huge_floor_still_holds_the_player() {
+    use crate::gfx::scene3d::play::Tris;
+    let (a, b) = (5000.0, -5000.0);
+    let floor = Tris::new(vec![[Vec3::new(b, 0.0, b), Vec3::new(b, 0.0, a), Vec3::new(a, 0.0, a)]]);
+    assert!(floor.ray(Vec3::new(-10.0, 1.0, 10.0), Vec3::NEG_Y, 5.0).is_some());
+}

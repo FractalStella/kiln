@@ -165,6 +165,47 @@ fn targets(o: &Object) -> Vec<String> {
     o.props.get("target").map(|t| t.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()).unwrap_or_default()
 }
 
+/// Names an object `want` (made unique) and keeps what points at it by name: entity targets and scattered copies.
+pub fn rename(scene: &mut BuildScene, id: ObjId, want: &str) -> String {
+    let new = scene.unique_name(want, Some(id));
+    let Some(old) = scene.obj(id).map(|o| o.name.clone()).filter(|old| *old != new) else { return new };
+    for o in scene.objects.iter_mut() {
+        if class_of(o).is_some() && targets(o).contains(&old) {
+            let list: Vec<String> = targets(o).into_iter().map(|t| if t == old { new.clone() } else { t }).collect();
+            o.props.insert("target".into(), list.join(", "));
+        }
+        for key in ["scatter_of", "scatter_group"] {
+            if o.props.get(key) == Some(&old) {
+                o.props.insert(key.into(), new.clone());
+            }
+        }
+        if o.id == id {
+            o.name = new.clone();
+        }
+    }
+    scene.reindex();
+    new
+}
+
+/// Where a sound goes in the export. Two files with the same name from different folders get different places.
+fn sound_path(src: &std::path::Path, used: &mut HashMap<String, std::path::PathBuf>) -> (String, bool) {
+    let stem = glb::slug(&src.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
+    let ext = src.extension().map(|e| format!(".{}", e.to_string_lossy().to_lowercase())).unwrap_or_default();
+    let mut rel = format!("sounds/{stem}{ext}");
+    let mut k = 2;
+    loop {
+        match used.get(&rel) {
+            None => {
+                used.insert(rel.clone(), src.to_path_buf());
+                return (rel, true);
+            }
+            Some(p) if p == src => return (rel, false),
+            Some(_) => rel = format!("sounds/{stem}_{k}{ext}"),
+        }
+        k += 1;
+    }
+}
+
 pub fn volume_material(scene: &mut BuildScene, shared: &mut Shared) -> MatId {
     if let Some(m) = scene.materials.iter().find(|m| m.name == "kiln_trigger") {
         return m.id;
@@ -423,7 +464,7 @@ pub fn records(scene: &BuildScene, node_path: &dyn Fn(ObjId) -> Option<String>, 
     let vis = scene.effective_visible();
     let names = glb::export_names(scene);
     let mut out = vec![];
-    let mut used_snd: HashSet<String> = HashSet::new();
+    let mut used_snd = HashMap::new();
     let xf = |m: Mat4| {
         let c = m.to_cols_array();
         json!([c[0], c[1], c[2], c[4], c[5], c[6], c[8], c[9], c[10], c[12], c[13], c[14]])
@@ -449,14 +490,10 @@ pub fn records(scene: &BuildScene, node_path: &dyn Fn(ObjId) -> Option<String>, 
                 }
                 FK::File => {
                     let src = std::path::Path::new(&v);
-                    match (src.file_name(), std::fs::read(src)) {
-                        (Some(n), Ok(b)) => {
-                            let rel = format!(
-                                "sounds/{}",
-                                glb::slug(&n.to_string_lossy().rsplit_once('.').map(|x| x.0.to_string()).unwrap_or_default())
-                                    + &src.extension().map(|e| format!(".{}", e.to_string_lossy().to_lowercase())).unwrap_or_default()
-                            );
-                            if used_snd.insert(rel.clone()) {
+                    match std::fs::read(src) {
+                        Ok(b) => {
+                            let (rel, first) = sound_path(src, &mut used_snd);
+                            if first {
                                 sounds.push((rel.clone(), b));
                             }
                             json!(rel)
@@ -648,8 +685,6 @@ pub fn godot(scene: &BuildScene, res: &str, ext_id: &str) -> (Vec<String>, Strin
     (ext, nodes, files)
 }
 
-/// The single-script version written next to levels exported before the package existed;
-/// kept so the old export test still compares against it. Not written by new exports.
 impl BuildTab {
     pub(super) fn level_drop(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, key: &str, pl: &ops::Place) -> bool {
         if let Some(c) = key.strip_prefix("ent:").filter(|c| class(c).is_some()) {
@@ -659,8 +694,7 @@ impl BuildTab {
             return true;
         }
         if let Some(k) = key.strip_prefix("shape:") {
-            if let Some(id) = super::shapes::add_shape(scene, &mut self.sel, k, pl, self.active_mat) {
-                let _ = id;
+            if super::shapes::add_shape(scene, &mut self.sel, k, pl, self.active_mat).is_some() {
                 self.commit(scene, "add shape");
             }
             return true;

@@ -11,6 +11,8 @@ pub struct Tris {
     pub t: Vec<[Vec3; 3]>,
     cells: HashMap<(i32, i32, i32), Vec<u32>>,
     cell: f32,
+    /// Triangles too large to list cell by cell (a floor kilometres wide): always tested.
+    large: Vec<u32>,
 }
 impl Tris {
     fn key(&self, p: Vec3) -> (i32, i32, i32) {
@@ -18,12 +20,13 @@ impl Tris {
         (q.x as i32, q.y as i32, q.z as i32)
     }
     pub fn new(t: Vec<[Vec3; 3]>) -> Tris {
-        let mut s = Tris { t, cells: HashMap::new(), cell: 2.0 };
+        let mut s = Tris { t, cells: HashMap::new(), cell: 2.0, large: vec![] };
         for (i, tr) in s.t.iter().enumerate() {
             let mn = tr[0].min(tr[1]).min(tr[2]);
             let mx = tr[0].max(tr[1]).max(tr[2]);
             let (a, b) = (s.key(mn), s.key(mx));
             if (b.0 - a.0 + 1) as i64 * (b.1 - a.1 + 1) as i64 * (b.2 - a.2 + 1) as i64 > 200_000 {
+                s.large.push(i as u32);
                 continue;
             }
             for x in a.0..=b.0 {
@@ -38,7 +41,7 @@ impl Tris {
     }
     pub fn near(&self, mn: Vec3, mx: Vec3) -> Vec<u32> {
         let (a, b) = (self.key(mn), self.key(mx));
-        let mut out = vec![];
+        let mut out = self.large.clone();
         for x in a.0..=b.0 {
             for y in a.1..=b.1 {
                 for z in a.2..=b.2 {
@@ -259,9 +262,8 @@ impl BuildTab {
             return;
         }
         let tris = Tris::new(t);
-        let spawn = scene.objects.iter().enumerate().find(|(_, o)| o.kind == ObjKind::Spawn).map(|(i, o)| {
+        let spawn = scene.objects.iter().enumerate().find(|(_, o)| o.kind == ObjKind::Spawn).map(|(i, _)| {
             let w = scene.world_matrices()[i];
-            let _ = o;
             (w.transform_point3(Vec3::ZERO), w.to_scale_rotation_translation().1)
         });
         let f = self.cam.forward();

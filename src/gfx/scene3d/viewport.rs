@@ -1134,11 +1134,7 @@ impl BuildTab {
         });
         if done {
             if let Some(id) = self.sel.active() {
-                let u = scene.unique_name(&n, Some(id));
-                if let Some(o) = scene.obj_mut(id) {
-                    o.name = u;
-                }
-                scene.reindex();
+                entities::rename(scene, id, &n);
                 scene.touch();
                 self.commit(scene, "rename");
             }

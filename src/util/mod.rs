@@ -12,6 +12,7 @@ pub mod svg;
 pub mod text;
 pub mod textmerge;
 pub mod time;
+pub mod uri;
 
 #[cfg(test)]
 #[path = "../../tests/unit/util/tests.rs"]
