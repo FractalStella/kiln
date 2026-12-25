@@ -75,3 +75,18 @@ fn install_command_follows_the_distribution() {
     assert_eq!(install_command_for("ID=fedora\n"), Some("sudo dnf install git"));
     assert_eq!(install_command_for("ID=nixos\n"), None);
 }
+
+#[test]
+fn a_repository_that_is_the_home_folder_keeps_only_projects_it_has_files_of() {
+    let home = std::env::temp_dir().join(format!("kiln-git-home-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    let project = home.join("games").join("moss");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("a.txt"), "a\n").unwrap();
+    init(&home).unwrap();
+    assert!(larger_than(&project, &home).is_none());
+    assert!(larger_than(&project, &home.join("games")).is_some(), "any other folder is a repository of projects");
+    run(&home, &["add", "games/moss/a.txt"]).unwrap();
+    assert!(larger_than(&project, &home).is_some());
+    let _ = std::fs::remove_dir_all(home);
+}

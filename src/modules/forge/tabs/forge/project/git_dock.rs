@@ -11,6 +11,8 @@ pub struct GitView {
     /// The project the panel is about, and the game it was found for. None when it is not tracked.
     pub root: Option<PathBuf>,
     pub root_of: PathBuf,
+    /// Why the branch cannot be switched: the project is one folder of a larger repository.
+    pub too_wide: Option<String>,
     pub page: crate::modules::git::tabs::projects::commit::Commit,
     pub blame: Option<(String, String)>,
     pub blame_on: bool,
@@ -37,11 +39,14 @@ fn blame_text(project: &Path, file: &str) -> anyhow::Result<String> {
     Ok(out)
 }
 
-/// The project that holds the game, where git tracks it: the one open in Kiln, or the game's own folder.
+/// The project that holds the game, where git tracks it: the one open in Kiln, or the game's own folder when that is in
+/// a repository of its own.
 fn tracked_project(game: &Path) -> Option<PathBuf> {
-    let open = crate::workspace::current_folder().filter(|folder| game.starts_with(folder));
+    use crate::platform::git;
+    let open = crate::workspace::current_folder()
+        .filter(|folder| folder == game || game.starts_with(folder) && git::toplevel(folder) == git::toplevel(game));
     let project = open.unwrap_or_else(|| game.to_path_buf());
-    crate::platform::git::tracked(&project).then_some(project)
+    git::tracked(&project).then_some(project)
 }
 
 impl Engine {
@@ -59,6 +64,8 @@ impl Engine {
             if let Some(root) = self.xf.x.gitv.root.clone() {
                 self.xf.x.gitv.branches = crate::modules::git::tabs::projects::vcs::branches(&root);
                 self.xf.x.gitv.current = crate::platform::git::branch(&root);
+                self.xf.x.gitv.too_wide =
+                    crate::platform::git::larger(&root).map(|top| crate::modules::git::tabs::projects::vcs::too_wide(&top));
             }
         }
         let Some(root) = self.xf.x.gitv.root.clone() else {
@@ -75,33 +82,36 @@ impl Engine {
             // "HEAD" for a detached one, as Home says it.
             let current: String = self.xf.x.gitv.current.clone().unwrap_or_else(|| "HEAD".into());
             crate::theme::kit::menu_button(ui, format!("{current} ▾"), |ui| {
-                for (name, is_current) in &branches {
-                    if crate::ui::menu::choice(ui, *is_current, &name).clicked() && !is_current {
-                        match net::checkout(&root, name) {
-                            Ok(()) => {
-                                notify(Level::Success, format!("Now on {name}"));
-                                acts.push(Act::RefreshFiles);
+                let off = self.xf.x.gitv.too_wide.clone();
+                crate::theme::enabled_group(ui, off.is_none(), off.as_deref().unwrap_or_default(), |ui| {
+                    for (name, is_current) in &branches {
+                        if crate::ui::menu::choice(ui, *is_current, &name).clicked() && !is_current {
+                            match net::checkout(&root, name) {
+                                Ok(()) => {
+                                    notify(Level::Success, format!("Now on {name}"));
+                                    acts.push(Act::RefreshFiles);
+                                }
+                                Err(error) => notify(Level::Error, format!("{error:#}")),
                             }
+                            self.xf.x.gitv.branches_at = None;
+                            ui.close();
+                        }
+                    }
+                    ui.separator();
+                    ui.add(
+                        crate::theme::kit::TextEdit::singleline(&mut self.xf.x.gitv.new_branch)
+                            .hint_text("New branch name")
+                            .desired_width(160.0),
+                    );
+                    if crate::ui::menu::item(ui, "plus", "Make and switch").clicked() && !self.xf.x.gitv.new_branch.trim().is_empty() {
+                        match net::new_branch(&root, self.xf.x.gitv.new_branch.trim()) {
+                            Ok(()) => self.xf.x.gitv.new_branch.clear(),
                             Err(error) => notify(Level::Error, format!("{error:#}")),
                         }
                         self.xf.x.gitv.branches_at = None;
                         ui.close();
                     }
-                }
-                ui.separator();
-                ui.add(
-                    crate::theme::kit::TextEdit::singleline(&mut self.xf.x.gitv.new_branch)
-                        .hint_text("New branch name")
-                        .desired_width(160.0),
-                );
-                if crate::ui::menu::item(ui, "plus", "Make and switch").clicked() && !self.xf.x.gitv.new_branch.trim().is_empty() {
-                    match net::new_branch(&root, self.xf.x.gitv.new_branch.trim()) {
-                        Ok(()) => self.xf.x.gitv.new_branch.clear(),
-                        Err(error) => notify(Level::Error, format!("{error:#}")),
-                    }
-                    self.xf.x.gitv.branches_at = None;
-                    ui.close();
-                }
+                });
             });
             let picked = self.xf.x.gitv.page.picked().map(String::from);
             if picked.is_some() {

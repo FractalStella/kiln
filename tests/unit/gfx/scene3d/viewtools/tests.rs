@@ -11,6 +11,6 @@ fn statistics_count_what_is_visible() {
     let b = s.add_mesh_object("b", emesh::make_box(1.0, 1.0, 1.0));
     s.obj_mut(b).unwrap().visible = false;
     let sel = Sel { objs: vec![a], ..Sel::default() };
-    let lines = counts(&s, &sel);
+    let lines = counts(&s, &s.effective_visible(), &sel);
     assert!(lines.contains(&"Vertices 8".to_string()) && lines.contains(&"Triangles 12".to_string()), "{lines:?}");
 }

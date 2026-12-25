@@ -36,8 +36,6 @@ mod battle_data;
 mod bg;
 #[path = "forge/core/cast_data.rs"]
 mod cast_data;
-#[path = "forge/project/class_cache.rs"]
-mod class_cache;
 #[path = "forge/script/code_link.rs"]
 mod code_link;
 #[path = "forge/script/csharp_ui.rs"]

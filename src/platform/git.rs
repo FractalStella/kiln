@@ -287,6 +287,11 @@ pub fn toplevel(dir: &Path) -> Option<PathBuf> {
 /// The top folder of the larger repository that keeps `dir`. None where `dir` has a repository of its own or is in none,
 /// and where the larger one ignores it.
 pub fn larger(dir: &Path) -> Option<PathBuf> {
+    larger_than(dir, &crate::workspace::home())
+}
+
+/// [`larger`], for a user whose own folder is `home`.
+fn larger_than(dir: &Path, home: &Path) -> Option<PathBuf> {
     if is_top(dir) {
         return None;
     }
@@ -295,7 +300,11 @@ pub fn larger(dir: &Path) -> Option<PathBuf> {
     let top = toplevel(dir)?;
     // `check-ignore` refuses to run with literal names.
     let ignored = output(command(dir).env("GIT_LITERAL_PATHSPECS", "0").args(["check-ignore", "-q", "."])).ok()?.status.success();
-    (!ignored).then_some(top)
+    // People keep their settings in a repository that is their whole home folder: a project there is part of it only once
+    // it holds some of the project's files.
+    let same = |a: &Path, b: &Path| a.canonicalize().is_ok_and(|a| b.canonicalize().is_ok_and(|b| a == b));
+    let apart = same(&top, home) && run(dir, &["ls-files", "--", "."]).is_ok_and(|files| files.is_empty());
+    (!ignored && !apart).then_some(top)
 }
 
 /// Whether git keeps the files of `dir`, in a repository of its own or as one folder of a larger one.
@@ -327,6 +336,11 @@ pub fn is_repo(dir: &Path) -> bool {
 
 pub fn has_commits(dir: &Path) -> bool {
     succeeds(dir, &["rev-parse", "-q", "--verify", "HEAD^{commit}"])
+}
+
+/// Starts tracking a folder: with a repository of its own, unless it has one or a larger one keeps it already.
+pub fn track(dir: &Path) -> Result<()> {
+    if tracked(dir) { Ok(()) } else { init(dir) }
 }
 
 pub fn init(dir: &Path) -> Result<()> {

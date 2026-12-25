@@ -4,7 +4,27 @@ var view: SubViewport
 var scene: Node
 var undo_stack := []
 var redo_stack := []
-var dirty := false
+# Whether the scene has something to save. It is worked out from the undo steps, so undoing back to what was saved counts as saved.
+# Setting it to true is for a change that has no undo step: only a save clears that.
+var dirty: bool:
+	get:
+		return changed_without_step or _step_now() != saved_step
+	set(on):
+		changed_without_step = on
+		if not on:
+			saved_step = _step_now()
+var changed_without_step := false
+var saved_step := 0
+# The last step that fell off the start of the undo list: where undoing everything ends.
+var dropped_step := 0
+
+# The number of the last undo step that changed the scene.
+func _step_now() -> int:
+	for i in range(undo_stack.size() - 1, -1, -1):
+		if not undo_stack[i].get("res_only", false):
+			return undo_stack[i]["step"]
+	return dropped_step
+
 var size := Vector2i(1280, 720)
 var kiln_tools := KilnTools.new()
 
@@ -14,7 +34,15 @@ const KILN_BAR := Color("#39312c")
 const KILN_GRID := Color("#cec0b4")
 const KILN_ACCENT := Color("#ff7a2e")
 const KILN_AXIS_X := Color("#eb4e42")
+const KILN_AXIS_Y := Color("#6ecd50")
 const KILN_AXIS_Z := Color("#508cf5")
+# One colour per kind of thing (theme::Thing).
+const KILN_LIGHT := Color("#afb151")
+const KILN_FILM := Color("#ed8b8b")
+const KILN_ZONE := Color("#6fc082")
+const KILN_SOUND := Color("#a3a0f3")
+const KILN_EFFECT := Color("#25c2c2")
+const KILN_NEUTRAL := Color("#e0d3c8")
 const CLEAR_SETTING := "rendering/environment/defaults/default_clear_color"
 const GODOT_GREY := Color(0.3, 0.3, 0.3)
 

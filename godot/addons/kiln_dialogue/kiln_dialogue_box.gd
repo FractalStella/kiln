@@ -55,6 +55,9 @@ func _ready() -> void:
 	dialogue.line_shown.connect(_on_line)
 	dialogue.choices_shown.connect(_on_choices)
 	dialogue.dialogue_finished.connect(_on_finished)
+	var save := get_node_or_null("/root/KilnSave")
+	if save != null and save.has_signal("loading"):
+		save.loading.connect(func(_slot: int) -> void: dialogue.stop())
 	if autostart and dialogue_file != "":
 		_begin(dialogue_file, graph_name)
 	elif autostart:
@@ -66,7 +69,9 @@ func play(file: String = "", graph: String = "") -> void:
 	var path := file if file != "" else dialogue_file
 	if not _begin(path, graph if graph != "" else graph_name):
 		return
-	await finished
+	# A conversation without any line or choice is over already.
+	if is_running:
+		await finished
 
 
 ## The KilnNarration that shows the lines: the game's autoload, or one this box makes for itself.

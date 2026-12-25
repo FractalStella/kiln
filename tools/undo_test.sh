@@ -1,0 +1,193 @@
+#!/usr/bin/env bash
+# Windowless check that changes in Forge can be undone in one step, and that undoing back to the saved scene leaves nothing to save. Needs KILN_GODOT.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+W="$(mktemp -d)"; mkdir -p "$W/project"; cd "$W/project"
+printf 'config_version=5\n[application]\nconfig/name="X"\n' > game.kgame
+python3 - <<'PY'
+from PIL import Image
+Image.new("RGBA", (64, 32), (200, 100, 50, 255)).save("sheet.png")
+PY
+cat > flat.tscn <<'TSCN'
+[gd_scene format=3]
+
+[sub_resource type="CapsuleShape2D" id="1"]
+radius = 10.0
+height = 60.0
+
+[sub_resource type="Gradient" id="2"]
+offsets = PackedFloat32Array(0, 1)
+colors = PackedColorArray(1, 0, 0, 1, 0, 0, 1, 1)
+
+[sub_resource type="Curve" id="3"]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="AnimationNodeAnimation" id="4"]
+
+[sub_resource type="AnimationNodeStateMachine" id="5"]
+
+[node name="Root" type="Node2D"]
+
+[node name="Sprite" type="AnimatedSprite2D" parent="."]
+
+[node name="Shape" type="CollisionShape2D" parent="."]
+shape = SubResource("1")
+
+[node name="Line" type="Line2D" parent="."]
+gradient = SubResource("2")
+width_curve = SubResource("3")
+
+[node name="Holder" type="Node2D" parent="."]
+position = Vector2(300, 200)
+rotation = 0.5
+
+[node name="Box" type="ColorRect" parent="Holder"]
+offset_left = -40.0
+offset_top = -40.0
+offset_right = 40.0
+offset_bottom = 40.0
+
+[node name="Arm" type="Node2D" parent="."]
+position = Vector2(100, 50)
+
+[node name="Hand" type="Node2D" parent="."]
+position = Vector2(140, 50)
+
+[node name="Player" type="AnimationPlayer" parent="."]
+
+[node name="Tree" type="AnimationTree" parent="."]
+tree_root = SubResource("5")
+anim_player = NodePath("../Player")
+TSCN
+cat > deep.tscn <<'TSCN'
+[gd_scene format=3]
+
+[sub_resource type="Curve3D" id="1"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0),
+"tilts": PackedFloat32Array(0, 0.7, 0)
+}
+point_count = 3
+
+[sub_resource type="BoxMesh" id="2"]
+
+[sub_resource type="NavigationMesh" id="3"]
+
+[sub_resource type="Environment" id="4"]
+ssao_enabled = true
+glow_enabled = true
+
+[node name="Root" type="Node3D"]
+
+[node name="Path" type="Path3D" parent="."]
+curve = SubResource("1")
+
+[node name="Grid" type="GridMap" parent="."]
+
+[node name="Region" type="NavigationRegion3D" parent="."]
+navigation_mesh = SubResource("3")
+
+[node name="Floor" type="MeshInstance3D" parent="Region"]
+transform = Transform3D(8, 0, 0, 0, 0.1, 0, 0, 0, 8, 0, -1, 0)
+mesh = SubResource("2")
+
+[node name="Hidden" type="Node3D" parent="."]
+visible = false
+
+[node name="Inside" type="MeshInstance3D" parent="Hidden"]
+mesh = SubResource("2")
+
+[node name="Sky" type="WorldEnvironment" parent="."]
+environment = SubResource("4")
+TSCN
+"${KILN_GODOT:?set KILN_GODOT}" --headless --path . --import >/dev/null 2>&1 || true
+cd - >/dev/null
+cat > "$W/t.py" <<'PY'
+import re
+def prop(path, name, sub=[]):
+    return next((i["s"] for i in call("props", [path, sub])["props"] if i.get("n") == name), None) if call("props", [path, sub]).get("ok") else None
+def dirty(): return call("snap", [{}])["dirty"]
+def saved(path):
+    # A node as it would be saved now, for what the inspector does not show.
+    call("save_branch", [path, "res://look.tscn"]); text = open(S + "/project/look.tscn").read()
+    return re.sub(r'(id=|unique_id=|Resource\()("[^"]*"|[0-9]+)', r"\1", text)
+def undoes(name, look, *calls):
+    # The calls change what `look` shows, as one step; one undo brings it back and leaves the saved scene, one redo does it again.
+    call("save"); was = look(); steps = len(call("history")["undo"]); replies = [call(m, a) for m, a in calls]; now = look()
+    check(name + " changes it", now != was and all(r.get("ok") for r in replies))
+    check(name + " is one step", len(call("history")["undo"]) == steps + 1 and dirty())
+    call("undo"); check(name + " undoes", look() == was)
+    check(name + " leaves nothing to save after undo", not dirty())
+    call("redo"); check(name + " redoes", look() == now and dirty())
+    return now
+
+call("open", ["res://flat.tscn"])
+frames = lambda: [call("frames_info", ["Sprite"]).get(k) for k in ("has", "anims")]
+undoes("a new animation of frames", frames, ("frames_make", ["Sprite", "res://sheet.png", 4, 2, "walk", 8]))
+undoes("cutting it again", frames, ("frames_make", ["Sprite", "res://sheet.png", 2, 1, "walk", 4]))
+undoes("the speed of frames", frames, ("frames_set", ["Sprite", "walk", "fps", 9]), ("frames_set", ["Sprite", "walk", "fps", 12]))
+undoes("the loop of frames", frames, ("frames_set", ["Sprite", "walk", "loop", False]))
+undoes("taking out a frame", frames, ("frames_set", ["Sprite", "walk", "frame_del", 0]))
+undoes("deleting frames", frames, ("frames_set", ["Sprite", "walk", "delete", 0]))
+call("undo"); call("save"); call("frames_set", ["Sprite", "walk", "play", 0]); call("frames_set", ["Sprite", "walk", "stop", 0]); check("playing frames in the view changes nothing", not dirty())
+frame = lambda: (prop("Sprite", "animation"), prop("Sprite", "frame"))
+call("frames_make", ["Sprite", "res://sheet.png", 4, 2, "run", 8]); call("set", ["Sprite", [], "frame", "3"]); call("save"); was = frame()
+call("frames_set", ["Sprite", "run", "stop", 0]); check("stopping keeps the frame", was[1] == "3" and frame() == was)
+call("frames_set", ["Sprite", "run", "fps", 5]); check("a new speed keeps the frame", frame() == was)
+call("frames_set", ["Sprite", "run", "play", 0]); pump(0.5); call("undo"); check("undo while frames play puts the frame back", frame() == was and not dirty())
+call("frames_set", ["Sprite", "run", "play", 0]); call("frames_set", ["Sprite", "walk", "use", 0]); check("picking other frames while some play shows those", "walk" in prop("Sprite", "animation"))
+call("frames_set", ["Sprite", "walk", "stop", 0]); check("and the scene keeps them", "walk" in prop("Sprite", "animation"))
+undoes("a capsule's size", lambda: [call("shape2d", ["Shape"])[k] for k in ("r", "h")], ("shape2d_set", ["Shape", 40, 100]))
+undoes("a point of a gradient", lambda: call("gradient", ["Line", ["gradient"], "get"])["stops"], ("gradient", ["Line", ["gradient"], "add", 0, 0.5]))
+undoes("moving a gradient's colour", lambda: call("gradient", ["Line", ["gradient"], "get"])["stops"], ("gradient", ["Line", ["gradient"], "move", 1, 0.6]), ("gradient", ["Line", ["gradient"], "move", 1, 0.7]))
+undoes("turning a gradient round", lambda: call("gradient", ["Line", ["gradient"], "get"])["stops"], ("gradient", ["Line", ["gradient"], "flip"]))
+undoes("a point of a curve", lambda: call("curve", ["Line", ["width_curve"], "get"])["pts"], ("curve", ["Line", ["width_curve"], "add", 0, 0.5, 0.2]))
+undoes("taking out a point of a curve", lambda: call("curve", ["Line", ["width_curve"], "get"])["pts"], ("curve", ["Line", ["width_curve"], "del", 1]))
+
+place = lambda: [prop(p, k) for p in ("Arm", "Holder/Box/Arm") for k in ("position", "rotation")]
+moved = undoes("dropping a node into another", place, ("drop_into", ["Arm", 300, 200])); check("a dropped node keeps its place", moved[2] not in (None, "Vector2(100, 50)") and moved[3].startswith("-0.5"))
+call("undo")
+bones = lambda: [prop(p, "position") for p in ("Arm", "Hand", "Skeleton2D/ArmBone", "Skeleton2D/ArmBone/HandBone", "Skeleton2D/ArmBone/HandBone/Hand")]
+undoes("making bones", bones, ("make_bones", [["Arm", "Hand"]]))
+undoes("grouping", lambda: prop("Group/Shape", "position"), ("group", [["Shape", "Line"]]))
+undoes("ungrouping", lambda: prop("Group/Shape", "position"), ("ungroup", ["Group"]))
+
+def anims():
+    r = call("anims", ["Player"]); return [[(x["n"], x["len"]) for x in r["anims"]], r["libraries"], r["autoplay"], r["root_motion"]]
+undoes("a new animation", anims, ("anim_new", ["Player", "walk", 2.0]))
+taken = call("anim_new", ["Player", "walk", 5.0]); check("a name that is taken is refused", taken.get("ok") is False and "walk" in taken.get("err", "") and "5.0" not in json.dumps(anims()))
+check("a name the engine refuses is no step", all(call(m, a).get("ok") is False for m, a in (("anim_new", ["Player", "a/b", 1.0]), ("anim_library", ["Player", "rename", "", "walk", "a:b"]), ("anim_library", ["Player", "add", "a,b", "", ""]))))
+undoes("a copy of an animation", anims, ("anim_library", ["Player", "duplicate", "", "walk", ""]))
+undoes("renaming an animation", anims, ("anim_library", ["Player", "rename", "", "walk", "run"]))
+undoes("deleting an animation", anims, ("anim_library", ["Player", "delete", "", "run", ""]))
+undoes("a library", anims, ("anim_library", ["Player", "add", "more", "", ""]))
+undoes("moving an animation", anims, ("anim_library", ["Player", "move", "", "walk_copy", "more"]))
+undoes("renaming a library", anims, ("anim_library", ["Player", "rename_library", "more", "", "other"]))
+undoes("removing a library", anims, ("anim_library", ["Player", "remove", "other", "", ""]))
+undoes("what plays on start", anims, ("anim_settings", ["Player", "walk", "autoplay", "walk"]))
+undoes("root motion", anims, ("anim_settings", ["Player", "walk", "root_motion", "Arm"]))
+
+states = lambda: [sorted(s["n"] for s in call("sm", ["Tree"])["states"]), sorted(call("sm", ["Tree"])["trans"])]
+for i, s in enumerate(("Idle", "Walk", "Jump")): call("sm_add", ["Tree", s, "walk", i * 100, 0])
+for a, b in (("Idle", "Walk"), ("Walk", "Idle"), ("Walk", "Jump"), ("Idle", "Jump")): call("sm_connect", ["Tree", a, b])
+undoes("how two states change", lambda: call("sm_transition", ["Tree", "Idle", "Walk"])["xfade_time"], ("sm_transition", ["Tree", "Idle", "Walk", "xfade_time", 0.5]))
+undoes("deleting a state with links", states, ("sm_remove", ["Tree", "Walk"]))
+
+call("open", ["res://deep.tscn"])
+undoes("taking out a point of a path", lambda: saved("Path"), ("path_point", ["Path", "remove", 1]))
+undoes("baking navigation", lambda: saved("Region"), ("nav_bake", ["Region"]))
+used = lambda: call("gm_info", ["Grid"])["used"]
+undoes("a stroke on a grid map", used, ("tile_begin", ["Grid"]), ("gm_paint", ["Grid", 600, 500, 0, False, 0]), ("gm_paint", ["Grid", 700, 560, 0, False, 0]), ("tile_end", ["Grid"]))
+call("save"); was = used(); call("tile_begin", ["Grid"]); call("gm_paint", ["Grid", 640, 420, 0, False, 0]); now = used(); call("undo")
+check("a stroke whose end got lost can be undone", now != was and used() == was and not dirty())
+size = [0, 0, 1280, 720]
+check("a part under a hidden one is not picked", not any("Hidden/Inside" in json.dumps(call(m, a)) for m, a in (("pick", [640, 360]), ("pick_rect", size))))
+
+env = lambda: [prop("Sky", k, ["environment"]) for k in ("ssao_enabled", "glow_enabled")]
+call("save")
+call("graphics_preview", [{"kiln/env/ssao": "false", "kiln/env/glow": "false"}]); pump(0.5); check("a graphics preview leaves the scene as it is", env() == ["true", "true"] and not dirty())
+call("save"); check("saving during a preview keeps the effects", "ssao_enabled = true" in open(S + "/project/deep.tscn").read() and "glow_enabled = true" in open(S + "/project/deep.tscn").read())
+call("graphics_preview", [None])
+PY
+KILN_HARNESS_DIR="$W" python3 tools/engine_harness.py "$W/t.py" 2>&1 | grep -E "CHECK|RESULT|LOG:"

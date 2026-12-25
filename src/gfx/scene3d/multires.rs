@@ -1,7 +1,7 @@
 use super::*;
 use super::{emesh::EMesh, meshplus, meshtools};
 use anyhow::Context as _;
-use glam::{Mat3, Vec3};
+use glam::{Mat3, Mat4, Vec3};
 use serde::{Deserialize, Serialize};
 
 pub const MOST_FACES: usize = 400_000;
@@ -182,6 +182,16 @@ impl Multires {
         self.capture(mesh)?;
         self.offsets.truncate(usize::from(self.current));
         Ok(())
+    }
+    /// Moves every level the same way, with the detail on it. Not for a mirroring `by`: that turns the faces round, and with
+    /// them the order of the finer points.
+    pub fn move_points(&mut self, by: Mat4) {
+        let Some(mut levels) = (0..=self.top()).map(|k| self.build(k)).collect::<Option<Vec<_>>>() else { return };
+        for p in levels.iter_mut().flat_map(|m| &mut m.verts) {
+            *p = by.transform_point3(Vec3::from(*p)).to_array();
+        }
+        self.base = Bytes(Arc::new(model::encode_mesh(&levels[0], &[])));
+        self.offsets = levels.windows(2).map(|w| floats(&differences(&meshtools::catmull_clark(&w[0]), &w[1]))).collect();
     }
     pub fn reshape_below(&mut self, mesh: &EMesh) -> anyhow::Result<EMesh> {
         self.capture(mesh)?;

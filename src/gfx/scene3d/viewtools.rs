@@ -39,8 +39,7 @@ pub struct Walk {
     speed: f32,
 }
 
-pub fn counts(scene: &BuildScene, sel: &Sel) -> Vec<String> {
-    let shown = scene.effective_visible();
+pub fn counts(scene: &BuildScene, shown: &[bool], sel: &Sel) -> Vec<String> {
     let meshes: Vec<&Object> = scene.objects.iter().enumerate().filter(|(i, o)| shown[*i] && o.is_mesh()).map(|(_, o)| o).collect();
     let verts: usize = meshes.iter().map(|o| o.mesh.verts.len()).sum();
     let faces: usize = meshes.iter().map(|o| o.mesh.faces.len()).sum();
@@ -94,7 +93,7 @@ impl BuildTab {
         if !(o.orientation || o.face_normals || o.vert_normals || o.wire) {
             return;
         }
-        let (world, shown) = (scene.world_matrices(), scene.effective_visible());
+        let (world, shown) = (scene.world_matrices(), self.in_view(scene));
         let eye = self.cam.eye();
         let ahead = self.cam.forward();
         let flat = self.cam.is_ortho();
@@ -197,11 +196,7 @@ impl BuildTab {
                     }
                 }
                 if o.face_area {
-                    let mut faces: Vec<usize> = if self.sel.mode == Mode::Face {
-                        self.sel.faces.iter().copied().collect()
-                    } else {
-                        emesh::faces_of_verts(m, &verts, true).into_iter().collect()
-                    };
+                    let mut faces: Vec<usize> = self.sel.sel_faces(m).into_iter().collect();
                     faces.sort_unstable();
                     for fi in faces.into_iter().take(200) {
                         let Some(f) = m.faces.get(fi) else { continue };
@@ -218,7 +213,7 @@ impl BuildTab {
             }
         }
         if o.stats {
-            let lines = counts(scene, &self.sel);
+            let lines = counts(scene, &self.in_view(scene), &self.sel);
             for (i, line) in lines.iter().enumerate() {
                 let at = pos2(rect.min.x + 12.0, rect.min.y + 34.0 + i as f32 * 16.0);
                 let galley = painter.layout_no_wrap(line.clone(), egui::FontId::proportional(crate::theme::text::BODY), crate::theme::TEXT);
@@ -339,7 +334,7 @@ impl BuildTab {
         };
         if self.sel.mode == Mode::Object {
             let w = scene.world_matrices();
-            let shown = scene.effective_visible();
+            let shown = self.in_view(scene);
             let hit: Vec<ObjId> = scene
                 .objects
                 .iter()

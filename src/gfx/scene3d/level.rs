@@ -147,7 +147,8 @@ impl BuildTab {
         self.sel.clear_sub();
         self.sel.set_objs(vec![id], scene);
         // One click is one undo step: the hole and the door or glass in it. A hole that cuts nothing leaves nothing.
-        if let Err(e) = ops::apply_cutters(scene, &mut self.sel) {
+        let shown = self.in_view(scene);
+        if let Err(e) = ops::apply_cutters(scene, &shown, &mut self.sel) {
             scene.delete_objects(&HashSet::from([id]));
             self.sel.set_objs(vec![], scene);
             crate::modules::notify_brief(format!("{e:#}"));

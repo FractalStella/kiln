@@ -37,3 +37,20 @@ fn a_pressed_control_shows_no_tip_until_the_pointer_leaves() {
     h.run_steps(30);
     assert!(h.query_by_label("What it opens").is_some(), "leaving and coming back shows it again");
 }
+
+#[test]
+fn a_greyed_icon_says_what_it_does_and_why_it_is_off() {
+    let at = std::cell::Cell::new(egui::Pos2::ZERO);
+    let mut h = Harness::builder().with_size(egui::vec2(300.0, 200.0)).with_step_dt(0.05).build_ui(|ui| {
+        crate::theme::apply(ui.ctx());
+        let resp =
+            crate::theme::icon_btn_if(ui, false, "left", "Back to the folder before").on_disabled_hover_text("Nothing to go back to");
+        at.set(resp.rect.center());
+    });
+    h.run_steps(3);
+    h.hover_at(at.get());
+    h.run_steps(30);
+    assert!(h.query_all_by_label("Nothing to go back to").next().is_some());
+    // The button has this name itself, so the tip is the second one.
+    assert_eq!(h.query_all_by_label("Back to the folder before").count(), 2);
+}

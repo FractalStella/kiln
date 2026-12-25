@@ -107,3 +107,18 @@ fn every_menu_entry_and_command_has_a_name() {
         assert_eq!(keys.len(), unique.len(), "{kind:?} repeats a key");
     }
 }
+#[test]
+fn a_picked_child_of_a_picked_parent_moves_once() {
+    let mut s = BuildScene::default();
+    let ids: Vec<ObjId> = (0..3).map(|k| s.add_mesh_object(&format!("Box{k}"), emesh::make_box(1.0, 1.0, 1.0))).collect();
+    // The first holds an unpicked one, and that one holds the last.
+    for k in 0..2 {
+        s.obj_mut(ids[k + 1]).unwrap().parent = Some(ids[k]);
+        s.obj_mut(ids[k + 1]).unwrap().pos = [1.0, 0.0, 0.0];
+    }
+    let mut sel = Sel { objs: vec![ids[0], ids[2]], ..Default::default() };
+    selection_to(&mut s, &mut sel, Vec3::new(1.0, 5.0, 0.0)).unwrap();
+    for (k, id) in ids.iter().enumerate() {
+        assert!(s.world_of(*id).transform_point3(Vec3::ZERO).distance(Vec3::new(k as f32, 5.0, 0.0)) < 1e-4, "{k}");
+    }
+}

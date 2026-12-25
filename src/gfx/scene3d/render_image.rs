@@ -168,6 +168,7 @@ impl BuildTab {
                 work_y: 0.0,
                 hover: Default::default(),
                 transient: &empty,
+                aside: None,
             };
             self.r.forget_frame();
             self.r.render(&params);

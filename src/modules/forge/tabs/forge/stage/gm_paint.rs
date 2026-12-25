@@ -52,6 +52,17 @@ impl Engine {
         }
     }
 
+    /// Starts a stroke: what is painted until [Self::gm_release] is one undo step.
+    pub(super) fn gm_press(&mut self, at: (f32, f32), shift: bool) {
+        self.call("tile_begin", json!([self.sel]), Rk::Quiet);
+        self.gm_dab(at, shift);
+    }
+
+    pub(super) fn gm_release(&mut self) {
+        self.call("tile_end", json!([self.sel]), Rk::Quiet);
+        self.need_refresh = true;
+    }
+
     pub(super) fn gm_box(&mut self, from: (f32, f32), to: (f32, f32), erase: bool) {
         let state = get();
         let args = json!([self.sel, from.0, from.1, to.0, to.1, erase, state.floor, state.item, state.turns]);
@@ -69,7 +80,10 @@ impl Engine {
                 self.call("gm_fill", args, Rk::Mut);
             }
             Some(TileTool::Pick) => self.call("gm_pick", json!([self.sel, at.0, at.1, state.floor]), Rk::GmPick),
-            _ => self.gm_dab(at, shift),
+            _ => {
+                self.gm_press(at, shift);
+                self.gm_release();
+            }
         }
         self.call("gm_info", json!([self.sel]), Rk::GmInfo);
     }

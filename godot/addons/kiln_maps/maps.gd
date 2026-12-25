@@ -15,6 +15,8 @@ func _ready() -> void:
 
 
 func _hook_quests() -> void:
+	# Also when the game changes the scene itself, without `go`.
+	get_tree().scene_changed.connect(refresh_quest_markers)
 	var quests := get_node_or_null("/root/KilnQuests")
 	if quests == null:
 		return
@@ -43,7 +45,6 @@ func go(scene_path: String, spawn: String = "start", fade_time: float = 0.3) -> 
 	current_spawn = spawn
 	current_map = scene_path
 	place_player(spawn)
-	refresh_quest_markers()
 	if ui != null:
 		await ui.fade_in(fade_time)
 	busy = false
@@ -81,9 +82,7 @@ func refresh_quest_markers() -> void:
 	var quests := get_node_or_null("/root/KilnQuests")
 	if quests == null or not show_quest_markers:
 		return
-	var map := current_map
-	if map == "" and tree.current_scene != null:
-		map = tree.current_scene.scene_file_path
+	var map := tree.current_scene.scene_file_path if tree.current_scene != null else ""
 	for entry in quests.markers_for(map):
 		for spot in tree.get_nodes_in_group("kiln_spawn"):
 			if str(spot.get("spawn_name")) != entry["spawn"] and spot.name != entry["spawn"]:

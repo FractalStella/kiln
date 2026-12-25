@@ -33,6 +33,8 @@ public:
 	DisplayServerEnums::WindowMode kiln_mode = DisplayServerEnums::WINDOW_MODE_WINDOWED;
 	String kiln_clip;
 	Size2i window_get_size(DisplayServerEnums::WindowID p_window = DisplayServerEnums::MAIN_WINDOW_ID) const override { return kiln_win_size; }
+	// Window reads its size back from here since Godot 4.8: without this, setting root.size (view.gd, play.gd) or a game's own window size did nothing.
+	void window_set_size(const Size2i p_size, DisplayServerEnums::WindowID p_window = DisplayServerEnums::MAIN_WINDOW_ID) override { kiln_win_size = p_size.max(Size2i(64, 64)); }
 	Size2i window_get_size_with_decorations(DisplayServerEnums::WindowID p_window = DisplayServerEnums::MAIN_WINDOW_ID) const override { return kiln_win_size; }
 	int get_screen_count() const override { return 1; }
 	Size2i screen_get_size(int p_screen = DisplayServerEnums::SCREEN_OF_MAIN_WINDOW) const override { return kiln_win_size; }

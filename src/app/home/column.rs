@@ -135,7 +135,11 @@ impl Home {
             let sub_col = if item.urgent { theme::WARNING } else { theme::TEXT_MUTED };
             two_lines(&q, r, &item.title, &item.sub, sub_col, r.right() - 8.0);
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{} {}", item.title, item.sub)));
-            if resp.on_hover_text(&item.title).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            if resp
+                .on_hover_text(format!("{}\n{}", item.title, item.sub).trim_end())
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .clicked()
+            {
                 acts.push(from_overview(item.go));
             }
         }

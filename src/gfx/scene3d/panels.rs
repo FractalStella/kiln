@@ -814,7 +814,8 @@ impl BuildTab {
                     };
                     let on = self.sel.objs.contains(&o.id);
                     let has_keys = keyed.contains(&o.id);
-                    let ink = match (o.visible, has_keys) {
+                    let aside = self.iso.as_ref().is_some_and(|aside| aside.contains(&o.id));
+                    let ink = match (o.visible && !aside, has_keys) {
                         (false, _) => crate::theme::TEXT_MUTED,
                         (true, true) => crate::theme::DECORATION,
                         (true, false) => crate::theme::TEXT,
@@ -827,7 +828,8 @@ impl BuildTab {
                         .lock(o.locked);
                     let hr = line.show(ui, |ui, part| match part {
                         Part::Eye => {
-                            if crate::theme::eye_toggle(ui, o.visible, "Show / hide").clicked() {
+                            let tip = if aside { "Left out by Isolate (/ shows all)" } else { "Show / hide" };
+                            if crate::theme::eye_toggle(ui, o.visible, tip).clicked() {
                                 toggles.push((o.id, 0));
                             }
                         }
@@ -1805,7 +1807,7 @@ impl Tab for BuildTab {
                 g.objects.iter().flat_map(|o| o.mesh.faces.iter().filter_map(|f| f.m)).collect();
             g.materials.retain(|m| used.contains(&m.id));
         }
-        self.undo.clear();
+        self.leave_scene();
         self.initialized = true;
         ok
     }
@@ -1850,11 +1852,11 @@ impl Tab for BuildTab {
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         if let Some(s) = BuildScene::from_entries(e) {
+            self.leave_scene();
             let mut g = self.handle.write().unwrap_or_else(|e| e.into_inner());
             *g = s;
             self.sel = Sel::default();
             self.picker.invalidate();
-            self.undo.clear();
             self.initialized = true;
             self.active_mat = g.materials.first().map(|m| m.id);
             let sc = g.clone();

@@ -31,6 +31,10 @@ var _wait := 0.0
 var _index := 0
 var _home := Vector2.ZERO
 var _rng := RandomNumberGenerator.new()
+# How long something has been in the way.
+var _blocked := 0.0
+# After this many seconds against a wall, a route goes on to its next point and a wanderer picks another one.
+const GIVE_UP := 0.5
 
 
 func _ready() -> void:
@@ -82,6 +86,7 @@ func apply_schedule() -> void:
 			_go(goal.global_position)
 			return
 	_leaving = false
+	_end_walk()
 	visible = here
 	set_physics_process(here)
 	if here and goal != null:
@@ -115,7 +120,7 @@ func _physics_process(delta: float) -> void:
 		Mode.ROUTE:
 			if route.is_empty():
 				return
-			if _step_to(route[_index], delta):
+			if _step_to(route[_index], delta) or _gave_up():
 				_index += 1
 				if _index >= route.size():
 					if loop_route:
@@ -127,13 +132,12 @@ func _physics_process(delta: float) -> void:
 		Mode.WANDER:
 			if path.is_empty():
 				path = [_home + Vector2(_rng.randf_range(-wander_radius, wander_radius), _rng.randf_range(-wander_radius, wander_radius))]
-			if _step_to(path[0], delta):
+			if _step_to(path[0], delta) or _gave_up():
 				path.pop_front()
 				_wait = wait_time
 		Mode.FOLLOW_PATH:
 			if path.is_empty():
-				mode = _mode_before
-				_mode_before = Mode.STAND
+				_end_walk()
 				if _leaving:
 					_leaving = false
 					visible = false
@@ -152,10 +156,28 @@ func _step_to(target: Vector2, delta: float) -> bool:
 	if dist <= step:
 		global_position = target
 		velocity = Vector2.ZERO
+		_blocked = 0.0
 		return true
 	velocity = to / dist * speed
 	move_and_slide()
+	# Sliding along a wall towards the target still counts as getting on.
+	_blocked = _blocked + delta if dist - global_position.distance_to(target) < step * 0.1 else 0.0
 	return false
+
+
+func _gave_up() -> bool:
+	if _blocked < GIVE_UP:
+		return false
+	_blocked = 0.0
+	return true
+
+
+# Forgets the path and goes back to what the character did before walking it.
+func _end_walk() -> void:
+	path.clear()
+	if mode == Mode.FOLLOW_PATH:
+		mode = _mode_before
+		_mode_before = Mode.STAND
 
 
 ## Walks to `target` along a path made with KilnPath (or any list of points).

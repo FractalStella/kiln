@@ -57,6 +57,8 @@ var foes: Array = []
 var log_lines: Array = []
 var turn := 0
 var active := false
+# A slot was loaded in the middle of the fight.
+var _stopped := false
 var troop_id := ""
 var last_rewards := {}
 var side_view := false
@@ -78,6 +80,8 @@ func _register_commands() -> void:
 	var save := _save()
 	if save != null:
 		save.register("battle", get_state, set_state)
+		if save.has_signal("loading"):
+			save.loading.connect(func(_slot: int) -> void: _stop())
 	var events := get_node_or_null("/root/KilnEvents")
 	if events == null:
 		return
@@ -286,6 +290,7 @@ func begin(troop: String, party_override: Array = []) -> void:
 	log_lines = []
 	turn = 0
 	active = true
+	_stopped = false
 	last_rewards = {}
 
 
@@ -349,7 +354,7 @@ func add_state(target: Dictionary, id: String, turns: int = -1) -> bool:
 	if not is_alive(target) or not states.has(id) or target["data"].get("immune", []).has(id):
 		return false
 	target["states"][id] = turns if turns >= 0 else int(state_info(id).get("turns", 3))
-	message("%s is %s." % [target["name"], _t(str(state_info(id).get("name", id))).to_lower()])
+	message(_t("%s is %s.") % [target["name"], _t(str(state_info(id).get("name", id))).to_lower()])
 	return true
 
 
@@ -363,7 +368,7 @@ func hurt(target: Dictionary, amount: int) -> void:
 	target["hp"] = maxi(int(target["hp"]) - amount, 0)
 	if target["hp"] == 0:
 		target["states"].clear()
-		message("%s falls." % target["name"])
+		message(_t("%s falls.") % target["name"])
 	else:
 		for id in target["states"].keys():
 			if bool(state_info(id).get("wake_on_hit", false)):
@@ -404,7 +409,7 @@ func resolve(user: Dictionary, skill_id: String, target: Dictionary) -> Dictiona
 		var accuracy := float(skill.get("hit", 0.95))
 		if rng.randf() > accuracy:
 			out["hit"] = false
-			message("%s misses %s." % [user["name"], target["name"]])
+			message(_t("%s misses %s.") % [user["name"], target["name"]])
 			return out
 		var power := float(skill.get("base", 0)) + float(skill.get("scale", 1.0)) * stat(user, str(skill.get("stat", "attack")))
 		var guard := 0.0 if bool(skill.get("pierce", false)) else float(skill.get("defense_factor", 0.5)) * stat(target, "defense")
@@ -425,17 +430,17 @@ func resolve(user: Dictionary, skill_id: String, target: Dictionary) -> Dictiona
 			out["crit"] = true
 		var dealt := maxi(int(raw), 1)
 		out["damage"] = dealt
-		message("%s hits %s for %d%s." % [user["name"], target["name"], dealt, " (critical)" if out["crit"] else ""])
+		message(_t("%s hits %s for %d (critical)." if out["crit"] else "%s hits %s for %d.") % [user["name"], target["name"], dealt])
 		hurt(target, dealt)
 	elif kind == "heal":
 		var amount := int(float(skill.get("base", 0)) + float(skill.get("scale", 1.0)) * stat(user, str(skill.get("stat", "magic"))))
 		heal(target, amount)
 		out["healed"] = amount
-		message("%s recovers %d." % [target["name"], amount])
+		message(_t("%s recovers %d.") % [target["name"], amount])
 	elif kind == "revive":
 		if not is_alive(target):
 			target["hp"] = maxi(int(float(target["max_hp"]) * float(skill.get("fraction", 0.5))), 1)
-			message("%s stands up." % target["name"])
+			message(_t("%s stands up.") % target["name"])
 	if is_alive(target):
 		for entry in skill.get("states", []):
 			var chance := float(entry.get("chance", 1.0)) * float(target["data"].get("resist_states", {}).get(str(entry["state"]), 1.0))
@@ -478,7 +483,7 @@ func summon(id: String) -> bool:
 		return false
 	var label := _t(str(enemies[id].get("name", id)))
 	foes.append(make_enemy(id, label))
-	message("%s joins the fight." % label)
+	message(_t("%s joins the fight.") % label)
 	return true
 
 
@@ -505,7 +510,7 @@ func use_skill(user: Dictionary, skill_id: String, target: Dictionary) -> Array:
 	user["mp"] = int(user["mp"]) - int(skill.get("mp", 0))
 	var label := _t(str(skill.get("name", skill_id)))
 	if skill_id != "attack":
-		message("%s uses %s." % [user["name"], label])
+		message(_t("%s uses %s.") % [user["name"], label])
 	var chosen: Array = []
 	var kind := str(skill.get("target", "one_foe"))
 	if kind.begins_with("all_"):
@@ -529,7 +534,7 @@ func use_skill(user: Dictionary, skill_id: String, target: Dictionary) -> Array:
 ## Halves damage taken until the fighter's next turn.
 func guard(user: Dictionary) -> void:
 	user["guarding"] = true
-	message("%s guards." % user["name"])
+	message(_t("%s guards.") % user["name"])
 
 
 ## Uses a bag item that has a [code]skill[/code] on a target and consumes it.
@@ -540,7 +545,7 @@ func use_item(user: Dictionary, item_id: String, target: Dictionary) -> bool:
 	var skill_id := str(items.info(item_id).get("skill", ""))
 	if skill_id == "":
 		return false
-	message("%s uses %s." % [user["name"], items.item_name(item_id)])
+	message(_t("%s uses %s.") % [user["name"], items.item_name(item_id)])
 	var skill := skill_info(skill_id)
 	var chosen: Array = targets_for(user, skill) if str(skill.get("target", "")).begins_with("all_") else [target]
 	for t in chosen:
@@ -583,7 +588,7 @@ func begin_turn_of(b: Dictionary) -> bool:
 		var dot := float(info.get("dot", 0.0))
 		if dot > 0.0:
 			var loss := maxi(int(float(b["max_hp"]) * dot), 1)
-			message("%s suffers %d from %s." % [b["name"], loss, str(info.get("name", id)).to_lower()])
+			message(_t("%s suffers %d from %s.") % [b["name"], loss, _t(str(info.get("name", id))).to_lower()])
 			hurt(b, loss)
 			if not is_alive(b):
 				return false
@@ -592,7 +597,7 @@ func begin_turn_of(b: Dictionary) -> bool:
 		if bool(info.get("skip", false)):
 			skip = true
 	if skip:
-		message("%s cannot move." % b["name"])
+		message(_t("%s cannot move.") % b["name"])
 	return not skip
 
 
@@ -602,7 +607,7 @@ func end_turn_of(b: Dictionary) -> void:
 		var left := int(b["states"][id]) - 1
 		if left <= 0:
 			remove_state(b, id)
-			message("%s is no longer %s." % [b["name"], _t(str(state_info(id).get("name", id))).to_lower()])
+			message(_t("%s is no longer %s.") % [b["name"], _t(str(state_info(id).get("name", id))).to_lower()])
 		else:
 			b["states"][id] = left
 
@@ -664,9 +669,9 @@ func perform(user: Dictionary, action: Dictionary) -> String:
 			guard(user)
 		"escape":
 			if bool(troops.get(troop_id, {}).get("can_escape", true)) and rng.randf() < flee_chance():
-				message("The party gets away.")
+				message(_t("The party gets away."))
 				return "escape"
-			message("Cannot get away.")
+			message(_t("Cannot get away."))
 		"item":
 			use_item(user, str(action.get("item", "")), action.get("target", {}))
 		_:
@@ -691,7 +696,7 @@ func auto_action(user: Dictionary) -> Dictionary:
 	return {"kind": "skill", "skill": skill_id}
 
 
-## Runs a whole battle against a troop and returns "win", "lose" or "escape". Await it.
+## Runs a whole battle against a troop and returns "win", "lose" or "escape" (also when a slot is loaded meanwhile). Await it.
 func run(troop: String, party_override: Array = []) -> String:
 	begin(troop, party_override)
 	if foes.is_empty() or party.is_empty():
@@ -701,12 +706,12 @@ func run(troop: String, party_override: Array = []) -> String:
 	side_view = layout == "side"
 	_open_view()
 	_play_music(str(troops.get(troop, {}).get("music", "")))
-	message("%s appear." % ", ".join(foes.map(func(b: Dictionary) -> String: return b["name"])))
+	message(_t("%s appear.") % ", ".join(foes.map(func(b: Dictionary) -> String: return b["name"])))
 	var outcome := ""
-	while outcome == "":
+	while outcome == "" and not _stopped:
 		turn += 1
 		for b in order():
-			if not is_alive(b) or outcome != "":
+			if not is_alive(b) or outcome != "" or _stopped:
 				continue
 			if not begin_turn_of(b):
 				if not is_alive(b):
@@ -720,20 +725,33 @@ func run(troop: String, party_override: Array = []) -> String:
 				action = enemy_action(b) if b["side"] == "foes" else auto_action(b)
 			else:
 				action = await view.choose_action(b) if view != null else auto_action(b)
+				if _stopped:
+					continue
 			outcome = perform(b, action)
 			end_turn_of(b)
 			await _beat()
 			if outcome == "":
 				outcome = result()
 	active = false
-	if outcome == "win":
-		_give_rewards()
-	store_party()
-	await _beat()
+	if _stopped:
+		outcome = "escape"
+	else:
+		if outcome == "win":
+			_give_rewards()
+		store_party()
+		await _beat()
 	_stop_music()
 	_close_view()
 	finished.emit(outcome)
 	return outcome
+
+
+# A slot is being loaded: the fight ends here, and nothing of it may reach the loaded game.
+func _stop() -> void:
+	if active:
+		_stopped = true
+		if view != null and is_instance_valid(view):
+			view.give_up()
 
 
 func _open_view() -> void:
@@ -828,7 +846,7 @@ func _give_rewards() -> void:
 			points -= exp_to_next(str(b["id"]), level)
 			level += 1
 			levels.append({"id": b["id"], "level": level})
-			message("%s reaches level %d." % [b["name"], level])
+			message(_t("%s reaches level %d.") % [b["name"], level])
 		record["level"] = level
 		record["exp"] = points
 		# Kept before make_actor so the fighter grows from the new level.
@@ -840,7 +858,7 @@ func _give_rewards() -> void:
 			b["max_hp"] = grown["max_hp"]
 			b["max_mp"] = grown["max_mp"]
 	last_rewards = {"exp": total_exp, "gold": total_gold, "drops": drops, "levels": levels}
-	message("Gained %d exp and %d gold." % [total_exp, total_gold])
+	message(_t("Gained %d exp and %d gold.") % [total_exp, total_gold])
 	rewarded.emit(last_rewards)
 	if rewards != null:
 		rewards.pay(last_rewards, self)

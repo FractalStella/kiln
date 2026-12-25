@@ -320,7 +320,8 @@ pub struct BuildTab {
     quad_frame: bool,
     pane: usize,
     panes: [Cam; 4],
-    iso: Option<Vec<(ObjId, bool)>>,
+    /// Isolate is on: the meshes this view puts aside. A mesh made meanwhile is not among them, so it shows.
+    iso: Option<HashSet<ObjId>>,
     rename: Option<String>,
     list_q: String,
     ctrl_held: bool,
@@ -567,6 +568,15 @@ impl BuildTab {
             self.commit(scene, label);
         }
     }
+    /// Another scene comes in: what this tab still knows by the numbers of the old one goes.
+    fn leave_scene(&mut self) {
+        self.undo.clear();
+        self.iso = None;
+        let along = self.clip.iter().map(|o| o.id).collect();
+        for o in &mut self.clip {
+            o.leave_scene(&along);
+        }
+    }
     fn restore(&mut self, scene: &mut BuildScene, i: usize) {
         let godot = (scene.godot_dir.take(), scene.godot_sync, scene.export_env);
         *scene = self.undo[i].scene.clone();
@@ -574,6 +584,10 @@ impl BuildTab {
         scene.reindex();
         scene.touch();
         self.sel.validate(scene);
+        if let Some(aside) = &mut self.iso {
+            // The next new object gets the number of the one that is gone.
+            aside.retain(|id| scene.obj(*id).is_some());
+        }
         self.key = (scene.sgen, scene.xgen);
         crate::modules::notify_brief(format!("{}", self.undo[i].label));
     }
@@ -657,8 +671,12 @@ impl BuildTab {
     fn gsnap(&self, scene: &BuildScene) -> f32 {
         if self.snap { scene.grid } else { 0.0 }
     }
+    /// Which objects this view draws and picks.
+    fn in_view(&self, scene: &BuildScene) -> Vec<bool> {
+        scene.visible_except(self.iso.as_ref())
+    }
     fn pick_obj(&mut self, scene: &BuildScene, ray: (Vec3, Vec3)) -> Option<picker::PickHit> {
-        let (w, v) = (scene.world_matrices(), scene.effective_visible());
+        let (w, v) = (scene.world_matrices(), self.in_view(scene));
         let pose = self.tool == Tool::Pose;
         let skinning = self.tool == Tool::Weights;
         self.picker
@@ -873,7 +891,8 @@ impl BuildTab {
         }
         let moving = model_ops::Moving { objects: &objects, part: part.as_ref().map(|p| (p.0, &p.1)) };
         let from = if bases.is_empty() { g.d.origin } else { bases.iter().sum::<Vec3>() / bases.len() as f32 };
-        let (target, normal) = model_ops::snap_target(scene, &self.cam, size, mouse, ray, self.mk.snap_to, &moving, from)?;
+        let (target, normal) =
+            model_ops::snap_target(scene, &self.in_view(scene), &self.cam, size, mouse, ray, self.mk.snap_to, &moving, from)?;
         self.mk.snap_normal = normal;
         let base = bases.into_iter().min_by(|a, b| a.distance_squared(target).total_cmp(&b.distance_squared(target)))?;
         let mut delta = target - base;

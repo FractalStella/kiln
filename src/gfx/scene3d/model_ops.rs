@@ -1124,6 +1124,7 @@ fn hit_triangle(ray: (Vec3, Vec3), a: Vec3, b: Vec3, c: Vec3) -> Option<f32> {
 
 pub(super) fn snap_target(
     scene: &BuildScene,
+    shown: &[bool],
     cam: &camera::Cam,
     size: glam::Vec2,
     mouse: glam::Vec2,
@@ -1132,7 +1133,7 @@ pub(super) fn snap_target(
     moving: &Moving,
     from: Vec3,
 ) -> Option<(Vec3, Option<Vec3>)> {
-    let (worlds, shown) = (scene.world_matrices(), scene.effective_visible());
+    let worlds = scene.world_matrices();
     let mut best: Option<(f32, Vec3, Option<Vec3>)> = None;
     let mut offer = |score: f32, at: Vec3, facing: Option<Vec3>| {
         if best.is_none_or(|b| score < b.0) {

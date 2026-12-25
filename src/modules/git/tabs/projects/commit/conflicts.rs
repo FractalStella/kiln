@@ -19,7 +19,10 @@ impl Commit {
         let (mut fixed, mut fix) = (None, None);
         let merging = self.look.merging;
         if clashing.is_empty() {
-            theme::note(ui, theme::Tone::Moss, "All conflicts are solved. Finish the merge below.");
+            match self.look.larger.as_deref().filter(|_| merging) {
+                Some(top) => theme::note(ui, theme::Tone::Gold, &vcs::merge_too_wide(top)),
+                None => theme::note(ui, theme::Tone::Moss, "All conflicts are solved. Finish the merge below."),
+            };
         } else {
             let who = if merging { "You and a teammate changed" } else { "Your stored changes and newer work changed" };
             theme::note(ui, theme::Tone::Gold, &format!("{who} the same files: keep one version, or fix it by hand."));
@@ -44,9 +47,9 @@ impl Commit {
                 });
             }
         }
-        let too_wide = self.look.too_wide.as_deref();
+        let too_wide = self.look.too_wide();
         let cancel = |ui: &mut egui::Ui| theme::quiet_button(ui, "Cancel the merge…", "Go back to how things were before it");
-        if merging && theme::enabled_group(ui, too_wide.is_none(), too_wide.unwrap_or_default(), cancel).inner.clicked() {
+        if merging && theme::enabled_group(ui, too_wide.is_none(), &too_wide.unwrap_or_default(), cancel).inner.clicked() {
             self.ask = Some(Danger::AbortMerge);
         }
         ui.add_space(theme::size::GAP_M);

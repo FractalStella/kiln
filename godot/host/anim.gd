@@ -208,7 +208,6 @@ func _anim_insert_raw(a):
 			if text == "":
 				return _err("Type the name of the animation to play")
 			an.animation_track_insert_key(index, time, StringName(text))
-	dirty = true
 	return _ok()
 
 func _api_anim_key_value(a):
@@ -264,9 +263,9 @@ func _api_anim_settings(a):
 		return _err("Not an AnimationPlayer")
 	var key: String = a[2]
 	if key == "autoplay":
-		p.autoplay = str(a[3])
+		_record(_prop_entry(p, "autoplay", str(a[3])))
 	elif key == "root_motion":
-		p.root_motion_track = NodePath(str(a[3]))
+		_record(_prop_entry(p, "root_motion_track", NodePath(str(a[3]))))
 	else:
 		var an := _anim_of(a)
 		if an == null:
@@ -277,12 +276,39 @@ func _api_anim_settings(a):
 		elif key == "step":
 			an.step = float(a[3])
 		_record_anim(an, before)
-	dirty = true
 	return _ok()
 
+# A library with a file of its own is saved at every change.
 func _own_library(library: AnimationLibrary):
 	if library.resource_path != "" and not library.resource_path.contains("::"):
 		ResourceSaver.save(library, library.resource_path)
+
+# Puts an animation in a library, or takes out the one with that name when `an` is null.
+func _library_put(library: AnimationLibrary, item: StringName, an: Animation):
+	if an != null:
+		library.add_animation(item, an)
+	else:
+		library.remove_animation(item)
+	_own_library(library)
+
+func _library_rename(library: AnimationLibrary, from: StringName, to: StringName):
+	library.rename_animation(from, to)
+	_own_library(library)
+
+# Does _library_put and records it.
+# What the engine refuses in the name of an animation or a library.
+func _bad_name(name: String) -> bool:
+	for c in ["/", ":", ",", "["]:
+		if name.contains(c):
+			return true
+	return false
+
+const BAD_NAME := "A name cannot have / : , or ["
+
+func _library_change(library: AnimationLibrary, item: StringName, an: Animation):
+	var old: Animation = library.get_animation(item) if library.has_animation(item) else null
+	_library_put(library, item, an)
+	_record_call("animations", self, "_library_put", [library, item, old], "_library_put", [library, item, an])
 
 func _api_anim_library(a):
 	var p := _player(a[0])
@@ -292,54 +318,63 @@ func _api_anim_library(a):
 	var library_name := StringName(str(a[2]))
 	var item := StringName(str(a[3]))
 	var value: String = str(a[4])
+	if (action in ["add", "load"] and _bad_name(library_name)) or (action in ["rename", "rename_library"] and _bad_name(value)):
+		return _err(BAD_NAME)
 	if action == "add":
 		if p.has_animation_library(library_name):
 			return _err("A library with that name is already here")
-		p.add_animation_library(library_name, AnimationLibrary.new())
+		_add_library(p, library_name, AnimationLibrary.new())
 	elif action == "load":
 		var found = load(value)
 		if not (found is AnimationLibrary):
 			return _err("That file is not an animation library")
 		if p.has_animation_library(library_name):
 			return _err("A library with that name is already here")
-		p.add_animation_library(library_name, found)
+		_add_library(p, library_name, found)
 	else:
 		if not p.has_animation_library(library_name):
 			return _err("No such library")
 		var library: AnimationLibrary = p.get_animation_library(library_name)
 		if action == "remove":
 			p.remove_animation_library(library_name)
+			_record_call("animations", p, "add_animation_library", [library_name, library], "remove_animation_library", [library_name])
 		elif action == "save":
 			var error: int = ResourceSaver.save(library, value)
 			if error != OK:
 				return _err("Could not save: " + error_string(error))
 			library.take_over_path(value)
+			# The scene now points at the file. A file that was written cannot be undone.
+			dirty = true
 		elif action == "rename_library":
+			if p.has_animation_library(StringName(value)):
+				return _err("A library with that name is already here")
 			p.rename_animation_library(library_name, StringName(value))
+			_record_call("animations", p, "rename_animation_library", [StringName(value), library_name], "rename_animation_library", [library_name, StringName(value)])
 		elif action == "delete" and library.has_animation(item):
-			library.remove_animation(item)
-			_own_library(library)
+			_library_change(library, item, null)
 		elif action == "rename" and library.has_animation(item) and value != "" and not library.has_animation(value):
-			library.rename_animation(item, StringName(value))
-			_own_library(library)
+			_library_rename(library, item, StringName(value))
+			_record_call("animations", self, "_library_rename", [library, StringName(value), item], "_library_rename", [library, item, StringName(value)])
 		elif action == "duplicate" and library.has_animation(item):
 			var copy := str(item) + "_copy"
 			while library.has_animation(copy):
 				copy += "_copy"
-			library.add_animation(StringName(copy), library.get_animation(item).duplicate(true))
-			_own_library(library)
+			_library_change(library, StringName(copy), library.get_animation(item).duplicate(true))
 		elif action == "move" and library.has_animation(item) and p.has_animation_library(StringName(value)):
 			var target: AnimationLibrary = p.get_animation_library(StringName(value))
 			if target.has_animation(item):
 				return _err("That library already has an animation with this name")
-			target.add_animation(item, library.get_animation(item))
-			library.remove_animation(item)
-			_own_library(library)
-			_own_library(target)
+			var made := records_made
+			_library_change(target, item, library.get_animation(item))
+			_library_change(library, item, null)
+			_one_step(made, "Move animation " + str(item))
 		else:
 			return _err("Could not do that")
-	dirty = true
 	return _ok()
+
+func _add_library(p: AnimationPlayer, name: StringName, library: AnimationLibrary):
+	p.add_animation_library(name, library)
+	_record_call("animations", p, "remove_animation_library", [name], "add_animation_library", [name, library])
 
 var ghost_rects := []
 var ghost_job := {}
@@ -412,16 +447,18 @@ func _api_anim_new(a):
 	var p := _player(a[0])
 	if p == null:
 		return _err("Not an AnimationPlayer")
-	var lib: AnimationLibrary = null
-	if p.has_animation_library(""):
-		lib = p.get_animation_library("")
-	if lib == null:
-		lib = AnimationLibrary.new()
-		p.add_animation_library("", lib)
+	var name := StringName(str(a[1]))
+	if name == &"" or _bad_name(name):
+		return _err(BAD_NAME if name != &"" else "Give it a name")
+	if p.has_animation(name):
+		return _err("There is already an animation called " + str(name))
+	var made := records_made
+	if not p.has_animation_library(""):
+		_add_library(p, "", AnimationLibrary.new())
 	var an := Animation.new()
 	an.length = float(a[2])
-	lib.add_animation(a[1], an)
-	dirty = true
+	_library_change(p.get_animation_library(""), name, an)
+	_one_step(made, "New animation " + str(name))
 	return _ok()
 
 func _api_anim_seek(a):
@@ -513,9 +550,21 @@ func _api_sm_remove(a):
 	var nm: String = str(a[1])
 	var node = sm.get_node(nm)
 	var pos: Vector2 = sm.get_node_position(nm)
+	var made := records_made
+	# Its links go first, as steps of their own: removing the state would drop them for good.
+	for i in range(sm.get_transition_count() - 1, -1, -1):
+		if nm in [str(sm.get_transition_from(i)), str(sm.get_transition_to(i))]:
+			_sm_unlink(sm, i)
 	sm.remove_node(nm)
 	_record_call("states", sm, "add_node", [nm, node, pos], "remove_node", [nm])
+	_one_step(made, "Delete state " + nm)
 	return _ok()
+
+func _sm_unlink(sm: AnimationNodeStateMachine, i: int):
+	var ends := [sm.get_transition_from(i), sm.get_transition_to(i)]
+	var link = sm.get_transition(i)
+	sm.remove_transition_by_index(i)
+	_record_call("states", sm, "add_transition", ends + [link], "remove_transition", ends)
 
 func _api_sm_connect(a):
 	var sm = _sm(str(a[0]))
@@ -532,9 +581,7 @@ func _api_sm_disconnect(a):
 		return _err("No state machine")
 	for i in sm.get_transition_count():
 		if str(sm.get_transition_from(i)) == str(a[1]) and str(sm.get_transition_to(i)) == str(a[2]):
-			var link = sm.get_transition(i)
-			sm.remove_transition_by_index(i)
-			_record_call("states", sm, "add_transition", [str(a[1]), str(a[2]), link], "remove_transition", [str(a[1]), str(a[2])])
+			_sm_unlink(sm, i)
 			return _ok()
 	return _err("No such link")
 
@@ -631,7 +678,7 @@ func _api_tree_edit(a):
 			"point_remove":
 				root_node.remove_blend_point(int(a[2]))
 			"blend":
-				tree.set("parameters/blend_position", Vector2(a[2], a[3]) if flat else float(a[2]))
+				_tree_amount(tree, "parameters/blend_position", Vector2(a[2], a[3]) if flat else float(a[2]))
 			"limits":
 				root_node.min_space = Vector2(a[2], a[3]) if flat else float(a[2])
 				root_node.max_space = Vector2(a[4], a[5]) if flat else float(a[4])
@@ -666,7 +713,7 @@ func _api_tree_edit(a):
 			"disconnect":
 				root_node.disconnect_node(StringName(str(a[2])), int(a[3]))
 			"amount":
-				tree.set(str(a[2]), float(a[3]))
+				_tree_amount(tree, str(a[2]), float(a[3]))
 			_:
 				return _err("Unknown change")
 	else:
@@ -674,8 +721,15 @@ func _api_tree_edit(a):
 	if structural:
 		tree.tree_root = root_node
 		_record_prop(tree, "tree_root", original, root_node, true)
-	dirty = true
+	elif action != "blend" and action != "amount":
+		# A blend tree with a file of its own is changed in place.
+		dirty = true
 	return _ok()
+
+func _tree_amount(tree: AnimationTree, key: String, now):
+	var old = tree.get(key)
+	tree.set(key, now)
+	_record_prop(tree, key, old, tree.get(key))
 
 func _api_sm_transition(a):
 	var sm = _sm(str(a[0]))
@@ -686,8 +740,9 @@ func _api_sm_transition(a):
 			var link: AnimationNodeStateMachineTransition = sm.get_transition(i)
 			if a.size() > 3:
 				var key: String = a[3]
+				var old = link.get(key)
 				link.set(key, StringName(str(a[4])) if key == "advance_condition" else a[4])
-				dirty = true
+				_record_prop(link, key, old, link.get(key))
 			return _ok({"xfade_time": link.xfade_time, "switch_mode": link.switch_mode, "advance_mode": link.advance_mode, "advance_condition": str(link.advance_condition), "advance_expression": link.advance_expression, "priority": link.priority})
 	return _err("No such link")
 

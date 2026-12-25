@@ -47,10 +47,11 @@ pub fn set_mode(scene: &BuildScene, sel: &mut Sel, m: Mode) -> anyhow::Result<()
     sel.touch();
     Ok(())
 }
-pub fn select_all(scene: &BuildScene, sel: &mut Sel) {
+/// `shown`: the objects the view draws.
+pub fn select_all(scene: &BuildScene, shown: &[bool], sel: &mut Sel) {
     match (sel.mode, active_mesh(scene, sel)) {
         (Mode::Object, _) => {
-            let ids = scene.objects.iter().filter(|o| o.visible && !o.locked).map(|o| o.id).collect();
+            let ids = scene.objects.iter().zip(shown).filter(|(o, shown)| **shown && !o.locked).map(|(o, _)| o.id).collect();
             sel.set_objs(ids, scene);
         }
         (m, Some(o)) => {
@@ -73,9 +74,10 @@ pub fn select_none(scene: &BuildScene, sel: &mut Sel) {
         sel.touch();
     }
 }
-pub fn invert(scene: &BuildScene, sel: &mut Sel) {
+pub fn invert(scene: &BuildScene, shown: &[bool], sel: &mut Sel) {
     if sel.mode == Mode::Object {
-        let ids = scene.objects.iter().filter(|o| o.visible && !o.locked && !sel.objs.contains(&o.id)).map(|o| o.id).collect();
+        let free = |o: &Object| !o.locked && !sel.objs.contains(&o.id);
+        let ids = scene.objects.iter().zip(shown).filter(|(o, shown)| **shown && free(o)).map(|(o, _)| o.id).collect();
         sel.set_objs(ids, scene);
         return;
     }
@@ -158,41 +160,45 @@ pub fn delete_selection(scene: &mut BuildScene, sel: &mut Sel) -> R {
         s.clear_sub();
     })
 }
+/// Puts copies of these objects a grid step beside them, with their skeletons, and picks them. A copy hangs on the copy of its
+/// parent, or on the parent itself when that was not copied (on nothing when it is not in this scene).
+pub fn add_copies(scene: &mut BuildScene, sel: &mut Sel, originals: &[Object]) {
+    let mut map = HashMap::new();
+    let mut ids = vec![];
+    let step = Vec3::new(scene.grid, 0.0, scene.grid);
+    // Asked before the copies are in: one of them can get the number that its parent had in another scene.
+    let here: HashSet<ObjId> = scene.objects.iter().map(|o| o.id).collect();
+    for s in originals {
+        let mut c = s.clone();
+        c.id = scene.alloc_obj_id();
+        c.name = scene.unique_name(&s.name, None);
+        c.rev = next_gen();
+        map.insert(s.id, c.id);
+        ids.push(c.id);
+        scene.objects.push(c);
+        scene.reindex();
+    }
+    for &id in &ids {
+        let parent = scene.obj(id).and_then(|o| o.parent);
+        let copied = parent.and_then(|p| map.get(&p).copied());
+        let kept = parent.filter(|p| here.contains(p));
+        let Some(o) = scene.obj_mut(id) else { continue };
+        o.parent = copied.or(kept);
+        // What hangs on a copy moves with it.
+        if copied.is_none() {
+            o.pos[0] += step.x;
+            o.pos[2] += step.z;
+        }
+    }
+    let extra = dup_skeletons(scene, &ids, &mut map, step);
+    ids.extend(extra);
+    scene.touch();
+    sel.set_objs(ids, scene);
+}
 pub fn duplicate(scene: &mut BuildScene, sel: &mut Sel) -> R {
     if sel.mode == Mode::Object {
-        let mut map = HashMap::new();
-        let mut ids = vec![];
-        let grid = scene.grid;
-        for &id in &sel.objs {
-            let Some(s) = scene.obj(id).cloned() else { continue };
-            let nid = scene.alloc_obj_id();
-            let mut c = s.clone();
-            c.id = nid;
-            c.name = scene.unique_name(&s.name, None);
-            c.rev = next_gen();
-            if s.parent.is_none_or(|p| !sel.objs.contains(&p)) {
-                c.pos[0] += grid;
-                c.pos[2] += grid;
-            }
-            map.insert(id, nid);
-            scene.objects.push(c);
-            ids.push(nid);
-            scene.reindex();
-        }
-        for &id in &ids {
-            if let Some(o) = scene.obj_mut(id) {
-                if let Some(p) = o.parent {
-                    if let Some(n) = map.get(&p) {
-                        o.parent = Some(*n);
-                    }
-                }
-            }
-        }
-        let extra = dup_skeletons(scene, &ids, &mut map, Vec3::new(grid, 0.0, grid));
-        let mut sel_ids = ids;
-        sel_ids.extend(extra);
-        scene.touch();
-        sel.set_objs(sel_ids, scene);
+        let originals: Vec<Object> = sel.objs.iter().filter_map(|id| scene.obj(*id).cloned()).collect();
+        add_copies(scene, sel, &originals);
         return Ok("duplicate");
     }
     if sel.sub_count() == 0 {
@@ -285,7 +291,7 @@ pub fn dup_skeletons(scene: &mut BuildScene, ids: &[ObjId], map: &mut HashMap<Ob
             }
         }
     }
-    need.sort_by_key(|q| scene.obj(*q).map_or(0, |o| scene.depth_of(o)));
+    need.sort_by_key(|q| scene.depth_of(*q));
     let mut roots = vec![];
     for q in need {
         let Some(src) = scene.obj(q).cloned() else { continue };
@@ -390,6 +396,59 @@ pub enum Anchor {
     Corner,
     Selection,
     World,
+    /// A place in the scene, such as the 3D cursor.
+    Point(Vec3),
+}
+/// Changes an object while the objects under it stay where they are in the scene.
+pub fn keeping_children(scene: &mut BuildScene, id: ObjId, change: impl FnOnce(&mut BuildScene)) {
+    let kids: Vec<(ObjId, Mat4)> = scene.objects.iter().filter(|k| k.parent == Some(id)).map(|k| (k.id, scene.world_of(k.id))).collect();
+    change(scene);
+    let parent = scene.world_of(id).inverse();
+    for (kid, world) in kids {
+        if let Some(k) = scene.obj_mut(kid) {
+            k.set_local(parent * world);
+        }
+    }
+    scene.touch();
+}
+/// Puts the points of a mesh somewhere else inside their object, with what is measured in the same space: the places its shape
+/// keys give them and its other levels of detail.
+pub fn move_points(o: &mut Object, by: Mat4) {
+    let place = |p: &mut P3| *p = by.transform_point3(Vec3::from(*p)).to_array();
+    let mirrors = by.determinant() < 0.0;
+    let m = o.mesh_mut();
+    m.verts.iter_mut().for_each(place);
+    if mirrors {
+        let all = all_faces(m);
+        flip_faces(m, &all);
+    }
+    o.morphs.iter_mut().flat_map(|k| &mut k.verts).for_each(place);
+    if let Some(levels) = o.multires.as_deref_mut().filter(|_| !mirrors) {
+        levels.move_points(by);
+    }
+}
+/// `move_points` for an object whose own place changes the other way round, so that the shape stays where it is: its bones
+/// keep their hold on the points.
+pub fn move_points_and_binds(o: &mut Object, by: Mat4) {
+    move_points(o, by);
+    if by.determinant().abs() < 1e-12 {
+        return;
+    }
+    let back = by.inverse();
+    for bind in o.skin.iter_mut().flat_map(|s| &mut s.ibm) {
+        *bind = (Mat4::from_cols_array(bind) * back).to_cols_array();
+    }
+}
+/// An error when a mesh to mirror has Multiresolution levels: mirroring turns the faces round, and the finer levels no longer
+/// fit them.
+pub fn no_levels(scene: &BuildScene, ids: &[ObjId]) -> anyhow::Result<()> {
+    match ids.iter().filter_map(|id| scene.obj(*id)).find(|o| o.multires.is_some()) {
+        Some(o) => Err(anyhow::anyhow!(
+            "This mirrors {}, and its Multiresolution levels cannot follow. Press Apply there first: it keeps only the level on view",
+            o.name
+        )),
+        None => Ok(()),
+    }
 }
 pub fn set_anchor(scene: &mut BuildScene, sel: &Sel, at: Anchor) -> R {
     let mut done = 0;
@@ -407,6 +466,7 @@ pub fn set_anchor(scene: &mut BuildScene, sel: &Sel, at: Anchor) -> R {
             Anchor::Top => glam::Vec3::new(mid.x, b.max.y, mid.z),
             Anchor::Corner => b.min,
             Anchor::World => w.inverse().transform_point3(glam::Vec3::ZERO),
+            Anchor::Point(p) => w.inverse().transform_point3(p),
             Anchor::Selection => {
                 if sel.active() != Some(id) {
                     continue;
@@ -430,12 +490,8 @@ pub fn set_anchor(scene: &mut BuildScene, sel: &Sel, at: Anchor) -> R {
             }
         }
         if let Some(o) = scene.obj_mut(id) {
-            let m = o.mesh_mut();
-            for p in m.verts.iter_mut() {
-                *p = [p[0] - c.x, p[1] - c.y, p[2] - c.z];
-            }
+            move_points_and_binds(o, Mat4::from_translation(-c));
             o.pos = [wc.x, wc.y, wc.z];
-            o.morphs.clear();
             done += 1;
         }
     }
@@ -443,7 +499,7 @@ pub fn set_anchor(scene: &mut BuildScene, sel: &Sel, at: Anchor) -> R {
         return Err(anyhow::anyhow!("Select a mesh first"));
     }
     scene.touch();
-    Ok("anchor point")
+    Ok("set origin")
 }
 pub fn snap_to_grid(scene: &mut BuildScene, sel: &mut Sel) -> R {
     let g = scene.grid;
@@ -578,11 +634,12 @@ pub fn set_cutter(scene: &mut BuildScene, sel: &Sel, on: bool) -> R {
     scene.touch();
     Ok(if on { "make hole shape" } else { "hole shape back to mesh" })
 }
-pub fn apply_cutters(scene: &mut BuildScene, sel: &mut Sel) -> R {
-    let (world, vis) = (scene.world_matrices(), scene.effective_visible());
+/// Cuts the picked hole shapes, or every one that is `shown`, out of the shown meshes they touch.
+pub fn apply_cutters(scene: &mut BuildScene, shown: &[bool], sel: &mut Sel) -> R {
+    let world = scene.world_matrices();
     let picked: Vec<ObjId> = sel.objs.iter().copied().filter(|i| scene.obj(*i).is_some_and(|o| o.cutter)).collect();
     let cutters: Vec<ObjId> = if picked.is_empty() {
-        scene.objects.iter().enumerate().filter(|(i, o)| o.cutter && vis[*i]).map(|(_, o)| o.id).collect()
+        scene.objects.iter().enumerate().filter(|(i, o)| o.cutter && shown[*i]).map(|(_, o)| o.id).collect()
     } else {
         picked
     };
@@ -600,7 +657,7 @@ pub fn apply_cutters(scene: &mut BuildScene, sel: &mut Sel) -> R {
             .iter()
             .enumerate()
             .filter(|(i, o)| {
-                vis[*i]
+                shown[*i]
                     && o.is_mesh()
                     && !o.cutter
                     && o.fog.is_none()
@@ -975,12 +1032,12 @@ pub fn weld(scene: &mut BuildScene, sel: &mut Sel, eps: f32) -> R {
     })
 }
 pub fn mirror(scene: &mut BuildScene, sel: &Sel, axis: usize) -> R {
+    no_levels(scene, &sel.objs)?;
+    let mut over = Vec3::ONE;
+    over[axis] = -1.0;
     for &id in &sel.objs {
-        if let Some(o) = scene.obj_mut(id) {
-            if o.is_mesh() {
-                mirror_mesh(o.mesh_mut(), axis);
-                o.morphs.clear();
-            }
+        if let Some(o) = scene.obj_mut(id).filter(|o| o.is_mesh()) {
+            move_points(o, Mat4::from_scale(over));
         }
     }
     scene.touch();
@@ -1030,7 +1087,7 @@ pub fn assign_material(scene: &mut BuildScene, sel: &Sel, mat: MatId) -> R {
     }
     let id = sel.active().context("no object")?;
     let o = scene.obj_mut(id).context("no object")?;
-    let fs = if sel.mode == Mode::Face { sel.faces.clone() } else { faces_of_verts(&o.mesh, &sel.sel_verts(&o.mesh), true) };
+    let fs = sel.sel_faces(&o.mesh);
     let m = o.mesh_mut();
     for fi in fs {
         if let Some(f) = m.faces.get_mut(fi) {
@@ -1046,8 +1103,7 @@ pub fn target_faces(scene: &BuildScene, sel: &Sel) -> Option<(ObjId, Vec<usize>)
         o.id,
         match sel.mode {
             Mode::Object => (0..o.mesh.faces.len()).collect(),
-            Mode::Face => sel.faces.iter().copied().collect(),
-            _ => faces_of_verts(&o.mesh, &sel.sel_verts(&o.mesh), true).into_iter().collect(),
+            _ => sel.sel_faces(&o.mesh).into_iter().collect(),
         },
     ))
 }

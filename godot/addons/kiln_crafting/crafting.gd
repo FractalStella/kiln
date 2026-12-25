@@ -69,7 +69,7 @@ func _fill() -> void:
 			parts.append("%s x%d (%d)" % [inv.item_name(str(ingredient)), int(need[ingredient]), inv.count(str(ingredient))])
 		inv.add_row(inv.item_name(id), ", ".join(parts), tr("Make"), "Make_" + id, can_craft(id), func() -> void:
 			var result := craft(id)
-			inv.say("Made %s." % inv.item_name(id) if result["ok"] else "Cannot make that.")
+			inv.say(tr("Made %s.") % inv.item_name(id) if result["ok"] else "Cannot make that.")
 			inv.refresh_window(), id)
 	if not any:
 		inv.add_row(tr("Nothing to make here."), "", "", "", false, Callable())

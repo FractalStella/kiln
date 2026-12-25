@@ -23,6 +23,42 @@ fn a_git_folder_reports_its_commits() {
     let _ = std::fs::remove_dir_all(d);
 }
 #[test]
+fn a_folder_of_a_larger_repository_reports_its_own_commits_and_changes() {
+    use crate::platform::git::{init, run};
+    let top = std::env::temp_dir().join(format!("kiln-overview-larger-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&top);
+    init(&top).unwrap();
+    run(&top, &["config", "user.name", "T"]).unwrap();
+    run(&top, &["config", "user.email", "t@example.com"]).unwrap();
+    for game in ["one", "two"] {
+        std::fs::create_dir_all(top.join(game)).unwrap();
+        std::fs::write(top.join(game).join("a.txt"), "a").unwrap();
+        core::commit_all(&top, game).unwrap();
+        std::fs::write(top.join(game).join("a.txt"), "b").unwrap();
+    }
+    let git = read_git(&top.join("one")).unwrap();
+    assert_eq!(git.commits.iter().map(|c| c.summary.as_str()).collect::<Vec<_>>(), ["two", "one"]);
+    let git = read_git(&top.join("two")).unwrap();
+    assert_eq!((git.commits.len(), git.commits[0].summary.as_str(), git.dirty), (1, "two", 1));
+    assert!(git.larger.is_some() && git_chip(&git).tip.contains("one folder of"));
+    let _ = std::fs::remove_dir_all(top);
+}
+#[test]
+fn work_to_pull_that_needs_a_merge_opens_git_tracker_in_a_larger_repository() {
+    let git = |larger: Option<PathBuf>| Git { branch: "main".into(), ahead: 1, behind: 1, larger, ..Default::default() };
+    let mut o = Overview::default();
+    let mut pull = |git: Git| {
+        o.data.git = Some(git);
+        o.todo(&Default::default(), &[], 0).into_iter().find(|i| i.title.ends_with("to pull")).unwrap()
+    };
+    let own = pull(git(None));
+    assert!(matches!(own.go, Do::Pull) && own.sub == "main");
+    let shared = pull(git(Some("/work/mono".into())));
+    assert!(matches!(shared.go, Do::Open(_)) && shared.sub == "Needs a merge, see Git Tracker");
+    let forward = pull(Git { ahead: 0, ..git(Some("/work/mono".into())) });
+    assert!(matches!(forward.go, Do::Pull) && forward.sub == "main, for all of mono");
+}
+#[test]
 fn the_git_chip_shows_one_state_in_plain_words() {
     let g = |started, conflicts, dirty, ahead, behind| Git {
         branch: "main".into(),
@@ -31,8 +67,7 @@ fn the_git_chip_shows_one_state_in_plain_words() {
         started,
         ahead,
         behind,
-        remote: String::new(),
-        commits: vec![],
+        ..Default::default()
     };
     let icons =
         [g(false, 0, 3, 0, 0), g(true, 1, 3, 0, 0), g(true, 0, 2, 1, 0), g(true, 0, 0, 0, 2), g(true, 0, 0, 0, 0)].map(|x| git_chip(&x));
