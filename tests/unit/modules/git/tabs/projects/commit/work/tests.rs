@@ -116,7 +116,7 @@ fn the_diff_is_read_beside_the_window_and_again_after_a_change() {
     let (dir, mut form) = opened("diff");
     let ctx = egui::Context::default();
     ctx.set_fonts(crate::theme::fonts(true));
-    let mut seen = |form: &mut Commit| {
+    let seen = |form: &mut Commit| {
         // The first pass asks for it, the second draws it.
         let mut text = vec![];
         for _ in 0..2 {

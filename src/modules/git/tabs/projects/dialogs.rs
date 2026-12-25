@@ -13,7 +13,7 @@ impl Projects {
             self.branch_windows(ctx);
             self.commit.confirm_window(ctx);
             if self.tools.open && self.tools.show(ctx, &p, slug.as_deref(), &mut self.cfg, &mut self.commit) {
-                self.refresh_selected();
+                self.shown = None;
             }
             if std::mem::take(&mut self.tools.posted) {
                 self.forget_issues();
