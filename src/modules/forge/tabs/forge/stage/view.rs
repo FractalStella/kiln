@@ -25,6 +25,29 @@ pub(super) enum Drag {
     GmBox,
 }
 
+impl Drag {
+    /// Moves, turns or sizes the selected nodes, so the whole drag is one undo step.
+    fn transforms(self) -> bool {
+        matches!(
+            self,
+            Drag::Move2d
+                | Drag::Rotate2d
+                | Drag::Scale2d(_)
+                | Drag::Move3d(_)
+                | Drag::Plane3d(_)
+                | Drag::Rotate3d(..)
+                | Drag::Scale3d(_)
+                | Drag::Rect2d(_)
+        )
+    }
+}
+
+/// The eight handles of a 2D selection, clockwise from the top left. Their order is the engine's too.
+fn rect_handles(r: &[f32]) -> [Pos2; 8] {
+    let r = Rect::from_min_size(pos2(r[0], r[1]), vec2(r[2], r[3]));
+    [r.left_top(), r.center_top(), r.right_top(), r.right_center(), r.right_bottom(), r.center_bottom(), r.left_bottom(), r.left_center()]
+}
+
 pub(super) fn godot_key(k: egui::Key) -> Option<i64> {
     use egui::Key::*;
     let s = |n: i64| 4194304 + n;
@@ -232,30 +255,16 @@ impl Engine {
                 self.xf.tabs.insert(to, moved);
             }
         }
-        if let Some(i) = close_others {
-            let keep: String = self.xf.tabs[i].clone();
-            let gone: Vec<String> = self.xf.tabs.iter().filter(|x| **x != keep).cloned().collect();
-            self.xf.x.closed_scenes.extend(gone);
-            self.xf.tabs = vec![keep.clone()];
-            if keep != cur {
-                go = Some(keep);
-            }
-        }
-        if let Some(i) = close_right {
-            let gone: Vec<String> = self.xf.tabs.split_off(i + 1);
-            self.xf.x.closed_scenes.extend(gone);
-            if !self.xf.tabs.contains(&cur) {
-                go = self.xf.tabs.last().cloned();
-            }
-        }
-        if close_tab.is_some_and(|i| self.xf.tabs.get(i) == Some(&cur)) && dirty && self.xf.x.ep.prefs.confirm_discard {
-            self.ops_cmd(scene_ops::Cmd::Close);
-        } else if let Some(i) = close_tab {
-            let t = self.xf.tabs.remove(i);
-            self.xf.x.closed_scenes.push(t.clone());
-            if t == cur {
-                go = self.xf.tabs.last().cloned();
-            }
+        let gone: Vec<String> = if let Some(i) = close_others {
+            let keep = &self.xf.tabs[i];
+            self.xf.tabs.iter().filter(|t| *t != keep).cloned().collect()
+        } else if let Some(i) = close_right {
+            self.xf.tabs[i + 1..].to_vec()
+        } else {
+            close_tab.and_then(|i| self.xf.tabs.get(i).cloned()).into_iter().collect()
+        };
+        if !gone.is_empty() {
+            self.close_tabs(gone);
         }
         if let Some(t) = go {
             acts.push(Act::OpenScene(t));
@@ -440,7 +449,7 @@ impl Engine {
         {
             self.xf.x.view_kicks += 1;
             self.sent_size = (want.0, want.1 + 1);
-            self.want_since = Instant::now() - Duration::from_secs(1);
+            self.want_since = crate::util::time::instant_ago(1);
             let kick: (u32, u32) = if self.xf.nav.quad { ((want.0 * 3 + 1) / 2, want.1 + 1) } else { (want.0, want.1 + 1) };
             self.call("size", json!([kick.0, kick.1]), Rk::Quiet);
             self.send_cams();
@@ -776,17 +785,7 @@ impl Engine {
                     painter.rect_filled(Rect::from_center_size(o + vec2(14.0, 14.0), vec2(9.0, 9.0)), 1.0, theme::ACCENT);
                 }
                 4 => {
-                    let local = Rect::from_min_size(pos2(rr[0], rr[1]), vec2(rr[2], rr[3]));
-                    for p in [
-                        local.left_top(),
-                        local.center_top(),
-                        local.right_top(),
-                        local.right_center(),
-                        local.right_bottom(),
-                        local.center_bottom(),
-                        local.left_bottom(),
-                        local.left_center(),
-                    ] {
+                    for p in rect_handles(&rr) {
                         painter.rect_filled(Rect::from_center_size(map(p.x, p.y), vec2(9.0, 9.0)), 1.5, theme::ACCENT);
                     }
                 }
@@ -997,21 +996,8 @@ impl Engine {
                             }
                         }
                         4 => {
-                            let local = Rect::from_min_size(pos2(rr[0], rr[1]), vec2(rr[2], rr[3]));
                             let mut hit: Option<Drag> = None;
-                            for (i, p) in [
-                                local.left_top(),
-                                local.center_top(),
-                                local.right_top(),
-                                local.right_center(),
-                                local.right_bottom(),
-                                local.center_bottom(),
-                                local.left_bottom(),
-                                local.left_center(),
-                            ]
-                            .iter()
-                            .enumerate()
-                            {
+                            for (i, p) in rect_handles(&rr).iter().enumerate() {
                                 let sx = gt[0] * p.x + gt[2] * p.y + gt[4];
                                 let sy = gt[1] * p.x + gt[3] * p.y + gt[5];
                                 if (pos2(vx, vy) - pos2(sx, sy)).length() < 9.0 / k {
@@ -1102,19 +1088,7 @@ impl Engine {
             } else {
                 None
             };
-            if matches!(
-                self.view_drag,
-                Some(
-                    Drag::Move2d
-                        | Drag::Rotate2d
-                        | Drag::Scale2d(_)
-                        | Drag::Move3d(_)
-                        | Drag::Plane3d(_)
-                        | Drag::Rotate3d(..)
-                        | Drag::Scale3d(_)
-                        | Drag::Rect2d(_)
-                )
-            ) {
+            if self.view_drag.is_some_and(Drag::transforms) {
                 let s = if self.xf.multi.is_empty() { json!([self.sel.clone()]) } else { json!(self.xf.multi.clone()) };
                 self.call("xbegin", json!([s]), Rk::Quiet);
             }
@@ -1197,13 +1171,7 @@ impl Engine {
                     Drag::Rotate2d => {
                         if gt.len() == 6 {
                             let a = (cur.1 - gt[5]).atan2(cur.0 - gt[4]);
-                            let mut dd = a - self.xf.ang_last;
-                            while dd > std::f32::consts::PI {
-                                dd -= std::f32::consts::TAU;
-                            }
-                            while dd < -std::f32::consts::PI {
-                                dd += std::f32::consts::TAU;
-                            }
+                            let dd = crate::util::geom::short_turn(a - self.xf.ang_last);
                             self.xf.ang_last = a;
                             self.xf.ang_acc += dd;
                             let t = self.xf.ang_acc;
@@ -1252,13 +1220,7 @@ impl Engine {
                     Drag::Rotate3d(i, sign) => {
                         if o3.len() == 2 {
                             let a = (cur.1 - o3[1]).atan2(cur.0 - o3[0]);
-                            let mut dd = a - self.xf.ang_last;
-                            while dd > std::f32::consts::PI {
-                                dd -= std::f32::consts::TAU;
-                            }
-                            while dd < -std::f32::consts::PI {
-                                dd += std::f32::consts::TAU;
-                            }
+                            let dd = crate::util::geom::short_turn(a - self.xf.ang_last);
                             self.xf.ang_last = a;
                             self.xf.ang_acc += dd * sign;
                             let t = self.xf.ang_acc;
@@ -1317,19 +1279,7 @@ impl Engine {
                     }
                 }
             }
-            if matches!(
-                self.view_drag,
-                Some(
-                    Drag::Move2d
-                        | Drag::Rotate2d
-                        | Drag::Scale2d(_)
-                        | Drag::Move3d(_)
-                        | Drag::Plane3d(_)
-                        | Drag::Rotate3d(..)
-                        | Drag::Scale3d(_)
-                        | Drag::Rect2d(_)
-                )
-            ) {
+            if self.view_drag.is_some_and(Drag::transforms) {
                 self.call("xend", Value::Null, Rk::Quiet);
                 let into =
                     ctx.input(|i| i.modifiers.alt) && matches!(self.view_drag, Some(Drag::Move2d | Drag::Move3d(_) | Drag::Plane3d(_)));

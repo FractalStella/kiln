@@ -652,7 +652,7 @@ impl DataEditors {
         } else {
             serde_json::to_string_pretty(&self.data).unwrap_or_default() + "\n"
         };
-        match crate::util::files::save_file(project.join(DOCS[self.doc].file), text.as_bytes()) {
+        match crate::project::save_game_json(&project.join(DOCS[self.doc].file), &text) {
             Ok(()) => self.dirty = false,
             Err(why) => crate::modules::notify(crate::modules::Level::Error, format!("Could not save {}: {why}", DOCS[self.doc].file)),
         }

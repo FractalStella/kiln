@@ -198,7 +198,7 @@ pub fn install(spec: &'static Spec) -> anyhow::Result<PathBuf> {
             let file = std::fs::File::open(&archive)?;
             let mut bytes = Vec::new();
             flate2::read::GzDecoder::new(file).read_to_end(&mut bytes)?;
-            std::fs::write(dir.join(dl.binary), bytes)
+            crate::util::files::save_file(dir.join(dl.binary), bytes)
         })()
         .map_err(anyhow::Error::from),
     };

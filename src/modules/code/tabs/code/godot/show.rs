@@ -153,7 +153,7 @@ impl Code {
     }
 
     pub(in super::super) fn script_keys(&mut self, ctx: &egui::Context) {
-        let kc = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
+        let kc = |m: Modifiers, k: Key| super::super::take_key(ctx, m, k);
         // The JetBrains keys use B to go to definitions.
         if !self.settings.jetbrains_keys {
             if kc(Modifiers::COMMAND | Modifiers::ALT, Key::B) {

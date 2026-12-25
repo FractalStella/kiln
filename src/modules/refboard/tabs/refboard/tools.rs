@@ -3,13 +3,15 @@
 use super::{Item, NOTE_SIZE, RefBoard, actions};
 use crate::theme;
 use crate::ui::keymap;
-use eframe::egui::{self, Pos2, Rect, pos2, vec2};
+use eframe::egui::{self, PointerButton, Pos2, Rect, pos2, vec2};
 use serde::{Deserialize, Serialize};
 
 /// A drawn line's width, its arrow head's length and half angle, on the board at scale 1.
 pub(super) const LINE_W: f32 = 3.0;
 const HEAD: f32 = 16.0;
 const HEAD_SPREAD: f32 = 0.5;
+/// How small and how large a corner can make an item.
+const SCALE: std::ops::RangeInclusive<f32> = 0.02..=20.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(super) enum Tool {
@@ -40,12 +42,17 @@ const COLUMN: [(Tool, &crate::ui::actions::Action, &str, &str); 7] = [
     (Tool::Text, &actions::TEXT, "text", "Click the board to write on it without paper"),
     (Tool::Arrow, &actions::ARROW, "connector", "Drag from the tail to the head"),
     (Tool::Pencil, &actions::PENCIL, "pen", "Draw a line by hand: circle or underline something"),
-    (Tool::Pick, &actions::EYEDROPPER, "eyedropper", "Click a picture to copy its colour and keep it in the palette. Or hold I"),
+    (Tool::Pick, &actions::EYEDROPPER, "eyedropper", "Click a picture to copy its colour and keep it in the palette"),
 ];
 
 /// The tool an action of the column picks.
 pub(super) fn tool_of(id: &str) -> Option<Tool> {
     COLUMN.iter().find(|t| t.1.id == id).map(|t| t.0)
+}
+
+/// The key that picks a colour while it is held, as the user set it.
+pub(super) fn pick_key() -> Option<String> {
+    keymap::keys_label(actions::TAB, &actions::PICK)
 }
 
 /// `p` turned by `degrees` about `mid`.
@@ -122,6 +129,29 @@ impl Item {
         self.turn = (back - self.turn % 4) % 4;
         self.flip = !self.flip;
     }
+    /// The bottom right corner as it lies on the board: the one that resizes.
+    pub(super) fn corner(&self) -> Pos2 {
+        let r = self.rect();
+        turned(r.max, r.center(), self.angle)
+    }
+    /// Resizes so that `corner` comes as near to `to` as the proportions allow; the opposite corner stays where it is.
+    pub(super) fn pull_corner(&mut self, to: Pos2) {
+        let r = self.rect();
+        let hold = turned(r.min, r.center(), self.angle);
+        let along = turned(to, hold, -self.angle) - hold;
+        let by = along.dot(r.size()) / r.size().length_sq().max(1e-6);
+        self.scale = (self.scale * by).max(SCALE.start().min(self.scale)).min(SCALE.end().max(self.scale));
+        let half = self.size() / 2.0;
+        let mid = turned(hold + half, hold, self.angle);
+        (self.x, self.y) = (mid.x - half.x, mid.y - half.y);
+    }
+    /// Which part of the picture (0 to 1 each way) lies under the board point `at`.
+    pub(super) fn part_at(&self, at: Pos2) -> Option<Pos2> {
+        let r = self.rect();
+        let p = turned(at, r.center(), -self.angle);
+        let uv = self.uvs();
+        r.contains(p).then(|| uv[0] + (uv[1] - uv[0]) * ((p.x - r.left()) / r.width()) + (uv[3] - uv[0]) * ((p.y - r.top()) / r.height()))
+    }
     /// Changes the box's width or height to `to`, keeping its proportions.
     pub(super) fn resize(&mut self, to: f32, height: bool) {
         let now = self.size();
@@ -158,7 +188,8 @@ impl RefBoard {
         theme::tool_column(ui, "ref_tools", |ui, _| {
             for (tool, action, icon, help) in COLUMN {
                 let keys = keymap::keys_label(actions::TAB, action).unwrap_or_default();
-                if theme::tool_button(ui, icon, now == tool, action.label, &keys, help).clicked() {
+                let held = (tool == Tool::Pick).then(pick_key).flatten().map(|k| format!("{help}. Or hold {k}"));
+                if theme::tool_button(ui, icon, now == tool, action.label, &keys, held.as_deref().unwrap_or(help)).clicked() {
                     pick = Some(tool);
                 }
             }
@@ -197,12 +228,12 @@ impl RefBoard {
             }
             Tool::Arrow | Tool::Pencil => {
                 let arrow = self.tool == Tool::Arrow;
-                if bg.drag_started() {
+                if bg.drag_started_by(PointerButton::Primary) {
                     // Where the press was, not where the drag was noticed.
                     let press = bg.ctx.input(|i| i.pointer.press_origin()).map(|p| self.to_board(bg.rect.min, p));
                     self.stroke = press.into_iter().collect();
                 }
-                if bg.dragged()
+                if bg.dragged_by(PointerButton::Primary)
                     && let (Some(at), Some(&first)) = (at, self.stroke.first())
                 {
                     if arrow {
@@ -211,7 +242,7 @@ impl RefBoard {
                         self.stroke.push(at);
                     }
                 }
-                if bg.drag_stopped() {
+                if bg.drag_stopped_by(PointerButton::Primary) {
                     let points = std::mem::take(&mut self.stroke);
                     if let Some(it) = Item::drawn(self.doc.next + 1, &points, arrow) {
                         self.doc.next += 1;

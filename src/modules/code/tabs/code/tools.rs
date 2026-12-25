@@ -15,13 +15,14 @@ const COUNT_EVERY: Duration = Duration::from_secs(3);
 #[derive(Default)]
 pub struct CodeTools {
     output: Vec<String>,
-    running: Option<std::sync::mpsc::Receiver<String>>,
+    running: Option<super::run::Runner>,
     new_task: (String, String),
     new_snippet: (String, String, String),
     /// What × took away last and its place in the list, for Undo.
     removed_task: Option<(usize, Task)>,
     removed_snippet: Option<(usize, Snippet)>,
     sizes: Option<(Instant, PathBuf, Vec<(String, Metrics)>)>,
+    counting: Option<(PathBuf, std::sync::mpsc::Receiver<Vec<(String, Metrics)>>)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -100,50 +101,23 @@ fn snippets_file(project: &Path) -> PathBuf {
     project.join("kiln").join("snippets.json")
 }
 
-pub fn read_tasks(project: &Path) -> Vec<Task> {
-    std::fs::read(tasks_file(project)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
-}
-
-pub fn read_snippets(project: &Path) -> Vec<Snippet> {
-    std::fs::read(snippets_file(project)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
-}
-
-fn write_json<T: Serialize>(path: &Path, value: &T) -> anyhow::Result<()> {
-    if let Some(folder) = path.parent() {
-        std::fs::create_dir_all(folder)?;
+/// A list the user keeps in a file of the game. One that cannot be read is an error, never an empty list:
+/// adding to an empty list would write over it.
+fn read_list<T: serde::de::DeserializeOwned>(file: &Path) -> Result<Vec<T>, String> {
+    let shown = |e: &dyn std::fmt::Display| format!("{} cannot be read, so it is left as it is: {e}", file.display());
+    match std::fs::read(file) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| shown(&e)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
+        Err(e) => Err(shown(&e)),
     }
-    crate::util::files::save_file(path, serde_json::to_vec_pretty(value)?).map_err(anyhow::Error::from)
 }
 
-pub fn run_task(project: &Path, task: &Task) -> std::sync::mpsc::Receiver<String> {
-    let (tx, rx) = std::sync::mpsc::channel();
-    let (folder, command, name) = (project.to_path_buf(), task.command.clone(), task.name.clone());
-    std::thread::spawn(move || {
-        let _working = crate::modules::working(format!("Task: {name}"));
-        let mut shell = if cfg!(windows) {
-            let mut c = crate::quiet_command::quiet_command("cmd");
-            c.args(["/C", &command]);
-            c
-        } else {
-            let mut c = crate::quiet_command::quiet_command("sh");
-            c.args(["-c", &command]);
-            c
-        };
-        let _ = tx.send(format!("$ {command}"));
-        match shell.current_dir(&folder).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn() {
-            Ok(child) => match child.wait_with_output() {
-                Ok(out) => {
-                    for line in String::from_utf8_lossy(&out.stdout).lines().chain(String::from_utf8_lossy(&out.stderr).lines()) {
-                        let _ = tx.send(line.to_string());
-                    }
-                    let _ = tx.send(if out.status.success() { "Finished".to_string() } else { format!("Failed ({})", out.status) });
-                }
-                Err(e) => drop(tx.send(format!("Failed: {e}"))),
-            },
-            Err(e) => drop(tx.send(format!("Could not start it: {e}"))),
-        }
-    });
-    rx
+pub fn read_tasks(project: &Path) -> Result<Vec<Task>, String> {
+    read_list(&tasks_file(project))
+}
+
+pub fn read_snippets(project: &Path) -> Result<Vec<Snippet>, String> {
+    read_list(&snippets_file(project))
 }
 
 pub fn test_scripts(project: &Path) -> Vec<String> {
@@ -181,18 +155,31 @@ pub fn read_test_results(reply: &str) -> Vec<TestResult> {
 
 impl Code {
     pub(super) fn pump_task(&mut self, ctx: &egui::Context) {
-        let Some(rx) = &self.tools.running else { return };
-        loop {
-            match rx.try_recv() {
-                Ok(line) => self.tools.output.push(line),
-                Err(std::sync::mpsc::TryRecvError::Empty) => break,
-                Err(_) => {
-                    self.tools.running = None;
-                    return;
-                }
-            }
+        let Some(r) = &mut self.tools.running else { return };
+        self.tools.output.extend(r.take_lines());
+        // A task that watches files never ends, so only its latest lines are kept.
+        let over = self.tools.output.len().saturating_sub(super::MOST_OUTPUT);
+        self.tools.output.drain(..over);
+        let Some(code) = r.finished() else {
+            ctx.request_repaint_after(Duration::from_millis(200));
+            return;
+        };
+        self.tools.output.extend(r.take_lines());
+        self.tools.output.push(match code {
+            Some(0) => "Finished".to_string(),
+            Some(c) => format!("Failed (exit code {c})"),
+            None => "Stopped".to_string(),
+        });
+        self.tools.running = None;
+    }
+
+    fn start_task(&mut self, ctx: &egui::Context, project: &Path, task: &Task) {
+        self.tools.output = vec![format!("$ {}", task.command)];
+        let wake = ctx.clone();
+        match super::run::Runner::start_shell(&task.command, project, move || wake.request_repaint()) {
+            Ok(r) => self.tools.running = Some(r),
+            Err(e) => self.tools.output.push(format!("Could not start it: {e}")),
         }
-        ctx.request_repaint_after(Duration::from_millis(200));
     }
 
     pub(super) fn tools_ui(&mut self, ui: &mut egui::Ui, panel: &str) {
@@ -226,7 +213,14 @@ impl Code {
     }
 
     fn tasks_tab(&mut self, ui: &mut egui::Ui, project: &Path) {
-        let mut tasks = read_tasks(project);
+        let mut tasks = match read_tasks(project) {
+            Ok(tasks) => tasks,
+            Err(why) => {
+                ui.label(RichText::new(why).color(theme::DANGER));
+                return;
+            }
+        };
+        let busy = self.tools.running.is_some();
         let mut changed = false;
         let mut run: Option<Task> = None;
         let mut remove: Option<usize> = None;
@@ -234,7 +228,12 @@ impl Code {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(&task.name).strong());
                 ui.label(RichText::new(&task.command).monospace().size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
-                if theme::sbtn(ui, "Run task").on_hover_text("Run this task's command in the project folder").clicked() {
+                let button = ui.add_enabled_ui(!busy, |ui| theme::sbtn(ui, "Run task")).inner;
+                if button
+                    .on_hover_text("Run this task's command in the project folder")
+                    .on_disabled_hover_text("Another task is running")
+                    .clicked()
+                {
                     run = Some(task.clone());
                 }
                 if crate::theme::icon_btn(ui, "delete", "Remove this task").clicked() {
@@ -271,22 +270,32 @@ impl Code {
             }
         });
         if changed {
-            if let Err(why) = write_json(&tasks_file(project), &tasks) {
+            if let Err(why) = crate::util::files::save_json(&tasks_file(project), &tasks) {
                 notify(Level::Error, format!("{why:#}"));
             }
         }
         if let Some(task) = run {
-            self.tools.output.clear();
-            self.tools.running = Some(run_task(project, &task));
+            self.start_task(ui.ctx(), project, &task);
         }
         ui.separator();
+        if let Some(r) = &mut self.tools.running
+            && theme::sbtn(ui, "Stop").on_hover_text("End the task and what it started").clicked()
+        {
+            r.stop();
+        }
         for line in &self.tools.output {
             ui.label(RichText::new(line).monospace().size(crate::theme::text::BODY));
         }
     }
 
     fn snippets_tab(&mut self, ui: &mut egui::Ui, project: &Path) {
-        let mut snippets = read_snippets(project);
+        let mut snippets = match read_snippets(project) {
+            Ok(snippets) => snippets,
+            Err(why) => {
+                ui.label(RichText::new(why).color(theme::DANGER));
+                return;
+            }
+        };
         let mut changed = false;
         let mut remove = None;
         for (i, s) in snippets.iter().enumerate() {
@@ -335,17 +344,33 @@ impl Code {
             changed = true;
         }
         if changed {
-            if let Err(why) = write_json(&snippets_file(project), &snippets) {
+            if let Err(why) = crate::util::files::save_json(&snippets_file(project), &snippets) {
                 notify(Level::Error, format!("{why:#}"));
             }
         }
     }
 
     fn sizes_tab(&mut self, ui: &mut egui::Ui, project: &Path) {
-        if self.tools.sizes.as_ref().is_none_or(|(at, root, _)| at.elapsed() > COUNT_EVERY || root != project) {
-            self.tools.sizes = Some((Instant::now(), project.to_path_buf(), sizes(project)));
+        if let Some((root, job)) = &self.tools.counting
+            && let Ok(all) = job.try_recv()
+        {
+            self.tools.sizes = Some((Instant::now(), root.clone(), all));
+            self.tools.counting = None;
         }
-        let Some((_, _, all)) = &self.tools.sizes else { return };
+        let stale = self.tools.sizes.as_ref().is_none_or(|(at, root, _)| at.elapsed() > COUNT_EVERY || root != project);
+        if stale && self.tools.counting.is_none() {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let (root, wake) = (project.to_path_buf(), ui.ctx().clone());
+            self.tools.counting = Some((root.clone(), rx));
+            std::thread::spawn(move || {
+                let _ = tx.send(sizes(&root));
+                wake.request_repaint();
+            });
+        }
+        let Some((_, _, all)) = self.tools.sizes.as_ref().filter(|(_, root, _)| root == project) else {
+            ui.label(RichText::new("Counting…").color(theme::TEXT_MUTED));
+            return;
+        };
         let total: usize = all.iter().map(|a| a.1.code).sum();
         ui.label(
             RichText::new(crate::util::text::pl(format!("{} script(s), {total} line(s) of code", all.len()))).color(theme::TEXT_SECONDARY),

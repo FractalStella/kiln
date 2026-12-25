@@ -104,7 +104,6 @@ impl Paint {
         }
         let c = sum.map(|v| (v / alpha).round().clamp(0.0, 255.0) as u8);
         self.set_color(button, c);
-        self.push_recent(c);
     }
 
     pub(super) fn undo(&mut self, doc: &mut Doc) {
@@ -189,12 +188,25 @@ impl Paint {
     /// After an undo or redo that changed the canvas from `size`: a canvas-wide step changes its size, so the
     /// selection goes and the view fits again.
     pub(super) fn after_history(&mut self, doc: &Doc, size: (i32, i32)) {
+        // Words typed after an undo are a new step, not part of the one that is now last.
+        self.text.text_fresh = true;
         if (doc.buf.w, doc.buf.h) != size {
             self.drop_selection();
             self.pick.outline.clear();
             self.view.fit_pending = true;
         }
-        self.pick.sel = self.pick.sel.map(|s| s.clip(doc.buf.w, doc.buf.h)).filter(|s| !s.is_empty());
+        // The shape is cut with its box: a shape that no longer fits the box counts as none.
+        let on = match self.active_shape() {
+            Some(shape) => {
+                let shape = shape.clipped(doc.buf.w, doc.buf.h);
+                (shape.as_ref().map(|s| s.area), shape)
+            }
+            None => (self.pick.sel.map(|s| s.clip(doc.buf.w, doc.buf.h)).filter(|s| !s.is_empty()), None),
+        };
+        if on.0 != self.pick.sel {
+            self.rules.aid_check.excuse();
+        }
+        (self.pick.sel, self.pick.shape) = on;
         // The picked ruler's place may have changed with the layers.
         self.rules.assist_picked = None;
         Self::mark_changed(doc);

@@ -392,7 +392,7 @@ impl Engine {
             }
             let done = saved.is_some() || answer == Answer::Cancel;
             if let Some(p) = saved {
-                notify(Level::Success, format!("Saved \"{}\" (v{}) saved", p.name, p.version));
+                notify(Level::Success, format!("Saved \"{}\" (v{})", p.name, p.version));
                 self.xf.x.lib_cache = None;
             }
             if !done {

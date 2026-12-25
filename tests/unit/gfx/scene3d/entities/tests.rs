@@ -98,3 +98,24 @@ fn entities_export_as_package_nodes() {
     assert!(files.iter().any(|f| f.0 == "addons/kiln_entities/kiln_door.gd"));
     assert!(files.iter().any(|f| f.0 == "addons/kiln_entities/kiln_plugin.json"));
 }
+
+#[test]
+fn a_link_follows_its_target_when_it_is_renamed() {
+    let (mut s, mut sel, mut sh) = (BuildScene::default(), Sel::default(), Shared::default());
+    let at = ops::Place { x: 0.0, y: 0.0, z: 0.0, rot_y: 0.0, snap: false };
+    let trigger = add(&mut s, &mut sel, &mut sh, "Trigger", &at).unwrap();
+    let door = add(&mut s, &mut sel, &mut sh, "Door", &at).unwrap();
+    s.obj_mut(trigger).unwrap().props.insert("target".into(), "Door, Relay".into());
+    assert_eq!(rename(&mut s, door, "Gate"), "Gate");
+    assert_eq!(targets(s.obj(trigger).unwrap()), ["Gate", "Relay"]);
+    assert_eq!(s.obj(door).unwrap().name, "Gate");
+}
+
+#[test]
+fn sounds_with_the_same_name_do_not_replace_each_other() {
+    let mut used = HashMap::new();
+    let mut place = |p: &str| sound_path(std::path::Path::new(p), &mut used);
+    assert_eq!(place("a/hit.wav"), ("sounds/hit.wav".into(), true));
+    assert_eq!(place("b/hit.wav"), ("sounds/hit_2.wav".into(), true));
+    assert_eq!(place("a/hit.wav"), ("sounds/hit.wav".into(), false));
+}

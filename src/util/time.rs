@@ -24,6 +24,13 @@ pub fn unix_now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
+/// An instant `secs` seconds ago, for a timer that is already due. Plain subtraction panics on Windows when the
+/// computer started less than that long ago.
+pub fn instant_ago(secs: u64) -> std::time::Instant {
+    let now = std::time::Instant::now();
+    now.checked_sub(std::time::Duration::from_secs(secs)).unwrap_or(now)
+}
+
 // Calendar dates: a day number counts days since 1970-01-01 (negative before it).
 const UNIX_JULIAN_DAY: i64 = 2_440_588;
 

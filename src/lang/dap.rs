@@ -1,6 +1,7 @@
 use crate::{
     lint_worker::{project_root, resource_path},
     modules::forge::tabs::forge::dbg::{Dbg, Msg, Var},
+    util::rpc,
 };
 use anyhow::Context as _;
 use serde_json::{Value, json};
@@ -12,32 +13,6 @@ use std::{
     sync::mpsc::{self, Receiver},
     time::{Duration, Instant},
 };
-
-fn read_msg<R: BufRead>(r: &mut R) -> Option<Value> {
-    let mut len = 0usize;
-    loop {
-        let mut line = String::new();
-        if r.read_line(&mut line).ok()? == 0 {
-            return None;
-        }
-        let text = line.trim();
-        if text.is_empty() {
-            break;
-        }
-        if let Some(v) = text.to_ascii_lowercase().strip_prefix("content-length:") {
-            len = v.trim().parse().ok()?;
-        }
-    }
-    let mut buf = vec![0u8; len];
-    std::io::Read::read_exact(r, &mut buf).ok()?;
-    serde_json::from_slice(&buf).ok()
-}
-
-fn write_msg<W: Write>(w: &mut W, v: &Value) {
-    let s = v.to_string();
-    let _ = write!(w, "Content-Length: {}\r\n\r\n{}", s.len(), s);
-    let _ = w.flush();
-}
 
 const LOCALS: i64 = 0;
 const MEMBERS: i64 = 1;
@@ -75,7 +50,7 @@ pub fn serve<R: BufRead + Send + 'static, W: Write>(input: R, out: W) {
     let (tx, rx) = mpsc::channel::<Value>();
     std::thread::spawn(move || {
         let mut input = input;
-        while let Some(message) = read_msg(&mut input) {
+        while let Some(message) = rpc::read(&mut input) {
             if tx.send(message).is_err() {
                 break;
             }
@@ -127,7 +102,7 @@ impl<W: Write> Session<W> {
     fn event(&mut self, name: &str, body: Value) {
         let seq = self.seq;
         self.seq += 1;
-        write_msg(&mut self.out, &json!({"seq": seq, "type": "event", "event": name, "body": body}));
+        let _ = rpc::send(&mut self.out, &json!({"seq": seq, "type": "event", "event": name, "body": body}));
     }
 
     fn reply(&mut self, request: &Value, result: anyhow::Result<Value>) {
@@ -141,7 +116,7 @@ impl<W: Write> Session<W> {
                 json!({"seq": seq, "type": "response", "request_seq": id, "success": false, "command": command, "message": format!("{error:#}")})
             }
         };
-        write_msg(&mut self.out, &message);
+        let _ = rpc::send(&mut self.out, &message);
     }
 
     fn send(&self, command: &str, data: Vec<Var>) {

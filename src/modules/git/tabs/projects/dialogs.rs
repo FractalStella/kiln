@@ -8,14 +8,18 @@ impl Projects {
     pub(super) fn windows(&mut self, ctx: &egui::Context) {
         if let Some(p) = self.current().cloned() {
             let slug = net::github_slug(&p.remote);
-            self.invite_window(ctx, slug.clone());
+            self.invite_window(ctx, &p.path, slug.clone());
             self.publish_window(ctx, &p);
             self.branch_windows(ctx, &p.path);
             if self.commit.confirm_window(ctx) {
                 self.refresh_selected();
             }
+            self.tools.busy = self.commit.busy;
             if self.tools.open && self.tools.show(ctx, &p.path, &p.branch, slug.as_deref(), &mut self.cfg) {
                 self.refresh_selected();
+            }
+            if std::mem::take(&mut self.tools.posted) {
+                self.forget_issues();
             }
         }
         self.add_menu(ctx);
@@ -56,9 +60,8 @@ impl Projects {
                 match core::scaffold(&dest, t) {
                     Ok(_) => {
                         notify(Level::Success, format!("Created {}", f.name));
-                        self.sel = Some(dest);
                         self.new = None;
-                        self.refresh();
+                        self.go_to(dest);
                     }
                     Err(e) => notify(Level::Error, format!("{e:#}")),
                 }
@@ -195,6 +198,7 @@ impl Projects {
             let say = if self.private { choices[0].2 } else { choices[1].2 };
             ui.label(egui::RichText::new(say).color(theme::TEXT_MUTED));
             buttons.off_when(busy, "Wait for the running task");
+            buttons.off_when(!p.started, "Make a first commit first: there is nothing to send yet");
         });
         if answer == Answer::Main {
             self.acts.push(Act::Publish(self.private));
@@ -216,7 +220,7 @@ impl Projects {
         }
     }
 
-    pub(super) fn invite_window(&mut self, ctx: &egui::Context, slug: Option<String>) {
+    pub(super) fn invite_window(&mut self, ctx: &egui::Context, project: &Path, slug: Option<String>) {
         let Some(mut name) = self.invite.take() else { return };
         let Some(slug) = slug else { return };
         let busy = self.job.is_some();
@@ -226,9 +230,13 @@ impl Projects {
             buttons.off_when(name.trim().is_empty() || busy, "Type a username, or wait for the running task");
         });
         if answer == Answer::Main {
-            let (token, who) = (self.cfg.token.clone(), name.trim().to_string());
+            let (token, who, project) = (self.cfg.token.clone(), name.trim().to_string(), project.to_path_buf());
             self.spawn("Sending the invitation…", After::None, move |_| {
                 let done = remote::add_collaborator(&token, &slug, &who)?;
+                // Team keeps the people of the project you are working in, which can be another one.
+                if crate::workspace::current_folder().as_deref() != Some(project.as_path()) {
+                    return Ok(done);
+                }
                 let mut team = crate::team::load();
                 let login = who.trim_start_matches('@').to_string();
                 team.add(crate::team::Member { name: login.clone(), github: format!("@{login}"), ..Default::default() });

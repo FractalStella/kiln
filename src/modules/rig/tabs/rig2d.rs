@@ -17,6 +17,7 @@ mod chain;
 mod chrome;
 mod curves;
 mod docks;
+mod docops;
 mod dope;
 mod drive_ui;
 mod events;
@@ -106,7 +107,6 @@ pub struct Rig2d {
     clean: bool,
     mini: minipv::Mini,
     pick_rx: Option<mpsc::Receiver<Option<PathBuf>>>,
-    export_rx: Option<mpsc::Receiver<Option<String>>>,
     ectx: Option<egui::Context>,
     text_edit: Option<Id>,
     text_drag: bool,
@@ -142,6 +142,12 @@ pub struct Rig2d {
     sheet_scale: f32,
     last_frame: std::time::Instant,
     space: bool,
+    /// Space went down and nothing was dragged since: letting go of it plays or pauses.
+    space_tap: bool,
+    /// Tells this tab from the other Rig tabs.
+    serial: u64,
+    /// The frame it was last drawn in.
+    drawn: u64,
     onion: bool,
     onion_n: u32,
     onion_a: f32,
@@ -150,6 +156,8 @@ pub struct Rig2d {
     wp_radius: f32,
     wp_strength: f32,
     snap_cache: std::cell::RefCell<Option<(u64, Arc<RigSnap>)>>,
+    /// (history step, when, revision): the last answer of `revision`.
+    rev_cache: std::cell::Cell<Option<(u64, std::time::Instant, u64)>>,
     ext_ui: tools::ExtUi,
     multi: selection::Multi,
     dr: drive_ui::DriveUi,
@@ -193,7 +201,6 @@ impl Rig2d {
             clean: false,
             mini: Default::default(),
             pick_rx: None,
-            export_rx: None,
             ectx: None,
             text_edit: None,
             text_drag: false,
@@ -229,6 +236,12 @@ impl Rig2d {
             sheet_scale: 1.0,
             last_frame: std::time::Instant::now(),
             space: false,
+            space_tap: false,
+            serial: {
+                static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+                NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            },
+            drawn: 0,
             onion: false,
             onion_n: 1,
             onion_a: 0.35,
@@ -237,6 +250,7 @@ impl Rig2d {
             wp_radius: 40.0,
             wp_strength: 0.35,
             snap_cache: Default::default(),
+            rev_cache: Default::default(),
             ext_ui: Default::default(),
             multi: Default::default(),
             dr: Default::default(),
@@ -259,18 +273,6 @@ impl Rig2d {
     }
     fn poll_loading(&mut self) {
         self.record_export();
-        if let Some(rx) = &self.export_rx {
-            match rx.try_recv() {
-                Ok(m) => {
-                    self.export_rx = None;
-                    if let Some(m) = m {
-                        self.status = m;
-                    }
-                }
-                Err(mpsc::TryRecvError::Disconnected) => self.export_rx = None,
-                Err(mpsc::TryRecvError::Empty) => {}
-            }
-        }
         if let Some(rx) = &self.pick_rx {
             match rx.try_recv() {
                 Ok(Some(p)) => {
@@ -313,23 +315,32 @@ impl Rig2d {
                     g,
                     if doc.notes.is_empty() { String::new() } else { crate::pl(format!(" · {} note(s)", doc.notes.len())) }
                 ));
-                self.multi.undo_rev += 1;
-                self.undo.clear();
-                self.redo.clear();
-                self.undo.push(doc.snapshot());
-                let first = doc.anims.first().map(|a| a.id);
-                self.doc = Some(doc);
-                self.sel = Sel::None;
-                self.dirty = true;
-                self.view.request_fit();
-                self.anim = first;
-                self.t = 0.0;
-                self.mode = Mode::Setup;
-                self.playing = false;
-                bump_rev();
+                self.take_doc(doc);
             }
             Err(e) => self.status = format!("Could not open {}: {e}", path.display()),
         }
+    }
+    /// Puts another rig in the tab: nothing of the one before (history, selection, pose, time) stays.
+    fn take_doc(&mut self, doc: Doc) {
+        self.cancel_drag();
+        self.multi.undo_rev += 1;
+        self.undo.clear();
+        self.redo.clear();
+        self.undo.push(doc.snapshot());
+        self.anim = doc.anims.first().map(|a| a.id);
+        self.doc = Some(doc);
+        self.sel = Sel::None;
+        self.wp_bone = None;
+        self.bind_set.clear();
+        self.x.ksel.clear();
+        self.dr.on_restore();
+        self.prune_multi();
+        self.dirty = true;
+        self.view.request_fit();
+        self.t = 0.0;
+        self.mode = Mode::Setup;
+        self.playing = false;
+        bump_rev();
     }
     fn cur_anim(&self) -> Option<&Anim> {
         let id = self.anim?;
@@ -355,6 +366,14 @@ impl Rig2d {
         }
         self.dirty = true;
     }
+    /// Makes one undo step of what was committed since `before` was the last one.
+    fn one_step(&mut self, before: Option<String>) {
+        if let Some(i) = before.and_then(|b| self.undo.iter().rposition(|s| *s == b)) {
+            if self.undo.len() > i + 2 {
+                self.undo.drain(i + 1..self.undo.len() - 1);
+            }
+        }
+    }
     fn do_undo(&mut self) {
         self.cancel_drag();
         self.multi.undo_rev += 1;
@@ -362,9 +381,7 @@ impl Rig2d {
             let cur = self.undo.pop().unwrap();
             self.redo.push(cur);
             let s = self.undo.last().unwrap().clone();
-            if let Some(d) = &mut self.doc {
-                d.restore(&self.gpu, &s);
-            }
+            self.restore_to(&s);
             self.dirty = true;
             self.fix_sel();
         }
@@ -373,12 +390,21 @@ impl Rig2d {
         self.cancel_drag();
         self.multi.undo_rev += 1;
         if let Some(s) = self.redo.pop() {
-            if let Some(d) = &mut self.doc {
-                d.restore(&self.gpu, &s);
-            }
+            self.restore_to(&s);
             self.undo.push(s);
             self.dirty = true;
             self.fix_sel();
+        }
+    }
+    /// Puts the document back as `s` had it. A fill's pattern is a picture the history does not keep, so the ones whose
+    /// settings change are drawn again.
+    fn restore_to(&mut self, s: &str) {
+        let Some(d) = &mut self.doc else { return };
+        let before = d.ext.fills.clone();
+        d.restore(&self.gpu, s);
+        let changed: Vec<Id> = d.ext.fills.iter().filter(|(i, f)| before.get(*i) != Some(*f)).map(|(i, _)| *i).collect();
+        for id in changed {
+            self.refill(id);
         }
     }
     fn cancel_drag(&mut self) {
@@ -528,8 +554,8 @@ impl Rig2d {
         }
         let doc = self.doc.as_mut()?;
         let id = doc.new_id();
-        let n = doc.anims.len() + 1;
-        doc.anims.push(Anim::new(id, &format!("anim{n}")));
+        let name = docops::free_clip_name(doc);
+        doc.anims.push(Anim::new(id, &name));
         self.anim = Some(id);
         Some(id)
     }
@@ -658,11 +684,17 @@ impl Rig2d {
         };
         let id = doc.nodes.len();
         let mut xf = Xf::default();
-        if let Some(w) = wrap {
+        if let Some(w) = wrap.filter(|w| !doc.ext.scene.attach.contains_key(w)) {
             xf.x = doc.nodes[w].xf.x;
             xf.y = doc.nodes[w].xf.y;
             doc.nodes[w].xf.x = 0.0;
             doc.nodes[w].xf.y = 0.0;
+            // The group took over the position, so the keys are now measured from it.
+            for a in &mut doc.anims {
+                if let Some(t) = a.nodes.get_mut(&w) {
+                    docops::shift_position(t, [-xf.x, -xf.y]);
+                }
+            }
         }
         doc.nodes.push(Node { name: format!("Group {}", id), parent, hidden: false, xf, kind: Kind::Group { children: vec![] } });
         let siblings = match parent {
@@ -722,15 +754,36 @@ impl Rig2d {
         let parent = doc.nodes[id].parent;
         let rest = doc.eval_pose(None, 0.0);
         let ipw = inv(&parent.map_or(IDENT, |p| rest.nodes[p].world));
+        // What the group added to its children goes into them and their keys.
+        let group = mul(&ipw, &rest.nodes[id].world);
+        let (hidden, alpha) = (doc.nodes[id].hidden, doc.nodes[id].xf.alpha);
+        let lost_blend = doc.ext.groups.get(&id).is_some_and(|p| p.blend() != Blend::Normal || p.isolated);
+        let lost_keys =
+            doc.anims.iter().any(|a| a.nodes.get(&id).is_some_and(|t| t.animates_trs() || !t.alpha.is_empty() || !t.ffd.is_empty()));
         for &k in &kids {
             let d = decompose(&mul(&ipw, &rest.nodes[k].world));
+            // A pinned node's place and keys are measured from its bone, not from the group.
+            let pinned = doc.ext.scene.attach.contains_key(&k);
+            let base = doc.nodes[k].xf;
+            for a in &mut doc.anims {
+                if let Some(t) = a.nodes.get_mut(&k) {
+                    if !pinned {
+                        crate::gfx::rig2d::rig::scene::rebase_track(t, &group, &base);
+                    }
+                    t.alpha.iter_mut().for_each(|key| key.v *= alpha);
+                }
+            }
             let n = &mut doc.nodes[k];
+            n.hidden |= hidden;
+            n.xf.alpha *= alpha;
             n.parent = parent;
-            n.xf.x = d.x;
-            n.xf.y = d.y;
-            n.xf.rot = d.rot;
-            n.xf.sx = d.sx;
-            n.xf.sy = d.sy;
+            if !pinned {
+                n.xf.x = d.x;
+                n.xf.y = d.y;
+                n.xf.rot = d.rot;
+                n.xf.sx = d.sx;
+                n.xf.sy = d.sy;
+            }
         }
         if let Kind::Group { children } = &mut doc.nodes[id].kind {
             children.clear();
@@ -764,6 +817,15 @@ impl Rig2d {
         let n = kids.len();
         self.set_items(kids, vec![], None);
         self.status = crate::pl(format!("Ungrouped: {n} item(s) moved up (Ctrl+Z undoes)"));
+        let lost = match (lost_blend, lost_keys) {
+            (true, true) => "blending and animation",
+            (true, false) => "blending",
+            (false, true) => "animation",
+            (false, false) => "",
+        };
+        if !lost.is_empty() {
+            self.status += &format!(" · the group's own {lost} could not be kept");
+        }
         bump_rev();
         self.dirty = true;
         self.refresh_pose();
@@ -865,6 +927,13 @@ impl Rig2d {
         let ctx = ui.ctx().clone();
         let ctx = &ctx;
         self.ectx = Some(ctx.clone());
+        fx_tracks::owned_by(self.serial);
+        // The pose caches are shared by all rigs: after time out of sight, another rig's may be in them.
+        let frame = ctx.cumulative_frame_nr();
+        if frame > self.drawn + 1 {
+            bump_rev();
+        }
+        self.drawn = frame;
         self.poll_loading();
         let now = std::time::Instant::now();
         let dt = (now - self.last_frame).as_secs_f32().min(0.1);
@@ -975,8 +1044,9 @@ impl Rig2d {
                     break;
                 }
             }
-            if k(egui::Key::Space) {
-                self.toggle_play();
+            // Space also pans while dragging, so it plays only when let go without a drag.
+            if k(egui::Key::Space) && !self.space {
+                self.space_tap = true;
             }
             if k(egui::Key::F) {
                 self.view.request_fit();
@@ -1015,7 +1085,15 @@ impl Rig2d {
                 }
             }
         }
-        self.space = ctx.input(|i| i.key_down(egui::Key::Space));
+        let (space, pointer) = ctx.input(|i| (i.key_down(egui::Key::Space), i.pointer.any_down()));
+        self.space = space;
+        if pointer {
+            self.space_tap = false;
+        }
+        if self.space_tap && !space {
+            self.space_tap = false;
+            self.toggle_play();
+        }
         fx_layers::tick(self, ctx);
         {
             let posing = matches!(
@@ -1116,7 +1194,6 @@ impl Rig2d {
         self.commit();
         self.dirty = true;
         self.refresh_pose();
-        self.status = crate::util::text::pl(format!("scenario: {} bone(s), bound layer {}, anim keys set", all.len(), top));
         if crate::dev_env("KILN_ONION").is_ok() {
             let big = {
                 let d = self.doc.as_ref().unwrap();
@@ -1842,7 +1919,8 @@ impl Rig2d {
                 if let Target::Node(id) = t {
                     if let Some((o, _, _)) = self.node_handles(origin, *id) {
                         let a = (o.y - p.y).atan2(p.x - o.x);
-                        self.set_chan(*t, Chan::Rot, rot0 + wrap_deg((a - a0).to_degrees()));
+                        let to = rot0 + wrap_deg((a - a0).to_degrees());
+                        self.set_chan(*t, Chan::Rot, turn_from(self.cur_val(*t, Chan::Rot), to));
                     }
                 }
             }
@@ -1866,7 +1944,8 @@ impl Rig2d {
             Drag::BoneTail { id, rot0, a0 } => {
                 if let Some((h, _, wm)) = self.bone_ends(*id) {
                     let a = (w[1] - h[1]).atan2(w[0] - h[0]);
-                    self.set_chan(Target::Bone(*id), Chan::Rot, rot0 + wrap_deg((a - a0).to_degrees()));
+                    let to = rot0 + wrap_deg((a - a0).to_degrees());
+                    self.set_chan(Target::Bone(*id), Chan::Rot, turn_from(self.cur_val(Target::Bone(*id), Chan::Rot), to));
                     if self.mode == Mode::Setup {
                         let len = (w[0] - h[0]).hypot(w[1] - h[1]) / wm[0].hypot(wm[1]).max(1e-6);
                         if let Some(b) = self.doc.as_mut().and_then(|d| d.bones.iter_mut().find(|b| b.id == *id)) {
@@ -1880,7 +1959,8 @@ impl Rig2d {
             Drag::BoneSpin { id, rot0, a0 } => {
                 if let Some((h, _, _)) = self.bone_ends(*id) {
                     let a = (w[1] - h[1]).atan2(w[0] - h[0]);
-                    self.set_chan(Target::Bone(*id), Chan::Rot, rot0 + wrap_deg((a - a0).to_degrees()));
+                    let to = rot0 + wrap_deg((a - a0).to_degrees());
+                    self.set_chan(Target::Bone(*id), Chan::Rot, turn_from(self.cur_val(Target::Bone(*id), Chan::Rot), to));
                 }
             }
             Drag::Ik { id } => self.ik_drag(*id, w),
@@ -1914,105 +1994,6 @@ impl Rig2d {
         }
         self.dirty = true;
     }
-
-    fn run_export(&mut self, kind: u8) {
-        if (1..=7).contains(&kind) || kind == 9 || kind == 10 {
-            return self.start_export(kind);
-        }
-        let Some(doc) = &self.doc else { return };
-        let anim = self.cur_anim().cloned().or_else(|| doc.anims.first().cloned());
-        if kind == 0 {
-            match export::glb(&self.gpu, doc, self.ppu, self.cutout) {
-                Ok((name, bytes, note)) => {
-                    let mut files = vec![(name.clone(), bytes)];
-                    files.extend(export::sfx_files(doc));
-                    if self.export_rx.is_none() {
-                        if let Some(ctx) = self.ectx.clone() {
-                            let (forced, rec) = (self.ex.forced.take(), self.ex.rec.clone());
-                            self.status = "Choose the folder to save the Godot export into…".into();
-                            self.export_rx = Some(crate::modules::dialog_thread(&ctx, move || {
-                                let dir = match forced {
-                                    Some(d) => d,
-                                    None => crate::ui::files::Dialog::new()
-                                        .set_title("Save the Godot export into this folder")
-                                        .export_folder()?,
-                                };
-                                if let Ok(mut r) = rec.lock() {
-                                    *r = Some((0, dir.clone()));
-                                }
-                                files.push((
-                                    format!("{}.tscn", name.trim_end_matches(".glb")),
-                                    export::godot_scene(&name, &export::res_path(&dir)).into_bytes(),
-                                ));
-                                let imp = dir.join(format!("{name}.import"));
-                                if let Some(t) = export::rig_import_cleared(std::fs::read_to_string(&imp).ok().as_deref()) {
-                                    files.push((format!("{name}.import"), t.into_bytes()));
-                                }
-                                let mut done = vec![];
-                                for (n, b) in &files {
-                                    if let Some(d) = dir.join(n).parent() {
-                                        let _ = std::fs::create_dir_all(d);
-                                    }
-                                    match std::fs::write(dir.join(n), b) {
-                                        Ok(_) => done.push(n.clone()),
-                                        Err(e) => return Some(format!("Write failed for {n}: {e}")),
-                                    }
-                                }
-                                Some(format!("Exported {} to {} - {}", done.join(" + "), dir.display(), note))
-                            }));
-                        }
-                    }
-                }
-                Err(e) => self.status = format!("Export failed: {e}"),
-            }
-            self.dirty = true;
-            return;
-        }
-        let res = match kind {
-            0 => export::glb(&self.gpu, doc, self.ppu, self.cutout),
-            8 => export::glb_plain(&self.gpu, doc, self.ppu, self.cutout),
-            3 => export::anim_image(&mut self.comp, doc, anim.as_ref(), self.sheet_scale, Format::Gif),
-            4 => export::anim_image(&mut self.comp, doc, anim.as_ref(), self.sheet_scale, Format::Apng),
-            5 => export::anim_image(&mut self.comp, doc, anim.as_ref(), self.sheet_scale, Format::Mp4),
-            6 => export::anim_image(&mut self.comp, doc, anim.as_ref(), self.sheet_scale, Format::Webm),
-            7 => export::anim_image(&mut self.comp, doc, anim.as_ref(), self.sheet_scale, Format::Mov),
-            1 => export::sheet(&self.gpu, &mut self.comp, doc, anim.as_ref(), self.sheet_scale, false),
-            _ => export::sheet(&self.gpu, &mut self.comp, doc, anim.as_ref(), self.sheet_scale, true),
-        };
-        match res {
-            Ok((name, bytes, note)) => {
-                let ext = name.rsplit('.').next().unwrap_or("").to_string();
-                let rec = self.ex.rec.clone();
-                if let Some(p) = self.ex.forced.take() {
-                    match std::fs::write(&p, &bytes) {
-                        Ok(_) => {
-                            if let Ok(mut r) = rec.lock() {
-                                *r = Some((kind, p.clone()));
-                            }
-                            crate::modules::notify(crate::modules::Level::Success, format!("Exported {} - {note}", p.display()));
-                        }
-                        Err(e) => crate::modules::notify(crate::modules::Level::Error, format!("Write failed: {e}")),
-                    }
-                } else {
-                    crate::ui::files::save(
-                        move || crate::ui::files::Dialog::new().set_file_name(&name).add_filter(ext.to_uppercase(), &[ext.as_str()]),
-                        move |p| {
-                            std::fs::write(p, &bytes)
-                                .map(|_| {
-                                    if let Ok(mut r) = rec.lock() {
-                                        *r = Some((kind, p.to_path_buf()));
-                                    }
-                                    format!("Exported {} - {note}", p.display())
-                                })
-                                .map_err(|e| anyhow::anyhow!("Write failed: {e}"))
-                        },
-                    );
-                }
-            }
-            Err(e) => self.status = format!("Export failed: {e}"),
-        }
-        self.dirty = true;
-    }
 }
 
 fn heat(w: f32) -> Color32 {
@@ -2021,7 +2002,11 @@ fn heat(w: f32) -> Color32 {
     Color32::from_rgb((r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8)
 }
 fn wrap_deg(a: f32) -> f32 {
-    ((a + 540.0) % 360.0) - 180.0
+    ((a + 540.0).rem_euclid(360.0)) - 180.0
+}
+/// The angle that looks like `to` and is nearest to `from`, so turning past half a circle keeps counting.
+fn turn_from(from: f32, to: f32) -> f32 {
+    from + wrap_deg(to - from)
 }
 use crate::ui::egui_util::seg_dist;
 
@@ -2077,6 +2062,7 @@ impl Tab for Rig2d {
         "rig2d"
     }
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        fx_tracks::owned_by(self.serial);
         self.shell_menus(ui);
     }
     fn bar_end(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
@@ -2126,7 +2112,7 @@ impl Tab for Rig2d {
         let ok = p
             .extension()
             .and_then(|e| e.to_str())
-            .is_some_and(|e| ["clip", "psd", "psb", "png", "jpg", "jpeg", "webp"].contains(&e.to_lowercase().as_str()));
+            .is_some_and(|e| ["clip", "psd", "psb", "png", "jpg", "jpeg", "webp", "glb", "gltf"].contains(&e.to_lowercase().as_str()));
         if ok && self.doc.is_some() {
             self.ask_open(p.to_path_buf());
             return true;
@@ -2157,23 +2143,42 @@ impl Tab for Rig2d {
         }
         match save::from_entries(cx.gpu, e) {
             Ok(doc) => {
-                self.multi.undo_rev += 1;
-                self.undo.clear();
-                self.redo.clear();
-                self.undo.push(doc.snapshot());
-                self.anim = doc.anims.first().map(|a| a.id);
-                self.doc = Some(doc);
-                self.sel = Sel::None;
-                self.dirty = true;
-                self.view.request_fit();
-                self.t = 0.0;
-                self.mode = Mode::Setup;
-                self.playing = false;
-                bump_rev();
+                self.take_doc(doc);
                 self.status = "Rig loaded".into();
             }
-            Err(er) => self.status = format!("Could not load rig: {er}"),
+            Err(er) => {
+                // Saving must not write an empty tab over the rig that could not be read.
+                crate::project::note_damage(format!("The rig could not be read: {er}"));
+                self.status = format!("Could not load rig: {er}");
+            }
         }
+    }
+    /// Without this the shell reads every layer back from the graphics card to see whether the rig changed.
+    fn revision(&self) -> Option<u64> {
+        let doc = self.doc.as_ref()?;
+        let step = self.multi.undo_rev;
+        // A drag changes the rig before it is committed, so an answer is only kept for a moment.
+        if let Some((s, at, r)) = self.rev_cache.get() {
+            if s == step && at.elapsed() < std::time::Duration::from_millis(500) {
+                return Some(r);
+            }
+        }
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        // Not `project_json`: it builds a fresh map each time, so its order (and the hash) would change on its own.
+        doc.snapshot().hash(&mut h);
+        (doc.width, doc.height, &doc.notes).hash(&mut h);
+        for (i, n) in doc.nodes.iter().enumerate() {
+            if let Kind::Layer(l) = &n.kind {
+                (i, l.src.map(f32::to_bits)).hash(&mut h);
+                l.color.tex.hash(&mut h);
+                l.masks.iter().for_each(|m| Arc::as_ptr(m).hash(&mut h));
+            }
+        }
+        // Zero means "no revision" to the shell.
+        let r = h.finish().max(1);
+        self.rev_cache.set(Some((step, std::time::Instant::now(), r)));
+        Some(r)
     }
     fn loaded(&self) -> bool {
         self.doc.is_some() && self.loading.is_none()
@@ -2280,13 +2285,7 @@ impl Tab for Rig2d {
         ];
         let imp = crate::gfx::rig2d::model::ImpDoc { rig: None, width: 512, height: 720, nodes, notes: vec![] };
         let doc = Doc::from_import(&self.gpu, imp);
-        self.undo.clear();
-        self.undo.push(doc.snapshot());
-        self.doc = Some(doc);
-        self.sel = Sel::None;
-        self.dirty = true;
-        self.view.request_fit();
-        self.mode = Mode::Setup;
+        self.take_doc(doc);
         self.scenario();
     }
     fn test_scenario(&mut self, cx: &mut TabCtx) {

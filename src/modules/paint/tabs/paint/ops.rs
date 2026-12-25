@@ -1,4 +1,5 @@
 use super::buf::Rect;
+use crate::gfx::box_blur;
 use rayon::prelude::*;
 use std::collections::HashMap;
 
@@ -425,28 +426,15 @@ pub fn blur(img: &mut Img, radius: f32) {
             [p[0] as f32 * al, p[1] as f32 * al, p[2] as f32 * al, p[3] as f32]
         })
         .collect();
-    let mut b = vec![0.0f32; a.len()];
     if r > EXACT_BLUR {
-        // Three box blurs by running sums cost the same at any radius; the exact kernel reached 601 taps (B7).
-        let (wu, hu) = (w as usize, h as usize);
-        let radii = gauss_boxes(r);
-        for k in radii {
-            box_rows(&a, &mut b, wu, k);
-            std::mem::swap(&mut a, &mut b);
-        }
-        transpose(&a, &mut b, wu, hu);
-        std::mem::swap(&mut a, &mut b);
-        for k in radii {
-            box_rows(&a, &mut b, hu, k);
-            std::mem::swap(&mut a, &mut b);
-        }
-        transpose(&a, &mut b, hu, wu);
-        std::mem::swap(&mut a, &mut b);
+        // Three box blurs cost the same at any radius; the exact kernel reached 601 taps (B7).
+        box_blur::blur::<4>(&mut a, w as usize, h as usize, &gauss_boxes(r), box_blur::Edge::Repeat);
     } else {
         let reach = (r * 3.0).ceil() as i32;
         let mut k: Vec<f32> = (-reach..=reach).map(|i| (-((i * i) as f32) / (2.0 * r * r)).exp()).collect();
         let sum: f32 = k.iter().sum();
         k.iter_mut().for_each(|v| *v /= sum);
+        let mut b = vec![0.0f32; a.len()];
         gauss_pass(&mut a, &mut b, w, h, &k, reach);
     }
     img.d.par_chunks_mut(4).zip(a.par_chunks(4)).for_each(|(p, v)| {
@@ -470,45 +458,6 @@ fn gauss_boxes(sigma: f32) -> [usize; 3] {
     }
     let m = ((12.0 * sigma * sigma - (3 * lo * lo + 12 * lo + 9) as f32) / (-4 * lo - 4) as f32).round() as i32;
     std::array::from_fn(|i| ((if (i as i32) < m { lo } else { lo + 2 }) as usize - 1) / 2)
-}
-
-/// One box blur of radius `r` along every row of `src` (RGBA, rows `w` pixels), edges clamped, by running sums.
-fn box_rows(src: &[f32], dst: &mut [f32], w: usize, r: usize) {
-    let row = (w * 4).max(4);
-    let span = (2 * r + 1) as f32;
-    dst.par_chunks_mut(row).zip(src.par_chunks(row)).for_each(|(out, inp)| {
-        let px = |i: isize| {
-            let i = i.clamp(0, w as isize - 1) as usize * 4;
-            [inp[i], inp[i + 1], inp[i + 2], inp[i + 3]]
-        };
-        let r = r as isize;
-        let mut sum = [0.0f32; 4];
-        for j in -r..=r {
-            let p = px(j);
-            for c in 0..4 {
-                sum[c] += p[c];
-            }
-        }
-        for x in 0..w {
-            for c in 0..4 {
-                out[x * 4 + c] = sum[c] / span;
-            }
-            let (add, sub) = (px(x as isize + r + 1), px(x as isize - r));
-            for c in 0..4 {
-                sum[c] += add[c] - sub[c];
-            }
-        }
-    });
-}
-
-/// `src` (RGBA, `w` by `h`) turned on its side into `dst` (`h` by `w`), so columns can be blurred as rows.
-fn transpose(src: &[f32], dst: &mut [f32], w: usize, h: usize) {
-    dst.par_chunks_mut((h * 4).max(4)).enumerate().for_each(|(x, out)| {
-        for y in 0..h {
-            let i = (y * w + x) * 4;
-            out[y * 4..y * 4 + 4].copy_from_slice(&src[i..i + 4]);
-        }
-    });
 }
 
 /// The exact Gaussian `k` (half-width `reach`) along rows into `b`, then along columns back into `a`.

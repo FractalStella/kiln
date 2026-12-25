@@ -168,7 +168,7 @@ fn files(n: usize) -> String {
 pub fn git_chip(g: &Git) -> GitChip {
     let on = if g.branch.is_empty() { String::new() } else { format!(" You are on \u{201c}{}\u{201d}.", g.branch) };
     let (icon, colour, count, text) = if !g.started {
-        ("dashed", theme::TEXT_MUTED, 0, "Not saved anywhere yet. Click to open Projects and start saving your work".to_string())
+        ("dashed", theme::TEXT_MUTED, 0, "Not saved anywhere yet. Click to open Git Tracker and start saving your work".to_string())
     } else if g.conflicts > 0 {
         ("warning", theme::DANGER, g.conflicts, format!("{} need your choice before you can go on", files(g.conflicts)))
     } else if g.dirty > 0 {
@@ -455,13 +455,7 @@ impl Overview {
                 acts.push(Do::SignIn);
             }
         } else if git.behind > 0 {
-            if ui
-                .add(
-                    crate::theme::kit::Button::new(
-                        RichText::new(format!("Get the team's work ({} new)", git.behind)).strong().color(theme::BACKGROUND),
-                    )
-                    .fill(theme::WARNING),
-                )
+            if theme::btn(ui, &format!("Get the team's work ({} new)", git.behind))
                 .on_hover_text("Your teammates pushed commits you don't have yet. This pulls them")
                 .clicked()
             {
@@ -565,7 +559,7 @@ impl Overview {
         let data = &self.data;
         egui::Frame::new()
             .fill(theme::DOCK)
-            .stroke(egui::Stroke::new(1.5, theme::ACCENT))
+            .stroke(egui::Stroke::new(1.0, theme::SEPARATOR))
             .corner_radius(10.0)
             .inner_margin(egui::Margin::same(14))
             .show(ui, |ui| {
@@ -601,12 +595,7 @@ impl Overview {
                     {
                         acts.push(Do::Open(m));
                     }
-                    if ui
-                        .add(egui::Label::new(RichText::new("Got it").color(theme::TEXT_SECONDARY).underline()).sense(egui::Sense::click()))
-                        .on_hover_cursor(egui::CursorIcon::PointingHand)
-                        .on_hover_text("Hide this card")
-                        .clicked()
-                    {
+                    if theme::quiet_button(ui, "Got it", "Hide this card").clicked() {
                         acts.push(Do::CloseWelcome);
                     }
                 });

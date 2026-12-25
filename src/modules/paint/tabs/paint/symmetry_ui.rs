@@ -175,11 +175,15 @@ impl Paint {
     }
     /// The symmetry drop-down (tool bar chevron beside Mirror): kind, X and Y, turns, angle and centre, with reset.
     pub(super) fn symmetry_rows(&mut self, ui: &mut egui::Ui) {
+        let set = |s: &Symmetry| (s.kind, s.x, s.y);
+        let before = set(&self.rules.sym);
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
             self.sym_kind_buttons(ui, true);
             self.sym_switches(ui, true);
         });
+        // The mirror line still to be drawn would undo what was just picked.
+        self.rules.sym_arm &= set(&self.rules.sym) == before;
         let o = &mut self.rules.sym;
         let on = o.active();
         if o.kind != Kind::Mirror {

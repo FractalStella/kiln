@@ -19,18 +19,7 @@ pub fn frame_all(cam: &mut Cam, scene: &BuildScene) {
 pub fn demo_scene(scene: &mut BuildScene, shared: &mut Shared) -> (ObjId, ObjId) {
     use crate::gfx::scene3d::{emesh, ops};
     let mut sel = Sel::default();
-    let mut px = vec![0u8; 64 * 64 * 4];
-    for y in 0..64 {
-        for x in 0..64 {
-            let c: [u8; 3] = if (x / 8 + y / 8) % 2 == 1 { [122, 111, 93] } else { [156, 144, 122] };
-            let edge = x == 0 || y == 0 || x == 63 || y == 63;
-            let c = if edge { [61, 54, 43] } else { c };
-            let i = (y * 64 + x) * 4;
-            px[i..i + 3].copy_from_slice(&c);
-            px[i + 3] = 255;
-        }
-    }
-    let t = shared.add_texture("checker", 64, 64, px);
+    let t = shared.add_texture("checker", 64, 64, crate::gfx::scene3d::starter_checker());
     let m = Some(scene.new_material("checker", Some(t)));
     let mut fl = emesh::make_box(16.0, 0.5, 16.0);
     for f in fl.faces.iter_mut() {

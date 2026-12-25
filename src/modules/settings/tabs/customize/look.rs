@@ -34,7 +34,7 @@ const WHERE: [(&str, &str, &str); 9] = [
 
 #[derive(Default)]
 pub(super) struct Look {
-    /// What the last change did, or why it failed.
+    /// What the last change did.
     msg: String,
     /// The screen whose own picture is being picked.
     target: Option<String>,
@@ -81,7 +81,7 @@ impl Look {
                         }
                         wallpaper::set_config(cfg);
                     }
-                    Err(e) => self.msg = format!("{e:#}"),
+                    Err(e) => crate::modules::notify(crate::modules::Level::Error, format!("{e:#}")),
                 }
             }
             if added > 0 {
@@ -91,10 +91,10 @@ impl Look {
         if let Some(target) = self.target.clone()
             && let Some(p) = crate::ui::files::take(PICK_KEY)
         {
-            self.msg = match wallpaper::set(&target, &p) {
-                Ok(()) => "Wallpaper set".to_string(),
-                Err(e) => format!("{e:#}"),
-            };
+            match wallpaper::set(&target, &p) {
+                Ok(()) => self.msg = "Wallpaper set".to_string(),
+                Err(e) => crate::modules::notify(crate::modules::Level::Error, format!("{e:#}")),
+            }
             self.target = None;
         }
     }
@@ -275,7 +275,7 @@ fn random_row(ui: &mut egui::Ui, cfg: &Config) {
     let pool = wallpaper::usable_pool(&cfg.builtin_pool);
     ui.horizontal_wrapped(|ui| {
         if pool.is_empty() {
-            ui.label(RichText::new("Click pictures below to choose them").color(theme::WARNING));
+            ui.label(RichText::new("Click pictures above to choose them").color(theme::WARNING));
             return;
         }
         let now = wallpaper::builtin_name(&wallpaper::current_builtin(cfg, "customize"));

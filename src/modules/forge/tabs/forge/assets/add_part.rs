@@ -59,7 +59,12 @@ pub(crate) struct View {
 }
 
 pub(super) fn create(parent: &str, kind: &Kind) -> Act {
-    Act::Call("add_kind", json!([parent, kind.class, kinds::node_name(kind), kinds::preset_json(kind)]), Rk::Mut)
+    create_at(parent, kind, "")
+}
+
+/// Adds the part at `position` (as the engine writes it), or where new parts go when it is empty: one undo step.
+pub(super) fn create_at(parent: &str, kind: &Kind, position: &str) -> Act {
+    Act::Call("add_kind", json!([parent, kind.class, kinds::node_name(kind), kinds::preset_json(kind), position]), Rk::Mut)
 }
 
 fn create_class(parent: &str, class: &str) -> Act {

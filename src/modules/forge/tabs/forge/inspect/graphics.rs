@@ -189,7 +189,7 @@ fn section_key(full: &str) -> (&str, &str) {
 }
 
 pub(super) fn read_current(project: &Path) -> BTreeMap<String, String> {
-    let text = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
+    let text = crate::project::godot::settings_text(project);
     let mut out = BTreeMap::new();
     for (full, ..) in ROWS {
         let (sec, key) = section_key(full);

@@ -179,7 +179,7 @@ impl Engine {
                 if let Some(root) = self.project() {
                     match assets::create_variant(&root, &base) {
                         Ok(made) => {
-                            self.files_at = Instant::now() - Duration::from_secs(60);
+                            self.files_at = crate::util::time::instant_ago(60);
                             let res = res_path(&root, &made);
                             self.open_scene(res);
                             notify(Level::Success, "Variant created. Changes apply to the variant only.");

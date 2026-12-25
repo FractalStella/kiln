@@ -648,6 +648,13 @@ impl Paint {
                     _ => None,
                 };
             }
+            // The colour let go on, not every colour passed on the way.
+            Drag::Pick(button) => {
+                let n = usize::from(button == 2);
+                if !self.col.clear[n] {
+                    self.push_recent(if n == 1 { self.col.c2 } else { self.col.c1 });
+                }
+            }
             _ => {}
         }
         if let Some(shape) = loop_fill {

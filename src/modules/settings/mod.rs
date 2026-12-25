@@ -80,7 +80,7 @@ impl Page {
             Page::Keys => "keyboard shortcuts hotkeys change keys",
             Page::Sound => "volume mute speaker test",
             Page::Storage => "space disk data folder measure remove brushes wallpapers engine previews",
-            Page::Tools => "c# csharp blender download install",
+            Page::Tools => "c# csharp blender rust c++ language server download install",
             Page::Computer => "name git github account sign in you team",
             Page::Privacy => "feature usage count export tester files reset",
             Page::Updates => "channel stable beta alpha version debug developer overlay control names testing",

@@ -93,13 +93,10 @@ key src/modules/audio/tabs/music/sfxtab.rs 1
 key src/modules/audio/tabs/studio.rs 15
 key src/modules/audio/tabs/wavedit.rs 5
 key src/modules/board/tabs/board.rs 2
-key src/modules/code/tabs/code.rs 4
-key src/modules/code/tabs/code/cs.rs 1
-key src/modules/code/tabs/code/debug.rs 3
-key src/modules/code/tabs/code/godot/show.rs 3
-key src/modules/code/tabs/code/nav.rs 1
-key src/modules/code/tabs/code/prefs.rs 4
-key src/modules/code/tabs/code/search.rs 2
+key src/modules/code/tabs/code/debug.rs 2
+key src/modules/code/tabs/code/godot/show.rs 2
+key src/modules/code/tabs/code/pick.rs 3
+key src/modules/code/tabs/code/search.rs 1
 key src/modules/cut/tabs/cut.rs 15
 key src/modules/cut/tabs/cut/panels.rs 1
 key src/modules/database/tabs/database.rs 8

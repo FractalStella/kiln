@@ -55,7 +55,7 @@ fn a_format_button_uses_only_the_open_notes_selection() {
     let mut n = Notes::fresh();
     n.apply("new");
     n.doc.notes[0].text = "# Mira".into();
-    n.sel = (0, 2, 6);
+    n.sel = (n.doc.notes[0].id, 2, 6);
     n.apply("link");
     assert_eq!(n.doc.notes[0].text, "# [Mira](https://)");
     n.apply("new");
@@ -180,7 +180,22 @@ fn a_picture_goes_under_the_caret_line_and_stays_with_the_file() {
     let mut n = Notes::fresh();
     n.apply("new");
     n.doc.notes[0].text = "one\ntwo".into();
-    n.sel = (0, 1, 1);
+    n.sel = (n.doc.notes[0].id, 1, 1);
     assert!(n.add_picture(png.into_inner(), "lamp"));
     assert_eq!(n.doc.notes[0].text, "one\n![lamp](img:1)\ntwo");
+}
+
+#[test]
+fn a_new_name_takes_the_links_with_it_and_added_files_never_replace_a_note() {
+    assert_eq!(retarget("see [[été]] and [[Other]]", "Été", "Summer").as_deref(), Some("see [[Summer]] and [[Other]]"));
+    let mut n = Notes::fresh();
+    n.take_note("README", "a", "one".into());
+    n.take_note("README", "b", "two".into());
+    n.take_note("README", "a", "three".into());
+    n.take_note("README", "a", "one".into());
+    let names: Vec<_> = n.doc.notes.iter().map(|n| (n.folder.as_str(), n.title.as_str())).collect();
+    assert_eq!(names, vec![("a", "README"), ("b", "README"), ("a", "README 2")]);
+    n.doc.notes[1].folder = "../x".into();
+    let paths: Vec<_> = files::plan(&n.doc.notes, &n.imgs).into_iter().map(|f| f.0).collect();
+    assert!(paths.iter().all(|p| p.components().all(|c| matches!(c, std::path::Component::Normal(_)))));
 }

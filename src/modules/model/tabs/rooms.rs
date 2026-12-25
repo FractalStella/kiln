@@ -353,25 +353,7 @@ pub(crate) fn mesh_from_scene(
     name: &str,
 ) -> Mesh {
     use crate::gfx::scene3d::import::srgb_enc;
-    let avg = |t: u32| {
-        shared
-            .textures
-            .iter()
-            .find(|x| x.id == t)
-            .map(|x| {
-                let n = (x.rgba.len() / 4).max(1);
-                let st = (n / 4096).max(1);
-                let (mut a, mut c) = ([0f32; 3], 0f32);
-                for i in (0..n).step_by(st) {
-                    for k in 0..3 {
-                        a[k] += x.rgba[i * 4 + k] as f32;
-                    }
-                    c += 1.0;
-                }
-                a.map(|v| v / c.max(1.0) / 255.0)
-            })
-            .unwrap_or([1.0; 3])
-    };
+    let avg = |t: u32| shared.texture(t).map_or([1.0; 3], |x| crate::util::color::average(&x.rgba));
     let mut m = Mesh { name: name.to_string(), ..Mesh::default() };
     let keep = |id: u32| match ids {
         None => true,
@@ -910,6 +892,13 @@ pub(crate) fn guides_cam(cam: &Cam, w: f32, h: f32) -> Vec<([f32; 2], [f32; 2], 
 fn guide_png(doc: &Doc, w: usize, h: usize) -> Vec<u8> {
     lines_png(guide_lines(doc, w as f32, h as f32), w, h)
 }
+/// Saves the guide lines beside the picture at `path`; returns what to add to the message about it.
+pub(crate) fn save_guides(path: &std::path::Path, unnamed: &str, w: u32, h: u32, lines: &[u8]) -> anyhow::Result<String> {
+    let name = path.file_stem().map_or_else(|| unnamed.into(), |s| s.to_string_lossy());
+    let file = path.with_file_name(format!("{name}_guides.png"));
+    crate::util::files::save_file(&file, crate::imgfmt::png(w, h, lines, image::ExtendedColorType::Rgba8)?)?;
+    Ok(format!(" and the guides to {}", file.display()))
+}
 pub(crate) fn lines_png(lines: Vec<([f32; 2], [f32; 2], [u8; 4])>, w: usize, h: usize) -> Vec<u8> {
     let mut px = vec![0u8; w * h * 4];
     let lw = ((w as f32 / 900.0).round() as i32).max(1);
@@ -1167,15 +1156,10 @@ impl Rooms {
                         let big = image::RgbaImage::from_raw(w * 2, h * 2, px).context("render failed")?;
                         let small = image::imageops::resize(&big, w, h, image::imageops::FilterType::Triangle);
                         let b = crate::imgfmt::png(w, h, small.as_raw(), image::ExtendedColorType::Rgba8)?;
-                        std::fs::write(path, b)?;
+                        crate::util::files::save_file(path, b)?;
                         let extra = if doc.guides_file {
                             let g = guide_png(&doc, w as usize, h as usize);
-                            let gp = path.with_file_name(format!(
-                                "{}_guides.png",
-                                path.file_stem().map_or_else(|| "room".into(), |s| s.to_string_lossy().to_string())
-                            ));
-                            std::fs::write(&gp, crate::imgfmt::png(w, h, &g, image::ExtendedColorType::Rgba8)?)?;
-                            format!(" and the guides to {}", gp.display())
+                            save_guides(path, "room", w, h, &g)?
                         } else {
                             String::new()
                         };

@@ -59,7 +59,7 @@ impl BuildTab {
         let groups: Vec<String> = scene.obj(id).map(|o| o.mesh.groups.iter().map(|g| g.name.clone()).collect()).unwrap_or_default();
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            crate::theme::kit::menu_button(ui, RichText::new("Add Modifier").strong(), |ui| {
+            crate::theme::kit::menu_button(ui, RichText::new("Add a modifier").strong(), |ui| {
                 ui.set_min_width(200.0);
                 egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
                     for g in ["Generate", "Deform", "Normals", "UV"] {

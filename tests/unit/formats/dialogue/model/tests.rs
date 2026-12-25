@@ -133,3 +133,14 @@ fn links_to_missing_nodes_are_cleared_on_open() {
     assert_eq!(d.graphs[0].nodes[1].next, "");
     assert!(!d.graphs[0].nodes[0].next.is_empty());
 }
+
+#[test]
+fn portraits_whose_names_look_the_same_as_files_get_a_path_each() {
+    let mut d = Dialogue::default();
+    for name in ["アキ", "ユキ", "Bo"] {
+        let mut c = Character::new(name, "#ffffff");
+        c.portraits = vec![Portrait { name: "happy".into(), tex: None }];
+        d.characters.push(c);
+    }
+    assert_eq!(portrait_paths(&d).concat(), ["portraits/x_happy.png", "portraits/x_happy_2.png", "portraits/bo_happy.png"]);
+}

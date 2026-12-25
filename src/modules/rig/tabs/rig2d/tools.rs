@@ -160,11 +160,15 @@ impl Rig2d {
             (self.ext_ui.mask_op, self.ext_ui.mask_feather, self.ext_ui.mask_invert, self.ext_ui.tpl_name.take());
         let follow = if is_group || self.ext_ui.follow_layer { Follow::Node(target) } else { Follow::None };
         let fref = self.follow_world(follow);
-        if let (Shape::Brush { strokes, .. }, Some(sm)) = (&shape, self.ext_ui.sel_mask) {
-            if let Some(doc) = self.doc.as_mut() {
-                if let Some(m) = doc.ext.masks.iter_mut().find(|m| m.id == sm && m.target == target) {
-                    if let Shape::Brush { strokes: old, .. } = &mut m.shape {
-                        old.extend(strokes.clone());
+        // More strokes go into the picked brush mask when they are of the same kind; else they are a mask of their own.
+        if let (Shape::Brush { strokes, radius }, Some(sm)) = (&shape, self.ext_ui.sel_mask) {
+            let same = |m: &&mut MaskDef| m.id == sm && m.target == target && m.mode == op && m.invert == invert;
+            if let Some(m) = self.doc.as_mut().and_then(|d| d.ext.masks.iter_mut().find(same)) {
+                // The mask may have moved with what it follows, so the strokes go where it was drawn.
+                let back = self.pose.as_ref().map_or(IDENT, |p| inv(&m.matrix(p)));
+                if let Shape::Brush { strokes: old, radius: size } = &mut m.shape {
+                    if *size == *radius {
+                        old.extend(strokes.iter().map(|s| s.iter().map(|p| apply(&back, p[0], p[1])).collect()));
                         self.dirty = true;
                         self.commit();
                         return;
@@ -513,7 +517,7 @@ impl Rig2d {
             Tool::Mask => match self.ext_ui.mask_kind {
                 MaskKind::Freehand => {
                     let pts = std::mem::take(&mut self.ext_ui.mask_draft);
-                    let s = masks::simplify(&pts, 2.5 / self.view.zoom);
+                    let s = crate::util::geom::simplify_line(&pts, 2.5 / self.view.zoom);
                     if s.len() >= 3 {
                         self.add_mask_shape(Shape::Polygon(s));
                     }

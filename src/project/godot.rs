@@ -44,6 +44,11 @@ pub fn settings_text(game: &Path) -> String {
     std::fs::read_to_string(settings_file(game)).unwrap_or_default()
 }
 
+/// Changes the game's settings file with `change`; says whether anything changed. Never written when it cannot be read.
+pub fn edit_settings(game: &Path, change: impl FnOnce(&str) -> String) -> std::io::Result<bool> {
+    crate::util::files::edit_text(settings_file(game), change)
+}
+
 pub fn is_game(folder: &Path) -> bool {
     settings_file(folder).is_file()
 }

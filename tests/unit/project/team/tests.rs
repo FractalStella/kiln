@@ -26,3 +26,13 @@ fn people_are_found_by_name_mail_or_handle() {
     assert!(t.who("").is_none() && t.who("dee").is_none());
     assert_eq!(t.names(), ["Rae Ito"]);
 }
+#[test]
+fn a_damaged_list_of_people_is_not_saved_over() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("team.json");
+    assert!(check(&file).is_ok());
+    for (text, fine) in [("", true), ("{\"members\":[]}", true), ("{\"members\":[", false)] {
+        std::fs::write(&file, text).unwrap();
+        assert_eq!(check(&file).is_ok(), fine, "{text}");
+    }
+}

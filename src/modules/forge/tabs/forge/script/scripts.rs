@@ -91,7 +91,7 @@ pub fn ensure_uid(path: &Path) {
     if sidecar.exists() || getrandom::fill(&mut bytes).is_err() {
         return;
     }
-    let _ = std::fs::write(sidecar, format!("{}\n", uid_text(u64::from_le_bytes(bytes))));
+    let _ = crate::util::files::save_file(sidecar, format!("{}\n", uid_text(u64::from_le_bytes(bytes))));
 }
 
 pub fn create_script(dir: &Path, name: &str, kind: u8, template: u8, base: &str) -> anyhow::Result<(PathBuf, PathBuf)> {
@@ -106,7 +106,7 @@ pub fn create_script(dir: &Path, name: &str, kind: u8, template: u8, base: &str)
     }
     std::fs::create_dir_all(dir)?;
     let text: String = script_text(base, template, kind, &crate::ember::names::to_pascal(&stem));
-    std::fs::write(&source, &text)?;
+    crate::util::files::save_file(&source, &text)?;
     if kind == 0 {
         ensure_uid(&source);
         return Ok((source.clone(), source));
@@ -120,7 +120,7 @@ fn write_runtime(source: &Path, text: &str) -> anyhow::Result<PathBuf> {
     let (generated, _) = crate::ember::compile(text, style).map_err(|diag| anyhow::anyhow!("{diag:?}"))?;
     let file: String = source.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     let runtime: PathBuf = source.with_extension("gd");
-    std::fs::write(&runtime, format!("{}\n# kiln-generated-from: {file}\n", generated.trim_end()))?;
+    crate::util::files::save_file(&runtime, format!("{}\n# kiln-generated-from: {file}\n", generated.trim_end()))?;
     ensure_uid(&runtime);
     Ok(runtime)
 }
@@ -215,7 +215,7 @@ pub(super) fn preferred_language(is_cs: bool, has_ember: bool, last: u8) -> u8 {
 }
 fn remember_language(kind: u8) {
     if let Some(f) = language_file() {
-        let _ = std::fs::write(f, kind.to_string());
+        let _ = crate::util::files::save_file(f, kind.to_string());
     }
 }
 

@@ -129,6 +129,10 @@ impl Paint {
             d.stack.retext(&mut d.buf, t, std::mem::take(&mut self.text.text_fresh));
             Self::mark_changed(d);
         }
+        // With no words being typed, each change of a setting is its own step, a slider drag one for the whole drag.
+        if self.text.text_edit.is_none() && !ctx.input(|i| i.pointer.any_down()) {
+            self.text.text_fresh = true;
+        }
     }
 
     /// The typing box over the text: transparent letters (the layer's own pixels show through) with the caret and

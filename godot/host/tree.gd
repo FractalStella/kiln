@@ -405,7 +405,10 @@ func _api_add_kind(a):
 			n.set(prop, v)
 	parent.add_child(n, true)
 	n.owner = scene
-	_place_new(n)
+	if a.size() > 4 and str(a[4]) != "" and "position" in n:
+		n.set("position", str_to_var(str(a[4])))
+	else:
+		_place_new(n)
 	_record(_added(n))
 	return _ok({"path": _path(n)})
 

@@ -1,11 +1,8 @@
+use super::pictures::Packed;
 use anyhow::Context as _;
 use rusqlite::{Connection, OpenFlags, types::ValueRef};
-use std::path::{Path, PathBuf};
-
-#[derive(Debug)]
-pub struct Picture {
-    pub bytes: Vec<u8>,
-}
+use std::io::Read as _;
+use std::path::{Component, Path, PathBuf};
 
 #[derive(Debug)]
 pub struct Placed {
@@ -25,11 +22,17 @@ pub struct Placed {
 
 #[derive(Default, Debug)]
 pub struct Board {
-    pub pictures: Vec<Picture>,
+    pub pictures: Vec<Packed>,
     pub placed: Vec<Placed>,
     pub drawings: usize,
     pub missing: usize,
+    /// Pictures it links to that are on this computer but not in the board's own folder: they count as missing until
+    /// the user allows them.
+    pub outside: Vec<PathBuf>,
 }
+
+/// The largest linked picture that is read.
+const MOST_BYTES: u64 = 512 << 20;
 
 type Mat = [[f64; 3]; 3];
 const IDENTITY: Mat = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
@@ -195,7 +198,8 @@ fn size_cell(bytes: &[u8]) -> Option<[f64; 2]> {
 
 /// Plain text of the note's HTML: line breaks kept, tags and styles dropped.
 pub fn html_text(html: &str) -> String {
-    let lower = html.to_lowercase();
+    // Same length as `html`, so a place in one is a place in the other.
+    let lower = html.to_ascii_lowercase();
     let mut keep = String::new();
     let mut at = 0;
     while at < html.len() {
@@ -252,24 +256,57 @@ pub fn html_text(html: &str) -> String {
     lines.join("\n")
 }
 
-fn linked_file(source: &str, folder: Option<&Path>) -> Option<Vec<u8>> {
-    if let Ok(b) = std::fs::read(source) {
-        return Some(b);
+/// The bytes of an ordinary file of a sensible size.
+fn picture_file(path: &Path) -> Option<Vec<u8>> {
+    // Asked before opening: opening a pipe or a device could wait for ever.
+    if !std::fs::metadata(path).ok()?.is_file() {
+        return None;
     }
-    let folder = folder?;
-    let parts: Vec<&str> = source.split(['/', '\\']).filter(|p| !p.is_empty() && !p.ends_with(':')).collect();
-    (0..parts.len()).find_map(|skip| {
-        let mut path: PathBuf = folder.to_path_buf();
-        path.extend(&parts[skip..]);
-        std::fs::read(path).ok()
-    })
+    let mut bytes = Vec::new();
+    std::fs::File::open(path).ok()?.take(MOST_BYTES + 1).read_to_end(&mut bytes).ok()?;
+    (bytes.len() as u64 <= MOST_BYTES).then_some(bytes)
 }
 
-struct Temp(PathBuf);
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
+/// A full path on a disk of this computer: not a network place, a device or one that climbs with "..".
+fn on_a_local_disk(source: &str) -> Option<PathBuf> {
+    let path = Path::new(source);
+    let plain =
+        !source.starts_with(r"\\") && !source.starts_with("//") && !["/dev/", "/proc/", "/sys/"].iter().any(|d| source.starts_with(d));
+    let fits = path.components().all(|c| match c {
+        Component::Prefix(p) => matches!(p.kind(), std::path::Prefix::Disk(_)),
+        Component::ParentDir => false,
+        _ => true,
+    });
+    (plain && fits && path.is_absolute()).then(|| path.to_path_buf())
+}
+
+/// Where a linked picture is now. A board is often moved together with its pictures, so its own folder comes first.
+enum Linked {
+    Beside(PathBuf),
+    Elsewhere(PathBuf),
+    Gone,
+}
+
+fn linked(source: &str, folder: Option<&Path>) -> Linked {
+    let home = folder.and_then(|f| f.canonicalize().ok());
+    // A link inside the folder can still lead out of it.
+    let beside = |p: &Path| p.canonicalize().ok().filter(|p| home.as_ref().is_some_and(|h| p.starts_with(h)) && p.is_file());
+    let full = on_a_local_disk(source);
+    if let Some(p) = full.as_deref().and_then(beside) {
+        return Linked::Beside(p);
     }
+    let parts: Vec<&str> = source.split(['/', '\\']).filter(|p| !p.is_empty() && !p.ends_with(':')).collect();
+    if let Some(folder) = folder.filter(|_| !parts.contains(&"..")) {
+        let found = (0..parts.len()).find_map(|skip| {
+            let mut path = folder.to_path_buf();
+            path.extend(&parts[skip..]);
+            beside(&path)
+        });
+        if let Some(p) = found {
+            return Linked::Beside(p);
+        }
+    }
+    full.filter(|p| p.is_file()).map_or(Linked::Gone, Linked::Elsewhere)
 }
 
 struct Node {
@@ -287,15 +324,12 @@ fn place(m: &Mat, l: f64, t: f64, r: f64, b: f64) -> ([f64; 2], [f64; 2], f64, b
     ([(p0[0] + p2[0]) / 2.0, (p0[1] + p2[1]) / 2.0], [ex[0].hypot(ex[1]), ey[0].hypot(ey[1])], angle, flip)
 }
 
-pub fn read(file: &[u8], folder: Option<&Path>) -> anyhow::Result<Board> {
+/// Reads a board. Linked pictures are looked for in `folder`, the board's own; elsewhere only when `anywhere` is allowed.
+pub fn read(file: &[u8], folder: Option<&Path>, anywhere: bool) -> anyhow::Result<Board> {
     let db = database(file)?;
-    let temp = Temp(std::env::temp_dir().join(format!(
-        "kiln-pur-{}-{}.sqlite",
-        std::process::id(),
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)
-    )));
-    std::fs::write(&temp.0, &db)?;
-    let conn = Connection::open_with_flags(&temp.0, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let temp = tempfile::Builder::new().prefix("kiln-pur-").suffix(".sqlite").tempfile()?.into_temp_path();
+    std::fs::write(&temp, &db)?;
+    let conn = Connection::open_with_flags(&temp, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let bad = |e: rusqlite::Error| anyhow::anyhow!("The board could not be read: {e}");
     let mut board = Board::default();
 
@@ -311,12 +345,20 @@ pub fn read(file: &[u8], folder: Option<&Path>) -> anyhow::Result<Board> {
             };
             if bytes.is_none() {
                 let source = text_cell(row.get_ref(4).map_err(bad)?);
-                bytes = linked_file(&source, folder);
+                bytes = match linked(&source, folder) {
+                    Linked::Beside(path) => picture_file(&path),
+                    Linked::Elsewhere(path) if anywhere => picture_file(&path),
+                    Linked::Elsewhere(path) => {
+                        board.outside.push(path);
+                        None
+                    }
+                    Linked::Gone => None,
+                };
             }
             let (w, h): (f64, f64) =
                 (row.get::<_, Option<f64>>(2).map_err(bad)?.unwrap_or(0.0), row.get::<_, Option<f64>>(3).map_err(bad)?.unwrap_or(0.0));
             if let Some(bytes) = bytes {
-                board.pictures.push(Picture { bytes });
+                board.pictures.push(Packed::new(bytes));
                 picture_of.insert(id, (board.pictures.len() - 1, w, h));
             }
         }

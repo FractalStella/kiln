@@ -55,7 +55,7 @@ fn key_ui(ui: &mut egui::Ui, anim: &mut dyn ParamAnim, uid: u32, key: &str, v: f
 pub fn add_menu(ui: &mut egui::Ui, stack: &mut FxStack) -> Option<u32> {
     let mut added = None;
     for g in lib::GROUPS {
-        ui.label(RichText::new(g).small().color(crate::theme::ACCENT));
+        ui.label(RichText::new(g).small().color(crate::theme::TEXT_SECONDARY));
         for t in lib::TEMPLATES.iter().filter(|t| t.group == g) {
             if crate::ui::menu::item(ui, "", &t.label).on_hover_text(t.desc).clicked() {
                 added = Some(stack.add(t.id));
@@ -390,11 +390,11 @@ impl FxLab {
             }
         });
         ui.separator();
-        ui.label(RichText::new("TEMPLATES - click to add to the stack").strong());
+        ui.label(RichText::new("Templates").strong()).on_hover_text("Click one to add it to the stack");
         egui::ScrollArea::vertical().id_salt("fx_tpls").show(ui, |ui| {
             for g in lib::GROUPS {
                 ui.add_space(4.0);
-                ui.label(RichText::new(g).small().color(crate::theme::ACCENT));
+                ui.label(RichText::new(g).small().color(crate::theme::TEXT_SECONDARY));
                 for t in lib::TEMPLATES.iter().filter(|t| t.group == g) {
                     if ui
                         .add_sized(
@@ -452,7 +452,7 @@ impl FxLab {
                             if let Some(d) = p.parent() {
                                 let _ = std::fs::create_dir_all(d);
                             }
-                            if std::fs::write(p, data).is_ok() {
+                            if crate::util::files::save_file(p, data).is_ok() {
                                 n += 1;
                             }
                         }

@@ -782,7 +782,7 @@ impl Animator {
                 _ => (&mut o.scl, 0.02, false),
             };
             if keyed_row(ui, &format!("Key the {} at the playhead", label.to_lowercase()), has, |ui| {
-                BuildTab::f3(ui, label, v, speed, deg, ink(has)).0
+                BuildTab::f3(ui, label, v, speed, deg, ink(has))
             }) {
                 key = Some(c);
             }

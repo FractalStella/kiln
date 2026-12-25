@@ -174,6 +174,10 @@ impl Session {
         }
         let pid = std::process::id();
         let own = dir.join(format!("{pid}.kiln"));
+        // Process numbers come back after a restart: an autosave under ours is a crashed Kiln's, not one to write over.
+        if own.exists() {
+            let _ = std::fs::rename(&own, dir.join(format!("{pid}-{}.kiln", crate::util::time::unix_now())));
+        }
         let lock_path = dir.join(format!("{pid}.lock"));
         let lock = std::fs::File::create(&lock_path).ok().filter(|f| f.try_lock().is_ok());
         (Some(Session { dir, own, lock_path, _lock: lock }), leftovers(data))
@@ -546,11 +550,7 @@ fn has_undo_buttons(module: &str) -> bool {
 
 fn press(raw: &mut egui::RawInput, key: egui::Key, mut modifiers: egui::Modifiers) {
     if modifiers.command {
-        if cfg!(target_os = "macos") {
-            modifiers.mac_cmd = true;
-        } else {
-            modifiers.ctrl = true;
-        }
+        modifiers.ctrl = true;
     }
     raw.events.push(egui::Event::ModifiersChanged(modifiers));
     for pressed in [true, false] {
@@ -615,6 +615,32 @@ impl eframe::App for Shell {
 }
 
 impl Shell {
+    /// What stands over or beside Home and every module alike, and the work done once a frame after them.
+    fn windows(&mut self, ctx: &egui::Context, dt: f32) {
+        self.popped_windows(ctx, dt);
+        self.palette_window(ctx);
+        self.help_window(ctx);
+        self.go_to_asked_tab();
+        self.usage_question(ctx);
+        self.session_windows(ctx);
+        crate::ui::files::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
+        self.library_inbox(ctx);
+        crate::platform::blender::ui::window(ctx);
+        self.project_windows(ctx);
+        self.switching_screen(ctx);
+        self.toasts(ctx);
+        self.remember_window(ctx);
+        if self.module.is_some() && self.baseline.is_none() && self.frame >= self.baseline_frame {
+            self.baseline = Some(self.current_fp(true));
+            self.autosave_at = Instant::now();
+        }
+        self.autosave_tick();
+        self.poll_dialog(ctx);
+        if self.data_dir.is_some() {
+            self.update_title(ctx);
+        }
+    }
+
     fn frame_ui(&mut self, ui: &mut egui::Ui) {
         crate::modules::set_project_path(self.project_path.clone());
         let ctx = ui.ctx().clone();
@@ -769,22 +795,7 @@ impl Shell {
             }
         }
         self.frame += 1;
-        if self.module.is_some()
-            && !self.touched
-            && self.baseline.is_some()
-            && ctx.input(|i| {
-                !i.raw.dropped_files.is_empty()
-                    || i.events.iter().any(|e| {
-                        matches!(
-                            e,
-                            egui::Event::Key { pressed: true, .. }
-                                | egui::Event::Text(_)
-                                | egui::Event::Paste(_)
-                                | egui::Event::PointerButton { pressed: true, .. }
-                        )
-                    })
-            })
-        {
+        if self.module.is_some() && !self.touched && self.baseline.is_some() && acted(ctx) {
             self.touched = true;
         }
         self.home.overview.relaxed = self.module.is_some();
@@ -800,7 +811,6 @@ impl Shell {
             crate::ui::usage::visit(ctx, crate::ui::usage::HOME);
             self.home_screen(ui, ctx, dt);
             crate::ui::usage::collect(ctx, crate::ui::usage::HOME);
-            self.usage_question(ctx);
             return;
         };
         crate::ui::usage::visit(ctx, suite::base_id(_module.id));
@@ -894,7 +904,6 @@ impl Shell {
                 }
             }
         }
-        self.go_to_asked_tab();
         if crate::modules::take_search_request() {
             self.palette = Some(Palette::default());
         }
@@ -911,27 +920,7 @@ impl Shell {
                 None => notify(Level::Info, "That module is not part of this edition of Kiln"),
             }
         }
-        self.popped_windows(ctx, dt);
-        self.palette_window(ctx);
-        self.help_window(ctx);
-        self.usage_question(ctx);
-        self.session_windows(ctx);
-        crate::ui::files::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
-        self.library_inbox(ctx);
-        crate::platform::blender::ui::window(ctx);
-        self.project_windows(ctx);
-        self.switching_screen(ctx);
-        self.toasts(ctx);
-        self.remember_window(ctx);
-        if self.module.is_some() && self.baseline.is_none() && self.frame >= self.baseline_frame {
-            self.baseline = Some(self.current_fp(true));
-            self.autosave_at = Instant::now();
-        }
-        self.autosave_tick();
-        self.poll_dialog(ctx);
-        if self.data_dir.is_some() {
-            self.update_title(ctx);
-        }
+        self.windows(ctx, dt);
         let shoot = |p: PathBuf, exit: bool| screenshot(ctx, p, exit);
         if let Some(s) = &self.script {
             for p in s.shots_at(self.input_frame) {
@@ -1052,17 +1041,15 @@ fn screenshot(ctx: &egui::Context, p: PathBuf, exit: bool) {
     });
 }
 
-/// The button of an update of Kiln that waits, loads or is ready. With none there is nothing here.
+/// The button of an update of Kiln that waits, loads or is ready. With none there is nothing here. It is quiet: the
+/// filled button of the top bar is the module's Export.
 fn update_ui(ui: &mut egui::Ui) {
     use crate::update::{self, State};
     let ctx = ui.ctx().clone();
     match update::state() {
         State::Available { ver, notes, .. } => {
             let flag = egui::Id::unique("update_window_open");
-            if crate::theme::primary_button(ui, "", &format!("Update to {ver}"), "")
-                .on_hover_text("See what is new before you install")
-                .clicked()
-            {
+            if crate::theme::btn(ui, &format!("Update to {ver}")).on_hover_text("See what is new before you install").clicked() {
                 ctx.data_mut(|d| d.insert_temp(flag, true));
             }
             if ctx.data(|d| d.get_temp::<bool>(flag)).unwrap_or(false) {
@@ -1126,7 +1113,7 @@ fn update_ui(ui: &mut egui::Ui) {
             ui.add(crate::theme::look::progress(update::progress()).desired_width(112.0).text("Downloading"));
         }
         State::Ready { ver } => {
-            if crate::theme::primary_button(ui, "", "Restart to update", "")
+            if crate::theme::btn(ui, "Restart to update")
                 .on_hover_text(format!("{ver} is installed; it starts after a restart (you will be asked to save first)"))
                 .clicked()
             {
@@ -1340,6 +1327,10 @@ mod tutorial;
 #[path = "../../tests/unit/app/shell/new_key.rs"]
 mod new_key;
 
+#[cfg(test)]
+#[path = "../../tests/unit/app/shell/recovery.rs"]
+mod recovery;
+
 static UPDATE_LATER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The toast's height plus gap: other toasts stack above it.
@@ -1390,7 +1381,7 @@ pub(super) fn update_toast(ctx: &egui::Context) {
                     ui.add(egui::Label::new(egui::RichText::new(why).color(theme::TEXT_SECONDARY)).wrap());
                     ui.add_space(4.0);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if theme::primary_button(ui, "", what, "").clicked() {
+                        if theme::btn(ui, what).clicked() {
                             go = true;
                         }
                         if theme::btn(ui, "Later").clicked() {
@@ -1410,4 +1401,20 @@ pub(super) fn update_toast(ctx: &egui::Context) {
             update::install(ctx);
         }
     }
+}
+
+/// Whether the person did something this frame that can change a file: typed, clicked, pasted or dropped.
+fn acted(ctx: &egui::Context) -> bool {
+    ctx.input(|i| {
+        !i.raw.dropped_files.is_empty()
+            || i.events.iter().any(|e| {
+                matches!(
+                    e,
+                    egui::Event::Key { pressed: true, .. }
+                        | egui::Event::Text(_)
+                        | egui::Event::Paste(_)
+                        | egui::Event::PointerButton { pressed: true, .. }
+                )
+            })
+    })
 }

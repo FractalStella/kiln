@@ -23,7 +23,9 @@ pub struct FormatState {
 
 pub(super) fn write_format(scene: &BuildScene, shared: &Shared, kind: &str, folder: &std::path::Path) -> anyhow::Result<String> {
     let stem = glb::slug(&scene.name);
-    let put = |name: String, bytes: &[u8]| -> anyhow::Result<String> { Ok(std::fs::write(folder.join(&name), bytes).map(|()| name)?) };
+    let put = |name: String, bytes: &[u8]| -> anyhow::Result<String> {
+        Ok(crate::util::files::save_file(folder.join(&name), bytes).map(|()| name)?)
+    };
     if formats::triangles_of(scene).is_empty() {
         return Err(anyhow::anyhow!("There is nothing visible with faces to export"));
     }

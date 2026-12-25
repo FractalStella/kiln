@@ -144,7 +144,7 @@ impl BuildTab {
         std::fs::create_dir_all(&folder)?;
         for (name, ids) in [("high.glb", high.as_slice()), ("low.glb", std::slice::from_ref(&low))] {
             let bytes = glb::export_glb_plain(&only(scene, ids), shared)?;
-            std::fs::write(folder.join(name), bytes)?;
+            crate::util::files::save_file(folder.join(name), bytes)?;
         }
         let args = vec![self.nbake.size.to_string(), self.nbake.cage.to_string(), self.nbake.reach.to_string()];
         let cancel = Arc::new(AtomicBool::new(false));

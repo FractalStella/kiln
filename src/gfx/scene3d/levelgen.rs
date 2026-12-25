@@ -486,7 +486,7 @@ fn gen_map(ui: &mut egui::Ui, g: &mut GenOpts, side: f32) {
     }
     for q in &plan.rooms {
         let c = r.min + egui::vec2((q.0 as f32 + q.2 as f32 * 0.5) * k, (q.1 as f32 + q.3 as f32 * 0.5) * k);
-        p.circle_filled(c, (k * 0.45).max(2.0), crate::theme::ACCENT);
+        p.circle_filled(c, (k * 0.45).max(2.0), crate::theme::GROUP_6);
     }
     let n = plan.f.iter().flatten().filter(|b| **b).count();
     crate::theme::note(ui, crate::theme::Tone::Teal, "Paint on the map: left adds floor, right removes");

@@ -16,23 +16,23 @@ fn local(folder: &str, remote: &str) -> Project {
 
 #[test]
 fn slug_reads_every_remote_form() {
-    assert_eq!(remote_slug("https://github.com/Owner/Repo.git").as_deref(), Some("owner/repo"));
-    assert_eq!(remote_slug("https://github.com/Owner/Repo/").as_deref(), Some("owner/repo"));
-    assert_eq!(remote_slug("http://github.com/Owner/Repo").as_deref(), Some("owner/repo"));
-    assert_eq!(remote_slug("git@github.com:Owner/Repo.git").as_deref(), Some("owner/repo"));
-    assert_eq!(remote_slug("ssh://git@github.com/Owner/Repo.git").as_deref(), Some("owner/repo"));
-    assert_eq!(remote_slug("https://user:token@github.com/Owner/Repo.git").as_deref(), Some("owner/repo"));
-    assert_eq!(remote_slug("  https://GitHub.com/Owner/Repo.git  ").as_deref(), Some("owner/repo"));
+    assert_eq!(net::github_slug("https://github.com/Owner/Repo.git").as_deref(), Some("Owner/Repo"));
+    assert_eq!(net::github_slug("https://github.com/Owner/Repo/").as_deref(), Some("Owner/Repo"));
+    assert_eq!(net::github_slug("http://github.com/Owner/Repo").as_deref(), Some("Owner/Repo"));
+    assert_eq!(net::github_slug("git@github.com:Owner/Repo.git").as_deref(), Some("Owner/Repo"));
+    assert_eq!(net::github_slug("ssh://git@github.com/Owner/Repo.git").as_deref(), Some("Owner/Repo"));
+    assert_eq!(net::github_slug("https://user:token@github.com/Owner/Repo.git").as_deref(), Some("Owner/Repo"));
+    assert_eq!(net::github_slug("  https://GitHub.com/Owner/Repo.git  ").as_deref(), Some("Owner/Repo"));
 }
 
 #[test]
 fn slug_rejects_other_hosts_and_shapes() {
-    assert_eq!(remote_slug(""), None);
-    assert_eq!(remote_slug("https://gitlab.com/Owner/Repo.git"), None);
-    assert_eq!(remote_slug("https://github.com/Owner"), None);
-    assert_eq!(remote_slug("https://github.com/Owner/Repo/extra"), None);
-    assert_eq!(remote_slug("/home/user/repo"), None);
-    assert_eq!(remote_slug("git@example.com:Owner/Repo.git"), None);
+    assert_eq!(net::github_slug(""), None);
+    assert_eq!(net::github_slug("https://gitlab.com/Owner/Repo.git"), None);
+    assert_eq!(net::github_slug("https://github.com/Owner"), None);
+    assert_eq!(net::github_slug("https://github.com/Owner/Repo/extra"), None);
+    assert_eq!(net::github_slug("/home/user/repo"), None);
+    assert_eq!(net::github_slug("git@example.com:Owner/Repo.git"), None);
 }
 
 #[test]

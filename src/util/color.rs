@@ -44,6 +44,23 @@ pub fn luma([r, g, b]: [f32; 3]) -> f32 {
     0.299 * r + 0.587 * g + 0.114 * b
 }
 
+/// The average colour of RGBA pixels, 0 to 1, from at most a few thousand of them. White when there are none.
+pub fn average(rgba: &[u8]) -> [f32; 3] {
+    const SAMPLES: usize = 4096;
+    let pixels = rgba.len() / 4;
+    if pixels == 0 {
+        return [1.0; 3];
+    }
+    let (mut sum, mut taken) = ([0f32; 3], 0f32);
+    for pixel in rgba.chunks_exact(4).step_by((pixels / SAMPLES).max(1)) {
+        for (total, channel) in sum.iter_mut().zip(pixel) {
+            *total += f32::from(*channel);
+        }
+        taken += 1.0;
+    }
+    sum.map(|total| total / taken / 255.0)
+}
+
 /// The sRGB transfer function: an encoded value (0..1) to linear light.
 pub fn srgb_to_linear(v: f32) -> f32 {
     if v > 0.04045 { ((v + 0.055) / 1.055).powf(2.4) } else { v / 12.92 }

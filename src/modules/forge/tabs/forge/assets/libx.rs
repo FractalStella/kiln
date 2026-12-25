@@ -73,10 +73,10 @@ pub(super) fn copy_name(path: &Path) -> PathBuf {
 fn duplicate(path: &Path) -> std::io::Result<PathBuf> {
     let target: PathBuf = copy_name(path);
     if path.extension().is_some_and(|extension| extension == "tscn" || extension == "tres") {
-        std::fs::write(&target, without_header_uid(&std::fs::read_to_string(path)?))?;
+        crate::util::files::save_file(&target, without_header_uid(&std::fs::read_to_string(path)?))?;
     } else if path.extension().is_some_and(|extension| extension == "gd" || extension == "kn" || extension == "cs") {
         let text = std::fs::read_to_string(path)?;
-        std::fs::write(&target, renamed_script_class(&text, path, &target))?;
+        crate::util::files::save_file(&target, renamed_script_class(&text, path, &target))?;
         super::scripts::ensure_uid(&target);
     } else {
         std::fs::copy(path, &target)?;

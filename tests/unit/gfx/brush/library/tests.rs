@@ -63,6 +63,7 @@ fn a_shelf_reads_back_what_it_wrote() {
         order: vec!["b".into(), "a".into()],
         pins: vec![Pin { uuid: "a".into(), keys: "Shift+B".into() }],
         tool_pins: true,
+        ..Shelf::default()
     };
     let back: Shelf = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
     assert_eq!(back, s);
@@ -81,4 +82,14 @@ fn pins_keep_their_order_and_keys() {
     assert_eq!(s.pins.iter().map(|p| (p.uuid.as_str(), p.keys.as_str())).collect::<Vec<_>>(), [("b", "Shift+B"), ("a", "")]);
     s.unpin("b");
     assert!(!s.is_pinned("b") && s.is_pinned("a"));
+}
+
+#[test]
+fn a_brush_is_saved_inside_the_library_whatever_its_id_says() {
+    let folder = tempfile::tempdir().unwrap();
+    let library = folder.path().join("library");
+    let b = Brush { uuid: "../../x".into(), ..Brush::default() };
+    let saved = save_in(&library, &b).unwrap();
+    assert_eq!(saved.parent(), Some(library.as_path()));
+    assert!(saved.is_file());
 }

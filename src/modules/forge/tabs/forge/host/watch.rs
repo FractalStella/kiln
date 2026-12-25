@@ -256,13 +256,6 @@ impl Engine {
         self.on_external_changes(&root, &modified);
     }
 
-    fn text_hash(text: &str) -> u64 {
-        use std::hash::{Hash, Hasher};
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        text.hash(&mut h);
-        h.finish()
-    }
-
     /// What the scene file looked like when Kiln last loaded or saved it: a file that still reads the same was not changed by anyone else.
     pub(super) fn remember_current_scene(&mut self) {
         if let (Some(project), Some(path)) = (self.project(), self.scene.as_ref().map(|s| s.path.clone())) {
@@ -272,7 +265,7 @@ impl Engine {
 
     pub(super) fn remember_scene_disk(&mut self, path: &Path) {
         if let Ok(text) = std::fs::read_to_string(path) {
-            self.xf.x.scene_disk.insert(path.to_path_buf(), Self::text_hash(&text));
+            self.xf.x.scene_disk.insert(path.to_path_buf(), crate::ui::code::text::hash_of(&text));
         }
     }
 
@@ -281,7 +274,9 @@ impl Engine {
         let scene_path = self.scene.as_ref().map(|s| (s.path.clone(), s.dirty));
         for p in modified {
             let unchanged = ext(p) == "tscn"
-                && std::fs::read_to_string(p).ok().is_some_and(|t| self.xf.x.scene_disk.get(p) == Some(&Self::text_hash(&t)));
+                && std::fs::read_to_string(p)
+                    .ok()
+                    .is_some_and(|t| self.xf.x.scene_disk.get(p) == Some(&crate::ui::code::text::hash_of(&t)));
             if ext(p) == "tscn" && !unchanged {
                 if let Some((sp, dirty)) = &scene_path {
                     if res_path(root, p) == *sp && !recent_save {

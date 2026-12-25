@@ -49,10 +49,8 @@ impl Engine {
                             ui.label(egui::RichText::new(lead).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
                         }
                         if crate::ui::menu::item(ui, "", known.name).on_hover_text(known.blurb).clicked() {
-                            if let Some((vx, vy)) = spot {
-                                self.xf.place_at = Some(self.place_text(vx, vy, is3d));
-                            }
-                            acts.push(super::add_part::create(&parent, known));
+                            let position = spot.map_or_else(String::new, |(vx, vy)| self.place_text(vx, vy, is3d));
+                            acts.push(super::add_part::create_at(&parent, known, &position));
                             ui.close();
                         }
                     }

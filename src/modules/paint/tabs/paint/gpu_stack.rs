@@ -10,7 +10,7 @@ use crate::gfx::rig2d::model::Blend;
 use eframe::wgpu;
 use std::collections::HashMap;
 
-/// Paint's blend modes (`layers::MODES`, by saved number) as the compositor's.
+/// Paint's blend modes (`layers::MODES`, by saved number) as the compositor and the layered files name them.
 pub const BLENDS: [Blend; 25] = [
     Blend::Normal,
     Blend::Multiply,
@@ -38,8 +38,13 @@ pub const BLENDS: [Blend; 25] = [
     Blend::LighterColor,
     Blend::Dissolve,
 ];
-fn blend(mode: u8) -> Blend {
+/// The compositor's and the files' blend mode for a Paint mode number.
+pub fn blend_of(mode: u8) -> Blend {
     BLENDS.get(mode as usize).copied().unwrap_or(Blend::Normal)
+}
+/// Paint's number for a blend mode. PinLight and HardMix have no Paint mode and show as Normal.
+pub fn mode_of(b: Blend) -> u8 {
+    BLENDS.iter().position(|m| *m == b).unwrap_or(0) as u8
 }
 
 /// A layer picture on the GPU and what it was copied from.
@@ -323,7 +328,7 @@ fn whole_layer<'a>(color: &'a GpuTex, quad: &'a LayerGeo, (w, h): (f32, f32), op
         positions: vec![[0.0, 0.0], [w, 0.0], [0.0, h], [w, h]],
         src: [0.0, 0.0, w, h],
         opacity,
-        blend: blend(mode),
+        blend: blend_of(mode),
         tint: [1.0; 3],
         tint_as_colour: false,
         masks: vec![],

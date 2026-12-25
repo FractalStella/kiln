@@ -142,11 +142,7 @@ impl Engine {
             self.project_diags.retain(|(path, _)| files.contains(path));
         }
         let texts: Vec<String> = files.iter().map(|p| scripting::text_of(p).unwrap_or_default()).collect();
-        let world: u64 = hash_of(&format!(
-            "{:?} {}",
-            self.xf.x.lint.settings_stamp,
-            std::fs::read_to_string(root.join(crate::project::godot::GAME_FILE)).unwrap_or_default()
-        ));
+        let world: u64 = hash_of(&format!("{:?} {}", self.xf.x.lint.settings_stamp, crate::project::godot::settings_text(&root)));
         let scripts: Vec<lint_scope::Script> =
             files.iter().zip(&texts).map(|(p, text)| lint_scope::Script { res: self.res_of(p), stamp: hash_of(text), text }).collect();
         let again = !engine_ready || force || self.xf.x.lint.world != world;

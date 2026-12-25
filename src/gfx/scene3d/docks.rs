@@ -1,9 +1,9 @@
 use super::model_keys::Cmd;
 use super::*;
 use crate::theme::{self, size};
+use crate::ui::dock::PanelTab;
 use crate::ui::dock::host::{self, Content, Host};
 use crate::ui::dock::tree::{Axis, Drop, Node, Side, Tree};
-use crate::ui::dock::{self, PanelTab};
 
 pub(super) const TILE: egui::Vec2 = egui::vec2(56.0, 52.0);
 /// Wider, for a texture's name under its picture.
@@ -547,13 +547,6 @@ impl BuildTab {
         PanelTab { glyph, name, colour: theme::ACCENT }
     }
 
-    pub(super) fn tool_bar_row(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
-        let badge = self.tool_badge();
-        theme::tool_row(ui, "build_tool_options", |ui| {
-            dock::tool_bar(ui, badge, false, |ui| self.tool_options(ui, scene), |_| {});
-        });
-    }
-
     pub(super) fn status_bar(&mut self, ui: &mut egui::Ui, scene: &BuildScene) {
         let step = self.uv_hint(ui.ctx()).unwrap_or_else(|| self.coach(scene).to_string());
         let picked = self.sel.active().and_then(|i| scene.obj(i)).filter(|o| self.sel.objs.len() == 1 && o.is_mesh());
@@ -575,7 +568,7 @@ impl BuildTab {
                     theme::fact_ink(ui, "problems", format!("{problems} to check (F7)"), theme::WARNING);
                 }
                 if self.iso.is_some() {
-                    theme::fact_ink(ui, "alone", "Selection shown alone (/ shows all)", theme::ACCENT);
+                    theme::fact_ink(ui, "alone", "Selection shown alone (/ shows all)", theme::TEXT_SECONDARY);
                 }
                 if !step.is_empty() {
                     theme::hint(ui, &step);

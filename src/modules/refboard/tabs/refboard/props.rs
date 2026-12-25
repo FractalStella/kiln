@@ -21,31 +21,21 @@ pub(super) fn keep_colours(picks: &mut Vec<[u8; 3]>, colours: &[[u8; 3]]) {
     picks.drain(..over);
 }
 
-/// A number that edits one side of a pair.
-fn number(ui: &mut egui::Ui, v: &mut f32, width: f32) -> bool {
-    let field = theme::drag_value(v).speed(1.0).max_decimals(0);
-    ui.add_sized(vec2(width, size::CONTROL), field).changed()
-}
-
 /// Where the item is and how big. A locked one is only shown.
 fn transform(ui: &mut egui::Ui, it: &mut Item) {
     theme::enabled_group(ui, !it.locked, LOCKED, |ui| {
-        kit::prop_row(ui, "Position", "The item's top left corner on the board", |ui| {
-            let w = ((ui.available_width() - size::GAP_S) / 2.0).max(size::ROW);
-            number(ui, &mut it.x, w);
-            number(ui, &mut it.y, w);
-        });
-        kit::prop_row(ui, "Size", "Width and height on the board. The proportions are kept", |ui| {
-            let w = ((ui.available_width() - size::GAP_S) / 2.0).max(size::ROW);
-            let now = it.size();
-            let (mut wide, mut high) = (now.x, now.y);
-            if number(ui, &mut wide, w) {
-                it.resize(wide, false);
-            }
-            if number(ui, &mut high, w) {
-                it.resize(high, true);
-            }
-        });
+        let mut at = [it.x, it.y];
+        let place = kit::VecRow::new("Position", &mut at).help("The item's top left corner on the board");
+        if place.suffix(" px").speed(1.0).max_decimals(0).show(ui).changed {
+            [it.x, it.y] = at;
+        }
+        let now = it.size();
+        let mut size = [now.x, now.y];
+        let row = kit::VecRow::new("Size", &mut size).help("Width and height on the board. The proportions are kept");
+        if row.suffix(" px").speed(1.0).max_decimals(0).range(1.0..=f32::MAX).show(ui).changed {
+            let high = size[1] != now.y;
+            it.resize(size[usize::from(high)], high);
+        }
         kit::prop_row(ui, "Rotation", "", |ui| {
             let field = theme::drag_value(&mut it.angle).speed(1.0).max_decimals(1).suffix("\u{b0}").range(-360.0..=360.0);
             ui.add(field);
@@ -101,10 +91,10 @@ impl RefBoard {
             if picture {
                 kit::Fold::new("Colours in the picture").default_open(true).show(ui, |ui| self.colours(ui, id));
                 kit::Fold::new("File").show(ui, |ui| {
-                    let size = self.pics.get(&id).map_or(0, |p| p.png.len());
-                    kit::prop_row(ui, "Kind", "As the board keeps it", |ui| {
-                        kit::shown_value(ui, &format!("PNG, {}", crate::util::text::size_text(size as u64)), false)
-                    });
+                    let file = self.doc.items[k].file.as_ref();
+                    let said = file
+                        .map_or("Not there".into(), |f| format!("{}, {}", f.kind(), crate::util::text::size_text(f.bytes().len() as u64)));
+                    kit::prop_row(ui, "Kind", "As the board keeps it: the file that was added", |ui| kit::shown_value(ui, &said, false));
                 });
                 let it = &self.doc.items[k];
                 kit::Fold::new("From").show(ui, |ui| {
@@ -122,18 +112,14 @@ impl RefBoard {
 
     /// The picture's main colours: a click copies one, the button keeps them all in the palette.
     fn colours(&mut self, ui: &mut egui::Ui, id: u32) {
-        let Some(pic) = self.pics.get_mut(&id) else { return };
-        let colours = pic.colours.get_or_insert_with(|| {
-            let mut found = crate::util::color::main_colours(&pic.rgba, COLOURS);
-            // Dark to light, so that alike colours stand together.
-            found.sort_by_key(|c| (c.iter().map(|v| *v as u32).sum::<u32>(), *c));
-            found.dedup();
-            found
-        });
+        let Some(colours) = self.pictures.colours(id, COLOURS) else {
+            ui.label(egui::RichText::new("Shown once the picture has been read").color(theme::TEXT_MUTED));
+            return;
+        };
         let w = (ui.available_width() / COLOURS as f32).max(1.0);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
-            for c in colours.iter() {
+            for c in colours {
                 let h = hex(*c);
                 let (r, resp) = kit::hand_drawn(ui, vec2(w, size::ROW), Sense::click(), "Colour");
                 crate::ui::colour::swatch(ui.painter(), r, Some(crate::ui::colour::opaque(*c)));

@@ -299,7 +299,7 @@ pub(super) struct PSet {
 
 impl PSet {
     pub(super) fn load(&mut self, proj: &Path) {
-        let t = std::fs::read_to_string(proj.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
+        let t = crate::project::godot::settings_text(proj);
         self.rows = basic_specs()
             .into_iter()
             .map(|(n, l, d, k, def)| Row {
@@ -396,20 +396,17 @@ impl PSet {
         self.write(proj, name, None);
     }
     fn write(&mut self, proj: &Path, name: &str, val: Option<&str>) {
-        let p = proj.join(crate::project::godot::GAME_FILE);
-        let t = std::fs::read_to_string(&p).unwrap_or_default();
-        let n = match val {
-            Some(v) => pcfg::set(&t, name, v),
-            None => pcfg::remove(&t, name),
-        };
-        if n != t {
-            match crate::util::files::save_file(&p, n) {
-                Ok(_) => {
-                    self.restart_needed = true;
-                    self.msg.clear();
-                }
-                Err(e) => self.msg = e.to_string(),
+        let saved = crate::project::godot::edit_settings(proj, |t| match val {
+            Some(v) => pcfg::set(t, name, v),
+            None => pcfg::remove(t, name),
+        });
+        match saved {
+            Ok(true) => {
+                self.restart_needed = true;
+                self.msg.clear();
             }
+            Ok(false) => {}
+            Err(e) => self.msg = e.to_string(),
         }
     }
 

@@ -280,6 +280,7 @@ pub fn code_view(
     host: &mut dyn Surround,
 ) -> ViewOut {
     let mut res = ViewOut::default();
+    let mut first_line = 0;
     crate::wallpaper::solid(ui, ui.available_rect_before_wrap(), crate::wallpaper::Solid::Code);
     let ctx = ui.ctx().clone();
     let lang = doc.lang();
@@ -445,6 +446,7 @@ pub fn code_view(
                     breakpoint: &bp_of,
                     git: &doc.git,
                 };
+                first_line = view::first_shown_line(&galley, top.y, ui.clip_rect().top(), &hidden);
                 view::paint_gutter(ui, &galley, top, gx, gutter, &rail);
                 let hit = view::gutter_hit(ui, id.with("gutter"), &galley, top, gx, gutter, &hidden, &source_lines);
                 fold_click = hit.fold;
@@ -527,8 +529,7 @@ pub fn code_view(
         if code && scrolled.state.clamped_offset().y > 20.0 {
             // Sticky header: the function or class you are inside, pinned at the top while its body scrolls past.
             let marks = super::outline::minimap_marks(ui, &doc.path, &doc.text, style, real_cs);
-            let top_line = ((scrolled.state.clamped_offset().y + 4.0) / 17.0) as usize;
-            if let Some(mark) = marks.iter().filter(|m| m.line < top_line).max_by_key(|m| m.line) {
+            if let Some(mark) = marks.iter().filter(|m| m.line < first_line).max_by_key(|m| m.line) {
                 let band = Rect::from_min_size(scrolled.inner_rect.min, vec2(scrolled.inner_rect.width(), 22.0));
                 let p = ui.painter_at(band);
                 p.rect_filled(band, 0.0, crate::theme::BAR.gamma_multiply(0.96));

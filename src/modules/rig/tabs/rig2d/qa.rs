@@ -176,23 +176,15 @@ impl Rig2d {
             ));
         }
         if one {
-            choices.push((
-                "Replace the current rig",
-                "Closes the current rig and opens this file instead. Save first (Ctrl+S) if you want to keep it.",
-                2,
-            ));
+            choices.push(("Open in a new tab", "Opens this file as its own rig. The current rig stays as it is.", 2));
         }
         let title = if one { format!("Open {}", name(&files[0])) } else { crate::util::text::pl(format!("Open {} file(s)", files.len())) };
         let mut form = Dialog::new(title).wide();
-        for (i, (label, tip, what)) in choices.iter().enumerate() {
+        for (i, (label, tip, _)) in choices.iter().enumerate() {
             form = if i == 0 { form.main(*label).tip(*tip) } else { form.other(*label, *tip) };
-            // Alone, it is the main button: Enter must not throw the open rig away.
-            if i == 0 && *what == 2 {
-                form = form.destroys();
-            }
         }
         let answer = form.show(ctx, |ui, _| {
-            crate::theme::note(ui, crate::theme::Tone::Gold, "A rig is already open in Rig. Kiln shows one rig at a time.");
+            crate::theme::note(ui, crate::theme::Tone::Gold, "A rig is already open in this tab.");
         });
         match answer {
             Answer::Waiting => {}
@@ -207,7 +199,7 @@ impl Rig2d {
             }
             Some(2) => {
                 self.qa.open_ask.clear();
-                self.start_open(files[0].clone());
+                crate::modules::request_new_tab("rig", &files[0]);
             }
             Some(3) => {
                 self.qa.open_ask.clear();

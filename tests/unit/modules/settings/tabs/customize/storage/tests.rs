@@ -15,7 +15,7 @@ fn sizes_add_up_per_shelf_and_missing_folders_count_as_nothing() {
         all.iter().filter(|s| matches!(s.title, "Recovery copies" | "Game engine" | "Game jams")).all(|s| !s.removable),
         "things Kiln needs cannot be removed here"
     );
-    assert_eq!((human(12).as_str(), human(2_500_000).as_str()), ("12 bytes", "2.5 MB"));
+    assert_eq!((size_text(12).as_str(), size_text(3 << 30).as_str()), ("12 bytes", "3.0 GB"));
     let _ = std::fs::remove_dir_all(d);
 }
 

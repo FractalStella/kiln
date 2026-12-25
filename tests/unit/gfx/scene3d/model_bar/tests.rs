@@ -42,13 +42,13 @@ fn the_bar_is_one_row_at_1024() {
 #[test]
 fn edit_and_its_tools_do_not_move_the_view() {
     let (mut tab, mut scene) = model(1);
-    let object = height_at_1024(|ui| tab.model_options(ui, &mut scene));
+    let object = height_at_1024(|ui| tab.options_row(ui, &mut scene));
     tab.set_editing(&scene, true);
-    let edit = height_at_1024(|ui| tab.model_options(ui, &mut scene));
+    let edit = height_at_1024(|ui| tab.options_row(ui, &mut scene));
     assert_eq!(object, edit);
     for (tool, ..) in EDIT_TOOLS.iter().copied().flatten() {
         tab.set_tool(*tool);
-        let high = height_at_1024(|ui| tab.model_options(ui, &mut scene));
+        let high = height_at_1024(|ui| tab.options_row(ui, &mut scene));
         assert_eq!(high, object, "{}", tool.name());
     }
 }

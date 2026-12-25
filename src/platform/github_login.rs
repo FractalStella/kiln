@@ -101,12 +101,20 @@ fn account_window(ctx: &egui::Context) {
     }
 }
 
+/// Whether GitHub refused the login Kiln has. git's own login failing is something else: signing in here does not help it.
 pub fn is_auth_error(message: &str) -> bool {
     let m = message.to_lowercase();
+    if m.contains("git's own login") {
+        return false;
+    }
+    let refused = |code: &str| {
+        ["status: ", "status code ", "status code: ", "http ", "returned error: "].iter().any(|w| m.contains(&format!("{w}{code}")))
+    };
+    if refused("401") || refused("403") {
+        return true;
+    }
     [
         "authentication",
-        "401",
-        "403",
         "credentials",
         "rejected the token",
         "no working ssh key",

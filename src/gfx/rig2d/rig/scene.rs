@@ -455,7 +455,7 @@ impl Doc {
     }
 }
 
-fn rebase_track(tr: &mut Track, m: &Aff, base: &Xf) {
+pub fn rebase_track(tr: &mut Track, m: &Aff, base: &Xf) {
     if !tr.animates_trs() {
         return;
     }

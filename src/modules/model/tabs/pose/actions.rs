@@ -170,15 +170,10 @@ impl Pose {
                             .set_file_name(name)
                     },
                     move |path| {
-                        std::fs::write(path, picture(&sc, &meshes, w, h)?)?;
+                        crate::util::files::save_file(path, picture(&sc, &meshes, w, h)?)?;
                         let extra = if sc.guides && sc.guides_file {
                             let g = rooms::lines_png(rooms::guides_cam(&cam_of(&sc.view), w as f32, h as f32), w as usize, h as usize);
-                            let gp = path.with_file_name(format!(
-                                "{}_guides.png",
-                                path.file_stem().map_or_else(|| "pose".into(), |s| s.to_string_lossy().to_string())
-                            ));
-                            std::fs::write(&gp, crate::imgfmt::png(w, h, &g, image::ExtendedColorType::Rgba8)?)?;
-                            format!(" and the guides to {}", gp.display())
+                            rooms::save_guides(path, "pose", w, h, &g)?
                         } else {
                             String::new()
                         };
@@ -222,74 +217,35 @@ impl Pose {
                     }
                 }
             }
-            "char_save" | "char_glb" | "char_vrm" => {
-                if let Some(k) = self.sel {
-                    if let Some(p) = self.sc().props.get(k).cloned() {
-                        if p.figure == 9 || body_of(&p).is_none() {
-                            notify(Level::Warn, "Pick Woman, Man or a stylised figure first");
+            "char_save" => {
+                if let Some(p) = self.figure_to_export() {
+                    save_figure("Save the character", "character", ("Kiln character", "kchar"), move |path| {
+                        let kept = clips::STATE.lock().ok().and_then(|g| g.clone());
+                        let c = clips::with_character(look::library::record(&p), kept.as_ref());
+                        crate::util::files::save_file(path, crate::project::canonical::to_vec(&c))?;
+                        Ok(format!("Saved {}", path.display()))
+                    });
+                }
+            }
+            "char_glb" | "char_vrm" => {
+                if let Some(p) = self.figure_to_export() {
+                    let vrm = what == "char_vrm";
+                    save_figure("Export the character", "character", file_kind(what), move |path| {
+                        crate::util::files::save_file(path, glbfig::build(&p, vrm, &stem_of(path))?)?;
+                        let retarget = !vrm && glbfig::godot_companions(path)?;
+                        Ok(if retarget {
+                            format!("Exported {} with humanoid retargeting set up for the engine", path.display())
                         } else {
-                            let (vrm, save) = (what == "char_vrm", what == "char_save");
-                            let nm = format!(
-                                "character.{}",
-                                if save {
-                                    "kchar"
-                                } else if vrm {
-                                    "vrm"
-                                } else {
-                                    "glb"
-                                }
-                            );
-                            crate::ui::files::save(
-                                move || {
-                                    let d = crate::ui::files::Dialog::new()
-                                        .for_module(Some("pose"))
-                                        .set_title(if save { "Save the character" } else { "Export the character" })
-                                        .set_file_name(nm);
-                                    if save {
-                                        d.add_filter("Kiln character", &["kchar"])
-                                    } else if vrm {
-                                        d.add_filter("VRM", &["vrm"])
-                                    } else {
-                                        d.add_filter("glTF", &["glb"])
-                                    }
-                                },
-                                move |path| {
-                                    if save {
-                                        let c = look::library::record(&p);
-                                        let kept = clips::STATE.lock().ok().and_then(|g| g.clone());
-                                        let c = clips::with_character(c, kept.as_ref());
-                                        crate::util::files::save_file(path, crate::project::canonical::to_vec(&c))
-                                            .map(|_| format!("Saved {}", path.display()))
-                                            .map_err(anyhow::Error::from)
-                                    } else {
-                                        let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-                                        let bytes = glbfig::build(&p, vrm, &name)?;
-                                        std::fs::write(path, bytes)?;
-                                        let retarget = !vrm && glbfig::godot_companions(path)?;
-                                        Ok(if retarget {
-                                            format!("Exported {} with humanoid retargeting set up for the engine", path.display())
-                                        } else {
-                                            format!("Exported {}", path.display())
-                                        })
-                                    }
-                                },
-                            );
-                        }
-                    }
+                            format!("Exported {}", path.display())
+                        })
+                    });
                 }
             }
             "clip_animate" => {
                 if let Some(k) = self.sel
                     && let Some(p) = self.sc().props.get(k).cloned()
                 {
-                    let (cname, keys) = clips::STATE
-                        .lock()
-                        .ok()
-                        .and_then(|g| {
-                            g.as_ref()
-                                .map(|s| (if s.clip_name.is_empty() { "clip".to_string() } else { s.clip_name.clone() }, s.keys.clone()))
-                        })
-                        .unwrap_or_default();
+                    let (cname, keys) = clip_in_hand();
                     match hand_to_animate(&p, &cname, &keys) {
                         Ok(file) => crate::modules::mailbox::post("workspace", "animate", file.display().to_string()),
                         Err(why) => notify(Level::Warn, format!("{why:#}")),
@@ -297,100 +253,20 @@ impl Pose {
                 }
             }
             "pose_glb" | "pose_vrm" | "pose_fbx" => {
-                if let Some(p) = self.sel.and_then(|k| self.sc().props.get(k).cloned()) {
-                    if p.figure == 9 || body_of(&p).is_none() {
-                        notify(Level::Warn, "Pick Woman, Man or a stylised figure first");
-                    } else {
-                        let vrm = what == "pose_vrm";
-                        let fbx = what == "pose_fbx";
-                        let nm = format!(
-                            "pose.{}",
-                            if vrm {
-                                "vrm"
-                            } else if fbx {
-                                "fbx"
-                            } else {
-                                "glb"
-                            }
-                        );
-                        crate::ui::files::save(
-                            move || {
-                                let d = crate::ui::files::Dialog::new()
-                                    .for_module(Some("pose"))
-                                    .set_title("Export this pose")
-                                    .set_file_name(nm);
-                                if vrm {
-                                    d.add_filter("VRM", &["vrm"])
-                                } else if fbx {
-                                    d.add_filter("FBX", &["fbx"])
-                                } else {
-                                    d.add_filter("glTF", &["glb"])
-                                }
-                            },
-                            move |path| {
-                                let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-                                let mut bytes = glbfig::build_pose(&p, vrm, &name)?;
-                                if fbx {
-                                    bytes = crate::export::fbx::from_glb(&bytes)?.into_bytes();
-                                }
-                                std::fs::write(path, bytes).map(|_| format!("Exported {}", path.display())).map_err(anyhow::Error::from)
-                            },
-                        );
-                    }
+                if let Some(p) = self.figure_to_export() {
+                    let kind = file_kind(what);
+                    save_figure("Export this pose", "pose", kind, move |path| {
+                        save_model(path, kind, glbfig::build_pose(&p, kind == VRM, &stem_of(path))?)
+                    });
                 }
             }
             "clip_glb" | "clip_vrm" | "clip_fbx" => {
-                if let Some(k) = self.sel {
-                    if let Some(p) = self.sc().props.get(k).cloned() {
-                        if p.figure == 9 || body_of(&p).is_none() {
-                            notify(Level::Warn, "Pick Woman, Man or a stylised figure first");
-                        } else {
-                            let vrm = what == "clip_vrm";
-                            let fbx = what == "clip_fbx";
-                            let (cname, keys) = clips::STATE
-                                .lock()
-                                .ok()
-                                .and_then(|g| {
-                                    g.as_ref().map(|s| {
-                                        (if s.clip_name.is_empty() { "clip".to_string() } else { s.clip_name.clone() }, s.keys.clone())
-                                    })
-                                })
-                                .unwrap_or_default();
-                            let nm = format!(
-                                "{cname}.{}",
-                                if vrm {
-                                    "vrm"
-                                } else if fbx {
-                                    "fbx"
-                                } else {
-                                    "glb"
-                                }
-                            );
-                            crate::ui::files::save(
-                                move || {
-                                    let d = crate::ui::files::Dialog::new()
-                                        .for_module(Some("pose"))
-                                        .set_title("Export the animation")
-                                        .set_file_name(nm);
-                                    if vrm {
-                                        d.add_filter("VRM", &["vrm"])
-                                    } else if fbx {
-                                        d.add_filter("FBX", &["fbx"])
-                                    } else {
-                                        d.add_filter("glTF", &["glb"])
-                                    }
-                                },
-                                move |path| {
-                                    let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-                                    let mut bytes = glbfig::build_clip(&p, vrm, &name, &cname, &keys)?;
-                                    if fbx {
-                                        bytes = crate::export::fbx::from_glb(&bytes)?.into_bytes();
-                                    }
-                                    std::fs::write(path, bytes).map(|_| format!("Exported {}", path.display())).map_err(anyhow::Error::from)
-                                },
-                            );
-                        }
-                    }
+                if let Some(p) = self.figure_to_export() {
+                    let kind = file_kind(what);
+                    let (cname, keys) = clip_in_hand();
+                    save_figure("Export the animation", &cname.clone(), kind, move |path| {
+                        save_model(path, kind, glbfig::build_clip(&p, kind == VRM, &stem_of(path), &cname, &keys)?)
+                    });
                 }
             }
             "skin_image" => crate::ui::files::pick("pose_skin", || {
@@ -513,6 +389,16 @@ impl Pose {
         }
     }
 
+    /// The picked figure when it can be written to a file. Says why when it cannot.
+    fn figure_to_export(&self) -> Option<Prop> {
+        let p = self.sel.and_then(|k| self.sc().props.get(k))?;
+        if !exportable(p) {
+            notify(Level::Warn, PICK_A_FIGURE);
+            return None;
+        }
+        Some(p.clone())
+    }
+
     pub(super) fn fix_sel(&mut self) {
         let n = self.sc().props.len();
         self.sel = self.sel.filter(|k| *k < n);
@@ -520,6 +406,57 @@ impl Pose {
             self.joint = None;
         }
     }
+}
+
+const PICK_A_FIGURE: &str = "Pick Woman, Man or a stylised figure first";
+
+fn exportable(p: &Prop) -> bool {
+    p.figure != 9 && body_of(p).is_some()
+}
+
+/// The name and extension of a file format.
+type FileKind = (&'static str, &'static str);
+const VRM: FileKind = ("VRM", "vrm");
+const FBX: FileKind = ("FBX", "fbx");
+
+/// The format an export command ends with, as in `pose_fbx`.
+fn file_kind(what: &str) -> FileKind {
+    match what.rsplit('_').next() {
+        Some("vrm") => VRM,
+        Some("fbx") => FBX,
+        _ => ("glTF", "glb"),
+    }
+}
+
+fn stem_of(path: &std::path::Path) -> String {
+    path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()
+}
+
+/// Asks where to save, then `write` makes the file and says what it did.
+fn save_figure(
+    title: &'static str,
+    name: &str,
+    kind: FileKind,
+    write: impl FnOnce(&std::path::Path) -> anyhow::Result<String> + Send + 'static,
+) {
+    let file = format!("{name}.{}", kind.1);
+    crate::ui::files::save(
+        move || crate::ui::files::Dialog::new().for_module(Some("pose")).set_title(title).set_file_name(file).add_filter(kind.0, &[kind.1]),
+        write,
+    );
+}
+
+fn save_model(path: &std::path::Path, kind: FileKind, glb: Vec<u8>) -> anyhow::Result<String> {
+    let bytes = if kind == FBX { crate::export::fbx::from_glb(&glb)?.into_bytes() } else { glb };
+    crate::util::files::save_file(path, bytes)?;
+    Ok(format!("Exported {}", path.display()))
+}
+
+/// The animation on Pose's timeline: its name and keys.
+fn clip_in_hand() -> (String, clips::Keys) {
+    let held = clips::STATE.lock().ok().and_then(|g| g.as_ref().map(|s| (s.clip_name.clone(), s.keys.clone())));
+    let (name, keys) = held.unwrap_or_default();
+    (if name.is_empty() { "clip".to_string() } else { name }, keys)
 }
 
 pub(super) fn picture(sc: &Scene, meshes: &[Arc<Mesh>], w: u32, h: u32) -> anyhow::Result<Vec<u8>> {
@@ -530,14 +467,14 @@ pub(super) fn picture(sc: &Scene, meshes: &[Arc<Mesh>], w: u32, h: u32) -> anyho
 }
 
 pub(super) fn hand_to_animate(p: &Prop, clip: &str, keys: &clips::Keys) -> anyhow::Result<std::path::PathBuf> {
-    if p.figure == 9 || body_of(p).is_none() {
-        return Err(anyhow::anyhow!("Pick Woman, Man or a stylised figure first"));
+    if !exportable(p) {
+        return Err(anyhow::anyhow!(PICK_A_FIGURE));
     }
     let safe: String = clip.chars().map(|c| if c.is_alphanumeric() || c == '-' { c } else { '_' }).collect();
     let bytes = glbfig::build_clip(p, false, &safe, clip, keys)?;
     let folder = std::env::temp_dir().join(format!("kiln_to_animate_{}", std::process::id()));
     std::fs::create_dir_all(&folder)?;
     let file = folder.join(format!("{safe}.glb"));
-    std::fs::write(&file, bytes)?;
+    crate::util::files::save_file(&file, bytes)?;
     Ok(file)
 }

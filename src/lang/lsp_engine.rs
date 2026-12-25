@@ -21,37 +21,6 @@ const MAX_ITEMS: usize = 5000;
 const KIND_NAMES: [&str; 11] =
     ["class", "function", "signal", "variable", "member", "enum", "constant", "node path", "file path", "text", "keyword"];
 
-pub fn path_of_uri(uri: &str) -> Option<PathBuf> {
-    let rest: &str = uri.strip_prefix("file://")?;
-    let bytes: &[u8] = rest.as_bytes();
-    let mut decoded: Vec<u8> = Vec::with_capacity(bytes.len());
-    let mut index: usize = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%' {
-            if let Some(value) = rest.get(index + 1..index + 3).and_then(|digits| u8::from_str_radix(digits, 16).ok()) {
-                decoded.push(value);
-                index += 3;
-                continue;
-            }
-        }
-        decoded.push(bytes[index]);
-        index += 1;
-    }
-    String::from_utf8(decoded).ok().map(PathBuf::from)
-}
-
-pub fn uri_of_path(path: &Path) -> String {
-    let mut text: String = String::from("file://");
-    for byte in path.to_string_lossy().bytes() {
-        if byte.is_ascii_alphanumeric() || b"/-_.~".contains(&byte) {
-            text.push(byte as char);
-        } else {
-            text.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    text
-}
-
 pub fn lsp_kind(kind: i64) -> u32 {
     match kind {
         0 => 7,
@@ -304,7 +273,7 @@ impl EngineBridge {
         if style != Style::Gd || !(uri.ends_with(".gd") || uri.ends_with(".kn")) {
             return None;
         }
-        let path: PathBuf = path_of_uri(uri)?;
+        let path: PathBuf = crate::util::uri::to_path(uri)?;
         let (root, inside): (PathBuf, bool) = match project_root(&path) {
             Some(root) => (root, true),
             None => (loose_project(&crate::shell::data_dir(cfg!(test)).unwrap_or_else(std::env::temp_dir))?, false),
@@ -442,8 +411,11 @@ impl EngineBridge {
         if path.is_empty() || location < 1 {
             return Some(None);
         }
-        let target_uri: String =
-            if path == prepared.res { uri.to_string() } else { uri_of_path(&prepared.root.join(path.trim_start_matches("res://"))) };
+        let target_uri: String = if path == prepared.res {
+            uri.to_string()
+        } else {
+            crate::util::uri::of_path(&prepared.root.join(path.trim_start_matches("res://")))
+        };
         let target_line: i64 = location - 1;
         Some(Some(
             json!({"uri": target_uri, "range": {"start": {"line": target_line, "character": 0}, "end": {"line": target_line, "character": 0}}}),

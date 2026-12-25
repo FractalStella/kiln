@@ -337,7 +337,6 @@ impl BuildTab {
         }
         self.picker.rest = if self.sel.mode != Mode::Object { self.sel.active() } else { None };
         let in_rect = |p: Option<egui::Pos2>| p.filter(|p| rect.contains(*p));
-        let aspect = w / h;
         self.shelf_drop(scene, cx, rect, &ctx);
         if self.modal.is_some() && !matches!(self.tool, Tool::Extrude | Tool::Inset | Tool::Bevel | Tool::LoopCut) {
             self.modal_cancel(scene);
@@ -695,7 +694,6 @@ impl BuildTab {
                 );
             }
         }
-        let _ = aspect;
         self.draw_hud(&painter, rect);
         self.axis_widget(ui, rect);
         if !self.grab && !self.no_menu && !self.mk.keyed && self.mk.circle.is_none() && !mods.shift {
@@ -1136,11 +1134,7 @@ impl BuildTab {
         });
         if done {
             if let Some(id) = self.sel.active() {
-                let u = scene.unique_name(&n, Some(id));
-                if let Some(o) = scene.obj_mut(id) {
-                    o.name = u;
-                }
-                scene.reindex();
+                entities::rename(scene, id, &n);
                 scene.touch();
                 self.commit(scene, "rename");
             }
@@ -1245,22 +1239,21 @@ impl BuildTab {
         }
     }
 
-    fn drop_shelf(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, key: &str, ray: (Vec3, Vec3)) {
+    /// Where something dropped along `ray` lands, and its height: on what is under it, else on the work plane.
+    fn drop_spot(&mut self, scene: &BuildScene, ray: (Vec3, Vec3)) -> Option<(Vec3, f32)> {
+        if let Some(h) = self.pick_obj(scene, ray) {
+            return Some((h.point, if h.normal.y > 0.5 { h.point.y } else { ops::snap(h.point.y, scene.grid, self.snap) }));
+        }
         let (o, d) = ray;
-        let g = scene.grid;
-        let (pt, y) = match self.pick_obj(scene, ray) {
-            Some(h) => (h.point, if h.normal.y > 0.5 { h.point.y } else { ops::snap(h.point.y, g, self.snap) }),
-            None => {
-                if d.y.abs() < 1e-6 {
-                    return;
-                }
-                let t = (self.work_y - o.y) / d.y;
-                if t <= 0.0 {
-                    return;
-                }
-                (o + d * t, self.work_y)
-            }
-        };
+        if d.y.abs() < 1e-6 {
+            return None;
+        }
+        let t = (self.work_y - o.y) / d.y;
+        (t > 0.0).then(|| (o + d * t, self.work_y))
+    }
+
+    fn drop_shelf(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, key: &str, ray: (Vec3, Vec3)) {
+        let Some((pt, y)) = self.drop_spot(scene, ray) else { return };
         let pl = ops::Place { x: pt.x, y, z: pt.z, rot_y: 0.0, snap: self.snap };
         self.tool = Tool::Select;
         self.lv.drop_normal = self.pick_obj(scene, ray).map(|h| h.normal);
@@ -1550,8 +1543,7 @@ impl BuildTab {
             return self.pick_obj(scene, ray).is_some();
         }
         let Some(id) = self.sel.active() else { return false };
-        let px = ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32);
-        let cur = Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp);
+        let (px, cur) = view_pixels(rect, ppp, p);
         match self.sel.mode {
             Mode::Vertex => self.pick_vert(scene, id, px, cur, 12.0 * ppp).is_some(),
             Mode::Edge => self.pick_edge(scene, id, px, cur, 9.0 * ppp).is_some(),
@@ -1564,8 +1556,7 @@ impl BuildTab {
             return self.pick_obj(scene, ray).is_some_and(|h| self.sel.objs.contains(&h.id));
         }
         let Some(id) = self.sel.active() else { return false };
-        let px = ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32);
-        let cur = Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp);
+        let (px, cur) = view_pixels(rect, ppp, p);
         match self.sel.mode {
             Mode::Vertex => self.pick_vert(scene, id, px, cur, 12.0 * ppp).is_some_and(|v| self.sel.verts.contains(&v)),
             Mode::Edge => {
@@ -1702,8 +1693,7 @@ impl BuildTab {
     fn update_hover(&mut self, scene: &BuildScene, rect: Rect, ppp: f32, p: egui::Pos2) {
         let Some(id) = self.sel.active() else { return };
         self.hover = Default::default();
-        let px = ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32);
-        let cur = Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp);
+        let (px, cur) = view_pixels(rect, ppp, p);
         match self.sel.mode {
             Mode::Vertex => self.hover.vert = self.pick_vert(scene, id, px, cur, 12.0 * ppp),
             Mode::Edge => self.hover.edge = self.pick_edge(scene, id, px, cur, 9.0 * ppp),
@@ -1804,10 +1794,7 @@ impl BuildTab {
             if let Some(id) = self.sel.active() {
                 if let Some(o) = scene.obj(id) {
                     if modelling && tog && self.sel.mode == Mode::Edge {
-                        let (px, cur) = (
-                            ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32),
-                            Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp),
-                        );
+                        let (px, cur) = view_pixels(rect, ppp, p);
                         if let Some(e) = self.pick_edge(scene, id, px, cur, 9.0 * ppp) {
                             let ring = meshplus::edge_ring(&o.mesh, &[emesh::edge_key(e.0, e.1)].into());
                             if !add {
@@ -1819,10 +1806,7 @@ impl BuildTab {
                         }
                     }
                     if self.sel.mode == Mode::Edge {
-                        let (px, cur) = (
-                            ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32),
-                            Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp),
-                        );
+                        let (px, cur) = view_pixels(rect, ppp, p);
                         if let Some(e) = self.pick_edge(scene, id, px, cur, 9.0 * ppp) {
                             let l = meshtools::edge_loop(&o.mesh, emesh::edge_key(e.0, e.1));
                             if !add {
@@ -1851,8 +1835,7 @@ impl BuildTab {
             }
         }
         let Some(id) = self.sel.active() else { return };
-        let px = ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32);
-        let cur = Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp);
+        let (px, cur) = view_pixels(rect, ppp, p);
         enum K {
             V(u32),
             E((u32, u32)),
@@ -1922,8 +1905,7 @@ impl BuildTab {
     fn select_path(&mut self, scene: &BuildScene, rect: Rect, ppp: f32, p: egui::Pos2) -> bool {
         use model_keys::Elem;
         let (Some(id), Some(from)) = (self.sel.active(), self.mk.clicked) else { return false };
-        let px = ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32);
-        let cur = Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp);
+        let (px, cur) = view_pixels(rect, ppp, p);
         let ray = self.ray(rect, p);
         let to = match self.sel.mode {
             Mode::Vertex => self.pick_vert(scene, id, px, cur, 12.0 * ppp).map(Elem::Vert),
@@ -2668,21 +2650,8 @@ impl BuildTab {
         let _ = cx;
     }
     fn ghost_preview(&mut self, scene: &BuildScene, key: &str, ray: (Vec3, Vec3)) {
-        let (o, d) = ray;
         let g = scene.grid;
-        let (pt, y) = match self.pick_obj(scene, ray) {
-            Some(h) => (h.point, if h.normal.y > 0.5 { h.point.y } else { ops::snap(h.point.y, g, self.snap) }),
-            None => {
-                if d.y.abs() < 1e-6 {
-                    return;
-                }
-                let t = (self.work_y - o.y) / d.y;
-                if t <= 0.0 {
-                    return;
-                }
-                (o + d * t, self.work_y)
-            }
-        };
+        let Some((pt, y)) = self.drop_spot(scene, ray) else { return };
         let (x, z) = (ops::snap(pt.x, g, self.snap), ops::snap(pt.z, g, self.snap));
         let col = [1.0, 0.62, 0.2, 0.9];
         if key.starts_with("ent:") {

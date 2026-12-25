@@ -19,6 +19,8 @@ struct Open {
     before: Vec<LayerId>,
     /// A text field had the keyboard at the end of the pass before: egui takes it away when Esc is pressed.
     typing: bool,
+    /// A menu or drop-down was open at the end of the pass before.
+    menu: bool,
 }
 
 #[derive(Default)]
@@ -63,6 +65,7 @@ impl egui::Plugin for Keys {
         let ctx = ui.ctx();
         let open = self.0.entry(ctx.viewport_id()).or_default();
         open.typing = ctx.text_edit_focused();
+        open.menu = egui::Popup::is_any_open(ctx);
         let mut missed = open.held.take().unwrap_or_default();
         // A key held down since the answer must not answer the next question.
         missed.retain(|e| !matches!(e, Event::Key { repeat: true, .. }));
@@ -92,6 +95,12 @@ pub(super) fn for_dialog<R>(ctx: &Context, on_top: bool, add: impl FnOnce() -> R
     let out = add();
     swap(ctx, behind);
     out
+}
+
+/// Whether a text field or a menu had the keys when this frame began. egui takes the focus from a field on Esc before
+/// anything draws, so `text_edit_focused` alone misses that press.
+pub fn were_taken(ctx: &Context) -> bool {
+    with(ctx, |open| open.typing || open.menu)
 }
 
 /// Whether Esc was pressed for the window drawn on `layer`: it is the top one of those that can close, no menu is open

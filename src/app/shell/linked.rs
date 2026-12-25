@@ -88,9 +88,9 @@ impl Shell {
         let (mut save, mut back, mut drop) = (false, false, false);
         theme::tool_row(ui, "kiln_linked_file", |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.label(egui::RichText::new(format!("Editing {name} from your game")).color(theme::ACCENT))
+                ui.label(egui::RichText::new(format!("Editing {name} from your game")).color(theme::TEXT))
                     .on_hover_text(path.display().to_string());
-                save = theme::primary_button(ui, "", "Save to game", "").on_hover_text("Ctrl+S").clicked();
+                save = theme::btn(ui, "Save to game").on_hover_text("Ctrl+S").clicked();
                 back = crate::theme::btn(ui, "Back to Forge").clicked();
                 drop =
                     crate::theme::btn(ui, "Stop editing the game file").on_hover_text("Ctrl+S saves a normal module file again").clicked();

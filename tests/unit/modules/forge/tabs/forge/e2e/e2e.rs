@@ -2558,7 +2558,10 @@ fn e2e_scene_ops() {
     let saved = std::fs::read_to_string(proj.join("scenes/saved_as.tscn")).unwrap();
     assert!(saved.contains("name=\"Thing\" type=\"Node2D\""), "change type did not stick:\n{saved}");
     assert!(saved.contains("type=\"Sprite2D\""), "paste did not add a Sprite2D copy:\n{saved}");
-    assert_eq!(h.state().eng.scene.as_ref().map(|s| s.path.clone()).as_deref(), Some("res://scenes/saved_as.tscn"));
+    until(&mut h, 5, "the scene took its new name", |h| {
+        h.state().eng.scene.as_ref().is_some_and(|s| s.path == "res://scenes/saved_as.tscn")
+    });
+    assert_eq!(h.state().eng.xf.tabs, ["res://scenes/saved_as.tscn"], "its tab kept the old name");
 }
 
 #[test]
@@ -2687,6 +2690,15 @@ fn e2e_main_scene_and_session_are_remembered() {
     h.run_steps(3);
     let (tabs, active) = h.state().eng.session_load();
     assert!(tabs.len() == 2 && active.as_deref() == Some("res://scenes/second.tscn"), "session not saved: {tabs:?} {active:?}");
+    h.state_mut().eng.close_tabs(vec!["res://scenes/second.tscn".into()]);
+    until(&mut h, 8, "the other tab's scene took its place", |h| {
+        h.state().eng.scene.as_ref().is_some_and(|s| s.path == "res://scenes/main.tscn")
+    });
+    h.state_mut().eng.close_tabs(vec!["res://scenes/main.tscn".into()]);
+    h.run_steps(3);
+    let eng = &h.state().eng;
+    assert!(eng.scene.is_none() && eng.xf.tabs.is_empty(), "the last tab closed but its scene stayed open");
+    assert_eq!(eng.session_load(), (vec![], None));
 }
 
 #[test]

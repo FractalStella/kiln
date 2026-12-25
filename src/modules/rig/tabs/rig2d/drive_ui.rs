@@ -505,7 +505,8 @@ impl Rig2d {
                 changed = true;
                 committed = true;
             }
-            if crate::theme::btn(ui, "Grid 3x3").on_hover_text("Min / default / max on every axis").clicked() {
+            if crate::theme::btn(ui, "Grid 3x3").on_hover_text("Min / default / max on every axis. Clears what is bound so far.").clicked()
+            {
                 nd.kx = vec![nd.min[0], nd.def[0], nd.max[0]];
                 nd.kx.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
                 if nd.two_d {
@@ -975,10 +976,10 @@ impl Rig2d {
         }
     }
 }
-impl Drive {}
 
 fn xy_pad(ui: &mut egui::Ui, d: &Drive, v: [f32; 2], size: f32) -> (Option<[f32; 2]>, bool) {
     let (rect, resp) = ui.allocate_exact_size(vec2(size, size), egui::Sense::click_and_drag());
+    let resp = crate::theme::kit::name(ui, resp, "Drive pad");
     let p = ui.painter();
     p.rect_filled(rect, 0.0, theme::BACKGROUND);
     p.rect_stroke(

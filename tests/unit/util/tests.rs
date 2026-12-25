@@ -126,3 +126,19 @@ fn hex_colours_are_read_with_three_six_or_eight_digits() {
         assert_eq!(parse_hex(wrong), None, "{wrong}");
     }
 }
+
+#[test]
+fn slugs_have_one_gap_per_run_and_none_at_the_ends() {
+    assert_eq!(slug("  Laser (Big) 2!", '_', "x"), "laser_big_2");
+    assert_eq!(slug("Door-key", '-', "x"), "door-key");
+    assert_eq!(slug("été", '_', "x"), "t");
+    assert_eq!(slug("??", '_', "untitled"), "untitled");
+}
+
+#[test]
+fn sizes_reach_gigabytes_and_a_past_moment_never_panics() {
+    assert_eq!(size_text(12), "12 bytes");
+    assert_eq!(size_text(3 << 30), "3.0 GB");
+    instant_ago(u64::MAX / 4);
+    assert!(instant_ago(0).elapsed().as_secs() < 5);
+}

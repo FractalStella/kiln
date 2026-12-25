@@ -25,25 +25,8 @@ impl Rig2d {
         let m = mul(&inv(&new_pw), &old_pw);
         let drot = d.rot - b.rot;
         for a in &mut doc.anims {
-            let Some(tr) = a.bones.get_mut(&id) else { continue };
-            if !tr.x.is_empty() || !tr.y.is_empty() {
-                let mut times: Vec<f32> = tr.x.iter().chain(tr.y.iter()).map(|k| k.t).collect();
-                times.sort_by(|p, q| p.total_cmp(q));
-                times.dedup_by(|p, q| (*p - *q).abs() < 1e-4);
-                let pts: Vec<(f32, V2)> = times
-                    .iter()
-                    .map(|t| {
-                        let p = apply(&m, sample_keys(&tr.x, *t, b.x), sample_keys(&tr.y, *t, b.y));
-                        (*t, p)
-                    })
-                    .collect();
-                for (t, p) in pts {
-                    set_key(&mut tr.x, t, p[0]);
-                    set_key(&mut tr.y, t, p[1]);
-                }
-            }
-            for k in &mut tr.rot {
-                k.v += drot;
+            if let Some(tr) = a.bones.get_mut(&id) {
+                super::docops::keys_to_parent(tr, &m, [b.x, b.y], drot);
             }
         }
         if let Some(x) = doc.bones.iter_mut().find(|x| x.id == id) {

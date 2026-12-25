@@ -86,9 +86,9 @@ fn geometry_helpers() {
     assert_eq!(e.len(), 48);
     assert!(point_in_poly(&e, [9.0, 0.0]) && !point_in_poly(&e, [0.0, 6.0]));
     let line: Vec<V2> = (0..50).map(|i| [i as f32, (i as f32 * 0.001)]).collect();
-    assert_eq!(simplify(&line, 0.5).len(), 2);
+    assert_eq!(crate::util::geom::simplify_line(&line, 0.5).len(), 2);
     let corner: Vec<V2> = (0..10).map(|i| [i as f32, 0.0]).chain((1..10).map(|i| [9.0, i as f32])).collect();
-    assert_eq!(simplify(&corner, 0.5).len(), 3);
+    assert_eq!(crate::util::geom::simplify_line(&corner, 0.5).len(), 3);
 }
 #[test]
 fn json_roundtrip() {

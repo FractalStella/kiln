@@ -14,7 +14,7 @@ How Kiln's Rust code is written. Rules about the workflow are in CLAUDE.md; rule
 - Format with rustfmt (`cargo fmt`, the repo's rustfmt.toml): CI refuses unformatted code.
 - No warnings: CI refuses them. Never silence warnings for the whole crate (no crate-wide `allow(dead_code)`); if one item must stay unused, allow it on that item with a comment saying why.
 - File pickers use `ui::files::Dialog`, not `rfd`.
-- Writing over a file the user owns goes through `util::files::save_file` (or `save_with` to write as a stream), never `std::fs::write`: a crash must never leave a half-written file.
+- Writing over a file the user owns goes through `util::files::save_file` (or `save_with` to write as a stream), never `std::fs::write`: a crash must never leave a half-written file. To change part of a text file use `util::files::edit_text` (a game's settings: `project::godot::edit_settings`), never `read_to_string(..).unwrap_or_default()` and a save: a file that could not be read for a moment would be replaced by the change alone.
 - Scanning a game's files goes through `util::files` (`source_files`, or `files_into` with `not_source`), never a hand-written `read_dir` recursion: `not_source` is the one list of folders a scan skips (hidden, builds, node_modules, target, __pycache__). A scan that skips more adds to it.
 - New art or fonts: their licence text goes in `assets/licenses/` and an entry in `assets/licenses/credits.txt`.
 

@@ -151,6 +151,7 @@ impl Rig2d {
             }
         });
         if pick != state {
+            let before = self.undo.last().cloned();
             let layers = if is_layer { vec![id] } else { self.layers_under(&[id]) };
             if state == 1 {
                 self.attach_nodes(&[id], None);
@@ -203,6 +204,7 @@ impl Rig2d {
                 }
                 _ => {}
             }
+            self.one_step(before);
             return;
         }
         match state {

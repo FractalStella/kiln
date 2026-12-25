@@ -66,13 +66,12 @@ pub(crate) struct Ops {
     recent: Vec<String>,
     last: String,
     res_edit: Option<String>,
-    kept_tabs: Option<String>,
 }
 
 impl Ops {
     pub(super) fn forget_recent(&mut self, path: &str) {
         self.recent.retain(|r| r != path);
-        let _ = std::fs::write(recent_file(&self.proj), serde_json::to_string(&self.recent).unwrap_or_default());
+        let _ = crate::util::files::save_file(recent_file(&self.proj), serde_json::to_string(&self.recent).unwrap_or_default());
     }
 }
 
@@ -178,8 +177,7 @@ impl Engine {
                 self.need_refresh = true;
             }
             Cmd::SaveRes => {
-                self.call("res_save_edit", json!([]), Rk::Quiet);
-                notify(Level::Success, "Resource saved");
+                self.call("res_save_edit", json!([]), Rk::Done("Resource saved"));
             }
             Cmd::Copy(p) => self.call("copy", json!([[p]]), Rk::Quiet),
             Cmd::Cut(p) => {
@@ -201,15 +199,44 @@ impl Engine {
         }
     }
 
+    /// Closes scene tabs. The open scene asks first when it has changes, or is saved when the user turned asking off.
+    pub(super) fn close_tabs(&mut self, gone: Vec<String>) {
+        let open = self.scene.as_ref().map(|s| s.path.clone());
+        let (open_goes, others): (Vec<String>, Vec<String>) = gone.into_iter().partition(|t| Some(t) == open.as_ref());
+        let others: Vec<String> = others.into_iter().filter(|t| self.xf.tabs.contains(t)).collect();
+        self.xf.tabs.retain(|t| !others.contains(t));
+        self.xf.x.closed_scenes.extend(others);
+        if open_goes.is_empty() {
+            return;
+        }
+        if self.scene.as_ref().is_some_and(|s| s.dirty) {
+            if self.xf.x.ep.prefs.confirm_discard {
+                self.ops_cmd(Cmd::Close);
+                return;
+            }
+            self.call("save", json!([]), Rk::Saved(false));
+        }
+        self.close_scene();
+    }
+
+    /// Closes the open scene without asking, then opens the scene of the tab that takes its place.
     fn close_scene(&mut self) {
         self.call("close", json!([]), Rk::Quiet);
-        if let Some(path) = self.scene.as_ref().map(|s| s.path.clone()) {
-            self.xf.tabs.retain(|t| *t != path);
+        let mut next: Option<String> = None;
+        if let Some(path) = self.scene.take().map(|s| s.path) {
+            if let Some(at) = self.xf.tabs.iter().position(|t| *t == path) {
+                self.xf.tabs.remove(at);
+                self.xf.x.closed_scenes.push(path);
+                next = self.xf.tabs.get(at).or(self.xf.tabs.last()).cloned();
+            }
         }
-        self.scene = None;
         self.sel = ".".into();
         self.sub.clear();
         self.props.clear();
+        match next {
+            Some(next) => self.open_scene(next),
+            None => self.write_session(None),
+        }
     }
 
     pub(super) fn reload_scene(&mut self) {
@@ -226,10 +253,7 @@ impl Engine {
             o.proj = proj.clone();
             o.last.clear();
             o.recent = std::fs::read_to_string(recent_file(&proj)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-            o.kept_tabs = None;
         }
-        self.keep_scene_tabs(&proj);
-        let o = &mut self.xf.x.ops;
         if cur == o.last {
             return;
         }
@@ -238,33 +262,9 @@ impl Engine {
             o.recent.insert(0, cur.clone());
             o.recent.truncate(12);
             let _ = std::fs::create_dir_all(proj.join(".godot"));
-            let _ = std::fs::write(recent_file(&proj), serde_json::to_string(&o.recent).unwrap_or_default());
+            let _ = crate::util::files::save_file(recent_file(&proj), serde_json::to_string(&o.recent).unwrap_or_default());
         }
         o.last = cur;
-    }
-
-    fn keep_scene_tabs(&mut self, project: &Path) {
-        let file: PathBuf = project.join(".kiln").join("open_scenes.txt");
-        let Some(kept) = self.xf.x.ops.kept_tabs.clone() else {
-            let stored: String = std::fs::read_to_string(&file).unwrap_or_default();
-            if self.xf.x.ep.prefs.restore_scenes {
-                for scene in stored.lines().filter(|line| project.join(line.trim_start_matches("res://")).is_file()) {
-                    if !self.xf.tabs.iter().any(|tab| tab == scene) {
-                        self.xf.tabs.push(scene.to_string());
-                    }
-                }
-            }
-            self.xf.x.ops.kept_tabs = Some(stored);
-            return;
-        };
-        let now: String = self.xf.tabs.join("\n");
-        if now != kept && !now.is_empty() {
-            if let Some(folder) = file.parent() {
-                let _ = std::fs::create_dir_all(folder);
-            }
-            let _ = crate::util::files::save_file(&file, &now);
-            self.xf.x.ops.kept_tabs = Some(now);
-        }
     }
 
     fn overrides_window(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
@@ -319,7 +319,6 @@ impl Engine {
     pub(super) fn ops_frame(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
         self.ops_track();
         let Some(proj) = self.project() else { return };
-        if !self.playing {}
         if self.xf.x.ops.res_edit.is_some() && !self.sel.starts_with("@res:") {
             self.xf.x.ops.res_edit = None;
         }
@@ -502,12 +501,7 @@ impl Engine {
                 if let Some(dir) = disk_path(proj, &to).parent() {
                     let _ = std::fs::create_dir_all(dir);
                 }
-                self.call("save", json!([to.clone()]), Rk::Saved(false));
-                if let Some(s) = &mut self.scene {
-                    s.path = to;
-                    s.dirty = false;
-                }
-                acts.push(Act::RefreshFiles);
+                self.call("save", json!([to.clone()]), Rk::SavedAs(to));
             }
             Tk::SaveBranch(path) => {
                 let to = scene_ext(&text);
@@ -518,8 +512,11 @@ impl Engine {
                 if let Some(dir) = disk_path(proj, &to).parent() {
                     let _ = std::fs::create_dir_all(dir);
                 }
-                self.call("save_branch", json!([path, to, true]), Rk::Mut);
-                notify(Level::Success, "Branch saved as a scene and put back here as an instance of it");
+                self.call(
+                    "save_branch",
+                    json!([path, to, true]),
+                    Rk::Done("Branch saved as a scene and put back here as an instance of it"),
+                );
                 acts.push(Act::RefreshFiles);
             }
             Tk::SaveRes { path, sub, prop } => {
@@ -578,7 +575,13 @@ impl Engine {
 
     /// The picked nodes the edit commands act on; a resource open in the inspector is not a node.
     fn edit_targets(&self) -> Vec<String> {
-        if self.sel.starts_with("@res:") { vec![] } else { self.arrange_targets() }
+        if self.sel.starts_with("@res:") {
+            return vec![];
+        }
+        let picked = self.arrange_targets();
+        // A node goes along with the node it is in; naming it too would copy it twice, or delete one that is gone.
+        let inside = |a: &str, b: &str| a.strip_prefix(b).is_some_and(|rest| rest.starts_with('/'));
+        picked.iter().filter(|a| !picked.iter().any(|b| inside(a, b))).cloned().collect()
     }
 
     /// The one place Cut/Copy/Paste/Duplicate/Delete of the picked nodes turn into host calls: the Edit menu and the keys use it.
@@ -855,14 +858,7 @@ impl Engine {
                     v
                 }
             };
-            let mine: Vec<String> = if path == self.sel {
-                self.groups["groups"]
-                    .as_array()
-                    .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
-                    .unwrap_or_default()
-            } else {
-                vec![]
-            };
+            let mine: Vec<String> = if path == self.sel { crate::util::json::strings(&self.groups["groups"]) } else { vec![] };
             let mut names: Vec<String> = all;
             for m in &mine {
                 if !names.contains(m) {
@@ -1045,7 +1041,7 @@ pub(super) fn make_inherited_scene(base: &Path, base_res: &str) -> anyhow::Resul
             text.lines().find(|line| line.starts_with("[node name=\"")).and_then(|line| line.split('"').nth(1).map(String::from))
         })
         .unwrap_or_else(|| stem.clone());
-    std::fs::write(&target, inherited_scene_text(base_res, &root))?;
+    crate::util::files::save_file(&target, inherited_scene_text(base_res, &root))?;
     Ok(target)
 }
 

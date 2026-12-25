@@ -8,10 +8,10 @@ pub fn build_files(d: &Dialogue, name: &str, image_png: &dyn Fn(u32) -> Option<V
     let png: HashMap<u32, Vec<u8>> =
         d.characters.iter().flat_map(|c| c.portraits.iter()).filter_map(|p| p.tex).filter_map(|t| image_png(t).map(|b| (t, b))).collect();
     files.push((format!("dialogue/{name}.kdlg"), kdlg_text(&to_kdlg(d, name, &|t| png.contains_key(&t))).into_bytes()));
-    for c in &d.characters {
-        for p in &c.portraits {
+    for (c, paths) in d.characters.iter().zip(portrait_paths(d)) {
+        for (p, path) in c.portraits.iter().zip(paths) {
             if let Some(b) = p.tex.and_then(|t| png.get(&t)) {
-                files.push((format!("dialogue/{}", portrait_path(c, p)), b.clone()));
+                files.push((format!("dialogue/{}", path), b.clone()));
             }
         }
     }
@@ -24,38 +24,25 @@ pub fn sample_scene(name: &str) -> String {
 }
 pub fn write_dir(root: &Path, files: &[(String, Vec<u8>)]) -> std::io::Result<()> {
     for (p, b) in files {
-        let path = root.join(p);
-        if let Some(par) = path.parent() {
-            std::fs::create_dir_all(par)?;
-        }
-        std::fs::write(path, b)?;
+        crate::util::files::save_file(root.join(p), b)?;
     }
     Ok(())
 }
-pub fn write_zip(path: &Path, files: &[(String, Vec<u8>)]) -> anyhow::Result<()> {
-    let mut z = zip::ZipWriter::new(std::fs::File::create(path)?);
-    let opt = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-    for (n, b) in files {
-        z.start_file(n, opt)?;
-        z.write_all(b)?;
-    }
-    z.finish()?;
-    Ok(())
+pub fn write_zip(path: &Path, files: &[(String, Vec<u8>)]) -> std::io::Result<()> {
+    crate::util::files::save_with(path, |file| {
+        let mut z = zip::ZipWriter::new(file);
+        let opt = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        for (n, b) in files {
+            z.start_file(n, opt)?;
+            z.write_all(b)?;
+        }
+        z.finish()?;
+        Ok(())
+    })
 }
 pub fn slug(s: &str) -> String {
-    let mut out = String::new();
-    let mut bad = false;
-    for c in s.chars() {
-        if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
-            out.push(c);
-            bad = false;
-        } else if !bad {
-            out.push('_');
-            bad = true;
-        }
-    }
-    let t = out.trim_matches('_');
-    if t.is_empty() { "unnamed".into() } else { t.into() }
+    let name = crate::formats::dialogue::model::plain_name(s);
+    if name.is_empty() { "unnamed".into() } else { name }
 }
 
 #[cfg(test)]

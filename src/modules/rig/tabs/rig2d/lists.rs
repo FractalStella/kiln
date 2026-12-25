@@ -311,6 +311,20 @@ impl Rig2d {
         let rest = doc.eval_pose(None, 0.0);
         let d = decompose(&mul(&inv(&parent.map_or(IDENT, |p| rest.nodes[p].world)), &rest.nodes[id].world));
         let old = doc.nodes[id].parent;
+        if old != parent {
+            let was = old.map_or(IDENT, |p| rest.nodes[p].world);
+            let is = parent.map_or(IDENT, |p| rest.nodes[p].world);
+            let from = doc.nodes[id].xf;
+            // A pinned node's keys are measured from its bone, whatever its parent.
+            if !doc.ext.scene.attach.contains_key(&id) {
+                let m = mul(&inv(&is), &was);
+                for a in &mut doc.anims {
+                    if let Some(t) = a.nodes.get_mut(&id) {
+                        crate::gfx::rig2d::rig::scene::rebase_track(t, &m, &from);
+                    }
+                }
+            }
+        }
         {
             let sib = match old {
                 Some(p) => {
