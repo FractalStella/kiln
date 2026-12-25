@@ -1966,7 +1966,7 @@ impl Tab for Library {
         }
         let mut wav = vec![0u8; 44];
         wav.extend(std::iter::repeat_n(0u8, 2000));
-        for (n, e) in [("explosion", "wav"), ("theme", "mid"), ("water_flow", "gdshader"), ("intro", "kdlg"), ("notes", "txt")] {
+        for (n, e) in [("explosion", "wav"), ("theme", "mid"), ("water_flow", "gdshader"), ("intro", "inkjson"), ("notes", "txt")] {
             cx.shared.add_file(n, e, wav.clone());
         }
         provide(

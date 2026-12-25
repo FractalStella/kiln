@@ -39,7 +39,7 @@ func _ready() -> void:
 	add_child(layer)
 	dlg = KilnDialogue.new()
 	add_child(dlg)
-	dlg.load_dialogue("res://dialogue/kiln_keeper.kdlg")
+	dlg.load_dialogue("res://dialogue/kiln_keeper.inkjson")
 	dlg.line_shown.connect(func(s, t, _e, _p, _tags): hud.text = "%s: %s   [Space]" % [s.get("name", ""), t])
 	dlg.choices_shown.connect(func(o): hud.text = "1) %s   2) %s" % [o[0].text, o[1].text] if o.size() > 1 else o[0].text)
 	dlg.dialogue_finished.connect(func(): talked = true; _update_hud())

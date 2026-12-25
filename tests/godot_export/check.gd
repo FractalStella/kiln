@@ -268,10 +268,10 @@ func check_misc() -> void:
 	root.add_child(d)
 	var said := [""]
 	d.line_shown.connect(func(_s, t, _e, _p, _tags): said[0] = t)
-	d.load_dialogue("res://dialogue/mix.kdlg")
+	d.load_dialogue("res://dialogue/mix.inkjson")
 	d.start("Mix")
-	if said[0] != "Hi Bob" or d.get_variable("who") != "Bob":
-		fail("dialogue Set text += number: line '%s', who=%s" % [said[0], d.get_variable("who")])
+	if said[0] != "Hi Bob3" or d.get_variable("who") != "Bob3":
+		fail("dialogue Set text += text: line '%s', who=%s" % [said[0], d.get_variable("who")])
 	d.queue_free()
 
 func play_dialogue() -> void:
@@ -284,7 +284,7 @@ func play_dialogue() -> void:
 	d.line_shown.connect(func(_s, _t, _e, _p, _tags): lines[0] += 1)
 	d.choices_shown.connect(func(_o): choices[0] += 1)
 	d.dialogue_finished.connect(func(): finished[0] = true)
-	if not d.load_dialogue("res://dialogue/story.kdlg"):
+	if not d.load_dialogue("res://dialogue/story.inkjson"):
 		fail("dialogue does not load")
 		return
 	var names: PackedStringArray = d.get_graph_names()
@@ -309,7 +309,7 @@ func play_dialogue() -> void:
 	print("DIALOGUE lines=", lines[0], " choices=", choices[0])
 	d.queue_free()
 	var box: Node = load("res://addons/kiln_dialogue/kiln_dialogue_box.gd").new()
-	box.set("dialogue_file", "res://dialogue/story.kdlg")
+	box.set("dialogue_file", "res://dialogue/story.inkjson")
 	root.add_child(box)
 	for i in 5:
 		await process_frame

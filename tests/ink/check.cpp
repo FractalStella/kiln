@@ -1,5 +1,5 @@
 // Checks kiln_ink::Player without Godot. Not in tests/unit, which is Rust: tools/ink_check.sh builds and runs it with
-// the compiled JSON of gate, gate_changed, gate_renamed, gate_fewer and gate_inline.
+// the compiled JSON of gate, gate_changed, gate_renamed, gate_fewer, gate_inline and circles.
 #include "ink_player.h"
 
 #include <cstdio>
@@ -32,7 +32,7 @@ static std::vector<std::string> read(Player &p) {
 }
 
 int main(int argc, char **argv) {
-	if (argc != 6) {
+	if (argc != 7) {
 		return 2;
 	}
 	std::string gate = story(argv[1]), changed = story(argv[2]), renamed = story(argv[3]);
@@ -144,6 +144,12 @@ int main(int argc, char **argv) {
 	CHECK(fewer.load(third, how) && how == Loaded::KNOT);
 	lines = read(fewer);
 	CHECK(lines.size() == 1 && lines[0] == "One way left, 5 gold.");
+
+	Player circles;
+	CHECK(circles.open(story(argv[6])));
+	while (circles.next(line)) {
+	}
+	CHECK(circles.error.find("circles") != std::string::npos);
 
 	printf(failed ? "%d failed\n" : "all passed\n", failed);
 	return failed != 0;

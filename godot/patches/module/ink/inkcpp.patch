@@ -1,3 +1,16 @@
+--- a/inkcpp/runner_impl.cpp
++++ b/inkcpp/runner_impl.cpp
+@@ -593,7 +593,9 @@
+ 	clear_tags(tags_clear_level::KEEP_KNOT);
+ 
+ 	// Step while we still have instructions to execute
+-	while (_ptr != nullptr) {
++	// Kiln: a story that goes in circles without a line or a choice would hang the game.
++	for (int steps = 0; _ptr != nullptr; ++steps) {
++		inkAssert(steps < 100000, "The story goes in circles without a line or a choice");
+ 		// Stop if we hit a new line
+ 		if (line_step()) {
+ 			break;
 --- a/inkcpp_compiler/binary_emitter.cpp
 +++ b/inkcpp_compiler/binary_emitter.cpp
 @@ -498,6 +498,15 @@

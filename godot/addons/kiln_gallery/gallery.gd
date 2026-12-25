@@ -232,7 +232,7 @@ func variant_path(id: String) -> String:
 	return str(m.get("path", ""))
 
 
-## Plays a moment: a scene (kind "scene") or a dialogue (kind "dialogue", a .kdlg played by KilnDialogueBox).
+## Plays a moment: a scene (kind "scene") or a dialogue (kind "dialogue", a .inkjson played by KilnDialogueBox).
 ## [param option] is the index of the replay option picked, -1 for none; [signal replay_starting] carries it.
 func play_moment(id: String, option: int = -1) -> void:
 	var m: Dictionary = moments.get(id, {})

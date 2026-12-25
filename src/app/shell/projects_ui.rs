@@ -444,7 +444,7 @@ impl Shell {
             ui.label("Kiln added what the game needs. Every save keeps it up to date.");
             ui.add_space(6.0);
             for (what, at) in [
-                ("The conversation", format!("res://dialogue/{name}.kdlg")),
+                ("The conversation", format!("res://dialogue/{name}.inkjson")),
                 ("The dialogue plugin", "res://addons/kiln_dialogue/".to_string()),
                 ("The text box that shows it", "res://addons/kiln_narration/".to_string()),
                 ("A scene that plays it", format!("res://{sample}")),

@@ -394,7 +394,7 @@ fn hostile_files() {
         ("x.gltf".into(), b"{not json".to_vec()),
         ("x.wav".into(), b"RIFFjunk".to_vec()),
         ("x.mp3".into(), vec![0xff; 100]),
-        ("x.kdlg".into(), b"{}".to_vec()),
+        ("x.inkjson".into(), b"{}".to_vec()),
         ("x.mid".into(), b"MThd".to_vec()),
         ("x.gdshader".into(), vec![0xff, 0xfe, 0x00]),
         ("x.tres".into(), vec![0; 10]),

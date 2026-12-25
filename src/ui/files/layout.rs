@@ -130,7 +130,7 @@ pub fn candidates(module: &str, extension: &str, title: &str, folder_only: bool)
                 "story" => &["dialogue"],
                 _ => &["materials", "levels"],
             },
-            "ink" | "kdlg" => &["dialogue"],
+            "ink" | "inkjson" | "kdlg" => &["dialogue"],
             "psd" | "clip" | "hex" | "sut" | "abr" | "brush" | "brushset" | "kbrush" => &["source_art"],
             "kchar" => &["source_models"],
             "json" => match module {

@@ -22,14 +22,14 @@ fn template_reads_find_variables_and_conditions() {
 fn scan_collects_sets_and_reads_across_events_and_stories() {
     let d = project("scan");
     std::fs::write(d.join("events/a.json"), r#"{"pages":[{"conditions":{"switch":"door"},"commands":[{"c":"set_var","name":"n","value":1},{"c":"if","cond":{"all":[{"var":["n",">=",1]},{"item":["key",1]}]},"then":[{"c":"text","text":"Hi {name}"}]},{"c":"set_switch","name":"lamp","value":true}]}]}"#).unwrap();
-    std::fs::write(d.join("a.kdlg"), r#"{"variables":[{"name":"mood"}],"graphs":[{"nodes":[{"type":"set","variable":"n","op":"+=","value":"1"},{"type":"condition","expr":"mood == 1 and door"},{"type":"line","text":"x"}]}]}"#).unwrap();
+    std::fs::write(d.join("a.inkjson"), r#"{"kiln":"story/ink","story":{"variables":[{"name":"mood"}],"graphs":[{"nodes":{"a":{"type":"set","variable":"n","op":"+=","value":"1"},"b":{"type":"condition","expr":"mood == 1 and door"},"c":{"type":"line","text":"x"}}}]}}"#).unwrap();
     let rows = scan(&d);
     let get = |n: &str, k: &str| rows.iter().find(|r| r.name == n && r.kind == k).cloned();
     assert_eq!(get("door", "switch").unwrap().reads, vec!["events/a.json"]);
     assert!(get("n", "var").unwrap().sets.len() == 2 && get("n", "var").unwrap().reads.len() == 2);
     assert_eq!(get("key", "item").unwrap().sets.len(), 0);
     assert!(get("name", "var").unwrap().sets.is_empty());
-    assert!(get("mood", "var").unwrap().reads.contains(&"a.kdlg".to_string()));
+    assert!(get("mood", "var").unwrap().reads.contains(&"a.inkjson".to_string()));
     assert_eq!(get("lamp", "switch").unwrap().sets.len(), 1);
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -52,7 +52,11 @@ fn text_search_covers_events_and_stories() {
         r#"[{"c":"text","text":"The Moon is out"},{"c":"choice","options":[{"text":"Look at the moon","then":[]}]}]"#,
     )
     .unwrap();
-    std::fs::write(d.join("a.kdlg"), r#"{"graphs":[{"nodes":[{"type":"line","text":"Moonlight again"}]}]}"#).unwrap();
+    std::fs::write(
+        d.join("a.inkjson"),
+        r#"{"kiln":"story/ink","story":{"graphs":[{"nodes":{"a":{"type":"line","text":"Moonlight again"}}}]}}"#,
+    )
+    .unwrap();
     let r = find_text(&d, "moon");
     assert_eq!(r.len(), 3);
     assert!(find_text(&d, "").is_empty() && find_text(&d, "zzz").is_empty());

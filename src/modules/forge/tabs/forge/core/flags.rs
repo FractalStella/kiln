@@ -1,4 +1,5 @@
 use super::*;
+use crate::formats::dialogue;
 use eframe::egui::RichText;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -192,7 +193,7 @@ fn walk_story(v: &Value, place: &str, book: &mut Book) {
         }
     }
     for g in v["graphs"].as_array().into_iter().flatten() {
-        for n in g["nodes"].as_array().into_iter().flatten() {
+        for n in dialogue::nodes_in(g) {
             let ty = n["type"].as_str().unwrap_or("").to_lowercase();
             if ty == "set" {
                 if let Some(name) = n["variable"].as_str() {
@@ -241,9 +242,9 @@ pub(super) fn scan(project: &Path) -> Vec<FlagRow> {
             walk(&v, &place, &mut book);
         }
     }
-    for f in files_in(project, &["kdlg"]) {
+    for f in files_in(project, &[dialogue::GAME_EXT]) {
         let place = f.strip_prefix(project).unwrap_or(&f).to_string_lossy().replace('\\', "/");
-        if let Some(v) = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
+        if let Some(v) = dialogue::story_in(&f) {
             walk_story(&v, &place, &mut book);
         }
     }
@@ -285,9 +286,9 @@ pub(super) fn find_text(project: &Path, query: &str) -> Vec<(String, String)> {
             }
         }
     }
-    for f in files_in(project, &["kdlg"]) {
+    for f in files_in(project, &[dialogue::GAME_EXT]) {
         let place = f.strip_prefix(project).unwrap_or(&f).to_string_lossy().replace('\\', "/");
-        if let Some(v) = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
+        if let Some(v) = dialogue::story_in(&f) {
             let mut m = BTreeMap::new();
             super::po::story_texts(&v, &mut m);
             for t in m.into_values() {

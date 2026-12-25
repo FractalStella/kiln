@@ -441,7 +441,7 @@ fn dump_godot_exports() {
         a.id = "a".into();
         a.variable = "who".into();
         a.op = "+=".into();
-        a.value = "gold".into();
+        a.value = "str(gold)".into();
         a.next = "l".into();
         let mut l = Node::new(Ty::Line, 0.0, 0.0);
         l.id = "l".into();

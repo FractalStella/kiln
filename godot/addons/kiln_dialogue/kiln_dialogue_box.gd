@@ -1,12 +1,12 @@
 @tool
 class_name KilnDialogueBox
 extends Node
-## Plays a Story conversation (.kdlg) on screen through KilnNarration (package kiln_narration):
+## Plays a Story conversation (.inkjson) on screen through KilnNarration (package kiln_narration):
 ## its text box, choices, backlog, auto and skip, and the player's settings.
 ## Add it to a scene, set Dialogue File in the inspector, run the scene.
 ##
 ## From code:
-##   await $KilnDialogueBox.play("res://dialogue/story.kdlg", "Intro")   # returns when the conversation is over
+##   await $KilnDialogueBox.play("res://dialogue/story.inkjson", "Intro")   # returns when the conversation is over
 ##   $KilnDialogueBox.finished.connect(_on_dialogue_done)                  # or listen for the signal
 ## Call nodes and variables: use [member dialogue] (a KilnDialogue) like any runner.
 
@@ -18,7 +18,7 @@ signal choice_made(index: int)
 const Runner := preload("res://addons/kiln_dialogue/kiln_dialogue_runner.gd")
 const NARRATION_SCRIPT := "res://addons/kiln_narration/narration.gd"
 
-@export_file("*.kdlg") var dialogue_file: String = "":
+@export_file("*.inkjson") var dialogue_file: String = "":
 	set(value):
 		dialogue_file = value
 		update_configuration_warnings()
@@ -39,7 +39,7 @@ var _narration: Node = null
 func _get_configuration_warnings() -> PackedStringArray:
 	var warnings := PackedStringArray()
 	if dialogue_file == "":
-		warnings.append("Dialogue File is empty. Pick a .kdlg file in the inspector or call play(path).")
+		warnings.append("Dialogue File is empty. Pick a .inkjson file in the inspector or call play(path).")
 	elif not FileAccess.file_exists(dialogue_file):
 		warnings.append("Dialogue File does not exist: " + dialogue_file)
 	if not ResourceLoader.exists(NARRATION_SCRIPT):
@@ -91,8 +91,8 @@ func _begin(path: String, graph: String) -> bool:
 	if narration() == null:
 		push_error("KilnDialogueBox: the Narration package (addons/kiln_narration) is missing, nothing can show the lines.")
 		return false
-	if path == "" or not FileAccess.file_exists(path):
-		push_warning("KilnDialogueBox: dialogue file not found: " + path)
+	if path == "":
+		push_warning("KilnDialogueBox: no dialogue file was given")
 		return false
 	if not dialogue.load_dialogue(path):
 		push_warning("KilnDialogueBox: the dialogue file could not be read: " + path)
@@ -115,9 +115,9 @@ func _share_variables() -> void:
 	var save := get_node_or_null("/root/KilnSave")
 	if not share_variables or save == null:
 		return
-	for key in dialogue.variables.keys():
-		if save.data["vars"].has(str(key)):
-			dialogue.set_variable(str(key), save.get_var(str(key)))
+	for key: String in dialogue.variables:
+		if save.data["vars"].has(key):
+			dialogue.set_variable(key, save.get_var(key))
 	if not dialogue.variable_changed.is_connected(_store_variable):
 		dialogue.variable_changed.connect(_store_variable)
 

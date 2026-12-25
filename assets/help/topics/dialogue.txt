@@ -15,7 +15,7 @@ Drag a node to move it, and drag a wire to bend it.
 Ink text writes the story as you type, and the graph follows.
 
 # Files and pictures
-Drop a .kdlg file to import a story, or drop images while this tab is active to add portraits for the selected character. The PAINT button under a portrait edits it in Paint.
+Drop an .ink file, or a story exported from Kiln (.inkjson, or .kdlg from older versions), to import it, or drop images while this tab is active to add portraits for the selected character. The PAINT button under a portrait edits it in Paint.
 
 # Export
 Export (top right) makes game files, JSON or an ink script.

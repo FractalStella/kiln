@@ -232,7 +232,7 @@ fn kiln_folder_boilerplate(relative: &str) -> bool {
 fn internal_file(path: &Path, relative: &str) -> bool {
     kiln_folder_boilerplate(relative)
         || !show_internal()
-            && (path.extension().is_some_and(|e| e.eq_ignore_ascii_case("kdlg"))
+            && (crate::util::files::has_ext(path, &["inkjson", "kdlg"])
                 || path.file_name().is_some_and(|n| n.to_string_lossy().ends_with(".kiln.json")))
 }
 

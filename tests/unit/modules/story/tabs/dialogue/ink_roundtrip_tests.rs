@@ -1,7 +1,7 @@
 // Ink import (formats/dialogue/ink_read) checked against Dialogue's own Ink writer and runner.
 use super::*;
 use super::{
-    ink::to_ink,
+    ink::{game_ink, to_ink},
     runner::{Event, Runner},
 };
 use crate::formats::dialogue::ink_read::*;
@@ -147,8 +147,9 @@ fn a_game_can_play_the_ink_of_every_kind_of_node() {
     });
     add(Ty::Jump, &|_| ());
     d.graphs.push(g);
-    let ink = to_ink(&d, "story", "");
-    if let Err(e) = crate::formats::dialogue::ink_compile::compile(&ink) {
-        panic!("{e}\n{ink}");
+    for ink in [to_ink(&d, "story", ""), game_ink(&d, "story").source] {
+        if let Err(e) = crate::formats::dialogue::ink_compile::compile(&ink) {
+            panic!("{e}\n{ink}");
+        }
     }
 }

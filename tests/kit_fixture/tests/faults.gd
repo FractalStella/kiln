@@ -185,24 +185,36 @@ func _dialogue() -> void:
 	add_child(talk)
 	var ends := [0]
 	talk.dialogue_finished.connect(func() -> void: ends[0] += 1)
-	talk._setup({"variables": [{"name": "who", "type": "string", "default": "Mira"}], "graphs": [
-		{"id": "g", "name": "Ask", "start": "c", "nodes": {"c": {"id": "c", "type": "choice", "options": [{"text": "Once", "once": true, "next": "c"}, {"text": "Again", "next": "c"}]}}},
-		{"id": "e", "name": "Empty", "start": "s", "nodes": {"s": {"type": "start", "next": ""}}},
-		{"id": "i", "name": "If", "start": "q", "nodes": {"q": {"type": "condition", "expr": "who", "t": "yes", "f": ""}, "yes": {"type": "line", "text": "Yes"}}},
-	]}, "")
-	talk.start("Ask")
+	var said := []
+	talk.line_shown.connect(func(speaker: Dictionary, text: String, expression: String, _portrait: Texture2D, tags: Dictionary) -> void:
+		said.append([speaker.get("name", ""), text, expression, tags.get("mood", "")]))
+	var offered := [0]
+	talk.choices_shown.connect(func(options: Array) -> void: offered[0] = options.size())
+	ok("a compiled Ink story loads", talk.load_dialogue("res://talk.inkjson"))
+	ok("its conversations are its knots", "greet" in talk.get_graph_names())
+	talk.start("ask")
+	ok("all options are there at first", offered[0] == 2)
 	talk.choose(0)
-	var kept: Dictionary = talk.save_state()
+	var kept: Dictionary = JSON.parse_string(JSON.stringify(talk.save_state()))
 	talk.reset_variables()
+	ends[0] = 0
 	talk.load_state(kept)
-	ok("an option taken once stays taken after a load", talk._visible_options.size() == 1)
+	ok("an option taken once stays taken after a load", talk.state == KilnDialogue.State.CHOICE and offered[0] == 1)
 	talk.load_state({"variables": {}, "state": 0})
 	ok("loading a state without a conversation closes the open one", not talk.is_running() and ends[0] == 1)
-	talk.start("Empty")
+	talk.start("empty")
 	ok("a conversation without lines also finishes", ends[0] == 2)
-	talk.set_variable("who", "Mira")
-	talk.start("If")
-	ok("a text counts as true in a condition", talk.is_running())
+	talk.auto_advance_waits = false
+	talk.set_variable("who", "Bob")
+	talk.start("greet")
+	ok("a wait comes before its line", talk.state == KilnDialogue.State.WAIT and said.is_empty())
+	talk.advance()
+	ok("a line has its speaker, look and tags", said == [["Bob", "Hello [b]you[/b] there.", "happy", "glad"]])
+	kept = talk.save_state()
+	talk.advance()
+	ok("the story changes its variables", talk.get_variable("who") == "Ann")
+	talk.load_state(kept)
+	ok("a load shows the line of the save again", said.size() == 3 and said[2] == said[0] and talk.get_variable("who") == "Bob")
 	talk.free()
 
 

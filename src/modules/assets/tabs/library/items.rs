@@ -24,7 +24,7 @@ pub fn classify(ext: &str) -> Option<Kind> {
         "wav" | "ogg" | "mp3" | "flac" | "mid" | "midi" | "sf2" => Some(Kind::Audio),
         "glb" | "gltf" | "obj" | "fbx" => Some(Kind::Model),
         "gdshader" | "shader" | "gdshaderinc" | "tres" | "material" => Some(Kind::Shader),
-        "kdlg" | "dialogue" => Some(Kind::Dialogue),
+        "inkjson" | "kdlg" | "dialogue" => Some(Kind::Dialogue),
         _ => Some(Kind::Other),
     }
 }

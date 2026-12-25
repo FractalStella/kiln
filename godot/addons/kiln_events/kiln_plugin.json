@@ -1,7 +1,7 @@
 {
   "id": "events",
   "name": "Events",
-  "description": "RPG-style event command lists (text, choices, conditions, loops, warps, sounds) plus the KilnEvent node. Works for visual novels too and can run Story (.kdlg) dialogues.",
+  "description": "RPG-style event command lists (text, choices, conditions, loops, warps, sounds) plus the KilnEvent node. Works for visual novels too and can run Story (.inkjson) dialogues.",
   "version": "1",
   "requires": [
     "save",

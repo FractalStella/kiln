@@ -6,7 +6,7 @@ use std::{
 };
 
 const TEXT_EXTENSIONS: [&str; 15] =
-    ["tscn", "tres", "gd", "kn", "cs", "cfg", "kgame", "json", "kdlg", "import", "gdshader", "gdshaderinc", "md", "txt", "csv"];
+    ["tscn", "tres", "gd", "kn", "cs", "cfg", "kgame", "json", "inkjson", "import", "gdshader", "gdshaderinc", "md", "txt", "csv"];
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
     crate::util::files::files_into(dir, &crate::util::files::not_source, &|p| crate::util::files::has_ext(p, &TEXT_EXTENSIONS), out)

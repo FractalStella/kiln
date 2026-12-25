@@ -20,7 +20,7 @@ pub(super) fn preset_text(index: usize, platform: &str, export_path: &str) -> St
         _ => "",
     };
     format!(
-        "[preset.{index}]\n\nname=\"{platform}\"\nplatform=\"{platform}\"\nrunnable=true\nadvanced_options=false\ndedicated_server=false\ncustom_features=\"\"\nexport_filter=\"all_resources\"\ninclude_filter=\"*.kdlg\"\nexclude_filter=\"builds/*\"\nexport_path=\"{export_path}\"\n\n[preset.{index}.options]\n\n{extra}"
+        "[preset.{index}]\n\nname=\"{platform}\"\nplatform=\"{platform}\"\nrunnable=true\nadvanced_options=false\ndedicated_server=false\ncustom_features=\"\"\nexport_filter=\"all_resources\"\ninclude_filter=\"*.inkjson\"\nexclude_filter=\"builds/*\"\nexport_path=\"{export_path}\"\n\n[preset.{index}.options]\n\n{extra}"
     )
 }
 

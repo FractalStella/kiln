@@ -4,8 +4,10 @@ use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// What a .kdlg file says it is, as its first key (docs/file-formats.md 2.12).
-pub const KIND: &str = "story/dialogue";
+/// What a story's game file says it is, as its first key (docs/file-formats.md 2.12).
+pub const KIND: &str = "story/ink";
+/// The same for a .kdlg, the game file before Ink. Story still takes it in.
+pub const OLD_KIND: &str = "story/dialogue";
 pub const VERSION: u32 = 1;
 /// Story's graph export (File > Export graphs), read back by Import.
 pub const GRAPHS_KIND: &str = "story/graphs";
@@ -495,7 +497,7 @@ pub fn portrait_paths(d: &Dialogue) -> Vec<Vec<String>> {
     d.characters.iter().map(|c| c.portraits.iter().map(|p| path(c, p)).collect()).collect()
 }
 
-fn node_kdlg(n: &Node) -> Value {
+fn node_data(n: &Node) -> Value {
     let mut m = Map::new();
     m.insert("id".into(), json!(n.id));
     m.insert("type".into(), json!(n.ty.name()));
@@ -565,7 +567,9 @@ fn node_kdlg(n: &Node) -> Value {
     }
     Value::Object(m)
 }
-pub fn to_kdlg(d: &Dialogue, name: &str, has_image: &dyn Fn(u32) -> bool) -> Value {
+/// The story as its game file holds it beside the ink: what the ink cannot say (who the characters are), and the nodes, for
+/// what reads stories without playing them (Forge, and Story when it takes the file in).
+pub fn story_data(d: &Dialogue, name: &str, has_image: &dyn Fn(u32) -> bool) -> Value {
     let chars: Vec<Value> = d
         .characters
         .iter()
@@ -601,17 +605,13 @@ pub fn to_kdlg(d: &Dialogue, name: &str, has_image: &dyn Fn(u32) -> bool) -> Val
         .map(|g| {
             let mut nodes = Map::new();
             for n in g.nodes.iter().filter(|n| n.ty != Ty::Comment) {
-                nodes.insert(n.id.clone(), node_kdlg(n));
+                nodes.insert(n.id.clone(), node_data(n));
             }
             json!({"id": g.id, "name": g.name, "start": g.start, "nodes": Value::Object(nodes)})
         })
         .collect();
-    json!({"kiln": KIND, "format": VERSION, "name": name, "characters": chars, "variables": vars, "functions": funcs, "graphs": graphs})
+    json!({"name": name, "characters": chars, "variables": vars, "functions": funcs, "graphs": graphs})
 }
-pub fn kdlg_text(v: &Value) -> String {
-    crate::project::canonical::to_string(v)
-}
-
 pub struct Face {
     pub bg: &'static str,
     pub skin: &'static str,

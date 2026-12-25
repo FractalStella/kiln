@@ -59,7 +59,7 @@ func _ready() -> void:
 	# --- hub
 	ok("cast and gallery load", GL.moments.size() == 4 and H.characters.size() == 2 and GL.moment_ids() == ["cg_a", "cg_b", "cg_c", "cg_d"])
 	ok("unlock + completion", GL.is_unlocked("cg_a") and GL.is_unlocked("cg_b") and is_equal_approx(GL.completion(), 0.5))
-	ok("censor variant", GL.variant_path("cg_b").ends_with("intro_censored.json") and GL.variant_path("cg_a").ends_with("none.kdlg"))
+	ok("censor variant", GL.variant_path("cg_b").ends_with("intro_censored.json") and GL.variant_path("cg_a").ends_with("none.inkjson"))
 	S.reset_data()
 	ok("unlocks belong to the player: a new game keeps them", GL.is_unlocked("cg_a") and FileAccess.file_exists(GL.PLAYER_FILE))
 	var gallery_kept: Dictionary = GL.get_state()

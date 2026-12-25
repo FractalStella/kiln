@@ -7,6 +7,20 @@ pub mod ink_compile;
 pub mod ink_read;
 pub mod model;
 
+/// The file of a story in a game: the story compiled by Ink, which any Ink player can read, with Kiln's own data beside it.
+pub const GAME_EXT: &str = "inkjson";
+
+/// Kiln's data in the game file of a story (`model::story_data`). None for ink that another program compiled.
+pub fn story_in(path: &std::path::Path) -> Option<serde_json::Value> {
+    let mut file: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    (file["kiln"] == model::KIND).then(|| file["story"].take())
+}
+
+/// The nodes of a conversation in `story_in`.
+pub fn nodes_in(graph: &serde_json::Value) -> impl Iterator<Item = &serde_json::Value> {
+    graph["nodes"].as_object().into_iter().flat_map(|o| o.values())
+}
+
 pub fn script_lines(path: &std::path::Path) -> anyhow::Result<Vec<(String, String)>> {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     let story: model::Dialogue = match ext.as_str() {

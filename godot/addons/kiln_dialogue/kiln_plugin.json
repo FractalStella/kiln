@@ -1,7 +1,7 @@
 {
   "id": "dialogue",
   "name": "Dialogue",
-  "description": "Plays branching .kdlg conversations: lines, choices, conditions, variables, functions. Made in Kiln's Story module. KilnDialogueBox shows them through Narration.",
+  "description": "Plays branching conversations written in Ink: lines, choices, conditions, variables, functions. Made in Kiln's Story module. KilnDialogueBox shows them through Narration.",
   "version": "1",
   "requires": [
     "narration"

@@ -28,7 +28,7 @@ fn json_import_export_roundtrip() {
     assert!(u.import_json(b"{\"format\":\"nope\"}").is_err());
 }
 #[test]
-fn kdlg_roundtrip() {
+fn game_file_roundtrip() {
     let mut t = DialogueTab::new();
     let mut d = Dialogue::default();
     let mut imgs = Images::default();
@@ -36,14 +36,14 @@ fn kdlg_roundtrip() {
     t.d = d;
     t.images = imgs;
     let files = t.files("story");
-    let dir = std::env::temp_dir().join(format!("kdlg_rt_{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("inkjson_rt_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     addon::write_dir(&dir, &files).unwrap();
-    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join("dialogue/story.kdlg")).unwrap()).unwrap();
-    assert_eq!(v["kiln"], "story/dialogue");
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join("dialogue/story.inkjson")).unwrap()).unwrap();
+    assert_eq!(v["kiln"], "story/ink");
     let mut u = DialogueTab::new();
     let mut sh = Shared::default();
-    let r = u.import_kdlg_value(&v, &dir.join("dialogue"), "story", &mut sh);
+    let r = u.import_story_data(v, &dir.join("dialogue"), "story", &mut sh);
     assert!(r.is_ok(), "{r:?}");
     assert_eq!(u.d.graphs.len(), 2);
     assert_eq!(u.d.characters.len(), 2);
@@ -61,6 +61,16 @@ fn kdlg_roundtrip() {
         }
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+#[test]
+fn stories_from_before_ink_still_come_in() {
+    let old = serde_json::json!({"kiln": "story/dialogue", "format": 1, "characters": [{"id": "c", "name": "Ann"}],
+        "graphs": [{"id": "g", "name": "Gate", "start": "s", "nodes": {"s": {"type": "start", "next": "l"}, "l": {"type": "line", "speaker": "c", "text": "Hi"}}}]});
+    let (mut u, mut sh) = (DialogueTab::new(), Shared::default());
+    u.import_story_data(old, Path::new(""), "old", &mut sh).unwrap();
+    assert_eq!((u.d.graphs[0].name.as_str(), u.d.characters[0].name.as_str()), ("Gate", "Ann"));
+    let other = u.import_story_data(serde_json::json!({"inkVersion": 21, "root": []}), Path::new(""), "x", &mut sh);
+    assert!(other.unwrap_err().to_string().contains(".ink"));
 }
 #[test]
 fn undo_redo() {

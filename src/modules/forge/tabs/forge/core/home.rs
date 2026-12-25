@@ -267,7 +267,7 @@ impl Engine {
                             );
                             if response.clicked() {
                                 // Game data and events have their own pages; any other file opens itself.
-                                let data = rel.starts_with("kiln") || rel.starts_with("events") || rel.ends_with(".kdlg");
+                                let data = rel.starts_with("kiln") || rel.starts_with("events") || rel.ends_with(".inkjson");
                                 if data && forge::is_content(*station) && !content_on {
                                     go = Some(Station::Systems);
                                 } else if data {

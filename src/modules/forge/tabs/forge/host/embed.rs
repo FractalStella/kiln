@@ -17,7 +17,7 @@ pub(crate) fn editors_for(path: &Path) -> Vec<(String, &'static str, bool)> {
         "gif" | "webp" | "jpg" | "jpeg" | "bmp" | "tga" => vec![one("Paint", "paint", false)],
         "wav" => vec![one("Audio", "wavedit", true)],
         "ogg" | "mp3" | "flac" => vec![one("Foley", "foley", false)],
-        "kdlg" => vec![one("Story", "dialogue", true)],
+        "inkjson" => vec![one("Story", "dialogue", true)],
         "glb" => vec![one("Model", "model", true)],
         "gltf" | "obj" | "stl" | "ply" => vec![one("Model", "model", false)],
         _ => crate::suite::MODULES
@@ -115,11 +115,11 @@ pub(crate) fn write_back(tab: &mut dyn Tab, cx: &mut TabCtx, path: &Path) -> any
             keep_original(&path)?;
             crate::util::files::save_file(path, &bytes).map(|_| bytes.len()).map_err(anyhow::Error::from)
         })
-    } else if ext == "kdlg" {
+    } else if ext == "inkjson" {
         tab.assets()
             .iter()
             .flat_map(|p| (p.files)())
-            .find(|f| f.0.ends_with(".kdlg"))
+            .find(|f| f.0.ends_with(".inkjson"))
             .map(|f| crate::util::files::save_file(path, &f.1).map(|_| f.1.len()).map_err(anyhow::Error::from))
             .unwrap_or(Err(anyhow::anyhow!("no dialogue to save yet")))
     } else {
