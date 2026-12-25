@@ -18,6 +18,7 @@ fn groups(nodes: &[(Option<Id>, &[Id])], roots: &[Id]) -> State {
         bones: vec![],
         anims: vec![],
         next_id: 1,
+        size: None,
         ext: Default::default(),
         fx: Default::default(),
     }

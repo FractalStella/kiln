@@ -1,3 +1,4 @@
+use crate::gfx::rig2d::masks::Follow;
 use crate::gfx::rig2d::model::*;
 use crate::gfx::rig2d::rig::*;
 use crate::gpu::*;
@@ -498,10 +499,28 @@ impl Doc {
         let rest = self.eval_pose(None, 0.0);
         let Some(l) = self.layer_mut(id) else { return Ok(()) };
         let by = [(to[0] - l.pivot[0]) * l.w as f32, (to[1] - l.pivot[1]) * l.h as f32];
-        (l.pivot, l.bind) = (to, None);
+        l.pivot = to;
+        // A mesh around the outline is measured from the pivot; a grid is worked out from it. Neither moves on the canvas,
+        // so the skin stays as it is.
+        l.mesh.rest.chunks_exact_mut(2).for_each(|p| (p[0], p[1]) = (p[0] - by[0], p[1] - by[1]));
+        l.rebuild_cpu();
         let (now, xf) = (&rest.nodes[id], &mut self.nodes[id].xf);
         let world = apply(&now.world, by[0], by[1]);
         [xf.x, xf.y] = apply(&inv(&now.parent_world), world[0], world[1]);
+        // What is measured from the pivot too: masks that follow the layer, bends of it and holes in it.
+        let there = trs(by[0], by[1], 0.0, 1.0, 1.0);
+        for m in self.ext.masks.iter_mut().filter(|m| m.follow == Follow::Node(id)) {
+            m.follow_ref = mul(&m.follow_ref, &there);
+        }
+        let back = |p: &mut [f32; 2]| *p = [p[0] - by[0], p[1] - by[1]];
+        for b in &mut self.ext.bends {
+            if b.target == id {
+                back(&mut b.lo);
+            }
+            if let Some(p) = b.portal.as_mut().filter(|p| p.anchor == Some(id) && p.anchor_bone.is_none()) {
+                back(&mut p.lc);
+            }
+        }
         Ok(())
     }
     pub fn set_grid(&mut self, g: &Gpu, id: Id, cols: u32, rows: u32) {

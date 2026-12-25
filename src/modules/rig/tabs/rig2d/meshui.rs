@@ -193,7 +193,8 @@ impl Rig2d {
         }
         let Sel::Node(id) = self.sel else { return };
         let Some(doc) = &self.doc else { return };
-        if doc.layer(id).is_none() || doc.bones.is_empty() {
+        // A pinned layer moves as one piece: it has no weights until it is skinned in the inspector.
+        if doc.layer(id).is_none() || doc.bones.is_empty() || doc.ext.scene.attach.contains_key(&id) {
             return;
         }
         let ids: Vec<u32> = doc.bones.iter().map(|b| b.id).collect();
@@ -216,17 +217,16 @@ impl Rig2d {
             self.wp_bone = Some(near.unwrap_or(ids[0]));
         }
         if !doc.layer(id).is_some_and(|l| l.bind.is_some()) {
-            let set = if last.is_empty() { &ids } else { &last };
             let sh = self.sharp;
             let tg = self.bind_targets(id);
             if let Some(d) = self.doc.as_mut() {
                 for t in tg {
-                    d.auto_bind(t, set, sh);
+                    d.auto_bind(t, &ids, sh);
                 }
             }
             bump_rev();
             self.status =
-                format!("Weights: skinned the layer to {} bone(s) with automatic weights - paint to refine (Ctrl = remove)", set.len());
+                format!("Weights: skinned the layer to {} bone(s) with automatic weights - paint to refine (Ctrl = remove)", ids.len());
             self.commit();
         }
     }

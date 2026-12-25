@@ -64,6 +64,9 @@ impl Rig2d {
                 a.nodes.insert(id, tr);
             }
         }
+        if let Some(pin) = doc.ext.scene.attach.get(&target).cloned() {
+            doc.ext.scene.attach.insert(id, pin);
+        }
         let mut f = Fill::new(t.id, Some(target));
         f.scale = (doc.height as f32 / 8.0 / t.h.max(1) as f32).max(1.0);
         doc.ext.fills.insert(id, f);

@@ -250,7 +250,8 @@ impl Rig2d {
             Pick::Fx(name, t) => fx_tracks::picked(name, *t),
         }
     }
-    fn unpick_all(&mut self) {
+    /// No key of any kind stays selected.
+    pub(super) fn unpick_all(&mut self) {
         self.x.ksel.clear();
         self.x.frames.clear();
         self.dr.xsel.clear();

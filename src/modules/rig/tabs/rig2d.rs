@@ -148,7 +148,6 @@ pub struct Rig2d {
     layer_world: Vec<(Id, Vec<V2>)>,
     x: timeline::Ext,
     soft: f32,
-    bind_set: HashSet<u32>,
     sharp: f32,
     undo: Vec<String>,
     redo: Vec<String>,
@@ -182,6 +181,8 @@ pub struct Rig2d {
     looks: Option<crate::screenfx::filter::Previews>,
     qa: qa::Qa,
     ex: exportui::ExportUi,
+    /// The name of the rig's own file, once it has one (`note_file`).
+    file: Option<String>,
 }
 
 /// What shows where the picture is see-through: the panel's own colour, as the compositor takes it.
@@ -232,7 +233,6 @@ impl Rig2d {
             layer_world: vec![],
             x: Default::default(),
             soft: 90.0,
-            bind_set: HashSet::new(),
             sharp: 2.0,
             undo: vec![],
             redo: vec![],
@@ -264,6 +264,7 @@ impl Rig2d {
             looks: None,
             qa: Default::default(),
             ex: Default::default(),
+            file: None,
         }
     }
     fn start_open(&mut self, path: PathBuf) {
@@ -303,7 +304,7 @@ impl Rig2d {
         match res {
             Ok(imp) => {
                 let mut doc = Doc::from_import(&self.gpu, imp);
-                doc.follow_file(&path);
+                doc.follow_file(&path, self.opts);
                 let (mut l, mut g) = (0, 0);
                 for n in &doc.nodes {
                     match n.kind {
@@ -341,8 +342,8 @@ impl Rig2d {
         self.wp_bone = None;
         self.text_edit = None;
         self.ext_ui.sel_mask = None;
-        self.bind_set.clear();
-        self.x.ksel.clear();
+        self.ex.asset.clear();
+        self.unpick_all();
         self.dr.on_restore();
         self.prune_multi();
         self.dirty = true;
@@ -585,6 +586,15 @@ impl Rig2d {
         }
     }
 
+    /// The project's file is that of the module on screen, and Assets asks for this rig from others too, so its name is
+    /// kept here.
+    fn note_file(&mut self) {
+        self.file = crate::modules::project_path().and_then(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned()));
+    }
+    /// What the rig is called: like its file, before that like the picture it was made from.
+    fn rig_name(&self) -> String {
+        self.file.clone().or_else(|| self.doc.as_ref()?.title()).unwrap_or_else(|| "rig".into())
+    }
     fn open_dialog(&mut self, ctx: &egui::Context) {
         if self.pick_rx.is_none() {
             self.pick_rx = Some(crate::modules::dialog_thread(ctx, || {
@@ -623,6 +633,7 @@ impl Tab for Rig2d {
         self.export_card(ui);
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        self.note_file();
         if crate::theme::rename_key(ui.ctx()) {
             crate::theme::focus_field(ui.ctx(), "rig_name");
         }
@@ -676,17 +687,12 @@ impl Tab for Rig2d {
         }
         ok
     }
-    fn after_save(&mut self, _cx: &mut TabCtx) {
-        self.reexport_after_save();
+    fn suggested_name(&self) -> Option<String> {
+        self.doc.as_ref()?.title()
     }
-    fn forge_files(&mut self, stem: &str, cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
-        let Some(d) = self.doc.as_ref().filter(|d| d.ext.export_to.is_none() && !d.anims.is_empty()) else { return vec![] };
-        let Some(place) = crate::import::rigforge::place(stem) else { return vec![] };
-        // Every clip is drawn, which takes a while, so it waits for the worker that writes the files.
-        let (snap, stem) = (RigSnap::new(cx.gpu, d), stem.to_string());
-        vec![crate::auto_export::ForgeFile::set("animations", move || {
-            snap.with(|_, d, c| crate::import::rigforge::files(c, d, &stem, &place))
-        })]
+    fn after_save(&mut self, _cx: &mut TabCtx) {
+        self.note_file();
+        self.reexport_after_save();
     }
     fn exports_itself_on_save(&self) -> bool {
         self.doc.as_ref().and_then(|d| d.ext.export_to.as_ref()).is_some_and(|t| t.on_save)

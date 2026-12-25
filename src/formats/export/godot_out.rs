@@ -12,8 +12,12 @@ pub(super) fn sfx_clips(doc: &Doc) -> Vec<(String, &[crate::sfx::SfxEvent])> {
     clip_names(doc).into_iter().zip(&doc.anims).map(|(n, a)| (n, a.sfx.as_slice())).collect()
 }
 
-pub fn sfx_files(doc: &Doc) -> Vec<(String, Vec<u8>)> {
-    crate::sfx::godot_table(&sfx_clips(doc), "rig2d_sfx").map(|t| t.1).unwrap_or_default()
+pub(super) fn sfx_folder(name: &str) -> String {
+    format!("{name}_sfx")
+}
+/// The sounds of the clips, for the folder beside the model called `name`.
+pub fn sfx_files(doc: &Doc, name: &str) -> Vec<(String, Vec<u8>)> {
+    crate::sfx::godot_table(&sfx_clips(doc), &sfx_folder(name)).map(|t| t.1).unwrap_or_default()
 }
 
 pub fn godot_scene(name: &str, res_dir: &str) -> String {

@@ -60,7 +60,6 @@ impl Rig2d {
             .filter_map(|b| doc.bones.iter().find(|x| x.id == *b))
             .map(|b| crate::gfx::rig2d::rig::display_name(&b.name).to_string())
             .collect();
-        self.bind_set = set.iter().copied().collect();
         self.status = crate::pl(format!(
             "{n} layer(s) skinned to {} with automatic weights{} - refine with the Weights tool (W), or untick bones under Rig in the inspector",
             names.join(", "),
@@ -155,34 +154,11 @@ impl Rig2d {
                     self.attach_nodes(&[id], Some(Attach { bone: b, ..Default::default() }));
                 }
                 2 => {
-                    let all: Vec<u32> = bones.iter().map(|b| b.0).collect();
-                    let picked: Vec<u32> = {
-                        let p = self.sel_items().1;
-                        if p.is_empty() { self.qa.last_bones.iter().copied().filter(|b| all.contains(b)).collect() } else { p }
-                    };
-                    let set: Vec<u32> = if !picked.is_empty() {
-                        picked
-                    } else if self.bind_set.is_empty() {
-                        all.clone()
-                    } else {
-                        all.iter().copied().filter(|b| self.bind_set.contains(b)).collect()
-                    };
-                    let set = if set.is_empty() { all } else { set };
-                    let sh = self.sharp;
-                    if let Some(d) = self.doc.as_mut() {
-                        for l in &layers {
-                            d.auto_bind(*l, &set, sh);
-                        }
-                    }
-                    self.status = crate::pl(format!(
-                        "Skinned {} layer(s) to {} bone(s) with automatic weights: refine with the Weights tool (W)",
-                        layers.len(),
-                        set.len()
-                    ));
-                    bump_rev();
-                    self.dirty = true;
-                    self.refresh_pose();
-                    self.commit();
+                    // The bones picked together with it, else all: each point follows its nearest ones, and the list
+                    // that shows now unticks the rest. Nothing picked or used earlier counts, so it is the same every time.
+                    let picked = self.sel_items().1;
+                    let set = if picked.is_empty() { bones.iter().map(|b| b.0).collect() } else { picked };
+                    self.bind_nodes_to_bones(&[id], set);
                 }
                 _ => {}
             }
@@ -269,7 +245,6 @@ impl Rig2d {
                     }
                 });
                 if rebind && !set.is_empty() {
-                    self.bind_set = set.iter().copied().collect();
                     self.reskin(id, &set);
                 }
             }

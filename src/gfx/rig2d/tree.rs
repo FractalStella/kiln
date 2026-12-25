@@ -252,6 +252,11 @@ impl Doc {
                 t.alpha.iter_mut().for_each(|key| key.v *= alpha);
             }
         }
+        // What followed the group's bone goes on following it, unless it has a bone of its own.
+        if let Some(pin) = self.attach_of(id).cloned() {
+            let free: Vec<Id> = nodes.iter().copied().filter(|k| !self.is_bound(*k) && self.attach_of(*k).is_none()).collect();
+            self.set_attach(&free, Some(pin));
+        }
         self.remove(&[id], &[]);
         Some(Ungrouped { nodes, lost: lost.iter().filter(|l| l.1).map(|l| l.0).collect() })
     }
@@ -292,8 +297,14 @@ impl Doc {
         const ASIDE: V2 = [28.0, -28.0];
         let n = self.nodes.get(id).filter(|_| !self.fx.is_effect(id))?;
         let (name, parent) = (format!("{} copy", n.name), n.parent);
-        let copy = self.copy_node(g, id, name, ASIDE, parent, Spot::Above(id));
+        let to_parent = inv(&self.eval_pose(None, 0.0).nodes[id].parent_world);
+        let by = apply(&[to_parent[0], to_parent[1], to_parent[2], to_parent[3], 0.0, 0.0], ASIDE[0], ASIDE[1]);
+        let copy = self.copy_node(g, id, name, by, parent, Spot::Above(id));
         self.relink_copy(id, copy);
+        for t in self.anims.iter_mut().filter_map(|a| a.nodes.get_mut(&copy)) {
+            t.x.iter_mut().for_each(|k| k.v += by[0]);
+            t.y.iter_mut().for_each(|k| k.v += by[1]);
+        }
         Some(copy)
     }
     fn copy_node(&mut self, g: &Gpu, id: Id, name: String, by: V2, parent: Option<Id>, spot: Spot) -> Id {
@@ -394,6 +405,9 @@ impl Doc {
             }
             if let Some(l) = self.layer_mut(new) {
                 l.clip = l.clip.map(moved);
+            }
+            if let Some(f) = self.ext.fills.get_mut(&new) {
+                f.target = f.target.map(moved);
             }
             for m in self.ext.masks.iter_mut().filter(|m| m.target == new) {
                 if let Follow::Node(n) = m.follow {

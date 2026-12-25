@@ -5,7 +5,7 @@ use super::{
     ext::Source,
     masks::{Follow, Shape},
     mesh_carry::{MeshData, carry_mesh, carry_shape},
-    model::ImpDoc,
+    model::{ImpDoc, ImportOpts},
     rig::{
         meshgen::{self, Params},
         tracks::shift_position,
@@ -28,6 +28,10 @@ pub fn syncable(p: &Path) -> bool {
 }
 pub fn canon(path: &Path) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+fn stem(path: &Path) -> Option<String> {
+    path.file_stem().map(|s| s.to_string_lossy().into_owned())
 }
 
 /// The key of each node in the tree: its place in the file by name, with a number for the ones that share a name.
@@ -68,16 +72,34 @@ fn rest_pos(d: &Doc, id: Id) -> [f32; 2] {
     x
 }
 
+/// A picture's place on the source canvas (y down) and its size.
+type Placed = ([f32; 4], [u32; 2]);
+
+/// The pivot of a layer whose picture went from `was` to `now`, and how far that moves it on the canvas (y up). A
+/// picture of the same size takes its pivot along; painting that made it larger or smaller leaves the pivot where it
+/// was put, so that the pose and the keys still turn around the same joint.
+fn follow_pivot(pivot: [f32; 2], was: Placed, now: Placed) -> ([f32; 2], V2) {
+    let on_canvas = |p: [f32; 2], (src, [w, h]): Placed| [src[0] + p[0] * w as f32, src[1] + (1.0 - p[1]) * h as f32];
+    let old = on_canvas(pivot, was);
+    if was.1 != now.1 {
+        let (src, size) = (now.0, now.1.map(|side| side.max(1) as f32));
+        return ([(old[0] - src[0]) / size[0], 1.0 - (old[1] - src[1]) / size[1]], [0.0; 2]);
+    }
+    let new = on_canvas(pivot, now);
+    (pivot, [new[0] - old[0], old[1] - new[1]])
+}
+/// A step in a node's own space as its parent, or the bone it is pinned to, measures it.
+fn step_in_parent(xf: &Xf, by: V2) -> V2 {
+    apply(&trs(0.0, 0.0, xf.rot, xf.sx, xf.sy), by[0], by[1])
+}
+
 /// Gives a layer the picture `new` from the file. True when its mesh had to be made again.
 fn refresh_layer(doc: &mut Doc, g: &Gpu, id: Id, new: LayerData, clip: Option<Id>) -> bool {
     let Some(l) = doc.layer(id) else { return false };
     let resized = l.w != new.w || l.h != new.h || l.src[0] != new.src[0] || l.src[1] != new.src[1];
     let reshaped = l.mesh.is_contour() && (l.pick.w != new.pick.w || l.pick.h != new.pick.h || l.pick.a != new.pick.a);
     let remake = resized || reshaped;
-    let pv = l.pivot;
-    let pivot_in = |src: [f32; 4], w: u32, h: u32| [src[0] + pv[0] * w as f32, src[1] + (1.0 - pv[1]) * h as f32];
-    let (was, is) = (pivot_in(l.src, l.w, l.h), pivot_in(new.src, new.w, new.h));
-    let by = [is[0] - was[0], was[1] - is[1]];
+    let (pv, by) = follow_pivot(l.pivot, (l.src, [l.w, l.h]), (new.src, [new.w, new.h]));
     let old = remake.then(|| MeshData::of(doc, id).measured_from(by));
     let Node { xf, kind: Kind::Layer(l), .. } = &mut doc.nodes[id] else { return false };
     (l.color, l.pick, l.masks, l.clip) = (new.color, new.pick, new.masks, clip.or(l.clip));
@@ -87,8 +109,9 @@ fn refresh_layer(doc: &mut Doc, g: &Gpu, id: Id, new: LayerData, clip: Option<Id
         }
         return false;
     };
-    (xf.x, xf.y) = (xf.x + by[0], xf.y + by[1]);
-    (l.w, l.h, l.src) = (new.w, new.h, new.src);
+    let step = step_in_parent(xf, by);
+    (xf.x, xf.y) = (xf.x + step[0], xf.y + step[1]);
+    (l.w, l.h, l.src, l.pivot) = (new.w, new.h, new.src, pv);
     let m = &l.mesh;
     let mut mesh =
         Mesh { cols: m.cols, rows: m.rows, detail: m.detail, density: m.density, margin: m.margin, shade: m.shade, ..Default::default() };
@@ -107,7 +130,7 @@ fn refresh_layer(doc: &mut Doc, g: &Gpu, id: Id, new: LayerData, clip: Option<Id
     (l.mesh, l.bind) = (mesh, None);
     l.rebuild_geo(g);
     for t in doc.anims.iter_mut().filter_map(|a| a.nodes.get_mut(&id)) {
-        shift_position(t, by);
+        shift_position(t, step);
     }
     carry_mesh(doc, id, &old);
     carry_shape(doc, g, id, &old);
@@ -122,7 +145,10 @@ fn recentre(doc: &mut Doc, width: u32, height: u32) {
     if by == [0.0, 0.0] {
         return;
     }
-    let roots: Vec<Id> = doc.roots.iter().copied().filter(|i| !doc.ext.scene.attach.contains_key(i)).collect();
+    // What is pinned is measured from its bone, and a camera that follows something from what it follows.
+    let scene = &doc.ext.scene;
+    let follows = |i: &Id| scene.attach.contains_key(i) || scene.cameras.get(i).is_some_and(|c| c.follow.target.is_some());
+    let roots: Vec<Id> = doc.roots.iter().copied().filter(|i| !follows(i)).collect();
     let bones: Vec<u32> = doc.bones.iter().filter(|b| b.parent.is_none()).map(|b| b.id).collect();
     for &i in &roots {
         doc.nodes[i].xf.x += by[0];
@@ -174,11 +200,17 @@ pub struct Synced {
 }
 
 impl Doc {
-    /// Follows the file at `path` from now on; the rig was just made from it. A file that cannot be followed is none.
-    pub fn follow_file(&mut self, path: &Path) {
+    /// What the rig is called before it has a file of its own: the name of the picture it was made from.
+    pub fn title(&self) -> Option<String> {
+        self.ext.made_from.clone().or_else(|| stem(Path::new(&self.ext.source.as_ref()?.path)))
+    }
+    /// Follows the file at `path` from now on; the rig was just made from it, read with `opts`. A file that cannot be
+    /// followed is none, but the rig still has its name from it.
+    pub fn follow_file(&mut self, path: &Path, opts: ImportOpts) {
+        self.ext.made_from = stem(path);
         let path = canon(path);
         let mtime = mtime(&path).unwrap_or(0);
-        self.ext.source = syncable(&path).then(|| Source { path: path.to_string_lossy().into(), mtime, first: false });
+        self.ext.source = syncable(&path).then(|| Source { path: path.to_string_lossy().into(), mtime, first: false, opts });
         self.ext.src_skip.clear();
         self.ext.src_keys = if self.ext.source.is_some() { keys(self).into_iter().collect() } else { Default::default() };
     }
@@ -224,8 +256,7 @@ impl Doc {
             }
             let mut node = Node::group(fresh.nodes[*f].name.clone());
             (node.xf, node.hidden) = (fresh.nodes[*f].xf, fresh.nodes[*f].hidden);
-            let at = parent.map_or([0.0; 2], |p| rest_pos(self, p));
-            (node.xf.x, node.xf.y) = (places[*f][0] - at[0], places[*f][1] - at[1]);
+            node.xf = self.xf_at(parent, places[*f], &node.xf);
             if let Some(mut l) = take_layer(&mut fresh, *f) {
                 l.clip = clip;
                 node.kind = Kind::Layer(l);
@@ -243,6 +274,13 @@ impl Doc {
             self.ext.src_keys.insert(id, k.clone());
         }
         done
+    }
+    /// The transform that puts something at `place` on the canvas, upright, as a child of `parent`: a group here can be
+    /// turned, or pinned to a bone. Opacity is taken from `xf`.
+    fn xf_at(&self, parent: Option<Id>, place: V2, xf: &Xf) -> Xf {
+        let world = parent.map_or(IDENT, |p| self.eval_pose(None, 0.0).nodes[p].world);
+        let d = decompose(&mul(&inv(&world), &trs(place[0], place[1], 0.0, 1.0, 1.0)));
+        Xf { x: d.x, y: d.y, rot: d.rot, sx: d.sx, sy: d.sy, ..*xf }
     }
     /// The nodes of `fresh` that are here already, with their numbers here; also those that were deleted here.
     fn known_nodes(&self, fresh: &Doc, fresh_keys: &[(Id, String)]) -> HashMap<Id, Id> {

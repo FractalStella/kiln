@@ -3,7 +3,6 @@ pub mod convert;
 pub mod gltf_rig;
 pub mod groupclip;
 pub mod psd;
-pub mod rigforge;
 pub mod vrm;
 use crate::gfx::rig2d::model::*;
 use anyhow::{Result, bail};

@@ -377,7 +377,8 @@ impl Rig2d {
                         if shift {
                             self.x.ksel.push(ks);
                         } else {
-                            self.x.ksel = vec![ks];
+                            self.unpick_all();
+                            self.x.ksel.push(ks);
                         }
                     }
                     self.x.cv.drag = CDrag::Keys { last: p, anchor: ks.t as f32 / 1e4 };
@@ -469,6 +470,9 @@ impl Rig2d {
                     if let Some(p) = resp.interact_pointer_pos().or(ui.input(|i| i.pointer.latest_pos())) {
                         let r = Rect::from_two_pos(from, p);
                         let mut s = if add { base } else { vec![] };
+                        if !add {
+                            self.unpick_all();
+                        }
                         for (k, ks) in &pts {
                             if r.contains(*k) && !s.contains(ks) {
                                 s.push(*ks);
@@ -490,12 +494,13 @@ impl Rig2d {
                             self.x.ksel.push(ks);
                         }
                     } else {
-                        self.x.ksel = vec![ks];
+                        self.unpick_all();
+                        self.x.ksel.push(ks);
                     }
                     self.t = ks.t as f32 / 1e4;
                 } else {
                     if !shift && !ruler.contains(p) {
-                        self.x.ksel.clear();
+                        self.unpick_all();
                     }
                     if p.x >= plot.min.x {
                         self.t = snap(x2t(p.x).clamp(0.0, a.length));

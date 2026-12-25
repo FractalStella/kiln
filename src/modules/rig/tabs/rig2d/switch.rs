@@ -251,46 +251,21 @@ impl Rig2d {
         });
         ui.horizontal_wrapped(|ui| {
             if crate::theme::small(ui, "Key switch").on_hover_text("Record the shown option as a stepped key at the playhead").clicked() { if self.mode != Mode::Animate { self.set_mode(Mode::Animate); } self.set_switch(id, cur); self.status = format!("switch key at {:.2}s", self.t); }
-            if crate::theme::small(ui, "Bind options to bones").on_hover_text("Skin every option layer to the same bones (the ones ticked in a layer's Rig section, else all) so the set follows the skeleton whichever option is shown").clicked() { self.bind_switch_options(id); }
+            if crate::theme::small(ui, "Bind options to bones").on_hover_text("Skin every option layer to the same bones (the ones an option uses already, else all) so the set follows the skeleton whichever option is shown").clicked() { self.bind_switch_options(id); }
             if crate::theme::small(ui, "To group").on_hover_text("Back to a plain group (shows every child)").clicked() { if let Some(d) = self.doc.as_mut() { d.unmake_switch(id); } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
         });
         crate::theme::note(ui, crate::theme::Tone::Gold, "Keys 1-9 pick an option (Animate: records a step key).");
     }
     fn bind_switch_options(&mut self, sw: Id) {
-        let set: Vec<u32> = match &self.doc {
-            Some(d) => d.bones.iter().map(|b| b.id).filter(|b| self.bind_set.is_empty() || self.bind_set.contains(b)).collect(),
-            None => return,
-        };
-        if set.is_empty() {
+        let Some(d) = &self.doc else { return };
+        if d.bones.is_empty() {
             self.status = "Draw bones first".into();
             return;
         }
-        let sharp = self.sharp;
-        let mut n = 0;
-        if let Some(d) = self.doc.as_mut() {
-            let states = d.ext.rigx.switches.get(&sw).map(|s| s.states.clone()).unwrap_or_default();
-            fn layers(d: &Doc, id: Id, out: &mut Vec<Id>, depth: usize) {
-                if d.layer(id).is_some() {
-                    out.push(id);
-                } else if depth < 8 {
-                    for c in d.children(id) {
-                        layers(d, *c, out, depth + 1);
-                    }
-                }
-            }
-            let mut ls = vec![];
-            for s in states {
-                layers(d, s, &mut ls, 0);
-            }
-            for l in ls {
-                d.auto_bind(l, &set, sharp);
-                n += 1;
-            }
-        }
-        bump_rev();
-        self.dirty = true;
-        self.refresh_pose();
-        self.commit();
-        self.status = crate::pl(format!("{n} option layer(s) skinned to {} bone(s)", set.len()));
+        let options = d.ext.rigx.switches.get(&sw).map(|s| s.states.clone()).unwrap_or_default();
+        let used = |b: &u32| d.layers_under(&options).iter().filter_map(|l| d.layer(*l)?.bind.as_ref()).any(|x| x.bones.contains(b));
+        let all: Vec<u32> = d.bones.iter().map(|b| b.id).collect();
+        let used: Vec<u32> = all.iter().copied().filter(used).collect();
+        self.bind_nodes_to_bones(&options, if used.is_empty() { all } else { used });
     }
 }
