@@ -6,6 +6,7 @@ mod person;
 mod table;
 
 use crate::{
+    github_login::Question,
     modules::{
         Tab, TabCtx,
         git::tabs::projects::{net, remote},
@@ -17,7 +18,7 @@ use crate::{
 use eframe::egui;
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, mpsc},
+    sync::{Arc, Mutex},
 };
 
 /// The search field in the bar: wide enough for a name, and never narrower than a few letters.
@@ -25,8 +26,6 @@ const FIND_W: f32 = 220.0;
 const FIND_MIN: f32 = 100.0;
 /// How long the cards and commits shown for people are good for.
 const WORK_AGE: f64 = 20.0;
-
-type Fetched = mpsc::Receiver<anyhow::Result<remote::People>>;
 
 /// The project's cards and commits, read in the background.
 #[derive(Default)]
@@ -100,7 +99,7 @@ pub struct TeamTab {
     /// Why the list cannot be read, and so not be saved either.
     blocked: Option<String>,
     from: Option<PathBuf>,
-    fetching: Option<Fetched>,
+    asked: Question<remote::People>,
     /// Who can open the project on GitHub, once asked.
     access: Option<remote::People>,
     earlier: Vec<Member>,
@@ -128,7 +127,7 @@ impl TeamTab {
             error: String::new(),
             blocked: team::source().as_deref().and_then(unreadable),
             from: team::source(),
-            fetching: None,
+            asked: Question::default(),
             access: None,
             earlier: earlier_people(),
             work: Work::default(),
@@ -150,7 +149,7 @@ impl TeamTab {
             self.from = team::source();
             (self.sel, self.draft, self.access) = (0, None, None);
             // An answer about the last project must not land in this one.
-            (self.nameless_me, self.fetching) = (None, None);
+            (self.nameless_me, self.asked) = (None, Question::default());
             self.check_readable();
             self.earlier = earlier_people();
             self.error.clear();
@@ -270,38 +269,18 @@ impl TeamTab {
     /// Asks GitHub who can open the project, signing in first if needed.
     fn ask_github(&mut self, ctx: &egui::Context) {
         let Some(slug) = self.slug() else { return };
-        let token = net::load().token;
-        if token.is_empty() {
-            crate::github_login::ask_then("Sign in to add your GitHub collaborators.", "team_people");
-            return;
-        }
-        let (tx, rx) = mpsc::channel();
-        self.fetching = Some(rx);
-        let ctx = ctx.clone();
-        std::thread::spawn(move || {
-            let _ = tx.send(remote::project_people(&token, &slug));
-            ctx.request_repaint();
-        });
+        let sign_in = ("Sign in to add your GitHub collaborators.", "team_people");
+        self.asked.ask(ctx, sign_in, move |token| remote::project_people(token, &slug));
     }
 
-    fn poll_github(&mut self, ctx: &egui::Context) {
-        let Some(rx) = &self.fetching else { return };
-        match rx.try_recv() {
-            Ok(done) => {
-                self.fetching = None;
-                match done {
-                    Ok(people) => {
-                        self.error.clear();
-                        self.access = Some(people);
-                    }
-                    Err(e) => {
-                        if !crate::github_login::ask_if_auth(&format!("{e:#}")) {
-                            self.error = format!("{e:#}");
-                        }
-                    }
-                }
+    fn take_answer(&mut self) {
+        match self.asked.answer() {
+            Some(Ok(people)) => {
+                self.error.clear();
+                self.access = Some(people);
             }
-            Err(_) => ctx.request_repaint_after(std::time::Duration::from_millis(250)),
+            Some(Err(e)) => self.error = format!("{e:#}"),
+            None => {}
         }
     }
 }
@@ -390,7 +369,7 @@ impl Tab for TeamTab {
         self.reload();
         let project = crate::workspace::current_folder();
         self.work.refresh(&ctx, project.as_deref());
-        self.poll_github(&ctx);
+        self.take_answer();
         if crate::github_login::ready("team_people") {
             self.ask_github(&ctx);
         }

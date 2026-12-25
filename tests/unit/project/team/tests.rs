@@ -36,3 +36,17 @@ fn a_damaged_list_of_people_is_not_saved_over() {
         assert_eq!(check(&file).is_ok(), fine, "{text}");
     }
 }
+#[test]
+fn a_person_goes_to_the_team_of_a_project_that_is_not_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = dir.path();
+    let dee = || Member { name: "dee".into(), github: "@dee".into(), ..Default::default() };
+    add_to(project, dee()).unwrap();
+    assert!(!own_file(project).exists(), "a folder that is no Kiln project stays as it is");
+    std::fs::write(project.join(crate::workspace::MARK), "{}").unwrap();
+    add_to(project, dee()).unwrap();
+    add_to(project, dee()).unwrap();
+    assert_eq!(read(Some(&own_file(project))).names(), ["dee"]);
+    std::fs::write(own_file(project), "{\"members\":[").unwrap();
+    assert!(add_to(project, dee()).is_err());
+}

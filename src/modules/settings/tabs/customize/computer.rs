@@ -1,65 +1,34 @@
 //! Settings' "This computer" page: who you are here, which your commits, cards and files carry.
+use crate::github_login::{self, Question};
+use crate::modules::git::tabs::projects::remote;
 use crate::team::{self, Member};
 use crate::theme;
 use eframe::egui::{self, RichText};
-use std::sync::mpsc;
+
+/// The sign-in that "Connect GitHub" waits for.
+const CONNECT: &str = "computer_connect";
 
 #[derive(Default)]
 pub(super) struct Computer {
-    fetching: Option<mpsc::Receiver<anyhow::Result<Member>>>,
+    github: Question<Member>,
     error: String,
 }
 
 impl Computer {
-    /// Marks `person` as you, adding them to the list if they are not in it.
-    fn be(&mut self, person: Member) {
-        let mut list = team::load();
-        list.recognise(Some(person));
-        self.error = team::keep_me(&list).err().map(|e| format!("{e:#}")).unwrap_or_default();
-    }
-
-    fn connect(&mut self, ctx: &egui::Context) {
-        let token = crate::modules::git::tabs::projects::net::load().token;
-        if token.is_empty() {
-            crate::github_login::ask_then("Sign in to add yourself from GitHub.", "computer_connect");
-            return;
-        }
-        let (tx, rx) = mpsc::channel();
-        self.fetching = Some(rx);
-        let ctx = ctx.clone();
-        std::thread::spawn(move || {
-            let _ = tx.send(crate::modules::git::tabs::projects::remote::my_profile(&token));
-            ctx.request_repaint();
-        });
-    }
-
-    fn poll(&mut self, ctx: &egui::Context) {
-        let Some(rx) = &self.fetching else { return };
-        let Ok(done) = rx.try_recv() else {
-            ctx.request_repaint_after(std::time::Duration::from_millis(250));
-            return;
-        };
-        self.fetching = None;
-        match done {
-            Ok(me) => {
-                crate::modules::notify(crate::modules::Level::Success, format!("Connected to GitHub as {}", me.name));
-                self.be(me);
-            }
-            Err(e) => {
-                if !crate::github_login::ask_if_auth(&format!("{e:#}")) {
-                    self.error = format!("{e:#}");
-                }
-            }
-        }
+    fn be(&mut self, person: anyhow::Result<Member>) -> Option<String> {
+        let done = person.and_then(team::be);
+        self.error = done.as_ref().err().map(|e| format!("{e:#}")).unwrap_or_default();
+        done.ok()
     }
 
     pub(super) fn ui(&mut self, ui: &mut egui::Ui) {
-        self.poll(ui.ctx());
-        let ready = crate::github_login::ready("computer_connect");
-        let signed_in = crate::github_login::who();
+        if let Some(name) = self.github.answer().and_then(|me| self.be(me)) {
+            crate::modules::notify(crate::modules::Level::Success, format!("Connected to GitHub as {name}"));
+        }
+        let signed_in = github_login::who();
         let me = team::load().mine().map(|m| m.name.clone());
-        let busy = self.fetching.is_some();
-        let (mut connect, mut from_git) = (ready, false);
+        let busy = self.github.busy();
+        let (mut connect, mut from_git) = (github_login::ready(CONNECT), false);
         theme::section(ui, "You");
         theme::kit::setting_row(ui, "Your name", "Cards, commits and files with this name count as yours", |ui| {
             ui.horizontal_wrapped(|ui| match &me {
@@ -88,7 +57,7 @@ impl Computer {
                                 .clicked();
                         }
                         if theme::quiet_button(ui, "Account…", "See who is signed in, or sign out to use another account").clicked() {
-                            crate::github_login::account();
+                            github_login::account();
                         }
                     }
                 })
@@ -101,11 +70,13 @@ impl Computer {
             ui.colored_label(theme::DANGER, &self.error);
         }
         if connect {
-            self.connect(ui.ctx());
+            self.github.ask(ui.ctx(), ("Sign in to add yourself from GitHub.", CONNECT), remote::my_profile);
         }
         if from_git {
             match team::from_git() {
-                Some(person) => self.be(person),
+                Some(person) => {
+                    self.be(Ok(person));
+                }
                 None => self.error = "Git has no name set on this computer. In Team, press 'Add person', then 'This is me'".into(),
             }
         }

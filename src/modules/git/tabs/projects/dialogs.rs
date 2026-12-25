@@ -233,14 +233,9 @@ impl Projects {
             let (token, who, project) = (self.cfg.token.clone(), name.trim().to_string(), project.to_path_buf());
             self.spawn("Sending the invitation…", After::None, move |_| {
                 let done = remote::add_collaborator(&token, &slug, &who)?;
-                // Team keeps the people of the project you are working in, which can be another one.
-                if crate::workspace::current_folder().as_deref() != Some(project.as_path()) {
-                    return Ok(done);
-                }
-                let mut team = crate::team::load();
                 let login = who.trim_start_matches('@').to_string();
-                team.add(crate::team::Member { name: login.clone(), github: format!("@{login}"), ..Default::default() });
-                crate::team::store(&team)?;
+                let person = crate::team::Member { name: login.clone(), github: format!("@{login}"), ..Default::default() };
+                crate::team::add_to(&project, person).context("The invitation was sent, but Team could not add them")?;
                 Ok::<_, anyhow::Error>(done)
             });
         } else if answer.waiting() {

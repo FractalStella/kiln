@@ -87,7 +87,7 @@ pub(crate) struct Commit {
     pub(super) body: String,
     with: Vec<String>,
     skip: std::collections::BTreeSet<String>,
-    profile: Option<mpsc::Receiver<anyhow::Result<crate::team::Member>>>,
+    profile: crate::github_login::Question<crate::team::Member>,
     pub(crate) branch: String,
     picked: Option<String>,
     preview: Option<Preview>,
@@ -718,33 +718,13 @@ impl Commit {
     }
 
     fn identity(&mut self, ui: &mut egui::Ui, team: &crate::team::Team) {
-        if let Some(rx) = &self.profile {
-            match rx.try_recv() {
-                Ok(done) => {
-                    self.profile = None;
-                    match done {
-                        Ok(me) => {
-                            let mut team = team.clone();
-                            let at = team.add(me);
-                            team.me = team.members[at].name.clone();
-                            let saved = crate::team::set_identity(Some(&team.members[at])).and_then(|_| crate::team::store(&team));
-                            match saved {
-                                Err(e) => notify(Level::Error, format!("{e:#}")),
-                                Ok(()) => {
-                                    self.look.unnamed = unnamed(&self.project);
-                                    notify(Level::Success, format!("Connected to GitHub as {}", team.members[at].name));
-                                }
-                            }
-                        }
-                        Err(e) => {
-                            if !crate::github_login::ask_if_auth(&format!("{:#}", e)) {
-                                notify(Level::Error, format!("{e:#}"));
-                            }
-                        }
-                    }
-                }
-                Err(_) => ui.ctx().request_repaint_after(Duration::from_millis(250)),
+        match self.profile.answer().map(|me| me.and_then(crate::team::be)) {
+            Some(Ok(name)) => {
+                self.look.unnamed = unnamed(&self.project);
+                notify(Level::Success, format!("Connected to GitHub as {name}"));
             }
+            Some(Err(e)) => notify(Level::Error, format!("{e:#}")),
+            None => {}
         }
         let mine = team.mine().cloned();
         let mut pick: Option<String> = None;
@@ -791,7 +771,7 @@ impl Commit {
                         let link = crate::theme::kit::link(ui, WHO).on_hover_text(tip);
                         menu::of(&link).stays_open().show(|ui| people(ui, &mut pick, &mut connect, &mut open_team));
                     }
-                    if self.profile.is_some() {
+                    if self.profile.busy() {
                         ui.spinner();
                     }
                 });
@@ -807,18 +787,7 @@ impl Commit {
             self.look.unnamed = unnamed(&self.project);
         }
         if connect || crate::github_login::ready("git_connect") {
-            let token = super::net::load().token;
-            if token.is_empty() {
-                crate::github_login::ask_then("Sign in to fill in your name, e-mail and handle", "git_connect");
-            } else {
-                let (tx, rx) = mpsc::channel();
-                self.profile = Some(rx);
-                let ctx = ui.ctx().clone();
-                std::thread::spawn(move || {
-                    let _ = tx.send(super::remote::my_profile(&token));
-                    ctx.request_repaint();
-                });
-            }
+            self.profile.ask(ui.ctx(), ("Sign in to fill in your name, e-mail and handle", "git_connect"), super::remote::my_profile);
         }
         if open_team {
             crate::modules::mailbox::post("workspace", "module", "team".to_string());
