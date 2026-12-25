@@ -125,33 +125,8 @@ struct Player::Inner {
 	std::vector<std::string> variables;
 	std::vector<std::string> knots;
 	std::map<ink::hash_t, std::string> knot_at; // the knot or stitch that holds a place
-	std::map<std::string, Function> functions;
 	Value answer; // keeps a function's text alive until inkcpp has copied it
 	Checkpoint last;
-
-	void bind_all() {
-		for (const auto &f : functions) {
-			bind(f.first, f.second);
-		}
-	}
-
-	void bind(const std::string &p_name, const Function &p_function) {
-		runner->bind(p_name.c_str(), [this, p_function](size_t p_count, const rt::value *p_args) -> rt::value {
-			std::vector<Value> args;
-			// inkcpp hands them over last one first.
-			for (size_t i = p_count; i-- > 0;) {
-				args.push_back(from_ink(p_args[i]));
-			}
-			answer = p_function(args);
-			return to_ink(answer);
-		});
-	}
-
-	void start(rt::globals p_globals, rt::runner p_runner) {
-		globals = p_globals;
-		runner = p_runner;
-		bind_all();
-	}
 
 	std::string knot() const {
 		auto found = knot_at.find(runner->get_current_knot());
@@ -195,7 +170,57 @@ struct Player::Inner {
 Player::Player() = default;
 Player::~Player() = default;
 
+void Player::bind_now(const std::string &p_name) {
+	in->runner->bind(p_name.c_str(), [this, function = functions[p_name]](size_t p_count, const rt::value *p_args) -> rt::value {
+		std::vector<Value> args;
+		// inkcpp hands them over last one first.
+		for (size_t i = p_count; i-- > 0;) {
+			args.push_back(from_ink(p_args[i]));
+		}
+		in_function = true;
+		in->answer = function(args);
+		in_function = false;
+		return to_ink(in->answer);
+	});
+}
+
+void Player::bind_all() {
+	for (const auto &f : functions) {
+		bind_now(f.first);
+	}
+}
+
+void Player::start_over() {
+	in->globals = in->story->new_globals();
+	in->runner = in->story->new_runner(in->globals);
+	bind_all();
+}
+
+bool Player::movable() {
+	if (in_function) {
+		error = "A function of the story cannot move, open or load the story that called it";
+	}
+	return in && !in_function;
+}
+
+// Plays from a snapshot. False when this story has no such place any more: inkcpp then gives nothing back.
+bool Player::restore(const std::string &p_shot) {
+	std::unique_ptr<rt::snapshot> shot(rt::snapshot::from_binary((const unsigned char *)p_shot.data(), p_shot.size(), false));
+	rt::globals globals = in->story->new_globals_from_snapshot(*shot);
+	rt::runner runner = globals ? in->story->new_runner_from_snapshot(*shot, globals) : rt::runner();
+	if (!runner) {
+		return false;
+	}
+	in->globals = globals;
+	in->runner = runner;
+	bind_all();
+	return true;
+}
+
 bool Player::open(const std::string &p_story) {
+	if (in_function) {
+		return movable();
+	}
 	in.reset();
 	auto made = std::make_unique<Inner>();
 	size_t at = MARK_SIZE;
@@ -213,12 +238,18 @@ bool Player::open(const std::string &p_story) {
 	}
 	made->hash = hash_of(p_story);
 	made->bytes = p_story.substr(at);
-	TRY_INK({
-		made->story.reset(rt::story::from_binary((const unsigned char *)made->bytes.data(), made->bytes.size(), false));
-		rt::globals globals = made->story->new_globals();
-		made->start(globals, made->story->new_runner(globals));
-	})
 	in = std::move(made);
+	if (!begin()) {
+		in.reset();
+	}
+	return in != nullptr;
+}
+
+bool Player::begin() {
+	TRY_INK({
+		in->story.reset(rt::story::from_binary((const unsigned char *)in->bytes.data(), in->bytes.size(), false));
+		start_over();
+	})
 	return true;
 }
 
@@ -228,14 +259,14 @@ const std::vector<std::string> &Player::knots() const {
 }
 
 void Player::bind(const std::string &p_name, Function p_function) {
+	functions[p_name] = p_function;
 	if (in) {
-		in->functions[p_name] = p_function;
-		in->bind(p_name, p_function);
+		bind_now(p_name);
 	}
 }
 
 bool Player::jump(const std::string &p_knot) {
-	if (!in) {
+	if (!movable()) {
 		return false;
 	}
 	TRY_INK({
@@ -253,7 +284,7 @@ bool Player::can_continue() const {
 }
 
 bool Player::next(Line &r_line) {
-	if (!can_continue()) {
+	if (!movable() || !can_continue()) {
 		return false;
 	}
 	TRY_INK({
@@ -282,7 +313,7 @@ std::vector<Line> Player::choices() const {
 }
 
 bool Player::choose(size_t p_index) {
-	if (p_index >= choices().size()) {
+	if (!movable() || p_index >= choices().size()) {
 		return false;
 	}
 	TRY_INK({
@@ -333,25 +364,18 @@ Save Player::save() const {
 }
 
 bool Player::load(const Save &p_save, Loaded &r_loaded) {
-	if (!in) {
+	if (!movable()) {
 		return false;
 	}
 	bool same_build = p_save.word_size == sizeof(size_t);
-	auto from = [this](const std::string &p_shot) {
-		std::unique_ptr<rt::snapshot> shot(rt::snapshot::from_binary((const unsigned char *)p_shot.data(), p_shot.size(), false));
-		rt::globals globals = in->story->new_globals_from_snapshot(*shot);
-		in->start(globals, in->story->new_runner_from_snapshot(*shot, globals));
-	};
 	TRY_INK({
-		if (same_build && p_save.story == in->hash && !p_save.now.empty()) {
-			from(p_save.now);
+		if (same_build && p_save.story == in->hash && !p_save.now.empty() && restore(p_save.now)) {
 			in->last = p_save.last;
 			r_loaded = Loaded::EXACT;
 			return true;
 		}
 		// A changed story. Its own start values first: inkcpp gives a variable that is new to the save no proper value.
-		rt::globals fresh = in->story->new_globals();
-		in->start(fresh, in->story->new_runner(fresh));
+		start_over();
 		in->last = Checkpoint();
 		Variables wanted = in->values();
 		const Checkpoint &last = p_save.last;
@@ -362,16 +386,17 @@ bool Player::load(const Save &p_save, Loaded &r_loaded) {
 			}
 		}
 		bool known = std::find(in->knots.begin(), in->knots.end(), last.knot) != in->knots.end();
-		r_loaded = !known ? Loaded::VARIABLES : same_build ? Loaded::CHECKPOINT : Loaded::KNOT;
-		if (r_loaded == Loaded::CHECKPOINT) {
-			from(last.shot);
-		} else if (r_loaded == Loaded::KNOT) {
-			jump(last.knot);
+		if (known && same_build && !last.shot.empty() && restore(last.shot)) {
+			r_loaded = Loaded::CHECKPOINT;
+		} else if (known && jump(last.knot)) {
+			r_loaded = Loaded::KNOT;
+		} else {
+			r_loaded = Loaded::VARIABLES;
 		}
 		for (const auto &v : wanted) {
 			set_variable(v.first, v.second);
 		}
-		in->remember(known ? last.knot : "");
+		in->remember(r_loaded == Loaded::VARIABLES ? "" : last.knot);
 	})
 	return true;
 }

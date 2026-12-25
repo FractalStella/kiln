@@ -85,6 +85,7 @@ eframe 0.37.0 (MIT/Apache-2.0, unchanged licence) is vendored, used through `[pa
 
 | Crate | Version | Licence | What it is | What Kiln uses it for |
 |---|---|---|---|---|
+| bladeink-compiler | 2.1.0 | Apache-2.0 | Ink compiler | compiles the test stories of tools/ink_check.sh, in a small program of its own (approved 2026-12-25) |
 | egui_kittest | 0.37 | MIT/Apache-2.0 | egui test harness | runs the UI without a window, so tests can click and take screenshots |
 | naga | 30 | MIT/Apache-2.0 | shader translator | checks that Kiln's WGSL shaders are valid |
 

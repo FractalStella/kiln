@@ -53,6 +53,15 @@ bool compile(const std::string &p_json, std::string &r_story, std::string &r_err
 class Player {
 	struct Inner;
 	std::unique_ptr<Inner> in;
+	std::map<std::string, Function> functions;
+	bool in_function = false; // the story waits for a bound function: it must not be moved or closed under it
+
+	void bind_now(const std::string &p_name);
+	bool begin();
+	void start_over();
+	void bind_all();
+	bool restore(const std::string &p_shot);
+	bool movable();
 
 public:
 	std::string error;
@@ -63,6 +72,7 @@ public:
 	bool open(const std::string &p_story);
 	// Every knot, and every stitch as knot.stitch.
 	const std::vector<std::string> &knots() const;
+	// Also before `open`, and kept for the next story. The function may read and set variables, not move the story.
 	void bind(const std::string &p_name, Function p_function);
 
 	bool jump(const std::string &p_knot);

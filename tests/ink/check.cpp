@@ -1,4 +1,5 @@
-// Checks kiln_ink::Player without Godot: tools/ink_check.sh. Arguments: the compiled JSON of gate, gate_changed, gate_renamed.
+// Checks kiln_ink::Player without Godot. Not in tests/unit, which is Rust: tools/ink_check.sh builds and runs it with
+// the compiled JSON of gate, gate_changed, gate_renamed, gate_fewer and gate_inline.
 #include "ink_player.h"
 
 #include <cstdio>
@@ -36,7 +37,7 @@ static std::vector<std::string> read(Player &p) {
 }
 
 int main(int argc, char **argv) {
-	if (argc != 4) {
+	if (argc != 6) {
 		return 2;
 	}
 	std::string gate = story(argv[1]), changed = story(argv[2]), renamed = story(argv[3]);
@@ -127,6 +128,28 @@ int main(int argc, char **argv) {
 	CHECK(web.choose(1));
 	read(web);
 	CHECK(!web.can_continue() && web.choices().empty());
+	// The choice taken is gone from its knot: that knot starts again.
+	Player three, fewer;
+	auto moves = [&](Player &on) {
+		on.bind("title", [&](const std::vector<Value> &) -> Value {
+			Loaded any;
+			Line none;
+			CHECK(!on.next(none) && !on.jump("gate") && !on.open(gate) && !on.load(start, any) && !on.choose(0));
+			CHECK(on.set_variable("gold", 7));
+			return std::string("Ana");
+		});
+	};
+	moves(three); // before the story is opened
+	CHECK(three.open(story(argv[5])) && read(three).size() == 1 && three.choose(2));
+	Save third = three.save();
+	lines = read(three);
+	CHECK(lines.size() == 2 && lines[1] == "Ana goes on." && std::get<int32_t>(three.variables()["gold"]) == 7);
+	CHECK(fewer.open(story(argv[4])) && fewer.load(third, how) && how == Loaded::KNOT);
+	moves(fewer);
+	CHECK(fewer.load(third, how) && how == Loaded::KNOT);
+	lines = read(fewer);
+	CHECK(lines.size() == 1 && lines[0] == "One way left, 5 gold.");
+
 	printf(failed ? "%d failed\n" : "all passed\n", failed);
 	return failed != 0;
 }

@@ -117,6 +117,8 @@ bool KilnInk::can_continue() const {
 }
 
 Dictionary KilnInk::next() {
+	// A function the story calls may let go of the last reference to it.
+	const Ref<KilnInk> keep(this);
 	kiln_ink::Line line;
 	return player.next(line) ? to_dictionary(line) : Dictionary();
 }
