@@ -30,6 +30,6 @@ fn faded_code_keeps_its_colours_but_weaker() {
     };
     let (word, rest) = (colour_at(&job, 4), colour_at(&job, 10));
     fade(&mut job, text, &[(4, 7)]);
-    assert_eq!(colour_at(&job, 4), word.gamma_multiply(0.5));
+    assert_eq!(colour_at(&job, 4), word.gamma_multiply(FADE));
     assert_eq!(colour_at(&job, 10), rest);
 }

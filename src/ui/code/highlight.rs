@@ -252,10 +252,14 @@ pub fn recolor(job: &mut LayoutJob, text: &str, spans: &[(usize, usize, Color32)
     restyle(job, text, spans, |_, new| new);
 }
 
+/// Weaker than docs/design.md allows for text (4.5:1), so that unused code steps back and keeps its colours. Whether
+/// that exception stays is an open question (docs/status/questions.md).
+const FADE: f32 = 0.6;
+
 /// Lets these pieces (in letters) keep their colours, but weaker.
 pub fn fade(job: &mut LayoutJob, text: &str, spans: &[(usize, usize)]) {
     let spans: Vec<(usize, usize, ())> = spans.iter().map(|(from, to)| (*from, *to, ())).collect();
-    restyle(job, text, &spans, |old, ()| old.gamma_multiply(0.5));
+    restyle(job, text, &spans, |old, ()| old.gamma_multiply(FADE));
 }
 
 fn restyle<T: Copy>(job: &mut LayoutJob, text: &str, spans: &[(usize, usize, T)], colour: impl Fn(Color32, T) -> Color32) {
