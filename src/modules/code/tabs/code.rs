@@ -240,6 +240,7 @@ impl Code {
         self.docs.retain(|d| d.dirty());
         self.cur = 0;
         self.ide.reset();
+        self.forget_checks();
         self.term = None;
         self.run_term = None;
         // Tabs with unsaved text stay open, and so does what is known about their files.

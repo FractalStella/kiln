@@ -120,7 +120,8 @@ impl Code {
     pub(super) fn git_saved(&mut self, path: &Path) {
         self.checks.heads.remove(path);
         self.checks.blames.remove(path);
-        // It may have read the text before this one.
+        // They may have read what was there before.
+        self.checks.head_job = None;
         self.checks.blaming = None;
     }
 
@@ -164,6 +165,12 @@ impl Code {
         if let Some(d) = self.docs.get_mut(self.cur) {
             d.notes = notes;
         }
+    }
+
+    /// For another folder: its tests stop, and answers still on their way about the old one are not taken.
+    pub(super) fn forget_checks(&mut self) {
+        self.checks = Checks { blame_on: self.checks.blame_on, ..Default::default() };
+        self.forget_script_tests();
     }
 
     fn tests_running(&self) -> bool {

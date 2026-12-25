@@ -314,7 +314,8 @@ impl Places {
 }
 impl State {
     /// Leaves out what `to` has no number for, and gives the rest their new numbers wherever a layer or group is named.
-    /// The fields are all listed, so a new one does not compile until it is decided here.
+    /// The fields of the document's own parts are all listed, so a new one does not compile until it is decided here. A new
+    /// layer number inside a clip, mask, bend, drive or camera is not caught: give it its new number here too.
     fn renumber(&mut self, to: &Places) {
         let State { nodes, roots, bones: _, anims, next_id: _, ext, fx } = self;
         let mut old = 0..;

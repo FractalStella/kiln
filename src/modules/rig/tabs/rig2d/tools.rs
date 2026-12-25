@@ -673,5 +673,3 @@ impl Rig2d {
         }
     }
 }
-
-impl Rig2d {}
