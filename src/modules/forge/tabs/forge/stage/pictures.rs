@@ -202,7 +202,10 @@ pub(super) fn thumbnails(project: &Path, width: u32, height: u32, force: bool) -
         }
     }
     if made > 0 {
-        let _ = crate::util::files::save_file(&file, serde_json::to_string_pretty(&moments).unwrap_or_default() + "\n");
+        let text = serde_json::to_string_pretty(&moments).unwrap_or_default() + "\n";
+        if let Err(e) = crate::project::save_game_json(&file, &text) {
+            notes.push(format!("moments.json: {e:#}"));
+        }
     }
     (made, notes)
 }
@@ -353,10 +356,9 @@ pub(super) fn platform_compression(project: &Path, folder: &Path, target: &str) 
     let mut n = batch_import_value(folder, "compress/mode", mode);
     n += batch_import_value(folder, "compress/high_quality", high);
     if target == "mobile" || target == "web" {
-        let file = project.join(crate::project::godot::GAME_FILE);
-        let text = std::fs::read_to_string(&file)?;
-        let text = super::pcfg::set(&text, "rendering/textures/vram_compression/import_etc2_astc", "true");
-        crate::util::files::save_file(&file, text)?;
+        crate::project::godot::edit_settings(project, |text| {
+            super::pcfg::set(text, "rendering/textures/vram_compression/import_etc2_astc", "true")
+        })?;
     }
     Ok(n)
 }

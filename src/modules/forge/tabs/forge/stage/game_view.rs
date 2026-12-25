@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{Pos2, Rect, Stroke, pos2, vec2};
+use eframe::egui::{Pos2, Rect, pos2, vec2};
 
 pub const FIT_PROJECT: usize = 8;
 pub const ASPECTS: [(&str, Option<(f32, f32)>, Option<(u32, u32)>); 9] = [
@@ -387,10 +387,7 @@ impl Engine {
             self.sync_runtime_select(mode >= 1);
         }
         if mode == 0 || (mode == 1 && self.game_host.is_some()) {
-            let (sent, frame): ((u32, u32), (usize, usize)) = (self.xf.x.game.sent, self.xf.x.game.frame);
-            let margin: (f32, f32) = (0.0, 0.0);
-            let _ = (sent, frame);
-            self.game_forward_input(&response, image, &to_view, margin);
+            self.game_forward_input(&response, image, &to_view);
             return;
         }
         self.game_release_all();
@@ -446,7 +443,7 @@ impl Engine {
         }
     }
 
-    fn game_forward_input(&mut self, response: &egui::Response, image: Rect, to_view: &dyn Fn(Pos2) -> (f32, f32), margin: (f32, f32)) {
+    fn game_forward_input(&mut self, response: &egui::Response, image: Rect, to_view: &dyn Fn(Pos2) -> (f32, f32)) {
         let ctx: egui::Context = response.ctx.clone();
         let focused: bool = response.has_focus();
         let window_lost: bool =
@@ -551,10 +548,7 @@ impl Engine {
         let located: Option<(f32, f32)> = response
             .hover_pos()
             .or(response.interact_pointer_pos())
-            .map(|point| {
-                let (vx, vy): (f32, f32) = to_view(point);
-                (vx + margin.0, vy + margin.1)
-            })
+            .map(to_view)
             // egui has no hover position on some frames; a captured mouse must still deliver its relative motion.
             .or(game.last_pos.filter(|_| captured));
         if let Some((x, y)) = located {
@@ -670,7 +664,6 @@ impl Engine {
             }
         }
         game.mods_sent = now;
-        let _ = Stroke::NONE;
     }
 
     pub(super) fn game_release_all(&mut self) {

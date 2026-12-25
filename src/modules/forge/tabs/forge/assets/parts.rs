@@ -1126,6 +1126,11 @@ pub(super) fn plan_pull(project: &Path, store: &Path, slug_key: &str) -> anyhow:
     Ok((items, part))
 }
 
+/// Copies a file you changed to `<name>.mine` beside it. The library's version replaces it only when that worked.
+fn keep_mine(file: &Path) -> std::io::Result<u64> {
+    std::fs::copy(file, file.with_extension(format!("{}.mine", file.extension().and_then(|e| e.to_str()).unwrap_or("bak"))))
+}
+
 pub(super) fn apply_pull(project: &Path, store: &Path, slug_key: &str, take_theirs: &BTreeSet<String>) -> anyhow::Result<usize> {
     let (items, part) = plan_pull(project, store, slug_key)?;
     let mut reg = registry(project);
@@ -1147,10 +1152,7 @@ pub(super) fn apply_pull(project: &Path, store: &Path, slug_key: &str, take_thei
             }
             PullStatus::Merge if !take_theirs.contains(&it.rel) => {
                 if let Some((bytes, _)) = try_merge(project, store, &part, &installed, &it.rel, &inc[&it.rel]) {
-                    let _ = std::fs::copy(
-                        &dest,
-                        dest.with_extension(format!("{}.mine", dest.extension().and_then(|e| e.to_str()).unwrap_or("bak"))),
-                    );
+                    keep_mine(&dest)?;
                     crate::util::files::save_file(&dest, bytes)?;
                     inst.files.insert(it.rel.clone(), hash(&inc[&it.rel]));
                     changed += 1;
@@ -1158,10 +1160,7 @@ pub(super) fn apply_pull(project: &Path, store: &Path, slug_key: &str, take_thei
             }
             PullStatus::Conflict | PullStatus::Merge if take_theirs.contains(&it.rel) => {
                 if dest.is_file() {
-                    let _ = std::fs::copy(
-                        &dest,
-                        dest.with_extension(format!("{}.mine", dest.extension().and_then(|e| e.to_str()).unwrap_or("bak"))),
-                    );
+                    keep_mine(&dest)?;
                 }
                 crate::util::files::save_file(&dest, &inc[&it.rel])?;
                 inst.files.insert(it.rel.clone(), hash(&inc[&it.rel]));

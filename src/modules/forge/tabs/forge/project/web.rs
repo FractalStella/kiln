@@ -584,7 +584,9 @@ pub(super) fn finish(project: &Path, out: &Path, log: &(dyn Fn(String) + Sync)) 
         for m in &media {
             let src = project.join(m.trim_start_matches("res://"));
             if src.is_file() {
-                let _ = std::fs::copy(&src, out.join("media").join(media_name(m)));
+                if let Err(e) = std::fs::copy(&src, out.join("media").join(media_name(m))) {
+                    notes.push(format!("{m} was not copied: {e}"));
+                }
             } else {
                 notes.push(format!("Picture not found: {m}"));
             }

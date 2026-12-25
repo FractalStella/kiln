@@ -1086,7 +1086,6 @@ impl Engine {
         };
         let scene3: bool = self.scene.as_ref().is_some_and(|scene| scene.is3d);
         let mut new_recent: Option<String> = None;
-        let _classes = self.classes.clone();
         let sel_class =
             self.scene.as_ref().and_then(|s| find(&s.tree, &self.sel)).and_then(|n| n["c"].as_str()).unwrap_or("Node").to_string();
         let mut unsaved: Option<(String, u8)> = None;

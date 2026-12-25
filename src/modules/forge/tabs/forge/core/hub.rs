@@ -2733,7 +2733,7 @@ fn ship(project: &Path, stage: &Path, out: &Path, profile: &Value, log: &(dyn Fn
     let tag = profile["tag"].as_str().map(|t| format!("-{t}")).unwrap_or_default();
     let notes = profile["notes"].as_str().unwrap_or("").trim().to_string();
     if !notes.is_empty() && out.is_dir() {
-        let _ = std::fs::write(out.join("CHANGELOG.txt"), format!("{name} {version}\n\n{notes}\n"));
+        std::fs::write(out.join("CHANGELOG.txt"), format!("{name} {version}\n\n{notes}\n"))?;
     }
     let parent = out.parent().unwrap_or(out).to_path_buf();
     let mut artifacts: Vec<String> = vec![];
@@ -2758,9 +2758,9 @@ fn ship(project: &Path, stage: &Path, out: &Path, profile: &Value, log: &(dyn Fn
         for r in &files {
             let to = pd.join(r);
             if let Some(d) = to.parent() {
-                let _ = std::fs::create_dir_all(d);
+                std::fs::create_dir_all(d)?;
             }
-            let _ = std::fs::copy(stage.join(r), &to);
+            std::fs::copy(stage.join(r), &to).with_context(|| format!("The patch needs {r}"))?;
         }
         let z = parent.join(format!("{slug}-{version}{tag}-patch.zip"));
         let q = |_s: String| {};
@@ -2776,9 +2776,9 @@ fn ship(project: &Path, stage: &Path, out: &Path, profile: &Value, log: &(dyn Fn
             .unwrap_or_else(|| (app.trim().parse::<u64>().unwrap_or(0) + 1).to_string());
         let (a, d) = steam_vdf(app.trim(), &depot, out, &version);
         let sd = parent.join("steam");
-        let _ = std::fs::create_dir_all(&sd);
-        let _ = std::fs::write(sd.join(format!("app_build_{}.vdf", app.trim())), a);
-        let _ = std::fs::write(sd.join(format!("depot_build_{depot}.vdf")), d);
+        std::fs::create_dir_all(&sd)?;
+        std::fs::write(sd.join(format!("app_build_{}.vdf", app.trim())), a)?;
+        std::fs::write(sd.join(format!("depot_build_{depot}.vdf")), d)?;
         log(format!("Steam build files in {} (run steamcmd +run_app_build with them)", sd.display()));
         artifacts.push(sd.display().to_string());
     }

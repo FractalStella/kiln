@@ -774,6 +774,16 @@ fn name_stem(name: &str) -> &str {
     if t.is_empty() { name } else { t }
 }
 
+/// The box around the box `mn`..`mx` once `w` has moved, turned and sized it.
+pub fn box_through(w: &Mat4, mn: Vec3, mx: Vec3) -> (Vec3, Vec3) {
+    (0..8)
+        .map(|k| {
+            let pick = |bit: usize, a: f32, b: f32| if k & bit == 0 { a } else { b };
+            w.transform_point3(Vec3::new(pick(1, mn.x, mx.x), pick(2, mn.y, mx.y), pick(4, mn.z, mx.z)))
+        })
+        .fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(a, b), p| (a.min(p), b.max(p)))
+}
+
 impl BuildScene {
     pub fn sharers(&self, id: ObjId) -> Vec<ObjId> {
         let Some(group) = self.linked.get(&id) else { return vec![] };
@@ -1119,15 +1129,7 @@ impl BuildScene {
         } else {
             (Vec3::splat(-0.3), Vec3::splat(0.3))
         };
-        let (mut a, mut b) = (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY));
-        for k in 0..8 {
-            let c =
-                Vec3::new(if k & 1 == 0 { mn.x } else { mx.x }, if k & 2 == 0 { mn.y } else { mx.y }, if k & 4 == 0 { mn.z } else { mx.z });
-            let p = w.transform_point3(c);
-            a = a.min(p);
-            b = b.max(p);
-        }
-        (a, b)
+        box_through(w, mn, mx)
     }
     pub fn skin_matrices(&self, i: usize, world: &[Mat4]) -> Option<Vec<Mat4>> {
         let o = self.objects.get(i)?;
