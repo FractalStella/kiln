@@ -30,6 +30,21 @@ pub fn package(id: &str) -> Option<&'static Package> {
     PACKAGES.iter().find(|p| p.id == id)
 }
 
+/// These packages and everything they need.
+pub fn with_required(ids: &[&str]) -> Vec<&'static Package> {
+    let mut found: Vec<&'static Package> = ids.iter().filter_map(|id| package(id)).collect();
+    let mut next = 0;
+    while let Some(p) = found.get(next).copied() {
+        for needed in p.requires.iter().filter_map(|id| package(id)) {
+            if !found.iter().any(|f| f.id == needed.id) {
+                found.push(needed);
+            }
+        }
+        next += 1;
+    }
+    found
+}
+
 impl Package {
     /// res:// path of one of its files.
     pub fn res(&self, file: &str) -> String {

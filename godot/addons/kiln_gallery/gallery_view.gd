@@ -12,6 +12,8 @@ signal closed
 @export var show_unlock_all := false
 ## Show only moments with this cast member (a moment's "cast" list). Empty shows a "Who" picker when moments name any.
 @export var character := ""
+## What stands behind the pictures. Transparent shows the scene behind the gallery.
+@export var background := Color("12100f")
 
 
 func _gallery_t(text: String) -> String:
@@ -31,7 +33,13 @@ signal _viewer_step(step: int)
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	# One that was not given a size (added from code) fills the screen.
+	set_anchors_preset(Control.PRESET_FULL_RECT, size == Vector2.ZERO)
+	if background.a > 0.0:
+		var back := ColorRect.new()
+		back.color = background
+		back.set_anchors_preset(Control.PRESET_FULL_RECT)
+		add_child(back)
 	var col := VBoxContainer.new()
 	col.set_anchors_preset(Control.PRESET_FULL_RECT)
 	col.offset_left = 24

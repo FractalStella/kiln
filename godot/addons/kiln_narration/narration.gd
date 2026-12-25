@@ -43,12 +43,13 @@ var _name_panel: PanelContainer
 var _name_label: Label
 var _text: RichTextLabel
 var _portrait: TextureRect
-var _arrow: Label
+var _arrow: TextureRect
 var _choices: VBoxContainer
 var _fade: ColorRect
 var _toast: Label
 var _log_panel: PanelContainer
 var _log_list: VBoxContainer
+var _log_scroll: ScrollContainer
 var _menu: HBoxContainer
 var _typing := false
 var _waiting := false
@@ -75,6 +76,8 @@ func get_state() -> Dictionary:
 ## Puts back what [method get_state] returned ({} empties it, as for a new game).
 func set_state(state: Dictionary) -> void:
 	seen = state.get("seen", {}).duplicate()
+	# The lines so far were said in another game.
+	backlog.clear()
 	if cast != null:
 		cast.worn = state.get("worn", {}).duplicate()
 
@@ -96,6 +99,8 @@ func _connect_kits() -> void:
 		save.register("narration", get_state, set_state)
 		if save.has_signal("loading"):
 			save.loading.connect(func(_slot: int) -> void: _stop())
+		if save.has_signal("new_game"):
+			save.new_game.connect(_stop)
 	var events := get_node_or_null("/root/KilnEvents")
 	if events != null:
 		events.register_command("skin", func(c: Dictionary) -> void: apply_skin(str(c.get("name", ""))))
@@ -119,6 +124,7 @@ func load_skins(path: String = LOOKS_FILE) -> void:
 	else:
 		skin = BASE_SKIN.duplicate()
 		skin_name = ""
+		_log_panel.theme = _screen_theme()
 
 
 func _color(key: String) -> Color:
@@ -177,7 +183,7 @@ func apply_skin(which: Variant) -> bool:
 	_box.anchor_bottom = float(skin["bottom"])
 	_name_panel.add_theme_stylebox_override("panel", _skin_box("name_bg", false))
 	_name_label.add_theme_color_override("font_color", _color("name_color"))
-	_arrow.add_theme_color_override("font_color", accent)
+	_arrow.modulate = accent
 	_toast.add_theme_color_override("font_color", accent)
 	_text.add_theme_color_override("default_color", _color("text"))
 	var size := int(skin.get("font_size", 16))
@@ -191,8 +197,61 @@ func apply_skin(which: Variant) -> bool:
 	else:
 		_text.remove_theme_font_override("normal_font")
 		_name_label.remove_theme_font_override("font")
+	var look := _screen_theme()
+	for panel in [_log_panel, _settings_panel, _slot_panel]:
+		if _is_open(panel):
+			panel.theme = look
 	skin_changed.emit(skin_name)
 	return true
+
+
+# The look of the log, the settings and the save slots: the text box's colours, but never see-through, since they stand
+# in front of anything.
+func _screen_theme() -> Theme:
+	var look := Theme.new()
+	var back := _color("bg")
+	back.a = 1.0
+	var words := _color("text")
+	var quiet := back.lerp(words, 0.25)
+	look.set_stylebox("panel", "PanelContainer", _style(back, _color("border")))
+	var font := _res(skin.get("font", null))
+	if font is Font:
+		look.default_font = font
+	for type in ["Label", "Button", "OptionButton", "CheckBox"]:
+		look.set_color("font_color", type, words)
+	look.set_color("default_color", "RichTextLabel", words)
+	for type in ["Button", "OptionButton"]:
+		var tones := {"normal": 0.12, "hover": 0.22, "pressed": 0.3, "disabled": 0.05}
+		for state in tones:
+			var box := _style(back.lerp(words, tones[state]), quiet)
+			box.set_border_width_all(1)
+			box.set_corner_radius_all(4)
+			box.set_content_margin_all(6)
+			look.set_stylebox(state, type, box)
+		for state in ["font_hover_color", "font_pressed_color", "font_focus_color"]:
+			look.set_color(state, type, words)
+		look.set_color("font_disabled_color", type, back.lerp(words, 0.5))
+	var ring := StyleBoxFlat.new()
+	ring.draw_center = false
+	ring.border_color = accent
+	ring.set_border_width_all(2)
+	ring.set_corner_radius_all(4)
+	for type in ["Button", "OptionButton", "CheckBox"]:
+		look.set_stylebox("focus", type, ring)
+	look.set_icon("unchecked", "CheckBox", _tick_picture(false, words))
+	look.set_icon("checked", "CheckBox", _tick_picture(true, words))
+	return look
+
+
+# Godot's own empty box is as dark as the window.
+func _tick_picture(on: bool, color: Color) -> ImageTexture:
+	const SIDE := 18
+	var image := Image.create_empty(SIDE, SIDE, false, Image.FORMAT_RGBA8)
+	image.fill(color)
+	image.fill_rect(Rect2i(2, 2, SIDE - 4, SIDE - 4), Color.TRANSPARENT)
+	if on:
+		image.fill_rect(Rect2i(5, 5, SIDE - 10, SIDE - 10), accent)
+	return ImageTexture.create_from_image(image)
 
 
 ## Turns Kiln markup into BBCode for the text box.
@@ -275,6 +334,7 @@ func _notification(what: int) -> void:
 func relabel() -> void:
 	for b in _menu.get_children():
 		b.text = _t(b.name)
+	_log_panel.find_child("CloseLog", true, false).text = _t("Close")
 	if _settings_panel != null and is_instance_valid(_settings_panel):
 		open_settings.call_deferred()
 	if _relabel_line.is_valid() and (_box.visible or (_nvl_panel != null and _nvl_panel.visible)):
@@ -369,9 +429,9 @@ func _build() -> void:
 	_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(_text)
-	_arrow = Label.new()
-	_arrow.text = "▼"
-	_arrow.add_theme_color_override("font_color", accent)
+	_arrow = TextureRect.new()
+	_arrow.texture = KilnSign.picture("down", 12)
+	_arrow.modulate = accent
 	_arrow.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_arrow.visible = false
 	col.add_child(_arrow)
@@ -403,7 +463,6 @@ func _build() -> void:
 	_root.add_child(_choices)
 
 	_log_panel = PanelContainer.new()
-	_log_panel.add_theme_stylebox_override("panel", _style(Color(0.05, 0.04, 0.04, 0.95), accent))
 	_log_panel.anchor_left = 0.1
 	_log_panel.anchor_right = 0.9
 	_log_panel.anchor_top = 0.08
@@ -412,18 +471,18 @@ func _build() -> void:
 	_root.add_child(_log_panel)
 	var log_column := VBoxContainer.new()
 	_log_panel.add_child(log_column)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	log_column.add_child(scroll)
+	_log_scroll = ScrollContainer.new()
+	_log_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	log_column.add_child(_log_scroll)
 	var log_close := Button.new()
 	log_close.name = "CloseLog"
-	log_close.text = "Close"
+	log_close.text = _t("Close")
 	log_close.focus_mode = Control.FOCUS_NONE
 	log_close.pressed.connect(func() -> void: _log_panel.visible = false)
 	log_column.add_child(log_close)
 	_log_list = VBoxContainer.new()
 	_log_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_log_list)
+	_log_scroll.add_child(_log_list)
 
 	_toast = Label.new()
 	_toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -520,7 +579,8 @@ func _nvl_add(who: String, text: String) -> void:
 
 ## Shows a line with the typewriter and waits until the player advances. [param who] is a name shown as it is, or a
 ## KilnCharacter: then its name, colour, portrait and typing speed are used, and opts "face" picks the expression.
-## opts can also hold color, portrait, voice, speed and id (and override the character's). Lines go to the backlog.
+## opts can also hold color, portrait, voice, speed and id (and override the character's), and teller: the node that tells
+## the story, when that is not the running scene. The line ends with its teller. Lines go to the backlog.
 func say(who: Variant, text: String, opts: Dictionary = {}) -> void:
 	if who is KilnCharacter:
 		var full := character_options(who, str(opts.get("face", "default")))
@@ -570,6 +630,7 @@ func _say(who: String, text: String, opts: Dictionary) -> void:
 		_nvl_add(who, text)
 	if test_mode:
 		return
+	_told_by(opts.get("teller", null))
 	if nvl:
 		_box.visible = false
 		_menu.visible = true
@@ -613,14 +674,26 @@ func _wait_advance() -> bool:
 	return game == _loads
 
 
-# Counts the loaded slots. _waits_in: the count when the newest line or choice began to wait.
+# The node whose line or choice is on screen (0: none). When it is gone, nobody is left to go on with the story.
+var _teller := 0
+
+
+func _told_by(teller: Variant) -> void:
+	var node: Node = teller if teller is Node else get_tree().current_scene
+	_teller = node.get_instance_id() if node != null else 0
+
+
+# Counts the loaded slots, and the stories that ended with their scene. _waits_in: the count when the newest line or choice began to wait.
 var _loads := 0
 var _waits_in := 0
 
 
-# Ends the line or choice on screen, for whoever waits for it, and closes the box and the log: another game was loaded.
+# Ends the line or choice on screen, for whoever waits for it, and closes the box and the log: another game was loaded or
+# begun, or the scene that told the story is gone.
 func _stop() -> void:
 	_loads += 1
+	_teller = 0
+	skip_mode = false
 	_typing = false
 	_waiting = false
 	_talk(false)
@@ -628,6 +701,7 @@ func _stop() -> void:
 	_log_panel.visible = false
 	_box.visible = false
 	_menu.visible = false
+	set_portrait(null)
 	nvl_clear()
 	if _nvl_panel != null:
 		_nvl_panel.visible = false
@@ -667,6 +741,8 @@ func _finish_typing() -> void:
 
 
 func _process(delta: float) -> void:
+	if _teller != 0 and not is_instance_id_valid(_teller):
+		_stop()
 	if _typing and _held_skip() and _may_skip():
 		_finish_typing()
 	elif _typing:
@@ -701,12 +777,14 @@ func _advance() -> void:
 		advanced.emit()
 
 
+# Escape closes the log. Here and not in _unhandled_input, where the game's own pause menu would hear it first.
+func _input(event: InputEvent) -> void:
+	if _log_panel.visible and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_log_panel.visible = false
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if _log_panel.visible:
-		if event.is_action_pressed("ui_cancel"):
-			_log_panel.visible = false
-			get_viewport().set_input_as_handled()
-		return
 	var nvl_shown := nvl and _nvl_panel != null and _nvl_panel.visible
 	if not (_box.visible or nvl_shown) or _choices.visible or _screen_open():
 		return
@@ -726,8 +804,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## Shows a menu and returns the chosen index, or -1 when there is nothing to choose or a slot was loaded meanwhile.
-## A timeout above 0 picks default_index when time runs out.
-func choose(options: Array, prompt: String = "", timeout: float = 0.0, default_index: int = 0, relabel_options: Callable = Callable()) -> int:
+## A timeout above 0 picks default_index when time runs out. teller is the node that tells the story, as in say.
+func choose(options: Array, prompt: String = "", timeout: float = 0.0, default_index: int = 0, relabel_options: Callable = Callable(), teller: Node = null) -> int:
 	if test_mode:
 		return clampi(test_choice, 0, maxi(0, options.size() - 1))
 	if options.is_empty():
@@ -772,6 +850,7 @@ func choose(options: Array, prompt: String = "", timeout: float = 0.0, default_i
 		_choice_timer = create_tween()
 		_choice_timer.tween_property(bar, "value", 0.0, timeout)
 		_choice_timer.finished.connect(func() -> void: choice_made.emit(pick))
+	_told_by(teller)
 	var game := _loads
 	_waits_in = game
 	var index: int = await choice_made
@@ -796,6 +875,8 @@ func hide_box() -> void:
 	_box.visible = false
 	_menu.visible = false
 	_choices.visible = false
+	_teller = 0
+	set_portrait(null)
 
 
 # ---- effects -----------------------------------------------------------------
@@ -854,7 +935,8 @@ func open_backlog() -> void:
 		row.add_child(l)
 		if str(e.get("voice", "")) != "":
 			var vb := Button.new()
-			vb.text = "▶"
+			vb.icon = KilnSign.picture("right", 12)
+			vb.tooltip_text = _t("Play")
 			vb.focus_mode = Control.FOCUS_NONE
 			var vp: String = e["voice"]
 			vb.pressed.connect(func() -> void:
@@ -864,11 +946,33 @@ func open_backlog() -> void:
 			row.add_child(vb)
 		_log_list.add_child(row)
 	_log_panel.visible = true
+	# The newest line, which is where the player was. The rows have their heights in the next frame.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_log_scroll.scroll_vertical = int(_log_scroll.get_v_scroll_bar().max_value)
 
 
 # ---- settings and save-slot screens -------------------------------------------
-var _settings_panel: PanelContainer = null
-var _slot_panel: PanelContainer = null
+var _settings_panel: KilnWindow = null
+var _slot_panel: KilnWindow = null
+
+
+func _open_screen(screen_name: String, title: String, width: float) -> KilnWindow:
+	var window := KilnWindow.new(title, Vector2(width, 0))
+	window.name = screen_name
+	window.theme = _screen_theme()
+	var rows := VBoxContainer.new()
+	rows.name = "Rows"
+	window.add_scroll(rows, 0.0, true)
+	var close := window.add_close()
+	close.text = _t("Close")
+	window.closed.connect(func() -> void:
+		if window == _settings_panel and _save() != null:
+			_save().save_settings()
+		window.queue_free())
+	add_child(window)
+	close.grab_focus()
+	return window
 
 
 ## Opens the player's settings panel (text speed, auto and skip, volume, language).
@@ -876,14 +980,8 @@ func open_settings() -> void:
 	if _settings_panel != null and is_instance_valid(_settings_panel):
 		_settings_panel.queue_free()
 	var save := _save()
-	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.custom_minimum_size = Vector2(420, 0)
-	var box := VBoxContainer.new()
-	panel.add_child(box)
-	var title := Label.new()
-	title.text = _t("Settings")
-	box.add_child(title)
+	var panel := _open_screen("SettingsScreen", _t("Settings"), 420.0)
+	var box: VBoxContainer = panel.find_child("Rows", true, false)
 	var rows := [["text_speed", "Text speed", 5.0, 120.0, 40.0, 1.0], ["auto_delay", "Auto wait (seconds)", 0.3, 5.0, 1.5, 0.1], ["master", "Main volume", 0.0, 1.0, 1.0, 0.01], ["voice", "Voice volume", 0.0, 1.0, 1.0, 0.01], ["music", "Music volume", 0.0, 1.0, 1.0, 0.01], ["sfx", "Effects volume", 0.0, 1.0, 1.0, 0.01], ["blip", "Text blip volume", 0.0, 1.0, 1.0, 0.01]]
 	for r in rows:
 		var row := HBoxContainer.new()
@@ -949,43 +1047,26 @@ func open_settings() -> void:
 			if save != null:
 				save.set_setting("text_box_look", str(names[i])))
 		box.add_child(looks)
-	var close := Button.new()
-	close.text = _t("Close")
-	close.pressed.connect(func() -> void:
-		if save != null:
-			save.save_settings()
-		panel.queue_free())
-	box.add_child(close)
-	add_child(panel)
 	_settings_panel = panel
 
 
 ## Shows a list of save slots with their pictures. mode "save" writes to the chosen slot (asking before overwriting), "load" loads it. Filled slots can be deleted. Returns the panel.
-func open_slots(mode: String = "load", count: int = 12) -> PanelContainer:
+func open_slots(mode: String = "load", count: int = 12) -> KilnWindow:
+	if _is_open(_slot_panel):
+		_slot_panel.queue_free()
 	var save := _save()
-	if mode == "save" and save != null and save.thumbnails and save._next_picture == null:
-		var shot: Image = save._grab_thumbnail()
-		if shot != null:
-			save.set_next_picture(shot)
-	var panel := PanelContainer.new()
-	panel.name = "SlotScreen"
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	var box := VBoxContainer.new()
-	panel.add_child(box)
-	var title := Label.new()
-	title.text = _t("Save game") if mode == "save" else _t("Load game")
-	box.add_child(title)
+	# Taken before this screen covers the game.
+	var shot: Image = save.take_picture() if mode == "save" and save != null and save.thumbnails else null
+	var panel := _open_screen("SlotScreen", _t("Save game") if mode == "save" else _t("Load game"), 480.0)
+	var box: VBoxContainer = panel.find_child("Rows", true, false)
 	var existing := {}
 	if save != null:
 		for e in save.list_slots(count + 1):
 			existing[int(e["slot"])] = e
-	for i in range(1, count + 1):
-		box.add_child(_slot_row(panel, save, mode, i, existing.get(i, {})))
-	var close := Button.new()
-	close.text = _t("Close")
-	close.pressed.connect(panel.queue_free)
-	box.add_child(close)
-	add_child(panel)
+	# Slot 0 is the autosave: the game writes it, the player only loads it.
+	var first := 0 if mode == "load" and existing.has(0) else 1
+	for i in range(first, count + 1):
+		box.add_child(_slot_row(panel, save, mode, i, existing.get(i, {}), shot))
 	_slot_panel = panel
 	return panel
 
@@ -995,7 +1076,7 @@ func _saved_at(unix_time: int) -> String:
 	return Time.get_datetime_string_from_unix_time(unix_time + int(Time.get_time_zone_from_system()["bias"]) * 60, true)
 
 
-func _slot_row(panel: PanelContainer, save: Node, mode: String, slot: int, info: Dictionary) -> HBoxContainer:
+func _slot_row(panel: KilnWindow, save: Node, mode: String, slot: int, info: Dictionary, shot: Image) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.name = "Row%d" % slot
 	var picture := TextureRect.new()
@@ -1007,8 +1088,8 @@ func _slot_row(panel: PanelContainer, save: Node, mode: String, slot: int, info:
 	var b := Button.new()
 	b.name = "Slot%d" % slot
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var label := "%s %d  -  %s" % [_t("Slot"), slot, _saved_at(int(info["time"])) if not info.is_empty() else _t("empty")]
-	b.text = label
+	var slot_name := _t("Autosave") if slot == 0 else "%s %d" % [_t("Slot"), slot]
+	b.text = "%s  -  %s" % [slot_name, _saved_at(int(info["time"])) if not info.is_empty() else _t("empty")]
 	b.disabled = save == null or (mode == "load" and info.is_empty())
 	# Overwriting and deleting take a second press on the same button, so there is no extra popup.
 	var armed := [false]
@@ -1018,10 +1099,14 @@ func _slot_row(panel: PanelContainer, save: Node, mode: String, slot: int, info:
 				armed[0] = true
 				b.text = _t("Overwrite this save?")
 				return
-			save.save_game(slot, {})
-		else:
-			save.load_game(slot)
-		panel.queue_free())
+			if not save.save_game(slot, {}, shot):
+				b.text = _t("Could not save here")
+				return
+		elif not save.load_game(slot):
+			b.text = _t("This save cannot be read")
+			b.disabled = true
+			return
+		panel.closed.emit())
 	row.add_child(b)
 	if not info.is_empty() and save != null:
 		var del := Button.new()
@@ -1035,7 +1120,7 @@ func _slot_row(panel: PanelContainer, save: Node, mode: String, slot: int, info:
 				return
 			save.delete_slot(slot)
 			picture.texture = null
-			b.text = "%s %d  -  %s" % [_t("Slot"), slot, _t("empty")]
+			b.text = "%s  -  %s" % [slot_name, _t("empty")]
 			b.disabled = mode == "load"
 			info.clear()
 			del.queue_free())

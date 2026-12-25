@@ -36,23 +36,7 @@ pub(super) fn kit_dir(project: &Path, kit: &str) -> PathBuf {
 }
 
 pub(super) fn with_deps(sel: &HashSet<&'static str>) -> HashSet<&'static str> {
-    let mut out = sel.clone();
-    let mut changed = true;
-    while changed {
-        changed = false;
-        for (id, _, _, deps, _) in KITS.iter() {
-            if out.contains(id) {
-                for d in *deps {
-                    if let Some((k, ..)) = KITS.iter().find(|x| x.0 == *d) {
-                        if out.insert(k) {
-                            changed = true;
-                        }
-                    }
-                }
-            }
-        }
-    }
-    out
+    crate::project::packages::with_required(&Vec::from_iter(sel.iter().copied())).into_iter().map(|p| p.id).collect()
 }
 
 /// Sets the `[autoload]` entries in the text of a game.kgame.

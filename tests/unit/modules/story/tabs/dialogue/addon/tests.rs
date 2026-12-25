@@ -15,8 +15,9 @@ fn files_layout() {
             && names.contains(&"dialogue/portraits/mira_surprised.png")
     );
     assert!(names.contains(&"addons/kiln_narration/narration.gd") && names.contains(&"addons/kiln_dialogue/kiln_dialogue_box.gd"));
-    let package_files = |id: &str| crate::project::packages::package(id).map_or(0, |p| p.files.len() + 1);
-    assert_eq!(files.len(), package_files("dialogue") + package_files("narration") + 7, "{names:?}"); // the story file and the sample's 6 portraits
+    assert!(names.contains(&"addons/kiln_base/window.gd"), "Narration needs it");
+    let packages: usize = crate::project::packages::with_required(&["dialogue"]).iter().map(|p| p.files.len() + 1).sum();
+    assert_eq!(files.len(), packages + 7, "{names:?}"); // the story file and the sample's 6 portraits
     let rb = files.iter().find(|f| f.0 == "addons/kiln_dialogue/README.md").unwrap();
     assert!(std::str::from_utf8(&rb.1).unwrap().contains("`res://addons/kiln_dialogue/`"));
     assert!(

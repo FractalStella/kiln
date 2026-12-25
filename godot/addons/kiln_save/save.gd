@@ -42,6 +42,8 @@ var thumbnails := true
 var _since_autosave := 0.0
 var _last_scene := ""
 var _next_picture: Image = null
+# The game as it was when it was paused: what the pause menu covers.
+var _paused_picture: Image = null
 
 # Packages that keep their own state: key -> [get_state, set_state] (see [method register]).
 var _parts := {}
@@ -62,6 +64,24 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	load_settings()
 	load_autosave_rules()
+	var watch := PauseWatch.new()
+	watch.process_mode = Node.PROCESS_MODE_PAUSABLE
+	watch.paused.connect(func() -> void: _paused_picture = _grab_thumbnail() if thumbnails else null)
+	watch.unpaused.connect(func() -> void: _paused_picture = null)
+	add_child(watch)
+
+
+# Only a node that stops with the game is told of a pause, and at once: the screen still shows the frame before it, without
+# the pause menu.
+class PauseWatch extends Node:
+	signal paused
+	signal unpaused
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_PAUSED:
+			paused.emit()
+		elif what == NOTIFICATION_UNPAUSED:
+			unpaused.emit()
 
 
 ## Reads {"thumbnails": true, "autosave": {"every_minutes": 5, "on_scene_change": true, "on_quit": true}} from res://kiln/save.json.
@@ -90,6 +110,14 @@ func set_next_picture(picture: Variant) -> bool:
 	else:
 		_next_picture = null
 	return _next_picture != null
+
+
+## The picture a save made now would get: the one given with [method set_next_picture], else the game as it was before it
+## was paused, else the screen. For a save screen that is about to cover the game; hand it to [method save_game].
+func take_picture() -> Image:
+	if _next_picture != null:
+		return _next_picture
+	return _paused_picture if _paused_picture != null else _grab_thumbnail()
 
 
 func _notification(what: int) -> void:
@@ -259,7 +287,7 @@ func save_game(slot: int, meta: Dictionary = {}, thumbnail: Image = null) -> boo
 		return false
 	var img: Image = null
 	if thumbnails:
-		img = thumbnail if thumbnail != null else (_next_picture if _next_picture != null else _grab_thumbnail())
+		img = thumbnail if thumbnail != null else take_picture()
 	_next_picture = null
 	if img == null:
 		if FileAccess.file_exists(thumb_file(slot)):
@@ -280,7 +308,7 @@ func autosave(meta: Dictionary = {}) -> bool:
 
 func _grab_thumbnail() -> Image:
 	var vp := get_viewport()
-	if vp == null:
+	if vp == null or DisplayServer.get_name() == "headless":
 		return null
 	var tex := vp.get_texture()
 	if tex == null:
@@ -288,7 +316,9 @@ func _grab_thumbnail() -> Image:
 	var img := tex.get_image()
 	if img == null or img.is_empty():
 		return null
-	img.resize(320, 180, Image.INTERPOLATE_BILINEAR)
+	const LONGEST := 320.0
+	var scale := LONGEST / maxf(img.get_width(), img.get_height())
+	img.resize(maxi(1, roundi(img.get_width() * scale)), maxi(1, roundi(img.get_height() * scale)), Image.INTERPOLATE_BILINEAR)
 	return img
 
 
@@ -357,6 +387,8 @@ func _finish_load(payload: Dictionary, slot: int) -> void:
 	var tree := get_tree()
 	if scene_path != "" and (tree.current_scene == null or tree.current_scene.scene_file_path != scene_path):
 		tree.change_scene_to_file(scene_path)
+		# The pause belonged to the scene before, whose pause menu is gone.
+		tree.paused = false
 		await tree.process_frame
 		await tree.process_frame
 	for r in _restorers:

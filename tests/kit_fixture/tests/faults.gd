@@ -177,7 +177,74 @@ func _narration() -> void:
 	ok("the language list shows the one that is played", languages == null or languages.get_item_text(languages.selected) == TranslationServer.get_locale_name("es"))
 	U._settings_panel.free()
 	TranslationServer.set_locale("en")
+	await _narration_screens()
+	await _stories_end_with_their_scene()
 	U.test_mode = true
+
+
+func _esc() -> void:
+	var esc := InputEventAction.new()
+	esc.action = "ui_cancel"
+	esc.pressed = true
+	Input.parse_input_event(esc)
+	await frames(2)
+
+
+func _narration_screens() -> void:
+	var under := Button.new()
+	add_child(under)
+	under.grab_focus()
+	var screen := get_viewport().get_visible_rect()
+	U.open_slots("save", 12)
+	await frames(3)
+	var panel: Control = U._slot_panel._panel
+	var close: Button = U._slot_panel.find_child("Close", true, false)
+	ok("the save slots stand in the middle with Close on screen", screen.encloses(panel.get_global_rect()) and screen.encloses(close.get_global_rect()) and panel.get_global_rect().get_center().distance_to(screen.get_center()) < 2.0)
+	ok("nothing shows through the save slots", (panel.get_theme_stylebox("panel") as StyleBoxFlat).bg_color.a == 1.0)
+	await _esc()
+	ok("Escape closes the save slots, and the keyboard is back where it was", not U._screen_open() and under.has_focus())
+	U.open_settings()
+	await frames(3)
+	ok("the settings fit the screen", screen.encloses(U._settings_panel._panel.get_global_rect()))
+	await _esc()
+	ok("Escape closes the settings", not U._screen_open())
+	under.free()
+	S.autosave()
+	var slots: KilnWindow = U.open_slots("load", 3)
+	await frames(1)
+	ok("the autosave can be loaded from the slots", slots.find_child("Slot0", true, false) != null)
+	slots.free()
+	var gallery := KilnGalleryView.new()
+	add_child(gallery)
+	await frames(2)
+	ok("a gallery added from code fills the screen", gallery.size == screen.size)
+	gallery.free()
+	ok("every sign has a picture", KilnMatchThreeView.MARKS.all(func(mark: String) -> bool: return KilnSign.picture(mark).get_image().get_used_rect().has_area()))
+
+
+func _stories_end_with_their_scene() -> void:
+	var teller := Node.new()
+	add_child(teller)
+	var after := []
+	(func() -> void:
+		await U.say("Mira", "Listen", {"teller": teller})
+		after.append(U._box.visible)).call()
+	await frames(1)
+	var shown: bool = U._box.visible
+	U.open_backlog()
+	teller.free()
+	await frames(3)
+	ok("a line ends with the scene that told it", shown and after == [false] and not U._box.visible and not U._menu.visible and not U._log_panel.visible)
+	U.backlog.append({"who": "", "text": "Of the game before"})
+	S.reset_data()
+	ok("a new game starts with an empty log", U.backlog.is_empty())
+	S._paused_picture = null
+	var given := Image.create_empty(8, 8, false, Image.FORMAT_RGBA8)
+	S._paused_picture = given
+	ok("a save made while paused shows the game, not the menu", S.take_picture() == given)
+	get_tree().paused = true
+	get_tree().paused = false
+	ok("the picture of the pause ends with it", S._paused_picture == null)
 
 
 func _dialogue() -> void:

@@ -15,7 +15,8 @@ func _gacha() -> Node:
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	# One that was not given a size (added from code) fills the screen.
+	set_anchors_preset(Control.PRESET_FULL_RECT, size == Vector2.ZERO)
 	_build()
 	refresh()
 	var gacha := _gacha()

@@ -134,9 +134,8 @@ func _shown(text: String) -> String:
 
 func _on_line(speaker: Dictionary, text: String, expression: String, portrait: Texture2D, _tags: Dictionary) -> void:
 	var who := str(speaker.get("name", ""))
-	var opts := {"id": str(speaker.get("id", who)) + "|" + text}
-	if portrait != null:
-		opts["portrait"] = portrait
+	# A speaker without a portrait shows none, not the one of who spoke before. The line ends when this box is gone.
+	var opts := {"id": str(speaker.get("id", who)) + "|" + text, "portrait": portrait, "teller": self}
 	var color := str(speaker.get("color", ""))
 	if Color.html_is_valid(color):
 		opts["color"] = Color.html(color)
@@ -157,14 +156,17 @@ func _on_line(speaker: Dictionary, text: String, expression: String, portrait: T
 			opts["blip_pitch"] = known.blip_pitch
 	opts["retranslate"] = func() -> Array: return [_shown(who), _shown(text)]
 	await narration().say(_shown(who), _shown(text), opts)
-	dialogue.advance()
+	if is_inside_tree():
+		dialogue.advance()
 
 
 func _on_choices(options: Array) -> void:
 	var labels := []
 	for o in options:
 		labels.append(_shown(str((o as Dictionary).get("text", (o as Dictionary).get("label", "")))))
-	var index: int = await narration().choose(labels)
+	var index: int = await narration().choose(labels, "", 0.0, 0, Callable(), self)
+	if not is_inside_tree():
+		return
 	choice_made.emit(index)
 	dialogue.choose(index)
 
