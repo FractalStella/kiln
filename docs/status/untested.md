@@ -592,3 +592,7 @@ QA-0177 to QA-0219 Paint work below compiles in both editions; no unit test was 
 
 ## Paint's Palettes, Gradients, Navigator and workspace button (UI plan 9.2)
 - Not compiled here, no tests ran, not seen on screen. Try: with an older saved layout the Palettes, Gradients and Navigator tabs appear once; add, preset, import and lock in Palettes while Colour follows; Stops in the tool bar with the Gradients tab shown, closed and with Tab; drag in the Navigator; the workspace button at the bar's end (1024 x 700 and wide); the Layers tab names with a fill layer and effects on.
+
+## Audit fixes by Slate (2026-12-25)
+- Game view size: `DisplayServerKiln::window_set_size` (godot/patches/kiln/display_server_kiln.h) needs newly built engines (Linux and Windows), which were not built. Then run `tools/stage_view_test.sh`: "the game view gets its own frames" must pass. Also try a game that sets its own window size while it plays in Forge.
+- `content_test.sh`, `stage_view_test.sh` and `xform_test.sh` now end with an error when a check fails or the script stops early (`tools/engine_harness.py`). Only tried with a stand-in for the engine, so the first real run may show failures that were hidden before.
