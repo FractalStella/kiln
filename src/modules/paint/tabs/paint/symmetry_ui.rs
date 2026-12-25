@@ -201,7 +201,7 @@ impl Paint {
         }
         if on {
             // These move the line, so like its handles they need the ruler layer current.
-            crate::theme::enabled_group(ui, self.rules.sym_held, "Select the ruler layer to move the line", |ui| {
+            crate::theme::enabled_group(ui, self.rules.sym_held, "Select the ruler layer to move the mirror", |ui| {
                 if o.kind != Kind::Radial {
                     ui.add(
                         crate::theme::BarSlider::new(&mut o.angle, -180.0..=180.0, "Axis angle")

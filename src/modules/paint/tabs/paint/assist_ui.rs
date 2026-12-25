@@ -197,7 +197,7 @@ impl Paint {
             // Clearing takes the target layer's rulers only, so the entry names it.
             let target = Self::ruler_handles(d).map(|(k, rs)| (k, rs.is_empty()));
             let (on, why) = match target {
-                None => (false, "Select a ruler layer that shows first"),
+                None => (false, "Select a visible ruler layer first"),
                 Some((_, true)) => (false, "No drawing rulers yet"),
                 Some((_, false)) => (true, ""),
             };
