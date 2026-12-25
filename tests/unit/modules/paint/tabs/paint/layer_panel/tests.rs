@@ -1,3 +1,4 @@
+use super::thumbs::{THUMB_EVERY, ThumbWait, thumb_wait};
 use super::*;
 #[test]
 fn a_dragged_layer_drops_on_the_row_under_the_pointer_and_clamps_past_the_ends() {
