@@ -220,13 +220,13 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
         let decode_mask = |mip: i64| -> Option<Arc<Mask>> {
             let o = offscreen(mip)?;
             let mut a = vec![o.init; o.w * o.h];
-            let tiles: Vec<(usize, Vec<u8>)> = o
+            // A tile that cannot be read stays out; each of the others keeps its own place.
+            let tiles: Vec<(&Tile, Vec<u8>)> = o
                 .tiles
                 .par_iter()
-                .filter_map(|t| inflate(&buf[t.z.clone()], t.bw * t.bh).filter(|r| r.len() == t.bw * t.bh).map(|r| (t.idx, r)))
+                .filter_map(|t| inflate(&buf[t.z.clone()], t.bw * t.bh).filter(|r| r.len() == t.bw * t.bh).map(|r| (t, r)))
                 .collect();
-            for (t, (idx, raw)) in o.tiles.iter().zip(tiles.iter().map(|(i, r)| (*i, r))).map(|(t, x)| (t, x)) {
-                let _ = idx;
+            for (t, raw) in tiles {
                 let (gx, gy) = ((t.idx % o.gw) * 256, (t.idx / o.gw) * 256);
                 for y in 0..t.bh.min(o.h.saturating_sub(gy)) {
                     let n = t.bw.min(o.w.saturating_sub(gx));

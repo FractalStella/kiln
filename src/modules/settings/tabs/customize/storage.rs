@@ -288,7 +288,7 @@ impl Storage {
                     }
                     let program = download.binary.trim_end_matches(".exe");
                     let tip = format!("{program} {}, from github.com", download.version);
-                    if theme::btn(ui, format!("Download {program}")).on_hover_text(tip).clicked() {
+                    if theme::btn(ui, &format!("Download {program}")).on_hover_text(tip).clicked() {
                         let wake = ui.ctx().clone();
                         servers::start_install(spec, move |done| {
                             match done {

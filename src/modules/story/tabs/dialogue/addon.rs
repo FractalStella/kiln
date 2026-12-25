@@ -8,10 +8,10 @@ pub fn build_files(d: &Dialogue, name: &str, image_png: &dyn Fn(u32) -> Option<V
     let png: HashMap<u32, Vec<u8>> =
         d.characters.iter().flat_map(|c| c.portraits.iter()).filter_map(|p| p.tex).filter_map(|t| image_png(t).map(|b| (t, b))).collect();
     files.push((format!("dialogue/{name}.kdlg"), kdlg_text(&to_kdlg(d, name, &|t| png.contains_key(&t))).into_bytes()));
-    for c in &d.characters {
-        for p in &c.portraits {
+    for (c, paths) in d.characters.iter().zip(portrait_paths(d)) {
+        for (p, path) in c.portraits.iter().zip(paths) {
             if let Some(b) = p.tex.and_then(|t| png.get(&t)) {
-                files.push((format!("dialogue/{}", portrait_path(c, p)), b.clone()));
+                files.push((format!("dialogue/{}", path), b.clone()));
             }
         }
     }

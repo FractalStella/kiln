@@ -277,6 +277,23 @@ fn collect() {
         Err(_) => false,
     });
 }
+/// The keys for the file dialogs of what a tab has open. Make it anew with each file or project the tab loads: the
+/// answer of a dialog asked before then goes to nobody, not into the file that is open now.
+pub struct Asker(u64);
+
+impl Default for Asker {
+    fn default() -> Asker {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        Asker(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+    }
+}
+
+impl Asker {
+    pub fn key(&self, what: &str) -> String {
+        format!("{what} {}", self.0)
+    }
+}
+
 pub fn take_many(key: &str) -> Option<Vec<PathBuf>> {
     collect();
     READY.lock().ok()?.as_mut()?.remove(key)

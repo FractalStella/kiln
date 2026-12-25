@@ -309,13 +309,22 @@ pub fn read_bytes(bytes: &[u8], base: Option<&Path>, stem: &str) -> Result<GltfR
                 rig.notes.push(format!("{}: more than 250 joints, imported without a skin", p.name));
                 None
             } else {
-                let bones: Vec<usize> = joints.iter().filter_map(|j| bone_of.get(j).copied()).collect();
+                let mut bones: Vec<usize> = vec![];
+                // A joint outside the scene has no bone: its share goes to the others.
+                let place: Vec<Option<u8>> = joints
+                    .iter()
+                    .map(|j| {
+                        bones.push(*bone_of.get(j)?);
+                        Some((bones.len() - 1) as u8)
+                    })
+                    .collect();
                 let (mut idx, mut wt) = (Vec::with_capacity(p.pos.len() * 4), Vec::with_capacity(p.pos.len() * 4));
                 for (j, w) in p.joints.iter().zip(&p.weights) {
-                    let tot: f32 = w.iter().sum::<f32>().max(1e-6);
+                    let at = |q: usize| place.get(j[q] as usize).copied().flatten();
+                    let tot: f32 = (0..4).filter(|q| at(*q).is_some()).map(|q| w[q]).sum::<f32>().max(1e-6);
                     for q in 0..4 {
-                        idx.push((j[q] as usize).min(bones.len().saturating_sub(1)) as u8);
-                        wt.push(w[q] / tot);
+                        idx.push(at(q).unwrap_or(0));
+                        wt.push(at(q).map_or(0.0, |_| w[q] / tot));
                     }
                 }
                 Some(RigBind { bones, idx, wt })

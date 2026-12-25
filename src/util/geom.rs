@@ -17,6 +17,42 @@ pub fn segment_distance(p: P, a: P, b: P) -> f32 {
     nearest_on_segment(p, a, b).1
 }
 
+/// The points of a line that matter: what is left out lies within `tolerance` of the line through the rest. The ends stay.
+pub fn simplify_line(line: &[P], tolerance: f32) -> Vec<P> {
+    if line.len() < 3 {
+        return line.to_vec();
+    }
+    let mut keep = vec![false; line.len()];
+    keep[0] = true;
+    keep[line.len() - 1] = true;
+    let mut parts = vec![(0, line.len() - 1)];
+    while let Some((a, b)) = parts.pop() {
+        let far = (a + 1..b).map(|k| (k, segment_distance(line[k], line[a], line[b]))).max_by(|x, y| x.1.total_cmp(&y.1));
+        if let Some((k, _)) = far.filter(|(_, d)| *d > tolerance) {
+            keep[k] = true;
+            parts.extend([(a, k), (k, b)]);
+        }
+    }
+    line.iter().zip(keep).filter(|(_, k)| *k).map(|(p, _)| *p).collect()
+}
+
+/// `simplify_line` for an outline that closes on itself (its first point is not repeated at the end).
+pub fn simplify_loop(points: &[P], tolerance: f32) -> Vec<P> {
+    if points.len() < 4 {
+        return points.to_vec();
+    }
+    let from_start = |k: &usize| (points[*k][0] - points[0][0]).powi(2) + (points[*k][1] - points[0][1]).powi(2);
+    // Two halves, cut where the outline is farthest from its start: one piece would have no length to measure from.
+    let far = (1..points.len()).max_by(|a, b| from_start(a).total_cmp(&from_start(b))).unwrap_or(1);
+    let mut back = points[far..].to_vec();
+    back.push(points[0]);
+    let mut out = simplify_line(&points[..=far], tolerance);
+    out.pop();
+    out.extend(simplify_line(&back, tolerance));
+    out.pop();
+    out
+}
+
 pub fn inside_polygon(p: P, corners: impl ExactSizeIterator<Item = P> + Clone) -> bool {
     let n = corners.len();
     if n < 3 {

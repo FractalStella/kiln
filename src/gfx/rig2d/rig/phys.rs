@@ -117,7 +117,11 @@ pub fn clear() {
 }
 
 const DT: f32 = 1.0 / 120.0;
-const MAX_STEPS: usize = 120 * 300;
+/// Half an hour: later moments of a clip show the pose of this one.
+const MAX_STEPS: usize = 120 * 1800;
+/// How long a looping clip runs before its first moment, so the bones already swing as at its end. Long loops need no
+/// whole round for that.
+const RUN_UP: f32 = 30.0;
 struct PSim {
     sig: u64,
     bones: Vec<u32>,
@@ -218,7 +222,7 @@ impl Doc {
         let sig = self.phys_sig(a);
         let l = a.length;
         let looping = a.looping && l > 0.0;
-        let pre = if looping { l * (1.5 / l).max(2.0).ceil() } else { 1.0 };
+        let pre = if looping { (l * (1.5 / l).max(2.0).ceil()).min(RUN_UP.max(l)) } else { 1.0 };
         let fi = ((t.max(0.0) + pre) / DT).max(0.0);
         let i0 = fi.floor() as usize;
         let frac = fi - i0 as f32;
@@ -230,6 +234,7 @@ impl Doc {
         }
         let mut sim = sim.unwrap();
         let order = self.bone_order();
+        let bones: HashMap<u32, &Bone> = self.bones.iter().map(|b| (b.id, b)).collect();
         let seed_of = |id: u32| (id % 97) as f32 * 0.7;
         while sim.steps < need {
             let step = sim.steps;
@@ -239,7 +244,7 @@ impl Doc {
             let mut fin: HashMap<u32, Aff> = HashMap::new();
             let mut row = vec![0.0f32; sim.bones.len()];
             for &id in &order {
-                let b = self.bones.iter().find(|b| b.id == id).unwrap();
+                let b = bones[&id];
                 let me = &bp[&id];
                 let par = b.parent.filter(|p| bp.contains_key(p));
                 let pf = par.map_or(IDENT, |p| fin[&p]);

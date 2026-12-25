@@ -595,7 +595,7 @@ impl FontTab {
             for _ in 0..rounds {
                 pts = trace::relax(&pts);
             }
-            let poly = trace::simplify(&pts, 0.4 + 0.15 * rounds as f32);
+            let poly = crate::util::geom::simplify_loop(&pts, 0.4 + 0.15 * rounds as f32);
             let mut out: Vec<ttf::Pt> = vec![];
             for (x, y, on) in trace::fit(&poly, 50.0, 14.0) {
                 let p = ttf::Pt {

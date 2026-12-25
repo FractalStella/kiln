@@ -14,7 +14,7 @@ pub fn open(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
         Some("clip") => clip::read(path, opts),
         Some("psd") | Some("psb") => psd::read(path, opts),
         Some("glb") | Some("gltf") => gltf_rig::read(path, opts),
-        Some("png") | Some("jpg") | Some("jpeg") => {
+        Some(ext) if crate::imgfmt::is_ext(ext) => {
             let img = crate::imgfmt::open(path)?.to_rgba8();
             let (w, h) = img.dimensions();
             Ok(ImpDoc {

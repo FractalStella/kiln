@@ -16,7 +16,7 @@ fn disc_gives_one_loop_of_the_right_size() {
     let a = area2(&c[0]).abs() * 0.5;
     let want = std::f32::consts::PI * 400.0;
     assert!((a - want).abs() / want < 0.02, "{a} vs {want}");
-    let s = simplify(&relax(&c[0]), 0.5);
+    let s = crate::util::geom::simplify_loop(&relax(&c[0]), 0.5);
     assert!(s.len() >= 8 && s.len() < c[0].len());
     assert!(fit(&s, 50.0, 14.0).iter().any(|p| !p.2));
 }

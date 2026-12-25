@@ -513,7 +513,7 @@ impl Rig2d {
             Tool::Mask => match self.ext_ui.mask_kind {
                 MaskKind::Freehand => {
                     let pts = std::mem::take(&mut self.ext_ui.mask_draft);
-                    let s = masks::simplify(&pts, 2.5 / self.view.zoom);
+                    let s = crate::util::geom::simplify_line(&pts, 2.5 / self.view.zoom);
                     if s.len() >= 3 {
                         self.add_mask_shape(Shape::Polygon(s));
                     }

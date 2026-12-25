@@ -138,6 +138,7 @@ pub struct Doc {
     pub next_id: u32,
     pub ext: crate::gfx::rig2d::ext::Ext,
     pub fx: crate::screenfx::rigdoc::FxDoc,
+    pictures: Pictures,
 }
 
 fn rect_of(n: &ImpNode) -> [f32; 4] {
@@ -154,7 +155,61 @@ fn rect_of(n: &ImpNode) -> [f32; 4] {
     }
 }
 
+/// An error for a rig whose parts point at parts that are not there: it would crash Kiln later.
+fn check(st: &State) -> anyhow::Result<()> {
+    let n = st.nodes.len();
+    let mut seen = vec![false; n];
+    let mut todo = st.roots.clone();
+    while let Some(id) = todo.pop() {
+        anyhow::ensure!(id < n && !std::mem::replace(&mut seen[id], true), "this rig is damaged: its layer tree does not fit together");
+        todo.extend(st.nodes[id].children.iter().flatten());
+    }
+    for node in &st.nodes {
+        let known = |id: &Option<Id>| id.is_none_or(|id| id < n);
+        let fits = node.layer.as_ref().is_none_or(|l| {
+            let verts = l.mesh.n_verts();
+            let mesh = l.mesh.tris.iter().all(|i| (*i as usize) < verts) && l.mesh.rest.len() % 2 == 0;
+            let bind = l.bind.as_ref().is_none_or(|b| {
+                b.idx.len() == verts * 4
+                    && b.wt.len() == b.idx.len()
+                    && b.idx.iter().zip(&b.wt).all(|(i, w)| *w <= 0.0 || (*i as usize) < b.bones.len())
+            });
+            known(&l.clip) && mesh && bind
+        });
+        anyhow::ensure!(fits && known(&node.parent), "this rig is damaged: the layer {} is not whole", node.name);
+    }
+    // A parent that is not a group with this node in it, up to a loop, would never end when places are worked out.
+    for start in 0..n {
+        let mut at = st.nodes[start].parent;
+        let mut steps = 0;
+        while let Some(id) = at {
+            steps += 1;
+            anyhow::ensure!(steps <= n, "this rig is damaged: a group is inside itself");
+            at = st.nodes[id].parent;
+        }
+    }
+    let parent_of = |id: u32| st.bones.iter().find(|b| b.id == id).and_then(|b| b.parent);
+    for b in &st.bones {
+        let (mut at, mut steps) = (b.parent, 0);
+        while let Some(id) = at {
+            steps += 1;
+            anyhow::ensure!(steps <= st.bones.len(), "this rig is damaged: the bone {} is its own parent", b.name);
+            at = parent_of(id);
+        }
+    }
+    Ok(())
+}
+
 impl Doc {
+    /// The picture of a new layer; one the graphics card cannot hold becomes see-through, with a note.
+    fn layer_picture(&mut self, g: &Gpu, name: &str, (w, h): (u32, u32), rgba: Vec<u8>) -> (u32, u32, Vec<u8>) {
+        let most = g.device.limits().max_texture_dimension_2d;
+        if w.max(h) <= most && w.min(h) > 0 {
+            return (w, h, rgba);
+        }
+        self.notes.push(format!("{name}: {w} by {h} pixels is not a size this graphics card can show, so it is empty"));
+        (1, 1, vec![0; 4])
+    }
     pub fn new_id(&mut self) -> u32 {
         self.next_id += 1;
         self.next_id
@@ -174,6 +229,7 @@ impl Doc {
             next_id: 100,
             ext: Default::default(),
             fx: Default::default(),
+            pictures: Default::default(),
         };
         let mut masks: HashMap<*const Mask, Arc<GpuMask>> = HashMap::new();
         let (cx, cy) = (imp.width as f32 / 2.0, imp.height as f32 / 2.0);
@@ -192,6 +248,7 @@ impl Doc {
             next_id: 100,
             ext: Default::default(),
             fx: Default::default(),
+            pictures: Default::default(),
         };
         let ids: Vec<u32> = rig.bones.iter().map(|_| doc.new_id()).collect();
         for (i, b) in rig.bones.iter().enumerate() {
@@ -209,8 +266,8 @@ impl Doc {
             });
         }
         for l in rig.layers {
-            let (w, h) = (l.w, l.h);
-            let color = GpuTex::rgba8(g, w, h, &l.rgba);
+            let (w, h, rgba) = doc.layer_picture(g, &l.name, (l.w, l.h), l.rgba);
+            let color = GpuTex::rgba8(g, w, h, &rgba);
             let mut ld = LayerData {
                 w,
                 h,
@@ -225,7 +282,7 @@ impl Doc {
                 mesh: Mesh { cols: 1, rows: 1, off: l.off, tight: true, contour: true, rest: l.rest, tris: l.tris, ..Default::default() },
                 bind: None,
                 fx: vec![],
-                pick: PickMask::from_rgba(w, h, &l.rgba),
+                pick: PickMask::from_rgba(w, h, &rgba),
             };
             ld.bind = l.bind.map(|b| Bind { bones: b.bones.iter().map(|i| ids[*i]).collect(), idx: b.idx, wt: b.wt });
             ld.rebuild_geo(g);
@@ -284,6 +341,7 @@ impl Doc {
                     ids.push(id);
                 }
                 ImpNode::Layer { name, opacity, hidden, blend, x, y, w, h, rgba, masks: ms, clip_base } => {
+                    let (w, h, rgba) = self.layer_picture(g, &name, (w, h), rgba);
                     let gm: Vec<Arc<GpuMask>> = ms
                         .iter()
                         .map(|m| {
@@ -574,6 +632,67 @@ struct LayerS {
     bind: Option<Bind>,
     fx: Vec<Fx>,
     clip: Option<Id>,
+    /// Which picture the layer shows (`Pictures`); only in undo steps, never in a file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    picture: Option<PictureS>,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+struct PictureS {
+    id: u64,
+    w: u32,
+    h: u32,
+    src: [f32; 4],
+}
+
+/// The pictures of the layers as the undo steps know them, by number. They are shared with the layers, not copied; one
+/// no layer shows any more stays for undo until such pictures take more than `KEPT_BYTES`.
+#[derive(Default)]
+struct Pictures(std::sync::Mutex<(u64, Vec<Kept>)>);
+struct Kept {
+    id: u64,
+    tex: wgpu::Texture,
+    view: wgpu::TextureView,
+    pick: PickMask,
+}
+const KEPT_BYTES: u64 = 256 << 20;
+
+impl Pictures {
+    fn id_of(&self, l: &LayerData) -> u64 {
+        let Ok(mut all) = self.0.lock() else { return 0 };
+        if let Some(k) = all.1.iter_mut().find(|k| k.tex == l.color.tex) {
+            return k.id;
+        }
+        all.0 += 1;
+        let id = all.0;
+        let pick = PickMask { w: l.pick.w, h: l.pick.h, a: l.pick.a.clone() };
+        all.1.push(Kept { id, tex: l.color.tex.clone(), view: l.color.view.clone(), pick });
+        id
+    }
+    /// Lets the oldest pictures go that no layer shows, down to `KEPT_BYTES`.
+    fn tidy(&self, shown: &[u64]) {
+        let Ok(mut all) = self.0.lock() else { return };
+        let mut room = KEPT_BYTES;
+        let mut keep: Vec<bool> = Vec::with_capacity(all.1.len());
+        for k in all.1.iter().rev() {
+            let bytes = k.tex.width() as u64 * k.tex.height() as u64 * 4;
+            let stays = shown.contains(&k.id) || bytes <= room;
+            if stays && !shown.contains(&k.id) {
+                room -= bytes;
+            }
+            keep.push(stays);
+        }
+        let mut keep = keep.into_iter().rev();
+        all.1.retain(|_| keep.next().unwrap_or(true));
+    }
+    fn put_back(&self, l: &mut LayerData, was: &PictureS) {
+        let Ok(all) = self.0.lock() else { return };
+        let Some(k) = all.1.iter().find(|k| k.id == was.id) else { return };
+        if k.tex != l.color.tex {
+            l.color = GpuTex { tex: k.tex.clone(), view: k.view.clone(), w: k.tex.width(), h: k.tex.height() };
+            l.pick = PickMask { w: k.pick.w, h: k.pick.h, a: k.pick.a.clone() };
+        }
+        (l.w, l.h, l.src) = (was.w, was.h, was.src);
+    }
 }
 #[derive(serde::Serialize, serde::Deserialize)]
 struct NodeS {
@@ -597,7 +716,14 @@ struct State {
     fx: crate::screenfx::rigdoc::FxDoc,
 }
 impl Doc {
+    /// The rig as one undo step.
     pub fn snapshot(&self) -> String {
+        let step = self.state(true);
+        let shown: Vec<u64> = step.nodes.iter().filter_map(|n| Some(n.layer.as_ref()?.picture.as_ref()?.id)).collect();
+        self.pictures.tidy(&shown);
+        serde_json::to_string(&step).unwrap_or_default()
+    }
+    fn state(&self, pictures: bool) -> State {
         let nodes = self
             .nodes
             .iter()
@@ -616,13 +742,14 @@ impl Doc {
                         bind: l.bind.clone(),
                         fx: l.fx.clone(),
                         clip: l.clip,
+                        picture: pictures.then(|| PictureS { id: self.pictures.id_of(l), w: l.w, h: l.h, src: l.src }),
                     })
                 } else {
                     None
                 },
             })
             .collect();
-        serde_json::to_string(&State {
+        State {
             nodes,
             roots: self.roots.clone(),
             bones: self.bones.clone(),
@@ -647,8 +774,7 @@ impl Doc {
                 ..Default::default()
             },
             fx: self.fx.clone(),
-        })
-        .unwrap_or_default()
+        }
     }
     pub fn restore(&mut self, g: &Gpu, snap: &str) {
         let Ok(st) = serde_json::from_str::<State>(snap) else { return };
@@ -668,6 +794,9 @@ impl Doc {
                 l.bind = ls.bind;
                 l.fx = ls.fx;
                 l.clip = ls.clip;
+                if let Some(was) = &ls.picture {
+                    self.pictures.put_back(l, was);
+                }
                 let rebuild = !l.mesh.same_topo(&ls.mesh) || l.geo.n_vert as usize != ls.mesh.n_verts();
                 l.mesh = ls.mesh;
                 if rebuild {
@@ -745,7 +874,7 @@ impl Doc {
         for m in masks_out.iter() {
             meta.push(MaskMeta { x: m.x, y: m.y, w: m.tex.w, h: m.tex.h, init: m.init });
         }
-        let state: serde_json::Value = serde_json::from_str(&self.snapshot()).unwrap_or_default();
+        let state = serde_json::to_value(self.state(false)).unwrap_or_default();
         serde_json::to_string(&Project { width: self.width, height: self.height, notes: self.notes.clone(), state, layers, masks: meta })
             .unwrap_or_default()
     }
@@ -757,6 +886,7 @@ impl Doc {
     ) -> anyhow::Result<Doc> {
         let p: Project = serde_json::from_str(json)?;
         let st: State = serde_json::from_value(p.state)?;
+        check(&st)?;
         let masks: Vec<Option<Arc<GpuMask>>> = p
             .masks
             .iter()
@@ -804,9 +934,14 @@ impl Doc {
             next_id: st.next_id,
             ext: st.ext,
             fx: st.fx,
+            pictures: Default::default(),
         };
         doc.fix_procedural(g);
         doc.fix_texts(g);
         Ok(doc)
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/gfx/rig2d/doc/tests.rs"]
+mod tests;
