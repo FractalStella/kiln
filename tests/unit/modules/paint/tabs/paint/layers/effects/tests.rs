@@ -255,3 +255,19 @@ fn convert_to_layer_keeps_the_folders_effects() {
     assert!(!s.list[k].folder && s.list[k].effects == outline(1));
     assert_eq!(s.flat(&b), look);
 }
+
+#[test]
+fn applying_effects_bakes_the_layer_colour_under_them_not_over() {
+    let (mut s, mut b) = outlined();
+    (s.list[0].tint_on, s.list[0].tint) = (true, [0, 0, 255]);
+    s.track(true);
+    let seen = s.flat(&b);
+    s.apply_effects(&mut b);
+    assert!(!s.list[0].tint_on);
+    assert_eq!(s.flat(&b), seen, "it looks the same");
+    assert!(s.undo(&mut b));
+    assert!(s.list[0].tint_on && s.list[0].effects.outline.on);
+    assert_eq!(s.flat(&b), seen);
+    assert!(s.redo(&mut b));
+    assert_eq!((s.list[0].tint_on, s.flat(&b)), (false, seen));
+}

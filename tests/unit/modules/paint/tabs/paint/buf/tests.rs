@@ -109,3 +109,62 @@ fn every_buffer_counts_versions_from_its_own_range() {
     a.put(1, 1, [1; 4]);
     assert!(a.version > before && a.version < before + (1 << 40));
 }
+
+/// A selection two pixels wide, the first half selected and the second whole.
+fn soft_edge() -> super::super::lasso::Shape {
+    let mut values = vec![0; 64];
+    (values[0], values[1]) = (128, 255);
+    super::super::lasso::Shape::from_coverage(Rect::new(0, 0, 8, 8), values, 8, 8).unwrap()
+}
+#[test]
+fn a_soft_selection_edge_lets_its_share_of_the_paint_through_once() {
+    let mut b = PixBuf::new(8, 8, [0, 0, 0, 255].repeat(64));
+    b.guard = Some(soft_edge());
+    b.begin();
+    b.put(0, 0, [200, 200, 200, 255]);
+    b.keep_inside_guard();
+    let once = b.get(0, 0);
+    assert!(once[0].abs_diff(100) <= 1, "{once:?}");
+    // The pen goes on elsewhere in the tile: the edge must not fade a little more each time.
+    for x in 1..6 {
+        b.put(x, 0, [200, 200, 200, 255]);
+        b.keep_inside_guard();
+    }
+    assert_eq!(b.get(0, 0), once);
+    b.put(0, 0, [200, 200, 200, 255]);
+    b.end();
+    assert_eq!(b.get(0, 0), once, "painted again in the same stroke, and once more as it ends");
+    assert_eq!(b.get(1, 0), [200, 200, 200, 255]);
+    assert_eq!(b.get(2, 0), [0, 0, 0, 255], "outside the selection");
+}
+#[test]
+fn paint_at_a_soft_edge_over_nothing_keeps_its_colour() {
+    let mut b = PixBuf::new(8, 8, vec![0; 256]);
+    b.guard = Some(soft_edge());
+    b.begin();
+    b.put(0, 0, [200, 100, 50, 255]);
+    b.end();
+    assert_eq!(b.get(0, 0), [200, 100, 50, 128], "half there, not half black");
+}
+#[test]
+fn locked_alpha_holds_at_a_soft_edge_too() {
+    let mut b = PixBuf::new(8, 8, [0, 0, 0, 100].repeat(64));
+    (b.guard, b.lock_alpha) = (Some(soft_edge()), true);
+    b.begin();
+    b.put(0, 0, [200, 200, 200, 255]);
+    b.end();
+    assert_eq!(b.get(0, 0)[3], 100);
+}
+#[test]
+fn a_shape_drawn_again_at_a_soft_edge_takes_its_share_again() {
+    let mut b = PixBuf::new(8, 8, [0, 0, 0, 255].repeat(64));
+    b.guard = Some(soft_edge());
+    b.begin();
+    b.put(0, 0, [200, 200, 200, 255]);
+    b.keep_inside_guard();
+    let left = b.get(0, 0);
+    b.revert();
+    b.put(0, 0, left);
+    b.end();
+    assert!(b.get(0, 0)[0].abs_diff(50) <= 1, "the same colour as was left there, but painted anew: {:?}", b.get(0, 0));
+}

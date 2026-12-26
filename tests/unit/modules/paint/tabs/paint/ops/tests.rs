@@ -200,3 +200,14 @@ fn clear_pixels_match_each_other_whatever_colour_they_hold() {
     let px = [0, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 255];
     assert_eq!(colour_spans(&px, 3, 1, 0, 0, 0.0), vec![(0, 0, 1)]);
 }
+#[test]
+fn seamless_keeps_the_colour_of_a_picture_with_clear_parts() {
+    let mut i = Img::new(16, 16);
+    for (k, p) in i.d.chunks_mut(4).enumerate() {
+        if k % 16 < 8 {
+            p.copy_from_slice(&[200, 0, 0, 255]);
+        }
+    }
+    let o = make_seamless(&i, 0.5);
+    assert!(o.d.chunks(4).all(|p| p[3] == 0 || p[0] == 200), "no dark fringe where paint meets nothing");
+}

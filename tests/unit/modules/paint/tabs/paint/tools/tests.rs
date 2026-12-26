@@ -327,3 +327,18 @@ fn an_arrow_line_has_a_head_and_a_plain_one_does_not() {
     assert!(drawn(true) > drawn(false));
     assert_eq!(line_parts(true, (3.0, 3.0), (3.0, 3.0), 2.0), vec![((3.0, 3.0), (3.0, 3.0))], "a click still leaves its dot");
 }
+
+#[test]
+fn a_see_through_fill_behind_a_line_edge_adds_up_like_layers() {
+    let o = Opts::default();
+    let mut b = buf();
+    b.begin();
+    for y in 0..32 {
+        b.put(10, y, [0, 0, 0, 255]);
+        b.put(9, y, [0, 0, 0, 100]);
+    }
+    let space = crate::util::color::BlendSpace::Gamma;
+    let c = Ctx { o: &o, sym: none(), sel: None, tip: Tip::default(), space };
+    flood_seen(&mut b, None, &c, 2, 4, [255, 0, 0, 100]);
+    assert_eq!(b.get(9, 4), crate::gfx::brush::live::over([255, 0, 0, 100], [0, 0, 0], 100.0 / 255.0, false, space));
+}

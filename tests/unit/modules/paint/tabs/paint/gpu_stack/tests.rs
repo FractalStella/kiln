@@ -185,7 +185,7 @@ fn cpu_takes_what_the_gpu_cannot_say() {
     s.list[folder].tint_on = true;
     assert!(s.draw_plan(&live).is_none(), "a folder's colour");
     s.list[folder].tint_on = false;
-    let masked = s.list.iter().position(|l| l.masked).unwrap();
+    let masked = s.list.iter().position(|l| l.masked()).unwrap();
     s.switch(&mut live, masked);
     s.edit_mask(&mut live, true);
     assert!(s.draw_plan(&live).is_some(), "painting on a mask still draws on the GPU");

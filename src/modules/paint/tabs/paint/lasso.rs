@@ -366,18 +366,18 @@ pub fn crop(buf: &PixBuf, area: Rect, shape: Option<&Shape>) -> Img {
     image
 }
 
+/// What stays of `px` when the part of it a selection covers (`cover`) is taken out.
+pub fn left_behind(px: [u8; 4], cover: u8) -> [u8; 4] {
+    if cover == 255 { [0; 4] } else { [px[0], px[1], px[2], (px[3] as u32 * (255 - cover as u32) / 255) as u8] }
+}
+
 pub fn clear(buf: &mut PixBuf, area: Rect, shape: Option<&Shape>) {
     let area = area.clip(buf.w, buf.h);
     for y in area.y..area.y + area.h {
         for x in area.x..area.x + area.w {
             match shape.map_or(255, |s| s.cover(x, y)) {
                 0 => {}
-                255 => buf.put(x, y, [0; 4]),
-                cover => {
-                    let mut px = buf.get(x, y);
-                    px[3] = (px[3] as u32 * (255 - cover as u32) / 255) as u8;
-                    buf.put(x, y, px);
-                }
+                cover => buf.put(x, y, left_behind(buf.get(x, y), cover)),
             }
         }
     }
@@ -553,7 +553,7 @@ pub fn warp(image: &Img, p: [(f32, f32); 4], smooth: bool, canvas: (i32, i32)) -
     let Some(inv) = square_to_quad(p).and_then(invert3) else { return none() };
     let (kx, ky) = quad_scale(p, (image.w, image.h));
     let reduced = if smooth { prefiltered(image, kx, ky) } else { None };
-    let image = reduced.as_ref().map_or(image, |r| &r.0);
+    let (image, size) = prefiltered_or(image, &reduced);
     let (w, h) = (x1 - x0, y1 - y0);
     let (cx, cy) = (p.iter().map(|q| q.0 as f64).sum::<f64>() / 4.0, p.iter().map(|q| q.1 as f64).sum::<f64>() / 4.0);
     let side = (inv[6] * cx + inv[7] * cy + inv[8]).signum();
@@ -565,8 +565,8 @@ pub fn warp(image: &Img, p: [(f32, f32); 4], smooth: bool, canvas: (i32, i32)) -
             if den * side <= 1e-12 {
                 continue;
             }
-            let u = ((inv[0] * fx + inv[1] * fy + inv[2]) / den) as f32 * image.w as f32;
-            let v = ((inv[3] * fx + inv[4] * fy + inv[5]) / den) as f32 * image.h as f32;
+            let u = ((inv[0] * fx + inv[1] * fy + inv[2]) / den) as f32 * size.0;
+            let v = ((inv[3] * fx + inv[4] * fy + inv[5]) / den) as f32 * size.1;
             put(row, (x * 4) as usize, sample(image, u, v, smooth));
         }
     });
@@ -650,6 +650,16 @@ pub(super) fn prefiltered(image: &Img, kx: f32, ky: f32) -> Option<(Img, i32, i3
         }
     });
     Some((Img { w, h, d }, fx, fy))
+}
+
+/// The picture to read, `image` or its `prefiltered` version, and the whole of `image` in that one's texels: not a round
+/// number when the last step was cut short at the edge, so the reduced picture's own size would stretch it.
+pub(super) fn prefiltered_or<'a>(image: &'a Img, reduced: &'a Option<(Img, i32, i32)>) -> (&'a Img, (f32, f32)) {
+    let (w, h) = (image.w as f32, image.h as f32);
+    match reduced {
+        Some((r, fx, fy)) => (r, (w / *fx as f32, h / *fy as f32)),
+        None => (image, (w, h)),
+    }
 }
 
 /// How much a picture `size` texels big is scaled each way when stretched over the quad `p` (the mean of its

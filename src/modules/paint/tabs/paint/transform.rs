@@ -308,6 +308,19 @@ impl Xform {
         self.dirty = true;
         self.liq_touched = true;
     }
+    /// Ends the drag in progress, with what it did so far.
+    fn let_go(&mut self) {
+        self.held = None;
+        self.liq_end();
+    }
+    /// One change back or forward; false when there is none. A drag in progress ends first, as the newest change.
+    fn step(&mut self, back: bool) -> bool {
+        self.let_go();
+        let now = self.pose();
+        self.hist.settle(now, false);
+        let to = if back { self.hist.back(now) } else { self.hist.forward(now) };
+        to.map(|p| self.set_pose(p)).is_some()
+    }
     /// Ends a Liquify stroke: keeps its field so undo can come back to it.
     fn liq_end(&mut self) {
         if !std::mem::take(&mut self.liq_touched) {
@@ -466,6 +479,13 @@ impl Xform {
         let bits = made.d.chunks_exact(4).map(|p| p[3]).collect();
         lasso::Shape::from_coverage(Rect::new(px, py, made.w, made.h), bits, canvas.0, canvas.1)
     }
+    /// Scales the box to `to`, from when its scale was `was` and its corner pulls (Skew, Distort, Perspective) `quad`:
+    /// those are in canvas pixels, so they scale with it.
+    fn rescale(&mut self, to: (f32, f32), was: (f32, f32), quad: [(f32, f32); 4]) {
+        self.scale = (least_scale(to.0), least_scale(to.1));
+        let (rx, ry) = (self.scale.0 / was.0, self.scale.1 / was.1);
+        self.quad = quad.map(|(x, y)| (x * rx, y * ry));
+    }
     fn flip(&mut self, horizontal: bool) {
         if horizontal {
             self.flipped.0 = !self.flipped.0;
@@ -538,30 +558,20 @@ impl Xform {
             Grab::Liquify => return,
             Grab::Scale(kx, ky) => {
                 let (w0, h0) = (self.src.w as f32 * h.scale.0, self.src.h as f32 * h.scale.1);
-                let q = turn((p.0 - h.c.0, p.1 - h.c.1), -h.deg);
+                // By how far the pointer went, not where it is: a handle is seldom pressed right in its middle.
+                let d = self.pull(h, p);
                 // Signed: pulling a handle past the opposite side mirrors the piece instead of stopping.
-                let size = |k: i32, q: f32, full: f32| -> f32 {
-                    if k == 0 {
-                        full
-                    } else if alt {
-                        q * k as f32 * 2.0
-                    } else {
-                        (q + k as f32 * full / 2.0) * k as f32
-                    }
-                };
-                let (mut w, mut hh) = (size(kx, q.0, w0), size(ky, q.1, h0));
+                let size = |k: i32, d: f32, full: f32| full + d * k as f32 * if alt { 2.0 } else { 1.0 };
+                let (mut w, mut hh) = (size(kx, d.0, w0), size(ky, d.1, h0));
                 if shift && kx != 0 && ky != 0 {
                     let r = (w / w0).abs().max((hh / h0).abs());
                     (w, hh) = (w0 * r * (w / w0).signum(), h0 * r * (hh / h0).signum());
                 }
-                self.scale = (least_scale(w / self.src.w as f32), least_scale(hh / self.src.h as f32));
+                self.rescale((w / self.src.w as f32, hh / self.src.h as f32), h.scale, h.quad);
                 let (w, hh) = (self.scale.0 * self.src.w as f32, self.scale.1 * self.src.h as f32);
                 let off = |k: i32, new: f32, old: f32| if k == 0 || alt { 0.0 } else { k as f32 * (new - old) / 2.0 };
                 let c = turn((off(kx, w, w0), off(ky, hh, h0)), h.deg);
                 self.c = (h.c.0 + c.0, h.c.1 + c.1);
-                // Corner pulls (Skew, Distort, Perspective) are in canvas pixels: they scale with the box.
-                let (rx, ry) = (w / w0, hh / h0);
-                self.quad = h.quad.map(|(x, y)| (x * rx, y * ry));
             }
         }
         self.dirty = true;
@@ -770,24 +780,15 @@ impl Paint {
 
     /// Ctrl+Z while the box is up: one change back, or the cancel when nothing is left.
     pub(super) fn xform_undo(&mut self, doc: &mut Doc) {
-        self.xform_settle(false);
         let Some(x) = self.pick.xform.as_mut() else { return };
-        x.held = None;
-        let now = x.pose();
-        match x.hist.back(now) {
-            Some(p) => x.set_pose(p),
-            None => self.xform_cancel(doc),
+        if !x.step(true) {
+            self.xform_cancel(doc);
         }
     }
 
     pub(super) fn xform_redo(&mut self) {
-        self.xform_settle(false);
         let Some(x) = self.pick.xform.as_mut() else { return };
-        x.held = None;
-        let now = x.pose();
-        if let Some(p) = x.hist.forward(now) {
-            x.set_pose(p);
-        }
+        x.step(false);
     }
 
     /// Puts the layer back as it was before Ctrl+T.

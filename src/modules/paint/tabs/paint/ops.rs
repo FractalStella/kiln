@@ -558,9 +558,8 @@ pub fn make_seamless(img: &Img, blend: f32) -> Img {
             let tx = 1.0 - ((2.0 * (x as f32 + 0.5) / w as f32) - 1.0).abs();
             let a = smooth(0.0, blend.max(0.02), tx.min(ty));
             let i = ((y as i32 * w + x) * 4) as usize;
-            for c in 0..4 {
-                row[(x * 4) as usize + c] = (img.d[i + c] as f32 * a + sh.d[i + c] as f32 * (1.0 - a)).round() as u8;
-            }
+            let px = |p: &Img| [p.d[i], p.d[i + 1], p.d[i + 2], p.d[i + 3]];
+            row[(x * 4) as usize..(x * 4) as usize + 4].copy_from_slice(&crate::ui::gradient::mix(px(&sh), px(img), a));
         }
     });
     o
