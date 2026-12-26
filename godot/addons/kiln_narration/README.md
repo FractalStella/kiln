@@ -27,6 +27,8 @@ KilnNarration.open_slots("save")
 
 A line or choice ends when the scene that shows it is gone, also when it goes away in the middle of a sentence: the box, its buttons and the log close. Code that lives longer than a scene (an autoload) gives itself as `teller` and its story goes on in the next scene. A new game and a loaded one start with an empty log.
 
+The text box is on canvas layer 50; the settings, save slots, log and toasts are on 80. Give the CanvasLayer of your own pause menu a number in between, such as 70.
+
 Player controls: click, Enter or Space goes on; holding Ctrl skips read lines (define an input action `kiln_skip` to use another key); the mouse wheel up opens the backlog; Auto, Skip and Log buttons sit at the top right.
 
 ## Characters

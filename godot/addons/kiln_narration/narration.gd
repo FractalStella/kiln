@@ -37,6 +37,10 @@ var skip_mode := false
 var accent := Color(1.0, 0.48, 0.18)
 var backlog: Array = []
 
+## The text box and the fade are on this layer. A game's own pause menu belongs above it and under [constant
+## SCREENS_LAYER], where the settings and save slots open that it leads to.
+const TEXT_LAYER := 50
+const SCREENS_LAYER := 80
 var _root: Control
 var _box: PanelContainer
 var _name_panel: PanelContainer
@@ -47,6 +51,8 @@ var _arrow: TextureRect
 var _choices: VBoxContainer
 var _fade: ColorRect
 var _toast: Label
+# The settings, save slots, log and toasts.
+var _screens := CanvasLayer.new()
 var _menu: HBoxContainer
 var _typing := false
 var _waiting := false
@@ -80,7 +86,7 @@ func set_state(state: Dictionary) -> void:
 
 
 func _ready() -> void:
-	layer = 50
+	layer = TEXT_LAYER
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	cast = KilnCast.new()
 	cast.name = "Cast"
@@ -455,7 +461,9 @@ func _build() -> void:
 	_toast.offset_top = 24
 	_toast.add_theme_color_override("font_color", accent)
 	_toast.visible = false
-	_root.add_child(_toast)
+	_screens.layer = SCREENS_LAYER
+	add_child(_screens)
+	_screens.add_child(_toast)
 
 	_fade = ColorRect.new()
 	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -880,6 +888,7 @@ func toast(text: String, seconds: float = 2.0) -> void:
 	var mine := _toasts
 	_toast.text = text
 	_toast.visible = true
+	_toast.move_to_front()
 	await get_tree().create_timer(seconds).timeout
 	if mine == _toasts:
 		_toast.visible = false
@@ -940,7 +949,7 @@ func _open_screen(screen_name: String, title: String, width: float, before: Vari
 		if window == _settings_panel and _save() != null:
 			_save().save_settings()
 		window.queue_free())
-	add_child(window)
+	_screens.add_child(window)
 	close.grab_focus()
 	return window
 
@@ -1042,9 +1051,10 @@ func open_slots(mode: String = "load", count: int = 12) -> KilnWindow:
 	return panel
 
 
-# When a slot was saved, on the player's own clock.
+# When a slot was saved, on the player's own clock, to the minute.
 func _saved_at(unix_time: int) -> String:
-	return Time.get_datetime_string_from_unix_time(unix_time + int(Time.get_time_zone_from_system()["bias"]) * 60, true)
+	const TO_THE_MINUTE := "0000-00-00 00:00"
+	return Time.get_datetime_string_from_unix_time(unix_time + int(Time.get_time_zone_from_system()["bias"]) * 60, true).left(TO_THE_MINUTE.length())
 
 
 func _slot_row(panel: KilnWindow, save: Node, mode: String, slot: int, info: Dictionary, shot: Image) -> HBoxContainer:

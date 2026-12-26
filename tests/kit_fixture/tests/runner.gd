@@ -1313,6 +1313,7 @@ func _goals_saves_and_safe_area() -> void:
 	narration._fade.color.a = 0.0
 	ok("every save is marked with what the game is about", S.read_slot(7)["meta"]["chapter"] == "Night 2")
 	var slots: KilnWindow = narration.open_slots("load")
+	ok("the slot list opens over the text box, with room for a pause menu between", slots.get_canvas_layer_node().layer > narration.layer + 1)
 	ok("the slot list says the chapter", "Night 2" in slots.find_child("Slot7", true, false).text)
 	slots.closed.emit()
 	S.about = {"chapter": "Night 5"}

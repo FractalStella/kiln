@@ -172,7 +172,7 @@ func _narration() -> void:
 	await seconds(0.1)
 	ok("the timer of one toast leaves the next alone", U._toast.visible and U._toast.text == "Second")
 	var here := int(Time.get_time_zone_from_system()["bias"]) * 60
-	ok("save slots show the player's own time", U._saved_at(86400) == Time.get_datetime_string_from_unix_time(86400 + here, true))
+	ok("save slots show the player's own time", U._saved_at(86400) == Time.get_datetime_string_from_unix_time(86400 + here, true).trim_suffix(":00"))
 	TranslationServer.set_locale("es_MX")
 	U.open_settings()
 	var languages: OptionButton = U._settings_panel.find_child("language", true, false)
