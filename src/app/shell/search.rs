@@ -102,7 +102,7 @@ pub(super) fn tab_items(
                 "" => lists.iter().find_map(|l| l.find(&c.id).map(|_| l.label(&c.id))).unwrap_or_default(),
                 keys => keys.to_string(),
             };
-            let mut entry = Entry::new(c.name, kind).icon(c.icon).keys(keys);
+            let mut entry = Entry::new(c.name, kind).icon(c.icon).keys(keys).words(c.words);
             entry.star = stars.map(|s| (s.has)(&entry.name));
             add(entry, run(c.id), stars);
         }

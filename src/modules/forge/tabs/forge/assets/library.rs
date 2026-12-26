@@ -189,6 +189,28 @@ fn kiln_folder_boilerplate(relative: &str) -> bool {
     })
 }
 
+/// A file the engine writes beside another, never listed.
+fn engine_sidecar(path: &Path) -> bool {
+    crate::util::files::has_ext(path, &["import", "uid"])
+}
+
+/// How many files a folder holds.
+#[derive(Default)]
+struct Inside {
+    shown: usize,
+    /// Kiln's own, left out of the list (`internal_file`).
+    hidden: usize,
+}
+
+impl Inside {
+    fn label(&self) -> String {
+        match self {
+            Inside { shown: 0, hidden: 1.. } => "Kiln's own files".into(),
+            Inside { shown, .. } => crate::util::text::pl(format!("{shown} file(s)")),
+        }
+    }
+}
+
 fn internal_file(path: &Path, relative: &str) -> bool {
     kiln_folder_boilerplate(relative)
         || !show_internal()
@@ -705,7 +727,7 @@ impl Engine {
         let scope: String = self.library_scope();
         let prefix: String = if scope.is_empty() { String::new() } else { format!("{scope}/") };
         let browse: bool = chip == 0 && query.trim().is_empty();
-        let mut folders: BTreeMap<String, usize> = BTreeMap::new();
+        let mut folders: BTreeMap<String, Inside> = BTreeMap::new();
         let mut files: Vec<Entry> = Vec::new();
         for (path, _, is_dir) in &self.files {
             let relative: String = res_path(project, path);
@@ -719,10 +741,9 @@ impl Engine {
                     continue;
                 }
                 if let Some((first, _)) = inner.split_once('/') {
-                    if !*is_dir {
-                        *folders.entry(first.to_string()).or_default() += usize::from(
-                            !path.extension().is_some_and(|ext| ext == "import" || ext == "uid") && !internal_file(path, short),
-                        );
+                    if !*is_dir && !engine_sidecar(path) {
+                        let inside = folders.entry(first.to_string()).or_default();
+                        if internal_file(path, short) { inside.hidden += 1 } else { inside.shown += 1 }
                     }
                     continue;
                 }
@@ -733,7 +754,7 @@ impl Engine {
             } else if *is_dir {
                 continue;
             }
-            if path.extension().is_some_and(|ext| ext == "import" || ext == "uid") || internal_file(path, short) {
+            if engine_sidecar(path) || internal_file(path, short) {
                 continue;
             }
             let class: FileClass = file_class(path);
@@ -791,12 +812,12 @@ impl Engine {
                 hot,
             });
         }
-        for (name, count) in folders {
+        for (name, inside) in folders {
             let path: PathBuf = project.join(&prefix).join(&name);
             entries.push(Entry {
                 payload: format!("res://{prefix}{name}"),
                 title: name,
-                sub: if count == 1 { "1 file".into() } else { crate::util::text::pl(format!("{count} file(s)")) },
+                sub: inside.label(),
                 glyph: Glyph::Folder,
                 thumb: None,
                 path: Some(path),

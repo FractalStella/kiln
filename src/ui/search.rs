@@ -75,6 +75,8 @@ pub struct Command {
     pub name: String,
     pub icon: &'static str,
     pub keys: &'static str,
+    /// More words that find it, "" for none.
+    pub words: &'static str,
     /// A tool to pick rather than a command to run.
     pub tool: bool,
     /// Whether it can be a favourite.

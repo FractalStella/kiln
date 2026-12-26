@@ -41,8 +41,11 @@ const ONLY_SEARCHED: [(&str, &str); 34] = [
     ("Snap settings", "views:snap"),
 ];
 
+/// Before a page's name, in the id of the command that opens that page of Game settings.
+const SETTINGS: &str = "settings:";
+
 fn command(name: &str, id: &str, keys: &'static str) -> Command {
-    Command { id: id.to_string(), name: name.to_string(), icon: action_icon(name), keys, tool: false, star: false }
+    Command { id: id.to_string(), name: name.to_string(), icon: action_icon(name), keys, words: "", tool: false, star: false }
 }
 
 /// Every command of Forge, listed without a tab being built. The key list's come first under their own names (the search
@@ -50,7 +53,12 @@ fn command(name: &str, id: &str, keys: &'static str) -> Command {
 fn commands() -> Vec<Command> {
     let fixed = super::keymap::FIXED.iter().map(|(a, keys)| command(a.label, a.id, keys));
     let listed = super::keymap::KEYS.actions().filter(|a| a.in_palette).map(|a| command(a.label, a.id, ""));
-    fixed.chain(listed).chain(ONLY_SEARCHED.iter().map(|(name, id)| command(name, id, ""))).collect()
+    let settings = projset::Sub::ALL.into_iter().map(|page| Command {
+        icon: page.icon(),
+        words: page.words(),
+        ..command(&format!("Game settings: {}", page.name()), &format!("{SETTINGS}{}", page.name()), "")
+    });
+    fixed.chain(listed).chain(ONLY_SEARCHED.iter().map(|(name, id)| command(name, id, ""))).chain(settings).collect()
 }
 
 pub(crate) static SOURCE: Source = Source { tab: "engine", list: commands, stars: None };
@@ -141,6 +149,8 @@ impl Engine {
                         self.open_bottom_panel(panel);
                     } else if let Some(name) = other.strip_prefix("go:") {
                         self.xf.station = station_named(name);
+                    } else if let Some(page) = other.strip_prefix(SETTINGS) {
+                        acts.extend(projset::Sub::ALL.into_iter().find(|p| p.name() == page).map(Act::ProjectPage));
                     } else {
                         // The tab strip's "+" asks with "key:" before the id.
                         self.quiet_command(other.strip_prefix("key:").unwrap_or(other), acts);

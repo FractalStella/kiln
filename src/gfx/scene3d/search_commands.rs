@@ -38,7 +38,7 @@ const LEVEL_EXTRAS: &[(&str, &str, &str)] = &[
 
 fn command(id: impl Into<String>, name: &str, keys: &'static str) -> Command {
     let keys = if is_shortcut(keys) { keys } else { "" };
-    Command { id: id.into(), name: name.to_string(), icon: action_icon(name), keys, tool: false, star: false }
+    Command { id: id.into(), name: name.to_string(), icon: action_icon(name), keys, words: "", tool: false, star: false }
 }
 
 fn tools(kind: Kind) -> impl Iterator<Item = Command> {
@@ -47,6 +47,7 @@ fn tools(kind: Kind) -> impl Iterator<Item = Command> {
         name: t.name().to_string(),
         icon: tool_glyph(t),
         keys: "",
+        words: "",
         tool: true,
         star: false,
     })

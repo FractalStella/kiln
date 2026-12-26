@@ -408,6 +408,9 @@ impl Sub {
     pub(super) fn icon(self) -> &'static str {
         self.about().1
     }
+    pub(super) fn words(self) -> &'static str {
+        self.about().2
+    }
     fn found(self, q: &str) -> bool {
         let (name, _, words) = self.about();
         name.to_lowercase().contains(q) || words.contains(q)
@@ -734,7 +737,7 @@ fn pad_status(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     if let Some(i) = st.listen_pad {
         callout(ui, Tone::Ember, "Press a button or push a stick on your controller to add it. Esc cancels.");
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
-        if ui.input(|inp| inp.key_pressed(egui::Key::Escape)) {
+        if theme::esc(ui.ctx()) {
             st.listen_pad = None;
             pad::forget_presses();
         } else if let Some(p) = pad::take_press() {
@@ -765,10 +768,17 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         let now = ui.input(|inp| inp.modifiers);
         let before: egui::Modifiers = ui.data(|d| d.get_temp(mods_id)).unwrap_or(now);
         ui.data_mut(|d| d.insert_temp(mods_id, now));
-        let key = ui.input(|inp| {
-            inp.events
-                .iter()
-                .find_map(|e| if let egui::Event::Key { key, pressed: true, .. } = e { super::view::godot_key(*key) } else { None })
+        // Taken out of the input: the Esc or Space given to an action must not also close the page or press a button.
+        let key = ui.input_mut(|inp| {
+            let mut pressed = None;
+            inp.events.retain(|e| match e {
+                egui::Event::Key { key, pressed: true, .. } => {
+                    pressed = pressed.or(super::view::godot_key(*key));
+                    false
+                }
+                _ => true,
+            });
+            pressed
         });
         let held_id = egui::Id::unique("ps_listen_held");
         let mut held: Option<i64> = ui.data(|d| d.get_temp(held_id)).flatten();
