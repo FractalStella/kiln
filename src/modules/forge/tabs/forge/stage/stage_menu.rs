@@ -96,7 +96,6 @@ impl Engine {
             if crate::ui::menu::item_if(ui, has_selection, "delete", "Delete   Del").on_disabled_hover_text("Select a node first").clicked()
             {
                 acts.push(Act::Call("delete", json!([self.sel.clone()]), Rk::Mut));
-                acts.push(Act::Select(".".into()));
                 ui.close();
             }
         });

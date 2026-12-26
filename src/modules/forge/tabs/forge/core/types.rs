@@ -39,6 +39,8 @@ pub(super) enum Rk {
     Anims,
     Groups,
     Dropped,
+    /// Whether a node with this many nodes in it can be deleted: only then the question comes.
+    AskDelete(String, usize),
     SceneGroups,
     Methods,
     Saved(bool),

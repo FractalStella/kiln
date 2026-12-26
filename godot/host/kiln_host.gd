@@ -26,6 +26,7 @@ func _initialize():
 	kiln_tools.keep_missing_classes()
 	view.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	root.add_child(view)
+	_add_still_cam2()
 	_strip_autoloads()
 	RenderingServer.set_debug_generate_wireframes(true)
 	debug_collisions_hint = false
@@ -35,11 +36,11 @@ func _initialize():
 	debug_paths_hint = false
 
 # Calls that change nothing drawn by the gizmo lines, so they do not rebuild them.
-const QUIET := {"cam3": true, "stats": true, "lint": true, "complete": true, "lookup": true, "hint": true, "info": true, "handles": true, "pick": true, "pick_all": true, "pick_rect": true, "tree": true, "props": true}
+const QUIET := {"can_delete": true, "cam3": true, "stats": true, "lint": true, "complete": true, "lookup": true, "hint": true, "info": true, "handles": true, "pick": true, "pick_all": true, "pick_rect": true, "tree": true, "props": true}
 
 # QUIET (above) is a different list: calls that need no gizmo redraw.
 # Calls that change nothing in the scene (reads, camera, view, input): they never count as an edit, or Forge would re-read panels on every camera move.
-const READS := {"frame_all": true, "cam2": true, "cam3": true, "view3": true, "view_mode": true, "size": true, "game_size": true, "dual": true, "focus": true, "joy": true, "frame_rate": true, "make_thumbs": true, "anim_seek": true, "preview_locale": true, "pseudoloc": true, "play_pick": true, "pause": true, "step": true, "stats": true, "lint": true, "complete": true, "lookup": true, "hint": true, "info": true, "handles": true, "pick": true, "pick_all": true, "pick_rect": true, "tree": true, "props": true, "tile_info": true, "frames_info": true, "bus_list": true, "history": true, "play_tree": true, "play_props": true, "play_eval": true, "sm": true, "tree_info": true, "groups": true, "material": true, "bones": true, "poly_get": true, "shape2d": true, "anims": true, "anim_len": true, "resclasses": true, "classes": true, "class_info": true, "node_methods": true, "locales": true, "gm_info": true, "gm_pick": true, "uv": true, "listen": true, "sprite_play": true, "scene_groups": true, "overrides": true, "vs_classes": true, "noop": true}
+const READS := {"can_delete": true, "frame_all": true, "cam2": true, "cam3": true, "view3": true, "view_mode": true, "size": true, "game_size": true, "dual": true, "focus": true, "joy": true, "frame_rate": true, "make_thumbs": true, "anim_seek": true, "preview_locale": true, "pseudoloc": true, "play_pick": true, "pause": true, "step": true, "stats": true, "lint": true, "complete": true, "lookup": true, "hint": true, "info": true, "handles": true, "pick": true, "pick_all": true, "pick_rect": true, "tree": true, "props": true, "tile_info": true, "frames_info": true, "bus_list": true, "history": true, "play_tree": true, "play_props": true, "play_eval": true, "sm": true, "tree_info": true, "groups": true, "material": true, "bones": true, "poly_get": true, "shape2d": true, "anims": true, "anim_len": true, "resclasses": true, "classes": true, "class_info": true, "node_methods": true, "locales": true, "gm_info": true, "gm_pick": true, "uv": true, "listen": true, "sprite_play": true, "scene_groups": true, "overrides": true, "vs_classes": true, "noop": true}
 var edits: int = 0
 var edits_told: int = 0
 

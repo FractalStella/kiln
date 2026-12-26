@@ -98,8 +98,6 @@ func _api_view_mode(a):
 func _apply_cam2():
 	var z: float = cam2["zoom"]
 	# The global one moves the canvas layers too, such as a HUD: they ignore the other.
-	# In the other one a camera of the scene leaves its own view, which would add to ours.
-	view.canvas_transform = Transform2D()
 	view.global_canvas_transform = Transform2D(Vector2(z, 0), Vector2(0, z), Vector2(cam2["ox"], cam2["oy"]))
 
 var cam_tick := 0
@@ -331,18 +329,24 @@ func _tick_cameras():
 		if helper != null:
 			helper.visible = false
 
-# The engine runs without an edited scene root, so a camera of the scene acts as in a game: a Camera2D makes itself
-# current and rewrites the view's canvas transform whenever it or a parent moves, and a Camera3D that enters with
-# current on takes the 3D view. The editor view keeps Kiln's camera while editing (QA-0068). During play the game runs
-# in root, not in view, so view is left alone then.
+# The engine runs without an edited scene root, so a camera of the scene acts as in a game: a Camera2D that enters a view
+# without a current one shows its own part there and moves the parallax layers, and those would be saved like that. A
+# Camera3D that enters with current on takes the 3D view. The editor view keeps Kiln's cameras while editing (QA-0068).
+# During play the game runs in root, not in view, so view is left alone then.
+var still_cam2: Camera2D
+
+# Shows the scene as it is: _apply_cam2 moves the view.
+func _add_still_cam2():
+	still_cam2 = Camera2D.new()
+	still_cam2.name = "KilnCam2D"
+	still_cam2.anchor_mode = Camera2D.ANCHOR_MODE_FIXED_TOP_LEFT
+	view.add_child(still_cam2)
+
 func _keep_view_camera():
 	if playing or view == null or scene == null:
 		return
-	var scene_cam2: Camera2D = view.get_camera_2d()
-	if scene_cam2 != null and scene_cam2.has_method("_make_current"):
-		# Bound but not documented: the only way to stop a Camera2D being current without changing its saved properties.
-		scene_cam2.call("_make_current", null)
-		_apply_cam2()
+	if view.get_camera_2d() != still_cam2:
+		still_cam2.make_current()
 
 # Only when a Camera3D enters (load, add, paste, undo), not every frame: ticking current on a scene camera in the
 # inspector must still stick, for saving and for cinematic's choice of camera.
