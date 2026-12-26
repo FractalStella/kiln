@@ -52,10 +52,10 @@ fn an_animation_no_scene_has_is_warned_about_but_known_ones_are_not() {
     std::fs::write(dir.join("game.kgame"), "config_version=5\n").unwrap();
     std::fs::write(
         dir.join("main.tscn"),
-        "[gd_scene format=3]\n\n[sub_resource type=\"Animation\" id=\"Animation_a\"]\n\n[sub_resource type=\"AnimationLibrary\" id=\"AnimationLibrary_b\"]\n_data = {\n&\"RESET\": SubResource(\"Animation_a\"),\n&\"walk\": SubResource(\"Animation_a\")\n}\n\n[sub_resource type=\"SpriteFrames\" id=\"SpriteFrames_c\"]\nanimations = [{\n\"frames\": [],\n\"loop\": true,\n\"name\": &\"idle\",\n\"speed\": 5.0\n}]\n\n[node name=\"Main\" type=\"Node\"]\n",
+        "[gd_scene format=3]\n\n[sub_resource type=\"Animation\" id=\"Animation_a\"]\n\n[sub_resource type=\"AnimationLibrary\" id=\"AnimationLibrary_b\"]\n_data = {\n&\"RESET\": SubResource(\"Animation_a\"),\n&\"walk\": SubResource(\"Animation_a\"),\n&\"old\": SubResource(\"33\")\n}\n\n[sub_resource type=\"SpriteFrames\" id=\"SpriteFrames_c\"]\nanimations = [{\n\"frames\": [],\n\"loop\": true,\n\"name\": &\"idle\",\n\"speed\": 5.0\n}]\n\n[node name=\"Main\" type=\"Node\"]\n",
     )
     .unwrap();
-    let text = "func f():\n\t$AnimationPlayer.play(\"walk\")\n\t$Sprite.play(\"idle\")\n\t$AnimationPlayer.play(\"wlak\")\n\t$AnimationPlayer.play(name)\n";
+    let text = "func f():\n\t$AnimationPlayer.play(\"walk\")\n\t$AnimationPlayer.play(\"old\")\n\t$Sprite.play(\"idle\")\n\t$AnimationPlayer.play(\"wlak\")\n\t$AnimationPlayer.play(name)\n";
     let found = super::unknown_animation_diags(&dir, text);
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(&text.lines().nth(found[0].line as usize).unwrap()[found[0].col as usize..found[0].end as usize], "wlak");
@@ -86,8 +86,9 @@ fn an_animation_in_a_binary_file_is_known() {
 
 #[test]
 fn emit_signal_with_the_wrong_number_of_values_is_warned_about() {
-    let text = "signal hit(damage, who)\nsignal died\nfunc f():\n\temit_signal(\"hit\", 3, self)\n\temit_signal(\"hit\", 3)\n\temit_signal(\"died\")\n\temit_signal(\"died\", 1)\n\temit_signal(\"other\", 1)\n";
+    let text = "signal hit(damage, who)\nsignal died()\nfunc f():\n\temit_signal(\"hit\", 3, self)\n\temit_signal(\"hit\", 3)\n\temit_signal(\"died\")\n\temit_signal(\"died\", 1)\n\temit_signal(\"other\", 1)\n";
     let found = super::signal_argument_diags(text);
     let lines: Vec<u32> = found.iter().map(|d| d.line).collect();
     assert_eq!(lines, vec![4, 6], "{found:?}");
+    assert!(super::signal_argument_diags("signal open\nfunc f():\n\temit_signal(\"open\", 1)\n").is_empty());
 }

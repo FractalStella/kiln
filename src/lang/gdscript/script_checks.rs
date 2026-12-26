@@ -234,7 +234,8 @@ fn animation_names_in_scenes(project: &Path) -> std::collections::HashSet<String
             if let Some(at) = line.find("\"name\": &\"") {
                 names.extend(line[at + 10..].split('"').next().map(String::from));
             }
-            if line.ends_with("SubResource(\"Animation") || line.contains("\": SubResource(\"Animation") {
+            // Any resource by a name: in older scenes the id does not say that it is an animation.
+            if line.contains("\": SubResource(\"") || line.contains("\": ExtResource(\"") {
                 names.extend(
                     line.trim_start_matches('&')
                         .strip_prefix('"')
@@ -340,7 +341,8 @@ pub fn signal_argument_diags(text: &str) -> Vec<Diag> {
     for line in text.lines() {
         let Some(rest) = line.trim_start().strip_prefix("signal ") else { continue };
         let name = rest.split(['(', ' ', '\t']).next().unwrap_or("").trim();
-        let args = rest.find('(').and_then(|o| rest.rfind(')').map(|c| &rest[o + 1..c])).unwrap_or("");
+        // One without brackets does not say what it takes: the engine then passes on whatever is sent.
+        let Some(args) = rest.find('(').and_then(|o| rest.rfind(')').and_then(|c| rest.get(o + 1..c))) else { continue };
         if !name.is_empty() {
             declared.insert(name.to_string(), top_level_args(args));
         }
