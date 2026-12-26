@@ -184,9 +184,7 @@ func _api_mesh_collision(a):
 		if not in_body:
 			entries.append(_added(cs))
 	if in_body:
-		var made := _added(body)
-		made["owned"] = body.get_children()
-		entries = [made]
+		entries = [_added(body)]
 		last = body
 	_record({"k": "multi", "entries": entries})
 	return _ok({"path": _path(last)})
@@ -610,7 +608,6 @@ func _api_physical_bones(a):
 	holder.name = "PhysicalBoneSimulator3D"
 	n.add_child(holder, true)
 	holder.owner = scene
-	var owned := []
 	for i in n.get_bone_count():
 		var after: PackedInt32Array = n.get_bone_children(i)
 		if after.is_empty():
@@ -639,14 +636,11 @@ func _api_physical_bones(a):
 		holder.add_child(bone, true)
 		bone.owner = scene
 		cs.owner = scene
-		owned.append_array([bone, cs])
-	if owned.is_empty():
+	if holder.get_child_count() == 0:
 		n.remove_child(holder)
 		holder.free()
 		return _err("This skeleton has no bones to give a body")
-	var made := _added(holder)
-	made["owned"] = owned
-	_record(made)
+	_record(_added(holder))
 	return _ok({"path": _path(holder)})
 
 # ---- Grid maps

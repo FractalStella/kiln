@@ -402,14 +402,20 @@ func _api_save_branch(a):
 	var n = _node(a[0])
 	if n == null:
 		return _err("No node")
-	var d: Node = _edit_duplicate(n)
-	d.scene_file_path = ""
-	_own_branch(d, d)
 	var ps := PackedScene.new()
-	var e: int = ps.pack(d)
+	var e: int
+	if n == scene:
+		# As it is open: a copy of a scene's root is made from its file, without what is not saved yet.
+		_settle()
+		e = ps.pack(scene)
+	else:
+		var d := _edit_duplicate(n)
+		d.scene_file_path = ""
+		_own_copy(d, _own_paths(n), d)
+		e = ps.pack(d)
+		d.free()
 	if e == OK:
 		e = ResourceSaver.save(ps, a[1])
-	d.free()
 	if e != OK:
 		return _err("Could not save: " + error_string(e))
 	if a.size() > 2 and bool(a[2]) and n != scene and n.owner == scene:
@@ -440,9 +446,7 @@ func _api_merge(a):
 	var out := []
 	var entries := []
 	for c in inst.get_children():
-		var d: Node = _edit_duplicate(c)
-		parent.add_child(d, true)
-		_own_tree(d)
+		var d := _place_copy(c, _own_paths(c), parent)
 		entries.append(_added(d))
 		out.append(_path(d))
 	inst.free()

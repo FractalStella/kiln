@@ -25,6 +25,8 @@ impl Engine {
         let Some(paused) = &mut self.paused else { return };
         let Some((file, line, _)) = paused.frames.get(call).cloned() else { return };
         paused.frame_sel = call;
+        // The last answer was worked out in another call.
+        self.xf.x.eval_out.clear();
         self.show_stop(&file, line);
         self.ask_variables();
     }
