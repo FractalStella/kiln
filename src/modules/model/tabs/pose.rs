@@ -1070,15 +1070,13 @@ impl Tab for Pose {
                 if i.key_pressed(Key::Home) {
                     self.todo.push("home");
                 }
-                if i.key_pressed(Key::Escape) {
-                    if self.joint.is_some_and(|j| j > 0) {
-                        self.joint = None;
-                    } else {
-                        self.sel = None;
-                        self.joint = None;
-                    }
-                }
             });
+            if theme::esc_heard(&ctx) {
+                if self.joint.is_none_or(|j| j == 0) {
+                    self.sel = None;
+                }
+                self.joint = None;
+            }
         }
         for t in std::mem::take(&mut self.todo) {
             self.run(t);

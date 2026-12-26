@@ -500,7 +500,7 @@ impl Rig2d {
                 self.begin_reparent();
             }
             self.qol_keys(ctx);
-            if k(egui::Key::Escape) {
+            if crate::theme::esc_heard(ctx) {
                 if self.qa.reparent.take().is_some() {
                     self.status = "Re-parent cancelled".into();
                 } else if self.sc.cam_view {
