@@ -22,7 +22,7 @@ pub struct FormatState {
 }
 
 pub(super) fn write_format(scene: &BuildScene, shared: &Shared, kind: &str, folder: &std::path::Path) -> anyhow::Result<String> {
-    let stem = glb::slug(&scene.name);
+    let stem = scene.file_name();
     let put = |name: String, bytes: &[u8]| -> anyhow::Result<String> {
         Ok(crate::util::files::save_file(folder.join(&name), bytes).map(|()| name)?)
     };
@@ -68,7 +68,7 @@ impl BuildTab {
                 } else {
                     match glb::export_glb_plain(scene, shared) {
                         Ok(bytes) => {
-                            let to = folder.join(format!("{}.{kind}", glb::slug(&scene.name)));
+                            let to = folder.join(format!("{}.{kind}", scene.file_name()));
                             let (tx, rx) = std::sync::mpsc::channel();
                             std::thread::spawn(move || {
                                 let _ = tx.send(formats::convert_out(&bytes, &to).map(|()| to.display().to_string()));

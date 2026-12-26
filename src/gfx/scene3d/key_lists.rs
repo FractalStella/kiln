@@ -97,7 +97,7 @@ pub(crate) static MODEL: KeyList = KeyList::new(
             "Objects",
             &[
                 act("add", "Add an object", SHIFT, Key::A),
-                act("duplicate", "Duplicate", SHIFT, Key::D),
+                act("duplicate", "Duplicate and move", SHIFT, Key::D),
                 act("duplicate_here", "Duplicate in place", CTRL, Key::D),
                 act("duplicate_linked", "Duplicate, sharing the shape", ALT, Key::D),
                 act("delete_menu", "Delete menu", NONE, Key::X),
@@ -352,7 +352,7 @@ pub(crate) static LEVEL: KeyList = KeyList::new(
             "Objects",
             &[
                 aimed("duplicate_move", "Duplicate and move", SHIFT, Key::D),
-                act("duplicate", "Duplicate", CTRL, Key::D),
+                act("duplicate", "Duplicate in place", CTRL, Key::D),
                 act("delete", "Delete", NONE, Key::X).also(DELETE_KEYS),
                 act("rename", "Rename", NONE, Key::F2),
                 act("hide", "Hide", NONE, Key::H),

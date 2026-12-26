@@ -798,7 +798,11 @@ impl BuildTab {
         let area = egui::ScrollArea::vertical().id_salt("objlist").max_height(h.max(crate::theme::size::ROW)).auto_shrink([false, false]);
         if scene.objects.is_empty() {
             area.show(ui, |ui| {
-                crate::theme::empty_note(ui, "empty", "Empty", "Press B and drag in the view, or drag a shape in from the shelf below.");
+                let how = match self.kind {
+                    Kind::Model => "Press Shift+A, or drag a shape in from the shelf below.",
+                    Kind::Level => "Press B and drag in the view, or drag a shape in from the shelf below.",
+                };
+                crate::theme::empty_note(ui, "empty", "Empty", how);
             });
             return;
         }
@@ -1112,7 +1116,9 @@ impl BuildTab {
                     structural = true;
                 }
             });
-            ui.small("Child bones start at this bone's tail. Ctrl+Alt+P parents meshes to a bone.");
+            ui.small(crate::ui::key_list::shown_tip(
+                "Child bones start at this bone's tail. To hold a mesh with a bone, pick both and parent them (Ctrl+Alt+P)",
+            ));
         }
         {
             let classes: &[&str] = match (&o.light, &o.cam, o.is_mesh()) {
@@ -1664,18 +1670,18 @@ impl BuildTab {
 impl Tab for BuildTab {
     /// The scene outlives the tab (Pose and Rooms share it): without this, the new tab still showed the old file's.
     fn reset(&mut self, _cx: &mut TabCtx) -> bool {
-        *self.handle.write().unwrap_or_else(|e| e.into_inner()) = match self.kind {
-            Kind::Model => BuildScene::new_model(),
-            Kind::Level => BuildScene::default(),
-        };
+        *self.handle.write().unwrap_or_else(|e| e.into_inner()) = BuildScene::new_for(self.kind);
         false
     }
     fn undo_step(&mut self, redo: bool) -> bool {
         self.pending = Some(if redo { "redo" } else { "undo" }.to_string());
         true
     }
-    fn forge_files(&mut self, stem: &str, cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
-        self.handle.write().unwrap_or_else(|e| e.into_inner()).name_after(stem);
+    fn export_files(&mut self, for_game: bool, stem: &str, cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
+        self.handle.write().unwrap_or_else(|e| e.into_inner()).file = stem.to_string();
+        if for_game { self.forge_files(stem, cx) } else { vec![] }
+    }
+    fn forge_files(&mut self, _stem: &str, cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
         let guard = self.handle.read().unwrap_or_else(|e| e.into_inner());
         let scene: &BuildScene = &guard;
         if !scene.objects.iter().any(|o| o.is_mesh() && !o.mesh.faces.is_empty()) {
@@ -1849,7 +1855,7 @@ impl Tab for BuildTab {
         &[super::animating::STATE]
     }
     fn picture_area(&self) -> Option<egui::Rect> {
-        Some(self.vp_rect).filter(|r| r.is_positive())
+        Some(self.view_area).filter(|r| r.is_positive())
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         let mut out = self.handle.read().unwrap_or_else(|e| e.into_inner()).to_entries();

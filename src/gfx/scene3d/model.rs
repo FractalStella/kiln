@@ -1,4 +1,4 @@
-use super::emesh::*;
+use super::{Kind, emesh::*};
 use glam::{EulerRot, Mat4, Quat, Vec3};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -741,6 +741,10 @@ pub struct BuildScene {
     pub next_mat: MatId,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub linked: std::collections::BTreeMap<ObjId, u32>,
+    /// The name of the file it was last saved to, without the extension. Never saved: a copy under another name would
+    /// keep the old one.
+    #[serde(skip)]
+    pub file: String,
     #[serde(skip, default = "next_gen")]
     pub sgen: u64,
     #[serde(skip, default = "next_gen")]
@@ -755,6 +759,8 @@ pub struct BuildScene {
 fn yes() -> bool {
     true
 }
+/// What a scene is called that has neither a name nor a file.
+pub const UNNAMED: &str = "scene";
 impl Default for BuildScene {
     fn default() -> Self {
         BuildScene {
@@ -780,6 +786,7 @@ impl Default for BuildScene {
             next_obj: 1,
             next_mat: 1,
             linked: Default::default(),
+            file: String::new(),
             sgen: next_gen(),
             xgen: next_gen(),
             index: HashMap::new(),
@@ -811,11 +818,17 @@ impl BuildScene {
     pub fn new_model() -> Self {
         Self { export_env: false, ..Self::default() }
     }
-    /// A scene nobody named takes the name of its file, so that two files never export over each other.
-    pub fn name_after(&mut self, stem: &str) {
-        if self.name.trim().is_empty() {
-            self.name = stem.to_string();
+    pub fn new_for(kind: Kind) -> Self {
+        match kind {
+            Kind::Model => Self::new_model(),
+            Kind::Level => Self::default(),
         }
+    }
+    /// The name of the files an export makes: the one the user typed, else that of the scene's own file, so that two
+    /// files never export over each other.
+    pub fn file_name(&self) -> String {
+        let named = |s: &str| !s.trim().is_empty();
+        super::glb::slug([self.name.as_str(), &self.file].into_iter().find(|s| named(s)).unwrap_or(UNNAMED))
     }
     pub fn sharers(&self, id: ObjId) -> Vec<ObjId> {
         let Some(group) = self.linked.get(&id) else { return vec![] };
