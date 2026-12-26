@@ -579,11 +579,10 @@ pub fn masked(before: &Img, mut out: Img, cover: impl Fn(usize) -> u8 + Sync) ->
         return out;
     }
     out.d.par_chunks_mut(4).zip(before.d.par_chunks(4)).enumerate().for_each(|(i, (o, b))| {
-        let c = cover(i) as i32;
+        let c = cover(i);
         if c < 255 {
-            for k in 0..4 {
-                o[k] = (b[k] as i32 + (o[k] as i32 - b[k] as i32) * c / 255) as u8;
-            }
+            let part = crate::ui::gradient::mix([b[0], b[1], b[2], b[3]], [o[0], o[1], o[2], o[3]], c as f32 / 255.0);
+            o.copy_from_slice(&part);
         }
     });
     out

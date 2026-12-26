@@ -134,7 +134,7 @@ impl RowFacts {
             removable: d.stack.block(k).len() < n,
             layers: n,
             picks,
-            masked: l.masked,
+            masked: l.masked(),
             mask_on: l.mask_on,
             on_mask,
         }
@@ -771,7 +771,7 @@ impl Paint {
                 }
             }
             // Add mask (QA-0194): from the selection when there is one, Alt+click hides all.
-            let masked = d.stack.list[d.stack.active].masked;
+            let masked = d.stack.list[d.stack.active].masked();
             let mask_tip = if masked { "Add mask: this layer has one" } else { "Add a layer mask (Alt+click: hide all)" };
             if crate::theme::icon_btn_if(ui, !masked, "mask", mask_tip).clicked() {
                 *act = Some(if ui.input(|i| i.modifiers.alt) { Act::HidingMask } else { Act::Mask });

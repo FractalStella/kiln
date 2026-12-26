@@ -765,7 +765,7 @@ pub fn flood_seen(b: &mut PixBuf, seen: Option<&[u8]>, c: &Ctx, x: i32, y: i32, 
         }
     }
     if seen.is_none() {
-        fill_fringe(b, &filled, area, c.sel, seed, col);
+        fill_fringe(b, &filled, area, c.sel, seed, col, c.space);
     }
 }
 
@@ -810,7 +810,15 @@ const FRINGE_OFF_BLEND: f32 = 48.0;
 /// a solid one is pulled toward the fill by how much of the filled colour it holds. Only real soft edges change: a
 /// pixel must be a blend of the filled colour and a colour just beyond it (or, see-through, lead to something more
 /// solid), so the edge of a neighbouring flat shape keeps its colour.
-fn fill_fringe(b: &mut PixBuf, filled: &FillMask, area: Rect, sel: Option<Rect>, seed: [u8; 4], col: [u8; 4]) {
+fn fill_fringe(
+    b: &mut PixBuf,
+    filled: &FillMask,
+    area: Rect,
+    sel: Option<Rect>,
+    seed: [u8; 4],
+    col: [u8; 4],
+    space: crate::util::color::BlendSpace,
+) {
     let (w, h) = (b.w, b.h);
     let px_at = |b: &PixBuf, x: i32, y: i32| b.get(x, y).map(|v| v as f32);
     let mut out: Vec<(usize, [u8; 4])> = vec![];
@@ -860,11 +868,9 @@ fn fill_fringe(b: &mut PixBuf, filled: &FillMask, area: Rect, sel: Option<Rect>,
                     continue;
                 }
                 // The line over the fill, as if the fill had been there first.
-                let top = under[3] as f32 / 255.0;
-                let mix = |k: usize| (under[k] as f32 * top + col[k] as f32 * (1.0 - top)).round() as u8;
-                [mix(0), mix(1), mix(2), under[3].max(col[3])]
+                super::soft::over(col, [under[0], under[1], under[2]], under[3] as f32 / 255.0, false, space)
             } else {
-                std::array::from_fn(|k| (under[k] as f32 + (col[k] as f32 - under[k] as f32) * pull).round() as u8)
+                crate::ui::gradient::mix(under, col, pull)
             };
             out.push((((y * w + x) * 4) as usize, px));
         }

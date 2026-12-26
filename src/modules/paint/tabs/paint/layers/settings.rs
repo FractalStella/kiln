@@ -27,7 +27,7 @@ pub(super) struct Meta {
     pub(super) text: Option<TextLayer>,
     pub(super) rulers: Option<RulerLayer>,
     pub(super) effects: Effects,
-    pub(super) masked: bool,
+    pub(super) mask_id: u32,
     pub(super) mask_on: bool,
 }
 
@@ -54,7 +54,7 @@ impl Meta {
             text: l.text.clone(),
             rulers: l.rulers.clone(),
             effects: l.effects,
-            masked: l.masked,
+            mask_id: l.mask_id,
             mask_on: l.mask_on,
         }
     }
@@ -81,7 +81,7 @@ impl Meta {
             text,
             rulers,
             effects,
-            masked,
+            mask_id,
             mask_on,
         } = self;
         l.name = name.clone();
@@ -103,7 +103,7 @@ impl Meta {
         l.text = text.clone();
         l.rulers = rulers.clone();
         l.effects = *effects;
-        l.masked = *masked;
+        l.mask_id = *mask_id;
         l.mask_on = *mask_on;
     }
     /// What the unsaved check looks at.
@@ -130,11 +130,11 @@ impl Meta {
             text,
             rulers,
             effects,
-            masked,
+            mask_id,
             mask_on,
         } = self;
         (uid, name, shown, opacity.to_bits(), mode, clipped, keep_alpha, lock_pixels, lock_pos, reference).hash(h);
-        (tint_on, tint, folder, isolated, frame, parent, fill, text, effects, masked, mask_on).hash(h);
+        (tint_on, tint, folder, isolated, frame, parent, fill, text, effects, mask_id, mask_on).hash(h);
         // A ruler has no hash of its own (its points are floats): what the file would hold stands for it.
         rulers.as_ref().map(|r| r.json().to_string()).hash(h);
     }
@@ -162,7 +162,7 @@ impl Meta {
             text,
             rulers,
             effects,
-            masked: _,
+            mask_id: _,
             mask_on,
         } = self;
         json!({
@@ -200,7 +200,7 @@ impl Meta {
             rulers: RulerLayer::from_json(&m["rulers"]),
             effects: Effects::from_json(&m["fx"]),
             // Set with the mask's picture.
-            masked: false,
+            mask_id: 0,
             mask_on: on("mask_on", true),
         }
     }

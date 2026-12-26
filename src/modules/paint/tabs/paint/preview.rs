@@ -28,16 +28,16 @@ impl GamePreview {
     }
 }
 
-/// Where the picture goes in `area`: one copy fitted or at `scale` points per pixel, centred. `tiles` is how many
-/// copies fit across and down when tiled, at least one.
-pub(super) fn place(area: ERect, w: f32, h: f32, scale: Scale, tiled: bool) -> (ERect, egui::Vec2) {
+/// Where the picture goes in `area`: one copy fitted or at `scale` screen pixels per pixel, centred. `tiles` is how many
+/// copies fit across and down when tiled, at least one. `ppp` is how many screen pixels a point has.
+pub(super) fn place(area: ERect, w: f32, h: f32, scale: Scale, tiled: bool, ppp: f32) -> (ERect, egui::Vec2) {
     let k = match scale {
         Scale::Fit => {
             let fit = (area.width() / w).min(area.height() / h);
             if tiled { fit / 3.0 } else { fit }
         }
-        Scale::One => 1.0,
-        Scale::Two => 2.0,
+        Scale::One => 1.0 / ppp,
+        Scale::Two => 2.0 / ppp,
     };
     let one = vec2(w * k, h * k).max(vec2(1.0, 1.0));
     if tiled {
@@ -91,7 +91,7 @@ impl Paint {
         let (_, resp) = ui.allocate_exact_size(area.size(), Sense::hover());
         let Some(tex) = self.preview_texture(ui.ctx(), cx, d) else { return };
         crate::app::wallpaper::solid(ui, area, crate::app::wallpaper::Solid::Preview);
-        let (rect, tiles) = place(area, w, h, self.game.scale, self.game.tiled);
+        let (rect, tiles) = place(area, w, h, self.game.scale, self.game.tiled, ui.ctx().pixels_per_point());
         let uv = ERect::from_min_size(Pos2::ZERO, tiles);
         ui.painter().with_clip_rect(area).image(tex.id(), rect, uv, crate::theme::NO_TINT);
         resp.on_hover_text("The picture as the game draws it: pixels are never smoothed here");

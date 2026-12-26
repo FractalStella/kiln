@@ -175,3 +175,9 @@ fn every_filter_is_in_one_submenu_and_none_is_empty() {
     }
     assert!(FILTERS.iter().all(|k| k.group() < GROUPS.len()));
 }
+
+#[test]
+fn masked_does_not_darken_a_soft_edge_over_nothing() {
+    let out = masked(&img(&[[0; 4]]), img(&[[200, 100, 50, 255]]), |_| 128);
+    assert_eq!(out.d, vec![200, 100, 50, 128]);
+}

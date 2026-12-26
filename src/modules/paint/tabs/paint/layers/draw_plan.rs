@@ -155,9 +155,8 @@ impl Stack {
             {
                 out.push((l.uid, Picture::Pixels, b));
             }
-            if l.masked
-                && (k != active || !mask_edit)
-                && let Some(m) = l.mask.as_mut()
+            if (k != active || !mask_edit)
+                && let Some((_, m)) = l.masks.iter_mut().find(|(id, _)| *id == l.mask_id)
             {
                 out.push((l.uid, Picture::Mask, m));
             }

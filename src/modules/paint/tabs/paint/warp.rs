@@ -302,7 +302,7 @@ pub fn mesh_render(image: &Img, pts: &[(f32, f32)], side: usize, smooth: bool, c
     let across = (path(&|i| i) + path(&|i| (side - 1) * side + i)) / 2.0;
     let down = (path(&|j| j * side) + path(&|j| j * side + side - 1)) / 2.0;
     let reduced = if smooth { lasso::prefiltered(image, across / image.w as f32, down / image.h as f32) } else { None };
-    let image = reduced.as_ref().map_or(image, |r| &r.0);
+    let (image, size) = lasso::prefiltered_or(image, &reduced);
     let (w, h) = (x1 - x0, y1 - y0);
     let mut d = vec![0u8; (w * h * 4) as usize];
     let cells: Vec<_> = triangles(side).collect();
@@ -318,8 +318,8 @@ pub fn mesh_render(image: &Img, pts: &[(f32, f32)], side: usize, smooth: bool, c
             for x in bx0..bx1 {
                 let Some((wa, wb, wc)) = bary(a, b, c, (x as f32 + 0.5, y as f32 + 0.5)) else { continue };
                 let (ta, tb, tc) = (t[0].1, t[1].1, t[2].1);
-                let u = (ta.0 * wa + tb.0 * wb + tc.0 * wc) * image.w as f32;
-                let v = (ta.1 * wa + tb.1 * wb + tc.1 * wc) * image.h as f32;
+                let u = (ta.0 * wa + tb.0 * wb + tc.0 * wc) * size.0;
+                let v = (ta.1 * wa + tb.1 * wb + tc.1 * wc) * size.1;
                 put(row, ((x - x0) * 4) as usize, lasso::sample(image, u, v, smooth));
             }
         }

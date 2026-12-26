@@ -194,8 +194,7 @@ impl Stack {
             let mut copy = Layer { buf: Some(PixBuf::new(live.w, live.h, self.pixels(k, live).px.clone())), ..Layer::plain(self.next, "") };
             Meta::of(l).put(&mut copy);
             (copy.name, copy.open, copy.reference) = (name, l.open, false);
-            copy.mask = self.mask_copy(k, live);
-            copy.masked = copy.mask.is_some();
+            copy.copy_mask(self.mask_copy(k, live));
             copies.push(copy);
         }
         for c in &mut copies {
@@ -334,8 +333,8 @@ impl Stack {
         layer.fill = l.fill;
         // The effects follow the new layer's shape, which is what the folder showed: they look the same and stay editable.
         layer.effects = l.effects;
-        layer.mask = self.mask_copy(f, live);
-        (layer.masked, layer.mask_on) = (layer.mask.is_some(), l.mask_on);
+        layer.copy_mask(self.mask_copy(f, live));
+        layer.mask_on = l.mask_on;
         self.list.insert(f + 1, layer);
         self.switch(live, f + 1);
         let gone: Vec<Layer> = self.list.drain(run.clone()).collect();

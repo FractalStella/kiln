@@ -60,10 +60,10 @@ fn painting_on_the_mask_undoes_on_the_mask() {
 fn adding_and_deleting_a_mask_undo() {
     let (mut s, mut b) = masked();
     assert!(s.undo(&mut b));
-    assert!(!s.list[1].masked && !s.editing_mask());
+    assert!(!s.list[1].masked() && !s.editing_mask());
     assert_eq!(at(&s.flat(&b), 0), RED);
     assert!(s.redo(&mut b));
-    assert!(s.list[1].masked);
+    assert!(s.list[1].masked());
     assert_eq!(at(&s.flat(&b), 0), GREY, "redo brings the same mask back");
     s.delete_mask(&mut b);
     s.track(true);
@@ -76,15 +76,15 @@ fn adding_and_deleting_a_mask_undo() {
 fn apply_mask_bakes_it_in_as_one_step() {
     let (mut s, mut b) = masked();
     s.apply_mask(&mut b);
-    assert!(!s.list[1].masked && !s.editing_mask());
+    assert!(!s.list[1].masked() && !s.editing_mask());
     assert_eq!(b.get(0, 0)[3], 0);
     assert_eq!(at(&s.flat(&b), 0), GREY);
     assert!(s.undo(&mut b));
-    assert!(s.list[1].masked);
+    assert!(s.list[1].masked());
     assert_eq!(b.get(0, 0), RED);
     assert_eq!(at(&s.flat(&b), 0), GREY);
     assert!(s.redo(&mut b));
-    assert!(!s.list[1].masked);
+    assert!(!s.list[1].masked());
     assert_eq!(b.get(0, 0)[3], 0);
 }
 
@@ -105,11 +105,11 @@ fn masks_survive_save_and_load_and_copies() {
     let (meta, pics) = s.save(&b).unwrap().unwrap();
     assert_eq!(pics.len(), 3, "two layers and one mask");
     let (mut back, mut live) = Stack::load(&meta, &pics, &flat, 4, 4).unwrap();
-    assert!(back.list[1].masked && !back.list[1].mask_on && !back.editing_mask());
+    assert!(back.list[1].masked() && !back.list[1].mask_on && !back.editing_mask());
     back.list[1].mask_on = true;
     assert_eq!(at(&back.flat(&live), 0), GREY);
     back.duplicate(&mut live);
-    assert!(back.list[2].masked);
+    assert!(back.list[2].masked());
     assert_eq!(back.mask_values(2, &live).unwrap()[0], 0);
     s.list[1].mask_on = true;
     for buf in s.stored_bufs() {
@@ -128,4 +128,73 @@ fn a_selection_turns_into_mask_values_and_back() {
     assert_eq!(values[0], 0);
     let back = Shape::from_values(values, 4, 4).unwrap();
     assert_eq!(back.area, sel.area);
+}
+
+/// Deletes the current mask, then gives the layer a new one that hides pixel 5 only.
+fn replace_mask(s: &mut Stack, b: &mut PixBuf) {
+    s.delete_mask(b);
+    s.track(true);
+    let mut values = vec![255u8; 16];
+    values[5] = 0;
+    s.add_mask(b, Some(values));
+    s.track(true);
+}
+
+#[test]
+fn undo_brings_back_the_deleted_mask_not_the_one_made_after_it() {
+    let (mut s, mut b) = masked();
+    // A stroke on the first mask, which its undo must still find.
+    b.begin();
+    b.put(1, 0, [0, 0, 0, 255]);
+    b.end();
+    s.wrote();
+    replace_mask(&mut s, &mut b);
+    assert!(s.undo(&mut b));
+    assert!(s.undo(&mut b));
+    let flat = s.flat(&b);
+    assert_eq!((at(&flat, 0), at(&flat, 1), at(&flat, 5)), (GREY, GREY, RED), "the first mask, as it was painted");
+    s.forget_lost(&b);
+    assert!(s.undo(&mut b), "the stroke on it");
+    assert_eq!(at(&s.flat(&b), 1), RED);
+    for _ in 0..3 {
+        assert!(s.redo(&mut b));
+    }
+    let flat = s.flat(&b);
+    assert_eq!((at(&flat, 0), at(&flat, 5)), (RED, GREY), "redo ends on the second mask");
+}
+
+#[test]
+fn undo_past_a_new_mask_brings_back_the_one_that_was_applied() {
+    let (mut s, mut b) = masked();
+    s.apply_mask(&mut b);
+    s.add_mask(&mut b, None);
+    s.track(true);
+    assert!(s.undo(&mut b));
+    assert!(s.undo(&mut b));
+    assert_eq!(b.get(0, 0), RED, "the pixels are whole again");
+    assert_eq!(at(&s.flat(&b), 0), GREY, "and the applied mask hides one");
+}
+
+#[test]
+fn masks_no_step_can_bring_back_are_let_go() {
+    let (mut s, mut b) = masked();
+    replace_mask(&mut s, &mut b);
+    s.edit_mask(&mut b, false);
+    assert_eq!(s.list[1].masks.len(), 2);
+    s.drop_oldest(s.history.len());
+    s.prune_masks();
+    assert_eq!(s.list[1].masks.len(), 1);
+    assert_eq!(s.mask_values(1, &b).unwrap()[5], 0, "the one in use stays");
+}
+
+#[test]
+fn a_transform_kept_on_a_mask_undoes_with_its_selection() {
+    let (mut s, mut b) = masked();
+    b.begin();
+    b.put(1, 0, [0, 0, 0, 255]);
+    b.end();
+    s.wrote_moving((None, None), (None, None));
+    assert!(s.undo(&mut b));
+    assert!(s.editing_mask() && s.applied.is_some());
+    assert_eq!(at(&s.flat(&b), 1), RED);
 }
