@@ -2,6 +2,7 @@ extends SceneTree
 
 var view: SubViewport
 var scene: Node
+var scene_packed: PackedScene = null
 var undo_stack := []
 var redo_stack := []
 # Whether the scene has something to save. It is worked out from the undo steps, so undoing back to what was saved counts as saved.
@@ -193,6 +194,30 @@ func _own_inside(n: Node) -> Array:
 func _own_copy(copy: Node, paths: Array, by: Node):
 	for path in paths:
 		copy.get_node(path).owner = by
+
+# Why a node cannot be taken out, moved, renamed or replaced, or "" when it can. What a placed scene or the base of an
+# inherited scene brings can only change its values here: a scene does not save that such a node is gone or elsewhere.
+func _fixed(n: Node) -> String:
+	var from := ""
+	if n.owner != null and n.owner != scene:
+		from = n.owner.scene_file_path
+	elif n != scene and scene_packed != null:
+		var at := NodePath("./" + _path(n))
+		var base: SceneState = scene_packed.get_state().get_base_scene_state()
+		while base != null and from == "":
+			for i in base.get_node_count():
+				if base.get_node_path(i) == at:
+					from = base.get_path()
+			base = base.get_base_scene_state()
+	return "" if from == "" else str(n.name) + " comes from " + from.get_file() + ": change it there, or hide it here"
+
+# The first reason of several nodes.
+func _fixed_any(nodes: Array) -> String:
+	for n in nodes:
+		var why := _fixed(n) if n != null else ""
+		if why != "":
+			return why
+	return ""
 
 func _place_copy(n: Node, paths: Array, parent: Node) -> Node:
 	var copy := _edit_duplicate(n)
