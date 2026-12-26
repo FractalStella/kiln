@@ -174,12 +174,26 @@ const DUPLICATE_FROM_EDITOR := 32
 
 # A copy for the edited scene: placed scenes in it stay linked to their file, as with _edit_instantiate.
 func _edit_duplicate(n: Node) -> Node:
-	# The open scene is ahead of its file, so its nodes are copied and not the ones in there.
-	var file := n.scene_file_path
-	if n == scene:
-		n.scene_file_path = ""
-	var copy := n.duplicate(Node.DUPLICATE_DEFAULT | DUPLICATE_FROM_EDITOR)
-	n.scene_file_path = file
+	return n.duplicate(Node.DUPLICATE_DEFAULT | DUPLICATE_FROM_EDITOR)
+
+# The paths of what is in `n` and belongs to the scene that `n` is in, also under placed scenes. A copy has no owners, and
+# what has none is not saved: _own_copy gives them back.
+func _own_paths(n: Node) -> Array:
+	var all := []
+	_desc(n, all)
+	return all.filter(func(d): return d.owner != null and d.owner != n and not n.is_ancestor_of(d.owner)).map(func(d): return n.get_path_to(d))
+
+func _own_copy(copy: Node, paths: Array, by: Node):
+	for path in paths:
+		copy.get_node(path).owner = by
+
+func _place_copy(n: Node, paths: Array, parent: Node, wanted := "") -> Node:
+	var copy := _edit_duplicate(n)
+	if wanted != "" and parent.get_node_or_null(wanted) == null:
+		copy.name = wanted
+	parent.add_child(copy, true)
+	copy.owner = scene
+	_own_copy(copy, paths, scene)
 	return copy
 
 func _scene_uses(path: String, target: String, depth: int) -> bool:

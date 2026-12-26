@@ -5,20 +5,19 @@ fn leaf(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
-pub(super) fn copy_name(tree: &Value, path: &str) -> Option<String> {
+/// The name that a copy of a node gets, and its place: right after the node.
+pub(super) fn copy_place(tree: &Value, path: &str) -> Option<(String, usize)> {
     let (parent, name) = path.rsplit_once('/').unwrap_or((".", path));
     let holder: &Value = super::find(tree, parent)?;
     let taken: Vec<&str> = holder["k"].as_array()?.iter().filter_map(|c| c["n"].as_str()).collect();
-    if !taken.contains(&name) {
-        return None;
-    }
+    let place = taken.iter().position(|n| *n == name)? + 1;
     let stem = name.trim_end_matches(|c: char| c.is_ascii_digit());
     let mut number: u64 = name[stem.len()..].parse().unwrap_or(1);
     loop {
         number += 1;
         let wanted = format!("{stem}{number}");
         if !taken.contains(&wanted.as_str()) {
-            return Some(wanted);
+            return Some((wanted, place));
         }
     }
 }
@@ -89,7 +88,13 @@ pub(super) fn messages(method: &str, args: &Value, next_id: &mut i64) -> Vec<(&'
         "dup" => {
             let (from, name) = (text(0), text(1));
             if !name.is_empty() {
-                out.push(("scene:live_duplicate_node", vec![Var::Str(from), Var::Str(name)]));
+                let parent = from.rsplit_once('/').map_or(".", |p| p.0).to_string();
+                let copy = if parent == "." { name.clone() } else { format!("{parent}/{name}") };
+                out.push(("scene:live_duplicate_node", vec![Var::Str(from), Var::Str(name.clone())]));
+                // The game puts it last.
+                if let Some(place) = args[2].as_i64() {
+                    out.push(("scene:live_reparent_node", vec![Var::Str(copy), Var::Str(parent), Var::Str(name), Var::Int(place)]));
+                }
             }
         }
         "delete" => out.push(("scene:live_remove_node", vec![Var::Str(text(0))])),

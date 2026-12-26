@@ -80,13 +80,9 @@ func _api_dup(a):
 	var n = _node(a[0])
 	if n == null or n == scene:
 		return _err("Cannot duplicate this")
-	var d := _edit_duplicate(n)
-	if a.size() > 1 and str(a[1]) != "" and n.get_parent().get_node_or_null(str(a[1])) == null:
-		d.name = str(a[1])
-	n.get_parent().add_child(d, true)
+	var d := _place_copy(n, _own_paths(n), n.get_parent(), str(a[1]) if a.size() > 1 else "")
 	# The order decides what is drawn on top, and the place in a row or column.
 	n.get_parent().move_child(d, n.get_index() + 1)
-	_own_tree(d)
 	_unshare_resources(d)
 	_record(_added(d))
 	return _ok({"path": _path(d)})
@@ -143,12 +139,12 @@ var clip := []
 
 func _api_copy(a):
 	for c in clip:
-		c.free()
+		c["node"].free()
 	clip = []
 	for pth in a[0]:
 		var n = _node(pth)
 		if n != null and n != scene:
-			clip.append(_edit_duplicate(n))
+			clip.append({"node": _edit_duplicate(n), "own": _own_paths(n)})
 	return _ok({"count": clip.size()})
 
 func _api_paste(a):
@@ -159,9 +155,7 @@ func _api_paste(a):
 		return _err("Nothing copied")
 	var out := []
 	for c in clip:
-		var d: Node = _edit_duplicate(c)
-		parent.add_child(d, true)
-		_own_tree(d)
+		var d := _place_copy(c["node"], c["own"], parent)
 		_unshare_resources(d)
 		_record(_added(d))
 		out.append(_path(d))
