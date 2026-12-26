@@ -487,8 +487,9 @@ impl BuildTab {
                         self.exec(Cmd::Duplicate, scene, cx, &ui.ctx().clone());
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let list = if self.kind == Kind::Model { &super::key_lists::MODEL } else { &super::key_lists::LEVEL };
-                        if theme::icon_btn_if(ui, picked, "delete", &list.tip("Delete the selection", "delete")).clicked() {
+                        // Model's X is its Delete menu. The button puts the user's own keys there.
+                        let tip = if self.kind == Kind::Model { "Delete the selection (Del)" } else { "Delete the selection (X)" };
+                        if theme::icon_btn_if(ui, picked, "delete", tip).clicked() {
                             self.exec(Cmd::DeleteNow, scene, cx, &ui.ctx().clone());
                         }
                     });
