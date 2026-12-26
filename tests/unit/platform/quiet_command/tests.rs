@@ -23,5 +23,7 @@ fn a_run_ends_with_its_program_and_not_with_what_that_left_behind() {
     let start = std::time::Instant::now();
     let (lines, result) = told("sleep 20 & echo done");
     assert!(result.is_ok() && lines == ["done"]);
-    assert!(start.elapsed().as_secs() < 10);
+    let (lines, _) = told("(for i in $(seq 200); do echo more; sleep 0.05; done) & echo done");
+    assert!(lines.contains(&"done".to_string()));
+    assert!(start.elapsed().as_secs() < 8);
 }

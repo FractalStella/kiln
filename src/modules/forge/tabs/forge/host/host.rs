@@ -126,10 +126,10 @@ pub fn forget_import(project: &Path) {
 pub const IMPORTING: &str = "Importing files";
 
 // Runs the engine's import and keeps `work` telling how far it is: a large game takes minutes the first time.
-fn run_import(bin: &Path, project: &Path, work: &crate::modules::Working) -> anyhow::Result<()> {
+fn run_import(bin: &Path, project: &Path, work: &crate::modules::Working) -> anyhow::Result<std::process::ExitStatus> {
     let mut engine = crate::quiet_command::quiet_command(bin);
     engine.args(["--headless", "--path"]).arg(project).arg("--import");
-    crate::quiet_command::run(&mut engine, &|line| {
+    crate::quiet_command::run_to_end(&mut engine, &|line| {
         if let Some(percent) = import_percent(&line) {
             work.say(format!("{IMPORTING}, {percent}%"));
         }
@@ -150,19 +150,23 @@ pub fn import_project(bin: &Path, project: &Path, force: bool, work: &crate::mod
     if !force && imported {
         return Ok(());
     }
-    let before = work.say(IMPORTING);
     let running = project.join(".godot").join(IMPORT_RUNNING);
-    _ = std::fs::create_dir_all(project.join(".godot"));
-    _ = std::fs::write(&running, b"");
+    // Only the first time: a game that was imported before stays usable while it is done again.
+    if !imported {
+        _ = std::fs::create_dir_all(project.join(".godot"));
+        _ = std::fs::write(&running, b"");
+    }
+    let before = work.say(IMPORTING);
     let mut result = run_import(bin, project, work);
-    if result.is_err() {
+    if result.as_ref().is_ok_and(|ended| !ended.success()) {
         std::thread::sleep(std::time::Duration::from_millis(600));
         result = run_import(bin, project, work);
     }
     work.say(before);
+    let ended = result.context("The engine could not be started")?;
     // `--import` has crashed on exit after doing its work; what it wrote means the import itself succeeded.
-    if result.is_err() && !written(project) {
-        return result.context("The first import of the project failed");
+    if !ended.success() && !written(project) {
+        anyhow::bail!("The first import of the project failed: the engine stopped with {ended}");
     }
     _ = std::fs::remove_file(running);
     // The engine wrote its own list of class names.

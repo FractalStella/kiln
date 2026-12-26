@@ -3,8 +3,9 @@ use anyhow::Context as _;
 use std::{
     ffi::OsStr,
     io::{BufRead, BufReader},
-    process::{Command, Stdio},
+    process::{Command, ExitStatus, Stdio},
     sync::mpsc,
+    time::{Duration, Instant},
 };
 
 /// Ends a program and every program it started. On Linux it must lead a process group of its own (`process_group(0)`
@@ -38,10 +39,18 @@ pub fn quiet_command(program: impl AsRef<OsStr>) -> Command {
 }
 
 /// How long to wait for another line of a program that has ended.
-const LAST_LINES: std::time::Duration = std::time::Duration::from_millis(100);
+const LAST_LINES: Duration = Duration::from_millis(100);
+/// And for all of them: one that it left behind can go on writing.
+const ALL_LAST_LINES: Duration = Duration::from_secs(2);
 
-/// Runs a program to its end, with each line it writes in `log`.
+/// Runs a program to its end, with each line it writes in `log`. One that says it failed is an error too.
 pub fn run(cmd: &mut Command, log: &dyn Fn(String)) -> anyhow::Result<()> {
+    let status = run_to_end(cmd, log)?;
+    if status.success() { Ok(()) } else { Err(anyhow::anyhow!("Stopped with {status}")) }
+}
+
+/// As `run`, but an error only says that the program could not run. How it ended is in the answer.
+pub fn run_to_end(cmd: &mut Command, log: &dyn Fn(String)) -> anyhow::Result<ExitStatus> {
     let mut child = cmd
         // A program that asks for a password stops, instead of waiting for a terminal nobody sees.
         .stdin(Stdio::null())
@@ -53,7 +62,7 @@ pub fn run(cmd: &mut Command, log: &dyn Fn(String)) -> anyhow::Result<()> {
     pass_lines(child.stdout.take().context("no output")?, to.clone());
     pass_lines(child.stderr.take().context("no output")?, to);
     // Until the program ends, not its output: a program that it left behind can hold that open.
-    let mut ended = None;
+    let mut ended: Option<(ExitStatus, Instant)> = None;
     loop {
         match lines.recv_timeout(LAST_LINES) {
             Ok(line) => log(line),
@@ -61,15 +70,16 @@ pub fn run(cmd: &mut Command, log: &dyn Fn(String)) -> anyhow::Result<()> {
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
         }
-        if ended.is_none() {
-            ended = child.try_wait()?;
+        match ended {
+            Some((_, at)) if at.elapsed() > ALL_LAST_LINES => break,
+            Some(_) => {}
+            None => ended = child.try_wait()?.map(|status| (status, Instant::now())),
         }
     }
-    let status = match ended {
-        Some(status) => status,
-        None => child.wait()?,
-    };
-    if status.success() { Ok(()) } else { Err(anyhow::anyhow!("Stopped with {status}")) }
+    match ended {
+        Some((status, _)) => Ok(status),
+        None => Ok(child.wait()?),
+    }
 }
 
 /// Sends each line on. A file name in it can be written in any encoding, so it is read as bytes.
