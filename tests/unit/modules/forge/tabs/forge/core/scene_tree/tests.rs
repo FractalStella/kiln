@@ -154,5 +154,5 @@ fn a_script_dropped_on_a_node_becomes_its_script() {
     assert_eq!(calls(&acts), [("add_image", &json!(["Sun", "res://art/sun.png"]))]);
     let acts = drop("res://props/crate.obj");
     assert_eq!(calls(&acts), [("instance", &json!(["Sun", "res://props/crate.obj"]))], "the same files as in the view");
-    assert!(drop("res://notes.md").is_empty(), "no node takes a text file");
+    assert!(calls(&drop("res://notes.md")).is_empty(), "no node takes a text file");
 }

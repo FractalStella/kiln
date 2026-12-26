@@ -376,16 +376,6 @@ impl Engine {
             };
             let open_scene = self.scene.is_some();
             match extension.as_str() {
-                "png" | "jpg" | "jpeg" | "webp" | "svg" => {
-                    if open_scene && wide(ui, "Add to scene", "Add it as a sprite under the selected node", true) {
-                        acts.push(Act::Call("add_image", json!([parent.clone(), resource.clone()]), Rk::Mut));
-                    }
-                }
-                "glb" | "gltf" | "fbx" => {
-                    if open_scene && wide(ui, "Add to scene", "Place the model under the selected node", true) {
-                        acts.push(Act::Call("instance", json!([parent.clone(), resource.clone()]), Rk::Mut));
-                    }
-                }
                 "tscn" | "scn" => {
                     if wide(ui, "Open", "Open this scene", true) {
                         acts.push(Act::OpenScene(resource.clone()));
@@ -413,7 +403,18 @@ impl Engine {
                         acts.push(Act::SetProp("script".into(), resource.clone()));
                     }
                 }
-                _ => {}
+                // Pictures and models.
+                _ => {
+                    if let Some(method) = super::stage_drop::place_method(&resource).filter(|_| open_scene) {
+                        let tip = match method {
+                            "add_image" => "Add it as a sprite under the selected node",
+                            _ => "Place the model under the selected node",
+                        };
+                        if wide(ui, "Add to scene", tip, true) {
+                            acts.push(Act::Call(method, json!([parent.clone(), resource.clone()]), Rk::Mut));
+                        }
+                    }
+                }
             }
             for (title, tab, _) in super::embed::editors_for(path) {
                 if wide(ui, &format!("Edit in {title}"), &format!("Open it in Kiln's {title}"), false) {

@@ -40,14 +40,16 @@ func _api_add(a):
 
 func _api_instance(a):
 	var parent = _node(a[0])
+	if parent == null:
+		return _err("No parent")
 	var ps = load(a[1])
 	# An .obj is only a mesh to the engine.
-	if parent != null and ps is Mesh:
+	if ps is Mesh:
 		var part := MeshInstance3D.new()
 		part.mesh = ps
 		part.name = str(a[1]).get_file().get_basename()
 		return _adopt_at(parent, part, str(a[2]) if a.size() > 2 else "")
-	if parent == null or not (ps is PackedScene):
+	if not (ps is PackedScene):
 		return _err(_not_loaded(str(a[1])))
 	if scene_path != "" and (str(a[1]) == scene_path or _scene_uses(str(a[1]), scene_path, 0)):
 		return _err(str(a[1]).get_file() + " already contains this scene, so it cannot go inside it (that would loop forever)")
@@ -364,8 +366,10 @@ func _api_scene_group_change(a):
 
 func _api_add_image(a):
 	var parent = _node(a[0])
+	if parent == null:
+		return _err("No parent")
 	var tex = load(a[1])
-	if parent == null or tex == null or not (tex is Texture2D):
+	if not (tex is Texture2D):
 		return _err(_not_loaded(str(a[1])))
 	var n: Node
 	if scene is Node3D:
@@ -382,8 +386,10 @@ func _api_add_image(a):
 
 func _api_add_sound(a):
 	var parent = _node(a[0])
+	if parent == null:
+		return _err("No parent")
 	var stream = load(a[1])
-	if parent == null or stream == null or not (stream is AudioStream):
+	if not (stream is AudioStream):
 		return _err(_not_loaded(str(a[1])))
 	var n := AudioStreamPlayer.new()
 	n.stream = stream
