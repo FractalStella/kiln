@@ -344,7 +344,7 @@ impl Engine {
                     self.cam3 = [0.6, 0.5, 8.0, 0.0, 0.0, 0.0];
                     self.send_cams();
                     if fresh_scene {
-                        self.call("frame_all", Value::Null, Rk::Quiet);
+                        self.call("frame_all", Value::Null, Rk::Focus);
                     }
                     self.last_pos = None;
                 } else {

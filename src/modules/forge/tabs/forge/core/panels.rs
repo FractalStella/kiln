@@ -150,6 +150,21 @@ pub(super) fn spin(
 ) -> egui::Response {
     let height = theme::size::CONTROL;
     let edit_id = id.with("spin_edit");
+    let area = id.with("spin_area");
+    let open = |ui: &egui::Ui, value: f64| {
+        ui.data_mut(|d| {
+            d.insert_temp(edit_id, format!("{value:.decimals$}"));
+            d.insert_temp(edit_id.with("fresh"), true);
+        });
+    };
+    // Reached with Tab: open at once, so what is typed next goes in.
+    let tabbed_in = ui.memory_mut(|m| {
+        m.interested_in_focus(area, ui.layer_id());
+        m.has_focus(area)
+    });
+    if tabbed_in {
+        open(ui, *value);
+    }
     let editing: Option<String> = ui.data(|d| d.get_temp(edit_id));
     if let Some(mut text) = editing {
         let field = crate::theme::kit::TextEdit::singleline(&mut text)
@@ -189,7 +204,7 @@ pub(super) fn spin(
     }
     // A fixed id (not the layout's next one) keeps a drag alive when the row around it changes (QA-0110).
     let (rect, _) = ui.allocate_exact_size(vec2(width, height), egui::Sense::hover());
-    let mut resp = ui.interact(rect, id.with("spin_area"), egui::Sense::click_and_drag());
+    let mut resp = ui.interact(rect, area, egui::Sense::click_and_drag());
     let p = ui.painter();
     p.rect_filled(rect, 2.0, if resp.hovered() || resp.dragged() { theme::CONTROL } else { theme::FIELD });
     if let Some((low, high)) = range {
@@ -252,10 +267,7 @@ pub(super) fn spin(
             }
         }
     } else if resp.clicked() {
-        ui.data_mut(|d| {
-            d.insert_temp(edit_id, format!("{:.*}", decimals, value));
-            d.insert_temp(edit_id.with("fresh"), true);
-        });
+        open(ui, *value);
     }
     resp
 }
@@ -1381,3 +1393,7 @@ fn value_children(
         }
     });
 }
+
+#[cfg(test)]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/panels/tests.rs"]
+mod tests;
