@@ -10,9 +10,11 @@ extends Node
 ##   $KilnDialogueBox.finished.connect(_on_dialogue_done)                  # or listen for the signal
 ## Call nodes and variables: use [member dialogue] (a KilnDialogue) like any runner.
 
-## Emitted when the conversation has ended. One that a loaded save cuts off ends once the save is in, so what waited for
-## it in the scene before is gone with its scene.
+## Emitted when the conversation has ended. One that a loaded save cuts off never does: what waited for it belongs to the
+## game before, and would go on in the loaded one.
 signal finished
+## Emitted when nothing is being played any more, also when a loaded save cut the conversation off.
+signal stopped
 ## Emitted when the player picks an answer (index in the list shown).
 signal choice_made(index: int)
 
@@ -38,7 +40,8 @@ var _narration: Node = null
 # Counts the conversations and what they showed, so nothing goes on for one that a loaded save has replaced.
 var _plays := 0
 var _shows := 0
-var _cut_off := false
+# The conversation that ended last.
+var _over := 0
 
 
 func _get_configuration_warnings() -> PackedStringArray:
@@ -62,7 +65,7 @@ func _ready() -> void:
 	dialogue.dialogue_finished.connect(_on_finished)
 	var save := get_node_or_null("/root/KilnSave")
 	if save != null and save.has_signal("loading"):
-		save.loading.connect(func(_slot: int) -> void: _cut(save))
+		save.loading.connect(func(_slot: int) -> void: _cut())
 	if autostart and dialogue_file != "":
 		_begin(dialogue_file, graph_name)
 	elif autostart:
@@ -76,7 +79,8 @@ func play(file: String = "", graph: String = "", place: Dictionary = {}) -> void
 	if not _begin(path, graph if graph != "" else graph_name, place):
 		return
 	# A conversation without any line or choice is over already.
-	if is_running:
+	var mine := _plays
+	while _over != mine:
 		await finished
 
 
@@ -119,23 +123,18 @@ func _begin(path: String, graph: String, place: Dictionary = {}) -> bool:
 	else:
 		dialogue.load_state(place)
 		# The conversation of the save may be gone from the story, and then nothing says that it ended.
-		is_running = dialogue.is_running()
+		if is_running and not dialogue.is_running():
+			_on_finished()
 	return true
 
 
 # A loaded save ends what is being played.
-func _cut(save: Node) -> void:
-	if not is_running:
-		dialogue.stop()
-		return
-	_cut_off = true
-	dialogue.stop()
-	_cut_off = false
+func _cut() -> void:
+	var was_running := is_running
 	is_running = false
-	var cut := _plays
-	await save.loaded
-	if cut == _plays:
-		finished.emit()
+	dialogue.stop()
+	if was_running:
+		stopped.emit()
 
 
 func _share_variables() -> void:
@@ -203,9 +202,11 @@ func _on_choices(options: Array) -> void:
 
 
 func _on_finished() -> void:
-	if _cut_off:
+	if not is_running:
 		return
 	is_running = false
+	_over = _plays
 	if hide_when_finished and narration() != null:
 		narration().hide_box()
+	stopped.emit()
 	finished.emit()

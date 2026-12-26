@@ -19,8 +19,9 @@ const FORMAT := 1
 const HEADER := "KSAVE2 "
 const AUTOSAVE_SLOT := 0
 const SETTINGS_FILE := "user://kiln_settings.json"
-# What a save is searched for before it is read: texts (skipped), notes, objects with their class, and files outside the game.
-const SAVE_PARTS := r'(?s)"[^"\\]*(?:\\.[^"\\]*)*+"|;|Object[\x00-\x20]*+\([\x00-\x20]*+(\w*)|Resource[\x00-\x20]*+\([\x00-\x20]*+(?!"(?:res|uid)://(?![^"]*\.\.))'
+# What a save is searched for before it is read: texts (skipped), notes, objects with their class, and files that are not
+# plainly the game's own ("uid://...", "res://..." or both).
+const SAVE_PARTS := r'(?s)"[^"\\]*(?:\\.[^"\\]*)*+"|;|Object[\x00-\x20]*+\([\x00-\x20]*+(\w*)|Resource[\x00-\x20]*+\((?!(?:"uid://[^"\\]*")?(?:,? ?"res://(?!(?:[^"]*/)?\.\.)[^"\\]*")?\))'
 
 var dir := "user://kiln_saves"
 ## Set to turn on encrypted save files (leave empty for readable text).
@@ -381,7 +382,7 @@ func _is_only_data(text: String) -> bool:
 		if part.begins_with("\""):
 			continue
 		# A note hides text from this check; saves never have one.
-		if part == ";" or part.contains("Resource"):
+		if part == ";" or part.begins_with("Resource"):
 			return false
 		if ClassDB.is_parent_class(found.get_string(1), "Script"):
 			return false

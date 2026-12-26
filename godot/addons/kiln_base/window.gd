@@ -51,7 +51,16 @@ func _init(title: String = "", least_size: Vector2 = Vector2.ZERO, style: StyleB
 
 
 func _enter_tree() -> void:
-	_had_focus = get_viewport().gui_get_focus_owner()
+	if _had_focus == null:
+		_had_focus = get_viewport().gui_get_focus_owner()
+
+
+## Stands in for [param before], the same window opened earlier: that one goes, and this one gives the keyboard back to
+## what had it before both.
+func take_over(before: KilnWindow) -> void:
+	_had_focus = before._had_focus if is_instance_valid(before._had_focus) else null
+	before._had_focus = null
+	before.queue_free()
 
 
 func _exit_tree() -> void:
@@ -108,6 +117,14 @@ func add_scroll(content: Control, least_height: float = 0.0, whole: bool = false
 	_scroll.add_child(content)
 	column.add_child(_scroll)
 	content.minimum_size_changed.connect(_fit)
+
+
+## Shows the end of what [method add_scroll] was given, once its rows have their heights.
+func scroll_to_end() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if _scroll != null:
+		_scroll.scroll_vertical = int(_scroll.get_v_scroll_bar().max_value)
 
 
 ## Adds the Close button, under the rest or in [param row].

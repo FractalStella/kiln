@@ -726,5 +726,7 @@ func _dialogue(c: Dictionary) -> void:
 	var story_file := str(c.get("file", ""))
 	if box.dialogue.has_signal("node_entered"):
 		box.dialogue.node_entered.connect(func(graph_id: String, node_id: String) -> void: _note_story(story_file, graph_id, node_id))
-	await box.play(story_file, str(c.get("graph", "")))
+	box.play(story_file, str(c.get("graph", "")))
+	if box.is_running:
+		await box.stopped
 	box.queue_free()

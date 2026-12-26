@@ -47,9 +47,6 @@ var _arrow: TextureRect
 var _choices: VBoxContainer
 var _fade: ColorRect
 var _toast: Label
-var _log_panel: PanelContainer
-var _log_list: VBoxContainer
-var _log_scroll: ScrollContainer
 var _menu: HBoxContainer
 var _typing := false
 var _waiting := false
@@ -124,7 +121,6 @@ func load_skins(path: String = LOOKS_FILE) -> void:
 	else:
 		skin = BASE_SKIN.duplicate()
 		skin_name = ""
-		_log_panel.theme = _screen_theme()
 
 
 func _color(key: String) -> Color:
@@ -208,6 +204,7 @@ func apply_skin(which: Variant) -> bool:
 # The look of the log, the settings and the save slots: the text box's colours, but never see-through, since they stand
 # in front of anything.
 func _screen_theme() -> Theme:
+	const TICK_SIDE := 18
 	var look := Theme.new()
 	var back := _color("bg")
 	back.a = 1.0
@@ -238,20 +235,12 @@ func _screen_theme() -> Theme:
 	ring.set_corner_radius_all(4)
 	for type in ["Button", "OptionButton", "CheckBox"]:
 		look.set_stylebox("focus", type, ring)
-	look.set_icon("unchecked", "CheckBox", _tick_picture(false, words))
-	look.set_icon("checked", "CheckBox", _tick_picture(true, words))
+	# Godot's own empty box is as dark as the window.
+	look.set_icon("unchecked", "CheckBox", KilnSign.picture("box", TICK_SIDE))
+	look.set_icon("checked", "CheckBox", KilnSign.picture("box_on", TICK_SIDE))
+	look.set_color("checkbox_unchecked_color", "CheckBox", words)
+	look.set_color("checkbox_checked_color", "CheckBox", accent)
 	return look
-
-
-# Godot's own empty box is as dark as the window.
-func _tick_picture(on: bool, color: Color) -> ImageTexture:
-	const SIDE := 18
-	var image := Image.create_empty(SIDE, SIDE, false, Image.FORMAT_RGBA8)
-	image.fill(color)
-	image.fill_rect(Rect2i(2, 2, SIDE - 4, SIDE - 4), Color.TRANSPARENT)
-	if on:
-		image.fill_rect(Rect2i(5, 5, SIDE - 10, SIDE - 10), accent)
-	return ImageTexture.create_from_image(image)
 
 
 ## Turns Kiln markup into BBCode for the text box.
@@ -334,7 +323,6 @@ func _notification(what: int) -> void:
 func relabel() -> void:
 	for b in _menu.get_children():
 		b.text = _t(b.name)
-	_log_panel.find_child("CloseLog", true, false).text = _t("Close")
 	if _settings_panel != null and is_instance_valid(_settings_panel):
 		open_settings.call_deferred()
 	if _relabel_line.is_valid() and (_box.visible or (_nvl_panel != null and _nvl_panel.visible)):
@@ -461,28 +449,6 @@ func _build() -> void:
 	_choices.add_theme_constant_override("separation", 10)
 	_choices.visible = false
 	_root.add_child(_choices)
-
-	_log_panel = PanelContainer.new()
-	_log_panel.anchor_left = 0.1
-	_log_panel.anchor_right = 0.9
-	_log_panel.anchor_top = 0.08
-	_log_panel.anchor_bottom = 0.9
-	_log_panel.visible = false
-	_root.add_child(_log_panel)
-	var log_column := VBoxContainer.new()
-	_log_panel.add_child(log_column)
-	_log_scroll = ScrollContainer.new()
-	_log_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	log_column.add_child(_log_scroll)
-	var log_close := Button.new()
-	log_close.name = "CloseLog"
-	log_close.text = _t("Close")
-	log_close.focus_mode = Control.FOCUS_NONE
-	log_close.pressed.connect(func() -> void: _log_panel.visible = false)
-	log_column.add_child(log_close)
-	_log_list = VBoxContainer.new()
-	_log_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_log_scroll.add_child(_log_list)
 
 	_toast = Label.new()
 	_toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -698,7 +664,8 @@ func _stop() -> void:
 	_waiting = false
 	_talk(false)
 	_arrow.visible = false
-	_log_panel.visible = false
+	if _is_open(_log_panel):
+		_log_panel.queue_free()
 	_box.visible = false
 	_menu.visible = false
 	set_portrait(null)
@@ -720,7 +687,7 @@ func _let_go() -> void:
 
 # The log, the settings or the save slots are in front of the story, which waits until they close.
 func _screen_open() -> bool:
-	return _log_panel.visible or _is_open(_settings_panel) or _is_open(_slot_panel)
+	return _is_open(_log_panel) or _is_open(_settings_panel) or _is_open(_slot_panel)
 
 
 func _is_open(panel: Variant) -> bool:
@@ -775,13 +742,6 @@ func _advance() -> void:
 		_waiting = false
 		_arrow.visible = false
 		advanced.emit()
-
-
-# Escape closes the log. Here and not in _unhandled_input, where the game's own pause menu would hear it first.
-func _input(event: InputEvent) -> void:
-	if _log_panel.visible and event.is_action_pressed("ui_cancel"):
-		get_viewport().set_input_as_handled()
-		_log_panel.visible = false
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -922,8 +882,9 @@ func toast(text: String, seconds: float = 2.0) -> void:
 
 ## Opens the list of lines shown so far.
 func open_backlog() -> void:
-	for c in _log_list.get_children():
-		c.queue_free()
+	const WIDTH := 0.8
+	_log_panel = _open_screen("LogScreen", _t("Log"), _root.size.x * WIDTH, _log_panel)
+	var rows: VBoxContainer = _log_panel.find_child("Rows", true, false)
 	for e in backlog:
 		var l := RichTextLabel.new()
 		l.bbcode_enabled = true
@@ -944,21 +905,22 @@ func open_backlog() -> void:
 				if vn != null:
 					vn.play_voice(vp))
 			row.add_child(vb)
-		_log_list.add_child(row)
-	_log_panel.visible = true
-	# The newest line, which is where the player was. The rows have their heights in the next frame.
-	await get_tree().process_frame
-	await get_tree().process_frame
-	_log_scroll.scroll_vertical = int(_log_scroll.get_v_scroll_bar().max_value)
+		rows.add_child(row)
+	# The newest line, which is where the player was.
+	_log_panel.scroll_to_end()
 
 
-# ---- settings and save-slot screens -------------------------------------------
+# ---- the log, the settings and the save slots ----------------------------------
+var _log_panel: KilnWindow = null
 var _settings_panel: KilnWindow = null
 var _slot_panel: KilnWindow = null
 
 
-func _open_screen(screen_name: String, title: String, width: float) -> KilnWindow:
+# [param before] is the same screen when it is open already: the new one takes its place.
+func _open_screen(screen_name: String, title: String, width: float, before: Variant) -> KilnWindow:
 	var window := KilnWindow.new(title, Vector2(width, 0))
+	if _is_open(before):
+		window.take_over(before)
 	window.name = screen_name
 	window.theme = _screen_theme()
 	var rows := VBoxContainer.new()
@@ -977,10 +939,8 @@ func _open_screen(screen_name: String, title: String, width: float) -> KilnWindo
 
 ## Opens the player's settings panel (text speed, auto and skip, volume, language).
 func open_settings() -> void:
-	if _settings_panel != null and is_instance_valid(_settings_panel):
-		_settings_panel.queue_free()
 	var save := _save()
-	var panel := _open_screen("SettingsScreen", _t("Settings"), 420.0)
+	var panel := _open_screen("SettingsScreen", _t("Settings"), 420.0, _settings_panel)
 	var box: VBoxContainer = panel.find_child("Rows", true, false)
 	var rows := [["text_speed", "Text speed", 5.0, 120.0, 40.0, 1.0], ["auto_delay", "Auto wait (seconds)", 0.3, 5.0, 1.5, 0.1], ["master", "Main volume", 0.0, 1.0, 1.0, 0.01], ["voice", "Voice volume", 0.0, 1.0, 1.0, 0.01], ["music", "Music volume", 0.0, 1.0, 1.0, 0.01], ["sfx", "Effects volume", 0.0, 1.0, 1.0, 0.01], ["blip", "Text blip volume", 0.0, 1.0, 1.0, 0.01]]
 	for r in rows:
@@ -1052,12 +1012,10 @@ func open_settings() -> void:
 
 ## Shows a list of save slots with their pictures. mode "save" writes to the chosen slot (asking before overwriting), "load" loads it. Filled slots can be deleted. Returns the panel.
 func open_slots(mode: String = "load", count: int = 12) -> KilnWindow:
-	if _is_open(_slot_panel):
-		_slot_panel.queue_free()
 	var save := _save()
 	# Taken before this screen covers the game.
 	var shot: Image = save.take_picture() if mode == "save" and save != null and save.thumbnails else null
-	var panel := _open_screen("SlotScreen", _t("Save game") if mode == "save" else _t("Load game"), 480.0)
+	var panel := _open_screen("SlotScreen", _t("Save game") if mode == "save" else _t("Load game"), 480.0, _slot_panel)
 	var box: VBoxContainer = panel.find_child("Rows", true, false)
 	var existing := {}
 	if save != null:

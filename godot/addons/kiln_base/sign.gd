@@ -3,12 +3,16 @@ extends RefCounted
 ## Kiln Kit: small signs as pictures, white so a colour can be laid over them. A letter such as ▼ is not in Godot's own
 ## font, and a game on the web has no system fonts to borrow it from: there it shows as an empty box.
 
+# A frame: around the outside, across, and around the inside the other way.
+const BOX := [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0], [0.0, 0.0], [0.11, 0.11], [0.11, 0.89], [0.89, 0.89], [0.89, 0.11], [0.11, 0.11]]
 ## Each sign is one or more shapes on a square from 0 to 1.
 const SIGNS := {
 	"triangle": [[[0.5, 0.08], [0.96, 0.9], [0.04, 0.9]]],
 	"down": [[[0.04, 0.2], [0.96, 0.2], [0.5, 0.84]]],
 	"right": [[[0.18, 0.04], [0.9, 0.5], [0.18, 0.96]]],
 	"square": [[[0.12, 0.12], [0.88, 0.12], [0.88, 0.88], [0.12, 0.88]]],
+	"box": [BOX],
+	"box_on": [BOX, [[0.28, 0.28], [0.72, 0.28], [0.72, 0.72], [0.28, 0.72]]],
 	"diamond": [[[0.5, 0.02], [0.9, 0.5], [0.5, 0.98], [0.1, 0.5]]],
 	"star": [[[0.5, 0.02], [0.62, 0.36], [0.98, 0.37], [0.69, 0.59], [0.79, 0.94], [0.5, 0.73], [0.21, 0.94], [0.31, 0.59], [0.02, 0.37], [0.38, 0.36]]],
 	"cross": [[[0.35, 0.05], [0.65, 0.05], [0.65, 0.35], [0.95, 0.35], [0.95, 0.65], [0.65, 0.65], [0.65, 0.95], [0.35, 0.95], [0.35, 0.65], [0.05, 0.65], [0.05, 0.35], [0.35, 0.35]]],

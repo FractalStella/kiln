@@ -160,8 +160,8 @@ func _narration() -> void:
 	S.set_setting("auto_delay", 0.05, false)
 	await seconds(0.15)
 	var held: bool = U._waiting
-	U.find_child("CloseLog", true, false).pressed.emit()
-	var closed: bool = not U._log_panel.visible
+	U._log_panel.find_child("Close", true, false).pressed.emit()
+	var closed: bool = not U._screen_open()
 	await seconds(0.15)
 	ok("auto waits while the log is open, and a button closes it", held and closed and not U._waiting)
 	U.auto_mode = false
@@ -203,6 +203,8 @@ func _saves_in_a_conversation() -> void:
 	(func() -> void:
 		await box.play("res://talk.inkjson", "greet")
 		ends.append("first")).call()
+	var stops := [0]
+	box.stopped.connect(func() -> void: stops[0] += 1)
 	await frames(2)
 	U.advanced.emit()
 	await frames(2)
@@ -211,9 +213,9 @@ func _saves_in_a_conversation() -> void:
 	S.save_game(5)
 	S.loaded.connect(func(_slot: int) -> void: ends.append("loaded"), CONNECT_ONE_SHOT)
 	S.load_game(5)
-	ok("a load closes the conversation without telling the game that it is over", not box.is_running and ends.is_empty())
+	ok("a load closes the conversation without telling the game that it is over", not box.is_running and ends.is_empty() and stops[0] == 1)
 	await frames(4)
-	ok("what waited for it goes on once the save is in", ends.size() == 2 and ends.has("loaded"))
+	ok("nor once the save is in", ends == ["loaded"])
 	lines.clear()
 	(func() -> void:
 		await box.play("res://talk.inkjson", "greet", place)
@@ -223,6 +225,7 @@ func _saves_in_a_conversation() -> void:
 	U.advanced.emit()
 	await frames(2)
 	ok("one click is one line after a load", lines.size() <= 2)
+	ok("only what waits for this conversation goes on after it", ends == ["loaded", "again"] and stops[0] == 2)
 	await box.play("res://talk.inkjson", "greet", {"ink": "", "state": KilnDialogue.State.LINE})
 	ok("a place that is gone ends at once", not box.is_running)
 	box.free()
@@ -237,13 +240,17 @@ func _shared_saves() -> void:
 	ok("autosave takes a note that can't change", S.autosave(NOTE) and S.read_slot(0)["meta"] == {"chapter": "One", "auto": true})
 	S.delete_slot(0)
 	S.reset_data()
-	S.set_var("kept", {3: Vector2(1, 2), "said": "Object(GDScript; \"Resource(\" \\", "icon": load("res://kiln/cast.tres"), "own": Gradient.new()})
-	ok("a game keeps numbers, texts, its files and its objects", S.save_game(5) and S.read_slot(5)["data"]["vars"]["kept"][3] == Vector2(1, 2) and S.read_slot(5)["data"]["vars"]["kept"]["own"] is Gradient and S.read_slot(5)["data"]["vars"]["kept"]["icon"] == load("res://kiln/cast.tres"))
+	S.set_var("kept", {3: Vector2(1, 2), "said": "Object(GDScript; \"Resource(\" \\", "icon": load("res://kiln/cast.tres"), "own": Gradient.new(), "resource": Resource.new()})
+	ok("a game keeps numbers, texts, its files and its objects", S.save_game(5) and S.read_slot(5)["data"]["vars"]["kept"][3] == Vector2(1, 2) and S.read_slot(5)["data"]["vars"]["kept"]["own"] is Gradient and S.read_slot(5)["data"]["vars"]["kept"]["resource"] is Resource and S.read_slot(5)["data"]["vars"]["kept"]["icon"] == load("res://kiln/cast.tres"))
 	var evil: Array[String] = [
 		'Object(GDScript,"script/source":"extends Node")',
 		'Object ( GDScript,"script/source":"extends Node")',
 		'Resource("user://evil.tres")',
 		'Resource("res://../evil.tres")',
+		'Resource("uid://nothing", "user://evil.tres")',
+		'Array[Resource("uid://nothing","user://evil.gd")]([])',
+		'Resource("res://.\\./evil.tres")',
+		'Resource("res://\\u002e\\u002e/evil.tres")',
 		'[; "\nObject(GDScript,"script/source":"extends Node")\n; "\n]',
 	]
 	for text in evil:
@@ -300,7 +307,7 @@ func _stories_end_with_their_scene() -> void:
 	U.open_backlog()
 	teller.free()
 	await frames(3)
-	ok("a line ends with the scene that told it", shown and after == [false] and not U._box.visible and not U._menu.visible and not U._log_panel.visible)
+	ok("a line ends with the scene that told it", shown and after == [false] and not U._box.visible and not U._menu.visible and not U._screen_open())
 	U.backlog.append({"who": "", "text": "Of the game before"})
 	S.reset_data()
 	ok("a new game starts with an empty log", U.backlog.is_empty())

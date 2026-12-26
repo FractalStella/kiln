@@ -226,7 +226,9 @@ func play_moment(id: String, option: int = -1) -> void:
 			var box: Node = load(script_path).new()
 			box.autostart = false
 			add_child(box)
-			await box.play(path, str(m.get("graph", "")))
+			box.play(path, str(m.get("graph", "")))
+			if box.is_running:
+				await box.stopped
 			box.queue_free()
 
 

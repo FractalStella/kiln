@@ -20,7 +20,7 @@ $KilnDialogueBox.choice_made.connect(func(index): ...)
 $KilnDialogueBox.dialogue.register_function("give_item", func(item): inventory.add(item))
 ```
 To go on in the middle of a conversation, keep `dialogue.save_state()` in your save and give it back: `play(file, graph, place)`. The scene around it (who stands where, the background) is the game's own to keep.
-When a loaded save cuts a conversation off, `play()` and `finished` wait until the save is in: what waited for them in the scene before is gone with that scene, and can't go on in the loaded game.
+A conversation that a loaded save cuts off never finishes: `play()` does not return and `finished` is not emitted, so what waited for it can't go on in the loaded game. `stopped` is emitted in both cases.
 
 From KilnEvents: `{"c": "dialogue", "file": "res://dialogue/story.inkjson", "graph": "Intro"}` does the same.
 
