@@ -9,6 +9,13 @@ pub(super) fn messages(method: &str, args: &Value, next_id: &mut i64) -> Vec<(&'
     let text = |i: usize| args[i].as_str().unwrap_or("").to_string();
     let mut out: Vec<(&'static str, Vec<Var>)> = vec![];
     match method {
+        // The call, its nodes and what follows the node (host/seltools.gd).
+        "each" => {
+            for path in args[1].as_array().into_iter().flatten() {
+                let whole = std::iter::once(path).chain(args[2].as_array().into_iter().flatten()).cloned().collect();
+                out.extend(messages(&text(0), &Value::Array(whole), next_id));
+            }
+        }
         "set" => {
             let inner: Vec<String> = crate::util::json::strings(&args[1]);
             let readable = |value: &str| -> Option<Var> {
@@ -98,7 +105,7 @@ impl Engine {
         if !self.playing
             || self.game_host.is_none()
             || !run_debug::opts().sync_scene
-            || !matches!(method, "set" | "add" | "instance" | "delete" | "reparent" | "dup")
+            || !matches!(method, "each" | "set" | "add" | "instance" | "delete" | "reparent" | "dup")
         {
             return;
         }

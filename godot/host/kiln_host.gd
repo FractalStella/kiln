@@ -55,7 +55,9 @@ func api(method: String, json: String) -> String:
 		lines_dirty = true
 	if not READS.has(method):
 		edits += 1
-	return JSON.stringify(call(name, a))
+	var reply: Dictionary = call(name, a)
+	_drop_old_steps(reply)
+	return JSON.stringify(reply)
 
 func _process(_delta: float) -> bool:
 	# Forge re-reads selection info, panels and history when told, instead of polling them.

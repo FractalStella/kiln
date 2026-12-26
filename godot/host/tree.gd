@@ -188,11 +188,13 @@ func _api_paste(a):
 	if clip.is_empty():
 		return _err("Nothing copied")
 	var out := []
+	var made := records_made
 	for c in clip:
 		var d := _place_copy(c["node"], c["own"], parent)
 		_unshare_resources(d)
 		_record(_added(d))
 		out.append(_path(d))
+	_one_step(made, "Paste (" + str(clip.size()) + " nodes)")
 	return _ok({"paths": out})
 
 func _api_group(a):

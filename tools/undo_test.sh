@@ -379,6 +379,22 @@ call("graphics_preview", [{"kiln/env/ssao": "false", "kiln/env/glow": "false"}])
 call("save"); check("saving during a preview keeps the effects", "ssao_enabled = true" in open(S + "/project/deep.tscn").read() and "glow_enabled = true" in open(S + "/project/deep.tscn").read())
 call("graphics_preview", [None])
 
+# One call for many nodes is one step, also for more nodes than there are steps kept.
+names = lambda: [n["n"] for n in call("tree")["tree"]["k"]]
+call("add", [".", "Node3D", "Many"]); first = names()[-1]
+while len(names()) < 260: call("each", ["dup", names()[-100:], []])
+call("paste", ["."]); call("save"); many = names()[-250:]; rest = names()[:-250]
+undoes("deleting many nodes", names, ("each", ["delete", many, []])); check("only those nodes are gone", names() == rest)
+call("undo"); undoes("hiding many nodes", lambda: [prop(n, "visible") for n in many[:3] + many[-3:]], ("each", ["set", many, [[], "visible", "false"]]))
+call("copy", [many]); undoes("pasting many nodes", names, ("paste", ["."]))
+said = call("each", ["delete", many[:3], []]); check("a running game hears of every node", said["live"] == [["delete", [n]] for n in many[:3]] and said["undo_n"] == len(call("history")["undo"]))
+copies = call("each", ["dup", many[5:8], []]); check("the copies are picked", len(copies["picked"]) == 3 and not set(copies["picked"]) & set(many[3:])); check("a step says what it did", "Duplicate (3 nodes)" in json.dumps(call("history")))
+steps = len(call("history")["undo"])
+for x in range(4): call("each", ["set", many[5:8], [[], "position", "Vector3(%d, 0, 0)" % x]])
+check("dragging a value of several nodes is one step", len(call("history")["undo"]) == steps + 1)
+for x in range(230): call("add", [".", "Node3D", ""])
+check("the oldest steps are dropped", len(call("history")["undo"]) == 200 and call("undo")["undo_n"] == 199)
+
 # A change made while a scene waits is noticed by this number, also an undo.
 call("open", ["res://flat.tscn"]); before = call("add_kind", [".", "Node2D", "Late", {}])["edits"]
 undone = call("undo")["edits"]; check("undo and redo count as edits", before < undone < call("redo")["edits"])
