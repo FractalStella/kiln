@@ -223,17 +223,16 @@ impl Engine {
         }
         x.import_due = Some(Instant::now());
         // Saving the open scene before its new version is read would lose that one.
-        if copy.is_none() && self.scene.as_ref().is_some_and(|s| s.path == scene) {
-            _ = crate::project::keep_copy(&root, &super::scene_ops::disk_path(&root, &scene));
-        }
+        let again = copy.is_none() && self.scene.as_ref().is_some_and(|s| s.path == scene);
+        let kept = again.then(|| crate::project::keep_copy(&root, &super::scene_ops::disk_path(&root, &scene)).ok()).flatten();
         let edits = self.xf.x.scene_edits;
-        self.xf.x.open_waiting = Some(super::extras::OpenWaiting { scene, copy, edits, since: Instant::now() });
+        self.xf.x.open_waiting = Some(super::extras::OpenWaiting { scene, copy, edits, since: Instant::now(), kept });
     }
 
     /// Opens the scene that waited for its files. Asks about edits made to the open one since the click, not about older ones: those
     /// were given up then.
     pub(super) fn open_waited(&mut self, root: &Path) {
-        let Some(super::extras::OpenWaiting { scene, copy, edits, since }) = self.xf.x.open_waiting.take() else { return };
+        let Some(super::extras::OpenWaiting { scene, copy, edits, since, kept }) = self.xf.x.open_waiting.take() else { return };
         let open = self.scene.as_ref();
         let same = open.is_some_and(|s| s.path == scene);
         let edited = self.xf.x.scene_edits != edits;
@@ -243,9 +242,10 @@ impl Engine {
             // Asks again, now that there are newer edits.
             Some(_) => self.recovery_offer = Some(scene),
             None if same && unsaved => self.warn_changed_outside(root, &super::scene_ops::disk_path(root, &scene)),
-            None if same && edited && self.xf.x.self_write_at > since => {
+            None if same && self.xf.x.self_write_at > since => {
                 let name = scene.rsplit('/').next().unwrap_or(&scene);
-                notify(Level::Warn, format!("{name} was saved before it could be reloaded. What it held before is in .kiln/overwritten"));
+                let kept = kept.map_or_else(String::new, |at| format!(". A copy of the replaced version is in {}", at.display()));
+                notify(Level::Warn, format!("{name} was saved before it could be reloaded, which replaced its version on disk{kept}"));
             }
             None if same => self.reload_scene(),
             None if unsaved => self.open_scene(scene),

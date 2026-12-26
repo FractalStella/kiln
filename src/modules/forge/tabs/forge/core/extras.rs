@@ -8,6 +8,8 @@ pub struct OpenWaiting {
     /// `scene_edits` at the click, and when that was.
     pub edits: u64,
     pub since: Instant,
+    /// For the open scene, read again: the copy of its new version.
+    pub kept: Option<PathBuf>,
 }
 
 pub struct Extras {

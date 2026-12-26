@@ -15,6 +15,7 @@ var dirty: bool:
 		if not on:
 			saved_step = _step_now()
 var changed_without_step := false
+# Changes `steps_made` does not count: those without a step, and each undo and redo.
 var loose_changes := 0
 var steps_made := 0
 var saved_step := 0

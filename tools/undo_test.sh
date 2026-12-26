@@ -260,6 +260,10 @@ call("graphics_preview", [{"kiln/env/ssao": "false", "kiln/env/glow": "false"}])
 call("save"); check("saving during a preview keeps the effects", "ssao_enabled = true" in open(S + "/project/deep.tscn").read() and "glow_enabled = true" in open(S + "/project/deep.tscn").read())
 call("graphics_preview", [None])
 
+# A change made while a scene waits is noticed by this number, also an undo.
+call("open", ["res://flat.tscn"]); before = call("add_kind", [".", "Node2D", "Late", {}])["edits"]
+undone = call("undo")["edits"]; check("undo and redo count as edits", before < undone < call("redo")["edits"])
+
 # A scene is not opened before its new pictures are imported: it would come without them, and saving would remove them from the file.
 import glob, os, shutil, subprocess
 P = S + "/project/"

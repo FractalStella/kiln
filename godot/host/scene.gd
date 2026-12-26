@@ -225,6 +225,7 @@ func _api_save(a):
 		return _err("Could not save: " + error_string(e))
 	scene_path = path
 	dirty = false
+	scene_lacks = false
 	_write_thumb(path)
 	return _ok()
 

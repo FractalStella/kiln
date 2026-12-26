@@ -290,6 +290,7 @@ func _api_undo(_a):
 		return _ok()
 	var e: Dictionary = undo_stack.pop_back()
 	_apply(e, true)
+	loose_changes += 1
 	redo_stack.append(e)
 	return _ok()
 
@@ -303,6 +304,7 @@ func _api_redo(_a):
 		return _ok()
 	var e: Dictionary = redo_stack.pop_back()
 	_apply(e, false)
+	loose_changes += 1
 	# The next change is a step of its own.
 	e["t"] = 0
 	undo_stack.append(e)
