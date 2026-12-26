@@ -97,8 +97,8 @@ pub(crate) static MODEL: KeyList = KeyList::new(
             "Objects",
             &[
                 act("add", "Add an object", SHIFT, Key::A),
-                act("duplicate", "Duplicate", SHIFT, Key::D),
-                act("duplicate_here", "Duplicate in place", CTRL, Key::D),
+                act("duplicate", "Duplicate and move", SHIFT, Key::D),
+                act("duplicate_here", "Duplicate", CTRL, Key::D),
                 act("duplicate_linked", "Duplicate, sharing the shape", ALT, Key::D),
                 act("delete_menu", "Delete menu", NONE, Key::X),
                 act("delete", "Delete", NONE, Key::Delete).also(BACKSPACE),

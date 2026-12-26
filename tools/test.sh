@@ -189,6 +189,7 @@ window=(
   modules::paint::tabs::paint::tests::the_transform_box_keeps_soft_pixels_and_the_selection_shape
   modules::paint::tabs::paint::tests::a_save_right_after_a_stroke_keeps_the_undo_history
   modules::paint::tabs::paint::tests::a_reset_logged_before_a_file_opened_leaves_its_layers
+  modules::paint::tabs::paint::tests::every_open_canvas_has_its_own_picture_in_the_game
   modules::paint::tabs::paint::aids::tests::guide_changes_undo_and_redo_in_order
   modules::paint::tabs::paint::aids::tests::selection_changes_undo_and_redo_in_order
   modules::paint::tabs::paint::aids::tests::an_aid_changed_with_no_edit_is_reported

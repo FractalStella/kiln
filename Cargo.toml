@@ -63,7 +63,7 @@ rfd = "0.17.2"
 rtrb = "0.4.1"
 ureq = { version = "3", features = ["json"] }
 # The compiler and language server of .ember scripts, our own; the engine's half is godot/patches/ember.patch, from the same commit
-ember-lang = { package = "ember", git = "https://github.com/FractalStella/ember-lang", rev = "a0797d2704d77cf8574b433223ff81298e21d98e" }
+ember-lang = { package = "ember", git = "https://github.com/FractalStella/ember-lang", rev = "16789ec246a2ee62bd4da6f8d5ad2dc81ae683ff" }
 # reading pictures from the clipboard (Ref, Playtest); the version egui already uses
 arboard = "3"
 rusqlite = { version = "0.41.0", features = ["bundled"] }

@@ -392,7 +392,7 @@ impl BuildTab {
         }
         self.hud = match md.kind {
             DragKind::Extrude => format!("Extrude {:.3} m", md.amount),
-            DragKind::Inset => format!("Inset {:.0}%", md.amount * 100.0),
+            DragKind::Inset => format!("Inset {:.0} %", md.amount * 100.0),
             DragKind::Bevel => format!("Bevel {:.3} m, {} segment{} (wheel)", md.amount, md.cuts, if md.cuts == 1 { "" } else { "s" }),
             DragKind::Fatten => format!("Shrink / Fatten {:.3} m", md.amount),
             DragKind::VertexBevel => format!("Bevel vertices {:.3} m", md.amount),
@@ -1052,7 +1052,11 @@ impl BuildTab {
                     _ => ("Slide", "", 0.005),
                 };
                 ui.label(egui::RichText::new(l).strong());
-                let r = ui.add(crate::theme::drag_value(&mut md.amount).speed(speed).suffix(suffix).max_decimals(3));
+                let mut value = crate::theme::drag_value(&mut md.amount).speed(speed).suffix(suffix).max_decimals(3);
+                if md.kind == DragKind::Inset {
+                    value = value.percent();
+                }
+                let r = ui.add(value);
                 ch = r.changed();
                 done = r.drag_stopped() || r.lost_focus();
                 if md.kind == DragKind::LoopCut {

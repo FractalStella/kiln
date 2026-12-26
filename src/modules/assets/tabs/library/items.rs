@@ -199,7 +199,7 @@ pub fn build_items(
             },
         ));
         it.info.push(("animation".into(), anims.get(&t.id).cloned().unwrap_or_else(|| "none".into())));
-        it.starter = !it.animated && is_starter_texture(t);
+        it.starter = !it.animated && crate::gfx::scene3d::is_starter_texture(t);
         out.push(it);
     }
     for m in &scene.materials {
@@ -215,7 +215,8 @@ pub fn build_items(
             "surface".into(),
             format!("{:?}, roughness {:.2}, metallic {:.2}{}", m.alpha, m.roughness, m.metallic, if m.unlit { ", unlit" } else { "" }),
         ));
-        it.starter = m.name.starts_with("checker") && m.tex.and_then(|t| shared.texture(t)).is_some_and(is_starter_texture);
+        it.starter =
+            m.name.starts_with("checker") && m.tex.and_then(|t| shared.texture(t)).is_some_and(crate::gfx::scene3d::is_starter_texture);
         out.push(it);
     }
     if !scene.objects.is_empty() {
@@ -295,10 +296,6 @@ pub fn build_items(
     out
 }
 
-fn is_starter_texture(t: &crate::modules::SharedTex) -> bool {
-    let named = t.name == "checker" || t.name.strip_prefix("checker_").is_some_and(|n| n.parse::<u32>().is_ok());
-    named && t.w == 64 && t.h == 64 && *t.rgba == crate::gfx::scene3d::starter_checker()
-}
 fn is_starter_box(o: &crate::gfx::scene3d::model::Object, name: &str, at: [f32; 3], half: [f32; 3]) -> bool {
     o.name == name
         && o.parent.is_none()

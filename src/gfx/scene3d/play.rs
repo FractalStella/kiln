@@ -507,7 +507,7 @@ impl BuildTab {
             let r = res.trim_end_matches('/');
             if r == "res:" { "res:/".to_string() } else { r.to_string() }
         };
-        let base = glb::slug(&scene.name);
+        let base = scene.file_name();
         let spawn = scene
             .objects
             .iter()

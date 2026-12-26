@@ -54,3 +54,28 @@ fn clone_shares_meshes() {
     s.obj_mut(id).unwrap().mesh_mut();
     assert!(!Arc::ptr_eq(&s.obj(id).unwrap().mesh, &c.obj(id).unwrap().mesh));
 }
+#[test]
+fn files_take_the_typed_name_or_that_of_the_scenes_file() {
+    let mut s = BuildScene::default();
+    assert_eq!(s.file_name(), UNNAMED);
+    s.file = "house".into();
+    assert_eq!(s.file_name(), "house");
+    // Save as: the file has no name in it that the copy would keep.
+    let e: HashMap<String, Vec<u8>> = s.to_entries().into_iter().collect();
+    let mut copy = BuildScene::from_entries(&e).unwrap();
+    copy.file = "tower".into();
+    assert_eq!(copy.file_name(), "tower");
+    copy.name = "Old Keep".into();
+    assert_eq!(copy.file_name(), "Old_Keep");
+}
+#[test]
+fn only_levels_bring_their_sky_and_sun() {
+    assert!(!BuildScene::new_for(Kind::Model).export_env);
+    assert!(BuildScene::new_for(Kind::Level).export_env);
+    // A file from before the switch existed keeps bringing them.
+    let old = BuildScene::new_model().to_entries().into_iter().map(|(name, bytes)| {
+        let text = String::from_utf8(bytes).unwrap_or_default().replace("\"export_env\":false,", "").replace("\"export_env\": false,", "");
+        (name, text.into_bytes())
+    });
+    assert!(BuildScene::from_entries(&old.collect()).unwrap().export_env);
+}

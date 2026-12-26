@@ -362,7 +362,7 @@ impl BuildTab {
     }
 
     fn save_picture(&mut self, scene: &BuildScene, w: u32, h: u32, px: &[u8], suffix: &str) {
-        let name = format!("{}_{suffix}.png", super::glb::slug(&scene.name));
+        let name = format!("{}_{suffix}.png", scene.file_name());
         let png = crate::imgfmt::png(w, h, px, image::ExtendedColorType::Rgba8).unwrap_or_default();
         crate::ui::files::save_bytes(
             move || crate::ui::files::Dialog::new().set_title("Save the render").add_filter("PNG", &["png"]).set_file_name(name),
@@ -381,7 +381,7 @@ impl BuildTab {
             self.still.status = "That is too much to hold: use a smaller size, a lower frame rate or a shorter clip".into();
             return;
         }
-        let stem = format!("{}_{}", super::glb::slug(&scene.name), super::glb::slug(&anim.name));
+        let stem = format!("{}_{}", scene.file_name(), super::glb::slug(&anim.name));
         self.rendering.film = Some(Film { frames, made: vec![], size: (w, h), anim: anim.id, folder, stem });
     }
 

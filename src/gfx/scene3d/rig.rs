@@ -1078,12 +1078,15 @@ impl BuildTab {
         });
         if chosen.len() > 1 {
             ui.horizontal_wrapped(|ui| {
-                if crate::theme::btn(ui, "Parent to active, connected").on_hover_text("Ctrl+Alt+P").clicked() {
+                if crate::theme::btn(ui, "Parent to active, connected")
+                    .on_hover_text(crate::ui::key_list::shown_tip("Each one starts at the tail of the last one picked (Ctrl+Alt+P)"))
+                    .clicked()
+                {
                     self.bone_edit(scene, "parent bones", |s, _| {
                         parent_bones(s, &chosen, id, true);
                     });
                 }
-                if crate::theme::btn(ui, "Keep offset").on_hover_text("Ctrl+Shift+P").clicked() {
+                if crate::theme::btn(ui, "Keep offset").on_hover_text("They follow the last one picked from where they are").clicked() {
                     self.bone_edit(scene, "parent bones", |s, _| {
                         parent_bones(s, &chosen, id, false);
                     });

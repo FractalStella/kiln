@@ -38,6 +38,7 @@ impl BuildTab {
         }
         let ctx = ui.ctx().clone();
         let full = ui.available_rect_before_wrap();
+        self.view_area = full;
         ui.advance_cursor_after_rect(full);
         #[cfg(test)]
         if !self.quad && crate::dev_env("KILN_SHOT_QUAD").is_ok() {
@@ -118,7 +119,6 @@ impl BuildTab {
     }
     fn viewport_pane(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         if self.animating {
-            self.vp_rect = ui.available_rect_before_wrap();
             self.animate_pane(ui, scene, cx);
             return;
         }
