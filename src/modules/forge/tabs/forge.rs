@@ -879,7 +879,7 @@ impl Engine {
             self.xf.x.under = self.xf.station;
         }
         let shown: forge::Station = self.xf.station;
-        self.run_commands(&mut acts);
+        self.run_commands(&ctx, &mut acts);
         self.shortcuts(&ctx, &mut acts);
         crate::wallpaper::set_context(match self.xf.station {
             forge::Station::Forge => "engine_home",
@@ -898,6 +898,8 @@ impl Engine {
         self.editor_prefs_windows(&ctx);
         self.game_window(&ctx, &mut acts);
         self.content_drawer(&ctx, &mut acts);
+        // A changed property belongs to what is shown now: it goes before a click that selects something else.
+        acts.sort_by_key(|act| !matches!(act, Act::SetProp(..) | Act::SetInline(..)));
         for a in acts {
             self.run(a);
         }

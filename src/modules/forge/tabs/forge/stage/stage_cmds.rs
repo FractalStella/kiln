@@ -96,7 +96,11 @@ impl Engine {
         }
     }
 
-    pub(super) fn run_commands(&mut self, acts: &mut Vec<Act>) {
+    pub(super) fn run_commands(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
+        // Save and Play take the value that is being typed with them: it is handed over first.
+        if !self.xf.cmds.is_empty() && super::panels::finish_typing(ctx) {
+            return;
+        }
         let commands: Vec<String> = std::mem::take(&mut self.xf.cmds);
         for id in commands {
             match id.as_str() {

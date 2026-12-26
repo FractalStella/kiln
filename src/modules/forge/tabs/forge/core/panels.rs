@@ -6,25 +6,67 @@ pub(super) fn open_path(p: &Path) {
     let _ = crate::open_target::open_target(&p.to_string_lossy());
 }
 
-fn text_field(ui: &mut egui::Ui, id: egui::Id, cur: &str, multiline: bool) -> Option<String> {
-    let mut buf = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| cur.to_string());
-    if !ui.memory(|m| m.has_focus(id)) {
-        buf = cur.to_string();
+/// Where the pass is kept in which a value was last seen half typed.
+fn half_typed() -> egui::Id {
+    egui::Id::unique("forge_half_typed")
+}
+
+/// Ends the typing in a field whose value was not handed over yet: it does that when it is drawn next. False when there
+/// is none. What saves or plays the scene waits for it.
+pub(super) fn finish_typing(ctx: &egui::Context) -> bool {
+    let now = ctx.cumulative_pass_nr();
+    let typing = ctx.data(|d| d.get_temp::<u64>(half_typed())).is_some_and(|seen| now <= seen + 1);
+    if let Some(field) = ctx.memory(|m| m.focused()).filter(|_| typing) {
+        ctx.memory_mut(|m| m.surrender_focus(field));
+        ctx.request_repaint();
     }
-    let r = if multiline {
-        egui::ScrollArea::vertical()
-            .id_salt(id.with("ml"))
-            .max_height(96.0)
-            .show(ui, |ui| ui.add(crate::theme::kit::TextEdit::multiline(&mut buf).id(id).desired_width(f32::INFINITY).desired_rows(2)))
-            .inner
-    } else {
-        ui.add(crate::theme::kit::TextEdit::singleline(&mut buf).id(id).desired_width(f32::INFINITY))
-    };
-    if let Some(name) = ui.data(|d| d.get_temp::<String>(id.with("label"))) {
-        theme::named(r.clone(), &name);
+    typing
+}
+
+/// A field that gives its text once, when the typing in it ends. `draw` shows it with the text typed so far.
+pub(super) fn typed(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    cur: &str,
+    draw: impl FnOnce(&mut egui::Ui, &mut String) -> egui::Response,
+) -> Option<String> {
+    // Kept here, not asked of egui: what was clicked can take the focus before this field is drawn.
+    let kept = ui.data(|d| d.get_temp::<String>(id));
+    let was_typing = kept.is_some();
+    let mut text = kept.unwrap_or_else(|| cur.to_string());
+    let typing = draw(ui, &mut text).has_focus();
+    let changed = text != cur;
+    ui.data_mut(|d| {
+        if typing {
+            d.insert_temp(id, text.clone());
+        } else {
+            d.remove::<String>(id);
+        }
+    });
+    if typing && changed {
+        let now = ui.ctx().cumulative_pass_nr();
+        ui.data_mut(|d| d.insert_temp(half_typed(), now));
     }
-    ui.data_mut(|d| d.insert_temp(id, buf.clone()));
-    if r.lost_focus() && buf != cur { Some(buf) } else { None }
+    (was_typing && !typing && changed).then_some(text)
+}
+
+pub(super) fn text_field(ui: &mut egui::Ui, id: egui::Id, cur: &str, multiline: bool) -> Option<String> {
+    let label = ui.data(|d| d.get_temp::<String>(id.with("label")));
+    typed(ui, id, cur, |ui, text| {
+        let field = if multiline {
+            egui::ScrollArea::vertical()
+                .id_salt(id.with("ml"))
+                .max_height(96.0)
+                .show(ui, |ui| ui.add(crate::theme::kit::TextEdit::multiline(text).id(id).desired_width(f32::INFINITY).desired_rows(2)))
+                .inner
+        } else {
+            ui.add(crate::theme::kit::TextEdit::singleline(text).id(id).desired_width(f32::INFINITY))
+        };
+        match label {
+            Some(name) => theme::named(field, &name),
+            None => field,
+        }
+    })
 }
 
 /// `value` in the range the engine gave, which may be the wrong way round or hold no number (`clamp` panics on both).
@@ -198,7 +240,11 @@ pub(super) fn spin(
             }
             ui.data_mut(|d| d.remove::<String>(edit_id));
         } else {
-            ui.data_mut(|d| d.insert_temp(edit_id, text));
+            let now = ui.ctx().cumulative_pass_nr();
+            ui.data_mut(|d| {
+                d.insert_temp(edit_id, text);
+                d.insert_temp(half_typed(), now);
+            });
         }
         return r;
     }
@@ -547,19 +593,13 @@ pub(super) fn prop_edit(
                     theme::named(resp.on_hover_text(&it.s), &label);
                 }
                 20 | 36 => {
-                    let mut buf = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| it.s.clone());
-                    if !ui.memory(|m| m.has_focus(id)) {
-                        buf = it.s.clone();
-                    }
-                    let mut field =
-                        crate::theme::kit::TextEdit::singleline(&mut buf).id(id).desired_width(f32::INFINITY).password(it.h == 36);
-                    if it.h == 20 {
-                        field = field.hint_text(it.hs.as_str());
-                    }
-                    let r = theme::named(ui.add(field), &label);
-                    ui.data_mut(|d| d.insert_temp(id, buf.clone()));
-                    if r.lost_focus() && buf != it.s {
-                        out = Out::Set(buf);
+                    let given = typed(ui, id, &it.s, |ui, text| {
+                        let field = crate::theme::kit::TextEdit::singleline(text).id(id).desired_width(f32::INFINITY);
+                        let field = field.password(it.h == 36).hint_text(if it.h == 20 { it.hs.as_str() } else { "" });
+                        theme::named(ui.add(field), &label)
+                    });
+                    if let Some(text) = given {
+                        out = Out::Set(text);
                     }
                 }
                 _ => {

@@ -112,14 +112,14 @@ impl Engine {
                 .on_hover_text(keymap::KEYS.tip("Play the game: the project's main scene", "play"))
                 .clicked()
             {
-                self.play(None);
+                self.xf.cmds.push("play".into());
             }
             let key = |id: &str| keymap::KEYS.label(id);
-            let scene = self.scene.as_ref().map(|s| s.path.clone()).filter(|_| !self.playing);
-            theme::enabled_group(ui, scene.is_some(), "Open a scene, with no game running", |ui| {
+            let scene_open = self.scene.is_some() && !self.playing;
+            theme::enabled_group(ui, scene_open, "Open a scene, with no game running", |ui| {
                 let tip = "Play only the scene that is open";
                 if theme::tool_button(ui, "play_scene", false, "Play scene", &key("play_scene"), tip).clicked() {
-                    self.play(scene.clone());
+                    self.xf.cmds.push("play_scene".into());
                 }
             });
             theme::enabled_group(ui, self.playing, "No game is running", |ui| {

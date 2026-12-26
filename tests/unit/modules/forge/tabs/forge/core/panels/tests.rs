@@ -37,3 +37,51 @@ fn tab_goes_from_one_number_to_the_next_ready_to_type() {
     fields.key(egui::Key::Enter);
     assert_eq!(fields.at, [460.0, 180.0]);
 }
+
+/// One frame with a button that takes the keyboard when it is clicked, as a row of the scene tree does, above a field.
+fn button_over_field(ctx: &egui::Context, events: Vec<egui::Event>) -> (Option<String>, Pos2) {
+    let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 100.0))), events, ..Default::default() };
+    let mut out = (None, Pos2::ZERO);
+    crate::theme::run_headless(ctx, input, |ui| {
+        let row = ui.add(crate::theme::kit::Button::new("Another node"));
+        if row.clicked() {
+            row.request_focus();
+        }
+        out = (text_field(ui, egui::Id::unique("field"), "Button", false), row.rect.center());
+    });
+    out
+}
+
+fn type_over(ctx: &egui::Context, text: &str) {
+    button_over_field(ctx, vec![]);
+    ctx.memory_mut(|m| m.request_focus(egui::Id::unique("field")));
+    button_over_field(ctx, vec![]);
+    let typed = button_over_field(ctx, vec![egui::Event::Text(text.into())]).0;
+    assert_eq!(typed, None, "given only when the typing ends");
+}
+
+#[test]
+fn a_click_that_takes_the_keyboard_does_not_lose_the_typed_text() {
+    let ctx = egui::Context::default();
+    type_over(&ctx, "s");
+    let at = button_over_field(&ctx, vec![]).1;
+    let mut given = vec![];
+    for pressed in [true, false] {
+        let press = egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+        given.extend(button_over_field(&ctx, vec![egui::Event::PointerMoved(at), press]).0);
+    }
+    given.extend(button_over_field(&ctx, vec![]).0);
+    assert_eq!(given.len(), 1);
+    assert!(given[0].contains('s') && given[0].contains("Button"));
+}
+
+#[test]
+fn saving_ends_the_typing_first() {
+    let ctx = egui::Context::default();
+    assert!(!finish_typing(&ctx), "nothing is being typed");
+    type_over(&ctx, "s");
+    assert!(finish_typing(&ctx));
+    assert!(button_over_field(&ctx, vec![]).0.is_some());
+    button_over_field(&ctx, vec![]);
+    assert!(!finish_typing(&ctx), "handed over");
+}
