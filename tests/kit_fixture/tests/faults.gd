@@ -30,6 +30,7 @@ func run(runner: Node) -> void:
 	await _events()
 	await _loading_a_slot()
 	_shared_saves()
+	await _saves_in_a_conversation()
 	await _narration()
 	await _dialogue()
 	await _systems()
@@ -189,6 +190,46 @@ func _esc() -> void:
 	esc.pressed = true
 	Input.parse_input_event(esc)
 	await frames(2)
+
+
+func _saves_in_a_conversation() -> void:
+	U.test_mode = false
+	var box := KilnDialogueBox.new()
+	box.autostart = false
+	add_child(box)
+	var lines := []
+	box.dialogue.line_shown.connect(func(_who: Dictionary, text: String, _face: String, _portrait: Texture2D, _tags: Dictionary) -> void: lines.append(text))
+	var ends := []
+	(func() -> void:
+		await box.play("res://talk.inkjson", "greet")
+		ends.append("first")).call()
+	await frames(2)
+	U.advanced.emit()
+	await frames(2)
+	var place: Dictionary = box.dialogue.save_state()
+	var here: String = lines[-1]
+	S.save_game(5)
+	S.loaded.connect(func(_slot: int) -> void: ends.append("loaded"), CONNECT_ONE_SHOT)
+	S.load_game(5)
+	ok("a load closes the conversation without telling the game that it is over", not box.is_running and ends.is_empty())
+	await frames(4)
+	ok("what waited for it goes on once the save is in", ends.size() == 2 and ends.has("loaded"))
+	lines.clear()
+	(func() -> void:
+		await box.play("res://talk.inkjson", "greet", place)
+		ends.append("again")).call()
+	await frames(2)
+	ok("a conversation goes on where the save was", lines == [here] and box.is_running)
+	U.advanced.emit()
+	await frames(2)
+	ok("one click is one line after a load", lines.size() <= 2)
+	await box.play("res://talk.inkjson", "greet", {"ink": "", "state": KilnDialogue.State.LINE})
+	ok("a place that is gone ends at once", not box.is_running)
+	box.free()
+	S.delete_slot(5)
+	S.reset_data()
+	await frames(2)
+	U.test_mode = true
 
 
 func _shared_saves() -> void:

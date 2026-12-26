@@ -4,7 +4,7 @@ Save slots with pictures, autosave, version upgrades, player settings, and a pla
 
 ## Set up
 - Add `save.gd` as an autoload named **KilnSave** (Kiln's Forge does it when you install the package).
-- Optional `res://kiln/save.json`: `{"thumbnails": true, "autosave": {"every_minutes": 5, "on_scene_change": true, "on_quit": true}}`.
+- Optional `res://kiln/save.json`: `{"thumbnails": true, "reopen_scene": false, "autosave": {"every_minutes": 5, "on_scene_change": true, "on_quit": true}}`.
 
 ## Use
 ```gdscript
@@ -46,6 +46,8 @@ func _on_continue_pressed() -> void:
 	if KilnSave.load_game(0):   # slot 0 is the autosave
 		get_tree().change_scene_to_file(KilnSave.get_var("scene", "res://maps/village.tscn"))
 ```
+
+A slot opens the scene it was saved in. When that scene is the one running, it stays as it is and hears `loaded`; with `KilnSave.reopen_scene = true` it is opened anew, so what is in it starts from the save.
 
 ## Upgrading old saves
 Raise `KilnSave.game_version` when what you save changes, and upgrade older files:

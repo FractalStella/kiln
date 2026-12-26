@@ -41,6 +41,9 @@ var autosave_on_scene_change := false
 var autosave_on_quit := false
 ## Keeps a small picture with each slot (a grab of the screen, or the one given). Also read from res://kiln/save.json.
 var thumbnails := true
+## Opens the scene of a loaded slot anew when it is the one that runs already, so what is in it starts from the save.
+## Off by default: the scene hears [signal loaded] and puts itself right.
+var reopen_scene := false
 var _since_autosave := 0.0
 var _last_scene := ""
 var _next_picture: Image = null
@@ -86,7 +89,7 @@ class PauseWatch extends Node:
 			unpaused.emit()
 
 
-## Reads {"thumbnails": true, "autosave": {"every_minutes": 5, "on_scene_change": true, "on_quit": true}} from res://kiln/save.json.
+## Reads {"thumbnails": true, "reopen_scene": false, "autosave": {"every_minutes": 5, "on_scene_change": true, "on_quit": true}} from res://kiln/save.json.
 func load_autosave_rules(path: String = "res://kiln/save.json") -> void:
 	if not FileAccess.file_exists(path):
 		return
@@ -94,6 +97,7 @@ func load_autosave_rules(path: String = "res://kiln/save.json") -> void:
 	if not (parsed is Dictionary):
 		return
 	thumbnails = bool(parsed.get("thumbnails", thumbnails))
+	reopen_scene = bool(parsed.get("reopen_scene", reopen_scene))
 	if not (parsed.get("autosave") is Dictionary):
 		return
 	var rules: Dictionary = parsed["autosave"]
@@ -405,7 +409,7 @@ func load_game(slot: int) -> bool:
 func _finish_load(payload: Dictionary, slot: int) -> void:
 	var scene_path: String = payload.get("scene", "")
 	var tree := get_tree()
-	if scene_path != "" and (tree.current_scene == null or tree.current_scene.scene_file_path != scene_path):
+	if scene_path != "" and (reopen_scene or tree.current_scene == null or tree.current_scene.scene_file_path != scene_path):
 		tree.change_scene_to_file(scene_path)
 		# The pause belonged to the scene before, whose pause menu is gone.
 		tree.paused = false

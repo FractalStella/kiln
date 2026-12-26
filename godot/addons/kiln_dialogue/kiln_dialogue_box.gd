@@ -10,7 +10,8 @@ extends Node
 ##   $KilnDialogueBox.finished.connect(_on_dialogue_done)                  # or listen for the signal
 ## Call nodes and variables: use [member dialogue] (a KilnDialogue) like any runner.
 
-## Emitted when the conversation has ended.
+## Emitted when the conversation has ended. One that a loaded save cuts off ends once the save is in, so what waited for
+## it in the scene before is gone with its scene.
 signal finished
 ## Emitted when the player picks an answer (index in the list shown).
 signal choice_made(index: int)
@@ -34,6 +35,10 @@ const NARRATION_SCRIPT := "res://addons/kiln_narration/narration.gd"
 var dialogue: Runner
 var is_running := false
 var _narration: Node = null
+# Counts the conversations and what they showed, so nothing goes on for one that a loaded save has replaced.
+var _plays := 0
+var _shows := 0
+var _cut_off := false
 
 
 func _get_configuration_warnings() -> PackedStringArray:
@@ -57,17 +62,18 @@ func _ready() -> void:
 	dialogue.dialogue_finished.connect(_on_finished)
 	var save := get_node_or_null("/root/KilnSave")
 	if save != null and save.has_signal("loading"):
-		save.loading.connect(func(_slot: int) -> void: dialogue.stop())
+		save.loading.connect(func(_slot: int) -> void: _cut(save))
 	if autostart and dialogue_file != "":
 		_begin(dialogue_file, graph_name)
 	elif autostart:
 		push_warning("KilnDialogueBox: no Dialogue File set. Pick one in the inspector or call play(path).")
 
 
-## Plays a conversation and returns when it is over.
-func play(file: String = "", graph: String = "") -> void:
+## Plays a conversation and returns when it is over. With [param place], what [code]dialogue.save_state()[/code] gave
+## during that conversation, it goes on from there.
+func play(file: String = "", graph: String = "", place: Dictionary = {}) -> void:
 	var path := file if file != "" else dialogue_file
-	if not _begin(path, graph if graph != "" else graph_name):
+	if not _begin(path, graph if graph != "" else graph_name, place):
 		return
 	# A conversation without any line or choice is over already.
 	if is_running:
@@ -87,7 +93,7 @@ func narration() -> Node:
 	return _narration
 
 
-func _begin(path: String, graph: String) -> bool:
+func _begin(path: String, graph: String, place: Dictionary = {}) -> bool:
 	if narration() == null:
 		push_error("KilnDialogueBox: the Narration package (addons/kiln_narration) is missing, nothing can show the lines.")
 		return false
@@ -107,8 +113,29 @@ func _begin(path: String, graph: String) -> bool:
 		return false
 	_share_variables()
 	is_running = true
-	dialogue.start(start_name)
+	_plays += 1
+	if place.is_empty():
+		dialogue.start(start_name)
+	else:
+		dialogue.load_state(place)
+		# The conversation of the save may be gone from the story, and then nothing says that it ended.
+		is_running = dialogue.is_running()
 	return true
+
+
+# A loaded save ends what is being played.
+func _cut(save: Node) -> void:
+	if not is_running:
+		dialogue.stop()
+		return
+	_cut_off = true
+	dialogue.stop()
+	_cut_off = false
+	is_running = false
+	var cut := _plays
+	await save.loaded
+	if cut == _plays:
+		finished.emit()
 
 
 func _share_variables() -> void:
@@ -155,8 +182,10 @@ func _on_line(speaker: Dictionary, text: String, expression: String, portrait: T
 			opts["blip"] = known.blip
 			opts["blip_pitch"] = known.blip_pitch
 	opts["retranslate"] = func() -> Array: return [_shown(who), _shown(text)]
+	_shows += 1
+	var show := _shows
 	await narration().say(_shown(who), _shown(text), opts)
-	if is_inside_tree():
+	if is_inside_tree() and show == _shows:
 		dialogue.advance()
 
 
@@ -164,14 +193,18 @@ func _on_choices(options: Array) -> void:
 	var labels := []
 	for o in options:
 		labels.append(_shown(str((o as Dictionary).get("text", (o as Dictionary).get("label", "")))))
+	_shows += 1
+	var show := _shows
 	var index: int = await narration().choose(labels, "", 0.0, 0, Callable(), self)
-	if not is_inside_tree():
+	if not is_inside_tree() or show != _shows:
 		return
 	choice_made.emit(index)
 	dialogue.choose(index)
 
 
 func _on_finished() -> void:
+	if _cut_off:
+		return
 	is_running = false
 	if hide_when_finished and narration() != null:
 		narration().hide_box()
