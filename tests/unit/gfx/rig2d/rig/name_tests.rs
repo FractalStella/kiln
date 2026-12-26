@@ -13,7 +13,7 @@ fn display_names() {
 }
 #[test]
 fn a_loop_exported_as_pictures_leaves_its_first_pose_out_at_the_end() {
-    let mut a = Anim::new(1, "walk");
+    let mut a = super::Anim::new(1, "walk");
     assert_eq!((a.frames(), a.picture_frames(30.0), a.picture_frames(15.0)), (61, 60, 30));
     a.looping = false;
     assert_eq!(a.picture_frames(30.0), 61);
