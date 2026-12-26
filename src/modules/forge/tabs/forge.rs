@@ -1013,6 +1013,12 @@ impl Engine {
             }
         }
         if ctx.memory(|m| m.focused().is_some()) && !self.playing {
+            // A field needs the other keys itself. These go the way of a picked command, which ends the typing first.
+            let hits = keymap::pressed(ctx).into_iter().filter(|id| matches!(*id, "save" | "save_as" | "play" | "play_scene"));
+            self.xf.cmds.extend(hits.map(String::from));
+            if !self.xf.cmds.is_empty() {
+                ctx.request_repaint();
+            }
             return;
         }
         if !self.playing && self.files_keys(ctx, acts) {
