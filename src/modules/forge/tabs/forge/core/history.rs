@@ -379,13 +379,19 @@ impl Engine {
         }
     }
 
+    /// The step may bring nodes back, take them away or move them, so the scene tree is read again.
+    fn step_scene(&mut self, method: &str) {
+        self.call(method, Value::Null, Rk::Quiet);
+        self.xf.x.anim_stale = true;
+        self.need_refresh = true;
+    }
+
     pub(super) fn undo_any(&mut self) {
         let scene_can = self.scene.as_ref().is_some_and(|s| s.can_undo);
         match self.xf.x.hist.pick_undo(scene_can) {
             Pick::Scene => {
                 self.xf.x.hist.marks.pop();
-                self.call("undo", Value::Null, Rk::Quiet);
-                self.xf.x.anim_stale = true;
+                self.step_scene("undo");
             }
             Pick::Other => {
                 let Some(mut d) = self.xf.x.hist.done.pop() else { return };
@@ -409,8 +415,7 @@ impl Engine {
         match self.xf.x.hist.pick_redo(scene_can) {
             Pick::Scene => {
                 self.xf.x.hist.redo_marks.pop();
-                self.call("redo", Value::Null, Rk::Quiet);
-                self.xf.x.anim_stale = true;
+                self.step_scene("redo");
             }
             Pick::Other => {
                 let Some(mut d) = self.xf.x.hist.undone.pop() else { return };
