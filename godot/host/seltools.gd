@@ -359,12 +359,6 @@ func _api_wrap(a):
 	chosen.sort_custom(func(x, y): return x.get_index() < y.get_index())
 	var snap := _path_snapshot()
 	var before := records_made
-	# The container lays them out anew: undo gives them back the place they had.
-	var kept := []
-	for n in chosen:
-		for pn in ["rotation", "scale"] + LAYOUT_PROPS:
-			kept.append({"k": "prop", "obj": n, "name": pn, "old": n.get(pn), "new": n.get(pn), "nomerge": true})
-	_record({"k": "multi", "entries": kept})
 	var made: Control = ClassDB.instantiate(a[1])
 	made.name = str(a[1])
 	var first: Control = chosen[0]
@@ -445,8 +439,7 @@ func _api_sprite_into(a):
 	for key in n.get_meta_list():
 		made.set_meta(key, n.get_meta(key))
 	made.unique_name_in_owner = n.unique_name_in_owner
-	_ct_swap(n, made)
-	_record({"k": "call", "obj": self, "old_method": "_ct_swap", "old_args": [made, n], "new_method": "_ct_swap", "new_args": [n, made]})
+	_swap_node(n, made)
 	return _ok({"path": _path(made)})
 
 # Plays an animated sprite in the view, or stops it. The frame the scene keeps does not change.

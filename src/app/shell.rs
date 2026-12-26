@@ -637,7 +637,7 @@ impl Shell {
             self.baseline = Some(self.current_fp(true));
             self.autosave_at = Instant::now();
         }
-        self.autosave_tick();
+        self.autosave_tick(ctx);
         self.poll_dialog(ctx);
         if self.data_dir.is_some() {
             self.update_title(ctx);
@@ -856,7 +856,13 @@ impl Shell {
         if self.crashed.is_none() && !away {
             self.shell_undo_tick(ctx);
         }
-        if !away && self.project_path.is_some() && (self.frame >= self.thumb_at || self.thumb_last.elapsed() > Duration::from_secs(60)) {
+        // A dialog or menu in front would be in the picture: wait until it is gone.
+        let covered = ctx.memory(|m| m.top_modal_layer()).is_some() || egui::Popup::is_any_open(ctx);
+        if !away
+            && !covered
+            && self.project_path.is_some()
+            && (self.frame >= self.thumb_at || self.thumb_last.elapsed() > Duration::from_secs(60))
+        {
             self.thumb_at = u64::MAX;
             self.capture_thumb(ctx);
         }

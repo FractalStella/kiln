@@ -47,6 +47,12 @@ fn warnings_can_be_switched_off_for_the_project() {
 }
 
 #[test]
+fn a_warning_can_be_set_on_or_off_as_older_versions_wrote_it() {
+    let settings = raw_settings("[debug]\n\ngdscript/warnings/narrowing_conversion=false\ngdscript/warnings/shadowed_variable=true\n");
+    assert_eq!(settings.levels, vec![("narrowing_conversion".to_string(), 0), ("shadowed_variable".to_string(), 1)]);
+}
+
+#[test]
 fn directory_rules_and_the_old_exclude_addons_setting() {
     let rules: Levels = Levels::from_project(
         "[debug]\n\ngdscript/warnings/directory_rules={\n\"res://addons\": 1,\n\"res://addons/noisy\": 0,\n\"res://third_party\": 0\n}\n",

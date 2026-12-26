@@ -172,6 +172,11 @@ impl<'a> DragValue<'a> {
     pub fn custom_parser(self, parser: impl 'a + Fn(&str) -> Option<f64>) -> Self {
         Self { inner: self.inner.custom_parser(parser), ..self }
     }
+    /// Shows a value from 0 to 1 as a percentage, as `Slider::percent` does.
+    pub fn percent(self) -> Self {
+        self.custom_formatter(|v, _| format!("{:.0} %", v * 100.0))
+            .custom_parser(|text| crate::theme::parse_number(text.trim().trim_end_matches('%')).map(|v| v / 100.0))
+    }
     pub fn binary(self, min_width: usize, twos_complement: bool) -> Self {
         Self { inner: self.inner.binary(min_width, twos_complement), ..self }
     }

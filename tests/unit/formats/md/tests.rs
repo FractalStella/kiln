@@ -58,10 +58,24 @@ fn html_img_line_is_a_picture() {
 fn a_wiki_link_is_a_run_of_its_own_and_not_inside_code() {
     assert_eq!(wiki_links("a [[ Town ]] [[]] [[open").iter().map(|l| l.1).collect::<Vec<_>>(), ["Town"]);
     let runs = linked_spans("**by [[Mira]] now** `[[x]]`");
-    let of = |w: &str| runs.iter().find(|r| r.0 == w).map(|r| (r.1, r.2));
-    assert_eq!(of("Mira"), Some((1, true)));
-    assert_eq!(of(" now"), Some((1, false)));
-    assert_eq!(of("[[x]]"), Some((4, false)));
+    let of = |w: &str| runs.iter().find(|r| r.0 == w).map(|r| (r.1, r.2.clone()));
+    assert_eq!(of("Mira"), Some((1, Some(Link::Note))));
+    assert_eq!(of(" now"), Some((1, None)));
+    assert_eq!(of("[[x]]"), Some((4, None)));
+}
+
+#[test]
+fn a_web_link_shows_its_words_and_only_leads_to_the_web() {
+    let runs =
+        linked_spans("see [**the** site](https://a.org/x#y), [run](file:///bin/sh), ![pic](https://a.org/p.png) `[c](https://a.org)`");
+    let links: Vec<_> = runs.iter().filter(|r| r.2.is_some()).map(|r| r.0.as_str()).collect();
+    assert_eq!(links, ["the", " site"]);
+    assert_eq!(runs.iter().find(|r| r.0 == "the").unwrap().2, Some(Link::Web("https://a.org/x#y".into())));
+    let rest: String = runs.iter().filter(|r| r.2.is_none()).map(|r| r.0.as_str()).collect();
+    assert_eq!(rest, "see , [run](file:///bin/sh), ![pic](https://a.org/p.png) [c](https://a.org)");
+    let own = linked_spans("[Foo](https://a.org/Foo_(bar)) end");
+    assert_eq!(own[0].2, Some(Link::Web("https://a.org/Foo_(bar)".into())));
+    assert_eq!(own[1].0, " end");
 }
 
 #[test]

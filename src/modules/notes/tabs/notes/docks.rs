@@ -272,7 +272,7 @@ impl Notes {
 
     fn note_row(&mut self, ui: &mut egui::Ui, i: usize, depth: usize, needle: &str) {
         let Some(n) = self.doc.notes.get(i) else { return };
-        let title = if n.title.trim().is_empty() { "Untitled".to_string() } else { n.title.clone() };
+        let title = crate::util::text::or_untitled(&n.title).to_string();
         let row = tree_list::Row::new(egui::Id::unique(("notes_row", i)), &title)
             .depth(depth)
             .fold(None, "")
@@ -380,7 +380,7 @@ impl Notes {
                 ui.label(egui::RichText::new("No other note links here yet.").size(text::SMALL).color(theme::TEXT_MUTED));
             }
             for (k, (i, t)) in back.iter().enumerate() {
-                let title = if t.trim().is_empty() { "Untitled" } else { t };
+                let title = crate::util::text::or_untitled(t);
                 // By place, not by name: two notes may share one.
                 if link_row(ui, ("notes_back", k), title, "Note").clicked() {
                     open = Some(*i);

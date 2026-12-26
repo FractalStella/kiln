@@ -26,6 +26,7 @@ impl Paint {
                 linked: None,
                 cur: None,
                 open: vec![],
+                main: None,
                 refs: HashMap::new(),
                 refs_shown: s.refs_shown,
                 anims: HashMap::new(),
@@ -144,6 +145,8 @@ impl Paint {
                 layer_marks_doc: None,
                 layer_drag: None,
                 fx_drag: None,
+                under_pointer: false,
+                delete_wanted: false,
             },
             brushes: parts::BrushPanel {
                 brushes_mine: brush_panel::load_mine(),

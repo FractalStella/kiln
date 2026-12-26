@@ -5,12 +5,6 @@ const NARROW: f32 = 780.0;
 /// How many changed files and problems the home lists.
 const SHOWN: usize = 8;
 
-pub(super) fn main_scene(project: &Path) -> Option<String> {
-    let config: String = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).ok()?;
-    let value: &str = config.lines().find_map(|line| line.trim().strip_prefix("run/main_scene="))?;
-    Some(value.trim().trim_matches('"').to_string())
-}
-
 fn heading(ui: &mut egui::Ui, text: &str) {
     ui.label(RichText::new(text).size(crate::theme::text::SMALL).strong().color(theme::TEXT_MUTED));
 }
@@ -36,20 +30,22 @@ impl Engine {
         let now: u64 = forge::secs(std::time::SystemTime::now());
         let content_on: bool = self.content_installed();
         let recent_scenes: Vec<PathBuf> = self.recent_scenes();
-        // game.kgame is on disk: read it every two seconds, not every frame.
-        let main: Option<String> = {
+        // A game always has files, so an empty list is one that is still being read.
+        let listed: bool = !self.files.is_empty();
+        // game.kgame and the scenes are on disk: read them every two seconds, not every frame.
+        let (main, kind): (Option<String>, &'static str) = {
             let key = egui::Id::unique(("home_main_scene", &project));
             let at = ui.input(|i| i.time);
-            match ui.data(|d| d.get_temp::<(f64, Option<String>)>(key)) {
-                Some((when, main)) if at - when < 2.0 => main,
+            match ui.data(|d| d.get_temp::<(f64, Option<String>, &'static str)>(key)) {
+                Some((when, main, kind)) if at - when < 2.0 => (main, kind),
                 _ => {
-                    let main = main_scene(&project);
-                    ui.data_mut(|d| d.insert_temp(key, (at, main.clone())));
-                    main
+                    let main = crate::project::godot::main_scene(&project);
+                    let kind = main.as_deref().map_or("", |main| super::start::scene_kind(&project, main));
+                    ui.data_mut(|d| d.insert_temp(key, (at, main.clone(), kind)));
+                    (main, kind)
                 }
             }
         };
-        let kind: &'static str = super::start::project_kind(&project);
         let engine_ready: bool = self.host.as_ref().is_some_and(|host| host.is_ready());
         if self.xf.x.home_lint_at.map_or(true, |t| t.elapsed() > Duration::from_secs(4)) && engine_ready {
             self.xf.x.home_lint_at = Some(Instant::now());
@@ -136,22 +132,33 @@ impl Engine {
                         });
                 }
                 ui.add_space(crate::theme::size::GAP_L);
-                if let Some(latest) = recent_scenes.first() {
-                    let relative: String = res_path(&project, latest);
-                    let edited: u64 = std::fs::metadata(latest).and_then(|meta| meta.modified()).map(forge::secs).unwrap_or(0);
-                    ui.label(RichText::new("Continue").size(crate::theme::text::SMALL).color(theme::TEXT));
-                    ui.label(
-                        RichText::new(relative.trim_start_matches("res://")).size(crate::theme::text::HEADING).strong().color(theme::TEXT),
-                    );
-                    ui.label(
-                        RichText::new(format!("Edited {}", crate::util::time::ago(edited as i64, now as i64)))
-                            .size(crate::theme::text::BODY)
-                            .color(theme::TEXT_MUTED),
-                    );
-                    ui.add_space(crate::theme::size::GAP_M);
-                    if theme::primary_button(ui, "", "Open scene", "Open this scene").clicked() {
-                        open_scene = Some(relative);
-                    }
+                let latest: Option<&PathBuf> = recent_scenes.first();
+                if latest.is_some() || !listed {
+                    ui.scope(|ui| {
+                        // While the list is read this only keeps its place.
+                        if !listed {
+                            ui.set_invisible();
+                        }
+                        let relative: String = latest.map(|scene| res_path(&project, scene)).unwrap_or_default();
+                        let edited: u64 =
+                            latest.and_then(|scene| std::fs::metadata(scene).and_then(|meta| meta.modified()).ok()).map_or(0, forge::secs);
+                        ui.label(RichText::new("Continue").size(crate::theme::text::SMALL).color(theme::TEXT));
+                        ui.label(
+                            RichText::new(relative.trim_start_matches("res://"))
+                                .size(crate::theme::text::HEADING)
+                                .strong()
+                                .color(theme::TEXT),
+                        );
+                        ui.label(
+                            RichText::new(format!("Edited {}", crate::util::time::ago(edited as i64, now as i64)))
+                                .size(crate::theme::text::BODY)
+                                .color(theme::TEXT_MUTED),
+                        );
+                        ui.add_space(crate::theme::size::GAP_M);
+                        if theme::primary_button(ui, "", "Open scene", "Open this scene").clicked() {
+                            open_scene = Some(relative);
+                        }
+                    });
                 } else {
                     ui.label(RichText::new("Make your first scene").size(crate::theme::text::HEADING).strong().color(theme::TEXT));
                     ui.add_space(crate::theme::size::GAP_M);
@@ -178,7 +185,7 @@ impl Engine {
                         });
                         ui.add_space(crate::theme::size::GAP_S);
                         if recent_scenes.is_empty() {
-                            crate::theme::empty_note(ui, "nodes", "No scenes yet", "");
+                            crate::theme::empty_note(ui, "nodes", if listed { "No scenes yet" } else { "Looking for scenes" }, "");
                         }
                         for scene in recent_scenes.iter().take(6) {
                             let relative: String = res_path(&project, scene);
@@ -388,7 +395,3 @@ impl Engine {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/home/tests.rs"]
-mod tests;

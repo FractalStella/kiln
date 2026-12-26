@@ -20,6 +20,18 @@ fn sizes_add_up_per_shelf_and_missing_folders_count_as_nothing() {
 }
 
 #[test]
+fn kilns_own_notes_are_not_offered_for_removal() {
+    let d = std::env::temp_dir().join(format!("kiln-storage-notes-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(d.join("wallpaper")).unwrap();
+    std::fs::write(d.join("wallpaper/config.json"), "{}").unwrap();
+    std::fs::write(d.join("wallpaper/mine.png"), [0u8; 10]).unwrap();
+    let pictures = shelves(&d).into_iter().map(measure).find(|s| s.title == "Wallpapers").unwrap();
+    assert_eq!(pictures.items.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), ["mine.png"]);
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn the_bar_is_shared_out_by_size_and_leaves_out_what_is_too_thin() {
     let got = bar_parts(&[750, 0, 250, 1], 100.0);
     assert_eq!(got.iter().map(|p| p.0).collect::<Vec<_>>(), [0, 2]);

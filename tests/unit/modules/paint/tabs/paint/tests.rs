@@ -418,7 +418,8 @@ fn canvas_changes_keep_every_layer_and_one_undo_step() {
     doc.buf.put(1, 0, [0, 0, 255, 255]);
     doc.buf.end();
     doc.stack.wrote();
-    paint.reshape_canvas(&mut doc, ("rotate", "Rotate 90°"), None, ops::rot90);
+    let turn = layers::Remap::quarter(doc.buf.h);
+    paint.reshape_canvas(&mut doc, ("rotate", "Rotate 90°"), turn, ops::rot90);
     assert_eq!((doc.buf.w, doc.buf.h), (32, 64));
     assert!(doc.stack.list.iter().all(|l| l.buf.as_ref().is_none_or(|b| (b.w, b.h) == (32, 64))));
     assert_eq!(doc.buf.get(31, 1), [0, 0, 255, 255], "the current layer turned");
@@ -688,4 +689,34 @@ fn a_reset_logged_before_a_file_opened_leaves_its_layers() {
     opened.consume_shared_events(&mut cx);
     assert!(opened.canvases.kept.contains_key(&id), "the layers just read are still there");
     assert_eq!(opened.pick.sel_of, Some(id), "the selection belongs to the canvas that is open");
+}
+
+/// A file with several canvases once wrote the one in front over the picture of the others.
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "slow: needs the headless GPU, run by tools/test.sh window"]
+fn every_open_canvas_has_its_own_picture_in_the_game() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    let names =
+        |paint: &mut Paint, cx: &mut TabCtx| -> Vec<String> { paint.game_pictures("hero", cx).into_iter().map(|f| f.name).collect() };
+    let body = paint.add_tex(&mut cx, "body", 16, 16, vec![0; 16 * 16 * 4]);
+    paint.canvases.open = vec![body];
+    paint.canvases.cur = Some(body);
+    assert_eq!(names(&mut paint, &mut cx), ["hero.png"]);
+    for name in ["sword/1", "Sword/1"] {
+        let sword = paint.add_tex(&mut cx, name, 8, 8, vec![0; 8 * 8 * 4]);
+        paint.canvases.open.push(sword);
+        paint.canvases.cur = Some(sword);
+    }
+    let after = names(&mut paint, &mut cx);
+    assert_eq!(after[0], "hero.png", "the first canvas keeps its picture whichever is in front");
+    assert_eq!(after.len(), 3);
+    assert!(after[1] == "hero sword_1.png" && after[1].to_lowercase() != after[2].to_lowercase(), "{after:?}");
+    let saved: HashMap<String, Vec<u8>> = paint.save_entries(&mut cx).into_iter().collect();
+    let mut opened = Paint::new(&gpu, &rs);
+    opened.load_entries(&saved, &mut cx);
+    assert_eq!(opened.main_canvas(), Some(body), "also after opening the file again");
 }

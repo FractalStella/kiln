@@ -541,6 +541,15 @@ static WORK_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new
 #[must_use]
 pub struct Working(u64);
 
+impl Working {
+    /// Other words for the same work, such as how far it is. Returns the ones before.
+    pub fn say(&self, label: impl Into<String>) -> String {
+        let mut list = WORK.lock().unwrap_or_else(|broken| broken.into_inner());
+        let said = list.iter_mut().find(|(id, _)| *id == self.0);
+        said.map(|(_, said)| std::mem::replace(said, label.into())).unwrap_or_default()
+    }
+}
+
 impl Drop for Working {
     fn drop(&mut self) {
         if let Ok(mut list) = WORK.lock() {
@@ -792,6 +801,16 @@ pub trait Tab {
     /// steps return `Some(steps.revision())`. None lets the shell compare whole
     /// saves instead (correct, but slow for big documents).
     fn revision(&self) -> Option<u64> {
+        None
+    }
+    /// The saved entries that hold only how the tab looks (which view is open, where the playhead is): they go into the
+    /// file, but a change in them alone is not unsaved work.
+    fn look_entries(&self) -> &'static [&'static str] {
+        &[]
+    }
+    /// Where the work itself was drawn, without the panels around it: the picture of the file on Home shows this. None
+    /// takes the whole tab.
+    fn picture_area(&self) -> Option<egui::Rect> {
         None
     }
     /// For tabs that edit files on disk in place (Code, Forge) instead of a Kiln

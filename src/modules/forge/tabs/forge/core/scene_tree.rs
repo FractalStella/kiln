@@ -114,7 +114,9 @@ impl Engine {
         self.scene_bar(ui, acts);
         ui.add_space(2.0);
         let Some(scene) = self.scene.as_ref().filter(|scene| !scene.tree.is_null()) else {
-            crate::theme::empty_note(ui, "nodes", "No scene open", "Open one from Assets.");
+            // A scene without its nodes is one that the engine is still opening.
+            let (what, next) = if self.scene.is_some() { ("Opening the scene", "") } else { ("No scene open", "Open one from Assets.") };
+            crate::theme::empty_note(ui, "nodes", what, next);
             return;
         };
         // A newly chosen node is brought into view once; its branch can be closed again afterwards.

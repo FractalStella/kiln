@@ -303,6 +303,12 @@ fn header_uid(bytes: &[u8]) -> Option<String> {
     }
     uid_in(first).map(str::to_string)
 }
+/// The uid in the first line of a scene or resource file; only that line is read.
+pub(super) fn file_uid(file: &Path) -> Option<String> {
+    let mut first = String::new();
+    std::io::BufRead::read_line(&mut std::io::BufReader::new(std::fs::File::open(file).ok()?), &mut first).ok()?;
+    header_uid(first.as_bytes())
+}
 pub fn without_header_uid(bytes: &[u8]) -> Vec<u8> {
     let (Some(uid), Ok(text)) = (header_uid(bytes), std::str::from_utf8(bytes)) else { return bytes.to_vec() };
     text.replacen(&format!(" uid=\"{uid}\""), "", 1).into_bytes()
@@ -498,6 +504,13 @@ pub fn apply(project: &Path, game: &Path, source: &Path, files: &[ForgeFile], co
         made.outputs.insert(rel.clone(), fresh);
         outputs.insert(rel.clone());
         report.written.push(rel);
+    }
+    // What an earlier save made and this one left out, such as the picture of a canvas that is closed now, is still
+    // recognised as Kiln's own when it is made again. It is not listed: a rebuild could not make it, so Git has to keep it.
+    for (rel, wrote) in state.made.get(&source_rel).map(|m| m.outputs.clone()).unwrap_or_default() {
+        if !made.outputs.contains_key(&rel) && project.join(&rel).is_file() {
+            made.outputs.insert(rel, wrote);
+        }
     }
     for m in state.made.values_mut() {
         for rel in &outputs {

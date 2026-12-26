@@ -121,6 +121,8 @@ fn code_todos(file: &Path, out: &mut Vec<Task>) {
 #[derive(Clone, Default, Debug)]
 pub struct Data {
     pub folder: PathBuf,
+    /// Whether the folder has been read: until then the rest is empty.
+    pub read: bool,
     pub git: Option<Git>,
     pub files: BTreeMap<&'static str, (usize, PathBuf)>,
     pub tasks: Vec<Task>,
@@ -254,7 +256,7 @@ pub fn tasks_in(doc: &serde_json::Value, file: &Path) -> Vec<Task> {
             for card in column["cards"].as_array().into_iter().flatten().filter(|c| c["archived"] != true) {
                 out.push(Task {
                     line: 0,
-                    title: card["title"].as_str().unwrap_or("").to_string(),
+                    title: crate::util::text::or_untitled(card["title"].as_str().unwrap_or("")).to_string(),
                     column: column["name"].as_str().unwrap_or("").to_string(),
                     state,
                     who: card["who"].as_str().unwrap_or("").to_string(),
@@ -279,7 +281,7 @@ pub fn bugs_in(doc: &serde_json::Value, file: &Path) -> Vec<(String, u8, PathBuf
 }
 
 pub fn gather(folder: &Path, jam: &str) -> Data {
-    let mut data = Data { folder: folder.to_path_buf(), git: read_git(folder), ..Default::default() };
+    let mut data = Data { folder: folder.to_path_buf(), read: true, git: read_git(folder), ..Default::default() };
     for (_, path, module) in workspace::files(folder) {
         let slot = data.files.entry(module.id).or_insert((0, path.clone()));
         slot.0 += 1;
@@ -297,7 +299,7 @@ pub fn gather(folder: &Path, jam: &str) -> Data {
     }
     data.tasks.sort_by(|a, b| b.state.cmp(&a.state).then_with(|| (a.due.is_empty(), &a.due).cmp(&(b.due.is_empty(), &b.due))));
     data.bugs.sort_by(|a, b| b.1.cmp(&a.1));
-    if let Some(game) = workspace::games_in(folder).into_iter().next() {
+    if let Some(game) = workspace::games_in(folder).into_iter().chain(workspace::stock_games_in(folder)).next() {
         fn count(dir: &Path, depth: u8, out: &mut (usize, usize), todos: &mut Vec<Task>) {
             for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
                 let p = e.path();
@@ -593,6 +595,10 @@ impl Overview {
                     RichText::new(format!("{name} is in Kiln. What next?")).size(crate::theme::text::HEADING).strong().color(theme::TEXT),
                 );
                 let found = match &data.game {
+                    None if !data.read => "Looking at what is in it".to_string(),
+                    Some((game, scenes, scripts)) if !crate::project::godot::is_game(game) => {
+                        crate::util::text::pl(format!("It is a Godot game with {scenes} scene(s) and {scripts} script(s)."))
+                    }
                     Some((_, scenes, scripts)) => crate::util::text::pl(format!(
                         "It is a game with {scenes} scene(s) and {scripts} script(s). Forge is loaded in the tabs above."
                     )),
@@ -603,8 +609,16 @@ impl Overview {
                 ui.add(egui::Label::new(RichText::new(found).color(theme::TEXT_SECONDARY)).wrap());
                 ui.add_space(6.0);
                 ui.horizontal_wrapped(|ui| {
-                    if data.game.is_some()
-                        && theme::primary_button(ui, "open", "Open the game in Forge", "See scenes, scripts and press Play").clicked()
+                    // Which buttons there are is known once the folder is read. Until then the row only keeps its place.
+                    if !data.read {
+                        ui.set_invisible();
+                    }
+                    let tip = match &data.game {
+                        Some((game, ..)) if !crate::project::godot::is_game(game) => "See what opening it in Kiln does",
+                        _ => "See scenes, scripts and press Play",
+                    };
+                    if (data.game.is_some() || !data.read)
+                        && theme::primary_button(ui, "open", "Open the game in Forge", tip).clicked()
                         && let Some(m) = suite::module("engine")
                     {
                         acts.push(Do::Open(m));

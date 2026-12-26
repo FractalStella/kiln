@@ -16,7 +16,61 @@ pub struct RulerLayer {
     pub sym: Symmetry,
 }
 
+/// Where a canvas-wide step (Resize, Crop, Flip, Rotate) puts a point of the picture: `turn` is the 2x2 matrix, `shift`
+/// is added after it.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Remap {
+    turn: [f32; 4],
+    shift: (f32, f32),
+}
+
+impl Remap {
+    /// Scaled, then moved.
+    pub fn framed(scale: (f32, f32), shift: (i32, i32)) -> Remap {
+        Remap { turn: [scale.0, 0.0, 0.0, scale.1], shift: (shift.0 as f32, shift.1 as f32) }
+    }
+    /// Mirrored left to right on a canvas `w` wide.
+    pub fn flip_h(w: i32) -> Remap {
+        Remap { turn: [-1.0, 0.0, 0.0, 1.0], shift: (w as f32, 0.0) }
+    }
+    /// Mirrored top to bottom on a canvas `h` high.
+    pub fn flip_v(h: i32) -> Remap {
+        Remap { turn: [1.0, 0.0, 0.0, -1.0], shift: (0.0, h as f32) }
+    }
+    /// Turned a quarter clockwise on a canvas `h` high, as `ops::rot90` does.
+    pub fn quarter(h: i32) -> Remap {
+        Remap { turn: [0.0, -1.0, 1.0, 0.0], shift: (h as f32, 0.0) }
+    }
+    /// The scale and shift, when it neither turns nor mirrors.
+    pub fn frame(&self) -> Option<((f32, f32), (i32, i32))> {
+        let [x, a, b, y] = self.turn;
+        (a == 0.0 && b == 0.0 && x > 0.0 && y > 0.0).then(|| ((x, y), (self.shift.0.round() as i32, self.shift.1.round() as i32)))
+    }
+    fn aim(&self, d: (f32, f32)) -> (f32, f32) {
+        let t = self.turn;
+        (t[0] * d.0 + t[1] * d.1, t[2] * d.0 + t[3] * d.1)
+    }
+    pub fn at(&self, p: (f32, f32)) -> (f32, f32) {
+        let q = self.aim(p);
+        (q.0 + self.shift.0, q.1 + self.shift.1)
+    }
+}
+
 impl RulerLayer {
+    /// Keeps the rulers and the symmetry on the picture after a canvas-wide step that took it from the size `was` to
+    /// `now` pixels.
+    pub fn follow(&mut self, place: &Remap, was: (i32, i32), now: (i32, i32)) {
+        for p in self.rulers.iter_mut().flat_map(|r| r.pts.iter_mut()) {
+            *p = place.at(*p);
+        }
+        let s = &mut self.sym;
+        let c = place.at((s.at.0 * was.0 as f32, s.at.1 * was.1 as f32));
+        s.at = (c.0 / now.0.max(1) as f32, c.1 / now.1.max(1) as f32);
+        // The axis stands upright at 0 degrees.
+        let (sin, cos) = s.angle.to_radians().sin_cos();
+        let up = place.aim((sin, -cos));
+        s.angle = up.0.atan2(-up.1).to_degrees();
+    }
     pub fn json(&self) -> serde_json::Value {
         serde_json::to_value(self).unwrap_or_default()
     }

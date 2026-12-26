@@ -150,3 +150,11 @@ fn matches_reference_skinning() {
         eprintln!("{label}: px/unit ~{scale:.1}, worst vertex error {:.2} px in '{}' vertex {}", worst.0, worst.1, worst.2);
     }
 }
+
+#[test]
+fn a_model_file_names_its_animations() {
+    let file = std::env::temp_dir().join(format!("kiln-model-names-{}.gltf", std::process::id()));
+    std::fs::write(&file, "{\"animations\": [{\"name\": \"Idle\"}, {}]}").unwrap();
+    assert_eq!(animation_names(&file), vec!["Idle".to_string(), "animation_1".to_string()]);
+    let _ = std::fs::remove_file(&file);
+}

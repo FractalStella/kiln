@@ -15,7 +15,10 @@ pub(crate) struct Gate {
     pub picked: bool,
     /// A game to import that waits for the answer about its old git history.
     history: Option<Waiting>,
+    /// A Godot game inside the project, picked with its own button.
+    stock_picked: Option<PathBuf>,
     pub(super) games: Option<(PathBuf, Instant, Vec<PathBuf>)>,
+    stock_games: Option<(PathBuf, Instant, Vec<PathBuf>)>,
     pictures: std::collections::HashMap<PathBuf, Option<egui::TextureHandle>>,
     // Pictures being read on a worker thread: a game folder can hold a big icon, and the page must not wait for it.
     loading: std::collections::HashMap<PathBuf, std::sync::mpsc::Receiver<Option<image::RgbaImage>>>,
@@ -46,6 +49,10 @@ pub(super) fn game_picture(game: &Path) -> Option<image::RgbaImage> {
         }
     }
     None
+}
+
+fn file_label(folder: &Path) -> String {
+    folder.file_name().map_or_else(|| folder.display().to_string(), |n| n.to_string_lossy().into_owned())
 }
 
 // Where Forge notes that a game was opened: in the game's private .kiln folder (git-ignored), so the project's
@@ -181,6 +188,19 @@ pub(super) fn follow(first: bool, picked: bool, open: Option<&Path>, project: Op
     }
 }
 
+/// The list kept in `kept`, made again for another folder or when it is a few seconds old: the page asks on every frame.
+fn looked_up(kept: &mut Option<(PathBuf, Instant, Vec<PathBuf>)>, folder: &Path, look: impl Fn(&Path) -> Vec<PathBuf>) -> Vec<PathBuf> {
+    if let Some((seen, at, list)) = kept
+        && seen == folder
+        && at.elapsed() < Duration::from_secs(2)
+    {
+        return list.clone();
+    }
+    let list = look(folder);
+    *kept = Some((folder.to_path_buf(), Instant::now(), list.clone()));
+    list
+}
+
 impl Engine {
     // The game's picture, read on a worker thread the first time; None until it arrives (or if the game has none).
     fn game_picture_texture(&mut self, ctx: &egui::Context, game: &Path) -> Option<egui::TextureHandle> {
@@ -217,16 +237,11 @@ impl Engine {
     }
 
     fn gate_games(&mut self, folder: &Path) -> Vec<PathBuf> {
-        if let Some((seen, at, list)) = &self.xf.x.gate.games
-            && seen == folder
-            && at.elapsed() < Duration::from_secs(2)
-        {
-            return list.clone();
-        }
-        let mut list = workspace::games_in(folder);
-        by_last_use(&mut list);
-        self.xf.x.gate.games = Some((folder.to_path_buf(), Instant::now(), list.clone()));
-        list
+        looked_up(&mut self.xf.x.gate.games, folder, |folder| {
+            let mut list = workspace::games_in(folder);
+            by_last_use(&mut list);
+            list
+        })
     }
 
     pub(super) fn follow_kiln_project(&mut self) {
@@ -328,19 +343,44 @@ impl Engine {
                             // the game's page changes game).
                             open = Some(game.clone());
                         } else {
-                            // Old games (and stock Godot ones) still have project.godot: point at the import.
-                            let hint = if workspace::stock_games_in(folder).is_empty() {
-                                "Pick a starting point. The game is made inside the project's folder."
+                            let stock = looked_up(&mut self.xf.x.gate.stock_games, folder, workspace::stock_games_in);
+                            let offered = !stock.is_empty();
+                            if !offered {
+                                title(
+                                    ui,
+                                    "This project has no game yet",
+                                    "Pick a starting point. The game is made inside the project's folder.",
+                                );
                             } else {
-                                "A Godot game is in this folder: import it below."
-                            };
-                            title(ui, "This project has no game yet", hint);
+                                title(
+                                    ui,
+                                    "A Godot game is in this project",
+                                    "Opening it turns it from a Godot game into a Kiln game, for good.",
+                                );
+                                // One filled button on the page: the form below has its own once a starting point is chosen.
+                                let main = stock.len() == 1 && !self.xf.x.wizard.chosen;
+                                for game in stock {
+                                    let name = workspace::godot_name(&game).unwrap_or_else(|| file_label(&game));
+                                    let label = format!("Open {name}");
+                                    let tip = format!("Make it a Kiln game and open it\n{}", game.display());
+                                    let pressed = if main {
+                                        theme::primary_button_wide(ui, &label, &tip, WIDE)
+                                    } else {
+                                        theme::btn_icon_wide(ui, "open", &label, WIDE).on_hover_text(tip)
+                                    };
+                                    if pressed.clicked() {
+                                        self.xf.x.gate.stock_picked = Some(game);
+                                    }
+                                    ui.add_space(crate::theme::size::GAP_M);
+                                }
+                                ui.add_space(crate::theme::size::GAP_M);
+                            }
                             self.xf.x.wizard.open = true;
                             if let Some(made) = self.new_game_form(ui, folder) {
                                 open = Some(made);
                             }
                             ui.add_space(16.0);
-                            self.bring_in_button(ui, folder);
+                            self.bring_in_button(ui, folder, offered);
                         }
                     }
                 });
@@ -433,25 +473,30 @@ impl Engine {
         made
     }
 
-    pub(super) fn bring_in_button(&mut self, ui: &mut egui::Ui, project: &Path) {
-        if theme::btn(ui, "Import from Godot").on_hover_text("Moves a Godot game into this project").clicked() {
+    pub(super) fn bring_in_button(&mut self, ui: &mut egui::Ui, project: &Path, another: bool) {
+        let label = if another { "Import another Godot game" } else { "Import from Godot" };
+        if theme::btn(ui, label).on_hover_text("Moves a Godot game into this project").clicked() {
             crate::ui::files::pick_folder("bring_in_game", crate::ui::files::Dialog::new);
         }
-        let name = project.file_name().map_or_else(|| project.display().to_string(), |n| n.to_string_lossy().into_owned());
+        let name = file_label(project);
         ui.label(RichText::new(format!("The game's folder will be moved to {name}")).size(theme::text::SMALL).color(theme::TEXT_MUTED))
             .on_hover_text(project.display().to_string());
     }
 
     // A folder picked with "Import from Godot": moved into the project, then opened.
     pub(super) fn take_brought_in(&mut self, ctx: &egui::Context, project: &Path) -> Option<PathBuf> {
+        let stock = self.xf.x.gate.stock_picked.take();
         let history = &mut self.xf.x.gate.history;
-        if let Some(picked) = crate::ui::files::take_many("bring_in_game").and_then(|mut picked| picked.pop()) {
+        if let Some(picked) = stock.or_else(|| crate::ui::files::take_many("bring_in_game").and_then(|mut picked| picked.pop())) {
             *history = Waiting::about(&picked, Some(project));
             if history.is_none() {
                 return bring_in_and_settle(project, &picked, None);
             }
         }
-        let answer = history.as_mut()?.show(ctx);
+        let asking = history.as_mut()?;
+        // One that is in the project already is only opened.
+        let main = if asking.picked.starts_with(project) { "Open" } else { "Import" };
+        let answer = asking.show(ctx, main);
         if answer.waiting() {
             return None;
         }

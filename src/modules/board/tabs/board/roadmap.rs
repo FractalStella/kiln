@@ -262,10 +262,10 @@ impl Board {
                 if resp.clicked() || title.clicked() {
                     acts.push(Act::Pick(b, *id, ui.input(|i| i.modifiers), order.clone()));
                 }
-                let text = format!("{}  {}", key(bd, *id), c.title);
+                let text = format!("{}  {}", key(bd, *id), c.name());
                 let tip = format!(
                     "{}\n{} → {}  ({}){}{}",
-                    c.title,
+                    c.name(),
                     ymd(*a),
                     ymd(*z),
                     crate::util::text::pl(format!("{} day(s)", z - a + 1)),
@@ -354,7 +354,7 @@ impl Board {
                         &p,
                         pos2(label.left() + 8.0, label.center().y),
                         egui::Align2::LEFT_CENTER,
-                        &format!("{}  {}", key(bd, *id), c.title),
+                        &format!("{}  {}", key(bd, *id), c.name()),
                         egui::FontId::proportional(crate::theme::text::BODY),
                         theme::TEXT_SECONDARY,
                         LABEL - 20.0,

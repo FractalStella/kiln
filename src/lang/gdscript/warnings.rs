@@ -267,9 +267,13 @@ pub fn raw_settings(project_text: &str) -> RawSettings {
                 raw.rules = Some(parse_directory_rules(&body));
             }
             other => {
-                if let Ok(number) = value.parse::<i64>() {
-                    raw.levels.push((other.to_string(), number));
-                }
+                // Games made with older versions say on or off, which the engine still reads as 1 or 0.
+                let number = match value {
+                    "true" => Some(1),
+                    "false" => Some(0),
+                    _ => value.parse::<i64>().ok(),
+                };
+                raw.levels.extend(number.map(|number| (other.to_string(), number)));
             }
         }
     }

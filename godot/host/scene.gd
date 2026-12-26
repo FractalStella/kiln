@@ -22,7 +22,7 @@ func _forget_buses(steps: Array):
 func _stash_current():
 	_forget_buses(undo_stack)
 	_forget_buses(redo_stack)
-	if scene == null or scene_path == "" or dirty or (undo_stack.is_empty() and redo_stack.is_empty()):
+	if scene == null or scene_path == "" or dirty or scene_lacks or (undo_stack.is_empty() and redo_stack.is_empty()):
 		return
 	_drop_stash(scene_path)
 	view.remove_child(scene)
@@ -55,15 +55,30 @@ func _clear_scene():
 		view.remove_child(scene)
 		scene.queue_free()
 		scene = null
+	# Held on to, it would be what the engine gives for this file, also when the file has changed since.
+	scene_packed = null
 	undo_stack.clear()
 	redo_stack.clear()
 	dirty = false
 
+# Files it names were missing when it was read: it is read again next time, not kept.
+var scene_lacks := false
+
+# Arguments: the scene, then "fresh" (do not take the kept one) and "anyway" (also when parts of it could not be imported).
 func _api_open(a):
-	var fresh: bool = a.size() > 1 and str(a[1]) == "fresh"
+	var path := str(a[0])
+	var fresh: bool = a.has("fresh")
+	var waiting := _parts_to_import(path)
+	if not waiting.is_empty() and not a.has("anyway"):
+		return _ok({"waiting": waiting})
+	var own := _parts_of(path)
+	var missing := own.filter(func(part): return not ResourceLoader.exists(part) and not FileAccess.file_exists(part))
+	# Saving this scene does not change the scenes in it, which name the others.
+	var unread := waiting.filter(func(part): return own.has(part))
 	if scene != null and scene_path != str(a[0]):
 		_stash_current()
 	_clear_scene()
+	scene_lacks = not (missing.is_empty() and waiting.is_empty())
 	if fresh:
 		_drop_stash(str(a[0]))
 	if _take_stash(str(a[0])):
@@ -72,7 +87,7 @@ func _api_open(a):
 		view.add_child(scene)
 		capture = "KilnQuad" if _composite() else "KilnView"
 		_setup_cam()
-		return _ok({"root": str(scene.name), "is3d": scene is Node3D, "isui": scene is Control, "inherited": _inherited()})
+		return _ok({"root": str(scene.name), "is3d": scene is Node3D, "isui": scene is Control, "inherited": _inherited(), "missing": missing, "unread": unread})
 	var ps = load(a[0])
 	if ps == null or not (ps is PackedScene):
 		return _err("Could not load " + str(a[0]))
@@ -87,7 +102,7 @@ func _api_open(a):
 	view.add_child(scene)
 	capture = "KilnQuad" if _composite() else "KilnView"
 	_setup_cam()
-	return _ok({"root": str(scene.name), "is3d": scene is Node3D, "isui": scene is Control, "inherited": inherited})
+	return _ok({"root": str(scene.name), "is3d": scene is Node3D, "isui": scene is Control, "inherited": inherited, "missing": missing, "unread": unread})
 
 func _api_new(a):
 	if not ClassDB.class_exists(a[1]) or not ClassDB.can_instantiate(a[1]):
@@ -139,12 +154,15 @@ func _api_recovery_save(a):
 	return _ok()
 
 func _api_recovery_open(a):
-	var out = _api_open([str(a[1]), "fresh"])
+	var out = _api_open([str(a[1]), "fresh"] + a.slice(2))
+	if out.has("waiting"):
+		out["copy"] = str(a[1])
+		return out
 	if scene == null or scene_path != str(a[1]):
 		return out
 	scene_path = str(a[0])
 	dirty = true
-	return _ok({"root": str(scene.name), "is3d": scene is Node3D, "isui": scene is Control, "inherited": _inherited()})
+	return out
 
 func _api_res_moved(a):
 	var done := 0
@@ -206,6 +224,7 @@ func _api_save(a):
 		return _err("Could not save: " + error_string(e))
 	scene_path = path
 	dirty = false
+	scene_lacks = false
 	_write_thumb(path)
 	return _ok()
 
@@ -254,6 +273,10 @@ func _api_close(_a):
 	scene_path = ""
 	return _ok()
 
+# Whether a value from a list is this node. The engine complains when it compares a node with a number, or a freed one.
+func _is_node(value, n: Node) -> bool:
+	return typeof(value) == TYPE_OBJECT and is_instance_valid(value) and value == n
+
 func _move_refs(from: Node, to: Node):
 	for sig in from.get_signal_list():
 		for c in from.get_signal_connection_list(sig["name"]):
@@ -286,23 +309,31 @@ func _move_refs(from: Node, to: Node):
 				m.set(p.name, to)
 			elif p.type == TYPE_ARRAY:
 				var arr = m.get(p.name)
-				if arr is Array and arr.has(from):
+				if arr is Array and arr.any(_is_node.bind(from)):
 					var copy: Array = arr.duplicate()
 					for i in copy.size():
-						if copy[i] == from:
+						if _is_node(copy[i], from):
 							copy[i] = to
 					m.set(p.name, copy)
 
-func _ct_swap(from: Node, to: Node):
+# Puts a new node where another one is, with what was in it, as one undo step.
+func _swap_node(from: Node, to: Node):
+	to.name = from.name
+	var places := {}
+	for part in [from] + from.get_children():
+		places[part] = _place_of(part)
+	_ct_swap(from, to)
+	_record({"k": "call", "obj": self, "old_method": "_ct_swap", "old_args": [to, from, places], "new_method": "_ct_swap", "new_args": [from, to]})
+
+# `places`: where the screen parts go back to, by node.
+func _ct_swap(from: Node, to: Node, places := {}):
 	var parent: Node = from.get_parent()
 	var idx: int = from.get_index()
 	var owned := _owned_by(from, scene)
-	var nm: StringName = from.name
 	for c in from.get_children():
 		from.remove_child(c)
 		to.add_child(c)
 	parent.remove_child(from)
-	to.name = nm
 	parent.add_child(to, true)
 	parent.move_child(to, idx)
 	if from == scene:
@@ -313,6 +344,8 @@ func _ct_swap(from: Node, to: Node):
 		to.owner = scene
 	for d in owned:
 		d.owner = scene
+	for part in places:
+		_put_in_place(part, places[part])
 	# Last: it only follows what the scene owns.
 	_move_refs(from, to)
 
@@ -397,8 +430,7 @@ func _api_change_type(a):
 			nn.add_to_group(g, true)
 	for m in n.get_meta_list():
 		nn.set_meta(m, n.get_meta(m))
-	_ct_swap(n, nn)
-	_record({"k": "call", "obj": self, "old_method": "_ct_swap", "old_args": [nn, n], "new_method": "_ct_swap", "new_args": [n, nn]})
+	_swap_node(n, nn)
 	return _ok({"path": _path(nn)})
 
 func _api_save_branch(a):

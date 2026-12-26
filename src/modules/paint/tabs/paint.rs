@@ -160,6 +160,7 @@ impl Paint {
             wheel: self.col.wheel,
             kit: Some(self.kit.clone()),
             open: self.canvases.open.clone(),
+            main: self.main_canvas(),
             board_on: self.board.board_on,
             board_pos: self.board.board_pos.clone(),
             refs: self.reference_metas(),
@@ -327,6 +328,7 @@ struct Saved {
     kit: Option<tool_kit::ToolKit>,
     /// The canvases with a tab, in order (QA-0121).
     open: Vec<u32>,
+    main: Option<u32>,
     /// The board: open canvases side by side on one surface (board.rs), and where each lies on it.
     board_on: bool,
     board_pos: std::collections::BTreeMap<u32, [i32; 2]>,
@@ -355,6 +357,7 @@ impl Default for Saved {
             wheel: Default::default(),
             kit: None,
             open: vec![],
+            main: None,
             board_on: false,
             board_pos: Default::default(),
             refs: Default::default(),
@@ -533,20 +536,7 @@ impl Tab for Paint {
         true
     }
     fn forge_files(&mut self, stem: &str, cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
-        let Some(doc) = self.canvases.cur.and_then(|id| self.canvases.docs.get(&id)) else { return vec![] };
-        // An animated canvas goes out as its sprite sheet, whichever frame shows.
-        let moving = doc.stack.animation(&doc.buf);
-        let (w, flat) = match &moving {
-            Some(f) => (f.strip_w(), f.strip()),
-            None => (doc.buf.w as u32, self.settled_flat(doc)),
-        };
-        let h = doc.buf.h as u32;
-        let tags = cx.shared.texture(doc.id).map(|t| t.tags).unwrap_or_default();
-        let mut out = vec![crate::auto_export::ForgeFile::later("sprites", format!("{stem}.png"), move || {
-            crate::imgfmt::png_tagged(w, h, &flat, tags).unwrap_or_default()
-        })];
-        out.extend(moving.map(|f| crate::auto_export::ForgeFile::new("sprites", format!("{stem}.frames.json"), f.json(1).into_bytes())));
-        out
+        self.game_pictures(stem, cx)
     }
     fn id(&self) -> &'static str {
         actions::TAB
@@ -586,6 +576,8 @@ impl Tab for Paint {
         self.timelapse_capture(cx);
         self.place_on_board(cx);
         self.xform_check(doc.as_mut());
+        // Only the key itself means the layer: from the palette or Quick access the action erases, wherever the pointer is.
+        self.layer_list.under_pointer &= layer_panel::delete_pressed(&ctx);
         self.run_queued(doc.as_mut());
         self.run_pinned(&ctx, doc.as_mut());
         // Ctrl+N adds a canvas to the project, as painting apps do (Tab::claims_new_key); Esc on the window keeps the
@@ -848,6 +840,7 @@ impl Tab for Paint {
             self.col.wheel = s.wheel;
             self.kit = s.kit.unwrap_or_else(|| tool_kit::ToolKit::from_old_state(&raw));
             self.canvases.open = s.open;
+            self.canvases.main = s.main;
             self.board.board_on = s.board_on;
             self.board.board_pos = s.board_pos;
             self.canvases.refs_shown = s.refs_shown;

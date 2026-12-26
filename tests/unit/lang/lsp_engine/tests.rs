@@ -84,9 +84,9 @@ fn node_access_and_scene_types_are_found_for_typed_completion() {
 
 #[test]
 fn node_paths_written_in_a_script_are_found_with_their_place() {
-    let text = "@onready var s = $Body/Sprite2D\nvar label = $\"Hud/Score Label\"\nvar bar = $%Health.value\nfunc f():\n\tget_node(\"../Door\").open()\n\tvar t = \"Cost: $5\" # $Nope in a comment\n\tvar up = $../Sibling\n";
+    let text = "@onready var s = $Body/Sprite2D\nvar label = $\"Hud/Score Label\"\nvar bar = $%Health.value\nfunc f():\n\tget_node(\"../Door\").open()\n\tvar t = \"Cost: $5\" # $Nope in a comment\n\tvar up = $../Sibling\n\tpanel.get_node(\"Theirs\")\n\tself.get_node(\"Mine\")\n";
     let found: Vec<String> = super::node_paths_in_script(text).into_iter().map(|f| f.3).collect();
-    assert_eq!(found, vec!["Body/Sprite2D", "Hud/Score Label", "%Health", "../Door", "../Sibling"]);
+    assert_eq!(found, vec!["Body/Sprite2D", "Hud/Score Label", "%Health", "../Door", "../Sibling", "Mine"]);
 }
 
 #[test]

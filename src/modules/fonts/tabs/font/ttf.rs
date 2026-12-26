@@ -419,7 +419,7 @@ pub fn build(info: &Info, mut glyphs: Vec<Glyph>, ligs: &[(Vec<char>, char)], ke
     os2.u16(0);
     os2.u16(0x20);
     os2.u16(context);
-    let family = if info.family.trim().is_empty() { "Untitled" } else { info.family.trim() };
+    let family = crate::util::text::or_untitled(info.family.trim());
     let mut names: Vec<(u16, String)> = vec![
         (1, family.into()),
         (2, "Regular".into()),

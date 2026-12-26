@@ -44,6 +44,29 @@ pub struct GltfRig {
     pub notes: Vec<String>,
 }
 
+/// The animations in a .glb or .gltf file, by name. One without a name is called after its place.
+pub fn animation_names(path: &Path) -> Vec<String> {
+    let doc: serde_json::Value = description(path).and_then(|json| serde_json::from_slice(&json).ok()).unwrap_or_default();
+    let named =
+        |(index, animation): (usize, &serde_json::Value)| animation["name"].as_str().map_or(format!("animation_{index}"), String::from);
+    doc["animations"].as_array().map(|list| list.iter().enumerate().map(named).collect()).unwrap_or_default()
+}
+
+/// The JSON that says what is in a model file. The points and pictures after it in a .glb are left unread.
+fn description(path: &Path) -> Option<Vec<u8>> {
+    use std::io::Read;
+    // A .glb starts with 12 bytes about the file, then the length and the kind of its first part, 4 bytes each.
+    let mut head = [0u8; 20];
+    let mut file = std::fs::File::open(path).ok()?;
+    if file.read_exact(&mut head).is_err() || !head.starts_with(b"glTF") {
+        return std::fs::read(path).ok();
+    }
+    let length = u32::from_le_bytes([head[12], head[13], head[14], head[15]]);
+    let mut json = vec![];
+    file.take(length.into()).read_to_end(&mut json).ok()?;
+    Some(json)
+}
+
 #[cfg(test)]
 pub fn z_deg_pub(q: Quat) -> f32 {
     z_deg(q)

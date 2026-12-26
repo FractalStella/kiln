@@ -99,11 +99,18 @@ pub fn shm_path() -> PathBuf {
 }
 
 const IMPORT_STAMP: &str = "kiln_import_stamp";
+// There while an import runs.
+const IMPORT_RUNNING: &str = "kiln_import_running";
 const CLASS_LIST: &str = "global_script_class_cache.cfg";
 const UIDS: &str = "uid_cache.bin";
 
-/// Whether the engine has imported this game. The list of class names alone doesn't say so: the Ember compiler writes it too.
+/// Whether the engine has imported this game to the end: Kiln can be closed in the middle.
 pub fn imported(project: &Path) -> bool {
+    written(project) && !project.join(".godot").join(IMPORT_RUNNING).exists()
+}
+
+/// Whether an import wrote its lists. The one of class names alone doesn't say so: the Ember compiler writes it too.
+fn written(project: &Path) -> bool {
     let made = |name: &str| project.join(".godot").join(name).is_file();
     made(CLASS_LIST) && (made(IMPORT_STAMP) || made(UIDS))
 }
@@ -115,44 +122,63 @@ pub fn forget_import(project: &Path) {
     }
 }
 
-pub fn import_project(bin: &Path, project: &Path, force: bool) -> anyhow::Result<()> {
+/// What the import is called in the list of running work, with how far it is behind it. A caller's own words that start
+/// with this ("Importing files to open menu.tscn") stay.
+pub const IMPORTING: &str = "Importing files";
+
+// Runs the engine's import and keeps `work` telling how far it is, behind `name`: a large game takes minutes the first time.
+fn run_import(bin: &Path, project: &Path, work: &crate::modules::Working, name: &str) -> anyhow::Result<std::process::ExitStatus> {
+    let mut engine = crate::quiet_command::quiet_command(bin);
+    engine.args(["--headless", "--path"]).arg(project).arg("--import");
+    crate::quiet_command::run_to_end(&mut engine, &|line| {
+        if let Some(percent) = import_percent(&line) {
+            work.say(format!("{name}, {percent}%"));
+        }
+    })
+}
+
+// "[  38% ] reimport | tree.png" with colour codes in between. The other steps count from 0 again and take no time.
+fn import_percent(line: &str) -> Option<u8> {
+    let (percent, step) = line.trim_start().strip_prefix('[')?.split_once('%')?;
+    if step.contains("reimport") { percent.trim().parse().ok() } else { None }
+}
+
+/// Imports the game's files. Meanwhile `work`, the caller's running work, tells how far that is.
+pub fn import_project(bin: &Path, project: &Path, force: bool, work: &crate::modules::Working) -> anyhow::Result<()> {
     let imported = imported(project);
     // The engine reads only compiled Ember scripts. What is wrong with them shows in Problems, once Forge is open.
     _ = crate::lang::dot_ember::build(project);
     if !force && imported {
         return Ok(());
     }
-    let mut st = crate::quiet_command::quiet_command(bin)
-        .args(["--headless", "--path"])
-        .arg(project)
-        .arg("--import")
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map_err(|e| anyhow::anyhow!("Could not start the engine: {e}"))?;
-    if !st.success() {
+    let running = project.join(".godot").join(IMPORT_RUNNING);
+    // Only the first time: a game that was imported before stays usable while it is done again.
+    if !imported {
+        _ = std::fs::create_dir_all(project.join(".godot"));
+        _ = std::fs::write(&running, b"");
+    }
+    let before = work.say(IMPORTING);
+    let name = if before.starts_with(IMPORTING) { before.clone() } else { IMPORTING.to_string() };
+    work.say(name.clone());
+    let mut result = run_import(bin, project, work, &name);
+    if result.as_ref().is_ok_and(|ended| !ended.success()) {
         std::thread::sleep(std::time::Duration::from_millis(600));
-        st = crate::quiet_command::quiet_command(bin)
-            .args(["--headless", "--path"])
-            .arg(project)
-            .arg("--import")
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .map_err(|e| anyhow::anyhow!("Could not start the engine: {e}"))?;
+        result = run_import(bin, project, work, &name);
     }
+    work.say(before);
+    let ended = result.context("The engine could not be started")?;
     // `--import` has crashed on exit after doing its work; what it wrote means the import itself succeeded.
-    if st.success() || self::imported(project) {
-        // The engine wrote its own list of class names.
-        _ = crate::lang::dot_ember::build(project);
-        let _ = std::fs::write(project.join(".godot").join(IMPORT_STAMP), b"");
-        if let Some(root) = crate::workspace::current_folder().filter(|root| project.starts_with(root)) {
-            let _ = crate::auto_export::keep_godot_ids(&root);
-        }
-        Ok(())
-    } else {
-        Err(anyhow::anyhow!("The first import of the project failed"))
+    if !ended.success() && !written(project) {
+        anyhow::bail!("The first import of the project failed: the engine stopped with {ended}");
     }
+    _ = std::fs::remove_file(running);
+    // The engine wrote its own list of class names.
+    _ = crate::lang::dot_ember::build(project);
+    let _ = std::fs::write(project.join(".godot").join(IMPORT_STAMP), b"");
+    if let Some(root) = crate::workspace::current_folder().filter(|root| project.starts_with(root)) {
+        let _ = crate::auto_export::keep_godot_ids(&root);
+    }
+    Ok(())
 }
 
 pub fn matching_uids(scene: &str, project: &Path) -> Option<String> {
@@ -810,6 +836,9 @@ pub fn display_hz() -> u32 {
     })
 }
 
+#[cfg(test)]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/host/host/import_tests.rs"]
+mod import_tests;
 #[cfg(test)]
 #[path = "../../../../../../tests/unit/modules/forge/tabs/forge/host/host/uid_tests.rs"]
 mod uid_tests;

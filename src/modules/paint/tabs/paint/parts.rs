@@ -224,6 +224,10 @@ pub(super) struct LayerList {
     /// or colour is let go, because each change makes the layer's effects again over the whole canvas (audit B13).
     /// (canvas id, layer uid, settings): uids repeat across canvases.
     pub(super) fx_drag: Option<(u32, u32, layers::Effects)>,
+    /// The pointer was over the Layers panel when it was last drawn. The Delete key then means the layer, not its pixels.
+    pub(super) under_pointer: bool,
+    /// Delete was pressed over the panel: it takes the layer away when it is next drawn.
+    pub(super) delete_wanted: bool,
 }
 
 /// The canvases: their pictures, the tabs, reference images and what is being loaded or saved (canvases.rs, loading.rs).
@@ -236,6 +240,8 @@ pub(super) struct Canvases {
     pub(super) cur: Option<u32>,
     /// The canvases with a tab (canvas_tabs.rs) and the reference images floating over each canvas (references.rs).
     pub(super) open: Vec<u32>,
+    /// The canvas whose picture in the game has the file's own name (`Paint::game_pictures`).
+    pub(super) main: Option<u32>,
     pub(super) refs: HashMap<u32, Vec<references::Reference>>,
     pub(super) refs_shown: bool,
     pub(super) anims: HashMap<u32, QuickAnim>,

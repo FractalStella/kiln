@@ -347,6 +347,18 @@ fn changed_characters_inside_paired_lines_are_marked() {
     assert!(rows.iter().find(|r| r.kind == ' ').unwrap().changed.is_none());
 }
 #[test]
+fn side_by_side_pairs_what_went_with_what_came() {
+    let lines: Vec<String> =
+        ["@@ -4,3 +4,3 @@", " same", "-old one", "-old two", "+new one", " end", "+tail"].iter().map(|s| s.to_string()).collect();
+    let rows = diff_rows(&lines);
+    let text = |k: Option<usize>| k.map(|k| rows[k].text.as_str());
+    let pairs: Vec<_> = side_by_side(&rows).into_iter().map(|(a, b)| (text(a), text(b))).collect();
+    let both = |t| (Some(t), Some(t));
+    let expected =
+        [both("From line 4"), both("same"), (Some("old one"), Some("new one")), (Some("old two"), None), both("end"), (None, Some("tail"))];
+    assert_eq!(pairs, expected);
+}
+#[test]
 fn the_message_after_a_commit_names_a_button_that_exists() {
     assert_eq!(committed("abc", false, false), "Committed abc. Press Publish to GitHub to share it");
     assert_eq!(committed("abc", true, false), "Committed abc. Press Push to share it");

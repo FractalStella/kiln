@@ -20,6 +20,8 @@ fn compiled_ember_scripts_do_not_count_as_an_import() {
     assert!(!imported(dir.path()));
     std::fs::write(dir.path().join(".godot/uid_cache.bin"), "").unwrap();
     assert!(imported(dir.path()));
+    std::fs::write(dir.path().join(".godot").join(IMPORT_RUNNING), "").unwrap();
+    assert!(!imported(dir.path()), "an import that was cut off runs again");
 }
 
 #[test]

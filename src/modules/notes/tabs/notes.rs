@@ -423,7 +423,8 @@ impl Notes {
             let out = crate::theme::kit::TextEdit::multiline(&mut self.doc.notes[cur].text)
                 .id(id)
                 .desired_width(f32::INFINITY)
-                .desired_rows(26)
+                // The whole page takes a click, not only the lines written so far.
+                .min_size(egui::vec2(0.0, ui.min_size().y))
                 .frame(egui::Frame::NONE)
                 .font(egui::FontId::monospace(crate::theme::text::BODY))
                 .hint_text("Markdown. [[Another note]] links, #tag tags")

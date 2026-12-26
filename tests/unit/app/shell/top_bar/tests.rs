@@ -51,3 +51,14 @@ fn undo_names_its_step() {
     assert_eq!(UndoNext::Step(String::new()).label(true), "Redo");
     assert_eq!(UndoNext::Unknown.label(false), "Undo");
 }
+
+#[test]
+fn the_window_names_the_project_in_a_module_without_a_file() {
+    use crate::app::shell::windows::window_words;
+    let file = PathBuf::from("/games/fox.kpaint");
+    let project = || Some("Fox game".to_string());
+    assert_eq!(window_words(Some(&file), true, project(), true, "Kiln Paint"), "fox.kpaint \u{2022} \u{2014} Kiln Paint");
+    assert_eq!(window_words(None, true, project(), false, "Kiln Paint"), "Untitled \u{2014} Kiln Paint");
+    assert_eq!(window_words(None, false, project(), false, "Kiln Forge"), "Fox game \u{2014} Kiln Forge");
+    assert_eq!(window_words(None, false, None, false, "Kiln Code"), "Kiln Code");
+}

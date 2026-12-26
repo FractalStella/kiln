@@ -38,6 +38,7 @@ impl BuildTab {
         }
         let ctx = ui.ctx().clone();
         let full = ui.available_rect_before_wrap();
+        self.view_area = full;
         ui.advance_cursor_after_rect(full);
         #[cfg(test)]
         if !self.quad && crate::dev_env("KILN_SHOT_QUAD").is_ok() {
@@ -380,6 +381,7 @@ impl BuildTab {
             }
         }
         self.vp_shift = ctx.input(|i| i.modifiers.shift);
+        self.picker.look_through(&self.cam, rect.height());
         if self.mat_drag.is_some() {
             self.drop_preview(scene, rect, ptr);
         }
@@ -1198,7 +1200,7 @@ impl BuildTab {
                 "Drag the floor plan, then click for the height. Solid walls, floor and ceiling (thickness and ceiling in the options bar)."
             }
             Tool::Bone => {
-                "Drag to draw, Shift+E extrudes from the tip, Shift+D duplicates, X deletes. Ctrl+P parents bones to the active one."
+                "Drag to draw, Shift+E extrudes from the tip, Shift+D duplicates, X deletes. Ctrl+Alt+P parents bones to the active one."
             }
             Tool::Pose => "Click a bone, W moves, E rotates. Alt+E and Alt+W clear. Ctrl+C, Ctrl+V, Ctrl+Shift+V copy and paste.",
             Tool::Light => "Click a surface to drop a light. Shift+L cycles omni / spot / sun / area.",
@@ -2049,7 +2051,11 @@ impl BuildTab {
                 }
             }
             if head.is_none() {
-                head = self.point_under(scene, ray);
+                head = match self.tool_mesh(scene, ray) {
+                    Some(hit) => Some(self.picker.inside(scene, &hit, ray.1)),
+                    // A flat view from the front or the side never meets the ground.
+                    None => self.point_under(scene, ray).or_else(|| ray_plane(ray, self.cam.target, -self.cam.forward())),
+                };
             }
             if let Some(hd) = head {
                 self.bone = Some(BoneSt { head: hd, parent, tail: hd, normal: -self.cam.forward() });
@@ -2195,8 +2201,7 @@ impl BuildTab {
                         self.run(scene, |s, sel| ops::bevel(s, sel, w));
                     }
                     Key::Y => self.exec(Cmd::Redo, scene, cx, ctx),
-                    // The copy stays where it is; with Shift D it follows the pointer.
-                    Key::D => self.exec_outside(Cmd::Duplicate, scene, cx, ctx),
+                    Key::D => self.exec(Cmd::Duplicate, scene, cx, ctx),
                     Key::J => self.exec(Cmd::Join, scene, cx, ctx),
                     Key::P => self.exec(Cmd::ParentActive, scene, cx, ctx),
                     Key::A => self.exec(Cmd::SelectAll, scene, cx, ctx),
@@ -2208,7 +2213,7 @@ impl BuildTab {
                 continue;
             }
             let same = match k {
-                Key::D if m.shift => Some(Cmd::Duplicate),
+                Key::D if m.shift => Some(Cmd::DuplicateMove),
                 Key::A if m.alt => Some(Cmd::SelectNone),
                 Key::P if m.alt => Some(Cmd::ClearParent),
                 Key::H if m.alt => Some(Cmd::Reveal),

@@ -184,9 +184,16 @@ pub fn headings(src: &str) -> Vec<Heading> {
     out
 }
 
-/// Where the `[[name]]` links of `text` stand: the bytes of the whole link, and the name without spaces around it.
+/// Where a link leads: to the note of its name (`[[name]]`), or to a web page (`[words](https://…)`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Link {
+    Note,
+    Web(String),
+}
+
+/// Where the links of `text` stand: the bytes of the whole link, the words it shows, and where it leads.
 /// What is written inside code, a block or between backticks, is no link.
-pub fn wiki_links(text: &str) -> Vec<(std::ops::Range<usize>, &str)> {
+fn links(text: &str) -> Vec<(std::ops::Range<usize>, &str, Link)> {
     let (mut out, mut start, mut fenced) = (vec![], 0, false);
     for line in text.split_inclusive('\n') {
         if line.trim_start().starts_with("```") {
@@ -196,13 +203,12 @@ pub fn wiki_links(text: &str) -> Vec<(std::ops::Range<usize>, &str)> {
             while let Some(found) = line[at..].find(['`', '[']) {
                 at += found;
                 let rest = &line[at..];
-                let name = rest.strip_prefix("[[").filter(|_| !code).and_then(|r| r.split_once("]]")).map(|(name, _)| name);
-                if let Some(name) = name {
-                    let end = at + "[[".len() + name.len() + "]]".len();
-                    if !name.trim().is_empty() {
-                        out.push((start + at..start + end, name.trim()));
+                let link = if code { None } else { note_link(rest).or_else(|| web_link(rest).filter(|_| !line[..at].ends_with('!'))) };
+                if let Some((long, words, to)) = link {
+                    if !words.is_empty() {
+                        out.push((start + at..start + at + long, words, to));
                     }
-                    at = end;
+                    at += long;
                 } else {
                     code ^= rest.starts_with('`');
                     at += 1;
@@ -214,38 +220,66 @@ pub fn wiki_links(text: &str) -> Vec<(std::ops::Range<usize>, &str)> {
     out
 }
 
-/// `spans` that also tells a `[[name]]` link apart: its run is the name alone and the last value is true. A link
-/// written inside code stays as typed.
-pub fn linked_spans(text: &str) -> Vec<(String, u8, bool)> {
+/// The `[[name]]` that `rest` starts with: its length, and the name without spaces around it.
+fn note_link(rest: &str) -> Option<(usize, &str, Link)> {
+    let (name, _) = rest.strip_prefix("[[")?.split_once("]]")?;
+    Some(("[[".len() + name.len() + "]]".len(), name.trim(), Link::Note))
+}
+
+/// The `[words](address)` that `rest` starts with. Only web addresses: a note must not start programs or open files.
+fn web_link(rest: &str) -> Option<(usize, &str, Link)> {
+    let (words, after) = rest.strip_prefix('[')?.split_once("](")?;
+    // An address may hold brackets of its own, in pairs.
+    let mut open = 0;
+    let end = after.find(|c: char| {
+        open += i32::from(c == '(') - i32::from(c == ')');
+        open < 0
+    })?;
+    let address = &after[..end];
+    let host = address.strip_prefix("https://").or_else(|| address.strip_prefix("http://"))?;
+    let plain = !words.contains(['[', ']', '`']) && !host.is_empty() && !address.contains(char::is_whitespace);
+    plain.then(|| ("[".len() + words.len() + "](".len() + address.len() + ")".len(), words.trim(), Link::Web(address.to_string())))
+}
+
+/// Where the `[[name]]` links of `text` stand: the bytes of the whole link, and the name without spaces around it.
+pub fn wiki_links(text: &str) -> Vec<(std::ops::Range<usize>, &str)> {
+    links(text).into_iter().filter(|l| l.2 == Link::Note).map(|(at, name, _)| (at, name)).collect()
+}
+
+/// `spans` that also tells links apart: the run of a link is the words it shows, with where it leads. A link written
+/// inside code stays as typed.
+pub fn linked_spans(text: &str) -> Vec<(String, u8, Option<Link>)> {
     // The two marks stand in for the brackets, so bold and italics still pair up across a link.
     const OPEN: char = '\u{1}';
     const CLOSE: char = '\u{2}';
-    let (mut marked, mut from) = (String::new(), 0);
-    for (at, name) in wiki_links(text) {
+    let (mut marked, mut from, mut leads) = (String::new(), 0, vec![]);
+    for (at, words, to) in links(text) {
         marked.push_str(&text[from..at.start]);
         marked.push(OPEN);
-        marked.push_str(name);
+        marked.push_str(words);
         marked.push(CLOSE);
         from = at.end;
+        leads.push(to);
     }
     marked.push_str(&text[from..]);
-    let (mut out, mut link) = (vec![], false);
+    let mut leads = leads.into_iter();
+    let (mut out, mut link) = (vec![], None);
     for (run, style) in spans(&marked) {
         let mut piece = String::new();
-        let mut put = |piece: &mut String, link: bool| {
+        let mut put = |piece: &mut String, link: &Option<Link>| {
             if !piece.is_empty() {
-                out.push((std::mem::take(piece), style, link));
+                out.push((std::mem::take(piece), style, link.clone()));
             }
         };
         for c in run.chars() {
             if c == OPEN || c == CLOSE {
-                put(&mut piece, link);
-                link = c == OPEN;
+                put(&mut piece, &link);
+                link = if c == OPEN { leads.next() } else { None };
             } else {
                 piece.push(c);
             }
         }
-        put(&mut piece, link);
+        put(&mut piece, &link);
     }
     out
 }

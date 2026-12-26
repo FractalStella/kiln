@@ -199,7 +199,7 @@ impl Paint {
         if r.is_empty() || r == d.buf.full() {
             return;
         }
-        self.reshape_canvas(d, ("fit", label), Some(((1.0, 1.0), (-r.x, -r.y))), move |i| ops::crop_rect(i, r));
+        self.reshape_canvas(d, ("fit", label), layers::Remap::framed((1.0, 1.0), (-r.x, -r.y)), move |i| ops::crop_rect(i, r));
     }
 
     /// Cuts the see-through edges off: the canvas becomes as big as what shows on it.

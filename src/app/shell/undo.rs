@@ -101,13 +101,17 @@ impl Shell {
 }
 
 impl Shell {
-    pub(super) fn autosave_tick(&mut self) {
+    pub(super) fn autosave_tick(&mut self, ctx: &egui::Context) {
         self.poll_autosave(false);
         // On Home no module is shown, so there is no baseline, but the open ones may hold unsaved work.
         let settled = self.module.is_none() || self.baseline.is_some() || !self.popped.is_empty();
         if self.session.is_some() && settled && self.autosave_at.elapsed() >= AUTOSAVE_EVERY {
             self.autosave();
             self.autosave_at = Instant::now();
+        }
+        // Kiln draws nothing while nobody touches it: without this, what was done last before a pause is never copied.
+        if self.session.is_some() {
+            ctx.request_repaint_after(AUTOSAVE_EVERY.saturating_sub(self.autosave_at.elapsed()).max(Duration::from_secs(1)));
         }
     }
 

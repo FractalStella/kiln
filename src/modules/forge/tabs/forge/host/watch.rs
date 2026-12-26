@@ -287,19 +287,9 @@ impl Engine {
                 if let Some((sp, dirty)) = &scene_path {
                     if res_path(root, p) == *sp && !recent_save {
                         if *dirty {
-                            if self.xf.x.changed_notified.insert(p.clone()) {
-                                let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                                let kept = crate::project::keep_copy(root, p).map_or_else(
-                                    |_| "Do not save until you have copied it".to_string(),
-                                    |at| format!("A copy of the new one is in {}", at.display()),
-                                );
-                                notify(
-                                    Level::Warn,
-                                    format!("{name} changed outside Forge while you have unsaved edits. Saving replaces it. {kept}"),
-                                );
-                            }
+                            self.warn_changed_outside(root, p);
                         } else {
-                            notify(Level::Info, "The scene changed on disk: reloaded");
+                            notify(Level::Info, "The scene changed on disk: reloading it");
                             self.reload_scene();
                         }
                     }
@@ -316,33 +306,53 @@ impl Engine {
         }
     }
 
+    /// Says once that the open scene, which has unsaved edits, was changed by something else, and keeps a copy of that version.
+    pub(super) fn warn_changed_outside(&mut self, root: &Path, p: &Path) {
+        if self.xf.x.changed_notified.insert(p.to_path_buf()) {
+            let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let kept = crate::project::keep_copy(root, p).map_or_else(
+                |_| "Do not save until you have copied it".to_string(),
+                |at| format!("A copy of the new one is in {}", at.display()),
+            );
+            notify(Level::Warn, format!("{name} changed outside Forge while you have unsaved edits. Saving replaces it. {kept}"));
+        }
+    }
+
     fn after_imports(&mut self, root: &Path) {
-        let mut finished: Vec<Vec<PathBuf>> = vec![];
+        let mut finished: Vec<(bool, Vec<PathBuf>)> = vec![];
         self.xf.x.edit_imports.retain(|(rx, paths)| match rx.try_recv() {
-            Ok(_) => {
-                finished.push(paths.clone());
+            Err(mpsc::TryRecvError::Empty) => true,
+            // An import that stopped halfway counts as failed.
+            result => {
+                finished.push((result.unwrap_or(false), paths.clone()));
                 false
             }
-            Err(mpsc::TryRecvError::Empty) => true,
-            Err(_) => false,
         });
-        for paths in finished {
+        let done = !finished.is_empty();
+        // An import goes on after its project was closed.
+        finished.retain(|(_, paths)| paths.iter().all(|p| p.starts_with(root)));
+        for (worked, paths) in finished {
             self.xf.x.lib_cache = None;
-            notify(
-                Level::Info,
-                format!(
-                    "Reimported {}",
-                    if paths.len() == 1 {
-                        paths[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
-                    } else {
-                        crate::util::text::pl(format!("{} file(s)", paths.len()))
-                    }
-                ),
-            );
+            // Thumbnails that waited for these files are asked for again.
+            self.xf.x.lib.asked.clear();
+            self.xf.x.import_tried.extend(paths.iter().map(|p| (p.clone(), super::libx::modified(p))));
+            let what = if paths.len() == 1 {
+                paths[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+            } else {
+                crate::util::text::pl(format!("{} file(s)", paths.len()))
+            };
+            if worked {
+                notify(Level::Info, format!("Imported {what}"));
+            } else {
+                notify(Level::Error, format!("Could not import {what}. Try again with Reimport"));
+            }
             if self.scene.is_some() {
                 let list: Vec<String> = paths.iter().map(|p| res_path(root, p)).collect();
                 self.call("retexture", json!([list]), Rk::Quiet);
             }
+        }
+        if done && self.xf.x.edit_imports.is_empty() && self.xf.x.pending_import.is_empty() {
+            self.open_waited(root);
         }
         if self.xf.x.import_due.is_some_and(|t| Instant::now() >= t)
             && !self.xf.x.pending_import.is_empty()
@@ -351,13 +361,22 @@ impl Engine {
             self.xf.x.import_due = None;
             let Some(bin) = self.bin.clone() else {
                 self.xf.x.pending_import.clear();
+                self.xf.x.open_waiting = None;
                 return;
             };
             let paths: Vec<PathBuf> = std::mem::take(&mut self.xf.x.pending_import);
             let (tx, rx) = mpsc::channel();
             let (b, r) = (bin, root.to_path_buf());
+            let label = self.xf.x.open_waiting.as_ref().map_or_else(
+                || host::IMPORTING.to_string(),
+                |waiting| format!("{} to open {}", host::IMPORTING, waiting.scene.rsplit('/').next().unwrap_or_default()),
+            );
+            let ctx = crate::ui::files::ctx();
             std::thread::spawn(move || {
-                let _ = tx.send(host::import_project(&b, &r, true).is_ok());
+                let _ = tx.send(host::import_project(&b, &r, true, &crate::modules::working(label)).is_ok());
+                if let Some(ctx) = ctx {
+                    ctx.request_repaint();
+                }
             });
             self.xf.x.edit_imports.push((rx, paths));
         }

@@ -1,7 +1,11 @@
 extends SceneTree
 
 var view: SubViewport
-var scene: Node
+# The engine is told which scene is being edited, as Godot's editor does: its nodes then only show themselves (a Timer or a sound set to start by itself would start, and a Timer forgets that setting once it did), and @tool scripts can ask for it.
+var scene: Node:
+	set(value):
+		scene = value
+		edited_scene_root = value
 var scene_packed: PackedScene = null
 var undo_stack := []
 var redo_stack := []
@@ -12,9 +16,13 @@ var dirty: bool:
 		return changed_without_step or _step_now() != saved_step
 	set(on):
 		changed_without_step = on
+		loose_changes += int(on)
 		if not on:
 			saved_step = _step_now()
 var changed_without_step := false
+# Changes `steps_made` does not count: those without a step, and each undo and redo.
+var loose_changes := 0
+var steps_made := 0
 var saved_step := 0
 # The last step that fell off the start of the undo list: where undoing everything ends.
 var dropped_step := 0
@@ -68,7 +76,7 @@ func _apply_project_render_settings():
 	view.use_hdr_2d = bool(ProjectSettings.get_setting("rendering/viewport/hdr_2d", false))
 
 func _ok(extra := {}) -> Dictionary:
-	var d := {"ok": true, "dirty": dirty, "can_undo": undo_stack.size() > 0, "can_redo": redo_stack.size() > 0, "undo_n": undo_stack.size(), "redo_n": redo_stack.size()}
+	var d := {"ok": true, "dirty": dirty, "can_undo": undo_stack.size() > 0, "can_redo": redo_stack.size() > 0, "undo_n": undo_stack.size(), "redo_n": redo_stack.size(), "edits": steps_made + loose_changes}
 	d.merge(extra)
 	return d
 

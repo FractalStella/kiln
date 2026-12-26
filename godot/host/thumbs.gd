@@ -33,6 +33,49 @@ func _save_thumb(path: String, image: Image):
 			mark.close()
 	image.save_png(_thumb_file(path))
 
+# The pictures, sounds and models a file uses that are on disk but not imported yet, also those of the scenes in it. Loaded now, it
+# would come without them and stay in the engine's memory that way.
+func _parts_to_import(path: String, seen := {}) -> Array:
+	var found := []
+	if seen.has(path):
+		return found
+	seen[path] = true
+	for part in _parts_of(path):
+		if _imported(part):
+			if part.get_extension() in ["tscn", "scn", "tres", "res"]:
+				found.append_array(_parts_to_import(part, seen))
+		elif FileAccess.file_exists(part):
+			found.append(part)
+	return found
+
+# The engine also calls a file known whose import failed, or whose .import file came without the imported data (from git, or copied).
+func _imported(part: String) -> bool:
+	if not ResourceLoader.exists(part):
+		return false
+	var info := ConfigFile.new()
+	if not FileAccess.file_exists(part + ".import") or info.load(part + ".import") != OK:
+		return true
+	if _import_failed(part):
+		return false
+	var made := Array(info.get_section_keys("remap")).filter(func(key): return key.begins_with("path"))
+	return made.is_empty() or made.any(func(key): return FileAccess.file_exists(str(info.get_value("remap", key))))
+
+func _import_failed(part: String) -> bool:
+	var info := ConfigFile.new()
+	return info.load(part + ".import") == OK and not info.get_value("remap", "valid", true)
+
+# The files a scene or resource names. One that was moved is found by its id.
+func _parts_of(path: String) -> Array:
+	var parts := []
+	for part in ResourceLoader.get_dependencies(path):
+		var names: PackedStringArray = str(part).split("::")
+		var id := ResourceUID.text_to_id(names[0])
+		if id != ResourceUID.INVALID_ID and ResourceUID.has_id(id):
+			parts.append(ResourceUID.get_id_path(id))
+		else:
+			parts.append(names[-1])
+	return parts
+
 func _tick_thumbs():
 	if not thumb_job.is_empty():
 		thumb_job["wait"] -= 1
@@ -47,6 +90,9 @@ func _tick_thumbs():
 	var path: String = thumb_queue.pop_front()
 	thumb_done[path] = true
 	if not ResourceLoader.exists(path):
+		return
+	if not _parts_to_import(path).all(_import_failed):
+		thumb_done.erase(path)
 		return
 	var found = load(path)
 	if found is Texture2D:

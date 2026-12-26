@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Windowless check that changes in Forge can be undone in one step, and that undoing back to the saved scene leaves nothing to save. Needs KILN_GODOT.
+# Windowless check that changes in Forge can be undone in one step, and that undoing back to the saved scene leaves nothing to save; also that a scene waits for its new pictures. Needs KILN_GODOT.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 W="$(mktemp -d)"; mkdir -p "$W/project"; cd "$W/project"
@@ -72,6 +72,43 @@ position = Vector2(600, 400)
 scroll_offset = Vector2(20, 0)
 TSCN
 sed '/Camera/,/^$/d' camera.tscn > no_camera.tscn
+cat > screen.tscn <<'TSCN'
+[gd_scene format=3]
+
+[node name="Root" type="Control"]
+layout_mode = 3
+anchors_preset = 0
+
+[node name="Box" type="VBoxContainer" parent="."]
+layout_mode = 0
+offset_right = 200.0
+offset_bottom = 200.0
+
+[node name="Icon" type="Control" parent="Box"]
+layout_mode = 2
+
+[node name="Icon" type="Control" parent="."]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 300.0
+offset_top = 90.0
+grow_horizontal = 2
+
+[node name="Holder" type="Control" parent="."]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 30.0
+
+[node name="100%" type="Control" parent="."]
+layout_mode = 0
+
+[node name="Badge" type="Control" parent="Holder"]
+layout_mode = 0
+anchor_right = 1.0
+offset_left = 5.0
+offset_bottom = 12.0
+TSCN
 cat > based.tscn <<'TSCN'
 [gd_scene format=3]
 
@@ -255,6 +292,22 @@ call("copy", [["Holder/Part"]]); now = undoes("pasting the placed scene", mine, 
 call("undo"); check("a branch keeps the node under its placed scene", 'name="Mine"' in saved("Holder"))
 check("merging keeps it", call("merge", ["Other", "res://look.tscn"]).get("ok") and sorted(mine()) == ["Holder/Part", "Other/Part"])
 
+# A container writes over the place of what is in it, and a node takes another name where its own is taken: undo brings both back.
+call("open", ["res://screen.tscn"]); call("save"); sheet = lambda: (pump(0.3), call("save"), open(S + "/project/screen.tscn").read())[2]; at_first = sheet()
+for name, step in [
+    ("moving a screen part into a container", ("reparent", ["Icon", "Box"])),
+    ("moving one out of a container", ("reparent", ["Box/Icon", "Holder"])),
+    ("moving one up", ("nudge", ["Icon", -1])),
+    ("moving one with a name that cannot be set", ("reparent", ["100%", "Holder"])),
+    ("deleting one", ("delete", ["Icon"])),
+    ("wrapping one", ("wrap", [["Icon"], "HBoxContainer"])),
+    ("turning its parent into a container", ("change_type", ["Holder", "HBoxContainer"])),
+    ("turning its parent into another kind", ("change_type", ["Holder", "Node2D"])),
+]:
+    check(name + " works", call(*step).get("ok")); after = sheet(); check(name + " changes the scene", after != at_first)
+    call("undo"); check(name + " leaves the file as it was after undo", sheet() == at_first)
+    call("redo"); check(name + " gives the same file after redo", sheet() == after); call("undo"); sheet()
+
 call("open", ["res://flat.tscn"])
 frames = lambda: [call("frames_info", ["Sprite"]).get(k) for k in ("has", "anims")]
 undoes("a new animation of frames", frames, ("frames_make", ["Sprite", "res://sheet.png", 4, 2, "walk", 8]))
@@ -329,5 +382,45 @@ call("save")
 call("graphics_preview", [{"kiln/env/ssao": "false", "kiln/env/glow": "false"}]); pump(0.5); check("a graphics preview leaves the scene as it is", env() == ["true", "true"] and not dirty())
 call("save"); check("saving during a preview keeps the effects", "ssao_enabled = true" in open(S + "/project/deep.tscn").read() and "glow_enabled = true" in open(S + "/project/deep.tscn").read())
 call("graphics_preview", [None])
+
+# A change made while a scene waits is noticed by this number, also an undo.
+call("open", ["res://flat.tscn"]); before = call("add_kind", [".", "Node2D", "Late", {}])["edits"]
+undone = call("undo")["edits"]; check("undo and redo count as edits", before < undone < call("redo")["edits"])
+
+# A scene is not opened before its new pictures are imported: it would come without them, and saving would remove them from the file.
+import glob, os, shutil, subprocess
+P = S + "/project/"
+shutil.copy(P + "sheet.png", P + "new.png")
+open(P + "inner.tscn", "w").write('[gd_scene format=3]\n\n[ext_resource type="Texture2D" path="res://new.png" id="1"]\n[ext_resource type="Texture2D" path="res://gone.png" id="2"]\n\n[node name="Inner" type="Sprite2D"]\ntexture = ExtResource("1")\n')
+open(P + "outer.tscn", "w").write('[gd_scene format=3]\n\n[ext_resource type="PackedScene" path="res://inner.tscn" id="1"]\n\n[node name="Outer" type="Node2D"]\n\n[node name="Inner" parent="." instance=ExtResource("1")]\n')
+check("a scene waits for the pictures of the scenes in it", call("open", ["res://outer.tscn"]).get("waiting") == ["res://new.png"])
+subprocess.run([BIN, "--headless", "--path", P, "--import"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+check("it opens once they are imported", call("open", ["res://outer.tscn"]).get("root") == "Outer")
+inner = call("open", ["res://inner.tscn"]); check("a file that is not there is named", inner.get("root") == "Inner" and inner.get("missing") == ["res://gone.png"])
+call("save"); check("saving keeps the picture", "new.png" in open(P + "inner.tscn").read())
+
+# The engine knows these two pictures, but has no picture to give: one came with its .import file only, the other cannot be read.
+def scene_of(name):
+    open(P + name + ".tscn", "w").write('[gd_scene format=3]\n\n[ext_resource type="Texture2D" path="res://' + name + '.png" id="1"]\n\n[node name="Root" type="Sprite2D"]\ntexture = ExtResource("1")\n')
+shutil.copy(P + "sheet.png", P + "copied.png"); open(P + "broken.png", "w").write("no picture")
+for name in ("copied", "broken"): scene_of(name)
+import_all = lambda: subprocess.run([BIN, "--headless", "--path", P, "--import"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+import_all()
+for made in glob.glob(P + ".godot/imported/copied.png-*"): os.remove(made)
+check("a scene waits for a picture that has only its .import file", call("open", ["res://copied.tscn"]).get("waiting") == ["res://copied.png"])
+import_all(); check("and opens once that is imported", call("open", ["res://copied.tscn"]).get("root") == "Root")
+check("a scene waits for a picture that cannot be read", call("open", ["res://broken.tscn"]).get("waiting") == ["res://broken.png"])
+broken = call("open", ["res://broken.tscn", "anyway"]); check("opened anyway, that picture is named", broken.get("root") == "Root" and broken.get("unread") == ["res://broken.png"])
+
+# Reloading reads the file again: the version of a git pull, and a picture that was put back.
+scene_of("back"); held = call("open", ["res://back.tscn"]); check("the picture is missing at first", held.get("missing") == ["res://back.png"])
+shutil.copy(P + "sheet.png", P + "back.png"); import_all()
+call("open", ["res://back.tscn", "fresh"]); call("save"); check("a picture that was put back is there after a reload", "back.png" in open(P + "back.tscn").read())
+call("open", ["res://copied.tscn"]); shutil.copy(P + "sheet.png", P + "pulled.png")
+text = open(P + "copied.tscn").read()
+open(P + "copied.tscn", "w").write(text.replace("copied.png", "pulled.png").replace('"Root"', '"Pulled"'))
+check("a changed scene waits for its new picture", call("open", ["res://copied.tscn", "fresh"]).get("waiting") == ["res://pulled.png"]); import_all()
+check("then its new version is read", call("open", ["res://copied.tscn", "fresh"]).get("root") == "Pulled")
+call("save"); check("and saved", "pulled.png" in open(P + "copied.tscn").read())
 PY
 KILN_HARNESS_DIR="$W" python3 tools/engine_harness.py "$W/t.py" 2>&1 | grep -E "CHECK|RESULT|LOG:"
