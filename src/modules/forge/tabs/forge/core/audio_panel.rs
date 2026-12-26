@@ -20,16 +20,10 @@ pub struct Mixer {
 
 /// An effect's class as words: "LowPassFilter" is "Low pass filter".
 fn effect_name(class: &str) -> String {
-    let mut out = String::new();
-    for c in class.trim_start_matches("AudioEffect").chars() {
-        if c.is_uppercase() && !out.is_empty() {
-            out.push(' ');
-            out.extend(c.to_lowercase());
-        } else {
-            out.push(c);
-        }
-    }
-    out
+    let shorthand = |word: &str| word.chars().filter(|c| c.is_uppercase()).count() > 1;
+    let words = super::kinds::class_words(class.trim_start_matches("AudioEffect"));
+    let as_text = |(at, word): (usize, String)| if at == 0 || shorthand(&word) { word } else { word.to_lowercase() };
+    words.into_iter().enumerate().map(as_text).collect::<Vec<_>>().join(" ")
 }
 
 impl Engine {

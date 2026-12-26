@@ -269,15 +269,23 @@ pub fn kind_of(class: &str) -> Option<&'static Kind> {
     KINDS.iter().find(|candidate| candidate.class == class)
 }
 
-pub fn pretty(class: &str) -> String {
-    let trimmed: &str = class.trim_end_matches("2D").trim_end_matches("3D");
-    let mut out: String = String::new();
-    for (index, letter) in trimmed.chars().enumerate() {
-        if index > 0 && letter.is_uppercase() {
-            out.push(' ');
+/// The words of a class name. Capitals next to each other are one word: "HTTPRequest" is "HTTP" and "Request".
+pub fn class_words(class: &str) -> Vec<String> {
+    let letters: Vec<char> = class.chars().collect();
+    let mut words: Vec<String> = vec![];
+    for (index, letter) in letters.iter().enumerate() {
+        let after_capital: bool = index > 0 && letters[index - 1].is_uppercase();
+        let before_small: bool = letters.get(index + 1).is_some_and(|next| next.is_lowercase());
+        match words.last_mut() {
+            Some(word) if !letter.is_uppercase() || (after_capital && !before_small) => word.push(*letter),
+            _ => words.push(letter.to_string()),
         }
-        out.push(letter);
     }
+    words
+}
+
+pub fn pretty(class: &str) -> String {
+    let out: String = class_words(class.trim_end_matches("2D").trim_end_matches("3D")).join(" ");
     if out.is_empty() { class.to_string() } else { out }
 }
 

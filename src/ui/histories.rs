@@ -34,8 +34,8 @@ impl Waiting {
         );
     }
 
-    /// The question by itself. Call it every frame until it answers; `Main` goes on with `choice`.
-    pub fn show(&mut self, ctx: &egui::Context) -> Answer {
-        Dialog::new("Keep the old git history?").main("Import").show(ctx, |ui, _| self.row(ui))
+    /// The question by itself, with `main` on its button. Call it every frame until it answers; `Main` goes on with `choice`.
+    pub fn show(&mut self, ctx: &egui::Context, main: &str) -> Answer {
+        Dialog::new("Keep the old git history?").main(main).show(ctx, |ui, _| self.row(ui))
     }
 }

@@ -27,3 +27,43 @@ fn the_godot_version_gives_its_minor_and_numbers() {
     assert_eq!(templates_name(), format!("{VERSION}.stable"));
     assert!(VERSION.starts_with(minor()));
 }
+
+/// A game with these [application] settings and these files.
+fn game_with(settings: &str, files: &[(&str, &str)]) -> tempfile::TempDir {
+    let game = tempfile::tempdir().unwrap();
+    std::fs::write(
+        game.path().join(GAME_FILE),
+        format!("config_version=5\n[application]\n{settings}\n[display]\nwindow/size/viewport_width=1280\n"),
+    )
+    .unwrap();
+    for (name, text) in files {
+        let file = game.path().join(name);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+    game
+}
+
+#[test]
+fn the_main_scene_comes_from_the_settings_file() {
+    let game = game_with("run/main_scene=\"res://scenes/main.tscn\"", &[]);
+    assert_eq!(main_scene(game.path()).as_deref(), Some("res://scenes/main.tscn"));
+}
+
+#[test]
+fn a_game_without_a_main_scene_gives_none() {
+    for settings in ["", "run/main_scene=\"\"", "run/main_scene=\"uid://gone\""] {
+        assert_eq!(main_scene(game_with(settings, &[]).path()), None, "{settings}");
+    }
+    assert_eq!(main_scene(Path::new("/no/such/game")), None);
+}
+
+#[test]
+fn a_main_scene_written_as_a_uid_is_found_also_after_it_moves() {
+    let menu = "[gd_scene format=3 uid=\"uid://menu1\"]\n\n[node name=\"Menu\" type=\"Control\"]\n";
+    let user = "[gd_scene format=3 uid=\"uid://other\"]\n\n[ext_resource type=\"PackedScene\" uid=\"uid://menu1\" path=\"res://menus/menu.tscn\" id=\"1\"]\n";
+    let game = game_with("run/main_scene=\"uid://menu1\"", &[("a.tscn", user), ("menus/menu.tscn", menu)]);
+    assert_eq!(main_scene(game.path()).as_deref(), Some("res://menus/menu.tscn"));
+    std::fs::rename(game.path().join("menus/menu.tscn"), game.path().join("menu.tscn")).unwrap();
+    assert_eq!(main_scene(game.path()).as_deref(), Some("res://menu.tscn"));
+}

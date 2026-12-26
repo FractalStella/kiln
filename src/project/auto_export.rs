@@ -303,6 +303,12 @@ fn header_uid(bytes: &[u8]) -> Option<String> {
     }
     uid_in(first).map(str::to_string)
 }
+/// The uid in the first line of a scene or resource file; only that line is read.
+pub(super) fn file_uid(file: &Path) -> Option<String> {
+    let mut first = String::new();
+    std::io::BufRead::read_line(&mut std::io::BufReader::new(std::fs::File::open(file).ok()?), &mut first).ok()?;
+    header_uid(first.as_bytes())
+}
 pub fn without_header_uid(bytes: &[u8]) -> Vec<u8> {
     let (Some(uid), Ok(text)) = (header_uid(bytes), std::str::from_utf8(bytes)) else { return bytes.to_vec() };
     text.replacen(&format!(" uid=\"{uid}\""), "", 1).into_bytes()

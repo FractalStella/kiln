@@ -38,11 +38,6 @@ fn defaults_go_into_importer_defaults_and_loops_name_every_animation() {
         loop_subresources(&["Walk".into(), "Run".into()]),
         "{\"animations\": {\"Walk\": {\"settings/loop_mode\": 1}, \"Run\": {\"settings/loop_mode\": 1}}}"
     );
-    let dir: PathBuf = temp("gltf");
-    let file: PathBuf = dir.join("a.gltf");
-    std::fs::write(&file, "{\"animations\": [{\"name\": \"Idle\"}, {}]}").unwrap();
-    assert_eq!(animation_names(&file), vec!["Idle".to_string(), "animation_1".to_string()]);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

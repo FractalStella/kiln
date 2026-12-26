@@ -49,7 +49,7 @@ fn e2e_an_exported_character_is_retargeted_by_the_engine() {
     let glb = root.join("hero.glb");
     std::fs::write(&glb, super::build(&p, false, "Hero").unwrap()).unwrap();
     assert!(super::godot_companions(&glb).unwrap());
-    crate::modules::forge::tabs::forge::host::import_project(&engine, &root, true).unwrap();
+    crate::modules::forge::tabs::forge::host::import_project(&engine, &root, true, &crate::modules::working("Import")).unwrap();
     std::fs::write(
         root.join("look.gd"),
         "extends SceneTree\nfunc _initialize():\n\tvar n = load(\"res://hero.glb\").instantiate()\n\tfor s in n.find_children(\"*\", \"Skeleton3D\", true, false):\n\t\tprint(\"SKELETON \", n.get_path_to(s))\n\tquit()\n",

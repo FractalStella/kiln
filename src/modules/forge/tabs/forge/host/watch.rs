@@ -368,13 +368,12 @@ impl Engine {
             let (tx, rx) = mpsc::channel();
             let (b, r) = (bin, root.to_path_buf());
             let label = self.xf.x.open_waiting.as_ref().map_or_else(
-                || "Importing assets".to_string(),
-                |waiting| format!("Importing assets to open {}", waiting.scene.rsplit('/').next().unwrap_or_default()),
+                || host::IMPORTING.to_string(),
+                |waiting| format!("{} to open {}", host::IMPORTING, waiting.scene.rsplit('/').next().unwrap_or_default()),
             );
             let ctx = crate::ui::files::ctx();
             std::thread::spawn(move || {
-                let _working = crate::modules::working(label);
-                let _ = tx.send(host::import_project(&b, &r, true).is_ok());
+                let _ = tx.send(host::import_project(&b, &r, true, &crate::modules::working(label)).is_ok());
                 if let Some(ctx) = ctx {
                     ctx.request_repaint();
                 }

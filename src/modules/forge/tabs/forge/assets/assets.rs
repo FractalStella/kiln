@@ -1,5 +1,6 @@
 use super::refs::{ini_get, ini_set};
 use super::*;
+use crate::formats::import::gltf_rig::animation_names;
 use eframe::egui::RichText;
 
 pub enum Kind {
@@ -288,26 +289,6 @@ pub fn is_model(path: &Path) -> bool {
 
 pub fn is_image(path: &Path) -> bool {
     params_for(path).as_ptr() == IMAGE.as_ptr()
-}
-
-pub fn animation_names(path: &Path) -> Vec<String> {
-    let Ok(bytes) = std::fs::read(path) else { return Vec::new() };
-    let json_bytes: &[u8] = if bytes.starts_with(b"glTF") && bytes.len() > 20 {
-        let length: usize = u32::from_le_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]) as usize;
-        bytes.get(20..20 + length).unwrap_or(&[])
-    } else {
-        &bytes
-    };
-    let Ok(doc) = serde_json::from_slice::<Value>(json_bytes) else { return Vec::new() };
-    doc["animations"]
-        .as_array()
-        .map(|list| {
-            list.iter()
-                .enumerate()
-                .map(|(index, animation)| animation["name"].as_str().map(String::from).unwrap_or_else(|| format!("animation_{index}")))
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 pub fn loop_subresources(names: &[String]) -> String {
