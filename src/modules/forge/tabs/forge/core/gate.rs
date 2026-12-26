@@ -133,12 +133,7 @@ pub(super) fn bring_in(project: &Path, picked: &Path) -> anyhow::Result<PathBuf>
     }
     anyhow::ensure!(!project.starts_with(&game), "{} holds this project: pick the game's own folder", game.display());
     let base = game.file_name().map_or_else(|| "Game".to_string(), |n| n.to_string_lossy().into_owned());
-    let mut target = project.join(&base);
-    let mut n = 2;
-    while target.exists() {
-        target = project.join(format!("{base} {n}"));
-        n += 1;
-    }
+    let target = project.join(crate::util::text::numbered_name(&base, " ", |name| project.join(name).exists()));
     crate::util::files::move_folder(&game, &target)?;
     crate::project::godot::adopt_godot_game(&target)?;
     Ok(target)

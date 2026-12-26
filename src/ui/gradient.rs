@@ -201,8 +201,8 @@ pub fn editor(ui: &mut egui::Ui, id: egui::Id, g: &Editor) -> Option<Edit> {
     let grab_id = id.with("grab");
     let mut grabbed: bool = ui.data(|d| d.get_temp(grab_id)).unwrap_or(false);
     if let Some(pos) = resp.interact_pointer_pos() {
-        if resp.drag_started() {
-            let hit = near(ui.input(|i| i.pointer.press_origin()).unwrap_or(pos));
+        if let Some(from) = crate::ui::pointer::drag_start(&resp) {
+            let hit = near(from);
             grabbed = hit.is_some();
             ui.data_mut(|d| d.insert_temp(grab_id, grabbed));
             sel = hit.unwrap_or(sel);

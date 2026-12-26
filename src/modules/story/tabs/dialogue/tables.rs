@@ -118,8 +118,8 @@ impl DialogueTab {
             }
             ui.add_space(size::GAP_S);
             if theme::quiet_button(ui, "Add a variable", VARIABLE_USE).clicked() {
-                let taken = |name: &String| self.d.variables.iter().any(|v| v.name == *name);
-                let name = (1..).map(|n| format!("var{n}")).find(|n| !taken(n)).unwrap_or_default();
+                let taken = |name: &str| self.d.variables.iter().any(|v| v.name == name);
+                let name = crate::util::text::free_name(1, |n| format!("var{n}"), taken);
                 self.d.variables.push(Var { name, ..Default::default() });
                 changed = true;
             }
@@ -162,9 +162,7 @@ impl DialogueTab {
                 changed |= drop_arguments(&mut self.d, &name, count);
             }
             if theme::quiet_button(ui, "Add a function", FUNCTION_USE).clicked() {
-                let taken = |name: &String| self.d.functions.iter().any(|f| f.name == *name);
-                let numbered = (2..).map(|n| format!("my_function{n}"));
-                let name = std::iter::once("my_function".to_string()).chain(numbered).find(|n| !taken(n)).unwrap_or_default();
+                let name = crate::util::text::numbered_name("my_function", "", |name| self.d.functions.iter().any(|f| f.name == name));
                 self.d.functions.push(Func { name, args: vec!["arg".into()], description: String::new() });
                 changed = true;
             }

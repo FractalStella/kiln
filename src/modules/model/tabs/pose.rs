@@ -768,7 +768,7 @@ impl Tab for Pose {
                 }
                 if let Some(q) = resp.interact_pointer_pos().or(resp.hover_pos()) {
                     if resp.drag_started_by(PointerButton::Primary) {
-                        let q0 = ctx.input(|i| i.pointer.press_origin()).unwrap_or(q);
+                        let q0 = crate::ui::pointer::drag_start(&resp).unwrap_or(q);
                         let pad = pad_hit(q0).and_then(|n| Some((pads.get(n)?.0, gf?)));
                         let gh = ghit(q0).filter(|_| pad.is_none()).and_then(|k| Some((k, handles.get(k)?.0, gf?)));
                         if let Some((si, _, o, _)) = gf

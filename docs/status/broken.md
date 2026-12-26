@@ -2,7 +2,6 @@
 
 One line per bug: what happens, where, how to see it. Delete the line when fixed; the commit message says how.
 
-- Debugging an Ember script from an outside editor (`src/lang/dap.rs`): names of functions and variables, breakpoint lines and Evaluate are those of the compiled script, not of the Ember text. Code and Forge translate them through `lang::dot_ember::Game`; the adapter should open the game's `Game` too.
 - F1, menus and tooltips show only the first keys of an action, never its `also` keys (Alt+Backspace for Paint's Fill selection, Backspace for Delete in most modules): `ui::keymap::keys_label` leaves them out (design review of PR 394).
 - Forge's file dialogs use fixed keys (`kasset_import`, `ps_pick2`, `frames_from_pictures`...): with two projects open in Forge, the answer goes to the one in front when the dialog closes. Fix: `ui::files::Asker` per project, as Fonts and Ref do (read in the code 2026-12-25, not tried).
 - Mirrored strokes of a brush with Bleed: the copies finish one by one and the first to finish bleeds them all, so the last piece (or the tap) of the later copies never bleeds (`live::Stroke::finish_on`, found reading PR 374).

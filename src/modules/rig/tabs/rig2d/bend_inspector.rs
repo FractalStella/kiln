@@ -13,7 +13,7 @@ impl Rig2d {
             ui.separator();
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new("Hole").strong());
-                if crate::theme::btn_any(ui, "Make a hole (J)")
+                if crate::theme::btn_any(ui, RIG.tip("Make a hole", "hole"))
                     .on_hover_text("Pick the Hole tool, then drag where the opening is: this object bends into it")
                     .clicked()
                 {

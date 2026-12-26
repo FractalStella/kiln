@@ -60,12 +60,7 @@ pub fn settle(game: &Path, project: &Path, choice: Choice) -> Result<()> {
 }
 
 fn put_aside(folder: &Path) -> Result<()> {
-    let mut aside = folder.join(ASIDE);
-    let mut n = 2;
-    while aside.exists() {
-        aside = folder.join(format!("{ASIDE}-{n}"));
-        n += 1;
-    }
+    let aside = folder.join(crate::util::text::numbered_name(ASIDE, "-", |name| folder.join(name).exists()));
     std::fs::rename(folder.join(".git"), &aside)
         .with_context(|| format!("The old history in {} could not be put aside", folder.display()))?;
     // It keeps itself out of the new history.

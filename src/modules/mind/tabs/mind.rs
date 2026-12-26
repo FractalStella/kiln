@@ -816,9 +816,8 @@ impl Mind {
             let r = v.r(o.aabb());
             Rect::from_center_size(pos2(r.center().x, r.min.y - 14.0), vec2(52.0, 18.0))
         });
-        if resp.drag_started()
-            && let (Some(g), Some(id)) = (grip, self.edit)
-            && let (Some(from), Some(bp)) = (ctx.input(|i| i.pointer.press_origin()), b)
+        if let (Some(g), Some(id)) = (grip, self.edit)
+            && let (Some(from), Some(bp)) = (crate::ui::pointer::drag_start(&resp), b)
             && g.expand(4.0).contains(from)
         {
             self.sel = self.doc.with_groups(&[id]);

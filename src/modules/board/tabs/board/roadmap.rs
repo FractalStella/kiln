@@ -201,9 +201,7 @@ impl Board {
                 if resp.hovered() {
                     ui.ctx().set_cursor_icon(if grab == Grab::Move { egui::CursorIcon::Grab } else { egui::CursorIcon::ResizeHorizontal });
                 }
-                if resp.drag_started()
-                    && let Some(q) = ui.input(|i| i.pointer.press_origin())
-                {
+                if let Some(q) = crate::ui::pointer::drag_start(&resp) {
                     let grab = if (q.x - bar.left()).abs() < 7.0 && bar.width() > 16.0 {
                         Grab::Start
                     } else if (q.x - bar.right()).abs() < 7.0 {

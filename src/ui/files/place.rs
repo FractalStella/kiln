@@ -130,13 +130,15 @@ pub fn target(ask: &Ask, folder: &str, name: &str) -> anyhow::Result<PathBuf> {
     Ok(dir.join(with_extension(name, &ask.extensions)))
 }
 
-pub fn numbered(path: &Path) -> PathBuf {
+/// `path`, or beside it the first free one with a number: "hero.png", "hero_2.png".
+pub fn free_file(path: &Path, gap: &str) -> PathBuf {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let (stem, rest) = match name.rfind('.') {
         Some(k) if k > 0 => name.split_at(k),
         _ => (name.as_str(), ""),
     };
-    (2..10_000).map(|n| path.with_file_name(format!("{stem}_{n}{rest}"))).find(|p| !p.exists()).unwrap_or_else(|| path.to_path_buf())
+    let taken = |stem: &str| path.with_file_name(format!("{stem}{rest}")).exists();
+    path.with_file_name(format!("{}{rest}", crate::util::text::numbered_name(stem, gap, taken)))
 }
 
 pub fn describe(
@@ -323,7 +325,7 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
     });
     match (said, place) {
         (dialog::Answer::Cancel, _) => answer = Some(Answer::Cancel),
-        (dialog::Answer::Main, Some((path, true))) => answer = Some(Answer::Path(numbered(&path))),
+        (dialog::Answer::Main, Some((path, true))) => answer = Some(Answer::Path(free_file(&path, "_"))),
         (dialog::Answer::Main, Some((path, false))) => answer = Some(Answer::Path(path)),
         (dialog::Answer::Other(i), place) => match (&extras[i], place) {
             (Extra::Elsewhere, _) => answer = Some(Answer::Elsewhere),

@@ -74,7 +74,7 @@ impl Quick {
 
     /// Starts an empty set with the first free "Set N" name and shows it.
     pub fn new_set(&mut self) {
-        let name = (1..).map(|n| format!("Set {n}")).find(|n| !self.sets.iter().any(|s| &s.name == n)).unwrap_or_default();
+        let name = crate::util::text::free_name(1, |n| format!("Set {n}"), |name| self.sets.iter().any(|s| s.name == name));
         self.sets.push(Set { name, entries: Vec::new() });
         self.current = self.sets.len() - 1;
     }

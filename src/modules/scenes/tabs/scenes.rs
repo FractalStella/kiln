@@ -363,11 +363,8 @@ impl Scenes {
                     name = format!("{}.png", name.rsplit_once('.').map_or(name.as_str(), |n| n.0));
                 }
             }
-            let mut k = 2;
-            while copied.values().any(|v| v.ends_with(&format!("/{dir}/{name}"))) {
-                name = format!("{k}_{}", file_name(path));
-                k += 1;
-            }
+            let taken = |name: &str| copied.values().any(|v| v.ends_with(&format!("/{dir}/{name}")));
+            let name = crate::util::text::free_name(1, |n| if n == 1 { name.clone() } else { format!("{n}_{name}") }, taken);
             files.push((format!("{pre}{dir}/{name}"), b));
             let r = format!("{base}{dir}/{name}");
             copied.insert(path.to_string(), r.clone());

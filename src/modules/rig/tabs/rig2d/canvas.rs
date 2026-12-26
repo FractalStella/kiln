@@ -106,7 +106,7 @@ impl Rig2d {
             let panning = ui.input(|i| i.pointer.secondary_down());
             if view_pan {
             } else if let (false, Some(p)) = (panning, ptr) {
-                let p = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()).unwrap_or(p);
+                let p = crate::ui::pointer::drag_start(&resp).unwrap_or(p);
                 self.drag_begin(origin, p);
             } else {
                 self.drag = Some(Drag::Pan);

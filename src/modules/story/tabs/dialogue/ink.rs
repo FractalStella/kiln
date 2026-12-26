@@ -12,12 +12,7 @@ fn ident(s: &str) -> String {
 }
 fn uniq(base: String, used: &mut HashSet<String>) -> String {
     let base = if base.is_empty() || base == "x" { "node".to_string() } else { base };
-    let mut s = base.clone();
-    let mut k = 2;
-    while used.contains(&s) || RESERVED.contains(&s.as_str()) {
-        s = format!("{base}_{k}");
-        k += 1;
-    }
+    let s = crate::util::text::numbered_name(&base, "_", |name| used.contains(name) || RESERVED.contains(&name));
     used.insert(s.clone());
     s
 }
@@ -307,7 +302,7 @@ pub(super) fn titles(d: &Dialogue) -> Vec<String> {
     for g in &d.graphs {
         let name = g.name.replace('\n', " ");
         let later: Vec<&str> = d.graphs[out.len() + 1..].iter().map(|g| g.name.as_str()).collect();
-        let title = if out.contains(&name) { super::free_name(&name, out.iter().map(String::as_str).chain(later)) } else { name };
+        let title = if out.contains(&name) { super::next_name(&name, out.iter().map(String::as_str).chain(later)) } else { name };
         out.push(title);
     }
     out

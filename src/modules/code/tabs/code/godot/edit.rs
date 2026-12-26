@@ -70,14 +70,12 @@ impl Code {
 
     pub(super) fn extract_selection(&mut self, from: usize, to: usize) {
         let Some(d) = self.docs.get_mut(self.cur) else { return };
-        let mut n = 1;
-        while d.text.contains(&format!("func extracted_{n}(")) {
-            n += 1;
-        }
-        match extract_function(&d.text, from, to, &format!("extracted_{n}")) {
+        let taken = |name: &str| d.text.contains(&format!("func {name}("));
+        let name = crate::util::text::free_name(1, |n| format!("extracted_{n}"), taken);
+        match extract_function(&d.text, from, to, &name) {
             Ok(text) => {
                 d.text = text;
-                self.say(format!("Made extracted_{n}(). Rename it with F2"));
+                self.say(format!("Made {name}(). Rename it with F2"));
             }
             Err(why) => self.say(format!("{why:#}")),
         }

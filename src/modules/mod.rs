@@ -133,13 +133,8 @@ impl Shared {
     pub fn add_texture(&mut self, name: &str, w: u32, h: u32, rgba: Vec<u8>) -> u32 {
         self.next_id += 1;
         let id = self.next_id;
-        let mut n = name.to_string();
-        let mut i = 2;
-        while self.textures.iter().any(|t| t.name == n) {
-            n = format!("{name}_{i}");
-            i += 1;
-        }
-        self.textures.push(SharedTex { id, name: n, w, h, rgba: Arc::new(rgba), rev: 1, tags: PictureTags::default() });
+        let name = crate::util::text::numbered_name(name, "_", |name| self.textures.iter().any(|t| t.name == name));
+        self.textures.push(SharedTex { id, name, w, h, rgba: Arc::new(rgba), rev: 1, tags: PictureTags::default() });
         id
     }
     /// Sets a texture's print resolution and colour space.

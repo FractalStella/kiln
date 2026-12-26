@@ -57,8 +57,8 @@ fn nothing_is_replaced_without_asking() {
     let d = temp("num");
     std::fs::write(d.join("a.png"), "1").unwrap();
     std::fs::write(d.join("a_2.png"), "2").unwrap();
-    assert_eq!(numbered(&d.join("a.png")), d.join("a_3.png"));
+    assert_eq!(free_file(&d.join("a.png"), "_"), d.join("a_3.png"));
     std::fs::write(d.join("dialogue.ink"), "x").unwrap();
-    assert_eq!(numbered(&d.join("dialogue.ink")), d.join("dialogue_2.ink"));
+    assert_eq!(free_file(&d.join("dialogue.ink"), "_"), d.join("dialogue_2.ink"));
     let _ = std::fs::remove_dir_all(d);
 }

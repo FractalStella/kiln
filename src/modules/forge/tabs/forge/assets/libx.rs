@@ -64,10 +64,7 @@ pub(super) fn without_header_uid(text: &str) -> String {
 pub(super) fn copy_name(path: &Path) -> PathBuf {
     let stem: String = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let extension: String = path.extension().map(|s| format!(".{}", s.to_string_lossy())).unwrap_or_default();
-    (1..1000)
-        .map(|n| path.with_file_name(if n == 1 { format!("{stem}_copy{extension}") } else { format!("{stem}_copy{n}{extension}") }))
-        .find(|candidate| !candidate.exists())
-        .unwrap_or_else(|| path.with_file_name(format!("{stem}_copy_more{extension}")))
+    crate::ui::files::place::free_file(&path.with_file_name(format!("{stem}_copy{extension}")), "")
 }
 
 fn duplicate(path: &Path) -> std::io::Result<PathBuf> {

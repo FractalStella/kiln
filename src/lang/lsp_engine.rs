@@ -2,8 +2,9 @@ use crate::{
     gdscript::{
         Diag,
         engine_diag::{diagnostics_from_engine, lookup_summary, word_at},
+        project::res_path,
     },
-    lint_worker::{LintWorker, project_root, resource_path},
+    lint_worker::{LintWorker, project_root},
     project::{
         class_cache,
         scene_read::{self, Connection, Scene, SceneNode},
@@ -265,7 +266,7 @@ impl EngineBridge {
             Some(root) => (root, true),
             None => (loose_project(&crate::shell::data_dir(cfg!(test)).unwrap_or_else(std::env::temp_dir))?, false),
         };
-        let res: String = if inside && path.exists() { resource_path(&root, &path) } else { shadow_res(&root, &path, text)? };
+        let res: String = if inside && path.exists() { res_path(&root, &path) } else { shadow_res(&root, &path, text)? };
         Some(Prepared { root, res })
     }
 
@@ -415,7 +416,7 @@ fn script_uses(root: &Path, res: &str) -> Vec<ScriptUse> {
         return uses.clone();
     }
     let out: Vec<ScriptUse> =
-        scenes_naming(root, res).flat_map(|(path, scene)| script_uses_in_scene(&resource_path(root, &path), &scene, res)).collect();
+        scenes_naming(root, res).flat_map(|(path, scene)| script_uses_in_scene(&res_path(root, &path), &scene, res)).collect();
     if let Ok(mut map) = cache.lock() {
         map.insert(key, (Instant::now(), out.clone()));
     }

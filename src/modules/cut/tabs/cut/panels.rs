@@ -240,8 +240,7 @@ impl Cut {
                         if near_edge || self.trimming.is_some_and(|t| t.0 == i) {
                             ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
                         }
-                        if resp.drag_started()
-                            && let Some(q) = ui.input(|x| x.pointer.press_origin())
+                        if let Some(q) = crate::ui::pointer::drag_start(&resp)
                             && r.width() > 18.0
                         {
                             if (q.x - r.left()).abs() < 7.0 {

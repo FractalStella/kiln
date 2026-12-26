@@ -228,6 +228,7 @@ pub fn new() -> Box<dyn Tab> {
 }
 
 use crate::ui::egui_util::rgb;
+use crate::util::text::{free_name, numbered_name};
 use crate::util::time::{days, ymd};
 use card::{card_menu, card_ui};
 use filter::{Flt, Quick, archived_rows, hidden_note, shows};

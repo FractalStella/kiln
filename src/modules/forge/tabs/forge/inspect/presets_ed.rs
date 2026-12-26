@@ -185,10 +185,7 @@ pub(super) fn set_opt(p: &mut Preset, key: &str, raw: String) {
 }
 pub(super) fn unique_name(list: &[Preset], base: &str, skip: Option<usize>) -> String {
     let taken = |n: &str| list.iter().enumerate().any(|(i, p)| Some(i) != skip && p.name == n);
-    if !taken(base) {
-        return base.to_string();
-    }
-    (2..).map(|k| format!("{base} {k}")).find(|n| !taken(n)).unwrap_or_default()
+    crate::util::text::numbered_name(base, " ", taken)
 }
 pub(super) fn new_preset(list: &[Preset], platform: &str) -> Option<Preset> {
     let (_, path, _) = export::PLATFORMS.iter().find(|p| p.0 == platform)?;

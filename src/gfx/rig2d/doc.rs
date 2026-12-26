@@ -172,7 +172,7 @@ impl Doc {
     }
     /// The first of "anim1", "anim2"… that no clip has.
     pub fn free_clip_name(&self) -> String {
-        (1..).map(|n| format!("anim{n}")).find(|name| self.anims.iter().all(|a| a.name != *name)).unwrap_or_default()
+        crate::util::text::free_name(1, |n| format!("anim{n}"), |name| self.anims.iter().any(|a| a.name == name))
     }
     pub fn from_import(g: &Gpu, imp: ImpDoc) -> Doc {
         if let Some(rig) = imp.rig {

@@ -192,7 +192,7 @@ impl<'a> CurveView<'a> {
         let grab_id = resp.id.with("grab");
         let at = resp.interact_pointer_pos();
         if resp.drag_started_by(egui::PointerButton::Primary)
-            && let Some(s) = ui.input(|i| i.pointer.press_origin()).or(at)
+            && let Some(s) = crate::ui::pointer::drag_start(&resp)
         {
             let (held, add) = match near(s) {
                 Some(i) => (grab(i, i + 1), None),

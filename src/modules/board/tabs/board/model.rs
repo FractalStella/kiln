@@ -248,10 +248,6 @@ pub(super) fn state_for(name: &str) -> u8 {
 pub(super) fn state_colour(state: u8) -> [u8; 3] {
     [[130, 120, 112], [92, 160, 232], [232, 180, 80], [130, 196, 100], [130, 120, 112]][(state as usize).min(STATES.len() - 1)]
 }
-/// The first of `name(from)`, `name(from + 1)`... that is not taken.
-pub(super) fn free_name(from: usize, name: impl Fn(usize) -> String, taken: impl Fn(&str) -> bool) -> String {
-    (from..).map(name).find(|n| !taken(n)).unwrap_or_default()
-}
 pub(super) fn lane_val(c: &Card, g: u8) -> String {
     match g {
         1 => c.who.trim().to_string(),

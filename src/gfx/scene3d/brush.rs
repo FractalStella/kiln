@@ -18,10 +18,7 @@ pub fn keep_layer(o: &mut Object, before: Vec<[f32; 3]>) -> bool {
         return false;
     }
     let sculpted = o.mesh.verts.clone();
-    let name = (1..)
-        .map(|k| format!("{SCULPT_LAYER}{k}"))
-        .find(|n| !o.morphs.iter().any(|m| m.name == *n))
-        .unwrap_or_else(|| SCULPT_LAYER.to_string());
+    let name = crate::util::text::free_name(1, |n| format!("{SCULPT_LAYER}{n}"), |name| o.morphs.iter().any(|m| m.name == name));
     o.mesh_mut().verts = before;
     o.morphs.push(Morph { name, weight: 1.0, verts: sculpted });
     true

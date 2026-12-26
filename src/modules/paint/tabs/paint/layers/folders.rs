@@ -168,7 +168,7 @@ impl Stack {
 
     /// The first "Folder N" no layer is called yet.
     fn free_folder_name(&self) -> String {
-        (1..).map(|n| format!("Folder {n}")).find(|name| self.list.iter().all(|l| l.name != *name)).unwrap_or_default()
+        self.free_numbered("Folder")
     }
     /// A new empty folder over the current layer or folder, beside it, and makes it current.
     pub fn add_folder(&mut self, live: &mut PixBuf) {

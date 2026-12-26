@@ -128,7 +128,7 @@ impl Engine {
                         continue;
                     }
                     let top = frames[0].clone();
-                    let names = self.call_names(&frames);
+                    let names = crate::lang::dot_ember::call_names(self.xf.x.ember.game.as_ref(), &frames);
                     // The first call that somebody wrote.
                     let shown = names.iter().position(Option::is_some).unwrap_or(0);
                     let cond: Option<String> = self.stop_condition(&top.0, top.1);

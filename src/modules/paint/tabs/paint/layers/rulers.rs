@@ -69,8 +69,7 @@ impl Stack {
     pub fn add_ruler_layer(&mut self, live: &PixBuf, r: RulerLayer) -> usize {
         self.next += 1;
         // The first name no layer has, so History's "Rulers of ..." always names one layer.
-        let free = |n: &String| !self.list.iter().any(|l| l.name == *n);
-        let name = std::iter::once("Rulers".to_string()).chain((2..).map(|i| format!("Rulers {i}"))).find(free).unwrap_or_default();
+        let name = crate::util::text::numbered_name("Rulers", " ", |name| self.has_name(name));
         let mut layer = Layer::plain(self.next, name);
         // Clear pixels, like any layer: the live buffer takes them if the layer is made current.
         layer.buf = Some(PixBuf::new(live.w, live.h, vec![0u8; live.px.len()]));

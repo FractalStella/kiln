@@ -13,8 +13,7 @@ impl Engine {
         if text.is_empty() {
             return Ok(());
         }
-        let ember = self.xf.x.ember.game.as_ref().filter(|_| dot_ember::is_ember(Path::new(&call.0)));
-        let expression = ember.map_or_else(|| Ok(text.to_string()), |game| game.expression(call, text))?;
+        let expression = dot_ember::expression(self.xf.x.ember.game.as_ref(), call, text)?;
         if let Some(d) = &self.dbg {
             d.send("evaluate", vec![Var::Str(expression), Var::Int(paused.frame_sel as i64)]);
         }

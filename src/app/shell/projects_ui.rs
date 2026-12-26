@@ -233,7 +233,7 @@ impl Shell {
             }
         }
         let first = dir.join(format!("{}.{}", self.suggested_name(), crate::suite::ext()));
-        let path = if first.exists() { crate::ui::files::place::numbered(&first) } else { first };
+        let path = crate::ui::files::place::free_file(&first, "_");
         Some(self.save_to(path))
     }
     pub(super) fn library_inbox(&mut self, ctx: &egui::Context) {

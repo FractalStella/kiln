@@ -66,7 +66,7 @@ impl DialogueTab {
         let mut new = ink_read::from_ink(source, &known)?;
         for i in 0..new.graphs.len() {
             let taken = self.d.graphs.iter().chain(&new.graphs[..i]).map(|g| g.name.as_str());
-            let name = free_name(&new.graphs[i].name, taken);
+            let name = next_name(&new.graphs[i].name, taken);
             let g = &mut new.graphs[i];
             g.name = name;
             model::auto_layout(g, &|n| (canvas::node_w(n.ty), canvas::node_h(n)));
