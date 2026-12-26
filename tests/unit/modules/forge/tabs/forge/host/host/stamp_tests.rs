@@ -21,3 +21,17 @@ fn compiled_ember_scripts_do_not_count_as_an_import() {
     std::fs::write(dir.path().join(".godot/uid_cache.bin"), "").unwrap();
     assert!(imported(dir.path()));
 }
+
+#[test]
+fn a_file_saved_while_forge_was_closed_needs_an_import() {
+    let dir = tempfile::tempdir().unwrap();
+    let kept_out = dir.path().join("source");
+    std::fs::create_dir(&kept_out).unwrap();
+    std::fs::write(kept_out.join(".gdignore"), "").unwrap();
+    std::fs::write(kept_out.join("sketch.png"), "").unwrap();
+    assert!(!needs_import(dir.path()), "the engine never imports this folder");
+    std::fs::write(dir.path().join("title.ttf"), "").unwrap();
+    assert!(needs_import(dir.path()));
+    std::fs::write(dir.path().join("title.ttf.import"), "").unwrap();
+    assert!(!needs_import(dir.path()));
+}

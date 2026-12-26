@@ -199,6 +199,8 @@ func _api_set(a):
 	var name: String = a[2]
 	var old = o.get(name)
 	var nv = _parse(o, name, a[3])
+	if nv == null and str(a[3]).begins_with("res://"):
+		return _err("Could not load " + str(a[3]).get_file())
 	if typeof(nv) == TYPE_NIL and a[3] != "" and typeof(old) != TYPE_OBJECT:
 		return _err("Could not read that value")
 	if nv is PackedScene and scene_path != "" and (nv.resource_path == scene_path or _scene_uses(nv.resource_path, scene_path, 0)):

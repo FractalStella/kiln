@@ -198,6 +198,8 @@ undoes("taking out a frame", frames, ("frames_set", ["Sprite", "walk", "frame_de
 undoes("deleting frames", frames, ("frames_set", ["Sprite", "walk", "delete", 0]))
 call("undo"); call("save"); call("frames_set", ["Sprite", "walk", "play", 0]); call("frames_set", ["Sprite", "walk", "stop", 0]); check("playing frames in the view changes nothing", not dirty())
 frame = lambda: (prop("Sprite", "animation"), prop("Sprite", "frame"))
+open(S + "/project/late.png", "wb").write(open(S + "/project/sheet.png", "rb").read())
+check("a file the engine can't load is refused with a reason", "late.png" in call("set", ["Sprite", [], "sprite_frames", "res://late.png"]).get("err", ""))
 call("frames_make", ["Sprite", "res://sheet.png", 4, 2, "run", 8]); call("set", ["Sprite", [], "frame", "3"]); call("save"); was = frame()
 call("frames_set", ["Sprite", "run", "stop", 0]); check("stopping keeps the frame", was[1] == "3" and frame() == was)
 call("frames_set", ["Sprite", "run", "fps", 5]); check("a new speed keeps the frame", frame() == was)

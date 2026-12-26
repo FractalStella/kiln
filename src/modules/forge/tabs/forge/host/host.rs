@@ -209,7 +209,8 @@ pub fn needs_import(project: &Path) -> bool {
                 continue;
             }
             if p.is_dir() {
-                if walk(&p, stamp) {
+                // The engine never imports what is in such a folder.
+                if !p.join(".gdignore").exists() && walk(&p, stamp) {
                     return true;
                 }
                 continue;
