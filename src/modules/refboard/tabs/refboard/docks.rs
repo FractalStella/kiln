@@ -165,7 +165,7 @@ impl RefBoard {
                 menu::right_click(&row, |ui| self.item_menu(ui, k));
             }
             if !found {
-                theme::empty_note(ui, "search", "Nothing found", "Try another word of a name, a note or a tag");
+                theme::empty_note(ui, "search", "Nothing found", "Try another word");
             }
         });
     }
@@ -257,7 +257,7 @@ fn swatch(ui: &mut egui::Ui, c: [u8; 3], w: f32) -> egui::Response {
             theme::TEXT_MUTED,
         );
         ui.allocate_space(vec2(w, text::SMALL + size::GAP_S));
-        let resp = resp.on_hover_text(format!("{h}: click to copy"));
+        let resp = resp.on_hover_text(format!("{h}: click to copy, right-click to remove"));
         if resp.clicked() {
             ui.ctx().copy_text(h);
         }

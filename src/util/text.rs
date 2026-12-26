@@ -3,6 +3,11 @@
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE};
 
+/// The name to show for something its owner has not named yet.
+pub fn or_untitled(name: &str) -> &str {
+    if name.trim().is_empty() { "Untitled" } else { name }
+}
+
 pub fn b64(data: &[u8]) -> String {
     STANDARD.encode(data)
 }

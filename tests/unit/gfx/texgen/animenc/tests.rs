@@ -93,3 +93,10 @@ fn gif_reads_back_frame_by_frame() {
     }
     assert_eq!(n, c.frames.len());
 }
+#[test]
+fn mp4_only_uses_the_nvidia_encoder_when_nothing_else_is_there() {
+    let list = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<HashSet<String>>();
+    // the usual ffmpeg lists both, whatever card the computer has
+    assert!(h264_args(&list(&["h264_nvenc", "libx264"]), 2).contains(&"libx264".to_string()));
+    assert!(h264_args(&list(&["h264_nvenc"]), 0).contains(&"h264_nvenc".to_string()));
+}

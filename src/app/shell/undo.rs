@@ -110,7 +110,9 @@ impl Shell {
             self.autosave_at = Instant::now();
         }
         // Kiln draws nothing while nobody touches it: without this, what was done last before a pause is never copied.
-        ctx.request_repaint_after(AUTOSAVE_EVERY.saturating_sub(self.autosave_at.elapsed()).max(Duration::from_secs(1)));
+        if self.session.is_some() {
+            ctx.request_repaint_after(AUTOSAVE_EVERY.saturating_sub(self.autosave_at.elapsed()).max(Duration::from_secs(1)));
+        }
     }
 
     pub(super) fn popped_windows(&mut self, ctx: &egui::Context, dt: f32) {

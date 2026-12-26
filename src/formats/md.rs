@@ -229,7 +229,13 @@ fn note_link(rest: &str) -> Option<(usize, &str, Link)> {
 /// The `[words](address)` that `rest` starts with. Only web addresses: a note must not start programs or open files.
 fn web_link(rest: &str) -> Option<(usize, &str, Link)> {
     let (words, after) = rest.strip_prefix('[')?.split_once("](")?;
-    let (address, _) = after.split_once(')')?;
+    // An address may hold brackets of its own, in pairs.
+    let mut open = 0;
+    let end = after.find(|c: char| {
+        open += i32::from(c == '(') - i32::from(c == ')');
+        open < 0
+    })?;
+    let address = &after[..end];
     let host = address.strip_prefix("https://").or_else(|| address.strip_prefix("http://"))?;
     let plain = !words.contains(['[', ']', '`']) && !host.is_empty() && !address.contains(char::is_whitespace);
     plain.then(|| ("[".len() + words.len() + "](".len() + address.len() + ")".len(), words.trim(), Link::Web(address.to_string())))

@@ -168,7 +168,7 @@ impl Board {
         let gone: Vec<&Card> = ids.iter().filter_map(|id| card(bd, *id)).collect();
         let what = match gone.as_slice() {
             [] => return,
-            [c] => format!("Deleted “{}”", c.title),
+            [c] => format!("Deleted “{}”", c.name()),
             many => crate::util::text::pl(format!("Deleted {} card(s)", many.len())),
         };
         // A step of its own, so that the button below the board takes back only this.

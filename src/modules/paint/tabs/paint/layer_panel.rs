@@ -275,6 +275,12 @@ fn rename_id(uid: u32) -> egui::Id {
     egui::Id::unique(("paint_layer_name", uid))
 }
 
+/// The Delete key went down this frame, whoever took it since.
+pub(super) fn delete_pressed(ctx: &egui::Context) -> bool {
+    let is_delete = |e: &egui::Event| matches!(e, egui::Event::Key { key: egui::Key::Delete, pressed: true, .. });
+    ctx.input(|i| i.raw.events.iter().any(is_delete))
+}
+
 /// Opens the name field in the row of the layer `uid`, the current one.
 pub(super) fn rename_layer(ctx: &egui::Context, uid: u32) {
     ctx.data_mut(|m| m.insert_temp(rename_id(uid), true));

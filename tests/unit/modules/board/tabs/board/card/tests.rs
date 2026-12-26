@@ -63,3 +63,9 @@ fn counts_fill_each_line_before_the_next() {
     assert_eq!(lines(&[200.0, 10.0], 90.0), [0..1, 1..2], "one too wide for any line still gets one");
     assert!(lines(&[], 90.0).is_empty());
 }
+
+#[test]
+fn a_card_without_a_title_still_has_a_name() {
+    assert_eq!(Card::default().name(), "Untitled");
+    assert_eq!(Card { title: "Hero".into(), ..Card::default() }.name(), "Hero");
+}

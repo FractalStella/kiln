@@ -123,7 +123,7 @@ impl Around {
         Around {
             key: key(bd, id),
             others: fields::others(bd, &[id]),
-            kids: kids.map(|(done, c)| Kid { id: c.id, title: c.title.clone(), done, kind: c.kind }).collect(),
+            kids: kids.map(|(done, c)| Kid { id: c.id, title: c.name().to_string(), done, kind: c.kind }).collect(),
             waits_for: bd.columns.iter().flat_map(|c| &c.cards).filter(|c| c.blocks.contains(&id)).map(|c| c.id).collect(),
         }
     }

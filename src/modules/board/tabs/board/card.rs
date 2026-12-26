@@ -91,7 +91,7 @@ fn counts(s: &Show, bd: &Bd, c: &Card, done: bool, kids: (usize, usize)) -> Vec<
         out.push(Count::new("", crate::util::text::pl(format!("{} point(s)", c.points)), "Estimate"));
     }
     if s.blocks && !done && !c.blocks.is_empty() {
-        let name = |id: &u32| format!("{}  {}", key(bd, *id), card(bd, *id).map_or("", |c| c.title.as_str()));
+        let name = |id: &u32| format!("{}  {}", key(bd, *id), card(bd, *id).map_or("", |c| c.name()));
         let names: Vec<String> = c.blocks.iter().map(name).collect();
         out.push(Count::new("lock", c.blocks.len(), format!("Blocks:\n{}", names.join("\n"))));
     }
@@ -165,13 +165,13 @@ pub(super) fn card_ui(
     }
     look::tile_edge(ui.painter(), r, state);
     let resp = ui.interact(r, id, Sense::click_and_drag());
-    let resp = theme::kit::name_selected(ui, resp, &c.title, picked);
+    let resp = theme::kit::name_selected(ui, resp, c.name(), picked);
     theme::focus_ring(ui, &resp);
     resp
 }
 
 fn body(ui: &mut egui::Ui, s: &Show, bd: &Bd, c: &Card, done: bool, blocked: bool, kids: (usize, usize), today: &str) {
-    let title = RichText::new(if c.title.is_empty() { "Untitled" } else { &c.title });
+    let title = RichText::new(c.name());
     let title = if done { title.strikethrough().color(theme::TEXT_MUTED) } else { title.color(theme::TEXT) };
     if c.icon.is_empty() {
         ui.label(title);

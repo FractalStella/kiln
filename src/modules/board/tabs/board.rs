@@ -525,8 +525,11 @@ impl Board {
                 }
                 Act::Cmd("copykey") => {
                     let bd = &self.doc.boards[self.pb];
-                    let t: Vec<String> =
-                        self.picked_ids().iter().filter_map(|id| card(bd, *id).map(|c| format!("{} {}", key(bd, c.id), c.title))).collect();
+                    let t: Vec<String> = self
+                        .picked_ids()
+                        .iter()
+                        .filter_map(|id| card(bd, *id).map(|c| format!("{} {}", key(bd, c.id), c.name())))
+                        .collect();
                     ctx.copy_text(t.join("\n"));
                     notify(Level::Info, "Copied");
                 }
@@ -695,7 +698,7 @@ impl Tab for Board {
             let (fb, id) = (*fb, *id);
             let ids = if self.pb == fb && self.picked.contains(&id) { self.picked_ids() } else { vec![id] };
             if let Some(c) = self.doc.boards.get(fb).and_then(|bd| card(bd, id)) {
-                let t = if ids.len() > 1 { crate::util::text::pl(format!("{} card(s)", ids.len())) } else { c.title.clone() };
+                let t = if ids.len() > 1 { crate::util::text::pl(format!("{} card(s)", ids.len())) } else { c.name().to_string() };
                 let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("board_drag")));
                 let g = p.layout_no_wrap(t, egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT);
                 let r = Rect::from_min_size(pos + vec2(12.0, 8.0), g.size() + vec2(18.0, 12.0));

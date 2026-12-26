@@ -59,7 +59,12 @@ impl Rig2d {
         });
         ui.add_space(size::GAP_S);
         if sounds.is_empty() {
-            theme::empty_note(ui, "volume", "No events in this clip", "An event plays a sound at a frame, here and in exports");
+            theme::empty_note(
+                ui,
+                "volume",
+                "No events in this clip",
+                "An event plays a sound at a frame, here and in the exported Godot scene. Videos and pictures have no sound.",
+            );
         }
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;

@@ -9,12 +9,15 @@ pub(super) fn wrap(pieces: &[(f32, bool)], room: f32) -> Vec<(f32, usize)> {
     let (mut x, mut line, mut word) = (0.0, 0, 0);
     for (i, &(w, space)) in pieces.iter().enumerate() {
         if !space && x > 0.0 && x + w > room {
-            line += 1;
             let start = at.get(word).map_or(x, |a| a.0);
             if start > 0.0 {
+                line += 1;
                 at[word..].iter_mut().for_each(|a| *a = (a.0 - start, line));
                 x -= start;
-            } else {
+            }
+            // The word fills the line it now stands on: cut it here.
+            if x > 0.0 && x + w > room {
+                line += 1;
                 word = i;
                 x = 0.0;
             }

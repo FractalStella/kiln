@@ -100,3 +100,19 @@ fn delete_over_the_layers_asks_for_the_layer_and_keeps_its_pixels() {
     assert!(!paint.layer_list.delete_wanted, "away from the panel it is the picture's again");
     assert_ne!(doc.buf.px, before);
 }
+
+#[test]
+fn delete_counts_as_pressed_after_an_action_took_it() {
+    let press = |key| egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
+    let seen = |key| {
+        let ctx = egui::Context::default();
+        let mut seen = false;
+        let _ = ctx.run_ui(egui::RawInput { events: vec![press(key)], ..Default::default() }, |ui| {
+            ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
+            seen = delete_pressed(ui.ctx());
+        });
+        seen
+    };
+    assert!(seen(egui::Key::Delete));
+    assert!(!seen(egui::Key::Enter), "Enter in the command palette is not Delete");
+}

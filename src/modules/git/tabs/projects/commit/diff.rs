@@ -9,6 +9,9 @@ use std::{path::Path, time::Instant};
 
 /// One line of a diff.
 const LINE_H: f32 = 17.0;
+/// Where a line number ends, and where the text starts in the side by side view.
+const NUMBER_END: f32 = 36.0;
+const PAIR_GUTTER: f32 = 46.0;
 /// The most lines of a diff that are shown.
 const MOST_LINES: usize = 20_000;
 /// Longer files are not read for the diff.
@@ -240,7 +243,7 @@ fn draw_row(ui: &mut egui::Ui, row: &DiffRow) {
     let gutter = 84.0;
     let width = (gutter + text.size().x + 12.0).max(ui.available_width());
     let (rect, _) = ui.allocate_exact_size(vec2(width, LINE_H), egui::Sense::hover());
-    draw_line(ui.painter(), rect, row, text, &[(row.old, 36.0), (row.new, 74.0)], gutter);
+    draw_line(ui.painter(), rect, row, text, &[(row.old, NUMBER_END), (row.new, 74.0)], gutter);
 }
 
 fn look(ctx: &egui::Context, project: &Path, file: &FileState, merging: bool) -> Preview {
@@ -308,7 +311,7 @@ fn draw_pair(ui: &mut egui::Ui, old: Option<&DiffRow>, new: Option<&DiffRow>) {
     for (at, row, number) in [(left, old, old.and_then(|r| r.old)), (right, new, new.and_then(|r| r.new))] {
         let Some(row) = row else { continue };
         let paint = ui.painter().with_clip_rect(at.intersect(ui.clip_rect()));
-        draw_line(&paint, at, row, text_of(ui, row), &[(number, 36.0)], 46.0);
+        draw_line(&paint, at, row, text_of(ui, row), &[(number, NUMBER_END)], PAIR_GUTTER);
     }
 }
 

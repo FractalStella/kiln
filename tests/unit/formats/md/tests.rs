@@ -73,6 +73,9 @@ fn a_web_link_shows_its_words_and_only_leads_to_the_web() {
     assert_eq!(runs.iter().find(|r| r.0 == "the").unwrap().2, Some(Link::Web("https://a.org/x#y".into())));
     let rest: String = runs.iter().filter(|r| r.2.is_none()).map(|r| r.0.as_str()).collect();
     assert_eq!(rest, "see , [run](file:///bin/sh), ![pic](https://a.org/p.png) [c](https://a.org)");
+    let own = linked_spans("[Foo](https://a.org/Foo_(bar)) end");
+    assert_eq!(own[0].2, Some(Link::Web("https://a.org/Foo_(bar)".into())));
+    assert_eq!(own[1].0, " end");
 }
 
 #[test]
