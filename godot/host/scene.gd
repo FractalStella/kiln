@@ -59,8 +59,6 @@ func _clear_scene():
 	redo_stack.clear()
 	dirty = false
 
-var scene_packed: PackedScene = null
-
 func _api_open(a):
 	var fresh: bool = a.size() > 1 and str(a[1]) == "fresh"
 	if scene != null and scene_path != str(a[0]):
@@ -377,6 +375,11 @@ func _api_change_type(a):
 		return _err("No node")
 	if n == scene and _inherited():
 		return _err("The root of an inherited scene cannot change")
+	var why := _fixed(n)
+	if why != "":
+		return _err(why)
+	if n != scene and n.scene_file_path != "" and n.get_child_count() > 0:
+		return _err("A placed scene cannot change its type. Use Unlink from the original first")
 	var cls: String = a[1]
 	if not ClassDB.class_exists(cls) or not ClassDB.can_instantiate(cls) or not ClassDB.is_parent_class(cls, "Node"):
 		return _err("Not a node type: " + cls)
@@ -418,7 +421,7 @@ func _api_save_branch(a):
 		e = ResourceSaver.save(ps, a[1])
 	if e != OK:
 		return _err("Could not save: " + error_string(e))
-	if a.size() > 2 and bool(a[2]) and n != scene and n.owner == scene:
+	if a.size() > 2 and bool(a[2]) and n != scene and _fixed(n) == "":
 		var ps2 = ResourceLoader.load(str(a[1]), "PackedScene", ResourceLoader.CACHE_MODE_REPLACE)
 		if ps2 is PackedScene:
 			var inst: Node = _edit_instantiate(ps2)

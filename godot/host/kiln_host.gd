@@ -26,6 +26,7 @@ func _initialize():
 	kiln_tools.keep_missing_classes()
 	view.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	root.add_child(view)
+	_add_still_cam2()
 	_strip_autoloads()
 	RenderingServer.set_debug_generate_wireframes(true)
 	debug_collisions_hint = false
