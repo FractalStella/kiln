@@ -254,6 +254,10 @@ func _api_close(_a):
 	scene_path = ""
 	return _ok()
 
+# Whether a value from a list is this node. The engine complains when it compares a node with a number, or a freed one.
+func _is_node(value, n: Node) -> bool:
+	return typeof(value) == TYPE_OBJECT and is_instance_valid(value) and value == n
+
 func _move_refs(from: Node, to: Node):
 	for sig in from.get_signal_list():
 		for c in from.get_signal_connection_list(sig["name"]):
@@ -286,11 +290,10 @@ func _move_refs(from: Node, to: Node):
 				m.set(p.name, to)
 			elif p.type == TYPE_ARRAY:
 				var arr = m.get(p.name)
-				# Not has(): it complains about a list that only takes other things.
-				if arr is Array and arr.any(func(x): return x is Object and x == from):
+				if arr is Array and arr.any(_is_node.bind(from)):
 					var copy: Array = arr.duplicate()
 					for i in copy.size():
-						if copy[i] == from:
+						if _is_node(copy[i], from):
 							copy[i] = to
 					m.set(p.name, copy)
 

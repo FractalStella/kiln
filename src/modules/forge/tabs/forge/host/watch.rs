@@ -357,7 +357,10 @@ impl Engine {
             let (tx, rx) = mpsc::channel();
             let (b, r) = (bin, root.to_path_buf());
             std::thread::spawn(move || {
-                let _ = tx.send(host::import_project(&b, &r, true).is_ok());
+                let _ = tx.send(
+                    host::import_project(&b, &r, true, &crate::modules::working(crate::modules::forge::tabs::forge::host::IMPORTING))
+                        .is_ok(),
+                );
             });
             self.xf.x.edit_imports.push((rx, paths));
         }

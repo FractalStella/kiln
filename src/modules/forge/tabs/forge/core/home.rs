@@ -138,23 +138,34 @@ impl Engine {
                         });
                 }
                 ui.add_space(crate::theme::size::GAP_L);
-                if let Some(latest) = recent_scenes.first() {
-                    let relative: String = res_path(&project, latest);
-                    let edited: u64 = std::fs::metadata(latest).and_then(|meta| meta.modified()).map(forge::secs).unwrap_or(0);
-                    ui.label(RichText::new("Continue").size(crate::theme::text::SMALL).color(theme::TEXT));
-                    ui.label(
-                        RichText::new(relative.trim_start_matches("res://")).size(crate::theme::text::HEADING).strong().color(theme::TEXT),
-                    );
-                    ui.label(
-                        RichText::new(format!("Edited {}", crate::util::time::ago(edited as i64, now as i64)))
-                            .size(crate::theme::text::BODY)
-                            .color(theme::TEXT_MUTED),
-                    );
-                    ui.add_space(crate::theme::size::GAP_M);
-                    if theme::primary_button(ui, "", "Open scene", "Open this scene").clicked() {
-                        open_scene = Some(relative);
-                    }
-                } else if listed {
+                let latest: Option<&PathBuf> = recent_scenes.first();
+                if latest.is_some() || !listed {
+                    ui.scope(|ui| {
+                        // While the list is read this only keeps its place.
+                        if !listed {
+                            ui.set_invisible();
+                        }
+                        let relative: String = latest.map(|scene| res_path(&project, scene)).unwrap_or_default();
+                        let edited: u64 =
+                            latest.and_then(|scene| std::fs::metadata(scene).and_then(|meta| meta.modified()).ok()).map_or(0, forge::secs);
+                        ui.label(RichText::new("Continue").size(crate::theme::text::SMALL).color(theme::TEXT));
+                        ui.label(
+                            RichText::new(relative.trim_start_matches("res://"))
+                                .size(crate::theme::text::HEADING)
+                                .strong()
+                                .color(theme::TEXT),
+                        );
+                        ui.label(
+                            RichText::new(format!("Edited {}", crate::util::time::ago(edited as i64, now as i64)))
+                                .size(crate::theme::text::BODY)
+                                .color(theme::TEXT_MUTED),
+                        );
+                        ui.add_space(crate::theme::size::GAP_M);
+                        if theme::primary_button(ui, "", "Open scene", "Open this scene").clicked() {
+                            open_scene = Some(relative);
+                        }
+                    });
+                } else {
                     ui.label(RichText::new("Make your first scene").size(crate::theme::text::HEADING).strong().color(theme::TEXT));
                     ui.add_space(crate::theme::size::GAP_M);
                     if theme::primary_button(ui, "", "+ New scene", "Make a scene (Ctrl+N)").clicked() {

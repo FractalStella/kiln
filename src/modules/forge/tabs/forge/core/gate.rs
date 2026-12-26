@@ -344,7 +344,8 @@ impl Engine {
                             open = Some(game.clone());
                         } else {
                             let stock = looked_up(&mut self.xf.x.gate.stock_games, folder, workspace::stock_games_in);
-                            if stock.is_empty() {
+                            let offered = !stock.is_empty();
+                            if !offered {
                                 title(
                                     ui,
                                     "This project has no game yet",
@@ -354,12 +355,20 @@ impl Engine {
                                 title(
                                     ui,
                                     "A Godot game is in this project",
-                                    "Kiln makes the Godot game a Kiln game. After that only Kiln opens it. Or make a new one below.",
+                                    "Opening it turns it into a Kiln game, which Godot can no longer open.",
                                 );
+                                // One filled button on the page: the form below has its own once a starting point is chosen.
+                                let main = stock.len() == 1 && !self.xf.x.wizard.chosen;
                                 for game in stock {
                                     let name = workspace::godot_name(&game).unwrap_or_else(|| file_label(&game));
-                                    if theme::primary_button_wide(ui, &format!("Open {name}"), &game.display().to_string(), WIDE).clicked()
-                                    {
+                                    let label = format!("Open {name}");
+                                    let tip = format!("Make it a Kiln game and open it\n{}", game.display());
+                                    let pressed = if main {
+                                        theme::primary_button_wide(ui, &label, &tip, WIDE)
+                                    } else {
+                                        theme::btn_icon_wide(ui, "open", &label, WIDE).on_hover_text(tip)
+                                    };
+                                    if pressed.clicked() {
                                         self.xf.x.gate.stock_picked = Some(game);
                                     }
                                     ui.add_space(crate::theme::size::GAP_M);
@@ -371,7 +380,7 @@ impl Engine {
                                 open = Some(made);
                             }
                             ui.add_space(16.0);
-                            self.bring_in_button(ui, folder);
+                            self.bring_in_button(ui, folder, offered);
                         }
                     }
                 });
@@ -464,8 +473,9 @@ impl Engine {
         made
     }
 
-    pub(super) fn bring_in_button(&mut self, ui: &mut egui::Ui, project: &Path) {
-        if theme::btn(ui, "Import from Godot").on_hover_text("Moves a Godot game into this project").clicked() {
+    pub(super) fn bring_in_button(&mut self, ui: &mut egui::Ui, project: &Path, another: bool) {
+        let label = if another { "Import another Godot game" } else { "Import from Godot" };
+        if theme::btn(ui, label).on_hover_text("Moves a Godot game into this project").clicked() {
             crate::ui::files::pick_folder("bring_in_game", crate::ui::files::Dialog::new);
         }
         let name = file_label(project);
@@ -483,7 +493,10 @@ impl Engine {
                 return bring_in_and_settle(project, &picked, None);
             }
         }
-        let answer = history.as_mut()?.show(ctx);
+        let asking = history.as_mut()?;
+        // One that is in the project already is only opened.
+        let main = if asking.picked.starts_with(project) { "Open" } else { "Import" };
+        let answer = asking.show(ctx, main);
         if answer.waiting() {
             return None;
         }

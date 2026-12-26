@@ -281,7 +281,12 @@ impl EngineBridge {
         if !self.workers.contains_key(root) {
             #[cfg(feature = "m-engine")]
             if !crate::modules::forge::tabs::forge::host::imported(root) {
-                let _ = crate::modules::forge::tabs::forge::host::import_project(&engine, root, false);
+                let _ = crate::modules::forge::tabs::forge::host::import_project(
+                    &engine,
+                    root,
+                    false,
+                    &crate::modules::working(crate::modules::forge::tabs::forge::host::IMPORTING),
+                );
             }
             match LintWorker::start(&engine, root) {
                 Ok(worker) => {

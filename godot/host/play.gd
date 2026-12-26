@@ -28,7 +28,7 @@ func _restore_edit_groups():
 				e[0].add_to_group(g, true)
 	edit_groups.clear()
 
-# The game's autoloads, out of the tree so they do not run while a scene is edited. They are kept, as Godot's editor keeps them: scripts are read against them (a freed one crashed the engine, and a script that takes its types from one did not compile).
+# The game's autoloads, out of the tree so they do not run while a scene is edited. They are kept, as Godot's editor keeps them: scripts are read against them (a freed one crashed the engine, and a script that takes its types from one did not compile). A game played in this process (tests) reads them by name too, so their values stay from one play to the next.
 var kept_autoloads := []
 
 func _strip_autoloads():

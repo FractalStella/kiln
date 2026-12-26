@@ -4,6 +4,7 @@ use std::{
     ffi::OsStr,
     io::{BufRead, BufReader},
     process::{Command, Stdio},
+    sync::mpsc,
 };
 
 /// Ends a program and every program it started. On Linux it must lead a process group of its own (`process_group(0)`
@@ -36,26 +37,52 @@ pub fn quiet_command(program: impl AsRef<OsStr>) -> Command {
     command
 }
 
+/// How long to wait for another line of a program that has ended.
+const LAST_LINES: std::time::Duration = std::time::Duration::from_millis(100);
+
 /// Runs a program to its end, with each line it writes in `log`.
-pub fn run(cmd: &mut Command, log: &(dyn Fn(String) + Sync)) -> anyhow::Result<()> {
-    let mut ch = cmd
+pub fn run(cmd: &mut Command, log: &dyn Fn(String)) -> anyhow::Result<()> {
+    let mut child = cmd
         // A program that asks for a password stops, instead of waiting for a terminal nobody sees.
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|x| anyhow::anyhow!("Could not start {}: {x}", cmd.get_program().to_string_lossy()))?;
-    let (so, se) = (ch.stdout.take().context("no output")?, ch.stderr.take().context("no output")?);
-    std::thread::scope(|s| {
-        s.spawn(|| {
-            for l in BufReader::new(se).lines().map_while(Result::ok) {
-                log(l)
+    let (to, lines) = mpsc::channel();
+    pass_lines(child.stdout.take().context("no output")?, to.clone());
+    pass_lines(child.stderr.take().context("no output")?, to);
+    // Until the program ends, not its output: a program that it left behind can hold that open.
+    let mut ended = None;
+    loop {
+        match lines.recv_timeout(LAST_LINES) {
+            Ok(line) => log(line),
+            Err(mpsc::RecvTimeoutError::Timeout) if ended.is_some() => break,
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+        if ended.is_none() {
+            ended = child.try_wait()?;
+        }
+    }
+    let status = match ended {
+        Some(status) => status,
+        None => child.wait()?,
+    };
+    if status.success() { Ok(()) } else { Err(anyhow::anyhow!("Stopped with {status}")) }
+}
+
+/// Sends each line on. A file name in it can be written in any encoding, so it is read as bytes.
+fn pass_lines(from: impl std::io::Read + Send + 'static, to: mpsc::Sender<String>) {
+    std::thread::spawn(move || {
+        for line in BufReader::new(from).split(b'\n').map_while(Result::ok) {
+            if to.send(String::from_utf8_lossy(&line).trim_end_matches('\r').to_string()).is_err() {
+                break;
             }
-        });
-        for l in BufReader::new(so).lines().map_while(Result::ok) {
-            log(l)
         }
     });
-    let st = ch.wait()?;
-    if st.success() { Ok(()) } else { Err(anyhow::anyhow!("Stopped with {st}")) }
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/platform/quiet_command/tests.rs"]
+mod tests;

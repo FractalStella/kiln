@@ -484,7 +484,7 @@ impl Shell {
             return;
         }
         let Some(waiting) = &mut self.projects_ui.import_history else { return };
-        match waiting.show(ctx) {
+        match waiting.show(ctx, "Import") {
             Answer::Waiting => {}
             Answer::Main => {
                 let picked = waiting.picked.clone();

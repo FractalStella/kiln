@@ -609,8 +609,16 @@ impl Overview {
                 ui.add(egui::Label::new(RichText::new(found).color(theme::TEXT_SECONDARY)).wrap());
                 ui.add_space(6.0);
                 ui.horizontal_wrapped(|ui| {
-                    if data.game.is_some()
-                        && theme::primary_button(ui, "open", "Open the game in Forge", "See scenes, scripts and press Play").clicked()
+                    // Which buttons there are is known once the folder is read. Until then the row only keeps its place.
+                    if !data.read {
+                        ui.set_invisible();
+                    }
+                    let tip = match &data.game {
+                        Some((game, ..)) if !crate::project::godot::is_game(game) => "See what opening it in Kiln does",
+                        _ => "See scenes, scripts and press Play",
+                    };
+                    if (data.game.is_some() || !data.read)
+                        && theme::primary_button(ui, "open", "Open the game in Forge", tip).clicked()
                         && let Some(m) = suite::module("engine")
                     {
                         acts.push(Do::Open(m));

@@ -240,8 +240,8 @@ impl Engine {
         self.status = "Importing the project and warming up the kiln…".into();
         self.sent_size = (0, 0);
         std::thread::spawn(move || {
-            let _working = crate::modules::working("Starting the engine");
-            let r = host::import_project(&bin, &p, false)
+            let working = crate::modules::working("Starting the engine");
+            let r = host::import_project(&bin, &p, false, &working)
                 .and_then(|_| Host::start(&bin, &p, &script, Some(c.clone()), if inproc() { dbg_port } else { None }));
             let _ = tx.send(r);
             c.request_repaint();
