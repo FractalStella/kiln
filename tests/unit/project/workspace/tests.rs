@@ -95,3 +95,13 @@ fn a_project_made_inside_a_repository_uses_that_one() {
     assert!(seen.iter().any(|c| c.path == MARK) && !seen.iter().any(|c| c.path.starts_with(".godot")));
     let _ = std::fs::remove_dir_all(top);
 }
+#[test]
+fn a_project_opens_by_its_file_or_its_folder() {
+    let root = temp("project-at");
+    assert_eq!(project_at(&root), None);
+    std::fs::write(root.join(MARK), "{}").unwrap();
+    assert_eq!(project_at(&root), Some(root.as_path()));
+    assert_eq!(project_at(&root.join(MARK)), Some(root.as_path()));
+    assert_eq!(project_at(&root.join("notes.txt")), None);
+    let _ = std::fs::remove_dir_all(root);
+}

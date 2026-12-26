@@ -1319,7 +1319,7 @@ impl Mind {
         if m.shift && press(egui::Key::Num2) {
             self.todo.push("fitsel");
         }
-        if press(egui::Key::Escape) {
+        if crate::theme::esc(ctx) {
             self.sel.clear();
             self.sel_conn = None;
             self.tool = Tool::Select;

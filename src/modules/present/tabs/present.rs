@@ -1305,10 +1305,6 @@ impl Present {
             let b = !self.one().is_some_and(|o| o.italic);
             self.each_sel(|q| q.italic = b);
         }
-        if k(egui::Key::Escape) {
-            self.sel.clear();
-            self.tool = None;
-        }
         if k(egui::Key::Enter)
             && let Some(o) = self.one()
             && o.kind.holds_text()

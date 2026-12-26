@@ -358,6 +358,16 @@ impl Shell {
     }
 
     pub(super) fn open_file(&mut self, p: PathBuf, ctx: &egui::Context) {
+        // From the command line a path can be relative.
+        let p = std::path::absolute(&p).unwrap_or(p);
+        if let Some(folder) = crate::project::workspace::project_at(&p) {
+            if self.ws.projects.iter().any(|known| known.folder == folder) {
+                self.request(Act::Project(Some(folder.to_path_buf())), ctx);
+            } else {
+                self.adopt_folder(folder, ctx);
+            }
+            return;
+        }
         if !suite::is_project(&p) {
             self.open_path(p);
             return;

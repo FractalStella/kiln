@@ -58,6 +58,14 @@ pub struct Workspace {
     pub sessions: BTreeMap<String, Session>,
 }
 
+/// The project that a file manager or the command line means: its project.kproject, or its folder.
+pub fn project_at(path: &Path) -> Option<&Path> {
+    if path.file_name().is_some_and(|name| name == MARK) {
+        return path.parent();
+    }
+    path.join(MARK).is_file().then_some(path)
+}
+
 /// The user's own folder.
 pub fn home() -> PathBuf {
     std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))

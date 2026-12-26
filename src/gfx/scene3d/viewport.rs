@@ -2111,7 +2111,12 @@ impl BuildTab {
         });
         let ctrl = m.command || m.ctrl;
         let in_uv = self.keys_in_uv(ctx);
+        // The Esc that closes a menu or leaves a field must not also drop the selection.
+        let esc_taken = crate::ui::dialog::keys::were_taken(ctx);
         for k in pressed {
+            if k == Key::Escape && esc_taken {
+                continue;
+            }
             if in_uv && !ctrl && uv_key(k) {
                 continue;
             }
