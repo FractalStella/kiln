@@ -285,6 +285,13 @@ impl Engine {
                 }
             }
         }
+        if let Some(change) = v["live"][0].as_str() {
+            let args = &v["live"][1];
+            self.live_push(change, args);
+            if let ("delete", Some(path)) = (change, args[0].as_str()) {
+                self.deselect(path);
+            }
+        }
         if let Some(s) = &mut self.scene {
             if let Some(d) = v["dirty"].as_bool() {
                 s.dirty = d;
@@ -515,11 +522,12 @@ impl Engine {
                     notify(Level::Warn, v["err"].as_str().unwrap_or("It cannot go there"));
                 }
             }
-            Rk::Mut => {
-                if let (Some(from), Some(copy)) = (v["copied"].as_str(), v["path"].as_str()) {
-                    let name = copy.rsplit('/').next().unwrap_or(copy);
-                    self.live_push("dup", &json!([from, name, v["at"]]));
+            Rk::AskDelete(path, kids) => {
+                if v["ok"] == Value::Bool(true) {
+                    self.ask_delete(path, kids);
                 }
+            }
+            Rk::Mut => {
                 if let Some((card_id, card_name)) = self.xf.x.cast_bind.take() {
                     if let Some(created) = v["path"].as_str() {
                         let created: String = created.to_string();

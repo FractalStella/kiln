@@ -140,7 +140,10 @@ impl Engine {
         if self.remote_call(m, &args) {
             return;
         }
-        self.live_push(m, &args);
+        // The others are in the reply: Forge may refuse them.
+        if matches!(m, "set" | "add" | "instance") {
+            self.live_push(m, &args);
+        }
         if m == "save" {
             self.xf.x.self_write_at = Instant::now();
         }
@@ -344,6 +347,20 @@ impl Engine {
         self.need_refresh = true;
         self.info = Value::Null;
         self.xf.x.anim_stale = true;
+    }
+
+    /// A deleted node is picked no more; the rest of what was picked stays.
+    pub(super) fn deselect(&mut self, path: &str) {
+        let gone = |picked: &str| picked.strip_prefix(path).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
+        self.xf.multi.retain(|picked| !gone(picked));
+        if gone(&self.sel) {
+            let next = self.xf.multi.first().cloned().unwrap_or_else(|| ".".into());
+            self.select(next);
+        }
+        // One node is not several: the edits would act on it, not on what is picked next.
+        if self.xf.multi.len() < 2 {
+            self.xf.multi.clear();
+        }
     }
 
     pub(super) fn main_scene(&self) -> Option<String> {

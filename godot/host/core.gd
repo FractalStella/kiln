@@ -195,9 +195,9 @@ func _own_copy(copy: Node, paths: Array, by: Node):
 	for path in paths:
 		copy.get_node(path).owner = by
 
-# Why a node cannot be taken out, moved, renamed or replaced, or "" when it can. What a placed scene or the base of an
-# inherited scene brings can only change its values here: a scene does not save that such a node is gone or elsewhere.
-func _fixed(n: Node) -> String:
+# The placed scene or the base of an inherited scene that brings a node, or "". Only its values can change here: a scene
+# does not save that such a node is gone or elsewhere.
+func _brought_by(n: Node) -> String:
 	var from := ""
 	if n.owner != null and n.owner != scene:
 		from = n.owner.scene_file_path
@@ -209,7 +209,12 @@ func _fixed(n: Node) -> String:
 				if base.get_node_path(i) == at:
 					from = base.get_path()
 			base = base.get_base_scene_state()
-	return "" if from == "" else str(n.name) + " comes from " + from.get_file() + ": change it there, or hide it here"
+	return from.get_file()
+
+# Why a node cannot be taken out, moved, renamed or replaced, or "" when it can.
+func _fixed(n: Node) -> String:
+	var from := _brought_by(n)
+	return "" if from == "" else str(n.name) + " comes from " + from + ": change it there" + (", or hide it here" if "visible" in n else "")
 
 # The first reason of several nodes.
 func _fixed_any(nodes: Array) -> String:
