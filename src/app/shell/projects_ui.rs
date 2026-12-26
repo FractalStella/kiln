@@ -83,6 +83,17 @@ impl Shell {
             }
         }
     }
+    /// Makes a folder a project, unless it is one, and opens it.
+    pub(super) fn adopt_folder(&mut self, folder: &std::path::Path, ctx: &egui::Context) {
+        match self.ws.adopt(folder) {
+            Ok(f) => {
+                self.save_workspace();
+                self.home.overview.welcome = Some(f.clone());
+                self.request(Act::Project(Some(f)), ctx);
+            }
+            Err(e) => notify(Level::Error, format!("{e:#}")),
+        }
+    }
     fn import_godot(&mut self, picked: &std::path::Path, ctx: &egui::Context) {
         self.projects_ui.import_history = Waiting::about(picked, None);
         // Plain Godot can no longer open the game once its file is renamed: ask once before.
@@ -802,14 +813,7 @@ impl Shell {
             workspace::announce(&self.ws);
         }
         if let Some(folder) = crate::ui::files::take("workspace_add") {
-            match self.ws.adopt(&folder) {
-                Ok(f) => {
-                    self.save_workspace();
-                    self.home.overview.welcome = Some(f.clone());
-                    self.request(Act::Project(Some(f)), ctx);
-                }
-                Err(e) => notify(Level::Error, format!("{e:#}")),
-            }
+            self.adopt_folder(&folder, ctx);
         }
         crate::github_login::window(ctx);
         self.version_window(ctx);

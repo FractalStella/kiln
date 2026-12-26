@@ -1525,3 +1525,19 @@ fn a_panel_edit_is_one_step_when_the_pointer_lets_go() {
     h.tab.do_undo_for_test();
     assert_ne!(h.tab.handle.read().unwrap().texel, 5.0, "undo takes the whole drag back");
 }
+#[test]
+fn the_esc_that_closes_a_drop_down_keeps_the_selection() {
+    let mut h = H::new();
+    let picked = h.tab.sel.objs.clone();
+    assert!(!picked.is_empty());
+    h.tab.set_tool(Tool::Select);
+    egui::Popup::open_id(&h.ctx, egui::Id::unique("some_list"));
+    h.frame();
+    h.key(egui::Key::Escape);
+    assert_eq!(h.tab.sel.objs, picked, "the first Esc only closes the list");
+    h.frames(2);
+    egui::Popup::close_all(&h.ctx);
+    h.frames(2);
+    h.key(egui::Key::Escape);
+    assert!(h.tab.sel.objs.is_empty(), "the next one drops the selection");
+}

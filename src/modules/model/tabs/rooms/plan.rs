@@ -709,11 +709,11 @@ impl Rooms {
             .show(ui, |ui| if self.pu.three_d { self.plan_orbit(ui) } else { self.plan_canvas(ui) });
         let typing = ui.ctx().memory(|m| m.focused().is_some());
         if !typing {
-            let (del, dup, esc, enter, keys) = ui.input(|i| {
+            let esc = theme::esc_heard(ui.ctx());
+            let (del, dup, enter, keys) = ui.input(|i| {
                 (
                     i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace),
                     i.modifiers.command && i.key_pressed(egui::Key::D),
-                    i.key_pressed(egui::Key::Escape),
                     i.key_pressed(egui::Key::Enter),
                     [egui::Key::V, egui::Key::R, egui::Key::P, egui::Key::D, egui::Key::W, egui::Key::B, egui::Key::L]
                         .map(|k| !i.modifiers.command && i.key_pressed(k)),
