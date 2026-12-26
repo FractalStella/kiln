@@ -187,6 +187,7 @@ call("anchors", ["Box", 15]); pr = call("props", ["Box", []]); check("anchors fi
 call("undo"); pr = call("props", ["Box", []]); check("anchors undo as one step", any(i.get("n") == "layout_mode" and i.get("s") == "0" for i in pr["props"]) and not any(i.get("n") == "anchors_preset" for i in pr["props"]))
 call("xbegin", [["Box"]]); call("xdrag", ["rect", 4, 20, 10]); call("xend"); pr = call("props", ["Box", []])
 check("the rect tool resizes", any(i.get("n") == "size" and i.get("s") == "Vector2(100, 90)" for i in pr["props"]))
+call("add", [".", "CanvasLayer", "Hud"]); call("add", ["Hud", "ColorRect", "Bar"]); call("cam2", [0.5, 10, 20]); bar = call("info", ["Hud/Bar"]); check("a canvas layer moves with the view", bar["gt"][0] == 0.5 and bar["gt"][4:] == [bar["gw"][4] * 0.5 + 10, bar["gw"][5] * 0.5 + 20]); call("cam2", [1, 0, 0])
 # ---- 2d shapes and guides
 call("open", ["res://t2.tscn"]); call("cam2", [1.0, 0, 0])
 call("add", [".", "Polygon2D", "Poly"]); call("poly_set", ["Poly", [[0, 0], [100, 0], [100, 100]]]); pg = call("poly_get", ["Poly"])

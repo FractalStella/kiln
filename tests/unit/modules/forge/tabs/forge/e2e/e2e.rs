@@ -5675,7 +5675,7 @@ fn e2e_alt_dragging_a_node_onto_another_puts_it_under_that_node() {
     h.state_mut().eng.open_scene("res://scenes/drop.tscn".into());
     until(&mut h, 30, "drop scene", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path.ends_with("drop.tscn")));
     wait_frames(&mut h, 8);
-    let asked = h.state_mut().eng.host.as_mut().unwrap().eval("extends RefCounted\nfunc run():\n\tvar host = Engine.get_main_loop()\n\tvar at = host.view.canvas_transform * host.scene.get_node(\"Box\").global_position\n\treturn \"%f %f\" % [at.x, at.y]\n");
+    let asked = h.state_mut().eng.host.as_mut().unwrap().eval("extends RefCounted\nfunc run():\n\tvar host = Engine.get_main_loop()\n\tvar at = host.view.global_canvas_transform * host.scene.get_node(\"Box\").global_position\n\treturn \"%f %f\" % [at.x, at.y]\n");
     wait_frames(&mut h, 4);
     let reply = asked.recv_timeout(Duration::from_secs(20)).unwrap();
     let at: Vec<f64> = reply.split_whitespace().map(|v| v.parse().unwrap()).collect();

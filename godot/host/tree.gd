@@ -387,7 +387,7 @@ func _place_new(n: Node):
 	if n is Node3D and cam3 != null and scene is Node3D:
 		n.global_position = Vector3(snappedf(cam3s["tx"], 0.5), snappedf(cam3s["ty"], 0.5), snappedf(cam3s["tz"], 0.5))
 	elif n is Node2D:
-		var centre: Vector2 = view.canvas_transform.affine_inverse() * (Vector2(size) * 0.5)
+		var centre: Vector2 = view.global_canvas_transform.affine_inverse() * (Vector2(size) * 0.5)
 		n.global_position = centre.snapped(Vector2(8, 8))
 
 # A screen node that needs no room of its own (a colour block, a panel) would come in at 0x0: nothing to see or drag.

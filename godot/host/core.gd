@@ -260,14 +260,19 @@ func _local_rect(n: CanvasItem) -> Rect2:
 			return r
 	return Rect2()
 
+# Where a 2D node is in the scene, also under a canvas layer, and where the view shows it.
+func _in_scene(n: CanvasItem) -> Transform2D:
+	return n.get_global_transform_with_canvas()
+
+func _in_view(n: CanvasItem) -> Transform2D:
+	return view.global_canvas_transform * _in_scene(n)
+
 func _hit2d(n: CanvasItem, p: Vector2, near: float) -> bool:
-	if n is Control:
-		return n.get_global_rect().has_point(p)
-	if not (n is Node2D):
+	if not (n is Control or n is Node2D):
 		return false
-	if _local_rect(n).has_point(n.get_global_transform().affine_inverse() * p):
+	if _local_rect(n).has_point(_in_scene(n).affine_inverse() * p):
 		return true
-	return near > 0.0 and n.global_position.distance_to(p) < near
+	return n is Node2D and near > 0.0 and _in_scene(n).origin.distance_to(p) < near
 
 func _is_locked(n: Node) -> bool:
 	var cur: Node = n

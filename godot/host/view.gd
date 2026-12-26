@@ -97,7 +97,8 @@ func _api_view_mode(a):
 
 func _apply_cam2():
 	var z: float = cam2["zoom"]
-	view.canvas_transform = Transform2D(Vector2(z, 0), Vector2(0, z), Vector2(cam2["ox"], cam2["oy"]))
+	# The global one moves the canvas layers too, such as a HUD: they ignore the other.
+	view.global_canvas_transform = Transform2D(Vector2(z, 0), Vector2(0, z), Vector2(cam2["ox"], cam2["oy"]))
 
 var cam_tick := 0
 
@@ -447,7 +448,7 @@ func _frame_bounds2() -> Rect2:
 			local = Rect2(Vector2.ZERO, n.size)
 			ok = true
 		if ok:
-			var t: Transform2D = n.get_global_transform()
+			var t: Transform2D = _in_scene(n)
 			var pts := [t * local.position, t * Vector2(local.end.x, local.position.y), t * local.end, t * Vector2(local.position.x, local.end.y)]
 			for p in pts:
 				if not have:
@@ -487,11 +488,11 @@ func _api_focus(a):
 		_apply_cam3()
 		return _ok({"cam3": cam3s})
 	if n is CanvasItem:
-		var p: Vector2 = n.get_global_transform().origin
+		var p: Vector2 = _in_scene(n).origin
 		var z: float = cam2["zoom"]
 		var local := _local_rect(n)
 		if local.size.x > 0.0 and local.size.y > 0.0:
-			var gt: Transform2D = n.get_global_transform()
+			var gt: Transform2D = _in_scene(n)
 			var gs: Vector2 = gt.get_scale().abs()
 			var w: float = local.size.x * gs.x
 			var h: float = local.size.y * gs.y

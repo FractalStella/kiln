@@ -13,7 +13,7 @@ func _other_boxes(main: Node) -> Array:
 		var n = _node(str(path))
 		if n == main or not (n is CanvasItem) or not n.is_visible_in_tree():
 			continue
-		var in_scene: Transform2D = view.canvas_transform.affine_inverse() * n.get_global_transform_with_canvas()
+		var in_scene: Transform2D = _in_scene(n)
 		var box := _local_rect(n)
 		var corners := []
 		for corner in [box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)]:
@@ -27,9 +27,9 @@ func _api_info(a):
 	if n == null:
 		return _ok({"k": ""})
 	if n is CanvasItem:
-		var t: Transform2D = n.get_global_transform_with_canvas()
+		var t: Transform2D = _in_view(n)
 		var r := _local_rect(n)
-		var wt: Transform2D = view.canvas_transform.affine_inverse() * t
+		var wt: Transform2D = _in_scene(n)
 		return _ok({"k": "2d", "gt": [t.x.x, t.x.y, t.y.x, t.y.y, t.origin.x, t.origin.y], "gw": [wt.x.x, wt.x.y, wt.y.x, wt.y.y, wt.origin.x, wt.origin.y], "r": [r.position.x, r.position.y, r.size.x, r.size.y], "ctl": n is Control, "others": _other_boxes(n)})
 	if n is Node3D and cam3 != null:
 		var o: Vector3 = n.global_position
@@ -93,7 +93,7 @@ func _api_pick(a):
 			elif n != scene and _near_point(n, at):
 				pt_best = _path(n)
 		return {"path": _grouped(best if best != "" else pt_best)}
-	var inv2: Transform2D = view.canvas_transform.affine_inverse()
+	var inv2: Transform2D = view.global_canvas_transform.affine_inverse()
 	var p: Vector2 = inv2 * Vector2(sx, sy)
 	var zoom: float = cam2["zoom"]
 	var found := ""
@@ -140,7 +140,7 @@ func _api_pick_all(a):
 			if hit:
 				found.append(_path(n))
 		elif flat and n is CanvasItem and n.is_visible_in_tree():
-			if _hit2d(n, view.canvas_transform.affine_inverse() * at, 14.0 / float(cam2["zoom"])):
+			if _hit2d(n, view.global_canvas_transform.affine_inverse() * at, 14.0 / float(cam2["zoom"])):
 				found.push_front(_path(n))
 	return _ok({"paths": found})
 
@@ -397,7 +397,7 @@ func _api_set_pivot(a):
 	var n = _node(a[0])
 	if n == null or n == scene or not (n is Node2D or n is Control):
 		return _err("Pick a 2D node first")
-	var at: Vector2 = view.canvas_transform.affine_inverse() * Vector2(a[1], a[2])
+	var at: Vector2 = view.global_canvas_transform.affine_inverse() * Vector2(a[1], a[2])
 	var entries := []
 	var change := func(target: Object, key: String, value):
 		var old = target.get(key)
@@ -442,8 +442,7 @@ func _api_pick_rect(a):
 			if n.is_visible_in_tree() and not cam3.is_position_behind(n.global_position) and r.has_point(cam3.unproject_position(n.global_position)):
 				out.append(_path(n))
 		elif n is CanvasItem and n.is_visible_in_tree():
-			var inv: Transform2D = view.canvas_transform
-			var sp: Vector2 = inv * n.get_global_transform().origin if not (n is Control) else inv * n.get_global_rect().get_center()
+			var sp: Vector2 = _in_view(n) * (_local_rect(n).get_center() if n is Control else Vector2.ZERO)
 			if r.has_point(sp):
 				out.append(_path(n))
 	return _ok({"paths": out})

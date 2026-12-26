@@ -729,7 +729,7 @@ func _api_scatter(a):
 func _api_match_view(a):
 	var n = _node(a[0])
 	if n is Camera2D:
-		var shown: Transform2D = view.canvas_transform
+		var shown: Transform2D = view.global_canvas_transform
 		var zoom: Vector2 = shown.get_scale().max(Vector2.ONE * 0.001)
 		var game := float(ProjectSettings.get_setting("display/window/size/viewport_width", 1152))
 		_record({"k": "multi", "entries": [_prop_entry(n, "global_position", shown.affine_inverse() * (Vector2(view.size) * 0.5)), _prop_entry(n, "zoom", zoom * game / maxf(view.size.x, 1.0))]})
