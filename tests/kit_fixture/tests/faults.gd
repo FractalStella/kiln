@@ -372,6 +372,16 @@ func _dialogue() -> void:
 	ok("a save in a conversation that was renamed keeps its variables and plays nothing", not renamed.is_running() and renamed.get_variable("who") == "Bob")
 	renamed.free()
 	ok("a load shows the line of the save again", said.size() == 3 and said[2] == said[0] and talk.get_variable("who") == "Bob")
+	talk.start("question")
+	talk.advance()
+	var asked: Array = said[-1]
+	kept = JSON.parse_string(JSON.stringify(talk.save_state()))
+	talk.choose(1)
+	offered[0] = 0
+	talk.load_state(kept)
+	ok("a save at a choice comes back with its question", talk.state == KilnDialogue.State.LINE and said[-1] == asked and asked[1] == "Who goes there?")
+	talk.advance()
+	ok("and then with its answers", talk.state == KilnDialogue.State.CHOICE and offered[0] == 2)
 	talk.free()
 
 

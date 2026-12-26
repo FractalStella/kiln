@@ -51,6 +51,8 @@ var _base_dir: String = ""
 var _graph_of: Dictionary = {}
 # The line on screen or waiting, as KilnInk gave it.
 var _line: Dictionary = {}
+# The line that led to the choice on screen.
+var _question: Dictionary = {}
 var _functions: Dictionary = {}
 var _known_values: Dictionary = {}
 var _tex_cache: Dictionary = {}
@@ -185,6 +187,7 @@ func advance() -> void:
 func choose(index: int) -> void:
 	if state != State.CHOICE or not _ink.choose(index):
 		return
+	_question = {}
 	_run()
 
 
@@ -198,7 +201,8 @@ func stop() -> void:
 
 ## What to keep in a save. It still loads after the story was changed: it then goes on from the last choice.
 func save_state() -> Dictionary:
-	return {"ink": _ink.save_state() if _ink != null else "", "state": int(state), "line": _line.duplicate(true)}
+	var line := _question if state == State.CHOICE else _line
+	return {"ink": _ink.save_state() if _ink != null else "", "state": int(state), "line": line.duplicate(true)}
 
 
 func load_state(saved: Dictionary) -> void:
@@ -219,9 +223,11 @@ func load_state(saved: Dictionary) -> void:
 		_finish()
 		return
 	_open = true
-	# In the very same story the line of the save is past already.
-	if restored == RESTORED_EXACT and (was == State.LINE or was == State.WAIT):
-		_line = saved.get("line", {})
+	_question = {}
+	var line: Dictionary = saved.get("line", {})
+	# In the very same story the line of the save is past already. A choice comes back with its question first.
+	if restored == RESTORED_EXACT and not line.is_empty():
+		_line = line
 		if was == State.WAIT:
 			_enter()
 		else:
@@ -273,6 +279,7 @@ func _finish() -> void:
 	state = State.IDLE
 	_wait_token += 1
 	_line = {}
+	_question = {}
 	if _open:
 		_open = false
 		dialogue_finished.emit()
@@ -340,6 +347,7 @@ func _present() -> void:
 	for own: String in ["node", "speaker", "expression", "wait"]:
 		tags.erase(own)
 	state = State.LINE
+	_question = _line
 	line_shown.emit(speaker, _take_tags(text, tags), expression, _portrait(speaker, expression), tags)
 
 

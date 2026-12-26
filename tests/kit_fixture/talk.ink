@@ -4,6 +4,11 @@ VAR who = "Mira"
 === ask ===
 * [Once] -> ask
 + [Again] -> ask
+=== question ===
+Guard: Who goes there?
+* [Me] -> greet
+* [Nobody] -> empty
+* -> END
 === empty ===
 -> END
 === greet ===
