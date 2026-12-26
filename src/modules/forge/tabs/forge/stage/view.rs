@@ -735,6 +735,13 @@ impl Engine {
         let units = f32s(&info["u"]);
         let ax3: Vec<Vec<f32>> = info["ax"].as_array().map(|a| a.iter().map(f32s).collect()).unwrap_or_default();
         let ember = Stroke::new(1.5, theme::ACCENT);
+        if k_info == "2d" {
+            for corners in self.info["others"].as_array().into_iter().flatten() {
+                let corners = corners.as_array().into_iter().flatten().map(f32s).filter(|at| at.len() == 2);
+                let corners = corners.map(|at| Pos2::from(mapper.to_screen(at[0], at[1]))).collect();
+                painter.add(egui::Shape::closed_line(corners, ember));
+            }
+        }
         if k_info == "2d" && gt.len() == 6 && rr.len() == 4 {
             let map = |px: f32, py: f32| to_screen(gt[0] * px + gt[2] * py + gt[4], gt[1] * px + gt[3] * py + gt[5]);
             if rr[2] > 0.0 || rr[3] > 0.0 {

@@ -6,6 +6,22 @@ func _api_select(a):
 	sel_paths = a[0] if a[0] is Array else [a[0]]
 	return _ok()
 
+# The corners, in the scene, of every selected 2D node but the main one: its box is drawn with the handles.
+func _other_boxes(main: Node) -> Array:
+	var out := []
+	for path in sel_paths:
+		var n = _node(str(path))
+		if n == main or not (n is CanvasItem) or not n.is_visible_in_tree():
+			continue
+		var in_scene: Transform2D = view.canvas_transform.affine_inverse() * n.get_global_transform_with_canvas()
+		var box := _local_rect(n)
+		var corners := []
+		for corner in [box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)]:
+			var at: Vector2 = in_scene * corner
+			corners.append([at.x, at.y])
+		out.append(corners)
+	return out
+
 func _api_info(a):
 	var n = _node(a[0])
 	if n == null:
@@ -14,7 +30,7 @@ func _api_info(a):
 		var t: Transform2D = n.get_global_transform_with_canvas()
 		var r := _local_rect(n)
 		var wt: Transform2D = view.canvas_transform.affine_inverse() * t
-		return _ok({"k": "2d", "gt": [t.x.x, t.x.y, t.y.x, t.y.y, t.origin.x, t.origin.y], "gw": [wt.x.x, wt.x.y, wt.y.x, wt.y.y, wt.origin.x, wt.origin.y], "r": [r.position.x, r.position.y, r.size.x, r.size.y], "ctl": n is Control})
+		return _ok({"k": "2d", "gt": [t.x.x, t.x.y, t.y.x, t.y.y, t.origin.x, t.origin.y], "gw": [wt.x.x, wt.x.y, wt.y.x, wt.y.y, wt.origin.x, wt.origin.y], "r": [r.position.x, r.position.y, r.size.x, r.size.y], "ctl": n is Control, "others": _other_boxes(n)})
 	if n is Node3D and cam3 != null:
 		var o: Vector3 = n.global_position
 		if cam3.is_position_behind(o):

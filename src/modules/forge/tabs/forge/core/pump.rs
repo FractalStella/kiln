@@ -456,6 +456,7 @@ impl Engine {
             }
             Rk::Boxed => {
                 let paths: Vec<String> = crate::util::json::strings(&v["paths"]);
+                self.xf.multi_from = None;
                 if let Some(f) = paths.first().cloned() {
                     self.xf.multi = if paths.len() > 1 { paths } else { vec![] };
                     self.select(f);

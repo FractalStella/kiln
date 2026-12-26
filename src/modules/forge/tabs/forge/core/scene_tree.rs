@@ -174,6 +174,25 @@ impl Engine {
         });
     }
 
+    /// The nodes that have a row now, from top to bottom.
+    pub(super) fn shown_nodes(&self) -> Vec<String> {
+        fn add(engine: &Engine, node: &Value, filter: &str, shown: &mut Vec<String>) {
+            if !filter.is_empty() && !subtree_matches(node, filter) {
+                return;
+            }
+            let path = node["p"].as_str().unwrap_or(".");
+            shown.push(path.to_string());
+            if engine.expanded.contains(path) || !filter.is_empty() {
+                node["k"].as_array().into_iter().flatten().for_each(|kid| add(engine, kid, filter, shown));
+            }
+        }
+        let mut shown = vec![];
+        if let Some(scene) = &self.scene {
+            add(self, &scene.tree, &self.xf.filter.trim().to_lowercase(), &mut shown);
+        }
+        shown
+    }
+
     fn tree_row(&self, ui: &mut egui::Ui, n: &Value, at: Spot, types: bool, acts: &mut Vec<Act>) {
         let filter = self.xf.filter.trim().to_lowercase();
         if !filter.is_empty() && !subtree_matches(n, &filter) {
@@ -261,8 +280,9 @@ impl Engine {
             });
         }
         if resp.clicked() {
-            let add = ui.input(|i| i.modifiers.command || i.modifiers.shift);
-            acts.push(if add { Act::Multi(path.to_string()) } else { Act::Select(path.to_string()) });
+            let (add, range) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
+            let path = path.to_string();
+            acts.push(if add || range { Act::Multi { path, range } } else { Act::Select(path) });
         }
         if resp.double_clicked() {
             acts.push(Act::StartRename(path.to_string()));
