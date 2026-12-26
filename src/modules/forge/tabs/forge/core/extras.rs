@@ -1,5 +1,17 @@
 use super::*;
 
+/// A scene to open once its files are imported.
+pub struct OpenWaiting {
+    pub scene: String,
+    /// Its recovery copy, when that is the one asked for.
+    pub copy: Option<String>,
+    /// `scene_edits` at the click, and when that was.
+    pub edits: u64,
+    pub since: Instant,
+    /// For the open scene, read again: the copy of its new version.
+    pub kept: Option<PathBuf>,
+}
+
 pub struct Extras {
     pub lint: super::engine_lint::LintState,
     pub ops: super::scene_ops::Ops,
@@ -94,6 +106,11 @@ pub struct Extras {
     pub pending_import: Vec<PathBuf>,
     pub import_due: Option<Instant>,
     pub edit_imports: Vec<(std::sync::mpsc::Receiver<bool>, Vec<PathBuf>)>,
+    pub open_waiting: Option<OpenWaiting>,
+    /// Grows with every change made to a scene, never goes back.
+    pub scene_edits: u64,
+    /// Files that went through an import, with their time then: a scene no longer waits for one the engine could not import.
+    pub import_tried: std::collections::HashMap<PathBuf, std::time::SystemTime>,
     pub asset_jobs: Vec<(std::sync::mpsc::Receiver<bool>, String)>,
     pub eval_out: String,
     pub lib_dir: String,
@@ -230,6 +247,9 @@ impl Default for Extras {
             pending_import: vec![],
             import_due: None,
             edit_imports: vec![],
+            open_waiting: None,
+            scene_edits: 0,
+            import_tried: Default::default(),
             asset_jobs: vec![],
             eval_out: String::new(),
             lib_dir: String::new(),
