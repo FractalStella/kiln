@@ -11,6 +11,13 @@ fn a_property_edit_names_the_node_then_sets_it() {
 }
 
 #[test]
+fn a_moved_node_takes_its_new_parent_place_and_name() {
+    let out = messages("reparent", &json!(["A/B", ".", 2, "C"]), &mut 0);
+    let said = |text: &str| Var::Str(text.into());
+    assert_eq!(out, vec![("scene:live_reparent_node", vec![said("A/B"), said("."), said("C"), Var::Int(2)])]);
+}
+
+#[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_live_edits_reach_a_running_game() {
     let engine: PathBuf = PathBuf::from(std::env::var("KILN_GODOT").expect("KILN_GODOT"));

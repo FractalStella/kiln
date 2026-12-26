@@ -247,13 +247,20 @@ call("cam2", [1, 0, 0])
 def stays(what, path):
     for m, a in (("delete", [path]), ("rename", [path, "Zed"]), ("reparent", [path, "."]), ("drop_into", [path, 5, 5]), ("nudge", [path, 1]), ("move", [path, 0]), ("group", [[path]]), ("ungroup", [path]), ("make_bones", [[path]]), ("change_type", [path, "Sprite2D"])):
         r = call(m, a)
-        check(m + " leaves " + what, not r.get("ok") and "comes from part.tscn" in r.get("err", "") and not dirty())
+        check(m + " leaves " + what, not r.get("ok") and "comes from part.tscn" in r.get("err", "") and "live" not in r and not dirty())
+    check("no question before deleting " + what, not call("can_delete", [path]).get("ok"))
 call("open", ["res://placed.tscn"]); call("editable", ["Holder/Part", True]); call("save")
 stays("a part of a placed scene", "Holder/Part/Own")
 stays("a deep part of a placed scene", "Holder/Part/Own/Deep")
 check("a placed scene with parts cannot change its type", "Unlink" in call("change_type", ["Holder/Part", "Sprite2D"]).get("err", "") and not dirty())
 for m, a in (("rename", ["Holder/Part/Mine", "Yours"]), ("delete", ["Holder/Part/Yours"]), ("rename", ["Holder/Part", "Piece"]), ("delete", ["Holder/Piece"])):
     check(m + " works on the scene's own " + a[0], call(m, a).get("ok"))
+# What a running game is told to do as well.
+call("open", ["res://placed.tscn"])
+for m, a, told in (("rename", ["Other", "Last"], ["reparent", ["Other", ".", 1, "Last"]]), ("dup", ["Last"], ["dup", ["Last", "Last2", 2]]), ("reparent", ["Last2", "Holder"], ["reparent", ["Last2", "Holder", 1, "Last2"]]), ("delete", ["Holder/Last2"], ["delete", ["Holder/Last2"]])):
+    check(m + " tells a running game", call(m, a).get("live") == told)
+call("copy", [["Holder"]]); call("copy", [["Gone"]]); check("copying a node that is gone keeps what was copied", call("paste", ["."]).get("ok") and call("props", ["Holder2", []]).get("ok"))
+check("a second delete of the same node is quiet", call("delete", ["Holder2"]).get("live") and call("delete", ["Holder2"]).get("ok"))
 call("open", ["res://outer.tscn"]); call("editable", ["Placed", True]); call("save")
 check("a placed scene in a placed scene cannot be unlinked", "comes from placed.tscn" in call("make_local", ["Placed/Holder/Part"]).get("err", "") and not dirty())
 check("nor is it put back as another scene", "not put back" in call("save_branch", ["Placed/Holder/Part", "res://branch.tscn", True]).get("err", "") and not dirty())

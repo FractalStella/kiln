@@ -432,9 +432,9 @@ func _api_save_branch(a):
 	if e != OK:
 		return _err("Could not save: " + error_string(e))
 	if a.size() > 2 and bool(a[2]) and n != scene:
-		var why := _fixed(n)
-		if why != "":
-			return _err("Saved as " + str(a[1]).get_file() + ", but not put back here. " + why)
+		var from := _brought_by(n)
+		if from != "":
+			return _err("Saved as " + str(a[1]).get_file() + ", but not put back here: " + str(n.name) + " comes from " + from + ". Change it there")
 		var ps2 = ResourceLoader.load(str(a[1]), "PackedScene", ResourceLoader.CACHE_MODE_REPLACE)
 		if ps2 is PackedScene:
 			var inst: Node = _edit_instantiate(ps2)
