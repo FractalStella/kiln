@@ -31,6 +31,25 @@
  }
  
  void runner_impl::save()
+--- a/inkcpp/story_impl.cpp
++++ b/inkcpp/story_impl.cpp
+@@ -183,9 +183,13 @@
+ 	// For *untracked* containers (no marker emitted, e.g. unlabeled choice bodies c-0, c-1) jump()
+ 	// does NOT advance _ptr, so (_ptr - 6) is 6 bytes BEFORE the container — the hash-entry offset
+ 	// is actually (_ptr - instructions) == (offset + 6).  Try both.
+-	for (uint32_t i = 0; i < _container_hash_size; ++i) {
+-		if (_container_hash[i]._offset == offset || _container_hash[i]._offset == offset + 6) {
+-			return _container_hash[i]._hash;
++	// Kiln: one after the other. A knot that begins with {first|second} has that part 6 bytes on, and the part is no
++	// place to go back to in a changed story.
++	for (uint32_t place : {offset, offset + 6}) {
++		for (uint32_t i = 0; i < _container_hash_size; ++i) {
++			if (_container_hash[i]._offset == place) {
++				return _container_hash[i]._hash;
++			}
+ 		}
+ 	}
+ 
 --- a/inkcpp_compiler/binary_emitter.cpp
 +++ b/inkcpp_compiler/binary_emitter.cpp
 @@ -12,6 +12,7 @@
@@ -125,15 +144,23 @@
  	container_data*      _current;
 --- a/inkcpp_compiler/binary_stream.cpp
 +++ b/inkcpp_compiler/binary_stream.cpp
-@@ -24,7 +24,7 @@
+@@ -18,14 +18,13 @@
+ 		size_t binary_stream::write(const std::string& value)
+ 		{
+ 			constexpr byte_t ZERO = 0;
+-			size_t           len;
++			size_t           len = 0;
+ 			if (value.length()) {
+ 				len = write(
  				    reinterpret_cast<const byte_t*>(value.c_str()), static_cast<size_t>(value.length())
  				);
- 			} else {
+-			} else {
 -				len = write(' ');
-+				len = 0;
  			}
++			// Kiln: an empty text was written as a space, so a function that got "" saw " ".
  			len += write(ZERO);
  			return len;
+ 		}
 --- a/inkcpp_compiler/json_compiler.cpp
 +++ b/inkcpp_compiler/json_compiler.cpp
 @@ -214,7 +214,7 @@

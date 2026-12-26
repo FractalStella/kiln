@@ -1,5 +1,5 @@
 // Checks kiln_ink::Player without Godot. Not in tests/unit, which is Rust: tools/ink_check.sh builds and runs it with
-// the compiled JSON of gate, gate_changed, gate_renamed, gate_fewer, gate_inline, circles, empty_text and parts.
+// the compiled JSON of gate, gate_changed, gate_renamed, gate_fewer, gate_inline, circles, empty_text, parts and parts_changed.
 #include "ink_player.h"
 
 #include <cstdio>
@@ -63,7 +63,7 @@ static int saves_everywhere(const std::string &p_story, int p_first) {
 }
 
 int main(int argc, char **argv) {
-	if (argc != 9) {
+	if (argc != 10) {
 		return 2;
 	}
 	std::string gate = story(argv[1]), changed = story(argv[2]), renamed = story(argv[3]);
@@ -210,6 +210,10 @@ int main(int argc, char **argv) {
 		saves += saves_everywhere(parts, first);
 	}
 	CHECK(saves > 30);
+	Player began, changed_parts;
+	CHECK(began.open(parts) && began.jump("hub") && changed_parts.open(story(argv[9])));
+	CHECK(changed_parts.load(began.save(), how) && how == Loaded::CHECKPOINT);
+	CHECK(changed_parts.next(line) && line.text == "Now with lamp, key.");
 	Player listed;
 	CHECK(listed.open(parts) && std::get<std::string>(listed.variables()["bag"]) == "lamp, key");
 	// A tunnel has nowhere to go back to when a game starts there.

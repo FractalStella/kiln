@@ -53,7 +53,7 @@ dlg.start("Sample: The Gatekeeper")
 ## Variables, expressions, saving
 Variables come from the story's own defaults: `set_variable()`, `get_variable()`.
 Conditions and values in the story are Ink's. `evaluate("...")` works out a Godot expression over the story's variables.
-`save_state()` / `load_state(dict)` store the variables, the place in the story and which options were taken; loading shows the current line or choice again. A save still loads after the story changed: it goes on from the last choice, or from the start of its conversation when that choice is gone. When the conversation itself is gone or was renamed, only the variables come back and no conversation is open. Saves from before Ink load too, at the start of their conversation.
+`save_state()` / `load_state(dict)` store the variables, the place in the story and which options were taken; loading shows the current line again; a choice comes back with the line that led to it, and `advance()` then shows its options. A save still loads after the story changed: it goes on from the last choice, or from the start of its conversation when that choice is gone. When the conversation itself is gone or was renamed, only the variables come back and no conversation is open. Saves from before Ink load too, at the start of their conversation.
 
 A story that goes in circles without a line or a choice stops with an error instead of hanging the game.
 

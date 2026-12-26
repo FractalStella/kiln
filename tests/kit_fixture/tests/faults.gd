@@ -382,6 +382,8 @@ func _dialogue() -> void:
 	ok("a save at a choice comes back with its question", talk.state == KilnDialogue.State.LINE and said[-1] == asked and asked[1] == "Who goes there?")
 	talk.advance()
 	ok("and then with its answers", talk.state == KilnDialogue.State.CHOICE and offered[0] == 2)
+	talk.start("ask")
+	ok("a choice without a question does not get the one of another conversation", talk.state == KilnDialogue.State.CHOICE and talk.save_state()["line"].is_empty())
 	talk.free()
 
 

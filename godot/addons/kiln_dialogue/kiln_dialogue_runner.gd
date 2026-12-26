@@ -169,6 +169,7 @@ func start(graph_name: String) -> void:
 		push_warning("KilnDialogue: unknown conversation '%s'" % graph_name)
 		return
 	_wait_token += 1
+	_question = {}
 	_open = true
 	dialogue_started.emit(str(graph.get("name", graph_name)))
 	_run()

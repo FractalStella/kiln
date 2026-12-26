@@ -5176,10 +5176,12 @@ fn e2e_a_duplicated_node_gets_its_own_built_in_shape() {
     h.state_mut().eng.call("open", json!(["res://shapes.tscn"]), Rk::Open("res://shapes.tscn".to_string()));
     wait_frames(&mut h, 3);
     h.state_mut().eng.call("dup", json!(["Shape"]), Rk::Mut);
+    // The copy's shape is in no file yet.
+    h.state_mut().eng.call("dup", json!(["Shape2"]), Rk::Mut);
     wait_frames(&mut h, 3);
     h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
-    until(&mut h, 30, "two separate shapes are saved", |_| {
-        std::fs::read_to_string(proj.join("shapes.tscn")).unwrap().matches("[sub_resource type=\"RectangleShape2D\"").count() == 2
+    until(&mut h, 30, "three separate shapes are saved", |_| {
+        std::fs::read_to_string(proj.join("shapes.tscn")).unwrap().matches("[sub_resource type=\"RectangleShape2D\"").count() == 3
     });
 }
 
