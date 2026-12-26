@@ -94,6 +94,21 @@ fn longest_number((low, high): (f64, f64), decimals: usize) -> String {
     format!("{sign}{}{part}", "0".repeat(most))
 }
 
+/// Gives the text field `id` the keyboard with all of its text selected, so typing replaces it.
+pub fn focus_all(ctx: &egui::Context, id: Id) {
+    focus_from(ctx, id, 0);
+}
+
+/// Like `focus_all`, but the first `keep` letters stay when something is typed.
+pub fn focus_from(ctx: &egui::Context, id: Id, keep: usize) {
+    let mut state = egui::TextEdit::load_state(ctx, id).unwrap_or_default();
+    // egui keeps a cursor inside the text it finds.
+    let part = egui::text::CCursorRange::two(egui::text::CCursor::new(keep), egui::text::CCursor::new(usize::MAX));
+    state.cursor.set_char_range(Some(part));
+    state.store(ctx, id);
+    ctx.memory_mut(|m| m.request_focus(id));
+}
+
 #[must_use]
 pub struct TextEdit<'t> {
     edit: egui::TextEdit<'t>,

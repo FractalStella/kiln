@@ -75,7 +75,7 @@ pub struct Code {
     run_term: Option<crate::ui::code::terminal::Terminal>,
     /// The Terminal panel shows Run's console.
     show_run: bool,
-    /// The widget of a terminal that was clicked last: while it has the keyboard, Code takes no keys.
+    /// The widget of the terminal drawn last: while it has the keyboard, Code takes no keys.
     term_focus: Option<egui::Id>,
     term_dir: Option<PathBuf>,
     pub checks: checks::Checks,

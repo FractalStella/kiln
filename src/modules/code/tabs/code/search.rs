@@ -304,7 +304,7 @@ impl Code {
         ui.horizontal(|ui| {
             let r = ui.add(crate::theme::kit::TextEdit::search(&mut self.folder.q.text, "Find in every file").desired_width(260.0));
             if std::mem::take(&mut self.folder.focus) {
-                r.request_focus();
+                crate::theme::kit::focus_all(ui.ctx(), r.id);
             }
             if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                 go = true;

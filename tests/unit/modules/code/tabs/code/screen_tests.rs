@@ -184,6 +184,26 @@ fn a_clicked_terminal_keeps_the_keyboard() {
     assert!(focused.is_some_and(crate::modules::is_keyboard_owner), "else Kiln takes the keyboard back at once");
 }
 
+fn command(key: egui::Key) -> Vec<egui::Event> {
+    let modifiers = egui::Modifiers::COMMAND | egui::Modifiers::CTRL;
+    vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }]
+}
+
+#[test]
+fn typing_in_a_find_field_opened_again_replaces_the_old_text() {
+    let (dir, mut s) = script();
+    let typed = |s: &Screen| s.code.find.as_ref().map(|f| f.q.text.clone()).unwrap_or_default();
+    s.press(command(egui::Key::F));
+    s.write("speed");
+    s.press(command(egui::Key::F));
+    s.write("walk");
+    assert_eq!(typed(&s), "walk");
+    s.press(command(egui::Key::G));
+    s.write("3");
+    assert_eq!(typed(&s), ":3", "the colon of go to line stays");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn closing_other_tabs_asks_about_the_changed_ones_only() {
     let (dir, mut s) = script();
