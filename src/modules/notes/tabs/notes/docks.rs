@@ -431,11 +431,7 @@ impl Notes {
             .show(ui);
         if std::mem::take(&mut self.focus_name) {
             // All of it selected, so that typing replaces "New note".
-            let mut state = out.state;
-            let at = |i| egui::text::CCursor::new(egui::text::CharIndex(i));
-            state.cursor.set_char_range(Some(egui::text::CCursorRange::two(at(0), at(n.title.chars().count()))));
-            state.store(ui.ctx(), out.response.id);
-            out.response.request_focus();
+            kit::focus_all(ui.ctx(), out.response.id);
         }
         let lost = out.response.lost_focus();
         if (out.response.has_focus() || out.response.changed()) && self.renaming.as_ref().is_none_or(|r| r.0 != before.0) {

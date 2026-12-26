@@ -424,12 +424,10 @@ pub fn first_field(resp: &Response, line: bool) {
     let ctx = &resp.ctx;
     if resp.enabled() && ctx.data(|d| d.get_temp::<Option<LayerId>>(first_field_key())).flatten() == Some(resp.layer_id) {
         ctx.data_mut(|d| d.insert_temp(first_field_key(), None::<LayerId>));
-        resp.request_focus();
         if line {
-            let mut state = egui::TextEdit::load_state(ctx, resp.id).unwrap_or_default();
-            let at = |i| egui::text::CCursor::new(egui::text::CharIndex(i));
-            state.cursor.set_char_range(Some(egui::text::CCursorRange::two(at(0), at(usize::MAX))));
-            state.store(ctx, resp.id);
+            kit::focus_all(ctx, resp.id);
+        } else {
+            resp.request_focus();
         }
     }
 }

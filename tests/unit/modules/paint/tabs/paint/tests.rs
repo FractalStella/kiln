@@ -550,8 +550,12 @@ fn switching_canvas_fits_the_new_one() {
         for events in [key.map(press).into_iter().collect(), vec![], vec![]] {
             let modifiers = if events.is_empty() { egui::Modifiers::NONE } else { egui::Modifiers::COMMAND };
             let size = egui::vec2(1280.0, 800.0);
-            let input =
-                egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)), events, modifiers, ..Default::default() };
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                events,
+                modifiers,
+                ..Default::default()
+            };
             let _ = ctx.run_ui(input, |ui| paint.ui(ui, &mut TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 }));
         }
         paint.view.zoom

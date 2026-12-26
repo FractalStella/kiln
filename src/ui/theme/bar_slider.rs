@@ -249,11 +249,7 @@ impl<'a> Slider<'a> {
         let value = self.get();
         let shown = self.number(ui, value);
         let field = id.with("box");
-        let mut state = egui::text_edit::TextEditState::default();
-        let all = egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(shown.chars().count()));
-        state.cursor.set_char_range(Some(all));
-        state.store(ui.ctx(), field);
-        ui.memory_mut(|m| m.request_focus(field));
+        super::kit::focus_all(ui.ctx(), field);
         ui.data_mut(|d| d.insert_temp(id, shown));
     }
 
