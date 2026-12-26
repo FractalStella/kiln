@@ -335,7 +335,7 @@ undoes("deleting many nodes", names, ("each", ["delete", many, []])); check("onl
 call("undo"); undoes("hiding many nodes", lambda: [prop(n, "visible") for n in many[:3] + many[-3:]], ("each", ["set", many, [[], "visible", "false"]]))
 call("copy", [many]); undoes("pasting many nodes", names, ("paste", ["."]))
 said = call("each", ["delete", many[:3], []]); check("a running game hears of every node", said["live"] == [["delete", [n]] for n in many[:3]] and said["undo_n"] == len(call("history")["undo"]))
-copies = call("each", ["dup", many[5:8], []]); check("the copies are picked", len(copies["picked"]) == 3 and not set(copies["picked"]) & set(many)); check("a step says what it did", "Duplicate (3 nodes)" in json.dumps(call("history")))
+copies = call("each", ["dup", many[5:8], []]); check("the copies are picked", len(copies["picked"]) == 3 and not set(copies["picked"]) & set(many[3:])); check("a step says what it did", "Duplicate (3 nodes)" in json.dumps(call("history")))
 steps = len(call("history")["undo"])
 for x in range(4): call("each", ["set", many[5:8], [[], "position", "Vector3(%d, 0, 0)" % x]])
 check("dragging a value of several nodes is one step", len(call("history")["undo"]) == steps + 1)
