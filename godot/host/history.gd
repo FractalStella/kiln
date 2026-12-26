@@ -18,11 +18,12 @@ func _unshare_resources(n: Node):
 		for c in n.get_children():
 			_unshare_resources(c)
 
-# Taking a node out of the tree takes the owners of what is in it: `inside` is what had one before (_owned_by).
-func _own_again(n: Node, inside: Array):
-	n.owner = scene
-	for d in inside:
-		d.owner = scene
+# Whose the node and what is in it are. Taking it out of the tree takes that away, and what is nobody's is not saved.
+func _owners(n: Node) -> Dictionary:
+	var out := {n: n.owner}
+	for d in _own_inside(n):
+		out[d] = d.owner
+	return out
 
 func _record_call(label: String, target: Object, old_method: String, old_args: Array, new_method: String, new_args: Array):
 	_record({"k": "call", "obj": target, "label": label, "old_method": old_method, "old_args": old_args, "new_method": new_method, "new_args": new_args})
@@ -54,12 +55,14 @@ func _record_state(label: String, o: Object, before: Dictionary, nomerge := fals
 # Puts a node under another one, at a place among its children (-1: last). `stay`: it keeps its place in the world.
 func _put_under(n: Node, to: Node, at := -1, stay := false):
 	var kept = n.global_transform if stay and (n is Node2D or n is Node3D) else null
+	var owners := _owners(n)
 	var gone := _rm(n)
 	to.add_child(n, true)
-	_own_again(n, gone["owned"])
+	for d in owners:
+		d.owner = scene
 	if at >= 0:
 		to.move_child(n, mini(at, to.get_child_count() - 1))
-	_record({"k": "reparent", "node": n, "old_parent": gone["parent"], "old_idx": gone["idx"], "new_parent": to, "new_idx": n.get_index()})
+	_record({"k": "reparent", "node": n, "old_parent": gone["parent"], "old_idx": gone["idx"], "new_parent": to, "new_idx": n.get_index(), "owners": owners})
 	if kept != null and n.global_transform != kept:
 		var before = n.transform
 		n.global_transform = kept
@@ -244,7 +247,9 @@ func _toggle(e: Dictionary):
 		var p: Node = e["parent"]
 		p.add_child(n, true)
 		p.move_child(n, min(int(e["idx"]), p.get_child_count() - 1))
-		_own_again(n, e["owned"])
+		n.owner = scene
+		for d in e["owned"]:
+			d.owner = scene
 		e["present"] = true
 
 # The animated sprite that plays in the view, and the animation and frame the scene keeps for it.
@@ -325,10 +330,12 @@ func _apply(e: Dictionary, backwards: bool):
 			var n: Node = e["node"]
 			var p: Node = e["old_parent"] if backwards else e["new_parent"]
 			var i: int = e["old_idx"] if backwards else e["new_idx"]
-			var owned := _owned_by(n, scene)
+			var owners: Dictionary = e["owners"] if e.has("owners") else _owners(n)
+			var back: bool = backwards or not e.has("owners")
 			n.get_parent().remove_child(n)
 			p.add_child(n, true)
-			_own_again(n, owned)
+			for d in owners:
+				d.owner = owners[d] if back else scene
 			p.move_child(n, min(i, p.get_child_count() - 1))
 		"multi":
 			var list: Array = e["entries"]

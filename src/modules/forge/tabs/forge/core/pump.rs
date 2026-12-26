@@ -511,6 +511,10 @@ impl Engine {
                 }
             }
             Rk::Mut => {
+                if let (Some(from), Some(copy)) = (v["copied"].as_str(), v["path"].as_str()) {
+                    let name = copy.rsplit('/').next().unwrap_or(copy);
+                    self.live_push("dup", &json!([from, name, v["at"]]));
+                }
                 if let Some((card_id, card_name)) = self.xf.x.cast_bind.take() {
                     if let Some(created) = v["path"].as_str() {
                         let created: String = created.to_string();

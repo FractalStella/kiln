@@ -5078,7 +5078,7 @@ fn e2e_a_placed_scene_keeps_following_its_file() {
     until(&mut h, 30, "scene", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path.ends_with("level.tscn")));
     for (what, args) in [
         ("instance", json!([".", "res://part.tscn"])),
-        ("dup", json!(["Part", "Doubled"])),
+        ("dup", json!(["Part"])),
         ("copy", json!([["Part"]])),
         ("paste", json!(["."])),
         ("instance", json!(["Holder", "res://part.tscn"])),

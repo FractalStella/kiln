@@ -179,18 +179,19 @@ func _edit_duplicate(n: Node) -> Node:
 # The paths of what is in `n` and belongs to the scene that `n` is in, also under placed scenes. A copy has no owners, and
 # what has none is not saved: _own_copy gives them back.
 func _own_paths(n: Node) -> Array:
+	return _own_inside(n).map(func(d): return n.get_path_to(d))
+
+func _own_inside(n: Node) -> Array:
 	var all := []
 	_desc(n, all)
-	return all.filter(func(d): return d.owner != null and d.owner != n and not n.is_ancestor_of(d.owner)).map(func(d): return n.get_path_to(d))
+	return all.filter(func(d): return d.owner != null and d.owner != n and not n.is_ancestor_of(d.owner))
 
 func _own_copy(copy: Node, paths: Array, by: Node):
 	for path in paths:
 		copy.get_node(path).owner = by
 
-func _place_copy(n: Node, paths: Array, parent: Node, wanted := "") -> Node:
+func _place_copy(n: Node, paths: Array, parent: Node) -> Node:
 	var copy := _edit_duplicate(n)
-	if wanted != "" and parent.get_node_or_null(wanted) == null:
-		copy.name = wanted
 	parent.add_child(copy, true)
 	copy.owner = scene
 	_own_copy(copy, paths, scene)

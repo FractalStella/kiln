@@ -80,12 +80,12 @@ func _api_dup(a):
 	var n = _node(a[0])
 	if n == null or n == scene:
 		return _err("Cannot duplicate this")
-	var d := _place_copy(n, _own_paths(n), n.get_parent(), str(a[1]) if a.size() > 1 else "")
+	var d := _place_copy(n, _own_paths(n), n.get_parent())
 	# The order decides what is drawn on top, and the place in a row or column.
 	n.get_parent().move_child(d, n.get_index() + 1)
 	_unshare_resources(d)
 	_record(_added(d))
-	return _ok({"path": _path(d)})
+	return _ok({"path": _path(d), "copied": _path(n), "at": d.get_index()})
 
 func _api_reparent(a):
 	var n = _node(a[0])

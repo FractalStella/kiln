@@ -136,15 +136,7 @@ impl Engine {
         self.call("frame_rate", json!([if resting { 5 } else { host::display_hz() }]), Rk::Quiet);
     }
 
-    pub(super) fn call(&mut self, m: &str, mut args: Value, k: Rk) {
-        if m == "dup"
-            && args.as_array().is_some_and(|a| a.len() == 1)
-            && let Some((name, place)) =
-                self.scene.as_ref().and_then(|s| super::live_sync::copy_place(&s.tree, args[0].as_str().unwrap_or("")))
-            && let Some(list) = args.as_array_mut()
-        {
-            list.extend([json!(name), json!(place)]);
-        }
+    pub(super) fn call(&mut self, m: &str, args: Value, k: Rk) {
         if self.remote_call(m, &args) {
             return;
         }

@@ -40,7 +40,7 @@ fn e2e_live_edits_reach_a_running_game() {
     for (method, args) in [
         ("set", json!(["Box", [], "position", "Vector2(7, 9)"])),
         ("add", json!([".", "Node2D", "Added"])),
-        ("dup", json!(["Box", "Box2"])),
+        ("dup", json!(["Box", "Box2", 1])),
         ("set", json!(["Glow", ["material"], "light_mode", "2"])),
         ("set", json!(["@res:res://ramp.tres", [], "width", "40"])),
     ] {
@@ -64,12 +64,9 @@ fn e2e_live_edits_reach_a_running_game() {
 
 #[test]
 fn duplicates_and_inner_edits_reach_the_running_game() {
-    let tree = json!({"n": "Main", "p": ".", "k": [{"n": "Box", "p": "Box", "k": []}, {"n": "Box2", "p": "Box2", "k": []}]});
-    assert_eq!(copy_place(&tree, "Box"), Some(("Box3".to_string(), 1)));
-    assert_eq!(copy_place(&tree, "Nope"), None);
     let mut id = 0;
     let names = |list: Vec<(&'static str, Vec<Var>)>| list.into_iter().map(|m| m.0).collect::<Vec<_>>();
-    assert_eq!(names(messages("dup", &json!(["Box", "Box3"]), &mut id)), vec!["scene:live_duplicate_node"]);
+    assert_eq!(names(messages("dup", &json!(["Box", "Box3", 1]), &mut id)), vec!["scene:live_duplicate_node", "scene:live_reparent_node"]);
     let placed = messages("dup", &json!(["Holder/Box", "Box3", 1]), &mut id);
     let moved = ["Holder/Box3", "Holder", "Box3"].map(|t| Var::Str(t.into())).into_iter().chain([Var::Int(1)]).collect();
     assert_eq!(placed[1], ("scene:live_reparent_node", moved));

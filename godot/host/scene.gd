@@ -406,6 +406,7 @@ func _api_save_branch(a):
 	var e: int
 	if n == scene:
 		# As it is open: a copy of a scene's root is made from its file, without what is not saved yet.
+		_settle()
 		e = ps.pack(scene)
 	else:
 		var d := _edit_duplicate(n)

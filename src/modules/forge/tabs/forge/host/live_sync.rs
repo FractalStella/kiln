@@ -5,23 +5,6 @@ fn leaf(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
-/// The name that a copy of a node gets, and its place: right after the node.
-pub(super) fn copy_place(tree: &Value, path: &str) -> Option<(String, usize)> {
-    let (parent, name) = path.rsplit_once('/').unwrap_or((".", path));
-    let holder: &Value = super::find(tree, parent)?;
-    let taken: Vec<&str> = holder["k"].as_array()?.iter().filter_map(|c| c["n"].as_str()).collect();
-    let place = taken.iter().position(|n| *n == name)? + 1;
-    let stem = name.trim_end_matches(|c: char| c.is_ascii_digit());
-    let mut number: u64 = name[stem.len()..].parse().unwrap_or(1);
-    loop {
-        number += 1;
-        let wanted = format!("{stem}{number}");
-        if !taken.contains(&wanted.as_str()) {
-            return Some((wanted, place));
-        }
-    }
-}
-
 pub(super) fn messages(method: &str, args: &Value, next_id: &mut i64) -> Vec<(&'static str, Vec<Var>)> {
     let text = |i: usize| args[i].as_str().unwrap_or("").to_string();
     let mut out: Vec<(&'static str, Vec<Var>)> = vec![];
@@ -85,6 +68,7 @@ pub(super) fn messages(method: &str, args: &Value, next_id: &mut i64) -> Vec<(&'
             let stem: String = leaf(&file).rsplit_once('.').map(|p| p.0.to_string()).unwrap_or_else(|| leaf(&file).to_string());
             out.push(("scene:live_instantiate_node", vec![Var::Str(text(0)), Var::Str(file), Var::Str(stem)]));
         }
+        // Forge's own answer: the node, its copy's name and place.
         "dup" => {
             let (from, name) = (text(0), text(1));
             if !name.is_empty() {
@@ -92,9 +76,8 @@ pub(super) fn messages(method: &str, args: &Value, next_id: &mut i64) -> Vec<(&'
                 let copy = if parent == "." { name.clone() } else { format!("{parent}/{name}") };
                 out.push(("scene:live_duplicate_node", vec![Var::Str(from), Var::Str(name.clone())]));
                 // The game puts it last.
-                if let Some(place) = args[2].as_i64() {
-                    out.push(("scene:live_reparent_node", vec![Var::Str(copy), Var::Str(parent), Var::Str(name), Var::Int(place)]));
-                }
+                let place = Var::Int(args[2].as_i64().unwrap_or(-1));
+                out.push(("scene:live_reparent_node", vec![Var::Str(copy), Var::Str(parent), Var::Str(name), place]));
             }
         }
         "delete" => out.push(("scene:live_remove_node", vec![Var::Str(text(0))])),
