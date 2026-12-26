@@ -858,7 +858,8 @@ fn auto_select_passes_over_paint_a_folder_mask_hides() {
     let inside = s.painted_at(&b, 0, 0).unwrap();
     assert!(inside < folder && s.list[inside].parent == s.list[folder].uid);
     s.switch(&mut b, folder);
-    s.add_mask(&mut b, Some(vec![0; (b.w * b.h) as usize]));
+    let hidden = vec![0; (b.w * b.h) as usize];
+    s.add_mask(&mut b, Some(hidden));
     let now = s.painted_at(&b, 0, 0).unwrap();
     assert_eq!(s.list[now].parent, 0);
 }
