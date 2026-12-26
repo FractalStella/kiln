@@ -1,3 +1,4 @@
+use super::super::aids::Aid;
 use super::super::buf::PixBuf;
 use super::super::ops::{self, Img};
 use super::settings::Meta;
@@ -108,7 +109,7 @@ pub(super) enum Step {
     /// A change of the whole canvas (Resize, Crop, Rotate, Flip): every layer's pictures at once.
     Canvas(Box<Canvas>),
     /// A change of canvas state kept outside the layers (selection, guides, drawing rulers): before and after.
-    Aid(Box<(super::super::aids::Aid, super::super::aids::Aid)>),
+    Aid(Box<(Aid, Aid)>),
     /// The canvas mixes its colours in other numbers (Linear blending): before and after.
     Blend(BlendSpace, BlendSpace),
     /// Pixels and selection changed together (a transform kept), on the layer or on its mask with this number (0 on
@@ -165,6 +166,8 @@ pub(super) struct Canvas {
     looks: Vec<Look>,
     /// The locked colours on the other side, for a step that changes them (outer None: it does not).
     colours: Option<Option<Arc<Locked>>>,
+    /// The guides before and after a step that moved them with the picture.
+    aid: Option<Box<(Aid, Aid)>>,
 }
 
 impl Canvas {
@@ -488,8 +491,14 @@ impl Stack {
         for r in self.every_layer().filter_map(|l| l.rulers.as_mut()) {
             r.follow(&place, size, (live.w, live.h));
         }
-        self.push(Step::Canvas(Box::new(Canvas { glyph: label.0, text: label.1, size, pics, looks, colours: None })));
+        self.push(Step::Canvas(Box::new(Canvas { glyph: label.0, text: label.1, size, pics, looks, colours: None, aid: None })));
         self.resync();
+    }
+    /// The canvas-wide step just made also turned `before` into `after`: one undo takes both back.
+    pub fn reshaped_with(&mut self, before: Aid, after: Aid) {
+        if let Some((Step::Canvas(c), _)) = self.history.last_mut() {
+            c.aid = Some(Box::new((before, after)));
+        }
     }
     /// Makes `colours` the canvas's locked colours and runs `f`, which recolours a picture in place, on every layer's
     /// pixels, as one undo step. Masks stay as they are.
@@ -525,7 +534,7 @@ impl Stack {
         let was = std::mem::replace(&mut self.colours, colours);
         self.lend_colours(live);
         let (glyph, text) = label;
-        self.push(Step::Canvas(Box::new(Canvas { glyph, text, size, pics, looks, colours: Some(was) })));
+        self.push(Step::Canvas(Box::new(Canvas { glyph, text, size, pics, looks, colours: Some(was), aid: None })));
         self.resync();
     }
     /// Moves every layer of folder `k`, the folder included (pixels and masks), by `dx`, `dy` as one undo step: Move
@@ -557,7 +566,7 @@ impl Stack {
             }
         }
         self.unpark(live, parked);
-        self.push(Step::Canvas(Box::new(Canvas { glyph: "move", text: "Move folder", size, pics, looks, colours: None })));
+        self.push(Step::Canvas(Box::new(Canvas { glyph: "move", text: "Move folder", size, pics, looks, colours: None, aid: None })));
         self.resync();
     }
     /// Undo or redo of a canvas-wide step: swaps its pictures with the layers' own, so the same step does the other

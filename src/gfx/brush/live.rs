@@ -169,8 +169,6 @@ pub struct Group(std::sync::Arc<std::sync::Mutex<Shared>>);
 struct Shared {
     seed: u32,
     cells: Grid,
-    /// Whether the stroke has bled already: the copies share their pixels, so the first to finish bleeds them all.
-    bled: bool,
 }
 
 impl Group {
@@ -178,7 +176,7 @@ impl Group {
         use std::sync::atomic::{AtomicU32, Ordering};
         static N: AtomicU32 = AtomicU32::new(0);
         let seed = N.fetch_add(1, Ordering::Relaxed);
-        Group(std::sync::Arc::new(std::sync::Mutex::new(Shared { seed, cells: Grid::default(), bled: false })))
+        Group(std::sync::Arc::new(std::sync::Mutex::new(Shared { seed, cells: Grid::default() })))
     }
     fn with<R>(&self, f: impl FnOnce(&mut Shared) -> R) -> R {
         let mut g = self.0.lock().unwrap_or_else(|e| e.into_inner());
@@ -633,14 +631,23 @@ impl Stroke {
     /// `finish`, on paper that earlier strokes may have left wet: a bleeding stroke runs further into it, and wets
     /// it in turn until its "Stays wet" time is up. `now` is in seconds, on the same clock as earlier strokes.
     pub fn finish_on(&mut self, c: &mut dyn Canvas, clip: Clip, damp: &mut Damp, now: f64) {
-        // The last piece waited for a point after it; there is none now.
-        self.flush(c, clip);
-        self.tap(c, clip);
-        let bled = self.bleed(c, clip, damp, now);
-        if (bled || engine::has_edges(&self.brush, true))
-            && let Some(r) = self.bounds()
+        Stroke::finish_together(&mut [self], c, clip, damp, now);
+    }
+
+    /// `finish_on` for the copies of one stroke (one `Group`): each lays its last piece before the paint they share
+    /// bleeds, once for all of them.
+    pub fn finish_together(copies: &mut [&mut Stroke], c: &mut dyn Canvas, clip: Clip, damp: &mut Damp, now: f64) {
+        for s in copies.iter_mut() {
+            // The last piece waited for a point after it; there is none now.
+            s.flush(c, clip);
+            s.tap(c, clip);
+        }
+        let Some(s) = copies.first_mut() else { return };
+        let bled = s.bleed(c, clip, damp, now);
+        if (bled || engine::has_edges(&s.brush, true))
+            && let Some(r) = s.bounds()
         {
-            self.show(c, r, true);
+            s.show(c, r, true);
         }
     }
 
@@ -658,11 +665,11 @@ impl Stroke {
         }
     }
 
-    /// Watercolour bleed (QA-0208): the stroke's paint runs out past its edge, further into wet paper. Once per
-    /// group of copies. True when it changed the stroke.
+    /// Watercolour bleed (QA-0208): the stroke's paint runs out past its edge, further into wet paper. The
+    /// copies of a stroke share their paint, so one of them bleeds it all. True when it changed the stroke.
     fn bleed(&mut self, c: &dyn Canvas, clip: Clip, damp: &mut Damp, now: f64) -> bool {
         let reach = engine::bleed_reach(&self.brush);
-        if self.erase || reach < 0.5 || self.group.with(|g| std::mem::replace(&mut g.bled, true)) {
+        if self.erase || reach < 0.5 {
             return false;
         }
         let Some(r) = self.bounds() else { return false };

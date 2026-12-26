@@ -133,7 +133,6 @@ fn noise_and_patterns_tile_seamlessly() {
     }
 }
 #[test]
-#[cfg_attr(windows, ignore = "the filt shader makes FXC abort on Windows CI: docs/status/broken.md")]
 fn seamless_filter_removes_seams() {
     let lab = Lab::new_uncached(&gpu());
     let g = &lab.gpu;
@@ -158,7 +157,6 @@ fn seamless_filter_removes_seams() {
     assert!(after.0 < before.0 * 0.5);
 }
 #[test]
-#[cfg_attr(windows, ignore = "the filt shader makes FXC abort on Windows CI: docs/status/broken.md")]
 fn filters_do_something() {
     let lab = Lab::new_uncached(&gpu());
     let g = &lab.gpu;
@@ -240,4 +238,55 @@ fn flipbook_bake_layout() {
     let c: Vec<u8> = (0..8).map(|i| px[(((i / 4) * 16 + 8) * 64 + (i % 4) * 16 + 8) * 4]).collect();
     assert!(c.iter().any(|v| *v != c[0]), "frames identical: {c:?}");
     let _: Graph = gr;
+}
+
+/// Which filter the Windows shader compiler cannot take: each case of the switch compiled alone.
+#[test]
+fn beta32_probe_filters_one_by_one() {
+    let g = gpu();
+    let src = include_str!("../../../../src/gfx/texgen/filt.wgsl");
+    let (head, rest) = src.split_once("    switch k {\n").unwrap();
+    let (cases, tail) = rest.split_once("        default: {}\n").unwrap();
+    let mut parts: Vec<String> = vec![];
+    for l in cases.lines() {
+        if l.starts_with("        case ") {
+            parts.push(String::new());
+        }
+        let p = parts.last_mut().unwrap();
+        p.push_str(l);
+        p.push('\n');
+    }
+    let by_name = src.replace("o[k] = v;", "if (k == 0) { o.x = v; } else if (k == 1) { o.y = v; } else { o.z = v; }");
+    assert_ne!(by_name, src);
+    let mut all = vec![("whole".to_string(), src.to_string()), ("whole, hsb by name".to_string(), by_name)];
+    for p in &parts {
+        let name = p.trim().chars().take(14).collect::<String>();
+        all.push((name, format!("{head}    switch k {{\n{p}        default: {{}}\n{tail}")));
+    }
+    for (name, code) in all {
+        let from = std::time::Instant::now();
+        let scope = g.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let inner = g.device.push_error_scope(wgpu::ErrorFilter::Internal);
+        let sm = g.device.create_shader_module(wgpu::ShaderModuleDescriptor { label: None, source: wgpu::ShaderSource::Wgsl(code.into()) });
+        let _pipe = g.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: None,
+            layout: None,
+            vertex: wgpu::VertexState { module: &sm, entry_point: Some("vs_main"), compilation_options: Default::default(), buffers: &[] },
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &sm,
+                entry_point: Some("fs_main"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::TextureFormat::Rgba8Unorm.into())],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+        let internal = pollster(inner.pop());
+        let validation = pollster(scope.pop());
+        eprintln!("PROBE {name}: {:?} {internal:?} {validation:?}", from.elapsed());
+    }
+    panic!("probe done");
 }

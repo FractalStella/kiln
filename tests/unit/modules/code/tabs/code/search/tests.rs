@@ -58,3 +58,19 @@ fn only_the_ticked_lines_are_replaced() {
     let (text, n) = replace_in_lines("a a\na\na\n", &HashSet::from([0, 2]), &with);
     assert_eq!((text.as_str(), n), ("b b\na\nb\n", 3));
 }
+
+#[test]
+fn a_search_says_how_many_kiln_files_it_left_out() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.txt"), "speed\n").unwrap();
+    let mut code = Code::new();
+    code.open_folder(dir.path().to_path_buf());
+    code.folder.q.text = "speed".into();
+    code.find_in_folder();
+    assert_eq!(code.folder.note, "1 line");
+    std::fs::write(dir.path().join("b.kiln"), "speed\n").unwrap();
+    code.refresh_tree();
+    code.find_in_folder();
+    assert_eq!(code.folder.note, "1 line. 1 Kiln project file left out");
+    assert_eq!(code.folder.rows.len(), 1);
+}

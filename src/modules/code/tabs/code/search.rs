@@ -41,6 +41,8 @@ struct SearchJob {
     stop: Arc<AtomicBool>,
     done: Arc<AtomicUsize>,
     total: usize,
+    /// Files of Kiln's modules, which are left out.
+    left_out: usize,
 }
 
 impl Drop for SearchJob {
@@ -210,13 +212,13 @@ impl Code {
         self.found_title.clear();
         self.found.clear();
         // Not the files of Kiln's modules: a word replaced in one could make it unreadable.
-        let files: Vec<PathBuf> = self.all_files().into_iter().filter(|f| !crate::suite::is_project(f)).collect();
+        let (kiln, files): (Vec<PathBuf>, Vec<PathBuf>) = self.all_files().into_iter().partition(|f| crate::suite::is_project(f));
         // An open tab is searched as it stands, saved or not.
         let open: HashMap<PathBuf, String> = self.docs.iter().map(|d| (d.path.clone(), d.text.clone())).collect();
         let q = self.folder.q.clone();
         let (tx, result) = std::sync::mpsc::channel();
         let (stop, done) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicUsize::new(0)));
-        self.folder.job = Some(SearchJob { result, stop: stop.clone(), done: done.clone(), total: files.len() });
+        self.folder.job = Some(SearchJob { result, stop: stop.clone(), done: done.clone(), total: files.len(), left_out: kiln.len() });
         std::thread::spawn(move || {
             let (mut rows, mut texts) = (Vec::new(), HashMap::new());
             for file in files {
@@ -244,11 +246,15 @@ impl Code {
         let Some(job) = &self.folder.job else { return };
         let found = if wait { job.result.recv().ok() } else { job.result.try_recv().ok() };
         let Some((rows, texts)) = found else { return };
+        let left_out = job.left_out;
         self.folder.job = None;
         self.folder.note = match rows.len() {
             MOST_ROWS => crate::util::text::pl(format!("The first {MOST_ROWS} line(s): narrow the search to see the others")),
             n => counted(n, "line"),
         };
+        if left_out > 0 {
+            self.folder.note += &format!(". {} left out", counted(left_out, "Kiln project file"));
+        }
         (self.folder.rows, self.folder.texts) = (rows, texts);
     }
 

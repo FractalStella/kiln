@@ -184,6 +184,35 @@ fn a_clicked_terminal_keeps_the_keyboard() {
     assert!(focused.is_some_and(crate::modules::is_keyboard_owner), "else Kiln takes the keyboard back at once");
 }
 
+#[test]
+fn a_changed_terminal_key_works_in_the_terminal() {
+    use crate::modules::code::key_lists::CODE;
+    use crate::ui::keymap;
+    let (_, mut s) = script();
+    s.code.show_panel(docks::TERMINAL);
+    s.draw();
+    s.draw();
+    let terminal = s.code.term_focus.unwrap_or_else(|| egui::Id::unique("a_terminal_with_the_keyboard"));
+    s.code.term_focus = Some(terminal);
+    s.ctx.memory_mut(|m| m.request_focus(terminal));
+    let action = CODE.find("terminal").unwrap();
+    keymap::set(CODE.id, action, Some(egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::F8)));
+    let ctx = s.ctx.clone();
+    let mut wants = |key| {
+        s.code.want_panel = None;
+        let input = egui::RawInput { events: command(key), ..Default::default() };
+        crate::theme::run_headless(&ctx, input, |ui| {
+            ui.ctx().memory_mut(|m| m.request_focus(terminal));
+            s.code.keys(ui.ctx());
+        });
+        s.code.want_panel
+    };
+    let (old, new) = (wants(egui::Key::Backtick), wants(egui::Key::F8));
+    keymap::set(CODE.id, action, action.keys);
+    assert_eq!(old, None, "the old key does nothing any more");
+    assert_eq!(new, Some(docks::OUTPUT));
+}
+
 fn command(key: egui::Key) -> Vec<egui::Event> {
     let modifiers = egui::Modifiers::COMMAND | egui::Modifiers::CTRL;
     vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }]

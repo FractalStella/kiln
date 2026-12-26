@@ -39,6 +39,24 @@ fn guide_changes_undo_and_redo_in_order() {
     assert!(paint.rules.aid_check.missed().is_empty(), "{:?}", paint.rules.aid_check.missed());
 }
 
+/// A flip moves the guides in the same step: one undo takes back both.
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "slow: needs the headless GPU, run by tools/test.sh window"]
+fn a_flip_and_its_guides_undo_together() {
+    let (mut paint, mut doc) = canvas();
+    paint.flush_aids(&mut doc);
+    add_guide(&mut paint, &doc, 8.0);
+    paint.reshape_canvas(&mut doc, ("mirror", "Flip horizontal"), layers::Remap::flip_h(32), Img::clone);
+    paint.flush_aids(&mut doc);
+    assert_eq!(paint.rules.guides[&doc.id].v, vec![24.0]);
+    paint.undo(&mut doc);
+    assert_eq!(paint.rules.guides[&doc.id].v, vec![8.0], "one undo takes back the flip, and the guide is still there");
+    paint.redo(&mut doc);
+    assert_eq!(paint.rules.guides[&doc.id].v, vec![24.0]);
+    assert!(paint.rules.aid_check.missed().is_empty(), "{:?}", paint.rules.aid_check.missed());
+}
+
 #[cfg(feature = "m-engine")]
 #[test]
 #[ignore = "slow: needs the headless GPU, run by tools/test.sh window"]

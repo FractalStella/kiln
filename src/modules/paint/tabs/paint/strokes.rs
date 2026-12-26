@@ -607,9 +607,7 @@ impl Paint {
                         self.damp = (self.canvases.cur, Default::default());
                     }
                     let now = self.start.elapsed().as_secs_f64();
-                    for (_, _, stroke) in &mut d.soft {
-                        stroke.finish_on(&mut doc.buf, sel, &mut self.damp.1, now);
-                    }
+                    soft::Stroke::finish_together(d.soft.iter_mut().map(|(_, _, s)| s), &mut doc.buf, sel, &mut self.damp.1, now);
                     let uuid = d.brush.uuid.clone();
                     self.wet_carry =
                         d.soft.first().and_then(|(_, _, s)| s.carried()).filter(|_| soft::Stroke::keeps_paint(&d.brush)).map(|c| (uuid, c));
