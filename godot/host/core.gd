@@ -1,7 +1,11 @@
 extends SceneTree
 
 var view: SubViewport
-var scene: Node
+# The engine is told which scene is being edited, as Godot's editor does: its nodes then only show themselves (a Timer or a sound set to start by itself would start, and a Timer forgets that setting once it did), and @tool scripts can ask for it.
+var scene: Node:
+	set(value):
+		scene = value
+		edited_scene_root = value
 var undo_stack := []
 var redo_stack := []
 # Whether the scene has something to save. It is worked out from the undo steps, so undoing back to what was saved counts as saved.
