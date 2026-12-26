@@ -82,7 +82,9 @@ fn typing_goes_into_the_open_dialog() {
 fn typing_replaces_the_name_that_was_filled_in() {
     let (mut s, mut name, mut story) = (Screen::new(), String::from("canvas_1"), String::from("Once"));
     let named = |ui: &mut Ui, name: &mut String| {
-        let _ = Dialog::new("New canvas").show(ui, |ui, _| kit::TextEdit::singleline(name).show(ui));
+        let _ = Dialog::new("New canvas").show(ui, |ui, _| {
+            kit::TextEdit::singleline(name).show(ui);
+        });
     };
     s.settle(|ui| named(ui, &mut name));
     s.draw(typed("isle"), |ui| named(ui, &mut name));
@@ -90,7 +92,9 @@ fn typing_replaces_the_name_that_was_filled_in() {
     assert_eq!(name, "isle_2");
     s.settle(|_| ());
     let told = |ui: &mut Ui, story: &mut String| {
-        let _ = Dialog::new("Description").show(ui, |ui, _| kit::TextEdit::multiline(story).show(ui));
+        let _ = Dialog::new("Description").show(ui, |ui, _| {
+            kit::TextEdit::multiline(story).show(ui);
+        });
     };
     s.settle(|ui| told(ui, &mut story));
     s.draw(typed("!"), |ui| told(ui, &mut story));
