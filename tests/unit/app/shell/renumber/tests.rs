@@ -38,7 +38,11 @@ fn file() -> HashMap<String, Vec<u8>> {
     all.insert("paint/layers/1.json".into(), b"{}".to_vec());
     all.insert("paint/layers/1_0.png".into(), picture(1));
     all.insert("paint/layers/2.json".into(), b"{}".to_vec());
-    put(&mut all, "paint/state.json", json!({"cur": 1}));
+    put(
+        &mut all,
+        "paint/state.json",
+        json!({"cur": 1, "main": 1, "open": [2, 1], "board_pos": {"1": [5, 5], "2": [0, 0]}, "guides": {"1": {}}}),
+    );
     put(&mut all, "paint/anims.json", json!({"animations": [{"tex": 1}, {"tex": 2}]}));
     put(&mut all, "generate/state.json", json!({"linked": 1, "seed": 1}));
     put(&mut all, "patterns/state.json", json!({"design": {"linked": 1}, "genr": {"linked": 2, "src": 1}}));
@@ -80,7 +84,10 @@ fn only_the_clashing_number_moves_and_every_module_follows() {
             && all.contains_key("paint/layers/2.json")
             && !all.contains_key("paint/layers/1.json")
     );
-    assert_eq!(get(&all, "paint/state.json")["cur"], 3);
+    assert_eq!(
+        get(&all, "paint/state.json"),
+        serde_json::json!({"cur": 3, "main": 3, "open": [2, 3], "board_pos": {"3": [5, 5], "2": [0, 0]}, "guides": {"3": {}}})
+    );
     assert_eq!(get(&all, "paint/anims.json")["animations"], serde_json::json!([{"tex": 3}, {"tex": 2}]));
     assert_eq!(get(&all, "generate/state.json"), serde_json::json!({"linked": 3, "seed": 1}));
     assert_eq!(get(&all, "patterns/state.json"), serde_json::json!({"design": {"linked": 3}, "genr": {"linked": 2, "src": 3}}));

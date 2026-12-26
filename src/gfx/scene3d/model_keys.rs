@@ -83,7 +83,9 @@ pub(super) enum Cmd {
     MoveFreely,
     RenderImage,
     WeightPaint,
+    /// The copy stays where it is; `DuplicateMove` hangs it on the pointer.
     Duplicate,
+    DuplicateMove,
     DuplicateLinked,
     MakeSingleUser,
     Subdivision(u8),
@@ -248,7 +250,8 @@ pub(super) const COMMANDS: &[(Cmd, &str, &str, Needs)] = &[
     (Cmd::Rotate, "Rotate", "E", Needs::Nothing),
     (Cmd::Scale, "Scale", "R", Needs::Nothing),
     (Cmd::MoveFreely, "Move freely", "G", Needs::Object),
-    (Cmd::Duplicate, "Duplicate", "Shift D", Needs::Object),
+    (Cmd::Duplicate, "Duplicate", "Ctrl D", Needs::Object),
+    (Cmd::DuplicateMove, "Duplicate and move", "Shift D", Needs::Object),
     (Cmd::DuplicateLinked, "Duplicate linked", "Alt D", Needs::Object),
     (Cmd::WeightPaint, "Weight paint mode", "", Needs::Mesh),
     (Cmd::RenderImage, "Render image", "F12", Needs::Nothing),
@@ -1206,7 +1209,7 @@ impl BuildTab {
             Cmd::Rotate => self.pick_gizmo(GizmoMode::Rotate),
             Cmd::Scale => self.pick_gizmo(GizmoMode::Scale),
             Cmd::MoveFreely => self.start_move(scene),
-            Cmd::Duplicate => {
+            Cmd::Duplicate | Cmd::DuplicateMove => {
                 if edit && self.sel.mode != Mode::Face {
                     if let Some(o) = self.sel.active().and_then(|i| scene.obj(i)) {
                         let faces = self.sel.sel_faces(&o.mesh);
@@ -1224,7 +1227,9 @@ impl BuildTab {
                     Ok(l) => {
                         self.sel.touch();
                         self.commit(scene, l);
-                        self.start_move(scene);
+                        if cmd == Cmd::DuplicateMove {
+                            self.start_move(scene);
+                        }
                     }
                     Err(e) => crate::modules::notify_brief(format!("{e:#}")),
                 }
@@ -1841,12 +1846,12 @@ impl BuildTab {
         });
     }
 
-    /// `exec` for a row clicked outside the view (the ☰, the outliner): a copy stays where it is, as there is no pointer
-    /// in the view for it to follow, and the tool in the hand stays.
+    /// `exec` for a row clicked outside the view (the ☰, the outliner): a linked copy stays where it is, as there is no
+    /// pointer in the view for it to follow, and the tool in the hand stays.
     pub(super) fn exec_outside(&mut self, cmd: Cmd, scene: &mut BuildScene, cx: &mut TabCtx, ctx: &egui::Context) {
         let tool = self.tool;
         self.exec(cmd, scene, cx, ctx);
-        if matches!(cmd, Cmd::Duplicate | Cmd::DuplicateLinked) {
+        if cmd == Cmd::DuplicateLinked {
             self.grab_req = false;
             if self.tool != tool {
                 self.set_tool(tool);
@@ -2172,12 +2177,8 @@ impl BuildTab {
                 Some(Cmd::FrameAll)
             }
             K::C => Some(Cmd::CircleSelect),
-            // The copy stays where it is; with Shift D it follows the pointer.
-            K::D if ctrl && !shift && !alt => {
-                self.exec_outside(Cmd::Duplicate, scene, cx, ctx);
-                None
-            }
-            K::D if shift => Some(Cmd::Duplicate),
+            K::D if ctrl && !shift && !alt => Some(Cmd::Duplicate),
+            K::D if shift => Some(Cmd::DuplicateMove),
             K::D if alt => Some(Cmd::DuplicateLinked),
             K::E if ctrl && shift && !alt && edit => Some(Cmd::Plus(meshplus::Plus::Crease)),
             K::E if ctrl => {

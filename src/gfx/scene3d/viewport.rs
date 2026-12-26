@@ -2196,8 +2196,7 @@ impl BuildTab {
                         self.run(scene, |s, sel| ops::bevel(s, sel, w));
                     }
                     Key::Y => self.exec(Cmd::Redo, scene, cx, ctx),
-                    // The copy stays where it is; with Shift D it follows the pointer.
-                    Key::D => self.exec_outside(Cmd::Duplicate, scene, cx, ctx),
+                    Key::D => self.exec(Cmd::Duplicate, scene, cx, ctx),
                     Key::J => self.exec(Cmd::Join, scene, cx, ctx),
                     Key::P => self.exec(Cmd::ParentActive, scene, cx, ctx),
                     Key::A => self.exec(Cmd::SelectAll, scene, cx, ctx),
@@ -2209,7 +2208,7 @@ impl BuildTab {
                 continue;
             }
             let same = match k {
-                Key::D if m.shift => Some(Cmd::Duplicate),
+                Key::D if m.shift => Some(Cmd::DuplicateMove),
                 Key::A if m.alt => Some(Cmd::SelectNone),
                 Key::P if m.alt => Some(Cmd::ClearParent),
                 Key::H if m.alt => Some(Cmd::Reveal),
