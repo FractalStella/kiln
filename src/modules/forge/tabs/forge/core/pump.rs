@@ -285,12 +285,19 @@ impl Engine {
                 }
             }
         }
-        if let Some(change) = v["live"][0].as_str() {
-            let args = &v["live"][1];
+        // One change, or the list of them that a call for several nodes made.
+        let live = &v["live"];
+        let changes = if live[0].is_string() { std::slice::from_ref(live) } else { live.as_array().map_or(&[][..], Vec::as_slice) };
+        let mut deleted = HashSet::new();
+        for live in changes {
+            let (Some(change), args) = (live[0].as_str(), &live[1]) else { continue };
             self.live_push(change, args);
             if let ("delete", Some(path)) = (change, args[0].as_str()) {
-                self.deselect(path);
+                deleted.insert(path);
             }
+        }
+        if !deleted.is_empty() {
+            self.deselect(&deleted);
         }
         if let Some(s) = &mut self.scene {
             if let Some(d) = v["dirty"].as_bool() {

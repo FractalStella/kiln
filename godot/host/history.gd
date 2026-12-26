@@ -193,11 +193,29 @@ var steps_made := 0
 func _goes_on(last: Dictionary, entry: Dictionary) -> bool:
 	return last["step"] != saved_step and entry["k"] in ["prop", "state"] and last["k"] == entry["k"] and last["obj"] == entry["obj"] and last.get("name") == entry.get("name") and last.get("label") == entry.get("label") and entry["t"] - int(last.get("t", 0)) < 500
 
+# The same property of the same nodes, changed again at once: a value that is being dragged.
+func _all_go_on(last: Dictionary, entry: Dictionary) -> bool:
+	if last["k"] != "multi" or last["step"] == saved_step or last["entries"].size() != entry["entries"].size() or entry["t"] - int(last["t"]) >= 500:
+		return false
+	for i in entry["entries"].size():
+		var old: Dictionary = last["entries"][i]
+		var new: Dictionary = entry["entries"][i]
+		if new["k"] != "prop" or old["k"] != "prop" or new.get("nomerge", false) or old["obj"] != new["obj"] or old["name"] != new["name"]:
+			return false
+	return true
+
 func _record(entry: Dictionary):
 	entry["t"] = Time.get_ticks_msec()
 	steps_made += 1
 	entry["step"] = steps_made
 	redo_stack.clear()
+	if undo_stack.size() > 0 and entry["k"] == "multi" and _all_go_on(undo_stack[-1], entry):
+		var before: Dictionary = undo_stack[-1]
+		for i in entry["entries"].size():
+			before["entries"][i]["new"] = entry["entries"][i]["new"]
+		before["t"] = entry["t"]
+		before["step"] = entry["step"]
+		return
 	if undo_stack.size() > 0 and not entry.get("nomerge", false) and _goes_on(undo_stack[-1], entry):
 		var last: Dictionary = undo_stack[-1]
 		if entry["k"] == "state":
@@ -210,7 +228,14 @@ func _record(entry: Dictionary):
 		return
 	records_made += 1
 	undo_stack.append(entry)
-	if undo_stack.size() > 200:
+
+const MOST_STEPS := 200
+
+# After a call, not while it records: thousands of changes may become one step at its end.
+func _drop_old_steps(reply: Dictionary):
+	if undo_stack.size() > MOST_STEPS and reply.has("undo_n"):
+		reply["undo_n"] = MOST_STEPS
+	while undo_stack.size() > MOST_STEPS:
 		var dropped: Dictionary = undo_stack.pop_front()
 		if not dropped.get("res_only", false):
 			dropped_step = dropped["step"]
@@ -406,8 +431,7 @@ func _one_step(made_before: int, label := "Layout change"):
 		undo_stack[-1]["label"] = label
 	if count < 2:
 		return
-	var done := []
-	for i in count:
-		done.push_front(undo_stack.pop_back())
+	var done: Array = undo_stack.slice(-count)
+	undo_stack.resize(undo_stack.size() - count)
 	records_made = made_before
 	_record({"k": "multi", "entries": done, "label": label})

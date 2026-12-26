@@ -264,9 +264,7 @@ impl Engine {
                     it.s = text.clone();
                 }
                 let targets: Vec<String> = if self.xf.multi.len() > 1 && sub.is_empty() { self.xf.multi.clone() } else { vec![sel] };
-                for target in targets {
-                    self.call("set", json!([target, sub.clone(), n.clone(), text.clone()]), Rk::Mut);
-                }
+                self.run(pick_tools::for_nodes("set", &targets, json!([sub, n, text])));
             }
             Act::SetInline(slot, name, text) => {
                 let mut deeper = self.sub.clone();

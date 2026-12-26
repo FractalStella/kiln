@@ -164,3 +164,30 @@ fn the_scenes_root_is_never_in_a_container() {
     engine.sel = ".".into();
     assert!(engine.why_not(Tool::Anchors).is_none() && engine.why_not(Tool::SizeIn).is_some());
 }
+
+#[test]
+fn an_edit_of_several_nodes_is_one_call() {
+    let mut engine = engine(&[("Box", "Node2D"), ("Boxes", "Node2D"), ("Coin", "Node2D")]);
+    let calls = |engine: &Engine, edit: NodeEdit| {
+        let mut acts = vec![];
+        engine.node_edit(edit, &mut acts);
+        let call = |act: Act| if let Act::Call(method, args, _) = act { (method, args) } else { panic!("not a call") };
+        acts.into_iter().map(call).collect::<Vec<_>>()
+    };
+    engine.xf.multi = ["Box/Lid", "Box", "Boxes"].map(String::from).to_vec();
+    assert_eq!(calls(&engine, NodeEdit::Delete), [("each", json!(["delete", ["Box", "Boxes"], []]))], "a lid goes with its box");
+    engine.xf.multi.clear();
+    engine.sel = "Coin".into();
+    assert_eq!(calls(&engine, NodeEdit::Duplicate), [("dup", json!(["Coin"]))]);
+}
+
+#[test]
+fn deleted_nodes_are_picked_no_more() {
+    let mut engine = engine(&[("Box", "Node2D"), ("Boxes", "Node2D"), ("Coin", "Node2D")]);
+    engine.xf.multi = ["Box/Lid", "Boxes", "Coin"].map(String::from).to_vec();
+    engine.sel = "Box/Lid".into();
+    engine.handle(Rk::Mut, json!({"ok": true, "live": [["delete", ["Box"]]]}));
+    assert_eq!((engine.sel.as_str(), engine.xf.multi.len()), ("Boxes", 2));
+    engine.handle(Rk::Mut, json!({"ok": true, "live": [["delete", ["Boxes"]], ["delete", ["Coin"]]]}));
+    assert_eq!((engine.sel.as_str(), engine.xf.multi.len()), (".", 0));
+}

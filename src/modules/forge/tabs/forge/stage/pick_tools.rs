@@ -373,6 +373,20 @@ fn is_placed(node: &Value) -> bool {
     node["p"].as_str() != Some(".") && node["i"].as_bool() == Some(true)
 }
 
+/// One call for all these nodes, as one step to undo. `rest` is what follows the node's path.
+pub(super) fn for_nodes(method: &'static str, nodes: &[String], rest: Value) -> Act {
+    if let [one] = nodes {
+        let args = std::iter::once(json!(one)).chain(rest.as_array().into_iter().flatten().cloned()).collect();
+        return Act::Call(method, Value::Array(args), Rk::Mut);
+    }
+    Act::Call("each", json!([method, nodes, rest]), Rk::Mut)
+}
+
+/// Whether the node is in one of these nodes, at any depth.
+pub(super) fn inside_any(path: &str, nodes: &HashSet<&str>) -> bool {
+    path.match_indices('/').any(|(end, _)| nodes.contains(&path[..end]))
+}
+
 fn parent_of(path: &str) -> &str {
     path.rsplit_once('/').map_or(".", |(parent, _)| parent)
 }
@@ -527,17 +541,9 @@ impl Engine {
         }
     }
 
-    /// One call for every selected node, as one step to undo. `rest` is what follows the node's path.
+    /// `for_nodes` with every selected node.
     pub(super) fn for_picked(&self, method: &'static str, rest: Value, acts: &mut Vec<Act>) {
-        let targets = self.picked();
-        let act = match targets.as_slice() {
-            [one] => {
-                let args = std::iter::once(json!(one)).chain(rest.as_array().into_iter().flatten().cloned()).collect();
-                Act::Call(method, Value::Array(args), Rk::Mut)
-            }
-            _ => Act::Call("each", json!([method, targets, rest]), Rk::Mut),
-        };
-        acts.push(act);
+        acts.push(for_nodes(method, &self.picked(), rest));
     }
 
     fn use_tool(&mut self, tool: Tool, acts: &mut Vec<Act>) {

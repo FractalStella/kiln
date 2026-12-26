@@ -7,8 +7,11 @@ func _api_each(a):
 	var made := records_made
 	var reply := _ok()
 	var failed := ""
+	var live := []
 	for path in a[1]:
 		var one: Dictionary = call("_api_" + str(a[0]), [path] + a[2])
+		if one.has("live"):
+			live.append(one["live"])
 		if one.get("ok", false):
 			reply = one
 		else:
@@ -17,8 +20,13 @@ func _api_each(a):
 	# A new node is selected after a call; of several, none stands for all.
 	if a[1].size() > 1:
 		reply.erase("path")
-		reply.erase("live")
-	return reply if failed == "" else _err(failed)
+	# The steps are counted again, now that they are one.
+	reply.merge(_ok(), true)
+	if failed != "":
+		reply = _err(failed)
+	# What a running game does too, in the order it happened.
+	reply["live"] = live
+	return reply
 
 func _prop_entry(target: Object, prop: String, now) -> Dictionary:
 	var old = target.get(prop)

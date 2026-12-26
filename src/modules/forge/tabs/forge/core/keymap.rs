@@ -280,10 +280,8 @@ impl Engine {
             "screen_script" => self.show_code(),
             "screen_game" => self.main_screen(main_screen::Screen::Game),
             "project_find" => acts.push(Act::FindInFiles),
-            "lock" | "unlock" if in_scene => {
-                for target in &targets {
-                    acts.push(Act::Call("lock", json!([target, id == "lock"]), Rk::Mut));
-                }
+            "lock" | "unlock" if in_scene && !targets.is_empty() => {
+                acts.push(pick_tools::for_nodes("lock", &targets, json!([id == "lock"])));
             }
             "ruler" if in_scene => {
                 self.xf.x.arrange.ruler_on = !self.xf.x.arrange.ruler_on;
