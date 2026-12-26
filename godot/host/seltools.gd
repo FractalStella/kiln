@@ -17,6 +17,7 @@ func _api_each(a):
 	# A new node is selected after a call; of several, none stands for all.
 	if a[1].size() > 1:
 		reply.erase("path")
+		reply.erase("live")
 	return reply if failed == "" else _err(failed)
 
 func _prop_entry(target: Object, prop: String, now) -> Dictionary:

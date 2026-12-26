@@ -68,7 +68,7 @@ pub(super) fn messages(method: &str, args: &Value, next_id: &mut i64) -> Vec<(&'
             let stem: String = leaf(&file).rsplit_once('.').map(|p| p.0.to_string()).unwrap_or_else(|| leaf(&file).to_string());
             out.push(("scene:live_instantiate_node", vec![Var::Str(text(0)), Var::Str(file), Var::Str(stem)]));
         }
-        // Forge's own answer: the node, its copy's name and place.
+        // This and the two below come from Forge's reply (godot/host/tree.gd): the node, its copy's name and place.
         "dup" => {
             let (from, name) = (text(0), text(1));
             if !name.is_empty() {
@@ -81,22 +81,12 @@ pub(super) fn messages(method: &str, args: &Value, next_id: &mut i64) -> Vec<(&'
             }
         }
         "delete" => out.push(("scene:live_remove_node", vec![Var::Str(text(0))])),
+        // The node, its new parent, place and name.
         "reparent" => {
-            let from: String = text(0);
             out.push((
                 "scene:live_reparent_node",
-                vec![
-                    Var::Str(from.clone()),
-                    Var::Str(text(1)),
-                    Var::Str(leaf(&from).to_string()),
-                    Var::Int(args[2].as_i64().unwrap_or(-1)),
-                ],
+                vec![Var::Str(text(0)), Var::Str(text(1)), Var::Str(text(3)), Var::Int(args[2].as_i64().unwrap_or(-1))],
             ));
-        }
-        "rename" => {
-            let from: String = text(0);
-            let parent: String = from.rsplit_once('/').map(|p| p.0.to_string()).unwrap_or_else(|| ".".into());
-            out.push(("scene:live_reparent_node", vec![Var::Str(from.clone()), Var::Str(parent), Var::Str(text(1)), Var::Int(-1)]));
         }
         _ => {}
     }
@@ -108,7 +98,7 @@ impl Engine {
         if !self.playing
             || self.game_host.is_none()
             || !run_debug::opts().sync_scene
-            || !matches!(method, "set" | "add" | "instance" | "delete" | "reparent" | "rename" | "dup")
+            || !matches!(method, "set" | "add" | "instance" | "delete" | "reparent" | "dup")
         {
             return;
         }
