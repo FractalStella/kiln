@@ -531,6 +531,37 @@ fn strokes_keep_their_start_and_erasing_respects_keep_alpha() {
     assert_eq!(doc.buf.get(2, 2)[3], 0, "without it they are erased");
 }
 
+/// The canvas picked in the middle of a frame was fitted with the size of the one it replaced.
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn switching_canvas_fits_the_new_one() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    for (name, side) in [("large", 2048), ("small", 16)] {
+        let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+        paint.add_tex(&mut cx, name, side, side, vec![0; (side * side * 4) as usize]);
+    }
+    let mut zoom_after = |key: Option<egui::Key>| {
+        let press = |key| egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND };
+        for events in [key.map(press).into_iter().collect(), vec![], vec![]] {
+            let modifiers = if events.is_empty() { egui::Modifiers::NONE } else { egui::Modifiers::COMMAND };
+            let size = egui::vec2(1280.0, 800.0);
+            let input =
+                egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)), events, modifiers, ..Default::default() };
+            let _ = ctx.run_ui(input, |ui| paint.ui(ui, &mut TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 }));
+        }
+        paint.view.zoom
+    };
+    let small = zoom_after(None);
+    let large = zoom_after(Some(egui::Key::PageUp));
+    assert!(large < 1.0 && small > 1.0, "large {large}, small {small}");
+    assert_eq!(zoom_after(Some(egui::Key::PageDown)), small);
+}
+
 /// New canvas and Import put the open canvas away themselves, and its selection once stayed over the new one.
 #[cfg(feature = "m-engine")]
 #[test]

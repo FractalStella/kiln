@@ -77,6 +77,26 @@ fn typing_goes_into_the_open_dialog() {
     assert!(!heard, "a screen behind the dialog heard the keys");
 }
 
+/// A name that is filled in ("canvas_1") is replaced by what is typed, not added to; a text of several lines is kept.
+#[test]
+fn typing_replaces_the_name_that_was_filled_in() {
+    let (mut s, mut name, mut story) = (Screen::new(), String::from("canvas_1"), String::from("Once"));
+    let named = |ui: &mut Ui, name: &mut String| {
+        let _ = Dialog::new("New canvas").show(ui, |ui, _| kit::TextEdit::singleline(name).show(ui));
+    };
+    s.settle(|ui| named(ui, &mut name));
+    s.draw(typed("isle"), |ui| named(ui, &mut name));
+    s.draw(typed("_2"), |ui| named(ui, &mut name));
+    assert_eq!(name, "isle_2");
+    s.settle(|_| ());
+    let told = |ui: &mut Ui, story: &mut String| {
+        let _ = Dialog::new("Description").show(ui, |ui, _| kit::TextEdit::multiline(story).show(ui));
+    };
+    s.settle(|ui| told(ui, &mut story));
+    s.draw(typed("!"), |ui| told(ui, &mut story));
+    assert!(story.contains("Once"), "{story}");
+}
+
 #[test]
 fn esc_is_cancel_and_enter_is_the_main_button() {
     for (key, want) in [(Key::Escape, Answer::Cancel), (Key::Enter, Answer::Main)] {

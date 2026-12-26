@@ -184,8 +184,11 @@ impl Paint {
             return picked.or(pasted.then_some(START_PASTE));
         };
         if self.view.fit_pending {
-            self.fit(d);
-            self.view.fit_pending = false;
+            // A canvas picked in this frame is drawn from the next one on: fitting now would use the size of the old one.
+            if self.canvases.cur == Some(d.id) {
+                self.fit(d);
+                self.view.fit_pending = false;
+            }
         } else if before.width() > HAD_AREA && before.height() > HAD_AREA && (before.size() - rect.size()).abs().max_elem() > AREA_CHANGED {
             // A dock was resized, shown or hidden: the view fits again, or keeps the picture where it was in the middle.
             if self.view.fit_state == Some((self.view.pan, self.view.zoom)) && self.pick.xform.is_none() {

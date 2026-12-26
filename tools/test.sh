@@ -184,6 +184,7 @@ window=(
   modules::paint::tabs::paint::tests::the_transform_box_resizes_cancels_and_places_imports
   modules::paint::tabs::paint::tests::new_file_opens_the_new_canvas_window
   modules::paint::tabs::paint::tests::a_new_canvas_leaves_the_selection_on_the_one_before
+  modules::paint::tabs::paint::tests::switching_canvas_fits_the_new_one
   modules::paint::tabs::paint::tests::canvas_changes_keep_every_layer_and_one_undo_step
   modules::paint::tabs::paint::tests::the_transform_box_keeps_soft_pixels_and_the_selection_shape
   modules::paint::tabs::paint::tests::a_save_right_after_a_stroke_keeps_the_undo_history

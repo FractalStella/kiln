@@ -99,6 +99,7 @@ pub struct TextEdit<'t> {
     edit: egui::TextEdit<'t>,
     /// One line that nothing gave a height or a frame of its own: it is as tall as the controls beside it.
     own_height: bool,
+    line: bool,
     search: bool,
 }
 impl Widget for TextEdit<'_> {
@@ -181,10 +182,10 @@ impl<'a> DragValue<'a> {
 impl<'t> TextEdit<'t> {
     pub fn singleline(text: &'t mut dyn TextBuffer) -> Self {
         // egui puts the text at the top of a field taller than one line of it.
-        Self { edit: egui::TextEdit::singleline(text).align(Align2::LEFT_CENTER), own_height: true, search: false }
+        Self { edit: egui::TextEdit::singleline(text).align(Align2::LEFT_CENTER), own_height: true, line: true, search: false }
     }
     pub fn multiline(text: &'t mut dyn TextBuffer) -> Self {
-        Self { edit: egui::TextEdit::multiline(text), own_height: false, search: false }
+        Self { edit: egui::TextEdit::multiline(text), own_height: false, line: false, search: false }
     }
     /// A search or filter field: its icon in front, `hint` while it is empty, and a cross that empties it.
     pub fn search(text: &'t mut dyn TextBuffer, hint: impl IntoAtoms<'static>) -> Self {
@@ -301,7 +302,7 @@ impl<'t> TextEdit<'t> {
                 }
             }
         }
-        crate::ui::dialog::first_field(&resp);
+        crate::ui::dialog::first_field(&resp, self.line);
         out.response.response = finish(ui, resp);
         out
     }
