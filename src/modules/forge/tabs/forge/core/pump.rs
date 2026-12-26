@@ -277,7 +277,10 @@ impl Engine {
     pub(super) fn handle(&mut self, k: Rk, v: Value) {
         if v["ok"] == Value::Bool(false) {
             if let Some(e) = v["err"].as_str() {
-                if !matches!(k, Rk::Quiet | Rk::Lint(_) | Rk::ForCode { .. }) {
+                // The panels read the selected node's values by themselves: after a rename or an undo that node may be
+                // gone, and nothing the user did has failed.
+                let read_alone = matches!(k, Rk::Props(..) | Rk::Inline(_) | Rk::Info);
+                if !read_alone && !matches!(k, Rk::Quiet | Rk::Lint(_) | Rk::ForCode { .. }) {
                     notify(Level::Error, e);
                 }
             }

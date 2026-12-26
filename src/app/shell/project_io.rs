@@ -96,6 +96,10 @@ impl Shell {
             if !self.open.iter().any(|o| o.id == m.id) {
                 self.open.push(m);
             }
+            // Files that a tab saves in their own places count as unsaved by themselves (`Tab::unsaved_files`).
+            if self.tab_work(m) {
+                continue;
+            }
             self.docs.insert(
                 m.id,
                 ModDoc {

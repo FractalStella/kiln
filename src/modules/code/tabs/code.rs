@@ -21,6 +21,7 @@ pub mod tools;
 pub mod tree;
 
 use crate::modules::{Tab, TabCtx};
+use crate::project::entries::{Entries, Loaded};
 use crate::ui::background::{self, Pending, done};
 use crate::ui::code::widget::{self, CodeDoc, ViewPrefs};
 use crate::ui::dialog::Answer;
@@ -912,6 +913,22 @@ impl Tab for Code {
     }
     fn save_files(&mut self) {
         self.save_all();
+    }
+    /// Only for the shell's autosave: a file is saved in its own place, the text of an unsaved one is nowhere else.
+    fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
+        let unsaved: Vec<(&Path, &str)> = self.docs.iter().filter(|d| d.dirty()).map(|d| (d.path.as_path(), d.text.as_str())).collect();
+        let mut entries = Entries::new();
+        if !unsaved.is_empty() {
+            entries.json(disk::UNSAVED, &unsaved);
+        }
+        entries.into_vec()
+    }
+    fn load_entries(&mut self, entries: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
+        self.bring_back(Loaded(entries).json(disk::UNSAVED).unwrap_or_default());
+    }
+    /// It has no document of its own: `unsaved_files` tells its unsaved work.
+    fn revision(&self) -> Option<u64> {
+        Some(0)
     }
     fn open_path(&mut self, p: &Path, _cx: &mut TabCtx) -> bool {
         if p.is_dir() {

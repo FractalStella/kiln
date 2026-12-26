@@ -404,8 +404,8 @@ impl Engine {
         note(ui, known.map_or("Own anchors", |spot| spot.1));
         ui.separator();
         let pick = &mut self.xf.x.pick;
-        kit::prop_row(ui, "From the edge", "How far from the edge a preset puts it", |ui| {
-            theme::named(ui.add(kit::DragValue::new(&mut pick.margin).range(0..=1000).suffix(" px")), "From the edge");
+        kit::prop_row(ui, "Margin", "How far from the edge a preset puts it", |ui| {
+            theme::named(ui.add(kit::DragValue::new(&mut pick.margin).range(0..=1000).suffix(" px")), "Margin");
         });
         menu::check(ui, &mut pick.keep_size, "Keep its size").on_hover_text("A preset does not make it as small as it can be");
         if let Some(preset) = chosen {
