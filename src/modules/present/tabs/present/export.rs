@@ -18,7 +18,7 @@ fn font(face: u8, bold: bool) -> Option<&'static Letters> {
         (_, true) => (3, INTER_MED),
         _ => (4, INTER),
     };
-    READ[n].get_or_init(|| ab_glyph::FontArc::try_from_slice(bytes).ok().map(Letters::with)).as_ref()
+    READ[n].get_or_init(|| Letters::with(eframe::egui::FontData::from_static(bytes))).as_ref()
 }
 
 pub fn pad(o: &Obj) -> f32 {

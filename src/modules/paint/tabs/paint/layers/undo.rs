@@ -167,7 +167,7 @@ pub(super) struct Canvas {
     /// The locked colours on the other side, for a step that changes them (outer None: it does not).
     colours: Option<Option<Arc<Locked>>>,
     /// The guides before and after a step that moved them with the picture.
-    aid: Option<Box<(Aid, Aid)>>,
+    pub(super) aid: Option<Box<(Aid, Aid)>>,
 }
 
 impl Canvas {
@@ -219,7 +219,6 @@ impl Step {
     }
     /// The selection masks the step holds.
     fn shapes(&self) -> Vec<&super::super::lasso::Shape> {
-        use super::super::aids::Aid;
         let both = match self {
             Step::Aid(c) => match (&c.0, &c.1) {
                 (Aid::Selection(a), Aid::Selection(b)) => [&a.1, &b.1],
@@ -232,7 +231,6 @@ impl Step {
     }
     /// The reference images the step took off the canvas, which only it still holds.
     fn references(&self) -> Vec<&super::super::references::Reference> {
-        use super::super::aids::Aid;
         let Step::Aid(c) = self else { return vec![] };
         let (Aid::References(before), Aid::References(after)) = (&c.0, &c.1) else { return vec![] };
         before.iter().filter(|r| !after.iter().any(|a| a.same(r))).collect()
@@ -294,7 +292,7 @@ impl Stack {
         self.push(Step::Layers(Box::new(change)));
     }
     /// A change of the selection as one step; `before` and `after` are what undo and redo put back.
-    pub fn push_aid(&mut self, before: super::super::aids::Aid, after: super::super::aids::Aid) {
+    pub fn push_aid(&mut self, before: Aid, after: Aid) {
         self.push(Step::Aid(Box::new((before, after))));
     }
     /// Pixels written with a change of the selection, as one step (a transform kept).

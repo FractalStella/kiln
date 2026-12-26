@@ -20,6 +20,7 @@ mod start;
 pub mod tools;
 pub mod tree;
 
+use crate::modules::code::key_lists;
 use crate::modules::{Tab, TabCtx};
 use crate::project::entries::{Entries, Loaded};
 use crate::ui::background::{self, Pending, done};
