@@ -17,6 +17,7 @@ func _api_each(a):
 	# A new node is selected after a call; of several, none stands for all.
 	if a[1].size() > 1:
 		reply.erase("path")
+		reply.erase("live")
 	return reply if failed == "" else _err(failed)
 
 func _prop_entry(target: Object, prop: String, now) -> Dictionary:
@@ -348,6 +349,9 @@ func _api_wrap(a):
 			chosen.append(n)
 	if chosen.is_empty():
 		return _err("Pick a screen node below the root")
+	var why := _fixed_any(chosen)
+	if why != "":
+		return _err(why)
 	var parent: Node = chosen[0].get_parent()
 	for n in chosen:
 		if n.get_parent() != parent:
