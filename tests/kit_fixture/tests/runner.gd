@@ -835,6 +835,14 @@ func _ready() -> void:
 	E.event_started.disconnect(note_run)
 	ok("an events moment runs its events", events_run == ["intro.json"])
 	GL.load_all()
+	var left: Array = []
+	GAL.closed.connect(func() -> void: left.append("gallery"))
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	get_viewport().push_input(escape)
+	await get_tree().process_frame
+	ok("Esc leaves the gallery", left == ["gallery"])
 	GAL.queue_free()
 	var room = KilnMusicRoom.new()
 	add_child(room)

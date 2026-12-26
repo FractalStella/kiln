@@ -137,6 +137,18 @@ func add_close(row: Container = null) -> Button:
 	return close
 
 
+## Makes [param button] also hear Esc and the gamepad's back button, and gives it the keyboard. For the way out of a full
+## screen that is not a KilnWindow.
+static func make_way_out(button: Button) -> void:
+	var cancel := InputEventAction.new()
+	cancel.action = "ui_cancel"
+	cancel.pressed = true
+	button.shortcut = Shortcut.new()
+	button.shortcut.events = [cancel]
+	button.shortcut_in_tooltip = false
+	button.grab_focus.call_deferred()
+
+
 # Not _unhandled_input, which the game's own scene hears first: Esc would open its pause menu under this window.
 func _input(event: InputEvent) -> void:
 	if is_visible_in_tree() and event.is_action_pressed("ui_cancel"):

@@ -1083,6 +1083,7 @@ func _slot_row(panel: KilnWindow, save: Node, mode: String, slot: int, info: Dic
 			if not save.save_game(slot, {}, shot):
 				b.text = _t("Could not save here")
 				return
+			toast(_t("Saved"))
 		elif not save.load_game(slot):
 			b.text = _t("This save cannot be read")
 			b.disabled = true

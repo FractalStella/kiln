@@ -65,6 +65,7 @@ func _ready() -> void:
 		stop_music()
 		closed.emit())
 	head.add_child(back)
+	KilnWindow.make_way_out(back)
 	_now = Label.new()
 	_now.name = "Now"
 	col.add_child(_now)

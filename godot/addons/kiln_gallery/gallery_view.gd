@@ -73,8 +73,10 @@ func _ready() -> void:
 		head.add_child(all)
 	var back := Button.new()
 	back.text = "Back"
+	back.name = "Back"
 	back.pressed.connect(func() -> void: closed.emit())
 	head.add_child(back)
+	KilnWindow.make_way_out(back)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(scroll)
@@ -214,6 +216,7 @@ func _choose_option(m: Dictionary, options: Array) -> int:
 		_option_done.emit())
 	box.add_child(cancel)
 	add_child(overlay)
+	KilnWindow.make_way_out(cancel)
 	await _option_done
 	overlay.queue_free()
 	return int(result[0])

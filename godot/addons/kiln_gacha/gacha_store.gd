@@ -49,6 +49,7 @@ func _build() -> void:
 	close.text = "Close"
 	close.pressed.connect(func() -> void: closed.emit())
 	head.add_child(close)
+	KilnWindow.make_way_out(close)
 	_message = Label.new()
 	_message.name = "Message"
 	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
