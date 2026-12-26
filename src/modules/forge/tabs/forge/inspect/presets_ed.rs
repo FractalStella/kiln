@@ -334,6 +334,7 @@ pub(super) fn make_release_key(target: &Path, alias: &str, password: &str, who: 
 
 fn signing_ui(ui: &mut egui::Ui, proj: &Path, ed: &mut Ed, index: usize, game: &str) {
     let file = proj.join(".godot").join("export_credentials.cfg");
+    let asker = crate::ui::files::Asker::of(proj);
     let credentials = std::fs::read_to_string(&file).unwrap_or_default();
     let current = signing_of(&credentials, index);
     let store = |path: &str, user: &str, password: &str| -> anyhow::Result<()> {

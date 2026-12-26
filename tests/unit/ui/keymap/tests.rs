@@ -131,7 +131,8 @@ fn a_quick_shortcut_counts_after_ctrl_is_let_go() {
 #[test]
 fn a_tooltip_shows_every_shortcut_and_a_menu_the_first() {
     let tab = "keymap_also_tab";
-    let delete = Action::new("delete", "Delete").keys(Modifiers::NONE, Key::Delete).also(&[KeyboardShortcut::new(Modifiers::NONE, Key::X)]);
+    const ALSO: &[KeyboardShortcut] = &[KeyboardShortcut::new(Modifiers::NONE, Key::X)];
+    let delete = Action::new("delete", "Delete").keys(Modifiers::NONE, Key::Delete).also(ALSO);
     assert_eq!(tooltip(tab, &delete), "Delete (Delete / X)");
     assert_eq!(menu_label(tab, &delete), "Delete  Delete");
     assert_eq!(all_keys_label(tab, &FIT), None);
