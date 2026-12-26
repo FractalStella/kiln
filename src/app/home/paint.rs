@@ -44,11 +44,12 @@ pub(super) fn grid(ui: &mut egui::Ui, w: f32, count: usize, per: usize, h: f32, 
     let (zone, _) = ui.allocate_exact_size(vec2(w, tall), egui::Sense::hover());
     move |k| Rect::from_min_size(zone.min + vec2((k % per) as f32 * (cw + gap), (k / per) as f32 * (h + gap)), vec2(cw, h))
 }
-/// Two lines of text left of `right`, after a 40 px icon column: a module tile or a To do card.
-pub(super) fn two_lines(p: &Painter, r: Rect, title: &str, sub: &str, sub_col: Color32, right: f32) {
+/// Two lines of text left of `right`, after a 40 px icon column: a module tile or a To do card. Without a second line the
+/// title stands in the middle; an empty one keeps its place.
+pub(super) fn two_lines(p: &Painter, r: Rect, title: &str, sub: Option<&str>, sub_col: Color32, right: f32) {
     let x = r.left() + 42.0;
     let room = (right - x).max(10.0);
-    let y = if sub.is_empty() { r.center().y } else { r.center().y - 8.0 };
+    let y = if sub.is_none() { r.center().y } else { r.center().y - 8.0 };
     theme::text_fit(
         p,
         pos2(x, y),
@@ -59,7 +60,7 @@ pub(super) fn two_lines(p: &Painter, r: Rect, title: &str, sub: &str, sub_col: C
         room,
         true,
     );
-    if !sub.is_empty() {
+    if let Some(sub) = sub.filter(|s| !s.is_empty()) {
         theme::text_fit(
             p,
             pos2(x, r.center().y + 9.0),
@@ -73,7 +74,7 @@ pub(super) fn two_lines(p: &Painter, r: Rect, title: &str, sub: &str, sub_col: C
     }
 }
 /// A module's tile: its mark, name and what the project holds for it; a pinned one carries its number.
-pub(super) fn tile(p: &Painter, r: Rect, m: &suite::Module, sub: &str, key: Option<usize>, hot: bool, down: bool) {
+pub(super) fn tile(p: &Painter, r: Rect, m: &suite::Module, sub: Option<&str>, key: Option<usize>, hot: bool, down: bool) {
     tile_face(p, r, hot, down, false);
     hearth::mark(p, m.id, pos2(r.left() + 22.0, r.center().y), 0.55, hearth::glaze(m.id));
     let mut right = r.right() - 8.0;

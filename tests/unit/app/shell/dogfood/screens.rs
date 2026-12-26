@@ -233,6 +233,7 @@ fn shell_windows(size: (u32, u32), dir: &Path) {
                 log: Default::default(),
             })
         }),
+        ("home_new_project", |_, _, _| {}),
         ("import_godot", |a, root, _| a.projects_ui.import_ask = Some(root.join("Some Godot game"))),
         ("dropped_file", |a, root, _| a.drop_choice = Some(root.join("picture.png"))),
         ("recover", |a, root, _| a.recover = vec![root.join("Old project.kiln")]),

@@ -1150,6 +1150,10 @@ impl FileScan {
     pub(super) fn busy(&self) -> bool {
         self.running.is_some()
     }
+    /// Whether `get` has a list for this folder. A later look keeps the last list until the new one is there.
+    pub(super) fn has_read(&self, folder: &std::path::Path) -> bool {
+        self.have.as_ref().is_some_and(|c| c.1 == folder)
+    }
     // Something changed on disk: list again on the next look.
     pub(super) fn stale(&mut self) {
         self.dirty = true;
