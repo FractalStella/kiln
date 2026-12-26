@@ -1,17 +1,16 @@
 use crate::suite;
 
 #[test]
-fn forge_comes_first_in_the_game_group_and_search_narrows_it() {
-    let game = suite::group("game").unwrap();
-    let missing: Vec<&'static suite::Module> = suite::MODULES.iter().filter(|m| m.group == "game").collect();
-    let all = super::addable(&missing, game, "");
-    assert_eq!(all.first().map(|m| m.id), Some("engine"), "Forge is where to start");
+fn forge_comes_first_in_its_group_and_a_name_first_in_a_search() {
+    let missing: Vec<&'static suite::Module> = suite::MODULES.iter().collect();
+    let ids = |query: &str| super::found(&missing, query).iter().map(|m| m.id).collect::<Vec<_>>();
+    let all = super::found(&missing, "");
     assert_eq!(all.len(), missing.len());
-    let code = super::addable(&missing, game, "code");
-    assert!(code.iter().any(|m| m.id == "code") && code.len() < all.len());
-    assert!(super::addable(&missing, game, "no such thing").is_empty());
-    let art = suite::group("art").unwrap();
-    assert!(super::addable(&missing, art, "").is_empty(), "a module only shows in its own group");
+    assert_eq!(all.iter().find(|m| m.group == "game").map(|m| m.id), Some("engine"), "Forge is where to start");
+    // Others say "story" or "history" in what they are about.
+    assert_eq!(super::found(&missing, "Story").first().map(|m| m.title), Some("Story"));
+    assert!(ids("code").first() == Some(&"code") && ids("code").len() < all.len());
+    assert!(ids("no such thing").is_empty());
 }
 
 #[test]

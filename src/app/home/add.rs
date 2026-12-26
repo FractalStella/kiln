@@ -2,6 +2,7 @@
 // as cards in one list, in the order of their groups; a click puts one back on the wall and goes back to Home, Ctrl+Click adds it and
 // stays so several can be added.
 use super::*;
+use crate::ui::search::{self, Entry};
 
 const CARD_H: f32 = 76.0;
 // The same spacing as the guide and the other full pages, so they line up.
@@ -32,11 +33,10 @@ impl Home {
                         .margin(egui::Margin::symmetric(10, 7)),
                 );
                 theme::autofocus(&find);
-                let f = self.add_find.trim().to_lowercase();
                 ui.add_space(GAP);
                 let cols = ((wide / 300.0).floor() as usize).max(1);
                 let cw = (wide - GAP * (cols as f32 - 1.0)) / cols as f32;
-                let here: Vec<&'static suite::Module> = suite::GROUPS.iter().flat_map(|g| addable(missing, g, &f)).collect();
+                let here = found(missing, &self.add_find);
                 let mut added = false;
                 for row in here.chunks(cols) {
                     ui.horizontal_top(|ui| {
@@ -64,15 +64,21 @@ impl Home {
     }
 }
 
-// The hidden modules of one group that match the search, Forge first in its group (where to start).
-pub(super) fn addable(missing: &[&'static suite::Module], g: &suite::Group, f: &str) -> Vec<&'static suite::Module> {
-    let mut here: Vec<&'static suite::Module> = missing
+// The hidden modules that `query` finds, those whose name it is first; all of them by group when nothing is typed.
+pub(super) fn found(missing: &[&'static suite::Module], query: &str) -> Vec<&'static suite::Module> {
+    let listed: Vec<&'static suite::Module> = suite::GROUPS
         .iter()
-        .copied()
-        .filter(|m| m.group == g.id && (f.is_empty() || [m.title, m.tagline, m.blurb, g.name].iter().any(|t| t.to_lowercase().contains(f))))
+        .flat_map(|g| {
+            // Forge first in its group: where to start.
+            let mut here: Vec<&'static suite::Module> = missing.iter().copied().filter(|m| m.group == g.id).collect();
+            here.sort_by_key(|m| m.id != "engine");
+            here
+        })
         .collect();
-    here.sort_by_key(|m| m.id != "engine");
-    here
+    let kind = |m: &suite::Module| suite::group(m.group).map_or("", |g| g.name);
+    let entry = |m: &&suite::Module| Entry::new(m.title, kind(m)).words(format!("{} {}", m.tagline, m.blurb));
+    let entries: Vec<Entry> = listed.iter().map(entry).collect();
+    search::rank(query, &entries).into_iter().map(|i| listed[i]).collect()
 }
 
 // A plain click adds the module and returns to Home; Ctrl+Click stays on the page to add more.

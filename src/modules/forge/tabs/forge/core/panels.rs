@@ -872,14 +872,12 @@ impl Engine {
                         }
                     }
                 });
-                theme::row(ui, |ui| {
-                    let width = ui.available_width() - 150.0;
-                    let entered = crate::ui::code::debug::evaluate(ui, &mut this.xf.x.eval_q, width);
-                    if crate::theme::btn(ui, "Evaluate").clicked() || entered {
-                        this.xf.x.eval_out = this.evaluate(&this.xf.x.eval_q.clone()).err().unwrap_or_default();
-                    }
-                    ui.label(egui::RichText::new(this.xf.x.eval_out.clone()).monospace().color(theme::TEXT));
-                });
+                if crate::ui::code::debug::evaluate(ui, &mut this.xf.x.eval_q) {
+                    this.xf.x.eval_out = this.evaluate(&this.xf.x.eval_q.clone()).err().unwrap_or_default();
+                }
+                if !this.xf.x.eval_out.is_empty() {
+                    ui.add(egui::Label::new(egui::RichText::new(this.xf.x.eval_out.clone()).monospace().color(theme::TEXT)).wrap());
+                }
                 ui.columns(2, |cols| {
                     cols[0].label(egui::RichText::new("Call stack").color(theme::TEXT_SECONDARY));
                     egui::ScrollArea::vertical().id_salt("eng_stack").auto_shrink([false, false]).show(&mut cols[0], |ui| {

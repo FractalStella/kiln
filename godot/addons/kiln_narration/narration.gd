@@ -885,6 +885,10 @@ func open_backlog() -> void:
 	const WIDTH := 0.8
 	_log_panel = _open_screen("LogScreen", _t("Log"), _root.size.x * WIDTH, _log_panel)
 	var rows: VBoxContainer = _log_panel.find_child("Rows", true, false)
+	if backlog.is_empty():
+		var none := Label.new()
+		none.text = _t("No lines yet")
+		rows.add_child(none)
 	for e in backlog:
 		var l := RichTextLabel.new()
 		l.bbcode_enabled = true
@@ -897,8 +901,7 @@ func open_backlog() -> void:
 		if str(e.get("voice", "")) != "":
 			var vb := Button.new()
 			vb.icon = KilnSign.picture("right", 12)
-			vb.tooltip_text = _t("Play")
-			vb.focus_mode = Control.FOCUS_NONE
+			vb.tooltip_text = _t("Play the voice of this line")
 			var vp: String = e["voice"]
 			vb.pressed.connect(func() -> void:
 				var vn := get_node_or_null("/root/KilnVN")
@@ -944,24 +947,17 @@ func open_settings() -> void:
 	var box: VBoxContainer = panel.find_child("Rows", true, false)
 	var rows := [["text_speed", "Text speed", 5.0, 120.0, 40.0, 1.0], ["auto_delay", "Auto wait (seconds)", 0.3, 5.0, 1.5, 0.1], ["master", "Main volume", 0.0, 1.0, 1.0, 0.01], ["voice", "Voice volume", 0.0, 1.0, 1.0, 0.01], ["music", "Music volume", 0.0, 1.0, 1.0, 0.01], ["sfx", "Effects volume", 0.0, 1.0, 1.0, 0.01], ["blip", "Text blip volume", 0.0, 1.0, 1.0, 0.01]]
 	for r in rows:
-		var row := HBoxContainer.new()
-		var l := Label.new()
-		l.text = _t(r[1])
-		l.custom_minimum_size = Vector2(150, 0)
-		row.add_child(l)
 		var sl := HSlider.new()
 		sl.name = r[0]
 		sl.min_value = r[2]
 		sl.max_value = r[3]
 		sl.step = r[5]
-		sl.custom_minimum_size = Vector2(220, 0)
 		sl.value = float(_setting(r[0], r[4]))
 		var key: String = r[0]
 		sl.value_changed.connect(func(v: float) -> void:
 			if save != null:
 				save.set_setting(key, v))
-		row.add_child(sl)
-		box.add_child(row)
+		box.add_child(_setting_row(str(r[1]), sl))
 	var checks := [["skip_unseen", "Skip unread text", false], ["fullscreen", "Full screen", false]]
 	if save != null and (save.autosave_every_minutes > 0.0 or save.autosave_on_scene_change or save.autosave_on_quit):
 		checks.append(["autosave", "Autosave", true])
@@ -993,7 +989,7 @@ func open_settings() -> void:
 				save.set_setting("language", str(langs[i]))
 			else:
 				TranslationServer.set_locale(str(langs[i])))
-		box.add_child(ob)
+		box.add_child(_setting_row("Language", ob))
 	if skins.size() > 1:
 		var looks := OptionButton.new()
 		looks.name = "text_box_look"
@@ -1006,8 +1002,20 @@ func open_settings() -> void:
 			apply_skin(str(names[i]))
 			if save != null:
 				save.set_setting("text_box_look", str(names[i])))
-		box.add_child(looks)
+		box.add_child(_setting_row("Text box", looks))
 	_settings_panel = panel
+
+
+# A setting with its name in front, all names in one column.
+func _setting_row(title: String, control: Control) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	var name_label := Label.new()
+	name_label.text = _t(title)
+	name_label.custom_minimum_size = Vector2(150, 0)
+	row.add_child(name_label)
+	control.custom_minimum_size = Vector2(220, 0)
+	row.add_child(control)
+	return row
 
 
 ## Shows a list of save slots with their pictures. mode "save" writes to the chosen slot (asking before overwriting), "load" loads it. Filled slots can be deleted. Returns the panel.
@@ -1049,6 +1057,10 @@ func _slot_row(panel: KilnWindow, save: Node, mode: String, slot: int, info: Dic
 	var slot_name := _t("Autosave") if slot == 0 else "%s %d" % [_t("Slot"), slot]
 	b.text = "%s  -  %s" % [slot_name, _saved_at(int(info["time"])) if not info.is_empty() else _t("empty")]
 	b.disabled = save == null or (mode == "load" and info.is_empty())
+	if save == null:
+		b.tooltip_text = _t("This game has no saves")
+	elif b.disabled:
+		b.tooltip_text = _t("Nothing is saved here")
 	# Overwriting and deleting take a second press on the same button, so there is no extra popup.
 	var armed := [false]
 	b.pressed.connect(func() -> void:
@@ -1063,13 +1075,19 @@ func _slot_row(panel: KilnWindow, save: Node, mode: String, slot: int, info: Dic
 		elif not save.load_game(slot):
 			b.text = _t("This save cannot be read")
 			b.disabled = true
+			b.tooltip_text = _t("The file is damaged")
 			return
 		panel.closed.emit())
 	row.add_child(b)
 	if not info.is_empty() and save != null:
 		var del := Button.new()
 		del.name = "Delete%d" % slot
-		del.text = _t("Delete")
+		# As wide as its question from the start, so nothing moves under the pointer.
+		del.ready.connect(func() -> void:
+			del.text = _t("Delete for good?")
+			del.custom_minimum_size.x = del.get_combined_minimum_size().x
+			del.text = _t("Delete"))
+		row.add_child(del)
 		var del_armed := [false]
 		del.pressed.connect(func() -> void:
 			if not del_armed[0]:
@@ -1081,6 +1099,10 @@ func _slot_row(panel: KilnWindow, save: Node, mode: String, slot: int, info: Dic
 			b.text = "%s  -  %s" % [slot_name, _t("empty")]
 			b.disabled = mode == "load"
 			info.clear()
-			del.queue_free())
-		row.add_child(del)
+			del.disabled = true
+			del.focus_mode = Control.FOCUS_NONE
+			del.modulate.a = 0.0
+			# The keyboard goes on where it was.
+			var next := b if not b.disabled else panel.find_child("Close", true, false) as Button
+			next.grab_focus())
 	return row

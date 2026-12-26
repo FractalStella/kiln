@@ -1,7 +1,7 @@
 //! What every debugger of Kiln shows while a program is paused: its calls, and a line that works out an expression.
 
 use crate::ui::theme::{self, kit};
-use eframe::egui::{RichText, TextStyle, Ui};
+use eframe::egui::{Align, Layout, RichText, TextStyle, Ui, vec2};
 
 /// The calls that led to the paused line, the newest first, each with its number; `shown` is the one whose variables are
 /// listed. Gives the one that was clicked.
@@ -15,11 +15,16 @@ pub fn calls(ui: &mut Ui, calls: impl IntoIterator<Item = (usize, String)>, show
     picked
 }
 
-/// The line to type an expression in. True when Enter asks for its value.
-pub fn evaluate(ui: &mut Ui, expression: &mut String, width: f32) -> bool {
-    let field = kit::TextEdit::singleline(expression)
-        .hint_text("Evaluate an expression here, like health * 2")
-        .desired_width(width)
-        .font(TextStyle::Monospace);
-    ui.add(field).lost_focus() && theme::enter_pressed(ui)
+/// The line to type an expression in, as wide as there is room. True when its value is asked for.
+pub fn evaluate(ui: &mut Ui, expression: &mut String) -> bool {
+    let size = vec2(ui.available_width(), theme::size::CONTROL);
+    let line = ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
+        let pressed = theme::btn(ui, "Evaluate").clicked();
+        let field = kit::TextEdit::singleline(expression)
+            .hint_text("An expression, like health * 2")
+            .desired_width(ui.available_width())
+            .font(TextStyle::Monospace);
+        pressed || ui.add(field).lost_focus() && theme::enter_pressed(ui)
+    });
+    line.inner && !expression.trim().is_empty()
 }

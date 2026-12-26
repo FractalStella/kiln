@@ -44,3 +44,17 @@ fn later_edits_are_never_lost() {
     assert!(!code.step_together(false), "Undo is about the typing now");
     assert_eq!(code.docs[0].text, "new one\nmore\n");
 }
+
+#[test]
+fn undo_also_works_beside_the_changed_files() {
+    let (mut code, dir, a, b) = two_files();
+    let other = dir.path().join("other.txt");
+    std::fs::write(&other, "other\n").unwrap();
+    code.take_message(ToCode::Open { root: dir.path().to_path_buf(), file: Some(other), at: None });
+    rename_both(&mut code, &a, &b);
+    assert!(code.step_together(false), "another file is open, with nothing written in it since");
+    assert_eq!(std::fs::read_to_string(&a).unwrap(), "old one\n");
+    let open = code.cur;
+    code.docs[open].text.push_str("more\n");
+    assert!(!code.step_together(true), "Undo and Redo are about the typing now");
+}

@@ -1,7 +1,7 @@
 //! A change to several files at once, such as a rename: every file is saved, with or without a tab, and one Undo takes all of
 //! them back.
 
-use super::{Code, disk, history};
+use super::{Code, CodeDoc, disk, history};
 use eframe::egui;
 use std::path::{Path, PathBuf};
 
@@ -15,6 +15,8 @@ pub struct Changed {
 #[derive(Default)]
 pub struct LastChange {
     files: Vec<Changed>,
+    /// The file that was open and its text, when the change left it alone.
+    beside: Option<(PathBuf, String)>,
     /// It was undone: the next step is Redo.
     undone: bool,
 }
@@ -45,14 +47,19 @@ impl Code {
 
     /// These files changed together: one Undo takes them back.
     pub(super) fn changed_together(&mut self, files: Vec<Changed>) {
-        self.last_change = LastChange { files, undone: false };
+        let open = self.current().filter(|d| files.iter().all(|f| f.file != d.path));
+        let beside = open.map(|d| (d.path.clone(), d.text.clone()));
+        self.last_change = LastChange { files, beside, undone: false };
     }
 
-    /// The open file still has the text the last change gave it, so Undo (or Redo) here means that whole change.
+    /// Nothing was written in the open file since the last change to several, so Undo (or Redo) here means that change.
     fn steps_together(&self, redo: bool) -> bool {
         let last = &self.last_change;
-        let here = self.current().and_then(|d| last.files.iter().find(|f| f.file == d.path).map(|f| (f, &d.text)));
-        last.undone == redo && here.is_some_and(|(f, text)| if redo { f.before == *text } else { f.after == *text })
+        let as_left = |d: &CodeDoc| match last.files.iter().find(|f| f.file == d.path) {
+            Some(f) => *if redo { &f.before } else { &f.after } == d.text,
+            None => last.beside.as_ref().is_some_and(|(file, text)| *file == d.path && *text == d.text),
+        };
+        !last.files.is_empty() && last.undone == redo && self.current().is_none_or(as_left)
     }
 
     /// Undo and Redo in the editor, or with nothing being written in. A search box keeps them for its own text.

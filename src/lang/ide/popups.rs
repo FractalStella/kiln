@@ -172,7 +172,7 @@ impl Ide {
                                 ui.horizontal(|ui| {
                                     ui.spacing_mut().item_spacing.x = 0.0;
                                     ui.add_space(indent);
-                                    ui.label(row)
+                                    ui.add(egui::Label::new(row).wrap())
                                 })
                                 .inner
                             }

@@ -775,10 +775,7 @@ impl Code {
                     ui.add(egui::Label::new(RichText::new(format!("> {e}\n{value}")).monospace().size(crate::theme::text::BODY)).wrap());
                 }
             });
-            let width = cols[2].available_width();
-            let r = cols[2]
-                .add_sized(vec2(width, 24.0), crate::theme::kit::TextEdit::singleline(&mut self.dbg.console_input).hint_text("Evaluate"));
-            if r.lost_focus() && cols[2].input(|i| i.key_pressed(Key::Enter)) && !self.dbg.console_input.trim().is_empty() {
+            if crate::ui::code::debug::evaluate(&mut cols[2], &mut self.dbg.console_input) {
                 eval = Some(self.dbg.console_input.trim().to_string());
             }
         });

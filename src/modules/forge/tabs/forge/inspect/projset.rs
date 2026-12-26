@@ -963,7 +963,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         };
         let cap = ui
             .add(crate::theme::kit::Button::new(label).wide(120.0).sense(egui::Sense::click()))
-            .on_hover_text("Tab here from the name, then press the key. Enter adds the action");
+            .on_hover_text("Click, then press the key. Enter adds the action");
         // It listens for keys, so it keeps the focus a click gives it; other buttons lose it (`release_focus`).
         crate::modules::keyboard_owner(cap.id);
         if cap.clicked() {

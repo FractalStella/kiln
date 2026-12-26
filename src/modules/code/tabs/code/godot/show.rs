@@ -4,8 +4,11 @@ use super::super::Code;
 use crate::lang::ide::popups;
 use crate::modules::request_tab;
 use crate::modules::scripting::{Step, ToForge};
-use crate::ui::code::widget::{CodeDoc, Surround};
-use crate::ui::theme::{self, kit};
+use crate::ui::code::{
+    debug,
+    widget::{CodeDoc, Surround},
+};
+use crate::ui::theme;
 use eframe::egui::{self, Key, Modifiers, RichText};
 use std::path::Path;
 
@@ -123,18 +126,18 @@ impl Code {
             egui::ScrollArea::vertical().id_salt("code_paused_calls").auto_shrink(false).show(calls, |ui| {
                 tell = debug::calls(ui, paused.calls.iter().cloned(), paused.call).map(ToForge::ShowCall);
             });
-            values.horizontal(|ui| {
-                let box_width = (ui.available_width() / 2.0).max(theme::size::ROW);
-                if debug::evaluate(ui, &mut self.godot.evaluate, box_width) {
-                    tell = Some(ToForge::Evaluate(self.godot.evaluate.clone()));
-                }
-                ui.add(egui::Label::new(RichText::new(&paused.answer).monospace().size(theme::text::BODY)).truncate());
-            });
+            if debug::evaluate(values, &mut self.godot.evaluate) {
+                tell = Some(ToForge::Evaluate(self.godot.evaluate.clone()));
+            }
+            if !paused.answer.is_empty() {
+                values.add(egui::Label::new(RichText::new(&paused.answer).monospace().size(theme::text::BODY)).wrap());
+            }
+            values.label(RichText::new("Variables").color(theme::TEXT_MUTED));
             egui::ScrollArea::vertical().id_salt("code_paused_values").auto_shrink(false).show(values, |ui| {
                 egui::Grid::new("code_paused_values").num_columns(2).show(ui, |ui| {
                     for (name, value) in &paused.vars {
                         ui.label(RichText::new(name).color(theme::TEXT_SECONDARY));
-                        ui.label(RichText::new(value).monospace().size(theme::text::BODY));
+                        ui.add(egui::Label::new(RichText::new(value).monospace().size(theme::text::BODY)).wrap());
                         ui.end_row();
                     }
                 });
