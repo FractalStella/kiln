@@ -95,3 +95,32 @@ fn a_project_made_inside_a_repository_uses_that_one() {
     assert!(seen.iter().any(|c| c.path == MARK) && !seen.iter().any(|c| c.path.starts_with(".godot")));
     let _ = std::fs::remove_dir_all(top);
 }
+#[test]
+fn a_project_file_that_cannot_be_read_is_never_written_over() {
+    let root = temp("project-broken");
+    let broken = "<<<<<<< HEAD\n{}";
+    std::fs::write(root.join(MARK), broken).unwrap();
+    assert!(Workspace::default().adopt(&root).is_err());
+    assert_eq!(std::fs::read_to_string(root.join(MARK)).unwrap(), broken);
+    let _ = std::fs::remove_dir_all(root);
+}
+#[test]
+fn a_known_project_is_found_by_another_way_to_write_its_folder() {
+    let root = temp("project-known");
+    std::fs::create_dir_all(root.join("inside")).unwrap();
+    let mut ws = Workspace::default();
+    ws.adopt(&root).unwrap();
+    assert_eq!(ws.known(&root.join("inside/..")).map(|p| &p.folder), Some(&root));
+    assert!(ws.known(&root.join("inside")).is_none());
+    let _ = std::fs::remove_dir_all(root);
+}
+#[test]
+fn a_project_opens_by_its_file_or_its_folder() {
+    let root = temp("project-at");
+    assert_eq!(project_at(&root), None);
+    std::fs::write(root.join(MARK), "{}").unwrap();
+    assert_eq!(project_at(&root), Some(root.as_path()));
+    assert_eq!(project_at(&root.join(MARK)), Some(root.as_path()));
+    assert_eq!(project_at(&root.join("notes.txt")), None);
+    let _ = std::fs::remove_dir_all(root);
+}
