@@ -77,13 +77,24 @@ fn scene_kind(class: &str) -> String {
     }
 }
 
-fn drop_into_node(acts: &mut Vec<Act>, path: &str, p: &str) {
+/// Puts what is dragged out of Assets, `p`, in the scene under the node `path`. None: it is nothing to place.
+fn place_under(path: &str, p: &str) -> Option<Act> {
     if let Some(id) = p.strip_prefix("part:") {
-        acts.push(Act::Part(super::parts_ui::PartCmd::Add(id.to_string(), Some(path.to_string()))));
-    } else if p.ends_with(".tscn") || p.ends_with(".scn") || [".glb", ".gltf", ".fbx"].iter().any(|e| p.ends_with(e)) {
-        acts.push(Act::Call("instance", json!([path, p]), Rk::Mut));
-    } else if [".png", ".jpg", ".jpeg", ".webp", ".svg"].iter().any(|e| p.ends_with(e)) {
-        acts.push(Act::Call("add_image", json!([path, p]), Rk::Mut));
+        return Some(Act::Part(super::parts_ui::PartCmd::Add(id.to_string(), Some(path.to_string()))));
+    }
+    let method = match super::stage_drop::extension_of(p).as_str() {
+        "tscn" | "scn" | "glb" | "gltf" | "fbx" => "instance",
+        "png" | "jpg" | "jpeg" | "webp" | "svg" => "add_image",
+        _ => return None,
+    };
+    Some(Act::Call(method, json!([path, p]), Rk::Mut))
+}
+
+/// What dropping `p` on the row of a node does: a script becomes the node's own, anything else is placed under it.
+fn drop_on_node(path: &str, p: &str) -> Option<Act> {
+    match super::stage_drop::extension_of(p).as_str() {
+        "gd" | "ember" | "cs" => Some(Act::Call("set", json!([path, [], "script", p]), Rk::Mut)),
+        _ => place_under(path, p),
     }
 }
 
@@ -91,7 +102,7 @@ fn drop_into_node(acts: &mut Vec<Act>, path: &str, p: &str) {
 fn takes_drag(ui: &egui::Ui, rect: Rect, path: &str) -> bool {
     use super::types::NodeDrop;
     ui.rect_contains_pointer(rect)
-        && (egui::DragAndDrop::has_payload_of_type::<String>(ui.ctx())
+        && (egui::DragAndDrop::payload::<String>(ui.ctx()).is_some_and(|dragged| drop_on_node(path, &dragged).is_some())
             || egui::DragAndDrop::payload::<NodeDrop>(ui.ctx()).is_some_and(|dragged| dragged.from != path))
 }
 
@@ -126,14 +137,14 @@ impl Engine {
             ui.spacing_mut().item_spacing.y = 0.0;
             self.tree_row(ui, &scene.tree, Spot { depth: 0, idx: 0, count: 1 }, types, acts);
             let (rect, spot) = ui.allocate_exact_size(ui.available_size().max(vec2(40.0, 60.0)), egui::Sense::hover());
-            if spot.dnd_hover_payload::<String>().is_some_and(|p| p.starts_with("res://") || p.starts_with("part:")) {
+            if spot.dnd_hover_payload::<String>().is_some_and(|p| place_under(".", &p).is_some()) {
                 theme::look::row(ui.painter(), rect, theme::look::State::Pressed);
                 let font = FontId::proportional(crate::theme::text::BODY);
                 let at = rect.center_top() + vec2(0.0, 18.0);
                 ui.painter().text(at, Align2::CENTER_CENTER, "Drop here to place it in the scene", font, theme::TEXT);
             }
             if let Some(p) = dropped::<String>(&spot) {
-                drop_into_node(acts, ".", &p);
+                acts.extend(place_under(".", &p));
             }
         });
     }
@@ -294,11 +305,7 @@ impl Engine {
             }
         }
         if let Some(p) = dropped::<String>(&resp) {
-            if p.starts_with("res://") || p.starts_with("part:") {
-                drop_into_node(acts, path, &p);
-            } else if *p != path {
-                acts.push(Act::Reparent((*p).clone(), path.to_string()));
-            }
+            acts.extend(drop_on_node(path, &p));
         }
         let row = super::scene_ops::NodeRow { node: n, path, shown_path: &shown_path, name, class, idx: at.idx, count: at.count };
         crate::ui::menu::right_click(&resp, |ui| self.node_menu(ui, acts, &row));

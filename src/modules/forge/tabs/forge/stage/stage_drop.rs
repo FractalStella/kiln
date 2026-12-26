@@ -1,6 +1,6 @@
 use super::*;
 
-fn extension_of(path: &str) -> String {
+pub(super) fn extension_of(path: &str) -> String {
     path.rsplit('.').next().unwrap_or("").to_ascii_lowercase()
 }
 
