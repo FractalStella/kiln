@@ -64,8 +64,8 @@ fn an_ember_game_is_debugged_in_its_own_words() {
     std::fs::write(&file, "class Enemy : Node2D\n\nint health = 100;\n\nvoid hit(int power) {\n    health -= power;\n}\n").unwrap();
     let mut session = Session::new(vec![]);
     session.project = dir.path().to_path_buf();
-    // The empty line 4 goes to the line that runs, and a line after the last one never stops the game.
-    let asked = json!({"source": {"path": file.to_string_lossy()}, "breakpoints": [{"line": 4}, {"line": 40}]});
+    // The head of the function goes to its first line that runs, and a line after the last one never stops the game.
+    let asked = json!({"source": {"path": file.to_string_lossy()}, "breakpoints": [{"line": 5}, {"line": 40}]});
     let answer = session.set_breakpoints(&asked).unwrap();
     assert_eq!(answer["breakpoints"][0], json!({"verified": true, "line": 6}));
     assert_eq!(answer["breakpoints"][1]["verified"], false);

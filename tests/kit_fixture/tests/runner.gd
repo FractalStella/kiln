@@ -1302,6 +1302,10 @@ func _goals_saves_and_safe_area() -> void:
 	S.set_setting("autosave", false, false)
 	ok("player can turn autosave off", not S.autosave() and not S.has_slot(0))
 	S.set_setting("autosave", true, false)
+	var typed: Dictionary[String, String] = {"chapter": "Night 1"}
+	S.about = typed
+	ok("an autosave takes what a typed dictionary says", S.autosave(typed) and S.read_slot(0)["meta"] == {"auto": true, "chapter": "Night 1"})
+	S.delete_slot(0)
 	var narration := get_node("/root/KilnNarration")
 	S.about = {"chapter": "Night 2"}
 	narration._fade.color.a = 1.0

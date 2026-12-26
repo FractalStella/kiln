@@ -282,7 +282,8 @@ func save_game(slot: int, meta: Dictionary = {}, thumbnail: Image = null) -> boo
 	var scene_path := ""
 	if get_tree() != null and get_tree().current_scene != null:
 		scene_path = get_tree().current_scene.scene_file_path
-	var payload := {"format": FORMAT, "game_version": game_version, "time": Time.get_unix_time_from_system(), "play_time": play_time, "scene": scene_path, "data": data.duplicate(true), "parts": parts, "extra": extra, "about": about.duplicate(true), "meta": about.merged(meta, true)}
+	# Into plain dictionaries: a game may give typed ones, which refuse other values.
+	var payload := {"format": FORMAT, "game_version": game_version, "time": Time.get_unix_time_from_system(), "play_time": play_time, "scene": scene_path, "data": data.duplicate(true), "parts": parts, "extra": extra, "about": about.duplicate(true), "meta": {}.merged(about).merged(meta, true)}
 	DirAccess.make_dir_recursive_absolute(_root())
 	var body := var_to_str(payload)
 	# Written next to the slot, then renamed over it, so a crash mid-write leaves the old save whole.
@@ -344,7 +345,7 @@ func _picture_after_fade(slot: int) -> void:
 func autosave(meta: Dictionary = {}) -> bool:
 	if not bool(settings.get("autosave", true)):
 		return false
-	return save_game(AUTOSAVE_SLOT, meta.merged({"auto": true}, true))
+	return save_game(AUTOSAVE_SLOT, {"auto": true}.merged(meta))
 
 
 func _grab_thumbnail() -> Image:
