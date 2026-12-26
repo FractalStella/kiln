@@ -36,6 +36,8 @@ impl Engine {
         let now: u64 = forge::secs(std::time::SystemTime::now());
         let content_on: bool = self.content_installed();
         let recent_scenes: Vec<PathBuf> = self.recent_scenes();
+        // A game always has files, so an empty list is one that is still being read.
+        let listed: bool = !self.files.is_empty();
         // game.kgame is on disk: read it every two seconds, not every frame.
         let main: Option<String> = {
             let key = egui::Id::unique(("home_main_scene", &project));
@@ -152,7 +154,7 @@ impl Engine {
                     if theme::primary_button(ui, "", "Open scene", "Open this scene").clicked() {
                         open_scene = Some(relative);
                     }
-                } else {
+                } else if listed {
                     ui.label(RichText::new("Make your first scene").size(crate::theme::text::HEADING).strong().color(theme::TEXT));
                     ui.add_space(crate::theme::size::GAP_M);
                     if theme::primary_button(ui, "", "+ New scene", "Make a scene (Ctrl+N)").clicked() {
@@ -178,7 +180,7 @@ impl Engine {
                         });
                         ui.add_space(crate::theme::size::GAP_S);
                         if recent_scenes.is_empty() {
-                            crate::theme::empty_note(ui, "nodes", "No scenes yet", "");
+                            crate::theme::empty_note(ui, "nodes", if listed { "No scenes yet" } else { "Looking for scenes" }, "");
                         }
                         for scene in recent_scenes.iter().take(6) {
                             let relative: String = res_path(&project, scene);

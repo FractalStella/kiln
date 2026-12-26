@@ -5,6 +5,7 @@ use eframe::egui::{Event, Modifiers, PointerButton, RawInput, Rect, pos2, vec2};
 fn effects_have_names_in_words() {
     assert_eq!(effect_name("AudioEffectLowPassFilter"), "Low pass filter");
     assert_eq!(effect_name("Reverb"), "Reverb");
+    assert_eq!(effect_name("AudioEffectEQ10"), "EQ10");
 }
 
 /// One frame of the panel; the names of the calls to the engine.

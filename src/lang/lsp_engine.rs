@@ -423,7 +423,7 @@ fn script_uses(root: &Path, res: &str) -> Vec<ScriptUse> {
     out
 }
 
-/// Node paths written in a script: `$A/B`, `$"A B"`, `$%Name`, `get_node("A/B")`, with their line and columns.
+/// Node paths written in a script that start at its own node: `$A/B`, `$"A B"`, `$%Name`, `get_node("A/B")`, with their line and columns.
 pub fn node_paths_in_script(text: &str) -> Vec<(u32, u32, u32, String)> {
     let mut out = vec![];
     for (line_no, line) in text.lines().enumerate() {
@@ -447,11 +447,11 @@ pub fn node_paths_in_script(text: &str) -> Vec<(u32, u32, u32, String)> {
                 break;
             }
             if c == '"' || c == '\'' {
-                let starts_get_node = {
-                    let before: String = chars[..i].iter().collect();
-                    let trimmed = before.trim_end();
-                    trimmed.ends_with("get_node(") && !trimmed.ends_with("_get_node(")
-                };
+                // Asked of another node (`panel.get_node(`), the path starts there, and where that is is not known here.
+                let starts_get_node = chars[..i].iter().collect::<String>().trim_end().strip_suffix("get_node(").is_some_and(|asked| {
+                    let asked = asked.strip_suffix("self.").unwrap_or(asked);
+                    !asked.ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '.'))
+                });
                 if starts_get_node {
                     let end = chars[i + 1..].iter().position(|x| *x == c).map(|p| i + 1 + p);
                     if let Some(end) = end {

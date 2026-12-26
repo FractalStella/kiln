@@ -121,6 +121,8 @@ fn code_todos(file: &Path, out: &mut Vec<Task>) {
 #[derive(Clone, Default, Debug)]
 pub struct Data {
     pub folder: PathBuf,
+    /// Whether the folder has been read: until then the rest is empty.
+    pub read: bool,
     pub git: Option<Git>,
     pub files: BTreeMap<&'static str, (usize, PathBuf)>,
     pub tasks: Vec<Task>,
@@ -279,7 +281,7 @@ pub fn bugs_in(doc: &serde_json::Value, file: &Path) -> Vec<(String, u8, PathBuf
 }
 
 pub fn gather(folder: &Path, jam: &str) -> Data {
-    let mut data = Data { folder: folder.to_path_buf(), git: read_git(folder), ..Default::default() };
+    let mut data = Data { folder: folder.to_path_buf(), read: true, git: read_git(folder), ..Default::default() };
     for (_, path, module) in workspace::files(folder) {
         let slot = data.files.entry(module.id).or_insert((0, path.clone()));
         slot.0 += 1;
@@ -593,6 +595,7 @@ impl Overview {
                     RichText::new(format!("{name} is in Kiln. What next?")).size(crate::theme::text::HEADING).strong().color(theme::TEXT),
                 );
                 let found = match &data.game {
+                    None if !data.read => "Looking at what is in it".to_string(),
                     Some((game, scenes, scripts)) if !crate::project::godot::is_game(game) => {
                         crate::util::text::pl(format!("It is a Godot game with {scenes} scene(s) and {scripts} script(s)."))
                     }
