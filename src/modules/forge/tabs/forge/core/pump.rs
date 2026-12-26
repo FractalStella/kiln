@@ -723,6 +723,8 @@ impl Engine {
                     }
                     self.xf.x.cam2_applied = Some(self.cam2);
                 }
+                // A slow scene: the view may have been sent again since the question, and the host now has that one.
+                self.send_cams();
             }
             Rk::RTree => self.remote = v["tree"].clone(),
             Rk::RProps => {
