@@ -1,4 +1,5 @@
 use crate::theme;
+use crate::ui::egui_util::typed_field;
 use crate::ui::menu;
 use eframe::egui::{self, RichText};
 use serde_json::{Value, json};
@@ -337,22 +338,6 @@ fn set_or_remove(obj: &mut Value, key: &str, value: Option<Value>) {
     }
 }
 
-pub(super) fn buffered(ui: &mut egui::Ui, id: egui::Id, current: String, width: f32, hint: &str, multi: bool) -> Option<String> {
-    let edit_id = id.with("edit");
-    let focused = ui.memory(|m| m.has_focus(edit_id));
-    let mut buffer: String = if focused { ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| current.clone()) } else { current };
-    let widget = if multi {
-        crate::theme::kit::TextEdit::multiline(&mut buffer).desired_rows(2).desired_width(f32::INFINITY)
-    } else {
-        crate::theme::kit::TextEdit::singleline(&mut buffer).desired_width(width).hint_text(hint)
-    };
-    let response = ui.add(widget.id(edit_id));
-    if response.has_focus() || response.changed() {
-        ui.data_mut(|d| d.insert_temp(id, buffer.clone()));
-    }
-    response.changed().then_some(buffer)
-}
-
 fn number(text: &str, whole: bool) -> Result<Option<Value>, ()> {
     let text = text.trim();
     if text.is_empty() {
@@ -398,8 +383,8 @@ pub(super) fn pick_file(button: &egui::Response, files: &[String]) -> Option<Str
 /// Names in one field, with commas between them. An empty list leaves `obj`.
 pub(super) fn names_field(ui: &mut egui::Ui, id: egui::Id, obj: &mut Value, key: &str, width: f32) -> bool {
     let joined = obj[key].as_array().map(|a| a.iter().map(show).collect::<Vec<_>>().join(", ")).unwrap_or_default();
-    let Some(text) = buffered(ui, id, joined, width, "a, b, c", false) else { return false };
-    let names: Vec<&str> = text.split(',').map(str::trim).filter(|name| !name.is_empty()).collect();
+    let Some(text) = typed_field(ui, id, joined, width, "a, b, c", false) else { return false };
+    let names = crate::util::text::names(&text);
     set_or_remove(obj, key, (!names.is_empty()).then(|| json!(names)));
     true
 }
@@ -411,7 +396,7 @@ fn pictures_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String],
     for (at, picture) in list.iter_mut().enumerate() {
         theme::row(ui, |ui| {
             caption(ui, if at == 0 { fd.label } else { "" });
-            if let Some(text) = buffered(ui, id.with(at), picture.clone(), 260.0, "", false) {
+            if let Some(text) = typed_field(ui, id.with(at), picture.clone(), 260.0, "", false) {
                 *picture = text;
             }
             if at > 0 && crate::theme::icon_btn(ui, "up", "Show it earlier").clicked() {
@@ -452,7 +437,7 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
         T::Text | T::Path => theme::row(ui, |ui| {
             caption(ui, fd.label);
             let width = if matches!(fd.ty, T::Path) { 260.0 } else { 220.0 };
-            if let Some(text) = buffered(ui, id, show(&obj[fd.key]), width, "", false) {
+            if let Some(text) = typed_field(ui, id, show(&obj[fd.key]), width, "", false) {
                 set_or_remove(obj, fd.key, (!text.is_empty()).then(|| json!(text)));
             }
             if matches!(fd.ty, T::Path) && !files.is_empty() {
@@ -464,13 +449,13 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
         T::Pictures => pictures_field(ui, obj, fd, files, id),
         T::Multi => theme::row(ui, |ui| {
             caption(ui, fd.label);
-            if let Some(text) = buffered(ui, id, show(&obj[fd.key]), 0.0, "", true) {
+            if let Some(text) = typed_field(ui, id, show(&obj[fd.key]), 0.0, "", true) {
                 set_or_remove(obj, fd.key, (!text.is_empty()).then(|| json!(text)));
             }
         }),
         T::Int | T::Real => theme::row(ui, |ui| {
             caption(ui, fd.label);
-            if let Some(text) = buffered(ui, id, show(&obj[fd.key]), 90.0, "", false) {
+            if let Some(text) = typed_field(ui, id, show(&obj[fd.key]), 90.0, "", false) {
                 if let Ok(value) = number(&text, matches!(fd.ty, T::Int)) {
                     set_or_remove(obj, fd.key, value);
                 }
@@ -503,7 +488,7 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
                 Value::String(s) => s.clone(),
                 other => other.to_string(),
             };
-            if let Some(text) = buffered(ui, id, current, 220.0, "1.5, [x, y], \"text\"", false) {
+            if let Some(text) = typed_field(ui, id, current, 220.0, "1.5, [x, y], \"text\"", false) {
                 let value = if text.trim().is_empty() {
                     None
                 } else {
@@ -583,7 +568,7 @@ fn stats_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, id: egui::Id, any: b
         theme::row(ui, |ui| {
             ui.add_space(24.0);
             crate::theme::kit::row_label(ui, &key, 126.0);
-            if let Some(text) = buffered(ui, id.with(&key), show(&map[&key]), 80.0, "", false) {
+            if let Some(text) = typed_field(ui, id.with(&key), show(&map[&key]), 80.0, "", false) {
                 if any {
                     map.insert(key.clone(), scalar(&text));
                 } else if let Ok(Some(value)) = number(&text, false) {

@@ -1,5 +1,7 @@
-use super::data_editors::{buffered, pick_file};
+use super::data_editors::pick_file;
+use super::panels::typed;
 use super::*;
+use crate::ui::egui_util::typed_field;
 use anyhow::Context as _;
 use eframe::egui::RichText;
 
@@ -710,18 +712,18 @@ fn field_ui(ui: &mut egui::Ui, obj: &mut Value, fd: &Field, files: &[String]) {
                     });
             }
             K::Multi => {
-                if let Some(text) = buffered(ui, id, show_val(&obj[fd.key]), 0.0, "", true) {
+                if let Some(text) = typed_field(ui, id, show_val(&obj[fd.key]), 0.0, "", true) {
                     obj[fd.key] = json!(text);
                 }
             }
             K::Num => {
-                if let Some(text) = buffered(ui, id, show_val(&obj[fd.key]), 90.0, "", false) {
+                if let Some(text) = typed_field(ui, id, show_val(&obj[fd.key]), 90.0, "", false) {
                     obj[fd.key] = parse_scalar(&text);
                 }
             }
             K::Text | K::Path => {
                 let width = if fd.kind == K::Path { 260.0 } else { 200.0 };
-                if let Some(text) = buffered(ui, id, show_val(&obj[fd.key]), width, "", false) {
+                if let Some(text) = typed_field(ui, id, show_val(&obj[fd.key]), width, "", false) {
                     obj[fd.key] = if fd.key == "value" { parse_scalar(&text) } else { json!(text) };
                 }
                 if fd.kind == K::Path && !files.is_empty() {
@@ -812,9 +814,9 @@ pub(super) fn cond_ui(ui: &mut egui::Ui, c: &mut Value) {
                             }
                         },
                     );
-                    let mut s = show_val(&a[2]);
-                    if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(80.0)).changed() {
-                        a[2] = parse_scalar(&s);
+                    let id = ui.scope_id().with("cond_value");
+                    if let Some(text) = typed_field(ui, id, show_val(&a[2]), 80.0, "", false) {
+                        a[2] = parse_scalar(&text);
                     }
                 }
             }
@@ -825,18 +827,18 @@ pub(super) fn cond_ui(ui: &mut egui::Ui, c: &mut Value) {
                     }
                     txt(ui, &mut a[0], 120.0);
                     ui.label("at least");
-                    let mut s = show_val(&a[1]);
-                    if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(50.0)).changed() {
-                        a[1] = parse_scalar(&s);
+                    let id = ui.scope_id().with("cond_value");
+                    if let Some(text) = typed_field(ui, id, show_val(&a[1]), 50.0, "", false) {
+                        a[1] = parse_scalar(&text);
                     }
                 }
             }
             "moment" => txt(ui, &mut c["moment"], 160.0),
             "flag" => txt(ui, &mut c["flag"], 160.0),
             "raw" => {
-                let mut s = serde_json::to_string(c).unwrap_or_default();
-                if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(320.0)).changed() {
-                    if let Ok(v) = serde_json::from_str::<Value>(&s) {
+                let id = ui.scope_id().with("cond_raw");
+                if let Some(text) = typed_field(ui, id, serde_json::to_string(c).unwrap_or_default(), 320.0, "", false) {
+                    if let Ok(v) = serde_json::from_str::<Value>(&text) {
                         *c = v;
                     }
                 }
@@ -925,83 +927,90 @@ pub(super) fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String
             "label" | "jump" | "common" | "emit" => show_val(&list[i]["name"]),
             _ => String::new(),
         };
-        egui::Frame::NONE.fill(theme::BAR).corner_radius(4.0).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
-            theme::row(ui, |ui| {
-                ui.label(RichText::new(label).color(theme::TEXT).strong());
-                ui.label(RichText::new(summary).color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if crate::theme::icon_btn(ui, "delete", "Delete").clicked() {
-                        del = Some(i);
-                    }
-                    if crate::theme::icon_btn(ui, "duplicate", "Duplicate").clicked() {
-                        dup = Some(i);
-                    }
-                    if theme::sbtn(ui, "Copy").on_hover_text("Copy, to paste here or in another event").clicked() {
-                        ui.data_mut(|d| d.insert_temp(clipboard_id(), list[i].clone()));
-                    }
-                    if i + 1 < n && theme::icon_btn(ui, "down", "Move down").clicked() {
-                        mv = Some((i, 1));
-                    }
-                    if i > 0 && theme::icon_btn(ui, "up", "Move up").clicked() {
-                        mv = Some((i, -1));
-                    }
+        // An id of its own: two commands of a kind have the same fields.
+        let frame = egui::Frame::NONE.fill(theme::BAR).corner_radius(4.0).inner_margin(egui::Margin::symmetric(8, 4));
+        ui.push_id(i, |ui| {
+            frame.show(ui, |ui| {
+                theme::row(ui, |ui| {
+                    ui.label(RichText::new(label).color(theme::TEXT).strong());
+                    ui.label(RichText::new(summary).color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if crate::theme::icon_btn(ui, "delete", "Delete").clicked() {
+                            del = Some(i);
+                        }
+                        if crate::theme::icon_btn(ui, "duplicate", "Duplicate").clicked() {
+                            dup = Some(i);
+                        }
+                        if theme::sbtn(ui, "Copy").on_hover_text("Copy, to paste here or in another event").clicked() {
+                            ui.data_mut(|d| d.insert_temp(clipboard_id(), list[i].clone()));
+                        }
+                        if i + 1 < n && theme::icon_btn(ui, "down", "Move down").clicked() {
+                            mv = Some((i, 1));
+                        }
+                        if i > 0 && theme::icon_btn(ui, "up", "Move up").clicked() {
+                            mv = Some((i, -1));
+                        }
+                    });
                 });
-            });
-            if let Some((_, _, fields)) = CMDS.iter().find(|c| c.0 == id).map(|c| (c.0, c.1, c.2)) {
-                for fd in fields {
-                    field_ui(ui, &mut list[i], fd, files);
-                }
-            }
-            let named = match id.as_str() {
-                "set_switch" | "toggle_switch" => Some("switch"),
-                "set_var" => Some("var"),
-                _ => None,
-            };
-            if let Some(kind) = named {
-                theme::row(ui, |ui| known_menu(ui, kind, &mut list[i]["name"]));
-            }
-            match id.as_str() {
-                "if" => {
-                    ui.label(RichText::new("Condition").color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY));
-                    cond_ui(ui, &mut list[i]["cond"]);
-                    ui.label(RichText::new("Then").color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY));
-                    sub_list(ui, &mut list[i], "then", files, depth + 1);
-                    ui.label(RichText::new("Else").color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY));
-                    sub_list(ui, &mut list[i], "else", files, depth + 1);
-                }
-                "loop" => sub_list(ui, &mut list[i], "commands", files, depth + 1),
-                "choice" => {
-                    let mut opts: Vec<Value> = list[i]["options"].as_array().cloned().unwrap_or_default();
-                    let mut rm: Option<usize> = None;
-                    for (k, o) in opts.iter_mut().enumerate() {
-                        theme::row(ui, |ui| {
-                            ui.label(
-                                RichText::new(format!("Option {}", k + 1)).color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY),
-                            );
-                            let mut s = show_val(&o["text"]);
-                            if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(240.0).hint_text("Text")).changed() {
-                                o["text"] = json!(s);
-                            }
-                            if theme::icon_btn(ui, "delete", "Remove").clicked() {
-                                rm = Some(k);
-                            }
-                        });
-                        theme::row(ui, |ui| {
-                            ui.label(RichText::new("only if").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
-                            cond_ui(ui, &mut o["cond"]);
-                        });
-                        sub_list(ui, o, "commands", files, depth + 1);
+                if let Some((_, _, fields)) = CMDS.iter().find(|c| c.0 == id).map(|c| (c.0, c.1, c.2)) {
+                    for fd in fields {
+                        field_ui(ui, &mut list[i], fd, files);
                     }
-                    if let Some(k) = rm {
-                        opts.remove(k);
-                    }
-                    if theme::sbtn(ui, "+ Option").clicked() {
-                        opts.push(json!({"text": "Option", "commands": []}));
-                    }
-                    list[i]["options"] = json!(opts);
                 }
-                _ => {}
-            }
+                let named = match id.as_str() {
+                    "set_switch" | "toggle_switch" => Some("switch"),
+                    "set_var" => Some("var"),
+                    _ => None,
+                };
+                if let Some(kind) = named {
+                    theme::row(ui, |ui| known_menu(ui, kind, &mut list[i]["name"]));
+                }
+                match id.as_str() {
+                    "if" => {
+                        ui.label(RichText::new("Condition").color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY));
+                        cond_ui(ui, &mut list[i]["cond"]);
+                        ui.label(RichText::new("Then").color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY));
+                        sub_list(ui, &mut list[i], "then", files, depth + 1);
+                        ui.label(RichText::new("Else").color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY));
+                        sub_list(ui, &mut list[i], "else", files, depth + 1);
+                    }
+                    "loop" => sub_list(ui, &mut list[i], "commands", files, depth + 1),
+                    "choice" => {
+                        let mut opts: Vec<Value> = list[i]["options"].as_array().cloned().unwrap_or_default();
+                        let mut rm: Option<usize> = None;
+                        for (k, o) in opts.iter_mut().enumerate() {
+                            theme::row(ui, |ui| {
+                                ui.label(
+                                    RichText::new(format!("Option {}", k + 1)).color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY),
+                                );
+                                let mut s = show_val(&o["text"]);
+                                if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(240.0).hint_text("Text")).changed()
+                                {
+                                    o["text"] = json!(s);
+                                }
+                                if theme::icon_btn(ui, "delete", "Remove").clicked() {
+                                    rm = Some(k);
+                                }
+                            });
+                            ui.push_id(k, |ui| {
+                                theme::row(ui, |ui| {
+                                    ui.label(RichText::new("only if").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
+                                    cond_ui(ui, &mut o["cond"]);
+                                });
+                                sub_list(ui, o, "commands", files, depth + 1);
+                            });
+                        }
+                        if let Some(k) = rm {
+                            opts.remove(k);
+                        }
+                        if theme::sbtn(ui, "+ Option").clicked() {
+                            opts.push(json!({"text": "Option", "commands": []}));
+                        }
+                        list[i]["options"] = json!(opts);
+                    }
+                    _ => {}
+                }
+            })
         });
         ui.add_space(3.0);
     }
@@ -1534,24 +1543,26 @@ impl Engine {
                                     .unwrap_or_default();
                                 let mut rm: Option<usize> = None;
                                 let mut pch = false;
+                                let looks = |p: &&String| [".png", ".webp", ".tscn"].iter().any(|end| p.ends_with(end));
+                                let looks: Vec<String> = files.iter().filter(looks).cloned().collect();
+                                let taken: Vec<String> = ports.iter().map(|(k, _)| k.clone()).collect();
                                 for (i, (k, v)) in ports.iter_mut().enumerate() {
                                     theme::row(ui, |ui| {
-                                        pch |= ui.add(crate::theme::kit::TextEdit::singleline(k).desired_width(100.0)).changed();
+                                        // Renamed when the typing ends: half a name may be the name of another one.
+                                        let id = ui.scope_id().with(("expression", i));
+                                        let field = |ui: &mut egui::Ui, text: &mut String| {
+                                            ui.add(crate::theme::kit::TextEdit::singleline(text).id(id).desired_width(100.0))
+                                        };
+                                        if let Some(name) = typed(ui, id, k, field).filter(|name| !taken.contains(name)) {
+                                            *k = name;
+                                            pch = true;
+                                        }
                                         pch |= ui.add(crate::theme::kit::TextEdit::singleline(v).desired_width(300.0)).changed();
-                                        crate::ui::menu::of(&crate::theme::icon_btn(ui, "down", "Pick a file of the project")).show(|ui| {
-                                            egui::ScrollArea::vertical().max_height(220.0).min_scrolled_height(220.0).show(ui, |ui| {
-                                                for p in files
-                                                    .iter()
-                                                    .filter(|p| p.ends_with(".png") || p.ends_with(".webp") || p.ends_with(".tscn"))
-                                                {
-                                                    if crate::ui::menu::item(ui, "", &p).clicked() {
-                                                        *v = p.clone();
-                                                        pch = true;
-                                                        ui.close();
-                                                    }
-                                                }
-                                            });
-                                        });
+                                        let button = crate::theme::icon_btn(ui, "down", "Pick a file of the project");
+                                        if let Some(file) = pick_file(&button, &looks) {
+                                            *v = file;
+                                            pch = true;
+                                        }
                                         if theme::icon_btn(ui, "delete", "Remove").clicked() {
                                             rm = Some(i);
                                         }
@@ -1562,7 +1573,9 @@ impl Engine {
                                     pch = true;
                                 }
                                 if theme::sbtn(ui, "+ Expression").clicked() {
-                                    ports.push((format!("mood{}", ports.len() + 1), String::new()));
+                                    let taken = |name: &str| ports.iter().any(|(k, _)| k == name);
+                                    let name = crate::util::text::numbered_name("mood", "", taken);
+                                    ports.push((name, String::new()));
                                     pch = true;
                                 }
                                 if pch {

@@ -14,3 +14,21 @@ pub fn toggle_fullscreen(ctx: &egui::Context) {
     let now = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
     ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!now));
 }
+
+/// A field for a value that is stored in another form than it is typed (a number, a list): while it has the keyboard it
+/// keeps the words as they are typed. Returns them when they change.
+pub fn typed_field(ui: &mut egui::Ui, id: egui::Id, current: String, width: f32, hint: &str, multi: bool) -> Option<String> {
+    let edit_id = id.with("edit");
+    let focused = ui.memory(|m| m.has_focus(edit_id));
+    let mut buffer: String = if focused { ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| current.clone()) } else { current };
+    let widget = if multi {
+        crate::theme::kit::TextEdit::multiline(&mut buffer).desired_rows(2).desired_width(f32::INFINITY)
+    } else {
+        crate::theme::kit::TextEdit::singleline(&mut buffer).desired_width(width).hint_text(hint)
+    };
+    let response = ui.add(widget.id(edit_id));
+    if response.has_focus() || response.changed() {
+        ui.data_mut(|d| d.insert_temp(id, buffer.clone()));
+    }
+    response.changed().then_some(buffer)
+}

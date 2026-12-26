@@ -48,10 +48,6 @@ fn name_field(ui: &mut egui::Ui, width: f32, name: &mut String, hint: &'static s
     changed
 }
 
-fn arguments(typed: &str) -> Vec<String> {
-    typed.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()
-}
-
 /// The names over a table's cells; `help` is the tooltip of each.
 fn table_head<const N: usize>(ui: &mut egui::Ui, widths: [f32; N], names: [&str; N], help: &str) {
     ui.horizontal(|ui| {
@@ -187,7 +183,7 @@ fn arguments_field(ui: &mut egui::Ui, width: f32, args: &mut Vec<String>) -> egu
     let field = kit::TextEdit::singleline(&mut typed).id(id).hint_text("Sound, volume");
     let field = ui.add_sized(vec2(width, size::CONTROL), field);
     if field.changed() {
-        *args = arguments(&typed);
+        *args = crate::util::text::names(&typed);
         ui.data_mut(|d| d.insert_temp(id, typed));
     } else if !typing {
         ui.data_mut(|d| d.remove::<String>(id));
