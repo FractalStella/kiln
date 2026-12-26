@@ -33,6 +33,23 @@ position = Vector2(3, 4)
 
 [node name="Other" type="Node2D" parent="."]
 TSCN
+cat > leaf.tscn <<'TSCN'
+[gd_scene format=3]
+
+[node name="Leaf" type="Node2D"]
+TSCN
+cat > outer.tscn <<'TSCN'
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://placed.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://leaf.tscn" id="2"]
+
+[node name="Outer" type="Node2D"]
+
+[node name="Placed" parent="." instance=ExtResource("1")]
+
+[node name="Leaf" parent="." instance=ExtResource("2")]
+TSCN
 cat > camera.tscn <<'TSCN'
 [gd_scene format=3]
 
@@ -43,6 +60,15 @@ position = Vector2(900, 700)
 
 [node name="Box" type="Node2D" parent="."]
 position = Vector2(300, 200)
+
+[node name="Far" type="Parallax2D" parent="."]
+scroll_scale = Vector2(0.5, 0.5)
+
+[node name="Hill" type="Node2D" parent="Far"]
+position = Vector2(600, 400)
+
+[node name="Old" type="ParallaxBackground" parent="."]
+scroll_offset = Vector2(20, 0)
 TSCN
 sed '/Camera/,/^$/d' camera.tscn > no_camera.tscn
 cat > screen.tscn <<'TSCN'
@@ -81,6 +107,17 @@ layout_mode = 0
 anchor_right = 1.0
 offset_left = 5.0
 offset_bottom = 12.0
+TSCN
+cat > based.tscn <<'TSCN'
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://part.tscn" id="1"]
+
+[node name="Part" instance=ExtResource("1")]
+
+[node name="Extra" type="Node2D" parent="."]
+
+[node name="Added" type="Node2D" parent="Own"]
 TSCN
 cat > flat.tscn <<'TSCN'
 [gd_scene format=3]
@@ -200,7 +237,31 @@ def undoes(name, look, *calls):
 for file in ("camera", "no_camera"):
     call("open", ["res://" + file + ".tscn"]); pump(0.5); cam = call("frame_all")["cam2"]; pump(0.5)
     check("the view of " + file + " is Forge's own", call("pick", [cam["ox"] + cam["zoom"] * 300, cam["oy"] + cam["zoom"] * 200])["path"] == "Box")
+    check("a parallax layer of " + file + " is where the scene has it", call("pick", [cam["ox"] + cam["zoom"] * 600, cam["oy"] + cam["zoom"] * 400])["path"] == "Far/Hill")
+    call("save"); text = open(S + "/project/" + file + ".tscn").read(); check("saving " + file + " leaves its parallax layers", "screen_offset" not in text and "scroll_offset = Vector2(20, 0)" in text)
+call("open", ["res://no_camera.tscn"]); call("add", [".", "Camera2D", ""]); pump(0.3); call("set", ["Camera2D", "position", "Vector2(500, 90)"]); pump(0.3); call("save")
+check("nor does a new camera move them", "Camera2D" in open(S + "/project/no_camera.tscn").read() and "screen_offset" not in open(S + "/project/no_camera.tscn").read())
 call("cam2", [1, 0, 0])
+
+# What a placed scene or the base of an inherited scene brings stays where it is: the file could not say that it is gone.
+def stays(what, path):
+    for m, a in (("delete", [path]), ("rename", [path, "Zed"]), ("reparent", [path, "."]), ("drop_into", [path, 5, 5]), ("nudge", [path, 1]), ("move", [path, 0]), ("group", [[path]]), ("ungroup", [path]), ("make_bones", [[path]]), ("change_type", [path, "Sprite2D"])):
+        r = call(m, a)
+        check(m + " leaves " + what, not r.get("ok") and "comes from part.tscn" in r.get("err", "") and not dirty())
+call("open", ["res://placed.tscn"]); call("editable", ["Holder/Part", True]); call("save")
+stays("a part of a placed scene", "Holder/Part/Own")
+stays("a deep part of a placed scene", "Holder/Part/Own/Deep")
+check("a placed scene with parts cannot change its type", "Unlink" in call("change_type", ["Holder/Part", "Sprite2D"]).get("err", "") and not dirty())
+for m, a in (("rename", ["Holder/Part/Mine", "Yours"]), ("delete", ["Holder/Part/Yours"]), ("rename", ["Holder/Part", "Piece"]), ("delete", ["Holder/Piece"])):
+    check(m + " works on the scene's own " + a[0], call(m, a).get("ok"))
+call("open", ["res://outer.tscn"]); call("editable", ["Placed", True]); call("save")
+check("a placed scene in a placed scene cannot be unlinked", "comes from placed.tscn" in call("make_local", ["Placed/Holder/Part"]).get("err", "") and not dirty())
+check("nor is it put back as another scene", "not put back" in call("save_branch", ["Placed/Holder/Part", "res://branch.tscn", True]).get("err", "") and not dirty())
+call("add", ["Leaf", "Node2D", "Mine"]); check("a placed scene without parts can change its type", call("change_type", ["Leaf", "Sprite2D"]).get("ok"))
+call("open", ["res://based.tscn"]); call("save")
+stays("a node of the base scene", "Own"); stays("a deep node of the base scene", "Own/Deep")
+for path in ("Extra", "Own/Added"):
+    check("the inherited scene's own " + path + " can be deleted", call("delete", [path]).get("ok"))
 
 # A node that was put under a placed scene belongs to the open scene: it is kept wherever the placed scene goes.
 call("open", ["res://placed.tscn"])
@@ -218,8 +279,6 @@ for name, wanted, step in [
     call("undo"); check(name + " keeps it after undo too", mine() == ["Holder/Part"])
 call("editable", ["Holder/Part", True]); undoes("ungrouping a placed scene", lambda: saved("."), ("ungroup", ["Holder/Part"])); check("what was in it stays", sorted(mine()) == ["Holder"] and 'name="Deep" type="Node2D" parent="Holder/Own"' in saved("."))
 call("undo"); check("and is back in it after undo", mine() == ["Holder/Part"])
-undoes("ungrouping a part of it", lambda: saved("."), ("ungroup", ["Holder/Part/Own"])); call("undo")
-undoes("deleting a part of it", lambda: len(call("tree")["tree"]["k"][0]["k"][0]["k"]), ("delete", ["Holder/Part/Own"])); call("undo"); check("a part of a placed scene stays its own after undo", 'name="Own"' not in saved("."))
 call("undo")
 call("copy", [["Holder/Part"]]); now = undoes("pasting the placed scene", mine, ("paste", ["Other"])); check("pasting keeps the node under it", sorted(now) == ["Holder/Part", "Other/Part"])
 call("undo"); check("a branch keeps the node under its placed scene", 'name="Mine"' in saved("Holder"))

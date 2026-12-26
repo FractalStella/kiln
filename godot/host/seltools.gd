@@ -348,6 +348,9 @@ func _api_wrap(a):
 			chosen.append(n)
 	if chosen.is_empty():
 		return _err("Pick a screen node below the root")
+	var why := _fixed_any(chosen)
+	if why != "":
+		return _err(why)
 	var parent: Node = chosen[0].get_parent()
 	for n in chosen:
 		if n.get_parent() != parent:
