@@ -5060,6 +5060,36 @@ fn e2e_save_branch_as_scene_puts_an_instance_of_it_back() {
 
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
+fn e2e_a_placed_scene_keeps_following_its_file() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "PlacedScene");
+    std::fs::write(proj.join("part.tscn"), "[gd_scene format=3]\n\n[node name=\"Part\" type=\"CanvasLayer\"]\nlayer = 10\n").unwrap();
+    std::fs::write(proj.join("level.tscn"), "[gd_scene format=3]\n\n[node name=\"Level\" type=\"Node2D\"]\n").unwrap();
+    station(&mut h, STAGE);
+    until(&mut h, 60, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    h.state_mut().eng.open_scene("res://level.tscn".into());
+    until(&mut h, 30, "scene", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path.ends_with("level.tscn")));
+    for (what, args) in [
+        ("instance", json!([".", "res://part.tscn"])),
+        ("dup", json!(["Part", "Doubled"])),
+        ("copy", json!([["Part"]])),
+        ("paste", json!(["."])),
+        ("save", json!([])),
+    ] {
+        h.state_mut().eng.call(what, args, if what == "save" { Rk::Saved(false) } else { Rk::Mut });
+        wait_frames(&mut h, 2);
+    }
+    let file = proj.join("level.tscn");
+    let text = || std::fs::read_to_string(&file).unwrap_or_default();
+    until(&mut h, 30, "all three are saved", |_| text().matches(" instance=ExtResource(").count() == 3);
+    assert!(!text().contains("layer = ") && !text().contains("type=\"CanvasLayer\""), "values of the placed scene were copied:\n{}", text());
+}
+
+#[test]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_play_saves_the_open_scene_first() {
     if !need_engine() {
         return;

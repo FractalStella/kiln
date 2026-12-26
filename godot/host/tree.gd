@@ -80,7 +80,7 @@ func _api_dup(a):
 	var n = _node(a[0])
 	if n == null or n == scene:
 		return _err("Cannot duplicate this")
-	var d := n.duplicate()
+	var d := _edit_duplicate(n)
 	if a.size() > 1 and str(a[1]) != "" and n.get_parent().get_node_or_null(str(a[1])) == null:
 		d.name = str(a[1])
 	n.get_parent().add_child(d, true)
@@ -146,7 +146,7 @@ func _api_copy(a):
 	for pth in a[0]:
 		var n = _node(pth)
 		if n != null and n != scene:
-			clip.append(n.duplicate())
+			clip.append(_edit_duplicate(n))
 	return _ok({"count": clip.size()})
 
 func _api_paste(a):
@@ -157,7 +157,7 @@ func _api_paste(a):
 		return _err("Nothing copied")
 	var out := []
 	for c in clip:
-		var d: Node = c.duplicate()
+		var d: Node = _edit_duplicate(c)
 		parent.add_child(d, true)
 		_own_tree(d)
 		_unshare_resources(d)

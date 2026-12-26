@@ -161,11 +161,20 @@ func _parse(o: Object, name: String, text: String):
 		_:
 			return str_to_var(text)
 
-func _edit_instantiate(ps: PackedScene, state: int = -1) -> Node:
+# The INSTANCE state tells the saver what the placed scene says itself. Without it every value of its top node is
+# written into the scene that uses it, and later changes to the placed scene never arrive there.
+func _edit_instantiate(ps: PackedScene, state: int = PackedScene.GEN_EDIT_STATE_INSTANCE) -> Node:
 	kiln_tools.set_scripting(false)
-	var n: Node = ps.instantiate(state) if state >= 0 else ps.instantiate()
+	var n: Node = ps.instantiate(state)
 	kiln_tools.set_scripting(true)
 	return n
+
+# Node.DUPLICATE_FROM_EDITOR, which the engine does not name for scripts.
+const DUPLICATE_FROM_EDITOR := 32
+
+# A copy for the edited scene: placed scenes in it stay linked to their file, as with _edit_instantiate.
+func _edit_duplicate(n: Node) -> Node:
+	return n.duplicate(Node.DUPLICATE_DEFAULT | DUPLICATE_FROM_EDITOR)
 
 func _scene_uses(path: String, target: String, depth: int) -> bool:
 	if depth > 12:
