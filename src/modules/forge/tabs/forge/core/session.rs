@@ -176,7 +176,7 @@ impl Engine {
     /// Says once per scene and file what the scene names and the engine could not give it: `missing` is not on disk, `unread` is there
     /// but could not be imported.
     pub(super) fn warn_missing_files(&mut self, scene: &str, answer: &Value) {
-        for (list, what) in [("missing", "that do not exist"), ("unread", "that could not be imported")] {
+        for (list, what) in [("missing", "missing from the project"), ("unread", "that could not be imported")] {
             let files: Vec<String> = answer[list]
                 .as_array()
                 .into_iter()
@@ -190,7 +190,8 @@ impl Engine {
             }
             let named = files.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
             let count = crate::util::text::pl(format!("{} file(s)", files.len()));
-            notify(Level::Warn, format!("{scene} uses {count} {what}: {named}. Saving the scene removes them from it."));
+            let them = if files.len() == 1 { "it" } else { "them" };
+            notify(Level::Warn, format!("{scene} uses {count} {what}: {named}. Saving the scene removes {them} from it."));
         }
     }
 
@@ -205,7 +206,7 @@ impl Engine {
             .map(|f| root.join(f.trim_start_matches("res://")))
             .collect();
         let name = scene.rsplit('/').next().unwrap_or(&scene);
-        notify(Level::Info, format!("{name} opens when its {} are imported", crate::util::text::pl(format!("{} file(s)", waiting.len()))));
+        notify(Level::Info, format!("{name} opens after importing {}", crate::util::text::pl(format!("{} file(s)", waiting.len()))));
         for file in waiting {
             if !self.xf.x.pending_import.contains(&file) {
                 self.xf.x.pending_import.push(file);
