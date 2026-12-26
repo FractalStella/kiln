@@ -50,6 +50,23 @@ fn locks_roundtrip_in_ext_json() {
 }
 
 #[test]
+fn a_bone_let_go_no_longer_marks_its_layers() {
+    let (gpu, rs) = crate::test_support::gpu::headless();
+    let mut rig = Rig2d::new(&gpu, &rs);
+    let mut shared = crate::modules::Shared::default();
+    rig.test_scenario(&mut crate::modules::TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 });
+    let (bone, layer) = {
+        let bones = &rig.doc.as_ref().unwrap().bones;
+        bones.iter().find_map(|b| rig.layers_of_bone(b.id).first().map(|layer| (b.id, *layer))).unwrap()
+    };
+    rig.sel_only(Sel::Bone(bone));
+    assert_eq!(rig.picked_bone_of(layer), Some(bone));
+    // As Esc does it.
+    rig.sel = Sel::None;
+    assert_eq!(rig.picked_bone_of(layer), None);
+}
+
+#[test]
 #[ignore = "screenshots: tools/shots.sh"]
 fn shots_rig_windows() {
     use crate::modules::{Shared, Tab, TabCtx};

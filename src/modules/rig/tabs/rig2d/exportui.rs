@@ -147,7 +147,7 @@ fn fmt_of(k: u8) -> Option<Format> {
 fn name(k: u8) -> &'static str {
     match k {
         0 => "Godot scene and model",
-        8 => "3D model for any program (.glb)",
+        8 => "3D model (.glb)",
         1 => "Sprite sheet",
         2 => "PNG frames",
         9 => "Layered PSD",

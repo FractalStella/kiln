@@ -126,10 +126,7 @@ impl Rig2d {
             let open_key = egui::Id::unique(("rig2d_tree_open", id));
             let open = ui.data_mut(|d| *d.get_persisted_mut_or(open_key, true));
             let renaming = ui.data(|d| d.get_temp::<Id>(rename_key)) == Some(id);
-            let mark = {
-                let (sk, pin) = self.layer_bones(id);
-                self.multi.bones.iter().copied().find(|b| sk.contains(b) || pin == Some(*b))
-            };
+            let mark = self.picked_bone_of(id);
             let tint = if hidden {
                 theme::TEXT_MUTED
             } else if selected {
