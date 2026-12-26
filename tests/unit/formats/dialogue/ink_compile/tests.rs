@@ -36,6 +36,10 @@ fn a_chain_of_diverts_after_text_is_compiled_like_one_on_its_own_line() {
         ("* Go ->->", "* Go\n->->"),
         ("Text -> a -> hub", "Text <>\n-> a -> hub"),
         ("- (x) -> a -> hub", "- (x)\n-> a -> hub"),
+        ("- {Hello|Hi} -> a -> hub", "- {Hello|Hi} <>\n-> a -> hub"),
+        ("She says: -> a -> hub", "She says: <>\n-> a -> hub"),
+        ("- She says: -> a -> hub", "- She says: <>\n-> a -> hub"),
+        ("{\n- true: -> a -> hub\n- else: -> hub\n}", "{\n- true:\n-> a -> hub\n- else: -> hub\n}"),
         ("- {2 * 3} Text #tag -> a -> hub", "- {2 * 3} Text <>#tag\n-> a -> hub"),
     ] {
         let story = |lines: &str| compile(&format!("Hi\n{lines}\n{knots}")).unwrap_or_else(|e| panic!("{lines}: {e}"));

@@ -270,12 +270,16 @@ impl Tablet {
                 queue.push(f);
             }
         }
-        let Some(frames) = self.pending.remove(&raw.viewport_id) else {
+        let frames = self.pending.remove(&raw.viewport_id);
+        // A window closed meanwhile must not find old strokes when it opens again.
+        self.pending.retain(|window, _| raw.viewports.contains_key(window));
+        let Some(frames) = frames else {
             return false;
         };
         let zoom = ctx.zoom_factor();
+        // By its id: this can run before egui makes the window the current one.
         let newest = raw.events.iter().rev().find_map(|e| if let egui::Event::ModifiersChanged(m) = e { Some(*m) } else { None });
-        let modifiers = newest.unwrap_or_else(|| ctx.input(|i| i.modifiers));
+        let modifiers = newest.unwrap_or_else(|| ctx.input_for(raw.viewport_id, |i| i.modifiers));
         for f in frames {
             let evs = pen_events(self.state.entry(f.tool).or_default(), &f, zoom, modifiers);
             raw.events.extend(evs);
@@ -284,7 +288,7 @@ impl Tablet {
     }
 }
 
-/// Frames waiting for a window that is not drawing (closed or hidden) are dropped past this many.
+/// Frames waiting for a window that is not drawing (hidden) are dropped past this many.
 const MAX_PENDING: usize = 512;
 
 /// Windows: Kiln's window reads the tilt of each pen message (winit reads only the pressure). Elsewhere nothing.

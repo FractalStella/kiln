@@ -91,8 +91,16 @@ fn chains_on_own_lines(source: &str) -> (String, Vec<usize>) {
     let mut out = String::with_capacity(source.len());
     let mut added = Vec::new();
     let mut number = 0;
+    // How many braces are open: between them a line can be a branch, `- else: ...`.
+    let mut open = 0_usize;
     for line in source.split_inclusive('\n') {
         number += 1;
+        let branches = open > 0;
+        open = without_comment(line).chars().fold(open, |open, c| match c {
+            '{' => open + 1,
+            '}' => open.saturating_sub(1),
+            _ => open,
+        });
         let Some((before, chain)) = chain_after_text(line) else {
             out.push_str(line);
             continue;
@@ -103,7 +111,7 @@ fn chains_on_own_lines(source: &str) -> (String, Vec<usize>) {
             // A choice without text is the one taken when no other is left, which is written with an arrow.
             out.push_str(before);
             out.push_str(if text.is_empty() { " ->" } else { "" });
-        } else if text.is_empty() || text.ends_with(':') {
+        } else if text.is_empty() || (branches && markers.contains('-') && text.ends_with(':')) {
             out.push_str(before);
         } else {
             // What follows stays on the line of the text. A tag would take the glue as part of itself.
@@ -118,9 +126,13 @@ fn chains_on_own_lines(source: &str) -> (String, Vec<usize>) {
     (out, added)
 }
 
+fn without_comment(line: &str) -> &str {
+    &line[..["//", "/*"].iter().filter_map(|mark| line.find(mark)).min().unwrap_or(line.len())]
+}
+
 /// A line's text and the chain of diverts after it, when it has both.
 fn chain_after_text(line: &str) -> Option<(&str, &str)> {
-    let code = &line[..["//", "/*"].iter().filter_map(|mark| line.find(mark)).min().unwrap_or(line.len())];
+    let code = without_comment(line);
     let mut depth = 0_usize;
     let mut arrows = Vec::new();
     for (at, c) in code.char_indices() {
@@ -139,10 +151,13 @@ fn chain_after_text(line: &str) -> Option<(&str, &str)> {
 /// The markers at the start of a line (choice or gather, name, conditions), and the text after them.
 fn split_markers(line: &str) -> (&str, &str) {
     let mut text = line.trim_start().trim_start_matches(|c: char| matches!(c, '*' | '+' | '-') || c.is_whitespace());
-    if text.len() < line.trim_start().len() {
+    let marks = &line[..line.len() - text.len()];
+    if !marks.trim().is_empty() {
+        // After a gather, braces hold text to print, not a condition.
+        let choice = marks.contains(['*', '+']);
         while let Some(end) = match text.chars().next() {
             Some('(') => text.find(')'),
-            Some('{') => text.find('}'),
+            Some('{') if choice => text.find('}'),
             _ => None,
         } {
             text = text[end + 1..].trim_start();

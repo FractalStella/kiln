@@ -217,11 +217,12 @@ fn told_row(ui: &mut egui::Ui, what: &str, after: f32, add: impl FnOnce(&mut egu
     });
 }
 
-/// What is left for the name, with `after` kept free behind the keys.
+/// The width of the keys: a column, wider for an action with many.
 fn keys_width(ui: &egui::Ui, keys: &str) -> f32 {
     KEYS_W.max(theme::keycaps_width(ui.painter(), keys) + 2.0 * theme::SPACE_S)
 }
 
+/// What is left for the name, with `after` kept free behind the keys.
 fn name_width(ui: &egui::Ui, after: f32) -> f32 {
     (ui.available_width() - KEYS_W - after - 2.0 * ui.spacing().item_spacing.x).max(KEYS_W)
 }

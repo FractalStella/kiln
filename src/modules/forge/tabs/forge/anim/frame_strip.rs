@@ -16,7 +16,7 @@ pub(super) fn cell_uv(cell: &Value) -> Option<(String, Rect, f32)> {
 
 /// The scene and the node that new frames go to, whatever is selected by the time they are picked. `add_to` is the animation
 /// that gets them, or none for a new one.
-pub(super) struct FramesFor {
+pub(crate) struct FramesFor {
     scene: String,
     node: String,
     add_to: Option<String>,
@@ -86,6 +86,8 @@ impl Engine {
                         Some(name) => Act::Call("frames_set", json!([node, name, "add_pictures", paths]), Rk::Quiet),
                         None => Act::Call("frames_from_pictures", json!([node, paths, self.xf.fname.trim(), self.xf.ffps]), Rk::Toast),
                     });
+                } else {
+                    crate::modules::notify(crate::modules::Level::Warn, "Another scene is open now: pick the pictures again");
                 }
                 self.xf.poll_at = None;
             }

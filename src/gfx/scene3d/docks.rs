@@ -487,7 +487,8 @@ impl BuildTab {
                         self.exec(Cmd::Duplicate, scene, cx, &ui.ctx().clone());
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if theme::icon_btn_if(ui, picked, "delete", "Delete the selection (X)").clicked() {
+                        let list = if self.kind == Kind::Model { &super::key_lists::MODEL } else { &super::key_lists::LEVEL };
+                        if theme::icon_btn_if(ui, picked, "delete", &list.tip("Delete the selection", "delete")).clicked() {
                             self.exec(Cmd::DeleteNow, scene, cx, &ui.ctx().clone());
                         }
                     });

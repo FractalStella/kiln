@@ -76,7 +76,7 @@ impl Rig2d {
         });
         theme::footer(ui, |ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let tip = "Delete bones (Del): delete the selected bones and their children (selected layers are kept).";
+                let tip = "Delete the selected bones and their children, not the selected layers (Del)";
                 if theme::icon_btn(ui, "delete", tip).clicked() {
                     let b = self.sel_items().1;
                     if !b.is_empty() {
@@ -338,12 +338,7 @@ impl Rig2d {
                 self.duplicate_selection();
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if button(
-                    ui,
-                    has && picked,
-                    "delete",
-                    "Delete (Del): delete the selected layers and groups. In Animate mode you are asked first.",
-                ) {
+                if button(ui, has && picked, "delete", "Delete the selected layers and groups. In Animate mode you are asked first (Del)") {
                     self.request_delete();
                 }
             });

@@ -173,7 +173,10 @@ pub fn import_project(bin: &Path, project: &Path, force: bool, work: &crate::mod
     if !force && imported {
         return Ok(());
     }
-    one_at_a_time(project, || run_whole_import(bin, project, work))
+    one_at_a_time(project, || {
+        // The one it waited for did what was asked.
+        if !force && self::imported(project) { Ok(()) } else { run_whole_import(bin, project, work) }
+    })
 }
 
 fn run_whole_import(bin: &Path, project: &Path, work: &crate::modules::Working) -> anyhow::Result<()> {

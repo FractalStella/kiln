@@ -169,7 +169,7 @@ impl Engine {
                 if theme::icon_btn(ui, "instance", "Place a scene under the selected node").clicked() {
                     acts.push(Act::Ops(super::scene_ops::Cmd::Ask(super::scene_ops::Ask::Pick {
                         title: "Place a scene".into(),
-                        items: self.placeable(super::scene_ops::project_files(&folder, super::stage_drop::PLACED)),
+                        items: self.placeable(),
                         q: String::new(),
                         kind: super::scene_ops::Pk::Instance(parent.clone()),
                     })));

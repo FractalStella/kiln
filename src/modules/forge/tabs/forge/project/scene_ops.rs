@@ -688,8 +688,7 @@ impl Engine {
         let root: bool = path == ".";
         let proj = self.project().unwrap_or_default();
         if crate::ui::menu::item(ui, "instance", "Place a scene inside…").clicked() {
-            let list = self.placeable(project_files(&proj, super::stage_drop::PLACED));
-            acts.push(Act::Dlg(Dlg::Instance { parent: path.to_string(), q: String::new(), list }));
+            acts.push(Act::Dlg(Dlg::Instance { parent: path.to_string(), q: String::new(), list: self.placeable() }));
             ui.close();
         }
         if crate::ui::menu::item(ui, "plus", "Add a script…").clicked() {
@@ -1056,9 +1055,9 @@ pub(super) fn without_loops(project: &Path, open: &str, scenes: Vec<String>) -> 
 
 impl Engine {
     /// The scenes that may be placed in the open one.
-    pub(super) fn placeable(&self, scenes: Vec<String>) -> Vec<String> {
+    pub(super) fn placeable(&self) -> Vec<String> {
         let open = self.scene.as_ref().map(|s| s.path.as_str()).unwrap_or_default();
-        self.project().map_or_else(Vec::new, |project| without_loops(&project, open, scenes))
+        self.project().map_or_else(Vec::new, |project| without_loops(&project, open, project_files(&project, super::stage_drop::PLACED)))
     }
 }
 

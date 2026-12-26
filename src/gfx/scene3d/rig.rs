@@ -1086,7 +1086,7 @@ impl BuildTab {
                         parent_bones(s, &chosen, id, true);
                     });
                 }
-                if crate::theme::btn(ui, "Keep the offset")
+                if crate::theme::btn(ui, "Parent to the last one picked, keeping the offset")
                     .on_hover_text(crate::ui::key_list::shown_tip("They follow the last one picked from where they are (Ctrl+Alt+Shift+P)"))
                     .clicked()
                 {
