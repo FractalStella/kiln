@@ -2007,6 +2007,9 @@ impl Tab for Rooms {
                 }
             },
         );
+        if theme::esc_heard(&ctx) {
+            self.sel = None;
+        }
         if !ctx.text_edit_focused() {
             ctx.input_mut(|i| {
                 use egui::{Key, Modifiers};
@@ -2020,9 +2023,6 @@ impl Tab for Rooms {
                 }
                 if i.key_pressed(Key::Delete) {
                     self.todo.push("delete");
-                }
-                if i.key_pressed(Key::Escape) {
-                    self.sel = None;
                 }
                 if i.key_pressed(Key::E) && !i.modifiers.command && !i.pointer.secondary_down() {
                     self.todo.push(if i.modifiers.shift { "turnback" } else { "turn" });

@@ -79,10 +79,12 @@ pub fn list_keys(ctx: &egui::Context) -> (bool, bool) {
 
 /// Esc for a canvas or a panel: false when it only left a text field or closed a menu.
 pub fn esc(ctx: &egui::Context) -> bool {
-    if keys_taken(ctx) {
-        return false;
-    }
-    ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+    esc_heard(ctx) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+}
+
+/// The same, but the key stays for what is drawn later, such as a panel being dragged or a window that Esc closes.
+pub fn esc_heard(ctx: &egui::Context) -> bool {
+    !keys_taken(ctx) && esc_pressed(ctx)
 }
 
 pub fn rename_key(ctx: &egui::Context) -> bool {

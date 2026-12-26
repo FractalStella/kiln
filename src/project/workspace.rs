@@ -58,6 +58,18 @@ pub struct Workspace {
     pub sessions: BTreeMap<String, Session>,
 }
 
+fn unreadable(folder: &Path, why: &dyn std::fmt::Display) -> anyhow::Error {
+    anyhow::anyhow!("{} can't be read ({why}). Fix or delete that file, then open the project again", folder.join(MARK).display())
+}
+
+/// The project that a file manager or the command line means: its project.kproject, or its folder.
+pub fn project_at(path: &Path) -> Option<&Path> {
+    if path.file_name().is_some_and(|name| name == MARK) {
+        return path.parent();
+    }
+    path.join(MARK).is_file().then_some(path)
+}
+
 /// The user's own folder.
 pub fn home() -> PathBuf {
     std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
@@ -117,6 +129,12 @@ impl Workspace {
     pub fn owner(&self, file: &Path) -> Option<&Path> {
         self.projects.iter().map(|p| p.folder.as_path()).filter(|f| file.starts_with(f)).max_by_key(|f| f.as_os_str().len())
     }
+    /// The project in this folder, also when the path is written another way (a link, `..`).
+    pub fn known(&self, folder: &Path) -> Option<&Project> {
+        let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        let wanted = real(folder);
+        self.projects.iter().find(|p| p.folder == folder || real(&p.folder) == wanted)
+    }
     pub fn find_mut(&mut self, folder: &Path) -> Option<&mut Project> {
         self.projects.iter_mut().find(|p| p.folder == folder)
     }
@@ -167,9 +185,11 @@ impl Workspace {
         if !folder.is_dir() {
             return Err(anyhow::anyhow!("{} is not a folder", folder.display()));
         }
-        let about = match std::fs::read(folder.join(MARK)).ok().and_then(|b| serde_json::from_slice::<About>(&b).ok()) {
-            Some(a) => a,
-            None => {
+        let about = match std::fs::read(folder.join(MARK)) {
+            // Never written over: it may only hold the marks of a merge.
+            Ok(bytes) => serde_json::from_slice::<About>(&bytes).map_err(|e| unreadable(folder, &e))?,
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(unreadable(folder, &e)),
+            Err(_) => {
                 let a = About {
                     name: folder.file_name().map_or_else(|| "Project".into(), |n| n.to_string_lossy().to_string()),
                     ..Default::default()
