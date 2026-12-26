@@ -45,6 +45,43 @@ position = Vector2(900, 700)
 position = Vector2(300, 200)
 TSCN
 sed '/Camera/,/^$/d' camera.tscn > no_camera.tscn
+cat > screen.tscn <<'TSCN'
+[gd_scene format=3]
+
+[node name="Root" type="Control"]
+layout_mode = 3
+anchors_preset = 0
+
+[node name="Box" type="VBoxContainer" parent="."]
+layout_mode = 0
+offset_right = 200.0
+offset_bottom = 200.0
+
+[node name="Icon" type="Control" parent="Box"]
+layout_mode = 2
+
+[node name="Icon" type="Control" parent="."]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 300.0
+offset_top = 90.0
+grow_horizontal = 2
+
+[node name="Holder" type="Control" parent="."]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 30.0
+
+[node name="100%" type="Control" parent="."]
+layout_mode = 0
+
+[node name="Badge" type="Control" parent="Holder"]
+layout_mode = 0
+anchor_right = 1.0
+offset_left = 5.0
+offset_bottom = 12.0
+TSCN
 cat > flat.tscn <<'TSCN'
 [gd_scene format=3]
 
@@ -187,6 +224,22 @@ call("undo")
 call("copy", [["Holder/Part"]]); now = undoes("pasting the placed scene", mine, ("paste", ["Other"])); check("pasting keeps the node under it", sorted(now) == ["Holder/Part", "Other/Part"])
 call("undo"); check("a branch keeps the node under its placed scene", 'name="Mine"' in saved("Holder"))
 check("merging keeps it", call("merge", ["Other", "res://look.tscn"]).get("ok") and sorted(mine()) == ["Holder/Part", "Other/Part"])
+
+# A container writes over the place of what is in it, and a node takes another name where its own is taken: undo brings both back.
+call("open", ["res://screen.tscn"]); call("save"); sheet = lambda: (pump(0.3), call("save"), open(S + "/project/screen.tscn").read())[2]; at_first = sheet()
+for name, step in [
+    ("moving a screen part into a container", ("reparent", ["Icon", "Box"])),
+    ("moving one out of a container", ("reparent", ["Box/Icon", "Holder"])),
+    ("moving one up", ("nudge", ["Icon", -1])),
+    ("moving one with a name that cannot be set", ("reparent", ["100%", "Holder"])),
+    ("deleting one", ("delete", ["Icon"])),
+    ("wrapping one", ("wrap", [["Icon"], "HBoxContainer"])),
+    ("turning its parent into a container", ("change_type", ["Holder", "HBoxContainer"])),
+    ("turning its parent into another kind", ("change_type", ["Holder", "Node2D"])),
+]:
+    check(name + " works", call(*step).get("ok")); after = sheet(); check(name + " changes the scene", after != at_first)
+    call("undo"); check(name + " leaves the file as it was after undo", sheet() == at_first)
+    call("redo"); check(name + " gives the same file after redo", sheet() == after); call("undo"); sheet()
 
 call("open", ["res://flat.tscn"])
 frames = lambda: [call("frames_info", ["Sprite"]).get(k) for k in ("has", "anims")]

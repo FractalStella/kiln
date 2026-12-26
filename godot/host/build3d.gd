@@ -11,8 +11,7 @@ func _particles_swap(n: Node, made: Node):
 	for group in n.get_groups():
 		if not str(group).begins_with("_"):
 			made.add_to_group(group, true)
-	_ct_swap(n, made)
-	_record({"k": "call", "obj": self, "old_method": "_ct_swap", "old_args": [made, n], "new_method": "_ct_swap", "new_args": [n, made]})
+	_swap_node(n, made)
 
 # Up to `most` solid pixels of a picture, spread evenly, around its middle.
 func _picture_points(file: String, most: int) -> PackedVector3Array:
