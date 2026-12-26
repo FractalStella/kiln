@@ -1744,6 +1744,8 @@ impl Tab for BuildTab {
         let mut guard = handle.write().unwrap_or_else(|e| e.into_inner());
         let scene: &mut BuildScene = &mut guard;
         self.ensure_defaults(scene, cx);
+        // The project's file is that of the module on screen. Assets exports the scene from its own, so the name stays here.
+        scene.file = crate::modules::project_path().and_then(|p| Some(p.file_stem()?.to_string_lossy().into_owned())).unwrap_or_default();
         let ctx = ui.ctx().clone();
         if self.animating {
             self.animate_start(&ctx, scene, cx);

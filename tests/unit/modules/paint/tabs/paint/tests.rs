@@ -653,15 +653,15 @@ fn every_open_canvas_has_its_own_picture_in_the_game() {
     paint.canvases.open = vec![body];
     paint.canvases.cur = Some(body);
     assert_eq!(names(&mut paint, &mut cx), ["hero.png"]);
-    for _ in 0..2 {
-        let sword = paint.add_tex(&mut cx, "sword/1", 8, 8, vec![0; 8 * 8 * 4]);
+    for name in ["sword/1", "Sword/1"] {
+        let sword = paint.add_tex(&mut cx, name, 8, 8, vec![0; 8 * 8 * 4]);
         paint.canvases.open.push(sword);
         paint.canvases.cur = Some(sword);
     }
     let after = names(&mut paint, &mut cx);
     assert_eq!(after[0], "hero.png", "the first canvas keeps its picture whichever is in front");
     assert_eq!(after.len(), 3);
-    assert!(after[1].starts_with("hero sword_1") && after[1] != after[2]);
+    assert!(after[1] == "hero sword_1.png" && after[1].to_lowercase() != after[2].to_lowercase(), "{after:?}");
     let saved: HashMap<String, Vec<u8>> = paint.save_entries(&mut cx).into_iter().collect();
     let mut opened = Paint::new(&gpu, &rs);
     opened.load_entries(&saved, &mut cx);

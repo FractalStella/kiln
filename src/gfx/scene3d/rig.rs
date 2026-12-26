@@ -1041,7 +1041,7 @@ impl BuildTab {
             if crate::theme::btn(ui, "Extrude").on_hover_text("Shift+E with the Bone tool: a new bone from the tip").clicked() {
                 self.start_extrude(scene);
             }
-            if crate::theme::btn(ui, "Duplicate").on_hover_text("Shift+D").clicked() {
+            if crate::theme::btn(ui, "Duplicate").on_hover_text("A copy of the picked bones").clicked() {
                 let new = duplicate_bones(scene, &chosen);
                 self.sel.set_objs(new, scene);
                 finish_edit(scene);

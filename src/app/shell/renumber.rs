@@ -71,6 +71,17 @@ fn swap_named(value: &mut Value, field: &str, numbers: &Numbers) -> bool {
     changed
 }
 
+/// The numbers that name the entries of an object.
+fn swap_keys(by_number: &mut Value, numbers: &Numbers) -> bool {
+    let Some(map) = by_number.as_object_mut() else { return false };
+    let new = |key: &String| key.parse::<u32>().ok().and_then(|old| numbers.get(&old)).map(u32::to_string);
+    if !map.keys().any(|key| new(key).is_some()) {
+        return false;
+    }
+    *map = std::mem::take(map).into_iter().map(|(key, value)| (new(&key).unwrap_or(key), value)).collect();
+    true
+}
+
 fn swap_links(holder: &mut Value, numbers: &Numbers) -> bool {
     let Some(links) = holder.get_mut("links").and_then(Value::as_object_mut) else { return false };
     let mut changed = false;
@@ -137,7 +148,17 @@ fn modules(all: &mut HashMap<String, Vec<u8>>, numbers: &Numbers) {
         changed
     });
     paint_layers(all, numbers);
-    rewrite(all, "paint/state.json", |v| swap_at(v, "/cur", numbers));
+    rewrite(all, "paint/state.json", |v| {
+        let mut changed = swap_at(v, "/cur", numbers) | swap_at(v, "/main", numbers);
+        for id in v.pointer_mut("/open").and_then(Value::as_array_mut).into_iter().flatten() {
+            changed |= swap(id, numbers);
+        }
+        // What lies by canvas: places on the board, references, guides and rulers.
+        for part in ["board_pos", "refs", "guides", "assist"] {
+            changed |= v.get_mut(part).is_some_and(|by| swap_keys(by, numbers));
+        }
+        changed
+    });
     rewrite(all, "paint/anims.json", |v| swap_each(v, "/animations", "tex", numbers));
     rewrite(all, "generate/state.json", |v| swap_at(v, "/linked", numbers));
     rewrite(all, "patterns/state.json", |v| {

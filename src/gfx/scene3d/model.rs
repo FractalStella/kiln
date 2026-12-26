@@ -741,7 +741,7 @@ pub struct BuildScene {
     pub next_mat: MatId,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub linked: std::collections::BTreeMap<ObjId, u32>,
-    /// The name of the file it was last saved to, without the extension. Never saved: a copy under another name would
+    /// The name of the file it is in, without the extension. Never saved: a copy under another name would
     /// keep the old one.
     #[serde(skip)]
     pub file: String,
