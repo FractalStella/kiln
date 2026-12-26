@@ -803,6 +803,16 @@ pub trait Tab {
     fn revision(&self) -> Option<u64> {
         None
     }
+    /// The saved entries that hold only how the tab looks (which view is open, where the playhead is): they go into the
+    /// file, but a change in them alone is not unsaved work.
+    fn look_entries(&self) -> &'static [&'static str] {
+        &[]
+    }
+    /// Where the work itself was drawn, without the panels around it: the picture of the file on Home shows this. None
+    /// takes the whole tab.
+    fn picture_area(&self) -> Option<egui::Rect> {
+        None
+    }
     /// For tabs that edit files on disk in place (Code, Forge) instead of a Kiln
     /// document: the files with changes not yet written. The shell shows them as
     /// unsaved work and names them when asking to save before closing.

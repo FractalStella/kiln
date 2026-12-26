@@ -26,6 +26,7 @@ impl Paint {
                 linked: None,
                 cur: None,
                 open: vec![],
+                main: None,
                 refs: HashMap::new(),
                 refs_shown: s.refs_shown,
                 anims: HashMap::new(),

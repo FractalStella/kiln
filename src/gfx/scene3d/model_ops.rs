@@ -723,7 +723,7 @@ impl BuildTab {
                             row(ui, "Move", crate::theme::kit::DragValue::new(distance).speed(0.01).suffix(" m"))
                         }
                         Adjust::Inset { amount, depth, outset, individual } => {
-                            row(ui, "Thickness", crate::theme::kit::DragValue::new(amount).range(0.0..=0.99).speed(0.005));
+                            row(ui, "Thickness", crate::theme::kit::DragValue::new(amount).range(0.0..=0.99).speed(0.005).percent());
                             row(ui, "Depth", crate::theme::kit::DragValue::new(depth).range(-100.0..=100.0).speed(0.005).suffix(" m"));
                             crate::theme::kit::checkbox(ui, outset, "Outset");
                             crate::theme::kit::checkbox(ui, individual, "Each face on its own");

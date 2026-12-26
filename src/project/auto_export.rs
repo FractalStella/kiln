@@ -505,6 +505,13 @@ pub fn apply(project: &Path, game: &Path, source: &Path, files: &[ForgeFile], co
         outputs.insert(rel.clone());
         report.written.push(rel);
     }
+    // What an earlier save made and this one left out, such as the picture of a canvas that is closed now, is still
+    // recognised as Kiln's own when it is made again. It is not listed: a rebuild could not make it, so Git has to keep it.
+    for (rel, wrote) in state.made.get(&source_rel).map(|m| m.outputs.clone()).unwrap_or_default() {
+        if !made.outputs.contains_key(&rel) && project.join(&rel).is_file() {
+            made.outputs.insert(rel, wrote);
+        }
+    }
     for m in state.made.values_mut() {
         for rel in &outputs {
             m.outputs.remove(rel);
