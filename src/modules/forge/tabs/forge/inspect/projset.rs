@@ -1131,7 +1131,8 @@ fn autoload_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         if theme::sbtn(ui, "Browse").clicked() {
             pick = Some(PickFor::AutoNew);
         }
-        let add = theme::sbtn(ui, "Add autoload").clicked();
+        let has_path = !st.new_auto.1.trim().is_empty();
+        let add = theme::btn_if(ui, has_path, "Add autoload").on_disabled_hover_text("Pick a script or a scene first").clicked();
         if theme::submitted(ui, &rn) && !st.new_auto.0.trim().is_empty() && st.new_auto.1.trim().is_empty() {
             theme::focus(ui.ctx(), pid);
         } else if add || theme::submitted(ui, &rn) || theme::submitted(ui, &rp) {
@@ -1139,9 +1140,10 @@ fn autoload_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                 let t = st.new_auto.1.trim();
                 if t.is_empty() || t.starts_with("res://") { t.to_string() } else { format!("res://{}", t.trim_start_matches('/')) }
             };
-            let name = st.new_auto.0.trim().to_string();
+            let typed = st.new_auto.0.trim();
+            let name = if typed.is_empty() { autoload_default_name(&path) } else { typed.to_string() };
             let others: Vec<String> = new.iter().map(|a| a.0.clone()).collect();
-            if !name.is_empty() && path.len() > 6 && path.starts_with("res://") {
+            if path.len() > "res://".len() {
                 let file = proj.join(path.trim_start_matches("res://"));
                 if let Some(problem) = autoload_name_problem(&name, &file, &others, proj) {
                     crate::modules::notify(crate::modules::Level::Warn, problem);

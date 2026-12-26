@@ -51,7 +51,7 @@ impl Shell {
         if !self.messages_open {
             return;
         }
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        if crate::theme::esc(ctx) {
             self.messages_open = false;
             return;
         }

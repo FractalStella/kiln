@@ -427,7 +427,7 @@ impl Engine {
                 });
             });
         });
-        if theme::esc_pressed(ui.ctx()) {
+        if theme::esc(ui.ctx()) {
             *w = Default::default();
         }
         made

@@ -59,7 +59,7 @@ impl RefBoard {
         let (pointer, held, down) =
             ctx.input(|i| (i.pointer.hover_pos(), pick_key.is_some_and(|k| i.key_down(k)) && idle, i.pointer.any_down()));
         let picking = held || self.tool == Tool::Pick;
-        if idle && self.tool != Tool::Select && theme::esc_pressed(&ctx) {
+        if self.tool != Tool::Select && theme::esc(&ctx) {
             self.set_tool(Tool::Select);
         }
         self.pointer = pointer.filter(|q| rect.contains(*q)).map(|q| self.to_board(org, q));

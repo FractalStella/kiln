@@ -20,6 +20,8 @@ fn exports_go_by_kind_and_module_files_to_source() {
         "art/mine",
         "Save As beside the open file stays beside it"
     );
+    assert!(describe(&project, "", "x.kpaint", vec!["kpaint".into()], false, None, "paint").own_file);
+    assert!(!ask.own_file);
     let _ = std::fs::remove_dir_all(project);
 }
 #[test]

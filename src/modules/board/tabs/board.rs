@@ -608,7 +608,7 @@ impl Tab for Board {
         self.status_bar(ui);
         // The filter's card takes the Esc that closes it.
         docks::filter(&docks::host(false)).show(&ctx, Default::default, |ui| self.filter_rows(ui));
-        if !typing && !covered && theme::esc_pressed(&ctx) {
+        if !typing && !covered && theme::esc(&ctx) {
             self.picked.clear();
         }
         self.docks_ui(ui, &mut acts);

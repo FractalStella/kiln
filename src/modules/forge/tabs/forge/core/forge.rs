@@ -659,7 +659,7 @@ impl Engine {
         if next != st {
             self.xf.station = next;
         }
-        if st != Station::Forge && theme::esc_pressed(ctx) && !ctx.egui_wants_keyboard_input() {
+        if st != Station::Forge && !ctx.egui_wants_keyboard_input() && theme::esc(ctx) {
             self.close_page();
         }
     }
