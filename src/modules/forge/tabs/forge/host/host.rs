@@ -234,8 +234,9 @@ pub fn needs_import(project: &Path) -> bool {
                 continue;
             }
             if p.is_dir() {
-                // The engine never imports what is in such a folder.
-                if !p.join(".gdignore").exists() && walk(&p, stamp) {
+                // The engine never imports what is in such a folder, or in another game.
+                let skipped = [".gdignore", crate::project::godot::GAME_FILE].iter().any(|file| p.join(file).exists());
+                if !skipped && walk(&p, stamp) {
                     return true;
                 }
                 continue;

@@ -32,6 +32,11 @@ fn a_file_saved_while_forge_was_closed_needs_an_import() {
     std::fs::write(kept_out.join(".gdignore"), "").unwrap();
     std::fs::write(kept_out.join("sketch.png"), "").unwrap();
     assert!(!needs_import(dir.path()), "the engine never imports this folder");
+    let other_game = dir.path().join("demo");
+    std::fs::create_dir(&other_game).unwrap();
+    std::fs::write(other_game.join(crate::project::godot::GAME_FILE), "").unwrap();
+    std::fs::write(other_game.join("hero.png"), "").unwrap();
+    assert!(!needs_import(dir.path()), "nor another game in a folder");
     std::fs::write(dir.path().join("title.ttf"), "").unwrap();
     assert!(needs_import(dir.path()));
     std::fs::write(dir.path().join("title.ttf.import"), "").unwrap();
