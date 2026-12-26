@@ -637,7 +637,7 @@ impl Shell {
             self.baseline = Some(self.current_fp(true));
             self.autosave_at = Instant::now();
         }
-        self.autosave_tick();
+        self.autosave_tick(ctx);
         self.poll_dialog(ctx);
         if self.data_dir.is_some() {
             self.update_title(ctx);

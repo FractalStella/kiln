@@ -124,35 +124,6 @@ pub fn update_submodules(p: &Path) -> Result<String> {
     Ok(format!("Updated {} submodule(s)", submodules(p).len()))
 }
 
-pub fn side_by_side(patch: &str) -> Vec<(Option<String>, Option<String>)> {
-    let mut rows = vec![];
-    let (mut gone, mut came): (Vec<String>, Vec<String>) = (vec![], vec![]);
-    let flush = |rows: &mut Vec<(Option<String>, Option<String>)>, gone: &mut Vec<String>, came: &mut Vec<String>| {
-        for i in 0..gone.len().max(came.len()) {
-            rows.push((gone.get(i).cloned(), came.get(i).cloned()));
-        }
-        gone.clear();
-        came.clear();
-    };
-    // The names of the files stand before the first @@; after it "--- " can be a line of the file.
-    for line in patch.lines().skip_while(|l| !l.starts_with("@@")) {
-        if let Some(rest) = line.strip_prefix('-') {
-            gone.push(rest.to_string());
-        } else if let Some(rest) = line.strip_prefix('+') {
-            came.push(rest.to_string());
-        } else {
-            flush(&mut rows, &mut gone, &mut came);
-            if let Some(rest) = line.strip_prefix(' ') {
-                rows.push((Some(rest.to_string()), Some(rest.to_string())));
-            } else if line.starts_with("@@") {
-                rows.push((Some(line.to_string()), Some(line.to_string())));
-            }
-        }
-    }
-    flush(&mut rows, &mut gone, &mut came);
-    rows
-}
-
 #[cfg(test)]
 #[path = "../../../tests/unit/project/repo/history/tests.rs"]
 mod tests;

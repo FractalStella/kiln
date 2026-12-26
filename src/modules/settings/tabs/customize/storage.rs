@@ -55,9 +55,14 @@ fn open_folder(dir: &Path) {
     }
 }
 
+/// What Kiln notes beside the user's pictures and brushes: the look that was picked, the starred brushes. Not theirs to
+/// remove here.
+const OWN_NOTES: [&str; 2] = ["config.json", "shelf.json"];
+
 fn children(path: &Path) -> Vec<Item> {
     let Ok(dir) = std::fs::read_dir(path) else { return vec![] };
     dir.flatten()
+        .filter(|e| !OWN_NOTES.iter().any(|n| e.file_name() == *n))
         .map(|e| {
             let p = e.path();
             Item { name: e.file_name().to_string_lossy().into_owned(), bytes: size_of(&p), path: p }

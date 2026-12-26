@@ -95,7 +95,7 @@ pub(super) struct Other {
 /// The cards of `bd` that can be linked to, epics first: a card is mostly a part of one.
 pub(super) fn others(bd: &Bd, but: &[u32]) -> Vec<Other> {
     let cards = bd.columns.iter().flat_map(|c| c.cards.iter()).filter(|c| !c.archived && !but.contains(&c.id));
-    let mut all: Vec<Other> = cards.map(|c| Other { id: c.id, name: format!("{}  {}", key(bd, c.id), c.title), kind: c.kind }).collect();
+    let mut all: Vec<Other> = cards.map(|c| Other { id: c.id, name: format!("{}  {}", key(bd, c.id), c.name()), kind: c.kind }).collect();
     all.sort_by_key(|o| o.kind != EPIC);
     all
 }

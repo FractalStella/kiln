@@ -106,7 +106,7 @@ impl Board {
                 for (ci, c) in &rows[seen] {
                     let col = &bd.columns[*ci];
                     let picked = self.pb == b && self.picked.contains(&c.id);
-                    let (r, resp) = theme::kit::hand_drawn_selected(ui, vec2(wide, size::ROW), Sense::click(), &c.title, picked);
+                    let (r, resp) = theme::kit::hand_drawn_selected(ui, vec2(wide, size::ROW), Sense::click(), c.name(), picked);
                     theme::look::row(ui.painter(), r, theme::look::State::of(&resp, picked));
                     theme::focus_ring(ui, &resp);
                     list_row(ui, r, &places, bd, col, c, &f.today);
@@ -142,7 +142,7 @@ impl Board {
                 for (col, c) in rows {
                     ui.label(egui::RichText::new(key(bd, c.id)).color(theme::TEXT_MUTED));
                     kind_badge(ui, bd, c);
-                    ui.label(&c.title);
+                    ui.label(c.name());
                     ui.label(egui::RichText::new(&col.name).color(theme::TEXT_SECONDARY));
                     if theme::btn(ui, "Restore").clicked() {
                         acts.push(Act::PickIfNot(b, c.id));
@@ -191,7 +191,7 @@ fn list_row(ui: &mut egui::Ui, r: Rect, places: &[(f32, f32)], bd: &Bd, col: &Co
         marks::paint_icon(p, mark(1, size::ICON), &c.icon, theme::TEXT_SECONDARY);
     }
     text_after(p, cell(1), size::ICON, &bd.kind_name(c.kind), theme::TEXT_SECONDARY);
-    let title = if c.title.is_empty() { "Untitled" } else { &c.title };
+    let title = c.name();
     let at = text(p, cell(TITLE), title, if done { theme::TEXT_MUTED } else { theme::TEXT });
     if done {
         p.hline(at.x_range(), at.center().y, Stroke::new(1.0, theme::TEXT_MUTED));

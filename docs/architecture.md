@@ -83,7 +83,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | 2D canvas: pan, zoom, grid, rulers, checkerboard, zoom buttons in a bar | `ui::canvas2d` (`zoom_buttons`, on Rig and Ref; `zoom_row` with a field to type in, on Paint; Fonts and Mind still have their own) | same |
 | 3D view: camera, gizmo, picking | `gfx::gfx3d`, `gfx::scene3d` | same |
 | Code editor | `ui::code`, `lang::ide`; a paused program (calls, Evaluate): `ui::code::debug` | same |
-| Finished Markdown | `ui::markdown`: `show`; `show_rich` adds pictures, task boxes and `[[name]]` links that can be clicked (`formats::md::wiki_links` reads them); what it returns says where each heading stands (`formats::md::headings` lists them) | same |
+| Finished Markdown | `ui::markdown`: `show`, where links to the web open in the browser; `show_rich` adds pictures, task boxes and `[[name]]` links that can be clicked (`formats::md::wiki_links` reads them); what it returns says where each heading stands (`formats::md::headings` lists them) | same |
 | **Messages and help** | | |
 | Empty, loading, error, offline screens, progress | `theme::empty_state`, `empty_note` (a list or panel), `loading_state`, `error_state`; `util::text::network_advice` for a failed download | same |
 | Message after an action, with Undo | `modules::notify` (`notify_brief` for a tool's passing hint), shown by the shell one at a time | same |
@@ -96,7 +96,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Work beside the window (git, files, the network), its answer taken in a later frame | `ui::background`: `start`, then `done` once a frame; `saving` for what must end before Kiln closes; `project::auto_export::start` where it must take turns with the exports | Git Tracker, Forge's git panel, Board's live files; other modules still have threads of their own |
 | History panel: the steps, Undo and Redo | `ui::history_list::show` | Paint, Model and Level |
 | Open and save dialogs, where files go | `ui::files` | same |
-| Time ago, file sizes, number text | `util::time::ago`, `util::text::size_text` (2.16), a file name from a title: `util::text::file_name` for files people read, `slug` for names code refers to; the first free name or number: `util::text::free_name`, `numbered_name`, for a file `ui::files::place::free_file` | same |
+| Time ago, file sizes, number text | `util::time::ago`, `util::text::size_text` (2.16), a file name from a title: `util::text::file_name` for files people read, `slug` for names code refers to; `util::text::or_untitled` for something without a name; the first free name or number: `util::text::free_name`, `numbered_name`, for a file `ui::files::place::free_file` | same |
 | Messages to a language server or debugger (Content-Length and JSON) | `util::rpc` | same |
 | `file://` addresses and percent-encoding | `util::uri` | same |
 | A folder with a git history of its own, coming into a project | `ui::histories::Waiting` asks, `project::histories::settle` does it | Home, Forge |

@@ -56,3 +56,16 @@ fn a_menu_is_about_one_card_or_all_picked_ones() {
     assert_eq!(alone(true, &[1], 1), Some(1));
     assert_eq!(alone(false, &[1, 2], 2), Some(2), "a card of the other board");
 }
+
+#[test]
+fn counts_fill_each_line_before_the_next() {
+    assert_eq!(lines(&[40.0, 40.0, 40.0], 90.0), [0..2, 2..3]);
+    assert_eq!(lines(&[200.0, 10.0], 90.0), [0..1, 1..2], "one too wide for any line still gets one");
+    assert!(lines(&[], 90.0).is_empty());
+}
+
+#[test]
+fn a_card_without_a_title_still_has_a_name() {
+    assert_eq!(Card::default().name(), "Untitled");
+    assert_eq!(Card { title: "Hero".into(), ..Card::default() }.name(), "Hero");
+}

@@ -13,6 +13,10 @@ const COVER_H: f32 = 4.0;
 const LABEL_DOT: f32 = 3.0;
 /// Less room than this and the labels that are left are only counted.
 const LABEL_LEAST: f32 = 44.0;
+/// The room the counts leave for the priority, the type and one label beside them.
+const LEFT_LEAST: f32 = 2.0 * size::ICON + LABEL_LEAST;
+/// More room than between an icon and its own number, so that each pair reads as one.
+const COUNT_GAP: f32 = size::GAP_M;
 
 /// A row `high`: `right` is laid out first, from the right end, and `left` gets what is left.
 pub(super) fn ends(ui: &mut egui::Ui, high: f32, right: impl FnOnce(&mut egui::Ui), left: impl FnOnce(&mut egui::Ui)) {
@@ -24,6 +28,10 @@ pub(super) fn ends(ui: &mut egui::Ui, high: f32, right: impl FnOnce(&mut egui::U
 
 fn small(words: impl Into<String>, ink: Color32) -> RichText {
     RichText::new(words).size(text::SMALL).color(ink)
+}
+
+fn small_width(ui: &egui::Ui, words: &str) -> f32 {
+    ui.painter().layout_no_wrap(words.to_owned(), egui::FontId::proportional(text::SMALL), Color32::PLACEHOLDER).size().x
 }
 
 fn mark(ui: &mut egui::Ui, icon: &str, ink: Color32) {
@@ -47,6 +55,34 @@ impl Count {
     fn of(icon: &'static str, done: usize, all: usize, tip: &str) -> Count {
         Count { done: done == all, ..Count::new(icon, format!("{done}/{all}"), tip) }
     }
+    fn ink(&self) -> Color32 {
+        if self.done { theme::SUCCESS } else { theme::TEXT_MUTED }
+    }
+    fn number(&self, ui: &mut egui::Ui) {
+        ui.label(small(self.number.as_str(), self.ink())).on_hover_text(self.tip.as_str());
+    }
+    fn icon(&self, ui: &mut egui::Ui) {
+        if !self.icon.is_empty() {
+            mark(ui, self.icon, self.ink());
+        }
+    }
+    /// Drawn from the right: the number, then its icon.
+    fn end(&self, ui: &mut egui::Ui) {
+        self.number(ui);
+        self.icon(ui);
+        ui.add_space(COUNT_GAP);
+    }
+    /// Drawn from the left: the icon, then its number.
+    fn start(&self, ui: &mut egui::Ui) {
+        self.icon(ui);
+        self.number(ui);
+        ui.add_space(COUNT_GAP);
+    }
+    /// The room it takes, with the space that keeps it from the next one.
+    fn width(&self, ui: &egui::Ui) -> f32 {
+        let icon = if self.icon.is_empty() { 0.0 } else { size::BADGE + size::GAP_S };
+        icon + small_width(ui, &self.number) + COUNT_GAP + size::GAP_S
+    }
 }
 
 fn counts(s: &Show, bd: &Bd, c: &Card, done: bool, kids: (usize, usize)) -> Vec<Count> {
@@ -55,7 +91,7 @@ fn counts(s: &Show, bd: &Bd, c: &Card, done: bool, kids: (usize, usize)) -> Vec<
         out.push(Count::new("", crate::util::text::pl(format!("{} point(s)", c.points)), "Estimate"));
     }
     if s.blocks && !done && !c.blocks.is_empty() {
-        let name = |id: &u32| format!("{}  {}", key(bd, *id), card(bd, *id).map_or("", |c| c.title.as_str()));
+        let name = |id: &u32| format!("{}  {}", key(bd, *id), card(bd, *id).map_or("", |c| c.name()));
         let names: Vec<String> = c.blocks.iter().map(name).collect();
         out.push(Count::new("lock", c.blocks.len(), format!("Blocks:\n{}", names.join("\n"))));
     }
@@ -129,13 +165,13 @@ pub(super) fn card_ui(
     }
     look::tile_edge(ui.painter(), r, state);
     let resp = ui.interact(r, id, Sense::click_and_drag());
-    let resp = theme::kit::name_selected(ui, resp, &c.title, picked);
+    let resp = theme::kit::name_selected(ui, resp, c.name(), picked);
     theme::focus_ring(ui, &resp);
     resp
 }
 
 fn body(ui: &mut egui::Ui, s: &Show, bd: &Bd, c: &Card, done: bool, blocked: bool, kids: (usize, usize), today: &str) {
-    let title = RichText::new(if c.title.is_empty() { "Untitled" } else { &c.title });
+    let title = RichText::new(c.name());
     let title = if done { title.strikethrough().color(theme::TEXT_MUTED) } else { title.color(theme::TEXT) };
     if c.icon.is_empty() {
         ui.label(title);
@@ -172,18 +208,15 @@ fn body(ui: &mut egui::Ui, s: &Show, bd: &Bd, c: &Card, done: bool, blocked: boo
     if !(s.key || s.kind || prio || !labels.is_empty() || !counts.is_empty()) {
         return;
     }
+    let left = prio || s.kind || !labels.is_empty();
+    // Too many counts to stand beside the rest: they get lines of their own under it.
+    let beside = counts_width(ui, &counts) + key_width(ui, s, bd, c) + if left { LEFT_LEAST } else { 0.0 } <= ui.available_width();
     let right = |ui: &mut egui::Ui| {
         if s.key {
             ui.label(small(key(bd, c.id), theme::TEXT_MUTED));
         }
-        for count in counts.iter().rev() {
-            let ink = if count.done { theme::SUCCESS } else { theme::TEXT_MUTED };
-            ui.label(small(count.number.as_str(), ink)).on_hover_text(count.tip.as_str());
-            if !count.icon.is_empty() {
-                mark(ui, count.icon, ink);
-            }
-            // More room than between an icon and its own number, so that each pair reads as one.
-            ui.add_space(size::GAP_M);
+        for count in counts.iter().rev().filter(|_| beside) {
+            count.end(ui);
         }
     };
     ends(ui, size::ICON, right, |ui| {
@@ -204,6 +237,36 @@ fn body(ui: &mut egui::Ui, s: &Show, bd: &Bd, c: &Card, done: bool, blocked: boo
             ui.add(egui::Label::new(small(name.as_str(), theme::TEXT_SECONDARY)).truncate());
         }
     });
+    if !beside {
+        for line in lines(&counts.iter().map(|c| c.width(ui)).collect::<Vec<_>>(), ui.available_width()) {
+            ui.horizontal(|ui| counts[line].iter().for_each(|c| c.start(ui)));
+        }
+    }
+}
+
+fn key_width(ui: &egui::Ui, s: &Show, bd: &Bd, c: &Card) -> f32 {
+    if s.key { small_width(ui, &key(bd, c.id)) } else { 0.0 }
+}
+
+fn counts_width(ui: &egui::Ui, counts: &[Count]) -> f32 {
+    counts.iter().map(|c| c.width(ui)).sum()
+}
+
+/// Which counts stand on which line, each line as full as `room` allows.
+fn lines(widths: &[f32], room: f32) -> Vec<std::ops::Range<usize>> {
+    let mut out: Vec<std::ops::Range<usize>> = vec![];
+    let mut used = 0.0;
+    for (k, w) in widths.iter().enumerate() {
+        match out.last_mut() {
+            Some(line) if used + w <= room => line.end = k + 1,
+            _ => {
+                out.push(k..k + 1);
+                used = 0.0;
+            }
+        }
+        used += w;
+    }
+    out
 }
 
 /// The card a right click on card `id` is about, None when that is several picked ones. `here`: they are of its board.

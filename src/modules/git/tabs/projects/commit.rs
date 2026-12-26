@@ -16,7 +16,7 @@ mod work;
 pub(super) use ask::Danger;
 use conflicts::Draft;
 #[cfg(test)]
-use diff::diff_rows;
+use diff::{diff_rows, side_by_side};
 use work::{Look, unnamed};
 
 /// The most of a file's row its folder may take, so the name stays readable.

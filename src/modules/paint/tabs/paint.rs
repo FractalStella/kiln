@@ -576,6 +576,8 @@ impl Tab for Paint {
         self.timelapse_capture(cx);
         self.place_on_board(cx);
         self.xform_check(doc.as_mut());
+        // Only the key itself means the layer: from the palette or Quick access the action erases, wherever the pointer is.
+        self.layer_list.under_pointer &= layer_panel::delete_pressed(&ctx);
         self.run_queued(doc.as_mut());
         self.run_pinned(&ctx, doc.as_mut());
         // Ctrl+N adds a canvas to the project, as painting apps do (Tab::claims_new_key); Esc on the window keeps the

@@ -91,20 +91,20 @@ impl Board {
                     }
                     let resp = ui.interact(rr, egui::Id::unique(("bcal", pane, b, c.id, n)), Sense::click_and_drag());
                     let picked = self.pb == b && self.picked.contains(&c.id);
-                    let resp = theme::kit::name_selected(ui, resp, &c.title, picked);
+                    let resp = theme::kit::name_selected(ui, resp, c.name(), picked);
                     let p = ui.painter();
                     // At rest a card has the fill of its day: its stripe and its type set it off.
                     theme::look::tile(p, rr, theme::look::State::row(picked, resp.hovered()), theme::CONTROL);
                     p.rect_filled(Rect::from_min_size(rr.min, vec2(3.0, rr.height())), 1.5, rgb(col.color));
                     paint_kind(p, Rect::from_center_size(rr.left_center() + vec2(12.0, 0.0), vec2(12.0, 12.0)), c.kind);
                     let starts = c.start == date && c.start != c.due;
-                    let named = if starts { format!("Starts: {}", c.title) } else { c.title.clone() };
+                    let named = if starts { format!("Starts: {}", c.name()) } else { c.name().to_string() };
                     let font = FontId::proportional(theme::text::BODY);
                     let shown = theme::elide(p, &named, &font, rr.width() - MARK_W - gap, false);
                     let ink = if col.state >= 3 { theme::TEXT_MUTED } else { theme::TEXT };
                     p.text(rr.left_center() + vec2(MARK_W, 0.0), Align2::LEFT_CENTER, shown, font, ink);
                     order.push(c.id);
-                    let resp = resp.on_hover_text(format!("{}  {}\n{}", key(bd, c.id), c.title, col.name));
+                    let resp = resp.on_hover_text(format!("{}  {}\n{}", key(bd, c.id), c.name(), col.name));
                     if resp.clicked() {
                         acts.push(Act::Pick(b, c.id, ui.input(|i| i.modifiers), vec![]));
                     }

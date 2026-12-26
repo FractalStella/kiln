@@ -1,7 +1,7 @@
 use super::super::buf::PixBuf;
 use super::super::ops::{self, Img};
 use super::settings::Meta;
-use super::{BlendSpace, Fill, Layer, Locked, Merge, Stack, TextLayer};
+use super::{BlendSpace, Fill, Layer, Locked, Merge, Remap, RulerLayer, Stack, TextLayer};
 use std::sync::Arc;
 
 /// One undo step of the layer list: the layers, their order and settings before and after, and which layer was current.
@@ -133,6 +133,25 @@ struct Pic {
     px: Vec<u8>,
 }
 
+/// What a layer without paint of its own is made from, by layer uid.
+struct Look {
+    uid: u32,
+    fill: Option<Fill>,
+    text: Option<TextLayer>,
+    rulers: Option<RulerLayer>,
+}
+
+impl Look {
+    fn of(l: &Layer) -> Look {
+        Look { uid: l.uid, fill: l.fill, text: l.text.clone(), rulers: l.rulers.clone() }
+    }
+    fn swap(&mut self, l: &mut Layer) {
+        std::mem::swap(&mut l.fill, &mut self.fill);
+        std::mem::swap(&mut l.text, &mut self.text);
+        std::mem::swap(&mut l.rulers, &mut self.rulers);
+    }
+}
+
 /// A canvas-wide step: every picture of every layer (those in the list, waiting for redo and in "Bring back") as
 /// it is on the other side of the step, swapped in by undo and swapped back by redo. The pixels' own histories
 /// keep no entry for it, so their older entries stay at the size they were made at.
@@ -142,8 +161,8 @@ pub(super) struct Canvas {
     /// The canvas size on the other side.
     size: (i32, i32),
     pics: Vec<Pic>,
-    /// Fill and text layer settings on the other side, which Resize and Crop move and scale with the canvas (C6).
-    looks: Vec<(u32, Option<Fill>, Option<TextLayer>)>,
+    /// Fill, text and ruler layer settings on the other side, which move and scale with the canvas (C6).
+    looks: Vec<Look>,
     /// The locked colours on the other side, for a step that changes them (outer None: it does not).
     colours: Option<Option<Arc<Locked>>>,
 }
@@ -439,20 +458,11 @@ impl Stack {
     /// Changes every picture of every layer with `f` (Resize, Crop, Rotate, Flip): pixels and masks, the layers
     /// waiting for a redo and those in "Bring back" too, as one undo step named `label` (icon, words). `f` gives
     /// pictures of one size for pictures of one size. No stroke may be open.
-    /// `frame` (scale, shift) moves and scales fill and text settings with the pixels, in the same step.
-    pub fn reshape(
-        &mut self,
-        live: &mut PixBuf,
-        label: (&'static str, &'static str),
-        frame: Option<((f32, f32), (i32, i32))>,
-        f: impl Fn(&Img) -> Img,
-    ) {
+    /// `place` is where `f` puts a point: fill, text and ruler settings follow it, in the same step.
+    pub fn reshape(&mut self, live: &mut PixBuf, label: (&'static str, &'static str), place: Remap, f: impl Fn(&Img) -> Img) {
         self.track(true);
         let size = (live.w, live.h);
-        let looks = match frame {
-            Some(_) => self.every_layer().filter(|l| l.kind().made()).map(|l| (l.uid, l.fill, l.text.clone())).collect(),
-            None => vec![],
-        };
+        let looks = self.every_layer().filter(|l| l.kind().made() || l.rulers.is_some()).map(|l| Look::of(l)).collect();
         let colours = self.colours.clone();
         let parked = self.park(live);
         let mut pics = vec![];
@@ -471,8 +481,12 @@ impl Stack {
             }
         }
         self.unpark(live, parked);
-        if let Some((scale, shift)) = frame {
+        // A flip or a turn has no fill or text setting to match it: those keep theirs.
+        if let Some((scale, shift)) = place.frame() {
             self.reframe(scale, shift);
+        }
+        for r in self.every_layer().filter_map(|l| l.rulers.as_mut()) {
+            r.follow(&place, size, (live.w, live.h));
         }
         self.push(Step::Canvas(Box::new(Canvas { glyph: label.0, text: label.1, size, pics, looks, colours: None })));
         self.resync();
@@ -482,7 +496,7 @@ impl Stack {
     pub fn repaint(&mut self, live: &mut PixBuf, label: (&'static str, &'static str), colours: Option<Arc<Locked>>, f: impl Fn(&mut Img)) {
         self.track(true);
         let size = (live.w, live.h);
-        let looks = self.every_layer().filter(|l| l.kind().made()).map(|l| (l.uid, l.fill, l.text.clone())).collect();
+        let looks = self.every_layer().filter(|l| l.kind().made()).map(|l| Look::of(l)).collect();
         let parked = self.park(live);
         let one = |c: [u8; 4]| {
             let mut px = Img { w: 1, h: 1, d: c.to_vec() };
@@ -526,7 +540,7 @@ impl Stack {
         let size = (live.w, live.h);
         let uids: Vec<u32> = self.block(k).map(|j| self.list[j].uid).collect();
         let inside = |l: &Layer| uids.contains(&l.uid) && l.fill.is_none();
-        let looks = self.list.iter().filter(|l| inside(l) && l.text.is_some()).map(|l| (l.uid, l.fill, l.text.clone())).collect();
+        let looks = self.list.iter().filter(|l| inside(l) && l.text.is_some()).map(|l| Look::of(l)).collect();
         let parked = self.park(live);
         let mut pics = vec![];
         for l in self.list.iter_mut().filter(|l| inside(l)) {
@@ -557,9 +571,8 @@ impl Stack {
         let mut back = Vec::with_capacity(held.len());
         for l in self.every_layer() {
             let uid = l.uid;
-            if let Some(look) = c.looks.iter_mut().find(|k| k.0 == uid) {
-                std::mem::swap(&mut l.fill, &mut look.1);
-                std::mem::swap(&mut l.text, &mut look.2);
+            if let Some(look) = c.looks.iter_mut().find(|k| k.uid == uid) {
+                look.swap(l);
             }
             for (part, b) in parts(l) {
                 let (w, h, px) = match held.iter().position(|p| p.uid == uid && p.part == part) {
