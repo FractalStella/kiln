@@ -143,7 +143,29 @@ fn import_percent(line: &str) -> Option<u8> {
     if step.contains("reimport") { percent.trim().parse().ok() } else { None }
 }
 
-/// Imports the game's files. Meanwhile `work`, the caller's running work, tells how far that is.
+/// Per game, when its last import that worked began. Locked while one runs: two at once would write the same files.
+fn last_import(project: &Path) -> Arc<Mutex<Option<std::time::Instant>>> {
+    static GAMES: Mutex<std::collections::BTreeMap<PathBuf, Arc<Mutex<Option<std::time::Instant>>>>> =
+        Mutex::new(std::collections::BTreeMap::new());
+    let key = project.canonicalize().unwrap_or_else(|_| project.to_path_buf());
+    GAMES.lock().unwrap_or_else(|broken| broken.into_inner()).entry(key).or_default().clone()
+}
+
+/// Runs `import` once no other one of this game runs. One that began after this was called did the work already.
+fn one_at_a_time(project: &Path, import: impl FnOnce() -> anyhow::Result<()>) -> anyhow::Result<()> {
+    let asked = std::time::Instant::now();
+    let last = last_import(project);
+    let mut last = last.lock().unwrap_or_else(|broken| broken.into_inner());
+    if last.is_some_and(|began| began > asked) {
+        return Ok(());
+    }
+    let began = std::time::Instant::now();
+    import()?;
+    *last = Some(began);
+    Ok(())
+}
+
+/// Imports the game's files, after any other import of the same game. Meanwhile `work`, the caller's running work, tells how far that is.
 pub fn import_project(bin: &Path, project: &Path, force: bool, work: &crate::modules::Working) -> anyhow::Result<()> {
     let imported = imported(project);
     // The engine reads only compiled Ember scripts. What is wrong with them shows in Problems, once Forge is open.
@@ -151,6 +173,11 @@ pub fn import_project(bin: &Path, project: &Path, force: bool, work: &crate::mod
     if !force && imported {
         return Ok(());
     }
+    one_at_a_time(project, || run_whole_import(bin, project, work))
+}
+
+fn run_whole_import(bin: &Path, project: &Path, work: &crate::modules::Working) -> anyhow::Result<()> {
+    let imported = imported(project);
     let running = project.join(".godot").join(IMPORT_RUNNING);
     // Only the first time: a game that was imported before stays usable while it is done again.
     if !imported {

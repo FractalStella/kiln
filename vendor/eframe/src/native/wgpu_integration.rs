@@ -1162,12 +1162,16 @@ impl Viewport {
     }
 }
 
-/// KILN PATCH: tells `crate::window_surfaces` which Wayland surface this viewport's window has.
+/// KILN PATCH: tells `crate::window_surfaces` which Wayland surface or Windows window this viewport has.
 fn note_surface(id: ViewportId, window: &Window) {
     use winit::raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
     if let Ok(h) = window.window_handle() {
-        if let RawWindowHandle::Wayland(w) = h.as_raw() {
-            crate::window_surfaces::set(id, w.surface.as_ptr() as usize);
+        match h.as_raw() {
+            RawWindowHandle::Wayland(w) => {
+                crate::window_surfaces::set(id, w.surface.as_ptr() as usize);
+            }
+            RawWindowHandle::Win32(w) => crate::window_surfaces::set(id, w.hwnd.get() as usize),
+            _ => {}
         }
     }
 }

@@ -201,6 +201,15 @@ fn looked_up(kept: &mut Option<(PathBuf, Instant, Vec<PathBuf>)>, folder: &Path,
     list
 }
 
+fn bring_in_key(project: &Path) -> String {
+    crate::ui::files::Asker::of(project).key("bring_in_game")
+}
+
+/// Asks for the folder of the Godot game to move into `project`.
+pub(super) fn ask_for_a_game(project: &Path) {
+    crate::ui::files::pick_folder(&bring_in_key(project), crate::ui::files::Dialog::new);
+}
+
 impl Engine {
     // The game's picture, read on a worker thread the first time; None until it arrives (or if the game has none).
     fn game_picture_texture(&mut self, ctx: &egui::Context, game: &Path) -> Option<egui::TextureHandle> {
@@ -476,7 +485,7 @@ impl Engine {
     pub(super) fn bring_in_button(&mut self, ui: &mut egui::Ui, project: &Path, another: bool) {
         let label = if another { "Import another Godot game" } else { "Import from Godot" };
         if theme::btn(ui, label).on_hover_text("Moves a Godot game into this project").clicked() {
-            crate::ui::files::pick_folder("bring_in_game", crate::ui::files::Dialog::new);
+            ask_for_a_game(project);
         }
         let name = file_label(project);
         ui.label(RichText::new(format!("The game's folder will be moved to {name}")).size(theme::text::SMALL).color(theme::TEXT_MUTED))
@@ -487,7 +496,7 @@ impl Engine {
     pub(super) fn take_brought_in(&mut self, ctx: &egui::Context, project: &Path) -> Option<PathBuf> {
         let stock = self.xf.x.gate.stock_picked.take();
         let history = &mut self.xf.x.gate.history;
-        if let Some(picked) = stock.or_else(|| crate::ui::files::take_many("bring_in_game").and_then(|mut picked| picked.pop())) {
+        if let Some(picked) = stock.or_else(|| crate::ui::files::take_many(&bring_in_key(project)).and_then(|mut picked| picked.pop())) {
             *history = Waiting::about(&picked, Some(project));
             if history.is_none() {
                 return bring_in_and_settle(project, &picked, None);

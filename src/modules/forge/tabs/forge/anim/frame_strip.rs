@@ -14,6 +14,25 @@ pub(super) fn cell_uv(cell: &Value) -> Option<(String, Rect, f32)> {
     Some((path.to_string(), Rect::from_min_max(pos2(x / wide, y / tall), pos2((x + w) / wide, (y + h) / tall)), w / h))
 }
 
+/// The scene and the node that new frames go to, whatever is selected by the time they are picked. `add_to` is the animation
+/// that gets them, or none for a new one.
+pub(super) struct FramesFor {
+    scene: String,
+    node: String,
+    add_to: Option<String>,
+}
+
+fn pick_pictures(project: &Path) {
+    let dir = project.to_path_buf();
+    crate::ui::files::pick_many(&pictures_key(project), move || {
+        crate::ui::files::Dialog::new().set_directory(dir).add_filter("Pictures", &["png", "jpg", "jpeg", "webp", "svg"])
+    });
+}
+
+fn pictures_key(project: &Path) -> String {
+    crate::ui::files::Asker::of(project).key("frames_from_pictures")
+}
+
 impl Engine {
     pub(super) fn frames_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         if self.sel_class() != "AnimatedSprite2D" {
@@ -21,6 +40,7 @@ impl Engine {
             return;
         }
         let sel = self.sel.clone();
+        let scene = self.scene.as_ref().map(|scene| scene.path.clone()).unwrap_or_default();
         let project = self.project().unwrap_or_default();
         let anims: Vec<Value> = self.xf.finfo["anims"].as_array().cloned().unwrap_or_default();
         let mut budget: u32 = 3;
@@ -55,21 +75,17 @@ impl Engine {
                     self.xf.poll_at = None;
                 }
             });
-            let images = ["png", "jpg", "jpeg", "webp", "svg"];
-            if let Some(picked) = crate::ui::files::take_many("frames_from_pictures") {
+            if let Some(picked) = crate::ui::files::take_many(&pictures_key(&project)) {
                 let mut paths: Vec<String> = picked.iter().filter(|p| p.starts_with(&project)).map(|p| res_path(&project, p)).collect();
                 paths.sort();
-                let target: String = ui.data(|d| d.get_temp::<String>(egui::Id::unique("frames_pick_for"))).unwrap_or_default();
+                let wanted = self.xf.frames_for.take().filter(|wanted| wanted.scene == scene);
                 if paths.is_empty() {
                     crate::modules::notify(crate::modules::Level::Warn, "Pick pictures inside the project");
-                } else if target.is_empty() {
-                    acts.push(Act::Call(
-                        "frames_from_pictures",
-                        json!([sel.clone(), paths, self.xf.fname.trim(), self.xf.ffps]),
-                        Rk::Toast,
-                    ));
-                } else {
-                    acts.push(Act::Call("frames_set", json!([sel.clone(), target, "add_pictures", paths]), Rk::Quiet));
+                } else if let Some(FramesFor { node, add_to, .. }) = wanted {
+                    acts.push(match add_to {
+                        Some(name) => Act::Call("frames_set", json!([node, name, "add_pictures", paths]), Rk::Quiet),
+                        None => Act::Call("frames_from_pictures", json!([node, paths, self.xf.fname.trim(), self.xf.ffps]), Rk::Toast),
+                    });
                 }
                 self.xf.poll_at = None;
             }
@@ -78,11 +94,8 @@ impl Engine {
                 if theme::quiet_button(ui, "Pick pictures…", "One picture per frame, in file name order").clicked()
                     && !self.xf.fname.trim().is_empty()
                 {
-                    ui.data_mut(|d| d.insert_temp(egui::Id::unique("frames_pick_for"), String::new()));
-                    let dir = project.clone();
-                    crate::ui::files::pick_many("frames_from_pictures", move || {
-                        crate::ui::files::Dialog::new().set_directory(dir).add_filter("Pictures", &images)
-                    });
+                    self.xf.frames_for = Some(FramesFor { scene: scene.clone(), node: sel.clone(), add_to: None });
+                    pick_pictures(&project);
                 }
             });
             for item in &anims {
@@ -113,13 +126,8 @@ impl Engine {
                         send(acts, "loop", json!(repeat));
                     }
                     if theme::quiet_button(ui, "Add pictures…", "Add one frame per picture at the end").clicked() {
-                        ui.data_mut(|d| d.insert_temp(egui::Id::unique("frames_pick_for"), name.clone()));
-                        let dir = project.clone();
-                        crate::ui::files::pick_many("frames_from_pictures", move || {
-                            crate::ui::files::Dialog::new()
-                                .set_directory(dir)
-                                .add_filter("Pictures", &["png", "jpg", "jpeg", "webp", "svg"])
-                        });
+                        self.xf.frames_for = Some(FramesFor { scene: scene.clone(), node: sel.clone(), add_to: Some(name.clone()) });
+                        pick_pictures(&project);
                     }
                     for (text, action, tip) in [
                         ("Use", "use", "Show this animation on the node"),

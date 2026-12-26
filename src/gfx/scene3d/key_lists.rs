@@ -14,6 +14,7 @@ const ALT: M = M::ALT;
 const SHIFT: M = M::SHIFT;
 const CTRL_SHIFT: M = M::COMMAND.plus(M::SHIFT);
 const CTRL_ALT: M = M::COMMAND.plus(M::ALT);
+const CTRL_ALT_SHIFT: M = CTRL_ALT.plus(M::SHIFT);
 
 const fn act(id: &'static str, label: &'static str, mods: M, key: Key) -> Action {
     Action::new(id, label).keys(mods, key)
@@ -108,6 +109,7 @@ pub(crate) static MODEL: KeyList = KeyList::new(
                 act("show_hidden", "Show what is hidden", ALT, Key::H),
                 act("join", "Join", CTRL, Key::J),
                 act("parent", "Parent to the last one picked", CTRL_ALT, Key::P),
+                act("parent_offset", "Parent bones, keeping the offset", CTRL_ALT_SHIFT, Key::P),
                 act("clear_parent", "Clear the parent", ALT, Key::P),
                 act("apply", "Apply the transform", CTRL, Key::A),
                 act("mirror", "Mirror", CTRL, Key::M),
@@ -359,6 +361,7 @@ pub(crate) static LEVEL: KeyList = KeyList::new(
                 act("show_hidden", "Show what is hidden", ALT, Key::H),
                 act("join", "Join", CTRL, Key::J),
                 act("parent", "Parent to the last one picked", CTRL_ALT, Key::P),
+                act("parent_offset", "Parent bones, keeping the offset", CTRL_ALT_SHIFT, Key::P),
                 act("clear_parent", "Clear the parent", ALT, Key::P),
             ],
         ),

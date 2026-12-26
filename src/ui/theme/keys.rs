@@ -14,6 +14,9 @@ const CAP_ROUND: f32 = 3.0;
 /// Alpha of a key cap's outline, drawn in its text colour (docs/design.md, Key caps).
 const CAP_OUTLINE_ALPHA: u8 = 140;
 
+/// Stands between shortcuts that do the same: "Delete / Backspace".
+pub const OR: &str = " / ";
+
 pub(crate) fn is_function_key(word: &str) -> bool {
     word.strip_prefix('F').is_some_and(|n| !n.is_empty() && n.len() <= 2 && n.chars().all(|c| c.is_ascii_digit()))
 }
@@ -43,8 +46,10 @@ pub fn split_keys(text: &str) -> (&str, &str) {
 /// "F12  or  Ctrl+click" is not: "or" and "click" are words.
 pub fn is_shortcut(keys: &str) -> bool {
     let is_key = |k: &str| MODIFIERS.contains(&k) || is_function_key(k) || is_single_key(k);
-    let names = key_names(keys);
-    !names.is_empty() && names.iter().all(|k| is_key(k))
+    keys.split(OR).all(|chord| {
+        let names = key_names(chord);
+        !names.is_empty() && names.iter().all(|k| is_key(k))
+    })
 }
 
 /// The separate keys of a shortcut: "Ctrl+Shift+G" and "Ctrl Shift G" are both Ctrl, Shift, G. A last "+" on its own is
@@ -54,30 +59,54 @@ pub fn key_names(keys: &str) -> Vec<&str> {
     keys.split(['+', ' ']).filter(|k| !k.is_empty()).chain(plus).collect()
 }
 
-fn cap_galleys(p: &egui::Painter, keys: &str, colour: Color32) -> Vec<std::sync::Arc<egui::Galley>> {
-    key_names(keys).into_iter().map(|k| p.layout_no_wrap(k.to_string(), FontId::proportional(crate::theme::text::SMALL), colour)).collect()
+/// A key, or the slash between two shortcuts, which has no outline.
+struct Cap {
+    text: std::sync::Arc<egui::Galley>,
+    pad: f32,
 }
 
-fn caps_width(caps: &[std::sync::Arc<egui::Galley>]) -> f32 {
-    let inner: f32 = caps.iter().map(|g| g.size().x + CAP_PAD * 2.0).sum();
-    inner + CAP_GAP * caps.len().saturating_sub(1) as f32
+impl Cap {
+    fn width(&self) -> f32 {
+        self.text.size().x + self.pad * 2.0
+    }
+}
+
+fn caps_of(p: &egui::Painter, keys: &str, colour: Color32) -> Vec<Cap> {
+    let cap = |text: &str, pad: f32| Cap {
+        text: p.layout_no_wrap(text.to_string(), FontId::proportional(crate::theme::text::SMALL), colour),
+        pad,
+    };
+    let mut caps = Vec::new();
+    for (i, chord) in keys.split(OR).enumerate() {
+        if i > 0 {
+            caps.push(cap(OR.trim(), 0.0));
+        }
+        caps.extend(key_names(chord).into_iter().map(|key| cap(key, CAP_PAD)));
+    }
+    caps
+}
+
+fn caps_width(caps: &[Cap]) -> f32 {
+    caps.iter().map(Cap::width).sum::<f32>() + CAP_GAP * caps.len().saturating_sub(1) as f32
 }
 
 /// The width [`keycaps`] takes for `keys`, to size a button before drawing it.
 pub fn keycaps_width(p: &egui::Painter, keys: &str) -> f32 {
-    caps_width(&cap_galleys(p, keys, TEXT_MUTED))
+    caps_width(&caps_of(p, keys, TEXT_MUTED))
 }
 
-/// Draws a shortcut as small outlined key caps, one per key, ending at `right_center`. Returns the width used.
+/// Draws a shortcut, or several with [`OR`] between, as small outlined key caps, one per key, ending at `right_center`. Returns the width used.
 pub fn keycaps(p: &egui::Painter, right_center: Pos2, keys: &str, colour: Color32) -> f32 {
-    let caps = cap_galleys(p, keys, colour);
+    let caps = caps_of(p, keys, colour);
     let left_center = right_center - vec2(caps_width(&caps), 0.0);
     let mut x = left_center.x;
-    for g in &caps {
-        let w = g.size().x + CAP_PAD * 2.0;
-        let r = egui::Rect::from_min_size(pos2(x, left_center.y - CAP_H / 2.0), vec2(w, CAP_H));
-        p.rect_stroke(r, CAP_ROUND, Stroke::new(1.0, a(colour, CAP_OUTLINE_ALPHA)), StrokeKind::Inside);
-        p.galley(pos2(x + CAP_PAD, left_center.y - g.size().y / 2.0), g.clone(), colour);
+    for cap in &caps {
+        let w = cap.width();
+        if cap.pad > 0.0 {
+            let r = egui::Rect::from_min_size(pos2(x, left_center.y - CAP_H / 2.0), vec2(w, CAP_H));
+            p.rect_stroke(r, CAP_ROUND, Stroke::new(1.0, a(colour, CAP_OUTLINE_ALPHA)), StrokeKind::Inside);
+        }
+        p.galley(pos2(x + cap.pad, left_center.y - cap.text.size().y / 2.0), cap.text.clone(), colour);
         x += w + CAP_GAP;
     }
     caps_width(&caps)

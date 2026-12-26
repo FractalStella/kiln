@@ -53,16 +53,16 @@ impl KeyList {
         self.actions().find(|a| a.id == id)
     }
 
-    /// The keys of the action `id` as shown ("Ctrl+D"), "" when it has none.
+    /// The first keys of the action `id` as shown ("Ctrl+D"), "" when it has none.
     pub fn label(&self, id: &str) -> String {
         self.find(id).and_then(|a| keymap::keys_label(self.id, a)).unwrap_or_default()
     }
 
     /// A tooltip with the keys of the action `id`: "Run the game (F5)".
     pub fn tip(&self, text: &str, id: &str) -> String {
-        match self.label(id) {
-            keys if keys.is_empty() => text.to_string(),
-            keys => format!("{text} ({keys})"),
+        match self.find(id).and_then(|a| keymap::all_keys_label(self.id, a)) {
+            Some(keys) => format!("{text} ({keys})"),
+            None => text.to_string(),
         }
     }
 
@@ -83,9 +83,7 @@ impl KeyList {
 
     /// The keys that run the action `id`: the user's, or every default.
     pub fn all_keys(&self, id: &str) -> impl Iterator<Item = KeyboardShortcut> + use<> {
-        let action = self.find(id);
-        let also = action.filter(|a| !keymap::is_changed(self.id, a)).map_or(&[][..], |a| a.also);
-        action.and_then(|a| keymap::keys(self.id, a)).into_iter().chain(also.iter().copied())
+        self.find(id).map(|a| keymap::all_keys(self.id, a)).unwrap_or_default().into_iter()
     }
 
     /// The keys of the action `id` were pressed this frame. The press stays for others to see.

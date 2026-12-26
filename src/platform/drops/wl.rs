@@ -1,6 +1,6 @@
-//! Drops on Kiln's main Wayland window, through the core `wl_data_device` that winit 0.30 never binds.
+//! Drops on Kiln's Wayland windows, through the core `wl_data_device` that winit 0.30 never binds.
 
-use super::{Got, Msg};
+use super::{Got, Msg, Sent};
 use std::collections::HashMap;
 use std::io::Read;
 use std::os::fd::AsFd;
@@ -36,26 +36,24 @@ const READ_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 const READ_TICK: std::time::Duration = std::time::Duration::from_millis(100);
 
 pub struct Reader {
-    window: ObjectId,
     conn: Connection,
     manager: Option<WlDataDeviceManager>,
     seat: Option<wl_seat::WlSeat>,
     /// Kinds each live offer carries, as announced before `enter`.
     offers: HashMap<ObjectId, Vec<String>>,
-    /// The offer over Kiln's window now.
-    over: Option<WlDataOffer>,
-    out: Sender<Msg>,
+    /// The window something is dragged over now, and what is offered there.
+    over: Option<(egui::ViewportId, WlDataOffer)>,
+    out: Sender<Sent>,
     ctx: egui::Context,
     /// Set when Kiln quits: a drop still being read is then dropped without touching the closing display.
     quit: Arc<AtomicBool>,
 }
 
-pub fn start(cc: &eframe::CreationContext<'_>, out: Sender<Msg>) -> Option<crate::platform::wayland::Stop<Reader>> {
-    let (conn, window) = crate::platform::wayland::connect(cc)?;
+pub fn start(cc: &eframe::CreationContext<'_>, out: Sender<Sent>) -> Option<crate::platform::wayland::Stop<Reader>> {
+    let conn = crate::platform::wayland::connect(cc)?;
     let queue = conn.new_event_queue();
     let display = conn.display();
     let r = Reader {
-        window,
         conn: conn.clone(),
         manager: None,
         seat: None,
@@ -81,9 +79,9 @@ pub fn start(cc: &eframe::CreationContext<'_>, out: Sender<Msg>) -> Option<crate
 }
 
 impl Reader {
-    fn send(&self, m: Msg) {
-        if self.out.send(m).is_ok() {
-            self.ctx.request_repaint_of(egui::ViewportId::ROOT);
+    fn send(&self, window: egui::ViewportId, m: Msg) {
+        if self.out.send((window, m)).is_ok() {
+            self.ctx.request_repaint_of(window);
         }
     }
 
@@ -157,14 +155,15 @@ impl Dispatch<WlDataDevice, ()> for Reader {
                 let Some(offer) = id else { return };
                 let kinds = r.offers.get(&offer.id()).cloned().unwrap_or_default();
                 let kind = KINDS.iter().find(|k| kinds.iter().any(|x| x.eq_ignore_ascii_case(k)));
-                match kind.filter(|_| surface.id() == r.window) {
-                    Some(k) => {
+                let window = eframe::window_surfaces::viewport_of(surface.id().as_ptr() as usize);
+                match kind.zip(window) {
+                    Some((k, window)) => {
                         offer.accept(serial, Some(k.to_string()));
                         if offer.version() >= 3 {
                             offer.set_actions(DndAction::Copy, DndAction::Copy);
                         }
-                        r.over = Some(offer);
-                        r.send(Msg::Hover(true));
+                        r.over = Some((window, offer));
+                        r.send(window, Msg::Hover(true));
                     }
                     None => {
                         offer.accept(serial, None);
@@ -173,13 +172,13 @@ impl Dispatch<WlDataDevice, ()> for Reader {
                 }
             }
             E::Leave => {
-                if let Some(o) = r.over.take() {
+                if let Some((window, o)) = r.over.take() {
                     r.forget(o);
-                    r.send(Msg::Hover(false));
+                    r.send(window, Msg::Hover(false));
                 }
             }
             E::Drop => {
-                let Some(o) = r.over.take() else { return };
+                let Some((window, o)) = r.over.take() else { return };
                 let kinds = r.offers.get(&o.id()).cloned().unwrap_or_default();
                 // Read on a helper thread, so a source that never closes its pipe can't freeze drops; the offer is
                 // finished and destroyed here, on the queue's thread, and never once Kiln is quitting.
@@ -204,13 +203,9 @@ impl Dispatch<WlDataDevice, ()> for Reader {
                     o.finish();
                 }
                 r.forget(o);
-                r.send(Msg::Hover(false));
-                match got {
-                    Some(g) => r.send(Msg::Got(g)),
-                    None => r.send(Msg::Failed(
-                        "Kiln could not read what was dropped (too big, or the program it came from stopped answering)".into(),
-                    )),
-                }
+                r.send(window, Msg::Hover(false));
+                let failed = "Kiln could not read what was dropped (too big, or the program it came from stopped answering)";
+                r.send(window, got.map_or_else(|| Msg::Failed(failed.into()), Msg::Got));
             }
             // The clipboard's offers: Kiln's clipboard reads them elsewhere.
             E::Selection { id: Some(o) } => r.forget(o),

@@ -88,10 +88,14 @@ fn duplicates_and_inner_edits_reach_the_running_game() {
 }
 
 #[test]
-fn a_change_of_several_nodes_reaches_each_of_them() {
-    let of = |method: &str, args: Value| messages(method, &args, &mut 0);
-    let all = of("each", json!(["set", ["A", "B/C"], [[], "visible", "false"]]));
-    let single = ["A", "B/C"].map(|path| of("set", json!([path, [], "visible", "false"])));
-    let sent = |list: &[(&'static str, Vec<Var>)]| list.iter().map(|(name, _)| *name).collect::<Vec<_>>();
-    assert_eq!(sent(&all), sent(&single.concat()));
+fn a_new_node_gets_the_name_it_has_in_forge() {
+    let said = |list: [&str; 3]| list.map(|text| Var::Str(text.into())).to_vec();
+    assert_eq!(
+        messages("add", &json!(["Hall", "Node2D", "Door2"]), &mut 0),
+        [("scene:live_create_node", said(["Hall", "Node2D", "Door2"]))]
+    );
+    assert_eq!(
+        messages("instance", &json!([".", "res://door.tscn", "Door3"]), &mut 0),
+        [("scene:live_instantiate_node", said([".", "res://door.tscn", "Door3"]))]
+    );
 }

@@ -1,12 +1,21 @@
 use super::*;
+/// How often a pattern is drawn to time it.
+const TIMED: usize = 5;
+
 #[test]
 fn every_pattern_draws_something_different_and_cheaply() {
     let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(1920.0, 1080.0));
     let mut seen = vec![];
     for (id, _, moves) in PATTERNS {
-        let begun = std::time::Instant::now();
         let m = mesh(id, screen, screen, 3.0, 1.0);
-        let ms = begun.elapsed().as_secs_f64() * 1000.0;
+        // The fastest of a few: other tests running beside this one only ever make it slower.
+        let ms = (0..TIMED)
+            .map(|_| {
+                let begun = std::time::Instant::now();
+                std::hint::black_box(mesh(id, screen, screen, 3.0, 1.0));
+                begun.elapsed().as_secs_f64() * 1000.0
+            })
+            .fold(f64::INFINITY, f64::min);
         if id == "none" {
             assert!(m.is_empty());
             continue;

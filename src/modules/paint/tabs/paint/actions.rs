@@ -130,7 +130,7 @@ pub(super) fn tip(action: &Action) -> String {
 
 /// `text` with the action's keys after it, "Mirror the view (F)", for a tip that says more than the action's name.
 pub(super) fn with_keys(text: &str, action: &Action) -> String {
-    match crate::ui::keymap::keys_label(TAB, action) {
+    match crate::ui::keymap::all_keys_label(TAB, action) {
         Some(keys) => format!("{text} ({keys})"),
         None => text.to_string(),
     }
@@ -138,7 +138,7 @@ pub(super) fn with_keys(text: &str, action: &Action) -> String {
 
 /// The same for an action that Esc also does: "Clear the selection (Ctrl+D or Esc)".
 pub(super) fn with_keys_or_esc(text: &str, action: &Action) -> String {
-    match crate::ui::keymap::keys_label(TAB, action) {
+    match crate::ui::keymap::all_keys_label(TAB, action) {
         Some(keys) => format!("{text} ({keys} or Esc)"),
         None => format!("{text} (Esc)"),
     }

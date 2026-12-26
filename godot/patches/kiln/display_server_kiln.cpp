@@ -148,6 +148,11 @@ void DisplayServerKiln::mouse_set_mode(DisplayServerEnums::MouseMode p_mode) {
 	fflush(stdout);
 }
 
+Key DisplayServerKiln::kiln_key_at(Key p_physical) const {
+	const HashMap<int, Key>::ConstIterator known = kiln_layout.find((int)(p_physical & KeyModifierMask::CODE_MASK));
+	return known ? (known->value | (p_physical & KeyModifierMask::MODIFIER_MASK)) : p_physical;
+}
+
 Point2i DisplayServerKiln::kiln_mouse = Point2i();
 DisplayServerKiln *DisplayServerKiln::kiln_self() {
 	return static_cast<DisplayServerKiln *>(DisplayServer::get_singleton());

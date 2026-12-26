@@ -26,7 +26,10 @@ func _api_each(a):
 	for path in a[1]:
 		var one: Dictionary = call("_api_" + str(a[0]), [path] + a[2])
 		if one.has("live"):
-			live.append(one["live"])
+			if one["live"][0] is Array:
+				live.append_array(one["live"])
+			else:
+				live.append(one["live"])
 		if one.get("ok", false):
 			reply = one
 			done += 1

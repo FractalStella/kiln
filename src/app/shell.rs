@@ -53,6 +53,7 @@ mod home_screen;
 mod search;
 mod undo;
 mod usage_question;
+mod window_input;
 #[allow(unused_imports)]
 use undo::*;
 
@@ -348,9 +349,8 @@ pub struct Shell {
     rebuild_seen: u64,
     ids_checked: Instant,
     script: Option<Script>,
-    pen: Option<crate::platform::tablet::Tablet>,
-    /// Drops winit misses, such as pictures from a web browser (QA-0135).
-    drops: Option<crate::platform::drops::Drops>,
+    /// The pen, and drops winit misses, such as pictures from a web browser (QA-0135).
+    window_input: std::sync::Arc<std::sync::Mutex<window_input::WindowInput>>,
     input_frame: u64,
     shot_frame: u64,
     ready: bool,
@@ -482,8 +482,7 @@ impl Shell {
             palette: None,
             script,
             input_frame: 0,
-            pen: crate::platform::tablet::start(cc),
-            drops: crate::platform::drops::start(cc),
+            window_input: window_input::start(cc),
             shot_frame,
             ready: false,
             ws: data_dir.as_deref().map(crate::workspace::Workspace::load).unwrap_or_default(),
@@ -565,10 +564,6 @@ impl eframe::App for Shell {
         if crate::dev_env("KILN_DEBUG").is_ok() {
             eprintln!("hook ready={} f={}", self.ready, self.input_frame);
         }
-        let pen_fed = self.pen.as_mut().is_some_and(|pen| pen.feed(ctx, raw));
-        if let Some(d) = &mut self.drops {
-            d.feed(raw);
-        }
         if self.ready {
             self.input_frame += 1;
             if let Some(s) = &mut self.script {
@@ -583,8 +578,7 @@ impl eframe::App for Shell {
             self.release_keys = true;
             ctx.request_repaint();
         }
-        crate::ui::pointer::steady_hover(ctx, raw, pen_fed);
-        crate::platform::tablet::absorb(raw);
+        self.window_input.lock().unwrap_or_else(|e| e.into_inner()).feed(ctx, raw);
     }
     fn on_exit(&mut self) {
         crate::ui::usage::save();

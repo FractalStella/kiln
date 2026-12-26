@@ -401,7 +401,9 @@ impl<'a> Window<'a> {
         held.size = fixed.or(held.size);
         let settled = held.size.is_some();
         let edge = Id::unique(LayerId::new(order, id)).with("edge_drag");
-        let by_hand = settled && resizable && ctx.dragged_id().is_some_and(|d| EDGES.iter().any(|e| d == edge.with(e)));
+        // Not in the frame it opens in: a drag then began on the window before it closed, and must not change the size it had.
+        let by_hand =
+            settled && resizable && held.shown.is_some() && ctx.dragged_id().is_some_and(|d| EDGES.iter().any(|e| d == edge.with(e)));
         let given = vec2(width.unwrap_or(DEFAULT_SIZE.x), height.unwrap_or(DEFAULT_SIZE.y)).max(min).min(max);
         // Held to one size except under a drag. Not egui's `fixed_size`, which would take the drag handles away.
         let (least, most) = if by_hand { (min, max) } else { (held.size.unwrap_or(given), held.size.unwrap_or(given)) };

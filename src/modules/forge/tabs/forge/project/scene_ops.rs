@@ -688,7 +688,7 @@ impl Engine {
         let root: bool = path == ".";
         let proj = self.project().unwrap_or_default();
         if crate::ui::menu::item(ui, "instance", "Place a scene inside…").clicked() {
-            let list = self.placeable(self.project().map(|p| super::panels::scenes_in(&p)).unwrap_or_default());
+            let list = self.placeable(project_files(&proj, super::stage_drop::PLACED));
             acts.push(Act::Dlg(Dlg::Instance { parent: path.to_string(), q: String::new(), list }));
             ui.close();
         }

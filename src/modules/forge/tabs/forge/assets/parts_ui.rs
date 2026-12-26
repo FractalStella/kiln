@@ -4,9 +4,6 @@ use crate::ui::dialog::{Answer, Dialog};
 use eframe::egui::{Color32, RichText};
 use std::collections::BTreeSet;
 
-static PENDING_EXPORT: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
-static PENDING_BRANCH: std::sync::Mutex<Option<(String, std::time::Instant)>> = std::sync::Mutex::new(None);
-
 #[derive(Clone, Debug)]
 pub(super) enum PartCmd {
     SaveScene(String),
@@ -62,6 +59,11 @@ pub(crate) struct PartsUi {
     save: Option<Box<SaveDlg>>,
     pull: Option<Box<PullDlg>>,
     push: Option<Box<PushDlg>>,
+    asker: crate::ui::files::Asker,
+    /// The part that the open "save as" dialog is for.
+    exporting: Option<String>,
+    /// The scene a branch is being saved as, and since when.
+    branch: Option<(String, std::time::Instant)>,
 }
 
 fn amber() -> Color32 {
@@ -260,10 +262,8 @@ impl Engine {
             }
             PartCmd::Export(id) => {
                 let name = parts::get(&store, &id).map(|p| parts::slug(&p.name)).unwrap_or_else(|| id.clone());
-                if let Ok(mut g) = PENDING_EXPORT.lock() {
-                    *g = Some(id);
-                }
-                crate::ui::files::ask_save("kasset_export", move || {
+                self.xf.parts.exporting = Some(id);
+                crate::ui::files::ask_save(&self.xf.parts.asker.key("kasset_export"), move || {
                     crate::ui::files::Dialog::new()
                         .outside_projects()
                         .set_file_name(format!("{name}.kasset"))
@@ -271,14 +271,12 @@ impl Engine {
                 });
             }
             PartCmd::Import => {
-                crate::ui::files::pick("kasset_import", || {
+                crate::ui::files::pick(&self.xf.parts.asker.key("kasset_import"), || {
                     crate::ui::files::Dialog::new().outside_projects().add_filter("Kiln asset", &["kasset"])
                 });
             }
             PartCmd::SaveBranch(res) => {
-                if let Ok(mut g) = PENDING_BRANCH.lock() {
-                    *g = Some((res, std::time::Instant::now()));
-                }
+                self.xf.parts.branch = Some((res, std::time::Instant::now()));
             }
             PartCmd::Delete(id) => {
                 match parts::delete_part(&store, &id) {
@@ -309,32 +307,28 @@ impl Engine {
     }
 
     pub(super) fn parts_windows(&mut self, ctx: &egui::Context) {
-        if let (Some(target), Some(store)) = (crate::ui::files::take("kasset_export"), self.parts_store()) {
-            if let Some(id) = PENDING_EXPORT.lock().ok().and_then(|mut g| g.take()) {
+        if let (Some(target), Some(store)) = (crate::ui::files::take(&self.xf.parts.asker.key("kasset_export")), self.parts_store()) {
+            if let Some(id) = self.xf.parts.exporting.take() {
                 match parts::export_kasset(&store, &id, &target) {
                     Ok(()) => notify(Level::Success, format!("Exported {}", target.display())),
                     Err(e) => notify(Level::Error, format!("{e:#}")),
                 }
             }
         }
-        if let (Some(file), Some(store)) = (crate::ui::files::take("kasset_import"), self.parts_store()) {
+        if let (Some(file), Some(store)) = (crate::ui::files::take(&self.xf.parts.asker.key("kasset_import")), self.parts_store()) {
             match parts::import_kasset(&store, &file) {
                 Ok(p) => notify(Level::Success, format!("Added {} (version {}) to your library", p.name, p.version)),
                 Err(e) => notify(Level::Error, format!("{e:#}")),
             }
             self.xf.x.lib_cache = None;
         }
-        let waiting = PENDING_BRANCH.lock().ok().and_then(|g| g.clone());
+        let waiting = self.xf.parts.branch.clone();
         if let (Some((res, since)), Some(project)) = (waiting, self.project()) {
             if project.join(res.trim_start_matches("res://")).is_file() {
-                if let Ok(mut g) = PENDING_BRANCH.lock() {
-                    *g = None;
-                }
+                self.xf.parts.branch = None;
                 self.part_cmd(PartCmd::SaveScene(res));
             } else if since.elapsed().as_secs() > 8 {
-                if let Ok(mut g) = PENDING_BRANCH.lock() {
-                    *g = None;
-                }
+                self.xf.parts.branch = None;
                 notify(Level::Error, "The branch could not be saved as a scene");
             } else {
                 ctx.request_repaint_after(std::time::Duration::from_millis(200));

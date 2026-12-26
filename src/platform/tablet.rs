@@ -1,7 +1,7 @@
 //! Graphics tablet pens on Wayland. winit 0.30 (under eframe) does not read the tablet protocol, and compositors
 //! such as Hyprland send no pointer click for the pen tip, so without this a pen can neither draw nor (on some
 //! compositors) move Kiln's cursor. A thread reads `zwp_tablet_v2` on Kiln's own Wayland connection and hands
-//! each pen frame to `Shell::raw_input_hook`, which turns it into the same egui events a mouse and a Windows pen
+//! each pen frame to `app::shell::window_input`, which turns it into the same egui events a mouse and a Windows pen
 //! give: pointer moves and clicks, and `Touch` events carrying the pressure (read by `modules::pen_force`).
 //!
 //! Pen tilt (QA-0145) has no egui event at all, on any platform, so it is kept here as the pen's latest lean
@@ -528,7 +528,7 @@ mod wl {
     }
 
     pub fn start(cc: &eframe::CreationContext<'_>) -> Option<Tablet> {
-        let (conn, _) = crate::platform::wayland::connect(cc)?;
+        let conn = crate::platform::wayland::connect(cc)?;
         let (tx, rx) = std::sync::mpsc::channel();
         let queue = conn.new_event_queue();
         let r = Reader { manager: None, seats: vec![], tools: HashMap::new(), out: tx, ctx: cc.egui_ctx.clone() };

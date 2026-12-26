@@ -68,6 +68,42 @@ pub fn main_scene(game: &Path) -> Option<String> {
     (!scene.is_empty()).then(|| scene.to_string())
 }
 
+/// Godot's text for the number of a file: "uid://b7k...".
+pub fn uid_text(id: u64) -> String {
+    const DIGITS: &[u8] = b"abcdefghijklmnopqrstuvwxy012345678";
+    let mut left: u64 = id & 0x7FFF_FFFF_FFFF_FFFF;
+    let mut reversed: Vec<char> = vec![];
+    loop {
+        reversed.push(DIGITS[(left % DIGITS.len() as u64) as usize] as char);
+        left /= DIGITS.len() as u64;
+        if left == 0 {
+            break;
+        }
+    }
+    format!("uid://{}", reversed.into_iter().rev().collect::<String>())
+}
+
+/// The file `uid` stands for in the engine's own list, written at each import: a compressed binary scene can only be read by the engine.
+fn listed_by_engine(game: &Path, uid: &str) -> Option<PathBuf> {
+    fn take<const N: usize>(rest: &mut &[u8]) -> Option<[u8; N]> {
+        let (first, after) = rest.split_first_chunk::<N>()?;
+        *rest = after;
+        Some(*first)
+    }
+    let bytes = std::fs::read(game.join(".godot").join("uid_cache.bin")).ok()?;
+    let mut rest = bytes.get(4..)?;
+    let mut found = None;
+    // The number, then the length of the path and the path. New places are added at the end, so the last one counts.
+    while let (Some(id), Some(len)) = (take::<8>(&mut rest), take::<4>(&mut rest)) {
+        let Some((path, after)) = rest.split_at_checked(u32::from_le_bytes(len) as usize) else { break };
+        rest = after;
+        if uid_text(u64::from_le_bytes(id)) == uid {
+            found = std::str::from_utf8(path).ok().and_then(|path| path.strip_prefix("res://")).map(|path| game.join(path));
+        }
+    }
+    found.filter(|file| file.is_file())
+}
+
 /// What `scene_by_uid` found last, or that there was nothing: menus ask every frame, and looking reads every scene.
 struct Looked {
     game: PathBuf,
@@ -76,22 +112,24 @@ struct Looked {
     at: std::time::Instant,
 }
 static LOOKED: std::sync::Mutex<Option<Looked>> = std::sync::Mutex::new(None);
-/// How long a uid that no scene has is not looked for again.
-const MISSING_FOR: std::time::Duration = std::time::Duration::from_secs(2);
+/// How long what was found, or that no scene has the uid, holds without a look at the files.
+const HOLDS_FOR: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// The scene whose first line holds `uid`.
+/// The scene whose first line holds `uid`, or the binary one that the engine knows by it.
 fn scene_by_uid(game: &Path, uid: &str) -> Option<String> {
     let has_uid = |file: &Path| super::auto_export::file_uid(file).is_some_and(|found| found == uid);
     let res = |file: &Path| crate::lang::gdscript::project::res_path(game, file);
     let mut last = LOOKED.lock().unwrap_or_else(|broken| broken.into_inner());
     if let Some(looked) = last.as_ref().filter(|looked| looked.game == game && looked.uid == uid) {
+        let recent = looked.at.elapsed() < HOLDS_FOR;
         match &looked.scene {
-            Some(file) if has_uid(file) => return Some(res(file)),
-            None if looked.at.elapsed() < MISSING_FOR => return None,
+            Some(file) if has_uid(file) || (recent && file.is_file()) => return Some(res(file)),
+            None if recent => return None,
             _ => {}
         }
     }
-    let scene = crate::util::files::source_files(game, &["tscn"]).into_iter().find(|file| has_uid(file));
+    let scene =
+        crate::util::files::source_files(game, &["tscn"]).into_iter().find(|file| has_uid(file)).or_else(|| listed_by_engine(game, uid));
     let found = scene.as_deref().map(res);
     *last = Some(Looked { game: game.to_path_buf(), uid: uid.to_string(), scene, at: std::time::Instant::now() });
     found

@@ -24,11 +24,14 @@ impl std::fmt::Display for Mistake {
 
 /// The compiled story.
 pub fn compile(source: &str) -> Result<String, Mistake> {
-    match Compiler::new().compile(&shelter(source)) {
+    let (safe, moved) = chains_on_own_lines(&shelter(source));
+    match Compiler::new().compile(&safe) {
         Ok(json) => Ok(restore(&json, true)),
         Err(e) => {
             let what = restore(e.message(), false);
             let (CompilerError::InvalidSource { line, .. } | CompilerError::UnsupportedFeature { line, .. }) = &e;
+            // `moved` holds the lines that were added, in the order of the compiled text.
+            let line = line.map(|n| n - moved.partition_point(|added| *added <= n));
             Err(Mistake { line: line.or_else(|| line_with(source, &what)), what })
         }
     }
@@ -80,6 +83,72 @@ fn shelter(source: &str) -> String {
         }
     }
     out
+}
+
+/// The compiler reads a tunnel, a tunnel return or several diverts in a row wrong when text or a choice stands before them on the
+/// line, and right on a line of their own: they are moved there. Also gives the numbers of the lines that this added.
+fn chains_on_own_lines(source: &str) -> (String, Vec<usize>) {
+    let mut out = String::with_capacity(source.len());
+    let mut added = Vec::new();
+    let mut number = 0;
+    for line in source.split_inclusive('\n') {
+        number += 1;
+        let Some((before, chain)) = chain_after_text(line) else {
+            out.push_str(line);
+            continue;
+        };
+        let before = before.trim_end();
+        let (markers, text) = split_markers(before);
+        if markers.split(['(', '{']).next().is_some_and(|marks| marks.contains(['*', '+'])) {
+            // A choice without text is the one taken when no other is left, which is written with an arrow.
+            out.push_str(before);
+            out.push_str(if text.is_empty() { " ->" } else { "" });
+        } else if text.is_empty() || text.ends_with(':') {
+            out.push_str(before);
+        } else {
+            // What follows stays on the line of the text. A tag would take the glue as part of itself.
+            let tags = before.find('#').unwrap_or(before.len());
+            out.push_str(&format!("{} <>{}", before[..tags].trim_end(), &before[tags..]));
+        }
+        out.push('\n');
+        number += 1;
+        added.push(number);
+        out.push_str(chain);
+    }
+    (out, added)
+}
+
+/// A line's text and the chain of diverts after it, when it has both.
+fn chain_after_text(line: &str) -> Option<(&str, &str)> {
+    let code = &line[..["//", "/*"].iter().filter_map(|mark| line.find(mark)).min().unwrap_or(line.len())];
+    let mut depth = 0_usize;
+    let mut arrows = Vec::new();
+    for (at, c) in code.char_indices() {
+        match c {
+            '{' | '(' | '[' => depth += 1,
+            '}' | ')' | ']' => depth = depth.saturating_sub(1),
+            '-' if depth == 0 && code[at..].starts_with("->") => arrows.push(at),
+            _ => {}
+        }
+    }
+    let (first, _) = arrows.first().zip(arrows.get(1))?;
+    let (before, chain) = line.split_at(*first);
+    (!before.trim().is_empty()).then_some((before, chain))
+}
+
+/// The markers at the start of a line (choice or gather, name, conditions), and the text after them.
+fn split_markers(line: &str) -> (&str, &str) {
+    let mut text = line.trim_start().trim_start_matches(|c: char| matches!(c, '*' | '+' | '-') || c.is_whitespace());
+    if text.len() < line.trim_start().len() {
+        while let Some(end) = match text.chars().next() {
+            Some('(') => text.find(')'),
+            Some('{') => text.find('}'),
+            _ => None,
+        } {
+            text = text[end + 1..].trim_start();
+        }
+    }
+    (&line[..line.len() - text.len()], text)
 }
 
 fn restore_letters(text: &str) -> String {

@@ -431,3 +431,37 @@ fn every_window_and_panel_is_on_the_rule() {
     }
     assert!(wrong.is_empty(), "these can resize themselves:\n{}", wrong.join("\n"));
 }
+
+/// The help window once jumped to another size: it was closed and opened again by the keyboard while its edge was dragged.
+#[test]
+fn a_drag_from_before_a_window_opened_does_not_change_its_size() {
+    let mut screen = Screen::new();
+    let mut is_open = true;
+    let mut step = |is_open: bool, events: Vec<Event>| {
+        screen.draw(SCREEN, events, &mut |ui, f| {
+            if is_open { window(Window::new("A").default_width(400.0), ui, Shown::default(), f) } else { Rect::NOTHING }
+        })
+    };
+    let mut rect = Rect::NOTHING;
+    for _ in 0..OPENING {
+        rect = step(is_open, vec![]);
+    }
+    let edge = rect.right_center();
+    step(is_open, vec![Event::PointerMoved(edge)]);
+    step(is_open, vec![Event::PointerMoved(edge), button(edge, true)]);
+    let to = edge + vec2(60.0, 0.0);
+    for _ in 0..OPENING {
+        rect = step(is_open, vec![Event::PointerMoved(to)]);
+    }
+    assert!(rect.width() > 430.0, "the drag widens it: {rect:?}");
+    is_open = false;
+    for _ in 0..OPENING {
+        step(is_open, vec![]);
+    }
+    is_open = true;
+    let opened = step(is_open, vec![]);
+    let let_go = step(is_open, vec![button(to, false)]);
+    let later = step(is_open, vec![]);
+    assert_eq!((opened.size(), let_go.size()), (rect.size(), rect.size()));
+    assert_eq!(later.size(), rect.size());
+}

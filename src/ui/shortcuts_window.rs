@@ -7,7 +7,7 @@ use super::keymap;
 use crate::theme;
 use egui::{Key, KeyboardShortcut};
 
-/// Width of the column that shows an action's keys.
+/// Width of the column that shows an action's keys. More keys than fit take room from the name.
 const KEYS_W: f32 = 150.0;
 /// Width of the column with the tick boxes and the buttons, so the keys stand in one column.
 const TOOLS_W: f32 = 230.0;
@@ -69,23 +69,25 @@ impl KeyEditor {
 
     /// One action: its name, its keys, and what changes them.
     pub fn row(&mut self, ui: &mut egui::Ui, list: &KeyList, action: &'static Action) {
-        if ui.available_width() >= 2.0 * KEYS_W + TOOLS_W {
+        let label = keymap::all_keys_label(list.id, action).unwrap_or_default();
+        let wider = keys_width(ui, &label) - KEYS_W;
+        if ui.available_width() >= 2.0 * KEYS_W + TOOLS_W + wider {
             ui.horizontal(|ui| {
-                name(ui, action.label, name_width(ui, TOOLS_W));
-                self.keys(ui, list, action);
+                name(ui, action.label, name_width(ui, TOOLS_W + wider));
+                self.keys(ui, list, action, &label);
             });
         } else {
             // A narrow page: the name has a line of its own, so that nothing is pushed off the side.
             name(ui, action.label, ui.available_width());
-            ui.horizontal(|ui| self.keys(ui, list, action));
+            ui.horizontal(|ui| self.keys(ui, list, action, &label));
         }
     }
 
-    fn keys(&mut self, ui: &mut egui::Ui, list: &KeyList, action: &'static Action) {
+    fn keys(&mut self, ui: &mut egui::Ui, list: &KeyList, action: &'static Action, label: &str) {
         let tab = list.id;
         let keys = keymap::keys(tab, action);
         let listening = self.waiting == Some((tab, action.id));
-        let size = egui::vec2(KEYS_W, theme::ROW_H - theme::SPACE_XS);
+        let size = egui::vec2(keys_width(ui, label), theme::ROW_H - theme::SPACE_XS);
         let (rect, resp) = crate::theme::kit::hand_drawn(ui, size, egui::Sense::click(), &format!("Keys of {}", action.label));
         let p = ui.painter();
         let fill = if listening {
@@ -100,8 +102,8 @@ impl KeyEditor {
         if listening {
             let font = egui::FontId::proportional(theme::text::SMALL);
             p.text(rect.center(), egui::Align2::CENTER_CENTER, "Press keys, Esc cancels", font, theme::ACCENT);
-        } else if let Some(k) = keys {
-            theme::keycaps(p, right, &keymap::label(&k), theme::TEXT_SECONDARY);
+        } else {
+            theme::keycaps(p, right, label, theme::TEXT_SECONDARY);
         }
         let tip = if listening { "Press the keys for this action. Esc cancels" } else { "Click, then press the new keys" };
         if resp.on_hover_text(tip).clicked() {
@@ -191,8 +193,9 @@ fn name(ui: &mut egui::Ui, text: &str, width: f32) {
 /// A row that only shows keys; empty for none.
 pub fn fixed_row(ui: &mut egui::Ui, what: &str, keys: &str) {
     // Nothing stands after these keys, so the name keeps the tools' room.
-    told_row(ui, what, 0.0, |ui| {
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(KEYS_W, theme::ROW_H - theme::SPACE_XS), egui::Sense::hover());
+    let width = keys_width(ui, keys);
+    told_row(ui, what, width - KEYS_W, |ui| {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(width, theme::ROW_H - theme::SPACE_XS), egui::Sense::hover());
         let right = rect.right_center() - egui::vec2(theme::SPACE_S, 0.0);
         if !keys.is_empty() {
             theme::keycaps(ui.painter(), right, keys, theme::TEXT_SECONDARY);
@@ -215,6 +218,10 @@ fn told_row(ui: &mut egui::Ui, what: &str, after: f32, add: impl FnOnce(&mut egu
 }
 
 /// What is left for the name, with `after` kept free behind the keys.
+fn keys_width(ui: &egui::Ui, keys: &str) -> f32 {
+    KEYS_W.max(theme::keycaps_width(ui.painter(), keys) + 2.0 * theme::SPACE_S)
+}
+
 fn name_width(ui: &egui::Ui, after: f32) -> f32 {
     (ui.available_width() - KEYS_W - after - 2.0 * ui.spacing().item_spacing.x).max(KEYS_W)
 }

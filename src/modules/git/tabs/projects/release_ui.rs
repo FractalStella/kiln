@@ -110,7 +110,7 @@ impl Projects {
         }
         if !in_forge && self.presets.is_empty() {
             ui.vertical_centered(|ui| {
-                if theme::btn(ui, "Open Forge").on_hover_text("Import from Godot is on its first page").clicked() {
+                if theme::btn(ui, "Open Forge").on_hover_text("Forge makes games and brings in ones made with Godot").clicked() {
                     crate::modules::request_tab("engine");
                 }
             });

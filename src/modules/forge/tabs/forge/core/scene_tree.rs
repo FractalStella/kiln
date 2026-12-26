@@ -114,8 +114,7 @@ impl Engine {
         self.scene_bar(ui, acts);
         ui.add_space(2.0);
         let Some(scene) = self.scene.as_ref().filter(|scene| !scene.tree.is_null()) else {
-            // A scene without its nodes is one that the engine is still opening.
-            let (what, next) = if self.scene.is_some() { ("Opening the scene", "") } else { ("No scene open", "Open one from Assets.") };
+            let (what, next) = if self.opening_scene() { ("Opening the scene", "") } else { ("No scene open", "Open one from Assets.") };
             crate::theme::empty_note(ui, "nodes", what, next);
             return;
         };
@@ -170,7 +169,7 @@ impl Engine {
                 if theme::icon_btn(ui, "instance", "Place a scene under the selected node").clicked() {
                     acts.push(Act::Ops(super::scene_ops::Cmd::Ask(super::scene_ops::Ask::Pick {
                         title: "Place a scene".into(),
-                        items: self.placeable(super::scene_ops::project_files(&folder, &["tscn", "scn", "glb", "gltf"])),
+                        items: self.placeable(super::scene_ops::project_files(&folder, super::stage_drop::PLACED)),
                         q: String::new(),
                         kind: super::scene_ops::Pk::Instance(parent.clone()),
                     })));

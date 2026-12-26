@@ -272,7 +272,7 @@ impl HelpWindow {
                     }
                     for action in rows {
                         if action.mouse.is_none() || action.code_keys().is_some() {
-                            fixed_row(ui, action.label, &keymap::keys_label(list.id, action).unwrap_or_default());
+                            fixed_row(ui, action.label, &keymap::all_keys_label(list.id, action).unwrap_or_default());
                         }
                         if let Some(gesture) = action.mouse {
                             mouse_row(ui, action.label, gesture);
@@ -340,7 +340,7 @@ fn topic(ui: &mut egui::Ui, e: &Entry) {
 /// The keys as caps where every part is a key, else in words. "R / O / L" are alternatives, each in its own caps with
 /// a slash between, so they do not read as one chord.
 fn topic_key(ui: &mut egui::Ui, what: &str, keys: &str) {
-    let caps = keys.split(" / ").all(theme::is_shortcut);
+    let caps = theme::is_shortcut(keys);
     ui.horizontal_top(|ui| {
         let column = ui.allocate_ui_with_layout(egui::vec2(TOPIC_KEYS_W, 0.0), egui::Layout::left_to_right(egui::Align::Min), |ui| {
             ui.set_min_width(TOPIC_KEYS_W);
@@ -348,16 +348,10 @@ fn topic_key(ui: &mut egui::Ui, what: &str, keys: &str) {
                 ui.add(egui::Label::new(egui::RichText::new(keys).color(theme::TEXT_SECONDARY)).wrap());
                 return;
             }
-            ui.spacing_mut().item_spacing.x = theme::SPACE_XS;
-            for (i, chord) in keys.split(" / ").enumerate() {
-                if i > 0 {
-                    ui.label(egui::RichText::new("/").color(theme::TEXT_SECONDARY));
-                }
-                let width = theme::keycaps_width(ui.painter(), chord);
-                let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, theme::ROW_H - theme::SPACE_XS), egui::Sense::hover());
-                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, chord));
-                theme::keycaps(ui.painter(), rect.right_center(), chord, theme::TEXT_SECONDARY);
-            }
+            let width = theme::keycaps_width(ui.painter(), keys);
+            let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, theme::ROW_H - theme::SPACE_XS), egui::Sense::hover());
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, keys));
+            theme::keycaps(ui.painter(), rect.right_center(), keys, theme::TEXT_SECONDARY);
         });
         // A long row of keys may be wider than the column; what they do then follows it.
         ui.add_space((TOPIC_KEYS_W - column.response.rect.width()).max(0.0));
@@ -390,7 +384,7 @@ fn everywhere_rows(needle: &str) -> Vec<(&'static str, String)> {
 }
 
 pub(crate) fn fits(list: &KeyList, group: &str, action: &Action, needle: &str) -> bool {
-    let keys = keymap::keys_label(list.id, action).unwrap_or_default();
+    let keys = keymap::all_keys_label(list.id, action).unwrap_or_default();
     matches(needle, &[action.label, &keys, action.mouse.unwrap_or_default(), group])
 }
 

@@ -1,21 +1,12 @@
 use super::dbg::{self, Var};
 use super::*;
 
-fn leaf(path: &str) -> &str {
-    path.rsplit('/').next().unwrap_or(path)
-}
-
+/// What tells the running game about one change. The changes come from Forge's reply (`live`, godot/host/tree.gd), so one that Forge
+/// refused never reaches the game.
 pub(super) fn messages(method: &str, args: &Value, next_id: &mut i64) -> Vec<(&'static str, Vec<Var>)> {
     let text = |i: usize| args[i].as_str().unwrap_or("").to_string();
     let mut out: Vec<(&'static str, Vec<Var>)> = vec![];
     match method {
-        // The call, its nodes and what follows the node (host/seltools.gd).
-        "each" => {
-            for path in args[1].as_array().into_iter().flatten() {
-                let whole = std::iter::once(path).chain(args[2].as_array().into_iter().flatten()).cloned().collect();
-                out.extend(messages(&text(0), &Value::Array(whole), next_id));
-            }
-        }
         "set" => {
             let inner: Vec<String> = crate::util::json::strings(&args[1]);
             let readable = |value: &str| -> Option<Var> {
@@ -66,16 +57,10 @@ pub(super) fn messages(method: &str, args: &Value, next_id: &mut i64) -> Vec<(&'
                 }
             }
         }
-        "add" => out.push((
-            "scene:live_create_node",
-            vec![Var::Str(text(0)), Var::Str(text(1)), Var::Str(if text(2).is_empty() { text(1) } else { text(2) })],
-        )),
-        "instance" => {
-            let file: String = text(1);
-            let stem: String = leaf(&file).rsplit_once('.').map(|p| p.0.to_string()).unwrap_or_else(|| leaf(&file).to_string());
-            out.push(("scene:live_instantiate_node", vec![Var::Str(text(0)), Var::Str(file), Var::Str(stem)]));
-        }
-        // This and the two below come from Forge's reply (godot/host/tree.gd): the node, its copy's name and place.
+        // The parent, the class or the scene's file, and the name it got.
+        "add" => out.push(("scene:live_create_node", vec![Var::Str(text(0)), Var::Str(text(1)), Var::Str(text(2))])),
+        "instance" => out.push(("scene:live_instantiate_node", vec![Var::Str(text(0)), Var::Str(text(1)), Var::Str(text(2))])),
+        // The node, its copy's name and place.
         "dup" => {
             let (from, name) = (text(0), text(1));
             if !name.is_empty() {
@@ -105,7 +90,7 @@ impl Engine {
         if !self.playing
             || self.game_host.is_none()
             || !run_debug::opts().sync_scene
-            || !matches!(method, "each" | "set" | "add" | "instance" | "delete" | "reparent" | "dup")
+            || !matches!(method, "set" | "add" | "instance" | "delete" | "reparent" | "dup")
         {
             return;
         }

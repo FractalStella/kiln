@@ -375,7 +375,9 @@ impl Engine {
                 self.xf.x.wizard.open = true;
             }
             Some(super::gate::Pick::BringIn) => {
-                crate::ui::files::pick_folder("bring_in_game", crate::ui::files::Dialog::new);
+                if let Some(folder) = crate::workspace::current_folder() {
+                    super::gate::ask_for_a_game(&folder);
+                }
             }
             None => {}
         }
