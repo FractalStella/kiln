@@ -78,3 +78,21 @@ fn autoloads_get_godot_names_and_refuse_clashes() {
     assert!(autoload_name_problem("Player", &game, &[], &dir).is_some());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn an_edit_keeps_what_another_page_added() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = crate::project::godot::settings_file(dir.path());
+    std::fs::write(&file, "config_version=5\n\n[autoload]\n\nMusic=\"*res://music.gd\"\n").unwrap();
+    let mut pages = ProjSet::default();
+    pages.refresh(dir.path());
+    std::fs::write(&file, "config_version=5\n\n[autoload]\n\nMusic=\"*res://music.gd\"\nKilnSave=\"*res://save.gd\"\n").unwrap();
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+    std::fs::File::options().write(true).open(&file).unwrap().set_modified(later).unwrap();
+    pages.refresh(dir.path());
+    let mut list = pages.autoloads.clone();
+    list.push(("Game".into(), "res://game.gd".into(), true));
+    pages.edit(dir.path(), |t| write_autoloads3(t, &list));
+    let names: Vec<String> = pages.autoloads.iter().map(|a| a.0.clone()).collect();
+    assert_eq!(names, ["Music", "KilnSave", "Game"]);
+}

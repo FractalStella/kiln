@@ -492,6 +492,8 @@ pub(super) struct ProjSet {
     pub more: super::projset_more::More,
     pub listen_pad: Option<usize>,
     pub loaded: bool,
+    /// When the settings file was last written, as these pages know it.
+    seen: Option<std::time::SystemTime>,
     pub actions: Vec<Action>,
     pub autoloads: Vec<(String, String, bool)>,
     pub new_action: String,
@@ -515,7 +517,17 @@ pub(super) struct ProjSet {
 }
 
 impl ProjSet {
+    /// Reads the settings file again when something else wrote it, such as the Packages page: a list is written back
+    /// whole, so an old one would take out what the other added.
+    fn refresh(&mut self, proj: &Path) {
+        if self.loaded && self.seen == written(proj) {
+            return;
+        }
+        self.load(proj);
+        self.g.loaded = false;
+    }
     fn load(&mut self, proj: &Path) {
+        self.seen = written(proj);
         let t = crate::project::godot::settings_text(proj);
         self.actions = read_actions(&t);
         self.autoloads = read_autoloads3(&t);
@@ -539,6 +551,10 @@ impl ProjSet {
     }
 }
 
+fn written(proj: &Path) -> Option<std::time::SystemTime> {
+    std::fs::metadata(crate::project::godot::settings_file(proj)).and_then(|m| m.modified()).ok()
+}
+
 fn info(ui: &mut egui::Ui, s: &str) {
     crate::theme::note(ui, if s.starts_with("No ") { crate::theme::Tone::Gold } else { crate::theme::Tone::Teal }, s);
 }
@@ -551,9 +567,7 @@ fn pick_dialog(proj: &Path, exts: &'static [&'static str]) -> impl FnOnce() -> c
 }
 
 pub(super) fn ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
-    if !st.loaded {
-        st.load(proj);
-    }
+    st.refresh(proj);
     if let Some(pf) = st.pick {
         if let Some(v) = crate::ui::files::take_many("ps_pick2") {
             st.pick = None;
