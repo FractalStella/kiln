@@ -98,6 +98,8 @@ func _api_view_mode(a):
 func _apply_cam2():
 	var z: float = cam2["zoom"]
 	# The global one moves the canvas layers too, such as a HUD: they ignore the other.
+	# In the other one a camera of the scene leaves its own view, which would add to ours.
+	view.canvas_transform = Transform2D()
 	view.global_canvas_transform = Transform2D(Vector2(z, 0), Vector2(0, z), Vector2(cam2["ox"], cam2["oy"]))
 	# A Camera2D of a scene leaves its own shift in this one, also for the scenes opened after it.
 	view.canvas_transform = Transform2D.IDENTITY
