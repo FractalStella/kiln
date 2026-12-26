@@ -297,7 +297,7 @@ pub fn gather(folder: &Path, jam: &str) -> Data {
     }
     data.tasks.sort_by(|a, b| b.state.cmp(&a.state).then_with(|| (a.due.is_empty(), &a.due).cmp(&(b.due.is_empty(), &b.due))));
     data.bugs.sort_by(|a, b| b.1.cmp(&a.1));
-    if let Some(game) = workspace::games_in(folder).into_iter().next() {
+    if let Some(game) = workspace::games_in(folder).into_iter().chain(workspace::stock_games_in(folder)).next() {
         fn count(dir: &Path, depth: u8, out: &mut (usize, usize), todos: &mut Vec<Task>) {
             for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
                 let p = e.path();
@@ -593,6 +593,9 @@ impl Overview {
                     RichText::new(format!("{name} is in Kiln. What next?")).size(crate::theme::text::HEADING).strong().color(theme::TEXT),
                 );
                 let found = match &data.game {
+                    Some((game, scenes, scripts)) if !crate::project::godot::is_game(game) => {
+                        crate::util::text::pl(format!("It is a Godot game with {scenes} scene(s) and {scripts} script(s)."))
+                    }
                     Some((_, scenes, scripts)) => crate::util::text::pl(format!(
                         "It is a game with {scenes} scene(s) and {scripts} script(s). Forge is loaded in the tabs above."
                     )),

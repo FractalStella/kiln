@@ -541,6 +541,17 @@ static WORK_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new
 #[must_use]
 pub struct Working(u64);
 
+impl Working {
+    /// Other words for the same work, such as how far it is.
+    pub fn say(&self, label: impl Into<String>) {
+        if let Ok(mut list) = WORK.lock()
+            && let Some((_, said)) = list.iter_mut().find(|(id, _)| *id == self.0)
+        {
+            *said = label.into();
+        }
+    }
+}
+
 impl Drop for Working {
     fn drop(&mut self) {
         if let Ok(mut list) = WORK.lock() {

@@ -115,6 +115,36 @@ pub fn forget_import(project: &Path) {
     }
 }
 
+/// What the import is called in the list of running work, with how far it is behind it.
+pub const IMPORTING: &str = "Importing files";
+
+// Runs the engine's import and keeps `work` telling how far it is: a large game takes minutes the first time.
+fn run_import(bin: &Path, project: &Path, work: &crate::modules::Working) -> anyhow::Result<std::process::ExitStatus> {
+    let mut child = crate::quiet_command::quiet_command(bin)
+        .args(["--headless", "--path"])
+        .arg(project)
+        .arg("--import")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| anyhow::anyhow!("Could not start the engine: {e}"))?;
+    if let Some(out) = child.stdout.take() {
+        // Bytes, not lines of text: a file name can be written in any encoding.
+        for line in BufReader::new(out).split(b'\n').map_while(Result::ok) {
+            if let Some(percent) = import_percent(&String::from_utf8_lossy(&line)) {
+                work.say(format!("{IMPORTING}, {percent}%"));
+            }
+        }
+    }
+    child.wait().map_err(|e| anyhow::anyhow!("The engine's import could not be followed: {e}"))
+}
+
+// "[  38% ] reimport | tree.png" with colour codes in between. The other steps count from 0 again and take no time.
+fn import_percent(line: &str) -> Option<u8> {
+    let (percent, step) = line.trim_start().strip_prefix('[')?.split_once('%')?;
+    if step.contains("reimport") { percent.trim().parse().ok() } else { None }
+}
+
 pub fn import_project(bin: &Path, project: &Path, force: bool) -> anyhow::Result<()> {
     let imported = imported(project);
     // The engine reads only compiled Ember scripts. What is wrong with them shows in Problems, once Forge is open.
@@ -122,24 +152,11 @@ pub fn import_project(bin: &Path, project: &Path, force: bool) -> anyhow::Result
     if !force && imported {
         return Ok(());
     }
-    let mut st = crate::quiet_command::quiet_command(bin)
-        .args(["--headless", "--path"])
-        .arg(project)
-        .arg("--import")
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map_err(|e| anyhow::anyhow!("Could not start the engine: {e}"))?;
+    let work = crate::modules::working(IMPORTING);
+    let mut st = run_import(bin, project, &work)?;
     if !st.success() {
         std::thread::sleep(std::time::Duration::from_millis(600));
-        st = crate::quiet_command::quiet_command(bin)
-            .args(["--headless", "--path"])
-            .arg(project)
-            .arg("--import")
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .map_err(|e| anyhow::anyhow!("Could not start the engine: {e}"))?;
+        st = run_import(bin, project, &work)?;
     }
     // `--import` has crashed on exit after doing its work; what it wrote means the import itself succeeded.
     if st.success() || self::imported(project) {
@@ -809,6 +826,9 @@ pub fn display_hz() -> u32 {
     })
 }
 
+#[cfg(test)]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/host/host/import_tests.rs"]
+mod import_tests;
 #[cfg(test)]
 #[path = "../../../../../../tests/unit/modules/forge/tabs/forge/host/host/uid_tests.rs"]
 mod uid_tests;

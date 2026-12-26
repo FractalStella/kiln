@@ -799,7 +799,8 @@ impl Engine {
             }
             if !running {
                 if starting {
-                    let status = self.status.clone();
+                    let importing = crate::modules::work_now().into_iter().find(|work| work.starts_with(host::IMPORTING));
+                    let status = importing.unwrap_or_else(|| self.status.clone());
                     crate::loader::paint(ui, avail, "Warming up the kiln…", &status);
                 } else if self.crash.retry_at.is_some() {
                     let status = self.status.clone();
