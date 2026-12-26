@@ -8,6 +8,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 const NO_TESTS: &str = "No tests found. Name a script test_*.gd, extend KilnTest and give it functions that start with test_";
+/// In a folder that is no game, a test script would not be run either.
+const NOT_TESTABLE: &str = "No tests found. Open the folder of a game or of a C# project to run its tests";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct TestResult {
@@ -193,7 +195,7 @@ impl Code {
         }
         let Some(project) = run::find_project(&root) else {
             if self.checks.scripts_job.is_none() {
-                self.checks.problem = Some(NO_TESTS.into());
+                self.checks.problem = Some(NOT_TESTABLE.into());
             }
             return;
         };

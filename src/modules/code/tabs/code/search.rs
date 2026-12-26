@@ -323,7 +323,12 @@ impl Code {
                 (n, true) => format!("Delete the matches in {}", counted(n, "line")),
                 (n, false) => format!("Replace in {}", counted(n, "line")),
             };
-            if ui.add_enabled(ticked > 0, crate::theme::kit::Button::new(label)).clicked() {
+            let why = if self.found_title.is_empty() {
+                "Find something first, and leave a line ticked"
+            } else {
+                "Press Find first: these places come from another search"
+            };
+            if ui.add_enabled(ticked > 0, crate::theme::kit::Button::new(label)).on_disabled_hover_text(why).clicked() {
                 replace = true;
             }
             if !self.folder.note.is_empty() {
