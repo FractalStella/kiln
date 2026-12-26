@@ -63,7 +63,7 @@ impl Rig2d {
                 ui,
                 "volume",
                 "No events in this clip",
-                "An event plays a sound at a frame, here and in the exported Godot scene. Videos and pictures have no sound.",
+                "An event plays a sound here and in the exported Godot scene, not in videos.",
             );
         }
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {

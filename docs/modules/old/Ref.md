@@ -18,7 +18,7 @@ Modelled on: PureRef.
 - Keep on top belongs to the window (kept in egui's data), not to the open file, and goes off when Ref is left.
 - An `Item` without a width or a `drawing` is a note (`is_note`): its size is `NOTE_SIZE` x scale x stretch. A `bare` one is text without paper. A `drawing` is an arrow or a line. A drawing is picked only near its lines, and Arrange leaves it where it is.
 - A layout saved before Properties gets it in front of the palette (`adopt_properties`).
-- Palette: a click copies a colour, a right-click takes it off (with undo).
+- Palette: a click copies a colour, a right-click opens a menu to take it off (with undo).
 
 ## PureRef boards (.pur)
 - Reads PureRef 2.x (a SQLite database behind a header; the first bytes were moved to the end of the file, spec: FyorDev/pur-2-file-format): pictures, notes, place, rotation, mirror, scale, crop, order, opacity, lock, greyscale, name and comment. Groups are flattened.

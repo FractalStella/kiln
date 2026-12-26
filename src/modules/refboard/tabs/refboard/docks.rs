@@ -257,7 +257,7 @@ fn swatch(ui: &mut egui::Ui, c: [u8; 3], w: f32) -> egui::Response {
             theme::TEXT_MUTED,
         );
         ui.allocate_space(vec2(w, text::SMALL + size::GAP_S));
-        let resp = resp.on_hover_text(format!("{h}: click to copy, right-click to remove"));
+        let resp = resp.on_hover_text(format!("{h}: click to copy, right-click for more"));
         if resp.clicked() {
             ui.ctx().copy_text(h);
         }
