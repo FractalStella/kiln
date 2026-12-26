@@ -366,7 +366,7 @@ pub const MODULES: &[Module] = &[
         group: "game",
         title: "Code",
         tagline: "Write and run code",
-        blurb: "A code editor for any folder: C# with errors, hover and go to definition, run with one key, output with clickable errors",
+        blurb: "A code editor for any folder: Ember, GDScript and C# with errors, hover and go to definition, run with one key, output with clickable errors",
         tabs: &["code"],
         ext: "",
         opens: &[],

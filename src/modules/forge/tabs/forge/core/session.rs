@@ -173,35 +173,46 @@ impl Engine {
         }
     }
 
-    pub(super) fn warn_missing_files(&mut self, scene: &str) {
-        let lines: Vec<String> = self
-            .host
-            .as_ref()
-            .map(|h| h.log.lock().map(|l| l.iter().rev().take(40).cloned().collect()).unwrap_or_default())
-            .unwrap_or_default();
-        let mut missing: Vec<String> = vec![];
-        for l in &lines {
-            if let Some(i) = l.find("referenced non-existent resource at: ") {
-                let f = l[i + 37..].trim().to_string();
-                if !missing.contains(&f) && !self.requested.contains(&format!("missing:{scene}:{f}")) {
-                    missing.push(f);
-                }
+    /// Says once per scene and file what the scene names and the engine could not give it: `missing` is not on disk, `unread` is there
+    /// but could not be imported.
+    pub(super) fn warn_missing_files(&mut self, scene: &str, answer: &Value) {
+        for (list, what) in [("missing", "that do not exist"), ("unread", "that could not be imported")] {
+            let files: Vec<String> = answer[list]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|f| f.as_str())
+                .filter(|f| self.requested.insert(format!("missing:{scene}:{f}")))
+                .map(str::to_string)
+                .collect();
+            if files.is_empty() {
+                continue;
+            }
+            let named = files.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+            let count = crate::util::text::pl(format!("{} file(s)", files.len()));
+            notify(Level::Warn, format!("{scene} uses {count} {what}: {named}. Saving the scene removes them from it."));
+        }
+    }
+
+    /// The scene in `answer` needs files that are not imported yet: imports them, then opens it.
+    pub(super) fn open_after_import(&mut self, scene: String, answer: &Value) {
+        let Some(root) = self.project() else { return };
+        let waiting: Vec<PathBuf> = answer["waiting"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|f| f.as_str())
+            .map(|f| root.join(f.trim_start_matches("res://")))
+            .collect();
+        let name = scene.rsplit('/').next().unwrap_or(&scene);
+        notify(Level::Info, format!("{name} opens when its {} are imported", crate::util::text::pl(format!("{} file(s)", waiting.len()))));
+        for file in waiting {
+            if !self.xf.x.pending_import.contains(&file) {
+                self.xf.x.pending_import.push(file);
             }
         }
-        if missing.is_empty() {
-            return;
-        }
-        for f in &missing {
-            self.requested.insert(format!("missing:{scene}:{f}"));
-        }
-        notify(
-            Level::Warn,
-            format!(
-                "{scene} points at {} file(s) that do not exist: {}",
-                missing.len(),
-                missing.iter().take(3).cloned().collect::<Vec<_>>().join(", ")
-            ),
-        );
+        self.xf.x.import_due = Some(Instant::now());
+        self.xf.x.open_waiting = Some((scene, answer["copy"].as_str().map(str::to_string)));
     }
 
     // Use this for node-type data, not props_cls: at that moment props_cls is still the previously selected node's class.

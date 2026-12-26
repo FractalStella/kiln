@@ -326,6 +326,7 @@ impl Engine {
             Err(mpsc::TryRecvError::Empty) => true,
             Err(_) => false,
         });
+        let done = !finished.is_empty();
         for paths in finished {
             self.xf.x.lib_cache = None;
             notify(
@@ -342,6 +343,13 @@ impl Engine {
             if self.scene.is_some() {
                 let list: Vec<String> = paths.iter().map(|p| res_path(root, p)).collect();
                 self.call("retexture", json!([list]), Rk::Quiet);
+            }
+        }
+        if done && self.xf.x.edit_imports.is_empty() && self.xf.x.pending_import.is_empty() {
+            match self.xf.x.open_waiting.take() {
+                Some((scene, Some(copy))) => self.call("recovery_open", json!([scene, copy, "anyway"]), Rk::Open(scene)),
+                Some((scene, None)) => self.call("open", json!([scene, "anyway"]), Rk::Open(scene)),
+                None => {}
             }
         }
         if self.xf.x.import_due.is_some_and(|t| Instant::now() >= t)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Windowless check that changes in Forge can be undone in one step, and that undoing back to the saved scene leaves nothing to save. Needs KILN_GODOT.
+# Windowless check that changes in Forge can be undone in one step, and that undoing back to the saved scene leaves nothing to save; also that a scene waits for its new pictures. Needs KILN_GODOT.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 W="$(mktemp -d)"; mkdir -p "$W/project"; cd "$W/project"
@@ -241,5 +241,17 @@ call("save")
 call("graphics_preview", [{"kiln/env/ssao": "false", "kiln/env/glow": "false"}]); pump(0.5); check("a graphics preview leaves the scene as it is", env() == ["true", "true"] and not dirty())
 call("save"); check("saving during a preview keeps the effects", "ssao_enabled = true" in open(S + "/project/deep.tscn").read() and "glow_enabled = true" in open(S + "/project/deep.tscn").read())
 call("graphics_preview", [None])
+
+# A scene is not opened before its new pictures are imported: it would come without them, and saving would remove them from the file.
+import shutil, subprocess
+P = S + "/project/"
+shutil.copy(P + "sheet.png", P + "new.png")
+open(P + "inner.tscn", "w").write('[gd_scene format=3]\n\n[ext_resource type="Texture2D" path="res://new.png" id="1"]\n[ext_resource type="Texture2D" path="res://gone.png" id="2"]\n\n[node name="Inner" type="Sprite2D"]\ntexture = ExtResource("1")\n')
+open(P + "outer.tscn", "w").write('[gd_scene format=3]\n\n[ext_resource type="PackedScene" path="res://inner.tscn" id="1"]\n\n[node name="Outer" type="Node2D"]\n\n[node name="Inner" parent="." instance=ExtResource("1")]\n')
+check("a scene waits for the pictures of the scenes in it", call("open", ["res://outer.tscn"]).get("waiting") == ["res://new.png"])
+subprocess.run([BIN, "--headless", "--path", P, "--import"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+check("it opens once they are imported", call("open", ["res://outer.tscn"]).get("root") == "Outer")
+inner = call("open", ["res://inner.tscn"]); check("a file that is not there is named", inner.get("root") == "Inner" and inner.get("missing") == ["res://gone.png"])
+call("save"); check("saving keeps the picture", "new.png" in open(P + "inner.tscn").read())
 PY
 KILN_HARNESS_DIR="$W" python3 tools/engine_harness.py "$W/t.py" 2>&1 | grep -E "CHECK|RESULT|LOG:"

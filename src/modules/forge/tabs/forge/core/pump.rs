@@ -300,12 +300,14 @@ impl Engine {
             self.xf.x.hist.sync_scene(u as usize, r as usize);
         }
         match k {
+            Rk::Open(path) if v["waiting"].is_array() => self.open_after_import(path, &v),
             Rk::Open(path) => {
                 if v["ok"] == Value::Bool(true) {
+                    self.xf.x.open_waiting = None;
                     if let Some(project) = self.project() {
                         self.remember_scene_disk(&super::scene_ops::disk_path(&project, &path));
                     }
-                    self.warn_missing_files(&path);
+                    self.warn_missing_files(&path, &v);
                     let fresh_scene: bool = self.scene.as_ref().map(|s| s.path.clone()).as_ref() != Some(&path);
                     if fresh_scene {
                         self.anim_for.clear();

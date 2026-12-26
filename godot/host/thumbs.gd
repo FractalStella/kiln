@@ -33,6 +33,33 @@ func _save_thumb(path: String, image: Image):
 			mark.close()
 	image.save_png(_thumb_file(path))
 
+# The pictures, sounds and models a file uses that are on disk but not imported yet, also those of the scenes in it. Loaded now, it
+# would come without them and stay in the engine's memory that way.
+func _parts_to_import(path: String, seen := {}) -> Array:
+	var found := []
+	if seen.has(path):
+		return found
+	seen[path] = true
+	for part in _parts_of(path):
+		if ResourceLoader.exists(part):
+			if part.get_extension() in ["tscn", "scn", "tres", "res"]:
+				found.append_array(_parts_to_import(part, seen))
+		elif FileAccess.file_exists(part):
+			found.append(part)
+	return found
+
+# The files a scene or resource names. One that was moved is found by its id.
+func _parts_of(path: String) -> Array:
+	var parts := []
+	for part in ResourceLoader.get_dependencies(path):
+		var names: PackedStringArray = str(part).split("::")
+		var id := ResourceUID.text_to_id(names[0])
+		if id != ResourceUID.INVALID_ID and ResourceUID.has_id(id):
+			parts.append(ResourceUID.get_id_path(id))
+		else:
+			parts.append(names[-1])
+	return parts
+
 func _tick_thumbs():
 	if not thumb_job.is_empty():
 		thumb_job["wait"] -= 1
@@ -47,6 +74,9 @@ func _tick_thumbs():
 	var path: String = thumb_queue.pop_front()
 	thumb_done[path] = true
 	if not ResourceLoader.exists(path):
+		return
+	if not _parts_to_import(path).is_empty():
+		thumb_done.erase(path)
 		return
 	var found = load(path)
 	if found is Texture2D:

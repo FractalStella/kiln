@@ -51,6 +51,13 @@ position = Vector2(300, 200)
 [node name="Shape" type="CollisionShape2D" parent="Body"]
 shape = SubResource("1")
 TSCN
+cat > cam2.tscn <<'TSCN'
+[gd_scene format=3]
+
+[node name="Root" type="Node2D"]
+
+[node name="Cam" type="Camera2D" parent="."]
+TSCN
 printf 'extends Node\nfunc _process(_delta):\n\tprint("TICK")\n' > tick.gd
 cat > p.tscn <<'TSCN'
 [gd_scene load_steps=2 format=3]
@@ -148,6 +155,7 @@ check("ball rests on the cube", pos == "Vector3(2.5, 0.5, 0)" or pos.startswith(
 call("undo"); pr = call("props", ["Ball", []]); pos = [i["s"] for i in pr["props"] if i.get("n") == "position"][0]
 check("drop is one undo step", pos == "Vector3(2.5, 3, 0)")
 call("open", ["res://t2.tscn"]); call("cam2", [1.0, 0, 0]); shot("i_2d_gizmos"); check("2d collider gizmo is green", count(greenish) > 100)
+call("open", ["res://cam2.tscn"]); pump(0.5); call("open", ["res://t2.tscn"]); call("cam2", [1.0, 0, 0]); pump(0.3); check("a camera of the scene before does not shift this one", call("info", ["Body"])["gt"][-2:] == [300.0, 200.0])
 call("open", ["res://s.tscn"])
 made = call("add_kind", [".", "MeshInstance3D", "Cube2", {"mesh": "new:BoxMesh"}]); check("add_kind makes a part", made.get("path") == "Cube2")
 pr = call("props", ["Cube2", []]); check("the cube has a box mesh", any(i.get("n") == "mesh" and "BoxMesh" in i.get("s", "") for i in pr["props"]))

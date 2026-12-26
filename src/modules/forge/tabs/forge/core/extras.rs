@@ -94,6 +94,8 @@ pub struct Extras {
     pub pending_import: Vec<PathBuf>,
     pub import_due: Option<Instant>,
     pub edit_imports: Vec<(std::sync::mpsc::Receiver<bool>, Vec<PathBuf>)>,
+    /// A scene to open once its files are imported, and its recovery copy when that is the one asked for.
+    pub open_waiting: Option<(String, Option<String>)>,
     pub asset_jobs: Vec<(std::sync::mpsc::Receiver<bool>, String)>,
     pub eval_out: String,
     pub lib_dir: String,
@@ -230,6 +232,7 @@ impl Default for Extras {
             pending_import: vec![],
             import_due: None,
             edit_imports: vec![],
+            open_waiting: None,
             asset_jobs: vec![],
             eval_out: String::new(),
             lib_dir: String::new(),

@@ -396,12 +396,12 @@ impl Shell {
             self.dirty_at = Instant::now();
             self.dirty_shown = self.dirty(false);
         }
-        let name =
-            self.project_path.as_ref().and_then(|p| p.file_name()).map_or("Untitled".to_string(), |n| n.to_string_lossy().to_string());
-        let t = if self.module.is_some() {
-            format!("{name}{} \u{2014} {}", if self.dirty_shown { " \u{2022}" } else { "" }, suite::window_title())
-        } else {
-            crate::update::app_name().to_string()
+        let t = match self.module {
+            Some(m) => {
+                let project = self.project_name(self.ws.current.as_deref());
+                window_words(self.project_path.as_deref(), !m.ext.is_empty(), project, self.dirty_shown, &suite::window_title())
+            }
+            None => crate::update::app_name().to_string(),
         };
         if t != self.title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(t.clone()));
@@ -412,4 +412,15 @@ impl Shell {
     pub(super) fn manage_focus(&mut self, ctx: &egui::Context) {
         release_focus(ctx, &mut self.last_focus, &mut self.focus_by_key);
     }
+}
+
+/// The window's title in a module: the open file, or the project in a module without a file of its own (Forge, Code), then the module.
+pub(super) fn window_words(file: Option<&Path>, has_file: bool, project: Option<String>, unsaved: bool, module: &str) -> String {
+    let name = if has_file {
+        Some(file.and_then(|p| p.file_name()).map_or("Untitled".to_string(), |n| n.to_string_lossy().to_string()))
+    } else {
+        project
+    };
+    let mark = if unsaved { " \u{2022}" } else { "" };
+    name.map_or_else(|| format!("{module}{mark}"), |name| format!("{name}{mark} \u{2014} {module}"))
 }
