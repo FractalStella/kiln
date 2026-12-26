@@ -296,6 +296,16 @@ impl Engine {
         self.xf.x.anim_stale = true;
     }
 
+    /// These nodes are picked, the first as the main one; without any, the main one stays.
+    pub(super) fn pick_all(&mut self, paths: Vec<String>) {
+        self.xf.multi_from = None;
+        let first = paths.first().cloned();
+        self.xf.multi = if paths.len() > 1 { paths } else { vec![] };
+        if let Some(first) = first {
+            self.select(first);
+        }
+    }
+
     /// Deleted nodes are picked no more; the rest of what was picked stays.
     pub(super) fn deselect(&mut self, deleted: &HashSet<&str>) {
         let gone = |picked: &str| deleted.contains(picked) || pick_tools::inside_any(picked, deleted);

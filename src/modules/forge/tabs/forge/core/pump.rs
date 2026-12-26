@@ -469,14 +469,7 @@ impl Engine {
                 self.xf.x.arrange.under_mouse = crate::util::json::strings(&v["paths"]);
             }
             Rk::Boxed => {
-                let paths: Vec<String> = crate::util::json::strings(&v["paths"]);
-                self.xf.multi_from = None;
-                if let Some(f) = paths.first().cloned() {
-                    self.xf.multi = if paths.len() > 1 { paths } else { vec![] };
-                    self.select(f);
-                } else {
-                    self.xf.multi.clear();
-                }
+                self.pick_all(crate::util::json::strings(&v["paths"]));
             }
             Rk::Stats => {
                 if self.game_host.is_none() {
@@ -543,6 +536,10 @@ impl Engine {
                         let p = p.to_string();
                         self.select(p);
                     }
+                }
+                // What a call for several nodes made or moved (host/seltools.gd).
+                if v["picked"].is_array() {
+                    self.pick_all(crate::util::json::strings(&v["picked"]));
                 }
             }
             Rk::Classes => {

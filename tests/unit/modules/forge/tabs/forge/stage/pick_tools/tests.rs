@@ -1,3 +1,4 @@
+use super::super::scene_ops::NodeEdit;
 use super::*;
 use std::collections::BTreeSet;
 
@@ -190,4 +191,12 @@ fn deleted_nodes_are_picked_no_more() {
     assert_eq!((engine.sel.as_str(), engine.xf.multi.len()), ("Boxes", 2));
     engine.handle(Rk::Mut, json!({"ok": true, "live": [["delete", ["Boxes"]], ["delete", ["Coin"]]]}));
     assert_eq!((engine.sel.as_str(), engine.xf.multi.len()), (".", 0));
+}
+
+#[test]
+fn copies_of_several_nodes_are_picked() {
+    let mut engine = engine(&[("Box", "Node2D"), ("Coin", "Node2D"), ("Box2", "Node2D"), ("Coin2", "Node2D")]);
+    engine.xf.multi = ["Box", "Coin"].map(String::from).to_vec();
+    engine.handle(Rk::Mut, json!({"ok": true, "picked": ["Box2", "Coin2"]}));
+    assert_eq!((engine.sel.as_str(), engine.xf.multi.clone()), ("Box2", vec!["Box2".to_string(), "Coin2".into()]));
 }
