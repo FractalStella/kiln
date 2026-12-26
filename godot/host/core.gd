@@ -174,7 +174,13 @@ const DUPLICATE_FROM_EDITOR := 32
 
 # A copy for the edited scene: placed scenes in it stay linked to their file, as with _edit_instantiate.
 func _edit_duplicate(n: Node) -> Node:
-	return n.duplicate(Node.DUPLICATE_DEFAULT | DUPLICATE_FROM_EDITOR)
+	# The open scene is ahead of its file, so its nodes are copied and not the ones in there.
+	var file := n.scene_file_path
+	if n == scene:
+		n.scene_file_path = ""
+	var copy := n.duplicate(Node.DUPLICATE_DEFAULT | DUPLICATE_FROM_EDITOR)
+	n.scene_file_path = file
+	return copy
 
 func _scene_uses(path: String, target: String, depth: int) -> bool:
 	if depth > 12:

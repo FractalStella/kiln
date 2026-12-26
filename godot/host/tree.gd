@@ -84,9 +84,11 @@ func _api_dup(a):
 	if a.size() > 1 and str(a[1]) != "" and n.get_parent().get_node_or_null(str(a[1])) == null:
 		d.name = str(a[1])
 	n.get_parent().add_child(d, true)
+	# The order decides what is drawn on top, and the place in a row or column.
+	n.get_parent().move_child(d, n.get_index() + 1)
 	_own_tree(d)
 	_unshare_resources(d)
-	_record({"k": "tree", "node": d, "parent": n.get_parent(), "idx": d.get_index(), "present": true, "owned": []})
+	_record(_added(d))
 	return _ok({"path": _path(d)})
 
 func _api_reparent(a):
@@ -176,8 +178,9 @@ func _api_group(a):
 	var g: Node = ClassDB.instantiate(cls)
 	g.name = "Group"
 	par.add_child(g, true)
+	par.move_child(g, first.get_index())
 	g.owner = scene
-	_record({"k": "tree", "node": g, "parent": par, "idx": g.get_index(), "present": true, "owned": []})
+	_record(_added(g))
 	for pth in a[0]:
 		var n = _node(pth)
 		if n == null or n == scene or n == g or n.is_ancestor_of(g):

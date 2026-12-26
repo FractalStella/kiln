@@ -150,7 +150,11 @@ moved = undoes("dropping a node into another", place, ("drop_into", ["Arm", 300,
 call("undo")
 bones = lambda: [prop(p, "position") for p in ("Arm", "Hand", "Skeleton2D/ArmBone", "Skeleton2D/ArmBone/HandBone", "Skeleton2D/ArmBone/HandBone/Hand")]
 undoes("making bones", bones, ("make_bones", [["Arm", "Hand"]]))
-undoes("grouping", lambda: prop("Group/Shape", "position"), ("group", [["Shape", "Line"]]))
+order = lambda: re.findall(r'\[node name="(\w+)"[^\]]* parent="\."', saved("."))
+at = order().index("Shape")
+now = undoes("a copy of a node", order, ("dup", ["Shape", "Copied"])); check("a copy comes right after its node, and is in the scene when that is saved as another", now[at:at + 3] == ["Shape", "Copied", "Line"])
+call("undo"); call("save")
+undoes("grouping", lambda: prop("Group/Shape", "position"), ("group", [["Shape", "Line"]])); check("a group stands where its first node stood", order()[at:at + 2] == ["Group", "Holder"])
 undoes("ungrouping", lambda: prop("Group/Shape", "position"), ("ungroup", ["Group"]))
 
 def anims():
