@@ -405,9 +405,9 @@ fn unknown_fields(ui: &mut egui::Ui, obj: &mut Value, fields: &[Fl], files: &[St
         .map(|(key, _)| key.clone())
         .collect();
     for key in unknown {
+        let id = ui.scope_id().with(("unknown", &key));
         theme::row(ui, |ui| {
             caption(ui, &key);
-            let id = ui.scope_id().with(("unknown", &key));
             if let Some(text) = text_or_file(ui, id, show(&obj[&key]), files) {
                 obj[&key] = json!(text);
             }
