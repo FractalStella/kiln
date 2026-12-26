@@ -186,8 +186,6 @@ func _paths_follow(made_before: int, snap: Dictionary):
 	records_made = made_before
 	_record({"k": "multi", "entries": done})
 
-var steps_made := 0
-
 # Whether a change goes on where the last one was, like the next moment of a drag: the two are one undo step.
 # Not across a save, so undo can go back to what was saved.
 func _goes_on(last: Dictionary, entry: Dictionary) -> bool:

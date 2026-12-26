@@ -55,10 +55,14 @@ func _imported(part: String) -> bool:
 	var info := ConfigFile.new()
 	if not FileAccess.file_exists(part + ".import") or info.load(part + ".import") != OK:
 		return true
-	if not info.get_value("remap", "valid", true):
+	if _import_failed(part):
 		return false
 	var made := Array(info.get_section_keys("remap")).filter(func(key): return key.begins_with("path"))
 	return made.is_empty() or made.any(func(key): return FileAccess.file_exists(str(info.get_value("remap", key))))
+
+func _import_failed(part: String) -> bool:
+	var info := ConfigFile.new()
+	return info.load(part + ".import") == OK and not info.get_value("remap", "valid", true)
 
 # The files a scene or resource names. One that was moved is found by its id.
 func _parts_of(path: String) -> Array:
@@ -87,7 +91,7 @@ func _tick_thumbs():
 	thumb_done[path] = true
 	if not ResourceLoader.exists(path):
 		return
-	if not _parts_to_import(path).is_empty():
+	if not _parts_to_import(path).all(_import_failed):
 		thumb_done.erase(path)
 		return
 	var found = load(path)

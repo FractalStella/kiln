@@ -11,9 +11,12 @@ var dirty: bool:
 		return changed_without_step or _step_now() != saved_step
 	set(on):
 		changed_without_step = on
+		loose_changes += int(on)
 		if not on:
 			saved_step = _step_now()
 var changed_without_step := false
+var loose_changes := 0
+var steps_made := 0
 var saved_step := 0
 # The last step that fell off the start of the undo list: where undoing everything ends.
 var dropped_step := 0
@@ -67,7 +70,7 @@ func _apply_project_render_settings():
 	view.use_hdr_2d = bool(ProjectSettings.get_setting("rendering/viewport/hdr_2d", false))
 
 func _ok(extra := {}) -> Dictionary:
-	var d := {"ok": true, "dirty": dirty, "can_undo": undo_stack.size() > 0, "can_redo": redo_stack.size() > 0, "undo_n": undo_stack.size(), "redo_n": redo_stack.size()}
+	var d := {"ok": true, "dirty": dirty, "can_undo": undo_stack.size() > 0, "can_redo": redo_stack.size() > 0, "undo_n": undo_stack.size(), "redo_n": redo_stack.size(), "edits": steps_made + loose_changes}
 	d.merge(extra)
 	return d
 

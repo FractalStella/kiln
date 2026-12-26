@@ -22,7 +22,7 @@ fn newer_copy(project: &Path, scene: &str) -> bool {
 impl Engine {
     /// The kept copy is about to be opened: nothing may replace or delete it.
     fn restoring(&self) -> bool {
-        self.xf.x.open_waiting.as_ref().is_some_and(|(_, copy)| copy.is_some())
+        self.xf.x.open_waiting.as_ref().is_some_and(|waiting| waiting.copy.is_some())
     }
 
     pub(super) fn forget_recovery(&mut self) {
@@ -58,6 +58,9 @@ impl Engine {
                 "Changes to {} were kept before the engine or Kiln stopped. Restoring does not save over the scene until you save.",
                 offer.rsplit('/').next().unwrap_or(&offer)
             ));
+            if dirty {
+                ui.label("The scene was edited since. Restoring loses those edits.");
+            }
         });
         match answer {
             Answer::Main => {

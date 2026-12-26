@@ -284,5 +284,16 @@ check("a scene waits for a picture that has only its .import file", call("open",
 import_all(); check("and opens once that is imported", call("open", ["res://copied.tscn"]).get("root") == "Root")
 check("a scene waits for a picture that cannot be read", call("open", ["res://broken.tscn"]).get("waiting") == ["res://broken.png"])
 broken = call("open", ["res://broken.tscn", "anyway"]); check("opened anyway, that picture is named", broken.get("root") == "Root" and broken.get("unread") == ["res://broken.png"])
+
+# Reloading reads the file again: the version of a git pull, and a picture that was put back.
+scene_of("back"); held = call("open", ["res://back.tscn"]); check("the picture is missing at first", held.get("missing") == ["res://back.png"])
+shutil.copy(P + "sheet.png", P + "back.png"); import_all()
+call("open", ["res://back.tscn", "fresh"]); call("save"); check("a picture that was put back is there after a reload", "back.png" in open(P + "back.tscn").read())
+call("open", ["res://copied.tscn"]); shutil.copy(P + "sheet.png", P + "pulled.png")
+text = open(P + "copied.tscn").read()
+open(P + "copied.tscn", "w").write(text.replace("copied.png", "pulled.png").replace('"Root"', '"Pulled"'))
+check("a changed scene waits for its new picture", call("open", ["res://copied.tscn", "fresh"]).get("waiting") == ["res://pulled.png"]); import_all()
+check("then its new version is read", call("open", ["res://copied.tscn", "fresh"]).get("root") == "Pulled")
+call("save"); check("and saved", "pulled.png" in open(P + "copied.tscn").read())
 PY
 KILN_HARNESS_DIR="$W" python3 tools/engine_harness.py "$W/t.py" 2>&1 | grep -E "CHECK|RESULT|LOG:"

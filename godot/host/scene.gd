@@ -22,7 +22,7 @@ func _forget_buses(steps: Array):
 func _stash_current():
 	_forget_buses(undo_stack)
 	_forget_buses(redo_stack)
-	if scene == null or scene_path == "" or dirty or (undo_stack.is_empty() and redo_stack.is_empty()):
+	if scene == null or scene_path == "" or dirty or scene_lacks or (undo_stack.is_empty() and redo_stack.is_empty()):
 		return
 	_drop_stash(scene_path)
 	view.remove_child(scene)
@@ -55,11 +55,15 @@ func _clear_scene():
 		view.remove_child(scene)
 		scene.queue_free()
 		scene = null
+	# Held on to, it would be what the engine gives for this file, also when the file has changed since.
+	scene_packed = null
 	undo_stack.clear()
 	redo_stack.clear()
 	dirty = false
 
 var scene_packed: PackedScene = null
+# Files it names were missing when it was read: it is read again next time, not kept.
+var scene_lacks := false
 
 # Arguments: the scene, then "fresh" (do not take the kept one) and "anyway" (also when parts of it could not be imported).
 func _api_open(a):
@@ -75,6 +79,7 @@ func _api_open(a):
 	if scene != null and scene_path != str(a[0]):
 		_stash_current()
 	_clear_scene()
+	scene_lacks = not (missing.is_empty() and waiting.is_empty())
 	if fresh:
 		_drop_stash(str(a[0]))
 	if _take_stash(str(a[0])):

@@ -329,6 +329,8 @@ impl Engine {
             }
         });
         let done = !finished.is_empty();
+        // An import goes on after its project was closed.
+        finished.retain(|(_, paths)| paths.iter().all(|p| p.starts_with(root)));
         for (worked, paths) in finished {
             self.xf.x.lib_cache = None;
             // Thumbnails that waited for these files are asked for again.
@@ -367,7 +369,7 @@ impl Engine {
             let (b, r) = (bin, root.to_path_buf());
             let label = self.xf.x.open_waiting.as_ref().map_or_else(
                 || "Importing assets".to_string(),
-                |(scene, _)| format!("Importing assets to open {}", scene.rsplit('/').next().unwrap_or(scene)),
+                |waiting| format!("Importing assets to open {}", waiting.scene.rsplit('/').next().unwrap_or_default()),
             );
             let ctx = crate::ui::files::ctx();
             std::thread::spawn(move || {

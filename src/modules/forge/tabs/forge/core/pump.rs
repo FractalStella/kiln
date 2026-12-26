@@ -296,6 +296,9 @@ impl Engine {
                 s.can_redo = b;
             }
         }
+        if let Some(edits) = v["edits"].as_u64() {
+            self.xf.x.scene_edits = edits;
+        }
         if let (Some(u), Some(r)) = (v["undo_n"].as_u64(), v["redo_n"].as_u64()) {
             self.xf.x.hist.sync_scene(u as usize, r as usize);
         }

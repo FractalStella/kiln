@@ -226,20 +226,30 @@ impl Engine {
         if copy.is_none() && self.scene.as_ref().is_some_and(|s| s.path == scene) {
             _ = crate::project::keep_copy(&root, &super::scene_ops::disk_path(&root, &scene));
         }
-        self.xf.x.open_waiting = Some((scene, copy));
+        let edits = self.xf.x.scene_edits;
+        self.xf.x.open_waiting = Some(super::extras::OpenWaiting { scene, copy, edits, since: Instant::now() });
     }
 
-    /// Opens the scene that waited for its files. The open one can have been edited since the click.
+    /// Opens the scene that waited for its files. Asks about edits made to the open one since the click, not about older ones: those
+    /// were given up then.
     pub(super) fn open_waited(&mut self, root: &Path) {
-        let Some((scene, copy)) = self.xf.x.open_waiting.take() else { return };
-        let (same, dirty) = self.scene.as_ref().map_or((false, false), |s| (s.path == scene, s.dirty));
+        let Some(super::extras::OpenWaiting { scene, copy, edits, since }) = self.xf.x.open_waiting.take() else { return };
+        let open = self.scene.as_ref();
+        let same = open.is_some_and(|s| s.path == scene);
+        let edited = self.xf.x.scene_edits != edits;
+        let unsaved = edited && open.is_some_and(|s| s.dirty);
         match copy {
-            Some(copy) if !dirty => self.call("recovery_open", json!([scene, copy]), Rk::Open(scene)),
+            Some(copy) if !unsaved => self.call("recovery_open", json!([scene, copy]), Rk::Open(scene)),
             // Asks again, now that there are newer edits.
             Some(_) => self.recovery_offer = Some(scene),
-            None if same && dirty => self.warn_changed_outside(root, &super::scene_ops::disk_path(root, &scene)),
+            None if same && unsaved => self.warn_changed_outside(root, &super::scene_ops::disk_path(root, &scene)),
+            None if same && edited && self.xf.x.self_write_at > since => {
+                let name = scene.rsplit('/').next().unwrap_or(&scene);
+                notify(Level::Warn, format!("{name} was saved before it could be reloaded. What it held before is in .kiln/overwritten"));
+            }
             None if same => self.reload_scene(),
-            None => self.open_scene(scene),
+            None if unsaved => self.open_scene(scene),
+            None => self.call("open", json!([scene.clone()]), Rk::Open(scene)),
         }
     }
 
@@ -314,7 +324,6 @@ impl Engine {
         self.pending.clear();
         self.xf.x.pending_import.clear();
         self.xf.x.import_due = None;
-        self.xf.x.edit_imports.clear();
         self.xf.x.open_waiting = None;
         self.xf.x.import_tried.clear();
         self.status.clear();
@@ -494,7 +503,7 @@ fn missing_words(scene: &str, files: &[String], what: &str, fix: &str) -> String
     let count = crate::util::text::pl(format!("{} {what}", files.len()));
     let them = if files.len() == 1 { "it" } else { "them" };
     let fix = fix.replace("them", them);
-    format!("{scene} uses {count}: {named}{more}. Saving the scene would remove {them}: {fix} and open the scene again first.")
+    format!("{scene} uses {count}: {named}{more}. Saving the scene would remove {them}: {fix} and reload the scene first.")
 }
 
 #[cfg(test)]
