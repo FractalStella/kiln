@@ -122,13 +122,16 @@ fn scene(root: &mut Value, numbers: &Numbers) -> bool {
     changed
 }
 
-fn paint_layers(all: &mut HashMap<String, Vec<u8>>, numbers: &Numbers) {
+/// The files that Paint keeps by canvas: layers, reference pictures and recordings.
+fn paint_files(all: &mut HashMap<String, Vec<u8>>, numbers: &Numbers) {
     let mut moved: Vec<(String, String)> = vec![];
     for name in all.keys() {
-        let Some(rest) = name.strip_prefix("paint/layers/") else { continue };
-        let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
-        let Some(new) = digits.parse::<u32>().ok().and_then(|old| numbers.get(&old)) else { continue };
-        moved.push((name.clone(), format!("paint/layers/{new}{}", &rest[digits.len()..])));
+        for folder in ["paint/layers/", "paint/refs/", "paint/timelapse/"] {
+            let Some(rest) = name.strip_prefix(folder) else { continue };
+            let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+            let Some(new) = digits.parse::<u32>().ok().and_then(|old| numbers.get(&old)) else { continue };
+            moved.push((name.clone(), format!("{folder}{new}{}", &rest[digits.len()..])));
+        }
     }
     let taken: Vec<(String, Vec<u8>)> = moved.into_iter().filter_map(|(old, new)| all.remove(&old).map(|bytes| (new, bytes))).collect();
     all.extend(taken);
@@ -147,7 +150,7 @@ fn modules(all: &mut HashMap<String, Vec<u8>>, numbers: &Numbers) {
         }
         changed
     });
-    paint_layers(all, numbers);
+    paint_files(all, numbers);
     rewrite(all, "paint/state.json", |v| {
         let mut changed = swap_at(v, "/cur", numbers) | swap_at(v, "/main", numbers);
         for id in v.pointer_mut("/open").and_then(Value::as_array_mut).into_iter().flatten() {

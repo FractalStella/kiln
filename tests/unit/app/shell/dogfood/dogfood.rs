@@ -1419,6 +1419,9 @@ fn projects_keep_their_own_files_and_tabs() {
     r.app.switch_to(Some(notes));
     assert_eq!(r.app.project_path.as_deref(), Some(one.join("plan.knotes").as_path()));
     assert_eq!(r.save("notes"), saved);
+    r.app.switch_to(Some(paint));
+    let popped = r.app.with_module(notes, |_| crate::modules::project_path());
+    assert_eq!(popped.as_deref(), Some(one.join("plan.knotes").as_path()), "a popped-out module asks for its own file");
     r.app.request(Act::Project(None), &ctx);
     r.app.switch_to(Some(notes));
     assert!(r.app.project_path.is_none(), "outside a project the project's file is not reopened");

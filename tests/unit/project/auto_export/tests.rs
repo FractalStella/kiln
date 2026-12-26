@@ -65,7 +65,9 @@ fn a_file_that_one_save_leaves_out_is_still_kilns() {
     let file = |name: &str, t: &str| ForgeFile::new("sprites", name, t.as_bytes().to_vec());
     apply(&d, &d, &source, &[file("hero.png", "one"), file("hero sword.png", "one")], false).unwrap();
     apply(&d, &d, &source, &[file("hero.png", "two")], false).unwrap();
-    assert!(std::fs::read_to_string(d.join(".gitignore")).unwrap().contains("hero sword.png"));
+    apply(&d, &d, &source, &[file("hero.png", "two")], false).unwrap();
+    let ignored = std::fs::read_to_string(d.join(".gitignore")).unwrap();
+    assert!(ignored.contains("hero.png") && !ignored.contains("hero sword.png"), "a rebuild cannot make it, so Git keeps it");
     let r = apply(&d, &d, &source, &[file("hero.png", "two"), file("hero sword.png", "three")], false).unwrap();
     assert_eq!((r.written.len(), r.kept.len()), (1, 0), "it is written again, not taken for somebody's own work");
     assert_eq!(std::fs::read_to_string(d.join("assets/sprites/hero sword.png")).unwrap(), "three");
