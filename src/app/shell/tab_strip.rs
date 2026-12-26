@@ -470,7 +470,7 @@ impl Shell {
                 if !spilled.is_empty() {
                     let at = x.min(tabs_end - 52.0);
                     x = at + 56.0;
-                    let more = egui::Rect::from_min_max(egui::pos2(at, top + 5.0), egui::pos2(at + 52.0, bot - 3.0));
+                    let more = egui::Rect::from_center_size(egui::pos2(at + 26.0, (top + bot) / 2.0), vec2(52.0, theme::size::CONTROL));
                     let dirty = spilled.iter().any(|m| self.shows_unsaved(*m));
                     ui.scope_builder(egui::UiBuilder::new().max_rect(more), |ui| {
                         let more = egui::RichText::new(format!("+{}{}", spilled.len(), if dirty { " •" } else { "" }));
