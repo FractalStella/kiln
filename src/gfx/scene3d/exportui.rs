@@ -38,7 +38,9 @@ impl BuildTab {
     /// The rows of the card. The answer is the format in use.
     fn export_rows(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, end: &mut End) -> &'static str {
         let level = self.kind == Kind::Level;
-        let name = export_card::name_row(ui, &mut scene.name, "scene").on_hover_text("The scene's name, and of the files");
+        // Without a name of its own the files take the scene's file name.
+        let hint = scene.file_name();
+        let name = export_card::name_row(ui, &mut scene.name, &hint).on_hover_text("The scene's name, and of the files");
         if name.changed() {
             scene.touch();
             self.edited("rename scene");
@@ -106,7 +108,7 @@ impl BuildTab {
     fn export_as(&mut self, what: &'static str, scene: &mut BuildScene, cx: &mut TabCtx) {
         let owner = self.animating.then_some("animate");
         let save = |bytes: Vec<u8>, kind: &'static str, ext: &'static str| {
-            let file = format!("{}.{ext}", glb::slug(&scene.name));
+            let file = format!("{}.{ext}", scene.file_name());
             crate::ui::files::save_bytes(
                 move || crate::ui::files::Dialog::new().for_module(owner).add_filter(kind, &[ext]).set_file_name(&file),
                 bytes,
@@ -125,7 +127,7 @@ impl BuildTab {
             },
             VRM => {
                 let role = &crate::gfx::gfx3d::humanoid::bone_role;
-                match glb::export_glb_plain(scene, cx.shared).and_then(|b| crate::export::vrm::wrap(&b, &scene.name, "", role)) {
+                match glb::export_glb_plain(scene, cx.shared).and_then(|b| crate::export::vrm::wrap(&b, &scene.file_name(), "", role)) {
                     Ok(bytes) => save(bytes, "VRM", VRM),
                     Err(why) => crate::modules::notify_brief(format!("{why:#}")),
                 }

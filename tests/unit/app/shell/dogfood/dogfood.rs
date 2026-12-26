@@ -1419,6 +1419,9 @@ fn projects_keep_their_own_files_and_tabs() {
     r.app.switch_to(Some(notes));
     assert_eq!(r.app.project_path.as_deref(), Some(one.join("plan.knotes").as_path()));
     assert_eq!(r.save("notes"), saved);
+    r.app.switch_to(Some(paint));
+    let popped = r.app.with_module(notes, |_| crate::modules::project_path());
+    assert_eq!(popped.as_deref(), Some(one.join("plan.knotes").as_path()), "a popped-out module asks for its own file");
     r.app.request(Act::Project(None), &ctx);
     r.app.switch_to(Some(notes));
     assert!(r.app.project_path.is_none(), "outside a project the project's file is not reopened");
@@ -1502,6 +1505,38 @@ fn nothing_follows_you_into_another_project() {
     }
     let _ = std::fs::remove_dir_all(root);
     assert!(leaks.is_empty(), "project One showed up in project Two:\n{}", leaks.join("\n"));
+}
+
+#[test]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn new_puts_the_old_scene_of_model_and_level_away() {
+    let mut r = rig();
+    let ctx = r.ctx.clone();
+    for (id, handle) in [("model", crate::gfx::scene3d::scene_handle()), ("level", crate::gfx::scene3d::level_handle())] {
+        r.app.switch_to(suite::module(id));
+        handle.write().unwrap().add_mesh_object("Old tower", crate::gfx::scene3d::emesh::make_box(1.0, 1.0, 1.0));
+        r.app.perform(Act::New, &ctx);
+        assert!(handle.read().unwrap().objects.iter().all(|o| o.name != "Old tower"), "{id}: New still shows the old file");
+        r.app.perform(Act::CloseTab(id), &ctx);
+    }
+}
+
+#[test]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn opening_animate_is_not_unsaved_work() {
+    let mut r = rig();
+    r.app.switch_to(suite::module("model"));
+    let tab = r.app.cur;
+    let id = r.app.tabs[tab].id();
+    r.frames(id, 2);
+    let before = r.app.fp_of(&[tab], true);
+    for cmd in ["animate", "modelling"] {
+        r.app.tabs[tab].run_command(cmd);
+        r.frames(id, 2);
+        assert_eq!(before, r.app.fp_of(&[tab], true), "{cmd} marks the file as unsaved");
+    }
+    crate::gfx::scene3d::scene_handle().write().unwrap().add_mesh_object("Box", crate::gfx::scene3d::emesh::make_box(1.0, 1.0, 1.0));
+    assert_ne!(before, r.app.fp_of(&[tab], true), "a new object is unsaved work");
 }
 
 #[test]

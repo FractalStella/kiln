@@ -422,7 +422,7 @@ pub fn export_glb_for(scene: &BuildScene, shared: &Shared, godot: bool) -> Resul
         nodes.push(json!({"name": "Kiln_SFX", "extras": {"kiln_sfx": t}}));
         roots.push(me);
     }
-    let mut root = json!({"asset": {"version": "2.0", "generator": "Kiln"}, "scene": 0, "scenes": [{"name": slug(&scene.name), "nodes": roots}], "nodes": nodes, "buffers": [{"byteLength": bin.data.len()}], "bufferViews": bin.views, "accessors": bin.accs, "materials": materials});
+    let mut root = json!({"asset": {"version": "2.0", "generator": "Kiln"}, "scene": 0, "scenes": [{"name": scene.file_name(), "nodes": roots}], "nodes": nodes, "buffers": [{"byteLength": bin.data.len()}], "bufferViews": bin.views, "accessors": bin.accs, "materials": materials});
     if !meshes.is_empty() {
         root["meshes"] = json!(meshes);
     }
@@ -896,7 +896,7 @@ fn sfx_clips(scene: &BuildScene) -> Vec<(String, &[crate::sfx::SfxEvent])> {
     scene.anims.iter().map(|a| (a.export_name(), a.sfx.as_slice())).collect()
 }
 fn sfx_folder(scene: &BuildScene) -> String {
-    format!("{}_sfx", slug(&scene.name))
+    format!("{}_sfx", scene.file_name())
 }
 fn without_fog(scene: &BuildScene) -> Option<BuildScene> {
     let ids: HashSet<ObjId> = scene
@@ -1002,7 +1002,7 @@ pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Ve
     };
     let (mut sprite_files, mut sprite_ext) = (vec![], vec![]);
     let sprite_tscn = super::sprite::godot_nodes(full, shared, res, &mut sprite_files, &mut sprite_ext);
-    let base = slug(&scene.name);
+    let base = scene.file_name();
     let mut files = vec![(format!("{base}.glb"), export_glb(scene, shared)?)];
     let (_, shaders) = crate::gfx::shaderdef::published_shaders();
     let (mstem, tstem) = (mat_stems(scene), tex_stems(scene, shared));

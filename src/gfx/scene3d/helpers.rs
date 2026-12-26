@@ -71,10 +71,19 @@ fn axes(v: &mut Vec<HVert>, m: &Mat4, l: f32) {
     line(v, o, m.transform_point3(Vec3::Y * l), [0.3, 0.9, 0.3, 1.0]);
     line(v, o, m.transform_point3(Vec3::Z * l), [0.3, 0.5, 1.0, 1.0]);
 }
+/// Where a bone is widest, as a share of its length.
+const BONE_PEAK: f32 = 0.2;
+fn bone_peak_width(len: f32) -> f32 {
+    (0.12 * len).min(0.18)
+}
+/// Half the width a bone is drawn with, `along` (0 to 1) of the way to its tip.
+pub fn bone_width(len: f32, along: f32) -> f32 {
+    bone_peak_width(len) * if along < BONE_PEAK { along / BONE_PEAK } else { (1.0 - along) / (1.0 - BONE_PEAK) }
+}
 pub fn bone_shape(len: f32) -> ([Vec3; 6], [[usize; 3]; 8]) {
     let l = len.max(0.02);
-    let w = (0.12 * l).min(0.18);
-    let r = l * 0.2;
+    let w = bone_peak_width(l);
+    let r = l * BONE_PEAK;
     (
         [Vec3::ZERO, Vec3::new(w, r, 0.0), Vec3::new(0.0, r, w), Vec3::new(-w, r, 0.0), Vec3::new(0.0, r, -w), Vec3::new(0.0, l, 0.0)],
         [[0, 2, 1], [0, 3, 2], [0, 4, 3], [0, 1, 4], [5, 1, 2], [5, 2, 3], [5, 3, 4], [5, 4, 1]],

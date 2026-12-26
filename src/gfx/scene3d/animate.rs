@@ -639,6 +639,7 @@ impl Animator {
                         vec![]
                     };
                     let hv = self.view.helpers;
+                    self.picker.look_through(&self.cam, rect.height());
                     let hit = self
                         .picker
                         .pick_select(po, &wm, &vis, ray.0, ray.1, &|_| true, &skip, hv)

@@ -16,6 +16,7 @@ pub(super) fn groups(kind: MenuKind) -> Vec<Vec<Entry>> {
                 vec![row("Edit mesh", Cmd::ToggleEdit), row("Move freely", Cmd::MoveFreely)],
                 vec![
                     row("Duplicate", Cmd::Duplicate),
+                    row("Duplicate and move", Cmd::DuplicateMove),
                     row("Duplicate linked", Cmd::DuplicateLinked),
                     row("Rename", Cmd::Rename),
                     row("Delete", Cmd::DeleteNow),
@@ -82,6 +83,7 @@ pub(super) fn groups(kind: MenuKind) -> Vec<Vec<Entry>> {
         vec![
             row("Move freely", Cmd::MoveFreely),
             row("Duplicate", Cmd::Duplicate),
+            row("Duplicate and move", Cmd::DuplicateMove),
             row("Delete", Cmd::DeleteNow),
             list("Delete or dissolve", MenuKind::Delete),
         ],
@@ -143,11 +145,12 @@ pub(super) fn level_keys(cmd: Cmd) -> &'static str {
     match cmd {
         Cmd::ToggleEdit => "Tab",
         Cmd::MoveFreely => "G",
-        Cmd::Duplicate => "Shift D",
+        Cmd::Duplicate => "Ctrl D",
+        Cmd::DuplicateMove => "Shift D",
         Cmd::Rename => "F2",
         Cmd::DeleteNow => "X",
         Cmd::Join => "Ctrl J",
-        Cmd::ParentActive => "Ctrl P",
+        Cmd::ParentActive => "Ctrl Alt P",
         Cmd::ClearParent => "Alt P",
         Cmd::Hollow => "Ctrl Shift H",
         Cmd::Hide => "H",

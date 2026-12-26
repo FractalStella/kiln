@@ -298,7 +298,7 @@ pub fn env_ui(ui: &mut egui::Ui, scene: &mut BuildScene, shared: &mut Shared) ->
 }
 
 pub fn save_env_only(scene: &BuildScene, shared: &Shared) {
-    let base = glb::slug(&scene.name);
+    let base = scene.file_name();
     let (env, sh) = (scene.env.clone(), shared.textures.clone());
     crate::ui::files::save_into(
         || crate::ui::files::Dialog::new().set_title("Save the environment into this folder (inside your Godot project)"),
