@@ -82,7 +82,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Node graph | `ui::nodekit` (2.24) | same |
 | 2D canvas: pan, zoom, grid, rulers, checkerboard, zoom buttons in a bar | `ui::canvas2d` (`zoom_buttons`, on Rig and Ref; `zoom_row` with a field to type in, on Paint; Fonts and Mind still have their own) | same |
 | 3D view: camera, gizmo, picking | `gfx::gfx3d`, `gfx::scene3d` | same |
-| Code editor | `ui::code`, `lang::ide` | same |
+| Code editor | `ui::code`, `lang::ide`; a paused program (calls, Evaluate): `ui::code::debug` | same |
 | Finished Markdown | `ui::markdown`: `show`; `show_rich` adds pictures, task boxes and `[[name]]` links that can be clicked (`formats::md::wiki_links` reads them); what it returns says where each heading stands (`formats::md::headings` lists them) | same |
 | **Messages and help** | | |
 | Empty, loading, error, offline screens, progress | `theme::empty_state`, `empty_note` (a list or panel), `loading_state`, `error_state`; `util::text::network_advice` for a failed download | same |

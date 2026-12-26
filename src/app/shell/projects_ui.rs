@@ -436,6 +436,7 @@ impl Shell {
                 ("The conversation", format!("res://dialogue/{name}.inkjson")),
                 ("The dialogue addon", "res://addons/kiln_dialogue/".to_string()),
                 ("The text box that shows it", "res://addons/kiln_narration/".to_string()),
+                ("The windows it uses", "res://addons/kiln_base/".to_string()),
                 ("A scene that plays it", format!("res://{sample}")),
             ] {
                 ui.horizontal_wrapped(|ui| {

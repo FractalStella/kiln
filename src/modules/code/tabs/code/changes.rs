@@ -1,8 +1,8 @@
 //! A change to several files at once, such as a rename: every file is saved, with or without a tab, and one Undo takes all of
 //! them back.
 
-use super::{Code, disk, history, take_key};
-use eframe::egui::{self, Key, Modifiers};
+use super::{Code, disk, history};
+use eframe::egui;
 use std::path::{Path, PathBuf};
 
 pub struct Changed {
@@ -55,17 +55,13 @@ impl Code {
         last.undone == redo && here.is_some_and(|(f, text)| if redo { f.before == *text } else { f.after == *text })
     }
 
+    /// Undo and Redo in the editor, or with nothing being written in. A search box keeps them for its own text.
     pub(super) fn change_keys(&mut self, ctx: &egui::Context) {
-        let undo = [
-            (Modifiers::COMMAND, Key::Z, false),
-            (Modifiers::COMMAND, Key::Y, true),
-            (Modifiers::COMMAND | Modifiers::SHIFT, Key::Z, true),
-        ];
-        for (modifiers, key, redo) in undo {
-            if self.steps_together(redo) && take_key(ctx, modifiers, key) {
-                self.step_together(redo);
-                return;
-            }
+        if ctx.text_edit_focused() && !self.is_editing(ctx) {
+            return;
+        }
+        if let Some(redo) = crate::ui::keymap::take_undo(ctx, |redo| self.steps_together(redo)) {
+            self.step_together(redo);
         }
     }
 

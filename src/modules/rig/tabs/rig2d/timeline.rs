@@ -612,9 +612,9 @@ impl Rig2d {
         theme::enabled_group(ui, keys, "The curves have their own zoom", |ui| crate::ui::timeline::zoom_slider(ui, &mut self.x.tl.view));
     }
     /// How many keys are picked; of whole frames, how many of those (true).
-    fn picked_count(&self) -> (usize, bool) {
+    pub(super) fn picked_count(&self) -> (usize, bool) {
         let frames = self.x.frames.len();
-        if frames > 0 { (frames, true) } else { (self.x.ksel.len(), false) }
+        if frames > 0 { (frames, true) } else { (self.x.ksel.len() + self.dr.xsel.len(), false) }
     }
     /// "Edit keys", with how many are picked: not "Keys", which is the view beside "Curves".
     fn edit_keys_name(&self) -> String {

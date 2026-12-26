@@ -342,7 +342,7 @@ impl Shell {
                 .add_filter("Images", &crate::imgfmt::EXTS)
                 .add_filter("3D models and rigs (.glb .gltf .vrm .fbx)", &["glb", "gltf", "vrm", "fbx"])
                 .add_filter("Audio, MIDI, SoundFonts, songs (.kmus.json)", &["wav", "ogg", "mp3", "flac", "mid", "midi", "sf2", "json"])
-                .add_filter("Dialogue (.ink .inkjson .kdlg)", &["ink", "inkjson", "kdlg", "json"])
+                .add_filter("Dialogue (.ink .inkjson .kdlg)", &crate::formats::dialogue::STORY_EXTS)
                 .add_filter("Godot shaders", &["gdshader"]);
             if let Some(dir) = start {
                 d = d.set_directory(dir);

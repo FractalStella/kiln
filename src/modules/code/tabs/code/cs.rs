@@ -283,7 +283,7 @@ impl Code {
             self.comp = None;
         }
         // Another field with the keyboard keeps its arrows and Enter.
-        let editing = self.docs.get(self.cur).is_some_and(|d| ctx.memory(|m| m.has_focus(d.id())));
+        let editing = self.is_editing(ctx);
         let Some(c) = &mut self.comp else { return };
         if !editing {
             return;

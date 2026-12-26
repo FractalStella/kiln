@@ -24,6 +24,7 @@ use crate::modules::{Tab, TabCtx};
 use crate::ui::background::{self, Pending, done};
 use crate::ui::code::widget::{self, CodeDoc, ViewPrefs};
 use crate::ui::dialog::Answer;
+use crate::ui::keymap::take_key;
 use crate::ui::theme;
 use crate::ui::tip::Tip;
 use crate::ui::{menu, tabs};
@@ -43,19 +44,6 @@ pub struct Row {
 
 /// The most lines Output holds.
 const MOST_OUTPUT: usize = 5000;
-
-/// A key with exactly these modifiers: egui's `consume_key` would give Shift+F12 to F12 as well.
-fn take_key(ctx: &egui::Context, mods: Modifiers, key: Key) -> bool {
-    ctx.input_mut(|i| {
-        let mut hit = false;
-        i.events.retain(|e| {
-            let m = matches!(e, egui::Event::Key { key: k, pressed: true, modifiers, .. } if *k == key && modifiers.matches_exact(mods));
-            hit |= m;
-            !m
-        });
-        hit
-    })
-}
 
 pub struct Code {
     pub root: Option<PathBuf>,
@@ -411,6 +399,11 @@ impl Code {
 
     pub fn current(&self) -> Option<&CodeDoc> {
         self.docs.get(self.cur)
+    }
+
+    /// The open file is being written in.
+    fn is_editing(&self, ctx: &egui::Context) -> bool {
+        self.current().is_some_and(|d| ctx.memory(|m| m.has_focus(d.id())))
     }
 
     pub fn run(&mut self, ctx: &egui::Context) {

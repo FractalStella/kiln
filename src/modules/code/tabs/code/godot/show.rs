@@ -121,23 +121,11 @@ impl Code {
             let [calls, values] = cols else { return };
             calls.label(RichText::new("Call stack").color(theme::TEXT_MUTED));
             egui::ScrollArea::vertical().id_salt("code_paused_calls").auto_shrink(false).show(calls, |ui| {
-                for (call, name) in &paused.calls {
-                    let row = kit::selectable_label(ui, *call == paused.call, RichText::new(name).monospace().size(theme::text::BODY));
-                    if row.clicked() {
-                        tell = Some(ToForge::ShowCall(*call));
-                    }
-                }
+                tell = debug::calls(ui, paused.calls.iter().cloned(), paused.call).map(ToForge::ShowCall);
             });
             values.horizontal(|ui| {
                 let box_width = (ui.available_width() / 2.0).max(theme::size::ROW);
-                let asked = ui.add(
-                    kit::TextEdit::singleline(&mut self.godot.evaluate)
-                        .id_salt("code_paused_evaluate")
-                        .hint_text("Evaluate an expression here, like health * 2")
-                        .desired_width(box_width)
-                        .font(egui::TextStyle::Monospace),
-                );
-                if asked.lost_focus() && theme::enter_pressed(ui) {
+                if debug::evaluate(ui, &mut self.godot.evaluate, box_width) {
                     tell = Some(ToForge::Evaluate(self.godot.evaluate.clone()));
                 }
                 ui.add(egui::Label::new(RichText::new(&paused.answer).monospace().size(theme::text::BODY)).truncate());

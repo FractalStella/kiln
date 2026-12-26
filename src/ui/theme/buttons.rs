@@ -203,9 +203,9 @@ pub fn primary_button_wide(ui: &mut egui::Ui, text: &str, tip: &str, min_width: 
 pub fn primary_button_steady(ui: &mut egui::Ui, id: &str, text: &str, tip: &str) -> egui::Response {
     let icon = if id.is_empty() { action_icon(text) } else { id };
     let key = ui.scope_id().with("steady_width");
-    let min_width = ui.data(|d| d.get_temp::<f32>(key)).unwrap_or_default();
+    let min_width = kit::steady::width(ui, key, 0.0);
     let resp = drawn(ui, Job::Main, false, Face { icon, text, min_width, tip });
-    ui.data_mut(|d| d.insert_temp(key, min_width.max(resp.rect.width())));
+    kit::steady::keep(ui, key, resp.rect.width(), min_width);
     with_tip(resp, tip)
 }
 

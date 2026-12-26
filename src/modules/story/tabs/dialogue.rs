@@ -521,7 +521,9 @@ impl Tab for DialogueTab {
             .on_hover_text("Adds the conversations of an ink file, or of a story exported from Kiln")
             .clicked()
         {
-            crate::ui::files::pick("story_import", || crate::ui::files::Dialog::new().add_filter("Stories", &import::STORIES));
+            crate::ui::files::pick("story_import", || {
+                crate::ui::files::Dialog::new().add_filter("Stories", &crate::formats::dialogue::STORY_EXTS)
+            });
             ui.close();
         }
         ui.separator();

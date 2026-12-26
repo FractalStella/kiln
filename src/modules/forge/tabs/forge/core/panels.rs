@@ -873,15 +873,9 @@ impl Engine {
                     }
                 });
                 theme::row(ui, |ui| {
-                    let edit = ui.add(
-                        crate::theme::kit::TextEdit::singleline(&mut this.xf.x.eval_q)
-                            .hint_text("Evaluate an expression here, like health * 2")
-                            .desired_width(ui.available_width() - 150.0)
-                            .font(egui::TextStyle::Monospace),
-                    );
-                    let go: bool =
-                        crate::theme::btn(ui, "Evaluate").clicked() || (edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
-                    if go {
+                    let width = ui.available_width() - 150.0;
+                    let entered = crate::ui::code::debug::evaluate(ui, &mut this.xf.x.eval_q, width);
+                    if crate::theme::btn(ui, "Evaluate").clicked() || entered {
                         this.xf.x.eval_out = this.evaluate(&this.xf.x.eval_q.clone()).err().unwrap_or_default();
                     }
                     ui.label(egui::RichText::new(this.xf.x.eval_out.clone()).monospace().color(theme::TEXT));
@@ -889,20 +883,11 @@ impl Engine {
                 ui.columns(2, |cols| {
                     cols[0].label(egui::RichText::new("Call stack").color(theme::TEXT_SECONDARY));
                     egui::ScrollArea::vertical().id_salt("eng_stack").auto_shrink([false, false]).show(&mut cols[0], |ui| {
-                        for (i, (file, line, func)) in p.frames.iter().enumerate() {
-                            let Some(func) = p.names.get(i).map_or(Some(func), Option::as_ref) else { continue };
-                            if crate::theme::kit::selectable_label(
-                                ui,
-                                i == p.frame_sel,
-                                egui::RichText::new(format!("{func}   {}:{line}", file.trim_start_matches("res://")))
-                                    .monospace()
-                                    .size(crate::theme::text::BODY),
-                            )
-                            .clicked()
-                            {
-                                sel_frame = Some(i);
-                            }
-                        }
+                        let calls = p.frames.iter().enumerate().filter_map(|(i, (file, line, func))| {
+                            let func = p.names.get(i).map_or(Some(func), Option::as_ref)?;
+                            Some((i, format!("{func}   {}:{line}", file.trim_start_matches("res://"))))
+                        });
+                        sel_frame = crate::ui::code::debug::calls(ui, calls, p.frame_sel);
                     });
                     cols[1].label(egui::RichText::new("Variables").color(theme::TEXT_SECONDARY));
                     egui::ScrollArea::vertical().id_salt("eng_vars").auto_shrink([false, false]).show(&mut cols[1], |ui| {

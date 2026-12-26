@@ -4,8 +4,6 @@ use super::*;
 use crate::formats::dialogue::GAME_EXT;
 use std::path::{Component, PathBuf};
 
-/// The files Import… offers.
-pub(super) const STORIES: [&str; 4] = ["ink", GAME_EXT, "kdlg", "json"];
 pub(super) const NOT_A_STORY: &str = "this file is not a story. Choose an .ink file, or an .inkjson, .kdlg or .json exported from Kiln";
 
 /// More mistakes than these are not told in one message.
