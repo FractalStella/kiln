@@ -275,6 +275,12 @@ fn rename_id(uid: u32) -> egui::Id {
     egui::Id::unique(("paint_layer_name", uid))
 }
 
+/// The Delete key went down this frame, whoever took it since.
+pub(super) fn delete_pressed(ctx: &egui::Context) -> bool {
+    let is_delete = |e: &egui::Event| matches!(e, egui::Event::Key { key: egui::Key::Delete, pressed: true, .. });
+    ctx.input(|i| i.raw.events.iter().any(is_delete))
+}
+
 /// Opens the name field in the row of the layer `uid`, the current one.
 pub(super) fn rename_layer(ctx: &egui::Context, uid: u32) {
     ctx.data_mut(|m| m.insert_temp(rename_id(uid), true));
@@ -295,7 +301,10 @@ impl Paint {
             self.layer_list.layer_marks_doc = self.canvases.cur;
         }
         let mut moved: Option<(usize, usize, layers::Place)> = None;
-        if d.stack.can_remove() && crate::theme::delete_here(ui) {
+        self.layer_list.under_pointer = ui.rect_contains_pointer(ui.max_rect());
+        // The shell gives Delete to "Erase selected area" before this panel sees it, so that action asks for it here.
+        let asked = std::mem::take(&mut self.layer_list.delete_wanted);
+        if d.stack.can_remove() && (asked || crate::theme::delete_here(ui)) {
             act = Some(Act::Delete);
         }
         self.layer_controls(ui, d, &mut changed, &mut new_reference);

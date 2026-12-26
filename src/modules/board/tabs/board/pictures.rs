@@ -63,10 +63,11 @@ impl Board {
     /// The pictures of a file of this project, which keep their numbers.
     pub(super) fn load_pictures(&mut self, e: &HashMap<String, Vec<u8>>) {
         for c in self.doc.boards.iter_mut().flat_map(|b| &mut b.columns).flat_map(|c| &mut c.cards) {
+            let name = c.name().to_string();
             c.images.retain(|id| {
                 let img = e.get(&format!("img/{id}.png")).map(|png| Img::read(png));
                 if img.as_ref().is_none_or(Img::unread) {
-                    crate::project::note_damage(format!("a picture of the card “{}”", c.title));
+                    crate::project::note_damage(format!("a picture of the card “{name}”"));
                 }
                 let there = img.is_some();
                 if let Some(img) = img {

@@ -148,12 +148,14 @@ impl RefBoard {
         let needle = self.filter.trim().to_lowercase();
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
+            let mut found = needle.is_empty();
             for k in 0..self.doc.items.len() {
                 let it = &self.doc.items[k];
                 let name = item_name(it);
                 if !needle.is_empty() && !name.to_lowercase().contains(&needle) && !it.tags.to_lowercase().contains(&needle) {
                     continue;
                 }
+                found = true;
                 let id = it.id;
                 let row = tree_list::Row::new(egui::Id::unique(("ref_item", id)), &name).height(size::ROW_TALL);
                 let row = row.selected(self.sel == Some(id)).show(ui, |ui, part| self.row_part(ui, k, part)).row;
@@ -161,6 +163,9 @@ impl RefBoard {
                     self.sel = Some(id);
                 }
                 menu::right_click(&row, |ui| self.item_menu(ui, k));
+            }
+            if !found {
+                theme::empty_note(ui, "search", "Nothing found", "Try another word");
             }
         });
     }
@@ -199,14 +204,23 @@ impl RefBoard {
             let gap = size::GAP_M;
             let w = ((ui.available_width() - gap * (SWATCH_COLUMNS - 1) as f32) / SWATCH_COLUMNS as f32).max(size::ROW);
             let newest_first: Vec<[u8; 3]> = self.doc.picks.iter().rev().copied().collect();
+            let mut removed = None;
             for row in newest_first.chunks(SWATCH_COLUMNS) {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = gap;
                     for c in row {
-                        swatch(ui, *c, w);
+                        let resp = swatch(ui, *c, w);
+                        menu::right_click(&resp, |ui| {
+                            if menu::item(ui, "delete", "Remove from the palette").clicked() {
+                                removed = Some(*c);
+                            }
+                        });
                     }
                 });
                 ui.add_space(size::GAP_S);
+            }
+            if let Some(c) = removed {
+                self.doc.picks.retain(|x| *x != c);
             }
         });
     }
@@ -228,7 +242,8 @@ impl RefBoard {
     }
 }
 
-fn swatch(ui: &mut egui::Ui, c: [u8; 3], w: f32) {
+/// A kept colour with its code: a click copies the code.
+fn swatch(ui: &mut egui::Ui, c: [u8; 3], w: f32) -> egui::Response {
     let h = hex(c);
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = size::GAP_S;
@@ -242,10 +257,13 @@ fn swatch(ui: &mut egui::Ui, c: [u8; 3], w: f32) {
             theme::TEXT_MUTED,
         );
         ui.allocate_space(vec2(w, text::SMALL + size::GAP_S));
-        if resp.on_hover_text(format!("{h}: click to copy")).clicked() {
+        let resp = resp.on_hover_text(format!("{h}: click to copy, right-click for more"));
+        if resp.clicked() {
             ui.ctx().copy_text(h);
         }
-    });
+        resp
+    })
+    .inner
 }
 
 #[cfg(test)]

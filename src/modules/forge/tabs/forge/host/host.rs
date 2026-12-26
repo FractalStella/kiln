@@ -122,16 +122,17 @@ pub fn forget_import(project: &Path) {
     }
 }
 
-/// What the import is called in the list of running work, with how far it is behind it.
+/// What the import is called in the list of running work, with how far it is behind it. A caller's own words that start
+/// with this ("Importing files to open menu.tscn") stay.
 pub const IMPORTING: &str = "Importing files";
 
-// Runs the engine's import and keeps `work` telling how far it is: a large game takes minutes the first time.
-fn run_import(bin: &Path, project: &Path, work: &crate::modules::Working) -> anyhow::Result<std::process::ExitStatus> {
+// Runs the engine's import and keeps `work` telling how far it is, behind `name`: a large game takes minutes the first time.
+fn run_import(bin: &Path, project: &Path, work: &crate::modules::Working, name: &str) -> anyhow::Result<std::process::ExitStatus> {
     let mut engine = crate::quiet_command::quiet_command(bin);
     engine.args(["--headless", "--path"]).arg(project).arg("--import");
     crate::quiet_command::run_to_end(&mut engine, &|line| {
         if let Some(percent) = import_percent(&line) {
-            work.say(format!("{IMPORTING}, {percent}%"));
+            work.say(format!("{name}, {percent}%"));
         }
     })
 }
@@ -157,10 +158,12 @@ pub fn import_project(bin: &Path, project: &Path, force: bool, work: &crate::mod
         _ = std::fs::write(&running, b"");
     }
     let before = work.say(IMPORTING);
-    let mut result = run_import(bin, project, work);
+    let name = if before.starts_with(IMPORTING) { before.clone() } else { IMPORTING.to_string() };
+    work.say(name.clone());
+    let mut result = run_import(bin, project, work, &name);
     if result.as_ref().is_ok_and(|ended| !ended.success()) {
         std::thread::sleep(std::time::Duration::from_millis(600));
-        result = run_import(bin, project, work);
+        result = run_import(bin, project, work, &name);
     }
     work.say(before);
     let ended = result.context("The engine could not be started")?;

@@ -1,5 +1,5 @@
 // Markdown drawn in egui (Notes, Mind, Scribe); parsing is formats/md.rs.
-use crate::formats::md::{Block, linked_spans, spans, tag_marks};
+use crate::formats::md::{Block, Link, linked_spans, tag_marks};
 use crate::theme::{self, kit};
 use eframe::egui::{self, Color32};
 
@@ -28,11 +28,15 @@ fn format(f: u8, size: f32, strong: bool, slanted: bool, k: &Look) -> egui::Text
         ..Default::default()
     }
 }
+/// The words of a run where notes have no links: the brackets stay.
+fn as_typed(words: String, link: &Option<Link>) -> String {
+    if *link == Some(Link::Note) { format!("[[{words}]]") } else { words }
+}
 fn job(text: &str, size: f32, strong: bool, slanted: bool, k: &Look, width: f32) -> egui::text::LayoutJob {
     let mut j = egui::text::LayoutJob::default();
     j.wrap.max_width = width;
-    for (t, f) in spans(text) {
-        j.append(&t, 0.0, format(f, size, strong, slanted, k));
+    for (t, f, link) in linked_spans(text) {
+        j.append(&as_typed(t, &link), 0.0, format(f, size, strong, slanted, k));
     }
     j
 }
@@ -50,20 +54,24 @@ struct Text {
     done: bool,
 }
 /// What a run of rich inline text is.
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 enum Run {
     Words,
-    /// A `[[name]]` link: the run is the name.
-    Link,
+    /// The words of a link; for one to a note they are its name.
+    Link(Link),
     /// A `#tag`: the run is the word without its `#`.
     Tag,
 }
-/// The runs of a line with its links and tags apart. Code stays as typed.
-fn runs(text: &str) -> Vec<(String, u8, Run)> {
+/// The runs of a line with its links and tags apart. Code stays as typed; without `notes` so do tags and links to notes.
+fn runs(text: &str, notes: bool) -> Vec<(String, u8, Run)> {
     let mut out = vec![];
     for (words, f, link) in linked_spans(text) {
-        if link || f & 4 != 0 {
-            out.push((words, f, if link { Run::Link } else { Run::Words }));
+        if !notes && !matches!(link, Some(Link::Web(_))) {
+            out.push((as_typed(words, &link), f, Run::Words));
+            continue;
+        }
+        if link.is_some() || f & 4 != 0 {
+            out.push((words, f, link.map_or(Run::Words, Run::Link)));
             continue;
         }
         let mut from = 0;
@@ -80,10 +88,10 @@ fn runs(text: &str) -> Vec<(String, u8, Run)> {
     }
     out
 }
-/// The inline text of a block, `width` wide. With `links` a `[[name]]` in it can be clicked, and the name lands in
-/// `clicked`; its `#tags` are drawn as chips.
+/// The inline text of a block, `width` wide. A web link in it opens in the browser. With `links` a `[[name]]` can be
+/// clicked too, and the name lands in `clicked`; its `#tags` are drawn as chips.
 fn line(ui: &mut egui::Ui, text: &str, t: Text, k: &Look, width: f32, links: bool, clicked: &mut Option<String>) {
-    let runs = if links { runs(text) } else { vec![] };
+    let runs = runs(text, links);
     if runs.iter().all(|r| r.2 == Run::Words) {
         let mut j = job(text, t.size, t.strong, t.slanted, k, width);
         if t.done {
@@ -108,14 +116,21 @@ fn line(ui: &mut egui::Ui, text: &str, t: Text, k: &Look, width: f32, links: boo
                 if t.done {
                     strike(&mut format, k);
                 }
-                if run != Run::Link {
+                let Run::Link(to) = run else {
                     ui.label(egui::text::LayoutJob::single_section(words, format));
                     continue;
-                }
+                };
                 // The same format as the words around it, so that both stand on one line.
                 format.color = ui.visuals().hyperlink_color;
-                if kit::link(ui, egui::text::LayoutJob::single_section(words.clone(), format)).clicked() {
-                    *clicked = Some(words);
+                let link = kit::link(ui, egui::text::LayoutJob::single_section(words.clone(), format));
+                match to {
+                    Link::Note if link.clicked() => *clicked = Some(words),
+                    Link::Note => {}
+                    Link::Web(address) => {
+                        if link.on_hover_text(&address).clicked() {
+                            ui.ctx().open_url(egui::OpenUrl::new_tab(address));
+                        }
+                    }
                 }
             }
         });

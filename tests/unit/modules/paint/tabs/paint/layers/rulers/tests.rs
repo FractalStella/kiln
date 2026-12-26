@@ -87,3 +87,31 @@ fn ruler_layers_save_and_load() {
     assert_eq!(saved.as_ref(), s.list[s.list.len() - 1].rulers.as_ref());
     assert_eq!(RulerLayer::from_json(&serde_json::Value::Null), None);
 }
+
+/// Rulers and the mirror line stay on the picture when the whole canvas is cropped, turned or flipped, and come back
+/// with one undo.
+#[test]
+fn rulers_follow_a_crop_a_turn_and_a_flip() {
+    use super::super::super::ops;
+    let mut b = PixBuf::new(8, 4, vec![0u8; 8 * 4 * 4]);
+    let mut s = Stack::default();
+    s.edit_rulers(&b, |r| {
+        r.rulers.push(Ruler { kind: Kind::Line, pts: vec![(1.0, 0.0), (6.0, 3.0)] });
+        r.sym.at = (0.25, 0.5);
+    });
+    s.track(true);
+    let was = s.symmetry();
+    let points = |s: &Stack| s.rulers_shown()[0].pts.clone();
+    s.reshape(&mut b, ("rotate", "Rotate 90°"), Remap::quarter(4), ops::rot90);
+    assert_eq!((b.w, b.h), (4, 8));
+    assert_eq!(points(&s), [(4.0, 1.0), (1.0, 6.0)]);
+    let near = |a: f32, b: f32| (a - b).abs() < 1e-3;
+    assert!(near(s.symmetry().at.0, 0.5) && near(s.symmetry().at.1, 0.25) && near(s.symmetry().angle, 90.0));
+    assert!(s.undo(&mut b));
+    assert_eq!((points(&s), s.symmetry()), (vec![(1.0, 0.0), (6.0, 3.0)], was));
+    s.reshape(&mut b, ("mirror", "Flip horizontal"), Remap::flip_h(8), |i| i.clone());
+    assert_eq!(points(&s), [(7.0, 0.0), (2.0, 3.0)]);
+    assert!(near(s.symmetry().at.0, 0.75));
+    s.reshape(&mut b, ("fit", "Crop"), Remap::framed((1.0, 1.0), (-2, 0)), |i| ops::crop_pad(i, 6, 4, 0, 0));
+    assert_eq!(points(&s), [(5.0, 0.0), (0.0, 3.0)]);
+}

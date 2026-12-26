@@ -227,7 +227,7 @@ impl Playtest {
         for r in &self.doc.reports {
             o += &format!(
                 "## {} {}\n\n- Kind: {}\n- Severity: {}\n- Status: {}\n- Build: {}\n- Tester: {}\n- Date: {}\n\n",
-                if r.title.is_empty() { "Untitled" } else { &r.title },
+                crate::util::text::or_untitled(&r.title),
                 "",
                 KINDS[r.kind as usize % 4],
                 SEVERITY[r.severity as usize % 4],
@@ -894,7 +894,7 @@ impl Tab for Playtest {
                                 egui::Align2::LEFT_CENTER,
                                 theme::elide(
                                     &clip,
-                                    if r.title.is_empty() { "Untitled" } else { &r.title },
+                                    crate::util::text::or_untitled(&r.title),
                                     &egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
                                     rect.width() - 24.0,
                                     false,

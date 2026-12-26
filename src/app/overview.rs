@@ -256,7 +256,7 @@ pub fn tasks_in(doc: &serde_json::Value, file: &Path) -> Vec<Task> {
             for card in column["cards"].as_array().into_iter().flatten().filter(|c| c["archived"] != true) {
                 out.push(Task {
                     line: 0,
-                    title: card["title"].as_str().unwrap_or("").to_string(),
+                    title: crate::util::text::or_untitled(card["title"].as_str().unwrap_or("")).to_string(),
                     column: column["name"].as_str().unwrap_or("").to_string(),
                     state,
                     who: card["who"].as_str().unwrap_or("").to_string(),

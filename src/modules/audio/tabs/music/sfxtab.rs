@@ -349,7 +349,7 @@ impl Music {
                             let wide = (ui.available_width() - 40.0).max(40.0);
                             let button = crate::theme::kit::Button::selectable(
                                 self.sfx_id.as_ref() == Some(&id),
-                                if name.is_empty() { "Untitled".to_string() } else { name },
+                                crate::util::text::or_untitled(&name).to_string(),
                             )
                             .truncate();
                             if ui.add_sized([wide, 22.0], button).clicked() {

@@ -32,7 +32,7 @@ One line per tool in tools/.
 - `KILN_INPUT=script.json kiln-rs --tab <id> --auto-shot out.png`: play scripted mouse and keyboard input into a module, then screenshot it (script format: top of src/inject.rs). Opens a window: only when the user asks.
 - `e2e.sh`: Forge's UI tests against a real engine process, no window (needs KILN_GODOT; about 10 minutes).
 - `parity.sh 2d|3d`: compare pixels between plain Godot and Forge's game pane.
-- `content_test.sh`, `stage_view_test.sh`, `xform_test.sh`, `undo_test.sh`, `open_save_test.sh`, `kit_test.sh`: engine-side checks of the tile, sprite-frame and audio-bus APIs, the Stage viewport helpers, the transform tools, undo of what Forge's panels change, scenes that open and save without losing anything, and the Kiln Kit runtime.
+- `content_test.sh`, `stage_view_test.sh`, `xform_test.sh`, `undo_test.sh`, `open_save_test.sh`, `kit_test.sh`: engine-side checks of the tile, sprite-frame and audio-bus APIs, the Stage viewport helpers, the transform tools, undo of what Forge's panels change, scenes that wait for pictures not imported yet (also `undo_test.sh`), scenes that open and save without losing anything, and the Kiln Kit runtime.
 - `engine_harness.py`: shared helper those engine checks use to talk to the engine (`call`) and to check (`check`); one failed check makes the script end with an error.
 - `engine_lint_probe.gd`: the engine side of `engine_lint_conformance.py`.
 - `dump_class_members.gd`: prints an engine class's members (used by the fx_script_lint test).
