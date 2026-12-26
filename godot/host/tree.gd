@@ -50,15 +50,19 @@ func _api_instance(a):
 
 # "" when a node can be deleted, else why not.
 func _stays(n) -> String:
-	return "Cannot delete the scene root" if n == null or n == scene else _fixed(n)
+	return "Cannot delete the scene root" if n == scene else _fixed(n)
 
 func _api_can_delete(a):
-	var why := _stays(_node(a[0]))
+	var n = _node(a[0])
+	var why := _stays(n) if n != null else "No node"
 	return _ok() if why == "" else _err(why)
 
 # `live` in a reply: what a running game does too (host/live_sync.rs), once it happened here.
 func _api_delete(a):
 	var n = _node(a[0])
+	# The key pressed twice: the first press did it.
+	if n == null:
+		return _ok()
 	var why := _stays(n)
 	if why != "":
 		return _err(why)
@@ -169,13 +173,12 @@ func _api_move(a):
 var clip := []
 
 func _api_copy(a):
+	var nodes: Array = a[0].map(_node).filter(func(n): return n != null and n != scene)
+	if nodes.is_empty():
+		return _ok({"count": 0})
 	for c in clip:
 		c["node"].free()
-	clip = []
-	for pth in a[0]:
-		var n = _node(pth)
-		if n != null and n != scene:
-			clip.append({"node": _edit_duplicate(n), "own": _own_paths(n)})
+	clip = nodes.map(func(n): return {"node": _edit_duplicate(n), "own": _own_paths(n)})
 	return _ok({"count": clip.size()})
 
 func _api_paste(a):

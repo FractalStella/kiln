@@ -222,6 +222,8 @@ for m, a in (("rename", ["Holder/Part/Mine", "Yours"]), ("delete", ["Holder/Part
 call("open", ["res://placed.tscn"])
 for m, a, told in (("rename", ["Other", "Last"], ["reparent", ["Other", ".", 1, "Last"]]), ("dup", ["Last"], ["dup", ["Last", "Last2", 2]]), ("reparent", ["Last2", "Holder"], ["reparent", ["Last2", "Holder", 1, "Last2"]]), ("delete", ["Holder/Last2"], ["delete", ["Holder/Last2"]])):
     check(m + " tells a running game", call(m, a).get("live") == told)
+call("copy", [["Holder"]]); call("copy", [["Gone"]]); check("copying a node that is gone keeps what was copied", call("paste", ["."]).get("ok") and call("props", ["Holder2", []]).get("ok"))
+check("a second delete of the same node is quiet", call("delete", ["Holder2"]).get("live") and call("delete", ["Holder2"]).get("ok"))
 call("open", ["res://outer.tscn"]); call("editable", ["Placed", True]); call("save")
 check("a placed scene in a placed scene cannot be unlinked", "comes from placed.tscn" in call("make_local", ["Placed/Holder/Part"]).get("err", "") and not dirty())
 check("nor is it put back as another scene", "not put back" in call("save_branch", ["Placed/Holder/Part", "res://branch.tscn", True]).get("err", "") and not dirty())

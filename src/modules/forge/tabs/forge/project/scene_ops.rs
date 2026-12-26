@@ -447,8 +447,10 @@ impl Engine {
     }
 
     pub(super) fn ask_delete(&mut self, path: String, kids: usize) {
-        self.xf.x.ops.ask =
-            Some(Ask::Confirm { msg: format!("Delete this node and its {kids} descendant node(s)?"), kind: Ck::Delete(path) });
+        self.xf.x.ops.ask = Some(Ask::Confirm {
+            msg: crate::util::text::pl(format!("Delete this node and its {kids} descendant node(s)?")),
+            kind: Ck::Delete(path),
+        });
     }
 
     fn ops_confirm(&mut self, kind: Ck, _acts: &mut Vec<Act>) {

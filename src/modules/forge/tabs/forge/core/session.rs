@@ -301,8 +301,12 @@ impl Engine {
         let gone = |picked: &str| picked.strip_prefix(path).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
         self.xf.multi.retain(|picked| !gone(picked));
         if gone(&self.sel) {
-            let next = self.xf.multi.iter().next().cloned().unwrap_or_else(|| ".".into());
+            let next = self.xf.multi.first().cloned().unwrap_or_else(|| ".".into());
             self.select(next);
+        }
+        // One node is not several: the edits would act on it, not on what is picked next.
+        if self.xf.multi.len() < 2 {
+            self.xf.multi.clear();
         }
     }
 
