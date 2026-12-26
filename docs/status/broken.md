@@ -25,3 +25,18 @@ One line per bug: what happens, where, how to see it. Delete the line when fixed
 - Forge: undo gives a node called "100%" the name "100_" when the move or rename gave it another one (2026-12-26). Godot reads such names (%, :, /, @) from a file but does not let anyone set them.
 - Forge: a main scene that is a binary `.scn` file and is written as `uid://` in the settings is not found, so Play asks for one (2026-12-26). Way round it: write its res:// path as the main scene in Game settings.
 - Forge: while a game opens ("Drawing your scene..."), the Scene panel already says "No scene open. Open one from Assets." for some seconds.
+- Text drawn into a picture (text layers in Paint and Rig, Present and Ref exports) still shows boxes for Japanese, Arabic and other scripts Kiln's fonts lack: `gfx/letters.rs` does not take the computer's fonts, as the screen does since PR 407. Its first comment says otherwise (review 2026-12-26, read, not tried).
+- Forge can run two imports of one game at once: Play while a scene waits for its new pictures, or the reverse (`core/play.rs` asks only `play_import`, `host/watch.rs` only `edit_imports`). Fix: one import per project inside `host::import_project` (review 2026-12-26, read, not tried).
+- Forge tells the running game about a set value, an added node or a placed scene before the host accepts it (`core/session.rs`), so a refused one still shows in the game; a placed .obj goes out as a scene. Fix: the host's `live` answer, as delete and move do (review 2026-12-26, read, not tried).
+- Forge's list of scenes to place (`core/scene_tree.rs`) leaves out .obj, .fbx and .dae, which can be dragged in. Fix: one list beside `stage_drop::place_method` (review 2026-12-26, read, not tried).
+- Code: a changed key for "Terminal or output" does nothing while the terminal has the keyboard; the old Ctrl+` still switches (`code.rs`). Fix: ask `ui::keymap` there (review 2026-12-26, read, not tried).
+- Code, Run tests: "Open this game in Forge first" replaces an earlier "Could not run the tests" (`checks.rs`) (review 2026-12-26, read, not tried).
+- Code, Run tests: "No tests found" is red though it is no error (`checks.rs`) (review 2026-12-26, read, not tried).
+- Code: Find in every file does not say that it skips Kiln project files (`search.rs`) (review 2026-12-26, read, not tried).
+- Code: the Find bar closes with a letter x, not the close icon (`ui/code/find.rs`) (review 2026-12-26, read, not tried).
+- Model: parenting has three names: Parent to active, Set parent, Parent to the last one picked (`model_keys.rs`, `scene3d/key_lists.rs`) (review 2026-12-26, read, not tried).
+- Model: Ctrl+Alt+Shift+P (parent a bone, keep the offset) is in no key list or tooltip (`scene3d/rig.rs`) (review 2026-12-26, read, not tried).
+- Code: F1 says "Open a file by name" for Go to file (`code/key_lists.rs`) (review 2026-12-26, read, not tried).
+- Code: undoing a change across files says "Taken back" where Forge says "Undid" (`changes.rs`) (review 2026-12-26, read, not tried).
+- Git Tracker: the release page says "Import from Godot is on its first page", which is not so when the project holds a game (`release_ui.rs`) (review 2026-12-26, read, not tried).
+- A window once resized itself while nobody touched it, from 1040 to 722 points wide (`app::shell::audit::monkey`, window tests of release d01e129d, 2026-12-26, passed on retry). Only the tests stop there (`ui/window.rs`, `drawn`); in Kiln the window jumps. Which window (id_85D2) is not known.
