@@ -139,3 +139,28 @@ fn a_tile_tool_picked_again_stays_in_the_hand() {
     engine.drop_pick_tool();
     assert!(!engine.holds_pick_tool());
 }
+
+#[test]
+fn thousands_of_picked_nodes_share_their_tools() {
+    let names: Vec<String> = (0..5000).map(|i| format!("Coin{i}")).collect();
+    let mut nodes: Vec<(&str, &str)> = names.iter().map(|name| (name.as_str(), "Sprite2D")).collect();
+    nodes.push(("Label", "Label"));
+    let mut engine = engine(&nodes);
+    let one = engine.pick_list();
+    engine.xf.multi = names.clone();
+    let all = engine.pick_list();
+    assert!(one.iter().all(|tool| all.contains(tool)));
+    engine.xf.multi.push("Label".into());
+    assert!(engine.pick_list().iter().all(|tool| Tool::of("Label").contains(tool)));
+    engine.xf.multi.push("Gone".into());
+    assert!(engine.pick_list().is_empty(), "a node that is not in the scene has no tools");
+}
+
+#[test]
+fn the_scenes_root_is_never_in_a_container() {
+    let mut engine = engine(&[("Name", "Label")]);
+    engine.scene.as_mut().unwrap().tree["c"] = "VBoxContainer".into();
+    assert!(engine.why_not(Tool::Anchors).is_some() && engine.why_not(Tool::SizeIn).is_none());
+    engine.sel = ".".into();
+    assert!(engine.why_not(Tool::Anchors).is_none() && engine.why_not(Tool::SizeIn).is_some());
+}

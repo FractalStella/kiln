@@ -198,11 +198,13 @@ func _api_snap(a):
 
 var xlist := []
 
-func _inside_any(n: Node, paths: Array) -> bool:
-	for other in paths:
-		var holder = _node(other)
-		if holder != null and holder != n and holder.is_ancestor_of(n):
+# Whether one of the nodes in `picked` (its keys) holds this one.
+func _inside_any(n: Node, picked: Dictionary) -> bool:
+	var above := n.get_parent()
+	while above != null and above != scene.get_parent():
+		if picked.has(above):
 			return true
+		above = above.get_parent()
 	return false
 
 func _around_shared_middle(mode: String):
@@ -232,10 +234,12 @@ func _api_xbegin(a):
 	kiln_tools.forget_surfaces()
 	xlist = []
 	var paths = a[0] if a[0] is Array else [a[0]]
+	var picked := {}
 	for pth in paths:
-		var n = _node(pth)
-		if n == null:
-			continue
+		var found = _node(pth)
+		if found != null:
+			picked[found] = true
+	for n in picked:
 		var st := {}
 		if n is Node3D:
 			st = {"t": n.transform, "g": n.global_transform}
@@ -243,7 +247,7 @@ func _api_xbegin(a):
 			st = {"position": n.position, "rotation": n.rotation, "scale": n.scale}
 			if n is Control:
 				st["size"] = n.size
-		if not st.is_empty() and not _inside_any(n, paths):
+		if not st.is_empty() and not _inside_any(n, picked):
 			if n is Node3D:
 				st["at"] = n.global_position
 			elif n is CanvasItem:

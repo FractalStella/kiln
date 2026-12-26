@@ -368,6 +368,15 @@ impl Tool {
     }
 }
 
+/// Whether the node is another scene, placed in this one.
+fn is_placed(node: &Value) -> bool {
+    node["p"].as_str() != Some(".") && node["i"].as_bool() == Some(true)
+}
+
+fn parent_of(path: &str) -> &str {
+    path.rsplit_once('/').map_or(".", |(parent, _)| parent)
+}
+
 impl Engine {
     /// The nodes the tools work on: the selection, or the scene root when that is picked.
     fn picked(&self) -> Vec<String> {
@@ -383,35 +392,54 @@ impl Engine {
         self.picked_node(path).and_then(|node| node["c"].as_str()).unwrap_or("")
     }
 
+    /// The different kinds among these nodes: the class, and whether it is a placed scene. It walks the tree once: this
+    /// runs in every frame, and thousands of nodes may be selected.
+    fn kinds<'a>(&'a self, paths: impl Iterator<Item = &'a str>) -> Vec<(&'a str, bool)> {
+        let wanted: HashSet<&str> = paths.collect();
+        let mut nodes: Vec<&Value> = self.scene.iter().map(|scene| &scene.tree).collect();
+        let (mut found, mut kinds) = (0, vec![]);
+        while let Some(node) = nodes.pop().filter(|_| found < wanted.len()) {
+            if node["p"].as_str().is_some_and(|path| wanted.contains(path)) {
+                found += 1;
+                let kind = (node["c"].as_str().unwrap_or(""), is_placed(node));
+                if !kinds.contains(&kind) {
+                    kinds.push(kind);
+                }
+            }
+            nodes.extend(node["k"].as_array().into_iter().flatten());
+        }
+        if found < wanted.len() {
+            kinds.push(("", false));
+        }
+        kinds
+    }
+
     /// The tools of the selection. Several nodes show what they share.
     pub(super) fn pick_list(&self) -> Vec<Tool> {
         let targets = self.picked();
-        let mut lists = targets.iter().map(|path| {
-            let mut tools = Tool::of(self.class_at(path));
-            if self.is_placed(path) {
+        let tools = |(class, placed): (&str, bool)| {
+            let mut tools = Tool::of(class);
+            if placed {
                 tools.splice(0..0, [Tool::OpenScene, Tool::Children, Tool::Changes]);
             }
             tools
-        });
-        let mut shared = lists.next().unwrap_or_default();
-        for list in lists {
+        };
+        let Some(first) = targets.first() else { return vec![] };
+        let mut shared = tools((self.class_at(first), self.picked_node(first).is_some_and(is_placed)));
+        let kinds = self.kinds(targets.iter().map(String::as_str));
+        for kind in &kinds {
+            let list = tools(*kind);
             shared.retain(|tool| list.contains(tool));
         }
-        let limb = |path: &String| is_a(self.class_at(path), "Node2D") && !is_a(self.class_at(path), "Bone2D");
-        if targets.len() > 1 && targets.iter().all(limb) && !shared.contains(&Tool::MakeBones) {
+        let limb = |(class, _): &(&str, bool)| is_a(class, "Node2D") && !is_a(class, "Bone2D");
+        if targets.len() > 1 && kinds.iter().all(limb) && !shared.contains(&Tool::MakeBones) {
             shared.push(Tool::MakeBones);
         }
         shared
     }
 
-    /// Whether the node is another scene, placed in this one.
-    fn is_placed(&self, path: &str) -> bool {
-        path != "." && self.picked_node(path).is_some_and(|node| node["i"].as_bool() == Some(true))
-    }
-
     pub(super) fn parent_class(&self, path: &str) -> &str {
-        let parent = path.rsplit_once('/').map_or(".", |(parent, _)| parent);
-        self.class_at(parent)
+        self.class_at(parent_of(path))
     }
 
     /// Why a tool cannot be used now.
@@ -420,7 +448,8 @@ impl Engine {
         let targets = self.picked();
         let class = self.class_at(&self.sel);
         let root = targets.iter().any(|path| path == ".");
-        let contained = |path: &String| path != "." && is_a(self.parent_class(path), "Container");
+        let parents = || self.kinds(targets.iter().filter(|path| *path != ".").map(|path| parent_of(path)));
+        let holds = |(class, _): &(&str, bool)| is_a(class, "Container");
         if targets.len() > 1 && !tool.takes_many() {
             return Some("Select one node for this");
         }
@@ -428,8 +457,8 @@ impl Engine {
             Wrap | SpriteCollider | Shadow | TurnInto | Outline | ToProcessor | ToGraphics | FitShape if root => {
                 Some("Not for the scene's root: nothing can stand beside it")
             }
-            Anchors if targets.iter().any(contained) => Some("Its container places it: use Size in container"),
-            SizeIn if !targets.iter().all(contained) => Some("Only for a node inside a container"),
+            Anchors if parents().iter().any(holds) => Some("Its container places it: use Size in container"),
+            SizeIn if root || !parents().iter().all(holds) => Some("Only for a node inside a container"),
             Reach if class == "DirectionalLight3D" => Some("A sun reaches everywhere"),
             FitArea if class.starts_with("CPU") => Some("Particles on the processor are never cut off"),
             MakeBones if self.limb_parts().is_empty() => Some("Put the parts of a limb in the skeleton first"),
@@ -586,7 +615,7 @@ impl Engine {
             return;
         }
         let tools = self.pick_list();
-        let placed = targets.len() == 1 && self.is_placed(&targets[0]);
+        let placed = targets.len() == 1 && self.picked_node(&targets[0]).is_some_and(is_placed);
         let class = self.class_at(&targets[0]).to_string();
         let name = match targets.len() {
             1 if placed => "Placed scene".to_string(),
