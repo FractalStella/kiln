@@ -802,100 +802,89 @@ impl BuildTab {
             });
             return;
         }
-        area.show_rows(
-            ui,
-            crate::theme::size::CONTROL,
-            order.len(),
-            |ui, range| {
-                for k in range {
-                    let (i, depth) = order[k];
-                    let Some(o) = scene.objects.get(i) else { continue };
-                    use crate::ui::tree_list::{Part, Row};
-                    let kind = match o.kind {
-                        ObjKind::Mesh => "cube",
-                        ObjKind::Light => "light",
-                        ObjKind::Spawn => "spawn",
-                        ObjKind::Empty => "axes",
-                        ObjKind::Bone => "bone",
-                        ObjKind::Camera => "camera",
-                    };
-                    let on = self.sel.objs.contains(&o.id);
-                    let has_keys = keyed.contains(&o.id);
-                    let aside = self.iso.as_ref().is_some_and(|aside| aside.contains(&o.id));
-                    let ink = match (o.visible && !aside, has_keys) {
-                        (false, _) => crate::theme::TEXT_MUTED,
-                        (true, true) => crate::theme::DECORATION,
-                        (true, false) => crate::theme::TEXT,
-                    };
-                    let line = Row::new(egui::Id::unique(("scene_row", o.id)), &o.name)
-                        .depth(depth)
-                        .selected(on)
-                        .ink(ink)
-                        .eye_right()
-                        .lock(o.locked);
-                    let hr = line.show(ui, |ui, part| match part {
-                        Part::Eye => {
-                            let tip = if aside { "Left out by Isolate (/ shows all)" } else { "Show / hide" };
-                            if crate::theme::eye_toggle(ui, o.visible, tip).clicked() {
-                                toggles.push((o.id, 0));
+        area.show_rows(ui, crate::theme::size::CONTROL, order.len(), |ui, range| {
+            for k in range {
+                let (i, depth) = order[k];
+                let Some(o) = scene.objects.get(i) else { continue };
+                use crate::ui::tree_list::{Part, Row};
+                let kind = match o.kind {
+                    ObjKind::Mesh => "cube",
+                    ObjKind::Light => "light",
+                    ObjKind::Spawn => "spawn",
+                    ObjKind::Empty => "axes",
+                    ObjKind::Bone => "bone",
+                    ObjKind::Camera => "camera",
+                };
+                let on = self.sel.objs.contains(&o.id);
+                let has_keys = keyed.contains(&o.id);
+                let aside = self.iso.as_ref().is_some_and(|aside| aside.contains(&o.id));
+                let ink = match (o.visible && !aside, has_keys) {
+                    (false, _) => crate::theme::TEXT_MUTED,
+                    (true, true) => crate::theme::DECORATION,
+                    (true, false) => crate::theme::TEXT,
+                };
+                let line =
+                    Row::new(egui::Id::unique(("scene_row", o.id)), &o.name).depth(depth).selected(on).ink(ink).eye_right().lock(o.locked);
+                let hr = line.show(ui, |ui, part| match part {
+                    Part::Eye => {
+                        let tip = if aside { "Left out by Isolate (/ shows all)" } else { "Show / hide" };
+                        if crate::theme::eye_toggle(ui, o.visible, tip).clicked() {
+                            toggles.push((o.id, 0));
+                        }
+                    }
+                    Part::Picture => {
+                        crate::theme::icon_mark(ui, kind, if on { crate::theme::TEXT } else { crate::theme::TEXT_MUTED });
+                    }
+                    Part::Marks => {
+                        if o.fog.is_some() {
+                            ui.small("fog");
+                        } else if o.cutter {
+                            ui.small("hole");
+                        } else if o.is_mesh() {
+                            let c = o.collision;
+                            let r = crate::theme::collider_toggle(
+                                ui,
+                                c.role(),
+                                &format!("{}\nClick: none > mesh + collider > collider only. Right-click for options", c.label()),
+                            );
+                            if r.clicked() {
+                                colliders.push((o.id, Some((c.role() + 1) % 3), None));
                             }
-                        }
-                        Part::Picture => {
-                            crate::theme::icon_mark(ui, kind, if on { crate::theme::TEXT } else { crate::theme::TEXT_MUTED });
-                        }
-                        Part::Marks => {
-                            if o.fog.is_some() {
-                                ui.small("fog");
-                            } else if o.cutter {
-                                ui.small("hole");
-                            } else if o.is_mesh() {
-                                let c = o.collision;
-                                let r = crate::theme::collider_toggle(
-                                    ui,
-                                    c.role(),
-                                    &format!("{}\nClick: none > mesh + collider > collider only. Right-click for options", c.label()),
-                                );
-                                if r.clicked() {
-                                    colliders.push((o.id, Some((c.role() + 1) % 3), None));
-                                }
-                                crate::ui::menu::right_click(&r, |ui| {
-                                    for (k, l) in [(0u8, "No collider"), (1, "Mesh + collider"), (2, "Collider only")] {
-                                        if crate::ui::menu::choice(ui, c.role() == k, &l).clicked() {
-                                            colliders.push((o.id, Some(k), None));
-                                            ui.close();
-                                        }
-                                    }
-                                    ui.separator();
-                                    if ui
-                                        .add_enabled(c.role() != 0, |ui: &mut egui::Ui| {
-                                            crate::ui::menu::tick(ui, c.convex(), "Convex shape")
-                                        })
-                                        .on_disabled_hover_text("Give it a collider first")
-                                        .clicked()
-                                    {
-                                        colliders.push((o.id, None, Some(!c.convex())));
+                            crate::ui::menu::right_click(&r, |ui| {
+                                for (k, l) in [(0u8, "No collider"), (1, "Mesh + collider"), (2, "Collider only")] {
+                                    if crate::ui::menu::choice(ui, c.role() == k, &l).clicked() {
+                                        colliders.push((o.id, Some(k), None));
                                         ui.close();
                                     }
-                                });
-                            }
+                                }
+                                ui.separator();
+                                if ui
+                                    .add_enabled(c.role() != 0, |ui: &mut egui::Ui| crate::ui::menu::tick(ui, c.convex(), "Convex shape"))
+                                    .on_disabled_hover_text("Give it a collider first")
+                                    .clicked()
+                                {
+                                    colliders.push((o.id, None, Some(!c.convex())));
+                                    ui.close();
+                                }
+                            });
                         }
-                        Part::Name => {}
-                    });
-                    if hr.lock_clicked {
-                        toggles.push((o.id, 1));
                     }
-                    let r = if has_keys { hr.row.on_hover_text("Has keys in this clip") } else { hr.row };
-                    if r.clicked() || (r.secondary_clicked() && !on) {
-                        clicks.push((o.id, if r.clicked() { ui.input(|i| i.modifiers) } else { egui::Modifiers::NONE }));
-                    }
-                    crate::ui::menu::right_click(&r, |ui| {
-                        if let Some(cmd) = self.menu_rows(ui, scene, menus::mesh_menu(self.sel.mode)) {
-                            asked = Some(cmd);
-                        }
-                    });
+                    Part::Name => {}
+                });
+                if hr.lock_clicked {
+                    toggles.push((o.id, 1));
                 }
-            },
-        );
+                let r = if has_keys { hr.row.on_hover_text("Has keys in this clip") } else { hr.row };
+                if r.clicked() || (r.secondary_clicked() && !on) {
+                    clicks.push((o.id, if r.clicked() { ui.input(|i| i.modifiers) } else { egui::Modifiers::NONE }));
+                }
+                crate::ui::menu::right_click(&r, |ui| {
+                    if let Some(cmd) = self.menu_rows(ui, scene, menus::mesh_menu(self.sel.mode)) {
+                        asked = Some(cmd);
+                    }
+                });
+            }
+        });
         for (id, m) in clicks {
             if self.sel.mode != Mode::Object {
                 self.set_mode(scene, Mode::Object);
