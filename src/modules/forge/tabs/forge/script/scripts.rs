@@ -298,6 +298,17 @@ pub(super) fn new_script_window(
 }
 
 impl Engine {
+    /// Where a new scene goes when no folder was picked.
+    pub(super) fn scenes_dir(&self) -> PathBuf {
+        self.project().map(|project| project.join("scenes")).unwrap_or_default()
+    }
+
+    /// Asks for the name of a new scene, 2D or 3D as the open one.
+    pub(super) fn ask_new_scene(&mut self) {
+        let is3d = self.scene.as_ref().is_some_and(|scene| scene.is3d);
+        self.dlg = Some(Dlg::NewScene { dir: self.scenes_dir(), name: "new_scene".into(), root: usize::from(is3d) });
+    }
+
     pub(super) fn scripts_dir(&self) -> PathBuf {
         self.project().map(|project| project.join("scripts")).unwrap_or_default()
     }

@@ -1133,7 +1133,7 @@ impl Engine {
                         .selected_text(format!("Starts as: {}", super::kinds::label(roots[*root])))
                         .show_ui(ui, |ui| {
                             for (i, r) in roots.iter().enumerate() {
-                                crate::theme::kit::selectable_value(ui, root, i, *r);
+                                crate::theme::kit::selectable_value(ui, root, i, super::kinds::label(r));
                             }
                         });
                     let file = dir.join(format!("{}.tscn", name.trim().trim_end_matches(".tscn")));

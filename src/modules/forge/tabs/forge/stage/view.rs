@@ -279,7 +279,7 @@ impl Engine {
                 let dirty = self.scene.as_ref().is_some_and(|s| s.dirty);
                 self.scene_tabs(ui, acts, dirty);
                 self.page_tabs(ui);
-                let folder: PathBuf = self.project().unwrap_or_default();
+                let folder: PathBuf = self.scenes_dir();
                 crate::ui::menu::icon(ui, "plus", "New scene, or open a page  Ctrl+N", |ui| {
                     super::library::new_scene_menu(ui, &folder, acts);
                     crate::theme::section(ui, "Open");

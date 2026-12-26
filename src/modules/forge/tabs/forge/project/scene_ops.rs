@@ -752,7 +752,7 @@ impl Engine {
             }
         }
         ui.separator();
-        if !root && crate::ui::menu::item(ui, "switch", "Change type…").clicked() {
+        if crate::ui::menu::item(ui, "switch", "Change type…").clicked() {
             let items: Vec<String> = self.classes.iter().map(|c| c.0.clone()).collect();
             acts.push(Act::Ops(Cmd::Ask(Ask::Pick {
                 title: "Change node type".into(),

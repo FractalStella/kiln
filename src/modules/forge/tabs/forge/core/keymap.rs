@@ -200,9 +200,8 @@ impl Engine {
             "undo" => acts.push(Act::UndoAny),
             "redo" => acts.push(Act::RedoAny),
             "new_scene" => {
-                if let Some(project) = self.project() {
-                    let flat3d: bool = self.scene.as_ref().is_some_and(|s| s.is3d);
-                    self.dlg = Some(Dlg::NewScene { dir: project, name: "new_scene".into(), root: if flat3d { 1 } else { 0 } });
+                if self.project().is_some() {
+                    self.ask_new_scene();
                 }
             }
             "close_scene" => self.close_tabs(vec![current]),

@@ -99,7 +99,6 @@ impl Engine {
     pub(super) fn run_commands(&mut self, acts: &mut Vec<Act>) {
         let commands: Vec<String> = std::mem::take(&mut self.xf.cmds);
         for id in commands {
-            let is3d: bool = self.scene.as_ref().is_some_and(|scene| scene.is3d);
             match id.as_str() {
                 "add_node" => {
                     self.xf.station = forge::Station::Stage;
@@ -107,9 +106,9 @@ impl Engine {
                     self.dlg = Some(Dlg::AddNode { parent, q: String::new(), name: String::new() });
                 }
                 "new_scene" => {
-                    if let Some(dir) = self.project() {
+                    if self.project().is_some() {
                         self.xf.station = forge::Station::Stage;
-                        self.dlg = Some(Dlg::NewScene { dir, name: "new_scene".into(), root: if is3d { 1 } else { 0 } });
+                        self.ask_new_scene();
                     }
                 }
                 "pause" => self.toggle_pause(),

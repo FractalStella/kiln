@@ -347,7 +347,7 @@ impl Engine {
             self.run(Act::OpenAt(file, line, 0));
         }
         if new_scene {
-            self.dlg = Some(Dlg::NewScene { dir: project.clone(), name: "new_scene".into(), root: if kind == "3D" { 1 } else { 0 } });
+            self.dlg = Some(Dlg::NewScene { dir: self.scenes_dir(), name: "new_scene".into(), root: if kind == "3D" { 1 } else { 0 } });
         }
         if install_missing {
             if let Some(project) = self.project() {

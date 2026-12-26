@@ -5413,6 +5413,18 @@ fn e2e_a_node_can_become_the_root_and_a_scene_can_be_inherited() {
     h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
     until(&mut h, 20, "saved as before", |_| read().contains("[node name=\"Hat\" type=\"Node2D\" parent=\"Holder/Hero\""));
     until(&mut h, 20, "the save to be confirmed", |h| h.state().eng.scene.as_ref().is_some_and(|s| !s.dirty));
+    // The root's type changes too, with what it holds in place.
+    h.state_mut().eng.run(Act::Call("change_type", json!([".", "CanvasLayer"]), Rk::Mut));
+    h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
+    until(&mut h, 20, "the root of another type", |_| {
+        let saved = read();
+        saved.contains("[node name=\"Main\" type=\"CanvasLayer\"")
+            && saved.contains("[node name=\"Hat\" type=\"Node2D\" parent=\"Holder/Hero\"")
+    });
+    h.state_mut().eng.call("undo", json!([]), Rk::Mut);
+    h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
+    until(&mut h, 20, "the root as it was", |_| read().contains("[node name=\"Main\" type=\"Node2D\""));
+    until(&mut h, 20, "the save to be confirmed", |h| h.state().eng.scene.as_ref().is_some_and(|s| !s.dirty));
     let made = crate::modules::forge::tabs::forge::scene_ops::make_inherited_scene(&path, "res://scenes/rooted.tscn").unwrap();
     assert!(made.ends_with("scenes/rooted_inherited.tscn"));
     h.state_mut().eng.open_scene("res://scenes/rooted_inherited.tscn".into());

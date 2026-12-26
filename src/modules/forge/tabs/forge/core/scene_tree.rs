@@ -140,7 +140,7 @@ impl Engine {
     /// Search, and what is added to the scene.
     fn scene_bar(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let parent: String = if self.sel.is_empty() { ".".into() } else { self.sel.clone() };
-        let folder: PathBuf = self.project().unwrap_or_default();
+        let folder: PathBuf = self.scenes_dir();
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 crate::ui::menu::icon(ui, "dots", "New scene, open or close every branch", |ui| {

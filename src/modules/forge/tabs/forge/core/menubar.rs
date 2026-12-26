@@ -62,10 +62,9 @@ impl Engine {
     }
 
     fn menu_rows(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        let project: PathBuf = self.project().unwrap_or_default();
         let unsaved = self.scene.as_ref().is_some_and(|scene| scene.dirty);
         menu::named(ui, "play_scene", "Scene", |ui| {
-            menu::sub(ui, "plus", "New scene", |ui| library::new_scene_menu(ui, &project, acts));
+            menu::sub(ui, "plus", "New scene", |ui| library::new_scene_menu(ui, &self.scenes_dir(), acts));
             if menu::item_if(ui, unsaved, "save", "Save  Ctrl+S").on_disabled_hover_text("Nothing to save").clicked() {
                 self.call("save", json!([]), Rk::Saved(false));
                 ui.close();
