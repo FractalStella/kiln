@@ -45,7 +45,10 @@ pub fn hide_lines(job: &mut LayoutJob, hidden: &BTreeSet<usize>) {
     let mut ranges: Vec<(usize, usize)> = vec![];
     let mut start: usize = 0;
     for (line, part) in job.text.split('\n').enumerate() {
-        let end: usize = (start + part.len() + 1).min(job.text.len());
+        let after: usize = start + part.len() + 1;
+        // An empty last line is as tall as the line break before it, so that one stays as it was.
+        let last: bool = after == job.text.len() && !part.is_empty();
+        let end: usize = if last { after - 1 } else { after.min(job.text.len()) };
         if hidden.contains(&line) && end > start {
             ranges.push((start, end));
         }

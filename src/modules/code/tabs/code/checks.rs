@@ -7,6 +7,8 @@ use eframe::egui::{self, RichText};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
+const NO_TESTS: &str = "No tests found. Name a script test_*.gd, extend KilnTest and give it functions that start with test_";
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct TestResult {
     pub name: String,
@@ -188,28 +190,26 @@ impl Code {
         if self.game().is_some() {
             let game = root.clone();
             self.checks.scripts_job = Some(background::start(move || tools::test_scripts(&game)));
-            if run::find_project(&root).is_none() {
-                return;
-            }
         }
+        let Some(project) = run::find_project(&root) else {
+            if self.checks.scripts_job.is_none() {
+                self.checks.problem = Some(NO_TESTS.into());
+            }
+            return;
+        };
         let results = root.join("TestResults");
         let _ = std::fs::remove_file(results.join("kiln.trx"));
         let (program, dotnet) = run::dotnet_program();
         let plan = run::Plan {
             program,
-            args: {
-                let mut a: Vec<String> = vec!["test".into()];
-                if let Some(p) = run::find_project(&root) {
-                    a.push(p.display().to_string());
-                }
-                a.extend([
-                    "--logger".into(),
-                    "trx;LogFileName=kiln.trx".into(),
-                    "--results-directory".into(),
-                    results.display().to_string(),
-                ]);
-                a
-            },
+            args: vec![
+                "test".into(),
+                project.display().to_string(),
+                "--logger".into(),
+                "trx;LogFileName=kiln.trx".into(),
+                "--results-directory".into(),
+                results.display().to_string(),
+            ],
             dir: root,
             dotnet,
             label: "dotnet test".into(),
@@ -217,7 +217,7 @@ impl Code {
         let wake = ctx.clone();
         match run::Runner::start(&plan, None, move || wake.request_repaint()) {
             Ok(r) => self.checks.testing = Some(r),
-            Err(e) => self.output.push(format!("Could not run the tests: {e}")),
+            Err(e) => self.checks.problem = Some(format!("Could not run the tests: {e}")),
         }
     }
 
@@ -228,8 +228,7 @@ impl Code {
         } else if !scripts.is_empty() {
             self.checks.problem = Some("Open this game in Forge first: its engine runs the test scripts".into());
         } else if self.root.as_deref().is_some_and(|root| run::find_project(root).is_none()) {
-            self.checks.problem =
-                Some("No tests found. Name a script test_*.gd, extend KilnTest and give it functions that start with test_".into());
+            self.checks.problem = Some(NO_TESTS.into());
         }
     }
 

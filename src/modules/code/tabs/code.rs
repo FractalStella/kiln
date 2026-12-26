@@ -761,12 +761,11 @@ impl Code {
         }
         let term = if run { &mut self.run_term } else { &mut self.term };
         if let Some(t) = term {
-            let area = ui.available_rect_before_wrap();
-            t.ui(ui, egui::Id::unique(if run { "code_run_terminal" } else { "code_terminal" }));
-            let pressed = ui.input(|i| i.pointer.primary_clicked().then(|| i.pointer.interact_pos()).flatten());
-            if pressed.is_some_and(|p| area.contains(p)) {
-                self.term_focus = ui.memory(|m| m.focused());
-            }
+            let id = egui::Id::unique(if run { "code_run_terminal" } else { "code_terminal" });
+            // Else Kiln takes the keyboard back at once, as from any button that was clicked.
+            crate::modules::raw_key_owner(id);
+            self.term_focus = Some(id);
+            t.ui(ui, id);
         }
     }
 
@@ -798,14 +797,16 @@ impl Code {
         };
         let (w, h) = (ui.available_width(), ui.available_height());
         ui.horizontal_top(|ui| {
-            ui.allocate_ui(vec2((w * 0.5 - 6.0).max(100.0), h), |ui| self.main_editor(ui));
+            let half = vec2((w * 0.5 - 6.0).max(100.0), h);
+            let down = egui::Layout::top_down(egui::Align::Min);
+            ui.allocate_ui_with_layout(half, down, |ui| self.main_editor(ui));
             ui.separator();
-            ui.allocate_ui(vec2((w * 0.5 - 6.0).max(100.0), h), |ui| {
+            ui.allocate_ui_with_layout(half, down, |ui| {
                 let prefs = self.prefs.clone();
                 let name = self.docs[j].path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(name).color(theme::TEXT_SECONDARY));
-                    if theme::quiet_button(ui, "x", "Close the side view").clicked() {
+                    if theme::icon_btn(ui, "close", "Close the side view").clicked() {
                         self.views.split = None;
                     }
                 });

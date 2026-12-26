@@ -262,9 +262,13 @@ impl Code {
         self.offer_by_kiln(&spot, manual);
     }
 
+    fn own_snippets(&self) -> Vec<answers::Snippet> {
+        self.root.as_deref().and_then(|r| super::super::tools::read_snippets(r).ok()).unwrap_or_default()
+    }
+
     fn show_offered(&mut self, spot: &Spot, start: usize, manual: bool, reply: &Value) {
         let Some(d) = self.current().filter(|d| spot.same_text(d) && d.cursor == spot.at) else { return };
-        let own = self.root.as_deref().and_then(|r| super::super::tools::read_snippets(r).ok()).unwrap_or_default();
+        let own = self.own_snippets();
         let items = &reply["result"]["items"];
         let list = if items.is_array() { answers::offered(items, &d.text, (start, spot.at), &own) } else { vec![] };
         if list.is_empty() {
@@ -280,7 +284,7 @@ impl Code {
         let (from, mut items) = ide::complete(&d.text, line, column, &self.godot.db, &self.godot.classes);
         let start = char_idx(&d.text, line, from);
         let prefix: String = d.text.chars().skip(start).take(spot.at.saturating_sub(start)).collect();
-        answers::add_type_members(&mut items, &d.text, start, &prefix);
+        answers::add_left_out(&mut items, &d.text, start, &prefix, &self.own_snippets());
         self.show_unless_written(spot.clone(), start, items, manual);
     }
 

@@ -179,8 +179,7 @@ pub fn anim_rate(a: &Anim, fmt: crate::texgen::animenc::Format, o: &AnimOpts) ->
     if fmt == crate::texgen::animenc::Format::Gif {
         fps = fps.min(GIF_MAX_FPS);
     }
-    let nf = ((a.length * fps).round() as usize + 1).max(1);
-    (fps, if a.looping && nf > 1 { nf - 1 } else { nf })
+    (fps, a.picture_frames(fps))
 }
 
 pub fn anim_image(
@@ -276,7 +275,7 @@ pub fn sheet_files_p(
     prog: Option<&Progress>,
 ) -> Result<(String, Vec<(String, Vec<u8>)>, String)> {
     let Some(a) = anim else { bail!("create an animation first") };
-    let nf = a.frames();
+    let nf = a.picture_frames(a.fps);
     let _ = g;
     let Some((x0, y0, x1, y1)) = anim_bounds(doc, a) else { bail!("nothing to render") };
     let (fw, fh) = (((x1 - x0) * scale).round().max(1.0) as u32, ((y1 - y0) * scale).round().max(1.0) as u32);

@@ -247,13 +247,13 @@ impl Rig2d {
                             }
                         });
                     });
-                    crate::forge_ui::toggle(
-                        ui,
-                        &mut gp.isolated,
-                        "Isolate",
-                        "On: the children are combined first, then the group's opacity and blend mode apply to the result (Photoshop / Clip Studio folders). Off: children draw straight onto what is below (pass through).",
-                    );
                 });
+                crate::forge_ui::toggle(
+                    ui,
+                    &mut gp.isolated,
+                    "Isolate",
+                    "On: the children are combined first, then the group's opacity and blend mode apply to the result (Photoshop / Clip Studio folders). Off: children draw straight onto what is below (pass through).",
+                );
                 gp.blend = b.index();
                 if gp != gp0 {
                     if let Some(d) = self.doc.as_mut() {

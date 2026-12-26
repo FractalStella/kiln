@@ -123,6 +123,7 @@ fn replace_in_files_leaves_files_that_changed_since_the_search() {
     let (mut code, root, file) = game("replace", "var a = 1\nvar a = 2\n");
     let other = root.join("other.gd");
     std::fs::write(&other, "var a = 3\r\n").unwrap();
+    std::fs::write(root.join("hero.krig"), "a = the file of a module, never searched").unwrap();
     code.refresh_tree();
     code.folder.q = crate::ui::code::find::Query { text: "a =".into(), with: "b =".into(), ..Default::default() };
     code.find_in_folder();

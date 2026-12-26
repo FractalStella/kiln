@@ -209,7 +209,8 @@ impl Code {
         // One list of results at a time.
         self.found_title.clear();
         self.found.clear();
-        let files = self.all_files();
+        // Not the files of Kiln's modules: a word replaced in one could make it unreadable.
+        let files: Vec<PathBuf> = self.all_files().into_iter().filter(|f| !crate::suite::is_project(f)).collect();
         // An open tab is searched as it stands, saved or not.
         let open: HashMap<PathBuf, String> = self.docs.iter().map(|d| (d.path.clone(), d.text.clone())).collect();
         let q = self.folder.q.clone();
@@ -315,7 +316,8 @@ impl Code {
             if crate::theme::btn(ui, "Find").clicked() {
                 go = true;
             }
-            let ticked = self.folder.rows.len() - self.folder.skipped.len();
+            // Replace works on the rows in view: not while the places of a language search stand there instead.
+            let ticked = if self.found_title.is_empty() { self.folder.rows.len() - self.folder.skipped.len() } else { 0 };
             let label = match (ticked, self.folder.q.with.is_empty()) {
                 (0, _) => "Replace".to_string(),
                 (n, true) => format!("Delete the matches in {}", counted(n, "line")),

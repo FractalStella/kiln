@@ -109,7 +109,7 @@ pub fn bake(c: &mut Compositor, doc: &Doc, name: &str, scale: f32, prog: Option<
     }
     let mut scale = scale.max(0.02);
     for a in &doc.anims {
-        let nf = a.frames().max(1);
+        let nf = a.picture_frames(a.fps);
         let cols = (nf as f32).sqrt().ceil();
         let rows = (nf as f32 / cols).ceil();
         scale = scale.min(8192.0 / (cols * (x1 - x0)).max(1.0)).min(8192.0 / (rows * (y1 - y0)).max(1.0));
@@ -129,7 +129,7 @@ pub fn bake(c: &mut Compositor, doc: &Doc, name: &str, scale: f32, prog: Option<
     let mut clips = vec![];
     let mut used = std::collections::HashSet::new();
     for a in &doc.anims {
-        let nf = a.frames().max(1);
+        let nf = a.picture_frames(a.fps);
         let cols = (nf as f32).sqrt().ceil() as usize;
         let rows = nf.div_ceil(cols);
         let mut px = vec![0u8; cols * fw as usize * rows * fh as usize * 4];
