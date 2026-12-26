@@ -435,7 +435,8 @@ func load_game(slot: int) -> bool:
 	for k in ["switches", "vars", "unlocked", "flags"]:
 		if not data.has(k):
 			data[k] = {}
-	about = payload.get("about", {})
+	# A save from before there was an "about" says nothing about it.
+	about = payload.get("about", about)
 	_late_pictures.clear()
 	play_time = float(payload.get("play_time", 0.0))
 	var parts: Dictionary = payload.get("parts", {})

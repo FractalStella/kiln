@@ -385,9 +385,19 @@ pub(super) fn pick_file(button: &egui::Response, files: &[String]) -> Option<Str
     picked
 }
 
+/// A field for a text or, with `files`, for a path, which can be picked from them. Gives what it was changed to.
+fn text_or_file(ui: &mut egui::Ui, id: egui::Id, text: String, files: Option<&[String]>) -> Option<String> {
+    let typed = typed_field(ui, id, text, if files.is_some() { 260.0 } else { 220.0 }, "", false);
+    let picked = files
+        .filter(|files| !files.is_empty())
+        .and_then(|files| pick_file(&theme::icon_btn(ui, "down", "Pick a file of the project"), files));
+    picked.or(typed)
+}
+
 /// What the project's file holds beside `fields`, such as a censor mode of the game's own: shown, so it can be changed
 /// and removed.
-fn unknown_fields(ui: &mut egui::Ui, obj: &mut Value, fields: &[Fl]) {
+fn unknown_fields(ui: &mut egui::Ui, obj: &mut Value, fields: &[Fl], files: &[String]) {
+    let files = if fields.iter().any(|f| matches!(f.ty, T::Path)) { Some(files) } else { None };
     let Some(map) = obj.as_object() else { return };
     let unknown: Vec<String> = map
         .iter()
@@ -398,10 +408,10 @@ fn unknown_fields(ui: &mut egui::Ui, obj: &mut Value, fields: &[Fl]) {
         theme::row(ui, |ui| {
             caption(ui, &key);
             let id = ui.scope_id().with(("unknown", &key));
-            if let Some(text) = typed_field(ui, id, show(&obj[&key]), 220.0, "", false) {
+            if let Some(text) = text_or_file(ui, id, show(&obj[&key]), files) {
                 obj[&key] = json!(text);
             }
-            if theme::icon_btn(ui, "delete", "Remove").clicked() {
+            if theme::icon_btn(ui, "delete", "Remove this field").clicked() {
                 set_or_remove(obj, &key, None);
             }
         });
@@ -464,14 +474,8 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
     match fd.ty {
         T::Text | T::Path => theme::row(ui, |ui| {
             caption(ui, fd.label);
-            let width = if matches!(fd.ty, T::Path) { 260.0 } else { 220.0 };
-            if let Some(text) = typed_field(ui, id, show(&obj[fd.key]), width, "", false) {
+            if let Some(text) = text_or_file(ui, id, show(&obj[fd.key]), matches!(fd.ty, T::Path).then_some(files)) {
                 set_or_remove(obj, fd.key, (!text.is_empty()).then(|| json!(text)));
-            }
-            if matches!(fd.ty, T::Path) && !files.is_empty() {
-                if let Some(file) = pick_file(&crate::theme::icon_btn(ui, "down", "Pick a file of the project"), files) {
-                    obj[fd.key] = json!(file);
-                }
             }
         }),
         T::Pictures => pictures_field(ui, obj, fd, files, id),
@@ -546,7 +550,7 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
                 let mut sub = if obj[fd.key].is_object() { obj[fd.key].clone() } else { json!({}) };
                 let before = sub.clone();
                 edit_fields(ui, &mut sub, fields, files);
-                unknown_fields(ui, &mut sub, fields);
+                unknown_fields(ui, &mut sub, fields, files);
                 if sub != before {
                     let empty = sub.as_object().is_some_and(|m| m.is_empty());
                     set_or_remove(obj, fd.key, (!empty).then_some(sub));

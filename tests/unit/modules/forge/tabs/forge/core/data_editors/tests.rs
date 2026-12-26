@@ -85,3 +85,24 @@ fn a_comma_can_be_typed_between_names() {
     }
     assert_eq!(data["tags"], json!(["a", "b"]));
 }
+
+#[test]
+fn a_field_of_the_games_own_is_shown_and_can_be_changed() {
+    let ctx = egui::Context::default();
+    let fields = [Fl { key: "path", label: "Picture", ty: T::Path }];
+    let mut data = json!({"path": "res://a.png", "steam": "b"});
+    let mut id = None;
+    let mut frame = |events: Vec<egui::Event>| {
+        crate::theme::run_headless(&ctx, egui::RawInput { events, ..Default::default() }, |ui| {
+            id = Some(ui.scope_id().with(("unknown", "steam")));
+            unknown_fields(ui, &mut data, &fields, &[]);
+        });
+        id.unwrap()
+    };
+    let field = frame(vec![]);
+    ctx.memory_mut(|m| m.request_focus(field.with("edit")));
+    frame(vec![]);
+    frame(vec![egui::Event::Text("c".into())]);
+    assert_eq!(data["path"], json!("res://a.png"));
+    assert!(data["steam"].as_str().is_some_and(|text| text.contains('c')), "{data}");
+}

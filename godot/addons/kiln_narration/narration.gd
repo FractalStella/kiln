@@ -463,6 +463,8 @@ func _build() -> void:
 	_toast.visible = false
 	_screens.layer = SCREENS_LAYER
 	add_child(_screens)
+	# A canvas layer inside another one does not hide with it.
+	visibility_changed.connect(func() -> void: _screens.visible = visible)
 	_screens.add_child(_toast)
 
 	_fade = ColorRect.new()

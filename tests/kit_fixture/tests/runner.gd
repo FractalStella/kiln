@@ -1320,7 +1320,11 @@ func _goals_saves_and_safe_area() -> void:
 	S.load_game(7)
 	ok("a loaded save brings back what it is about", S.about.get("chapter") == "Night 2")
 	await get_tree().process_frame
-	S.about = {}
+	narration.hide()
+	ok("the settings, slots and notes hide with the text box", not narration._screens.visible)
+	narration.show()
+	S.reset_data()
+	ok("a new game is about nothing yet", S.about.is_empty())
 	S.thumbnails = false
 	ok("save without thumbnails", S.save_game(7, {}) and not FileAccess.file_exists(S.thumb_file(7)))
 	S.thumbnails = true

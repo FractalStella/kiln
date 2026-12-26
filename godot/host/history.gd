@@ -9,6 +9,9 @@ func _unshare_resources(n: Node):
 		if v is Resource and not (v is Script):
 			var rp: String = v.resource_path
 			var own: String = rp.get_slice("::", 0)
+			# What a placed scene brings from its own file stays, or the copy would no longer follow that file.
+			if n != scene and own == n.scene_file_path:
+				continue
 			if rp == "" or (rp.contains("::") and (own.ends_with(".tscn") or own.ends_with(".scn"))):
 				n.set(info.name, v.duplicate())
 	if n.scene_file_path == "" or n == scene:

@@ -228,6 +228,16 @@ func _saves_in_a_conversation() -> void:
 	ok("only what waits for this conversation goes on after it", ends == ["loaded", "again"] and stops[0] == 2)
 	await box.play("res://talk.inkjson", "greet", {"ink": "", "state": KilnDialogue.State.LINE})
 	ok("a place that is gone ends at once", not box.is_running)
+	ends.clear()
+	for name in ["one", "two"]:
+		(func() -> void:
+			await box.play("res://talk.inkjson", "greet")
+			ends.append(name)).call()
+		await frames(1)
+	for i in 12:
+		U.advanced.emit()
+		await frames(2)
+	ok("a conversation that starts over another one ends both", ends.size() == 2)
 	box.free()
 	S.delete_slot(5)
 	S.reset_data()

@@ -5066,8 +5066,12 @@ fn e2e_a_placed_scene_keeps_following_its_file() {
     }
     let mut h = app();
     let proj = new_game(&mut h, "2D project", "PlacedScene");
-    std::fs::write(proj.join("part.tscn"), "[gd_scene format=3]\n\n[node name=\"Part\" type=\"CanvasLayer\"]\nlayer = 10\n").unwrap();
-    std::fs::write(proj.join("level.tscn"), "[gd_scene format=3]\n\n[node name=\"Level\" type=\"Node2D\"]\n").unwrap();
+    std::fs::write(proj.join("part.tscn"), "[gd_scene format=3]\n\n[sub_resource type=\"CircleShape2D\" id=\"1\"]\nradius = 7.0\n\n[node name=\"Part\" type=\"CollisionShape2D\"]\nrotation = 0.5\nshape = SubResource(\"1\")\n").unwrap();
+    std::fs::write(
+        proj.join("level.tscn"),
+        "[gd_scene format=3]\n\n[node name=\"Level\" type=\"Node2D\"]\n\n[node name=\"Holder\" type=\"Node2D\" parent=\".\"]\n",
+    )
+    .unwrap();
     station(&mut h, STAGE);
     until(&mut h, 60, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
     h.state_mut().eng.open_scene("res://level.tscn".into());
@@ -5077,15 +5081,22 @@ fn e2e_a_placed_scene_keeps_following_its_file() {
         ("dup", json!(["Part", "Doubled"])),
         ("copy", json!([["Part"]])),
         ("paste", json!(["."])),
+        ("instance", json!(["Holder", "res://part.tscn"])),
+        ("save_branch", json!(["Holder", "res://branch.tscn", false])),
+        ("merge", json!([".", "res://branch.tscn"])),
         ("save", json!([])),
     ] {
         h.state_mut().eng.call(what, args, if what == "save" { Rk::Saved(false) } else { Rk::Mut });
         wait_frames(&mut h, 2);
     }
-    let file = proj.join("level.tscn");
-    let text = || std::fs::read_to_string(&file).unwrap_or_default();
-    until(&mut h, 30, "all three are saved", |_| text().matches(" instance=ExtResource(").count() == 3);
-    assert!(!text().contains("layer = ") && !text().contains("type=\"CanvasLayer\""), "values of the placed scene were copied:\n{}", text());
+    let text = |file: &str| std::fs::read_to_string(proj.join(file)).unwrap_or_default();
+    until(&mut h, 30, "all of them are saved", |_| text("level.tscn").matches(" instance=ExtResource(").count() == 5);
+    for file in ["level.tscn", "branch.tscn"] {
+        let saved = text(file);
+        assert!(saved.contains(" instance=ExtResource("), "{file} lost the placed scene:\n{saved}");
+        let copied = ["rotation = ", "shape = ", "radius = ", "type=\"CollisionShape2D\""].iter().find(|value| saved.contains(**value));
+        assert_eq!(copied, None, "{file} holds values of the placed scene:\n{saved}");
+    }
 }
 
 #[test]
