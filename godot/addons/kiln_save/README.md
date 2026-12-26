@@ -9,6 +9,7 @@ Save slots with pictures, autosave, version upgrades, player settings, and a pla
 ## Use
 ```gdscript
 KilnSave.save_game(1, {"chapter": "Chapter 2"})   # false when it failed
+KilnSave.about = {"chapter": "Chapter 2"}          # marks every save from now on, also the player's own; shown in the slot list
 KilnSave.load_game(1)                              # emits loading(slot): stop what still runs; then loaded(slot)
 KilnSave.list_slots()                              # [{slot, meta, time, thumb}]
 KilnSave.reset_data()                              # a new game: every package empties itself

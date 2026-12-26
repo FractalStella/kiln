@@ -200,10 +200,11 @@ fn kit_state_from_disk(project: &Path, kit: &str) -> &'static str {
     }
     if !any {
         "Not installed"
+    } else if !same {
+        // A newer Kiln may also have files that are not here yet.
+        "Update available"
     } else if !all {
         "Incomplete"
-    } else if !same {
-        "Update available"
     } else {
         "Installed"
     }
@@ -635,7 +636,7 @@ fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, re
                             _ => "Not in this project. Tick it and press Install / update selected.",
                         },
                     );
-                    if unused.contains(id) {
+                    if st != "Not installed" && unused.contains(id) {
                         tip(
                             chip(ui, "Not used yet", Tone::Gold),
                             "Not used yet",

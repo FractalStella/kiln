@@ -34,7 +34,14 @@ fn install_and_state() {
     assert!(pg.contains("KilnMaps=\"*res://addons/kiln_maps/maps.gd\"") && pg.contains("KilnEvents="));
     std::fs::write(d.join("addons/kiln_maps/maps.gd"), "x").unwrap();
     forget_kit_states();
-    assert_eq!(kit_state(&d, "maps"), "Incomplete".replace("Incomplete", "Update available"));
+    assert_eq!(kit_state(&d, "maps"), "Update available");
+    // A newer Kiln's package with one more file.
+    let manifest = d.join("addons/kiln_maps/kiln_plugin.json");
+    let kept = std::fs::read(&manifest).unwrap();
+    std::fs::remove_file(&manifest).unwrap();
+    forget_kit_states();
+    assert_eq!(kit_state(&d, "maps"), "Update available");
+    std::fs::write(&manifest, kept).unwrap();
     remove_kit(&d, "maps").unwrap();
     assert!(!d.join("addons/kiln_maps/maps.gd").exists());
     assert!(!std::fs::read_to_string(d.join("game.kgame")).unwrap().contains("KilnMaps"));

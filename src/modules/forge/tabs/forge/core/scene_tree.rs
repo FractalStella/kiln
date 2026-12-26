@@ -4,6 +4,7 @@ use super::add_part::picture;
 use super::kinds::{self, Glyph};
 use super::*;
 use crate::theme::size;
+use crate::ui::egui_util::dropped;
 use crate::ui::tree_list::{Part, Row};
 use eframe::egui::{Align2, FontId, Rect, vec2};
 
@@ -131,7 +132,7 @@ impl Engine {
                 let at = rect.center_top() + vec2(0.0, 18.0);
                 ui.painter().text(at, Align2::CENTER_CENTER, "Drop here to place it in the scene", font, theme::TEXT);
             }
-            if let Some(p) = spot.dnd_release_payload::<String>() {
+            if let Some(p) = dropped::<String>(&spot) {
                 drop_into_node(acts, ".", &p);
             }
         });
@@ -287,12 +288,12 @@ impl Engine {
         if resp.double_clicked() {
             acts.push(Act::StartRename(path.to_string()));
         }
-        if let Some(d) = resp.dnd_release_payload::<super::types::NodeDrop>() {
+        if let Some(d) = dropped::<super::types::NodeDrop>(&resp) {
             if d.from != "." && d.from != path && !path.starts_with(&format!("{}/", d.from)) {
                 acts.push(Act::Reparent(d.from.clone(), path.to_string()));
             }
         }
-        if let Some(p) = resp.dnd_release_payload::<String>() {
+        if let Some(p) = dropped::<String>(&resp) {
             if p.starts_with("res://") || p.starts_with("part:") {
                 drop_into_node(acts, path, &p);
             } else if *p != path {

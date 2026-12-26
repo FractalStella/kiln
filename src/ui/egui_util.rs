@@ -32,3 +32,13 @@ pub fn typed_field(ui: &mut egui::Ui, id: egui::Id, current: String, width: f32,
     }
     response.changed().then_some(buffer)
 }
+
+/// What was dropped on `target` in this frame, when it is a `T`. For a place that takes several kinds of things: egui's
+/// `dnd_release_payload` throws away a payload of another kind, so the question for the next kind finds nothing.
+pub fn dropped<T: std::any::Any + Send + Sync>(target: &egui::Response) -> Option<std::sync::Arc<T>> {
+    egui::DragAndDrop::has_payload_of_type::<T>(&target.ctx).then(|| target.dnd_release_payload::<T>()).flatten()
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/ui/egui_util/tests.rs"]
+mod tests;

@@ -42,6 +42,9 @@ var autosave_on_scene_change := false
 var autosave_on_quit := false
 ## Keeps a small picture with each slot (a grab of the screen, or the one given). Also read from res://kiln/save.json.
 var thumbnails := true
+## What every save is marked with, also those the player makes on the save screen. "chapter" is shown in the slot list:
+## [code]KilnSave.about = {"chapter": "Night 2"}[/code].
+var about := {}
 ## Opens the scene of a loaded slot anew when it is the one that runs already, so what is in it starts from the save.
 ## Off by default: the scene hears [signal loaded] and puts itself right.
 var reopen_scene := false
@@ -58,6 +61,8 @@ var _restorers: Array[Callable] = []
 var _migrations := {}
 # Godot's own choice of language, kept while the player's is in force.
 var _own_locale := ""
+# {slot: what asked last} for the saves whose picture is still to be taken.
+var _late_pictures := {}
 
 
 func _init() -> void:
@@ -261,7 +266,7 @@ func delete_slot(slot: int) -> void:
 			DirAccess.remove_absolute(p)
 
 
-## Writes the game state to [param slot]. [param meta] is shown in the slot list (chapter name, play time). Returns false on failure.
+## Writes the game state to [param slot]. [param meta] is kept with it, on top of [member about]. Returns false on failure.
 func save_game(slot: int, meta: Dictionary = {}, thumbnail: Image = null) -> bool:
 	var parts := {}
 	for key in _parts:
@@ -274,7 +279,7 @@ func save_game(slot: int, meta: Dictionary = {}, thumbnail: Image = null) -> boo
 	var scene_path := ""
 	if get_tree() != null and get_tree().current_scene != null:
 		scene_path = get_tree().current_scene.scene_file_path
-	var payload := {"format": FORMAT, "game_version": game_version, "time": Time.get_unix_time_from_system(), "play_time": play_time, "scene": scene_path, "data": data.duplicate(true), "parts": parts, "extra": extra, "meta": meta}
+	var payload := {"format": FORMAT, "game_version": game_version, "time": Time.get_unix_time_from_system(), "play_time": play_time, "scene": scene_path, "data": data.duplicate(true), "parts": parts, "extra": extra, "meta": about.merged(meta, true)}
 	DirAccess.make_dir_recursive_absolute(_root())
 	var body := var_to_str(payload)
 	# Written next to the slot, then renamed over it, so a crash mid-write leaves the old save whole.
@@ -292,17 +297,44 @@ func save_game(slot: int, meta: Dictionary = {}, thumbnail: Image = null) -> boo
 	if failed or DirAccess.rename_absolute(tmp, slot_file(slot)) != OK:
 		DirAccess.remove_absolute(tmp)
 		return false
-	var img: Image = null
-	if thumbnails:
-		img = thumbnail if thumbnail != null else take_picture()
+	_late_pictures.erase(slot)
+	if not thumbnails:
+		_keep_picture(slot, null)
+	elif thumbnail != null:
+		_keep_picture(slot, thumbnail)
+	elif _next_picture == null and _paused_picture == null and _is_screen_covered():
+		_keep_picture(slot, null)
+		_picture_after_fade(slot)
+	else:
+		_keep_picture(slot, take_picture())
 	_next_picture = null
+	saved.emit(slot)
+	return true
+
+
+func _keep_picture(slot: int, img: Image) -> void:
 	if img == null:
 		if FileAccess.file_exists(thumb_file(slot)):
 			DirAccess.remove_absolute(thumb_file(slot))
 	elif img.save_png(thumb_file(slot) + ".tmp") == OK:
 		DirAccess.rename_absolute(thumb_file(slot) + ".tmp", thumb_file(slot))
-	saved.emit(slot)
-	return true
+
+
+func _is_screen_covered() -> bool:
+	var narration := get_node_or_null("/root/KilnNarration") if is_inside_tree() else null
+	return narration != null and narration.has_method("is_faded") and narration.is_faded()
+
+
+# A game often saves at the start of a scene, while the screen is still black: the picture waits until it can be seen.
+func _picture_after_fade(slot: int) -> void:
+	var turn := RefCounted.new()
+	_late_pictures[slot] = turn
+	while _is_screen_covered():
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	if _late_pictures.get(slot) == turn and has_slot(slot):
+		_late_pictures.erase(slot)
+		_keep_picture(slot, take_picture())
 
 
 ## Saves to the autosave slot (slot 0). Returns false on failure, or when the player turned the [code]autosave[/code] setting off.

@@ -861,6 +861,11 @@ func fade_in(time: float = 0.5) -> void:
 	await tw.finished
 
 
+## True while the colour overlay hides the game, wholly or in part.
+func is_faded() -> bool:
+	return _fade != null and _fade.color.a > 0.0
+
+
 ## Shakes the screen: strength in pixels for time seconds.
 func shake(strength: float = 8.0, time: float = 0.4) -> void:
 	_shake = strength
@@ -1023,7 +1028,7 @@ func open_slots(mode: String = "load", count: int = 12) -> KilnWindow:
 	var save := _save()
 	# Taken before this screen covers the game.
 	var shot: Image = save.take_picture() if mode == "save" and save != null and save.thumbnails else null
-	var panel := _open_screen("SlotScreen", _t("Save game") if mode == "save" else _t("Load game"), 480.0, _slot_panel)
+	var panel := _open_screen("SlotScreen", _t("Save game") if mode == "save" else _t("Load game"), 620.0, _slot_panel)
 	var box: VBoxContainer = panel.find_child("Rows", true, false)
 	var existing := {}
 	if save != null:
@@ -1055,7 +1060,13 @@ func _slot_row(panel: KilnWindow, save: Node, mode: String, slot: int, info: Dic
 	b.name = "Slot%d" % slot
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var slot_name := _t("Autosave") if slot == 0 else "%s %d" % [_t("Slot"), slot]
-	b.text = "%s  -  %s" % [slot_name, _saved_at(int(info["time"])) if not info.is_empty() else _t("empty")]
+	var told: Array[String] = [slot_name]
+	var chapter := str(info.get("meta", {}).get("chapter", ""))
+	if chapter != "":
+		told.append(tr(chapter))
+	told.append(_saved_at(int(info["time"])) if not info.is_empty() else _t("empty"))
+	b.text = "  -  ".join(told)
+	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	b.disabled = save == null or (mode == "load" and info.is_empty())
 	if save == null:
 		b.tooltip_text = _t("This game has no saves")

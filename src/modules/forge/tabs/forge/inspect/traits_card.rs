@@ -6,6 +6,7 @@ use super::panels::{Out, prop_edit, unit_of};
 use super::sections::{self, Row, Shown};
 use super::*;
 use crate::theme::{kit, size};
+use crate::ui::egui_util::dropped;
 use eframe::egui::{RichText, vec2};
 
 /// The room of a mark (reset, link) at the end of a row's name.
@@ -331,10 +332,10 @@ impl Engine {
         if hovering {
             theme::look::tile_edge(ui.painter(), row.rect, theme::look::State::Selected);
         }
-        if takes_file && let Some(dropped) = row.dnd_release_payload::<String>().filter(|p| file_fits(p)) {
+        if takes_file && let Some(dropped) = dropped::<String>(&row).filter(|p| file_fits(p)) {
             acts.push(Act::SetProp(item.n.clone(), dropped.to_string()));
         }
-        if takes_node && let Some(dropped) = row.dnd_release_payload::<super::types::NodeDrop>() {
+        if takes_node && let Some(dropped) = dropped::<super::types::NodeDrop>(&row) {
             let target = if item.t == NODE_PATH && !dropped.path.starts_with('%') {
                 super::panels::relative_path(&self.sel, &dropped.path)
             } else {

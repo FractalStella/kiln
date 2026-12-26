@@ -8,7 +8,8 @@ struct Fields {
 
 impl Fields {
     fn frame(&mut self, events: Vec<egui::Event>) {
-        let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 100.0))), events, ..Default::default() };
+        let input =
+            egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(400.0, 100.0))), events, ..Default::default() };
         let at = &mut self.at;
         crate::theme::run_headless(&self.ctx, input, |ui| {
             ui.horizontal(|ui| {
@@ -39,9 +40,10 @@ fn tab_goes_from_one_number_to_the_next_ready_to_type() {
 }
 
 /// One frame with a button that takes the keyboard when it is clicked, as a row of the scene tree does, above a field.
-fn button_over_field(ctx: &egui::Context, events: Vec<egui::Event>) -> (Option<String>, Pos2) {
-    let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 100.0))), events, ..Default::default() };
-    let mut out = (None, Pos2::ZERO);
+fn button_over_field(ctx: &egui::Context, events: Vec<egui::Event>) -> (Option<String>, egui::Pos2) {
+    let input =
+        egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(400.0, 100.0))), events, ..Default::default() };
+    let mut out = (None, egui::Pos2::ZERO);
     crate::theme::run_headless(ctx, input, |ui| {
         let row = ui.add(crate::theme::kit::Button::new("Another node"));
         if row.clicked() {

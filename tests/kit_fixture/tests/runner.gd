@@ -1294,6 +1294,16 @@ func _goals_saves_and_safe_area() -> void:
 	S.set_setting("autosave", false, false)
 	ok("player can turn autosave off", not S.autosave() and not S.has_slot(0))
 	S.set_setting("autosave", true, false)
+	var narration := get_node("/root/KilnNarration")
+	S.about = {"chapter": "Night 2"}
+	narration._fade.color.a = 1.0
+	ok("a save under a black screen waits for its picture", S.save_game(7, {}) and S._late_pictures.has(7) and not FileAccess.file_exists(S.thumb_file(7)))
+	narration._fade.color.a = 0.0
+	ok("every save is marked with what the game is about", S.read_slot(7)["meta"]["chapter"] == "Night 2")
+	var slots: KilnWindow = narration.open_slots("load")
+	ok("the slot list says the chapter", "Night 2" in slots.find_child("Slot7", true, false).text)
+	slots.closed.emit()
+	S.about = {}
 	S.thumbnails = false
 	ok("save without thumbnails", S.save_game(7, {}) and not FileAccess.file_exists(S.thumb_file(7)))
 	S.thumbnails = true
