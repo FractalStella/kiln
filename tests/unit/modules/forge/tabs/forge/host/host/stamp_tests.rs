@@ -36,4 +36,6 @@ fn a_file_saved_while_forge_was_closed_needs_an_import() {
     assert!(needs_import(dir.path()));
     std::fs::write(dir.path().join("title.ttf.import"), "").unwrap();
     assert!(!needs_import(dir.path()));
+    std::fs::write(dir.path().join("crate.obj"), "").unwrap();
+    assert!(needs_import(dir.path()), "Assets offers to add it to the scene");
 }

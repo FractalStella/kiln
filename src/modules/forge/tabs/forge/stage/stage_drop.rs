@@ -8,7 +8,7 @@ pub(super) fn extension_of(path: &str) -> String {
 pub(super) fn place_method(path: &str) -> Option<&'static str> {
     match extension_of(path).as_str() {
         "tscn" | "scn" | "glb" | "gltf" | "obj" | "fbx" | "dae" => Some("instance"),
-        "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga" => Some("add_image"),
+        "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga" | "hdr" | "exr" => Some("add_image"),
         _ => None,
     }
 }

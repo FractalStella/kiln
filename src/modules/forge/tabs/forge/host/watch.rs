@@ -124,8 +124,10 @@ impl Drop for Watch {
 }
 
 pub(super) const AS_WRITTEN: [&str; 3] = ["tscn", "scn", "tres"];
-pub(super) const IMPORTED: [&str; 14] =
-    ["png", "jpg", "jpeg", "webp", "svg", "wav", "ogg", "mp3", "glb", "gltf", "ttf", "otf", "hdr", "exr"];
+/// What the engine can only load after an import.
+pub(super) const IMPORTED: [&str; 19] = [
+    "png", "jpg", "jpeg", "webp", "svg", "bmp", "tga", "hdr", "exr", "glb", "gltf", "fbx", "obj", "dae", "wav", "ogg", "mp3", "ttf", "otf",
+];
 fn ext(p: &Path) -> String {
     p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase()
 }

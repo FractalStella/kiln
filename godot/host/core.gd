@@ -130,6 +130,10 @@ func _is_node_array(v) -> bool:
 			return true
 	return false
 
+# Why nothing can be added: the node it goes under was not found.
+func _no_parent() -> String:
+	return "Open a scene first" if scene == null else "The node to add it to is gone. Select another one in the scene list"
+
 func _not_loaded(path: String) -> String:
 	return "Could not load " + path.get_file() + ". Select it in Assets and press Reimport, or check that the file is not damaged"
 

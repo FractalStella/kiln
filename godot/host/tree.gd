@@ -29,7 +29,7 @@ func _api_add_custom(a):
 func _api_add(a):
 	var parent = _node(a[0])
 	if parent == null:
-		return _err("No parent")
+		return _err(_no_parent())
 	if not ClassDB.class_exists(a[1]) or not ClassDB.can_instantiate(a[1]):
 		return _err("Unknown node type " + str(a[1]))
 	var n: Node = ClassDB.instantiate(a[1])
@@ -41,7 +41,7 @@ func _api_add(a):
 func _api_instance(a):
 	var parent = _node(a[0])
 	if parent == null:
-		return _err("No parent")
+		return _err(_no_parent())
 	var ps = load(a[1])
 	# An .obj is only a mesh to the engine.
 	if ps is Mesh:
@@ -192,7 +192,7 @@ func _api_copy(a):
 func _api_paste(a):
 	var parent = _node(a[0])
 	if parent == null:
-		return _err("No parent")
+		return _err(_no_parent())
 	if clip.is_empty():
 		return _err("Nothing copied")
 	var out := []
@@ -367,7 +367,7 @@ func _api_scene_group_change(a):
 func _api_add_image(a):
 	var parent = _node(a[0])
 	if parent == null:
-		return _err("No parent")
+		return _err(_no_parent())
 	var tex = load(a[1])
 	if not (tex is Texture2D):
 		return _err(_not_loaded(str(a[1])))
@@ -387,7 +387,7 @@ func _api_add_image(a):
 func _api_add_sound(a):
 	var parent = _node(a[0])
 	if parent == null:
-		return _err("No parent")
+		return _err(_no_parent())
 	var stream = load(a[1])
 	if not (stream is AudioStream):
 		return _err(_not_loaded(str(a[1])))
@@ -452,7 +452,7 @@ func _least_size(n: Node):
 func _api_add_kind(a):
 	var parent = _node(a[0])
 	if parent == null:
-		return _err("No parent")
+		return _err(_no_parent())
 	var cls: String = str(a[1])
 	if not ClassDB.class_exists(cls) or not ClassDB.can_instantiate(cls):
 		return _err("Unknown kind " + cls)
