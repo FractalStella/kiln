@@ -32,20 +32,20 @@ impl Engine {
         let recent_scenes: Vec<PathBuf> = self.recent_scenes();
         // A game always has files, so an empty list is one that is still being read.
         let listed: bool = !self.files.is_empty();
-        // game.kgame is on disk: read it every two seconds, not every frame.
-        let main: Option<String> = {
+        // game.kgame and the scenes are on disk: read them every two seconds, not every frame.
+        let (main, kind): (Option<String>, &'static str) = {
             let key = egui::Id::unique(("home_main_scene", &project));
             let at = ui.input(|i| i.time);
-            match ui.data(|d| d.get_temp::<(f64, Option<String>)>(key)) {
-                Some((when, main)) if at - when < 2.0 => main,
+            match ui.data(|d| d.get_temp::<(f64, Option<String>, &'static str)>(key)) {
+                Some((when, main, kind)) if at - when < 2.0 => (main, kind),
                 _ => {
                     let main = crate::project::godot::main_scene(&project);
-                    ui.data_mut(|d| d.insert_temp(key, (at, main.clone())));
-                    main
+                    let kind = main.as_deref().map_or("", |main| super::start::scene_kind(&project, main));
+                    ui.data_mut(|d| d.insert_temp(key, (at, main.clone(), kind)));
+                    (main, kind)
                 }
             }
         };
-        let kind: &'static str = super::start::project_kind(&project);
         let engine_ready: bool = self.host.as_ref().is_some_and(|host| host.is_ready());
         if self.xf.x.home_lint_at.map_or(true, |t| t.elapsed() > Duration::from_secs(4)) && engine_ready {
             self.xf.x.home_lint_at = Some(Instant::now());
