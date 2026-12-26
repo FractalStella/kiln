@@ -1,4 +1,5 @@
 use super::{Host, Ide, Level, Peek};
+use crate::csharp::server::{Edit, offset};
 use crate::ui::dialog::{self, Answer, Dialog};
 use crate::ui::theme;
 use eframe::egui::{self, Key, RichText, vec2};
@@ -162,11 +163,7 @@ impl Ide {
                     list.sort_by_key(|e| (e.ticked.is_none(), e.from));
                     let asks = list.iter().filter(|e| e.ticked.is_some()).count();
                     for e in list.iter_mut().take(asks.max(30)) {
-                        let l = lines.get(e.from.0 as usize).map(|l| l.trim()).unwrap_or("");
-                        let row = RichText::new(format!("{:>5}  {l}", e.from.0 + 1))
-                            .monospace()
-                            .size(crate::theme::text::BODY)
-                            .color(theme::TEXT_MUTED);
+                        let row = renamed_row(ui, e, lines.get(e.from.0 as usize).copied().unwrap_or(""));
                         match &mut e.ticked {
                             Some(on) => theme::kit::checkbox(ui, on, row).on_hover_text("This may be something else with the same name"),
                             // Under each other, with or without a box.
@@ -175,7 +172,7 @@ impl Ide {
                                 ui.horizontal(|ui| {
                                     ui.spacing_mut().item_spacing.x = 0.0;
                                     ui.add_space(indent);
-                                    ui.label(row)
+                                    ui.add(egui::Label::new(row).wrap())
                                 })
                                 .inner
                             }
@@ -194,6 +191,27 @@ impl Ide {
         }
         self.rename_preview = answer.waiting().then_some((shown, asked));
     }
+}
+
+/// A line as it will be, in its parts: before the new text, the new text, and after it.
+pub(super) fn renamed_line(line: &str, edit: &Edit) -> [String; 3] {
+    let at = |col: u32| offset(line, 0, col);
+    let (from, to) = (at(edit.from.1), if edit.to.0 == edit.from.0 { at(edit.to.1) } else { line.len() });
+    [line[..from].trim_start().into(), edit.text.clone(), line[to.max(from)..].trim_end().into()]
+}
+
+/// A row of the rename window: the line's number and the line, with the new name picked out.
+fn renamed_row(ui: &egui::Ui, edit: &Edit, line: &str) -> egui::text::LayoutJob {
+    let part = |color| egui::TextFormat {
+        valign: ui.text_valign(),
+        ..egui::TextFormat::simple(egui::FontId::monospace(theme::text::BODY), color)
+    };
+    let [before, new, after] = renamed_line(line, edit);
+    let mut row = egui::text::LayoutJob::default();
+    row.append(&format!("{:>5}  {before}", edit.from.0 + 1), 0.0, part(theme::TEXT_MUTED));
+    row.append(&new, 0.0, part(theme::TEXT));
+    row.append(&after, 0.0, part(theme::TEXT_MUTED));
+    row
 }
 
 fn show_lines(ui: &mut egui::Ui, p: &Peek) {

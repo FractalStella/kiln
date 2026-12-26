@@ -78,3 +78,19 @@ fn the_window_is_as_tall_as_its_results_and_rows_are_left_aligned() {
     assert!((all - one - 5.0 * ROW_H).abs() < 2.0, "six rows against one: {all} {one}");
     assert!((one - none).abs() < 2.0, "nothing found leaves no tall empty box: {one} {none}");
 }
+
+#[test]
+fn the_only_result_is_in_view() {
+    let ctx = egui::Context::default();
+    let mut search = Search { query: "about".into(), ..Default::default() };
+    let list = ["Save", "About"].map(entry);
+    let mut out = frame(&ctx, &mut search, &list);
+    for _ in 0..3 {
+        out = frame(&ctx, &mut search, &list);
+    }
+    let whole = out.shapes.iter().any(|s| match &s.shape {
+        egui::Shape::Text(t) => t.galley.text() == "About" && s.clip_rect.contains_rect(t.visual_bounding_rect()),
+        _ => false,
+    });
+    assert!(whole, "the title strip leaves room for the row");
+}

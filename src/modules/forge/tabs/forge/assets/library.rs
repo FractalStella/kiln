@@ -189,6 +189,28 @@ fn kiln_folder_boilerplate(relative: &str) -> bool {
     })
 }
 
+/// A file the engine writes beside another, never listed.
+fn engine_sidecar(path: &Path) -> bool {
+    crate::util::files::has_ext(path, &["import", "uid"])
+}
+
+/// How many files a folder holds.
+#[derive(Default)]
+struct Inside {
+    shown: usize,
+    /// Kiln's own, left out of the list (`internal_file`).
+    hidden: usize,
+}
+
+impl Inside {
+    fn label(&self) -> String {
+        match self {
+            Inside { shown: 0, hidden: 1.. } => "Kiln's own files".into(),
+            Inside { shown, .. } => crate::util::text::pl(format!("{shown} file(s)")),
+        }
+    }
+}
+
 fn internal_file(path: &Path, relative: &str) -> bool {
     kiln_folder_boilerplate(relative)
         || !show_internal()
@@ -705,7 +727,7 @@ impl Engine {
         let scope: String = self.library_scope();
         let prefix: String = if scope.is_empty() { String::new() } else { format!("{scope}/") };
         let browse: bool = chip == 0 && query.trim().is_empty();
-        let mut folders: BTreeMap<String, usize> = BTreeMap::new();
+        let mut folders: BTreeMap<String, Inside> = BTreeMap::new();
         let mut files: Vec<Entry> = Vec::new();
         for (path, _, is_dir) in &self.files {
             let relative: String = res_path(project, path);
@@ -719,10 +741,9 @@ impl Engine {
                     continue;
                 }
                 if let Some((first, _)) = inner.split_once('/') {
-                    if !*is_dir {
-                        *folders.entry(first.to_string()).or_default() += usize::from(
-                            !path.extension().is_some_and(|ext| ext == "import" || ext == "uid") && !internal_file(path, short),
-                        );
+                    if !*is_dir && !engine_sidecar(path) {
+                        let inside = folders.entry(first.to_string()).or_default();
+                        if internal_file(path, short) { inside.hidden += 1 } else { inside.shown += 1 }
                     }
                     continue;
                 }
@@ -733,7 +754,7 @@ impl Engine {
             } else if *is_dir {
                 continue;
             }
-            if path.extension().is_some_and(|ext| ext == "import" || ext == "uid") || internal_file(path, short) {
+            if engine_sidecar(path) || internal_file(path, short) {
                 continue;
             }
             let class: FileClass = file_class(path);
@@ -791,12 +812,12 @@ impl Engine {
                 hot,
             });
         }
-        for (name, count) in folders {
+        for (name, inside) in folders {
             let path: PathBuf = project.join(&prefix).join(&name);
             entries.push(Entry {
                 payload: format!("res://{prefix}{name}"),
                 title: name,
-                sub: if count == 1 { "1 file".into() } else { crate::util::text::pl(format!("{count} file(s)")) },
+                sub: inside.label(),
                 glyph: Glyph::Folder,
                 thumb: None,
                 path: Some(path),
@@ -1040,6 +1061,21 @@ impl Engine {
         }
     }
 
+    /// Whether the details of the picked file may be shown. They make the tiles move, so they wait until the click that
+    /// picked it can no longer become a double click: its second half would land on another file.
+    fn details_settled(&self, ui: &egui::Ui, picked: bool) -> bool {
+        let id = egui::Id::unique("lib_details_shown");
+        let shown = picked && ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+        let double_click = ui.ctx().options(|o| o.input_options.max_double_click_delay) as f32;
+        let since = ui.input(|i| i.pointer.time_since_last_click());
+        if picked && !shown && since <= double_click {
+            ui.ctx().request_repaint_after(Duration::from_secs_f32(double_click - since) + Duration::from_millis(20));
+            return false;
+        }
+        ui.data_mut(|d| d.insert_temp(id, picked));
+        picked
+    }
+
     pub(super) fn library_tab(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let Some(project) = self.project() else { return };
         self.fcol.ensure(&project);
@@ -1067,7 +1103,8 @@ impl Engine {
             self.apply_folder_cmd(tree_cmd, acts, ui.ctx());
         }
         let picked: Option<PathBuf> = self.file_sel.clone().filter(|path| path.is_file() && path.starts_with(&project));
-        if let Some(path) = picked {
+        let settled = self.details_settled(ui, picked.is_some());
+        if let Some(path) = picked.filter(|_| settled) {
             let narrow: bool = ui.available_width() < 620.0;
             if !narrow || !super::assets::params_for(&path).is_empty() {
                 let class: FileClass = file_class(&path);
@@ -1094,10 +1131,20 @@ impl Engine {
         }
         if entries.is_empty() {
             ui.add_space(8.0);
+            let folder = format!("{}/", self.library_scope());
+            let kept_here = || {
+                self.files.iter().any(|(path, _, is_dir)| {
+                    let file = res_path(&project, path);
+                    let file = file.trim_start_matches("res://");
+                    !is_dir && file.starts_with(&folder) && internal_file(path, file)
+                })
+            };
             let text: &str = if !self.xf.lib_q.is_empty() {
                 "Nothing matches that search."
             } else if self.xf.x.lib_dir.is_empty() {
                 "No files. Import pictures and sounds, or create a scene."
+            } else if kept_here() {
+                "Only Kiln's own files are here. Drag files here, or use + New."
             } else {
                 "This folder is empty. Drag files here from another folder, or use + New."
             };
@@ -1222,7 +1269,7 @@ impl Engine {
                                                 .as_ref()
                                                 .map_or(picture.shrink(1.0), |r| fitted(&ctx, &project, r, picture.shrink(1.0))),
                                             Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                                            crate::theme::TEXT,
+                                            crate::theme::NO_TINT,
                                         );
                                     }
                                     None if is_folder => {
@@ -1333,7 +1380,7 @@ impl Engine {
                                                 id,
                                                 entry.thumb.as_ref().map_or(slot, |r| fitted(&ctx, &project, r, slot)),
                                                 Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                                                crate::theme::TEXT,
+                                                crate::theme::NO_TINT,
                                             );
                                         }
                                         None => kind_glyphs::paint(&painter, rect.left_center() + vec2(16.0, 0.0), entry.glyph, tint),
@@ -1478,7 +1525,7 @@ Double-click to open. Drop files on it to move them in.",
                                                 id,
                                                 shown,
                                                 Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                                                crate::theme::TEXT,
+                                                crate::theme::NO_TINT,
                                             );
                                         }
                                     } else {

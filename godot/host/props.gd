@@ -159,8 +159,23 @@ func _api_props(a):
 			if not shown.begins_with("[") or back[1] is Array:
 				item["d"] = shown
 				item["r"] = true
+		if v == null:
+			var used = _theme_value(o, p.name)
+			if used != null:
+				item["s"] = _show(used, p.type)
 		out.append(item)
 	return _ok({"props": out, "cls": o.get_class()})
+
+# What a theme value of a screen node is while the node has none of its own: from the theme, not 0 or no colour.
+func _theme_value(o: Object, name: String):
+	match name.get_slice("/", 0):
+		"theme_override_colors":
+			return o.get_theme_color(name.get_slice("/", 1))
+		"theme_override_constants":
+			return o.get_theme_constant(name.get_slice("/", 1))
+		"theme_override_font_sizes":
+			return o.get_theme_font_size(name.get_slice("/", 1))
+	return null
 
 func _api_tool_button(a):
 	var o := _target([a[0], a[1]])

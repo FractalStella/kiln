@@ -27,7 +27,7 @@ fn hub_pages_draw_and_show_what_they_are_for() {
     for (i, (t, shows)) in [
         (hub::HTab::Kits, "Install / update selected"),
         (hub::HTab::Cast, "Pick a character on the left."),
-        (hub::HTab::Moments, "Pick a moment on the left. Events unlock it by its id."),
+        (hub::HTab::Moments, "No moments yet. Add one with + Moment. Events and scripts unlock it by its id."),
         (hub::HTab::Ledger, "The list and its problems"),
         (hub::HTab::Fire, "Advanced"),
         (hub::HTab::Events, "Pick an event on the left, or make one."),

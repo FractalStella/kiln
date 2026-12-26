@@ -44,14 +44,10 @@ pub(super) fn managed(project: &Path) -> Vec<String> {
     out
 }
 
-fn split(list: &str) -> Vec<String> {
-    list.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()
-}
-
 pub(super) fn merged_filter(project: &Path, existing: &str) -> String {
     let ours = managed(project);
     let all_known: Vec<&str> = EDITOR_ONLY.to_vec();
-    let mut keep: Vec<String> = split(existing)
+    let mut keep: Vec<String> = crate::util::text::names(existing)
         .into_iter()
         .filter(|e| {
             !all_known.contains(&e.as_str())
@@ -76,7 +72,7 @@ pub(super) fn apply(project: &Path) -> anyhow::Result<usize> {
     for line in text.lines() {
         if let Some(rest) = line.strip_prefix("include_filter=") {
             let old = rest.trim().trim_matches('"');
-            let mut list = split(old);
+            let mut list = crate::util::text::names(old);
             for wanted in RUNTIME_DATA {
                 if !list.iter().any(|x| x == wanted) {
                     list.push(wanted.to_string());

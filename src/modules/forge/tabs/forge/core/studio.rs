@@ -434,7 +434,7 @@ pub(super) fn gacha_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
               row(ui, "Spark at (pulls)", |ui| { let mut v = b["spark"].as_i64().unwrap_or(0); if ui.add(crate::theme::kit::DragValue::new(&mut v).range(0..=10000)).changed() { b["spark"] = json!(v); ch = true; } });
               theme::section(ui, "Items in the pool"); crate::theme::note(ui, crate::theme::Tone::Teal, "Type the ids of items separated by commas."); 
               let top = b["top"].as_str().unwrap_or("5").to_string();
-              for (k, l) in [("pool", "Top pool (comma)"), ("featured", "Featured (comma)")] { row(ui, l, |ui| { let mut s = crate::util::json::strings(&b[k][top.as_str()]).join(", "); if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(260.0)).changed() { b[k][top.as_str()] = json!(s.split(',').map(|x| x.trim()).filter(|x| !x.is_empty()).collect::<Vec<_>>()); ch = true; } }); }
+              for (k, l) in [("pool", "Top pool"), ("featured", "Featured")] { row(ui, l, |ui| { let id = ui.scope_id().with(("gacha_names", k)); ch |= super::data_editors::names_field(ui, id, &mut b[k], top.as_str(), 260.0, "sword, bow"); }); }
             }
             theme::section(ui, "Test the odds"); crate::theme::note(ui, crate::theme::Tone::Teal, "Runs this banner's rules many times in Kiln. The game rolls its own random numbers, so this is the long-run odds.");
             theme::row(ui, |ui| { ui.add(crate::theme::kit::DragValue::new(&mut st.sim_n).range(1_000..=5_000_000).speed(1000.0).prefix("pulls: ")); if theme::primary_button(ui, "", "Simulate", "Run the pity rules this many times").clicked() { st.sim = Some(simulate(&st.gacha["banners"][sel], st.sim_n, 7)); } if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete banner").color(crate::theme::DANGER)).clicked() { del = true; } });
@@ -492,15 +492,9 @@ pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
                     }
                 });
                 row(ui, "Needs", |ui| {
-                    let mut n = g["needs"].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(", ");
-                    if ui
-                        .add(crate::theme::kit::TextEdit::singleline(&mut n).desired_width(320.0))
-                        .on_hover_text("Goal ids, separated by commas: earned once all of them are")
-                        .changed()
-                    {
-                        g["needs"] = json!(n.split(',').map(str::trim).filter(|x| !x.is_empty()).collect::<Vec<_>>());
-                        save = true;
-                    }
+                    let id = ui.scope_id().with(("goal_needs", i));
+                    save |= super::data_editors::names_field(ui, id, g, "needs", 320.0, "first_win, boss_1");
+                    ui.label(RichText::new("Earned once all of these are earned").color(theme::TEXT_MUTED));
                 });
                 if theme::sbtn(ui, "Delete").clicked() {
                     del = Some(i);

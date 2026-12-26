@@ -8,9 +8,9 @@ use std::{
 };
 
 pub fn build_files(d: &Dialogue, name: &str, image_png: &dyn Fn(u32) -> Option<Vec<u8>>) -> anyhow::Result<Vec<(String, Vec<u8>)>> {
-    // KilnDialogueBox shows the lines through the Narration package, so both go with every export.
+    // KilnDialogueBox shows the lines through the Narration package, which goes with every export, as what both need.
     let mut files: Vec<(String, Vec<u8>)> =
-        ["dialogue", "narration"].iter().filter_map(|id| crate::project::packages::package(id)).flat_map(|p| p.game_files("")).collect();
+        crate::project::packages::with_required(&["dialogue"]).into_iter().flat_map(|p| p.game_files("")).collect();
     let png: HashMap<u32, Vec<u8>> =
         d.characters.iter().flat_map(|c| c.portraits.iter()).filter_map(|p| p.tex).filter_map(|t| image_png(t).map(|b| (t, b))).collect();
     let story = game_file(d, name, &|t| png.contains_key(&t))?;

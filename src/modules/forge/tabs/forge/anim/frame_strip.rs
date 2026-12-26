@@ -161,7 +161,7 @@ impl Engine {
                                     texture,
                                     Rect::from_center_size(pos2(rect.center().x, rect.top() + CELL * 0.5), size),
                                     uv,
-                                    crate::theme::TEXT,
+                                    crate::theme::NO_TINT,
                                 );
                             }
                         }

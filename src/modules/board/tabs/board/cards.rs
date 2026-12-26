@@ -248,7 +248,7 @@ impl Board {
             self.settings = Some(self.add_board(bd));
             return;
         };
-        let name = free_name(1, |n| if n == 1 { format!("{} copy", old.name) } else { format!("{} copy {n}", old.name) }, named);
+        let name = numbered_name(&format!("{} copy", old.name), " ", named);
         let numbered = |n: usize| {
             let n = n.to_string();
             old.key.chars().take(KEY_MOST - n.len()).chain(n.chars()).collect::<String>()

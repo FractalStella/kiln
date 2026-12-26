@@ -97,6 +97,31 @@ static Value fitted(const Value &p_value, rt::value::Type p_type) {
 			p_value);
 }
 
+// inkcpp reports a story it cannot play by throwing; where the engine is built without exceptions (web) it ends the
+// program instead: Story checks what it exports, and a game is tried on a desktop first.
+#ifdef INKCPP_NO_EXCEPTIONS
+#define TRY_INK(m_code) m_code
+#else
+#define TRY_INK(m_code)                \
+	try {                              \
+		m_code                         \
+	} catch (const std::exception &e) { \
+		error = e.what();              \
+		return false;                  \
+	}
+#endif
+
+// inkcpp's own picture of the place. False when it cannot make one: a save then goes on from the last choice, where a
+// thrown error would end the game.
+static bool take_shot(const rt::runner &p_runner, std::string &r_shot, bool &r_fits_changed_story, std::string &error) {
+	TRY_INK({
+		std::unique_ptr<rt::snapshot> shot(p_runner->create_snapshot());
+		r_shot = std::string((const char *)shot->get_data(), shot->get_data_len());
+		r_fits_changed_story = shot->can_be_migrated();
+	})
+	return true;
+}
+
 struct Player::Inner {
 	std::string bytes; // inkcpp reads the story from here for as long as it plays
 	uint64_t hash = 0;
@@ -127,26 +152,14 @@ struct Player::Inner {
 
 	// Inside a tunnel or a thread a snapshot only fits the same story: the checkpoint before it stays.
 	void remember(const std::string &p_knot) {
-		std::unique_ptr<rt::snapshot> shot(runner->create_snapshot());
-		if (shot->can_be_migrated()) {
-			last = { std::string((const char *)shot->get_data(), shot->get_data_len()), p_knot, values() };
+		std::string shot;
+		std::string error;
+		bool fits_changed_story = false;
+		if (take_shot(runner, shot, fits_changed_story, error) && fits_changed_story) {
+			last = { shot, p_knot, values() };
 		}
 	}
 };
-
-// inkcpp reports a story it cannot play by throwing; where the engine is built without exceptions (web) it ends the
-// program instead: Story checks what it exports, and a game is tried on a desktop first.
-#ifdef INKCPP_NO_EXCEPTIONS
-#define TRY_INK(m_code) m_code
-#else
-#define TRY_INK(m_code)                \
-	try {                              \
-		m_code                         \
-	} catch (const std::exception &e) { \
-		error = e.what();              \
-		return false;                  \
-	}
-#endif
 
 Player::Player() = default;
 Player::~Player() = default;
@@ -337,10 +350,10 @@ bool Player::set_variable(const std::string &p_name, const Value &p_value) {
 Save Player::save() const {
 	Save out;
 	if (in) {
-		std::unique_ptr<rt::snapshot> shot(in->runner->create_snapshot());
+		bool fits_changed_story = false;
+		take_shot(in->runner, out.now, fits_changed_story, out.error);
 		out.story = in->hash;
 		out.word_size = sizeof(size_t);
-		out.now = std::string((const char *)shot->get_data(), shot->get_data_len());
 		out.last = in->last;
 	}
 	return out;

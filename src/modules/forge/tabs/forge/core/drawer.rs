@@ -16,7 +16,7 @@ impl Engine {
             self.xf.x.drawer = false;
             return;
         }
-        if ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+        if theme::esc(ctx) {
             self.xf.x.drawer = false;
             return;
         }

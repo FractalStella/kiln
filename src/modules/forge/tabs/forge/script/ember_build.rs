@@ -109,13 +109,6 @@ impl Engine {
         }
     }
 
-    /// The names of the paused game's calls. None for those that the compiler made, which are not shown.
-    pub(super) fn call_names(&self, frames: &[(String, i64, String)]) -> Vec<Option<String>> {
-        let is_ember = |f: &(String, i64, String)| dot_ember::is_ember(Path::new(&f.0));
-        let game = self.xf.x.ember.game.as_ref().filter(|_| frames.iter().any(is_ember));
-        game.and_then(|game| game.calls(frames)).unwrap_or_else(|| frames.iter().map(|f| Some(f.2.clone())).collect())
-    }
-
     /// All variables of a call are here: an Ember one gets them as they are written in the script.
     pub(super) fn name_variables(&mut self) {
         let Some((game, paused)) = self.xf.x.ember.game.as_ref().zip(self.paused.as_mut()) else { return };

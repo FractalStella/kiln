@@ -24,10 +24,6 @@ pub fn project_root(file: &Path) -> Option<PathBuf> {
     file.ancestors().skip(1).find(|folder| folder.join(crate::project::godot::GAME_FILE).is_file()).map(Path::to_path_buf)
 }
 
-pub fn resource_path(root: &Path, file: &Path) -> String {
-    format!("res://{}", file.strip_prefix(root).unwrap_or(file).to_string_lossy().replace('\\', "/"))
-}
-
 impl LintWorker {
     pub fn start(engine: &Path, project: &Path) -> anyhow::Result<LintWorker> {
         let mut child: Child = crate::platform::engine::script_command(engine, "lint-server", SERVER_SCRIPT, Some(project), &[])?

@@ -189,3 +189,18 @@ pub fn no_minus_zero(number: String) -> String {
         _ => number,
     }
 }
+
+/// The first of `name(from)`, `name(from + 1)`... that is not taken.
+pub fn free_name(from: usize, name: impl Fn(usize) -> String, taken: impl Fn(&str) -> bool) -> String {
+    (from..).map(name).find(|n| !taken(n)).unwrap_or_default()
+}
+
+/// `base`, or when it is taken the first free one of `base` + `gap` + 2, 3...
+pub fn numbered_name(base: &str, gap: &str, taken: impl Fn(&str) -> bool) -> String {
+    free_name(1, |n| if n == 1 { base.to_string() } else { format!("{base}{gap}{n}") }, taken)
+}
+
+/// The names in a list typed with commas between them.
+pub fn names(typed: &str) -> Vec<String> {
+    typed.split(',').map(str::trim).filter(|name| !name.is_empty()).map(String::from).collect()
+}

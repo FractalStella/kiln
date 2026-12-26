@@ -293,7 +293,7 @@ impl KitEditors {
             }
         }
         if response.drag_started() {
-            self.drag_from = ui.input(|i| i.pointer.press_origin());
+            self.drag_from = crate::ui::pointer::drag_start(&response);
         }
         if let (Some(from), Some(now)) = (self.drag_from, response.interact_pointer_pos()) {
             painter.rect_stroke(Rect::from_two_pos(from, now), 0.0, Stroke::new(1.0, theme::ACCENT), StrokeKind::Inside);

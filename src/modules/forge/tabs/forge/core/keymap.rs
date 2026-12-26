@@ -138,6 +138,7 @@ pub static KEYS: KeyList = KeyList::new(
             "Mouse",
             &[
                 mouse("pick", "Pick", "Click, or drag a box to pick several"),
+                mouse("pick_more", "Add to what is picked", "Ctrl+click; in the scene tree Shift+click picks all up to there"),
                 mouse("under", "List the nodes under the pointer", "Alt+right click"),
                 mouse("look", "Look and fly", "Hold the right mouse button"),
                 mouse("orbit", "Orbit", "Alt+left drag; middle drag with Godot or Blender navigation"),
@@ -200,9 +201,8 @@ impl Engine {
             "undo" => acts.push(Act::UndoAny),
             "redo" => acts.push(Act::RedoAny),
             "new_scene" => {
-                if let Some(project) = self.project() {
-                    let flat3d: bool = self.scene.as_ref().is_some_and(|s| s.is3d);
-                    self.dlg = Some(Dlg::NewScene { dir: project, name: "new_scene".into(), root: if flat3d { 1 } else { 0 } });
+                if self.project().is_some() {
+                    self.ask_new_scene();
                 }
             }
             "close_scene" => self.close_tabs(vec![current]),

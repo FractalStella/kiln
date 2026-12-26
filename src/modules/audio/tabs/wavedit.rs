@@ -867,8 +867,7 @@ impl WaveEdit {
         let x_of = |s: usize| rect.left() + ((s as f64 - scroll) / per) as f32;
         let at_x = |x: f32| (scroll + (x - rect.left()) as f64 * per).clamp(0.0, n as f64) as usize;
         if let Some(q) = resp.interact_pointer_pos() {
-            if resp.drag_started() {
-                let origin = ui.input(|i| i.pointer.press_origin()).unwrap_or(q);
+            if let Some(origin) = crate::ui::pointer::drag_start(&resp) {
                 let s = at_x(origin.x);
                 self.stop();
                 if ui.input(|i| i.modifiers.shift) {

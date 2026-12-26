@@ -184,9 +184,7 @@ func _api_mesh_collision(a):
 		if not in_body:
 			entries.append(_added(cs))
 	if in_body:
-		var made := _added(body)
-		made["owned"] = body.get_children()
-		entries = [made]
+		entries = [_added(body)]
 		last = body
 	_record({"k": "multi", "entries": entries})
 	return _ok({"path": _path(last)})
@@ -610,7 +608,6 @@ func _api_physical_bones(a):
 	holder.name = "PhysicalBoneSimulator3D"
 	n.add_child(holder, true)
 	holder.owner = scene
-	var owned := []
 	for i in n.get_bone_count():
 		var after: PackedInt32Array = n.get_bone_children(i)
 		if after.is_empty():
@@ -639,14 +636,11 @@ func _api_physical_bones(a):
 		holder.add_child(bone, true)
 		bone.owner = scene
 		cs.owner = scene
-		owned.append_array([bone, cs])
-	if owned.is_empty():
+	if holder.get_child_count() == 0:
 		n.remove_child(holder)
 		holder.free()
 		return _err("This skeleton has no bones to give a body")
-	var made := _added(holder)
-	made["owned"] = owned
-	_record(made)
+	_record(_added(holder))
 	return _ok({"path": _path(holder)})
 
 # ---- Grid maps
@@ -729,7 +723,7 @@ func _api_scatter(a):
 func _api_match_view(a):
 	var n = _node(a[0])
 	if n is Camera2D:
-		var shown: Transform2D = view.canvas_transform
+		var shown: Transform2D = view.global_canvas_transform
 		var zoom: Vector2 = shown.get_scale().max(Vector2.ONE * 0.001)
 		var game := float(ProjectSettings.get_setting("display/window/size/viewport_width", 1152))
 		_record({"k": "multi", "entries": [_prop_entry(n, "global_position", shown.affine_inverse() * (Vector2(view.size) * 0.5)), _prop_entry(n, "zoom", zoom * game / maxf(view.size.x, 1.0))]})

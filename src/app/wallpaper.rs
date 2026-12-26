@@ -109,12 +109,7 @@ pub fn add_own(src: &Path) -> anyhow::Result<String> {
         |s| s.to_string_lossy().chars().filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_')).take(60).collect(),
     );
     let stem = if stem.trim().is_empty() { "picture".to_string() } else { stem.trim().to_string() };
-    let mut name = stem.clone();
-    let mut n = 2;
-    while folder.join(format!("{name}.png")).exists() {
-        name = format!("{stem} {n}");
-        n += 1;
-    }
+    let name = crate::util::text::numbered_name(&stem, " ", |name| folder.join(format!("{name}.png")).exists());
     img.save_with_format(folder.join(format!("{name}.png")), image::ImageFormat::Png)?;
     forget_own();
     Ok(format!("own:{name}"))

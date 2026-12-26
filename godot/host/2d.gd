@@ -415,7 +415,7 @@ func _api_tileset_make(a):
 	return _ok({"grid": [gx, gy]})
 
 func _cell_at(n: TileMapLayer, sx: float, sy: float) -> Vector2i:
-	var p: Vector2 = view.canvas_transform.affine_inverse() * Vector2(sx, sy)
+	var p: Vector2 = view.global_canvas_transform.affine_inverse() * Vector2(sx, sy)
 	return n.local_to_map(n.to_local(p))
 
 # A stroke on a TileMapLayer or a GridMap, from press to release, is one undo step.
@@ -639,7 +639,7 @@ func _api_poly_get(a):
 		kind = "line"
 	if kind == "":
 		return _ok({"kind": ""})
-	var t: Transform2D = n.get_global_transform_with_canvas()
+	var t: Transform2D = _in_view(n)
 	var out: Array = []
 	for p in pts:
 		out.append([p.x, p.y])
@@ -695,12 +695,12 @@ func _lamp_reach(n: PointLight2D) -> float:
 func _api_shape2d(a):
 	var n = _node(a[0])
 	if n is AudioStreamPlayer2D or (n is PointLight2D and _lamp_reach(n) > 0.0):
-		var at: Transform2D = n.get_global_transform_with_canvas()
+		var at: Transform2D = _in_view(n)
 		var reach: float = n.max_distance if n is AudioStreamPlayer2D else _lamp_reach(n) * n.texture_scale
 		return _ok({"kind": "circle", "range": true, "r": reach, "gt": [at.x.x, at.x.y, at.y.x, at.y.y, at.origin.x, at.origin.y]})
 	if not (n is CollisionShape2D) or n.shape == null:
 		return _ok({"kind": ""})
-	var t: Transform2D = n.get_global_transform_with_canvas()
+	var t: Transform2D = _in_view(n)
 	var gt: Array = [t.x.x, t.x.y, t.y.x, t.y.y, t.origin.x, t.origin.y]
 	var sh: Shape2D = n.shape
 	if sh is RectangleShape2D:

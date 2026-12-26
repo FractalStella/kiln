@@ -6,25 +6,68 @@ pub(super) fn open_path(p: &Path) {
     let _ = crate::open_target::open_target(&p.to_string_lossy());
 }
 
-fn text_field(ui: &mut egui::Ui, id: egui::Id, cur: &str, multiline: bool) -> Option<String> {
-    let mut buf = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| cur.to_string());
-    if !ui.memory(|m| m.has_focus(id)) {
-        buf = cur.to_string();
+/// Where the pass is kept in which a value was last seen half typed.
+fn half_typed() -> egui::Id {
+    egui::Id::unique("forge_half_typed")
+}
+
+/// Ends the typing in a field whose value was not handed over yet: it does that when it is drawn next. False when there
+/// is none. What saves or plays the scene waits for it.
+pub(super) fn finish_typing(ctx: &egui::Context) -> bool {
+    let now = ctx.cumulative_pass_nr();
+    let typing = ctx.data(|d| d.get_temp::<u64>(half_typed())).is_some_and(|seen| now <= seen + 1);
+    if let Some(field) = ctx.memory(|m| m.focused()).filter(|_| typing) {
+        ctx.memory_mut(|m| m.surrender_focus(field));
+        ctx.request_repaint();
     }
-    let r = if multiline {
-        egui::ScrollArea::vertical()
-            .id_salt(id.with("ml"))
-            .max_height(96.0)
-            .show(ui, |ui| ui.add(crate::theme::kit::TextEdit::multiline(&mut buf).id(id).desired_width(f32::INFINITY).desired_rows(2)))
-            .inner
-    } else {
-        ui.add(crate::theme::kit::TextEdit::singleline(&mut buf).id(id).desired_width(f32::INFINITY))
-    };
-    if let Some(name) = ui.data(|d| d.get_temp::<String>(id.with("label"))) {
-        theme::named(r.clone(), &name);
+    typing
+}
+
+/// A field that gives its text once, when the typing in it ends. `draw` shows it with the text typed so far.
+pub(super) fn typed(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    cur: &str,
+    draw: impl FnOnce(&mut egui::Ui, &mut String) -> egui::Response,
+) -> Option<String> {
+    // Kept here, not asked of egui: what was clicked can take the focus before this field is drawn. With the value it
+    // began from: when that is another one now, the typing was meant for something else.
+    let kept = ui.data(|d| d.get_temp::<(String, String)>(id)).filter(|(start, _)| start == cur);
+    let was_typing = kept.is_some();
+    let mut text = kept.map_or_else(|| cur.to_string(), |(_, text)| text);
+    let typing = draw(ui, &mut text).has_focus();
+    let changed = text != cur;
+    ui.data_mut(|d| {
+        if typing {
+            d.insert_temp(id, (cur.to_string(), text.clone()));
+        } else {
+            d.remove::<(String, String)>(id);
+        }
+    });
+    if typing && changed {
+        let now = ui.ctx().cumulative_pass_nr();
+        ui.data_mut(|d| d.insert_temp(half_typed(), now));
     }
-    ui.data_mut(|d| d.insert_temp(id, buf.clone()));
-    if r.lost_focus() && buf != cur { Some(buf) } else { None }
+    (was_typing && !typing && changed).then_some(text)
+}
+
+pub(super) fn text_field(ui: &mut egui::Ui, id: egui::Id, cur: &str, multiline: bool) -> Option<String> {
+    let label = ui.data(|d| d.get_temp::<String>(id.with("label")));
+    typed(ui, id, cur, |ui, text| {
+        let field = if multiline {
+            egui::ScrollArea::vertical()
+                .id_salt(id.with("ml"))
+                .max_height(96.0)
+                .show(ui, |ui| ui.add(crate::theme::kit::TextEdit::multiline(text).id(id).desired_width(f32::INFINITY).desired_rows(2)))
+                .inner
+        } else {
+            ui.add(crate::theme::kit::TextEdit::singleline(text).id(id).desired_width(f32::INFINITY))
+        };
+        match label {
+            Some(name) => theme::named(field, &name),
+            None => field,
+        }
+    })
 }
 
 /// `value` in the range the engine gave, which may be the wrong way round or hold no number (`clamp` panics on both).
@@ -150,6 +193,24 @@ pub(super) fn spin(
 ) -> egui::Response {
     let height = theme::size::CONTROL;
     let edit_id = id.with("spin_edit");
+    let area = id.with("spin_area");
+    let open = |ui: &egui::Ui, value: f64| {
+        ui.data_mut(|d| {
+            d.insert_temp(edit_id, format!("{value:.decimals$}"));
+            d.insert_temp(edit_id.with("fresh"), true);
+        });
+    };
+    // Reached with Tab: open at once, so what is typed next goes in. Not while it is open: Shift+Tab would come here
+    // from its own text instead of going to the field before.
+    let is_open = ui.data(|d| d.get_temp::<String>(edit_id)).is_some();
+    let tabbed_in = !is_open
+        && ui.memory_mut(|m| {
+            m.interested_in_focus(area, ui.layer_id());
+            m.has_focus(area)
+        });
+    if tabbed_in {
+        open(ui, *value);
+    }
     let editing: Option<String> = ui.data(|d| d.get_temp(edit_id));
     if let Some(mut text) = editing {
         let field = crate::theme::kit::TextEdit::singleline(&mut text)
@@ -183,13 +244,17 @@ pub(super) fn spin(
             }
             ui.data_mut(|d| d.remove::<String>(edit_id));
         } else {
-            ui.data_mut(|d| d.insert_temp(edit_id, text));
+            let now = ui.ctx().cumulative_pass_nr();
+            ui.data_mut(|d| {
+                d.insert_temp(edit_id, text);
+                d.insert_temp(half_typed(), now);
+            });
         }
         return r;
     }
     // A fixed id (not the layout's next one) keeps a drag alive when the row around it changes (QA-0110).
     let (rect, _) = ui.allocate_exact_size(vec2(width, height), egui::Sense::hover());
-    let mut resp = ui.interact(rect, id.with("spin_area"), egui::Sense::click_and_drag());
+    let mut resp = ui.interact(rect, area, egui::Sense::click_and_drag());
     let p = ui.painter();
     p.rect_filled(rect, 2.0, if resp.hovered() || resp.dragged() { theme::CONTROL } else { theme::FIELD });
     if let Some((low, high)) = range {
@@ -252,10 +317,7 @@ pub(super) fn spin(
             }
         }
     } else if resp.clicked() {
-        ui.data_mut(|d| {
-            d.insert_temp(edit_id, format!("{:.*}", decimals, value));
-            d.insert_temp(edit_id.with("fresh"), true);
-        });
+        open(ui, *value);
     }
     resp
 }
@@ -535,19 +597,13 @@ pub(super) fn prop_edit(
                     theme::named(resp.on_hover_text(&it.s), &label);
                 }
                 20 | 36 => {
-                    let mut buf = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| it.s.clone());
-                    if !ui.memory(|m| m.has_focus(id)) {
-                        buf = it.s.clone();
-                    }
-                    let mut field =
-                        crate::theme::kit::TextEdit::singleline(&mut buf).id(id).desired_width(f32::INFINITY).password(it.h == 36);
-                    if it.h == 20 {
-                        field = field.hint_text(it.hs.as_str());
-                    }
-                    let r = theme::named(ui.add(field), &label);
-                    ui.data_mut(|d| d.insert_temp(id, buf.clone()));
-                    if r.lost_focus() && buf != it.s {
-                        out = Out::Set(buf);
+                    let given = typed(ui, id, &it.s, |ui, text| {
+                        let field = crate::theme::kit::TextEdit::singleline(text).id(id).desired_width(f32::INFINITY);
+                        let field = field.password(it.h == 36).hint_text(if it.h == 20 { it.hs.as_str() } else { "" });
+                        theme::named(ui.add(field), &label)
+                    });
+                    if let Some(text) = given {
+                        out = Out::Set(text);
                     }
                 }
                 _ => {
@@ -872,42 +928,20 @@ impl Engine {
                         }
                     }
                 });
-                theme::row(ui, |ui| {
-                    let edit = ui.add(
-                        crate::theme::kit::TextEdit::singleline(&mut this.xf.x.eval_q)
-                            .hint_text("Evaluate an expression here, like health * 2")
-                            .desired_width(ui.available_width() - 150.0)
-                            .font(egui::TextStyle::Monospace),
-                    );
-                    let go: bool =
-                        crate::theme::btn(ui, "Evaluate").clicked() || (edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
-                    if go && !this.xf.x.eval_q.trim().is_empty() {
-                        if let Some(d) = &this.dbg {
-                            d.send(
-                                "evaluate",
-                                vec![super::dbg::Var::Str(this.xf.x.eval_q.trim().to_string()), super::dbg::Var::Int(p.frame_sel as i64)],
-                            );
-                        }
-                    }
-                    ui.label(egui::RichText::new(this.xf.x.eval_out.clone()).monospace().color(theme::TEXT));
-                });
+                if crate::ui::code::debug::evaluate(ui, &mut this.xf.x.eval_q) {
+                    this.xf.x.eval_out = this.evaluate(&this.xf.x.eval_q.clone()).err().unwrap_or_default();
+                }
+                if !this.xf.x.eval_out.is_empty() {
+                    ui.add(egui::Label::new(egui::RichText::new(this.xf.x.eval_out.clone()).monospace().color(theme::TEXT)).wrap());
+                }
                 ui.columns(2, |cols| {
                     cols[0].label(egui::RichText::new("Call stack").color(theme::TEXT_SECONDARY));
                     egui::ScrollArea::vertical().id_salt("eng_stack").auto_shrink([false, false]).show(&mut cols[0], |ui| {
-                        for (i, (file, line, func)) in p.frames.iter().enumerate() {
-                            let Some(func) = p.names.get(i).map_or(Some(func), Option::as_ref) else { continue };
-                            if crate::theme::kit::selectable_label(
-                                ui,
-                                i == p.frame_sel,
-                                egui::RichText::new(format!("{func}   {}:{line}", file.trim_start_matches("res://")))
-                                    .monospace()
-                                    .size(crate::theme::text::BODY),
-                            )
-                            .clicked()
-                            {
-                                sel_frame = Some(i);
-                            }
-                        }
+                        let calls = p.frames.iter().enumerate().filter_map(|(i, (file, line, func))| {
+                            let func = p.names.get(i).map_or(Some(func), Option::as_ref)?;
+                            Some((i, format!("{func}   {}:{line}", file.trim_start_matches("res://"))))
+                        });
+                        sel_frame = crate::ui::code::debug::calls(ui, calls, p.frame_sel);
                     });
                     cols[1].label(egui::RichText::new("Variables").color(theme::TEXT_SECONDARY));
                     egui::ScrollArea::vertical().id_salt("eng_vars").auto_shrink([false, false]).show(&mut cols[1], |ui| {
@@ -988,17 +1022,7 @@ impl Engine {
                     }
                 }
                 if let Some(i) = sel_frame {
-                    acts.push(Act::Call("noop", Value::Null, Rk::Quiet));
-                    if let Some(pp) = &mut this.paused {
-                        pp.frame_sel = i;
-                    }
-                    if let Some(f) = p.frames.get(i) {
-                        let (file, line) = (f.0.clone(), f.1);
-                        this.pending_locate = Some((file, line));
-                    }
-                    if let Some(d) = &this.dbg {
-                        d.send("get_stack_frame_vars", vec![super::dbg::Var::Int(i as i64)]);
-                    }
+                    this.select_call(i);
                 }
             }
             Bottom::Debug => {
@@ -1165,7 +1189,7 @@ impl Engine {
                         .selected_text(format!("Starts as: {}", super::kinds::label(roots[*root])))
                         .show_ui(ui, |ui| {
                             for (i, r) in roots.iter().enumerate() {
-                                crate::theme::kit::selectable_value(ui, root, i, *r);
+                                crate::theme::kit::selectable_value(ui, root, i, super::kinds::label(r));
                             }
                         });
                     let file = dir.join(format!("{}.tscn", name.trim().trim_end_matches(".tscn")));
@@ -1413,3 +1437,7 @@ fn value_children(
         }
     });
 }
+
+#[cfg(test)]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/panels/tests.rs"]
+mod tests;

@@ -54,7 +54,7 @@ fn a_moved_script_keeps_its_tab_and_breakpoints_and_a_deleted_one_with_changes_s
 #[test]
 fn a_paused_game_shows_its_line_and_values() {
     let (mut code, root, file) = game("pause", "extends Node\nfunc a():\n\tpass\n");
-    let paused = Paused { file: file.clone(), line: 2, vars: vec![("Locals/speed".into(), "4".into())], error: String::new() };
+    let paused = Paused { file: file.clone(), line: 2, vars: vec![("Locals/speed".into(), "4".into())], ..Default::default() };
     code.take_message(ToCode::Paused { root: root.clone(), at: Some(paused) });
     assert_eq!(code.exec_line(&file), Some(2));
     assert_eq!(code.paused_value("speed").as_deref(), Some("speed = 4"));

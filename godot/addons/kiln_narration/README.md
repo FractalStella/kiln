@@ -8,6 +8,7 @@ Copy this folder to `res://addons/kiln_narration/` (Kiln's exports and Forge's P
 Optional packages it uses when they are there:
 - **Saves and settings** (`KilnSave`): player settings (text speed, auto wait, volumes, skip unread text, autosave, look) and the save/load screen; the read lines (`seen`, which Skip stops at) are saved with each slot. Without it the defaults are used and the slot buttons are off; a game with its own save system keeps `get_state()` / `set_state()`.
 - Translations are Godot's own (`tr()`, the `.po` files Kiln's Forge writes in `res://kiln/i18n/`): the screens' fixed labels follow a language switch, and the settings screen lists the loaded languages.
+- **Kiln Base** comes along: its window and signs draw the screens.
 - **Visual novel** (`KilnVN`): Auto waits for the voice line; the backlog replays voices.
 
 ## Use
@@ -22,7 +23,11 @@ KilnNarration.toast("Saved")
 KilnNarration.open_settings()
 KilnNarration.open_slots("save")
 ```
-`say` options: `portrait`, `color` (name colour), `voice`, `speed` (times the player's text speed), `blip`, `blip_pitch`, `id` (keeps the line's read state across languages; give a stable one), `retranslate` (a callable returning `[name, text]` after a language switch).
+`say` options: `portrait`, `color` (name colour), `voice`, `speed` (times the player's text speed), `blip`, `blip_pitch`, `id` (keeps the line's read state across languages; give a stable one), `retranslate` (a callable returning `[name, text]` after a language switch), `teller`.
+
+A line or choice ends when the scene that shows it is gone, also when it goes away in the middle of a sentence: the box, its buttons and the log close. Code that lives longer than a scene (an autoload) gives itself as `teller` and its story goes on in the next scene. A new game and a loaded one start with an empty log.
+
+The text box is on canvas layer 50; the settings, save slots, log and toasts are on 80. Give the CanvasLayer of your own pause menu a number in between, such as 70.
 
 Player controls: click, Enter or Space goes on; holding Ctrl skips read lines (define an input action `kiln_skip` to use another key); the mouse wheel up opens the backlog; Auto, Skip and Log buttons sit at the top right.
 

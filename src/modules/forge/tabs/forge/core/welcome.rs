@@ -81,7 +81,7 @@ impl Engine {
                         theme::TEXT_MUTED,
                     );
                     if response.clicked() {
-                        acts.push(Act::Dlg(Dlg::NewScene { dir: project.clone(), name: "new_scene".into(), root: index }));
+                        acts.push(Act::Dlg(Dlg::NewScene { dir: self.scenes_dir(), name: "new_scene".into(), root: index }));
                     }
                 }
             });

@@ -34,7 +34,14 @@ fn install_and_state() {
     assert!(pg.contains("KilnMaps=\"*res://addons/kiln_maps/maps.gd\"") && pg.contains("KilnEvents="));
     std::fs::write(d.join("addons/kiln_maps/maps.gd"), "x").unwrap();
     forget_kit_states();
-    assert_eq!(kit_state(&d, "maps"), "Incomplete".replace("Incomplete", "Update available"));
+    assert_eq!(kit_state(&d, "maps"), "Update available");
+    // A newer Kiln's package with one more file.
+    let manifest = d.join("addons/kiln_maps/kiln_plugin.json");
+    let kept = std::fs::read(&manifest).unwrap();
+    std::fs::remove_file(&manifest).unwrap();
+    forget_kit_states();
+    assert_eq!(kit_state(&d, "maps"), "Update available");
+    std::fs::write(&manifest, kept).unwrap();
     remove_kit(&d, "maps").unwrap();
     assert!(!d.join("addons/kiln_maps/maps.gd").exists());
     assert!(!std::fs::read_to_string(d.join("game.kgame")).unwrap().contains("KilnMaps"));
@@ -54,6 +61,12 @@ fn ledger_finds_problems() {
     let (rows, problems) = build_ledger(&d, &moments);
     assert_eq!(rows[0].3.len(), 1);
     assert!(problems.iter().any(|p| p.contains("ghost")) && problems.iter().any(|p| p.contains("'cg2' is never unlocked")), "{problems:?}");
+    // A story passes the id on to the script that unlocks it.
+    std::fs::write(d.join("cg.ember"), "void open(string name) => KilnGallery.unlock(name);").unwrap();
+    std::fs::write(d.join("story.inkjson"), r#"["ev", "str", "^cg2", "/str", "x()"]"#).unwrap();
+    let (rows, problems) = build_ledger(&d, &moments);
+    assert_eq!(rows[1].3, ["res://story.inkjson"]);
+    assert!(!problems.iter().any(|p| p.contains("'cg2'")), "{problems:?}");
     let _ = std::fs::remove_dir_all(&d);
 }
 #[test]

@@ -242,6 +242,8 @@ func _exec(cmds: Array, game: int = _game) -> int:
 					var shown_who := who
 					opts["retranslate"] = func() -> Array: return [shown_who, _shown(body)]
 					opts["id"] = str(c.get("who", "")) + "|" + body
+					# An event goes on in the next map.
+					opts["teller"] = self
 					await ui.say(who, shown, opts)
 			"choice":
 				var options: Array = c.get("options", [])
@@ -258,7 +260,7 @@ func _exec(cmds: Array, game: int = _game) -> int:
 				var pick := 0
 				if ui != null:
 					var again := func() -> Array: return sources.map(func(line: String) -> String: return _shown(line))
-					pick = await ui.choose(labels, str(c.get("prompt", "")), float(c.get("timeout", 0.0)), maxi(shown.find(int(c.get("default", 0))), 0), again)
+					pick = await ui.choose(labels, str(c.get("prompt", "")), float(c.get("timeout", 0.0)), maxi(shown.find(int(c.get("default", 0))), 0), again, self)
 				if pick >= 0 and pick < shown.size():
 					code = await _exec(options[shown[pick]].get("commands", []), game)
 			"set_switch":
@@ -724,5 +726,8 @@ func _dialogue(c: Dictionary) -> void:
 	var story_file := str(c.get("file", ""))
 	if box.dialogue.has_signal("node_entered"):
 		box.dialogue.node_entered.connect(func(graph_id: String, node_id: String) -> void: _note_story(story_file, graph_id, node_id))
-	await box.play(story_file, str(c.get("graph", "")))
+	box.play(story_file, str(c.get("graph", "")))
+	if box.is_running:
+		# A Dialogue package from before `stopped` has only `finished`.
+		await (box.stopped if box.has_signal("stopped") else box.finished)
 	box.queue_free()

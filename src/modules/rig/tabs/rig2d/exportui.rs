@@ -846,8 +846,7 @@ fn model_name(others: &[&str], mine: Option<&str>, own: &str, exists: impl Fn(&s
     if let Some(name) = mine.filter(|name| free(name)) {
         return name.to_string();
     }
-    let numbered = (2..).map(|n| format!("{own}_{n}"));
-    std::iter::once(own.to_string()).chain(numbered).find(|name| free(name) && !exists(name)).unwrap_or_default()
+    crate::util::text::numbered_name(own, "_", |name| !free(name) || exists(name))
 }
 fn remember_export(t: &super::ext::ExportTo, used: &Used, names: &Names) {
     let Some(p) = crate::modules::project_path() else { return };

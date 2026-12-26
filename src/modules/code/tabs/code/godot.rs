@@ -37,6 +37,8 @@ pub struct Godot {
     checked_with: Option<SystemTime>,
     check_at: Option<Instant>,
     pub paused: Option<Paused>,
+    /// The expression being typed for the paused game.
+    pub evaluate: String,
     /// The project whose Forge has the breakpoints, and what they were.
     sent_breakpoints: Option<(PathBuf, u64)>,
     /// The text being saved undoes a step of Forge.
@@ -126,7 +128,7 @@ impl Code {
         self.tell_breakpoints();
     }
 
-    fn take_message(&mut self, message: ToCode) {
+    pub(super) fn take_message(&mut self, message: ToCode) {
         match message {
             ToCode::Open { root, file, at } => self.open_asked(root, file, at),
             ToCode::Write { file, text, undo } => {
@@ -136,7 +138,7 @@ impl Code {
                         Ok(()) => self.save_or_tell(i),
                         Err(e) => self.say(format!("{} was not changed: {e}", file.display())),
                     }
-                } else if let Err(e) = self.write_closed(&file, text) {
+                } else if let Err(e) = self.change_closed(&file, text) {
                     self.say(format!("Could not save {}: {e:#}", file.display()));
                 }
                 self.godot.undoing = false;

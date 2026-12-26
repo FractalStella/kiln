@@ -1,5 +1,6 @@
 pub mod brackets;
 pub mod carets;
+pub mod debug;
 pub mod drag;
 pub mod external;
 pub mod find;

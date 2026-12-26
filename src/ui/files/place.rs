@@ -25,6 +25,8 @@ pub struct Ask {
     pub folder_only: bool,
     /// The games in the project.
     pub games: Vec<PathBuf>,
+    /// A module's own file, saved, and no export.
+    pub own_file: bool,
     pub library: bool,
     pub module: String,
     pub folder: String,
@@ -130,13 +132,15 @@ pub fn target(ask: &Ask, folder: &str, name: &str) -> anyhow::Result<PathBuf> {
     Ok(dir.join(with_extension(name, &ask.extensions)))
 }
 
-pub fn numbered(path: &Path) -> PathBuf {
+/// `path`, or beside it the first free one with a number: "hero.png", "hero_2.png".
+pub fn free_file(path: &Path, gap: &str) -> PathBuf {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let (stem, rest) = match name.rfind('.') {
         Some(k) if k > 0 => name.split_at(k),
         _ => (name.as_str(), ""),
     };
-    (2..10_000).map(|n| path.with_file_name(format!("{stem}_{n}{rest}"))).find(|p| !p.exists()).unwrap_or_else(|| path.to_path_buf())
+    let taken = |stem: &str| path.with_file_name(format!("{stem}{rest}")).exists();
+    path.with_file_name(format!("{}{rest}", crate::util::text::numbered_name(stem, gap, taken)))
 }
 
 pub fn describe(
@@ -161,14 +165,14 @@ pub fn describe(
         .into_iter()
         .map(|key| (key, super::layout::folder(project, key, &own)))
         .collect();
-    let module_file = !extension.is_empty() && crate::suite::MODULES.iter().any(|m| m.ext == extension);
+    let own_file = !extension.is_empty() && crate::suite::MODULES.iter().any(|m| m.ext == extension);
     let key = format!("{}|{}|{}", project.display(), slug(module), if folder_only { "folder" } else { extension.as_str() });
     let last = remembered(&key).and_then(|saved| match saved.split_once(':') {
         Some(("kind", k)) => kinds.iter().find(|c| c.0 == k).map(|c| c.1.clone()),
         Some(("path", p)) => Some(p.to_string()),
         _ => None,
     });
-    let asked = wanted.and_then(|w| relative(project, w)).filter(|w| !(module_file && w.is_empty()));
+    let asked = wanted.and_then(|w| relative(project, w)).filter(|w| !(own_file && w.is_empty()));
     let fallback = kinds.first().map_or_else(|| super::layout::folder(project, "docs", &own).replace("docs", ""), |k| k.1.clone());
     let folder = asked.or(last).unwrap_or(fallback);
     let mut suggestions: Vec<(String, String)> =
@@ -178,9 +182,10 @@ pub fn describe(
     if !suggestions.iter().any(|s| s.1 == folder) {
         suggestions.insert(0, (folder.clone(), folder.clone()));
     }
-    let library = !module_file && module != "assets" && crate::suite::built("assets");
+    let library = !own_file && module != "assets" && crate::suite::built("assets");
     Ask {
         module: module.to_string(),
+        own_file,
         library,
         games: workspace::games_in(project),
         project: project.to_path_buf(),
@@ -242,7 +247,11 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
     // Where it would go, and whether a file is there.
     let mut place: Option<(PathBuf, bool)> = None;
     let mut extras = Vec::new();
-    let title = if ask.games.is_empty() { "Save into project" } else { "Export" };
+    let title = match (ask.own_file, ask.games.is_empty()) {
+        (true, _) => "Save as",
+        (_, true) => "Save into project",
+        _ => "Export",
+    };
     let said = Dialog::new(title).id("kiln_save_into_project").wide().room(theme::ROW_H).show(ctx, |ui, buttons| {
         let what = if ask.title.is_empty() { format!("Into {project}") } else { format!("{} · {project}", ask.title) };
         ui.add(egui::Label::new(RichText::new(what).color(theme::TEXT_SECONDARY)).wrap());
@@ -312,7 +321,8 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
             buttons.other(label, tip);
             extras.push(what);
         };
-        extra("Export to computer…", "Pick any place on this computer", Extra::Elsewhere);
+        let elsewhere = if ask.own_file { "Save to computer…" } else { "Export to computer…" };
+        extra(elsewhere, "Pick any place on this computer", Extra::Elsewhere);
         if ask.library && full.is_some() {
             extra("Save to assets library", "Keeps it in this project's Assets, not as a loose file", Extra::Library);
         }
@@ -323,7 +333,7 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
     });
     match (said, place) {
         (dialog::Answer::Cancel, _) => answer = Some(Answer::Cancel),
-        (dialog::Answer::Main, Some((path, true))) => answer = Some(Answer::Path(numbered(&path))),
+        (dialog::Answer::Main, Some((path, true))) => answer = Some(Answer::Path(free_file(&path, "_"))),
         (dialog::Answer::Main, Some((path, false))) => answer = Some(Answer::Path(path)),
         (dialog::Answer::Other(i), place) => match (&extras[i], place) {
             (Extra::Elsewhere, _) => answer = Some(Answer::Elsewhere),

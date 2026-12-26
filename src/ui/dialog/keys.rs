@@ -85,7 +85,7 @@ fn with<R>(ctx: &Context, change: impl FnOnce(&mut Open) -> R) -> R {
 
 /// Runs `add` with the keys the dialog may hear: this pass's when it is `on_top`, else none. A dialog that opens in
 /// this frame is not on top yet: the Enter that opened it must not answer it.
-pub(super) fn for_dialog<R>(ctx: &Context, on_top: bool, add: impl FnOnce() -> R) -> R {
+pub fn for_dialog<R>(ctx: &Context, on_top: bool, add: impl FnOnce() -> R) -> R {
     let frame = ctx.cumulative_frame_nr();
     let held = with(ctx, |open| {
         open.dialog = Some(frame);

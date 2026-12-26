@@ -79,3 +79,19 @@ fn shots_ember_code() {
         }
     });
 }
+
+#[test]
+fn escape_leaves_the_keyboard_in_the_code() {
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(400.0, 200.0)).with_accessibility_check(false).build_ui_state(
+        |ui, doc: &mut CodeDoc| {
+            code_view(ui, doc, &ViewPrefs::default(), None, &[], &mut Plain);
+        },
+        CodeDoc::new(std::path::PathBuf::from("a.ember"), "int a;".into()),
+    );
+    let id = h.state().id();
+    h.ctx.memory_mut(|m| m.request_focus(id));
+    h.run();
+    h.key_press(egui::Key::Escape);
+    h.run();
+    assert!(h.ctx.memory(|m| m.has_focus(id)));
+}

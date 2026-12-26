@@ -35,6 +35,7 @@ func _api_add(a):
 	var n: Node = ClassDB.instantiate(a[1])
 	n.name = a[2] if a[2] != "" else a[1]
 	_default_resources(n)
+	_least_size(n)
 	return _adopt(parent, n)
 
 func _api_instance(a):
@@ -79,14 +80,12 @@ func _api_dup(a):
 	var n = _node(a[0])
 	if n == null or n == scene:
 		return _err("Cannot duplicate this")
-	var d := n.duplicate()
-	if a.size() > 1 and str(a[1]) != "" and n.get_parent().get_node_or_null(str(a[1])) == null:
-		d.name = str(a[1])
-	n.get_parent().add_child(d, true)
-	_own_tree(d)
+	var d := _place_copy(n, _own_paths(n), n.get_parent())
+	# The order decides what is drawn on top, and the place in a row or column.
+	n.get_parent().move_child(d, n.get_index() + 1)
 	_unshare_resources(d)
-	_record({"k": "tree", "node": d, "parent": n.get_parent(), "idx": d.get_index(), "present": true, "owned": []})
-	return _ok({"path": _path(d)})
+	_record(_added(d))
+	return _ok({"path": _path(d), "copied": _path(n), "at": d.get_index()})
 
 func _api_reparent(a):
 	var n = _node(a[0])
@@ -140,12 +139,12 @@ var clip := []
 
 func _api_copy(a):
 	for c in clip:
-		c.free()
+		c["node"].free()
 	clip = []
 	for pth in a[0]:
 		var n = _node(pth)
 		if n != null and n != scene:
-			clip.append(n.duplicate())
+			clip.append({"node": _edit_duplicate(n), "own": _own_paths(n)})
 	return _ok({"count": clip.size()})
 
 func _api_paste(a):
@@ -156,9 +155,7 @@ func _api_paste(a):
 		return _err("Nothing copied")
 	var out := []
 	for c in clip:
-		var d: Node = c.duplicate()
-		parent.add_child(d, true)
-		_own_tree(d)
+		var d := _place_copy(c["node"], c["own"], parent)
 		_unshare_resources(d)
 		_record(_added(d))
 		out.append(_path(d))
@@ -175,8 +172,9 @@ func _api_group(a):
 	var g: Node = ClassDB.instantiate(cls)
 	g.name = "Group"
 	par.add_child(g, true)
+	par.move_child(g, first.get_index())
 	g.owner = scene
-	_record({"k": "tree", "node": g, "parent": par, "idx": g.get_index(), "present": true, "owned": []})
+	_record(_added(g))
 	for pth in a[0]:
 		var n = _node(pth)
 		if n == null or n == scene or n == g or n.is_ancestor_of(g):
@@ -376,12 +374,28 @@ func _api_drop(a):
 		moved += 1
 	return _ok({"moved": moved})
 
+# Tiles and backgrounds that scroll count from the corner of the level; anywhere else they line up with nothing.
+func _starts_at_zero(n: Node) -> bool:
+	return n is TileMapLayer or n is Parallax2D
+
 func _place_new(n: Node):
+	if _starts_at_zero(n):
+		return
 	if n is Node3D and cam3 != null and scene is Node3D:
 		n.global_position = Vector3(snappedf(cam3s["tx"], 0.5), snappedf(cam3s["ty"], 0.5), snappedf(cam3s["tz"], 0.5))
 	elif n is Node2D:
-		var centre: Vector2 = view.canvas_transform.affine_inverse() * (Vector2(size) * 0.5)
+		var centre: Vector2 = view.global_canvas_transform.affine_inverse() * (Vector2(size) * 0.5)
 		n.global_position = centre.snapped(Vector2(8, 8))
+
+# A screen node that needs no room of its own (a colour block, a panel) would come in at 0x0: nothing to see or drag.
+const NEW_CONTROL_SIZE := 40.0
+const TOO_SMALL := 4.0
+
+func _least_size(n: Node):
+	if not n is Control:
+		return
+	var least: Vector2 = n.get_combined_minimum_size().max(n.size)
+	n.size = Vector2(NEW_CONTROL_SIZE if least.x < TOO_SMALL else least.x, NEW_CONTROL_SIZE if least.y < TOO_SMALL else least.y)
 
 func _api_add_kind(a):
 	var parent = _node(a[0])
@@ -403,9 +417,10 @@ func _api_add_kind(a):
 				n.set(prop, ClassDB.instantiate(rc))
 		else:
 			n.set(prop, v)
+	_least_size(n)
 	parent.add_child(n, true)
 	n.owner = scene
-	if a.size() > 4 and str(a[4]) != "" and "position" in n:
+	if a.size() > 4 and str(a[4]) != "" and "position" in n and not _starts_at_zero(n):
 		n.set("position", str_to_var(str(a[4])))
 	else:
 		_place_new(n)

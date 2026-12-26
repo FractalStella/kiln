@@ -50,6 +50,15 @@ fn unb64_is_strict_and_reads_url_safe() {
 }
 
 #[test]
+fn a_taken_name_gets_the_first_free_number() {
+    let taken = |name: &str| ["Hero", "Hero 2", "Layer 1"].contains(&name);
+    assert_eq!(numbered_name("Villain", " ", taken), "Villain");
+    assert_eq!(numbered_name("Hero", " ", taken), "Hero 3");
+    assert_eq!(numbered_name("Hero", "_", taken), "Hero_2");
+    assert_eq!(free_name(1, |n| format!("Layer {n}"), taken), "Layer 2");
+}
+
+#[test]
 fn fuzzy_prefers_tight_matches_and_rejects_missing_letters() {
     assert!(fuzzy_score("d01", "Day01.cs").is_some());
     assert!(fuzzy_score("xyz", "Day01.cs").is_none());

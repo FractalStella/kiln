@@ -114,13 +114,13 @@ impl Rig2d {
             }
             return true;
         }
-        if resp.drag_started() && !ui.input(|i| i.pointer.middle_down() || i.pointer.secondary_down()) && !self.space {
-            if let Some(p) = ui.input(|i| i.pointer.press_origin()) {
-                if let Some(h) = self.x2_hit(origin, p) {
-                    self.ext_ui.x2.drag = Some(h);
-                    return true;
-                }
-            }
+        if let Some(p) = crate::ui::pointer::drag_start(resp)
+            && !ui.input(|i| i.pointer.middle_down() || i.pointer.secondary_down())
+            && !self.space
+            && let Some(h) = self.x2_hit(origin, p)
+        {
+            self.ext_ui.x2.drag = Some(h);
+            return true;
         }
         false
     }

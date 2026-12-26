@@ -126,7 +126,7 @@ fn what_drawing_moves_does_not_stand_in_the_way_of_undo() {
 }
 #[test]
 fn a_taken_name_gets_the_next_number() {
-    assert_eq!(free_name("Talk", ["Other"].into_iter()), "Talk");
-    assert_eq!(free_name("Talk", ["Talk", "Talk 2"].into_iter()), "Talk 3");
-    assert_eq!(free_name("Conversation 1", ["Conversation 1", "Conversation 3"].into_iter()), "Conversation 2");
+    assert_eq!(next_name("Talk", ["Other"].into_iter()), "Talk");
+    assert_eq!(next_name("Talk", ["Talk", "Talk 2"].into_iter()), "Talk 3");
+    assert_eq!(next_name("Conversation 1", ["Conversation 1", "Conversation 3"].into_iter()), "Conversation 2");
 }

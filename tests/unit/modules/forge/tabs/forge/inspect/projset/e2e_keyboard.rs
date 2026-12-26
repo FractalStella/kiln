@@ -124,3 +124,18 @@ fn e2e_groups_and_translations_enter_adds() {
     key(&mut h, egui::Key::Enter);
     assert_eq!(h.state().0.trans, vec!["res://i18n/text.csv".to_string()]);
 }
+#[test]
+fn the_key_of_a_new_action_can_be_picked_with_the_mouse() {
+    let _turn = INPUT.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = page(Sub::Controls, "keymouse");
+    last_field(&mut h);
+    text(&mut h, "jump");
+    h.get_by_label("Key (Tab)").click();
+    h.run_steps(2);
+    // The shell takes the focus from every button that a click gave it, except from one that owns the keyboard.
+    let focused = h.ctx.memory(|m| m.focused()).expect("the button listens");
+    assert!(crate::modules::is_keyboard_owner(focused));
+    key(&mut h, egui::Key::Space);
+    key(&mut h, egui::Key::Enter);
+    assert!(h.state().0.actions.iter().any(|a| a.name == "jump" && a.keys == [32]));
+}

@@ -444,7 +444,7 @@ impl Engine {
         }
         let shift = ui.input(|i| i.modifiers.shift);
         if response.drag_started() && shift && !over_node {
-            self.xf.x.vs.marquee = response.interact_pointer_pos();
+            self.xf.x.vs.marquee = crate::ui::pointer::drag_start(&response);
         }
         if let (Some(from), Some(p)) = (self.xf.x.vs.marquee, pointer) {
             let r = Rect::from_two_pos(from, p);
@@ -588,13 +588,7 @@ impl Engine {
         let field = |ui: &mut egui::Ui, key: String, label: String, current: &str| -> Option<String> {
             ui.label(RichText::new(label).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
             let id: egui::Id = egui::Id::unique(("vs_field", chosen, key));
-            let mut buffer: String = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| current.to_string());
-            let shown = ui.add(crate::theme::kit::TextEdit::singleline(&mut buffer).id(id).desired_width(f32::INFINITY));
-            if !shown.has_focus() && !shown.lost_focus() {
-                buffer = current.to_string();
-            }
-            ui.data_mut(|d| d.insert_temp(id, buffer.clone()));
-            (shown.lost_focus() && buffer != current).then_some(buffer)
+            super::panels::text_field(ui, id, current, false)
         };
         for prop in node["props"].as_array().into_iter().flatten() {
             let name: String = prop["n"].as_str().unwrap_or("").to_string();

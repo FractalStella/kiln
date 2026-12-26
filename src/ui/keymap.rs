@@ -192,14 +192,14 @@ pub fn take_key(ctx: &egui::Context, mods: Modifiers, key: Key) -> bool {
 /// Takes the undo and redo keys, for a tab that answers them with `Tab::undo_step`: `Some(true)` is redo. A text field
 /// that is being written in keeps them.
 pub fn undo_pressed(ctx: &egui::Context) -> Option<bool> {
-    if ctx.text_edit_focused() {
-        return None;
-    }
-    ctx.input_mut(|i| {
-        let mut take = |what: &str| RESERVED.iter().rev().any(|r| r.2 == what && i.consume_key(r.0, r.1));
-        // Redo first: Ctrl+Z also matches while Shift is down.
-        if take("redo") { Some(true) } else { take("undo").then_some(false) }
-    })
+    if ctx.text_edit_focused() { None } else { take_undo(ctx, |_| true) }
+}
+
+/// The same from a text field too, for a tab that has more to undo than its text: only what `wants` (redo or not) says
+/// yes to is taken, the rest is left for the field.
+pub fn take_undo(ctx: &egui::Context, wants: impl Fn(bool) -> bool) -> Option<bool> {
+    let take = |what: &str| RESERVED.iter().any(|r| r.2 == what && take_key(ctx, r.0, r.1));
+    [true, false].into_iter().find(|&redo| wants(redo) && take(if redo { "redo" } else { "undo" }))
 }
 
 /// Takes the fullscreen key and does it. Each window of Kiln asks once a frame.

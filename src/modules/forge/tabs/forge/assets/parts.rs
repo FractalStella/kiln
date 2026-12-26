@@ -635,12 +635,7 @@ pub(super) fn save_part(project: &Path, store: &Path, spec: &SaveSpec) -> anyhow
     let mut id = spec.update_of.clone().unwrap_or_else(|| slug(&spec.name));
     let prior = spec.update_of.as_ref().and_then(|i| get(store, i));
     if prior.is_none() {
-        let base = id.clone();
-        let mut n = 2;
-        while store.join(&id).exists() {
-            id = format!("{base}-{n}");
-            n += 1;
-        }
+        id = crate::util::text::numbered_name(&id, "-", |id| store.join(id).exists());
     }
     let version = prior.as_ref().map_or(1, |p| p.version + 1);
     if let Some(p) = &prior {
@@ -779,12 +774,8 @@ pub(super) fn install(project: &Path, store: &Path, id: &str) -> anyhow::Result<
     if reg.values().any(|i| i.id == id) {
         return Err(anyhow::anyhow!("This game already has that asset: use Update instead"));
     }
-    let mut root_slug = slug(&part.name);
-    let mut n = 2;
-    while project.join("shared").join(&root_slug).exists() || reg.contains_key(&root_slug) {
-        root_slug = format!("{}-{n}", slug(&part.name));
-        n += 1;
-    }
+    let taken = |name: &str| project.join("shared").join(name).exists() || reg.contains_key(name);
+    let root_slug = crate::util::text::numbered_name(&slug(&part.name), "-", taken);
     let root = format!("shared/{root_slug}");
     let mut files = BTreeMap::new();
     for (rel, bytes) in incoming(store, &part, &root)? {

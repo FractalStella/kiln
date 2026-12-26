@@ -236,7 +236,7 @@ impl Rig2d {
             Tool::Mesh if self.sel_node().is_none() => "Click a layer to bend it.".into(),
             Tool::Mesh if self.mode == Mode::Animate => "Drag the points: the bend is keyed at the playhead.".into(),
             Tool::Mesh => "Drag the points to shape the layer at rest.".into(),
-            Tool::Weights => self.weights_step().into(),
+            Tool::Weights => self.weights_step(),
             Tool::Pivot => "Click where the selected layer should rotate and scale from.".into(),
             Tool::Liquid => "Drag from start to end, or click the points of a path and double-click to finish.".into(),
             Tool::Mask if self.sel_node().is_none() => "Click the layer or group to mask.".into(),
@@ -302,8 +302,9 @@ impl Rig2d {
             theme::state_card(ui, rect, theme::StateKind::Loading, "", &format!("Loading {name}…"), "", &[], "", "");
             return;
         }
-        let body = "Drop a PSD, CLIP or PNG on this window, draw bones (B), then animate (Tab).";
-        if theme::empty_state(ui, rect, "Open a layered picture", body, &["Open file…"]) == Some(0) {
+        let (bones, animate) = (RIG.tip("draw bones", "bone"), RIG.tip("animate", "mode"));
+        let body = format!("Drop a PSD, CLIP or PNG on this window, {bones}, then {animate}.");
+        if theme::empty_state(ui, rect, "Open a layered picture", &body, &["Open file…"]) == Some(0) {
             self.open_dialog(ui.ctx());
         }
     }

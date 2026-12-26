@@ -189,7 +189,7 @@ impl Home {
                         tex.id(),
                         th,
                         Rect::from_min_max(pos2(0.5 - uv.x * 0.5, 0.5 - uv.y * 0.5), pos2(0.5 + uv.x * 0.5, 0.5 + uv.y * 0.5)),
-                        theme::TEXT,
+                        theme::NO_TINT,
                     );
                 }
                 None => {

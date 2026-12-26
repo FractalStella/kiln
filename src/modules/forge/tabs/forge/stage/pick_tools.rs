@@ -550,7 +550,7 @@ impl Engine {
                 self.xf.x.handles.asked_at = None;
             }
             Points(point) => {
-                self.xf.x.poly.on = !on;
+                self.xf.x.poly.on = true;
                 self.xf.x.poly.tool = point;
                 self.xf.x.poly.for_sel.clear();
             }
@@ -560,14 +560,15 @@ impl Engine {
             EditBones => self.xf.x.handles.bones = !on,
             Preview => self.xf.x.pick.preview = !on,
             LookThrough => self.xf.nav.look_through = if on { String::new() } else { sel },
+            // A tool in the hand stays there when it is picked again: a tool of the scene puts it away (`drop_pick_tool`).
             // What a tile tool places is picked in the Tiles tab, which opens with it.
             Tile(tile) => {
-                self.xf.paint = !on;
+                self.xf.paint = true;
                 self.xf.x.tiles.tool = tile;
                 self.xf.x.tiles.setup = false;
                 self.open_tool(Bottom::Tiles);
             }
-            Grid(tile) => gm_paint::hold((!on).then_some(tile)),
+            Grid(tile) => gm_paint::hold(Some(tile)),
             _ => {}
         }
     }

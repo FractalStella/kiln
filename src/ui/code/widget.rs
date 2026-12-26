@@ -376,7 +376,8 @@ pub fn code_view(
                     .layouter(&mut layouter)
                     .desired_width(if prefs.wrap { ui.available_width() } else { f32::INFINITY })
                     .desired_rows(((avail.y - 20.0) / 17.0).max(8.0) as usize)
-                    .lock_focus(true)
+                    // Escape closes a list or the extra carets; the typing goes on.
+                    .event_filter(egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true })
                     .frame(egui::Frame::NONE);
                 if let Some((a, b)) = doc.select.take() {
                     let mut st = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default();
@@ -548,7 +549,7 @@ pub fn code_view(
         if code && scrolled.state.clamped_offset().y > 20.0 {
             // Sticky header: the function or class you are inside, pinned at the top while its body scrolls past.
             let marks = super::outline::minimap_marks(ui, &doc.path, &doc.text, lang);
-            if let Some(mark) = marks.iter().filter(|m| m.line < first_line).max_by_key(|m| m.line) {
+            if let Some(mark) = super::outline::scope_over(&marks, &doc.text, first_line) {
                 let band = Rect::from_min_size(scrolled.inner_rect.min, vec2(scrolled.inner_rect.width(), 22.0));
                 let p = ui.painter_at(band);
                 p.rect_filled(band, 0.0, crate::theme::BAR.gamma_multiply(0.96));

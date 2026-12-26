@@ -43,8 +43,11 @@ pub fn marks_from(found: &crate::gdscript::ide::Syms) -> Vec<Mark> {
         .collect()
 }
 
-pub fn mark_above(marks: &[Mark], line: usize) -> Option<String> {
-    marks.iter().filter(|mark| mark.line <= line).max_by_key(|mark| mark.line).map(|mark| mark.name.clone())
+/// The innermost function or class whose text goes on at `line`, with its first line above it.
+pub fn scope_over<'a>(marks: &'a [Mark], text: &str, line: usize) -> Option<&'a Mark> {
+    let lines: Vec<&str> = text.lines().collect();
+    let around = |mark: &&Mark| mark.line < line && super::fold::block_end(&lines, mark.line).is_some_and(|end| end >= line);
+    marks.iter().filter(around).max_by_key(|mark| mark.line)
 }
 
 pub fn minimap_marks(ui: &egui::Ui, path: &Path, text: &str, lang: Lang) -> std::sync::Arc<Vec<Mark>> {

@@ -223,12 +223,7 @@ impl Map {
             let base: String =
                 l.name.chars().filter(|c| !matches!(c, '.' | ':' | '@' | '/' | '%' | '"')).collect::<String>().trim().to_string();
             let base = if base.is_empty() { format!("Layer{}", i + 1) } else { base };
-            let mut nm = base.clone();
-            let mut k = 2;
-            while used.contains(&nm) {
-                nm = format!("{base}{k}");
-                k += 1;
-            }
+            let nm = crate::util::text::numbered_name(&base, "", |name| used.iter().any(|u| u == name));
             used.push(nm.clone());
             let op =
                 if l.opacity < 0.999 { format!("modulate = Color(1, 1, 1, {:.3})\n", l.opacity.clamp(0.0, 1.0)) } else { String::new() };
@@ -987,7 +982,7 @@ impl Tiles {
                         tid,
                         r,
                         Rect::from_min_size(pos2(sx as f32 / ts.w as f32, sy as f32 / ts.h as f32), vec2(t / ts.w as f32, t / ts.h as f32)),
-                        crate::theme::TEXT,
+                        crate::theme::NO_TINT,
                     );
                 }
                 if self.guides {

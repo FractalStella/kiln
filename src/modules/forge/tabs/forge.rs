@@ -122,6 +122,8 @@ mod pad;
 mod parts;
 #[path = "forge/assets/parts_ui.rs"]
 mod parts_ui;
+#[path = "forge/debug/paused.rs"]
+mod paused;
 #[path = "forge/inspect/pcfg.rs"]
 mod pcfg;
 #[cfg(test)]
@@ -406,7 +408,6 @@ pub struct Engine {
     /// What draws the engine's picture. None until the first frame.
     gpu: Option<(crate::gpu::Gpu, egui_wgpu::RenderState)>,
     hub: Option<hub::HubState>,
-    pending_locate: Option<(String, i64)>,
     requested: HashSet<String>,
     remote_ids: std::collections::HashMap<String, u64>,
     db: eide::Db,
@@ -530,7 +531,6 @@ fn make() -> Engine {
         anim_target: String::new(),
         gpu: None,
         hub: None,
-        pending_locate: None,
         requested: HashSet::new(),
         remote_ids: std::collections::HashMap::new(),
         db: eide::Db::new(),
@@ -879,7 +879,7 @@ impl Engine {
             self.xf.x.under = self.xf.station;
         }
         let shown: forge::Station = self.xf.station;
-        self.run_commands(&mut acts);
+        self.run_commands(&ctx, &mut acts);
         self.shortcuts(&ctx, &mut acts);
         crate::wallpaper::set_context(match self.xf.station {
             forge::Station::Forge => "engine_home",
@@ -898,6 +898,8 @@ impl Engine {
         self.editor_prefs_windows(&ctx);
         self.game_window(&ctx, &mut acts);
         self.content_drawer(&ctx, &mut acts);
+        // A changed property belongs to what is shown now: it goes before a click that selects something else.
+        acts.sort_by_key(|act| !matches!(act, Act::SetProp(..) | Act::SetInline(..)));
         for a in acts {
             self.run(a);
         }
@@ -1011,6 +1013,12 @@ impl Engine {
             }
         }
         if ctx.memory(|m| m.focused().is_some()) && !self.playing {
+            // A field needs the other keys itself. These go the way of a picked command, which ends the typing first.
+            let hits = keymap::pressed(ctx).into_iter().filter(|id| matches!(*id, "save" | "save_as" | "play" | "play_scene"));
+            self.xf.cmds.extend(hits.map(String::from));
+            if !self.xf.cmds.is_empty() {
+                ctx.request_repaint();
+            }
             return;
         }
         if !self.playing && self.files_keys(ctx, acts) {

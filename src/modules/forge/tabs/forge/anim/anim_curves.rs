@@ -152,9 +152,7 @@ impl Engine {
             reached.min_by(|a, b| a.1.distance(at).total_cmp(&b.1.distance(at))).map(|spot| spot.0)
         };
         let pointer = response.interact_pointer_pos();
-        if response.drag_started()
-            && let Some(held) = ui.input(|i| i.pointer.press_origin()).and_then(near)
-        {
+        if let Some(held) = crate::ui::pointer::drag_start(&response).and_then(near) {
             self.xf.x.dope.held = Some(held);
             if let Held::Value { key, .. } = held {
                 self.xf.x.dope.pick(vec![key], false);

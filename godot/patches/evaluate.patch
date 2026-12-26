@@ -1,0 +1,24 @@
+diff --git a/core/debugger/remote_debugger.cpp b/core/debugger/remote_debugger.cpp
+index 3b97e80..f94e9fa 100644
+--- a/core/debugger/remote_debugger.cpp
++++ b/core/debugger/remote_debugger.cpp
+@@ -609,13 +609,15 @@ void RemoteDebugger::debug(bool p_can_continue, bool p_is_error_breakpoint) {
+ 				}
+ 
+ 				Expression expression;
+-				expression.parse(expression_str, input_names);
+-				const Variant return_val = expression.execute(input_vals, breaked_instance != nullptr ? breaked_instance->get_owner() : nullptr);
++				const bool is_read = expression.parse(expression_str, input_names) == OK;
++				const Variant return_val = is_read ? expression.execute(input_vals, breaked_instance != nullptr ? breaked_instance->get_owner() : nullptr, false) : Variant();
++				const bool has_failed = !is_read || expression.has_execute_failed();
+ 
+ 				DebuggerMarshalls::ScriptStackVariable stvar;
+ 				stvar.name = expression_str;
+-				stvar.value = return_val;
+-				stvar.type = 3;
++				// A mistake is sent as its message with a type of its own: null could as well be the answer.
++				stvar.value = has_failed ? Variant(expression.get_error_text()) : return_val;
++				stvar.type = has_failed ? 4 : 3;
+ 
+ 				send_message("evaluation_return", stvar.serialize());
+ 			} else {

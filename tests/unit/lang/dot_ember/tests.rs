@@ -131,6 +131,8 @@ fn a_paused_game_speaks_ember() {
     let mut names: Vec<_> = found.iter().map(|v| (v.from, v.name.as_str())).collect();
     names.sort_unstable();
     assert_eq!(names, [(0, "power"), (1, "health")]);
+    assert!(running.expression(&call, "health * 2").unwrap().contains('2'));
+    assert!(running.expression(&call, "helth * 2").unwrap_err().contains("helth"));
 }
 
 #[test]

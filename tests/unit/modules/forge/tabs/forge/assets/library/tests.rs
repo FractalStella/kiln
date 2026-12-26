@@ -113,3 +113,10 @@ fn backups_and_temporary_files_are_not_listed() {
         assert!(!is_leftover(name), "{name}");
     }
 }
+
+#[test]
+fn a_folder_with_only_hidden_files_does_not_look_empty() {
+    assert_eq!(Inside { shown: 0, hidden: 1 }.label(), "Kiln's own files");
+    assert_eq!(Inside { shown: 1, hidden: 1 }.label(), "1 file");
+    assert_eq!(Inside::default().label(), "0 files");
+}

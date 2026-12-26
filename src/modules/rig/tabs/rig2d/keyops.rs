@@ -314,20 +314,24 @@ pub fn set_ease(a: &mut Anim, sel: &[KSel], e: Ease) {
 fn scaled(t: i64, factor: f32, pivot: f32) -> i64 {
     tq((pivot + (t as f32 / 10000.0 - pivot) * factor).clamp(0.0, 600.0))
 }
+/// Moves the keys at `times` as `scaled` says, their handles along.
+fn scale_list(keys: &mut Vec<Key>, times: &[i64], factor: f32, pivot: f32) {
+    for k in keys.iter_mut().filter(|k| times.contains(&tq(k.t))) {
+        k.t = scaled(tq(k.t), factor, pivot) as f32 / 10000.0;
+        for h in [&mut k.hl, &mut k.hr] {
+            h[0] *= factor;
+        }
+    }
+    keys.sort_by(|p, q| p.t.total_cmp(&q.t));
+    keys.dedup_by(|b, a| tq(a.t) == tq(b.t));
+}
 /// `scale_keys` for what else is on whole frames: visibility, switches and values. The frames go along.
 pub fn scale_extras(a: &mut Anim, frames: &mut Vec<i64>, factor: f32, pivot: f32) {
     if frames.is_empty() || factor <= 0.01 {
         return;
     }
     for (_, keys) in extra_lists(a) {
-        for k in keys.iter_mut().filter(|k| frames.contains(&tq(k.t))) {
-            k.t = scaled(tq(k.t), factor, pivot) as f32 / 10000.0;
-            for h in [&mut k.hl, &mut k.hr] {
-                h[0] *= factor;
-            }
-        }
-        keys.sort_by(|p, q| p.t.total_cmp(&q.t));
-        keys.dedup_by(|b, a| tq(a.t) == tq(b.t));
+        scale_list(keys, frames, factor, pivot);
     }
     frames.iter_mut().for_each(|f| *f = scaled(*f, factor, pivot));
     frames.sort_unstable();
@@ -346,26 +350,12 @@ pub fn scale_keys(a: &mut Anim, sel: &mut Vec<KSel>, factor: f32, pivot: f32) {
     for (tg, ch) in groups {
         let times: Vec<i64> = sel.iter().filter(|s| s.target == tg && s.ch == ch).map(|s| s.t).collect();
         let Some(tr) = track_mut(a, tg) else { continue };
-        let f = |keys_t: &mut f32| {
-            *keys_t = nt(tq(*keys_t)) as f32 / 10000.0;
-        };
         match ch {
-            Some(c) => {
-                for k in tr.chan_mut(c).iter_mut() {
-                    if times.contains(&tq(k.t)) {
-                        f(&mut k.t);
-                        for h in [&mut k.hl, &mut k.hr] {
-                            h[0] *= factor;
-                        }
-                    }
-                }
-                tr.chan_mut(c).sort_by(|p, q| p.t.total_cmp(&q.t));
-                tr.chan_mut(c).dedup_by(|b, a| tq(a.t) == tq(b.t));
-            }
+            Some(c) => scale_list(tr.chan_mut(c), &times, factor, pivot),
             None => {
                 for k in tr.ffd.iter_mut() {
                     if times.contains(&tq(k.t)) {
-                        f(&mut k.t);
+                        k.t = nt(tq(k.t)) as f32 / 10000.0;
                     }
                 }
                 tr.ffd.sort_by(|p, q| p.t.total_cmp(&q.t));

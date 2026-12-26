@@ -161,11 +161,41 @@ func _parse(o: Object, name: String, text: String):
 		_:
 			return str_to_var(text)
 
-func _edit_instantiate(ps: PackedScene, state: int = -1) -> Node:
+# The INSTANCE state tells the saver what the placed scene says itself. Without it every value of its top node is
+# written into the scene that uses it, and later changes to the placed scene never arrive there.
+func _edit_instantiate(ps: PackedScene, state: int = PackedScene.GEN_EDIT_STATE_INSTANCE) -> Node:
 	kiln_tools.set_scripting(false)
-	var n: Node = ps.instantiate(state) if state >= 0 else ps.instantiate()
+	var n: Node = ps.instantiate(state)
 	kiln_tools.set_scripting(true)
 	return n
+
+# Node.DUPLICATE_FROM_EDITOR, which the engine does not name for scripts.
+const DUPLICATE_FROM_EDITOR := 32
+
+# A copy for the edited scene: placed scenes in it stay linked to their file, as with _edit_instantiate.
+func _edit_duplicate(n: Node) -> Node:
+	return n.duplicate(Node.DUPLICATE_DEFAULT | DUPLICATE_FROM_EDITOR)
+
+# The paths of what is in `n` and belongs to the scene that `n` is in, also under placed scenes. A copy has no owners, and
+# what has none is not saved: _own_copy gives them back.
+func _own_paths(n: Node) -> Array:
+	return _own_inside(n).map(func(d): return n.get_path_to(d))
+
+func _own_inside(n: Node) -> Array:
+	var all := []
+	_desc(n, all)
+	return all.filter(func(d): return d.owner != null and d.owner != n and not n.is_ancestor_of(d.owner))
+
+func _own_copy(copy: Node, paths: Array, by: Node):
+	for path in paths:
+		copy.get_node(path).owner = by
+
+func _place_copy(n: Node, paths: Array, parent: Node) -> Node:
+	var copy := _edit_duplicate(n)
+	parent.add_child(copy, true)
+	copy.owner = scene
+	_own_copy(copy, paths, scene)
+	return copy
 
 func _scene_uses(path: String, target: String, depth: int) -> bool:
 	if depth > 12:
@@ -260,14 +290,19 @@ func _local_rect(n: CanvasItem) -> Rect2:
 			return r
 	return Rect2()
 
+# Where a 2D node is in the scene, also under a canvas layer, and where the view shows it.
+func _in_scene(n: CanvasItem) -> Transform2D:
+	return n.get_global_transform_with_canvas()
+
+func _in_view(n: CanvasItem) -> Transform2D:
+	return view.global_canvas_transform * _in_scene(n)
+
 func _hit2d(n: CanvasItem, p: Vector2, near: float) -> bool:
-	if n is Control:
-		return n.get_global_rect().has_point(p)
-	if not (n is Node2D):
+	if not (n is Control or n is Node2D):
 		return false
-	if _local_rect(n).has_point(n.get_global_transform().affine_inverse() * p):
+	if _local_rect(n).has_point(_in_scene(n).affine_inverse() * p):
 		return true
-	return near > 0.0 and n.global_position.distance_to(p) < near
+	return n is Node2D and near > 0.0 and _in_scene(n).origin.distance_to(p) < near
 
 func _is_locked(n: Node) -> bool:
 	var cur: Node = n

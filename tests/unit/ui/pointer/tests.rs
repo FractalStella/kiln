@@ -87,3 +87,32 @@ fn a_pass_with_a_press_or_release_is_never_thrown_away() {
     assert_eq!(passes_with(vec![press(true)]), 1);
     assert_eq!(passes_with(vec![press(false)]), 1);
 }
+
+#[test]
+fn a_drag_starts_where_the_button_went_down_and_its_steps_add_up() {
+    let ctx = Context::default();
+    let (mut from, mut way) = (None, Vec2::ZERO);
+    let press_at = pos2(20.0, 20.0);
+    let button = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    let frames = [
+        vec![moved(20.0, 20.0)],
+        vec![button(press_at, true)],
+        vec![moved(80.0, 50.0)],
+        vec![moved(100.0, 90.0)],
+        vec![button(pos2(100.0, 90.0), false)],
+    ];
+    for (i, events) in frames.into_iter().enumerate() {
+        let input = RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(200.0, 200.0))),
+            time: Some(i as f64 / 8.0),
+            events,
+            ..Default::default()
+        };
+        let _ = ctx.run_ui(input, |ui| {
+            let resp = ui.allocate_response(ui.available_size(), egui::Sense::click_and_drag());
+            from = from.or(drag_start(&resp));
+            way += drag_step(&resp);
+        });
+    }
+    assert_eq!((from, way), (Some(press_at), egui::vec2(80.0, 70.0)));
+}

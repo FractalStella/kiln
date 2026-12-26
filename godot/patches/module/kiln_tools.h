@@ -19,6 +19,7 @@
 #include "core/templates/pair.h"
 #include "core/math/triangle_mesh.h"
 #include "scene/main/canvas_item.h"
+#include "scene/main/canvas_layer.h"
 #include "scene/main/node.h"
 #include "scene/resources/mesh.h"
 #ifndef _3D_DISABLED
@@ -383,6 +384,9 @@ private:
 		d["i"] = instanced;
 		if (CanvasItem *item = Object::cast_to<CanvasItem>(p_node)) {
 			d["v"] = item->is_visible();
+		}
+		if (CanvasLayer *layer = Object::cast_to<CanvasLayer>(p_node)) {
+			d["v"] = layer->is_visible();
 		}
 #ifndef _3D_DISABLED
 		if (Node3D *n3 = Object::cast_to<Node3D>(p_node)) {

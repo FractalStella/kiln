@@ -119,7 +119,7 @@ impl Stack {
 
     /// The first "Frame N" no layer is called yet.
     fn free_frame_name(&self) -> String {
-        (1..).map(|n| format!("Frame {n}")).find(|name| self.list.iter().all(|l| l.name != *name)).unwrap_or_default()
+        self.free_numbered("Frame")
     }
     fn frame_folder(&mut self, live: &PixBuf, ms: u32) -> Layer {
         self.next += 1;

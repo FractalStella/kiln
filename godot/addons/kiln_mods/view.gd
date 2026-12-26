@@ -19,7 +19,8 @@ func _mods() -> Node:
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	# One that was not given a size (added from code) fills the screen.
+	set_anchors_preset(Control.PRESET_FULL_RECT, size == Vector2.ZERO)
 	_build()
 	var mods := _mods()
 	if mods != null:
@@ -53,7 +54,7 @@ func _build() -> void:
 	column.add_child(buttons)
 	var reload := Button.new()
 	reload.name = "Reload"
-	reload.text = "↻ Reload"
+	reload.text = "Reload"
 	reload.pressed.connect(func() -> void:
 		var mods := _mods()
 		if mods != null:
@@ -87,8 +88,13 @@ func refresh() -> void:
 		row.toggled.connect(func(on: bool) -> void: mods.set_enabled(id, on, true))
 		line.add_child(row)
 		if info.get("signed", false):
+			var tick := TextureRect.new()
+			tick.texture = KilnSign.picture("tick", 14)
+			tick.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+			tick.modulate = SIGNED
+			line.add_child(tick)
 			var signed := Label.new()
-			signed.text = "✔ " + tr("signed")
+			signed.text = tr("signed")
 			signed.modulate = SIGNED
 			line.add_child(signed)
 	if mods.found.is_empty():

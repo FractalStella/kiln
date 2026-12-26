@@ -44,7 +44,8 @@ signal tapped(position: Vector2)
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	# One that was not given a size (added from code) fills the screen.
+	set_anchors_preset(Control.PRESET_FULL_RECT, size == Vector2.ZERO)
 	visible = always_show or DisplayServer.is_touchscreen_available()
 
 

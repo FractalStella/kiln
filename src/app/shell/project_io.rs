@@ -96,6 +96,10 @@ impl Shell {
             if !self.open.iter().any(|o| o.id == m.id) {
                 self.open.push(m);
             }
+            // Files that a tab saves in their own places count as unsaved by themselves (`Tab::unsaved_files`).
+            if self.tab_work(m) {
+                continue;
+            }
             self.docs.insert(
                 m.id,
                 ModDoc {
@@ -269,12 +273,16 @@ impl Shell {
         );
     }
 
+    /// The folder of the open file, unless it is one outside the open project.
+    fn folder_in_project(&self) -> Option<PathBuf> {
+        let project = self.ws.active().map(|p| &p.folder);
+        let folder = self.project_path.as_ref()?.parent()?;
+        (folder.is_dir() && project.is_none_or(|project| folder.starts_with(project))).then(|| folder.to_path_buf())
+    }
+
     pub(super) fn dialog_dir(&self) -> Option<PathBuf> {
-        let inside = self.ws.active().map(|p| p.folder.clone());
-        if let Some(beside) =
-            self.project_path.as_ref().and_then(|p| p.parent()).filter(|d| d.is_dir() && inside.as_ref().is_none_or(|f| d.starts_with(f)))
-        {
-            return Some(beside.to_path_buf());
+        if let Some(beside) = self.folder_in_project() {
+            return Some(beside);
         }
         let dir = self.ws.save_dir(self.module.map_or("Files", |m| m.title));
         if self.data_dir.is_some() {
@@ -342,7 +350,7 @@ impl Shell {
                 .add_filter("Images", &crate::imgfmt::EXTS)
                 .add_filter("3D models and rigs (.glb .gltf .vrm .fbx)", &["glb", "gltf", "vrm", "fbx"])
                 .add_filter("Audio, MIDI, SoundFonts, songs (.kmus.json)", &["wav", "ogg", "mp3", "flac", "mid", "midi", "sf2", "json"])
-                .add_filter("Dialogue (.ink .inkjson .kdlg)", &["ink", "inkjson", "kdlg", "json"])
+                .add_filter("Dialogue (.ink .inkjson .kdlg)", &crate::formats::dialogue::STORY_EXTS)
                 .add_filter("Godot shaders", &["gdshader"]);
             if let Some(dir) = start {
                 d = d.set_directory(dir);
@@ -356,16 +364,13 @@ impl Shell {
         if self.dlg.is_some() {
             return;
         }
-        let start = self.dialog_dir();
         let name = match self.project_path.as_ref().and_then(|p| p.file_name()) {
             Some(n) => n.to_string_lossy().to_string(),
             None => format!("{}.{}", self.suggested_name(), crate::suite::ext()),
         };
-        let start = if self.project_path.is_none() {
-            self.module.and_then(|m| self.source_dir(m.id)).filter(|d| d.is_dir()).or(start)
-        } else {
-            start
-        };
+        // Beside the open file when it is in this project, else where a first Save puts it.
+        let own = || self.module.and_then(|m| self.source_dir(m.id));
+        let start = self.folder_in_project().or_else(own).or_else(|| self.dialog_dir());
         let rx = crate::modules::dialog_thread(ctx, move || {
             let mut d = crate::ui::files::Dialog::new()
                 .add_filter(format!("{} file", crate::suite::window_title()), &[crate::suite::ext()])

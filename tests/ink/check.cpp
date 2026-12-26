@@ -1,5 +1,5 @@
 // Checks kiln_ink::Player without Godot. Not in tests/unit, which is Rust: tools/ink_check.sh builds and runs it with
-// the compiled JSON of gate, gate_changed, gate_renamed, gate_fewer, gate_inline and circles.
+// the compiled JSON of gate, gate_changed, gate_renamed, gate_fewer, gate_inline, circles, empty_text, parts and parts_changed.
 #include "ink_player.h"
 
 #include <cstdio>
@@ -31,8 +31,39 @@ static std::vector<std::string> read(Player &p) {
 	return out;
 }
 
+// Plays to the end, always with another choice, and saves at every line and every choice: each save has to go on there.
+static int saves_everywhere(const std::string &p_story, int p_first) {
+	Player p;
+	CHECK(p.open(p_story));
+	int saves = 0;
+	Line line;
+	for (int step = 0; step < 60; step++) {
+		const bool said = p.next(line);
+		const auto choices = p.choices();
+		Player again;
+		Loaded how;
+		const Save save = p.save();
+		CHECK(save.error.empty() && again.open(p_story) && again.load(save, how) && how == Loaded::EXACT);
+		CHECK(again.current_knot() == p.current_knot() && again.variables() == p.variables());
+		CHECK(again.can_continue() == p.can_continue() && again.choices().size() == choices.size());
+		saves++;
+		if (said) {
+			// The random texts too: the save holds the state of the dice.
+			Player other;
+			Line next, same;
+			CHECK(other.open(p_story) && other.load(save, how) && again.next(next) == other.next(same) && next.text == same.text);
+		} else if (choices.empty()) {
+			break;
+		} else {
+			CHECK(p.choose((p_first + step) % choices.size()));
+		}
+	}
+	CHECK(p.error.empty());
+	return saves;
+}
+
 int main(int argc, char **argv) {
-	if (argc != 7) {
+	if (argc != 10) {
 		return 2;
 	}
 	std::string gate = story(argv[1]), changed = story(argv[2]), renamed = story(argv[3]);
@@ -150,6 +181,44 @@ int main(int argc, char **argv) {
 	while (circles.next(line)) {
 	}
 	CHECK(circles.error.find("circles") != std::string::npos);
+
+	// An empty text stays empty, also after a save.
+	Player empty, empty_again;
+	std::string asked;
+	auto pictures = [&](Player &on) {
+		on.bind("picture", [&](const std::vector<Value> &a) -> Value {
+			asked += "[" + std::get<std::string>(a.at(0)) + "|" + std::get<std::string>(a.at(1)) + "]";
+			return std::string();
+		});
+	};
+	pictures(empty);
+	CHECK(empty.open(story(argv[7])) && std::get<std::string>(empty.variables()["nickname"]).empty());
+	lines = read(empty);
+	CHECK(asked == "[forge|]");
+	CHECK((lines == std::vector<std::string>{ "No nickname.", "Then nothing." }));
+	asked.clear();
+	Save saved_empty = empty.save();
+	pictures(empty_again);
+	CHECK(empty_again.open(story(argv[7])) && empty_again.load(saved_empty, how) && how == Loaded::EXACT);
+	CHECK(empty_again.choose(0));
+	read(empty_again);
+	CHECK(asked == "[|warm]");
+
+	const std::string parts = story(argv[8]);
+	int saves = 0;
+	for (int first = 0; first < 4; first++) {
+		saves += saves_everywhere(parts, first);
+	}
+	CHECK(saves > 30);
+	Player began, changed_parts;
+	CHECK(began.open(parts) && began.jump("hub") && changed_parts.open(story(argv[9])));
+	CHECK(changed_parts.load(began.save(), how) && how == Loaded::CHECKPOINT);
+	CHECK(changed_parts.next(line) && line.text == "Now with lamp, key.");
+	Player listed;
+	CHECK(listed.open(parts) && std::get<std::string>(listed.variables()["bag"]) == "lamp, key");
+	// A tunnel has nowhere to go back to when a game starts there.
+	CHECK(listed.jump("dream") && listed.next(line) && !listed.next(line) && listed.choose(0));
+	CHECK(!listed.next(line) && listed.error.find("nothing to go back to") != std::string::npos);
 
 	printf(failed ? "%d failed\n" : "all passed\n", failed);
 	return failed != 0;

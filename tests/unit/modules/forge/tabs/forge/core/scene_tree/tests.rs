@@ -116,3 +116,22 @@ fn the_type_column_needs_room_and_nothing_overlaps() {
         assert!(shown("Crates") && shown("Sun"), "{width}");
     }
 }
+
+#[test]
+fn shift_picks_everything_between_two_nodes_and_ctrl_one_at_a_time() {
+    let mut engine = make();
+    engine.scene = Some(scene());
+    engine.expanded.extend([".".to_string(), "Crates".to_string()]);
+    let mut click = |path: &str, range: bool| {
+        engine.run(Act::Multi { path: path.into(), range });
+        (engine.xf.multi.clone(), engine.sel.clone())
+    };
+    let all = |paths: &[&str]| paths.iter().map(|p| p.to_string()).collect::<Vec<_>>();
+    click("Sun", false);
+    assert_eq!(click("Crates/B", true), (all(&["Crates", "Crates/A", "Crates/B", "Sun"]), "Crates/B".into()));
+    // A second Shift-click starts from the same node.
+    assert_eq!(click("Crates", true), (all(&["Crates", "Sun"]), "Crates".into()));
+    assert_eq!(click("Crates/A", false), (all(&["Crates", "Crates/A", "Sun"]), "Crates/A".into()));
+    // Taken out again: another one of the picked nodes is the main one.
+    assert_eq!(click("Crates/A", false), (all(&["Crates", "Sun"]), "Crates".into()));
+}

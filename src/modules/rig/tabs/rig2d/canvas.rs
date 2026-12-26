@@ -96,17 +96,17 @@ impl Rig2d {
             painter.rect_stroke(dr, 0.0, Stroke::new(theme::BORDER_WIDTH, theme::SEPARATOR), egui::StrokeKind::Outside);
         }
 
-        let fx_took = fx_layers::light_interact(self, ui, &resp, origin)
-            || self.drive_canvas_interact(ui, &resp, origin)
+        let fx_took = fx_layers::light_interact(self, &resp, origin)
+            || self.drive_canvas_interact(&resp, origin)
             || self.x2_interact(ui, &resp, origin)
-            || self.text_interact(ui, &resp, origin);
+            || self.text_interact(&resp, origin);
         let ptr = resp.interact_pointer_pos().or(resp.hover_pos());
         if fx_took {
         } else if resp.drag_started() {
             let panning = ui.input(|i| i.pointer.secondary_down());
             if view_pan {
             } else if let (false, Some(p)) = (panning, ptr) {
-                let p = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()).unwrap_or(p);
+                let p = crate::ui::pointer::drag_start(&resp).unwrap_or(p);
                 self.drag_begin(origin, p);
             } else {
                 self.drag = Some(Drag::Pan);

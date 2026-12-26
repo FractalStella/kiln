@@ -385,9 +385,6 @@ impl Engine {
             self.handle(k, v);
         }
         self.pump_debug();
-        if let Some((f, l)) = self.pending_locate.take() {
-            self.show_stop(&f, l);
-        }
         self.tell_code(ctx);
     }
 }

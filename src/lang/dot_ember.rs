@@ -250,6 +250,27 @@ impl Game {
             found.collect()
         })
     }
+
+    /// What the debugger has to work out for an Ember expression in this call, or what is wrong with it.
+    pub fn expression(&self, call: &Call, text: &str) -> Result<String, String> {
+        let (call, text) = (frame(call), text.to_string());
+        self.ask(move |view| view.evaluate(&call, &text)).unwrap_or_else(|| Err(STOPPED.into()))
+    }
+}
+
+fn in_ember(call: &Call) -> bool {
+    is_ember(Path::new(&call.0))
+}
+
+/// The names of a paused game's calls, in any language. None for those that Ember's compiler made, which are not shown.
+pub fn call_names(game: Option<&Game>, calls: &[Call]) -> Vec<Option<String>> {
+    let game = game.filter(|_| calls.iter().any(in_ember));
+    game.and_then(|game| game.calls(calls)).unwrap_or_else(|| calls.iter().map(|call| Some(call.2.clone())).collect())
+}
+
+/// What the debugger has to work out for an expression written in the language of this call.
+pub fn expression(game: Option<&Game>, call: &Call, text: &str) -> Result<String, String> {
+    game.filter(|_| in_ember(call)).map_or_else(|| Ok(text.to_string()), |game| game.expression(call, text))
 }
 
 /// The classes, states, functions and fields of one script, without a look at the rest of the game.

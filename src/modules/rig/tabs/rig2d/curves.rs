@@ -107,7 +107,10 @@ impl Rig2d {
                     self.x.cv.vis[i] = on;
                 }
             }
-            if crate::theme::btn(ui, "Fit (H)").on_hover_text("Fit the view to the selected keys (or all visible channels)").clicked() {
+            if crate::theme::btn(ui, &RIG.row("Fit", "helpers"))
+                .on_hover_text("Fit the view to the selected keys (or all visible channels)")
+                .clicked()
+            {
                 self.x.cv.fit_pending = true;
             }
             ui.separator();
@@ -240,7 +243,7 @@ impl Rig2d {
         if self.x.cv.fit_pending {
             self.fit_curves(plot.width(), plot.height());
         }
-        if self.multi.tl_hover && ui.ctx().input(|i| i.key_pressed(egui::Key::H)) && !ui.ctx().text_edit_focused() {
+        if self.multi.tl_hover && RIG.pressed(ui.ctx(), "helpers") && !ui.ctx().text_edit_focused() {
             self.x.cv.fit_pending = true;
         }
         let (ctrl, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
@@ -365,7 +368,7 @@ impl Rig2d {
                 .map(|(_, s)| *s)
         };
         if resp.drag_started() {
-            if let Some(p) = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()) {
+            if let Some(p) = crate::ui::pointer::drag_start(&resp) {
                 if mid || sec {
                     self.x.cv.drag = CDrag::Pan;
                 } else if ruler.contains(p) {

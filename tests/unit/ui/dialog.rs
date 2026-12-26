@@ -7,19 +7,20 @@ const SCREEN: egui::Vec2 = vec2(1024.0, 700.0);
 struct Screen {
     ctx: Context,
     frame: usize,
+    size: egui::Vec2,
 }
 
 impl Screen {
     fn new() -> Self {
         let ctx = Context::default();
         theme::apply(&ctx);
-        Self { ctx, frame: 0 }
+        Self { ctx, frame: 0, size: SCREEN }
     }
 
     fn draw<R>(&mut self, events: Vec<Event>, mut add: impl FnMut(&mut Ui) -> R) -> R {
         self.frame += 1;
         let input = RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SCREEN)),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)),
             time: Some(self.frame as f64 / 60.0),
             events,
             ..Default::default()
@@ -176,6 +177,29 @@ fn it_opens_in_the_middle_and_can_be_moved() {
 }
 
 #[test]
+fn it_stays_in_the_middle_when_kiln_is_resized() {
+    let mut s = Screen::new();
+    let ask = |ui: &mut Ui| {
+        confirm(ui.ctx(), "Delete rock?", "It is gone for good.", "Delete");
+        ui.ctx().memory(|m| m.area_rect(Id::unique(("kiln_dialog", "Delete rock?")))).unwrap_or(Rect::NOTHING)
+    };
+    s.settle(ask);
+    let grip = s.draw(vec![], ask).center_top() + vec2(0.0, 10.0);
+    // A click on the window is no move, and a move is forgotten with the size it was made for.
+    for pull in [vec2(0.0, 0.0), vec2(60.0, 40.0)] {
+        s.draw(button(grip, true), ask);
+        s.draw(vec![Event::PointerMoved(grip + pull)], ask);
+        s.draw(button(grip + pull, false), ask);
+        s.size += vec2(300.0, 200.0);
+        s.settle(ask);
+        let at = s.draw(vec![], ask).center();
+        assert!((at - (s.size / 2.0).to_pos2()).length() < 2.0, "{at:?} on a window of {:?}", s.size);
+        s.size = SCREEN;
+        s.settle(ask);
+    }
+}
+
+#[test]
 fn it_opens_at_the_place_it_is_given() {
     let mut s = Screen::new();
     let corner = pos2(120.0, 90.0);
@@ -261,6 +285,26 @@ fn the_first_key_after_a_dialog_is_not_lost() {
     s.draw(typed("a"), |ui| screen(ui, false));
     s.draw(typed("b"), |ui| screen(ui, false));
     assert_eq!(s.draw(vec![], |ui| screen(ui, false)), "ab");
+}
+
+/// egui knows the size of a dialog that was open before, so its field is there in the frame of the click that opens it.
+#[test]
+fn a_dialog_opened_again_by_a_click_has_the_keyboard() {
+    let mut s = Screen::new();
+    let mut name = String::new();
+    let mut ask = |ui: &mut Ui, open: bool| {
+        if open {
+            ask_text(ui.ctx(), "Name it", &mut name, "Name", "Create");
+        }
+        name.clone()
+    };
+    s.settle(|ui| ask(ui, true));
+    s.settle(|ui| ask(ui, false));
+    s.draw(button(pos2(5.0, 5.0), true), |ui| ask(ui, false));
+    s.draw(button(pos2(5.0, 5.0), false), |ui| ask(ui, true));
+    s.settle(|ui| ask(ui, true));
+    s.draw(typed("rock"), |ui| ask(ui, true));
+    assert_eq!(s.draw(vec![], |ui| ask(ui, true)), "rock");
 }
 
 /// The same for the dialog under the one that closed.

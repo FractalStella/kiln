@@ -2,6 +2,7 @@ use crate::gfx::rig2d::{
     mesh_carry::{MeshData, carry_mesh},
     tree::Spot,
 };
+use crate::modules::rig::key_lists::RIG;
 use crate::modules::{Tab, TabCtx};
 use crate::theme;
 use crate::{export, gfx::rig2d::doc::*, gfx::rig2d::model::*, gfx::rig2d::rig::*, gpu::*, import, texgen::animenc::Format};

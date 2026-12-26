@@ -4,7 +4,8 @@ use crate::ui::search::{Command, Source};
 
 /// What the one search (`ui::search`) holds that no command of the key list does: name and `run_commands` id. An id
 /// that is also an action's shows that action's keys.
-const ONLY_SEARCHED: [(&str, &str); 34] = [
+const ONLY_SEARCHED: [(&str, &str); 35] = [
+    ("Packages", "packages"),
     ("Pause or resume the game", "pause"),
     ("Step one frame", "step"),
     ("Frame the selection", "frame"),
@@ -41,8 +42,11 @@ const ONLY_SEARCHED: [(&str, &str); 34] = [
     ("Snap settings", "views:snap"),
 ];
 
+/// Before a page's name, in the id of the command that opens that page of Game settings.
+const SETTINGS: &str = "settings:";
+
 fn command(name: &str, id: &str, keys: &'static str) -> Command {
-    Command { id: id.to_string(), name: name.to_string(), icon: action_icon(name), keys, tool: false, star: false }
+    Command { id: id.to_string(), name: name.to_string(), icon: action_icon(name), keys, words: "", tool: false, star: false }
 }
 
 /// Every command of Forge, listed without a tab being built. The key list's come first under their own names (the search
@@ -50,7 +54,12 @@ fn command(name: &str, id: &str, keys: &'static str) -> Command {
 fn commands() -> Vec<Command> {
     let fixed = super::keymap::FIXED.iter().map(|(a, keys)| command(a.label, a.id, keys));
     let listed = super::keymap::KEYS.actions().filter(|a| a.in_palette).map(|a| command(a.label, a.id, ""));
-    fixed.chain(listed).chain(ONLY_SEARCHED.iter().map(|(name, id)| command(name, id, ""))).collect()
+    let settings = projset::Sub::ALL.into_iter().map(|page| Command {
+        icon: page.icon(),
+        words: page.words(),
+        ..command(&format!("Game settings: {}", page.name()), &format!("{SETTINGS}{}", page.name()), "")
+    });
+    fixed.chain(listed).chain(ONLY_SEARCHED.iter().map(|(name, id)| command(name, id, ""))).chain(settings).collect()
 }
 
 pub(crate) static SOURCE: Source = Source { tab: "engine", list: commands, stars: None };
@@ -88,20 +97,24 @@ impl Engine {
         }
     }
 
-    pub(super) fn run_commands(&mut self, acts: &mut Vec<Act>) {
+    pub(super) fn run_commands(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
+        // Save and Play take the value that is being typed with them: it is handed over first.
+        if !self.xf.cmds.is_empty() && super::panels::finish_typing(ctx) {
+            return;
+        }
         let commands: Vec<String> = std::mem::take(&mut self.xf.cmds);
         for id in commands {
-            let is3d: bool = self.scene.as_ref().is_some_and(|scene| scene.is3d);
             match id.as_str() {
+                "packages" => acts.push(Act::Packages),
                 "add_node" => {
                     self.xf.station = forge::Station::Stage;
                     let parent: String = if self.sel.is_empty() { ".".into() } else { self.sel.clone() };
                     self.dlg = Some(Dlg::AddNode { parent, q: String::new(), name: String::new() });
                 }
                 "new_scene" => {
-                    if let Some(dir) = self.project() {
+                    if self.project().is_some() {
                         self.xf.station = forge::Station::Stage;
-                        self.dlg = Some(Dlg::NewScene { dir, name: "new_scene".into(), root: if is3d { 1 } else { 0 } });
+                        self.ask_new_scene();
                     }
                 }
                 "pause" => self.toggle_pause(),
@@ -141,6 +154,8 @@ impl Engine {
                         self.open_bottom_panel(panel);
                     } else if let Some(name) = other.strip_prefix("go:") {
                         self.xf.station = station_named(name);
+                    } else if let Some(page) = other.strip_prefix(SETTINGS) {
+                        acts.extend(projset::Sub::ALL.into_iter().find(|p| p.name() == page).map(Act::ProjectPage));
                     } else {
                         // The tab strip's "+" asks with "key:" before the id.
                         self.quiet_command(other.strip_prefix("key:").unwrap_or(other), acts);

@@ -233,22 +233,22 @@ impl Rig2d {
         }
     }
     /// What to do next with the Weights tool.
-    pub(super) fn weights_step(&self) -> &'static str {
-        let (Some(doc), Sel::Node(id)) = (&self.doc, self.sel) else { return "Click the layer to paint on." };
+    pub(super) fn weights_step(&self) -> String {
+        let (Some(doc), Sel::Node(id)) = (&self.doc, self.sel) else { return "Click the layer to paint on.".into() };
         if doc.bones.is_empty() {
-            return "Draw bones first (B), then skin the layer to them.";
+            return format!("{}, then skin the layer to them.", RIG.tip("Draw bones first", "bone"));
         }
-        let Some(l) = doc.layer(id) else { return "Click a layer: a group has no weights of its own." };
+        let Some(l) = doc.layer(id) else { return "Click a layer: a group has no weights of its own.".into() };
         if doc.ext.scene.attach.contains_key(&id) {
-            return "This layer is pinned to a bone. Choose Skinned to bones (Rig, in the inspector) to paint weights.";
+            return "This layer is pinned to a bone. Choose Skinned to bones (Rig, in the inspector) to paint weights.".into();
         }
         let (Some(bound), Some(bone)) = (&l.bind, self.wp_bone) else {
-            return "Click the bone to paint for. The layer has to be skinned to it (Rig, in the inspector).";
+            return "Click the bone to paint for. The layer has to be skinned to it (Rig, in the inspector).".into();
         };
         if !bound.bones.contains(&bone) {
-            return "This bone does not move the layer yet: paint with Add to give it weight.";
+            return "This bone does not move the layer yet: paint with Add to give it weight.".into();
         }
-        "Paint over the layer: blue is no weight, red is all of it. Click another bone to paint for that one."
+        "Paint over the layer: blue is no weight, red is all of it. Click another bone to paint for that one.".into()
     }
 
     pub(super) fn weights_overlay(&self, painter: &egui::Painter, origin: Pos2) {
@@ -539,7 +539,10 @@ impl Rig2d {
                 "edit",
                 "Edit points",
                 self.tool == Tool::Mesh,
-                "Mesh tool (M): drag the points on the canvas to bend the picture (soft radius in the row above)",
+                &format!(
+                    "{}: drag the points on the canvas to bend the picture (soft radius in the row above)",
+                    RIG.tip("Mesh tool", "mesh")
+                ),
             )
             .clicked()
             {
@@ -577,7 +580,7 @@ impl Rig2d {
         let bones: Vec<(u32, String)> =
             self.doc.as_ref().map(|d| d.bones.iter().map(|b| (b.id, b.name.clone())).collect()).unwrap_or_default();
         if bones.is_empty() {
-            theme::hint(ui, "Draw bones first (B)");
+            theme::hint(ui, &RIG.tip("Draw bones first", "bone"));
             return;
         }
         let painted = self.wp_bone.and_then(|b| bones.iter().find(|x| x.0 == b)).map_or("Bone", |x| x.1.as_str());

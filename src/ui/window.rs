@@ -13,7 +13,7 @@
 use crate::theme;
 use eframe::egui::{
     self, Align2, Context, Frame, Id, InnerResponse, IntoAtoms, LayerId, Margin, Order, Pos2, Rect, Sense, Ui, UiBuilder, Vec2, Vec2b,
-    style::ScrollStyle, vec2,
+    WindowDrag, style::ScrollStyle, vec2,
 };
 use egui::collapsing_header::CollapsingState;
 use egui::containers::scroll_area::ScrollBarVisibility;
@@ -39,6 +39,19 @@ struct Held {
     shown: Option<(Vec2, Vec2)>,
     /// The spacing it was measured with. Another density in Settings measures it again.
     style: [f32; 7],
+}
+
+/// Whether the window wasn't open at `place` in the last frame. Only then it is put there: a window that is moved by its
+/// title ignores egui's `current_pos` once it is open, so for that one frame it is not such a window.
+fn is_new_place(ctx: &Context, id: Id, place: Pos2) -> bool {
+    let frame = ctx.cumulative_frame_nr();
+    let key = id.with("kiln_place");
+    let last = ctx.data_mut(|d| {
+        let last = d.get_temp::<(Pos2, u64)>(key);
+        d.insert_temp(key, (place, frame));
+        last
+    });
+    last.is_none_or(|(was, seen)| was != place || frame > seen + 1)
 }
 
 fn style_of(ctx: &Context) -> [f32; 7] {
@@ -225,6 +238,8 @@ pub struct Window<'a> {
     min: Vec2,
     max: Vec2,
     resizable: bool,
+    /// Where `current_pos` puts it.
+    place: Option<Pos2>,
 }
 
 impl<'a> Window<'a> {
@@ -246,6 +261,7 @@ impl<'a> Window<'a> {
             min: MIN_SIZE,
             max: Vec2::INFINITY,
             resizable: true,
+            place: None,
         }
     }
 
@@ -300,8 +316,10 @@ impl<'a> Window<'a> {
         self.with(|w| w.default_pos(pos))
     }
 
-    pub fn current_pos(self, pos: impl Into<Pos2>) -> Self {
-        self.with(|w| w.current_pos(pos))
+    /// Puts it there when it opens and whenever `pos` becomes another one. In between the user can move it.
+    pub fn current_pos(mut self, pos: impl Into<Pos2>) -> Self {
+        self.place = Some(pos.into());
+        self
     }
 
     pub fn frame(mut self, frame: Frame) -> Self {
@@ -364,10 +382,14 @@ impl<'a> Window<'a> {
     }
 
     pub fn show<R>(self, ctx: &Context, add: impl FnOnce(&mut Ui) -> R) -> Option<InnerResponse<Option<R>>> {
-        let Self { window, id, frame, open, esc_closes, order, width, height, fixed, room, min, max, resizable } = self;
+        let Self { window, id, frame, open, esc_closes, order, width, height, fixed, room, min, max, resizable, place } = self;
         let mut stays = open.as_deref().copied().unwrap_or(true);
         let menu_was_open = egui::Popup::is_any_open(ctx);
         let window = if open.is_some() { window.open(&mut stays) } else { window };
+        let window = match place {
+            Some(place) if is_new_place(ctx, id, place) => window.current_pos(place).drag_area(WindowDrag::Off),
+            _ => window,
+        };
         let key = id.with("kiln_held_size");
         // A size the user dragged is kept between runs, as egui does.
         let by_hand_key = id.with("kiln_size_by_hand");

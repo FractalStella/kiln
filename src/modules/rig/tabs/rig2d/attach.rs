@@ -68,9 +68,10 @@ impl Rig2d {
             return;
         }
         self.status = crate::pl(format!(
-            "{n} layer(s) skinned to {}{} - refine with the Weights tool (W)",
+            "{n} layer(s) skinned to {}{} - refine with the {}",
             to.unwrap_or_else(|| format!("{} bone(s)", set.len())),
-            if skipped > 0 { format!(" ({skipped} pinned layer(s) skipped: set them to Free first)") } else { String::new() }
+            if skipped > 0 { format!(" ({skipped} pinned layer(s) skipped: set them to Free first)") } else { String::new() },
+            RIG.tip("Weights tool", "weights")
         ));
         bump_rev();
         self.dirty = true;
@@ -239,7 +240,7 @@ impl Rig2d {
                             "weights",
                             "Paint weights",
                             self.tool == Tool::Weights,
-                            "Weights tool (W): paint how strongly each bone moves this layer",
+                            &format!("{}: paint how strongly each bone moves this layer", RIG.tip("Weights tool", "weights")),
                         )
                         .clicked()
                     {

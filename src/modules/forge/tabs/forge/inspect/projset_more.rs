@@ -138,17 +138,14 @@ pub(super) fn globals_ui(ui: &mut egui::Ui, more: &mut More, project: &Path) -> 
             ui.label(RichText::new(name).monospace().color(theme::TEXT));
             ui.label(RichText::new(kind).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
             let id: egui::Id = egui::Id::unique(("ps_global_value", name));
-            let mut buffer: String = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| value.clone());
-            let field = ui.add(crate::theme::kit::TextEdit::singleline(&mut buffer).desired_width(280.0));
-            if !field.has_focus() && !field.lost_focus() {
-                buffer = value.clone();
-            }
-            if field.lost_focus() && buffer != *value {
+            let given = super::panels::typed(ui, id, value, |ui, text| {
+                ui.add(crate::theme::kit::TextEdit::singleline(text).id(id).desired_width(280.0))
+            });
+            if let Some(text) = given {
                 let mut changed = list.clone();
-                changed[index].2 = buffer.clone();
+                changed[index].2 = text;
                 next = Some(changed);
             }
-            ui.data_mut(|d| d.insert_temp(id, buffer));
             if theme::sbtn(ui, "Remove").clicked() {
                 let mut changed = list.clone();
                 changed.remove(index);

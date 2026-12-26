@@ -13,6 +13,8 @@ signal track_unlocked(id: String)
 signal replay_starting(id: String, option: Dictionary)
 
 const DIR := "res://kiln"
+## Above the game, its menus and its dialogue.
+const PICTURE_LAYER := 90
 
 var moments := {}
 var tracks := {}
@@ -202,7 +204,19 @@ func variant_path(id: String) -> String:
 	return str(m.get("path", ""))
 
 
-## Plays a moment: a scene (kind "scene") or a dialogue (kind "dialogue", a .inkjson played by KilnDialogueBox).
+## The pictures of an image moment, in order. A censor mode with its own picture shows only that one.
+func pictures_of(id: String) -> Array:
+	var m: Dictionary = moments.get(id, {})
+	var normal := str(m.get("path", ""))
+	var path := variant_path(id)
+	var pages: Array = m.get("pages", [])
+	if path == normal and not pages.is_empty():
+		return pages.duplicate()
+	return [path] if path != "" else []
+
+
+## Plays a moment: a scene (kind "scene"), events (kind "events", a file run by KilnEvents), a dialogue (kind
+## "dialogue", a .inkjson played by KilnDialogueBox) or pictures (kind "image", shown over the whole screen).
 ## [param option] is the index of the replay option picked, -1 for none; [signal replay_starting] carries it.
 func play_moment(id: String, option: int = -1) -> void:
 	var m: Dictionary = moments.get(id, {})
@@ -218,6 +232,18 @@ func play_moment(id: String, option: int = -1) -> void:
 				await get_tree().process_frame
 				await get_tree().process_frame
 				add_free_look(get_tree().current_scene)
+		"events":
+			var events := get_node_or_null("/root/KilnEvents")
+			if events == null:
+				push_warning("KilnGallery: events replays need the Events package")
+				return
+			await events.run_file(path)
+		"image":
+			var layer := CanvasLayer.new()
+			layer.layer = PICTURE_LAYER
+			add_child(layer)
+			await KilnPictureViewer.open(layer, pictures_of(id))
+			layer.queue_free()
 		"dialogue":
 			var script_path := "res://addons/kiln_dialogue/kiln_dialogue_box.gd"
 			if not ResourceLoader.exists(script_path):
@@ -226,7 +252,10 @@ func play_moment(id: String, option: int = -1) -> void:
 			var box: Node = load(script_path).new()
 			box.autostart = false
 			add_child(box)
-			await box.play(path, str(m.get("graph", "")))
+			box.play(path, str(m.get("graph", "")))
+			if box.is_running:
+				# A Dialogue package from before `stopped` has only `finished`.
+				await (box.stopped if box.has_signal("stopped") else box.finished)
 			box.queue_free()
 
 

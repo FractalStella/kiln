@@ -50,9 +50,41 @@ fn stack_frames_come_from_the_engine_dump() {
         Var::Int(9),
         Var::Str("g".into()),
     ];
-    let frames = frames_of(&data);
+    let frames = frames_of(&data, None);
     assert_eq!(frames.len(), 2);
-    assert_eq!((frames[1].res.as_str(), frames[1].line), ("res://b.gd", 9));
+    assert_eq!(frames[1].at, ("res://b.gd".to_string(), 9, "g".to_string()));
+    assert_eq!(frames[1].name.as_deref(), Some("g"));
+}
+
+#[test]
+fn an_ember_game_is_debugged_in_its_own_words() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join(crate::project::godot::GAME_FILE), "config_version=5\n").unwrap();
+    let file = dir.path().join("enemy.ember");
+    std::fs::write(&file, "class Enemy : Node2D\n\nint health = 100;\n\nvoid hit(int power) {\n    health -= power;\n}\n").unwrap();
+    let mut session = Session::new(vec![]);
+    session.project = dir.path().to_path_buf();
+    // The head of the function goes to its first line that runs, and a line after the last one never stops the game.
+    let asked = json!({"source": {"path": file.to_string_lossy()}, "breakpoints": [{"line": 5}, {"line": 40}]});
+    let answer = session.set_breakpoints(&asked).unwrap();
+    assert_eq!(answer["breakpoints"][0], json!({"verified": true, "line": 6}));
+    assert_eq!(answer["breakpoints"][1]["verified"], false);
+
+    let call = vec![Var::Int(3), Var::Str("res://enemy.ember".into()), Var::Int(6), Var::Str("hit".into())];
+    session.frames = frames_of(&call, session.ember.as_ref());
+    assert_eq!(session.stack_trace()["stackFrames"][0]["name"], "hit");
+    let found = [("power".to_string(), LOCALS, Var::Int(3)), ("health".to_string(), MEMBERS, Var::Int(100))];
+    let locals = session.in_words(0, &found, LOCALS);
+    assert_eq!(locals.iter().map(|v| v.name.as_str()).collect::<Vec<_>>(), ["power"]);
+}
+
+#[test]
+fn a_mistake_in_ember_is_told_before_the_game_starts() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join(crate::project::godot::GAME_FILE), "config_version=5\n").unwrap();
+    std::fs::write(dir.path().join("enemy.ember"), "class Enemy : Node2D\n\nint health = helth;\n").unwrap();
+    let wrong = Session::new(vec![]).launch(&json!({"project": dir.path().to_string_lossy()})).unwrap_err();
+    assert!(wrong.to_string().contains("enemy.ember:3"), "{wrong}");
 }
 
 #[test]
