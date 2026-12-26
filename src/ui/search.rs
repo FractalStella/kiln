@@ -209,8 +209,9 @@ pub fn show(ctx: &egui::Context, search: &mut Search, entries: &[Entry]) -> Answ
     };
     let room = ctx.content_rect().size();
     let width = (room.x - 40.0).max(160.0).min(480.0);
-    let head = if search.head > 0.0 { search.head } else { ROW_H + 12.0 };
-    let margin = ctx.global_style().spacing.window_margin.sum().y;
+    let top = ctx.content_rect().top() + TOP;
+    let head = if search.head > 0.0 { search.head } else { 2.0 * ROW_H + 12.0 };
+    let margin = ctx.global_style().spacing.window_margin.bottomf();
     let rows = (found.len() + usize::from(nothing)).max(1).min(MOST_ROWS);
     let list_h = (rows as f32 * ROW_H).min((room.y - TOP - head - margin - 20.0).max(ROW_H));
     // The shared dialog's look: a title strip, and the rest of Kiln dimmed behind.
@@ -222,7 +223,6 @@ pub fn show(ctx: &egui::Context, search: &mut Search, entries: &[Entry]) -> Answ
         .fixed_size(vec2(width, head + list_h + margin))
         .anchor(Align2::CENTER_TOP, vec2(0.0, TOP))
         .show(ctx, |ui| {
-            let from = ui.cursor().top();
             let field =
                 ui.add(theme::kit::TextEdit::search(&mut search.query, "Find a file, tool or command").desired_width(f32::INFINITY));
             field.request_focus();
@@ -238,7 +238,7 @@ pub fn show(ctx: &egui::Context, search: &mut Search, entries: &[Entry]) -> Answ
                 ui.ctx().request_repaint();
             }
             ui.separator();
-            search.head = ui.cursor().top() - from;
+            search.head = ui.cursor().top() - top;
             ui.spacing_mut().item_spacing.y = 0.0;
             theme::short_scroll(ui.spacing_mut(), list_h);
             egui::ScrollArea::vertical().max_height(list_h).min_scrolled_height(list_h).auto_shrink([false, false]).show(ui, |ui| {
