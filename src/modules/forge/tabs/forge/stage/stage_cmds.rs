@@ -4,7 +4,8 @@ use crate::ui::search::{Command, Source};
 
 /// What the one search (`ui::search`) holds that no command of the key list does: name and `run_commands` id. An id
 /// that is also an action's shows that action's keys.
-const ONLY_SEARCHED: [(&str, &str); 34] = [
+const ONLY_SEARCHED: [(&str, &str); 35] = [
+    ("Packages", "packages"),
     ("Pause or resume the game", "pause"),
     ("Step one frame", "step"),
     ("Frame the selection", "frame"),
@@ -104,6 +105,7 @@ impl Engine {
         let commands: Vec<String> = std::mem::take(&mut self.xf.cmds);
         for id in commands {
             match id.as_str() {
+                "packages" => acts.push(Act::Packages),
                 "add_node" => {
                     self.xf.station = forge::Station::Stage;
                     let parent: String = if self.sel.is_empty() { ".".into() } else { self.sel.clone() };

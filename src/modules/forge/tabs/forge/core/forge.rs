@@ -180,7 +180,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
     let mut clicked = None;
     let lit_n = hs.ledger.iter().filter(|r| !r.3.is_empty()).count();
     ui.label(
-        RichText::new(format!("{} of {} lit: the rest have no event that unlocks them", lit_n, hs.ledger.len()))
+        RichText::new(format!("{} of {} are unlocked by an event or a script", lit_n, hs.ledger.len()))
             .color(theme::TEXT_MUTED)
             .size(crate::theme::text::BODY),
     );
@@ -240,11 +240,13 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                     Stroke::new(if lit { 1.6 } else { 1.0 }, if lit { theme::ACCENT } else { theme::CONTROL }),
                     egui::StrokeKind::Inside,
                 );
+                let font = egui::FontId::proportional(crate::theme::text::BODY);
+                let short = theme::elide(pa, title, &font, tw - 16.0, false);
                 pa.text(
                     rect.left_bottom() + vec2(8.0, -22.0),
                     egui::Align2::LEFT_CENTER,
-                    title,
-                    egui::FontId::proportional(crate::theme::text::BODY),
+                    short,
+                    font,
                     if lit { theme::TEXT } else { theme::TEXT_MUTED },
                 );
                 let mut x = rect.left() + 8.0;
@@ -265,7 +267,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                 if resp
                     .on_hover_text(format!(
                         "{id}: {}",
-                        if src.is_empty() { "no event unlocks this".to_string() } else { format!("unlocked by {}", src.join(", ")) }
+                        if src.is_empty() { "nothing unlocks this".to_string() } else { format!("unlocked by {}", src.join(", ")) }
                     ))
                     .clicked()
                 {

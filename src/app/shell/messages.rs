@@ -51,10 +51,16 @@ impl Shell {
         if !self.messages_open {
             return;
         }
-        if crate::theme::esc(ctx) {
-            self.messages_open = false;
-            return;
-        }
+        // The page covers the module, so it alone hears the keys, as a dialog does. One over it hears them first.
+        let on_top = ctx.memory(|m| m.top_modal_layer().is_none());
+        self.messages_open = !crate::ui::dialog::keys::for_dialog(ctx, on_top, || {
+            let shut = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::M);
+            crate::theme::esc(ctx) || ctx.input_mut(|i| i.consume_shortcut(&shut)) || self.draw_messages(ctx)
+        });
+    }
+
+    /// Answers whether the page's own button closes it.
+    fn draw_messages(&self, ctx: &egui::Context) -> bool {
         let screen = ctx.content_rect();
         let now = crate::util::time::unix_now();
         let mut close = false;
@@ -94,9 +100,7 @@ impl Shell {
                 });
             });
         });
-        if close {
-            self.messages_open = false;
-        }
+        close
     }
 }
 
