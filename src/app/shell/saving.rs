@@ -80,7 +80,9 @@ impl Shell {
                 self.tab_fp[i] = mix64(1, r);
             } else if full {
                 let mut cx = cx!(self, 0.0);
-                let e = self.tabs[i].save_entries(&mut cx);
+                let mut e = self.tabs[i].save_entries(&mut cx);
+                let look = self.tabs[i].look_entries();
+                e.retain(|(name, _)| !look.contains(&name.as_str()));
                 self.tab_fp[i] = canon_fingerprint(&e);
             }
             h = mix64(h, self.tab_fp[i]);

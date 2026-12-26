@@ -1,4 +1,5 @@
 use super::{bvh::*, model::*};
+use crate::gfx::gfx3d::camera::Cam;
 use glam::{Mat4, Vec3};
 use rayon::prelude::*;
 use std::{collections::HashMap, sync::Arc};
@@ -12,8 +13,27 @@ pub struct PickHit {
     pub t: f32,
 }
 
+/// How far beside a bone, wire, light or marker a click still takes it.
+#[derive(Clone, Copy)]
+struct Margin {
+    fixed: f32,
+    per_metre: f32,
+}
+impl Default for Margin {
+    fn default() -> Self {
+        Margin { fixed: 0.0, per_metre: 0.01 }
+    }
+}
+impl Margin {
+    const POINTS: f32 = 8.0;
+    fn at(self, distance: f32) -> f32 {
+        self.fixed + self.per_metre * distance
+    }
+}
+
 #[derive(Default)]
 pub struct Picker {
+    margin: Margin,
     bvhs: HashMap<ObjId, (u64, Arc<MeshBvh>)>,
     base_bvhs: HashMap<ObjId, (u64, Arc<MeshBvh>)>,
     bounds: HashMap<ObjId, (u64, Vec3, Vec3)>,
@@ -30,7 +50,12 @@ fn ray_segment_dist(o: Vec3, d: Vec3, a: Vec3, b: Vec3) -> (f32, f32) {
     let s = ((bb * t - dd) / aa.max(1e-9)).max(0.0);
     ((o + u * s - (a + v * t)).length(), s)
 }
-fn wire_hit(ob: &Object, w: &Mat4, o: Vec3, d: Vec3) -> Option<PickHit> {
+/// Half the width of the bone from `a` to `b` beside the point `p`.
+fn bone_width(a: Vec3, b: Vec3, p: Vec3) -> f32 {
+    let along = ((p - a).dot(b - a) / (b - a).length_squared().max(1e-9)).clamp(0.0, 1.0);
+    super::helpers::bone_width(a.distance(b), along)
+}
+fn wire_hit(ob: &Object, w: &Mat4, o: Vec3, d: Vec3, margin: Margin) -> Option<PickHit> {
     let at = |v: u32| ob.mesh.verts.get(v as usize).map(|p| w.transform_point3(Vec3::from(*p)));
     ob.mesh
         .wires
@@ -41,7 +66,7 @@ fn wire_hit(ob: &Object, w: &Mat4, o: Vec3, d: Vec3) -> Option<PickHit> {
                 b = a + Vec3::splat(1e-4);
             }
             let (dist, t) = ray_segment_dist(o, d, a, b);
-            let reach = (t * d.length() * 0.012).max(0.04);
+            let reach = margin.at(t * d.length());
             (dist <= reach).then(|| PickHit { id: ob.id, face: None, point: o + d * t, normal: Vec3::Y, t })
         })
         .min_by(|a, b| a.t.total_cmp(&b.t))
@@ -148,6 +173,11 @@ impl Picker {
             self.bounds.insert(id, (r, a, b));
         }
     }
+    /// The clicks that follow come through this camera, in a view `height` points high.
+    pub fn look_through(&mut self, cam: &Cam, height: f32) {
+        let one = Margin::POINTS * cam.pixel_scale(cam.eye() + cam.forward(), height.max(1.0));
+        self.margin = if cam.is_ortho() { Margin { fixed: one, per_metre: 0.0 } } else { Margin { fixed: 0.0, per_metre: one } };
+    }
     pub fn pick(
         &mut self,
         scene: &BuildScene,
@@ -188,7 +218,7 @@ impl Picker {
             let hit = match ob.kind {
                 ObjKind::Mesh => {
                     if ob.mesh.faces.is_empty() {
-                        if let Some(h) = wire_hit(ob, &w, o, d) {
+                        if let Some(h) = wire_hit(ob, &w, o, d, self.margin) {
                             if best.map(|b| h.t < b.t).unwrap_or(true) {
                                 best = Some(h);
                             }
@@ -209,7 +239,7 @@ impl Picker {
                     let a = w.transform_point3(Vec3::ZERO);
                     let b = w.transform_point3(Vec3::Y * ob.length);
                     let (dist, t) = ray_segment_dist(o, d, a, b);
-                    if dist < (0.14 * ob.length).clamp(0.05, 0.2) {
+                    if dist < bone_width(a, b, o + d * t) + self.margin.at(t * d.length()) {
                         Some(PickHit { id: ob.id, face: None, point: o + d * t, normal: Vec3::Y, t })
                     } else {
                         None
@@ -261,15 +291,15 @@ impl Picker {
             }
             let w = world[i];
             let a = w.transform_point3(Vec3::ZERO);
-            let (dist, t, rad, at) = if ob.kind == ObjKind::Bone {
+            let (dist, t, tol, at) = if ob.kind == ObjKind::Bone {
                 let b = w.transform_point3(Vec3::Y * ob.length);
                 let (dist, s) = ray_segment_dist(o, dn, a, b);
-                (dist, s, (0.14 * ob.length).clamp(0.05, 0.2), o + dn * s)
+                let at = o + dn * s;
+                (dist, s, bone_width(a, b, at) + self.margin.at(s), at)
             } else {
                 let s = (a - o).dot(dn).max(0.0);
-                ((o + dn * s - a).length(), s, 0.3, a)
+                ((o + dn * s - a).length(), s, 0.3f32.max(self.margin.at(s)), a)
             };
-            let tol = rad.max(t * 0.018);
             if dist > tol {
                 continue;
             }
@@ -302,6 +332,15 @@ impl Picker {
             }
         };
         b.raycast(lo, ld, f32::INFINITY).map(|h| h.face)
+    }
+    /// The middle of the mesh between where the ray goes in at `hit` and where it comes out: where a bone belongs.
+    pub fn inside(&mut self, scene: &BuildScene, hit: &PickHit, d: Vec3) -> Vec3 {
+        let through = d.normalize_or_zero();
+        let step = through * 1e-3;
+        match self.pick_object(scene, hit.id, hit.point + step, through) {
+            Some(out) => hit.point.lerp(out.point, 0.5),
+            None => hit.point,
+        }
     }
     pub fn pick_object(&mut self, scene: &BuildScene, id: ObjId, o: Vec3, d: Vec3) -> Option<PickHit> {
         let i = scene.idx(id)?;

@@ -363,9 +363,9 @@ impl Plan {
             return;
         }
         self.level_done = true;
-        let base = glb::slug(&self.scene.name);
+        let base = self.scene.file_name();
         let p = self.push(format!("levels/{base}"), Gen::Level { res: format!("{}/levels/{base}", self.o.res) });
-        self.rows.push(Row { kind: "level", name: self.scene.name.clone(), files: vec![format!("{p}/")] });
+        self.rows.push(Row { kind: "level", name: self.scene.file_name(), files: vec![format!("{p}/")] });
     }
     pub fn len(&self) -> usize {
         self.entries.len()

@@ -240,6 +240,8 @@ pub(super) struct Canvases {
     pub(super) cur: Option<u32>,
     /// The canvases with a tab (canvas_tabs.rs) and the reference images floating over each canvas (references.rs).
     pub(super) open: Vec<u32>,
+    /// The canvas whose picture in the game has the file's own name (`Paint::game_pictures`).
+    pub(super) main: Option<u32>,
     pub(super) refs: HashMap<u32, Vec<references::Reference>>,
     pub(super) refs_shown: bool,
     pub(super) anims: HashMap<u32, QuickAnim>,

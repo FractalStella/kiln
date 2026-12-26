@@ -58,6 +58,26 @@ fn saved_work_reaches_the_game_and_comes_back_after_a_clone() {
     let _ = std::fs::remove_dir_all(d);
 }
 #[test]
+fn a_file_that_one_save_leaves_out_is_still_kilns() {
+    let d = temp("left-out");
+    let source = d.join("kiln/story/hero.kpaint");
+    std::fs::write(&source, "v1").unwrap();
+    let file = |name: &str, t: &str| ForgeFile::new("sprites", name, t.as_bytes().to_vec());
+    apply(&d, &d, &source, &[file("hero.png", "one"), file("hero sword.png", "one")], false).unwrap();
+    apply(&d, &d, &source, &[file("hero.png", "two")], false).unwrap();
+    apply(&d, &d, &source, &[file("hero.png", "two")], false).unwrap();
+    let ignored = std::fs::read_to_string(d.join(".gitignore")).unwrap();
+    assert!(ignored.contains("hero.png") && !ignored.contains("hero sword.png"), "a rebuild cannot make it, so Git keeps it");
+    let r = apply(&d, &d, &source, &[file("hero.png", "two"), file("hero sword.png", "three")], false).unwrap();
+    assert_eq!((r.written.len(), r.kept.len()), (1, 0), "it is written again, not taken for somebody's own work");
+    assert_eq!(std::fs::read_to_string(d.join("assets/sprites/hero sword.png")).unwrap(), "three");
+    // Deleted by hand while left out: no longer waited for.
+    std::fs::remove_file(d.join("assets/sprites/hero sword.png")).unwrap();
+    apply(&d, &d, &source, &[file("hero.png", "four")], false).unwrap();
+    assert!(stale(&d).is_empty());
+    let _ = std::fs::remove_dir_all(d);
+}
+#[test]
 fn removing_a_source_gives_its_files_back_to_git() {
     let d = temp("gone");
     let source = d.join("kiln/story/old.inkjson");
