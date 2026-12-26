@@ -276,6 +276,8 @@ fn a_key_that_leaves_a_field_is_not_the_screens() {
     assert!(screen_hears(vec![], true));
     screen_hears(vec![], false);
     assert!(!screen_hears(press(Key::Tab), false), "Tab belongs to the field");
+    screen_hears(vec![], true);
+    screen_hears(vec![], false);
     assert!(!screen_hears(press(Key::Escape), false), "and Esc");
     screen_hears(vec![], false);
     assert!(screen_hears(vec![], false), "the field is left");

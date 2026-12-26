@@ -89,7 +89,7 @@ fn switch(ui: &mut egui::Ui, on: &mut bool, icon: &str, tip: &str) {
 
 /// Options only Lasso fill has: greyed while it is off, so its switch stays under the pointer when it is clicked.
 fn for_fill<R>(ui: &mut egui::Ui, on: bool, add: impl FnOnce(&mut egui::Ui) -> R) {
-    ui.add_enabled_ui(on, add).response.on_disabled_hover_text("Only for Lasso fill (the bucket). Feather softens a selection");
+    crate::theme::enabled_group(ui, on, "Only for Lasso fill (the bucket). Feather softens a selection", add);
 }
 
 /// The brush values the tool bar shows as sliders: id in the brush, name, unit, range and tip. Lasso fill shows Opacity
