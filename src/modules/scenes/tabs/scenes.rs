@@ -1053,7 +1053,7 @@ impl Scenes {
                             t.id(),
                             Rect::from_min_size(r.min - vec2((bh + 12.0) * z, 0.0), vec2(bh, bh) * z),
                             Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                            crate::theme::TEXT,
+                            crate::theme::NO_TINT,
                         );
                     }
                     let hot = ptr.is_some_and(|q| r.contains(q));

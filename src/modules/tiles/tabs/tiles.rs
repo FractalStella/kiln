@@ -982,7 +982,7 @@ impl Tiles {
                         tid,
                         r,
                         Rect::from_min_size(pos2(sx as f32 / ts.w as f32, sy as f32 / ts.h as f32), vec2(t / ts.w as f32, t / ts.h as f32)),
-                        crate::theme::TEXT,
+                        crate::theme::NO_TINT,
                     );
                 }
                 if self.guides {

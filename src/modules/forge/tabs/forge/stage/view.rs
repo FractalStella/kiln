@@ -492,7 +492,7 @@ impl Engine {
                     1.0,
                 ),
             ),
-            crate::theme::TEXT,
+            crate::theme::NO_TINT,
         );
         let mut quad_pick: Option<u8> = None;
         if split {
@@ -537,7 +537,7 @@ impl Engine {
                     texture_id,
                     pane,
                     Rect::from_min_max(pos2(2.0 / 3.0, k as f32 / 3.0), pos2(1.0, (k as f32 + 1.0) / 3.0)),
-                    crate::theme::TEXT,
+                    crate::theme::NO_TINT,
                 );
                 painter.rect_stroke(
                     pane,

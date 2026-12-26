@@ -35,6 +35,7 @@ func _api_add(a):
 	var n: Node = ClassDB.instantiate(a[1])
 	n.name = a[2] if a[2] != "" else a[1]
 	_default_resources(n)
+	_least_size(n)
 	return _adopt(parent, n)
 
 func _api_instance(a):
@@ -389,6 +390,16 @@ func _place_new(n: Node):
 		var centre: Vector2 = view.canvas_transform.affine_inverse() * (Vector2(size) * 0.5)
 		n.global_position = centre.snapped(Vector2(8, 8))
 
+# A screen node that needs no room of its own (a colour block, a panel) would come in at 0x0: nothing to see or drag.
+const NEW_CONTROL_SIZE := 40.0
+const TOO_SMALL := 4.0
+
+func _least_size(n: Node):
+	if not n is Control:
+		return
+	var least: Vector2 = n.get_combined_minimum_size().max(n.size)
+	n.size = Vector2(NEW_CONTROL_SIZE if least.x < TOO_SMALL else least.x, NEW_CONTROL_SIZE if least.y < TOO_SMALL else least.y)
+
 func _api_add_kind(a):
 	var parent = _node(a[0])
 	if parent == null:
@@ -409,6 +420,7 @@ func _api_add_kind(a):
 				n.set(prop, ClassDB.instantiate(rc))
 		else:
 			n.set(prop, v)
+	_least_size(n)
 	parent.add_child(n, true)
 	n.owner = scene
 	if a.size() > 4 and str(a[4]) != "" and "position" in n and not _starts_at_zero(n):

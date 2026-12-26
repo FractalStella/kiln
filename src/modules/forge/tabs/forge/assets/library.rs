@@ -1243,7 +1243,7 @@ impl Engine {
                                                 .as_ref()
                                                 .map_or(picture.shrink(1.0), |r| fitted(&ctx, &project, r, picture.shrink(1.0))),
                                             Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                                            crate::theme::TEXT,
+                                            crate::theme::NO_TINT,
                                         );
                                     }
                                     None if is_folder => {
@@ -1354,7 +1354,7 @@ impl Engine {
                                                 id,
                                                 entry.thumb.as_ref().map_or(slot, |r| fitted(&ctx, &project, r, slot)),
                                                 Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                                                crate::theme::TEXT,
+                                                crate::theme::NO_TINT,
                                             );
                                         }
                                         None => kind_glyphs::paint(&painter, rect.left_center() + vec2(16.0, 0.0), entry.glyph, tint),
@@ -1499,7 +1499,7 @@ Double-click to open. Drop files on it to move them in.",
                                                 id,
                                                 shown,
                                                 Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                                                crate::theme::TEXT,
+                                                crate::theme::NO_TINT,
                                             );
                                         }
                                     } else {

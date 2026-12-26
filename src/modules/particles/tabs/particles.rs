@@ -1080,7 +1080,7 @@ impl Tab for Particles {
                                         t.id(),
                                         Rect::from_center_size(img.center(), egui::vec2(s, s)),
                                         Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                                        crate::theme::TEXT,
+                                        crate::theme::NO_TINT,
                                     );
                                 }
                                 p.rect_stroke(

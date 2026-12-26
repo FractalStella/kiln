@@ -210,7 +210,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                             t,
                             img_rect,
                             Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                            if lit { crate::theme::TEXT } else { crate::theme::SEPARATOR },
+                            if lit { crate::theme::NO_TINT } else { crate::theme::SEPARATOR },
                         );
                     }
                     None => {

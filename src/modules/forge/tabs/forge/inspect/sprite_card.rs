@@ -92,7 +92,7 @@ impl Engine {
                     t.id(),
                     Rect::from_center_size(small.center(), s * k),
                     Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                    crate::theme::TEXT,
+                    crate::theme::NO_TINT,
                 );
             }
             drop_on(ui, &response, acts);

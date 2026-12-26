@@ -337,7 +337,7 @@ impl Engine {
                         id,
                         Rect::from_center_size(inner.center(), vec2(w * scale, h * scale)),
                         Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                        crate::theme::TEXT,
+                        crate::theme::NO_TINT,
                     );
                 }
                 None if tall > 0.0 => {
