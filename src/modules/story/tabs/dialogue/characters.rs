@@ -157,7 +157,7 @@ impl DialogueTab {
         let mood = ch.portraits.iter().find(|p| p.tex.is_none()).map(|p| p.name.clone());
         let mood = mood
             .or_else(|| ["neutral", "happy", "angry", "surprised"].into_iter().find(|m| !named(m)).map(Into::into))
-            .unwrap_or_else(|| free_name("neutral", ch.portraits.iter().map(|p| p.name.as_str())));
+            .unwrap_or_else(|| next_name("neutral", ch.portraits.iter().map(|p| p.name.as_str())));
         let k = ci % 4;
         let skin = ["#d9a679", "#f0c8a0", "#b98a62", "#8a5a3a"][k];
         let hair = ["#5a3a1e", "#a8441a", "#222222", "#c9b07a"][k];

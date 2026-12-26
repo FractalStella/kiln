@@ -211,8 +211,6 @@ struct Opened {
     /// The first and the last frame it was drawn in.
     first: u64,
     last: u64,
-    /// The user moved it.
-    moved: bool,
     /// From this frame its first field takes the keyboard. None once it has.
     focus: Option<u64>,
 }
@@ -353,14 +351,20 @@ impl Dialog {
             .default_width(theme::fit_width(ctx, width))
             .min_width(theme::fit_width(ctx, width))
             .room(room)
-            .pivot(if at.is_some() { Align2::LEFT_TOP } else { Align2::CENTER_CENTER });
+            .pivot(if at.is_some() { Align2::LEFT_TOP } else { Align2::CENTER_CENTER })
+            // Another size of Kiln puts one that was moved back in the middle.
+            .current_pos(at.unwrap_or_else(|| ctx.content_rect().center()));
         if let Some(height) = height {
             window = window.default_height(height);
         }
-        if !opened.moved {
-            window = window.current_pos(at.unwrap_or_else(|| ctx.content_rect().center()));
+        let opening = opened.focus.is_some_and(|from| (from..from + OPENING).contains(&frame));
+        // The click that opened it is still there in its first frame, and egui takes the keyboard from a field for a click
+        // elsewhere.
+        let clicked = ctx.input(|i| i.pointer.any_click() || i.pointer.any_pressed());
+        if opening && clicked {
+            ctx.request_repaint();
         }
-        let seeks_focus = opened.focus.is_some_and(|from| (from..from + OPENING).contains(&frame));
+        let seeks_focus = opening && !clicked;
         ctx.data_mut(|d| d.insert_temp(first_field_key(), seeks_focus.then_some(layer)));
         let mut stay = false;
         let tall = height.is_some();
@@ -376,7 +380,6 @@ impl Dialog {
                 buttons.show(ui)
             });
             let Some(shown) = shown else { return Answer::Waiting };
-            opened.moved |= shown.response.dragged();
             let answer = shown.inner.unwrap_or(Answer::Waiting);
             let esc =
                 answer.waiting() && !stay && !menu_was_open && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));

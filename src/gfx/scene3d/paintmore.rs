@@ -314,7 +314,7 @@ impl BuildTab {
                         handle,
                         screen_stencil,
                         Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                        crate::theme::a(crate::theme::TEXT, 70),
+                        crate::theme::a(crate::theme::NO_TINT, 70),
                     );
                 }
             }

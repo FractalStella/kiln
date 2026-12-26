@@ -19,6 +19,9 @@ const FORMAT := 1
 const HEADER := "KSAVE2 "
 const AUTOSAVE_SLOT := 0
 const SETTINGS_FILE := "user://kiln_settings.json"
+# What a save is searched for before it is read: texts (skipped), notes, objects with their class, and files that are not
+# plainly the game's own ("uid://...", "res://..." or both).
+const SAVE_PARTS := r'(?s)"[^"\\]*(?:\\.[^"\\]*)*+"|;|Object[\x00-\x20]*+\([\x00-\x20]*+(\w*)|Resource[\x00-\x20]*+\((?!(?:"uid://[^"\\]*")?(?:,? ?"res://(?!(?:[^"]*/)?\.\.)[^"\\]*")?\))'
 
 var dir := "user://kiln_saves"
 ## Set to turn on encrypted save files (leave empty for readable text).
@@ -39,9 +42,18 @@ var autosave_on_scene_change := false
 var autosave_on_quit := false
 ## Keeps a small picture with each slot (a grab of the screen, or the one given). Also read from res://kiln/save.json.
 var thumbnails := true
+## What every save is marked with, also those the player makes on the save screen. A new game empties it, a loaded save
+## brings its own back. "chapter" is shown in the slot list:
+## [code]KilnSave.about = {"chapter": "Night 2"}[/code].
+var about := {}
+## Opens the scene of a loaded slot anew when it is the one that runs already, so what is in it starts from the save.
+## Off by default: the scene hears [signal loaded] and puts itself right.
+var reopen_scene := false
 var _since_autosave := 0.0
 var _last_scene := ""
 var _next_picture: Image = null
+# The game as it was when it was paused: what the pause menu covers.
+var _paused_picture: Image = null
 
 # Packages that keep their own state: key -> [get_state, set_state] (see [method register]).
 var _parts := {}
@@ -50,6 +62,8 @@ var _restorers: Array[Callable] = []
 var _migrations := {}
 # Godot's own choice of language, kept while the player's is in force.
 var _own_locale := ""
+# {slot: what asked last} for the saves whose picture is still to be taken.
+var _late_pictures := {}
 
 
 func _init() -> void:
@@ -62,9 +76,27 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	load_settings()
 	load_autosave_rules()
+	var watch := PauseWatch.new()
+	watch.process_mode = Node.PROCESS_MODE_PAUSABLE
+	watch.paused.connect(func() -> void: _paused_picture = _grab_thumbnail() if thumbnails else null)
+	watch.unpaused.connect(func() -> void: _paused_picture = null)
+	add_child(watch)
 
 
-## Reads {"thumbnails": true, "autosave": {"every_minutes": 5, "on_scene_change": true, "on_quit": true}} from res://kiln/save.json.
+# Only a node that stops with the game is told of a pause, and at once: the screen still shows the frame before it, without
+# the pause menu.
+class PauseWatch extends Node:
+	signal paused
+	signal unpaused
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_PAUSED:
+			paused.emit()
+		elif what == NOTIFICATION_UNPAUSED:
+			unpaused.emit()
+
+
+## Reads {"thumbnails": true, "reopen_scene": false, "autosave": {"every_minutes": 5, "on_scene_change": true, "on_quit": true}} from res://kiln/save.json.
 func load_autosave_rules(path: String = "res://kiln/save.json") -> void:
 	if not FileAccess.file_exists(path):
 		return
@@ -72,6 +104,7 @@ func load_autosave_rules(path: String = "res://kiln/save.json") -> void:
 	if not (parsed is Dictionary):
 		return
 	thumbnails = bool(parsed.get("thumbnails", thumbnails))
+	reopen_scene = bool(parsed.get("reopen_scene", reopen_scene))
 	if not (parsed.get("autosave") is Dictionary):
 		return
 	var rules: Dictionary = parsed["autosave"]
@@ -90,6 +123,14 @@ func set_next_picture(picture: Variant) -> bool:
 	else:
 		_next_picture = null
 	return _next_picture != null
+
+
+## The picture a save made now would get: the one given with [method set_next_picture], else the game as it was before it
+## was paused, else the screen. For a save screen that is about to cover the game; hand it to [method save_game].
+func take_picture() -> Image:
+	if _next_picture != null:
+		return _next_picture
+	return _paused_picture if _paused_picture != null else _grab_thumbnail()
 
 
 func _notification(what: int) -> void:
@@ -123,6 +164,8 @@ func _default_settings() -> Dictionary:
 ## Clears every switch, variable, flag and unlock, and empties every registered package: a new game.
 func reset_data() -> void:
 	data = {"switches": {}, "vars": {}, "unlocked": {}, "flags": {}}
+	about = {}
+	_late_pictures.clear()
 	play_time = 0.0
 	for key in _parts:
 		_parts[key][1].call({})
@@ -226,7 +269,7 @@ func delete_slot(slot: int) -> void:
 			DirAccess.remove_absolute(p)
 
 
-## Writes the game state to [param slot]. [param meta] is shown in the slot list (chapter name, play time). Returns false on failure.
+## Writes the game state to [param slot]. [param meta] is kept with it, on top of [member about]. Returns false on failure.
 func save_game(slot: int, meta: Dictionary = {}, thumbnail: Image = null) -> bool:
 	var parts := {}
 	for key in _parts:
@@ -239,7 +282,8 @@ func save_game(slot: int, meta: Dictionary = {}, thumbnail: Image = null) -> boo
 	var scene_path := ""
 	if get_tree() != null and get_tree().current_scene != null:
 		scene_path = get_tree().current_scene.scene_file_path
-	var payload := {"format": FORMAT, "game_version": game_version, "time": Time.get_unix_time_from_system(), "play_time": play_time, "scene": scene_path, "data": data.duplicate(true), "parts": parts, "extra": extra, "meta": meta}
+	# Into plain dictionaries: a game may give typed ones, which refuse other values.
+	var payload := {"format": FORMAT, "game_version": game_version, "time": Time.get_unix_time_from_system(), "play_time": play_time, "scene": scene_path, "data": data.duplicate(true), "parts": parts, "extra": extra, "about": about.duplicate(true), "meta": {}.merged(about).merged(meta, true)}
 	DirAccess.make_dir_recursive_absolute(_root())
 	var body := var_to_str(payload)
 	# Written next to the slot, then renamed over it, so a crash mid-write leaves the old save whole.
@@ -257,30 +301,56 @@ func save_game(slot: int, meta: Dictionary = {}, thumbnail: Image = null) -> boo
 	if failed or DirAccess.rename_absolute(tmp, slot_file(slot)) != OK:
 		DirAccess.remove_absolute(tmp)
 		return false
-	var img: Image = null
-	if thumbnails:
-		img = thumbnail if thumbnail != null else (_next_picture if _next_picture != null else _grab_thumbnail())
+	_late_pictures.erase(slot)
+	if not thumbnails:
+		_keep_picture(slot, null)
+	elif thumbnail != null:
+		_keep_picture(slot, thumbnail)
+	elif _next_picture == null and _paused_picture == null and _is_screen_covered():
+		_keep_picture(slot, null)
+		_picture_after_fade(slot)
+	else:
+		_keep_picture(slot, take_picture())
 	_next_picture = null
+	saved.emit(slot)
+	return true
+
+
+func _keep_picture(slot: int, img: Image) -> void:
 	if img == null:
 		if FileAccess.file_exists(thumb_file(slot)):
 			DirAccess.remove_absolute(thumb_file(slot))
 	elif img.save_png(thumb_file(slot) + ".tmp") == OK:
 		DirAccess.rename_absolute(thumb_file(slot) + ".tmp", thumb_file(slot))
-	saved.emit(slot)
-	return true
+
+
+func _is_screen_covered() -> bool:
+	var narration := get_node_or_null("/root/KilnNarration") if is_inside_tree() else null
+	return narration != null and narration.has_method("is_faded") and narration.is_faded()
+
+
+# A game often saves at the start of a scene, while the screen is still black: the picture waits until it can be seen.
+func _picture_after_fade(slot: int) -> void:
+	var turn := RefCounted.new()
+	_late_pictures[slot] = turn
+	while _is_screen_covered():
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	if _late_pictures.get(slot) == turn and has_slot(slot):
+		_late_pictures.erase(slot)
+		_keep_picture(slot, take_picture())
 
 
 ## Saves to the autosave slot (slot 0). Returns false on failure, or when the player turned the [code]autosave[/code] setting off.
 func autosave(meta: Dictionary = {}) -> bool:
 	if not bool(settings.get("autosave", true)):
 		return false
-	meta["auto"] = true
-	return save_game(AUTOSAVE_SLOT, meta)
+	return save_game(AUTOSAVE_SLOT, {"auto": true}.merged(meta))
 
 
 func _grab_thumbnail() -> Image:
 	var vp := get_viewport()
-	if vp == null:
+	if vp == null or DisplayServer.get_name() == "headless":
 		return null
 	var tex := vp.get_texture()
 	if tex == null:
@@ -288,7 +358,9 @@ func _grab_thumbnail() -> Image:
 	var img := tex.get_image()
 	if img == null or img.is_empty():
 		return null
-	img.resize(320, 180, Image.INTERPOLATE_BILINEAR)
+	const LONGEST := 320.0
+	var scale := LONGEST / maxf(img.get_width(), img.get_height())
+	img.resize(maxi(1, roundi(img.get_width() * scale)), maxi(1, roundi(img.get_height() * scale)), Image.INTERPOLATE_BILINEAR)
 	return img
 
 
@@ -320,6 +392,9 @@ func read_slot(slot: int) -> Dictionary:
 		if text.sha256_text() != sum:
 			corrupt.emit(slot)
 			return {}
+	if not _is_only_data(text):
+		corrupt.emit(slot)
+		return {}
 	var payload = str_to_var(text)
 	if not (payload is Dictionary) or not payload.has("data"):
 		return {}
@@ -334,6 +409,22 @@ func read_slot(slot: int) -> Dictionary:
 	return payload
 
 
+## Players share save files, and Godot's reader makes any object a text asks for, a script with its own code included.
+## Objects and files of the game itself are fine; code written in the save, and files outside the game, are not.
+func _is_only_data(text: String) -> bool:
+	var parts := RegEx.create_from_string(SAVE_PARTS)
+	for found in parts.search_all(text):
+		var part := found.get_string()
+		if part.begins_with("\""):
+			continue
+		# A note hides text from this check; saves never have one.
+		if part == ";" or part.begins_with("Resource"):
+			return false
+		if ClassDB.is_parent_class(found.get_string(1), "Script"):
+			return false
+	return true
+
+
 ## Loads slot [param slot] into the game state: emits [signal loading] first and [signal loaded] when it is done. Returns false if it is missing or damaged.
 func load_game(slot: int) -> bool:
 	var payload := read_slot(slot)
@@ -344,6 +435,9 @@ func load_game(slot: int) -> bool:
 	for k in ["switches", "vars", "unlocked", "flags"]:
 		if not data.has(k):
 			data[k] = {}
+	# A save from before there was an "about" says nothing about it.
+	about = payload.get("about", about)
+	_late_pictures.clear()
 	play_time = float(payload.get("play_time", 0.0))
 	var parts: Dictionary = payload.get("parts", {})
 	for key in _parts:
@@ -355,8 +449,10 @@ func load_game(slot: int) -> bool:
 func _finish_load(payload: Dictionary, slot: int) -> void:
 	var scene_path: String = payload.get("scene", "")
 	var tree := get_tree()
-	if scene_path != "" and (tree.current_scene == null or tree.current_scene.scene_file_path != scene_path):
+	if scene_path != "" and (reopen_scene or tree.current_scene == null or tree.current_scene.scene_file_path != scene_path):
 		tree.change_scene_to_file(scene_path)
+		# The pause belonged to the scene before, whose pause menu is gone.
+		tree.paused = false
 		await tree.process_frame
 		await tree.process_frame
 	for r in _restorers:

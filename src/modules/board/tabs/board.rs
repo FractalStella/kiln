@@ -228,6 +228,7 @@ pub fn new() -> Box<dyn Tab> {
 }
 
 use crate::ui::egui_util::rgb;
+use crate::util::text::{free_name, numbered_name};
 use crate::util::time::{days, ymd};
 use card::{card_menu, card_ui};
 use filter::{Flt, Quick, archived_rows, hidden_note, shows};
@@ -607,7 +608,7 @@ impl Tab for Board {
         self.status_bar(ui);
         // The filter's card takes the Esc that closes it.
         docks::filter(&docks::host(false)).show(&ctx, Default::default, |ui| self.filter_rows(ui));
-        if !typing && !covered && theme::esc_pressed(&ctx) {
+        if !typing && !covered && theme::esc(&ctx) {
             self.picked.clear();
         }
         self.docks_ui(ui, &mut acts);

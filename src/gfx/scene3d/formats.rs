@@ -39,12 +39,8 @@ pub fn obj_out(scene: &BuildScene, shared: &Shared, library: &str) -> ObjOut {
             return Some(n.clone());
         }
         let t = shared.texture(id)?;
-        let mut file = format!("{}.png", clean(&t.name));
-        let mut k = 2;
-        while pictures.iter().any(|p| p.0 == file) {
-            file = format!("{}_{k}.png", clean(&t.name));
-            k += 1;
-        }
+        let taken = |name: &str| pictures.iter().any(|p| p.0 == format!("{name}.png"));
+        let file = format!("{}.png", crate::util::text::numbered_name(&clean(&t.name), "_", taken));
         pictures.push((file.clone(), crate::imgfmt::png(t.w, t.h, &t.rgba, image::ExtendedColorType::Rgba8).unwrap_or_default()));
         named.insert(id, file.clone());
         Some(file)

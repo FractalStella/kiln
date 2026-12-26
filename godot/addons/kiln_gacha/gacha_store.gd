@@ -15,7 +15,8 @@ func _gacha() -> Node:
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	# One that was not given a size (added from code) fills the screen.
+	set_anchors_preset(Control.PRESET_FULL_RECT, size == Vector2.ZERO)
 	_build()
 	refresh()
 	var gacha := _gacha()
@@ -48,6 +49,7 @@ func _build() -> void:
 	close.text = "Close"
 	close.pressed.connect(func() -> void: closed.emit())
 	head.add_child(close)
+	KilnWindow.make_way_out(close)
 	_message = Label.new()
 	_message.name = "Message"
 	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

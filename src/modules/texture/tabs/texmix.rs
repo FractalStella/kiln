@@ -594,7 +594,7 @@ impl Tab for TexMix {
                     s.3.id(),
                     r,
                     Rect::from_min_max(pos2(0.0, 0.0), pos2(self.tiles as f32, self.tiles as f32)),
-                    crate::theme::TEXT,
+                    crate::theme::NO_TINT,
                 );
             }
         });

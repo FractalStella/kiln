@@ -1,6 +1,8 @@
 use crate::{
-    lint_worker::{project_root, resource_path},
-    modules::forge::tabs::forge::dbg::{Dbg, Msg, Var},
+    lang::dot_ember::{self, Call, Game},
+    lang::gdscript::project::engine_places,
+    lint_worker::project_root,
+    modules::forge::tabs::forge::dbg::{self, Dbg, Msg, Var},
     util::rpc,
 };
 use anyhow::Context as _;
@@ -22,10 +24,19 @@ const OBJECT_BASE: i64 = 1_000_000;
 /// How long a game that closed its connection gets to stop, so that its exit code can be told.
 const STOPPING: Duration = Duration::from_secs(2);
 
+/// A call of the paused game.
 struct Frame {
-    res: String,
-    line: i64,
+    at: Call,
+    /// The function's name in the script. None for a call that Ember's compiler made, which is not shown.
+    name: Option<String>,
+}
+
+/// A variable the way it is shown.
+struct Shown {
     name: String,
+    value: Var,
+    /// Instead of the value: the name of a state or an enum value.
+    text: Option<String>,
 }
 
 struct Session<W: Write> {
@@ -34,7 +45,10 @@ struct Session<W: Write> {
     dbg: Option<Dbg>,
     child: Option<Child>,
     project: PathBuf,
-    breakpoints: HashMap<String, Vec<i64>>,
+    /// The lines (from 0) that have one in each script.
+    breakpoints: HashMap<PathBuf, Vec<u32>>,
+    /// The game's Ember scripts, as they were compiled for the game that runs.
+    ember: Option<Game>,
     synced: bool,
     /// Since when the connection that was there is gone.
     lost: Option<Instant>,
@@ -69,6 +83,7 @@ impl<W: Write> Session<W> {
             child: None,
             project: PathBuf::new(),
             breakpoints: HashMap::new(),
+            ember: None,
             synced: false,
             lost: None,
             ready: false,
@@ -180,12 +195,30 @@ impl<W: Write> Session<W> {
 
     fn sync_breakpoints(&mut self) {
         self.send("set_skip_breakpoints", vec![Var::Bool(false)]);
-        let all: Vec<(String, Vec<i64>)> = self.breakpoints.iter().map(|(file, lines)| (file.clone(), lines.clone())).collect();
-        for (res, lines) in all {
-            for line in lines {
-                self.send("breakpoint", vec![Var::Str(res.clone()), Var::Int(line), Var::Bool(true)]);
+        for (file, lines) in &self.breakpoints {
+            for place in self.places(file, lines).into_iter().flatten() {
+                self.send_breakpoint(place, true);
             }
         }
+    }
+
+    fn send_breakpoint(&self, (res, line): (String, i64), on: bool) {
+        self.send("breakpoint", vec![Var::Str(res), Var::Int(line), Var::Bool(on)]);
+    }
+
+    /// Where the engine stops for these lines (from 0). None for a line that does nothing in the game.
+    fn places(&self, file: &Path, lines: &[u32]) -> Vec<Option<(String, i64)>> {
+        engine_places(&self.project, file, lines, self.ember.as_ref())
+    }
+
+    /// Compiles the game's Ember scripts, which the engine runs and this session's answers come from.
+    fn build_ember(&mut self) -> anyhow::Result<()> {
+        let built = dot_ember::build(&self.project).map_err(anyhow::Error::msg)?;
+        if let Some(mistake) = built.first_error() {
+            anyhow::bail!("An Ember script has a mistake: {mistake}");
+        }
+        self.ember = built.game;
+        Ok(())
     }
 
     fn take(&mut self, message: Msg) {
@@ -199,9 +232,9 @@ impl<W: Write> Session<W> {
                 self.send("get_stack_dump", vec![]);
                 let kind = if reason.is_empty() || reason.eq_ignore_ascii_case("breakpoint") { "breakpoint" } else { "exception" };
                 if let Some(next) = self.wait_for("stack_dump", 3000) {
-                    self.frames = frames_of(&next.data);
+                    self.frames = frames_of(&next.data, self.ember.as_ref());
                     self.objects.clear();
-                    if self.frames.first().is_some_and(|f| !f.res.starts_with("res://")) || self.frames.is_empty() {
+                    if self.frames.first().is_none_or(|f| !f.at.0.starts_with("res://")) {
                         self.send("continue", vec![]);
                         return;
                     }
@@ -327,12 +360,14 @@ impl<W: Write> Session<W> {
         } else {
             project_root(&project.join("x")).context("No game.kgame in the project folder")?
         };
+        self.project = project;
+        self.build_ember()?;
         let engine = crate::platform::engine::binary().context("The Kiln engine is not installed")?;
         let dbg = Dbg::listen(None).context("Could not open the debugger port")?;
         let mut command = crate::quiet_command::quiet_command(&engine);
         command
             .arg("--path")
-            .arg(&project)
+            .arg(&self.project)
             .args(["--remote-debug", &format!("tcp://127.0.0.1:{}", dbg.port)])
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null());
@@ -340,7 +375,6 @@ impl<W: Write> Session<W> {
             command.arg(scene);
         }
         let child = command.spawn().map_err(|error| anyhow::anyhow!("Could not start the engine: {error}"))?;
-        self.project = project;
         self.dbg = Some(dbg);
         self.child = Some(child);
         self.synced = false;
@@ -353,22 +387,32 @@ impl<W: Write> Session<W> {
         if self.project.as_os_str().is_empty() {
             self.project = project_root(file).unwrap_or_default();
         }
-        let res = resource_path(&self.project, file);
-        let lines: Vec<i64> = args["breakpoints"]
+        if dot_ember::is_ember(file) && self.ember.is_none() {
+            // Without it the lines have no place yet. A mistake in a script is told at the start of the game.
+            _ = self.build_ember();
+        }
+        let number = |line: &Value| Some(line.as_i64()?.saturating_sub(1).max(0) as u32);
+        let lines: Vec<u32> = args["breakpoints"]
             .as_array()
-            .map(|list| list.iter().filter_map(|b| b["line"].as_i64()).collect())
-            .or_else(|| args["lines"].as_array().map(|list| list.iter().filter_map(Value::as_i64).collect()))
+            .map(|list| list.iter().filter_map(|b| number(&b["line"])).collect())
+            .or_else(|| args["lines"].as_array().map(|list| list.iter().filter_map(number).collect()))
             .unwrap_or_default();
-        let old: Vec<i64> = self.breakpoints.insert(res.clone(), lines.clone()).unwrap_or_default();
+        let now = self.places(file, &lines);
+        let before = self.breakpoints.insert(file.to_path_buf(), lines.clone()).unwrap_or_default();
         if self.connected() {
-            for line in old.iter().filter(|l| !lines.contains(l)) {
-                self.send("breakpoint", vec![Var::Str(res.clone()), Var::Int(*line), Var::Bool(false)]);
+            for gone in self.places(file, &before).into_iter().flatten().filter(|place| !now.contains(&Some(place.clone()))) {
+                self.send_breakpoint(gone, false);
             }
-            for line in &lines {
-                self.send("breakpoint", vec![Var::Str(res.clone()), Var::Int(*line), Var::Bool(true)]);
+            for place in now.iter().flatten() {
+                self.send_breakpoint(place.clone(), true);
             }
         }
-        Ok(json!({"breakpoints": lines.iter().map(|l| json!({"verified": true, "line": l})).collect::<Vec<_>>()}))
+        // An editor moves its mark to the line where the game stops, and greys one that never stops it.
+        let shown = lines.iter().zip(&now).map(|(asked, place)| {
+            let line = place.as_ref().map_or(i64::from(*asked) + 1, |(_, line)| *line);
+            json!({"verified": place.is_some(), "line": line})
+        });
+        Ok(json!({"breakpoints": shown.collect::<Vec<_>>()}))
     }
 
     fn step(&mut self, command: &str) {
@@ -381,9 +425,10 @@ impl<W: Write> Session<W> {
             .frames
             .iter()
             .enumerate()
-            .map(|(i, f)| {
-                json!({"id": i, "name": f.name, "line": f.line, "column": 1,
-                    "source": {"name": f.res.rsplit('/').next().unwrap_or(""), "path": self.local(&f.res)}})
+            .filter_map(|(i, f)| {
+                let (res, line, _) = &f.at;
+                Some(json!({"id": i, "name": f.name.as_ref()?, "line": line, "column": 1,
+                    "source": {"name": res.rsplit('/').next().unwrap_or(""), "path": self.local(res)}}))
             })
             .collect();
         json!({"stackFrames": frames, "totalFrames": frames.len()})
@@ -399,11 +444,8 @@ impl<W: Write> Session<W> {
         let reference = args["variablesReference"].as_i64().unwrap_or(0);
         if reference >= OBJECT_BASE {
             let id = *self.objects.get((reference - OBJECT_BASE) as usize).context("That value is gone")?;
-            self.send("scene:inspect_objects", vec![Var::Arr(vec![Var::Int(id as i64)]), Var::Bool(false)]);
-            let message = self.wait_for("scene:inspect_objects", 3000).or_else(|| self.wait_for("scene:inspect_object", 500));
-            let fields = message.map(|m| crate::modules::forge::tabs::forge::dbg::object_fields(&m.data)).unwrap_or_default();
-            let list: Vec<(String, Var)> = fields.into_iter().find(|(object, _)| *object == id).map(|(_, f)| f).unwrap_or_default();
-            return Ok(json!({"variables": list.iter().map(|(name, value)| self.variable(name, value, "")).collect::<Vec<_>>()}));
+            let fields = self.fields(id);
+            return Ok(self.listed(fields.into_iter().map(|(name, value)| Shown { name, value, text: None }).collect()));
         }
         let frame = (reference - SCOPE_BASE) / 3;
         let kind = (reference - SCOPE_BASE) % 3;
@@ -417,23 +459,55 @@ impl<W: Write> Session<W> {
                 None => break,
             }
         }
-        let variables: Vec<Value> = found
-            .iter()
-            .filter(|m| m.data.len() >= 4 && m.data[1].int() == kind)
-            .map(|m| self.variable(&m.data[0].text(), &m.data[3], ""))
-            .collect();
-        Ok(json!({"variables": variables}))
+        let found: Vec<(String, i64, Var)> =
+            found.iter().filter(|m| m.data.len() >= 4).map(|m| (m.data[0].text(), m.data[1].int(), m.data[3].clone())).collect();
+        let shown = self.in_words(frame, &found, kind);
+        Ok(self.listed(shown))
     }
 
-    fn variable(&mut self, name: &str, value: &Var, extra: &str) -> Value {
-        let mut reference = 0;
-        if let Var::Obj(id) = value {
-            if *id != 0 {
-                self.objects.push(*id);
-                reference = OBJECT_BASE + self.objects.len() as i64 - 1;
-            }
+    /// What an object of the paused game holds.
+    fn fields(&mut self, id: u64) -> Vec<(String, Var)> {
+        self.send("scene:inspect_objects", vec![Var::Arr(vec![Var::Int(id as i64)]), Var::Bool(false)]);
+        let message = self.wait_for("scene:inspect_objects", 3000).or_else(|| self.wait_for("scene:inspect_object", 500));
+        let objects = message.map(|m| dbg::object_fields(&m.data)).unwrap_or_default();
+        objects.into_iter().find(|(object, _)| *object == id).map(|(_, fields)| fields).unwrap_or_default()
+    }
+
+    /// The variables of one kind in a call (name, kind, value), in the words of its script.
+    fn in_words(&mut self, frame: i64, found: &[(String, i64, Var)], kind: i64) -> Vec<Shown> {
+        let call = self.frames.get(frame as usize).map(|f| &f.at).filter(|at| dot_ember::is_ember(Path::new(&at.0)));
+        let given = || found.iter().map(|(name, _, value)| (name.clone(), value.show())).collect();
+        let Some(named) = self.ember.as_ref().zip(call).and_then(|(game, call)| game.variables(call, given())) else {
+            let same = found.iter().filter(|v| v.1 == kind);
+            return same.map(|(name, _, value)| Shown { name: name.clone(), value: value.clone(), text: None }).collect();
+        };
+        let mut shown = vec![];
+        for variable in named {
+            let Some((_, _, value)) = found.get(variable.from).filter(|v| v.1 == kind) else { continue };
+            let inside = match (variable.inside, value) {
+                (Some(field), Var::Obj(object)) => self.fields(*object).into_iter().find(|(name, _)| name == field).map(|f| f.1),
+                _ => None,
+            };
+            shown.push(Shown { name: variable.name, value: inside.unwrap_or_else(|| value.clone()), text: variable.value });
         }
-        json!({"name": name, "value": format!("{}{extra}", value.show()), "variablesReference": reference})
+        shown
+    }
+
+    fn listed(&mut self, variables: Vec<Shown>) -> Value {
+        let list: Vec<Value> = variables.into_iter().map(|v| self.variable(v)).collect();
+        json!({"variables": list})
+    }
+
+    fn variable(&mut self, shown: Shown) -> Value {
+        let mut reference = 0;
+        if let Var::Obj(id) = shown.value
+            && id != 0
+        {
+            self.objects.push(id);
+            reference = OBJECT_BASE + self.objects.len() as i64 - 1;
+        }
+        let value = shown.text.unwrap_or_else(|| shown.value.show());
+        json!({"name": shown.name, "value": value, "variablesReference": reference})
     }
 
     fn evaluate(&mut self, args: &Value) -> anyhow::Result<Value> {
@@ -442,19 +516,23 @@ impl<W: Write> Session<W> {
             return Err(anyhow::anyhow!("The game is not stopped"));
         }
         let frame = args["frameId"].as_i64().unwrap_or(0);
-        self.send("evaluate", vec![Var::Str(expression.into()), Var::Int(frame)]);
+        let call = self.frames.get(frame as usize).context("The game is no longer in that call")?;
+        let expression = dot_ember::expression(self.ember.as_ref(), &call.at, expression).map_err(anyhow::Error::msg)?;
+        self.send("evaluate", vec![Var::Str(expression), Var::Int(frame)]);
         let message = self.wait_for("evaluation_return", 3000).context("The game did not answer")?;
-        let value = message.data.get(3).or(message.data.last()).map(Var::show).unwrap_or_default();
-        Ok(json!({"result": value, "variablesReference": 0}))
+        let value = dbg::evaluated(&message.data).map_err(anyhow::Error::msg)?;
+        Ok(json!({"result": value.show(), "variablesReference": 0}))
     }
 }
 
-fn frames_of(data: &[Var]) -> Vec<Frame> {
+fn frames_of(data: &[Var], ember: Option<&Game>) -> Vec<Frame> {
     let count = data.first().map(Var::int).unwrap_or(0) as usize;
-    (0..count / 3)
+    let calls: Vec<Call> = (0..count / 3)
         .filter(|i| data.len() > 3 + i * 3)
-        .map(|i| Frame { res: data[1 + i * 3].text(), line: data[2 + i * 3].int(), name: data[3 + i * 3].text() })
-        .collect()
+        .map(|i| (data[1 + i * 3].text(), data[2 + i * 3].int(), data[3 + i * 3].text()))
+        .collect();
+    let names = dot_ember::call_names(ember, &calls);
+    calls.into_iter().zip(names).map(|(at, name)| Frame { at, name }).collect()
 }
 
 #[cfg(test)]

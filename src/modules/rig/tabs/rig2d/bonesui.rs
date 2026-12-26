@@ -354,7 +354,7 @@ impl Rig2d {
         if let Some(np) = pick {
             self.reparent_bone(b, np);
         }
-        ui.horizontal(|ui| { ui.add_space(82.0); if crate::theme::small(ui, "Pick on canvas  (R)").on_hover_text("Then click the new parent bone; click empty space for no parent. You can also drag a bone onto another in the bone list").clicked() { self.begin_reparent(); } });
+        ui.horizontal(|ui| { ui.add_space(82.0); if crate::theme::small(ui, RIG.row("Pick on canvas", "parent")).on_hover_text("Then click the new parent bone; click empty space for no parent. You can also drag a bone onto another in the bone list").clicked() { self.begin_reparent(); } });
         ui.horizontal(|ui| {
             if theme::icon_text_button(
                 ui,

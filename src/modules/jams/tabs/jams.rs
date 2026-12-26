@@ -1334,7 +1334,7 @@ impl Tab for Jams {
                 ));
             }
         }
-        if !ctx.text_edit_focused() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        if crate::theme::esc(&ctx) {
             self.sel = None;
             self.browse.sel = None;
         }

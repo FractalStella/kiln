@@ -4,6 +4,7 @@ use super::add_part::picture;
 use super::kinds::{self, Glyph};
 use super::*;
 use crate::theme::size;
+use crate::ui::egui_util::dropped;
 use crate::ui::tree_list::{Part, Row};
 use eframe::egui::{Align2, FontId, Rect, vec2};
 
@@ -131,7 +132,7 @@ impl Engine {
                 let at = rect.center_top() + vec2(0.0, 18.0);
                 ui.painter().text(at, Align2::CENTER_CENTER, "Drop here to place it in the scene", font, theme::TEXT);
             }
-            if let Some(p) = spot.dnd_release_payload::<String>() {
+            if let Some(p) = dropped::<String>(&spot) {
                 drop_into_node(acts, ".", &p);
             }
         });
@@ -140,7 +141,7 @@ impl Engine {
     /// Search, and what is added to the scene.
     fn scene_bar(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let parent: String = if self.sel.is_empty() { ".".into() } else { self.sel.clone() };
-        let folder: PathBuf = self.project().unwrap_or_default();
+        let folder: PathBuf = self.scenes_dir();
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 crate::ui::menu::icon(ui, "dots", "New scene, open or close every branch", |ui| {
@@ -172,6 +173,25 @@ impl Engine {
                 ui.add(crate::theme::kit::TextEdit::search(&mut self.xf.filter, "Find a node").desired_width(f32::INFINITY));
             });
         });
+    }
+
+    /// The nodes that have a row now, from top to bottom.
+    pub(super) fn shown_nodes(&self) -> Vec<String> {
+        fn add(engine: &Engine, node: &Value, filter: &str, shown: &mut Vec<String>) {
+            if !filter.is_empty() && !subtree_matches(node, filter) {
+                return;
+            }
+            let path = node["p"].as_str().unwrap_or(".");
+            shown.push(path.to_string());
+            if engine.expanded.contains(path) || !filter.is_empty() {
+                node["k"].as_array().into_iter().flatten().for_each(|kid| add(engine, kid, filter, shown));
+            }
+        }
+        let mut shown = vec![];
+        if let Some(scene) = &self.scene {
+            add(self, &scene.tree, &self.xf.filter.trim().to_lowercase(), &mut shown);
+        }
+        shown
     }
 
     fn tree_row(&self, ui: &mut egui::Ui, n: &Value, at: Spot, types: bool, acts: &mut Vec<Act>) {
@@ -261,18 +281,19 @@ impl Engine {
             });
         }
         if resp.clicked() {
-            let add = ui.input(|i| i.modifiers.command || i.modifiers.shift);
-            acts.push(if add { Act::Multi(path.to_string()) } else { Act::Select(path.to_string()) });
+            let (add, range) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
+            let path = path.to_string();
+            acts.push(if add || range { Act::Multi { path, range } } else { Act::Select(path) });
         }
         if resp.double_clicked() {
             acts.push(Act::StartRename(path.to_string()));
         }
-        if let Some(d) = resp.dnd_release_payload::<super::types::NodeDrop>() {
+        if let Some(d) = dropped::<super::types::NodeDrop>(&resp) {
             if d.from != "." && d.from != path && !path.starts_with(&format!("{}/", d.from)) {
                 acts.push(Act::Reparent(d.from.clone(), path.to_string()));
             }
         }
-        if let Some(p) = resp.dnd_release_payload::<String>() {
+        if let Some(p) = dropped::<String>(&resp) {
             if p.starts_with("res://") || p.starts_with("part:") {
                 drop_into_node(acts, path, &p);
             } else if *p != path {

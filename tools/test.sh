@@ -191,6 +191,8 @@ window=(
   modules::paint::tabs::paint::aids::tests::guide_changes_undo_and_redo_in_order
   modules::paint::tabs::paint::aids::tests::selection_changes_undo_and_redo_in_order
   modules::paint::tabs::paint::aids::tests::an_aid_changed_with_no_edit_is_reported
+  modules::paint::tabs::paint::aids::tests::redo_waits_for_an_effect_drag
+  modules::paint::tabs::paint::layer_panel::tests::the_layer_menu_leaves_no_filter_preview_behind
   app::shell::dogfood::library_offers_the_latest_edit_not_a_stale_copy
 )
 listed="$("$TEST_BIN" --ignored --list 2>/dev/null | sed -n 's/: test$//p')"

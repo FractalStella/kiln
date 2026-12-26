@@ -28,7 +28,7 @@ STAMP="$(tools/patches_id.sh)"
 (cd "$KILN" && cargo run --release --quiet -- --brand-godot "$GODOT_SRC")
 cd "$GODOT_SRC"
 git checkout -- core scene servers platform main/main.cpp editor/file_system modules/gdscript
-for patch in $PATCH scene_tree rd object editor_guard lightmap perf project ember; do git apply "$KILN/godot/patches/$patch.patch"; done
+for patch in $PATCH scene_tree rd object editor_guard lightmap perf project ember reload evaluate; do git apply "$KILN/godot/patches/$patch.patch"; done
 if [ "$PLATFORM" != linuxbsd ]; then
     grep -q "^#include <stdlib.h>" thirdparty/xatlas/xatlas.cpp || sed -i "0,/^#include/s//#include <stdlib.h>\n#include/" thirdparty/xatlas/xatlas.cpp
 fi

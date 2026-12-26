@@ -11,7 +11,7 @@ pub(super) fn assign(m: &mut emesh::EMesh, group: usize, verts: &HashSet<u32>, w
 }
 
 pub(super) fn free_name(m: &emesh::EMesh) -> String {
-    (1..).map(|n| if n == 1 { "Group".to_string() } else { format!("Group {n}") }).find(|n| m.group(n).is_none()).unwrap_or_default()
+    crate::util::text::numbered_name("Group", " ", |name| m.group(name).is_some())
 }
 
 pub(super) fn rename(o: &mut Object, at: usize, to: &str) {

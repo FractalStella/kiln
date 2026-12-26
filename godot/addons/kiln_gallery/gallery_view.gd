@@ -12,6 +12,8 @@ signal closed
 @export var show_unlock_all := false
 ## Show only moments with this cast member (a moment's "cast" list). Empty shows a "Who" picker when moments name any.
 @export var character := ""
+## What stands behind the pictures. Transparent shows the scene behind the gallery.
+@export var background := Color("12100f")
 
 
 func _gallery_t(text: String) -> String:
@@ -22,16 +24,18 @@ var _grid: GridContainer
 var _filter: OptionButton
 var _who: OptionButton
 var _count: Label
-var _page := 0
-var _pages_total := 0
-var _viewer: Control = null
 
 signal _option_done
-signal _viewer_step(step: int)
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	# One that was not given a size (added from code) fills the screen.
+	set_anchors_preset(Control.PRESET_FULL_RECT, size == Vector2.ZERO)
+	if background.a > 0.0:
+		var back := ColorRect.new()
+		back.color = background
+		back.set_anchors_preset(Control.PRESET_FULL_RECT)
+		add_child(back)
 	var col := VBoxContainer.new()
 	col.set_anchors_preset(Control.PRESET_FULL_RECT)
 	col.offset_left = 24
@@ -69,8 +73,10 @@ func _ready() -> void:
 		head.add_child(all)
 	var back := Button.new()
 	back.text = "Back"
+	back.name = "Back"
 	back.pressed.connect(func() -> void: closed.emit())
 	head.add_child(back)
+	KilnWindow.make_way_out(back)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(scroll)
@@ -181,6 +187,7 @@ func open_moment(id: String) -> void:
 
 
 func _choose_option(m: Dictionary, options: Array) -> int:
+	var had_focus := get_viewport().gui_get_focus_owner()
 	var overlay := ColorRect.new()
 	overlay.name = "OptionPicker"
 	overlay.color = Color(0, 0, 0, 0.7)
@@ -210,68 +217,16 @@ func _choose_option(m: Dictionary, options: Array) -> int:
 		_option_done.emit())
 	box.add_child(cancel)
 	add_child(overlay)
+	KilnWindow.make_way_out(cancel)
 	await _option_done
 	overlay.queue_free()
+	if is_instance_valid(had_focus):
+		had_focus.grab_focus()
 	return int(result[0])
 
 
-## A full-screen picture viewer: click or press a key for the next page, Escape or the last click closes it.
+## Shows the pictures of the image moment [param m] over the gallery, as the censor mode allows them.
 func view_images(m: Dictionary) -> void:
-	var pages: Array = (m.get("pages", []) as Array).duplicate()
-	if pages.is_empty() and str(m.get("path", "")) != "":
-		pages.append(str(m["path"]))
-	if pages.is_empty():
-		return
-	var viewer := Control.new()
-	viewer.name = "ImageViewer"
-	viewer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	viewer.mouse_filter = Control.MOUSE_FILTER_STOP
-	var back := ColorRect.new()
-	back.color = Color.BLACK
-	back.set_anchors_preset(Control.PRESET_FULL_RECT)
-	viewer.add_child(back)
-	var picture := TextureRect.new()
-	picture.name = "Picture"
-	picture.set_anchors_preset(Control.PRESET_FULL_RECT)
-	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	viewer.add_child(picture)
-	var counter := Label.new()
-	counter.name = "Counter"
-	counter.position = Vector2(16, 12)
-	viewer.add_child(counter)
-	add_child(viewer)
-	_page = 0
-	_pages_total = pages.size()
-	while _page < pages.size():
-		var path := str(pages[_page])
-		picture.texture = load(path) as Texture2D if ResourceLoader.exists(path) else null
-		counter.text = "%d / %d" % [_page + 1, pages.size()] if pages.size() > 1 else ""
-		var step: int = await _viewer_step
-		if step == 0:
-			break
-		_page = maxi(_page + step, 0)
-	viewer.queue_free()
-	_viewer = null
-
-
-func _gui_input(event: InputEvent) -> void:
-	_viewer_input(event)
-
-
-func _input(event: InputEvent) -> void:
-	_viewer_input(event)
-
-
-func _viewer_input(event: InputEvent) -> void:
-	if find_child("ImageViewer", false, false) == null:
-		return
-	# Only clicks, arrows, Space, Enter and Escape page; the wheel and modifier keys do nothing.
-	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
-		get_viewport().set_input_as_handled()
-		_viewer_step.emit(-1 if event.button_index == MOUSE_BUTTON_RIGHT else 1)
-	elif event is InputEventKey and event.pressed and not event.echo:
-		var step: Variant = {KEY_ESCAPE: 0, KEY_LEFT: -1, KEY_RIGHT: 1, KEY_SPACE: 1, KEY_ENTER: 1, KEY_KP_ENTER: 1}.get(event.keycode)
-		if step != null:
-			get_viewport().set_input_as_handled()
-			_viewer_step.emit(step)
+	var gallery := get_node_or_null("/root/KilnGallery")
+	if gallery != null:
+		await KilnPictureViewer.open(self, gallery.pictures_of(str(m.get("id", ""))))

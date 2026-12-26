@@ -26,10 +26,7 @@ impl BuildScene {
     pub fn new_collection(&mut self, name: &str) -> u32 {
         let id = self.collections.iter().map(|c| c.id).max().unwrap_or(0) + 1;
         let base = if name.trim().is_empty() { "Collection" } else { name.trim() };
-        let name = std::iter::once(base.to_string())
-            .chain((2..).map(|i| format!("{base} {i}")))
-            .find(|n| !self.collections.iter().any(|c| &c.name == n))
-            .unwrap_or_default();
+        let name = crate::util::text::numbered_name(base, " ", |name| self.collections.iter().any(|c| c.name == name));
         self.collections.push(Collection { id, name, visible: true, locked: false });
         id
     }

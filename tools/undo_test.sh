@@ -8,6 +8,43 @@ python3 - <<'PY'
 from PIL import Image
 Image.new("RGBA", (64, 32), (200, 100, 50, 255)).save("sheet.png")
 PY
+cat > part.tscn <<'TSCN'
+[gd_scene format=3]
+
+[node name="Part" type="Node2D"]
+
+[node name="Own" type="Node2D" parent="."]
+
+[node name="Deep" type="Node2D" parent="Own"]
+TSCN
+cat > placed.tscn <<'TSCN'
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://part.tscn" id="1"]
+
+[node name="Root" type="Node2D"]
+
+[node name="Holder" type="Node2D" parent="."]
+
+[node name="Part" parent="Holder" instance=ExtResource("1")]
+
+[node name="Mine" type="Node2D" parent="Holder/Part"]
+position = Vector2(3, 4)
+
+[node name="Other" type="Node2D" parent="."]
+TSCN
+cat > camera.tscn <<'TSCN'
+[gd_scene format=3]
+
+[node name="Root" type="Node2D"]
+
+[node name="Camera" type="Camera2D" parent="."]
+position = Vector2(900, 700)
+
+[node name="Box" type="Node2D" parent="."]
+position = Vector2(300, 200)
+TSCN
+sed '/Camera/,/^$/d' camera.tscn > no_camera.tscn
 cat > flat.tscn <<'TSCN'
 [gd_scene format=3]
 
@@ -122,6 +159,35 @@ def undoes(name, look, *calls):
     call("redo"); check(name + " redoes", look() == now and dirty())
     return now
 
+# The camera of a scene does not move Forge's own view, here or in the scene opened after it.
+for file in ("camera", "no_camera"):
+    call("open", ["res://" + file + ".tscn"]); pump(0.5); cam = call("frame_all")["cam2"]; pump(0.5)
+    check("the view of " + file + " is Forge's own", call("pick", [cam["ox"] + cam["zoom"] * 300, cam["oy"] + cam["zoom"] * 200])["path"] == "Box")
+call("cam2", [1, 0, 0])
+
+# A node that was put under a placed scene belongs to the open scene: it is kept wherever the placed scene goes.
+call("open", ["res://placed.tscn"])
+mine = lambda: re.findall(r'\[node name="Mine"[^\]]* parent="([^"]*)"', saved("."))
+check("a node under a placed scene is saved with its scene", mine() == ["Holder/Part"])
+for name, wanted, step in [
+    ("copying the placed scene", ["Holder/Part", "Holder/Part2"], ("dup", ["Holder/Part"])),
+    ("copying what holds it", ["Holder/Part", "Holder2/Part"], ("dup", ["Holder"])),
+    ("moving it", ["Other/Part"], ("reparent", ["Holder/Part", "Other"])),
+    ("moving what holds it", ["Other/Holder/Part"], ("reparent", ["Holder", "Other"])),
+    ("grouping it", ["Group/Holder/Part"], ("group", [["Holder"]])),
+    ("deleting something else", ["Holder/Part"], ("delete", ["Other"])),
+]:
+    now = undoes(name, lambda: (mine(), saved(".")), step); check(name + " keeps the node under it", sorted(now[0]) == wanted)
+    call("undo"); check(name + " keeps it after undo too", mine() == ["Holder/Part"])
+call("editable", ["Holder/Part", True]); undoes("ungrouping a placed scene", lambda: saved("."), ("ungroup", ["Holder/Part"])); check("what was in it stays", sorted(mine()) == ["Holder"] and 'name="Deep" type="Node2D" parent="Holder/Own"' in saved("."))
+call("undo"); check("and is back in it after undo", mine() == ["Holder/Part"])
+undoes("ungrouping a part of it", lambda: saved("."), ("ungroup", ["Holder/Part/Own"])); call("undo")
+undoes("deleting a part of it", lambda: len(call("tree")["tree"]["k"][0]["k"][0]["k"]), ("delete", ["Holder/Part/Own"])); call("undo"); check("a part of a placed scene stays its own after undo", 'name="Own"' not in saved("."))
+call("undo")
+call("copy", [["Holder/Part"]]); now = undoes("pasting the placed scene", mine, ("paste", ["Other"])); check("pasting keeps the node under it", sorted(now) == ["Holder/Part", "Other/Part"])
+call("undo"); check("a branch keeps the node under its placed scene", 'name="Mine"' in saved("Holder"))
+check("merging keeps it", call("merge", ["Other", "res://look.tscn"]).get("ok") and sorted(mine()) == ["Holder/Part", "Other/Part"])
+
 call("open", ["res://flat.tscn"])
 frames = lambda: [call("frames_info", ["Sprite"]).get(k) for k in ("has", "anims")]
 undoes("a new animation of frames", frames, ("frames_make", ["Sprite", "res://sheet.png", 4, 2, "walk", 8]))
@@ -150,7 +216,11 @@ moved = undoes("dropping a node into another", place, ("drop_into", ["Arm", 300,
 call("undo")
 bones = lambda: [prop(p, "position") for p in ("Arm", "Hand", "Skeleton2D/ArmBone", "Skeleton2D/ArmBone/HandBone", "Skeleton2D/ArmBone/HandBone/Hand")]
 undoes("making bones", bones, ("make_bones", [["Arm", "Hand"]]))
-undoes("grouping", lambda: prop("Group/Shape", "position"), ("group", [["Shape", "Line"]]))
+order = lambda: re.findall(r'\[node name="(\w+)"[^\]]* parent="\."', saved("."))
+at = order().index("Shape")
+now = undoes("a copy of a node", order, ("dup", ["Shape"])); check("a copy comes right after its node, and is in the scene when that is saved as another", now[at:at + 3] == ["Shape", "Shape2", "Line"])
+call("undo"); call("save")
+undoes("grouping", lambda: prop("Group/Shape", "position"), ("group", [["Shape", "Line"]])); check("a group stands where its first node stood", order()[at:at + 2] == ["Group", "Holder"])
 undoes("ungrouping", lambda: prop("Group/Shape", "position"), ("ungroup", ["Group"]))
 
 def anims():

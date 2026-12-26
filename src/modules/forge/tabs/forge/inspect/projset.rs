@@ -408,6 +408,9 @@ impl Sub {
     pub(super) fn icon(self) -> &'static str {
         self.about().1
     }
+    pub(super) fn words(self) -> &'static str {
+        self.about().2
+    }
     fn found(self, q: &str) -> bool {
         let (name, _, words) = self.about();
         name.to_lowercase().contains(q) || words.contains(q)
@@ -734,7 +737,7 @@ fn pad_status(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     if let Some(i) = st.listen_pad {
         callout(ui, Tone::Ember, "Press a button or push a stick on your controller to add it. Esc cancels.");
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
-        if ui.input(|inp| inp.key_pressed(egui::Key::Escape)) {
+        if theme::esc(ui.ctx()) {
             st.listen_pad = None;
             pad::forget_presses();
         } else if let Some(p) = pad::take_press() {
@@ -765,10 +768,17 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         let now = ui.input(|inp| inp.modifiers);
         let before: egui::Modifiers = ui.data(|d| d.get_temp(mods_id)).unwrap_or(now);
         ui.data_mut(|d| d.insert_temp(mods_id, now));
-        let key = ui.input(|inp| {
-            inp.events
-                .iter()
-                .find_map(|e| if let egui::Event::Key { key, pressed: true, .. } = e { super::view::godot_key(*key) } else { None })
+        // Taken out of the input: the Esc or Space given to an action must not also close the page or press a button.
+        let key = ui.input_mut(|inp| {
+            let mut pressed = None;
+            inp.events.retain(|e| match e {
+                egui::Event::Key { key, pressed: true, .. } => {
+                    pressed = pressed.or(super::view::godot_key(*key));
+                    false
+                }
+                _ => true,
+            });
+            pressed
         });
         let held_id = egui::Id::unique("ps_listen_held");
         let mut held: Option<i64> = ui.data(|d| d.get_temp(held_id)).flatten();
@@ -963,7 +973,9 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         };
         let cap = ui
             .add(crate::theme::kit::Button::new(label).wide(120.0).sense(egui::Sense::click()))
-            .on_hover_text("Tab here from the name, then press the key. Enter adds the action");
+            .on_hover_text("Click, then press the key. Enter adds the action");
+        // It listens for keys, so it keeps the focus a click gives it; other buttons lose it (`release_focus`).
+        crate::modules::keyboard_owner(cap.id);
         if cap.clicked() {
             cap.request_focus();
         }
@@ -1027,7 +1039,8 @@ pub(super) fn autoload_default_name(res: &str) -> String {
 }
 
 /// Why Godot would refuse this autoload name, if it would.
-pub(super) fn autoload_name_problem(name: &str, others: &[String], proj: &Path) -> Option<String> {
+/// `file` is what it would load. An Ember script may load under the name of its own class; the compiler sees to it.
+pub(super) fn autoload_name_problem(name: &str, file: &Path, others: &[String], proj: &Path) -> Option<String> {
     if name.is_empty() || name.starts_with(|c: char| c.is_ascii_digit()) || !name.chars().all(|c| c.is_alphanumeric() || c == '_') {
         return Some(format!("\"{name}\" cannot be an autoload name: use letters, digits and _ only, not starting with a digit"));
     }
@@ -1052,9 +1065,9 @@ pub(super) fn autoload_name_problem(name: &str, others: &[String], proj: &Path) 
     }
     let mut found = vec![];
     scripts(proj, &mut found);
-    for file in found {
-        let Ok(text) = std::fs::read_to_string(&file) else { continue };
-        let has_it = if dot_ember::is_ember(&file) {
+    for script in found.into_iter().filter(|script| script != file || !dot_ember::is_ember(script)) {
+        let Ok(text) = std::fs::read_to_string(&script) else { continue };
+        let has_it = if dot_ember::is_ember(&script) {
             dot_ember::main_class(&text).as_deref() == Some(name)
         } else {
             text.lines().any(|l| {
@@ -1064,7 +1077,7 @@ pub(super) fn autoload_name_problem(name: &str, others: &[String], proj: &Path) 
             })
         };
         if has_it {
-            let shown = file.strip_prefix(proj).unwrap_or(&file).to_string_lossy().into_owned();
+            let shown = script.strip_prefix(proj).unwrap_or(&script).to_string_lossy().into_owned();
             return Some(format!("{shown} already has a class named {name}. The engine cannot have both; pick another autoload name"));
         }
     }
@@ -1128,7 +1141,8 @@ fn autoload_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         if theme::sbtn(ui, "Browse").clicked() {
             pick = Some(PickFor::AutoNew);
         }
-        let add = theme::sbtn(ui, "Add autoload").clicked();
+        let has_path = !st.new_auto.1.trim().is_empty();
+        let add = theme::btn_if(ui, has_path, "Add autoload").on_disabled_hover_text("Pick a script or a scene first").clicked();
         if theme::submitted(ui, &rn) && !st.new_auto.0.trim().is_empty() && st.new_auto.1.trim().is_empty() {
             theme::focus(ui.ctx(), pid);
         } else if add || theme::submitted(ui, &rn) || theme::submitted(ui, &rp) {
@@ -1136,12 +1150,14 @@ fn autoload_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                 let t = st.new_auto.1.trim();
                 if t.is_empty() || t.starts_with("res://") { t.to_string() } else { format!("res://{}", t.trim_start_matches('/')) }
             };
-            let name = st.new_auto.0.trim().to_string();
+            let typed = st.new_auto.0.trim();
+            let name = if typed.is_empty() { autoload_default_name(&path) } else { typed.to_string() };
             let others: Vec<String> = new.iter().map(|a| a.0.clone()).collect();
-            if !name.is_empty() && path.len() > 6 && path.starts_with("res://") {
-                if let Some(problem) = autoload_name_problem(&name, &others, proj) {
+            if path.len() > "res://".len() {
+                let file = proj.join(path.trim_start_matches("res://"));
+                if let Some(problem) = autoload_name_problem(&name, &file, &others, proj) {
                     crate::modules::notify(crate::modules::Level::Warn, problem);
-                } else if !proj.join(path.trim_start_matches("res://")).exists() {
+                } else if !file.exists() {
                     crate::modules::notify(crate::modules::Level::Warn, format!("{path} is not in the project"));
                 } else {
                     new.push((name, path, true));

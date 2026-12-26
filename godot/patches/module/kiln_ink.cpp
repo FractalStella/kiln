@@ -152,6 +152,9 @@ bool KilnInk::set_variable(const String &p_name, const Variant &p_value) {
 // One text, so it stays whole in any kind of save file: JSON would turn whole numbers into decimals.
 String KilnInk::save_state() const {
 	const kiln_ink::Save save = player.save();
+	if (!save.error.empty()) {
+		WARN_PRINT(vformat("This save goes on from the last choice, not from the line on screen: %s", from_std(save.error)));
+	}
 	Dictionary out;
 	out["format"] = STATE_FORMAT;
 	out["story"] = (int64_t)save.story;

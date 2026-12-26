@@ -389,7 +389,7 @@ impl Engine {
                                         id,
                                         tile.shrink(1.0),
                                         egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                                        crate::theme::TEXT,
+                                        crate::theme::NO_TINT,
                                     );
                                 }
                                 None => {
@@ -752,7 +752,7 @@ impl Engine {
             }
         }
         ui.separator();
-        if !root && crate::ui::menu::item(ui, "switch", "Change type…").clicked() {
+        if crate::ui::menu::item(ui, "switch", "Change type…").clicked() {
             let items: Vec<String> = self.classes.iter().map(|c| c.0.clone()).collect();
             acts.push(Act::Ops(Cmd::Ask(Ask::Pick {
                 title: "Change node type".into(),
@@ -777,15 +777,12 @@ impl Engine {
         {
             let name = path.rsplit('/').next().unwrap_or("branch").trim_matches('.').to_lowercase();
             let stem = if name.is_empty() { "branch".to_string() } else { name };
-            let mut to = format!("res://scenes/{stem}.tscn");
-            if let Some(proj) = self.project() {
-                let _ = std::fs::create_dir_all(proj.join("scenes"));
-                let mut n = 2;
-                while proj.join(to.trim_start_matches("res://")).exists() {
-                    to = format!("res://scenes/{stem}_{n}.tscn");
-                    n += 1;
-                }
+            let folder = self.project().map(|proj| proj.join("scenes"));
+            if let Some(folder) = &folder {
+                let _ = std::fs::create_dir_all(folder);
             }
+            let taken = |name: &str| folder.as_ref().is_some_and(|f| f.join(format!("{name}.tscn")).exists());
+            let to = format!("res://scenes/{}.tscn", crate::util::text::numbered_name(&stem, "_", taken));
             acts.push(Act::Call("save_branch", json!([path, to.clone()]), Rk::Quiet));
             acts.push(Act::Part(super::parts_ui::PartCmd::SaveBranch(to)));
             ui.close();
@@ -1030,10 +1027,7 @@ pub(super) fn inherited_scene_text(base_res: &str, root_name: &str) -> String {
 pub(super) fn make_inherited_scene(base: &Path, base_res: &str) -> anyhow::Result<PathBuf> {
     let stem = base.file_stem().map(|s| s.to_string_lossy().into_owned()).context("that is not a scene file")?;
     let folder = base.parent().context("that is not a scene file")?;
-    let target = (1..1000)
-        .map(|n| folder.join(if n == 1 { format!("{stem}_inherited.tscn") } else { format!("{stem}_inherited_{n}.tscn") }))
-        .find(|p| !p.exists())
-        .context("too many inherited copies already")?;
+    let target = crate::ui::files::place::free_file(&folder.join(format!("{stem}_inherited.tscn")), "_");
     let root = std::fs::read_to_string(base)
         .ok()
         .and_then(|text| {

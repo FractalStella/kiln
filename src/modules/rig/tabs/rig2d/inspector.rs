@@ -337,7 +337,7 @@ impl Rig2d {
         ui.horizontal(|ui| {
             if pivot {
                 ui.add_sized([78.0, 18.0], egui::Label::new(RichText::new("Pivot").small())).on_hover_text(
-                    "The point it rotates and scales around. Or Alt+drag the origin cross on the canvas, or the Pivot tool (O).",
+                    "The point it rotates and scales around. Or Alt+drag the origin cross on the canvas, or the Pivot tool (O)",
                 );
                 self.pivot_grid(ui, id);
             }

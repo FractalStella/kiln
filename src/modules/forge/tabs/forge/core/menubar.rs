@@ -62,10 +62,9 @@ impl Engine {
     }
 
     fn menu_rows(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        let project: PathBuf = self.project().unwrap_or_default();
         let unsaved = self.scene.as_ref().is_some_and(|scene| scene.dirty);
         menu::named(ui, "play_scene", "Scene", |ui| {
-            menu::sub(ui, "plus", "New scene", |ui| library::new_scene_menu(ui, &project, acts));
+            menu::sub(ui, "plus", "New scene", |ui| library::new_scene_menu(ui, &self.scenes_dir(), acts));
             if menu::item_if(ui, unsaved, "save", "Save  Ctrl+S").on_disabled_hover_text("Nothing to save").clicked() {
                 self.call("save", json!([]), Rk::Saved(false));
                 ui.close();
@@ -113,14 +112,14 @@ impl Engine {
                 .on_hover_text(keymap::KEYS.tip("Play the game: the project's main scene", "play"))
                 .clicked()
             {
-                self.play(None);
+                self.xf.cmds.push("play".into());
             }
             let key = |id: &str| keymap::KEYS.label(id);
-            let scene = self.scene.as_ref().map(|s| s.path.clone()).filter(|_| !self.playing);
-            theme::enabled_group(ui, scene.is_some(), "Open a scene, with no game running", |ui| {
+            let scene_open = self.scene.is_some() && !self.playing;
+            theme::enabled_group(ui, scene_open, "Open a scene, with no game running", |ui| {
                 let tip = "Play only the scene that is open";
                 if theme::tool_button(ui, "play_scene", false, "Play scene", &key("play_scene"), tip).clicked() {
-                    self.play(scene.clone());
+                    self.xf.cmds.push("play_scene".into());
                 }
             });
             theme::enabled_group(ui, self.playing, "No game is running", |ui| {

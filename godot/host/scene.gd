@@ -74,7 +74,7 @@ func _api_open(a):
 		view.add_child(scene)
 		capture = "KilnQuad" if _composite() else "KilnView"
 		_setup_cam()
-		return _ok({"root": str(scene.name), "is3d": scene is Node3D, "isui": scene is Control, "inherited": scene_packed.get_state().get_base_scene_state() != null})
+		return _ok({"root": str(scene.name), "is3d": scene is Node3D, "isui": scene is Control, "inherited": _inherited()})
 	var ps = load(a[0])
 	if ps == null or not (ps is PackedScene):
 		return _err("Could not load " + str(a[0]))
@@ -96,6 +96,9 @@ func _api_new(a):
 		return _err("Unknown node type " + str(a[1]))
 	var n: Node = ClassDB.instantiate(a[1])
 	n.name = a[2]
+	if n is Control:
+		n.set_anchors_preset(Control.PRESET_FULL_RECT)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(a[0]).get_base_dir())
 	var ps := PackedScene.new()
 	ps.pack(n)
 	var printing := Engine.print_error_messages
@@ -143,7 +146,7 @@ func _api_recovery_open(a):
 		return out
 	scene_path = str(a[0])
 	dirty = true
-	return _ok({"root": str(scene.name), "is3d": scene is Node3D, "isui": scene is Control, "inherited": scene_packed.get_state().get_base_scene_state() != null})
+	return _ok({"root": str(scene.name), "is3d": scene is Node3D, "isui": scene is Control, "inherited": _inherited()})
 
 func _api_res_moved(a):
 	var done := 0
@@ -300,14 +303,20 @@ func _ct_swap(from: Node, to: Node):
 	for c in from.get_children():
 		from.remove_child(c)
 		to.add_child(c)
-	_move_refs(from, to)
 	parent.remove_child(from)
 	to.name = nm
 	parent.add_child(to, true)
 	parent.move_child(to, idx)
-	to.owner = scene
+	if from == scene:
+		scene = to
+		to.scene_file_path = from.scene_file_path
+		from.scene_file_path = ""
+	else:
+		to.owner = scene
 	for d in owned:
 		d.owner = scene
+	# Last: it only follows what the scene owns.
+	_move_refs(from, to)
 
 func _swap_root(new_root: Node, old_root: Node, old_parent: Node, _index: int):
 	var owned := _owned_by(old_root, old_root)
@@ -340,13 +349,16 @@ func _unswap_root(new_root: Node, old_root: Node, old_parent: Node, index: int):
 		if d != old_root:
 			d.owner = old_root
 
+func _inherited() -> bool:
+	return scene_packed != null and scene_packed.get_state().get_base_scene_state() != null
+
 func _api_make_root(a):
 	var n = _node(a[0])
 	if n == null or n == scene:
 		return _err("Pick a node below the root")
 	if n.owner != scene or n.scene_file_path != "":
 		return _err("A node from another scene cannot become the root. Use Unlink from the original first")
-	if scene_packed != null and scene_packed.get_state().get_base_scene_state() != null:
+	if _inherited():
 		return _err("The root of an inherited scene cannot change")
 	var old_root: Node = scene
 	var old_parent: Node = n.get_parent()
@@ -361,8 +373,10 @@ func _api_make_root(a):
 
 func _api_change_type(a):
 	var n = _node(a[0])
-	if n == null or n == scene:
-		return _err("The scene root cannot change type here")
+	if n == null:
+		return _err("No node")
+	if n == scene and _inherited():
+		return _err("The root of an inherited scene cannot change")
 	var cls: String = a[1]
 	if not ClassDB.class_exists(cls) or not ClassDB.can_instantiate(cls) or not ClassDB.is_parent_class(cls, "Node"):
 		return _err("Not a node type: " + cls)
@@ -388,14 +402,20 @@ func _api_save_branch(a):
 	var n = _node(a[0])
 	if n == null:
 		return _err("No node")
-	var d: Node = n.duplicate()
-	d.scene_file_path = ""
-	_own_branch(d, d)
 	var ps := PackedScene.new()
-	var e: int = ps.pack(d)
+	var e: int
+	if n == scene:
+		# As it is open: a copy of a scene's root is made from its file, without what is not saved yet.
+		_settle()
+		e = ps.pack(scene)
+	else:
+		var d := _edit_duplicate(n)
+		d.scene_file_path = ""
+		_own_copy(d, _own_paths(n), d)
+		e = ps.pack(d)
+		d.free()
 	if e == OK:
 		e = ResourceSaver.save(ps, a[1])
-	d.free()
 	if e != OK:
 		return _err("Could not save: " + error_string(e))
 	if a.size() > 2 and bool(a[2]) and n != scene and n.owner == scene:
@@ -426,9 +446,7 @@ func _api_merge(a):
 	var out := []
 	var entries := []
 	for c in inst.get_children():
-		var d: Node = c.duplicate()
-		parent.add_child(d, true)
-		_own_tree(d)
+		var d := _place_copy(c, _own_paths(c), parent)
 		entries.append(_added(d))
 		out.append(_path(d))
 	inst.free()

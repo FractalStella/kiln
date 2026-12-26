@@ -3,7 +3,7 @@ extends Control
 ## Kiln Kit: the match-three screen: the board, score and moves, Hint and Give up. KilnMatchThree shows its own over
 ## the game; to use yours, put a KilnMatchThreeView in a scene (restyle or extend it) and set KilnMatchThree.view to it.
 
-const MARKS := ["●", "▲", "■", "◆", "★", "✚", "♥", "♣"]
+const MARKS := ["disc", "triangle", "square", "diamond", "star", "cross", "heart", "club"]
 const TINTS := ["#e8553d", "#4fa3e3", "#6fbf5a", "#f2c14e", "#b57edc", "#f08a3c", "#e86fa0", "#59c7bd"]
 
 ## Seconds between the steps of a cascade.
@@ -21,7 +21,8 @@ func _game() -> Node:
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	# One that was not given a size (added from code) fills the screen.
+	set_anchors_preset(Control.PRESET_FULL_RECT, size == Vector2.ZERO)
 
 
 ## Makes the screen for [param shown] (KilnMatchThree calls it when a board starts).
@@ -74,7 +75,7 @@ func build(shown: KilnMatchThreeBoard) -> void:
 		var cell := Button.new()
 		cell.name = "Cell%d" % i
 		cell.custom_minimum_size = Vector2(side, side)
-		cell.add_theme_font_size_override("font_size", int(side * 0.5))
+		cell.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		var at := i
 		cell.pressed.connect(func() -> void: press(at))
 		_grid.add_child(cell)
@@ -89,9 +90,9 @@ func _draw_board(cells: Array) -> void:
 		var v := int(cells[i])
 		cell.disabled = v == KilnMatchThreeBoard.WALL
 		cell.tooltip_text = "Blocked square" if v == KilnMatchThreeBoard.WALL else ""
-		cell.text = MARKS[v] if v >= 0 else ""
+		cell.icon = KilnSign.picture(MARKS[v], int(cell.custom_minimum_size.x * 0.5)) if v >= 0 else null
 		var tint := Color.html(TINTS[v]) if v >= 0 else Color.WHITE
-		for state_name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		for state_name in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
 			cell.add_theme_color_override(state_name, tint)
 		cell.modulate = Color(1.6, 1.6, 1.6) if i == _picked else Color.WHITE
 	_status.text = tr("Score %d / %d    Moves %d") % [board.score, board.target, board.moves_left] if board.target > 0 else tr("Score %d    Moves %d") % [board.score, board.moves_left]

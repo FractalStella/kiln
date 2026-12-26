@@ -1118,7 +1118,7 @@ impl Rooms {
         if resp.drag_started_by(PointerButton::Middle) || resp.drag_started_by(PointerButton::Secondary) {
             start = Some(Held::Pan);
         } else if resp.drag_started_by(PointerButton::Primary)
-            && let Some(at) = ui.input(|i| i.pointer.press_origin())
+            && let Some(at) = crate::ui::pointer::drag_start(&resp)
         {
             let q = back(at);
             start = match tool {

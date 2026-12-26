@@ -141,20 +141,20 @@ impl Engine {
 
     pub(super) fn run(&mut self, a: Act) {
         match a {
-            Act::Multi(p) => {
-                if self.xf.multi.is_empty() && !self.sel.is_empty() && self.sel != p {
-                    self.xf.multi.push(self.sel.clone());
+            Act::Multi { path, range } => {
+                let shown = self.shown_nodes();
+                let mut picked = self.xf.multi.iter().cloned().collect();
+                let current = Some(self.sel.as_str()).filter(|sel| !sel.is_empty());
+                super::library::select_click(&mut picked, &mut self.xf.multi_from, &shown, &path, current, !range, range);
+                let main = if picked.contains(&path) { Some(path) } else { picked.first().cloned() };
+                self.xf.multi = if picked.len() > 1 { picked.into_iter().collect() } else { vec![] };
+                if let Some(main) = main {
+                    self.select(main);
                 }
-                if let Some(i) = self.xf.multi.iter().position(|x| *x == p) {
-                    self.xf.multi.remove(i);
-                } else {
-                    self.xf.multi.push(p.clone());
-                }
-                self.sel = p;
-                self.need_refresh = true;
             }
             Act::Select(p) => {
                 self.xf.multi.clear();
+                self.xf.multi_from = None;
                 self.select(p)
             }
             Act::Call(m, args, rk) => {

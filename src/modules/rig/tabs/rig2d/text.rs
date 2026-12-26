@@ -59,7 +59,7 @@ impl Rig2d {
         let Sel::Node(id) = self.sel else { return false };
         (self.text_edit == Some(id) || self.tool == Tool::Text) && self.doc.as_ref().is_some_and(|d| d.ext.texts.contains_key(&id))
     }
-    pub(super) fn text_interact(&mut self, ui: &egui::Ui, resp: &egui::Response, origin: Pos2) -> bool {
+    pub(super) fn text_interact(&mut self, resp: &egui::Response, origin: Pos2) -> bool {
         if self.tool == Tool::Text && resp.clicked() && self.text_editor_open() {
             if let Some(p) = resp.interact_pointer_pos() {
                 let hit = self.pick(self.s2w(origin, p)).filter(|i| self.doc.as_ref().is_some_and(|d| d.ext.texts.contains_key(i)));
@@ -90,10 +90,7 @@ impl Rig2d {
             }
         }
         if let Some(tp) = self.text_tail_world(id) {
-            if resp.drag_started()
-                && ui.input(|i| i.pointer.press_origin()).is_some_and(|p| (self.w2s(origin, tp) - p).length() < 12.0)
-                && !self.clean
-            {
+            if crate::ui::pointer::drag_start(resp).is_some_and(|p| (self.w2s(origin, tp) - p).length() < 12.0) && !self.clean {
                 self.text_drag = true;
             }
             if self.text_drag {

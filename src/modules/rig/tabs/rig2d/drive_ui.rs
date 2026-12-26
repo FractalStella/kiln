@@ -425,7 +425,7 @@ impl Rig2d {
         }
         v
     }
-    pub(super) fn drive_canvas_interact(&mut self, ui: &egui::Ui, resp: &egui::Response, origin: Pos2) -> bool {
+    pub(super) fn drive_canvas_interact(&mut self, resp: &egui::Response, origin: Pos2) -> bool {
         if !self.dr.overlay {
             self.dr.drag = None;
             return false;
@@ -448,10 +448,8 @@ impl Rig2d {
             }
             None
         };
-        if resp.drag_started() {
-            if let Some(p) = ui.input(|i| i.pointer.press_origin()) {
-                self.dr.drag = press(self, p);
-            }
+        if let Some(p) = crate::ui::pointer::drag_start(resp) {
+            self.dr.drag = press(self, p);
         }
         if resp.clicked() {
             if let Some(p) = resp.interact_pointer_pos() {

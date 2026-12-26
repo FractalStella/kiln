@@ -584,7 +584,14 @@ impl Stack {
     }
     /// The first "Layer N" no layer is called yet, so a canvas with a Background still gets Layer 2 next.
     fn free_name(&self) -> String {
-        (1..).map(|n| format!("Layer {n}")).find(|name| self.list.iter().all(|l| l.name != *name)).unwrap_or_default()
+        self.free_numbered("Layer")
+    }
+    /// The first `word` with a number after it that no layer is called yet.
+    fn free_numbered(&self, word: &str) -> String {
+        crate::util::text::free_name(1, |n| format!("{word} {n}"), |name| self.has_name(name))
+    }
+    fn has_name(&self, name: &str) -> bool {
+        self.list.iter().any(|l| l.name == name)
     }
     pub fn add(&mut self, live: &mut PixBuf, pixels: Option<Vec<u8>>, name: Option<String>) {
         self.next += 1;

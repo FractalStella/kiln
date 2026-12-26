@@ -35,6 +35,9 @@ impl Var {
                     format!("<Object#{id}>")
                 }
             }
+            Var::Unknown(25) => "<function>".into(),
+            Var::Unknown(26) => "<signal>".into(),
+            Var::Unknown(29) => "<bytes>".into(),
             Var::Unknown(t) => format!("<type {t}>"),
             Var::Nums(t, v) => {
                 let n: Vec<String> =
@@ -85,6 +88,20 @@ impl Var {
             _ => 0,
         }
     }
+    /// As Godot's own `if` sees it.
+    pub fn is_true(&self) -> bool {
+        match self {
+            Var::Nil => false,
+            Var::Bool(b) => *b,
+            Var::Int(i) => *i != 0,
+            Var::Float(f) => *f != 0.0,
+            Var::Str(s) | Var::Path(s) => !s.is_empty(),
+            Var::Obj(id) => *id != 0,
+            Var::Arr(list) => !list.is_empty(),
+            _ => true,
+        }
+    }
+
     pub fn text(&self) -> String {
         match self {
             Var::Str(s) | Var::Path(s) => s.clone(),
@@ -125,6 +142,15 @@ impl Rd<'_> {
         let s = String::from_utf8_lossy(self.b.get(self.p..self.p + n)?).into_owned();
         self.p += (n + 3) & !3;
         Some(s)
+    }
+    /// Steps over the declared type that a list or a dictionary has in front of its values: `kind` 1 is a number, 2 and 3 a name.
+    fn skip_declared_type(&mut self, kind: u32) -> Option<()> {
+        match kind & 3 {
+            0 => {}
+            1 => drop(self.u32()?),
+            _ => drop(self.string()?),
+        }
+        Some(())
     }
     fn var(&mut self) -> Option<Var> {
         let h = self.u32()?;
@@ -187,10 +213,17 @@ impl Rd<'_> {
                 }
                 Var::Obj(self.u64()?)
             }
+            26 => {
+                self.string()?;
+                self.u64()?;
+                Var::Unknown(26)
+            }
             27 => {
+                self.skip_declared_type(h >> 16)?;
+                self.skip_declared_type(h >> 18)?;
                 let n = (self.u32()? & 0x7FFF_FFFF) as usize;
                 let mut d = vec![];
-                for _ in 0..n.min(4096) {
+                for _ in 0..n {
                     let k = self.var()?;
                     let v = self.var()?;
                     d.push((k, v));
@@ -198,9 +231,10 @@ impl Rd<'_> {
                 Var::Dict(d)
             }
             28 => {
+                self.skip_declared_type(h >> 16)?;
                 let n = (self.u32()? & 0x7FFF_FFFF) as usize;
                 let mut a = vec![];
-                for _ in 0..n.min(65536) {
+                for _ in 0..n {
                     a.push(self.var()?);
                 }
                 Var::Arr(a)
@@ -213,7 +247,7 @@ impl Rd<'_> {
             30 | 32 => {
                 let n = self.u32()? as usize;
                 let mut v = vec![];
-                for _ in 0..n.min(65536) {
+                for _ in 0..n {
                     v.push(Var::Float(if t == 30 { self.i32()? as f64 } else { self.f32()? }));
                 }
                 Var::Arr(v)
@@ -221,7 +255,7 @@ impl Rd<'_> {
             31 | 33 => {
                 let n = self.u32()? as usize;
                 let mut v = vec![];
-                for _ in 0..n.min(65536) {
+                for _ in 0..n {
                     v.push(if t == 31 { Var::Int(self.u64()? as i64) } else { Var::Float(self.f64()?) });
                 }
                 Var::Arr(v)
@@ -229,7 +263,7 @@ impl Rd<'_> {
             34 => {
                 let n = self.u32()? as usize;
                 let mut v = vec![];
-                for _ in 0..n.min(65536) {
+                for _ in 0..n {
                     v.push(Var::Str(self.string()?));
                 }
                 Var::Arr(v)
@@ -242,7 +276,7 @@ impl Rd<'_> {
                     _ => 4,
                 };
                 let mut v = vec![];
-                for _ in 0..n.min(16384) {
+                for _ in 0..n {
                     let mut c = vec![];
                     for _ in 0..k {
                         c.push(self.f32()?);
@@ -472,6 +506,15 @@ mod tests;
 #[cfg(test)]
 #[path = "../../../../../../tests/unit/modules/forge/tabs/forge/debug/dbg/live.rs"]
 mod live;
+
+/// The type of an answer to `evaluate` that is a mistake's message (godot/patches/evaluate.patch).
+const MISTAKE: i64 = 4;
+
+/// What the game answered to `evaluate`: the value, or why it could not be worked out.
+pub fn evaluated(data: &[Var]) -> Result<Var, String> {
+    let value = data.get(3).cloned().unwrap_or(Var::Nil);
+    if data.get(1).map(Var::int) == Some(MISTAKE) { Err(value.text()) } else { Ok(value) }
+}
 
 pub fn object_fields(data: &[Var]) -> Vec<(u64, Vec<(String, Var)>)> {
     let one = |entry: &[Var]| -> Option<(u64, Vec<(String, Var)>)> {

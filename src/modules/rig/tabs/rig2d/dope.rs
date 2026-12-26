@@ -395,11 +395,8 @@ impl Rig2d {
         self.refresh_pose();
     }
     fn count_picked(&mut self) {
-        self.status = crate::pl(if self.x.frames.is_empty() {
-            format!("{} key(s) selected", self.x.ksel.len() + self.dr.xsel.len())
-        } else {
-            format!("{} frame(s) selected", self.x.frames.len())
-        });
+        let (count, frames) = self.picked_count();
+        self.status = crate::pl(format!("{count} {}(s) selected", if frames { "frame" } else { "key" }));
     }
     /// Moves the picked bone and layer keys, and with a whole frame everything else on it; returns how far they went.
     fn move_tracks(&mut self, by: f32) -> f32 {

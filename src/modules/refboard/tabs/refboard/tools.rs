@@ -230,8 +230,7 @@ impl RefBoard {
                 let arrow = self.tool == Tool::Arrow;
                 if bg.drag_started_by(PointerButton::Primary) {
                     // Where the press was, not where the drag was noticed.
-                    let press = bg.ctx.input(|i| i.pointer.press_origin()).map(|p| self.to_board(bg.rect.min, p));
-                    self.stroke = press.into_iter().collect();
+                    self.stroke = crate::ui::pointer::drag_start(bg).map(|p| self.to_board(bg.rect.min, p)).into_iter().collect();
                 }
                 if bg.dragged_by(PointerButton::Primary)
                     && let (Some(at), Some(&first)) = (at, self.stroke.first())

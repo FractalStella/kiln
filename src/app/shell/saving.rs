@@ -1,5 +1,11 @@
 use super::*;
 
+/// Whether an autosave's entry is a part of `tab`, in a module or in another window of one (`copy/<window>/`).
+pub(super) fn holds(entry: &str, tab: &str) -> bool {
+    let own = entry.strip_prefix("copy/").and_then(|rest| rest.split_once('/')).map_or(entry, |(_, own)| own);
+    own.split_once('/').is_some_and(|(id, _)| id == tab)
+}
+
 impl Shell {
     pub(super) fn dirty_modules(&mut self) -> Vec<&'static Module> {
         let mut out = vec![];
@@ -157,7 +163,13 @@ impl Shell {
         if force {
             self.poll_autosave(true);
         }
-        if self.autosave_job.is_some() || (!force && self.dirty_modules().is_empty()) {
+        if self.autosave_job.is_some() {
+            return;
+        }
+        let dirty = self.dirty_modules();
+        if !force && dirty.is_empty() {
+            // All of it is saved by now: a crash has nothing to bring back.
+            self.remove_own_autosave();
             return;
         }
         let (mut entries, texs) = self.autosave_entries();
@@ -166,6 +178,12 @@ impl Shell {
                 Level::Error,
                 format!("Autosave skipped: {} hit an internal error. The last autosave is kept", self.unsavable.join(", ")),
             );
+            return;
+        }
+        // Forge keeps the copies of its scenes itself: with only a scene to save, this one would hold nothing.
+        let held = |m: &Module| self.tabs_of(m).iter().any(|i| entries.iter().any(|(name, _)| holds(name, self.tabs[*i].id())));
+        if !force && !dirty.iter().any(|m| held(m)) {
+            self.remove_own_autosave();
             return;
         }
         let (tx, rx) = mpsc::channel();

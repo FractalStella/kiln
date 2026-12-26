@@ -107,7 +107,7 @@ key src/modules/forge/tabs/forge/core/drawer.rs 1
 key src/modules/forge/tabs/forge/core/file_kinds.rs 2
 key src/modules/forge/tabs/forge/core/flags.rs 1
 key src/modules/forge/tabs/forge/core/gate.rs 2
-key src/modules/forge/tabs/forge/core/panels.rs 5
+key src/modules/forge/tabs/forge/core/panels.rs 4
 key src/modules/forge/tabs/forge/core/studio.rs 1
 key src/modules/forge/tabs/forge/debug/profiler.rs 1
 key src/modules/forge/tabs/forge/inspect/projset.rs 1
@@ -119,7 +119,6 @@ key src/modules/mind/tabs/mind.rs 4
 key src/modules/model/tabs/pose.rs 14
 key src/modules/model/tabs/rooms.rs 12
 key src/modules/model/tabs/rooms/plan.rs 7
-key src/modules/paint/tabs/paint.rs 1
 key src/modules/paint/tabs/paint/adjust_ui.rs 1
 key src/modules/paint/tabs/paint/brush_panel.rs 1
 key src/modules/paint/tabs/paint/quick_panel.rs 1
@@ -135,9 +134,8 @@ key src/modules/rig/tabs/rig2d/qol.rs 1
 key src/modules/rig/tabs/rig2d/timeline.rs 3
 key src/modules/scenes/tabs/scenes.rs 1
 key src/modules/scribe/tabs/scribe.rs 5
-key src/modules/story/tabs/dialogue.rs 3
+key src/modules/story/tabs/dialogue.rs 1
 key src/modules/story/tabs/dialogue/canvas.rs 2
-key src/modules/story/tabs/dialogue/playtest.rs 3
 key src/modules/texture/tabs/patterns.rs 3
 key src/modules/texture/tabs/shaders.rs 2
 key src/modules/texture/tabs/texmix.rs 3
@@ -212,7 +210,6 @@ state-fill src/modules/board/tabs/board/roadmap.rs 1
 state-fill src/modules/cut/tabs/cut/panels.rs 1
 state-fill src/modules/forge/tabs/forge/anim/anim_ed.rs 2
 state-fill src/modules/forge/tabs/forge/core/forge.rs 1
-state-fill src/modules/forge/tabs/forge/inspect/editor_prefs.rs 1
 state-fill src/modules/forge/tabs/forge/inspect/graphics.rs 1
 state-fill src/modules/forge/tabs/forge/inspect/state_editor.rs 2
 state-fill src/modules/jams/tabs/jams.rs 1

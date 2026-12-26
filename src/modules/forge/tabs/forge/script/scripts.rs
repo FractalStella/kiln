@@ -1,9 +1,8 @@
-use super::kind_glyphs;
-use super::kinds::{self, Glyph};
+use super::kinds;
 use super::*;
 use crate::lang::dot_ember;
 use crate::ui::dialog::{Answer, Dialog};
-use eframe::egui::{Align2, FontId, Rect, RichText, vec2};
+use eframe::egui::RichText;
 
 pub const LANGUAGES: [(u8, &str, &str); 2] = [
     (EMBER, "Ember", "Kiln's own language. Finds mistakes before the game runs."),
@@ -298,6 +297,17 @@ pub(super) fn new_script_window(
 }
 
 impl Engine {
+    /// Where a new scene goes when no folder was picked.
+    pub(super) fn scenes_dir(&self) -> PathBuf {
+        self.project().map(|project| project.join("scenes")).unwrap_or_default()
+    }
+
+    /// Asks for the name of a new scene, 2D or 3D as the open one.
+    pub(super) fn ask_new_scene(&mut self) {
+        let is3d = self.scene.as_ref().is_some_and(|scene| scene.is3d);
+        self.dlg = Some(Dlg::NewScene { dir: self.scenes_dir(), name: "new_scene".into(), root: usize::from(is3d) });
+    }
+
     pub(super) fn scripts_dir(&self) -> PathBuf {
         self.project().map(|project| project.join("scripts")).unwrap_or_default()
     }
@@ -423,54 +433,26 @@ impl Engine {
     }
 
     fn attach_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, project: &Path) {
-        let entries: Vec<ScriptEntry> = user_scripts(project, script_entries(&self.files));
+        let mut entries: Vec<ScriptEntry> = user_scripts(project, script_entries(&self.files));
+        entries.sort_by_key(|entry| entry.path.starts_with(project.join(super::kit_samples::FOLDER)));
         let button =
             theme::icon_text_button(ui, "link", "Attach existing", false, "Give this node a script that is already in the project");
         crate::ui::menu::of(&button).show(|ui| {
-            ui.set_min_width(300.0);
             if entries.is_empty() {
                 crate::theme::empty_note(ui, "script", "No scripts in the project yet", "");
+                return;
             }
-            egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
-                for entry in &entries {
-                    let relative: String = entry.path.strip_prefix(project).unwrap_or(&entry.path).to_string_lossy().replace('\\', "/");
-                    let (folder, file) = relative.rsplit_once('/').map_or(("", relative.as_str()), |(a, b)| (a, b));
-                    let language = language_label(&entry.path);
-                    let tint = super::file_kinds::tint(&entry.path);
-                    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(320.0, 36.0), egui::Sense::click(), "Attach script");
-                    let p = ui.painter();
-                    if resp.hovered() {
-                        p.rect_filled(rect, 6.0, theme::a(tint, 34));
-                    }
-                    p.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 5.0), vec2(3.0, rect.height() - 10.0)), 1.5, tint);
-                    kind_glyphs::paint(p, rect.left_center() + vec2(20.0, 0.0), Glyph::Script, tint);
-                    p.text(
-                        rect.left_center() + vec2(40.0, -7.0),
-                        Align2::LEFT_CENTER,
-                        file,
-                        FontId::new(crate::theme::text::BODY, theme::semibold()),
-                        theme::TEXT,
-                    );
-                    p.text(
-                        rect.left_center() + vec2(40.0, 9.0),
-                        Align2::LEFT_CENTER,
-                        if folder.is_empty() { "project root" } else { folder },
-                        FontId::proportional(crate::theme::text::SMALL),
-                        theme::TEXT_MUTED,
-                    );
-                    p.text(
-                        rect.right_center() + vec2(-10.0, 0.0),
-                        Align2::RIGHT_CENTER,
-                        language,
-                        FontId::new(crate::theme::text::SMALL, theme::semibold()),
-                        tint,
-                    );
-                    if resp.clicked() {
-                        acts.push(Act::SetProp("script".into(), res_path(project, &entry.path)));
-                        ui.close();
-                    }
-                }
+            let names: Vec<String> = entries
+                .iter()
+                .map(|entry| entry.path.strip_prefix(project).unwrap_or(&entry.path).to_string_lossy().replace('\\', "/"))
+                .collect();
+            let picked = crate::ui::menu::find(ui, "Find a script", "", &names, |ui, i| {
+                crate::ui::menu::item(ui, "script", &names[i]).on_hover_text(language_label(&entries[i].path))
             });
+            if let Some(crate::ui::menu::Found::Row(i)) = picked {
+                acts.push(Act::SetProp("script".into(), res_path(project, &entries[i].path)));
+                ui.close();
+            }
         });
     }
 }

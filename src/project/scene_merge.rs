@@ -402,14 +402,8 @@ pub fn merge_scene(base: &str, local: &str, incoming: &str) -> anyhow::Result<Me
     let mut ext_id: HashMap<String, String> = HashMap::new();
     for p in &ext_used {
         let want = l.ext_ids.get(p).or_else(|| i.ext_ids.get(p)).or_else(|| b.ext_ids.get(p)).cloned().unwrap_or_default();
-        let mut id =
-            if want.is_empty() { format!("{}_{}", ext_id.len() + 1, &crate::util::text::sha256_hex(p.as_bytes())[..5]) } else { want };
-        let base_id = id.clone();
-        let mut n = 2;
-        while taken.contains(&id) {
-            id = format!("{base_id}{n}");
-            n += 1;
-        }
+        let id = if want.is_empty() { format!("{}_{}", ext_id.len() + 1, &crate::util::text::sha256_hex(p.as_bytes())[..5]) } else { want };
+        let id = crate::util::text::numbered_name(&id, "", |id| taken.contains(id));
         taken.insert(id.clone());
         ext_id.insert(p.clone(), id);
     }
@@ -418,13 +412,8 @@ pub fn merge_scene(base: &str, local: &str, incoming: &str) -> anyhow::Result<Me
     for h in &sub_order {
         let ty = sub_src(h).map(|s| unquote(&s.ty)).unwrap_or_else(|| "Resource".into());
         let want = l.sub_ids.get(h).or_else(|| i.sub_ids.get(h)).or_else(|| b.sub_ids.get(h)).cloned().unwrap_or_default();
-        let mut id = if want.is_empty() { format!("{ty}_{}", &h[..5]) } else { want };
-        let base_id = id.clone();
-        let mut n = 2;
-        while taken_sub.contains(&id) {
-            id = format!("{base_id}{n}");
-            n += 1;
-        }
+        let id = if want.is_empty() { format!("{ty}_{}", &h[..5]) } else { want };
+        let id = crate::util::text::numbered_name(&id, "", |id| taken_sub.contains(id));
         taken_sub.insert(id.clone());
         sub_id.insert(h.clone(), id);
     }

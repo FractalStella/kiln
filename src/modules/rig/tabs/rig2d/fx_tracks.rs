@@ -316,7 +316,7 @@ pub fn curves(app: &mut Rig2d, ui: &mut egui::Ui) {
     let fps = a.fps;
     let snap = |t: f32| (t * fps).round() / fps;
     if resp.drag_started() {
-        if let Some(p) = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()) {
+        if let Some(p) = crate::ui::pointer::drag_start(&resp) {
             if let Some(k) = hit(p) {
                 select(k.clone(), shift);
                 FDRAG.with(|d| *d.borrow_mut() = FDrag::Val { name: k.0, t: k.1 });

@@ -296,11 +296,7 @@ fn find_clashes(b: Option<&Value>, m: &Value, t: &Value, path: &str, out: &mut V
                             top += 1;
                             Value::from(top)
                         } else {
-                            let mut n = 2;
-                            while used.contains(&format!("{id}-{n}")) {
-                                n += 1;
-                            }
-                            Value::from(format!("{id}-{n}"))
+                            Value::from(crate::util::text::free_name(2, |n| format!("{id}-{n}"), |new| used.contains(new)))
                         };
                         used.insert(key_of(&serde_json::json!({ "x": new.clone() }), "x"));
                         out.push(Remap { array: last(path).to_string(), old: tv[k].clone(), new });

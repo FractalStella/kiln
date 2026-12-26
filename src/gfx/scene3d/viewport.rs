@@ -804,7 +804,7 @@ impl BuildTab {
                     img,
                     Rect::from_center_size(p, vec2(44.0, 44.0)),
                     Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                    crate::theme::a(crate::theme::TEXT, 220),
+                    crate::theme::a(crate::theme::NO_TINT, 220),
                 );
             }
         }

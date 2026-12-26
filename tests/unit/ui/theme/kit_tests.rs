@@ -92,6 +92,34 @@ fn hand_drawn_controls_are_named() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// The lines of `.image(` calls tinted with the text colour: right for letters drawn as masks, wrong for a picture,
+/// whose colours it shifts.
+fn text_tinted_pictures(src: &str) -> Vec<usize> {
+    src.match_indices("image(")
+        .filter(|(at, call)| {
+            let mut depth = 1;
+            let args = src[at + call.len()..].split_inclusive(['(', ')']).take_while(|part| {
+                let open = depth > 0;
+                depth += if part.ends_with('(') { 1 } else { -1 };
+                open
+            });
+            args.collect::<String>().contains("theme::TEXT")
+        })
+        .map(|(at, _)| src[..at].lines().count())
+        .collect()
+}
+
+#[test]
+fn pictures_keep_their_own_colours() {
+    let letters = "modules/fonts/";
+    let wrong: Vec<String> = files()
+        .iter()
+        .filter(|f| !rel(f).contains(letters))
+        .flat_map(|f| text_tinted_pictures(&std::fs::read_to_string(f).unwrap()).into_iter().map(|line| format!("{}:{line}", rel(f))))
+        .collect();
+    assert!(wrong.is_empty(), "draw pictures with theme::NO_TINT:\n{}", wrong.join("\n"));
+}
+
 #[test]
 fn the_guards_see_raw_controls() {
     assert_eq!(raw_controls("if ui.checkbox(&mut on, \"Snap\").changed() {}").len(), 1);
@@ -99,6 +127,8 @@ fn the_guards_see_raw_controls() {
     assert_eq!(raw_controls("let t = egui::TextEdit::singleline(&mut s);").len(), 1);
     assert!(raw_controls("crate::theme::kit::checkbox(ui, &mut on, \"Snap\");").is_empty());
     assert!(raw_controls("self.doc.link(a, b);").is_empty());
+    assert_eq!(text_tinted_pictures("\np.image(id, at(0.0, 1.0), theme::TEXT);\n"), vec![2]);
+    assert!(text_tinted_pictures("p.image(id, at, theme::NO_TINT); p.text(at, theme::TEXT);").is_empty());
     assert_eq!(unnamed_hand_drawn("let (r, resp) = ui.allocate_exact_size(s, egui::Sense::click());\nlet x = 1;"), vec![1]);
     assert!(unnamed_hand_drawn("let (r, resp) = ui.allocate_exact_size(s, egui::Sense::click());\nresp.widget_info(|| info);").is_empty());
 }

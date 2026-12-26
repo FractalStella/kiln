@@ -355,12 +355,7 @@ pub fn create_variant(project: &Path, base: &Path) -> anyhow::Result<PathBuf> {
         return Err(anyhow::anyhow!("Pick a scene to make a variant of"));
     }
     let folder: PathBuf = base.parent().map(Path::to_path_buf).unwrap_or_else(|| project.to_path_buf());
-    let mut target: PathBuf = folder.join(format!("{stem}_variant.tscn"));
-    let mut number: usize = 2;
-    while target.exists() {
-        target = folder.join(format!("{stem}_variant{number}.tscn"));
-        number += 1;
-    }
+    let target = crate::ui::files::place::free_file(&folder.join(format!("{stem}_variant.tscn")), "");
     let root_name: String = crate::gdscript::names::to_pascal(&stem);
     crate::util::files::save_file(&target, variant_scene_text(&res_path(project, base), &root_name))?;
     Ok(target)
@@ -374,14 +369,7 @@ pub fn copy_into_project(files: &[PathBuf], destination: &Path) -> Vec<PathBuf> 
         if !source.is_file() {
             continue;
         }
-        let stem: String = source.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        let extension: String = source.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
-        let mut target: PathBuf = destination.join(name);
-        let mut number: usize = 2;
-        while target.exists() {
-            target = destination.join(format!("{stem}_{number}{extension}"));
-            number += 1;
-        }
+        let target = crate::ui::files::place::free_file(&destination.join(name), "_");
         if std::fs::copy(source, &target).is_ok() {
             made.push(target);
         }

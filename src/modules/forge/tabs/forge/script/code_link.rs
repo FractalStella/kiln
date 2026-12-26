@@ -85,6 +85,8 @@ impl Engine {
                     self.xf.x.code.breakpoints = all;
                     self.place_breakpoints();
                 }
+                ToForge::ShowCall(call) => self.select_call(call),
+                ToForge::Evaluate(text) => self.xf.x.eval_out = self.evaluate(&text).err().unwrap_or_default(),
                 ToForge::Step(step) => self.run(Act::Debug(debug_command(step))),
                 ToForge::Renamed(renamed) => self.name_changed(&renamed),
                 ToForge::Moved { from, to: Some(to) } => {
@@ -261,12 +263,21 @@ impl Engine {
         }
         let now = self.paused.as_ref().filter(|p| p.cond.is_none()).zip(self.xf.x.code.stopped.as_ref()).map(|(p, (file, line))| {
             // They arrive one message each: tell them together.
-            let vars = if p.vars.len() < p.want_vars || !p.boxed.is_empty() {
-                vec![]
-            } else {
-                p.vars.iter().map(|v| (v.0.clone(), v.2.clone())).collect()
-            };
-            Paused { file: file.clone(), line: *line, vars, error: p.error.clone() }
+            let vars = if p.vars.len() < p.want_vars { vec![] } else { p.vars.iter().map(|v| (v.0.clone(), v.2.clone())).collect() };
+            // A call that nobody wrote is left out, as in Forge.
+            let calls = p.frames.iter().enumerate().filter_map(|(i, (script, line, function))| {
+                let name = p.names.get(i).map_or(Some(function), Option::as_ref)?;
+                Some((i, format!("{name}   {}:{line}", script.trim_start_matches("res://"))))
+            });
+            Paused {
+                file: file.clone(),
+                line: *line,
+                vars,
+                error: p.error.clone(),
+                calls: calls.collect(),
+                call: p.frame_sel,
+                answer: self.xf.x.eval_out.clone(),
+            }
         });
         if now != self.xf.x.code.shown {
             self.xf.x.code.shown = now.clone();

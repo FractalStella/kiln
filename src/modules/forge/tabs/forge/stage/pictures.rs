@@ -4,7 +4,7 @@ use eframe::egui::RichText;
 use image::{DynamicImage, GenericImageView, ImageFormat};
 use serde_json::{Value, json};
 
-fn is_picture(p: &Path) -> bool {
+pub(super) fn is_picture(p: &Path) -> bool {
     p.extension().and_then(|e| e.to_str()).map(|e| e.to_lowercase()).is_some_and(|e| ["png", "jpg", "jpeg", "webp"].contains(&e.as_str()))
 }
 

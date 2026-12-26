@@ -76,7 +76,7 @@ impl SaveDlg {
         parts::SaveSpec {
             name: self.name.clone(),
             description: self.description.clone(),
-            tags: self.tags.split(',').map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect(),
+            tags: crate::util::text::names(&self.tags),
             scene: self.scene.clone(),
             scripts: self.scripts.clone(),
             excluded_nodes: self.excluded_nodes.clone(),

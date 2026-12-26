@@ -37,6 +37,9 @@ fn names_cannot_escape_the_folder() {
     assert!(!valid_name("../x"));
     assert!(!valid_name(" "));
     assert!(!valid_name(".."));
+    assert!(valid_place("enemies/bat.gd"));
+    assert!(!valid_place("../bat.gd"));
+    assert!(!valid_place("/etc/bat.gd"));
 }
 
 #[test]

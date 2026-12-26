@@ -19,6 +19,9 @@ $KilnDialogueBox.finished.connect(func(): door.open())
 $KilnDialogueBox.choice_made.connect(func(index): ...)
 $KilnDialogueBox.dialogue.register_function("give_item", func(item): inventory.add(item))
 ```
+To go on in the middle of a conversation, keep `dialogue.save_state()` in your save and give it back: `play(file, graph, place)`. The scene around it (who stands where, the background) is the game's own to keep.
+A conversation that a loaded save cuts off never finishes: `play()` does not return and `finished` is not emitted, so what waited for it can't go on in the loaded game. `stopped` is emitted in both cases. A conversation started over another one on the same box ends both.
+
 From KilnEvents: `{"c": "dialogue", "file": "res://dialogue/story.inkjson", "graph": "Intro"}` does the same.
 
 ## Your own display: KilnDialogue
@@ -50,7 +53,7 @@ dlg.start("Sample: The Gatekeeper")
 ## Variables, expressions, saving
 Variables come from the story's own defaults: `set_variable()`, `get_variable()`.
 Conditions and values in the story are Ink's. `evaluate("...")` works out a Godot expression over the story's variables.
-`save_state()` / `load_state(dict)` store the variables, the place in the story and which options were taken; loading shows the current line or choice again. A save still loads after the story changed: it goes on from the last choice, or from the start of its conversation when that choice is gone. When the conversation itself is gone or was renamed, only the variables come back and no conversation is open. Saves from before Ink load too, at the start of their conversation.
+`save_state()` / `load_state(dict)` store the variables, the place in the story and which options were taken; loading shows the current line again; a choice comes back with the line that led to it, and `advance()` then shows its options. A save still loads after the story changed: it goes on from the last choice, or from the start of its conversation when that choice is gone. When the conversation itself is gone or was renamed, only the variables come back and no conversation is open. Saves from before Ink load too, at the start of their conversation.
 
 A story that goes in circles without a line or a choice stops with an error instead of hanging the game.
 

@@ -128,3 +128,14 @@ fn picking_a_tool_of_the_scene_puts_the_grid_tool_away() {
     engine.drop_pick_tool();
     assert!(!engine.holds_pick_tool() && gm_paint::painting().is_none());
 }
+
+#[test]
+fn a_tile_tool_picked_again_stays_in_the_hand() {
+    let mut engine = engine(&[("Floor", "TileMapLayer")]);
+    for _ in 0..2 {
+        engine.use_tool(Tool::Tile(TileTool::Box), &mut vec![]);
+        assert!(engine.is_on(Tool::Tile(TileTool::Box)));
+    }
+    engine.drop_pick_tool();
+    assert!(!engine.holds_pick_tool());
+}

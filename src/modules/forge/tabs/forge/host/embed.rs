@@ -1,7 +1,6 @@
 //! Which module opens a file of the game, how an edited file is written back, and new files of the other modules.
 use super::*;
 use crate::modules::{Tab, TabCtx};
-use anyhow::Context as _;
 
 /// Which module edits a file: (module title, tab id, writes back).
 pub(super) fn editor_for(path: &Path) -> Option<(String, &'static str, bool)> {
@@ -136,8 +135,8 @@ pub(super) fn new_editor_file(project: &Path, title: &str, ext: &str) -> anyhow:
     let folder = project.join("kiln").join("editors");
     std::fs::create_dir_all(&folder)?;
     let stem: String = title.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
-    let target =
-        (1..1000).map(|n| folder.join(format!("{stem}_{n}.{ext}"))).find(|p| !p.exists()).context("too many files of this kind already")?;
+    let name = crate::util::text::free_name(1, |n| format!("{stem}_{n}.{ext}"), |name| folder.join(name).exists());
+    let target = folder.join(name);
     crate::project::save_doc(&target, &[])?;
     Ok(target)
 }

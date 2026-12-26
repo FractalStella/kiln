@@ -368,9 +368,7 @@ impl Vector {
             }
             None
         };
-        if resp.drag_started()
-            && let Some(at) = ui.input(|i| i.pointer.press_origin())
-        {
+        if let Some(at) = crate::ui::pointer::drag_start(&resp) {
             let q = back(at);
             self.held = if panning {
                 Held::None

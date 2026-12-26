@@ -1248,7 +1248,7 @@ impl Present {
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
-        if self.edit.is_none() && !ctx.text_edit_focused() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        if self.edit.is_none() && crate::theme::esc(ctx) {
             self.sel.clear();
             self.tool = None;
         }

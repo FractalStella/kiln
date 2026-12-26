@@ -4,8 +4,6 @@ use super::*;
 use crate::formats::dialogue::GAME_EXT;
 use std::path::{Component, PathBuf};
 
-/// The files Import… offers.
-pub(super) const STORIES: [&str; 4] = ["ink", GAME_EXT, "kdlg", "json"];
 pub(super) const NOT_A_STORY: &str = "this file is not a story. Choose an .ink file, or an .inkjson, .kdlg or .json exported from Kiln";
 
 /// More mistakes than these are not told in one message.
@@ -68,7 +66,7 @@ impl DialogueTab {
         let mut new = ink_read::from_ink(source, &known)?;
         for i in 0..new.graphs.len() {
             let taken = self.d.graphs.iter().chain(&new.graphs[..i]).map(|g| g.name.as_str());
-            let name = free_name(&new.graphs[i].name, taken);
+            let name = next_name(&new.graphs[i].name, taken);
             let g = &mut new.graphs[i];
             g.name = name;
             model::auto_layout(g, &|n| (canvas::node_w(n.ty), canvas::node_h(n)));

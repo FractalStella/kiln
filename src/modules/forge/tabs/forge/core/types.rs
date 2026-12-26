@@ -216,7 +216,11 @@ pub(super) enum Act {
     MoveFile(String, String),
     EditAsset(PathBuf),
     EditAssetIn(PathBuf, &'static str),
-    Multi(String),
+    /// A node clicked with Ctrl, or with Shift (`range`): everything between it and the last one clicked.
+    Multi {
+        path: String,
+        range: bool,
+    },
     Select(String),
     Call(&'static str, Value, Rk),
     OpenScene(String),
@@ -255,6 +259,8 @@ pub(crate) struct Xf {
     pub ang_acc: f32,
     pub sent: (bool, bool, i32),
     pub multi: Vec<String>,
+    /// Where a Shift-click in the scene tree starts from.
+    pub multi_from: Option<String>,
     pub filter: String,
     pub box_a: Option<(f32, f32)>,
     pub box_b: (f32, f32),
@@ -312,6 +318,7 @@ impl Default for Xf {
             ang_acc: 0.0,
             sent: (false, false, 8),
             multi: vec![],
+            multi_from: None,
             filter: String::new(),
             box_a: None,
             box_b: (0.0, 0.0),

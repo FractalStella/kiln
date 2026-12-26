@@ -1739,11 +1739,7 @@ impl Tab for Library {
                 self.confirm = Some(keys);
             }
         }
-        if !ctx.egui_wants_keyboard_input()
-            && self.confirm.is_none()
-            && self.exp.is_none()
-            && ctx.input(|i| i.key_pressed(egui::Key::Escape))
-        {
+        if !ctx.egui_wants_keyboard_input() && self.confirm.is_none() && self.exp.is_none() && crate::theme::esc(&ctx) {
             self.sel.clear();
         }
         if self.dirty || self.last_refresh.elapsed() > Duration::from_millis(500) {

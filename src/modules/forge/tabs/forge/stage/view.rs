@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::pointer;
 use eframe::egui::{Pos2, Rect, Stroke, pos2, vec2};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -278,7 +279,7 @@ impl Engine {
                 let dirty = self.scene.as_ref().is_some_and(|s| s.dirty);
                 self.scene_tabs(ui, acts, dirty);
                 self.page_tabs(ui);
-                let folder: PathBuf = self.project().unwrap_or_default();
+                let folder: PathBuf = self.scenes_dir();
                 crate::ui::menu::icon(ui, "plus", "New scene, or open a page  Ctrl+N", |ui| {
                     super::library::new_scene_menu(ui, &folder, acts);
                     crate::theme::section(ui, "Open");
@@ -491,7 +492,7 @@ impl Engine {
                     1.0,
                 ),
             ),
-            crate::theme::TEXT,
+            crate::theme::NO_TINT,
         );
         let mut quad_pick: Option<u8> = None;
         if split {
@@ -536,7 +537,7 @@ impl Engine {
                     texture_id,
                     pane,
                     Rect::from_min_max(pos2(2.0 / 3.0, k as f32 / 3.0), pos2(1.0, (k as f32 + 1.0) / 3.0)),
-                    crate::theme::TEXT,
+                    crate::theme::NO_TINT,
                 );
                 painter.rect_stroke(
                     pane,
@@ -734,6 +735,13 @@ impl Engine {
         let units = f32s(&info["u"]);
         let ax3: Vec<Vec<f32>> = info["ax"].as_array().map(|a| a.iter().map(f32s).collect()).unwrap_or_default();
         let ember = Stroke::new(1.5, theme::ACCENT);
+        if k_info == "2d" {
+            for corners in self.info["others"].as_array().into_iter().flatten() {
+                let corners = corners.as_array().into_iter().flatten().map(f32s).filter(|at| at.len() == 2);
+                let corners = corners.map(|at| Pos2::from(mapper.to_screen(at[0], at[1]))).collect();
+                painter.add(egui::Shape::closed_line(corners, ember));
+            }
+        }
         if k_info == "2d" && gt.len() == 6 && rr.len() == 4 {
             let map = |px: f32, py: f32| to_screen(gt[0] * px + gt[2] * py + gt[4], gt[1] * px + gt[3] * py + gt[5]);
             if rr[2] > 0.0 || rr[3] > 0.0 {
@@ -867,7 +875,7 @@ impl Engine {
             painter.rect_stroke(r, 0.0, Stroke::new(1.0, theme::ACCENT), egui::StrokeKind::Inside);
         }
         if resp.drag_started() {
-            let Some(p) = resp.interact_pointer_pos() else { return };
+            let Some(p) = pointer::drag_start(&resp) else { return };
             let (vx, vy) = to_view(p);
             let (prim, sec, mid) = ctx.input(|i| {
                 (
@@ -878,17 +886,13 @@ impl Engine {
             });
             self.xf.acc = (0.0, 0.0);
             self.xf.ang_acc = 0.0;
-            let guide_origin: Option<bool> = if !is3d && self.xf.nav.rulers {
-                resp.interact_pointer_pos().and_then(|pt| grid2d::ruler_under(resp.rect, pt))
-            } else {
-                None
-            };
+            let guide_origin: Option<bool> = if !is3d && self.xf.nav.rulers { grid2d::ruler_under(resp.rect, p) } else { None };
             let poly_claim: bool = prim && !alt && !self.xf.nav.cinematic && self.poly_press(vx, vy, k);
             let painting = prim && !alt && !is3d && self.painting_tiles();
             let gm_tool = gm_paint::painting().filter(|_| prim && !alt && is3d && !self.xf.nav.cinematic && self.sel_class() == "GridMap");
             let mut guide_origin: Option<bool> = guide_origin;
             if guide_origin.is_none() && !painting && !poly_claim && prim && !alt && !is3d && self.xf.nav.rulers {
-                if let Some(i) = resp.interact_pointer_pos().and_then(|pt| grid2d::guide_hit(&mapper, &self.xf.nav.guides, pt, 5.0)) {
+                if let Some(i) = grid2d::guide_hit(&mapper, &self.xf.nav.guides, p, 5.0) {
                     let grabbed = self.xf.nav.guides.remove(i);
                     self.xf.nav.drawing_guide = Some(grabbed);
                     guide_origin = Some(grabbed.vertical);
@@ -1070,7 +1074,7 @@ impl Engine {
         }
         if resp.dragged() {
             if let Some(d) = self.view_drag {
-                let dp = resp.drag_delta();
+                let dp = pointer::drag_step(&resp);
                 let (dx, dy) = (dp.x / k, dp.y / k);
                 self.xf.acc.0 += dx;
                 self.xf.acc.1 += dy;

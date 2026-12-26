@@ -13,6 +13,11 @@ window.closed.connect(close)       # you take the window away
 add_child(window)
 ```
 
+With `add_scroll(list, 0, true)` the window is as tall as the list, and scrolls only when the game's window is too low for it.
+
+## KilnSign: small signs that every game can show
+`KilnSign.picture("tick", 16)` is a white picture of a sign (triangle, down, right, square, diamond, star, cross, tick, heart, disc, club); `modulate` colours it. A letter such as ✔ is missing in Godot's own font, so on the web it would be an empty box.
+
 ## KilnKept: data of the player or of the save slot
 For a node with `get_state()` and `set_state(data)`. Project Settings > `kiln/<id>/scope` says where the data goes: `player` (default) is `user://<id>.json`, whatever save slot is played; `save` is each save slot, through the Save package (without it the data lasts until the game closes).
 ```gdscript

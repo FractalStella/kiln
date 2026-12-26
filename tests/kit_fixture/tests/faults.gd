@@ -29,6 +29,8 @@ func run(runner: Node) -> void:
 	S.reset_data()
 	await _events()
 	await _loading_a_slot()
+	_shared_saves()
+	await _saves_in_a_conversation()
 	await _narration()
 	await _dialogue()
 	await _systems()
@@ -158,8 +160,8 @@ func _narration() -> void:
 	S.set_setting("auto_delay", 0.05, false)
 	await seconds(0.15)
 	var held: bool = U._waiting
-	U.find_child("CloseLog", true, false).pressed.emit()
-	var closed: bool = not U._log_panel.visible
+	U._log_panel.find_child("Close", true, false).pressed.emit()
+	var closed: bool = not U._screen_open()
 	await seconds(0.15)
 	ok("auto waits while the log is open, and a button closes it", held and closed and not U._waiting)
 	U.auto_mode = false
@@ -170,14 +172,162 @@ func _narration() -> void:
 	await seconds(0.1)
 	ok("the timer of one toast leaves the next alone", U._toast.visible and U._toast.text == "Second")
 	var here := int(Time.get_time_zone_from_system()["bias"]) * 60
-	ok("save slots show the player's own time", U._saved_at(86400) == Time.get_datetime_string_from_unix_time(86400 + here, true))
+	ok("save slots show the player's own time", U._saved_at(86400) == Time.get_datetime_string_from_unix_time(86400 + here, true).trim_suffix(":00"))
 	TranslationServer.set_locale("es_MX")
 	U.open_settings()
 	var languages: OptionButton = U._settings_panel.find_child("language", true, false)
 	ok("the language list shows the one that is played", languages == null or languages.get_item_text(languages.selected) == TranslationServer.get_locale_name("es"))
 	U._settings_panel.free()
 	TranslationServer.set_locale("en")
+	await _narration_screens()
+	await _stories_end_with_their_scene()
 	U.test_mode = true
+
+
+func _esc() -> void:
+	var esc := InputEventAction.new()
+	esc.action = "ui_cancel"
+	esc.pressed = true
+	Input.parse_input_event(esc)
+	await frames(2)
+
+
+func _saves_in_a_conversation() -> void:
+	U.test_mode = false
+	var box := KilnDialogueBox.new()
+	box.autostart = false
+	add_child(box)
+	var lines := []
+	box.dialogue.line_shown.connect(func(_who: Dictionary, text: String, _face: String, _portrait: Texture2D, _tags: Dictionary) -> void: lines.append(text))
+	var ends := []
+	(func() -> void:
+		await box.play("res://talk.inkjson", "greet")
+		ends.append("first")).call()
+	var stops := [0]
+	box.stopped.connect(func() -> void: stops[0] += 1)
+	await frames(2)
+	U.advanced.emit()
+	await frames(2)
+	var place: Dictionary = box.dialogue.save_state()
+	var here: String = lines[-1]
+	S.save_game(5)
+	S.loaded.connect(func(_slot: int) -> void: ends.append("loaded"), CONNECT_ONE_SHOT)
+	S.load_game(5)
+	ok("a load closes the conversation without telling the game that it is over", not box.is_running and ends.is_empty() and stops[0] == 1)
+	await frames(4)
+	ok("nor once the save is in", ends == ["loaded"])
+	lines.clear()
+	(func() -> void:
+		await box.play("res://talk.inkjson", "greet", place)
+		ends.append("again")).call()
+	await frames(2)
+	ok("a conversation goes on where the save was", lines == [here] and box.is_running)
+	U.advanced.emit()
+	await frames(2)
+	ok("one click is one line after a load", lines.size() <= 2)
+	ok("only what waits for this conversation goes on after it", ends == ["loaded", "again"] and stops[0] == 2)
+	await box.play("res://talk.inkjson", "greet", {"ink": "", "state": KilnDialogue.State.LINE})
+	ok("a place that is gone ends at once", not box.is_running)
+	ends.clear()
+	for name in ["one", "two"]:
+		(func() -> void:
+			await box.play("res://talk.inkjson", "greet")
+			ends.append(name)).call()
+		await frames(1)
+	for i in 12:
+		U.advanced.emit()
+		await frames(2)
+	ok("a conversation that starts over another one ends both", ends.size() == 2)
+	box.free()
+	S.delete_slot(5)
+	S.reset_data()
+	await frames(2)
+	U.test_mode = true
+
+
+func _shared_saves() -> void:
+	const NOTE := {"chapter": "One"}
+	ok("autosave takes a note that can't change", S.autosave(NOTE) and S.read_slot(0)["meta"] == {"chapter": "One", "auto": true})
+	S.delete_slot(0)
+	S.reset_data()
+	S.set_var("kept", {3: Vector2(1, 2), "said": "Object(GDScript; \"Resource(\" \\", "icon": load("res://kiln/cast.tres"), "own": Gradient.new(), "resource": Resource.new()})
+	ok("a game keeps numbers, texts, its files and its objects", S.save_game(5) and S.read_slot(5)["data"]["vars"]["kept"][3] == Vector2(1, 2) and S.read_slot(5)["data"]["vars"]["kept"]["own"] is Gradient and S.read_slot(5)["data"]["vars"]["kept"]["resource"] is Resource and S.read_slot(5)["data"]["vars"]["kept"]["icon"] == load("res://kiln/cast.tres"))
+	var evil: Array[String] = [
+		'Object(GDScript,"script/source":"extends Node")',
+		'Object ( GDScript,"script/source":"extends Node")',
+		'Resource("user://evil.tres")',
+		'Resource("res://../evil.tres")',
+		'Resource("uid://nothing", "user://evil.tres")',
+		'Array[Resource("uid://nothing","user://evil.gd")]([])',
+		'Resource("res://.\\./evil.tres")',
+		'Resource("res://\\u002e\\u002e/evil.tres")',
+		'[; "\nObject(GDScript,"script/source":"extends Node")\n; "\n]',
+	]
+	for text in evil:
+		var f := FileAccess.open(S.slot_file(5), FileAccess.WRITE)
+		f.store_string('{"data": {}, "game_version": 1, "meta": %s}' % text)
+		f.close()
+		ok("a save that brings its own code is not read: " + text.left(24), S.read_slot(5).is_empty())
+	S.delete_slot(5)
+	S.reset_data()
+
+
+func _narration_screens() -> void:
+	var under := Button.new()
+	add_child(under)
+	under.grab_focus()
+	var screen := get_viewport().get_visible_rect()
+	U.open_slots("save", 12)
+	await frames(3)
+	var panel: Control = U._slot_panel._panel
+	var close: Button = U._slot_panel.find_child("Close", true, false)
+	ok("the save slots stand in the middle with Close on screen", screen.encloses(panel.get_global_rect()) and screen.encloses(close.get_global_rect()) and panel.get_global_rect().get_center().distance_to(screen.get_center()) < 2.0)
+	ok("nothing shows through the save slots", (panel.get_theme_stylebox("panel") as StyleBoxFlat).bg_color.a == 1.0)
+	await _esc()
+	ok("Escape closes the save slots, and the keyboard is back where it was", not U._screen_open() and under.has_focus())
+	U.open_settings()
+	await frames(3)
+	ok("the settings fit the screen", screen.encloses(U._settings_panel._panel.get_global_rect()))
+	await _esc()
+	ok("Escape closes the settings", not U._screen_open())
+	under.free()
+	S.autosave()
+	var slots: KilnWindow = U.open_slots("load", 3)
+	await frames(1)
+	ok("the autosave can be loaded from the slots", slots.find_child("Slot0", true, false) != null)
+	S.delete_slot(0)
+	slots.free()
+	var gallery := KilnGalleryView.new()
+	add_child(gallery)
+	await frames(2)
+	ok("a gallery added from code fills the screen", gallery.size == screen.size)
+	gallery.free()
+	ok("every sign has a picture", KilnMatchThreeView.MARKS.all(func(mark: String) -> bool: return KilnSign.picture(mark).get_image().get_used_rect().has_area()))
+
+
+func _stories_end_with_their_scene() -> void:
+	var teller := Node.new()
+	add_child(teller)
+	var after := []
+	(func() -> void:
+		await U.say("Mira", "Listen", {"teller": teller})
+		after.append(U._box.visible)).call()
+	await frames(1)
+	var shown: bool = U._box.visible
+	U.open_backlog()
+	teller.free()
+	await frames(3)
+	ok("a line ends with the scene that told it", shown and after == [false] and not U._box.visible and not U._menu.visible and not U._screen_open())
+	U.backlog.append({"who": "", "text": "Of the game before"})
+	S.reset_data()
+	ok("a new game starts with an empty log", U.backlog.is_empty())
+	S._paused_picture = null
+	var given := Image.create_empty(8, 8, false, Image.FORMAT_RGBA8)
+	S._paused_picture = given
+	ok("a save made while paused shows the game, not the menu", S.take_picture() == given)
+	get_tree().paused = true
+	get_tree().paused = false
+	ok("the picture of the pause ends with it", S._paused_picture == null)
 
 
 func _dialogue() -> void:
@@ -222,6 +372,18 @@ func _dialogue() -> void:
 	ok("a save in a conversation that was renamed keeps its variables and plays nothing", not renamed.is_running() and renamed.get_variable("who") == "Bob")
 	renamed.free()
 	ok("a load shows the line of the save again", said.size() == 3 and said[2] == said[0] and talk.get_variable("who") == "Bob")
+	talk.start("question")
+	talk.advance()
+	var asked: Array = said[-1]
+	kept = JSON.parse_string(JSON.stringify(talk.save_state()))
+	talk.choose(1)
+	offered[0] = 0
+	talk.load_state(kept)
+	ok("a save at a choice comes back with its question", talk.state == KilnDialogue.State.LINE and said[-1] == asked and asked[1] == "Who goes there?")
+	talk.advance()
+	ok("and then with its answers", talk.state == KilnDialogue.State.CHOICE and offered[0] == 2)
+	talk.start("ask")
+	ok("a choice without a question does not get the one of another conversation", talk.state == KilnDialogue.State.CHOICE and talk.save_state()["line"].is_empty())
 	talk.free()
 
 

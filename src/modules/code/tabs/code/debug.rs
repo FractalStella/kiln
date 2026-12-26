@@ -678,18 +678,13 @@ impl Code {
         ui.columns(3, |cols| {
             cols[0].label(RichText::new("Call stack").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
             egui::ScrollArea::vertical().id_salt("dbg_stack").show(&mut cols[0], |ui| {
-                for (i, f) in s.frames.iter().enumerate() {
+                let calls = s.frames.iter().enumerate().map(|(i, f)| {
                     let file = f.file.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    let text = if file.is_empty() { f.name.clone() } else { format!("{}  {file}:{}", f.name, f.line + 1) };
-                    if crate::theme::kit::selectable_label(ui, i == s.frame_sel, RichText::new(text).size(crate::theme::text::BODY))
-                        .clicked()
-                    {
-                        pick_frame = Some(i);
-                        if let Some(p) = &f.file {
-                            jump = Some((p.clone(), f.line as usize));
-                        }
-                    }
-                }
+                    (i, if file.is_empty() { f.name.clone() } else { format!("{}  {file}:{}", f.name, f.line + 1) })
+                });
+                pick_frame = crate::ui::code::debug::calls(ui, calls, s.frame_sel);
+                let shown = pick_frame.and_then(|i| s.frames.get(i));
+                jump = shown.and_then(|f| Some((f.file.clone()?, f.line as usize)));
                 if s.threads.len() > 1 {
                     ui.add_space(4.0);
                     ui.label(RichText::new("Threads").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
@@ -780,10 +775,7 @@ impl Code {
                     ui.add(egui::Label::new(RichText::new(format!("> {e}\n{value}")).monospace().size(crate::theme::text::BODY)).wrap());
                 }
             });
-            let width = cols[2].available_width();
-            let r = cols[2]
-                .add_sized(vec2(width, 24.0), crate::theme::kit::TextEdit::singleline(&mut self.dbg.console_input).hint_text("Evaluate"));
-            if r.lost_focus() && cols[2].input(|i| i.key_pressed(Key::Enter)) && !self.dbg.console_input.trim().is_empty() {
+            if crate::ui::code::debug::evaluate(&mut cols[2], &mut self.dbg.console_input) {
                 eval = Some(self.dbg.console_input.trim().to_string());
             }
         });

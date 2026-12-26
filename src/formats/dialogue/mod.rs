@@ -10,6 +10,9 @@ pub mod model;
 /// The file of a story in a game: the story compiled by Ink, which any Ink player can read, with Kiln's own data beside it.
 pub const GAME_EXT: &str = "inkjson";
 
+/// The files a story can be read from: Ink, the file of a game (.kdlg before Ink) and Kiln's own export.
+pub const STORY_EXTS: [&str; 4] = ["ink", GAME_EXT, "kdlg", "json"];
+
 /// Kiln's data in the game file of a story (`model::story_data`). None for ink that another program compiled.
 pub fn story_in(path: &std::path::Path) -> Option<serde_json::Value> {
     let mut file: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;

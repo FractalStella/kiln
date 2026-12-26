@@ -233,7 +233,7 @@ impl Shell {
             }
         }
         let first = dir.join(format!("{}.{}", self.suggested_name(), crate::suite::ext()));
-        let path = if first.exists() { crate::ui::files::place::numbered(&first) } else { first };
+        let path = crate::ui::files::place::free_file(&first, "_");
         Some(self.save_to(path))
     }
     pub(super) fn library_inbox(&mut self, ctx: &egui::Context) {
@@ -436,6 +436,7 @@ impl Shell {
                 ("The conversation", format!("res://dialogue/{name}.inkjson")),
                 ("The dialogue addon", "res://addons/kiln_dialogue/".to_string()),
                 ("The text box that shows it", "res://addons/kiln_narration/".to_string()),
+                ("The windows it uses", "res://addons/kiln_base/".to_string()),
                 ("A scene that plays it", format!("res://{sample}")),
             ] {
                 ui.horizontal_wrapped(|ui| {

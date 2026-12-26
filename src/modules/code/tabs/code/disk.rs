@@ -17,6 +17,9 @@ pub struct Form {
     pub lossy: bool,
 }
 
+/// The autosave's entry with the text of the unsaved files.
+pub(super) const UNSAVED: &str = "unsaved.json";
+
 /// Why a file with letters that could not all be read is not written.
 pub(super) const NOT_UTF8: &str = "this file is not UTF-8, so saving it would lose letters";
 
@@ -46,6 +49,23 @@ fn trim_but(text: &str, keep: usize) -> String {
 }
 
 impl Code {
+    /// Opens the files whose text was not saved when Kiln stopped, with that text still to be saved.
+    pub(super) fn bring_back(&mut self, unsaved: Vec<(PathBuf, String)>) {
+        for (path, text) in unsaved {
+            if self.root.is_none()
+                && let Some(folder) = path.parent()
+            {
+                self.open_folder(folder.to_path_buf());
+            }
+            // Its file may be gone since.
+            if !self.open_file(&path, None) {
+                self.docs.push(crate::ui::code::widget::CodeDoc::new(path, String::new()));
+                self.cur = self.docs.len() - 1;
+            }
+            self.docs[self.cur].text = text;
+        }
+    }
+
     /// Opens a text file in a new tab; false when it is not one.
     pub(super) fn read_into_tab(&mut self, path: &Path) -> bool {
         let Ok(bytes) = std::fs::read(path) else { return false };
@@ -292,3 +312,7 @@ impl Code {
         self.classes_changed();
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/code/tabs/code/disk/tests.rs"]
+mod tests;

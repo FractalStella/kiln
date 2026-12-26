@@ -1,0 +1,156 @@
+diff --git a/modules/gdscript/gdscript.cpp b/modules/gdscript/gdscript.cpp
+index 053127a..6a0d690 100644
+--- a/modules/gdscript/gdscript.cpp
++++ b/modules/gdscript/gdscript.cpp
+@@ -1426,8 +1426,12 @@ void GDScript::_recurse_replace_function_ptrs(const HashMap<GDScriptFunction *,
+ 	MutexLock lock(func_ptrs_to_update_mutex);
+ 	for (UpdatableFuncPtr *updatable : func_ptrs_to_update) {
+ 		HashMap<GDScriptFunction *, GDScriptFunction *>::ConstIterator replacement = p_replacements.find(updatable->ptr);
+-		if (replacement) {
++		if (replacement && replacement->value) {
+ 			updatable->ptr = replacement->value;
++#ifdef DEBUG_ENABLED
++		} else if (can_run_replaced_functions) {
++			// Without a clear successor, the old lambda goes on.
++#endif // DEBUG_ENABLED
+ 		} else {
+ 			// Probably a lambda from another reload, ignore.
+ 			updatable->ptr = nullptr;
+@@ -1488,6 +1492,13 @@ void GDScript::clear() {
+ 		static_initializer = nullptr;
+ 	}
+ 
++#ifdef DEBUG_ENABLED
++	for (GDScriptFunction *function : replaced_functions) {
++		functions_to_clear.insert(function);
++	}
++	replaced_functions.clear();
++#endif // DEBUG_ENABLED
++
+ 	_save_orphaned_subclasses();
+ 
+ #ifdef TOOLS_ENABLED
+@@ -1532,6 +1543,25 @@ void GDScript::cancel_pending_functions(bool warn) {
+ 	}
+ }
+ 
++#ifdef DEBUG_ENABLED
++bool GDScript::_has_functions_in_use() {
++	MutexLock language_lock(GDScriptLanguage::get_singleton()->mutex);
++	MutexLock lambda_lock(func_ptrs_to_update_mutex);
++	return pending_func_states.first() != nullptr || !func_ptrs_to_update.is_empty();
++}
++
++// Compiled code finds a variable by its number and trusts its type. New variables behind the old ones don't matter to it.
++bool GDScript::_has_same_places(const HashMap<StringName, MemberInfo> &p_old, const HashMap<StringName, MemberInfo> &p_new) {
++	for (const KeyValue<StringName, MemberInfo> &E : p_old) {
++		const MemberInfo *info = p_new.getptr(E.key);
++		if (!info || info->index != E.value.index || info->data_type != E.value.data_type) {
++			return false;
++		}
++	}
++	return true;
++}
++#endif // DEBUG_ENABLED
++
+ GDScript::~GDScript() {
+ 	ERR_FAIL_COND_MSG(destructing, "GDScript bug (please report): Double free on GDScript.");
+ 	destructing = true;
+diff --git a/modules/gdscript/gdscript.h b/modules/gdscript/gdscript.h
+index 0e18bd1..b2ccefe 100644
+--- a/modules/gdscript/gdscript.h
++++ b/modules/gdscript/gdscript.h
+@@ -180,6 +180,15 @@ private:
+ 	SelfList<GDScript> script_list;
+ 
+ 	SelfList<GDScriptFunctionState>::List pending_func_states;
++#ifdef DEBUG_ENABLED
++	// Functions of before a reload that are waiting at `await`, or have lambdas that are still connected somewhere.
++	// They go on in their old form, so they stay until the script is gone.
++	LocalVector<GDScriptFunction *> replaced_functions;
++	bool can_run_replaced_functions = false;
++
++	bool _has_functions_in_use();
++	static bool _has_same_places(const HashMap<StringName, MemberInfo> &p_old, const HashMap<StringName, MemberInfo> &p_new);
++#endif // DEBUG_ENABLED
+ 
+ 	GDScriptFunction *_super_constructor(GDScript *p_script);
+ 	void _super_implicit_constructor(GDScript *p_script, GDScriptInstance *p_instance, Callable::CallError &r_error);
+diff --git a/modules/gdscript/gdscript_compiler.cpp b/modules/gdscript/gdscript_compiler.cpp
+index 4fd867f..ce7ac01 100644
+--- a/modules/gdscript/gdscript_compiler.cpp
++++ b/modules/gdscript/gdscript_compiler.cpp
+@@ -2716,9 +2716,24 @@ Error GDScriptCompiler::_prepare_compilation(GDScript *p_script, const GDScriptP
+ 	p_script->old_member_indices = p_script->member_indices;
+ #endif // DEBUG_ENABLED
+ 
++	// Functions in use can go on after a reload, unless the variables they use moved.
++	bool keeps_functions = false;
++#ifdef DEBUG_ENABLED
++	HashMap<StringName, GDScript::MemberInfo> old_static_indices;
++	if (p_keep_state) {
++		keeps_functions = p_script->_has_functions_in_use();
++	}
++	if (keeps_functions) {
++		old_static_indices = p_script->static_variables_indices;
++	}
++	p_script->can_run_replaced_functions = keeps_functions;
++#endif // DEBUG_ENABLED
++
+ 	p_script->clearing = true;
+ 
+-	p_script->cancel_pending_functions(true);
++	if (!keeps_functions) {
++		p_script->cancel_pending_functions(true);
++	}
+ 
+ 	p_script->native = Ref<GDScriptNativeClass>();
+ 	p_script->base = Ref<GDScript>();
+@@ -2736,17 +2751,28 @@ Error GDScriptCompiler::_prepare_compilation(GDScript *p_script, const GDScriptP
+ 		member_functions.insert(E.key, E.value);
+ 	}
+ 	p_script->member_functions.clear();
++	LocalVector<GDScriptFunction *> old_functions;
+ 	for (const KeyValue<StringName, GDScriptFunction *> &E : member_functions) {
+-		memdelete(E.value);
++		old_functions.push_back(E.value);
+ 	}
+ 	member_functions.clear();
++	for (GDScriptFunction *function : { p_script->implicit_initializer, p_script->implicit_ready, p_script->static_initializer }) {
++		if (function) {
++			old_functions.push_back(function);
++		}
++	}
++	for (GDScriptFunction *function : old_functions) {
++#ifdef DEBUG_ENABLED
++		if (keeps_functions) {
++			p_script->replaced_functions.push_back(function);
++			continue;
++		}
++#endif // DEBUG_ENABLED
++		memdelete(function);
++	}
+ 
+ 	p_script->static_variables.clear();
+ 
+-	memdelete(p_script->implicit_initializer);
+-	memdelete(p_script->implicit_ready);
+-	memdelete(p_script->static_initializer);
+-
+ 	p_script->member_functions.clear();
+ 	p_script->member_indices.clear();
+ 	p_script->static_variables_indices.clear();
+@@ -2987,6 +3013,13 @@ Error GDScriptCompiler::_prepare_compilation(GDScript *p_script, const GDScriptP
+ 		}
+ 	}
+ 
++#ifdef DEBUG_ENABLED
++	if (keeps_functions && (!GDScript::_has_same_places(p_script->old_member_indices, p_script->member_indices) || !GDScript::_has_same_places(old_static_indices, p_script->static_variables_indices))) {
++		p_script->can_run_replaced_functions = false;
++		p_script->cancel_pending_functions(true);
++	}
++#endif // DEBUG_ENABLED
++
+ 	p_script->static_variables.resize(p_script->static_variables_indices.size());
+ 
+ 	parsed_classes.insert(p_script);

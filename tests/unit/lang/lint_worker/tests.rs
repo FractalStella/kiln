@@ -8,7 +8,7 @@ fn a_project_root_is_the_nearest_folder_with_project_godot() {
     std::fs::write(root.join("game.kgame"), "config_version=5\n").unwrap();
     assert_eq!(project_root(&root.join("scripts/deep/a.gd")), Some(root.clone()));
     assert_eq!(project_root(Path::new("/definitely/not/a/project/a.gd")), None);
-    assert_eq!(resource_path(&root, &root.join("scripts/deep/a.gd")), "res://scripts/deep/a.gd");
+    assert_eq!(crate::gdscript::project::res_path(&root, &root.join("scripts/deep/a.gd")), "res://scripts/deep/a.gd");
     let _ = std::fs::remove_dir_all(&root);
 }
 

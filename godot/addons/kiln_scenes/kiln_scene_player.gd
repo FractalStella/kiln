@@ -27,7 +27,8 @@ var _tween: Tween
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	# One that was not given a size (added from code) fills the screen.
+	set_anchors_preset(Control.PRESET_FULL_RECT, size == Vector2.ZERO)
 	if book == null or book.scenes.is_empty():
 		push_warning("KilnSceneView: no book, or a book without scenes")
 		return

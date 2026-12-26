@@ -1,5 +1,7 @@
 use crate::formats::csv::write_csv;
+use crate::ui::egui_util::typed_field;
 use crate::ui::window;
+use crate::util::text::names;
 use crate::{
     modules::{Level, Tab, TabCtx, mailbox, notify},
     theme,
@@ -461,9 +463,9 @@ impl Playtest {
                     ui.add(crate::theme::kit::TextEdit::singleline(&mut r.date).desired_width(130.0));
                     ui.end_row();
                     lab(ui, "Tags");
-                    let mut t = r.tags.join(", ");
-                    if ui.add(crate::theme::kit::TextEdit::singleline(&mut t).hint_text("ui, audio").desired_width(130.0)).changed() {
-                        r.tags = t.split(',').map(|x| x.trim().trim_start_matches('#').to_string()).filter(|x| !x.is_empty()).collect();
+                    let id = ui.scope_id().with("report_tags");
+                    if let Some(typed) = typed_field(ui, id, r.tags.join(", "), 130.0, "ui, audio", false) {
+                        r.tags = names(&typed.replace('#', ""));
                     }
                     ui.end_row();
                 });

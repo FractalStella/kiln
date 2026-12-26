@@ -5060,6 +5060,47 @@ fn e2e_save_branch_as_scene_puts_an_instance_of_it_back() {
 
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
+fn e2e_a_placed_scene_keeps_following_its_file() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "PlacedScene");
+    std::fs::write(proj.join("part.tscn"), "[gd_scene format=3]\n\n[sub_resource type=\"CircleShape2D\" id=\"1\"]\nradius = 7.0\n\n[node name=\"Part\" type=\"CollisionShape2D\"]\nrotation = 0.5\nshape = SubResource(\"1\")\n").unwrap();
+    std::fs::write(
+        proj.join("level.tscn"),
+        "[gd_scene format=3]\n\n[node name=\"Level\" type=\"Node2D\"]\n\n[node name=\"Holder\" type=\"Node2D\" parent=\".\"]\n",
+    )
+    .unwrap();
+    station(&mut h, STAGE);
+    until(&mut h, 60, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    h.state_mut().eng.open_scene("res://level.tscn".into());
+    until(&mut h, 30, "scene", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path.ends_with("level.tscn")));
+    for (what, args) in [
+        ("instance", json!([".", "res://part.tscn"])),
+        ("dup", json!(["Part"])),
+        ("copy", json!([["Part"]])),
+        ("paste", json!(["."])),
+        ("instance", json!(["Holder", "res://part.tscn"])),
+        ("save_branch", json!(["Holder", "res://branch.tscn", false])),
+        ("merge", json!([".", "res://branch.tscn"])),
+        ("save", json!([])),
+    ] {
+        h.state_mut().eng.call(what, args, if what == "save" { Rk::Saved(false) } else { Rk::Mut });
+        wait_frames(&mut h, 2);
+    }
+    let text = |file: &str| std::fs::read_to_string(proj.join(file)).unwrap_or_default();
+    until(&mut h, 30, "all of them are saved", |_| text("level.tscn").matches(" instance=ExtResource(").count() == 5);
+    for file in ["level.tscn", "branch.tscn"] {
+        let saved = text(file);
+        assert!(saved.contains(" instance=ExtResource("), "{file} lost the placed scene:\n{saved}");
+        let copied = ["rotation = ", "shape = ", "radius = ", "type=\"CollisionShape2D\""].iter().find(|value| saved.contains(**value));
+        assert_eq!(copied, None, "{file} holds values of the placed scene:\n{saved}");
+    }
+}
+
+#[test]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_play_saves_the_open_scene_first() {
     if !need_engine() {
         return;
@@ -5135,10 +5176,12 @@ fn e2e_a_duplicated_node_gets_its_own_built_in_shape() {
     h.state_mut().eng.call("open", json!(["res://shapes.tscn"]), Rk::Open("res://shapes.tscn".to_string()));
     wait_frames(&mut h, 3);
     h.state_mut().eng.call("dup", json!(["Shape"]), Rk::Mut);
+    // The copy's shape is in no file yet.
+    h.state_mut().eng.call("dup", json!(["Shape2"]), Rk::Mut);
     wait_frames(&mut h, 3);
     h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
-    until(&mut h, 30, "two separate shapes are saved", |_| {
-        std::fs::read_to_string(proj.join("shapes.tscn")).unwrap().matches("[sub_resource type=\"RectangleShape2D\"").count() == 2
+    until(&mut h, 30, "three separate shapes are saved", |_| {
+        std::fs::read_to_string(proj.join("shapes.tscn")).unwrap().matches("[sub_resource type=\"RectangleShape2D\"").count() == 3
     });
 }
 
@@ -5413,6 +5456,18 @@ fn e2e_a_node_can_become_the_root_and_a_scene_can_be_inherited() {
     h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
     until(&mut h, 20, "saved as before", |_| read().contains("[node name=\"Hat\" type=\"Node2D\" parent=\"Holder/Hero\""));
     until(&mut h, 20, "the save to be confirmed", |h| h.state().eng.scene.as_ref().is_some_and(|s| !s.dirty));
+    // The root's type changes too, with what it holds in place.
+    h.state_mut().eng.run(Act::Call("change_type", json!([".", "CanvasLayer"]), Rk::Mut));
+    h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
+    until(&mut h, 20, "the root of another type", |_| {
+        let saved = read();
+        saved.contains("[node name=\"Main\" type=\"CanvasLayer\"")
+            && saved.contains("[node name=\"Hat\" type=\"Node2D\" parent=\"Holder/Hero\"")
+    });
+    h.state_mut().eng.call("undo", json!([]), Rk::Mut);
+    h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
+    until(&mut h, 20, "the root as it was", |_| read().contains("[node name=\"Main\" type=\"Node2D\""));
+    until(&mut h, 20, "the save to be confirmed", |h| h.state().eng.scene.as_ref().is_some_and(|s| !s.dirty));
     let made = crate::modules::forge::tabs::forge::scene_ops::make_inherited_scene(&path, "res://scenes/rooted.tscn").unwrap();
     assert!(made.ends_with("scenes/rooted_inherited.tscn"));
     h.state_mut().eng.open_scene("res://scenes/rooted_inherited.tscn".into());
@@ -5663,7 +5718,7 @@ fn e2e_alt_dragging_a_node_onto_another_puts_it_under_that_node() {
     h.state_mut().eng.open_scene("res://scenes/drop.tscn".into());
     until(&mut h, 30, "drop scene", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path.ends_with("drop.tscn")));
     wait_frames(&mut h, 8);
-    let asked = h.state_mut().eng.host.as_mut().unwrap().eval("extends RefCounted\nfunc run():\n\tvar host = Engine.get_main_loop()\n\tvar at = host.view.canvas_transform * host.scene.get_node(\"Box\").global_position\n\treturn \"%f %f\" % [at.x, at.y]\n");
+    let asked = h.state_mut().eng.host.as_mut().unwrap().eval("extends RefCounted\nfunc run():\n\tvar host = Engine.get_main_loop()\n\tvar at = host.view.global_canvas_transform * host.scene.get_node(\"Box\").global_position\n\treturn \"%f %f\" % [at.x, at.y]\n");
     wait_frames(&mut h, 4);
     let reply = asked.recv_timeout(Duration::from_secs(20)).unwrap();
     let at: Vec<f64> = reply.split_whitespace().map(|v| v.parse().unwrap()).collect();

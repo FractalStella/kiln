@@ -580,7 +580,7 @@ fn light_handles(app: &Rig2d) -> Option<(Id, Vec<(u32, [f32; 2], &'static str)>)
         .collect();
     if v.is_empty() { None } else { Some((id, v)) }
 }
-pub fn light_interact(app: &mut Rig2d, ui: &egui::Ui, resp: &egui::Response, origin: Pos2) -> bool {
+pub fn light_interact(app: &mut Rig2d, resp: &egui::Response, origin: Pos2) -> bool {
     let Some((id, hs)) = light_handles(app) else {
         LIGHT_DRAG.with(|d| d.set(None));
         return false;
@@ -591,12 +591,10 @@ pub fn light_interact(app: &mut Rig2d, ui: &egui::Ui, resp: &egui::Response, ori
     };
     let z = app.view.zoom;
     let scr = |l: [f32; 2]| origin + vec2(l[0] * dsz.x, l[1] * dsz.y) * z;
-    if resp.drag_started() {
-        if let Some(p) = ui.input(|i| i.pointer.press_origin()) {
-            if let Some((uid, _, _)) = hs.iter().find(|(_, l, _)| (scr(*l) - p).length() < 16.0) {
-                LIGHT_DRAG.with(|d| d.set(Some((id, *uid))));
-            }
-        }
+    if let Some(p) = crate::ui::pointer::drag_start(resp)
+        && let Some((uid, _, _)) = hs.iter().find(|(_, l, _)| (scr(*l) - p).length() < 16.0)
+    {
+        LIGHT_DRAG.with(|d| d.set(Some((id, *uid))));
     }
     let Some((nid, uid)) = LIGHT_DRAG.with(|d| d.get()) else { return false };
     if nid != id {

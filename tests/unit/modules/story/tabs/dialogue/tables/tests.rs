@@ -15,7 +15,7 @@ fn names_can_stand_in_code() {
     assert_eq!(identifier("my gold-2"), "my_gold_2");
     assert_eq!(identifier("größe"), "gr__e", "a text reads plain letters only");
     assert_eq!(identifier("2nd"), "_2nd");
-    assert_eq!(arguments(" sound, volume ,"), ["sound", "volume"]);
+    assert_eq!(crate::util::text::names(" sound, volume ,"), ["sound", "volume"]);
 }
 
 #[test]

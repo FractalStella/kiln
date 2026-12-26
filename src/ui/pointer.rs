@@ -5,7 +5,7 @@
 //! `steady_hover` hides a hovering pen's shiver from egui while the sample keeps the true position. The sample also
 //! times the hand (`Pointer::speed`) from the raw moves, so a slow frame or several moves in one pass do not change it.
 
-use egui::{Context, Event, Id, Pos2, RawInput};
+use egui::{Context, Event, Id, Pos2, RawInput, Response, Vec2};
 
 /// How far a hovering pen may wander from where it settled before egui hears of the move (logical pixels). A mouse
 /// has no such shake, so it is never filtered.
@@ -111,6 +111,19 @@ impl Sample {
         self.speed += (from.distance(at) / dt - self.speed) * ease;
         self.timed = Some((at, now));
     }
+}
+
+/// Where the button went down for the drag that starts now. egui calls it a drag only once the pointer moved some
+/// points, or a whole frame later when frames are slow, so the pointer itself is no longer where the hand began.
+pub fn drag_start(resp: &Response) -> Option<Pos2> {
+    let pressed = resp.ctx.input(|i| i.pointer.press_origin()).filter(|_| resp.drag_started())?;
+    Some(resp.ctx.layer_transform_from_global(resp.layer_id).map_or(pressed, |to_layer| to_layer * pressed))
+}
+
+/// How far the drag went since the last frame. The first step holds the way from the press too, so the steps add up to
+/// the whole pull.
+pub fn drag_step(resp: &Response) -> Vec2 {
+    if resp.drag_started() { resp.total_drag_delta().unwrap_or_default() } else { resp.drag_delta() }
 }
 
 /// Runs on each window's raw input (`App::raw_input_hook`), after pen and test events were added and before the pen's

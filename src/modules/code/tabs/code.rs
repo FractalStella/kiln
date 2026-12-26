@@ -1,4 +1,5 @@
 mod bar;
+mod changes;
 mod checks;
 mod cs;
 mod debug;
@@ -20,9 +21,11 @@ pub mod tools;
 pub mod tree;
 
 use crate::modules::{Tab, TabCtx};
+use crate::project::entries::{Entries, Loaded};
 use crate::ui::background::{self, Pending, done};
 use crate::ui::code::widget::{self, CodeDoc, ViewPrefs};
 use crate::ui::dialog::Answer;
+use crate::ui::keymap::take_key;
 use crate::ui::theme;
 use crate::ui::tip::Tip;
 use crate::ui::{menu, tabs};
@@ -42,19 +45,6 @@ pub struct Row {
 
 /// The most lines Output holds.
 const MOST_OUTPUT: usize = 5000;
-
-/// A key with exactly these modifiers: egui's `consume_key` would give Shift+F12 to F12 as well.
-fn take_key(ctx: &egui::Context, mods: Modifiers, key: Key) -> bool {
-    ctx.input_mut(|i| {
-        let mut hit = false;
-        i.events.retain(|e| {
-            let m = matches!(e, egui::Event::Key { key: k, pressed: true, modifiers, .. } if *k == key && modifiers.matches_exact(mods));
-            hit |= m;
-            !m
-        });
-        hit
-    })
-}
 
 pub struct Code {
     pub root: Option<PathBuf>,
@@ -134,6 +124,7 @@ pub struct Code {
     stamps: HashMap<PathBuf, std::time::SystemTime>,
     stamp_at: Option<Instant>,
     undo_req: Option<bool>,
+    last_change: changes::LastChange,
     /// Where the caret was last drawn.
     caret_at: Option<egui::Pos2>,
 }
@@ -214,6 +205,7 @@ impl Code {
             stamps: HashMap::new(),
             stamp_at: None,
             undo_req: None,
+            last_change: Default::default(),
             caret_at: None,
         };
         c.settings = prefs::load();
@@ -351,6 +343,9 @@ impl Code {
     }
 
     pub fn apply_undo(&mut self, ctx: &egui::Context, redo: bool) {
+        if self.step_together(redo) {
+            return;
+        }
         let Some(d) = self.docs.get_mut(self.cur) else { return };
         let id = d.id();
         let mut st = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
@@ -405,6 +400,11 @@ impl Code {
 
     pub fn current(&self) -> Option<&CodeDoc> {
         self.docs.get(self.cur)
+    }
+
+    /// The open file is being written in.
+    fn is_editing(&self, ctx: &egui::Context) -> bool {
+        self.current().is_some_and(|d| ctx.memory(|m| m.has_focus(d.id())))
     }
 
     pub fn run(&mut self, ctx: &egui::Context) {
@@ -553,6 +553,7 @@ impl Code {
         // A paused game takes its own keys first; Stop and the rest still work.
         self.paused_keys(ctx);
         self.debug_keys(ctx);
+        self.change_keys(ctx);
         self.script_keys(ctx);
         self.nav_keys(ctx);
         self.search_keys(ctx);
@@ -912,6 +913,22 @@ impl Tab for Code {
     }
     fn save_files(&mut self) {
         self.save_all();
+    }
+    /// Only for the shell's autosave: a file is saved in its own place, the text of an unsaved one is nowhere else.
+    fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
+        let unsaved: Vec<(&Path, &str)> = self.docs.iter().filter(|d| d.dirty()).map(|d| (d.path.as_path(), d.text.as_str())).collect();
+        let mut entries = Entries::new();
+        if !unsaved.is_empty() {
+            entries.json(disk::UNSAVED, &unsaved);
+        }
+        entries.into_vec()
+    }
+    fn load_entries(&mut self, entries: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
+        self.bring_back(Loaded(entries).json(disk::UNSAVED).unwrap_or_default());
+    }
+    /// It has no document of its own: `unsaved_files` tells its unsaved work.
+    fn revision(&self) -> Option<u64> {
+        Some(0)
     }
     fn open_path(&mut self, p: &Path, _cx: &mut TabCtx) -> bool {
         if p.is_dir() {

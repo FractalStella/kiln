@@ -208,7 +208,7 @@ impl DialogueTab {
 
     /// A name for a new character that no other has.
     fn new_character_name(&self) -> String {
-        free_name(&format!("Character {}", self.d.characters.len() + 1), self.d.characters.iter().map(|c| c.name.as_str()))
+        next_name(&format!("Character {}", self.d.characters.len() + 1), self.d.characters.iter().map(|c| c.name.as_str()))
     }
 
     fn auto_layout(&mut self) {
@@ -327,7 +327,7 @@ impl DialogueTab {
     }
 
     fn ask_new_graph(&mut self) {
-        let text = free_name("Conversation 1", self.d.graphs.iter().map(|g| g.name.as_str()));
+        let text = next_name("Conversation 1", self.d.graphs.iter().map(|g| g.name.as_str()));
         self.prompt = Some(Prompt { kind: PromptKind::NewGraph, title: "New conversation", text });
     }
     fn ask_rename_graph(&mut self) {
@@ -412,14 +412,14 @@ impl DialogueTab {
             }
             match p.kind {
                 PromptKind::NewGraph => {
-                    let name = free_name(&name, self.d.graphs.iter().map(|g| g.name.as_str()));
+                    let name = next_name(&name, self.d.graphs.iter().map(|g| g.name.as_str()));
                     let g = Graph::new(&name);
                     let id = g.id.clone();
                     self.d.graphs.push(g);
                     self.show_graph(id);
                 }
                 PromptKind::RenameGraph(id) => {
-                    let name = free_name(&name, self.d.graphs.iter().filter(|g| g.id != id).map(|g| g.name.as_str()));
+                    let name = next_name(&name, self.d.graphs.iter().filter(|g| g.id != id).map(|g| g.name.as_str()));
                     if let Some(g) = self.d.graphs.iter_mut().find(|g| g.id == id) {
                         g.name = name;
                     }
@@ -435,15 +435,15 @@ impl DialogueTab {
 }
 
 /// `name`, or with the next free number when it is taken: "Talk", "Talk 2".
-fn free_name<'a>(name: &str, taken: impl Iterator<Item = &'a str>) -> String {
+fn next_name<'a>(name: &str, taken: impl Iterator<Item = &'a str>) -> String {
     let taken: HashSet<&str> = taken.collect();
     if !taken.contains(name) {
         return name.to_string();
     }
     let digits = name.len() - name.trim_end_matches(|c: char| c.is_ascii_digit()).len();
     let (stem, number) = name.split_at(name.len() - digits);
-    let (stem, from) = if stem.ends_with(' ') { (stem.trim_end(), number.parse().unwrap_or(1)) } else { (name, 1u32) };
-    (from.saturating_add(1)..).map(|n| format!("{stem} {n}")).find(|n| !taken.contains(n.as_str())).unwrap_or_default()
+    let (stem, from) = if stem.ends_with(' ') { (stem.trim_end(), number.parse().unwrap_or(1)) } else { (name, 1usize) };
+    crate::util::text::free_name(from.saturating_add(1), |n| format!("{stem} {n}"), |n| taken.contains(n))
 }
 
 impl DialogueTab {
@@ -521,7 +521,9 @@ impl Tab for DialogueTab {
             .on_hover_text("Adds the conversations of an ink file, or of a story exported from Kiln")
             .clicked()
         {
-            crate::ui::files::pick("story_import", || crate::ui::files::Dialog::new().add_filter("Stories", &import::STORIES));
+            crate::ui::files::pick("story_import", || {
+                crate::ui::files::Dialog::new().add_filter("Stories", &crate::formats::dialogue::STORY_EXTS)
+            });
             ui.close();
         }
         ui.separator();

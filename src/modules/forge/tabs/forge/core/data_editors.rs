@@ -1,4 +1,6 @@
 use crate::theme;
+use crate::ui::egui_util::typed_field;
+use crate::ui::menu;
 use eframe::egui::{self, RichText};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -13,7 +15,10 @@ pub(super) enum T {
     BoolOn,
     Pick(&'static [&'static str]),
     Path,
-    Tags,
+    /// Picture files in an order.
+    Pictures,
+    /// Names, with an example of them.
+    Tags(&'static str),
     Stats,
     Vars,
     Json,
@@ -75,7 +80,7 @@ const ACTORS: &[Fl] = &[
     fl("hp", "HP", T::Int),
     fl("mp", "MP", T::Int),
     fl("stats", "Stats", T::Stats),
-    fl("skills", "Skills", T::Tags),
+    fl("skills", "Skills", T::Tags("slash, heal")),
     fl("growth", "Growth per level", T::Stats),
     fl("exp_base", "Exp to level", T::Int),
     fl("portrait", "Portrait picture", T::Path),
@@ -92,7 +97,7 @@ const ENEMIES: &[Fl] = &[
     fl("actions", "Actions", T::Objs(ACTION)),
     fl("weak", "Weak to", T::Stats),
     fl("resist", "Resists", T::Stats),
-    fl("immune", "Immune to", T::Tags),
+    fl("immune", "Immune to", T::Tags("poison, sleep")),
     fl("sprite", "Battler picture", T::Path),
     fl("frames", "Animation frames", T::Int),
     fl("phases", "Boss phases", T::Objs(PHASES)),
@@ -117,7 +122,7 @@ const SKILLS: &[Fl] = &[
     fl("sound", "Sound", T::Path),
     fl("animation", "Effect picture", T::Path),
     fl("summon", "Summons enemy", T::Text),
-    fl("combo", "Combo with skills", T::Tags),
+    fl("combo", "Combo with skills", T::Tags("slash, fire")),
 ];
 const STATES: &[Fl] = &[
     fl("name", "Name", T::Text),
@@ -130,7 +135,7 @@ const STATES: &[Fl] = &[
     fl("confuse", "Confuses", T::Bool),
 ];
 const TROOPS: &[Fl] = &[
-    fl("enemies", "Enemies", T::Tags),
+    fl("enemies", "Enemies", T::Tags("slime, bat")),
     fl("can_escape", "Can escape", T::BoolOn),
     fl("background", "Background picture", T::Path),
     fl("music", "Music", T::Path),
@@ -142,7 +147,7 @@ const ITEMS: &[Fl] = &[
     fl("icon", "Icon", T::Path),
     fl("category", "Category", T::Text),
     fl("rarity", "Rarity", T::Pick(RARITIES)),
-    fl("tags", "Tags", T::Tags),
+    fl("tags", "Tags", T::Tags("weapon, rare")),
     fl("price", "Price", T::Int),
     fl("max", "Most you can carry", T::Int),
     fl("sell", "Can be sold", T::BoolOn),
@@ -164,15 +169,15 @@ const RELATIONS: &[Fl] = &[
     fl("name", "Name", T::Text),
     fl("max", "Most points", T::Int),
     fl("levels", "Levels", T::Objs(LEVEL)),
-    fl("likes", "Likes", T::Tags),
-    fl("dislikes", "Dislikes", T::Tags),
+    fl("likes", "Likes", T::Tags("flower, wine")),
+    fl("dislikes", "Dislikes", T::Tags("mud, noise")),
     fl("gift", "Points per gift", T::Int),
     fl("talk", "Points per talk", T::Int),
 ];
 const TIME: &[Fl] = &[
     fl("start_day", "First day", T::Int),
     fl("start_time", "Start time (HH:MM)", T::Text),
-    fl("weekdays", "Weekday names", T::Tags),
+    fl("weekdays", "Weekday names", T::Tags("Monday, Tuesday")),
     fl("months", "Months", T::Objs(MONTH)),
     fl("year_start", "First year", T::Int),
     fl("phases", "Parts of the day", T::Objs(PHASE)),
@@ -201,12 +206,84 @@ pub(super) const CAST_EXTRA: &[Fl] = &[
     fl("mouths", "Mouth pictures per face (lip sync)", T::ObjMap("face, such as default", MOUTH)),
 ];
 
-pub(super) const MOMENT_EXTRA: &[Fl] = &[
-    fl("cast", "Characters (gallery pages)", T::Tags),
-    fl("free_look", "Free camera in the replay", T::Bool),
-    fl("cover", "Gallery picture (for thumbnails)", T::Path),
-    fl("options", "Choices before the replay", T::Objs(OPTION)),
+/// The censor modes that change what is shown, as the build profiles and the Censor package name them.
+pub(super) const CENSOR_MODES: [&str; 4] = ["mosaic", "bars", "blur", "light"];
+const CENSORED: &[Fl] = &[
+    fl(CENSOR_MODES[0], "Mosaic", T::Path),
+    fl(CENSOR_MODES[1], "Bars", T::Path),
+    fl(CENSOR_MODES[2], "Blur", T::Path),
+    fl(CENSOR_MODES[3], "Light", T::Path),
 ];
+const MOMENT_NAMES: &[Fl] = &[fl("id", "Id", T::Text), fl("title", "Title", T::Text), fl("rarity", "Rarity", T::Text)];
+const MOMENT_SCENE: &[Fl] = &[fl("path", "Scene", T::Path), fl("free_look", "Free camera", T::Bool)];
+const MOMENT_EVENTS: &[Fl] = &[fl("path", "Event file", T::Path)];
+const MOMENT_DIALOGUE: &[Fl] = &[fl("path", "Story file", T::Path), fl("graph", "Dialogue graph", T::Text)];
+const MOMENT_IMAGE: &[Fl] = &[fl("pages", "Pictures", T::Pictures)];
+const MOMENT_CARD: &[Fl] = &[
+    fl("thumb", "Thumbnail", T::Path),
+    fl("tags", "Content tags", T::Tags("romance, explicit")),
+    fl("cast", "Characters", T::Tags("hero, rival")),
+];
+const MOMENT_REPLAY: &[Fl] = &[
+    fl("cover", "Make thumbnail from", T::Path),
+    fl("options", "Choices first", T::Objs(OPTION)),
+    fl("variants", "When censored, show instead", T::Obj(CENSORED)),
+];
+
+/// What a moment of the gallery can be, with the fields that say what it shows.
+const MOMENT_KINDS: [(&str, &str, &[Fl]); 4] = [
+    ("scene", "Scene", MOMENT_SCENE),
+    ("events", "Events", MOMENT_EVENTS),
+    ("dialogue", "Dialogue", MOMENT_DIALOGUE),
+    ("image", "Pictures", MOMENT_IMAGE),
+];
+
+/// The form of one moment of the gallery.
+pub(super) fn moment_ui(ui: &mut egui::Ui, moment: &mut Value, files: &[String]) {
+    edit_fields(ui, moment, MOMENT_NAMES, files);
+    // A moment without a kind replays as a scene (`gallery.gd`).
+    let kind = MOMENT_KINDS.iter().find(|(id, ..)| moment["kind"] == *id).unwrap_or(&MOMENT_KINDS[0]);
+    theme::row(ui, |ui| {
+        caption(ui, "Kind");
+        crate::theme::kit::ComboBox::from_id_salt("mom_kind").selected_text(kind.1).show_ui(ui, |ui| {
+            for (id, label, _) in MOMENT_KINDS {
+                if crate::theme::kit::selectable_label(ui, kind.0 == id, label).clicked() {
+                    moment["kind"] = json!(id);
+                }
+            }
+        });
+    });
+    if kind.0 == "image" {
+        edit_pages(ui, moment, files);
+    } else {
+        edit_fields(ui, moment, kind.2, files);
+    }
+    edit_fields(ui, moment, MOMENT_CARD, files);
+    edit_fields(ui, moment, MOMENT_REPLAY, files);
+}
+
+/// The pictures of a moment. `path` keeps the first one: a moment with one picture may have only that.
+fn edit_pages(ui: &mut egui::Ui, moment: &mut Value, files: &[String]) {
+    let mut shown = json!({ "pages": pages_of(moment) });
+    let before = shown.clone();
+    edit_fields(ui, &mut shown, MOMENT_IMAGE, files);
+    if shown != before {
+        set_pages(moment, &crate::util::json::strings(&shown["pages"]));
+    }
+}
+
+fn pages_of(moment: &Value) -> Vec<String> {
+    let pages = crate::util::json::strings(&moment["pages"]);
+    if !pages.is_empty() {
+        return pages;
+    }
+    moment["path"].as_str().filter(|path| !path.is_empty()).map(String::from).into_iter().collect()
+}
+
+fn set_pages(moment: &mut Value, pages: &[String]) {
+    moment["path"] = json!(pages.first().cloned().unwrap_or_default());
+    set_or_remove(moment, "pages", (!pages.is_empty()).then(|| json!(pages)));
+}
 
 pub(super) const DOCS: &[Doc] = &[
     Doc { id: "items", title: "Items", file: "kiln/items.json", kit: "inventory", sections: &[("", "Items", Shape::List(ITEMS))] },
@@ -266,22 +343,6 @@ fn set_or_remove(obj: &mut Value, key: &str, value: Option<Value>) {
     }
 }
 
-fn buffered(ui: &mut egui::Ui, id: egui::Id, current: String, width: f32, hint: &str, multi: bool) -> Option<String> {
-    let edit_id = id.with("edit");
-    let focused = ui.memory(|m| m.has_focus(edit_id));
-    let mut buffer: String = if focused { ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| current.clone()) } else { current };
-    let widget = if multi {
-        crate::theme::kit::TextEdit::multiline(&mut buffer).desired_rows(2).desired_width(f32::INFINITY)
-    } else {
-        crate::theme::kit::TextEdit::singleline(&mut buffer).desired_width(width).hint_text(hint)
-    };
-    let response = ui.add(widget.id(edit_id));
-    if response.has_focus() || response.changed() {
-        ui.data_mut(|d| d.insert_temp(id, buffer.clone()));
-    }
-    response.changed().then_some(buffer)
-}
-
 fn number(text: &str, whole: bool) -> Result<Option<Value>, ()> {
     let text = text.trim();
     if text.is_empty() {
@@ -312,6 +373,93 @@ fn caption(ui: &mut egui::Ui, text: &str) {
     crate::theme::kit::row_label(ui, text, 150.0);
 }
 
+/// A menu under `button` with the project's files. Returns the one that is picked.
+pub(super) fn pick_file(button: &egui::Response, files: &[String]) -> Option<String> {
+    let mut picked = None;
+    menu::of(button).stays_open().show(|ui| {
+        if let Some(menu::Found::Row(at)) = menu::find(ui, "Find a file", "", files, |ui, at| menu::item(ui, "", &files[at])) {
+            picked = Some(files[at].clone());
+            ui.close();
+        }
+    });
+    picked
+}
+
+/// A field for a text or, with `files`, for a path, which can be picked from them. Gives what it was changed to.
+fn text_or_file(ui: &mut egui::Ui, id: egui::Id, text: String, files: Option<&[String]>) -> Option<String> {
+    let typed = typed_field(ui, id, text, if files.is_some() { 260.0 } else { 220.0 }, "", false);
+    let picked = files
+        .filter(|files| !files.is_empty())
+        .and_then(|files| pick_file(&theme::icon_btn(ui, "down", "Pick a file of the project"), files));
+    picked.or(typed)
+}
+
+/// What the project's file holds beside `fields`, such as a censor mode of the game's own: shown, so it can be changed
+/// and removed.
+fn unknown_fields(ui: &mut egui::Ui, obj: &mut Value, fields: &[Fl], files: &[String]) {
+    let files = if fields.iter().any(|f| matches!(f.ty, T::Path)) { Some(files) } else { None };
+    let Some(map) = obj.as_object() else { return };
+    let unknown: Vec<String> = map
+        .iter()
+        .filter(|(key, value)| value.is_string() && !fields.iter().any(|f| f.key == key.as_str()))
+        .map(|(key, _)| key.clone())
+        .collect();
+    for key in unknown {
+        let id = ui.scope_id().with(("unknown", &key));
+        theme::row(ui, |ui| {
+            caption(ui, &key);
+            if let Some(text) = text_or_file(ui, id, show(&obj[&key]), files) {
+                obj[&key] = json!(text);
+            }
+            if theme::icon_btn(ui, "delete", "Remove this field").clicked() {
+                set_or_remove(obj, &key, None);
+            }
+        });
+    }
+}
+
+/// Names in one field, with commas between them, as in `example`. An empty list leaves `obj`.
+pub(super) fn names_field(ui: &mut egui::Ui, id: egui::Id, obj: &mut Value, key: &str, width: f32, example: &str) -> bool {
+    let joined = obj[key].as_array().map(|a| a.iter().map(show).collect::<Vec<_>>().join(", ")).unwrap_or_default();
+    let Some(text) = typed_field(ui, id, joined, width, example, false) else { return false };
+    let names = crate::util::text::names(&text);
+    set_or_remove(obj, key, (!names.is_empty()).then(|| json!(names)));
+    true
+}
+
+fn pictures_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id: egui::Id) {
+    let mut list = crate::util::json::strings(&obj[fd.key]);
+    let before = list.clone();
+    let mut change: Option<(usize, bool)> = None;
+    for (at, picture) in list.iter_mut().enumerate() {
+        theme::row(ui, |ui| {
+            caption(ui, if at == 0 { fd.label } else { "" });
+            if let Some(text) = typed_field(ui, id.with(at), picture.clone(), 260.0, "", false) {
+                *picture = text;
+            }
+            if at > 0 && crate::theme::icon_btn(ui, "up", "Show it earlier").clicked() {
+                change = Some((at, true));
+            }
+            if crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
+                change = Some((at, false));
+            }
+        });
+    }
+    match change {
+        Some((at, true)) => list.swap(at, at - 1),
+        Some((at, false)) => drop(list.remove(at)),
+        None => {}
+    }
+    theme::row(ui, |ui| {
+        caption(ui, if before.is_empty() { fd.label } else { "" });
+        let pictures: Vec<String> = files.iter().filter(|file| super::pictures::is_picture(Path::new(file))).cloned().collect();
+        list.extend(pick_file(&theme::sbtn(ui, "+ Add a picture"), &pictures));
+    });
+    if list != before {
+        set_or_remove(obj, fd.key, (!list.is_empty()).then(|| json!(list)));
+    }
+}
+
 pub(super) fn edit_fields(ui: &mut egui::Ui, obj: &mut Value, fields: &[Fl], files: &[String]) {
     if !obj.is_object() {
         *obj = json!({});
@@ -326,32 +474,20 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
     match fd.ty {
         T::Text | T::Path => theme::row(ui, |ui| {
             caption(ui, fd.label);
-            let width = if matches!(fd.ty, T::Path) { 260.0 } else { 220.0 };
-            if let Some(text) = buffered(ui, id, show(&obj[fd.key]), width, "", false) {
+            if let Some(text) = text_or_file(ui, id, show(&obj[fd.key]), matches!(fd.ty, T::Path).then_some(files)) {
                 set_or_remove(obj, fd.key, (!text.is_empty()).then(|| json!(text)));
             }
-            if matches!(fd.ty, T::Path) && !files.is_empty() {
-                crate::ui::menu::of(&crate::theme::icon_btn(ui, "down", "Pick a file of the project")).show(|ui| {
-                    egui::ScrollArea::vertical().max_height(240.0).min_scrolled_height(240.0).show(ui, |ui| {
-                        for file in files {
-                            if crate::ui::menu::item(ui, "", &file).clicked() {
-                                obj[fd.key] = json!(file);
-                                ui.close();
-                            }
-                        }
-                    });
-                });
-            }
         }),
+        T::Pictures => pictures_field(ui, obj, fd, files, id),
         T::Multi => theme::row(ui, |ui| {
             caption(ui, fd.label);
-            if let Some(text) = buffered(ui, id, show(&obj[fd.key]), 0.0, "", true) {
+            if let Some(text) = typed_field(ui, id, show(&obj[fd.key]), 0.0, "", true) {
                 set_or_remove(obj, fd.key, (!text.is_empty()).then(|| json!(text)));
             }
         }),
         T::Int | T::Real => theme::row(ui, |ui| {
             caption(ui, fd.label);
-            if let Some(text) = buffered(ui, id, show(&obj[fd.key]), 90.0, "", false) {
+            if let Some(text) = typed_field(ui, id, show(&obj[fd.key]), 90.0, "", false) {
                 if let Ok(value) = number(&text, matches!(fd.ty, T::Int)) {
                     set_or_remove(obj, fd.key, value);
                 }
@@ -384,7 +520,7 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
                 Value::String(s) => s.clone(),
                 other => other.to_string(),
             };
-            if let Some(text) = buffered(ui, id, current, 220.0, "1.5, [x, y], \"text\"", false) {
+            if let Some(text) = typed_field(ui, id, current, 220.0, "1.5, [x, y], \"text\"", false) {
                 let value = if text.trim().is_empty() {
                     None
                 } else {
@@ -393,13 +529,9 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
                 set_or_remove(obj, fd.key, value);
             }
         }),
-        T::Tags => theme::row(ui, |ui| {
+        T::Tags(example) => theme::row(ui, |ui| {
             caption(ui, fd.label);
-            let joined = obj[fd.key].as_array().map(|a| a.iter().map(show).collect::<Vec<_>>().join(", ")).unwrap_or_default();
-            if let Some(text) = buffered(ui, id, joined, 260.0, "a, b, c", false) {
-                let list: Vec<Value> = text.split(',').map(str::trim).filter(|t| !t.is_empty()).map(|t| json!(t)).collect();
-                set_or_remove(obj, fd.key, (!list.is_empty()).then(|| Value::Array(list)));
-            }
+            names_field(ui, id, obj, fd.key, 260.0, example);
         }),
         T::Stats => stats_field(ui, obj, fd, id, false),
         T::Vars => stats_field(ui, obj, fd, id, true),
@@ -418,6 +550,7 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
                 let mut sub = if obj[fd.key].is_object() { obj[fd.key].clone() } else { json!({}) };
                 let before = sub.clone();
                 edit_fields(ui, &mut sub, fields, files);
+                unknown_fields(ui, &mut sub, fields, files);
                 if sub != before {
                     let empty = sub.as_object().is_some_and(|m| m.is_empty());
                     set_or_remove(obj, fd.key, (!empty).then_some(sub));
@@ -468,7 +601,7 @@ fn stats_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, id: egui::Id, any: b
         theme::row(ui, |ui| {
             ui.add_space(24.0);
             crate::theme::kit::row_label(ui, &key, 126.0);
-            if let Some(text) = buffered(ui, id.with(&key), show(&map[&key]), 80.0, "", false) {
+            if let Some(text) = typed_field(ui, id.with(&key), show(&map[&key]), 80.0, "", false) {
                 if any {
                     map.insert(key.clone(), scalar(&text));
                 } else if let Ok(Some(value)) = number(&text, false) {

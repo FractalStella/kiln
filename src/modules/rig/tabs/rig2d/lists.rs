@@ -311,10 +311,14 @@ impl Rig2d {
             if button(ui, has, "fxlayer", "Add an effect layer: it applies Screen FX (god rays, rain, bloom...) to everything below it.") {
                 fx_layers::add_effect_layer(self);
             }
+            let group_tip = format!(
+                "{}: put the selected layers into a new group. With nothing selected, adds an empty group.",
+                RIG.tip("Group", "group")
+            );
             let group = match (has, self.dr.neutral.is_some()) {
                 (false, _) => chrome::NO_FILE,
                 (_, true) => POSING,
-                _ => "Group (Ctrl+G): put the selected layers into a new group. With nothing selected, adds an empty group.",
+                _ => &group_tip,
             };
             if theme::icon_btn_if(ui, has && self.dr.neutral.is_none(), "group", group).clicked() {
                 self.group_selection();
@@ -328,7 +332,12 @@ impl Rig2d {
                 let sibs = ui.input(|i| i.modifiers.shift) || self.dr.wrap_sibs;
                 self.new_switch(sibs);
             }
-            if button(ui, has && picked, "duplicate", "Duplicate (Ctrl+D): copy the selected layers or groups.") {
+            if button(
+                ui,
+                has && picked,
+                "duplicate",
+                &format!("{}: copy the selected layers or groups.", RIG.tip("Duplicate", "duplicate")),
+            ) {
                 self.duplicate_selection();
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

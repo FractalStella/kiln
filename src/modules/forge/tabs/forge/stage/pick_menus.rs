@@ -404,8 +404,8 @@ impl Engine {
         note(ui, known.map_or("Own anchors", |spot| spot.1));
         ui.separator();
         let pick = &mut self.xf.x.pick;
-        kit::prop_row(ui, "From the edge", "How far from the edge a preset puts it", |ui| {
-            theme::named(ui.add(kit::DragValue::new(&mut pick.margin).range(0..=1000).suffix(" px")), "From the edge");
+        kit::prop_row(ui, "Margin", "How far from the edge a preset puts it", |ui| {
+            theme::named(ui.add(kit::DragValue::new(&mut pick.margin).range(0..=1000).suffix(" px")), "Margin");
         });
         menu::check(ui, &mut pick.keep_size, "Keep its size").on_hover_text("A preset does not make it as small as it can be");
         if let Some(preset) = chosen {
@@ -466,7 +466,7 @@ impl Engine {
         painter.image(texture.id(), area, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
         let id = resp.id.with("from");
         let to_pixel = |at: egui::Pos2| ((area.clamp(at) - area.min) / scale).round().to_pos2();
-        if let Some(at) = resp.interact_pointer_pos().filter(|_| resp.drag_started()) {
+        if let Some(at) = crate::ui::pointer::drag_start(&resp) {
             ui.data_mut(|d| d.insert_temp(id, to_pixel(at)));
         }
         let from: Option<egui::Pos2> = ui.data(|d| d.get_temp(id));
