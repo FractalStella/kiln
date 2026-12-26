@@ -82,12 +82,7 @@ fn place_under(path: &str, p: &str) -> Option<Act> {
     if let Some(id) = p.strip_prefix("part:") {
         return Some(Act::Part(super::parts_ui::PartCmd::Add(id.to_string(), Some(path.to_string()))));
     }
-    let method = match super::stage_drop::extension_of(p).as_str() {
-        "tscn" | "scn" | "glb" | "gltf" | "fbx" => "instance",
-        "png" | "jpg" | "jpeg" | "webp" | "svg" => "add_image",
-        _ => return None,
-    };
-    Some(Act::Call(method, json!([path, p]), Rk::Mut))
+    super::stage_drop::place_method(p).map(|method| Act::Call(method, json!([path, p]), Rk::Mut))
 }
 
 /// What dropping `p` on the row of a node does: a script becomes the node's own, anything else is placed under it.

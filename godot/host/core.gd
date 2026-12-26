@@ -122,12 +122,15 @@ func _is_node_array(v) -> bool:
 			return true
 	return false
 
+func _not_loaded(path: String) -> String:
+	return "Could not load " + path.get_file() + ". Select it in Assets and press Reimport, or check that the file is not damaged"
+
 # Why the text typed or picked for a property gave no value, or "" when it did: `value` is what _parse made of it.
 func _unread(value, old, text: String) -> String:
 	if value != null or text == "":
 		return ""
 	if text.begins_with("res://"):
-		return "Could not load " + text.get_file() + ". Import it again in Files, or check that the file is not damaged"
+		return _not_loaded(text)
 	return "" if typeof(old) == TYPE_OBJECT else "Could not read that value"
 
 func _parse(o: Object, name: String, text: String):

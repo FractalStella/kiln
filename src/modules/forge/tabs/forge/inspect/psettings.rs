@@ -328,6 +328,8 @@ impl PSet {
     /// The rows of every setting the engine has. What the file `text` holds wins: the engine keeps the values it started with.
     fn merge(&mut self, list: &[Value], text: &str) {
         let specs = basic_specs();
+        // Read once: the engine has more than a thousand settings.
+        let file: std::collections::HashMap<String, String> = pcfg::parse(text).items.into_iter().map(|i| (i.name, i.value)).collect();
         let mut rows = vec![];
         for e in list {
             let name = e["n"].as_str().unwrap_or("").to_string();
@@ -338,7 +340,7 @@ impl PSet {
             let (def_s, v, d) =
                 (specs.iter().find(|s| s.0 == name), e["v"].as_str().unwrap_or("").to_string(), e["d"].as_str().unwrap_or("").to_string());
             // A setting the file doesn't hold is at its default, whatever the engine still has.
-            let v = pcfg::get(text, &name).unwrap_or(if d.is_empty() { v } else { d.clone() });
+            let v = file.get(&name).cloned().unwrap_or(if d.is_empty() { v } else { d.clone() });
             rows.push(match def_s {
                 Some(s) => Row {
                     name,

@@ -4,15 +4,19 @@ pub(super) fn extension_of(path: &str) -> String {
     path.rsplit('.').next().unwrap_or("").to_ascii_lowercase()
 }
 
+/// The host's call that puts a file dragged out of Assets in the scene. None: it is nothing to place.
+pub(super) fn place_method(path: &str) -> Option<&'static str> {
+    match extension_of(path).as_str() {
+        "tscn" | "scn" | "glb" | "gltf" | "obj" | "fbx" | "dae" | "vrm" => Some("instance"),
+        "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga" => Some("add_image"),
+        _ => None,
+    }
+}
+
 impl Engine {
     fn drop_target(&self, payload: &str) -> Option<(&'static str, String)> {
         if payload.starts_with("res://") {
-            let method: &str = match extension_of(payload).as_str() {
-                "tscn" | "scn" | "glb" | "gltf" | "obj" | "fbx" | "dae" | "vrm" => "instance",
-                "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga" => "add_image",
-                _ => return None,
-            };
-            return Some((method, payload.to_string()));
+            return place_method(payload).map(|method| (method, payload.to_string()));
         }
         let (kind, id): (&str, &str) = payload.split_once(':')?;
         let hub = self.hub.as_ref()?;

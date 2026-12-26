@@ -360,7 +360,7 @@ func _api_add_image(a):
 	var parent = _node(a[0])
 	var tex = load(a[1])
 	if parent == null or tex == null or not (tex is Texture2D):
-		return _err("Could not load " + str(a[1]) + " (use Import in Files first for new pictures)")
+		return _err(_not_loaded(str(a[1])))
 	var n: Node
 	if scene is Node3D:
 		n = Sprite3D.new()
@@ -378,7 +378,7 @@ func _api_add_sound(a):
 	var parent = _node(a[0])
 	var stream = load(a[1])
 	if parent == null or stream == null or not (stream is AudioStream):
-		return _err("Could not load " + str(a[1]) + " (use Import in Files first for new sounds)")
+		return _err(_not_loaded(str(a[1])))
 	var n := AudioStreamPlayer.new()
 	n.stream = stream
 	n.name = str(a[1]).get_file().get_basename()
