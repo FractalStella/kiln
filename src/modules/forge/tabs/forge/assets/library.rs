@@ -1061,6 +1061,21 @@ impl Engine {
         }
     }
 
+    /// Whether the details of the picked file may be shown. They make the tiles move, so they wait until the click that
+    /// picked it can no longer become a double click: its second half would land on another file.
+    fn details_settled(&self, ui: &egui::Ui, picked: bool) -> bool {
+        let id = egui::Id::unique("lib_details_shown");
+        let shown = picked && ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+        let double_click = ui.ctx().options(|o| o.input_options.max_double_click_delay) as f32;
+        let since = ui.input(|i| i.pointer.time_since_last_click());
+        if picked && !shown && since <= double_click {
+            ui.ctx().request_repaint_after(Duration::from_secs_f32(double_click - since) + Duration::from_millis(20));
+            return false;
+        }
+        ui.data_mut(|d| d.insert_temp(id, picked));
+        picked
+    }
+
     pub(super) fn library_tab(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let Some(project) = self.project() else { return };
         self.fcol.ensure(&project);
@@ -1088,7 +1103,8 @@ impl Engine {
             self.apply_folder_cmd(tree_cmd, acts, ui.ctx());
         }
         let picked: Option<PathBuf> = self.file_sel.clone().filter(|path| path.is_file() && path.starts_with(&project));
-        if let Some(path) = picked {
+        let settled = self.details_settled(ui, picked.is_some());
+        if let Some(path) = picked.filter(|_| settled) {
             let narrow: bool = ui.available_width() < 620.0;
             if !narrow || !super::assets::params_for(&path).is_empty() {
                 let class: FileClass = file_class(&path);
