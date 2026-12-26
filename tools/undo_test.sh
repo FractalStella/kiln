@@ -33,6 +33,23 @@ position = Vector2(3, 4)
 
 [node name="Other" type="Node2D" parent="."]
 TSCN
+cat > leaf.tscn <<'TSCN'
+[gd_scene format=3]
+
+[node name="Leaf" type="Node2D"]
+TSCN
+cat > outer.tscn <<'TSCN'
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://placed.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://leaf.tscn" id="2"]
+
+[node name="Outer" type="Node2D"]
+
+[node name="Placed" parent="." instance=ExtResource("1")]
+
+[node name="Leaf" parent="." instance=ExtResource("2")]
+TSCN
 cat > camera.tscn <<'TSCN'
 [gd_scene format=3]
 
@@ -200,6 +217,10 @@ stays("a deep part of a placed scene", "Holder/Part/Own/Deep")
 check("a placed scene with parts cannot change its type", "Unlink" in call("change_type", ["Holder/Part", "Sprite2D"]).get("err", "") and not dirty())
 for m, a in (("rename", ["Holder/Part/Mine", "Yours"]), ("delete", ["Holder/Part/Yours"]), ("rename", ["Holder/Part", "Piece"]), ("delete", ["Holder/Piece"])):
     check(m + " works on the scene's own " + a[0], call(m, a).get("ok"))
+call("open", ["res://outer.tscn"]); call("editable", ["Placed", True]); call("save")
+check("a placed scene in a placed scene cannot be unlinked", "comes from placed.tscn" in call("make_local", ["Placed/Holder/Part"]).get("err", "") and not dirty())
+check("nor is it put back as another scene", "not put back" in call("save_branch", ["Placed/Holder/Part", "res://branch.tscn", True]).get("err", "") and not dirty())
+call("add", ["Leaf", "Node2D", "Mine"]); check("a placed scene without parts can change its type", call("change_type", ["Leaf", "Sprite2D"]).get("ok"))
 call("open", ["res://based.tscn"]); call("save")
 stays("a node of the base scene", "Own"); stays("a deep node of the base scene", "Own/Deep")
 for path in ("Extra", "Own/Added"):
