@@ -36,6 +36,7 @@ struct Save {
 	uint32_t word_size = 0;
 	std::string now;
 	Checkpoint last;
+	std::string error; // why there is no `now`
 };
 
 // How much of a save a story could take.

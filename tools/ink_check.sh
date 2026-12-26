@@ -25,4 +25,4 @@ for file in "$SRC"/inkcpp/*.cpp "$SRC"/inkcpp/collections/*.cpp "$SRC"/inkcpp_co
     [ -f "$object" ] || printf '%s\0%s\0' "$file" "$object"
 done | xargs -0 -r -n 2 -P "$(nproc)" sh -c 'out="$1"; in="$0"; shift; exec "$CXX" '"$(printf '%q ' "${FLAGS[@]}")"' -c "$in" -o "$out"'
 "$CXX" "${FLAGS[@]}" "-I$INK" "$INK"/*.cpp tests/ink/check.cpp "$OUT"/obj/*.o -o "$OUT/check"
-"$OUT/check" "$OUT/gate.json" "$OUT/gate_changed.json" "$OUT/gate_renamed.json" "$OUT/gate_fewer.json" "$OUT/gate_inline.json" "$OUT/circles.json" "$OUT/empty_text.json"
+"$OUT/check" "$OUT/gate.json" "$OUT/gate_changed.json" "$OUT/gate_renamed.json" "$OUT/gate_fewer.json" "$OUT/gate_inline.json" "$OUT/circles.json" "$OUT/empty_text.json" "$OUT/parts.json"

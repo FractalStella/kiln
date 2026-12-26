@@ -1,6 +1,15 @@
 --- a/inkcpp/runner_impl.cpp
 +++ b/inkcpp/runner_impl.cpp
-@@ -593,7 +593,9 @@
+@@ -438,6 +438,8 @@
+ 
+ frame_type runner_impl::execute_return()
+ {
++	// Kiln: a function or a tunnel that a game jumps to like a knot read past the end of the stack here.
++	inkAssert(_stack.has_frame(), "There is nothing to go back to: this knot is a function or a tunnel");
+ 	// Pop the callstack
+ 	_ref_stack.fetch_values(_stack);
+ 	frame_type type;
+@@ -593,7 +595,9 @@
  	clear_tags(tags_clear_level::KEEP_KNOT);
  
  	// Step while we still have instructions to execute
@@ -11,9 +20,81 @@
  		// Stop if we hit a new line
  		if (line_step()) {
  			break;
+@@ -1779,6 +1783,10 @@
+ 	for (size_t i = 0; i < _choices.size(); i++) {
+ 		strings.mark_used(_choices[i]._text);
+ 	}
++	// Kiln: its text was thrown away while it still waited, and saving at a choice then failed.
++	if (_fallback_choice) {
++		strings.mark_used(_fallback_choice.value()._text);
++	}
+ }
+ 
+ void runner_impl::save()
 --- a/inkcpp_compiler/binary_emitter.cpp
 +++ b/inkcpp_compiler/binary_emitter.cpp
-@@ -498,6 +498,15 @@
+@@ -12,6 +12,7 @@
+ 
+ #include <vector>
+ #include <map>
++#include <set>
+ #include <fstream>
+ #include <algorithm>
+ 
+@@ -255,6 +256,8 @@
+ 	container_hash.reserve(_max_container_index);
+ 	build_container_hash_map(container_hash, container_data, "", _root);
+ 
++	make_hashes_unique(container_hash, container_data);
++
+ 	// Sort map on ascending hash code.
+ 	std::sort(container_hash.begin(), container_hash.end());
+ 
+@@ -469,6 +472,43 @@
+ 		build_container_data(data, parent, child);
+ }
+ 
++// Kiln: a save finds every counted container again by its hash. Parts of a knot that carry the same name (the "b" of two
++// conditions) shared one, and parts without a name ({first|second}) had none: such a story could not load its saves.
++void binary_emitter::make_hashes_unique(
++    std::vector<container_hash_t>& hash_map, std::vector<container_data_t>& data
++)
++{
++	std::map<uint32_t, container_data_t*> data_at;
++	for (container_data_t& d : data) {
++		data_at[d._start_offset] = &d;
++	}
++	std::set<hash_t> used{0};
++	const auto       unique = [&used](const std::string& name) {
++		hash_t hash = hash_string(name.c_str());
++		for (int n = 2; ! used.insert(hash).second; ++n) {
++			hash = hash_string((name + "#" + std::to_string(n)).c_str());
++		}
++		return hash;
++	};
++	for (container_hash_t& entry : hash_map) {
++		if (used.insert(entry._hash).second) {
++			continue;
++		}
++		entry._hash = unique(std::to_string(entry._hash));
++		auto found  = data_at.find(entry._offset);
++		if (found != data_at.end()) {
++			found->second->_hash = entry._hash;
++		}
++	}
++	// By offset, so a parent has its hash before its children ask for it.
++	for (auto& [offset, d] : data_at) {
++		if (d->_hash == 0) {
++			d->_hash = unique(std::to_string(d->_parent == ~0U ? 0 : data[d->_parent]._hash) + "#");
++			hash_map.push_back({d->_hash, offset});
++		}
++	}
++}
++
+ void binary_emitter::build_container_hash_map(
+     std::vector<container_hash_t>& hash_map, std::vector<container_data_t>& data,
+     const std::string& name, const container_data* context
+@@ -498,6 +538,15 @@
  	// Search indexed children (which duplicates named childen...)
  	// TODO: Merge duplicate child arrays, very error-prone.
  	for (auto child : context->indexed_children) {
@@ -29,25 +110,30 @@
  		build_container_hash_map(hash_map, data, name, child.second);
  	}
  }
+--- a/inkcpp_compiler/binary_emitter.h
++++ b/inkcpp_compiler/binary_emitter.h
+@@ -72,6 +72,10 @@
+ 	    const container_data* context
+ 	) const;
+ 
++	static void make_hashes_unique(
++	    std::vector<container_hash_t>& hash_map, std::vector<container_data_t>& data
++	);
++
+ private:
+ 	container_data*      _root;
+ 	container_data*      _current;
 --- a/inkcpp_compiler/binary_stream.cpp
 +++ b/inkcpp_compiler/binary_stream.cpp
-@@ -18,14 +18,13 @@
- 		size_t binary_stream::write(const std::string& value)
- 		{
- 			constexpr byte_t ZERO = 0;
--			size_t           len;
-+			size_t           len = 0;
- 			if (value.length()) {
- 				len = write(
+@@ -24,7 +24,7 @@
  				    reinterpret_cast<const byte_t*>(value.c_str()), static_cast<size_t>(value.length())
  				);
--			} else {
+ 			} else {
 -				len = write(' ');
++				len = 0;
  			}
-+			// Kiln: an empty text was written as a space, so a function that got "" saw " ".
  			len += write(ZERO);
  			return len;
- 		}
 --- a/inkcpp_compiler/json_compiler.cpp
 +++ b/inkcpp_compiler/json_compiler.cpp
 @@ -214,7 +214,7 @@
@@ -68,7 +154,18 @@
  		}
  		inkAssert(ci < 255, "only support until 255 stack hight for refernces");
  		_emitter->write_variable(Command::VALUE_POINTER, static_cast<CommandFlag>(ci + 1), val);
-@@ -417,7 +417,7 @@
+@@ -388,6 +388,10 @@
+ 
+ 		if (list.size()) {
+ 			for (const auto& [key, value] : list.items()) {
++				if (key.find('.') == std::string::npos) {
++					entries.push_back(_list_meta.get_flag(key));
++					continue;
++				}
+ 				entries.push_back(
+ 				    {_list_meta.get_lid(key.substr(0, key.find('.'))),
+ 				     static_cast<decltype(list_flag::flag)>(value.get<int>())}
+@@ -417,7 +421,7 @@
  	}
  
  	else {
@@ -77,6 +174,31 @@
  	}
  }
  
+--- a/inkcpp_compiler/list_data.h
++++ b/inkcpp_compiler/list_data.h
+@@ -33,9 +33,22 @@
+ 	lid_t get_lid(const std::string_view& list_name)
+ 	{
+ 		auto itr = _lists.find(list_name);
++		inkAssert(itr != _lists.end(), "The story names a list that it does not define");
+ 		return static_cast<lid_t>(itr->second);
+ 	}
+ 
++	// Kiln: an item without its list in front, as some compilers write it, with a value that means nothing.
++	list_flag get_flag(const std::string& item_name) const
++	{
++		for (const auto& item : _flags) {
++			if (*item.name == item_name) {
++				return item.flag;
++			}
++		}
++		inkFail("The story names a list item that it does not define");
++		return null_flag;
++	}
++
+ 	bool empty() const { return _lists.empty(); }
+ 
+ 	struct named_list_flag {
 --- a/inkcpp_compiler/reporter.cpp
 +++ b/inkcpp_compiler/reporter.cpp
 @@ -98,7 +98,7 @@
