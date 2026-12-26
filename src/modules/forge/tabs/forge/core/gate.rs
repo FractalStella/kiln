@@ -355,7 +355,7 @@ impl Engine {
                                 title(
                                     ui,
                                     "A Godot game is in this project",
-                                    "Opening turns this Godot game into a Kiln game. Godot can no longer open it after that.",
+                                    "Opening it turns it from a Godot game into a Kiln game, for good.",
                                 );
                                 // One filled button on the page: the form below has its own once a starting point is chosen.
                                 let main = stock.len() == 1 && !self.xf.x.wizard.chosen;
