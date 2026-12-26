@@ -33,6 +33,18 @@ position = Vector2(3, 4)
 
 [node name="Other" type="Node2D" parent="."]
 TSCN
+cat > camera.tscn <<'TSCN'
+[gd_scene format=3]
+
+[node name="Root" type="Node2D"]
+
+[node name="Camera" type="Camera2D" parent="."]
+position = Vector2(900, 700)
+
+[node name="Box" type="Node2D" parent="."]
+position = Vector2(300, 200)
+TSCN
+sed '/Camera/,/^$/d' camera.tscn > no_camera.tscn
 cat > flat.tscn <<'TSCN'
 [gd_scene format=3]
 
@@ -146,6 +158,12 @@ def undoes(name, look, *calls):
     check(name + " leaves nothing to save after undo", not dirty())
     call("redo"); check(name + " redoes", look() == now and dirty())
     return now
+
+# The camera of a scene does not move Forge's own view, here or in the scene opened after it.
+for file in ("camera", "no_camera"):
+    call("open", ["res://" + file + ".tscn"]); pump(0.5); cam = call("frame_all")["cam2"]; pump(0.5)
+    check("the view of " + file + " is Forge's own", call("pick", [cam["ox"] + cam["zoom"] * 300, cam["oy"] + cam["zoom"] * 200])["path"] == "Box")
+call("cam2", [1, 0, 0])
 
 # A node that was put under a placed scene belongs to the open scene: it is kept wherever the placed scene goes.
 call("open", ["res://placed.tscn"])
