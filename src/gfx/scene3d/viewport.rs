@@ -118,6 +118,7 @@ impl BuildTab {
     }
     fn viewport_pane(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         if self.animating {
+            self.vp_rect = ui.available_rect_before_wrap();
             self.animate_pane(ui, scene, cx);
             return;
         }
@@ -380,6 +381,7 @@ impl BuildTab {
             }
         }
         self.vp_shift = ctx.input(|i| i.modifiers.shift);
+        self.picker.look_through(&self.cam, rect.height());
         if self.mat_drag.is_some() {
             self.drop_preview(scene, rect, ptr);
         }
@@ -1198,7 +1200,7 @@ impl BuildTab {
                 "Drag the floor plan, then click for the height. Solid walls, floor and ceiling (thickness and ceiling in the options bar)."
             }
             Tool::Bone => {
-                "Drag to draw, Shift+E extrudes from the tip, Shift+D duplicates, X deletes. Ctrl+P parents bones to the active one."
+                "Drag to draw, Shift+E extrudes from the tip, Shift+D duplicates, X deletes. Ctrl+Alt+P parents bones to the active one."
             }
             Tool::Pose => "Click a bone, W moves, E rotates. Alt+E and Alt+W clear. Ctrl+C, Ctrl+V, Ctrl+Shift+V copy and paste.",
             Tool::Light => "Click a surface to drop a light. Shift+L cycles omni / spot / sun / area.",
@@ -2049,7 +2051,11 @@ impl BuildTab {
                 }
             }
             if head.is_none() {
-                head = self.point_under(scene, ray);
+                head = match self.tool_mesh(scene, ray) {
+                    Some(hit) => Some(self.picker.inside(scene, &hit, ray.1)),
+                    // A flat view from the front or the side never meets the ground.
+                    None => self.point_under(scene, ray).or_else(|| ray_plane(ray, self.cam.target, -self.cam.forward())),
+                };
             }
             if let Some(hd) = head {
                 self.bone = Some(BoneSt { head: hd, parent, tail: hd, normal: -self.cam.forward() });

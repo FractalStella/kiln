@@ -147,7 +147,7 @@ pub(super) fn level_keys(cmd: Cmd) -> &'static str {
         Cmd::Rename => "F2",
         Cmd::DeleteNow => "X",
         Cmd::Join => "Ctrl J",
-        Cmd::ParentActive => "Ctrl P",
+        Cmd::ParentActive => "Ctrl Alt P",
         Cmd::ClearParent => "Alt P",
         Cmd::Hollow => "Ctrl Shift H",
         Cmd::Hide => "H",

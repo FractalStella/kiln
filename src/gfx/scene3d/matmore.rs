@@ -418,7 +418,11 @@ impl BuildTab {
         }
         let Some(id) = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh() && !o.mesh.faces.is_empty())) else { return };
         let Some(o) = scene.obj(id) else { return };
-        let used = used_materials(o);
+        let mut used = used_materials(o);
+        // A new or freshly picked one has no faces yet, but it is what Assign gives.
+        if let Some(active) = self.active_mat.filter(|m| !used.contains(&Some(*m)) && scene.mat(*m).is_some()) {
+            used.push(Some(active));
+        }
         crate::theme::section(ui, "Slots on this object");
         let mut choose = None;
         for slot in &used {
@@ -470,6 +474,20 @@ impl BuildTab {
                 .clicked()
             {
                 choose = Some((active, 3));
+            }
+            let others: Vec<(u32, String)> =
+                scene.materials.iter().filter(|m| !used.contains(&Some(m.id))).map(|m| (m.id, m.name.clone())).collect();
+            if !others.is_empty() {
+                crate::theme::kit::menu_button(ui, "Use another", |ui| {
+                    for (m, name) in &others {
+                        if crate::ui::menu::item(ui, "", name).clicked() {
+                            self.active_mat = Some(*m);
+                            choose = Some((Some(*m), 1));
+                        }
+                    }
+                })
+                .response
+                .on_hover_text("A material this file already has, given to the selected faces or the whole object");
             }
             if crate::theme::btn(ui, "+ New slot")
                 .on_hover_text("A new material, given to the selected faces or the whole object")

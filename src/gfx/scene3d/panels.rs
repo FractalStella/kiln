@@ -795,7 +795,14 @@ impl BuildTab {
         let mut clicks: Vec<(ObjId, egui::Modifiers)> = vec![];
         let mut colliders: Vec<(ObjId, Option<u8>, Option<bool>)> = vec![];
         let mut asked: Option<Cmd> = None;
-        egui::ScrollArea::vertical().id_salt("objlist").max_height(h.max(crate::theme::size::ROW)).auto_shrink([false, false]).show_rows(
+        let area = egui::ScrollArea::vertical().id_salt("objlist").max_height(h.max(crate::theme::size::ROW)).auto_shrink([false, false]);
+        if scene.objects.is_empty() {
+            area.show(ui, |ui| {
+                crate::theme::empty_note(ui, "empty", "Empty", "Press B and drag in the view, or drag a shape in from the shelf below.");
+            });
+            return;
+        }
+        area.show_rows(
             ui,
             crate::theme::size::CONTROL,
             order.len(),
@@ -889,9 +896,6 @@ impl BuildTab {
                 }
             },
         );
-        if scene.objects.is_empty() {
-            crate::theme::empty_note(ui, "empty", "Empty", "Press B and drag in the view, or drag a shape in from the shelf below.");
-        }
         for (id, m) in clicks {
             if self.sel.mode != Mode::Object {
                 self.set_mode(scene, Mode::Object);
@@ -1119,7 +1123,7 @@ impl BuildTab {
                     structural = true;
                 }
             });
-            ui.small("Child bones start at this bone's tail. Ctrl+P parents meshes to a bone.");
+            ui.small("Child bones start at this bone's tail. Ctrl+Alt+P parents meshes to a bone.");
         }
         {
             let classes: &[&str] = match (&o.light, &o.cam, o.is_mesh()) {
@@ -1669,11 +1673,20 @@ impl BuildTab {
 }
 
 impl Tab for BuildTab {
+    /// The scene outlives the tab (Pose and Rooms share it): without this, the new tab still showed the old file's.
+    fn reset(&mut self, _cx: &mut TabCtx) -> bool {
+        *self.handle.write().unwrap_or_else(|e| e.into_inner()) = match self.kind {
+            Kind::Model => BuildScene::new_model(),
+            Kind::Level => BuildScene::default(),
+        };
+        false
+    }
     fn undo_step(&mut self, redo: bool) -> bool {
         self.pending = Some(if redo { "redo" } else { "undo" }.to_string());
         true
     }
-    fn forge_files(&mut self, _stem: &str, cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
+    fn forge_files(&mut self, stem: &str, cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
+        self.handle.write().unwrap_or_else(|e| e.into_inner()).name_after(stem);
         let guard = self.handle.read().unwrap_or_else(|e| e.into_inner());
         let scene: &BuildScene = &guard;
         if !scene.objects.iter().any(|o| o.is_mesh() && !o.mesh.faces.is_empty()) {
@@ -1842,6 +1855,12 @@ impl Tab for BuildTab {
                 false
             }
         }
+    }
+    fn look_entries(&self) -> &'static [&'static str] {
+        &[super::animating::STATE]
+    }
+    fn picture_area(&self) -> Option<egui::Rect> {
+        Some(self.vp_rect).filter(|r| r.is_positive())
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         let mut out = self.handle.read().unwrap_or_else(|e| e.into_inner()).to_entries();

@@ -763,7 +763,7 @@ impl Default for BuildScene {
             sim_world: Default::default(),
             notes: vec![],
             collections: vec![],
-            name: "untitled".into(),
+            name: String::new(),
             grid: 0.5,
             texel: 32.0,
             materials: vec![],
@@ -806,6 +806,17 @@ pub fn box_through(w: &Mat4, mn: Vec3, mx: Vec3) -> (Vec3, Vec3) {
 }
 
 impl BuildScene {
+    /// An empty scene for Model. Models are put into scenes of the game that have their own sun and sky, so these
+    /// don't go along unless the user asks for them; a level brings its own.
+    pub fn new_model() -> Self {
+        Self { export_env: false, ..Self::default() }
+    }
+    /// A scene nobody named takes the name of its file, so that two files never export over each other.
+    pub fn name_after(&mut self, stem: &str) {
+        if self.name.trim().is_empty() {
+            self.name = stem.to_string();
+        }
+    }
     pub fn sharers(&self, id: ObjId) -> Vec<ObjId> {
         let Some(group) = self.linked.get(&id) else { return vec![] };
         self.linked

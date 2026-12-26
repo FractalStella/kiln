@@ -259,7 +259,7 @@ pub(super) const COMMANDS: &[(Cmd, &str, &str, Needs)] = &[
     (Cmd::Subdivision(0), "Subdivision Surface: Level 0", "Ctrl 0", Needs::Mesh),
     (Cmd::DeleteNow, "Delete", "Delete", Needs::Object),
     (Cmd::Join, "Join", "Ctrl J", Needs::TwoObjects),
-    (Cmd::ParentActive, "Set parent (to active)", "Ctrl P", Needs::TwoObjects),
+    (Cmd::ParentActive, "Set parent (to active)", "Ctrl Alt P", Needs::TwoObjects),
     (Cmd::ClearParent, "Clear parent", "Alt P", Needs::HasParent),
     (Cmd::Children, "Select children", "", Needs::HasChildren),
     (Cmd::Modifiers, "Modifiers", "", Needs::Mesh),
@@ -1761,7 +1761,10 @@ impl BuildTab {
             Cmd::ViewLeft => self.cam.set_view(ViewName::Left),
             Cmd::ViewTop => self.cam.set_view(ViewName::Top),
             Cmd::ViewBottom => self.cam.set_view(ViewName::Bottom),
-            Cmd::ViewPersp => self.cam.set_view(ViewName::Persp),
+            Cmd::ViewPersp => {
+                self.cam.set_view(ViewName::Persp);
+                self.cam.flat = false;
+            }
             Cmd::FrameSelected => self.focus(scene),
             Cmd::FrameAll => {
                 let keep = std::mem::take(&mut self.sel.objs);
@@ -2169,6 +2172,11 @@ impl BuildTab {
                 Some(Cmd::FrameAll)
             }
             K::C => Some(Cmd::CircleSelect),
+            // The copy stays where it is; with Shift D it follows the pointer.
+            K::D if ctrl && !shift && !alt => {
+                self.exec_outside(Cmd::Duplicate, scene, cx, ctx);
+                None
+            }
             K::D if shift => Some(Cmd::Duplicate),
             K::D if alt => Some(Cmd::DuplicateLinked),
             K::E if ctrl && shift && !alt && edit => Some(Cmd::Plus(meshplus::Plus::Crease)),

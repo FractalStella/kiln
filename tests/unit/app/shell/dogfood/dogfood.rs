@@ -1506,6 +1506,20 @@ fn nothing_follows_you_into_another_project() {
 
 #[test]
 #[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn new_puts_the_old_scene_of_model_and_level_away() {
+    let mut r = rig();
+    let ctx = r.ctx.clone();
+    for (id, handle) in [("model", crate::gfx::scene3d::scene_handle()), ("level", crate::gfx::scene3d::level_handle())] {
+        r.app.switch_to(suite::module(id));
+        handle.write().unwrap().add_mesh_object("Old tower", crate::gfx::scene3d::emesh::make_box(1.0, 1.0, 1.0));
+        r.app.perform(Act::New, &ctx);
+        assert!(handle.read().unwrap().objects.iter().all(|o| o.name != "Old tower"), "{id}: New still shows the old file");
+        r.app.perform(Act::CloseTab(id), &ctx);
+    }
+}
+
+#[test]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn reopening_and_recovering_stay_inside_the_project() {
     let root = std::env::temp_dir().join(format!("kiln-resume-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);

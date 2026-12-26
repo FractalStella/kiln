@@ -13,6 +13,7 @@ const CTRL: M = M::COMMAND;
 const ALT: M = M::ALT;
 const SHIFT: M = M::SHIFT;
 const CTRL_SHIFT: M = M::COMMAND.plus(M::SHIFT);
+const CTRL_ALT: M = M::COMMAND.plus(M::ALT);
 
 const fn act(id: &'static str, label: &'static str, mods: M, key: Key) -> Action {
     Action::new(id, label).keys(mods, key)
@@ -106,7 +107,7 @@ pub(crate) static MODEL: KeyList = KeyList::new(
                 act("hide_others", "Hide the others", SHIFT, Key::H),
                 act("show_hidden", "Show what is hidden", ALT, Key::H),
                 act("join", "Join", CTRL, Key::J),
-                Action::new("parent", "Parent to the last one picked").waits_for(CTRL, Key::P),
+                act("parent", "Parent to the last one picked", CTRL_ALT, Key::P),
                 act("clear_parent", "Clear the parent", ALT, Key::P),
                 act("apply", "Apply the transform", CTRL, Key::A),
                 act("mirror", "Mirror", CTRL, Key::M),
@@ -357,7 +358,7 @@ pub(crate) static LEVEL: KeyList = KeyList::new(
                 act("hide", "Hide", NONE, Key::H),
                 act("show_hidden", "Show what is hidden", ALT, Key::H),
                 act("join", "Join", CTRL, Key::J),
-                Action::new("parent", "Parent to the last one picked").waits_for(CTRL, Key::P),
+                act("parent", "Parent to the last one picked", CTRL_ALT, Key::P),
                 act("clear_parent", "Clear the parent", ALT, Key::P),
             ],
         ),

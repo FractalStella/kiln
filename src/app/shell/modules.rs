@@ -378,9 +378,14 @@ impl Shell {
         }
     }
 
+    /// What the picture of the open file on Home shows: the work itself if its tab says where that is, else the whole tab.
+    fn picture_rect(&self) -> Option<egui::Rect> {
+        self.tabs.get(self.cur).and_then(|t| t.picture_area()).or(self.content_rect)
+    }
+
     pub(super) fn capture_thumb(&mut self, ctx: &egui::Context) {
         let (Some(file), Some(rect), Some(dir)) =
-            (self.project_path.clone(), self.content_rect, self.data_dir.as_ref().map(|d| d.join("thumbs")))
+            (self.project_path.clone(), self.picture_rect(), self.data_dir.as_ref().map(|d| d.join("thumbs")))
         else {
             return;
         };

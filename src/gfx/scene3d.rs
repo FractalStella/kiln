@@ -146,11 +146,11 @@ impl Kind {
 }
 static KEYS: Mutex<Vec<ObjId>> = Mutex::new(Vec::new());
 pub fn scene_handle() -> Arc<RwLock<BuildScene>> {
-    SCENE.get_or_init(|| Arc::new(RwLock::new(BuildScene::default()))).clone()
+    SCENE.get_or_init(|| Arc::new(RwLock::new(BuildScene::new_model()))).clone()
 }
 pub fn forget_scenes() {
-    for handle in [scene_handle(), level_handle()] {
-        *handle.write().unwrap_or_else(|e| e.into_inner()) = BuildScene::default();
+    for (handle, new) in [(scene_handle(), BuildScene::new_model()), (level_handle(), BuildScene::default())] {
+        *handle.write().unwrap_or_else(|e| e.into_inner()) = new;
     }
     take_key_requests();
 }

@@ -23,7 +23,7 @@ Modelled on: a launcher wall (one tile per tool) plus a project dashboard.
 - Default pins (PIN_START) are visible modules only: Engine, Paint, Board, Model, Level, Rig. A hidden module (suite::HIDDEN) is never pinned.
 - Below 1440 px wide the top bar's Search keeps only its icon. On Home the file's place in the bar says Kiln's version and whether it is up to date.
 - Project files are listed and thumbnails decoded on worker threads; Home shows the last result until the new one arrives. Still on the UI thread: finding the project's games (`games_here`, every 5 s) and one file-time check per thumbnail card each frame.
-- Recent-file previews are screenshots of the module, taken by the shell after a save or an open, kept in the data folder's thumbs/ (`thumb_path`).
+- Recent-file previews are screenshots of the module, taken by the shell after a save or an open, kept in the data folder's thumbs/ (`thumb_path`). A tab that says where its work is drawn (`Tab::picture_area`) is pictured without its panels, and no picture is taken while a dialog or menu is open.
 
 - Home, Add a module and the guide keep a gap beside their scrollbar (`theme::beside_scrollbar`, QA-0003, QA-0048); the Add module slot is one tile wide (QA-0049).
 - Six pinned tiles stand in a row only from `PIN_LEAST_W` each; narrower, three (names and counts were cut at 1024).
