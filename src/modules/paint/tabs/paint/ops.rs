@@ -544,19 +544,6 @@ pub fn offset_wrap(img: &Img, dx: i32, dy: i32) -> Img {
     });
     o
 }
-/// `from` taken towards `to` by `t` (0..1), each colour counting as much as its alpha: a clear pixel has no colour of
-/// its own (its bytes are black), so mixing the plain numbers would darken a soft edge over it.
-pub fn mix_px(from: [u8; 4], to: [u8; 4], t: f32) -> [u8; 4] {
-    if t >= 1.0 {
-        return to;
-    }
-    let (a, b) = (from[3] as f32 * (1.0 - t), to[3] as f32 * t);
-    if t <= 0.0 || a + b <= 0.0 {
-        return from;
-    }
-    let c = |k: usize| ((from[k] as f32 * a + to[k] as f32 * b) / (a + b)).round() as u8;
-    [c(0), c(1), c(2), (a + b).round() as u8]
-}
 fn smooth(a: f32, b: f32, x: f32) -> f32 {
     let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
@@ -572,7 +559,7 @@ pub fn make_seamless(img: &Img, blend: f32) -> Img {
             let a = smooth(0.0, blend.max(0.02), tx.min(ty));
             let i = ((y as i32 * w + x) * 4) as usize;
             let px = |p: &Img| [p.d[i], p.d[i + 1], p.d[i + 2], p.d[i + 3]];
-            row[(x * 4) as usize..(x * 4) as usize + 4].copy_from_slice(&mix_px(px(&sh), px(img), a));
+            row[(x * 4) as usize..(x * 4) as usize + 4].copy_from_slice(&crate::ui::gradient::mix(px(&sh), px(img), a));
         }
     });
     o

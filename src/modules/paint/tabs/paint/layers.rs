@@ -332,6 +332,7 @@ impl Stack {
                 l.open = from.open;
                 l.buf = Some(same(self.pixels(k, live)));
                 l.masks = self.mask_px(k, live).map(|b| (l.mask_id, same(b))).into_iter().collect();
+                l.mask_last = from.mask_last;
                 l
             })
             .collect();
@@ -495,7 +496,7 @@ impl Stack {
         }
     }
     /// The topmost shown layer with paint at (x, y), folders and layers in hidden folders skipped: the layer the Move
-    /// tool's Auto-select takes. Paint its mask hides does not count.
+    /// tool's Auto-select takes. Paint a mask hides does not count.
     pub fn painted_at(&self, live: &PixBuf, x: i32, y: i32) -> Option<usize> {
         (0..self.list.len()).rev().find(|k| {
             let l = &self.list[*k];
@@ -504,7 +505,7 @@ impl Stack {
             }
             let b = self.pixels(*k, live);
             let on = x >= 0 && y >= 0 && x < b.w && y < b.h;
-            on && b.get(x, y)[3] > 0 && self.mask_seen(*k, live, ((y * b.w + x) * 4) as usize) != Some(0)
+            on && b.get(x, y)[3] > 0 && !self.masked_out(*k, live, ((y * b.w + x) * 4) as usize)
         })
     }
     /// Feeds everything `save` would write into `h`, without encoding a picture: the layers' settings and each

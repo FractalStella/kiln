@@ -295,7 +295,7 @@ impl PixBuf {
                         if guarded[from..from + 4] == now {
                             continue;
                         }
-                        let part = super::ops::mix_px(was, kept, cover as f32 / 255.0);
+                        let part = crate::ui::gradient::mix(was, kept, cover as f32 / 255.0);
                         guarded[from..from + 4].copy_from_slice(&part);
                         part
                     };
@@ -355,7 +355,8 @@ impl PixBuf {
         }
     }
     pub fn revert(&mut self) {
-        let Some(s) = self.stroke.take() else { return };
+        let Some(mut s) = self.stroke.take() else { return };
+        s.guarded.clear();
         for (tx, ty, d) in &s.tiles {
             let r = self.tile_rect(*tx, *ty);
             self.write_region(r, d);

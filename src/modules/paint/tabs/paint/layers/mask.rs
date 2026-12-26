@@ -87,6 +87,19 @@ impl Stack {
         }
         self.mask_px(k, live)?.px.get(i..i + 4).map(mask_value)
     }
+    /// Whether the mask of layer `k` or of a folder it is in hides the pixel at byte offset `i` whole.
+    pub(super) fn masked_out(&self, k: usize, live: &PixBuf, i: usize) -> bool {
+        let mut at = Some(k);
+        // A bound on the walk, in case a broken file loops.
+        for _ in 0..self.list.len() {
+            let Some(k) = at else { return false };
+            if self.mask_seen(k, live, i) == Some(0) {
+                return true;
+            }
+            at = self.index_of(self.list[k].parent);
+        }
+        false
+    }
     /// The values of layer `k`'s mask, one per pixel, when it has one that is on.
     pub fn mask_values(&self, k: usize, live: &PixBuf) -> Option<Vec<u8>> {
         if !self.list[k].mask_on {

@@ -217,6 +217,10 @@ fn place_moved(buf: &mut PixBuf, m: &Mv, nx: i32, ny: i32, wrap: bool) -> Option
     buf.revert();
     // The layer as it was without the piece, so a piece carried again leaves no new hole behind it.
     float::restore(buf, &m.base, Rect::new(m.sx, m.sy, m.fl.w, m.fl.h));
+    if let Some((_, _, was)) = m.home.as_ref().filter(|(x, y, _)| (*x, *y) == (nx, ny)) {
+        blit(buf, was, nx, ny, false, false);
+        return m.shaped.as_ref().map(|s| s.moved_to(nx, ny));
+    }
     match &m.shaped {
         Some(shape) => {
             lasso::stamp(buf, &m.fl, nx, ny);

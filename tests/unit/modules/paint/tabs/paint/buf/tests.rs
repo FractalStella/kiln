@@ -155,3 +155,16 @@ fn locked_alpha_holds_at_a_soft_edge_too() {
     b.end();
     assert_eq!(b.get(0, 0)[3], 100);
 }
+#[test]
+fn a_shape_drawn_again_at_a_soft_edge_takes_its_share_again() {
+    let mut b = PixBuf::new(8, 8, [0, 0, 0, 255].repeat(64));
+    b.guard = Some(soft_edge());
+    b.begin();
+    b.put(0, 0, [200, 200, 200, 255]);
+    b.keep_inside_guard();
+    let left = b.get(0, 0);
+    b.revert();
+    b.put(0, 0, left);
+    b.end();
+    assert!(b.get(0, 0)[0].abs_diff(50) <= 1, "the same colour as was left there, but painted anew: {:?}", b.get(0, 0));
+}

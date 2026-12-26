@@ -870,7 +870,7 @@ fn fill_fringe(
                 // The line over the fill, as if the fill had been there first.
                 super::soft::over(col, [under[0], under[1], under[2]], under[3] as f32 / 255.0, false, space)
             } else {
-                ops::mix_px(under, col, pull)
+                crate::ui::gradient::mix(under, col, pull)
             };
             out.push((((y * w + x) * 4) as usize, px));
         }
