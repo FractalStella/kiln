@@ -176,10 +176,14 @@ impl Code {
             hint(ui, "Open a script to see its functions and variables");
             return;
         };
-        let Some(found) = self.symbols().filter(|found| !found.members.is_empty()) else {
-            hint(ui, "This file has no functions or variables to list");
+        let Some(found) = self.symbols() else {
+            hint(ui, "The outline reads Ember, GDScript and C# files");
             return;
         };
+        if found.members.is_empty() {
+            hint(ui, "This file has no functions or variables to list");
+            return;
+        }
         let members = &found.members;
         let caret = line_col(&d.text, d.cursor).0;
         let here = members.iter().rposition(|m| m.line as usize <= caret);

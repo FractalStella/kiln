@@ -58,8 +58,7 @@ impl Rig2d {
             let cur = d.layer(id).and_then(|l| l.clip);
             let mut pick = cur;
             ui.horizontal(|ui| {
-                ui.label("Clip to")
-                    .on_hover_text("Only draw where this other layer has pixels (like a clipping layer in Photoshop / Clip Studio)");
+                ui.label("Clip to").on_hover_text("Only draw where this other layer has pixels");
                 crate::theme::kit::ComboBox::from_id_salt("clip_to")
                     .selected_text(
                         cur.and_then(|c| others.iter().find(|o| o.0 == c).map(|o| o.1.clone())).unwrap_or_else(|| "nothing".into()),

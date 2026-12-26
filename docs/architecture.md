@@ -45,7 +45,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Position, rotation, scale row | `kit::VecRow` | same |
 | Slider | `theme::slider` with `.text(name)`: a property row in a panel, its name inside the bar in a tool bar; `theme::slider_row` for a tooltip or a changed setting; `theme::BarSlider` where the name always stands inside | same |
 | Date | `ui::date::field`: a month of days, quick picks, or typed; `short` and `long` for how a date reads, `span` for the days a start and due date cover | same; Jams still has its own |
-| Text or number field | `kit::TextEdit`, `kit::DragValue` | same |
+| Text or number field | `kit::TextEdit`, `kit::DragValue`; `kit::focus_all` gives one the keyboard with its text selected (`focus_from` keeps the first letters) | same |
 | Search or filter field inside a panel | `kit::TextEdit::search` | same |
 | Section heading, folding group | `theme::section`, `kit::Fold` (`kit::fold` for only the heading, `unfold` for a button elsewhere that opens it), `theme::disclosure` for an arrow in a row of your own | same |
 | Card of a page, a few controls together | `kit::section_card`, `section_card_fold`, `item_card`, `group` | same |

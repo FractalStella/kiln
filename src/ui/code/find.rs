@@ -135,9 +135,11 @@ pub fn bar_ui(ui: &mut egui::Ui, bar: &mut Option<FindBar>, t: &mut Target, id: 
         } else {
             "Find"
         }));
-        if fb.focus || (!r.has_focus() && !r.lost_focus() && ui.memory(|m| m.focused().is_none())) {
+        if std::mem::take(&mut fb.focus) {
+            // The colon of "go to line" stays, the old text goes when something is typed.
+            crate::theme::kit::focus_from(ui.ctx(), r.id, usize::from(fb.line_mode));
+        } else if !r.has_focus() && !r.lost_focus() && ui.memory(|m| m.focused().is_none()) {
             r.request_focus();
-            fb.focus = false;
         }
         if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
             next = Some(ui.input(|i| i.modifiers.shift));

@@ -117,7 +117,21 @@ pub fn type_members(class: &str, prefix: &str) -> Vec<eide::Item2> {
     out
 }
 
-pub fn add_type_members(items: &mut Vec<eide::Item2>, text: &str, start: usize, prefix: &str) {
+/// Adds what neither the engine nor Kiln's own list has: the constants of a type and the snippets. A snippet of the
+/// user whose word is written in full comes first.
+pub fn add_left_out(items: &mut Vec<eide::Item2>, text: &str, start: usize, prefix: &str, own: &[Snippet]) {
+    add_type_members(items, text, start, prefix);
+    if start.checked_sub(1).and_then(|before| text.chars().nth(before)) == Some('.') {
+        return;
+    }
+    let written = own.iter().any(|s| s.word == prefix).then(|| snippet_label(prefix));
+    let (first, last): (Vec<_>, Vec<_>) =
+        snippets_for(text, start, prefix, own).into_iter().partition(|s| Some(&s.label) == written.as_ref());
+    items.splice(0..0, first);
+    items.extend(last);
+}
+
+fn add_type_members(items: &mut Vec<eide::Item2>, text: &str, start: usize, prefix: &str) {
     let Some(class) = type_receiver(text, start) else { return };
     let missing: Vec<eide::Item2> = type_members(&class, prefix)
         .into_iter()
@@ -138,6 +152,10 @@ const SNIPPETS: [(&str, &str, &str); 9] = [
     ("ready", "func _ready() -> void:\n\tpass", "runs once when the node enters the scene"),
 ];
 
+fn snippet_label(word: &str) -> String {
+    format!("{word} (snippet)")
+}
+
 pub fn snippets_for(text: &str, start: usize, prefix: &str, own: &[Snippet]) -> Vec<eide::Item2> {
     if prefix.chars().count() < 2 {
         return Vec::new();
@@ -155,7 +173,7 @@ pub fn snippets_for(text: &str, start: usize, prefix: &str, own: &[Snippet]) -> 
     mine.chain(SNIPPETS.iter().copied())
         .filter(|(word, _, _)| word.starts_with(prefix))
         .map(|(word, body, about)| eide::Item2 {
-            label: format!("{word} (snippet)"),
+            label: snippet_label(word),
             insert: body.replace('\n', &format!("\n{lead}")),
             detail: about.to_string(),
             kind: 's',
@@ -307,10 +325,7 @@ pub fn node_paths(root: &Path, path: &Path, text: &str, cursor: usize) -> Option
 pub fn offered(items: &Value, text: &str, (start, cursor): (usize, usize), own: &[Snippet]) -> Vec<eide::Item2> {
     let prefix: String = text.chars().skip(start).take(cursor.saturating_sub(start)).collect();
     let mut list = engine_items(items, &prefix);
-    add_type_members(&mut list, text, start, &prefix);
-    if start.checked_sub(1).and_then(|before| text.chars().nth(before)) != Some('.') {
-        list.extend(snippets_for(text, start, &prefix, own));
-    }
+    add_left_out(&mut list, text, start, &prefix, own);
     list
 }
 

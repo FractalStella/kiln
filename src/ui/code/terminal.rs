@@ -178,6 +178,7 @@ impl Terminal {
         }
     }
 
+    /// Draws the screen, `id` being the widget that has the keyboard after a click.
     pub fn ui(&mut self, ui: &mut egui::Ui, id: egui::Id) {
         let font = FontId::monospace(crate::theme::text::BODY);
         let (cw, ch) = ui.ctx().fonts_mut(|f| (f.glyph_width(&font, 'M'), f.row_height(&font)));
@@ -185,7 +186,8 @@ impl Terminal {
         let rows = ((avail.y / ch).floor() as u16).max(2);
         let cols = ((avail.x / cw.max(1.0)).floor() as u16).max(10);
         self.resize(rows, cols);
-        let (rect, response) = ui.allocate_exact_size(avail, Sense::click_and_drag());
+        let (rect, _) = ui.allocate_exact_size(avail, Sense::hover());
+        let response = crate::theme::kit::name(ui, ui.interact(rect, id, Sense::click_and_drag()), "Terminal");
         if response.clicked() {
             response.request_focus();
         }

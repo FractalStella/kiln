@@ -34,7 +34,7 @@ anyhow = "1.0.104"
 bytemuck = "1.25.2"
 color_quant = "2.0.0"
 cpal = "0.18.2"
-eframe = { version = "0.37.0", default-features = false, features = ["wgpu", "default_fonts", "wayland", "x11", "persistence", "clipboard"] }
+eframe = { version = "0.37.0", default-features = false, features = ["wgpu", "default_fonts", "wayland", "x11", "persistence", "clipboard", "system_fonts"] }
 egui-wgpu = "0.37.0"
 # only to switch on the bundled emoji faces: the Font workspace labels emoji packs with them and borrows them as fallback glyphs
 egui = { version = "0.37.0", default-features = false, features = ["monochrome_emoji_fonts"] }

@@ -18,7 +18,7 @@ mod field;
 mod row;
 mod section;
 pub use super::bar_slider::Slider;
-pub use field::{DragValue, TextEdit, focus_all};
+pub use field::{DragValue, TextEdit, focus_all, focus_from};
 pub use row::{
     PropRow, ROW_MAX_W, ROW_RAIL_MIN, ROW_VALUE_W, VecResponse, VecRow, form_row, label_width, prop_row, row_label, setting_row,
     shown_value, slider_row,

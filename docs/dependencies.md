@@ -16,7 +16,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | color_quant | 2.0 | MIT | colour palette reduction (NeuQuant) | reduces colours for GIF export |
 | cpal | 0.18 | Apache-2.0 | cross-platform audio input/output | audio playback and recording |
 | crc32fast | 1.5 | MIT/Apache-2.0 | CRC32 checksums | checksums in the PNG/APNG writers and Present's export |
-| eframe | 0.37 | MIT/Apache-2.0 | window and app framework for egui | the app window and main loop. Patched copy in vendor/eframe, see "Patched eframe" below |
+| eframe | 0.37 | MIT/Apache-2.0 | window and app framework for egui | the app window and main loop. Its `system_fonts` feature (approved 2026-12-26; adds egui_system_font_provider, fontique and five small crates, all MIT/Apache) finds a font of the computer for letters Kiln's own fonts lack. Patched copy in vendor/eframe, see "Patched eframe" below |
 | egui | 0.37 | MIT/Apache-2.0 | immediate-mode UI toolkit | the whole UI |
 | egui-wgpu | 0.37 | MIT/Apache-2.0 | egui renderer on wgpu (GPU) | GPU drawing inside the UI (canvases, 3D views) |
 | ember-lang (crate `ember`) | commit in Cargo.toml | ours, no licence chosen yet | the compiler and language server of `.ember` scripts, without dependencies of its own | mistakes, suggestions, play and export of Ember scripts (src/lang/dot_ember.rs). Asked for by the owner 2026-12-25 |

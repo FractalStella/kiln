@@ -75,11 +75,11 @@ impl Rig2d {
                 source: src.clone(),
                 kind: crate::project::assets::Kind::Other,
                 name: format!("{nm} sprite sheet + .tres"),
-                detail: crate::util::text::pl(format!("{} frame(s) at {} fps {tag}", a.frames(), a.fps)),
+                detail: crate::util::text::pl(format!("{} frame(s) at {} fps {tag}", a.picture_frames(a.fps), a.fps)),
                 files: Arc::new(move || {
                     s.with(|g, d, c| {
                         let an = f2(d);
-                        let sc = an.as_ref().map_or(scale, |a| export::fit_scale(d, a, scale, a.frames(), 8192.0));
+                        let sc = an.as_ref().map_or(scale, |a| export::fit_scale(d, a, scale, a.picture_frames(a.fps), 8192.0));
                         export::sheet_files(g, c, d, an.as_ref(), sc, false).map(|(_, f, _)| f)
                     })
                     .unwrap_or_default()

@@ -90,3 +90,16 @@ fn snippets_appear_at_the_start_of_a_line_with_its_indent() {
     assert!(snippets_for(inline, inline.chars().count() - 2, "fo", &[]).is_empty());
     assert!(snippets_for(text, start + 1, "f", &[]).is_empty());
 }
+
+#[test]
+fn a_snippet_of_the_user_written_in_full_is_the_first_offer() {
+    let own = [Snippet { word: "hpx".into(), body: "var health := 100".into(), about: String::new() }];
+    let other = eide::Item2 { label: "HPixel".into(), insert: "HPixel".into(), detail: String::new(), kind: 'c' };
+    let labels = |typed: &str| {
+        let mut list = vec![other.clone()];
+        add_left_out(&mut list, typed, 0, typed, &own);
+        list.into_iter().map(|i| i.label).collect::<Vec<_>>()
+    };
+    assert_eq!(labels("hpx"), ["hpx (snippet)", "HPixel"]);
+    assert_eq!(labels("hp"), ["HPixel", "hpx (snippet)"]);
+}

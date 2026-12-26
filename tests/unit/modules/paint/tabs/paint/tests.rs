@@ -552,7 +552,7 @@ fn switching_canvas_fits_the_new_one() {
             let size = egui::vec2(1280.0, 800.0);
             let input =
                 egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)), events, ..Default::default() };
-            let _ = ctx.run_ui(input, |ui| paint.ui(ui, &mut TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 }));
+            let _ = ctx.run_ui(input, |ui| show_tab(&mut paint, ui, &mut TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 }));
         }
         paint.view.zoom
     };
@@ -703,13 +703,9 @@ fn every_open_canvas_has_its_own_picture_in_the_game() {
     let names =
         |paint: &mut Paint, cx: &mut TabCtx| -> Vec<String> { paint.game_pictures("hero", cx).into_iter().map(|f| f.name).collect() };
     let body = paint.add_tex(&mut cx, "body", 16, 16, vec![0; 16 * 16 * 4]);
-    paint.canvases.open = vec![body];
-    paint.canvases.cur = Some(body);
     assert_eq!(names(&mut paint, &mut cx), ["hero.png"]);
     for name in ["sword/1", "Sword/1"] {
-        let sword = paint.add_tex(&mut cx, name, 8, 8, vec![0; 8 * 8 * 4]);
-        paint.canvases.open.push(sword);
-        paint.canvases.cur = Some(sword);
+        paint.add_tex(&mut cx, name, 8, 8, vec![0; 8 * 8 * 4]);
     }
     let after = names(&mut paint, &mut cx);
     assert_eq!(after[0], "hero.png", "the first canvas keeps its picture whichever is in front");

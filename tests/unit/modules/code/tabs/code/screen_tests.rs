@@ -157,14 +157,51 @@ fn a_missing_language_is_said_once() {
 #[test]
 fn what_a_search_found_shows_in_the_one_search_panel() {
     let (dir, mut s) = script();
+    s.code.folder.q.text = "hello".into();
+    s.code.find_in_folder();
     let row = Row { file: dir.join("walk.gd"), line: 2, col: 0, text: "func start():".into(), warn: false };
     s.code.list_places("Uses of start".into(), vec![row]);
     s.draw();
     assert!(s.has("Uses of start") && s.has("walk.gd:3  func start():"));
+    assert!(!s.has("Delete the matches in 1 line"), "Replace leaves the rows alone that are out of view");
     s.code.folder.q.text = "hello".into();
     s.code.find_in_folder();
     s.draw();
     assert!(!s.has("Uses of start") && s.has("notes.txt:1  hello"), "the next search takes its place");
+}
+
+#[test]
+fn a_clicked_terminal_keeps_the_keyboard() {
+    let (_, mut s) = script();
+    s.code.show_panel(docks::TERMINAL);
+    s.draw();
+    let at = s.at("Terminal").center_bottom() + egui::vec2(0.0, 60.0);
+    let button =
+        |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+    s.press(vec![egui::Event::PointerMoved(at), button(true), button(false)]);
+    let focused = s.ctx.memory(|m| m.focused());
+    assert!(focused.is_some() && focused == s.code.term_focus);
+    assert!(focused.is_some_and(crate::modules::is_keyboard_owner), "else Kiln takes the keyboard back at once");
+}
+
+fn command(key: egui::Key) -> Vec<egui::Event> {
+    let modifiers = egui::Modifiers::COMMAND | egui::Modifiers::CTRL;
+    vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }]
+}
+
+#[test]
+fn typing_in_a_find_field_opened_again_replaces_the_old_text() {
+    let (dir, mut s) = script();
+    let typed = |s: &Screen| s.code.find.as_ref().map(|f| f.q.text.clone()).unwrap_or_default();
+    s.press(command(egui::Key::F));
+    s.write("speed");
+    s.press(command(egui::Key::F));
+    s.write("walk");
+    assert_eq!(typed(&s), "walk");
+    s.press(command(egui::Key::G));
+    s.write("3");
+    assert_eq!(typed(&s), ":3", "the colon of go to line stays");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

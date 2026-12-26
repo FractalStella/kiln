@@ -28,6 +28,21 @@ fn folded_rows_take_almost_no_height() {
 }
 
 #[test]
+fn the_empty_last_line_keeps_its_height_under_a_folded_block() {
+    let ctx = egui::Context::default();
+    let text: String = "func a():\n\tpass\n".into();
+    let mut heights: Vec<f32> = vec![];
+    let mut output = ctx.run_ui(Default::default(), |ui| {
+        let mut job = super::highlight::highlight(&text, super::widget::Style::Indented, false, FontId::monospace(13.0));
+        hide_lines(&mut job, &hidden_lines(&text, &[0].into_iter().collect()));
+        heights = ui.ctx().fonts_mut(|fonts| fonts.layout_job(job)).rows.iter().map(|r| r.height()).collect();
+    });
+    output.textures_delta.clear();
+    assert_eq!(heights.len(), 3);
+    assert!(heights[1] < 1.0 && (heights[2] - heights[0]).abs() < 0.5, "{heights:?}");
+}
+
+#[test]
 fn every_caret_gets_the_same_edit() {
     let mut text: String = "aa\nbb".into();
     let mut carets: Vec<usize> = vec![2, 5];
