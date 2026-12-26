@@ -1229,6 +1229,8 @@ impl BuildTab {
                         self.commit(scene, l);
                         if cmd == Cmd::DuplicateMove {
                             self.start_move(scene);
+                        } else if edit {
+                            crate::modules::notify_brief("The copy lies on the original. Move it to see it");
                         }
                     }
                     Err(e) => crate::modules::notify_brief(format!("{e:#}")),

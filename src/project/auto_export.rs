@@ -499,16 +499,12 @@ pub fn apply(project: &Path, game: &Path, source: &Path, files: &[ForgeFile], co
         outputs.insert(rel.clone());
         report.written.push(rel);
     }
-    // What an earlier save made and this one left out, such as the picture of a canvas that is closed now, stays known as
-    // Kiln's own. Forgotten, it would look like a file somebody else made and never be written again.
-    for rel in before.sources.get(&source_rel).into_iter().flatten().filter(|rel| !outputs.contains(*rel)).cloned().collect::<Vec<_>>() {
-        if !project.join(&rel).is_file() {
-            continue;
+    // What an earlier save made and this one left out, such as the picture of a canvas that is closed now, is still
+    // recognised as Kiln's own when it is made again. It is not listed: a rebuild could not make it, so Git has to keep it.
+    for (rel, wrote) in state.made.get(&source_rel).map(|m| m.outputs.clone()).unwrap_or_default() {
+        if !made.outputs.contains_key(&rel) && project.join(&rel).is_file() {
+            made.outputs.insert(rel, wrote);
         }
-        if let Some(wrote) = state.made.get(&source_rel).and_then(|m| m.outputs.get(&rel)) {
-            made.outputs.insert(rel.clone(), *wrote);
-        }
-        outputs.insert(rel);
     }
     for m in state.made.values_mut() {
         for rel in &outputs {

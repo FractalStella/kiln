@@ -38,10 +38,13 @@ fn file() -> HashMap<String, Vec<u8>> {
     all.insert("paint/layers/1.json".into(), b"{}".to_vec());
     all.insert("paint/layers/1_0.png".into(), picture(1));
     all.insert("paint/layers/2.json".into(), b"{}".to_vec());
+    all.insert("paint/refs/1_0.img".into(), picture(2));
+    all.insert("paint/timelapse/1.json".into(), b"{}".to_vec());
+    all.insert("paint/timelapse/1_0.png".into(), picture(3));
     put(
         &mut all,
         "paint/state.json",
-        json!({"cur": 1, "main": 1, "open": [2, 1], "board_pos": {"1": [5, 5], "2": [0, 0]}, "guides": {"1": {}}}),
+        json!({"cur": 1, "main": 1, "open": [2, 1], "board_pos": {"1": [5, 5], "2": [0, 0]}, "guides": {"1": {}}, "refs": {"1": [{}]}}),
     );
     put(&mut all, "paint/anims.json", json!({"animations": [{"tex": 1}, {"tex": 2}]}));
     put(&mut all, "generate/state.json", json!({"linked": 1, "seed": 1}));
@@ -84,9 +87,12 @@ fn only_the_clashing_number_moves_and_every_module_follows() {
             && all.contains_key("paint/layers/2.json")
             && !all.contains_key("paint/layers/1.json")
     );
+    for file in ["refs/3_0.img", "timelapse/3.json", "timelapse/3_0.png"] {
+        assert!(all.contains_key(&format!("paint/{file}")), "{file}");
+    }
     assert_eq!(
         get(&all, "paint/state.json"),
-        serde_json::json!({"cur": 3, "main": 3, "open": [2, 3], "board_pos": {"3": [5, 5], "2": [0, 0]}, "guides": {"3": {}}})
+        serde_json::json!({"cur": 3, "main": 3, "open": [2, 3], "board_pos": {"3": [5, 5], "2": [0, 0]}, "guides": {"3": {}}, "refs": {"3": [{}]}})
     );
     assert_eq!(get(&all, "paint/anims.json")["animations"], serde_json::json!([{"tex": 3}, {"tex": 2}]));
     assert_eq!(get(&all, "generate/state.json"), serde_json::json!({"linked": 3, "seed": 1}));

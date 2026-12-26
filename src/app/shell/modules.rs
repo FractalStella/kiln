@@ -190,6 +190,8 @@ impl Shell {
     }
 
     pub(super) fn unstash(&mut self, d: ModDoc) {
+        // A popped-out module asks for its own file, not that of the main window.
+        crate::modules::set_project_path(d.path.clone());
         self.project_path = d.path;
         self.baseline = d.baseline;
         self.baseline_frame = d.baseline_frame;
