@@ -653,7 +653,7 @@ impl Tab for Board {
                 for (k, &b) in panes.iter().enumerate() {
                     let r = Rect::from_min_size(pos2(full.min.x + k as f32 * (w + gap), full.min.y), vec2(w, full.height()));
                     // Its own id: the panel a right click opens beside it must not change those of the cards, or their menu shuts.
-                    let pane = egui::UiBuilder::new().id(egui::Id::unique(("board_pane", k))).max_rect(r);
+                    let pane = egui::UiBuilder::new().scope_id(egui::Id::unique(("board_pane", k))).max_rect(r);
                     ui.scope_builder(pane.layout(egui::Layout::top_down(egui::Align::Min)), |ui| {
                         ui.set_clip_rect(r.expand(2.0).intersect(ui.clip_rect()));
                         if panes.len() > 1 {
