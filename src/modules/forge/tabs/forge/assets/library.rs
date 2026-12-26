@@ -1115,10 +1115,20 @@ impl Engine {
         }
         if entries.is_empty() {
             ui.add_space(8.0);
+            let folder = format!("{}/", self.library_scope());
+            let kept_here = || {
+                self.files.iter().any(|(path, _, is_dir)| {
+                    let file = res_path(&project, path);
+                    let file = file.trim_start_matches("res://");
+                    !is_dir && file.starts_with(&folder) && internal_file(path, file)
+                })
+            };
             let text: &str = if !self.xf.lib_q.is_empty() {
                 "Nothing matches that search."
             } else if self.xf.x.lib_dir.is_empty() {
                 "No files. Import pictures and sounds, or create a scene."
+            } else if kept_here() {
+                "Only Kiln's own files are here, such as what Story writes for the game. Drag files here, or use + New."
             } else {
                 "This folder is empty. Drag files here from another folder, or use + New."
             };
