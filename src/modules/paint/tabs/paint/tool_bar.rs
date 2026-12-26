@@ -446,7 +446,7 @@ impl Paint {
 
     fn tool_switches(&mut self, ui: &mut egui::Ui) {
         let t = self.tool;
-        if t.spec().smooth {
+        if t.spec().smooth || (t == Tool::Lasso && self.opts.lasso_fill) {
             switch(ui, &mut self.opts.smooth, "blend", "Smooth: anti-aliased edges. Off gives hard pixels");
         }
         if self.paints().copies() {

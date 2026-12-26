@@ -530,6 +530,28 @@ fn strokes_keep_their_start_and_erasing_respects_keep_alpha() {
     paint.clear_sel(&mut doc);
     assert_eq!(doc.buf.get(2, 2)[3], 0, "without it they are erased");
 }
+
+/// New canvas and Import put the open canvas away themselves, and its selection once stayed over the new one.
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "slow: needs the headless GPU, run by tools/test.sh window"]
+fn a_new_canvas_leaves_the_selection_on_the_one_before() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    let first = paint.add_tex(&mut cx, "first", 32, 32, vec![0; 32 * 32 * 4]);
+    let mut doc = paint.load_doc(&cx, first);
+    // As in a frame of `ui`: the canvas is out drawing while the window makes the next one.
+    paint.pick.doc_open = Some(first);
+    paint.pick.sel = Some(Rect::new(0, 0, 32, 32));
+    let second = paint.add_tex(&mut cx, "second", 8, 8, vec![0; 8 * 8 * 4]);
+    paint.park(&mut doc);
+    paint.pick.doc_open = None;
+    assert_eq!((paint.pick.sel, paint.pick.sel_of), (None, Some(second)));
+    paint.select_tex(first);
+    assert_eq!(paint.pick.sel, Some(Rect::new(0, 0, 32, 32)));
+}
 /// PA-01 and PA-02: every filter's settings and buttons are in a panel that leaves the picture free.
 #[cfg(feature = "m-engine")]
 #[test]

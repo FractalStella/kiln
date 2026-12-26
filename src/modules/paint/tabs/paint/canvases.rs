@@ -53,10 +53,15 @@ impl Paint {
             mark: Cell::new(None),
         }
     }
-    /// Puts the open canvas back with the others when another one opens in the same frame, so its layers and
-    /// unpublished strokes are kept (dropping it lost them).
+    /// Puts the open canvas back with the others at the end of a frame, or as soon as another one opens in it, so its
+    /// layers and unpublished strokes are kept (dropping it lost them). A canvas that is left takes its selection along.
     pub(super) fn park(&mut self, doc: &mut Option<Doc>) {
-        if let Some(d) = doc.take() {
+        if let Some(mut d) = doc.take() {
+            if self.canvases.cur != Some(d.id) {
+                self.leave_doc(&mut d);
+                // A drag or transform the switch finished files its selection on the canvas it was made on.
+                self.flush_aids(&mut d);
+            }
             self.canvases.docs.insert(d.id, d);
         }
     }

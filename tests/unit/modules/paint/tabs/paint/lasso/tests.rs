@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn a_lasso_keeps_every_stroke_inside_its_outline() {
-    let shape = Shape::from_outline(&[(0.0, 0.0), (8.0, 0.0), (0.0, 8.0)], 8, 8).unwrap();
+    let shape = Shape::from_outline(&[(0.0, 0.0), (8.0, 0.0), (0.0, 8.0)], 8, 8, false).unwrap();
     assert!(shape.holds(1, 1) && !shape.holds(6, 6));
     let mut buf = PixBuf::new(8, 8, vec![0; 8 * 8 * 4]);
     buf.guard = Some(shape);
@@ -15,7 +15,19 @@ fn a_lasso_keeps_every_stroke_inside_its_outline() {
     assert!(buf.end());
     assert_eq!(buf.get(1, 1), [255, 0, 0, 255]);
     assert_eq!(buf.get(6, 6), [0; 4]);
-    assert!(Shape::from_outline(&[(1.0, 1.0), (2.0, 2.0)], 8, 8).is_none());
+    assert!(Shape::from_outline(&[(1.0, 1.0), (2.0, 2.0)], 8, 8, false).is_none());
+}
+
+/// Lasso fill once left stair steps where every other paint tool has smooth edges.
+#[test]
+fn a_smooth_loop_keeps_how_much_of_each_edge_pixel_it_covers() {
+    let square = [(1.25, 1.5), (5.25, 1.5), (5.25, 5.5), (1.25, 5.5)];
+    let shape = Shape::from_outline(&square, 8, 8, true).unwrap();
+    let at = |x: i32, y: i32| shape.bits[((y - shape.area.y) * shape.area.w + x - shape.area.x) as usize];
+    assert_eq!((at(3, 3), at(1, 3), at(5, 3), at(3, 1), at(3, 5)), (255, 191, 64, 128, 128));
+    // A loop past the canvas's edge is cut there.
+    let cut = Shape::from_outline(&[(-4.0, -4.0), (4.0, -4.0), (4.0, 4.0), (-4.0, 4.0)], 8, 8, true).unwrap();
+    assert!(cut.area.w == 4 && cut.area.h == 4 && cut.bits.iter().all(|b| *b == 255));
 }
 
 #[test]
@@ -188,7 +200,7 @@ fn an_ellipse_selects_its_inscribed_oval_only() {
 
 #[test]
 fn a_lasso_fill_paints_the_loop_and_stays_inside_the_old_selection() {
-    let tri = Shape::from_outline(&[(0.0, 0.0), (8.0, 0.0), (0.0, 8.0)], 8, 8).unwrap();
+    let tri = Shape::from_outline(&[(0.0, 0.0), (8.0, 0.0), (0.0, 8.0)], 8, 8, false).unwrap();
     let px = Shape::fill_pixels(Some(&tri), tri.area, [10, 20, 30, 255]);
     let at = |x: i32, y: i32| ((y * tri.area.w + x) * 4) as usize;
     assert_eq!(&px[at(1, 1)..at(1, 1) + 4], &[10, 20, 30, 255]);
