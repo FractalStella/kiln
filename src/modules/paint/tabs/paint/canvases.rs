@@ -357,11 +357,11 @@ impl Paint {
         &mut self,
         doc: &mut Doc,
         label: (&'static str, &'static str),
-        frame: Option<((f32, f32), (i32, i32))>,
+        place: layers::Remap,
         f: impl Fn(&Img) -> Img,
     ) {
         self.settle(doc);
-        doc.stack.reshape(&mut doc.buf, label, frame, f);
+        doc.stack.reshape(&mut doc.buf, label, place, f);
         self.drop_selection();
         self.pick.outline.clear();
         self.view.fit_pending = true;

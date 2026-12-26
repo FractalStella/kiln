@@ -224,6 +224,10 @@ pub(super) struct LayerList {
     /// or colour is let go, because each change makes the layer's effects again over the whole canvas (audit B13).
     /// (canvas id, layer uid, settings): uids repeat across canvases.
     pub(super) fx_drag: Option<(u32, u32, layers::Effects)>,
+    /// The pointer was over the Layers panel when it was last drawn. The Delete key then means the layer, not its pixels.
+    pub(super) under_pointer: bool,
+    /// Delete was pressed over the panel: it takes the layer away when it is next drawn.
+    pub(super) delete_wanted: bool,
 }
 
 /// The canvases: their pictures, the tabs, reference images and what is being loaded or saved (canvases.rs, loading.rs).

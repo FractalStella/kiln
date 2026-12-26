@@ -191,6 +191,12 @@ pub(super) const PALETTE: [[u8; 3]; 12] = [
     [110, 132, 220],
     [200, 110, 200],
 ];
+impl Card {
+    /// The title as other places show it: a card may have none yet.
+    pub(super) fn name(&self) -> &str {
+        crate::util::text::or_untitled(&self.title)
+    }
+}
 pub(super) fn key(bd: &Bd, id: u32) -> String {
     format!("{}-{id}", bd.key)
 }
@@ -274,7 +280,7 @@ pub(super) fn lane_name(bd: &Bd, g: u8, v: &str) -> String {
             if n == 0 {
                 "No epic".into()
             } else {
-                card(bd, n as u32).map_or("Removed card".into(), |c| format!("{}  {}", key(bd, c.id), c.title))
+                card(bd, n as u32).map_or("Removed card".into(), |c| format!("{}  {}", key(bd, c.id), c.name()))
             }
         }
         5 => bd.labels.get(n).filter(|_| !v.is_empty()).map_or("No label".into(), |l| l.0.clone()),

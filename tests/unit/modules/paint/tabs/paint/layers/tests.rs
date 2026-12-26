@@ -532,7 +532,7 @@ fn a_canvas_change_is_one_step_over_every_layer() {
     assert!(b.end());
     s.wrote();
     let rows = s.steps().0.len();
-    s.reshape(&mut b, ("fit", "Resize canvas"), None, |i| super::super::ops::crop_pad(i, 2, 2, 0, 0));
+    s.reshape(&mut b, ("fit", "Resize canvas"), Remap::framed((1.0, 1.0), (0, 0)), |i| super::super::ops::crop_pad(i, 2, 2, 0, 0));
     assert_eq!(s.steps().0.len(), rows + 1, "one step");
     assert_eq!((b.w, b.h), (2, 2));
     for buf in s.stored_bufs() {

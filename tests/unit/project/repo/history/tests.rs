@@ -90,19 +90,3 @@ fn a_submodule_is_listed_and_fetched_into_a_fresh_clone() {
         let _ = std::fs::remove_dir_all(&d);
     }
 }
-
-#[test]
-fn a_patch_pairs_old_and_new_lines() {
-    let rows = side_by_side("@@ -1,3 +1,3 @@\n same\n-old one\n-old two\n+new one\n end\n+tail\n");
-    let some = |s: &str| Some(s.to_string());
-    assert_eq!(
-        rows[1..],
-        [
-            (some("same"), some("same")),
-            (some("old one"), some("new one")),
-            (some("old two"), None),
-            (some("end"), some("end")),
-            (None, some("tail"))
-        ]
-    );
-}

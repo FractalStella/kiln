@@ -53,7 +53,7 @@ fn e2e_a_running_game_gets_its_own_windows_and_dialogs_inside_the_view() {
         "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node\"]\nscript = ExtResource(\"1\")\n",
     )
     .unwrap();
-    import_project(&engine, &root, true).unwrap();
+    import_project(&engine, &root, true, &crate::modules::working("Import")).unwrap();
     let log: std::sync::Arc<std::sync::Mutex<Vec<String>>> = Default::default();
     let host = Host::start_game(&engine, &root, "res://main.tscn", (640, 360), None, None, log.clone()).unwrap();
     let started = std::time::Instant::now();
@@ -81,7 +81,7 @@ fn e2e_a_compatibility_game_is_drawn_with_opengl() {
         "[gd_scene format=3]\n\n[node name=\"Main\" type=\"ColorRect\"]\noffset_right = 640.0\noffset_bottom = 360.0\ncolor = Color(1, 0, 0, 1)\n",
     )
     .unwrap();
-    import_project(&engine, &root, true).unwrap();
+    import_project(&engine, &root, true, &crate::modules::working("Import")).unwrap();
     let log: std::sync::Arc<std::sync::Mutex<Vec<String>>> = Default::default();
     let mut host = Host::start_game(&engine, &root, "res://main.tscn", (640, 360), None, None, log.clone()).unwrap();
     let started = std::time::Instant::now();

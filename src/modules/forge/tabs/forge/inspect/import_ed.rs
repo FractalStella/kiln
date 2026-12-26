@@ -173,8 +173,8 @@ impl Engine {
                     if let (Some(bin), Some(project)) = (self.bin.clone(), self.project()) {
                         let name: String = res.rsplit('/').next().unwrap_or("file").to_string();
                         std::thread::spawn(move || {
-                            let _working = crate::modules::working("Importing again");
-                            match host::import_project(&bin, &project, true) {
+                            let working = crate::modules::working("Importing again");
+                            match host::import_project(&bin, &project, true, &working) {
                                 Ok(()) => notify(Level::Success, format!("Imported {name} again")),
                                 Err(error) => notify(Level::Error, format!("Could not import {name}: {error}")),
                             }

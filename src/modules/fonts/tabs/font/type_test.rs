@@ -2,22 +2,33 @@
 use super::*;
 use theme::size;
 
-/// Where each piece of a line goes in `room` of width: its x and its line. `pieces` are `(width, is a space)`; a space
-/// never starts a new line. Pure.
+/// Where each piece of a line goes in `room` of width: its x and its line. `pieces` are `(width, is a space)`. A word
+/// that does not fit goes to the next line whole, one longer than a line is cut, and a space never starts a new line. Pure.
 pub(super) fn wrap(pieces: &[(f32, bool)], room: f32) -> Vec<(f32, usize)> {
-    let (mut x, mut line) = (0.0, 0);
-    pieces
-        .iter()
-        .map(|&(w, space)| {
-            if !space && x > 0.0 && x + w > room {
-                x = 0.0;
+    let mut at: Vec<(f32, usize)> = Vec::with_capacity(pieces.len());
+    let (mut x, mut line, mut word) = (0.0, 0, 0);
+    for (i, &(w, space)) in pieces.iter().enumerate() {
+        if !space && x > 0.0 && x + w > room {
+            let start = at.get(word).map_or(x, |a| a.0);
+            if start > 0.0 {
                 line += 1;
+                at[word..].iter_mut().for_each(|a| *a = (a.0 - start, line));
+                x -= start;
             }
-            let at = (x, line);
-            x += w;
-            at
-        })
-        .collect()
+            // The word fills the line it now stands on: cut it here.
+            if x > 0.0 && x + w > room {
+                line += 1;
+                word = i;
+                x = 0.0;
+            }
+        }
+        at.push((x, line));
+        x += w;
+        if space {
+            word = i + 1;
+        }
+    }
+    at
 }
 
 impl FontTab {

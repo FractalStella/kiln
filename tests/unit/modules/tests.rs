@@ -51,6 +51,9 @@ fn work_shows_while_it_runs_and_goes_when_it_ends() {
     std::thread::sleep(std::time::Duration::from_millis(10));
     assert!(work_now().iter().any(|w| w == "Importing for the test") && work_now().iter().any(|w| w == "Exporting for the test"));
     second.join().unwrap();
+    first.say("Exporting for the test, half");
+    assert!(work_now().iter().any(|w| w == "Exporting for the test, half"), "the same work in other words");
+    first.say("Exporting for the test");
     assert!(!work_now().iter().any(|w| w == "Importing for the test"));
     drop(first);
     assert!(!work_now().iter().any(|w| w == "Exporting for the test"));

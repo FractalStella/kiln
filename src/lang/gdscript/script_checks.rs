@@ -234,7 +234,8 @@ fn animation_names_in_scenes(project: &Path) -> std::collections::HashSet<String
             if let Some(at) = line.find("\"name\": &\"") {
                 names.extend(line[at + 10..].split('"').next().map(String::from));
             }
-            if line.ends_with("SubResource(\"Animation") || line.contains("\": SubResource(\"Animation") {
+            // Any resource by a name: in older scenes the id does not say that it is an animation.
+            if line.contains("\": SubResource(\"") || line.contains("\": ExtResource(\"") {
                 names.extend(
                     line.trim_start_matches('&')
                         .strip_prefix('"')
@@ -247,6 +248,20 @@ fn animation_names_in_scenes(project: &Path) -> std::collections::HashSet<String
     names
 }
 
+/// Whether a file that is not text may bring an animation with this name. A packed one cannot be read here, so it may.
+fn may_bring_animation(file: &Path, name: &str) -> bool {
+    use crate::util::files::has_ext;
+    if has_ext(file, &["glb", "gltf"]) {
+        // The import takes a "-loop" at the end of a name off.
+        return crate::formats::import::gltf_rig::animation_names(file).iter().any(|found| found.starts_with(name));
+    }
+    if has_ext(file, &["res", "scn"]) {
+        return std::fs::read(file)
+            .is_ok_and(|bytes| bytes.starts_with(b"RSCC") || bytes.windows(name.len()).any(|part| part == name.as_bytes()));
+    }
+    true
+}
+
 /// Warnings for `anim.play("walk")` when no scene has an animation called "walk": it does nothing and only prints an error while running.
 pub fn unknown_animation_diags(project: &Path, text: &str) -> Vec<Diag> {
     let candidates = animation_candidates(text);
@@ -255,6 +270,7 @@ pub fn unknown_animation_diags(project: &Path, text: &str) -> Vec<Diag> {
     }
     let known = animation_names_in_scenes(project);
     let mut script_cache: Option<Vec<String>> = None;
+    let mut binary_cache: Option<Vec<std::path::PathBuf>> = None;
     let mut out = vec![];
     for (line, col, name) in candidates {
         let base = name.rsplit('/').next().unwrap_or(&name).to_string();
@@ -277,6 +293,11 @@ pub fn unknown_animation_diags(project: &Path, text: &str) -> Vec<Diag> {
         });
         let wanted = format!("\"{base}\"");
         if texts.iter().any(|t| t.contains(&wanted)) {
+            continue;
+        }
+        let binary = binary_cache
+            .get_or_insert_with(|| crate::util::files::source_files(project, &["res", "scn", "glb", "gltf", "fbx", "blend", "dae"]));
+        if binary.iter().any(|file| may_bring_animation(file, &base)) {
             continue;
         }
         out.push(Diag {
@@ -320,7 +341,8 @@ pub fn signal_argument_diags(text: &str) -> Vec<Diag> {
     for line in text.lines() {
         let Some(rest) = line.trim_start().strip_prefix("signal ") else { continue };
         let name = rest.split(['(', ' ', '\t']).next().unwrap_or("").trim();
-        let args = rest.find('(').and_then(|o| rest.rfind(')').map(|c| &rest[o + 1..c])).unwrap_or("");
+        // One without brackets does not say what it takes: the engine then passes on whatever is sent.
+        let Some(args) = rest.find('(').and_then(|o| rest.rfind(')').and_then(|c| rest.get(o + 1..c))) else { continue };
         if !name.is_empty() {
             declared.insert(name.to_string(), top_level_args(args));
         }

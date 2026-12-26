@@ -1,10 +1,7 @@
 //! What changed in the selected file: a picture, or its lines before and after.
 use super::Commit;
 use super::ask::Danger;
-use crate::project::repo::{
-    history,
-    vcs::{self, FileState},
-};
+use crate::project::repo::vcs::{self, FileState};
 use crate::theme::{self, size};
 use crate::ui::background::{self, Pending, SLOW};
 use eframe::egui::{self, Color32, RichText, vec2};
@@ -12,6 +9,9 @@ use std::{path::Path, time::Instant};
 
 /// One line of a diff.
 const LINE_H: f32 = 17.0;
+/// Where a line number ends, and where the text starts in the side by side view.
+const NUMBER_END: f32 = 36.0;
+const PAIR_GUTTER: f32 = 46.0;
 /// The most lines of a diff that are shown.
 const MOST_LINES: usize = 20_000;
 /// Longer files are not read for the diff.
@@ -79,7 +79,8 @@ pub(super) enum Preview {
 /// The changes of a file, ready to draw.
 pub(super) struct Diff {
     rows: Vec<DiffRow>,
-    pairs: Vec<(Option<String>, Option<String>)>,
+    /// The rows side by side, by their place in `rows`.
+    pairs: Vec<(Option<usize>, Option<usize>)>,
     /// Lines added and removed, also those past the cut.
     added: usize,
     removed: usize,
@@ -90,13 +91,8 @@ impl Diff {
     fn of(patch: &str) -> Diff {
         let changed = |mark: char| patch.lines().skip_while(|l| !l.starts_with("@@")).filter(|l| l.starts_with(mark)).count();
         let shown: Vec<String> = patch.lines().take(MOST_LINES).map(String::from).collect();
-        Diff {
-            rows: diff_rows(&shown),
-            pairs: history::side_by_side(&shown.join("\n")),
-            added: changed('+'),
-            removed: changed('-'),
-            cut: patch.lines().nth(MOST_LINES).is_some(),
-        }
+        let rows = diff_rows(&shown);
+        Diff { pairs: side_by_side(&rows), rows, added: changed('+'), removed: changed('-'), cut: patch.lines().nth(MOST_LINES).is_some() }
     }
 }
 
@@ -172,35 +168,66 @@ pub(super) fn diff_rows(lines: &[String]) -> Vec<DiffRow> {
     out
 }
 
-fn draw_row(ui: &mut egui::Ui, row: &DiffRow) {
-    let font = egui::FontId::monospace(crate::theme::text::BODY);
-    let (fill, ink) = match row.kind {
-        '+' => (theme::a(theme::SUCCESS, 30), theme::TEXT),
-        '-' => (theme::a(theme::DANGER, 30), theme::TEXT),
-        '@' => (theme::DOCK, theme::TEXT_MUTED),
-        _ => (Color32::TRANSPARENT, theme::TEXT_SECONDARY),
+/// The rows as pairs of an old and a new line, by their place in `rows`: what was removed stands beside what came instead.
+pub(super) fn side_by_side(rows: &[DiffRow]) -> Vec<(Option<usize>, Option<usize>)> {
+    let mut pairs = vec![];
+    let mut i = 0;
+    while i < rows.len() {
+        let run = |from: usize, kind: char| from + rows[from..].iter().take_while(|r| r.kind == kind).count();
+        let gone = run(i, '-');
+        let came = run(gone, '+');
+        if came == i {
+            pairs.push((Some(i), Some(i)));
+            i += 1;
+            continue;
+        }
+        let at = |k: usize, end: usize| (k < end).then_some(k);
+        pairs.extend((0..(gone - i).max(came - gone)).map(|k| (at(i + k, gone), at(gone + k, came))));
+        i = came;
+    }
+    pairs
+}
+
+fn text_of(ui: &egui::Ui, row: &DiffRow) -> std::sync::Arc<egui::Galley> {
+    let ink = match row.kind {
+        '+' | '-' => theme::TEXT,
+        '@' => theme::TEXT_MUTED,
+        _ => theme::TEXT_SECONDARY,
     };
-    let text = ui.painter().layout_no_wrap(row.text.clone(), font.clone(), ink);
-    let gutter = 84.0;
-    let width = (gutter + text.size().x + 12.0).max(ui.available_width());
-    let (rect, _) = ui.allocate_exact_size(vec2(width, LINE_H), egui::Sense::hover());
-    let paint = ui.painter();
+    ui.painter().layout_no_wrap(row.text.clone(), egui::FontId::monospace(crate::theme::text::BODY), ink)
+}
+
+/// One line in `rect`: `numbers` with the place of each, then the text behind `gutter`.
+fn draw_line(
+    paint: &egui::Painter,
+    rect: egui::Rect,
+    row: &DiffRow,
+    text: std::sync::Arc<egui::Galley>,
+    numbers: &[(Option<u32>, f32)],
+    gutter: f32,
+) {
+    let fill = match row.kind {
+        '+' => theme::a(theme::SUCCESS, 30),
+        '-' => theme::a(theme::DANGER, 30),
+        '@' => theme::DOCK,
+        _ => Color32::TRANSPARENT,
+    };
     paint.rect_filled(rect, 0.0, fill);
+    let at = rect.left_top() + vec2(gutter, (LINE_H - text.size().y) / 2.0);
     if let Some((from, to)) = row.changed.filter(|(a, b)| b > a) {
         let a = text.pos_from_cursor(egui::text::CCursor::new(from));
         let b = text.pos_from_cursor(egui::text::CCursor::new(to));
         let strong = if row.kind == '+' { theme::SUCCESS } else { theme::DANGER };
-        let at = rect.left_top() + vec2(gutter, (LINE_H - text.size().y) / 2.0);
         paint.rect_filled(
             egui::Rect::from_min_max(at + vec2(a.min.x, 1.0), at + vec2(b.min.x.max(a.min.x + 3.0), 16.0)),
             2.0,
             theme::a(strong, 90),
         );
     }
-    for (n, x) in [(row.old, 36.0), (row.new, 74.0)] {
+    for (n, x) in numbers {
         if let Some(n) = n {
             paint.text(
-                rect.left_center() + vec2(x, 0.0),
+                rect.left_center() + vec2(*x, 0.0),
                 egui::Align2::RIGHT_CENTER,
                 n,
                 egui::FontId::monospace(crate::theme::text::SMALL),
@@ -208,7 +235,15 @@ fn draw_row(ui: &mut egui::Ui, row: &DiffRow) {
             );
         }
     }
-    paint.galley(rect.left_top() + vec2(gutter, (LINE_H - text.size().y) / 2.0), text, ink);
+    paint.galley(at, text, theme::TEXT);
+}
+
+fn draw_row(ui: &mut egui::Ui, row: &DiffRow) {
+    let text = text_of(ui, row);
+    let gutter = 84.0;
+    let width = (gutter + text.size().x + 12.0).max(ui.available_width());
+    let (rect, _) = ui.allocate_exact_size(vec2(width, LINE_H), egui::Sense::hover());
+    draw_line(ui.painter(), rect, row, text, &[(row.old, NUMBER_END), (row.new, 74.0)], gutter);
 }
 
 fn look(ctx: &egui::Context, project: &Path, file: &FileState, merging: bool) -> Preview {
@@ -269,24 +304,14 @@ fn look(ctx: &egui::Context, project: &Path, file: &FileState, merging: bool) ->
 }
 
 /// One line of the diff side by side: the old text at the left, the new at the right, each cut at its half.
-fn draw_pair(ui: &mut egui::Ui, (old, new): &(Option<String>, Option<String>)) {
+fn draw_pair(ui: &mut egui::Ui, old: Option<&DiffRow>, new: Option<&DiffRow>) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), LINE_H), egui::Sense::hover());
     let left = egui::Rect::from_min_max(rect.min, rect.center_bottom());
     let right = egui::Rect::from_min_max(rect.center_top(), rect.max);
-    let changed = old != new;
-    for (at, text, colour) in [(left, old, theme::DANGER), (right, new, theme::SUCCESS)] {
-        let Some(text) = text else { continue };
+    for (at, row, number) in [(left, old, old.and_then(|r| r.old)), (right, new, new.and_then(|r| r.new))] {
+        let Some(row) = row else { continue };
         let paint = ui.painter().with_clip_rect(at.intersect(ui.clip_rect()));
-        if changed {
-            paint.rect_filled(at, 0.0, theme::a(colour, 30));
-        }
-        paint.text(
-            at.left_center() + vec2(size::GAP_S, 0.0),
-            egui::Align2::LEFT_CENTER,
-            text.replace('\t', "    "),
-            egui::FontId::monospace(theme::text::BODY),
-            if changed { theme::TEXT } else { theme::TEXT_SECONDARY },
-        );
+        draw_line(&paint, at, row, text_of(ui, row), &[(number, NUMBER_END)], PAIR_GUTTER);
     }
 }
 
@@ -334,7 +359,12 @@ impl Commit {
                     let scroll = egui::ScrollArea::both().id_salt("commit_diff").auto_shrink([false, false]);
                     scroll.show_rows(ui, LINE_H, count, |ui, range| {
                         for i in range {
-                            if self.side_by_side { draw_pair(ui, &diff.pairs[i]) } else { draw_row(ui, &diff.rows[i]) }
+                            if self.side_by_side {
+                                let (old, new) = diff.pairs[i];
+                                draw_pair(ui, old.map(|k| &diff.rows[k]), new.map(|k| &diff.rows[k]));
+                            } else {
+                                draw_row(ui, &diff.rows[i]);
+                            }
                         }
                     });
                 }

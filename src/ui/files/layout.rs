@@ -120,7 +120,7 @@ pub fn candidates(module: &str, extension: &str, title: &str, folder_only: bool)
             },
             "wav" | "ogg" | "mp3" | "flac" => sounds(module, &title),
             "mid" | "midi" => &["music"],
-            "mp4" | "webm" | "ogv" => &["video"],
+            "mp4" | "webm" | "mov" | "ogv" => &["video"],
             "ttf" | "otf" => &["fonts"],
             "gdshader" | "shader" | "gdshaderinc" => &["materials"],
             "tres" | "tscn" => match module {

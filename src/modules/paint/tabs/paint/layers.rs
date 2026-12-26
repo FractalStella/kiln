@@ -27,7 +27,7 @@ pub use frames::due as frame_due;
 pub use kind::{Edit, LayerKind};
 pub use locked::{Locked, swap as swap_colour};
 pub use mask::{mask_value, values_to_mask};
-pub use rulers::RulerLayer;
+pub use rulers::{Remap, RulerLayer};
 pub use saving::{Kept, moves, picture_mark, png_of, put_mark};
 use settings::Meta;
 pub use text_layer::{Align, FONTS, GAP as TEXT_GAP, MAX_SIZE as TEXT_MAX, TextLayer};

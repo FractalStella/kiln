@@ -102,6 +102,16 @@ pub fn video_available(f: Format) -> bool {
         _ => true,
     }
 }
+/// The H.264 encoder for the arguments. ffmpeg lists NVIDIA's encoder on computers without an NVIDIA card too,
+/// where it fails, so the one that works everywhere comes first.
+fn h264_args(encoders: &HashSet<String>, quality: usize) -> Vec<String> {
+    let args = if encoders.contains("libx264") {
+        vec!["-c:v", "libx264", "-preset", "medium", "-crf", ["26", "20", "16"][quality]]
+    } else {
+        vec!["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", ["28", "22", "17"][quality], "-b:v", "0"]
+    };
+    args.into_iter().chain(["-movflags", "+faststart"]).map(String::from).collect()
+}
 pub fn video(c: &Clip, f: Format) -> Result<Vec<u8>> {
     video_opts(c, f, &VideoOpts::default())
 }
@@ -141,33 +151,7 @@ pub fn video_opts(c: &Clip, f: Format, vo: &VideoOpts) -> Result<Vec<u8>> {
                 format!(
                     "[0:v]crop={ew}:{eh}:0:0[c];color=c={bg}:s={ew}x{eh}:r={fps}[bg];[bg][c]overlay=shortest=1:format=auto,format=yuv420p"
                 ),
-                if e.contains("h264_nvenc") {
-                    vec![
-                        "-c:v".into(),
-                        "h264_nvenc".into(),
-                        "-preset".into(),
-                        "p5".into(),
-                        "-rc".into(),
-                        "vbr".into(),
-                        "-cq".into(),
-                        ["28", "22", "17"][q].into(),
-                        "-b:v".into(),
-                        "0".into(),
-                        "-movflags".into(),
-                        "+faststart".into(),
-                    ]
-                } else {
-                    vec![
-                        "-c:v".into(),
-                        "libx264".into(),
-                        "-preset".into(),
-                        "medium".into(),
-                        "-crf".into(),
-                        ["26", "20", "16"][q].into(),
-                        "-movflags".into(),
-                        "+faststart".into(),
-                    ]
-                },
+                h264_args(&e, q),
             )
         }
         Format::Webm => (

@@ -201,7 +201,7 @@ impl Paint {
                             ResizeMode::Crop => ((1.0, 1.0), ((w - ow) * anchor.0 / 2, (h - oh) * anchor.1 / 2)),
                             _ => ((w as f32 / ow as f32, h as f32 / oh as f32), (0, 0)),
                         };
-                        self.reshape_canvas(d, ("scale", "Resize canvas"), Some(frame), resize);
+                        self.reshape_canvas(d, ("scale", "Resize canvas"), layers::Remap::framed(frame.0, frame.1), resize);
                     }
                 }
                 if answer.waiting() {

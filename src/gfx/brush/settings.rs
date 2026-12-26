@@ -514,7 +514,7 @@ pub const TABLE: &[S] = &[
         "Watercolour: the pigment settles into the paper's grain, lighter on its peaks",
     ),
     s("wet_time", "Wet paint & mixing", "Stays wet", n(0.0, 60.0, 8.0, "s"), "How long the paper stays wet for the next stroke"),
-    s("mix_on", "Wet paint & mixing", "Colour mixing", K::B(false), "Paint picks up the colours under it"),
+    s("mix_on", "Wet paint & mixing", "Mix with the canvas", K::B(false), "Paint picks up the colours under it"),
     s("smear", "Wet paint & mixing", "Smear", n(0.0, 100.0, 0.0, "%"), "Drags the picture under the brush along the stroke"),
     s("smear_colour", "Wet paint & mixing", "Smear colour", n(0.0, 100.0, 0.0, "%"), "Smears the tip's own colours in too"),
     s(

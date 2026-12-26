@@ -118,7 +118,12 @@ impl TeamTab {
             let (cards, commits) = work_of(&self.work.data, m);
             theme::section(ui, &crate::util::text::pl(format!("{whose} open card(s) in this project: {}", cards.len())));
             if cards.is_empty() {
-                ui.label(RichText::new("None. Give them a card on Board to make the work theirs.").color(theme::TEXT_MUTED));
+                let hint = if you {
+                    "None. Take a card on Board to make the work yours."
+                } else {
+                    "None. Give them a card on Board to make the work theirs."
+                };
+                ui.label(RichText::new(hint).color(theme::TEXT_MUTED));
             }
             for t in cards.iter().take(CARDS) {
                 let ink = match t.state {
@@ -133,7 +138,11 @@ impl TeamTab {
             if self.work.data.git.is_some() {
                 theme::section(ui, &crate::util::text::pl(format!("{whose} recent commit(s): {}", commits.len())));
                 if commits.is_empty() && m.email.trim().is_empty() {
-                    let hint = "Add the e-mail their commits use, or their GitHub name, to match their commits.";
+                    let hint = if you {
+                        "Add the e-mail your commits use, or your GitHub name, to match your commits."
+                    } else {
+                        "Add the e-mail their commits use, or their GitHub name, to match their commits."
+                    };
                     ui.label(RichText::new(hint).color(theme::TEXT_MUTED));
                 }
                 let now = crate::util::time::unix_now();

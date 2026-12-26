@@ -52,17 +52,39 @@ func _record_state(label: String, o: Object, before: Dictionary, nomerge := fals
 	if not now.is_empty():
 		_record({"k": "state", "obj": o, "label": label, "old": old, "new": now, "nomerge": nomerge, "res_only": res_only})
 
+const ANCHOR_PROPS: Array = ["anchor_left", "anchor_top", "anchor_right", "anchor_bottom", "offset_left", "offset_top", "offset_right", "offset_bottom", "grow_horizontal", "grow_vertical"]
+# Setting a preset writes the anchors, offsets and growth, so these come after it both on the way back and on the way forward.
+# It also turns layout_mode to anchors, so an undo (last to first) puts the mode back after the preset.
+const LAYOUT_PROPS: Array = ANCHOR_PROPS + ["layout_mode", "anchors_preset"] + ANCHOR_PROPS
+# What a container also sets on what is in it.
+const PLACE_PROPS: Array = ["rotation", "scale"] + LAYOUT_PROPS
+
+# Where a screen part stands. Taking it out of its parent forgets some of it, and a container writes over the rest.
+func _place_of(n: Node) -> Dictionary:
+	var out := {}
+	if n is Control:
+		for prop in PLACE_PROPS:
+			out[prop] = n.get(prop)
+	return out
+
+func _put_in_place(n: Node, place: Dictionary):
+	if not place.is_empty():
+		for prop in PLACE_PROPS:
+			n.set(prop, place[prop])
+
 # Puts a node under another one, at a place among its children (-1: last). `stay`: it keeps its place in the world.
 func _put_under(n: Node, to: Node, at := -1, stay := false):
 	var kept = n.global_transform if stay and (n is Node2D or n is Node3D) else null
 	var owners := _owners(n)
+	# It gets another name where a node there already has its own.
+	var old_name := n.name
 	var gone := _rm(n)
 	to.add_child(n, true)
 	for d in owners:
 		d.owner = scene
 	if at >= 0:
 		to.move_child(n, mini(at, to.get_child_count() - 1))
-	_record({"k": "reparent", "node": n, "old_parent": gone["parent"], "old_idx": gone["idx"], "new_parent": to, "new_idx": n.get_index(), "owners": owners})
+	_record({"k": "reparent", "node": n, "old_parent": gone["parent"], "old_idx": gone["idx"], "new_parent": to, "new_idx": n.get_index(), "owners": owners, "old_name": old_name, "new_name": n.name, "old_place": gone["place"]})
 	if kept != null and n.global_transform != kept:
 		var before = n.transform
 		n.global_transform = kept
@@ -264,6 +286,7 @@ func _toggle(e: Dictionary):
 		e["parent"] = p
 		e["idx"] = n.get_index()
 		e["owners"] = _owners(n)
+		e["place"] = _place_of(n)
 		p.remove_child(n)
 		e["present"] = false
 	else:
@@ -272,6 +295,7 @@ func _toggle(e: Dictionary):
 		p.move_child(n, min(int(e["idx"]), p.get_child_count() - 1))
 		for d in e["owners"]:
 			d.owner = e["owners"][d]
+		_put_in_place(n, e["place"])
 		e["present"] = true
 
 # The animated sprite that plays in the view, and the animation and frame the scene keeps for it.
@@ -356,11 +380,17 @@ func _apply(e: Dictionary, backwards: bool):
 			var i: int = e["old_idx"] if backwards else e["new_idx"]
 			var owners: Dictionary = e["owners"] if e.has("owners") else _owners(n)
 			var back: bool = backwards or not e.has("owners")
+			# Without an old place it only went to another spot in the same parent, so it stands where it stood.
+			var place: Dictionary = _place_of(n) if not e.has("old_place") else (e["old_place"] if backwards else {})
 			n.get_parent().remove_child(n)
+			# Only a name that changed: a game can hold names such as "100%", which Godot reads but does not let anyone set.
+			if e.has("old_name") and e["old_name"] != e["new_name"]:
+				n.name = e["old_name"] if backwards else e["new_name"]
 			p.add_child(n, true)
 			for d in owners:
 				d.owner = owners[d] if back else scene
 			p.move_child(n, min(i, p.get_child_count() - 1))
+			_put_in_place(n, place)
 		"multi":
 			var list: Array = e["entries"]
 			if backwards:

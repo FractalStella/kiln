@@ -6,7 +6,7 @@ fn e2e_breakpoint_roundtrip() {
     let (Ok(bin), Ok(proj)) = (std::env::var("KILN_GODOT"), std::env::var("KILN_TEST_PROJECT")) else { return };
     let (bin, proj) = (std::path::PathBuf::from(bin), std::path::PathBuf::from(proj));
     let script = crate::modules::forge::tabs::forge::write_host_files(&proj).unwrap();
-    crate::modules::forge::tabs::forge::host::import_project(&bin, &proj, false).unwrap();
+    crate::modules::forge::tabs::forge::host::import_project(&bin, &proj, false, &crate::modules::working("Import")).unwrap();
     let d = Dbg::listen(None).unwrap();
     let mut h = Host::start(&bin, &proj, &script, None, Some(d.port)).unwrap();
     let t0 = std::time::Instant::now();

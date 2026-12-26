@@ -168,7 +168,7 @@ impl Board {
         let gone: Vec<&Card> = ids.iter().filter_map(|id| card(bd, *id)).collect();
         let what = match gone.as_slice() {
             [] => return,
-            [c] => format!("Deleted “{}”", c.title),
+            [c] => format!("Deleted “{}”", c.name()),
             many => crate::util::text::pl(format!("Deleted {} card(s)", many.len())),
         };
         // A step of its own, so that the button below the board takes back only this.
@@ -211,8 +211,10 @@ impl Board {
             let mut n = self.doc.boards[b].columns[c].cards[i].clone();
             self.doc.boards[b].next_id += 1;
             n.id = self.doc.boards[b].next_id;
-            n.title = format!("{} (copy)", n.title);
+            n.title = format!("{} (copy)", n.name());
             n.comments.clear();
+            // The other cards wait for the original only.
+            n.blocks.clear();
             n.log = vec![(today_s(), format!("Copied from {}", key(&self.doc.boards[b], id)))];
             out.push(n.id);
             self.doc.boards[b].columns[c].cards.insert(i + 1, n);

@@ -42,6 +42,8 @@ fn labels_hide_class_names() {
     assert_eq!(label("CharacterBody3D"), "Mover");
     assert_eq!(label("NavigationRegion3D"), "Navigation Region");
     assert_eq!(pretty("VisibleOnScreenNotifier2D"), "Visible On Screen Notifier");
+    assert_eq!(pretty("HTTPRequest"), "HTTP Request");
+    assert_eq!(pretty("GPUParticles3D"), "GPU Particles");
 }
 
 #[test]

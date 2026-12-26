@@ -58,6 +58,45 @@ pub fn game_of(path: &Path) -> Option<PathBuf> {
     path.ancestors().find(|folder| is_game(folder)).map(Path::to_path_buf)
 }
 
+/// The scene Play starts from, as its res:// path. Godot writes it by path or, since 4.4, by the scene's uid://.
+pub fn main_scene(game: &Path) -> Option<String> {
+    let value = super::kgame::get(&settings_text(game), "application/run/main_scene")?;
+    let scene = value.trim().trim_matches('"');
+    if scene.starts_with("uid://") {
+        return scene_by_uid(game, scene);
+    }
+    (!scene.is_empty()).then(|| scene.to_string())
+}
+
+/// What `scene_by_uid` found last, or that there was nothing: menus ask every frame, and looking reads every scene.
+struct Looked {
+    game: PathBuf,
+    uid: String,
+    scene: Option<PathBuf>,
+    at: std::time::Instant,
+}
+static LOOKED: std::sync::Mutex<Option<Looked>> = std::sync::Mutex::new(None);
+/// How long a uid that no scene has is not looked for again.
+const MISSING_FOR: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// The scene whose first line holds `uid`.
+fn scene_by_uid(game: &Path, uid: &str) -> Option<String> {
+    let has_uid = |file: &Path| super::auto_export::file_uid(file).is_some_and(|found| found == uid);
+    let res = |file: &Path| crate::lang::gdscript::project::res_path(game, file);
+    let mut last = LOOKED.lock().unwrap_or_else(|broken| broken.into_inner());
+    if let Some(looked) = last.as_ref().filter(|looked| looked.game == game && looked.uid == uid) {
+        match &looked.scene {
+            Some(file) if has_uid(file) => return Some(res(file)),
+            None if looked.at.elapsed() < MISSING_FOR => return None,
+            _ => {}
+        }
+    }
+    let scene = crate::util::files::source_files(game, &["tscn"]).into_iter().find(|file| has_uid(file));
+    let found = scene.as_deref().map(res);
+    *last = Some(Looked { game: game.to_path_buf(), uid: uid.to_string(), scene, at: std::time::Instant::now() });
+    found
+}
+
 /// The Godot project `path` is in, a Kiln game or a stock Godot one: exports can go into either.
 pub fn godot_root(path: &Path) -> Option<PathBuf> {
     path.ancestors().find(|folder| is_game(folder) || folder.join(GODOT_FILE).is_file()).map(Path::to_path_buf)

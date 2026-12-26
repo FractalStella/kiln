@@ -321,8 +321,8 @@ impl Engine {
                     notify(Level::Info, "Importing the project's assets…");
                     let c = crate::ui::files::ctx();
                     std::thread::spawn(move || {
-                        let _working = crate::modules::working("Importing assets");
-                        let r = host::import_project(&bin, &p, true);
+                        let working = crate::modules::working("Importing assets");
+                        let r = host::import_project(&bin, &p, true, &working);
                         notify(
                             if r.is_ok() { Level::Success } else { Level::Error },
                             match r {

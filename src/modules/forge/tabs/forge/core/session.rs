@@ -289,8 +289,8 @@ impl Engine {
         self.status = "Importing the project and warming up the kiln…".into();
         self.sent_size = (0, 0);
         std::thread::spawn(move || {
-            let _working = crate::modules::working("Starting the engine");
-            let r = host::import_project(&bin, &p, false)
+            let working = crate::modules::working("Starting the engine");
+            let r = host::import_project(&bin, &p, false, &working)
                 .and_then(|_| Host::start(&bin, &p, &script, Some(c.clone()), if inproc() { dbg_port } else { None }));
             let _ = tx.send(r);
             c.request_repaint();
@@ -379,13 +379,7 @@ impl Engine {
             return Some(s);
         }
         let root: PathBuf = self.project()?;
-        let text: String = std::fs::read_to_string(root.join(crate::project::godot::GAME_FILE)).ok()?;
-        let raw: String = pcfg::get(&text, "application/run/main_scene")?.trim().trim_matches('"').to_string();
-        let res: String = if raw.starts_with("uid://") { scene_by_uid(&root, &raw)? } else { raw };
-        if res.is_empty() || !root.join(res.trim_start_matches("res://")).is_file() {
-            return None;
-        }
-        Some(res)
+        crate::project::godot::main_scene(&root).filter(|res| root.join(res.trim_start_matches("res://")).is_file())
     }
 
     pub(super) fn set_main_scene(&mut self, res: &str) {
