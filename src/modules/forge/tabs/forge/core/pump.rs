@@ -285,12 +285,19 @@ impl Engine {
                 }
             }
         }
-        if let Some(change) = v["live"][0].as_str() {
-            let args = &v["live"][1];
+        // One change, or the list of them that a call for several nodes made.
+        let live = &v["live"];
+        let changes = if live[0].is_string() { std::slice::from_ref(live) } else { live.as_array().map_or(&[][..], Vec::as_slice) };
+        let mut deleted = HashSet::new();
+        for live in changes {
+            let (Some(change), args) = (live[0].as_str(), &live[1]) else { continue };
             self.live_push(change, args);
             if let ("delete", Some(path)) = (change, args[0].as_str()) {
-                self.deselect(path);
+                deleted.insert(path);
             }
+        }
+        if !deleted.is_empty() {
+            self.deselect(&deleted);
         }
         if let Some(s) = &mut self.scene {
             if let Some(d) = v["dirty"].as_bool() {
@@ -467,14 +474,7 @@ impl Engine {
                 self.xf.x.arrange.under_mouse = crate::util::json::strings(&v["paths"]);
             }
             Rk::Boxed => {
-                let paths: Vec<String> = crate::util::json::strings(&v["paths"]);
-                self.xf.multi_from = None;
-                if let Some(f) = paths.first().cloned() {
-                    self.xf.multi = if paths.len() > 1 { paths } else { vec![] };
-                    self.select(f);
-                } else {
-                    self.xf.multi.clear();
-                }
+                self.pick_all(crate::util::json::strings(&v["paths"]));
             }
             Rk::Stats => {
                 if self.game_host.is_none() {
@@ -541,6 +541,10 @@ impl Engine {
                         let p = p.to_string();
                         self.select(p);
                     }
+                }
+                // What a call for several nodes made or moved (host/seltools.gd).
+                if v["picked"].is_array() {
+                    self.pick_all(crate::util::json::strings(&v["picked"]));
                 }
             }
             Rk::Classes => {

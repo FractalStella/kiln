@@ -24,6 +24,9 @@ call("undo"); check("2d undo", props("S")["position"] == "Vector2(100, 50)" and 
 call("snap", [{"on": False}]); call("add", [".", "Node2D", "T"])
 call("xbegin", [["S", "T"]]); call("xdrag", ["move", 5, 7]); call("xend"); check("multi move", props("T")["position"] == "Vector2(5, 7)" and props("S")["position"] == "Vector2(105, 57)")
 check("copy", call("copy", [["S"]])["count"] == 1); check("paste", call("paste", ["T"])["paths"] == ["T/S"])
+inner = props("T/S")["position"]
+call("xbegin", [["T", "T/S"]]); call("xdrag", ["move", 10, 0]); call("xend"); check("a node picked with the one that holds it moves once", props("T")["position"] == "Vector2(15, 7)" and props("T/S")["position"] == inner)
+call("undo")
 check("group", call("group", [["S", "T"]])["path"] == "Group")
 check("ungroup", call("ungroup", ["Group"])["ok"] and len(call("pick_rect", [0, 0, 1200, 800])["paths"]) >= 2)
 check("pick_rect", len(call("pick_rect", [0, 0, 1200, 800])["paths"]) >= 2)

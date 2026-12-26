@@ -2,23 +2,51 @@ extends "build3d.gd"
 
 # The calls behind the tools for the selection (src/modules/forge/tabs/forge/stage/pick_tools.rs). Each one is one undo step.
 
+# The steps of `each` in the history, where the call's own name does not say it.
+const EACH_SAYS := {"dup": "Duplicate", "poly_uv": "Change UV", "poly_bones": "Change bone weights", "bone_pose": "Change bone pose"}
+
+func _each_says(method: String, rest: Array) -> String:
+	match method:
+		"set":
+			return "Set " + str(rest[1]).replace("_", " ")
+		"set_plain":
+			return "Set " + str(rest[0].keys()[0]).replace("_", " ")
+		"lock":
+			return "Lock" if rest[0] else "Unlock"
+	return EACH_SAYS.get(method, method.replace("_", " ").capitalize())
+
 # a = [method, paths, the arguments after the path]: one call for every selected node, as one undo step.
 func _api_each(a):
 	var made := records_made
 	var reply := _ok()
 	var failed := ""
+	var live := []
+	var picked := []
+	var done := 0
 	for path in a[1]:
 		var one: Dictionary = call("_api_" + str(a[0]), [path] + a[2])
+		if one.has("live"):
+			live.append(one["live"])
 		if one.get("ok", false):
 			reply = one
+			done += 1
+			if one.has("path"):
+				picked.append(one["path"])
 		else:
 			failed = str(one.get("err", ""))
-	_one_step(made, str(a[0]).replace("_", " ").capitalize() + " (" + str(a[1].size()) + " nodes)")
-	# A new node is selected after a call; of several, none stands for all.
+	_one_step(made, _each_says(str(a[0]), a[2]) + " (" + str(done) + " nodes)")
+	# A new node is selected after a call; of several, all of them.
 	if a[1].size() > 1:
 		reply.erase("path")
-		reply.erase("live")
-	return reply if failed == "" else _err(failed)
+		if picked.size() == a[1].size():
+			reply["picked"] = picked
+	# The steps are counted again, now that they are one.
+	reply.merge(_ok(), true)
+	if failed != "":
+		reply = _err(failed)
+	# What a running game does too, in the order it happened.
+	reply["live"] = live
+	return reply
 
 func _prop_entry(target: Object, prop: String, now) -> Dictionary:
 	var old = target.get(prop)

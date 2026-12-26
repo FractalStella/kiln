@@ -141,7 +141,7 @@ impl Engine {
             return;
         }
         // The others are in the reply: Forge may refuse them.
-        if matches!(m, "set" | "add" | "instance") {
+        if matches!(m, "set" | "add" | "instance") || (m == "each" && args[0] == "set") {
             self.live_push(m, &args);
         }
         if m == "save" {
@@ -350,9 +350,19 @@ impl Engine {
         self.xf.x.anim_stale = true;
     }
 
-    /// A deleted node is picked no more; the rest of what was picked stays.
-    pub(super) fn deselect(&mut self, path: &str) {
-        let gone = |picked: &str| picked.strip_prefix(path).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
+    /// These nodes are picked, the first as the main one; without any, the main one stays.
+    pub(super) fn pick_all(&mut self, paths: Vec<String>) {
+        self.xf.multi_from = None;
+        let first = paths.first().cloned();
+        self.xf.multi = if paths.len() > 1 { paths } else { vec![] };
+        if let Some(first) = first {
+            self.select(first);
+        }
+    }
+
+    /// Deleted nodes are picked no more; the rest of what was picked stays.
+    pub(super) fn deselect(&mut self, deleted: &HashSet<&str>) {
+        let gone = |picked: &str| deleted.contains(picked) || pick_tools::inside_any(picked, deleted);
         self.xf.multi.retain(|picked| !gone(picked));
         if gone(&self.sel) {
             let next = self.xf.multi.first().cloned().unwrap_or_else(|| ".".into());

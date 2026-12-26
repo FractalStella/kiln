@@ -86,3 +86,12 @@ fn duplicates_and_inner_edits_reach_the_running_game() {
         vec!["scene:live_res_path", "scene:live_res_prop"]
     );
 }
+
+#[test]
+fn a_change_of_several_nodes_reaches_each_of_them() {
+    let of = |method: &str, args: Value| messages(method, &args, &mut 0);
+    let all = of("each", json!(["set", ["A", "B/C"], [[], "visible", "false"]]));
+    let single = ["A", "B/C"].map(|path| of("set", json!([path, [], "visible", "false"])));
+    let sent = |list: &[(&'static str, Vec<Var>)]| list.iter().map(|(name, _)| *name).collect::<Vec<_>>();
+    assert_eq!(sent(&all), sent(&single.concat()));
+}

@@ -579,8 +579,8 @@ impl Engine {
         }
         let picked = self.arrange_targets();
         // A node goes along with the node it is in; naming it too would copy it twice, or delete one that is gone.
-        let inside = |a: &str, b: &str| a.strip_prefix(b).is_some_and(|rest| rest.starts_with('/'));
-        picked.iter().filter(|a| !picked.iter().any(|b| inside(a, b))).cloned().collect()
+        let all: HashSet<&str> = picked.iter().map(String::as_str).collect();
+        picked.iter().filter(|path| !pick_tools::inside_any(path, &all)).cloned().collect()
     }
 
     /// The one place Cut/Copy/Paste/Duplicate/Delete of the picked nodes turn into host calls: the Edit menu and the keys use it.
@@ -594,16 +594,8 @@ impl Engine {
         }
         match edit {
             NodeEdit::Paste => acts.push(Act::Call("paste", json!([self.paste_parent()]), Rk::Mut)),
-            NodeEdit::Duplicate => {
-                for target in &targets {
-                    acts.push(Act::Call("dup", json!([target]), Rk::Mut));
-                }
-            }
-            NodeEdit::Cut | NodeEdit::Delete => {
-                for target in &targets {
-                    acts.push(Act::Call("delete", json!([target]), Rk::Mut));
-                }
-            }
+            NodeEdit::Duplicate => acts.push(pick_tools::for_nodes("dup", &targets, json!([]))),
+            NodeEdit::Cut | NodeEdit::Delete => acts.push(pick_tools::for_nodes("delete", &targets, json!([]))),
             NodeEdit::Copy => {}
         }
     }

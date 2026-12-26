@@ -1,3 +1,4 @@
+use super::super::scene_ops::NodeEdit;
 use super::*;
 use std::collections::BTreeSet;
 
@@ -138,4 +139,64 @@ fn a_tile_tool_picked_again_stays_in_the_hand() {
     }
     engine.drop_pick_tool();
     assert!(!engine.holds_pick_tool());
+}
+
+#[test]
+fn thousands_of_picked_nodes_share_their_tools() {
+    let names: Vec<String> = (0..5000).map(|i| format!("Coin{i}")).collect();
+    let mut nodes: Vec<(&str, &str)> = names.iter().map(|name| (name.as_str(), "Sprite2D")).collect();
+    nodes.push(("Label", "Label"));
+    let mut engine = engine(&nodes);
+    let one = engine.pick_list();
+    engine.xf.multi = names.clone();
+    let all = engine.pick_list();
+    assert!(one.iter().all(|tool| all.contains(tool)));
+    engine.xf.multi.push("Label".into());
+    assert!(engine.pick_list().iter().all(|tool| Tool::of("Label").contains(tool)));
+    engine.xf.multi.push("Gone".into());
+    assert!(engine.pick_list().is_empty(), "a node that is not in the scene has no tools");
+}
+
+#[test]
+fn the_scenes_root_is_never_in_a_container() {
+    let mut engine = engine(&[("Name", "Label")]);
+    engine.scene.as_mut().unwrap().tree["c"] = "VBoxContainer".into();
+    assert!(engine.why_not(Tool::Anchors).is_some() && engine.why_not(Tool::SizeIn).is_none());
+    engine.sel = ".".into();
+    assert!(engine.why_not(Tool::Anchors).is_none() && engine.why_not(Tool::SizeIn).is_some());
+}
+
+#[test]
+fn an_edit_of_several_nodes_is_one_call() {
+    let mut engine = engine(&[("Box", "Node2D"), ("Boxes", "Node2D"), ("Coin", "Node2D")]);
+    let calls = |engine: &Engine, edit: NodeEdit| {
+        let mut acts = vec![];
+        engine.node_edit(edit, &mut acts);
+        let call = |act: Act| if let Act::Call(method, args, _) = act { (method, args) } else { panic!("not a call") };
+        acts.into_iter().map(call).collect::<Vec<_>>()
+    };
+    engine.xf.multi = ["Box/Lid", "Box", "Boxes"].map(String::from).to_vec();
+    assert_eq!(calls(&engine, NodeEdit::Delete), [("each", json!(["delete", ["Box", "Boxes"], []]))], "a lid goes with its box");
+    engine.xf.multi.clear();
+    engine.sel = "Coin".into();
+    assert_eq!(calls(&engine, NodeEdit::Duplicate), [("dup", json!(["Coin"]))]);
+}
+
+#[test]
+fn deleted_nodes_are_picked_no_more() {
+    let mut engine = engine(&[("Box", "Node2D"), ("Boxes", "Node2D"), ("Coin", "Node2D")]);
+    engine.xf.multi = ["Box/Lid", "Boxes", "Coin"].map(String::from).to_vec();
+    engine.sel = "Box/Lid".into();
+    engine.handle(Rk::Mut, json!({"ok": true, "live": [["delete", ["Box"]]]}));
+    assert_eq!((engine.sel.as_str(), engine.xf.multi.len()), ("Boxes", 2));
+    engine.handle(Rk::Mut, json!({"ok": true, "live": [["delete", ["Boxes"]], ["delete", ["Coin"]]]}));
+    assert_eq!((engine.sel.as_str(), engine.xf.multi.len()), (".", 0));
+}
+
+#[test]
+fn copies_of_several_nodes_are_picked() {
+    let mut engine = engine(&[("Box", "Node2D"), ("Coin", "Node2D"), ("Box2", "Node2D"), ("Coin2", "Node2D")]);
+    engine.xf.multi = ["Box", "Coin"].map(String::from).to_vec();
+    engine.handle(Rk::Mut, json!({"ok": true, "picked": ["Box2", "Coin2"]}));
+    assert_eq!((engine.sel.as_str(), engine.xf.multi.clone()), ("Box2", vec!["Box2".to_string(), "Coin2".into()]));
 }
