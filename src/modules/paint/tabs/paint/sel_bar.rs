@@ -14,6 +14,9 @@ fn field(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) {
     });
 }
 
+/// The widest the More menu gets: its amounts stand at the right end, so without this it takes the menu's whole room.
+const MENU_W: f32 = 200.0;
+
 /// What a button of the bar under the selection asks for.
 enum Act {
     Fill,
@@ -97,6 +100,7 @@ impl Paint {
                                 }
                             }
                             crate::ui::menu::icon(ui, "dots", "More: Feather, and how many pixels Grow, Shrink and Feather use", |ui| {
+                                ui.set_max_width(MENU_W);
                                 if crate::ui::menu::item(ui, "liquid", "Feather")
                                     .on_hover_text("Soften the edge by the Feather amount")
                                     .clicked()

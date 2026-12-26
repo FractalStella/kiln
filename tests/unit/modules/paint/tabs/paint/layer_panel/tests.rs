@@ -74,3 +74,29 @@ fn the_layer_menu_leaves_no_filter_preview_behind() {
     assert!(paint.live.is_none());
     assert_eq!(d.stack.pixels(k, &d.buf).px, clean, "the layer under the new one is as it was");
 }
+
+/// Delete with the pointer over the Layers panel is the layer's, and never erases its pixels.
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "slow: needs the headless GPU, run by tools/test.sh window"]
+fn delete_over_the_layers_asks_for_the_layer_and_keeps_its_pixels() {
+    use crate::modules::{Shared, TabCtx};
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    let id = paint.add_tex(&mut cx, "t", 4, 4, [0u8, 0, 255, 255].repeat(4 * 4));
+    let mut doc = paint.load_doc(&cx, id).unwrap();
+    let before = doc.buf.px.clone();
+    paint.select_all(&mut doc);
+    paint.queued.push("erase_selection");
+    paint.layer_list.under_pointer = true;
+    paint.run_queued(Some(&mut doc));
+    assert!(paint.layer_list.delete_wanted);
+    assert_eq!(doc.buf.px, before);
+    paint.layer_list.delete_wanted = false;
+    paint.queued.push("erase_selection");
+    paint.run_queued(Some(&mut doc));
+    assert!(!paint.layer_list.delete_wanted, "away from the panel it is the picture's again");
+    assert_ne!(doc.buf.px, before);
+}

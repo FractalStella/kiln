@@ -144,6 +144,8 @@ impl Paint {
                 layer_marks_doc: None,
                 layer_drag: None,
                 fx_drag: None,
+                under_pointer: false,
+                delete_wanted: false,
             },
             brushes: parts::BrushPanel {
                 brushes_mine: brush_panel::load_mine(),

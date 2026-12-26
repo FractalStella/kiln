@@ -213,6 +213,8 @@ impl Board {
             n.id = self.doc.boards[b].next_id;
             n.title = format!("{} (copy)", n.title);
             n.comments.clear();
+            // The other cards wait for the original only.
+            n.blocks.clear();
             n.log = vec![(today_s(), format!("Copied from {}", key(&self.doc.boards[b], id)))];
             out.push(n.id);
             self.doc.boards[b].columns[c].cards.insert(i + 1, n);

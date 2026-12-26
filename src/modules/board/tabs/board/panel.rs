@@ -276,7 +276,7 @@ impl Board {
             acts.push(Act::Open(at.b, parent));
         }
         let c = card_at(&mut self.doc, at);
-        ui.add(
+        let title = ui.add(
             kit::TextEdit::multiline(&mut c.title)
                 .id(egui::Id::unique(("board_title", at.b, at.id)))
                 .hint_text("Card title")
@@ -284,6 +284,9 @@ impl Board {
                 .desired_width(f32::INFINITY)
                 .font(FontId::new(text::HEADING, theme::semibold())),
         );
+        if self.name_it.take_if(|id| *id == at.id).is_some() {
+            title.request_focus();
+        }
         ui.add_space(size::GAP_S);
     }
 

@@ -155,7 +155,8 @@ pub fn btn_icon_wide(ui: &mut egui::Ui, id: &str, text: &str, min_width: f32) ->
 
 /// `btn` that can be off: greyed out, and its disabled tooltip still shows.
 pub fn btn_if(ui: &mut egui::Ui, enabled: bool, text: impl Into<egui::WidgetText>) -> egui::Response {
-    ui.add_enabled_ui(enabled, |ui| btn_any(ui, text)).inner
+    // Not in a child `Ui` of its own: in a row that wraps, that child would get only what is left of the line.
+    ui.add_enabled(enabled, |ui: &mut egui::Ui| btn_any(ui, text))
 }
 
 /// `btn` for anything that can become button text: plain text gets its icon, styled text stays as styled.

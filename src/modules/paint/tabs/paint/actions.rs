@@ -190,6 +190,8 @@ impl Paint {
     /// Any other action first finishes the stroke under way and commits an open transform; view actions leave both.
     pub(super) fn run_queued(&mut self, mut doc: Option<&mut Doc>) {
         let queued = std::mem::take(&mut self.queued);
+        // Taken every frame: a panel that is closed or folded does not draw, so it could not say the pointer left.
+        let over_layers = std::mem::take(&mut self.layer_list.under_pointer);
         if self.dialog.is_some() {
             return;
         }
@@ -203,6 +205,10 @@ impl Paint {
                     self.finish_drag(d);
                     self.xform_commit(d);
                 }
+            }
+            if id == ERASE.id && over_layers {
+                self.layer_list.delete_wanted = true;
+                continue;
             }
             self.run_action(id, doc.as_deref_mut());
         }

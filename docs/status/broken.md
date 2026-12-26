@@ -2,6 +2,8 @@
 
 One line per bug: what happens, where, how to see it. Delete the line when fixed; the commit message says how.
 
+- Text in Japanese, Chinese or Korean is invisible everywhere in Kiln's window (names, notes, cards, stories), because no font it carries has those letters. The way out is eframe's `system_fonts`, a new dependency: waits for the owner.
+- Paint's guides stay where they are when the canvas is resized, cropped, turned or flipped; drawing rulers and the mirror line follow. They are kept beside the layers (`aids.rs`), so moving them needs a place in `Step::Canvas` to stay one undo.
 - Ink with `->->`, or a tunnel followed by a divert (`-> dream -> hub`), on the same line as a choice does not compile, or does not open in a game ("Was not able to resolve a not optional path"): bladeink-compiler 2.1.0 reads it wrong. On a line of its own it works; Story itself writes no tunnels.
 - F1, menus and tooltips show only the first keys of an action, never its `also` keys (Alt+Backspace for Paint's Fill selection, Backspace for Delete in most modules): `ui::keymap::keys_label` leaves them out (design review of PR 394).
 - Forge's file dialogs use fixed keys (`kasset_import`, `ps_pick2`, `frames_from_pictures`...): with two projects open in Forge, the answer goes to the one in front when the dialog closes. Fix: `ui::files::Asker` per project, as Fonts and Ref do (read in the code 2026-12-25, not tried).

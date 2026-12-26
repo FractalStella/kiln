@@ -65,7 +65,7 @@ impl Commit {
                             fix = Some((file.clone(), vcs::conflict_text(&self.project, file)));
                         }
                         let why = "The file still has conflict markers (<<<<<<<, =======, >>>>>>>)";
-                        if theme::enabled_group(ui, !marked, why, |ui| theme::btn(ui, "Mark as fixed")).inner.clicked() {
+                        if theme::btn_if(ui, !marked, "Mark as fixed").on_disabled_hover_text(why).clicked() {
                             fixed = Some(file.clone());
                         }
                     });

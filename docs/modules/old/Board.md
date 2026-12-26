@@ -8,7 +8,7 @@
 ## Layout
 Picture: board.png of the accepted pictures. From the top: the open boards as tabs (`ui::open_items::Strip::show_own`, with Board's own menu rows), joined to one bar; the columns; the status bar. The first card starts under 125 px of the window, Kiln's top bar included (a test checks it).
 - Bar: the five views, My cards, Filter; at the right Search (/), Show (swimlanes, two boards side by side, what cards say), New card (N), Board's one filled button. Export in the top bar is quiet.
-- A card: picture, title, owner and due date; then one quiet line (priority, labels, counts, key), where Show picks what is on it. Types and estimates are off at first.
+- A card: picture, title, owner and due date; then one quiet line (priority, labels, counts, key), where Show picks what is on it. Types and estimates are off at first. Counts that do not fit beside the rest get lines of their own.
 - A picked card opens its panel on the shared dock host (`docks.rs`): it docks, floats, folds, or opens large from its header menu. It stands beside the columns (they scroll sideways, the picked card is brought into view); only where the host has folded its side to icons it lies over them. Closing it lets go of the card. Several picked cards have their own rows in the same place.
 - The panel: key and what it is part of; ⋯ has icon, cover colour, duplicate, copy, archive, delete. Only properties that are set have a row (`Props`), Add property has the rest. Then folded sections; empty ones start shut, Comments is open.
 - Filter: a card under its button, or a panel when it is pinned.

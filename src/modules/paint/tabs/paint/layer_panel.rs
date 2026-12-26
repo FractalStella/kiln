@@ -295,7 +295,10 @@ impl Paint {
             self.layer_list.layer_marks_doc = self.canvases.cur;
         }
         let mut moved: Option<(usize, usize, layers::Place)> = None;
-        if d.stack.can_remove() && crate::theme::delete_here(ui) {
+        self.layer_list.under_pointer = ui.rect_contains_pointer(ui.max_rect());
+        // The shell gives Delete to "Erase selected area" before this panel sees it, so that action asks for it here.
+        let asked = std::mem::take(&mut self.layer_list.delete_wanted);
+        if d.stack.can_remove() && (asked || crate::theme::delete_here(ui)) {
             act = Some(Act::Delete);
         }
         self.layer_controls(ui, d, &mut changed, &mut new_reference);
