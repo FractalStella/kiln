@@ -36,7 +36,7 @@ See [[GDScript]]. The engine tab gained script editing with highlighting, Intell
 ## Gotchas
 - `pkill -f scons` inside a Bash call kills the call itself: use `pgrep -f 'godot-venv/bin/sco[n]s'`.
 - Windows host is cross-built (`tools/build_engine_windows.sh`); macOS was dropped by the owner. The main engine is GDScript only (module_mono_enabled=no); C# uses the separate .NET engine pack (`tools/package_csharp.sh`), swapped in when a project needs it.
-- First start imports the project headless (`--import`), then starts the host.
+- Every start imports the project headless (`--import`) first when `needs_import` finds files the engine has not seen, then starts the host.
 
 ## R10 transform tools
 Host: `snap`, `xbegin([paths])`, `xdrag(mode,...)` (absolute from the drag start, snapping done host-side), `xend` (one undo entry per changed property), `copy/paste/group/pick_rect`. `info` for 3D also returns `rg` (projected rings for the rotate gizmo). Client: Xf state in engine.rs, view.rs draws gizmos by tool (Q/W/E/R, Y snap, T local). Test: tools/xform_test.sh.

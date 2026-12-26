@@ -42,3 +42,16 @@ fn every_common_setting_has_a_page_that_shows_it() {
         assert!(shown.contains(&page_of(spec.0)), "{} is on a page that does not draw common settings", spec.0);
     }
 }
+
+#[test]
+fn the_file_wins_over_what_the_engine_started_with() {
+    let list = serde_json::json!([
+        { "n": "application/config/name", "t": 4, "v": "\"Old\"", "d": "\"\"" },
+        { "n": "physics/2d/default_gravity", "t": 3, "v": "500.0", "d": "980.0" },
+    ]);
+    let mut set = PSet::default();
+    set.merge(list.as_array().unwrap(), "[application]\n\nconfig/name=\"New\"\n");
+    let value = |name: &str| set.rows.iter().find(|r| r.name == name).unwrap().val.clone();
+    assert_eq!(value("application/config/name"), "\"New\"");
+    assert_eq!(value("physics/2d/default_gravity"), "980.0", "taken out of the file: back to its default");
+}

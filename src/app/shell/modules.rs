@@ -292,7 +292,7 @@ impl Shell {
             return;
         }
         self.live_poll = Instant::now();
-        let Some(now) = file_time(&path) else { return };
+        let Some(now) = crate::util::files::written_at(&path) else { return };
         let Some(known) = self.live_seen.get(&path).copied() else {
             self.live_seen.insert(path, now);
             return;
@@ -334,7 +334,7 @@ impl Shell {
             return;
         }
         self.live_poll = Instant::now();
-        let Some(now) = file_time(path) else { return };
+        let Some(now) = crate::util::files::written_at(path) else { return };
         let Some(known) = self.live_seen.get(path).copied() else {
             self.live_seen.insert(path.to_path_buf(), now);
             return;

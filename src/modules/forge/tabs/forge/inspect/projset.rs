@@ -501,6 +501,8 @@ pub(super) struct ProjSet {
     pub new_auto: (String, String),
     pub kind: usize,
     pub layers: Vec<String>,
+    /// The same names as the file has them: one typed over them is not saved yet.
+    saved_layers: Vec<String>,
     pub msg: String,
     pub sub: Sub,
     pub g: psettings::PSet,
@@ -520,18 +522,32 @@ impl ProjSet {
     /// Reads the settings file again when something else wrote it, such as the Packages page: a list is written back
     /// whole, so an old one would take out what the other added.
     fn refresh(&mut self, proj: &Path) {
-        if self.loaded && self.seen == written(proj) {
-            return;
+        let now = psettings::settings_written(proj);
+        if !self.loaded || self.seen != now {
+            self.load(proj);
         }
-        self.load(proj);
-        self.g.loaded = false;
+        // A setting changed in its own row is known there already: its page stays as it is.
+        self.g.loaded &= self.g.seen == now;
+    }
+    /// The layer names of the kind shown, as the settings file has them.
+    fn read_layers(&mut self, text: &str) {
+        self.saved_layers = read_layers(text, LAYER_KINDS[self.kind].0);
+        self.layers = self.saved_layers.clone();
     }
     fn load(&mut self, proj: &Path) {
-        self.seen = written(proj);
+        self.seen = psettings::settings_written(proj);
         let t = crate::project::godot::settings_text(proj);
         self.actions = read_actions(&t);
         self.autoloads = read_autoloads3(&t);
-        self.layers = read_layers(&t, LAYER_KINDS[self.kind].0);
+        let typed = std::mem::take(&mut self.layers);
+        let before = std::mem::take(&mut self.saved_layers);
+        self.read_layers(&t);
+        // Names typed but not saved stay, except after Reload.
+        if self.loaded {
+            for (i, name) in typed.into_iter().enumerate().filter(|(i, name)| before[*i].trim() != name.trim()) {
+                self.layers[i] = name;
+            }
+        }
         self.groups = read_groups(&t);
         self.trans = read_list(&t, TRANS_KEY);
         self.plugins = scan_plugins(proj, &t);
@@ -549,10 +565,6 @@ impl ProjSet {
         self.load(proj);
         self.g.loaded = false;
     }
-}
-
-fn written(proj: &Path) -> Option<std::time::SystemTime> {
-    std::fs::metadata(crate::project::godot::settings_file(proj)).and_then(|m| m.modified()).ok()
 }
 
 fn info(ui: &mut egui::Ui, s: &str) {
@@ -1202,7 +1214,7 @@ fn layers_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
             for (i, k) in LAYER_KINDS.iter().enumerate() {
                 if crate::theme::kit::selectable_label(ui, cur == i, k.1).clicked() {
                     st.kind = i;
-                    st.layers = read_layers(&crate::project::godot::settings_text(proj), k.0);
+                    st.read_layers(&crate::project::godot::settings_text(proj));
                 }
             }
         });

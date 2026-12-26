@@ -96,3 +96,25 @@ fn an_edit_keeps_what_another_page_added() {
     let names: Vec<String> = pages.autoloads.iter().map(|a| a.0.clone()).collect();
     assert_eq!(names, ["Music", "KilnSave", "Game"]);
 }
+
+#[test]
+fn a_changed_setting_and_a_typed_layer_name_survive_a_refresh() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = crate::project::godot::settings_file(dir.path());
+    std::fs::write(&file, "config_version=5\n\n[application]\n\nconfig/name=\"Old\"\n").unwrap();
+    let mut pages = ProjSet::default();
+    pages.refresh(dir.path());
+    pages.g.load(dir.path());
+    pages.layers[0] = "Walls".into();
+    pages.g.set_val(dir.path(), "application/config/name", "\"New\"");
+    pages.refresh(dir.path());
+    assert!(pages.g.loaded, "a page's own change does not read the page again");
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+    std::fs::File::options().write(true).open(&file).unwrap().set_modified(later).unwrap();
+    pages.refresh(dir.path());
+    assert!(!pages.g.loaded, "a change from elsewhere does");
+    assert_eq!(pages.layers[0], "Walls");
+    let names = pages.layers.clone();
+    pages.edit(dir.path(), |t| write_layers(t, "2d_physics", &names));
+    assert_eq!(read_layers(&std::fs::read_to_string(&file).unwrap(), "2d_physics")[0], "Walls");
+}

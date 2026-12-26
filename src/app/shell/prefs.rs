@@ -115,10 +115,6 @@ pub fn seed_test_build_dir() {
     }
 }
 
-pub(super) fn file_time(p: &Path) -> Option<std::time::SystemTime> {
-    std::fs::metadata(p).and_then(|m| m.modified()).ok()
-}
-
 pub(super) fn fingerprint(entries: &[(String, Vec<u8>)]) -> u64 {
     let mut h = 0xcbf29ce484222325u64;
     let mut mix = |w: u64| {

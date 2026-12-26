@@ -199,10 +199,9 @@ func _api_set(a):
 	var name: String = a[2]
 	var old = o.get(name)
 	var nv = _parse(o, name, a[3])
-	if nv == null and str(a[3]).begins_with("res://"):
-		return _err("Could not load " + str(a[3]).get_file())
-	if typeof(nv) == TYPE_NIL and a[3] != "" and typeof(old) != TYPE_OBJECT:
-		return _err("Could not read that value")
+	var why := _unread(nv, old, str(a[3]))
+	if why != "":
+		return _err(why)
 	if nv is PackedScene and scene_path != "" and (nv.resource_path == scene_path or _scene_uses(nv.resource_path, scene_path, 0)):
 		return _err("A scene cannot hold itself (it would never finish loading). To restart, call get_tree().reload_current_scene() instead")
 	o.set(name, nv)
@@ -405,8 +404,9 @@ func _api_material_set(a):
 	var name: String = str(a[1])
 	var old = m.get(name)
 	var nv = _parse(m, name, str(a[2]))
-	if typeof(nv) == TYPE_NIL and str(a[2]) != "" and typeof(old) != TYPE_OBJECT:
-		return _err("Could not read that value")
+	var why := _unread(nv, old, str(a[2]))
+	if why != "":
+		return _err(why)
 	m.set(name, nv)
 	_record_prop(m, name, old, m.get(name))
 	return _ok()
