@@ -125,6 +125,12 @@ impl Workspace {
     pub fn owner(&self, file: &Path) -> Option<&Path> {
         self.projects.iter().map(|p| p.folder.as_path()).filter(|f| file.starts_with(f)).max_by_key(|f| f.as_os_str().len())
     }
+    /// The project in this folder, also when the path is written another way (a link, `..`).
+    pub fn known(&self, folder: &Path) -> Option<&Project> {
+        let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        let wanted = real(folder);
+        self.projects.iter().find(|p| p.folder == folder || real(&p.folder) == wanted)
+    }
     pub fn find_mut(&mut self, folder: &Path) -> Option<&mut Project> {
         self.projects.iter_mut().find(|p| p.folder == folder)
     }
@@ -175,9 +181,12 @@ impl Workspace {
         if !folder.is_dir() {
             return Err(anyhow::anyhow!("{} is not a folder", folder.display()));
         }
-        let about = match std::fs::read(folder.join(MARK)).ok().and_then(|b| serde_json::from_slice::<About>(&b).ok()) {
-            Some(a) => a,
-            None => {
+        let about = match std::fs::read(folder.join(MARK)) {
+            // Never written over: it may only hold the marks of a merge.
+            Ok(bytes) => serde_json::from_slice::<About>(&bytes)
+                .map_err(|e| anyhow::anyhow!("{} can't be read: {e}", folder.join(MARK).display()))?,
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+            Err(_) => {
                 let a = About {
                     name: folder.file_name().map_or_else(|| "Project".into(), |n| n.to_string_lossy().to_string()),
                     ..Default::default()

@@ -358,13 +358,15 @@ impl Shell {
     }
 
     pub(super) fn open_file(&mut self, p: PathBuf, ctx: &egui::Context) {
-        // From the command line a path can be relative.
-        let p = std::path::absolute(&p).unwrap_or(p);
+        // From the command line a path can be relative. Windows resolves `..` here, Linux keeps it.
+        let mut p = std::path::absolute(&p).unwrap_or(p);
+        if p.components().any(|part| part == std::path::Component::ParentDir) {
+            p = std::fs::canonicalize(&p).unwrap_or(p);
+        }
         if let Some(folder) = crate::project::workspace::project_at(&p) {
-            if self.ws.projects.iter().any(|known| known.folder == folder) {
-                self.request(Act::Project(Some(folder.to_path_buf())), ctx);
-            } else {
-                self.adopt_folder(folder, ctx);
+            match self.ws.known(folder).map(|project| project.folder.clone()) {
+                Some(known) => self.request(Act::Project(Some(known)), ctx),
+                None => self.adopt_folder(folder, ctx),
             }
             return;
         }

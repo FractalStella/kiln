@@ -1071,7 +1071,7 @@ impl Tab for Pose {
                     self.todo.push("home");
                 }
             });
-            if theme::esc(&ctx) {
+            if theme::esc_heard(&ctx) {
                 if self.joint.is_none_or(|j| j == 0) {
                     self.sel = None;
                 }

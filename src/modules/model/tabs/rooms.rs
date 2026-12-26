@@ -2007,7 +2007,7 @@ impl Tab for Rooms {
                 }
             },
         );
-        if theme::esc(&ctx) {
+        if theme::esc_heard(&ctx) {
             self.sel = None;
         }
         if !ctx.text_edit_focused() {
