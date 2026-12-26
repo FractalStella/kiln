@@ -111,7 +111,7 @@ use sel::*;
 static SCENE: OnceLock<Arc<RwLock<BuildScene>>> = OnceLock::new();
 static LEVEL: OnceLock<Arc<RwLock<BuildScene>>> = OnceLock::new();
 pub fn level_handle() -> Arc<RwLock<BuildScene>> {
-    LEVEL.get_or_init(|| Arc::new(RwLock::new(BuildScene::default()))).clone()
+    LEVEL.get_or_init(|| Arc::new(RwLock::new(BuildScene::new_for(Kind::Level)))).clone()
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
@@ -146,11 +146,11 @@ impl Kind {
 }
 static KEYS: Mutex<Vec<ObjId>> = Mutex::new(Vec::new());
 pub fn scene_handle() -> Arc<RwLock<BuildScene>> {
-    SCENE.get_or_init(|| Arc::new(RwLock::new(BuildScene::default()))).clone()
+    SCENE.get_or_init(|| Arc::new(RwLock::new(BuildScene::new_for(Kind::Model)))).clone()
 }
 pub fn forget_scenes() {
-    for handle in [scene_handle(), level_handle()] {
-        *handle.write().unwrap_or_else(|e| e.into_inner()) = BuildScene::default();
+    for (handle, kind) in [(scene_handle(), Kind::Model), (level_handle(), Kind::Level)] {
+        *handle.write().unwrap_or_else(|e| e.into_inner()) = BuildScene::new_for(kind);
     }
     take_key_requests();
 }
@@ -248,6 +248,8 @@ pub struct BuildTab {
     snap: bool,
     view: render::ViewOpts,
     active_mat: Option<MatId>,
+    /// The last material made with New slot, and for which object.
+    new_slot: Option<(ObjId, MatId)>,
     work_y: f32,
     undo: Vec<Snap>,
     undo_idx: usize,
@@ -279,6 +281,8 @@ pub struct BuildTab {
     converting: Option<(std::sync::mpsc::Receiver<anyhow::Result<std::path::PathBuf>>, std::path::PathBuf)>,
     hud: String,
     vp_rect: Rect,
+    /// All of the view, with its four panes when there are four.
+    view_area: Rect,
     block_depth: f32,
     paint_color: [f32; 3],
     paint_radius: f32,
@@ -412,6 +416,7 @@ fn new_with(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScen
         snap: true,
         view: render::ViewOpts::default(),
         active_mat: None,
+        new_slot: None,
         work_y: 0.0,
         undo: vec![],
         undo_idx: 0,
@@ -439,6 +444,7 @@ fn new_with(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScen
         converting: None,
         hud: String::new(),
         vp_rect: Rect::NOTHING,
+        view_area: Rect::NOTHING,
         block_depth: 0.0,
         paint_color: [1.0, 0.9, 0.7],
         paint_radius: 1.2,
@@ -578,9 +584,9 @@ impl BuildTab {
         }
     }
     fn restore(&mut self, scene: &mut BuildScene, i: usize) {
-        let godot = (scene.godot_dir.take(), scene.godot_sync, scene.export_env);
+        let kept = (scene.godot_dir.take(), scene.godot_sync, scene.export_env, std::mem::take(&mut scene.file));
         *scene = self.undo[i].scene.clone();
-        (scene.godot_dir, scene.godot_sync, scene.export_env) = godot;
+        (scene.godot_dir, scene.godot_sync, scene.export_env, scene.file) = kept;
         scene.reindex();
         scene.touch();
         self.sel.validate(scene);
@@ -630,7 +636,9 @@ impl BuildTab {
     }
     fn ensure_defaults(&mut self, scene: &mut BuildScene, cx: &mut TabCtx) {
         if scene.materials.is_empty() {
-            let t = cx.shared.add_texture("checker", 64, 64, starter_checker());
+            // The one of the last new scene, or every New would leave another.
+            let there = cx.shared.textures.iter().find(|t| is_starter_texture(t)).map(|t| t.id);
+            let t = there.unwrap_or_else(|| cx.shared.add_texture("checker", 64, 64, starter_checker()));
             let m = scene.new_material("checker", Some(t));
             self.active_mat = Some(m);
         }
@@ -1011,6 +1019,11 @@ impl BuildTab {
 #[path = "../../tests/unit/gfx/scene3d/drag_tests.rs"]
 mod drag_tests;
 
+/// The checker that a new scene starts with, untouched: nobody's work.
+pub fn is_starter_texture(t: &crate::modules::SharedTex) -> bool {
+    let named = t.name == "checker" || t.name.strip_prefix("checker_").is_some_and(|n| n.parse::<u32>().is_ok());
+    named && t.w == 64 && t.h == 64 && *t.rgba == starter_checker()
+}
 pub fn starter_checker() -> Vec<u8> {
     let mut px = vec![0u8; 64 * 64 * 4];
     for y in 0..64 {

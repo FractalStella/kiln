@@ -795,103 +795,100 @@ impl BuildTab {
         let mut clicks: Vec<(ObjId, egui::Modifiers)> = vec![];
         let mut colliders: Vec<(ObjId, Option<u8>, Option<bool>)> = vec![];
         let mut asked: Option<Cmd> = None;
-        egui::ScrollArea::vertical().id_salt("objlist").max_height(h.max(crate::theme::size::ROW)).auto_shrink([false, false]).show_rows(
-            ui,
-            crate::theme::size::CONTROL,
-            order.len(),
-            |ui, range| {
-                for k in range {
-                    let (i, depth) = order[k];
-                    let Some(o) = scene.objects.get(i) else { continue };
-                    use crate::ui::tree_list::{Part, Row};
-                    let kind = match o.kind {
-                        ObjKind::Mesh => "cube",
-                        ObjKind::Light => "light",
-                        ObjKind::Spawn => "spawn",
-                        ObjKind::Empty => "axes",
-                        ObjKind::Bone => "bone",
-                        ObjKind::Camera => "camera",
-                    };
-                    let on = self.sel.objs.contains(&o.id);
-                    let has_keys = keyed.contains(&o.id);
-                    let aside = self.iso.as_ref().is_some_and(|aside| aside.contains(&o.id));
-                    let ink = match (o.visible && !aside, has_keys) {
-                        (false, _) => crate::theme::TEXT_MUTED,
-                        (true, true) => crate::theme::DECORATION,
-                        (true, false) => crate::theme::TEXT,
-                    };
-                    let line = Row::new(egui::Id::unique(("scene_row", o.id)), &o.name)
-                        .depth(depth)
-                        .selected(on)
-                        .ink(ink)
-                        .eye_right()
-                        .lock(o.locked);
-                    let hr = line.show(ui, |ui, part| match part {
-                        Part::Eye => {
-                            let tip = if aside { "Left out by Isolate (/ shows all)" } else { "Show / hide" };
-                            if crate::theme::eye_toggle(ui, o.visible, tip).clicked() {
-                                toggles.push((o.id, 0));
+        let area = egui::ScrollArea::vertical().id_salt("objlist").max_height(h.max(crate::theme::size::ROW)).auto_shrink([false, false]);
+        if scene.objects.is_empty() {
+            area.show(ui, |ui| {
+                let how = match self.kind {
+                    Kind::Model => "Press Shift+A, or drag a shape in from the shelf below.",
+                    Kind::Level => "Press B and drag in the view, or drag a shape in from the shelf below.",
+                };
+                crate::theme::empty_note(ui, "empty", "Empty", how);
+            });
+            return;
+        }
+        area.show_rows(ui, crate::theme::size::CONTROL, order.len(), |ui, range| {
+            for k in range {
+                let (i, depth) = order[k];
+                let Some(o) = scene.objects.get(i) else { continue };
+                use crate::ui::tree_list::{Part, Row};
+                let kind = match o.kind {
+                    ObjKind::Mesh => "cube",
+                    ObjKind::Light => "light",
+                    ObjKind::Spawn => "spawn",
+                    ObjKind::Empty => "axes",
+                    ObjKind::Bone => "bone",
+                    ObjKind::Camera => "camera",
+                };
+                let on = self.sel.objs.contains(&o.id);
+                let has_keys = keyed.contains(&o.id);
+                let aside = self.iso.as_ref().is_some_and(|aside| aside.contains(&o.id));
+                let ink = match (o.visible && !aside, has_keys) {
+                    (false, _) => crate::theme::TEXT_MUTED,
+                    (true, true) => crate::theme::DECORATION,
+                    (true, false) => crate::theme::TEXT,
+                };
+                let line =
+                    Row::new(egui::Id::unique(("scene_row", o.id)), &o.name).depth(depth).selected(on).ink(ink).eye_right().lock(o.locked);
+                let hr = line.show(ui, |ui, part| match part {
+                    Part::Eye => {
+                        let tip = if aside { "Left out by Isolate (/ shows all)" } else { "Show / hide" };
+                        if crate::theme::eye_toggle(ui, o.visible, tip).clicked() {
+                            toggles.push((o.id, 0));
+                        }
+                    }
+                    Part::Picture => {
+                        crate::theme::icon_mark(ui, kind, if on { crate::theme::TEXT } else { crate::theme::TEXT_MUTED });
+                    }
+                    Part::Marks => {
+                        if o.fog.is_some() {
+                            ui.small("fog");
+                        } else if o.cutter {
+                            ui.small("hole");
+                        } else if o.is_mesh() {
+                            let c = o.collision;
+                            let r = crate::theme::collider_toggle(
+                                ui,
+                                c.role(),
+                                &format!("{}\nClick: none > mesh + collider > collider only. Right-click for options", c.label()),
+                            );
+                            if r.clicked() {
+                                colliders.push((o.id, Some((c.role() + 1) % 3), None));
                             }
-                        }
-                        Part::Picture => {
-                            crate::theme::icon_mark(ui, kind, if on { crate::theme::TEXT } else { crate::theme::TEXT_MUTED });
-                        }
-                        Part::Marks => {
-                            if o.fog.is_some() {
-                                ui.small("fog");
-                            } else if o.cutter {
-                                ui.small("hole");
-                            } else if o.is_mesh() {
-                                let c = o.collision;
-                                let r = crate::theme::collider_toggle(
-                                    ui,
-                                    c.role(),
-                                    &format!("{}\nClick: none > mesh + collider > collider only. Right-click for options", c.label()),
-                                );
-                                if r.clicked() {
-                                    colliders.push((o.id, Some((c.role() + 1) % 3), None));
-                                }
-                                crate::ui::menu::right_click(&r, |ui| {
-                                    for (k, l) in [(0u8, "No collider"), (1, "Mesh + collider"), (2, "Collider only")] {
-                                        if crate::ui::menu::choice(ui, c.role() == k, &l).clicked() {
-                                            colliders.push((o.id, Some(k), None));
-                                            ui.close();
-                                        }
-                                    }
-                                    ui.separator();
-                                    if ui
-                                        .add_enabled(c.role() != 0, |ui: &mut egui::Ui| {
-                                            crate::ui::menu::tick(ui, c.convex(), "Convex shape")
-                                        })
-                                        .on_disabled_hover_text("Give it a collider first")
-                                        .clicked()
-                                    {
-                                        colliders.push((o.id, None, Some(!c.convex())));
+                            crate::ui::menu::right_click(&r, |ui| {
+                                for (k, l) in [(0u8, "No collider"), (1, "Mesh + collider"), (2, "Collider only")] {
+                                    if crate::ui::menu::choice(ui, c.role() == k, &l).clicked() {
+                                        colliders.push((o.id, Some(k), None));
                                         ui.close();
                                     }
-                                });
-                            }
+                                }
+                                ui.separator();
+                                if ui
+                                    .add_enabled(c.role() != 0, |ui: &mut egui::Ui| crate::ui::menu::tick(ui, c.convex(), "Convex shape"))
+                                    .on_disabled_hover_text("Give it a collider first")
+                                    .clicked()
+                                {
+                                    colliders.push((o.id, None, Some(!c.convex())));
+                                    ui.close();
+                                }
+                            });
                         }
-                        Part::Name => {}
-                    });
-                    if hr.lock_clicked {
-                        toggles.push((o.id, 1));
                     }
-                    let r = if has_keys { hr.row.on_hover_text("Has keys in this clip") } else { hr.row };
-                    if r.clicked() || (r.secondary_clicked() && !on) {
-                        clicks.push((o.id, if r.clicked() { ui.input(|i| i.modifiers) } else { egui::Modifiers::NONE }));
-                    }
-                    crate::ui::menu::right_click(&r, |ui| {
-                        if let Some(cmd) = self.menu_rows(ui, scene, menus::mesh_menu(self.sel.mode)) {
-                            asked = Some(cmd);
-                        }
-                    });
+                    Part::Name => {}
+                });
+                if hr.lock_clicked {
+                    toggles.push((o.id, 1));
                 }
-            },
-        );
-        if scene.objects.is_empty() {
-            crate::theme::empty_note(ui, "empty", "Empty", "Press B and drag in the view, or drag a shape in from the shelf below.");
-        }
+                let r = if has_keys { hr.row.on_hover_text("Has keys in this clip") } else { hr.row };
+                if r.clicked() || (r.secondary_clicked() && !on) {
+                    clicks.push((o.id, if r.clicked() { ui.input(|i| i.modifiers) } else { egui::Modifiers::NONE }));
+                }
+                crate::ui::menu::right_click(&r, |ui| {
+                    if let Some(cmd) = self.menu_rows(ui, scene, menus::mesh_menu(self.sel.mode)) {
+                        asked = Some(cmd);
+                    }
+                });
+            }
+        });
         for (id, m) in clicks {
             if self.sel.mode != Mode::Object {
                 self.set_mode(scene, Mode::Object);
@@ -1119,7 +1116,9 @@ impl BuildTab {
                     structural = true;
                 }
             });
-            ui.small("Child bones start at this bone's tail. Ctrl+P parents meshes to a bone.");
+            ui.small(crate::ui::key_list::shown_tip(
+                "Child bones start at this bone's tail. To hold a mesh with a bone, pick both and parent them (Ctrl+Alt+P)",
+            ));
         }
         {
             let classes: &[&str] = match (&o.light, &o.cam, o.is_mesh()) {
@@ -1669,9 +1668,18 @@ impl BuildTab {
 }
 
 impl Tab for BuildTab {
+    /// The scene outlives the tab (Pose and Rooms share it): without this, the new tab still showed the old file's.
+    fn reset(&mut self, _cx: &mut TabCtx) -> bool {
+        *self.handle.write().unwrap_or_else(|e| e.into_inner()) = BuildScene::new_for(self.kind);
+        false
+    }
     fn undo_step(&mut self, redo: bool) -> bool {
         self.pending = Some(if redo { "redo" } else { "undo" }.to_string());
         true
+    }
+    fn export_files(&mut self, for_game: bool, stem: &str, cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
+        self.handle.write().unwrap_or_else(|e| e.into_inner()).file = stem.to_string();
+        if for_game { self.forge_files(stem, cx) } else { vec![] }
     }
     fn forge_files(&mut self, _stem: &str, cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
         let guard = self.handle.read().unwrap_or_else(|e| e.into_inner());
@@ -1736,6 +1744,8 @@ impl Tab for BuildTab {
         let mut guard = handle.write().unwrap_or_else(|e| e.into_inner());
         let scene: &mut BuildScene = &mut guard;
         self.ensure_defaults(scene, cx);
+        // The project's file is that of the module on screen. Assets exports the scene from its own, so the name stays here.
+        scene.file = crate::modules::project_path().and_then(|p| Some(p.file_stem()?.to_string_lossy().into_owned())).unwrap_or_default();
         let ctx = ui.ctx().clone();
         if self.animating {
             self.animate_start(&ctx, scene, cx);
@@ -1842,6 +1852,12 @@ impl Tab for BuildTab {
                 false
             }
         }
+    }
+    fn look_entries(&self) -> &'static [&'static str] {
+        &[super::animating::STATE]
+    }
+    fn picture_area(&self) -> Option<egui::Rect> {
+        Some(self.view_area).filter(|r| r.is_positive())
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         let mut out = self.handle.read().unwrap_or_else(|e| e.into_inner()).to_entries();

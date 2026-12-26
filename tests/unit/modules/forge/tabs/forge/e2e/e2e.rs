@@ -378,7 +378,7 @@ fn e2e_add_node_undo_and_save() {
     assert!(saved.matches("[node ").count() > nodes0, "saving after adding a node left the scene unchanged:\n{saved}");
     menu_item(&mut h, "Edit", "Undo");
     wait_frames(&mut h, 2);
-    let listed = |h: &Harness<Kiln>| h.state().eng.scene.as_ref().unwrap().tree.to_string().contains("\"Sprite2D\"");
+    let listed = |h: &mut H| h.state().eng.scene.as_ref().unwrap().tree.to_string().contains("\"Sprite2D\"");
     until(&mut h, 10, "the scene tree without the undone node", |h| !listed(h));
     menu_item(&mut h, "Scene", "Save");
     wait_frames(&mut h, 3);

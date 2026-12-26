@@ -152,6 +152,9 @@ impl Engine {
                     if theme::primary_button(ui, "", "Open scene", "Open this scene").clicked() {
                         open_scene = Some(relative);
                     }
+                } else if self.files.is_empty() {
+                    // Every game has files, so the list is still being read.
+                    ui.label(RichText::new("Opening the game…").size(crate::theme::text::HEADING).strong().color(theme::TEXT));
                 } else {
                     ui.label(RichText::new("Make your first scene").size(crate::theme::text::HEADING).strong().color(theme::TEXT));
                     ui.add_space(crate::theme::size::GAP_M);
@@ -177,7 +180,7 @@ impl Engine {
                             });
                         });
                         ui.add_space(crate::theme::size::GAP_S);
-                        if recent_scenes.is_empty() {
+                        if recent_scenes.is_empty() && !self.files.is_empty() {
                             crate::theme::empty_note(ui, "nodes", "No scenes yet", "");
                         }
                         for scene in recent_scenes.iter().take(6) {

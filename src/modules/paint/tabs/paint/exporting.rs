@@ -85,3 +85,53 @@ impl Paint {
         }
     }
 }
+
+impl Paint {
+    /// The canvas whose picture in the game is called like the file: the one in front at the first save, and that one
+    /// from then on, so that a save with another canvas in front never puts its picture in the place of the first.
+    pub(super) fn main_canvas(&self) -> Option<u32> {
+        self.canvases.main.or(self.canvases.cur)
+    }
+
+    /// The pictures of the open canvases for the game: `hero.png` for the main one, `hero sword.png` for a canvas "sword".
+    /// A closed canvas keeps the picture it has there.
+    pub(super) fn game_pictures(&mut self, stem: &str, cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
+        use crate::auto_export::ForgeFile;
+        self.canvases.main = self.main_canvas();
+        let mut names = std::collections::HashSet::new();
+        let mut out = vec![];
+        for id in self.canvases.open.clone() {
+            // An animation not looked at since the file opened: its frames are only in the saved layers.
+            if !self.canvases.docs.contains_key(&id)
+                && self.canvases.kept.get(&id).is_some_and(|(meta, _)| layers::moves(meta))
+                && let Some(d) = self.load_doc(cx, id)
+            {
+                self.canvases.kept.remove(&id);
+                self.canvases.docs.insert(id, d);
+            }
+            let Some(texture) = cx.shared.texture(id).filter(|t| !crate::gfx::scene3d::is_starter_texture(t)) else { continue };
+            let name = if self.canvases.main == Some(id) {
+                stem.to_string()
+            } else {
+                let own = format!("{stem} {}", crate::util::text::file_name(&texture.name, "canvas"));
+                // "Sword" and "sword" are one file on Windows.
+                crate::util::text::numbered_name(&own, " ", |n| names.contains(&n.to_lowercase()))
+            };
+            names.insert(name.to_lowercase());
+            // An animated canvas goes out as its sprite sheet, whichever frame shows.
+            let doc = self.canvases.docs.get(&id);
+            let moving = doc.and_then(|d| d.stack.animation(&d.buf));
+            let (w, h, flat) = match (doc, &moving) {
+                (Some(d), Some(f)) => (f.strip_w(), d.buf.h as u32, f.strip()),
+                (Some(d), None) => (d.buf.w as u32, d.buf.h as u32, self.settled_flat(d)),
+                (None, _) => (texture.w, texture.h, texture.rgba.to_vec()),
+            };
+            let tags = texture.tags;
+            out.push(ForgeFile::later("sprites", format!("{name}.png"), move || {
+                crate::imgfmt::png_tagged(w, h, &flat, tags).unwrap_or_default()
+            }));
+            out.extend(moving.map(|f| ForgeFile::new("sprites", format!("{name}.frames.json"), f.json(1).into_bytes())));
+        }
+        out
+    }
+}
