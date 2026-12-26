@@ -182,17 +182,12 @@ impl Engine {
             Cmd::Cut(p) => {
                 self.call("copy", json!([[p.clone()]]), Rk::Quiet);
                 self.call("delete", json!([p]), Rk::Mut);
-                self.sel = ".".into();
-                self.need_refresh = true;
             }
             Cmd::Delete(p, kids) => {
                 if kids == 0 {
                     self.call("delete", json!([p]), Rk::Mut);
-                    self.sel = ".".into();
-                    self.need_refresh = true;
                 } else {
-                    self.xf.x.ops.ask =
-                        Some(Ask::Confirm { msg: format!("Delete this node and its {kids} descendant node(s)?"), kind: Ck::Delete(p) });
+                    self.call("can_delete", json!([p.clone()]), Rk::AskDelete(p, kids));
                 }
             }
         }
@@ -451,12 +446,15 @@ impl Engine {
         }
     }
 
+    pub(super) fn ask_delete(&mut self, path: String, kids: usize) {
+        self.xf.x.ops.ask =
+            Some(Ask::Confirm { msg: format!("Delete this node and its {kids} descendant node(s)?"), kind: Ck::Delete(path) });
+    }
+
     fn ops_confirm(&mut self, kind: Ck, _acts: &mut Vec<Act>) {
         match kind {
             Ck::Delete(p) => {
                 self.call("delete", json!([p]), Rk::Mut);
-                self.sel = ".".into();
-                self.need_refresh = true;
             }
             Ck::Close => {
                 self.forget_recovery();
@@ -603,7 +601,6 @@ impl Engine {
                 for target in &targets {
                     acts.push(Act::Call("delete", json!([target]), Rk::Mut));
                 }
-                acts.push(Act::Select(".".into()));
             }
             NodeEdit::Copy => {}
         }
