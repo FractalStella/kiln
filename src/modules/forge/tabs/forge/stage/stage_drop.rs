@@ -7,7 +7,7 @@ pub(super) fn extension_of(path: &str) -> String {
 /// The host's call that puts a file dragged out of Assets in the scene. None: it is nothing to place.
 pub(super) fn place_method(path: &str) -> Option<&'static str> {
     match extension_of(path).as_str() {
-        "tscn" | "scn" | "glb" | "gltf" | "obj" | "fbx" | "dae" | "vrm" => Some("instance"),
+        "tscn" | "scn" | "glb" | "gltf" | "obj" | "fbx" | "dae" => Some("instance"),
         "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga" => Some("add_image"),
         _ => None,
     }

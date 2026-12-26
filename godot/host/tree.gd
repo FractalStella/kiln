@@ -41,8 +41,14 @@ func _api_add(a):
 func _api_instance(a):
 	var parent = _node(a[0])
 	var ps = load(a[1])
-	if parent == null or ps == null or not (ps is PackedScene):
-		return _err("Could not instance " + str(a[1]))
+	# An .obj is only a mesh to the engine.
+	if parent != null and ps is Mesh:
+		var part := MeshInstance3D.new()
+		part.mesh = ps
+		part.name = str(a[1]).get_file().get_basename()
+		return _adopt_at(parent, part, str(a[2]) if a.size() > 2 else "")
+	if parent == null or not (ps is PackedScene):
+		return _err(_not_loaded(str(a[1])))
 	if scene_path != "" and (str(a[1]) == scene_path or _scene_uses(str(a[1]), scene_path, 0)):
 		return _err(str(a[1]).get_file() + " already contains this scene, so it cannot go inside it (that would loop forever)")
 	var n: Node = _edit_instantiate(ps)

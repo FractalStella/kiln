@@ -8,6 +8,7 @@ python3 - <<'PY'
 from PIL import Image
 Image.new("RGBA", (64, 32), (200, 100, 50, 255)).save("sheet.png")
 PY
+printf 'v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n' > crate.obj
 cat > part.tscn <<'TSCN'
 [gd_scene format=3]
 
@@ -288,6 +289,7 @@ order = lambda: re.findall(r'\[node name="(\w+)"[^\]]* parent="\."', saved("."))
 at = order().index("Shape")
 now = undoes("a copy of a node", order, ("dup", ["Shape"])); check("a copy comes right after its node, and is in the scene when that is saved as another", now[at:at + 3] == ["Shape", "Shape2", "Line"])
 call("undo"); call("save")
+undoes("placing an .obj", order, ("instance", [".", "res://crate.obj"])); check("an .obj stands as a mesh", "crate" in order() and 'type="MeshInstance3D"' in saved(".")); call("undo")
 undoes("grouping", lambda: prop("Group/Shape", "position"), ("group", [["Shape", "Line"]])); check("a group stands where its first node stood", order()[at:at + 2] == ["Group", "Holder"])
 undoes("ungrouping", lambda: prop("Group/Shape", "position"), ("ungroup", ["Group"]))
 
