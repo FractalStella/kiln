@@ -666,14 +666,7 @@ impl Tab for Paint {
             self.flush_aids(d);
             d.stack.forget_lost(&d.buf);
         }
-        if let Some(mut d) = doc {
-            if self.canvases.cur != Some(d.id) {
-                self.leave_doc(&mut d);
-                // A drag or transform the switch finished files its selection on the canvas it was made on.
-                self.flush_aids(&mut d);
-            }
-            self.canvases.docs.insert(d.id, d);
-        }
+        self.park(&mut doc);
         self.pick.doc_open = None;
         self.keys_were = parts::KeysWere { field: ctx.text_edit_focused(), popup: egui::Popup::is_any_open(&ctx) };
     }

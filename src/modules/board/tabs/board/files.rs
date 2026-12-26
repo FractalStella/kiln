@@ -36,7 +36,7 @@ pub(super) fn read_boards(e: &HashMap<String, Vec<u8>>, here: &HashMap<u32, Img>
 
 /// The boards in the file at `path`, and when it was written.
 pub(super) fn read_file(path: &Path, here: &HashMap<u32, Img>) -> Result<(Option<SystemTime>, Came), String> {
-    let written = live::mtime(path);
+    let written = crate::util::files::written_at(path);
     let entries = crate::project::load_doc(path).map_err(|e| e.to_string())?;
     Ok((written, read_boards(&entries, here)?))
 }

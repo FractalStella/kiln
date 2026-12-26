@@ -87,6 +87,11 @@ fn switch(ui: &mut egui::Ui, on: &mut bool, icon: &str, tip: &str) {
     }
 }
 
+/// Options only Lasso fill has: greyed while it is off, so its switch stays under the pointer when it is clicked.
+fn for_fill<R>(ui: &mut egui::Ui, on: bool, add: impl FnOnce(&mut egui::Ui) -> R) {
+    crate::theme::enabled_group(ui, on, "Only for Lasso fill (the bucket). Feather softens a selection", add);
+}
+
 /// The brush values the tool bar shows as sliders: id in the brush, name, unit, range and tip. Lasso fill shows Opacity
 /// and Stabilizer from the same rows, so the fill is set like a brush stroke.
 fn brush_values() -> [(Key, &'static str, &'static str, std::ops::RangeInclusive<f32>, &'static str); 4] {
@@ -372,8 +377,9 @@ impl Paint {
                 pixels(ui, &mut self.pick.feather, 1..=200, "Feather", "How far Feather softens the selection's edge");
                 if tool == Tool::Select {
                     form(ui, &mut self.opts.sel_ellipse);
-                } else if self.opts.lasso_fill {
-                    self.brush_amounts(ui, &[key::OPACITY, key::STABILIZE]);
+                } else {
+                    let fills = self.opts.lasso_fill;
+                    for_fill(ui, fills, |ui| self.brush_amounts(ui, &[key::OPACITY, key::STABILIZE]));
                 }
             }
             _ => {}
@@ -446,8 +452,9 @@ impl Paint {
 
     fn tool_switches(&mut self, ui: &mut egui::Ui) {
         let t = self.tool;
-        if t.spec().smooth {
-            switch(ui, &mut self.opts.smooth, "blend", "Smooth: anti-aliased edges. Off gives hard pixels");
+        if t.spec().smooth || t == Tool::Lasso {
+            let applies = t != Tool::Lasso || self.opts.lasso_fill;
+            for_fill(ui, applies, |ui| switch(ui, &mut self.opts.smooth, "blend", "Smooth: anti-aliased edges. Off gives hard pixels"));
         }
         if self.paints().copies() {
             switch(ui, &mut self.opts.clone_aligned, "linked", "Aligned: each stroke goes on from where the last one stopped");

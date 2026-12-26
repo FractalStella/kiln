@@ -13,6 +13,15 @@ const ENV: &str = "env";
 /// The height of the environment's text before it scrolls.
 const ENV_TEXT_H: f32 = 220.0;
 
+/// How many rows a format has of its own in the card. The bundle has the most.
+fn rows_of(format: &str) -> usize {
+    match format {
+        BUNDLE => 2,
+        ENV => 1,
+        _ => 0,
+    }
+}
+
 fn quiet(ui: &mut egui::Ui, text: impl Into<String>) {
     ui.add(egui::Label::new(RichText::new(text).small().color(theme::TEXT_MUTED)).wrap());
 }
@@ -26,9 +35,11 @@ impl BuildTab {
             ("model", "The model for your game, or as a file for any 3D program", "Add a shape or import a model first")
         };
         let mut what = GLB;
+        // Until one is picked the first of the list is shown.
+        let shown = if self.export_format.is_empty() && level { BUNDLE } else { self.export_format };
         let pressed = ExportCard::new(id, tip)
             .nothing_when(scene.objects.is_empty(), empty)
-            .room(3.0 * theme::ROW_H)
+            .keep_rows(rows_of(BUNDLE) - rows_of(shown))
             .show(ui, |ui, end| what = self.export_rows(ui, scene, end));
         if pressed {
             self.export_as(what, scene, cx);

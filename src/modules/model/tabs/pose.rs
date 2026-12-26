@@ -1036,7 +1036,7 @@ impl Tab for Pose {
                 }
             },
         );
-        if !self.flying && !ctx.text_edit_focused() {
+        if !self.flying && !crate::theme::keys_taken(&ctx) {
             ctx.input_mut(|i| {
                 use egui::{Key, Modifiers};
                 if i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) || i.consume_key(Modifiers::COMMAND, Key::Y) {

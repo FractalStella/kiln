@@ -2,6 +2,8 @@
 
 One line per bug: what happens, where, how to see it. Delete the line when fixed; the commit message says how.
 
+- A game played in Forge that shows the names of keys shows empty ones and prints "Not supported by this display server": the game view's display server lacks `keyboard_get_keycode_from_physical`. See Threadbare's Move hint (found 2026-12-26 on Linux).
+- Kiln's own small scripts, sent to a running game, trip the game's `untyped_declaration` warning when it has that on: about 170 lines in the log of Threadbare (found 2026-12-26 on Linux).
 - Paint's guides stay where they are when the canvas is resized, cropped, turned or flipped; drawing rulers and the mirror line follow. They are kept beside the layers (`aids.rs`), so moving them needs a place in `Step::Canvas` to stay one undo.
 - Ink with `->->`, or a tunnel followed by a divert (`-> dream -> hub`), on the same line as a choice does not compile, or does not open in a game ("Was not able to resolve a not optional path"): bladeink-compiler 2.1.0 reads it wrong. On a line of its own it works; Story itself writes no tunnels.
 - F1, menus and tooltips show only the first keys of an action, never its `also` keys (Alt+Backspace for Paint's Fill selection, Backspace for Delete in most modules): `ui::keymap::keys_label` leaves them out (design review of PR 394).

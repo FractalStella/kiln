@@ -531,6 +531,58 @@ fn strokes_keep_their_start_and_erasing_respects_keep_alpha() {
     paint.clear_sel(&mut doc);
     assert_eq!(doc.buf.get(2, 2)[3], 0, "without it they are erased");
 }
+
+/// The canvas picked in the middle of a frame was fitted with the size of the one it replaced.
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn switching_canvas_fits_the_new_one() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    for (name, side) in [("large", 2048), ("small", 16)] {
+        let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+        paint.add_tex(&mut cx, name, side, side, vec![0; (side * side * 4) as usize]);
+    }
+    let mut zoom_after = |key: Option<egui::Key>| {
+        let press = |key| egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND };
+        for events in [key.map(press).into_iter().collect(), vec![], vec![]] {
+            let size = egui::vec2(1280.0, 800.0);
+            let input =
+                egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)), events, ..Default::default() };
+            let _ = ctx.run_ui(input, |ui| paint.ui(ui, &mut TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 }));
+        }
+        paint.view.zoom
+    };
+    let small = zoom_after(None);
+    let large = zoom_after(Some(egui::Key::PageUp));
+    assert!(large < 1.0 && small > 1.0, "large {large}, small {small}");
+    assert_eq!(zoom_after(Some(egui::Key::PageDown)), small);
+}
+
+/// New canvas and Import put the open canvas away themselves, and its selection once stayed over the new one.
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "slow: needs the headless GPU, run by tools/test.sh window"]
+fn a_new_canvas_leaves_the_selection_on_the_one_before() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    let first = paint.add_tex(&mut cx, "first", 32, 32, vec![0; 32 * 32 * 4]);
+    let mut doc = paint.load_doc(&cx, first);
+    // As in a frame of `ui`: the canvas is out drawing while the window makes the next one.
+    paint.pick.doc_open = Some(first);
+    paint.pick.sel = Some(Rect::new(0, 0, 32, 32));
+    let second = paint.add_tex(&mut cx, "second", 8, 8, vec![0; 8 * 8 * 4]);
+    paint.park(&mut doc);
+    paint.pick.doc_open = None;
+    assert_eq!((paint.pick.sel, paint.pick.sel_of), (None, Some(second)));
+    paint.select_tex(first);
+    assert_eq!(paint.pick.sel, Some(Rect::new(0, 0, 32, 32)));
+}
 /// PA-01 and PA-02: every filter's settings and buttons are in a panel that leaves the picture free.
 #[cfg(feature = "m-engine")]
 #[test]

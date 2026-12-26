@@ -29,7 +29,7 @@ func _api_add_custom(a):
 func _api_add(a):
 	var parent = _node(a[0])
 	if parent == null:
-		return _err("No parent")
+		return _err(_no_parent())
 	if not ClassDB.class_exists(a[1]) or not ClassDB.can_instantiate(a[1]):
 		return _err("Unknown node type " + str(a[1]))
 	var n: Node = ClassDB.instantiate(a[1])
@@ -40,9 +40,17 @@ func _api_add(a):
 
 func _api_instance(a):
 	var parent = _node(a[0])
+	if parent == null:
+		return _err(_no_parent())
 	var ps = load(a[1])
-	if parent == null or ps == null or not (ps is PackedScene):
-		return _err("Could not instance " + str(a[1]))
+	# An .obj is only a mesh to the engine.
+	if ps is Mesh:
+		var part := MeshInstance3D.new()
+		part.mesh = ps
+		part.name = str(a[1]).get_file().get_basename()
+		return _adopt_at(parent, part, str(a[2]) if a.size() > 2 else "")
+	if not (ps is PackedScene):
+		return _err(_not_loaded(str(a[1])))
 	if scene_path != "" and (str(a[1]) == scene_path or _scene_uses(str(a[1]), scene_path, 0)):
 		return _err(str(a[1]).get_file() + " already contains this scene, so it cannot go inside it (that would loop forever)")
 	var n: Node = _edit_instantiate(ps)
@@ -184,7 +192,7 @@ func _api_copy(a):
 func _api_paste(a):
 	var parent = _node(a[0])
 	if parent == null:
-		return _err("No parent")
+		return _err(_no_parent())
 	if clip.is_empty():
 		return _err("Nothing copied")
 	var out := []
@@ -360,9 +368,11 @@ func _api_scene_group_change(a):
 
 func _api_add_image(a):
 	var parent = _node(a[0])
+	if parent == null:
+		return _err(_no_parent())
 	var tex = load(a[1])
-	if parent == null or tex == null or not (tex is Texture2D):
-		return _err("Could not load " + str(a[1]) + " (use Import in Files first for new pictures)")
+	if not (tex is Texture2D):
+		return _err(_not_loaded(str(a[1])))
 	var n: Node
 	if scene is Node3D:
 		n = Sprite3D.new()
@@ -378,9 +388,11 @@ func _api_add_image(a):
 
 func _api_add_sound(a):
 	var parent = _node(a[0])
+	if parent == null:
+		return _err(_no_parent())
 	var stream = load(a[1])
-	if parent == null or stream == null or not (stream is AudioStream):
-		return _err("Could not load " + str(a[1]) + " (use Import in Files first for new sounds)")
+	if not (stream is AudioStream):
+		return _err(_not_loaded(str(a[1])))
 	var n := AudioStreamPlayer.new()
 	n.stream = stream
 	n.name = str(a[1]).get_file().get_basename()
@@ -442,7 +454,7 @@ func _least_size(n: Node):
 func _api_add_kind(a):
 	var parent = _node(a[0])
 	if parent == null:
-		return _err("No parent")
+		return _err(_no_parent())
 	var cls: String = str(a[1])
 	if not ClassDB.class_exists(cls) or not ClassDB.can_instantiate(cls):
 		return _err("Unknown kind " + cls)

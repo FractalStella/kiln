@@ -103,9 +103,9 @@ impl<'a> ExportCard<'a> {
         self
     }
 
-    /// Height kept free for the rows another format adds: an open card never changes size.
-    pub fn room(mut self, height: f32) -> Self {
-        self.room = height;
+    /// How many rows another format has more than the one shown: their height is kept free, as an open card never changes size.
+    pub fn keep_rows(mut self, rows: usize) -> Self {
+        self.room = rows as f32 * (size::CONTROL + size::GAP_S);
         self
     }
 
@@ -250,7 +250,14 @@ pub fn formats<T: PartialEq + Copy>(ui: &mut Ui, picked: &mut T, list: &[Format<
             }
         });
     });
-    ui.add(egui::Label::new(RichText::new(list[now].about).small().color(theme::TEXT_MUTED)).wrap());
+    // As tall as the longest of them: the rows below stay in place, and the last one in the card, whatever is picked.
+    let small = |f: &Format<T>| egui::WidgetText::from(RichText::new(f.about).small().color(theme::TEXT_MUTED));
+    let wrapped = |ui: &Ui, f| small(f).into_galley(ui, Some(egui::TextWrapMode::Wrap), ui.available_width(), egui::TextStyle::Small);
+    let tall = list.iter().map(|f| wrapped(ui, f).size().y).fold(0.0, f32::max);
+    ui.scope(|ui| {
+        ui.set_min_height(tall);
+        ui.add(egui::Label::new(small(&list[now])).wrap());
+    });
     list[now].value
 }
 

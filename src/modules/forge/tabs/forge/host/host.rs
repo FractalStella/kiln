@@ -225,7 +225,6 @@ pub fn repair_scene_uids(project: &Path) {
 
 pub fn needs_import(project: &Path) -> bool {
     let stamp: Option<std::time::SystemTime> = std::fs::metadata(project.join(".godot").join(IMPORT_STAMP)).and_then(|m| m.modified()).ok();
-    const EXT: [&str; 14] = ["png", "jpg", "jpeg", "webp", "svg", "wav", "ogg", "mp3", "glb", "gltf", "ttf", "otf", "hdr", "exr"];
     fn walk(dir: &Path, stamp: Option<std::time::SystemTime>) -> bool {
         let Ok(rd) = std::fs::read_dir(dir) else { return false };
         for e in rd.flatten() {
@@ -235,7 +234,9 @@ pub fn needs_import(project: &Path) -> bool {
                 continue;
             }
             if p.is_dir() {
-                if walk(&p, stamp) {
+                // The engine never imports what is in such a folder, or in another game.
+                let skipped = [".gdignore", crate::project::godot::GAME_FILE].iter().any(|file| p.join(file).exists());
+                if !skipped && walk(&p, stamp) {
                     return true;
                 }
                 continue;
@@ -254,7 +255,7 @@ pub fn needs_import(project: &Path) -> bool {
                 }
                 continue;
             }
-            if !EXT.contains(&ext.as_str()) {
+            if !super::watch::IMPORTED.contains(&ext.as_str()) {
                 continue;
             }
             let side = PathBuf::from(format!("{}.import", p.display()));

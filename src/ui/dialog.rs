@@ -418,12 +418,17 @@ fn first_field_key() -> Id {
     Id::unique("kiln_dialog_first_field")
 }
 
-/// Called by every text field of the kit: the first one of a dialog that just opened takes the keyboard.
-pub fn first_field(resp: &Response) {
+/// Called by every text field of the kit: the first one of a dialog that just opened takes the keyboard. The text of a
+/// `line` is selected, so typing replaces the name that was filled in.
+pub fn first_field(resp: &Response, line: bool) {
     let ctx = &resp.ctx;
     if resp.enabled() && ctx.data(|d| d.get_temp::<Option<LayerId>>(first_field_key())).flatten() == Some(resp.layer_id) {
         ctx.data_mut(|d| d.insert_temp(first_field_key(), None::<LayerId>));
-        resp.request_focus();
+        if line {
+            kit::focus_all(ctx, resp.id);
+        } else {
+            resp.request_focus();
+        }
     }
 }
 

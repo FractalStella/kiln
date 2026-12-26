@@ -467,7 +467,7 @@ impl Shell {
             );
             return false;
         }
-        if let (Some(known), Some(now)) = (self.live_seen.get(&path).copied(), file_time(&path))
+        if let (Some(known), Some(now)) = (self.live_seen.get(&path).copied(), crate::util::files::written_at(&path))
             && known != now
         {
             let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
@@ -492,7 +492,7 @@ impl Shell {
         project::keep_backup(&path);
         match project::save_doc(&path, &entries) {
             Ok(_) => {
-                if let Some(t) = file_time(&path) {
+                if let Some(t) = crate::util::files::written_at(&path) {
                     self.live_seen.insert(path.clone(), t);
                 }
                 self.live_told.remove(&path);
@@ -613,7 +613,7 @@ impl Shell {
             }
             return true;
         }
-        if let Some(t) = file_time(p) {
+        if let Some(t) = crate::util::files::written_at(p) {
             self.live_seen.insert(p.to_path_buf(), t);
         }
         self.project_path = Some(p.to_path_buf());

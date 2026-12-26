@@ -270,8 +270,9 @@ func _api_play_set(a):
 		return _err("Gone")
 	var old = o.get(str(a[1]))
 	var nv = _parse(o, str(a[1]), str(a[2]))
-	if typeof(nv) == TYPE_NIL and str(a[2]) != "" and typeof(old) != TYPE_OBJECT:
-		return _err("Could not read that value")
+	var why := _unread(nv, old, str(a[2]))
+	if why != "":
+		return _err(why)
 	o.set(str(a[1]), nv)
 	play_undo.append({"obj": o, "name": str(a[1]), "old": old})
 	return {"s": _show(o.get(str(a[1])), typeof(o.get(str(a[1]))))}

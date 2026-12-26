@@ -40,6 +40,11 @@ pub fn not_source(name: &str) -> bool {
     hidden(name) || matches!(name, "builds" | "node_modules" | "target" | "__pycache__")
 }
 
+/// When a file or folder was last written, or None when it cannot be read.
+pub fn written_at(path: &Path) -> Option<std::time::SystemTime> {
+    std::fs::metadata(path).and_then(|m| m.modified()).ok()
+}
+
 pub fn has_ext(path: &Path, exts: &[&str]) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| exts.iter().any(|x| x.eq_ignore_ascii_case(e)))
 }

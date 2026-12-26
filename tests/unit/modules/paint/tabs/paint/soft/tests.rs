@@ -243,7 +243,7 @@ fn paint_frame_speed() {
                     .map(|i| i as f32 / 64.0 * std::f32::consts::TAU)
                     .map(|a| (1024.0 + a.cos() * 1000.0, 1024.0 + a.sin() * 1000.0))
                     .collect();
-                buf.guard = super::super::lasso::Shape::from_outline(&ring, n, n);
+                buf.guard = super::super::lasso::Shape::from_outline(&ring, n, n, false);
             }
             let mut view = vec![0u8; buf.px.len()];
             let (mut stroke_ms, mut compose_ms, mut worst) = (0.0, 0.0, 0.0f64);
