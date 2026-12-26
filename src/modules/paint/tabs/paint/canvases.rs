@@ -113,8 +113,10 @@ impl Paint {
             ids.contains(id) && (d.push_at.get().is_some() || cx.shared.texture(*id).is_some_and(|t| t.rev == d.rev.get()))
         });
         self.canvases.anims.retain(|id, _| ids.contains(id));
+        self.canvases.main = self.canvases.main.filter(|id| ids.contains(id));
         if self.canvases.cur.is_none_or(|c| !ids.contains(&c)) {
-            self.canvases.cur = ids.first().copied();
+            // The checker of a new model or level is no canvas anyone made: Paint starts empty instead of on it.
+            self.canvases.cur = cx.shared.textures.iter().find(|t| !crate::gfx::scene3d::is_starter_texture(t)).map(|t| t.id);
             self.reset_view_state();
         }
         self.tidy_tabs(&ids);
@@ -185,6 +187,7 @@ impl Paint {
         self.canvases.thumbs.clear();
         self.canvases.refs.clear();
         self.canvases.open.clear();
+        self.canvases.main = None;
         self.canvases.linked = None;
         self.canvases.export_name = None;
         self.canvases.loads.drop_layers();

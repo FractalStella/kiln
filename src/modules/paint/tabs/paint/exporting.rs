@@ -85,3 +85,49 @@ impl Paint {
         }
     }
 }
+
+impl Paint {
+    /// The canvas whose picture in the game is called like the file: the one in front at the first save, and that one
+    /// from then on, so that a save with another canvas in front never puts its picture in the place of the first.
+    pub(super) fn main_canvas(&self) -> Option<u32> {
+        self.canvases.main.or(self.canvases.cur)
+    }
+
+    /// The pictures of the open canvases for the game: `hero.png` for the main one, `hero sword.png` for a canvas "sword".
+    pub(super) fn game_pictures(&mut self, stem: &str, cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
+        use crate::auto_export::ForgeFile;
+        self.canvases.main = self.main_canvas();
+        let mut names = std::collections::HashSet::new();
+        let mut out = vec![];
+        for id in &self.canvases.open {
+            let Some(texture) = cx.shared.texture(*id).filter(|t| !crate::gfx::scene3d::is_starter_texture(t)) else { continue };
+            let mut name = stem.to_string();
+            if self.canvases.main != Some(*id) {
+                let own = format!("{stem} {}", crate::util::text::file_name(&texture.name, "canvas"));
+                name = own.clone();
+                let mut again = 2;
+                while names.contains(&name) {
+                    name = format!("{own} {again}");
+                    again += 1;
+                }
+            }
+            names.insert(name.clone());
+            let doc = self.canvases.docs.get(id);
+            // An animated canvas goes out as its sprite sheet, whichever frame shows.
+            let moving = doc.and_then(|d| d.stack.animation(&d.buf));
+            let (w, h, flat) = match (doc, &moving) {
+                (Some(d), Some(f)) => (f.strip_w(), d.buf.h as u32, f.strip()),
+                (Some(d), None) => (d.buf.w as u32, d.buf.h as u32, self.settled_flat(d)),
+                // Not looked at since the file opened, so its sheet in the game is still right.
+                (None, _) if self.canvases.kept.get(id).is_some_and(|(meta, _)| layers::moves(meta)) => continue,
+                (None, _) => (texture.w, texture.h, texture.rgba.to_vec()),
+            };
+            let tags = texture.tags;
+            out.push(ForgeFile::later("sprites", format!("{name}.png"), move || {
+                crate::imgfmt::png_tagged(w, h, &flat, tags).unwrap_or_default()
+            }));
+            out.extend(moving.map(|f| ForgeFile::new("sprites", format!("{name}.frames.json"), f.json(1).into_bytes())));
+        }
+        out
+    }
+}

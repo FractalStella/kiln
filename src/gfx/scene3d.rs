@@ -636,7 +636,9 @@ impl BuildTab {
     }
     fn ensure_defaults(&mut self, scene: &mut BuildScene, cx: &mut TabCtx) {
         if scene.materials.is_empty() {
-            let t = cx.shared.add_texture("checker", 64, 64, starter_checker());
+            // The one of the last new scene, or every New would leave another.
+            let there = cx.shared.textures.iter().find(|t| is_starter_texture(t)).map(|t| t.id);
+            let t = there.unwrap_or_else(|| cx.shared.add_texture("checker", 64, 64, starter_checker()));
             let m = scene.new_material("checker", Some(t));
             self.active_mat = Some(m);
         }
@@ -1017,6 +1019,11 @@ impl BuildTab {
 #[path = "../../tests/unit/gfx/scene3d/drag_tests.rs"]
 mod drag_tests;
 
+/// The checker that a new scene starts with, untouched: nobody's work.
+pub fn is_starter_texture(t: &crate::modules::SharedTex) -> bool {
+    let named = t.name == "checker" || t.name.strip_prefix("checker_").is_some_and(|n| n.parse::<u32>().is_ok());
+    named && t.w == 64 && t.h == 64 && *t.rgba == starter_checker()
+}
 pub fn starter_checker() -> Vec<u8> {
     let mut px = vec![0u8; 64 * 64 * 4];
     for y in 0..64 {
