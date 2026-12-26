@@ -221,7 +221,7 @@ func _rm(n: Node) -> Dictionary:
 	return e
 
 func _added(n: Node) -> Dictionary:
-	return {"k": "tree", "node": n, "parent": n.get_parent(), "idx": n.get_index(), "present": true, "owned": []}
+	return {"k": "tree", "node": n, "parent": n.get_parent(), "idx": n.get_index(), "present": true}
 
 func _adopt(parent: Node, n: Node) -> Dictionary:
 	parent.add_child(n, true)
@@ -240,16 +240,15 @@ func _toggle(e: Dictionary):
 		var p: Node = n.get_parent()
 		e["parent"] = p
 		e["idx"] = n.get_index()
-		e["owned"] = _owned_by(n, scene)
+		e["owners"] = _owners(n)
 		p.remove_child(n)
 		e["present"] = false
 	else:
 		var p: Node = e["parent"]
 		p.add_child(n, true)
 		p.move_child(n, min(int(e["idx"]), p.get_child_count() - 1))
-		n.owner = scene
-		for d in e["owned"]:
-			d.owner = scene
+		for d in e["owners"]:
+			d.owner = e["owners"][d]
 		e["present"] = true
 
 # The animated sprite that plays in the view, and the animation and frame the scene keeps for it.
