@@ -153,6 +153,7 @@ fi
 window=(
   app::shell::dogfood::nothing_follows_you_into_another_project
   app::shell::dogfood::new_puts_the_old_scene_of_model_and_level_away
+  app::shell::dogfood::opening_animate_is_not_unsaved_work
   app::shell::dogfood::reopening_and_recovering_stay_inside_the_project
   app::shell::dogfood::projects_keep_their_own_files_and_tabs
   app::shell::audit::opening_a_second_file_keeps_its_own_pictures

@@ -1520,6 +1520,24 @@ fn new_puts_the_old_scene_of_model_and_level_away() {
 
 #[test]
 #[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn opening_animate_is_not_unsaved_work() {
+    let mut r = rig();
+    r.app.switch_to(suite::module("model"));
+    let tab = r.app.cur;
+    let id = r.app.tabs[tab].id();
+    r.frames(id, 2);
+    let before = r.app.fp_of(&[tab], true);
+    for cmd in ["animate", "modelling"] {
+        r.app.tabs[tab].run_command(cmd);
+        r.frames(id, 2);
+        assert_eq!(before, r.app.fp_of(&[tab], true), "{cmd} marks the file as unsaved");
+    }
+    crate::gfx::scene3d::scene_handle().write().unwrap().add_mesh_object("Box", crate::gfx::scene3d::emesh::make_box(1.0, 1.0, 1.0));
+    assert_ne!(before, r.app.fp_of(&[tab], true), "a new object is unsaved work");
+}
+
+#[test]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn reopening_and_recovering_stay_inside_the_project() {
     let root = std::env::temp_dir().join(format!("kiln-resume-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
