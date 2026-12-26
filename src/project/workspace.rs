@@ -58,6 +58,10 @@ pub struct Workspace {
     pub sessions: BTreeMap<String, Session>,
 }
 
+fn unreadable(folder: &Path, why: &dyn std::fmt::Display) -> anyhow::Error {
+    anyhow::anyhow!("{} can't be read ({why}). Fix or delete that file, then open the project again", folder.join(MARK).display())
+}
+
 /// The project that a file manager or the command line means: its project.kproject, or its folder.
 pub fn project_at(path: &Path) -> Option<&Path> {
     if path.file_name().is_some_and(|name| name == MARK) {
@@ -183,9 +187,8 @@ impl Workspace {
         }
         let about = match std::fs::read(folder.join(MARK)) {
             // Never written over: it may only hold the marks of a merge.
-            Ok(bytes) => serde_json::from_slice::<About>(&bytes)
-                .map_err(|e| anyhow::anyhow!("{} can't be read: {e}", folder.join(MARK).display()))?,
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+            Ok(bytes) => serde_json::from_slice::<About>(&bytes).map_err(|e| unreadable(folder, &e))?,
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(unreadable(folder, &e)),
             Err(_) => {
                 let a = About {
                     name: folder.file_name().map_or_else(|| "Project".into(), |n| n.to_string_lossy().to_string()),
