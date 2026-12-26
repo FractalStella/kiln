@@ -806,6 +806,35 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	ok("choosing tells the game which version replays", replays == [["cg_a", "Night"]] and GAL.find_child("OptionPicker", true, false) == null)
+	GL.moments["pages"] = {"id": "pages", "kind": "image", "path": "res://a.png", "pages": ["res://a.png", "res://b.png"], "variants": {"mosaic": "res://m.png"}}
+	GL.censor = "none"
+	ok("a picture moment shows its pages", GL.pictures_of("pages") == ["res://a.png", "res://b.png"])
+	GL.censor = "mosaic"
+	ok("a censored game shows only the censored picture", GL.pictures_of("pages") == ["res://m.png"])
+	GL.censor = "none"
+	var shown: Array = []
+	(func() -> void:
+		await GL.play_moment("pages")
+		shown.append("closed")).call()
+	await get_tree().process_frame
+	var viewer: Node = GL.find_child("ImageViewer", true, false)
+	ok("a picture moment can be shown from an event", viewer != null and viewer.find_child("Counter", true, false).text == "1 / 2")
+	for press in 2:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = true
+		viewer._input(click)
+		await get_tree().process_frame
+	ok("a click after the last picture closes them", shown == ["closed"])
+	GL.moments["scene_events"] = {"id": "scene_events", "kind": "events", "path": "res://events/common/intro.json"}
+	var events_run: Array = []
+	var note_run := func(event_name: String) -> void: events_run.append(event_name)
+	E.event_started.connect(note_run)
+	GL.play_moment("scene_events")
+	await get_tree().process_frame
+	E.event_started.disconnect(note_run)
+	ok("an events moment runs its events", events_run == ["intro.json"])
+	GL.load_all()
 	GAL.queue_free()
 	var room = KilnMusicRoom.new()
 	add_child(room)

@@ -1,4 +1,5 @@
 use crate::theme;
+use crate::ui::menu;
 use eframe::egui::{self, RichText};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -13,6 +14,8 @@ pub(super) enum T {
     BoolOn,
     Pick(&'static [&'static str]),
     Path,
+    /// Picture files in an order.
+    Pictures,
     Tags,
     Stats,
     Vars,
@@ -201,12 +204,80 @@ pub(super) const CAST_EXTRA: &[Fl] = &[
     fl("mouths", "Mouth pictures per face (lip sync)", T::ObjMap("face, such as default", MOUTH)),
 ];
 
-pub(super) const MOMENT_EXTRA: &[Fl] = &[
-    fl("cast", "Characters (gallery pages)", T::Tags),
-    fl("free_look", "Free camera in the replay", T::Bool),
-    fl("cover", "Gallery picture (for thumbnails)", T::Path),
-    fl("options", "Choices before the replay", T::Objs(OPTION)),
+/// The censor modes that change what is shown, as the build profiles and the Censor package name them.
+pub(super) const CENSOR_MODES: [&str; 4] = ["mosaic", "bars", "blur", "light"];
+const CENSORED: &[Fl] = &[
+    fl(CENSOR_MODES[0], "Mosaic", T::Path),
+    fl(CENSOR_MODES[1], "Bars", T::Path),
+    fl(CENSOR_MODES[2], "Blur", T::Path),
+    fl(CENSOR_MODES[3], "Light", T::Path),
 ];
+const MOMENT_NAMES: &[Fl] = &[fl("id", "Id", T::Text), fl("title", "Title", T::Text), fl("rarity", "Rarity", T::Text)];
+const MOMENT_SCENE: &[Fl] = &[fl("path", "Scene", T::Path), fl("free_look", "Free camera", T::Bool)];
+const MOMENT_EVENTS: &[Fl] = &[fl("path", "Event file", T::Path)];
+const MOMENT_DIALOGUE: &[Fl] = &[fl("path", "Story file", T::Path), fl("graph", "Dialogue graph", T::Text)];
+const MOMENT_IMAGE: &[Fl] = &[fl("pages", "Pictures", T::Pictures)];
+const MOMENT_CARD: &[Fl] = &[fl("thumb", "Thumbnail", T::Path), fl("tags", "Content tags", T::Tags), fl("cast", "Characters", T::Tags)];
+const MOMENT_REPLAY: &[Fl] = &[
+    fl("cover", "Make thumbnail from", T::Path),
+    fl("options", "Choices first", T::Objs(OPTION)),
+    fl("variants", "When censored, show instead", T::Obj(CENSORED)),
+];
+
+/// What a moment of the gallery can be, with the fields that say what it shows.
+const MOMENT_KINDS: [(&str, &str, &[Fl]); 4] = [
+    ("scene", "Scene", MOMENT_SCENE),
+    ("events", "Events", MOMENT_EVENTS),
+    ("dialogue", "Dialogue", MOMENT_DIALOGUE),
+    ("image", "Pictures", MOMENT_IMAGE),
+];
+
+/// The form of one moment of the gallery.
+pub(super) fn moment_ui(ui: &mut egui::Ui, moment: &mut Value, files: &[String]) {
+    edit_fields(ui, moment, MOMENT_NAMES, files);
+    // A moment without a kind replays as a scene (`gallery.gd`).
+    let kind = MOMENT_KINDS.iter().find(|(id, ..)| moment["kind"] == *id).unwrap_or(&MOMENT_KINDS[0]);
+    theme::row(ui, |ui| {
+        caption(ui, "Kind");
+        crate::theme::kit::ComboBox::from_id_salt("mom_kind").selected_text(kind.1).show_ui(ui, |ui| {
+            for (id, label, _) in MOMENT_KINDS {
+                if crate::theme::kit::selectable_label(ui, kind.0 == id, label).clicked() {
+                    moment["kind"] = json!(id);
+                }
+            }
+        });
+    });
+    if kind.0 == "image" {
+        edit_pages(ui, moment, files);
+    } else {
+        edit_fields(ui, moment, kind.2, files);
+    }
+    edit_fields(ui, moment, MOMENT_CARD, files);
+    edit_fields(ui, moment, MOMENT_REPLAY, files);
+}
+
+/// The pictures of a moment. `path` keeps the first one: a moment with one picture may have only that.
+fn edit_pages(ui: &mut egui::Ui, moment: &mut Value, files: &[String]) {
+    let mut shown = json!({ "pages": pages_of(moment) });
+    let before = shown.clone();
+    edit_fields(ui, &mut shown, MOMENT_IMAGE, files);
+    if shown != before {
+        set_pages(moment, &crate::util::json::strings(&shown["pages"]));
+    }
+}
+
+fn pages_of(moment: &Value) -> Vec<String> {
+    let pages = crate::util::json::strings(&moment["pages"]);
+    if !pages.is_empty() {
+        return pages;
+    }
+    moment["path"].as_str().filter(|path| !path.is_empty()).map(String::from).into_iter().collect()
+}
+
+fn set_pages(moment: &mut Value, pages: &[String]) {
+    moment["path"] = json!(pages.first().cloned().unwrap_or_default());
+    set_or_remove(moment, "pages", (!pages.is_empty()).then(|| json!(pages)));
+}
 
 pub(super) const DOCS: &[Doc] = &[
     Doc { id: "items", title: "Items", file: "kiln/items.json", kit: "inventory", sections: &[("", "Items", Shape::List(ITEMS))] },
@@ -266,7 +337,7 @@ fn set_or_remove(obj: &mut Value, key: &str, value: Option<Value>) {
     }
 }
 
-fn buffered(ui: &mut egui::Ui, id: egui::Id, current: String, width: f32, hint: &str, multi: bool) -> Option<String> {
+pub(super) fn buffered(ui: &mut egui::Ui, id: egui::Id, current: String, width: f32, hint: &str, multi: bool) -> Option<String> {
     let edit_id = id.with("edit");
     let focused = ui.memory(|m| m.has_focus(edit_id));
     let mut buffer: String = if focused { ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| current.clone()) } else { current };
@@ -312,6 +383,60 @@ fn caption(ui: &mut egui::Ui, text: &str) {
     crate::theme::kit::row_label(ui, text, 150.0);
 }
 
+/// A menu under `button` with the project's files. Returns the one that is picked.
+pub(super) fn pick_file(button: &egui::Response, files: &[String]) -> Option<String> {
+    let mut picked = None;
+    menu::of(button).stays_open().show(|ui| {
+        if let Some(menu::Found::Row(at)) = menu::find(ui, "Find a file", "", files, |ui, at| menu::item(ui, "", &files[at])) {
+            picked = Some(files[at].clone());
+            ui.close();
+        }
+    });
+    picked
+}
+
+/// Names in one field, with commas between them. An empty list leaves `obj`.
+pub(super) fn names_field(ui: &mut egui::Ui, id: egui::Id, obj: &mut Value, key: &str, width: f32) -> bool {
+    let joined = obj[key].as_array().map(|a| a.iter().map(show).collect::<Vec<_>>().join(", ")).unwrap_or_default();
+    let Some(text) = buffered(ui, id, joined, width, "a, b, c", false) else { return false };
+    let names: Vec<&str> = text.split(',').map(str::trim).filter(|name| !name.is_empty()).collect();
+    set_or_remove(obj, key, (!names.is_empty()).then(|| json!(names)));
+    true
+}
+
+fn pictures_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id: egui::Id) {
+    let mut list = crate::util::json::strings(&obj[fd.key]);
+    let before = list.clone();
+    let mut change: Option<(usize, bool)> = None;
+    for (at, picture) in list.iter_mut().enumerate() {
+        theme::row(ui, |ui| {
+            caption(ui, if at == 0 { fd.label } else { "" });
+            if let Some(text) = buffered(ui, id.with(at), picture.clone(), 260.0, "", false) {
+                *picture = text;
+            }
+            if at > 0 && crate::theme::icon_btn(ui, "up", "Show it earlier").clicked() {
+                change = Some((at, true));
+            }
+            if crate::theme::icon_btn(ui, "delete", "Remove").clicked() {
+                change = Some((at, false));
+            }
+        });
+    }
+    match change {
+        Some((at, true)) => list.swap(at, at - 1),
+        Some((at, false)) => drop(list.remove(at)),
+        None => {}
+    }
+    theme::row(ui, |ui| {
+        caption(ui, if before.is_empty() { fd.label } else { "" });
+        let pictures: Vec<String> = files.iter().filter(|file| super::pictures::is_picture(Path::new(file))).cloned().collect();
+        list.extend(pick_file(&theme::sbtn(ui, "+ Add a picture"), &pictures));
+    });
+    if list != before {
+        set_or_remove(obj, fd.key, (!list.is_empty()).then(|| json!(list)));
+    }
+}
+
 pub(super) fn edit_fields(ui: &mut egui::Ui, obj: &mut Value, fields: &[Fl], files: &[String]) {
     if !obj.is_object() {
         *obj = json!({});
@@ -331,18 +456,12 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
                 set_or_remove(obj, fd.key, (!text.is_empty()).then(|| json!(text)));
             }
             if matches!(fd.ty, T::Path) && !files.is_empty() {
-                crate::ui::menu::of(&crate::theme::icon_btn(ui, "down", "Pick a file of the project")).show(|ui| {
-                    egui::ScrollArea::vertical().max_height(240.0).min_scrolled_height(240.0).show(ui, |ui| {
-                        for file in files {
-                            if crate::ui::menu::item(ui, "", &file).clicked() {
-                                obj[fd.key] = json!(file);
-                                ui.close();
-                            }
-                        }
-                    });
-                });
+                if let Some(file) = pick_file(&crate::theme::icon_btn(ui, "down", "Pick a file of the project"), files) {
+                    obj[fd.key] = json!(file);
+                }
             }
         }),
+        T::Pictures => pictures_field(ui, obj, fd, files, id),
         T::Multi => theme::row(ui, |ui| {
             caption(ui, fd.label);
             if let Some(text) = buffered(ui, id, show(&obj[fd.key]), 0.0, "", true) {
@@ -395,11 +514,7 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
         }),
         T::Tags => theme::row(ui, |ui| {
             caption(ui, fd.label);
-            let joined = obj[fd.key].as_array().map(|a| a.iter().map(show).collect::<Vec<_>>().join(", ")).unwrap_or_default();
-            if let Some(text) = buffered(ui, id, joined, 260.0, "a, b, c", false) {
-                let list: Vec<Value> = text.split(',').map(str::trim).filter(|t| !t.is_empty()).map(|t| json!(t)).collect();
-                set_or_remove(obj, fd.key, (!list.is_empty()).then(|| Value::Array(list)));
-            }
+            names_field(ui, id, obj, fd.key, 260.0);
         }),
         T::Stats => stats_field(ui, obj, fd, id, false),
         T::Vars => stats_field(ui, obj, fd, id, true),

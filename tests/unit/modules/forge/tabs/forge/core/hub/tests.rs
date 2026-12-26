@@ -54,6 +54,12 @@ fn ledger_finds_problems() {
     let (rows, problems) = build_ledger(&d, &moments);
     assert_eq!(rows[0].3.len(), 1);
     assert!(problems.iter().any(|p| p.contains("ghost")) && problems.iter().any(|p| p.contains("'cg2' is never unlocked")), "{problems:?}");
+    // A story passes the id on to the script that unlocks it.
+    std::fs::write(d.join("cg.ember"), "void open(string name) => KilnGallery.unlock(name);").unwrap();
+    std::fs::write(d.join("story.inkjson"), r#"["ev", "str", "^cg2", "/str", "x()"]"#).unwrap();
+    let (rows, problems) = build_ledger(&d, &moments);
+    assert_eq!(rows[1].3, ["res://story.inkjson"]);
+    assert!(!problems.iter().any(|p| p.contains("'cg2'")), "{problems:?}");
     let _ = std::fs::remove_dir_all(&d);
 }
 #[test]

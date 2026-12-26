@@ -15,7 +15,7 @@ KilnGallery.is_unlocked("beach_cg")
 KilnGallery.completion()                # 0.0 to 1.0
 KilnGallery.replay_starting.connect(func(id, option): ...)   # the version the player picked
 ```
-A moment is `{"id", "title", "kind": "scene" | "dialogue" | "image", "path", "thumb", "tags", "cast", "variants", "options", "pages", "free_look"}`. Tags and cast make the gallery's filters.
+A moment is `{"id", "title", "kind": "scene" | "events" | "dialogue" | "image", "path", "thumb", "tags", "cast", "variants", "options", "pages", "free_look"}`. Tags and cast make the gallery's filters.
 
 ## Where unlocks are kept
 Project Settings > `kiln/gallery/scope`:
@@ -23,7 +23,7 @@ Project Settings > `kiln/gallery/scope`:
 - `save`: kept in each save slot. With KilnSave in the game this is automatic; with your own save system call `get_state()` / `set_state(data)`.
 
 ## Censored versions
-A moment's `"variants": {"mosaic": "res://...", "bar": "..."}` are played instead of `path` when the censor mode is set: the build's (`res://kiln/build.json`, written by Forge's Build profiles) or the player's own (KilnSave setting `censor`).
+A moment's `"variants": {"mosaic": "res://...", "bars": "..."}` are played instead of `path` when the censor mode is set: the build's (`res://kiln/build.json`, written by Forge's Build profiles) or the player's own (KilnSave setting `censor`).
 
 ## In a game
 Unlock a CG at the end of a scene, and open the gallery from the title screen:

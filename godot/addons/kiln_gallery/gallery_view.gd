@@ -24,12 +24,8 @@ var _grid: GridContainer
 var _filter: OptionButton
 var _who: OptionButton
 var _count: Label
-var _page := 0
-var _pages_total := 0
-var _viewer: Control = null
 
 signal _option_done
-signal _viewer_step(step: int)
 
 
 func _ready() -> void:
@@ -223,63 +219,8 @@ func _choose_option(m: Dictionary, options: Array) -> int:
 	return int(result[0])
 
 
-## A full-screen picture viewer: click or press a key for the next page, Escape or the last click closes it.
+## Shows the pictures of the image moment [param m] over the gallery, as the censor mode allows them.
 func view_images(m: Dictionary) -> void:
-	var pages: Array = (m.get("pages", []) as Array).duplicate()
-	if pages.is_empty() and str(m.get("path", "")) != "":
-		pages.append(str(m["path"]))
-	if pages.is_empty():
-		return
-	var viewer := Control.new()
-	viewer.name = "ImageViewer"
-	viewer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	viewer.mouse_filter = Control.MOUSE_FILTER_STOP
-	var back := ColorRect.new()
-	back.color = Color.BLACK
-	back.set_anchors_preset(Control.PRESET_FULL_RECT)
-	viewer.add_child(back)
-	var picture := TextureRect.new()
-	picture.name = "Picture"
-	picture.set_anchors_preset(Control.PRESET_FULL_RECT)
-	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	viewer.add_child(picture)
-	var counter := Label.new()
-	counter.name = "Counter"
-	counter.position = Vector2(16, 12)
-	viewer.add_child(counter)
-	add_child(viewer)
-	_page = 0
-	_pages_total = pages.size()
-	while _page < pages.size():
-		var path := str(pages[_page])
-		picture.texture = load(path) as Texture2D if ResourceLoader.exists(path) else null
-		counter.text = "%d / %d" % [_page + 1, pages.size()] if pages.size() > 1 else ""
-		var step: int = await _viewer_step
-		if step == 0:
-			break
-		_page = maxi(_page + step, 0)
-	viewer.queue_free()
-	_viewer = null
-
-
-func _gui_input(event: InputEvent) -> void:
-	_viewer_input(event)
-
-
-func _input(event: InputEvent) -> void:
-	_viewer_input(event)
-
-
-func _viewer_input(event: InputEvent) -> void:
-	if find_child("ImageViewer", false, false) == null:
-		return
-	# Only clicks, arrows, Space, Enter and Escape page; the wheel and modifier keys do nothing.
-	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
-		get_viewport().set_input_as_handled()
-		_viewer_step.emit(-1 if event.button_index == MOUSE_BUTTON_RIGHT else 1)
-	elif event is InputEventKey and event.pressed and not event.echo:
-		var step: Variant = {KEY_ESCAPE: 0, KEY_LEFT: -1, KEY_RIGHT: 1, KEY_SPACE: 1, KEY_ENTER: 1, KEY_KP_ENTER: 1}.get(event.keycode)
-		if step != null:
-			get_viewport().set_input_as_handled()
-			_viewer_step.emit(step)
+	var gallery := get_node_or_null("/root/KilnGallery")
+	if gallery != null:
+		await KilnPictureViewer.open(self, gallery.pictures_of(str(m.get("id", ""))))

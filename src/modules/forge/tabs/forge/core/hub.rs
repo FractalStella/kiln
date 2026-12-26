@@ -1,3 +1,4 @@
+use super::data_editors::{buffered, pick_file};
 use super::*;
 use anyhow::Context as _;
 use eframe::egui::RichText;
@@ -688,6 +689,7 @@ fn show_val(v: &Value) -> String {
 fn field_ui(ui: &mut egui::Ui, obj: &mut Value, fd: &Field, files: &[String]) {
     theme::row(ui, |ui| {
         crate::theme::kit::row_label(ui, fd.label, 150.0);
+        let id = ui.scope_id().with(("command_field", fd.key));
         match fd.kind {
             K::Bool => {
                 let mut b = obj[fd.key].as_bool().unwrap_or(true);
@@ -708,35 +710,24 @@ fn field_ui(ui: &mut egui::Ui, obj: &mut Value, fd: &Field, files: &[String]) {
                     });
             }
             K::Multi => {
-                let mut s = show_val(&obj[fd.key]);
-                if ui.add(crate::theme::kit::TextEdit::multiline(&mut s).desired_rows(2).desired_width(f32::INFINITY)).changed() {
-                    obj[fd.key] = json!(s);
+                if let Some(text) = buffered(ui, id, show_val(&obj[fd.key]), 0.0, "", true) {
+                    obj[fd.key] = json!(text);
                 }
             }
             K::Num => {
-                let mut s = show_val(&obj[fd.key]);
-                if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(90.0)).changed() {
-                    obj[fd.key] = parse_scalar(&s);
+                if let Some(text) = buffered(ui, id, show_val(&obj[fd.key]), 90.0, "", false) {
+                    obj[fd.key] = parse_scalar(&text);
                 }
             }
             K::Text | K::Path => {
-                let mut s = show_val(&obj[fd.key]);
-                let r =
-                    ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(if fd.kind == K::Path { 260.0 } else { 200.0 }));
-                if r.changed() {
-                    obj[fd.key] = if fd.key == "value" { parse_scalar(&s) } else { json!(s) };
+                let width = if fd.kind == K::Path { 260.0 } else { 200.0 };
+                if let Some(text) = buffered(ui, id, show_val(&obj[fd.key]), width, "", false) {
+                    obj[fd.key] = if fd.key == "value" { parse_scalar(&text) } else { json!(text) };
                 }
                 if fd.kind == K::Path && !files.is_empty() {
-                    crate::ui::menu::of(&crate::theme::icon_btn(ui, "down", "Pick a file of the project")).show(|ui| {
-                        egui::ScrollArea::vertical().max_height(240.0).min_scrolled_height(240.0).show(ui, |ui| {
-                            for p in files {
-                                if crate::ui::menu::item(ui, "", &p).clicked() {
-                                    obj[fd.key] = json!(p);
-                                    ui.close();
-                                }
-                            }
-                        });
-                    });
+                    if let Some(file) = pick_file(&crate::theme::icon_btn(ui, "down", "Pick a file of the project"), files) {
+                        obj[fd.key] = json!(file);
+                    }
                 }
             }
         }
@@ -1237,7 +1228,23 @@ fn collect_unlocks(v: &Value, out: &mut Vec<String>) {
     }
 }
 
-/// Which events unlock which moment, plus problems (unreachable moments, unknown ids).
+/// The scripts and stories that name each moment, in a game where a script calls the gallery's `unlock`. The id is often
+/// passed on from a story to that script, so a moment counts as unlocked where its id stands as a text of its own.
+fn unlocked_by_scripts(project: &Path, ids: &HashSet<String>) -> HashMap<String, Vec<String>> {
+    let files = crate::util::files::source_files(project, &["gd", "ember", "cs", "inkjson"]);
+    let own = files.into_iter().filter(|file| !file.starts_with(project.join("addons")));
+    let texts: Vec<(String, String)> =
+        own.filter_map(|file| Some((res_path(project, &file), std::fs::read_to_string(&file).ok()?))).collect();
+    if !texts.iter().any(|(_, text)| text.contains("KilnGallery") && text.contains("unlock(")) {
+        return HashMap::new();
+    }
+    let names =
+        |text: &str, id: &str| [format!("\"{id}\""), format!("\"^{id}\""), format!("'{id}'")].iter().any(|quoted| text.contains(quoted));
+    let naming = |id: &String| texts.iter().filter(|(_, text)| names(text, id)).map(|(file, _)| file.clone()).collect();
+    ids.iter().filter(|id| !id.is_empty()).map(|id| (id.clone(), naming(id))).collect()
+}
+
+/// Which events and scripts unlock which moment, plus problems (unreachable moments, unknown ids).
 pub(super) fn build_ledger(project: &Path, moments: &[Value]) -> (Vec<(String, String, Vec<String>, Vec<String>)>, Vec<String>) {
     let mut files = crate::util::files::source_files(&project.join("events"), &["json"]);
     files.extend(crate::util::files::source_files(&project.join("kiln"), &["json"]));
@@ -1263,19 +1270,21 @@ pub(super) fn build_ledger(project: &Path, moments: &[Value]) -> (Vec<(String, S
             }
         }
     }
+    let scripted = unlocked_by_scripts(project, &ids);
     let rows = moments
         .iter()
         .map(|m| {
             let id = m["id"].as_str().unwrap_or("").to_string();
             let tags = crate::util::json::strings(&m["tags"]);
-            let src = sources.get(&id).cloned().unwrap_or_default();
+            let mut src = sources.get(&id).cloned().unwrap_or_default();
+            src.extend(scripted.get(&id).into_iter().flatten().cloned());
             (id, m["title"].as_str().unwrap_or("").to_string(), tags, src)
         })
         .collect::<Vec<_>>();
     let mut problems = unknown;
     for (id, _, _, src) in &rows {
         if src.is_empty() {
-            problems.push(format!("'{id}' is never unlocked by any event (add an Unlock command)"));
+            problems.push(format!("'{id}' is never unlocked by an event or a script"));
         }
     }
     let mut seen = HashSet::new();
@@ -1593,7 +1602,9 @@ impl Engine {
                     });
                 }
                 HTab::Moments => {
-                    crate::theme::note(ui, crate::theme::Tone::Teal, "Pick a moment on the left. Events unlock it by its id.");
+                    let first = "No moments yet. Add one with + Moment. Events and scripts unlock it by its id.";
+                    let next = "Pick a moment on the left. Events and scripts unlock it by its id.";
+                    crate::theme::note(ui, crate::theme::Tone::Teal, if hs.moments.is_empty() { first } else { next });
                     crate::theme::kit::Fold::new("Pictures: optimise, thumbnails, atlas").default_open(false).show(ui, |ui| {
                         super::pictures::ui(ui, &mut self.xf.pics, &proj);
                     });
@@ -1606,115 +1617,8 @@ impl Engine {
                         let n = hs.moments.len();
                         if let Some(m) = hs.moments.get_mut(sel) {
                             ui.vertical(|ui| {
-                                let mut ch = false;
-                                for (k, l) in [("id", "Id (used by Unlock commands)"), ("title", "Title"), ("rarity", "Rarity")] {
-                                    theme::row(ui, |ui| {
-                                        crate::theme::kit::row_label(ui, l, 180.0);
-                                        let mut s = show_val(&m[k]);
-                                        if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(240.0)).changed() {
-                                            m[k] = json!(s);
-                                            ch = true;
-                                        }
-                                    });
-                                }
-                                theme::row(ui, |ui| {
-                                    crate::theme::kit::row_label(ui, "Kind", 180.0);
-                                    let cur = show_val(&m["kind"]);
-                                    crate::theme::kit::ComboBox::from_id_salt("mom_kind")
-                                        .selected_text(if cur.is_empty() { "scene".into() } else { cur.clone() })
-                                        .show_ui(ui, |ui| {
-                                            for k in ["scene", "events", "dialogue", "image"] {
-                                                if crate::theme::kit::selectable_label(ui, cur == k, k).clicked() {
-                                                    m["kind"] = json!(k);
-                                                    ch = true;
-                                                }
-                                            }
-                                        });
-                                });
-                                for (k, l) in [
-                                    ("path", "Scene / event file / .inkjson"),
-                                    ("thumb", "Thumbnail picture"),
-                                    ("graph", "Dialogue graph (dialogue only)"),
-                                ] {
-                                    theme::row(ui, |ui| {
-                                        crate::theme::kit::row_label(ui, l, 180.0);
-                                        let mut s = show_val(&m[k]);
-                                        if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(300.0)).changed() {
-                                            m[k] = json!(s);
-                                            ch = true;
-                                        }
-                                        crate::ui::menu::of(&crate::theme::icon_btn(ui, "down", "Pick a file of the project")).show(|ui| {
-                                            egui::ScrollArea::vertical().max_height(240.0).min_scrolled_height(240.0).show(ui, |ui| {
-                                                for p in &files {
-                                                    if crate::ui::menu::item(ui, "", &p).clicked() {
-                                                        m[k] = json!(p);
-                                                        ch = true;
-                                                        ui.close();
-                                                    }
-                                                }
-                                            });
-                                        });
-                                    });
-                                }
-                                theme::row(ui, |ui| {
-                                    crate::theme::kit::row_label(ui, "Content tags (comma)", 180.0);
-                                    let mut s = m["tags"]
-                                        .as_array()
-                                        .map(|a| a.iter().filter_map(|t| t.as_str()).collect::<Vec<_>>().join(", "))
-                                        .unwrap_or_default();
-                                    if ui
-                                        .add(
-                                            crate::theme::kit::TextEdit::singleline(&mut s)
-                                                .desired_width(300.0)
-                                                .hint_text("romance, explicit, ..."),
-                                        )
-                                        .changed()
-                                    {
-                                        m["tags"] = json!(s.split(',').map(|x| x.trim()).filter(|x| !x.is_empty()).collect::<Vec<_>>());
-                                        ch = true;
-                                    }
-                                });
-                                {
-                                    let before = m.clone();
-                                    super::data_editors::edit_fields(ui, m, super::data_editors::MOMENT_EXTRA, &files);
-                                    if *m != before {
-                                        ch = true;
-                                    }
-                                }
-                                theme::section(ui, "Censor variants (build profiles with a censor mode use these)");
-                                let mut vars: Vec<(String, String)> = m["variants"]
-                                    .as_object()
-                                    .map(|o| o.iter().map(|(k, v)| (k.clone(), show_val(v))).collect())
-                                    .unwrap_or_default();
-                                let mut rm: Option<usize> = None;
-                                let mut vch = false;
-                                for (i, (k, v)) in vars.iter_mut().enumerate() {
-                                    theme::row(ui, |ui| {
-                                        vch |= ui
-                                            .add(crate::theme::kit::TextEdit::singleline(k).desired_width(90.0).hint_text("mosaic"))
-                                            .changed();
-                                        vch |= ui.add(crate::theme::kit::TextEdit::singleline(v).desired_width(320.0)).changed();
-                                        if theme::icon_btn(ui, "delete", "Remove").clicked() {
-                                            rm = Some(i);
-                                        }
-                                    });
-                                }
-                                if let Some(i) = rm {
-                                    vars.remove(i);
-                                    vch = true;
-                                }
-                                if theme::sbtn(ui, "+ Variant").clicked() {
-                                    vars.push(("mosaic".into(), String::new()));
-                                    vch = true;
-                                }
-                                if vch {
-                                    let mut o = serde_json::Map::new();
-                                    for (k, v) in vars {
-                                        o.insert(k, json!(v));
-                                    }
-                                    m["variants"] = Value::Object(o);
-                                    ch = true;
-                                }
+                                let before = m.clone();
+                                super::data_editors::moment_ui(ui, m, &files);
                                 theme::row(ui, |ui| {
                                     if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER))
                                         .clicked()
@@ -1728,7 +1632,7 @@ impl Engine {
                                         down = true;
                                     }
                                 });
-                                if ch {
+                                if *m != before {
                                     hs.dirty = true;
                                 }
                             });
@@ -1859,7 +1763,7 @@ impl Engine {
                                             crate::theme::kit::ComboBox::from_id_salt("fire_censor")
                                                 .selected_text(if cur.is_empty() { "none".into() } else { cur.clone() })
                                                 .show_ui(ui, |ui| {
-                                                    for k in ["none", "mosaic", "bars", "blur", "light"] {
+                                                    for k in std::iter::once("none").chain(super::data_editors::CENSOR_MODES) {
                                                         if crate::theme::kit::selectable_label(ui, cur == k, k).clicked() {
                                                             p["censor"] = json!(k);
                                                             ch = true;
@@ -1868,16 +1772,9 @@ impl Engine {
                                                 });
                                         });
                                         theme::row(ui, |ui| {
-                                            crate::theme::kit::row_label(ui, "Languages (comma)", 170.0);
-                                            let mut s = p["languages"]
-                                                .as_array()
-                                                .map(|a| a.iter().filter_map(|t| t.as_str()).collect::<Vec<_>>().join(", "))
-                                                .unwrap_or_default();
-                                            if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(220.0)).changed() {
-                                                p["languages"] =
-                                                    json!(s.split(',').map(|x| x.trim()).filter(|x| !x.is_empty()).collect::<Vec<_>>());
-                                                ch = true;
-                                            }
+                                            crate::theme::kit::row_label(ui, "Languages", 170.0);
+                                            let id = ui.scope_id().with("languages");
+                                            ch |= super::data_editors::names_field(ui, id, p, "languages", 220.0);
                                         });
                                         for (k, l) in [
                                             ("version", "Version"),
