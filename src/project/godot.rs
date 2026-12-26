@@ -58,6 +58,35 @@ pub fn game_of(path: &Path) -> Option<PathBuf> {
     path.ancestors().find(|folder| is_game(folder)).map(Path::to_path_buf)
 }
 
+/// The scene Play starts from, as its res:// path. Godot writes it by path or, since 4.4, by the scene's uid://.
+pub fn main_scene(game: &Path) -> Option<String> {
+    let value = super::kgame::get(&settings_text(game), "application/run/main_scene")?;
+    let scene = value.trim().trim_matches('"');
+    if scene.starts_with("uid://") {
+        return scene_by_uid(game, scene);
+    }
+    (!scene.is_empty()).then(|| scene.to_string())
+}
+
+/// The game, uid and file `scene_by_uid` found last: the home asks again and again, and looking reads every scene.
+static FOUND_SCENE: std::sync::Mutex<Option<(PathBuf, String, PathBuf)>> = std::sync::Mutex::new(None);
+
+/// The scene whose first line holds `uid`.
+fn scene_by_uid(game: &Path, uid: &str) -> Option<String> {
+    let has_uid = |file: &Path| super::auto_export::file_uid(file).is_some_and(|found| found == uid);
+    let mut last = FOUND_SCENE.lock().unwrap_or_else(|broken| broken.into_inner());
+    let known = last.as_ref().filter(|(in_game, of, file)| in_game == game && of == uid && has_uid(file)).map(|(_, _, file)| file.clone());
+    let file = known.or_else(|| {
+        let mut scenes = vec![];
+        let is_scene = |file: &Path| file.extension().is_some_and(|kind| kind == "tscn");
+        crate::util::files::files_into(game, &crate::util::files::hidden, &is_scene, &mut scenes);
+        scenes.into_iter().find(|file| has_uid(file))
+    })?;
+    let res = crate::lang::gdscript::project::res_path(game, &file);
+    *last = Some((game.to_path_buf(), uid.to_string(), file));
+    Some(res)
+}
+
 /// The Godot project `path` is in, a Kiln game or a stock Godot one: exports can go into either.
 pub fn godot_root(path: &Path) -> Option<PathBuf> {
     path.ancestors().find(|folder| is_game(folder) || folder.join(GODOT_FILE).is_file()).map(Path::to_path_buf)

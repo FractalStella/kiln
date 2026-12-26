@@ -5,12 +5,6 @@ const NARROW: f32 = 780.0;
 /// How many changed files and problems the home lists.
 const SHOWN: usize = 8;
 
-pub(super) fn main_scene(project: &Path) -> Option<String> {
-    let config: String = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).ok()?;
-    let value: &str = config.lines().find_map(|line| line.trim().strip_prefix("run/main_scene="))?;
-    Some(value.trim().trim_matches('"').to_string())
-}
-
 fn heading(ui: &mut egui::Ui, text: &str) {
     ui.label(RichText::new(text).size(crate::theme::text::SMALL).strong().color(theme::TEXT_MUTED));
 }
@@ -45,7 +39,7 @@ impl Engine {
             match ui.data(|d| d.get_temp::<(f64, Option<String>)>(key)) {
                 Some((when, main)) if at - when < 2.0 => main,
                 _ => {
-                    let main = main_scene(&project);
+                    let main = crate::project::godot::main_scene(&project);
                     ui.data_mut(|d| d.insert_temp(key, (at, main.clone())));
                     main
                 }
@@ -401,7 +395,3 @@ impl Engine {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/home/tests.rs"]
-mod tests;

@@ -105,10 +105,8 @@ impl Engine {
 }
 
 pub(super) fn project_kind(path: &Path) -> &'static str {
-    let Ok(config) = std::fs::read_to_string(path.join(crate::project::godot::GAME_FILE)) else { return "" };
-    let Some(main) = config.lines().find_map(|line| line.trim().strip_prefix("run/main_scene=")) else { return "" };
-    let relative: String = main.trim().trim_matches('"').trim_start_matches("res://").to_string();
-    let Ok(scene) = std::fs::read_to_string(path.join(relative)) else { return "" };
+    let Some(main) = crate::project::godot::main_scene(path) else { return "" };
+    let Ok(scene) = std::fs::read_to_string(path.join(main.trim_start_matches("res://"))) else { return "" };
     for line in scene.lines() {
         if line.starts_with("[node ") && !line.contains("parent=") {
             let class: &str = line.split("type=\"").nth(1).and_then(|rest| rest.split('"').next()).unwrap_or("");

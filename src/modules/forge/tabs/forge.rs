@@ -427,24 +427,6 @@ pub struct Engine {
     remote_at: Instant,
 }
 
-fn scene_by_uid(root: &Path, uid: &str) -> Option<String> {
-    let mut stack: Vec<PathBuf> = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-            let path: PathBuf = entry.path();
-            if path.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) {
-                continue;
-            }
-            if path.is_dir() {
-                stack.push(path);
-            } else if path.extension().is_some_and(|x| x == "uid") && std::fs::read_to_string(&path).is_ok_and(|t| t.trim() == uid) {
-                return Some(res_path(root, &path.with_extension("")));
-            }
-        }
-    }
-    None
-}
-
 #[cfg(test)]
 #[path = "../../../../tests/unit/modules/forge/tabs/forge/e2e/e2e.rs"]
 mod e2e;

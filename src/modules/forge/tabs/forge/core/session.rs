@@ -316,13 +316,7 @@ impl Engine {
             return Some(s);
         }
         let root: PathBuf = self.project()?;
-        let text: String = std::fs::read_to_string(root.join(crate::project::godot::GAME_FILE)).ok()?;
-        let raw: String = pcfg::get(&text, "application/run/main_scene")?.trim().trim_matches('"').to_string();
-        let res: String = if raw.starts_with("uid://") { scene_by_uid(&root, &raw)? } else { raw };
-        if res.is_empty() || !root.join(res.trim_start_matches("res://")).is_file() {
-            return None;
-        }
-        Some(res)
+        crate::project::godot::main_scene(&root).filter(|res| root.join(res.trim_start_matches("res://")).is_file())
     }
 
     pub(super) fn set_main_scene(&mut self, res: &str) {
