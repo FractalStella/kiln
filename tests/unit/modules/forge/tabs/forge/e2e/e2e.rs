@@ -6206,3 +6206,29 @@ fn e2e_import_pane_screens() {
         });
     }
 }
+
+#[test]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
+fn e2e_a_view_sent_while_a_slow_scene_is_framed_does_not_win() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    new_game(&mut h, "2D project", "SlowFrame");
+    station(&mut h, STAGE);
+    wait_frames(&mut h, 2);
+    until(&mut h, 40, "scene open", |h| h.state().eng.scene.is_some());
+    wait_frames(&mut h, 20);
+    h.state_mut().eng.cam2 = [1.0, 0.0, 0.0];
+    h.state_mut().eng.call("frame_all", json!([]), Rk::Focus);
+    h.state_mut().eng.send_cams();
+    until(&mut h, 20, "the framed view", |h| h.state().eng.cam2 != [1.0, 0.0, 0.0]);
+    wait_frames(&mut h, 8);
+    let asked = h.state_mut().eng.host.as_mut().unwrap().eval("extends RefCounted\nfunc run():\n\tvar at = Engine.get_main_loop().view.global_canvas_transform\n\treturn \"%f %f %f\" % [at.x.x, at.origin.x, at.origin.y]\n");
+    wait_frames(&mut h, 4);
+    let reply = asked.recv_timeout(Duration::from_secs(20)).unwrap();
+    let drawn: Vec<f32> = reply.split_whitespace().map(|v| v.parse().unwrap()).collect();
+    for (drawn, shown) in drawn.iter().zip(h.state().eng.cam2) {
+        assert!((drawn - shown).abs() < 0.01, "the engine draws {drawn}, Forge shows {shown}");
+    }
+}
