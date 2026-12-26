@@ -397,12 +397,15 @@ impl Anim {
         }
     }
     pub fn frames(&self) -> usize {
-        ((self.length * self.fps).round() as usize + 1).max(1)
+        self.frames_at(self.fps)
+    }
+    fn frames_at(&self, fps: f32) -> usize {
+        ((self.length * fps).round() as usize + 1).max(1)
     }
     /// The frames an export as pictures holds at `fps`. A loop's last frame is its first one again, so it is left out:
     /// showing both would hold that pose for two frames on every round.
     pub fn picture_frames(&self, fps: f32) -> usize {
-        let all = ((self.length * fps).round() as usize + 1).max(1);
+        let all = self.frames_at(fps);
         if self.looping && all > 1 { all - 1 } else { all }
     }
 }

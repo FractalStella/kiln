@@ -219,12 +219,8 @@ pub(super) fn spin(
             .font(egui::FontId::proportional(crate::theme::text::BODY));
         let mut r = ui.add_sized([width, height], field);
         if ui.data(|d| d.get_temp::<bool>(edit_id.with("fresh"))).unwrap_or(false) {
-            r.request_focus();
             // QA-0111: the whole value is selected, so typing replaces it instead of adding to it.
-            let text_id = id.with("spin_text");
-            let mut state = egui::TextEdit::load_state(ui.ctx(), text_id).unwrap_or_default();
-            state.cursor.set_char_range(Some(egui::text::CCursorRange::select_all_str(&text)));
-            state.store(ui.ctx(), text_id);
+            crate::theme::kit::focus_all(ui.ctx(), id.with("spin_text"));
             ui.data_mut(|d| d.remove::<bool>(edit_id.with("fresh")));
         }
         let done = r.lost_focus() || ui.input(|i| i.key_pressed(egui::Key::Enter));
