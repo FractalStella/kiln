@@ -33,7 +33,11 @@ impl Shape {
         }
     }
 
-    pub fn from_outline(points: &[(f32, f32)], width: i32, height: i32) -> Option<Shape> {
+    /// The loop through `points`. `smooth` keeps how much of each edge pixel lies inside it; without it a pixel is in
+    /// or out by its middle.
+    pub fn from_outline(points: &[(f32, f32)], width: i32, height: i32, smooth: bool) -> Option<Shape> {
+        /// Rows measured inside each pixel of a smooth edge; along a row the edge is exact.
+        const ROWS: i32 = 8;
         if points.len() < 3 {
             return None;
         }
@@ -46,18 +50,34 @@ impl Shape {
             return None;
         }
         let mut bits = Vec::with_capacity((area.w * area.h) as usize);
-        for y in y0..y1 {
-            let at = y as f32 + 0.5;
-            let mut crossings: Vec<f32> = (0..points.len())
+        let crossings = |at: f32| {
+            let mut xs: Vec<f32> = (0..points.len())
                 .filter_map(|i| {
                     let (a, b) = (points[i], points[(i + 1) % points.len()]);
                     ((a.1 > at) != (b.1 > at)).then(|| a.0 + (at - a.1) / (b.1 - a.1) * (b.0 - a.0))
                 })
                 .collect();
-            crossings.sort_by(f32::total_cmp);
+            xs.sort_by(f32::total_cmp);
+            xs
+        };
+        let mut inside = vec![0f32; area.w as usize];
+        for y in y0..y1 {
+            if smooth {
+                inside.fill(0.0);
+                for part in 0..ROWS {
+                    for pair in crossings(y as f32 + (part as f32 + 0.5) / ROWS as f32).chunks_exact(2) {
+                        let (from, to) = (pair[0].max(x0 as f32), pair[1].min(x1 as f32));
+                        for x in from.floor() as i32..to.ceil() as i32 {
+                            inside[(x - x0) as usize] += (to.min(x as f32 + 1.0) - from.max(x as f32)).max(0.0);
+                        }
+                    }
+                }
+                bits.extend(inside.iter().map(|part| (part / ROWS as f32 * 255.0).round() as u8));
+                continue;
+            }
             let row = bits.len();
             bits.resize(row + area.w as usize, 0);
-            for pair in crossings.chunks_exact(2) {
+            for pair in crossings(y as f32 + 0.5).chunks_exact(2) {
                 let from = ((pair[0] - 0.5).ceil() as i32).clamp(x0, x1);
                 let to = ((pair[1] - 0.5).ceil() as i32).clamp(x0, x1);
                 if to > from {

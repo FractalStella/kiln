@@ -1257,7 +1257,7 @@ impl Mind {
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
-        if self.edit.is_some() || self.edit_conn.is_some() || ctx.text_edit_focused() {
+        if self.edit.is_some() || self.edit_conn.is_some() || crate::theme::keys_taken(ctx) {
             return;
         }
         for e in ctx.input(|i| i.events.clone()) {

@@ -85,6 +85,14 @@ impl ExportFmt {
     pub fn has_deep(self) -> bool {
         matches!(self, ExportFmt::Png | ExportFmt::Tiff | ExportFmt::Sheet)
     }
+    /// How many rows of its own this type has in the Export card.
+    fn rows(self) -> usize {
+        [self.has_quality(), self.has_times(), self.has_profile(), self.has_deep()].into_iter().filter(|has| *has).count()
+    }
+    /// How many rows the longest type has more than this one: the card keeps them free, as it doesn't grow while it is open.
+    pub fn rows_to_keep(self) -> usize {
+        ExportFmt::ALL.into_iter().map(ExportFmt::rows).max().unwrap_or(0) - self.rows()
+    }
     /// What an export takes from the canvas, on the UI thread: `ExportJob::encode` can then run on a worker (B8).
     /// `flat` is the picture as every shown layer makes it (`Stack::flat`).
     pub fn prepare(self, stack: &Stack, live: &PixBuf, flat: Vec<u8>, tags: PictureTags, quality: u8, colour: ExportColour) -> ExportJob {

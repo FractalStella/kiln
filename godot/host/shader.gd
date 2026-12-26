@@ -167,6 +167,9 @@ func _api_vs_edit(a):
 			if target == null:
 				return _err("No such node")
 			var parsed = _parse(target, str(a[3]), str(a[4]))
+			var why := _unread(parsed, target.get(str(a[3])), str(a[4]))
+			if why != "":
+				return _err(why)
 			_vs_keep()
 			target.set(str(a[3]), parsed)
 		"save":

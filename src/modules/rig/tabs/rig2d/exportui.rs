@@ -147,7 +147,7 @@ fn fmt_of(k: u8) -> Option<Format> {
 fn name(k: u8) -> &'static str {
     match k {
         0 => "Godot scene and model",
-        8 => "3D model for any program (.glb)",
+        8 => "3D model (.glb)",
         1 => "Sprite sheet",
         2 => "PNG frames",
         9 => "Layered PSD",
@@ -165,15 +165,8 @@ fn about(k: u8) -> &'static str {
         8 => "A standard .glb for Blender, Unity, Unreal or three.js: meshes, skin, cameras and clips, no Godot extras.",
         1 => "A zip with every frame on one picture, a list of the frames, and a Godot SpriteFrames file to play it.",
         2 => "One PNG per frame in a zip, full transparency.",
-        10 if !crate::suite::reachable("scenes") => {
-            "Every clip baked into sprite sheets and saved inside Kiln: place it in Level as an animated Sprite3D (moving trees, flags, NPCs). Saving again with the same name updates it."
-        }
-        10 => {
-            "Every clip baked into sprite sheets and saved inside Kiln: place it in Level as an animated Sprite3D (moving trees, flags, NPCs) or use it as a character in Scenes. Saving again with the same name updates it."
-        }
-        9 => {
-            "The source layers and folders as a PSD (opens in Clip Studio, Photoshop, Krita) to repaint them; live source sync brings the changes back."
-        }
+        10 => "Every clip as sprite sheets inside Kiln, to place in Level as an animated sprite. The same name again updates it.",
+        9 => "The source layers and folders, to repaint in another program; live source sync brings the changes back.",
         3 => "Plays everywhere (chats, forums, browsers). Only 256 colours and on / off transparency: pick how the edges look.",
         4 => "Like a GIF with full colour and soft transparency. Plays in browsers; most chat apps show only the first frame.",
         5 => "H.264: plays everywhere, no transparency (a background colour fills it).",
@@ -209,10 +202,10 @@ impl Rig2d {
     pub(super) fn export_card(&mut self, ui: &mut egui::Ui) {
         let mut kind = self.ex.s.kind;
         let longest = LIST.iter().flat_map(|(_, kinds)| kinds.iter()).map(|k| rows_of(*k)).max().unwrap_or(0);
-        let room = (longest - rows_of(kind)) as f32 * theme::ROW_H;
+        let more = longest - rows_of(kind);
         let pressed = ExportCard::new(CARD, "A model for a game engine, a sprite sheet, PNG frames, a GIF or a video")
             .nothing_when(self.doc.is_none(), "Open or make a rig first")
-            .room(room)
+            .keep_rows(more)
             .show(ui, |ui, end| kind = self.export_rows(ui, end));
         if self.ex.s != self.ex.saved {
             self.ex.saved = self.ex.s;

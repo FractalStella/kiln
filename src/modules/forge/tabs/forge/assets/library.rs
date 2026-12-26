@@ -1610,7 +1610,10 @@ Double-click to open. Drop files on it to move them in.",
                                         }
                                     }
                                     FileClass::Model => {
-                                        if crate::ui::menu::item(ui, "plus", "Add as a 3D model").clicked() {
+                                        // The engine can't load every kind of model, such as a .vrm.
+                                        if super::stage_drop::place_method(&relative).is_some()
+                                            && crate::ui::menu::item(ui, "plus", "Add as a 3D model").clicked()
+                                        {
                                             acts.push(Act::Call("instance", json!([parent.clone(), relative.clone()]), Rk::Mut));
                                             ui.close();
                                         }

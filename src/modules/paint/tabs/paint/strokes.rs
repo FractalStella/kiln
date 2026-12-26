@@ -557,9 +557,14 @@ impl Paint {
             self.pick.outline.push(at);
         }
     }
+    /// The loop the lasso has drawn, unless it is too small to see. Lasso fill can have smooth edges like the brushes;
+    /// a selection takes whole pixels (Feather softens it).
+    fn lasso_loop(&self, doc: &Doc, smooth: bool) -> Option<lasso::Shape> {
+        lasso::Shape::from_outline(&self.pick.outline, doc.buf.w, doc.buf.h, smooth).filter(|s| s.area.w * s.area.h > 1)
+    }
     /// Selects the polygon being clicked out, joined with the selection there was.
     pub(super) fn poly_close(&mut self, doc: &mut Doc) {
-        let new = lasso::Shape::from_outline(&self.pick.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1);
+        let new = self.lasso_loop(doc, self.opts.lasso_fill && self.opts.smooth);
         self.pick.outline.clear();
         if self.opts.lasso_fill {
             self.pick.sel_base = None;
@@ -583,14 +588,12 @@ impl Paint {
             Drag::Draw(mut d) => {
                 let carried = d.mv.is_some() || d.sel_from.is_some();
                 if d.tool == Tool::Lasso && !carried && !d.eo.lasso_poly && d.eo.lasso_fill {
-                    loop_fill =
-                        Some(lasso::Shape::from_outline(&self.pick.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1));
+                    loop_fill = Some(self.lasso_loop(doc, d.eo.smooth));
                     self.pick.outline.clear();
                     self.pick.sel_base = None;
                 } else if d.tool == Tool::Lasso && !carried && !d.eo.lasso_poly {
                     // A click, or a loop too small to see, is a click away: it clears the selection.
-                    self.pick.shape =
-                        lasso::Shape::from_outline(&self.pick.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1);
+                    self.pick.shape = self.lasso_loop(doc, false);
                     self.pick.sel = self.pick.shape.as_ref().map(|s| s.area);
                     self.pick.outline.clear();
                 }

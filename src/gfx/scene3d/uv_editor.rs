@@ -548,7 +548,7 @@ impl BuildTab {
         to: &dyn Fn([f32; 2]) -> Pos2,
         from: &dyn Fn(Pos2) -> [f32; 2],
     ) -> bool {
-        if ui.ctx().text_edit_focused() {
+        if crate::theme::keys_taken(ui.ctx()) {
             return false;
         }
         let (keys, mods, confirm, give_up): (Vec<egui::Key>, egui::Modifiers, bool, bool) = ui.input(|i| {

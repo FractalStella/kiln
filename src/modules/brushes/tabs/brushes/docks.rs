@@ -202,7 +202,6 @@ impl Brushes {
                     if crate::theme::icon_btn(ui, "plus", "Add to this set").clicked() {
                         add = Some(u.clone());
                     }
-                    ui.label(n);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if crate::theme::icon_btn(ui, "delete", "Delete from My brushes").clicked() {
                             del = Some((p.clone(), n.clone()));
@@ -213,6 +212,8 @@ impl Brushes {
                         if crate::theme::icon_toggle(ui, &mut fav, "star", tip).clicked() {
                             star = Some(u.clone());
                         }
+                        // Last, so a long name is cut where the buttons begin.
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| ui.add(egui::Label::new(n).truncate()));
                     });
                 });
                 // Under the name: beside it and its three buttons the narrow panel has no room.

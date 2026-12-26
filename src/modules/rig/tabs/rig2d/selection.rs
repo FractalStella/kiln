@@ -115,6 +115,11 @@ impl Rig2d {
             Sel::None => (vec![], vec![]),
         }
     }
+    /// The selected bone that layer `id` follows: the Layers list marks the layer with its colour.
+    pub(super) fn picked_bone_of(&self, id: Id) -> Option<u32> {
+        let (skinned, pinned) = self.layer_bones(id);
+        self.sel_items().1.into_iter().find(|b| skinned.contains(b) || pinned == Some(*b))
+    }
     pub(super) fn sel_count(&self) -> usize {
         let (n, b) = self.sel_items();
         n.len() + b.len()

@@ -20,11 +20,10 @@ impl Paint {
     }
 
     fn export_card(&mut self, ui: &mut egui::Ui, cx: &TabCtx, doc: &mut Option<Doc>) {
-        // The quality or the colour profile and its depth, which a layered file goes without.
-        let card =
-            ExportCard::new("paint", "Save this canvas as a picture, an animation or a layered file").room(2.0 * crate::theme::ROW_H);
-        let card = card.nothing_when(doc.is_none(), "Make or open a canvas first");
         let (mut picked, mut quality, mut colour, mut times) = self.canvases.export_pick;
+        let card = ExportCard::new("paint", "Save this canvas as a picture, an animation or a layered file")
+            .keep_rows(picked.rows_to_keep())
+            .nothing_when(doc.is_none(), "Make or open a canvas first");
         // The name typed for this canvas; another canvas starts from its own.
         let id = doc.as_ref().map(|d| d.id);
         let typed = self.canvases.export_name.take().filter(|(of, _)| Some(*of) == id).map(|(_, name)| name);

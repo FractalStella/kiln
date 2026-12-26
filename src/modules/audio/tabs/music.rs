@@ -174,6 +174,17 @@ enum Out {
     Instrument,
     Sound,
 }
+/// How many rows the WAV options take in the Export card.
+const WAV_ROWS: usize = 5;
+impl Out {
+    /// How many rows it has of its own in the card.
+    fn rows(self) -> usize {
+        match self {
+            Out::Wav | Out::Folder | Out::Zip => WAV_ROWS,
+            _ => 0,
+        }
+    }
+}
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Flavor {
     Tracker,
@@ -1802,7 +1813,7 @@ impl Music {
         let sound = self.sfx_id.as_ref().and_then(|id| self.d.sfx.iter().find(|x| &x.id == id)).cloned();
         let nothing = self.d.songs.is_empty() && self.d.sfx.is_empty() && self.d.instruments.is_empty();
         let mut what = Out::Wav;
-        let card = ExportCard::new(id, "This song, or everything at once for your game").room(3.0 * crate::theme::ROW_H);
+        let card = ExportCard::new(id, "This song, or everything at once for your game").keep_rows(WAV_ROWS - self.export_what.rows());
         let pressed = card.nothing_when(nothing, "Make a song first").show(ui, |ui, end| {
             let name = song.map_or("No song selected".to_string(), |i| self.d.songs[i].name.clone());
             crate::theme::kit::prop_row(ui, "Song", "", |ui| ui.add(egui::Label::new(name).truncate()));
@@ -1824,7 +1835,7 @@ impl Music {
                     .off_when(sound.is_none(), "Select a sound in Sound FX first"),
             ];
             what = export_card::formats(ui, &mut self.export_what, &list);
-            if matches!(what, Out::Wav | Out::Folder | Out::Zip) {
+            if what.rows() > 0 {
                 self.wav_rows(ui);
                 end.off_when(self.job.is_some(), "Wait for the running export");
             }
@@ -1850,6 +1861,7 @@ impl Music {
         }
     }
 
+    /// `WAV_ROWS` rows.
     fn wav_rows(&mut self, ui: &mut egui::Ui) {
         use crate::theme::kit::{ComboBox, prop_row, selectable_value, switch};
         const RATES: [(u32, &str); 3] = [(44100, "44.1 kHz"), (48000, "48 kHz"), (22050, "22 kHz (lo-fi)")];

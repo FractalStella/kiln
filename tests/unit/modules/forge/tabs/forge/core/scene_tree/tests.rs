@@ -135,3 +135,24 @@ fn shift_picks_everything_between_two_nodes_and_ctrl_one_at_a_time() {
     // Taken out again: another one of the picked nodes is the main one.
     assert_eq!(click("Crates/A", false), (all(&["Crates", "Sun"]), "Crates".into()));
 }
+
+#[test]
+fn a_script_dropped_on_a_node_becomes_its_script() {
+    let mut panel = Panel::new(400.0);
+    let at = panel.row("Sun").center();
+    let mut drop = |file: &str| {
+        egui::DragAndDrop::set_payload(&panel.ctx, file.to_string());
+        let button =
+            |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+        panel.draw(vec![egui::Event::PointerMoved(at), button(true)]);
+        panel.draw(vec![]);
+        panel.draw(vec![button(false)]).0
+    };
+    let acts = drop("res://scripts/sun.ember");
+    assert_eq!(calls(&acts), [("set", &json!(["Sun", [], "script", "res://scripts/sun.ember"]))]);
+    let acts = drop("res://art/sun.png");
+    assert_eq!(calls(&acts), [("add_image", &json!(["Sun", "res://art/sun.png"]))]);
+    let acts = drop("res://props/crate.obj");
+    assert_eq!(calls(&acts), [("instance", &json!(["Sun", "res://props/crate.obj"]))], "the same files as in the view");
+    assert!(calls(&drop("res://notes.md")).is_empty(), "no node takes a text file");
+}

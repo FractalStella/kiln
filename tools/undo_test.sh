@@ -8,6 +8,7 @@ python3 - <<'PY'
 from PIL import Image
 Image.new("RGBA", (64, 32), (200, 100, 50, 255)).save("sheet.png")
 PY
+printf 'v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n' > crate.obj
 cat > part.tscn <<'TSCN'
 [gd_scene format=3]
 
@@ -317,6 +318,8 @@ undoes("taking out a frame", frames, ("frames_set", ["Sprite", "walk", "frame_de
 undoes("deleting frames", frames, ("frames_set", ["Sprite", "walk", "delete", 0]))
 call("undo"); call("save"); call("frames_set", ["Sprite", "walk", "play", 0]); call("frames_set", ["Sprite", "walk", "stop", 0]); check("playing frames in the view changes nothing", not dirty())
 frame = lambda: (prop("Sprite", "animation"), prop("Sprite", "frame"))
+open(S + "/project/late.png", "wb").write(open(S + "/project/sheet.png", "rb").read())
+check("a file the engine can't load is refused with a reason", "late.png" in call("set", ["Sprite", [], "sprite_frames", "res://late.png"]).get("err", ""))
 call("frames_make", ["Sprite", "res://sheet.png", 4, 2, "run", 8]); call("set", ["Sprite", [], "frame", "3"]); call("save"); was = frame()
 call("frames_set", ["Sprite", "run", "stop", 0]); check("stopping keeps the frame", was[1] == "3" and frame() == was)
 call("frames_set", ["Sprite", "run", "fps", 5]); check("a new speed keeps the frame", frame() == was)
@@ -339,6 +342,7 @@ order = lambda: re.findall(r'\[node name="(\w+)"[^\]]* parent="\."', saved("."))
 at = order().index("Shape")
 now = undoes("a copy of a node", order, ("dup", ["Shape"])); check("a copy comes right after its node, and is in the scene when that is saved as another", now[at:at + 3] == ["Shape", "Shape2", "Line"])
 call("undo"); call("save")
+undoes("placing an .obj", order, ("instance", [".", "res://crate.obj"])); check("an .obj stands as a mesh", "crate" in order() and 'type="MeshInstance3D"' in saved(".")); call("undo")
 undoes("grouping", lambda: prop("Group/Shape", "position"), ("group", [["Shape", "Line"]])); check("a group stands where its first node stood", order()[at:at + 2] == ["Group", "Holder"])
 undoes("ungrouping", lambda: prop("Group/Shape", "position"), ("ungroup", ["Group"]))
 

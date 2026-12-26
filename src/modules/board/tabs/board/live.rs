@@ -43,7 +43,7 @@ enum Found {
 impl Job {
     /// Reads the file when it has changed, or else writes what changed here.
     fn run(self) -> Found {
-        let now = mtime(&self.path);
+        let now = crate::util::files::written_at(&self.path);
         if !self.chosen && now.is_some() && now != self.mtime {
             return match files::read_file(&self.path, &self.imgs) {
                 Ok((mtime, came)) => Found::News(mtime, came),
@@ -54,7 +54,7 @@ impl Job {
         let known = if self.chosen { now } else { self.mtime };
         let written = crate::project::save_doc(&self.path, &files::own_file(board.clone(), self.next_img, &self.imgs));
         Found::Wrote {
-            mtime: if written.is_ok() { mtime(&self.path) } else { known },
+            mtime: if written.is_ok() { crate::util::files::written_at(&self.path) } else { known },
             board,
             trouble: written.err().map(|e| e.to_string()),
         }
@@ -88,10 +88,6 @@ fn store() -> Option<PathBuf> {
 
 fn stored() -> HashSet<String> {
     store().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
-}
-
-pub(super) fn mtime(path: &Path) -> Option<SystemTime> {
-    std::fs::metadata(path).and_then(|m| m.modified()).ok()
 }
 
 fn file_name(path: &Path) -> String {

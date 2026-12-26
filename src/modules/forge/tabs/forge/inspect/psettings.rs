@@ -278,10 +278,17 @@ fn parts(name: &str) -> (String, String, String) {
     (p[0].to_string(), sub, group)
 }
 
+/// When the game's settings file was last written.
+pub(super) fn settings_written(proj: &Path) -> Option<std::time::SystemTime> {
+    crate::util::files::written_at(&crate::project::godot::settings_file(proj))
+}
+
 #[derive(Default)]
 pub(super) struct PSet {
     pub rows: Vec<Row>,
     pub loaded: bool,
+    /// When the settings file was last written, as these rows know it.
+    pub seen: Option<std::time::SystemTime>,
     pub host_ready: bool,
     pub host_loaded: bool,
     pub requested: bool,
@@ -299,6 +306,7 @@ pub(super) struct PSet {
 
 impl PSet {
     pub(super) fn load(&mut self, proj: &Path) {
+        self.seen = settings_written(proj);
         let t = crate::project::godot::settings_text(proj);
         self.rows = basic_specs()
             .into_iter()
@@ -317,8 +325,11 @@ impl PSet {
         self.requested = false;
         self.rx = None;
     }
-    fn merge(&mut self, list: &[Value]) {
+    /// The rows of every setting the engine has. What the file `text` holds wins: the engine keeps the values it started with.
+    fn merge(&mut self, list: &[Value], text: &str) {
         let specs = basic_specs();
+        // Read once: the engine has more than a thousand settings.
+        let file: std::collections::HashMap<String, String> = pcfg::parse(text).items.into_iter().map(|i| (i.name, i.value)).collect();
         let mut rows = vec![];
         for e in list {
             let name = e["n"].as_str().unwrap_or("").to_string();
@@ -328,6 +339,8 @@ impl PSet {
             let kind = host_kind(e["t"].as_i64().unwrap_or(0), e["k"].as_str().unwrap_or(""), e["hs"].as_str().unwrap_or(""));
             let (def_s, v, d) =
                 (specs.iter().find(|s| s.0 == name), e["v"].as_str().unwrap_or("").to_string(), e["d"].as_str().unwrap_or("").to_string());
+            // A setting the file doesn't hold is at its default, whatever the engine still has.
+            let v = file.get(&name).cloned().unwrap_or(if d.is_empty() { v } else { d.clone() });
             rows.push(match def_s {
                 Some(s) => Row {
                     name,
@@ -360,15 +373,14 @@ impl PSet {
         self.rows = rows;
         self.host_loaded = true;
     }
-    fn poll(&mut self) {
+    fn poll(&mut self, proj: &Path) {
         let Some(rx) = &self.rx else { return };
         let Ok(r) = rx.try_recv() else { return };
         self.rx = None;
         let v: Value = serde_json::from_str(&r).unwrap_or(Value::Null);
         match v["settings"].as_array() {
             Some(a) => {
-                let a = a.clone();
-                self.merge(&a);
+                self.merge(a, &crate::project::godot::settings_text(proj));
             }
             None => self.msg = "The engine could not list its settings".into(),
         }
@@ -400,6 +412,7 @@ impl PSet {
             Some(v) => pcfg::set(t, name, v),
             None => pcfg::remove(t, name),
         });
+        self.seen = settings_written(proj);
         match saved {
             Ok(true) => {
                 self.restart_needed = true;
@@ -653,7 +666,7 @@ pub(super) fn tick(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
         st.requested = true;
         st.out.push(("settings_list", "[]".into()));
     }
-    st.poll();
+    st.poll(proj);
     if st.rx.is_some() {
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
     }

@@ -65,8 +65,9 @@ impl HeatSlot {
 }
 
 /// A text field or a menu has the keys, or had them when this frame began. An open dialog takes them out of the input
-/// (`ui::dialog::keys`).
-fn keys_taken(ctx: &egui::Context) -> bool {
+/// (`ui::dialog::keys`). Ask this before a key of a screen: Tab, Enter and Esc in a field take the focus from it first, so
+/// `text_edit_focused` alone gives them to the screen as well.
+pub fn keys_taken(ctx: &egui::Context) -> bool {
     crate::ui::dialog::keys::were_taken(ctx) || ctx.text_edit_focused() || egui::Popup::is_any_open(ctx)
 }
 
