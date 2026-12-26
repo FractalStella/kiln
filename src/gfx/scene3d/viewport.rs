@@ -2088,7 +2088,7 @@ impl BuildTab {
         self.uv.modal.is_some() || ctx.input(|i| i.pointer.latest_pos()).is_some_and(|p| self.uv.canvas.contains(p))
     }
     pub(super) fn handle_keys(&mut self, ctx: &egui::Context, scene: &mut BuildScene, cx: &mut TabCtx) {
-        if ctx.text_edit_focused() {
+        if crate::theme::keys_taken(ctx) {
             return;
         }
         if self.lv.play.is_some() {

@@ -396,7 +396,7 @@ impl Rig2d {
             }
         }
         self.poll_images();
-        let typing = ctx.text_edit_focused();
+        let typing = crate::theme::keys_taken(ctx);
         let modal = self.multi.confirm || self.qa.import_open || !self.qa.open_ask.is_empty();
         self.multi.mods = ctx.input(|i| i.modifiers);
         if !typing && !modal {

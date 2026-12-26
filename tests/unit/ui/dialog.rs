@@ -260,6 +260,28 @@ fn esc_in_a_field_of_a_window_leaves_the_field_first() {
 }
 
 /// A field with a button of its own keeps its Enter.
+/// Tab in a field moves on to the next one; the 3D views once heard it as their own and switched to Edit.
+#[test]
+fn a_key_that_leaves_a_field_is_not_the_screens() {
+    let (mut s, mut name) = (Screen::new(), String::from("scene"));
+    let mut screen_hears = |events, focus: bool| {
+        s.draw(events, |ui| {
+            let taken = theme::keys_taken(ui.ctx());
+            let field = ui.add(kit::TextEdit::singleline(&mut name));
+            if focus {
+                field.request_focus();
+            }
+            !taken
+        })
+    };
+    assert!(screen_hears(vec![], true));
+    screen_hears(vec![], false);
+    assert!(!screen_hears(press(Key::Tab), false), "Tab belongs to the field");
+    assert!(!screen_hears(press(Key::Escape), false), "and Esc");
+    screen_hears(vec![], false);
+    assert!(screen_hears(vec![], false), "the field is left");
+}
+
 #[test]
 fn a_field_can_take_enter_for_itself() {
     let mut s = Screen::new();
