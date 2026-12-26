@@ -64,6 +64,9 @@ func _api_make_bones(a):
 			chosen.append(n)
 	if chosen.is_empty():
 		return _err("Select one or more 2D nodes first, from the start of the limb to the end")
+	var why := _fixed_any(chosen)
+	if why != "":
+		return _err(why)
 	var first: Node2D = chosen[0]
 	var holder: Node = first.get_parent()
 	var skeleton: Node = holder
