@@ -261,7 +261,7 @@ call("save"); check("saving during a preview keeps the effects", "ssao_enabled =
 call("graphics_preview", [None])
 
 # A scene is not opened before its new pictures are imported: it would come without them, and saving would remove them from the file.
-import shutil, subprocess
+import glob, os, shutil, subprocess
 P = S + "/project/"
 shutil.copy(P + "sheet.png", P + "new.png")
 open(P + "inner.tscn", "w").write('[gd_scene format=3]\n\n[ext_resource type="Texture2D" path="res://new.png" id="1"]\n[ext_resource type="Texture2D" path="res://gone.png" id="2"]\n\n[node name="Inner" type="Sprite2D"]\ntexture = ExtResource("1")\n')
@@ -271,5 +271,18 @@ subprocess.run([BIN, "--headless", "--path", P, "--import"], stdout=subprocess.D
 check("it opens once they are imported", call("open", ["res://outer.tscn"]).get("root") == "Outer")
 inner = call("open", ["res://inner.tscn"]); check("a file that is not there is named", inner.get("root") == "Inner" and inner.get("missing") == ["res://gone.png"])
 call("save"); check("saving keeps the picture", "new.png" in open(P + "inner.tscn").read())
+
+# The engine knows these two pictures, but has no picture to give: one came with its .import file only, the other cannot be read.
+def scene_of(name):
+    open(P + name + ".tscn", "w").write('[gd_scene format=3]\n\n[ext_resource type="Texture2D" path="res://' + name + '.png" id="1"]\n\n[node name="Root" type="Sprite2D"]\ntexture = ExtResource("1")\n')
+shutil.copy(P + "sheet.png", P + "copied.png"); open(P + "broken.png", "w").write("no picture")
+for name in ("copied", "broken"): scene_of(name)
+import_all = lambda: subprocess.run([BIN, "--headless", "--path", P, "--import"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+import_all()
+for made in glob.glob(P + ".godot/imported/copied.png-*"): os.remove(made)
+check("a scene waits for a picture that has only its .import file", call("open", ["res://copied.tscn"]).get("waiting") == ["res://copied.png"])
+import_all(); check("and opens once that is imported", call("open", ["res://copied.tscn"]).get("root") == "Root")
+check("a scene waits for a picture that cannot be read", call("open", ["res://broken.tscn"]).get("waiting") == ["res://broken.png"])
+broken = call("open", ["res://broken.tscn", "anyway"]); check("opened anyway, that picture is named", broken.get("root") == "Root" and broken.get("unread") == ["res://broken.png"])
 PY
 KILN_HARNESS_DIR="$W" python3 tools/engine_harness.py "$W/t.py" 2>&1 | grep -E "CHECK|RESULT|LOG:"

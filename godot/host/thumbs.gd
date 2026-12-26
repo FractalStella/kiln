@@ -41,12 +41,24 @@ func _parts_to_import(path: String, seen := {}) -> Array:
 		return found
 	seen[path] = true
 	for part in _parts_of(path):
-		if ResourceLoader.exists(part):
+		if _imported(part):
 			if part.get_extension() in ["tscn", "scn", "tres", "res"]:
 				found.append_array(_parts_to_import(part, seen))
 		elif FileAccess.file_exists(part):
 			found.append(part)
 	return found
+
+# The engine also calls a file known whose import failed, or whose .import file came without the imported data (from git, or copied).
+func _imported(part: String) -> bool:
+	if not ResourceLoader.exists(part):
+		return false
+	var info := ConfigFile.new()
+	if not FileAccess.file_exists(part + ".import") or info.load(part + ".import") != OK:
+		return true
+	if not info.get_value("remap", "valid", true):
+		return false
+	var made := Array(info.get_section_keys("remap")).filter(func(key): return key.begins_with("path"))
+	return made.is_empty() or made.any(func(key): return FileAccess.file_exists(str(info.get_value("remap", key))))
 
 # The files a scene or resource names. One that was moved is found by its id.
 func _parts_of(path: String) -> Array:

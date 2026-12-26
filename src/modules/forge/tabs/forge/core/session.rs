@@ -176,44 +176,71 @@ impl Engine {
     /// Says once per scene and file what the scene names and the engine could not give it: `missing` is not on disk, `unread` is there
     /// but could not be imported.
     pub(super) fn warn_missing_files(&mut self, scene: &str, answer: &Value) {
-        for (list, what) in [("missing", "missing from the project"), ("unread", "that could not be imported")] {
+        for (list, what, fix) in
+            [("missing", "missing file(s)", "put them back"), ("unread", "file(s) that could not be imported", "replace them")]
+        {
             let files: Vec<String> = answer[list]
                 .as_array()
                 .into_iter()
                 .flatten()
                 .filter_map(|f| f.as_str())
                 .filter(|f| self.requested.insert(format!("missing:{scene}:{f}")))
-                .map(str::to_string)
+                .map(|f| f.trim_start_matches("res://").to_string())
                 .collect();
-            if files.is_empty() {
-                continue;
+            if !files.is_empty() {
+                notify(Level::Warn, missing_words(scene, &files, what, fix));
             }
-            let named = files.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
-            let count = crate::util::text::pl(format!("{} file(s)", files.len()));
-            let them = if files.len() == 1 { "it" } else { "them" };
-            notify(Level::Warn, format!("{scene} uses {count} {what}: {named}. Saving the scene removes {them} from it."));
         }
     }
 
-    /// The scene in `answer` needs files that are not imported yet: imports them, then opens it.
+    /// The scene in `answer` needs files that are not imported yet: imports them, then opens it. Opens it at once when they all went
+    /// through an import already: the engine cannot read them.
     pub(super) fn open_after_import(&mut self, scene: String, answer: &Value) {
         let Some(root) = self.project() else { return };
+        let copy = answer["copy"].as_str().map(str::to_string);
+        let x = &mut self.xf.x;
         let waiting: Vec<PathBuf> = answer["waiting"]
             .as_array()
             .into_iter()
             .flatten()
             .filter_map(|f| f.as_str())
             .map(|f| root.join(f.trim_start_matches("res://")))
+            .filter(|f| !x.import_tried.get(f).is_some_and(|at| super::libx::modified(f) == *at))
             .collect();
+        if waiting.is_empty() {
+            match copy {
+                Some(copy) => self.call("recovery_open", json!([scene, copy, "anyway"]), Rk::Open(scene)),
+                None => self.call("open", json!([scene, "anyway"]), Rk::Open(scene)),
+            }
+            return;
+        }
         let name = scene.rsplit('/').next().unwrap_or(&scene);
         notify(Level::Info, format!("{name} opens after importing {}", crate::util::text::pl(format!("{} file(s)", waiting.len()))));
         for file in waiting {
-            if !self.xf.x.pending_import.contains(&file) {
-                self.xf.x.pending_import.push(file);
+            if !x.pending_import.contains(&file) && !x.edit_imports.iter().any(|(_, files)| files.contains(&file)) {
+                x.pending_import.push(file);
             }
         }
-        self.xf.x.import_due = Some(Instant::now());
-        self.xf.x.open_waiting = Some((scene, answer["copy"].as_str().map(str::to_string)));
+        x.import_due = Some(Instant::now());
+        // Saving the open scene before its new version is read would lose that one.
+        if copy.is_none() && self.scene.as_ref().is_some_and(|s| s.path == scene) {
+            _ = crate::project::keep_copy(&root, &super::scene_ops::disk_path(&root, &scene));
+        }
+        self.xf.x.open_waiting = Some((scene, copy));
+    }
+
+    /// Opens the scene that waited for its files. The open one can have been edited since the click.
+    pub(super) fn open_waited(&mut self, root: &Path) {
+        let Some((scene, copy)) = self.xf.x.open_waiting.take() else { return };
+        let (same, dirty) = self.scene.as_ref().map_or((false, false), |s| (s.path == scene, s.dirty));
+        match copy {
+            Some(copy) if !dirty => self.call("recovery_open", json!([scene, copy]), Rk::Open(scene)),
+            // Asks again, now that there are newer edits.
+            Some(_) => self.recovery_offer = Some(scene),
+            None if same && dirty => self.warn_changed_outside(root, &super::scene_ops::disk_path(root, &scene)),
+            None if same => self.reload_scene(),
+            None => self.open_scene(scene),
+        }
     }
 
     // Use this for node-type data, not props_cls: at that moment props_cls is still the previously selected node's class.
@@ -285,6 +312,11 @@ impl Engine {
         self.scene = None;
         self.drop_questions();
         self.pending.clear();
+        self.xf.x.pending_import.clear();
+        self.xf.x.import_due = None;
+        self.xf.x.edit_imports.clear();
+        self.xf.x.open_waiting = None;
+        self.xf.x.import_tried.clear();
         self.status.clear();
         self.frame_size = (0, 0);
         self.sel.clear();
@@ -453,3 +485,18 @@ impl Engine {
         }
     }
 }
+
+/// The warning about files that `scene` names and the engine could not give it. `fix` says what to do with them.
+fn missing_words(scene: &str, files: &[String], what: &str, fix: &str) -> String {
+    let scene = scene.rsplit('/').next().unwrap_or(scene);
+    let named = files.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+    let more = if files.len() > 3 { format!(" and {} more", files.len() - 3) } else { String::new() };
+    let count = crate::util::text::pl(format!("{} {what}", files.len()));
+    let them = if files.len() == 1 { "it" } else { "them" };
+    let fix = fix.replace("them", them);
+    format!("{scene} uses {count}: {named}{more}. Saving the scene would remove {them}: {fix} and open the scene again first.")
+}
+
+#[cfg(test)]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/session/tests.rs"]
+mod tests;

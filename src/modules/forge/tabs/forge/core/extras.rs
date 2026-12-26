@@ -96,6 +96,8 @@ pub struct Extras {
     pub edit_imports: Vec<(std::sync::mpsc::Receiver<bool>, Vec<PathBuf>)>,
     /// A scene to open once its files are imported, and its recovery copy when that is the one asked for.
     pub open_waiting: Option<(String, Option<String>)>,
+    /// Files that went through an import, with their time then: a scene no longer waits for one the engine could not import.
+    pub import_tried: std::collections::HashMap<PathBuf, std::time::SystemTime>,
     pub asset_jobs: Vec<(std::sync::mpsc::Receiver<bool>, String)>,
     pub eval_out: String,
     pub lib_dir: String,
@@ -233,6 +235,7 @@ impl Default for Extras {
             import_due: None,
             edit_imports: vec![],
             open_waiting: None,
+            import_tried: Default::default(),
             asset_jobs: vec![],
             eval_out: String::new(),
             lib_dir: String::new(),

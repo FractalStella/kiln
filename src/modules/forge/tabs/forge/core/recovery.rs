@@ -20,7 +20,15 @@ fn newer_copy(project: &Path, scene: &str) -> bool {
 }
 
 impl Engine {
+    /// The kept copy is about to be opened: nothing may replace or delete it.
+    fn restoring(&self) -> bool {
+        self.xf.x.open_waiting.as_ref().is_some_and(|(_, copy)| copy.is_some())
+    }
+
     pub(super) fn forget_recovery(&mut self) {
+        if self.restoring() {
+            return;
+        }
         let (Some(project), Some(scene)) = (self.project(), self.scene.as_ref().map(|s| s.path.clone())) else { return };
         let _ = std::fs::remove_file(on_disk(&project, &copy_res(&scene)));
     }
@@ -36,7 +44,7 @@ impl Engine {
             self.recovery_at = Instant::now();
             self.recovery_offer = (!dirty && newer_copy(&project, &scene)).then(|| scene.clone());
         }
-        if dirty && self.recovery_offer.is_none() {
+        if dirty && self.recovery_offer.is_none() && !self.restoring() {
             if self.recovery_at.elapsed() >= EVERY && !(self.playing && inproc()) {
                 self.recovery_at = Instant::now();
                 self.call("recovery_save", json!([copy_res(&scene)]), Rk::Quiet);

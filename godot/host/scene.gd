@@ -68,7 +68,10 @@ func _api_open(a):
 	var waiting := _parts_to_import(path)
 	if not waiting.is_empty() and not a.has("anyway"):
 		return _ok({"waiting": waiting})
-	var missing := _parts_of(path).filter(func(part): return not ResourceLoader.exists(part) and not FileAccess.file_exists(part))
+	var own := _parts_of(path)
+	var missing := own.filter(func(part): return not ResourceLoader.exists(part) and not FileAccess.file_exists(part))
+	# Saving this scene does not change the scenes in it, which name the others.
+	var unread := waiting.filter(func(part): return own.has(part))
 	if scene != null and scene_path != str(a[0]):
 		_stash_current()
 	_clear_scene()
@@ -80,7 +83,7 @@ func _api_open(a):
 		view.add_child(scene)
 		capture = "KilnQuad" if _composite() else "KilnView"
 		_setup_cam()
-		return _ok({"root": str(scene.name), "is3d": scene is Node3D, "isui": scene is Control, "inherited": _inherited(), "missing": missing})
+		return _ok({"root": str(scene.name), "is3d": scene is Node3D, "isui": scene is Control, "inherited": _inherited(), "missing": missing, "unread": unread})
 	var ps = load(a[0])
 	if ps == null or not (ps is PackedScene):
 		return _err("Could not load " + str(a[0]))
@@ -95,7 +98,7 @@ func _api_open(a):
 	view.add_child(scene)
 	capture = "KilnQuad" if _composite() else "KilnView"
 	_setup_cam()
-	return _ok({"root": str(scene.name), "is3d": scene is Node3D, "isui": scene is Control, "inherited": inherited, "missing": missing, "unread": waiting})
+	return _ok({"root": str(scene.name), "is3d": scene is Node3D, "isui": scene is Control, "inherited": inherited, "missing": missing, "unread": unread})
 
 func _api_new(a):
 	if not ClassDB.class_exists(a[1]) or not ClassDB.can_instantiate(a[1]):
@@ -155,7 +158,7 @@ func _api_recovery_open(a):
 		return out
 	scene_path = str(a[0])
 	dirty = true
-	return _ok({"root": str(scene.name), "is3d": scene is Node3D, "isui": scene is Control, "inherited": _inherited()})
+	return out
 
 func _api_res_moved(a):
 	var done := 0
