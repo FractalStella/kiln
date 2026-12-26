@@ -35,6 +35,9 @@ impl Var {
                     format!("<Object#{id}>")
                 }
             }
+            Var::Unknown(25) => "<function>".into(),
+            Var::Unknown(26) => "<signal>".into(),
+            Var::Unknown(29) => "<bytes>".into(),
             Var::Unknown(t) => format!("<type {t}>"),
             Var::Nums(t, v) => {
                 let n: Vec<String> =
@@ -140,6 +143,15 @@ impl Rd<'_> {
         self.p += (n + 3) & !3;
         Some(s)
     }
+    /// Steps over the declared type that a list or a dictionary has in front of its values: `kind` 1 is a number, 2 and 3 a name.
+    fn skip_declared_type(&mut self, kind: u32) -> Option<()> {
+        match kind & 3 {
+            0 => {}
+            1 => drop(self.u32()?),
+            _ => drop(self.string()?),
+        }
+        Some(())
+    }
     fn var(&mut self) -> Option<Var> {
         let h = self.u32()?;
         let t = h & 0xFFFF;
@@ -201,10 +213,17 @@ impl Rd<'_> {
                 }
                 Var::Obj(self.u64()?)
             }
+            26 => {
+                self.string()?;
+                self.u64()?;
+                Var::Unknown(26)
+            }
             27 => {
+                self.skip_declared_type(h >> 16)?;
+                self.skip_declared_type(h >> 18)?;
                 let n = (self.u32()? & 0x7FFF_FFFF) as usize;
                 let mut d = vec![];
-                for _ in 0..n.min(4096) {
+                for _ in 0..n {
                     let k = self.var()?;
                     let v = self.var()?;
                     d.push((k, v));
@@ -212,9 +231,10 @@ impl Rd<'_> {
                 Var::Dict(d)
             }
             28 => {
+                self.skip_declared_type(h >> 16)?;
                 let n = (self.u32()? & 0x7FFF_FFFF) as usize;
                 let mut a = vec![];
-                for _ in 0..n.min(65536) {
+                for _ in 0..n {
                     a.push(self.var()?);
                 }
                 Var::Arr(a)
@@ -227,7 +247,7 @@ impl Rd<'_> {
             30 | 32 => {
                 let n = self.u32()? as usize;
                 let mut v = vec![];
-                for _ in 0..n.min(65536) {
+                for _ in 0..n {
                     v.push(Var::Float(if t == 30 { self.i32()? as f64 } else { self.f32()? }));
                 }
                 Var::Arr(v)
@@ -235,7 +255,7 @@ impl Rd<'_> {
             31 | 33 => {
                 let n = self.u32()? as usize;
                 let mut v = vec![];
-                for _ in 0..n.min(65536) {
+                for _ in 0..n {
                     v.push(if t == 31 { Var::Int(self.u64()? as i64) } else { Var::Float(self.f64()?) });
                 }
                 Var::Arr(v)
@@ -243,7 +263,7 @@ impl Rd<'_> {
             34 => {
                 let n = self.u32()? as usize;
                 let mut v = vec![];
-                for _ in 0..n.min(65536) {
+                for _ in 0..n {
                     v.push(Var::Str(self.string()?));
                 }
                 Var::Arr(v)
@@ -256,7 +276,7 @@ impl Rd<'_> {
                     _ => 4,
                 };
                 let mut v = vec![];
-                for _ in 0..n.min(16384) {
+                for _ in 0..n {
                     let mut c = vec![];
                     for _ in 0..k {
                         c.push(self.f32()?);
