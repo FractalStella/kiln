@@ -52,6 +52,9 @@ func _api_delete(a):
 	var n = _node(a[0])
 	if n == null or n == scene:
 		return _err("Cannot delete the scene root")
+	var why := _fixed(n)
+	if why != "":
+		return _err(why)
 	var e := _rm(n)
 	_record(e)
 	return _ok()
@@ -66,6 +69,9 @@ func _api_rename(a):
 		return _err("A node needs a name")
 	if wanted == old:
 		return _ok({"path": _path(n)})
+	var why := _fixed(n)
+	if why != "":
+		return _err(why)
 	if n != scene and n.get_parent().get_node_or_null(NodePath(wanted)) != null:
 		return _err("Another node here is already called " + wanted)
 	a[1] = wanted
@@ -92,6 +98,9 @@ func _api_reparent(a):
 	var np = _node(a[1])
 	if n == null or np == null or n == scene or np == n or n.is_ancestor_of(np):
 		return _err("Cannot move it there")
+	var why := _fixed(n)
+	if why != "":
+		return _err(why)
 	return _reparent(n, np, int(a[2]) if a.size() > 2 else -1)
 
 func _reparent(n: Node, to: Node, at := -1, stay := false) -> Dictionary:
@@ -106,6 +115,9 @@ func _api_drop_into(a):
 	var n = _node(a[0])
 	if n == null or n == scene:
 		return _err("Pick a node below the root")
+	var why := _fixed(n)
+	if why != "":
+		return _err(why)
 	var hit: String = _api_pick([a[1], a[2], a[0]])["path"]
 	var target = _node(hit) if hit != "" else scene
 	if target == null or target == n.get_parent():
@@ -116,6 +128,9 @@ func _api_nudge(a):
 	var n = _node(a[0])
 	if n == null or n == scene:
 		return _err("No node")
+	var why := _fixed(n)
+	if why != "":
+		return _err(why)
 	var p := n.get_parent()
 	var old := n.get_index()
 	var to := clampi(old + int(a[1]), 0, p.get_child_count() - 1)
@@ -129,6 +144,9 @@ func _api_move(a):
 	var n = _node(a[0])
 	if n == null or n == scene:
 		return _err("No node")
+	var why := _fixed(n)
+	if why != "":
+		return _err(why)
 	var p := n.get_parent()
 	var old := n.get_index()
 	p.move_child(n, clampi(int(a[1]), 0, p.get_child_count() - 1))
@@ -165,6 +183,9 @@ func _api_group(a):
 	var first = _node(a[0][0])
 	if first == null or first == scene:
 		return _err("Pick nodes first")
+	var why := _fixed_any(a[0].map(_node))
+	if why != "":
+		return _err(why)
 	var snap := _path_snapshot()
 	var made := records_made
 	var par: Node = first.get_parent()
@@ -188,6 +209,9 @@ func _api_ungroup(a):
 	var g = _node(a[0])
 	if g == null or g == scene:
 		return _err("Pick a group inside the scene")
+	var why := _fixed(g)
+	if why != "":
+		return _err(why)
 	var snap := _path_snapshot()
 	var made := records_made
 	var par: Node = g.get_parent()
