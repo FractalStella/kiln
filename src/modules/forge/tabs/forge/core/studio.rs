@@ -434,7 +434,7 @@ pub(super) fn gacha_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
               row(ui, "Spark at (pulls)", |ui| { let mut v = b["spark"].as_i64().unwrap_or(0); if ui.add(crate::theme::kit::DragValue::new(&mut v).range(0..=10000)).changed() { b["spark"] = json!(v); ch = true; } });
               theme::section(ui, "Items in the pool"); crate::theme::note(ui, crate::theme::Tone::Teal, "Type the ids of items separated by commas."); 
               let top = b["top"].as_str().unwrap_or("5").to_string();
-              for (k, l) in [("pool", "Top pool"), ("featured", "Featured")] { row(ui, l, |ui| { let id = ui.scope_id().with(("gacha_names", k)); ch |= super::data_editors::names_field(ui, id, &mut b[k], top.as_str(), 260.0); }); }
+              for (k, l) in [("pool", "Top pool"), ("featured", "Featured")] { row(ui, l, |ui| { let id = ui.scope_id().with(("gacha_names", k)); ch |= super::data_editors::names_field(ui, id, &mut b[k], top.as_str(), 260.0, "sword, bow"); }); }
             }
             theme::section(ui, "Test the odds"); crate::theme::note(ui, crate::theme::Tone::Teal, "Runs this banner's rules many times in Kiln. The game rolls its own random numbers, so this is the long-run odds.");
             theme::row(ui, |ui| { ui.add(crate::theme::kit::DragValue::new(&mut st.sim_n).range(1_000..=5_000_000).speed(1000.0).prefix("pulls: ")); if theme::primary_button(ui, "", "Simulate", "Run the pity rules this many times").clicked() { st.sim = Some(simulate(&st.gacha["banners"][sel], st.sim_n, 7)); } if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete banner").color(crate::theme::DANGER)).clicked() { del = true; } });
@@ -493,8 +493,8 @@ pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
                 });
                 row(ui, "Needs", |ui| {
                     let id = ui.scope_id().with(("goal_needs", i));
-                    save |= super::data_editors::names_field(ui, id, g, "needs", 320.0);
-                    ui.label(RichText::new("Earned once all these goals are").color(theme::TEXT_MUTED));
+                    save |= super::data_editors::names_field(ui, id, g, "needs", 320.0, "first_win, boss_1");
+                    ui.label(RichText::new("Earned once all of these are earned").color(theme::TEXT_MUTED));
                 });
                 if theme::sbtn(ui, "Delete").clicked() {
                     del = Some(i);

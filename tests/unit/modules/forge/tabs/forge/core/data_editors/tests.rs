@@ -74,7 +74,7 @@ fn a_comma_can_be_typed_between_names() {
     let mut data = json!({});
     let mut frame = |events: Vec<egui::Event>| {
         crate::theme::run_headless(&ctx, egui::RawInput { events, ..Default::default() }, |ui| {
-            names_field(ui, id, &mut data, "tags", 200.0);
+            names_field(ui, id, &mut data, "tags", 200.0, "weapon, rare");
         });
     };
     frame(vec![]);

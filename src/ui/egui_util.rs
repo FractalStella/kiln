@@ -18,6 +18,18 @@ pub fn toggle_fullscreen(ctx: &egui::Context) {
 /// A field for a value that is stored in another form than it is typed (a number, a list): while it has the keyboard it
 /// keeps the words as they are typed. Returns them when they change.
 pub fn typed_field(ui: &mut egui::Ui, id: egui::Id, current: String, width: f32, hint: &str, multi: bool) -> Option<String> {
+    typed_field_response(ui, id, current, width, hint, multi).inner
+}
+
+/// `typed_field` with the field's own answer, for one that also has something to do when the typing ends.
+pub fn typed_field_response(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    current: String,
+    width: f32,
+    hint: &str,
+    multi: bool,
+) -> egui::InnerResponse<Option<String>> {
     let edit_id = id.with("edit");
     let focused = ui.memory(|m| m.has_focus(edit_id));
     let mut buffer: String = if focused { ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| current.clone()) } else { current };
@@ -30,7 +42,7 @@ pub fn typed_field(ui: &mut egui::Ui, id: egui::Id, current: String, width: f32,
     if response.has_focus() || response.changed() {
         ui.data_mut(|d| d.insert_temp(id, buffer.clone()));
     }
-    response.changed().then_some(buffer)
+    egui::InnerResponse::new(response.changed().then_some(buffer), response)
 }
 
 /// What was dropped on `target` in this frame, when it is a `T`. For a place that takes several kinds of things: egui's

@@ -138,6 +138,7 @@ pub static KEYS: KeyList = KeyList::new(
             "Mouse",
             &[
                 mouse("pick", "Pick", "Click, or drag a box to pick several"),
+                mouse("pick_more", "Add to what is picked", "Ctrl+click; in the scene tree Shift+click picks all up to there"),
                 mouse("under", "List the nodes under the pointer", "Alt+right click"),
                 mouse("look", "Look and fly", "Hold the right mouse button"),
                 mouse("orbit", "Orbit", "Alt+left drag; middle drag with Godot or Blender navigation"),

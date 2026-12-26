@@ -1,6 +1,7 @@
 //! What the conversations share: the variables and the functions of the game, each a small table.
 use super::*;
 use crate::theme::{self, kit, size, text};
+use crate::ui::egui_util::typed_field_response;
 
 /// The type's drop-down: "string" and its arrow.
 const TYPE_W: f32 = 84.0;
@@ -142,10 +143,14 @@ impl DialogueTab {
             for (i, f) in self.d.functions.iter_mut().enumerate() {
                 let bin = table_row(ui, ("function", i), "Remove this function", |ui| {
                     changed |= name_field(ui, widths[0], &mut f.name, "play_sound", name_trouble(&names, i));
-                    let field = arguments_field(ui, widths[1], &mut f.args);
-                    changed |= field.changed();
+                    let id = ui.scope_id().with("arguments");
+                    let field = typed_field_response(ui, id, f.args.join(", "), widths[1], "Sound, volume", false);
+                    if let Some(text) = field.inner {
+                        f.args = crate::util::text::names(&text);
+                        changed = true;
+                    }
                     // Not while they type: a comma typed anew would empty the ones after it.
-                    if field.lost_focus() {
+                    if field.response.lost_focus() {
                         trimmed = Some((f.name.clone(), f.args.len()));
                     }
                 });
@@ -171,24 +176,6 @@ impl DialogueTab {
             self.mark_struct();
         }
     }
-}
-
-/// The arguments as typed, commas and all. The text stays the user's own while they type: written out again from
-/// `args` it would lose the comma they just typed.
-fn arguments_field(ui: &mut egui::Ui, width: f32, args: &mut Vec<String>) -> egui::Response {
-    let id = ui.scope_id().with("arguments");
-    let typing = ui.memory(|m| m.has_focus(id));
-    let kept = if typing { ui.data(|d| d.get_temp::<String>(id)) } else { None };
-    let mut typed = kept.unwrap_or_else(|| args.join(", "));
-    let field = kit::TextEdit::singleline(&mut typed).id(id).hint_text("Sound, volume");
-    let field = ui.add_sized(vec2(width, size::CONTROL), field);
-    if field.changed() {
-        *args = crate::util::text::names(&typed);
-        ui.data_mut(|d| d.insert_temp(id, typed));
-    } else if !typing {
-        ui.data_mut(|d| d.remove::<String>(id));
-    }
-    field
 }
 
 /// A function takes `count` arguments now: its Call nodes let go of the ones after that, which no field shows any more.

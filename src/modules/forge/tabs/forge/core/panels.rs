@@ -30,17 +30,18 @@ pub(super) fn typed(
     cur: &str,
     draw: impl FnOnce(&mut egui::Ui, &mut String) -> egui::Response,
 ) -> Option<String> {
-    // Kept here, not asked of egui: what was clicked can take the focus before this field is drawn.
-    let kept = ui.data(|d| d.get_temp::<String>(id));
+    // Kept here, not asked of egui: what was clicked can take the focus before this field is drawn. With the value it
+    // began from: when that is another one now, the typing was meant for something else.
+    let kept = ui.data(|d| d.get_temp::<(String, String)>(id)).filter(|(start, _)| start == cur);
     let was_typing = kept.is_some();
-    let mut text = kept.unwrap_or_else(|| cur.to_string());
+    let mut text = kept.map_or_else(|| cur.to_string(), |(_, text)| text);
     let typing = draw(ui, &mut text).has_focus();
     let changed = text != cur;
     ui.data_mut(|d| {
         if typing {
-            d.insert_temp(id, text.clone());
+            d.insert_temp(id, (cur.to_string(), text.clone()));
         } else {
-            d.remove::<String>(id);
+            d.remove::<(String, String)>(id);
         }
     });
     if typing && changed {
@@ -199,11 +200,14 @@ pub(super) fn spin(
             d.insert_temp(edit_id.with("fresh"), true);
         });
     };
-    // Reached with Tab: open at once, so what is typed next goes in.
-    let tabbed_in = ui.memory_mut(|m| {
-        m.interested_in_focus(area, ui.layer_id());
-        m.has_focus(area)
-    });
+    // Reached with Tab: open at once, so what is typed next goes in. Not while it is open: Shift+Tab would come here
+    // from its own text instead of going to the field before.
+    let is_open = ui.data(|d| d.get_temp::<String>(edit_id)).is_some();
+    let tabbed_in = !is_open
+        && ui.memory_mut(|m| {
+            m.interested_in_focus(area, ui.layer_id());
+            m.has_focus(area)
+        });
     if tabbed_in {
         open(ui, *value);
     }

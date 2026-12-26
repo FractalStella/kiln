@@ -1110,6 +1110,7 @@ func _slot_row(panel: KilnWindow, save: Node, mode: String, slot: int, info: Dic
 			picture.texture = null
 			b.text = "%s  -  %s" % [slot_name, _t("empty")]
 			b.disabled = mode == "load"
+			b.tooltip_text = _t("Nothing is saved here") if b.disabled else ""
 			info.clear()
 			del.disabled = true
 			del.focus_mode = Control.FOCUS_NONE

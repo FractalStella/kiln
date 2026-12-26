@@ -21,8 +21,12 @@ impl Fields {
     }
 
     fn key(&mut self, key: egui::Key) {
+        self.key_with(key, egui::Modifiers::NONE);
+    }
+
+    fn key_with(&mut self, key: egui::Key, modifiers: egui::Modifiers) {
         for pressed in [true, false] {
-            self.frame(vec![egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: Default::default() }]);
+            self.frame(vec![egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers }]);
         }
     }
 }
@@ -37,6 +41,38 @@ fn tab_goes_from_one_number_to_the_next_ready_to_type() {
     fields.frame(vec![egui::Event::Text("180".into())]);
     fields.key(egui::Key::Enter);
     assert_eq!(fields.at, [460.0, 180.0]);
+}
+
+#[test]
+fn shift_tab_goes_back_and_keeps_what_was_typed() {
+    let mut fields = Fields { ctx: egui::Context::default(), at: [1.0, 2.0] };
+    fields.frame(vec![]);
+    fields.key(egui::Key::Tab);
+    fields.key(egui::Key::Tab);
+    fields.frame(vec![egui::Event::Text("180".into())]);
+    fields.key_with(egui::Key::Tab, egui::Modifiers::SHIFT);
+    fields.frame(vec![egui::Event::Text("460".into())]);
+    fields.key(egui::Key::Enter);
+    assert_eq!(fields.at, [460.0, 180.0]);
+}
+
+#[test]
+fn typing_is_not_given_to_another_value() {
+    let ctx = egui::Context::default();
+    let id = egui::Id::unique("field");
+    let frame = |value: &str, events: Vec<egui::Event>| {
+        let input = egui::RawInput { events, ..Default::default() };
+        let mut given = None;
+        crate::theme::run_headless(&ctx, input, |ui| given = text_field(ui, id, value, false));
+        given
+    };
+    frame("smile", vec![]);
+    ctx.memory_mut(|m| m.request_focus(id));
+    frame("smile", vec![]);
+    frame("smile", vec![egui::Event::Text("x".into())]);
+    ctx.memory_mut(|m| m.surrender_focus(id));
+    assert_eq!(frame("angry", vec![]), None);
+    assert_eq!(frame("angry", vec![]), None);
 }
 
 /// One frame with a button that takes the keyboard when it is clicked, as a row of the scene tree does, above a field.

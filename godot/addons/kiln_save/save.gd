@@ -42,7 +42,8 @@ var autosave_on_scene_change := false
 var autosave_on_quit := false
 ## Keeps a small picture with each slot (a grab of the screen, or the one given). Also read from res://kiln/save.json.
 var thumbnails := true
-## What every save is marked with, also those the player makes on the save screen. "chapter" is shown in the slot list:
+## What every save is marked with, also those the player makes on the save screen. A new game empties it, a loaded save
+## brings its own back. "chapter" is shown in the slot list:
 ## [code]KilnSave.about = {"chapter": "Night 2"}[/code].
 var about := {}
 ## Opens the scene of a loaded slot anew when it is the one that runs already, so what is in it starts from the save.
@@ -163,6 +164,8 @@ func _default_settings() -> Dictionary:
 ## Clears every switch, variable, flag and unlock, and empties every registered package: a new game.
 func reset_data() -> void:
 	data = {"switches": {}, "vars": {}, "unlocked": {}, "flags": {}}
+	about = {}
+	_late_pictures.clear()
 	play_time = 0.0
 	for key in _parts:
 		_parts[key][1].call({})
@@ -279,7 +282,7 @@ func save_game(slot: int, meta: Dictionary = {}, thumbnail: Image = null) -> boo
 	var scene_path := ""
 	if get_tree() != null and get_tree().current_scene != null:
 		scene_path = get_tree().current_scene.scene_file_path
-	var payload := {"format": FORMAT, "game_version": game_version, "time": Time.get_unix_time_from_system(), "play_time": play_time, "scene": scene_path, "data": data.duplicate(true), "parts": parts, "extra": extra, "meta": about.merged(meta, true)}
+	var payload := {"format": FORMAT, "game_version": game_version, "time": Time.get_unix_time_from_system(), "play_time": play_time, "scene": scene_path, "data": data.duplicate(true), "parts": parts, "extra": extra, "about": about.duplicate(true), "meta": about.merged(meta, true)}
 	DirAccess.make_dir_recursive_absolute(_root())
 	var body := var_to_str(payload)
 	# Written next to the slot, then renamed over it, so a crash mid-write leaves the old save whole.
@@ -431,6 +434,8 @@ func load_game(slot: int) -> bool:
 	for k in ["switches", "vars", "unlocked", "flags"]:
 		if not data.has(k):
 			data[k] = {}
+	about = payload.get("about", {})
+	_late_pictures.clear()
 	play_time = float(payload.get("play_time", 0.0))
 	var parts: Dictionary = payload.get("parts", {})
 	for key in _parts:

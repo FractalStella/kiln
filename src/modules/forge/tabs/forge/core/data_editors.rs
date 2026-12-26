@@ -17,7 +17,8 @@ pub(super) enum T {
     Path,
     /// Picture files in an order.
     Pictures,
-    Tags,
+    /// Names, with an example of them.
+    Tags(&'static str),
     Stats,
     Vars,
     Json,
@@ -79,7 +80,7 @@ const ACTORS: &[Fl] = &[
     fl("hp", "HP", T::Int),
     fl("mp", "MP", T::Int),
     fl("stats", "Stats", T::Stats),
-    fl("skills", "Skills", T::Tags),
+    fl("skills", "Skills", T::Tags("slash, heal")),
     fl("growth", "Growth per level", T::Stats),
     fl("exp_base", "Exp to level", T::Int),
     fl("portrait", "Portrait picture", T::Path),
@@ -96,7 +97,7 @@ const ENEMIES: &[Fl] = &[
     fl("actions", "Actions", T::Objs(ACTION)),
     fl("weak", "Weak to", T::Stats),
     fl("resist", "Resists", T::Stats),
-    fl("immune", "Immune to", T::Tags),
+    fl("immune", "Immune to", T::Tags("poison, sleep")),
     fl("sprite", "Battler picture", T::Path),
     fl("frames", "Animation frames", T::Int),
     fl("phases", "Boss phases", T::Objs(PHASES)),
@@ -121,7 +122,7 @@ const SKILLS: &[Fl] = &[
     fl("sound", "Sound", T::Path),
     fl("animation", "Effect picture", T::Path),
     fl("summon", "Summons enemy", T::Text),
-    fl("combo", "Combo with skills", T::Tags),
+    fl("combo", "Combo with skills", T::Tags("slash, fire")),
 ];
 const STATES: &[Fl] = &[
     fl("name", "Name", T::Text),
@@ -134,7 +135,7 @@ const STATES: &[Fl] = &[
     fl("confuse", "Confuses", T::Bool),
 ];
 const TROOPS: &[Fl] = &[
-    fl("enemies", "Enemies", T::Tags),
+    fl("enemies", "Enemies", T::Tags("slime, bat")),
     fl("can_escape", "Can escape", T::BoolOn),
     fl("background", "Background picture", T::Path),
     fl("music", "Music", T::Path),
@@ -146,7 +147,7 @@ const ITEMS: &[Fl] = &[
     fl("icon", "Icon", T::Path),
     fl("category", "Category", T::Text),
     fl("rarity", "Rarity", T::Pick(RARITIES)),
-    fl("tags", "Tags", T::Tags),
+    fl("tags", "Tags", T::Tags("weapon, rare")),
     fl("price", "Price", T::Int),
     fl("max", "Most you can carry", T::Int),
     fl("sell", "Can be sold", T::BoolOn),
@@ -168,15 +169,15 @@ const RELATIONS: &[Fl] = &[
     fl("name", "Name", T::Text),
     fl("max", "Most points", T::Int),
     fl("levels", "Levels", T::Objs(LEVEL)),
-    fl("likes", "Likes", T::Tags),
-    fl("dislikes", "Dislikes", T::Tags),
+    fl("likes", "Likes", T::Tags("flower, wine")),
+    fl("dislikes", "Dislikes", T::Tags("mud, noise")),
     fl("gift", "Points per gift", T::Int),
     fl("talk", "Points per talk", T::Int),
 ];
 const TIME: &[Fl] = &[
     fl("start_day", "First day", T::Int),
     fl("start_time", "Start time (HH:MM)", T::Text),
-    fl("weekdays", "Weekday names", T::Tags),
+    fl("weekdays", "Weekday names", T::Tags("Monday, Tuesday")),
     fl("months", "Months", T::Objs(MONTH)),
     fl("year_start", "First year", T::Int),
     fl("phases", "Parts of the day", T::Objs(PHASE)),
@@ -218,7 +219,11 @@ const MOMENT_SCENE: &[Fl] = &[fl("path", "Scene", T::Path), fl("free_look", "Fre
 const MOMENT_EVENTS: &[Fl] = &[fl("path", "Event file", T::Path)];
 const MOMENT_DIALOGUE: &[Fl] = &[fl("path", "Story file", T::Path), fl("graph", "Dialogue graph", T::Text)];
 const MOMENT_IMAGE: &[Fl] = &[fl("pages", "Pictures", T::Pictures)];
-const MOMENT_CARD: &[Fl] = &[fl("thumb", "Thumbnail", T::Path), fl("tags", "Content tags", T::Tags), fl("cast", "Characters", T::Tags)];
+const MOMENT_CARD: &[Fl] = &[
+    fl("thumb", "Thumbnail", T::Path),
+    fl("tags", "Content tags", T::Tags("romance, explicit")),
+    fl("cast", "Characters", T::Tags("hero, rival")),
+];
 const MOMENT_REPLAY: &[Fl] = &[
     fl("cover", "Make thumbnail from", T::Path),
     fl("options", "Choices first", T::Objs(OPTION)),
@@ -380,10 +385,33 @@ pub(super) fn pick_file(button: &egui::Response, files: &[String]) -> Option<Str
     picked
 }
 
-/// Names in one field, with commas between them. An empty list leaves `obj`.
-pub(super) fn names_field(ui: &mut egui::Ui, id: egui::Id, obj: &mut Value, key: &str, width: f32) -> bool {
+/// What the project's file holds beside `fields`, such as a censor mode of the game's own: shown, so it can be changed
+/// and removed.
+fn unknown_fields(ui: &mut egui::Ui, obj: &mut Value, fields: &[Fl]) {
+    let Some(map) = obj.as_object() else { return };
+    let unknown: Vec<String> = map
+        .iter()
+        .filter(|(key, value)| value.is_string() && !fields.iter().any(|f| f.key == key.as_str()))
+        .map(|(key, _)| key.clone())
+        .collect();
+    for key in unknown {
+        theme::row(ui, |ui| {
+            caption(ui, &key);
+            let id = ui.scope_id().with(("unknown", &key));
+            if let Some(text) = typed_field(ui, id, show(&obj[&key]), 220.0, "", false) {
+                obj[&key] = json!(text);
+            }
+            if theme::icon_btn(ui, "delete", "Remove").clicked() {
+                set_or_remove(obj, &key, None);
+            }
+        });
+    }
+}
+
+/// Names in one field, with commas between them, as in `example`. An empty list leaves `obj`.
+pub(super) fn names_field(ui: &mut egui::Ui, id: egui::Id, obj: &mut Value, key: &str, width: f32, example: &str) -> bool {
     let joined = obj[key].as_array().map(|a| a.iter().map(show).collect::<Vec<_>>().join(", ")).unwrap_or_default();
-    let Some(text) = typed_field(ui, id, joined, width, "a, b, c", false) else { return false };
+    let Some(text) = typed_field(ui, id, joined, width, example, false) else { return false };
     let names = crate::util::text::names(&text);
     set_or_remove(obj, key, (!names.is_empty()).then(|| json!(names)));
     true
@@ -497,9 +525,9 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
                 set_or_remove(obj, fd.key, value);
             }
         }),
-        T::Tags => theme::row(ui, |ui| {
+        T::Tags(example) => theme::row(ui, |ui| {
             caption(ui, fd.label);
-            names_field(ui, id, obj, fd.key, 260.0);
+            names_field(ui, id, obj, fd.key, 260.0, example);
         }),
         T::Stats => stats_field(ui, obj, fd, id, false),
         T::Vars => stats_field(ui, obj, fd, id, true),
@@ -518,6 +546,7 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
                 let mut sub = if obj[fd.key].is_object() { obj[fd.key].clone() } else { json!({}) };
                 let before = sub.clone();
                 edit_fields(ui, &mut sub, fields, files);
+                unknown_fields(ui, &mut sub, fields);
                 if sub != before {
                     let empty = sub.as_object().is_some_and(|m| m.is_empty());
                     set_or_remove(obj, fd.key, (!empty).then_some(sub));

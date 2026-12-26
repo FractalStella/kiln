@@ -1144,7 +1144,7 @@ impl Engine {
             } else if self.xf.x.lib_dir.is_empty() {
                 "No files. Import pictures and sounds, or create a scene."
             } else if kept_here() {
-                "Only Kiln's own files are here, such as what Story writes for the game. Drag files here, or use + New."
+                "Only Kiln's own files are here. Drag files here, or use + New."
             } else {
                 "This folder is empty. Drag files here from another folder, or use + New."
             };

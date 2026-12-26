@@ -728,5 +728,6 @@ func _dialogue(c: Dictionary) -> void:
 		box.dialogue.node_entered.connect(func(graph_id: String, node_id: String) -> void: _note_story(story_file, graph_id, node_id))
 	box.play(story_file, str(c.get("graph", "")))
 	if box.is_running:
-		await box.stopped
+		# A Dialogue package from before `stopped` has only `finished`.
+		await (box.stopped if box.has_signal("stopped") else box.finished)
 	box.queue_free()

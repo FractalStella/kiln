@@ -254,7 +254,8 @@ func play_moment(id: String, option: int = -1) -> void:
 			add_child(box)
 			box.play(path, str(m.get("graph", "")))
 			if box.is_running:
-				await box.stopped
+				# A Dialogue package from before `stopped` has only `finished`.
+				await (box.stopped if box.has_signal("stopped") else box.finished)
 			box.queue_free()
 
 

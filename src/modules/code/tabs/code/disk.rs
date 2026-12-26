@@ -49,7 +49,6 @@ fn trim_but(text: &str, keep: usize) -> String {
 }
 
 impl Code {
-    /// Opens a text file in a new tab; false when it is not one.
     /// Opens the files whose text was not saved when Kiln stopped, with that text still to be saved.
     pub(super) fn bring_back(&mut self, unsaved: Vec<(PathBuf, String)>) {
         for (path, text) in unsaved {
@@ -67,6 +66,7 @@ impl Code {
         }
     }
 
+    /// Opens a text file in a new tab; false when it is not one.
     pub(super) fn read_into_tab(&mut self, path: &Path) -> bool {
         let Ok(bytes) = std::fs::read(path) else { return false };
         if bytes.len() > MOST_BYTES || bytes.iter().take(4096).any(|b| *b == 0) {

@@ -107,7 +107,7 @@ impl Rig2d {
                     self.x.cv.vis[i] = on;
                 }
             }
-            if crate::theme::btn(ui, &RIG.tip("Fit", "helpers"))
+            if crate::theme::btn(ui, &RIG.row("Fit", "helpers"))
                 .on_hover_text("Fit the view to the selected keys (or all visible channels)")
                 .clicked()
             {
@@ -243,7 +243,7 @@ impl Rig2d {
         if self.x.cv.fit_pending {
             self.fit_curves(plot.width(), plot.height());
         }
-        if self.multi.tl_hover && ui.ctx().input(|i| i.key_pressed(egui::Key::H)) && !ui.ctx().text_edit_focused() {
+        if self.multi.tl_hover && RIG.pressed(ui.ctx(), "helpers") && !ui.ctx().text_edit_focused() {
             self.x.cv.fit_pending = true;
         }
         let (ctrl, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));

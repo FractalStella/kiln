@@ -1311,6 +1311,10 @@ func _goals_saves_and_safe_area() -> void:
 	var slots: KilnWindow = narration.open_slots("load")
 	ok("the slot list says the chapter", "Night 2" in slots.find_child("Slot7", true, false).text)
 	slots.closed.emit()
+	S.about = {"chapter": "Night 5"}
+	S.load_game(7)
+	ok("a loaded save brings back what it is about", S.about.get("chapter") == "Night 2")
+	await get_tree().process_frame
 	S.about = {}
 	S.thumbnails = false
 	ok("save without thumbnails", S.save_game(7, {}) and not FileAccess.file_exists(S.thumb_file(7)))

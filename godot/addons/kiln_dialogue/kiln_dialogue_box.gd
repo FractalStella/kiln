@@ -42,6 +42,8 @@ var _plays := 0
 var _shows := 0
 # The conversation that ended last.
 var _over := 0
+# The last conversation that a loaded save has replaced: it and those before it never end.
+var _replaced := 0
 
 
 func _get_configuration_warnings() -> PackedStringArray:
@@ -80,7 +82,8 @@ func play(file: String = "", graph: String = "", place: Dictionary = {}) -> void
 		return
 	# A conversation without any line or choice is over already.
 	var mine := _plays
-	while _over != mine:
+	# One that was started over it ends it too.
+	while _over < mine or mine <= _replaced:
 		await finished
 
 
@@ -132,6 +135,7 @@ func _begin(path: String, graph: String, place: Dictionary = {}) -> bool:
 func _cut() -> void:
 	var was_running := is_running
 	is_running = false
+	_replaced = _plays
 	dialogue.stop()
 	if was_running:
 		stopped.emit()

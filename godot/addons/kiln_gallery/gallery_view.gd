@@ -187,6 +187,7 @@ func open_moment(id: String) -> void:
 
 
 func _choose_option(m: Dictionary, options: Array) -> int:
+	var had_focus := get_viewport().gui_get_focus_owner()
 	var overlay := ColorRect.new()
 	overlay.name = "OptionPicker"
 	overlay.color = Color(0, 0, 0, 0.7)
@@ -219,6 +220,8 @@ func _choose_option(m: Dictionary, options: Array) -> int:
 	KilnWindow.make_way_out(cancel)
 	await _option_done
 	overlay.queue_free()
+	if is_instance_valid(had_focus):
+		had_focus.grab_focus()
 	return int(result[0])
 
 

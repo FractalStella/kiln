@@ -122,7 +122,7 @@ impl Rig2d {
         let before = lq.clone();
         let (mut done, mut moved) = (false, false);
         ui.horizontal(|ui| {
-            if crate::theme::btn(ui, &RIG.tip("Edit path", "liquid"))
+            if crate::theme::btn(ui, &RIG.row("Edit path", "liquid"))
                 .on_hover_text("Liquid tool: drag the path points in the view")
                 .clicked()
             {

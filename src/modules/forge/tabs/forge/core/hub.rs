@@ -1550,7 +1550,7 @@ impl Engine {
                                 for (i, (k, v)) in ports.iter_mut().enumerate() {
                                     theme::row(ui, |ui| {
                                         // Renamed when the typing ends: half a name may be the name of another one.
-                                        let id = ui.scope_id().with(("expression", i));
+                                        let id = ui.scope_id().with(("expression", sel, i));
                                         let field = |ui: &mut egui::Ui, text: &mut String| {
                                             ui.add(crate::theme::kit::TextEdit::singleline(text).id(id).desired_width(100.0))
                                         };
@@ -1788,7 +1788,7 @@ impl Engine {
                                         theme::row(ui, |ui| {
                                             crate::theme::kit::row_label(ui, "Languages", 170.0);
                                             let id = ui.scope_id().with("languages");
-                                            ch |= super::data_editors::names_field(ui, id, p, "languages", 220.0);
+                                            ch |= super::data_editors::names_field(ui, id, p, "languages", 220.0, "en, ja");
                                         });
                                         for (k, l) in [
                                             ("version", "Version"),
