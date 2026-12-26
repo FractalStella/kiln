@@ -156,7 +156,7 @@ impl BuildTab {
     /// The keys that mean the same in Shape: the camera's and the panels'. The rest are the animator's.
     fn animate_keys(&mut self, ctx: &egui::Context, scene: &mut BuildScene, cx: &mut TabCtx) {
         let busy = self.mk.walk.is_some() || self.anim.as_ref().is_some_and(|a| a.takes_letters());
-        if busy || ctx.text_edit_focused() || ctx.input(|i| i.pointer.secondary_down()) {
+        if busy || crate::theme::keys_taken(ctx) || ctx.input(|i| i.pointer.secondary_down()) {
             return;
         }
         let pressed: Vec<(Key, egui::Modifiers)> = ctx.input(|i| {

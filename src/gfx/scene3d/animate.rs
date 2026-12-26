@@ -435,7 +435,7 @@ impl Animator {
     }
 
     fn handle_keys(&mut self, ctx: &egui::Context, s: &mut BuildScene, aside: Option<&HashSet<ObjId>>) {
-        if ctx.text_edit_focused() || self.gdrag.is_some() {
+        if crate::theme::keys_taken(ctx) || self.gdrag.is_some() {
             return;
         }
         if let Some(id) = ctx.memory(|m| m.focused()) {

@@ -1586,7 +1586,7 @@ impl Rooms {
         );
         self.status_bar(ui);
         self.plan_mode(ui, cx);
-        if !ctx.text_edit_focused() {
+        if !crate::theme::keys_taken(&ctx) {
             ctx.input_mut(|i| {
                 use egui::{Key, Modifiers};
                 if i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) {
@@ -2007,7 +2007,7 @@ impl Tab for Rooms {
                 }
             },
         );
-        if !ctx.text_edit_focused() {
+        if !crate::theme::keys_taken(&ctx) {
             ctx.input_mut(|i| {
                 use egui::{Key, Modifiers};
                 if i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) {

@@ -259,7 +259,6 @@ fn esc_in_a_field_of_a_window_leaves_the_field_first() {
     assert!(!s.draw(press(Key::Escape), &mut window));
 }
 
-/// A field with a button of its own keeps its Enter.
 /// Tab in a field moves on to the next one; the 3D views once heard it as their own and switched to Edit.
 #[test]
 fn a_key_that_leaves_a_field_is_not_the_screens() {
@@ -282,6 +281,7 @@ fn a_key_that_leaves_a_field_is_not_the_screens() {
     assert!(screen_hears(vec![], false), "the field is left");
 }
 
+/// A field with a button of its own keeps its Enter.
 #[test]
 fn a_field_can_take_enter_for_itself() {
     let mut s = Screen::new();
