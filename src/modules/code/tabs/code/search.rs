@@ -15,6 +15,9 @@ pub use crate::ui::code::find::{FindBar, Query, find_all, pattern, replace_all};
 const MOST_ROWS: usize = 2000;
 /// In the empty field for the name of a file.
 const FILE_EXAMPLE: &str = "e.g. player_jump.gd";
+const NEW_FILE_EXAMPLE: &str = "e.g. player_jump.gd or enemies/bat.gd";
+const NAME_RULE: &str = "A name cannot be empty or hold a slash";
+const PLACE_RULE: &str = "Type a name, with folders before it if you like: enemies/bat.gd";
 
 #[derive(Default)]
 pub struct FolderSearch {
@@ -131,6 +134,11 @@ pub fn template_for(root: &Path, file: &Path) -> String {
 pub fn valid_name(name: &str) -> bool {
     let n = name.trim();
     !n.is_empty() && n != "." && n != ".." && !n.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
+}
+
+/// A name that may stand in folders, which are made with it: `enemies/bat.gd`.
+fn valid_place(name: &str) -> bool {
+    name.trim().split('/').all(valid_name)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -445,16 +453,16 @@ impl Code {
 
     pub(super) fn file_window(&mut self, ctx: &egui::Context) {
         let Some(mut ask) = self.file_ask.clone() else { return };
-        let ask_name = |title: &str, name: &mut String, example: &str, verb: &str| {
+        let ask_name = |title: &str, name: &mut String, example: &str, verb: &str, valid: fn(&str) -> bool, rule: &str| {
             Dialog::new(title).main(verb).show(ctx, |ui, buttons| {
                 ui.add(crate::theme::kit::TextEdit::singleline(name).hint_text(example).desired_width(f32::INFINITY));
-                buttons.off_when(!valid_name(name), "A name cannot be empty or hold a slash");
+                buttons.off_when(!valid(name), rule);
             })
         };
         let answer = match &mut ask {
-            FileAsk::NewFile(_, name) => ask_name("New file", name, FILE_EXAMPLE, "Create"),
-            FileAsk::NewFolder(_, name) => ask_name("New folder", name, "e.g. enemies", "Create"),
-            FileAsk::Rename(_, name) => ask_name("Rename", name, FILE_EXAMPLE, "Rename"),
+            FileAsk::NewFile(_, name) => ask_name("New file", name, NEW_FILE_EXAMPLE, "Create", valid_place, PLACE_RULE),
+            FileAsk::NewFolder(_, name) => ask_name("New folder", name, "e.g. enemies", "Create", valid_place, PLACE_RULE),
+            FileAsk::Rename(_, name) => ask_name("Rename", name, FILE_EXAMPLE, "Rename", valid_name, NAME_RULE),
             FileAsk::Delete(p) => {
                 let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 let unsaved = self.docs.iter().filter(|d| d.dirty() && d.path.starts_with(p.as_path())).count();
@@ -474,9 +482,16 @@ impl Code {
                         Err(anyhow::anyhow!("That name is taken"))
                     } else {
                         let root = self.root.clone().unwrap_or_default();
-                        std::fs::write(&p, template_for(&root, &p))
+                        p.parent()
+                            .map_or(Ok(()), std::fs::create_dir_all)
+                            .and_then(|()| std::fs::write(&p, template_for(&root, &p)))
                             .map(|_| {
-                                self.open_file(&p, None);
+                                if self.open_file(&p, None) {
+                                    // The typing goes on in the new file, under what it starts with.
+                                    let doc = &mut self.docs[self.cur];
+                                    let end = doc.text.chars().count();
+                                    doc.select = Some((end, end));
+                                }
                             })
                             .map_err(anyhow::Error::from)
                     }

@@ -580,7 +580,7 @@ fn light_handles(app: &Rig2d) -> Option<(Id, Vec<(u32, [f32; 2], &'static str)>)
         .collect();
     if v.is_empty() { None } else { Some((id, v)) }
 }
-pub fn light_interact(app: &mut Rig2d, ui: &egui::Ui, resp: &egui::Response, origin: Pos2) -> bool {
+pub fn light_interact(app: &mut Rig2d, resp: &egui::Response, origin: Pos2) -> bool {
     let Some((id, hs)) = light_handles(app) else {
         LIGHT_DRAG.with(|d| d.set(None));
         return false;

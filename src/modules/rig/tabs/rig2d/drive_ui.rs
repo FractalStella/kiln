@@ -425,7 +425,7 @@ impl Rig2d {
         }
         v
     }
-    pub(super) fn drive_canvas_interact(&mut self, ui: &egui::Ui, resp: &egui::Response, origin: Pos2) -> bool {
+    pub(super) fn drive_canvas_interact(&mut self, resp: &egui::Response, origin: Pos2) -> bool {
         if !self.dr.overlay {
             self.dr.drag = None;
             return false;

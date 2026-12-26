@@ -234,11 +234,11 @@ impl Rig2d {
     }
     /// What to do next with the Weights tool.
     pub(super) fn weights_step(&self) -> String {
-        let (Some(doc), Sel::Node(id)) = (&self.doc, self.sel) else { return "Click the layer to paint on." };
+        let (Some(doc), Sel::Node(id)) = (&self.doc, self.sel) else { return "Click the layer to paint on.".into() };
         if doc.bones.is_empty() {
-            return format!("{}, then skin the layer to them.", RIG.tip("Draw bones first", "bone")).into();
+            return format!("{}, then skin the layer to them.", RIG.tip("Draw bones first", "bone"));
         }
-        let Some(l) = doc.layer(id) else { return "Click a layer: a group has no weights of its own." };
+        let Some(l) = doc.layer(id) else { return "Click a layer: a group has no weights of its own.".into() };
         if doc.ext.scene.attach.contains_key(&id) {
             return "This layer is pinned to a bone. Choose Skinned to bones (Rig, in the inspector) to paint weights.".into();
         }

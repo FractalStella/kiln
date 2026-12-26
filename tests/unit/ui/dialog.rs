@@ -287,6 +287,26 @@ fn the_first_key_after_a_dialog_is_not_lost() {
     assert_eq!(s.draw(vec![], |ui| screen(ui, false)), "ab");
 }
 
+/// egui knows the size of a dialog that was open before, so its field is there in the frame of the click that opens it.
+#[test]
+fn a_dialog_opened_again_by_a_click_has_the_keyboard() {
+    let mut s = Screen::new();
+    let mut name = String::new();
+    let mut ask = |ui: &mut Ui, open: bool| {
+        if open {
+            ask_text(ui.ctx(), "Name it", &mut name, "Name", "Create");
+        }
+        name.clone()
+    };
+    s.settle(|ui| ask(ui, true));
+    s.settle(|ui| ask(ui, false));
+    s.draw(button(pos2(5.0, 5.0), true), |ui| ask(ui, false));
+    s.draw(button(pos2(5.0, 5.0), false), |ui| ask(ui, true));
+    s.settle(|ui| ask(ui, true));
+    s.draw(typed("rock"), |ui| ask(ui, true));
+    assert_eq!(s.draw(vec![], |ui| ask(ui, true)), "rock");
+}
+
 /// The same for the dialog under the one that closed.
 #[test]
 fn the_dialog_below_hears_the_next_key() {
