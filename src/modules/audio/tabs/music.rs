@@ -1802,7 +1802,7 @@ impl Music {
         let sound = self.sfx_id.as_ref().and_then(|id| self.d.sfx.iter().find(|x| &x.id == id)).cloned();
         let nothing = self.d.songs.is_empty() && self.d.sfx.is_empty() && self.d.instruments.is_empty();
         let mut what = Out::Wav;
-        let card = ExportCard::new(id, "This song, or everything at once for your game").room(3.0 * crate::theme::ROW_H);
+        let card = ExportCard::new(id, "This song, or everything at once for your game").keep_rows(3);
         let pressed = card.nothing_when(nothing, "Make a song first").show(ui, |ui, end| {
             let name = song.map_or("No song selected".to_string(), |i| self.d.songs[i].name.clone());
             crate::theme::kit::prop_row(ui, "Song", "", |ui| ui.add(egui::Label::new(name).truncate()));

@@ -209,10 +209,10 @@ impl Rig2d {
     pub(super) fn export_card(&mut self, ui: &mut egui::Ui) {
         let mut kind = self.ex.s.kind;
         let longest = LIST.iter().flat_map(|(_, kinds)| kinds.iter()).map(|k| rows_of(*k)).max().unwrap_or(0);
-        let room = (longest - rows_of(kind)) as f32 * theme::ROW_H;
+        let more = longest - rows_of(kind);
         let pressed = ExportCard::new(CARD, "A model for a game engine, a sprite sheet, PNG frames, a GIF or a video")
             .nothing_when(self.doc.is_none(), "Open or make a rig first")
-            .room(room)
+            .keep_rows(more)
             .show(ui, |ui, end| kind = self.export_rows(ui, end));
         if self.ex.s != self.ex.saved {
             self.ex.saved = self.ex.s;

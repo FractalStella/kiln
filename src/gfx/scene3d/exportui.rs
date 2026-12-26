@@ -28,7 +28,7 @@ impl BuildTab {
         let mut what = GLB;
         let pressed = ExportCard::new(id, tip)
             .nothing_when(scene.objects.is_empty(), empty)
-            .room(3.0 * theme::ROW_H)
+            .keep_rows(3)
             .show(ui, |ui, end| what = self.export_rows(ui, scene, end));
         if pressed {
             self.export_as(what, scene, cx);

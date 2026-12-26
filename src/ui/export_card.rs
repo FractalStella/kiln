@@ -103,9 +103,9 @@ impl<'a> ExportCard<'a> {
         self
     }
 
-    /// Height kept free for the rows another format adds: an open card never changes size.
-    pub fn room(mut self, height: f32) -> Self {
-        self.room = height;
+    /// How many rows another format has more than the one shown: their height is kept free, as an open card never changes size.
+    pub fn keep_rows(mut self, rows: usize) -> Self {
+        self.room = rows as f32 * (size::CONTROL + size::GAP_S);
         self
     }
 

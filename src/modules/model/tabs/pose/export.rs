@@ -2,8 +2,8 @@
 use super::*;
 use crate::ui::export_card::{self, ExportCard, Format};
 
-/// Room for the rows the picture format adds, so the open card keeps its size.
-const CARD_ROOM: f32 = 64.0;
+/// How many rows the picture format adds: the open card keeps its size.
+const MORE_ROWS: usize = 3;
 
 /// What Export writes.
 #[derive(Clone, Copy, PartialEq, Default)]
@@ -62,7 +62,7 @@ impl Pose {
         let mut kind = picked;
         let card = ExportCard::new("pose", "The picture, a pose, an animation or a character")
             .nothing_when(empty, "Add a figure or a prop first")
-            .room(CARD_ROOM);
+            .keep_rows(MORE_ROWS);
         let pressed = card.show(ui, |ui, end| {
             kind = export_card::formats(ui, &mut picked, &list);
             if kind == Kind::Picture {
