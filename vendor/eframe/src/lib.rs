@@ -190,8 +190,8 @@ pub use web::{WebLogger, WebRunner};
 #[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
 mod native;
 
-/// KILN PATCH (see docs/dependencies.md): which Wayland surface each viewport's window has, so a reader on the
-/// same connection (Kiln's tablet pen reader) can send events to the right window. Not part of upstream eframe.
+/// KILN PATCH (see docs/dependencies.md): which Wayland surface or Windows window each viewport has, so Kiln's own
+/// readers of the window system (the tablet pen, drops) can tell the windows apart. Not part of upstream eframe.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod window_surfaces {
     use std::collections::BTreeMap;
@@ -203,14 +203,19 @@ pub mod window_surfaces {
         SURFACES.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// The `wl_surface` pointer of a viewport's window, `None` when it has none (not Wayland, or not open).
+    /// The `wl_surface` pointer or `HWND` of a viewport's window, `None` when it has none (X11, or not open).
     pub fn surface_of(id: egui::ViewportId) -> Option<usize> {
         map().get(&id).copied()
     }
 
-    /// The viewport whose window has this `wl_surface` pointer.
+    /// The viewport whose window has this `wl_surface` pointer or `HWND`.
     pub fn viewport_of(surface: usize) -> Option<egui::ViewportId> {
         map().iter().find(|(_, s)| **s == surface).map(|(id, _)| *id)
+    }
+
+    /// Every open window with its `wl_surface` pointer or `HWND`.
+    pub fn all() -> Vec<(egui::ViewportId, usize)> {
+        map().iter().map(|(id, surface)| (*id, *surface)).collect()
     }
 
     pub(crate) fn set(id: egui::ViewportId, surface: usize) {

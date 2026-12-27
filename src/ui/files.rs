@@ -290,6 +290,14 @@ impl Default for Asker {
 }
 
 impl Asker {
+    /// The keys of one project, for what is kept per project and not per tab: the answer waits for the project that asked.
+    pub fn of(project: &Path) -> Asker {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut hasher = DefaultHasher::new();
+        project.hash(&mut hasher);
+        Asker(hasher.finish())
+    }
+
     pub fn key(&self, what: &str) -> String {
         format!("{what} {}", self.0)
     }

@@ -47,6 +47,33 @@ fn leaving_mid_stroke_releases_the_tip() {
 }
 
 #[test]
+fn a_pen_on_a_popped_out_window_has_the_keys_held_there() {
+    let (tx, frames) = std::sync::mpsc::channel();
+    let mut tablet = Tablet {
+        frames,
+        state: Default::default(),
+        pending: Default::default(),
+        #[cfg(target_os = "linux")]
+        reader: None,
+    };
+    let ctx = egui::Context::default();
+    let popped = egui::ViewportId::from_hash_of("popped");
+    let input = |window, events| egui::RawInput {
+        viewport_id: window,
+        viewports: [egui::ViewportId::ROOT, popped].into_iter().map(|id| (id, egui::ViewportInfo::default())).collect(),
+        events,
+        ..Default::default()
+    };
+    _ = crate::theme::run_headless(&ctx, input(egui::ViewportId::ROOT, vec![]), |_| {});
+    _ = crate::theme::run_headless(&ctx, input(popped, vec![Event::ModifiersChanged(egui::Modifiers::ALT)]), |_| {});
+    tx.send(PenFrame { viewport: popped, ..frame(Some((1.0, 1.0)), Some(0.5), Some(true)) }).unwrap();
+    let mut raw = input(popped, vec![]);
+    assert!(tablet.feed(&ctx, &mut raw));
+    let held = raw.events.iter().find_map(|e| if let Event::PointerButton { modifiers, .. } = e { Some(*modifiers) } else { None });
+    assert_eq!(held, Some(egui::Modifiers::ALT));
+}
+
+#[test]
 fn stylus_buttons_map_to_middle_and_right_click() {
     assert_eq!(stylus_button(0x14b), Some(PointerButton::Middle));
     assert_eq!(stylus_button(0x14c), Some(PointerButton::Secondary));

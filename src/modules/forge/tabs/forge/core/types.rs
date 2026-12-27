@@ -269,6 +269,8 @@ pub(crate) struct Xf {
     pub tabs: Vec<String>,
     pub tinfo: Value,
     pub finfo: Value,
+    /// What the pictures being picked are for.
+    pub frames_for: Option<super::frame_strip::FramesFor>,
     pub tsel: (i64, i64),
     pub paint: bool,
     pub ttex: Option<(String, egui::TextureHandle)>,
@@ -327,6 +329,7 @@ impl Default for Xf {
             tabs: vec![],
             tinfo: Value::Null,
             finfo: Value::Null,
+            frames_for: None,
             tsel: (0, 0),
             paint: false,
             ttex: None,

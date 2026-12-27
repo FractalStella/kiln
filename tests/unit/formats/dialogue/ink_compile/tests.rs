@@ -25,3 +25,30 @@ fn mistakes_name_their_line() {
     let nowhere = line("One\n\nTwo\n-> nowhere\n");
     assert!(nowhere.starts_with("Line 4: ") && nowhere.contains("nowhere"), "{nowhere}");
 }
+
+#[test]
+fn a_chain_of_diverts_after_text_is_compiled_like_one_on_its_own_line() {
+    let knots = "=== a ===\nin a\n->->\n=== hub ===\nat hub\n-> END\n";
+    for (short, long) in [
+        ("* Go -> a -> hub // on", "* Go\n-> a -> hub"),
+        ("+ (go) {true} [Go] -> a ->\nafter\n-> END", "+ (go) {true} [Go]\n-> a ->\nafter\n-> END"),
+        ("* {true} -> a -> hub", "* {true} ->\n-> a -> hub"),
+        ("* Go ->->", "* Go\n->->"),
+        ("Text -> a -> hub", "Text <>\n-> a -> hub"),
+        ("- (x) -> a -> hub", "- (x)\n-> a -> hub"),
+        ("- {Hello|Hi} -> a -> hub", "- {Hello|Hi} <>\n-> a -> hub"),
+        ("She says: -> a -> hub", "She says: <>\n-> a -> hub"),
+        ("- She says: -> a -> hub", "- She says: <>\n-> a -> hub"),
+        ("{\n- true: -> a -> hub\n- else: -> hub\n}", "{\n- true:\n-> a -> hub\n- else: -> hub\n}"),
+        ("- {2 * 3} Text #tag -> a -> hub", "- {2 * 3} Text <>#tag\n-> a -> hub"),
+    ] {
+        let story = |lines: &str| compile(&format!("Hi\n{lines}\n{knots}")).unwrap_or_else(|e| panic!("{lines}: {e}"));
+        assert_eq!(story(short), story(long), "{short}");
+    }
+}
+
+#[test]
+fn a_mistake_after_a_chain_names_its_own_line() {
+    let wrong = compile("* Go -> a -> hub\n* Stay -> a -> hub\n{ x:\ntwo\n=== a ===\n->->\n=== hub ===\n-> END\n").unwrap_err();
+    assert_eq!(wrong.line, Some(3), "{wrong}");
+}

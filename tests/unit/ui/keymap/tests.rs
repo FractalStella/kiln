@@ -127,3 +127,16 @@ fn a_quick_shortcut_counts_after_ctrl_is_let_go() {
     });
     assert_eq!(got, Some([false, true, false]), "with its own modifiers, and once");
 }
+
+#[test]
+fn a_tooltip_shows_every_shortcut_and_a_menu_the_first() {
+    let tab = "keymap_also_tab";
+    const ALSO: &[KeyboardShortcut] = &[KeyboardShortcut::new(Modifiers::NONE, Key::X)];
+    let delete = Action::new("delete", "Delete").keys(Modifiers::NONE, Key::Delete).also(ALSO);
+    assert_eq!(tooltip(tab, &delete), "Delete (Delete / X)");
+    assert_eq!(menu_label(tab, &delete), "Delete  Delete");
+    assert_eq!(all_keys_label(tab, &FIT), None);
+    set(tab, &delete, Some(KeyboardShortcut::new(Modifiers::ALT, Key::T)));
+    assert_eq!(tooltip(tab, &delete), "Delete (Alt+T)", "the others stop working when the keys are changed");
+    reset_tab(tab);
+}

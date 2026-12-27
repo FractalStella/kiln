@@ -11,3 +11,16 @@ index b709829..9c4205a 100644
  
  	_FORCE_INLINE_ double get_physics_process_time() const { return physics_process_time; }
  	_FORCE_INLINE_ double get_process_time() const { return process_time; }
+diff --git a/scene/main/node.h b/scene/main/node.h
+index 7b72669..d1d8a5b 100644
+--- a/scene/main/node.h
++++ b/scene/main/node.h
+@@ -390,6 +390,8 @@ protected:
+ 	static String _get_name_num_separator();
+ 
+ 	friend class SceneState;
++	// Kiln: KilnTools gives a node a name that a scene file can hold but set_name changes.
++	friend class KilnTools;
+ 
+ 	void _add_child_nocheck(Node *p_child, const StringName &p_name, InternalMode p_internal_mode = INTERNAL_MODE_DISABLED);
+ 	void _set_owner_nocheck(Node *p_owner);
