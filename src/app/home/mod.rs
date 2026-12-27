@@ -9,7 +9,7 @@ mod paint;
 mod thumbs;
 mod wall;
 
-use crate::{hearth, suite, theme};
+use crate::{hearth, platform::git::State, suite, theme};
 use eframe::egui::{self, Color32, Painter, Rect, Stroke, pos2, vec2};
 use fit::*;
 use menu::*;
@@ -222,12 +222,14 @@ impl Home {
                     let n = crate::team::load().members.len();
                     Some(if n == 1 { "1 person".into() } else { format!("{n} people") })
                 }
-                "projects" => Some(match self.overview.data.git.as_ref() {
-                    Some(g) if g.dirty > 0 => crate::util::text::pl(format!("{} change(s)", g.dirty)),
-                    Some(_) if crate::platform::git::ready() => "No changes".into(),
+                "projects" => Some(match (crate::platform::git::state(), self.overview.data.git.as_ref()) {
+                    (State::Missing | State::Failed(_), _) => "Git not found".into(),
+                    (State::Checking | State::Downloading(_), _) => String::new(),
+                    (_, Some(g)) if g.dirty > 0 => crate::util::text::pl(format!("{} change(s)", g.dirty)),
+                    (_, Some(_)) => "No changes".into(),
                     // Read, and no repository.
-                    None if self.overview.data.read && crate::platform::git::ready() => "Not used yet".into(),
-                    _ => String::new(),
+                    (_, None) if self.overview.data.read => "Not used yet".into(),
+                    (_, None) => String::new(),
                 }),
                 // A module with no file type of its own has nothing to count.
                 _ if m.ext.is_empty() && m.id != "engine" => None,

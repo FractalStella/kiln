@@ -108,29 +108,29 @@ Surfaces, darkest to lightest:
 
 | Role | Colour | For |
 |---|---|---|
-| WINDOW_GAP | #191512 | the thin seam between panels; never an outline |
-| PANEL_HEADER | #211c19 | the top bar, tab strips, panel headers, the status bar |
-| DOCK | #2b2622 | panels, cards, dialogs. BACKGROUND, the area around a canvas, is this same colour |
-| BAR | #39312c | tool bars, tool columns, section headings, menus, the search field in the top bar, the ground of a graph, list or picture inside a panel (a tile's name strip is CONTROL) |
-| HOVER | #403731 | a hovered row |
-| CONTROL | #4b4038 | a field, drop-down, slider or button at rest. FIELD is this same colour |
-| SELECTED | #564a42 | a chosen row, tile, choice or tool, and a pressed control |
-| CONTROL_HOVER | #5a4d45 | a hovered control. SEPARATOR, the thin lines inside a panel, is this same colour |
-| SLIDER_FILL | #5e5048 | the filled part of a slider bar (the Forge picture draws it lighter; text reads worse there) |
-| TEXT_SELECTION | #7a675a | behind selected text in a field |
-| SELECTED_EDGE | #c9bbb0 | the 2 px edge of a chosen row, the outline of a chosen tile |
-| SHADOW | #120f0e | only see-through: the shadow under what floats, the dimming behind words on a picture |
+| WINDOW_GAP | #0d0705 | the thin seam between panels; never an outline |
+| PANEL_HEADER | #130a07 | the top bar, tab strips, panel headers, the status bar |
+| DOCK | #1a0f0a | panels, cards, dialogs. BACKGROUND, the area around a canvas, is this same colour |
+| BAR | #332015 | tool bars, tool columns, section headings, menus, the search field in the top bar, the ground of a graph, list or picture inside a panel (a tile's name strip is CONTROL) |
+| HOVER | #3c2619 | a hovered row |
+| CONTROL | #4a2e1e | a field, drop-down, slider or button at rest. FIELD is this same colour |
+| SELECTED | #5a3925 | a chosen row, tile, choice or tool, and a pressed control |
+| CONTROL_HOVER | #603d28 | a hovered control. SEPARATOR, the thin lines inside a panel, is this same colour |
+| SLIDER_FILL | #65412b | the filled part of a slider bar (the Forge picture draws it lighter; text reads worse there) |
+| TEXT_SELECTION | #87573a | behind selected text in a field |
+| SELECTED_EDGE | #f2c49f | the 2 px edge of a chosen row, the outline of a chosen tile |
+| SHADOW | #080403 | only see-through: the shadow under what floats, the dimming behind words on a picture |
 
 States are never coloured by hand: `theme::look` draws a row, tile, choice, control or main button in its `State` (rest, hover, pressed, selected, off, error; a main or delete button that is off is a grey control with a muted label, so it does not look pressable), and `theme::focus_ring` the 2 px ring of key focus. The main button keeps its colour under the pointer and gains a light outline, so its label stays readable.
 
 Text:
-- TEXT #f3ebe4: main text
-- TEXT_SECONDARY #e0d3c8: secondary text
-- TEXT_MUTED #cec0b4: hints, dim labels, units and keys (a touch lighter than the pictures, to stay readable on a hovered control)
+- TEXT #fff4ea: main text
+- TEXT_SECONDARY #efd9c8: secondary text
+- TEXT_MUTED #dcbda6: hints, dim labels, units and keys (a touch lighter than the pictures, to stay readable on a hovered control)
 
 Accents:
-- ACCENT #ff7a2e: the ember orange, only what rule 5 lists, as lines and icons; as text only on DOCK and darker (it is 3.3:1 on SELECTED)
-- ACCENT_FILL #c24a08: the one filled main action per screen. Its label is TEXT_ON_ACCENT #fff7f0 (TEXT is only 4.2:1 on it)
+- ACCENT #ff7a2e: the ember orange, only what rule 5 lists, as lines and icons; as text only on DOCK and darker (it is 3.9:1 on SELECTED)
+- ACCENT_FILL #c24a08: the one filled main action per screen. Its label is TEXT_ON_ACCENT #fff7f0 (TEXT is just 4.5:1 on it)
 - DECORATION #e8b65e: small details only: outlines, ornaments (the old gold)
 
 States:
@@ -200,7 +200,7 @@ Where this part and "The rules that come first" differ, those win.
 Mockups: docs/design/redesign-modules/*.png (13 modules, Home, Shell, Adaptive, States, Access) and docs/design/paint-ui/redesign/*.png (Paint). Plan: docs/design/redesign-modules/PLAN.md. Kept modules: Forge; Paint, Fonts, Brushes, Rig, Ref; Model; Level; Story; Board, Notes, Team, Git Tracker; Code (shown since 2026-12-21, when Forge lost its own editor); Settings. The others are hidden from users for now.
 
 ### Look
-- Quiet warm charcoal chrome, its colours and sizes as listed above. Thin seams split docks, never outlines.
+- Near-black chrome with warm brown tiles and controls ("Furnace", owner's pick 2026-12-27; the earlier charcoal looked grey and pale), its colours and sizes as listed above. Thin seams split docks, never outlines.
 - Every icon-only button has a tooltip label. Sentence case, units beside numbers.
 - One panel frame for every panel (data, drawn by the dock host): 28 px header with tabs, menu and fold; optional 22 px control rows; body rows; 30 px footer. 8 px inset from every panel edge; gaps 4, 8, 12. Icons 16 px, corner badges 12 px (Fractal, 2026-12-17).
 - Behaviour rules for every module are in docs/design/paint-ui/redesign/README.md (five control states, tooltips after 500 ms, nothing moves under the pointer, popovers anchored, one toast with Undo, confirm only the irreversible, empty and error states with a fixing button, motion 80 and 120 ms).

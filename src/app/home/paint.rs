@@ -95,9 +95,14 @@ pub(super) fn tile(p: &Painter, r: Rect, m: &suite::Module, sub: Option<&str>, k
     two_lines(p, r, m.title, sub, theme::TEXT_MUTED, right);
 }
 pub(super) fn slot(p: &Painter, r: Rect, hot: bool, label: &str) {
-    p.rect_filled(r, 8.0, theme::a(theme::SHADOW, 210));
-    p.line_segment([r.left_top() + vec2(8.0, 0.5), r.right_top() + vec2(-8.0, 0.5)], Stroke::new(1.0, theme::a(theme::SHADOW, 200)));
-    p.rect_stroke(r, 8.0, Stroke::new(1.0, if hot { theme::TEXT_MUTED } else { theme::SEPARATOR }), egui::StrokeKind::Inside);
+    // The page's own colour and an outline: a place for a tile, opaque over the pattern as the tiles are.
+    p.rect_filled(r, theme::look::ROUND, theme::BACKGROUND);
+    p.rect_stroke(
+        r,
+        theme::look::ROUND,
+        Stroke::new(1.0, if hot { theme::TEXT_MUTED } else { theme::SEPARATOR }),
+        egui::StrokeKind::Inside,
+    );
     let col = if hot { theme::TEXT } else { theme::TEXT_SECONDARY };
     let g = p.layout_no_wrap(label.to_string(), egui::FontId::new(crate::theme::text::BODY, theme::medium()), col);
     let x = r.center().x - (g.size().x + 22.0) * 0.5;
