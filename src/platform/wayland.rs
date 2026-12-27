@@ -68,3 +68,7 @@ impl<R: Dispatch<WlCallback, ()> + 'static> Stop<R> {
         let _ = self.ended.recv_timeout(STOP_WAIT);
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/platform/wayland/frame_ahead.rs"]
+mod frame_ahead;

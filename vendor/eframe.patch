@@ -1,10 +1,64 @@
+diff -ruN a/src/frame_ahead.rs b/src/frame_ahead.rs
+--- a/src/frame_ahead.rs
++++ b/src/frame_ahead.rs
+@@ -0,0 +1,47 @@
++//! KILN PATCH (see docs/dependencies.md): lets a Wayland window paint one frame ahead of its compositor.
++//!
++//! On Wayland `RedrawRequested` waits for the frame callback of the last frame. Some compositors send it more than one
++//! refresh after the frame was handed over (Hyprland on a 165 Hz laptop with two graphics cards: 9.4 ms), and painting
++//! only starts then, so every frame pays that wait on top of its own work. A window may therefore start its next frame
++//! one refresh after the last one began, with one callback still outstanding. Never more than one, so a hidden window,
++//! which gets no callbacks, stops painting after a single extra frame, and what is on screen lags by one frame at most.
++
++use core::time::Duration;
++use std::time::Instant;
++
++/// The rhythm of one window.
++#[derive(Clone, Copy, Debug)]
++pub struct Pace {
++    /// How long the window's screen shows one frame.
++    refresh: Duration,
++    /// When the last frame began.
++    began: Instant,
++    /// The last frame was painted ahead, and the compositor has not answered since.
++    ahead: bool,
++}
++
++impl Pace {
++    /// The compositor asked for the frame that began at `began`.
++    pub fn asked(began: Instant, refresh: Duration) -> Self {
++        Self { refresh, began, ahead: false }
++    }
++
++    /// The frame that began at `began` was painted without waiting for the compositor.
++    pub fn went_ahead(began: Instant, refresh: Duration) -> Self {
++        Self { refresh, began, ahead: true }
++    }
++
++    /// When the next frame may begin if the compositor has not asked for it by then; `None` if it has to wait.
++    /// A little over one refresh, so that a compositor that answers every refresh is never overtaken.
++    pub fn next_ahead(&self) -> Option<Instant> {
++        (!self.ahead).then(|| self.began + self.refresh + self.refresh / 8)
++    }
++
++    /// The compositor asks for a frame at `now`. `Some` is when to paint it instead, if the frame painted ahead has only
++    /// just begun: two frames in one refresh would only fill the queue.
++    pub fn answered(&mut self, now: Instant) -> Option<Instant> {
++        let too_soon = self.ahead && now < self.began + self.refresh / 2;
++        self.ahead = false;
++        too_soon.then(|| self.began + self.refresh)
++    }
++}
 diff -ruN a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -190,6 +190,47 @@
+@@ -190,6 +190,50 @@
  #[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
  mod native;
  
++#[cfg(not(target_arch = "wasm32"))]
++pub mod frame_ahead; // KILN PATCH
++
 +/// KILN PATCH (see docs/dependencies.md): which Wayland surface or Windows window each viewport has, so Kiln's own
 +/// readers of the window system (the tablet pen, drops) can tell the windows apart. Not part of upstream eframe.
 +#[cfg(not(target_arch = "wasm32"))]
@@ -49,6 +103,153 @@ diff -ruN a/src/lib.rs b/src/lib.rs
  #[cfg(target_os = "macos")]
  pub use native::macos::WindowChromeMetrics;
  
+diff -ruN a/src/native/run.rs b/src/native/run.rs
+--- a/src/native/run.rs
++++ b/src/native/run.rs
+@@ -12,6 +12,7 @@
+ use super::winit_integration::{UserEvent, WinitApp};
+ use crate::{
+     Result, epi,
++    frame_ahead::Pace, // KILN PATCH
+     native::{
+         event_loop_context,
+         winit_integration::{EventResult, PassMode, is_invisible_or_minimized},
+@@ -92,6 +93,9 @@
+     /// Windows we asked to redraw, and when to give up waiting for their `RedrawRequested`.
+     windows_redraw_deadlines: HashMap<WindowId, Instant>,
+ 
++    /// KILN PATCH: when each Wayland window may paint ahead of its compositor.
++    windows_pace: HashMap<WindowId, Pace>,
++
+     winit_app: T,
+     return_result: Result<(), crate::Error>,
+     run_and_return: bool,
+@@ -102,6 +106,7 @@
+         Self {
+             windows_next_repaint_times: HashMap::default(),
+             windows_redraw_deadlines: HashMap::default(),
++            windows_pace: HashMap::default(), // KILN PATCH
+             winit_app,
+             return_result: Ok(()),
+             run_and_return,
+@@ -299,6 +304,80 @@
+             None => ControlFlow::Wait,
+         });
+     }
++
++    /// KILN PATCH: remembers when a frame of this window began. Only Wayland holds redraws back, and without the
++    /// screen's refresh rate there is no rhythm to keep.
++    fn note_pace(
++        &mut self,
++        event_loop: &ActiveEventLoop,
++        window_id: WindowId,
++        began: Instant,
++        pace: fn(Instant, Duration) -> Pace,
++    ) {
++        let refresh = is_wayland(event_loop)
++            .then(|| self.winit_app.window(window_id))
++            .flatten()
++            .and_then(|window| window.current_monitor())
++            .and_then(|monitor| monitor.refresh_rate_millihertz())
++            .filter(|millihertz| *millihertz > 0)
++            .map(|millihertz| Duration::from_secs_f64(1000.0 / f64::from(millihertz)));
++        match refresh {
++            Some(refresh) => {
++                self.windows_pace.insert(window_id, pace(began, refresh));
++            }
++            None => {
++                self.windows_pace.remove(&window_id);
++            }
++        }
++    }
++
++    /// KILN PATCH: paints the windows whose redraw the compositor holds back for more than a refresh, one frame each
++    /// (see [`crate::frame_ahead`]), and wakes up in time for the others.
++    fn paint_ahead(&mut self, event_loop: &ActiveEventLoop) {
++        self.windows_pace
++            .retain(|window_id, _| self.winit_app.window(*window_id).is_some());
++        let held: Vec<(WindowId, Instant)> = self
++            .windows_redraw_deadlines
++            .keys()
++            .filter_map(|id| Some((*id, self.windows_pace.get(id)?.next_ahead()?)))
++            .collect();
++        for (window_id, at) in &held {
++            let now = Instant::now();
++            if *at <= now && self.windows_redraw_deadlines.remove(window_id).is_some() {
++                self.note_pace(event_loop, *window_id, now, Pace::went_ahead);
++                let event_result =
++                    self.winit_app
++                        .run_ui_and_paint(event_loop, *window_id, PassMode::Full);
++                self.handle_event_result(event_loop, event_result);
++            }
++        }
++        // After the painting, which sets the control flow itself.
++        let next = held
++            .iter()
++            .filter(|(window_id, _)| self.windows_redraw_deadlines.contains_key(window_id))
++            .filter_map(|(window_id, _)| self.windows_pace.get(window_id)?.next_ahead())
++            .min();
++        if let Some(next) = next {
++            event_loop.set_control_flow(match event_loop.control_flow() {
++                ControlFlow::WaitUntil(at) => ControlFlow::WaitUntil(at.min(next)),
++                ControlFlow::Wait => ControlFlow::WaitUntil(next),
++                ControlFlow::Poll => ControlFlow::Poll,
++            });
++        }
++    }
++}
++
++/// KILN PATCH: whether the windows are Wayland's.
++fn is_wayland(event_loop: &ActiveEventLoop) -> bool {
++    #[cfg(all(target_os = "linux", feature = "wayland"))]
++    {
++        winit::platform::wayland::ActiveEventLoopExtWayland::is_wayland(event_loop)
++    }
++    #[cfg(not(all(target_os = "linux", feature = "wayland")))]
++    {
++        let _ = event_loop;
++        false
++    }
+ }
+ 
+ impl<T: WinitApp> ApplicationHandler<UserEvent> for WinitAppWrapper<T> {
+@@ -398,6 +477,14 @@
+         });
+     }
+ 
++    /// KILN PATCH: winit delivers every `RedrawRequested` it can before this, so a redraw still missing here waits for
++    /// the compositor.
++    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
++        event_loop_context::with_event_loop_context(event_loop, move || {
++            self.paint_ahead(event_loop);
++        });
++    }
++
+     fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: winit::event::StartCause) {
+         if let winit::event::StartCause::ResumeTimeReached { .. } = cause {
+             log::trace!("Woke up to check next_repaint_time");
+@@ -419,8 +506,19 @@
+             let event_result = match event {
+                 winit::event::WindowEvent::RedrawRequested => {
+                     self.windows_redraw_deadlines.remove(&window_id);
+-                    self.winit_app
+-                        .run_ui_and_paint(event_loop, window_id, PassMode::Full)
++                    // KILN PATCH: the frame painted ahead may have only just begun.
++                    let now = Instant::now();
++                    if let Some(later) = self
++                        .windows_pace
++                        .get_mut(&window_id)
++                        .and_then(|pace| pace.answered(now))
++                    {
++                        Ok(EventResult::RepaintAt(window_id, later))
++                    } else {
++                        self.note_pace(event_loop, window_id, now, Pace::asked);
++                        self.winit_app
++                            .run_ui_and_paint(event_loop, window_id, PassMode::Full)
++                    }
+                 }
+                 _ => self.winit_app.window_event(event_loop, window_id, event),
+             };
 diff -ruN a/src/native/wgpu_integration.rs b/src/native/wgpu_integration.rs
 --- a/src/native/wgpu_integration.rs
 +++ b/src/native/wgpu_integration.rs

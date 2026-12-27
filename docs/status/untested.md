@@ -1,6 +1,7 @@
 # Untested: only compiled, or only tested headless
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
+- 2026-12-27 (painting one frame ahead on Wayland, vendor/eframe/src/frame_ahead.rs): unit tests, and a small eframe window on headless Weston (25 ms of work: 27 to 36 frames a second). Not tried: Kiln itself, hidden and popped-out windows, the pen, more than one screen, a 60 Hz compositor.
 - 2026-12-27 (timings in the developer overlay, same branch as the next line): the text has unit tests, the overlay was not seen on screen. Try: Ctrl+Shift+D at 1024x700 and with a popped-out dock, while hovering and drawing with the pen, on Wayland and on Windows (there and on X11 it always says "No pen points").
 - 2026-12-27 (hair stamps shared out by rows of a tile, smears by rows; branch claude/project-thread-wvebfu): brush tests and finished strokes compared in a scratch build only. Try in Kiln: Oil, Mixer, Particle swarm and Rake at small sizes, Blur and Smudge at 500 px, with a mirror ruler and inside a selection.
 - 2026-12-27 (faster big smearing stamps): tried on the owner's PC with a mouse: Blur and Smudge at 100 and 500 px, off the canvas edge, undo, letting go. Not tried: a pen, inside a selection, and the brushes that swell, shrink or swirl the picture.

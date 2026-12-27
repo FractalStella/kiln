@@ -190,6 +190,9 @@ pub use web::{WebLogger, WebRunner};
 #[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
 mod native;
 
+#[cfg(not(target_arch = "wasm32"))]
+pub mod frame_ahead; // KILN PATCH
+
 /// KILN PATCH (see docs/dependencies.md): which Wayland surface or Windows window each viewport has, so Kiln's own
 /// readers of the window system (the tablet pen, drops) can tell the windows apart. Not part of upstream eframe.
 #[cfg(not(target_arch = "wasm32"))]
