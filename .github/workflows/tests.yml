@@ -44,8 +44,15 @@ jobs:
     if: ${{ !inputs.shots }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [9012429e, new]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: if [ "${{ matrix.ref }}" != new ]; then git checkout ${{ matrix.ref }} -- src tests; fi
       - name: System libraries
         run: |
           sudo apt-get update || echo "::warning::apt update had errors"
@@ -61,10 +68,11 @@ jobs:
           export HOME_REAL=$HOME; unset WAYLAND_DISPLAY DISPLAY
           sudo apt-get install -y linux-tools-common linux-tools-$(uname -r) || true
           sudo sysctl kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0
-          cargo test --profile quick --lib --no-run 2>&1 | tail -5
-          BIN=$(ls -t target/quick/deps/kiln_rs-* | grep -v '\.d$' | head -1)
-          $BIN paint_app_frame_speed --ignored --nocapture --test-threads=1 2>&1 | grep -a "SPEED\|panick\|test result"
-          $BIN paint_frame_speed --ignored --nocapture --test-threads=1 2>&1 | grep -a "ms"
+          cargo test --profile quick --lib --no-run 2>&1 | tee /tmp/build.log | tail -40
+          BIN=$(grep -a Executable /tmp/build.log | grep -ao 'target/[^)]*')
+          $BIN paint_app_frame_speed --ignored --nocapture --test-threads=1 2>&1 | grep -a "SPEED\|panick\|test result" || true
+          $BIN paint_frame_speed --ignored --nocapture --test-threads=1 2>&1 | grep -a "ms" || true
+          if [ '${{ matrix.ref }}' = new ]; then $BIN paint --test-threads=4 2>&1 | grep -av '\.\.\. ok' | tail -60; $BIN gfx::brush --test-threads=4 2>&1 | tail -5; fi
           perf record -F 499 -g --call-graph dwarf,16384 -o /tmp/p.data $BIN paint_app_frame_speed --ignored --nocapture --test-threads=1 2>&1 | grep -a "SPEED" || true
           perf report -i /tmp/p.data --children --no-inline -g none --stdio --percent-limit 0.6 2>/dev/null | grep -v '^#' | cut -c1-200 | head -260 || true
           echo ======SELF; perf report -i /tmp/p.data --no-children --no-inline -g none --stdio --percent-limit 0.4 2>/dev/null | grep -v '^#' | cut -c1-200 | head -120 || true
