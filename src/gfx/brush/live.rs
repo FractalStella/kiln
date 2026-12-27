@@ -50,6 +50,15 @@ impl Grid {
         let (x, y) = (t as i32 % self.across * TILE, t as i32 / self.across * TILE);
         (x, y, (x + TILE).min(self.w) - 1, (y + TILE).min(self.h) - 1)
     }
+    /// The tiles stamp `d` can reach.
+    fn reached(&self, b: &Brush, d: &engine::Dab) -> impl Iterator<Item = usize> + use<> {
+        let r = engine::stamp_reach(b, d);
+        let around = ((d.x - r).floor() as i32, (d.y - r).floor() as i32, (d.x + r).ceil() as i32, (d.y + r).ceil() as i32);
+        let (across, on) = (self.across, overlap(around, (0, 0, self.w - 1, self.h - 1)));
+        on.into_iter().flat_map(move |r| {
+            (r.1 / TILE..=r.3 / TILE).flat_map(move |ty| (r.0 / TILE..=r.2 / TILE).map(move |tx| (ty * across + tx) as usize))
+        })
+    }
     /// The touched tiles in `r` (inside the canvas), each with its part of `r`.
     fn tiles_in(&self, r: Span) -> impl Iterator<Item = (usize, Span)> + '_ {
         let tiles = (r.1 / TILE..=r.3 / TILE).flat_map(move |ty| (r.0 / TILE..=r.2 / TILE).map(move |tx| (ty * self.across + tx) as usize));
@@ -216,10 +225,40 @@ struct Shared {
     cells: Grid,
     /// Where stamps were laid that the picture does not show yet (`Stroke::show_laid`).
     laid: Vec<Span>,
+    tail: Option<Tail>,
     /// What a copying, blurring or filtering brush brings in, worked out once per tile (`Brings`).
     brought: std::collections::HashMap<usize, Brought>,
     /// What a filter brush's filter needs to know of the whole picture, from before the stroke.
     whole: Option<std::sync::Arc<super::engines::Whole>>,
+}
+
+/// The tails shown last (`Stroke::lay_tail`), so they can be taken out again.
+struct Tail {
+    /// The tiles under them, as they were without them.
+    kept: std::collections::BTreeMap<usize, Option<Tile>>,
+    bounds: Option<Span>,
+    at: Vec<Span>,
+}
+
+impl Shared {
+    /// Takes the tails out again, before anything else is laid or the paint is read. A pixel only they reached goes
+    /// back to the picture at once and is forgotten, as wet edges run into every pixel the stroke knows.
+    fn drop_tail(&mut self, c: &mut dyn Canvas) {
+        let Some(tail) = self.tail.take() else { return };
+        for (t, kept) in tail.kept {
+            let Some(with) = std::mem::replace(&mut self.cells.tiles[t], kept) else { continue };
+            let (x, y, ..) = self.cells.tile_area(t);
+            let known = |i: usize| self.cells.tiles[t].as_ref().is_some_and(|k| k[i].is_some());
+            let back: Vec<Placed> = with
+                .iter()
+                .enumerate()
+                .filter_map(|(i, cell)| cell.filter(|_| !known(i)).map(|cell| (x + i as i32 % TILE, y + i as i32 / TILE, cell.base)))
+                .collect();
+            c.put_all(&back);
+        }
+        self.cells.bounds = tail.bounds;
+        self.laid.extend(tail.at);
+    }
 }
 
 impl Group {
@@ -231,6 +270,7 @@ impl Group {
             seed,
             cells: Grid::default(),
             laid: vec![],
+            tail: None,
             brought: Default::default(),
             whole: None,
         })))
@@ -261,8 +301,12 @@ pub struct Stroke {
     planner: Planner,
     /// The steadied points so far, to draw the stroke again once its length is known.
     points: Vec<Pt>,
-    /// How many pieces between `points` are drawn: a piece waits for the point after it (see `walk_curve`).
+    /// How many pieces between `points` are drawn: a piece waits for the point after it (see `plan_curve`).
     drawn: usize,
+    /// The last pen point as it came, before the stabilizer.
+    pointer: Pt,
+    /// How many points there were when the tail was last laid (`lay_tail`), so it is laid once.
+    tailed: usize,
     /// The first point the next pieces may bend through: a sharp corner (`corner`) cuts the curve there.
     knot: usize,
     /// Where the steadied pen is.
@@ -364,6 +408,8 @@ impl Stroke {
             planner: Planner::new(brush, 1.0, seed, None, usize::MAX),
             points: vec![],
             drawn: 0,
+            pointer: Pt::default(),
+            tailed: 0,
             knot: 0,
             pen: at,
             lean: (0.0, 0.0),
@@ -554,6 +600,7 @@ impl Stroke {
             self.show_laid(c);
             return;
         }
+        self.group.with(|g| g.drop_tail(c));
         // A pen held in place stamps where it is: the piece that led there is drawn first.
         self.flush(c, clip);
         let group = self.group.clone();
@@ -585,17 +632,19 @@ impl Stroke {
     /// The pen moved, and the picture shows it. `steady` false skips the steadying, for the first and last points.
     pub fn move_to(&mut self, c: &mut dyn Canvas, to: (f32, f32), pressure: f32, clip: Clip, steady: bool) {
         self.follow(c, to, pressure, clip, steady);
-        self.show_laid(c);
+        self.show_frame(c, clip);
     }
 
-    /// `move_to` without showing it yet: a frame takes in every pen point it got, then calls `show_laid` once.
+    /// `move_to` without showing it yet: a frame takes in every pen point it got, then calls `show_frame` once.
     pub fn follow(&mut self, c: &mut dyn Canvas, to: (f32, f32), pressure: f32, clip: Clip, steady: bool) {
         if !self.started {
             self.dab(c, to, pressure, clip);
             return;
         }
+        self.group.with(|g| g.drop_tail(c));
         // A moving pen is not resting: the airbrush waits a whole rate after the last move.
         self.last_rest = std::time::Instant::now();
+        let pointer = to;
         let to = if steady {
             self.steadied(to)
         } else {
@@ -622,17 +671,21 @@ impl Stroke {
             ..Pt::default()
         };
         self.points.push(p);
-        // A piece is drawn once the point after it is known, so it can bend towards it (one pen event late).
+        self.pointer = Pt { x: pointer.0, y: pointer.1, ..p };
+        // A piece is drawn once the point after it is known, so it can bend towards it. Until then `lay_tail` shows it.
         while self.drawn + 2 < self.points.len() {
-            self.walk_curve(c, self.drawn, clip);
+            let dabs = self.plan_curve(c, self.drawn);
+            self.lay(c, &dabs, clip);
             self.drawn += 1;
         }
     }
 
     /// Draws the pieces still waiting for a next point, ending them straight towards the pen.
     fn flush(&mut self, c: &mut dyn Canvas, clip: Clip) {
+        self.group.with(|g| g.drop_tail(c));
         while self.drawn + 1 < self.points.len() {
-            self.walk_curve(c, self.drawn, clip);
+            let dabs = self.plan_curve(c, self.drawn);
+            self.lay(c, &dabs, clip);
             self.drawn += 1;
         }
     }
@@ -644,10 +697,45 @@ impl Stroke {
         self.knot = self.points.len().saturating_sub(1);
     }
 
-    /// Draws the piece from point `i` to `i + 1` as a curve through the points around it (centripetal Catmull-Rom),
+    /// Lays what lifting the pen now would add: the piece that waits for its next point, and the way from the steadied
+    /// pen to the pointer. Without it the paint trails the pointer with every brush. It is a guess, so the paint under it
+    /// is kept and comes back before the next stamp.
+    fn lay_tail(&mut self, c: &dyn Canvas, clip: Clip) {
+        if self.drawn + 1 >= self.points.len() || self.tailed == self.points.len() {
+            return;
+        }
+        self.tailed = self.points.len();
+        let (planner, settled) = (self.planner.clone(), self.points.len());
+        if self.points.last().is_some_and(|p| (p.x, p.y) != (self.pointer.x, self.pointer.y)) {
+            self.points.push(self.pointer);
+        }
+        let dabs: Vec<_> = (self.drawn..self.points.len() - 1).flat_map(|i| self.plan_curve(c, i)).collect();
+        self.points.truncate(settled);
+        self.planner = planner;
+        self.group.with(|g| {
+            let (w, h) = c.size();
+            g.cells.fit(w, h);
+            let bounds = g.cells.bounds;
+            let tail = g.tail.get_or_insert_with(|| Tail { kept: Default::default(), bounds, at: vec![] });
+            for t in dabs.iter().flat_map(|d| g.cells.reached(&self.brush, d)).collect::<std::collections::BTreeSet<_>>() {
+                // The tail of a mirrored copy may lie on this one's: what was there before both is what counts.
+                tail.kept.entry(t).or_insert_with(|| g.cells.tiles[t].clone());
+            }
+        });
+        let shown = self.group.with(|g| std::mem::take(&mut g.laid));
+        self.lay(c, &dabs, clip);
+        self.group.with(|g| {
+            if let Some(tail) = &mut g.tail {
+                tail.at.extend_from_slice(&g.laid);
+            }
+            g.laid.extend(shown);
+        });
+    }
+
+    /// Plans the piece from point `i` to `i + 1` as a curve through the points around it (centripetal Catmull-Rom),
     /// not a straight line: a pen sends a point every few milliseconds, so a quick curve was drawn as a polygon with
     /// visible corners. Centripetal knots never loop or overshoot at a sharp turn.
-    fn walk_curve(&mut self, c: &mut dyn Canvas, i: usize, clip: Clip) {
+    fn plan_curve(&mut self, c: &dyn Canvas, i: usize) -> Vec<engine::Dab> {
         let (p1, p2) = (self.points[i], self.points[i + 1]);
         let mirror = |a: Pt, b: Pt| Pt { x: 2.0 * a.x - b.x, y: 2.0 * a.y - b.y, ..a };
         let p0 = if i > self.knot { self.points[i - 1] } else { mirror(p1, p2) };
@@ -683,7 +771,7 @@ impl Stroke {
                 from = to;
             }
         });
-        self.lay(c, &dabs, clip);
+        dabs
     }
 
     /// The pen lifted: adds wet edges and lets a watercolour bleed into dry paper. The stroke is never drawn again
@@ -825,16 +913,10 @@ impl Stroke {
     fn lay_tiles(&self, cells: &mut Grid, canvas: &dyn Canvas, dabs: &[engine::Dab], clip: Clip) -> Option<Span> {
         use rayon::prelude::*;
         let (w, h) = (cells.w, cells.h);
-        let whole = (0, 0, w - 1, h - 1);
         let mut reached: std::collections::BTreeMap<usize, Vec<engine::Dab>> = Default::default();
         for d in dabs {
-            let r = engine::stamp_reach(&self.brush, d);
-            let around = ((d.x - r).floor() as i32, (d.y - r).floor() as i32, (d.x + r).ceil() as i32, (d.y + r).ceil() as i32);
-            let Some(r) = overlap(around, whole) else { continue };
-            for ty in r.1 / TILE..=r.3 / TILE {
-                for tx in r.0 / TILE..=r.2 / TILE {
-                    reached.entry((ty * cells.across + tx) as usize).or_default().push(*d);
-                }
+            for t in cells.reached(&self.brush, d) {
+                reached.entry(t).or_default().push(*d);
             }
         }
         let jobs: Vec<_> = reached.into_iter().map(|(t, dabs)| (t, cells.tiles[t].take(), dabs)).collect();
@@ -863,8 +945,14 @@ impl Stroke {
         all
     }
 
+    /// Shows what was laid since the last time and, up to the pen, the piece that is still a guess (`lay_tail`).
+    pub fn show_frame(&mut self, c: &mut dyn Canvas, clip: Clip) {
+        self.lay_tail(c, clip);
+        self.show_laid(c);
+    }
+
     /// Shows what was laid since the last time.
-    pub fn show_laid(&mut self, c: &mut dyn Canvas) {
+    fn show_laid(&mut self, c: &mut dyn Canvas) {
         let laid = self.group.with(|g| std::mem::take(&mut g.laid));
         if !laid.is_empty() {
             self.show(c, &laid, false);

@@ -44,12 +44,12 @@ impl Stroke {
     pub fn move_to(&mut self, b: &mut PixBuf, to: (f32, f32), pressure: f32, sel: Option<Rect>, steady: bool) {
         self.0.move_to(b, to, pressure, clip(sel), steady);
     }
-    /// `move_to` without showing it yet: `show_laid` shows every point a frame got at once.
+    /// `move_to` without showing it yet: `show_frame` shows every point a frame got at once.
     pub fn follow(&mut self, b: &mut PixBuf, to: (f32, f32), pressure: f32, sel: Option<Rect>) {
         self.0.follow(b, to, pressure, clip(sel), true);
     }
-    pub fn show_laid(&mut self, b: &mut PixBuf) {
-        self.0.show_laid(b);
+    pub fn show_frame(&mut self, b: &mut PixBuf, sel: Option<Rect>) {
+        self.0.show_frame(b, clip(sel));
     }
     /// The stroke turns sharply here: the curve between pen points does not round the corner.
     pub fn corner(&mut self, b: &mut PixBuf, sel: Option<Rect>) {

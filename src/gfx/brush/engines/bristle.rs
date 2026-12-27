@@ -28,6 +28,7 @@ struct Hair {
 }
 
 /// A bristle brush's hairs, the same for the whole stroke; none for other brushes.
+#[derive(Clone)]
 pub struct Hairs {
     list: Vec<Hair>,
     /// How far along the stroke the last stamp was, so each hair spends paint for the line it drew.

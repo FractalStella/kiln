@@ -354,8 +354,50 @@ fn the_curve_between_pen_points_runs_through_them_and_bends_towards_the_next() {
     assert!(y.abs() < 1e-4);
 }
 
+/// Every frame the paint reaches the pointer, though the stabilizer holds the line back and its last piece waits for the
+/// next point. That is a guess and leaves nothing behind: the finished stroke is the one drawn without ever showing it,
+/// with mirrored copies that cross too.
 #[test]
-fn the_last_piece_waits_for_the_pen_to_lift_and_is_drawn_once() {
+fn the_paint_reaches_the_pointer_and_the_guess_leaves_nothing_behind() {
+    let untouched = patchwork(260, 150);
+    for b in crate::gfx::brush::kiln::builtins() {
+        let mut b = b.clone();
+        b.vals.set(key::SIZE, 30.0);
+        b.vals.set(key::STABILIZE, 50.0);
+        let draw = |guess: bool| {
+            let group = Group::new();
+            group.with(|g| g.seed = 7);
+            let mut c = patchwork(260, 150);
+            // The second copy is the first one mirrored top to bottom.
+            let at = |k: usize, (x, y): (f32, f32)| if k == 0 { (x, y) } else { (x, 150.0 - y) };
+            let start = (30.0, 40.0);
+            let mut copies = [0, 1].map(|k| Stroke::new(&b, at(k, start), [200, 40, 20], [20, 40, 200], false, false, &group));
+            for (k, s) in copies.iter_mut().enumerate() {
+                s.dab(&mut c, at(k, start), 0.8, None);
+            }
+            let pen = [(70.0, 50.0), (110.0, 90.0), (160.0, 60.0), (220.0, 100.0)];
+            for p in pen {
+                copies.iter_mut().enumerate().for_each(|(k, s)| s.follow(&mut c, at(k, p), 0.8, None, true));
+                copies.iter_mut().for_each(|s| if guess { s.show_frame(&mut c, None) } else { s.show_laid(&mut c) });
+            }
+            let near = (212..229).flat_map(|x| (92..109).map(move |y| (x, y)));
+            let there = near.filter(|&(x, y)| c.get(x, y) != untouched.get(x, y)).count();
+            copies.iter_mut().enumerate().for_each(|(k, s)| s.move_to(&mut c, at(k, pen[3]), 0.8, None, false));
+            Stroke::finish_together(&mut copies.iter_mut().collect::<Vec<_>>(), &mut c, None, &mut Damp::default(), 0.0);
+            (there, c.px)
+        };
+        let ((shown, with), (waiting, without)) = (draw(true), draw(false));
+        if b.name == "Hard round" {
+            assert!(shown > 150 && waiting == 0, "{shown} and {waiting} pixels painted at the pointer");
+        }
+        // The box blur's running sums round differently from another start, so a colour step of one is the same.
+        let worst = with.iter().zip(&without).map(|(a, b)| a.abs_diff(*b)).max();
+        assert!(worst <= Some(1), "{}: {worst:?} steps apart", b.name);
+    }
+}
+
+#[test]
+fn lifting_the_pen_draws_the_last_piece_once() {
     let b = crate::gfx::brush::kiln::builtins().iter().find(|b| b.name == "Airbrush").cloned().unwrap();
     let draw = |finishes: usize| {
         let mut c = BenchCanvas { w: 200, h: 60, px: vec![255; 200 * 60 * 4] };
@@ -363,16 +405,14 @@ fn the_last_piece_waits_for_the_pen_to_lift_and_is_drawn_once() {
         s.dab(&mut c, (20.0, 30.0), 1.0, None);
         s.move_to(&mut c, (90.0, 30.0), 1.0, None, false);
         s.move_to(&mut c, (180.0, 30.0), 1.0, None, false);
-        let before = c.get(175, 30);
         for _ in 0..finishes {
             s.finish(&mut c, None);
         }
-        (before, c.px)
+        c.px
     };
-    let (waiting, once) = draw(1);
-    assert_eq!(waiting, [255, 255, 255, 255], "the piece towards the newest point waits for the next one");
-    assert_ne!(&once[(30 * 200 + 175) * 4..][..4], &[255, 255, 255, 255], "lifting the pen draws it");
-    assert!(draw(2).1 == once, "a second finish draws nothing more");
+    let once = draw(1);
+    assert_ne!(&once[(30 * 200 + 175) * 4..][..4], &[255, 255, 255, 255]);
+    assert!(draw(2) == once, "a second finish draws nothing more");
 }
 
 /// A smearing brush pushes the picture along the stroke: red dragged into blue lands well past the line between.
@@ -503,7 +543,7 @@ fn a_stroke_shown_once_a_frame_is_the_stroke_shown_at_every_point() {
             for i in 1..=12 {
                 s.follow(&mut c, (40.0 + i as f32 * 14.0, 60.0 + (i as f32 * 0.7).sin() * 30.0), 0.7, None, true);
                 if i % every == 0 {
-                    s.show_laid(&mut c);
+                    s.show_frame(&mut c, None);
                 }
             }
             s.finish(&mut c, None);
@@ -544,7 +584,7 @@ fn mirrored_copies_shown_once_a_frame_match_copies_shown_at_every_point() {
                     s.follow(&mut c, at(i, side), 0.7, clip, true);
                 }
                 if i % every == 0 {
-                    copies.iter_mut().for_each(|s| s.show_laid(&mut c));
+                    copies.iter_mut().for_each(|s| s.show_frame(&mut c, clip));
                 }
             }
             Stroke::finish_together(&mut copies.iter_mut().collect::<Vec<_>>(), &mut c, clip, &mut Damp::default(), 0.0);

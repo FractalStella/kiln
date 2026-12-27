@@ -110,6 +110,7 @@ pub struct Dab {
 }
 
 /// The stroke engines' random numbers (xorshift), from a seed, so a stroke drawn again comes out the same.
+#[derive(Clone)]
 pub(super) struct Rng(pub(super) u32);
 impl Rng {
     pub(super) fn f(&mut self) -> f32 {
@@ -329,6 +330,7 @@ pub fn plan_strokes(b: &Brush, w: f32, h: f32, scale: f32, look: &Look, strokes:
 /// Lays stamps along a stroke, one piece of the line at a time, so the same code plans a finished stroke (the
 /// Brushes module's previews) and a stroke still being drawn (Paint). Settings that need the stroke's whole length
 /// (taper end, fall off, charge, colour pick-up) use the length once it is known; while drawing they guess it.
+#[derive(Clone)]
 pub struct Planner {
     rng: Rng,
     scale: f32,

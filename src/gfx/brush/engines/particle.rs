@@ -22,6 +22,7 @@ struct Particle {
     w: f32,
 }
 
+#[derive(Clone)]
 pub struct Particles {
     rng: Rng,
     list: Vec<Particle>,

@@ -403,12 +403,13 @@ impl Paint {
     }
     /// Shows what the smooth brush laid since the last time: once a frame, however many points the pen sent in it.
     pub(super) fn show_drawn(&mut self, doc: &mut Doc) {
+        let sel = self.pick.sel;
         let Some(Drag::Draw(d)) = &mut self.drag else { return };
         if d.snapped || d.soft.is_empty() {
             return;
         }
         for (_, _, stroke) in &mut d.soft {
-            stroke.show_laid(&mut doc.buf);
+            stroke.show_frame(&mut doc.buf, sel);
         }
         doc.buf.keep_inside_guard();
     }
