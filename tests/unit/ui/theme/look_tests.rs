@@ -95,6 +95,12 @@ fn what_can_be_pressed_has_an_edge_and_a_field_has_none() {
         }),
         "a drop-down"
     );
+    assert!(
+        outlined(CONTROL_EDGE, |ui| {
+            kit::ComboBox::from_id_salt("choice").selected_text("One").truncate().show_ui(ui, |_| {});
+        }),
+        "a drop-down that cuts a long choice"
+    );
     assert!(outlined(CONTROL_EDGE, |ui| look::press_tile(ui.painter(), ui.max_rect(), State::Rest)), "a tile of Home");
     assert!(!outlined(CONTROL_EDGE, |ui| drop(ui.add(kit::DragValue::new(&mut 1.0_f32)))), "a number");
     assert!(!outlined(CONTROL_EDGE, |ui| drop(ui.add(kit::TextEdit::singleline(&mut String::new())))), "a field");

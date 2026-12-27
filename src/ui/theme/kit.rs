@@ -38,11 +38,19 @@ pub(super) fn finish(ui: &Ui, resp: Response) -> Response {
 
 /// The edge that says a control can be pressed, over one that egui drew. Not where the place takes a control's fill
 /// away (a menu's rows), nor while egui draws its ring of key focus.
-fn control_edge(ui: &Ui, resp: &Response, chosen: bool) {
+fn control_edge(ui: &Ui, resp: &Response, round: CornerRadius, chosen: bool) {
     let bare = ui.visuals().widgets.inactive.weak_bg_fill == Color32::TRANSPARENT;
     if !bare && !resp.has_focus() && !resp.is_pointer_button_down_on() {
-        crate::theme::look::control_edge(ui.painter(), resp.rect, crate::theme::look::State::of(resp, chosen));
+        crate::theme::look::control_edge(ui.painter(), resp.rect, round, crate::theme::look::State::of(resp, chosen));
     }
+}
+
+/// `control_edge` for the button of a drop-down egui drew in this `Ui`. Answers with where the button is: the
+/// drop-down's own answer holds its label too.
+fn combo_edge(ui: &Ui, button: Id) -> Option<Rect> {
+    let resp = ui.ctx().read_response(button)?;
+    control_edge(ui, &resp, crate::theme::look::ROUND.into(), false);
+    Some(resp.rect)
 }
 
 mod chip;
@@ -90,6 +98,7 @@ pub struct Button<'a> {
     width: Option<f32>,
     /// Whether it has the kit's own fill at rest, and with it the edge of a control.
     filled: bool,
+    round: CornerRadius,
 }
 impl Widget for Button<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
@@ -102,7 +111,7 @@ impl Widget for Button<'_> {
         if row {
             crate::theme::look::row_edge(ui.painter(), resp.rect);
         } else if self.filled {
-            control_edge(ui, &resp, self.chosen);
+            control_edge(ui, &resp, self.round, self.chosen);
         }
         finish(ui, resp)
     }
@@ -158,30 +167,25 @@ impl<'a> Button<'a> {
     pub fn wide(self, width: f32) -> Self {
         Self { width: Some(width), ..self }
     }
+    /// Every constructor ends here, so all buttons start with one corner.
+    fn made(inner: egui::Button<'a>, chosen: bool, filled: bool) -> Self {
+        let round = crate::theme::look::ROUND.into();
+        Self { inner: inner.corner_radius(round), chosen, width: None, filled, round }
+    }
     pub fn new(atoms: impl IntoAtoms<'a>) -> Self {
-        Self {
-            inner: egui::Button::new(with_arrow(atoms)).corner_radius(crate::theme::look::ROUND),
-            chosen: false,
-            width: None,
-            filled: true,
-        }
+        Self::made(egui::Button::new(with_arrow(atoms)), false, true)
     }
     pub fn selectable(selected: bool, atoms: impl IntoAtoms<'a>) -> Self {
-        Self {
-            inner: egui::Button::selectable(selected, with_arrow(atoms)).corner_radius(crate::theme::look::ROUND),
-            chosen: selected,
-            width: None,
-            filled: false,
-        }
+        Self::made(egui::Button::selectable(selected, with_arrow(atoms)), selected, false)
     }
     pub fn image(image: impl Into<Image<'a>>) -> Self {
-        Self { inner: egui::Button::image(image), chosen: false, width: None, filled: true }
+        Self::made(egui::Button::image(image), false, true)
     }
     pub fn image_and_text(image: impl Into<Image<'a>>, text: impl Into<WidgetText>) -> Self {
-        Self { inner: egui::Button::image_and_text(image, text), chosen: false, width: None, filled: true }
+        Self::made(egui::Button::image_and_text(image, text), false, true)
     }
     pub fn opt_image_and_text(image: Option<Image<'a>>, text: Option<WidgetText>) -> Self {
-        Self { inner: egui::Button::opt_image_and_text(image, text), chosen: false, width: None, filled: true }
+        Self::made(egui::Button::opt_image_and_text(image, text), false, true)
     }
     pub fn wrap_mode(self, wrap_mode: TextWrapMode) -> Self {
         Self { inner: self.inner.wrap_mode(wrap_mode), ..self }
@@ -214,7 +218,8 @@ impl<'a> Button<'a> {
         Self { inner: self.inner.min_size(min_size), ..self }
     }
     pub fn corner_radius(self, corner_radius: impl Into<CornerRadius>) -> Self {
-        Self { inner: self.inner.corner_radius(corner_radius), ..self }
+        let round = corner_radius.into();
+        Self { inner: self.inner.corner_radius(round), round, ..self }
     }
     pub fn image_tint_follows_text_color(self, image_tint_follows_text_color: bool) -> Self {
         Self { inner: self.inner.image_tint_follows_text_color(image_tint_follows_text_color), ..self }
@@ -309,27 +314,25 @@ impl<'a> ComboBox<'a> {
 
     /// Shows the control as wide as the longest choice it has shown, so a choice does not move what is beside it.
     fn steady<R>(self, ui: &mut Ui, show: impl FnOnce(egui::ComboBox<'a>, &mut Ui) -> (Response, R)) -> R {
-        let button = ui.make_persistent_id(self.salt);
         if self.cut {
             // egui lets a long choice fill the room that is left, over what stands beside the control.
             let width = self.width.unwrap_or(ui.spacing().combo_width);
             let combo = self.inner.width(width).popup_style(crate::ui::menu::style.into());
-            let (resp, out) = crate::theme::at_most(ui, width, |ui| show(combo, ui));
-            if let Some(button) = ui.ctx().read_response(button) {
-                control_edge(ui, &button, false);
-            }
+            let (resp, out) = crate::theme::at_most(ui, width, |ui| {
+                // The button's id comes from the `Ui` it is drawn in, which is this one.
+                let button = ui.make_persistent_id(self.salt);
+                let shown = show(combo, ui);
+                combo_edge(ui, button);
+                shown
+            });
             finish(ui, resp);
             return out;
         }
+        let button = ui.make_persistent_id(self.salt);
         let key = button.with("choice_width");
         let least = steady::width(ui, key, self.width.unwrap_or(ui.spacing().combo_width));
         let (resp, out) = show(self.inner.width(least).popup_style(crate::ui::menu::style.into()), ui);
-        // The answer's own area holds the label too.
-        let shown = ui.ctx().read_response(button);
-        if let Some(button) = &shown {
-            control_edge(ui, button, false);
-        }
-        let drawn = shown.map_or(least, |r| r.rect.width());
+        let drawn = combo_edge(ui, button).map_or(least, |rect| rect.width());
         steady::keep(ui, key, drawn, least);
         finish(ui, resp);
         out

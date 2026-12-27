@@ -153,14 +153,14 @@ pub fn press_tile(p: &Painter, rect: Rect, state: State) {
     p.rect_filled(rect, ROUND, state.control_fill());
     match state {
         State::Selected | State::Error => tile_edge(p, rect, state),
-        _ => control_edge(p, rect, state),
+        _ => control_edge(p, rect, ROUND, state),
     }
 }
 
 /// Only the edge of a control, for one whose fill something else draws.
-pub fn control_edge(p: &Painter, rect: Rect, state: State) {
+pub fn control_edge(p: &Painter, rect: Rect, round: impl Into<CornerRadius>, state: State) {
     if let Some(ink) = state.control_edge() {
-        p.rect_stroke(rect, ROUND, Stroke::new(BORDER_WIDTH, ink), StrokeKind::Inside);
+        p.rect_stroke(rect, round, Stroke::new(BORDER_WIDTH, ink), StrokeKind::Inside);
     }
 }
 
@@ -185,7 +185,7 @@ pub fn control(p: &Painter, rect: Rect, state: State) {
     if state == State::Error {
         tile_edge(p, rect, state);
     } else {
-        control_edge(p, rect, state);
+        control_edge(p, rect, ROUND, state);
     }
 }
 
@@ -254,7 +254,7 @@ pub(super) fn visuals(v: &mut egui::Visuals) {
     v.weak_text_color = Some(TEXT_MUTED);
     v.disabled_alpha = OFF_ALPHA;
     v.text_cursor.stroke = Stroke::new(2.0, ACCENT);
-    let r = CornerRadius::same(3);
+    let r = CornerRadius::from(ROUND);
     let w = &mut v.widgets;
     let set = |to: &mut egui::style::WidgetVisuals, fill: Color32, edge: Stroke, ink: Stroke| {
         to.bg_fill = fill;

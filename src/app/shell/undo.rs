@@ -272,10 +272,7 @@ impl Shell {
                             if has_file {
                                 ui.add_space(6.0);
                                 if ui
-                                    .add_enabled(
-                                        !busy,
-                                        crate::theme::kit::Button::new(egui::RichText::new("Save").strong()).corner_radius(8.0),
-                                    )
+                                    .add_enabled(!busy, crate::theme::kit::Button::new(egui::RichText::new("Save").strong()))
                                     .on_disabled_hover_text("Wait until the current job is done")
                                     .on_hover_text("Save this module's file (Ctrl+S here)")
                                     .clicked()

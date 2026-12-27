@@ -915,7 +915,8 @@ fn top_bar_and_text_size_hold_on_every_screen() {
     }
     assert!(small.is_empty() && clash.is_empty(), "{} small texts, {} top bar overlaps", small.len(), clash.len());
 }
-/// UI plan 3.1: Undo, Redo, Search, Settings, you and Help stand at the same place in every module, saved or not.
+/// UI plan 3.1: Search, Settings, Team and Help stand at the same place in every module with an Export, saved or not.
+/// Without one (Code, Home) they stand at the end of the bar, which has no holes (owner, 2026-12-27).
 #[test]
 #[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn the_top_bar_is_the_same_in_every_module() {
