@@ -79,10 +79,12 @@ pub fn main_colours(rgba: &[u8], most: usize) -> Vec<[u8; 3]> {
         let mut low = groups.swap_remove(biggest);
         let channel = widest_channel(&low).0;
         low.sort_unstable_by_key(|p| p[channel]);
-        // Cut next to the middle, but never between two equal values: one colour must not end up in both groups.
-        let middle = low[low.len() / 2][channel];
-        let below = low.partition_point(|p| p[channel] < middle);
-        let cut = if below > 0 { below } else { low.partition_point(|p| p[channel] <= middle) };
+        // Cut as near the middle as possible, but never between two equal values: one colour must not end up in both groups.
+        let half = low.len() / 2;
+        let middle = low[half][channel];
+        let around = [low.partition_point(|p| p[channel] < middle), low.partition_point(|p| p[channel] <= middle)];
+        let cuts = around.into_iter().filter(|&cut| cut > 0 && cut < low.len());
+        let Some(cut) = cuts.min_by_key(|cut| cut.abs_diff(half)) else { break };
         let high = low.split_off(cut);
         groups.extend([low, high]);
     }

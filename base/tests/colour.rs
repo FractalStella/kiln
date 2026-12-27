@@ -58,6 +58,7 @@ fn green_looks_brightest_and_blue_darkest() {
 fn the_average_colour_counts_every_part_of_a_picture() {
     assert_eq!(average_colour(&[]), [1.0; 3], "no pixels");
     assert_eq!(average_colour(&RED), [1.0, 0.0, 0.0]);
+    assert_eq!(average_colour(&[255, 0, 0, 0]), [1.0, 0.0, 0.0], "opacity does not count");
     let [r, g, b] = average_colour(&picture(&[(RED, 3), (BLUE, 1)]));
     assert!(near(r, 0.75) && near(g, 0.0) && near(b, 0.25));
     let [r, _, b] = average_colour(&picture(&[(RED, 50_000), (BLUE, 50_000)]));
@@ -74,6 +75,8 @@ fn main_colours_are_the_ones_a_picture_is_made_of() {
     assert_eq!(sorted(&[(RED, 150), (BLUE, 50)], 5), [[0, 0, 255], [255, 0, 0]], "each colour once, even when more are asked for");
     assert_eq!(sorted(&[(RED, 50), (BLUE, 150)], 2), [[0, 0, 255], [255, 0, 0]]);
     assert_eq!(sorted(&[(RED, 10), ([250, 0, 0, 255], 10), (BLUE, 10)], 2), [[0, 0, 255], [253, 0, 0]], "close colours share a group");
+    let greys = [([0, 0, 0, 255], 1), ([100, 100, 100, 255], 60), ([255, 255, 255, 255], 39)];
+    assert_eq!(sorted(&greys, 2), [[98; 3], [255; 3]], "one stray pixel does not push the common colours together");
     assert_eq!(sorted(&[(RED, 30_000), (BLUE, 30_000)], 2), [[0, 0, 255], [255, 0, 0]], "a big picture");
 }
 
