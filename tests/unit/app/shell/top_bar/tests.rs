@@ -1,32 +1,29 @@
 use super::*;
 
-/// Draws a place of the bar and gives back the room it took.
+/// Draws the file's place and gives back the room it took.
 fn taken(width: f32, words: &FileWords) -> f32 {
     let ctx = egui::Context::default();
     crate::theme::apply(&ctx);
     let mut out = 0.0;
     for _ in 0..2 {
         let _ = crate::theme::run_headless(&ctx, egui::RawInput::default(), |ui| {
-            out = ui.horizontal(|ui| quiet_place(ui, width, words).rect.width()).inner;
+            out = ui.horizontal(|ui| quiet_place(ui, width, words).map_or(0.0, |r| r.rect.width())).inner;
         });
     }
     out
 }
 
 #[test]
-fn the_file_takes_the_same_room_whatever_it_says() {
+fn the_file_takes_no_more_room_than_its_words() {
     let long = PathBuf::from("/games/a very long name of a picture that nobody would type.kpaint");
-    let all = [
-        file_words(None, false, false),
-        file_words(None, true, false),
-        file_words(None, true, true),
-        file_words(Some(&long), true, false),
-        file_words(Some(&long), true, true),
-    ];
+    let short = PathBuf::from("/games/a.kpaint");
     for window in [1024.0, 1920.0] {
-        let width = file_width(window);
-        for words in &all {
-            assert_eq!(taken(width, words), width, "{words:?}");
+        let most = file_width(window);
+        for dirty in [false, true] {
+            assert_eq!(taken(most, &file_words(None, false, dirty)), 0.0, "nothing to name leaves no hole");
+            let (cut, whole) = (taken(most, &file_words(Some(&long), true, dirty)), taken(most, &file_words(Some(&short), true, dirty)));
+            assert!(cut <= most && cut > most * 0.8, "a long name is cut at {most}: {cut}");
+            assert!(whole > 0.0 && whole < cut, "a short one takes only what it needs: {whole}");
         }
     }
 }

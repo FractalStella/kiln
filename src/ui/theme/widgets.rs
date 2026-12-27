@@ -1,32 +1,51 @@
 use super::*;
 
-/// Padding at the chip's ends and the width of its icon cell.
-const CHIP_PAD: f32 = 12.0;
-const CHIP_ICON: f32 = 14.0;
-
-/// A bordered button with a label, a state icon in the state's colour and, when `count` is above 0, that number
-/// (the top bar's Git chip: the state is told by icon and colour, the tip says it in words).
-pub fn icon_count_button(ui: &mut egui::Ui, label: &str, icon: &str, colour: Color32, count: usize, tip: &str) -> egui::Response {
+/// A button of the top bar that opens a place: its name, then a mark `mark_w` wide that `draw` paints from the point it
+/// is given. An empty `label` leaves the mark alone. `selected` while that place is open.
+pub fn place_button(
+    ui: &mut egui::Ui,
+    label: &str,
+    selected: bool,
+    name: &str,
+    mark_w: f32,
+    draw: impl FnOnce(&egui::Painter, Pos2),
+) -> egui::Response {
     let font = FontId::new(body(ui), semibold());
-    let name = ui.painter().layout_no_wrap(label.to_string(), font.clone(), TEXT_SECONDARY);
-    let number = (count > 0).then(|| ui.painter().layout_no_wrap(count.to_string(), font, colour));
-    let w = CHIP_PAD + name.size().x + GAP + CHIP_ICON + number.as_ref().map_or(0.0, |n| GAP / 2.0 + n.size().x) + CHIP_PAD;
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, ROW_H), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, false, format!("{label}: {tip}")));
+    let words = ui.painter().layout_no_wrap(label.to_string(), font, Color32::PLACEHOLDER);
+    let words_w = if label.is_empty() { 0.0 } else { words.size().x + size::GAP_S };
+    let area = vec2(size::GAP_M + words_w + mark_w + size::GAP_M, ROW_H);
+    let (rect, resp) = super::kit::hand_drawn_selected(ui, area, egui::Sense::click(), name, selected);
+    let state = look::State::of(&resp, selected);
     let p = ui.painter();
-    // Same fill as every other button in the bar (CONTROL); hover and press go lighter.
-    let state = look::State::of(&resp, false);
     look::control(p, rect, state);
-    p.rect_stroke(rect, 6.0, Stroke::new(1.0, if resp.has_focus() { TEXT } else { SEPARATOR }), StrokeKind::Inside);
-    let mut x = rect.min.x + CHIP_PAD;
-    let y = rect.center().y;
-    p.galley(pos2(x, y - name.size().y / 2.0), name.clone(), TEXT_SECONDARY);
-    x += name.size().x + GAP + CHIP_ICON / 2.0;
-    glyph(p, icon, pos2(x, y - 0.5), colour);
-    if let Some(n) = number {
-        p.galley(pos2(x + CHIP_ICON / 2.0 + GAP / 2.0, y - n.size().y / 2.0), n, colour);
-    }
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip)
+    look::focus_ring(ui, &resp);
+    let (x, y) = (rect.left() + size::GAP_M, rect.center().y);
+    p.galley(pos2(x, y - words.size().y / 2.0), words, state.ink());
+    draw(p, pos2(x + words_w, y));
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// `place_button` whose mark is a state: an icon in its colour and, when `count` is above 0, that number (the top bar's
+/// Git: the tip says the state in words).
+pub fn icon_count_button(
+    ui: &mut egui::Ui,
+    label: &str,
+    selected: bool,
+    icon: &str,
+    colour: Color32,
+    count: usize,
+    tip: &str,
+) -> egui::Response {
+    let font = FontId::new(body(ui), semibold());
+    let number = (count > 0).then(|| ui.painter().layout_no_wrap(count.to_string(), font, colour));
+    let mark_w = size::ICON + number.as_ref().map_or(0.0, |n| size::GAP_S + n.size().x);
+    let resp = place_button(ui, label, selected, &format!("{label}: {tip}"), mark_w, |p, at| {
+        glyph(p, icon, at + vec2(size::ICON / 2.0, 0.0), colour);
+        if let Some(n) = number {
+            p.galley(at + vec2(size::ICON + size::GAP_S, -n.size().y / 2.0), n, colour);
+        }
+    });
+    resp.on_hover_text(tip)
 }
 
 /// A status-bar item: an icon in its role colour, then small text (counts of errors and warnings, the caret place).

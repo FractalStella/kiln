@@ -57,7 +57,7 @@ pub use kit::{
 #[allow(unused_imports)]
 use widgets::*;
 pub use widgets::{
-    danger, destroys, drag_value, icon_count_button, icon_tip, named, not_reworked_corner, parse_number, slider, status_item,
+    danger, destroys, drag_value, icon_count_button, icon_tip, named, not_reworked_corner, parse_number, place_button, slider, status_item,
     stretch_button, stretch_symbol,
 };
 /// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
@@ -78,13 +78,6 @@ pub fn at_most<R>(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui)
     };
     ui.scope(cut).inner
 }
-/// For a scroll area that can be as low (or narrow) as `room`: egui panics when a bar is shorter than its handle's least
-/// length and someone drags it.
-pub fn short_scroll(spacing: &mut egui::style::Spacing, room: f32) {
-    let least = &mut spacing.scroll.handle_min_length;
-    *least = least.min(room.max(0.0) / 2.0);
-}
-
 /// Call this before a `ScrollArea` that scrolls sideways, also when it scrolls down too: its bars take room of their own
 /// then. Without it a bar lies in the margin every list keeps for it at the right, and the one below would cover the
 /// content. It counts for the rest of `ui`: give the area a `ui.scope` of its own when other lists follow it.

@@ -184,7 +184,7 @@ fn tile(ui: &mut egui::Ui, width: f32, t: &Tile, selected: bool) -> egui::Respon
     let (rect, resp) = crate::theme::kit::hand_drawn_selected(ui, vec2(width, TILE_H), egui::Sense::click(), t.title, selected);
     let state = look::State::of(&resp, selected);
     let p = ui.painter();
-    look::tile(p, rect, state, CONTROL);
+    look::press_tile(p, rect, state);
     focus_ring(ui, &resp);
     let y = rect.center().y;
     // Some tile icons are still drawn there; task 2.10 (docs/refactor.md) moves them into the one icon set.

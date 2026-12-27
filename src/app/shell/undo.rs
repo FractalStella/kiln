@@ -286,7 +286,7 @@ impl Shell {
                             // No tab stands in this window, so these words are its one unsaved mark.
                             let words = top_bar::file_words(s.project_path.as_deref(), has_file, dirty);
                             let place = top_bar::quiet_place(ui, top_bar::file_width(full.width()), &words);
-                            if place.clicked() && has_file && !busy {
+                            if place.is_some_and(|r| r.clicked()) && has_file && !busy {
                                 s.save_project(&ctx, false);
                             }
                         });

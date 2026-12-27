@@ -31,6 +31,9 @@ pub const SELECTED: Color32 = hex(0x5a3925);
 pub const CONTROL_HOVER: Color32 = hex(0x603d28);
 /// Thin lines inside a panel (separators, grid lines); never around a control.
 pub const SEPARATOR: Color32 = CONTROL_HOVER;
+/// The thin edge of what can be pressed: buttons, drop-downs, Home's tiles. Never around a field or a passive card, so
+/// it always means "press".
+pub const CONTROL_EDGE: Color32 = hex(0x9a6644);
 /// The filled part of a slider bar.
 pub const SLIDER_FILL: Color32 = hex(0x65412b);
 /// Behind selected text in a field.

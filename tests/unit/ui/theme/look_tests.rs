@@ -79,3 +79,32 @@ fn a_filled_button_that_is_off_is_grey() {
     let drawn = rects(|ui| look::main(ui.painter(), ui.max_rect(), State::Off));
     assert!(drawn.iter().any(|r| r.0 == CONTROL), "{drawn:?}");
 }
+
+/// Whether one of the rectangles `add` draws has this outline.
+fn outlined(ink: Color32, add: impl Fn(&mut egui::Ui)) -> bool {
+    rects(add).iter().any(|r| r.1 == ink)
+}
+
+#[test]
+fn what_can_be_pressed_has_an_edge_and_a_field_has_none() {
+    assert!(outlined(CONTROL_EDGE, |ui| drop(btn(ui, "Save"))), "a button with an icon");
+    assert!(outlined(CONTROL_EDGE, |ui| drop(ui.add(kit::Button::new("Plain")))), "a button without one");
+    assert!(
+        outlined(CONTROL_EDGE, |ui| {
+            kit::ComboBox::from_id_salt("choice").selected_text("One").show_ui(ui, |_| {});
+        }),
+        "a drop-down"
+    );
+    assert!(outlined(CONTROL_EDGE, |ui| look::press_tile(ui.painter(), ui.max_rect(), State::Rest)), "a tile of Home");
+    assert!(!outlined(CONTROL_EDGE, |ui| drop(ui.add(kit::DragValue::new(&mut 1.0_f32)))), "a number");
+    assert!(!outlined(CONTROL_EDGE, |ui| drop(ui.add(kit::TextEdit::singleline(&mut String::new())))), "a field");
+    assert!(!outlined(CONTROL_EDGE, |ui| drop(quiet_button(ui, "Cancel", ""))), "a quiet button");
+    assert!(!outlined(CONTROL_EDGE, |ui| drop(ui.add(kit::Button::new("Bare").frame(false)))), "a button without a frame");
+    assert!(!outlined(CONTROL_EDGE, |ui| drop(btn_if(ui, false, "Save"))), "a greyed button");
+}
+
+#[test]
+fn a_tile_as_light_as_a_button_gets_lighter_under_the_pointer() {
+    let drawn = rects(|ui| look::tile(ui.painter(), ui.max_rect(), State::Hover, CONTROL));
+    assert!(drawn.iter().any(|r| r.0 == CONTROL_HOVER), "{drawn:?}");
+}

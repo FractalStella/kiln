@@ -923,7 +923,7 @@ fn the_top_bar_is_the_same_in_every_module() {
     ctx.enable_accesskit();
     let mut when = 0.0;
     let mut first: Option<(String, Vec<(String, egui::Rect)>)> = None;
-    for id in ["paint", "model", "level", "board", "code"] {
+    for id in ["paint", "model", "level", "board", "notes"] {
         let Some(m) = suite::module(id).filter(|m| suite::built(m.id)) else { continue };
         for dirty in [false, true] {
             app.switch_to(Some(m));
@@ -940,7 +940,7 @@ fn the_top_bar_is_the_same_in_every_module() {
                 out = Some(crate::theme::run_headless(&ctx, input, |ui| app.ui(ui, &mut frame)));
             }
             let nodes = out.and_then(|o| o.platform_output.accesskit_update).map(|u| u.nodes).unwrap_or_default();
-            let fixed = ["Undo", "Redo", "Search Kiln", "Settings:", "Team and you", "Shortcuts and tips"];
+            let fixed = ["Search Kiln", "Settings:", "Team", "Shortcuts and tips"];
             let mut places = vec![];
             for (_, node) in &nodes {
                 let (Some(label), Some(b)) = (node.label(), node.bounds()) else { continue };

@@ -40,7 +40,7 @@ fn a_folder_of_a_larger_repository_reports_its_own_commits_and_changes() {
     assert_eq!(git.commits.iter().map(|c| c.summary.as_str()).collect::<Vec<_>>(), ["two", "one"]);
     let git = read_git(&top.join("two")).unwrap();
     assert_eq!((git.commits.len(), git.commits[0].summary.as_str(), git.dirty), (1, "two", 1));
-    assert!(git.larger.is_some() && git_chip(&git).tip.contains("one folder of"));
+    assert!(git.larger.is_some() && git_chip(Some(&git)).tip.contains("one folder of"));
     let _ = std::fs::remove_dir_all(top);
 }
 #[test]
@@ -69,14 +69,16 @@ fn the_git_chip_shows_one_state_in_plain_words() {
         behind,
         ..Default::default()
     };
-    let icons =
-        [g(false, 0, 3, 0, 0), g(true, 1, 3, 0, 0), g(true, 0, 2, 1, 0), g(true, 0, 0, 0, 2), g(true, 0, 0, 0, 0)].map(|x| git_chip(&x));
+    let icons = [g(false, 0, 3, 0, 0), g(true, 1, 3, 0, 0), g(true, 0, 2, 1, 0), g(true, 0, 0, 0, 2), g(true, 0, 0, 0, 0)]
+        .map(|x| git_chip(Some(&x)));
     assert_eq!(icons.each_ref().map(|c| (c.icon, c.count)), [("dashed", 0), ("warning", 1), ("edit", 2), ("sync", 2), ("check", 0)]);
     for c in &icons {
         let t = c.tip.to_lowercase();
         assert!(!["commit", "repo", "head", "no commits"].iter().any(|w| t.contains(w)), "{}", c.tip);
     }
     assert!(icons[4].tip.contains("main"));
+    let none = git_chip(None);
+    assert!(none.icon == "git" && none.count == 0 && none.tip.contains("Git Tracker"), "without a project it only leads there");
 }
 #[test]
 fn to_do_puts_the_overdue_first_and_hides_what_is_switched_off() {

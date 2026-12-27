@@ -63,6 +63,16 @@ fn a_separator_is_quiet_not_an_outline() {
 }
 
 #[test]
+fn the_edge_of_a_control_shows_on_every_panel_surface() {
+    for back in [PANEL_HEADER, DOCK, BAR] {
+        assert!(ratio(CONTROL_EDGE, back) >= 3.0, "{back:?}: {}", ratio(CONTROL_EDGE, back));
+    }
+    for lit in [TEXT_SECONDARY, SELECTED_EDGE] {
+        assert!(ratio(lit, CONTROL_EDGE) >= 3.0, "hovered or chosen against rest, {lit:?}: {}", ratio(lit, CONTROL_EDGE));
+    }
+}
+
+#[test]
 fn state_and_group_colours_read_on_every_panel_surface() {
     let inks = [DANGER, WARNING, SUCCESS, INFO, GROUP_1, GROUP_2, GROUP_3, GROUP_4, GROUP_5, GROUP_6, GROUP_7, GROUP_8];
     for ink in inks {

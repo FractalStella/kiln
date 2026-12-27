@@ -76,6 +76,13 @@ eframe 0.37.0 (MIT/Apache-2.0, unchanged licence) is vendored, used through `[pa
 - The patch is kept as `vendor/eframe.patch` (the diff against the crates.io release). Update with `tools/eframe.sh update 0.38.1`: it downloads that release from crates.io, re-applies the patch, moves eframe, egui, egui-wgpu and egui_kittest together in Cargo.toml and updates Cargo.lock. If a hunk no longer fits, it leaves `.rej` files in vendor/eframe: redo those spots by hand, delete the `.rej` files and run `tools/eframe.sh save`. After any hand edit in vendor/eframe, run `tools/eframe.sh save` so the patch file matches; `tools/eframe.sh diff` shows the current changes. Drop the patch if upstream exposes each viewport's window handle. The change is small and clean, so it could be offered upstream.
 - Not a git submodule or a GitHub fork: eframe builds against the other egui crates from crates.io, and a fork would mean patching the whole egui family to the fork and recursive clones in CI and installs, for a two-file change.
 
+### Patched egui (vendor/egui)
+
+egui 0.37.0 (MIT/Apache-2.0, unchanged licence) is vendored the same way as eframe, with its patch in `vendor/egui.patch`. No new dependency: the same crate and version Kiln already used, asked for by the owner as the fix of the Board crash (2026-12-27).
+- Why: `ScrollArea` panics when its bar is pressed in a frame where the bar is shorter than its handle's least length (a list that just became empty or low; seen on Board). The bar's height is only known inside egui, after the content is drawn, so no wrapper around the ~300 lists of Kiln can prevent it. Not fixed upstream (0.38.1 and main, looked at on 2026-12-27).
+- What changed (marked `KILN PATCH`): in `src/containers/scroll_area.rs` a short bar gets a handle of at most half its length, and the place a press moves the handle to is never above the bar; `src/lib.rs` allows deprecated names. Test: `pressing_the_bar_of_a_list_that_just_shrank_is_safe`.
+- Update together with eframe: `tools/eframe.sh update` only knows eframe, so afterwards unpack the same version of egui from crates.io into vendor/egui (without its Cargo.lock) and run `patch -p1 < ../egui.patch` in it. Otherwise cargo says the patch is unused, and the test fails. Drop it once upstream has the fix.
+
 ### Build only (the build script in build/, never shipped)
 
 | Crate | Version | Licence | What it is | What Kiln uses it for |

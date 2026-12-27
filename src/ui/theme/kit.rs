@@ -36,6 +36,15 @@ pub(super) fn finish(ui: &Ui, resp: Response) -> Response {
     resp
 }
 
+/// The edge that says a control can be pressed, over one that egui drew. Not where the place takes a control's fill
+/// away (a menu's rows), nor while egui draws its ring of key focus.
+fn control_edge(ui: &Ui, resp: &Response, chosen: bool) {
+    let bare = ui.visuals().widgets.inactive.weak_bg_fill == Color32::TRANSPARENT;
+    if !bare && !resp.has_focus() && !resp.is_pointer_button_down_on() {
+        crate::theme::look::control_edge(ui.painter(), resp.rect, crate::theme::look::State::of(resp, chosen));
+    }
+}
+
 mod chip;
 mod choice;
 pub(super) mod steady;
@@ -79,6 +88,8 @@ pub struct Button<'a> {
     inner: egui::Button<'a>,
     chosen: bool,
     width: Option<f32>,
+    /// Whether it has the kit's own fill at rest, and with it the edge of a control.
+    filled: bool,
 }
 impl Widget for Button<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
@@ -90,6 +101,8 @@ impl Widget for Button<'_> {
         };
         if row {
             crate::theme::look::row_edge(ui.painter(), resp.rect);
+        } else if self.filled {
+            control_edge(ui, &resp, self.chosen);
         }
         finish(ui, resp)
     }
@@ -146,23 +159,29 @@ impl<'a> Button<'a> {
         Self { width: Some(width), ..self }
     }
     pub fn new(atoms: impl IntoAtoms<'a>) -> Self {
-        Self { inner: egui::Button::new(with_arrow(atoms)).corner_radius(crate::theme::look::ROUND), chosen: false, width: None }
+        Self {
+            inner: egui::Button::new(with_arrow(atoms)).corner_radius(crate::theme::look::ROUND),
+            chosen: false,
+            width: None,
+            filled: true,
+        }
     }
     pub fn selectable(selected: bool, atoms: impl IntoAtoms<'a>) -> Self {
         Self {
             inner: egui::Button::selectable(selected, with_arrow(atoms)).corner_radius(crate::theme::look::ROUND),
             chosen: selected,
             width: None,
+            filled: false,
         }
     }
     pub fn image(image: impl Into<Image<'a>>) -> Self {
-        Self { inner: egui::Button::image(image), chosen: false, width: None }
+        Self { inner: egui::Button::image(image), chosen: false, width: None, filled: true }
     }
     pub fn image_and_text(image: impl Into<Image<'a>>, text: impl Into<WidgetText>) -> Self {
-        Self { inner: egui::Button::image_and_text(image, text), chosen: false, width: None }
+        Self { inner: egui::Button::image_and_text(image, text), chosen: false, width: None, filled: true }
     }
     pub fn opt_image_and_text(image: Option<Image<'a>>, text: Option<WidgetText>) -> Self {
-        Self { inner: egui::Button::opt_image_and_text(image, text), chosen: false, width: None }
+        Self { inner: egui::Button::opt_image_and_text(image, text), chosen: false, width: None, filled: true }
     }
     pub fn wrap_mode(self, wrap_mode: TextWrapMode) -> Self {
         Self { inner: self.inner.wrap_mode(wrap_mode), ..self }
@@ -174,19 +193,19 @@ impl<'a> Button<'a> {
         Self { inner: self.inner.truncate(), ..self }
     }
     pub fn fill(self, fill: impl Into<Color32>) -> Self {
-        Self { inner: self.inner.fill(fill), ..self }
+        Self { inner: self.inner.fill(fill), filled: false, ..self }
     }
     pub fn stroke(self, stroke: impl Into<Stroke>) -> Self {
-        Self { inner: self.inner.stroke(stroke), ..self }
+        Self { inner: self.inner.stroke(stroke), filled: false, ..self }
     }
     pub fn small(self) -> Self {
         Self { inner: self.inner.small(), ..self }
     }
     pub fn frame(self, frame: bool) -> Self {
-        Self { inner: self.inner.frame(frame), ..self }
+        Self { inner: self.inner.frame(frame), filled: self.filled && frame, ..self }
     }
     pub fn frame_when_inactive(self, frame_when_inactive: bool) -> Self {
-        Self { inner: self.inner.frame_when_inactive(frame_when_inactive), ..self }
+        Self { inner: self.inner.frame_when_inactive(frame_when_inactive), filled: self.filled && frame_when_inactive, ..self }
     }
     pub fn sense(self, sense: Sense) -> Self {
         Self { inner: self.inner.sense(sense), ..self }
@@ -290,20 +309,27 @@ impl<'a> ComboBox<'a> {
 
     /// Shows the control as wide as the longest choice it has shown, so a choice does not move what is beside it.
     fn steady<R>(self, ui: &mut Ui, show: impl FnOnce(egui::ComboBox<'a>, &mut Ui) -> (Response, R)) -> R {
+        let button = ui.make_persistent_id(self.salt);
         if self.cut {
             // egui lets a long choice fill the room that is left, over what stands beside the control.
             let width = self.width.unwrap_or(ui.spacing().combo_width);
             let combo = self.inner.width(width).popup_style(crate::ui::menu::style.into());
             let (resp, out) = crate::theme::at_most(ui, width, |ui| show(combo, ui));
+            if let Some(button) = ui.ctx().read_response(button) {
+                control_edge(ui, &button, false);
+            }
             finish(ui, resp);
             return out;
         }
-        let button = ui.make_persistent_id(self.salt);
         let key = button.with("choice_width");
         let least = steady::width(ui, key, self.width.unwrap_or(ui.spacing().combo_width));
         let (resp, out) = show(self.inner.width(least).popup_style(crate::ui::menu::style.into()), ui);
         // The answer's own area holds the label too.
-        let drawn = ui.ctx().read_response(button).map_or(least, |r| r.rect.width());
+        let shown = ui.ctx().read_response(button);
+        if let Some(button) = &shown {
+            control_edge(ui, button, false);
+        }
+        let drawn = shown.map_or(least, |r| r.rect.width());
         steady::keep(ui, key, drawn, least);
         finish(ui, resp);
         out

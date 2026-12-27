@@ -178,8 +178,13 @@ fn files(n: usize) -> String {
     if n == 1 { "1 file".into() } else { crate::util::text::pl(format!("{n} file(s)")) }
 }
 
-/// The chip state, worst first: a choice to make, files changed, waiting to sync, all saved, not started.
-pub fn git_chip(g: &Git) -> GitChip {
+/// The chip state, worst first: a choice to make, files changed, waiting to sync, all saved, not started. Without a
+/// project in Git there is no state, only the way to Git Tracker.
+pub fn git_chip(git: Option<&Git>) -> GitChip {
+    let Some(g) = git else {
+        let tip = "Git Tracker: changes, history and every repository on this computer".to_string();
+        return GitChip { icon: "git", colour: theme::TEXT_SECONDARY, count: 0, tip };
+    };
     let shared = g.larger.as_ref().map(|top| format!(" This project is one folder of {}.", top.display())).unwrap_or_default();
     let on = if g.branch.is_empty() { String::new() } else { format!(" You are on \u{201c}{}\u{201d}.{shared}", g.branch) };
     let (icon, colour, count, text) = if !g.started {
