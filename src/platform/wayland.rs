@@ -24,9 +24,10 @@ pub fn connect(cc: &eframe::CreationContext<'_>) -> Option<Connection> {
 }
 
 /// Lets the compositor alone pace Kiln's windows. winit already draws a frame only when the compositor asks for one,
-/// which is what waiting for the screen means on Wayland; the graphics driver's own wait came on top of it, so Kiln missed
-/// every second refresh (83 frames a second on a 165 Hz screen, measured 2026-12-27). eframe's OpenGL side drops the
-/// second wait for the same reason. Cheap to call every frame.
+/// which is what waiting for the screen means on Wayland; the graphics driver's own wait comes on top of it, which is
+/// probably why Kiln stopped at 83 frames a second on a 165 Hz screen (not measured with this yet). eframe's OpenGL side
+/// drops the second wait too, because it can hang on a hidden window. Where the compositor allows tearing (some do for a
+/// full-screen window), a frame may tear: egui-wgpu cannot ask for "never tear, else wait". Cheap to call every frame.
 pub fn pace(frame: &mut eframe::Frame) {
     let wayland = frame.display_handle().is_ok_and(|d| matches!(d.as_raw(), RawDisplayHandle::Wayland(_)));
     if let Some(now) = frame.wgpu_surface_config().filter(|_| wayland) {

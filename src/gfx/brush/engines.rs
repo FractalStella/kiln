@@ -223,46 +223,64 @@ pub struct Copied {
     px: Vec<[f32; 4]>,
     gaps: bool,
 }
-const GAP: [f32; 4] = [0.0, 0.0, 0.0, -1.0];
 
 impl Copied {
+    /// A pixel where the stroke may not paint.
+    pub const GAP: [f32; 4] = [0.0, 0.0, 0.0, -1.0];
+
     /// The part of `buf` from `from` to `to`, cut to the picture.
     pub fn of<S: Shown>(buf: &S, from: (f32, f32), to: (f32, f32)) -> Copied {
-        use rayon::prelude::*;
         let size = buf.size();
         let cut = |v: f32, n: usize| (v.max(0.0) as usize).min(n - 1);
         let (x0, y0, x1, y1) = (cut(from.0, size.0), cut(from.1, size.1), cut(to.0.ceil(), size.0), cut(to.1.ceil(), size.1));
         let across = x1 - x0 + 1;
-        let mut px = vec![GAP; across * (y1 - y0 + 1)];
-        let fill = |(row, line): (usize, &mut [[f32; 4]])| {
-            let mut gaps = false;
-            for (i, p) in line.iter_mut().enumerate() {
-                match buf.shown(x0 + i, y0 + row) {
-                    Some(v) => *p = v,
-                    None => gaps = true,
-                }
-            }
-            gaps
-        };
-        let gaps = if px.len() < PARALLEL_READS {
-            px.chunks_mut(across).enumerate().map(fill).fold(false, |a, b| a | b)
-        } else {
-            px.par_chunks_mut(across).enumerate().map(fill).reduce(|| false, |a, b| a | b)
-        };
+        let (px, gaps) = by_row(across, y1 - y0 + 1, |row, line| {
+            line.fill(Self::GAP);
+            !buf.shown_row(x0, y0 + row, line)
+        });
         Copied { size, at: (x0, y0), across, px, gaps }
     }
 
-    /// Adds to each of `out` the picture at (`fx`, `fy`), a pixel further right for each, and counts the points added.
-    pub fn add_row(&self, fx: f32, fy: f32, out: &mut [([f32; 4], f32)]) {
+    /// Each pixel averaged with eight more, on a ring `reach` pixels around it (to the nearest whole pixel).
+    pub fn averaged(&self, reach: f32) -> Copied {
+        let ring = (1..=8).map(|k| (k as f32 / 8.0 * std::f32::consts::TAU).sin_cos());
+        let points: Vec<(i32, i32)> =
+            std::iter::once((0, 0)).chain(ring.map(|(s, c)| ((c * reach).round() as i32, (s * reach).round() as i32))).collect();
+        let (across, down) = (self.across as i32, (self.px.len() / self.across) as i32);
+        let far = points.iter().map(|p| p.0.abs()).max().unwrap_or(0);
+        let (px, gaps) = by_row(self.across, down as usize, |row, line| {
+            let rows = points.iter().map(|(dx, dy)| (*dx, ((row as i32 + dy).clamp(0, down - 1) * across) as usize));
+            // Away from the sides and gaps every pixel has all its points, so whole rows are added up at once.
+            let inner = if self.gaps || far * 2 >= across { 0..0 } else { far as usize..(across - far) as usize };
+            let part = &mut line[inner.clone()];
+            part.fill([0.0; 4]);
+            for (dx, at) in rows.clone().filter(|_| !inner.is_empty()) {
+                let from = &self.px[at + (inner.start as i32 + dx) as usize..][..part.len()];
+                part.iter_mut().zip(from).for_each(|(sum, p)| (0..4).for_each(|k| sum[k] += p[k]));
+            }
+            let share = 1.0 / points.len() as f32;
+            part.iter_mut().for_each(|p| *p = p.map(|v| v * share));
+            for x in (0..inner.start).chain(inner.end..self.across) {
+                let there =
+                    rows.clone().map(|(dx, at)| self.px[at + (x as i32 + dx).clamp(0, across - 1) as usize]).filter(|p| p[3] >= 0.0);
+                let (sum, n) = there.fold(([0.0; 4], 0.0), |(s, n), p| (std::array::from_fn(|k| s[k] + p[k]), n + 1.0));
+                line[x] = if n > 0.0 { sum.map(|v: f32| v / n) } else { Self::GAP };
+            }
+            line.iter().any(|p| p[3] < 0.0)
+        });
+        Copied { size: self.size, at: self.at, across: self.across, px, gaps }
+    }
+
+    /// The picture at (`fx`, `fy`) and a pixel further right for each of `out`, which stays as it was in a gap.
+    pub fn read_row(&self, fx: f32, fy: f32, out: &mut [[f32; 4]]) {
         // Whole steps to the right keep the place between the pixels, so away from the picture's edges and gaps a row
         // is four rows of pixels with the same weights: that is most of what a blur does.
         let (x, y) = (fx - 0.5 - self.at.0 as f32, fy - 0.5 - self.at.1 as f32);
         let down = self.px.len() / self.across;
         if self.gaps || x < 0.0 || y < 0.0 || x as usize + out.len() >= self.across || y as usize + 1 >= down {
-            for (i, (sum, n)) in out.iter_mut().enumerate() {
+            for (i, out) in out.iter_mut().enumerate() {
                 if let Some(p) = bilinear(self, fx + i as f32, fy) {
-                    (0..4).for_each(|k| sum[k] += p[k]);
-                    *n += 1.0;
+                    *out = p;
                 }
             }
             return;
@@ -272,13 +290,43 @@ impl Copied {
         let [a, b, c, d] = [(1.0 - tx) * (1.0 - ty), tx * (1.0 - ty), (1.0 - tx) * ty, tx * ty];
         let row = |iy: usize| &self.px[iy * self.across + ix..][..out.len() + 1];
         let (top, bottom) = (row(iy), row(iy + 1));
-        for (((sum, n), top), bottom) in out.iter_mut().zip(top.windows(2)).zip(bottom.windows(2)) {
-            for k in 0..4 {
-                sum[k] += top[0][k] * a + top[1][k] * b + bottom[0][k] * c + bottom[1][k] * d;
-            }
-            *n += 1.0;
+        for ((out, top), bottom) in out.iter_mut().zip(top.windows(2)).zip(bottom.windows(2)) {
+            *out = std::array::from_fn(|k| top[0][k] * a + top[1][k] * b + bottom[0][k] * c + bottom[1][k] * d);
         }
     }
+}
+
+thread_local! {
+    /// The pixels of copies no longer needed, for the next ones: a big stamp's are megabytes, and getting them fresh from
+    /// the system for every stamp took longer than the copying.
+    static SPARE: std::cell::RefCell<Vec<Vec<[f32; 4]>>> = const { std::cell::RefCell::new(vec![]) };
+}
+/// How many are kept: a stamp uses the copy and its average.
+const SPARES: usize = 2;
+
+impl Drop for Copied {
+    fn drop(&mut self) {
+        let px = std::mem::take(&mut self.px);
+        SPARE.with_borrow_mut(|spare| {
+            if spare.len() < SPARES {
+                spare.push(px)
+            }
+        });
+    }
+}
+
+/// `down` rows of `across` pixels made by `fill` (row number, row, which holds anything before), on every core when there
+/// are many, and whether any row answered true.
+fn by_row(across: usize, down: usize, fill: impl Fn(usize, &mut [[f32; 4]]) -> bool + Sync) -> (Vec<[f32; 4]>, bool) {
+    use rayon::prelude::*;
+    let mut px = SPARE.with_borrow_mut(Vec::pop).unwrap_or_default();
+    px.resize(across * down, Copied::GAP);
+    let any = if px.len() < PARALLEL_READS {
+        px.chunks_mut(across).enumerate().fold(false, |any, (row, line)| fill(row, line) | any)
+    } else {
+        px.par_chunks_mut(across).enumerate().map(|(row, line)| fill(row, line)).reduce(|| false, |a, b| a | b)
+    };
+    (px, any)
 }
 impl Shown for Copied {
     fn size(&self) -> (usize, usize) {
