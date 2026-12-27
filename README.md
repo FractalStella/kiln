@@ -26,7 +26,7 @@ Kiln is being rebuilt piece by piece on the `architecture` branch. `old/` holds 
 Each is a crate of its own and uses only the ones above it in this list.
 - `base/`: small helpers that know nothing about the rest of Kiln (text, dates, geometry, lists, JSON).
 
-Build and test them all with `cargo test --workspace`. `.github/workflows/rework.yml` does the same on Linux and Windows for every push to `architecture`.
+Build and test them all with `cargo test --workspace`. `.github/workflows/rework.yml` does the same on Linux and Windows for every push to `architecture`. Each folder has its own job on each system ("base / Windows"), and the run's page names the tests that failed.
 
 ## Licence
 Closed source, all rights reserved: see `LICENCE.md`. The only exception is the scripts in `old/tools/blender/`, which are GPL-3.0-or-later.
