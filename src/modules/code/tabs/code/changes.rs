@@ -90,10 +90,10 @@ impl Code {
             }
         }
         self.last_change = LastChange { undone: !redo, ..last };
-        let what = if redo { "Changed again" } else { "Taken back" };
+        let what = if redo { "Redid" } else { "Undid" };
         let but = if left.is_empty() { "" } else { ", others were left as they are (see Output)" };
         self.output.extend(left);
-        self.say(crate::util::text::pl(format!("{what} in {done} file(s){but}")));
+        self.say(crate::util::text::pl(format!("{what} the change in {done} file(s){but}")));
         true
     }
 }

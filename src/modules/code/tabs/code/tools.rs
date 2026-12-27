@@ -195,7 +195,7 @@ impl Code {
     /// The engine's answer about the game's test scripts, added to the Tests tab.
     pub(super) fn script_tests_done(&mut self, reply: &serde_json::Value) {
         let Some(result) = reply["result"].as_str() else {
-            self.checks.problem = Some(reply["err"].as_str().unwrap_or("The engine did not answer").to_string());
+            self.checks.problems.push(reply["err"].as_str().unwrap_or("The engine did not answer").to_string());
             return;
         };
         let Some(root) = self.root.clone() else { return };

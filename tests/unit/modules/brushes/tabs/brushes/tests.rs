@@ -86,7 +86,8 @@ fn every_settings_group_fits_its_panel() {
     let (gpu, rs) = crate::test_support::gpu::headless();
     let mut shared = crate::modules::Shared::default();
     let mut bad = vec![];
-    for (sw, sh) in [(1600.0f32, 900.0f32), (1280.0, 720.0)] {
+    let sizes = [(1600.0f32, 900.0f32), (1280.0, 720.0)];
+    for (density, (sw, sh)) in crate::theme::DENSITIES.iter().flat_map(|d| sizes.map(|size| (d, size))) {
         for (look, brush) in [
             ("fresh", None),
             ("all changed, high", Some(every_setting_changed(true))),
@@ -104,6 +105,7 @@ fn every_settings_group_fits_its_panel() {
                 }
                 let ctx = egui::Context::default();
                 crate::theme::apply(&ctx);
+                crate::theme::set_density(&ctx, density.0);
                 crate::theme::PANEL_OVERFLOW.lock().unwrap_or_else(|e| e.into_inner()).clear();
                 for f in 0..6 {
                     let input = egui::RawInput {
@@ -118,11 +120,12 @@ fn every_settings_group_fits_its_panel() {
                 }
                 let what = group.unwrap_or("search");
                 for (x, over) in crate::theme::PANEL_OVERFLOW.lock().unwrap_or_else(|e| e.into_inner()).iter() {
-                    bad.push(format!("{sw}x{sh} {what} ({look}): panel at x{x:.0} is {over:.1} px too wide"));
+                    bad.push(format!("{} {sw}x{sh} {what} ({look}): panel at x{x:.0} is {over:.1} px too wide", density.1));
                 }
             }
         }
     }
+    crate::theme::set_density(&egui::Context::default(), 0);
     bad.dedup();
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

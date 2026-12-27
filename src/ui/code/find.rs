@@ -162,7 +162,7 @@ pub fn bar_ui(ui: &mut egui::Ui, bar: &mut Option<FindBar>, t: &mut Target, id: 
         if theme::quiet_button(ui, "Replace", "Ctrl+H").clicked() {
             fb.replacing = !fb.replacing;
         }
-        if ui.input(|i| i.key_pressed(Key::Escape)) || theme::quiet_button(ui, "x", "Esc").clicked() {
+        if ui.input(|i| i.key_pressed(Key::Escape)) || theme::icon_btn(ui, "close", "Close (Esc)").clicked() {
             close = true;
         }
     });

@@ -2,7 +2,7 @@
 use crate::gfx::letters::Letters;
 use crate::gfx::rig2d::doc::*;
 use crate::gpu::{Gpu, GpuTex};
-use ab_glyph::FontArc;
+use eframe::egui::FontData;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -185,8 +185,8 @@ pub fn font_list() -> &'static Vec<(String, String)> {
         v
     })
 }
-fn load_font(key: &str) -> FontArc {
-    thread_local! { static CACHE: std::cell::RefCell<HashMap<String, FontArc>> = Default::default(); }
+fn load_font(key: &str) -> Letters {
+    thread_local! { static CACHE: std::cell::RefCell<HashMap<String, Letters>> = Default::default(); }
     CACHE.with(|c| {
         if let Some(f) = c.borrow().get(key) {
             return f.clone();
@@ -194,9 +194,9 @@ fn load_font(key: &str) -> FontArc {
         let f = key
             .strip_prefix("builtin:")
             .and_then(|n| BUILTIN.iter().find(|b| b.0 == n))
-            .and_then(|b| FontArc::try_from_slice(b.1).ok())
-            .or_else(|| if key.is_empty() { None } else { std::fs::read(key).ok().and_then(|b| FontArc::try_from_vec(b).ok()) })
-            .unwrap_or_else(|| FontArc::try_from_slice(BUILTIN[0].1).unwrap());
+            .and_then(|b| Letters::with(FontData::from_static(b.1)))
+            .or_else(|| if key.is_empty() { None } else { std::fs::read(key).ok().and_then(|b| Letters::with(FontData::from_owned(b))) })
+            .unwrap_or_else(|| Letters::with(FontData::from_static(BUILTIN[0].1)).unwrap());
         c.borrow_mut().insert(key.to_string(), f.clone());
         f
     })
@@ -206,7 +206,7 @@ pub fn font_name(key: &str) -> String {
 }
 
 fn letter(t: &TextDef) -> (usize, usize, Vec<f32>) {
-    let letters = Letters::with(load_font(&t.font));
+    let letters = load_font(&t.font);
     let line = t.size.max(4.0);
     let em = letters.em_for_line(line);
     let adv = |s: &str| letters.width(s, em);

@@ -19,6 +19,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | eframe | 0.37 | MIT/Apache-2.0 | window and app framework for egui | the app window and main loop. Its `system_fonts` feature (approved 2026-12-26; adds egui_system_font_provider, fontique and five small crates, all MIT/Apache) finds a font of the computer for letters Kiln's own fonts lack. Patched copy in vendor/eframe, see "Patched eframe" below |
 | egui | 0.37 | MIT/Apache-2.0 | immediate-mode UI toolkit | the whole UI |
 | egui-wgpu | 0.37 | MIT/Apache-2.0 | egui renderer on wgpu (GPU) | GPU drawing inside the UI (canvases, 3D views) |
+| egui_system_font_provider | 0.37 | MIT/Apache-2.0 | finds the computer's fonts | letters Kiln's fonts lack, in text drawn into pictures (`gfx/letters.rs`); already came with eframe's `system_fonts`. Approved for direct use 2026-12-26 |
 | ember-lang (crate `ember`) | commit in Cargo.toml | ours, no licence chosen yet | the compiler and language server of `.ember` scripts, without dependencies of its own | mistakes, suggestions, play and export of Ember scripts (src/lang/dot_ember.rs). Asked for by the owner 2026-12-25 |
 | flate2 | 1.1 | MIT/Apache-2.0 | gzip/deflate compression | gzip (downloads, archives; build script credits) |
 | getrandom | 0.3 | MIT/Apache-2.0 | OS random numbers | random ids and seeds |
@@ -26,6 +27,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | gilrs | 0.11 | Apache-2.0/MIT | gamepad input | gamepads (Forge) |
 | glam | 0.34 | MIT/Apache-2.0 | vector and matrix maths | 3D maths |
 | gltf | 1.4 | MIT/Apache-2.0 | glTF 3D model reader | reads glTF/GLB models |
+| harfrust | 0.12 | MIT | text shaping | joins Arabic letters, places accents and kerns in text drawn into pictures; already came with egui. Approved for direct use 2026-12-26 |
 | image | 0.25 | MIT/Apache-2.0 | picture decoding and encoding | reads and writes pictures |
 | keyring-core | 1 | MIT/Apache-2.0 | one API over system password stores | keeps the GitHub token and itch key out of the settings file (platform/secret.rs) |
 | png | 0.18 | MIT/Apache-2.0 | PNG and APNG writer | animated PNG export of textures |
@@ -47,6 +49,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | time | 0.3 | MIT/Apache-2.0 | calendar dates | dates in Board, Jams, Database formulas, Playtest, Scribe (util::time) |
 | tiny_http | 0.12 | MIT/Apache-2.0 | small HTTP server | small web server (web export preview) |
 | ttf-parser | 0.25 | MIT/Apache-2.0 | font file reader | reads fonts (3D text, Vector letters) |
+| unicode-bidi | 0.3 | MIT/Apache-2.0 | order of right-to-left text | puts Arabic and Hebrew words in their order in text drawn into pictures; already came with resvg. Approved for direct use 2026-12-26 |
 | ureq | 3.5 | MIT/Apache-2.0 | HTTP client | HTTP: downloads, GitHub API, updates |
 | vt100 | 0.18 | MIT | terminal screen parser | reads the terminal's screen for the Code module |
 | windows-sys | 0.61 (Windows only) | MIT/Apache-2.0 | Microsoft's raw bindings to the Windows API | Kiln's window hears Windows shutting down and stops its engines first (platform/session_end.rs, QA-0134); Kiln's own drop target takes pictures dragged from a browser (platform/drops/win.rs, QA-0135: more features of the same crate); already in the build through winit; it also reads pen tilt from pen messages (Win32_UI_Input_Pointer, platform/tablet.rs, QA-0145); the unit tests name the DLL a crash happened in (LibraryLoader, Kernel: tests/unit/support/crash.rs) |

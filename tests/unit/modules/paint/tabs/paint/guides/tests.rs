@@ -44,3 +44,20 @@ fn guides_save_and_load() {
     assert_eq!(serde_json::from_str::<Guides>(&s).unwrap(), g);
     assert_eq!(serde_json::from_str::<Guides>("{}").unwrap(), Guides::default());
 }
+
+#[test]
+fn guides_stay_on_the_picture_through_canvas_wide_steps() {
+    use super::super::layers::Remap;
+    let was = Guides { v: vec![2.0], h: vec![1.0, 3.0] };
+    let after = |place: Remap| {
+        let mut g = was.clone();
+        g.follow(&place);
+        (g.v, g.h)
+    };
+    // On a canvas 8 wide and 4 high.
+    assert_eq!(after(Remap::quarter(4)), (vec![3.0, 1.0], vec![2.0]), "turned: upright guides lie flat");
+    assert_eq!(after(Remap::flip_h(8)), (vec![6.0], vec![1.0, 3.0]));
+    assert_eq!(after(Remap::flip_v(4)), (vec![2.0], vec![3.0, 1.0]));
+    assert_eq!(after(Remap::framed((1.0, 1.0), (-2, 5))), (vec![0.0], vec![6.0, 8.0]), "cropped at the left, grown at the top");
+    assert_eq!(after(Remap::framed((2.0, 0.5), (0, 0))), (vec![4.0], vec![1.0, 2.0]), "scaled, on whole pixels");
+}
