@@ -1849,22 +1849,26 @@ pub fn has_edges(b: &Brush, done: bool) -> bool {
     b.on(key::WC_ON) && (done || !b.on(key::WC_RELEASE))
 }
 
+/// Rows of a stroke's box that one core works out together: handing out fewer costs more than it saves.
+pub(super) const ROWS_A_CORE: usize = 32;
+
 /// Watercolour edges over a `w` × `h` block of coverage (after `Finish::dual`): changes `a` and returns how
 /// much darker each pixel gets. `scale` is the preview's zoom (1 when painting).
 pub fn edges(b: &Brush, a: &mut Vec<f32>, w: usize, h: usize, scale: f32) -> Vec<f32> {
+    use rayon::prelude::*;
     let mut dark = vec![0.0f32; a.len()];
     let rad = (b.num(key::WC_RANGE) * scale).max(1.0) as usize;
     let bl = box_blur(a, w, h, rad);
     // Read once: a setting lookup goes through two string maps, far too slow for every pixel.
     let (wc_opacity, wc_dark) = (b.num(key::WC_OPACITY) / 100.0, b.num(key::WC_DARK) / 100.0 * 0.6);
-    for i in 0..a.len() {
-        if a[i] <= 0.0 {
-            continue;
+    let rows = a.par_chunks_mut(w.max(1)).zip(bl.par_chunks(w.max(1))).zip(dark.par_chunks_mut(w.max(1)));
+    rows.with_min_len(ROWS_A_CORE).for_each(|((a, bl), dark)| {
+        for ((a, bl), dark) in a.iter_mut().zip(bl).zip(dark).filter(|((a, _), _)| **a > 0.0) {
+            let edge = ((*a - bl) * 3.0).clamp(0.0, 1.0);
+            *a *= 1.0 - wc_opacity * (1.0 - edge);
+            *dark = edge * wc_dark;
         }
-        let edge = ((a[i] - bl[i]) * 3.0).clamp(0.0, 1.0);
-        a[i] *= 1.0 - wc_opacity * (1.0 - edge);
-        dark[i] = edge * wc_dark;
-    }
+    });
     if b.num(key::WC_BLUR) > 0.0 {
         *a = box_blur(a, w, h, (b.num(key::WC_BLUR) * scale) as usize);
     }
@@ -1890,12 +1894,13 @@ impl Relief {
     }
     /// How much lighter (above 0) or darker (below 0) each pixel of a `w` × `h` block of coverage looks, -1 to 1.
     pub fn shade(&self, a: &[f32], w: usize, h: usize) -> Vec<f32> {
+        use rayon::prelude::*;
         // A one-pixel blur first: the anti-aliased edge alone would light as a hard one-pixel line.
         let hb = box_blur(a, w, h, 1);
         let at = |x: usize, y: usize| hb[y * w + x];
         let mut out = vec![0.0f32; w * h];
-        for y in 0..h {
-            for x in 0..w {
+        out.par_chunks_mut(w.max(1)).enumerate().with_min_len(ROWS_A_CORE).for_each(|(y, out)| {
+            for (x, out) in out.iter_mut().enumerate() {
                 if a[y * w + x] <= 0.0 {
                     continue;
                 }
@@ -1903,9 +1908,9 @@ impl Relief {
                 let gy = (at(x, (y + 1).min(h - 1)) - at(x, y.saturating_sub(1))) * 0.5;
                 // A slope that falls towards the light (rises away from it) faces it.
                 let facing = -(gx * self.light.0 + gy * self.light.1);
-                out[y * w + x] = (facing * RELIEF_GAIN * self.strength).clamp(-1.0, 1.0);
+                *out = (facing * RELIEF_GAIN * self.strength).clamp(-1.0, 1.0);
             }
-        }
+        });
         out
     }
 }

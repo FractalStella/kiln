@@ -1151,13 +1151,16 @@ impl Stroke {
 
     /// The wet edges and light of the paint in `r`, for brushes that have them.
     fn around(&self, cells: &Grid, r: Span, edges: bool) -> Around {
+        use rayon::prelude::*;
         let (w, h) = ((r.2 - r.0 + 1) as usize, (r.3 - r.1 + 1) as usize);
         let mut a = vec![0.0f32; w * h];
-        for (i, v) in a.iter_mut().enumerate() {
-            if let Some(cell) = cells.get(r.0 + (i % w) as i32, r.1 + (i / w) as i32) {
-                *v = self.fin.dual(cell.px.a, cell.px.dual);
+        a.par_chunks_mut(w).enumerate().with_min_len(engine::ROWS_A_CORE).for_each(|(y, row)| {
+            for (x, v) in row.iter_mut().enumerate() {
+                if let Some(cell) = cells.get(r.0 + x as i32, r.1 + y as i32) {
+                    *v = self.fin.dual(cell.px.a, cell.px.dual);
+                }
             }
-        }
+        });
         let dark = if edges { engine::edges(&self.brush, &mut a, w, h, 1.0) } else { vec![0.0; a.len()] };
         let shade = self.relief.as_ref().map(|l| l.shade(&a, w, h));
         Around { x: r.0, y: r.1, w, cover: a, dark, shade }
