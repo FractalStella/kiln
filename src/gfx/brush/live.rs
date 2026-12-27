@@ -6,7 +6,7 @@ use super::model::Brush;
 use super::wet::{Carry, Damp, Flat};
 use crate::gfx::brush::settings::key;
 use crate::gfx::pigment::Mixer;
-use crate::util::color::BlendSpace;
+use crate::util::color::{BlendSpace, to_byte};
 
 /// The pixels a stroke touched, kept in 64 x 64 tiles that are made when first painted. A hash map (even with a
 /// cheap hasher, QA-0213) was the biggest cost of a stroke: it is looked up for every pixel of every stamp and
@@ -84,7 +84,7 @@ impl Grid {
 
 type Tile = Box<[Option<Cell>]>;
 /// A rectangle as (x0, y0, x1, y1), inclusive.
-type Span = (i32, i32, i32, i32);
+pub type Span = (i32, i32, i32, i32);
 
 fn union(a: Span, b: Span) -> Span {
     (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))
@@ -113,16 +113,56 @@ fn clusters(boxes: &[Span], gap: i32) -> Vec<Span> {
 pub trait Canvas: Sync {
     fn size(&self) -> (i32, i32);
     fn get(&self, x: i32, y: i32) -> [u8; 4];
-    fn put(&mut self, x: i32, y: i32, px: [u8; 4]);
-    /// Writes many pixels, each with its place.
-    fn put_all(&mut self, pixels: &[Placed]) {
-        for &(x, y, px) in pixels {
-            self.put(x, y, px);
+    /// The picture to write to, every pixel row after row. Only pixels in `parts` may change: the canvas keeps those for
+    /// undo and knows that they changed.
+    fn open(&mut self, parts: &[Span]) -> &mut [[u8; 4]];
+}
+
+/// The rows of one part of a picture, to write to.
+type Rows<'a> = Vec<&'a mut [[u8; 4]]>;
+
+/// Has `write` fill `parts` of the picture, each a tile of the stroke and what to write of it, on every core when they
+/// are big. `write` gets something to keep between parts: `own`, or on other cores what `more` makes.
+fn write_tiles<T: Send>(
+    c: &mut dyn Canvas,
+    mut parts: Vec<(usize, Span)>,
+    own: &mut T,
+    more: impl Fn() -> T + Sync + Send,
+    write: impl Fn(&mut T, usize, Span, Rows) + Sync,
+) {
+    use rayon::prelude::*;
+    let w = c.size().0 as usize;
+    // The tiles of a band lie side by side, so each row of the band is handed out from left to right.
+    parts.sort_unstable();
+    let area: i32 = parts.iter().map(|(_, r)| (r.2 - r.0 + 1) * (r.3 - r.1 + 1)).sum();
+    let picture = c.open(&parts.iter().map(|p| p.1).collect::<Vec<_>>());
+    let mut rows: Vec<Rows> = parts.iter().map(|(_, r)| Vec::with_capacity((r.3 - r.1 + 1) as usize)).collect();
+    let mut left = 0;
+    for (ty, band) in picture.chunks_mut(w * TILE as usize).enumerate() {
+        let here = left..left + parts[left..].iter().take_while(|(_, r)| r.1 / TILE == ty as i32).count();
+        left = here.end;
+        if here.is_empty() {
+            continue;
+        }
+        for (y, mut row) in band.chunks_mut(w).enumerate().map(|(y, row)| (ty as i32 * TILE + y as i32, row)) {
+            let mut x = 0;
+            for k in here.clone() {
+                let r = parts[k].1;
+                if (r.1..=r.3).contains(&y) {
+                    let (mine, rest) = std::mem::take(&mut row)[(r.0 - x) as usize..].split_at_mut((r.2 - r.0 + 1) as usize);
+                    rows[k].push(mine);
+                    (row, x) = (rest, r.2 + 1);
+                }
+            }
         }
     }
+    let jobs: Vec<_> = parts.into_iter().zip(rows).collect();
+    if (area as usize) < PARALLEL_AREA {
+        jobs.into_iter().for_each(|((t, r), rows)| write(own, t, r, rows));
+    } else {
+        jobs.into_par_iter().for_each_init(more, |own, ((t, r), rows)| write(own, t, r, rows));
+    }
 }
-/// A pixel and its place.
-pub type Placed = (i32, i32, [u8; 4]);
 
 /// What a stroke lays down (the "Paints with" setting): the brush colour, the brush and second colours in a dither
 /// pattern, or a copy of another part of the picture (Clone, and Heal, which shifts the copy's colour to match the
@@ -265,23 +305,33 @@ impl Shared {
     /// Takes the tails out again, before anything else is laid or the paint is read. A pixel only they reached goes
     /// back to the picture at once and is forgotten, as wet edges run into every pixel the stroke knows.
     fn drop_tail(&mut self, c: &mut dyn Canvas) {
-        use rayon::prelude::*;
         let Some(tail) = self.tail.take() else { return };
-        let swapped: Vec<_> = tail.kept.into_iter().map(|(t, kept)| (t, std::mem::replace(&mut self.cells.tiles[t], kept))).collect();
-        let cells = &self.cells;
-        let back = |(t, with): &(usize, Option<Tile>)| -> Vec<Placed> {
-            let (x, y, ..) = cells.tile_area(*t);
-            let known = |i: usize| cells.tiles[*t].as_ref().is_some_and(|k| k[i].is_some());
-            let only_tail = with
-                .iter()
-                .flat_map(|w| w.iter().enumerate())
-                .filter_map(|(i, cell)| cell.filter(|_| !known(i)).map(|cell| (i, cell.base)));
-            only_tail.map(|(i, base)| (x + i as i32 % TILE, y + i as i32 / TILE, base)).collect()
-        };
-        for tile in swapped.par_iter().map(back).collect::<Vec<_>>() {
-            c.put_all(&tile);
+        let mut with: std::collections::HashMap<usize, Tile> = Default::default();
+        for (t, kept) in tail.kept {
+            with.extend(std::mem::replace(&mut self.cells.tiles[t], kept).map(|tile| (t, tile)));
         }
-        self.spare.extend(swapped.into_iter().filter_map(|(_, with)| with));
+        let cells = &self.cells;
+        let all = tail.at.iter().copied().reduce(union);
+        let parts = with.keys().filter_map(|t| Some((*t, overlap(cells.tile_area(*t), all?)?))).collect();
+        write_tiles(
+            c,
+            parts,
+            &mut (),
+            || (),
+            |_, t, r, mut rows| {
+                let (area, kept) = (cells.tile_area(t), cells.tiles[t].as_ref());
+                for (y, row) in (r.1..=r.3).zip(&mut rows) {
+                    for (x, px) in (r.0..=r.2).zip(row.iter_mut()) {
+                        let i = ((y - area.1) * TILE + x - area.0) as usize;
+                        if let (Some(cell), None) = (with[&t][i], kept.and_then(|k| k[i])) {
+                            *px = cell.base;
+                        }
+                    }
+                }
+            },
+        );
+        // No more than one tail's tiles are kept to use again.
+        self.spare = with.into_values().collect();
         self.cells.bounds = tail.bounds;
         self.laid.extend(tail.at);
     }
@@ -919,6 +969,8 @@ impl Stroke {
                 let mut store = Cells { cells: &mut g.cells, canvas: c, clip };
                 engine::paint_on(&self.brush, &self.pics, self.paper.as_ref(), &mut store, dabs)
                     .map(|(x0, y0, x1, y1)| (x0 as i32, y0 as i32, x1 as i32, y1 as i32))
+                    .into_iter()
+                    .collect()
             };
             g.laid.extend(touched);
         });
@@ -926,7 +978,8 @@ impl Stroke {
 
     /// Lays the stamps tile by tile on every core. Each tile takes the stamps that reach it in their order, and a
     /// pixel only depends on what was laid on it before, so the paint is the same as laid in one go.
-    fn lay_tiles(&self, cells: &mut Grid, canvas: &dyn Canvas, dabs: &[engine::Dab], clip: Clip) -> Option<Span> {
+    /// Returns where the paint changed: under a big opaque brush most of it is as it was, and need not be shown again.
+    fn lay_tiles(&self, cells: &mut Grid, canvas: &dyn Canvas, dabs: &[engine::Dab], clip: Clip) -> Vec<Span> {
         use rayon::prelude::*;
         let (w, h) = (cells.w, cells.h);
         let mut reached: std::collections::BTreeMap<usize, Vec<engine::Dab>> = Default::default();
@@ -942,12 +995,12 @@ impl Stroke {
             .map(|(t, tile, dabs)| {
                 let (x0, y0) = (t as i32 % across * TILE, t as i32 / across * TILE);
                 let area = (x0, y0, (x0 + TILE).min(w) - 1, (y0 + TILE).min(h) - 1);
-                let mut store = OneTile { tile, area, canvas, clip, bounds: None };
+                let mut store = OneTile { tile, area, canvas, clip, bounds: None, changed: false };
                 let touched = engine::paint_on(&self.brush, &self.pics, self.paper.as_ref(), &mut store, &dabs);
-                (t, store.tile, store.bounds, touched)
+                (t, store.tile, store.bounds, touched.filter(|_| store.changed))
             })
             .collect();
-        let mut all: Option<Span> = None;
+        let mut changed: Vec<Span> = vec![];
         for (t, tile, bounds, touched) in done {
             cells.tiles[t] = tile;
             if let Some(b) = bounds {
@@ -955,10 +1008,14 @@ impl Stroke {
             }
             if let Some((x0, y0, x1, y1)) = touched {
                 let r = (x0 as i32, y0 as i32, x1 as i32, y1 as i32);
-                all = Some(all.map_or(r, |a| union(a, r)));
+                // Tiles side by side make one box.
+                match changed.last_mut() {
+                    Some(last) if (last.1, last.2 + 1, last.3) == (r.1, r.0, r.3) => last.2 = r.2,
+                    _ => changed.push(r),
+                }
             }
         }
-        all
+        changed
     }
 
     /// Shows what was laid since the last time and, up to the pen, the piece that is still a guess (`lay_tail`).
@@ -1029,9 +1086,9 @@ impl Stroke {
         let grown = |p: i32| overlap((all.0 - p, all.1 - p, all.2 + p, all.3 + p), whole);
         let tex = (self.granulate > 0.0).then(|| self.texture());
         let mut mixer = self.mixer.take();
-        let out: Vec<Vec<Placed>> = self.group.with(|g| {
+        self.group.with(|g| {
             use rayon::prelude::*;
-            let Some(written) = grown(pad) else { return vec![] };
+            let Some(written) = grown(pad) else { return };
             let tiles: Vec<(usize, Span)> =
                 g.cells.tiles_in(written).filter(|(_, r)| pad > 0 || laid.iter().any(|l| overlap(*l, *r).is_some())).collect();
             if let Some(brings) = &brings {
@@ -1043,18 +1100,12 @@ impl Stroke {
             // The blur reads a ring twice as wide as it writes, so the written pixels see every neighbour it needs.
             let around = grown(pad * 2).filter(|_| pad > 0).map(|r| self.around(&g.cells, r, edges));
             let row = Row { stroke: self, cells: &g.cells, brought: &g.brought, around: around.as_ref(), tex: tex.as_ref() };
-            let area: usize = tiles.iter().map(|(_, r)| ((r.2 - r.0 + 1) * (r.3 - r.1 + 1)) as usize).sum();
-            if area < PARALLEL_AREA {
-                return tiles.iter().map(|(t, r)| row.tile(*t, *r, mixer.as_mut())).collect();
-            }
             // Each core mixes with its own Mixer, which only keeps answers.
             let mixing = mixer.is_some();
-            tiles.par_iter().map_init(|| mixing.then(Mixer::default), |own, (t, r)| row.tile(*t, *r, own.as_mut())).collect()
+            let more = || mixing.then(Mixer::default);
+            write_tiles(c, tiles, &mut mixer, more, |mixer, t, r, rows| row.tile(t, r, rows, mixer.as_mut()));
         });
         self.mixer = mixer;
-        for tile in out {
-            c.put_all(&tile);
-        }
     }
 
     /// What filter `f` needs to know of the picture as it was before the stroke.
@@ -1199,20 +1250,19 @@ struct Row<'a> {
     tex: Option<&'a engine::Paper>,
 }
 impl Row<'_> {
-    /// The pixels tile `t` shows in `r`, a part of it.
-    fn tile(&self, t: usize, r: Span, mut mixer: Option<&mut Mixer>) -> Vec<Placed> {
+    /// Shows tile `t` in `rows`, the picture's pixels in `r`, a part of it.
+    fn tile(&self, t: usize, r: Span, mut rows: Rows, mut mixer: Option<&mut Mixer>) {
         let s = self.stroke;
-        let Some(tile) = &self.cells.tiles[t] else { return vec![] };
+        let Some(tile) = &self.cells.tiles[t] else { return };
         let area = self.cells.tile_area(t);
         let brought = self.brought.get(&t);
         let dither = (s.paints == Paints::Dither).then(|| (s.brush.pick(key::DITHER_PAT), s.brush.num(key::DITHER_DENSITY) / 100.0));
-        let mut out = vec![];
-        for y in r.1..=r.3 {
+        for (y, row) in (r.1..=r.3).zip(&mut rows) {
             let line = &tile[((y - area.1) * TILE) as usize..][..TILE as usize];
-            for x in r.0..=r.2 {
+            for (x, px) in (r.0..=r.2).zip(row.iter_mut()) {
                 let Some(cell) = &line[(x - area.0) as usize] else { continue };
                 if cell.px.whole {
-                    out.push((x, y, whole(cell.px)));
+                    *px = whole(cell.px);
                     continue;
                 }
                 let near = self.around.map(|n| (n, (y - n.y) as usize * n.w + (x - n.x) as usize));
@@ -1223,12 +1273,12 @@ impl Row<'_> {
                 let i = ((y - area.1) * (area.2 - area.0 + 1) + x - area.0) as usize;
                 match brought {
                     Some(Brought::Towards(to)) => {
-                        out.push((x, y, softened(cell.base, to[i], al)));
+                        *px = softened(cell.base, to[i], al);
                         continue;
                     }
                     Some(Brought::Over(copied)) => {
                         let [r, g, b, a] = copied[i];
-                        out.push((x, y, over(cell.base, [r, g, b], al * a as f32 / 255.0, s.keep_alpha, s.space)));
+                        *px = over(cell.base, [r, g, b], al * a as f32 / 255.0, s.keep_alpha, s.space);
                         continue;
                     }
                     None => {}
@@ -1237,7 +1287,7 @@ impl Row<'_> {
                 if let Some((pat, density)) = dither {
                     let main = dither_main(pat, density, x, y);
                     if s.clear[usize::from(!main)] {
-                        out.push((x, y, erased(cell.base, al)));
+                        *px = erased(cell.base, al);
                         continue;
                     }
                     if !main {
@@ -1249,10 +1299,9 @@ impl Row<'_> {
                 {
                     col = engine::lit(col, shade[i]);
                 }
-                out.push((x, y, onto(cell.base, col, al, s.fin.blend, s.erase, s.keep_alpha, s.space, mixer.as_deref_mut())));
+                *px = onto(cell.base, col, al, s.fin.blend, s.erase, s.keep_alpha, s.space, mixer.as_deref_mut());
             }
         }
-        out
     }
 }
 
@@ -1343,6 +1392,8 @@ struct OneTile<'a> {
     clip: Clip,
     /// The pixels first reached now.
     bounds: Option<Span>,
+    /// Whether a stamp made the paint here any different.
+    changed: bool,
 }
 impl OneTile<'_> {
     #[inline]
@@ -1375,6 +1426,8 @@ impl Store for OneTile<'_> {
         let cell = &mut self.tile.get_or_insert_with(new_tile)[i];
         if cell.is_none() {
             *cell = Some(Cell { base: self.canvas.get(px, py), px: Px::default() });
+            // Wet edges run into it, even without paint of its own.
+            self.changed = true;
             self.bounds = Some(self.bounds.map_or((px, py, px, py), |b| union(b, (px, py, px, py))));
         }
         cell.as_ref().map(|c| c.px)
@@ -1383,6 +1436,7 @@ impl Store for OneTile<'_> {
     fn set(&mut self, x: usize, y: usize, px: Px) {
         let i = self.at(x, y);
         if let Some(Some(cell)) = self.tile.as_mut().map(|t| t[i].as_mut()) {
+            self.changed |= cell.px != px;
             cell.px = px;
         }
     }
@@ -1464,20 +1518,23 @@ pub fn onto(
     if erase || blend == CLEAR {
         return erased(under, al);
     }
-    let rgb = col.map(|v| (v * 255.0).round().clamp(0.0, 255.0) as u8);
+    let rgb = col.map(to_byte);
+    if al >= 1.0 && blend == 0 && !keep_alpha {
+        return [rgb[0], rgb[1], rgb[2], 255];
+    }
     if blend == BEHIND {
         if keep_alpha {
             return under;
         }
-        let stroke = [rgb[0], rgb[1], rgb[2], (al * 255.0).round() as u8];
+        let stroke = [rgb[0], rgb[1], rgb[2], to_byte(al)];
         return over(stroke, [under[0], under[1], under[2]], under[3] as f32 / 255.0, false, space);
     }
     let ua = under[3] as f32 / 255.0;
     if let (Some(mixer), 0) = (mixer, blend) {
         // Over transparent pixels there is nothing to mix with: the paint goes down as it is.
         let m = mixer.over([under[0], under[1], under[2]], col, al);
-        let rgb: [u8; 3] = std::array::from_fn(|k| ((col[k] * (1.0 - ua) + m[k] * ua) * 255.0).round().clamp(0.0, 255.0) as u8);
-        let out = if keep_alpha { under[3] } else { ((al + ua * (1.0 - al)).clamp(0.0, 1.0) * 255.0).round() as u8 };
+        let rgb: [u8; 3] = std::array::from_fn(|k| to_byte(col[k] * (1.0 - ua) + m[k] * ua));
+        let out = if keep_alpha { under[3] } else { to_byte(al + ua * (1.0 - al)) };
         return [rgb[0], rgb[1], rgb[2], out];
     }
     // Kept as working values until the final encode, so a blend in linear light is rounded to 8 bits only once.
@@ -1507,7 +1564,7 @@ fn over_working(under: [u8; 4], colour: [f32; 3], alpha: f32, keep_alpha: bool, 
         return [0; 4];
     }
     let c = [0, 1, 2].map(|k| space.encode((colour[k] * sa + u[k] * da * (1.0 - sa)) / out));
-    [c[0], c[1], c[2], (out * 255.0).round() as u8]
+    [c[0], c[1], c[2], to_byte(out)]
 }
 
 pub fn erased(under: [u8; 4], amount: f32) -> [u8; 4] {

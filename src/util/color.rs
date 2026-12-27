@@ -94,6 +94,12 @@ fn encode_table() -> &'static [u8] {
     T.get_or_init(|| (0..=ENCODE_STEPS).map(|i| (linear_to_srgb(i as f32 / ENCODE_STEPS as f32) * 255.0).round() as u8).collect())
 }
 
+/// 0 to 1 as the nearest 8-bit code (`as` keeps it in range). Not `round`, which calls a function on processors as old as
+/// Kiln supports: far too slow for every pixel of a big stamp.
+pub fn to_byte(v: f32) -> u8 {
+    (v * 255.0 + 0.5) as u8
+}
+
 impl BlendSpace {
     /// The name kept in saved files.
     pub fn key(self) -> &'static str {
@@ -120,7 +126,7 @@ impl BlendSpace {
     pub fn encode(self, v: f32) -> u8 {
         match self {
             BlendSpace::Linear => encode_table()[(v.clamp(0.0, 1.0) * ENCODE_STEPS as f32 + 0.5) as usize],
-            BlendSpace::Gamma => (v * 255.0).round().clamp(0.0, 255.0) as u8,
+            BlendSpace::Gamma => to_byte(v),
         }
     }
     /// An sRGB-encoded 0..1 value (a brush colour) as a working value. Runs for every channel of every stamped

@@ -85,9 +85,8 @@ impl Canvas for BenchCanvas {
         let i = ((y * self.w + x) * 4) as usize;
         [self.px[i], self.px[i + 1], self.px[i + 2], self.px[i + 3]]
     }
-    fn put(&mut self, x: i32, y: i32, px: [u8; 4]) {
-        let i = ((y * self.w + x) * 4) as usize;
-        self.px[i..i + 4].copy_from_slice(&px);
+    fn open(&mut self, _: &[Span]) -> &mut [[u8; 4]] {
+        self.px.as_chunks_mut().0
     }
 }
 
@@ -557,7 +556,8 @@ fn stamps_laid_on_every_core_match_stamps_laid_in_one_go() {
     many.fit(300, 200);
     let touched = engine::paint_on(&s.brush, &s.pics, None, &mut Cells { cells: &mut one, canvas: &c, clip }, &dabs);
     let shared = s.lay_tiles(&mut many, &c, &dabs, clip);
-    assert_eq!(touched.map(|t| (t.0 as i32, t.1 as i32, t.2 as i32, t.3 as i32)), shared);
+    assert_eq!(touched.map(|t| (t.0 as i32, t.1 as i32, t.2 as i32, t.3 as i32)), shared.into_iter().reduce(union));
+    assert!(s.lay_tiles(&mut many, &c, &[], clip).is_empty());
     assert_eq!(one.bounds, many.bounds);
     for (x, y) in (0..200).flat_map(|y| (0..300).map(move |x| (x, y))) {
         let px = |g: &Grid| g.get(x, y).map(|c| (c.base, c.px));
@@ -593,6 +593,23 @@ fn a_stroke_shown_once_a_frame_is_the_stroke_shown_at_every_point() {
         let worst = draw(1).iter().zip(draw(4)).map(|(a, b)| a.abs_diff(b)).max();
         assert!(worst <= Some(1), "{}: {worst:?} steps apart", b.name);
     }
+}
+
+/// A second opaque stamp on the first changes nothing, so nothing is shown again: that is most of a big brush's stroke.
+#[test]
+fn a_big_stamp_on_the_same_paint_leaves_nothing_to_show() {
+    let mut b = builtin("kiln-builtin-hard-round");
+    b.vals.set(key::SIZE, 200.0);
+    let mut c = BenchCanvas { w: 300, h: 300, px: vec![255; 300 * 300 * 4] };
+    let mut s = Stroke::new(&b, (150.0, 150.0), [0; 3], [0; 3], false, false, &Group::new());
+    let mut dabs = vec![];
+    s.planner.walk(&s.brush, &s.look, pt(150.0, 150.0), pt(150.0, 150.0), &|_, _| [1.0; 4], &mut dabs);
+    s.lay(&mut c, &dabs, None);
+    let first = s.group.with(|g| std::mem::take(&mut g.laid));
+    s.lay(&mut c, &dabs, None);
+    let again = s.group.with(|g| std::mem::take(&mut g.laid));
+    let area = |spans: &[Span]| spans.iter().map(|r| (r.2 - r.0 + 1) * (r.3 - r.1 + 1)).sum::<i32>();
+    assert!(area(&first) > 30_000 && area(&again) < area(&first), "{first:?}, then {again:?}");
 }
 
 #[test]

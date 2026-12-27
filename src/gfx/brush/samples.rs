@@ -25,9 +25,8 @@ impl Canvas for Picture {
         let i = ((y * self.w + x) * 4) as usize;
         [self.px[i], self.px[i + 1], self.px[i + 2], self.px[i + 3]]
     }
-    fn put(&mut self, x: i32, y: i32, c: [u8; 4]) {
-        let i = ((y * self.w + x) * 4) as usize;
-        self.px[i..i + 4].copy_from_slice(&c);
+    fn open(&mut self, _: &[live::Span]) -> &mut [[u8; 4]] {
+        self.px.as_chunks_mut().0
     }
 }
 
