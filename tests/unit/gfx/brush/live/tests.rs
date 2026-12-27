@@ -701,3 +701,28 @@ fn a_big_smear_is_the_same_on_every_core() {
     assert!(rows.0.iter().flatten().any(|p| p.whole), "nothing was smeared");
     assert!(rows == tiles, "the tiles differ from the rows");
 }
+
+/// Lifting the pen at the pointer changes nothing (owner, 2026-12-27): what is seen while drawing is the stroke.
+/// Bleed runs out only then, and particles and scattered tips add their last few pixels.
+#[test]
+fn lifting_the_pen_leaves_the_stroke_as_it_was() {
+    let apart = ["Watercolour", "Wet wash", "Particle swarm", "Splatter", "Sponge", "Stipple", "Foliage", "Grass"];
+    for b in crate::gfx::brush::kiln::builtins().iter().filter(|b| !apart.contains(&b.name.as_str())) {
+        let mut b = b.clone();
+        b.vals.set(key::SIZE, 24.0);
+        let mut c = patchwork(320, 160);
+        let mut s = Stroke::new(&b, (40.0, 80.0), [200, 40, 20], [20, 40, 200], false, false, &Group::new());
+        s.dab(&mut c, (40.0, 80.0), 0.6, None);
+        let at = |i: i32| (40.0 + i as f32 * 12.0, 80.0 + (i as f32 * 0.5).sin() * 30.0);
+        for i in 1..=20 {
+            s.follow(&mut c, at(i), 0.6, None, true);
+            s.show_frame(&mut c, None);
+        }
+        let seen = c.px.clone();
+        // As Paint does when the pen lifts.
+        s.follow(&mut c, at(20), 0.6, None, false);
+        s.finish(&mut c, None);
+        let most = seen.iter().zip(&c.px).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
+        assert!(most <= 2, "{} changed by {most} when the pen lifted", b.name);
+    }
+}
