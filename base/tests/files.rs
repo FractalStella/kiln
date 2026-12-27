@@ -139,6 +139,7 @@ fn a_folder_is_listed_with_its_subfolders() {
     assert_eq!(names(root.path(), &listed), ["a/z.gd", "b.gd"]);
     assert_eq!(files_in(root.path(), |_| false, |_| true).len(), 5);
     assert!(files_in(&root.path().join("none"), |_| false, |_| true).is_empty());
+    assert!(files_in(&root.path().join("b.gd"), |_| false, |_| true).is_empty(), "a file is not a folder");
     let hidden = root.path().join(".git");
     assert_eq!(files_in(&hidden, |name| name.starts_with('.'), |_| true).len(), 1, "the folder asked for is never skipped");
 }
@@ -161,6 +162,13 @@ fn a_copy_inside_the_folder_itself_ends() {
     let to = root.path().join("backup");
     copy_folder(root.path(), &to, |_| false).unwrap();
     assert_eq!(names(&to, &files_in(&to, |_| false, |_| true)), ["a.txt"]);
+}
+
+#[test]
+fn a_folder_is_never_copied_onto_itself() {
+    let root = folder(&["a.txt"]);
+    assert!(copy_folder(root.path(), root.path(), |_| false).is_err());
+    assert_eq!(fs::read_to_string(root.path().join("a.txt")).unwrap(), "a.txt");
 }
 
 #[cfg(unix)]

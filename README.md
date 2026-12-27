@@ -30,6 +30,7 @@ Some helpers of `old/` have no copy here, because a crate does the job. A piece 
 - XML: `quick-xml` to write and escape it, `roxmltree` to read it. Hex: `hex`. `*.png` patterns: `wildmatch`.
 - Base64: `base64` for what Kiln writes itself, `data-url` for data links and files from other programs.
 - `file://` addresses: `url`. `%20` and the like: `percent-encoding`.
+- Hidden files: `name.starts_with('.')`.
 - Plurals: `pl(format!("{n} file(s)"))` becomes `count(n, "file")`.
 
 `docs/dependencies.md` lists every crate they use, with its licence and what it is for.

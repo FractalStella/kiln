@@ -21,7 +21,7 @@ pub fn save_json(path: impl AsRef<Path>, value: &(impl serde::Serialize + ?Sized
 
 /// Does the same as `save_file` for a file written bit by bit: `fill` writes it. When `fill` fails, the old file stays.
 pub fn save_with(path: impl AsRef<Path>, fill: impl FnOnce(&mut File) -> Result<()>) -> Result<()> {
-    // Saving through a link changes the file behind it, not the link.
+    // Saving through a link changes the file behind it, not the link. A link that leads nowhere is replaced.
     let path = fs::canonicalize(&path).unwrap_or_else(|_| path.as_ref().to_path_buf());
     let folder = path.parent().filter(|folder| !folder.as_os_str().is_empty()).unwrap_or(Path::new("."));
     fs::create_dir_all(folder)?;
@@ -97,7 +97,12 @@ pub fn edit_text(path: impl AsRef<Path>, change: impl FnOnce(&str) -> String) ->
 /// which to leave out; `keep` gets the path of each file left and says which to list. What cannot be read is left out.
 pub fn files_in(folder: &Path, skip: impl Fn(&str) -> bool, keep: impl Fn(&Path) -> bool) -> Vec<PathBuf> {
     let found = walk(folder, |entry| skip(&entry.file_name().to_string_lossy()));
-    found.flatten().filter(|entry| entry.file_type().is_file()).map(DirEntry::into_path).filter(|path| keep(path)).collect()
+    found
+        .flatten()
+        .filter(|entry| entry.depth() > 0 && entry.file_type().is_file())
+        .map(DirEntry::into_path)
+        .filter(|path| keep(path))
+        .collect()
 }
 
 /// Copies a folder. `skip` gets each path and says which to leave out. Links are copied as the files they lead to; a link
@@ -105,6 +110,10 @@ pub fn files_in(folder: &Path, skip: impl Fn(&str) -> bool, keep: impl Fn(&Path)
 pub fn copy_folder(from: &Path, to: &Path, skip: impl Fn(&Path) -> bool) -> Result<()> {
     fs::create_dir_all(to)?;
     let copy = fs::canonicalize(to)?;
+    if fs::canonicalize(from)? == copy {
+        // Copying a file onto itself empties it.
+        return Err(Error::new(ErrorKind::InvalidInput, "a folder cannot be copied onto itself"));
+    }
     // A copy placed inside the folder itself must not copy the copy.
     let left_out = |entry: &DirEntry| skip(entry.path()) || is_same_folder(entry, &copy);
     for entry in walk(from, left_out) {
@@ -123,15 +132,8 @@ pub fn copy_folder(from: &Path, to: &Path, skip: impl Fn(&Path) -> bool) -> Resu
 /// folder they are in (following those would never end).
 fn walk(folder: &Path, skip: impl Fn(&DirEntry) -> bool) -> impl Iterator<Item = std::result::Result<DirEntry, walkdir::Error>> {
     let entries = WalkDir::new(folder).follow_links(true).sort_by_file_name().into_iter();
-    let wanted = move |entry: &DirEntry| entry.depth() == 0 || !(skip(entry) || leads_back(entry));
+    let wanted = move |entry: &DirEntry| entry.depth() == 0 || !skip(entry);
     entries.filter_entry(wanted).filter(|entry| !entry.as_ref().is_err_and(is_bad_link))
-}
-
-/// Tells whether an entry is a link to a folder that it is in itself.
-fn leads_back(entry: &DirEntry) -> bool {
-    let real = |path: &Path| fs::canonicalize(path).ok();
-    let folder = || entry.path().parent().and_then(real);
-    entry.path_is_symlink() && real(entry.path()).zip(folder()).is_some_and(|(target, folder)| folder.starts_with(target))
 }
 
 /// Tells whether an error of `walk` is only about a link that leads nowhere or in circles.

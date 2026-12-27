@@ -35,6 +35,7 @@ The user said yes to these. They come in with the first piece that needs them, a
 | moxcms | BSD-3-Clause or Apache-2.0 | colour profiles of pictures |
 | percent-encoding | MIT or Apache-2.0 | `%20` in addresses |
 | quick-xml | MIT | writing XML |
+| roxmltree | MIT or Apache-2.0 | reading XML |
 | url | MIT or Apache-2.0 | `file://` addresses |
 | wildmatch | MIT | `*.png` patterns, in Forge |
 
