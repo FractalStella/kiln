@@ -38,6 +38,7 @@ pub mod touchpad;
 pub mod tree_list;
 pub mod usage;
 pub mod window;
+pub mod words;
 
 #[cfg(test)]
 #[path = "../../tests/unit/ui/pieces.rs"]

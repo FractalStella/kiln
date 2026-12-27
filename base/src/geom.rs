@@ -3,13 +3,13 @@
 /// A point: x, y.
 pub type Point = [f32; 2];
 
-/// An angle difference the short way round, in -π..π: a direction that crosses ±π between two moments must not sweep
-/// through a whole turn.
+/// Turns an angle difference (in radians) into the shortest way round: three quarters of a turn right is one quarter left.
 pub fn short_turn(d: f32) -> f32 {
     (d + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI
 }
 
-/// Where the segment from `a` to `b` is nearest to `p` (0 at `a`, 1 at `b`), and how far that is.
+/// Finds the place on the line from `a` to `b` that is closest to `p`: 0 is `a`, 1 is `b`, 0.5 is halfway. Also gives the
+/// distance to it.
 pub fn nearest_on_segment(p: Point, a: Point, b: Point) -> (f32, f32) {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let squared = dx * dx + dy * dy;
@@ -18,12 +18,13 @@ pub fn nearest_on_segment(p: Point, a: Point, b: Point) -> (f32, f32) {
     (t, (x * x + y * y).sqrt())
 }
 
-/// How far `p` is from the segment from `a` to `b`, its ends included.
+/// Measures how far `p` is from the line between `a` and `b`.
 pub fn segment_distance(p: Point, a: Point, b: Point) -> f32 {
     nearest_on_segment(p, a, b).1
 }
 
-/// The points of a line that matter: what is left out lies within `tolerance` of the line through the rest. The ends stay.
+/// Removes the points a drawn line can do without. The line moves by `tolerance` at most, and both ends stay.
+/// This is the Ramer-Douglas-Peucker method: keep the point farthest from a straight line, then do the same on each side.
 pub fn simplify_line(line: &[Point], tolerance: f32) -> Vec<Point> {
     if line.len() < 3 {
         return line.to_vec();
@@ -42,7 +43,7 @@ pub fn simplify_line(line: &[Point], tolerance: f32) -> Vec<Point> {
     line.iter().zip(keep).filter(|(_, k)| *k).map(|(p, _)| *p).collect()
 }
 
-/// `simplify_line` for an outline that closes on itself (its first point is not repeated at the end).
+/// Does the same as `simplify_line` for a closed shape (its first point is not repeated at the end).
 pub fn simplify_loop(points: &[Point], tolerance: f32) -> Vec<Point> {
     if points.len() < 4 {
         return points.to_vec();
@@ -59,7 +60,8 @@ pub fn simplify_loop(points: &[Point], tolerance: f32) -> Vec<Point> {
     out
 }
 
-/// Whether `p` is inside the outline through `corners`, which closes on itself. Never inside fewer than three corners.
+/// Tells whether `p` is inside the shape with these corners. It counts the edges on one side of `p`: an odd number means
+/// inside.
 pub fn inside_polygon(p: Point, corners: impl ExactSizeIterator<Item = Point> + Clone) -> bool {
     let n = corners.len();
     if n < 3 {

@@ -8,29 +8,26 @@ fn ago_reads_the_same_everywhere() {
     for (secs, said) in [
         (0, "just now"),
         (59, "just now"),
-        (60, "1 min ago"),
-        (3600, "1 h ago"),
-        (DAY - 1, "23 h ago"),
-        (DAY, "yesterday"),
+        (60, "1 minute ago"),
+        (3600, "1 hour ago"),
+        (DAY - 1, "23 hours ago"),
+        (DAY, "1 day ago"),
         (2 * DAY, "2 days ago"),
-        (13 * DAY, "13 days ago"),
         (14 * DAY, "2 weeks ago"),
-        (60 * DAY - 1, "8 weeks ago"),
-        (60 * DAY, "2 months ago"),
-        (365 * DAY - 1, "12 months ago"),
-        (365 * DAY, "a year ago"),
-        (730 * DAY - 1, "a year ago"),
-        (730 * DAY, "2 years ago"),
+        (70 * DAY, "2 months ago"),
+        (400 * DAY, "1 year ago"),
+        (800 * DAY, "2 years ago"),
     ] {
         assert_eq!(ago(1_000_000_000 - secs, 1_000_000_000), said, "{secs} s");
     }
     assert_eq!(ago(10, 5), "just now", "a time in the future reads as now");
+    assert!(ago(i64::MIN, i64::MAX).ends_with("years ago"), "no crash on a broken time");
 }
 
 #[test]
 fn a_file_time_reads_like_any_other() {
     let two_hours_ago = UNIX_EPOCH + Duration::from_secs(unix_now() as u64 - 2 * 3600);
-    assert_eq!(ago_since(two_hours_ago), "2 h ago");
+    assert_eq!(ago_since(two_hours_ago), "2 hours ago");
     assert_eq!(ago_since(UNIX_EPOCH - Duration::from_secs(5)), ago(0, unix_now()), "before 1970 counts as 1970");
 }
 

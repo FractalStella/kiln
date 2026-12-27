@@ -2,6 +2,5 @@
 
 pub mod geom;
 pub mod json;
-pub mod list;
 pub mod text;
 pub mod time;
