@@ -241,34 +241,44 @@ impl Copied {
         Copied { size, at: (x0, y0), across, px, gaps }
     }
 
-    /// Each pixel averaged with eight more, on a ring `reach` pixels around it (to the nearest whole pixel).
-    pub fn averaged(&self, reach: f32) -> Copied {
+    /// The part from `from` to `to`, each pixel averaged with eight more on a ring `reach` pixels around it (to the
+    /// nearest whole pixel).
+    pub fn averaged(&self, reach: f32, from: (f32, f32), to: (f32, f32)) -> Copied {
         let ring = (1..=8).map(|k| (k as f32 / 8.0 * std::f32::consts::TAU).sin_cos());
         let points: Vec<(i32, i32)> =
             std::iter::once((0, 0)).chain(ring.map(|(s, c)| ((c * reach).round() as i32, (s * reach).round() as i32))).collect();
-        let (across, down) = (self.across as i32, (self.px.len() / self.across) as i32);
         let far = points.iter().map(|p| p.0.abs()).max().unwrap_or(0);
-        let (px, gaps) = by_row(self.across, down as usize, |row, line| {
-            let rows = points.iter().map(|(dx, dy)| (*dx, ((row as i32 + dy).clamp(0, down - 1) * across) as usize));
-            // Away from the sides and gaps every pixel has all its points, so whole rows are added up at once.
-            let inner = if self.gaps || far * 2 >= across { 0..0 } else { far as usize..(across - far) as usize };
-            let part = &mut line[inner.clone()];
+        let (w, h) = (self.across as i32, (self.px.len() / self.across) as i32);
+        let cut = |v: f32, at: usize, n: i32| (v as i32 - at as i32).clamp(0, n - 1);
+        let (x0, y0) = (cut(from.0, self.at.0, w), cut(from.1, self.at.1, h));
+        let (x1, y1) = (cut(to.0.ceil(), self.at.0, w).max(x0), cut(to.1.ceil(), self.at.1, h).max(y0));
+        // Away from the sides and gaps every pixel has all its points, so whole rows are added up at once.
+        let inner = x0.max(far)..(x1 + 1).min(w - far);
+        let inner = if self.gaps || inner.is_empty() { x0..x0 } else { inner };
+        let across = (x1 - x0 + 1) as usize;
+        let (px, gaps) = by_row(across, (y1 - y0 + 1) as usize, |row, line| {
+            let rows = points.iter().map(|(dx, dy)| (*dx, ((y0 + row as i32 + dy).clamp(0, h - 1) * w) as usize));
+            let part = &mut line[(inner.start - x0) as usize..(inner.end - x0) as usize];
             part.fill([0.0; 4]);
             for (dx, at) in rows.clone().filter(|_| !inner.is_empty()) {
-                let from = &self.px[at + (inner.start as i32 + dx) as usize..][..part.len()];
+                let from = &self.px[at + (inner.start + dx) as usize..][..part.len()];
                 part.iter_mut().zip(from).for_each(|(sum, p)| (0..4).for_each(|k| sum[k] += p[k]));
             }
             let share = 1.0 / points.len() as f32;
             part.iter_mut().for_each(|p| *p = p.map(|v| v * share));
-            for x in (0..inner.start).chain(inner.end..self.across) {
-                let there =
-                    rows.clone().map(|(dx, at)| self.px[at + (x as i32 + dx).clamp(0, across - 1) as usize]).filter(|p| p[3] >= 0.0);
+            for x in (x0..inner.start).chain(inner.end..x1 + 1) {
+                let there = rows.clone().map(|(dx, at)| self.px[at + (x + dx).clamp(0, w - 1) as usize]).filter(|p| p[3] >= 0.0);
                 let (sum, n) = there.fold(([0.0; 4], 0.0), |(s, n), p| (std::array::from_fn(|k| s[k] + p[k]), n + 1.0));
-                line[x] = if n > 0.0 { sum.map(|v: f32| v / n) } else { Self::GAP };
+                line[(x - x0) as usize] = if n > 0.0 { sum.map(|v: f32| v / n) } else { Self::GAP };
             }
             line.iter().any(|p| p[3] < 0.0)
         });
-        Copied { size: self.size, at: self.at, across: self.across, px, gaps }
+        Copied { size: self.size, at: (self.at.0 + x0 as usize, self.at.1 + y0 as usize), across, px, gaps }
+    }
+
+    /// The `n` copied pixels from (`x`, `y`) to the right, which the copy must hold; below 0 alpha in a gap.
+    pub fn row(&self, x: usize, y: usize, n: usize) -> &[[f32; 4]] {
+        &self.px[(y - self.at.1) * self.across + x - self.at.0..][..n]
     }
 
     /// The picture at (`fx`, `fy`) and a pixel further right for each of `out`, which stays as it was in a gap.

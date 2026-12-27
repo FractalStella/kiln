@@ -945,16 +945,21 @@ pub trait Store: Shown {
 
 /// `Store::move_box` one row after the other.
 pub fn move_rows<S: Store + ?Sized>(buf: &mut S, (x0, y0, x1, y1): (usize, usize, usize, usize), line: &MoveLine) {
-    let mut row = vec![None; x1 - x0 + 1];
     for y in y0..=y1 {
-        row.fill(None);
-        line(y, x0, &mut row);
-        buf.put_moved(x0, y, &row);
+        for x in (x0..=x1).step_by(MOVED_AT_ONCE) {
+            let mut row = [None; MOVED_AT_ONCE];
+            let row = &mut row[..(x1 + 1 - x).min(MOVED_AT_ONCE)];
+            line(y, x, row);
+            buf.put_moved(x, y, row);
+        }
     }
 }
 
+/// The most pixels of a row a `MoveLine` is asked for at once: few enough to keep on the stack.
+const MOVED_AT_ONCE: usize = 32;
+
 /// What the pixels of a row become (premultiplied), from a point (`y`, then `x`) to the right; None where they stay. It
-/// reads a copy of the picture (`Copied`), never what it writes, so any part of a stamp can be moved by itself.
+/// is asked for `MOVED_AT_ONCE` pixels at most, and reads a copy of the picture (`Copied`), never what it writes, so any part of a stamp can be moved by itself.
 pub type MoveLine<'a> = dyn Fn(usize, usize, &mut [Option<[f32; 4]>]) + Sync + 'a;
 
 /// A picture that brushes read, from every core at once.
@@ -1243,6 +1248,14 @@ pub fn tip_cover(dx: f32, dy: f32, radius: f32, roundness: f32, turn: (f32, f32)
     sum / (SAMPLES * SAMPLES) as f32
 }
 
+/// `tip_cover` of a tip that is not small (`SAMPLED_RADIUS`), for (dx, dy) and a pixel further right for each of `out`.
+fn tip_cover_row((dx, dy): (f32, f32), radius: f32, roundness: f32, turn: (f32, f32), hardness: f32, out: &mut [f32]) {
+    let roundness = roundness.clamp(0.05, 1.0);
+    for (i, out) in out.iter_mut().enumerate() {
+        *out = edge(signed_distance(dx + i as f32, dy, radius, roundness, turn), radius * roundness, hardness);
+    }
+}
+
 /// The share of the pixel's `SAMPLES` x `SAMPLES` points inside a small tip without a soft band. A bristle brush lays
 /// tens of thousands of these a frame, so it only compares squares, a row of points at a time.
 fn inside_share(dx: f32, dy: f32, radius: f32, roundness: f32, (sin, cos): (f32, f32)) -> f32 {
@@ -1261,6 +1274,7 @@ fn inside_share(dx: f32, dy: f32, radius: f32, roundness: f32, (sin, cos): (f32,
 }
 
 /// The distance in pixels from the tip's edge, negative inside, for a round or flat (elliptic) tip.
+#[inline]
 fn signed_distance(dx: f32, dy: f32, radius: f32, roundness: f32, (sin, cos): (f32, f32)) -> f32 {
     if roundness >= 0.999 {
         return (dx * dx + dy * dy).sqrt() - radius;
@@ -1276,14 +1290,15 @@ fn signed_distance(dx: f32, dy: f32, radius: f32, roundness: f32, (sin, cos): (f
 }
 
 /// Coverage from the signed distance: a one-pixel anti-aliased edge, faded by the softness inside it.
+#[inline]
 fn edge(signed: f32, minor: f32, hardness: f32) -> f32 {
-    let aa = (0.5 - signed).clamp(0.0, 1.0);
-    if aa <= 0.0 { 0.0 } else { aa * softness((-signed).max(0.0), minor, hardness) }
+    (0.5 - signed).clamp(0.0, 1.0) * softness((-signed).max(0.0), minor, hardness)
 }
 
 /// 1 deep inside, fading to 0 at the edge over the soft band. The band is (1 - hardness)² of the radius, so high
 /// hardness stays crisp on big brushes (85 % on a 130 px brush was a 10 px blur before, QA-0008) and low hardness
 /// still fades all the way in.
+#[inline]
 fn softness(depth: f32, minor: f32, hardness: f32) -> f32 {
     let h = 1.0 - hardness.clamp(0.0, 1.0);
     let band = minor * h * h;
@@ -1599,21 +1614,24 @@ pub fn paint_on<S: Store>(
         };
         if !d.dual && (deform.is_some() || smudge.amount > 0.0) {
             let bw = x1 - x0 + 1;
-            cover.clear();
             cover.resize(bw * (y1 - y0 + 1), SKIP);
-            // A tip that is a picture is read a row at a time.
+            // A tip that is a picture, or a big smooth round one, is worked out a row at a time.
             let pictured = !round_tip && rough <= 0.0 && !(pics.tint.is_some() && tip_mode > 0);
+            let round = smooth_round && rough <= 0.0 && ry >= SAMPLED_RADIUS;
             let fill = |(row, line): (usize, &mut [f32])| {
                 let y = y0 + row;
-                if !pictured {
+                if round {
+                    tip_cover_row((x0 as f32 + 0.5 - d.x, y as f32 + 0.5 - d.y), d.r, d.round, (s, c), hard, line);
+                } else if pictured {
+                    let place = |x: usize| {
+                        let (_, _, lx, ly) = local(x, y);
+                        (lx * 0.5 + 0.5, ly * 0.5 + 0.5)
+                    };
+                    tip_pic.sample_row(place(x0), place(x1), line);
+                } else {
                     (x0..).zip(line).for_each(|(x, v)| *v = at(x, y));
                     return;
                 }
-                let place = |x: usize| {
-                    let (_, _, lx, ly) = local(x, y);
-                    (lx * 0.5 + 0.5, ly * 0.5 + 0.5)
-                };
-                tip_pic.sample_row(place(x0), place(x1), line);
                 for (x, v) in (x0..).zip(line) {
                     *v = if *v <= 0.002 {
                         SKIP
@@ -1721,30 +1739,30 @@ fn smear_stamp<S: Store>(
     let strength = (d.alpha.min(1.0) * d.cap * smudge.amount).clamp(0.0, 1.0);
     // Dulling reads one colour for the whole stamp: the average round its middle.
     let dulled = if smudge.dull { smudge.average(buf, d.x, d.y, reach.max(d.r * 0.5)) } else { None };
-    let from = |a: usize, back: f32, side: f32| a as f32 + back + side * (reach + 2.0);
-    let under = Copied::of(
-        buf,
-        (from(x0, d.back.0.min(0.0), -1.0), from(y0, d.back.1.min(0.0), -1.0)),
-        (from(x1, d.back.0.max(0.0), 1.0), from(y1, d.back.1.max(0.0), 1.0)),
+    // The box and where it was at the last stamp, with `more` pixels round it.
+    let (first, last) = (
+        |more: f32| (x0 as f32 + d.back.0.min(0.0) - more, y0 as f32 + d.back.1.min(0.0) - more),
+        |more: f32| (x1 as f32 + d.back.0.max(0.0) + more, y1 as f32 + d.back.1.max(0.0) + more),
     );
+    let under = Copied::of(buf, first(reach + 2.0), last(reach + 2.0));
     // Where the pixels read: the copy or, for an average, each point of it with a ring of eight points around it.
-    let averaged = (dulled.is_none() && reach >= 0.5).then(|| under.averaged(reach));
+    let averaged = (dulled.is_none() && reach >= 0.5).then(|| under.averaged(reach, first(2.0), last(2.0)));
     let pushed = averaged.as_ref().unwrap_or(&under);
     let line = |y: usize, left: usize, out: &mut [Option<[f32; 4]>]| {
         let cover = &cover[(y - y0) * bw + left - x0..][..out.len()];
         if cover.iter().all(|m| *m < 0.0) {
             return;
         }
-        let mut read = vec![Copied::GAP; if dulled.is_none() { out.len() } else { 0 }];
+        let mut read = [dulled.unwrap_or(Copied::GAP); MOVED_AT_ONCE];
         if dulled.is_none() {
-            pushed.read_row(left as f32 + 0.5 + d.back.0, y as f32 + 0.5 + d.back.1, &mut read);
+            pushed.read_row(left as f32 + 0.5 + d.back.0, y as f32 + 0.5 + d.back.1, &mut read[..out.len()]);
         }
-        for (i, (out, &m)) in out.iter_mut().zip(cover).enumerate() {
-            if m < 0.0 {
+        let here = under.row(left, y, out.len());
+        for (i, (((out, &m), src), &here)) in out.iter_mut().zip(cover).zip(read).zip(here).enumerate() {
+            if m < 0.0 || here[3] < 0.0 {
                 continue;
             }
-            let Some(here) = under.shown(left + i, y) else { continue };
-            let src = dulled.or_else(|| read.get(i).copied().filter(|p| p[3] >= 0.0)).unwrap_or(here);
+            let src = if src[3] >= 0.0 { src } else { here };
             let t = m.min(1.0) * strength;
             let mut p: [f32; 4] = smudge.blend(here, src, t);
             // Bare canvas pulled over paint takes only part of it away, so the colours stay full (Krita's Smear) and

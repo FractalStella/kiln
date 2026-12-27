@@ -716,7 +716,7 @@ fn a_copied_picture_is_what_each_pixel_shows() {
         engine::move_rows(&mut cells, (25, 20, 60, 50), &|_, _, out| out.fill(Some([0.1, 0.2, 0.3, 0.4])));
         let under = Copied::of(&cells, (0.0, 0.0), (129.0, 89.0));
         let shown = |x: i32, y: i32| cells.shown(x.clamp(0, 129) as usize, y.clamp(0, 89) as usize);
-        let averaged = under.averaged(5.0);
+        let averaged = under.averaged(5.0, (0.0, 0.0), (129.0, 89.0));
         for (x, y) in (0..90).flat_map(|y| (0..130).map(move |x| (x, y))) {
             assert_eq!(under.shown(x as usize, y as usize), shown(x, y), "{clip:?} {x} {y}");
             let ring = [(0, 0), (5, 0), (4, 4), (0, 5), (-4, 4), (-5, 0), (-4, -4), (0, -5), (4, -4)];
@@ -726,6 +726,11 @@ fn a_copied_picture_is_what_each_pixel_shows() {
                 Some(p) => assert!((0..4).all(|k| (p[k] - mean(k)).abs() < 1e-4), "{clip:?} {x} {y}"),
                 None => assert!(there.is_empty(), "{clip:?} {x} {y}"),
             }
+        }
+        // Only a part of it is the same there.
+        let part = under.averaged(5.0, (11.0, 3.0), (88.0, 80.0));
+        for (x, y) in (3..81).flat_map(|y| (11..89).map(move |x| (x, y))) {
+            assert_eq!(part.shown(x, y), averaged.shown(x, y), "{clip:?} {x} {y}");
         }
     }
 }
