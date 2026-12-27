@@ -16,31 +16,11 @@ The modules cover 3D modelling and levels, 2D rigging, paint and pixel art, text
 - Not an exporter for other engines: the destination is Kiln's own engine (Forge) or your computer.
 - Not a set of separate apps that share a window: modules hand work to each other on their own.
 
-## Editions
-- **Kiln Studio**: every module plus the game engine (a patched Godot 4.8, see `godot/patches/`).
-- **Kiln**: the same modules without the engine.
-
-## Build and install
-
-```bash
-tools/install.sh
-```
-
-`tools/install.sh --kiln` builds the edition without the engine. The other options are listed at the top of the script.
-
 ## This branch: the architecture rework
-Kiln is being rebuilt piece by piece on the `architecture` branch. `old/` holds all of Kiln as it was. It is only a source to move from: nothing builds, checks or fixes it here. Each piece leaves it for a clean folder at the root, with new tests, once the owner has reviewed it.
-- Every path in `CLAUDE.md`, in the agents and in this file (`src/`, `docs/`, `tools/`...) is inside `old/` until its piece has moved.
+Kiln is being rebuilt piece by piece on the `architecture` branch. `old/` holds all of Kiln as it was, its README included. It is only a source to move from: nothing builds, checks or fixes it here. Each piece leaves it for a clean folder at the root, with new tests, once the owner has reviewed it.
+- Every path in `CLAUDE.md` and in `.claude/agents` (`src/`, `docs/`, `tools/`...) is inside `old/` until its piece has moved.
 - Betas and releases are made from the `release` branch only. All workflows are parked in `old/.github/`, where GitHub does not run them; the new folders bring their own.
 - Fixes made on `release` come over with `git -c merge.directoryRenames=true merge origin/release`: git follows the files into `old/`. A folder that is new on `release` lands at the root: move it into `old/` before committing the merge. A fix to a piece that has already left `old/` shows up as a conflict and is made by hand in the new folder.
 
-## Working on Kiln (people and AI assistants)
-1. `CLAUDE.md`: the working rules of this repository.
-2. `docs/status/`: what is open: `tasks.md` (next work, in order), `broken.md`, `untested.md`, `questions.md`.
-3. `docs/README.md` lists every document. The guides: `docs/coding.md` (how code is written), `docs/architecture.md` (where code goes, and every folder), `docs/design.md` (how the interface looks and behaves), `docs/testing.md` (test commands), `docs/tools.md` (scripts).
-4. Before editing a module, read its note in `docs/modules/<Name>.md`.
-
-If a document contradicts the code, the code is right: fix the document.
-
 ## Licence
-Closed source, all rights reserved: see `LICENCE.md`. The only exception is the scripts in `tools/blender/`, which are GPL-3.0-or-later.
+Closed source, all rights reserved: see `LICENCE.md`. The only exception is the scripts in `old/tools/blender/`, which are GPL-3.0-or-later.
