@@ -41,9 +41,9 @@ case "$1" in
     else
       ok=0
     fi
-    # The egui family moves together: one version for eframe, egui, egui-wgpu and egui_kittest.
-    sed -i -E "/^(eframe|egui|egui-wgpu|egui_kittest) = /s/\"$old\"/\"$2\"/" Cargo.toml
-    cargo update -q -p eframe -p egui -p egui-wgpu -p egui_kittest 2>&1 | tail -5
+    # The egui family moves together: one version for eframe, egui, egui-wgpu, egui_kittest and egui_system_font_provider.
+    sed -i -E "/^(eframe|egui|egui-wgpu|egui_kittest|egui_system_font_provider) = /s/\"$old\"/\"$2\"/" Cargo.toml
+    cargo update -q -p eframe -p egui -p egui-wgpu -p egui_kittest -p egui_system_font_provider 2>&1 | tail -5
     if [ $ok = 1 ]; then
       echo "eframe $old -> $2 with the Kiln patch. Next: tools/check.sh; drop the patch if upstream now has it."
     else

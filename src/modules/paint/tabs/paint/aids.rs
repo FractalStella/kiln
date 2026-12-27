@@ -87,6 +87,15 @@ impl Paint {
     pub(super) fn guides_aid(&self, doc: u32) -> Aid {
         self.aid_now(doc, &Aid::Guides(Guides::default()))
     }
+    /// The guides follow the picture through the canvas-wide step just made, as part of that step.
+    pub(super) fn move_guides(&mut self, d: &mut Doc, place: &layers::Remap) {
+        let Some(guides) = self.rules.guides.get_mut(&d.id).filter(|g| !g.is_empty()) else { return };
+        let before = Aid::Guides(guides.clone());
+        guides.follow(place);
+        let after = Aid::Guides(guides.clone());
+        d.stack.reshaped_with(before, after);
+        self.rules.aid_check.excuse();
+    }
     /// Records that the selection is about to change, on the canvas it belongs to.
     pub(super) fn sel_edit(&mut self) {
         if let Some(doc) = self.pick.sel_of.or(self.canvases.cur) {

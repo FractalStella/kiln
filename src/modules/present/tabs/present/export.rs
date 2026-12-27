@@ -1,5 +1,5 @@
 use super::model::*;
-use crate::gfx::letters::Letters;
+use crate::gfx::letters::{Letters, in_order};
 use std::collections::HashMap;
 
 pub type Media = HashMap<String, Vec<u8>>;
@@ -18,7 +18,7 @@ fn font(face: u8, bold: bool) -> Option<&'static Letters> {
         (_, true) => (3, INTER_MED),
         _ => (4, INTER),
     };
-    READ[n].get_or_init(|| ab_glyph::FontArc::try_from_slice(bytes).ok().map(Letters::with)).as_ref()
+    READ[n].get_or_init(|| Letters::with(eframe::egui::FontData::from_static(bytes))).as_ref()
 }
 
 pub fn pad(o: &Obj) -> f32 {
@@ -89,7 +89,7 @@ fn layout(o: &Obj, th: &Theme) -> (Vec<Piece>, f32) {
                 words.push((cur, b, it));
             }
         }
-        let mut lines: Vec<(Vec<(String, bool, bool, f32)>, f32)> = vec![(vec![], 0.0)];
+        let mut lines: Vec<(Vec<(String, bool, bool)>, f32)> = vec![(vec![], 0.0)];
         for (w, b, it) in words {
             let wd = advance(&w, face, b, s);
             let trim = advance(w.trim_end(), face, b, s);
@@ -98,11 +98,21 @@ fn layout(o: &Obj, th: &Theme) -> (Vec<Piece>, f32) {
                 lines.push((vec![], 0.0));
             }
             let l = lines.last_mut().unwrap();
-            l.0.push((w, b, it, l.1));
+            l.0.push((w, b, it));
             l.1 += wd;
         }
-        for (k, (ws, lw)) in lines.into_iter().enumerate() {
-            let used = ws.last().map_or(0.0, |w| w.3 + advance(w.0.trim_end(), face, w.1, s)).min(lw);
+        for (k, (mut ws, _)) in lines.into_iter().enumerate() {
+            // The space a line ends with takes no room.
+            if let Some(last) = ws.last_mut() {
+                last.0.truncate(last.0.trim_end().len());
+            }
+            let parts: Vec<&str> = ws.iter().map(|w| w.0.as_str()).collect();
+            let mut used = 0.0;
+            let mut placed = vec![];
+            for (n, text) in in_order(&parts) {
+                placed.push((text, ws[n].1, ws[n].2, used));
+                used += advance(text, face, ws[n].1, s);
+            }
             let off = match o.align {
                 1 => (width - used) / 2.0,
                 2 => width - used,
@@ -120,8 +130,8 @@ fn layout(o: &Obj, th: &Theme) -> (Vec<Piece>, f32) {
                     });
                 }
             }
-            for (w, b, it, x) in ws {
-                out.push(Piece { x: tx + off + x, base: y + asc, text: w, bold: b, italic: it, accent: false });
+            for (w, b, it, x) in placed {
+                out.push(Piece { x: tx + off + x, base: y + asc, text: w.to_string(), bold: b, italic: it, accent: false });
             }
             y += line;
         }

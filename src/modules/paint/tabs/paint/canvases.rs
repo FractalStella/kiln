@@ -367,6 +367,7 @@ impl Paint {
     ) {
         self.settle(doc);
         doc.stack.reshape(&mut doc.buf, label, place, f);
+        self.move_guides(doc, &place);
         self.drop_selection();
         self.pick.outline.clear();
         self.view.fit_pending = true;

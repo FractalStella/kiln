@@ -726,6 +726,7 @@ impl Stack {
                 }
                 Step::Canvas(mut c) => {
                     self.swap_canvas(live, &mut c);
+                    self.applied = c.aid.as_ref().map(|a| if back { a.0.clone() } else { a.1.clone() });
                     self.done(Step::Canvas(c), at, back);
                     self.resync();
                     return true;

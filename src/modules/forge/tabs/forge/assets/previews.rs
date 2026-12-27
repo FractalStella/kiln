@@ -84,7 +84,7 @@ pub(super) fn waveform(ctx: &egui::Context, path: &Path) -> Option<Vec<f32>> {
 }
 
 fn font_image(file: std::path::PathBuf) -> Option<ColorImage> {
-    let letters = crate::gfx::letters::Letters::with(ab_glyph::FontArc::try_from_vec(std::fs::read(&file).ok()?).ok()?);
+    let letters = crate::gfx::letters::Letters::with(egui::FontData::from_owned(std::fs::read(&file).ok()?))?;
     let em = letters.em_for_line(46.0);
     let (w, h) = (170usize, 66usize);
     let mut pixels = vec![0u8; w * h * 4];

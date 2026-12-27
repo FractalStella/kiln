@@ -34,6 +34,14 @@ impl Guides {
     pub fn is_empty(&self) -> bool {
         self.v.is_empty() && self.h.is_empty()
     }
+    /// Keeps the guides on the picture after a canvas-wide step, on whole pixels.
+    pub fn follow(&mut self, place: &super::layers::Remap) {
+        let v: Vec<(f32, f32)> = self.v.iter().map(|x| place.at((*x, 0.0))).collect();
+        let h: Vec<(f32, f32)> = self.h.iter().map(|y| place.at((0.0, *y))).collect();
+        let (upright, flat) = if place.swaps_axes() { (h, v) } else { (v, h) };
+        self.v = upright.into_iter().map(|p| p.0.round()).collect();
+        self.h = flat.into_iter().map(|p| p.1.round()).collect();
+    }
     /// The guide nearest to a canvas point within `reach` canvas pixels.
     pub fn hit(&self, p: (f32, f32), reach: f32) -> Option<(Axis, usize)> {
         let near = |axis: Axis, at: f32| {

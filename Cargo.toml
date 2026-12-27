@@ -36,6 +36,10 @@ color_quant = "2.0.0"
 cpal = "0.18.2"
 eframe = { version = "0.37.0", default-features = false, features = ["wgpu", "default_fonts", "wayland", "x11", "persistence", "clipboard", "system_fonts"] }
 egui-wgpu = "0.37.0"
+# text drawn into pictures (gfx/letters.rs): the computer's fonts, joined letters, right-to-left order; the versions egui uses
+egui_system_font_provider = "0.37.0"
+harfrust = "0.12.0"
+unicode-bidi = "0.3.18"
 # only to switch on the bundled emoji faces: the Font workspace labels emoji packs with them and borrows them as fallback glyphs
 egui = { version = "0.37.0", default-features = false, features = ["monochrome_emoji_fonts"] }
 flate2 = "1.1.10"

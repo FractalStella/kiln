@@ -242,6 +242,29 @@ fn a_bleeding_stroke_wets_the_paper_for_its_time() {
     assert_eq!(damp.wet(32, 16, 104.0), 0.0);
 }
 
+/// Two copies of a tap share their paint: the one that finishes last bleeds as far as the first.
+#[test]
+fn every_copy_of_a_bleeding_stroke_bleeds() {
+    let brush = bleeding_brush(100.0);
+    let mut pic = clear_pic();
+    let group = Group::new();
+    let mut copies: Vec<Stroke> = [16.0, 48.0]
+        .map(|x| {
+            let mut s = Stroke::new(&brush, (x, 16.0), [255, 0, 0], [255, 0, 0], false, false, &group);
+            s.dab(&mut pic, (x, 16.0), 1.0, None);
+            s
+        })
+        .into();
+    Stroke::finish_together(&mut copies.iter_mut().collect::<Vec<_>>(), &mut pic, None, &mut Damp::default(), 0.0);
+    let reach = |x: i32| (16..32).take_while(|&y| pic.get(x, y)[3] > 0).count() as i32;
+    let mut dry = clear_pic();
+    let mut s = Stroke::new(&bleeding_brush(0.0), (16.0, 16.0), [255, 0, 0], [255, 0, 0], false, false, &Group::new());
+    s.dab(&mut dry, (16.0, 16.0), 1.0, None);
+    s.finish(&mut dry, None);
+    let plain = (16..32).take_while(|&y| dry.get(16, y)[3] > 0).count() as i32;
+    assert!(reach(16) > plain && reach(48) > plain, "{} and {} vs {plain} without bleed", reach(16), reach(48));
+}
+
 #[test]
 fn a_light_touch_picks_up_less_of_the_picture() {
     let mut b = Brush::default();

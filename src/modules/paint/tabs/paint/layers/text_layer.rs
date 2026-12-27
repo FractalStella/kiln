@@ -3,7 +3,6 @@ use super::super::ops::Img;
 use super::Stack;
 use super::undo::Step;
 use crate::gfx::letters::Letters;
-use ab_glyph::FontArc;
 use std::sync::OnceLock;
 
 /// How the lines of a text layer sit against each other (QA-0192).
@@ -112,7 +111,7 @@ impl TextLayer {
 fn letters(n: u8) -> Option<&'static Letters> {
     static MADE: [OnceLock<Option<Letters>>; FONTS.len()] = [const { OnceLock::new() }; FONTS.len()];
     let n = usize::from(n).min(FONTS.len() - 1);
-    MADE[n].get_or_init(|| FontArc::try_from_slice(FONTS[n].1).ok().map(Letters::with)).as_ref()
+    MADE[n].get_or_init(|| Letters::with(eframe::egui::FontData::from_static(FONTS[n].1))).as_ref()
 }
 
 /// The em of `t`: its size is the height of a line.
