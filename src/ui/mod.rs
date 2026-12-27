@@ -13,6 +13,7 @@ pub mod egui_util;
 pub mod export_card;
 pub mod files;
 pub mod forge_ui;
+pub mod frame_stats;
 pub mod gradient;
 pub mod help;
 pub mod histories;

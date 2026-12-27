@@ -102,6 +102,19 @@ pub struct PenFrame {
     pub tool: u32,
     /// The Kiln window the pen is over (the main window unless it was popped out).
     pub viewport: egui::ViewportId,
+    /// When it came in, for the developer overlay.
+    pub at: Option<std::time::Instant>,
+}
+
+/// The pen points fed to Kiln's windows since the overlay last asked, and the oldest one's wait in milliseconds.
+static FED: std::sync::Mutex<(u32, f32)> = std::sync::Mutex::new((0, 0.0));
+pub fn take_fed() -> (u32, f32) {
+    std::mem::take(&mut *FED.lock().unwrap_or_else(|e| e.into_inner()))
+}
+fn note_fed(frames: &[PenFrame]) {
+    let wait = |f: &PenFrame| f.at.map_or(0.0, |t| t.elapsed().as_secs_f32() * 1000.0);
+    let mut fed = FED.lock().unwrap_or_else(|e| e.into_inner());
+    *fed = (fed.0 + frames.len() as u32, frames.iter().map(wait).fold(fed.1, f32::max));
 }
 
 /// What the pen did in earlier frames, needed to place clicks and pressure.
@@ -276,6 +289,7 @@ impl Tablet {
         let Some(frames) = frames else {
             return false;
         };
+        note_fed(&frames);
         let zoom = ctx.zoom_factor();
         // By its id: this can run before egui makes the window the current one.
         let newest = raw.events.iter().rev().find_map(|e| if let egui::Event::ModifiersChanged(m) = e { Some(*m) } else { None });
@@ -622,6 +636,7 @@ mod wl {
                 E::Frame { .. } => {
                     let mut f = std::mem::take(&mut slot.1);
                     f.tool = number;
+                    f.at = Some(std::time::Instant::now());
                     if let Some(v) = slot.0 {
                         f.viewport = v;
                     }
