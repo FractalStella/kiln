@@ -204,4 +204,4 @@ impl Letters {
 
 #[cfg(test)]
 #[path = "../../tests/unit/gfx/letters/tests.rs"]
-mod beta32_probe;
+mod tests;

@@ -81,7 +81,8 @@ fn every_setting_changed(high: bool) -> Brush {
 /// the search, themed (solid scroll bars, Kiln's spacing), for a fresh brush and for brushes with every setting
 /// changed.
 #[test]
-fn beta32_probe_every_settings_group_fits_its_panel() {
+#[ignore = "slow: drives the tab headless, run by tools/test.sh window"]
+fn every_settings_group_fits_its_panel() {
     let (gpu, rs) = crate::test_support::gpu::headless();
     let mut shared = crate::modules::Shared::default();
     let mut bad = vec![];

@@ -185,7 +185,8 @@ const KEYS: &[egui::Key] = {
 };
 /// A frame that asks to be drawn again costs twice the time, so a screen nobody touches must settle on one pass.
 #[test]
-fn beta32_probe_an_idle_screen_is_drawn_once() {
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn an_idle_screen_is_drawn_once() {
     let (ctx, rs, mut app, mut frame) = setup();
     let mut twice = std::collections::BTreeSet::new();
     let mut when = 0.0;
