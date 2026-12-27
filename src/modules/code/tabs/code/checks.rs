@@ -318,7 +318,7 @@ impl Code {
             ui.label(RichText::new(problem).color(theme::DANGER));
         }
         if let Some(why) = self.checks.no_tests {
-            theme::empty_note(ui, "check", "No tests found", why);
+            theme::empty_note(ui, "play", "No tests found", why);
             return;
         }
         let root = self.root.clone().unwrap_or_default();
