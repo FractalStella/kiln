@@ -1,5 +1,6 @@
 //! Reading Kiln's own Wayland connection beside winit, for what winit 0.30 does not give: tablet pens
 //! (`platform::tablet`) and drag-and-drop (`platform::drops`). Each reader runs its own event queue on its own thread.
+//! Also how Kiln's windows wait for the screen there (`pace`).
 
 use eframe::wgpu::rwh::{HasDisplayHandle, RawDisplayHandle};
 use std::sync::Arc;
@@ -20,6 +21,17 @@ pub fn connect(cc: &eframe::CreationContext<'_>) -> Option<Connection> {
     // event queue read the same connection from another thread.
     let backend = unsafe { Backend::from_foreign_display(d.display.as_ptr().cast()) };
     Some(Connection::from_backend(backend))
+}
+
+/// Lets the compositor alone pace Kiln's windows. winit already draws a frame only when the compositor asks for one,
+/// which is what waiting for the screen means on Wayland; the graphics driver's own wait came on top of it, so Kiln missed
+/// every second refresh (83 frames a second on a 165 Hz screen, measured 2026-12-27). eframe's OpenGL side drops the
+/// second wait for the same reason. Cheap to call every frame.
+pub fn pace(frame: &mut eframe::Frame) {
+    let wayland = frame.display_handle().is_ok_and(|d| matches!(d.as_raw(), RawDisplayHandle::Wayland(_)));
+    if let Some(now) = frame.wgpu_surface_config().filter(|_| wayland) {
+        frame.set_wgpu_surface_config(eframe::egui_wgpu::SurfaceConfig { present_mode: eframe::wgpu::PresentMode::AutoNoVsync, ..now });
+    }
 }
 
 /// Runs `setup` (given the stop flag, for a reader that waits inside an event) then dispatches `queue` into `state` on a new thread named `name`, until stopped.

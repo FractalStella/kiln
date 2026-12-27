@@ -607,6 +607,8 @@ impl eframe::App for Shell {
         crate::update::relaunch_if_requested();
     }
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        #[cfg(target_os = "linux")]
+        crate::platform::wayland::pace(frame);
         self.frame_ui(ui);
         let lift = if crate::auto_export::waiting() > 0 { projects_ui::BUSY_ROOM } else { 0.0 };
         self.frame_stats.frame(ui.ctx(), frame.info().cpu_usage, &self.rs.adapter, lift);
