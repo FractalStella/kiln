@@ -552,8 +552,12 @@ fn patchwork(w: i32, h: i32) -> BenchCanvas {
     BenchCanvas { w, h, px }
 }
 
+/// Big stamps are shared out by tiles, small ones by a few rows of a tile.
 #[test]
 fn stamps_laid_on_every_core_match_stamps_laid_in_one_go() {
+    [55.0, 3.0].map(shared_out_matches_in_one_go);
+}
+fn shared_out_matches_in_one_go(radius: f32) {
     let mut b = crate::gfx::brush::kiln::builtins().iter().find(|b| b.name == "Hard round").unwrap().clone();
     b.vals.set(key::EDGE_ROUGH, 60.0);
     b.vals.set(key::SPECKLE, 30.0);
@@ -563,8 +567,7 @@ fn stamps_laid_on_every_core_match_stamps_laid_in_one_go() {
     for i in 0..12 {
         s.planner.stamp_at(&s.brush, &s.look, pt(20.0 + i as f32 * 23.0, 30.0 + i as f32 * 13.0), &|_, _| [0.0; 4], &mut dabs);
     }
-    dabs.iter_mut().for_each(|d| d.r = 55.0);
-    assert!(worth_sharing(&s.brush, &dabs));
+    dabs.iter_mut().for_each(|d| d.r = radius);
     let clip = Some([10, 5, 270, 190]);
     let (mut one, mut many) = (Grid::default(), Grid::default());
     one.fit(300, 200);

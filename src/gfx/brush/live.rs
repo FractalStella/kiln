@@ -3,6 +3,7 @@
 
 use super::engine::{self, BEHIND, CLEAR, Finish, Look, Pics, Planner, Pt, Px, Shown, Store};
 use super::model::Brush;
+use super::tips::{ceil, floor_rest};
 use super::wet::{Carry, Damp, Flat};
 use crate::gfx::brush::settings::key;
 use crate::gfx::pigment::Mixer;
@@ -23,6 +24,9 @@ struct Grid {
 
 /// Small enough that a quick stroke of a small brush still has tiles for every core; at 16 big brushes got slower.
 const TILE: i32 = 32;
+/// Stamps that all reach less far than this are laid on `SMALL_ROWS` rows of a tile at a time (`Stroke::lay_tiles`).
+const SMALL_REACH: f32 = 8.0;
+const SMALL_ROWS: i32 = 8;
 
 impl Grid {
     /// Sizes the grid for a `w` × `h` canvas the first time it is used.
@@ -53,8 +57,7 @@ impl Grid {
     }
     /// The tiles stamp `d` can reach.
     fn reached(&self, r: f32, d: &engine::Dab) -> impl Iterator<Item = usize> + use<> {
-        let around = ((d.x - r).floor() as i32, (d.y - r).floor() as i32, (d.x + r).ceil() as i32, (d.y + r).ceil() as i32);
-        self.tiles_over(around)
+        self.tiles_over(around(r, d))
     }
     /// The tiles `r` lies on, touched or not.
     fn tiles_over(&self, r: Span) -> impl Iterator<Item = usize> + use<> {
@@ -88,31 +91,55 @@ impl Grid {
 }
 
 impl Grid {
-    /// Has `work` paint on each of `tiles` by itself, on every core, with what goes with it. Answers in their order, None
-    /// for a tile that stayed as it was.
-    fn on_tiles<J: Send, R: Send>(
+    /// Has `work` paint on each part by itself, on every core, with what goes with it: a part is `rows` rows of a tile,
+    /// `(tile, which)` counted from its top. Answers in the parts' order, None for one that stayed as it was.
+    fn on_parts<J: Send, R: Send>(
         &mut self,
-        tiles: Vec<(usize, J)>,
+        rows: i32,
+        mut parts: Vec<((usize, usize), J)>,
         canvas: &dyn Canvas,
         clip: Clip,
         work: impl Fn(&mut OneTile, J) -> R + Sync,
     ) -> Vec<Option<R>> {
         use rayon::prelude::*;
-        let jobs: Vec<_> = tiles.into_iter().map(|(t, job)| (t, self.tile_area(t), self.tiles[t].take(), job)).collect();
+        parts.sort_by_key(|(part, _)| *part);
+        let mut tiles: Vec<usize> = parts.iter().map(|((t, _), _)| *t).collect();
+        tiles.dedup();
+        // Each with whether the stroke was there before; new ones are made on every core, as a big stamp needs many.
+        let taken: Vec<_> = tiles.iter().map(|t| self.tiles[*t].take()).collect();
+        let mut taken: Vec<_> = taken.into_par_iter().map(|t| (t.is_some(), t.unwrap_or_else(new_tile))).collect();
+        let mut parts = parts.into_iter().peekable();
+        let mut jobs = vec![];
+        for (n, (t, (_, tile))) in tiles.iter().zip(&mut taken).enumerate() {
+            let (x0, y0, x1, y1) = self.tile_area(*t);
+            for (which, cells) in tile.chunks_mut((rows * TILE) as usize).enumerate() {
+                if let Some((_, job)) = parts.next_if(|(part, _)| *part == (*t, which)) {
+                    let top = y0 + which as i32 * rows;
+                    jobs.push((
+                        n,
+                        OneTile { cells, area: (x0, top, x1, y1.min(top + rows - 1)), canvas, clip, bounds: None, changed: false },
+                        job,
+                    ));
+                }
+            }
+        }
         let done: Vec<_> = jobs
             .into_par_iter()
-            .map(|(t, area, tile, job)| {
-                let mut store = OneTile { tile, area, canvas, clip, bounds: None, changed: false };
+            .map(|(n, mut store, job)| {
                 let answer = work(&mut store, job);
-                (t, store.tile, store.bounds, store.changed.then_some(answer))
+                (n, store.bounds, store.changed.then_some(answer))
             })
             .collect();
-        let back = |(t, tile, bounds, answer)| {
-            self.tiles[t] = tile;
+        let back = |(n, bounds, answer): (usize, Option<Span>, Option<R>)| {
+            taken[n].0 |= bounds.is_some();
             self.bounds = [self.bounds, bounds].into_iter().flatten().reduce(union);
             answer
         };
-        done.into_iter().map(back).collect()
+        let answers = done.into_iter().map(back).collect();
+        for (t, (used, tile)) in tiles.into_iter().zip(taken) {
+            self.tiles[t] = used.then_some(tile);
+        }
+        answers
     }
 }
 
@@ -120,6 +147,10 @@ type Tile = Box<[Option<Cell>]>;
 /// A rectangle as (x0, y0, x1, y1), inclusive.
 pub type Span = (i32, i32, i32, i32);
 
+/// The pixels stamp `d` can reach, `r` from its middle.
+fn around(r: f32, d: &engine::Dab) -> Span {
+    (floor_rest(d.x - r).0, floor_rest(d.y - r).0, ceil(d.x + r), ceil(d.y + r))
+}
 fn union(a: Span, b: Span) -> Span {
     (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))
 }
@@ -1017,25 +1048,42 @@ impl Stroke {
         });
     }
 
-    /// Lays the stamps tile by tile on every core. Each tile takes the stamps that reach it in their order, and a
-    /// pixel only depends on what was laid on it before, so the paint is the same as laid in one go.
+    /// Lays the stamps on every core, each on its own tile, or on a few rows of one: a small brush's stroke lies on too
+    /// few tiles for every core. Each part takes the stamps that reach it in their order, and a pixel only depends on what
+    /// was laid on it before, so the paint is the same as laid in one go.
     /// Returns where the paint changed: under a big opaque brush most of it is as it was, and need not be shown again.
     fn lay_tiles(&self, cells: &mut Grid, canvas: &dyn Canvas, dabs: &[engine::Dab], clip: Clip) -> Vec<Span> {
-        let mut reached: std::collections::BTreeMap<usize, Vec<engine::Dab>> = Default::default();
         let reach = engine::stamp_reach(&self.brush);
-        for d in dabs {
-            for t in cells.reached(reach(d), d) {
-                reached.entry(t).or_default().push(*d);
+        let on = |d: &engine::Dab| overlap(around(reach(d), d), (0, 0, cells.w - 1, cells.h - 1));
+        let Some(all) = dabs.iter().filter_map(on).reduce(union) else { return vec![] };
+        let rows = if dabs.iter().all(|d| reach(d) < SMALL_REACH) { SMALL_ROWS } else { TILE };
+        // The stamps that reach each part, by their place in `dabs`.
+        let (left, top) = (all.0 / TILE, all.1 / rows);
+        let (across, down) = (all.2 / TILE - left + 1, all.3 / rows - top + 1);
+        let mut reached: Vec<Vec<u32>> = vec![vec![]; (across * down) as usize];
+        for (i, r) in dabs.iter().enumerate().filter_map(|(i, d)| Some((i as u32, on(d)?))) {
+            for y in r.1 / rows - top..=r.3 / rows - top {
+                for x in r.0 / TILE - left..=r.2 / TILE - left {
+                    reached[(y * across + x) as usize].push(i);
+                }
             }
         }
-        let lay =
-            |store: &mut OneTile, dabs: Vec<engine::Dab>| engine::paint_on(&self.brush, &self.pics, self.paper.as_ref(), store, &dabs);
+        let part = |n: usize| {
+            let (x, y) = (n as i32 % across + left, n as i32 / across + top);
+            ((y * rows / TILE * cells.across + x) as usize, (y % (TILE / rows)) as usize)
+        };
+        let parts = reached.into_iter().enumerate().filter(|(_, on)| !on.is_empty()).map(|(n, on)| (part(n), on)).collect();
+        let lay = |store: &mut OneTile, on: Vec<u32>| {
+            let dabs = on.iter().map(|i| &dabs[*i as usize]);
+            engine::paint_on(&self.brush, &self.pics, self.paper.as_ref(), store, dabs)
+        };
         let mut changed: Vec<Span> = vec![];
-        for (x0, y0, x1, y1) in cells.on_tiles(reached.into_iter().collect(), canvas, clip, lay).into_iter().flatten().flatten() {
+        for (x0, y0, x1, y1) in cells.on_parts(rows, parts, canvas, clip, lay).into_iter().flatten().flatten() {
             let r = (x0 as i32, y0 as i32, x1 as i32, y1 as i32);
-            // Tiles side by side make one box.
+            // Tiles side by side make one box, and so do the parts of one.
             match changed.last_mut() {
                 Some(last) if (last.1, last.2 + 1, last.3) == (r.1, r.0, r.3) => last.2 = r.2,
+                Some(last) if rows < TILE && last.0 / TILE == r.0 / TILE && last.3 + 1 == r.1 => *last = union(*last, r),
                 _ => changed.push(r),
             }
         }
@@ -1428,9 +1476,9 @@ fn shown(cell: Option<&Cell>, under: impl Fn() -> [u8; 4]) -> [f32; 4] {
     [c(0), c(1), c(2), a]
 }
 
-/// One tile of the stroke, laid by itself (`Stroke::lay_tiles`).
+/// One tile of the stroke, or some rows of it, laid by itself (`Grid::on_parts`).
 struct OneTile<'a> {
-    tile: Option<Tile>,
+    cells: &'a mut [Option<Cell>],
     area: Span,
     canvas: &'a dyn Canvas,
     clip: Clip,
@@ -1452,7 +1500,7 @@ impl OneTile<'_> {
             return None;
         }
         let i = self.at(x, y);
-        let cell = &mut self.tile.get_or_insert_with(new_tile)[i];
+        let cell = &mut self.cells[i];
         if cell.is_none() {
             *cell = Some(Cell { base: self.canvas.get(px, py), px: Px::default() });
             // Wet edges run into it, even without paint of its own.
@@ -1469,7 +1517,7 @@ impl Shown for OneTile<'_> {
     }
     fn shown(&self, x: usize, y: usize) -> Option<[f32; 4]> {
         let (px, py) = (x as i32, y as i32);
-        let cell = self.tile.as_ref().and_then(|t| t[self.at(x, y)].as_ref());
+        let cell = self.cells[self.at(x, y)].as_ref();
         inside(self.clip, px, py).then(|| shown(cell, || self.canvas.get(px, py)))
     }
 }
@@ -1479,7 +1527,7 @@ impl Store for OneTile<'_> {
     }
     #[inline]
     fn laid(&self, x: usize, y: usize) -> f32 {
-        self.tile.as_ref().and_then(|t| t[self.at(x, y)].as_ref()).map_or(0.0, |c| c.px.a)
+        self.cells[self.at(x, y)].as_ref().map_or(0.0, |c| c.px.a)
     }
     #[inline]
     fn get(&mut self, x: usize, y: usize) -> Option<Px> {
@@ -1488,7 +1536,7 @@ impl Store for OneTile<'_> {
     #[inline]
     fn set(&mut self, x: usize, y: usize, px: Px) {
         let i = self.at(x, y);
-        if let Some(Some(cell)) = self.tile.as_mut().map(|t| t[i].as_mut()) {
+        if let Some(cell) = &mut self.cells[i] {
             self.changed |= cell.px != px;
             cell.px = px;
         }
@@ -1567,8 +1615,8 @@ impl Store for Cells<'_> {
             return engine::move_rows(self, r, line);
         }
         let r = (r.0 as i32, r.1 as i32, r.2 as i32, r.3 as i32);
-        let tiles = self.cells.tiles_over(r).filter_map(|t| Some((t, overlap(self.cells.tile_area(t), r)?))).collect();
-        self.cells.on_tiles(tiles, self.canvas, self.clip, |store, r| {
+        let tiles = self.cells.tiles_over(r).filter_map(|t| Some(((t, 0), overlap(self.cells.tile_area(t), r)?))).collect();
+        self.cells.on_parts(TILE, tiles, self.canvas, self.clip, |store, r| {
             store.move_box((r.0 as usize, r.1 as usize, r.2 as usize, r.3 as usize), line)
         });
     }

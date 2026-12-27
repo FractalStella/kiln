@@ -9,6 +9,12 @@ pub(super) fn floor_rest(v: f32) -> (i32, f32) {
     (i, v - i as f32)
 }
 
+/// The whole number at or above `v`, without a function call either.
+#[inline]
+pub(super) fn ceil(v: f32) -> i32 {
+    -floor_rest(-v).0
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mask {
     pub w: usize,
@@ -176,7 +182,10 @@ impl Mips {
     pub fn drawn(&self, texels: f32) -> Drawn<'_> {
         // Bilinear reading already blends 2 x 2 pixels, so a copy up to twice the drawn size does not alias yet; one
         // level sharper also keeps small sparse tips (splatter dots) from fading to a grey haze under Max blending.
-        let lod = ((texels.max(1.0).log2() - MIP_BIAS).max(0.0)).min((self.levels.len() - 1) as f32);
+        if texels <= 2.0 {
+            return Drawn { near: self.full(), far: None };
+        }
+        let lod = ((texels.log2() - MIP_BIAS).max(0.0)).min((self.levels.len() - 1) as f32);
         let i = lod.floor() as usize;
         let f = lod - i as f32;
         Drawn { near: &self.levels[i], far: self.levels.get(i + 1).filter(|_| f >= 0.01).map(|m| (m, f)) }
@@ -205,7 +214,7 @@ impl Drawn<'_> {
     }
 }
 
-/// How many levels sharper than the drawn size `Mips::sample` reads.
+/// How many levels sharper than the drawn size `Mips::sample` reads (`drawn` answers up to 2 to this power at once).
 const MIP_BIAS: f32 = 1.0;
 
 /// The longest side of an imported tip picture.
