@@ -43,7 +43,8 @@ impl FrameStats {
             let (points, waited) = crate::platform::tablet::take_fed();
             // Kiln draws only when something changes, so only frames in a row with a moving pointer are timed: the
             // time before the first of them was spent idle.
-            let moving = points > 0 || ctx.input(|i| i.pointer.is_moving());
+            // Not egui's `is_moving`: it forgets the movement within a slow frame, so a freeze was left out.
+            let moving = points > 0 || ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::PointerMoved(_))));
             let now = Instant::now();
             let before = std::mem::replace(&mut self.last, moving.then_some(now));
             if let Some(before) = before.filter(|_| moving) {

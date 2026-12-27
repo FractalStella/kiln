@@ -1,5 +1,14 @@
 use serde::{Deserialize, Serialize};
 
+/// The whole number at or below `v`, and what is left. Not `floor`, which calls a function on processors as old as Kiln
+/// supports: far too slow for every pixel of a big stamp.
+#[inline]
+pub(super) fn floor_rest(v: f32) -> (i32, f32) {
+    let i = v as i32;
+    let i = i - i32::from(i as f32 > v);
+    (i, v - i as f32)
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mask {
     pub w: usize,
@@ -9,22 +18,16 @@ pub struct Mask {
 impl Mask {
     pub fn sample(&self, u: f32, v: f32, wrap: bool) -> f32 {
         let (x, y) = (u * self.w as f32 - 0.5, v * self.h as f32 - 0.5);
-        let (x0, y0) = (x.floor(), y.floor());
-        let (fx, fy) = (x - x0, y - y0);
+        let ((x0, fx), (y0, fy)) = (floor_rest(x), floor_rest(y));
+        let (w, h) = (self.w as i32, self.h as i32);
         let at = |xi: i32, yi: i32| -> f32 {
-            let (xi, yi) = if wrap {
-                (xi.rem_euclid(self.w as i32), yi.rem_euclid(self.h as i32))
-            } else {
-                if xi < 0 || yi < 0 || xi >= self.w as i32 || yi >= self.h as i32 {
-                    return 0.0;
-                }
-                (xi, yi)
-            };
-            self.a[yi as usize * self.w + xi as usize] as f32 / 255.0
+            if xi < 0 || yi < 0 || xi >= w || yi >= h { 0.0 } else { self.a[yi as usize * self.w + xi as usize] as f32 / 255.0 }
         };
-        let (x0, y0) = (x0 as i32, y0 as i32);
-        let top = at(x0, y0) * (1.0 - fx) + at(x0 + 1, y0) * fx;
-        let bot = at(x0, y0 + 1) * (1.0 - fx) + at(x0 + 1, y0 + 1) * fx;
+        let next = |i: i32, n: i32| if wrap && i + 1 == n { 0 } else { i + 1 };
+        let (x0, y0) = if wrap { (x0.rem_euclid(w), y0.rem_euclid(h)) } else { (x0, y0) };
+        let (x1, y1) = (next(x0, w), next(y0, h));
+        let top = at(x0, y0) * (1.0 - fx) + at(x1, y0) * fx;
+        let bot = at(x0, y1) * (1.0 - fx) + at(x1, y1) * fx;
         top * (1.0 - fy) + bot * fy
     }
     pub fn from_png(b: &[u8]) -> Option<Mask> {
@@ -141,19 +144,33 @@ impl Mips {
     pub fn full(&self) -> &Mask {
         &self.levels[0]
     }
-    /// `Mask::sample` where one canvas pixel spans `texels` pixels of the full picture: between the two copies nearest
-    /// that size (trilinear), so the picture neither aliases when drawn small nor blurs when drawn at its size.
+    /// `Mask::sample` where one canvas pixel spans `texels` pixels of the full picture.
     pub fn sample(&self, u: f32, v: f32, wrap: bool, texels: f32) -> f32 {
+        self.drawn(texels).sample(u, v, wrap)
+    }
+    /// The picture as read where one canvas pixel spans `texels` pixels of it: between the two copies nearest that size
+    /// (trilinear), so it neither aliases when drawn small nor blurs when drawn at its size.
+    pub fn drawn(&self, texels: f32) -> Drawn<'_> {
         // Bilinear reading already blends 2 x 2 pixels, so a copy up to twice the drawn size does not alias yet; one
         // level sharper also keeps small sparse tips (splatter dots) from fading to a grey haze under Max blending.
         let lod = ((texels.max(1.0).log2() - MIP_BIAS).max(0.0)).min((self.levels.len() - 1) as f32);
         let i = lod.floor() as usize;
         let f = lod - i as f32;
-        let a = self.levels[i].sample(u, v, wrap);
-        if f < 0.01 || i + 1 >= self.levels.len() {
-            return a;
-        }
-        a + (self.levels[i + 1].sample(u, v, wrap) - a) * f
+        Drawn { near: &self.levels[i], far: self.levels.get(i + 1).filter(|_| f >= 0.01).map(|m| (m, f)) }
+    }
+}
+
+/// A picture read at one size (`Mips::drawn`): worked out once for a stamp, then read for each of its pixels.
+#[derive(Clone, Copy)]
+pub struct Drawn<'a> {
+    near: &'a Mask,
+    /// The next smaller copy and how much of it to take.
+    far: Option<(&'a Mask, f32)>,
+}
+impl Drawn<'_> {
+    pub fn sample(&self, u: f32, v: f32, wrap: bool) -> f32 {
+        let a = self.near.sample(u, v, wrap);
+        self.far.map_or(a, |(m, f)| a + (m.sample(u, v, wrap) - a) * f)
     }
 }
 

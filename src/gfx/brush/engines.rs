@@ -198,7 +198,8 @@ pub fn normal_colour(from_tilt: bool, lean: f32, dir: f32, tilt: f32, az: f32) -
 pub fn bilinear<S: Shown>(buf: &S, fx: f32, fy: f32) -> Option<[f32; 4]> {
     let (w, h) = buf.size();
     let (fx, fy) = ((fx - 0.5).clamp(0.0, (w - 1) as f32), (fy - 0.5).clamp(0.0, (h - 1) as f32));
-    let (ix, iy) = (fx.floor() as usize, fy.floor() as usize);
+    // Neither is below 0, so the whole part is the floor (which is a function call on older processors).
+    let (ix, iy) = (fx as usize, fy as usize);
     let (tx, ty) = (fx - ix as f32, fy - iy as f32);
     let (jx, jy) = ((ix + 1).min(w - 1), (iy + 1).min(h - 1));
     let (p00, p10, p01, p11) = (buf.shown(ix, iy)?, buf.shown(jx, iy)?, buf.shown(ix, jy)?, buf.shown(jx, jy)?);
@@ -212,50 +213,82 @@ pub fn bilinear<S: Shown>(buf: &S, fx: f32, fy: f32) -> Option<[f32; 4]> {
 /// Reading a stamp's pixels from at least this many places in all is done on every core.
 const PARALLEL_READS: usize = 96 * 96;
 
-/// The pixels `row` makes for each of `rows`, put in `out` in order. `reads` says how much work they are together.
-pub fn by_rows<T: Send, I: Iterator<Item = T>>(
-    rows: std::ops::RangeInclusive<usize>,
-    reads: usize,
-    row: impl Fn(usize) -> I + Sync + Send,
-    out: &mut Vec<T>,
-) {
-    use rayon::prelude::*;
-    out.clear();
-    if reads < PARALLEL_READS {
-        out.extend(rows.flat_map(row));
-    } else {
-        out.par_extend(rows.into_par_iter().flat_map_iter(row));
-    }
-}
-
 /// The picture under a stamp, copied out once: a stamp that averages reads each pixel dozens of times, and looking it
 /// up in the stroke's tiles every time was most of what the Blur brush cost.
 pub struct Copied {
     size: (usize, usize),
     at: (usize, usize),
     across: usize,
-    /// None where the stroke may not paint.
-    px: Vec<Option<[f32; 4]>>,
+    /// Row after row. Below 0 alpha (`GAP`) where the stroke may not paint.
+    px: Vec<[f32; 4]>,
+    gaps: bool,
 }
+const GAP: [f32; 4] = [0.0, 0.0, 0.0, -1.0];
+
 impl Copied {
     /// The part of `buf` from `from` to `to`, cut to the picture.
     pub fn of<S: Shown>(buf: &S, from: (f32, f32), to: (f32, f32)) -> Copied {
+        use rayon::prelude::*;
         let size = buf.size();
         let cut = |v: f32, n: usize| (v.max(0.0) as usize).min(n - 1);
         let (x0, y0, x1, y1) = (cut(from.0, size.0), cut(from.1, size.1), cut(to.0.ceil(), size.0), cut(to.1.ceil(), size.1));
         let across = x1 - x0 + 1;
-        let mut px = vec![];
-        by_rows(y0..=y1, across * (y1 - y0 + 1), |y| (x0..=x1).map(move |x| buf.shown(x, y)), &mut px);
-        Copied { size, at: (x0, y0), across, px }
+        let mut px = vec![GAP; across * (y1 - y0 + 1)];
+        let fill = |(row, line): (usize, &mut [[f32; 4]])| {
+            let mut gaps = false;
+            for (i, p) in line.iter_mut().enumerate() {
+                match buf.shown(x0 + i, y0 + row) {
+                    Some(v) => *p = v,
+                    None => gaps = true,
+                }
+            }
+            gaps
+        };
+        let gaps = if px.len() < PARALLEL_READS {
+            px.chunks_mut(across).enumerate().map(fill).fold(false, |a, b| a | b)
+        } else {
+            px.par_chunks_mut(across).enumerate().map(fill).reduce(|| false, |a, b| a | b)
+        };
+        Copied { size, at: (x0, y0), across, px, gaps }
+    }
+
+    /// Adds to each of `out` the picture at (`fx`, `fy`), a pixel further right for each, and counts the points added.
+    pub fn add_row(&self, fx: f32, fy: f32, out: &mut [([f32; 4], f32)]) {
+        // Whole steps to the right keep the place between the pixels, so away from the picture's edges and gaps a row
+        // is four rows of pixels with the same weights: that is most of what a blur does.
+        let (x, y) = (fx - 0.5 - self.at.0 as f32, fy - 0.5 - self.at.1 as f32);
+        let down = self.px.len() / self.across;
+        if self.gaps || x < 0.0 || y < 0.0 || x as usize + out.len() >= self.across || y as usize + 1 >= down {
+            for (i, (sum, n)) in out.iter_mut().enumerate() {
+                if let Some(p) = bilinear(self, fx + i as f32, fy) {
+                    (0..4).for_each(|k| sum[k] += p[k]);
+                    *n += 1.0;
+                }
+            }
+            return;
+        }
+        let (ix, iy) = (x as usize, y as usize);
+        let (tx, ty) = (x - ix as f32, y - iy as f32);
+        let [a, b, c, d] = [(1.0 - tx) * (1.0 - ty), tx * (1.0 - ty), (1.0 - tx) * ty, tx * ty];
+        let row = |iy: usize| &self.px[iy * self.across + ix..][..out.len() + 1];
+        let (top, bottom) = (row(iy), row(iy + 1));
+        for (((sum, n), top), bottom) in out.iter_mut().zip(top.windows(2)).zip(bottom.windows(2)) {
+            for k in 0..4 {
+                sum[k] += top[0][k] * a + top[1][k] * b + bottom[0][k] * c + bottom[1][k] * d;
+            }
+            *n += 1.0;
+        }
     }
 }
 impl Shown for Copied {
     fn size(&self) -> (usize, usize) {
         self.size
     }
+    /// A point outside the copy reads the copy's nearest pixel.
     #[inline]
     fn shown(&self, x: usize, y: usize) -> Option<[f32; 4]> {
-        self.px[(y - self.at.1) * self.across + x - self.at.0]
+        let (x, y) = (x.saturating_sub(self.at.0).min(self.across - 1), y.saturating_sub(self.at.1).min(self.px.len() / self.across - 1));
+        Some(self.px[y * self.across + x]).filter(|p| p[3] >= 0.0)
     }
 }
 
@@ -335,27 +368,21 @@ impl Deform {
     }
 
     /// Lays one deforming stamp: each pixel the stamp covers (`cover`, over the box `x0..=x1`, `y0..=y1`, negative
-    /// where it lays nothing) takes the colour of a point displaced from it. All reads come before any write.
-    /// `moved` is scratch space kept between stamps.
-    pub fn stamp<S: Store>(
-        &self,
-        buf: &mut S,
-        d: &Dab,
-        cover: &[f32],
-        (x0, y0, x1, y1): (usize, usize, usize, usize),
-        moved: &mut Vec<(usize, usize, [f32; 4])>,
-    ) {
+    /// where it lays nothing) takes the colour of a point displaced from it.
+    pub fn stamp<S: Store>(&self, buf: &mut S, d: &Dab, cover: &[f32], (x0, y0, x1, y1): (usize, usize, usize, usize)) {
         let bw = x1 - x0 + 1;
         let strength = (self.amount * d.alpha.min(1.0) * d.cap).clamp(0.0, 1.0);
         let r = d.r.max(0.5);
-        let look = &*buf;
-        let row = |y: usize| {
-            (x0..=x1).filter_map(move |x| {
+        // No mode reads further than half the tip away, or than the last stamp.
+        let far = (r * 0.5).max(d.back.0.abs()).max(d.back.1.abs()).max((x1 - x0).max(y1 - y0) as f32 * 0.5) + 2.0;
+        let look = Copied::of(buf, (x0 as f32 - far, y0 as f32 - far), (x1 as f32 + far, y1 as f32 + far));
+        let line = |y: usize, left: usize, out: &mut [Option<[f32; 4]>]| {
+            for (x, out) in (left..).zip(out) {
                 let m = cover[(y - y0) * bw + x - x0];
                 if m < 0.0 {
-                    return None;
+                    continue;
                 }
-                let here = look.shown(x, y)?;
+                let Some(here) = look.shown(x, y) else { continue };
                 let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
                 let (ox, oy) = (px - d.x, py - d.y);
                 let f = m.min(1.0);
@@ -386,20 +413,12 @@ impl Deform {
                         (px + a.cos() * dist, py + a.sin() * dist)
                     }
                 };
-                let src = bilinear(look, sx, sy).unwrap_or(here);
+                let src = bilinear(&look, sx, sy).unwrap_or(here);
                 let t = if self.mode == COLOUR || self.mode == MOVE { 1.0 } else { (f * 2.0).min(1.0) };
-                Some((x, y, std::array::from_fn(|k| here[k] + (src[k] - here[k]) * t)))
-            })
-        };
-        by_rows(y0..=y1, cover.len() * 4, row, moved);
-        for &(x, y, p) in moved.iter() {
-            if let Some(mut px) = buf.get(x, y) {
-                px.a = p[3];
-                px.c = [p[0], p[1], p[2]];
-                px.whole = true;
-                buf.set(x, y, px);
+                *out = Some(std::array::from_fn(|k| here[k] + (src[k] - here[k]) * t));
             }
-        }
+        };
+        buf.move_box((x0, y0, x1, y1), &line);
     }
 }
 
