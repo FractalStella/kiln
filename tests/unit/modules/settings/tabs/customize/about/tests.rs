@@ -9,7 +9,10 @@ fn every_component_has_a_name_and_the_fonts_their_licence_text() {
         let entry = all.iter().find(|c| c.name == font).expect(font);
         assert!(entry.text.contains("SIL OPEN FONT LICENSE"), "{font}");
     }
-    assert!(all.iter().any(|c| c.name.starts_with("egui ") && c.licence.contains("MIT")));
+    // Both are patched copies in vendor/, and still their authors'.
+    for patched in ["egui ", "eframe "] {
+        assert!(all.iter().any(|c| c.name.starts_with(patched) && c.licence.contains("MIT")), "{patched}");
+    }
 }
 
 #[test]

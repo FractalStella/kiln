@@ -52,8 +52,11 @@ pub fn generate(src: &Path, out: &Path) {
     }
     let mut pk: BTreeMap<(String, String), &Value> = BTreeMap::new();
     for p in d["packages"].as_array().unwrap() {
-        // Our own crates are not a third party's.
-        let ours = p["source"].as_str().is_none_or(|s| s.contains("github.com/FractalStella/"));
+        // Our own crates are not a third party's. The patched ones in vendor/ are, though cargo names no source for them.
+        let ours = match p["source"].as_str() {
+            Some(source) => source.contains("github.com/FractalStella/"),
+            None => !Path::new(p["manifest_path"].as_str().unwrap()).starts_with(manifest.with_file_name("vendor")),
+        };
         if seen.contains(p["id"].as_str().unwrap()) && !ours {
             pk.insert((p["name"].as_str().unwrap().to_string(), p["version"].as_str().unwrap().to_string()), p);
         }

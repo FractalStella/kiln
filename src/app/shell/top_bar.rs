@@ -58,7 +58,7 @@ pub(super) fn quiet_place(ui: &mut egui::Ui, most: f32, words: &FileWords) -> Op
     let name = theme::elide(&p, &words.name, &name_font, (room - state_w).max(0.0), false);
     let name = p.layout_no_wrap(name, name_font, theme::TEXT_SECONDARY);
     let spoken = format!("{} {}", words.name, words.state);
-    let area = vec2(name.size().x + state_w + 2.0 * theme::size::GAP_S, theme::size::HEADER);
+    let area = vec2(name.size().x + state_w + 2.0 * theme::size::GAP_S, theme::size::CONTROL);
     let (rect, resp) = crate::theme::kit::hand_drawn(ui, area, egui::Sense::click(), spoken.trim());
     theme::look::choice(&p, rect, theme::look::State::of(&resp, false));
     theme::look::focus_ring(ui, &resp);
@@ -227,21 +227,21 @@ fn version_words() -> FileWords {
 }
 
 /// The top bar's Search: looks like a text field, opens the palette (a click or Ctrl K), so it never holds text itself.
+/// `compact` leaves an icon like Settings and Help beside it.
 fn search_field(ui: &mut egui::Ui, compact: bool) -> egui::Response {
-    let width = if compact { theme::size::HEADER } else { SEARCH_W };
-    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(width, theme::size::CONTROL), egui::Sense::click(), "Search Kiln");
+    let tip = "Search Kiln: jump to a module, a workspace or a command (Ctrl+K)";
+    if compact {
+        return theme::icon_text_button(ui, "search", "", false, tip);
+    }
+    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(SEARCH_W, theme::size::CONTROL), egui::Sense::click(), "Search Kiln");
     let p = ui.painter();
     p.rect_filled(rect, theme::look::ROUND, if resp.hovered() { theme::HOVER } else { theme::BAR });
     theme::look::focus_ring(ui, &resp);
-    if compact {
-        theme::glyph(p, "search", rect.center(), theme::TEXT_SECONDARY);
-    } else {
-        theme::glyph(p, "search", rect.left_center() + vec2(14.0, 0.0), theme::TEXT_SECONDARY);
-        let font = egui::FontId::proportional(crate::theme::text::BODY);
-        p.text(rect.left_center() + vec2(28.0, 0.0), egui::Align2::LEFT_CENTER, "Search Kiln", font.clone(), theme::TEXT_SECONDARY);
-        theme::keycaps(p, rect.right_center() - vec2(6.0, 0.0), "Ctrl+K", theme::TEXT_MUTED);
-    }
-    resp.on_hover_text("Jump to a module, a workspace or a command (Ctrl+K)")
+    theme::glyph(p, "search", rect.left_center() + vec2(14.0, 0.0), theme::TEXT_SECONDARY);
+    let font = egui::FontId::proportional(crate::theme::text::BODY);
+    p.text(rect.left_center() + vec2(28.0, 0.0), egui::Align2::LEFT_CENTER, "Search Kiln", font, theme::TEXT_SECONDARY);
+    theme::keycaps(p, rect.right_center() - vec2(6.0, 0.0), "Ctrl+K", theme::TEXT_MUTED);
+    resp.on_hover_text(tip)
 }
 
 #[cfg(test)]
