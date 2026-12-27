@@ -37,11 +37,19 @@ fn a_letter_kiln_lacks_is_asked_of_the_computer_once() {
 
 #[test]
 fn right_to_left_words_stand_in_their_order() {
-    let parts = |t| directions(t).into_iter().map(|(p, rtl)| (p.to_string(), rtl)).collect::<Vec<_>>();
+    let parts = |t: &str| directions(t).into_iter().map(|(p, rtl)| (t[p].to_string(), rtl)).collect::<Vec<_>>();
     assert_eq!(parts("ab"), [("ab".to_string(), false)]);
     assert_eq!(parts("ab \u{5d0}\u{5d1} cd"), [("ab ".into(), false), ("\u{5d0}\u{5d1}".into(), true), (" cd".into(), false)]);
     assert_eq!(parts("\u{5d0}\u{5d1} cd"), [("cd".into(), false), ("\u{5d0}\u{5d1} ".into(), true)]);
     assert!(parts("").is_empty());
+}
+
+#[test]
+fn parts_drawn_one_by_one_stand_in_the_order_of_the_line() {
+    assert_eq!(in_order(&["ab ", "cd"]), [(0, "ab "), (1, "cd")]);
+    assert_eq!(in_order(&["\u{5d0} ", "\u{5d1}"]), [(1, "\u{5d1}"), (0, "\u{5d0} ")]);
+    assert_eq!(in_order(&["ab ", "\u{5d0} ", "\u{5d1}", " cd"]), [(0, "ab "), (2, "\u{5d1}"), (1, "\u{5d0} "), (3, " cd")]);
+    assert_eq!(in_order(&["\u{5d0} 12"]), [(0, "12"), (0, "\u{5d0} ")]);
 }
 
 #[test]

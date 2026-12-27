@@ -337,10 +337,10 @@ impl Code {
             if ui.add_enabled(ticked > 0, crate::theme::kit::Button::new(label)).on_disabled_hover_text(why).clicked() {
                 replace = true;
             }
-            if !self.folder.note.is_empty() {
-                ui.label(RichText::new(&self.folder.note).color(theme::TEXT_MUTED));
-            }
         });
+        if !self.folder.note.is_empty() {
+            ui.add(egui::Label::new(RichText::new(&self.folder.note).color(theme::TEXT_MUTED)).wrap());
+        }
         if go {
             if let Err(e) = pattern(&self.folder.q) {
                 self.folder.note = format!("{e:#}").lines().last().unwrap_or("bad pattern").to_string();

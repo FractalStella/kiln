@@ -7,9 +7,10 @@ use eframe::egui::{self, RichText};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
-const NO_TESTS: &str = "No tests found. Name a script test_*.gd, extend KilnTest and give it functions that start with test_";
+/// What to do when no tests were found.
+const NO_TESTS: &str = "Name a script test_*.gd, extend KilnTest and give it functions that start with test_";
 /// In a folder that is no game, a test script would not be run either.
-const NOT_TESTABLE: &str = "No tests found. Open the folder of a game or of a C# project to run its tests";
+const NOT_TESTABLE: &str = "Open the folder of a game or of a C# project to run its tests";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct TestResult {
@@ -317,7 +318,8 @@ impl Code {
             ui.label(RichText::new(problem).color(theme::DANGER));
         }
         if let Some(why) = self.checks.no_tests {
-            ui.label(RichText::new(why).color(theme::TEXT_MUTED));
+            theme::empty_note(ui, "check", "No tests found", why);
+            return;
         }
         let root = self.root.clone().unwrap_or_default();
         let mut jump: Option<(PathBuf, usize)> = None;

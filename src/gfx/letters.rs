@@ -4,6 +4,7 @@ use ab_glyph::{Font, FontArc, FontVec, GlyphId, PxScale, ScaleFont, point};
 use eframe::egui::epaint::text::{FallbackRequest, FontProvider};
 use eframe::egui::{FontData, FontFamily};
 use std::collections::HashMap;
+use std::ops::Range;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use unicode_bidi::BidiClass;
 
@@ -101,14 +102,36 @@ fn screen_faces() -> &'static [Arc<Face>] {
     })
 }
 
-/// `text` (one line) cut where its direction changes, in the order it is drawn, and whether each part runs right to left.
-fn directions(text: &str) -> Vec<(&str, bool)> {
+/// Where the direction of `text` (one line) changes: its parts in the order they are drawn, and whether each runs right
+/// to left.
+fn directions(text: &str) -> Vec<(Range<usize>, bool)> {
     if text.is_empty() {
         return Vec::new();
     }
     let bidi = unicode_bidi::ParagraphBidiInfo::new(text, None);
     let (levels, runs) = bidi.visual_runs(0..text.len());
-    runs.into_iter().map(|r| (&text[r.clone()], levels[r.start].is_rtl())).collect()
+    runs.into_iter().map(|r| (r.clone(), levels[r.start].is_rtl())).collect()
+}
+
+/// The parts of a line that are drawn one by one (each in its own font, say), in the order they stand from left to
+/// right: which part, and what of it. Numbers in a right-to-left part stand on their own.
+pub fn in_order<'a>(parts: &[&'a str]) -> Vec<(usize, &'a str)> {
+    let mut out = Vec::new();
+    for (run, rtl) in directions(&parts.concat()) {
+        let first = out.len();
+        let mut start = 0;
+        for (n, part) in parts.iter().enumerate() {
+            let (from, to) = (run.start.max(start), run.end.min(start + part.len()));
+            if from < to {
+                out.push((n, &part[from - start..to - start]));
+            }
+            start += part.len();
+        }
+        if rtl {
+            out[first..].reverse();
+        }
+    }
+    out
 }
 
 impl Letters {
@@ -178,7 +201,7 @@ impl Letters {
         let text: String = text.chars().filter(|c| !c.is_control()).collect();
         let mut x = 0.0;
         for (part, rtl) in directions(&text) {
-            let mut pieces = self.pieces(part);
+            let mut pieces = self.pieces(&text[part]);
             if rtl {
                 pieces.reverse();
             }

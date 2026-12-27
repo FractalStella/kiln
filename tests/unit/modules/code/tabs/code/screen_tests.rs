@@ -198,19 +198,24 @@ fn a_changed_terminal_key_works_in_the_terminal() {
     let action = CODE.find("terminal").unwrap();
     keymap::set(CODE.id, action, Some(egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::F8)));
     let ctx = s.ctx.clone();
-    let mut wants = |key| {
+    let mut wants = |events: Vec<egui::Event>| {
         s.code.want_panel = None;
-        let input = egui::RawInput { events: command(key), ..Default::default() };
+        let input = egui::RawInput { events, ..Default::default() };
         crate::theme::run_headless(&ctx, input, |ui| {
             ui.ctx().memory_mut(|m| m.request_focus(terminal));
             s.code.keys(ui.ctx());
         });
         s.code.want_panel
     };
-    let (old, new) = (wants(egui::Key::Backtick), wants(egui::Key::F8));
+    let mut with_shift = command(egui::Key::F8);
+    if let egui::Event::Key { modifiers, .. } = &mut with_shift[0] {
+        modifiers.shift = true;
+    }
+    let (old, new, shifted) = (wants(command(egui::Key::Backtick)), wants(command(egui::Key::F8)), wants(with_shift));
     keymap::set(CODE.id, action, action.keys);
     assert_eq!(old, None, "the old key does nothing any more");
     assert_eq!(new, Some(docks::OUTPUT));
+    assert_eq!(shifted, None, "other keys belong to the shell");
 }
 
 fn command(key: egui::Key) -> Vec<egui::Event> {
