@@ -1216,7 +1216,8 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
     h.run_steps(3);
     let mut seen = std::collections::HashSet::new();
     seen.insert(focused(&h).expect("the brick did not take focus").0);
-    for key in [egui::Key::ArrowDown, egui::Key::ArrowRight, egui::Key::ArrowUp, egui::Key::ArrowLeft] {
+    // Down went into the row under the pinned one. The wall may have no third row, so go up first and round from there.
+    for key in [egui::Key::ArrowUp, egui::Key::ArrowRight, egui::Key::ArrowDown, egui::Key::ArrowLeft] {
         let from = focused(&h).expect("focus left the wall");
         h.key_press(key);
         h.run_steps(3);
