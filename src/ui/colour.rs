@@ -8,7 +8,7 @@
 pub mod wheel;
 
 use crate::theme::{self, BORDER_WIDTH, kit, size};
-use crate::util::color::{hex_digits, parse_hex, rgb_hex};
+use crate::util::color::{hex_digits, parse_hex, rgb_hex, to_byte};
 use eframe::egui::{self, Color32, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2, vec2};
 use wheel::Hsv;
 
@@ -91,15 +91,12 @@ impl Colour for Color32 {
         }
     }
 }
-fn byte(v: f32) -> u8 {
-    (v.clamp(0.0, 1.0) * 255.0).round() as u8
-}
 fn unit(v: u8) -> f32 {
     f32::from(v) / 255.0
 }
 impl Colour for [f32; 3] {
     fn rgba(&self) -> Option<[u8; 4]> {
-        Some(opaque(self.map(byte)))
+        Some(opaque(self.map(to_byte)))
     }
     fn set(&mut self, rgba: Option<[u8; 4]>) {
         if let Some([r, g, b, _]) = rgba {
@@ -110,7 +107,7 @@ impl Colour for [f32; 3] {
 impl Colour for [f32; 4] {
     const ALPHA: bool = true;
     fn rgba(&self) -> Option<[u8; 4]> {
-        Some(self.map(byte))
+        Some(self.map(to_byte))
     }
     fn set(&mut self, rgba: Option<[u8; 4]>) {
         if let Some(c) = rgba {
@@ -340,7 +337,7 @@ fn card(ui: &mut Ui, id: egui::Id, button: &Response, now: Option<[u8; 4]>, alph
         if alpha {
             let mut percent = unit(a) * 100.0;
             if ui.add(theme::BarSlider::new(&mut percent, 0.0..=100.0, "Opacity").suffix(" %")).changed() {
-                a = byte(percent / 100.0);
+                a = to_byte(percent / 100.0);
                 dimmed = true;
             }
         }

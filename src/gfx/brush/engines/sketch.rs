@@ -14,6 +14,7 @@ const STEP: f32 = 0.12;
 /// The share of a join cut off at each end, so joins float between the lines instead of touching them.
 const TRIM: f32 = 0.3;
 
+#[derive(Clone)]
 pub struct Sketch {
     rng: Rng,
     pts: Vec<(f32, f32)>,

@@ -34,7 +34,7 @@ fn a_small_kiln_tip_covers_its_true_area() {
         let mut sum = 0.0;
         for y in -4..=4 {
             for x in -4..=4 {
-                sum += tip_cover(x as f32 + 0.3, y as f32 + 0.1, radius, 1.0, 0.0, 1.0);
+                sum += tip_cover(x as f32 + 0.3, y as f32 + 0.1, radius, 1.0, (0.0, 1.0), 1.0);
             }
         }
         let area = std::f32::consts::PI * radius * radius;
@@ -43,10 +43,36 @@ fn a_small_kiln_tip_covers_its_true_area() {
 }
 
 #[test]
+fn the_sure_parts_of_a_tip_agree_with_its_true_cover() {
+    for (r, round, hard) in [
+        (0.5f32, 0.4f32, 1.0f32),
+        (3.0, 1.0, 1.0),
+        (13.0, 0.4, 1.0),
+        (30.0, 0.05, 1.0),
+        (20.0, 0.6, 0.5),
+        (36.0, 0.018, 0.38),
+        (30.0, 0.9995, 1.0),
+    ] {
+        let turn = 0.7f32.sin_cos();
+        let sure = SureParts::of(r, round, 0.0, hard);
+        for i in 0..200 * 200 {
+            let (dx, dy) = ((i % 200) as f32 * 0.37 - 37.0, (i / 200) as f32 * 0.37 - 37.0);
+            let cover = tip_cover(dx, dy, r, round, turn, hard);
+            assert!(cover == 0.0 || dx.abs() <= sure.half_row(dy), "{r} {round} at {dx}, {dy} is out of its row");
+            match sure.at(dx, dy, turn) {
+                Some(true) => assert_eq!(cover, 1.0, "{r} {round} at {dx}, {dy}"),
+                Some(false) => assert_eq!(cover, 0.0, "{r} {round} at {dx}, {dy}"),
+                None => {}
+            }
+        }
+    }
+}
+
+#[test]
 fn a_flat_kiln_tip_is_thin_across_its_angle() {
-    assert!(tip_cover(6.0, 0.0, 8.0, 0.25, 0.0, 1.0) > 0.9, "long along its angle");
-    assert_eq!(tip_cover(0.0, 4.0, 8.0, 0.25, 0.0, 1.0), 0.0, "thin across it");
-    assert!(tip_cover(0.0, 6.0, 8.0, 0.25, std::f32::consts::FRAC_PI_2, 1.0) > 0.9);
+    assert!(tip_cover(6.0, 0.0, 8.0, 0.25, (0.0, 1.0), 1.0) > 0.9, "long along its angle");
+    assert_eq!(tip_cover(0.0, 4.0, 8.0, 0.25, (0.0, 1.0), 1.0), 0.0, "thin across it");
+    assert!(tip_cover(0.0, 6.0, 8.0, 0.25, (1.0, 0.0), 1.0) > 0.9);
 }
 
 #[test]

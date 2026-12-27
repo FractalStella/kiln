@@ -41,6 +41,9 @@ pub(super) struct ProjectUi {
     pub(super) import_history: Option<Waiting>,
 }
 
+/// The height the "Updating the game's files" card takes in the bottom left corner.
+pub(super) const BUSY_ROOM: f32 = 48.0;
+
 impl Shell {
     pub(super) fn save_workspace(&self) {
         workspace::announce(&self.ws);
@@ -545,6 +548,7 @@ impl Shell {
             }
         }
         if crate::auto_export::waiting() > 0 {
+            // Bottom left like the developer overlay, which keeps `BUSY_ROOM` clear for it.
             egui::Area::new(egui::Id::unique("kiln_export_busy"))
                 .anchor(egui::Align2::LEFT_BOTTOM, egui::vec2(12.0, -12.0))
                 .order(egui::Order::Foreground)

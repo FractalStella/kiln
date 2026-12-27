@@ -347,7 +347,7 @@ impl Paint {
                             let b = *b;
                             self.pick_at(d, x, y, b);
                         }
-                        Some(Drag::Draw(_)) => self.move_draw(d, x, y, shift),
+                        Some(Drag::Draw(_)) => self.follow_draw(d, x, y, shift),
                         Some(Drag::Folder { from, .. }) => {
                             let from = *from;
                             self.drag = Some(Drag::Folder { from, to: (x, y) });
@@ -383,6 +383,7 @@ impl Paint {
                 _ => {}
             }
         }
+        self.show_drawn(d);
         // A release that never came (let go outside the window, or the window lost the focus) still ends the drag.
         // While the pen is down its system mouse copy can report stray button changes, so then only focus counts.
         let pen_down = self.pen.pen_at.is_some();

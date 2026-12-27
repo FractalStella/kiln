@@ -22,8 +22,8 @@ impl Canvas for Pic {
     fn get(&self, x: i32, y: i32) -> [u8; 4] {
         self.px[(y * self.w + x) as usize]
     }
-    fn put(&mut self, x: i32, y: i32, px: [u8; 4]) {
-        self.px[(y * self.w + x) as usize] = px;
+    fn open(&mut self, _: &[crate::gfx::brush::live::Span]) -> &mut [[u8; 4]] {
+        &mut self.px
     }
 }
 

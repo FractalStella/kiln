@@ -2,8 +2,9 @@
 //! what each name in `engines::FILTER_NAMES` does, with the same functions as the Filter menu (adjust.rs). One
 //! "amount" (0 to 1) stands for each filter's main setting.
 use super::adjust::{self, Kind, Params};
-use super::ops::Img;
-use crate::gfx::brush::engines::{self, Filters};
+use super::effects;
+use super::ops::{self, Img};
+use crate::gfx::brush::engines::{self, Filters, Whole};
 
 /// The Filter menu entry for each name in `engines::FILTER_NAMES`, in the same order.
 const KINDS: [Kind; 15] = [
@@ -49,19 +50,44 @@ fn params(kind: usize, amount: f32) -> (Kind, Params) {
     (kind, p)
 }
 
-fn run(kind: usize, amount: f32, px: &[[u8; 4]], w: usize, h: usize, at: [i32; 2]) -> Vec<[u8; 4]> {
+fn run(kind: usize, amount: f32, px: &[[u8; 4]], w: usize, h: usize, at: [i32; 2], whole: &Whole) -> Vec<[u8; 4]> {
     let (kind, p) = params(kind, amount);
-    let img = Img { w: w as i32, h: h as i32, d: px.iter().flatten().copied().collect() };
-    // A fixed seed: the stroke repaints the same area as it goes, and the noise must not shimmer.
-    adjust::run(kind, &p, img, 1, at).d.chunks_exact(4).map(|c| [c[0], c[1], c[2], c[3]]).collect()
+    let mut img = Img { w: w as i32, h: h as i32, d: px.iter().flatten().copied().collect() };
+    let done = match kind {
+        // These two follow from the whole picture, not from the part the brush asks for.
+        Kind::Chromatic => {
+            effects::chromatic_part(&mut img, p.fringe, at, whole.size);
+            img
+        }
+        Kind::Quantize => {
+            ops::quantize_palette(&mut img, &whole.colours);
+            img
+        }
+        // A fixed seed: the parts of a stroke are made apart, and their noise must fit together.
+        _ => adjust::run(kind, &p, img, 1, at),
+    };
+    done.d.chunks_exact(4).map(|c| [c[0], c[1], c[2], c[3]]).collect()
 }
 
 fn reach(kind: usize, amount: f32) -> i32 {
     let (kind, p) = params(kind, amount);
-    adjust::reach(kind, &p)
+    if kind == Kind::Chromatic { p.fringe.ceil() as i32 + 1 } else { adjust::reach(kind, &p) }
+}
+
+fn colours(kind: usize, amount: f32, sample: &dyn Fn() -> Vec<[u8; 4]>) -> Vec<[u8; 3]> {
+    let (kind, p) = params(kind, amount);
+    if kind != Kind::Quantize {
+        return vec![];
+    }
+    let px: Vec<u8> = sample().into_iter().flatten().collect();
+    crate::util::color::main_colours(&px, p.quant_cols.max(2) as usize)
 }
 
 /// Hands the brush engine the filters; Paint calls it once when it starts.
 pub(super) fn register() {
-    engines::set_filters(Filters { run, reach });
+    engines::set_filters(Filters { run, reach, colours });
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/paint/tabs/paint/filter_brush/tests.rs"]
+mod tests;

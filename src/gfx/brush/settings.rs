@@ -624,7 +624,7 @@ pub const TABLE: &[S] = &[
     s("wc_opacity", "Edges & effects", "Transparency effect", n(0.0, 100.0, 50.0, "%"), "How much the middle clears"),
     s("wc_dark", "Edges & effects", "Darkness effect", n(0.0, 100.0, 30.0, "%"), "How much darker the edge gets"),
     s("wc_blur", "Edges & effects", "Blur", n(0.0, 50.0, 2.0, "px"), "Softens the edge"),
-    s("wc_release", "Edges & effects", "Only when the pen lifts", K::B(true), "The edge appears when the stroke ends"),
+    s("wc_release", "Edges & effects", "Only when the pen lifts", K::B(false), "The edge appears when the stroke ends, not while you draw"),
     s("stabilize", "Stabilization", "Stabiliser", n(0.0, 100.0, 0.0, ""), "Steadies a shaky line"),
     s(
         "stab_mode",

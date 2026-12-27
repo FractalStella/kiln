@@ -322,10 +322,11 @@ impl Paint {
             stroke.clear_colours(a[3] == 0, o[3] == 0);
             stroke.dab(&mut doc.buf, from, self.start_force(), sel);
             if start != to {
-                stroke.move_to(&mut doc.buf, mirrored(to, flip, shift), self.force(), sel, false);
+                stroke.follow(&mut doc.buf, mirrored(to, flip, shift), self.force(), sel, false);
             }
             out.push((flip, shift, stroke));
         }
+        soft::Stroke::show_together(out.iter_mut().map(|(_, _, s)| s), &mut doc.buf, sel);
         out
     }
     /// An airbrush brush (Build-up on) keeps adding paint while the pen rests; true while one is doing so, so the
@@ -341,7 +342,7 @@ impl Paint {
             on |= stroke.rest(&mut doc.buf, force, sel);
         }
         if on {
-            doc.buf.keep_inside_guard();
+            self.show_drawn(doc);
         }
         on
     }
@@ -378,12 +379,13 @@ impl Paint {
             d.raw = line[line.len() - 1];
             for p in &line[1..] {
                 for (flip, shifted, stroke) in &mut d.soft {
-                    stroke.move_to(&mut doc.buf, mirrored(*p, *flip, *shifted), force, sel, true);
+                    stroke.follow(&mut doc.buf, mirrored(*p, *flip, *shifted), force, sel, true);
                     if sharp {
                         stroke.corner(&mut doc.buf, sel);
                     }
                 }
             }
+            soft::Stroke::show_together(d.soft.iter_mut().map(|(_, _, s)| s), &mut doc.buf, sel);
         } else {
             let mut shape_opts = eo.clone();
             shape_opts.fill_shape = false;
@@ -396,7 +398,22 @@ impl Paint {
         doc.buf.keep_inside_guard();
         self.note("Snapped to a shape");
     }
+    /// The pen moved, and the picture shows it.
     pub(super) fn move_draw(&mut self, doc: &mut Doc, x: i32, y: i32, shift: bool) {
+        self.follow_draw(doc, x, y, shift);
+        self.show_drawn(doc);
+    }
+    /// Shows what the smooth brush laid since the last time: once a frame, however many points the pen sent in it.
+    pub(super) fn show_drawn(&mut self, doc: &mut Doc) {
+        let sel = self.pick.sel;
+        let Some(Drag::Draw(d)) = &mut self.drag else { return };
+        if d.snapped || d.soft.is_empty() {
+            return;
+        }
+        soft::Stroke::show_together(d.soft.iter_mut().map(|(_, _, s)| s), &mut doc.buf, sel);
+        doc.buf.keep_inside_guard();
+    }
+    pub(super) fn follow_draw(&mut self, doc: &mut Doc, x: i32, y: i32, shift: bool) {
         let sel = self.pick.sel;
         let (lean_now, pace) = (self.canvas_lean(), self.pace);
         let force = self.force();
@@ -437,9 +454,8 @@ impl Paint {
                 stroke.lean(leaned(lean, *flip));
                 stroke.barrel(crate::platform::tablet::barrel());
                 stroke.pace(pace);
-                stroke.move_to(&mut doc.buf, mirrored(fine, *flip, *shifted), force, sel, true);
+                stroke.follow(&mut doc.buf, mirrored(fine, *flip, *shifted), force, sel, true);
             }
-            doc.buf.keep_inside_guard();
             return;
         }
         let mut new_sel = None;
@@ -600,7 +616,7 @@ impl Paint {
                 if !d.soft.is_empty() {
                     let (force, sel) = (self.force(), self.pick.sel);
                     for (flip, shift, stroke) in &mut d.soft {
-                        stroke.move_to(&mut doc.buf, mirrored(d.raw, *flip, *shift), force, sel, false);
+                        stroke.follow(&mut doc.buf, mirrored(d.raw, *flip, *shift), force, sel, false);
                     }
                     // Wet paper belongs to one canvas: another canvas starts dry.
                     if self.damp.0 != self.canvases.cur {

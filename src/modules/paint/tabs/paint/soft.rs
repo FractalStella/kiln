@@ -40,9 +40,20 @@ impl Stroke {
     pub fn rest(&mut self, b: &mut PixBuf, pressure: f32, sel: Option<Rect>) -> bool {
         self.0.rest(b, pressure, clip(sel))
     }
-    /// `steady` false skips the steadying, for the first and last points of a stroke.
+    /// `follow`, and the picture shows it.
+    #[cfg(test)]
     pub fn move_to(&mut self, b: &mut PixBuf, to: (f32, f32), pressure: f32, sel: Option<Rect>, steady: bool) {
         self.0.move_to(b, to, pressure, clip(sel), steady);
+    }
+    /// The pen moved: `show_together` shows every point a frame got at once. `steady` false skips the steadying, for the
+    /// first and last points of a stroke.
+    pub fn follow(&mut self, b: &mut PixBuf, to: (f32, f32), pressure: f32, sel: Option<Rect>, steady: bool) {
+        self.0.follow(b, to, pressure, clip(sel), steady);
+    }
+    /// Shows the frame's paint, up to the pointer. `copies` are the mirrored copies of one stroke.
+    pub fn show_together<'a>(copies: impl Iterator<Item = &'a mut Stroke>, b: &mut PixBuf, sel: Option<Rect>) {
+        let mut copies: Vec<&mut live::Stroke> = copies.map(|s| &mut s.0).collect();
+        live::Stroke::show_together(&mut copies, b, clip(sel));
     }
     /// The stroke turns sharply here: the curve between pen points does not round the corner.
     pub fn corner(&mut self, b: &mut PixBuf, sel: Option<Rect>) {

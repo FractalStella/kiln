@@ -501,8 +501,11 @@ impl crate::gfx::brush::live::Canvas for PixBuf {
     fn get(&self, x: i32, y: i32) -> [u8; 4] {
         PixBuf::get(self, x, y)
     }
-    fn put(&mut self, x: i32, y: i32, px: [u8; 4]) {
-        PixBuf::put(self, x, y, px)
+    fn open(&mut self, parts: &[crate::gfx::brush::live::Span]) -> &mut [[u8; 4]] {
+        for (x0, y0, x1, y1) in parts {
+            self.touch(Rect::new(*x0, *y0, x1 - x0 + 1, y1 - y0 + 1));
+        }
+        self.px.as_chunks_mut().0
     }
 }
 

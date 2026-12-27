@@ -45,6 +45,7 @@ impl Flat {
     }
 }
 
+#[derive(Clone)]
 pub struct Wet {
     load: f32,
     drag: f32,

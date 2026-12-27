@@ -7,6 +7,10 @@ impl Paint {
         if let Some(d) = self.sync(cx) {
             self.canvases.docs.insert(d.id, d);
         }
+        if let Some(layers) = crate::dev_env("KILN_PAINT_SPEED").ok().and_then(|n| n.parse().ok()) {
+            self.speed_canvas(cx, layers);
+            return;
+        }
         let id = self.add_tex(cx, "scenario_stone", 64, 64, {
             let mut px = Vec::with_capacity(64 * 64 * 4);
             for y in 0..64 {
@@ -91,6 +95,21 @@ impl Paint {
         if crate::dev_env("KILN_PAINT_BENCH").is_ok() {
             self.bench(cx);
         }
+        self.canvases.cur = Some(id);
+        self.view.fit_pending = true;
+    }
+    /// A 2048 px canvas with `layers` see-through layers over its white one, fitted: what the `paint_app_frame_speed` benchmark
+    /// draws on.
+    fn speed_canvas(&mut self, cx: &mut TabCtx, layers: usize) {
+        let n = 2048;
+        let id = self.add_tex(cx, "speed_2048", n, n, vec![255; (n * n * 4) as usize]);
+        let Some(mut doc) = self.load_doc(cx, id) else { return };
+        for _ in 1..layers {
+            doc.stack.add(&mut doc.buf, Some([30u8, 60, 90, 60].repeat((n * n) as usize)), None);
+        }
+        self.select_tool(Tool::Brush);
+        Self::publish(&mut doc, cx);
+        self.canvases.docs.insert(id, doc);
         self.canvases.cur = Some(id);
         self.view.fit_pending = true;
     }

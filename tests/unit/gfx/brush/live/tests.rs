@@ -68,7 +68,7 @@ fn the_pixel_grid_keeps_neighbours_apart_and_its_bounds() {
 fn a_round_tip_reaches_nothing_past_radius_plus_one() {
     let r = 20.0f32;
     for (dx, dy) in [(21.0, 0.0), (15.0, 15.0), (0.0, -21.5)] {
-        assert_eq!(engine::tip_cover(dx, dy, r, 1.0, 0.0, 0.0), 0.0);
+        assert_eq!(engine::tip_cover(dx, dy, r, 1.0, (0.0, 1.0), 0.0), 0.0);
     }
 }
 
@@ -85,9 +85,8 @@ impl Canvas for BenchCanvas {
         let i = ((y * self.w + x) * 4) as usize;
         [self.px[i], self.px[i + 1], self.px[i + 2], self.px[i + 3]]
     }
-    fn put(&mut self, x: i32, y: i32, px: [u8; 4]) {
-        let i = ((y * self.w + x) * 4) as usize;
-        self.px[i..i + 4].copy_from_slice(&px);
+    fn open(&mut self, _: &[Span]) -> &mut [[u8; 4]] {
+        self.px.as_chunks_mut().0
     }
 }
 
@@ -354,8 +353,105 @@ fn the_curve_between_pen_points_runs_through_them_and_bends_towards_the_next() {
     assert!(y.abs() < 1e-4);
 }
 
+/// Every frame the paint reaches the pointer, though the stabilizer holds the line back and its last piece waits for the
+/// next point. That is a guess and leaves nothing behind: the finished stroke is the one drawn without ever showing it,
+/// with mirrored copies that cross too.
 #[test]
-fn the_last_piece_waits_for_the_pen_to_lift_and_is_drawn_once() {
+fn the_paint_reaches_the_pointer_and_the_guess_leaves_nothing_behind() {
+    let untouched = patchwork(260, 150);
+    for b in crate::gfx::brush::kiln::builtins() {
+        let mut b = b.clone();
+        b.vals.set(key::SIZE, 30.0);
+        b.vals.set(key::STABILIZE, 50.0);
+        let draw = |guess: bool| {
+            let group = Group::new();
+            group.with(|g| g.seed = 7);
+            let mut c = patchwork(260, 150);
+            // The second copy is the first one mirrored top to bottom.
+            let at = |k: usize, (x, y): (f32, f32)| if k == 0 { (x, y) } else { (x, 150.0 - y) };
+            let start = (30.0, 40.0);
+            let mut copies = [0, 1].map(|k| Stroke::new(&b, at(k, start), [200, 40, 20], [20, 40, 200], false, false, &group));
+            for (k, s) in copies.iter_mut().enumerate() {
+                s.dab(&mut c, at(k, start), 0.8, None);
+            }
+            let pen = [(70.0, 50.0), (110.0, 90.0), (160.0, 60.0), (220.0, 100.0)];
+            for p in pen {
+                copies.iter_mut().enumerate().for_each(|(k, s)| s.follow(&mut c, at(k, p), 0.8, None, true));
+                if guess {
+                    Stroke::show_together(&mut copies.iter_mut().collect::<Vec<_>>(), &mut c, None);
+                } else {
+                    copies[0].show_laid(&mut c);
+                }
+            }
+            let near = (212..229).flat_map(|x| (92..109).map(move |y| (x, y)));
+            let there = near.filter(|&(x, y)| c.get(x, y) != untouched.get(x, y)).count();
+            copies.iter_mut().enumerate().for_each(|(k, s)| s.move_to(&mut c, at(k, pen[3]), 0.8, None, false));
+            Stroke::finish_together(&mut copies.iter_mut().collect::<Vec<_>>(), &mut c, None, &mut Damp::default(), 0.0);
+            (there, c.px)
+        };
+        let ((shown, with), (waiting, without)) = (draw(true), draw(false));
+        if b.name == "Hard round" {
+            assert!(shown > 150 && waiting == 0, "{shown} and {waiting} pixels painted at the pointer");
+        }
+        // The box blur's running sums round differently from another start, so a colour step of one is the same.
+        let worst = with.iter().zip(&without).map(|(a, b)| a.abs_diff(*b)).max();
+        assert!(worst <= Some(1), "{}: {worst:?} steps apart", b.name);
+    }
+}
+
+/// A copy that starts while another's tail stands keeps its first stamp, though both lie in one tile.
+#[test]
+fn a_copy_started_beside_a_tail_keeps_its_first_stamp() {
+    let mut b = builtin("kiln-builtin-hard-round");
+    b.vals.set(key::SIZE, 10.0);
+    b.vals.set(key::SPACING, 400.0);
+    let group = Group::new();
+    let mut c = BenchCanvas { w: 200, h: 60, px: vec![255; 200 * 60 * 4] };
+    let mut copies = [15.0, 45.0].map(|y| {
+        let mut s = Stroke::new(&b, (20.0, y), [0; 3], [0; 3], false, false, &group);
+        s.dab(&mut c, (20.0, y), 1.0, None);
+        s.move_to(&mut c, (150.0, y), 1.0, None, false);
+        s
+    });
+    Stroke::finish_together(&mut copies.iter_mut().collect::<Vec<_>>(), &mut c, None, &mut Damp::default(), 0.0);
+    assert_ne!(c.get(20, 15), [255; 4]);
+    assert_ne!(c.get(20, 45), [255; 4]);
+}
+
+/// The memory kept for the next frame's tail is no more than the last tail's, however long the stroke.
+#[test]
+fn a_long_stroke_does_not_hoard_tiles() {
+    let mut b = builtin("kiln-builtin-hard-round");
+    b.vals.set(key::SIZE, 60.0);
+    let mut c = BenchCanvas { w: 2000, h: 200, px: vec![255; 2000 * 200 * 4] };
+    let mut s = Stroke::new(&b, (50.0, 100.0), [0; 3], [0; 3], false, false, &Group::new());
+    s.dab(&mut c, (50.0, 100.0), 1.0, None);
+    for x in 6..190 {
+        s.move_to(&mut c, (x as f32 * 10.0, 100.0), 1.0, None, false);
+        let kept = s.group.with(|g| g.spare.len());
+        assert!(kept <= 12, "{kept} tiles at {x}");
+    }
+}
+
+/// An airbrush that rests keeps its paint at the pointer, though the stabilizer holds the line back.
+#[test]
+fn a_resting_airbrush_still_reaches_the_pointer() {
+    let mut b = builtin("kiln-builtin-hard-round");
+    b.vals.set(key::SIZE, 10.0);
+    b.vals.set(key::STABILIZE, 80.0);
+    b.vals.set(key::BUILD_UP, 1.0);
+    let mut c = BenchCanvas { w: 200, h: 60, px: vec![255; 200 * 60 * 4] };
+    let mut s = Stroke::new(&b, (20.0, 30.0), [0; 3], [0; 3], false, false, &Group::new());
+    s.dab(&mut c, (20.0, 30.0), 1.0, None);
+    s.move_to(&mut c, (150.0, 30.0), 1.0, None, true);
+    assert_ne!(c.get(150, 30), [255; 4]);
+    s.dab(&mut c, s.pen, 1.0, None);
+    s.show_frame(&mut c, None);
+    assert_ne!(c.get(150, 30), [255; 4]);
+}
+
+#[test]
+fn lifting_the_pen_draws_the_last_piece_once() {
     let b = crate::gfx::brush::kiln::builtins().iter().find(|b| b.name == "Airbrush").cloned().unwrap();
     let draw = |finishes: usize| {
         let mut c = BenchCanvas { w: 200, h: 60, px: vec![255; 200 * 60 * 4] };
@@ -363,16 +459,14 @@ fn the_last_piece_waits_for_the_pen_to_lift_and_is_drawn_once() {
         s.dab(&mut c, (20.0, 30.0), 1.0, None);
         s.move_to(&mut c, (90.0, 30.0), 1.0, None, false);
         s.move_to(&mut c, (180.0, 30.0), 1.0, None, false);
-        let before = c.get(175, 30);
         for _ in 0..finishes {
             s.finish(&mut c, None);
         }
-        (before, c.px)
+        c.px
     };
-    let (waiting, once) = draw(1);
-    assert_eq!(waiting, [255, 255, 255, 255], "the piece towards the newest point waits for the next one");
-    assert_ne!(&once[(30 * 200 + 175) * 4..][..4], &[255, 255, 255, 255], "lifting the pen draws it");
-    assert!(draw(2).1 == once, "a second finish draws nothing more");
+    let once = draw(1);
+    assert_ne!(&once[(30 * 200 + 175) * 4..][..4], &[255, 255, 255, 255]);
+    assert!(draw(2) == once, "a second finish draws nothing more");
 }
 
 /// A smearing brush pushes the picture along the stroke: red dragged into blue lands well past the line between.
@@ -445,4 +539,190 @@ fn a_tap_with_a_dual_brush_paints() {
     s.dab(&mut c, (30.0, 30.0), 1.0, None);
     s.finish(&mut c, None);
     assert!(c.px.chunks(4).any(|p| p[0] < 128), "the tap painted nothing");
+}
+
+/// A picture with many colours and see-through parts, so a pixel read from the wrong place shows.
+fn patchwork(w: i32, h: i32) -> BenchCanvas {
+    let px = (0..w * h)
+        .flat_map(|i| {
+            let k = ((i % w / 9 + i / w / 7 * 31) as u32).wrapping_mul(2_654_435_761);
+            [(k >> 8) as u8, (k >> 16) as u8, (k >> 24) as u8, if k & 3 == 0 { 90 } else { 255 }]
+        })
+        .collect();
+    BenchCanvas { w, h, px }
+}
+
+#[test]
+fn stamps_laid_on_every_core_match_stamps_laid_in_one_go() {
+    let mut b = crate::gfx::brush::kiln::builtins().iter().find(|b| b.name == "Hard round").unwrap().clone();
+    b.vals.set(key::EDGE_ROUGH, 60.0);
+    b.vals.set(key::SPECKLE, 30.0);
+    let c = patchwork(300, 200);
+    let mut s = Stroke::new(&b, (60.0, 60.0), [200, 40, 20], [20, 40, 200], false, false, &Group::new());
+    let mut dabs = vec![];
+    for i in 0..12 {
+        s.planner.stamp_at(&s.brush, &s.look, pt(20.0 + i as f32 * 23.0, 30.0 + i as f32 * 13.0), &|_, _| [0.0; 4], &mut dabs);
+    }
+    dabs.iter_mut().for_each(|d| d.r = 55.0);
+    assert!(worth_sharing(&s.brush, &dabs));
+    let clip = Some([10, 5, 270, 190]);
+    let (mut one, mut many) = (Grid::default(), Grid::default());
+    one.fit(300, 200);
+    many.fit(300, 200);
+    let touched = engine::paint_on(&s.brush, &s.pics, None, &mut Cells { cells: &mut one, canvas: &c, clip }, &dabs);
+    let shared = s.lay_tiles(&mut many, &c, &dabs, clip);
+    // Outside the selection nothing is painted, so what they say of it does not matter.
+    let kept = |r: Span| overlap(r, (10, 5, 279, 194));
+    assert_eq!(
+        touched.and_then(|t| kept((t.0 as i32, t.1 as i32, t.2 as i32, t.3 as i32))),
+        shared.into_iter().reduce(union).and_then(kept)
+    );
+    assert!(s.lay_tiles(&mut many, &c, &[], clip).is_empty());
+    assert_eq!(one.bounds, many.bounds);
+    for (x, y) in (0..200).flat_map(|y| (0..300).map(move |x| (x, y))) {
+        let px = |g: &Grid| g.get(x, y).map(|c| (c.base, c.px));
+        assert_eq!(px(&one), px(&many), "at {x}, {y}");
+    }
+}
+
+/// Paint shows a stroke once a frame, whatever number of points the pen sent in it.
+#[test]
+fn a_stroke_shown_once_a_frame_is_the_stroke_shown_at_every_point() {
+    for b in crate::gfx::brush::kiln::builtins() {
+        let mut b = b.clone();
+        b.vals.set(key::SIZE, 40.0);
+        let draw = |every: usize| {
+            let group = Group::new();
+            group.with(|g| g.seed = 7);
+            let mut c = patchwork(260, 150);
+            let mut s = Stroke::new(&b, (40.0, 60.0), [200, 40, 20], [20, 40, 200], false, false, &group);
+            if Paints::of(&b).copies() {
+                s.copy_from(Source { off: (20, 10), all: None });
+            }
+            s.dab(&mut c, (40.0, 60.0), 0.6, None);
+            for i in 1..=12 {
+                s.follow(&mut c, (40.0 + i as f32 * 14.0, 60.0 + (i as f32 * 0.7).sin() * 30.0), 0.7, None, true);
+                if i % every == 0 {
+                    s.show_frame(&mut c, None);
+                }
+            }
+            s.finish(&mut c, None);
+            c.px
+        };
+        // The box blur's running sums round differently from another start, so a colour step of one is the same.
+        let worst = draw(1).iter().zip(draw(4)).map(|(a, b)| a.abs_diff(b)).max();
+        assert!(worst <= Some(1), "{}: {worst:?} steps apart", b.name);
+    }
+}
+
+/// A second opaque stamp on the first changes only its soft rim, so its middle is not shown again: that is most of a
+/// big brush's stroke.
+#[test]
+fn a_big_stamp_on_the_same_paint_does_not_show_its_middle_again() {
+    let mut b = builtin("kiln-builtin-hard-round");
+    b.vals.set(key::SIZE, 200.0);
+    let mut c = BenchCanvas { w: 300, h: 300, px: vec![255; 300 * 300 * 4] };
+    let mut s = Stroke::new(&b, (150.0, 150.0), [0; 3], [0; 3], false, false, &Group::new());
+    let mut dabs = vec![];
+    s.planner.walk(&s.brush, &s.look, pt(150.0, 150.0), pt(150.0, 150.0), &|_, _| [1.0; 4], &mut dabs);
+    s.lay(&mut c, &dabs, None);
+    let first = s.group.with(|g| std::mem::take(&mut g.laid));
+    s.lay(&mut c, &dabs, None);
+    let again = s.group.with(|g| std::mem::take(&mut g.laid));
+    let shows = |spans: &[Span]| spans.iter().any(|r| overlap(*r, (140, 140, 160, 160)).is_some());
+    assert!(shows(&first) && !shows(&again), "{first:?}, then {again:?}");
+}
+
+#[test]
+fn boxes_far_apart_are_shown_apart_and_near_ones_together() {
+    let (a, b, c) = ((0, 0, 10, 10), (14, 0, 20, 10), (100, 100, 110, 110));
+    assert_eq!(clusters(&[a, c, b], 2), [(100, 100, 110, 110), (0, 0, 20, 10)]);
+    // The two ends touch nothing until the middle one joins them.
+    assert_eq!(clusters(&[(0, 0, 4, 4), (20, 0, 24, 4), (6, 0, 18, 4)], 1), [(0, 0, 24, 4)]);
+}
+
+/// Mirrored copies paint into one group and are shown together.
+#[test]
+fn mirrored_copies_shown_once_a_frame_match_copies_shown_at_every_point() {
+    for name in ["Hard round", "Oil brush", "Palette knife", "Smudge"] {
+        let b = crate::gfx::brush::kiln::builtins().iter().find(|b| b.name == name).unwrap();
+        let draw = |every: usize| {
+            let group = Group::new();
+            group.with(|g| g.seed = 7);
+            let mut c = patchwork(400, 150);
+            let at = |i: usize, side: usize| {
+                let x = 60.0 + i as f32 * 9.0;
+                (if side == 0 { x } else { 400.0 - x }, 50.0 + i as f32 * 4.0)
+            };
+            let clip = Some([20, 10, 360, 130]);
+            let mut copies: Vec<Stroke> =
+                (0..2).map(|side| Stroke::new(b, at(0, side), [200, 40, 20], [20, 40, 200], false, false, &group)).collect();
+            for i in 0..=12 {
+                for (side, s) in copies.iter_mut().enumerate() {
+                    s.follow(&mut c, at(i, side), 0.7, clip, true);
+                }
+                if i % every == 0 {
+                    Stroke::show_together(&mut copies.iter_mut().collect::<Vec<_>>(), &mut c, clip);
+                }
+            }
+            Stroke::finish_together(&mut copies.iter_mut().collect::<Vec<_>>(), &mut c, clip, &mut Damp::default(), 0.0);
+            c.px
+        };
+        let worst = draw(1).iter().zip(draw(4)).map(|(a, b)| a.abs_diff(b)).max();
+        assert!(worst <= Some(1), "{name}: {worst:?} steps apart");
+    }
+}
+
+/// A big smearing stamp is written tile by tile on every core: the same paint as row by row, a selection cutting it.
+#[test]
+fn a_big_smear_is_the_same_on_every_core() {
+    let clip = Some([30, 25, 190, 200]);
+    let canvas = patchwork(300, 260);
+    let laid = |together: bool| {
+        let mut grid = Grid::default();
+        grid.fit(300, 260);
+        let mut cells = Cells { cells: &mut grid, canvas: &canvas, clip };
+        let under = super::super::engines::Copied::of(&cells, (0.0, 0.0), (299.0, 259.0));
+        let line = |y: usize, left: usize, out: &mut [Option<[f32; 4]>]| {
+            let mut read = vec![([0.0; 4], 0.0); out.len()];
+            under.add_row(left as f32 + 7.8, y as f32 - 4.1, &mut read);
+            out.iter_mut().zip(read).for_each(|(out, (sum, n))| *out = (n > 0.0).then_some(sum));
+        };
+        let area = (10, 12, 280, 240);
+        if together {
+            cells.move_box(area, &line)
+        } else {
+            engine::move_rows(&mut cells, area, &line)
+        }
+        let px: Vec<_> = (0..260).flat_map(|y| (0..300).map(move |x| (x, y))).map(|(x, y)| grid.get(x, y).map(|c| c.px)).collect();
+        (px, grid.bounds)
+    };
+    let (rows, tiles) = (laid(false), laid(true));
+    assert!(rows.0.iter().flatten().any(|p| p.whole), "nothing was smeared");
+    assert!(rows == tiles, "the tiles differ from the rows");
+}
+
+/// Lifting the pen at the pointer changes nothing (owner, 2026-12-27): what is seen while drawing is the stroke.
+/// Bleed runs out only then, and particles and scattered tips add their last few pixels.
+#[test]
+fn lifting_the_pen_leaves_the_stroke_as_it_was() {
+    let apart = ["Watercolour", "Wet wash", "Particle swarm", "Splatter", "Sponge", "Stipple", "Foliage", "Grass"];
+    for b in crate::gfx::brush::kiln::builtins().iter().filter(|b| !apart.contains(&b.name.as_str())) {
+        let mut b = b.clone();
+        b.vals.set(key::SIZE, 24.0);
+        let mut c = patchwork(320, 160);
+        let mut s = Stroke::new(&b, (40.0, 80.0), [200, 40, 20], [20, 40, 200], false, false, &Group::new());
+        s.dab(&mut c, (40.0, 80.0), 0.6, None);
+        let at = |i: i32| (40.0 + i as f32 * 12.0, 80.0 + (i as f32 * 0.5).sin() * 30.0);
+        for i in 1..=20 {
+            s.follow(&mut c, at(i), 0.6, None, true);
+            s.show_frame(&mut c, None);
+        }
+        let seen = c.px.clone();
+        // As Paint does when the pen lifts.
+        s.follow(&mut c, at(20), 0.6, None, false);
+        s.finish(&mut c, None);
+        let most = seen.iter().zip(&c.px).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
+        assert!(most <= 2, "{} changed by {most} when the pen lifted", b.name);
+    }
 }

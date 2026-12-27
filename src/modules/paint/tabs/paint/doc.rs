@@ -98,15 +98,21 @@ impl Doc {
         }
     }
     /// The pixel at (x, y), inside the canvas, as every shown layer makes it: read from the kept all-layers picture,
-    /// which only composes what changed. Asking the layers (`Stack::seen`) every frame for the status bar and loupe
-    /// made the current layer's effects again over the whole canvas while painting (B12).
+    /// or composed alone where that is behind. The status bar asks every frame, so it must not bring the whole picture
+    /// up to date: with GPU drawing nothing else needs it while painting.
     pub(super) fn seen(&mut self, x: i32, y: i32) -> [u8; 4] {
-        if self.refresh_view()
-            && let Some(view) = &self.view
-        {
-            return view.get(x, y);
+        self.stack.same_size(self.buf.w, self.buf.h);
+        if self.stack.simple() {
+            return self.buf.get(x, y);
         }
-        self.buf.get(x, y)
+        self.take_dirty();
+        let view = self.view.as_ref().filter(|v| (v.w, v.h) == (self.buf.w, self.buf.h));
+        match (view, self.stale) {
+            (Some(view), None) => view.get(x, y),
+            (Some(view), Some(s)) if !s.contains(x, y) => view.get(x, y),
+            (Some(_), Some(s)) => self.stack.shown_at(&self.buf, x, y, s),
+            (None, _) => self.stack.shown_at(&self.buf, x, y, self.buf.full()),
+        }
     }
     /// The picture as every shown layer makes it, also while the canvas shows a mask.
     pub(super) fn flat(&mut self) -> Vec<u8> {

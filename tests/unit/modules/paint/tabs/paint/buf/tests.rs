@@ -168,3 +168,21 @@ fn a_shape_drawn_again_at_a_soft_edge_takes_its_share_again() {
     b.end();
     assert!(b.get(0, 0)[0].abs_diff(50) <= 1, "the same colour as was left there, but painted anew: {:?}", b.get(0, 0));
 }
+#[test]
+fn what_a_stroke_opens_is_kept_for_undo_and_known_as_changed() {
+    use crate::gfx::brush::live::Canvas;
+    let mut b = PixBuf::new(130, 100, vec![255; 130 * 100 * 4]);
+    (b.dirty, b.px_dirty, b.unguarded) = (None, None, None);
+    b.begin();
+    let before = b.version;
+    let px = b.open(&[(3, 5, 4, 6), (70, 90, 71, 90)]);
+    for (x, y) in [(3, 5), (4, 6), (71, 90)] {
+        px[y * 130 + x] = [x as u8, y as u8, 9, 255];
+    }
+    assert_eq!(b.get(71, 90), [71, 90, 9, 255]);
+    let changed = Some(Rect::new(3, 5, 69, 86));
+    assert_eq!((b.dirty, b.px_dirty, b.unguarded), (changed, changed, changed));
+    assert!(b.version > before);
+    b.revert();
+    assert!(b.px.iter().all(|v| *v == 255), "undo has every tile that was painted");
+}
