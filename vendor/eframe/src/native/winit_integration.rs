@@ -106,6 +106,11 @@ pub trait WinitApp {
 
     fn window_id_from_viewport_id(&self, id: ViewportId) -> Option<WindowId>;
 
+    /// KILN PATCH: whether a frame may be handed over before the compositor asked for it (see [`crate::frame_ahead`]).
+    fn may_paint_ahead(&self) -> bool {
+        false
+    }
+
     fn save(&mut self);
 
     fn save_and_destroy(&mut self);

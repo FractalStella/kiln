@@ -305,16 +305,17 @@ impl<T: WinitApp> WinitAppWrapper<T> {
         });
     }
 
-    /// KILN PATCH: remembers when a frame of this window began. Only Wayland holds redraws back, and without the
-    /// screen's refresh rate there is no rhythm to keep.
+    /// KILN PATCH: remembers when a frame of this window began. Without the screen's refresh rate there is no rhythm
+    /// to keep.
     fn note_pace(
         &mut self,
-        event_loop: &ActiveEventLoop,
         window_id: WindowId,
         began: Instant,
         pace: fn(Instant, Duration) -> Pace,
     ) {
-        let refresh = is_wayland(event_loop)
+        let refresh = self
+            .winit_app
+            .may_paint_ahead()
             .then(|| self.winit_app.window(window_id))
             .flatten()
             .and_then(|window| window.current_monitor())
@@ -343,8 +344,10 @@ impl<T: WinitApp> WinitAppWrapper<T> {
             .collect();
         for (window_id, at) in &held {
             let now = Instant::now();
+            // winit still owes the redraw it holds, and delivers it with the compositor's answer: `Pace` needs to hear
+            // of that answer, at the price of one frame too many when nothing moves any more.
             if *at <= now && self.windows_redraw_deadlines.remove(window_id).is_some() {
-                self.note_pace(event_loop, *window_id, now, Pace::went_ahead);
+                self.note_pace(*window_id, now, Pace::went_ahead);
                 let event_result =
                     self.winit_app
                         .run_ui_and_paint(event_loop, *window_id, PassMode::Full);
@@ -364,19 +367,6 @@ impl<T: WinitApp> WinitAppWrapper<T> {
                 ControlFlow::Poll => ControlFlow::Poll,
             });
         }
-    }
-}
-
-/// KILN PATCH: whether the windows are Wayland's.
-fn is_wayland(event_loop: &ActiveEventLoop) -> bool {
-    #[cfg(all(target_os = "linux", feature = "wayland"))]
-    {
-        winit::platform::wayland::ActiveEventLoopExtWayland::is_wayland(event_loop)
-    }
-    #[cfg(not(all(target_os = "linux", feature = "wayland")))]
-    {
-        let _ = event_loop;
-        false
     }
 }
 
@@ -515,7 +505,7 @@ impl<T: WinitApp> ApplicationHandler<UserEvent> for WinitAppWrapper<T> {
                     {
                         Ok(EventResult::RepaintAt(window_id, later))
                     } else {
-                        self.note_pace(event_loop, window_id, now, Pace::asked);
+                        self.note_pace(window_id, now, Pace::asked);
                         self.winit_app
                             .run_ui_and_paint(event_loop, window_id, PassMode::Full)
                     }

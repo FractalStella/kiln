@@ -74,6 +74,7 @@ fn an_answer_right_after_a_frame_ahead_waits_for_the_next_refresh() {
     let start = Instant::now();
     let mut pace = Pace::went_ahead(start, REFRESH);
     assert_eq!(pace.answered(start + ms(1.0)), Some(start + REFRESH));
-    // Answered now, so the next one is not held back again.
-    assert_eq!(pace.answered(start + ms(1.0)), None);
+    // The pen moving in between does not start it sooner.
+    assert_eq!(pace.answered(start + ms(2.0)), Some(start + REFRESH));
+    assert_eq!(pace.answered(start + REFRESH), None);
 }

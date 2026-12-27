@@ -1,14 +1,16 @@
 diff -ruN a/src/frame_ahead.rs b/src/frame_ahead.rs
 --- a/src/frame_ahead.rs
 +++ b/src/frame_ahead.rs
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,52 @@
 +//! KILN PATCH (see docs/dependencies.md): lets a Wayland window paint one frame ahead of its compositor.
 +//!
 +//! On Wayland `RedrawRequested` waits for the frame callback of the last frame. Some compositors send it more than one
 +//! refresh after the frame was handed over (Hyprland on a 165 Hz laptop with two graphics cards: 9.4 ms), and painting
 +//! only starts then, so every frame pays that wait on top of its own work. A window may therefore start its next frame
 +//! one refresh after the last one began, with one callback still outstanding. Never more than one, so a hidden window,
-+//! which gets no callbacks, stops painting after a single extra frame, and what is on screen lags by one frame at most.
++//! which gets no callbacks, stops after a single extra frame. A popped-out window that is painted inside its parent's
++//! frame (an immediate viewport) keeps its parent's rhythm.
++//! Only where handing a frame over never waits (`config_to_paint_ahead` in `native/wgpu_integration.rs`).
 +
 +use core::time::Duration;
 +use std::time::Instant;
@@ -22,17 +24,19 @@ diff -ruN a/src/frame_ahead.rs b/src/frame_ahead.rs
 +    began: Instant,
 +    /// The last frame was painted ahead, and the compositor has not answered since.
 +    ahead: bool,
++    /// The compositor answered right after a frame painted ahead: the next one waits for this time.
++    not_before: Option<Instant>,
 +}
 +
 +impl Pace {
 +    /// The compositor asked for the frame that began at `began`.
 +    pub fn asked(began: Instant, refresh: Duration) -> Self {
-+        Self { refresh, began, ahead: false }
++        Self { refresh, began, ahead: false, not_before: None }
 +    }
 +
 +    /// The frame that began at `began` was painted without waiting for the compositor.
 +    pub fn went_ahead(began: Instant, refresh: Duration) -> Self {
-+        Self { refresh, began, ahead: true }
++        Self { refresh, began, ahead: true, not_before: None }
 +    }
 +
 +    /// When the next frame may begin if the compositor has not asked for it by then; `None` if it has to wait.
@@ -41,12 +45,13 @@ diff -ruN a/src/frame_ahead.rs b/src/frame_ahead.rs
 +        (!self.ahead).then(|| self.began + self.refresh + self.refresh / 8)
 +    }
 +
-+    /// The compositor asks for a frame at `now`. `Some` is when to paint it instead, if the frame painted ahead has only
-+    /// just begun: two frames in one refresh would only fill the queue.
++    /// A frame is asked for at `now`. `Some` is when to paint it instead, if the frame painted ahead has only just
++    /// begun: two frames in one refresh would show only one of them.
 +    pub fn answered(&mut self, now: Instant) -> Option<Instant> {
-+        let too_soon = self.ahead && now < self.began + self.refresh / 2;
-+        self.ahead = false;
-+        too_soon.then(|| self.began + self.refresh)
++        if std::mem::take(&mut self.ahead) && now < self.began + self.refresh / 2 {
++            self.not_before = Some(self.began + self.refresh);
++        }
++        self.not_before.filter(|at| now < *at)
 +    }
 +}
 diff -ruN a/src/lib.rs b/src/lib.rs
@@ -132,21 +137,22 @@ diff -ruN a/src/native/run.rs b/src/native/run.rs
              winit_app,
              return_result: Ok(()),
              run_and_return,
-@@ -299,6 +304,80 @@
+@@ -299,6 +304,70 @@
              None => ControlFlow::Wait,
          });
      }
 +
-+    /// KILN PATCH: remembers when a frame of this window began. Only Wayland holds redraws back, and without the
-+    /// screen's refresh rate there is no rhythm to keep.
++    /// KILN PATCH: remembers when a frame of this window began. Without the screen's refresh rate there is no rhythm
++    /// to keep.
 +    fn note_pace(
 +        &mut self,
-+        event_loop: &ActiveEventLoop,
 +        window_id: WindowId,
 +        began: Instant,
 +        pace: fn(Instant, Duration) -> Pace,
 +    ) {
-+        let refresh = is_wayland(event_loop)
++        let refresh = self
++            .winit_app
++            .may_paint_ahead()
 +            .then(|| self.winit_app.window(window_id))
 +            .flatten()
 +            .and_then(|window| window.current_monitor())
@@ -175,8 +181,10 @@ diff -ruN a/src/native/run.rs b/src/native/run.rs
 +            .collect();
 +        for (window_id, at) in &held {
 +            let now = Instant::now();
++            // winit still owes the redraw it holds, and delivers it with the compositor's answer: `Pace` needs to hear
++            // of that answer, at the price of one frame too many when nothing moves any more.
 +            if *at <= now && self.windows_redraw_deadlines.remove(window_id).is_some() {
-+                self.note_pace(event_loop, *window_id, now, Pace::went_ahead);
++                self.note_pace(*window_id, now, Pace::went_ahead);
 +                let event_result =
 +                    self.winit_app
 +                        .run_ui_and_paint(event_loop, *window_id, PassMode::Full);
@@ -197,23 +205,10 @@ diff -ruN a/src/native/run.rs b/src/native/run.rs
 +            });
 +        }
 +    }
-+}
-+
-+/// KILN PATCH: whether the windows are Wayland's.
-+fn is_wayland(event_loop: &ActiveEventLoop) -> bool {
-+    #[cfg(all(target_os = "linux", feature = "wayland"))]
-+    {
-+        winit::platform::wayland::ActiveEventLoopExtWayland::is_wayland(event_loop)
-+    }
-+    #[cfg(not(all(target_os = "linux", feature = "wayland")))]
-+    {
-+        let _ = event_loop;
-+        false
-+    }
  }
  
  impl<T: WinitApp> ApplicationHandler<UserEvent> for WinitAppWrapper<T> {
-@@ -398,6 +477,14 @@
+@@ -398,6 +467,14 @@
          });
      }
  
@@ -228,7 +223,7 @@ diff -ruN a/src/native/run.rs b/src/native/run.rs
      fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: winit::event::StartCause) {
          if let winit::event::StartCause::ResumeTimeReached { .. } = cause {
              log::trace!("Woke up to check next_repaint_time");
-@@ -419,8 +506,19 @@
+@@ -419,8 +496,19 @@
              let event_result = match event {
                  winit::event::WindowEvent::RedrawRequested => {
                      self.windows_redraw_deadlines.remove(&window_id);
@@ -243,7 +238,7 @@ diff -ruN a/src/native/run.rs b/src/native/run.rs
 +                    {
 +                        Ok(EventResult::RepaintAt(window_id, later))
 +                    } else {
-+                        self.note_pace(event_loop, window_id, now, Pace::asked);
++                        self.note_pace(window_id, now, Pace::asked);
 +                        self.winit_app
 +                            .run_ui_and_paint(event_loop, window_id, PassMode::Full)
 +                    }
@@ -253,7 +248,27 @@ diff -ruN a/src/native/run.rs b/src/native/run.rs
 diff -ruN a/src/native/wgpu_integration.rs b/src/native/wgpu_integration.rs
 --- a/src/native/wgpu_integration.rs
 +++ b/src/native/wgpu_integration.rs
-@@ -347,6 +347,7 @@
+@@ -274,7 +274,7 @@
+ 
+         let wgpu_render_state = painter.render_state();
+ 
+-        let integration = EpiIntegration::new(
++        let mut integration = EpiIntegration::new(
+             egui_ctx.clone(),
+             &window,
+             &self.app_name,
+@@ -286,6 +286,10 @@
+             None,
+             wgpu_render_state.clone(),
+         );
++        // KILN PATCH
++        if let Some(config) = config_to_paint_ahead(&painter, &window) {
++            integration.frame.set_wgpu_surface_config(config);
++        }
+ 
+         {
+             let event_loop_proxy = Arc::clone(&self.repaint_proxy);
+@@ -347,6 +351,7 @@
  
          let mut viewport_from_window = HashMap::default();
          viewport_from_window.insert(window.id(), ViewportId::ROOT);
@@ -261,7 +276,22 @@ diff -ruN a/src/native/wgpu_integration.rs b/src/native/wgpu_integration.rs
  
          let mut viewports = Viewports::default();
          viewports.insert(
-@@ -890,6 +891,7 @@
+@@ -403,6 +408,14 @@
+         self.running.as_ref().map(|r| &r.integration.egui_ctx)
+     }
+ 
++    // KILN PATCH
++    fn may_paint_ahead(&self) -> bool {
++        self.running.as_ref().is_some_and(|running| {
++            let config = running.integration.frame.wgpu_surface_config();
++            config.is_some_and(|c| c.present_mode == egui_wgpu::wgpu::PresentMode::Mailbox)
++        })
++    }
++
+     fn window(&self, window_id: WindowId) -> Option<Arc<Window>> {
+         self.running
+             .as_ref()
+@@ -890,6 +903,7 @@
  
          // Prune dead viewports:
          viewports.retain(|id, _| active_viewports_ids.contains(id));
@@ -269,7 +299,7 @@ diff -ruN a/src/native/wgpu_integration.rs b/src/native/wgpu_integration.rs
          viewport_from_window.retain(|_, id| active_viewports_ids.contains(id));
          painter.gc_viewports(&active_viewports_ids);
  
-@@ -1150,6 +1152,7 @@
+@@ -1150,6 +1164,7 @@
                  self.egui_winit = Some(egui_winit);
  
                  egui_winit::update_viewport_info(&mut self.info, egui_ctx, &window, true);
@@ -277,10 +307,33 @@ diff -ruN a/src/native/wgpu_integration.rs b/src/native/wgpu_integration.rs
                  self.window = Some(window);
              }
              Err(err) => {
-@@ -1159,6 +1162,20 @@
+@@ -1159,6 +1174,43 @@
      }
  }
  
++/// KILN PATCH: how to hand frames over on Wayland so that one may be painted ahead (see [`crate::frame_ahead`]); `None`
++/// where it may not. A driver that keeps its frames in line (Fifo, eframe's default) can wait inside `present` for as
++/// long as the window is hidden. Mailbox never waits there and does not tear either.
++fn config_to_paint_ahead(
++    painter: &egui_wgpu::winit::Painter,
++    window: &Arc<Window>,
++) -> Option<egui_wgpu::SurfaceConfig> {
++    use winit::raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
++    let RawWindowHandle::Wayland(_) = window.window_handle().ok()?.as_raw() else {
++        return None;
++    };
++    // The painter keeps its surface to itself; this one is only asked what it can do.
++    let gpu = painter.render_state()?;
++    let surface = gpu.instance.create_surface(Arc::clone(window)).ok()?;
++    let modes = surface.get_capabilities(&gpu.adapter).present_modes;
++    modes
++        .contains(&egui_wgpu::wgpu::PresentMode::Mailbox)
++        .then(|| egui_wgpu::SurfaceConfig {
++            present_mode: egui_wgpu::wgpu::PresentMode::Mailbox,
++            ..painter.surface_config()
++        })
++}
++
 +/// KILN PATCH: tells `crate::window_surfaces` which Wayland surface or Windows window this viewport has.
 +fn note_surface(id: ViewportId, window: &Window) {
 +    use winit::raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
@@ -298,7 +351,7 @@ diff -ruN a/src/native/wgpu_integration.rs b/src/native/wgpu_integration.rs
  fn create_window(
      egui_ctx: &egui::Context,
      event_loop: &ActiveEventLoop,
-@@ -1337,6 +1354,7 @@
+@@ -1337,6 +1389,7 @@
  
      // Prune dead viewports:
      viewports.retain(|id, _| active_viewports_ids.contains(id));
@@ -306,7 +359,7 @@ diff -ruN a/src/native/wgpu_integration.rs b/src/native/wgpu_integration.rs
      viewport_from_window.retain(|_, id| active_viewports_ids.contains(id));
      painter.gc_viewports(&active_viewports_ids);
  }
-@@ -1444,6 +1462,7 @@
+@@ -1444,6 +1497,7 @@
                      viewport.builder.title
                  );
                  viewport.window = None;
@@ -314,3 +367,18 @@ diff -ruN a/src/native/wgpu_integration.rs b/src/native/wgpu_integration.rs
                  viewport.egui_winit = None;
                  if let Err(err) = pollster::block_on(painter.set_window(viewport.ids.this, None)) {
                      log::error!(
+diff -ruN a/src/native/winit_integration.rs b/src/native/winit_integration.rs
+--- a/src/native/winit_integration.rs
++++ b/src/native/winit_integration.rs
+@@ -106,6 +106,11 @@
+ 
+     fn window_id_from_viewport_id(&self, id: ViewportId) -> Option<WindowId>;
+ 
++    /// KILN PATCH: whether a frame may be handed over before the compositor asked for it (see [`crate::frame_ahead`]).
++    fn may_paint_ahead(&self) -> bool {
++        false
++    }
++
+     fn save(&mut self);
+ 
+     fn save_and_destroy(&mut self);
