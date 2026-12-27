@@ -8,7 +8,7 @@ use crate::gfx::brush::settings::key;
 use crate::gfx::pigment::Mixer;
 use crate::util::color::{BlendSpace, to_byte};
 
-/// The pixels a stroke touched, kept in 64 x 64 tiles that are made when first painted. A hash map (even with a
+/// The pixels a stroke touched, kept in 32 x 32 tiles that are made when first painted. A hash map (even with a
 /// cheap hasher, QA-0213) was the biggest cost of a stroke: it is looked up for every pixel of every stamp and
 /// twice more when the stroke is shown.
 #[derive(Default)]
@@ -21,7 +21,8 @@ struct Grid {
     bounds: Option<Span>,
 }
 
-const TILE: i32 = 64;
+/// Small enough that a quick stroke of a small brush still has tiles for every core; at 16 big brushes got slower.
+const TILE: i32 = 32;
 
 impl Grid {
     /// Sizes the grid for a `w` × `h` canvas the first time it is used.
@@ -51,8 +52,7 @@ impl Grid {
         (x, y, (x + TILE).min(self.w) - 1, (y + TILE).min(self.h) - 1)
     }
     /// The tiles stamp `d` can reach.
-    fn reached(&self, b: &Brush, d: &engine::Dab) -> impl Iterator<Item = usize> + use<> {
-        let r = engine::stamp_reach(b, d);
+    fn reached(&self, r: f32, d: &engine::Dab) -> impl Iterator<Item = usize> + use<> {
         let around = ((d.x - r).floor() as i32, (d.y - r).floor() as i32, (d.x + r).ceil() as i32, (d.y + r).ceil() as i32);
         self.tiles_over(around)
     }
@@ -820,7 +820,8 @@ impl Stroke {
         let shown = self.group.with(|g| {
             let (w, h) = c.size();
             g.cells.fit(w, h);
-            g.keep(dabs.iter().flat_map(|d| g.cells.reached(&self.brush, d)).collect());
+            let reach = engine::stamp_reach(&self.brush);
+            g.keep(dabs.iter().flat_map(|d| g.cells.reached(reach(d), d)).collect());
             std::mem::take(&mut g.laid)
         });
         self.lay(c, &dabs, clip);
@@ -1015,8 +1016,9 @@ impl Stroke {
     /// Returns where the paint changed: under a big opaque brush most of it is as it was, and need not be shown again.
     fn lay_tiles(&self, cells: &mut Grid, canvas: &dyn Canvas, dabs: &[engine::Dab], clip: Clip) -> Vec<Span> {
         let mut reached: std::collections::BTreeMap<usize, Vec<engine::Dab>> = Default::default();
+        let reach = engine::stamp_reach(&self.brush);
         for d in dabs {
-            for t in cells.reached(&self.brush, d) {
+            for t in cells.reached(reach(d), d) {
                 reached.entry(t).or_default().push(*d);
             }
         }

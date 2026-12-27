@@ -137,7 +137,8 @@ fn rough_edge(a: f32, seed: u32) -> f32 {
         let t = (a / std::f32::consts::TAU + 0.5) * lobes as f32;
         let (i, f) = super::tips::floor_rest(t);
         let f = f * f * (3.0 - 2.0 * f);
-        let at = |k: i32| hash01(k.rem_euclid(lobes), 0, seed ^ salt);
+        // The last lobe runs into the first; `a` is never more than one turn, so no remainder is needed.
+        let at = |k: i32| hash01(if k >= lobes { k - lobes } else { k }, 0, seed ^ salt);
         at(i) + (at(i + 1) - at(i)) * f - 0.5
     };
     ring(7, 0x51) * 0.7 + ring(29, 0xA3) * 0.3
@@ -145,6 +146,8 @@ fn rough_edge(a: f32, seed: u32) -> f32 {
 
 /// How much bigger a rough edge can make a stamp, at full Rough edge.
 const ROUGH_REACH: f32 = 0.3;
+/// The highest bump of a rough edge, in pixels, that a stamp leaves out.
+const UNSEEN_BUMP: f32 = 0.1;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Look {
@@ -1200,6 +1203,9 @@ pub fn tip_cover(dx: f32, dy: f32, radius: f32, roundness: f32, turn: (f32, f32)
         return edge(signed_distance(dx, dy, radius, roundness, turn), minor, hardness);
     }
     // Small tips: the share of points inside, each weighed by the softness.
+    if softness(0.0, minor, hardness) >= 1.0 {
+        return inside_share(dx, dy, radius, roundness, turn);
+    }
     let mut sum = 0.0;
     for j in 0..SAMPLES {
         for i in 0..SAMPLES {
@@ -1211,6 +1217,23 @@ pub fn tip_cover(dx: f32, dy: f32, radius: f32, roundness: f32, turn: (f32, f32)
         }
     }
     sum / (SAMPLES * SAMPLES) as f32
+}
+
+/// The share of the pixel's `SAMPLES` x `SAMPLES` points inside a small tip without a soft band. A bristle brush lays
+/// tens of thousands of these a frame, so it only compares squares, a row of points at a time.
+fn inside_share(dx: f32, dy: f32, radius: f32, roundness: f32, (sin, cos): (f32, f32)) -> f32 {
+    const AT: [f32; SAMPLES] = [-0.375, -0.125, 0.125, 0.375];
+    let flat = if roundness >= 0.999 { 1.0 } else { 1.0 / roundness };
+    let (u, v) = (dx * cos + dy * sin, (dy * cos - dx * sin) * flat);
+    let mut n = 0;
+    for oy in AT {
+        let (u, v) = (u + oy * sin, v + oy * cos * flat);
+        for ox in AT {
+            let (u, v) = (u + ox * cos, v - ox * sin * flat);
+            n += u32::from(u * u + v * v < radius * radius);
+        }
+    }
+    n as f32 / (SAMPLES * SAMPLES) as f32
 }
 
 /// The distance in pixels from the tip's edge, negative inside, for a round or flat (elliptic) tip.
@@ -1281,6 +1304,11 @@ impl SureParts {
             reach: ((radius + TIP_EDGE) * (1.0 + bumps)).powi(2),
         }
     }
+    /// How far to each side the tip can reach in the row `dy` from its middle; below 0 when it does not reach it.
+    fn half_row(&self, dy: f32) -> f32 {
+        let left = self.reach - dy * dy;
+        if left < 0.0 { -1.0 } else { left.sqrt() }
+    }
     /// Whether the pixel (dx, dy) from the middle is covered fully (true) or not at all; None near the edge.
     #[inline]
     fn at(&self, dx: f32, dy: f32, (sin, cos): (f32, f32)) -> Option<bool> {
@@ -1335,17 +1363,18 @@ pub fn paint_on<S: Store>(
         let smooth_round = round_tip && !d.dual && spikes < 2.5 && !gauss;
         let hard = d.hard;
         let speck = (d.r / 24.0).max(1.0) as i32;
-        let rough = if d.dual { 0.0 } else { rough };
+        // Bumps this small do not show, and working them out cost a hair-thin bristle more than the rest of it.
+        let rough = if d.dual || d.r * rough * ROUGH_REACH < UNSEEN_BUMP { 0.0 } else { rough };
         let (s, c) = d.angle.sin_cos();
         let ry = (d.r * d.round).max(0.3);
-        // The box around the tip turned by its angle (a round tip's edge reaches half a pixel past its radius).
+        // The box around the tip turned by its angle (for a round tip, `SureParts` knows its reach).
         let grow = 1.0 + rough * ROUGH_REACH;
+        let sure = SureParts::of(d.r.max(0.4), d.round, rough, hard);
         let (ex, ey) = if smooth_round {
-            (d.r.max(0.4) * grow + 1.0, d.r.max(0.4) * grow + 1.0)
+            (sure.half_row(0.0), sure.half_row(0.0))
         } else {
             ((d.r * c.abs() + ry * s.abs()) * grow + 1.0, (d.r * s.abs() + ry * c.abs()) * grow + 1.0)
         };
-        let sure = SureParts::of(d.r.max(0.4), d.round, rough, hard);
         let (x0, x1) = (((d.x - ex).floor() as i32).max(area.0 as i32), ((d.x + ex).ceil() as i32).min(area.2 as i32));
         let (y0, y1) = (((d.y - ey).floor() as i32).max(area.1 as i32), ((d.y + ey).ceil() as i32).min(area.3 as i32));
         if x0 > x1 || y0 > y1 {
@@ -1569,7 +1598,13 @@ pub fn paint_on<S: Store>(
             continue;
         }
         for y in y0..=y1 {
-            for x in x0..=x1 {
+            let (from, to) = if smooth_round {
+                let half = sure.half_row(y as f32 + 0.5 - d.y);
+                (x0.max((d.x - half - 0.5).max(0.0) as usize), (x1 + 1).min((d.x + half + 0.5).max(0.0) as usize))
+            } else {
+                (x0, x1 + 1)
+            };
+            for x in from..to {
                 // Paint that already has the stamp's opacity takes no more: a bristle brush covers most pixels many times.
                 let laid = if d.dual { 0.0 } else { buf.laid(x, y) };
                 if laid > 0.0 && laid >= d.cap {
@@ -1609,10 +1644,9 @@ pub fn paint_on<S: Store>(
 }
 
 /// No pixel further than this from a stamp's middle is changed by it, whatever its shape and turn.
-pub fn stamp_reach(b: &Brush, d: &Dab) -> f32 {
-    let rough = b.num(key::EDGE_ROUGH) / 100.0;
-    let half = d.r.max(d.r * d.round).max(0.4);
-    half * std::f32::consts::SQRT_2 * (1.0 + rough * ROUGH_REACH) + 2.0
+pub fn stamp_reach(b: &Brush) -> impl Fn(&Dab) -> f32 + use<> {
+    let grow = std::f32::consts::SQRT_2 * (1.0 + b.num(key::EDGE_ROUGH) / 100.0 * ROUGH_REACH);
+    move |d| d.r.max(d.r * d.round).max(0.4) * grow + 2.0
 }
 
 /// Whether the brush's stamps read the picture around a pixel (smearing and deforming ones), so the stroke cannot be

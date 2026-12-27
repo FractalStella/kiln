@@ -58,6 +58,7 @@ fn the_sure_parts_of_a_tip_agree_with_its_true_cover() {
         for i in 0..200 * 200 {
             let (dx, dy) = ((i % 200) as f32 * 0.37 - 37.0, (i / 200) as f32 * 0.37 - 37.0);
             let cover = tip_cover(dx, dy, r, round, turn, hard);
+            assert!(cover == 0.0 || dx.abs() <= sure.half_row(dy), "{r} {round} at {dx}, {dy} is out of its row");
             match sure.at(dx, dy, turn) {
                 Some(true) => assert_eq!(cover, 1.0, "{r} {round} at {dx}, {dy}"),
                 Some(false) => assert_eq!(cover, 0.0, "{r} {round} at {dx}, {dy}"),
