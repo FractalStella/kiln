@@ -189,3 +189,31 @@ fn a_greyed_group_takes_the_room_of_a_live_one() {
     };
     assert_eq!(after(true), after(false));
 }
+
+/// egui closed Kiln here (seen once on Board, 2026-12-27): a list whose bar was pressed in the frame it became empty.
+/// Cured in vendor/egui (docs/dependencies.md).
+#[test]
+fn pressing_the_bar_of_a_list_that_just_shrank_is_safe() {
+    for height in [0.0, 0.3, 10.0, 27.9] {
+        let ctx = context();
+        let list = |height: f32, events: Vec<Event>| {
+            let screen_rect = Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0)));
+            let mut seen = Rect::NOTHING;
+            let _ = run_headless(&ctx, egui::RawInput { screen_rect, events, ..Default::default() }, |ui| {
+                let area = egui::ScrollArea::vertical().max_height(height).min_scrolled_height(0.0).auto_shrink([false, false]);
+                seen = area.show(ui, |ui| ui.allocate_space(vec2(50.0, 1000.0))).inner_rect;
+            });
+            seen
+        };
+        let mut seen = Rect::NOTHING;
+        for _ in 0..20 {
+            seen = list(100.0, vec![]);
+        }
+        let on_bar = pos2(seen.right() - 4.0, seen.top() + 80.0);
+        list(100.0, vec![Event::PointerMoved(on_bar)]);
+        let press =
+            Event::PointerButton { pos: on_bar, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE };
+        list(height, vec![press]);
+        list(height, vec![Event::PointerMoved(on_bar + vec2(0.0, 3.0))]);
+    }
+}

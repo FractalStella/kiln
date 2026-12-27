@@ -16,10 +16,10 @@ pub(super) fn heading(ui: &mut egui::Ui, p: &Painter, w: f32, title: &str) {
     );
     ui.add_space(6.0);
 }
-/// The fill of a tile or card: the same states as every other tile in Kiln.
+/// A tile or card that opens something: it looks like the button it is.
 pub(super) fn tile_face(p: &Painter, r: Rect, hot: bool, down: bool, picked: bool) {
     let state = if down && !picked { theme::look::State::Pressed } else { theme::look::State::row(picked, hot) };
-    theme::look::tile(p, r, state, theme::BAR);
+    theme::look::press_tile(p, r, state);
 }
 pub(super) fn shelf_row(p: &Painter, r: Rect, m: &suite::Module, hot: bool, down: bool, picked: bool) {
     tile_face(p, r, hot, down, picked);
@@ -81,16 +81,7 @@ pub(super) fn tile(p: &Painter, r: Rect, m: &suite::Module, sub: Option<&str>, k
     if let Some(k) = key
         && r.width() >= 108.0
     {
-        let b = Rect::from_center_size(pos2(r.right() - 17.0, r.center().y), vec2(16.0, 16.0));
-        p.rect_stroke(b, 3.0, Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Inside);
-        p.text(
-            b.center(),
-            egui::Align2::CENTER_CENTER,
-            (k + 1).to_string(),
-            egui::FontId::proportional(crate::theme::text::SMALL),
-            theme::TEXT_MUTED,
-        );
-        right = b.left() - 4.0;
+        right -= theme::keycaps(p, pos2(right, r.center().y), &(k + 1).to_string(), theme::TEXT_MUTED) + theme::size::GAP_S;
     }
     two_lines(p, r, m.title, sub, theme::TEXT_MUTED, right);
 }

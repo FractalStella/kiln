@@ -157,7 +157,8 @@ impl Shell {
             }
         }
         for (k, m) in suite::MODULES.iter().enumerate() {
-            if suite::built(m.id) && !suite::is_panel(m.id) && self.module.map(|x| suite::base_id(x.id)) != Some(m.id) {
+            // Settings has entries of its own below, one for each page.
+            if suite::built(m.id) && m.id != "customize" && self.module.map(|x| suite::base_id(x.id)) != Some(m.id) {
                 let mut entry = Entry::new(m.title, "Module").words(m.tagline);
                 entry.mark = Mark::Module(suite::colour_of(m.id).unwrap_or(theme::TEXT_MUTED));
                 out.push(item(entry, Cmd::Module(k)));

@@ -441,9 +441,10 @@ pub const ALL_TABS: &[&str] = &[
     "wavedit",
 ];
 
-/// Settings: opened from the top bar only, so it never stands on the Home wall or in its list of modules.
+/// Modules with a place of their own in the top bar, whatever is open: they serve the whole project, so they never stand
+/// on the Home wall or in its list of modules.
 pub fn is_panel(id: &str) -> bool {
-    base_id(id) == "customize"
+    matches!(base_id(id), "customize" | "projects" | "team")
 }
 // Modules kept in the code but hidden from users until they are reworked or merged into a visible one.
 // The one list: take an id out of it to show the module again.

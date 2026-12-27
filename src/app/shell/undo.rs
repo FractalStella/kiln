@@ -272,10 +272,7 @@ impl Shell {
                             if has_file {
                                 ui.add_space(6.0);
                                 if ui
-                                    .add_enabled(
-                                        !busy,
-                                        crate::theme::kit::Button::new(egui::RichText::new("Save").strong()).corner_radius(8.0),
-                                    )
+                                    .add_enabled(!busy, crate::theme::kit::Button::new(egui::RichText::new("Save").strong()))
                                     .on_disabled_hover_text("Wait until the current job is done")
                                     .on_hover_text("Save this module's file (Ctrl+S here)")
                                     .clicked()
@@ -286,7 +283,7 @@ impl Shell {
                             // No tab stands in this window, so these words are its one unsaved mark.
                             let words = top_bar::file_words(s.project_path.as_deref(), has_file, dirty);
                             let place = top_bar::quiet_place(ui, top_bar::file_width(full.width()), &words);
-                            if place.clicked() && has_file && !busy {
+                            if place.is_some_and(|r| r.clicked()) && has_file && !busy {
                                 s.save_project(&ctx, false);
                             }
                         });

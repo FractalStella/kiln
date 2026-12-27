@@ -36,6 +36,14 @@ fn table_is_consistent() {
     assert_eq!(module_for(Path::new("jump.ksfx")).map(|m| m.id), None, "a hidden module opens no files");
 }
 
+#[test]
+fn what_the_top_bar_holds_is_a_module_that_home_does_not_list() {
+    for id in ["projects", "team", "customize"] {
+        assert!(is_panel(id) && built(id) && reachable(id), "{id}");
+    }
+    assert!(!is_panel("board") && !is_panel("paint"));
+}
+
 // The shell used two hand-written tables (drop_targets, and ink/csv for files Kiln
 // is asked to open) before modules declared `opens`; every type keeps its modules.
 #[test]

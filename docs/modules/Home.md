@@ -4,7 +4,7 @@ Modelled on: a launcher wall (one tile per tool) plus a project dashboard.
 
 ## Design
 - Layout as the accepted Home picture: Projects column, Pinned row, More modules, To do, Recent files. No groups on the page; Arrange modules shows them.
-- A pinned module shows only in the pinned row (owner, redesign 3.5). A tile says what the project holds for it (files, people, changes).
+- A pinned module shows only in the pinned row (owner, redesign 3.5). A tile says what the project holds for it (its files). Git Tracker, Team and Settings are not here: the top bar holds them (`suite::is_panel`; owner, 2026-12-27).
 - Groups (Art, Planning, 3D, Levels, Game, Sound, Writing, Kiln) order the More modules tiles. A module names its group in suite.rs; in Arrange the user can reorder modules inside a group and move whole groups, never move a module into another group.
 - Every wall change (add, take off, reorder, pins, group order) is one Ctrl+Z step on Home.
 - Nothing visible leads to a hidden module: links, guide steps and sentences ask `suite::reachable` first; tests/unit/app/links.rs scans the source and fails when one does not.
@@ -15,7 +15,7 @@ Modelled on: a launcher wall (one tile per tool) plus a project dashboard.
 - Decoration (heat lines, sparks) runs behind the whole page, right of the Projects column, with no backing under the headings and between the tiles (owner, 2026-12-26); it never slows the page (docs/design.md).
 - Nothing on the page moves when facts arrive: a tile keeps the place of its second line while the project's files or git are still being read (`Home::counting`, only until the first reading), and To do keeps a row of cards' height when it is empty.
 - Home has no sparks switch of its own: it reads `wallpaper::Config::sparks` (set in Settings > Look).
-- Home follows the redesign's pictures (owner, 2026-12-25: never back to the older look): plain tiles from `theme::look`, a module's mark bare in its group's colour (no tinted square), names in normal letters, no accent outline on hover, no templates and no module switcher.
+- Home follows the redesign's pictures (owner, 2026-12-25: never back to the older look): tiles that look like the buttons they are (`theme::look::press_tile`; owner, 2026-12-27), a module's mark bare in its group's colour (no tinted square), names in normal letters, no accent outline on hover, no templates and no module switcher.
 - Home's tiles do not show the red "not reworked" corner (owner, QA-0047); the Add-a-module list still does.
 
 ## Architecture

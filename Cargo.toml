@@ -148,3 +148,5 @@ resvg = "0.45"
 # Wayland reaches popped-out windows. See docs/dependencies.md for what changed and how to re-apply it.
 [patch.crates-io]
 eframe = { path = "vendor/eframe" }
+# egui, the same way (vendor/egui.patch): a scroll bar shorter than its handle no longer closes Kiln when it is pressed.
+egui = { path = "vendor/egui" }

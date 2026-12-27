@@ -180,7 +180,6 @@ impl Engine {
         let button = crate::theme::kit::Button::new(
             RichText::new("+ New").font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT),
         )
-        .fill(theme::CONTROL)
         .min_size(vec2(0.0, crate::theme::size::CONTROL));
         crate::theme::kit::MenuButton::from_button(button).ui(ui, |ui| {
             super::library::new_scene_menu(ui, here, acts);

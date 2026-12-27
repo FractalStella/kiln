@@ -6,7 +6,8 @@
 //! | `row` | SELECTED and a light edge at the left | an item of a list, a tree or a menu |
 //! | `tile` | SELECTED and a light outline | an item of a grid, a card |
 //! | `choice` | SELECTED | one of a few options, a tool (its icon in `tool_ink`), a button without a fill at rest |
-//! | `control` | SELECTED | a button, field or drop-down that has a fill at rest |
+//! | `press_tile` | SELECTED and a light outline | a tile that opens something, on a page of its own (Home) |
+//! | `control` | SELECTED and a light edge | a button or drop-down that has a fill at rest |
 //! | `main` | none | the one filled button of a screen |
 use super::*;
 
@@ -75,6 +76,18 @@ impl State {
         }
     }
 
+    /// The edge of a control that has a fill at rest: it says "press me" where the fill alone is too close to the panel.
+    /// Greyed it has none.
+    pub fn control_edge(self) -> Option<Color32> {
+        match self {
+            State::Rest | State::Pressed => Some(CONTROL_EDGE),
+            State::Hover => Some(TEXT_SECONDARY),
+            State::Selected => Some(SELECTED_EDGE),
+            State::Error => Some(DANGER),
+            State::Off => None,
+        }
+    }
+
     /// The colour of a label or a neutral icon.
     pub fn ink(self) -> Color32 {
         match self {
@@ -125,9 +138,30 @@ pub fn row_in_slot(ui: &egui::Ui, slot: egui::layers::ShapeIdx, rect: Rect, stat
 
 /// A tile or card, drawn before its picture and name; `rest` is its own fill while nothing happens to it.
 pub fn tile(p: &Painter, rect: Rect, state: State, rest: Color32) {
-    let fill = if state.fill() == Color32::TRANSPARENT { rest } else { state.fill() };
+    let fill = match state {
+        // A tile as light as a control must not darken under the pointer.
+        State::Hover if rest == CONTROL => CONTROL_HOVER,
+        _ if state.fill() == Color32::TRANSPARENT => rest,
+        _ => state.fill(),
+    };
     p.rect_filled(rect, ROUND, fill);
     tile_edge(p, rect, state);
+}
+
+/// A tile that opens something, on a page rather than in a grid of content: the fill and edge of a button.
+pub fn press_tile(p: &Painter, rect: Rect, state: State) {
+    p.rect_filled(rect, ROUND, state.control_fill());
+    match state {
+        State::Selected | State::Error => tile_edge(p, rect, state),
+        _ => control_edge(p, rect, ROUND, state),
+    }
+}
+
+/// Only the edge of a control, for one whose fill something else draws.
+pub fn control_edge(p: &Painter, rect: Rect, round: impl Into<CornerRadius>, state: State) {
+    if let Some(ink) = state.control_edge() {
+        p.rect_stroke(rect, round, Stroke::new(BORDER_WIDTH, ink), StrokeKind::Inside);
+    }
 }
 
 /// Only the outline of a tile, for one covered by its picture.
@@ -145,10 +179,14 @@ pub fn choice(p: &Painter, rect: Rect, state: State) {
     p.rect_filled(rect, ROUND, state.fill());
 }
 
-/// A control with a fill at rest. A wrong value outlines it.
+/// A control with a fill at rest. A wrong value outlines it wider.
 pub fn control(p: &Painter, rect: Rect, state: State) {
     p.rect_filled(rect, ROUND, state.control_fill());
-    tile_edge(p, rect, if state == State::Error { state } else { State::Rest });
+    if state == State::Error {
+        tile_edge(p, rect, state);
+    } else {
+        control_edge(p, rect, ROUND, state);
+    }
 }
 
 /// The one filled button of a screen. Its label is TEXT_ON_ACCENT while it can be pressed: hovered it gains an outline
@@ -216,7 +254,7 @@ pub(super) fn visuals(v: &mut egui::Visuals) {
     v.weak_text_color = Some(TEXT_MUTED);
     v.disabled_alpha = OFF_ALPHA;
     v.text_cursor.stroke = Stroke::new(2.0, ACCENT);
-    let r = CornerRadius::same(3);
+    let r = CornerRadius::from(ROUND);
     let w = &mut v.widgets;
     let set = |to: &mut egui::style::WidgetVisuals, fill: Color32, edge: Stroke, ink: Stroke| {
         to.bg_fill = fill;
@@ -227,7 +265,7 @@ pub(super) fn visuals(v: &mut egui::Visuals) {
         to.expansion = 0.0;
     };
     set(&mut w.noninteractive, DOCK, Stroke::new(1.0, SEPARATOR), Stroke::new(1.0, TEXT_SECONDARY));
-    // Quiet chrome: a control is found by its fill, not an outline (Redesign system; replaces QA-0018's outlines).
+    // No edge here: egui would give it to fields and numbers too. The kit draws a button's (`control_edge`).
     set(&mut w.inactive, State::Rest.control_fill(), Stroke::NONE, Stroke::new(1.0, TEXT));
     set(&mut w.hovered, State::Hover.control_fill(), Stroke::NONE, Stroke::new(1.5, TEXT));
     // Pressed and key focus share egui's active look: this edge is the focus ring of egui's own controls.
