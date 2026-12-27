@@ -419,14 +419,14 @@ pub fn needs(v: &Vals, id: Key) -> Option<String> {
         | key::DUAL_BOTH
         | key::DUAL_COUNT
         | key::DUAL_FLIP => first(key::DUAL_ON).or_else(replaced),
-        key::WET_LOAD
-        | key::WET_LOAD_DYN
-        | key::WET_DRAG
-        | key::WET_DILUTION
-        | key::WET_CLEAN
-        | key::WET_ALL
-        | key::WET_DRY
-        | key::WET_ENDLESS => first(key::WET_ON),
+        key::WET_LOAD | key::WET_LOAD_DYN | key::WET_DRAG | key::WET_DILUTION | key::WET_CLEAN | key::WET_ALL | key::WET_DRY => {
+            first(key::WET_ON)
+        }
+        // Dry bristles run out too, but not of wet paint: say which setting stops that.
+        key::WET_ENDLESS if !v.on(key::WET_ON) && needs(v, key::BRISTLE_FADES).is_none() => {
+            Some(format!("Only for wet paint. Set {} to 0 to stop the bristles running out", name(key::BRISTLE_DRY)))
+        }
+        key::WET_ENDLESS => first(key::WET_ON),
         // Smear blurs with it too.
         key::WET_BLUR if v.num(key::SMEAR) <= 0.0 => first(key::WET_ON),
         key::WET_DYN if !v.on(key::MIX_ON) => first(key::WET_ON),

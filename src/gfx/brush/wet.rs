@@ -60,7 +60,7 @@ pub struct Wet {
     /// How much fresh paint this stamp takes from the reservoir, 0 to 1: the brush's Paint dynamics. With pressure a
     /// light touch takes none and only blends what is on the canvas, a hard press lays the brush colour (QA-0267).
     feed: f32,
-    /// The reservoir never runs dry ("Never runs out").
+    /// The reservoir never runs dry ("Endless wet paint").
     endless: bool,
 }
 

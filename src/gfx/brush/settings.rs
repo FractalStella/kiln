@@ -368,7 +368,13 @@ pub const TABLE: &[S] = &[
     s("bristles_on", "Bristles", "Use bristles", K::B(false), "The tip is a bundle of hairs, each leaving its own line"),
     s("bristle_count", "Bristles", "Hairs", n(2.0, 200.0, 40.0, ""), "How many hairs the tip has"),
     s("bristle_size", "Bristles", "Hair width", n(1.0, 100.0, 8.0, "%"), "Each hair's width, in percent of the brush size"),
-    s("bristle_dry", "Bristles", "Runs dry", n(0.0, 100.0, 0.0, "%"), "How soon the hairs run out of paint, each at its own pace"),
+    s(
+        "bristle_dry",
+        "Bristles",
+        "Runs dry",
+        n(0.0, 100.0, 0.0, "%"),
+        "How soon the hairs run out of paint, each at its own pace; at 0 they never run out",
+    ),
     s("bristle_jit", "Bristles", "Unevenness", n(0.0, 100.0, 40.0, "%"), "How much the hairs differ in place, length and paint"),
     s(
         "bristle_press_ink",
@@ -458,9 +464,9 @@ pub const TABLE: &[S] = &[
     s(
         "wet_endless",
         "Wet paint & mixing",
-        "Never runs out",
+        "Endless wet paint",
         K::B(false),
-        "The brush keeps its paint over the whole stroke instead of running dry, like a digital blending brush",
+        "Wet paint never runs out during a stroke, like a digital blending brush. Bristles have their own setting, Runs dry",
     ),
     s(
         "wet_dilution",
