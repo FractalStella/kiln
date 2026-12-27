@@ -49,7 +49,7 @@ struct GFrag { @location(0) c: vec4<f32>, @builtin(frag_depth) d: f32 };
 @fragment fn fs_sky(i: GOut) -> @location(0) vec4<f32> {
   let a = g.inv_view_proj * vec4<f32>(i.ndc, 0.0, 1.0); let b = g.inv_view_proj * vec4<f32>(i.ndc, 1.0, 1.0);
   let d = normalize(b.xyz / b.w - a.xyz / a.w);
-  var c = vec3<f32>(0.224, 0.192, 0.173); if (g.sun_dir.w > 0.5) { if (g.bg.w > 0.5) { c = g.bg.rgb; } else { c = sky_gradient(d) * g.bg.x; } }
+  var c = g.bg.rgb; if (g.bg.w < 0.5) { c = sky_gradient(d) * g.bg.x; }
   var o = sky_fog(srgb_dec(c), d); if (g.sun_dir.w > 0.5) { o = tonemap(o); }
   return vec4<f32>(srgb_enc(clamp(o, vec3<f32>(0.0), vec3<f32>(1.0))), 1.0);
 }

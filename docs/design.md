@@ -1,7 +1,7 @@
 # Design
 
 ## The rules that come first (owner, 2026-12-22)
-The look of Kiln is the accepted pictures: one per module, in the project folder ui-audit/choices/modules-v3/. Where this guide and a picture differ, the picture wins, and this guide gets fixed. A feature a picture does not show still keeps a place.
+The look of Kiln is the accepted pictures: one per module, in the project folder ui-audit/choices/modules-v3/. Where this guide and a picture differ, the picture wins, and this guide gets fixed; except the colours, which follow the table below (the pictures still show the charcoal the owner replaced on 2026-12-27). A feature a picture does not show still keeps a place.
 
 1. **One piece per job.** Every button, menu, dialog, panel, tab, list and picker is the shared one. Find it in docs/architecture.md, "Shared pieces", before building UI. If it cannot do what you need, improve it there.
 2. **One entry point per feature.** A control stands in one place. A menu row, a key and Search may lead to the same action; a second button may not. Removing a repeat needs the owner's yes, module by module.
