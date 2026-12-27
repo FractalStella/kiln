@@ -20,6 +20,7 @@ mod start;
 pub mod tools;
 pub mod tree;
 
+use crate::modules::code::key_lists;
 use crate::modules::{Tab, TabCtx};
 use crate::project::entries::{Entries, Loaded};
 use crate::ui::background::{self, Pending, done};
@@ -542,11 +543,16 @@ impl Code {
         rows
     }
 
+    fn terminal_or_output(&mut self, ctx: &egui::Context) {
+        self.show_panel(if docks::is_front(ctx, docks::TERMINAL) { docks::OUTPUT } else { docks::TERMINAL });
+    }
+
     fn keys(&mut self, ctx: &egui::Context) {
         // A terminal with the keyboard gets every key: Ctrl+R and Ctrl+L belong to its shell.
         if self.term_focus.is_some_and(|id| ctx.memory(|m| m.has_focus(id))) {
-            if take_key(ctx, Modifiers::COMMAND, Key::Backtick) {
-                self.show_panel(if docks::is_front(ctx, docks::TERMINAL) { docks::OUTPUT } else { docks::TERMINAL });
+            // Its presses are not turned into the default keys (`key_list::swap_in`), so the list is asked.
+            if key_lists::CODE.take(ctx, "terminal") {
+                self.terminal_or_output(ctx);
             }
             return;
         }
@@ -560,7 +566,7 @@ impl Code {
         self.jetbrains_keys(ctx);
         let kc = |m: Modifiers, k: Key| take_key(ctx, m, k);
         if kc(Modifiers::COMMAND, Key::Backtick) {
-            self.show_panel(if docks::is_front(ctx, docks::TERMINAL) { docks::OUTPUT } else { docks::TERMINAL });
+            self.terminal_or_output(ctx);
         }
         if kc(Modifiers::COMMAND, Key::P) {
             self.quick = Some((String::new(), 0));

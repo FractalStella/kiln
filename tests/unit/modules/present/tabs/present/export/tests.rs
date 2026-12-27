@@ -64,3 +64,12 @@ fn draws_and_writes_every_format() {
             && h.contains("ArrowRight")
     );
 }
+
+#[test]
+fn a_right_to_left_sentence_starts_on_the_right() {
+    let text = "\u{5d0}\u{5d1} **\u{5d2}\u{5d3}** \u{5d4}".to_string();
+    let o = Obj { kind: Kind::Text, w: 800.0, h: 200.0, size: 40.0, text, ..Default::default() };
+    let (pieces, _) = layout(&o, theme(0));
+    let at = |c: char| pieces.iter().find(|p| p.text.contains(c)).unwrap().x;
+    assert!(at('\u{5d0}') > at('\u{5d2}') && at('\u{5d2}') > at('\u{5d4}'));
+}

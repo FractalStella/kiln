@@ -50,6 +50,10 @@ impl Remap {
         let t = self.turn;
         (t[0] * d.0 + t[1] * d.1, t[2] * d.0 + t[3] * d.1)
     }
+    /// Whether upright lines come to lie flat, and flat ones to stand.
+    pub fn swaps_axes(&self) -> bool {
+        self.turn[0] == 0.0 && self.turn[3] == 0.0
+    }
     pub fn at(&self, p: (f32, f32)) -> (f32, f32) {
         let q = self.aim(p);
         (q.0 + self.shift.0, q.1 + self.shift.1)

@@ -171,6 +171,7 @@ window=(
   modules::git::tabs::projects::buttons::every_projects_button_can_be_clicked_without_a_crash
   app::shell::audit::top_bar_and_text_size_hold_on_every_screen
   app::shell::audit::the_top_bar_is_the_same_in_every_module
+  app::shell::audit::an_idle_screen_is_drawn_once
   app::shell::audit::hostile_files
   app::shell::audit::command_search_opens_in_any_window_size
   app::shell::audit::monkey
@@ -196,6 +197,7 @@ window=(
   modules::paint::tabs::paint::aids::tests::selection_changes_undo_and_redo_in_order
   modules::paint::tabs::paint::aids::tests::an_aid_changed_with_no_edit_is_reported
   modules::paint::tabs::paint::aids::tests::redo_waits_for_an_effect_drag
+  modules::paint::tabs::paint::aids::tests::a_flip_and_its_guides_undo_together
   modules::paint::tabs::paint::layer_panel::tests::the_layer_menu_leaves_no_filter_preview_behind
   modules::paint::tabs::paint::layer_panel::tests::delete_over_the_layers_asks_for_the_layer_and_keeps_its_pixels
   app::shell::dogfood::library_offers_the_latest_edit_not_a_stale_copy

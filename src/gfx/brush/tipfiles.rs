@@ -83,7 +83,7 @@ pub fn text_mask(words: &str) -> Option<Mask> {
     if words.is_empty() {
         return None;
     }
-    let letters = crate::gfx::letters::Letters::with(ab_glyph::FontArc::try_from_slice(FONT).ok()?);
+    let letters = crate::gfx::letters::Letters::with(eframe::egui::FontData::from_static(FONT))?;
     let line = TIP_MAX as f32 / 2.0;
     let em = letters.em_for_line(line);
     let (w, h) = ((letters.width(&words, em).ceil() as usize + 2).max(1), line.ceil() as usize + 2);

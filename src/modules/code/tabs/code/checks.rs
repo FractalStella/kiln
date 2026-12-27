@@ -7,9 +7,10 @@ use eframe::egui::{self, RichText};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
-const NO_TESTS: &str = "No tests found. Name a script test_*.gd, extend KilnTest and give it functions that start with test_";
+/// What to do when no tests were found.
+const NO_TESTS: &str = "Name a script test_*.gd, extend KilnTest and give it functions that start with test_";
 /// In a folder that is no game, a test script would not be run either.
-const NOT_TESTABLE: &str = "No tests found. Open the folder of a game or of a C# project to run its tests";
+const NOT_TESTABLE: &str = "Open the folder of a game or of a C# project to run its tests";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct TestResult {
@@ -38,8 +39,10 @@ pub struct Checks {
     /// The results of `dotnet test` and of the test scripts, while each test's line is looked for.
     results_job: Option<Pending<Vec<TestResult>>>,
     pub(super) script_results: Option<Pending<Vec<TestResult>>>,
-    /// Why the tests could not run.
-    pub problem: Option<String>,
+    /// Why some of the tests could not run: `dotnet test` and the test scripts can each fail.
+    pub problems: Vec<String>,
+    /// Nothing went wrong, there is only nothing to run.
+    no_tests: Option<&'static str>,
 }
 
 fn attr(tag: &str, name: &str) -> Option<String> {
@@ -187,7 +190,8 @@ impl Code {
         self.save_all();
         self.checks.tests.clear();
         self.checks.test_lines.clear();
-        self.checks.problem = None;
+        self.checks.problems.clear();
+        self.checks.no_tests = None;
         self.show_panel(docks::TESTS);
         if self.game().is_some() {
             let game = root.clone();
@@ -195,7 +199,7 @@ impl Code {
         }
         let Some(project) = run::find_project(&root) else {
             if self.checks.scripts_job.is_none() {
-                self.checks.problem = Some(NOT_TESTABLE.into());
+                self.checks.no_tests = Some(NOT_TESTABLE);
             }
             return;
         };
@@ -219,7 +223,7 @@ impl Code {
         let wake = ctx.clone();
         match run::Runner::start(&plan, None, move || wake.request_repaint()) {
             Ok(r) => self.checks.testing = Some(r),
-            Err(e) => self.checks.problem = Some(format!("Could not run the tests: {e}")),
+            Err(e) => self.checks.problems.push(format!("Could not run the tests: {e}")),
         }
     }
 
@@ -228,9 +232,9 @@ impl Code {
         if !scripts.is_empty() && self.engine_ready() {
             self.ask_tests(tools::test_runner(&scripts));
         } else if !scripts.is_empty() {
-            self.checks.problem = Some("Open this game in Forge first: its engine runs the test scripts".into());
+            self.checks.problems.push("Open this game in Forge first: its engine runs the test scripts".into());
         } else if self.root.as_deref().is_some_and(|root| run::find_project(root).is_none()) {
-            self.checks.problem = Some(NO_TESTS.into());
+            self.checks.no_tests = Some(NO_TESTS);
         }
     }
 
@@ -310,8 +314,12 @@ impl Code {
         if run {
             self.run_tests(ui.ctx());
         }
-        if let Some(problem) = &self.checks.problem {
+        for problem in &self.checks.problems {
             ui.label(RichText::new(problem).color(theme::DANGER));
+        }
+        if let Some(why) = self.checks.no_tests {
+            theme::empty_note(ui, "play", "No tests found", why);
+            return;
         }
         let root = self.root.clone().unwrap_or_default();
         let mut jump: Option<(PathBuf, usize)> = None;

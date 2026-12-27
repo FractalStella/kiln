@@ -27,7 +27,7 @@ pub static CODE: KeyList = KeyList::new(
         (
             "Files",
             &[
-                Action::new("quick_open", "Open a file by name").waits_for(CTRL, Key::P),
+                Action::new("quick_open", "Go to file").waits_for(CTRL, Key::P),
                 Action::new("close_tab", "Close the file").waits_for(CTRL, Key::W),
                 Action::new("next_tab", "Next file").waits_for(CTRL, Key::Tab),
                 Action::new("save_all", "Save every file").waits_for(CTRL_SHIFT, Key::S),
@@ -100,7 +100,7 @@ pub static CODE: KeyList = KeyList::new(
                 aimed("jb_rename", "Rename everywhere", SHIFT, Key::F6),
                 aimed("jb_format", "Format", CTRL_ALT, Key::L),
                 aimed("jb_references", "Where it is used", ALT, Key::F7),
-                aimed("jb_quick_open", "Open a file by name", CTRL_SHIFT, Key::N),
+                aimed("jb_quick_open", "Go to file", CTRL_SHIFT, Key::N),
             ],
         ),
     ],

@@ -27,9 +27,29 @@ fn test_methods_are_found_by_name() {
 fn another_folder_drops_what_was_asked_about_the_old_one() {
     let mut code = Code::new();
     code.checks.blame_on = true;
-    code.checks.problem = Some("old".into());
+    code.checks.problems.push("old".into());
     code.checks.scripts_job = Some(background::start(|| vec!["res://test_old.gd".to_string()]));
     assert!(code.tests_running());
     code.forget_checks();
-    assert!(!code.tests_running() && code.checks.problem.is_none() && code.checks.blame_on);
+    assert!(!code.tests_running() && code.checks.problems.is_empty() && code.checks.blame_on);
+}
+
+#[test]
+fn a_second_problem_does_not_hide_the_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut code = Code::new();
+    code.root = Some(dir.path().to_path_buf());
+    code.checks.problems.push("Could not run the tests: no dotnet".into());
+    code.run_scripts(vec!["res://test_a.gd".into()]);
+    assert_eq!(code.checks.problems.len(), 2, "{:?}", code.checks.problems);
+    assert!(code.checks.no_tests.is_none());
+}
+
+#[test]
+fn finding_no_tests_is_no_problem() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut code = Code::new();
+    code.root = Some(dir.path().to_path_buf());
+    code.run_scripts(vec![]);
+    assert!(code.checks.problems.is_empty() && code.checks.no_tests == Some(NO_TESTS));
 }

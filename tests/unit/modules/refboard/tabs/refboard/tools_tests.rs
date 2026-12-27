@@ -50,7 +50,7 @@ fn the_export_holds_the_picture_at_its_own_pixels() {
     let k = scale(&items, a, Detail::Full);
     assert_eq!(pixels(a, k), (4, 2));
     assert_eq!(render(&items, a, k, None, |_| ()), (4, 2, px));
-    assert_eq!(wrap("red scarf\nx", 5.0, |_| 1.0), ["red", "scarf", "x"]);
+    assert_eq!(wrap("red scarf\nx", 5.0, |s| s.chars().count() as f32), ["red", "scarf", "x"]);
 }
 
 #[test]

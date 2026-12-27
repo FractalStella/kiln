@@ -165,18 +165,17 @@ fn outside(p: Vec2, size: Vec2, radius: f32) -> f32 {
 }
 
 /// `text` broken into lines no wider than `width`, between words where it can.
-pub(super) fn wrap(text: &str, width: f32, advance: impl Fn(char) -> f32) -> Vec<String> {
-    let long = |s: &str| s.chars().map(&advance).sum::<f32>();
+pub(super) fn wrap(text: &str, width: f32, long: impl Fn(&str) -> f32) -> Vec<String> {
     let mut out = Vec::new();
     for para in text.split('\n') {
         let mut line = String::new();
         for word in para.split_inclusive(' ') {
-            if !line.is_empty() && long(&line) + long(word.trim_end()) > width {
+            if !line.is_empty() && long(&format!("{line}{}", word.trim_end())) > width {
                 out.push(std::mem::take(&mut line).trim_end().to_string());
             }
             for c in word.chars() {
                 // A word wider than the whole line is cut.
-                if !line.is_empty() && c != ' ' && long(&line) + advance(c) > width {
+                if !line.is_empty() && c != ' ' && long(&format!("{line}{c}")) > width {
                     out.push(std::mem::take(&mut line));
                 }
                 line.push(c);
@@ -196,7 +195,7 @@ fn words(it: &Item, k: f32, ink: Color32) -> (usize, usize, Vec<u8>) {
     let pad = NOTE_PAD * it.scale * k;
     let room = (NOTE_SIZE.x - 2.0 * NOTE_PAD) * it.scale * k;
     let mut out = vec![0u8; w * h * 4];
-    for (n, line) in wrap(&it.text, room, |c| letters.advance(c, em)).iter().enumerate() {
+    for (n, line) in wrap(&it.text, room, |s| letters.width(s, em)).iter().enumerate() {
         let y = pad + letters.ascent(em) + n as f32 * (letters.line(em) + letters.gap(em));
         letters.draw(line, (pad, y), em, |x, y, v| {
             if x >= 0 && y >= 0 && (x as usize) < w && (y as usize) < h {

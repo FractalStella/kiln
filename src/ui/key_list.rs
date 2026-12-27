@@ -76,9 +76,9 @@ impl KeyList {
         self.find(id).and_then(|a| keymap::keys(self.id, a)).map(|k| k.logical_key)
     }
 
-    /// `pressed`, and nothing else sees the press.
+    /// The keys of the action `id`, and no others held with them, were pressed. Nothing else sees the press.
     pub fn take(&self, ctx: &Context, id: &str) -> bool {
-        self.all_keys(id).any(|k| ctx.input_mut(|i| i.consume_shortcut(&k)))
+        self.all_keys(id).any(|k| keymap::take_key(ctx, k.modifiers, k.logical_key))
     }
 
     /// The keys that run the action `id`: the user's, or every default.

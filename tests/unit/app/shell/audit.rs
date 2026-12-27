@@ -183,6 +183,49 @@ const KEYS: &[egui::Key] = {
         Minus, Plus,
     ]
 };
+/// A frame that asks to be drawn again costs twice the time, so a screen nobody touches must settle on one pass.
+#[test]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn an_idle_screen_is_drawn_once() {
+    let (ctx, rs, mut app, mut frame) = setup();
+    let mut twice = std::collections::BTreeSet::new();
+    let mut when = 0.0;
+    for t in 0..app.tabs.len() {
+        let id = app.tabs[t].id();
+        let Some(m) = suite::MODULES.iter().find(|m| m.tabs.contains(&id)).filter(|m| suite::built(m.id) && !suite::hidden(m.id)) else {
+            continue;
+        };
+        if id == "engine" {
+            continue;
+        }
+        app.switch_to(Some(m));
+        for filled in [false, true] {
+            app.cur = t;
+            if filled {
+                let g = app.gpu.clone();
+                let mut cx = TabCtx { gpu: &g, rs: &rs, shared: &mut app.shared, dt: 0.016 };
+                let tab = &mut app.tabs[t];
+                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.example(&mut cx)));
+            }
+            for (width, height) in [(1024.0, 700.0), (1366.0, 768.0), (1600.0, 900.0), (1920.0, 1080.0)] {
+                for n in 0..16 {
+                    when += 0.1;
+                    let input = egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, height))),
+                        time: Some(when),
+                        ..Default::default()
+                    };
+                    let out = crate::theme::run_headless(&ctx, input, |ui| app.ui(ui, &mut frame));
+                    // The first frames at a size measure what is new to them.
+                    if n >= 10 && out.platform_output.num_completed_passes > 1 {
+                        twice.insert(format!("{id} {width} (filled: {filled}): {:?}", out.platform_output.request_discard_reasons));
+                    }
+                }
+            }
+        }
+    }
+    assert!(twice.is_empty(), "drawn twice in every frame:\n{}", twice.into_iter().collect::<Vec<_>>().join("\n"));
+}
 #[test]
 #[ignore = "needs KILN_MONKEY_FRAMES and KILN_MONKEY_SEED and KILN_MONKEY_STRICT and KILN_SHOT_TABS"]
 fn monkey() {
