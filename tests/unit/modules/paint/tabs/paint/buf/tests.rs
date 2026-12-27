@@ -168,3 +168,22 @@ fn a_shape_drawn_again_at_a_soft_edge_takes_its_share_again() {
     b.end();
     assert!(b.get(0, 0)[0].abs_diff(50) <= 1, "the same colour as was left there, but painted anew: {:?}", b.get(0, 0));
 }
+#[test]
+fn many_pixels_at_once_are_kept_like_single_ones() {
+    use crate::gfx::brush::live::Canvas;
+    let pixels: Vec<_> = [(3, 5), (70, 5), (71, 90), (4, 6)].map(|(x, y)| (x, y, [x as u8, y as u8, 9, 255])).to_vec();
+    let start = || {
+        let mut b = PixBuf::new(130, 100, vec![255; 130 * 100 * 4]);
+        (b.dirty, b.px_dirty, b.unguarded) = (None, None, None);
+        b.begin();
+        b
+    };
+    let (mut one, mut many) = (start(), start());
+    pixels.iter().for_each(|&(x, y, px)| one.put(x, y, px));
+    let before = many.version;
+    many.put_all(&pixels);
+    assert!(one.px == many.px && many.version > before);
+    assert_eq!((one.dirty, one.px_dirty, one.unguarded), (many.dirty, many.px_dirty, many.unguarded));
+    many.revert();
+    assert!(many.px.iter().all(|v| *v == 255), "undo has every tile that was painted");
+}

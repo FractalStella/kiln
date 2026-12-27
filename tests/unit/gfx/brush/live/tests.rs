@@ -446,3 +446,71 @@ fn a_tap_with_a_dual_brush_paints() {
     s.finish(&mut c, None);
     assert!(c.px.chunks(4).any(|p| p[0] < 128), "the tap painted nothing");
 }
+
+/// A picture with many colours and see-through parts, so a pixel read from the wrong place shows.
+fn patchwork(w: i32, h: i32) -> BenchCanvas {
+    let px = (0..w * h)
+        .flat_map(|i| {
+            let k = ((i % w / 9 + i / w / 7 * 31) as u32).wrapping_mul(2_654_435_761);
+            [(k >> 8) as u8, (k >> 16) as u8, (k >> 24) as u8, if k & 3 == 0 { 90 } else { 255 }]
+        })
+        .collect();
+    BenchCanvas { w, h, px }
+}
+
+#[test]
+fn stamps_laid_on_every_core_match_stamps_laid_in_one_go() {
+    let mut b = crate::gfx::brush::kiln::builtins().iter().find(|b| b.name == "Hard round").unwrap().clone();
+    b.vals.set(key::EDGE_ROUGH, 60.0);
+    b.vals.set(key::SPECKLE, 30.0);
+    let c = patchwork(300, 200);
+    let mut s = Stroke::new(&b, (60.0, 60.0), [200, 40, 20], [20, 40, 200], false, false, &Group::new());
+    let mut dabs = vec![];
+    for i in 0..12 {
+        s.planner.stamp_at(&s.brush, &s.look, pt(20.0 + i as f32 * 23.0, 30.0 + i as f32 * 13.0), &|_, _| [0.0; 4], &mut dabs);
+    }
+    dabs.iter_mut().for_each(|d| d.r = 55.0);
+    assert!(worth_sharing(&s.brush, &dabs));
+    let clip = Some([10, 5, 270, 190]);
+    let (mut one, mut many) = (Grid::default(), Grid::default());
+    one.fit(300, 200);
+    many.fit(300, 200);
+    let touched = engine::paint_on(&s.brush, &s.pics, None, &mut Cells { cells: &mut one, canvas: &c, clip }, &dabs);
+    let shared = s.lay_tiles(&mut many, &c, &dabs, clip);
+    assert_eq!(touched.map(|t| (t.0 as i32, t.1 as i32, t.2 as i32, t.3 as i32)), shared);
+    assert_eq!(one.bounds, many.bounds);
+    for (x, y) in (0..200).flat_map(|y| (0..300).map(move |x| (x, y))) {
+        let px = |g: &Grid| g.get(x, y).map(|c| (c.base, c.px));
+        assert_eq!(px(&one), px(&many), "at {x}, {y}");
+    }
+}
+
+/// Paint shows a stroke once a frame, whatever number of points the pen sent in it.
+#[test]
+fn a_stroke_shown_once_a_frame_is_the_stroke_shown_at_every_point() {
+    for b in crate::gfx::brush::kiln::builtins() {
+        let mut b = b.clone();
+        b.vals.set(key::SIZE, 40.0);
+        let draw = |every: usize| {
+            let group = Group::new();
+            group.with(|g| g.seed = 7);
+            let mut c = patchwork(260, 150);
+            let mut s = Stroke::new(&b, (40.0, 60.0), [200, 40, 20], [20, 40, 200], false, false, &group);
+            if Paints::of(&b).copies() {
+                s.copy_from(Source { off: (20, 10), all: None });
+            }
+            s.dab(&mut c, (40.0, 60.0), 0.6, None);
+            for i in 1..=12 {
+                s.follow(&mut c, (40.0 + i as f32 * 14.0, 60.0 + (i as f32 * 0.7).sin() * 30.0), 0.7, None, true);
+                if i % every == 0 {
+                    s.show_laid(&mut c);
+                }
+            }
+            s.finish(&mut c, None);
+            c.px
+        };
+        // The box blur's running sums round differently from another start, so a colour step of one is the same.
+        let worst = draw(1).iter().zip(draw(4)).map(|(a, b)| a.abs_diff(b)).max();
+        assert!(worst <= Some(1), "{}: {worst:?} steps apart", b.name);
+    }
+}

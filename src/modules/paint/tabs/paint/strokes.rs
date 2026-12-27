@@ -396,7 +396,23 @@ impl Paint {
         doc.buf.keep_inside_guard();
         self.note("Snapped to a shape");
     }
+    /// The pen moved, and the picture shows it.
     pub(super) fn move_draw(&mut self, doc: &mut Doc, x: i32, y: i32, shift: bool) {
+        self.follow_draw(doc, x, y, shift);
+        self.show_drawn(doc);
+    }
+    /// Shows what the smooth brush laid since the last time: once a frame, however many points the pen sent in it.
+    pub(super) fn show_drawn(&mut self, doc: &mut Doc) {
+        let Some(Drag::Draw(d)) = &mut self.drag else { return };
+        if d.snapped || d.soft.is_empty() {
+            return;
+        }
+        for (_, _, stroke) in &mut d.soft {
+            stroke.show_laid(&mut doc.buf);
+        }
+        doc.buf.keep_inside_guard();
+    }
+    pub(super) fn follow_draw(&mut self, doc: &mut Doc, x: i32, y: i32, shift: bool) {
         let sel = self.pick.sel;
         let (lean_now, pace) = (self.canvas_lean(), self.pace);
         let force = self.force();
@@ -437,9 +453,8 @@ impl Paint {
                 stroke.lean(leaned(lean, *flip));
                 stroke.barrel(crate::platform::tablet::barrel());
                 stroke.pace(pace);
-                stroke.move_to(&mut doc.buf, mirrored(fine, *flip, *shifted), force, sel, true);
+                stroke.follow(&mut doc.buf, mirrored(fine, *flip, *shifted), force, sel);
             }
-            doc.buf.keep_inside_guard();
             return;
         }
         let mut new_sel = None;

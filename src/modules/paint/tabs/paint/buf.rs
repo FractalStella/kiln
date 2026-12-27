@@ -504,6 +504,23 @@ impl crate::gfx::brush::live::Canvas for PixBuf {
     fn put(&mut self, x: i32, y: i32, px: [u8; 4]) {
         PixBuf::put(self, x, y, px)
     }
+    /// `put` for a tile's worth of pixels at once: the saved tile and the changed area are looked up once, not per pixel.
+    fn put_all(&mut self, pixels: &[crate::gfx::brush::live::Placed]) {
+        let Some(&(x, y, _)) = pixels.first() else { return };
+        let (mut x0, mut y0, mut x1, mut y1) = (x, y, x, y);
+        let mut saved = None;
+        for &(x, y, px) in pixels {
+            let tile = (x / TILE, y / TILE);
+            if saved != Some(tile) {
+                self.save_tile(tile.0, tile.1);
+                saved = Some(tile);
+            }
+            let i = ((y * self.w + x) * 4) as usize;
+            self.px[i..i + 4].copy_from_slice(&px);
+            (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+        }
+        self.mark(Rect::new(x0, y0, x1 - x0 + 1, y1 - y0 + 1));
+    }
 }
 
 #[cfg(test)]

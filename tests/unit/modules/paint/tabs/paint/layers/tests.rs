@@ -981,3 +981,25 @@ fn a_copy_of_a_layer_takes_every_setting_but_its_place_and_reference() {
     assert_eq!((to.opacity, to.mode, to.clipped, to.lock_pos, to.tint_on), (0.5, 3, true, true, true));
     assert!(from.reference && !to.reference, "one reference layer at a time");
 }
+
+/// The status bar asks for one pixel each frame while painting. It must be the composed picture's, and must leave the
+/// layer's effects right for the pixels around it.
+#[test]
+fn one_shown_pixel_is_the_composed_one_and_keeps_the_effects_right() {
+    let (mut s, mut b) = Stack::with_background(40, 40, [10u8, 20, 30, 255].repeat(1600));
+    s.add(&mut b, None, None);
+    let a = s.active;
+    s.list[a].opacity = 0.5;
+    s.list[a].effects.outline.on = true;
+    b.put(10, 10, [200, 0, 0, 255]);
+    let mut view = vec![0; b.px.len()];
+    s.show_into(&b, &mut view, b.full());
+    b.put(25, 25, [0, 200, 0, 255]);
+    let changed = s.fx_area(Rect::new(25, 25, 1, 1));
+    let one = s.shown_at(&b, 25, 25, changed);
+    s.show_into(&b, &mut view, changed);
+    s.fx_cache.lock().unwrap().clear();
+    let fresh = s.flat(&b);
+    assert_eq!(one, view[(25 * 40 + 25) * 4..][..4]);
+    assert!(view == fresh, "the outline round the new paint is there");
+}

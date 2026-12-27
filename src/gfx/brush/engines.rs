@@ -8,7 +8,7 @@ pub mod particle;
 pub mod sketch;
 pub mod stroke;
 
-use super::engine::{Dab, Store, hash01};
+use super::engine::{Dab, Shown, Store, hash01};
 use super::model::Brush;
 use super::settings::key;
 
@@ -195,7 +195,7 @@ pub fn normal_colour(from_tilt: bool, lean: f32, dir: f32, tilt: f32, az: f32) -
 }
 
 /// The picture at a point between pixels (premultiplied, bilinear), as it stands now with the stroke in it.
-pub fn bilinear<S: Store>(buf: &mut S, fx: f32, fy: f32) -> Option<[f32; 4]> {
+pub fn bilinear<S: Shown>(buf: &S, fx: f32, fy: f32) -> Option<[f32; 4]> {
     let (w, h) = buf.size();
     let (fx, fy) = ((fx - 0.5).clamp(0.0, (w - 1) as f32), (fy - 0.5).clamp(0.0, (h - 1) as f32));
     let (ix, iy) = (fx.floor() as usize, fy.floor() as usize);
@@ -207,6 +207,56 @@ pub fn bilinear<S: Store>(buf: &mut S, fx: f32, fy: f32) -> Option<[f32; 4]> {
         let bottom = p01[k] + (p11[k] - p01[k]) * tx;
         top + (bottom - top) * ty
     }))
+}
+
+/// Reading a stamp's pixels from at least this many places in all is done on every core.
+const PARALLEL_READS: usize = 96 * 96;
+
+/// The pixels `row` makes for each of `rows`, put in `out` in order. `reads` says how much work they are together.
+pub fn by_rows<T: Send, I: Iterator<Item = T>>(
+    rows: std::ops::RangeInclusive<usize>,
+    reads: usize,
+    row: impl Fn(usize) -> I + Sync + Send,
+    out: &mut Vec<T>,
+) {
+    use rayon::prelude::*;
+    out.clear();
+    if reads < PARALLEL_READS {
+        out.extend(rows.flat_map(row));
+    } else {
+        out.par_extend(rows.into_par_iter().flat_map_iter(row));
+    }
+}
+
+/// The picture under a stamp, copied out once: a stamp that averages reads each pixel dozens of times, and looking it
+/// up in the stroke's tiles every time was most of what the Blur brush cost.
+pub struct Copied {
+    size: (usize, usize),
+    at: (usize, usize),
+    across: usize,
+    /// None where the stroke may not paint.
+    px: Vec<Option<[f32; 4]>>,
+}
+impl Copied {
+    /// The part of `buf` from `from` to `to`, cut to the picture.
+    pub fn of<S: Shown>(buf: &S, from: (f32, f32), to: (f32, f32)) -> Copied {
+        let size = buf.size();
+        let cut = |v: f32, n: usize| (v.max(0.0) as usize).min(n - 1);
+        let (x0, y0, x1, y1) = (cut(from.0, size.0), cut(from.1, size.1), cut(to.0.ceil(), size.0), cut(to.1.ceil(), size.1));
+        let across = x1 - x0 + 1;
+        let mut px = vec![];
+        by_rows(y0..=y1, across * (y1 - y0 + 1), |y| (x0..=x1).map(move |x| buf.shown(x, y)), &mut px);
+        Copied { size, at: (x0, y0), across, px }
+    }
+}
+impl Shown for Copied {
+    fn size(&self) -> (usize, usize) {
+        self.size
+    }
+    #[inline]
+    fn shown(&self, x: usize, y: usize) -> Option<[f32; 4]> {
+        self.px[(y - self.at.1) * self.across + x - self.at.0]
+    }
 }
 
 /// How a smudge moves the picture (the "Engine" settings of a brush with Smear).
@@ -241,7 +291,7 @@ impl Smudge {
     }
 
     /// The average of the picture round (x, y) out to `reach`: the colour a Dulling stamp pulls towards.
-    pub fn average<S: Store>(&self, buf: &mut S, x: f32, y: f32, reach: f32) -> Option<[f32; 4]> {
+    pub fn average<S: Shown>(&self, buf: &S, x: f32, y: f32, reach: f32) -> Option<[f32; 4]> {
         let mut sum = [0.0f32; 4];
         let mut n = 0.0;
         for ring in 0..3 {
@@ -298,14 +348,14 @@ impl Deform {
         let bw = x1 - x0 + 1;
         let strength = (self.amount * d.alpha.min(1.0) * d.cap).clamp(0.0, 1.0);
         let r = d.r.max(0.5);
-        moved.clear();
-        for y in y0..=y1 {
-            for x in x0..=x1 {
+        let look = &*buf;
+        let row = |y: usize| {
+            (x0..=x1).filter_map(move |x| {
                 let m = cover[(y - y0) * bw + x - x0];
                 if m < 0.0 {
-                    continue;
+                    return None;
                 }
-                let Some(here) = buf.shown(x, y) else { continue };
+                let here = look.shown(x, y)?;
                 let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
                 let (ox, oy) = (px - d.x, py - d.y);
                 let f = m.min(1.0);
@@ -336,11 +386,12 @@ impl Deform {
                         (px + a.cos() * dist, py + a.sin() * dist)
                     }
                 };
-                let src = bilinear(buf, sx, sy).unwrap_or(here);
+                let src = bilinear(look, sx, sy).unwrap_or(here);
                 let t = if self.mode == COLOUR || self.mode == MOVE { 1.0 } else { (f * 2.0).min(1.0) };
-                moved.push((x, y, std::array::from_fn(|k| here[k] + (src[k] - here[k]) * t)));
-            }
-        }
+                Some((x, y, std::array::from_fn(|k| here[k] + (src[k] - here[k]) * t)))
+            })
+        };
+        by_rows(y0..=y1, cover.len() * 4, row, moved);
         for &(x, y, p) in moved.iter() {
             if let Some(mut px) = buf.get(x, y) {
                 px.a = p[3];

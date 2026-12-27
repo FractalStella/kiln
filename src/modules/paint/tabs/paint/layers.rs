@@ -372,6 +372,17 @@ impl Stack {
             }
         }
     }
+    /// The one pixel `show_into` makes at (x, y), inside the canvas. `changed` is where the live layer changed since the
+    /// picture was last composed: its effects are made again there, all of it, as they keep no note of a part left out.
+    pub fn shown_at(&self, live: &PixBuf, x: i32, y: i32, changed: Rect) -> [u8; 4] {
+        let i = (y as usize * live.w as usize + x as usize) * 4;
+        if self.shows_mask() {
+            let v = mask_value(&live.px[i..i + 4]);
+            return [v, v, v, 255];
+        }
+        let fx = self.fx_images_in(live, Some(changed.clip(live.w, live.h)));
+        encoded(self.seen_in(&self.tree(), live, i, &fx, CLEAR, None), self.blend)
+    }
     /// The picture of every shown layer in `area`.
     pub fn compose_into(&self, live: &PixBuf, out: &mut [u8], area: Rect) {
         let r = area.clip(live.w, live.h);

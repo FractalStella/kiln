@@ -1,7 +1,7 @@
 //! A stroke painted live onto an RGBA picture, one pen move at a time (Paint). The stroke keeps what was under
 //! every pixel it touched, so each stamp redraws those pixels from the original and nothing is painted twice.
 
-use super::engine::{self, BEHIND, CLEAR, Finish, Look, Pics, Planner, Pt, Px, Store};
+use super::engine::{self, BEHIND, CLEAR, Finish, Look, Pics, Planner, Pt, Px, Shown, Store};
 use super::model::Brush;
 use super::wet::{Carry, Damp, Flat};
 use crate::gfx::brush::settings::key;
@@ -16,9 +16,9 @@ struct Grid {
     w: i32,
     h: i32,
     across: i32,
-    tiles: Vec<Option<Box<[Option<Cell>]>>>,
+    tiles: Vec<Option<Tile>>,
     /// Every touched pixel, as (x0, y0, x1, y1) inclusive.
-    bounds: Option<(i32, i32, i32, i32)>,
+    bounds: Option<Span>,
 }
 
 const TILE: i32 = 64;
@@ -45,6 +45,16 @@ impl Grid {
         let (t, i) = self.slot(x, y)?;
         self.tiles[t].as_ref()?[i].as_ref()
     }
+    /// The canvas pixels of tile `t`.
+    fn tile_area(&self, t: usize) -> Span {
+        let (x, y) = (t as i32 % self.across * TILE, t as i32 / self.across * TILE);
+        (x, y, (x + TILE).min(self.w) - 1, (y + TILE).min(self.h) - 1)
+    }
+    /// The touched tiles in `r` (inside the canvas), each with its part of `r`.
+    fn tiles_in(&self, r: Span) -> impl Iterator<Item = (usize, Span)> + '_ {
+        let tiles = (r.1 / TILE..=r.3 / TILE).flat_map(move |ty| (r.0 / TILE..=r.2 / TILE).map(move |tx| (ty * self.across + tx) as usize));
+        tiles.filter(|t| self.tiles.get(*t).is_some_and(Option::is_some)).filter_map(move |t| Some((t, overlap(self.tile_area(t), r)?)))
+    }
     #[inline]
     fn get_mut(&mut self, x: i32, y: i32) -> Option<&mut Cell> {
         let (t, i) = self.slot(x, y)?;
@@ -54,7 +64,7 @@ impl Grid {
     #[inline]
     fn entry(&mut self, x: i32, y: i32, base: impl FnOnce() -> [u8; 4]) -> Option<&mut Cell> {
         let (t, i) = self.slot(x, y)?;
-        let tile = self.tiles[t].get_or_insert_with(|| vec![None; (TILE * TILE) as usize].into_boxed_slice());
+        let tile = self.tiles[t].get_or_insert_with(|| new_tile());
         if tile[i].is_none() {
             tile[i] = Some(Cell { base: base(), px: Px::default() });
             self.bounds = Some(self.bounds.map_or((x, y, x, y), |(a, b, c, d)| (a.min(x), b.min(y), c.max(x), d.max(y))));
@@ -63,12 +73,32 @@ impl Grid {
     }
 }
 
-/// The picture a stroke paints on.
-pub trait Canvas {
+type Tile = Box<[Option<Cell>]>;
+/// A rectangle as (x0, y0, x1, y1), inclusive.
+type Span = (i32, i32, i32, i32);
+
+fn union(a: Span, b: Span) -> Span {
+    (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))
+}
+fn overlap(a: Span, b: Span) -> Option<Span> {
+    let r = (a.0.max(b.0), a.1.max(b.1), a.2.min(b.2), a.3.min(b.3));
+    (r.0 <= r.2 && r.1 <= r.3).then_some(r)
+}
+
+/// The picture a stroke paints on. It is read from every core at once.
+pub trait Canvas: Sync {
     fn size(&self) -> (i32, i32);
     fn get(&self, x: i32, y: i32) -> [u8; 4];
     fn put(&mut self, x: i32, y: i32, px: [u8; 4]);
+    /// Writes many pixels, each with its place.
+    fn put_all(&mut self, pixels: &[Placed]) {
+        for &(x, y, px) in pixels {
+            self.put(x, y, px);
+        }
+    }
 }
+/// A pixel and its place.
+pub type Placed = (i32, i32, [u8; 4]);
 
 /// What a stroke lays down (the "Paints with" setting): the brush colour, the brush and second colours in a dither
 /// pattern, or a copy of another part of the picture (Clone, and Heal, which shifts the copy's colour to match the
@@ -169,6 +199,10 @@ pub struct Group(std::sync::Arc<std::sync::Mutex<Shared>>);
 struct Shared {
     seed: u32,
     cells: Grid,
+    /// Where stamps were laid that the picture does not show yet (`Stroke::show_laid`).
+    laid: Vec<Span>,
+    /// What a copying, blurring or filtering brush brings in, worked out once per tile (`Brings`).
+    brought: std::collections::HashMap<usize, Brought>,
 }
 
 impl Group {
@@ -176,7 +210,12 @@ impl Group {
         use std::sync::atomic::{AtomicU32, Ordering};
         static N: AtomicU32 = AtomicU32::new(0);
         let seed = N.fetch_add(1, Ordering::Relaxed);
-        Group(std::sync::Arc::new(std::sync::Mutex::new(Shared { seed, cells: Grid::default() })))
+        Group(std::sync::Arc::new(std::sync::Mutex::new(Shared {
+            seed,
+            cells: Grid::default(),
+            laid: vec![],
+            brought: Default::default(),
+        })))
     }
     fn with<R>(&self, f: impl FnOnce(&mut Shared) -> R) -> R {
         let mut g = self.0.lock().unwrap_or_else(|e| e.into_inner());
@@ -267,9 +306,8 @@ fn catmull_rom(p0: Pt, p1: Pt, p2: Pt, p3: Pt, t: f32) -> (f32, f32) {
     mix(b1, b2, t1, t2)
 }
 
-/// Areas of at least this many pixels are shown on every core, `BAND` rows at a time.
+/// Areas of at least this many pixels are shown on every core, a tile at a time.
 const PARALLEL_AREA: usize = 128 * 128;
-const BAND: usize = 16;
 
 /// Below this lean (about 4°) the pen's direction is too unsteady to follow.
 const STEADY_TILT: f32 = 0.05;
@@ -495,6 +533,7 @@ impl Stroke {
             self.began = std::time::Instant::now();
             self.points.push(p);
             self.walk(c, p, p, clip);
+            self.show_laid(c);
             return;
         }
         // A pen held in place stamps where it is: the piece that led there is drawn first.
@@ -508,6 +547,7 @@ impl Stroke {
             dabs
         });
         self.lay(c, &dabs, clip);
+        self.show_laid(c);
     }
 
     /// Called while the pen is down and still: with Build-up (airbrush) on it adds a stamp where the pen is every
@@ -524,8 +564,14 @@ impl Stroke {
         true
     }
 
-    /// The pen moved. `steady` false skips the steadying, for the first and last points.
+    /// The pen moved, and the picture shows it. `steady` false skips the steadying, for the first and last points.
     pub fn move_to(&mut self, c: &mut dyn Canvas, to: (f32, f32), pressure: f32, clip: Clip, steady: bool) {
+        self.follow(c, to, pressure, clip, steady);
+        self.show_laid(c);
+    }
+
+    /// `move_to` without showing it yet: a frame takes in every pen point it got, then calls `show_laid` once.
+    pub fn follow(&mut self, c: &mut dyn Canvas, to: (f32, f32), pressure: f32, clip: Clip, steady: bool) {
         if !self.started {
             self.dab(c, to, pressure, clip);
             return;
@@ -576,6 +622,7 @@ impl Stroke {
     /// The stroke turns sharply at the pen's point: the curve does not round it (a snapped rectangle's corners).
     pub fn corner(&mut self, c: &mut dyn Canvas, clip: Clip) {
         self.flush(c, clip);
+        self.show_laid(c);
         self.knot = self.points.len().saturating_sub(1);
     }
 
@@ -647,7 +694,10 @@ impl Stroke {
         if (bled || engine::has_edges(&s.brush, true))
             && let Some(r) = s.bounds()
         {
-            s.show(c, r, true);
+            s.group.with(|g| g.laid.clear());
+            s.show(c, &[r], true);
+        } else {
+            s.show_laid(c);
         }
     }
 
@@ -733,215 +783,309 @@ impl Stroke {
         self.lay(c, &dabs, clip);
     }
 
-    /// Paints the stamps and shows the pixels they changed.
-    fn lay(&mut self, c: &mut dyn Canvas, dabs: &[engine::Dab], clip: Clip) {
+    /// Paints the stamps into the stroke; `show_laid` shows them.
+    fn lay(&mut self, c: &dyn Canvas, dabs: &[engine::Dab], clip: Clip) {
         if dabs.is_empty() {
             return;
         }
-        let touched = self.group.with(|g| {
-            let mut store = Cells { cells: &mut g.cells, canvas: &*c, clip };
-            engine::paint_on(&self.brush, &self.pics, self.paper.as_ref(), &mut store, dabs)
+        self.group.with(|g| {
+            let (w, h) = c.size();
+            g.cells.fit(w, h);
+            let touched = if worth_sharing(&self.brush, dabs) {
+                self.lay_tiles(&mut g.cells, c, dabs, clip)
+            } else {
+                let mut store = Cells { cells: &mut g.cells, canvas: c, clip };
+                engine::paint_on(&self.brush, &self.pics, self.paper.as_ref(), &mut store, dabs)
+                    .map(|(x0, y0, x1, y1)| (x0 as i32, y0 as i32, x1 as i32, y1 as i32))
+            };
+            g.laid.extend(touched);
         });
-        if let Some((x0, y0, x1, y1)) = touched {
-            self.show(c, (x0 as i32, y0 as i32, x1 as i32, y1 as i32), false);
+    }
+
+    /// Lays the stamps tile by tile on every core. Each tile takes the stamps that reach it in their order, and a
+    /// pixel only depends on what was laid on it before, so the paint is the same as laid in one go.
+    fn lay_tiles(&self, cells: &mut Grid, canvas: &dyn Canvas, dabs: &[engine::Dab], clip: Clip) -> Option<Span> {
+        use rayon::prelude::*;
+        let (w, h) = (cells.w, cells.h);
+        let whole = (0, 0, w - 1, h - 1);
+        let mut reached: std::collections::BTreeMap<usize, Vec<engine::Dab>> = Default::default();
+        for d in dabs {
+            let r = engine::stamp_reach(&self.brush, d);
+            let around = ((d.x - r).floor() as i32, (d.y - r).floor() as i32, (d.x + r).ceil() as i32, (d.y + r).ceil() as i32);
+            let Some(r) = overlap(around, whole) else { continue };
+            for ty in r.1 / TILE..=r.3 / TILE {
+                for tx in r.0 / TILE..=r.2 / TILE {
+                    reached.entry((ty * cells.across + tx) as usize).or_default().push(*d);
+                }
+            }
+        }
+        let jobs: Vec<_> = reached.into_iter().map(|(t, dabs)| (t, cells.tiles[t].take(), dabs)).collect();
+        let across = cells.across;
+        let done: Vec<_> = jobs
+            .into_par_iter()
+            .map(|(t, tile, dabs)| {
+                let (x0, y0) = (t as i32 % across * TILE, t as i32 / across * TILE);
+                let area = (x0, y0, (x0 + TILE).min(w) - 1, (y0 + TILE).min(h) - 1);
+                let mut store = OneTile { tile, area, canvas, clip, bounds: None };
+                let touched = engine::paint_on(&self.brush, &self.pics, self.paper.as_ref(), &mut store, &dabs);
+                (t, store.tile, store.bounds, touched)
+            })
+            .collect();
+        let mut all: Option<Span> = None;
+        for (t, tile, bounds, touched) in done {
+            cells.tiles[t] = tile;
+            if let Some(b) = bounds {
+                cells.bounds = Some(cells.bounds.map_or(b, |a| union(a, b)));
+            }
+            if let Some((x0, y0, x1, y1)) = touched {
+                let r = (x0 as i32, y0 as i32, x1 as i32, y1 as i32);
+                all = Some(all.map_or(r, |a| union(a, r)));
+            }
+        }
+        all
+    }
+
+    /// Shows what was laid since the last time.
+    pub fn show_laid(&mut self, c: &mut dyn Canvas) {
+        let laid = self.group.with(|g| std::mem::take(&mut g.laid));
+        if !laid.is_empty() {
+            self.show(c, &laid, false);
         }
     }
 
     /// Every pixel the stroke touched, as (x0, y0, x1, y1) inclusive.
-    fn bounds(&self) -> Option<(i32, i32, i32, i32)> {
+    fn bounds(&self) -> Option<Span> {
         self.group.with(|g| g.cells.bounds)
     }
 
-    /// Writes the stroke over what was under it, in the rectangle `r` (inclusive) and as far around it as a wet
-    /// edge reaches. With edges, the blur reads a ring twice as wide as it writes, so the written pixels see every
-    /// neighbour the blur needs.
-    fn show(&mut self, c: &mut dyn Canvas, r: (i32, i32, i32, i32), done: bool) {
+    /// Writes the stroke over what was under it, in the rectangles `laid`. A wet edge or impasto light changes with the
+    /// paint around it: then the whole box is written, and as far around it as that reaches. Other brushes write each
+    /// pixel by itself, tile by tile on every core, so a long quick stroke does not go over the empty box around it.
+    fn show(&mut self, c: &mut dyn Canvas, laid: &[Span], done: bool) {
         let b = &self.brush;
         let edges = engine::has_edges(b, done);
         let (cw, ch) = c.size();
+        let Some(all) = laid.iter().copied().reduce(union).and_then(|r| overlap(r, (0, 0, cw - 1, ch - 1))) else { return };
+        let brings = Brings::of(b, self.paints, self.source.as_ref());
+        // Without Paint's filters registered a filter brush lays nothing (not its colour).
+        if self.paints == Paints::Filter && brings.is_none() {
+            return;
+        }
         let pad = if edges { (b.num(key::WC_RANGE).max(b.num(key::SIZE) * 0.18) + b.num(key::WC_BLUR)).ceil() as i32 * 2 + 2 } else { 0 };
         // Impasto lights a pixel from its neighbours two pixels away (a one-pixel blur, then the slope).
         let pad = if self.relief.is_some() { pad.max(2) } else { pad };
-        let blur = engine::blur_radius(b);
-        let pad = blur.map_or(pad, |r| pad.max(r as i32));
-        let source = self.source.as_ref().filter(|_| self.paints.copies());
-        let heal = (source.is_some() && self.paints == Paints::Heal).then(|| heal_reach(b));
-        // Two box passes reach twice the radius.
-        let pad = heal.map_or(pad, |r| pad.max(r as i32 * 2));
-        // A filter brush: the filter and how strong, and how far past its area it reads.
-        let filter = (self.paints == Paints::Filter).then(|| (b.pick(key::FILTER_KIND), b.num(key::FILTER_AMOUNT) / 100.0));
-        let hooks = super::engines::filters().filter(|_| filter.is_some());
-        // Without Paint's filters registered a filter brush lays nothing (not its colour).
-        if filter.is_some() && hooks.is_none() {
-            return;
-        }
-        let pad = match (filter, hooks) {
-            (Some((kind, amount)), Some(f)) => pad.max((f.reach)(kind, amount)),
-            _ => pad,
-        };
-        let dither = (self.paints == Paints::Dither).then(|| (b.pick(key::DITHER_PAT), b.num(key::DITHER_DENSITY) / 100.0));
-        let (second, clear) = (self.look.second, self.clear);
-        let window = |p: i32| ((r.0 - p).max(0), (r.1 - p).max(0), (r.2 + p).min(cw - 1), (r.3 + p).min(ch - 1));
-        let (x0, y0, x1, y1) = window(pad * 2);
-        let (wx0, wy0, wx1, wy1) = window(pad);
-        if x0 > x1 || y0 > y1 {
-            return;
-        }
-        let (w, h) = ((x1 - x0 + 1) as usize, (y1 - y0 + 1) as usize);
-        let at = |x: usize, y: usize| (x0 + x as i32, y0 + y as i32);
-        let fin = &self.fin;
-        let relief = self.relief.as_ref();
-        let gran = self.granulate;
-        let tex = (gran > 0.0).then(|| self.texture());
-        let mixer = &mut self.mixer;
-        let erase = self.erase;
-        let keep_alpha = self.keep_alpha;
-        let space = self.space;
-        let out: Vec<(i32, i32, [u8; 4])> = self.group.with(|g| {
-            let mut a = vec![0.0f32; w * h];
-            for y in 0..h {
-                for x in 0..w {
-                    if let Some(cell) = {
-                        let (px, py) = at(x, y);
-                        g.cells.get(px, py)
-                    } {
-                        a[y * w + x] = fin.dual(cell.px.a, cell.px.dual);
-                    }
-                }
+        let whole = (0, 0, cw - 1, ch - 1);
+        let grown = |p: i32| overlap((all.0 - p, all.1 - p, all.2 + p, all.3 + p), whole);
+        let tex = (self.granulate > 0.0).then(|| self.texture());
+        let mut mixer = self.mixer.take();
+        let out: Vec<Vec<Placed>> = self.group.with(|g| {
+            use rayon::prelude::*;
+            let Some(written) = grown(pad) else { return vec![] };
+            let tiles: Vec<(usize, Span)> =
+                g.cells.tiles_in(written).filter(|(_, r)| pad > 0 || laid.iter().any(|l| overlap(*l, *r).is_some())).collect();
+            if let Some(brings) = &brings {
+                let missing: Vec<usize> = tiles.iter().map(|t| t.0).filter(|t| !g.brought.contains_key(t)).collect();
+                let cells = &g.cells;
+                let made: Vec<_> = missing.into_par_iter().map(|t| (t, brings.tile(cells, &*c, cells.tile_area(t)))).collect();
+                g.brought.extend(made);
             }
-            // The Blur brush softens the picture itself: each pixel moves towards the average of its neighbours.
-            let soft = blur.map(|r| {
-                let src: Vec<[u8; 4]> = (0..w * h)
-                    .map(|i| {
-                        let (px, py) = at(i % w, i / w);
-                        g.cells.get(px, py).map_or_else(|| c.get(px, py), |cell| cell.base)
-                    })
-                    .collect();
-                engine::blur_pixels(&src, w, h, r)
-            });
-            // The filter brush: the whole window filtered, as the picture was when the stroke began, premultiplied.
-            let filtered: Option<Vec<[f32; 4]>> = match (filter, hooks) {
-                (Some((kind, amount)), Some(f)) => {
-                    let src: Vec<[u8; 4]> = (0..w * h)
-                        .map(|i| {
-                            let (px, py) = at(i % w, i / w);
-                            g.cells.get(px, py).map_or_else(|| c.get(px, py), |cell| cell.base)
-                        })
-                        .collect();
-                    let done = (f.run)(kind, amount, &src, w, h, [x0, y0]);
-                    Some(
-                        done.iter()
-                            .map(|p| {
-                                let a = p[3] as f32 / 255.0;
-                                [p[0] as f32 / 255.0 * a, p[1] as f32 / 255.0 * a, p[2] as f32 / 255.0 * a, a]
-                            })
-                            .collect(),
-                    )
-                }
-                _ => None,
-            };
-            // Clone and Heal: the copy for every pixel of the window, read as the picture was when the stroke began.
-            let copied: Option<Vec<[u8; 4]>> = source.map(|s| {
-                let before = |x: i32, y: i32| g.cells.get(x, y).map_or_else(|| c.get(x, y), |cell| cell.base);
-                let from = |x: i32, y: i32| {
-                    if x < 0 || y < 0 || x >= cw || y >= ch {
-                        return [0; 4];
-                    }
-                    s.all.as_ref().map_or_else(|| before(x, y), |f| f.at(x, y))
-                };
-                let src: Vec<[u8; 4]> = (0..w * h)
-                    .map(|i| {
-                        let (px, py) = at(i % w, i / w);
-                        from(px + s.off.0, py + s.off.1)
-                    })
-                    .collect();
-                let Some(r) = heal else { return src };
-                let here: Vec<[u8; 4]> = (0..w * h)
-                    .map(|i| {
-                        let (px, py) = at(i % w, i / w);
-                        s.all.as_ref().map_or_else(|| before(px, py), |f| f.at(px, py))
-                    })
-                    .collect();
-                let (here, there) = (engine::blur_pixels(&here, w, h, r), engine::blur_pixels(&src, w, h, r));
-                src.iter().enumerate().map(|(i, &p)| healed(p, here[i], there[i])).collect()
-            });
-            let dark = if edges { engine::edges(b, &mut a, w, h, 1.0) } else { vec![0.0; a.len()] };
-            let shade = relief.map(|r| r.shade(&a, w, h));
-            let cells = &g.cells;
-            let row = |y: usize, mut mixer: Option<&mut Mixer>, out: &mut Vec<(i32, i32, [u8; 4])>| {
-                for x in 0..w {
-                    let (px, py) = at(x, y);
-                    if px < wx0 || px > wx1 || py < wy0 || py > wy1 {
-                        continue;
-                    }
-                    let Some(cell) = cells.get(px, py) else { continue };
-                    let i = y * w + x;
-                    if cell.px.whole {
-                        out.push((px, py, whole(cell.px)));
-                        continue;
-                    }
-                    let mut al = a[i].clamp(0.0, 1.0);
-                    if let Some(t) = &tex {
-                        al = engine::settle(al, gran, t.height(px as f32 + 0.5, py as f32 + 0.5));
-                    }
-                    if let Some(soft) = &soft {
-                        out.push((px, py, softened(cell.base, soft[i], al)));
-                        continue;
-                    }
-                    if let Some(filtered) = &filtered {
-                        out.push((px, py, softened(cell.base, filtered[i], al)));
-                        continue;
-                    }
-                    if let Some(copied) = &copied {
-                        let s = copied[i];
-                        out.push((px, py, over(cell.base, [s[0], s[1], s[2]], al * s[3] as f32 / 255.0, keep_alpha, space)));
-                        continue;
-                    }
-                    let mut col = engine::colour(&cell.px, dark[i]);
-                    if let Some((pat, density)) = dither {
-                        let main = dither_main(pat, density, px, py);
-                        if clear[usize::from(!main)] {
-                            out.push((px, py, erased(cell.base, al)));
-                            continue;
-                        }
-                        if !main {
-                            col = second;
-                        }
-                    }
-                    if let Some(s) = &shade {
-                        col = engine::lit(col, s[i]);
-                    }
-                    out.push((px, py, onto(cell.base, col, al, fin.blend, erase, keep_alpha, space, mixer.as_deref_mut())));
-                }
-            };
-            // Big areas on every core, in bands of rows; each band mixes with its own Mixer, which only keeps answers.
-            if w * h >= PARALLEL_AREA {
-                use rayon::prelude::*;
-                let mixing = mixer.is_some();
-                (0..h.div_ceil(BAND))
-                    .into_par_iter()
-                    .map(|band| {
-                        let mut out = vec![];
-                        let mut own = mixing.then(Mixer::default);
-                        for y in band * BAND..((band + 1) * BAND).min(h) {
-                            row(y, own.as_mut(), &mut out);
-                        }
-                        out
-                    })
-                    .collect::<Vec<_>>()
-                    .concat()
-            } else {
-                let mut out = vec![];
-                for y in 0..h {
-                    row(y, mixer.as_mut(), &mut out);
-                }
-                out
+            // The blur reads a ring twice as wide as it writes, so the written pixels see every neighbour it needs.
+            let around = grown(pad * 2).filter(|_| pad > 0).map(|r| self.around(&g.cells, r, edges));
+            let row = Row { stroke: self, cells: &g.cells, brought: &g.brought, around: around.as_ref(), tex: tex.as_ref() };
+            let area: usize = tiles.iter().map(|(_, r)| ((r.2 - r.0 + 1) * (r.3 - r.1 + 1)) as usize).sum();
+            if area < PARALLEL_AREA {
+                return tiles.iter().map(|(t, r)| row.tile(*t, *r, mixer.as_mut())).collect();
             }
+            // Each core mixes with its own Mixer, which only keeps answers.
+            let mixing = mixer.is_some();
+            tiles.par_iter().map_init(|| mixing.then(Mixer::default), |own, (t, r)| row.tile(*t, *r, own.as_mut())).collect()
         });
-        for (x, y, v) in out {
-            c.put(x, y, v);
+        self.mixer = mixer;
+        for tile in out {
+            c.put_all(&tile);
         }
     }
+
+    /// The wet edges and light of the paint in `r`, for brushes that have them.
+    fn around(&self, cells: &Grid, r: Span, edges: bool) -> Around {
+        let (w, h) = ((r.2 - r.0 + 1) as usize, (r.3 - r.1 + 1) as usize);
+        let mut a = vec![0.0f32; w * h];
+        for (i, v) in a.iter_mut().enumerate() {
+            if let Some(cell) = cells.get(r.0 + (i % w) as i32, r.1 + (i / w) as i32) {
+                *v = self.fin.dual(cell.px.a, cell.px.dual);
+            }
+        }
+        let dark = if edges { engine::edges(&self.brush, &mut a, w, h, 1.0) } else { vec![0.0; a.len()] };
+        let shade = self.relief.as_ref().map(|l| l.shade(&a, w, h));
+        Around { x: r.0, y: r.1, w, cover: a, dark, shade }
+    }
+}
+
+/// The stroke's coverage, wet-edge darkening and impasto light in a box, worked out together (`Stroke::around`).
+struct Around {
+    x: i32,
+    y: i32,
+    w: usize,
+    cover: Vec<f32>,
+    dark: Vec<f32>,
+    shade: Option<Vec<f32>>,
+}
+
+/// What a blurring, filtering or copying brush puts down instead of its colour. It only depends on the picture as it was
+/// when the stroke began, so each tile is worked out once a stroke, not again on every pen move.
+enum Brings<'a> {
+    Blur(usize),
+    Filter(usize, f32, &'static super::engines::Filters),
+    Copy(&'a Source, Option<usize>),
+}
+/// A tile's worth of it, in rows of the tile's own width.
+enum Brought {
+    /// Premultiplied, 0 to 1; the stroke moves the picture towards it.
+    Towards(Vec<[f32; 4]>),
+    /// Straight colour, painted over the picture.
+    Over(Vec<[u8; 4]>),
+}
+
+impl<'a> Brings<'a> {
+    fn of(b: &Brush, paints: Paints, source: Option<&'a Source>) -> Option<Brings<'a>> {
+        if let Some(r) = engine::blur_radius(b) {
+            return Some(Brings::Blur(r));
+        }
+        match paints {
+            Paints::Filter => {
+                super::engines::filters().map(|f| Brings::Filter(b.pick(key::FILTER_KIND), b.num(key::FILTER_AMOUNT) / 100.0, f))
+            }
+            Paints::Clone => source.map(|s| Brings::Copy(s, None)),
+            Paints::Heal => source.map(|s| Brings::Copy(s, Some(heal_reach(b)))),
+            _ => None,
+        }
+    }
+
+    fn tile(&self, cells: &Grid, c: &dyn Canvas, area: Span) -> Brought {
+        let (cw, ch) = c.size();
+        // Two box passes reach twice the radius.
+        let reach = match self {
+            Brings::Blur(r) => *r as i32 * 2,
+            Brings::Filter(kind, amount, f) => (f.reach)(*kind, *amount) * 2,
+            Brings::Copy(_, heal) => heal.map_or(0, |r| r as i32 * 2),
+        };
+        let r = overlap((area.0 - reach, area.1 - reach, area.2 + reach, area.3 + reach), (0, 0, cw - 1, ch - 1)).unwrap_or(area);
+        let (w, h) = ((r.2 - r.0 + 1) as usize, (r.3 - r.1 + 1) as usize);
+        let before = |x: i32, y: i32| cells.get(x, y).map_or_else(|| c.get(x, y), |cell| cell.base);
+        let read = |f: &dyn Fn(i32, i32) -> [u8; 4]| -> Vec<[u8; 4]> {
+            (0..w * h).map(|i| f(r.0 + (i % w) as i32, r.1 + (i / w) as i32)).collect()
+        };
+        match self {
+            Brings::Blur(radius) => Brought::Towards(cut_out(&engine::blur_pixels(&read(&before), w, h, *radius), w, r, area)),
+            Brings::Filter(kind, amount, f) => {
+                let done: Vec<[f32; 4]> = (f.run)(*kind, *amount, &read(&before), w, h, [r.0, r.1])
+                    .iter()
+                    .map(|p| {
+                        let a = p[3] as f32 / 255.0;
+                        [p[0] as f32 / 255.0 * a, p[1] as f32 / 255.0 * a, p[2] as f32 / 255.0 * a, a]
+                    })
+                    .collect();
+                Brought::Towards(cut_out(&done, w, r, area))
+            }
+            Brings::Copy(s, heal) => {
+                let seen = |x: i32, y: i32| s.all.as_ref().map_or_else(|| before(x, y), |f| f.at(x, y));
+                let copied = read(&|x, y| {
+                    let (x, y) = (x + s.off.0, y + s.off.1);
+                    if x < 0 || y < 0 || x >= cw || y >= ch { [0; 4] } else { seen(x, y) }
+                });
+                let done = match heal {
+                    None => copied,
+                    Some(radius) => {
+                        let here = engine::blur_pixels(&read(&seen), w, h, *radius);
+                        let there = engine::blur_pixels(&copied, w, h, *radius);
+                        copied.iter().enumerate().map(|(i, &p)| healed(p, here[i], there[i])).collect()
+                    }
+                };
+                Brought::Over(cut_out(&done, w, r, area))
+            }
+        }
+    }
+}
+
+/// The part `area` of `px`, the pixels of `from` in rows of `w`.
+fn cut_out<T: Copy>(px: &[T], w: usize, from: Span, area: Span) -> Vec<T> {
+    let (x, n) = ((area.0 - from.0) as usize, (area.2 - area.0 + 1) as usize);
+    (area.1..=area.3).flat_map(|y| px[(y - from.1) as usize * w + x..][..n].iter().copied()).collect()
+}
+
+/// What a stroke pixel is written from (`Stroke::show`).
+struct Row<'a> {
+    stroke: &'a Stroke,
+    cells: &'a Grid,
+    brought: &'a std::collections::HashMap<usize, Brought>,
+    around: Option<&'a Around>,
+    tex: Option<&'a engine::Paper>,
+}
+impl Row<'_> {
+    /// The pixels tile `t` shows in `r`, a part of it.
+    fn tile(&self, t: usize, r: Span, mut mixer: Option<&mut Mixer>) -> Vec<Placed> {
+        let s = self.stroke;
+        let Some(tile) = &self.cells.tiles[t] else { return vec![] };
+        let area = self.cells.tile_area(t);
+        let brought = self.brought.get(&t);
+        let dither = (s.paints == Paints::Dither).then(|| (s.brush.pick(key::DITHER_PAT), s.brush.num(key::DITHER_DENSITY) / 100.0));
+        let mut out = vec![];
+        for y in r.1..=r.3 {
+            let line = &tile[((y - area.1) * TILE) as usize..][..TILE as usize];
+            for x in r.0..=r.2 {
+                let Some(cell) = &line[(x - area.0) as usize] else { continue };
+                if cell.px.whole {
+                    out.push((x, y, whole(cell.px)));
+                    continue;
+                }
+                let near = self.around.map(|n| (n, (y - n.y) as usize * n.w + (x - n.x) as usize));
+                let mut al = near.map_or_else(|| s.fin.dual(cell.px.a, cell.px.dual), |(n, i)| n.cover[i]).clamp(0.0, 1.0);
+                if let Some(tex) = self.tex {
+                    al = engine::settle(al, s.granulate, tex.height(x as f32 + 0.5, y as f32 + 0.5));
+                }
+                let i = ((y - area.1) * (area.2 - area.0 + 1) + x - area.0) as usize;
+                match brought {
+                    Some(Brought::Towards(to)) => {
+                        out.push((x, y, softened(cell.base, to[i], al)));
+                        continue;
+                    }
+                    Some(Brought::Over(copied)) => {
+                        let [r, g, b, a] = copied[i];
+                        out.push((x, y, over(cell.base, [r, g, b], al * a as f32 / 255.0, s.keep_alpha, s.space)));
+                        continue;
+                    }
+                    None => {}
+                }
+                let mut col = engine::colour(&cell.px, near.map_or(0.0, |(n, i)| n.dark[i]));
+                if let Some((pat, density)) = dither {
+                    let main = dither_main(pat, density, x, y);
+                    if s.clear[usize::from(!main)] {
+                        out.push((x, y, erased(cell.base, al)));
+                        continue;
+                    }
+                    if !main {
+                        col = s.look.second;
+                    }
+                }
+                if let Some((n, i)) = near
+                    && let Some(shade) = &n.shade
+                {
+                    col = engine::lit(col, shade[i]);
+                }
+                out.push((x, y, onto(cell.base, col, al, s.fin.blend, s.erase, s.keep_alpha, s.space, mixer.as_deref_mut())));
+            }
+        }
+        out
+    }
+}
+
+/// Stamps that cover at least this many pixels together are laid on every core.
+const PARALLEL_LAY: f32 = 96.0 * 96.0;
+
+/// Whether laying the stamps tile by tile on every core pays, and is allowed: a smearing brush reads the pixels around.
+fn worth_sharing(b: &Brush, dabs: &[engine::Dab]) -> bool {
+    let work: f32 = dabs.iter().map(|d| (2.0 * d.r + 2.0) * (2.0 * d.r * d.round + 2.0)).sum();
+    work >= PARALLEL_LAY && !engine::moves_pixels(b)
 }
 
 /// The brush's tip, grain and second tip, made once and kept for the next strokes: the built-in grains are
@@ -994,41 +1138,108 @@ fn under_at(cells: &Grid, c: &dyn Canvas, flat: Option<&Flat>, x: f32, y: f32) -
     [r, g, b, a]
 }
 
+fn new_tile() -> Tile {
+    vec![None; (TILE * TILE) as usize].into_boxed_slice()
+}
+
+fn inside(clip: Clip, x: i32, y: i32) -> bool {
+    clip.is_none_or(|[cx, cy, cw, ch]| x >= cx && y >= cy && x < cx + cw && y < cy + ch)
+}
+
+/// What a smearing brush reads at a pixel, premultiplied: what one left there (`Px::whole`), else the picture as it was
+/// before the stroke, as only smearing brushes read it back.
+fn shown(cell: Option<&Cell>, under: impl Fn() -> [u8; 4]) -> [f32; 4] {
+    if let Some(Cell { px, .. }) = cell.filter(|c| c.px.whole) {
+        return [px.c[0], px.c[1], px.c[2], px.a];
+    }
+    let base = cell.map_or_else(under, |c| c.base);
+    let a = base[3] as f32 / 255.0;
+    let c = |k: usize| base[k] as f32 / 255.0 * a;
+    [c(0), c(1), c(2), a]
+}
+
+/// One tile of the stroke, laid by itself (`Stroke::lay_tiles`).
+struct OneTile<'a> {
+    tile: Option<Tile>,
+    area: Span,
+    canvas: &'a dyn Canvas,
+    clip: Clip,
+    /// The pixels first reached now.
+    bounds: Option<Span>,
+}
+impl OneTile<'_> {
+    #[inline]
+    fn at(&self, x: usize, y: usize) -> usize {
+        ((y as i32 - self.area.1) * TILE + x as i32 - self.area.0) as usize
+    }
+}
+impl Shown for OneTile<'_> {
+    fn size(&self) -> (usize, usize) {
+        let (w, h) = self.canvas.size();
+        (w.max(0) as usize, h.max(0) as usize)
+    }
+    fn shown(&self, x: usize, y: usize) -> Option<[f32; 4]> {
+        let (px, py) = (x as i32, y as i32);
+        let cell = self.tile.as_ref().and_then(|t| t[self.at(x, y)].as_ref());
+        inside(self.clip, px, py).then(|| shown(cell, || self.canvas.get(px, py)))
+    }
+}
+impl Store for OneTile<'_> {
+    fn area(&self) -> Option<(usize, usize, usize, usize)> {
+        Some((self.area.0 as usize, self.area.1 as usize, self.area.2 as usize, self.area.3 as usize))
+    }
+    #[inline]
+    fn get(&mut self, x: usize, y: usize) -> Option<Px> {
+        let (px, py) = (x as i32, y as i32);
+        if !inside(self.clip, px, py) {
+            return None;
+        }
+        let i = self.at(x, y);
+        let cell = &mut self.tile.get_or_insert_with(new_tile)[i];
+        if cell.is_none() {
+            *cell = Some(Cell { base: self.canvas.get(px, py), px: Px::default() });
+            self.bounds = Some(self.bounds.map_or((px, py, px, py), |b| union(b, (px, py, px, py))));
+        }
+        cell.as_ref().map(|c| c.px)
+    }
+    #[inline]
+    fn set(&mut self, x: usize, y: usize, px: Px) {
+        let i = self.at(x, y);
+        if let Some(Some(cell)) = self.tile.as_mut().map(|t| t[i].as_mut()) {
+            cell.px = px;
+        }
+    }
+}
+
 struct Cells<'a> {
     cells: &'a mut Grid,
     canvas: &'a dyn Canvas,
     clip: Clip,
 }
-impl Store for Cells<'_> {
+impl Shown for Cells<'_> {
     fn size(&self) -> (usize, usize) {
         let (w, h) = self.canvas.size();
         (w.max(0) as usize, h.max(0) as usize)
     }
+    fn shown(&self, x: usize, y: usize) -> Option<[f32; 4]> {
+        let (x, y) = (x as i32, y as i32);
+        inside(self.clip, x, y).then(|| shown(self.cells.get(x, y), || self.canvas.get(x, y)))
+    }
+}
+/// The grid is sized for the canvas before stamps are laid (`Grid::fit`).
+impl Store for Cells<'_> {
     fn get(&mut self, x: usize, y: usize) -> Option<Px> {
         let (x, y) = (x as i32, y as i32);
-        if self.clip.is_some_and(|[cx, cy, cw, ch]| x < cx || y < cy || x >= cx + cw || y >= cy + ch) {
+        if !inside(self.clip, x, y) {
             return None;
         }
         let canvas = self.canvas;
-        let (w, h) = canvas.size();
-        self.cells.fit(w, h);
         self.cells.entry(x, y, || canvas.get(x, y)).map(|c| c.px)
     }
     fn set(&mut self, x: usize, y: usize, px: Px) {
         if let Some(cell) = self.cells.get_mut(x as i32, y as i32) {
             cell.px = px;
         }
-    }
-    fn shown(&mut self, x: usize, y: usize) -> Option<[f32; 4]> {
-        self.get(x, y)?;
-        let cell = self.cells.get(x as i32, y as i32)?;
-        if cell.px.whole {
-            return Some([cell.px.c[0], cell.px.c[1], cell.px.c[2], cell.px.a]);
-        }
-        // Only smearing brushes read the picture back, and they write whole pixels: anything else is the base.
-        let a = cell.base[3] as f32 / 255.0;
-        let c = |k: usize| cell.base[k] as f32 / 255.0 * a;
-        Some([c(0), c(1), c(2), a])
     }
 }
 
