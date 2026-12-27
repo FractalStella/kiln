@@ -325,9 +325,9 @@ fn steps(ui: &mut egui::Ui, path: &Path, examples: &[&str]) -> Option<Go> {
                 // Measured before the stretch below, so the row can shrink again when the page widens.
                 let own = ui.min_rect().height();
                 tallest_now = tallest_now.max(own);
-                // Cards in a row take the height of the tallest one last frame, so the row is even. `set_min_height`
-                // counts from below what is already laid out.
-                ui.set_min_height((tallest - own).max(0.0));
+                // Cards in a row take the height of the tallest one last frame, so the row is even.
+                // Measured from the card's top: `set_min_height` counts from below what is already laid out.
+                ui.expand_to_include_y(ui.min_rect().top() + tallest);
             })
         });
     };
