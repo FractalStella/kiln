@@ -378,7 +378,11 @@ fn the_paint_reaches_the_pointer_and_the_guess_leaves_nothing_behind() {
             let pen = [(70.0, 50.0), (110.0, 90.0), (160.0, 60.0), (220.0, 100.0)];
             for p in pen {
                 copies.iter_mut().enumerate().for_each(|(k, s)| s.follow(&mut c, at(k, p), 0.8, None, true));
-                copies.iter_mut().for_each(|s| if guess { s.show_frame(&mut c, None) } else { s.show_laid(&mut c) });
+                if guess {
+                    Stroke::show_together(&mut copies.iter_mut().collect::<Vec<_>>(), &mut c, None);
+                } else {
+                    copies[0].show_laid(&mut c);
+                }
             }
             let near = (212..229).flat_map(|x| (92..109).map(move |y| (x, y)));
             let there = near.filter(|&(x, y)| c.get(x, y) != untouched.get(x, y)).count();
@@ -394,6 +398,42 @@ fn the_paint_reaches_the_pointer_and_the_guess_leaves_nothing_behind() {
         let worst = with.iter().zip(&without).map(|(a, b)| a.abs_diff(*b)).max();
         assert!(worst <= Some(1), "{}: {worst:?} steps apart", b.name);
     }
+}
+
+/// A copy that starts while another's tail stands keeps its first stamp, though both lie in one tile.
+#[test]
+fn a_copy_started_beside_a_tail_keeps_its_first_stamp() {
+    let mut b = builtin("kiln-builtin-hard-round");
+    b.vals.set(key::SIZE, 10.0);
+    b.vals.set(key::SPACING, 400.0);
+    let group = Group::new();
+    let mut c = BenchCanvas { w: 200, h: 60, px: vec![255; 200 * 60 * 4] };
+    let mut copies = [15.0, 45.0].map(|y| {
+        let mut s = Stroke::new(&b, (20.0, y), [0; 3], [0; 3], false, false, &group);
+        s.dab(&mut c, (20.0, y), 1.0, None);
+        s.move_to(&mut c, (150.0, y), 1.0, None, false);
+        s
+    });
+    Stroke::finish_together(&mut copies.iter_mut().collect::<Vec<_>>(), &mut c, None, &mut Damp::default(), 0.0);
+    assert_ne!(c.get(20, 15), [255; 4]);
+    assert_ne!(c.get(20, 45), [255; 4]);
+}
+
+/// An airbrush that rests keeps its paint at the pointer, though the stabilizer holds the line back.
+#[test]
+fn a_resting_airbrush_still_reaches_the_pointer() {
+    let mut b = builtin("kiln-builtin-hard-round");
+    b.vals.set(key::SIZE, 10.0);
+    b.vals.set(key::STABILIZE, 80.0);
+    b.vals.set(key::BUILD_UP, 1.0);
+    let mut c = BenchCanvas { w: 200, h: 60, px: vec![255; 200 * 60 * 4] };
+    let mut s = Stroke::new(&b, (20.0, 30.0), [0; 3], [0; 3], false, false, &Group::new());
+    s.dab(&mut c, (20.0, 30.0), 1.0, None);
+    s.move_to(&mut c, (150.0, 30.0), 1.0, None, true);
+    assert_ne!(c.get(150, 30), [255; 4]);
+    s.dab(&mut c, s.pen, 1.0, None);
+    s.show_frame(&mut c, None);
+    assert_ne!(c.get(150, 30), [255; 4]);
 }
 
 #[test]
@@ -584,7 +624,7 @@ fn mirrored_copies_shown_once_a_frame_match_copies_shown_at_every_point() {
                     s.follow(&mut c, at(i, side), 0.7, clip, true);
                 }
                 if i % every == 0 {
-                    copies.iter_mut().for_each(|s| s.show_frame(&mut c, clip));
+                    Stroke::show_together(&mut copies.iter_mut().collect::<Vec<_>>(), &mut c, clip);
                 }
             }
             Stroke::finish_together(&mut copies.iter_mut().collect::<Vec<_>>(), &mut c, clip, &mut Damp::default(), 0.0);

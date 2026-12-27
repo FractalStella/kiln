@@ -226,36 +226,62 @@ struct Shared {
     /// Where stamps were laid that the picture does not show yet (`Stroke::show_laid`).
     laid: Vec<Span>,
     tail: Option<Tail>,
+    /// Tiles taken out of the paint, to copy into again: new memory for every frame's tail is what costs.
+    spare: Vec<Tile>,
     /// What a copying, blurring or filtering brush brings in, worked out once per tile (`Brings`).
     brought: std::collections::HashMap<usize, Brought>,
     /// What a filter brush's filter needs to know of the whole picture, from before the stroke.
     whole: Option<std::sync::Arc<super::engines::Whole>>,
 }
 
-/// The tails shown last (`Stroke::lay_tail`), so they can be taken out again.
+/// The tails of a stroke's copies shown last (`Stroke::lay_tail`), so they can be taken out again.
 struct Tail {
     /// The tiles under them, as they were without them.
-    kept: std::collections::BTreeMap<usize, Option<Tile>>,
+    kept: std::collections::HashMap<usize, Option<Tile>>,
     bounds: Option<Span>,
     at: Vec<Span>,
 }
 
 impl Shared {
+    /// Copies `tiles` before a tail is laid on them. The tail of a mirrored copy may lie on another's: what was there
+    /// before both is what counts.
+    fn keep(&mut self, mut tiles: Vec<usize>) {
+        use rayon::prelude::*;
+        let Some(tail) = &mut self.tail else { return };
+        tiles.sort_unstable();
+        tiles.dedup();
+        tiles.retain(|t| !tail.kept.contains_key(t));
+        let used: Vec<_> = tiles.iter().map(|t| self.cells.tiles[*t].as_ref().map(|_| self.spare.pop().unwrap_or_else(new_tile))).collect();
+        let cells = &self.cells;
+        tail.kept.par_extend(tiles.into_par_iter().zip(used).map(|(t, copy)| {
+            let copy = copy.zip(cells.tiles[t].as_ref()).map(|(mut copy, tile)| {
+                copy.copy_from_slice(tile);
+                copy
+            });
+            (t, copy)
+        }));
+    }
+
     /// Takes the tails out again, before anything else is laid or the paint is read. A pixel only they reached goes
     /// back to the picture at once and is forgotten, as wet edges run into every pixel the stroke knows.
     fn drop_tail(&mut self, c: &mut dyn Canvas) {
+        use rayon::prelude::*;
         let Some(tail) = self.tail.take() else { return };
-        for (t, kept) in tail.kept {
-            let Some(with) = std::mem::replace(&mut self.cells.tiles[t], kept) else { continue };
-            let (x, y, ..) = self.cells.tile_area(t);
-            let known = |i: usize| self.cells.tiles[t].as_ref().is_some_and(|k| k[i].is_some());
-            let back: Vec<Placed> = with
+        let swapped: Vec<_> = tail.kept.into_iter().map(|(t, kept)| (t, std::mem::replace(&mut self.cells.tiles[t], kept))).collect();
+        let cells = &self.cells;
+        let back = |(t, with): &(usize, Option<Tile>)| -> Vec<Placed> {
+            let (x, y, ..) = cells.tile_area(*t);
+            let known = |i: usize| cells.tiles[*t].as_ref().is_some_and(|k| k[i].is_some());
+            let only_tail = with
                 .iter()
-                .enumerate()
-                .filter_map(|(i, cell)| cell.filter(|_| !known(i)).map(|cell| (x + i as i32 % TILE, y + i as i32 / TILE, cell.base)))
-                .collect();
-            c.put_all(&back);
+                .flat_map(|w| w.iter().enumerate())
+                .filter_map(|(i, cell)| cell.filter(|_| !known(i)).map(|cell| (i, cell.base)));
+            only_tail.map(|(i, base)| (x + i as i32 % TILE, y + i as i32 / TILE, base)).collect()
+        };
+        for tile in swapped.par_iter().map(back).collect::<Vec<_>>() {
+            c.put_all(&tile);
         }
+        self.spare.extend(swapped.into_iter().filter_map(|(_, with)| with));
         self.cells.bounds = tail.bounds;
         self.laid.extend(tail.at);
     }
@@ -271,6 +297,7 @@ impl Group {
             cells: Grid::default(),
             laid: vec![],
             tail: None,
+            spare: vec![],
             brought: Default::default(),
             whole: None,
         })))
@@ -305,8 +332,6 @@ pub struct Stroke {
     drawn: usize,
     /// The last pen point as it came, before the stabilizer.
     pointer: Pt,
-    /// How many points there were when the tail was last laid (`lay_tail`), so it is laid once.
-    tailed: usize,
     /// The first point the next pieces may bend through: a sharp corner (`corner`) cuts the curve there.
     knot: usize,
     /// Where the steadied pen is.
@@ -409,7 +434,6 @@ impl Stroke {
             points: vec![],
             drawn: 0,
             pointer: Pt::default(),
-            tailed: 0,
             knot: 0,
             pen: at,
             lean: (0.0, 0.0),
@@ -592,15 +616,16 @@ impl Stroke {
             ..Pt::default()
         };
         self.pen = at;
+        self.group.with(|g| g.drop_tail(c));
         if !self.started {
             self.started = true;
+            self.pointer = p;
             self.began = std::time::Instant::now();
             self.points.push(p);
             self.walk(c, p, p, clip);
             self.show_laid(c);
             return;
         }
-        self.group.with(|g| g.drop_tail(c));
         // A pen held in place stamps where it is: the piece that led there is drawn first.
         self.flush(c, clip);
         let group = self.group.clone();
@@ -701,28 +726,19 @@ impl Stroke {
     /// pen to the pointer. Without it the paint trails the pointer with every brush. It is a guess, so the paint under it
     /// is kept and comes back before the next stamp.
     fn lay_tail(&mut self, c: &dyn Canvas, clip: Clip) {
-        if self.drawn + 1 >= self.points.len() || self.tailed == self.points.len() {
-            return;
-        }
-        self.tailed = self.points.len();
         let (planner, settled) = (self.planner.clone(), self.points.len());
         if self.points.last().is_some_and(|p| (p.x, p.y) != (self.pointer.x, self.pointer.y)) {
             self.points.push(self.pointer);
         }
-        let dabs: Vec<_> = (self.drawn..self.points.len() - 1).flat_map(|i| self.plan_curve(c, i)).collect();
+        let dabs: Vec<_> = (self.drawn + 1..self.points.len()).flat_map(|i| self.plan_curve(c, i - 1)).collect();
         self.points.truncate(settled);
         self.planner = planner;
-        self.group.with(|g| {
+        let shown = self.group.with(|g| {
             let (w, h) = c.size();
             g.cells.fit(w, h);
-            let bounds = g.cells.bounds;
-            let tail = g.tail.get_or_insert_with(|| Tail { kept: Default::default(), bounds, at: vec![] });
-            for t in dabs.iter().flat_map(|d| g.cells.reached(&self.brush, d)).collect::<std::collections::BTreeSet<_>>() {
-                // The tail of a mirrored copy may lie on this one's: what was there before both is what counts.
-                tail.kept.entry(t).or_insert_with(|| g.cells.tiles[t].clone());
-            }
+            g.keep(dabs.iter().flat_map(|d| g.cells.reached(&self.brush, d)).collect());
+            std::mem::take(&mut g.laid)
         });
-        let shown = self.group.with(|g| std::mem::take(&mut g.laid));
         self.lay(c, &dabs, clip);
         self.group.with(|g| {
             if let Some(tail) = &mut g.tail {
@@ -947,8 +963,24 @@ impl Stroke {
 
     /// Shows what was laid since the last time and, up to the pen, the piece that is still a guess (`lay_tail`).
     pub fn show_frame(&mut self, c: &mut dyn Canvas, clip: Clip) {
-        self.lay_tail(c, clip);
-        self.show_laid(c);
+        Stroke::show_together(&mut [self], c, clip);
+    }
+
+    /// `show_frame` for the copies of one stroke (one `Group`), whose tails are laid and taken out together.
+    pub fn show_together(copies: &mut [&mut Stroke], c: &mut dyn Canvas, clip: Clip) {
+        let Some(first) = copies.first() else { return };
+        // Tails stand until something else is laid: a frame without a new pen point keeps them.
+        let missing = first.group.with(|g| {
+            let bounds = g.cells.bounds;
+            let missing = g.tail.is_none();
+            g.tail.get_or_insert_with(|| Tail { kept: Default::default(), bounds, at: vec![] });
+            missing
+        });
+        if missing {
+            copies.iter_mut().for_each(|s| s.lay_tail(c, clip));
+        }
+        // They share what was laid, so one of them shows it all.
+        copies[0].show_laid(c);
     }
 
     /// Shows what was laid since the last time.
