@@ -373,8 +373,8 @@ impl Deform {
         let bw = x1 - x0 + 1;
         let strength = (self.amount * d.alpha.min(1.0) * d.cap).clamp(0.0, 1.0);
         let r = d.r.max(0.5);
-        // No mode reads further than half the tip away, or than the last stamp.
-        let far = (r * 0.5).max(d.back.0.abs()).max(d.back.1.abs()).max((x1 - x0).max(y1 - y0) as f32 * 0.5) + 2.0;
+        // No mode reads further than the tip's radius away, or than the last stamp.
+        let far = r.max(d.back.0.abs()).max(d.back.1.abs()).max((x1 - x0).max(y1 - y0) as f32 * 0.5) + 2.0;
         let look = Copied::of(buf, (x0 as f32 - far, y0 as f32 - far), (x1 as f32 + far, y1 as f32 + far));
         let line = |y: usize, left: usize, out: &mut [Option<[f32; 4]>]| {
             for (x, out) in (left..).zip(out) {

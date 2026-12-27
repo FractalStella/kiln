@@ -667,3 +667,46 @@ fn mirrored_copies_shown_once_a_frame_match_copies_shown_at_every_point() {
         assert!(worst <= Some(1), "{name}: {worst:?} steps apart");
     }
 }
+
+/// Patches of paint, some of them see-through.
+struct Patches;
+impl Canvas for Patches {
+    fn size(&self) -> (i32, i32) {
+        (300, 260)
+    }
+    fn get(&self, x: i32, y: i32) -> [u8; 4] {
+        let k = ((x / 17 + y / 13 * 7) as u32).wrapping_mul(2_654_435_761);
+        [(k >> 8) as u8, (k >> 16) as u8, (k >> 24) as u8, if (x / 40 + y / 30) % 3 == 0 { 90 } else { 255 }]
+    }
+    fn open(&mut self, _: &[Span]) -> &mut [[u8; 4]] {
+        unreachable!("only read")
+    }
+}
+
+/// A big smearing stamp is written tile by tile on every core: the same paint as row by row, a selection cutting it.
+#[test]
+fn a_big_smear_is_the_same_on_every_core() {
+    let clip = Some([30, 25, 190, 200]);
+    let laid = |together: bool| {
+        let mut grid = Grid::default();
+        grid.fit(300, 260);
+        let mut cells = Cells { cells: &mut grid, canvas: &Patches, clip };
+        let under = super::super::engines::Copied::of(&cells, (0.0, 0.0), (299.0, 259.0));
+        let line = |y: usize, left: usize, out: &mut [Option<[f32; 4]>]| {
+            let mut read = vec![([0.0; 4], 0.0); out.len()];
+            under.add_row(left as f32 + 7.8, y as f32 - 4.1, &mut read);
+            out.iter_mut().zip(read).for_each(|(out, (sum, n))| *out = (n > 0.0).then_some(sum));
+        };
+        let area = (10, 12, 280, 240);
+        if together {
+            cells.move_box(area, &line)
+        } else {
+            engine::move_rows(&mut cells, area, &line)
+        }
+        let px: Vec<_> = (0..260).flat_map(|y| (0..300).map(move |x| (x, y))).map(|(x, y)| grid.get(x, y).map(|c| c.px)).collect();
+        (px, grid.bounds)
+    };
+    let (rows, tiles) = (laid(false), laid(true));
+    assert!(rows.0.iter().flatten().any(|p| p.whole), "nothing was smeared");
+    assert!(rows == tiles, "the tiles differ from the rows");
+}

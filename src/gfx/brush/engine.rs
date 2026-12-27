@@ -1268,9 +1268,10 @@ struct SureParts {
     reach: f32,
 }
 impl SureParts {
-    /// `crisp`: the tip has no soft band inside its edge.
-    fn of(radius: f32, roundness: f32, rough: f32, crisp: bool) -> SureParts {
-        let roundness = roundness.clamp(0.05, 1.0);
+    fn of(radius: f32, roundness: f32, rough: f32, hardness: f32) -> SureParts {
+        // As `tip_cover` and `signed_distance` read them.
+        let roundness = if roundness >= 0.999 { 1.0 } else { roundness.max(0.05) };
+        let crisp = softness(0.0, radius * roundness, hardness) >= 1.0;
         let (edge, bumps) = ((TIP_EDGE + 0.01) / roundness, rough * ROUGH_REACH);
         let whole = if crisp { ((radius - edge) * (1.0 - bumps)).max(0.0).powi(2) } else { 0.0 };
         SureParts {
@@ -1344,7 +1345,7 @@ pub fn paint_on<S: Store>(
         } else {
             ((d.r * c.abs() + ry * s.abs()) * grow + 1.0, (d.r * s.abs() + ry * c.abs()) * grow + 1.0)
         };
-        let sure = SureParts::of(d.r.max(0.4), d.round, rough, softness(0.0, ry, hard) >= 1.0);
+        let sure = SureParts::of(d.r.max(0.4), d.round, rough, hard);
         let (x0, x1) = (((d.x - ex).floor() as i32).max(area.0 as i32), ((d.x + ex).ceil() as i32).min(area.2 as i32));
         let (y0, y1) = (((d.y - ey).floor() as i32).max(area.1 as i32), ((d.y + ey).ceil() as i32).min(area.3 as i32));
         if x0 > x1 || y0 > y1 {
