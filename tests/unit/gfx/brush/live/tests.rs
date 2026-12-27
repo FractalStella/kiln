@@ -552,14 +552,17 @@ fn patchwork(w: i32, h: i32) -> BenchCanvas {
     BenchCanvas { w, h, px }
 }
 
-/// Big stamps are shared out by tiles, small ones by a few rows of a tile.
+/// Big stamps are shared out by tiles, small ones by a few rows of a tile; a smooth small one also takes the way of a
+/// bristle's hairs (`SmallTip`).
 #[test]
 fn stamps_laid_on_every_core_match_stamps_laid_in_one_go() {
-    [55.0, 3.0].map(shared_out_matches_in_one_go);
+    for (radius, rough, round) in [(55.0, 60.0, 1.0), (3.0, 60.0, 1.0), (1.4, 0.0, 1.0), (4.0, 0.0, 0.4)] {
+        shared_out_matches_in_one_go(radius, rough, round);
+    }
 }
-fn shared_out_matches_in_one_go(radius: f32) {
+fn shared_out_matches_in_one_go(radius: f32, rough: f32, round: f32) {
     let mut b = crate::gfx::brush::kiln::builtins().iter().find(|b| b.name == "Hard round").unwrap().clone();
-    b.vals.set(key::EDGE_ROUGH, 60.0);
+    b.vals.set(key::EDGE_ROUGH, rough);
     b.vals.set(key::SPECKLE, 30.0);
     let c = patchwork(300, 200);
     let mut s = Stroke::new(&b, (60.0, 60.0), [200, 40, 20], [20, 40, 200], false, false, &Group::new());
@@ -567,24 +570,24 @@ fn shared_out_matches_in_one_go(radius: f32) {
     for i in 0..12 {
         s.planner.stamp_at(&s.brush, &s.look, pt(20.0 + i as f32 * 23.0, 30.0 + i as f32 * 13.0), &|_, _| [0.0; 4], &mut dabs);
     }
-    dabs.iter_mut().for_each(|d| d.r = radius);
+    dabs.iter_mut().for_each(|d| (d.r, d.round, d.angle) = (radius, round, 0.7));
     let clip = Some([10, 5, 270, 190]);
     let (mut one, mut many) = (Grid::default(), Grid::default());
     one.fit(300, 200);
     many.fit(300, 200);
     let touched = engine::paint_on(&s.brush, &s.pics, None, &mut Cells { cells: &mut one, canvas: &c, clip }, &dabs);
     let shared = s.lay_tiles(&mut many, &c, &dabs, clip);
-    // Outside the selection nothing is painted, so what they say of it does not matter.
-    let kept = |r: Span| overlap(r, (10, 5, 279, 194));
-    assert_eq!(
-        touched.and_then(|t| kept((t.0 as i32, t.1 as i32, t.2 as i32, t.3 as i32))),
-        shared.into_iter().reduce(union).and_then(kept)
-    );
+    // Every pixel that got paint is reported, and nothing outside the stamps' boxes.
+    let (x0, y0, x1, y1) = touched.expect("some paint");
+    let boxes = (x0 as i32, y0 as i32, x1 as i32, y1 as i32);
+    assert!(shared.iter().all(|r| overlap(*r, boxes) == Some(*r)), "{shared:?} in {boxes:?}");
+    let reported = |x: i32, y: i32| shared.iter().any(|r| overlap(*r, (x, y, x, y)).is_some());
     assert!(s.lay_tiles(&mut many, &c, &[], clip).is_empty());
     assert_eq!(one.bounds, many.bounds);
     for (x, y) in (0..200).flat_map(|y| (0..300).map(move |x| (x, y))) {
         let px = |g: &Grid| g.get(x, y).map(|c| (c.base, c.px));
         assert_eq!(px(&one), px(&many), "at {x}, {y}");
+        assert!(px(&one).is_none_or(|(_, px)| px.a == 0.0) || reported(x, y), "{x}, {y} is not reported");
     }
 }
 
