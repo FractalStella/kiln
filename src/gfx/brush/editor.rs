@@ -424,7 +424,8 @@ pub fn needs(v: &Vals, id: Key) -> Option<String> {
         }
         // Dry bristles run out too, but not of wet paint: say which setting stops that.
         key::WET_ENDLESS if !v.on(key::WET_ON) && needs(v, key::BRISTLE_FADES).is_none() => {
-            Some(format!("Only for wet paint. Set {} to 0 to stop the bristles running out", name(key::BRISTLE_DRY)))
+            let (dry, at) = (name(key::BRISTLE_DRY), panel::SHAPE);
+            Some(format!("Only for a {}. To stop the bristles running out, set {dry} to 0 under {at} > Bristles", name(key::WET_ON)))
         }
         key::WET_ENDLESS => first(key::WET_ON),
         // Smear blurs with it too.

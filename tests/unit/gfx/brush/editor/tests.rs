@@ -56,7 +56,10 @@ fn a_setting_without_its_switch_says_which() {
     assert!(needs(&v, key::WET_ENDLESS).is_some_and(|why| why.contains("Turn on Wet brush")));
     v.set(key::BRISTLES_ON, 1.0);
     v.set(key::BRISTLE_DRY, 60.0);
-    assert!(needs(&v, key::WET_ENDLESS).is_some_and(|why| why.contains("Set Runs dry to 0")), "bristles run out by themselves");
+    assert!(
+        needs(&v, key::WET_ENDLESS).is_some_and(|why| why.contains("set Runs dry to 0 under Size and shape")),
+        "bristles run out by themselves"
+    );
     v.set(key::BRISTLES_ON, 0.0);
     v.set(key::SMEAR, 50.0);
     assert!(needs(&v, key::WET_BLUR).is_none(), "Soften also blurs a smear");
