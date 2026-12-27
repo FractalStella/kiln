@@ -671,7 +671,7 @@ pub(super) fn tick(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
     }
     if let Some(n) = st.pick.clone() {
-        if let Some(mut v) = crate::ui::files::take_many("ps_pick") {
+        if let Some(mut v) = crate::ui::files::take_many(&crate::ui::files::Asker::of(proj).key("ps_pick")) {
             st.pick = None;
             if let Some(p) = v.pop() {
                 let r = to_res(proj, &p);
@@ -705,7 +705,7 @@ fn row(ui: &mut egui::Ui, st: &mut PSet, proj: &Path, i: usize) {
         Some(Ev::Reset) => st.reset(proj, &r.name),
         Some(Ev::Browse) => {
             st.pick = Some(r.name.clone());
-            crate::ui::files::pick_many("ps_pick", dialog(proj, &r.kind));
+            crate::ui::files::pick_many(&crate::ui::files::Asker::of(proj).key("ps_pick"), dialog(proj, &r.kind));
         }
         None => {}
     }

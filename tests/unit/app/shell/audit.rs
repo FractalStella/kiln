@@ -147,11 +147,11 @@ fn every_example_opens_with_its_work() {
         app.switch_to(Some(m));
         app.shared.reset();
         for _ in 0..2 {
-            let _ = ctx.run_ui(input.clone(), |ui| app.ui(ui, &mut frame));
+            let _ = crate::theme::run_headless(&ctx, input.clone(), |ui| app.ui(ui, &mut frame));
         }
         app.open_example();
         for _ in 0..4 {
-            let _ = ctx.run_ui(input.clone(), |ui| app.ui(ui, &mut frame));
+            let _ = crate::theme::run_headless(&ctx, input.clone(), |ui| app.ui(ui, &mut frame));
         }
         let (entries, _) = app.collect_entries();
         if !entries.iter().any(|(k, _)| k.contains('/') && !k.starts_with("shared/") && !k.starts_with("sounds/")) {
@@ -656,7 +656,7 @@ fn small_click_targets() {
                     time: Some((stage * 10 + f) as f64 * 0.05),
                     ..Default::default()
                 };
-                last = Some(ctx.run_ui(input, |ui| app.ui(ui, &mut frame)));
+                last = Some(crate::theme::run_headless(&ctx, input, |ui| app.ui(ui, &mut frame)));
             }
             let Some(update) = last.and_then(|o| o.platform_output.accesskit_update) else { continue };
             for (_, node) in &update.nodes {

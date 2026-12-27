@@ -1200,7 +1200,7 @@ impl BuildTab {
                 "Drag the floor plan, then click for the height. Solid walls, floor and ceiling (thickness and ceiling in the options bar)."
             }
             Tool::Bone => {
-                "Drag to draw, Shift+E extrudes from the tip, Shift+D duplicates, X deletes. Ctrl+Alt+P parents bones to the active one."
+                "Drag to draw, Shift+E extrudes from the tip, Shift+D duplicates, X deletes. Ctrl+Alt+P parents bones to the last one picked."
             }
             Tool::Pose => "Click a bone, W moves, E rotates. Alt+E and Alt+W clear. Ctrl+C, Ctrl+V, Ctrl+Shift+V copy and paste.",
             Tool::Light => "Click a surface to drop a light. Shift+L cycles omni / spot / sun / area.",

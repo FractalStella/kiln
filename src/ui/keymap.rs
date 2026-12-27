@@ -112,14 +112,26 @@ pub fn keys(tab: &str, action: &Action) -> Option<KeyboardShortcut> {
     }
 }
 
-/// `keys` as shown on screen, or None when the action has no keys.
+/// Every shortcut that runs `action`: the user's choice alone, else the action's own keys and the ones that do the same.
+pub fn all_keys(tab: &str, action: &Action) -> Vec<KeyboardShortcut> {
+    let also = if is_changed(tab, action) { &[] } else { action.also };
+    keys(tab, action).into_iter().chain(also.iter().copied()).collect()
+}
+
+/// `all_keys` as shown where there is room for them (F1, tooltips): "Delete / Backspace". None when the action has no keys.
+pub fn all_keys_label(tab: &str, action: &Action) -> Option<String> {
+    let labels: Vec<String> = all_keys(tab, action).iter().map(label).collect();
+    (!labels.is_empty()).then(|| labels.join(crate::theme::OR))
+}
+
+/// The first of the keys as shown on screen, for a menu or a button, or None when the action has no keys.
 pub fn keys_label(tab: &str, action: &Action) -> Option<String> {
     keys(tab, action).map(|k| label(&k))
 }
 
 /// "Transform (Ctrl+T)", or just the label when the action has no keys.
 pub fn tooltip(tab: &str, action: &Action) -> String {
-    match keys_label(tab, action) {
+    match all_keys_label(tab, action) {
         Some(k) => format!("{} ({k})", action.label),
         None => action.label.to_string(),
     }

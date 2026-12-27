@@ -206,7 +206,7 @@ func _api_set(a):
 		return _err("A scene cannot hold itself (it would never finish loading). To restart, call get_tree().reload_current_scene() instead")
 	o.set(name, nv)
 	_record_prop(o, name, old, o.get(name), false, _in_res_file(a))
-	return _ok({"s": _show(o.get(name), typeof(o.get(name)))})
+	return _ok({"s": _show(o.get(name), typeof(o.get(name))), "live": ["set", a.slice(0, 4)]})
 
 func _api_newres(a):
 	var o := _target([a[0], a[1]])

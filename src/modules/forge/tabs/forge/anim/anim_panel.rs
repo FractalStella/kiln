@@ -87,7 +87,12 @@ impl Engine {
     fn easy_start(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let target = if self.sel.is_empty() { ".".to_string() } else { self.sel.clone() };
         let Some((name, class)) = self.node_info(&target) else {
-            theme::empty_note(ui, "dope", "No scene open", "Open a scene, then pick the node you want to animate.");
+            let (what, next) = if self.opening_scene() {
+                ("Opening the scene", "")
+            } else {
+                ("No scene open", "Open a scene, then pick the node you want to animate.")
+            };
+            theme::empty_note(ui, "dope", what, next);
             return;
         };
         let player = if self.anim_for.is_empty() { None } else { self.animator_in_view() };

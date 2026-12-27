@@ -51,7 +51,8 @@ impl Engine {
         if let Some(request) = super::graphics::PREVIEW_REQUEST.lock().ok().and_then(|mut r| r.take()) {
             self.call("graphics_preview", json!([request]), Rk::Quiet);
         }
-        if let Some(program) = crate::ui::files::take_many("debug_built_game").and_then(|mut f| f.pop()) {
+        let asked = crate::ui::files::Asker::of(&self.project().unwrap_or_default()).key("debug_built_game");
+        if let Some(program) = crate::ui::files::take_many(&asked).and_then(|mut f| f.pop()) {
             match self.debug_built_game(&program) {
                 Ok(()) => notify(Level::Info, "Started the built game with the debugger: breakpoints and the Debugger panel work on it"),
                 Err(why) => notify(Level::Error, format!("{why:#}")),

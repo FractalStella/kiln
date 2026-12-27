@@ -1,7 +1,7 @@
 //! Graphics tablet pens on Wayland. winit 0.30 (under eframe) does not read the tablet protocol, and compositors
 //! such as Hyprland send no pointer click for the pen tip, so without this a pen can neither draw nor (on some
 //! compositors) move Kiln's cursor. A thread reads `zwp_tablet_v2` on Kiln's own Wayland connection and hands
-//! each pen frame to `Shell::raw_input_hook`, which turns it into the same egui events a mouse and a Windows pen
+//! each pen frame to `app::shell::window_input`, which turns it into the same egui events a mouse and a Windows pen
 //! give: pointer moves and clicks, and `Touch` events carrying the pressure (read by `modules::pen_force`).
 //!
 //! Pen tilt (QA-0145) has no egui event at all, on any platform, so it is kept here as the pen's latest lean
@@ -270,12 +270,16 @@ impl Tablet {
                 queue.push(f);
             }
         }
-        let Some(frames) = self.pending.remove(&raw.viewport_id) else {
+        let frames = self.pending.remove(&raw.viewport_id);
+        // A window closed meanwhile must not find old strokes when it opens again.
+        self.pending.retain(|window, _| raw.viewports.contains_key(window));
+        let Some(frames) = frames else {
             return false;
         };
         let zoom = ctx.zoom_factor();
+        // By its id: this can run before egui makes the window the current one.
         let newest = raw.events.iter().rev().find_map(|e| if let egui::Event::ModifiersChanged(m) = e { Some(*m) } else { None });
-        let modifiers = newest.unwrap_or_else(|| ctx.input(|i| i.modifiers));
+        let modifiers = newest.unwrap_or_else(|| ctx.input_for(raw.viewport_id, |i| i.modifiers));
         for f in frames {
             let evs = pen_events(self.state.entry(f.tool).or_default(), &f, zoom, modifiers);
             raw.events.extend(evs);
@@ -284,7 +288,7 @@ impl Tablet {
     }
 }
 
-/// Frames waiting for a window that is not drawing (closed or hidden) are dropped past this many.
+/// Frames waiting for a window that is not drawing (hidden) are dropped past this many.
 const MAX_PENDING: usize = 512;
 
 /// Windows: Kiln's window reads the tilt of each pen message (winit reads only the pressure). Elsewhere nothing.
@@ -528,7 +532,7 @@ mod wl {
     }
 
     pub fn start(cc: &eframe::CreationContext<'_>) -> Option<Tablet> {
-        let (conn, _) = crate::platform::wayland::connect(cc)?;
+        let conn = crate::platform::wayland::connect(cc)?;
         let (tx, rx) = std::sync::mpsc::channel();
         let queue = conn.new_event_queue();
         let r = Reader { manager: None, seats: vec![], tools: HashMap::new(), out: tx, ctx: cc.egui_ctx.clone() };

@@ -36,7 +36,7 @@ Copied to `modules/kiln/` by tools/engine_module.sh (tools/build_engine.sh and t
 | Patch | What it changes | Why |
 |---|---|---|
 | `linuxbsd.patch`, `windows.patch` | Build `kiln/` and start through it (`kiln_host_args` takes `--kiln-shm` out of the arguments, `kiln_host_loop` runs the host); in the editor build only, export templates start as stock Godot does. Kiln's classes are registered by the module, not here. | The host has to own the main loop. |
-| `scene_tree.patch` | Adds `SceneTree::kiln_cancel_quit()`. | When a game played inside Forge calls `quit()`, `kiln_host.cpp` cancels it and stops the game, instead of closing the whole host. The flag is private, so it needs this one line. |
+| `scene_tree.patch` | Adds `SceneTree::kiln_cancel_quit()`, and makes `KilnTools` a friend of `Node`. | When a game played inside Forge calls `quit()`, `kiln_host.cpp` cancels it and stops the game, instead of closing the whole host. The flag is private, so it needs this one line. The friend is for `KilnTools.put_name`: Forge's undo gives a node back a name that a scene file can hold but `set_name` changes ("100%"). |
 | `rd.patch` | `RenderingDevice` returns "unavailable" when there is no screen to present to. | With no window, presenting a frame would fail. |
 | `object.patch` | When scripts are off, a node's script gets a placeholder instance, as in the editor. | Scenes are opened for editing with scripts off; the placeholder keeps the script's exported values so they are not lost on save. |
 | `editor_guard.patch` | Guards 7 places that call editor singletons (`EditorNode`, `EditorSettings`, `EditorUndoRedoManager`). | Kiln turns the editor flag on without loading the editor; those calls would crash. After a Godot update, search for new ones. |

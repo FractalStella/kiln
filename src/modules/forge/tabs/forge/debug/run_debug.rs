@@ -136,8 +136,11 @@ impl Engine {
             .on_hover_text("Run an exported debug build and stop at breakpoints, like Play does")
             .clicked()
         {
-            let dir = self.project().map(|p| p.join("builds")).unwrap_or_default();
-            crate::ui::files::pick_many("debug_built_game", move || crate::ui::files::Dialog::new().outside_projects().set_directory(dir));
+            let project = self.project().unwrap_or_default();
+            let dir = project.join("builds");
+            crate::ui::files::pick_many(&crate::ui::files::Asker::of(&project).key("debug_built_game"), move || {
+                crate::ui::files::Dialog::new().outside_projects().set_directory(dir)
+            });
             ui.close();
         }
         let mut o = opts();

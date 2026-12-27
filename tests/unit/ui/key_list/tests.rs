@@ -83,6 +83,7 @@ fn written_hints_show_the_chosen_keys() {
     static LISTS: &[&KeyList] = &[&SHOWN];
     *NOW.lock().unwrap() = LISTS;
     assert_eq!(shown("Del"), None);
+    assert_eq!(shown_tip("Remove it (Del)"), "Remove it (Delete / Backspace)", "a tooltip names the second shortcut too");
     give(&SHOWN, "delete", NONE, Key::X);
     keymap::set(SHOWN.id, SHOWN.find("copy").unwrap(), None);
     assert_eq!(shown("Del").as_deref(), Some("X"));

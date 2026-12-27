@@ -147,7 +147,7 @@ pub(super) fn sign(project: &Path, pack: &Path) -> anyhow::Result<()> {
 }
 
 pub(super) fn ui(ui: &mut egui::Ui, project: &Path) {
-    if let Some(pack) = crate::ui::files::take("mod_sign") {
+    if let Some(pack) = crate::ui::files::take(&crate::ui::files::Asker::of(project).key("mod_sign")) {
         match sign(project, &pack) {
             Ok(()) => crate::modules::notify(crate::modules::Level::Info, format!("Signed {}", pack.display())),
             Err(e) => crate::modules::notify(crate::modules::Level::Error, format!("{e:#}")),
@@ -201,7 +201,7 @@ pub(super) fn ui(ui: &mut egui::Ui, project: &Path) {
                 }
             }
             if crate::theme::btn_if(ui, has_key, "Sign a mod…").clicked() {
-                crate::ui::files::pick("mod_sign", || {
+                crate::ui::files::pick(&crate::ui::files::Asker::of(project).key("mod_sign"), || {
                     crate::ui::files::Dialog::new().outside_projects().set_title("A mod to sign").add_filter("Mod", &["zip"])
                 });
             }

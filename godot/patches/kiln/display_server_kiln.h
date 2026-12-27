@@ -2,6 +2,8 @@
 
 #include "servers/display/display_server_headless.h"
 
+#include "core/templates/hash_map.h"
+
 class RenderingContextDriverVulkan;
 class RenderingDevice;
 
@@ -56,6 +58,13 @@ public:
 	DisplayServerEnums::MouseMode kiln_mouse_mode = DisplayServerEnums::MOUSE_MODE_VISIBLE;
 	void mouse_set_mode(DisplayServerEnums::MouseMode p_mode) override;
 	DisplayServerEnums::MouseMode mouse_get_mode() const override { return kiln_mouse_mode; }
+
+	// Which key the player's keyboard has at a place of the US one. This process has no window to ask the system with, so
+	// it learns from the keys that are pressed; until then the US keyboard's own key is the answer, as in stock Godot.
+	HashMap<int, Key> kiln_layout;
+	Key kiln_key_at(Key p_physical) const;
+	Key keyboard_get_keycode_from_physical(Key p_keycode) const override { return kiln_key_at(p_keycode); }
+	Key keyboard_get_label_from_physical(Key p_keycode) const override { return kiln_key_at(p_keycode); }
 
 	Error dialog_show(String p_title, String p_description, Vector<String> p_buttons, const Callable &p_callback) override;
 	Error dialog_input_text(String p_title, String p_description, String p_partial, const Callable &p_callback) override;

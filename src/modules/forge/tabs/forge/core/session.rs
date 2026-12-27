@@ -140,10 +140,6 @@ impl Engine {
         if self.remote_call(m, &args) {
             return;
         }
-        // The others are in the reply: Forge may refuse them.
-        if matches!(m, "set" | "add" | "instance") || (m == "each" && args[0] == "set") {
-            self.live_push(m, &args);
-        }
         if m == "save" {
             self.xf.x.self_write_at = Instant::now();
         }
@@ -456,6 +452,15 @@ impl Engine {
         } else if !answer.waiting() {
             self.xf.x.main_prompt = false;
         }
+    }
+
+    /// Whether a scene is on its way: the engine is starting, was asked for one, waits for its files or has not sent its nodes yet.
+    pub(super) fn opening_scene(&self) -> bool {
+        self.starting.is_some()
+            || self.host.as_ref().is_some_and(|host| !host.is_ready())
+            || self.pending.iter().any(|(_, reply)| matches!(reply, Rk::Open(_)))
+            || self.xf.x.open_waiting.is_some()
+            || self.scene.as_ref().is_some_and(|scene| scene.tree.is_null())
     }
 
     pub(super) fn open_scene(&mut self, res: String) {

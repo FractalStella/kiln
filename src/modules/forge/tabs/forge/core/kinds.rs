@@ -176,6 +176,43 @@ pub const KINDS: &[Kind] = &[
     kind("Sound player", "AudioStreamPlayer", Group::Sound, Glyph::Sound, "Non-positional sound", &[]),
 ];
 
+/// Pictures of classes that are no kind of their own, for them and for what comes from them. They follow the colours of the gizmos
+/// (GIZMO_COLOURS in godot/host/lines.gd).
+const MORE_GLYPHS: &[(&str, Glyph)] = &[
+    ("Light3D", Glyph::Lamp),
+    ("Light2D", Glyph::Lamp),
+    ("RayCast3D", Glyph::Shape),
+    ("RayCast2D", Glyph::Shape),
+    ("ShapeCast3D", Glyph::Shape),
+    ("ShapeCast2D", Glyph::Shape),
+    ("Joint3D", Glyph::Shape),
+    ("Joint2D", Glyph::Shape),
+    ("CollisionPolygon3D", Glyph::Shape),
+    ("CollisionPolygon2D", Glyph::Shape),
+    ("VisibleOnScreenNotifier3D", Glyph::Shape),
+    ("VisibleOnScreenNotifier2D", Glyph::Shape),
+    ("NavigationRegion3D", Glyph::Path),
+    ("NavigationRegion2D", Glyph::Path),
+    ("NavigationLink3D", Glyph::Path),
+    ("NavigationLink2D", Glyph::Path),
+    ("NavigationObstacle3D", Glyph::Path),
+    ("NavigationObstacle2D", Glyph::Path),
+    ("PathFollow3D", Glyph::Path),
+    ("PathFollow2D", Glyph::Path),
+    ("GPUParticles3D", Glyph::Particles),
+    ("GPUParticles2D", Glyph::Particles),
+    ("GPUParticlesAttractor3D", Glyph::Particles),
+    ("GPUParticlesCollision3D", Glyph::Particles),
+    ("ReflectionProbe", Glyph::Particles),
+    ("VoxelGI", Glyph::Particles),
+    ("Decal", Glyph::Particles),
+    ("FogVolume", Glyph::Particles),
+    ("Label3D", Glyph::Text),
+    ("SpriteBase3D", Glyph::Sprite),
+    ("GeometryInstance3D", Glyph::Mesh),
+    ("AnimationMixer", Glyph::Animator),
+];
+
 fn parent_map() -> &'static HashMap<&'static str, &'static str> {
     static MAP: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
     MAP.get_or_init(|| CLASS_LIST.lines().filter_map(|line| line.split_once(':')).collect())
@@ -296,9 +333,16 @@ pub fn label(class: &str) -> String {
     }
 }
 
+/// The picture of a class: its own, else that of the nearest class it comes from.
 pub fn glyph_of(class: &str) -> Glyph {
-    if let Some(known) = kind_of(class) {
-        return known.glyph;
+    let own = |class: &str| {
+        let more = || MORE_GLYPHS.iter().find(|(known, _)| *known == class).map(|(_, glyph)| *glyph);
+        kind_of(class).map(|known| known.glyph).or_else(more)
+    };
+    // Everything comes from these: they say only the family.
+    let bare = |class: &str| matches!(class, "Node" | "Node2D" | "Node3D" | "Control");
+    if let Some(glyph) = own(class).or_else(|| ancestry(class).into_iter().rev().filter(|above| !bare(above)).find_map(own)) {
+        return glyph;
     }
     match family(class) {
         Family::ThreeD => Glyph::Generic3D,

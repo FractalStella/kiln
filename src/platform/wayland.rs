@@ -1,31 +1,25 @@
 //! Reading Kiln's own Wayland connection beside winit, for what winit 0.30 does not give: tablet pens
 //! (`platform::tablet`) and drag-and-drop (`platform::drops`). Each reader runs its own event queue on its own thread.
 
-use eframe::wgpu::rwh::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
+use eframe::wgpu::rwh::{HasDisplayHandle, RawDisplayHandle};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
-use wayland_backend::client::{Backend, ObjectId};
-use wayland_client::protocol::{wl_callback::WlCallback, wl_surface::WlSurface};
-use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle};
+use wayland_backend::client::Backend;
+use wayland_client::protocol::wl_callback::WlCallback;
+use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle};
 
-/// Kiln's connection and main window surface; `None` when Kiln is not a Wayland window.
-pub fn connect(cc: &eframe::CreationContext<'_>) -> Option<(Connection, ObjectId)> {
+/// Kiln's connection; `None` when Kiln is not a Wayland window.
+pub fn connect(cc: &eframe::CreationContext<'_>) -> Option<Connection> {
     let RawDisplayHandle::Wayland(d) = cc.display_handle().ok()?.as_raw() else {
         return None;
     };
-    let RawWindowHandle::Wayland(w) = cc.window_handle().ok()?.as_raw() else {
-        return None;
-    };
     // Safety (no other way: winit offers no tablet or drop events, and they only reach the connection that owns the
-    // window): both pointers come from winit's live window and display. Each reader lives in the app, which eframe
+    // window): the pointer comes from winit's live display. Each reader lives in the app, which eframe
     // drops before winit closes the display, and its Drop stops its thread first (`Stop`). libwayland lets a second
     // event queue read the same connection from another thread.
-    unsafe {
-        let backend = Backend::from_foreign_display(d.display.as_ptr().cast());
-        let window = ObjectId::from_ptr(WlSurface::interface(), w.surface.as_ptr().cast()).ok()?;
-        Some((Connection::from_backend(backend), window))
-    }
+    let backend = unsafe { Backend::from_foreign_display(d.display.as_ptr().cast()) };
+    Some(Connection::from_backend(backend))
 }
 
 /// Runs `setup` (given the stop flag, for a reader that waits inside an event) then dispatches `queue` into `state` on a new thread named `name`, until stopped.

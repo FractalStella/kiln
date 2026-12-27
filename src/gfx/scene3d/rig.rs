@@ -1078,7 +1078,7 @@ impl BuildTab {
         });
         if chosen.len() > 1 {
             ui.horizontal_wrapped(|ui| {
-                if crate::theme::btn(ui, "Parent to active, connected")
+                if crate::theme::btn(ui, "Parent to the last one picked, connected")
                     .on_hover_text(crate::ui::key_list::shown_tip("Each one starts at the tail of the last one picked (Ctrl+Alt+P)"))
                     .clicked()
                 {
@@ -1086,7 +1086,10 @@ impl BuildTab {
                         parent_bones(s, &chosen, id, true);
                     });
                 }
-                if crate::theme::btn(ui, "Keep offset").on_hover_text("They follow the last one picked from where they are").clicked() {
+                if crate::theme::btn(ui, "Parent to the last one picked, keeping the offset")
+                    .on_hover_text(crate::ui::key_list::shown_tip("They follow the last one picked from where they are (Ctrl+Alt+Shift+P)"))
+                    .clicked()
+                {
                     self.bone_edit(scene, "parent bones", |s, _| {
                         parent_bones(s, &chosen, id, false);
                     });

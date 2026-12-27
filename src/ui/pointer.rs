@@ -126,7 +126,7 @@ pub fn drag_step(resp: &Response) -> Vec2 {
     if resp.drag_started() { resp.total_drag_delta().unwrap_or_default() } else { resp.drag_delta() }
 }
 
-/// Runs on each window's raw input (`App::raw_input_hook`), after pen and test events were added and before the pen's
+/// Runs on each window's raw input (`app::shell::window_input`), after pen and test events were added and before the pen's
 /// touches are taken out for `tablet::merged`.
 pub fn steady_hover(ctx: &Context, raw: &mut RawInput, pen_fed: bool) {
     let id = sample_id(raw.viewport_id);
