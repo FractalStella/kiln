@@ -418,6 +418,21 @@ fn a_copy_started_beside_a_tail_keeps_its_first_stamp() {
     assert_ne!(c.get(20, 45), [255; 4]);
 }
 
+/// The memory kept for the next frame's tail is no more than the last tail's, however long the stroke.
+#[test]
+fn a_long_stroke_does_not_hoard_tiles() {
+    let mut b = builtin("kiln-builtin-hard-round");
+    b.vals.set(key::SIZE, 60.0);
+    let mut c = BenchCanvas { w: 2000, h: 200, px: vec![255; 2000 * 200 * 4] };
+    let mut s = Stroke::new(&b, (50.0, 100.0), [0; 3], [0; 3], false, false, &Group::new());
+    s.dab(&mut c, (50.0, 100.0), 1.0, None);
+    for x in 6..190 {
+        s.move_to(&mut c, (x as f32 * 10.0, 100.0), 1.0, None, false);
+        let kept = s.group.with(|g| g.spare.len());
+        assert!(kept <= 12, "{kept} tiles at {x}");
+    }
+}
+
 /// An airbrush that rests keeps its paint at the pointer, though the stabilizer holds the line back.
 #[test]
 fn a_resting_airbrush_still_reaches_the_pointer() {
@@ -595,9 +610,10 @@ fn a_stroke_shown_once_a_frame_is_the_stroke_shown_at_every_point() {
     }
 }
 
-/// A second opaque stamp on the first changes nothing, so nothing is shown again: that is most of a big brush's stroke.
+/// A second opaque stamp on the first changes only its soft rim, so its middle is not shown again: that is most of a
+/// big brush's stroke.
 #[test]
-fn a_big_stamp_on_the_same_paint_leaves_nothing_to_show() {
+fn a_big_stamp_on_the_same_paint_does_not_show_its_middle_again() {
     let mut b = builtin("kiln-builtin-hard-round");
     b.vals.set(key::SIZE, 200.0);
     let mut c = BenchCanvas { w: 300, h: 300, px: vec![255; 300 * 300 * 4] };
@@ -608,8 +624,8 @@ fn a_big_stamp_on_the_same_paint_leaves_nothing_to_show() {
     let first = s.group.with(|g| std::mem::take(&mut g.laid));
     s.lay(&mut c, &dabs, None);
     let again = s.group.with(|g| std::mem::take(&mut g.laid));
-    let area = |spans: &[Span]| spans.iter().map(|r| (r.2 - r.0 + 1) * (r.3 - r.1 + 1)).sum::<i32>();
-    assert!(area(&first) > 30_000 && area(&again) < area(&first), "{first:?}, then {again:?}");
+    let shows = |spans: &[Span]| spans.iter().any(|r| overlap(*r, (140, 140, 160, 160)).is_some());
+    assert!(shows(&first) && !shows(&again), "{first:?}, then {again:?}");
 }
 
 #[test]
