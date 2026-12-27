@@ -14,7 +14,7 @@ pub fn b64(data: &[u8]) -> String {
 }
 
 /// Reads base64, or None when it is damaged. It can be standard or URL-safe (glTF data URIs are either), padded or not;
-/// line breaks and spaces are ignored.
+/// line breaks, spaces and wrong padding are ignored.
 pub fn unb64(s: &str) -> Option<Vec<u8>> {
     let clean: String = s.chars().filter(|c| !c.is_whitespace()).collect();
     let pad = |e: &base64::engine::GeneralPurpose| e.decode(clean.trim_end_matches('='));
@@ -24,19 +24,25 @@ pub fn unb64(s: &str) -> Option<Vec<u8>> {
 /// Reads what it can of damaged base64: anything that is not base64 is skipped, and a cut-off end still decodes as far
 /// as it goes.
 pub fn unb64_lossy(s: &str) -> Vec<u8> {
-    let mut kept: String = s.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '-' | '_')).collect();
+    let standard = |c: char| match c {
+        '-' => Some('+'),
+        '_' => Some('/'),
+        _ => (c.is_ascii_alphanumeric() || matches!(c, '+' | '/')).then_some(c),
+    };
+    let mut kept: String = s.chars().filter_map(standard).collect();
     // One character alone cannot make a byte.
     if kept.len() % 4 == 1 {
         kept.pop();
     }
-    if kept.contains(['-', '_']) { LENIENT_URL.decode(&kept) } else { LENIENT_STD.decode(&kept) }.unwrap_or_default()
+    LENIENT.decode(&kept).unwrap_or_default()
 }
 
-const LENIENT: base64::engine::GeneralPurposeConfig = base64::engine::GeneralPurposeConfig::new()
-    .with_decode_allow_trailing_bits(true)
-    .with_decode_padding_mode(base64::engine::DecodePaddingMode::Indifferent);
-const LENIENT_STD: base64::engine::GeneralPurpose = base64::engine::GeneralPurpose::new(&base64::alphabet::STANDARD, LENIENT);
-const LENIENT_URL: base64::engine::GeneralPurpose = base64::engine::GeneralPurpose::new(&base64::alphabet::URL_SAFE, LENIENT);
+const LENIENT: base64::engine::GeneralPurpose = base64::engine::GeneralPurpose::new(
+    &base64::alphabet::STANDARD,
+    base64::engine::GeneralPurposeConfig::new()
+        .with_decode_allow_trailing_bits(true)
+        .with_decode_padding_mode(base64::engine::DecodePaddingMode::Indifferent),
+);
 
 const NO_PAD_STD: base64::engine::GeneralPurpose =
     base64::engine::GeneralPurpose::new(&base64::alphabet::STANDARD, base64::engine::general_purpose::NO_PAD);

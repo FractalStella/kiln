@@ -50,7 +50,7 @@ pub fn ymd(days: i64) -> String {
 
 /// Year, month (1-12) and day for a day number; out of range (beyond year 9999) gives the nearest end.
 pub fn date_of_day(days: i64) -> (i32, u32, u32) {
-    let julian = (days + UNIX_JULIAN_DAY).clamp(time::Date::MIN.to_julian_day() as i64, time::Date::MAX.to_julian_day() as i64);
+    let julian = days.saturating_add(UNIX_JULIAN_DAY).clamp(time::Date::MIN.to_julian_day() as i64, time::Date::MAX.to_julian_day() as i64);
     let date = time::Date::from_julian_day(julian as i32).unwrap_or(time::Date::MIN);
     (date.year(), date.month() as u32, date.day() as u32)
 }

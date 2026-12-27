@@ -34,6 +34,7 @@ fn unb64_lossy_saves_what_it_can() {
     assert_eq!(unb64_lossy("Zm9v\n YmFy"), b"foobar");
     assert_eq!(unb64_lossy("Zm9vY"), b"foo", "cut off in the middle of a byte");
     assert_eq!(unb64_lossy("-_8"), [0xfb, 0xff]);
+    assert_eq!(unb64_lossy("Zm9vYmFy-+")[..6], *b"foobar", "both alphabets in one text");
     assert_eq!(unb64_lossy("***"), b"");
 }
 
@@ -74,6 +75,8 @@ fn fuzzy_search_needs_every_letter_in_order() {
 fn fuzzy_search_ranks_the_likely_one_first() {
     let score = |text| fuzzy_score("day", text).unwrap();
     assert!(score("src/Day01.cs") > score("src/data/yesterday.txt"), "the start of a name beats the middle");
+    assert!(fuzzy_score("ab", "xabx") > fuzzy_score("ab", "xaxb"), "letters next to each other");
+    assert!(fuzzy_score("b", "a_bc") > fuzzy_score("b", "abc_"), "a letter that starts a word");
     assert!(score("Day.cs") > score("Day01_old.cs"), "the shorter one wins a tie");
     assert!(score("src/day.cs") > score("day/src.cs"), "the file name beats its folder");
 }
@@ -136,7 +139,9 @@ fn network_advice_names_the_likely_cause() {
     let other = network_advice("status code 500");
     assert!(clock.contains("clock"));
     assert!(connection.contains("internet connection"));
-    assert_eq!(network_advice("Connection timed out"), connection);
+    for raw in ["Connection timed out", "bad proxy", "Timeout", "network unreachable"] {
+        assert_eq!(network_advice(raw), connection, "{raw}");
+    }
     assert_ne!(other, connection);
 }
 

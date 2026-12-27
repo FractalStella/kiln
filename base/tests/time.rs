@@ -15,9 +15,12 @@ fn ago_reads_the_same_everywhere() {
         (2 * DAY, "2 days ago"),
         (13 * DAY, "13 days ago"),
         (14 * DAY, "2 weeks ago"),
-        (90 * DAY, "3 months ago"),
-        (400 * DAY, "a year ago"),
-        (800 * DAY, "2 years ago"),
+        (60 * DAY - 1, "8 weeks ago"),
+        (60 * DAY, "2 months ago"),
+        (365 * DAY - 1, "12 months ago"),
+        (365 * DAY, "a year ago"),
+        (730 * DAY - 1, "a year ago"),
+        (730 * DAY, "2 years ago"),
     ] {
         assert_eq!(ago(1_000_000_000 - secs, 1_000_000_000), said, "{secs} s");
     }
@@ -32,7 +35,8 @@ fn a_file_time_reads_like_any_other() {
 }
 
 #[test]
-fn a_past_instant_never_panics() {
+fn a_past_instant_is_that_old_and_never_panics() {
+    assert!(instant_ago(1).elapsed() >= Duration::from_secs(1));
     instant_ago(u64::MAX / 4);
     assert!(instant_ago(0).elapsed() < Duration::from_secs(5));
 }
@@ -56,8 +60,8 @@ fn days_and_dates_go_both_ways() {
 
 #[test]
 fn a_day_out_of_range_gives_the_nearest_end() {
-    assert_eq!(date_of_day(i64::from(i32::MAX)), (9999, 12, 31));
-    assert_eq!(date_of_day(i64::from(i32::MIN)).0, -9999);
+    assert_eq!(date_of_day(i64::MAX), (9999, 12, 31));
+    assert_eq!(date_of_day(i64::MIN).0, -9999);
 }
 
 #[test]

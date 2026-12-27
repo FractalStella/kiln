@@ -4,7 +4,6 @@ name: rework
 on:
   push:
     branches: [architecture]
-  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
