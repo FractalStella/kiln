@@ -20,7 +20,13 @@ The modules cover 3D modelling and levels, 2D rigging, paint and pixel art, text
 Kiln is being rebuilt piece by piece on the `architecture` branch. `old/` holds all of Kiln as it was, its README included. It is only a source to move from: nothing builds, checks or fixes it here. Each piece leaves it for a clean folder at the root, with new tests, once the owner has reviewed it.
 - Every path in `CLAUDE.md` and in `.claude/agents` (`src/`, `docs/`, `tools/`...) is inside `old/` until its piece has moved.
 - Betas and releases are made from the `release` branch only. All workflows are parked in `old/.github/`, where GitHub does not run them; the new folders bring their own.
-- Fixes made on `release` come over with `git -c merge.directoryRenames=true merge origin/release`: git follows the files into `old/`. A folder that is new on `release` lands at the root: move it into `old/` before committing the merge. A fix to a piece that has already left `old/` shows up as a conflict and is made by hand in the new folder.
+- Fixes made on `release` come over with `git -c merge.directoryRenames=true merge origin/release`: git follows the files into `old/`. A folder that is new on `release` lands at the root: move it into `old/` before committing the merge. `Cargo.toml`, `Cargo.lock`, `README.md`, `CLAUDE.md` and `rustfmt.toml` at the root belong to the new folders: keep ours. A fix to a piece that has already left `old/` shows up as a conflict and is made by hand in the new folder.
+
+## The new folders
+Each is a crate of its own and uses only the ones above it in this list.
+- `base/`: small helpers that know nothing about the rest of Kiln (text, dates, geometry, lists, JSON).
+
+Build and test them all with `cargo test --workspace`. `.github/workflows/rework.yml` does the same on Linux and Windows for every push to `architecture`.
 
 ## Licence
 Closed source, all rights reserved: see `LICENCE.md`. The only exception is the scripts in `old/tools/blender/`, which are GPL-3.0-or-later.

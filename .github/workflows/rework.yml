@@ -1,0 +1,34 @@
+# Builds and tests the clean folders of the architecture rework; old/ is left alone. Not named check.yml: that file
+# still exists on release, and a merge from there must go to old/.github.
+name: rework
+on:
+  push:
+    branches: [architecture]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rework-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - name: Keep line endings as they are
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: Formatting
+        run: cargo fmt --all --check
+      - name: Build and test
+        run: cargo test --workspace --locked

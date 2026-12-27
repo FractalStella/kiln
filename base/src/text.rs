@@ -1,4 +1,4 @@
-// Text encodings: base64, XML escaping, hex.
+//! Text: base64, XML and hex, matching and searching, sizes, plurals and names.
 
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE};
@@ -8,18 +8,21 @@ pub fn or_untitled(name: &str) -> &str {
     if name.trim().is_empty() { "Untitled" } else { name }
 }
 
+/// Bytes as standard base64, padded.
 pub fn b64(data: &[u8]) -> String {
     STANDARD.encode(data)
 }
 
-// Strict: standard or URL-safe base64 (glTF data URIs can be either); line breaks and spaces are ignored.
+/// Reads base64, or None when it is damaged. It can be standard or URL-safe (glTF data URIs are either), padded or not;
+/// line breaks and spaces are ignored.
 pub fn unb64(s: &str) -> Option<Vec<u8>> {
     let clean: String = s.chars().filter(|c| !c.is_whitespace()).collect();
     let pad = |e: &base64::engine::GeneralPurpose| e.decode(clean.trim_end_matches('='));
     STANDARD.decode(&clean).or_else(|_| URL_SAFE.decode(&clean)).or_else(|_| pad(&NO_PAD_STD)).or_else(|_| pad(&NO_PAD_URL)).ok()
 }
 
-// Lenient: anything that is not base64 is skipped, and a cut-off end still decodes as far as it goes.
+/// Reads what it can of damaged base64: anything that is not base64 is skipped, and a cut-off end still decodes as far
+/// as it goes.
 pub fn unb64_lossy(s: &str) -> Vec<u8> {
     let mut kept: String = s.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '-' | '_')).collect();
     // One character alone cannot make a byte.
@@ -40,34 +43,38 @@ const NO_PAD_STD: base64::engine::GeneralPurpose =
 const NO_PAD_URL: base64::engine::GeneralPurpose =
     base64::engine::GeneralPurpose::new(&base64::alphabet::URL_SAFE, base64::engine::general_purpose::NO_PAD);
 
+/// Makes text safe between XML or HTML tags.
 pub fn xml_text(t: &str) -> String {
     t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
+/// Makes text safe between tags and inside a double-quoted attribute.
 pub fn xml_attr(t: &str) -> String {
     xml_text(t).replace('"', "&quot;")
 }
 
+/// Bytes as lower-case hex, two digits each.
 pub fn hex_bytes(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// SHA-256 of some bytes as lower-case hex: download checks, and the ids and change checks Forge keeps.
+/// SHA-256 of some bytes as lower-case hex, for download checks and for telling whether something changed.
 pub fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     hex_bytes(&Sha256::digest(bytes))
 }
 
-// The reverse of hex_bytes; None if the text is not hex pairs.
+/// The reverse of `hex_bytes`, in either case; None when the text is not hex pairs.
 pub fn unhex_bytes(text: &str) -> Option<Vec<u8>> {
-    if !text.len().is_multiple_of(2) || !text.is_ascii() {
+    // `from_str_radix` alone would take a sign as a digit ("+f").
+    if !text.len().is_multiple_of(2) || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
     (0..text.len()).step_by(2).map(|i| u8::from_str_radix(&text[i..i + 2], 16).ok()).collect()
 }
 
-// Fuzzy search: every letter of the query must appear in order. Higher is better: letters next to each other,
-// letters starting a word, and letters in the file name (after the last '/') score more; shorter texts win ties.
+/// Fuzzy search: every letter of the query must appear in order. Higher is better: letters next to each other,
+/// letters starting a word, and letters in the file name (after the last '/') score more; shorter texts win ties.
 pub fn fuzzy_score(query: &str, text: &str) -> Option<i32> {
     if query.is_empty() {
         return Some(0);
@@ -90,7 +97,7 @@ pub fn fuzzy_score(query: &str, text: &str) -> Option<i32> {
     Some(score * 100 - hay.len() as i32)
 }
 
-// Wildcards: `*` is any run of characters, `?` any one character. Case-sensitive; the whole text must match.
+/// Wildcards: `*` is any run of characters, `?` any one character. Case-sensitive; the whole text must match.
 pub fn wildcard(pattern: &str, text: &str) -> bool {
     let (p, t): (Vec<char>, Vec<char>) = (pattern.chars().collect(), text.chars().collect());
     let (mut pi, mut ti, mut star, mut mark) = (0usize, 0usize, None::<usize>, 0usize);
@@ -116,26 +123,29 @@ pub fn wildcard(pattern: &str, text: &str) -> bool {
 /// A byte count for people: "512 bytes", "3.4 KB", "33.2 MB", "1.5 GB".
 pub fn size_text(bytes: u64) -> String {
     if bytes < 1024 {
-        format!("{bytes} bytes")
-    } else if bytes < 1024 * 1024 {
-        format!("{:.1} KB", bytes as f64 / 1024.0)
-    } else if bytes < 1024 * 1024 * 1024 {
-        format!("{:.1} MB", bytes as f64 / 1048576.0)
-    } else {
-        format!("{:.1} GB", bytes as f64 / 1073741824.0)
+        return format!("{bytes} bytes");
     }
+    let mut size = bytes as f64 / 1024.0;
+    let mut units = ["KB", "MB", "GB"].into_iter();
+    let mut unit = units.next().unwrap_or_default();
+    // Compared as it is shown: a byte under 1 MB is "1.0 MB", not "1024.0 KB".
+    while (size * 10.0).round() >= 10240.0 {
+        let Some(bigger) = units.next() else { break };
+        size /= 1024.0;
+        unit = bigger;
+    }
+    format!("{size:.1} {unit}")
 }
 
 /// The letters of `name` that `keep` takes, each run of others as one `gap`, none at the ends.
-pub fn only(name: &str, gap: &str, keep: impl Fn(char) -> bool) -> String {
+pub fn keep_letters(name: &str, gap: &str, keep: impl Fn(char) -> bool) -> String {
     name.split(|c: char| !keep(c)).filter(|part| !part.is_empty()).collect::<Vec<_>>().join(gap)
 }
 
 /// `name` as a part of a file name that code refers to: small ASCII letters and digits, each run of anything else one
-/// `gap`, none at the ends; `empty` when nothing is left. Exporters whose games already use names made another way (glb,
-/// sfx, screenfx, shaders, web, tables, Story, Fonts) keep theirs.
+/// `gap`, none at the ends; `empty` when nothing is left.
 pub fn slug(name: &str, gap: &str, empty: &str) -> String {
-    let slug = only(name, gap, |c| c.is_ascii_alphanumeric()).to_ascii_lowercase();
+    let slug = keep_letters(name, gap, |c| c.is_ascii_alphanumeric()).to_ascii_lowercase();
     if slug.is_empty() { empty.into() } else { slug }
 }
 
