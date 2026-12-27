@@ -28,6 +28,14 @@ fn hash(x: i32, y: i32, seed: u32) -> f32 {
 }
 fn lum(c: vec3<f32>) -> f32 { return c.r * 0.299 + c.g * 0.587 + c.b * 0.114; }
 
+// One colour channel of a hue. Written out per channel: a loop that writes o[k] makes DirectX's shader compiler give up.
+fn hue_part(p: f32, q: f32, angle: f32) -> f32 {
+    let t = angle - 360.0 * floor(angle / 360.0);
+    if (t < 60.0) { return p + (q - p) * t / 60.0; }
+    if (t < 180.0) { return q; }
+    if (t < 240.0) { return p + (q - p) * (240.0 - t) / 60.0; }
+    return p;
+}
 fn hsb(c: vec3<f32>, hue: f32, sat: f32, bri: f32, con: f32) -> vec3<f32> {
     let f = (100.0 + con) / 100.0; let cf = f * f;
     let mx = max(c.r, max(c.g, c.b)); let mn = min(c.r, min(c.g, c.b)); let l = (mx + mn) / 2.0; let dl = mx - mn;
@@ -43,14 +51,7 @@ fn hsb(c: vec3<f32>, hue: f32, sat: f32, bri: f32, con: f32) -> vec3<f32> {
     var q = l + s - l * s; if (l < 0.5) { q = l * (1.0 + s); }
     let p = 2.0 * l - q;
     var o = vec3<f32>(l);
-    if (s != 0.0) {
-        for (var k = 0; k < 3; k++) {
-            var t = hh + 120.0 - 120.0 * f32(k); t = t - 360.0 * floor(t / 360.0);
-            var v = p;
-            if (t < 60.0) { v = p + (q - p) * t / 60.0; } else if (t < 180.0) { v = q; } else if (t < 240.0) { v = p + (q - p) * (240.0 - t) / 60.0; }
-            o[k] = v;
-        }
-    }
+    if (s != 0.0) { o = vec3<f32>(hue_part(p, q, hh + 120.0), hue_part(p, q, hh), hue_part(p, q, hh - 120.0)); }
     return clamp(((o + bri / 100.0) - 0.5) * cf + 0.5, vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
