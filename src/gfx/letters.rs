@@ -73,7 +73,8 @@ impl Others {
         if let Some(known) = found.letters.get(&c) {
             return known.clone();
         }
-        let request = FallbackRequest { cluster: c.encode_utf8(&mut [0; 4]), family: &FontFamily::Proportional };
+        let mut utf8 = [0; 4];
+        let request = FallbackRequest { cluster: c.encode_utf8(&mut utf8), family: &FontFamily::Proportional };
         let face = self.from.font_for(&request).and_then(|f| found.faces.entry(f.name).or_insert_with(|| Face::new(f.data)).clone());
         // A colour font may hold only a picture of the letter, which cannot be drawn in one ink.
         let face = face.filter(|f| c.is_whitespace() || f.font.outline(f.font.glyph_id(c)).is_some());
@@ -203,4 +204,4 @@ impl Letters {
 
 #[cfg(test)]
 #[path = "../../tests/unit/gfx/letters/tests.rs"]
-mod tests;
+mod beta32_probe;
