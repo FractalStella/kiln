@@ -79,3 +79,11 @@ fn is_date_looks_at_the_shape_only() {
         assert!(!is_date(wrong), "{wrong}");
     }
 }
+
+#[test]
+fn now_is_the_clock_of_the_computer() {
+    let clock = || UNIX_EPOCH.elapsed().map_or(0, |d| d.as_secs() as i64);
+    let before = clock();
+    let now = unix_now();
+    assert!((before..=clock()).contains(&now), "{now} is not the present");
+}
