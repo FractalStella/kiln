@@ -28,6 +28,12 @@ tools/install.sh
 
 `tools/install.sh --kiln` builds the edition without the engine. The other options are listed at the top of the script.
 
+## This branch: the architecture rework
+Kiln is being rebuilt piece by piece on the `architecture` branch. `old/` holds all of Kiln as it was; each piece leaves it for a clean folder at the root once it is reviewed.
+- Every path in `CLAUDE.md`, in the agents and in this file (`src/`, `docs/`, `tools/`...) is inside `old/` until its piece has moved. Run the scripts from there: `old/tools/install.sh`.
+- Betas and releases are made from the `release` branch only. Their workflows are parked in `old/.github/`, where GitHub does not run them.
+- Fixes made on `release` come over with `git -c merge.directoryRenames=true merge origin/release`: git follows the files into `old/`. A folder that is new on `release` lands at the root: move it into `old/` before committing the merge. A fix to a piece that has already left `old/` shows up as a conflict and is made by hand in the new folder.
+
 ## Working on Kiln (people and AI assistants)
 1. `CLAUDE.md`: the working rules of this repository.
 2. `docs/status/`: what is open: `tasks.md` (next work, in order), `broken.md`, `untested.md`, `questions.md`.

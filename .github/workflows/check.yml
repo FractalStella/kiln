@@ -13,6 +13,10 @@ jobs:
   compile:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    # Kiln as it was before the architecture rework; the new code beside it gets its own steps.
+    defaults:
+      run:
+        working-directory: old
     steps:
       - uses: actions/checkout@v4
       - name: System libraries
@@ -22,6 +26,8 @@ jobs:
           sudo apt-get install -y libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libx11-dev
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: old
       - name: Godot docs (the build script reads them)
         run: tools/fetch_godot_docs.sh
       - name: Every crate (build/credits.rs runs cargo metadata offline)

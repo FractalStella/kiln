@@ -4,5 +4,6 @@ target
 !.claude/agents/
 dist/
 /builds/
+/old/builds/
 CLAUDE.local.md
 __pycache__/
