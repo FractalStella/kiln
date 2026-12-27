@@ -302,8 +302,8 @@ struct Shared {
     tail: Option<Tail>,
     /// Tiles taken out of the paint, to copy into again: new memory for every frame's tail is what costs.
     spare: Vec<Tile>,
-    /// What a copying, blurring or filtering brush brings in, worked out once per tile (`Brings`).
-    brought: std::collections::HashMap<usize, Brought>,
+    /// What a copying, blurring or filtering brush brings in, worked out once per block (`Brings`).
+    brought: std::collections::HashMap<Block, Brought>,
     /// What a filter brush's filter needs to know of the whole picture, from before the stroke.
     whole: Option<std::sync::Arc<super::engines::Whole>>,
 }
@@ -1110,9 +1110,11 @@ impl Stroke {
             let tiles: Vec<(usize, Span)> =
                 g.cells.tiles_in(written).filter(|(_, r)| pad > 0 || laid.iter().any(|l| overlap(*l, *r).is_some())).collect();
             if let Some(brings) = &brings {
-                let missing: Vec<usize> = tiles.iter().map(|t| t.0).filter(|t| !g.brought.contains_key(t)).collect();
+                let missing: std::collections::BTreeSet<Block> =
+                    tiles.iter().map(|t| block(t.1)).filter(|b| !g.brought.contains_key(b)).collect();
                 let cells = &g.cells;
-                let made: Vec<_> = missing.into_par_iter().map(|t| (t, brings.tile(cells, &*c, cells.tile_area(t)))).collect();
+                let missing: Vec<Block> = missing.into_iter().collect();
+                let made: Vec<_> = missing.into_par_iter().map(|b| (b, brings.bring(cells, &*c, block_area(b, (cw, ch))))).collect();
                 g.brought.extend(made);
             }
             // The blur reads a ring twice as wide as it writes, so the written pixels see every neighbour it needs.
@@ -1173,18 +1175,31 @@ struct Around {
 }
 
 /// What a blurring, filtering or copying brush puts down instead of its colour. It only depends on the picture as it was
-/// when the stroke began, so each tile is worked out once a stroke, not again on every pen move.
+/// when the stroke began, so each block of it is worked out once a stroke, not again on every pen move.
 enum Brings<'a> {
     Blur(usize),
     Filter(usize, f32, &'static super::engines::Filters, &'a super::engines::Whole),
     Copy(&'a Source, Option<usize>),
 }
-/// A tile's worth of it, in rows of the tile's own width.
+/// A block's worth of it, in rows of the block's own width.
 enum Brought {
     /// Premultiplied, 0 to 1; the stroke moves the picture towards it.
     Towards(Vec<[f32; 4]>),
     /// Straight colour, painted over the picture.
     Over(Vec<[u8; 4]>),
+}
+
+/// Which `BLOCK` x `BLOCK` block of the canvas, across and down. Bigger than the stroke's tiles, because a blur reads a
+/// margin around what it works out, and small pieces would read most of it again and again.
+type Block = (i32, i32);
+const BLOCK: i32 = TILE * 2;
+/// The block that the part `r` of one tile lies in.
+fn block(r: Span) -> Block {
+    (r.0 / BLOCK, r.1 / BLOCK)
+}
+/// The canvas pixels of a block.
+fn block_area((x, y): Block, (w, h): (i32, i32)) -> Span {
+    (x * BLOCK, y * BLOCK, ((x + 1) * BLOCK).min(w) - 1, ((y + 1) * BLOCK).min(h) - 1)
 }
 
 impl<'a> Brings<'a> {
@@ -1207,7 +1222,8 @@ impl<'a> Brings<'a> {
         }
     }
 
-    fn tile(&self, cells: &Grid, c: &dyn Canvas, area: Span) -> Brought {
+    /// What it brings to the canvas pixels in `area`.
+    fn bring(&self, cells: &Grid, c: &dyn Canvas, area: Span) -> Brought {
         let (cw, ch) = c.size();
         // Two box passes reach twice the radius.
         let reach = match self {
@@ -1263,7 +1279,7 @@ fn cut_out<T: Copy>(px: &[T], w: usize, from: Span, area: Span) -> Vec<T> {
 struct Row<'a> {
     stroke: &'a Stroke,
     cells: &'a Grid,
-    brought: &'a std::collections::HashMap<usize, Brought>,
+    brought: &'a std::collections::HashMap<Block, Brought>,
     around: Option<&'a Around>,
     tex: Option<&'a engine::Paper>,
 }
@@ -1273,7 +1289,8 @@ impl Row<'_> {
         let s = self.stroke;
         let Some(tile) = &self.cells.tiles[t] else { return };
         let area = self.cells.tile_area(t);
-        let brought = self.brought.get(&t);
+        let brought = self.brought.get(&block(area));
+        let from = block_area(block(area), (self.cells.w, self.cells.h));
         let dither = (s.paints == Paints::Dither).then(|| (s.brush.pick(key::DITHER_PAT), s.brush.num(key::DITHER_DENSITY) / 100.0));
         for (y, row) in (r.1..=r.3).zip(&mut rows) {
             let line = &tile[((y - area.1) * TILE) as usize..][..TILE as usize];
@@ -1288,7 +1305,7 @@ impl Row<'_> {
                 if let Some(tex) = self.tex {
                     al = engine::settle(al, s.granulate, tex.height(x as f32 + 0.5, y as f32 + 0.5));
                 }
-                let i = ((y - area.1) * (area.2 - area.0 + 1) + x - area.0) as usize;
+                let i = ((y - from.1) * (from.2 - from.0 + 1) + x - from.0) as usize;
                 match brought {
                     Some(Brought::Towards(to)) => {
                         *px = softened(cell.base, to[i], al);
