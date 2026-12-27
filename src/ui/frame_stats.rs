@@ -2,6 +2,7 @@
 //! work, and how old the pen's points are when a frame takes them. The rest of a frame is spent on the graphics card
 //! and waiting for the screen, so a slow frame with little work of Kiln's points there.
 use super::theme;
+use crate::util::text::pl;
 use eframe::{egui, egui_wgpu};
 use std::collections::VecDeque;
 use std::time::Instant;
@@ -83,7 +84,7 @@ pub fn summary(samples: &[Sample], counts: bool) -> [String; 3] {
     } else {
         let points = pen.iter().map(|s| s.points).sum::<u32>() as f32 / pen.len() as f32;
         let waited = pen.iter().map(|s| s.waited).fold(0.0, f32::max);
-        format!("Pen {points:.1} points a frame, longest wait {waited:.0} ms")
+        pl(format!("Pen {points:.1} point(s) a frame, longest wait {waited:.0} ms"))
     };
     if samples.is_empty() {
         return ["Draw or move the pointer to time frames".into(), "Kiln's work not timed yet".into(), pen];
@@ -92,7 +93,7 @@ pub fn summary(samples: &[Sample], counts: bool) -> [String; 3] {
     let (gap, work) = (mean(|s| s.gap), mean(|s| s.work));
     let slowest = samples.iter().map(|s| s.gap).fold(0.0, f32::max);
     [
-        format!("{:.0} frames a second, slowest frame {slowest:.0} ms", 1000.0 / gap.max(0.1)),
+        pl(format!("{:.0} frame(s) a second, slowest frame {slowest:.0} ms", 1000.0 / gap.max(0.1))),
         format!("Kiln's work {work:.1} ms, graphics card and screen {:.1} ms", (gap - work).max(0.0)),
         pen,
     ]
