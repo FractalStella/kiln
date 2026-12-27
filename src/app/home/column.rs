@@ -120,7 +120,18 @@ impl Home {
             theme::git_missing(ui);
         }
         if items.is_empty() {
-            ui.label(egui::RichText::new("Nothing waiting").color(theme::TEXT_MUTED));
+            // As high as a row of cards, so the recent files below stay put when the first card comes. Nothing is
+            // claimed before the folder has been read.
+            let row = grid(ui, aw, 1, 1, TILE_H, 10.0)(0);
+            if self.overview.data.read {
+                q.text(
+                    pos2(row.left() + 2.0, row.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    "Nothing waiting",
+                    egui::FontId::proportional(crate::theme::text::BODY),
+                    theme::TEXT_MUTED,
+                );
+            }
             ui.add_space(10.0);
             return;
         }
@@ -133,7 +144,7 @@ impl Home {
             tile_face(&q, r, resp.hovered() || resp.has_focus(), resp.is_pointer_button_down_on(), false);
             theme::glyph(&q, item.icon, pos2(r.left() + 22.0, r.center().y), theme::TEXT_SECONDARY);
             let sub_col = if item.urgent { theme::WARNING } else { theme::TEXT_MUTED };
-            two_lines(&q, r, &item.title, &item.sub, sub_col, r.right() - 8.0);
+            two_lines(&q, r, &item.title, Some(item.sub.as_str()).filter(|s| !s.is_empty()), sub_col, r.right() - 8.0);
             theme::focus_ring(ui, &resp);
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{} {}", item.title, item.sub)));
             if resp

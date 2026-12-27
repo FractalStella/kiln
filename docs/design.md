@@ -1,7 +1,7 @@
 # Design
 
 ## The rules that come first (owner, 2026-12-22)
-The look of Kiln is the accepted pictures: one per module, in the project folder ui-audit/choices/modules-v3/. Where this guide and a picture differ, the picture wins, and this guide gets fixed. A feature a picture does not show still keeps a place.
+The look of Kiln is the accepted pictures: one per module, in the project folder ui-audit/choices/modules-v3/. Where this guide and a picture differ, the picture wins, and this guide gets fixed; except the colours, which follow the table below (the pictures still show the charcoal the owner replaced on 2026-12-27). A feature a picture does not show still keeps a place.
 
 1. **One piece per job.** Every button, menu, dialog, panel, tab, list and picker is the shared one. Find it in docs/architecture.md, "Shared pieces", before building UI. If it cannot do what you need, improve it there.
 2. **One entry point per feature.** A control stands in one place. A menu row, a key and Search may lead to the same action; a second button may not. Removing a repeat needs the owner's yes, module by module.
@@ -108,29 +108,29 @@ Surfaces, darkest to lightest:
 
 | Role | Colour | For |
 |---|---|---|
-| WINDOW_GAP | #191512 | the thin seam between panels; never an outline |
-| PANEL_HEADER | #211c19 | the top bar, tab strips, panel headers, the status bar |
-| DOCK | #2b2622 | panels, cards, dialogs. BACKGROUND, the area around a canvas, is this same colour |
-| BAR | #39312c | tool bars, tool columns, section headings, menus, the search field in the top bar, the ground of a graph, list or picture inside a panel (a tile's name strip is CONTROL) |
-| HOVER | #403731 | a hovered row |
-| CONTROL | #4b4038 | a field, drop-down, slider or button at rest. FIELD is this same colour |
-| SELECTED | #564a42 | a chosen row, tile, choice or tool, and a pressed control |
-| CONTROL_HOVER | #5a4d45 | a hovered control. SEPARATOR, the thin lines inside a panel, is this same colour |
-| SLIDER_FILL | #5e5048 | the filled part of a slider bar (the Forge picture draws it lighter; text reads worse there) |
-| TEXT_SELECTION | #7a675a | behind selected text in a field |
-| SELECTED_EDGE | #c9bbb0 | the 2 px edge of a chosen row, the outline of a chosen tile |
-| SHADOW | #120f0e | only see-through: the shadow under what floats, the dimming behind words on a picture |
+| WINDOW_GAP | #0d0705 | the thin seam between panels; never an outline |
+| PANEL_HEADER | #130a07 | the top bar, tab strips, panel headers, the status bar |
+| DOCK | #1a0f0a | panels, cards, dialogs. BACKGROUND, the area around a canvas, is this same colour |
+| BAR | #332015 | tool bars, tool columns, section headings, menus, the search field in the top bar, the ground of a graph, list or picture inside a panel (a tile's name strip is CONTROL) |
+| HOVER | #3c2619 | a hovered row |
+| CONTROL | #4a2e1e | a field, drop-down, slider or button at rest. FIELD is this same colour |
+| SELECTED | #5a3925 | a chosen row, tile, choice or tool, and a pressed control |
+| CONTROL_HOVER | #603d28 | a hovered control. SEPARATOR, the thin lines inside a panel, is this same colour |
+| SLIDER_FILL | #65412b | the filled part of a slider bar (the Forge picture draws it lighter; text reads worse there) |
+| TEXT_SELECTION | #87573a | behind selected text in a field |
+| SELECTED_EDGE | #f2c49f | the 2 px edge of a chosen row, the outline of a chosen tile |
+| SHADOW | #080403 | only see-through: the shadow under what floats, the dimming behind words on a picture |
 
 States are never coloured by hand: `theme::look` draws a row, tile, choice, control or main button in its `State` (rest, hover, pressed, selected, off, error; a main or delete button that is off is a grey control with a muted label, so it does not look pressable), and `theme::focus_ring` the 2 px ring of key focus. The main button keeps its colour under the pointer and gains a light outline, so its label stays readable.
 
 Text:
-- TEXT #f3ebe4: main text
-- TEXT_SECONDARY #e0d3c8: secondary text
-- TEXT_MUTED #cec0b4: hints, dim labels, units and keys (a touch lighter than the pictures, to stay readable on a hovered control)
+- TEXT #fff4ea: main text
+- TEXT_SECONDARY #efd9c8: secondary text
+- TEXT_MUTED #dcbda6: hints, dim labels, units and keys (a touch lighter than the pictures, to stay readable on a hovered control)
 
 Accents:
-- ACCENT #ff7a2e: the ember orange, only what rule 5 lists, as lines and icons; as text only on DOCK and darker (it is 3.3:1 on SELECTED)
-- ACCENT_FILL #c24a08: the one filled main action per screen. Its label is TEXT_ON_ACCENT #fff7f0 (TEXT is only 4.2:1 on it)
+- ACCENT #ff7a2e: the ember orange, only what rule 5 lists, as lines and icons; as text only on DOCK and darker (it is 3.9:1 on SELECTED)
+- ACCENT_FILL #c24a08: the one filled main action per screen. Its label is TEXT_ON_ACCENT #fff7f0 (TEXT is just 4.5:1 on it)
 - DECORATION #e8b65e: small details only: outlines, ornaments (the old gold)
 
 States:
@@ -200,7 +200,7 @@ Where this part and "The rules that come first" differ, those win.
 Mockups: docs/design/redesign-modules/*.png (13 modules, Home, Shell, Adaptive, States, Access) and docs/design/paint-ui/redesign/*.png (Paint). Plan: docs/design/redesign-modules/PLAN.md. Kept modules: Forge; Paint, Fonts, Brushes, Rig, Ref; Model; Level; Story; Board, Notes, Team, Git Tracker; Code (shown since 2026-12-21, when Forge lost its own editor); Settings. The others are hidden from users for now.
 
 ### Look
-- Quiet warm charcoal chrome, its colours and sizes as listed above. Thin seams split docks, never outlines.
+- Near-black chrome with warm brown tiles and controls ("Furnace", owner's pick 2026-12-27; the earlier charcoal looked grey and pale), its colours and sizes as listed above. Thin seams split docks, never outlines.
 - Every icon-only button has a tooltip label. Sentence case, units beside numbers.
 - One panel frame for every panel (data, drawn by the dock host): 28 px header with tabs, menu and fold; optional 22 px control rows; body rows; 30 px footer. 8 px inset from every panel edge; gaps 4, 8, 12. Icons 16 px, corner badges 12 px (Fractal, 2026-12-17).
 - Behaviour rules for every module are in docs/design/paint-ui/redesign/README.md (five control states, tooltips after 500 ms, nothing moves under the pointer, popovers anchored, one toast with Undo, confirm only the irreversible, empty and error states with a fixing button, motion 80 and 120 ms).
@@ -221,7 +221,7 @@ Mockups: docs/design/redesign-modules/*.png (13 modules, Home, Shell, Adaptive, 
 - Dialogs name the thing and put the safe choice first. The update toast never blocks (Later, Restart to update).
 
 ### Background picture and pattern
-- The heat-line pattern with sparks shows, faint, only in Home's empty areas, never behind text, windows, menus or work (owner, 2026-12-22): Home cuts its content columns out of both (`HeatSlot::fill`). The picture sits behind see-through chrome (panel backgrounds and the gaps between panels), under a warm tint set by Strength.
+- The heat-line pattern with sparks shows, faint, on Home only, behind the whole page: between the tiles and under the headings, with no solid backing behind the page's content (owner, 2026-12-26; replaces "only in the empty areas"). Tiles, cards and the Projects column are opaque and cover it. Never behind windows, menus or work. The picture sits behind see-through chrome (panel backgrounds and the gaps between panels), under a warm tint set by Strength.
 - Never draw them where colour or pixels must be exact: colour wheel and sliders, swatches and palettes, canvases, viewports and previews, thumbnails and layer images, text fields and code. Define these areas once in the shared panel system (extend wallpaper::exclude), never per module. A picture behind the colour wheel caused visible lines.
 - How it is built (step 2): the shell paints the window's back, the picture (alpha set by Strength: the tint) on the background layer before any panel; while it shows, chrome surfaces (`theme::chrome`: docks, panel headers, gaps; `theme::back_fill` for the back) are see-through at CHROME_ALPHA, otherwise exact. Floating windows, menus, controls and fields stay opaque. Solid areas: `wallpaper::solid(ui, rect, Solid::..)` before drawing (an opaque backing now, cut out of the picture from the next frame); `wallpaper::exclude(rect)` for canvases and views that paint themselves opaque.
 - Keep every Look control (strength, per-module pick, random pool, adult toggle, heat lines, pattern strength, motion, sparks, reset). Settings shows the list as "Where the picture never shows".

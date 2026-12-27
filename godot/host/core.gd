@@ -38,9 +38,9 @@ var size := Vector2i(1280, 720)
 var kiln_tools := KilnTools.new()
 
 # Kiln's palette for the scene views, the same values as src/ui/theme/colours.rs (a unit test compares them).
-const KILN_BACKGROUND := Color("#2b2622")
-const KILN_BAR := Color("#39312c")
-const KILN_GRID := Color("#cec0b4")
+const KILN_BACKGROUND := Color("#1a0f0a")
+const KILN_BAR := Color("#332015")
+const KILN_GRID := Color("#dcbda6")
 const KILN_ACCENT := Color("#ff7a2e")
 const KILN_AXIS_X := Color("#eb4e42")
 const KILN_AXIS_Y := Color("#6ecd50")
@@ -51,7 +51,7 @@ const KILN_FILM := Color("#ed8b8b")
 const KILN_ZONE := Color("#6fc082")
 const KILN_SOUND := Color("#a3a0f3")
 const KILN_EFFECT := Color("#25c2c2")
-const KILN_NEUTRAL := Color("#e0d3c8")
+const KILN_NEUTRAL := Color("#efd9c8")
 const CLEAR_SETTING := "rendering/environment/defaults/default_clear_color"
 const GODOT_GREY := Color(0.3, 0.3, 0.3)
 

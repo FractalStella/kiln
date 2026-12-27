@@ -9,7 +9,7 @@ mod paint;
 mod thumbs;
 mod wall;
 
-use crate::{hearth, suite, theme};
+use crate::{hearth, platform::git::State, suite, theme};
 use eframe::egui::{self, Color32, Painter, Rect, Stroke, pos2, vec2};
 use fit::*;
 use menu::*;
@@ -29,6 +29,8 @@ const NARROW: f32 = 760.0;
 const SIDE_GAP: f32 = 24.0;
 /// The page never gets wider than this.
 const PAGE_MAX: f32 = 1460.0;
+/// How strong the pattern is behind the page, before the user's own strength (Settings > Look).
+const PATTERN_STRENGTH: f32 = 0.9;
 
 pub enum Act {
     MoveGroup(&'static str, i32),
@@ -71,11 +73,9 @@ pub struct Home {
     // To do shows one row until asked for the rest.
     todo_all: bool,
     pub used: std::collections::BTreeMap<&'static str, usize>,
-    /// The project's files are still being read for the first time, so `used` says nothing yet.
+    /// The project's files have not been read once yet, so `used` says nothing.
     pub counting: bool,
     sparks: Vec<Spark>,
-    // Where this frame's page holds content: the pattern and sparks stay out of it.
-    filled: Vec<Rect>,
     seed: u32,
     previews: Previews,
     pub(crate) adding: bool,
@@ -102,7 +102,6 @@ impl Default for Home {
             used: Default::default(),
             counting: false,
             sparks: vec![],
-            filled: vec![],
             seed: 0x2545_F491,
             previews: Default::default(),
             adding: false,
@@ -114,15 +113,13 @@ impl Default for Home {
     }
 }
 
-// The part of a Home column that holds content: `width` wide, as tall as what was laid out less the empty `tail`,
-// with a margin so no line touches the text.
-fn filled<R>(out: &egui::scroll_area::ScrollAreaOutput<R>, width: f32, tail: f32) -> Rect {
-    let from = out.inner_rect.min - out.state.clamped_offset();
-    let size = vec2(width, (out.content_size.y - tail).max(0.0));
-    Rect::from_min_size(from, size).intersect(out.inner_rect).expand(CLEAR)
+/// The Projects column at the left of Home; None where the window is too narrow for it.
+fn column_area(rect: Rect) -> Option<Rect> {
+    (rect.width() >= NARROW).then(|| {
+        let w = (rect.width() * 0.16).clamp(200.0, 310.0);
+        Rect::from_min_max(rect.min, pos2(rect.left() + w, rect.bottom()))
+    })
 }
-// More than a cut triangle can reach past its middle (two thirds of a backdrop piece).
-const CLEAR: f32 = 24.0;
 
 impl Home {
     pub fn ui(
@@ -131,26 +128,24 @@ impl Home {
         wall: &[&'static suite::Module],
         recent: &[(SystemTime, PathBuf, &'static suite::Module)],
     ) -> Vec<Act> {
-        // Decoration is drawn after the real content (docs/design.md): its places in the paint order are kept
-        // first, so it still shows behind the page, and are filled once the page is done. Both keep to the empty areas.
+        // The pattern and the sparks run behind the whole page, whose tiles cover them; the Projects column is a
+        // panel of its own, and the two full pages have none.
         let rect = ui.max_rect();
-        let p = ui.painter().clone();
-        let lines = theme::heat_lines_later(ui);
+        let column = if self.adding || self.guide.open { None } else { column_area(rect) };
+        let page = Rect::from_min_max(pos2(column.map_or(rect.left(), |c| c.right()), rect.top()), rect.max);
+        theme::heat_lines(ui, page, PATTERN_STRENGTH);
         crate::wallpaper::draw(ui, rect, "home");
-        let sparks = p.add(egui::Shape::Noop);
-        self.filled.clear();
-        let acts = self.page(ui, wall, recent);
-        let ctx = ui.ctx().clone();
-        lines.fill(rect, 0.9, &self.filled);
         if self.embers {
-            p.set(sparks, self.sparks(&ctx, rect));
+            let sparks = self.sparks(ui.ctx(), page);
+            ui.painter().with_clip_rect(page.intersect(ui.clip_rect())).add(sparks);
         }
-        acts
+        self.page(ui, column, wall, recent)
     }
 
     fn page(
         &mut self,
         ui: &mut egui::Ui,
+        column: Option<Rect>,
         wall: &[&'static suite::Module],
         recent: &[(SystemTime, PathBuf, &'static suite::Module)],
     ) -> Vec<Act> {
@@ -171,7 +166,6 @@ impl Home {
             let area = Rect::from_min_max(pos2(rect.left() + 24.0, rect.top() + 24.0), rect.max - vec2(24.0, 0.0));
             let aw: f32 = area.width().min(1240.0);
             let area = Rect::from_min_size(area.min + vec2(((area.width() - aw) * 0.5).max(0.0), 0.0), vec2(aw, area.height()));
-            self.filled.push(area);
             if self.adding {
                 self.add_page(ui, area, &missing, &mut acts);
                 return acts;
@@ -185,18 +179,13 @@ impl Home {
             self.examples = examples;
             return acts;
         }
-        let side = (rect.width() >= NARROW).then(|| {
-            let w = (rect.width() * 0.16).clamp(200.0, 310.0);
-            Rect::from_min_max(rect.min, pos2(rect.left() + w, rect.bottom()))
-        });
-        if let Some(s) = side {
+        if let Some(s) = column {
             ui.painter().rect_filled(s, 0.0, theme::chrome(theme::DOCK));
-            self.filled.push(s);
             ui.scope_builder(egui::UiBuilder::new().max_rect(s.shrink2(vec2(12.0, 12.0))), |ui| {
                 self.projects_column(ui, true, &mut acts);
             });
         }
-        let left = side.map_or(rect.left(), |s| s.right());
+        let left = column.map_or(rect.left(), |s| s.right());
         let area = Rect::from_min_max(pos2(left + 24.0, rect.top() + 12.0), rect.max - vec2(8.0, 0.0));
         // The page's content always stops short of its scrollbar (QA-0048).
         let aw = theme::beside_scrollbar(ui, area.width(), SIDE_GAP).min(PAGE_MAX);
@@ -222,32 +211,38 @@ impl Home {
         let mut drops: Vec<(Rect, usize)> = vec![];
         // With nothing focused, Down steps into the tiles; the arrows then move between them.
         let mut into_wall = ui.memory(|m| m.focused().is_none()) && ui.input(|i| i.key_pressed(egui::Key::ArrowDown));
-        let subtitle = |m: &suite::Module| -> String {
+        // None: this tile never has a second line. Empty: it has one, not known yet, whose place is kept so that the
+        // name does not move when it comes.
+        let subtitle = |m: &suite::Module| -> Option<String> {
             if !in_project {
-                return String::new();
+                return None;
             }
             match m.id {
                 "team" => {
                     let n = crate::team::load().members.len();
-                    if n == 1 { "1 person".into() } else { format!("{n} people") }
+                    Some(if n == 1 { "1 person".into() } else { format!("{n} people") })
                 }
-                // Nothing is claimed until git has read the folder, or if it is no repository.
-                "projects" => match self.overview.data.git.as_ref() {
-                    Some(g) if g.dirty > 0 => crate::util::text::pl(format!("{} change(s)", g.dirty)),
-                    Some(_) if crate::platform::git::ready() => "No changes".into(),
-                    _ => String::new(),
-                },
-                _ => match used.get(suite::base_id(m.id)) {
+                "projects" => Some(match (crate::platform::git::state(), self.overview.data.git.as_ref()) {
+                    (State::Missing | State::Failed(_), _) => "Git not found".into(),
+                    (State::Checking | State::Downloading(_), _) => String::new(),
+                    (_, Some(g)) if g.dirty > 0 => crate::util::text::pl(format!("{} change(s)", g.dirty)),
+                    (_, Some(_)) => "No changes".into(),
+                    // Read, and no repository.
+                    (_, None) if self.overview.data.read => "Not used yet".into(),
+                    (_, None) => String::new(),
+                }),
+                // A module with no file type of its own has nothing to count.
+                _ if m.ext.is_empty() && m.id != "engine" => None,
+                _ => Some(match used.get(suite::base_id(m.id)) {
+                    _ if self.counting => String::new(),
                     Some(n) => file_count(*n),
-                    // A module with no file type of its own has nothing to count.
-                    None if self.counting || (m.ext.is_empty() && m.id != "engine") => String::new(),
                     None => "Not used yet".into(),
-                },
+                }),
             }
         };
-        let subs: std::collections::BTreeMap<&str, String> = wall.iter().map(|m| (m.id, subtitle(m))).collect();
+        let subs: std::collections::BTreeMap<&str, Option<String>> = wall.iter().map(|m| (m.id, subtitle(m))).collect();
         ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
-            let out = egui::ScrollArea::vertical().id_salt("home_launcher").auto_shrink([false, false]).show(ui, |ui| {
+            egui::ScrollArea::vertical().id_salt("home_launcher").auto_shrink([false, false]).show(ui, |ui| {
                 let q = ui.painter().clone();
                 ui.set_width(aw);
                 ui.add_space(4.0);
@@ -315,7 +310,7 @@ impl Home {
                             resp.request_focus();
                         }
                         let hot = resp.hovered() || resp.has_focus() || over;
-                        tile(&q, r, m, &subs[m.id], Some(k), hot, resp.is_pointer_button_down_on());
+                        tile(&q, r, m, subs[m.id].as_deref(), Some(k), hot, resp.is_pointer_button_down_on());
                         theme::focus_ring(ui, &resp);
                         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &format!("Pinned {}", m.title)));
                         if resp.clicked() {
@@ -352,7 +347,7 @@ impl Home {
                                 resp.scroll_to_me(None);
                             }
                             let hot = resp.hovered() || resp.has_focus();
-                            tile(&q, r, m, &subs[m.id], None, hot, resp.is_pointer_button_down_on());
+                            tile(&q, r, m, subs[m.id].as_deref(), None, hot, resp.is_pointer_button_down_on());
                             theme::focus_ring(ui, &resp);
                             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &format!("{} {}", m.title, m.tagline)));
                             if resp.clicked() {
@@ -529,13 +524,12 @@ impl Home {
                         .color(theme::TEXT_MUTED),
                     );
                 }
-                if side.is_none() {
+                if column.is_none() {
                     ui.add_space(16.0);
                     self.projects_column(ui, false, &mut acts);
                 }
                 ui.add_space(12.0);
             });
-            self.filled.push(filled(&out, aw, 12.0));
         });
         if let Some(m) = self.drag.and_then(|id| wall.iter().copied().find(|m| m.id == id)) {
             if ctx.input(|i| i.pointer.any_released()) {
@@ -575,9 +569,6 @@ impl Home {
             let t = (now - k.born) as f32;
             let a = 1.0 - t / k.life;
             let at = pos2(k.x + (t * 1.3 + k.sway).sin() * 7.0, bed - t * k.rise);
-            if self.filled.iter().any(|f| f.contains(at)) {
-                continue;
-            }
             out.push(egui::Shape::circle_filled(at, 3.5, theme::a(theme::ACCENT, (34.0 * a) as u8)));
             out.push(egui::Shape::circle_filled(at, 1.4, theme::a(theme::DECORATION, (200.0 * a) as u8)));
         }
