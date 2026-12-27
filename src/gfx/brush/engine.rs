@@ -907,6 +907,14 @@ pub struct Px {
     pub whole: bool,
 }
 
+impl Px {
+    /// The pixel once a smearing brush moved the picture `p` (premultiplied) onto it.
+    #[inline]
+    pub fn moved(self, [r, g, b, a]: [f32; 4]) -> Px {
+        Px { a, c: [r, g, b], whole: true, ..self }
+    }
+}
+
 /// Where `paint` lays a stroke down: a whole picture (`Buf`) or only the pixels a stroke touches (Paint).
 pub trait Store: Shown {
     /// The part this store holds, as (x0, y0, x1, y1) inclusive: stamps are cut to it. The whole picture, unless a
@@ -925,6 +933,14 @@ pub trait Store: Shown {
     fn move_box(&mut self, area: (usize, usize, usize, usize), line: &MoveLine) {
         move_rows(self, area, line);
     }
+    /// The pixels from (`x`, `y`) to the right take the picture moved there (premultiplied), where there is any.
+    fn put_moved(&mut self, x: usize, y: usize, row: &[Option<[f32; 4]>]) {
+        for (x, p) in (x..).zip(row) {
+            if let Some((p, px)) = p.and_then(|p| Some((p, self.get(x, y)?))) {
+                self.set(x, y, px.moved(p));
+            }
+        }
+    }
 }
 
 /// `Store::move_box` one row after the other.
@@ -933,11 +949,7 @@ pub fn move_rows<S: Store + ?Sized>(buf: &mut S, (x0, y0, x1, y1): (usize, usize
     for y in y0..=y1 {
         row.fill(None);
         line(y, x0, &mut row);
-        for (x, p) in (x0..).zip(&row) {
-            if let (Some([r, g, b, a]), Some(px)) = (*p, buf.get(x, y)) {
-                buf.set(x, y, Px { a, c: [r, g, b], whole: true, ..px });
-            }
-        }
+        buf.put_moved(x0, y, &row);
     }
 }
 
@@ -951,6 +963,18 @@ pub trait Shown: Sync {
     /// The picture at (x, y) as it stands now, stroke included, premultiplied: what a smearing brush pushes along.
     /// None where the stroke may not paint.
     fn shown(&self, x: usize, y: usize) -> Option<[f32; 4]>;
+    /// `shown` for each pixel from (`x`, `y`) to the right, into `out`. Returns whether the stroke may paint on all of
+    /// them; where it may not, `out` stays as it was.
+    fn shown_row(&self, x: usize, y: usize, out: &mut [[f32; 4]]) -> bool {
+        let mut all = true;
+        for (x, out) in (x..).zip(out) {
+            match self.shown(x, y) {
+                Some(p) => *out = p,
+                None => all = false,
+            }
+        }
+        all
+    }
 }
 
 #[derive(Clone)]
@@ -1417,44 +1441,12 @@ pub fn paint_on<S: Store>(
             }
             (dx, dy, lx, ly)
         };
-        let at = |x: usize, y: usize| -> f32 {
-            let (px, py) = (x as f32 + 0.5 - d.x, y as f32 + 0.5 - d.y);
-            let part = if smooth_round { sure.at(px, py, (s, c)) } else { None };
-            if part == Some(false) {
-                return SKIP;
-            }
-            let whole = part == Some(true);
-            let (dx, dy, lx, ly) = if whole { (px, py, 0.0, 0.0) } else { local(x, y) };
-            if !smooth_round && (lx.abs() > 1.0 || ly.abs() > 1.0) {
-                return SKIP;
-            }
-            let mut m = if whole {
-                1.0
-            } else if smooth_round {
-                tip_cover(dx, dy, d.r.max(0.4), d.round, (s, c), hard)
-            } else if round_tip && !d.dual {
-                let rr = (lx * lx + ly * ly).sqrt() / spike_reach(lx, ly, spikes);
-                let edge = 1.0 / d.r.max(0.5);
-                if gauss && hard < 0.999 {
-                    round_fall(rr, hard, true) * ((1.0 - rr) / edge + 0.5).clamp(0.0, 1.0)
-                } else if hard >= 0.999 {
-                    ((1.0 - rr) / edge + 0.5).clamp(0.0, 1.0)
-                } else {
-                    ((1.0 - rr) / (1.0 - hard).max(edge)).clamp(0.0, 1.0).powf(1.4)
-                }
-            } else if let (Some(t), true) = (&pics.tint, tip_mode > 0 && !d.dual) {
-                // A coloured tip is as solid as its own alpha.
-                t.a.sample(lx * 0.5 + 0.5, ly * 0.5 + 0.5, false, tip_texels)
-            } else {
-                tip_pic.sample(lx * 0.5 + 0.5, ly * 0.5 + 0.5, false)
-            };
-            if m <= 0.002 {
-                return SKIP;
-            }
-            if d.dual {
-                return m;
-            }
-            if round_tip && density < 0.999 && hash01(x as i32, y as i32, d.seed ^ 0x5DEE_CE66) > density {
+        // Many brushes have none of these settings on.
+        let round_specks = round_tip && density < 0.999;
+        let plain = !(round_specks || hatch.is_some() || grid.is_some() || speckle > 0.0 || d.sharp > 0.0 || grain_on || paper.is_some());
+        // What the brush's texture settings and the paper make of the tip's coverage `m` at a pixel, or SKIP.
+        let textured = |mut m: f32, x: usize, y: usize| -> f32 {
+            if round_specks && hash01(x as i32, y as i32, d.seed ^ 0x5DEE_CE66) > density {
                 return SKIP;
             }
             if let Some(h) = &hatch {
@@ -1530,6 +1522,42 @@ pub fn paint_on<S: Store>(
             }
             m
         };
+        let at = |x: usize, y: usize| -> f32 {
+            let (px, py) = (x as f32 + 0.5 - d.x, y as f32 + 0.5 - d.y);
+            let part = if smooth_round { sure.at(px, py, (s, c)) } else { None };
+            if part == Some(false) {
+                return SKIP;
+            }
+            let whole = part == Some(true);
+            let (dx, dy, lx, ly) = if whole { (px, py, 0.0, 0.0) } else { local(x, y) };
+            if !smooth_round && (lx.abs() > 1.0 || ly.abs() > 1.0) {
+                return SKIP;
+            }
+            let m = if whole {
+                1.0
+            } else if smooth_round {
+                tip_cover(dx, dy, d.r.max(0.4), d.round, (s, c), hard)
+            } else if round_tip && !d.dual {
+                let rr = (lx * lx + ly * ly).sqrt() / spike_reach(lx, ly, spikes);
+                let edge = 1.0 / d.r.max(0.5);
+                if gauss && hard < 0.999 {
+                    round_fall(rr, hard, true) * ((1.0 - rr) / edge + 0.5).clamp(0.0, 1.0)
+                } else if hard >= 0.999 {
+                    ((1.0 - rr) / edge + 0.5).clamp(0.0, 1.0)
+                } else {
+                    ((1.0 - rr) / (1.0 - hard).max(edge)).clamp(0.0, 1.0).powf(1.4)
+                }
+            } else if let (Some(t), true) = (&pics.tint, tip_mode > 0 && !d.dual) {
+                // A coloured tip is as solid as its own alpha.
+                t.a.sample(lx * 0.5 + 0.5, ly * 0.5 + 0.5, false, tip_texels)
+            } else {
+                tip_pic.sample(lx * 0.5 + 0.5, ly * 0.5 + 0.5, false)
+            };
+            if m <= 0.002 {
+                return SKIP;
+            }
+            if d.dual || plain { m } else { textured(m, x, y) }
+        };
         // The colour of the pixel the stamp covers by `m`: the brush colour, or what a coloured tip, a tinting texture
         // or a pattern colour source makes of it.
         let tone = |x: usize, y: usize, m: f32| -> [f32; 3] {
@@ -1573,9 +1601,27 @@ pub fn paint_on<S: Store>(
             let bw = x1 - x0 + 1;
             cover.clear();
             cover.resize(bw * (y1 - y0 + 1), SKIP);
+            // A tip that is a picture is read a row at a time.
+            let pictured = !round_tip && rough <= 0.0 && !(pics.tint.is_some() && tip_mode > 0);
             let fill = |(row, line): (usize, &mut [f32])| {
-                for (i, v) in line.iter_mut().enumerate() {
-                    *v = at(x0 + i, y0 + row);
+                let y = y0 + row;
+                if !pictured {
+                    (x0..).zip(line).for_each(|(x, v)| *v = at(x, y));
+                    return;
+                }
+                let place = |x: usize| {
+                    let (_, _, lx, ly) = local(x, y);
+                    (lx * 0.5 + 0.5, ly * 0.5 + 0.5)
+                };
+                tip_pic.sample_row(place(x0), place(x1), line);
+                for (x, v) in (x0..).zip(line) {
+                    *v = if *v <= 0.002 {
+                        SKIP
+                    } else if plain {
+                        *v
+                    } else {
+                        textured(*v, x, y)
+                    };
                 }
             };
             if cover.len() >= PARALLEL_STAMP {
@@ -1675,31 +1721,30 @@ fn smear_stamp<S: Store>(
     let strength = (d.alpha.min(1.0) * d.cap * smudge.amount).clamp(0.0, 1.0);
     // Dulling reads one colour for the whole stamp: the average round its middle.
     let dulled = if smudge.dull { smudge.average(buf, d.x, d.y, reach.max(d.r * 0.5)) } else { None };
-    // Where each pixel reads: the middle and, for an average, a ring of eight points around it.
-    let ring = (1..=8).map(|k| (k as f32 / 8.0 * std::f32::consts::TAU).sin_cos()).map(|(s, c)| (c * reach, s * reach));
-    let points: Vec<(f32, f32)> =
-        std::iter::once((0.0, 0.0)).chain(ring.filter(|_| reach >= 0.5)).map(|(x, y)| (x + d.back.0, y + d.back.1)).collect();
     let from = |a: usize, back: f32, side: f32| a as f32 + back + side * (reach + 2.0);
     let under = Copied::of(
         buf,
         (from(x0, d.back.0.min(0.0), -1.0), from(y0, d.back.1.min(0.0), -1.0)),
         (from(x1, d.back.0.max(0.0), 1.0), from(y1, d.back.1.max(0.0), 1.0)),
     );
+    // Where the pixels read: the copy or, for an average, each point of it with a ring of eight points around it.
+    let averaged = (dulled.is_none() && reach >= 0.5).then(|| under.averaged(reach));
+    let pushed = averaged.as_ref().unwrap_or(&under);
     let line = |y: usize, left: usize, out: &mut [Option<[f32; 4]>]| {
         let cover = &cover[(y - y0) * bw + left - x0..][..out.len()];
         if cover.iter().all(|m| *m < 0.0) {
             return;
         }
-        let mut read = vec![([0.0; 4], 0.0); if dulled.is_none() { out.len() } else { 0 }];
+        let mut read = vec![Copied::GAP; if dulled.is_none() { out.len() } else { 0 }];
         if dulled.is_none() {
-            points.iter().for_each(|(ox, oy)| under.add_row(left as f32 + 0.5 + ox, y as f32 + 0.5 + oy, &mut read));
+            pushed.read_row(left as f32 + 0.5 + d.back.0, y as f32 + 0.5 + d.back.1, &mut read);
         }
         for (i, (out, &m)) in out.iter_mut().zip(cover).enumerate() {
             if m < 0.0 {
                 continue;
             }
             let Some(here) = under.shown(left + i, y) else { continue };
-            let src = dulled.or_else(|| read.get(i).filter(|r| r.1 > 0.0).map(|(sum, n)| sum.map(|v| v / n))).unwrap_or(here);
+            let src = dulled.or_else(|| read.get(i).copied().filter(|p| p[3] >= 0.0)).unwrap_or(here);
             let t = m.min(1.0) * strength;
             let mut p: [f32; 4] = smudge.blend(here, src, t);
             // Bare canvas pulled over paint takes only part of it away, so the colours stay full (Krita's Smear) and

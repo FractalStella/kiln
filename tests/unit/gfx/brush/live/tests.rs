@@ -676,17 +676,18 @@ fn mirrored_copies_shown_once_a_frame_match_copies_shown_at_every_point() {
 /// A big smearing stamp is written tile by tile on every core: the same paint as row by row, a selection cutting it.
 #[test]
 fn a_big_smear_is_the_same_on_every_core() {
+    use super::super::engines::Copied;
     let clip = Some([30, 25, 190, 200]);
     let canvas = patchwork(300, 260);
     let laid = |together: bool| {
         let mut grid = Grid::default();
         grid.fit(300, 260);
         let mut cells = Cells { cells: &mut grid, canvas: &canvas, clip };
-        let under = super::super::engines::Copied::of(&cells, (0.0, 0.0), (299.0, 259.0));
+        let under = Copied::of(&cells, (0.0, 0.0), (299.0, 259.0));
         let line = |y: usize, left: usize, out: &mut [Option<[f32; 4]>]| {
-            let mut read = vec![([0.0; 4], 0.0); out.len()];
-            under.add_row(left as f32 + 7.8, y as f32 - 4.1, &mut read);
-            out.iter_mut().zip(read).for_each(|(out, (sum, n))| *out = (n > 0.0).then_some(sum));
+            let mut read = vec![Copied::GAP; out.len()];
+            under.read_row(left as f32 + 7.8, y as f32 - 4.1, &mut read);
+            out.iter_mut().zip(read).for_each(|(out, p)| *out = Some(p).filter(|p| p[3] >= 0.0));
         };
         let area = (10, 12, 280, 240);
         if together {
@@ -700,6 +701,33 @@ fn a_big_smear_is_the_same_on_every_core() {
     let (rows, tiles) = (laid(false), laid(true));
     assert!(rows.0.iter().flatten().any(|p| p.whole), "nothing was smeared");
     assert!(rows == tiles, "the tiles differ from the rows");
+}
+
+/// A stamp's copy of the picture, made row by row, holds what each pixel shows, with gaps past the selection's edge.
+/// Its average is the nine points round each pixel, fewer at a gap.
+#[test]
+fn a_copied_picture_is_what_each_pixel_shows() {
+    use super::super::engines::Copied;
+    let canvas = patchwork(130, 90);
+    for clip in [None, Some([20, 15, 70, 60])] {
+        let mut grid = Grid::default();
+        grid.fit(130, 90);
+        let mut cells = Cells { cells: &mut grid, canvas: &canvas, clip };
+        engine::move_rows(&mut cells, (25, 20, 60, 50), &|_, _, out| out.fill(Some([0.1, 0.2, 0.3, 0.4])));
+        let under = Copied::of(&cells, (0.0, 0.0), (129.0, 89.0));
+        let shown = |x: i32, y: i32| cells.shown(x.clamp(0, 129) as usize, y.clamp(0, 89) as usize);
+        let averaged = under.averaged(5.0);
+        for (x, y) in (0..90).flat_map(|y| (0..130).map(move |x| (x, y))) {
+            assert_eq!(under.shown(x as usize, y as usize), shown(x, y), "{clip:?} {x} {y}");
+            let ring = [(0, 0), (5, 0), (4, 4), (0, 5), (-4, 4), (-5, 0), (-4, -4), (0, -5), (4, -4)];
+            let there: Vec<_> = ring.iter().filter_map(|(dx, dy)| shown(x + dx, y + dy)).collect();
+            let mean = |k: usize| there.iter().map(|p| p[k]).sum::<f32>() / there.len() as f32;
+            match averaged.shown(x as usize, y as usize) {
+                Some(p) => assert!((0..4).all(|k| (p[k] - mean(k)).abs() < 1e-4), "{clip:?} {x} {y}"),
+                None => assert!(there.is_empty(), "{clip:?} {x} {y}"),
+            }
+        }
+    }
 }
 
 /// Lifting the pen at the pointer changes nothing (owner, 2026-12-27): what is seen while drawing is the stroke.

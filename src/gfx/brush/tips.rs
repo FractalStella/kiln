@@ -20,6 +20,14 @@ impl Mask {
         let (x, y) = (u * self.w as f32 - 0.5, v * self.h as f32 - 0.5);
         let ((x0, fx), (y0, fy)) = (floor_rest(x), floor_rest(y));
         let (w, h) = (self.w as i32, self.h as i32);
+        // Most pixels lie well inside the picture, where nothing needs to be checked for each of the four.
+        if x0 >= 0 && y0 >= 0 && x0 + 1 < w && y0 + 1 < h {
+            let i = y0 as usize * self.w + x0 as usize;
+            if let (Some(&[a, b]), Some(&[c, d])) = (self.a[i..].first_chunk(), self.a[i + self.w..].first_chunk()) {
+                let [a, b, c, d] = [a, b, c, d].map(|v| v as f32 / 255.0);
+                return (a * (1.0 - fx) + b * fx) * (1.0 - fy) + (c * (1.0 - fx) + d * fx) * fy;
+            }
+        }
         let at = |xi: i32, yi: i32| -> f32 {
             if xi < 0 || yi < 0 || xi >= w || yi >= h { 0.0 } else { self.a[yi as usize * self.w + xi as usize] as f32 / 255.0 }
         };
@@ -171,6 +179,16 @@ impl Drawn<'_> {
     pub fn sample(&self, u: f32, v: f32, wrap: bool) -> f32 {
         let a = self.near.sample(u, v, wrap);
         self.far.map_or(a, |(m, f)| a + (m.sample(u, v, wrap) - a) * f)
+    }
+    /// `sample` for each of `out`, evenly from `first` to `last` (u, v), and 0 outside the picture.
+    pub fn sample_row(&self, first: (f32, f32), last: (f32, f32), out: &mut [f32]) {
+        let steps = (out.len().max(2) - 1) as f32;
+        let (du, dv) = ((last.0 - first.0) / steps, (last.1 - first.1) / steps);
+        for (i, out) in out.iter_mut().enumerate() {
+            let (u, v) = (first.0 + du * i as f32, first.1 + dv * i as f32);
+            let inside = (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v);
+            *out = if inside { self.sample(u, v, false) } else { 0.0 };
+        }
     }
 }
 

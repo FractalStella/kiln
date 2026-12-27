@@ -316,6 +316,12 @@ struct Tail {
     at: Vec<Span>,
 }
 
+impl Drop for Shared {
+    fn drop(&mut self) {
+        super::engines::drop_spares();
+    }
+}
+
 impl Shared {
     /// Copies `tiles` before a tail is laid on them. The tail of a mirrored copy may lie on another's: what was there
     /// before both is what counts.
@@ -1438,6 +1444,23 @@ impl OneTile<'_> {
     fn at(&self, x: usize, y: usize) -> usize {
         ((y as i32 - self.area.1) * TILE + x as i32 - self.area.0) as usize
     }
+    /// The cell at (x, y), made when the stroke first reaches it. None where the stroke may not paint.
+    #[inline]
+    fn entry(&mut self, x: usize, y: usize) -> Option<&mut Cell> {
+        let (px, py) = (x as i32, y as i32);
+        if !inside(self.clip, px, py) {
+            return None;
+        }
+        let i = self.at(x, y);
+        let cell = &mut self.tile.get_or_insert_with(new_tile)[i];
+        if cell.is_none() {
+            *cell = Some(Cell { base: self.canvas.get(px, py), px: Px::default() });
+            // Wet edges run into it, even without paint of its own.
+            self.changed = true;
+            self.bounds = Some(self.bounds.map_or((px, py, px, py), |b| union(b, (px, py, px, py))));
+        }
+        cell.as_mut()
+    }
 }
 impl Shown for OneTile<'_> {
     fn size(&self) -> (usize, usize) {
@@ -1460,19 +1483,7 @@ impl Store for OneTile<'_> {
     }
     #[inline]
     fn get(&mut self, x: usize, y: usize) -> Option<Px> {
-        let (px, py) = (x as i32, y as i32);
-        if !inside(self.clip, px, py) {
-            return None;
-        }
-        let i = self.at(x, y);
-        let cell = &mut self.tile.get_or_insert_with(new_tile)[i];
-        if cell.is_none() {
-            *cell = Some(Cell { base: self.canvas.get(px, py), px: Px::default() });
-            // Wet edges run into it, even without paint of its own.
-            self.changed = true;
-            self.bounds = Some(self.bounds.map_or((px, py, px, py), |b| union(b, (px, py, px, py))));
-        }
-        cell.as_ref().map(|c| c.px)
+        self.entry(x, y).map(|c| c.px)
     }
     #[inline]
     fn set(&mut self, x: usize, y: usize, px: Px) {
@@ -1480,6 +1491,15 @@ impl Store for OneTile<'_> {
         if let Some(Some(cell)) = self.tile.as_mut().map(|t| t[i].as_mut()) {
             self.changed |= cell.px != px;
             cell.px = px;
+        }
+    }
+    /// Without `set`'s comparison: a stamp that moves the picture nearly always changes it.
+    fn put_moved(&mut self, x: usize, y: usize, row: &[Option<[f32; 4]>]) {
+        for (x, p) in (x..).zip(row) {
+            if let Some(cell) = p.and_then(|_| self.entry(x, y)) {
+                cell.px = cell.px.moved(p.unwrap_or_default());
+                self.changed = true;
+            }
         }
     }
 }
@@ -1497,6 +1517,31 @@ impl Shown for Cells<'_> {
     fn shown(&self, x: usize, y: usize) -> Option<[f32; 4]> {
         let (x, y) = (x as i32, y as i32);
         inside(self.clip, x, y).then(|| shown(self.cells.get(x, y), || self.canvas.get(x, y)))
+    }
+    fn shown_row(&self, x: usize, y: usize, out: &mut [[f32; 4]]) -> bool {
+        let (left, y, asked) = (x as i32, y as i32, out.len());
+        let (x0, x1) = self.clip.map_or((left, left + asked as i32), |c| (left.max(c[0]), (left + asked as i32).min(c[0] + c[2])));
+        if x0 >= x1 || !inside(self.clip, x0, y) {
+            return asked == 0;
+        }
+        let mut out = &mut out[(x0 - left) as usize..(x1 - left) as usize];
+        let all = out.len() == asked;
+        let mut x = x0;
+        // The part of the row on each tile in turn.
+        while let Some((t, i)) = self.cells.slot(x, y).filter(|_| !out.is_empty()) {
+            let (part, rest) = out.split_at_mut(out.len().min((TILE - x % TILE) as usize));
+            match &self.cells.tiles[t] {
+                Some(tile) => {
+                    for ((x, out), cell) in (x..).zip(part.iter_mut()).zip(&tile[i..]) {
+                        *out = shown(cell.as_ref(), || self.canvas.get(x, y));
+                    }
+                }
+                None => (x..).zip(part.iter_mut()).for_each(|(x, out)| *out = shown(None, || self.canvas.get(x, y))),
+            }
+            x += part.len() as i32;
+            out = rest;
+        }
+        all
     }
 }
 /// The grid is sized for the canvas before stamps are laid (`Grid::fit`).
