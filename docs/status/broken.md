@@ -2,6 +2,7 @@
 
 One line per bug: what happens, where, how to see it. Delete the line when fixed; the commit message says how.
 
+- An exported Ember game can still close on two mistakes, as a GDScript one does (found reading the engine, 2026-12-27): giving a destroyed object to one of Godot's functions (`add_child(gone)`), and calling a function of the script's own object after its `free()`. The other mistakes stop only their function.
 - Paint's guides stay where they are when the canvas is resized, cropped, turned or flipped; drawing rulers and the mirror line follow. They are kept beside the layers (`aids.rs`), so moving them needs a place in `Step::Canvas` to stay one undo.
 - Mirrored strokes of a brush with Bleed: the copies finish one by one and the first to finish bleeds them all, so the last piece (or the tap) of the later copies never bleeds (`live::Stroke::finish_on`, found reading PR 374).
 - Paint with a canvas open: some theme bar or rail re-measures on every frame, so every frame runs two passes (found with a debug beta for card 254; harmless for input since PR 224, but it doubles idle CPU). Which `discard_pass` caller fires is not known yet.
