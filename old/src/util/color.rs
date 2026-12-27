@@ -1,33 +1,10 @@
-// Colours as plain numbers (no egui); egui conversions are in ui::egui_util.
-
-pub fn rgb_hex(c: [u8; 3]) -> String {
-    format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
-}
+// What is left of the colour helpers after the general ones moved to `base/src/colour.rs`. Each goes with its own piece:
+// `hex_digits` with the interface, `hex_to_f32` with the 3D engine, `ooxml_hex` with the Office files, `BlendSpace` with
+// the painting engine.
 
 /// The digits of a hex colour, without its '#'.
 pub fn hex_digits(text: &str) -> &str {
     text.trim().trim_start_matches('#')
-}
-
-/// Reads a hex colour of 3, 6 or 8 digits, the '#' being optional. The opacity is 255 when it has none.
-pub fn parse_hex(text: &str) -> Option<[u8; 4]> {
-    let digits = hex_digits(text);
-    if !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    let at = |i: usize, n: usize| u8::from_str_radix(digits.get(i..i + n)?, 16).ok();
-    match digits.len() {
-        // One digit stands for two of it.
-        3 => Some([at(0, 1)? * 17, at(1, 1)? * 17, at(2, 1)? * 17, 255]),
-        6 => Some([at(0, 2)?, at(2, 2)?, at(4, 2)?, 255]),
-        8 => Some([at(0, 2)?, at(2, 2)?, at(4, 2)?, at(6, 2)?]),
-        _ => None,
-    }
-}
-
-/// `parse_hex` without the opacity.
-pub fn parse_rgb(text: &str) -> Option<[u8; 3]> {
-    parse_hex(text).map(|[r, g, b, _]| [r, g, b])
 }
 
 pub fn hex_to_f32(h: u32) -> [f32; 3] {
@@ -37,38 +14,6 @@ pub fn hex_to_f32(h: u32) -> [f32; 3] {
 // Office files (Word, PowerPoint) write colours as six upper-case hex digits with no '#'.
 pub fn ooxml_hex(c: [u8; 3]) -> String {
     format!("{:02X}{:02X}{:02X}", c[0], c[1], c[2])
-}
-
-/// How bright an encoded colour (0..1) looks, 0 to 1 (Rec. 601 weights).
-pub fn luma([r, g, b]: [f32; 3]) -> f32 {
-    0.299 * r + 0.587 * g + 0.114 * b
-}
-
-/// The average colour of RGBA pixels, 0 to 1, from at most a few thousand of them. White when there are none.
-pub fn average(rgba: &[u8]) -> [f32; 3] {
-    const SAMPLES: usize = 4096;
-    let pixels = rgba.len() / 4;
-    if pixels == 0 {
-        return [1.0; 3];
-    }
-    let (mut sum, mut taken) = ([0f32; 3], 0f32);
-    for pixel in rgba.chunks_exact(4).step_by((pixels / SAMPLES).max(1)) {
-        for (total, channel) in sum.iter_mut().zip(pixel) {
-            *total += f32::from(*channel);
-        }
-        taken += 1.0;
-    }
-    sum.map(|total| total / taken / 255.0)
-}
-
-/// The sRGB transfer function: an encoded value (0..1) to linear light.
-pub fn srgb_to_linear(v: f32) -> f32 {
-    if v > 0.04045 { ((v + 0.055) / 1.055).powf(2.4) } else { v / 12.92 }
-}
-
-/// The sRGB transfer function backwards: linear light (0..1) to an encoded value.
-pub fn linear_to_srgb(v: f32) -> f32 {
-    if v > 0.003_130_8 { 1.055 * v.powf(1.0 / 2.4) - 0.055 } else { v * 12.92 }
 }
 
 /// The numbers colours are mixed in when one paints over another (card 238). Pixels stay stored sRGB-encoded in 8
@@ -137,61 +82,4 @@ impl BlendSpace {
             BlendSpace::Gamma => v,
         }
     }
-    /// A working value back to an sRGB-encoded 0..1 value, kept at full precision.
-    pub fn encode_f(self, v: f32) -> f32 {
-        match self {
-            BlendSpace::Linear => linear_to_srgb(v.clamp(0.0, 1.0)),
-            BlendSpace::Gamma => v,
-        }
-    }
-}
-
-/// The `n` colours the see-through or solid pixels of `rgba` are mostly made of (median cut over a sample of them).
-pub fn main_colours(rgba: &[u8], n: usize) -> Vec<[u8; 3]> {
-    let step = ((rgba.len() / 4) / 20000).max(1);
-    let mut px: Vec<[u8; 3]> = vec![];
-    for i in (0..rgba.len() / 4).step_by(step) {
-        let p = &rgba[i * 4..i * 4 + 4];
-        if p[3] > 8 {
-            px.push([p[0], p[1], p[2]]);
-        }
-    }
-    if px.is_empty() {
-        return vec![];
-    }
-    let mut boxes = vec![px];
-    while boxes.len() < n {
-        let Some((bi, _)) = boxes.iter().enumerate().filter(|(_, b)| b.len() > 1).max_by_key(|(_, b)| b.len()) else { break };
-        let mut b = boxes.swap_remove(bi);
-        let (mut ch, mut rg) = (0, -1i32);
-        for c in 0..3 {
-            let lo = b.iter().map(|p| p[c]).min().unwrap() as i32;
-            let hi = b.iter().map(|p| p[c]).max().unwrap() as i32;
-            if hi - lo > rg {
-                rg = hi - lo;
-                ch = c;
-            }
-        }
-        if rg <= 0 {
-            boxes.push(vec![b[0]]);
-            continue;
-        }
-        b.sort_unstable_by_key(|p| p[ch]);
-        let mid = b.len() / 2;
-        let hi = b.split_off(mid);
-        boxes.push(b);
-        boxes.push(hi);
-    }
-    boxes
-        .iter()
-        .map(|b| {
-            let mut s = [0u64; 3];
-            for p in b {
-                for c in 0..3 {
-                    s[c] += p[c] as u64;
-                }
-            }
-            [(s[0] / b.len() as u64) as u8, (s[1] / b.len() as u64) as u8, (s[2] / b.len() as u64) as u8]
-        })
-        .collect()
 }
