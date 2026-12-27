@@ -46,6 +46,7 @@ fn slugs_hold_only_small_plain_letters_and_digits() {
     assert_eq!(slug("  Laser (Big) 2!", "_", "x"), "laser_big_2");
     assert_eq!(slug("Door-key", "-", "x"), "door-key");
     assert_eq!(slug("Été à Paris", "_", "x"), "ete_a_paris", "accents become plain letters");
+    assert_eq!(slug("🎵 tune", "_", "x"), "musical_note_tune");
     assert_eq!(slug("??", "_", "untitled"), "untitled");
 }
 
@@ -63,6 +64,7 @@ fn a_title_becomes_a_safe_file_name() {
         assert_eq!(file_name(title, "note"), name, "{title}");
     }
     assert!(!file_name("../../etc", "note").contains('/'), "never a way out of the folder");
+    assert_eq!(file_name(&("a".repeat(254) + " b"), "note"), "a".repeat(254), "no space left at the cut");
     assert!(file_name(&"é".repeat(400), "note").len() <= 255, "no longer than a disk accepts");
 }
 
@@ -77,6 +79,7 @@ fn words_follow_their_number() {
         (2, "vertex", "2 vertices"),
         (2, "copy", "2 copies"),
         (3, "new item", "3 new items"),
+        (2, "LOD", "2 LODs"),
         (1, "axis", "1 axis"),
         (2, "axis", "2 axes"),
     ] {
