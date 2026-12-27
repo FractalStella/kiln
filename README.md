@@ -29,9 +29,9 @@ tools/install.sh
 `tools/install.sh --kiln` builds the edition without the engine. The other options are listed at the top of the script.
 
 ## This branch: the architecture rework
-Kiln is being rebuilt piece by piece on the `architecture` branch. `old/` holds all of Kiln as it was; each piece leaves it for a clean folder at the root once it is reviewed.
-- Every path in `CLAUDE.md`, in the agents and in this file (`src/`, `docs/`, `tools/`...) is inside `old/` until its piece has moved. Run the scripts from there: `old/tools/install.sh`.
-- Betas and releases are made from the `release` branch only. Their workflows are parked in `old/.github/`, where GitHub does not run them.
+Kiln is being rebuilt piece by piece on the `architecture` branch. `old/` holds all of Kiln as it was. It is only a source to move from: nothing builds, checks or fixes it here. Each piece leaves it for a clean folder at the root, with new tests, once the owner has reviewed it.
+- Every path in `CLAUDE.md`, in the agents and in this file (`src/`, `docs/`, `tools/`...) is inside `old/` until its piece has moved.
+- Betas and releases are made from the `release` branch only. All workflows are parked in `old/.github/`, where GitHub does not run them; the new folders bring their own.
 - Fixes made on `release` come over with `git -c merge.directoryRenames=true merge origin/release`: git follows the files into `old/`. A folder that is new on `release` lands at the root: move it into `old/` before committing the merge. A fix to a piece that has already left `old/` shows up as a conflict and is made by hand in the new folder.
 
 ## Working on Kiln (people and AI assistants)
