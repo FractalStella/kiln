@@ -36,7 +36,7 @@ impl Shell {
             if !games.is_empty() {
                 *self.home.used.entry("engine").or_default() += 1;
             }
-            self.home.counting = self.home.used.is_empty() && self.ws_files.busy();
+            self.home.counting = !self.ws_files.has_read(&folder);
             if self.ws_files.busy() {
                 ctx.request_repaint_after(std::time::Duration::from_millis(100));
             }

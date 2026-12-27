@@ -12,7 +12,8 @@ Modelled on: a launcher wall (one tile per tool) plus a project dashboard.
 - One search: the top bar's Ctrl+K (typing a letter or digit on Home opens it too, owner 2026-12-23; also Ctrl+P and F3), which finds modules (also by tagline), the project's commands, the key-list actions of every module, all commands and tools of Model and Level (the other modules' `Tab::commands` once their tab is open) and, inside a project, all its files. Code: `ui/search.rs` (ranking, list), `app/shell/search.rs` (what is in it).
 - One project area: the left column (under the page on narrow windows). No project, New project, Open a folder, Get from GitHub; right-click a project to pin it or open its settings; "More" holds Godot games, settings and the default folder.
 - To do: what is waiting, most urgent first (`Overview::todo`); "Show" switches kinds off.
-- Decoration (heat lines, sparks) is drawn after the page, keeps to its empty areas (`Home::filled`) and never slows it (docs/design.md).
+- Decoration (heat lines, sparks) runs behind the whole page, right of the Projects column, with no backing under the headings and between the tiles (owner, 2026-12-26); it never slows the page (docs/design.md).
+- Nothing on the page moves when facts arrive: a tile keeps the place of its second line while the project's files or git are still being read (`Home::counting`, only until the first reading), and To do keeps a row of cards' height when it is empty.
 - Home has no sparks switch of its own: it reads `wallpaper::Config::sparks` (set in Settings > Look).
 - Home follows the redesign's pictures (owner, 2026-12-25: never back to the older look): plain tiles from `theme::look`, a module's mark bare in its group's colour (no tinted square), names in normal letters, no accent outline on hover, no templates and no module switcher.
 - Home's tiles do not show the red "not reworked" corner (owner, QA-0047); the Add-a-module list still does.

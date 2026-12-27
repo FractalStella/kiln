@@ -36,31 +36,14 @@ pub fn set_see_through(ctx: &egui::Context, on: bool) {
     }
 }
 
-/// The user's backdrop pattern (app/backdrop.rs) in Home's empty areas, never behind text or work (docs/design.md).
-/// Drawn after the page, which only then knows where it is empty: keep its place behind the page with
-/// `heat_lines_later(ui)`, draw the page, then `fill`.
-pub struct HeatSlot {
-    painter: egui::Painter,
-    slot: egui::layers::ShapeIdx,
-}
-
-pub fn heat_lines_later(ui: &egui::Ui) -> HeatSlot {
-    let painter = ui.painter().clone();
-    let slot = painter.add(egui::Shape::Noop);
-    HeatSlot { painter, slot }
-}
-
-impl HeatSlot {
-    /// `solids` are the parts of `rect` that hold content.
-    pub fn fill(self, rect: Rect, strength: f32, solids: &[Rect]) {
-        if !heat_on() || rect.width() < 40.0 || rect.height() < 40.0 || strength <= 0.0 {
-            return;
-        }
-        let (pattern, scale) = crate::backdrop::chosen();
-        if let Some(egui::Shape::Mesh(whole)) = crate::backdrop::shape(self.painter.ctx(), rect, &pattern, strength * scale) {
-            let clip = rect.intersect(self.painter.clip_rect());
-            self.painter.with_clip_rect(clip).set(self.slot, egui::Shape::Mesh(crate::wallpaper::cut_cached(&whole, solids)));
-        }
+/// The user's backdrop pattern (app/backdrop.rs), drawn behind Home's page (docs/design.md, Background picture and pattern).
+pub fn heat_lines(ui: &egui::Ui, rect: Rect, strength: f32) {
+    if !heat_on() || rect.width() < 40.0 || rect.height() < 40.0 || strength <= 0.0 {
+        return;
+    }
+    let (pattern, scale) = crate::backdrop::chosen();
+    if let Some(lines) = crate::backdrop::shape(ui.ctx(), rect, &pattern, strength * scale) {
+        ui.painter().with_clip_rect(rect.intersect(ui.clip_rect())).add(lines);
     }
 }
 

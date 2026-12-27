@@ -6,45 +6,45 @@ const fn hex(v: u32) -> Color32 {
     Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
 }
 
-// Chrome surfaces, darkest to lightest: quiet warm charcoal (docs/design.md, Colours).
+// Chrome surfaces, darkest to lightest: near-black with warm brown controls, "Furnace" (docs/design.md, Colours).
 /// The thin seam that splits docks from each other and from the work area; never an outline.
-pub const WINDOW_GAP: Color32 = hex(0x191512);
+pub const WINDOW_GAP: Color32 = hex(0x0d0705);
 /// How opaque the chrome is while the background picture shows behind it.
 pub const CHROME_ALPHA: u8 = 168;
 /// The top bar, tab strips, panel headers and the status bar.
-pub const PANEL_HEADER: Color32 = hex(0x211c19);
+pub const PANEL_HEADER: Color32 = hex(0x130a07);
 /// Docks, panels, cards, dialogs and floating windows.
-pub const DOCK: Color32 = hex(0x2b2622);
+pub const DOCK: Color32 = hex(0x1a0f0a);
 /// The work area around a canvas: the colour of the panels beside it.
 pub const BACKGROUND: Color32 = DOCK;
 /// Tool bars, tool columns, section headings, and the ground of a graph, a list or a picture inside a panel.
-pub const BAR: Color32 = hex(0x39312c);
+pub const BAR: Color32 = hex(0x332015);
 /// A hovered row.
-pub const HOVER: Color32 = hex(0x403731);
+pub const HOVER: Color32 = hex(0x3c2619);
 /// A control at rest: buttons, dropdowns, sliders.
-pub const CONTROL: Color32 = hex(0x4b4038);
+pub const CONTROL: Color32 = hex(0x4a2e1e);
 /// A text or number field: like every control, lighter than its panel.
 pub const FIELD: Color32 = CONTROL;
 /// A chosen row, tile, choice or tool, and a pressed control (`theme::look` draws them).
-pub const SELECTED: Color32 = hex(0x564a42);
+pub const SELECTED: Color32 = hex(0x5a3925);
 /// A hovered control.
-pub const CONTROL_HOVER: Color32 = hex(0x5a4d45);
+pub const CONTROL_HOVER: Color32 = hex(0x603d28);
 /// Thin lines inside a panel (separators, grid lines); never around a control.
 pub const SEPARATOR: Color32 = CONTROL_HOVER;
 /// The filled part of a slider bar.
-pub const SLIDER_FILL: Color32 = hex(0x5e5048);
+pub const SLIDER_FILL: Color32 = hex(0x65412b);
 /// Behind selected text in a field.
-pub const TEXT_SELECTION: Color32 = hex(0x7a675a);
+pub const TEXT_SELECTION: Color32 = hex(0x87573a);
 /// The light edge of a chosen row and the outline of a chosen tile.
-pub const SELECTED_EDGE: Color32 = hex(0xc9bbb0);
+pub const SELECTED_EDGE: Color32 = hex(0xf2c49f);
 /// Only see-through: the soft shadow under what floats, and the dimming behind words on a picture.
-pub const SHADOW: Color32 = hex(0x120f0e);
+pub const SHADOW: Color32 = hex(0x080403);
 
 // Text.
-pub const TEXT: Color32 = hex(0xf3ebe4);
-pub const TEXT_SECONDARY: Color32 = hex(0xe0d3c8);
+pub const TEXT: Color32 = hex(0xfff4ea);
+pub const TEXT_SECONDARY: Color32 = hex(0xefd9c8);
 /// Hints, dim labels, units and keys.
-pub const TEXT_MUTED: Color32 = hex(0xcec0b4);
+pub const TEXT_MUTED: Color32 = hex(0xdcbda6);
 /// The label on ACCENT_FILL.
 pub const TEXT_ON_ACCENT: Color32 = hex(0xfff7f0);
 

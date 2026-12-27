@@ -591,32 +591,6 @@ pub fn open_pieces(area: Rect, solids: &[Rect]) -> Vec<Rect> {
     solids.iter().fold(vec![area], |pieces, hole| pieces.into_iter().flat_map(|p| subtract(p, *hole)).collect())
 }
 
-/// The pattern without its triangles over a solid area: one mesh, so the pattern costs the same however many
-/// solid areas there are.
-pub fn cut_mesh(mesh: &egui::Mesh, solids: &[Rect]) -> egui::Mesh {
-    let mut out = egui::Mesh { texture_id: mesh.texture_id, ..Default::default() };
-    if solids.is_empty() {
-        return mesh.clone();
-    }
-    let mut kept: HashMap<u32, u32> = HashMap::new();
-    for tri in mesh.indices.chunks_exact(3) {
-        let at = |i: u32| mesh.vertices[i as usize].pos;
-        let (a, b, c) = (at(tri[0]), at(tri[1]), at(tri[2]));
-        let middle = pos2((a.x + b.x + c.x) / 3.0, (a.y + b.y + c.y) / 3.0);
-        if solids.iter().any(|s| s.contains(middle)) {
-            continue;
-        }
-        for &i in tri {
-            let n = *kept.entry(i).or_insert_with(|| {
-                out.vertices.push(mesh.vertices[i as usize]);
-                out.vertices.len() as u32 - 1
-            });
-            out.indices.push(n);
-        }
-    }
-    out
-}
-
 /// The window's back, under the picture: the chrome over it is see-through while the picture shows.
 pub fn paint_base(ctx: &egui::Context) {
     ctx.layer_painter(egui::LayerId::background()).rect_filled(ctx.content_rect(), 0.0, crate::theme::BACKGROUND);
@@ -698,25 +672,6 @@ pub fn draw_another(cfg: &Config, module: &str) {
 
 pub fn take_holes() -> Vec<Rect> {
     HOLES.lock().map(|mut h| std::mem::take(&mut *h)).unwrap_or_default()
-}
-
-thread_local! { static CUT: RefCell<Option<(usize, Vec<Rect>, std::sync::Arc<egui::Mesh>)>> = const { RefCell::new(None) }; }
-
-/// `cut_mesh`, kept while neither the pattern's mesh nor the solid areas change.
-pub fn cut_cached(whole: &std::sync::Arc<egui::Mesh>, solids: &[Rect]) -> std::sync::Arc<egui::Mesh> {
-    let key = std::sync::Arc::as_ptr(whole) as usize;
-    CUT.with(|c| {
-        let mut c = c.borrow_mut();
-        if let Some((k, s, made)) = c.as_ref()
-            && *k == key
-            && s == solids
-        {
-            return made.clone();
-        }
-        let made = std::sync::Arc::new(cut_mesh(whole, solids));
-        *c = Some((key, solids.to_vec(), made.clone()));
-        made
-    })
 }
 
 /// The built-in picture over the whole window, behind the chrome, except on solid areas; false when not drawn.

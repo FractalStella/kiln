@@ -91,9 +91,9 @@ fn add_card(ui: &mut egui::Ui, m: &'static suite::Module, w: f32, acts: &mut Vec
     let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(w, CARD_H), egui::Sense::click(), m.title);
     if ui.is_rect_visible(r) {
         let p = ui.painter();
-        let hot = resp.hovered();
+        let hot = resp.hovered() || resp.has_focus();
         let col = hearth::glaze(m.id);
-        p.rect_filled(r, 8.0, if hot { theme::CONTROL } else { theme::DOCK });
+        tile_face(p, r, hot, resp.is_pointer_button_down_on(), false);
         hearth::mark(p, m.id, pos2(r.left() + 30.0, r.center().y), 0.9, col);
         let x = r.left() + 58.0;
         let text_w = r.right() - x - 70.0;

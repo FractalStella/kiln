@@ -233,7 +233,7 @@ fn plans(ui: &mut egui::Ui) -> Option<usize> {
                 let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, PLAN_H), egui::Sense::click());
                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, path.title));
                 let p = ui.painter();
-                p.rect_filled(rect, 8.0, if resp.hovered() { theme::CONTROL } else { theme::DOCK });
+                super::paint::tile_face(p, rect, resp.hovered() || resp.has_focus(), resp.is_pointer_button_down_on(), false);
                 theme::focus_ring(ui, &resp);
                 let inner = rect.shrink(SPACE);
                 let title = p.layout(
@@ -296,7 +296,7 @@ fn steps(ui: &mut egui::Ui, path: &Path, examples: &[&str]) -> Option<Go> {
     let mut card = |ui: &mut egui::Ui, k: usize, step: &Step| {
         let Some(module) = suite::module(step.module) else { return };
         // The same flat card as the plans: one fill, no outline (fewer boxes).
-        let frame = egui::Frame::new().fill(theme::DOCK).corner_radius(8.0).inner_margin(egui::Margin::same(SPACE as i8));
+        let frame = egui::Frame::new().fill(theme::BAR).corner_radius(theme::look::ROUND).inner_margin(egui::Margin::same(SPACE as i8));
         let inner = w - SPACE * 2.0;
         ui.allocate_ui_with_layout(egui::vec2(w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
             frame.show(ui, |ui| {
@@ -323,9 +323,11 @@ fn steps(ui: &mut egui::Ui, path: &Path, examples: &[&str]) -> Option<Go> {
                     }
                 });
                 // Measured before the stretch below, so the row can shrink again when the page widens.
-                tallest_now = tallest_now.max(ui.min_rect().height());
+                let own = ui.min_rect().height();
+                tallest_now = tallest_now.max(own);
                 // Cards in a row take the height of the tallest one last frame, so the row is even.
-                ui.set_min_height(tallest);
+                // Measured from the card's top: `set_min_height` counts from below what is already laid out.
+                ui.expand_to_include_y(ui.min_rect().top() + tallest);
             })
         });
     };

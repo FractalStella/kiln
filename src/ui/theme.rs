@@ -97,7 +97,7 @@ mod chrome;
 #[allow(unused_imports)]
 use chrome::*;
 pub use chrome::{
-    back_fill, chrome, delete_here, dialog_look, esc, esc_heard, focus_field, hairline, heat_lines_later, heat_on, keys_taken, list_keys,
+    back_fill, chrome, delete_here, dialog_look, esc, esc_heard, focus_field, hairline, heat_lines, heat_on, keys_taken, list_keys,
     rename_key, scroll_list, scrollbar, see_through, set_heat, set_see_through,
 };
 mod textcheck;

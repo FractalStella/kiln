@@ -1773,7 +1773,11 @@ impl Renderer {
                 if adj { g_(xo, "Environment", "adjustment_saturation", 1.0) } else { 1.0 },
             ]
         };
-        let bg = {
+        // One colour (w is 1), or the strength of the sky's gradient or panorama in x.
+        let bg = if !game {
+            let c = crate::theme::BAR;
+            [c.r(), c.g(), c.b(), 255].map(|v| v as f32 / 255.0)
+        } else {
             let m = g_(xo, "Environment", "background_mode", 2.0) as i32;
             if m == 2 {
                 [g_(xo, "Environment", "background_energy_multiplier", 1.0), 0.0, 0.0, 0.0]
@@ -1939,8 +1943,7 @@ impl Renderer {
             let c = env.sky.horizon;
             [c[0] as f64, c[1] as f64, c[2] as f64]
         } else {
-            let c = crate::theme::BAR;
-            [c.r(), c.g(), c.b()].map(|v| v as f64 / 255.0)
+            [bg[0], bg[1], bg[2]].map(f64::from)
         };
         let needs_sky = game || gl.fog3[3] > 0.0;
         let (color_view, resolve) = match &tgt.msaa_view {
