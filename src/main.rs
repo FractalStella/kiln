@@ -115,6 +115,11 @@ fn main() -> anyhow::Result<()> {
     options.persist_window = false;
     options.renderer = eframe::Renderer::Wgpu;
     let cfg = &mut options.wgpu_options;
+    // eframe asks for two window buffers. A Wayland compositor holds one while it shows it, so Kiln waited out every
+    // second refresh: 83 frames a second on a 165 Hz screen, with little to draw (measured 2026-12-27).
+    if cfg!(target_os = "linux") {
+        cfg.surface = eframe::egui_wgpu::SurfaceConfig::HIGH_THROUGHPUT;
+    }
     if let eframe::egui_wgpu::WgpuSetup::CreateNew(c) = &mut cfg.wgpu_setup {
         c.power_preference = wgpu::PowerPreference::HighPerformance;
         c.device_descriptor = std::sync::Arc::new(|adapter| {
