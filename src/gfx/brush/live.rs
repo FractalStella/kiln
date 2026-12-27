@@ -316,6 +316,12 @@ struct Tail {
     at: Vec<Span>,
 }
 
+impl Drop for Shared {
+    fn drop(&mut self) {
+        super::engines::drop_spares();
+    }
+}
+
 impl Shared {
     /// Copies `tiles` before a tail is laid on them. The tail of a mirrored copy may lie on another's: what was there
     /// before both is what counts.

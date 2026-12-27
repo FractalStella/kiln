@@ -297,12 +297,17 @@ impl Copied {
 }
 
 thread_local! {
-    /// The pixels of copies no longer needed, for the next ones: a big stamp's are megabytes, and getting them fresh from
+    /// The pixels of copies no longer needed, for the stroke's next stamps (`drop_spares`): a big stamp's are megabytes, and getting them fresh from
     /// the system for every stamp took longer than the copying.
     static SPARE: std::cell::RefCell<Vec<Vec<[f32; 4]>>> = const { std::cell::RefCell::new(vec![]) };
 }
 /// How many are kept: a stamp uses the copy and its average.
 const SPARES: usize = 2;
+
+/// Gives back the memory kept for the next stamps: a stroke is over.
+pub fn drop_spares() {
+    SPARE.with_borrow_mut(Vec::clear);
+}
 
 impl Drop for Copied {
     fn drop(&mut self) {

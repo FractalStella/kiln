@@ -82,6 +82,26 @@ fn mips_halve_down_to_one_pixel_and_keep_the_average() {
     assert!((mips.sample(0.5, 0.5, true, 8.0) - 0.5).abs() < 0.01);
 }
 
+/// A stamp reads its tip a row at a time: the same as pixel by pixel, turned, at any size, and nothing past its border.
+#[test]
+fn a_row_of_a_tip_reads_as_its_pixels_do() {
+    let mips = Mips::new(Mask { w: 16, h: 12, a: (0..16 * 12).map(|i| (i * 53 % 256) as u8).collect() });
+    for texels in [0.1, 2.7] {
+        let tip = mips.drawn(texels);
+        for (first, last) in [((-0.3, 0.2), (1.4, 0.7)), ((1.1, 0.95), (0.1, -0.2))] {
+            let mut row = [9.0; 57];
+            tip.sample_row(first, last, &mut row);
+            for (i, got) in row.iter().enumerate() {
+                let t = i as f32 / 56.0;
+                let (u, v) = (first.0 + (last.0 - first.0) * t, first.1 + (last.1 - first.1) * t);
+                let inside = (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v);
+                let want = if inside { tip.sample(u, v, false) } else { 0.0 };
+                assert!((got - want).abs() < 1e-3, "{texels} {i}: {got} for {want}");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_coloured_tip_import_keeps_colours_and_is_shrunk() {
     let px: Vec<u8> = (0..400 * 100).flat_map(|_| [200, 30, 60, 255]).collect();
