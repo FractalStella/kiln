@@ -67,3 +67,18 @@ fn a_main_scene_written_as_a_uid_is_found_also_after_it_moves() {
     std::fs::rename(game.path().join("menus/menu.tscn"), game.path().join("menu.tscn")).unwrap();
     assert_eq!(main_scene(game.path()).as_deref(), Some("res://menu.tscn"));
 }
+
+#[test]
+fn a_binary_main_scene_is_found_in_the_engines_list() {
+    let id = 81_985_529_216_486_895u64;
+    let game = game_with(&format!("run/main_scene=\"{}\"", uid_text(id)), &[("old.scn", "RSCC"), ("menus/menu.scn", "RSCC")]);
+    let mut list = 2u32.to_le_bytes().to_vec();
+    for path in ["res://old.scn", "res://menus/menu.scn"] {
+        list.extend(id.to_le_bytes());
+        list.extend((path.len() as u32).to_le_bytes());
+        list.extend(path.as_bytes());
+    }
+    std::fs::create_dir(game.path().join(".godot")).unwrap();
+    std::fs::write(game.path().join(".godot/uid_cache.bin"), &list).unwrap();
+    assert_eq!(main_scene(game.path()).as_deref(), Some("res://menus/menu.scn"), "the last place counts");
+}

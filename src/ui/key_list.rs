@@ -53,16 +53,16 @@ impl KeyList {
         self.actions().find(|a| a.id == id)
     }
 
-    /// The keys of the action `id` as shown ("Ctrl+D"), "" when it has none.
+    /// The first keys of the action `id` as shown ("Ctrl+D"), "" when it has none.
     pub fn label(&self, id: &str) -> String {
         self.find(id).and_then(|a| keymap::keys_label(self.id, a)).unwrap_or_default()
     }
 
     /// A tooltip with the keys of the action `id`: "Run the game (F5)".
     pub fn tip(&self, text: &str, id: &str) -> String {
-        match self.label(id) {
-            keys if keys.is_empty() => text.to_string(),
-            keys => format!("{text} ({keys})"),
+        match self.find(id).and_then(|a| keymap::all_keys_label(self.id, a)) {
+            Some(keys) => format!("{text} ({keys})"),
+            None => text.to_string(),
         }
     }
 
@@ -83,9 +83,7 @@ impl KeyList {
 
     /// The keys that run the action `id`: the user's, or every default.
     pub fn all_keys(&self, id: &str) -> impl Iterator<Item = KeyboardShortcut> + use<> {
-        let action = self.find(id);
-        let also = action.filter(|a| !keymap::is_changed(self.id, a)).map_or(&[][..], |a| a.also);
-        action.and_then(|a| keymap::keys(self.id, a)).into_iter().chain(also.iter().copied())
+        self.find(id).map(|a| keymap::all_keys(self.id, a)).unwrap_or_default().into_iter()
     }
 
     /// The keys of the action `id` were pressed this frame. The press stays for others to see.
@@ -290,30 +288,40 @@ pub fn ask(ctx: &Context, list: &KeyList, action: &Action) {
     *ASKED.lock().unwrap_or_else(|e| e.into_inner()) = action.code_keys().map(|k| (list.id, k, Instant::now()));
 }
 
-/// Keys written in a menu row or a tooltip of an `InTab` tab ("Ctrl+D", "Del"), when the user changed them: the keys
-/// to show instead, "" for none.
+/// Keys written in a menu row of an `InTab` tab ("Ctrl+D", "Del"), when the user changed them: the keys to show instead,
+/// "" for none.
 pub fn shown(written: &str) -> Option<String> {
+    if !lists_in_tab().any(|l| keymap::any_changed(l.id)) {
+        return None;
+    }
+    let (list, action) = with_keys(written)?;
+    keymap::is_changed(list.id, action).then(|| keymap::keys_label(list.id, action).unwrap_or_default())
+}
+
+fn lists_in_tab() -> impl Iterator<Item = &'static KeyList> {
     let lists = *NOW.lock().unwrap_or_else(|e| e.into_inner());
-    if written.is_empty() || !lists.iter().any(|l| l.runs == Runs::InTab && keymap::any_changed(l.id)) {
+    lists.iter().copied().filter(|l| l.runs == Runs::InTab)
+}
+
+/// The action of the open tab whose own first keys are `written`.
+fn with_keys(written: &str) -> Option<(&'static KeyList, &'static Action)> {
+    if written.is_empty() {
         return None;
     }
     let names: Vec<&str> = crate::theme::key_names(written).into_iter().map(|k| if k == "Del" { "Delete" } else { k }).collect();
     let keys = keymap::from_text(&names.join("+"))?;
-    lists.iter().filter(|l| l.runs == Runs::InTab).find_map(|l| {
-        // Keys the shell takes first are the shell's own in a hint ("Close  Ctrl+W").
-        let action = l.actions().find(|a| a.waits_for.is_none() && a.keys.is_some_and(|k| same(&k, &keys)))?;
-        keymap::is_changed(l.id, action).then(|| keymap::keys_label(l.id, action).unwrap_or_default())
-    })
+    // Keys the shell takes first are the shell's own in a hint ("Close  Ctrl+W").
+    lists_in_tab().find_map(|l| Some((l, l.actions().find(|a| a.waits_for.is_none() && a.keys.is_some_and(|k| same(&k, &keys)))?)))
 }
 
-/// A tooltip that ends in keys ("Quarter turn (R)") with the user's keys.
+/// A tooltip that ends in keys ("Quarter turn (R)") with the user's keys, and every other shortcut of that action.
 pub fn shown_tip(tip: &str) -> String {
-    let changed = || {
+    let own = || {
         let (text, keys) = tip.strip_suffix(')')?.rsplit_once(" (")?;
-        let own = shown(keys)?;
-        Some(if own.is_empty() { text.to_string() } else { format!("{text} ({own})") })
+        let (list, action) = with_keys(keys)?;
+        Some(list.tip(text, action.id))
     };
-    changed().unwrap_or_else(|| tip.to_string())
+    own().unwrap_or_else(|| tip.to_string())
 }
 
 #[cfg(test)]

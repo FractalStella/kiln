@@ -262,7 +262,7 @@ pub(super) const COMMANDS: &[(Cmd, &str, &str, Needs)] = &[
     (Cmd::Subdivision(0), "Subdivision Surface: Level 0", "Ctrl 0", Needs::Mesh),
     (Cmd::DeleteNow, "Delete", "Delete", Needs::Object),
     (Cmd::Join, "Join", "Ctrl J", Needs::TwoObjects),
-    (Cmd::ParentActive, "Set parent (to active)", "Ctrl Alt P", Needs::TwoObjects),
+    (Cmd::ParentActive, "Parent to the last one picked", "Ctrl Alt P", Needs::TwoObjects),
     (Cmd::ClearParent, "Clear parent", "Alt P", Needs::HasParent),
     (Cmd::Children, "Select children", "", Needs::HasChildren),
     (Cmd::Modifiers, "Modifiers", "", Needs::Mesh),
@@ -759,7 +759,7 @@ pub(super) fn entries(kind: MenuKind) -> (&'static str, Vec<Entry>) {
         MenuKind::Parent => (
             "Parent",
             vec![
-                ("Parent to active", Some(K::P), Cmd::ParentActive),
+                ("Parent to the last one picked", Some(K::P), Cmd::ParentActive),
                 ("Clear parent", Some(K::C), Cmd::ClearParent),
                 ("Select children", Some(K::S), Cmd::Children),
             ],

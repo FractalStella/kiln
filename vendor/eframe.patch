@@ -1,12 +1,12 @@
 diff -ruN a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -190,6 +190,42 @@
+@@ -190,6 +190,47 @@
  #[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
  mod native;
  
-+/// KILN PATCH (see docs/dependencies.md): which Wayland surface each viewport's window has, so a reader on the
-+/// same connection (Kiln's tablet pen reader) can send events to the right window. Not part of upstream eframe.
++/// KILN PATCH (see docs/dependencies.md): which Wayland surface or Windows window each viewport has, so Kiln's own
++/// readers of the window system (the tablet pen, drops) can tell the windows apart. Not part of upstream eframe.
 +#[cfg(not(target_arch = "wasm32"))]
 +pub mod window_surfaces {
 +    use std::collections::BTreeMap;
@@ -18,14 +18,19 @@ diff -ruN a/src/lib.rs b/src/lib.rs
 +        SURFACES.lock().unwrap_or_else(|e| e.into_inner())
 +    }
 +
-+    /// The `wl_surface` pointer of a viewport's window, `None` when it has none (not Wayland, or not open).
++    /// The `wl_surface` pointer or `HWND` of a viewport's window, `None` when it has none (X11, or not open).
 +    pub fn surface_of(id: egui::ViewportId) -> Option<usize> {
 +        map().get(&id).copied()
 +    }
 +
-+    /// The viewport whose window has this `wl_surface` pointer.
++    /// The viewport whose window has this `wl_surface` pointer or `HWND`.
 +    pub fn viewport_of(surface: usize) -> Option<egui::ViewportId> {
 +        map().iter().find(|(_, s)| **s == surface).map(|(id, _)| *id)
++    }
++
++    /// Every open window with its `wl_surface` pointer or `HWND`.
++    pub fn all() -> Vec<(egui::ViewportId, usize)> {
++        map().iter().map(|(id, surface)| (*id, *surface)).collect()
 +    }
 +
 +    pub(crate) fn set(id: egui::ViewportId, surface: usize) {
@@ -71,16 +76,20 @@ diff -ruN a/src/native/wgpu_integration.rs b/src/native/wgpu_integration.rs
                  self.window = Some(window);
              }
              Err(err) => {
-@@ -1159,6 +1162,16 @@
+@@ -1159,6 +1162,20 @@
      }
  }
  
-+/// KILN PATCH: tells `crate::window_surfaces` which Wayland surface this viewport's window has.
++/// KILN PATCH: tells `crate::window_surfaces` which Wayland surface or Windows window this viewport has.
 +fn note_surface(id: ViewportId, window: &Window) {
 +    use winit::raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
 +    if let Ok(h) = window.window_handle() {
-+        if let RawWindowHandle::Wayland(w) = h.as_raw() {
-+            crate::window_surfaces::set(id, w.surface.as_ptr() as usize);
++        match h.as_raw() {
++            RawWindowHandle::Wayland(w) => {
++                crate::window_surfaces::set(id, w.surface.as_ptr() as usize);
++            }
++            RawWindowHandle::Win32(w) => crate::window_surfaces::set(id, w.hwnd.get() as usize),
++            _ => {}
 +        }
 +    }
 +}
@@ -88,7 +97,7 @@ diff -ruN a/src/native/wgpu_integration.rs b/src/native/wgpu_integration.rs
  fn create_window(
      egui_ctx: &egui::Context,
      event_loop: &ActiveEventLoop,
-@@ -1337,6 +1350,7 @@
+@@ -1337,6 +1354,7 @@
  
      // Prune dead viewports:
      viewports.retain(|id, _| active_viewports_ids.contains(id));
@@ -96,7 +105,7 @@ diff -ruN a/src/native/wgpu_integration.rs b/src/native/wgpu_integration.rs
      viewport_from_window.retain(|_, id| active_viewports_ids.contains(id));
      painter.gc_viewports(&active_viewports_ids);
  }
-@@ -1444,6 +1458,7 @@
+@@ -1444,6 +1462,7 @@
                      viewport.builder.title
                  );
                  viewport.window = None;

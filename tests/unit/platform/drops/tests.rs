@@ -69,3 +69,45 @@ fn old_drop_folders_are_swept_and_new_ones_kept() {
     assert!(!root.join("a").exists(), "an old drop goes");
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn a_drop_goes_to_the_window_it_was_made_on() {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let mut drops = Drops {
+        rx,
+        tx: tx.clone(),
+        hovering: None,
+        dropped: HashMap::new(),
+        #[cfg(windows)]
+        targets: win::Targets::new(egui::Context::default()),
+        #[cfg(target_os = "linux")]
+        reader: None,
+    };
+    let (main, popped) = (egui::ViewportId::ROOT, egui::ViewportId::from_hash_of("popped"));
+    let input = |window, open: &[egui::ViewportId]| egui::RawInput {
+        viewport_id: window,
+        viewports: open.iter().map(|id| (*id, egui::ViewportInfo::default())).collect(),
+        ..Default::default()
+    };
+    tx.send((popped, Msg::Hover(true))).unwrap();
+    let mut raw = input(main, &[main, popped]);
+    drops.feed(&mut raw);
+    assert!(raw.hovered_files.is_empty());
+    let mut raw = input(popped, &[main, popped]);
+    drops.feed(&mut raw);
+    assert_eq!(raw.hovered_files.len(), 1);
+    let file = || Msg::Got(Got::Files(vec![PathBuf::from("cat.png")]));
+    tx.send((popped, Msg::Hover(false))).unwrap();
+    tx.send((popped, file())).unwrap();
+    let mut raw = input(main, &[main, popped]);
+    drops.feed(&mut raw);
+    assert!(raw.dropped_files.is_empty());
+    let mut raw = input(popped, &[main, popped]);
+    drops.feed(&mut raw);
+    assert_eq!((raw.hovered_files.len(), raw.dropped_files.len()), (0, 1));
+    tx.send((popped, file())).unwrap();
+    drops.feed(&mut input(main, &[main]));
+    let mut raw = input(popped, &[main, popped]);
+    drops.feed(&mut raw);
+    assert!(raw.dropped_files.is_empty(), "the window was closed before it took them");
+}

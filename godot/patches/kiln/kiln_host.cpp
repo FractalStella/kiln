@@ -17,6 +17,7 @@
 #include "main/main.h"
 #include "display_server_kiln.h"
 #include "modules/gdscript/gdscript.h"
+#include "modules/gdscript/gdscript_warning.h"
 #include "kiln_platform.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/viewport.h"
@@ -74,10 +75,22 @@ static void reply(const std::string &p_text, unsigned long long p_id) {
 	fflush(stdout);
 }
 
+// A game's warnings are about its own scripts: this first line keeps them away from the ones Kiln sends it.
+static String no_warnings() {
+	String names;
+#ifdef DEBUG_ENABLED
+	for (int i = 0; i < GDScriptWarning::WARNING_MAX; i++) {
+		names += (i ? ", \"" : "\"") + GDScriptWarning::get_name_from_code((GDScriptWarning::Code)i).to_lower() + "\"";
+	}
+#endif
+	return names.is_empty() ? String() : "@warning_ignore_start(" + names + ")\n";
+}
+
 static std::string run_script(const std::string &p_source) {
 	Ref<GDScript> script;
 	script.instantiate();
-	script->set_source_code(String::utf8(p_source.c_str(), p_source.size()));
+	const String source = String::utf8(p_source.c_str(), p_source.size());
+	script->set_source_code(g_game ? no_warnings() + source : source);
 	if (script->reload() != OK) {
 		return "ERR script did not compile";
 	}
@@ -157,6 +170,10 @@ static void do_key(int keycode, int physical, int unicode, int pressed, int mods
 	Viewport *vp = kiln_view();
 	if (!vp) {
 		return;
+	}
+	// With Shift, Ctrl or Alt a key can stand for another one.
+	if (pressed && !(mods & 7)) {
+		DisplayServerKiln::kiln_self()->kiln_layout.insert(physical, (Key)keycode);
 	}
 	Ref<InputEventKey> k;
 	k.instantiate();

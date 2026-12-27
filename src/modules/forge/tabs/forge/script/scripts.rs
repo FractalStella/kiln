@@ -77,20 +77,6 @@ pub fn safe_stem(name: &str) -> String {
     stem.trim_matches('_').to_string()
 }
 
-pub fn uid_text(id: u64) -> String {
-    const DIGITS: &[u8] = b"abcdefghijklmnopqrstuvwxy012345678";
-    let mut left: u64 = id & 0x7FFF_FFFF_FFFF_FFFF;
-    let mut reversed: Vec<char> = vec![];
-    loop {
-        reversed.push(DIGITS[(left % DIGITS.len() as u64) as usize] as char);
-        left /= DIGITS.len() as u64;
-        if left == 0 {
-            break;
-        }
-    }
-    format!("uid://{}", reversed.into_iter().rev().collect::<String>())
-}
-
 pub fn ensure_uid(path: &Path) {
     if !path.extension().is_some_and(|extension| extension == "gd" || extension == "ember" || extension == "gdshader") {
         return;
@@ -100,7 +86,7 @@ pub fn ensure_uid(path: &Path) {
     if sidecar.exists() || getrandom::fill(&mut bytes).is_err() {
         return;
     }
-    let _ = crate::util::files::save_file(sidecar, format!("{}\n", uid_text(u64::from_le_bytes(bytes))));
+    let _ = crate::util::files::save_file(sidecar, format!("{}\n", crate::project::godot::uid_text(u64::from_le_bytes(bytes))));
 }
 
 pub fn create_script(dir: &Path, name: &str, kind: u8, template: u8, base: &str) -> anyhow::Result<PathBuf> {

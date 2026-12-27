@@ -78,6 +78,7 @@ protected:
 		ClassDB::bind_method(D_METHOD("load_uid_cache"), &KilnTools::load_uid_cache);
 		ClassDB::bind_method(D_METHOD("keep_missing_classes"), &KilnTools::keep_missing_classes);
 		ClassDB::bind_method(D_METHOD("configuration_warnings", "node"), &KilnTools::configuration_warnings);
+		ClassDB::bind_method(D_METHOD("put_name", "node", "name"), &KilnTools::put_name);
 		ClassDB::bind_method(D_METHOD("shader_node_info", "node"), &KilnTools::shader_node_info);
 		ClassDB::bind_method(D_METHOD("bake_lightmap", "lightmap", "from", "path"), &KilnTools::bake_lightmap);
 		ClassDB::bind_method(D_METHOD("bake_occluder", "occluder", "from", "path"), &KilnTools::bake_occluder);
@@ -112,6 +113,29 @@ public:
 
 	PackedStringArray configuration_warnings(Node *p_node) {
 		return p_node ? p_node->get_configuration_warnings() : PackedStringArray();
+	}
+
+	// Gives a node back a name it had. A scene file can hold one that set_name changes, such as "100%".
+	void put_name(Node *p_node, const String &p_name) {
+		ERR_FAIL_NULL(p_node);
+		p_node->set_name(p_name);
+		const StringName made = p_node->data.name;
+		Node *parent = p_node->data.parent;
+		// Nothing to put back, or a sibling has that name now.
+		if (p_name == p_name.validate_node_name() || (parent && parent->data.children.has(p_name))) {
+			return;
+		}
+		const bool unique = p_node->data.unique_name_in_owner && p_node->data.owner;
+		if (unique) {
+			p_node->_release_unique_name_in_owner();
+		}
+		p_node->_set_name_nocheck(p_name);
+		if (parent) {
+			parent->data.children.replace_key(made, p_name);
+		}
+		if (unique) {
+			p_node->_acquire_unique_name_in_owner();
+		}
 	}
 
 	// Ports and editable settings of a visual shader node, for Forge's shader graph.

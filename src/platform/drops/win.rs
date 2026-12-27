@@ -1,9 +1,9 @@
-//! Drops on Kiln's main Windows window. winit registers an OLE drop target that only takes files (`CF_HDROP`), so a
+//! Drops on Kiln's windows under Windows. winit registers an OLE drop target that only takes files (`CF_HDROP`), so a
 //! picture dragged from a browser (which offers the picture's bytes, its link and HTML) was refused. This target
-//! replaces winit's on the main window and takes files and pictures. Modelled on winit's `drop_handler.rs`
+//! replaces winit's on each window and takes files and pictures. Modelled on winit's `drop_handler.rs`
 //! (Apache-2.0, assets/licenses).
 
-use super::{Got, Msg};
+use super::{Got, Msg, Sent};
 use std::cell::Cell;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -54,6 +54,7 @@ const IID_IDROPTARGET: GUID = GUID::from_u128(0x00000122_0000_0000_c000_00000000
 const MAX_BYTES: usize = 64 << 20;
 
 /// Clipboard formats browsers offer, registered by name.
+#[derive(Clone, Copy)]
 struct Formats {
     png: u16,
     contents: u16,
@@ -66,7 +67,8 @@ struct Formats {
 struct Target {
     vtbl: *const DropTargetVtbl,
     refs: AtomicU32,
-    out: Sender<Msg>,
+    window: egui::ViewportId,
+    out: Sender<Sent>,
     ctx: egui::Context,
     formats: Formats,
     /// The effect agreed on entering, from those the source allows.
@@ -81,38 +83,58 @@ fn format(name: &str) -> u16 {
     unsafe { RegisterClipboardFormatW(wide.as_ptr()) as u16 }
 }
 
-/// Puts Kiln's target on the main window in place of winit's. Must run on the window's thread, after winit set up OLE.
-pub fn start(cc: &eframe::CreationContext<'_>, out: Sender<Msg>) -> Option<()> {
-    use eframe::wgpu::rwh::{HasWindowHandle, RawWindowHandle};
-    let RawWindowHandle::Win32(h) = cc.window_handle().ok()?.as_raw() else { return None };
-    let hwnd = h.hwnd.get() as HWND;
-    let formats = Formats {
-        png: format("PNG"),
-        contents: format("FileContents"),
-        group: format("FileGroupDescriptorW"),
-        url: format("UniformResourceLocatorW"),
-        html: format("HTML Format"),
-    };
-    let target = Box::into_raw(Box::new(Target {
-        vtbl: &VTBL,
-        refs: AtomicU32::new(1),
-        out,
-        ctx: cc.egui_ctx.clone(),
-        formats,
-        effect: Cell::new(DROPEFFECT_NONE),
-    }));
-    // SAFETY: `hwnd` is Kiln's live main window; `target` is a complete IDropTarget. OLE takes its own reference, ours is
-    // given up below; winit's RevokeDragDrop when the window closes releases OLE's.
-    // If registering fails after winit's target is gone, the main window takes no drops: that only happens when OLE
-    // is not set up on this thread, and then winit's own registration had failed the same way.
-    unsafe {
-        RevokeDragDrop(hwnd);
-        let ok = RegisterDragDrop(hwnd, target.cast()) >= 0;
-        release(target.cast());
-        if !ok {
-            eprintln!("drops: could not register Kiln's drop target");
+/// The windows that have Kiln's target, by their `HWND`.
+pub struct Targets {
+    ctx: egui::Context,
+    formats: Formats,
+    known: Vec<(egui::ViewportId, usize)>,
+}
+
+impl Targets {
+    pub fn new(ctx: egui::Context) -> Targets {
+        let formats = Formats {
+            png: format("PNG"),
+            contents: format("FileContents"),
+            group: format("FileGroupDescriptorW"),
+            url: format("UniformResourceLocatorW"),
+            html: format("HTML Format"),
+        };
+        Targets { ctx, formats, known: vec![] }
+    }
+
+    /// Puts Kiln's target on the windows opened since the last call. Must run on the windows' thread, after winit set up
+    /// OLE. A window that closed is forgotten: Windows may give its handle to a new one.
+    pub fn watch_new_windows(&mut self, out: &Sender<Sent>) {
+        let open = eframe::window_surfaces::all();
+        for (window, handle) in open.iter().filter(|entry| !self.known.contains(entry)) {
+            self.register(*window, *handle as HWND, out.clone());
         }
-        ok.then_some(())
+        self.known = open;
+    }
+
+    /// Puts Kiln's target on a window in place of winit's.
+    fn register(&self, window: egui::ViewportId, hwnd: HWND, out: Sender<Sent>) {
+        let target = Box::into_raw(Box::new(Target {
+            vtbl: &VTBL,
+            refs: AtomicU32::new(1),
+            window,
+            out,
+            ctx: self.ctx.clone(),
+            formats: self.formats,
+            effect: Cell::new(DROPEFFECT_NONE),
+        }));
+        // SAFETY: `hwnd` is a live window of Kiln's; `target` is a complete IDropTarget. OLE takes its own reference, ours
+        // is given up below; winit's RevokeDragDrop when the window closes releases OLE's.
+        // If registering fails after winit's target is gone, the window takes no drops: that only happens when OLE is not
+        // set up on this thread, and then winit's own registration had failed the same way.
+        unsafe {
+            RevokeDragDrop(hwnd);
+            let ok = RegisterDragDrop(hwnd, target.cast()) >= 0;
+            release(target.cast());
+            if !ok {
+                eprintln!("drops: could not register Kiln's drop target");
+            }
+        }
     }
 }
 
@@ -144,7 +166,7 @@ unsafe extern "system" fn add_ref(this: This) -> u32 {
 }
 
 unsafe extern "system" fn release(this: This) -> u32 {
-    // SAFETY: see `target`; the last reference frees the box made in `start`.
+    // SAFETY: see `target`; the last reference frees the box made in `Targets::register`.
     unsafe {
         let left = target(this).refs.fetch_sub(1, Ordering::AcqRel) - 1;
         if left == 0 {
@@ -277,8 +299,8 @@ impl Target {
     }
 
     fn send(&self, m: Msg) {
-        if self.out.send(m).is_ok() {
-            self.ctx.request_repaint_of(egui::ViewportId::ROOT);
+        if self.out.send((self.window, m)).is_ok() {
+            self.ctx.request_repaint_of(self.window);
         }
     }
 }

@@ -4,10 +4,13 @@ pub(super) fn extension_of(path: &str) -> String {
     path.rsplit('.').next().unwrap_or("").to_ascii_lowercase()
 }
 
+/// The files that are placed in a scene as a scene: Forge's own, and models.
+pub(super) const PLACED: &[&str] = &["tscn", "scn", "glb", "gltf", "obj", "fbx", "dae"];
+
 /// The host's call that puts a file dragged out of Assets in the scene. None: it is nothing to place.
 pub(super) fn place_method(path: &str) -> Option<&'static str> {
     match extension_of(path).as_str() {
-        "tscn" | "scn" | "glb" | "gltf" | "obj" | "fbx" | "dae" => Some("instance"),
+        kind if PLACED.contains(&kind) => Some("instance"),
         "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga" | "hdr" | "exr" => Some("add_image"),
         _ => None,
     }

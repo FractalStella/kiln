@@ -34,3 +34,10 @@ fn each_key_of_a_shortcut_gets_its_own_cap() {
     assert!(is_shortcut("Shift+F12") && is_shortcut("Del") && is_shortcut("Ctrl+."));
     assert!(!is_shortcut("F12  or  Ctrl+click") && !is_shortcut(""));
 }
+
+#[test]
+fn several_shortcuts_can_stand_in_one_text() {
+    assert_eq!(split_keys("Delete  Delete / X"), ("Delete", "Delete / X"));
+    assert!(is_shortcut("R / O / L") && is_shortcut("Ctrl+/"));
+    assert!(!is_shortcut("Delete / "));
+}

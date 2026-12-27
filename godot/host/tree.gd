@@ -36,25 +36,37 @@ func _api_add(a):
 	n.name = a[2] if a[2] != "" else a[1]
 	_default_resources(n)
 	_least_size(n)
-	return _adopt(parent, n)
+	var reply := _adopt(parent, n)
+	reply["live"] = ["add", [_path(parent), a[1], str(n.name)]]
+	return reply
 
+# a = [parent, file, position ("" or none: where it comes in)]
 func _api_instance(a):
 	var parent = _node(a[0])
 	if parent == null:
 		return _err(_no_parent())
 	var ps = load(a[1])
+	var at: String = str(a[2]) if a.size() > 2 else ""
 	# An .obj is only a mesh to the engine.
 	if ps is Mesh:
 		var part := MeshInstance3D.new()
 		part.mesh = ps
 		part.name = str(a[1]).get_file().get_basename()
-		return _adopt_at(parent, part, str(a[2]) if a.size() > 2 else "")
+		var placed := _adopt_at(parent, part, at)
+		placed["live"] = [["add", [_path(parent), "MeshInstance3D", str(part.name)]], ["set", [_path(part), [], "mesh", a[1]]]] + _live_place(part, at)
+		return placed
 	if not (ps is PackedScene):
 		return _err(_not_loaded(str(a[1])))
 	if scene_path != "" and (str(a[1]) == scene_path or _scene_uses(str(a[1]), scene_path, 0)):
 		return _err(str(a[1]).get_file() + " already contains this scene, so it cannot go inside it (that would loop forever)")
 	var n: Node = _edit_instantiate(ps)
-	return _adopt_at(parent, n, str(a[2]) if a.size() > 2 else "")
+	var reply := _adopt_at(parent, n, at)
+	reply["live"] = [["instance", [_path(parent), a[1], str(n.name)]]] + _live_place(n, at)
+	return reply
+
+# The place a new node was put in, for `live`.
+func _live_place(n: Node, at: String) -> Array:
+	return [["set", [_path(n), [], "position", at]]] if at != "" and "position" in n else []
 
 # "" when a node can be deleted, else why not.
 func _stays(n) -> String:
@@ -65,7 +77,7 @@ func _api_can_delete(a):
 	var why := _stays(n) if n != null else "No node"
 	return _ok() if why == "" else _err(why)
 
-# `live` in a reply: what a running game does too (host/live_sync.rs), once it happened here.
+# `live` in a reply: what a running game does too (host/live_sync.rs), once it happened here. One change, or a list of them.
 func _api_delete(a):
 	var n = _node(a[0])
 	# The key pressed twice: the first press did it.

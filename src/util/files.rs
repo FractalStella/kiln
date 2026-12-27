@@ -136,7 +136,7 @@ pub fn save_with(path: impl AsRef<Path>, fill: impl FnOnce(&mut std::fs::File) -
         None => {}
     }
     temp.as_file().sync_all()?;
-    temp.persist(&path).map_err(|e| e.error)?;
+    swap_in(temp, &path)?;
     // On Linux the rename is only durable once the folder itself is flushed.
     #[cfg(unix)]
     if let Ok(f) = std::fs::File::open(folder) {
@@ -144,6 +144,27 @@ pub fn save_with(path: impl AsRef<Path>, fill: impl FnOnce(&mut std::fs::File) -
     }
     Ok(())
 }
+
+/// How often, and how long apart, a file that another program has open is tried again: a virus scanner or the search index
+/// of Windows opens each file just after it was written, and lets go within moments.
+const SWAP_TRIES: u32 = 10;
+const SWAP_WAIT: std::time::Duration = std::time::Duration::from_millis(30);
+
+/// Puts `temp` in the place of `path`. Only Windows refuses that while somebody else has `path` open.
+fn swap_in(mut temp: tempfile::NamedTempFile, path: &Path) -> std::io::Result<()> {
+    for _ in 1..SWAP_TRIES {
+        match temp.persist(path) {
+            Err(e) if cfg!(windows) && e.error.kind() == std::io::ErrorKind::PermissionDenied => temp = e.file,
+            Err(e) if cfg!(windows) && e.error.raw_os_error() == Some(SHARING_VIOLATION) => temp = e.file,
+            done => return done.map(drop).map_err(|e| e.error),
+        }
+        std::thread::sleep(SWAP_WAIT);
+    }
+    temp.persist(path).map(drop).map_err(|e| e.error)
+}
+
+/// Windows' error for a file that another program has open.
+const SHARING_VIOLATION: i32 = 32;
 
 /// Moves a folder. A rename when it can; across drives a full copy into a temporary sibling, renamed into place,
 /// and only then the original is deleted, so a failed copy leaves the original as it was.

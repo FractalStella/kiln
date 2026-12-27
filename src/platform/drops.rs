@@ -1,9 +1,10 @@
 //! Drag-and-drop that winit 0.30 misses (QA-0135): on Wayland it reads no drops at all, and on Windows it only takes
-//! files (`CF_HDROP`), so a picture dragged from a web browser never arrived. This module reads drops on Kiln's main
-//! window itself (`wl` for Wayland, `win` for Windows) and hands them to egui as ordinary dropped files: a picture
+//! files (`CF_HDROP`), so a picture dragged from a web browser never arrived. This module reads drops on Kiln's
+//! windows itself (`wl` for Wayland, `win` for Windows) and hands them to egui as ordinary dropped files: a picture
 //! that comes as bytes or as a web link is saved to a temporary file first, so every module that takes dropped files
 //! takes it too. X11 keeps winit's own drops (files only).
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender};
 
@@ -40,11 +41,19 @@ impl egui::DroppedFile for Local {
     }
 }
 
+/// What happened over one of Kiln's windows.
+pub(crate) type Sent = (egui::ViewportId, Msg);
+
 /// Drops read beside winit; nothing when Kiln's window system already gives them (X11).
 pub struct Drops {
-    rx: Receiver<Msg>,
-    tx: Sender<Msg>,
-    hovering: bool,
+    rx: Receiver<Sent>,
+    tx: Sender<Sent>,
+    /// The window something is dragged over.
+    hovering: Option<egui::ViewportId>,
+    /// What was dropped on each window, until that window takes its input.
+    dropped: HashMap<egui::ViewportId, Vec<PathBuf>>,
+    #[cfg(windows)]
+    targets: win::Targets,
     #[cfg(target_os = "linux")]
     reader: Option<crate::platform::wayland::Stop<wl::Reader>>,
 }
@@ -59,38 +68,38 @@ impl Drop for Drops {
 }
 
 impl Drops {
-    /// Adds this frame's hovered and dropped files to egui's input.
+    /// Adds what is dragged over and dropped on a window to that window's input.
     pub fn feed(&mut self, raw: &mut egui::RawInput) {
-        if raw.viewport_id != egui::ViewportId::ROOT {
-            return;
-        }
-        while let Ok(m) = self.rx.try_recv() {
+        #[cfg(windows)]
+        self.targets.watch_new_windows(&self.tx);
+        while let Ok((window, m)) = self.rx.try_recv() {
             match m {
-                Msg::Hover(on) => self.hovering = on,
-                Msg::Got(Got::Files(paths)) | Msg::Ready(paths) => {
-                    self.hovering = false;
-                    raw.dropped_files.extend(paths.into_iter().map(|p| std::sync::Arc::new(Local(p)) as egui::DroppedFileHandle));
-                }
+                Msg::Hover(on) => self.hovering = on.then_some(window),
+                Msg::Got(Got::Files(paths)) | Msg::Ready(paths) => self.dropped.entry(window).or_default().extend(paths),
                 Msg::Got(got) => {
-                    self.hovering = false;
                     let tx = self.tx.clone();
                     let wake = crate::ui::files::ctx();
                     std::thread::spawn(move || {
-                        let _ = tx.send(match resolve(got, &drop_dir()) {
+                        let done = match resolve(got, &drop_dir()) {
                             Ok(paths) => Msg::Ready(paths),
                             Err(e) => Msg::Failed(format!("{e:#}")),
-                        });
+                        };
+                        let _ = tx.send((window, done));
                         if let Some(c) = wake {
-                            c.request_repaint();
+                            c.request_repaint_of(window);
                         }
                     });
                 }
                 Msg::Failed(e) => crate::modules::notify(crate::modules::Level::Warn, e),
             }
         }
-        if self.hovering {
+        if self.hovering == Some(raw.viewport_id) {
             raw.hovered_files.push(egui::HoveredFile::default());
         }
+        let mine = self.dropped.remove(&raw.viewport_id).unwrap_or_default();
+        raw.dropped_files.extend(mine.into_iter().map(|p| std::sync::Arc::new(Local(p)) as egui::DroppedFileHandle));
+        // A window closed meanwhile must not find the files when it opens again.
+        self.dropped.retain(|window, _| raw.viewports.contains_key(window));
     }
 }
 
@@ -100,12 +109,11 @@ pub fn start(cc: &eframe::CreationContext<'_>) -> Option<Drops> {
     #[cfg(target_os = "linux")]
     {
         let reader = wl::start(cc, tx.clone())?;
-        Some(Drops { rx, tx, hovering: false, reader: Some(reader) })
+        Some(Drops { rx, tx, hovering: None, dropped: HashMap::new(), reader: Some(reader) })
     }
     #[cfg(windows)]
     {
-        win::start(cc, tx.clone())?;
-        Some(Drops { rx, tx, hovering: false })
+        Some(Drops { rx, tx, hovering: None, dropped: HashMap::new(), targets: win::Targets::new(cc.egui_ctx.clone()) })
     }
     #[cfg(not(any(target_os = "linux", windows)))]
     {

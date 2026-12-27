@@ -224,9 +224,7 @@ impl Engine {
             "rename" if in_scene && !self.sel.is_empty() && self.sel != "." => acts.push(Act::StartRename(self.sel.clone())),
             "add_node" if in_scene => acts.push(Act::Dlg(Dlg::AddNode { parent, q: String::new(), name: String::new() })),
             "instance_scene" if in_scene => {
-                let list: Vec<String> = self.project().map(|p| panels::scenes_in(&p)).unwrap_or_default();
-                let list = self.placeable(list);
-                acts.push(Act::Dlg(Dlg::Instance { parent, q: String::new(), list }));
+                acts.push(Act::Dlg(Dlg::Instance { parent, q: String::new(), list: self.placeable() }));
             }
             "play" => self.play(None),
             "play_scene" if !current.is_empty() => self.play(Some(current)),

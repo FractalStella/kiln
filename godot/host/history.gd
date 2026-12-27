@@ -362,7 +362,11 @@ func _api_redo(_a):
 func _apply(e: Dictionary, backwards: bool):
 	match e["k"]:
 		"prop":
-			e["obj"].set(e["name"], e["old"] if backwards else e["new"])
+			var value = e["old"] if backwards else e["new"]
+			if e["obj"] is Node and e["name"] == "name":
+				kiln_tools.put_name(e["obj"], value)
+			else:
+				e["obj"].set(e["name"], value)
 		"state":
 			var values: Dictionary = e["old"] if backwards else e["new"]
 			var others := _state(e["obj"])
@@ -383,9 +387,8 @@ func _apply(e: Dictionary, backwards: bool):
 			# Without an old place it only went to another spot in the same parent, so it stands where it stood.
 			var place: Dictionary = _place_of(n) if not e.has("old_place") else (e["old_place"] if backwards else {})
 			n.get_parent().remove_child(n)
-			# Only a name that changed: a game can hold names such as "100%", which Godot reads but does not let anyone set.
 			if e.has("old_name") and e["old_name"] != e["new_name"]:
-				n.name = e["old_name"] if backwards else e["new_name"]
+				kiln_tools.put_name(n, e["old_name"] if backwards else e["new_name"])
 			p.add_child(n, true)
 			for d in owners:
 				d.owner = owners[d] if back else scene

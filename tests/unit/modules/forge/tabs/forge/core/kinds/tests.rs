@@ -80,3 +80,22 @@ fn ancestry_runs_from_node_to_the_class() {
     assert_eq!(ancestry("Node"), ["Node"]);
     assert!(ancestry("BoxMesh").is_empty() && ancestry("NoSuchThing").is_empty());
 }
+
+#[test]
+fn a_node_without_a_kind_takes_the_colour_of_what_it_comes_from() {
+    use crate::theme::Thing;
+    for (class, thing) in [
+        ("GPUParticles3D", Thing::Effect),
+        ("RayCast3D", Thing::Zone),
+        ("HingeJoint3D", Thing::Zone),
+        ("NavigationRegion3D", Thing::Zone),
+        ("CSGBox3D", Thing::Model),
+        ("Sprite3D", Thing::Picture),
+        ("AnimationTree", Thing::Film),
+        ("HTTPRequest", Thing::Scene),
+    ] {
+        assert!(thing_of(class) == thing, "{class}");
+    }
+    assert_eq!((glyph_of("Node3D"), glyph_of("SpringArm3D")), (Glyph::Empty, Glyph::Generic3D));
+    assert!(MORE_GLYPHS.iter().all(|(class, _)| class_exists(class) && kind_of(class).is_none()));
+}
