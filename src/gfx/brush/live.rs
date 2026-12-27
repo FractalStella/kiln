@@ -85,6 +85,21 @@ fn overlap(a: Span, b: Span) -> Option<Span> {
     (r.0 <= r.2 && r.1 <= r.3).then_some(r)
 }
 
+/// `boxes` with those closer than `gap` on both sides joined, so each joined box can be written by itself.
+fn clusters(boxes: &[Span], gap: i32) -> Vec<Span> {
+    let near = |a: Span, b: Span| overlap((a.0 - gap, a.1 - gap, a.2 + gap, a.3 + gap), (b.0 - gap, b.1 - gap, b.2 + gap, b.3 + gap));
+    let mut out: Vec<Span> = vec![];
+    for &one in boxes {
+        let mut one = one;
+        // A joined box is bigger, so it may now be near one it was not near before.
+        while let Some(k) = out.iter().position(|o| near(*o, one).is_some()) {
+            one = union(one, out.swap_remove(k));
+        }
+        out.push(one);
+    }
+    out
+}
+
 /// The picture a stroke paints on. It is read from every core at once.
 pub trait Canvas: Sync {
     fn size(&self) -> (i32, i32);
@@ -203,6 +218,8 @@ struct Shared {
     laid: Vec<Span>,
     /// What a copying, blurring or filtering brush brings in, worked out once per tile (`Brings`).
     brought: std::collections::HashMap<usize, Brought>,
+    /// What a filter brush's filter needs to know of the whole picture, from before the stroke.
+    whole: Option<std::sync::Arc<super::engines::Whole>>,
 }
 
 impl Group {
@@ -215,6 +232,7 @@ impl Group {
             cells: Grid::default(),
             laid: vec![],
             brought: Default::default(),
+            whole: None,
         })))
     }
     fn with<R>(&self, f: impl FnOnce(&mut Shared) -> R) -> R {
@@ -861,19 +879,32 @@ impl Stroke {
     /// Writes the stroke over what was under it, in the rectangles `laid`. A wet edge or impasto light changes with the
     /// paint around it: then the whole box is written, and as far around it as that reaches. Other brushes write each
     /// pixel by itself, tile by tile on every core, so a long quick stroke does not go over the empty box around it.
+    /// Boxes apart from each other (mirrored copies share their paint) are written apart for the same reason.
     fn show(&mut self, c: &mut dyn Canvas, laid: &[Span], done: bool) {
         let b = &self.brush;
         let edges = engine::has_edges(b, done);
+        let pad = if edges { (b.num(key::WC_RANGE).max(b.num(key::SIZE) * 0.18) + b.num(key::WC_BLUR)).ceil() as i32 * 2 + 2 } else { 0 };
+        // Impasto lights a pixel from its neighbours two pixels away (a one-pixel blur, then the slope).
+        let pad = if self.relief.is_some() { pad.max(2) } else { pad };
+        if pad == 0 {
+            return self.show_box(c, laid, edges, 0);
+        }
+        for near in clusters(laid, pad) {
+            self.show_box(c, &[near], edges, pad);
+        }
+    }
+
+    /// `show` for the box around `laid` and `pad` pixels further.
+    fn show_box(&mut self, c: &mut dyn Canvas, laid: &[Span], edges: bool, pad: i32) {
         let (cw, ch) = c.size();
         let Some(all) = laid.iter().copied().reduce(union).and_then(|r| overlap(r, (0, 0, cw - 1, ch - 1))) else { return };
-        let brings = Brings::of(b, self.paints, self.source.as_ref());
+        let filters = super::engines::filters().filter(|_| self.paints == Paints::Filter);
+        let known = filters.map(|f| self.whole_picture(&*c, f));
+        let brings = Brings::of(&self.brush, self.paints, self.source.as_ref(), filters.zip(known.as_deref()));
         // Without Paint's filters registered a filter brush lays nothing (not its colour).
         if self.paints == Paints::Filter && brings.is_none() {
             return;
         }
-        let pad = if edges { (b.num(key::WC_RANGE).max(b.num(key::SIZE) * 0.18) + b.num(key::WC_BLUR)).ceil() as i32 * 2 + 2 } else { 0 };
-        // Impasto lights a pixel from its neighbours two pixels away (a one-pixel blur, then the slope).
-        let pad = if self.relief.is_some() { pad.max(2) } else { pad };
         let whole = (0, 0, cw - 1, ch - 1);
         let grown = |p: i32| overlap((all.0 - p, all.1 - p, all.2 + p, all.3 + p), whole);
         let tex = (self.granulate > 0.0).then(|| self.texture());
@@ -906,6 +937,27 @@ impl Stroke {
         }
     }
 
+    /// What filter `f` needs to know of the picture as it was before the stroke.
+    fn whole_picture(&self, c: &dyn Canvas, f: &super::engines::Filters) -> std::sync::Arc<super::engines::Whole> {
+        /// About how many pixels the colours are picked from.
+        const SAMPLED: f32 = 40_000.0;
+        let b = &self.brush;
+        self.group.with(|g| {
+            let (w, h) = c.size();
+            let cells = &g.cells;
+            let sample = || {
+                let step = ((w as f32 * h as f32 / SAMPLED).sqrt().ceil() as usize).max(1);
+                let before = |x: i32, y: i32| cells.get(x, y).map_or_else(|| c.get(x, y), |cell| cell.base);
+                (0..h).step_by(step).flat_map(|y| (0..w).step_by(step).map(move |x| (x, y))).map(|(x, y)| before(x, y)).collect()
+            };
+            let made = || {
+                let colours = (f.colours)(b.pick(key::FILTER_KIND), b.num(key::FILTER_AMOUNT) / 100.0, &sample);
+                super::engines::Whole { size: [w, h], colours }.into()
+            };
+            g.whole.get_or_insert_with(made).clone()
+        })
+    }
+
     /// The wet edges and light of the paint in `r`, for brushes that have them.
     fn around(&self, cells: &Grid, r: Span, edges: bool) -> Around {
         let (w, h) = ((r.2 - r.0 + 1) as usize, (r.3 - r.1 + 1) as usize);
@@ -935,7 +987,7 @@ struct Around {
 /// when the stroke began, so each tile is worked out once a stroke, not again on every pen move.
 enum Brings<'a> {
     Blur(usize),
-    Filter(usize, f32, &'static super::engines::Filters),
+    Filter(usize, f32, &'static super::engines::Filters, &'a super::engines::Whole),
     Copy(&'a Source, Option<usize>),
 }
 /// A tile's worth of it, in rows of the tile's own width.
@@ -947,13 +999,18 @@ enum Brought {
 }
 
 impl<'a> Brings<'a> {
-    fn of(b: &Brush, paints: Paints, source: Option<&'a Source>) -> Option<Brings<'a>> {
+    fn of(
+        b: &Brush,
+        paints: Paints,
+        source: Option<&'a Source>,
+        filter: Option<(&'static super::engines::Filters, &'a super::engines::Whole)>,
+    ) -> Option<Brings<'a>> {
         if let Some(r) = engine::blur_radius(b) {
             return Some(Brings::Blur(r));
         }
         match paints {
             Paints::Filter => {
-                super::engines::filters().map(|f| Brings::Filter(b.pick(key::FILTER_KIND), b.num(key::FILTER_AMOUNT) / 100.0, f))
+                filter.map(|(f, whole)| Brings::Filter(b.pick(key::FILTER_KIND), b.num(key::FILTER_AMOUNT) / 100.0, f, whole))
             }
             Paints::Clone => source.map(|s| Brings::Copy(s, None)),
             Paints::Heal => source.map(|s| Brings::Copy(s, Some(heal_reach(b)))),
@@ -966,7 +1023,7 @@ impl<'a> Brings<'a> {
         // Two box passes reach twice the radius.
         let reach = match self {
             Brings::Blur(r) => *r as i32 * 2,
-            Brings::Filter(kind, amount, f) => (f.reach)(*kind, *amount) * 2,
+            Brings::Filter(kind, amount, f, _) => (f.reach)(*kind, *amount) * 2,
             Brings::Copy(_, heal) => heal.map_or(0, |r| r as i32 * 2),
         };
         let r = overlap((area.0 - reach, area.1 - reach, area.2 + reach, area.3 + reach), (0, 0, cw - 1, ch - 1)).unwrap_or(area);
@@ -977,8 +1034,8 @@ impl<'a> Brings<'a> {
         };
         match self {
             Brings::Blur(radius) => Brought::Towards(cut_out(&engine::blur_pixels(&read(&before), w, h, *radius), w, r, area)),
-            Brings::Filter(kind, amount, f) => {
-                let done: Vec<[f32; 4]> = (f.run)(*kind, *amount, &read(&before), w, h, [r.0, r.1])
+            Brings::Filter(kind, amount, f, whole) => {
+                let done: Vec<[f32; 4]> = (f.run)(*kind, *amount, &read(&before), w, h, [r.0, r.1], whole)
                     .iter()
                     .map(|p| {
                         let a = p[3] as f32 / 255.0;

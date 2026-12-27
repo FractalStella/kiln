@@ -1714,6 +1714,7 @@ fn tap_a_brush_tile(how: Tap) -> (String, String, bool) {
         gone: false,
         tool: 0,
         viewport: egui::ViewportId::ROOT,
+        at: None,
     };
     let button =
         |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };

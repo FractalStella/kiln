@@ -349,8 +349,8 @@ pub struct Shell {
     rebuild_seen: u64,
     ids_checked: Instant,
     script: Option<Script>,
-    /// The pen, and drops winit misses, such as pictures from a web browser (QA-0135).
     frame_stats: crate::ui::frame_stats::FrameStats,
+    /// The pen, and drops winit misses, such as pictures from a web browser (QA-0135).
     window_input: std::sync::Arc<std::sync::Mutex<window_input::WindowInput>>,
     input_frame: u64,
     shot_frame: u64,
@@ -608,7 +608,8 @@ impl eframe::App for Shell {
     }
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.frame_ui(ui);
-        self.frame_stats.frame(ui.ctx(), frame.info().cpu_usage, &self.rs.adapter);
+        let lift = if crate::auto_export::waiting() > 0 { projects_ui::BUSY_ROOM } else { 0.0 };
+        self.frame_stats.frame(ui.ctx(), frame.info().cpu_usage, &self.rs.adapter, lift);
         // Everything after the module (Kiln's own windows) counts for Kiln, not for the module under it.
         crate::ui::usage::collect(ui.ctx(), crate::ui::usage::KILN);
     }

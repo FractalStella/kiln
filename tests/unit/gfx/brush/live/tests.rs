@@ -514,3 +514,43 @@ fn a_stroke_shown_once_a_frame_is_the_stroke_shown_at_every_point() {
         assert!(worst <= Some(1), "{}: {worst:?} steps apart", b.name);
     }
 }
+
+#[test]
+fn boxes_far_apart_are_shown_apart_and_near_ones_together() {
+    let (a, b, c) = ((0, 0, 10, 10), (14, 0, 20, 10), (100, 100, 110, 110));
+    assert_eq!(clusters(&[a, c, b], 2), [(100, 100, 110, 110), (0, 0, 20, 10)]);
+    // The two ends touch nothing until the middle one joins them.
+    assert_eq!(clusters(&[(0, 0, 4, 4), (20, 0, 24, 4), (6, 0, 18, 4)], 1), [(0, 0, 24, 4)]);
+}
+
+/// Mirrored copies paint into one group and are shown together.
+#[test]
+fn mirrored_copies_shown_once_a_frame_match_copies_shown_at_every_point() {
+    for name in ["Hard round", "Oil brush", "Palette knife", "Smudge"] {
+        let b = crate::gfx::brush::kiln::builtins().iter().find(|b| b.name == name).unwrap();
+        let draw = |every: usize| {
+            let group = Group::new();
+            group.with(|g| g.seed = 7);
+            let mut c = patchwork(400, 150);
+            let at = |i: usize, side: usize| {
+                let x = 60.0 + i as f32 * 9.0;
+                (if side == 0 { x } else { 400.0 - x }, 50.0 + i as f32 * 4.0)
+            };
+            let clip = Some([20, 10, 360, 130]);
+            let mut copies: Vec<Stroke> =
+                (0..2).map(|side| Stroke::new(b, at(0, side), [200, 40, 20], [20, 40, 200], false, false, &group)).collect();
+            for i in 0..=12 {
+                for (side, s) in copies.iter_mut().enumerate() {
+                    s.follow(&mut c, at(i, side), 0.7, clip, true);
+                }
+                if i % every == 0 {
+                    copies.iter_mut().for_each(|s| s.show_laid(&mut c));
+                }
+            }
+            Stroke::finish_together(&mut copies.iter_mut().collect::<Vec<_>>(), &mut c, clip, &mut Damp::default(), 0.0);
+            c.px
+        };
+        let worst = draw(1).iter().zip(draw(4)).map(|(a, b)| a.abs_diff(b)).max();
+        assert!(worst <= Some(1), "{name}: {worst:?} steps apart");
+    }
+}

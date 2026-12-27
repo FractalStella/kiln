@@ -406,9 +406,18 @@ impl Deform {
 /// What the Filter menu does, handed over by Paint, which owns the filters: the picture `px` (straight alpha, `w` by
 /// `h`, starting at canvas point `at`) filtered by the filter at `kind` in `FILTER_NAMES`, with `amount` 0 to 1.
 pub struct Filters {
-    pub run: fn(kind: usize, amount: f32, px: &[[u8; 4]], w: usize, h: usize, at: [i32; 2]) -> Vec<[u8; 4]>,
+    pub run: fn(kind: usize, amount: f32, px: &[[u8; 4]], w: usize, h: usize, at: [i32; 2], whole: &Whole) -> Vec<[u8; 4]>,
     /// How many pixels past an area the filter reads.
     pub reach: fn(kind: usize, amount: f32) -> i32,
+    /// The colours `run` needs from the whole picture, of which `sample` gives an even share of the pixels.
+    pub colours: fn(kind: usize, amount: f32, sample: &dyn Fn() -> Vec<[u8; 4]>) -> Vec<[u8; 3]>,
+}
+
+/// What a filter knows of the whole picture while it runs on a part of it, so parts made apart fit together.
+#[derive(Clone, Debug, Default)]
+pub struct Whole {
+    pub size: [i32; 2],
+    pub colours: Vec<[u8; 3]>,
 }
 
 static FILTERS: std::sync::OnceLock<Filters> = std::sync::OnceLock::new();

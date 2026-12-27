@@ -150,8 +150,14 @@ pub fn high_pass(img: &mut Img, radius: f32) {
 
 /// Colour fringes (for opaque pictures; alpha is not moved): red moves out from the centre and blue in, by `amount` pixels at the corners.
 pub fn chromatic(img: &mut Img, amount: f32) {
-    let (cx, cy) = (img.w as f32 / 2.0, img.h as f32 / 2.0);
-    let far = (cx * cx + cy * cy).sqrt().max(1.0);
+    let whole = [img.w, img.h];
+    chromatic_part(img, amount, [0, 0], whole);
+}
+/// `chromatic` for `img`, the part at `at` of a picture `whole` big.
+pub fn chromatic_part(img: &mut Img, amount: f32, at: [i32; 2], whole: [i32; 2]) {
+    let (hx, hy) = (whole[0] as f32 / 2.0, whole[1] as f32 / 2.0);
+    let far = (hx * hx + hy * hy).sqrt().max(1.0);
+    let (cx, cy) = (hx - at[0] as f32, hy - at[1] as f32);
     let src = img.clone();
     let w = img.w.max(1) as usize;
     let at = |x: f32, y: f32, k: usize| {

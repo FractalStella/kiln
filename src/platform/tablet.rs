@@ -111,6 +111,11 @@ static FED: std::sync::Mutex<(u32, f32)> = std::sync::Mutex::new((0, 0.0));
 pub fn take_fed() -> (u32, f32) {
     std::mem::take(&mut *FED.lock().unwrap_or_else(|e| e.into_inner()))
 }
+/// Whether Kiln reads the pen's points itself, so `take_fed` counts them: only on Wayland.
+pub fn counts_points() -> bool {
+    COUNTS.load(Ordering::Relaxed)
+}
+static COUNTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 fn note_fed(frames: &[PenFrame]) {
     let wait = |f: &PenFrame| f.at.map_or(0.0, |t| t.elapsed().as_secs_f32() * 1000.0);
     let mut fed = FED.lock().unwrap_or_else(|e| e.into_inner());
@@ -568,6 +573,7 @@ mod wl {
             }
             true
         })?;
+        super::COUNTS.store(true, super::Ordering::Relaxed);
         Some(Tablet { frames: rx, state: Default::default(), pending: Default::default(), reader: Some(reader) })
     }
 
