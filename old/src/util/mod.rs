@@ -8,7 +8,6 @@ pub mod proof;
 pub mod rpc;
 pub mod svg;
 pub mod textmerge;
-pub mod uri;
 
 #[cfg(test)]
 #[path = "../../tests/unit/util/tests.rs"]

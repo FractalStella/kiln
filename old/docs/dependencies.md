@@ -22,17 +22,14 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | egui_system_font_provider | 0.37 | MIT/Apache-2.0 | finds the computer's fonts | letters Kiln's fonts lack, in text drawn into pictures (`gfx/letters.rs`); already came with eframe's `system_fonts`. Approved for direct use 2026-12-26 |
 | ember-lang (crate `ember`) | commit in Cargo.toml | ours, no licence chosen yet | the compiler and language server of `.ember` scripts, without dependencies of its own | mistakes, suggestions, play and export of Ember scripts (src/lang/dot_ember.rs). Asked for by the owner 2026-12-25 |
 | flate2 | 1.1 | MIT/Apache-2.0 | gzip/deflate compression | gzip (downloads, archives; build script credits) |
-| frizbee | 0.13 | MIT | fuzzy search | search as you type (base::text::search) |
 | getrandom | 0.3 | MIT/Apache-2.0 | OS random numbers | random ids and seeds |
 | gif | 0.13 | MIT/Apache-2.0 | GIF writer | animated GIF export of textures (Kiln keeps its own colour reduction and frame cropping) |
 | gilrs | 0.11 | Apache-2.0/MIT | gamepad input | gamepads (Forge) |
 | glam | 0.34 | MIT/Apache-2.0 | vector and matrix maths | 3D maths |
 | gltf | 1.4 | MIT/Apache-2.0 | glTF 3D model reader | reads glTF/GLB models |
 | harfrust | 0.12 | MIT | text shaping | joins Arabic letters, places accents and kerns in text drawn into pictures; already came with egui. Approved for direct use 2026-12-26 |
-| humansize | 2.1 | MIT/Apache-2.0 | file sizes for people | "3.4 kB" (base::text::size_text) |
 | image | 0.25 | MIT/Apache-2.0 | picture decoding and encoding | reads and writes pictures |
 | keyring-core | 1 | MIT/Apache-2.0 | one API over system password stores | keeps the GitHub token and itch key out of the settings file (platform/secret.rs) |
-| pluralizer | 0.6 | MIT/Apache-2.0 | English plurals | "2 meshes" (base::text::count) |
 | png | 0.18 | MIT/Apache-2.0 | PNG and APNG writer | animated PNG export of textures |
 | portable-pty | 0.9 | MIT | pseudo-terminal | runs a shell for the Code module's terminal |
 | rayon | 1.12 | MIT/Apache-2.0 | parallel processing | runs work on several cores |
@@ -43,16 +40,13 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | rtrb | 0.4 | MIT/Apache-2.0 | lock-free ring buffer | real-time audio buffer |
 | rusqlite | 0.41 | MIT | SQLite database | SQLite: PureRef boards (.pur), Clip Studio files (.clip) |
 | rustls | 0.23 | Apache-2.0/ISC/MIT | TLS (encrypted connections) | HTTPS for testing web exports on phones (Forge web export: Also over HTTPS) |
-| sanitize-filename | 0.6 | MIT | safe file names | titles as file names (base::text::file_name) |
 | serde | 1.0 | MIT/Apache-2.0 | serialisation framework | saving and loading |
 | serde_json | 1.0 | MIT/Apache-2.0 | JSON reader and writer | JSON files (also the build script) |
 | sha2 | 0.10 | MIT/Apache-2.0 | SHA-256 hashing | checks downloads against their SHA256 |
-| slug | 0.1 | MIT/Apache-2.0 | plain names | "Été" as "ete" (base::text::slug); brings deunicode, BSD-3-Clause |
 | symphonia | 0.6 | MPL-2.0 | audio decoders (MP3, OGG, FLAC, WAV...) | decodes audio files |
 | tar | 0.4 | MIT/Apache-2.0 | tar archives | unpacks downloads (engine, C# pack) |
 | tempfile | 3 | MIT/Apache-2.0 | temporary files with unique names, deleted on failure | safe saves: the temporary file a save writes before swapping it in (util/files.rs) |
 | time | 0.3 | MIT/Apache-2.0 | calendar dates | dates in Board, Jams, Database formulas, Playtest, Scribe (util::time) |
-| timeago | 0.6 | MIT/Apache-2.0 | "2 hours ago" | how long ago something was (base::time::ago) |
 | tiny_http | 0.12 | MIT/Apache-2.0 | small HTTP server | small web server (web export preview) |
 | ttf-parser | 0.25 | MIT/Apache-2.0 | font file reader | reads fonts (3D text, Vector letters) |
 | unicode-bidi | 0.3 | MIT/Apache-2.0 | order of right-to-left text | puts Arabic and Hebrew words in their order in text drawn into pictures; already came with resvg. Approved for direct use 2026-12-26 |

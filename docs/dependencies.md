@@ -1,0 +1,55 @@
+# Dependencies
+
+What the new folders use that Kiln did not write. Adding anything here needs the user's yes first. `old/docs/dependencies.md` is the list of the old Kiln: a line comes over when its piece does.
+
+## Rules
+- Before writing a helper, look for a well-kept crate. When ours is barely better, take the crate. When the job is one line, write the line where it is needed.
+- Check the licence first, that of the crates it brings along too. Never GPL, AGPL or LGPL. A crate that offers a choice of licences is used under MIT or Apache-2.0.
+- Each folder lists what it uses itself in its own `Cargo.toml`. The exact versions are in `Cargo.lock`.
+
+## Crates
+
+| Crate | Version | Licence | What it is | What Kiln uses it for |
+|---|---|---|---|---|
+| frizbee | 0.13 | MIT | search that forgives missing letters | search as you type (`base::text::search`) |
+| humansize | 2.1 | MIT or Apache-2.0 | file sizes for people | "3.4 kB" (`base::text::size_text`) |
+| pluralizer | 0.6 | MIT or Apache-2.0 | English plurals | "2 meshes" (`base::text::count`) |
+| sanitize-filename | 0.6 | MIT | file names that every system accepts | titles as file names (`base::text::file_name`) |
+| serde | 1.0 | MIT or Apache-2.0 | turns data into files and back | data to save (`base::files::save_json`) |
+| serde_json | 1.0 | MIT or Apache-2.0 | JSON | reading and saving JSON (`base::json`, `base::files::save_json`) |
+| sha2 | 0.10 | MIT or Apache-2.0 | SHA-256 fingerprints | checking downloads (`base::text::sha256_hex`) |
+| slug | 0.1 | MIT or Apache-2.0 | plain names | "Été" as "ete" (`base::text::slug`). Brings deunicode (BSD-3-Clause) |
+| tempfile | 3.27 | MIT or Apache-2.0 | temporary files that clean up after themselves | safe saves (`base::files::save_file`), and folders for the tests |
+| time | 0.3 | MIT or Apache-2.0 | calendar dates | day numbers and dates (`base::time`) |
+| timeago | 0.6 | MIT or Apache-2.0 | how long ago, in words | "2 hours ago" (`base::time::ago`) |
+| walkdir | 3.1 | MIT or Unlicense | goes through folders | listing and copying folders (`base::files`) |
+
+## Chosen for later pieces
+The user said yes to these. They come in with the first piece that needs them, and move to the table above then.
+
+| Crate | Licence | For |
+|---|---|---|
+| base64 | MIT or Apache-2.0 | base64 that Kiln writes itself |
+| data-url | MIT or Apache-2.0 | pictures inside links, base64 from other programs |
+| hex | MIT or Apache-2.0 | bytes as hex and back |
+| moxcms | BSD-3-Clause or Apache-2.0 | colour profiles of pictures |
+| percent-encoding | MIT or Apache-2.0 | `%20` in addresses |
+| quick-xml | MIT | writing XML |
+| url | MIT or Apache-2.0 | `file://` addresses |
+| wildmatch | MIT | `*.png` patterns, in Forge |
+
+## Looked at and left out
+
+| Crate | Why |
+|---|---|
+| atomic-write-file | does not try again when an antivirus holds a file on Windows, and replaces a link instead of the file behind it |
+| nucleo-matcher | search: MPL-2.0 licence and no release since 2024; frizbee is MIT and finds the same |
+
+## On GitHub
+Only for the checks of `.github/workflows/rework.yml`; nothing of these is in the program.
+
+| Action | What it does |
+|---|---|
+| actions/checkout | fetches the code |
+| dtolnay/rust-toolchain | installs Rust |
+| Swatinem/rust-cache | keeps built crates between two runs, to be faster |

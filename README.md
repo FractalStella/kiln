@@ -24,12 +24,15 @@ Kiln is being rebuilt piece by piece on the `architecture` branch. `old/` holds 
 
 ## The new folders
 Each is a crate of its own and uses only the ones above it in this list.
-- `base/`: small helpers that know nothing about the rest of Kiln (text, dates, colours, geometry, JSON).
+- `base/`: small helpers that know nothing about the rest of Kiln (text, dates, colours, files, geometry, JSON).
 
-Some helpers of `old/` have no copy here, because a crate does the job. A piece that needs one uses the crate directly, and adds it to the dependencies document then:
+Some helpers of `old/` have no copy here, because a crate does the job. A piece that needs one uses the crate directly, and adds it to `docs/dependencies.md` then:
 - XML: `quick-xml` to write and escape it, `roxmltree` to read it. Hex: `hex`. `*.png` patterns: `wildmatch`.
 - Base64: `base64` for what Kiln writes itself, `data-url` for data links and files from other programs.
+- `file://` addresses: `url`. `%20` and the like: `percent-encoding`.
 - Plurals: `pl(format!("{n} file(s)"))` becomes `count(n, "file")`.
+
+`docs/dependencies.md` lists every crate they use, with its licence and what it is for.
 
 Build and test them all with `cargo test --workspace`. `.github/workflows/rework.yml` does the same on Linux and Windows for every push to `architecture`. Each folder has its own job on each system ("base / Windows"), and the run's page names the tests that failed.
 
