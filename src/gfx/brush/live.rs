@@ -64,7 +64,7 @@ impl Grid {
     #[inline]
     fn entry(&mut self, x: i32, y: i32, base: impl FnOnce() -> [u8; 4]) -> Option<&mut Cell> {
         let (t, i) = self.slot(x, y)?;
-        let tile = self.tiles[t].get_or_insert_with(|| new_tile());
+        let tile = self.tiles[t].get_or_insert_with(new_tile);
         if tile[i].is_none() {
             tile[i] = Some(Cell { base: base(), px: Px::default() });
             self.bounds = Some(self.bounds.map_or((x, y, x, y), |(a, b, c, d)| (a.min(x), b.min(y), c.max(x), d.max(y))));
