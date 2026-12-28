@@ -1,12 +1,18 @@
 use super::*;
 
 #[test]
-fn every_built_in_brush_sits_in_exactly_one_category_besides_favourites() {
+fn every_built_in_brush_has_one_kind_and_every_pack_brush_one_pack() {
     let shelf = library::Shelf::default();
     let mine = HashSet::new();
+    let [ways, packs, kinds] = categories();
     for b in kiln::builtins() {
-        let n = categories().into_iter().filter(|c| in_category(b, *c, &shelf, &mine)).count();
-        assert_eq!(n, 1, "{} is in {n} categories", b.name);
+        let count = |block: &[Category]| block.iter().filter(|c| in_category(b, **c, &shelf, &mine)).count();
+        assert_eq!(count(&ways), 1, "{} is under All brushes only", b.name);
+        assert_eq!(count(&packs), usize::from(!b.pack.is_empty()), "{}: packs", b.name);
+        assert_eq!(count(&kinds), 1, "{}: kinds", b.name);
+    }
+    for c in packs.iter().chain(&kinds) {
+        assert!(kiln::builtins().iter().any(|b| in_category(b, *c, &shelf, &mine)), "{} is empty", c.name());
     }
 }
 

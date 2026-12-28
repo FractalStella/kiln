@@ -1,5 +1,6 @@
 //! How one pixel is mixed over another: the blend modes (`MODES`), dissolve, and the working values a canvas mixes in.
 use super::{BlendSpace, tinted};
+use crate::gfx::colour_blend::{self, lum};
 
 /// `over` faded in over `under` by `a` (0..1): a pass-through folder's opacity and mask fading its contents in.
 pub(super) fn fade(under: Working, over: Working, a: f32) -> Working {
@@ -78,42 +79,13 @@ fn separable(mode: u8, under: f32, top: f32) -> f32 {
     }
 }
 
-fn lum(c: [f32; 3]) -> f32 {
-    0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
-}
-fn sat(c: [f32; 3]) -> f32 {
-    c.iter().cloned().fold(f32::MIN, f32::max) - c.iter().cloned().fold(f32::MAX, f32::min)
-}
-/// Pulls an out-of-range colour back into 0..1 around its luminosity (the W3C compositing formulas).
-fn clip_colour(c: [f32; 3]) -> [f32; 3] {
-    let l = lum(c);
-    let n = c.iter().cloned().fold(f32::MAX, f32::min);
-    let x = c.iter().cloned().fold(f32::MIN, f32::max);
-    let mut o = c;
-    if n < 0.0 && l - n > 0.0 {
-        o = o.map(|v| l + (v - l) * l / (l - n));
-    }
-    if x > 1.0 && x - l > 0.0 {
-        o = o.map(|v| l + (v - l) * (1.0 - l) / (x - l));
-    }
-    o
-}
-fn set_lum(c: [f32; 3], l: f32) -> [f32; 3] {
-    let d = l - lum(c);
-    clip_colour(c.map(|v| v + d))
-}
-fn set_sat(c: [f32; 3], s: f32) -> [f32; 3] {
-    let (mx, mn) = (c.iter().cloned().fold(f32::MIN, f32::max), c.iter().cloned().fold(f32::MAX, f32::min));
-    if mx > mn { c.map(|v| (v - mn) * s / (mx - mn)) } else { [0.0; 3] }
-}
-
 /// The colour a layer `top` makes over `under` (both 0..1 RGB) in `mode`, before it is mixed by alpha.
 fn blend_rgb(mode: u8, under: [f32; 3], top: [f32; 3]) -> [f32; 3] {
     match mode {
-        18 => set_lum(set_sat(top, sat(under)), lum(under)),
-        19 => set_lum(set_sat(under, sat(top)), lum(under)),
-        20 => set_lum(top, lum(under)),
-        21 => set_lum(under, lum(top)),
+        18 => colour_blend::hue(under, top),
+        19 => colour_blend::saturation(under, top),
+        20 => colour_blend::colour(under, top),
+        21 => colour_blend::luminosity(under, top),
         22 => {
             if lum(top) < lum(under) {
                 top

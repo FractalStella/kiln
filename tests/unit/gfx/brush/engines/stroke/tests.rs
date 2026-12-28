@@ -1,10 +1,10 @@
 use crate::gfx::brush::engine::{Look, Pt, plan_strokes};
-use crate::gfx::brush::kiln::builtins;
+use crate::gfx::brush::kiln::{builtins, retired};
 use crate::gfx::brush::model::Brush;
 use crate::gfx::brush::settings::key;
 
 fn builtin(name: &str) -> Brush {
-    builtins().iter().find(|b| b.name == name).cloned().unwrap_or_else(|| panic!("no built-in brush {name}"))
+    retired().iter().chain(builtins()).find(|b| b.name == name).cloned().unwrap_or_else(|| panic!("no built-in brush {name}"))
 }
 
 const LOOK: Look = Look { main: [0.0, 0.0, 0.0], second: [1.0, 1.0, 1.0], bg: 0 };

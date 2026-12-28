@@ -61,7 +61,7 @@ fn every_built_in_tip_and_grain_makes_a_mask_with_some_paint_and_some_gap() {
 
 #[test]
 fn the_textured_presets_use_tips_and_grains_that_exist() {
-    for b in super::super::kiln::builtins() {
+    for b in super::super::kiln::builtins().iter().chain(super::super::kiln::retired()) {
         if b.vals.on(key::GRAIN_ON) {
             assert!(GRAINS.contains(&b.pics[1].builtin.as_str()), "{}: {}", b.name, b.pics[1].builtin);
         }

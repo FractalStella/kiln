@@ -250,7 +250,7 @@ pub enum Paints {
 impl Paints {
     pub fn of(b: &Brush) -> Paints {
         match b.pick(key::PAINTS) {
-            1 => Paints::Dither,
+            super::engines::PAINTS_DITHER => Paints::Dither,
             2 => Paints::Clone,
             3 => Paints::Heal,
             super::engines::PAINTS_FILTER => Paints::Filter,
@@ -1718,10 +1718,9 @@ pub fn onto(
         return [rgb[0], rgb[1], rgb[2], out];
     }
     // Kept as working values until the final encode, so a blend in linear light is rounded to 8 bits only once.
-    let mixed: [f32; 3] = std::array::from_fn(|k| {
-        let (c, ub) = (space.decode_f(col[k]), space.decode(under[k]));
-        c * (1.0 - ua) + engine::blend(blend, c, ub) * ua
-    });
+    let (c, ub) = (col.map(|v| space.decode_f(v)), [0, 1, 2].map(|k| space.decode(under[k])));
+    let made = engine::blend_rgb(blend, c, ub);
+    let mixed = [0, 1, 2].map(|k| c[k] * (1.0 - ua) + made[k] * ua);
     over_working(under, mixed, al, keep_alpha, space)
 }
 

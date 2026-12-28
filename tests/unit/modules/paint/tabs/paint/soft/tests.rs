@@ -194,7 +194,7 @@ fn a_transparent_shape_erases_what_is_under_it() {
 /// still mixes with it (pressure thins each stamp's paint, not the most a stroke can cover).
 #[test]
 fn the_paint_brush_covers_at_full_opacity_and_mixes_at_light_pressure() {
-    let mut brush = crate::gfx::brush::kiln::builtins().iter().find(|b| b.name == "Paint brush").cloned().expect("Paint brush");
+    let mut brush = crate::gfx::brush::kiln::find("kiln-builtin-paint-brush").cloned().expect("Paint brush");
     brush.vals.set(key::STABILIZE, 0.0);
     // This is about opacity and pressure, not tooth: the brush's texture would leave gaps in a single pixel.
     brush.vals.set(key::TIP_KIND, 1.0);
@@ -223,9 +223,9 @@ fn the_paint_brush_covers_at_full_opacity_and_mixes_at_light_pressure() {
 fn paint_frame_speed() {
     use super::super::layers::Stack;
     let n = 2048;
-    for (brush, size) in [("Hard round", 12.0), ("Soft round", 120.0), ("Paint brush", 300.0)] {
+    for (brush, size) in [("kiln-builtin-hard-round", 12.0), ("kiln-builtin-soft-round", 120.0), ("kiln-builtin-paint-brush", 300.0)] {
         for case in ["one layer", "8 layers", "8 layers, shadow", "lasso"] {
-            let mut b = crate::gfx::brush::kiln::builtins().iter().find(|x| x.name == brush).unwrap().clone();
+            let mut b = crate::gfx::brush::kiln::find(brush).unwrap().clone();
             b.vals.set(key::SIZE, size);
             let mut buf = PixBuf::new(n, n, vec![255; (n * n * 4) as usize]);
             let mut stack = Stack::default();
