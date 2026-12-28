@@ -62,6 +62,7 @@ mod layers;
 mod loading;
 mod loads;
 mod locked_ui;
+mod loop_fill;
 mod navigator;
 pub(crate) mod new_texture;
 mod ops;
@@ -184,6 +185,10 @@ struct Draw {
     o: [u8; 4],
     new_sel: bool,
     mv: Option<Mv>,
+    /// Where the carried piece goes next; it is put there once a frame (`carry_on`), however often the pointer moved.
+    mv_to: Option<(i32, i32)>,
+    /// How many points of a Lasso fill's loop the layer shows filled (`loop_fill.rs`).
+    filled: usize,
     path: Vec<(f32, f32)>,
     rest_at: (f32, f32),
     rest_since: std::time::Instant,
@@ -214,10 +219,11 @@ fn pressed(size: i32, pressure: Option<f32>) -> i32 {
 }
 /// Puts a picked-up piece at (nx, ny) over the picture as it was when the drag began, clearing where it came from
 /// unless it is a copy. Returns the piece's lasso shape at its new place, if it has one.
-fn place_moved(buf: &mut PixBuf, m: &Mv, nx: i32, ny: i32, wrap: bool) -> Option<lasso::Shape> {
-    buf.revert();
-    // The layer as it was without the piece, so a piece carried again leaves no new hole behind it.
-    float::restore(buf, &m.base, Rect::new(m.sx, m.sy, m.fl.w, m.fl.h));
+fn place_moved(buf: &mut PixBuf, m: &mut Mv, nx: i32, ny: i32, wrap: bool) -> Option<lasso::Shape> {
+    // The layer as it was without the piece, so a piece carried again leaves no new hole behind it. Only where the piece
+    // lies now: everywhere else the layer is so already.
+    float::restore(buf, &m.base, m.lies);
+    m.lies = if wrap { buf.full() } else { Rect::new(nx, ny, m.fl.w, m.fl.h) };
     if let Some((_, _, was)) = m.home.as_ref().filter(|(x, y, _)| (*x, *y) == (nx, ny)) {
         blit(buf, was, nx, ny, false, false);
         return m.shaped.as_ref().map(|s| s.moved_to(nx, ny));

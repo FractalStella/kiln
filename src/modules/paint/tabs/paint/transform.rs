@@ -123,13 +123,6 @@ pub struct Xform {
     flipped: (bool, bool),
 }
 
-/// The part of `a` inside `b` (empty when they do not meet).
-fn meet(a: Rect, b: Rect) -> Rect {
-    let (x0, y0) = (a.x.max(b.x), a.y.max(b.y));
-    let (x1, y1) = ((a.x + a.w).min(b.x + b.w), (a.y + a.h).min(b.y + b.h));
-    Rect::new(x0, y0, (x1 - x0).max(0), (y1 - y0).max(0))
-}
-
 /// The box as one undo step sees it.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Pose {
@@ -686,7 +679,7 @@ impl Paint {
         {
             // Put back the layer under the dab's part, clear it as the lift did, and lay that part of the piece.
             let (bx, by) = (x.bounds.x, x.bounds.y);
-            let r = meet(Rect::new(bx + b.0, by + b.1, b.2 - b.0, b.3 - b.1), doc.buf.full());
+            let r = Rect::new(bx + b.0, by + b.1, b.2 - b.0, b.3 - b.1).meet(&doc.buf.full());
             for y in r.y..r.y + r.h {
                 for xx in r.x..r.x + r.w {
                     let p = doc.buf.before(xx, y);
@@ -694,7 +687,7 @@ impl Paint {
                 }
             }
             if let Some(area) = x.area {
-                lasso::clear(&mut doc.buf, meet(area, r), x.shape.as_ref());
+                lasso::clear(&mut doc.buf, area.meet(&r), x.shape.as_ref());
             }
             let mut part = Img::new(r.w.max(0), r.h.max(0));
             for y in 0..part.h {

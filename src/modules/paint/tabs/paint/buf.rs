@@ -26,6 +26,12 @@ impl Rect {
         let y1 = (self.y + self.h).min(h);
         Rect::new(x0, y0, (x1 - x0).max(0), (y1 - y0).max(0))
     }
+    /// The part of this inside `o` (empty when they do not meet).
+    pub fn meet(&self, o: &Rect) -> Rect {
+        let (x0, y0) = (self.x.max(o.x), self.y.max(o.y));
+        let (x1, y1) = ((self.x + self.w).min(o.x + o.w), (self.y + self.h).min(o.y + o.h));
+        Rect::new(x0, y0, (x1 - x0).max(0), (y1 - y0).max(0))
+    }
     pub fn is_empty(&self) -> bool {
         self.w <= 0 || self.h <= 0
     }
@@ -217,16 +223,26 @@ impl PixBuf {
         s.tiles.push((tx, ty, data));
     }
     pub fn touch(&mut self, r: Rect) {
-        let r = r.clip(self.w, self.h);
-        if r.is_empty() {
-            return;
-        }
-        for ty in r.y / TILE..=(r.y + r.h - 1) / TILE {
-            for tx in r.x / TILE..=(r.x + r.w - 1) / TILE {
-                self.save_tile(tx, ty);
-            }
+        for t in self.tiles_in(r) {
+            self.save_tile(t.x / TILE, t.y / TILE);
         }
         self.mark(r);
+    }
+    /// The undo tiles that hold a part of `r`, whole.
+    pub fn tiles_in(&self, r: Rect) -> Vec<Rect> {
+        let r = r.clip(self.w, self.h);
+        if r.is_empty() {
+            return vec![];
+        }
+        let across = r.x / TILE..=(r.x + r.w - 1) / TILE;
+        (r.y / TILE..=(r.y + r.h - 1) / TILE)
+            .flat_map(|ty| across.clone().map(move |tx| (tx, ty)))
+            .map(|(tx, ty)| self.tile_rect(tx, ty))
+            .collect()
+    }
+    /// Whether the open stroke, if there is one, has changed nothing yet.
+    pub fn untouched(&self) -> bool {
+        self.stroke.as_ref().is_none_or(|s| s.tiles.is_empty())
     }
     #[inline]
     pub fn put(&mut self, x: i32, y: i32, c: [u8; 4]) {
@@ -361,6 +377,17 @@ impl PixBuf {
             let r = self.tile_rect(*tx, *ty);
             self.write_region(r, d);
             self.mark(r);
+        }
+        self.stroke = Some(s);
+    }
+    /// `revert` for some `tiles` only (from `tiles_in`).
+    pub fn revert_tiles(&mut self, tiles: &[Rect]) {
+        let Some(mut s) = self.stroke.take() else { return };
+        for r in tiles {
+            let Some(n) = s.seen[(r.y / TILE * self.tiles_w() + r.x / TILE) as usize].checked_sub(1) else { continue };
+            s.guarded.remove(&(n as usize));
+            self.write_region(*r, &s.tiles[n as usize].2);
+            self.mark(*r);
         }
         self.stroke = Some(s);
     }

@@ -16,6 +16,8 @@ pub struct Mv {
     /// Where a piece that was cut out came from, and the layer there before: put down there again, it goes back
     /// exactly (its soft edge laid over what stayed would come out thinner). None for a copy.
     pub home: Option<(i32, i32, Arc<Img>)>,
+    /// Where the layer now differs from `base`: the piece's place, or the whole canvas for a piece that wraps round.
+    pub lies: Rect,
 }
 
 /// A lifted piece that stays floating after the drag ends, so the next drag carries it on.
@@ -52,7 +54,7 @@ impl Mv {
             }
         }
         let home = (!copy).then(|| (area.x, area.y, Arc::new(lasso::crop(buf, area, None))));
-        Mv { sx: area.x, sy: area.y, fl: lasso::crop(buf, area, shaped.as_ref()), shaped, base: Arc::new(base), home }
+        Mv { sx: area.x, sy: area.y, fl: lasso::crop(buf, area, shaped.as_ref()), shaped, base: Arc::new(base), home, lies: area }
     }
 }
 

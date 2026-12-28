@@ -2,38 +2,10 @@
 use super::*;
 use crate::gfx::brush::settings::key;
 
-/// The most corners of an open Lasso fill loop drawn as a preview.
-const PREVIEW_POINTS: usize = 160;
 /// A brush value in percent that means all of it: Stabilizer holds the pen point still, Opacity paints the whole colour.
 pub(super) const BRUSH_FULL: f32 = 100.0;
 
 impl Paint {
-    /// The loop's fill as it will paint (the main colour at the brush's Opacity), drawn over the canvas while the loop
-    /// is still open, so Lasso fill shows what it fills as it goes. `line` is the loop in screen points.
-    pub(super) fn lasso_fill_preview(&self, painter: &egui::Painter, line: &[egui::Pos2]) {
-        // A long loop is thinned first: the preview needs the shape, not every point, and ear clipping grows with the square.
-        let step = line.len().div_ceil(PREVIEW_POINTS).max(1);
-        let mut pts: Vec<egui::Pos2> = line.iter().copied().step_by(step).collect();
-        // The thinning keeps the last point, so the preview follows the pointer.
-        if let (Some(last), Some(end)) = (line.last(), pts.last())
-            && last != end
-        {
-            pts.push(*last);
-        }
-        let flat: Vec<(f32, f32)> = pts.iter().map(|p| (p.x, p.y)).collect();
-        let c = self.paint_colour(1);
-        let alpha = (c[3] as f32 * self.kit.brush().vals.num(key::OPACITY) / BRUSH_FULL).round() as u8;
-        let colour = egui::Color32::from_rgba_unmultiplied(c[0], c[1], c[2], alpha);
-        let mut mesh = egui::Mesh::default();
-        for p in &pts {
-            mesh.colored_vertex(*p, colour);
-        }
-        for t in lasso::triangulate(&flat) {
-            mesh.add_triangle(t[0] as u32, t[1] as u32, t[2] as u32);
-        }
-        painter.add(egui::Shape::mesh(mesh));
-    }
-
     /// Where the lasso's pen point goes for the pointer at `at`: with Lasso fill on, the brush's Stabilizer value holds it
     /// back (it covers `1 - steady` of the way to the pointer each move), as a brush stroke's stabiliser does; otherwise
     /// it is the pointer itself.
@@ -134,8 +106,8 @@ impl Paint {
             self.pick.float = None;
         }
         doc.buf.guard = self.guard_for_tool();
-        doc.buf.lock_alpha =
-            doc.stack.list[doc.stack.active].keep_alpha && !doc.stack.editing_mask() && !(tool.selects() || tool.kind() == ToolKind::Move);
+        // The eraser takes paint away on an alpha-locked layer too (QA-0274).
+        doc.buf.lock_alpha = doc.stack.keeps_alpha() && tool != Tool::Eraser && !(tool.selects() || tool.kind() == ToolKind::Move);
         doc.stack.lend_colours(&mut doc.buf);
         // A locked canvas shows its own colour from the first dab, not only once the stroke ends.
         let (a, o) = doc.buf.colours.as_ref().map_or((a, o), |l| (l.nearest(a), l.nearest(o)));
@@ -162,6 +134,8 @@ impl Paint {
             o,
             new_sel: false,
             mv: None,
+            mv_to: None,
+            filled: 0,
             path: vec![at],
             rest_at: at,
             rest_since: std::time::Instant::now(),
@@ -277,7 +251,7 @@ impl Paint {
         o: [u8; 4],
     ) -> Vec<(symmetry::Aff, (f32, f32), soft::Stroke)> {
         let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
-        let keep = doc.stack.list[doc.stack.active].keep_alpha && !doc.stack.editing_mask();
+        let keep = doc.stack.keeps_alpha() && t != Tool::Eraser;
         let group = soft::Group::new();
         let lean = self.canvas_lean();
         let sel = self.pick.sel;
@@ -403,8 +377,11 @@ impl Paint {
         self.follow_draw(doc, x, y, shift);
         self.show_drawn(doc);
     }
-    /// Draws and shows the points the smooth brush took in: once a frame, however many the pen sent in it.
+    /// Draws and shows what the pointer did since the last frame, once, however many points the pen sent in it: the smooth
+    /// brush's points, the place of a carried piece, an open Lasso fill.
     pub(super) fn show_drawn(&mut self, doc: &mut Doc) {
+        self.carry_on(doc);
+        self.fill_loop_on(doc);
         let sel = self.pick.sel;
         let Some(Drag::Draw(d)) = &mut self.drag else { return };
         if d.snapped || d.soft.is_empty() {
@@ -412,6 +389,17 @@ impl Paint {
         }
         soft::Stroke::show_together(d.soft.iter_mut().map(|(_, _, s)| s), &mut doc.buf, sel);
         doc.buf.keep_inside_guard();
+    }
+    /// Puts the carried piece where the pointer has taken it, with the selection round it.
+    fn carry_on(&mut self, doc: &mut Doc) {
+        let Some(Drag::Draw(d)) = &mut self.drag else { return };
+        let (Some(m), Some((x, y))) = (&mut d.mv, d.mv_to.take()) else { return };
+        if let Some(shape) = place_moved(&mut doc.buf, m, x, y, d.eo.wrap) {
+            self.pick.shape = Some(shape);
+        }
+        if self.pick.sel.is_some() {
+            self.pick.sel = Some(Rect::new(x, y, m.fl.w, m.fl.h)).filter(|r| !r.is_empty());
+        }
     }
     pub(super) fn follow_draw(&mut self, doc: &mut Doc, x: i32, y: i32, shift: bool) {
         let sel = self.pick.sel;
@@ -426,7 +414,7 @@ impl Paint {
         // A shape is drawn again on every move: the firmest press it had sets its size, so lifting the pen does not
         // thin it.
         d.tip.size = if d.tool.kind() == ToolKind::Shape { d.tip.size.max(now) } else { now };
-        let (wrap, tip) = (d.eo.wrap, d.tip);
+        let tip = d.tip;
         let eo = &d.eo;
         if d.snapped {
             return;
@@ -514,23 +502,13 @@ impl Paint {
                         let r = Rect::new(ax, ay, d.x0.max(x) - ax + 1, d.y0.max(y) - ay + 1).clip(doc.buf.w, doc.buf.h);
                         new_sel = Some(r);
                     } else if let (Some(m), Some(_)) = (&d.mv, sel) {
-                        let (nx, ny) = (m.sx + x - d.x0, m.sy + y - d.y0);
-                        if let Some(shape) = place_moved(&mut doc.buf, m, nx, ny, wrap) {
-                            self.pick.shape = Some(shape);
-                        }
-                        new_sel = Some(Rect::new(nx, ny, m.fl.w, m.fl.h));
+                        d.mv_to = Some((m.sx + x - d.x0, m.sy + y - d.y0));
                     }
                 }
                 // The layer, or the selection when there is one; the selection follows it.
                 Tool::Move => {
                     if let Some(m) = &d.mv {
-                        let (nx, ny) = (m.sx + x - d.x0, m.sy + y - d.y0);
-                        if let Some(shape) = place_moved(&mut doc.buf, m, nx, ny, wrap) {
-                            self.pick.shape = Some(shape);
-                        }
-                        if sel.is_some() {
-                            new_sel = Some(Rect::new(nx, ny, m.fl.w, m.fl.h));
-                        }
+                        d.mv_to = Some((m.sx + x - d.x0, m.sy + y - d.y0));
                     }
                 }
                 _ => {}
@@ -591,6 +569,7 @@ impl Paint {
         self.join_sel(base, new);
     }
     pub(super) fn end_draw(&mut self, doc: &mut Doc) {
+        self.carry_on(doc);
         let Some(d) = self.drag.take() else { return };
         let mut loop_fill = None;
         match d {
@@ -604,6 +583,8 @@ impl Paint {
             Drag::Draw(mut d) => {
                 let carried = d.mv.is_some() || d.sel_from.is_some();
                 if d.tool == Tool::Lasso && !carried && !d.eo.lasso_poly && d.eo.lasso_fill {
+                    // The loop so far, shown while it was open, goes: the whole loop is one step of its own.
+                    doc.buf.cancel();
                     loop_fill = Some(self.lasso_loop(doc, d.eo.smooth));
                     self.pick.outline.clear();
                     self.pick.sel_base = None;

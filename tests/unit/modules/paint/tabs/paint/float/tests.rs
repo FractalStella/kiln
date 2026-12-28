@@ -90,10 +90,27 @@ fn a_soft_piece_put_back_where_it_was_leaves_the_layer_as_it_was() {
     buf.end();
     let before = buf.px.clone();
     let shape = lasso::Shape::from_coverage(Rect::new(1, 1, 2, 1), vec![128, 255], 8, 4);
-    let m = Mv::lift(&buf, Rect::new(1, 1, 2, 1), shape, false);
+    let mut m = Mv::lift(&buf, Rect::new(1, 1, 2, 1), shape, false);
     buf.begin();
-    super::super::place_moved(&mut buf, &m, 5, 1, false);
+    super::super::place_moved(&mut buf, &mut m, 5, 1, false);
     assert_ne!(buf.px, before);
-    super::super::place_moved(&mut buf, &m, 1, 1, false);
+    super::super::place_moved(&mut buf, &mut m, 1, 1, false);
     assert_eq!(buf.px, before);
+}
+
+#[test]
+fn a_piece_carried_far_and_round_the_edge_leaves_nothing_on_the_way() {
+    for wrap in [false, true] {
+        let mut buf = layer();
+        buf.end();
+        let mut m = Mv::lift(&buf, Rect::new(1, 1, 2, 2), None, false);
+        let base = m.base.clone();
+        buf.begin();
+        for (x, y) in [(3, 1), (7, 3), (-1, -1), (5, 0)] {
+            super::super::place_moved(&mut buf, &mut m, x, y, wrap);
+        }
+        let mut want = PixBuf::new(8, 4, base.to_vec());
+        want.write_img(5, 0, &m.fl);
+        assert_eq!(buf.px, want.px, "wrap {wrap}");
+    }
 }
