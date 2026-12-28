@@ -1,6 +1,5 @@
 use super::*;
 
-#[cfg(feature = "m-engine")]
 fn two_artboards(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Paint {
     let mut paint = Paint::new(gpu, rs);
     paint.view.canvas_rect = ERect::from_min_size(pos2(50.0, 30.0), vec2(800.0, 600.0));
@@ -18,7 +17,6 @@ fn two_artboards(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Paint {
 
 /// The name tab stands on an edge of its canvas at every turn, flipped or not, outside the picture, and its name leans
 /// by at most 45 degrees.
-#[cfg(feature = "m-engine")]
 #[test]
 fn name_tabs_stay_on_their_canvas_when_the_view_is_turned_or_flipped() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
@@ -45,7 +43,6 @@ fn name_tabs_stay_on_their_canvas_when_the_view_is_turned_or_flipped() {
 
 /// A turned tab is dragged from its very edge, slowly, outward: the pointer leaves the tab before egui calls it a drag.
 /// The empty corner of its bounds takes nothing.
-#[cfg(feature = "m-engine")]
 #[test]
 fn a_turned_name_tab_is_dragged_from_its_edge() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
