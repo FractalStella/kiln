@@ -11,6 +11,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 
 | Crate | Version | Licence | What it is | What Kiln uses it for |
 |---|---|---|---|---|
+| encoding_rs | 0.8 | (MIT or Apache-2.0) and BSD-3-Clause | reads text that is not UTF-8 | dictionaries with old accents (`base::spelling`) |
 | frizbee | 0.13 | MIT | search that forgives missing letters | search as you type (`base::text::search`) |
 | humansize | 2.1 | MIT or Apache-2.0 | file sizes for people | "3.4 kB" (`base::text::size_text`) |
 | image | 0.25 | MIT or Apache-2.0 | opens and saves pictures | every picture type Kiln opens, PNG files (`pictures::open`, `pictures::save`) |
@@ -22,7 +23,9 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | serde | 1.0 | MIT or Apache-2.0 | turns data into files and back | data to save (`base::files::save_json`, `pictures::save::PictureTags`) |
 | serde_json | 1.0 | MIT or Apache-2.0 | JSON | reading and saving JSON (`base::json`, `base::files::save_json`) |
 | sha2 | 0.10 | MIT or Apache-2.0 | SHA-256 fingerprints | checking downloads (`base::text::sha256_hex`) |
+| similar | 3.3 | Apache-2.0 | compares texts | the lines that changed (`base::diff`) |
 | slug | 0.1 | MIT or Apache-2.0 | plain names | "Été" as "ete" (`base::text::slug`). Brings deunicode (BSD-3-Clause) |
+| spellbook | 0.4 | MPL-2.0 | spelling with Hunspell dictionaries | checking words and offering corrections (`base::spelling`). Its licence asks to publish changes made to its own files; Kiln makes none. Brings hashbrown and foldhash (Zlib) |
 | tempfile | 3.27 | MIT or Apache-2.0 | temporary files that clean up after themselves | safe saves (`base::files::save_file`), and folders for the tests of every piece |
 | time | 0.3 | MIT or Apache-2.0 | calendar dates | day numbers and dates (`base::time`) |
 | timeago | 0.6 | MIT or Apache-2.0 | how long ago, in words | "2 hours ago" (`base::time::ago`) |
@@ -47,6 +50,8 @@ The user said yes to these. They come in with the first piece that needs them, a
 | Crate | Why |
 |---|---|
 | atomic-write-file | does not try again when an antivirus holds a file on Windows, and replaces a link instead of the file behind it |
+| diffy | merging texts: like git, it calls edits on neighbouring lines a clash, where `base::diff::merge` keeps both |
+| lsp-server | messages of language servers: it does not know those of debuggers, and ours is 40 lines for both |
 | nucleo-matcher | search: MPL-2.0 licence and no release since 2024; frizbee is MIT and finds the same |
 
 ## On GitHub
