@@ -274,7 +274,7 @@ impl<'app> WgpuWinitApp<'app> {
 
         let wgpu_render_state = painter.render_state();
 
-        let integration = EpiIntegration::new(
+        let mut integration = EpiIntegration::new(
             egui_ctx.clone(),
             &window,
             &self.app_name,
@@ -286,6 +286,10 @@ impl<'app> WgpuWinitApp<'app> {
             None,
             wgpu_render_state.clone(),
         );
+        // KILN PATCH
+        if let Some(config) = config_to_paint_ahead(&painter, &window) {
+            integration.frame.set_wgpu_surface_config(config);
+        }
 
         {
             let event_loop_proxy = Arc::clone(&self.repaint_proxy);
@@ -402,6 +406,14 @@ impl<'app> WgpuWinitApp<'app> {
 impl WinitApp for WgpuWinitApp<'_> {
     fn egui_ctx(&self) -> Option<&egui::Context> {
         self.running.as_ref().map(|r| &r.integration.egui_ctx)
+    }
+
+    // KILN PATCH
+    fn may_paint_ahead(&self) -> bool {
+        self.running.as_ref().is_some_and(|running| {
+            let config = running.integration.frame.wgpu_surface_config();
+            config.is_some_and(|c| c.present_mode == egui_wgpu::wgpu::PresentMode::Mailbox)
+        })
     }
 
     fn window(&self, window_id: WindowId) -> Option<Arc<Window>> {
@@ -1160,6 +1172,29 @@ impl Viewport {
             }
         }
     }
+}
+
+/// KILN PATCH: how to hand frames over on Wayland so that one may be painted ahead (see [`crate::frame_ahead`]); `None`
+/// where it may not. A driver that keeps its frames in line (Fifo, eframe's default) can wait inside `present` for as
+/// long as the window is hidden. Mailbox never waits there and does not tear either.
+fn config_to_paint_ahead(
+    painter: &egui_wgpu::winit::Painter,
+    window: &Arc<Window>,
+) -> Option<egui_wgpu::SurfaceConfig> {
+    use winit::raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
+    let RawWindowHandle::Wayland(_) = window.window_handle().ok()?.as_raw() else {
+        return None;
+    };
+    // The painter keeps its surface to itself; this one is only asked what it can do.
+    let gpu = painter.render_state()?;
+    let surface = gpu.instance.create_surface(Arc::clone(window)).ok()?;
+    let modes = surface.get_capabilities(&gpu.adapter).present_modes;
+    modes
+        .contains(&egui_wgpu::wgpu::PresentMode::Mailbox)
+        .then(|| egui_wgpu::SurfaceConfig {
+            present_mode: egui_wgpu::wgpu::PresentMode::Mailbox,
+            ..painter.surface_config()
+        })
 }
 
 /// KILN PATCH: tells `crate::window_surfaces` which Wayland surface or Windows window this viewport has.
