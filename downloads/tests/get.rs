@@ -79,6 +79,21 @@ fn a_download_stops_at_once_even_when_the_server_is_silent() {
 }
 
 #[test]
+fn a_download_stops_before_the_server_has_answered() {
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/", server.local_addr().unwrap());
+    let (folder, progress) = (tempfile::tempdir().unwrap(), Arc::new(Progress::default()));
+    let window = progress.clone();
+    let start = Instant::now();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(200));
+        window.stop();
+    });
+    assert_eq!(get(&source(&url, Some("00"), 10), &folder.path().join("file"), &progress), Err(Error::Stopped));
+    assert!(start.elapsed() < Duration::from_secs(10));
+}
+
+#[test]
 fn the_time_left_is_told_once_the_speed_is_known() {
     let folder = tempfile::tempdir().unwrap();
     // 100 parts, 5 in a second: 20 seconds in all.

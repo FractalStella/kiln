@@ -15,6 +15,9 @@ use crate::get::{Error, Progress, Result, Source, get};
 use crate::place::put_in_place;
 use crate::unpack::unpack;
 
+/// The file that marks a folder as Kiln's. Without it, a folder in the place that the user chose is theirs, and never
+/// used or deleted.
+const MARK: &str = ".kiln-download";
 /// How long a program may take to tell its version. The first start is slow while a virus scanner looks at it.
 const PATIENCE: Duration = Duration::from_secs(120);
 /// How long between two looks at it.
@@ -171,7 +174,8 @@ impl Tool {
     /// The program, when this version is on the disk. `tools` is the folder for all tools, or the one that the user chose
     /// for this one.
     pub fn installed(&self, tools: &Path) -> Option<PathBuf> {
-        Some(self.folder(tools).join(&self.program)).filter(|program| program.is_file())
+        let folder = self.folder(tools);
+        Some(folder.join(&self.program)).filter(|program| folder.join(MARK).is_file() && program.is_file())
     }
 
     /// Downloads this version, unless it is there, tries it, and gives the program. Other versions stay as they are, and
@@ -187,8 +191,7 @@ impl Tool {
         let (archive, new) = (work.path().join("archive"), work.path().join("new"));
         get(&self.source, &archive, progress)?;
         progress.unpack();
-        unpack(&archive, &new)?;
-        progress.check()?;
+        unpack(&archive, &new, progress)?;
         for file in &self.unused {
             let _ = fs::remove_file(new.join(file));
         }
@@ -201,24 +204,29 @@ impl Tool {
         {
             return Err(Error::Failed(format!("{} {} does not start on this computer, so it was not kept", self.name, self.version)));
         }
+        fs::write(new.join(MARK), "Kiln downloaded this folder, and may delete it.\n")?;
         // Another Kiln can have been faster.
         if self.installed(tools).is_none() {
-            put_in_place(&new, &self.folder(tools))?;
+            let folder = self.folder(tools);
+            if folder.exists() && !folder.join(MARK).is_file() {
+                return Err(Error::Failed(format!("{} is not Kiln's folder, so it was left alone", folder.display())));
+            }
+            put_in_place(&new, &folder)?;
         }
         Ok(self.folder(tools).join(&self.program))
     }
 
-    /// Deletes the other versions, once this one is here. `keep` are those that the user or a project keeps.
-    pub fn delete_others(&self, tools: &Path, keep: &[String]) -> Result<()> {
+    /// Deletes the other versions, once this one is here. `keep` are those that the user or a project keeps. One that is
+    /// running stays until the next time.
+    pub fn delete_others(&self, tools: &Path, keep: &[String]) {
         if self.installed(tools).is_none() {
-            return Ok(());
+            return;
         }
         for other in installed(tools, &self.name) {
             if other.version != self.version && !keep.contains(&other.version) {
-                fs::remove_dir_all(tools.join(&self.name).join(other.version))?;
+                let _ = delete(tools, &self.name, &other.version);
             }
         }
-        Ok(())
     }
 
     fn folder(&self, tools: &Path) -> PathBuf {
@@ -226,11 +234,11 @@ impl Tool {
     }
 }
 
-/// Lists the versions of a program that are on the disk, for a window that shows them. It counts their files, which takes
+/// Lists the versions of a program that Kiln downloaded, for a window that shows them. It counts their files, which takes
 /// a moment.
 pub fn installed(tools: &Path, name: &str) -> Vec<Installed> {
     let Ok(folders) = fs::read_dir(tools.join(name)) else { return vec![] };
-    let folders = folders.flatten().filter(|folder| folder.path().is_dir());
+    let folders = folders.flatten().filter(|folder| folder.path().join(MARK).is_file());
     let mut found: Vec<Installed> = folders
         .filter_map(|folder| {
             let version = folder.file_name().into_string().ok().filter(|name| !name.starts_with('.'))?;
@@ -240,6 +248,19 @@ pub fn installed(tools: &Path, name: &str) -> Vec<Installed> {
         .collect();
     found.sort_by(|a, b| a.version.cmp(&b.version));
     found
+}
+
+/// Deletes a version of a program that Kiln downloaded. All of it goes, or on an error none: Windows lets nobody delete
+/// one that is running.
+pub fn delete(tools: &Path, name: &str, version: &str) -> Result<()> {
+    let home = tools.join(name);
+    if !installed(tools, name).iter().any(|found| found.version == version) {
+        return Err(Error::Failed(format!("{name} {version} is not a download of Kiln's")));
+    }
+    // What is left of it when something still holds a file goes with the next `sweep`.
+    let work = tempfile::Builder::new().prefix(WORK).tempdir_in(&home)?;
+    fs::rename(home.join(version), work.path().join("old"))?;
+    Ok(())
 }
 
 /// Starts a program to see that it works here.

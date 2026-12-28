@@ -25,6 +25,8 @@ struct Shared {
 struct List {
     entries: Vec<Entry>,
     last_id: u64,
+    /// The first download since nothing was left to do. Those before it do not count in `fraction`.
+    first_id: u64,
 }
 
 struct Entry {
@@ -52,6 +54,13 @@ pub enum State {
     Failed(String),
 }
 
+impl Download {
+    /// Tells whether it waits or runs, and nobody removed it.
+    fn is_going(&self) -> bool {
+        matches!(self.state, State::Waiting | State::Running) && !self.progress.is_stopped()
+    }
+}
+
 impl Downloads {
     /// Makes an empty list. `changed` is called when a download starts or ends, from any thread: it wakes the window.
     pub fn new(changed: impl Fn() + Send + Sync + 'static) -> Downloads {
@@ -62,13 +71,17 @@ impl Downloads {
     /// makes place for the new one.
     pub fn add(&self, name: &str, work: impl Fn(&Progress) -> Result<()> + Send + Sync + 'static) -> u64 {
         let mut list = self.lock();
-        let unfinished = |entry: &&Entry| matches!(entry.download.state, State::Waiting | State::Running);
-        if let Some(same) = list.entries.iter().filter(unfinished).find(|entry| entry.download.name == name) {
-            return same.download.id;
+        let mut going = list.entries.iter().map(|entry| &entry.download).filter(|download| download.is_going());
+        if let Some(same) = going.clone().find(|download| download.name == name) {
+            return same.id;
         }
-        list.entries.retain(|entry| entry.download.name != name);
+        let idle = going.next().is_none();
+        list.entries.retain(|entry| entry.download.name != name || entry.download.state == State::Running);
         list.last_id += 1;
         let id = list.last_id;
+        if idle {
+            list.first_id = id;
+        }
         let download = Download { id, name: name.into(), state: State::Waiting, progress: Arc::default() };
         list.entries.push(Entry { download, work: Arc::new(work) });
         drop(list);
@@ -78,13 +91,17 @@ impl Downloads {
 
     /// The downloads, in the order they were added. Those that are done or failed stay until `remove`.
     pub fn all(&self) -> Vec<Download> {
-        self.lock().entries.iter().map(|entry| entry.download.clone()).collect()
+        // One that was removed is there until its thread has ended, but nobody sees it.
+        let list = self.lock();
+        let shown = list.entries.iter().filter(|entry| !entry.download.progress.is_stopped());
+        shown.map(|entry| entry.download.clone()).collect()
     }
 
     /// How far all of them are together, from 0 to 1. None when nothing waits or runs.
     pub fn fraction(&self) -> Option<f32> {
         let all = self.all();
-        if !all.iter().any(|download| matches!(download.state, State::Waiting | State::Running)) {
+        let first = self.lock().first_id;
+        if !all.iter().any(Download::is_going) {
             return None;
         }
         let parts: Vec<f32> = all
@@ -92,8 +109,8 @@ impl Downloads {
             .filter_map(|download| match download.state {
                 State::Waiting => Some(0.0),
                 State::Running => Some(download.progress.fraction().unwrap_or(0.0)),
-                State::Done => Some(1.0),
-                State::Failed(_) => None,
+                State::Done if download.id >= first => Some(1.0),
+                State::Done | State::Failed(_) => None,
             })
             .collect();
         Some(parts.iter().sum::<f32>() / parts.len() as f32)
@@ -150,14 +167,9 @@ impl Downloads {
     /// Notes how a download ended.
     fn end(&self, id: u64, how: Result<()>) {
         let mut list = self.lock();
-        match how {
-            Err(Error::Stopped) => list.entries.retain(|entry| entry.download.id != id),
-            how => {
-                let state = how.map_or_else(|e| State::Failed(e.to_string()), |()| State::Done);
-                if let Some(entry) = list.entries.iter_mut().find(|entry| entry.download.id == id) {
-                    entry.download.state = state;
-                }
-            }
+        list.entries.retain(|entry| entry.download.id != id || !entry.download.progress.is_stopped());
+        if let Some(entry) = list.entries.iter_mut().find(|entry| entry.download.id == id) {
+            entry.download.state = how.map_or_else(|e| State::Failed(e.to_string()), |()| State::Done);
         }
         drop(list);
         self.start_next();

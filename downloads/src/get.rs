@@ -4,7 +4,7 @@ use std::fmt;
 use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
-use std::sync::mpsc::{RecvTimeoutError, sync_channel};
+use std::sync::mpsc::{RecvTimeoutError, SyncSender, sync_channel};
 use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -78,8 +78,13 @@ impl Progress {
         self.stop.store(true, Relaxed);
     }
 
+    /// Tells whether the job was asked to stop.
+    pub fn is_stopped(&self) -> bool {
+        self.stop.load(Relaxed)
+    }
+
     pub(crate) fn check(&self) -> Result<()> {
-        if self.stop.load(Relaxed) { Err(Error::Stopped) } else { Ok(()) }
+        if self.is_stopped() { Err(Error::Stopped) } else { Ok(()) }
     }
 
     /// The file is here. What follows cannot be counted.
@@ -143,50 +148,44 @@ impl From<std::io::Error> for Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+/// What the thread that listens to the server passes on.
+enum Heard {
+    /// The answer began. The size is 0 when the server does not say.
+    Size(u64),
+    Bytes(Vec<u8>),
+    End,
+}
+
 /// Downloads a file to `to`, in a folder that exists. The file appears there only when it is whole and checked.
 pub fn get(source: &Source, to: &Path, progress: &Progress) -> Result<()> {
-    let lost = |e: ureq::Error| Error::Failed(format!("The download failed ({e})"));
-    let request = ureq::get(&source.url).header("User-Agent", "kiln").config();
-    let request = request.https_only(source.sha256.is_none()).timeout_connect(Some(PATIENCE)).timeout_recv_response(Some(PATIENCE)).build();
-    let answer = request.call().map_err(lost)?;
-    let mut body = answer.into_body();
-    progress.start(body.content_length().unwrap_or(0));
-
-    // The server is read from a thread of its own, so that Kiln can stop waiting for it.
-    let (send, parts) = sync_channel(16);
-    let limit = source.most;
+    progress.start(0);
+    // The server is heard from a thread of its own, so that Kiln can stop waiting for it.
+    let (send, heard) = sync_channel(16);
+    let asked = source.clone();
     thread::spawn(move || {
-        let mut reader = body.with_config().limit(limit).reader();
-        loop {
-            let mut part = vec![0; 1 << 16];
-            let read = reader.read(&mut part).map(|size| {
-                part.truncate(size);
-                part
-            });
-            let last = !matches!(&read, Ok(part) if !part.is_empty());
-            if send.send(read).is_err() || last {
-                return;
-            }
+        if let Err(e) = listen(&asked, &send) {
+            let _ = send.send(Err(e));
         }
     });
 
     let mut file = NamedTempFile::new_in(to.parent().unwrap_or(Path::new(".")))?;
     let mut digest = Sha256::new();
-    let mut heard = Instant::now();
+    let mut last = Instant::now();
     loop {
         progress.check()?;
-        let part = match parts.recv_timeout(LOOK) {
-            Ok(part) => part.map_err(|e| Error::Failed(format!("The download stopped halfway ({e})")))?,
-            Err(RecvTimeoutError::Timeout) if heard.elapsed() < PATIENCE => continue,
-            Err(_) => return Err(Error::Failed("The server stopped answering".into())),
-        };
-        if part.is_empty() {
-            break;
+        match heard.recv_timeout(LOOK) {
+            Ok(Ok(Heard::Size(total))) => progress.start(total),
+            Ok(Ok(Heard::Bytes(bytes))) => {
+                file.write_all(&bytes)?;
+                digest.update(&bytes);
+                progress.add(bytes.len());
+            }
+            Ok(Ok(Heard::End)) => break,
+            Ok(Err(e)) => return Err(e),
+            Err(RecvTimeoutError::Timeout) if last.elapsed() < PATIENCE => continue,
+            Err(_) => return Err(Error::Failed("The server does not answer".into())),
         }
-        heard = Instant::now();
-        file.write_all(&part)?;
-        digest.update(&part);
-        progress.add(part.len());
+        last = Instant::now();
     }
     let sha256 = format!("{:x}", digest.finalize());
     if source.sha256.as_ref().is_some_and(|right| !right.eq_ignore_ascii_case(&sha256)) {
@@ -194,4 +193,27 @@ pub fn get(source: &Source, to: &Path, progress: &Progress) -> Result<()> {
     }
     file.persist(to).map_err(|e| Error::from(e.error))?;
     Ok(())
+}
+
+/// Asks the server for the file, and passes on what it sends until nobody wants it any more.
+fn listen(source: &Source, send: &SyncSender<Result<Heard>>) -> Result<()> {
+    let request = ureq::get(&source.url).header("User-Agent", "kiln").config();
+    let request = request.https_only(source.sha256.is_none()).timeout_connect(Some(PATIENCE)).timeout_recv_response(Some(PATIENCE));
+    // Only so that this thread ends one day when the server falls silent: `get` gives up long before.
+    let request = request.timeout_recv_body(Some(Duration::from_secs(24 * 3600))).build();
+    let answer = request.call().map_err(|e| Error::Failed(format!("The download failed ({e})")))?;
+    let mut body = answer.into_body();
+    if send.send(Ok(Heard::Size(body.content_length().unwrap_or(0)))).is_err() {
+        return Ok(());
+    }
+    let mut reader = body.with_config().limit(source.most).reader();
+    loop {
+        let mut bytes = vec![0; 1 << 16];
+        let size = reader.read(&mut bytes).map_err(|e| Error::Failed(format!("The download stopped halfway ({e})")))?;
+        bytes.truncate(size);
+        let heard = if size == 0 { Heard::End } else { Heard::Bytes(bytes) };
+        if send.send(Ok(heard)).is_err() || size == 0 {
+            return Ok(());
+        }
+    }
 }

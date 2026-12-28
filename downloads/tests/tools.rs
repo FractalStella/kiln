@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use common::{names, serve, sha256, zip};
 use kiln_downloads::get::{Error, Progress, Source};
-use kiln_downloads::tools::{BLENDER, Tool, blender, blender_version, butler, checksum, ffmpeg, git, installed, steamcmd};
+use kiln_downloads::tools::{BLENDER, Tool, blender, blender_version, butler, checksum, delete, ffmpeg, git, installed, steamcmd};
 
 /// A tool that is a script. `lines` is what it does when Kiln tries it: for Windows, and for Linux.
 fn tool(version: &str, lines: [&str; 2]) -> Tool {
@@ -46,7 +46,7 @@ fn a_tool_is_downloaded_once() {
     let program = one.install(at.path(), &progress).unwrap();
     assert!(program.is_file() && program.starts_with(at.path().join("tool").join("1")) && progress.is_unpacking());
     assert_eq!(names(program.parent().unwrap()).len(), 1, "without what is never used");
-    assert_eq!(installed(at.path(), "tool")[0].size, fs::metadata(&program).unwrap().len());
+    assert!(installed(at.path(), "tool")[0].size >= fs::metadata(&program).unwrap().len());
 
     let mut gone = one.clone();
     gone.source.url = "http://127.0.0.1:1/".into();
@@ -63,11 +63,33 @@ fn versions_stand_side_by_side_until_the_new_one_works() {
     let broken = tool("4", BROKEN);
     let Err(Error::Failed(why)) = broken.install(at.path(), &progress) else { panic!("it does not work") };
     assert!(why.contains("tool 4 does not start"), "{why}");
-    broken.delete_others(at.path(), &[]).unwrap();
+    broken.delete_others(at.path(), &[]);
     assert_eq!((versions(at.path()), names(&at.path().join("tool"))), (vec!["1".into(), "2".into(), "3".into()], versions(at.path())));
 
-    tool("3", WORKS).delete_others(at.path(), &["1".into()]).unwrap();
+    tool("3", WORKS).delete_others(at.path(), &["1".into()]);
     assert_eq!(versions(at.path()), ["1", "3"], "one is kept by the user");
+    delete(at.path(), "tool", "1").unwrap();
+    assert_eq!(names(&at.path().join("tool")), ["3"]);
+}
+
+#[test]
+fn what_kiln_did_not_download_is_never_touched() {
+    let at = tempfile::tempdir().unwrap();
+    // The user chose a folder where they have a "tool" folder of their own.
+    for theirs in ["my game", "2"] {
+        fs::create_dir_all(at.path().join("tool").join(theirs)).unwrap();
+        fs::write(at.path().join("tool").join(theirs).join("work.txt"), "theirs").unwrap();
+    }
+    let progress = Progress::default();
+    let one = tool("1", WORKS);
+    one.install(at.path(), &progress).unwrap();
+    assert!(tool("2", WORKS).install(at.path(), &progress).is_err(), "the place is taken");
+    one.delete_others(at.path(), &[]);
+    for wrong in ["my game", "2", "..", ""] {
+        assert!(delete(at.path(), "tool", wrong).is_err(), "{wrong:?}");
+    }
+    assert_eq!((versions(at.path()), names(&at.path().join("tool"))), (vec!["1".into()], vec!["1".into(), "2".into(), "my game".into()]));
+    assert!(at.path().join("tool/my game/work.txt").exists() && at.path().join("tool/2/work.txt").exists());
 }
 
 #[test]

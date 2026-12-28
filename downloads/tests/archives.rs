@@ -6,6 +6,7 @@ use std::fs;
 use std::io::Write;
 
 use common::{gzip, names, tar, zip};
+use kiln_downloads::get::{Error, Progress};
 use kiln_downloads::place::{delete_old, put_in_place};
 use kiln_downloads::unpack::unpack;
 
@@ -18,7 +19,7 @@ fn every_kind_of_archive_is_unpacked() {
     for (n, bytes) in archives.iter().enumerate() {
         let (archive, into) = (folder.path().join(format!("{n}")), folder.path().join(format!("{n}-out")));
         fs::write(&archive, bytes).unwrap();
-        unpack(&archive, &into).unwrap_or_else(|e| panic!("archive {n}: {e}"));
+        unpack(&archive, &into, &Progress::default()).unwrap_or_else(|e| panic!("archive {n}: {e}"));
         assert_eq!(fs::read_to_string(into.join("bin/tool")).unwrap(), "hi");
         #[cfg(unix)]
         {
@@ -35,8 +36,20 @@ fn an_archive_never_writes_outside_its_folder() {
     for (n, bytes) in archives.iter().enumerate() {
         let archive = folder.path().join("archive");
         fs::write(&archive, bytes).unwrap();
-        assert!(unpack(&archive, &folder.path().join("into")).is_err(), "archive {n}");
+        assert!(unpack(&archive, &folder.path().join("into"), &Progress::default()).is_err(), "archive {n}");
         assert!(!folder.path().join("out.txt").exists());
+    }
+}
+
+#[test]
+fn unpacking_can_be_stopped() {
+    let folder = tempfile::tempdir().unwrap();
+    let progress = Progress::default();
+    progress.stop();
+    for bytes in [zip(&[("a", "hi")]), gzip(&tar("a", "hi"))] {
+        let archive = folder.path().join("archive");
+        fs::write(&archive, bytes).unwrap();
+        assert_eq!(unpack(&archive, &folder.path().join("into"), &progress), Err(Error::Stopped));
     }
 }
 

@@ -107,7 +107,25 @@ fn a_removed_one_stops_and_makes_place() {
     wait_until("the server answered", || all.all()[0].progress.fraction().is_some());
     all.add("d", |_| Ok(()));
     all.remove(ids[0]);
+    assert_eq!(states(&all)[0].0, "b", "it is gone at once");
     wait_until("d had its turn", || states(&all) == [("b".into(), State::Running), ("d".into(), State::Done)]);
+}
+
+#[test]
+fn one_that_was_removed_can_be_asked_for_again_at_once() {
+    let all = Downloads::new(|| {});
+    let (end, first) = work();
+    let id = all.add("a", first);
+    all.remove(id);
+    let again = all.add("a", |_| Ok(()));
+    assert_ne!(again, id);
+    wait_until("the new one is done", || states(&all) == [("a".into(), State::Done)]);
+    end.send(Ok(())).unwrap();
+    let (end, next) = work();
+    all.add("b", next);
+    assert_eq!(all.fraction(), Some(0.0), "what was done before does not count");
+    end.send(Ok(())).unwrap();
+    wait_until("b is done", || states(&all) == [("a".into(), State::Done), ("b".into(), State::Done)]);
 }
 
 #[test]
