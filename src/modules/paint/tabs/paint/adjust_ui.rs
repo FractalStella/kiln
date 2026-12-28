@@ -328,9 +328,7 @@ impl Paint {
     }
 
     fn adjust_apply(&mut self, doc: &mut Doc) {
-        if self.live.is_none() {
-            return;
-        }
+        let Some(kind) = self.live.as_ref().map(|l| l.kind) else { return };
         let want = Some(self.adjust.clone());
         if self.live.as_ref().is_some_and(|l| l.shown != want) {
             self.adjust_show(doc, want);
