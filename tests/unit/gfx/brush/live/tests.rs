@@ -42,7 +42,7 @@ fn only_brushes_that_ask_mix_like_pigment() {
     assert!(pigment_mixing(&b));
 }
 
-/// The built-in brushes mix digitally, as Krita's do (owner, 2026-12-21), but for the Clip Studio style ones whose
+/// The built-in brushes mix digitally, as Krita's do (owner, 2026-12-21), but for the ones like Clip Studio's whose
 /// counterparts mix perceptually. A smear always mixes digitally, so none of those smears.
 #[test]
 fn only_the_brushes_whose_counterparts_mix_like_paint_do() {
