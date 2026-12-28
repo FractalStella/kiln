@@ -142,13 +142,13 @@ impl Buttons {
                 let off = self.choices_off.as_deref();
                 theme::enabled_group(ui, off.is_none(), off.unwrap_or_default(), |ui| {
                     for (i, (label, tip)) in self.others.iter().enumerate() {
-                        if theme::quiet_button(ui, label, tip).clicked() {
+                        if theme::framed_button(ui, label, tip).clicked() {
                             answer = Answer::Other(i);
                         }
                     }
                 });
                 if !self.more.is_empty() {
-                    let button = theme::quiet_button(ui, "More ▾", "");
+                    let button = theme::framed_button(ui, "More ▾", "");
                     menu::of(&button).show(|ui| {
                         for (i, (label, tip, off)) in self.more.iter().enumerate() {
                             let row = |ui: &mut Ui| menu::item(ui, "", label).on_hover_text(tip);
@@ -165,7 +165,7 @@ impl Buttons {
                         answer = Answer::Main;
                     }
                     if !self.cancel.is_empty() {
-                        let button = |ui: &mut Ui| theme::quiet_button(ui, &format!("{}  Esc", self.cancel), "");
+                        let button = |ui: &mut Ui| theme::framed_button(ui, &format!("{}  Esc", self.cancel), "");
                         let resp = theme::enabled_group(ui, self.stay.is_none(), self.stay.as_deref().unwrap_or_default(), button).inner;
                         if resp.clicked() {
                             answer = Answer::Cancel;

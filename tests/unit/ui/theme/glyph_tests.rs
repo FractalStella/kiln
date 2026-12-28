@@ -76,6 +76,7 @@ fn labels_pick_their_icon_and_colour() {
         ("Search  Ctrl K", "search"),
         ("Keyboard shortcuts", "keyboard"),
         ("Cancel", "close"),
+        ("Don't save", "delete"),
         ("Close other tabs", "close"),
         ("Clear-cut", ""),
         ("Additional words", ""),
