@@ -79,6 +79,17 @@ fn a_download_stops_at_once_even_when_the_server_is_silent() {
 }
 
 #[test]
+fn one_bar_can_count_several_files() {
+    let (folder, progress) = (tempfile::tempdir().unwrap(), Progress::default());
+    progress.expect(400);
+    for (file, fraction) in [("a", 0.25), ("b", 0.5)] {
+        let bytes = vec![7; 100];
+        get(&source(&serve(bytes.clone(), false), Some(&sha256(&bytes)), 1000), &folder.path().join(file), &progress).unwrap();
+        assert_eq!(progress.fraction(), Some(fraction));
+    }
+}
+
+#[test]
 fn a_download_stops_before_the_server_has_answered() {
     let server = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/", server.local_addr().unwrap());

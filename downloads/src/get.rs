@@ -36,6 +36,8 @@ pub struct Source {
 pub struct Progress {
     got: AtomicU64,
     total: AtomicU64,
+    /// The size of all files together, when one job gets several. 0 when it gets one.
+    expected: AtomicU64,
     stop: AtomicBool,
     unpacking: AtomicBool,
     speed: Mutex<Speed>,
@@ -92,12 +94,23 @@ impl Progress {
         self.unpacking.store(true, Relaxed);
     }
 
+    /// Counts the files that follow as one, so that the bar fills once for all of them. `total` is their size together.
+    pub fn expect(&self, total: u64) {
+        self.got.store(0, Relaxed);
+        self.total.store(total, Relaxed);
+        self.expected.store(total, Relaxed);
+    }
+
     /// Begins to count a file of this size, 0 when the server does not say.
     fn start(&self, total: u64) {
         self.unpacking.store(false, Relaxed);
-        self.got.store(0, Relaxed);
-        self.total.store(total, Relaxed);
-        *self.speed.lock().unwrap_or_else(PoisonError::into_inner) = Speed { since: Some((Instant::now(), 0)), now: None };
+        let mut speed = self.speed.lock().unwrap_or_else(PoisonError::into_inner);
+        if self.expected.load(Relaxed) == 0 {
+            self.got.store(0, Relaxed);
+            self.total.store(total, Relaxed);
+            speed.now = None;
+        }
+        speed.since = Some((Instant::now(), self.got.load(Relaxed)));
     }
 
     /// Counts what arrived, and measures the speed once in a second. A new measure weighs little, so that the time left

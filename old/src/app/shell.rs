@@ -258,8 +258,6 @@ mod file_tabs;
 mod linked;
 #[path = "shell/messages.rs"]
 mod messages;
-#[path = "shell/pinned_version.rs"]
-mod pinned_version;
 #[path = "shell/projects_ui.rs"]
 mod projects_ui;
 use projects_ui::FileScan;

@@ -25,7 +25,8 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | png | 0.18 | MIT or Apache-2.0 | the PNG format | the print size and kind of a PNG (`pictures::save::png_tagged`) |
 | resvg | 0.51 | MIT or Apache-2.0 | draws SVG files | SVG files as pixels (`pictures::svg`) |
 | sanitize-filename | 0.6 | MIT | file names that every system accepts | titles as file names (`base::text::file_name`) |
-| serde | 1.0 | MIT or Apache-2.0 | turns data into files and back | data to save (`base::files::save_json`, `pictures::save::PictureTags`) |
+| semver | 1.0 | MIT or Apache-2.0 | version numbers | which version of Kiln is newer (`updates::list`) |
+| serde | 1.0 | MIT or Apache-2.0 | turns data into files and back | data to save (`base::files::save_json`, `pictures::save::PictureTags`), the list of versions (`updates::list`) |
 | serde_json | 1.0 | MIT or Apache-2.0 | JSON | reading and saving JSON (`base::json`, `base::files::save_json`) |
 | sha2 | 0.10 | MIT or Apache-2.0 | SHA-256 fingerprints | fingerprints of texts and files (`base::text::sha256_hex`), checking downloads while they arrive (`downloads::get`) |
 | similar | 3.3 | Apache-2.0 | compares texts | the lines that changed (`base::diff`) |
@@ -35,7 +36,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | tempfile | 3.27 | MIT or Apache-2.0 | temporary files that clean up after themselves | safe saves (`base::files::save_file`), texts for git to merge (`git::merge`), downloads that are not whole yet (`downloads::get`), and folders for the tests of every piece |
 | time | 0.3 | MIT or Apache-2.0 | calendar dates | day numbers and dates (`base::time`) |
 | timeago | 0.6 | MIT or Apache-2.0 | how long ago, in words | "2 hours ago" (`base::time::ago`) |
-| ureq | 3.6 | MIT or Apache-2.0 | asks things over the internet | signing in to GitHub (`auth::github`), downloads (`downloads::get`). Brings rustls and aws-lc for safe connections (ISC, Apache-2.0, MIT, BSD-3-Clause) and Mozilla's list of trusted sites (CDLA-Permissive-2.0) |
+| ureq | 3.6 | MIT or Apache-2.0 | asks things over the internet | signing in to GitHub (`auth::github`), downloads (`downloads::get`), the list of versions (`updates::list`). Brings rustls and aws-lc for safe connections (ISC, Apache-2.0, MIT, BSD-3-Clause) and Mozilla's list of trusted sites (CDLA-Permissive-2.0) |
 | walkdir | 3.1 | MIT or Unlicense | goes through folders | listing and copying folders (`base::files`), the space a program takes (`downloads::tools`) |
 | which | 8.0 | MIT | finds a program by its name | the user's code editor (`system::programs::editor_command`) |
 | zip | 9.10 | MIT | zip archives | unpacking them (`downloads::unpack`) |

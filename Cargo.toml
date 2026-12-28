@@ -1,5 +1,9 @@
 # The clean folders of the architecture rework (README.md). old/ is only a source to move from and is never built.
 [workspace]
-members = ["base", "pictures", "system", "auth", "git", "downloads"]
+members = ["base", "pictures", "system", "auth", "git", "downloads", "updates"]
 exclude = ["old"]
 resolver = "3"
+
+# Checking a big file takes seconds without this, in every debug build and test.
+[profile.dev.package.sha2]
+opt-level = 3

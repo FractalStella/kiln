@@ -4,10 +4,11 @@ mod common;
 
 use std::fs;
 use std::io::Write;
+use std::path::Path;
 
 use common::{gzip, names, tar, zip};
 use kiln_downloads::get::{Error, Progress};
-use kiln_downloads::place::{delete_old, put_in_place};
+use kiln_downloads::place::{delete_old, has_old, put_in_place, swap, take_back};
 use kiln_downloads::unpack::unpack;
 
 #[test]
@@ -73,6 +74,30 @@ fn a_new_file_or_folder_takes_the_place_of_the_old_one() {
     assert_eq!(names(&target), ["b"], "so the old one stays");
     delete_old(&target);
     assert_eq!(names(at.path()), ["folder", "target"]);
+}
+
+#[test]
+fn the_old_one_can_come_back() {
+    let folder = tempfile::tempdir().unwrap();
+    let target = folder.path().join("kiln.exe");
+    let new = folder.path().join("new");
+    let write = |path: &Path, text: &str, is_folder: bool| {
+        let _ = if is_folder { fs::create_dir(path).and_then(|()| fs::write(path.join("a"), text)) } else { fs::write(path, text) };
+    };
+    for is_folder in [false, true] {
+        let read = || fs::read_to_string(if is_folder { target.join("a") } else { target.clone() }).unwrap();
+        write(&target, "old", is_folder);
+        write(&new, "new", is_folder);
+        assert!(swap(&folder.path().join("nothing"), &target).is_err());
+        assert_eq!((read(), has_old(&target)), ("old".into(), false), "there is no new one");
+        swap(&new, &target).unwrap();
+        assert_eq!((read(), has_old(&target)), ("new".into(), true));
+        for _ in 0..2 {
+            take_back(&target).unwrap();
+            assert_eq!((read(), names(folder.path())), ("old".into(), vec!["kiln.exe".into()]));
+        }
+        let _ = if is_folder { fs::remove_dir_all(&target) } else { fs::remove_file(&target) };
+    }
 }
 
 #[test]

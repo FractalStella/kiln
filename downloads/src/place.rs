@@ -15,28 +15,66 @@ pub fn put_in_place(new: &Path, target: &Path) -> Result<()> {
     if !target.exists() || (cfg!(unix) && target.is_file()) {
         return rename(new, target);
     }
-    // Windows lets nobody replace a program that runs, but it can get another name.
-    let old = old_name(target);
-    delete_old(target);
-    rename(target, &old)?;
-    rename(new, target).inspect_err(|_| {
-        let _ = rename(&old, target);
-    })?;
+    swap(new, target)?;
     delete_old(target);
     Ok(())
 }
 
-/// Deletes what `put_in_place` moved aside. A program that was running then can only be deleted after it ended, so Kiln
-/// does this for itself when it starts.
-pub fn delete_old(target: &Path) {
-    let old = old_name(target);
-    let _ = if old.is_dir() { fs::remove_dir_all(old) } else { fs::remove_file(old) };
+/// Does the same as `put_in_place`, and keeps the old one beside it, for `take_back` or `delete_old`.
+pub fn swap(new: &Path, target: &Path) -> Result<()> {
+    let old = beside(target, "old");
+    delete_old(target);
+    if cfg!(unix) && target.is_file() {
+        // This way there is a program at `target` at every moment, even when the computer goes off.
+        fs::hard_link(target, &old).or_else(|_| fs::copy(target, &old).map(|_| ()))?;
+        return rename(new, target).inspect_err(|_| delete_old(target));
+    }
+    // Windows lets nobody replace a program that runs, but it can get another name.
+    rename(target, &old)?;
+    rename(new, target).inspect_err(|_| {
+        let _ = rename(&old, target);
+    })
 }
 
-/// The name of the old one while it is aside: `kiln.exe.old`.
-fn old_name(target: &Path) -> PathBuf {
+/// Puts the one that `swap` kept back in its place. Without one, nothing happens.
+pub fn take_back(target: &Path) -> Result<()> {
+    let (old, bad) = (beside(target, "old"), beside(target, "bad"));
+    if !old.exists() {
+        return Ok(());
+    }
+    if target.exists() && !(cfg!(unix) && target.is_file()) {
+        delete(&bad);
+        rename(target, &bad)?;
+    }
+    rename(&old, target).inspect_err(|_| {
+        let _ = rename(&bad, target);
+    })?;
+    delete(&bad);
+    Ok(())
+}
+
+/// Tells whether an old one is still beside this.
+pub fn has_old(target: &Path) -> bool {
+    beside(target, "old").exists()
+}
+
+/// Deletes what was moved aside. A program that was running then can only be deleted after it ended, so Kiln does this
+/// for itself when it starts.
+pub fn delete_old(target: &Path) {
+    delete(&beside(target, "old"));
+    delete(&beside(target, "bad"));
+}
+
+/// Deletes a file or a folder, if it is there and nothing holds it.
+fn delete(path: &Path) {
+    let _ = if path.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) };
+}
+
+/// The name of one that is aside: `kiln.exe.old`.
+fn beside(target: &Path, ending: &str) -> PathBuf {
     let mut name = target.as_os_str().to_owned();
-    name.push(".old");
+    name.push(".");
+    name.push(ending);
     name.into()
 }
 
