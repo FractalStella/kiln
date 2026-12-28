@@ -26,13 +26,22 @@ pub fn swap(new: &Path, target: &Path) -> Result<()> {
     delete_old(target);
     if cfg!(unix) && target.is_file() {
         // This way there is a program at `target` at every moment, even when the computer goes off.
-        fs::hard_link(target, &old).or_else(|_| fs::copy(target, &old).map(|_| ()))?;
+        // A disk that knows no links gets a copy, which has the name of the old one only when it is whole.
+        let part = beside(target, "part");
+        let copy = || fs::copy(target, &part).and_then(|_| fs::rename(&part, &old)).inspect_err(|_| delete(&part));
+        fs::hard_link(target, &old).or_else(|_| copy())?;
         return rename(new, target).inspect_err(|_| delete_old(target));
     }
-    // Windows lets nobody replace a program that runs, but it can get another name.
-    rename(target, &old)?;
-    rename(new, target).inspect_err(|_| {
-        let _ = rename(&old, target);
+    // Windows lets nobody replace a program that runs, but it can get another name. For an instant there is none at
+    // `target`. A virus scanner that holds the new one would make that seconds, so it is waited for before.
+    let next = beside(target, "next");
+    delete(&next);
+    rename(new, &next)?;
+    rename(target, &old).and_then(|()| rename(&next, target)).inspect_err(|_| {
+        if !target.exists() {
+            let _ = rename(&old, target);
+        }
+        delete(&next);
     })
 }
 
@@ -62,7 +71,9 @@ pub fn has_old(target: &Path) -> bool {
 /// for itself when it starts.
 pub fn delete_old(target: &Path) {
     delete(&beside(target, "old"));
-    delete(&beside(target, "bad"));
+    for left in ["bad", "next", "part"] {
+        delete(&beside(target, left));
+    }
 }
 
 /// Deletes a file or a folder, if it is there and nothing holds it.

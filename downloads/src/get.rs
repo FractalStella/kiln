@@ -204,6 +204,8 @@ pub fn get(source: &Source, to: &Path, progress: &Progress) -> Result<()> {
     if source.sha256.as_ref().is_some_and(|right| !right.eq_ignore_ascii_case(&sha256)) {
         return Err(Error::Damaged);
     }
+    // Without this, a computer that goes off soon after could leave a file with holes.
+    file.as_file().sync_all()?;
     file.persist(to).map_err(|e| Error::from(e.error))?;
     Ok(())
 }

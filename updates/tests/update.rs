@@ -139,7 +139,7 @@ fn a_new_kiln_that_opens_stays() {
 #[test]
 fn the_old_kiln_comes_back_when_the_new_one_does_not_open() {
     let old = Old::new();
-    for (new, patience, why) in [("breaks", LONG, "ended before"), ("hangs", Duration::from_secs(3), "did not open its window")] {
+    for (new, patience, why) in [("breaks", LONG, "ended before"), ("hangs", Duration::from_secs(10), "did not open its window")] {
         old.prepare(itself());
         let start = old.start(new, patience);
         assert!(matches!(&start, Start::NotUpdated(said) if said.contains(why)), "{start:?}");
@@ -193,6 +193,17 @@ fn an_update_that_was_cut_off_is_taken_back() {
         assert!(matches!(old.start("opens", LONG), Start::NotUpdated(why) if why.contains("stopped during the update")));
         old.check_unchanged();
     }
+}
+
+#[test]
+fn a_new_download_first_puts_the_old_kiln_back() {
+    let old = Old::new();
+    old.note(true);
+    fs::write(old.update_folder().join("settings/0"), "old settings").unwrap();
+    fs::rename(&old.kiln.program, old.folder.path().join("kiln.exe.old")).unwrap();
+    fs::write(&old.kiln.program, "the new Kiln").unwrap();
+    old.prepare(itself());
+    assert_eq!(old.read("kiln.exe").unwrap(), "the old Kiln");
 }
 
 #[test]

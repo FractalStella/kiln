@@ -5,7 +5,7 @@
 //! The new one gives the sign (`started`). Without it, the old one comes back.
 //!
 //! The engine and the Blender scripts have a folder for each version, and each Kiln uses its own. So only the program
-//! changes places, and never without what it needs.
+//! changes places, after what it needs has arrived.
 //!
 //! A note on the disk says how far this is, for when the computer goes off in the middle.
 
@@ -85,7 +85,8 @@ impl Kiln {
         let Ok(_lock) = self.lock() else {
             return Err(Error::Failed("Another Kiln is being updated at this moment".into()));
         };
-        self.forget()?;
+        // Also when the last update could not be put back yet.
+        self.put_back()?;
         let missing = || update.tools.iter().filter(|tool| tool.installed(&self.tools).is_none());
         progress.expect(update.program.most + missing().map(|tool| tool.source.most).sum::<u64>());
         get(&update.program, &self.new_program(), progress)?;
