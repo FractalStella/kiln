@@ -11,6 +11,8 @@ const HEAD: f32 = 22.0;
 const HEAD_MIN_W: f32 = 70.0;
 const HEAD_ROUND: f32 = 4.0;
 const HEAD_PAD: f32 = 6.0;
+/// A tab turned by less than this, in radians, is upright: quarter turns leave a rounding remainder.
+const UPRIGHT_WITHIN: f32 = 1e-4;
 const FIRST_SLOT: usize = 2;
 
 /// A canvas's name tab: a strip `HEAD` tall standing on an edge of the canvas, turned with it.
@@ -40,9 +42,9 @@ impl Header {
     fn draw(&self, painter: &egui::Painter, name: &str, fill: Color32, ink: Color32) {
         let strip = ERect::from_center_size(self.point(self.width * 0.5, HEAD * 0.5), vec2(self.width, HEAD));
         painter.add(egui::epaint::RectShape::filled(strip, HEAD_ROUND, fill).with_angle(self.angle));
-        // Shortened, not clipped: a clip is always upright.
+        // Shortened as on the document tabs, not clipped: a clip is always upright.
         let font = egui::FontId::proportional(crate::theme::text::BODY);
-        let name = crate::theme::elide(painter, name, &font, self.width - HEAD_PAD * 2.0, false);
+        let name = crate::theme::elide(painter, name, &font, self.width - HEAD_PAD * 2.0, true);
         let text = painter.layout_no_wrap(name, font, ink);
         let at = self.point(HEAD_PAD, (HEAD + text.size().y) * 0.5);
         painter.add(egui::epaint::TextShape::new(at, text, ink).with_angle(self.angle));
@@ -169,6 +171,15 @@ impl Paint {
         Header { at: from, angle: self.view.rot + turns * quarter, width: (corners[(n + 1) % 4] - from).length().max(HEAD_MIN_W) }
     }
 
+    /// Whether a name tab takes the pointer this frame. egui's areas are upright, so a turned tab has its bounds as its
+    /// area only while the pointer is on the tab itself, or the empty corners would cover the canvas: from the press
+    /// to the release it is the tab the press began on, and with no pointer (touch) every tab waits for one.
+    fn head_takes(&self, id: u32, head: &Header, press: Option<Pos2>, down: bool, pointer: Option<Pos2>) -> bool {
+        head.angle.abs() < UPRIGHT_WITHIN
+            || self.board.head_held == Some(id)
+            || (press.is_none() && !down && self.board.head_held.is_none() && pointer.is_none_or(|p| head.contains(p)))
+    }
+
     /// Fits every canvas of the board in the view.
     pub(super) fn fit_board(&mut self) {
         let Some(first) = self.board.board_rects.first().map(|(_, r)| *r) else { return };
@@ -293,6 +304,13 @@ impl Paint {
         let rect = self.view.canvas_rect;
         let painter = ui.painter_at(rect);
         let rects = self.board.board_rects.clone();
+        let (press, down, pointer) = ui.ctx().input(|i| {
+            let p = &i.pointer;
+            (p.any_pressed().then(|| p.press_origin().or(p.latest_pos())).flatten(), p.any_down(), p.latest_pos())
+        });
+        if let Some(at) = press {
+            self.board.head_held = rects.iter().rev().find(|(_, r)| self.header_of(*r).contains(at)).map(|(id, _)| *id);
+        }
         let mut picked = None;
         let mut moved: Option<(u32, [i32; 2])> = None;
         for (id, r) in rects.iter() {
@@ -306,11 +324,8 @@ impl Paint {
             if !bounds.intersects(rect) {
                 continue;
             }
-            // egui's areas are upright: a turned tab takes the pointer only while it is on the tab itself, or the empty
-            // corners of its bounds would cover the canvas.
             let key = egui::Id::unique(("paint_board_head", *id));
-            let ctx = ui.ctx();
-            let takes = head.angle == 0.0 || ctx.is_being_dragged(key) || ctx.pointer_latest_pos().is_some_and(|p| head.contains(p));
+            let takes = self.head_takes(*id, &head, press, down, pointer);
             let resp = takes.then(|| ui.interact(bounds, key, Sense::click_and_drag()));
             let fill = if is_cur {
                 crate::theme::SELECTED
@@ -324,7 +339,7 @@ impl Paint {
             let Some(resp) = resp else { continue };
             let resp = resp
                 .on_hover_cursor(egui::CursorIcon::Grab)
-                .on_hover_text("Drag to move this canvas on the board, double-click to rename it");
+                .on_hover_text(format!("{name}\nDrag to move this canvas, double-click to rename it"));
             if resp.clicked() || resp.drag_started() {
                 picked = Some(*id);
             }
@@ -340,9 +355,11 @@ impl Paint {
                     moved = Some((*id, [p[0] + dx as i32, p[1] + dy as i32]));
                 }
             }
-            if resp.drag_stopped() {
-                self.board.board_acc = vec2(0.0, 0.0);
-            }
+        }
+        // The frame of the release still counts for the tab, so this comes after it.
+        if !down {
+            self.board.head_held = None;
+            self.board.board_acc = vec2(0.0, 0.0);
         }
         if let Some((id, p)) = moved {
             let from = self.board.board_pos.insert(id, p).unwrap_or(p);

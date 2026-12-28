@@ -1,13 +1,10 @@
 use super::*;
 
-/// The name tab stands on an edge of its canvas at every turn, flipped or not, outside the picture, and its name leans
-/// by at most 45 degrees.
 #[cfg(feature = "m-engine")]
-#[test]
-fn name_tabs_stay_on_their_canvas_when_the_view_is_turned_or_flipped() {
-    let (gpu, rs) = crate::shell::dogfood::headless_rs();
-    let mut paint = Paint::new(&gpu, &rs);
+fn two_artboards(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Paint {
+    let mut paint = Paint::new(gpu, rs);
     paint.view.canvas_rect = ERect::from_min_size(pos2(50.0, 30.0), vec2(800.0, 600.0));
+    (paint.view.zoom, paint.view.pan) = (1.0, vec2(150.0, 150.0));
     paint.view.page_px = vec2(400.0, 300.0);
     paint.board.board_on = true;
     paint.canvases.cur = Some(1);
@@ -16,6 +13,16 @@ fn name_tabs_stay_on_their_canvas_when_the_view_is_turned_or_flipped() {
         paint.board.board_pos.insert(id, at);
         paint.board.board_rects.push((id, ERect::from_min_size(pos2(at[0] as f32, at[1] as f32), vec2(400.0, 300.0))));
     }
+    paint
+}
+
+/// The name tab stands on an edge of its canvas at every turn, flipped or not, outside the picture, and its name leans
+/// by at most 45 degrees.
+#[cfg(feature = "m-engine")]
+#[test]
+fn name_tabs_stay_on_their_canvas_when_the_view_is_turned_or_flipped() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut paint = two_artboards(&gpu, &rs);
     for step in 0..48 {
         if step == 24 {
             paint.mirror_view();
@@ -34,4 +41,48 @@ fn name_tabs_stay_on_their_canvas_when_the_view_is_turned_or_flipped() {
         }
         paint.rotate_view(ROTATE_STEP);
     }
+}
+
+/// A turned tab is dragged from its very edge, slowly, outward: the pointer leaves the tab before egui calls it a drag.
+/// The empty corner of its bounds takes nothing.
+#[cfg(feature = "m-engine")]
+#[test]
+fn a_turned_name_tab_is_dragged_from_its_edge() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = two_artboards(&gpu, &rs);
+    paint.rotate_view(ROTATE_STEP);
+    let head = paint.header_of(paint.board.board_rects[0].1);
+    let cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    let mut h = egui_kittest::Harness::builder().with_size(vec2(1000.0, 700.0)).build_ui_state(
+        |ui, paint: &mut Paint| {
+            // As `place_on_board` does each frame.
+            for (id, r) in &mut paint.board.board_rects {
+                let at = paint.board.board_pos[&*id];
+                *r = ERect::from_min_size(pos2(at[0] as f32, at[1] as f32), r.size());
+            }
+            paint.board_ui(ui, &cx);
+        },
+        paint,
+    );
+    let drag = |h: &mut egui_kittest::Harness<Paint>, x: f32, y: f32| {
+        h.hover_at(head.point(x, y));
+        h.step();
+        h.drag_at(head.point(x, y));
+        h.step();
+        for up in [2.0, 4.0, 6.0, 20.0, 40.0] {
+            h.hover_at(head.point(x, y + up));
+            h.step();
+        }
+        h.drop_at(head.point(x, y + 40.0));
+        h.step();
+    };
+    // Above the low end of the tab: inside its bounds, not on it.
+    drag(&mut h, head.width - 20.0, HEAD + 6.0);
+    assert_eq!(h.state().board.board_pos[&1], [0, 0], "a press beside the tab moves nothing");
+    drag(&mut h, 200.0, HEAD - 1.0);
+    let moved = h.state().board.board_pos[&1];
+    assert!(moved[0].abs() <= 1 && (-40..=-25).contains(&moved[1]), "the canvas moves along its own up, as the pointer did: {moved:?}");
+    assert_eq!(h.state().board.board_pos[&2], [500, 40]);
+    assert_eq!((h.state().board.head_held, h.state().board.board_acc), (None, egui::Vec2::ZERO));
 }
