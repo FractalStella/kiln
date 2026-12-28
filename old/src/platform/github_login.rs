@@ -1,3 +1,4 @@
+//! The sign-in window. Waits for the interface. It only has to call `kiln_auth::github`, which does the signing in.
 use crate::ui::dialog::{Answer, Dialog};
 use crate::{
     modules::{Level, notify},
@@ -19,8 +20,6 @@ pub const BUILT_IN_CLIENT: Option<&str> = option_env!("KILN_GITHUB_CLIENT_ID");
 pub fn client_id(saved: &str) -> String {
     if saved.trim().is_empty() { BUILT_IN_CLIENT.unwrap_or("").trim().to_string() } else { saved.trim().to_string() }
 }
-
-pub const TOKEN_PAGE: &str = "https://github.com/settings/tokens/new?scopes=repo&description=Kiln";
 
 /// "Other ways to sign in", unfolded, with a message under it.
 const OTHER_WAYS_H: f32 = 5.0 * theme::ROW_H;
@@ -221,11 +220,6 @@ fn check(token: String, state: &mut State, ctx: &egui::Context) {
         let _ = tx.send(github::login(&token).map(|name| (name, token)));
         ctx.request_repaint();
     });
-}
-
-fn from_command_line() -> Option<String> {
-    let out = crate::quiet_command::quiet_command("gh").args(["auth", "token"]).output().ok().filter(|o| o.status.success())?;
-    Some(String::from_utf8_lossy(&out.stdout).trim().to_string()).filter(|t| !t.is_empty())
 }
 
 fn open_page(url: &str) {

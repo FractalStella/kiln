@@ -1,4 +1,4 @@
-//! GitHub's API: repositories, issues, people, and signing in with a code.
+//! GitHub's API: repositories, issues and people. Waits for Git. Signing in has moved to `kiln_auth::github`.
 use anyhow::{Result, bail};
 use serde_json::{Value, json};
 
@@ -60,10 +60,6 @@ pub fn api_list(token: &str, url: &str) -> Result<Vec<Value>> {
         }
     }
     Ok(out)
-}
-
-pub fn login(token: &str) -> anyhow::Result<String> {
-    api(token, "GET", "https://api.github.com/user", None).map(|v| v["login"].as_str().unwrap_or("").to_string())
 }
 
 #[derive(Clone, Debug, Default)]
@@ -252,70 +248,6 @@ pub fn add_collaborator(token: &str, slug: &str, user: &str) -> anyhow::Result<S
         Err(ureq::Error::StatusCode(403)) => Err(anyhow::anyhow!("Only someone who manages this repository can add people")),
         Err(e) => Err(anyhow::anyhow!("{e}")),
     }
-}
-
-pub struct Device {
-    pub device_code: String,
-    pub user_code: String,
-    pub url: String,
-    pub interval: u64,
-    pub expires: u64,
-}
-pub fn parse_device(v: &Value) -> anyhow::Result<Device> {
-    Ok(Device {
-        device_code: v["device_code"]
-            .as_str()
-            .ok_or_else(|| v["error_description"].as_str().unwrap_or("GitHub did not start the login").to_string())
-            .map_err(anyhow::Error::msg)?
-            .to_string(),
-        user_code: v["user_code"].as_str().unwrap_or("").to_string(),
-        url: v["verification_uri"].as_str().unwrap_or("https://github.com/login/device").to_string(),
-        interval: v["interval"].as_u64().unwrap_or(5),
-        expires: v["expires_in"].as_u64().unwrap_or(900),
-    })
-}
-pub enum Poll {
-    Wait(u64),
-    Token(String),
-    Failed(String),
-}
-pub fn parse_poll(v: &Value, interval: u64) -> Poll {
-    if let Some(t) = v["access_token"].as_str() {
-        return Poll::Token(t.to_string());
-    }
-    match v["error"].as_str() {
-        Some("authorization_pending") => Poll::Wait(interval),
-        Some("slow_down") => Poll::Wait(interval + 5),
-        Some("expired_token") => Poll::Failed("The code expired: start again".into()),
-        Some("access_denied") => Poll::Failed("You cancelled the login".into()),
-        Some(o) => Poll::Failed(format!("GitHub said: {o}")),
-        None => Poll::Failed("Unexpected answer from GitHub".into()),
-    }
-}
-fn form(url: &str, fields: &[(&str, &str)]) -> anyhow::Result<Value> {
-    let mut r = ureq::post(url).header("Accept", "application/json").header("User-Agent", "kiln").send_form(fields.iter().copied())?;
-    r.body_mut().read_json::<Value>().map_err(anyhow::Error::from)
-}
-pub fn device_start(client_id: &str) -> anyhow::Result<Device> {
-    if client_id.trim().is_empty() {
-        return Err(anyhow::anyhow!(
-            "Add your GitHub OAuth app's client id first (Settings > Developer settings > OAuth Apps, tick Device Flow)"
-        ));
-    }
-    parse_device(&form("https://github.com/login/device/code", &[("client_id", client_id.trim()), ("scope", "repo read:user")])?)
-}
-pub fn device_poll(client_id: &str, d: &Device) -> anyhow::Result<Poll> {
-    Ok(parse_poll(
-        &form(
-            "https://github.com/login/oauth/access_token",
-            &[
-                ("client_id", client_id.trim()),
-                ("device_code", &d.device_code),
-                ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
-            ],
-        )?,
-        d.interval,
-    ))
 }
 
 #[cfg(test)]

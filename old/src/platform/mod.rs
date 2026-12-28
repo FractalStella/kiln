@@ -8,7 +8,6 @@ pub mod git_address;
 pub mod github;
 pub mod github_login;
 pub mod open_target;
-pub mod secret;
 pub mod session_end;
 pub mod steamcmd;
 pub mod tablet;

@@ -1,5 +1,5 @@
 # The clean folders of the architecture rework (README.md). old/ is only a source to move from and is never built.
 [workspace]
-members = ["base", "pictures", "system"]
+members = ["base", "pictures", "system", "auth"]
 exclude = ["old"]
 resolver = "3"

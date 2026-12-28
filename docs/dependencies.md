@@ -16,6 +16,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | frizbee | 0.13 | MIT | search that forgives missing letters | search as you type (`base::text::search`) |
 | humansize | 2.1 | MIT or Apache-2.0 | file sizes for people | "3.4 kB" (`base::text::size_text`) |
 | image | 0.25 | MIT or Apache-2.0 | opens and saves pictures | every picture type Kiln opens, PNG files (`pictures::open`, `pictures::save`), pictures on the clipboard (`system::clipboard`) |
+| keyring | 4.2 | MIT or Apache-2.0 | the password store of Windows and Linux | the keys of GitHub and itch.io (`auth::keys`) |
 | moxcms | 0.8 | BSD-3-Clause or Apache-2.0 | colour profiles | right colours for photos from phones and cameras (`pictures::open`). Kept at the version `image` uses, so the program holds only one |
 | pluralizer | 0.6 | MIT or Apache-2.0 | English plurals | "2 meshes" (`base::text::count`) |
 | png | 0.18 | MIT or Apache-2.0 | the PNG format | the print size and kind of a PNG (`pictures::save::png_tagged`) |
@@ -30,6 +31,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | tempfile | 3.27 | MIT or Apache-2.0 | temporary files that clean up after themselves | safe saves (`base::files::save_file`), and folders for the tests of every piece |
 | time | 0.3 | MIT or Apache-2.0 | calendar dates | day numbers and dates (`base::time`) |
 | timeago | 0.6 | MIT or Apache-2.0 | how long ago, in words | "2 hours ago" (`base::time::ago`) |
+| ureq | 3.6 | MIT or Apache-2.0 | asks things over the internet | signing in to GitHub (`auth::github`). Brings rustls and aws-lc for safe connections (ISC, Apache-2.0, MIT, BSD-3-Clause) and Mozilla's list of trusted sites (CDLA-Permissive-2.0) |
 | walkdir | 3.1 | MIT or Unlicense | goes through folders | listing and copying folders (`base::files`) |
 | which | 8.0 | MIT | finds a program by its name | the user's code editor (`system::programs::editor_command`) |
 
@@ -55,8 +57,11 @@ The user said yes to these. They come in with the first piece that needs them, a
 | atomic-write-file | does not try again when an antivirus holds a file on Windows, and replaces a link instead of the file behind it |
 | diffy | merging texts: like git, it calls edits on neighbouring lines a clash, where `base::diff::merge` keeps both |
 | duct, process-wrap | running programs: with both, a program that leaves another one running is waited for until that ends too, or its lines have to be read by hand |
+| git2 | git: Kiln used it until December 2026. The logins of the computer (Windows' credentials, SSH keys) had to be handled by hand, and it contains libgit2, which is GPL with an exception. Kiln runs the `git` program |
+| gix | git: no push, rebase or stash yet (December 2026) |
 | lsp-server | messages of language servers: it does not know those of debuggers, and ours is 40 lines for both |
 | nucleo-matcher | search: MPL-2.0 licence and no release since 2024; frizbee is MIT and finds the same |
+| oauth2 | signing in to GitHub: two small questions, and it brings more code than it saves |
 | open | opening files and links: on Windows it starts PowerShell each time; opener asks Windows itself |
 
 ## On GitHub
