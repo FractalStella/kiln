@@ -57,7 +57,6 @@ const EFFECT: &str = "Texture and effects";
 const TEX_MULTIPLY: f32 = 0.0;
 const TEX_SUBTRACT: f32 = 1.0;
 const DUAL_MULTIPLY: f32 = 0.0;
-const DUAL_HARD_MIX: f32 = 6.0;
 const BLEND_MULTIPLY: f32 = 2.0;
 const BLEND_BURN: f32 = 3.0;
 const BLEND_LIGHTEN: f32 = 5.0;
