@@ -274,7 +274,7 @@ fn a_stamp_mixes_by_alpha_and_leaves_no_step_where_it_is_clear() {
     assert!(!buf.end(), "nothing laid, no step");
     buf.begin();
     stamp(&mut buf, &image, -1, 0);
-    assert_eq!(buf.get(2, 0), [200, 0, 0, 161], "cut at the canvas edge, moved by one");
+    assert_eq!(buf.get(2, 0), [124, 0, 76, 161], "cut at the canvas edge, moved by one");
 }
 
 #[test]

@@ -76,7 +76,9 @@ mod on_a_canvas {
         paint.set_color(1, [255, 0, 0]);
         paint.opts.lasso_fill = true;
         paint.opts.smooth = false;
+        // The Lasso fill takes both from the Brush tool's brush: here the loop goes just where the pointer does.
         paint.kit.brush_for_mut(Tool::Brush).vals.set(key::OPACITY, 100.0);
+        paint.kit.brush_for_mut(Tool::Brush).vals.set(key::STABILIZE, 0.0);
         check(&mut paint, &mut doc);
     }
     const BLUE: [u8; 4] = [0, 0, 255, 255];
