@@ -274,6 +274,10 @@ pub(super) fn about(here: bool, picked: &[u32], id: u32) -> Vec<u32> {
     if here && picked.contains(&id) { picked.to_vec() } else { vec![id] }
 }
 
+/// The words of label `name` for `all` cards of which `have` have it: how many, where only some do.
+pub(super) fn labelled(name: &str, have: usize, all: usize) -> String {
+    if have > 0 && have < all { format!("{name} (on {have})") } else { name.to_string() }
+}
 /// The right-click menu of the cards `ids` (`about`).
 pub(super) fn card_menu(ui: &mut egui::Ui, boards: &[Bd], b: usize, ids: &[u32], acts: &mut Vec<Act>) {
     let bd = &boards[b];
@@ -309,10 +313,13 @@ pub(super) fn card_menu(ui: &mut egui::Ui, boards: &[Bd], b: usize, ids: &[u32],
     });
     if !bd.labels.is_empty() {
         menu::sub(ui, "tag", "Label", |ui| {
-            for (k, label) in bd.labels.iter().enumerate() {
+            let cards: Vec<&Card> = ids.iter().filter_map(|id| model::card(bd, *id)).collect();
+            for (k, (name, colour)) in bd.labels.iter().enumerate() {
                 // Ticked when every card the menu is about has it; a click then takes it off (QA-0275).
-                let on = ids.iter().filter_map(|id| model::card(bd, *id)).all(|c| c.labels.contains(&k));
-                if fields::label_row(ui, label, on).clicked() {
+                let have = cards.iter().filter(|c| c.labels.contains(&k)).count();
+                let on = have == cards.len();
+                let words = labelled(name, have, cards.len());
+                if fields::label_row(ui, &words, *colour, on).clicked() {
                     acts.push(Act::Each(Edit::Label(k, !on)));
                     ui.close();
                 }

@@ -76,6 +76,7 @@ mod on_a_canvas {
         paint.set_color(1, [255, 0, 0]);
         paint.opts.lasso_fill = true;
         paint.opts.smooth = false;
+        paint.kit.brush_for_mut(Tool::Brush).vals.set(key::OPACITY, 100.0);
         check(&mut paint, &mut doc);
     }
     const BLUE: [u8; 4] = [0, 0, 255, 255];
@@ -125,21 +126,61 @@ mod on_a_canvas {
         });
     }
 
+    /// Enter finishes a loop that is still being drawn as letting go does: half see-through paint lands once.
     #[test]
-    fn a_polygon_is_in_the_layer_only_while_the_picture_is_drawn() {
+    fn enter_and_escape_end_an_open_loop_cleanly() {
         with_canvas(|paint, doc| {
             let clean = doc.buf.px.clone();
+            paint.kit.brush_for_mut(Tool::Brush).vals.set(key::OPACITY, 50.0);
+            draw_loop(paint, doc);
+            paint.end_draw(doc);
+            let released = doc.buf.px.clone();
+            paint.undo(doc);
+            draw_loop(paint, doc);
+            press(paint, doc, egui::Key::Enter);
+            assert!(doc.buf.px == released && paint.drag.is_none());
+            paint.undo(doc);
+            draw_loop(paint, doc);
+            press(paint, doc, egui::Key::Escape);
+            paint.end_draw(doc);
+            assert!(doc.buf.px == clean);
+        });
+    }
+
+    fn press(paint: &mut Paint, doc: &mut Doc, key: egui::Key) {
+        let event = egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE };
+        let input = egui::RawInput { events: vec![event], ..Default::default() };
+        let _ = egui::Context::default().run_ui(input, |ui| paint.handle_keys(ui, doc));
+    }
+
+    /// The polygon is on show, and no reader of the layer or of the whole picture ever sees it.
+    #[test]
+    fn an_open_polygon_is_shown_and_changes_nothing() {
+        with_canvas(|paint, doc| {
+            doc.stack.add(&mut doc.buf, None, None);
+            let clean = doc.buf.px.clone();
+            paint.show_canvas(doc);
+            let flat = doc.flat();
+            let version = doc.buf.version;
             paint.tool = Tool::Lasso;
             paint.opts.lasso_poly = true;
             for p in LOOP {
                 paint.begin_draw(doc, p.0, p.1, 1, false, false);
                 paint.end_draw(doc);
             }
-            assert!(doc.buf.px == clean);
-            assert!(paint.show_polygon(doc));
-            assert_eq!(doc.buf.get(50, 50), RED);
-            doc.buf.cancel();
-            assert!(doc.buf.px == clean);
+            let mut painted = 0;
+            for on_gpu in [false, false, true, true] {
+                doc.show_peek(&paint.gpu, on_gpu, 1, |doc| {
+                    painted += 1;
+                    paint.fill_open_loop(doc, 0, false);
+                    assert_eq!(doc.buf.get(50, 50), RED);
+                });
+                assert!(doc.buf.px == clean && doc.buf.version == version && !doc.buf.can_undo());
+                assert_eq!(doc.seen(50, 50), [0; 4]);
+            }
+            assert_eq!(painted, 2, "the same polygon is painted once for each way to draw");
+            assert!(doc.flat() == flat, "exports and saves do not have it");
+            paint.show_canvas(doc);
             paint.poly_close(doc);
             assert_eq!(doc.buf.get(50, 50), RED);
         });

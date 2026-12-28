@@ -394,17 +394,24 @@ pub fn fill(buf: &mut PixBuf, area: Rect, shape: Option<&Shape>, colour: [u8; 4]
 /// lock, and Delete there, which fills with the second colour as Photoshop does (audit D28).
 pub fn recolour(buf: &mut PixBuf, area: Rect, shape: Option<&Shape>, colour: [u8; 4]) {
     let area = area.clip(buf.w, buf.h);
-    for y in area.y..area.y + area.h {
-        for x in area.x..area.x + area.w {
-            let cover = shape.map_or(255, |s| s.cover(x, y)) as u32 * colour[3] as u32 / 255;
-            let mut px = buf.get(x, y);
-            if cover == 0 || px[3] == 0 {
-                continue;
-            }
-            for k in 0..3 {
-                px[k] = ((px[k] as u32 * (255 - cover) + colour[k] as u32 * cover + 127) / 255) as u8;
-            }
-            buf.put(x, y, px);
+    let paint = |x: i32, y: i32, px: &mut [u8]| {
+        let cover = shape.map_or(255, |s| s.cover(x, y)) as u32 * colour[3] as u32 / 255;
+        if cover == 0 || px[3] == 0 {
+            return;
+        }
+        for k in 0..3 {
+            px[k] = ((px[k] as u32 * (255 - cover) + colour[k] as u32 * cover + 127) / 255) as u8;
+        }
+    };
+    for tile in buf.tiles_in(area) {
+        let r = tile.meet(&area);
+        let mut img = buf.crop(r);
+        for (i, px) in img.d.chunks_exact_mut(4).enumerate() {
+            paint(r.x + i as i32 % r.w, r.y + i as i32 / r.w, px);
+        }
+        // A tile that stays as it was takes no room in the undo step.
+        if img.d != buf.crop(r).d {
+            buf.write_img(r.x, r.y, &img);
         }
     }
 }

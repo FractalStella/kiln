@@ -71,6 +71,9 @@ impl Entry {
     }
 }
 
+/// The version a buffer had before `PixBuf::peek`.
+pub struct Peeked(u64);
+
 struct Stroke {
     tiles: Vec<(i32, i32, Vec<u8>)>,
     /// Per tile: 0 when not saved yet, otherwise its place in `tiles` plus one (`before` looks tiles up).
@@ -93,6 +96,8 @@ pub struct PixBuf {
     pub unguarded: Option<Rect>,
     pub resized: bool,
     pub version: u64,
+    /// The version for the next picture that is only looked at (`peek`), from a range of its own: 0 until the first one.
+    peek_version: u64,
     /// Drawn on, though no undo step says so: the step was dropped, or this is a copy of a buffer that was.
     pub drawn: bool,
     undo: Vec<Entry>,
@@ -119,6 +124,7 @@ impl PixBuf {
             // buffer: Paint keeps saved PNGs by it (B9). 2^32 buffers of 2^32 versions each: a 40-bit shift wrapped
             // after 16 million buffers, which a long session with many undo steps can make.
             version: FIRST_VERSION.fetch_add(1, std::sync::atomic::Ordering::Relaxed) << 32,
+            peek_version: 0,
             drawn: false,
             undo: vec![],
             redo: vec![],
@@ -395,6 +401,25 @@ impl PixBuf {
     pub fn cancel(&mut self) {
         self.revert();
         self.stroke = None;
+    }
+    /// Begins a stroke that only the next picture shows; `unpeek` takes it out again. What is made from the pixels
+    /// meanwhile must not be taken for the real ones later, so they get versions no other picture has.
+    pub fn peek(&mut self) -> Peeked {
+        self.begin();
+        if self.peek_version == 0 {
+            self.peek_version = FIRST_VERSION.fetch_add(1, std::sync::atomic::Ordering::Relaxed) << 32;
+        }
+        Peeked(std::mem::replace(&mut self.version, self.peek_version))
+    }
+    /// Takes out what was painted since `peek`, as if it had never been: the version is the old one again, so nothing
+    /// counts as changed. Gives the area it covered: the picture shown still has it there, and `dirty` does not say so.
+    pub fn unpeek(&mut self, was: Peeked) -> Option<Rect> {
+        let area = self.stroke.iter().flat_map(|s| &s.tiles).map(|(tx, ty, _)| self.tile_rect(*tx, *ty)).reduce(|a, b| a.union(&b));
+        let (dirty, unguarded) = (self.dirty, self.unguarded);
+        self.cancel();
+        self.peek_version = self.version + 1;
+        (self.version, self.dirty, self.unguarded) = (was.0, dirty, unguarded);
+        area
     }
     fn apply(&mut self, e: Entry) -> Entry {
         match e {

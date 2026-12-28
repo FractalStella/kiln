@@ -1,6 +1,14 @@
 //! What one open canvas does for itself: refresh, dirty marks, GPU stack and pixel reads.
 use super::*;
 
+/// A picture shown with something in the current layer that is not part of it.
+pub(super) struct Peek {
+    /// What it was made from: the same again needs no new picture.
+    key: u64,
+    /// Where it differs from the layers' own picture.
+    area: Option<Rect>,
+}
+
 impl Doc {
     /// Puts `flat`, this canvas's picture, in the shared texture. `rev` follows, so `sync` knows the change as Paint's
     /// own and keeps the canvas with its undo history.
@@ -48,8 +56,45 @@ impl Doc {
         }
         true
     }
+    /// The next picture is the layers' own again where the last one had a peek.
+    fn end_peek(&mut self) {
+        if let Some(r) = self.peek.take().and_then(|p| p.area).map(|r| r.clip(self.buf.w, self.buf.h)).filter(|r| !r.is_empty()) {
+            self.buf.dirty = Some(self.buf.dirty.map_or(r, |d| d.union(&r)));
+        }
+    }
+    /// `show` with what `paint` puts into the current layer, for this picture only: the layer keeps its pixels and its
+    /// version, so nothing reads, saves or counts it as changed. The same `key` again on the same layers gives the last
+    /// picture, without painting: a loop as big as the canvas would cost that much every frame.
+    pub(super) fn show_peek(
+        &mut self,
+        gpu: &Gpu,
+        on_gpu: bool,
+        key: u64,
+        paint: impl FnOnce(&mut Doc),
+    ) -> (eframe::wgpu::TextureView, bool) {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (key, on_gpu).hash(&mut h);
+        self.stack.revision(&self.buf, &mut h);
+        let key = h.finish();
+        if self.buf.dirty.is_none() && !self.buf.resized && self.peek.as_ref().is_some_and(|p| p.key == key) {
+            let on_gpu = self.shown_on_gpu.then(|| self.layers_gpu.as_ref().and_then(|l| l.view().cloned()));
+            if let Some(view) = on_gpu.unwrap_or_else(|| Some(self.gpu.view.clone())) {
+                self.shown_at = Some(Instant::now());
+                return (view, self.shown_on_gpu);
+            }
+        }
+        self.end_peek();
+        let was = self.buf.peek();
+        paint(self);
+        let shown = self.show(gpu, on_gpu);
+        let area = self.buf.unpeek(was);
+        self.peek = Some(Peek { key, area });
+        shown
+    }
     /// Moves the live layer's changed area into `stale`.
     pub(super) fn take_dirty(&mut self) {
+        self.end_peek();
         if let Some(area) = self.buf.dirty.take() {
             self.buf.resized = false;
             // The current layer's outline, shadow and glow change past where it was painted.
@@ -61,6 +106,7 @@ impl Doc {
     /// With `on_gpu` (GPU drawing) and several layers the GPU stack composes it and `view` waits; otherwise, or when
     /// the GPU stack cannot draw this stack, the CPU composes the changed area and `gpu` uploads it.
     pub(super) fn show(&mut self, gpu: &Gpu, on_gpu: bool) -> (eframe::wgpu::TextureView, bool) {
+        self.end_peek();
         self.stack.same_size(self.buf.w, self.buf.h);
         self.stack.fit_undo(&mut self.buf);
         self.shown_at = Some(Instant::now());
@@ -105,7 +151,14 @@ impl Doc {
         if self.stack.simple() {
             return self.buf.get(x, y);
         }
+        // A peek stays on show: only this pixel is read without it.
+        let peek = self.peek.take();
         self.take_dirty();
+        let peeked = peek.as_ref().and_then(|p| p.area).is_some_and(|r| self.stack.fx_area(r).contains(x, y));
+        self.peek = peek;
+        if peeked {
+            return self.stack.shown_at(&self.buf, x, y, self.buf.full());
+        }
         let view = self.view.as_ref().filter(|v| (v.w, v.h) == (self.buf.w, self.buf.h));
         match (view, self.stale) {
             (Some(view), None) => view.get(x, y),

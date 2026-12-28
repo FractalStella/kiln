@@ -880,6 +880,14 @@ fn fill_fringe(
     }
 }
 pub fn blit(b: &mut PixBuf, img: &Img, x0: i32, y0: i32, blend: bool, wrap: bool) {
+    if wrap && img.w <= b.w && img.h <= b.h {
+        // At most four whole pieces, one for each edge of the canvas it hangs over.
+        let (x, y) = (x0.rem_euclid(b.w), y0.rem_euclid(b.h));
+        for (x, y) in [(x, y), (x - b.w, y), (x, y - b.h), (x - b.w, y - b.h)] {
+            blit(b, img, x, y, blend, false);
+        }
+        return;
+    }
     if wrap {
         for j in 0..img.h {
             for i in 0..img.w {

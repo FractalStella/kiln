@@ -216,6 +216,9 @@ impl Paint {
         if area.is_empty() {
             return;
         }
+        if kind.starts_neutral() {
+            self.adjust.reset(kind);
+        }
         let before = doc.buf.crop(area);
         let hist = [0, 1, 2, 3].map(|c| adjust::histogram(&before, c));
         let target = doc.stack.list.get(doc.stack.active).map_or(String::new(), |l| l.name.clone());
@@ -239,7 +242,6 @@ impl Paint {
     /// Puts the layer back as it was and closes the panel. The preview was never published, so nothing is marked.
     pub(super) fn adjust_cancel(&mut self, doc: &mut Doc) {
         let Some(live) = self.live.take() else { return };
-        self.adjust_closed(live.kind);
         if live.painting {
             return;
         }
@@ -247,13 +249,6 @@ impl Paint {
             doc.buf.cancel();
         } else if let Some(other) = self.canvases.docs.get_mut(&live.doc) {
             other.buf.cancel();
-        }
-    }
-
-    /// Puts the settings of an adjustment that has just closed back to nothing, where it is one that starts so.
-    fn adjust_closed(&mut self, kind: Kind) {
-        if kind.starts_neutral() {
-            self.adjust.reset(kind);
         }
     }
 
@@ -333,13 +328,14 @@ impl Paint {
     }
 
     fn adjust_apply(&mut self, doc: &mut Doc) {
-        let Some(kind) = self.live.as_ref().map(|l| l.kind) else { return };
+        if self.live.is_none() {
+            return;
+        }
         let want = Some(self.adjust.clone());
         if self.live.as_ref().is_some_and(|l| l.shown != want) {
             self.adjust_show(doc, want);
         }
         self.live = None;
-        self.adjust_closed(kind);
         doc.buf.guard = None;
         if doc.buf.end() {
             doc.stack.wrote();

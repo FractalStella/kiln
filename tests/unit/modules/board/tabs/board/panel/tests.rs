@@ -112,11 +112,12 @@ fn the_x_on_a_label_takes_it_off_the_card() {
         board,
     );
     h.run_steps(3);
-    h.get_by_label("Take this label off the card").click();
+    let x = format!("Take {} off the card", h.state().doc.boards[0].labels[1].0);
+    h.get_by_label(&x).click();
     h.run_steps(3);
     let bd = &h.state().doc.boards[0];
     let (col, i) = find(bd, id).unwrap();
     assert!(bd.columns[col].cards[i].labels.is_empty());
     assert!(bd.labels.len() > 1, "the board keeps the label");
-    assert!(h.query_by_label("Take this label off the card").is_none());
+    assert!(h.query_by_label(&x).is_none());
 }

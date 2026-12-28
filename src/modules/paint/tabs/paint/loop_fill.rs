@@ -73,15 +73,28 @@ impl Paint {
         self.fill_open_loop(doc, from, smooth);
     }
 
-    /// Puts the polygon being clicked out into the layer for the picture about to be drawn. True when it did: the caller
-    /// then takes it out (`PixBuf::cancel`), as between two clicks anything may read or change the layer.
-    pub(super) fn show_polygon(&self, doc: &mut Doc) -> bool {
+    /// Shows the canvas, with the fill of a polygon being clicked out in its layer (`Doc::show_peek`): between two clicks
+    /// anything may read or change the layer, so the fill never stays in it.
+    pub(super) fn show_canvas(&self, doc: &mut Doc) -> (eframe::wgpu::TextureView, bool) {
+        let on_gpu = self.opts.gpu_drawing;
         // Another tool, borrowed while the polygon waits, may be in the middle of a stroke.
         if !self.opts.lasso_fill || !self.opts.lasso_poly || self.pick.outline.len() < 3 || !doc.buf.untouched() {
-            return false;
+            return doc.show(&self.gpu, on_gpu);
         }
-        self.fill_open_loop(doc, 0, self.opts.smooth);
-        true
+        doc.show_peek(&self.gpu, on_gpu, self.polygon_key(), |doc| self.fill_open_loop(doc, 0, self.opts.smooth))
+    }
+
+    /// Everything the fill of the open polygon is made from, but the layers.
+    fn polygon_key(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        for (x, y) in &self.pick.outline {
+            (x.to_bits(), y.to_bits()).hash(&mut h);
+        }
+        (self.loop_colour(), self.opts.smooth).hash(&mut h);
+        self.pick.sel.map(|r| (r.x, r.y, r.w, r.h)).hash(&mut h);
+        self.active_shape().map(|s| std::sync::Arc::as_ptr(&s.bits) as usize).hash(&mut h);
+        h.finish()
     }
 
     /// Brings the fill of the open loop up to date in the open stroke, where the points after the first `from` changed it.

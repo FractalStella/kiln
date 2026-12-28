@@ -141,6 +141,8 @@ struct Doc {
     layers_gpu: Option<gpu_stack::GpuStack>,
     /// The last frame drew the GPU stack's picture, so `gpu`'s texture missed the changes since.
     shown_on_gpu: bool,
+    /// What the picture shown last has on top of the layers' own pixels (`show_peek`).
+    peek: Option<doc::Peek>,
     /// When `show` last drew this canvas (`drop_idle_gpu`).
     shown_at: Option<Instant>,
     /// The mark of the shared texture at a revision (`Doc::picture_mark`).
@@ -223,7 +225,8 @@ fn place_moved(buf: &mut PixBuf, m: &mut Mv, nx: i32, ny: i32, wrap: bool) -> Op
     // The layer as it was without the piece, so a piece carried again leaves no new hole behind it. Only where the piece
     // lies now: everywhere else the layer is so already.
     float::restore(buf, &m.base, m.lies);
-    m.lies = if wrap { buf.full() } else { Rect::new(nx, ny, m.fl.w, m.fl.h) };
+    let lies = Rect::new(nx, ny, m.fl.w, m.fl.h);
+    m.lies = if wrap && lies.clip(buf.w, buf.h) != lies { buf.full() } else { lies };
     if let Some((_, _, was)) = m.home.as_ref().filter(|(x, y, _)| (*x, *y) == (nx, ny)) {
         blit(buf, was, nx, ny, false, false);
         return m.shaped.as_ref().map(|s| s.moved_to(nx, ny));

@@ -114,3 +114,20 @@ fn a_piece_carried_far_and_round_the_edge_leaves_nothing_on_the_way() {
         assert_eq!(buf.px, want.px, "wrap {wrap}");
     }
 }
+
+/// Wrap lays a piece in up to four parts; each pixel still lands where counting round the canvas puts it.
+#[test]
+fn a_wrapped_piece_lands_round_every_edge() {
+    let img = Img { w: 5, h: 3, d: (0..15u8).flat_map(|i| [i + 1, 0, 0, if i % 4 == 0 { 0 } else { 255 }]).collect() };
+    for blend in [false, true] {
+        for (x0, y0) in [(0, 0), (6, 2), (-3, -1), (-19, 9)] {
+            let mut buf = PixBuf::new(8, 4, vec![7; 8 * 4 * 4]);
+            super::super::blit(&mut buf, &img, x0, y0, blend, true);
+            for (i, px) in img.d.chunks_exact(4).enumerate() {
+                let (x, y) = ((x0 + i as i32 % 5).rem_euclid(8), (y0 + i as i32 / 5).rem_euclid(4));
+                let want = if blend && px[3] == 0 { [7; 4] } else { [px[0], px[1], px[2], px[3]] };
+                assert_eq!(buf.get(x, y), want, "{i} at {x0}, {y0}, blend {blend}");
+            }
+        }
+    }
+}

@@ -76,16 +76,19 @@ fn an_adjustment_starts_at_nothing_the_next_time() {
     let clean = doc.as_ref().unwrap().buf.px.clone();
     for apply in [false, true] {
         paint.adjust_open(doc.as_mut().unwrap(), adjust::Kind::HueSat);
+        assert_eq!(paint.adjust.hsbc, [0.0; 4]);
         paint.adjust.hsbc[0] = 120.0;
         paint.live.as_mut().unwrap().act = Some(apply);
         paint.adjust_tick(&ctx, &mut doc);
         assert!(paint.live.is_none());
-        assert_eq!(paint.adjust.hsbc, [0.0; 4]);
         assert_eq!(doc.as_ref().unwrap().buf.px != clean, apply, "the change itself stays applied");
     }
+    paint.adjust_open(doc.as_mut().unwrap(), adjust::Kind::HueSat);
+    assert_eq!(paint.adjust.hsbc, [0.0; 4]);
     paint.adjust_open(doc.as_mut().unwrap(), adjust::Kind::Blur);
     paint.adjust.blur_px = 9.0;
     paint.live.as_mut().unwrap().act = Some(true);
     paint.adjust_tick(&ctx, &mut doc);
+    paint.adjust_open(doc.as_mut().unwrap(), adjust::Kind::Blur);
     assert_eq!(paint.adjust.blur_px, 9.0);
 }

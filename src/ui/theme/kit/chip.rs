@@ -1,16 +1,13 @@
 //! A small tag: a state, a kind, a count.
-use crate::theme::{self, a};
+use crate::theme::{self, a, look};
 use eframe::egui::{self, *};
 
 const HEIGHT: f32 = 18.0;
 /// Room between the pill's ends and its text.
 const PAD: f32 = 7.0;
-/// How strong the ink is in the fill, under the pointer, and in the edge, of 255.
+/// How strong the ink is in the fill and in the edge, of 255.
 const FILL: u8 = 26;
-const FILL_HOVERED: u8 = 60;
 const EDGE: u8 = 90;
-/// The x of a chip that can be taken away.
-const CLOSE: f32 = 10.0;
 
 /// The size of a chip that says `text`, for one placed by hand with `chip_at`.
 pub fn chip_size(p: &Painter, text: &str) -> Vec2 {
@@ -37,9 +34,12 @@ pub fn chip_at(p: &Painter, at: Pos2, text: &str, ink: impl Into<Color32>) -> Re
     r
 }
 
-/// A chip with an x at its end that takes away what it says. True when the x was clicked; `tip` says what it does.
+/// A chip with an x at its end that takes away what it says. True when the x was clicked; `tip` says what it
+/// does. Text too long for the row is cut with an ellipsis, so that the x stays in sight.
 pub fn chip_removable(ui: &mut egui::Ui, text: &str, ink: impl Into<Color32>, tip: &str) -> bool {
     let ink = ink.into();
+    let font = FontId::new(theme::text::SMALL, theme::medium());
+    let text = &theme::elide(ui.painter(), text, &font, ui.max_rect().width() - PAD - HEIGHT, false);
     let words = chip_size(ui.painter(), text);
     let (r, chip) = ui.allocate_exact_size(vec2(words.x + HEIGHT - PAD, HEIGHT), Sense::hover());
     pill(ui.painter(), r, ink);
@@ -47,10 +47,8 @@ pub fn chip_removable(ui: &mut egui::Ui, text: &str, ink: impl Into<Color32>, ti
     ui.painter().galley(pos2(r.left() + PAD, r.center().y - g.size().y / 2.0), g, ink);
     let end = Rect::from_min_max(pos2(r.right() - HEIGHT, r.top()), r.max);
     let x = theme::kit::name(ui, ui.interact(end, chip.id.with("x"), Sense::click()), tip);
-    if x.hovered() {
-        ui.painter().rect_filled(end, HEIGHT / 2.0, a(ink, FILL_HOVERED));
-    }
-    theme::glyph_sized(ui.painter(), "close", end.center(), ink, CLOSE);
+    ui.painter().rect_filled(end, HEIGHT / 2.0, look::State::of(&x, false).fill());
+    theme::glyph_sized(ui.painter(), "close", end.center(), ink, theme::size::BADGE);
     theme::focus_ring(ui, &x);
     x.on_hover_text(tip).clicked()
 }

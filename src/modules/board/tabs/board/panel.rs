@@ -385,7 +385,7 @@ impl Board {
                 ui.spacing_mut().item_spacing.x = size::GAP_S;
                 for (k, (name, colour)) in on.iter().filter_map(|k| Some((*k, bd.labels.get(*k)?))) {
                     // The menu takes a label off too, but nothing on the card says so (QA-0275).
-                    if kit::chip_removable(ui, name, rgb(*colour), "Take this label off the card") {
+                    if kit::chip_removable(ui, name, rgb(*colour), &format!("Take {name} off the card")) {
                         found = Some(Found::Row(k));
                     }
                 }
