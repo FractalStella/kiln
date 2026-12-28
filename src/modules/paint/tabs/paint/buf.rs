@@ -26,6 +26,12 @@ impl Rect {
         let y1 = (self.y + self.h).min(h);
         Rect::new(x0, y0, (x1 - x0).max(0), (y1 - y0).max(0))
     }
+    /// The part of this inside `o` (empty when they do not meet).
+    pub fn meet(&self, o: &Rect) -> Rect {
+        let (x0, y0) = (self.x.max(o.x), self.y.max(o.y));
+        let (x1, y1) = ((self.x + self.w).min(o.x + o.w), (self.y + self.h).min(o.y + o.h));
+        Rect::new(x0, y0, (x1 - x0).max(0), (y1 - y0).max(0))
+    }
     pub fn is_empty(&self) -> bool {
         self.w <= 0 || self.h <= 0
     }
@@ -65,6 +71,9 @@ impl Entry {
     }
 }
 
+/// The version a buffer had before `PixBuf::peek`.
+pub struct Peeked(u64);
+
 struct Stroke {
     tiles: Vec<(i32, i32, Vec<u8>)>,
     /// Per tile: 0 when not saved yet, otherwise its place in `tiles` plus one (`before` looks tiles up).
@@ -87,6 +96,8 @@ pub struct PixBuf {
     pub unguarded: Option<Rect>,
     pub resized: bool,
     pub version: u64,
+    /// The version for the next picture that is only looked at (`peek`), from a range of its own: 0 until the first one.
+    peek_version: u64,
     /// Drawn on, though no undo step says so: the step was dropped, or this is a copy of a buffer that was.
     pub drawn: bool,
     undo: Vec<Entry>,
@@ -113,6 +124,7 @@ impl PixBuf {
             // buffer: Paint keeps saved PNGs by it (B9). 2^32 buffers of 2^32 versions each: a 40-bit shift wrapped
             // after 16 million buffers, which a long session with many undo steps can make.
             version: FIRST_VERSION.fetch_add(1, std::sync::atomic::Ordering::Relaxed) << 32,
+            peek_version: 0,
             drawn: false,
             undo: vec![],
             redo: vec![],
@@ -217,16 +229,26 @@ impl PixBuf {
         s.tiles.push((tx, ty, data));
     }
     pub fn touch(&mut self, r: Rect) {
-        let r = r.clip(self.w, self.h);
-        if r.is_empty() {
-            return;
-        }
-        for ty in r.y / TILE..=(r.y + r.h - 1) / TILE {
-            for tx in r.x / TILE..=(r.x + r.w - 1) / TILE {
-                self.save_tile(tx, ty);
-            }
+        for t in self.tiles_in(r) {
+            self.save_tile(t.x / TILE, t.y / TILE);
         }
         self.mark(r);
+    }
+    /// The undo tiles that hold a part of `r`, whole.
+    pub fn tiles_in(&self, r: Rect) -> Vec<Rect> {
+        let r = r.clip(self.w, self.h);
+        if r.is_empty() {
+            return vec![];
+        }
+        let across = r.x / TILE..=(r.x + r.w - 1) / TILE;
+        (r.y / TILE..=(r.y + r.h - 1) / TILE)
+            .flat_map(|ty| across.clone().map(move |tx| (tx, ty)))
+            .map(|(tx, ty)| self.tile_rect(tx, ty))
+            .collect()
+    }
+    /// Whether the open stroke, if there is one, has changed nothing yet.
+    pub fn untouched(&self) -> bool {
+        self.stroke.as_ref().is_none_or(|s| s.tiles.is_empty())
     }
     #[inline]
     pub fn put(&mut self, x: i32, y: i32, c: [u8; 4]) {
@@ -364,10 +386,40 @@ impl PixBuf {
         }
         self.stroke = Some(s);
     }
+    /// `revert` for some `tiles` only (from `tiles_in`).
+    pub fn revert_tiles(&mut self, tiles: &[Rect]) {
+        let Some(mut s) = self.stroke.take() else { return };
+        for r in tiles {
+            let Some(n) = s.seen[(r.y / TILE * self.tiles_w() + r.x / TILE) as usize].checked_sub(1) else { continue };
+            s.guarded.remove(&(n as usize));
+            self.write_region(*r, &s.tiles[n as usize].2);
+            self.mark(*r);
+        }
+        self.stroke = Some(s);
+    }
     /// Puts back what the open stroke changed and drops it, leaving no undo step.
     pub fn cancel(&mut self) {
         self.revert();
         self.stroke = None;
+    }
+    /// Begins a stroke that only the next picture shows; `unpeek` takes it out again. What is made from the pixels
+    /// meanwhile must not be taken for the real ones later, so they get versions no other picture has.
+    pub fn peek(&mut self) -> Peeked {
+        self.begin();
+        if self.peek_version == 0 {
+            self.peek_version = FIRST_VERSION.fetch_add(1, std::sync::atomic::Ordering::Relaxed) << 32;
+        }
+        Peeked(std::mem::replace(&mut self.version, self.peek_version))
+    }
+    /// Takes out what was painted since `peek`, as if it had never been: the version is the old one again, so nothing
+    /// counts as changed. Gives the area it covered: the picture shown still has it there, and `dirty` does not say so.
+    pub fn unpeek(&mut self, was: Peeked) -> Option<Rect> {
+        let area = self.stroke.iter().flat_map(|s| &s.tiles).map(|(tx, ty, _)| self.tile_rect(*tx, *ty)).reduce(|a, b| a.union(&b));
+        let (dirty, unguarded) = (self.dirty, self.unguarded);
+        self.cancel();
+        self.peek_version = self.version + 1;
+        (self.version, self.dirty, self.unguarded) = (was.0, dirty, unguarded);
+        area
     }
     fn apply(&mut self, e: Entry) -> Entry {
         match e {

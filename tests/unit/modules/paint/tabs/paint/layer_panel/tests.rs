@@ -64,8 +64,8 @@ fn the_layer_menu_leaves_no_filter_preview_behind() {
     let mut doc = paint.load_doc(&cx, id);
     let ctx = egui::Context::default();
     let clean = doc.as_ref().unwrap().buf.px.clone();
-    paint.adjust.hsbc = [90.0, 0.0, 0.0, 0.0];
     paint.adjust_open(doc.as_mut().unwrap(), adjust::Kind::HueSat);
+    paint.adjust.hsbc = [90.0, 0.0, 0.0, 0.0];
     paint.adjust_tick(&ctx, &mut doc);
     let d = doc.as_mut().unwrap();
     assert_ne!(d.buf.px, clean, "the preview shows");

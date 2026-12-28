@@ -109,7 +109,13 @@ impl Paint {
                         K::Escape if self.pick.xform.is_some() => self.xform_cancel(doc),
                         K::Enter if self.pick.crop.is_some() => self.crop_commit(doc),
                         K::Escape if self.pick.crop.is_some() => self.pick.crop = None,
-                        K::Enter if !self.pick.outline.is_empty() => self.poly_close(doc),
+                        K::Enter if !self.pick.outline.is_empty() => {
+                            // A loop still being drawn is done as on release; what stays open after that is a polygon.
+                            self.finish_drag(doc);
+                            if !self.pick.outline.is_empty() {
+                                self.poly_close(doc);
+                            }
+                        }
                         K::Escape if !self.pick.outline.is_empty() => self.pick.outline.clear(),
                         // Alt+Backspace is Fill selection's, unless the user gave that other keys.
                         K::Backspace if self.pick.xform.is_some() || modifiers.alt => {}
@@ -441,7 +447,7 @@ impl Paint {
         }
         self.xform_paint(d);
         self.board_draw(&painter, ctx.pixels_per_point());
-        let (view, premul) = d.show(&self.gpu, self.opts.gpu_drawing);
+        let (view, premul) = self.show_canvas(d);
         let ppp = ctx.pixels_per_point();
         let o = rect.min + self.view.pan + self.board_offset();
         // Only the canvas itself keeps its true colours; Kiln's background shows faintly around it (QA-0127).
@@ -500,9 +506,6 @@ impl Paint {
         self.assist_draw(&painter, d, &tp);
         if !self.pick.outline.is_empty() {
             let line: Vec<Pos2> = self.pick.outline.iter().map(|p| tp(p.0, p.1)).collect();
-            if self.opts.lasso_fill {
-                self.lasso_fill_preview(&painter, &line);
-            }
             painter.add(egui::Shape::line(line.clone(), EStroke::new(2.0, crate::theme::BACKGROUND)));
             painter.add(egui::Shape::line(line, EStroke::new(1.0, crate::theme::TEXT)));
         }

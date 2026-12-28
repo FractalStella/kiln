@@ -101,7 +101,7 @@ impl Board {
         for (k, (name, _)) in bd.labels.iter().enumerate() {
             let have = cards.iter().filter(|c| c.labels.contains(&k)).count();
             let some = have > 0 && have < n;
-            let words = if some { format!("{name} (on {have})") } else { name.clone() };
+            let words = card::labelled(name, have, n);
             let mut on = have == n;
             if ui.add(theme::kit::Checkbox::new(&mut on, words).indeterminate(some)).changed() {
                 acts.push(Act::Each(Edit::Label(k, have != n)));

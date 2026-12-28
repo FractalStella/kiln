@@ -61,3 +61,34 @@ fn painting_goes_under_an_open_filter() {
     paint.undo(d);
     assert_eq!(d.buf.px, clean, "the stroke is one undo step");
 }
+
+/// QA-0269: Hue and saturation opens at nothing after Apply and after Cancel; a filter keeps its last strength.
+#[cfg(feature = "m-engine")]
+#[test]
+fn an_adjustment_starts_at_nothing_the_next_time() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    let id = paint.add_tex(&mut cx, "t", 8, 8, [0u8, 0, 255, 255].repeat(64));
+    let mut doc = paint.load_doc(&cx, id);
+    let ctx = egui::Context::default();
+    let clean = doc.as_ref().unwrap().buf.px.clone();
+    for apply in [false, true] {
+        paint.adjust_open(doc.as_mut().unwrap(), adjust::Kind::HueSat);
+        assert_eq!(paint.adjust.hsbc, [0.0; 4]);
+        paint.adjust.hsbc[0] = 120.0;
+        paint.live.as_mut().unwrap().act = Some(apply);
+        paint.adjust_tick(&ctx, &mut doc);
+        assert!(paint.live.is_none());
+        assert_eq!(doc.as_ref().unwrap().buf.px != clean, apply, "the change itself stays applied");
+    }
+    paint.adjust_open(doc.as_mut().unwrap(), adjust::Kind::HueSat);
+    assert_eq!(paint.adjust.hsbc, [0.0; 4]);
+    paint.adjust_open(doc.as_mut().unwrap(), adjust::Kind::Blur);
+    paint.adjust.blur_px = 9.0;
+    paint.live.as_mut().unwrap().act = Some(true);
+    paint.adjust_tick(&ctx, &mut doc);
+    paint.adjust_open(doc.as_mut().unwrap(), adjust::Kind::Blur);
+    assert_eq!(paint.adjust.blur_px, 9.0);
+}

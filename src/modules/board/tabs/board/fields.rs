@@ -144,15 +144,17 @@ pub(super) fn parent(ui: &mut Ui, cards: &[Other], now: Option<u32>) -> Option<u
 /// open, for several in a row.
 pub(super) fn find_label(ui: &mut Ui, labels: &[(String, [u8; 3])], on: impl Fn(usize) -> bool) -> Option<Found> {
     let names: Vec<&str> = labels.iter().map(|l| l.0.as_str()).collect();
-    menu::find(ui, "Find or add a label", "Add", &names, |ui, i| {
-        let colour = labels[i].1;
-        menu::badge(ui, names[i], |p, r| {
-            if on(i) {
-                theme::glyph(p, "check", r.center(), rgb(colour));
-            } else {
-                bars::dot(p, r, colour);
-            }
-        })
+    menu::find(ui, "Find or add a label", "Add", &names, |ui, i| label_row(ui, names[i], labels[i].1, on(i)))
+}
+
+/// A label in a menu: a tick in its colour where the card has it, else a dot.
+pub(super) fn label_row(ui: &mut Ui, name: &str, colour: [u8; 3], on: bool) -> egui::Response {
+    menu::badge(ui, name, |p, r| {
+        if on {
+            theme::glyph(p, "check", r.center(), rgb(colour));
+        } else {
+            bars::dot(p, r, colour);
+        }
     })
 }
 

@@ -258,27 +258,23 @@ fn a_flat_quad_or_one_off_the_canvas_makes_nothing() {
     assert_eq!(warp(&image, away, true, (32, 32)).0.w, 1);
 }
 
-fn area_of(p: &[(f32, f32)], tris: &[[usize; 3]]) -> f32 {
-    tris.iter()
-        .map(|t| ((p[t[1]].0 - p[t[0]].0) * (p[t[2]].1 - p[t[0]].1) - (p[t[1]].1 - p[t[0]].1) * (p[t[2]].0 - p[t[0]].0)).abs() / 2.0)
-        .sum()
-}
-
 #[test]
-fn triangulate_covers_a_concave_loop_exactly_in_either_winding() {
-    // An L shape of area 3.
-    let l = [(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0), (1.0, 2.0), (0.0, 2.0)];
-    let t = triangulate(&l);
-    assert_eq!(t.len(), 4);
-    assert!((area_of(&l, &t) - 3.0).abs() < 1e-4);
-    let rev: Vec<_> = l.iter().rev().copied().collect();
-    assert!((area_of(&rev, &triangulate(&rev)) - 3.0).abs() < 1e-4);
-}
-
-#[test]
-fn triangulate_gives_nothing_for_fewer_than_three_points_and_one_triangle_for_three() {
-    assert!(triangulate(&[(0.0, 0.0), (1.0, 1.0)]).is_empty());
-    assert_eq!(triangulate(&[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]), vec![[0, 1, 2]]);
+fn a_stamp_mixes_by_alpha_and_leaves_no_step_where_it_is_clear() {
+    let mut buf = PixBuf::new(4, 1, vec![0, 0, 200, 100, 0, 0, 200, 100, 0, 0, 200, 100, 0, 0, 0, 0]);
+    let image = Img { w: 4, h: 1, d: vec![200, 0, 0, 255, 200, 0, 0, 100, 9, 9, 9, 0, 200, 0, 0, 100] };
+    buf.begin();
+    stamp(&mut buf, &image, 0, 0);
+    // 100 of 255 over 100 of 255: alpha 0.392 + 0.392 * 0.608, the new paint 62 % of it.
+    assert_eq!(buf.px, [200, 0, 0, 255, 124, 0, 76, 161, 0, 0, 200, 100, 200, 0, 0, 100]);
+    assert!(buf.end());
+    buf.begin();
+    stamp(&mut buf, &Img { w: 4, h: 1, d: vec![0; 16] }, 0, 0);
+    stamp(&mut buf, &image, 9, 0);
+    stamp(&mut buf, &image, -9, 0);
+    assert!(!buf.end(), "nothing laid, no step");
+    buf.begin();
+    stamp(&mut buf, &image, -1, 0);
+    assert_eq!(buf.get(2, 0), [124, 0, 76, 161], "cut at the canvas edge, moved by one");
 }
 
 #[test]

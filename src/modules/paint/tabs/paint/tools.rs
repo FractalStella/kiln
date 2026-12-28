@@ -880,6 +880,14 @@ fn fill_fringe(
     }
 }
 pub fn blit(b: &mut PixBuf, img: &Img, x0: i32, y0: i32, blend: bool, wrap: bool) {
+    if wrap && img.w <= b.w && img.h <= b.h {
+        // At most four whole pieces, one for each edge of the canvas it hangs over.
+        let (x, y) = (x0.rem_euclid(b.w), y0.rem_euclid(b.h));
+        for (x, y) in [(x, y), (x - b.w, y), (x, y - b.h), (x - b.w, y - b.h)] {
+            blit(b, img, x, y, blend, false);
+        }
+        return;
+    }
     if wrap {
         for j in 0..img.h {
             for i in 0..img.w {
@@ -898,9 +906,15 @@ pub fn blit(b: &mut PixBuf, img: &Img, x0: i32, y0: i32, blend: bool, wrap: bool
     }
     b.touch(r);
     for y in r.y..r.y + r.h {
+        if !blend {
+            let (i, q) = (((y * b.w + r.x) * 4) as usize, (((y - y0) * img.w + (r.x - x0)) * 4) as usize);
+            let n = (r.w * 4) as usize;
+            b.px[i..i + n].copy_from_slice(&img.d[q..q + n]);
+            continue;
+        }
         for x in r.x..r.x + r.w {
             let q = (((y - y0) * img.w + (x - x0)) * 4) as usize;
-            if blend && img.d[q + 3] == 0 {
+            if img.d[q + 3] == 0 {
                 continue;
             }
             let i = ((y * b.w + x) * 4) as usize;

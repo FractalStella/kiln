@@ -90,6 +90,10 @@ pub enum Edit {
 }
 
 impl Stack {
+    /// Alpha lock holds for what is painted on now: the current layer has it on, and it is not its mask that is edited.
+    pub fn keeps_alpha(&self) -> bool {
+        self.list[self.active].keep_alpha && !self.mask_edit
+    }
     /// Why `edit` can't go on the current target (the active layer, or its mask while the mask is edited), or None
     /// when it can. The reason says how to fix it.
     pub fn why_not(&self, edit: Edit) -> Option<&'static str> {

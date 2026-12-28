@@ -36,6 +36,11 @@ impl Shape {
     /// The loop through `points`. `smooth` keeps how much of each edge pixel lies inside it; without it a pixel is in
     /// or out by its middle.
     pub fn from_outline(points: &[(f32, f32)], width: i32, height: i32, smooth: bool) -> Option<Shape> {
+        Self::outline_in(points, Rect::new(0, 0, width, height), smooth)
+    }
+
+    /// The part inside `window` of the loop through `points`, exactly as `from_outline` has it there.
+    pub fn outline_in(points: &[(f32, f32)], window: Rect, smooth: bool) -> Option<Shape> {
         /// Rows measured inside each pixel of a smooth edge; along a row the edge is exact.
         const ROWS: i32 = 8;
         if points.len() < 3 {
@@ -43,19 +48,22 @@ impl Shape {
         }
         let low = points.iter().fold((f32::MAX, f32::MAX), |a, p| (a.0.min(p.0), a.1.min(p.1)));
         let high = points.iter().fold((f32::MIN, f32::MIN), |a, p| (a.0.max(p.0), a.1.max(p.1)));
-        let (x0, y0) = ((low.0.floor() as i32).max(0), (low.1.floor() as i32).max(0));
-        let (x1, y1) = ((high.0.ceil() as i32).min(width), (high.1.ceil() as i32).min(height));
+        let (x0, y0) = ((low.0.floor() as i32).max(window.x), (low.1.floor() as i32).max(window.y));
+        let (x1, y1) = ((high.0.ceil() as i32).min(window.x + window.w), (high.1.ceil() as i32).min(window.y + window.h));
         let area = Rect::new(x0, y0, x1 - x0, y1 - y0);
         if area.is_empty() {
             return None;
         }
         let mut bits = Vec::with_capacity((area.w * area.h) as usize);
+        // Only the sides that reach these rows: a long loop has thousands, and a tile of it meets a few.
+        let sides: Vec<_> = (0..points.len())
+            .map(|i| (points[i], points[(i + 1) % points.len()]))
+            .filter(|(a, b)| a.1.min(b.1) <= y1 as f32 && a.1.max(b.1) >= y0 as f32)
+            .collect();
         let crossings = |at: f32| {
-            let mut xs: Vec<f32> = (0..points.len())
-                .filter_map(|i| {
-                    let (a, b) = (points[i], points[(i + 1) % points.len()]);
-                    ((a.1 > at) != (b.1 > at)).then(|| a.0 + (at - a.1) / (b.1 - a.1) * (b.0 - a.0))
-                })
+            let mut xs: Vec<f32> = sides
+                .iter()
+                .filter_map(|(a, b)| ((a.1 > at) != (b.1 > at)).then(|| a.0 + (at - a.1) / (b.1 - a.1) * (b.0 - a.0)))
                 .collect();
             xs.sort_by(f32::total_cmp);
             xs
@@ -161,10 +169,11 @@ impl Shape {
     pub fn combine(a: &Shape, b: &Shape, mode: SelMode) -> Option<Shape> {
         let (x0, y0) = (a.area.x.min(b.area.x), a.area.y.min(b.area.y));
         let (x1, y1) = ((a.area.x + a.area.w).max(b.area.x + b.area.w), (a.area.y + a.area.h).max(b.area.y + b.area.h));
-        let area = Rect::new(x0, y0, x1 - x0, y1 - y0);
+        // What both hold is only where they meet.
+        let area = if mode == SelMode::Intersect { a.area.meet(&b.area) } else { Rect::new(x0, y0, x1 - x0, y1 - y0) };
         let mut bits = Vec::with_capacity((area.w * area.h) as usize);
-        for y in y0..y1 {
-            for x in x0..x1 {
+        for y in area.y..area.y + area.h {
+            for x in area.x..area.x + area.w {
                 let (p, q) = (a.cover(x, y), b.cover(x, y));
                 bits.push(match mode {
                     SelMode::Replace => q,
@@ -332,39 +341,6 @@ impl Shape {
     }
 }
 
-/// Splits the polygon `p` into triangles (indices into `p`) by ear clipping, for the live fill drawn while a Lasso fill
-/// loop is open. A loop that crosses itself has no clean split: what cannot be clipped is fanned from one corner, which
-/// is only a preview, the fill itself comes from `Shape::from_outline`.
-pub fn triangulate(p: &[(f32, f32)]) -> Vec<[usize; 3]> {
-    let n = p.len();
-    if n < 3 {
-        return vec![];
-    }
-    let cross = |a: usize, b: usize, c: usize| (p[b].0 - p[a].0) * (p[c].1 - p[a].1) - (p[b].1 - p[a].1) * (p[c].0 - p[a].0);
-    let turn: f32 = (0..n).map(|i| p[i].0 * p[(i + 1) % n].1 - p[(i + 1) % n].0 * p[i].1).sum();
-    let sign = if turn >= 0.0 { 1.0 } else { -1.0 };
-    let inside = |a: usize, b: usize, c: usize, q: usize| {
-        cross(a, b, q) * sign >= 0.0 && cross(b, c, q) * sign >= 0.0 && cross(c, a, q) * sign >= 0.0
-    };
-    let mut left: Vec<usize> = (0..n).collect();
-    let mut out = Vec::with_capacity(n - 2);
-    while left.len() > 3 {
-        let len = left.len();
-        let ear = (0..len).find(|k| {
-            let (a, b, c) = (left[(k + len - 1) % len], left[*k], left[(k + 1) % len]);
-            cross(a, b, c) * sign > 0.0
-                && !left.iter().any(|q| ![a, b, c].contains(q) && ![a, b, c].iter().any(|v| p[*v] == p[*q]) && inside(a, b, c, *q))
-        });
-        let Some(k) = ear else { break };
-        out.push([left[(k + len - 1) % len], left[k], left[(k + 1) % len]]);
-        left.remove(k);
-    }
-    for w in left.windows(2).skip(1) {
-        out.push([left[0], w[0], w[1]]);
-    }
-    out
-}
-
 pub fn crop(buf: &PixBuf, area: Rect, shape: Option<&Shape>) -> Img {
     let area = area.clip(buf.w, buf.h);
     let mut image = buf.crop(area);
@@ -403,41 +379,81 @@ pub fn clear(buf: &mut PixBuf, area: Rect, shape: Option<&Shape>) {
     }
 }
 
-/// Paints `colour` over what `area` (and `shape`, when given) covers, every pixel keeping its alpha: Delete on a
-/// layer with Keep alpha on, which fills with the second colour as Photoshop does (audit D28).
-pub fn recolour(buf: &mut PixBuf, area: Rect, shape: Option<&Shape>, colour: [u8; 3]) {
+/// Fills what `area` (and `shape`, when given) covers with `colour`. On a layer with alpha lock on (`keep_alpha`) the
+/// paint lands only where there is some already.
+pub fn fill(buf: &mut PixBuf, area: Rect, shape: Option<&Shape>, colour: [u8; 4], keep_alpha: bool) {
+    if keep_alpha {
+        recolour(buf, area, shape, colour);
+    } else {
+        let d = Shape::fill_pixels(shape, area, colour);
+        stamp(buf, &Img { w: area.w, h: area.h, d }, area.x, area.y);
+    }
+}
+
+/// Paints `colour` over what `area` (and `shape`, when given) covers, every pixel keeping its alpha: a fill under alpha
+/// lock, and Delete there, which fills with the second colour as Photoshop does (audit D28).
+pub fn recolour(buf: &mut PixBuf, area: Rect, shape: Option<&Shape>, colour: [u8; 4]) {
     let area = area.clip(buf.w, buf.h);
-    for y in area.y..area.y + area.h {
-        for x in area.x..area.x + area.w {
-            let cover = shape.map_or(255, |s| s.cover(x, y)) as u32;
-            let mut px = buf.get(x, y);
-            if cover == 0 || px[3] == 0 {
-                continue;
-            }
-            for k in 0..3 {
-                px[k] = ((px[k] as u32 * (255 - cover) + colour[k] as u32 * cover + 127) / 255) as u8;
-            }
-            buf.put(x, y, px);
+    let paint = |x: i32, y: i32, px: &mut [u8]| {
+        let cover = shape.map_or(255, |s| s.cover(x, y)) as u32 * colour[3] as u32 / 255;
+        if cover == 0 || px[3] == 0 {
+            return;
+        }
+        for k in 0..3 {
+            px[k] = ((px[k] as u32 * (255 - cover) + colour[k] as u32 * cover + 127) / 255) as u8;
+        }
+    };
+    for tile in buf.tiles_in(area) {
+        let r = tile.meet(&area);
+        let mut img = buf.crop(r);
+        for (i, px) in img.d.chunks_exact_mut(4).enumerate() {
+            paint(r.x + i as i32 % r.w, r.y + i as i32 / r.w, px);
+        }
+        // A tile that stays as it was takes no room in the undo step.
+        if img.d != buf.crop(r).d {
+            buf.write_img(r.x, r.y, &img);
         }
     }
 }
 
+/// Lays `image` over the picture with its corner at (x0, y0). Rows are shared out over the cores: a carried piece as big
+/// as the canvas is laid again every frame (QA-0270).
 pub fn stamp(buf: &mut PixBuf, image: &Img, x0: i32, y0: i32) {
-    for y in 0..image.h {
-        for x in 0..image.w {
-            let (to_x, to_y) = (x0 + x, y0 + y);
-            let i = ((y * image.w + x) * 4) as usize;
-            let top = image.d[i + 3] as f32 / 255.0;
-            if top <= 0.0 || to_x < 0 || to_y < 0 || to_x >= buf.w || to_y >= buf.h {
+    let on = Rect::new(x0, y0, image.w, image.h).clip(buf.w, buf.h);
+    if on.is_empty() {
+        return;
+    }
+    // Where in `image` the part of canvas row `y` inside `r` lies.
+    let row = |r: &Rect, y: i32| {
+        let from = ((y - y0) * image.w + r.x - x0) as usize * 4;
+        from..from + r.w as usize * 4
+    };
+    // Only tiles that get paint: the others would fill the undo step for nothing.
+    let paints = |r: &Rect| (r.y..r.y + r.h).any(|y| image.d[row(r, y)].chunks_exact(4).any(|p| p[3] > 0));
+    for r in buf.tiles_in(on).iter().map(|t| t.meet(&on)).filter(paints) {
+        buf.touch(r);
+    }
+    let stride = buf.w as usize * 4;
+    let rows = on.y as usize * stride..(on.y + on.h) as usize * stride;
+    buf.px[rows].par_chunks_exact_mut(stride).zip(on.y..on.y + on.h).for_each(|(line, y)| {
+        let line = &mut line[on.x as usize * 4..(on.x + on.w) as usize * 4];
+        for (under, over) in line.chunks_exact_mut(4).zip(image.d[row(&on, y)].chunks_exact(4)) {
+            if over[3] == 0 {
                 continue;
             }
-            let under = buf.get(to_x, to_y);
+            if over[3] == 255 || under[3] == 0 {
+                under.copy_from_slice(over);
+                continue;
+            }
+            let top = over[3] as f32 / 255.0;
             let below = under[3] as f32 / 255.0 * (1.0 - top);
             let alpha = top + below;
-            let mix = |k: usize| ((image.d[i + k] as f32 * top + under[k] as f32 * below) / alpha).round() as u8;
-            buf.put(to_x, to_y, [mix(0), mix(1), mix(2), (alpha * 255.0).round() as u8]);
+            for k in 0..3 {
+                under[k] = ((over[k] as f32 * top + under[k] as f32 * below) / alpha).round() as u8;
+            }
+            under[3] = (alpha * 255.0).round() as u8;
         }
-    }
+    });
 }
 
 /// Clears the layer where `image` is opaque, by its alpha: transparent text cuts its words out (QA-0045).

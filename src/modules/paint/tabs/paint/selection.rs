@@ -38,10 +38,12 @@ impl Paint {
         let sel = self.pick.sel;
         if let (Some(f), Some(at)) = (&self.pick.float, sel) {
             if f.doc == doc.id && f.layer == doc.stack.active && f.version == doc.buf.version && f.at == at && !self.opts.wrap {
-                return Mv { sx: at.x, sy: at.y, ..f.mv.clone() };
+                return Mv { sx: at.x, sy: at.y, lies: at, ..f.mv.clone() };
             }
         }
-        Mv::lift(&doc.buf, sel.unwrap_or(doc.buf.full()), self.active_shape(), copy)
+        // A whole layer is only as big as what is drawn on it: the empty rest need not be carried (QA-0270).
+        let from = sel.or_else(|| doc.buf.drawn_area()).unwrap_or_default();
+        Mv::lift(&doc.buf, from, self.active_shape(), copy)
     }
     /// The one way to clear a selection, for every selection tool: a click away, Esc, Ctrl+D (as in painting apps; the
     /// module-scope rule in docs/design.md) and Edit > Deselect.
@@ -282,13 +284,14 @@ impl Paint {
         if self.refuse(doc, layers::Edit::Paint) {
             return;
         }
-        let keep_alpha = doc.stack.list[doc.stack.active].keep_alpha && !doc.stack.editing_mask();
+        let keep_alpha = doc.stack.keeps_alpha();
         if let Some(s) = self.pick.sel {
             doc.buf.guard = None;
             doc.buf.begin();
+            let [r, g, b] = self.col.c2;
             match self.active_shape() {
                 // Keep alpha: the paint stays and takes the second colour, as in Photoshop (audit D28).
-                shape if keep_alpha => lasso::recolour(&mut doc.buf, s, shape.as_ref(), self.col.c2),
+                shape if keep_alpha => lasso::recolour(&mut doc.buf, s, shape.as_ref(), [r, g, b, 255]),
                 Some(shape) => lasso::clear(&mut doc.buf, s, Some(&shape)),
                 None => clear_rect(&mut doc.buf, s),
             }

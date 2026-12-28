@@ -49,6 +49,7 @@ impl Paint {
             stale: None,
             layers_gpu: None,
             shown_on_gpu: false,
+            peek: None,
             shown_at: None,
             mark: Cell::new(None),
         }

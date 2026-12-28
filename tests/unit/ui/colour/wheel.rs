@@ -51,3 +51,41 @@ fn a_grey_picked_elsewhere_keeps_the_hue() {
     follow(&mut hsv, [255, 0, 0]);
     assert_eq!(rgb_from_hsv(hsv), [255, 0, 0]);
 }
+
+/// QA-0273: a click on the square after one on the ring changed the hue, because the last press still counted.
+#[test]
+fn each_press_takes_the_part_under_it() {
+    let ctx = egui::Context::default();
+    let mut hsv = [0.0, 0.5, 0.5];
+    let mut middle = Pos2::ZERO;
+    let mut frame = |hsv: &mut Hsv, events: Vec<egui::Event>| {
+        let screen_rect = Some(Rect::from_min_size(Pos2::ZERO, Vec2::splat(300.0)));
+        let _ = ctx.run_ui(egui::RawInput { screen_rect, events, ..Default::default() }, |ui| {
+            middle = ui.next_widget_position();
+            wheel(ui, hsv, Shape::Square, 200.0);
+        });
+        middle
+    };
+    let button = |pos: Pos2, pressed: bool| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    frame(&mut hsv, vec![]);
+    let corner = frame(&mut hsv, vec![]);
+    let centre = pos2(corner.x + 100.0, corner.y.max(0.0) + 100.0);
+    let up = centre - vec2(0.0, 95.0);
+    let mut click = |hsv: &mut Hsv, at: Pos2| {
+        frame(hsv, vec![egui::Event::PointerMoved(at)]);
+        frame(hsv, vec![button(at, true)]);
+        frame(hsv, vec![]);
+        frame(hsv, vec![button(at, false)]);
+    };
+    click(&mut hsv, up);
+    let hue = hsv[0];
+    assert!((hue - 0.25).abs() < 0.05, "the ring sets the hue: {hue}");
+    click(&mut hsv, centre + vec2(30.0, 30.0));
+    assert_eq!(hsv[0], hue, "the square leaves it");
+    assert!(hsv[1] > 0.6 && hsv[2] < 0.4, "and sets the shade: {hsv:?}");
+}

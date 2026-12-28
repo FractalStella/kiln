@@ -216,6 +216,9 @@ impl Paint {
         if area.is_empty() {
             return;
         }
+        if kind.starts_neutral() {
+            self.adjust.reset(kind);
+        }
         let before = doc.buf.crop(area);
         let hist = [0, 1, 2, 3].map(|c| adjust::histogram(&before, c));
         let target = doc.stack.list.get(doc.stack.active).map_or(String::new(), |l| l.name.clone());
