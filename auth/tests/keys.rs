@@ -17,7 +17,7 @@ fn a_key_is_saved_changed_and_forgotten() {
     assert_eq!(read(&name).as_deref(), Some("ghp_first"));
     assert_eq!(save(&name, "ghp_sécond"), kept);
     assert_eq!(read(&name).as_deref(), Some("ghp_sécond"));
-    assert_eq!(forget(&name), kept == Kept::Saved);
+    assert!(forget(&name));
     assert_eq!(read(&name), None);
 }
 
@@ -35,7 +35,6 @@ fn a_saved_key_is_in_the_store_of_the_computer() {
 #[test]
 fn forgetting_a_key_that_was_never_there_is_fine() {
     let name = unused("never");
-    let has_store = keyring::Entry::store_status().is_ok();
-    assert_eq!(forget(&name), has_store);
+    assert!(forget(&name));
     assert_eq!(read(&name), None);
 }

@@ -117,14 +117,18 @@ impl GitHub {
     /// answer.
     pub fn who(&self) -> Option<String> {
         let key = self.key()?;
+        if let Some(name) = keys::read(&self.name_key()) {
+            return Some(name);
+        }
         // Before the architecture rework, the name was not saved with the key.
-        Some(keys::read(&self.name_key()).unwrap_or_else(|| {
-            let name = self.name_of(&key).unwrap_or_default();
-            if !name.is_empty() {
+        match self.name_of(&key) {
+            Ok(name) => {
                 keys::save(&self.name_key(), &name);
+                Some(name)
             }
-            name
-        }))
+            Err(Error::Refused) => None,
+            Err(Error::Failed(_)) => Some(String::new()),
+        }
     }
 
     /// Signs out. False when the password store kept the key: Kiln would be signed in again at its next start.

@@ -1,8 +1,8 @@
 //! Keeps keys in the password store of the computer: Credential Manager on Windows, GNOME Keyring or KWallet on Linux.
 
 use std::collections::HashMap;
-use std::sync::mpsc::channel;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -60,28 +60,43 @@ pub fn read(name: &str) -> Option<String> {
         Some(Err(Error::NoEntry)) => Known::None,
         _ => Known::Unreadable(Instant::now()),
     };
-    let key = if let Known::Key(key) = &found { Some(key.clone()) } else { None };
-    known().insert(name.to_string(), found);
-    key
+    let mut known = known();
+    // The user can have signed in or out while the store was thinking: that is newer than its answer.
+    if !matches!(known.get(name), Some(Known::Key(_) | Known::None)) {
+        known.insert(name.to_string(), found);
+    }
+    if let Some(Known::Key(key)) = known.get(name) { Some(key.clone()) } else { None }
 }
 
-/// Takes a key out of the store. False when the store did not do it: Kiln then forgets the key only until it closes.
+/// Takes a key out of the store. False when the store kept it, or did not answer: Kiln then forgets the key only until it
+/// closes.
 pub fn forget(name: &str) -> bool {
     known().insert(name.to_string(), Known::None);
-    matches!(ask(name, Entry::delete_credential), Some(Ok(()) | Err(Error::NoEntry)))
+    // A computer without a store has kept nothing.
+    matches!(ask(name, Entry::delete_credential), Some(Ok(()) | Err(Error::NoEntry | Error::NoDefaultStore)))
 }
 
 /// What Kiln remembers of every key, by name.
 fn known() -> MutexGuard<'static, HashMap<String, Known>> {
-    static KNOWN: std::sync::LazyLock<Mutex<HashMap<String, Known>>> = std::sync::LazyLock::new(Mutex::default);
+    static KNOWN: LazyLock<Mutex<HashMap<String, Known>>> = LazyLock::new(Mutex::default);
     KNOWN.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Asks the store something about a key. None when it does not answer in time.
 fn ask<T: Send + 'static>(name: &str, question: impl FnOnce(&Entry) -> Result<T> + Send + 'static) -> Option<Result<T>> {
+    type Question = Box<dyn FnOnce() + Send>;
+    // One thread asks everything, in order: a save that the store finishes late must not come after a newer `forget`.
+    static QUESTIONS: LazyLock<Sender<Question>> = LazyLock::new(|| {
+        let (sender, questions) = channel::<Question>();
+        thread::spawn(move || questions.into_iter().for_each(|question| question()));
+        sender
+    });
     let (sender, answer) = channel();
     let name = name.to_string();
-    // The thread of a store that never answers stays behind, waiting.
-    thread::spawn(move || sender.send(Entry::new(SERVICE, &name).and_then(|entry| question(&entry))));
+    let question = move || {
+        // Nobody waits any more for an answer that comes too late.
+        let _ = sender.send(Entry::new(SERVICE, &name).and_then(|entry| question(&entry)));
+    };
+    QUESTIONS.send(Box::new(question)).ok()?;
     answer.recv_timeout(PATIENCE).ok()
 }

@@ -87,7 +87,7 @@ fn signing_in_saves_the_key_and_the_name() {
     let asked = questions.recv().unwrap();
     assert!(asked.starts_with("GET /user ") && asked.to_lowercase().contains("authorization: bearer ghp_key\r\n"), "{asked}");
     assert_eq!((github.key().as_deref(), github.who().as_deref()), (Some("ghp_key"), Some("octocat")));
-    github.sign_out();
+    assert!(github.sign_out());
     assert_eq!((github.key(), github.who()), (None, None));
 }
 
@@ -111,10 +111,18 @@ fn a_key_saved_without_a_name_gets_it_from_github_once() {
 }
 
 #[test]
+fn a_saved_key_that_github_refuses_is_nobody() {
+    let (github, _questions) = github("nobody", &[(401, "")]);
+    keys::save(&github.key, "ghp_old");
+    assert_eq!(github.who(), None);
+    github.sign_out();
+}
+
+#[test]
 fn without_internet_signing_in_is_an_error() {
     let free = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
-    let mut github = GitHub::new("kiln-client");
-    (github.site, github.api) = (format!("http://{free}"), format!("http://{free}"));
+    let address = format!("http://{free}");
+    let github = GitHub { client: "kiln-client".into(), site: address.clone(), api: address, key: "test no internet".into() };
     assert!(github.start().unwrap_err().to_string().contains("GitHub does not answer"));
     assert!(matches!(github.sign_in("ghp_key"), Err(Error::Failed(_))));
 }
