@@ -8,6 +8,7 @@ publish = false
 [dependencies]
 arboard = { version = "3.7", features = ["wayland-data-control"] }
 image = { version = "0.25.10", default-features = false }
+kiln_base = { path = "../base" }
 which = "8"
 
 [dev-dependencies]

@@ -547,6 +547,7 @@ version = "0.0.0"
 dependencies = [
  "arboard",
  "image",
+ "kiln_base",
  "tempfile",
  "which",
 ]

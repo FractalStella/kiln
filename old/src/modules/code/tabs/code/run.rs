@@ -299,8 +299,6 @@ impl Runner {
 
     pub fn stop(&mut self) {
         kiln_system::programs::end_with_children(&mut self.child);
-        let _ = self.child.kill();
-        let _ = self.child.wait();
     }
 
     pub fn take_lines(&self) -> Vec<String> {

@@ -123,15 +123,16 @@ fn an_editor_with_spaces_in_its_path_stands_in_quotes_or_alone() {
 
 #[test]
 fn an_editor_starts_on_its_file() {
-    // The shell stands in for an editor: it makes the file it is given.
-    let file = tempfile::tempdir().unwrap().keep().join("made");
-    let typed = if cfg!(windows) { "cmd /C mkdir" } else { "mkdir" };
-    open_in_editor(typed, &file, 1).unwrap();
+    // A program that makes a folder stands in for the editor. On Windows it is a `.cmd` file, named without its ending.
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("made by it");
+    fs::write(folder.path().join("my editor.cmd"), "@mkdir %1\r\n").unwrap();
+    let editor = if cfg!(windows) { format!("\"{}\"", folder.path().join("my editor").display()) } else { "mkdir".into() };
+    open_in_editor(&editor, &file, 1).unwrap();
     let start = Instant::now();
     while !file.exists() && start.elapsed() < Duration::from_secs(10) {
         std::thread::sleep(Duration::from_millis(20));
     }
     assert!(file.exists());
-    fs::remove_dir_all(file.parent().unwrap()).unwrap();
     assert!(open_in_editor("no-such-editor", &file, 1).unwrap_err().to_string().contains("no-such-editor"));
 }

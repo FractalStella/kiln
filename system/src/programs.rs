@@ -8,6 +8,8 @@ use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use kiln_base::files::has_ext;
+
 /// How long to wait for another line of a program that has ended.
 const LAST_LINE: Duration = Duration::from_millis(100);
 /// How long to wait for all of them: a program that it left behind can go on writing.
@@ -91,9 +93,10 @@ pub fn editor_command(editor: &str, file: &Path, line: usize) -> Result<Command>
     let editor = editor.trim();
     let words = if Path::new(editor).is_file() { vec![editor.to_string()] } else { words_of(editor) };
     let Some((program, args)) = words.split_first() else { return Err(Error::other("no editor is chosen")) };
-    // Windows only finds `.exe` files by their name alone, and some editors are `.cmd` files. This is not a
-    // `quiet_command`: an editor can need its terminal.
-    let mut command = Command::new(which::which(program).unwrap_or_else(|_| program.into()));
+    // Windows only finds `.exe` files by their name alone, and many editors start with a `.cmd` file.
+    let program = which::which(program).unwrap_or_else(|_| program.into());
+    // Such a file only starts the editor and would show a black window. Any other can be an editor that needs its terminal.
+    let mut command = if has_ext(&program, &["cmd", "bat"]) { quiet_command(program) } else { Command::new(program) };
     let path = file.to_string_lossy();
     command.args(args.iter().map(|arg| arg.replace("{line}", &line.to_string()).replace("{file}", &path)));
     if !args.iter().any(|arg| arg.contains("{file}")) {
