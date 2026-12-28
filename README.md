@@ -28,6 +28,7 @@ Each is a crate of its own and uses only the ones above it in this list.
 - `pictures/`: opening every type of picture, saving as PNG, drawing SVG files. A folder of its own because its crates are big.
 - `system/`: everything that talks to the computer. For now, running other programs, the user's code editor, and the clipboard.
 - `auth/`: signing in to GitHub, and keeping the keys of GitHub and itch.io safe. Only what goes online needs it.
+- `git/`: runs the `git` program and answers questions about a project: its state, its history, its server's address, texts to merge.
 
 Some helpers of `old/` have no copy here, because a crate does the job. A piece that needs one uses the crate directly, and adds it to `docs/dependencies.md` then:
 - XML: `quick-xml` to write and escape it, `roxmltree` to read it. Hex: `hex`. `*.png` patterns: `wildmatch`.

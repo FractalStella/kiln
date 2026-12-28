@@ -4,7 +4,6 @@ pub mod drops;
 pub mod engine;
 pub mod ffmpeg;
 pub mod git;
-pub mod git_address;
 pub mod github;
 pub mod github_login;
 pub mod open_target;

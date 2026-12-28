@@ -1,7 +1,7 @@
 //! Starts and stops other programs.
 
 use std::ffi::OsStr;
-use std::io::{BufRead, BufReader, Error, Read, Result};
+use std::io::{BufReader, Error, Read, Result};
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
@@ -115,14 +115,27 @@ fn name_of(command: &Command) -> String {
     Path::new(command.get_program()).file_name().unwrap_or(command.get_program()).to_string_lossy().into_owned()
 }
 
-/// Sends each line of an output on, from a thread of its own. The output can be in any encoding, so it is read as bytes.
+/// Sends each line of an output on, from a thread of its own. A line that a program writes over again, as a progress
+/// count does, is sent each time. The output can be in any encoding, so it is read as bytes.
 fn pass_lines(output: Option<impl Read + Send + 'static>, to: Sender<String>) {
     let Some(output) = output else { return };
     thread::spawn(move || {
-        for line in BufReader::new(output).split(b'\n').map_while(Result::ok) {
-            if to.send(String::from_utf8_lossy(&line).trim_end_matches('\r').to_string()).is_err() {
-                break;
+        let (mut line, mut last) = (vec![], 0);
+        for byte in BufReader::new(output).bytes().map_while(Result::ok) {
+            match byte {
+                b'\n' if last == b'\r' => {} // Its line was sent already.
+                b'\n' | b'\r' => {
+                    if to.send(String::from_utf8_lossy(&line).into_owned()).is_err() {
+                        return;
+                    }
+                    line.clear();
+                }
+                _ => line.push(byte),
             }
+            last = byte;
+        }
+        if !line.is_empty() {
+            let _ = to.send(String::from_utf8_lossy(&line).into_owned());
         }
     });
 }

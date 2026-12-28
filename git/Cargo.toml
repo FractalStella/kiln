@@ -1,0 +1,12 @@
+[package]
+name = "kiln_git"
+version = "0.0.0"
+edition = "2024"
+license-file = "../LICENCE.md"
+publish = false
+
+[dependencies]
+gix-url = "0.41"
+kiln_base = { path = "../base" }
+kiln_system = { path = "../system" }
+tempfile = "3"

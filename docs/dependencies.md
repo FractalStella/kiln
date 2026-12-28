@@ -14,6 +14,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | arboard | 3.7 | MIT or Apache-2.0 | the system's clipboard | copying and pasting pictures (`system::clipboard`), on Wayland too |
 | encoding_rs | 0.8 | (MIT or Apache-2.0) and BSD-3-Clause | reads text that is not UTF-8 | dictionaries with old accents (`base::spelling`) |
 | frizbee | 0.13 | MIT | search that forgives missing letters | search as you type (`base::text::search`) |
+| gix-url | 0.41 | MIT or Apache-2.0 | reads the addresses of git repositories | `https://`, `ssh://` and `git@host:path` addresses (`git::address`). Brings unicode-normalization (also Unicode-3.0) and tinyvec (Zlib, MIT or Apache-2.0) |
 | humansize | 2.1 | MIT or Apache-2.0 | file sizes for people | "3.4 kB" (`base::text::size_text`) |
 | image | 0.25 | MIT or Apache-2.0 | opens and saves pictures | every picture type Kiln opens, PNG files (`pictures::open`, `pictures::save`), pictures on the clipboard (`system::clipboard`) |
 | keyring | 4.2 | MIT or Apache-2.0 | the password store of Windows and Linux | the keys of GitHub and itch.io (`auth::keys`) |
@@ -28,7 +29,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | similar | 3.3 | Apache-2.0 | compares texts | the lines that changed (`base::diff`) |
 | slug | 0.1 | MIT or Apache-2.0 | plain names | "Été" as "ete" (`base::text::slug`). Brings deunicode (BSD-3-Clause) |
 | spellbook | 0.4 | MPL-2.0 | spelling with Hunspell dictionaries | checking words and offering corrections (`base::spelling`). Its licence asks to publish changes made to its own files; Kiln makes none. Brings hashbrown (MIT or Apache-2.0) and foldhash (Zlib) |
-| tempfile | 3.27 | MIT or Apache-2.0 | temporary files that clean up after themselves | safe saves (`base::files::save_file`), and folders for the tests of every piece |
+| tempfile | 3.27 | MIT or Apache-2.0 | temporary files that clean up after themselves | safe saves (`base::files::save_file`), texts for git to merge (`git::merge`), and folders for the tests of every piece |
 | time | 0.3 | MIT or Apache-2.0 | calendar dates | day numbers and dates (`base::time`) |
 | timeago | 0.6 | MIT or Apache-2.0 | how long ago, in words | "2 hours ago" (`base::time::ago`) |
 | ureq | 3.6 | MIT or Apache-2.0 | asks things over the internet | signing in to GitHub (`auth::github`). Brings rustls and aws-lc for safe connections (ISC, Apache-2.0, MIT, BSD-3-Clause) and Mozilla's list of trusted sites (CDLA-Permissive-2.0) |
@@ -59,10 +60,18 @@ The user said yes to these. They come in with the first piece that needs them, a
 | duct, process-wrap | running programs: with both, a program that leaves another one running is waited for until that ends too, or its lines have to be read by hand |
 | git2 | git: Kiln used it until December 2026. The logins of the computer (Windows' credentials, SSH keys) had to be handled by hand, and it contains libgit2, which is GPL with an exception. Kiln runs the `git` program |
 | gix | git: no push, rebase or stash yet (December 2026) |
+| git-url-parse | addresses of repositories: the same as gix-url, with 50 times fewer users |
 | lsp-server | messages of language servers: it does not know those of debuggers, and ours is 40 lines for both |
 | nucleo-matcher | search: MPL-2.0 licence and no release since 2024; frizbee is MIT and finds the same |
 | oauth2 | signing in to GitHub: two small questions, and it brings more code than it saves |
 | open | opening files and links: on Windows it starts PowerShell each time; opener asks Windows itself |
+
+## Programs
+Kiln runs these as they are; nothing of them is in the program.
+
+| Program | Licence | What Kiln uses it for |
+|---|---|---|
+| git | GPL-2.0 | every git job (`git::run`). The user installs it; on Windows Kiln can use one it downloads, which comes over with the downloads piece |
 
 ## On GitHub
 Only for the checks of `.github/workflows/rework.yml`; nothing of these is in the program.

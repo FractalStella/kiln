@@ -102,15 +102,6 @@ pub struct Issue {
     pub user: String,
     pub url: String,
 }
-/// "owner/repository" of a GitHub address in any form: https, ssh or git@.
-pub fn github_slug(remote: &str) -> Option<String> {
-    let rest = remote.trim();
-    let rest = rest.split_once("://").map_or(rest, |x| x.1);
-    let rest = rest.split_once('@').map_or(rest, |x| x.1);
-    let (host, path) = rest.split_once([':', '/'])?;
-    let slug = path.trim_matches('/').trim_end_matches(".git");
-    (host.eq_ignore_ascii_case("github.com") && slug.matches('/').count() == 1).then(|| slug.to_string())
-}
 pub fn issues(token: &str, slug: &str) -> anyhow::Result<Vec<Issue>> {
     Ok(api_list(token, &format!("https://api.github.com/repos/{slug}/issues?state=open"))?
         .iter()

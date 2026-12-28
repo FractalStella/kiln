@@ -36,6 +36,7 @@ fn every_line_is_passed_on_from_both_outputs() {
 #[test]
 fn lines_can_be_in_any_encoding_and_without_an_ending() {
     assert_eq!(told("printf 'one\\n\\377two\\r\\n\\nthree'", "").0, ["one", "\u{fffd}two", "", "three"]);
+    assert_eq!(told("printf '1%%\\r50%%\\r100%%\\n'", "").0, ["1%", "50%", "100%"], "a line that is written over");
 }
 
 #[test]

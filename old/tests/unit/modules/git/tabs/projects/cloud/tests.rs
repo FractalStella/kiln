@@ -14,26 +14,7 @@ fn local(folder: &str, remote: &str) -> Project {
     Project { path: PathBuf::from(folder), remote: remote.into(), is_git: true, ..Default::default() }
 }
 
-#[test]
-fn slug_reads_every_remote_form() {
-    assert_eq!(github::github_slug("https://github.com/Owner/Repo.git").as_deref(), Some("Owner/Repo"));
-    assert_eq!(github::github_slug("https://github.com/Owner/Repo/").as_deref(), Some("Owner/Repo"));
-    assert_eq!(github::github_slug("http://github.com/Owner/Repo").as_deref(), Some("Owner/Repo"));
-    assert_eq!(github::github_slug("git@github.com:Owner/Repo.git").as_deref(), Some("Owner/Repo"));
-    assert_eq!(github::github_slug("ssh://git@github.com/Owner/Repo.git").as_deref(), Some("Owner/Repo"));
-    assert_eq!(github::github_slug("https://user:token@github.com/Owner/Repo.git").as_deref(), Some("Owner/Repo"));
-    assert_eq!(github::github_slug("  https://GitHub.com/Owner/Repo.git  ").as_deref(), Some("Owner/Repo"));
-}
 
-#[test]
-fn slug_rejects_other_hosts_and_shapes() {
-    assert_eq!(github::github_slug(""), None);
-    assert_eq!(github::github_slug("https://gitlab.com/Owner/Repo.git"), None);
-    assert_eq!(github::github_slug("https://github.com/Owner"), None);
-    assert_eq!(github::github_slug("https://github.com/Owner/Repo/extra"), None);
-    assert_eq!(github::github_slug("/home/user/repo"), None);
-    assert_eq!(github::github_slug("git@example.com:Owner/Repo.git"), None);
-}
 
 #[test]
 fn cloned_repos_are_hidden_by_remote_in_any_url_form() {
