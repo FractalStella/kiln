@@ -199,11 +199,11 @@ impl Paint {
         let flip =
             crate::theme::tool_button(ui, "mirror", self.view.flip_view, "Flip view", &actions::keys(&actions::FLIP), super::FLIP_TIP);
         if flip.clicked() {
-            self.view.flip_view = !self.view.flip_view;
+            self.mirror_view();
         }
         // Always drawn, greyed while upright, so the buttons beside it stay put.
         if crate::theme::icon_btn_if(ui, self.view.rot != 0.0, "undo", &actions::tip(&actions::ROTATE_RESET)).clicked() {
-            self.view.rot = 0.0;
+            self.turn_view_to(0.0);
         }
         // The turned view's angle (QA-0175).
         let degrees = self.view.rot.to_degrees().round().rem_euclid(360.0);
@@ -214,7 +214,7 @@ impl Paint {
             self.rotate_view(super::ROTATE_STEP);
         }
         if turn.secondary_clicked() {
-            self.view.rot = 0.0;
+            self.turn_view_to(0.0);
         }
         ui.separator();
         let tips = [&actions::ZOOM_IN, &actions::ZOOM_OUT, &actions::FIT].map(actions::tip);

@@ -281,14 +281,14 @@ impl Paint {
                     } else if ((space && modifiers.shift) || (self.tool == Tool::Rotate && !space))
                         && button == egui::PointerButton::Primary
                     {
-                        let centre = self.to_screen(self.view.page_px.x * 0.5, self.view.page_px.y * 0.5);
+                        let centre = self.view.canvas_rect.center();
                         let angle0 = (pos - centre).angle();
                         if let Some(s) = &mut self.spring {
                             s.2 = true;
                         }
                         self.drag = Some(Drag::Turn { centre, angle0, rot0: self.view.rot });
                     } else if button == egui::PointerButton::Middle || (space && button == egui::PointerButton::Primary) {
-                        self.drag = Some(Drag::Pan { start: pos, pan0: self.view.pan });
+                        self.drag = Some(Drag::Pan { last: pos });
                     } else if button == egui::PointerButton::Secondary && modifiers.alt && self.pick.xform.is_none() && self.sizes_tip() {
                         let (size0, opacity0) = self.tip_now();
                         self.drag = Some(Drag::Size { start: pos, at: (x, y), size0, opacity0, moved: false });
@@ -335,7 +335,11 @@ impl Paint {
                     self.fine = Some(fine);
                     let shift = ctx.input(|i| i.modifiers.shift);
                     match &self.drag {
-                        Some(Drag::Pan { start, pan0 }) => self.view.pan = *pan0 + (pos - *start),
+                        Some(Drag::Pan { last }) => {
+                            // Step by step, so a turn, flip or zoom by key during the drag is kept.
+                            self.view.pan += pos - *last;
+                            self.drag = Some(Drag::Pan { last: pos });
+                        }
                         Some(Drag::Zoom { anchor, zoom0 }) => {
                             let (anchor, goal) = (*anchor, *zoom0 * ((pos.x - anchor.x) * ZOOM_DRAG_RATE).exp());
                             self.zoom_at(anchor, goal / self.view.zoom);
@@ -347,7 +351,7 @@ impl Paint {
                                 let step = ROTATE_STEP;
                                 rot = (rot / step).round() * step;
                             }
-                            self.view.rot = rot.rem_euclid(std::f32::consts::TAU);
+                            self.turn_view_to(rot);
                         }
                         Some(Drag::Pick(b)) => {
                             let b = *b;
@@ -421,7 +425,7 @@ impl Paint {
             self.handle_keys(ui, d);
         }
         if self.tool == Tool::Rotate && resp.double_clicked() {
-            self.view.rot = 0.0;
+            self.turn_view_to(0.0);
         }
         let mut own_cursor = false;
         let (_, shown) = self.shown_tool();

@@ -123,7 +123,7 @@ const ZOOM_DRAG_RATE: f32 = std::f32::consts::LN_2 / 100.0;
 const ROTATE_STEP: f32 = std::f32::consts::PI / 12.0;
 const ROTATE_TIP: &str =
     "Turn the view to draw at a comfortable angle; the picture does not change. Click turns it right, right-click turns it upright";
-const FLIP_TIP: &str = "See the canvas mirrored, to check the drawing; the picture does not change";
+const FLIP_TIP: &str = "See the view mirrored, to check the drawing; the picture does not change";
 
 struct Doc {
     id: u32,
@@ -249,15 +249,14 @@ enum Drag {
         to: (i32, i32),
     },
     Pan {
-        start: Pos2,
-        pan0: egui::Vec2,
+        last: Pos2,
     },
     /// Ctrl+Space drag (QA-0090): zooms about where the drag started, right to zoom in, left to zoom out.
     Zoom {
         anchor: Pos2,
         zoom0: f32,
     },
-    /// Shift+Space drag (QA-0175): turns the view about the middle of the canvas, following the pointer's angle.
+    /// Shift+Space drag (QA-0175): turns the view about the middle of the canvas area, following the pointer's angle.
     Turn {
         centre: Pos2,
         angle0: f32,

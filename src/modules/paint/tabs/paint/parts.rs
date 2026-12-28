@@ -164,7 +164,7 @@ pub(super) struct View {
     pub(super) canvas_rect: ERect,
     /// The canvas shown mirrored left to right, to check a drawing; the picture itself is not changed (QA-0055).
     pub(super) flip_view: bool,
-    /// The view turned by this angle in radians about the canvas centre (QA-0143); only the drawing on screen.
+    /// The view turned by this angle in radians about the page centre (QA-0143); only the drawing on screen.
     pub(super) rot: f32,
     /// The open canvas's width while the view is flipped, so screen points map back to the right pixel.
     pub(super) flip_w: Option<f32>,
