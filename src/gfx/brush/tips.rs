@@ -41,21 +41,34 @@ impl Mask {
         let steps = (out.len().max(2) - 1) as f32;
         let (du, dv) = ((last.0 - first.0) / steps, (last.1 - first.1) / steps);
         let (w, h) = (self.w as f32, self.h as f32);
-        for (i, out) in out.iter_mut().enumerate() {
-            let (u, v) = (first.0 + du * i as f32, first.1 + dv * i as f32);
-            let (x, y) = (u * w - 0.5, v * h - 0.5);
+        // Eight pixels at once: only reading the picture goes one by one.
+        for (n, out) in out.chunks_mut(8).enumerate() {
+            let along: [f32; 8] = std::array::from_fn(|k| (n * 8 + k) as i32 as f32);
+            let (u, v) = (along.map(|i| first.0 + du * i), along.map(|i| first.1 + dv * i));
+            let (x, y) = (u.map(|u| u * w - 0.5), v.map(|v| v * h - 0.5));
             // Most pixels lie well inside, where nothing needs to be checked for each of the four read.
-            if x >= 0.0 && y >= 0.0 && x < w - 1.0 && y < h - 1.0 {
-                let (ix, iy) = (x as i32, y as i32);
-                let (fx, fy) = (x - ix as f32, y - iy as f32);
-                let at = iy as usize * self.w + ix as usize;
-                if let (Some(&[a, b]), Some(&[c, d])) = (self.a[at..].first_chunk(), self.a[at + self.w..].first_chunk()) {
-                    let [a, b, c, d] = [a, b, c, d].map(|v| i32::from(v) as f32);
-                    let (top, bottom) = (a + (b - a) * fx, c + (d - c) * fx);
-                    *out += (top + (bottom - top) * fy) * (share / 255.0);
+            let inside = |k: usize| x[k] >= 0.0 && y[k] >= 0.0 && x[k] < w - 1.0 && y[k] < h - 1.0;
+            if out.len() == 8 && inside(0) && inside(7) {
+                let (ix, iy) = (x.map(|x| x as i32), y.map(|y| y as i32));
+                let mut four = [[0.0f32; 8]; 4];
+                for k in 0..8 {
+                    let at = iy[k] as usize * self.w + ix[k] as usize;
+                    if let (Some(&[a, b]), Some(&[c, d])) = (self.a[at..].first_chunk(), self.a[at + self.w..].first_chunk()) {
+                        [four[0][k], four[1][k], four[2][k], four[3][k]] = [a, b, c, d].map(|v| i32::from(v) as f32);
+                    }
                 }
-            } else if (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v) {
-                *out += self.sample(u, v, false) * share;
+                let [a, b, c, d] = four;
+                for k in 0..8 {
+                    let (fx, fy) = (x[k] - ix[k] as f32, y[k] - iy[k] as f32);
+                    let (top, bottom) = (a[k] + (b[k] - a[k]) * fx, c[k] + (d[k] - c[k]) * fx);
+                    out[k] += (top + (bottom - top) * fy) * (share / 255.0);
+                }
+                continue;
+            }
+            for (k, out) in out.iter_mut().enumerate() {
+                if (0.0..=1.0).contains(&u[k]) && (0.0..=1.0).contains(&v[k]) {
+                    *out += self.sample(u[k], v[k], false) * share;
+                }
             }
         }
     }

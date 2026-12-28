@@ -4,13 +4,15 @@
 //! stroke applies it where the stamps cover. Written from Krita's manual (docs.krita.org), never from its code.
 
 pub mod bristle;
+pub mod lifted;
 pub mod particle;
 pub mod sketch;
 pub mod stroke;
 
-use super::engine::{Dab, Shown, Store, hash01};
+use super::engine::{Dab, SKIP, Shown, hash01};
 use super::model::Brush;
 use super::settings::key;
+use lifted::{Area, CoverRow, Lifted, Room};
 
 /// The "engine" setting's choices; 0 is the plain pixel brush.
 pub const ENGINES: &[&str] = &["Pixel", "Hatching", "Grid", "Curve", "Tangent normal", "Particles", "Sketch"];
@@ -347,6 +349,11 @@ impl Shown for Copied {
     fn size(&self) -> (usize, usize) {
         self.size
     }
+    /// Whole rows are copied as they are.
+    fn shown_row(&self, x: usize, y: usize, out: &mut [[f32; 4]]) -> bool {
+        out.copy_from_slice(self.row(x, y, out.len()));
+        !self.gaps || out.iter().all(|p| p[3] >= 0.0)
+    }
     /// A point outside the copy reads the copy's nearest pixel.
     #[inline]
     fn shown(&self, x: usize, y: usize) -> Option<[f32; 4]> {
@@ -430,22 +437,22 @@ impl Deform {
         (mode > 0 && mode < DEFORMS.len()).then(|| Deform { mode, amount: b.num(key::DEFORM_AMOUNT) / 100.0 })
     }
 
-    /// Lays one deforming stamp: each pixel the stamp covers (`cover`, over the box `x0..=x1`, `y0..=y1`, negative
-    /// where it lays nothing) takes the colour of a point displaced from it.
-    pub fn stamp<S: Store>(&self, buf: &mut S, d: &Dab, cover: &[f32], (x0, y0, x1, y1): (usize, usize, usize, usize)) {
-        let bw = x1 - x0 + 1;
+    /// Lays one deforming stamp: each pixel the stamp covers (`cover`, over the box `x0..=x1`, `y0..=y1`) takes the
+    /// colour of a point displaced from it.
+    pub fn stamp(&self, pic: &mut Lifted, d: &Dab, cover: &CoverRow, (x0, y0, x1, y1): Area) {
         let strength = (self.amount * d.alpha.min(1.0) * d.cap).clamp(0.0, 1.0);
         let r = d.r.max(0.5);
         // No mode reads further than the tip's radius away, or than the last stamp.
         let far = r.max(d.back.0.abs()).max(d.back.1.abs()).max((x1 - x0).max(y1 - y0) as f32 * 0.5) + 2.0;
-        let look = Copied::of(buf, (x0 as f32 - far, y0 as f32 - far), (x1 as f32 + far, y1 as f32 + far));
-        let line = |y: usize, left: usize, out: &mut [Option<[f32; 4]>]| {
-            for (x, out) in (left..).zip(out) {
-                let m = cover[(y - y0) * bw + x - x0];
-                if m < 0.0 {
+        let look = Copied::of(pic.now(), (x0 as f32 - far, y0 as f32 - far), (x1 as f32 + far, y1 as f32 + far));
+        let row = |y: usize, room: &mut Room, line: &mut [[f32; 4]], moved: &mut [bool]| {
+            room.cover.resize(line.len(), SKIP);
+            cover(y, &mut room.cover);
+            for (((x, p), moved), &m) in (x0..).zip(line).zip(moved).zip(&room.cover) {
+                let here = *p;
+                if m < 0.0 || here[3] < 0.0 {
                     continue;
                 }
-                let Some(here) = look.shown(x, y) else { continue };
                 let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
                 let (ox, oy) = (px - d.x, py - d.y);
                 let f = m.min(1.0);
@@ -478,10 +485,11 @@ impl Deform {
                 };
                 let src = bilinear(&look, sx, sy).unwrap_or(here);
                 let t = if self.mode == COLOUR || self.mode == MOVE { 1.0 } else { (f * 2.0).min(1.0) };
-                *out = Some(std::array::from_fn(|k| here[k] + (src[k] - here[k]) * t));
+                *p = std::array::from_fn(|k| here[k] + (src[k] - here[k]) * t);
+                *moved = true;
             }
         };
-        buf.move_box((x0, y0, x1, y1), &line);
+        pic.move_rows((x0, y0, x1, y1), &row);
     }
 }
 
