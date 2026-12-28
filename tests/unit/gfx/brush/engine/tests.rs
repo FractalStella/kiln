@@ -77,14 +77,21 @@ fn a_flat_kiln_tip_is_thin_across_its_angle() {
 
 #[test]
 fn kiln_paint_draws_every_preset_too() {
-    let look = Look { main: [0.1, 0.1, 0.3], second: [0.9, 0.3, 0.2], bg: 0 };
+    let look = Look { main: [0.1, 0.4, 0.9], second: [0.9, 0.3, 0.2], bg: 2 };
+    let (w, h) = (160, 80);
+    // Coloured stripes, not white paper: a brush that only brightens (Dodge, Lighten) shows on them too.
+    let paper: Vec<u8> = (0..w * h)
+        .flat_map(|i| background(look.bg, (i % w) as f32, (i / w) as f32, w as f32, h as f32))
+        .map(|v| (v * 255.0) as u8)
+        .collect();
     for b in super::super::kiln::builtins().iter().chain(super::super::kiln::retired()) {
-        // Smudge and Blur carry no paint of their own: over a flat preview paper they lay down only the paper.
+        // Smudge and Blur carry no paint of their own: here they lay down only what they were given.
         if carries_no_paint(b) {
             continue;
         }
-        let px = render(b, 160, 80, &look);
-        assert!(px.chunks_exact(4).any(|c| c[0] < 200), "{} drew nothing", b.name);
+        let px = render(b, w, h, &look);
+        let most = px.chunks_exact(4).zip(paper.chunks_exact(3)).flat_map(|(c, p)| [0, 1, 2].map(|k| c[k].abs_diff(p[k]))).max();
+        assert!(most > Some(8), "{} drew nothing", b.name);
     }
 }
 
