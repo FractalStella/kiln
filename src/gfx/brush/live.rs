@@ -246,7 +246,7 @@ pub enum Paints {
 impl Paints {
     pub fn of(b: &Brush) -> Paints {
         match b.pick(key::PAINTS) {
-            1 => Paints::Dither,
+            super::engines::PAINTS_DITHER => Paints::Dither,
             2 => Paints::Clone,
             3 => Paints::Heal,
             super::engines::PAINTS_FILTER => Paints::Filter,

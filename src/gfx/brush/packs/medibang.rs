@@ -9,7 +9,6 @@ pub fn brushes() -> Vec<Make> {
             .spacing(5.0)
             .by(key::SIZE_DYN, press_speed(0.02, 1.5))
             .set(key::TAPER_START, 25.0)
-            .on(key::TAPER_SIZE)
             .steady(35.0)
             .note("Starts and runs to a sharp point"),
         round("G pen", INK, 12.0, 100.0)
@@ -61,8 +60,8 @@ pub fn brushes() -> Vec<Make> {
             .follow()
             .note("Strong colour with brush marks"),
         round("Airbrush", AIR, 100.0, 0.0).spacing(5.0).flow(15.0).thins(0.05, 1.0).note("Soft shading that builds up"),
-        round("Blur", WET, 44.0, 20.0).spacing(5.0).smears(30.0, 85.0).thins(0.1, 1.0).note("Softens the picture under it"),
-        round("Smudge", WET, 32.0, 60.0).spacing(5.0).smears(95.0, 10.0).thins(0.15, 1.0).note("Rubs colours together like a finger"),
+        blur("Blur", 44.0).note("Softens the picture under it"),
+        smudge("Smudge", 32.0).note("Rubs colours together like a finger"),
         stamp("Sparkle", EFFECT, "Sparkle", 60.0)
             .spacing(65.0)
             .scatter(130.0)

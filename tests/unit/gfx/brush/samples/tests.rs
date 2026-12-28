@@ -7,7 +7,7 @@ const MAX: f32 = 16.0;
 
 #[test]
 fn every_built_in_brush_draws_a_preview_and_sits_in_a_group() {
-    for b in kiln::builtins() {
+    for b in kiln::builtins().iter().chain(kiln::retired()) {
         assert!(kiln::GROUPS.contains(&b.group.as_str()), "{} has an unknown group", b.name);
         let px = stroke(b, [255, 255, 255], SIZE, MAX);
         assert!(px.px.chunks(4).any(|c| c[3] > 0), "{} drew nothing", b.name);

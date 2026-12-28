@@ -12,7 +12,7 @@ pub fn brushes() -> Vec<Make> {
             .fades(0.25, 0.6)
             .steady(20.0)
             .note("The plain tool for lines and flat colour"),
-        round("Airbrush", AIR, 100.0, 0.0).spacing(5.0).flow(25.0).thins(0.02, 1.0).note("The pencil with a very soft edge"),
+        round("Airbrush", AIR, 100.0, 0.0).spacing(5.0).flow(25.0).thins(0.02, 1.0).note("A very soft edge, stronger as you press"),
         paint("Brush", PAINT, 30.0, 85.0)
             .wet(75.0, 80.0)
             .by(key::WET_LOAD_DYN, press(0.25, 1.0))
@@ -36,9 +36,9 @@ pub fn brushes() -> Vec<Make> {
             .sized(0.3, 1.0)
             .steady(20.0)
             .note("Hard pixels, easy to fill afterwards"),
-        round("Pixel art pen", INK, 1.0, 100.0).spacing(10.0).set(key::SHARPNESS, 20.0).steady(0.0).note("One pixel at a time"),
-        round("Blur", WET, 40.0, 20.0).spacing(5.0).smears(30.0, 85.0).thins(0.1, 1.0).note("Softens what it passes over"),
-        round("Smudge", WET, 32.0, 65.0).spacing(5.0).smears(95.0, 10.0).thins(0.15, 1.0).note("Drags colour along"),
+        pixel("Pixel art pen", INK).note("One pixel at a time"),
+        blur("Blur", 40.0).note("Softens what it passes over"),
+        smudge("Smudge", 32.0).note("Drags colour along"),
         round("Bristle round", PAINT, 38.0, 100.0)
             .hairs(110.0, 8.0, 55.0)
             .wet(95.0, 85.0)
@@ -75,7 +75,7 @@ pub fn brushes() -> Vec<Make> {
             .opacity(80.0)
             .fades(0.4, 0.9)
             .turned()
-            .note("The same with grain in the colour"),
+            .note("An uneven, soaked edge with grain in the colour"),
         paint("Watercolour edge", WATER, 34.0, 95.0)
             .sized(0.4, 1.0)
             .opacity(65.0)

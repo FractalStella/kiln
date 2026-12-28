@@ -253,6 +253,7 @@ impl Brushes {
             "dup" => {
                 let mut c = b.clone();
                 c.uuid = model::new_uuid();
+                c.pack.clear();
                 c.name = format!("{} copy", c.name);
                 self.set.insert(self.info.cur + 1, c);
                 self.info.cur += 1;

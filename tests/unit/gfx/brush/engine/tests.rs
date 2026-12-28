@@ -78,7 +78,7 @@ fn a_flat_kiln_tip_is_thin_across_its_angle() {
 #[test]
 fn kiln_paint_draws_every_preset_too() {
     let look = Look { main: [0.1, 0.1, 0.3], second: [0.9, 0.3, 0.2], bg: 0 };
-    for b in super::super::kiln::builtins() {
+    for b in super::super::kiln::builtins().iter().chain(super::super::kiln::retired()) {
         // Smudge and Blur carry no paint of their own: over a flat preview paper they lay down only the paper.
         if carries_no_paint(b) {
             continue;

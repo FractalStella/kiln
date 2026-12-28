@@ -16,13 +16,13 @@ fn general() -> Vec<Make> {
     vec![
         soft("Soft round").note("Plain soft brush; pressure changes nothing"),
         hard("Hard round").note("Plain brush with a crisp edge; pressure changes nothing"),
-        soft("Soft round pressure size").sized(0.05, 1.0).note("Soft brush: press for a wider stroke"),
-        hard("Hard round pressure size").sized(0.05, 1.0).note("Crisp brush: press for a wider stroke"),
-        soft("Soft round pressure opacity").fades(0.0, 1.0).note("Soft brush: press for a more solid stroke"),
-        hard("Hard round pressure opacity").fades(0.0, 1.0).note("Crisp brush: press for a more solid stroke"),
-        soft("Soft round pressure flow").flow(35.0).thins(0.02, 1.2).note("Soft brush that builds paint up as you press"),
-        hard("Hard round pressure flow").flow(50.0).thins(0.02, 1.2).note("Crisp brush that builds paint up as you press"),
-        round("Pixel pencil", INK, 1.0, 100.0).spacing(10.0).set(key::SHARPNESS, 20.0).steady(0.0).note("Hard pixels, never smoothed"),
+        soft("Soft round size").sized(0.05, 1.0).note("Soft brush: press for a wider stroke"),
+        hard("Hard round size").sized(0.05, 1.0).note("Crisp brush: press for a wider stroke"),
+        soft("Soft round opacity").fades(0.0, 1.0).note("Soft brush: press for a more solid stroke"),
+        hard("Hard round opacity").fades(0.0, 1.0).note("Crisp brush: press for a more solid stroke"),
+        soft("Soft round flow").flow(35.0).thins(0.02, 1.2).note("Soft brush that builds paint up as you press"),
+        hard("Hard round flow").flow(50.0).thins(0.02, 1.2).note("Crisp brush that builds paint up as you press"),
+        pixel("Pixel pencil", INK).note("Hard pixels, never smoothed"),
         round("Airbrush build-up", AIR, 90.0, 0.0)
             .spacing(6.0)
             .flow(12.0)
@@ -34,14 +34,14 @@ fn general() -> Vec<Make> {
 
 fn dry_media() -> Vec<Make> {
     vec![
-        round("Ultimate pencil", SKETCH, 7.0, 85.0)
+        round("Drawing pencil", SKETCH, 7.0, 85.0)
             .spacing(7.0)
             .grain("Paper", 50.0, 60.0, TEX_SUBTRACT)
             .tooth(0.25, 1.0)
             .sized(0.4, 1.0)
             .fades(0.12, 1.1)
             .note("A pencil for lines and shading"),
-        stamp("Ultimate pencil hard", SKETCH, "Graphite", 20.0)
+        stamp("Shading pencil", SKETCH, "Graphite", 20.0)
             .spacing(7.0)
             .grain("Paper", 60.0, 70.0, TEX_SUBTRACT)
             .tooth(0.3, 1.0)
@@ -90,12 +90,8 @@ fn dry_media() -> Vec<Make> {
 
 fn wet_media() -> Vec<Make> {
     vec![
-        round("Ink box cartoonist", INK, 18.0, 100.0)
-            .spacing(4.0)
-            .sized(0.02, 1.5)
-            .steady(45.0)
-            .note("Smooth ink lines from hair-thin to bold"),
-        round("Ink brush rough", INK, 24.0, 100.0)
+        round("Cartoon ink", INK, 18.0, 100.0).spacing(4.0).sized(0.02, 1.5).steady(45.0).note("Smooth ink lines from hair-thin to bold"),
+        round("Rough ink brush", INK, 24.0, 100.0)
             .spacing(6.0)
             .set(key::EDGE_ROUGH, 50.0)
             .grain("Charcoal paper", 50.0, 90.0, TEX_SUBTRACT)
@@ -103,7 +99,7 @@ fn wet_media() -> Vec<Make> {
             .sized(0.08, 1.3)
             .steady(25.0)
             .note("Inked lines that break up on the paper"),
-        round("Round flex wet oils", PAINT, 44.0, 100.0)
+        round("Round wet oils", PAINT, 44.0, 100.0)
             .hairs(130.0, 9.0, 40.0)
             .wet(100.0, 82.0)
             .by(key::WET_LOAD_DYN, press(0.15, 1.0))

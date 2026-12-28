@@ -43,14 +43,15 @@ fn only_brushes_that_ask_mix_like_pigment() {
 }
 
 /// The built-in brushes mix digitally, as Krita's do (owner, 2026-12-21), but for the Clip Studio style ones whose
-/// counterparts mix perceptually: its pastels, thick paint and blenders.
+/// counterparts mix perceptually. A smear always mixes digitally, so none of those smears.
 #[test]
 fn only_the_brushes_whose_counterparts_mix_like_paint_do() {
     let (pigment, digital): (Vec<&Brush>, Vec<&Brush>) = crate::gfx::brush::kiln::builtins().iter().partition(|b| pigment_mixing(b));
-    assert!(pigment.iter().all(|b| b.pack == "Clip Studio style"), "{:?}", pigment.iter().map(|b| &b.uuid).collect::<Vec<_>>());
-    for id in ["kiln-clip-studio-oil-paint", "kiln-clip-studio-pastel", "kiln-clip-studio-blend"] {
+    assert!(pigment.iter().all(|b| b.pack == "clip-studio"), "{:?}", pigment.iter().map(|b| &b.uuid).collect::<Vec<_>>());
+    for id in ["kiln-clip-studio-oil-paint", "kiln-clip-studio-pastel", "kiln-clip-studio-paint-and-apply"] {
         assert!(pigment.iter().any(|b| b.uuid == id), "{id} mixes digitally");
     }
+    assert!(pigment.iter().all(|b| b.num(key::SMEAR) == 0.0), "a smear mixes digitally whatever the setting says");
     assert!(digital.iter().any(|b| b.uuid == "kiln-clip-studio-g-pen"));
 }
 
@@ -427,7 +428,7 @@ fn the_paint_reaches_the_pointer_and_the_guess_leaves_nothing_behind() {
 /// pick up paint or run dry and with several tips at once.
 #[test]
 fn hairs_do_not_depend_on_the_frames_the_points_came_in() {
-    let picks_up = crate::gfx::brush::kiln::builtins().iter().find(|b| b.num(key::BRISTLE_PICKUP) > 0.0).unwrap().clone();
+    let picks_up = crate::gfx::brush::kiln::find("kiln-builtin-streaky-bristles").unwrap().clone();
     let mut runs_dry = crate::gfx::brush::kiln::builtins().iter().find(|b| b.num(key::BRISTLE_DRY) > 0.0).unwrap().clone();
     runs_dry.vals.set(key::BRISTLE_DRY, 95.0);
     runs_dry.vals.set(key::COUNT, 3.0);

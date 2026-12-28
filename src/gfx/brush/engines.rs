@@ -21,6 +21,8 @@ pub const NORMAL: usize = 4;
 /// Engines that draw the stroke instead of stamps (`stroke::Other`).
 pub const PARTICLES: usize = 5;
 pub const SKETCH: usize = 6;
+/// The "paints" setting's value for a brush that lays two colours in a pattern.
+pub const PAINTS_DITHER: usize = 1;
 /// The "paints" setting's value for a filter brush.
 pub const PAINTS_FILTER: usize = 4;
 /// The "deform" setting's values.

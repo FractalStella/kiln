@@ -300,11 +300,7 @@ pub const TIPS: &[&str] = &[
     "Sparkle",
     "Ripples",
     "Crackle",
-    "Scales",
     "Strands",
-    "Comb",
-    "Flat hairs",
-    "Round hairs",
     "Scratches",
     "Debris",
     "Pitted",
@@ -341,7 +337,6 @@ pub const GRAINS: &[&str] = &[
     "Halftone",
     "Blotches",
     "Creases",
-    "Wood",
     "Scale skin",
 ];
 

@@ -123,12 +123,17 @@ pub fn find(uuid: &str) -> Option<&'static Brush> {
     builtins().iter().chain(retired()).find(|b| b.uuid == uuid)
 }
 
+/// Whether `uuid` is one of the brushes from before the packs.
+pub fn is_retired(uuid: &str) -> bool {
+    retired().iter().any(|b| b.uuid == uuid)
+}
+
 fn is_tool(b: &Brush) -> bool {
     [SMUDGE, BLUR, SPRAY, DITHER, CLONE, HEAL].contains(&b.uuid.as_str())
 }
 
 /// The brush Paint starts with: a plain round one whose width follows pressure.
-pub const DEFAULT: &str = "kiln-photoshop-hard-round-pressure-size";
+pub const DEFAULT: &str = "kiln-photoshop-hard-round-size";
 
 pub fn default_brush() -> Brush {
     find(DEFAULT).cloned().expect("the Photoshop pack has the default brush")

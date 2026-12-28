@@ -16,19 +16,25 @@ mod sai;
 
 /// A pack as the Brushes panel lists it.
 pub struct Pack {
-    /// Starts the ids of its brushes: `kiln-<id>-<name>`.
+    /// The program its brushes are like. `Brush::pack` holds it, and it starts their ids: `kiln-<id>-<name>`.
     pub id: &'static str,
+    /// What the interface calls it: never another program's name (docs/design.md).
     pub name: &'static str,
     brushes: fn() -> Vec<Make>,
 }
 
 pub const PACKS: &[Pack] = &[
-    Pack { id: "clip-studio", name: "Clip Studio style", brushes: clip_studio::brushes },
-    Pack { id: "photoshop", name: "Photoshop style", brushes: photoshop::brushes },
-    Pack { id: "sai", name: "SAI style", brushes: sai::brushes },
-    Pack { id: "medibang", name: "MediBang style", brushes: medibang::brushes },
-    Pack { id: "krita", name: "Krita style", brushes: krita::brushes },
+    Pack { id: "clip-studio", name: "Comic", brushes: clip_studio::brushes },
+    Pack { id: "photoshop", name: "Classic", brushes: photoshop::brushes },
+    Pack { id: "sai", name: "Soft painting", brushes: sai::brushes },
+    Pack { id: "medibang", name: "Manga", brushes: medibang::brushes },
+    Pack { id: "krita", name: "Art studio", brushes: krita::brushes },
 ];
+
+/// What the interface calls pack `id`; empty for a brush of no pack.
+pub fn name_of(id: &str) -> &'static str {
+    PACKS.iter().find(|p| p.id == id).map_or("", |p| p.name)
+}
 
 /// Every brush of every pack, in order.
 pub fn all() -> Vec<Brush> {
@@ -113,6 +119,21 @@ fn stamp(name: &str, group: &str, tip: &str, size: f32) -> Make {
     let mut m = round(name, group, size, 100.0).set(key::TIP_KIND, 0.0);
     m.0.pics[0].builtin = tip.into();
     m
+}
+
+/// One hard pixel, for pixel art.
+fn pixel(name: &str, group: &str) -> Make {
+    round(name, group, 1.0, 100.0).spacing(10.0).set(key::SHARPNESS, 20.0).steady(0.0)
+}
+
+/// Softens the picture, hardly moving it.
+fn blur(name: &str, size: f32) -> Make {
+    round(name, WET, size, 20.0).spacing(5.0).smears(30.0, 85.0).thins(0.1, 1.0)
+}
+
+/// Drags the picture along like a finger.
+fn smudge(name: &str, size: f32) -> Make {
+    round(name, WET, size, 62.0).spacing(5.0).smears(95.0, 10.0).thins(0.15, 1.0)
 }
 
 impl Make {
@@ -242,7 +263,7 @@ impl Make {
 
     fn done(self, pack: &Pack) -> Brush {
         let mut b = self.0;
-        b.pack = pack.name.into();
+        b.pack = pack.id.into();
         b.uuid = format!("kiln-{}-{}", pack.id, b.name.to_lowercase().replace([' ', '/'], "-"));
         b
     }

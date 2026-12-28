@@ -236,7 +236,7 @@ pub(super) fn dock_hint(ui: &mut egui::Ui, text: &str) {
 /// How many rows of its list a list dock keeps in view at its least (the squashed Layers and History lists of
 /// beta.19 came from docks with no least at all).
 const LEAST_LIST_ROWS: f32 = 3.0;
-/// Brushes keeps more: fewer than six of some sixty brushes is no list to choose from (PA-16).
+/// Brushes keeps more: fewer than six of some hundreds of brushes is no list to choose from (PA-16).
 const LEAST_BRUSH_ROWS: f32 = 6.0;
 /// In a column too short for every dock, few brushes in view beat a folded list.
 const TIGHT_BRUSH_ROWS: f32 = 3.0;

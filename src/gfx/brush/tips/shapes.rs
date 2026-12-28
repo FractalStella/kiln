@@ -46,13 +46,6 @@ fn heart(u: f32, v: f32) -> f32 {
     let lift = y - x.powf(0.72) * 0.62 + 0.16;
     (x * x + lift * lift * 1.25).sqrt() * 1.12
 }
-/// How strongly the hair at `v` of a tip `hairs` hairs wide marks, 0 to 1: some are missing, some faint.
-fn hair(v: f32, hairs: f32, seed: u32) -> f32 {
-    let at = (v + 1.0) * 0.5 * hairs;
-    let k = at.floor() as i32;
-    let own = (hash(k, 7, seed) * 1.5 - 0.3).clamp(0.0, 1.0);
-    own * line(at - k as f32 - 0.5, 0.28, 0.3)
-}
 
 /// A pack tip at (u, v) in -1..1, r from the middle; None for any other name.
 pub fn tip(name: &str, u: f32, v: f32, r: f32) -> Option<f32> {
@@ -152,32 +145,10 @@ pub fn tip(name: &str, u: f32, v: f32, r: f32) -> Option<f32> {
             let part = (fbm(u * 2.0 + 3.0, v * 2.0, 64, 336, 3) * 3.6 - 0.9).clamp(0.0, 1.0);
             (1.0 - (next - near) / 0.2).clamp(0.0, 1.0).powf(0.7) * part * edge(r, 0.35)
         }
-        // Rounded scales packed side by side.
-        "Scales" => {
-            let (near, next, own) = cells((u + 1.0) * 3.6, (v + 1.0) * 4.6, 64, 341);
-            ((next - near - 0.13) * 9.0).clamp(0.0, 1.0) * (0.75 + 0.25 * own) * edge(r, 0.25)
-        }
         // Five strands of hair with bare gaps between them.
         "Strands" => [(-0.82, 0.1), (-0.42, 0.17), (-0.02, 0.14), (0.38, 0.19), (0.84, 0.09)]
             .iter()
             .fold(0.0f32, |m, &(y, w): &(f32, f32)| m.max(edge((u * 0.35 + (y * 7.0).sin() * 0.05).hypot(v - y) / w, 0.3))),
-        // A row of fine prongs across the stroke.
-        "Comb" => {
-            let at = (v + 1.0) * 6.0;
-            let k = at.floor();
-            edge((u * 6.0).hypot(at - k - 0.5) / 0.32, 0.4) * (0.6 + 0.4 * hash(k as i32, 1, 351))
-        }
-        // The end of a flat brush: a narrow strip of hairs, some missing.
-        "Flat hairs" => {
-            let ragged = 0.22 + 0.1 * vnoise((v + 1.0) * 14.0, 0.0, 64, 361);
-            hair(v, 34.0, 362).max(0.12) * edge(u.abs() / ragged, 0.4) * edge(v.abs(), 0.04)
-        }
-        // The end of a full round brush: hairs packed in a disc, thinner at the rim.
-        "Round hairs" => {
-            let (near, _, own) = cells((u + 1.0) * 11.0, (v + 1.0) * 11.0, 64, 371);
-            let gone = (own < 0.25 + 0.5 * r * r) as u8 as f32;
-            edge(near / (0.32 + 0.25 * own), 0.5) * (1.0 - gone) * edge(r, 0.08)
-        }
         // Dry scratches running along the stroke.
         "Scratches" => {
             let f = fbm((u + 1.0) * 2.5, (v + 1.0) * 26.0, 256, 381, 3);
@@ -336,8 +307,6 @@ pub fn grain(name: &str, u: f32, v: f32) -> Option<f32> {
             let (near, next, own) = cells(u * 12.0, v * 12.0, 12, 541);
             ((next - near) * 2.4).clamp(0.0, 1.0) * (0.8 + 0.2 * own)
         }
-        // Long fibres running across, as in sawn wood.
-        "Wood" => ((fbm(u * 4.0, v * 64.0, 4, 531, 3) - 0.3) * 2.4).clamp(0.0, 1.0),
         _ => return None,
     })
 }

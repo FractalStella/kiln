@@ -174,7 +174,8 @@ src/
   lang/
     ide/       the IDE core: + C# glue, find in files, test runner, problems list, debugger UI
   gfx/
-    brush/     the one brush: .kbrush model, settings, tips, stroke engine (previews and Paint's live strokes), built-in brushes, the shared brush library; `samples` makes the pictures of a brush (the sample stroke of Paint's list and Brushes' set, with its cache `Previews`, and the editor's tip stamp)
+    brush/     the one brush: .kbrush model, settings, tips, stroke engine (previews and Paint's live strokes), built-in brushes (`packs`), the shared brush library; `samples` makes the pictures of a brush (the sample stroke of Paint's list and Brushes' set, with its cache `Previews`, and the editor's tip stamp)
+    colour_blend  the blend modes that need all three channels, for layers and brushes
     gfx3d/     the 3D engine: camera, gizmo, target + renderer, shaders, picking, BVH, grid, view cube, mesh upload
     gpu/       2D GPU layer compositor (layer.wgsl), shared by Rig 2D and Paint's canvas (Paint's layer colour as `tint_as_colour`, Paint's Dissolve hash)
   audio/  formats/  platform/  project/  services/

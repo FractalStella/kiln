@@ -1,11 +1,11 @@
 //! The set of brushes Kiln had before the packs (2026-12-21 to 2026-12-28): kinds of brush a full painting program
 //! offers. Its tools (Smudge, Blur, Spray, Dither, Clone stamp, Healing brush) are still offered; the others are kept so
 //! a canvas, a pin or a favourite that names one still finds it (`kiln::retired`).
-use super::dy;
+use super::{dy, press_random, press_speed, random};
 use crate::gfx::brush::engines;
 use crate::gfx::brush::kiln::{PRESSURE_FLOW_MIN, Soft};
 use crate::gfx::brush::model::Brush;
-use crate::gfx::brush::settings::{DIR, Dyn, Key, PRESS, RAND, SPEED, TILT, key};
+use crate::gfx::brush::settings::{DIR, Dyn, Key, PRESS, TILT, key};
 
 const ROUND: Soft = Soft::ROUND;
 
@@ -23,23 +23,6 @@ struct Def {
 }
 const BASE: Def = Def { name: "", group: "", note: "", soft: ROUND, tip: "", grain: "", set: &[], dyns: &[] };
 
-/// A random dynamic: each stamp changes by up to `jitter` (an angle by up to that part of a turn).
-const fn rnd(jitter: f32) -> Dyn {
-    Dyn { src: RAND, min: 0.0, curve: 1.0, jitter, ..dy(RAND, 0.0, 1.0, false) }
-}
-/// Pressure sets the value and a quick hand thins it a little: speed has its own, much flatter curve, so the width
-/// does not flutter with every change of pace.
-const fn press_speed(min: f32, curve: f32, speed_curve: f32) -> Dyn {
-    let mut d = dy(PRESS | SPEED, min, curve, false);
-    d.own[SPEED.trailing_zeros() as usize] = speed_curve;
-    d
-}
-/// Pressure sets the value and each stamp varies by up to `jitter` around it.
-const fn press_rnd(min: f32, jitter: f32) -> Dyn {
-    let mut d = dy(PRESS | RAND, min, 1.0, false);
-    d.jitter = jitter;
-    d
-}
 /// The tip turns with the stroke.
 const FOLLOW: (Key, Dyn) = (key::ANGLE_DYN, dy(DIR, 0.0, 1.0, false));
 /// A grain that shows most under a light touch and fills in under a hard press, as on real paper.
@@ -48,7 +31,7 @@ const PRESS_TOOTH: (Key, Dyn) = (key::GRAIN_DEPTH_DYN, dy(PRESS, 0.35, 1.0, true
 /// How dark a pencil's lead draws: hardly anything under a light touch, so tone is built up in passes.
 const LEAD: Dyn = dy(PRESS, 0.12, 1.2, false);
 /// Each stamp of a picture tip is turned at random, or its specks line up into streaks along the stroke.
-const TURNED: (Key, Dyn) = (key::ANGLE_DYN, rnd(1.0));
+const TURNED: (Key, Dyn) = (key::ANGLE_DYN, random(1.0));
 
 /// Each uses what makes it look like its real tool: bristle tips that streak and run dry, rough and speckled edges,
 /// paper tooth that a light touch catches, colour that varies from hair to hair, and wet paint.
@@ -145,7 +128,7 @@ const DEFS: &[Def] = &[
         note: "A springy brush tip: bold when pressed, thinner when quick",
         soft: Soft { size: 16.0, hardness: 0.95, spacing: 0.05, steady: 0.45, ..ROUND },
         set: &[(key::TAPER_SIZE, 1.0), (key::TAPER_START, 20.0), (key::TAPER_END, 30.0)],
-        dyns: &[(key::SIZE_DYN, press_speed(0.1, 1.4, 0.35))],
+        dyns: &[(key::SIZE_DYN, press_speed(0.1, 1.4))],
         ..BASE
     },
     Def {
@@ -423,7 +406,11 @@ const DEFS: &[Def] = &[
             (key::WC_DARK, 60.0),
             (key::GRAIN_DEPTH, 40.0),
         ],
-        dyns: &[(key::ANGLE_DYN, rnd(1.0)), (key::SIZE_DYN, press_rnd(0.35, 0.3)), (key::WET_LOAD_DYN, dy(PRESS, 0.3, 1.0, false))],
+        dyns: &[
+            (key::ANGLE_DYN, random(1.0)),
+            (key::SIZE_DYN, press_random(0.35, 1.0, 0.3)),
+            (key::WET_LOAD_DYN, dy(PRESS, 0.3, 1.0, false)),
+        ],
         ..BASE
     },
     Def {
@@ -462,7 +449,7 @@ const DEFS: &[Def] = &[
             (key::SCATTER, 80.0),
             (key::GRAIN_DEPTH, 35.0),
         ],
-        dyns: &[(key::ANGLE_DYN, rnd(1.0)), (key::SIZE_DYN, press_rnd(0.5, 0.35)), (key::FLOW_DYN, dy(PRESS, 0.3, 1.0, false))],
+        dyns: &[(key::ANGLE_DYN, random(1.0)), (key::SIZE_DYN, press_random(0.5, 1.0, 0.35)), (key::FLOW_DYN, dy(PRESS, 0.3, 1.0, false))],
         ..BASE
     },
     Def {
@@ -494,7 +481,7 @@ const DEFS: &[Def] = &[
         tip: "Charcoal",
         grain: "Charcoal paper",
         set: &[(key::GRAIN_DEPTH, 65.0), (key::GRAIN_BLEND, 1.0)],
-        dyns: &[(key::ANGLE_DYN, rnd(1.0)), PRESS_TOOTH],
+        dyns: &[(key::ANGLE_DYN, random(1.0)), PRESS_TOOTH],
         ..BASE
     },
     Def {
@@ -526,7 +513,7 @@ const DEFS: &[Def] = &[
         tip: "Pastel",
         grain: "Rough",
         set: &[(key::GRAIN_DEPTH, 75.0), (key::GRAIN_BLEND, 1.0), (key::HUE_JIT, 2.0), (key::BRI_JIT, 6.0)],
-        dyns: &[(key::ANGLE_DYN, rnd(1.0)), PRESS_TOOTH],
+        dyns: &[(key::ANGLE_DYN, random(1.0)), PRESS_TOOTH],
         ..BASE
     },
     Def {
@@ -537,7 +524,7 @@ const DEFS: &[Def] = &[
         tip: "Chalk stick",
         grain: "Rough",
         set: &[(key::GRAIN_DEPTH, 55.0), (key::GRAIN_BLEND, 1.0), (key::SPECKLE, 15.0), (key::GRAIN_SCALE, 70.0)],
-        dyns: &[(key::ANGLE_DYN, rnd(1.0)), PRESS_TOOTH],
+        dyns: &[(key::ANGLE_DYN, random(1.0)), PRESS_TOOTH],
         ..BASE
     },
     Def {
@@ -628,7 +615,7 @@ const DEFS: &[Def] = &[
         soft: Soft { size: 50.0, hardness: 1.0, flow: 1.0, spacing: 0.6, steady: 0.0, pressure_size: false, ..ROUND },
         tip: "Splatter",
         set: &[(key::SCATTER, 70.0)],
-        dyns: &[(key::ANGLE_DYN, rnd(1.0)), (key::SIZE_DYN, rnd(0.7))],
+        dyns: &[(key::ANGLE_DYN, random(1.0)), (key::SIZE_DYN, random(0.7))],
         ..BASE
     },
     // Markers and nibs
@@ -704,7 +691,7 @@ const DEFS: &[Def] = &[
         tip: "Sponge",
         grain: "Noise",
         set: &[(key::GRAIN_DEPTH, 40.0), (key::SCATTER, 30.0)],
-        dyns: &[(key::ANGLE_DYN, rnd(1.0))],
+        dyns: &[(key::ANGLE_DYN, random(1.0))],
         ..BASE
     },
     Def {
@@ -714,7 +701,7 @@ const DEFS: &[Def] = &[
         soft: Soft { size: 30.0, hardness: 1.0, flow: 1.0, spacing: 0.3, steady: 0.0, pressure_size: false, ..ROUND },
         tip: "Stipple",
         set: &[(key::SCATTER, 40.0)],
-        dyns: &[(key::ANGLE_DYN, rnd(1.0))],
+        dyns: &[(key::ANGLE_DYN, random(1.0))],
         ..BASE
     },
     Def {
@@ -724,7 +711,7 @@ const DEFS: &[Def] = &[
         soft: Soft { size: 60.0, hardness: 1.0, flow: 1.0, spacing: 0.45, steady: 0.0, pressure_size: false, ..ROUND },
         tip: "Foliage",
         set: &[(key::SCATTER, 60.0), (key::HUE_JIT, 4.0), (key::SAT_JIT, 8.0), (key::BRI_JIT, 14.0)],
-        dyns: &[(key::ANGLE_DYN, rnd(1.0)), (key::SIZE_DYN, rnd(0.5))],
+        dyns: &[(key::ANGLE_DYN, random(1.0)), (key::SIZE_DYN, random(0.5))],
         ..BASE
     },
     Def {
@@ -734,7 +721,7 @@ const DEFS: &[Def] = &[
         soft: Soft { size: 60.0, hardness: 1.0, flow: 1.0, spacing: 0.45, steady: 0.0, pressure_size: false, ..ROUND },
         tip: "Grass",
         set: &[(key::SCATTER, 25.0), (key::HUE_JIT, 4.0), (key::BRI_JIT, 12.0)],
-        dyns: &[(key::SIZE_DYN, rnd(0.4))],
+        dyns: &[(key::SIZE_DYN, random(0.4))],
         ..BASE
     },
     Def {
@@ -753,7 +740,7 @@ const DEFS: &[Def] = &[
         },
         tip: "Cloud",
         set: &[(key::SCATTER, 25.0)],
-        dyns: &[(key::ANGLE_DYN, rnd(1.0)), (key::SIZE_DYN, rnd(0.4))],
+        dyns: &[(key::ANGLE_DYN, random(1.0)), (key::SIZE_DYN, random(0.4))],
         ..BASE
     },
     Def {

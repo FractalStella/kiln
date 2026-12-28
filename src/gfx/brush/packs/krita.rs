@@ -1,6 +1,7 @@
-//! Brushes like Krita's own defaults (Krita 5): sizes, pressure curves and spacing follow the documented behaviour of
-//! each, and every stroke was compared with one drawn in Krita. Left out: its erasers (Paint's Eraser has a brush of
-//! its own), Clone (Kiln's Clone stamp) and Shapes Fill (Lasso fill).
+//! Brushes like Krita's own defaults (Krita 5). Their sizes, pressure curves and spacing follow the settings of Krita's
+//! default brushes, which are public domain (CC0, see assets/licenses/credits.txt), and each stroke was compared with one
+//! drawn in Krita. The tips and grains are Kiln's own. Left out: its erasers (Paint's Eraser has a brush of its own),
+//! Clone (Kiln's Clone stamp) and Shapes Fill (Lasso fill).
 use super::*;
 use crate::gfx::brush::engines;
 
@@ -28,17 +29,17 @@ fn basics() -> Vec<Make> {
             .flow(22.0)
             .fades(0.0, 1.4)
             .note("A very wide, soft spray: pressure sets how strong"),
-        round("Basic 1", PAINT, 40.0, 100.0).note("Plain round marker that pressure does not change"),
-        round("Basic 2 opacity", PAINT, 40.0, 92.0).fades(0.0, 1.0).note("Press for a more solid stroke"),
-        round("Basic 3 flow", PAINT, 40.0, 80.0).spacing(6.0).flow(80.0).thins(0.01, 2.2).note("Press for more paint; it builds up"),
-        round("Basic 4 flow opacity", PAINT, 40.0, 80.0)
+        round("Basic round", PAINT, 40.0, 100.0).note("Plain round marker that pressure does not change"),
+        round("Basic opacity", PAINT, 40.0, 92.0).fades(0.0, 1.0).note("Press for a more solid stroke"),
+        round("Basic flow", PAINT, 40.0, 80.0).spacing(6.0).flow(80.0).thins(0.01, 2.2).note("Press for more paint; it builds up"),
+        round("Basic flow opacity", PAINT, 40.0, 80.0)
             .spacing(6.0)
             .fades(0.0, 1.9)
             .thins(0.1, 1.0)
             .note("Pressure sets both how much and how solid"),
-        round("Basic 5 size", PAINT, 40.0, 100.0).sized(WIDTH.0, WIDTH.1).note("Press for a wider stroke"),
-        round("Basic 5 size opacity", PAINT, 40.0, 100.0).sized(0.07, 1.2).fades(0.0, 1.0).note("Press for a wider, more solid stroke"),
-        round("Basic 6 details", PAINT, 6.0, 90.0).sized(0.05, 1.0).fades(0.0, 1.0).note("A small tip for details"),
+        round("Basic size", PAINT, 40.0, 100.0).sized(WIDTH.0, WIDTH.1).note("Press for a wider stroke"),
+        round("Basic size opacity", PAINT, 40.0, 100.0).sized(0.07, 1.2).fades(0.0, 1.0).note("Press for a wider, more solid stroke"),
+        round("Basic details", PAINT, 6.0, 90.0).sized(0.05, 1.0).fades(0.0, 1.0).note("A small tip for details"),
     ]
 }
 
@@ -46,8 +47,8 @@ fn basics() -> Vec<Make> {
 fn lines() -> Vec<Make> {
     let pencil = |name: &str, size: f32, hard: f32| round(name, SKETCH, size, hard).spacing(10.0);
     vec![
-        pencil("Pencil 1 hard", 8.0, 15.0).opacity(48.0).flow(40.0).sized(0.5, 1.0).fades(0.02, 1.1).note("A light, soft-edged lead"),
-        pencil("Pencil 2", 8.0, 30.0)
+        pencil("Pencil hard", 8.0, 15.0).opacity(48.0).flow(40.0).sized(0.5, 1.0).fades(0.02, 1.1).note("A light, soft-edged lead"),
+        pencil("Pencil medium", 8.0, 30.0)
             .grain("Paper", 25.0, 60.0, TEX_SUBTRACT)
             .tooth(0.2, 1.0)
             .sized(0.35, 1.0)
@@ -55,21 +56,21 @@ fn lines() -> Vec<Make> {
             .scatter(9.0)
             .by(key::SCATTER_DYN, light(0.1, 1.0))
             .note("An everyday pencil that darkens with pressure"),
-        pencil("Pencil 3 large 4B", 10.0, 90.0)
+        pencil("Pencil large 4B", 10.0, 90.0)
             .opacity(85.0)
             .grain("Charcoal paper", 60.0, 60.0, TEX_SUBTRACT)
             .by(key::GRAIN_DEPTH_DYN, light(0.7, 1.0))
             .sized(0.5, 1.0)
             .fades(0.45, 1.0)
             .note("A soft, wide lead that keeps the grain of the paper"),
-        stamp("Pencil 4 soft", SKETCH, "Graphite", 11.0)
+        stamp("Pencil soft", SKETCH, "Graphite", 11.0)
             .spacing(10.0)
             .grain("Noise", 22.0, 80.0, TEX_SUBTRACT)
             .sized(0.12, 1.3)
             .fades(0.3, 1.0)
             .turned()
             .note("Crumbly graphite: thin when light, broad when pressed"),
-        stamp("Pencil 5 tilted", LEAN, "Graphite", 16.0)
+        stamp("Pencil tilted", LEAN, "Graphite", 16.0)
             .spacing(6.0)
             .flat(45.0, 0.0)
             .grain("Paper", 55.0, 70.0, TEX_SUBTRACT)
@@ -77,25 +78,25 @@ fn lines() -> Vec<Make> {
             .by(key::ANGLE_DYN, dy(TILT, 0.0, 1.0, false))
             .fades(0.05, 1.3)
             .note("Lean the pen to shade with the side of the lead"),
-        stamp("Pencil 6 quick shade", SKETCH, "Scratches", 40.0)
+        stamp("Pencil quick shade", SKETCH, "Scratches", 40.0)
             .spacing(12.0)
             .grain("Paper", 45.0, 90.0, TEX_SUBTRACT)
             .opacity(80.0)
             .fades(0.05, 1.4)
             .by(key::ANGLE_DYN, Dyn { jitter: 0.12, ..dy(DIR | RAND, 0.0, 1.0, false) })
             .note("Fills large areas with loose graphite"),
-        round("Ink 1 precision", INK, 3.0, 100.0)
+        round("Ink precision", INK, 3.0, 100.0)
             .spacing(6.0)
             .by(key::SIZE_DYN, slow(0.5, 1.0))
             .steady(40.0)
             .note("A technical pen: one thin width, a touch thinner when quick"),
-        round("Ink 2 fineliner", INK, 5.0, 100.0)
+        round("Ink fineliner", INK, 5.0, 100.0)
             .spacing(6.0)
             .by(key::SIZE_DYN, press_speed(0.6, 1.0))
             .steady(35.0)
             .note("A fine felt tip whose width barely moves"),
-        round("Ink 3 G pen", INK, 5.5, 100.0).spacing(5.0).sized(0.07, 1.4).steady(35.0).note("A comic nib: press for a thicker line"),
-        round("Ink 4 pen rough", INK, 8.0, 100.0)
+        round("Ink G pen", INK, 5.5, 100.0).spacing(5.0).sized(0.07, 1.4).steady(35.0).note("A comic nib: press for a thicker line"),
+        round("Ink pen rough", INK, 8.0, 100.0)
             .spacing(9.0)
             .flat(55.0, 0.0)
             .turned()
@@ -103,14 +104,14 @@ fn lines() -> Vec<Make> {
             .sized(0.1, 1.1)
             .steady(25.0)
             .note("A scratchy nib with a restless edge"),
-        round("Ink 7 brush rough", INK, 25.0, 100.0)
+        round("Ink brush rough", INK, 25.0, 100.0)
             .spacing(10.0)
             .set(key::EDGE_ROUGH, 55.0)
             .set(key::SPECKLE, 35.0)
             .sized(0.08, 1.2)
             .steady(25.0)
             .note("An ink brush with a dry, ragged edge"),
-        stamp("Ink 8 sumi-e", INK, "Ripples", 64.0)
+        stamp("Ink sumi-e", INK, "Ripples", 64.0)
             .spacing(13.0)
             .follow()
             .scatter(12.0)
@@ -149,14 +150,14 @@ fn dry() -> Vec<Make> {
             .fades(0.15, 1.0)
     };
     vec![
-        round("Bristles 1 details", PAINT, 16.0, 100.0)
+        round("Bristles details", PAINT, 16.0, 100.0)
             .hairs(18.0, 34.0, 60.0)
             .flat(30.0, 90.0)
             .sized(0.12, 1.2)
             .fades(0.45, 0.8)
             .follow()
             .note("A few stiff hairs for small streaky marks"),
-        round("Bristles 2 flat rough", PAINT, 34.0, 100.0)
+        round("Bristles flat rough", PAINT, 34.0, 100.0)
             .hairs(22.0, 18.0, 90.0)
             .spacing(3.0)
             .flat(12.0, 90.0)
@@ -164,18 +165,18 @@ fn dry() -> Vec<Make> {
             .fades(0.05, 1.3)
             .follow()
             .note("A worn flat brush with gaps between its hairs"),
-        round("Bristles 3 large smooth", PAINT, 80.0, 100.0)
+        round("Bristles large smooth", PAINT, 80.0, 100.0)
             .hairs(170.0, 12.0, 22.0)
             .sized(0.77, 1.0)
             .fades(0.02, 1.4)
             .follow()
             .note("A big soft brush that covers smoothly, frayed at the ends"),
-        round("Bristles 4 glaze", PAINT, 38.0, 100.0)
+        round("Bristles glaze", PAINT, 38.0, 100.0)
             .hairs(110.0, 13.0, 25.0)
             .fades(0.0, 1.8)
             .follow()
             .note("Thin layers of colour with the marks of the hairs"),
-        round("Bristles 5 flat", PAINT, 40.0, 25.0)
+        round("Bristles flat", PAINT, 40.0, 25.0)
             .flat(35.0, 90.0)
             .spacing(6.0)
             .sized(0.35, 0.8)
@@ -305,7 +306,7 @@ fn wet() -> Vec<Make> {
             .by(key::WET_LOAD_DYN, press(0.06, 1.0))
             .sized(0.12, 1.0)
             .fades(0.2, 0.9)
-            .note("The same wet paint with a small tip"),
+            .note("Wet paint from a small tip, for details"),
         round("Wet smear", WET, 62.0, 85.0)
             .spacing(6.0)
             .wet(100.0, 90.0)
@@ -432,7 +433,7 @@ fn water() -> Vec<Make> {
             .scatter(30.0)
             .grain("Linen", 60.0, 120.0, TEX_SUBTRACT)
             .turned()
-            .note("The same, showing the weave of the paper"),
+            .note("Pale water that shows the weave of the paper"),
         stamp("Water spread wide", WATER, "Cloud", 260.0)
             .spacing(10.0)
             .flow(12.0)
@@ -600,9 +601,9 @@ fn shapes() -> Vec<Make> {
             .fades(0.1, 1.0)
             .varied(0.0, 0.0, 3.0)
             .note("Loose blocks: a start for cities and rocks"),
-        round("Pixel art", INK, 1.0, 100.0).spacing(10.0).set(key::SHARPNESS, 20.0).steady(0.0).note("One hard pixel, never blurred"),
+        pixel("Pixel art", INK).note("One hard pixel, never blurred"),
         round("Pixel art dithering", INK, 12.0, 100.0)
-            .set(key::PAINTS, 1.0)
+            .set(key::PAINTS, engines::PAINTS_DITHER as f32)
             .set(key::SHARPNESS, 50.0)
             .sized(0.05, 1.0)
             .steady(0.0)
@@ -626,9 +627,9 @@ fn textures() -> Vec<Make> {
             .set(key::PARTICLE_ITER, 8.0)
             .set(key::PARTICLE_DX, 100.0)
             .set(key::PARTICLE_DY, 100.0)
-            .set(key::PARTICLE_GRAVITY, 16.0)
+            .set(key::PARTICLE_GRAVITY, 9.0)
             .note("Fine threads that swing after the pen"),
-        round("Sketching 1 chrome thin", SKETCH, 60.0, 100.0)
+        round("Sketching chrome thin", SKETCH, 60.0, 100.0)
             .engine(engines::SKETCH)
             .flow(35.0)
             .set(key::SKETCH_WIDTH, 1.0)
@@ -638,7 +639,7 @@ fn textures() -> Vec<Make> {
             .on(key::SKETCH_RAND_COLOUR)
             .by(key::OPACITY_DYN, press(0.2, 1.0))
             .note("Thin threads in random colours join nearby lines"),
-        round("Sketching 2 chrome large", SKETCH, 60.0, 100.0)
+        round("Sketching chrome large", SKETCH, 60.0, 100.0)
             .engine(engines::SKETCH)
             .flow(45.0)
             .set(key::SKETCH_WIDTH, 4.0)
@@ -646,7 +647,7 @@ fn textures() -> Vec<Make> {
             .off(key::SKETCH_NEAR_MORE)
             .fades(0.05, 1.3)
             .note("Thick threads join nearby lines, darker when close"),
-        round("Sketching 3 leaky", SKETCH, 40.0, 100.0)
+        round("Sketching leaky", SKETCH, 40.0, 100.0)
             .engine(engines::CURVE)
             .spacing(12.0)
             .set(key::CURVE_WIDTH, 4.0)
@@ -776,7 +777,6 @@ fn stamps() -> Vec<Make> {
             .set(key::ROUNDNESS, 55.0)
             .scatter(40.0)
             .by(key::OPACITY_DYN, press_random(0.2, 1.0, 0.6))
-            .set(key::GRAIN_ON, 0.0)
             .note("Uneven ground seen from the side"),
         row("Stamp grass", "Grass", 105.0, 45.0)
             .by(key::ANGLE_DYN, random(0.08))

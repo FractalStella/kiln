@@ -14,7 +14,7 @@ fn every_built_in_brush_has_an_id_of_its_own() {
 #[test]
 fn every_pack_has_brushes_that_say_what_they_are_for() {
     for pack in PACKS {
-        let brushes: Vec<&Brush> = kiln::builtins().iter().filter(|b| b.pack == pack.name).collect();
+        let brushes: Vec<&Brush> = kiln::builtins().iter().filter(|b| b.pack == pack.id).collect();
         assert!(!brushes.is_empty(), "{} is empty", pack.name);
         for b in brushes {
             assert!(b.uuid.starts_with(&format!("kiln-{}-", pack.id)), "{} is not named after its pack", b.uuid);

@@ -1,6 +1,7 @@
 //! Brushes like the ones Clip Studio Paint starts with, from its own guides to each tool: pens, markers, pencils,
 //! pastels, watercolours, thick paint, India ink, airbrushes, decoration and blending. The brushes its version 2 mixes
-//! perceptually use Pigment mixing here (`Make::pigment`).
+//! perceptually use Pigment mixing here (`Make::pigment`), but for the blenders that
+//! smear: a smear always mixes digitally.
 use super::*;
 
 pub fn brushes() -> Vec<Make> {
@@ -33,15 +34,10 @@ fn pens() -> Vec<Make> {
             .note("Very fine and quick to answer pressure; hard edges"),
         pen("Turnip pen", 8.0).sized(0.45, 0.8).note("Even lines that swell gently, for beginners"),
         pen("Calligraphy", 18.0).flat(22.0, 45.0).note("A slanted oval nib; pressure changes nothing"),
-        pen("Tapered pen", 10.0)
-            .by(key::SIZE_DYN, press_speed(0.1, 1.0))
-            .set(key::TAPER_START, 30.0)
-            .on(key::TAPER_SIZE)
-            .note("Quick strokes come out thin"),
+        pen("Tapered pen", 10.0).by(key::SIZE_DYN, press_speed(0.1, 1.0)).set(key::TAPER_START, 30.0).note("Quick strokes come out thin"),
         pen("Effect line pen", 6.0)
             .by(key::SIZE_DYN, dy(PRESS, 0.6, 1.0, false))
             .set(key::TAPER_START, 60.0)
-            .on(key::TAPER_SIZE)
             .note("For speed lines: thin in, then even"),
         pen("Textured pen", 14.0)
             .sized(0.3, 1.0)
@@ -67,7 +63,7 @@ fn pens() -> Vec<Make> {
             .fades(0.7, 1.0)
             .set(key::BLEND, BLEND_MULTIPLY)
             .note("See-through ink that darkens where strokes cross"),
-        marker("Dot pen", 1.0).spacing(10.0).set(key::SHARPNESS, 20.0).steady(0.0).note("One hard pixel, for pixel art"),
+        pixel("Dot pen", MARKER).note("One hard pixel, for pixel art"),
     ]
 }
 
@@ -88,11 +84,7 @@ fn pencils() -> Vec<Make> {
             .set(key::HARDNESS, 45.0)
             .by(key::SIZE_DYN, lean(0.4, 1.0))
             .note("Soft and even; lean the pen for wide shading"),
-        lead("Darker pencil", 9.0, 0.0, 70.0)
-            .off(key::GRAIN_ON)
-            .sized(0.35, 1.0)
-            .fades(0.3, 0.7)
-            .note("Dark and smooth, without paper texture"),
+        round("Darker pencil", SKETCH, 9.0, 80.0).sized(0.35, 1.0).fades(0.3, 0.7).note("Dark and smooth, without paper texture"),
         lead("Lighter pencil", 7.0, 28.0, 60.0)
             .sized(0.55, 1.0)
             .opacity(70.0)
@@ -112,7 +104,6 @@ fn pencils() -> Vec<Make> {
         lead("Tapered pencil", 8.0, 40.0, 70.0)
             .by(key::SIZE_DYN, press_speed(0.1, 1.0))
             .set(key::TAPER_START, 30.0)
-            .on(key::TAPER_SIZE)
             .note("Thins out in quick strokes"),
         lead("Pencil", 12.0, 45.0, 80.0)
             .dual("Graphite", 13.0, 14.0, 20.0, DUAL_MULTIPLY)
@@ -357,7 +348,7 @@ fn india_ink() -> Vec<Make> {
             .sized(0.25, 1.0)
             .turned()
             .note("Ink that spreads into soft paper"),
-        round("Bit husky", INK, 22.0, 90.0)
+        round("Faded ink", INK, 22.0, 90.0)
             .spacing(6.0)
             .grain("Rough", 60.0, 40.0, TEX_SUBTRACT)
             .tooth(0.45, 1.0)
@@ -463,7 +454,7 @@ fn decoration() -> Vec<Make> {
 }
 
 fn blenders() -> Vec<Make> {
-    let blend = |name: &str, size: f32, hard: f32| round(name, WET, size, hard).spacing(5.0).pigment();
+    let blend = |name: &str, size: f32, hard: f32| round(name, WET, size, hard).spacing(5.0);
     vec![
         blend("Blend", 36.0, 45.0).smears(75.0, 30.0).thins(0.1, 1.0).note("Mixes colours along the stroke"),
         blend("Blur", 50.0, 15.0).smears(35.0, 80.0).thins(0.15, 1.0).note("Softens an edge without dragging it"),
@@ -485,17 +476,16 @@ fn blenders() -> Vec<Make> {
             .smears(85.0, 45.0)
             .thins(0.3, 1.0)
             .turned()
-            .pigment()
             .note("Lets colours run into each other"),
         stamp("Textured blender", WET, "Sponge", 46.0)
             .spacing(7.0)
             .smears(90.0, 10.0)
             .thins(0.25, 1.0)
             .turned()
-            .pigment()
             .note("Breaks an edge up as it blends"),
         blend("Paint and apply", 36.0, 70.0)
             .wet(60.0, 85.0)
+            .pigment()
             .blends_light(0.0, 1.8)
             .fades(0.4, 0.8)
             .note("Blends, and adds your colour when pressed"),
