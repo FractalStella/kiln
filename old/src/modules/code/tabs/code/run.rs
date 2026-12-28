@@ -298,7 +298,7 @@ impl Runner {
     }
 
     pub fn stop(&mut self) {
-        end_tree(self.child.id());
+        kiln_system::programs::end_with_children(&mut self.child);
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -314,20 +314,6 @@ impl Drop for Runner {
             self.stop();
         }
     }
-}
-
-/// Ends the process and everything it started.
-fn end_tree(id: u32) {
-    let mut command = if cfg!(windows) {
-        let mut c = crate::quiet_command::quiet_command("taskkill");
-        c.args(["/T", "/F", "/PID", &id.to_string()]);
-        c
-    } else {
-        let mut c = crate::quiet_command::quiet_command("sh");
-        c.args(["-c", &format!("kill -s KILL -- -{id} 2>/dev/null")]);
-        c
-    };
-    let _ = command.status();
 }
 
 pub fn short_problem(line: &str, root: &Path) -> Option<super::Row> {

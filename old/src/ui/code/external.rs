@@ -46,33 +46,8 @@ pub fn choose(new: External) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The program and arguments for a command template, with `line` counted from 0.
-fn command_for(template: &str, file: &Path, line: usize) -> Option<(String, Vec<String>)> {
-    let mut parts: Vec<String> = template.split_whitespace().map(String::from).collect();
-    if parts.is_empty() {
-        return None;
-    }
-    if !template.contains("{file}") {
-        parts.push("{file}".into());
-    }
-    let program: String = parts.remove(0);
-    let args: Vec<String> =
-        parts.iter().map(|part| part.replace("{file}", &file.display().to_string()).replace("{line}", &(line + 1).to_string())).collect();
-    Some((program, args))
-}
-
-/// Starts the chosen program on a file.
-pub fn open(file: &Path, line: usize) -> anyhow::Result<()> {
-    let Some((program, args)) = command_for(choice().command.trim(), file, line) else { anyhow::bail!("No external editor is chosen") };
-    let found = find_program(&program).unwrap_or_else(|| PathBuf::from(&program));
-    // Not quiet_command: the editor may be a terminal program that needs its console.
-    let mut child =
-        std::process::Command::new(&found).args(args).spawn().map_err(|error| anyhow::anyhow!("Could not start {program}: {error}"))?;
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(())
-}
+// Starting the editor has moved: `kiln_system::programs::open_in_editor`. It looks on the PATH only, so an editor found in
+// one of the other folders of `search_dirs` goes into the command with its full path, in quotes.
 
 pub const KNOWN: [(&str, &[&str], &str); 11] = [
     ("Visual Studio Code", &["code"], "--goto {file}:{line}"),

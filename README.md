@@ -26,11 +26,13 @@ Kiln is being rebuilt piece by piece on the `architecture` branch. `old/` holds 
 Each is a crate of its own and uses only the ones above it in this list.
 - `base/`: small helpers that know nothing about the rest of Kiln (text, comparing texts, spelling, dates, colours, files, geometry, JSON).
 - `pictures/`: opening every type of picture, saving as PNG, drawing SVG files. A folder of its own because its crates are big.
+- `system/`: everything that talks to the computer. For now, running other programs, the user's code editor, and the clipboard.
 
 Some helpers of `old/` have no copy here, because a crate does the job. A piece that needs one uses the crate directly, and adds it to `docs/dependencies.md` then:
 - XML: `quick-xml` to write and escape it, `roxmltree` to read it. Hex: `hex`. `*.png` patterns: `wildmatch`.
 - Base64: `base64` for what Kiln writes itself, `data-url` for data links and files from other programs.
 - `file://` addresses: `url`. `%20` and the like: `percent-encoding`.
+- Opening a file, a folder or a link (`open_target`): `opener::open`.
 - Hidden files: `name.starts_with('.')`.
 - Plurals: `pl(format!("{n} file(s)"))` becomes `count(n, "file")`.
 

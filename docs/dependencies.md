@@ -11,10 +11,11 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 
 | Crate | Version | Licence | What it is | What Kiln uses it for |
 |---|---|---|---|---|
+| arboard | 3.7 | MIT or Apache-2.0 | the system's clipboard | copying and pasting pictures (`system::clipboard`), on Wayland too |
 | encoding_rs | 0.8 | (MIT or Apache-2.0) and BSD-3-Clause | reads text that is not UTF-8 | dictionaries with old accents (`base::spelling`) |
 | frizbee | 0.13 | MIT | search that forgives missing letters | search as you type (`base::text::search`) |
 | humansize | 2.1 | MIT or Apache-2.0 | file sizes for people | "3.4 kB" (`base::text::size_text`) |
-| image | 0.25 | MIT or Apache-2.0 | opens and saves pictures | every picture type Kiln opens, PNG files (`pictures::open`, `pictures::save`) |
+| image | 0.25 | MIT or Apache-2.0 | opens and saves pictures | every picture type Kiln opens, PNG files (`pictures::open`, `pictures::save`), pictures on the clipboard (`system::clipboard`) |
 | moxcms | 0.8 | BSD-3-Clause or Apache-2.0 | colour profiles | right colours for photos from phones and cameras (`pictures::open`). Kept at the version `image` uses, so the program holds only one |
 | pluralizer | 0.6 | MIT or Apache-2.0 | English plurals | "2 meshes" (`base::text::count`) |
 | png | 0.18 | MIT or Apache-2.0 | the PNG format | the print size and kind of a PNG (`pictures::save::png_tagged`) |
@@ -30,6 +31,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | time | 0.3 | MIT or Apache-2.0 | calendar dates | day numbers and dates (`base::time`) |
 | timeago | 0.6 | MIT or Apache-2.0 | how long ago, in words | "2 hours ago" (`base::time::ago`) |
 | walkdir | 3.1 | MIT or Unlicense | goes through folders | listing and copying folders (`base::files`) |
+| which | 8.0 | MIT | finds a program by its name | the user's code editor (`system::programs::editor_command`) |
 
 ## Chosen for later pieces
 The user said yes to these. They come in with the first piece that needs them, and move to the table above then.
@@ -39,6 +41,7 @@ The user said yes to these. They come in with the first piece that needs them, a
 | base64 | MIT or Apache-2.0 | base64 that Kiln writes itself |
 | data-url | MIT or Apache-2.0 | pictures inside links, base64 from other programs |
 | hex | MIT or Apache-2.0 | bytes as hex and back |
+| opener | MIT or Apache-2.0 | files, folders and links in the program the computer uses for them |
 | percent-encoding | MIT or Apache-2.0 | `%20` in addresses |
 | quick-xml | MIT | writing XML |
 | roxmltree | MIT or Apache-2.0 | reading XML |
@@ -51,8 +54,10 @@ The user said yes to these. They come in with the first piece that needs them, a
 |---|---|
 | atomic-write-file | does not try again when an antivirus holds a file on Windows, and replaces a link instead of the file behind it |
 | diffy | merging texts: like git, it calls edits on neighbouring lines a clash, where `base::diff::merge` keeps both |
+| duct, process-wrap | running programs: with both, a program that leaves another one running is waited for until that ends too, or its lines have to be read by hand |
 | lsp-server | messages of language servers: it does not know those of debuggers, and ours is 40 lines for both |
 | nucleo-matcher | search: MPL-2.0 licence and no release since 2024; frizbee is MIT and finds the same |
+| open | opening files and links: on Windows it starts PowerShell each time; opener asks Windows itself |
 
 ## On GitHub
 Only for the checks of `.github/workflows/rework.yml`; nothing of these is in the program.
