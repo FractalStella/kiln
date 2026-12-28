@@ -279,10 +279,11 @@ impl Board {
                 if resp.secondary_clicked() || title.secondary_clicked() {
                     acts.push(Act::PickIfNot(b, *id));
                 }
-                let one = card::alone(self.pb == b, &self.picked, *id);
                 let resp = resp.on_hover_text(&tip);
                 for r in [&resp, &title] {
-                    crate::ui::menu::right_click(r, |ui| card_menu(ui, &self.doc.boards, b, one, acts));
+                    crate::ui::menu::right_click(r, |ui| {
+                        card_menu(ui, &self.doc.boards, b, &card::about(self.pb == b, &self.picked, *id), acts)
+                    });
                 }
                 p.rect_filled(label, 0.0, theme::BACKGROUND);
                 if picked || title.hovered() {
@@ -347,8 +348,9 @@ impl Board {
                     if title.secondary_clicked() {
                         acts.push(Act::PickIfNot(b, *id));
                     }
-                    let one = card::alone(self.pb == b, &self.picked, *id);
-                    crate::ui::menu::right_click(&title, |ui| card_menu(ui, &self.doc.boards, b, one, acts));
+                    crate::ui::menu::right_click(&title, |ui| {
+                        card_menu(ui, &self.doc.boards, b, &card::about(self.pb == b, &self.picked, *id), acts)
+                    });
                     p.rect_filled(label, 0.0, theme::BACKGROUND);
                     theme::text_fit(
                         &p,
