@@ -13,6 +13,10 @@ use crate::colours;
 /// The picture types Kiln opens, as file extensions.
 pub const EXTS: [&str; 13] = ["png", "jpg", "jpeg", "webp", "gif", "bmp", "tga", "tif", "tiff", "ico", "pnm", "ppm", "pgm"];
 
+/// The most memory the pixels of one picture may take: 2 GB, about 23,000 by 23,000 pixels. A few damaged bytes can claim
+/// a size that no computer has room for, and running out of memory closes the program.
+const MOST_BYTES: u64 = 2 << 30;
+
 /// Tells whether a file is a picture Kiln opens, by its extension.
 pub fn is_picture(path: &Path) -> bool {
     has_ext(path, &EXTS)
@@ -82,8 +86,14 @@ fn looks_like_tga(b: &[u8]) -> bool {
 
 /// Opens a picture of a known type, turns it the way the camera was held, and converts its colours for the screen.
 fn load_as(bytes: &[u8], format: Option<ImageFormat>) -> ImageResult<DynamicImage> {
-    let format = format.ok_or_else(|| ImageError::from(Error::new(ErrorKind::InvalidData, "not a picture Kiln opens")))?;
+    let wrong = |why| ImageError::from(Error::new(ErrorKind::InvalidData, why));
+    let format = format.ok_or_else(|| wrong("not a picture Kiln opens"))?;
     let mut decoder = ImageReader::with_format(Cursor::new(bytes), format).into_decoder()?;
+    match decoder.total_bytes() {
+        0 => return Err(wrong("the picture is empty")),
+        MOST_BYTES.. => return Err(wrong("the picture is too big")),
+        _ => {}
+    }
     let turn = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let profile = match format {
         // The reader sets limits on a TIFF, after which its profile is not found any more.

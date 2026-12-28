@@ -103,6 +103,27 @@ fn a_gif_gives_its_first_image_in_place() {
 }
 
 #[test]
+fn a_picture_with_an_impossible_size_is_an_error() {
+    // A GIF that holds one pixel, on a screen of the size it claims.
+    let gif = |side: u16| {
+        let [low, high] = side.to_le_bytes();
+        let mut bytes = b"GIF89a".to_vec();
+        bytes.extend([low, high, low, high, 0x80, 0, 0, 0, 0, 0, 255, 255, 255]);
+        bytes.extend([0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0, 0x3b]);
+        bytes
+    };
+    assert!(load(&gif(1)).is_ok());
+    for side in [0, 65535] {
+        assert!(load(&gif(side)).is_err(), "{side}");
+        assert_eq!(web_bytes(gif(side)), gif(side), "{side}");
+    }
+    // The other types go through the same check.
+    let mut bmp = file(red_and_blue(), ImageFormat::Bmp);
+    bmp[18..26].copy_from_slice(&[0x60, 0xea, 0, 0, 0x60, 0xea, 0, 0]);
+    assert!(load(&bmp).is_err());
+}
+
+#[test]
 fn a_photo_taken_sideways_is_turned_upright() {
     let photo = sideways_photo();
     let picture = load(&photo).unwrap().into_rgb8();
