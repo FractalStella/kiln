@@ -115,6 +115,15 @@ fn a_fitted_canvas_stays_fitted_when_turned_or_flipped() {
     assert_eq!(paint.view.fit_state, Some((paint.view.pan, paint.view.zoom)));
 }
 
+/// Flipping an upright view leaves plain zero, not minus zero, for the angle label.
+#[cfg(feature = "m-engine")]
+#[test]
+fn flipping_an_upright_view_keeps_the_angle_at_zero() {
+    let mut paint = zoomed_in(false);
+    paint.mirror_view();
+    assert!(paint.view.rot == 0.0 && paint.view.rot.is_sign_positive());
+}
+
 /// Fit puts a turned and flipped board in the middle of the view, whole.
 #[cfg(feature = "m-engine")]
 #[test]

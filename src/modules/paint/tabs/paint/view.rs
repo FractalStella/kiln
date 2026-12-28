@@ -56,7 +56,8 @@ impl Paint {
         let page = self.page_middle();
         self.view.flip_view = !self.view.flip_view;
         self.view.flip_w = self.view.flip_view.then_some(self.view.page_px.x);
-        self.view.rot = (-self.view.rot).rem_euclid(std::f32::consts::TAU);
+        // Taken from 0.0: negating an upright 0.0 gives -0.0, which the angle label writes as "-0°".
+        self.view.rot = (0.0 - self.view.rot).rem_euclid(std::f32::consts::TAU);
         self.move_page_middle(pos2(2.0 * self.view.canvas_rect.center().x - page.x, page.y));
         // A turn under way measures from the angle before the flip.
         if matches!(self.drag, Some(Drag::Turn { .. })) {
