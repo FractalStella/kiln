@@ -2,6 +2,7 @@
 //! every pixel it touched, so each stamp redraws those pixels from the original and nothing is painted twice.
 
 use super::engine::{self, BEHIND, CLEAR, Finish, Look, Pics, Planner, Pt, Px, Shown, Store};
+use super::engines::lifted::Lifted;
 use super::model::Brush;
 use super::tips::{ceil, floor_rest};
 use super::wet::{Carry, Damp, Flat};
@@ -150,6 +151,9 @@ pub type Span = (i32, i32, i32, i32);
 /// The pixels stamp `d` can reach, `r` from its middle.
 fn around(r: f32, d: &engine::Dab) -> Span {
     (floor_rest(d.x - r).0, floor_rest(d.y - r).0, ceil(d.x + r), ceil(d.y + r))
+}
+fn span(a: engine::Area) -> Span {
+    (a.0 as i32, a.1 as i32, a.2 as i32, a.3 as i32)
 }
 fn union(a: Span, b: Span) -> Span {
     (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))
@@ -1162,9 +1166,9 @@ impl Stroke {
     fn show(&mut self, c: &mut dyn Canvas, laid: &[Span], done: bool) {
         let b = &self.brush;
         let edges = engine::has_edges(b, done);
-        let pad = if edges { (b.num(key::WC_RANGE).max(b.num(key::SIZE) * 0.18) + b.num(key::WC_BLUR)).ceil() as i32 * 2 + 2 } else { 0 };
+        let pad = if edges { engine::edge_reach(b) } else { 0 };
         // Impasto lights a pixel from its neighbours two pixels away (a one-pixel blur, then the slope).
-        let pad = if self.relief.is_some() { pad.max(2) } else { pad };
+        let pad = if self.relief.is_some() { pad + 2 } else { pad };
         if pad == 0 {
             return self.show_box(c, laid, edges, 0);
         }
@@ -1572,11 +1576,14 @@ impl Store for OneTile<'_> {
         }
     }
     /// Without `set`'s comparison: a stamp that moves the picture nearly always changes it.
-    fn put_moved(&mut self, x: usize, y: usize, row: &[Option<[f32; 4]>]) {
-        for (x, p) in (x..).zip(row) {
-            if let Some(cell) = p.and_then(|_| self.entry(x, y)) {
-                cell.px = cell.px.moved(p.unwrap_or_default());
-                self.changed = true;
+    fn put_back(&mut self, lifted: &Lifted) {
+        let Some((x0, y0, x1, y1)) = lifted.changed().and_then(|c| overlap(span(c), self.area)) else { return };
+        for y in y0 as usize..=y1 as usize {
+            for (x, p) in lifted.moved(y, x0 as usize, x1 as usize) {
+                if let Some(cell) = self.entry(x, y) {
+                    cell.px = cell.px.moved(p);
+                    self.changed = true;
+                }
             }
         }
     }
@@ -1640,15 +1647,10 @@ impl Store for Cells<'_> {
             cell.px = px;
         }
     }
-    fn move_box(&mut self, r: (usize, usize, usize, usize), line: &engine::MoveLine) {
-        if ((r.2 - r.0) * (r.3 - r.1)) as f32 <= PARALLEL_LAY {
-            return engine::move_rows(self, r, line);
-        }
-        let r = (r.0 as i32, r.1 as i32, r.2 as i32, r.3 as i32);
-        let tiles = self.cells.tiles_over(r).filter_map(|t| Some(((t, 0), overlap(self.cells.tile_area(t), r)?))).collect();
-        self.cells.on_parts(TILE, tiles, self.canvas, self.clip, |store, r| {
-            store.move_box((r.0 as usize, r.1 as usize, r.2 as usize, r.3 as usize), line)
-        });
+    fn put_back(&mut self, lifted: &Lifted) {
+        let Some(r) = lifted.changed().map(span) else { return };
+        let tiles = self.cells.tiles_over(r).map(|t| ((t, 0), ())).collect();
+        self.cells.on_parts(TILE, tiles, self.canvas, self.clip, |store, ()| store.put_back(lifted));
     }
 }
 

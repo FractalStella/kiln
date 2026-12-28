@@ -4,13 +4,15 @@
 //! stroke applies it where the stamps cover. Written from Krita's manual (docs.krita.org), never from its code.
 
 pub mod bristle;
+pub mod lifted;
 pub mod particle;
 pub mod sketch;
 pub mod stroke;
 
-use super::engine::{Dab, Shown, Store, hash01};
+use super::engine::{Dab, SKIP, Shown, hash01};
 use super::model::Brush;
 use super::settings::key;
+use lifted::{Area, CoverRow, Lifted, Room};
 
 /// The "engine" setting's choices; 0 is the plain pixel brush.
 pub const ENGINES: &[&str] = &["Pixel", "Hatching", "Grid", "Curve", "Tangent normal", "Particles", "Sketch"];
@@ -313,7 +315,7 @@ thread_local! {
     /// the system for every stamp took longer than the copying.
     static SPARE: std::cell::RefCell<Vec<Vec<[f32; 4]>>> = const { std::cell::RefCell::new(vec![]) };
 }
-/// How many are kept: a stamp uses the copy and its average.
+/// How many are kept: the lifted picture and what a stamp reads of it.
 const SPARES: usize = 2;
 
 /// Gives back the memory kept for the next stamps: a stroke is over.
@@ -349,6 +351,11 @@ impl Shown for Copied {
     fn size(&self) -> (usize, usize) {
         self.size
     }
+    /// The row must lie inside the copy. Whole rows are copied as they are: a pixel the stroke may not paint becomes a `GAP`.
+    fn shown_row(&self, x: usize, y: usize, out: &mut [[f32; 4]]) -> bool {
+        out.copy_from_slice(self.row(x, y, out.len()));
+        !self.gaps || out.iter().all(|p| p[3] >= 0.0)
+    }
     /// A point outside the copy reads the copy's nearest pixel.
     #[inline]
     fn shown(&self, x: usize, y: usize) -> Option<[f32; 4]> {
@@ -383,9 +390,10 @@ impl Smudge {
         }
     }
 
-    /// How far round a point a smudge reads, in pixels, for a tip of radius `r`.
+    /// How far round a point a smudge reads, in pixels, for a tip of radius `r`. A dulling one reads round the stamp's
+    /// middle only, and never less than half the tip.
     pub fn reach(&self, r: f32) -> f32 {
-        r * (self.soften * 0.35).max(self.radius * 0.6)
+        r * (self.soften * 0.35).max(self.radius * 0.6).max(if self.dull { 0.5 } else { 0.0 })
     }
 
     /// The average of the picture round (x, y) out to `reach`: the colour a Dulling stamp pulls towards.
@@ -432,22 +440,27 @@ impl Deform {
         (mode > 0 && mode < DEFORMS.len()).then(|| Deform { mode, amount: b.num(key::DEFORM_AMOUNT) / 100.0 })
     }
 
-    /// Lays one deforming stamp: each pixel the stamp covers (`cover`, over the box `x0..=x1`, `y0..=y1`, negative
-    /// where it lays nothing) takes the colour of a point displaced from it.
-    pub fn stamp<S: Store>(&self, buf: &mut S, d: &Dab, cover: &[f32], (x0, y0, x1, y1): (usize, usize, usize, usize)) {
-        let bw = x1 - x0 + 1;
+    /// How far from a pixel stamp `d` reads, `half` being half the longer side of its box: no mode reads further than
+    /// the tip's radius away, or than the last stamp.
+    pub fn reach(d: &Dab, half: f32) -> f32 {
+        d.r.max(0.5).max(d.back.0.abs()).max(d.back.1.abs()).max(half) + 2.0
+    }
+
+    /// Lays one deforming stamp: each pixel the stamp covers (`cover`, over the box `x0..=x1`, `y0..=y1`) takes the
+    /// colour of a point displaced from it.
+    pub fn stamp(&self, pic: &mut Lifted, d: &Dab, cover: &CoverRow, (x0, y0, x1, y1): Area) {
         let strength = (self.amount * d.alpha.min(1.0) * d.cap).clamp(0.0, 1.0);
         let r = d.r.max(0.5);
-        // No mode reads further than the tip's radius away, or than the last stamp.
-        let far = r.max(d.back.0.abs()).max(d.back.1.abs()).max((x1 - x0).max(y1 - y0) as f32 * 0.5) + 2.0;
-        let look = Copied::of(buf, (x0 as f32 - far, y0 as f32 - far), (x1 as f32 + far, y1 as f32 + far));
-        let line = |y: usize, left: usize, out: &mut [Option<[f32; 4]>]| {
-            for (x, out) in (left..).zip(out) {
-                let m = cover[(y - y0) * bw + x - x0];
-                if m < 0.0 {
+        let far = Deform::reach(d, (x1 - x0).max(y1 - y0) as f32 * 0.5);
+        let look = Copied::of(pic.now(), (x0 as f32 - far, y0 as f32 - far), (x1 as f32 + far, y1 as f32 + far));
+        let row = |y: usize, room: &mut Room, line: &mut [[f32; 4]], moved: &mut [bool]| {
+            room.cover.resize(line.len(), SKIP);
+            cover(y, &mut room.cover);
+            for (((x, p), moved), &m) in (x0..).zip(line).zip(moved).zip(&room.cover) {
+                let here = *p;
+                if m < 0.0 || here[3] < 0.0 {
                     continue;
                 }
-                let Some(here) = look.shown(x, y) else { continue };
                 let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
                 let (ox, oy) = (px - d.x, py - d.y);
                 let f = m.min(1.0);
@@ -480,10 +493,11 @@ impl Deform {
                 };
                 let src = bilinear(&look, sx, sy).unwrap_or(here);
                 let t = if self.mode == COLOUR || self.mode == MOVE { 1.0 } else { (f * 2.0).min(1.0) };
-                *out = Some(std::array::from_fn(|k| here[k] + (src[k] - here[k]) * t));
+                *p = std::array::from_fn(|k| here[k] + (src[k] - here[k]) * t);
+                *moved = true;
             }
         };
-        buf.move_box((x0, y0, x1, y1), &line);
+        pic.move_rows((x0, y0, x1, y1), &row);
     }
 }
 

@@ -622,7 +622,7 @@ fn textures() -> Vec<Make> {
     vec![
         round("Webs", EFFECT, 10.0, 100.0)
             .engine(engines::PARTICLES)
-            .set(key::PARTICLE_COUNT, 40.0)
+            .set(key::PARTICLE_COUNT, 28.0)
             .set(key::PARTICLE_WEIGHT, 15.0)
             .set(key::PARTICLE_ITER, 8.0)
             .set(key::PARTICLE_DX, 100.0)
