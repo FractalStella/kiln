@@ -90,7 +90,11 @@ fn dry_media() -> Vec<Make> {
 
 fn wet_media() -> Vec<Make> {
     vec![
-        round("Ink box cartoonist", INK, 18.0, 100.0).spacing(4.0).sized(0.02, 1.5).steady(45.0).note("Smooth ink lines from hair-thin to bold"),
+        round("Ink box cartoonist", INK, 18.0, 100.0)
+            .spacing(4.0)
+            .sized(0.02, 1.5)
+            .steady(45.0)
+            .note("Smooth ink lines from hair-thin to bold"),
         round("Ink brush rough", INK, 24.0, 100.0)
             .spacing(6.0)
             .set(key::EDGE_ROUGH, 50.0)
@@ -214,7 +218,17 @@ fn effects() -> Vec<Make> {
             .fades(0.3, 1.0)
             .turned()
             .note("Rough texture for walls and ground"),
-        round("Dodge", EFFECT, 100.0, 0.0).spacing(6.0).flow(20.0).thins(0.05, 1.0).set(key::BLEND, BLEND_DODGE).note("Brightens and warms what is there"),
-        round("Burn", EFFECT, 100.0, 0.0).spacing(6.0).flow(20.0).thins(0.05, 1.0).set(key::BLEND, BLEND_BURN).note("Darkens and deepens what is there"),
+        round("Dodge", EFFECT, 100.0, 0.0)
+            .spacing(6.0)
+            .flow(20.0)
+            .thins(0.05, 1.0)
+            .set(key::BLEND, BLEND_DODGE)
+            .note("Brightens and warms what is there"),
+        round("Burn", EFFECT, 100.0, 0.0)
+            .spacing(6.0)
+            .flow(20.0)
+            .thins(0.05, 1.0)
+            .set(key::BLEND, BLEND_BURN)
+            .note("Darkens and deepens what is there"),
     ]
 }

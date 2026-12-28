@@ -118,6 +118,11 @@ pub fn retired() -> &'static [Brush] {
     ALL.get_or_init(|| packs::first::all().filter(|b| !is_tool(b)).collect())
 }
 
+/// The built-in brush `uuid`, a retired one too.
+pub fn find(uuid: &str) -> Option<&'static Brush> {
+    builtins().iter().chain(retired()).find(|b| b.uuid == uuid)
+}
+
 fn is_tool(b: &Brush) -> bool {
     [SMUDGE, BLUR, SPRAY, DITHER, CLONE, HEAL].contains(&b.uuid.as_str())
 }
@@ -126,7 +131,7 @@ fn is_tool(b: &Brush) -> bool {
 pub const DEFAULT: &str = "kiln-photoshop-hard-round-pressure-size";
 
 pub fn default_brush() -> Brush {
-    builtins().iter().find(|b| b.uuid == DEFAULT).cloned().unwrap_or_else(|| Soft::ROUND.brush("Hard round"))
+    find(DEFAULT).cloned().expect("the Photoshop pack has the default brush")
 }
 
 /// A brush Paint saved before the shared library: a name and its `Soft` settings.

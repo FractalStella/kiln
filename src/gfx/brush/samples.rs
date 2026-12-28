@@ -46,7 +46,8 @@ pub fn stroke(brush: &Brush, colour: [u8; 3], [w, h]: [usize; 2], size_max: f32)
     };
     let pressure = |t: f32| (t * std::f32::consts::PI).sin().max(0.2);
     // Smudge and Blur carry no paint, so their sample stroke drags across two stripes of colour.
-    if engine::carries_no_paint(&brush) {
+    // A filter brush gets them too, plain: Paint runs its filter, not the stroke.
+    if engine::carries_no_paint(&brush) || live::Paints::of(&brush) == live::Paints::Filter {
         for (i, px) in b.px.as_chunks_mut().0.iter_mut().enumerate() {
             let stripe = (i / w * 4 / h) % 2 == 0;
             *px = if stripe { [236, 120, 70, 255] } else { [70, 130, 210, 255] };

@@ -158,11 +158,9 @@ pub fn tip(name: &str, u: f32, v: f32, r: f32) -> Option<f32> {
             ((next - near - 0.13) * 9.0).clamp(0.0, 1.0) * (0.75 + 0.25 * own) * edge(r, 0.25)
         }
         // Five strands of hair with bare gaps between them.
-        "Strands" => {
-            [(-0.82, 0.1), (-0.42, 0.17), (-0.02, 0.14), (0.38, 0.19), (0.84, 0.09)]
-                .iter()
-                .fold(0.0f32, |m, &(y, w): &(f32, f32)| m.max(edge((u * 0.35 + (y * 7.0).sin() * 0.05).hypot(v - y) / w, 0.3)))
-        }
+        "Strands" => [(-0.82, 0.1), (-0.42, 0.17), (-0.02, 0.14), (0.38, 0.19), (0.84, 0.09)]
+            .iter()
+            .fold(0.0f32, |m, &(y, w): &(f32, f32)| m.max(edge((u * 0.35 + (y * 7.0).sin() * 0.05).hypot(v - y) / w, 0.3))),
         // A row of fine prongs across the stroke.
         "Comb" => {
             let at = (v + 1.0) * 6.0;
@@ -289,8 +287,9 @@ pub fn tip(name: &str, u: f32, v: f32, r: f32) -> Option<f32> {
             places(9, 0.78, 471).fold(0.0f32, |m, (_, x, y, size)| m.max(edge((u - x).hypot(v - y) / (0.03 + size.powi(2) * 0.15), 0.25)))
         }
         // Soft round lights of different strength, overlapping.
-        "Dapples" => places(12, 0.62, 481)
-            .fold(0.0f32, |m, (k, x, y, size)| m.max(edge((u - x).hypot(v - y) / (0.12 + size * 0.24), 0.45) * (0.4 + 0.6 * hash(k, 4, 481)))),
+        "Dapples" => places(12, 0.62, 481).fold(0.0f32, |m, (k, x, y, size)| {
+            m.max(edge((u - x).hypot(v - y) / (0.12 + size * 0.24), 0.45) * (0.4 + 0.6 * hash(k, 4, 481)))
+        }),
         // Parallel strokes of a pen, thin at both ends.
         "Hatch lines" => {
             let at = (v + 1.0) * 4.0;

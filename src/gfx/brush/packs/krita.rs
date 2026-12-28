@@ -23,7 +23,11 @@ pub fn brushes() -> Vec<Make> {
 
 fn basics() -> Vec<Make> {
     vec![
-        round("Airbrush soft", AIR, 600.0, 0.0).spacing(5.0).flow(30.0).fades(0.0, 1.4).note("A very wide, soft spray: pressure sets how strong"),
+        round("Airbrush soft", AIR, 600.0, 0.0)
+            .spacing(5.0)
+            .flow(22.0)
+            .fades(0.0, 1.4)
+            .note("A very wide, soft spray: pressure sets how strong"),
         round("Basic 1", PAINT, 40.0, 100.0).note("Plain round marker that pressure does not change"),
         round("Basic 2 opacity", PAINT, 40.0, 92.0).fades(0.0, 1.0).note("Press for a more solid stroke"),
         round("Basic 3 flow", PAINT, 40.0, 80.0).spacing(6.0).flow(80.0).thins(0.01, 2.2).note("Press for more paint; it builds up"),
@@ -45,7 +49,8 @@ fn lines() -> Vec<Make> {
         pencil("Pencil 1 hard", 8.0, 15.0).opacity(48.0).flow(40.0).sized(0.5, 1.0).fades(0.02, 1.1).note("A light, soft-edged lead"),
         pencil("Pencil 2", 8.0, 30.0)
             .grain("Paper", 25.0, 60.0, TEX_SUBTRACT)
-            .tooth(0.2, 1.0).sized(0.35, 1.0)
+            .tooth(0.2, 1.0)
+            .sized(0.35, 1.0)
             .fades(0.05, 1.0)
             .scatter(9.0)
             .by(key::SCATTER_DYN, light(0.1, 1.0))
@@ -79,9 +84,11 @@ fn lines() -> Vec<Make> {
             .fades(0.05, 1.4)
             .by(key::ANGLE_DYN, Dyn { jitter: 0.12, ..dy(DIR | RAND, 0.0, 1.0, false) })
             .note("Fills large areas with loose graphite"),
-        round("Ink 1 precision", INK, 3.0, 100.0).spacing(6.0).by(key::SIZE_DYN, slow(0.5, 1.0)).steady(40.0).note(
-            "A technical pen: one thin width, a touch thinner when quick",
-        ),
+        round("Ink 1 precision", INK, 3.0, 100.0)
+            .spacing(6.0)
+            .by(key::SIZE_DYN, slow(0.5, 1.0))
+            .steady(40.0)
+            .note("A technical pen: one thin width, a touch thinner when quick"),
         round("Ink 2 fineliner", INK, 5.0, 100.0)
             .spacing(6.0)
             .by(key::SIZE_DYN, press_speed(0.6, 1.0))
@@ -150,7 +157,7 @@ fn dry() -> Vec<Make> {
             .follow()
             .note("A few stiff hairs for small streaky marks"),
         round("Bristles 2 flat rough", PAINT, 34.0, 100.0)
-            .hairs(34.0, 26.0, 85.0)
+            .hairs(22.0, 18.0, 90.0)
             .spacing(3.0)
             .flat(12.0, 90.0)
             .sized(0.05, 1.0)
@@ -168,9 +175,13 @@ fn dry() -> Vec<Make> {
             .fades(0.0, 1.8)
             .follow()
             .note("Thin layers of colour with the marks of the hairs"),
-        round("Bristles 5 flat", PAINT, 40.0, 25.0).flat(35.0, 90.0).spacing(6.0).sized(0.35, 0.8).fades(0.1, 0.8).follow().note(
-            "A soft flat brush that blurs at the sides",
-        ),
+        round("Bristles 5 flat", PAINT, 40.0, 25.0)
+            .flat(35.0, 90.0)
+            .spacing(6.0)
+            .sized(0.35, 0.8)
+            .fades(0.1, 0.8)
+            .follow()
+            .note("A soft flat brush that blurs at the sides"),
         stamp("Charcoal rock soft", CHALK, "Broken chalk", 62.0)
             .spacing(9.0)
             .by(key::SIZE_DYN, press_random(0.78, 1.0, 0.1))
@@ -324,9 +335,13 @@ fn water() -> Vec<Make> {
     };
     let wash = |name: &str, size: f32| round(name, WATER, size, 70.0).spacing(12.0).set(key::GRANULATE, 35.0).set(key::EDGE_ROUGH, 30.0);
     vec![
-        line("Water lines dry", 13.0).opacity(45.0).set(key::GRAIN_CONTRAST, 60.0).by(key::SIZE_DYN, press_random(0.2, 1.2, 0.5)).fades(0.5, 1.0).tooth(0.75, 1.0).note(
-            "Broken, nearly dry watercolour lines",
-        ),
+        line("Water lines dry", 13.0)
+            .opacity(45.0)
+            .set(key::GRAIN_CONTRAST, 60.0)
+            .by(key::SIZE_DYN, press_random(0.2, 1.2, 0.5))
+            .fades(0.5, 1.0)
+            .tooth(0.75, 1.0)
+            .note("Broken, nearly dry watercolour lines"),
         line("Water lines wet", 18.0)
             .opacity(45.0)
             .set(key::GRAIN_CONTRAST, 35.0)
@@ -383,7 +398,7 @@ fn water() -> Vec<Make> {
             .sized(0.15, 1.0)
             .pooled(3.0, 25.0, 45.0)
             .note("A pale, drying wash with uneven patches"),
-        round("Water blobs", WATER, 34.0, 60.0)
+        round("Water blobs", WATER, 26.0, 45.0)
             .spacing(35.0)
             .opacity(55.0)
             .scatter(120.0)
@@ -472,9 +487,12 @@ fn blenders() -> Vec<Make> {
     let adjust = |name: &str, blend: f32| round(name, EFFECT, 600.0, 0.0).spacing(5.0).flow(30.0).set(key::BLEND, blend).fades(0.0, 1.4);
     let push = |name: &str, how: usize, amount: f32| round(name, WET, 120.0, 30.0).spacing(5.0).deforms(how, amount);
     vec![
-        round("Blender basic", WET, 46.0, 40.0).spacing(6.0).smears(70.0, 25.0).set(key::SMEAR_MODE, 1.0).thins(0.05, 1.2).note(
-            "Melts colours into each other",
-        ),
+        round("Blender basic", WET, 46.0, 40.0)
+            .spacing(6.0)
+            .smears(70.0, 25.0)
+            .set(key::SMEAR_MODE, 1.0)
+            .thins(0.05, 1.2)
+            .note("Melts colours into each other"),
         round("Blender blur", WET, 58.0, 30.0).spacing(5.0).smears(85.0, 60.0).thins(0.05, 1.0).note("Blurs and pulls the paint at once"),
         round("Blender knife edge", WET, 58.0, 100.0)
             .flat(20.0, 0.0)
@@ -492,7 +510,11 @@ fn blenders() -> Vec<Make> {
             .thins(0.3, 0.6)
             .sized(0.4, 1.0)
             .note("Combs colours together in fine lines"),
-        round("Blender smear", WET, 48.0, 95.0).spacing(5.0).smears(96.0, 15.0).thins(0.03, 1.5).note("Pushes the paint along like a finger"),
+        round("Blender smear", WET, 48.0, 95.0)
+            .spacing(5.0)
+            .smears(96.0, 15.0)
+            .thins(0.03, 1.5)
+            .note("Pushes the paint along like a finger"),
         stamp("Blender textured soft", WET, "Scratches", 48.0)
             .spacing(5.0)
             .smears(90.0, 15.0)
@@ -534,9 +556,11 @@ fn thick() -> Vec<Make> {
             .sized(0.45, 1.0)
             .fades(0.25, 0.8)
             .note("A loaded brush: a solid body with ridges"),
-        thick(stamp("Thick rake", PAINT, "Strands", 56.0), 45.0).spacing(5.0).sized(0.75, 1.0).fades(0.05, 1.3).note(
-            "Separate ridges, like a comb through thick paint",
-        ),
+        thick(stamp("Thick rake", PAINT, "Strands", 56.0), 45.0)
+            .spacing(5.0)
+            .sized(0.75, 1.0)
+            .fades(0.05, 1.3)
+            .note("Separate ridges, like a comb through thick paint"),
         thick(round("Impasto", PAINT, 120.0, 100.0), 55.0)
             .hairs(180.0, 9.0, 40.0)
             .wet(100.0, 92.0)
@@ -583,7 +607,11 @@ fn shapes() -> Vec<Make> {
             .sized(0.05, 1.0)
             .steady(0.0)
             .note("Lays the two colours in a checker pattern"),
-        round("Pixel art fill", INK, 32.0, 100.0).set(key::SHARPNESS, 50.0).sized(0.07, 1.0).steady(0.0).note("A hard-edged tip for filling"),
+        round("Pixel art fill", INK, 32.0, 100.0)
+            .set(key::SHARPNESS, 50.0)
+            .sized(0.07, 1.0)
+            .steady(0.0)
+            .note("A hard-edged tip for filling"),
     ]
 }
 
@@ -593,12 +621,12 @@ fn textures() -> Vec<Make> {
     vec![
         round("Webs", EFFECT, 10.0, 100.0)
             .engine(engines::PARTICLES)
-            .set(key::PARTICLE_COUNT, 65.0)
+            .set(key::PARTICLE_COUNT, 40.0)
             .set(key::PARTICLE_WEIGHT, 15.0)
-            .set(key::PARTICLE_ITER, 15.0)
+            .set(key::PARTICLE_ITER, 8.0)
             .set(key::PARTICLE_DX, 100.0)
             .set(key::PARTICLE_DY, 100.0)
-            .set(key::PARTICLE_GRAVITY, 9.0)
+            .set(key::PARTICLE_GRAVITY, 16.0)
             .note("Fine threads that swing after the pen"),
         round("Sketching 1 chrome thin", SKETCH, 60.0, 100.0)
             .engine(engines::SKETCH)
@@ -672,10 +700,16 @@ fn textures() -> Vec<Make> {
             .fades(0.4, 1.0)
             .note("Breaks up a large flat area"),
         scattered("Texture crackles", "Crackle", 220.0, 55.0).sized(0.6, 1.0).fades(0.5, 1.0).note("Cracked paint, stone and dry earth"),
-        stamp("Texture hair", EFFECT, "Strands", 44.0).spacing(4.0).follow().sized(0.49, 1.0).fades(0.05, 0.9).note("Five strands of hair at once"),
-        scattered("Texture large splat", "Debris", 130.0, 14.0).scatter(35.0).by(key::OPACITY_DYN, press_random(0.2, 1.0, 0.6)).note(
-            "Heavy splashes on top of each other",
-        ),
+        stamp("Texture hair", EFFECT, "Strands", 44.0)
+            .spacing(4.0)
+            .follow()
+            .sized(0.49, 1.0)
+            .fades(0.05, 0.9)
+            .note("Five strands of hair at once"),
+        scattered("Texture large splat", "Debris", 130.0, 14.0)
+            .scatter(35.0)
+            .by(key::OPACITY_DYN, press_random(0.2, 1.0, 0.6))
+            .note("Heavy splashes on top of each other"),
         scattered("Texture noise", "Scribble", 95.0, 9.0).flow(90.0).fades(0.3, 1.0).note("Loose scribbles that build up"),
         stamp("Texture random particles", EFFECT, "Debris", 62.0)
             .spacing(45.0)
@@ -771,7 +805,10 @@ fn stamps() -> Vec<Make> {
             .by(key::OPACITY_DYN, random(0.6))
             .varied(8.0, 30.0, 20.0)
             .note("Open, scrolled hearts"),
-        row("Stamp herbals", "Fern", 130.0, 42.0).by(key::SIZE_DYN, press_random(0.55, 1.0, 0.2)).fades(0.35, 1.0).note("Curling ferns on the ground"),
+        row("Stamp herbals", "Fern", 130.0, 42.0)
+            .by(key::SIZE_DYN, press_random(0.55, 1.0, 0.2))
+            .fades(0.35, 1.0)
+            .note("Curling ferns on the ground"),
         stamp("Stamp leaves", EFFECT, "Ivy leaf", 40.0)
             .spacing(24.0)
             .scatter(75.0)
@@ -783,7 +820,7 @@ fn stamps() -> Vec<Make> {
             .note("A dense wall of ivy"),
         row("Stamp mountains", "Ridge", 210.0, 30.0)
             .scatter(40.0)
-            .by(key::ANGLE_DYN, random(0.16))
+            .by(key::ANGLE_DYN, random(0.06))
             .by(key::SIZE_DYN, press_random(0.4, 1.0, 0.4))
             .opacity(55.0)
             .fades(0.35, 1.0)

@@ -3,7 +3,7 @@
 use super::Paint;
 use super::brush_panel::{FAVOURITES, MINE};
 use crate::gfx::brush::settings::key;
-use crate::gfx::brush::{kiln, library, model::Brush};
+use crate::gfx::brush::{kiln, library, model::Brush, packs};
 use crate::modules::{Level, notify};
 use crate::theme::size;
 use crate::ui::list_view::{self, ListMode};
@@ -25,6 +25,9 @@ pub(super) enum Category {
     All,
     Favourites,
     Mine,
+    /// The built-in brushes made after one paint program.
+    Pack(&'static str),
+    /// The built-in brushes of one kind, from every pack.
     Group(&'static str),
 }
 
@@ -34,13 +37,18 @@ impl Category {
             Category::All => "All brushes",
             Category::Favourites => FAVOURITES,
             Category::Mine => MINE,
-            Category::Group(g) => g,
+            Category::Pack(name) | Category::Group(name) => name,
         }
     }
 }
 
-fn categories() -> Vec<Category> {
-    [Category::Favourites, Category::Mine].into_iter().chain(kiln::GROUPS.iter().map(|g| Category::Group(g))).collect()
+/// The drop-down's categories in blocks, a line between them: the painter's own ways in, the packs, the kinds.
+fn categories() -> [Vec<Category>; 3] {
+    [
+        vec![Category::All, Category::Favourites, Category::Mine],
+        packs::PACKS.iter().map(|p| Category::Pack(p.name)).collect(),
+        kiln::GROUPS.iter().map(|g| Category::Group(g)).collect(),
+    ]
 }
 
 /// Whether `b` belongs in `cat`; `mine` are the uuids of the painter's own brushes.
@@ -49,6 +57,7 @@ fn in_category(b: &Brush, cat: Category, shelf: &library::Shelf, mine: &HashSet<
         Category::All => true,
         Category::Favourites => shelf.is_favourite(&b.uuid),
         Category::Mine => mine.contains(&b.uuid),
+        Category::Pack(p) => !mine.contains(&b.uuid) && b.pack == p,
         Category::Group(g) => !mine.contains(&b.uuid) && b.group == g,
     }
 }
@@ -138,10 +147,15 @@ impl Paint {
             crate::theme::kit::ComboBox::from_id_salt("paint_brush_category").width(CATEGORY_W).selected_text(cat.name()).show_ui(
                 ui,
                 |ui| {
-                    for c in std::iter::once(Category::All).chain(categories()) {
-                        let n = count(c);
-                        crate::theme::kit::selectable_value(ui, &mut cat, c, format!("{}  {n}", c.name()))
-                            .on_hover_text(crate::util::text::pl(format!("Show the {n} brush(es) in {}", c.name())));
+                    for (k, block) in categories().into_iter().enumerate() {
+                        if k > 0 {
+                            ui.separator();
+                        }
+                        for c in block {
+                            let n = count(c);
+                            crate::theme::kit::selectable_value(ui, &mut cat, c, format!("{}  {n}", c.name()))
+                                .on_hover_text(crate::util::text::pl(format!("Show the {n} brush(es) in {}", c.name())));
+                        }
                     }
                 },
             );
@@ -157,7 +171,7 @@ impl Paint {
                         .desired_width(ui.available_width()),
                 )
                 .on_hover_text(crate::util::text::pl(format!(
-                    "Search the {} brush(es) by name, group and note. {}",
+                    "Search the {} brush(es) by name, pack, group and note. {}",
                     all.len(),
                     super::brush_panel::LIBRARY_HINT
                 )));
@@ -309,7 +323,8 @@ fn tile(
     }
     let what = if b.note.is_empty() { "one of your brushes".to_string() } else { b.note.clone() };
     // The shared tip, as on the pinned brushes: it waits out a pen's shiver and keeps away while a button is down.
-    let tip = format!("{}: {what}. {} px. Click to paint with it", b.name, b.vals.num(key::SIZE));
+    let from = if b.pack.is_empty() { String::new() } else { format!(" ({})", b.pack) };
+    let tip = format!("{}{from}: {what}. {} px. Click to paint with it", b.name, b.vals.num(key::SIZE));
     if crate::theme::steady_tip(r.clone(), |ui| {
         ui.label(tip);
     })

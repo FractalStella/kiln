@@ -31,9 +31,16 @@ pub(super) fn paints_of(tool: Tool, brush: &Brush) -> soft::Paints {
     if tool == Tool::Brush { soft::Paints::of(brush) } else { soft::Paints::Colour }
 }
 
-/// The brush `uuid` as it is stored: in Mine, else built in.
+/// The brush `uuid` as it is stored: in Mine, else built in (also one from before the packs, `kiln::retired`).
 pub(super) fn stored(mine: &Mine, uuid: &str) -> Option<Brush> {
-    mine.list.iter().map(|(_, b)| b).chain(kiln::builtins()).find(|b| b.uuid == uuid).cloned()
+    mine.list.iter().map(|(_, b)| b).find(|b| b.uuid == uuid).or_else(|| kiln::find(uuid)).cloned()
+}
+
+/// The painter's own brushes (Mine), the built-in ones, then those from before the packs that the painter keeps in
+/// Favourites or in the tool column.
+fn listed(mine: &Mine, shelf: &library::Shelf) -> Vec<Brush> {
+    let kept = kiln::retired().iter().filter(|b| shelf.is_favourite(&b.uuid) || shelf.is_pinned(&b.uuid));
+    mine.list.iter().map(|(_, b)| b).chain(kiln::builtins()).chain(kept).cloned().collect()
 }
 
 pub fn load_mine() -> Mine {
@@ -60,9 +67,9 @@ impl Paint {
         }
     }
 
-    /// Every brush: the painter's own (Mine) then the built-in ones.
+    /// Every brush the Brushes dock lists.
     pub(super) fn all_brushes(&self) -> Vec<Brush> {
-        self.brushes.brushes_mine.list.iter().map(|(_, b)| b.clone()).chain(kiln::builtins().iter().cloned()).collect()
+        listed(&self.brushes.brushes_mine, &self.brushes.brush_shelf)
     }
 
     /// The end of the Brushes header, from the right: the menu of what is done to the current brush now and then, Save
@@ -166,6 +173,7 @@ impl Paint {
         let mut b = self.kit.brush().clone();
         b.uuid = same.unwrap_or_else(crate::gfx::brush::model::new_uuid);
         b.name = name;
+        b.pack.clear();
         b.group.clear();
         b.note.clear();
         if b.author == "Kiln" {

@@ -42,11 +42,35 @@ fn only_brushes_that_ask_mix_like_pigment() {
     assert!(pigment_mixing(&b));
 }
 
-/// Every default brush mixes digitally, as Krita's do (owner, 2026-12-21); pigment mixing is a brush's own setting.
+/// The built-in brushes mix digitally, as Krita's do (owner, 2026-12-21), but for the Clip Studio style ones whose
+/// counterparts mix perceptually: its pastels, thick paint and blenders.
 #[test]
-fn the_default_brushes_mix_digitally() {
-    for b in crate::gfx::brush::kiln::builtins() {
-        assert!(!pigment_mixing(b), "{} mixes like pigment", b.name);
+fn only_the_brushes_whose_counterparts_mix_like_paint_do() {
+    let (pigment, digital): (Vec<&Brush>, Vec<&Brush>) = crate::gfx::brush::kiln::builtins().iter().partition(|b| pigment_mixing(b));
+    assert!(pigment.iter().all(|b| b.pack == "Clip Studio style"), "{:?}", pigment.iter().map(|b| &b.uuid).collect::<Vec<_>>());
+    for id in ["kiln-clip-studio-oil-paint", "kiln-clip-studio-pastel", "kiln-clip-studio-blend"] {
+        assert!(pigment.iter().any(|b| b.uuid == id), "{id} mixes digitally");
+    }
+    assert!(digital.iter().any(|b| b.uuid == "kiln-clip-studio-g-pen"));
+}
+
+/// Hue, Saturation, Colour and Luminosity look at the three channels together: they once painted as Normal.
+#[test]
+fn a_brush_paints_with_the_blend_modes_that_need_all_three_channels() {
+    let paint = |mode: f32| {
+        let mut b = crate::gfx::brush::kiln::default_brush();
+        b.vals.set(key::BLEND, mode);
+        let mut c = BenchCanvas { w: 40, h: 40, px: [200, 60, 60, 255].repeat(40 * 40) };
+        let mut s = Stroke::new(&b, (20.0, 20.0), [40, 60, 220], [0; 3], false, false, &Group::new());
+        s.dab(&mut c, (20.0, 20.0), 1.0, None);
+        s.finish(&mut c, None);
+        c.get(20, 20)
+    };
+    let normal = paint(0.0);
+    let modes = crate::gfx::brush::settings::BLENDS;
+    for name in ["Hue", "Saturation", "Colour", "Luminosity"] {
+        let at = modes.iter().position(|m| *m == name).unwrap_or_else(|| panic!("no blend mode {name}"));
+        assert_ne!(paint(at as f32), normal, "{name} paints as Normal");
     }
 }
 
@@ -140,7 +164,7 @@ fn softened_moves_a_pixel_towards_its_blur_by_the_amount() {
 }
 
 fn builtin(id: &str) -> Brush {
-    crate::gfx::brush::kiln::builtins().iter().find(|b| b.uuid == id).cloned().unwrap()
+    crate::gfx::brush::kiln::find(id).cloned().unwrap()
 }
 
 #[test]
@@ -390,7 +414,7 @@ fn the_paint_reaches_the_pointer_and_the_guess_leaves_nothing_behind() {
             (there, c.px)
         };
         let ((shown, with), (waiting, without)) = (draw(true), draw(false));
-        if b.name == "Hard round" {
+        if b.uuid == crate::gfx::brush::kiln::DEFAULT {
             assert!(shown > 150 && waiting == 0, "{shown} and {waiting} pixels painted at the pointer");
         }
         // The box blur's running sums round differently from another start, so a colour step of one is the same.
@@ -482,7 +506,7 @@ fn a_resting_airbrush_still_reaches_the_pointer() {
 
 #[test]
 fn lifting_the_pen_draws_the_last_piece_once() {
-    let b = crate::gfx::brush::kiln::builtins().iter().find(|b| b.name == "Airbrush").cloned().unwrap();
+    let b = crate::gfx::brush::kiln::find("kiln-builtin-airbrush").cloned().unwrap();
     let draw = |finishes: usize| {
         let mut c = BenchCanvas { w: 200, h: 60, px: vec![255; 200 * 60 * 4] };
         let mut s = Stroke::new(&b, (20.0, 30.0), [0, 0, 0], [0, 0, 0], false, false, &Group::new());
@@ -591,7 +615,7 @@ fn stamps_laid_on_every_core_match_stamps_laid_in_one_go() {
     }
 }
 fn shared_out_matches_in_one_go(radius: f32, rough: f32, round: f32) {
-    let mut b = crate::gfx::brush::kiln::builtins().iter().find(|b| b.name == "Hard round").unwrap().clone();
+    let mut b = crate::gfx::brush::kiln::find("kiln-builtin-hard-round").unwrap().clone();
     b.vals.set(key::EDGE_ROUGH, rough);
     b.vals.set(key::SPECKLE, 30.0);
     let c = patchwork(300, 200);
@@ -680,8 +704,8 @@ fn boxes_far_apart_are_shown_apart_and_near_ones_together() {
 /// Mirrored copies paint into one group and are shown together.
 #[test]
 fn mirrored_copies_shown_once_a_frame_match_copies_shown_at_every_point() {
-    for name in ["Hard round", "Oil brush", "Palette knife", "Smudge"] {
-        let b = crate::gfx::brush::kiln::builtins().iter().find(|b| b.name == name).unwrap();
+    for name in ["hard-round", "oil-brush", "palette-knife", "smudge"].map(|n| format!("kiln-builtin-{n}")) {
+        let b = crate::gfx::brush::kiln::find(&name).unwrap();
         let draw = |every: usize| {
             let group = Group::new();
             group.with(|g| g.seed = 7);
@@ -772,10 +796,10 @@ fn a_copied_picture_is_what_each_pixel_shows() {
 }
 
 /// Lifting the pen at the pointer changes nothing (owner, 2026-12-27): what is seen while drawing is the stroke.
-/// Bleed runs out only then, and particles and scattered tips add their last few pixels.
 #[test]
 fn lifting_the_pen_leaves_the_stroke_as_it_was() {
-    let apart = ["Watercolour", "Wet wash", "Particle swarm", "Splatter", "Sponge", "Stipple", "Foliage", "Grass"];
+    // A checker lays whole pixels, so its last stamp shows one or two more.
+    let apart = ["Pixel art dithering"];
     for b in crate::gfx::brush::kiln::builtins().iter().filter(|b| !apart.contains(&b.name.as_str())) {
         let mut b = b.clone();
         b.vals.set(key::SIZE, 24.0);

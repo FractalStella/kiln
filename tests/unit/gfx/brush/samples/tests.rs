@@ -16,8 +16,8 @@ fn every_built_in_brush_draws_a_preview_and_sits_in_a_group() {
 
 #[test]
 fn smudge_and_blur_previews_show_the_smear_over_stripes() {
-    for name in ["Smudge", "Blur"] {
-        let b = kiln::builtins().iter().find(|b| b.name == name).unwrap();
+    for name in [kiln::SMUDGE, kiln::BLUR] {
+        let b = kiln::find(name).unwrap();
         let px = stroke(b, [255, 255, 255], SIZE, MAX);
         let plain = |x: usize, y: usize| px.get(x as i32, y as i32);
         let stripes = (0..SIZE[1]).map(|y| plain(2, y)).collect::<std::collections::HashSet<_>>();

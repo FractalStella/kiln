@@ -49,7 +49,12 @@ fn pens() -> Vec<Make> {
             .tooth(0.2, 1.0)
             .set(key::EDGE_ROUGH, 25.0)
             .note("Gritty lines that fill in as you press"),
-        pen("Rough pen", 12.0).sized(0.2, 1.0).spacing(12.0).set(key::EDGE_ROUGH, 70.0).set(key::SPECKLE, 8.0).note("A ragged edge, for loose drawing"),
+        pen("Rough pen", 12.0)
+            .sized(0.2, 1.0)
+            .spacing(12.0)
+            .set(key::EDGE_ROUGH, 70.0)
+            .set(key::SPECKLE, 8.0)
+            .note("A ragged edge, for loose drawing"),
         marker("Milli pen", 5.0).note("The same width whatever the pressure"),
         marker("Felt-tip pen", 14.0)
             .fades(0.75, 1.0)
@@ -83,8 +88,16 @@ fn pencils() -> Vec<Make> {
             .set(key::HARDNESS, 45.0)
             .by(key::SIZE_DYN, lean(0.4, 1.0))
             .note("Soft and even; lean the pen for wide shading"),
-        lead("Darker pencil", 9.0, 0.0, 70.0).off(key::GRAIN_ON).sized(0.35, 1.0).fades(0.3, 0.7).note("Dark and smooth, without paper texture"),
-        lead("Lighter pencil", 7.0, 28.0, 60.0).sized(0.55, 1.0).opacity(70.0).set(key::EDGE_ROUGH, 25.0).note("Pale, crisp lines with a slightly worn edge"),
+        lead("Darker pencil", 9.0, 0.0, 70.0)
+            .off(key::GRAIN_ON)
+            .sized(0.35, 1.0)
+            .fades(0.3, 0.7)
+            .note("Dark and smooth, without paper texture"),
+        lead("Lighter pencil", 7.0, 28.0, 60.0)
+            .sized(0.55, 1.0)
+            .opacity(70.0)
+            .set(key::EDGE_ROUGH, 25.0)
+            .note("Pale, crisp lines with a slightly worn edge"),
         lead("Mechanical pencil", 4.0, 18.0, 60.0).sized(0.85, 1.0).fades(0.35, 1.0).note("Thin lines of one width"),
         lead("Coloured pencil", 11.0, 75.0, 60.0)
             .sized(0.6, 1.0)
@@ -365,9 +378,13 @@ fn india_ink() -> Vec<Make> {
 
 fn airbrushes() -> Vec<Make> {
     vec![
-        round("Soft airbrush", AIR, 120.0, 0.0).spacing(5.0).flow(14.0).on(key::TIP_GAUSS).thins(0.05, 1.0).on(key::BUILD_UP).note(
-            "A soft cloud that builds up while you hold it",
-        ),
+        round("Soft airbrush", AIR, 120.0, 0.0)
+            .spacing(5.0)
+            .flow(14.0)
+            .on(key::TIP_GAUSS)
+            .thins(0.05, 1.0)
+            .on(key::BUILD_UP)
+            .note("A soft cloud that builds up while you hold it"),
         round("Spray", AIR, 90.0, 100.0)
             .spacing(14.0)
             .sprays(22.0, 3.0, 45.0)
@@ -384,7 +401,9 @@ fn airbrushes() -> Vec<Make> {
 }
 
 fn decoration() -> Vec<Make> {
-    let deco = |name: &str, tip: &str, size: f32, spacing: f32| stamp(name, EFFECT, tip, size).spacing(spacing).by(key::SIZE_DYN, press_random(0.5, 1.0, 0.45));
+    let deco = |name: &str, tip: &str, size: f32, spacing: f32| {
+        stamp(name, EFFECT, tip, size).spacing(spacing).by(key::SIZE_DYN, press_random(0.5, 1.0, 0.45))
+    };
     vec![
         round("Dappled light", EFFECT, 60.0, 45.0)
             .spacing(60.0)

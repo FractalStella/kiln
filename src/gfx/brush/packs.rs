@@ -247,3 +247,7 @@ impl Make {
         b
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/gfx/brush/packs/tests.rs"]
+mod tests;

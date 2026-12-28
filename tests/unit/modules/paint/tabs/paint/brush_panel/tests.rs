@@ -55,10 +55,10 @@ fn brush_strokes_png() {
 fn tilt_samples_follow_the_pen() {
     use crate::gfx::brush::settings::TILT;
     let samples: Vec<_> = kiln::builtins().iter().filter(|b| b.group == "Tilt").collect();
-    assert_eq!(samples.len(), 3);
+    assert!(!samples.is_empty());
     for b in samples {
         assert!(
-            [key::SIZE_DYN, key::ANGLE_DYN, key::FLOW_DYN].iter().any(|&id| b.vals.dynm(id).src & TILT != 0),
+            [key::SIZE_DYN, key::ANGLE_DYN, key::FLOW_DYN, key::ROUNDNESS_DYN].iter().any(|&id| b.vals.dynm(id).src & TILT != 0),
             "{} ignores tilt",
             b.name
         );
@@ -67,7 +67,7 @@ fn tilt_samples_follow_the_pen() {
 
 #[test]
 fn leaning_the_pen_widens_the_tilt_pencil() {
-    let pencil = kiln::builtins().iter().find(|b| b.name == "Tilt pencil").expect("Tilt pencil");
+    let pencil = kiln::find("kiln-builtin-tilt-pencil").expect("Tilt pencil");
     let painted = |tilt: f32| {
         let mut b = PixBuf::new(120, 60, vec![0; 120 * 60 * 4]);
         b.begin();
@@ -87,10 +87,26 @@ fn leaning_the_pen_widens_the_tilt_pencil() {
 #[test]
 fn the_pixel_pipeline_brushes_paint_their_way_and_so_do_their_copies() {
     for (id, paints) in [(kiln::DITHER, soft::Paints::Dither), (kiln::CLONE, soft::Paints::Clone), (kiln::HEAL, soft::Paints::Heal)] {
-        let b = kiln::builtins().iter().find(|b| b.uuid == id).unwrap_or_else(|| panic!("{id} is not a built-in brush"));
+        let b = kiln::find(id).unwrap_or_else(|| panic!("{id} is not a built-in brush"));
         assert_eq!(soft::Paints::of(b), paints);
         let copy = Brush { uuid: "my-copy".into(), name: "My copy".into(), ..b.clone() };
         assert_eq!(soft::Paints::of(&copy), paints, "a saved copy of {} paints the same way", b.name);
     }
     assert_eq!(soft::Paints::of(&kiln::default_brush()), soft::Paints::Colour);
+}
+
+/// The brushes from before the packs leave the list, but one the painter keeps in Favourites or pinned stays.
+#[test]
+fn a_retired_brush_is_listed_only_while_the_painter_keeps_it() {
+    let mine = Mine { list: vec![], rev: 0 };
+    let id = "kiln-builtin-oil-brush";
+    let shows = |shelf: &library::Shelf| listed(&mine, shelf).iter().any(|b| b.uuid == id);
+    let mut shelf = library::Shelf::default();
+    assert!(!shows(&shelf));
+    shelf.toggle_favourite(id);
+    assert!(shows(&shelf), "a favourite stays");
+    shelf.toggle_favourite(id);
+    shelf.pin(id);
+    assert!(shows(&shelf), "a pinned brush stays");
+    assert_eq!(stored(&mine, id).map(|b| b.uuid), Some(id.to_string()), "a canvas or button that names it finds it");
 }

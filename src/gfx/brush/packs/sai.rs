@@ -6,7 +6,12 @@ pub fn brushes() -> Vec<Make> {
     // Blending is how much canvas colour the paint takes up, persistence how long it keeps it.
     let paint = |name: &str, group: &str, size: f32, hard: f32| round(name, group, size, hard).spacing(5.0).sized(0.0, 1.0);
     vec![
-        round("Pencil", SKETCH, 10.0, 95.0).spacing(5.0).sized(0.0, 1.0).fades(0.25, 0.6).steady(20.0).note("The plain tool for lines and flat colour"),
+        round("Pencil", SKETCH, 10.0, 95.0)
+            .spacing(5.0)
+            .sized(0.0, 1.0)
+            .fades(0.25, 0.6)
+            .steady(20.0)
+            .note("The plain tool for lines and flat colour"),
         round("Airbrush", AIR, 100.0, 0.0).spacing(5.0).flow(25.0).thins(0.02, 1.0).note("The pencil with a very soft edge"),
         paint("Brush", PAINT, 30.0, 85.0)
             .wet(75.0, 80.0)
@@ -26,7 +31,11 @@ pub fn brushes() -> Vec<Make> {
             .wet(90.0, 60.0)
             .note("Even, see-through colour that blends a little"),
         round("Legacy pen", INK, 8.0, 100.0).spacing(5.0).sized(0.0, 1.2).steady(35.0).note("A clean pen for line art"),
-        round("Binary pen", INK, 4.0, 100.0).set(key::SHARPNESS, 45.0).sized(0.3, 1.0).steady(20.0).note("Hard pixels, easy to fill afterwards"),
+        round("Binary pen", INK, 4.0, 100.0)
+            .set(key::SHARPNESS, 45.0)
+            .sized(0.3, 1.0)
+            .steady(20.0)
+            .note("Hard pixels, easy to fill afterwards"),
         round("Pixel art pen", INK, 1.0, 100.0).spacing(10.0).set(key::SHARPNESS, 20.0).steady(0.0).note("One pixel at a time"),
         round("Blur", WET, 40.0, 20.0).spacing(5.0).smears(30.0, 85.0).thins(0.1, 1.0).note("Softens what it passes over"),
         round("Smudge", WET, 32.0, 65.0).spacing(5.0).smears(95.0, 10.0).thins(0.15, 1.0).note("Drags colour along"),

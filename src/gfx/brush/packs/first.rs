@@ -2,8 +2,8 @@
 //! offers. Its tools (Smudge, Blur, Spray, Dither, Clone stamp, Healing brush) are still offered; the others are kept so
 //! a canvas, a pin or a favourite that names one still finds it (`kiln::retired`).
 use super::dy;
-use crate::gfx::brush::kiln::{PRESSURE_FLOW_MIN, Soft};
 use crate::gfx::brush::engines;
+use crate::gfx::brush::kiln::{PRESSURE_FLOW_MIN, Soft};
 use crate::gfx::brush::model::Brush;
 use crate::gfx::brush::settings::{DIR, Dyn, Key, PRESS, RAND, SPEED, TILT, key};
 
@@ -50,9 +50,8 @@ const LEAD: Dyn = dy(PRESS, 0.12, 1.2, false);
 /// Each stamp of a picture tip is turned at random, or its specks line up into streaks along the stroke.
 const TURNED: (Key, Dyn) = (key::ANGLE_DYN, rnd(1.0));
 
-/// Each uses what makes it
-/// look like its real tool: bristle tips that streak and run dry, rough and speckled edges, paper tooth that a light
-/// touch catches, colour that varies from hair to hair, and wet paint.
+/// Each uses what makes it look like its real tool: bristle tips that streak and run dry, rough and speckled edges,
+/// paper tooth that a light touch catches, colour that varies from hair to hair, and wet paint.
 const DEFS: &[Def] = &[
     // Sketch
     Def {
