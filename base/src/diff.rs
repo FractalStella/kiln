@@ -21,20 +21,30 @@ pub fn changes(old: &[&str], new: &[&str]) -> Vec<Change> {
 /// Puts the edits of two people on the same text together. None when both changed the same line in different ways.
 /// Unlike git, it keeps both edits when they are on neighbouring lines.
 pub fn merge(base: &str, mine: &str, theirs: &str) -> Option<String> {
-    let [base, mine, theirs] = [base, mine, theirs].map(|text| text.split_inclusive('\n').collect::<Vec<_>>());
+    let ends = |text: &str| text.ends_with('\n');
+    // The end of the last line is merged apart, so that adding a line after it is not a change of that line.
+    let end = if ends(mine) == ends(base) { ends(theirs) } else { ends(mine) };
+    let [base, mine, theirs] = [base, mine, theirs].map(lines);
     let mut edits: Vec<(Range<usize>, &[&str])> = vec![];
     edits.extend(changes(&base, &mine).into_iter().map(|c| (c.old, &mine[c.new])));
     edits.extend(changes(&base, &theirs).into_iter().map(|c| (c.old, &theirs[c.new])));
     edits.sort_by_key(|(at, _)| (at.start, at.end));
     edits.dedup(); // Both made the same edit.
-    let (mut merged, mut done, mut last) = (String::new(), 0, None);
+    let (mut merged, mut done, mut last) = (vec![], 0, None);
     for (at, lines) in edits {
         if at.start < done || last == Some(at.start) {
             return None;
         }
-        merged.extend(base[done..at.start].iter().chain(lines).copied());
+        merged.extend_from_slice(&base[done..at.start]);
+        merged.extend_from_slice(lines);
         (done, last) = (at.end, Some(at.start));
     }
-    merged.extend(base[done..].iter().copied());
-    Some(merged)
+    merged.extend_from_slice(&base[done..]);
+    let end = if end && !merged.is_empty() { "\n" } else { "" };
+    Some(merged.join("\n") + end)
+}
+
+/// Cuts a text into lines. Unlike `str::lines`, it leaves the `\r` of a Windows line ending on its line.
+fn lines(text: &str) -> Vec<&str> {
+    if text.is_empty() { vec![] } else { text.strip_suffix('\n').unwrap_or(text).split('\n').collect() }
 }

@@ -49,7 +49,7 @@ impl Dictionary {
     /// Accepts a word from now on. This does not save it.
     pub fn learn(&mut self, word: &str) {
         // In a dictionary, what follows a `/` tells which endings the word takes.
-        let word = word.trim().replace('/', "\\/");
+        let word = word.trim().replace('’', "'").replace('/', "\\/");
         if !word.is_empty() {
             let _ = self.0.add(&word); // Only the endings can be wrong, and there are none.
         }
@@ -59,10 +59,8 @@ impl Dictionary {
     pub fn knows(&self, word: &str) -> bool {
         let word = word.replace('’', "'");
         let word = word.trim_matches('\'');
-        word.chars().count() < 2
-            || !word.contains(char::is_lowercase)
-            || self.0.check(word)
-            || word.strip_suffix("'s").is_some_and(|owner| self.0.check(owner))
+        let owner = word.strip_suffix("'s").unwrap_or(word);
+        owner.chars().count() < 2 || !owner.contains(char::is_lowercase) || self.0.check(owner) || self.0.check(word)
     }
 
     /// Offers up to 5 corrections for a wrong word, the best one first. This can take a quarter of a second, and
@@ -83,7 +81,7 @@ pub fn installed(own: Option<&Path>) -> Vec<PathBuf> {
     let mut found: Vec<PathBuf> = files.filter(|f| has_ext(f, &["dic", "txt"]) && !f.ends_with(MY_WORDS)).collect();
     found.sort_by_key(|file| {
         let name = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-        (!name.starts_with("en"), !matches!(&*name, "en_US" | "en_GB"), name)
+        (!name.starts_with("en"), !matches!(&*name, "en_US" | "en_GB"), name, file.extension().map(|e| e.to_owned()))
     });
     found.dedup_by(|a, b| a.file_name() == b.file_name());
     found

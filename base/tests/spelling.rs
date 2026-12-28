@@ -37,7 +37,9 @@ fn words_are_known_with_their_endings_and_joined() {
 #[test]
 fn capitals_and_apostrophes_are_understood() {
     let words = small();
-    for right in ["Boat", "BOAT", "The", "London", "London's", "London’s", "'boat'", "’boat’", "NASA", "x", "", "'", "42"] {
+    for right in
+        ["Boat", "BOAT", "The", "London", "London's", "London’s", "'boat'", "’boat’", "NASA", "NASA's", "XQZ’s", "x", "", "'", "42"]
+    {
         assert!(words.knows(right), "{right}");
     }
     for wrong in ["london", "bOAT", "Bota's", "'bota'"] {
@@ -59,10 +61,10 @@ fn a_wrong_word_gets_a_few_corrections() {
 #[test]
 fn a_learned_word_is_accepted() {
     let mut words = small();
-    for word in ["Zorblax", "and/or", " spaced ", ""] {
+    for word in ["Zorblax", "and/or", "Zor’b", " spaced ", ""] {
         words.learn(word);
     }
-    for right in ["Zorblax", "Zorblax's", "and/or", "spaced"] {
+    for right in ["Zorblax", "Zorblax's", "and/or", "Zor’b", "Zor'b", "spaced"] {
         assert!(words.knows(right), "{right}");
     }
     assert!(!words.knows("zorblax") && !words.knows("Zorblaxs"));
@@ -119,7 +121,7 @@ fn a_missing_empty_or_damaged_dictionary_is_an_error_that_names_it() {
 #[test]
 fn dictionaries_are_found_with_english_first() {
     let folder = tempfile::tempdir().unwrap();
-    for name in ["zz_AA.dic", "zz_AA.aff", "en_US.dic", "en_AU.dic", "aa_list.txt", MY_WORDS, "notes.md"] {
+    for name in ["zz_AA.dic", "zz_AA.aff", "en_US.txt", "en_US.dic", "en_AU.dic", "aa_list.txt", MY_WORDS, "notes.md"] {
         fs::write(folder.path().join(name), "x").unwrap();
     }
     // The computer that runs this test can have dictionaries of its own.
@@ -127,7 +129,7 @@ fn dictionaries_are_found_with_english_first() {
         let own = found.into_iter().filter(|file| file.starts_with(folder.path()));
         own.map(|file| file.file_name().unwrap().to_string_lossy().into_owned()).collect::<Vec<_>>()
     };
-    assert_eq!(own(installed(Some(folder.path()))), ["en_US.dic", "en_AU.dic", "aa_list.txt", "zz_AA.dic"]);
+    assert_eq!(own(installed(Some(folder.path()))), ["en_US.dic", "en_US.txt", "en_AU.dic", "aa_list.txt", "zz_AA.dic"]);
     assert!(own(installed(None)).is_empty());
     assert!(own(installed(Some(&folder.path().join("none")))).is_empty());
 }

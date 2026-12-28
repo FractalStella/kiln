@@ -64,3 +64,16 @@ fn line_endings_stay_as_they_are() {
     assert_eq!(merge("a\nb\nc", "A\nb\nc", "a\nb\nC").unwrap(), "A\nb\nC");
     assert_eq!(merge("a\nb\nc\n", "A\nb\nc\n", "a\nb\nc").unwrap(), "A\nb\nc");
 }
+
+#[test]
+fn a_last_line_without_an_ending_is_not_glued_to_the_next() {
+    for (base, mine, theirs, merged) in [
+        ("a\nb\n", "a\nb", "a\nb\nc\n", "a\nb\nc"),
+        ("a\nb", "a\nb\nc", "a\nB", "a\nB\nc"),
+        ("a", "a\n", "a\nb", "a\nb\n"),
+        ("a\n\n", "a\n\n", "A\n\n", "A\n\n"),
+    ] {
+        assert_eq!(merge(base, mine, theirs).as_deref(), Some(merged), "{base:?} {mine:?} {theirs:?}");
+        assert_eq!(merge(base, theirs, mine).as_deref(), Some(merged), "the other way: {base:?} {mine:?} {theirs:?}");
+    }
+}

@@ -25,7 +25,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | sha2 | 0.10 | MIT or Apache-2.0 | SHA-256 fingerprints | checking downloads (`base::text::sha256_hex`) |
 | similar | 3.3 | Apache-2.0 | compares texts | the lines that changed (`base::diff`) |
 | slug | 0.1 | MIT or Apache-2.0 | plain names | "Été" as "ete" (`base::text::slug`). Brings deunicode (BSD-3-Clause) |
-| spellbook | 0.4 | MPL-2.0 | spelling with Hunspell dictionaries | checking words and offering corrections (`base::spelling`). Its licence asks to publish changes made to its own files; Kiln makes none. Brings hashbrown and foldhash (Zlib) |
+| spellbook | 0.4 | MPL-2.0 | spelling with Hunspell dictionaries | checking words and offering corrections (`base::spelling`). Its licence asks to publish changes made to its own files; Kiln makes none. Brings hashbrown (MIT or Apache-2.0) and foldhash (Zlib) |
 | tempfile | 3.27 | MIT or Apache-2.0 | temporary files that clean up after themselves | safe saves (`base::files::save_file`), and folders for the tests of every piece |
 | time | 0.3 | MIT or Apache-2.0 | calendar dates | day numbers and dates (`base::time`) |
 | timeago | 0.6 | MIT or Apache-2.0 | how long ago, in words | "2 hours ago" (`base::time::ago`) |
