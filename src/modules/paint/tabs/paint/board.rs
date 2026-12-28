@@ -8,7 +8,46 @@ use super::*;
 
 const GAP: i32 = 48;
 const HEAD: f32 = 22.0;
+const HEAD_MIN_W: f32 = 70.0;
+const HEAD_ROUND: f32 = 4.0;
+const HEAD_PAD: f32 = 6.0;
 const FIRST_SLOT: usize = 2;
+
+/// A canvas's name tab: a strip `HEAD` tall standing on an edge of the canvas, turned with it.
+#[derive(Clone, Copy, Debug)]
+struct Header {
+    /// Its lower left corner, a corner of the canvas.
+    at: Pos2,
+    /// At most an eighth of a turn either way, so the name is never on its side or upside down.
+    angle: f32,
+    width: f32,
+}
+
+impl Header {
+    /// A point of the strip on screen: `x` along the canvas's edge, `y` up from it.
+    fn point(&self, x: f32, y: f32) -> Pos2 {
+        self.at + egui::emath::Rot2::from_angle(self.angle) * vec2(x, -y)
+    }
+    fn contains(&self, p: Pos2) -> bool {
+        let v = egui::emath::Rot2::from_angle(-self.angle) * (p - self.at);
+        (0.0..=self.width).contains(&v.x) && (-HEAD..=0.0).contains(&v.y)
+    }
+    /// The upright rectangle around it.
+    fn bounds(&self) -> ERect {
+        let corners = [self.point(0.0, 0.0), self.point(self.width, 0.0), self.point(self.width, HEAD), self.point(0.0, HEAD)];
+        ERect::from_points(&corners)
+    }
+    fn draw(&self, painter: &egui::Painter, name: &str, fill: Color32, ink: Color32) {
+        let strip = ERect::from_center_size(self.point(self.width * 0.5, HEAD * 0.5), vec2(self.width, HEAD));
+        painter.add(egui::epaint::RectShape::filled(strip, HEAD_ROUND, fill).with_angle(self.angle));
+        // Shortened, not clipped: a clip is always upright.
+        let font = egui::FontId::proportional(crate::theme::text::BODY);
+        let name = crate::theme::elide(painter, name, &font, self.width - HEAD_PAD * 2.0, false);
+        let text = painter.layout_no_wrap(name, font, ink);
+        let at = self.point(HEAD_PAD, (HEAD + text.size().y) * 0.5);
+        painter.add(egui::epaint::TextShape::new(at, text, ink).with_angle(self.angle));
+    }
+}
 
 impl Paint {
     /// Where the current canvas's corner lies from the board's origin, on screen. Zero when the board is off.
@@ -118,14 +157,16 @@ impl Paint {
         ERect::from_min_max(o + r.min.to_vec2() * self.view.zoom, o + r.max.to_vec2() * self.view.zoom)
     }
 
-    /// The header sits upright above the highest corner of the canvas (its top-left corner when the view is upright).
-    fn header_of(&self, r: ERect) -> ERect {
-        let top = self.board_corners(r).into_iter().fold(None::<Pos2>, |best, p| match best {
-            Some(b) if (b.y, b.x) <= (p.y, p.x) => Some(b),
-            _ => Some(p),
-        });
-        let top = top.unwrap_or_default();
-        ERect::from_min_size(top - vec2(0.0, HEAD), vec2((r.width() * self.view.zoom).max(70.0), HEAD))
+    /// The name tab of a board canvas, along the edge that faces up on screen, so it stays on its canvas and its name
+    /// reads at any turn (owner, 2026-12-28). With the view upright that is the canvas's top edge.
+    fn header_of(&self, r: ERect) -> Header {
+        let corners = self.board_corners(r);
+        let quarter = std::f32::consts::FRAC_PI_2;
+        // Edge `n` runs from corner `n` clockwise, turned by `n` quarters more than the view.
+        let turns = (-self.view.rot / quarter).round();
+        let n = turns.rem_euclid(4.0) as usize % 4;
+        let from = corners[n];
+        Header { at: from, angle: self.view.rot + turns * quarter, width: (corners[(n + 1) % 4] - from).length().max(HEAD_MIN_W) }
     }
 
     /// Fits every canvas of the board in the view.
@@ -261,26 +302,26 @@ impl Paint {
                 EStroke::new(1.0, if is_cur { crate::theme::ACCENT } else { crate::theme::SEPARATOR }),
             ));
             let head = self.header_of(*r);
-            if !head.intersects(rect) {
+            let bounds = head.bounds();
+            if !bounds.intersects(rect) {
                 continue;
             }
-            let resp = ui.interact(head, egui::Id::unique(("paint_board_head", *id)), Sense::click_and_drag());
+            // egui's areas are upright: a turned tab takes the pointer only while it is on the tab itself, or the empty
+            // corners of its bounds would cover the canvas.
+            let key = egui::Id::unique(("paint_board_head", *id));
+            let ctx = ui.ctx();
+            let takes = head.angle == 0.0 || ctx.is_being_dragged(key) || ctx.pointer_latest_pos().is_some_and(|p| head.contains(p));
+            let resp = takes.then(|| ui.interact(bounds, key, Sense::click_and_drag()));
             let fill = if is_cur {
                 crate::theme::SELECTED
-            } else if resp.hovered() {
+            } else if resp.as_ref().is_some_and(egui::Response::hovered) {
                 crate::theme::CONTROL
             } else {
                 crate::theme::DOCK
             };
-            painter.rect_filled(head, 4.0, fill);
             let name = cx.shared.texture(*id).map_or(String::new(), |t| t.name.clone());
-            painter.with_clip_rect(head.shrink2(vec2(6.0, 0.0)).intersect(rect)).text(
-                head.left_center() + vec2(6.0, 0.0),
-                egui::Align2::LEFT_CENTER,
-                name,
-                egui::FontId::proportional(crate::theme::text::BODY),
-                if is_cur { crate::theme::TEXT } else { crate::theme::TEXT_SECONDARY },
-            );
+            head.draw(&painter, &name, fill, if is_cur { crate::theme::TEXT } else { crate::theme::TEXT_SECONDARY });
+            let Some(resp) = resp else { continue };
             let resp = resp
                 .on_hover_cursor(egui::CursorIcon::Grab)
                 .on_hover_text("Drag to move this canvas on the board, double-click to rename it");
@@ -316,3 +357,7 @@ impl Paint {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/paint/tabs/paint/board/tests.rs"]
+mod tests;
