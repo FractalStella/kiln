@@ -239,6 +239,7 @@ impl Paint {
     /// Puts the layer back as it was and closes the panel. The preview was never published, so nothing is marked.
     pub(super) fn adjust_cancel(&mut self, doc: &mut Doc) {
         let Some(live) = self.live.take() else { return };
+        self.adjust_closed(live.kind);
         if live.painting {
             return;
         }
@@ -246,6 +247,13 @@ impl Paint {
             doc.buf.cancel();
         } else if let Some(other) = self.canvases.docs.get_mut(&live.doc) {
             other.buf.cancel();
+        }
+    }
+
+    /// Puts the settings of an adjustment that has just closed back to nothing, where it is one that starts so.
+    fn adjust_closed(&mut self, kind: Kind) {
+        if kind.starts_neutral() {
+            self.adjust.reset(kind);
         }
     }
 
@@ -331,6 +339,7 @@ impl Paint {
             self.adjust_show(doc, want);
         }
         self.live = None;
+        self.adjust_closed(kind);
         doc.buf.guard = None;
         if doc.buf.end() {
             doc.stack.wrote();

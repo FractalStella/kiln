@@ -183,9 +183,14 @@ impl Kind {
     pub fn whole(self) -> bool {
         matches!(self, Kind::Offset | Kind::Seamless | Kind::Radial | Kind::Vignette | Kind::Chromatic)
     }
+    /// Opens doing nothing every time (QA-0269): the last picture's correction is not wanted again on the next one.
+    pub fn starts_neutral(self) -> bool {
+        matches!(self, Kind::Levels | Kind::Curves | Kind::HueSat | Kind::Balance)
+    }
 }
 
-/// Every adjustment's and filter's settings. Kept between uses, so the panel opens with the last values.
+/// Every adjustment's and filter's settings. A filter's are kept between uses, so the panel opens with the last values;
+/// an adjustment that `starts_neutral` goes back to doing nothing when it closes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Params {
     /// Levels and Curves: which channel is edited, 0 all (RGB), 1 red, 2 green, 3 blue.
