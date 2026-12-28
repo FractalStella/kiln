@@ -88,7 +88,7 @@ fn outlined(ink: Color32, add: impl Fn(&mut egui::Ui)) -> bool {
 #[test]
 fn what_can_be_pressed_has_an_edge_and_a_field_has_none() {
     assert!(outlined(CONTROL_EDGE, |ui| drop(btn(ui, "Save"))), "a button with an icon");
-    assert!(outlined(CONTROL_EDGE, |ui| drop(framed_button(ui, "Don't save", ""))), "a choice of a dialog");
+    assert!(outlined(CONTROL_EDGE, |ui| drop(btn_icon(ui, "delete", "Don't save"))), "a choice of a dialog");
     assert!(outlined(CONTROL_EDGE, |ui| drop(ui.add(kit::Button::new("Plain")))), "a button without one");
     assert!(
         outlined(CONTROL_EDGE, |ui| {

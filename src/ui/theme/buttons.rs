@@ -18,7 +18,7 @@ enum Job {
     Danger,
     /// A button with a fill at rest.
     Normal,
-    /// Bare until hovered or chosen: bars and side actions.
+    /// Bare until hovered or chosen: bars, side actions, Cancel beside a main button.
     Quiet,
 }
 
@@ -228,17 +228,6 @@ pub fn quiet_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response 
         ui.add(kit::Button::new(text).frame_when_inactive(false))
     } else {
         drawn(ui, Job::Quiet, false, Face { icon: id, text, min_width: 0.0, tip })
-    };
-    with_tip(resp, tip)
-}
-
-/// `quiet_button` with a fill and an edge at rest: a dialog's buttons beside the filled one, which have to look like
-/// buttons where they stand alone.
-pub fn framed_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response {
-    let resp = if text.chars().count() > ONE_LINE {
-        ui.add(kit::Button::new(text))
-    } else {
-        drawn(ui, Job::Normal, false, Face { icon: action_icon(text), text, min_width: 0.0, tip })
     };
     with_tip(resp, tip)
 }

@@ -15,7 +15,6 @@ const SHEET: &[Row] = &[
     ("danger", |ui| theme::btn(ui, "Delete")),
     ("main", |ui| theme::primary_button(ui, "", "Export", "")),
     ("quiet", |ui| theme::quiet_button(ui, "Cancel", "")),
-    ("framed", |ui| theme::framed_button(ui, "Cancel", "")),
     ("quiet, long", |ui| theme::quiet_button(ui, "Something with a rather long name", "")),
     ("bar, icon and words", |ui| theme::icon_text_button(ui, "gear", "View ▾", false, "")),
     ("bar, chosen", |ui| theme::icon_text_button(ui, "gear", "View", true, "")),
