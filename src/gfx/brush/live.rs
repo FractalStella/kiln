@@ -1115,7 +1115,8 @@ impl Stroke {
         changed
     }
 
-    /// Shows what was laid since the last time and, up to the pen, the piece that is still a guess (`lay_tail`).
+    /// Draws and shows the points `follow` took in since the last time and, up to the pen, the piece that is still a
+    /// guess (`lay_tail`).
     pub fn show_frame(&mut self, c: &mut dyn Canvas, clip: Clip) {
         Stroke::show_together(&mut [self], c, clip);
     }

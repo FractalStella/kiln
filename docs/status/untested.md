@@ -1,6 +1,7 @@
 # Untested: only compiled, or only tested headless
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
+- 2026-12-28 (a frame's pen points drawn in one go, `Stroke::draw_together`): unit tests and timings only. Not tried in Kiln: a pen, mirrored strokes (their hairs are still planned piece by piece, so they gain less), hold-to-snap, the airbrush after a fast move.
 - 2026-12-27 (painting one frame ahead on Wayland, vendor/eframe/src/frame_ahead.rs): unit tests, and a small eframe window on headless Weston (2 ms of work: 40 to 60 frames a second; 25 ms: 27 to 37). Not tried: Kiln itself, hidden and popped-out windows, the pen, more than one screen, a 60 Hz compositor.
 - 2026-12-27 (timings in the developer overlay, same branch as the next line): the text has unit tests, the overlay was not seen on screen. Try: Ctrl+Shift+D at 1024x700 and with a popped-out dock, while hovering and drawing with the pen, on Wayland and on Windows (there and on X11 it always says "No pen points").
 - 2026-12-27 (hair stamps shared out by rows of a tile, smears by rows; branch claude/project-thread-wvebfu): brush tests and finished strokes compared in a scratch build only. Try in Kiln: Oil, Mixer, Particle swarm and Rake at small sizes, Blur and Smudge at 500 px, with a mirror ruler and inside a selection.
