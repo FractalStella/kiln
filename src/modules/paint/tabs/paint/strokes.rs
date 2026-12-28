@@ -403,7 +403,7 @@ impl Paint {
         self.follow_draw(doc, x, y, shift);
         self.show_drawn(doc);
     }
-    /// Shows what the smooth brush laid since the last time: once a frame, however many points the pen sent in it.
+    /// Draws and shows the points the smooth brush took in: once a frame, however many the pen sent in it.
     pub(super) fn show_drawn(&mut self, doc: &mut Doc) {
         let sel = self.pick.sel;
         let Some(Drag::Draw(d)) = &mut self.drag else { return };

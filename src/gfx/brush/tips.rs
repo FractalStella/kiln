@@ -10,6 +10,12 @@ pub(super) fn floor_rest(v: f32) -> (i32, f32) {
     (i, v - i as f32)
 }
 
+/// The whole number at or above `v`, without a function call either.
+#[inline]
+pub(super) fn ceil(v: f32) -> i32 {
+    -floor_rest(-v).0
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mask {
     pub w: usize,
@@ -21,14 +27,6 @@ impl Mask {
         let (x, y) = (u * self.w as f32 - 0.5, v * self.h as f32 - 0.5);
         let ((x0, fx), (y0, fy)) = (floor_rest(x), floor_rest(y));
         let (w, h) = (self.w as i32, self.h as i32);
-        // Most pixels lie well inside the picture, where nothing needs to be checked for each of the four.
-        if x0 >= 0 && y0 >= 0 && x0 + 1 < w && y0 + 1 < h {
-            let i = y0 as usize * self.w + x0 as usize;
-            if let (Some(&[a, b]), Some(&[c, d])) = (self.a[i..].first_chunk(), self.a[i + self.w..].first_chunk()) {
-                let [a, b, c, d] = [a, b, c, d].map(|v| v as f32 / 255.0);
-                return (a * (1.0 - fx) + b * fx) * (1.0 - fy) + (c * (1.0 - fx) + d * fx) * fy;
-            }
-        }
         let at = |xi: i32, yi: i32| -> f32 {
             if xi < 0 || yi < 0 || xi >= w || yi >= h { 0.0 } else { self.a[yi as usize * self.w + xi as usize] as f32 / 255.0 }
         };
@@ -38,6 +36,29 @@ impl Mask {
         let top = at(x0, y0) * (1.0 - fx) + at(x1, y0) * fx;
         let bot = at(x0, y1) * (1.0 - fx) + at(x1, y1) * fx;
         top * (1.0 - fy) + bot * fy
+    }
+    /// Adds `share` of `sample` to each of `out`, evenly from `first` to `last` (u, v); nothing outside the picture.
+    fn add_row(&self, first: (f32, f32), last: (f32, f32), share: f32, out: &mut [f32]) {
+        let steps = (out.len().max(2) - 1) as f32;
+        let (du, dv) = ((last.0 - first.0) / steps, (last.1 - first.1) / steps);
+        let (w, h) = (self.w as f32, self.h as f32);
+        for (i, out) in out.iter_mut().enumerate() {
+            let (u, v) = (first.0 + du * i as f32, first.1 + dv * i as f32);
+            let (x, y) = (u * w - 0.5, v * h - 0.5);
+            // Most pixels lie well inside, where nothing needs to be checked for each of the four read.
+            if x >= 0.0 && y >= 0.0 && x < w - 1.0 && y < h - 1.0 {
+                let (ix, iy) = (x as i32, y as i32);
+                let (fx, fy) = (x - ix as f32, y - iy as f32);
+                let at = iy as usize * self.w + ix as usize;
+                if let (Some(&[a, b]), Some(&[c, d])) = (self.a[at..].first_chunk(), self.a[at + self.w..].first_chunk()) {
+                    let [a, b, c, d] = [a, b, c, d].map(|v| i32::from(v) as f32);
+                    let (top, bottom) = (a + (b - a) * fx, c + (d - c) * fx);
+                    *out += (top + (bottom - top) * fy) * (share / 255.0);
+                }
+            } else if (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v) {
+                *out += self.sample(u, v, false) * share;
+            }
+        }
     }
     pub fn from_png(b: &[u8]) -> Option<Mask> {
         let (w, h, px) = crate::imgfmt::decode_rgba(b)?;
@@ -162,7 +183,10 @@ impl Mips {
     pub fn drawn(&self, texels: f32) -> Drawn<'_> {
         // Bilinear reading already blends 2 x 2 pixels, so a copy up to twice the drawn size does not alias yet; one
         // level sharper also keeps small sparse tips (splatter dots) from fading to a grey haze under Max blending.
-        let lod = ((texels.max(1.0).log2() - MIP_BIAS).max(0.0)).min((self.levels.len() - 1) as f32);
+        if texels <= 2.0 {
+            return Drawn { near: self.full(), far: None };
+        }
+        let lod = ((texels.log2() - MIP_BIAS).max(0.0)).min((self.levels.len() - 1) as f32);
         let i = lod.floor() as usize;
         let f = lod - i as f32;
         Drawn { near: &self.levels[i], far: self.levels.get(i + 1).filter(|_| f >= 0.01).map(|m| (m, f)) }
@@ -183,17 +207,15 @@ impl Drawn<'_> {
     }
     /// `sample` for each of `out`, evenly from `first` to `last` (u, v), and 0 outside the picture.
     pub fn sample_row(&self, first: (f32, f32), last: (f32, f32), out: &mut [f32]) {
-        let steps = (out.len().max(2) - 1) as f32;
-        let (du, dv) = ((last.0 - first.0) / steps, (last.1 - first.1) / steps);
-        for (i, out) in out.iter_mut().enumerate() {
-            let (u, v) = (first.0 + du * i as f32, first.1 + dv * i as f32);
-            let inside = (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v);
-            *out = if inside { self.sample(u, v, false) } else { 0.0 };
+        out.fill(0.0);
+        self.near.add_row(first, last, 1.0 - self.far.map_or(0.0, |(_, f)| f), out);
+        if let Some((m, f)) = self.far {
+            m.add_row(first, last, f, out);
         }
     }
 }
 
-/// How many levels sharper than the drawn size `Mips::sample` reads.
+/// How many levels sharper than the drawn size `Mips::sample` reads (`drawn` answers up to 2 to this power at once).
 const MIP_BIAS: f32 = 1.0;
 
 /// The longest side of an imported tip picture.

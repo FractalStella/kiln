@@ -670,3 +670,39 @@ fn lock_and_fan_steer_the_direction_the_tip_follows() {
     let fanned = last_angle(&b);
     assert!((free - fanned).abs() > 0.05, "a fanned tip trails the line, got {free} and {fanned}");
 }
+
+/// A small hard tip covers the share of a pixel's points that lie inside it, and `pixels` leaves none of them out.
+#[test]
+fn a_small_tip_counts_the_points_inside() {
+    for (radius, round, angle) in [(0.4f32, 1.0f32, 0.0f32), (1.7, 1.0, 0.5), (2.2, 0.3, 0.9), (6.0, 0.2, 2.5)] {
+        let (sin, cos) = angle.sin_cos();
+        let tip = SmallTip::of(radius, round, (sin, cos), 1.0).expect("small and hard");
+        let (cx, cy) = (8.37, 8.81);
+        for y in 0..17 {
+            let inside = tip.row(cx, y as f32 + 0.5 - cy);
+            for x in 0..17 {
+                let points = (0..SAMPLES * SAMPLES).filter(|i| {
+                    let at = |n: usize, k: i32, c: f32| k as f32 + (n as f32 + 0.5) / SAMPLES as f32 - c;
+                    let (dx, dy) = (at(i % SAMPLES, x, cx), at(i / SAMPLES, y, cy));
+                    (dx * cos + dy * sin).powi(2) + ((dy * cos - dx * sin) / round).powi(2) < radius * radius
+                });
+                let share = points.count() as f32 / (SAMPLES * SAMPLES) as f32;
+                assert_eq!(inside.share(x), share, "{radius} {round} at {x}, {y}");
+                assert!(share == 0.0 || inside.pixels().contains(&x), "{radius} {round} at {x}, {y}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_row_of_a_round_tip_is_its_pixels() {
+    for (round, hard) in [(1.0, 0.2), (0.5, 1.0), (0.5, 0.0)] {
+        let turn = 0.6f32.sin_cos();
+        let mut row = [9.0; 80];
+        tip_cover_row((-40.3, 7.2), 30.0, round, turn, hard, &mut row);
+        for (i, got) in row.iter().enumerate() {
+            let want = tip_cover(-40.3 + i as f32, 7.2, 30.0, round, turn, hard);
+            assert!((got - want).abs() < 1e-5, "{round} {hard} {i}: {got} for {want}");
+        }
+    }
+}

@@ -4,7 +4,7 @@ use super::model::Brush;
 use super::settings::{
     DIR, DIST, Dyn, ELEV, FADE, FUZZ_STROKE, PERSP, PRESS, PRESS_IN, RAND, ROT, SENSORS, SPEED, TANG, TILT, TILT_DIR, TILT_X, TILT_Y, TIME,
 };
-use super::tips::{Mask, Mips};
+use super::tips::{Mask, Mips, ceil, floor_rest};
 pub use super::wet::Under;
 use super::wet::{Carry, Wet};
 use crate::gfx::brush::settings::key;
@@ -171,6 +171,11 @@ pub(super) fn hsv_jitter(c: [f32; 3], dh: f32, ds: f32, dv: f32) -> [f32; 3] {
     let (r, g, b) = (c[0], c[1], c[2]);
     let mx = r.max(g).max(b);
     let mn = r.min(g).min(b);
+    if dh == 0.0 && ds == 0.0 {
+        // Only lighter or darker, as a bristle's hairs are: the same colour, scaled.
+        let v = (mx + dv).clamp(0.0, 1.0);
+        return if mx > 0.0 { c.map(|c| c * v / mx) } else { [v; 3] };
+    }
     let d = mx - mn;
     let mut h = if d < 1e-5 {
         0.0
@@ -384,6 +389,9 @@ pub struct Planner {
 /// A pen that lifts within this many pixels of where it landed made a tap, not a line.
 const TAP_REACH: f32 = DIR_SPAN * 0.5;
 
+/// From the seed of one of a stamp's tips to the next one's.
+pub(super) const NEXT_SEED: u32 = 0x6D2B_79F5;
+
 /// The most a bristle brush moves between stamps, as a share of one hair's width.
 const HAIR_STEP: f32 = 0.35;
 
@@ -457,6 +465,7 @@ impl Planner {
         for _ in laid..whole {
             self.stamp(b, look, pt, under, out);
         }
+        self.lay_hairs(b, under, out);
     }
 
     /// Whether the tip follows the line and the line has no heading yet.
@@ -479,6 +488,18 @@ impl Planner {
     /// Stamps for the piece of line from `a` to `z`; the first call gives `a == z` for the stroke's first stamp.
     /// `under` is the colour already under a point, for brushes that pick up paint.
     pub fn walk(&mut self, b: &Brush, look: &Look, a: Pt, z: Pt, under: &Under, out: &mut Vec<Dab>) {
+        self.walk_on(b, look, a, z, under, out);
+        self.lay_hairs(b, under, out);
+    }
+
+    /// The hairs of a bristle brush for every stamp since the last call. A line that comes in many short pieces calls
+    /// `walk_on` for each and this once: together they are enough work to share between the cores.
+    pub fn lay_hairs(&mut self, b: &Brush, under: &Under, out: &mut Vec<Dab>) {
+        self.hairs.lay(b, under, out);
+    }
+
+    /// `walk`, without the hairs of a bristle brush yet (`lay_hairs`).
+    pub fn walk_on(&mut self, b: &Brush, look: &Look, a: Pt, z: Pt, under: &Under, out: &mut Vec<Dab>) {
         let start = self.start.get_or_insert(a);
         start.p = start.p.max(z.p);
         let (sx, sy) = (start.x, start.y);
@@ -613,6 +634,7 @@ impl Planner {
         // Resting before the first move: a tip that follows the line still waits for its heading.
         if !self.waiting(b) {
             self.stamp(b, look, pt, under, out);
+            self.lay_hairs(b, under, out);
         }
     }
 
@@ -636,7 +658,8 @@ impl Planner {
         now
     }
 
-    /// The stamps at one spacing step; returns the stamp size, which sets the gap to the next one.
+    /// The stamps at one spacing step; returns the stamp size, which sets the gap to the next one. A bristle brush's
+    /// hairs only come with `Hairs::lay`.
     fn stamp(&mut self, b: &Brush, look: &Look, pt: Pt, under: &Under, out: &mut Vec<Dab>) -> f32 {
         let (at, idx, dir) = (self.at, self.idx, self.dir);
         let tip_dir = self.tip_dir(b, dir);
@@ -822,7 +845,8 @@ impl Planner {
             4 => at_frame(dir.rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU),
             _ => 0,
         };
-        let mut seed = self.seed.wrapping_mul(0x2C1B_3C6D) ^ (idx as u32).wrapping_mul(0x9E37_79B9);
+        let first_seed = self.seed.wrapping_mul(0x2C1B_3C6D) ^ (idx as u32).wrapping_mul(0x9E37_79B9);
+        let mut seed = first_seed;
         // Spray particles share one grain centre, so they all turn it by the stamp's angle, not each its own.
         let grain_turn = if turns { ang } else { 0.0 };
         let mut dab = |x: f32, y: f32, r: f32, angle: f32, g: (f32, f32)| Dab {
@@ -848,7 +872,7 @@ impl Planner {
             soft,
             frame,
             seed: {
-                seed = seed.wrapping_add(0x6D2B_79F5);
+                seed = seed.wrapping_add(NEXT_SEED);
                 seed
             },
         };
@@ -863,7 +887,7 @@ impl Planner {
             }
             return s;
         }
-        for _ in 0..n {
+        for i in 0..n {
             let (mut x, mut y) = (pt.x, pt.y);
             let sc = b.num(key::SCATTER) / 100.0 * dynf(sc_d, &pt, rng.f(), idx, fade);
             let o = (rng.f() * 2.0 - 1.0) * sc * s;
@@ -885,8 +909,8 @@ impl Planner {
                     out.push(dab(x + a.cos() * rr, y + a.sin() * rr, (ps * 0.5).max(0.3), pa, g));
                 }
             } else if !self.hairs.is_empty() {
-                let st = bristle::Stamp { x, y, s, ang, round, size, at, p: pt.p, col };
-                self.hairs.lay(b, &st, under, &mut |hx, hy, r, a| dab(hx, hy, r, a, g), out);
+                let dab = Dab { seed: first_seed, ..dab(x, y, s * 0.5, ang, g) };
+                self.hairs.stamp(bristle::Stamp { x, y, s, ang, round, size, at, p: pt.p, col, dab, goes_on: i > 0 });
             } else {
                 out.push(dab(x, y, s * 0.5, ang, g));
             }
@@ -945,16 +969,21 @@ pub trait Store: Shown {
 
 /// `Store::move_box` one row after the other.
 pub fn move_rows<S: Store + ?Sized>(buf: &mut S, (x0, y0, x1, y1): (usize, usize, usize, usize), line: &MoveLine) {
-    let mut row = vec![None; x1 - x0 + 1];
     for y in y0..=y1 {
-        row.fill(None);
-        line(y, x0, &mut row);
-        buf.put_moved(x0, y, &row);
+        for x in (x0..=x1).step_by(MOVED_AT_ONCE) {
+            let mut row = [None; MOVED_AT_ONCE];
+            let row = &mut row[..(x1 + 1 - x).min(MOVED_AT_ONCE)];
+            line(y, x, row);
+            buf.put_moved(x, y, row);
+        }
     }
 }
 
+/// The most pixels of a row a `MoveLine` is asked for at once: few enough to keep on the stack.
+const MOVED_AT_ONCE: usize = 32;
+
 /// What the pixels of a row become (premultiplied), from a point (`y`, then `x`) to the right; None where they stay. It
-/// reads a copy of the picture (`Copied`), never what it writes, so any part of a stamp can be moved by itself.
+/// is asked for `MOVED_AT_ONCE` pixels at most, and reads a copy of the picture (`Copied`), never what it writes, so any part of a stamp can be moved by itself.
 pub type MoveLine<'a> = dyn Fn(usize, usize, &mut [Option<[f32; 4]>]) + Sync + 'a;
 
 /// A picture that brushes read, from every core at once.
@@ -1227,8 +1256,8 @@ pub fn tip_cover(dx: f32, dy: f32, radius: f32, roundness: f32, turn: (f32, f32)
         return edge(signed_distance(dx, dy, radius, roundness, turn), minor, hardness);
     }
     // Small tips: the share of points inside, each weighed by the softness.
-    if softness(0.0, minor, hardness) >= 1.0 {
-        return inside_share(dx, dy, radius, roundness, turn);
+    if let Some(tip) = SmallTip::of(radius, roundness, turn, hardness) {
+        return tip.row(0.5 - dx, dy).share(0);
     }
     let mut sum = 0.0;
     for j in 0..SAMPLES {
@@ -1243,24 +1272,74 @@ pub fn tip_cover(dx: f32, dy: f32, radius: f32, roundness: f32, turn: (f32, f32)
     sum / (SAMPLES * SAMPLES) as f32
 }
 
-/// The share of the pixel's `SAMPLES` x `SAMPLES` points inside a small tip without a soft band. A bristle brush lays
-/// tens of thousands of these a frame, so it only compares squares, a row of points at a time.
-fn inside_share(dx: f32, dy: f32, radius: f32, roundness: f32, (sin, cos): (f32, f32)) -> f32 {
-    const AT: [f32; SAMPLES] = [-0.375, -0.125, 0.125, 0.375];
-    let flat = if roundness >= 0.999 { 1.0 } else { 1.0 / roundness };
-    let (u, v) = (dx * cos + dy * sin, (dy * cos - dx * sin) * flat);
-    let mut n = 0;
-    for oy in AT {
-        let (u, v) = (u + oy * sin, v + oy * cos * flat);
-        for ox in AT {
-            let (u, v) = (u + ox * cos, v - ox * sin * flat);
-            n += u32::from(u * u + v * v < radius * radius);
-        }
+/// `tip_cover` of a tip that is not small (`SAMPLED_RADIUS`), for (dx, dy) and a pixel further right for each of `out`.
+fn tip_cover_row((dx, dy): (f32, f32), radius: f32, roundness: f32, turn: (f32, f32), hardness: f32, out: &mut [f32]) {
+    let roundness = roundness.clamp(0.05, 1.0);
+    for (i, out) in out.iter_mut().enumerate() {
+        *out = edge(signed_distance(dx + i as f32, dy, radius, roundness, turn), radius * roundness, hardness);
     }
-    n as f32 / (SAMPLES * SAMPLES) as f32
+}
+
+/// A small tip without a soft band, as `tip_cover` reads it: which of each pixel's `SAMPLES` x `SAMPLES` points lie inside.
+/// A bristle brush lays a hundred thousand of these a frame, each on a few pixels, so it works out where each row of
+/// points enters and leaves the tip instead of trying every point.
+struct SmallTip {
+    /// The tip's edge: the (x, y) from the middle where a x² + 2 b x y + c y² is `r2`.
+    a: f32,
+    b: f32,
+    c: f32,
+    r2: f32,
+}
+/// The points of a pixel row inside a `SmallTip`: the first and last of each of its rows of points, counted from the
+/// left edge of a pixel.
+struct Inside([(i32, i32); SAMPLES]);
+
+impl SmallTip {
+    /// None for a tip that is big or has a soft band.
+    fn of(radius: f32, roundness: f32, (sin, cos): (f32, f32), hardness: f32) -> Option<SmallTip> {
+        let roundness = roundness.clamp(0.05, 1.0);
+        let minor = radius * roundness;
+        if minor >= SAMPLED_RADIUS || softness(0.0, minor, hardness) < 1.0 {
+            return None;
+        }
+        let flat = if roundness >= 0.999 { 1.0 } else { 1.0 / (roundness * roundness) };
+        let (a, c) = (cos * cos + sin * sin * flat, sin * sin + cos * cos * flat);
+        Some(SmallTip { a, b: sin * cos * (1.0 - flat), c, r2: radius * radius })
+    }
+    /// The points inside in the pixel row whose centre is `dy` below the tip's middle, which is `x` right of the edge
+    /// the points are counted from.
+    fn row(&self, x: f32, dy: f32) -> Inside {
+        const N: f32 = SAMPLES as f32;
+        Inside(std::array::from_fn(|j| {
+            let y = dy + (j as f32 + 0.5) / N - 0.5;
+            let left = self.b * self.b * y * y - self.a * (self.c * y * y - self.r2);
+            if left <= 0.0 {
+                return (0, -1);
+            }
+            let (middle, half) = (x - self.b * y / self.a, left.sqrt() / self.a);
+            let ((first, _), (last, rest)) = (floor_rest((middle - half) * N - 0.5), floor_rest((middle + half) * N - 0.5));
+            (first + 1, if rest > 0.0 { last } else { last - 1 })
+        }))
+    }
+}
+impl Inside {
+    /// The pixels with points inside, counted from the same edge, last one not included.
+    fn pixels(&self) -> std::ops::Range<i32> {
+        let some = || self.0.iter().filter(|(first, last)| first <= last);
+        let n = SAMPLES as i32;
+        some().map(|s| s.0.div_euclid(n)).min().unwrap_or(0)..some().map(|s| s.1.div_euclid(n) + 1).max().unwrap_or(0)
+    }
+    /// The share of pixel `x`'s points that are inside.
+    #[inline]
+    fn share(&self, x: i32) -> f32 {
+        let (left, n) = (x * SAMPLES as i32, SAMPLES as i32);
+        let inside: i32 = self.0.iter().map(|(first, last)| ((*last).min(left + n - 1) - (*first).max(left) + 1).max(0)).sum();
+        inside as f32 / (SAMPLES * SAMPLES) as f32
+    }
 }
 
 /// The distance in pixels from the tip's edge, negative inside, for a round or flat (elliptic) tip.
+#[inline]
 fn signed_distance(dx: f32, dy: f32, radius: f32, roundness: f32, (sin, cos): (f32, f32)) -> f32 {
     if roundness >= 0.999 {
         return (dx * dx + dy * dy).sqrt() - radius;
@@ -1276,14 +1355,15 @@ fn signed_distance(dx: f32, dy: f32, radius: f32, roundness: f32, (sin, cos): (f
 }
 
 /// Coverage from the signed distance: a one-pixel anti-aliased edge, faded by the softness inside it.
+#[inline]
 fn edge(signed: f32, minor: f32, hardness: f32) -> f32 {
-    let aa = (0.5 - signed).clamp(0.0, 1.0);
-    if aa <= 0.0 { 0.0 } else { aa * softness((-signed).max(0.0), minor, hardness) }
+    (0.5 - signed).clamp(0.0, 1.0) * softness((-signed).max(0.0), minor, hardness)
 }
 
 /// 1 deep inside, fading to 0 at the edge over the soft band. The band is (1 - hardness)² of the radius, so high
 /// hardness stays crisp on big brushes (85 % on a 130 px brush was a 10 px blur before, QA-0008) and low hardness
 /// still fades all the way in.
+#[inline]
 fn softness(depth: f32, minor: f32, hardness: f32) -> f32 {
     let h = 1.0 - hardness.clamp(0.0, 1.0);
     let band = minor * h * h;
@@ -1350,12 +1430,12 @@ pub fn paint<S: Store>(b: &Brush, pics: &Pics, buf: &mut S, dabs: &[Dab]) -> Opt
 }
 
 /// `paint`, with the stamps catching on `paper` (canvas pixels in `buf`).
-pub fn paint_on<S: Store>(
+pub fn paint_on<'a, S: Store>(
     b: &Brush,
     pics: &Pics,
     paper: Option<&Paper>,
     buf: &mut S,
-    dabs: &[Dab],
+    dabs: impl IntoIterator<Item = &'a Dab>,
 ) -> Option<(usize, usize, usize, usize)> {
     let round_tip = b.pick(key::TIP_KIND) == super::settings::ROUND_TIP;
     let rough = b.num(key::EDGE_ROUGH) / 100.0;
@@ -1382,6 +1462,8 @@ pub fn paint_on<S: Store>(
     let area = buf.area()?;
     let mut touched: Option<(usize, usize, usize, usize)> = None;
     let mut cover: Vec<f32> = vec![];
+    // The last stamp's angle and its sine and cosine: a bristle brush's hairs share theirs.
+    let mut turn = (0.0f32, (0.0f32, 1.0f32));
     for d in dabs {
         // Spikes and a Gaussian fade are worked out per pixel, which the smooth round edge does not do.
         let smooth_round = round_tip && !d.dual && spikes < 2.5 && !gauss;
@@ -1389,7 +1471,10 @@ pub fn paint_on<S: Store>(
         let speck = (d.r / 24.0).max(1.0) as i32;
         // Bumps this small do not show, and working them out cost a hair-thin bristle more than the rest of it.
         let rough = if d.dual || d.r * rough * ROUGH_REACH < UNSEEN_BUMP { 0.0 } else { rough };
-        let (s, c) = d.angle.sin_cos();
+        if turn.0 != d.angle {
+            turn = (d.angle, d.angle.sin_cos());
+        }
+        let (s, c) = turn.1;
         let ry = (d.r * d.round).max(0.3);
         // The box around the tip turned by its angle (for a round tip, `SureParts` knows its reach).
         let grow = 1.0 + rough * ROUGH_REACH;
@@ -1399,8 +1484,8 @@ pub fn paint_on<S: Store>(
         } else {
             ((d.r * c.abs() + ry * s.abs()) * grow + 1.0, (d.r * s.abs() + ry * c.abs()) * grow + 1.0)
         };
-        let (x0, x1) = (((d.x - ex).floor() as i32).max(area.0 as i32), ((d.x + ex).ceil() as i32).min(area.2 as i32));
-        let (y0, y1) = (((d.y - ey).floor() as i32).max(area.1 as i32), ((d.y + ey).ceil() as i32).min(area.3 as i32));
+        let (x0, x1) = (floor_rest(d.x - ex).0.max(area.0 as i32), ceil(d.x + ex).min(area.2 as i32));
+        let (y0, y1) = (floor_rest(d.y - ey).0.max(area.1 as i32), ceil(d.y + ey).min(area.3 as i32));
         if x0 > x1 || y0 > y1 {
             continue;
         }
@@ -1414,7 +1499,11 @@ pub fn paint_on<S: Store>(
             &pics.tip
         };
         // How many tip pixels one canvas pixel spans, along the tip's more squeezed side.
-        let tip_texels = (tip.full().w as f32 / (2.0 * d.r.max(0.1))).max(tip.full().h as f32 / (2.0 * ry));
+        let tip_texels = if smooth_round && pics.tint.is_none() {
+            1.0
+        } else {
+            (tip.full().w as f32 / (2.0 * d.r.max(0.1))).max(tip.full().h as f32 / (2.0 * ry))
+        };
         let tip_pic = tip.drawn(tip_texels);
         let turned = grain.turned(d);
         // How much the stamp covers at a pixel after tip, grain and paper, or SKIP where it lays nothing. It reads
@@ -1599,21 +1688,24 @@ pub fn paint_on<S: Store>(
         };
         if !d.dual && (deform.is_some() || smudge.amount > 0.0) {
             let bw = x1 - x0 + 1;
-            cover.clear();
             cover.resize(bw * (y1 - y0 + 1), SKIP);
-            // A tip that is a picture is read a row at a time.
+            // A tip that is a picture, or a big smooth round one, is worked out a row at a time.
             let pictured = !round_tip && rough <= 0.0 && !(pics.tint.is_some() && tip_mode > 0);
+            let round = smooth_round && rough <= 0.0 && ry >= SAMPLED_RADIUS;
             let fill = |(row, line): (usize, &mut [f32])| {
                 let y = y0 + row;
-                if !pictured {
+                if round {
+                    tip_cover_row((x0 as f32 + 0.5 - d.x, y as f32 + 0.5 - d.y), d.r, d.round, (s, c), hard, line);
+                } else if pictured {
+                    let place = |x: usize| {
+                        let (_, _, lx, ly) = local(x, y);
+                        (lx * 0.5 + 0.5, ly * 0.5 + 0.5)
+                    };
+                    tip_pic.sample_row(place(x0), place(x1), line);
+                } else {
                     (x0..).zip(line).for_each(|(x, v)| *v = at(x, y));
                     return;
                 }
-                let place = |x: usize| {
-                    let (_, _, lx, ly) = local(x, y);
-                    (lx * 0.5 + 0.5, ly * 0.5 + 0.5)
-                };
-                tip_pic.sample_row(place(x0), place(x1), line);
                 for (x, v) in (x0..).zip(line) {
                     *v = if *v <= 0.002 {
                         SKIP
@@ -1643,8 +1735,13 @@ pub fn paint_on<S: Store>(
             smear_stamp(buf, d, &cover, (x0, y0, x1, y1), &smudge, (&inks, smear_colour));
             continue;
         }
+        let small = if smooth_round && rough <= 0.0 { SmallTip::of(d.r.max(0.4), d.round, (s, c), hard) } else { None };
         for y in y0..=y1 {
-            let (from, to) = if smooth_round {
+            let inside = small.as_ref().map(|tip| tip.row(d.x - x0 as f32, y as f32 + 0.5 - d.y));
+            let (from, to) = if let Some(inside) = &inside {
+                let on = inside.pixels();
+                (x0 + on.start.max(0) as usize, (x1 + 1).min(x0 + on.end.max(0) as usize))
+            } else if smooth_round {
                 let half = sure.half_row(y as f32 + 0.5 - d.y);
                 (x0.max((d.x - half - 0.5).max(0.0) as usize), (x1 + 1).min((d.x + half + 0.5).max(0.0) as usize))
             } else {
@@ -1656,7 +1753,14 @@ pub fn paint_on<S: Store>(
                 if laid > 0.0 && laid >= d.cap {
                     continue;
                 }
-                let m = at(x, y);
+                let m = match &inside {
+                    Some(inside) => match inside.share((x - x0) as i32) {
+                        0.0 => SKIP,
+                        m if plain || d.dual => m,
+                        m => textured(m, x, y),
+                    },
+                    None => at(x, y),
+                };
                 if m < 0.0 {
                     continue;
                 }
@@ -1721,30 +1825,30 @@ fn smear_stamp<S: Store>(
     let strength = (d.alpha.min(1.0) * d.cap * smudge.amount).clamp(0.0, 1.0);
     // Dulling reads one colour for the whole stamp: the average round its middle.
     let dulled = if smudge.dull { smudge.average(buf, d.x, d.y, reach.max(d.r * 0.5)) } else { None };
-    let from = |a: usize, back: f32, side: f32| a as f32 + back + side * (reach + 2.0);
-    let under = Copied::of(
-        buf,
-        (from(x0, d.back.0.min(0.0), -1.0), from(y0, d.back.1.min(0.0), -1.0)),
-        (from(x1, d.back.0.max(0.0), 1.0), from(y1, d.back.1.max(0.0), 1.0)),
+    // The box and where it was at the last stamp, with `more` pixels round it.
+    let (first, last) = (
+        |more: f32| (x0 as f32 + d.back.0.min(0.0) - more, y0 as f32 + d.back.1.min(0.0) - more),
+        |more: f32| (x1 as f32 + d.back.0.max(0.0) + more, y1 as f32 + d.back.1.max(0.0) + more),
     );
+    let under = Copied::of(buf, first(reach + 2.0), last(reach + 2.0));
     // Where the pixels read: the copy or, for an average, each point of it with a ring of eight points around it.
-    let averaged = (dulled.is_none() && reach >= 0.5).then(|| under.averaged(reach));
+    let averaged = (dulled.is_none() && reach >= 0.5).then(|| under.averaged(reach, first(2.0), last(2.0)));
     let pushed = averaged.as_ref().unwrap_or(&under);
     let line = |y: usize, left: usize, out: &mut [Option<[f32; 4]>]| {
         let cover = &cover[(y - y0) * bw + left - x0..][..out.len()];
         if cover.iter().all(|m| *m < 0.0) {
             return;
         }
-        let mut read = vec![Copied::GAP; if dulled.is_none() { out.len() } else { 0 }];
+        let mut read = [dulled.unwrap_or(Copied::GAP); MOVED_AT_ONCE];
         if dulled.is_none() {
-            pushed.read_row(left as f32 + 0.5 + d.back.0, y as f32 + 0.5 + d.back.1, &mut read);
+            pushed.read_row(left as f32 + 0.5 + d.back.0, y as f32 + 0.5 + d.back.1, &mut read[..out.len()]);
         }
-        for (i, (out, &m)) in out.iter_mut().zip(cover).enumerate() {
-            if m < 0.0 {
+        let here = under.row(left, y, out.len());
+        for (i, (((out, &m), src), &here)) in out.iter_mut().zip(cover).zip(read).zip(here).enumerate() {
+            if m < 0.0 || here[3] < 0.0 {
                 continue;
             }
-            let Some(here) = under.shown(left + i, y) else { continue };
-            let src = dulled.or_else(|| read.get(i).copied().filter(|p| p[3] >= 0.0)).unwrap_or(here);
+            let src = if src[3] >= 0.0 { src } else { here };
             let t = m.min(1.0) * strength;
             let mut p: [f32; 4] = smudge.blend(here, src, t);
             // Bare canvas pulled over paint takes only part of it away, so the colours stay full (Krita's Smear) and
