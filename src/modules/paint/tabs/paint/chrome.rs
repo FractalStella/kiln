@@ -469,7 +469,11 @@ impl Paint {
             ui.close();
         }
         let flip = format!("Flip view   {}", actions::keys(&actions::FLIP));
-        crate::ui::menu::check(ui, &mut self.view.flip_view, &flip).on_hover_text(FLIP_TIP);
+        let mut flipped = self.view.flip_view;
+        crate::ui::menu::check(ui, &mut flipped, &flip).on_hover_text(FLIP_TIP);
+        if flipped != self.view.flip_view {
+            self.mirror_view();
+        }
         let keys = format!("{} {}", actions::keys(&actions::ROTATE_LEFT), actions::keys(&actions::ROTATE_RIGHT));
         if crate::ui::menu::item(ui, "rotate", &format!("Rotate view   {keys}")).on_hover_text(ROTATE_TIP).clicked() {
             self.rotate_view(ROTATE_STEP);

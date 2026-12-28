@@ -288,7 +288,7 @@ impl Paint {
                         }
                         self.drag = Some(Drag::Turn { centre, angle0, rot0: self.view.rot });
                     } else if button == egui::PointerButton::Middle || (space && button == egui::PointerButton::Primary) {
-                        self.drag = Some(Drag::Pan { start: pos, pan0: self.view.pan });
+                        self.drag = Some(Drag::Pan { last: pos });
                     } else if button == egui::PointerButton::Secondary && modifiers.alt && self.pick.xform.is_none() && self.sizes_tip() {
                         let (size0, opacity0) = self.tip_now();
                         self.drag = Some(Drag::Size { start: pos, at: (x, y), size0, opacity0, moved: false });
@@ -335,7 +335,11 @@ impl Paint {
                     self.fine = Some(fine);
                     let shift = ctx.input(|i| i.modifiers.shift);
                     match &self.drag {
-                        Some(Drag::Pan { start, pan0 }) => self.view.pan = *pan0 + (pos - *start),
+                        Some(Drag::Pan { last }) => {
+                            // Step by step, so a turn, flip or zoom by key during the drag is kept.
+                            self.view.pan += pos - *last;
+                            self.drag = Some(Drag::Pan { last: pos });
+                        }
                         Some(Drag::Zoom { anchor, zoom0 }) => {
                             let (anchor, goal) = (*anchor, *zoom0 * ((pos.x - anchor.x) * ZOOM_DRAG_RATE).exp());
                             self.zoom_at(anchor, goal / self.view.zoom);

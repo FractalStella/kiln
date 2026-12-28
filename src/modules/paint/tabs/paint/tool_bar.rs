@@ -199,7 +199,7 @@ impl Paint {
         let flip =
             crate::theme::tool_button(ui, "mirror", self.view.flip_view, "Flip view", &actions::keys(&actions::FLIP), super::FLIP_TIP);
         if flip.clicked() {
-            self.view.flip_view = !self.view.flip_view;
+            self.mirror_view();
         }
         // Always drawn, greyed while upright, so the buttons beside it stay put.
         if crate::theme::icon_btn_if(ui, self.view.rot != 0.0, "undo", &actions::tip(&actions::ROTATE_RESET)).clicked() {

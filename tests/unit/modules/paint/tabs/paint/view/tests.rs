@@ -34,41 +34,100 @@ fn a_quarter_turn_of_a_wide_canvas_is_inside_it() {
     assert!(a.x <= 100.01 && a.y <= 300.01);
 }
 
+/// A Paint zoomed in away from the middle of a 1000 x 500 canvas, or of the first of two artboards.
+#[cfg(feature = "m-engine")]
+fn zoomed_in(board: bool) -> Paint {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut paint = Paint::new(&gpu, &rs);
+    paint.view.canvas_rect = ERect::from_min_size(pos2(50.0, 30.0), vec2(800.0, 600.0));
+    paint.view.page_px = vec2(1000.0, 500.0);
+    (paint.view.zoom, paint.view.pan) = (4.0, vec2(-300.0, -100.0));
+    paint.board.board_on = board;
+    if board {
+        paint.canvases.cur = Some(1);
+        for (id, at) in [(1, [300, 200]), (2, [1400, 200])] {
+            paint.board.board_pos.insert(id, at);
+            paint.board.board_rects.push((id, ERect::from_min_size(pos2(at[0] as f32, at[1] as f32), vec2(1000.0, 500.0))));
+        }
+    }
+    paint
+}
+
 /// QA-0276: zoomed in on a corner, turning keeps what is in the middle of the view there, on one canvas, mirrored and
 /// with artboards.
 #[cfg(feature = "m-engine")]
 #[test]
 fn the_view_turns_about_its_own_middle() {
-    let (gpu, rs) = crate::shell::dogfood::headless_rs();
-    let mut paint = Paint::new(&gpu, &rs);
-    paint.view.canvas_rect = ERect::from_min_size(pos2(50.0, 30.0), vec2(800.0, 600.0));
-    paint.view.page_px = vec2(1000.0, 500.0);
-    paint.canvases.cur = Some(1);
-    paint.board.board_pos.insert(1, [300, 200]);
-    let middle = paint.view.canvas_rect.center();
-    for (flip, board) in [(None, false), (Some(1000.0), false), (None, true)] {
-        (paint.view.flip_w, paint.board.board_on) = (flip, board);
-        (paint.view.zoom, paint.view.pan, paint.view.rot) = (4.0, vec2(-300.0, -100.0), 0.0);
-        let before = paint.to_texel_f(middle);
+    for (flip, board) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut paint = zoomed_in(board);
+        if flip {
+            paint.mirror_view();
+        }
+        let middle = paint.view.canvas_rect.center();
+        let (before, pan) = (paint.to_texel_f(middle), paint.view.pan);
         for step in 0..30 {
             paint.rotate_view(ROTATE_STEP);
             let now = paint.to_texel_f(middle);
-            assert!((now.0 - before.0).hypot(now.1 - before.1) < 0.05, "turn {step}, flip {flip:?}, board {board}: {before:?} to {now:?}");
+            assert!((now.0 - before.0).hypot(now.1 - before.1) < 0.05, "turn {step}, flip {flip}, board {board}: {before:?} to {now:?}");
         }
         paint.turn_view_to(0.0);
-        assert!((paint.view.pan - vec2(-300.0, -100.0)).length() < 0.2, "upright again where it began");
+        assert!((paint.view.pan - pan).length() < 0.2, "upright again where it began");
     }
 }
 
-/// A fitted canvas is already in the middle: turning it does not pan, so it still counts as fitted.
+/// Flip view is a mirror held to the screen: every point of a turned canvas, and of the board, lands on the other side
+/// of the middle of the view, and a second flip puts all back.
 #[cfg(feature = "m-engine")]
 #[test]
-fn turning_a_centred_canvas_does_not_pan() {
-    let (gpu, rs) = crate::shell::dogfood::headless_rs();
-    let mut paint = Paint::new(&gpu, &rs);
-    paint.view.canvas_rect = ERect::from_min_size(pos2(50.0, 30.0), vec2(800.0, 600.0));
-    paint.view.page_px = vec2(300.0, 200.0);
-    (paint.view.zoom, paint.view.pan) = (2.0, vec2(100.0, 100.0));
+fn flipping_mirrors_the_screen_about_its_middle() {
+    for board in [false, true] {
+        let mut paint = zoomed_in(board);
+        paint.rotate_view(ROTATE_STEP);
+        let points = |p: &Paint| {
+            let mut all = vec![p.to_screen(0.0, 0.0), p.to_screen(700.0, 90.0), p.to_screen(1000.0, 500.0)];
+            all.extend(p.board_turned_centre(2));
+            all
+        };
+        let before = points(&paint);
+        assert_eq!(before.len(), if board { 4 } else { 3 });
+        let x = paint.view.canvas_rect.center().x;
+        paint.mirror_view();
+        for (a, b) in before.iter().zip(points(&paint)) {
+            assert!((pos2(2.0 * x - a.x, a.y) - b).length() < 0.1, "board {board}: {a:?} went to {b:?}");
+        }
+        paint.mirror_view();
+        for (a, b) in before.iter().zip(points(&paint)) {
+            assert!((*a - b).length() < 0.1, "board {board}: a second flip puts {a:?} back, not at {b:?}");
+        }
+    }
+}
+
+/// A fitted canvas turns and flips in place, so it still counts as fitted.
+#[cfg(feature = "m-engine")]
+#[test]
+fn a_fitted_canvas_stays_fitted_when_turned_or_flipped() {
+    let mut paint = zoomed_in(false);
+    (paint.view.zoom, paint.view.pan) = (0.5, vec2(150.0, 175.0));
+    paint.view.fit_state = Some((paint.view.pan, paint.view.zoom));
     paint.rotate_view(ROTATE_STEP);
-    assert_eq!(paint.view.pan, vec2(100.0, 100.0));
+    paint.mirror_view();
+    assert!((paint.view.pan - vec2(150.0, 175.0)).length() < 0.01);
+    assert_eq!(paint.view.fit_state, Some((paint.view.pan, paint.view.zoom)));
+}
+
+/// Fit puts a turned and flipped board in the middle of the view, whole.
+#[cfg(feature = "m-engine")]
+#[test]
+fn fit_allows_for_a_turned_and_flipped_board() {
+    let mut paint = zoomed_in(true);
+    paint.rotate_view(1.0);
+    paint.mirror_view();
+    paint.fit_board();
+    let area = paint.view.canvas_rect;
+    for id in [1, 2] {
+        let at = paint.board_turned_centre(id).unwrap();
+        assert!(area.contains(at), "canvas {id} is at {at:?}");
+    }
+    let (a, b) = (paint.board_turned_centre(1).unwrap(), paint.board_turned_centre(2).unwrap());
+    assert!(((a.x + b.x) * 0.5 - area.center().x).abs() < 1.0, "the pair is in the middle: {a:?} and {b:?}");
 }

@@ -83,7 +83,7 @@ impl Paint {
             }
             let tip = actions::with_keys("Mirror the view", &actions::FLIP);
             if crate::theme::btn_icon_wide(ui, "mirror", "Flip view", half).on_hover_text(tip).clicked() {
-                self.view.flip_view = !self.view.flip_view;
+                self.mirror_view();
             }
         });
     }

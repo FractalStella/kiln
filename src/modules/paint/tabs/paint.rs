@@ -249,8 +249,7 @@ enum Drag {
         to: (i32, i32),
     },
     Pan {
-        start: Pos2,
-        pan0: egui::Vec2,
+        last: Pos2,
     },
     /// Ctrl+Space drag (QA-0090): zooms about where the drag started, right to zoom in, left to zoom out.
     Zoom {

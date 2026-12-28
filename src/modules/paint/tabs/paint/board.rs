@@ -36,16 +36,17 @@ impl Paint {
             .map_or_else(|| ERect::from_min_size(at, page), |(_, r)| *r)
     }
 
-    /// Where the middle of a board canvas is on screen with the view turned.
+    /// Where the middle of a board canvas is on screen with the view turned or flipped.
     fn board_centre(&self, r: ERect) -> Pos2 {
         let pivot = self.board_pivot();
-        pivot + self.turn(self.board_screen(r).center() - pivot, self.view.rot)
+        pivot + self.to_view(self.board_screen(r).center() - pivot)
     }
 
-    /// Where a canvas's middle is now, to hold it there when the pivot moves to it; None when the board is off or upright.
+    /// Where a canvas's middle is now, to hold it there when the pivot moves to it; None when the board is off, or neither turned
+    /// nor flipped.
     pub(super) fn board_turned_centre(&self, id: u32) -> Option<Pos2> {
         let (_, r) = self.board.board_rects.iter().find(|(i, _)| *i == id)?;
-        (self.board.board_on && self.view.rot != 0.0).then(|| self.board_centre(*r))
+        (self.board.board_on && (self.view.rot != 0.0 || self.view.flip_view)).then(|| self.board_centre(*r))
     }
 
     /// Pans so the canvas `id` has its middle at `at`: other canvases keep their place because the board moves as one.
@@ -130,12 +131,18 @@ impl Paint {
     /// Fits every canvas of the board in the view.
     pub(super) fn fit_board(&mut self) {
         let Some(first) = self.board.board_rects.first().map(|(_, r)| *r) else { return };
-        let all = self.board.board_rects.iter().fold(first, |a, (_, r)| a.union(*r));
+        // Measured as it is on screen, turned and flipped; sizes there grow with the zoom.
+        self.view.zoom = 1.0;
+        let all = self.board_all(first);
         let area = self.view.canvas_rect.size() - vec2(80.0, 80.0 + HEAD);
         let z = (area.x / all.width()).min(area.y / all.height()).max(0.02);
         self.view.zoom = if z >= 1.0 { ((z * 2.0).floor() / 2.0).max(1.0) } else { z };
-        let left = (self.view.canvas_rect.size() - all.size() * self.view.zoom) / 2.0;
-        self.view.pan = vec2(left.x, left.y + HEAD / 2.0) - all.min.to_vec2() * self.view.zoom;
+        self.view.pan += self.view.canvas_rect.center() + vec2(0.0, HEAD / 2.0) - self.board_all(first).center();
+    }
+
+    /// The upright rectangle on screen that holds every canvas of the board.
+    fn board_all(&self, first: ERect) -> ERect {
+        self.board.board_rects.iter().fold(self.board_bounds(first), |a, (_, r)| a.union(self.board_bounds(*r)))
     }
 
     /// A press on another canvas makes it the current one before the frame's input is read, so the stroke starts on it.
@@ -200,7 +207,7 @@ impl Paint {
         }
         let rect = self.view.canvas_rect;
         let gpu = self.gpu.clone();
-        // Flip view mirrors every canvas in its place, as the current one is.
+        // Flip view mirrors the whole board: each canvas here, its place in `board_centre`.
         let flags = if self.srgb_target { canvas::F_SRGB } else { 0 }
             | if self.opts.grid { canvas::F_GRID } else { 0 }
             | if self.opts.hard_pixels { canvas::F_HARD } else { 0 }
@@ -285,7 +292,7 @@ impl Paint {
                 self.dialog = Some(Dialog::Rename { id: *id, name: cx.shared.texture(*id).map_or(String::new(), |t| t.name.clone()) });
             }
             if resp.dragged() {
-                self.board.board_acc += self.turn(resp.drag_delta(), -self.view.rot) / self.view.zoom;
+                self.board.board_acc += self.from_view(resp.drag_delta()) / self.view.zoom;
                 let (dx, dy) = (self.board.board_acc.x.trunc(), self.board.board_acc.y.trunc());
                 self.board.board_acc -= vec2(dx, dy);
                 if let Some(p) = self.board.board_pos.get(id) {
@@ -297,7 +304,12 @@ impl Paint {
             }
         }
         if let Some((id, p)) = moved {
-            self.board.board_pos.insert(id, p);
+            let from = self.board.board_pos.insert(id, p).unwrap_or(p);
+            // The board turns and flips about the current canvas: moving that one pans, so the others stay.
+            if self.canvases.cur == Some(id) || picked == Some(id) {
+                let by = vec2((p[0] - from[0]) as f32, (p[1] - from[1]) as f32) * self.view.zoom;
+                self.view.pan += self.to_view(by) - by;
+            }
         }
         if let Some(id) = picked {
             self.select_tex(id);

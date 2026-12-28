@@ -1,9 +1,6 @@
 //! The canvas view: fitting, zooming, panning and rotating, and the maps between screen and texel positions.
 use super::*;
 
-/// How far, in points, the middle of the page may be from the middle of the view and still count as centred.
-const CENTRED_WITHIN: f32 = 0.01;
-
 impl Paint {
     pub(super) fn fit(&mut self, doc: &Doc) {
         if self.board.board_on && !self.board.board_rects.is_empty() {
@@ -34,7 +31,7 @@ impl Paint {
         let v = vec2(self.view.flip_w.map_or(x, |w| w - x) * self.view.zoom, y * self.view.zoom) - self.half_page();
         o + self.half_page() + self.turn(v, self.view.rot)
     }
-    /// Half the canvas on screen. `rot` turns the page about this point; `turn_view_to` pans along to turn about the view.
+    /// Half the canvas on screen. `rot` and the flip leave this point of the page in place.
     pub(super) fn half_page(&self) -> egui::Vec2 {
         self.view.page_px * 0.5 * self.view.zoom
     }
@@ -48,13 +45,45 @@ impl Paint {
     /// Turns the view to `rot` about the middle of the canvas area, so what is looked at stays in sight (QA-0276).
     pub(super) fn turn_view_to(&mut self, rot: f32) {
         let rot = rot.rem_euclid(std::f32::consts::TAU);
-        let page = self.view.canvas_rect.min + self.view.pan + self.board_offset() + self.half_page();
-        let away = page - self.view.canvas_rect.center();
-        // A page already in the middle stays exactly there, so a fitted view still counts as fitted (`fit_state`).
-        if away.length() > CENTRED_WITHIN {
-            self.view.pan += self.turn(away, rot - self.view.rot) - away;
-        }
+        let middle = self.view.canvas_rect.center();
+        let to = middle + self.turn(self.page_middle() - middle, rot - self.view.rot);
         self.view.rot = rot;
+        self.move_page_middle(to);
+    }
+    /// Flips what is on screen left to right about the middle of the canvas area, like a mirror held to the screen
+    /// (owner, 2026-12-28: as in other painting programs). The mirror image of a turned page leans the other way.
+    pub(super) fn mirror_view(&mut self) {
+        let page = self.page_middle();
+        self.view.flip_view = !self.view.flip_view;
+        self.view.flip_w = self.view.flip_view.then_some(self.view.page_px.x);
+        self.view.rot = (-self.view.rot).rem_euclid(std::f32::consts::TAU);
+        self.move_page_middle(pos2(2.0 * self.view.canvas_rect.center().x - page.x, page.y));
+        // A turn under way measures from the angle before the flip.
+        if matches!(self.drag, Some(Drag::Turn { .. })) {
+            self.drag = None;
+        }
+    }
+    /// Where the middle of the page is on screen: the one point a turn and a flip of the page leave in place.
+    fn page_middle(&self) -> Pos2 {
+        self.view.canvas_rect.min + self.view.pan + self.board_offset() + self.half_page()
+    }
+    /// Pans until the page's middle is at `to`. A fitted view stays one: it is centred, so it turns and flips in place.
+    fn move_page_middle(&mut self, to: Pos2) {
+        let fitted = self.view.fit_state == Some((self.view.pan, self.view.zoom));
+        self.view.pan += to - self.page_middle();
+        if fitted {
+            self.view.fit_state = Some((self.view.pan, self.view.zoom));
+        }
+    }
+    /// A direction on the page (or the board) as it is on screen: flipped, then turned. `from_view` is the way back.
+    pub(super) fn to_view(&self, v: egui::Vec2) -> egui::Vec2 {
+        self.turn(self.flipped(v), self.view.rot)
+    }
+    pub(super) fn from_view(&self, v: egui::Vec2) -> egui::Vec2 {
+        self.flipped(self.turn(v, -self.view.rot))
+    }
+    fn flipped(&self, v: egui::Vec2) -> egui::Vec2 {
+        if self.view.flip_view { vec2(-v.x, v.y) } else { v }
     }
     /// Zooms keeping the canvas point under `p` in place, also with the view turned (QA-0143): the screen point is
     /// o + half + turn(texel * zoom - half), so o is solved again for the new zoom.
