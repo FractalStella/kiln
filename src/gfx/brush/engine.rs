@@ -2003,7 +2003,7 @@ pub(super) const ROWS_A_CORE: usize = 32;
 pub fn edges(b: &Brush, a: &mut Vec<f32>, w: usize, h: usize, scale: f32) -> Vec<f32> {
     use rayon::prelude::*;
     let mut dark = vec![0.0f32; a.len()];
-    let rad = (b.num(key::WC_RANGE) * scale).max(1.0) as usize;
+    let (rad, blur) = edge_blurs(b, scale);
     let bl = box_blur(a, w, h, rad);
     // Read once: a setting lookup goes through two string maps, far too slow for every pixel.
     let (wc_opacity, wc_dark) = (b.num(key::WC_OPACITY) / 100.0, b.num(key::WC_DARK) / 100.0 * 0.6);
@@ -2015,10 +2015,21 @@ pub fn edges(b: &Brush, a: &mut Vec<f32>, w: usize, h: usize, scale: f32) -> Vec
             *dark = edge * wc_dark;
         }
     });
-    if b.num(key::WC_BLUR) > 0.0 {
-        *a = box_blur(a, w, h, (b.num(key::WC_BLUR) * scale) as usize);
+    if blur > 0 {
+        *a = box_blur(a, w, h, blur);
     }
     dark
+}
+
+/// The radius of the blur `edges` finds a stroke's edges with, and of the one that softens them.
+fn edge_blurs(b: &Brush, scale: f32) -> (usize, usize) {
+    ((b.num(key::WC_RANGE) * scale).max(1.0) as usize, (b.num(key::WC_BLUR) * scale) as usize)
+}
+
+/// How many pixels away paint changes what `edges` makes of a pixel, when painting.
+pub fn edge_reach(b: &Brush) -> i32 {
+    let (rad, blur) = edge_blurs(b, 1.0);
+    (rad + blur) as i32
 }
 
 /// Thick paint (impasto, QA-0208): the stroke's coverage is its height, and light from one side brightens the

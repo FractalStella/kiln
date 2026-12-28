@@ -804,7 +804,14 @@ fn a_copied_picture_is_what_each_pixel_shows() {
 #[test]
 fn lifting_the_pen_leaves_the_stroke_as_it_was() {
     let apart = ["Watercolour", "Wet wash", "Particle swarm", "Splatter", "Sponge", "Stipple", "Foliage", "Grass"];
-    for b in crate::gfx::brush::kiln::builtins().iter().filter(|b| !apart.contains(&b.name.as_str())) {
+    let builtins = crate::gfx::brush::kiln::builtins();
+    // The part shown again round new paint must be as wide as a wet edge and its light reach (`engine::edge_reach`).
+    let mut wide_edge = builtins.iter().find(|b| b.name == "Hard round").unwrap().clone();
+    wide_edge.name = "Wide wet edge".into();
+    for (key, v) in [(key::WC_ON, 1.0), (key::WC_DARK, 80.0), (key::WC_RANGE, 9.0), (key::WC_BLUR, 5.0), (key::IMPASTO, 60.0)] {
+        wide_edge.vals.set(key, v);
+    }
+    for b in builtins.iter().chain([&wide_edge]).filter(|b| !apart.contains(&b.name.as_str())) {
         let mut b = b.clone();
         b.vals.set(key::SIZE, 24.0);
         let mut c = patchwork(320, 160);
