@@ -1,0 +1,17 @@
+[package]
+name = "kiln_downloads"
+version = "0.0.0"
+edition = "2024"
+license-file = "../LICENCE.md"
+publish = false
+
+[dependencies]
+flate2 = "1"
+kiln_system = { path = "../system" }
+lzma-rust2 = "0.27"
+sha2 = "0.10"
+tar = "0.4"
+tempfile = "3"
+ureq = "3"
+walkdir = "3"
+zip = { version = "9", default-features = false, features = ["deflate"] }

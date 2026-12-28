@@ -116,46 +116,6 @@ pub fn last_build(pc: &accounts::ProjCfg, p: &Preset) -> Option<PathBuf> {
     pc.last_build.get(&slug(&p.name)).map(PathBuf::from).filter(|folder| folder.is_dir())
 }
 
-// Pinned butler, checked before use (docs/dependencies.md). itch publishes no checksum of the zip, so these hashes
-// were taken from the downloads themselves.
-const BUTLER_VERSION: &str = "15.32.0";
-const BUTLER_SHA256_WINDOWS: &str = "5902c488b86bb3518ca00bf4e706d7687f229e3f0f28653cd943348ea9ec8878";
-const BUTLER_SHA256_LINUX: &str = "2335971394ef6596f95ded0833e85ee28755e13761716ef4c91d6b11f69162f5";
-
-fn butler() -> anyhow::Result<PathBuf> {
-    // One folder per version, so an older unchecked butler from before the pin is never used.
-    let d = accounts::dir().context("No data folder")?.join("butler").join(BUTLER_VERSION);
-    let exe = d.join(if cfg!(windows) { "butler.exe" } else { "butler" });
-    if exe.exists() {
-        return Ok(exe);
-    }
-    let (os, want) = if cfg!(windows) { ("windows-amd64", BUTLER_SHA256_WINDOWS) } else { ("linux-amd64", BUTLER_SHA256_LINUX) };
-    let mut r = ureq::get(format!("https://broth.itch.zone/butler/{os}/{BUTLER_VERSION}/archive/default"))
-        .call()
-        .map_err(|e| anyhow::anyhow!("Could not download butler: {e}"))?;
-    let bytes = r.body_mut().with_config().limit(200_000_000).read_to_vec()?;
-    if crate::util::text::sha256_hex(&bytes) != want {
-        return Err(anyhow::anyhow!("The butler download does not match its checksum, so it was not used"));
-    }
-    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes))?;
-    std::fs::create_dir_all(&d)?;
-    for i in 0..z.len() {
-        let mut f = z.by_index(i)?;
-        let Some(name) = f.enclosed_name().and_then(|n| n.file_name().map(|x| x.to_owned())) else { continue };
-        if f.is_dir() {
-            continue;
-        }
-        let mut o = std::fs::File::create(d.join(&name))?;
-        std::io::copy(&mut f, &mut o)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(d.join(&name), std::fs::Permissions::from_mode(0o755));
-        }
-    }
-    if exe.exists() { Ok(exe) } else { Err(anyhow::anyhow!("butler download had no butler program")) }
-}
-
 pub fn itch_push(dir: &Path, target: &str, channel: &str, key: &str, version: &str, log: Log) -> anyhow::Result<()> {
     if target.trim().is_empty() || !target.contains('/') {
         return Err(anyhow::anyhow!("Set the itch target first, like user/game"));
