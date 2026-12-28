@@ -781,7 +781,7 @@ impl Stroke {
         self.show_frame(c, clip);
     }
 
-    /// `move_to` without showing it yet: a frame takes in every pen point it got, then calls `show_frame` once.
+    /// `move_to` without drawing it yet: a frame takes in every pen point it got, then calls `show_frame` once.
     pub fn follow(&mut self, c: &mut dyn Canvas, to: (f32, f32), pressure: f32, clip: Clip, steady: bool) {
         if !self.started {
             self.dab(c, to, pressure, clip);
@@ -818,22 +818,33 @@ impl Stroke {
         };
         self.points.push(p);
         self.pointer = Pt { x: pointer.0, y: pointer.1, ..p };
-        // A piece is drawn once the point after it is known, so it can bend towards it. Until then `lay_tail` shows it.
-        while self.drawn + 2 < self.points.len() {
-            let dabs = self.plan_curve(c, self.drawn);
-            self.lay(c, &dabs, clip);
-            self.drawn += 1;
+    }
+
+    /// Draws every piece whose next point is known, so it can bend towards it, all in one go: a pen or mouse sends
+    /// several points a frame, and each alone is too little work to share between the cores.
+    /// Mirrored copies that cross take turns piece by piece, so the paint does not depend on what came in which frame.
+    fn draw_together(copies: &mut [&mut Stroke], c: &dyn Canvas, clip: Clip) {
+        let known = |s: &Stroke| s.points.len().saturating_sub(2);
+        let mut dabs = vec![];
+        if let [s] = copies {
+            dabs = s.plan_curves(c, known(s));
+        } else {
+            while copies.iter().any(|s| s.drawn < known(s)) {
+                for s in copies.iter_mut() {
+                    dabs.append(&mut s.plan_curves(c, known(s).min(s.drawn + 1)));
+                }
+            }
+        }
+        if let Some(s) = copies.first_mut() {
+            s.lay(c, &dabs, clip);
         }
     }
 
     /// Draws the pieces still waiting for a next point, ending them straight towards the pen.
     fn flush(&mut self, c: &mut dyn Canvas, clip: Clip) {
         self.group.with(|g| g.drop_tail(c));
-        while self.drawn + 1 < self.points.len() {
-            let dabs = self.plan_curve(c, self.drawn);
-            self.lay(c, &dabs, clip);
-            self.drawn += 1;
-        }
+        let dabs = self.plan_curves(c, self.points.len().saturating_sub(1));
+        self.lay(c, &dabs, clip);
     }
 
     /// The stroke turns sharply at the pen's point: the curve does not round it (a snapped rectangle's corners).
@@ -847,12 +858,13 @@ impl Stroke {
     /// pen to the pointer. Without it the paint trails the pointer with every brush. It is a guess, so the paint under it
     /// is kept and comes back before the next stamp.
     fn lay_tail(&mut self, c: &dyn Canvas, clip: Clip) {
-        let (planner, settled) = (self.planner.clone(), self.points.len());
+        let (planner, settled, drawn) = (self.planner.clone(), self.points.len(), self.drawn);
         if self.points.last().is_some_and(|p| (p.x, p.y) != (self.pointer.x, self.pointer.y)) {
             self.points.push(self.pointer);
         }
-        let dabs: Vec<_> = (self.drawn + 1..self.points.len()).flat_map(|i| self.plan_curve(c, i - 1)).collect();
+        let dabs = self.plan_curves(c, self.points.len().saturating_sub(1));
         self.points.truncate(settled);
+        self.drawn = drawn;
         self.planner = planner;
         let shown = self.group.with(|g| {
             let (w, h) = c.size();
@@ -870,10 +882,26 @@ impl Stroke {
         });
     }
 
-    /// Plans the piece from point `i` to `i + 1` as a curve through the points around it (centripetal Catmull-Rom),
-    /// not a straight line: a pen sends a point every few milliseconds, so a quick curve was drawn as a polygon with
-    /// visible corners. Centripetal knots never loop or overshoot at a sharp turn.
-    fn plan_curve(&mut self, c: &dyn Canvas, i: usize) -> Vec<engine::Dab> {
+    /// Plans the pieces not drawn yet, up to point `end`, as curves through the points around them (centripetal
+    /// Catmull-Rom), not straight lines: a pen sends a point every few milliseconds, so a quick curve was drawn as a
+    /// polygon with visible corners. Centripetal knots never loop or overshoot at a sharp turn.
+    fn plan_curves(&mut self, c: &dyn Canvas, end: usize) -> Vec<engine::Dab> {
+        let mut dabs = vec![];
+        let group = self.group.clone();
+        let sample = self.sample.clone();
+        group.with(|g| {
+            let under = |x: f32, y: f32| under_at(&g.cells, c, sample.as_deref(), x, y);
+            while self.drawn < end {
+                self.plan_curve(self.drawn, &under, &mut dabs);
+                self.drawn += 1;
+            }
+            self.planner.lay_hairs(&self.brush, &under, &mut dabs);
+        });
+        dabs
+    }
+
+    /// The piece from point `i` to `i + 1`, but for the hairs of a bristle brush (`Planner::lay_hairs`).
+    fn plan_curve(&mut self, i: usize, under: &engine::Under, dabs: &mut Vec<engine::Dab>) {
         let (p1, p2) = (self.points[i], self.points[i + 1]);
         let mirror = |a: Pt, b: Pt| Pt { x: 2.0 * a.x - b.x, y: 2.0 * a.y - b.y, ..a };
         let p0 = if i > self.knot { self.points[i - 1] } else { mirror(p1, p2) };
@@ -882,34 +910,27 @@ impl Stroke {
         // Pieces of about CURVE_STEP pixels: short enough that the straight bits between them do not show.
         let k = ((chord / CURVE_STEP).ceil() as usize).clamp(1, CURVE_PIECES);
         let mut from = p1;
-        let mut dabs = vec![];
-        let group = self.group.clone();
-        let sample = self.sample.clone();
-        group.with(|g| {
-            let under = |x: f32, y: f32| under_at(&g.cells, c, sample.as_deref(), x, y);
-            for j in 1..=k {
-                let t = j as f32 / k as f32;
-                let (x, y) = if j == k { (p2.x, p2.y) } else { catmull_rom(p0, p1, p2, p3, t) };
-                let m = |a: f32, b: f32| a + (b - a) * t;
-                let to = Pt {
-                    x,
-                    y,
-                    p: m(p1.p, p2.p),
-                    tilt: m(p1.tilt, p2.tilt),
-                    az: p1.az + crate::util::geom::short_turn(p2.az - p1.az) * t,
-                    speed: m(p1.speed, p2.speed),
-                    time: m(p1.time, p2.time),
-                    rot: (p1.rot + crate::util::geom::short_turn((p2.rot - p1.rot) * std::f32::consts::TAU) / std::f32::consts::TAU * t)
-                        .rem_euclid(1.0),
-                    tang: m(p1.tang, p2.tang),
-                    persp: m(p1.persp, p2.persp),
-                    ..Pt::default()
-                };
-                self.planner.walk(&self.brush, &self.look, from, to, &under, &mut dabs);
-                from = to;
-            }
-        });
-        dabs
+        for j in 1..=k {
+            let t = j as f32 / k as f32;
+            let (x, y) = if j == k { (p2.x, p2.y) } else { catmull_rom(p0, p1, p2, p3, t) };
+            let m = |a: f32, b: f32| a + (b - a) * t;
+            let to = Pt {
+                x,
+                y,
+                p: m(p1.p, p2.p),
+                tilt: m(p1.tilt, p2.tilt),
+                az: p1.az + crate::util::geom::short_turn(p2.az - p1.az) * t,
+                speed: m(p1.speed, p2.speed),
+                time: m(p1.time, p2.time),
+                rot: (p1.rot + crate::util::geom::short_turn((p2.rot - p1.rot) * std::f32::consts::TAU) / std::f32::consts::TAU * t)
+                    .rem_euclid(1.0),
+                tang: m(p1.tang, p2.tang),
+                persp: m(p1.persp, p2.persp),
+                ..Pt::default()
+            };
+            self.planner.walk_on(&self.brush, &self.look, from, to, under, dabs);
+            from = to;
+        }
     }
 
     /// The pen lifted: adds wet edges and lets a watercolour bleed into dry paper. The stroke is never drawn again
@@ -928,6 +949,10 @@ impl Stroke {
     /// `finish_on` for the copies of one stroke (one `Group`): each lays its last piece before the paint they share
     /// bleeds, once for all of them.
     pub fn finish_together(copies: &mut [&mut Stroke], c: &mut dyn Canvas, clip: Clip, damp: &mut Damp, now: f64) {
+        if let Some(s) = copies.first() {
+            s.group.with(|g| g.drop_tail(c));
+        }
+        Stroke::draw_together(copies, c, clip);
         for s in copies.iter_mut() {
             // The last piece waited for a point after it; there is none now.
             s.flush(c, clip);
@@ -1097,7 +1122,11 @@ impl Stroke {
 
     /// `show_frame` for the copies of one stroke (one `Group`), whose tails are laid and taken out together.
     pub fn show_together(copies: &mut [&mut Stroke], c: &mut dyn Canvas, clip: Clip) {
-        let Some(first) = copies.first() else { return };
+        if copies.is_empty() {
+            return;
+        }
+        Stroke::draw_together(copies, c, clip);
+        let first = &copies[0];
         // Tails stand until something else is laid: a frame without a new pen point keeps them.
         let missing = first.group.with(|g| {
             let bounds = g.cells.bounds;

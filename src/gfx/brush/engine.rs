@@ -389,6 +389,9 @@ pub struct Planner {
 /// A pen that lifts within this many pixels of where it landed made a tap, not a line.
 const TAP_REACH: f32 = DIR_SPAN * 0.5;
 
+/// From the seed of one of a stamp's tips to the next one's.
+pub(super) const NEXT_SEED: u32 = 0x6D2B_79F5;
+
 /// The most a bristle brush moves between stamps, as a share of one hair's width.
 const HAIR_STEP: f32 = 0.35;
 
@@ -462,6 +465,7 @@ impl Planner {
         for _ in laid..whole {
             self.stamp(b, look, pt, under, out);
         }
+        self.lay_hairs(b, under, out);
     }
 
     /// Whether the tip follows the line and the line has no heading yet.
@@ -484,6 +488,18 @@ impl Planner {
     /// Stamps for the piece of line from `a` to `z`; the first call gives `a == z` for the stroke's first stamp.
     /// `under` is the colour already under a point, for brushes that pick up paint.
     pub fn walk(&mut self, b: &Brush, look: &Look, a: Pt, z: Pt, under: &Under, out: &mut Vec<Dab>) {
+        self.walk_on(b, look, a, z, under, out);
+        self.lay_hairs(b, under, out);
+    }
+
+    /// The hairs of a bristle brush for every stamp since the last call. A line that comes in many short pieces calls
+    /// `walk_on` for each and this once: together they are enough work to share between the cores.
+    pub fn lay_hairs(&mut self, b: &Brush, under: &Under, out: &mut Vec<Dab>) {
+        self.hairs.lay(b, under, out);
+    }
+
+    /// `walk`, without the hairs of a bristle brush yet (`lay_hairs`).
+    pub fn walk_on(&mut self, b: &Brush, look: &Look, a: Pt, z: Pt, under: &Under, out: &mut Vec<Dab>) {
         let start = self.start.get_or_insert(a);
         start.p = start.p.max(z.p);
         let (sx, sy) = (start.x, start.y);
@@ -618,6 +634,7 @@ impl Planner {
         // Resting before the first move: a tip that follows the line still waits for its heading.
         if !self.waiting(b) {
             self.stamp(b, look, pt, under, out);
+            self.lay_hairs(b, under, out);
         }
     }
 
@@ -641,7 +658,8 @@ impl Planner {
         now
     }
 
-    /// The stamps at one spacing step; returns the stamp size, which sets the gap to the next one.
+    /// The stamps at one spacing step; returns the stamp size, which sets the gap to the next one. A bristle brush's
+    /// hairs only come with `Hairs::lay`.
     fn stamp(&mut self, b: &Brush, look: &Look, pt: Pt, under: &Under, out: &mut Vec<Dab>) -> f32 {
         let (at, idx, dir) = (self.at, self.idx, self.dir);
         let tip_dir = self.tip_dir(b, dir);
@@ -827,7 +845,8 @@ impl Planner {
             4 => at_frame(dir.rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU),
             _ => 0,
         };
-        let mut seed = self.seed.wrapping_mul(0x2C1B_3C6D) ^ (idx as u32).wrapping_mul(0x9E37_79B9);
+        let first_seed = self.seed.wrapping_mul(0x2C1B_3C6D) ^ (idx as u32).wrapping_mul(0x9E37_79B9);
+        let mut seed = first_seed;
         // Spray particles share one grain centre, so they all turn it by the stamp's angle, not each its own.
         let grain_turn = if turns { ang } else { 0.0 };
         let mut dab = |x: f32, y: f32, r: f32, angle: f32, g: (f32, f32)| Dab {
@@ -853,7 +872,7 @@ impl Planner {
             soft,
             frame,
             seed: {
-                seed = seed.wrapping_add(0x6D2B_79F5);
+                seed = seed.wrapping_add(NEXT_SEED);
                 seed
             },
         };
@@ -868,7 +887,7 @@ impl Planner {
             }
             return s;
         }
-        for _ in 0..n {
+        for i in 0..n {
             let (mut x, mut y) = (pt.x, pt.y);
             let sc = b.num(key::SCATTER) / 100.0 * dynf(sc_d, &pt, rng.f(), idx, fade);
             let o = (rng.f() * 2.0 - 1.0) * sc * s;
@@ -890,8 +909,8 @@ impl Planner {
                     out.push(dab(x + a.cos() * rr, y + a.sin() * rr, (ps * 0.5).max(0.3), pa, g));
                 }
             } else if !self.hairs.is_empty() {
-                let st = bristle::Stamp { x, y, s, ang, round, size, at, p: pt.p, col };
-                self.hairs.lay(b, &st, under, &mut |hx, hy, r, a| dab(hx, hy, r, a, g), out);
+                let dab = Dab { seed: first_seed, ..dab(x, y, s * 0.5, ang, g) };
+                self.hairs.stamp(bristle::Stamp { x, y, s, ang, round, size, at, p: pt.p, col, dab, goes_on: i > 0 });
             } else {
                 out.push(dab(x, y, s * 0.5, ang, g));
             }

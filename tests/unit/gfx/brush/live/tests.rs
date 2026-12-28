@@ -385,7 +385,7 @@ fn the_paint_reaches_the_pointer_and_the_guess_leaves_nothing_behind() {
             }
             let near = (212..229).flat_map(|x| (92..109).map(move |y| (x, y)));
             let there = near.filter(|&(x, y)| c.get(x, y) != untouched.get(x, y)).count();
-            copies.iter_mut().enumerate().for_each(|(k, s)| s.move_to(&mut c, at(k, pen[3]), 0.8, None, false));
+            copies.iter_mut().enumerate().for_each(|(k, s)| s.follow(&mut c, at(k, pen[3]), 0.8, None, false));
             Stroke::finish_together(&mut copies.iter_mut().collect::<Vec<_>>(), &mut c, None, &mut Damp::default(), 0.0);
             (there, c.px)
         };
@@ -396,6 +396,36 @@ fn the_paint_reaches_the_pointer_and_the_guess_leaves_nothing_behind() {
         // The box blur's running sums round differently from another start, so a colour step of one is the same.
         let worst = with.iter().zip(&without).map(|(a, b)| a.abs_diff(*b)).max();
         assert!(worst <= Some(1), "{}: {worst:?} steps apart", b.name);
+    }
+}
+
+/// A brush of hairs lays the same paint whether the pen's points come one a frame or all in one, also with hairs that
+/// pick up paint or run dry and with several tips at once.
+#[test]
+fn hairs_do_not_depend_on_the_frames_the_points_came_in() {
+    let picks_up = crate::gfx::brush::kiln::builtins().iter().find(|b| b.num(key::BRISTLE_PICKUP) > 0.0).unwrap().clone();
+    let mut runs_dry = crate::gfx::brush::kiln::builtins().iter().find(|b| b.num(key::BRISTLE_DRY) > 0.0).unwrap().clone();
+    runs_dry.vals.set(key::BRISTLE_DRY, 95.0);
+    runs_dry.vals.set(key::COUNT, 3.0);
+    for mut b in [picks_up, runs_dry] {
+        b.vals.set(key::SIZE, 24.0);
+        let draw = |a_frame: usize| {
+            let group = Group::new();
+            group.with(|g| g.seed = 7);
+            let mut c = patchwork(260, 150);
+            let mut s = Stroke::new(&b, (30.0, 40.0), [200, 40, 20], [20, 40, 200], false, false, &group);
+            s.dab(&mut c, (30.0, 40.0), 0.8, None);
+            for i in 1..=24 {
+                let t = i as f32;
+                s.follow(&mut c, (30.0 + t * 8.0, 75.0 + (t * 0.4).sin() * 35.0), 0.8, None, false);
+                if i % a_frame == 0 {
+                    s.show_frame(&mut c, None);
+                }
+            }
+            s.finish(&mut c, None);
+            c.px
+        };
+        assert!(draw(1) == draw(24), "{}", b.name);
     }
 }
 
