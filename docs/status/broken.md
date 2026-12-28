@@ -2,6 +2,7 @@
 
 One line per bug: what happens, where, how to see it. Delete the line when fixed; the commit message says how.
 
+- Paint with several artboards: Fit does not allow for a turned view (`fit_board` in `paint/board.rs`), so the board can land off the middle. Turn the view, then press Fit (read in the code, 2026-12-28).
 - Linux (Wayland): a popped-out panel stops updating while the main window is on another workspace, and goes on when both are shown again (owner's PC, 2026-12-28). Such panels are painted inside the main window's frame (egui's immediate viewports, `src/ui/dock/host.rs`), and the compositor asks a hidden window for none.
 - An exported Ember game can still close on two mistakes, as a GDScript one does (found reading the engine, 2026-12-27): giving a destroyed object to one of Godot's functions (`add_child(gone)`), and calling a function of the script's own object after its `free()`. The other mistakes stop only their function.
 - On GitHub (no GPU, 2 engine tests at a time), one engine test failed once and passed on retry in beta dry runs 3 and 4 (2026-12-12): `e2e_running_game_tree_and_properties_can_be_inspected_and_edited`. tools/test.sh counts a pass on retry as a pass. Read 2026-12-26, no cause found: which of its waits ran out was not kept. When it fails again, keep the `until` text and the lines of `KILN_TRACE_REMOTE=1`.

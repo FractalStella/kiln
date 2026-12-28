@@ -29,7 +29,7 @@ pub enum Tool {
     /// Selects every pixel of the clicked colour wherever it is, lines or not (QA-0259, like Clip Studio's Select
     /// Color Gamut).
     ColourRange,
-    /// Turns the view, not the picture: drag round the canvas centre, Shift snaps, double-click turns it upright (QA-0244).
+    /// Turns the view, not the picture: drag round the middle of the canvas area, Shift snaps, double-click turns it upright (QA-0244).
     Rotate,
     /// Cuts the canvas to a frame that is dragged, then applied (crop.rs).
     Crop,
@@ -275,7 +275,7 @@ pub const SPECS: [ToolSpec; 16] = [
         Action::new("tool_rotate", "Rotate view").keys(M::NONE, Key::H),
         ToolKind::View,
         ToolGroup::Picker,
-        "Drag round the canvas to turn the view, Shift snaps to 15 degrees, double-click turns it upright. Only the view turns, not the picture",
+        "Drag round the middle of the view to turn it, Shift snaps to 15 degrees, double-click turns it upright. Only the view turns, not the picture",
     ),
 ];
 
