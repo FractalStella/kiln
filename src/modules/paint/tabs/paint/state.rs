@@ -43,6 +43,7 @@ impl Paint {
                 board_pos: Default::default(),
                 board_rects: vec![],
                 board_acc: egui::Vec2::ZERO,
+                head_held: None,
                 view_set: false,
             },
             tool: s.tool,

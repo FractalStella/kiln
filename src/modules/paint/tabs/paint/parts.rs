@@ -20,6 +20,8 @@ pub(super) struct Board {
     /// The open canvases' places on the board this frame, in board pixels, and the part of a header drag not yet applied.
     pub(super) board_rects: Vec<(u32, ERect)>,
     pub(super) board_acc: egui::Vec2,
+    /// The canvas whose name tab the press under way began on.
+    pub(super) head_held: Option<u32>,
     /// The view has been set once on the board, so opening another canvas does not move it.
     pub(super) view_set: bool,
 }
