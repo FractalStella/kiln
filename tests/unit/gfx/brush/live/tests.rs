@@ -709,34 +709,113 @@ fn mirrored_copies_shown_once_a_frame_match_copies_shown_at_every_point() {
     }
 }
 
-/// A big smearing stamp is written tile by tile on every core: the same paint as row by row, a selection cutting it.
+/// What smearing stamps moved goes back into the stroke tile by tile on every core: the same paint as pixel by pixel, a
+/// selection cutting it, and pixels no stamp moved stay as they were.
 #[test]
-fn a_big_smear_is_the_same_on_every_core() {
-    use super::super::engines::Copied;
+fn a_smeared_picture_goes_back_where_it_was() {
     let clip = Some([30, 25, 190, 200]);
     let canvas = patchwork(300, 260);
-    let laid = |together: bool| {
-        let mut grid = Grid::default();
-        grid.fit(300, 260);
-        let mut cells = Cells { cells: &mut grid, canvas: &canvas, clip };
-        let under = Copied::of(&cells, (0.0, 0.0), (299.0, 259.0));
-        let line = |y: usize, left: usize, out: &mut [Option<[f32; 4]>]| {
-            let mut read = vec![Copied::GAP; out.len()];
-            under.read_row(left as f32 + 7.8, y as f32 - 4.1, &mut read);
-            out.iter_mut().zip(read).for_each(|(out, p)| *out = Some(p).filter(|p| p[3] >= 0.0));
-        };
-        let area = (10, 12, 280, 240);
-        if together {
-            cells.move_box(area, &line)
-        } else {
-            engine::move_rows(&mut cells, area, &line)
+    let mut grid = Grid::default();
+    grid.fit(300, 260);
+    let mut cells = Cells { cells: &mut grid, canvas: &canvas, clip };
+    let before: Vec<_> = (0..260).map(|y| (0..300).map(|x| cells.shown(x, y)).collect::<Vec<_>>()).collect();
+    let mut lifted = Lifted::of(&cells, (5.0, 4.0), (290.0, 255.0));
+    let odd = |x: usize, y: usize| (x + y) % 2 == 1;
+    // A small stamp and one big enough for every core.
+    for area in [(12, 14, 40, 60), (10, 12, 280, 240)] {
+        lifted.move_rows(area, &|y, _, line, moved| {
+            for (i, (p, moved)) in line.iter_mut().zip(moved).enumerate().filter(|(i, _)| odd(area.0 + i, y)) {
+                if p[3] >= 0.0 {
+                    (*p, *moved) = ([0.001 * (area.0 + i) as f32, 0.001 * y as f32, 0.0, 1.0], true);
+                }
+            }
+        });
+    }
+    cells.put_back(&lifted);
+    for (x, y) in (0..260).flat_map(|y| (0..300).map(move |x| (x, y))) {
+        let stamped = (10..=280).contains(&x) && (12..=240).contains(&y) && odd(x, y) && before[y][x].is_some();
+        let there = if stamped { Some([0.001 * x as f32, 0.001 * y as f32, 0.0, 1.0]) } else { before[y][x] };
+        assert_eq!(cells.shown(x, y), there, "{x} {y}");
+        assert_eq!(cells.cells.get(x as i32, y as i32).is_some(), stamped, "{x} {y}");
+    }
+}
+
+/// A line of small smearing stamps is lifted in several parts, not as the box around all of it, and every stamp's reach
+/// lies in its part.
+#[test]
+fn a_long_smear_is_lifted_in_parts() {
+    let b = builtin("kiln-builtin-smudge");
+    let mut planner = Planner::new(&b, 1.0, 1, None, 100_000);
+    let mut dabs = vec![];
+    let pt = |x: f32, y: f32| Pt { x, y, p: 1.0, ..Pt::default() };
+    let look = Look { main: [0.0; 3], second: [1.0; 3], bg: 0 };
+    planner.walk(&b, &look, pt(20.0, 20.0), pt(1800.0, 1500.0), &|_, _| [1.0; 4], &mut dabs);
+    let runs = super::super::engines::lifted::runs(dabs.iter(), |_| 20.0);
+    assert!(runs.len() > 1);
+    let mut left = dabs.iter();
+    for (n, from, to) in runs {
+        assert!((to.0 - from.0) * (to.1 - from.1) < 1780.0 * 1480.0 / 4.0);
+        for d in left.by_ref().take(n) {
+            assert!(d.x - 20.0 >= from.0 && d.y - 20.0 >= from.1 && d.x + 20.0 <= to.0 && d.y + 20.0 <= to.1);
         }
-        let px: Vec<_> = (0..260).flat_map(|y| (0..300).map(move |x| (x, y))).map(|(x, y)| grid.get(x, y).map(|c| c.px)).collect();
-        (px, grid.bounds)
-    };
-    let (rows, tiles) = (laid(false), laid(true));
-    assert!(rows.0.iter().flatten().any(|p| p.whole), "nothing was smeared");
-    assert!(rows == tiles, "the tiles differ from the rows");
+    }
+    assert!(left.next().is_none());
+}
+
+/// Smearing and deforming stamps laid in one go, lifted together, do what they do one at a time, each lifted by itself:
+/// none reads past the part lifted for it. Flat, rough, turned stamps with second-tip ones between them, over every edge
+/// of the canvas and cut by a selection.
+#[test]
+fn stamps_lifted_together_do_what_each_does_alone() {
+    let smudge = builtin("kiln-builtin-smudge");
+    let dulling = [(key::SMEAR_MODE, 1.0), (key::SMEAR_RADIUS, 100.0)];
+    let mut kinds: Vec<(String, Brush)> = vec![("smudge".into(), smudge.clone()), ("blur".into(), builtin("kiln-builtin-blur"))];
+    for (name, set) in [("dulling", &dulling[..]), ("wide", &dulling[1..]), ("dulling its middle", &dulling[..1])] {
+        let mut b = smudge.clone();
+        set.iter().for_each(|(key, v)| b.vals.set(*key, *v));
+        kinds.push((name.into(), b));
+    }
+    for (mode, name) in super::super::engines::DEFORMS.iter().enumerate().skip(1) {
+        let mut b = builtin("kiln-builtin-hard-round");
+        b.vals.set(key::DEFORM, mode as f32);
+        b.vals.set(key::DEFORM_AMOUNT, 100.0);
+        kinds.push((name.to_string(), b));
+    }
+    let c = patchwork(300, 200);
+    let clip = Some([10, 5, 270, 190]);
+    for (name, mut b) in kinds {
+        b.vals.set(key::EDGE_ROUGH, 60.0);
+        b.vals.set(key::SIZE, 90.0);
+        b.vals.set(key::DUAL_ON, 1.0);
+        let mut s = Stroke::new(&b, (0.0, 0.0), [200, 40, 20], [20, 40, 200], false, false, &Group::new());
+        let mut dabs = vec![];
+        for i in 0..14 {
+            let at = Pt { x: i as f32 * 25.0 - 12.0, y: i as f32 * 17.0 - 10.0, p: 1.0, ..Pt::default() };
+            s.planner.stamp_at(&s.brush, &s.look, at, &|_, _| [0.0; 4], &mut dabs);
+        }
+        for (i, d) in dabs.iter_mut().enumerate() {
+            (d.r, d.round, d.angle, d.back) = (45.0, 0.4, 0.7, (-31.0, 22.0));
+            d.dual = i % 3 == 2;
+        }
+        let lay = |dabs: &[engine::Dab], at_once: usize| {
+            let mut grid = Grid::default();
+            grid.fit(300, 200);
+            for dabs in dabs.chunks(at_once) {
+                engine::paint_on(&s.brush, &s.pics, None, &mut Cells { cells: &mut grid, canvas: &c, clip }, dabs);
+            }
+            let cells = Cells { cells: &mut grid, canvas: &c, clip };
+            (0..200).flat_map(|y| (0..300).map(move |x| (x, y))).map(|(x, y)| cells.shown(x, y)).collect::<Vec<_>>()
+        };
+        let (together, alone) = (lay(&dabs, dabs.len()), lay(&dabs, 1));
+        assert!(together != lay(&[], 1), "{name} moves something");
+        for (i, (a, b)) in together.iter().zip(&alone).enumerate() {
+            let same = match (a, b) {
+                (Some(a), Some(b)) => (0..4).all(|k| (a[k] - b[k]).abs() < 2e-3),
+                (a, b) => a.is_none() == b.is_none(),
+            };
+            assert!(same, "{name} at {}, {}: {a:?}, alone {b:?}", i % 300, i / 300);
+        }
+    }
 }
 
 /// A stamp's copy of the picture, made row by row, holds what each pixel shows, with gaps past the selection's edge.
@@ -749,7 +828,12 @@ fn a_copied_picture_is_what_each_pixel_shows() {
         let mut grid = Grid::default();
         grid.fit(130, 90);
         let mut cells = Cells { cells: &mut grid, canvas: &canvas, clip };
-        engine::move_rows(&mut cells, (25, 20, 60, 50), &|_, _, out| out.fill(Some([0.1, 0.2, 0.3, 0.4])));
+        let mut lifted = Lifted::of(&cells, (0.0, 0.0), (129.0, 89.0));
+        lifted.move_rows((25, 20, 60, 50), &|_, _, line, moved| {
+            line.fill([0.1, 0.2, 0.3, 0.4]);
+            moved.fill(true);
+        });
+        cells.put_back(&lifted);
         let under = Copied::of(&cells, (0.0, 0.0), (129.0, 89.0));
         let shown = |x: i32, y: i32| cells.shown(x.clamp(0, 129) as usize, y.clamp(0, 89) as usize);
         let averaged = under.averaged(5.0, (0.0, 0.0), (129.0, 89.0));
@@ -776,7 +860,14 @@ fn a_copied_picture_is_what_each_pixel_shows() {
 #[test]
 fn lifting_the_pen_leaves_the_stroke_as_it_was() {
     let apart = ["Watercolour", "Wet wash", "Particle swarm", "Splatter", "Sponge", "Stipple", "Foliage", "Grass"];
-    for b in crate::gfx::brush::kiln::builtins().iter().filter(|b| !apart.contains(&b.name.as_str())) {
+    let builtins = crate::gfx::brush::kiln::builtins();
+    // The part shown again round new paint must be as wide as a wet edge and its light reach (`engine::edge_reach`).
+    let mut wide_edge = builtins.iter().find(|b| b.name == "Hard round").unwrap().clone();
+    wide_edge.name = "Wide wet edge".into();
+    for (key, v) in [(key::WC_ON, 1.0), (key::WC_DARK, 80.0), (key::WC_RANGE, 9.0), (key::WC_BLUR, 5.0), (key::IMPASTO, 60.0)] {
+        wide_edge.vals.set(key, v);
+    }
+    for b in builtins.iter().chain([&wide_edge]).filter(|b| !apart.contains(&b.name.as_str())) {
         let mut b = b.clone();
         b.vals.set(key::SIZE, 24.0);
         let mut c = patchwork(320, 160);
