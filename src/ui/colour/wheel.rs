@@ -62,6 +62,10 @@ impl Layout {
         let d = p - self.centre;
         (-d.y).atan2(d.x).rem_euclid(TAU) / TAU
     }
+    /// The part a press at `p` takes hold of.
+    fn part_at(&self, p: Pos2) -> Part {
+        if (p - self.centre).length() >= self.inner { Part::Ring } else { Part::Inside }
+    }
     fn ring_point(&self, hue: f32, radius: f32) -> Pos2 {
         let a = hue * TAU;
         self.centre + vec2(a.cos(), -a.sin()) * radius
@@ -120,7 +124,7 @@ fn barycentric(p: Pos2, a: Pos2, b: Pos2, c: Pos2) -> [f32; 3] {
     w.map(|x| x / sum)
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 enum Part {
     Ring,
     Inside,
@@ -133,22 +137,19 @@ pub fn wheel(ui: &mut egui::Ui, hsv: &mut Hsv, shape: Shape, size: f32) -> bool 
     let id = resp.id.with("part");
     let mut changed = false;
     if let Some(p) = resp.interact_pointer_pos() {
-        // The part under the press keeps the drag, so a drag across the gap does not jump between hue and shade.
-        let part = if resp.drag_started() || resp.clicked() || ui.data(|d| d.get_temp::<Part>(id)).is_none() {
-            let part = if (p - lay.centre).length() >= lay.inner { Part::Ring } else { Part::Inside };
-            ui.data_mut(|d| d.insert_temp(id, part));
-            part
-        } else {
-            ui.data(|d| d.get_temp::<Part>(id)).unwrap_or(Part::Inside)
-        };
+        // The part under the press keeps the drag, so a drag across the gap does not jump between hue and shade. Each
+        // press chooses anew: kept from the last one, a click on the square turned the hue after a click on the ring.
+        let (pressed, origin) = ui.input(|i| (i.pointer.any_pressed(), i.pointer.press_origin()));
+        let kept = ui.data(|d| d.get_temp::<Part>(id)).filter(|_| !pressed);
+        let part = kept.unwrap_or_else(|| lay.part_at(origin.unwrap_or(p)));
+        ui.data_mut(|d| d.insert_temp(id, part));
         let before = *hsv;
         match part {
             Part::Ring => hsv[0] = lay.hue_at(p),
             Part::Inside => (hsv[1], hsv[2]) = lay.sv_at(shape, p),
         }
         changed = *hsv != before;
-    }
-    if resp.drag_stopped() {
+    } else {
         ui.data_mut(|d| d.remove::<Part>(id));
     }
     let painter = ui.painter_at(rect);
