@@ -13,13 +13,17 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 |---|---|---|---|---|
 | frizbee | 0.13 | MIT | search that forgives missing letters | search as you type (`base::text::search`) |
 | humansize | 2.1 | MIT or Apache-2.0 | file sizes for people | "3.4 kB" (`base::text::size_text`) |
+| image | 0.25 | MIT or Apache-2.0 | opens and saves pictures | every picture type Kiln opens, PNG files (`pictures::open`, `pictures::save`) |
+| moxcms | 0.8 | BSD-3-Clause or Apache-2.0 | colour profiles | right colours for photos from phones and cameras (`pictures::open`). Kept at the version `image` uses, so the program holds only one |
 | pluralizer | 0.6 | MIT or Apache-2.0 | English plurals | "2 meshes" (`base::text::count`) |
+| png | 0.18 | MIT or Apache-2.0 | the PNG format | the print size and kind of a PNG (`pictures::save::png_tagged`) |
+| resvg | 0.51 | MIT or Apache-2.0 | draws SVG files | SVG files as pixels (`pictures::svg`) |
 | sanitize-filename | 0.6 | MIT | file names that every system accepts | titles as file names (`base::text::file_name`) |
-| serde | 1.0 | MIT or Apache-2.0 | turns data into files and back | data to save (`base::files::save_json`) |
+| serde | 1.0 | MIT or Apache-2.0 | turns data into files and back | data to save (`base::files::save_json`, `pictures::save::PictureTags`) |
 | serde_json | 1.0 | MIT or Apache-2.0 | JSON | reading and saving JSON (`base::json`, `base::files::save_json`) |
 | sha2 | 0.10 | MIT or Apache-2.0 | SHA-256 fingerprints | checking downloads (`base::text::sha256_hex`) |
 | slug | 0.1 | MIT or Apache-2.0 | plain names | "Été" as "ete" (`base::text::slug`). Brings deunicode (BSD-3-Clause) |
-| tempfile | 3.27 | MIT or Apache-2.0 | temporary files that clean up after themselves | safe saves (`base::files::save_file`), and folders for the tests |
+| tempfile | 3.27 | MIT or Apache-2.0 | temporary files that clean up after themselves | safe saves (`base::files::save_file`), and folders for the tests of every piece |
 | time | 0.3 | MIT or Apache-2.0 | calendar dates | day numbers and dates (`base::time`) |
 | timeago | 0.6 | MIT or Apache-2.0 | how long ago, in words | "2 hours ago" (`base::time::ago`) |
 | walkdir | 3.1 | MIT or Unlicense | goes through folders | listing and copying folders (`base::files`) |
@@ -32,7 +36,6 @@ The user said yes to these. They come in with the first piece that needs them, a
 | base64 | MIT or Apache-2.0 | base64 that Kiln writes itself |
 | data-url | MIT or Apache-2.0 | pictures inside links, base64 from other programs |
 | hex | MIT or Apache-2.0 | bytes as hex and back |
-| moxcms | BSD-3-Clause or Apache-2.0 | colour profiles of pictures |
 | percent-encoding | MIT or Apache-2.0 | `%20` in addresses |
 | quick-xml | MIT | writing XML |
 | roxmltree | MIT or Apache-2.0 | reading XML |

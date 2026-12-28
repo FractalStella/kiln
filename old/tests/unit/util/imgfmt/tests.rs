@@ -1,53 +1,5 @@
 use super::*;
 #[test]
-fn every_listed_format_that_kiln_can_write_reads_back() {
-    let img = image::RgbaImage::from_fn(9, 5, |x, y| image::Rgba([(x * 20) as u8, (y * 40) as u8, 90, 255]));
-    let dir = std::env::temp_dir().join(format!("kiln-imgfmt-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    for ext in ["png", "bmp", "tga", "tiff", "ico", "ppm"] {
-        let path = dir.join(format!("a.{ext}"));
-        if ext == "ppm" {
-            DynamicImage::ImageRgb8(DynamicImage::ImageRgba8(img.clone()).to_rgb8()).save(&path).unwrap();
-        } else {
-            img.save(&path).unwrap();
-        }
-        let back = open(&path).unwrap_or_else(|e| panic!("{ext}: {e}")).to_rgba8();
-        assert_eq!(back, img, "{ext}");
-        assert!(is_image(&path));
-        let bytes = std::fs::read(&path).unwrap();
-        assert_eq!(load(&web_bytes(bytes)).unwrap().to_rgba8(), img, "{ext} stored in a document");
-    }
-    let _ = std::fs::remove_dir_all(dir);
-}
-#[test]
-fn gifs_open_with_their_see_through_colour() {
-    let frames = crate::texgen::animenc::Clip::fixed_fps(
-        3,
-        2,
-        vec![vec![255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 0, 0, 0, 0, 255, 255, 255, 0, 0, 255, 0, 255, 0, 255]],
-        8.0,
-    );
-    let bytes = crate::texgen::animenc::gif(&frames).unwrap();
-    let back = load(&bytes).unwrap().to_rgba8();
-    assert_eq!(back.dimensions(), (3, 2));
-    assert_eq!(back.get_pixel(0, 0).0, [255, 0, 0, 255]);
-    assert_eq!(back.get_pixel(2, 0).0[3], 0);
-    assert_eq!(back.get_pixel(0, 1).0, [0, 0, 255, 255]);
-    assert!(load(b"GIF89a\x01\x00").is_err());
-}
-
-#[test]
-fn an_svg_previews_at_the_asked_size() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("icon.svg");
-    std::fs::write(&path, "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 20'><rect width='40' height='20' fill='red'/></svg>")
-        .unwrap();
-    let picture = open_preview(&path, 64).unwrap();
-    assert_eq!((picture.width(), picture.height()), (64, 32));
-    assert_eq!(picture.to_rgba8().get_pixel(10, 10).0, [255, 0, 0, 255]);
-}
-
-#[test]
 fn an_exported_picture_in_another_profile_comes_back_as_srgb() {
     let px: Vec<u8> = (0..16u32).flat_map(|i| [(i * 16) as u8, 255 - (i * 16) as u8, 60, 255]).collect();
     let tags = crate::modules::PictureTags::default();
@@ -91,30 +43,4 @@ fn written_tags_read_back() {
         assert_eq!(picture_tags(&tiff(4, 4, &px, Space::Srgb, deep, 600).unwrap()).map(|t| t.dpi), Some(600), "TIFF resolution");
     }
     assert_eq!(picture_tags(b"not a picture"), None);
-}
-
-#[test]
-fn a_photo_taken_sideways_is_turned_upright() {
-    let mut jpg = Vec::new();
-    let wide = image::RgbImage::from_fn(16, 8, |x, _| if x < 8 { image::Rgb([255, 0, 0]) } else { image::Rgb([0, 0, 255]) });
-    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpg, 100).encode_image(&wide).unwrap();
-    // An EXIF block that only says "turn a quarter to the right", after the start marker.
-    let exif = b"Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
-    let mut block = vec![0xFF, 0xE1];
-    block.extend(((exif.len() + 2) as u16).to_be_bytes());
-    block.extend_from_slice(exif);
-    jpg.splice(2..2, block);
-    let px = load(&jpg).unwrap().to_rgb8();
-    assert_eq!(px.dimensions(), (8, 16));
-    assert_eq!(size_of(&jpg), Some((8, 16)));
-    assert!(px.get_pixel(4, 2).0[0] > 200 && px.get_pixel(4, 13).0[2] > 200);
-}
-
-#[test]
-fn the_size_of_a_picture_is_read_without_its_pixels() {
-    let whole = png(3, 2, &[9; 24], image::ExtendedColorType::Rgba8).unwrap();
-    assert_eq!(size_of(&whole), Some((3, 2)));
-    assert_eq!(size_of(&whole[..whole.len() - 20]), Some((3, 2)), "the pixels are damaged, the size is not");
-    assert_eq!(size_of(b"not a picture"), None);
-    assert_eq!(size_of(b"GIF89a\x05\0\x04\0"), Some((5, 4)));
 }

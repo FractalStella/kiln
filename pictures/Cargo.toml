@@ -1,0 +1,18 @@
+[package]
+name = "kiln_pictures"
+version = "0.0.0"
+edition = "2024"
+license-file = "../LICENCE.md"
+publish = false
+
+[dependencies]
+image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "pnm", "tga", "tiff", "webp"] }
+kiln_base = { path = "../base" }
+# The version `image` uses itself, so that the program holds only one.
+moxcms = "0.8"
+png = "0.18"
+resvg = { version = "0.51", default-features = false, features = ["raster-images"] }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+tempfile = "3"

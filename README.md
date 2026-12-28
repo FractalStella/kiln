@@ -25,6 +25,7 @@ Kiln is being rebuilt piece by piece on the `architecture` branch. `old/` holds 
 ## The new folders
 Each is a crate of its own and uses only the ones above it in this list.
 - `base/`: small helpers that know nothing about the rest of Kiln (text, dates, colours, files, geometry, JSON).
+- `pictures/`: opening every type of picture, saving as PNG, drawing SVG files. A folder of its own because its crates are big.
 
 Some helpers of `old/` have no copy here, because a crate does the job. A piece that needs one uses the crate directly, and adds it to `docs/dependencies.md` then:
 - XML: `quick-xml` to write and escape it, `roxmltree` to read it. Hex: `hex`. `*.png` patterns: `wildmatch`.

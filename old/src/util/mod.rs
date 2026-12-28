@@ -6,7 +6,6 @@ pub mod imgfmt;
 pub mod picture_link;
 pub mod proof;
 pub mod rpc;
-pub mod svg;
 pub mod textmerge;
 
 #[cfg(test)]

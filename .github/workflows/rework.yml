@@ -61,6 +61,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          # Each folder keeps its own, or they would overwrite one another.
+          key: ${{ matrix.folder }}
       - name: Build
         run: cargo test --locked --manifest-path "${{ matrix.folder }}/Cargo.toml" --no-run 2>&1 | tee build.log
       - name: Test

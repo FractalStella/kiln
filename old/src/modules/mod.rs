@@ -63,23 +63,6 @@ pub struct SharedTex {
     pub tags: PictureTags,
 }
 
-/// What a picture's pixels mean beyond their colours: its print resolution and whether it holds colours or data.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct PictureTags {
-    /// Pixels per inch.
-    pub dpi: u32,
-    /// Linear data (normal maps, masks, roughness) instead of sRGB colours.
-    pub linear: bool,
-}
-impl PictureTags {
-    /// The resolution screens assume when a picture says nothing.
-    pub const SCREEN_DPI: u32 = 72;
-}
-impl Default for PictureTags {
-    fn default() -> Self {
-        Self { dpi: Self::SCREEN_DPI, linear: false }
-    }
-}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SharedEvent {
     Added(u32),
