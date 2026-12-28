@@ -1,6 +1,9 @@
 //! The canvas view: fitting, zooming, panning and rotating, and the maps between screen and texel positions.
 use super::*;
 
+/// How far, in points, the middle of the page may be from the middle of the view and still count as centred.
+const CENTRED_WITHIN: f32 = 0.01;
+
 impl Paint {
     pub(super) fn fit(&mut self, doc: &Doc) {
         if self.board.board_on && !self.board.board_rects.is_empty() {
@@ -31,7 +34,7 @@ impl Paint {
         let v = vec2(self.view.flip_w.map_or(x, |w| w - x) * self.view.zoom, y * self.view.zoom) - self.half_page();
         o + self.half_page() + self.turn(v, self.view.rot)
     }
-    /// Half the canvas on screen: the point the view turns about.
+    /// Half the canvas on screen. `rot` turns the page about this point; `turn_view_to` pans along to turn about the view.
     pub(super) fn half_page(&self) -> egui::Vec2 {
         self.view.page_px * 0.5 * self.view.zoom
     }
@@ -40,7 +43,18 @@ impl Paint {
         vec2(v.x * c - v.y * s, v.x * s + v.y * c)
     }
     pub(super) fn rotate_view(&mut self, by: f32) {
-        self.view.rot = (self.view.rot + by).rem_euclid(std::f32::consts::TAU);
+        self.turn_view_to(self.view.rot + by);
+    }
+    /// Turns the view to `rot` about the middle of the canvas area, so what is looked at stays in sight (QA-0276).
+    pub(super) fn turn_view_to(&mut self, rot: f32) {
+        let rot = rot.rem_euclid(std::f32::consts::TAU);
+        let page = self.view.canvas_rect.min + self.view.pan + self.board_offset() + self.half_page();
+        let away = page - self.view.canvas_rect.center();
+        // A page already in the middle stays exactly there, so a fitted view still counts as fitted (`fit_state`).
+        if away.length() > CENTRED_WITHIN {
+            self.view.pan += self.turn(away, rot - self.view.rot) - away;
+        }
+        self.view.rot = rot;
     }
     /// Zooms keeping the canvas point under `p` in place, also with the view turned (QA-0143): the screen point is
     /// o + half + turn(texel * zoom - half), so o is solved again for the new zoom.

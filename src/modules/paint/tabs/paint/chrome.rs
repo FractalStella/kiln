@@ -475,7 +475,7 @@ impl Paint {
             self.rotate_view(ROTATE_STEP);
         }
         if self.view.rot != 0.0 && crate::ui::menu::item(ui, "reset", "Reset rotation").clicked() {
-            self.view.rot = 0.0;
+            self.turn_view_to(0.0);
             ui.close();
         }
         ui.separator();

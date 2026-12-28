@@ -256,7 +256,7 @@ impl Paint {
             "flip_view" => self.view.flip_view = !self.view.flip_view,
             "rotate_left" => self.rotate_view(-super::ROTATE_STEP),
             "rotate_right" => self.rotate_view(super::ROTATE_STEP),
-            "rotate_reset" => self.view.rot = 0.0,
+            "rotate_reset" => self.turn_view_to(0.0),
             "fit" => self.view.fit_pending = true,
             "actual_size" => self.set_zoom_at_centre(1.0),
             "zoom_in" => self.zoom_at(self.view.canvas_rect.center(), 1.25),

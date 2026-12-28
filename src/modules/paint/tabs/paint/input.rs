@@ -281,7 +281,7 @@ impl Paint {
                     } else if ((space && modifiers.shift) || (self.tool == Tool::Rotate && !space))
                         && button == egui::PointerButton::Primary
                     {
-                        let centre = self.to_screen(self.view.page_px.x * 0.5, self.view.page_px.y * 0.5);
+                        let centre = self.view.canvas_rect.center();
                         let angle0 = (pos - centre).angle();
                         if let Some(s) = &mut self.spring {
                             s.2 = true;
@@ -347,7 +347,7 @@ impl Paint {
                                 let step = ROTATE_STEP;
                                 rot = (rot / step).round() * step;
                             }
-                            self.view.rot = rot.rem_euclid(std::f32::consts::TAU);
+                            self.turn_view_to(rot);
                         }
                         Some(Drag::Pick(b)) => {
                             let b = *b;
@@ -421,7 +421,7 @@ impl Paint {
             self.handle_keys(ui, d);
         }
         if self.tool == Tool::Rotate && resp.double_clicked() {
-            self.view.rot = 0.0;
+            self.turn_view_to(0.0);
         }
         let mut own_cursor = false;
         let (_, shown) = self.shown_tool();

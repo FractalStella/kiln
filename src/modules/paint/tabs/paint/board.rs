@@ -22,6 +22,7 @@ impl Paint {
 
     /// The screen point the whole board turns about: the middle of the current canvas, which turns in place. Every
     /// other canvas keeps its distance and direction from it, so the board rotates as one sheet.
+    /// `turn_view_to` pans along, so what you see turns about the middle of the view (QA-0276).
     fn board_pivot(&self) -> Pos2 {
         self.board_screen(self.cur_board_rect()).center()
     }

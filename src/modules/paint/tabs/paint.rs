@@ -257,7 +257,7 @@ enum Drag {
         anchor: Pos2,
         zoom0: f32,
     },
-    /// Shift+Space drag (QA-0175): turns the view about the middle of the canvas, following the pointer's angle.
+    /// Shift+Space drag (QA-0175): turns the view about the middle of the canvas area, following the pointer's angle.
     Turn {
         centre: Pos2,
         angle0: f32,
