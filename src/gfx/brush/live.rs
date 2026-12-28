@@ -152,6 +152,9 @@ pub type Span = (i32, i32, i32, i32);
 fn around(r: f32, d: &engine::Dab) -> Span {
     (floor_rest(d.x - r).0, floor_rest(d.y - r).0, ceil(d.x + r), ceil(d.y + r))
 }
+fn span(a: engine::Area) -> Span {
+    (a.0 as i32, a.1 as i32, a.2 as i32, a.3 as i32)
+}
 fn union(a: Span, b: Span) -> Span {
     (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))
 }
@@ -1574,8 +1577,7 @@ impl Store for OneTile<'_> {
     }
     /// Without `set`'s comparison: a stamp that moves the picture nearly always changes it.
     fn put_back(&mut self, lifted: &Lifted) {
-        let to = |c: engine::Area| (c.0 as i32, c.1 as i32, c.2 as i32, c.3 as i32);
-        let Some((x0, y0, x1, y1)) = lifted.changed().and_then(|c| overlap(to(c), self.area)) else { return };
+        let Some((x0, y0, x1, y1)) = lifted.changed().and_then(|c| overlap(span(c), self.area)) else { return };
         for y in y0 as usize..=y1 as usize {
             for (x, p) in lifted.moved(y, x0 as usize, x1 as usize) {
                 if let Some(cell) = self.entry(x, y) {
@@ -1646,7 +1648,7 @@ impl Store for Cells<'_> {
         }
     }
     fn put_back(&mut self, lifted: &Lifted) {
-        let Some(r) = lifted.changed().map(|c| (c.0 as i32, c.1 as i32, c.2 as i32, c.3 as i32)) else { return };
+        let Some(r) = lifted.changed().map(span) else { return };
         let tiles = self.cells.tiles_over(r).map(|t| ((t, 0), ())).collect();
         self.cells.on_parts(TILE, tiles, self.canvas, self.clip, |store, ()| store.put_back(lifted));
     }

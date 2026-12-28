@@ -313,7 +313,7 @@ thread_local! {
     /// the system for every stamp took longer than the copying.
     static SPARE: std::cell::RefCell<Vec<Vec<[f32; 4]>>> = const { std::cell::RefCell::new(vec![]) };
 }
-/// How many are kept: a stamp uses the copy and its average.
+/// How many are kept: the lifted picture and what a stamp reads of it.
 const SPARES: usize = 2;
 
 /// Gives back the memory kept for the next stamps: a stroke is over.
@@ -349,7 +349,7 @@ impl Shown for Copied {
     fn size(&self) -> (usize, usize) {
         self.size
     }
-    /// Whole rows are copied as they are.
+    /// The row must lie inside the copy. Whole rows are copied as they are: a pixel the stroke may not paint becomes a `GAP`.
     fn shown_row(&self, x: usize, y: usize, out: &mut [[f32; 4]]) -> bool {
         out.copy_from_slice(self.row(x, y, out.len()));
         !self.gaps || out.iter().all(|p| p[3] >= 0.0)
@@ -388,9 +388,10 @@ impl Smudge {
         }
     }
 
-    /// How far round a point a smudge reads, in pixels, for a tip of radius `r`.
+    /// How far round a point a smudge reads, in pixels, for a tip of radius `r`. A dulling one reads round the stamp's
+    /// middle only, and never less than half the tip.
     pub fn reach(&self, r: f32) -> f32 {
-        r * (self.soften * 0.35).max(self.radius * 0.6)
+        r * (self.soften * 0.35).max(self.radius * 0.6).max(if self.dull { 0.5 } else { 0.0 })
     }
 
     /// The average of the picture round (x, y) out to `reach`: the colour a Dulling stamp pulls towards.
@@ -437,13 +438,18 @@ impl Deform {
         (mode > 0 && mode < DEFORMS.len()).then(|| Deform { mode, amount: b.num(key::DEFORM_AMOUNT) / 100.0 })
     }
 
+    /// How far from a pixel stamp `d` reads, `half` being half the longer side of its box: no mode reads further than
+    /// the tip's radius away, or than the last stamp.
+    pub fn reach(d: &Dab, half: f32) -> f32 {
+        d.r.max(0.5).max(d.back.0.abs()).max(d.back.1.abs()).max(half) + 2.0
+    }
+
     /// Lays one deforming stamp: each pixel the stamp covers (`cover`, over the box `x0..=x1`, `y0..=y1`) takes the
     /// colour of a point displaced from it.
     pub fn stamp(&self, pic: &mut Lifted, d: &Dab, cover: &CoverRow, (x0, y0, x1, y1): Area) {
         let strength = (self.amount * d.alpha.min(1.0) * d.cap).clamp(0.0, 1.0);
         let r = d.r.max(0.5);
-        // No mode reads further than the tip's radius away, or than the last stamp.
-        let far = r.max(d.back.0.abs()).max(d.back.1.abs()).max((x1 - x0).max(y1 - y0) as f32 * 0.5) + 2.0;
+        let far = Deform::reach(d, (x1 - x0).max(y1 - y0) as f32 * 0.5);
         let look = Copied::of(pic.now(), (x0 as f32 - far, y0 as f32 - far), (x1 as f32 + far, y1 as f32 + far));
         let row = |y: usize, room: &mut Room, line: &mut [[f32; 4]], moved: &mut [bool]| {
             room.cover.resize(line.len(), SKIP);

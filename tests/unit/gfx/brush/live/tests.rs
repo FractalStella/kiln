@@ -762,6 +762,62 @@ fn a_long_smear_is_lifted_in_parts() {
     assert!(left.next().is_none());
 }
 
+/// Smearing and deforming stamps laid in one go, lifted together, do what they do one at a time, each lifted by itself:
+/// none reads past the part lifted for it. Flat, rough, turned stamps with second-tip ones between them, over every edge
+/// of the canvas and cut by a selection.
+#[test]
+fn stamps_lifted_together_do_what_each_does_alone() {
+    let smudge = builtin("kiln-builtin-smudge");
+    let dulling = [(key::SMEAR_MODE, 1.0), (key::SMEAR_RADIUS, 100.0)];
+    let mut kinds: Vec<(String, Brush)> = vec![("smudge".into(), smudge.clone()), ("blur".into(), builtin("kiln-builtin-blur"))];
+    for (name, set) in [("dulling", &dulling[..]), ("wide", &dulling[1..]), ("dulling its middle", &dulling[..1])] {
+        let mut b = smudge.clone();
+        set.iter().for_each(|(key, v)| b.vals.set(*key, *v));
+        kinds.push((name.into(), b));
+    }
+    for (mode, name) in super::super::engines::DEFORMS.iter().enumerate().skip(1) {
+        let mut b = builtin("kiln-builtin-hard-round");
+        b.vals.set(key::DEFORM, mode as f32);
+        b.vals.set(key::DEFORM_AMOUNT, 100.0);
+        kinds.push((name.to_string(), b));
+    }
+    let c = patchwork(300, 200);
+    let clip = Some([10, 5, 270, 190]);
+    for (name, mut b) in kinds {
+        b.vals.set(key::EDGE_ROUGH, 60.0);
+        b.vals.set(key::SIZE, 90.0);
+        b.vals.set(key::DUAL_ON, 1.0);
+        let mut s = Stroke::new(&b, (0.0, 0.0), [200, 40, 20], [20, 40, 200], false, false, &Group::new());
+        let mut dabs = vec![];
+        for i in 0..14 {
+            let at = Pt { x: i as f32 * 25.0 - 12.0, y: i as f32 * 17.0 - 10.0, p: 1.0, ..Pt::default() };
+            s.planner.stamp_at(&s.brush, &s.look, at, &|_, _| [0.0; 4], &mut dabs);
+        }
+        for (i, d) in dabs.iter_mut().enumerate() {
+            (d.r, d.round, d.angle, d.back) = (45.0, 0.4, 0.7, (-31.0, 22.0));
+            d.dual = i % 3 == 2;
+        }
+        let lay = |dabs: &[engine::Dab], at_once: usize| {
+            let mut grid = Grid::default();
+            grid.fit(300, 200);
+            for dabs in dabs.chunks(at_once) {
+                engine::paint_on(&s.brush, &s.pics, None, &mut Cells { cells: &mut grid, canvas: &c, clip }, dabs);
+            }
+            let cells = Cells { cells: &mut grid, canvas: &c, clip };
+            (0..200).flat_map(|y| (0..300).map(move |x| (x, y))).map(|(x, y)| cells.shown(x, y)).collect::<Vec<_>>()
+        };
+        let (together, alone) = (lay(&dabs, dabs.len()), lay(&dabs, 1));
+        assert!(together != lay(&[], 1), "{name} moves something");
+        for (i, (a, b)) in together.iter().zip(&alone).enumerate() {
+            let same = match (a, b) {
+                (Some(a), Some(b)) => (0..4).all(|k| (a[k] - b[k]).abs() < 2e-3),
+                (a, b) => a.is_none() == b.is_none(),
+            };
+            assert!(same, "{name} at {}, {}: {a:?}, alone {b:?}", i % 300, i / 300);
+        }
+    }
+}
+
 /// A stamp's copy of the picture, made row by row, holds what each pixel shows, with gaps past the selection's edge.
 /// Its average is the nine points round each pixel, fewer at a gap.
 #[test]

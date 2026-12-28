@@ -1,8 +1,8 @@
-use super::engines::Copied;
 use super::engines::bristle::{self, Hairs};
 pub use super::engines::lifted::Area;
 use super::engines::lifted::{self, CoverRow, Lifted, Room};
 use super::engines::stroke::Other;
+use super::engines::{Copied, Deform};
 use super::model::Brush;
 use super::settings::{
     DIR, DIST, Dyn, ELEV, FADE, FUZZ_STROKE, PERSP, PRESS, PRESS_IN, RAND, ROT, SENSORS, SPEED, TANG, TILT, TILT_DIR, TILT_X, TILT_Y, TIME,
@@ -974,7 +974,7 @@ pub trait Shown: Sync {
     /// None where the stroke may not paint.
     fn shown(&self, x: usize, y: usize) -> Option<[f32; 4]>;
     /// `shown` for each pixel from (`x`, `y`) to the right, into `out`. Returns whether the stroke may paint on all of
-    /// them; where it may not, `out` stays as it was.
+    /// them; what `out` holds where it may not is up to the picture.
     fn shown_row(&self, x: usize, y: usize, out: &mut [[f32; 4]]) -> bool {
         let mut all = true;
         for (x, out) in (x..).zip(out) {
@@ -1419,7 +1419,7 @@ pub fn paint_on<'a, S: Store>(
     let rough = b.num(key::EDGE_ROUGH) / 100.0;
     let speckle = b.num(key::SPECKLE) / 100.0;
     let smudge = super::engines::Smudge::of(b);
-    let deform = super::engines::Deform::of(b);
+    let deform = Deform::of(b);
     let hatch = super::engines::Hatch::of(b);
     let grid = super::engines::Grid::of(b);
     let grain_on = b.on(key::GRAIN_ON);
@@ -1456,12 +1456,9 @@ pub fn paint_on<'a, S: Store>(
     // How far from its middle a moving stamp reads or writes.
     let far = |d: &Dab| {
         let half = half_box(d, &SureParts::of(d.r.max(0.4), d.round, rough, d.hard), rough, d.angle.sin_cos());
-        let reads = match deform {
-            Some(_) => d.r.max(half.0).max(half.1),
-            None if smudge.dull => smudge.reach(d.r).max(d.r * 0.5),
-            None => smudge.reach(d.r),
-        };
-        half.0.max(half.1) + reads + d.back.0.abs().max(d.back.1.abs()) + 5.0
+        let half = half.0.max(half.1);
+        let reads = if deform.is_some() { Deform::reach(d, half) } else { smudge.reach(d.r) };
+        half + reads + d.back.0.abs().max(d.back.1.abs()) + 5.0
     };
     let mut runs = if moving { lifted::runs(dabs.iter().copied().filter(|d| !d.dual), far) } else { vec![] }.into_iter();
     let mut lifted: Option<(usize, Lifted)> = None;
@@ -1798,7 +1795,7 @@ pub fn stamp_reach(b: &Brush) -> impl Fn(&Dab) -> f32 + use<> {
 /// Whether the brush's stamps read the picture around a pixel (smearing and deforming ones), so the stroke cannot be
 /// laid in separate parts.
 pub fn moves_pixels(b: &Brush) -> bool {
-    super::engines::Smudge::of(b).amount > 0.0 || super::engines::Deform::of(b).is_some()
+    super::engines::Smudge::of(b).amount > 0.0 || Deform::of(b).is_some()
 }
 
 /// Lays one stamp of a smearing brush: each pixel the stamp covers (`cover`, over the box `x0..=x1`, `y0..=y1`)
@@ -1818,7 +1815,7 @@ fn smear_stamp(
     let reach = smudge.reach(d.r);
     let strength = (d.alpha.min(1.0) * d.cap * smudge.amount).clamp(0.0, 1.0);
     // Dulling reads one colour for the whole stamp: the average round its middle.
-    let dulled = if smudge.dull { smudge.average(pic.now(), d.x, d.y, reach.max(d.r * 0.5)) } else { None };
+    let dulled = if smudge.dull { smudge.average(pic.now(), d.x, d.y, reach) } else { None };
     // Where the pixels read, the box where it was at the last stamp: a copy, or an average of each point of it with a
     // ring of eight points around it.
     let from = (x0 as f32 + d.back.0.min(0.0) - 2.0, y0 as f32 + d.back.1.min(0.0) - 2.0);
@@ -1879,7 +1876,7 @@ const BLUR_MOST: usize = 64;
 /// Whether the brush lays no paint of its own and only moves or blends what is there: a wet brush with no paint
 /// loaded (Blender) or a smearing brush (Smudge, Blur).
 pub fn carries_no_paint(b: &Brush) -> bool {
-    (b.on(key::WET_ON) && b.num(key::WET_LOAD) <= 0.0) || b.num(key::SMEAR) > 0.0 || super::engines::Deform::of(b).is_some()
+    (b.on(key::WET_ON) && b.num(key::WET_LOAD) <= 0.0) || b.num(key::SMEAR) > 0.0 || Deform::of(b).is_some()
 }
 
 /// The Blur brush's radius in pixels, or None for a brush that is not a pure blur (no paint of its own, no drag).
