@@ -1803,7 +1803,7 @@ fn box_blur(src: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
     out
 }
 
-pub fn blend(mode: usize, s: f32, d: f32) -> f32 {
+fn blend(mode: usize, s: f32, d: f32) -> f32 {
     match mode {
         1 => s.min(d),
         2 => s * d,
@@ -1842,6 +1842,18 @@ pub fn blend(mode: usize, s: f32, d: f32) -> f32 {
         }
         12 => (s - d).abs(),
         _ => s,
+    }
+}
+
+/// The colour stroke `s` makes over `d` (RGB working values) in `mode`.
+pub fn blend_rgb(mode: usize, s: [f32; 3], d: [f32; 3]) -> [f32; 3] {
+    use crate::gfx::colour_blend::{colour, hue, luminosity, saturation};
+    match mode {
+        13 => hue(d, s),
+        14 => saturation(d, s),
+        15 => colour(d, s),
+        16 => luminosity(d, s),
+        _ => [0, 1, 2].map(|k| blend(mode, s[k], d[k])),
     }
 }
 
@@ -2060,10 +2072,10 @@ pub fn compose(b: &Brush, bufs: &[Buf], look: &Look, done: &[bool], scale: f32) 
             let res: [f32; 3] = match fin.blend {
                 BEHIND => under,
                 CLEAR => [0, 1, 2].map(|k| under[k] + (1.0 - under[k]) * al),
-                m => [0, 1, 2].map(|k| {
-                    let bl = blend(m, col[k], under[k]);
-                    under[k] + (bl - under[k]) * al
-                }),
+                m => {
+                    let bl = blend_rgb(m, col, under);
+                    [0, 1, 2].map(|k| under[k] + (bl[k] - under[k]) * al)
+                }
             };
             out[o..o + 4].copy_from_slice(&[
                 (res[0].clamp(0.0, 1.0) * 255.0) as u8,

@@ -1,3 +1,4 @@
+mod shapes;
 use serde::{Deserialize, Serialize};
 
 /// The whole number at or below `v`, and what is left. Not `floor`, which calls a function on processors as old as Kiln
@@ -267,9 +268,40 @@ pub const TIPS: &[&str] = &[
     "Cloud",
     "Graphite",
     "Worn round",
+    "Heart",
+    "Lace heart",
+    "Fern",
+    "Ivy leaf",
+    "Petal",
+    "Bubble",
+    "Dotted ring",
+    "Sparkle",
+    "Ripples",
+    "Crackle",
+    "Scales",
+    "Strands",
+    "Comb",
+    "Flat hairs",
+    "Round hairs",
+    "Scratches",
+    "Debris",
+    "Pitted",
+    "Worn square",
+    "Broken chalk",
+    "Machine parts",
+    "Blobs",
+    "Claws",
+    "Spines",
+    "Bloom",
+    "Scribble",
+    "Drops",
+    "Dapples",
+    "Hatch lines",
+    "Ridge",
 ];
-/// Tips drawn at 256 × 256 rather than 128: their fine detail (blades, leaves, crumbs) needs it on big stamps.
-const FINE_TIPS: &[&str] = &["Chalk stick", "Rake", "Grass", "Foliage", "Cloud", "Graphite", "Worn round"];
+/// The first tips are 128 × 128; the rest are 256 × 256, because their fine detail (blades, leaves, crumbs) needs it on
+/// big stamps.
+const SMALL_TIPS: usize = 15;
 pub const GRAINS: &[&str] = &[
     "Paper",
     "Canvas",
@@ -283,6 +315,12 @@ pub const GRAINS: &[&str] = &[
     "Gesso",
     "Hatching",
     "Coarse canvas",
+    "Screentone",
+    "Halftone",
+    "Blotches",
+    "Creases",
+    "Wood",
+    "Scale skin",
 ];
 
 fn hash(x: i32, y: i32, s: u32) -> f32 {
@@ -313,7 +351,7 @@ fn fbm(x: f32, y: f32, per: i32, s: u32, oct: u32) -> f32 {
 }
 
 pub fn builtin_tip(name: &str) -> Mask {
-    let n = if FINE_TIPS.contains(&name) { 256usize } else { 128 };
+    let n = if TIPS.iter().position(|t| *t == name).is_some_and(|k| k >= SMALL_TIPS) { 256usize } else { 128 };
     let mut a = vec![0u8; n * n];
     for y in 0..n {
         for x in 0..n {
@@ -386,7 +424,7 @@ pub fn builtin_tip(name: &str) -> Mask {
                     let rr = r + (fbm(u * 2.5, v * 2.5 + 7.0, 64, 22, 3) - 0.5) * 0.35;
                     edge(rr, 0.18) * ((fbm(u * 40.0, v * 40.0, 512, 23, 2) - 0.2) * 1.9).clamp(0.0, 1.0)
                 }
-                _ => fine_tip(name, u, v, r).unwrap_or_else(|| edge(r, 0.03)),
+                _ => fine_tip(name, u, v, r).or_else(|| shapes::tip(name, u, v, r)).unwrap_or_else(|| edge(r, 0.03)),
             };
             a[y * n + x] = (c.clamp(0.0, 1.0) * 255.0) as u8;
         }
@@ -394,7 +432,7 @@ pub fn builtin_tip(name: &str) -> Mask {
     Mask { w: n, h: n, a }
 }
 
-/// The 256 px tips (`FINE_TIPS`) at (u, v) in -1..1, r from the middle; None for any other name.
+/// The first 256 px tips at (u, v) in -1..1, r from the middle; None for any other name.
 fn fine_tip(name: &str, u: f32, v: f32, r: f32) -> Option<f32> {
     let edge = |r: f32, w: f32| (1.0 - (r - (1.0 - w)) / w).clamp(0.0, 1.0);
     Some(match name {
@@ -536,10 +574,10 @@ pub fn builtin_grain(name: &str) -> Mask {
                     let d = ((gx - px).powi(2) + (gy - py).powi(2)).sqrt();
                     (1.0 - d / 0.55).clamp(0.0, 1.0)
                 }
-                _ => {
+                _ => shapes::grain(name, u, v).unwrap_or_else(|| {
                     let f = fbm(u * 32.0, v * 32.0, 32, 61, 3);
                     ((f - 0.25) * 1.7).clamp(0.0, 1.0) * (0.8 + 0.2 * hash(xi, yi, 62))
-                }
+                }),
             };
             a[y * n + x] = (g.clamp(0.0, 1.0) * 255.0) as u8;
         }
