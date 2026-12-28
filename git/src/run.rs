@@ -133,8 +133,8 @@ impl Git {
         let status = run_to_end(&mut self.command, |line| {
             let line = line.trim().to_string();
             // "Receiving objects:  38% (3/8)"
-            let step =
-                line.split_once('%').and_then(|(start, _)| start.rsplit_once(' ')).map(|(name, percent)| (name, percent.parse::<u32>()));
+            let step = line.split_once("% (").and_then(|(start, _)| start.rsplit_once(' '));
+            let step = step.filter(|(name, _)| name.trim_end().ends_with(':')).map(|(name, percent)| (name, percent.parse::<u32>()));
             match step {
                 Some((name, Ok(percent))) => {
                     let step = Some((name.trim().to_string(), percent / 25));

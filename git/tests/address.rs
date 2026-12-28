@@ -59,7 +59,9 @@ fn the_page_and_the_name_come_from_the_address() {
         ("ssh://git@host.org:2222/group/sub/moss.git", "https://host.org/group/sub/moss", "moss"),
         ("https://name:key@host.org:8443/ana/moss.git", "https://host.org:8443/ana/moss", "moss"),
         ("http://host.org:3000/ana/a:b", "http://host.org:3000/ana/a:b", "a_b"),
-        ("https://host.org/", "https://host.org/", "repository"),
+        ("https://host.org/a%23b/my%20moss.git", "https://host.org/a%23b/my%20moss", "my moss"),
+        ("ssh://git@host.org/ana/c%23.git/", "https://host.org/ana/c%23", "c#"),
+        ("https://host.org/", "https://host.org", "repository"),
     ];
     for (text, page, name) in pages {
         assert_eq!((read(text).web_page().as_str(), read(text).name().as_str()), (page, name), "{text}");

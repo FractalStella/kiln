@@ -59,13 +59,19 @@ impl Address {
 
     /// The page of the repository, for a browser.
     pub fn web_page(&self) -> String {
-        let (scheme, port) = match (&self.0.scheme, self.0.port) {
-            (Scheme::Http, port) => ("http", port),
-            (Scheme::Https, port) => ("https", port),
-            _ => ("https", None), // The port of SSH is not that of the page.
-        };
-        let port = port.map(|port| format!(":{port}")).unwrap_or_default();
-        format!("{scheme}://{}{port}/{}", self.0.host().unwrap_or_default(), self.path())
+        let mut page = self.0.clone();
+        page.set_user(None);
+        page.set_password(None);
+        if page.scheme == Scheme::Ssh {
+            // The port of SSH is not that of the page.
+            (page.scheme, page.port) = (Scheme::Https, None);
+        }
+        if page.serialize_alternative_form {
+            // `git@host:path` has no `/` before the path.
+            page.serialize_alternative_form = false;
+            page.path = format!("/{}", self.path()).into();
+        }
+        without_git(page.to_bstring().to_string().trim_end_matches('/')).to_string()
     }
 
     /// The name of the repository, which is safe as the name of a folder.
@@ -84,9 +90,22 @@ impl Address {
         if !self.is_safe() {
             return Err(Error::Failed("This address is not safe: use one that starts with https://, ssh:// or git@".into()));
         }
-        let (full, shown) = (self.full(), self.to_show());
-        let git = Git::new(["clone", "--progress", "--", &full]).args([folder]);
-        git.log(|line| log(line.replace(&full, &shown)))
+        let git = Git::new(["clone", "--progress", "--", &self.full()]).args([folder]);
+        git.log(|line| log(self.without_login(&line))).map_err(|e| match e {
+            Error::NotInstalled => e,
+            Error::Offline(said) => Error::Offline(self.without_login(&said)),
+            Error::Login(said) => Error::Login(self.without_login(&said)),
+            Error::Failed(said) => Error::Failed(self.without_login(&said)),
+        })
+    }
+
+    /// Takes the login of this address out of what git says. git repeats it with or without the password.
+    fn without_login(&self, text: &str) -> String {
+        let full = self.full();
+        let login = full.split_once("://").and_then(|(_, rest)| rest.split('/').next()?.rsplit_once('@'));
+        let Some((login, _)) = login.filter(|_| self.0.scheme != Scheme::Ssh) else { return text.to_string() };
+        let user = login.split(':').next().unwrap_or(login);
+        text.replace(&format!("{login}@"), "").replace(&format!("//{user}@"), "//")
     }
 
     /// The path on the server, without the `/` at its start and the `.git` at its end.
