@@ -82,9 +82,10 @@ impl Kiln {
             return Err(Error::Failed("The new Kiln has no checksum, so it was not downloaded".into()));
         };
         fs::create_dir_all(self.folder())?;
-        let Ok(_lock) = self.lock() else {
-            return Err(Error::Failed("Another Kiln is being updated at this moment".into()));
-        };
+        let _lock = self.lock().map_err(|e| match e {
+            TryLockError::WouldBlock => Error::Failed("Another Kiln is being updated at this moment".into()),
+            TryLockError::Error(e) => e.into(),
+        })?;
         // Also when the last update could not be put back yet.
         self.put_back()?;
         let missing = || update.tools.iter().filter(|tool| tool.installed(&self.tools).is_none());
@@ -267,7 +268,7 @@ impl Kiln {
 
     /// Only one Kiln at a time works on an update. The system frees this when the Kiln that has it ends in any way.
     fn lock(&self) -> std::result::Result<File, TryLockError> {
-        let lock = File::options().append(true).create(true).open(self.folder().join(LOCK)).map_err(TryLockError::Error)?;
+        let lock = File::options().write(true).create(true).truncate(false).open(self.folder().join(LOCK)).map_err(TryLockError::Error)?;
         lock.try_lock()?;
         Ok(lock)
     }
