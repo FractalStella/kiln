@@ -142,13 +142,13 @@ impl Buttons {
                 let off = self.choices_off.as_deref();
                 theme::enabled_group(ui, off.is_none(), off.unwrap_or_default(), |ui| {
                     for (i, (label, tip)) in self.others.iter().enumerate() {
-                        if theme::quiet_button(ui, label, tip).clicked() {
+                        if choice(ui, label, tip).clicked() {
                             answer = Answer::Other(i);
                         }
                     }
                 });
                 if !self.more.is_empty() {
-                    let button = theme::quiet_button(ui, "More ▾", "");
+                    let button = choice(ui, "More ▾", "");
                     menu::of(&button).show(|ui| {
                         for (i, (label, tip, off)) in self.more.iter().enumerate() {
                             let row = |ui: &mut Ui| menu::item(ui, "", label).on_hover_text(tip);
@@ -165,7 +165,7 @@ impl Buttons {
                         answer = Answer::Main;
                     }
                     if !self.cancel.is_empty() {
-                        let button = |ui: &mut Ui| theme::quiet_button(ui, &format!("{}  Esc", self.cancel), "");
+                        let button = |ui: &mut Ui| choice(ui, &format!("{}  Esc", self.cancel), "");
                         let resp = theme::enabled_group(ui, self.stay.is_none(), self.stay.as_deref().unwrap_or_default(), button).inner;
                         if resp.clicked() {
                             answer = Answer::Cancel;
@@ -194,6 +194,13 @@ impl Main {
         };
         theme::enabled_group(ui, off.is_none(), off.unwrap_or_default(), button).inner.clicked()
     }
+}
+
+/// A button beside the filled one. It has a fill and an edge at rest, since it often stands alone, and the icon of its
+/// action however long its label is.
+fn choice(ui: &mut Ui, label: &str, tip: &str) -> Response {
+    let resp = theme::btn_icon(ui, theme::action_icon(label), label);
+    if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
 }
 
 /// Whether Enter was pressed for the dialog. A button with the focus is pressed by Enter itself, and a block of text

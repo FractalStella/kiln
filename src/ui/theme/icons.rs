@@ -7,7 +7,7 @@ use super::*;
 pub(super) const ACTIONS: &[(&str, &[&str])] = &[
     ("save", &["save"]),
     ("plus", &["new", "add", "create", "make a", "make my", "make something"]),
-    ("delete", &["delete", "remove", "discard", "uninstall", "forget", "wipe", "empty the", "throw away", "stop watching"]),
+    ("delete", &["delete", "remove", "discard", "don't save", "uninstall", "forget", "wipe", "empty the", "throw away", "stop watching"]),
     ("close", &["close", "cancel", "dismiss", "quit", "exit", "not now", "no thanks", "let go"]),
     ("clear", &["clear"]),
     ("eraser", &["erase", "clear to transparent"]),
