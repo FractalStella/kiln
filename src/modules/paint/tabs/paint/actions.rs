@@ -40,6 +40,7 @@ pub(super) const SMALLER: Action = Action::new("brush_smaller", "Smaller brush")
 pub(super) const BIGGER: Action = Action::new("brush_bigger", "Bigger brush").keys(M::NONE, Key::CloseBracket).repeats();
 pub(super) const SELECT_ALL: Action = Action::new("select_all", "Select all").keys(M::COMMAND, Key::A);
 pub(super) const DESELECT: Action = Action::new("deselect", "Deselect").keys(M::COMMAND, Key::D);
+pub(super) const GROUP_NODES: Action = Action::new("group_nodes", "Group picked nodes").keys(M::COMMAND, Key::G);
 pub(super) const ERASE: Action = Action::new("erase_selection", "Erase selected area").keys(M::NONE, Key::Delete);
 /// Alt+Backspace too, as in other painting apps.
 pub(super) const FILL: Action =
@@ -85,7 +86,7 @@ pub(super) const OPACITY: [Action; 10] = [
 ];
 
 /// What the mouse does, for F1 only: the canvas handles these itself.
-const MOUSE: [Action; 9] = [
+const MOUSE: [Action; 11] = [
     Action::new("turn", "Turn the view").mouse("Shift+Space+drag").not_in_palette(),
     Action::new("pan", "Pan").mouse("Space+drag or middle drag").not_in_palette(),
     Action::new("zoom", "Zoom").mouse("Wheel, pinch or Ctrl+Space+drag").not_in_palette(),
@@ -95,6 +96,8 @@ const MOUSE: [Action; 9] = [
     Action::new("straight", "Straight line from the last stroke (brush)").mouse("Shift+click").not_in_palette(),
     Action::new("constrain", "Square, circle or 45° line").mouse("Shift while dragging a shape").not_in_palette(),
     Action::new("drop", "Import an image").mouse("Drop it on the window").not_in_palette(),
+    Action::new("board_more", "Pick more nodes or canvases on the artboards").mouse("Shift+click or Ctrl+click").not_in_palette(),
+    Action::new("board_box", "Box pick on the artboards").mouse("Drag on the empty board with a painting tool").not_in_palette(),
 ];
 
 /// What the mouse and the fixed keys do with the Text and Panels tools, for F1 only (`letters/`).
@@ -125,7 +128,19 @@ pub static KEYS: KeyList = KeyList::new(
         ("Brush opacity", &OPACITY),
         (
             "Select and edit",
-            &[SELECT_ALL, DESELECT, ERASE, FILL, TRANSFORM, DUPLICATE_LAYER, MERGE_DOWN, COPY_CANVAS, NEXT_CANVAS, PREV_CANVAS],
+            &[
+                SELECT_ALL,
+                DESELECT,
+                ERASE,
+                FILL,
+                TRANSFORM,
+                DUPLICATE_LAYER,
+                MERGE_DOWN,
+                COPY_CANVAS,
+                NEXT_CANVAS,
+                PREV_CANVAS,
+                GROUP_NODES,
+            ],
         ),
         ("Adjust", &[LEVELS, CURVES, HUE_SAT, BALANCE]),
         ("View", &[FIT, ACTUAL_SIZE, ZOOM_IN, ZOOM_OUT, FLIP, ROTATE_LEFT, ROTATE_RIGHT, ROTATE_RESET, TILE, PREVIEW_BOOKLET]),
@@ -256,6 +271,9 @@ impl Paint {
                 self.layer_list.delete_wanted = true;
                 continue;
             }
+            if id == ERASE.id && self.delete_picked(over_node) {
+                continue;
+            }
             if id == ERASE.id
                 && let Some(node) = over_node
             {
@@ -265,6 +283,14 @@ impl Paint {
             // With words or a panel picked on the canvas the key takes those away.
             if id == ERASE.id && doc.as_deref_mut().is_some_and(|d| self.lettering_key(d, Key::Backspace, false)) {
                 continue;
+            }
+            if id == GROUP_NODES.id {
+                self.group_picked();
+                continue;
+            }
+            // Work on the canvas lets go of what is picked on the artboards (Deselect too).
+            if !view_only(id) {
+                self.board.sel.clear();
             }
             self.run_action(id, doc.as_deref_mut());
         }

@@ -225,13 +225,20 @@ impl Paint {
                 }
                 Value::Mask(_) | Value::Colours(_) | Value::Frames(_) => continue,
             };
-            let Some(linked) = d.stack.list[k].linked.clone() else { continue };
+            let Some(mut linked) = d.stack.list[k].linked.clone() else { continue };
+            // A layer still empty takes the first picture, whatever it was made from.
+            let waits = linked.waits();
+            if waits {
+                let Some(settled) = d.stack.settle_linked(k, (t.w as i32, t.h as i32)) else { continue };
+                linked = settled;
+            }
             let canvas = (d.buf.w, d.buf.h);
             let place = Some((linked, canvas));
-            let fits = match had {
-                Some((made, at)) => *made == source && (at.is_none() || *at == place),
-                None => !self.joined.fed.again.contains(&to),
-            };
+            let fits = !waits
+                && match had {
+                    Some((made, at)) => *made == source && (at.is_none() || *at == place),
+                    None => !self.joined.fed.again.contains(&to),
+                };
             if !fits && let Some((linked, _)) = &place {
                 let px = linked.picture(&t.rgba, (t.w as i32, t.h as i32), canvas);
                 if let Some(area) = d.stack.fill_linked(&mut d.buf, k, px) {
@@ -284,23 +291,32 @@ impl Paint {
             }
             return;
         }
-        // A layer nothing was wired from yet has no picture until the next frame: `feed` gives it then.
+        // A layer nothing was wired from yet, or a node that has nothing to give (Recolour without its colours), is wired
+        // all the same: the layer stays empty until `feed` has a picture for it.
         let whole = self.joined.links.source_of(a.from, a.out).map(|(canvas, _)| (End::Canvas(canvas), Dot::Main));
         let now = self.picture_out(cx, a.from, a.out);
-        let ready = now.is_some();
-        let Some(t) = now.or_else(|| whole.and_then(|(end, out)| self.picture_out(cx, end, out))) else { return };
         let made = matches!(a.from, End::Node(_)).then(|| self.end_name(a.from, cx));
-        let ink = self.ink_of(a.from, a.out).map(crate::util::color::rgb_hex);
-        let name = self.layer_name(a.from, a.out).or(ink).or(made).unwrap_or(t.name);
-        let size = (t.w as i32, t.h as i32);
+        let ink = || self.ink_of(a.from, a.out).map(crate::util::color::rgb_hex);
+        let of_canvas = || whole.and_then(|(end, out)| self.picture_out(cx, end, out)).map(|p| p.name);
+        let named =
+            self.layer_name(a.from, a.out).or_else(ink).or(made).or_else(|| now.as_ref().map(|p| p.name.clone())).or_else(of_canvas);
+        let Some(name) = named else {
+            self.status = "The canvas this wire comes from is gone".into();
+            return;
+        };
+        // 0 by 0 says that no picture has come in yet.
+        let size = now.as_ref().map_or((0, 0), |p| (p.w as i32, p.h as i32));
         self.on_canvas(cx, doc, to, |p, d| {
             let canvas = (d.buf.w, d.buf.h);
             if a.into == Dot::NEW_LAYER {
                 let linked = Linked::new(a.from, a.out, size, canvas);
-                let px = if ready { linked.picture(&t.rgba, size, canvas) } else { vec![0; d.buf.px.len()] };
+                let px = match &now {
+                    Some(p) => linked.picture(&p.rgba, size, canvas),
+                    None => vec![0; d.buf.px.len()],
+                };
                 d.stack.add_linked(&mut d.buf, linked, &name, px);
-                if !ready {
-                    // No picture has this version, so the first that comes in is laid there.
+                if now.is_none() {
+                    // No picture has this version, so `feed` opens the canvas for the first one even once it is closed.
                     let none = Source { from: a.from, out: a.out, rev: u64::MAX };
                     p.joined.fed.made.insert((to, d.stack.list[d.stack.active].uid), (none, None));
                 }

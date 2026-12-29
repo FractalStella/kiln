@@ -254,7 +254,7 @@ pub static SPECS: &[Spec] = &[
         label: "Flat colours",
         glyph: "bucket",
         used_for: NodeUse::Picture,
-        tip: "Fills line art from a few rough strokes of colour",
+        tip: "Fills line art from a few rough strokes of colour; the first 32 colours get a wire each",
         wants: "Join line art, and strokes of colour",
         takes: &[one("Lines", &[Picture]), one("Colour hints", &[Picture])],
         gives: &FLATS_OUT,

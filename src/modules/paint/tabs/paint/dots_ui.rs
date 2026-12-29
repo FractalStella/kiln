@@ -2,11 +2,13 @@
 //! names beside a canvas keep their size at every zoom. What a dot takes is in dots.rs, what is done with it in
 //! links_ui.rs.
 use super::board::HEAD as TAB;
+use super::board_groups::BOX_HEAD;
 use super::dots::{Carries, Dot};
 use super::links::{Arrow, End, Way};
 use super::nodes::{Kind, Node};
 use super::*;
 use crate::theme::{self, Port, text};
+use crate::ui::nodekit::NodeGroup;
 
 const DOT_R: f32 = 5.0;
 /// A dot under the pointer grows by this.
@@ -116,8 +118,11 @@ impl Paint {
         for (id, r) in &self.board.board_rects {
             self.place_canvas_dots(*id, *r, &papers, &mut dots);
         }
-        for node in &self.joined.links.nodes {
+        for node in self.joined.links.nodes.iter().filter(|n| self.collapsed_group(n.id).is_none()) {
             self.place_node_dots(node, &mut dots);
+        }
+        for g in self.joined.links.groups.iter().filter(|g| g.collapsed) {
+            self.place_box_dots(g, &mut dots);
         }
         self.joined.dots = dots;
     }
@@ -272,17 +277,36 @@ impl Paint {
         let mut rows = [0, if list { node.kind.takes().len() } else { 0 }];
         // The colours of Flat colours stand closer, as there can be many.
         let tight = node.kind == Kind::Flats;
-        let close = (nodes_ui::INK_ROW * k).max(TIGHT_ROW);
+        // As close as `node_rows` counts them, so none runs out of the node.
+        let close = nodes_ui::INK_ROW * k;
         for spot in all {
             let n: &mut usize = &mut rows[usize::from(spot.way.goes_out())];
             let right = spot.way.goes_out() != self.view.flip_view;
+            let ink = tight && spot.way.goes_out() && *n > 0;
             let y = match *n {
-                m if tight && spot.way.goes_out() && m > 0 => first + (row + close) * 0.5 + (m - 1) as f32 * close,
+                m if ink => first + (nodes_ui::ROW * k + close) * 0.5 + (m - 1) as f32 * close,
                 m => first + (m - usize::from(spot.inside)) as f32 * row,
             };
             let at = pos2(if right { r.right() } else { r.left() }, y);
             *n += usize::from(!spot.inside);
-            let room = if list && spot.way.goes_out() { 0.0 } else { room };
+            // A colour has its swatch in place of words.
+            let room = if ink || (list && spot.way.goes_out()) { 0.0 } else { room };
+            dots.push(Placed { spot, at, out: vec2(if right { 1.0 } else { -1.0 }, 0.0), room, words: text::SMALL * k });
+        }
+    }
+
+    fn place_box_dots(&self, g: &NodeGroup, dots: &mut Vec<Placed>) {
+        let Some(r) = self.box_rect(g) else { return };
+        let k = nodes_ui::unit(r);
+        let first = r.top() + (BOX_HEAD + nodes_ui::ROW * 0.5) * k;
+        let row = (nodes_ui::ROW * k).max(TIGHT_ROW);
+        let mut rows = [0, 0];
+        for spot in self.box_dots(g) {
+            let n = &mut rows[usize::from(spot.way.goes_out())];
+            let right = spot.way.goes_out() != self.view.flip_view;
+            let at = pos2(if right { r.right() } else { r.left() }, first + *n as f32 * row);
+            *n += 1;
+            let room = r.width() * 0.5 - NAME_PAD;
             dots.push(Placed { spot, at, out: vec2(if right { 1.0 } else { -1.0 }, 0.0), room, words: text::SMALL * k });
         }
     }
@@ -338,9 +362,10 @@ impl Paint {
         }
         let Some((kind, place)) = self.joined.links.node(id).map(|n| n.kind).zip(spot.dot.place()) else { return String::new() };
         if spot.way.goes_out() {
-            // A colour is shown by its swatch.
-            if kind == Kind::Flats && place > 0 {
-                return String::new();
+            if let Some(c) = self.ink_of(spot.end, spot.dot) {
+                let gone = self.joined.nodes.inks(id).is_some_and(|i| !i.found.contains(&c));
+                let hex = crate::util::color::rgb_hex(c);
+                return if gone { format!("{hex}, no longer scribbled") } else { hex };
             }
             return kind.gives().get(place).map_or(String::new(), |g| g.name.into());
         }

@@ -95,6 +95,17 @@ pub struct Node {
     /// The folders whose contents a Layers node lists, by their numbers.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub open: Vec<u32>,
+    /// Its preview is put away, which keeps a board clear.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub folded: bool,
+    /// The colour dots of Flat colours that ever had a wire, a bit each: they stay with their colour, so that undo puts
+    /// a wire back where it was.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub held: u32,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 /// A node as files have it. Before nodes had settings of their own a Palette had `count`, a Check view `look` and a
@@ -121,11 +132,23 @@ struct Saved {
     look: Option<String>,
     #[serde(default)]
     by_light: bool,
+    #[serde(default)]
+    folded: bool,
+    #[serde(default)]
+    held: u32,
 }
 
 impl From<Saved> for Node {
     fn from(s: Saved) -> Node {
-        let mut node = Node { values: s.values, text: s.text, kept: s.kept, open: s.open, ..Node::new(s.id, s.kind, s.at, s.width) };
+        let mut node = Node {
+            values: s.values,
+            text: s.text,
+            kept: s.kept,
+            open: s.open,
+            folded: s.folded,
+            held: s.held,
+            ..Node::new(s.id, s.kind, s.at, s.width)
+        };
         if s.adjust.is_some() {
             node.adjust = s.adjust;
         }
@@ -142,6 +165,13 @@ impl From<Saved> for Node {
     }
 }
 
+impl Kind {
+    /// Its body is a preview that can be put away; a Note's words and a Layers node's list are the node itself.
+    pub fn has_preview(self) -> bool {
+        !matches!(self, Kind::Note | Kind::Layers)
+    }
+}
+
 impl Node {
     pub fn new(id: u32, kind: Kind, at: [i32; 2], width: i32) -> Node {
         let first = match kind {
@@ -150,14 +180,15 @@ impl Node {
             _ => None,
         };
         let adjust = first.map(|kind| Adjust { kind, params: Params::default() });
-        Node { id, kind, at, width, values: vec![], adjust, text: String::new(), kept: vec![], open: vec![] }
+        Node { id, kind, at, width, values: vec![], adjust, text: String::new(), kept: vec![], open: vec![], folded: false, held: 0 }
     }
     /// The parts that change what it makes.
     fn settings(&self) -> Node {
-        let mut n = Node { at: [0; 2], width: 0, text: String::new(), open: vec![], ..self.clone() };
+        let mut n = Node { at: [0; 2], width: 0, text: String::new(), open: vec![], folded: false, ..self.clone() };
         // The colours of Flat colours come out of the work, they do not change it.
         if n.kind == Kind::Flats {
             n.kept.clear();
+            n.held = 0;
         }
         if let Some(a) = &mut n.adjust {
             a.params.show_as(&Params::default());
@@ -380,8 +411,12 @@ impl Nodes {
         self.inks.get(&node)
     }
     /// The picture of the colour at `place` is still to be made.
-    pub fn owes(&self, node: u32, place: usize) -> bool {
+    fn owes(&self, node: u32, place: usize) -> bool {
         place > 0 && self.inks.contains_key(&node) && self.shown.get(&node).is_some_and(|s| !s.failed && !s.asked.wired.contains(&place))
+    }
+    /// What the dot `place` gives is still to come.
+    pub fn pending(&self, node: u32, place: usize) -> bool {
+        self.waits(node) || self.owes(node, place)
     }
     /// The colours a node passes on.
     pub fn colours(&self, node: u32) -> Vec<[u8; 3]> {

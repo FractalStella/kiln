@@ -82,7 +82,8 @@ impl Job {
                 let rev = self.inputs.iter().find(|(dot, _)| *dot == Dot::nth(0)).map_or(0, |(_, v)| v.rev);
                 let (img, read, found) = flats::flat(&lines.img(), rev, &hints.img(), node.ticked(0), self.read.as_ref())?;
                 let wired = |n: usize| self.wired.contains(&(n + 1));
-                let table = flats::slots(&node.kept, &self.had, &found, wired);
+                let held = |n: usize| wired(n) || node.held >> n & 1 == 1;
+                let table = flats::slots(&node.kept, &self.had, &found, held);
                 // A picture only for the colours that are wired, as each takes as much memory as the whole.
                 let part = |(n, c): (usize, &[u8; 3])| {
                     let name = format!("{} {}", lines.name, rgb_hex(*c));
