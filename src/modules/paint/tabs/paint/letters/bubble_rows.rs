@@ -75,7 +75,7 @@ impl Letters {
                 if b.spiky() { ("Reach", "How far the bumps or spikes stand out") } else { ("Corners", "How round the corners are") };
             bar(ui, &mut b.reach, 0.0..=100.0, " %", name, tip);
         }
-        if b.shape != Shape::Oval && theme::icon_text_button(ui, "dice", "Redraw edge", false, "Draws the edge another way").clicked() {
+        if b.shape != Shape::Oval && theme::icon_text_button(ui, "refresh", "Redraw edge", false, "Draws the edge another way").clicked() {
             b.seed = b.seed.wrapping_add(1);
         }
         self.tail_rows(ui);
@@ -97,7 +97,7 @@ impl Letters {
                 "Drag its tip on the canvas; drag the + under the bubble for another tail",
                 |ui| {
                     theme::segmented_icons(ui, &mut t.kind, &ways);
-                    if theme::icon_btn(ui, "close", "Remove this tail").clicked() {
+                    if theme::icon_btn(ui, "delete", "Remove this tail").clicked() {
                         drop = Some(n);
                     }
                 },

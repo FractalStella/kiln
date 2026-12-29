@@ -113,9 +113,8 @@ impl Paint {
                 Out::Booklet(f) => {
                     if f.may_shrink() {
                         crate::theme::kit::switch(ui, &mut lossless, "Keep every pixel", "Larger files, for printing");
-                        ui.add_enabled_ui(!lossless, |ui| quality_row(ui, &mut quality))
-                            .response
-                            .on_disabled_hover_text("Every pixel is kept, so there is no quality to choose");
+                        let why = "Every pixel is kept, so there is no quality to choose";
+                        crate::theme::enabled_group(ui, !lossless, why, |ui| quality_row(ui, &mut quality));
                     }
                     end.main(format!("Export booklet as {}…", f.label()));
                     return;

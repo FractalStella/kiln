@@ -103,9 +103,14 @@ fn upright(c: char) -> bool {
         | 0x20000..=0x3FFFF)
 }
 
-/// Marks a line must not start with, and must not end with.
-const NOT_FIRST: &str = "、。，．・：；？！ー」』）】〕〉》］｝’”…‥〜ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ々!?),.:;]}";
-const NOT_LAST: &str = "「『（【〔〈《［｛‘“([{";
+/// Marks a line must not start with, and must not end with. Characters, not a string: they are never drawn by the
+/// interface's font, which the glyph test asks of every string.
+const NOT_FIRST: &[char] = &[
+    '、', '。', '，', '．', '・', '：', '；', '？', '！', 'ー', '」', '』', '）', '】', '〕', '〉', '》', '］', '｝', '’', '”', '…', '‥',
+    '〜', 'ぁ', 'ぃ', 'ぅ', 'ぇ', 'ぉ', 'っ', 'ゃ', 'ゅ', 'ょ', 'ゎ', 'ァ', 'ィ', 'ゥ', 'ェ', 'ォ', 'ッ', 'ャ', 'ュ', 'ョ', 'ヮ', 'ヵ',
+    'ヶ', '々', '!', '?', ')', ',', '.', ':', ';', ']', '}',
+];
+const NOT_LAST: &[char] = &['「', '『', '（', '【', '〔', '〈', '《', '［', '｛', '‘', '“', '(', '[', '{'];
 
 /// Whether a line may end between `a` and `b`.
 fn breaks(a: char, b: char) -> bool {
@@ -119,7 +124,7 @@ fn breaks(a: char, b: char) -> bool {
         return b.is_alphabetic();
     }
     let free = |c: char| upright(c) && !matches!(u32::from(c), 0x1100..=0x11FF | 0xAC00..=0xD7AF | 0x2014..=0x2026);
-    (free(a) || free(b)) && !b.is_whitespace() && !NOT_FIRST.contains(b) && !NOT_LAST.contains(a)
+    (free(a) || free(b)) && !b.is_whitespace() && !NOT_FIRST.contains(&b) && !NOT_LAST.contains(&a)
 }
 
 /// How the letters of a stretch are set in a column.

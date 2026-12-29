@@ -275,8 +275,8 @@ impl Paint {
             // As the menu of an arrow has it: one of each cover in a booklet.
             let free =
                 this == was || !matches!(this, Role::Cover | Role::BackCover) || chain.iter().all(|c| self.joined.links.role(*c) != this);
-            let row = ui.add_enabled_ui(free, |ui| menu::value(ui, &mut role, this, name)).inner;
-            if row.on_disabled_hover_text(cover_taken(name)).clicked() {
+            let row = crate::theme::enabled_group(ui, free, &cover_taken(name), |ui| menu::value(ui, &mut role, this, name));
+            if row.inner.clicked() {
                 ui.close();
             }
         }

@@ -232,7 +232,7 @@ pub fn main_colours_by_share(rgba: &[u8], n: usize) -> Vec<([u8; 3], f32)> {
         }
     }
     let all = counts.iter().sum::<usize>().max(1) as f32;
-    let mut out: Vec<([u8; 3], f32)> = kept.into_iter().zip(counts).map(|(c, k)| (c, k as f32 / all)).collect();
+    let mut out: Vec<([u8; 3], f32)> = kept.into_iter().zip(counts).filter(|(_, k)| *k > 0).map(|(c, k)| (c, k as f32 / all)).collect();
     out.sort_by(|a, b| b.1.total_cmp(&a.1));
     out.truncate(n);
     out

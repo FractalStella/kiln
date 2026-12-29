@@ -78,6 +78,9 @@ impl Cover {
             return;
         }
         let w = area.w as usize;
+        // Lines before the rasterizer: it cuts a curve where its mask ends and flattens what is left anew, so a part of
+        // a picture would not match the whole.
+        let Some(flat) = mapped(path, 2.0, |p, _| p) else { return };
         self.px.par_chunks_mut(w * PART_ROWS).enumerate().for_each(|(n, rows)| {
             let (top, high) = (area.y + (n * PART_ROWS) as i32, rows.len() / w);
             if b.bottom() < top as f32 || b.top() > (top + high as i32) as f32 {
@@ -90,7 +93,7 @@ impl Cover {
                     continue;
                 }
                 let Some(mut mask) = resvg::tiny_skia::Mask::new(wide as u32, high as u32) else { continue };
-                mask.fill_path(path, FillRule::Winding, true, Transform::from_translate(-left as f32, -top as f32));
+                mask.fill_path(&flat, FillRule::Winding, true, Transform::from_translate(-left as f32, -top as f32));
                 for (row, new) in rows.chunks_exact_mut(w).zip(mask.data().chunks_exact(wide)) {
                     row[from..from + wide].iter_mut().zip(new).for_each(|(a, b)| *a = (*a).max(*b));
                 }
