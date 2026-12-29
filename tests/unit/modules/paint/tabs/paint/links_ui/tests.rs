@@ -1,0 +1,193 @@
+use super::*;
+
+/// The booklet of the pictures and the tests: a cover, pages of panels and a back cover, joined in order.
+pub(in crate::modules::paint::tabs::paint) fn sample_book(paint: &mut Paint, cx: &mut TabCtx, inside: u32) -> Vec<u32> {
+    const SIZE: (i32, i32) = (300, 424);
+    let inks: [[u8; 3]; 5] = [[214, 74, 62], [64, 112, 158], [240, 190, 84], [70, 140, 104], [128, 84, 150]];
+    let ids: Vec<u32> = (0..inside + 2)
+        .map(|n| {
+            let whole = n == 0 || n == inside + 1;
+            let panels: &[[i32; 4]] = if whole {
+                &[[0, 0, 300, 424], [40, 150, 220, 230]]
+            } else if n % 2 == 0 {
+                &[[20, 20, 260, 120], [20, 152, 124, 130], [156, 152, 124, 130], [20, 294, 260, 110]]
+            } else {
+                &[[20, 20, 124, 180], [156, 20, 124, 180], [20, 212, 260, 192]]
+            };
+            let mut px = vec![250u8; (SIZE.0 * SIZE.1 * 4) as usize];
+            for (k, [x, y, w, h]) in panels.iter().enumerate() {
+                let ink = inks[(n as usize + k) % inks.len()];
+                for yy in *y..y + h {
+                    for xx in *x..x + w {
+                        let edge = !whole && (xx < x + 3 || yy < y + 3 || xx >= x + w - 3 || yy >= y + h - 3);
+                        // A tone that gets darker downwards, so a picture that is upside down shows.
+                        let shade = 1.0 - 0.45 * (yy - y) as f32 / *h as f32;
+                        let c = if edge { [30, 24, 22] } else { ink.map(|v| (f32::from(v) * shade) as u8) };
+                        let i = ((yy * SIZE.0 + xx) * 4) as usize;
+                        px[i..i + 3].copy_from_slice(&c);
+                    }
+                }
+            }
+            px.chunks_exact_mut(4).for_each(|p| p[3] = 255);
+            paint.add_tex(cx, &format!("Page {}", n + 1), SIZE.0, SIZE.1, px)
+        })
+        .collect();
+    let links = &mut paint.joined.links;
+    for pair in ids.windows(2) {
+        links.connect(End::Canvas(pair[0]), End::Canvas(pair[1])).unwrap();
+    }
+    links.set_role(ids[0], Role::Cover);
+    links.set_role(ids[ids.len() - 1], Role::BackCover);
+    paint.board.board_on = true;
+    ids
+}
+
+struct Bench<'a> {
+    h: egui_kittest::Harness<'a, (Paint, Shared)>,
+}
+
+/// Paint with two canvases that are not joined, on the board.
+fn bench<'a>(gpu: &'a Gpu, rs: &'a egui_wgpu::RenderState) -> Bench<'a> {
+    let (mut paint, mut shared) = (Paint::new(gpu, rs), Shared::default());
+    let mut cx = TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 };
+    for name in ["a", "b"] {
+        paint.add_tex(&mut cx, name, 200, 300, vec![255; 200 * 300 * 4]);
+    }
+    paint.board.board_on = true;
+    let h = egui_kittest::Harness::builder().with_size(vec2(1400.0, 900.0)).build_ui_state(
+        |ui, (paint, shared): &mut (Paint, Shared)| paint.ui(ui, &mut TabCtx { gpu, rs, shared, dt: 0.016 }),
+        (paint, shared),
+    );
+    let mut b = Bench { h };
+    b.h.run_steps(3);
+    b
+}
+
+impl Bench<'_> {
+    fn paint(&self) -> &Paint {
+        &self.h.state().0
+    }
+    fn ids(&self) -> [u32; 2] {
+        [self.paint().canvases.open[0], self.paint().canvases.open[1]]
+    }
+    fn drag(&mut self, from: Pos2, to: Pos2) {
+        self.h.hover_at(from);
+        self.h.step();
+        self.h.drag_at(from);
+        self.h.step();
+        for k in 1..=4 {
+            self.h.hover_at(from.lerp(to, k as f32 / 4.0));
+            self.h.step();
+        }
+        self.h.drop_at(to);
+        self.h.run_steps(2);
+    }
+}
+
+#[test]
+#[ignore = "slow: drives the whole tab headless, run by tools/test.sh window"]
+fn an_arrow_joins_two_canvases_and_comes_off_again() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut b = bench(&gpu, &rs);
+    let [one, two] = b.ids();
+    let (from, _) = b.paint().socket(End::Canvas(one), Way::Out).unwrap();
+    let (r, zoom) = (b.paint().board_rect(two).unwrap(), b.paint().view.zoom);
+    let middle = b.paint().board_centre(r);
+    b.drag(from, middle);
+    assert_eq!(b.paint().joined.links.chain(two), [one, two]);
+    assert_eq!(b.paint().page_label(two), "2");
+    let (into, _) = b.paint().socket(End::Canvas(two), Way::In).unwrap();
+    b.drag(into, middle + vec2(0.0, r.height() * zoom * 0.5 + 60.0));
+    assert_eq!(b.paint().joined.links.chain(two), [two], "let go over nothing, the arrow is gone");
+    assert!(b.paint().joined.drop.is_none(), "and no menu asks for a page");
+}
+
+#[test]
+#[ignore = "slow: drives the whole tab headless, run by tools/test.sh window"]
+fn an_arrow_let_go_over_nothing_makes_a_page_there() {
+    use egui_kittest::kittest::Queryable as _;
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut b = bench(&gpu, &rs);
+    let [_, two] = b.ids();
+    let (from, _) = b.paint().socket(End::Canvas(two), Way::Out).unwrap();
+    b.drag(from, from + vec2(60.0, 90.0));
+    assert!(b.paint().joined.drop.is_some());
+    b.h.get_by_label("New page").click();
+    b.h.run_steps(3);
+    let paint = b.paint();
+    let new = paint.canvases.cur.unwrap();
+    assert_ne!(new, two);
+    assert_eq!(paint.joined.links.chain(two), [two, new]);
+    assert!(paint.joined.drop.is_none());
+    let (to, _) = paint.socket(End::Canvas(new), Way::In).unwrap();
+    let (from, _) = paint.socket(End::Canvas(two), Way::Out).unwrap();
+    assert!((to - from - vec2(60.0, 90.0)).length() < SOCKET_OUT * 2.0 + 2.0, "its socket is where the arrow was let go: {from:?} {to:?}");
+}
+
+/// A page put in between moves the pages after it on, so no canvas lies on another.
+#[test]
+#[ignore = "slow: needs the headless GPU, run by tools/test.sh window"]
+fn a_page_added_from_a_socket_makes_its_own_room() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    for rtl in [false, true] {
+        let mut b = bench(&gpu, &rs);
+        let [one, two] = b.ids();
+        let (paint, shared) = b.h.state_mut();
+        paint.joined.links.right_to_left = rtl;
+        let (from, to) = if rtl { (two, one) } else { (one, two) };
+        paint.joined.links.connect(End::Canvas(from), End::Canvas(to)).unwrap();
+        let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared, dt: 0.016 };
+        paint.add_page(&mut cx, from, Way::Out, Role::Double, None);
+        paint.place_on_board(&cx);
+        let new = paint.canvases.cur.unwrap();
+        assert_eq!(paint.joined.links.chain(from), [from, new, to]);
+        let rects = paint.board.board_rects.clone();
+        assert_eq!(paint.board_rect(new).unwrap().width(), 400.0, "a double page is two pages wide");
+        for (n, (id, r)) in rects.iter().enumerate() {
+            assert!(rects[n + 1..].iter().all(|(_, o)| !o.intersects(*r)), "canvas {id} lies on another: {rects:?}");
+        }
+    }
+}
+
+#[test]
+#[ignore = "slow: needs the headless GPU, run by tools/test.sh window"]
+fn joining_undoes_as_one_step_and_a_file_keeps_it() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut b = bench(&gpu, &rs);
+    let [one, two] = b.ids();
+    b.h.state_mut().0.joined.edit().connect(End::Canvas(one), End::Canvas(two)).unwrap();
+    b.h.step();
+    let (paint, _) = b.h.state();
+    let saved: Saved = serde_json::from_value(serde_json::to_value(paint.saved()).unwrap()).unwrap();
+    assert_eq!(saved.links, paint.joined.links);
+    b.h.state_mut().0.wanted_history = Some(false);
+    b.h.run_steps(2);
+    assert_eq!(b.paint().joined.links.chain(one), [one]);
+    b.h.state_mut().0.wanted_history = Some(true);
+    b.h.run_steps(2);
+    assert_eq!(b.paint().joined.links.chain(one), [one, two]);
+}
+
+#[test]
+#[ignore = "screenshots: tools/shots.sh"]
+fn shots_paint_story() {
+    crate::test_support::shots::window("paint_story", |gpu, rs| {
+        let (mut paint, mut shared) = (Paint::new(gpu, rs), Shared::default());
+        let ids = sample_book(&mut paint, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 }, 2);
+        let links = &mut paint.joined.links;
+        for (n, kind) in Kind::ALL.into_iter().enumerate() {
+            let id = links.add_node(kind, [n as i32 * 236, 520], 210);
+            for c in if kind.takes_many() { &ids[..3] } else { &ids[1..2] } {
+                links.connect(End::Canvas(*c), End::Node(id)).unwrap();
+            }
+        }
+        let of = |links: &Links, k: Kind| links.nodes.iter().find(|n| n.kind == k).unwrap().id;
+        let (palette, shades, recolour, note, check) =
+            (of(links, Kind::Palette), of(links, Kind::Shades), of(links, Kind::Recolour), of(links, Kind::Note), of(links, Kind::Check));
+        links.connect(End::Node(palette), End::Node(shades)).unwrap();
+        links.connect(End::Node(palette), End::Node(recolour)).unwrap();
+        links.node_mut(note).unwrap().text = "The rain starts on page 3".into();
+        links.node_mut(check).unwrap().look = nodes::Look::Tones;
+        move |ui, gpu, rs| paint.ui(ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 })
+    });
+}

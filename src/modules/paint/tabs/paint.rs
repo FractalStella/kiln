@@ -59,12 +59,16 @@ mod input;
 pub mod lasso;
 mod layer_panel;
 mod layers;
+mod links;
+mod links_ui;
 mod loading;
 mod loads;
 mod locked_ui;
 mod loop_fill;
 mod navigator;
 pub(crate) mod new_texture;
+mod nodes;
+mod nodes_ui;
 mod ops;
 mod parts;
 mod pen_curve;
@@ -166,6 +170,7 @@ impl Paint {
             main: self.main_canvas(),
             board_on: self.board.board_on,
             board_pos: self.board.board_pos.clone(),
+            links: self.joined.links.clone(),
             refs: self.reference_metas(),
             refs_shown: self.canvases.refs_shown,
             guides: self.rules.guides.clone(),
@@ -340,6 +345,8 @@ struct Saved {
     /// The board: open canvases side by side on one surface (board.rs), and where each lies on it.
     board_on: bool,
     board_pos: std::collections::BTreeMap<u32, [i32; 2]>,
+    /// The booklets and nodes on it (links.rs).
+    links: links::Links,
     /// Reference images by canvas (QA-0121); the pictures are the `refs/` files.
     refs: std::collections::BTreeMap<u32, Vec<references::RefMeta>>,
     refs_shown: bool,
@@ -368,6 +375,7 @@ impl Default for Saved {
             main: None,
             board_on: false,
             board_pos: Default::default(),
+            links: Default::default(),
             refs: Default::default(),
             refs_shown: true,
             guides: Default::default(),
@@ -384,6 +392,8 @@ pub struct Paint {
     canvases: parts::Canvases,
     /// Artboards: every open canvas side by side on one surface (board.rs).
     board: parts::Board,
+    /// What the board joins: booklets, arrows and nodes (links.rs, links_ui.rs).
+    joined: links_ui::Joined,
     tool: Tool,
     opts: Opts,
     /// The brush colours, recent colours, the palette and the wheel (colours, palette).
@@ -583,6 +593,7 @@ impl Tab for Paint {
         self.pick.doc_open = doc.as_ref().map(|d| d.id);
         self.timelapse_capture(cx);
         self.place_on_board(cx);
+        self.refresh_nodes(&ctx, cx);
         self.xform_check(doc.as_mut());
         // Only the key itself means the layer: from the palette or Quick access the action erases, wherever the pointer is.
         self.layer_list.under_pointer &= layer_panel::delete_pressed(&ctx);
@@ -653,6 +664,7 @@ impl Tab for Paint {
             }),
             None => {}
         }
+        self.run_links(cx, &mut doc);
         self.references_ui(&ctx);
         self.adjust_tick(&ctx, &mut doc);
         self.fx_drag_settle(&ctx, &mut doc);
@@ -853,6 +865,7 @@ impl Tab for Paint {
             self.canvases.main = s.main;
             self.board.board_on = s.board_on;
             self.board.board_pos = s.board_pos;
+            self.joined.load(s.links);
             self.canvases.refs_shown = s.refs_shown;
             self.rules.guides = s.guides;
             self.rules.aid_check.forget();

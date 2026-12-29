@@ -11,6 +11,8 @@ pub enum Aid {
     Selection(SelState),
     Guides(Guides),
     References(Vec<super::references::Reference>),
+    /// What is joined on the board: only what changed (links.rs).
+    Links(super::links::Part),
 }
 
 impl Aid {
@@ -20,6 +22,10 @@ impl Aid {
             Aid::Selection(s) => ("hole", if s.0.is_none() { "Deselect" } else { "Selection" }.to_string()),
             Aid::Guides(_) => ("dashed", "Guides".to_string()),
             Aid::References(_) => ("image", "Reference images".to_string()),
+            Aid::Links(now) => {
+                let what = if let Aid::Links(was) = self { was.label(now) } else { "" };
+                ("connector", what.to_string())
+            }
         }
     }
     fn same(&self, other: &Aid) -> bool {
@@ -82,6 +88,8 @@ impl Paint {
             Aid::Selection(_) => Aid::Selection((self.pick.sel, self.pick.shape.clone())),
             Aid::Guides(_) => Aid::Guides(self.rules.guides.get(&doc).cloned().unwrap_or_default()),
             Aid::References(_) => self.references_aid(doc),
+            // Filed as it is made (`flush_links`), so nobody asks for the whole of it.
+            Aid::Links(_) => Aid::Links(Default::default()),
         }
     }
     pub(super) fn guides_aid(&self, doc: u32) -> Aid {
@@ -119,6 +127,7 @@ impl Paint {
     }
     /// Files this frame's aid edits of canvas `d` as undo steps (each that really changed).
     pub(super) fn flush_aids(&mut self, d: &mut Doc) {
+        self.flush_links(d);
         // A drag is one edit: its step is filed on release, so is a transform's or an adjustment's. Edits left for
         // a canvas that is no longer the current one can't be filed in order, so they go.
         let guide_held = self.rules.guide_drag.is_some();
@@ -133,7 +142,7 @@ impl Paint {
             let held = match before {
                 Aid::Selection(_) => sel_held,
                 Aid::Guides(_) => guide_held,
-                Aid::References(_) => false,
+                Aid::References(_) | Aid::Links(_) => false,
             };
             if doc != d.id {
                 continue;
@@ -193,6 +202,7 @@ impl Paint {
                 self.rules.guide_drag = None;
             }
             Aid::References(list) => self.put_references(d.id, list),
+            Aid::Links(part) => self.joined.put(&part),
         }
     }
 }

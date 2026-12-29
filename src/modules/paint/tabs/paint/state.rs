@@ -49,6 +49,7 @@ impl Paint {
                 head_held: None,
                 view_set: false,
             },
+            joined: Default::default(),
             tool: s.tool,
             opts: s.opts,
             col: parts::Colours {
