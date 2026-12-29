@@ -35,6 +35,7 @@ const FILES: &[(&str, &str)] = files![
     "model",
     "music",
     "nodes",
+    "paint",
     "particles",
     "patterns",
     "playtest",

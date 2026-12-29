@@ -73,6 +73,8 @@ fn solid([r, g, b]: [u8; 3]) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
 
+/// How many squares of the checkerboard fit across a node's picture.
+const CHECKS: f32 = 14.0;
 /// The line of a Compare node is taken within this.
 const LINE_GRIP: f32 = 12.0;
 
@@ -157,9 +159,11 @@ impl Paint {
         let clip = self.view.canvas_rect;
         let painter = ui.painter_at(clip);
         let spec = node.kind.spec();
-        let (label, colour) = (spec.label, spec.used_for.colour());
+        // A file is known by its name.
+        let file = matches!(node.kind, Kind::File | Kind::Booklet).then(|| self.file_name_of(cx, node));
+        let (label, colour) = (file.as_deref().unwrap_or(spec.label), spec.used_for.colour());
         let body = ui.interact(rect.intersect(clip), egui::Id::unique(("paint_board_node", node.id)), Sense::click_and_drag());
-        let body = theme::kit::name(ui, body, &format!("{label} node"));
+        let body = theme::kit::name(ui, body, &format!("{} node", spec.label));
         painter.rect(
             rect,
             ROUND * k,
@@ -182,8 +186,9 @@ impl Paint {
         let words = open(rect);
         if !words {
             body.clone().on_hover_text(label);
-            let at = head.left_center() + vec2(PAD * SMALL_WORDS, 0.0);
-            let room = head.width() - PAD * SMALL_WORDS * 2.0;
+            // Clear of the dots, which stand at the title here.
+            let at = head.left_center() + vec2(PAD, 0.0);
+            let room = head.width() - PAD * 2.0;
             theme::text_fit(&painter, at, egui::Align2::LEFT_CENTER, label, font(text::BODY, SMALL_WORDS), theme::TEXT, room, false);
         } else {
             theme::glyph_sized(&painter, spec.glyph, head.left_center() + vec2(PAD * k + icon * 0.5, 0.0), theme::TEXT, icon);
@@ -208,7 +213,7 @@ impl Paint {
             let spot =
                 ERect::from_center_size(head.right_center() - vec2(HEAD * k * 0.5, 0.0), egui::Vec2::splat(HEAD * k)).intersect(clip);
             let more = ui.interact(spot, egui::Id::unique(("paint_board_node_more", node.id)), Sense::click());
-            let more = theme::kit::name(ui, more, &format!("More for this {} node", label.to_lowercase())).on_hover_text("More");
+            let more = theme::kit::name(ui, more, &format!("More for this {} node", spec.label.to_lowercase())).on_hover_text("More");
             let shade = if more.hovered() { theme::TEXT } else { theme::TEXT_SECONDARY };
             theme::glyph_sized(&painter, "dots", spot.center(), shade, icon);
             menu::of(&more).stays_open().show(|ui| gone |= self.node_menu(ui, node));
@@ -301,6 +306,7 @@ impl Paint {
                 let at = ERect::from_min_size(room.min, shown);
                 if let Some(t) = self.joined.nodes.texture(node.id) {
                     let whole = ERect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+                    checks(painter, at);
                     painter.image(t.id(), at, whole, theme::NO_TINT);
                 }
                 if let Some([dark, middle, light]) = shares.map(|s| s.map(|v| (v * 100.0).round())) {
@@ -367,6 +373,7 @@ impl Paint {
                 ui.data_mut(|d| d.insert_temp(id, at));
             }
         }
+        checks(painter, room);
         let part = |from: f32, to: f32, top: f32| {
             let shown = ERect::from_min_max(pos2(line(from), room.top()), pos2(line(to), room.bottom()));
             painter.image(texture, shown, ERect::from_min_max(pos2(from, top), pos2(to, top + 0.5)), theme::NO_TINT);
@@ -477,6 +484,11 @@ impl Paint {
         }
         false
     }
+}
+
+/// What shows through a picture where it is clear.
+fn checks(painter: &egui::Painter, room: ERect) {
+    crate::ui::canvas2d::checker_with(painter, room, room.width() / CHECKS, theme::CONTROL, theme::DOCK);
 }
 
 /// Colours side by side, each as wide as its share.

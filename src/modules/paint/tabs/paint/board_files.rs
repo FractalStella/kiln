@@ -126,7 +126,6 @@ impl Paint {
         let one = |n: &Node| {
             let stem = numbered_name(&self.file_stem(cx, n), " ", |s| taken.iter().any(|t| t.eq_ignore_ascii_case(s)));
             taken.push(stem.clone());
-            let ext = if n.kind == Kind::File { "png" } else { book_format(n).ext() };
             let size = n.kind == Kind::File && SIZES.iter().all(|(set, _)| !n.ticked(*set));
             let off = if self.joined.links.inputs(n.id).next().is_none() {
                 Some(n.kind.spec().wants)
@@ -135,9 +134,13 @@ impl Paint {
             } else {
                 None
             };
-            Listed { node: n.id, file: format!("{stem}.{ext}"), off }
+            Listed { node: n.id, file: format!("{stem}.{}", extension(n)), off }
         };
         nodes.into_iter().map(one).collect()
+    }
+
+    pub(super) fn file_name_of(&self, cx: &TabCtx, node: &Node) -> String {
+        format!("{}.{}", self.file_stem(cx, node), extension(node))
     }
 
     /// The name a File or Booklet node saves under: its own, or that of what goes in.
@@ -265,6 +268,10 @@ impl Paint {
         seen.insert(id, steps.len() - 1);
         Some(Source::Step(steps.len() - 1, a.out))
     }
+}
+
+fn extension(node: &Node) -> &'static str {
+    if node.kind == Kind::File { "png" } else { book_format(node).ext() }
 }
 
 fn book_format(node: &Node) -> BookFmt {

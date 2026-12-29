@@ -181,6 +181,9 @@ const SCREEN_DPI: u32 = 72;
 /// Pictures are looked at no larger than this: enough for their colours and for a node on screen.
 const LOOKED_AT: usize = 512;
 
+/// Pictures up to this large are taken for pixel art.
+const PIXEL_ART: usize = 128;
+
 impl Pic {
     fn img(&self) -> Img {
         Img { w: self.w as i32, h: self.h as i32, d: self.rgba.to_vec() }
@@ -371,8 +374,11 @@ impl Nodes {
             }
             let texture = match &made {
                 Some(Made::Picture(img, _) | Made::Compare(img)) => {
+                    // Pixel art keeps its squares.
+                    let small = (img.w.max(img.h) as usize) <= PIXEL_ART;
+                    let look = if small { egui::TextureOptions::NEAREST } else { egui::TextureOptions::LINEAR };
                     let pixels = egui::ColorImage::from_rgba_unmultiplied([img.w as usize, img.h as usize], &img.d);
-                    Some(ctx.load_texture(format!("paint_node_{id}"), pixels, egui::TextureOptions::LINEAR))
+                    Some(ctx.load_texture(format!("paint_node_{id}"), pixels, look))
                 }
                 _ => None,
             };

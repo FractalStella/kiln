@@ -233,33 +233,16 @@ fn shots_paint_story() {
         let (mut paint, mut shared) = (Paint::new(gpu, rs), Shared::default());
         let ids = sample_book(&mut paint, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 }, 2);
         let links = &mut paint.joined.links;
-        for (n, kind) in Kind::all().enumerate() {
-            const ACROSS: usize = 9;
-            let id = links.add_node(kind, [(n % ACROSS) as i32 * 236, 520 + (n / ACROSS) as i32 * 420], 210);
-            for c in if kind.takes().first().is_none_or(|t| t.many) { &ids[..3] } else { &ids[1..2] } {
-                // The nodes that take only masks have theirs below.
-                let _ = links.connect(End::Canvas(*c), End::Node(id));
-            }
+        let mut put = |kind: Kind, x: i32, y: i32| links.add_node(kind, [x, y], 210);
+        let [filter, palette, recolour] = [put(Kind::Filter, 0, 560), put(Kind::Palette, 300, 560), put(Kind::Recolour, 600, 560)];
+        let [light, file, book] = [put(Kind::LightMask, 0, 980), put(Kind::File, 900, 560), put(Kind::Booklet, 900, 980)];
+        let list = put(Kind::Layers, 1200, 560);
+        for (from, to) in [(0, filter), (0, light), (1, palette), (2, palette), (2, recolour), (3, book)] {
+            links.connect(End::Canvas(ids[from]), End::Node(to)).unwrap();
         }
-        let of = |links: &Links, k: Kind| links.nodes.iter().find(|n| n.kind == k).unwrap().id;
-        let (palette, shades, recolour, note, check) =
-            (of(links, Kind::Palette), of(links, Kind::Shades), of(links, Kind::Recolour), of(links, Kind::Note), of(links, Kind::Check));
-        links.connect(End::Node(palette), End::Node(shades)).unwrap();
         links.connect(End::Node(palette), End::Node(recolour)).unwrap();
-        links.node_mut(note).unwrap().text = "The rain starts on page 3".into();
-        links.node_mut(check).unwrap().set(0, 1.0);
-        let light = of(links, Kind::LightMask);
-        let mut mask = |out: Dot, to: Kind, into: usize| {
-            let to = End::Node(of(links, to));
-            links.join(Arrow { out, into: Dot::nth(into), ..Arrow::new(End::Node(light), to) }).unwrap();
-        };
-        mask(Dot::nth(0), Kind::Filter, 1);
-        mask(Dot::nth(0), Kind::Grow, 0);
-        mask(Dot::nth(0), Kind::Combine, 0);
-        mask(Dot::nth(2), Kind::Combine, 0);
-        mask(Dot::nth(2), Kind::Fade, 0);
-        mask(Dot::nth(1), Kind::Fade, 1);
-        mask(Dot::nth(2), Kind::CutOut, 1);
+        links.connect(End::Node(recolour), End::Node(file)).unwrap();
+        links.join(Arrow { into: Dot::nth(1), ..Arrow::new(End::Node(light), End::Node(filter)) }).unwrap();
         // Two of its pages in a canvas of their own, one of them only a guide.
         let mut cx = TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 };
         let poster = paint.add_tex(&mut cx, "Poster", 640, 424, vec![255; 640 * 424 * 4]);
@@ -274,8 +257,56 @@ fn shots_paint_story() {
             });
             d.stack.list[d.stack.active].gives = true;
         }
-        let list = of(&paint.joined.links, Kind::Layers);
         paint.joined.links.connect(End::Canvas(poster), End::Node(list)).unwrap();
         move |ui, gpu, rs| paint.ui(ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 })
     });
+}
+
+/// Every kind of node large enough for its settings, `uses` of them on one board.
+fn shot_nodes(name: &str, uses: &[crate::theme::NodeUse]) {
+    const ACROSS: usize = 7;
+    const WIDE: i32 = 480;
+    const STEP: [i32; 2] = [560, 1240];
+    crate::test_support::shots::window(name, |gpu, rs| {
+        let (mut paint, mut shared) = (Paint::new(gpu, rs), Shared::default());
+        let ids = sample_book(&mut paint, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 }, 2);
+        let links = &mut paint.joined.links;
+        let put = |links: &mut Links, kind: Kind, n: usize| {
+            links.add_node(kind, [(n % ACROSS) as i32 * STEP[0], 520 + (n / ACROSS) as i32 * STEP[1]], WIDE)
+        };
+        // What gives the others colours, masks and frames stands first.
+        let [palette, light, slice] = [Kind::Palette, Kind::LightMask, Kind::Slice].map(|k| {
+            let n = links.nodes.len();
+            let id = put(links, k, n);
+            links.connect(End::Canvas(ids[1]), End::Node(id)).unwrap();
+            id
+        });
+        links.node_mut(slice).unwrap().values = vec![150.0, 140.0];
+        let shown = |k: &Kind| uses.contains(&k.spec().used_for) && !matches!(k, Kind::Palette | Kind::LightMask | Kind::Slice);
+        for kind in Kind::all().filter(shown) {
+            let n = links.nodes.len();
+            let id = put(links, kind, n);
+            for (n, takes) in kind.takes().iter().enumerate() {
+                let into = takes.dot(n);
+                let (from, out) = match takes.what[0] {
+                    Carries::Page => (End::Canvas(ids[3]), Dot::Main),
+                    Carries::Colours => (End::Node(palette), Dot::Main),
+                    Carries::Mask => (End::Node(light), Dot::nth(n)),
+                    Carries::Frames => (End::Node(slice), Dot::Main),
+                    _ => (End::Canvas(ids[(n + 1) % 3]), Dot::Main),
+                };
+                links.join(Arrow { from, out, to: End::Node(id), into, guide: false }).unwrap();
+            }
+        }
+        move |ui, gpu, rs| paint.ui(ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 })
+    });
+}
+
+#[test]
+#[ignore = "screenshots: tools/shots.sh"]
+fn shots_paint_nodes() {
+    use crate::theme::NodeUse;
+    shot_nodes("paint_nodes_pictures", &[NodeUse::Canvas, NodeUse::Picture]);
+    shot_nodes("paint_nodes_colours", &[NodeUse::Colours, NodeUse::Mask]);
+    shot_nodes("paint_nodes_games", &[NodeUse::Sprite, NodeUse::Check, NodeUse::Export]);
 }
