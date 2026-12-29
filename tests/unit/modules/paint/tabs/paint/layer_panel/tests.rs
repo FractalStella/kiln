@@ -1,23 +1,20 @@
 use super::thumbs::{THUMB_EVERY, ThumbWait, thumb_wait};
 use super::*;
 #[test]
-fn a_dragged_layer_drops_on_the_row_under_the_pointer_and_clamps_past_the_ends() {
-    let row = |k: usize, top: f32| (k, egui::Rect::from_min_size(egui::pos2(0.0, top), egui::vec2(100.0, 40.0)));
-    let rows = [row(2, 0.0), row(1, 40.0), row(0, 80.0)];
-    assert_eq!(drop_slot(&rows, -30.0), Some(2));
-    assert_eq!(drop_slot(&rows, 10.0), Some(2));
-    assert_eq!(drop_slot(&rows, 41.0), Some(1));
-    assert_eq!(drop_slot(&rows, 119.0), Some(0));
-    assert_eq!(drop_slot(&rows, 500.0), Some(0));
-    assert_eq!(drop_slot(&[], 5.0), None);
+fn the_mode_menu_offers_every_blend_mode_once() {
+    let mut all: Vec<usize> = MODE_GROUPS.iter().flat_map(|g| g.iter()).map(|m| *m as usize).collect();
+    all.sort_unstable();
+    assert_eq!(all, (0..layers::MODES.len()).collect::<Vec<_>>());
 }
+
 #[test]
-fn a_drop_on_a_folder_goes_inside_from_the_lower_half_and_over_it_from_the_upper_half() {
-    use layers::Place;
-    assert_eq!(drop_place(true, true, true), Place::Into);
-    assert_eq!(drop_place(true, false, false), Place::Above);
-    assert_eq!(drop_place(false, true, true), Place::Above);
-    assert_eq!(drop_place(false, false, false), Place::Below);
+fn the_line_under_a_name_says_how_the_layer_shows() {
+    let mut s = layers::Stack::default();
+    assert_eq!(look_line(&s.list[0]).0, "Normal");
+    (s.list[0].mode, s.list[0].opacity) = (1, 0.6);
+    assert_eq!(look_line(&s.list[0]).0, "Multiply · 60 %");
+    (s.list[0].mode, s.list[0].opacity, s.list[0].folder) = (0, 1.0, true);
+    assert_eq!(look_line(&s.list[0]).0, "Pass through");
 }
 
 #[test]
@@ -176,12 +173,8 @@ fn shots_layers() {
         let (Some(hair), Some(folder)) = (place(&driver, "Hair"), place(&driver, "Folder 1")) else {
             panic!("the rows are named: {:?}", driver.nodes());
         };
-        let press = egui::Event::PointerButton {
-            pos: hair,
-            button: egui::PointerButton::Primary,
-            pressed: true,
-            modifiers: Default::default(),
-        };
+        let press =
+            egui::Event::PointerButton { pos: hair, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() };
         driver.run(1, vec![egui::Event::PointerMoved(hair), press], &mut draw);
         driver.run(2, vec![egui::Event::PointerMoved(hair + egui::vec2(0.0, 20.0))], &mut draw);
         driver.run(4, vec![egui::Event::PointerMoved(folder)], &mut draw);

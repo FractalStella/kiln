@@ -38,19 +38,29 @@ impl Stack {
             .collect()
     }
 
+    /// Moves the picked layers (a folder with what is in it) next to row `to`, keeping their order (QA-0277); the current
+    /// layer stays current. Nothing moves when `to` is one of them or inside one.
+    pub fn move_many(&mut self, live: &mut PixBuf, uids: &[u32], to: usize, place: Place) {
+        if to >= self.list.len() || self.holds(uids, to) {
+            return;
+        }
+        // The lowest lands at the place itself, and each of the others right over the one before it.
+        let mut next = (self.list[to].uid, place);
+        for uid in self.outermost(uids).into_iter().rev() {
+            if let (Some(from), Some(to)) = (self.index_of(uid), self.index_of(next.0)) {
+                self.move_block(live, from, to, next.1);
+            }
+            next = (uid, Place::Above);
+        }
+    }
+
     /// Puts the picked layers into a new folder where the top one was, keeping their order; the folder is current.
     pub fn group(&mut self, live: &mut PixBuf, uids: &[u32]) {
         let picked = self.outermost(uids);
         let Some(top) = picked.first().and_then(|uid| self.index_of(*uid)) else { return };
         self.switch(live, top);
         self.add_folder(live);
-        let folder = self.list[self.active].uid;
-        // Bottom first: each one goes to the top of the folder, so the last one in is the top one.
-        for uid in picked.iter().rev() {
-            if let (Some(from), Some(to)) = (self.index_of(*uid), self.index_of(folder)) {
-                self.move_block(live, from, to, Place::Into);
-            }
-        }
+        self.move_many(live, &picked, self.active, Place::Into);
     }
 
     /// Deletes the picked layers (a folder with what is in it). Something always stays, and Bring back returns all

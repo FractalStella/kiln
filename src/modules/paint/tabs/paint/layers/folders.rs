@@ -51,6 +51,18 @@ impl Stack {
         }
         false
     }
+    /// The folder layer `k` is in, None at the top level.
+    pub fn folder_of(&self, k: usize) -> Option<usize> {
+        self.index_of(self.list[k].parent)
+    }
+    /// The folder whose contents end (at the bottom) with layer `k`, None when `k` is not its folder's last.
+    pub fn ends_folder(&self, k: usize) -> Option<usize> {
+        self.folder_of(k).filter(|&f| self.block(f).start == self.block(k).start)
+    }
+    /// True when layer `k` is one of `uids` or inside one of them.
+    pub fn holds(&self, uids: &[u32], k: usize) -> bool {
+        uids.iter().any(|&uid| self.list[k].uid == uid || self.is_inside(k, uid))
+    }
     /// How many folders layer `k` is in.
     pub fn depth(&self, k: usize) -> usize {
         let mut parent = self.list[k].parent;
@@ -302,18 +314,6 @@ impl Stack {
             p = self.index_of(p).map_or(0, |f| self.list[f].parent);
         }
         0
-    }
-    /// Merge down needs a plain layer right under a plain layer, in the same folder, whose pixels are not locked.
-    pub fn can_merge_down(&self) -> bool {
-        self.can_merge_down_at(self.active)
-    }
-    pub fn can_merge_down_at(&self, k: usize) -> bool {
-        k > 0
-            && k < self.list.len()
-            && self.list[k].has_pixels()
-            && self.list[k - 1].has_pixels()
-            && !self.list[k - 1].lock_pixels
-            && self.list[k - 1].parent == self.list[k].parent
     }
     /// Turns the current folder into one layer that looks the same (its contents mixed together, with the folder's
     /// own opacity, blend mode, colour and visibility). The folder and its contents go to "Bring back".

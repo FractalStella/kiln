@@ -174,6 +174,9 @@ impl Layer {
     pub fn passes_through(&self) -> bool {
         self.folder && !self.isolated && self.mode == 0 && !self.tint_on && !self.clipped && !self.effects.any()
     }
+    pub fn mode_name(&self) -> &'static str {
+        MODES[self.mode as usize % MODES.len()]
+    }
     fn is_plain(&self) -> bool {
         self.shown
             && self.opacity >= 0.999
