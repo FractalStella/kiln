@@ -15,9 +15,17 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions { viewport: window, ..Default::default() };
     let start = |cc: &eframe::CreationContext| -> Result<Box<dyn eframe::App>, _> {
         kiln_look::apply(&cc.egui_ctx);
-        // `-- panels` opens it on that page.
-        let page = if std::env::args().any(|word| word == "panels") { Page::Panels } else { Page::Controls };
-        Ok(Box::new(App(Gallery::on(page))))
+        // `-- panels`, `-- work` and `-- nodes` open it there.
+        let word = std::env::args().nth(1).unwrap_or_default();
+        let mut gallery = Gallery::on(match word.as_str() {
+            "panels" => Page::Panels,
+            "work" | "nodes" => Page::Work,
+            _ => Page::Controls,
+        });
+        if word == "nodes" {
+            gallery.work.show_nodes();
+        }
+        Ok(Box::new(App(gallery)))
     };
     eframe::run_native("Kiln controls", options, Box::new(start))
 }

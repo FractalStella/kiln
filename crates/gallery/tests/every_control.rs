@@ -66,20 +66,28 @@ fn no_text_is_cut_off_small_or_on_another_in_any_density() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// The page of panels, in a window of every size a user may have.
+/// The pages of panels and work areas, in a window of every size a user may have.
 #[test]
-fn no_text_of_the_panels_is_cut_off_or_on_another_in_any_density() {
+fn no_text_of_the_other_pages_is_cut_off_or_on_another_in_any_density() {
+    let nodes = || {
+        let mut page = Gallery::on(Page::Work);
+        page.work.show_nodes();
+        page
+    };
+    let pages: [(&str, &dyn Fn() -> Gallery); 3] =
+        [("Panels", &|| Gallery::on(Page::Panels)), ("Canvas", &|| Gallery::on(Page::Work)), ("Nodes", &nodes)];
     let mut wrong = Vec::new();
     for density in DENSITIES {
         for size in [vec2(400.0, 400.0), vec2(800.0, 600.0), vec2(1360.0, 900.0), vec2(2200.0, 1300.0)] {
-            let mut screen = Screen::sized(size);
-            let mut page = Gallery::on(Page::Panels);
-            density.apply(&screen.ctx);
-            screen.settle(|ui| page.show(ui));
-            let (_, out) = screen.output(vec![], |ui| page.show(ui));
-            assert!(seen::texts(&seen::flat(&out)).len() > 12, "the page is drawn");
-            for fault in [seen::overlaps(&out), seen::cut_off(&out), seen::small(&out, text::SMALL)].concat() {
-                wrong.push(format!("{density:?}, {size:?}: {fault}"));
+            for (name, page) in pages {
+                let (mut screen, mut page) = (Screen::sized(size), page());
+                density.apply(&screen.ctx);
+                screen.settle(|ui| page.show(ui));
+                let (_, out) = screen.output(vec![], |ui| page.show(ui));
+                assert!(seen::texts(&seen::flat(&out)).len() > 12, "the page is drawn");
+                for fault in [seen::overlaps(&out), seen::cut_off(&out), seen::small(&out, text::SMALL)].concat() {
+                    wrong.push(format!("{name}, {density:?}, {size:?}: {fault}"));
+                }
             }
         }
     }
@@ -97,8 +105,14 @@ fn tab_hides_the_panels_and_shows_them_again() {
 }
 
 #[test]
-fn everything_on_the_page_of_panels_has_a_name() {
-    let harness = harness(vec2(1360.0, 900.0), Gallery::on(Page::Panels), |ui, page: &mut Gallery| page.show(ui));
+fn everything_on_the_other_pages_has_a_name() {
+    for page in [Page::Panels, Page::Work] {
+        all_named(page);
+    }
+}
+
+fn all_named(page: Page) {
+    let harness = harness(vec2(1360.0, 900.0), Gallery::on(page), |ui, page: &mut Gallery| page.show(ui));
     let works = |node: &egui_kittest::Node<'_>| WORKS.contains(&node.accesskit_node().role()) || node.accesskit_node().role() == Role::Tab;
     let nodes: Vec<_> = harness.root().children_recursive().filter(works).collect();
     assert!(nodes.len() > 40, "{} controls", nodes.len());
@@ -219,4 +233,28 @@ fn what_is_shut_opens_from_the_page() {
         harness.run_steps(5);
         assert!(harness.query_all_by_label(inside).next().is_some(), "{opener} did not show {inside}");
     }
+}
+
+/// One undo for all work areas: what a click changed comes back.
+#[test]
+fn the_work_areas_share_one_undo() {
+    let mut harness = harness(vec2(1360.0, 900.0), Gallery::on(Page::Work), |ui, page: &mut Gallery| page.show(ui));
+    let start = harness.state().work.desk.paper.clone();
+    // The history names some steps like their buttons.
+    let click = |harness: &mut egui_kittest::Harness<'_, Gallery>, name: &str| {
+        harness.get_all_by_label(name).next().unwrap().click();
+        harness.run_steps(3);
+    };
+    for name in ["Flip the gradient", "Loop", "Set a key"] {
+        click(&mut harness, name);
+    }
+    let changed = harness.state().work.desk.paper.clone();
+    for name in ["Undo: Set a key", "Undo: Change the clip", "Undo: Change the gradient"] {
+        click(&mut harness, name);
+    }
+    assert!(harness.state().work.desk.paper == start);
+    click(&mut harness, "Redo: Change the gradient");
+    click(&mut harness, "Redo: Change the clip");
+    click(&mut harness, "Redo: Set a key");
+    assert!(harness.state().work.desk.paper == changed);
 }

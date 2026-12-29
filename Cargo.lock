@@ -2116,9 +2116,12 @@ dependencies = [
  "eframe",
  "egui",
  "egui_kittest",
+ "kiln_base",
  "kiln_controls",
  "kiln_look",
  "kiln_panels",
+ "kiln_undo",
+ "kiln_work",
 ]
 
 [[package]]

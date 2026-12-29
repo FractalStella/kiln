@@ -1,5 +1,5 @@
-//! Every control Kiln has on one page, in every state, to look at and try, and all the panels and bars on another: the
-//! gallery.
+//! Every control Kiln has on one page, in every state, to look at and try, all the panels and bars on another, and
+//! the work areas on a third: the gallery.
 //!
 //! - **Add a new control here too.** `tests/nothing_missing.rs` fails until it is, and for a new option as well.
 //! - `cargo run -p kiln_gallery --example gallery` opens it in a window of its own.
@@ -13,6 +13,7 @@ pub mod panels;
 mod pick;
 mod press;
 mod set;
+pub mod work;
 
 use egui::output::OutputEvent;
 use egui::{Id, ScrollArea, Ui, UiBuilder, vec2};
@@ -23,6 +24,7 @@ use kiln_look::colours::*;
 use kiln_look::sizes::gap;
 use panels::PanelsPage;
 use std::collections::HashMap;
+use work::WorkPage;
 
 /// The least width of a column of the page.
 const COLUMN: f32 = 300.0;
@@ -51,6 +53,7 @@ pub struct Gallery {
     pub pressed: String,
     pub page: Page,
     pub panels: PanelsPage,
+    pub work: WorkPage,
 }
 
 /// The pages of the gallery.
@@ -59,6 +62,7 @@ pub enum Page {
     #[default]
     Controls,
     Panels,
+    Work,
 }
 
 /// What can float over the page.
@@ -94,6 +98,7 @@ impl Default for Gallery {
             pressed: String::new(),
             page: Page::default(),
             panels: PanelsPage::default(),
+            work: WorkPage::default(),
         }
     }
 }
@@ -127,9 +132,10 @@ impl Gallery {
     pub fn show(&mut self, ui: &mut Ui) {
         ui.painter().rect_filled(ui.max_rect(), 0.0, DOCK);
         self.top(ui);
-        if self.page == Page::Panels {
-            self.panels.show(ui);
-            return;
+        match self.page {
+            Page::Panels => return self.panels.show(ui),
+            Page::Work => return self.work.show(ui),
+            Page::Controls => {}
         }
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             egui::Frame::NONE.inner_margin(gap::M).show(ui, |ui| self.columns(ui));
@@ -160,9 +166,9 @@ impl Gallery {
     /// Which page shows, and what was pressed, so a button that has nothing to do shows that it works.
     fn top(&mut self, ui: &mut Ui) {
         egui::Frame::NONE.inner_margin(gap::M).show(ui, |ui| {
-            let pages = [choice::Choice::new(Page::Controls, "Controls"), choice::Choice::new(Page::Panels, "Panels")];
-            choice::row(ui, &mut self.page, &pages);
-            if self.page == Page::Panels {
+            let pages = [(Page::Controls, "Controls"), (Page::Panels, "Panels"), (Page::Work, "Work areas")];
+            choice::row(ui, &mut self.page, &pages.map(|(page, name)| choice::Choice::new(page, name)));
+            if self.page != Page::Controls {
                 return;
             }
             let words = if self.pressed.is_empty() {

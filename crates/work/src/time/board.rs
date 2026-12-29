@@ -470,7 +470,7 @@ fn draw_keys<K>(p: &Painter, parts: &Parts, axis: &Axis, rows: &[Row], keys: &[K
     for (i, key) in keys.iter().enumerate() {
         let Some((_, y)) = shown.iter().find(|(row, _)| *row == key.row) else { continue };
         let at = pos2(axis.x(key.time), y + ROW / 2.0);
-        if !axis.shows(at.x, END_PAD) {
+        if !axis.in_view(at.x, END_PAD) {
             continue;
         }
         draw::key(&p, at, key.shape, rows[key.row].selected, key.on);

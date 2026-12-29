@@ -1,6 +1,6 @@
 //! Rulers and grids on a canvas.
 use super::View;
-use egui::{Align2, Color32, FontId, Painter, Rect, Stroke, Vec2, pos2};
+use egui::{Color32, FontId, Painter, Rect, Stroke, Vec2, pos2};
 use kiln_look::colours::{SHADOW, TEXT_MUTED, faded};
 use kiln_look::sizes::{BORDER, gap, text};
 
@@ -62,7 +62,12 @@ impl Ruler {
                     pos2(strip.left() + BORDER, at + BORDER)
                 }
             };
-            p.text(words, Align2::LEFT_TOP, number, FontId::monospace(text::SMALL), TEXT_MUTED);
+            let number = p.layout_no_wrap(number.to_string(), FontId::monospace(text::SMALL), TEXT_MUTED);
+            // Half a number at the end would be read as another one.
+            let end = words + number.size();
+            if (if self == Ruler::Top { end.x } else { end.y }) <= high {
+                p.galley(words, number, TEXT_MUTED);
+            }
         }
     }
 }

@@ -46,7 +46,7 @@ impl Axis {
         (time * self.fps).round() as i64
     }
     /// Whether `x` is on the visible part, with `slack` pixels over at both ends.
-    pub fn shows(&self, x: f32, slack: f32) -> bool {
+    pub fn in_view(&self, x: f32, slack: f32) -> bool {
         x >= self.left - slack && x <= self.right + slack
     }
     /// How many frames apart the ruler's numbers and its dots are: whole parts of a second, then whole seconds.

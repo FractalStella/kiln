@@ -43,7 +43,8 @@ They are in `crates/`. Each is a crate of its own and uses only the ones above i
 - `look/`: how everything looks: colours, sizes, densities, fonts, icons, and what a row or a button looks like in each state. It holds no controls. `docs/design.md` has the rules.
 - `controls/`: everything the user works with: buttons, menus, dialogs, windows, fields, sliders, lists, tabs, tips, the colour picker and the calendar. No other folder makes a control (a test checks it).
 - `panels/`: the panels around the work of a module: docks that the user moves, folds, floats and puts in windows of their own, workspaces, what happens in a small window, and the bars, the column of tools and the tabs of open documents. A module gives a list of panels and draws what is in them (`Content` in `crates/panels/src/panel.rs`); it saves the layout itself.
-- `gallery/`: every control on one page and every panel and bar on another, to look at and try. What is new goes there too (a test checks it). `cargo run -p kiln_gallery --example gallery` opens it; later Kiln opens it as well, in beta versions only.
+- `work/`: what the user works in: the canvas, the nodes, the timeline with its graph, curves, gradients, the history list and the undo buttons. The wheel, a touchpad and a pen are read in one place (`crates/work/src/hand.rs`, `pointer.rs`). It keeps no document: a module gives it what to show and gets back what the user did.
+- `gallery/`: every control on one page, every panel and bar on another, and the work areas on a third, to look at and try. What is new goes there too (a test checks it). `cargo run -p kiln_gallery --example gallery` opens it; later Kiln opens it as well, in beta versions only.
 
 Some helpers of `old/` have no copy here, because a crate does the job. A piece that needs one uses the crate directly, and adds it to `docs/dependencies.md` then:
 - XML: `quick-xml` to write and escape it, `roxmltree` to read it. Hex: `hex`. `*.png` patterns: `wildmatch`.
@@ -62,6 +63,7 @@ Run them in the root folder of the repository, on the `architecture` branch.
 |---|---|
 | open the gallery, where every control can be tried | `cargo run -p kiln_gallery --example gallery` |
 | open its page of panels and bars | `cargo run -p kiln_gallery --example gallery -- panels` |
+| open its page of work areas, with the canvas or the nodes | `cargo run -p kiln_gallery --example gallery -- work`, `-- nodes` |
 | run all tests | `cargo test --workspace` |
 | run the tests of one folder, here `crates/panels` | `cargo test -p kiln_panels` |
 | run one test by its name | `cargo test -p kiln_panels name_of_the_test` |

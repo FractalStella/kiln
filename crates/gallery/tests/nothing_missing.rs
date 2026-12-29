@@ -1,5 +1,5 @@
-//! The gallery has every control, panel and bar: one that was added to `kiln_controls` or `kiln_panels` and not to the
-//! gallery fails here.
+//! The gallery has every control, panel, bar and work area: one that was added to `kiln_controls`, `kiln_panels` or
+//! `kiln_work` and not to the gallery fails here.
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -20,6 +20,12 @@ const NOT_SHOWN: &[(&str, &[&str])] = &[
         "only a place",
         &["Dialog::at", "Window::anchor", "Window::pivot", "Window::constrain_to", "Window::default_pos", "Window::current_pos"],
     ),
+    ("what the zoom buttons use", &["Canvas::zoom", "Canvas::zoom_to"]),
+    (
+        "what a module asks or tells a work area, in its own code",
+        &["Canvas::view_in", "NodeCanvas::reopen", "NodeCanvas::open_add_at", "picture::most"],
+    ),
+    ("corrects what a pen sends, for the window", &["pointer::steady_hover"]),
     ("how fast a drag is", &["Number::speed", "Vector::speed"]),
     ("the same as one that is there", &["Fold::icon_with", "Number::written"]),
     ("takes something away from a window", &["Window::collapsible", "Window::esc_closes", "Window::resizable", "Window::title_bar"]),
@@ -98,10 +104,9 @@ fn ways(path: &Path, code: &str) -> Vec<Way> {
     for (of, name, head) in &functions {
         if of.is_empty() && (draws(head) || gives(head)) {
             // `menu/find.rs` is called through `find` or through `menu`.
-            let folder = path.parent().map(stem).unwrap_or_default();
             // One that its crate gives out itself is called through the crate.
-            let folder = if folder == "src" { "kiln_panels" } else { folder };
-            let calls = [stem(path), folder].map(|module| format!("{module}::{name}(")).into();
+            let folder = path.parent().map(stem).filter(|folder| *folder != "src");
+            let calls = [Some(stem(path)), folder].into_iter().flatten().map(|module| format!("{module}::{name}(")).collect();
             found.push(Way { name: format!("{}::{name}", stem(path)), calls });
         } else if shown.contains(of) {
             let call = if head.contains("self") { format!(".{name}(") } else { format!("{of}::{name}(") };
@@ -137,7 +142,7 @@ fn the_gallery_has_every_control() {
     let read = |path: &PathBuf| without_comments(&fs::read_to_string(path).unwrap());
     let page: String = files(&here.join("src")).iter().map(read).collect();
     let mut all = Vec::new();
-    for path in ["../controls/src", "../panels/src"].iter().flat_map(|folder| files(&here.join(folder))) {
+    for path in ["../controls/src", "../panels/src", "../work/src"].iter().flat_map(|folder| files(&here.join(folder))) {
         all.extend(ways(&path, &read(&path)));
     }
     assert!(all.len() > 150, "only {} found", all.len());
@@ -147,5 +152,5 @@ fn the_gallery_has_every_control() {
     assert!(missing.is_empty(), "add these to crates/gallery/src, so they can be tried:\n{}", missing.join("\n"));
     let gone: Vec<&str> =
         NOT_SHOWN.iter().flat_map(|(_, names)| names.iter().copied()).filter(|name| !all.iter().any(|way| way.name == *name)).collect();
-    assert!(gone.is_empty(), "these are no longer in controls/ or panels/, take them off NOT_SHOWN: {gone:?}");
+    assert!(gone.is_empty(), "these are gone, take them off NOT_SHOWN: {gone:?}");
 }

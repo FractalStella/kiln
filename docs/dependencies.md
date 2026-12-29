@@ -14,7 +14,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | arboard | 3.7 | MIT or Apache-2.0 | the system's clipboard | copying and pasting pictures (`system::clipboard`), on Wayland too |
 | crc32fast | 1.5 | MIT or Apache-2.0 | checksums | finding damaged data in `project-data/` (`documents::data`) |
 | dirs | 7.0 | MIT or Apache-2.0 | finds the user's folders on each system | Kiln's own folders (`settings::folders`), the folder for new projects (`project::list`). Brings option-ext (MPL-2.0: changes to that crate itself must be shared, using it is free) |
-| egui | 0.38 | MIT or Apache-2.0 | draws interfaces | the whole interface (`look/`, `controls/`). A copy with a repair, see below. Brings the fonts reader skrifa and its family (MIT or Apache-2.0) |
+| egui | 0.38 | MIT or Apache-2.0 | draws interfaces | the whole interface (`look/`, `controls/`, `panels/`, `work/`). A copy with a repair, see below. Brings the fonts reader skrifa and its family (MIT or Apache-2.0) |
 | encoding_rs | 0.8 | (MIT or Apache-2.0) and BSD-3-Clause | reads text that is not UTF-8 | dictionaries with old accents (`base::spelling`) |
 | flate2 | 1.2 | MIT or Apache-2.0 | gzip | `.tar.gz` archives (`downloads::unpack`) |
 | frizbee | 0.13 | MIT | search that forgives missing letters | search as you type (`base::text::search`) |
@@ -22,7 +22,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | gix-url | 0.41 | MIT or Apache-2.0 | reads the addresses of git repositories | `https://`, `ssh://` and `git@host:path` addresses (`git::address`). Brings unicode-normalization (also Unicode-3.0) and tinyvec (Zlib, MIT or Apache-2.0) |
 | hex | 0.4 | MIT or Apache-2.0 | bytes as hex and back | the names of pieces in a document (`documents::pieces`) |
 | humansize | 2.1 | MIT or Apache-2.0 | file sizes for people | "3.4 kB" (`base::text::size_text`) |
-| image | 0.25 | MIT or Apache-2.0 | opens and saves pictures | every picture type Kiln opens, PNG files (`pictures::open`, `pictures::save`), pictures on the clipboard (`system::clipboard`) |
+| image | 0.25 | MIT or Apache-2.0 | opens and saves pictures | every picture type Kiln opens, PNG files (`pictures::open`, `pictures::save`), pictures on the clipboard (`system::clipboard`), shrinking what is too large for the graphics card (`work::picture`) |
 | keyring | 4.2 | MIT or Apache-2.0 | the password store of Windows and Linux | the keys of GitHub and itch.io (`auth::keys`) |
 | lzma-rust2 | 0.27 | Apache-2.0 | the xz format | `.tar.xz` archives, such as Blender's for Linux (`downloads::unpack`) |
 | moxcms | 0.8 | BSD-3-Clause or Apache-2.0 | colour profiles | right colours for photos from phones and cameras (`pictures::open`). Kept at the version `image` uses, so the program holds only one |
@@ -32,7 +32,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | resvg | 0.51 | MIT or Apache-2.0 | draws SVG files | SVG files as pixels (`pictures::svg`) |
 | sanitize-filename | 0.6 | MIT | file names that every system accepts | titles as file names (`base::text::file_name`) |
 | semver | 1.0 | MIT or Apache-2.0 | version numbers | which version of Kiln is newer (`updates::list`), the newest one that saved in a project (`project::project`) or a document (`merge::json`) |
-| serde | 1.0 | MIT or Apache-2.0 | turns data into files and back | data to save (`base::files::save_json`, `pictures::save::PictureTags`), the list of versions (`updates::list`), the list of files Kiln made for a game (`game::send`), the people in a project (`project::people`), writing JSON as it was (`merge::json`), files with choices (`settings::kept`), layouts of panels (`panels::layout`, `panels::workspace`, `panels::tools`) |
+| serde | 1.0 | MIT or Apache-2.0 | turns data into files and back | data to save (`base::files::save_json`, `pictures::save::PictureTags`), the list of versions (`updates::list`), the list of files Kiln made for a game (`game::send`), the people in a project (`project::people`), writing JSON as it was (`merge::json`), files with choices (`settings::kept`), layouts of panels (`panels::layout`, `panels::workspace`, `panels::tools`), gradients (`base::gradient`), groups and bends of nodes (`work::nodes::Layout`) |
 | serde_json | 1.0 | MIT or Apache-2.0 | JSON | reading and saving JSON (`base::json`, `base::files::save_json`), documents (`documents::document_text`, `documents::document`), merging them (`merge::json`), files with choices (`settings::kept`), the list of files Kiln made for a game (`game::send`) |
 | sha2 | 0.10 | MIT or Apache-2.0 | SHA-256 fingerprints | fingerprints of texts and files (`base::text::sha256_hex`), checking downloads while they arrive (`downloads::get`), the names of pieces (`documents::pieces`) |
 | similar | 3.3 | Apache-2.0 | compares texts | the lines that changed (`base::diff`) |

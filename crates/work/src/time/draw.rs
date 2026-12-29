@@ -56,7 +56,7 @@ pub fn grid(p: &Painter, plot: Rect, axis: &Axis) {
 pub fn guide(p: &Painter, axis: &Axis, top: f32, bottom: f32, time: f32) {
     const FAINT: u8 = 60;
     let x = axis.x(time);
-    if axis.shows(x, 1.0) {
+    if axis.in_view(x, 1.0) {
         p.line_segment([pos2(x, top), pos2(x, bottom)], Stroke::new(BORDER, faded(DECORATION, FAINT)));
     }
 }
@@ -64,7 +64,7 @@ pub fn guide(p: &Painter, axis: &Axis, top: f32, bottom: f32, time: f32) {
 /// The playhead's line. Drawn before the keys, so a key under it stays readable.
 pub fn playhead_line(p: &Painter, axis: &Axis, top: f32, bottom: f32, time: f32) {
     let x = axis.x(time);
-    if axis.shows(x, 1.0) {
+    if axis.in_view(x, 1.0) {
         p.line_segment([pos2(x, top), pos2(x, bottom)], Stroke::new(PLAYHEAD_LINE, ACCENT));
     }
 }
@@ -72,7 +72,7 @@ pub fn playhead_line(p: &Painter, axis: &Axis, top: f32, bottom: f32, time: f32)
 /// The playhead's head on the ruler `strip`, with `text` (the frame or the time) in it.
 pub fn playhead(p: &Painter, strip: Rect, axis: &Axis, time: f32, text: &str) {
     let x = axis.x(time);
-    if !axis.shows(x, 1.0) {
+    if !axis.in_view(x, 1.0) {
         return;
     }
     let galley = p.layout_no_wrap(text.to_string(), FontId::new(text::SMALL, medium()), BACKGROUND);
