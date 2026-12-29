@@ -240,6 +240,6 @@ fn only_the_frame_that_shows_is_on_in_a_psd() {
 fn the_export_card_has_room_for_every_type() {
     let longest = ExportFmt::ALL.map(|f| f.rows() + f.rows_to_keep());
     assert!(longest.iter().all(|rows| *rows == longest[0]), "{longest:?}");
-    assert_eq!(ExportFmt::Psd.rows_to_keep(), 3, "a PSD has no size, colours or depth");
+    assert_eq!(ExportFmt::Psd.rows_to_keep(), 4, "a PSD has no size, profile, indexed colours or depth");
     assert_eq!(ExportFmt::Png.rows_to_keep(), 0);
 }

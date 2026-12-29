@@ -49,9 +49,10 @@ fn moving_a_slot_changes_no_picture_and_removing_one_goes_to_the_nearest() {
 #[test]
 fn a_new_slot_never_gets_the_number_of_one_that_is_gone() {
     let was = Slots::of(&[RED, BLACK]);
-    let now = was.without(1).unwrap().added(BLUE).unwrap();
+    let dark = [0, 0, 200];
+    let now = was.without(1).unwrap().added(dark).unwrap();
     assert!(!was.all_in(&now));
-    assert_eq!(was.changes(&now).one(BLACK), BLUE, "the nearest left, not the slot in its place: {now:?}");
+    assert_eq!(was.changes(&now).one(BLACK), dark, "the nearest left, not the slot in its place: {now:?}");
     assert_eq!(was.changes(&was.without(1).unwrap().added(WHITE).unwrap()).one(BLACK), RED);
 }
 

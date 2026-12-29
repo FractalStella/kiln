@@ -160,7 +160,8 @@ fn a_wire_goes_to_the_dot_it_is_let_go_on() {
     assert_eq!(to(paint, colours, End::Node(recolour), None), Ok(Dot::nth(1)));
     assert!(to(paint, colours, End::Node(recolour), Some(Dot::Main)).is_err(), "colours do not go into a picture dot");
     assert_eq!(to(paint, picture_of(one), End::Canvas(two), None), Ok(Dot::NEW_LAYER));
-    assert!(to(paint, colours, End::Canvas(two), None).is_err(), "a canvas takes only pictures");
+    assert_eq!(to(paint, colours, End::Canvas(two), None), Ok(Dot::Palette));
+    assert_eq!(to(paint, colours, End::Canvas(two), Some(Dot::NEW_LAYER)), Ok(Dot::Palette), "colours are no layer");
     let page = Held { way: Way::Out, ..picture_of(one) };
     assert_eq!(to(paint, page, End::Canvas(two), None), Ok(Dot::Main));
     assert!(to(paint, page, End::Node(palette), None).is_err(), "a pin only says which page is next");

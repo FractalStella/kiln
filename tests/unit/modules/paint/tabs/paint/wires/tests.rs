@@ -352,6 +352,7 @@ fn canvases_on_one_palette_change_with_it() {
         run(b);
         ids.iter().all(|id| b.paint.canvases.docs.get(id).is_some_and(|d| d.stack.colours.is_some()))
     });
+    b.frames(1);
     assert_eq!((first(&b, ids[0]), first(&b, ids[1])), (RED, BLUE));
     assert_eq!(b.paint.joined.links.arrows.iter().filter(|a| a.into == Dot::Palette).count(), 2, "the canvases hold their wires");
     // Both slots change places with others, which matching by colour would get wrong.
