@@ -172,19 +172,32 @@ impl Paint {
             if fmt.has_times() && sizes.len() > 1 {
                 crate::theme::kit::prop_row(ui, "Size", "", |ui| crate::theme::segmented(ui, &mut times, &sizes));
             }
-            // Colour profile and depth (QA-0209).
-            if fmt.has_profile() && !linear {
-                crate::theme::kit::prop_row(ui, "Colours", "The colour profile written into the file", |ui| {
-                    crate::theme::kit::ComboBox::from_id_salt("paint_export_space").selected_text(colour.space.label()).show_ui(ui, |ui| {
-                        for s in crate::util::colour_space::Space::ALL {
-                            crate::theme::kit::selectable_value(ui, &mut colour.space, s, s.label());
-                        }
-                    });
+            if fmt.has_palette() {
+                let (off, tip) =
+                    ("Index this canvas's colours first, in the menu of its palette", "The file holds the palette, in its order");
+                crate::theme::enabled_group(ui, d.stack.colours.is_some(), off, |ui| {
+                    crate::theme::kit::switch(ui, &mut colour.indexed, "Indexed colours", tip);
                 });
             }
-            if fmt.has_deep() {
-                crate::theme::kit::switch(ui, &mut colour.deep, "16-bit", "");
-            }
+            // Colour profile and depth (QA-0209).
+            let whole = !(fmt.has_palette() && colour.indexed && d.stack.colours.is_some());
+            crate::theme::enabled_group(ui, whole, "An indexed file has 8-bit sRGB colours", |ui| {
+                if fmt.has_profile() && !linear {
+                    crate::theme::kit::prop_row(ui, "Colours", "The colour profile written into the file", |ui| {
+                        crate::theme::kit::ComboBox::from_id_salt("paint_export_space").selected_text(colour.space.label()).show_ui(
+                            ui,
+                            |ui| {
+                                for s in crate::util::colour_space::Space::ALL {
+                                    crate::theme::kit::selectable_value(ui, &mut colour.space, s, s.label());
+                                }
+                            },
+                        );
+                    });
+                }
+                if fmt.has_deep() {
+                    crate::theme::kit::switch(ui, &mut colour.deep, "16-bit", "");
+                }
+            });
             end.main(format!("Export {}…", fmt.label()));
         });
         self.canvases.export_pick = (picked, quality, colour, times);

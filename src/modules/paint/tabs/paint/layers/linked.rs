@@ -171,11 +171,15 @@ impl Stack {
     /// Gives layer `k` the picture that came in: no undo step, as undo goes by the canvas it came from. The part of the
     /// canvas that may look different now, or None when it is the picture it had.
     pub fn fill_linked(&mut self, live: &mut PixBuf, k: usize, px: Vec<u8>) -> Option<Rect> {
+        let mut img = Img { w: live.w, h: live.h, d: px };
+        if let Some(c) = &self.colours {
+            c.take_in(&mut img);
+        }
         let here = k == self.active && !self.mask_edit;
         let buf = if here { live } else { self.list[k].buf.as_mut()? };
-        // One that was never current has no colours lent, or those of a lock that is gone.
+        // One that was never current has no colours lent, or those of a palette that is gone.
         buf.colours.clone_from(&self.colours);
-        let (area, all) = (buf.replace_part_quiet(px)?, buf.full());
+        let (area, all) = (buf.replace_part_quiet(img.d)?, buf.full());
         // Effects reach past the pixels they are made from.
         Some(if self.list.iter().any(|l| l.effects.any()) { all } else { area })
     }

@@ -241,3 +241,21 @@ fn the_order_of_wires_into_one_dot_is_kept() {
     l.put(&after, |_| true);
     assert_eq!(order(&l), from[1..], "redo");
 }
+
+#[test]
+fn a_canvas_may_take_the_palette_made_from_it() {
+    let mut l = Links::default();
+    let node = l.add_node(Kind::Palette, [0, 0], 100);
+    l.connect(End::Canvas(1), End::Node(node)).unwrap();
+    let wire = |from: End| Arrow { into: Dot::Palette, ..Arrow::new(from, End::Canvas(1)) };
+    assert!(l.refuses(&wire(End::Canvas(2))).is_some(), "a picture is no palette");
+    l.join(wire(End::Node(node))).unwrap();
+    assert!(l.colours_a_canvas(node) && !l.holds(End::Node(node)));
+    assert!(l.starts(1), "no picture comes in");
+    // Kept, its colours no longer follow the picture, so what is made of them can go there too.
+    let shades = l.add_node(Kind::Shades, [0, 0], 100);
+    l.connect(End::Node(node), End::Node(shades)).unwrap();
+    assert!(l.refuses(&wire(End::Node(shades))).is_some());
+    l.node_mut(node).unwrap().hold(super::super::slots::Slots::of(&[[1, 2, 3]]));
+    assert!(l.refuses(&wire(End::Node(shades))).is_none());
+}

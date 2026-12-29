@@ -1,3 +1,4 @@
+use super::super::slots::Slots;
 use super::*;
 
 /// The booklet of the pictures and the tests: a cover, pages of panels and a back cover, joined in order.
@@ -159,12 +160,14 @@ fn a_wire_goes_to_the_dot_it_is_let_go_on() {
     assert_eq!(to(paint, colours, End::Node(recolour), None), Ok(Dot::nth(1)));
     assert!(to(paint, colours, End::Node(recolour), Some(Dot::Main)).is_err(), "colours do not go into a picture dot");
     assert_eq!(to(paint, picture_of(one), End::Canvas(two), None), Ok(Dot::NEW_LAYER));
-    assert!(to(paint, colours, End::Canvas(two), None).is_err(), "a canvas takes only pictures");
+    assert_eq!(to(paint, colours, End::Canvas(two), None), Ok(Dot::Palette));
+    assert_eq!(to(paint, colours, End::Canvas(two), Some(Dot::NEW_LAYER)), Ok(Dot::Palette), "colours are no layer");
     let page = Held { way: Way::Out, ..picture_of(one) };
     assert_eq!(to(paint, page, End::Canvas(two), None), Ok(Dot::Main));
     assert!(to(paint, page, End::Node(palette), None).is_err(), "a pin only says which page is next");
     // A refusal says why, and what to do instead.
-    let why = to(paint, colours, End::Canvas(two), None).unwrap_err();
+    let mask = Held { end: End::Node(paint.joined.links.add_node(Kind::LightMask, [400, 500], 100)), ..colours };
+    let why = to(paint, mask, End::Canvas(two), None).unwrap_err();
     assert!(why.ends_with("join this to a node instead"), "{why}");
     let why = to(paint, colours, End::Node(recolour), Some(Dot::Main)).unwrap_err();
     assert_eq!(why, "That dot does not take a palette: drop the wire on the node itself");
@@ -362,5 +365,54 @@ fn shots_paint_node_menu() {
             }
             driver.save(&dir.join(format!("window_paint_node_menu_{name}.png")));
         }
+    }
+}
+
+/// Two sprites on one Palette node, then the same after two of its colours changed.
+#[test]
+#[ignore = "screenshots: tools/shots.sh"]
+fn shots_paint_indexed() {
+    // A sprite of 16 pixels a side, each drawn as a square of this many.
+    const DOT: i32 = 16;
+    const SIDE: i32 = 16 * DOT;
+    const INKS: [[u8; 3]; 4] = [[38, 43, 68], [190, 74, 47], [254, 174, 52], [234, 212, 170]];
+    const NEW: [[u8; 3]; 4] = [[38, 43, 68], [0, 135, 81], [99, 199, 77], [234, 212, 170]];
+    let sprite = |ink: fn(i32, i32) -> usize| -> Vec<u8> {
+        let at = |k: i32| ink(k % SIDE / DOT - 8, k / SIDE / DOT - 8);
+        (0..SIDE * SIDE).map(|k| INKS[at(k)]).flat_map(|[r, g, b]| [r, g, b, 255]).collect()
+    };
+    for (name, colours) in [("paint_indexed", INKS), ("paint_indexed_changed", NEW)] {
+        crate::test_support::shots::window(name, |gpu, rs| {
+            let (mut paint, mut shared) = (Paint::new(gpu, rs), Shared::default());
+            let mut cx = TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 };
+            let ball = sprite(|x, y| match x * x + y * y {
+                0..16 => 2,
+                16..36 => 1,
+                36..49 => 0,
+                _ => 3,
+            });
+            let bricks = sprite(|x, y| match (x + (y.div_euclid(4) & 1) * 4).rem_euclid(8) {
+                _ if y % 4 == 0 => 0,
+                0 => 0,
+                _ => 1 + usize::from(y.rem_euclid(4) == 1),
+            });
+            let ids = [("Ball", ball), ("Bricks", bricks)].map(|(name, px)| paint.add_tex(&mut cx, name, SIDE, SIDE, px));
+            paint.board.board_on = true;
+            let node = paint.joined.links.add_node(Kind::Palette, [140, 380], SIDE);
+            paint.joined.links.node_mut(node).unwrap().hold(Slots::of(&INKS));
+            for id in ids {
+                paint.joined.wanted.push(Want::Link(Arrow { into: Dot::Palette, ..Arrow::new(End::Node(node), End::Canvas(id)) }));
+            }
+            paint.show_panel("palettes");
+            move |ui, gpu, rs| {
+                drawn(&mut paint, ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 });
+                // Both canvases are on it: now its colours change.
+                let node = paint.joined.links.node(node).cloned().unwrap();
+                if paint.joined.links.arrows.len() == 2 && node.slots.as_ref().is_some_and(|h| h.colours != colours) {
+                    let slots = Slots::of(&INKS).placed(&colours).unwrap();
+                    paint.joined.links.node_mut(node.id).unwrap().hold(slots);
+                }
+            }
+        });
     }
 }

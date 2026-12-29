@@ -651,29 +651,36 @@ pub fn resize_bicubic(img: &Img, w: i32, h: i32) -> Img {
     });
     o
 }
-pub fn quantize_palette(img: &mut Img, pal: &[[u8; 3]]) {
-    if pal.is_empty() {
-        return;
-    }
-    img.d.par_chunks_mut(8192).for_each(|chunk| {
-        let mut cache: HashMap<u32, [u8; 3]> = HashMap::new();
-        for p in chunk.chunks_mut(4) {
-            if p[3] == 0 {
-                continue;
-            }
-            let key = (p[0] as u32) << 16 | (p[1] as u32) << 8 | p[2] as u32;
-            let r = *cache.entry(key).or_insert_with(|| {
-                *pal.iter()
-                    .min_by_key(|c| {
-                        (c[0] as i32 - p[0] as i32).pow(2) + (c[1] as i32 - p[1] as i32).pow(2) + (c[2] as i32 - p[2] as i32).pow(2)
-                    })
-                    .unwrap()
-            });
-            p[0] = r[0];
-            p[1] = r[1];
-            p[2] = r[2];
+/// Work on colours is shared out in pieces of this many bytes, whole pixels.
+const PIECE: usize = 4 * 4096;
+
+/// Gives every pixel that is not clear the colour `f` says, asking once for each colour of a piece.
+pub fn map_colours(px: &mut [u8], f: impl Fn([u8; 3]) -> [u8; 3] + Sync) {
+    px.par_chunks_mut(PIECE).for_each(|piece| {
+        let mut known: HashMap<[u8; 3], [u8; 3]> = HashMap::new();
+        // Pixels beside each other are mostly the same.
+        let mut last: Option<([u8; 3], [u8; 3])> = None;
+        for p in piece.chunks_exact_mut(4).filter(|p| p[3] > 0) {
+            let c = [p[0], p[1], p[2]];
+            let to = match last {
+                Some((from, to)) if from == c => to,
+                _ => *known.entry(c).or_insert_with(|| f(c)),
+            };
+            last = Some((c, to));
+            p[..3].copy_from_slice(&to);
         }
     });
+}
+/// How far two colours are apart, squared.
+pub fn apart(a: [u8; 3], b: [u8; 3]) -> i32 {
+    a.iter().zip(b).map(|(a, b)| (i32::from(*a) - i32::from(b)).pow(2)).sum()
+}
+/// The place in `list` of the colour nearest to `c`.
+pub fn nearest_of(list: &[[u8; 3]], c: [u8; 3]) -> Option<usize> {
+    (0..list.len()).min_by_key(|k| apart(list[*k], c))
+}
+pub fn quantize_palette(img: &mut Img, pal: &[[u8; 3]]) {
+    map_colours(&mut img.d, |c| nearest_of(pal, c).map_or(c, |k| pal[k]));
 }
 pub fn quantize_median(img: &mut Img, n: usize) {
     let p = crate::util::color::main_colours(&img.d, n);

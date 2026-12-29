@@ -227,7 +227,7 @@ pub static GROUPS: &[Group] = &[
         icon: "swatches",
         what: "Palette swap, fewer colours",
         offers: &[
-            node(Kind::Palette, "The main colours of a picture", "swatches colours extract"),
+            node(Kind::Palette, "Colours canvases and nodes share", "swatches colours extract"),
             node(Kind::Shades, "Steps from light to dark", "shades tints ramp"),
             node(Kind::Index, "Only a few colours, with dither", "limit palette quantise reduce colours indexed colour"),
             pick(Kind::Recolour, 2, "Each colour into one of a palette", "swap", "team colours variant swap in order recolour"),

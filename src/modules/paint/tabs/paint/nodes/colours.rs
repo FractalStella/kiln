@@ -1,5 +1,6 @@
 //! The nodes that give a picture other colours: a palette's, in one of several ways, or the mood of another picture.
 use super::super::ops::{self, Img, bayer_t};
+use super::super::slots::Slots;
 use super::masks::Mask;
 use super::telling::light;
 use crate::util::color::{apart, luma, main_colours_by_share};
@@ -120,11 +121,12 @@ fn moved(img: &mut Img, to: &Mood) {
     });
 }
 
-/// The picture in only the colours of `palette`; `dither` (0 to 1) mixes them in a fine pattern where it has others.
-pub(super) fn index(img: &mut Img, palette: &[[u8; 3]], dither: f32) {
-    if dither > 0.0 && !palette.is_empty() {
+/// The picture in only the colours of `palette`; `dither` (0 to 1) mixes them in a fine pattern where it has others. Each
+/// pixel goes to the slot that began nearest to it, so a slot whose colour is changed takes its pixels along.
+pub(super) fn index(img: &mut Img, palette: &Slots, dither: f32) {
+    if dither > 0.0 && !palette.colours.is_empty() {
         // As far as two colours of an even palette of this size are from each other.
-        let step = 255.0 / (palette.len() as f32).cbrt() * dither;
+        let step = 255.0 / (palette.colours.len() as f32).cbrt() * dither;
         let w = img.w.max(1) as usize;
         img.d.par_chunks_mut(w * 4).enumerate().for_each(|(y, row)| {
             for (x, p) in row.chunks_exact_mut(4).enumerate() {
@@ -135,7 +137,7 @@ pub(super) fn index(img: &mut Img, palette: &[[u8; 3]], dither: f32) {
             }
         });
     }
-    ops::quantize_palette(img, palette);
+    palette.index(img);
 }
 
 /// Where each ink prints: every pixel goes to the ink nearest to it.

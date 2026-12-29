@@ -163,11 +163,13 @@ impl Paint {
         let right = !flip;
         // Rows of dots from the top of a side, with `out` as far as their names reach. Many of them stand closer, not
         // below the canvas.
+        // The palette it takes is the last row coming in.
         let mut rows = |way: Way, right: bool, out: f32, all: Vec<Dot>| {
             let (out, row, room) = if named && free(right, out) { (out, ROW, out - NAME_PAD) } else { (DOT_OUT, TIGHT_ROW, 0.0) };
             let row = row.min(head.edge.y / all.len() as f32);
             for (n, dot) in all.into_iter().enumerate() {
-                place(way, dot, Carries::Picture, (right, head.edge.x, out), -row * (n as f32 + 0.5), room);
+                let carries = if dot == Dot::Palette { Carries::Colours } else { Carries::Picture };
+                place(way, dot, carries, (right, head.edge.x, out), -row * (n as f32 + 0.5), room);
             }
         };
         // The whole picture, then the layers that have a dot of their own.
@@ -176,7 +178,7 @@ impl Paint {
         rows(Way::Give, right, out, [Dot::Main].into_iter().chain(given).collect());
         // Its linked layers as the Layers panel lists them, then the dot that adds one.
         let layers = arrows.iter().filter(|a| a.to == End::Canvas(id)).map(|a| a.into).filter(|d| matches!(d, Dot::Layer(_)));
-        rows(Way::In, !right, NAMED_OUT, layers.chain([Dot::NEW_LAYER]).collect());
+        rows(Way::In, !right, NAMED_OUT, layers.chain([Dot::NEW_LAYER, Dot::Palette]).collect());
     }
 
     /// The layers of a canvas with a dot beside it: those the Layers panel gave one, and those a wire leaves from.
@@ -349,6 +351,7 @@ impl Paint {
                 return match spot.dot {
                     _ if spot.carries == Carries::Page => String::new(),
                     Dot::NEW_LAYER => ADDS.into(),
+                    Dot::Palette => "Palette".into(),
                     Dot::Layer(uid) => {
                         let name = self.row(id, uid).map_or(GONE, |r| r.name.as_str());
                         if spot.wire.is_some_and(|w| w.guide) { format!("{name}, guide") } else { name.into() }

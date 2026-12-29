@@ -157,7 +157,7 @@ fn a_cut_wire_leaves_the_picture_and_undo_brings_it_back() {
     b.wire(ids[0], ids[1]);
     let Dot::Layer(uid) = b.paint.joined.links.arrows[0].into else { panic!("a wire into a canvas goes to a layer") };
     let cx = TabCtx { gpu: &b.gpu, rs: &b.rs, shared: &mut b.shared, dt: 0.016 };
-    b.paint.unwire(&cx, &mut None, ids[1], uid);
+    b.paint.unwire(&cx, &mut None, ids[1], Dot::Layer(uid));
     b.frames(1);
     assert!(b.paint.joined.links.arrows.is_empty());
     assert!(b.kind(ids[1]) == LayerKind::Pixels);
@@ -344,7 +344,7 @@ fn a_wire_into_a_closed_canvas_is_cut() {
     let kept = Paint::save_stack(&b.paint.canvases.pngs, &d.stack, &d.buf, None).unwrap().unwrap();
     b.paint.canvases.kept.insert(ids[1], kept);
     let cx = TabCtx { gpu: &b.gpu, rs: &b.rs, shared: &mut b.shared, dt: 0.016 };
-    b.paint.unwire(&cx, &mut None, ids[1], uid);
+    b.paint.unwire(&cx, &mut None, ids[1], Dot::Layer(uid));
     b.frames(2);
     assert!(b.paint.joined.links.arrows.is_empty());
 }
@@ -359,4 +359,43 @@ fn a_booklet_node_reads_the_pages_joined_with_its_own() {
     b.paint.board.board_on = true;
     b.until(|b| matches!(b.paint.joined.nodes.made(book), Some(nodes::Made::Print(_))));
     assert!(b.paint.has_book_node(ids[0]) && b.paint.has_book_node(ids[1]));
+}
+
+#[test]
+fn canvases_on_one_palette_change_with_it() {
+    let (mut b, ids) = Bench::new(&[RED, BLUE]);
+    let node = b.paint.joined.edit().add_node(Kind::Palette, [0, 0], SIDE);
+    let three = Slots::of(&[[255, 0, 0], [0, 0, 255], [0, 0, 0]]);
+    b.paint.joined.edit().node_mut(node).unwrap().hold(three.clone());
+    for id in &ids {
+        b.paint.joined.wanted.push(links_ui::Want::Link(Arrow {
+            from: End::Node(node),
+            out: Dot::Main,
+            to: End::Canvas(*id),
+            into: Dot::Palette,
+            guide: false,
+        }));
+    }
+    let run = |b: &mut Bench| {
+        let mut cx = TabCtx { gpu: &b.gpu, rs: &b.rs, shared: &mut b.shared, dt: 0.016 };
+        let mut doc = None;
+        b.paint.run_links(&mut cx, &mut doc);
+    };
+    let first = |b: &Bench, id: u32| b.paint.canvases.docs[&id].stack.pixels(0, &b.paint.canvases.docs[&id].buf).get(0, 0);
+    b.until(|b| {
+        run(b);
+        ids.iter().all(|id| b.paint.canvases.docs.get(id).is_some_and(|d| d.stack.colours.is_some()))
+    });
+    b.frames(1);
+    assert_eq!((first(&b, ids[0]), first(&b, ids[1])), (RED, BLUE));
+    assert_eq!(b.paint.joined.links.arrows.iter().filter(|a| a.into == Dot::Palette).count(), 2, "the canvases hold their wires");
+    // Both slots change places with others, which matching by colour would get wrong.
+    b.paint.joined.edit().node_mut(node).unwrap().hold(three.placed(&[[0, 0, 255], [255; 3], [0, 0, 0]]).unwrap());
+    b.until(|b| first(b, ids[0]) == BLUE && first(b, ids[1]) == WHITE);
+    let mut d = b.paint.canvases.docs.remove(&ids[1]).unwrap();
+    assert!(d.stack.undo(&mut d.buf), "back to before the wire");
+    assert_eq!((d.buf.get(0, 0), d.stack.colours.is_none()), (BLUE, true));
+    b.paint.canvases.docs.insert(ids[1], d);
+    b.frames(1);
+    assert_eq!(b.paint.joined.links.arrows.iter().filter(|a| a.into == Dot::Palette).count(), 1, "its wire went too");
 }

@@ -50,10 +50,10 @@ fn an_indexed_picture_has_only_the_palette_and_dither_mixes_it() {
     let palette = [[0, 0, 0], [255, 255, 255]];
     let grey = || Img { w: 16, h: 16, d: [128, 128, 128, 255].repeat(256) };
     let mut plain = grey();
-    index(&mut plain, &palette, 0.0);
+    index(&mut plain, &Slots::of(&palette), 0.0);
     assert!(colours(&plain).windows(2).all(|p| p[0] == p[1]));
     let mut mixed = grey();
-    index(&mut mixed, &palette, 1.0);
+    index(&mut mixed, &Slots::of(&palette), 1.0);
     let light = colours(&mixed).iter().filter(|c| **c == palette[1]).count();
     assert!((96..=160).contains(&light), "{light} of 256");
     assert!(colours(&mixed).iter().all(|c| palette.contains(c)));

@@ -245,7 +245,8 @@ impl Paint {
         match pressed {
             Some(Press::Pick(c)) => self.set_color(1, c),
             Some(Press::Second(c)) => self.set_color(2, c),
-            Some(Press::Remove(_)) | None => {}
+            // Only the palette's own swatches can be edited.
+            Some(Press::Remove(_) | Press::Change(..) | Press::Move(..)) | None => {}
         }
     }
 

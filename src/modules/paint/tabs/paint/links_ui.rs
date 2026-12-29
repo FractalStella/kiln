@@ -96,10 +96,10 @@ pub(super) enum Want {
     Palette(Vec<[u8; 3]>),
     /// Lay a wire into a canvas, which makes a layer there or changes where one comes from.
     Link(Arrow),
-    /// Take the wire off a layer.
+    /// Take the wire off a layer, or off a canvas's colours.
     Unlink {
         canvas: u32,
-        layer: u32,
+        dot: Dot,
     },
     /// A new canvas as large as what the dot `from` belongs to, joined to it.
     Canvas {
@@ -144,7 +144,7 @@ impl Joined {
         }
         read(&mut self.links)
     }
-    /// Takes the wire `was` off and lays `new`. A wire into a canvas belongs to a layer there, so that waits until the
+    /// Takes the wire `was` off and lays `new`. A wire into a canvas belongs to a layer or the colours there, so that waits until the
     /// canvas is at hand (`run_links`).
     fn rewire(&mut self, was: Option<Arrow>, new: Option<Arrow>) {
         if was == new {
@@ -153,16 +153,16 @@ impl Joined {
         // A layer that gets another picture keeps its place.
         let kept = was.zip(new).is_some_and(|(was, new)| (was.to, was.into) == (new.to, new.into));
         match was {
-            Some(Arrow { to: End::Canvas(canvas), into: Dot::Layer(layer), .. }) => {
+            Some(Arrow { to: End::Canvas(canvas), into: dot, .. }) if dot.is_held() => {
                 if !kept {
-                    self.wanted.push(Want::Unlink { canvas, layer });
+                    self.wanted.push(Want::Unlink { canvas, dot });
                 }
             }
             Some(was) => self.edit().cut(was),
             None => {}
         }
         match new {
-            Some(new) if matches!(new.into, Dot::Layer(_)) => self.wanted.push(Want::Link(new)),
+            Some(new) if new.into.is_held() => self.wanted.push(Want::Link(new)),
             // `wire_to` asked the rules.
             Some(new) => _ = self.edit().join(new),
             None => {}
@@ -237,6 +237,7 @@ impl Paint {
     fn passes(&self, held: Held) -> &'static [Carries] {
         match held.end {
             End::Canvas(_) if held.way == Way::Give => &[Carries::Picture],
+            End::Canvas(_) if held.dot == Dot::Palette => &[Carries::Colours],
             End::Canvas(_) if held.dot == Dot::NEW_LAYER => &[Carries::Picture, Carries::Correction],
             End::Canvas(id) if held.dot.layer().is_some() => {
                 let corrects = held.dot.layer().and_then(|uid| self.row(id, uid)).is_some_and(|r| r.corrects);
@@ -267,8 +268,9 @@ impl Paint {
             _ if end == held.end => return Err("A wire joins two different things: drop it on another canvas or node".into()),
             End::Canvas(_) if held.way.goes_out() => match dot.filter(|d| matches!(d, Dot::Layer(_))) {
                 _ if passes.contains(&Carries::Page) => Dot::Main,
+                _ if passes == [Carries::Colours] => Dot::Palette,
                 _ if !passes.iter().any(|w| w.makes_layer()) => {
-                    return Err("A canvas takes only pictures and corrections: join this to a node instead".into());
+                    return Err("A canvas takes only pictures, corrections and palettes: join this to a node instead".into());
                 }
                 Some(dot) if !fits(self.passes(Held { end, way: Way::In, dot })) => {
                     return Err("Pictures go to picture layers, corrections to correction layers: drop it on Add a picture".into());
@@ -438,6 +440,9 @@ impl Paint {
             (End::Canvas(_), Way::Give) => "Drag to a canvas or a node, click to add one",
             (End::Canvas(_), Way::In) if dot.adds => "Drag to the canvas whose picture you want here as a layer, click to add one",
             (End::Canvas(_), Way::In) if dot.carries == Carries::Picture => "Drag to the canvas this layer comes from, click to add one",
+            (End::Canvas(_), Way::In) if dot.dot == Dot::Palette => {
+                "Drag to the palette this canvas takes its colours from, click to add one"
+            }
             (End::Canvas(_), Way::In) => "Drag to the page before, click to add one",
             (End::Node(_), Way::Out | Way::Give) => "Drag to a dot of the same shape, click to add a node",
             (End::Node(_), Way::In) => "Drag to what goes in, click to add it",
@@ -487,7 +492,7 @@ impl Paint {
             return;
         };
         // Let go on the canvas it was a layer of, the wire is as it was.
-        let back = |end: End, dot: Option<Dot>| was.filter(|w| w.to == end && matches!(w.into, Dot::Layer(_)) && dot.is_none());
+        let back = |end: End, dot: Option<Dot>| was.filter(|w| w.to == end && w.into.is_held() && dot.is_none());
         let target = self.target_at(at, from).map(|(end, dot)| back(end, dot).map_or_else(|| self.wire_to(from, end, dot), Ok));
         if down {
             let into = match &target {
@@ -547,6 +552,7 @@ impl Paint {
             match (from, way) {
                 (End::Canvas(_), Way::Out) => "Next page",
                 (End::Canvas(_), Way::In) if passes.contains(&Carries::Picture) => "Add a picture",
+                (End::Canvas(_), Way::In) if passes == [Carries::Colours] => "Take colours from",
                 (End::Canvas(_), Way::In) => "Page before",
                 (End::Canvas(_), Way::Give) => "Use this picture",
                 (End::Node(_), Way::In) => "Join to this node",
@@ -643,8 +649,10 @@ impl Paint {
             offer.set_up(n, self.col.c1);
         }
         // The menu offers only kinds that can be joined, and those that make a picture of nothing.
-        if let Ok(new) = self.wire_to(held, End::Node(id), None) {
-            let _ = self.joined.edit().join(new);
+        match self.wire_to(held, End::Node(id), None) {
+            Ok(new) if new.into == Dot::Palette => self.joined.wanted.push(Want::Link(new)),
+            Ok(new) => _ = self.joined.edit().join(new),
+            Err(_) => {}
         }
         if offer.kind() == Kind::Note {
             self.joined.writing = Some(id);
@@ -676,7 +684,7 @@ impl Paint {
                     self.note("The node's colours are the palette");
                 }
                 Want::Link(arrow) => self.wire_into(cx, doc, arrow),
-                Want::Unlink { canvas, layer } => self.unwire(cx, doc, canvas, layer),
+                Want::Unlink { canvas, dot } => self.unwire(cx, doc, canvas, dot),
                 Want::Canvas { from, place } => self.add_canvas(cx, from, place),
                 Want::Copy(node) => self.copy_picture(cx, node),
             }
@@ -873,7 +881,8 @@ impl Paint {
         self.joined.forms.retain(|id, _| ids.contains(id));
         if !self.board.board_on {
             // Put away in the middle of a drag or a note, what was done so far is the step.
-            (self.joined.held, self.joined.writing) = (false, None);
+            // A palette's colour may still be dragged in the Palettes panel, which is one step too.
+            (self.joined.held, self.joined.writing) = (ctx.input(|i| i.pointer.any_down()), None);
             ids = links.feeding();
         }
         for id in ids {
