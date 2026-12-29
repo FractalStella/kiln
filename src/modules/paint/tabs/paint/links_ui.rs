@@ -365,6 +365,9 @@ impl Paint {
         let target = self.end_at(at).filter(|t| *t != from);
         let ends = |t: End| if way.goes_out() { (from, t) } else { (t, from) };
         let refused = target.and_then(|t| {
+            if way == Way::Give && matches!((from, t), (End::Canvas(_), End::Canvas(_))) {
+                return Some("This arrow goes to a node: pages are joined from the side of a canvas");
+            }
             let (a, b) = ends(t);
             self.joined.links.refuses(a, b)
         });

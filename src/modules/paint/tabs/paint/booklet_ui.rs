@@ -25,6 +25,8 @@ const AT_ONCE: usize = 3;
 /// The camera: how it looks down, how wide it sees, and the room it leaves round the open booklet.
 const PITCH: f32 = 1.05;
 const PITCHES: [f32; 2] = [0.2, 1.5];
+/// How near and how far a pinch takes the camera, within its planes.
+const DISTANCES: [f32; 2] = [0.2, 50.0];
 const FOV: f32 = 0.6;
 const ROOM: f32 = 1.3;
 const SLIDER_W: f32 = 180.0;
@@ -275,7 +277,7 @@ impl Preview {
             let pinch = ctx.input(|i| i.zoom_delta());
             if scroll.wheel != 0.0 || scroll.pan != egui::Vec2::ZERO || pinch != 1.0 {
                 self.cam.zoom(scroll.wheel);
-                self.cam.dist /= pinch;
+                self.cam.dist = (self.cam.dist / pinch).max(DISTANCES[0]).min(DISTANCES[1]);
                 self.cam.pan(scroll.pan.x, scroll.pan.y, rect.height());
                 self.fitted = false;
             }
