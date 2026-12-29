@@ -30,6 +30,10 @@ use std::time::Instant;
 
 /// What only the program knows.
 pub trait Program {
+    /// Its name, on every window.
+    fn name(&self) -> &str {
+        "Kiln"
+    }
     /// Every kind of module.
     fn kinds(&self) -> &[&'static Kind];
     /// Draws Home.
@@ -393,11 +397,10 @@ impl KilnWindow {
                 let kind = about.and_then(|id| self.open.get(id)).map(|opened| opened.kind.id);
                 (self.help, self.over) = (Some(Help::about(kind)), here);
             }
-            Request::Settings => {
-                if let Some(kind) = self.program.settings(None) {
-                    self.show_kind(kind, ctx);
-                }
-            }
+            Request::Settings => match self.program.settings(None) {
+                Some(kind) => _ = self.show_kind(kind, ctx),
+                None => self.say(Level::Info, "This Kiln has no page with settings"),
+            },
             Request::Messages => (self.page_of_messages, self.over) = (true, here),
             Request::Project(folder) => self.leave(Act::Project(folder), ctx),
             Request::Quit => self.leave(Act::Quit, ctx),
@@ -488,7 +491,7 @@ impl KilnWindow {
     /// Names the window after the file and the project.
     fn set_title(&mut self, ctx: &Context) {
         let file = self.open.shown().map(|opened| if opened.is_unsaved() { format!("• {}", opened.name()) } else { opened.name() });
-        let parts = [file, self.project.as_ref().map(|project| project.about.name.clone()), Some("Kiln".into())];
+        let parts = [file, self.project.as_ref().map(|project| project.about.name.clone()), Some(self.program.name().into())];
         let title = parts.into_iter().flatten().collect::<Vec<_>>().join(" - ");
         if title != self.title {
             ctx.send_viewport_cmd(ViewportCommand::Title(title.clone()));

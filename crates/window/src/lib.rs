@@ -28,4 +28,4 @@ mod window;
 
 pub use messages::Level;
 pub use module::{Files, Kind, Module, Now, Request, Requests, Work, Write};
-pub use window::{KilnWindow, Place, Program};
+pub use window::{KilnWindow, LEAST, Place, Program};

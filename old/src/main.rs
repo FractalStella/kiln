@@ -1,14 +1,8 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
-use eframe::wgpu;
-use kiln_rs::{gfx::rig2d::model, import, shell, shot};
+use kiln_rs::{gfx::rig2d::model, import, shot};
 
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
-    let _ = kiln_rs::update::own_exe();
-    // git runs Kiln as its merge driver for every merged file (kiln_merge::install_driver_once).
-    if args.get(1).map(String::as_str) == Some(kiln_rs::project::repo::kiln_merge::DRIVER_FLAG) {
-        std::process::exit(kiln_rs::project::repo::kiln_merge::run_driver(&args[2..]));
-    }
     if cfg!(windows)
         && let Ok(exe) = std::env::current_exe()
         && kiln_rs::winsetup::handle(kiln_rs::winsetup::asked(&exe, &args), kiln_rs::update::VERSION)
@@ -56,8 +50,6 @@ fn main() -> anyhow::Result<()> {
         }
         return Ok(());
     }
-    let (mut open, mut auto, mut tab) = (None, None, None);
-    let mut module = None;
     // Used by tools/build_engine.sh and tools/build_templates.sh: Kiln's logo in place of Godot's default pictures.
     #[cfg(feature = "m-engine")]
     if args.len() >= 3 && args[1] == "--brand-godot" {
@@ -78,69 +70,8 @@ fn main() -> anyhow::Result<()> {
         kiln_rs::dap::serve(std::io::BufReader::new(std::io::stdin()), std::io::stdout());
         return Ok(());
     }
-    let mut it = args.iter().skip(1);
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            "--auto-shot" => {
-                let p = it.next().map(std::path::PathBuf::from);
-                if cfg!(feature = "dev") {
-                    auto = p;
-                }
-            }
-            "--tab" => tab = it.next().cloned(),
-            "--module" => module = it.next().cloned(),
-            _ => open = Some(std::path::PathBuf::from(a)),
-        }
-    }
-    let test_mode = auto.is_some() || kiln_rs::dev_env("KILN_INPUT").is_ok();
-    if !test_mode {
-        shell::seed_test_build_dir();
-    }
-    let data_dir = shell::data_dir(test_mode);
-    shell::install_panic_hook(data_dir.clone().or_else(|| shell::data_dir(false)));
-    let prefs = data_dir.as_deref().map(shell::Prefs::load).unwrap_or_default();
-    let mut options = eframe::NativeOptions::default();
-    let (size, pos) = shell::restore_geometry(&prefs);
-    let mut vp = eframe::egui::ViewportBuilder::default()
-        .with_inner_size(size)
-        .with_title(kiln_rs::update::app_name())
-        .with_maximized(prefs.maximized);
-    if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!(concat!(env!("OUT_DIR"), "/icons/kiln-256.png"))) {
-        vp = vp.with_icon(std::sync::Arc::new(icon));
-    }
-    if let Some(p) = pos {
-        vp = vp.with_position(p);
-    }
-    options.viewport = vp;
-    options.persist_window = false;
-    options.renderer = eframe::Renderer::Wgpu;
-    let cfg = &mut options.wgpu_options;
-    if let eframe::egui_wgpu::WgpuSetup::CreateNew(c) = &mut cfg.wgpu_setup {
-        c.power_preference = wgpu::PowerPreference::HighPerformance;
-        c.device_descriptor = std::sync::Arc::new(|adapter| {
-            let a = adapter.limits();
-            wgpu::DeviceDescriptor {
-                label: Some("kiln"),
-                required_limits: wgpu::Limits {
-                    max_texture_dimension_2d: a.max_texture_dimension_2d,
-                    max_buffer_size: a.max_buffer_size,
-                    max_storage_buffer_binding_size: a.max_storage_buffer_binding_size,
-                    ..wgpu::Limits::default()
-                },
-                ..Default::default()
-            }
-        });
-    }
-    let r = eframe::run_native(
-        kiln_rs::update::app_name(),
-        options,
-        Box::new(move |cc| Ok(Box::new(shell::Shell::new(cc, open.clone(), tab.clone(), module.clone(), auto.clone(), data_dir.clone())))),
-    )
-    .map_err(|e| anyhow::anyhow!("{e}"));
-    if let Err(e) = &r {
-        eprintln!("{e}");
-    }
-    // The tabs are gone now, and with them the last debug session.
+    // Opening the window is `crates/kiln/src/start.rs` now. What is above waits for its module or for the installer.
+    // When the window is closed, the last debug session has to end:
     kiln_rs::lang::dap_client::wait_ended();
-    std::process::exit(if r.is_ok() { 0 } else { 1 })
+    Ok(())
 }

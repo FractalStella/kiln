@@ -3,8 +3,7 @@
 //!
 //! - **Add a new control here too.** `tests/nothing_missing.rs` fails until it is, and for a new option as well.
 //! - `cargo run -p kiln_gallery --example gallery` opens it in a window of its own.
-//! - Later Kiln will open it too, in beta versions only: a stable one gives no way to it. That is for Kiln's window to
-//!   decide, not for this folder.
+//! - Kiln opens it too, in beta versions only: a stable one gives no way to it (`crates/kiln/src/modules.rs`).
 //! - The tests in `tests/every_control.rs` draw this page, so what is here is also checked: names, text that is cut off,
 //!   things that move under the pointer.
 pub mod around;

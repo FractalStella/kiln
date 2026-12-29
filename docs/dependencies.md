@@ -14,6 +14,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | arboard | 3.7 | MIT or Apache-2.0 | the system's clipboard | copying and pasting pictures (`system::clipboard`), on Wayland too |
 | crc32fast | 1.5 | MIT or Apache-2.0 | checksums | finding damaged data in `project-data/` (`documents::data`) |
 | dirs | 7.0 | MIT or Apache-2.0 | finds the user's folders on each system | Kiln's own folders (`settings::folders`), the folder for new projects (`project::list`). Brings option-ext (MPL-2.0: changes to that crate itself must be shared, using it is free) |
+| eframe | 0.38 | MIT or Apache-2.0 | opens a window for egui | Kiln's window (`kiln::start`) and the one of the gallery (`crates/gallery/examples/gallery.rs`). Brings winit and glutin (Apache-2.0), wgpu to draw with the graphics card (MIT or Apache-2.0), arboard and smithay-clipboard to copy and paste (MIT or Apache-2.0, MIT; clipboard-win on Windows is BSL-1.0), and the crates that talk to each system (MIT, Apache-2.0, ISC, Zlib, BSD-3-Clause) |
 | egui | 0.38 | MIT or Apache-2.0 | draws interfaces | the whole interface (`look/`, `controls/`, `panels/`, `work/`, `code/`, `commands/`, `saving/`, `window/`). A copy with a repair, see below. Brings the fonts reader skrifa and its family (MIT or Apache-2.0) |
 | encoding_rs | 0.8 | (MIT or Apache-2.0) and BSD-3-Clause | reads text that is not UTF-8 | dictionaries with old accents (`base::spelling`) |
 | flate2 | 1.2 | MIT or Apache-2.0 | gzip | `.tar.gz` archives (`downloads::unpack`) |
@@ -33,8 +34,8 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | resvg | 0.51 | MIT or Apache-2.0 | draws SVG files | SVG files as pixels (`pictures::svg`) |
 | rfd | 0.18 | MIT | the system's own window for files | choosing a file or a folder, and saving anywhere on the computer (`saving::choose`). On Linux it asks the desktop (XDG portal), or runs `zenity` where there is none. Without its `wayland` part, which needs a library of the system to build |
 | sanitize-filename | 0.6 | MIT | file names that every system accepts | titles as file names (`base::text::file_name`), names that a file cannot have (`saving::save_into`) |
-| semver | 1.0 | MIT or Apache-2.0 | version numbers | which version of Kiln is newer (`updates::list`), the newest one that saved in a project (`project::project`) or a document (`merge::json`) |
-| serde | 1.0 | MIT or Apache-2.0 | turns data into files and back | data to save (`base::files::save_json`, `pictures::save::PictureTags`), the list of versions (`updates::list`), the list of files Kiln made for a game (`game::send`), the people in a project (`project::people`), writing JSON as it was (`merge::json`), files with choices (`settings::kept`), the folders used last (`saving::save_into`), layouts of panels (`panels::layout`, `panels::workspace`, `panels::tools`), gradients (`base::gradient`), groups and bends of nodes (`work::nodes::Layout`), what the window remembers (`window::window`) |
+| semver | 1.0 | MIT or Apache-2.0 | version numbers | which version of Kiln is newer (`updates::list`), the newest one that saved in a project (`project::project`) or a document (`merge::json`), which version this Kiln is (`kiln::version`) |
+| serde | 1.0 | MIT or Apache-2.0 | turns data into files and back | data to save (`base::files::save_json`, where the window was (`kiln::place`), `pictures::save::PictureTags`), the list of versions (`updates::list`), the list of files Kiln made for a game (`game::send`), the people in a project (`project::people`), writing JSON as it was (`merge::json`), files with choices (`settings::kept`), the folders used last (`saving::save_into`), layouts of panels (`panels::layout`, `panels::workspace`, `panels::tools`), gradients (`base::gradient`), groups and bends of nodes (`work::nodes::Layout`), what the window remembers (`window::window`) |
 | serde_json | 1.0 | MIT or Apache-2.0 | JSON | reading and saving JSON (`base::json`, `base::files::save_json`), documents (`documents::document_text`, `documents::document`), merging them (`merge::json`), files with choices (`settings::kept`), the list of files Kiln made for a game (`game::send`), the list of safety copies (`window::copies`) |
 | sha2 | 0.10 | MIT or Apache-2.0 | SHA-256 fingerprints | fingerprints of texts and files (`base::text::sha256_hex`), checking downloads while they arrive (`downloads::get`), the names of pieces (`documents::pieces`) |
 | similar | 3.3 | Apache-2.0 | compares texts | the lines that changed (`base::diff`) |
@@ -55,7 +56,6 @@ These never end up in Kiln itself.
 
 | Crate | Version | Licence | What it is | What Kiln uses it for |
 |---|---|---|---|---|
-| eframe | 0.38 | MIT or Apache-2.0 | opens a window for egui | the window of the gallery, which shows every control (`crates/gallery/examples/gallery.rs`). Brings winit and glutin (Apache-2.0) and the crates that talk to each system (MIT, Apache-2.0, ISC, Zlib, BSD-3-Clause) |
 | egui_kittest | 0.38 | MIT or Apache-2.0 | uses an interface without a window | the tests of the controls: they find a control by its name, click it and type, as a user would |
 
 ## egui with a repair

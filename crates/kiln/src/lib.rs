@@ -1,0 +1,12 @@
+//! Kiln, the program: it starts, opens the window, and knows all modules. The window itself is in `kiln_window`.
+pub mod app;
+pub mod arguments;
+pub mod crash;
+pub mod home;
+pub mod icon;
+pub mod modules;
+pub mod place;
+pub mod program;
+pub mod start;
+pub mod timings;
+pub mod version;

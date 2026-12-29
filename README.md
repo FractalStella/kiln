@@ -49,6 +49,7 @@ They are in `crates/`. Each is a crate of its own and uses only the ones above i
 - `saving/`: where files go: the system's own window to choose or save a file, the question where in the project something goes, and the Export button with its card. A module says what it saves and which kinds of folder suit it (`crates/saving/src/save_into.rs`).
 - `window/`: the window of Kiln: the top bar, the tabs of modules and of files, modules in windows of their own, opening and saving files, what is not saved yet and the copies kept of it, and the messages. It knows no module: each one says what it is and does what the window asks (`Kind` and `Module` in `crates/window/src/module.rs`), and the program answers the rest (`Program` in `crates/window/src/window.rs`).
 - `gallery/`: every control on one page, every panel and bar on another, the work areas on a third, the code editor on a fourth, and the search, the help, the keys, saving and exporting on a fifth, to look at and try. It can also open the whole window, with pretended modules (`crates/window/tests/common/pretend.rs`). What is new goes there too (a test checks it). `cargo run -p kiln_gallery --example gallery` opens it; later Kiln opens it as well, in beta versions only.
+- `kiln/`: the program. It starts everything in the right order (`crates/kiln/src/start.rs`), writes a report after a crash, and is the only place that knows every module: a module that moves here gets a line in `crates/kiln/src/modules.rs`. The first page is a plain list of modules until Home moves. For now the gallery is the only module, and only betas have it.
 
 Some helpers of `old/` have no copy here, because a crate does the job. A piece that needs one uses the crate directly, and adds it to `docs/dependencies.md` then:
 - XML: `quick-xml` to write and escape it, `roxmltree` to read it. Hex: `hex`. `*.png` patterns: `wildmatch`.
@@ -65,6 +66,9 @@ Run them in the root folder of the repository, on the `architecture` branch.
 
 | To | Run |
 |---|---|
+| open Kiln | `cargo run -p kiln` |
+| open Kiln with the gallery on screen, or any module by its id | `cargo run -p kiln -- --module gallery` |
+| open Kiln with its settings and files in a folder of their own, to try something | `cargo run -p kiln -- --folder FOLDER` |
 | open the gallery, where every control can be tried | `cargo run -p kiln_gallery --example gallery` |
 | open its page of panels and bars | `cargo run -p kiln_gallery --example gallery -- panels` |
 | open its page of work areas, with the canvas or the nodes | `cargo run -p kiln_gallery --example gallery -- work`, `-- nodes` |
@@ -77,7 +81,7 @@ Run them in the root folder of the repository, on the `architecture` branch.
 | look for mistakes that compile | `cargo clippy --workspace --all-targets` |
 | put the code in shape | `cargo fmt --all` |
 
-Kiln itself cannot be started from this branch yet: its window has moved, but the program and its modules have not.
+Kiln opens from this branch, but its modules have not moved yet. A Kiln built this way keeps its things in a `development` folder, away from the installed one.
 
 `.github/workflows/rework.yml` runs the tests on Linux and Windows for every push to `architecture`, unless its last commit says `[skip ci]`. Each folder has its own job on each system ("base / Windows"), and the run's page names the tests that failed.
 

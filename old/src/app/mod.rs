@@ -1,7 +1,6 @@
 pub mod backdrop;
 pub mod hearth;
 pub mod home;
-pub mod inject;
 pub mod loader;
 pub mod overview;
 pub mod shell;

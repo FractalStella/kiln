@@ -1,0 +1,14 @@
+# Undo and redo
+Each open file has its own undo and redo, which act in the one you are looking at. Closing a file clears its history.
+
+# A module in its own window
+Click the small window button on its tab to move it into its own window, for example on a second screen. The same keys act there. Closing that window puts the module back with its work.
+
+# Saving and recovery
+Kiln copies what is not saved every 2 minutes, and offers it back after a crash. A dot on a tab means it is not saved.
+
+# Dropping files
+Drop files on the window: each opens in the module that made it, or in one that can use it.
+
+# Tabs of modules
+Drag a tab to move it, or right-click it to put it in a group. A group has a name and a colour, and folds away with a click.

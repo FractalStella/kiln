@@ -85,6 +85,8 @@ pub enum After {
     Close,
     /// Change keys in the settings: those of this module, or of all.
     ChangeKeys(Option<&'static str>),
+    /// Show the module with this id.
+    Open(&'static str),
 }
 
 /// A topic as the list shows it.
@@ -105,7 +107,7 @@ impl Help {
     /// Draws it. `kiln` is about Kiln itself, `modules` about each module.
     pub fn show(&mut self, ctx: &Context, kiln: &Chapter, modules: &[Chapter]) -> Option<After> {
         let screen = ctx.content_rect().size();
-        let (mut open, mut change) = (true, false);
+        let (mut open, mut change, mut show) = (true, false, None);
         let window = Window::new("Help and shortcuts").open(&mut open).pivot(Align2::CENTER_CENTER);
         let window = window
             .default_pos(ctx.content_rect().center())
@@ -115,11 +117,14 @@ impl Help {
         let shown = window.show(ctx, |ui| {
             change = self.bar(ui, modules);
             ui.add_space(gap::M);
-            self.pages(ui, kiln, modules, ui.available_height().max(LEAST_H));
+            show = self.pages(ui, kiln, modules, ui.available_height().max(LEAST_H));
         });
         // A press beside it closes it, but not one that only closes a menu, or picks in one that reaches out of it.
         let beside = |at: Pos2| shown.as_ref().is_some_and(|window| !window.response.rect.contains(at));
         let left = !had_menu && ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(beside));
+        if let Some(module) = show {
+            return Some(After::Open(module));
+        }
         if change { Some(After::ChangeKeys(self.module)) } else { (!open || left).then_some(After::Close) }
     }
 
@@ -135,8 +140,8 @@ impl Help {
         .inner
     }
 
-    /// The list of pages, and the page.
-    fn pages(&mut self, ui: &mut Ui, kiln: &Chapter, modules: &[Chapter], height: f32) {
+    /// The list of pages, and the page. Gives the module that its button opens.
+    fn pages(&mut self, ui: &mut Ui, kiln: &Chapter, modules: &[Chapter], height: f32) -> Option<&'static str> {
         let typed = self.typed.trim().to_lowercase();
         let of: Vec<&Chapter> = modules.iter().filter(|m| self.module.is_none_or(|id| id == m.id)).collect();
         let topics: Vec<Listed> = of.iter().copied().chain([kiln]).flat_map(listed).filter(|topic| topic.has(&typed)).collect();
@@ -146,13 +151,14 @@ impl Help {
             || of.iter().any(|m| m.lists.iter().any(|list| rows(list, &keys, &typed).next().is_some()));
         if !has_keys && topics.is_empty() {
             message::empty_note(ui, Icon::Search, "Nothing found", try_else(self.module));
-            return;
+            return None;
         }
         // A search shows the first page it finds something on, when there is nothing on this one.
         let is_there = |page: Page| if page == Page::Keys { has_keys } else { topics.iter().any(|topic| topic.page == page) };
         if !is_there(self.page) {
             self.page = if has_keys { Page::Keys } else { topics[0].page };
         }
+        let mut opens = None;
         ui.horizontal_top(|ui| {
             ui.allocate_ui_with_layout(vec2(LIST, height), Layout::top_down(Align::Min), |ui| {
                 ScrollArea::vertical().id_salt("pages").max_height(height).auto_shrink(false).show(ui, |ui| {
@@ -172,11 +178,21 @@ impl Help {
                 // Each page keeps its own place.
                 let scroll = ScrollArea::vertical().id_salt(format!("{:?}", self.page)).max_height(height).auto_shrink(false);
                 scroll.show(ui, |ui| match topics.iter().find(|topic| topic.page == self.page) {
-                    Some(topic) => topic.show(ui),
+                    Some(topic) => {
+                        topic.show(ui);
+                        // What a module is for comes with the way to it.
+                        if let Page::Topic(id, 0) = topic.page
+                            && id != kiln.id
+                            && Button::new(format!("Open {}", topic.chapter)).show(ui).clicked()
+                        {
+                            opens = Some(id);
+                        }
+                    }
                     None => show_keys(ui, &of, &keys, &typed),
                 });
             });
         });
+        opens
     }
 
     fn page_row(&mut self, ui: &mut Ui, page: Page, name: &str) {

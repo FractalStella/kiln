@@ -103,6 +103,7 @@ impl KilnWindow {
         match help.show(ctx, &kiln, &modules) {
             None => self.help = Some(help),
             Some(After::Close) => {}
+            Some(After::Open(kind)) => self.run(Request::Show(kind), ctx, None),
             Some(After::ChangeKeys(of)) => {
                 if let Some(kind) = self.program.settings(Some(of)) {
                     self.show_kind(kind, ctx);

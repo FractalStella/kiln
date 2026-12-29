@@ -38,7 +38,10 @@ impl KilnWindow {
             self.open.all().iter().filter(|opened| opened.away).map(|opened| (opened.id, opened.kind, opened.name())).collect();
         for (id, kind, name) in away {
             let size = self.remembered.sizes.get(kind.id).copied().unwrap_or(SIZE);
-            let builder = ViewportBuilder::default().with_title(format!("{name} - Kiln")).with_inner_size(size).with_min_inner_size(LEAST);
+            let builder = ViewportBuilder::default()
+                .with_title(format!("{name} - {}", self.program.name()))
+                .with_inner_size(size)
+                .with_min_inner_size(LEAST);
             ctx.show_viewport_immediate(viewport(id), builder, |ui, _| {
                 let ctx = ui.ctx().clone();
                 let place: Where = Some(id);
