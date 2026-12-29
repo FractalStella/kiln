@@ -109,7 +109,7 @@ fn shots_paint_lettering() {
                 frame += 1;
                 if frame == 2 {
                     paint.tool = tool;
-                    paint.show_panel(ui.ctx(), panel);
+                    paint.show_panel(panel);
                     if let Some(d) = paint.canvases.docs.get_mut(&id) {
                         d.stack.add_text(&mut d.buf, made());
                     }

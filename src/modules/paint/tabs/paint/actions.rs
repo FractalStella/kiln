@@ -11,16 +11,12 @@ use egui::{Key, KeyboardShortcut, Modifiers as M};
 /// Paint's tab id, which keeps the user's keys apart from other tabs'.
 pub(super) const TAB: &str = "paint";
 
-/// One action per tool, in the order of `SPECS`; a hidden tool's stays out of the palette.
+/// One action per tool, in the order of `SPECS`.
 pub(super) const TOOL_ACTIONS: [Action; SPECS.len()] = {
     let mut out = [FIT; SPECS.len()];
     let mut n = 0;
     while n < SPECS.len() {
-        let spec = &SPECS[n];
-        out[n] = match spec.hidden_by {
-            Some(h) if super::tools::hidden(h) => spec.action.not_in_palette(),
-            _ => spec.action,
-        };
+        out[n] = SPECS[n].action;
         n += 1;
     }
     out
