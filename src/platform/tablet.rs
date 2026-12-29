@@ -145,7 +145,10 @@ pub struct PenTouch {
     pub at: usize,
 }
 
-static TOUCHES: std::sync::Mutex<Vec<(egui::ViewportId, PenTouch)>> = std::sync::Mutex::new(Vec::new());
+// Of one thread, the one that draws: a test's pen is not in the way of the tests after it.
+thread_local! {
+    static TOUCHES: std::cell::RefCell<Vec<(egui::ViewportId, PenTouch)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
 /// Touch devices that gave a force, so every event of theirs (a lift carries none) is a pen's.
 static PEN_DEVICES: std::sync::Mutex<Vec<u64>> = std::sync::Mutex::new(Vec::new());
 
@@ -172,16 +175,16 @@ pub fn absorb(raw: &mut egui::RawInput) {
         false
     });
     // Each viewport's pass replaces only its own touches.
-    let mut all = TOUCHES.lock().unwrap_or_else(|e| e.into_inner());
-    all.retain(|(v, _)| *v != raw.viewport_id);
-    all.extend(mine.into_iter().map(|t| (raw.viewport_id, t)));
+    TOUCHES.with_borrow_mut(|all| {
+        all.retain(|(v, _)| *v != raw.viewport_id);
+        all.extend(mine.into_iter().map(|t| (raw.viewport_id, t)));
+    });
 }
 
 /// `events` (egui's events of this pass) with the pen's touches put back where they came in, for the code that reads
 /// pen pressure from `Touch` events (`modules::pen_force`). Never feed the result to egui.
 pub fn merged(viewport: egui::ViewportId, events: &[egui::Event]) -> Vec<egui::Event> {
-    let touches: Vec<PenTouch> =
-        TOUCHES.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|(v, _)| *v == viewport).map(|(_, t)| *t).collect();
+    let touches: Vec<PenTouch> = TOUCHES.with_borrow(|all| all.iter().filter(|(v, _)| *v == viewport).map(|(_, t)| *t).collect());
     let touch =
         |t: &PenTouch| egui::Event::Touch { device_id: PEN_DEVICE, id: egui::TouchId(0), phase: t.phase, pos: t.pos, force: t.force };
     let mut out = Vec::with_capacity(events.len() + touches.len());

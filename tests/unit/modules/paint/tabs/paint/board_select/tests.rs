@@ -42,14 +42,8 @@ fn a_box_picks_nodes_which_move_copy_and_go_together() {
     // From under the two nodes, on the empty board, to above them.
     let rects: Vec<ERect> = h.state().0.joined.links.nodes.iter().map(|n| h.state().0.node_rect(n)).collect();
     let all = rects[0].union(rects[1]);
-    let start = all.right_bottom() + vec2(20.0, 20.0);
-    let paint = &h.state().0;
-    let (view, tool) = (paint.view.canvas_rect, paint.tool.name());
-    let (begins, taken) = (paint.band_starts(start), paint.board_takes(start));
-    let over = h.ctx.layer_id_at(start);
-    drag(&mut h, start, pos2(all.left() + 5.0, all.top() + 5.0));
-    let picked = h.state().0.board.sel.nodes.set.len();
-    assert_eq!(picked, 2, "the box picks both: from {start}, view {view}, {tool}, begins {begins}, taken {taken}, over {over:?}");
+    drag(&mut h, all.right_bottom() + vec2(20.0, 20.0), pos2(all.left() + 5.0, all.top() + 5.0));
+    assert_eq!(h.state().0.board.sel.nodes.set.len(), 2, "the box picks both");
 
     let before = links(&h.state().0);
     let from = rects[0].center_top() + vec2(0.0, 8.0);
