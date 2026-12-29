@@ -215,7 +215,7 @@ impl Paint {
             let id = egui::Id::unique(("paint_canvas_name", s.id));
             let field = ui.put(at.name, kit::TextEdit::singleline(typed).id(id));
             if field.lost_focus() {
-                if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                if theme::esc_pressed(ui.ctx()) {
                     self.canvases.gallery.rename = None;
                 } else {
                     *act = Some(Act::Rename(s.id));
