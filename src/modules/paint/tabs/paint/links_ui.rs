@@ -420,8 +420,8 @@ impl Paint {
         let does = match (end, way) {
             (End::Canvas(_), Way::Out) => "Drag to the next page, click to add one",
             (End::Canvas(_), Way::Give) => "Drag to a canvas or a node, click to add one",
-            (End::Canvas(_), Way::In) if dot.adds => "Drag to the canvas whose picture you want here as a layer, click to open one",
-            (End::Canvas(_), Way::In) if dot.carries == Carries::Picture => "Drag to the canvas this layer comes from, click to open one",
+            (End::Canvas(_), Way::In) if dot.adds => "Drag to the canvas whose picture you want here as a layer, click to add one",
+            (End::Canvas(_), Way::In) if dot.carries == Carries::Picture => "Drag to the canvas this layer comes from, click to add one",
             (End::Canvas(_), Way::In) => "Drag to the page before, click to add one",
             (End::Node(_), Way::Out | Way::Give) => "Drag to a dot of the same shape, click to add a node",
             (End::Node(_), Way::In) => "Drag to what goes in, click to add it",
@@ -530,6 +530,7 @@ impl Paint {
                 (End::Canvas(_), Way::In) => "Page before",
                 (End::Canvas(_), Way::Give) => "Use this picture",
                 (End::Node(_), Way::In) => "Join to this node",
+                (End::Node(_), _) if passes.contains(&Carries::Picture) => "Use this picture",
                 _ => "Add a node",
             },
             |ui| {

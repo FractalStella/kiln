@@ -188,10 +188,11 @@ impl Paint {
         );
         // Where the board's files leave it, as Start says where a picture begins.
         if spec.used_for == theme::NodeUse::Export {
-            let font = egui::FontId::proportional(text::SMALL);
+            let font = font(text::SMALL, k);
             let said = painter.layout_no_wrap("Export".into(), font, theme::DOCK);
-            let tag = ERect::from_min_size(rect.left_top() - vec2(0.0, TAG_H + PAD * 0.5), vec2(said.size().x + PAD * 2.0, TAG_H));
-            painter.rect_filled(tag, TAG_H * 0.5, colour);
+            let tall = TAG_H * k;
+            let tag = ERect::from_min_size(rect.left_top() - vec2(0.0, tall + PAD * 0.5 * k), vec2(said.size().x + PAD * 2.0 * k, tall));
+            painter.rect_filled(tag, tall * 0.5, colour);
             painter.galley(tag.center() - said.size() * 0.5, said, theme::DOCK);
         }
         let head = title(rect);
@@ -224,7 +225,7 @@ impl Paint {
 
         let mut gone = false;
         let rows = HEAD + self.node_rows(node) + PAD;
-        self.node_form(ui, cx, node, rect.min + vec2(PAD, rows) * k, k, free);
+        let cover = self.node_form(ui, cx, node, rect.min + vec2(PAD, rows) * k, k, free);
         let spot = ERect::from_center_size(head.right_center() - vec2(HEAD * k * 0.5, 0.0), egui::Vec2::splat(HEAD * k)).intersect(clip);
         let mut shade = theme::TEXT_SECONDARY;
         if works {
@@ -237,6 +238,9 @@ impl Paint {
         }
         theme::glyph_sized(&painter, "dots", head.right_center() - vec2(HEAD * k * 0.5, 0.0), shade, icon);
         menu::right_click(&body, |ui| gone |= self.node_menu(ui, node));
+        if let Some(c) = &cover {
+            menu::right_click(c, |ui| gone |= self.node_menu(ui, node));
+        }
         if gone {
             self.joined.edit().remove_node(node.id);
         }
@@ -245,33 +249,41 @@ impl Paint {
         }
 
         let grip = ERect::from_min_max(rect.max - egui::Vec2::splat(GRIP * k.max(1.0)), rect.max).intersect(clip);
-        let size = ui.interact(grip, egui::Id::unique(("paint_board_node_size", node.id)), Sense::drag());
-        let size =
-            theme::kit::name(ui, size, "Resize this node").on_hover_cursor(egui::CursorIcon::ResizeNwSe).on_hover_text("Drag to resize");
-        if size.hovered() || size.dragged() {
+        let size = works.then(|| {
+            let size = ui.interact(grip, egui::Id::unique(("paint_board_node_size", node.id)), Sense::drag());
+            let size = theme::kit::name(ui, size, "Resize this node").on_hover_cursor(egui::CursorIcon::ResizeNwSe);
+            size.on_hover_text("Drag to resize")
+        });
+        if size.as_ref().is_some_and(|s| s.hovered() || s.dragged()) {
             for part in [0.4, 0.8] {
                 let d = grip.size() * part;
                 painter.line_segment([rect.max - vec2(d.x, 2.0), rect.max - vec2(2.0, d.y)], EStroke::new(1.0, theme::TEXT_SECONDARY));
             }
         }
-        if size.dragged()
-            && let Some(p) = size.interact_pointer_pos()
-        {
+        // How far the node was dragged, whole and since the last frame: by itself, or by the cover over its settings,
+        // whose points are the node's own units.
+        let primary = egui::PointerButton::Primary;
+        let moved = if body.dragged_by(primary) {
+            Some((body.total_drag_delta().unwrap_or_default(), body.drag_delta()))
+        } else {
+            cover.filter(|c| c.dragged_by(primary)).map(|c| (c.total_drag_delta().unwrap_or_default() * k, c.drag_delta() * k))
+        };
+        let sized = size.as_ref().is_some_and(egui::Response::dragged);
+        if sized && let Some(p) = size.and_then(|s| s.interact_pointer_pos()) {
             // The middle stays on the board when the view is turned, so the corner under the hand sets the width alone.
             let wide = ((p.x - rect.left()) / self.view.zoom).round() as i32;
             if let Some(n) = self.joined.edit().node_mut(node.id) {
                 n.width = wide.max(WIDTHS[0]).min(WIDTHS[1]);
             }
-        } else if body.dragged_by(egui::PointerButton::Primary) {
-            let whole = body.total_drag_delta().unwrap_or_default();
+        } else if let Some((whole, last)) = moved {
             let step = |v: egui::Vec2| (self.from_view(v) / self.view.zoom).round();
             // Counted from the press, so slow drags lose no part of a pixel.
-            let by = step(whole) - step(whole - body.drag_delta());
+            let by = step(whole) - step(whole - last);
             if let Some(n) = self.joined.edit().node_mut(node.id) {
                 n.at = [n.at[0] + by.x as i32, n.at[1] + by.y as i32];
             }
         }
-        size.dragged() || body.dragged()
+        sized || moved.is_some()
     }
 
     fn node_body(&mut self, ui: &mut egui::Ui, painter: &egui::Painter, node: &Node, room: ERect, k: f32) {
@@ -355,7 +367,7 @@ impl Paint {
         for (n, (r, c, share)) in swatches.into_iter().enumerate() {
             painter.rect_filled(r, 2.0 * k, solid(c));
             let spot = r.intersect(self.view.canvas_rect);
-            if !spot.is_positive() {
+            if !spot.is_positive() || k < WORKS_FROM {
                 continue;
             }
             let hex = crate::util::color::rgb_hex(c);
@@ -381,7 +393,7 @@ impl Paint {
         let line = |at: f32| room.left() + room.width() * at;
         let grip =
             ERect::from_center_size(pos2(line(at), room.center().y), vec2(LINE_GRIP, room.height())).intersect(self.view.canvas_rect);
-        if grip.is_positive() {
+        if grip.is_positive() && k >= WORKS_FROM {
             let resp = ui.interact(grip, id, Sense::drag());
             let resp = theme::kit::name(ui, resp, "The line between the two pictures").on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
             let resp = resp.on_hover_text("Drag to show more of one picture");
