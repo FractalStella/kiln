@@ -1,8 +1,9 @@
 //! Every control Kiln has on one page, in every state, to look at and try: the gallery.
 //!
-//! - **Add a new control here too.** `tests/nothing_missing.rs` fails until it is.
+//! - **Add a new control here too.** `tests/nothing_missing.rs` fails until it is, and for a new option as well.
 //! - `cargo run -p kiln_gallery --example gallery` opens it in a window of its own.
-//! - Kiln opens it only in beta versions; stable ones have no way to it. The window of Kiln decides that, not this folder.
+//! - Later Kiln will open it too, in beta versions only: a stable one gives no way to it. That is for Kiln's window to
+//!   decide, not for this folder.
 //! - The tests in `tests/every_control.rs` draw this page, so what is here is also checked: names, text that is cut off,
 //!   things that move under the pointer.
 mod lists;
@@ -11,105 +12,106 @@ mod pick;
 mod press;
 mod set;
 
+use egui::output::OutputEvent;
 use egui::{Id, ScrollArea, Ui, UiBuilder, vec2};
 use kiln_controls::list::view::ListMode;
 use kiln_controls::*;
-use kiln_look::Density;
+use kiln_look::Icon;
 use kiln_look::colours::*;
 use kiln_look::sizes::gap;
+use std::collections::HashMap;
 
 /// The least width of a column of the page.
 const COLUMN: f32 = 300.0;
 
-/// The page's own copy of everything its controls set.
+/// What the controls of the page set. Each has a value of its own, so none changes because of another.
 pub struct Gallery {
-    pub density: Density,
-    pub clicks: usize,
-    pub on: bool,
-    pub grid: bool,
-    pub size: f32,
-    pub angle: f32,
-    pub part: f32,
+    /// The numbers and the switches, by the name of their control.
+    numbers: HashMap<&'static str, f32>,
+    switches: HashMap<&'static str, bool>,
+    choices: HashMap<&'static str, usize>,
+    texts: HashMap<&'static str, String>,
     pub count: u32,
     pub place: [f32; 3],
-    pub name: String,
-    pub search: String,
-    pub notes: String,
-    pub secret: String,
-    pub mode: usize,
-    pub blend: usize,
+    pub turn: [f32; 3],
+    pub spaces: [u32; 3],
     pub paint: [u8; 3],
     pub glass: [u8; 4],
-    pub nothing: Option<[u8; 3]>,
-    pub due: String,
-    pub tile: usize,
-    pub layers: Vec<(String, bool, bool)>,
-    pub layer: usize,
-    pub tab: usize,
-    pub list: ListMode,
-    pub dialog: bool,
-    pub delete: bool,
-    pub window: bool,
-    pub answers: bool,
-    pub menu_at: Option<egui::Pos2>,
-    pub spaces: [u32; 3],
+    pub tag: Option<[u8; 3]>,
     pub swatches: Vec<[u8; 3]>,
+    pub layers: Vec<(String, bool, bool)>,
     pub renaming: Option<usize>,
-    pub words: String,
-    pub locked: bool,
-    pub card: bool,
+    pub list: ListMode,
+    /// What floats over the page now.
+    pub open: Option<Opened>,
+    /// The name of what was pressed last.
+    pub pressed: String,
+}
+
+/// What can float over the page.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Opened {
+    Name,
+    Delete,
+    Answers,
+    Window,
+    MenuAt(egui::Pos2),
 }
 
 impl Default for Gallery {
     fn default() -> Self {
         let layer = |name: &str| (name.to_owned(), true, false);
         Gallery {
-            density: Density::Comfortable,
-            clicks: 0,
-            on: true,
-            grid: false,
-            size: 24.0,
-            angle: -30.0,
-            part: 0.35,
+            numbers: HashMap::new(),
+            switches: HashMap::new(),
+            choices: HashMap::new(),
+            texts: HashMap::new(),
             count: 12,
             place: [1.5, -20.25, 300.0],
-            name: "Forest".into(),
-            search: "oak".into(),
-            notes: "Two lines\nof notes".into(),
-            secret: "secret".into(),
-            mode: 0,
-            blend: 1,
+            turn: [0.0, 45.0, 90.0],
+            spaces: [4, 8, 12],
             paint: [214, 60, 52],
             glass: [70, 160, 180, 120],
-            nothing: None,
-            due: "2026-12-24".into(),
-            tile: 0,
-            layers: ["Sky", "Trees", "A layer whose name is far too long for its row"].map(layer).into(),
-            layer: 1,
-            tab: 0,
-            list: ListMode::Tiles,
-            dialog: false,
-            delete: false,
-            window: false,
-            answers: false,
-            menu_at: None,
-            spaces: [4, 8, 12],
+            tag: None,
             swatches: vec![[214, 60, 52], [100, 170, 90], [80, 120, 210], [240, 200, 80]],
+            layers: ["Sky", "Trees", "A layer whose name is far too long for its row"].map(layer).into(),
             renaming: None,
-            words: String::new(),
-            locked: true,
-            card: true,
+            list: ListMode::Tiles,
+            open: None,
+            pressed: String::new(),
         }
     }
 }
 
 impl Gallery {
+    /// The value of the number called `name`, `first` until it is changed.
+    fn number(&mut self, name: &'static str, first: f32) -> &mut f32 {
+        self.numbers.entry(name).or_insert(first)
+    }
+
+    /// Whether the switch called `name` is on.
+    fn switch(&mut self, name: &'static str, first: bool) -> &mut bool {
+        self.switches.entry(name).or_insert(first)
+    }
+
+    /// Which one of the list called `name` is chosen.
+    fn choice(&mut self, name: &'static str, first: usize) -> &mut usize {
+        self.choices.entry(name).or_insert(first)
+    }
+
+    /// The words in the field called `name`.
+    pub fn text(&mut self, name: &'static str, first: &str) -> &mut String {
+        self.texts.entry(name).or_insert_with(|| first.to_owned())
+    }
+
     pub fn show(&mut self, ui: &mut Ui) {
         ui.painter().rect_filled(ui.max_rect(), 0.0, DOCK);
+        self.last_pressed(ui);
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             egui::Frame::NONE.inner_margin(gap::M).show(ui, |ui| self.columns(ui));
         });
-        self.windows(ui);
+        self.floating(ui);
+        self.hear(ui);
     }
 
     /// The parts of the page in as many columns as fit, each part in the column that is shortest so far.
@@ -131,36 +133,77 @@ impl Gallery {
         ui.advance_cursor_after_rect(egui::Rect::from_min_max(start, egui::pos2(start.x, bottom)));
     }
 
+    /// A line that says what was pressed, so a button that has nothing to do shows that it works.
+    fn last_pressed(&mut self, ui: &mut Ui) {
+        egui::Frame::NONE.inner_margin(gap::M).show(ui, |ui| {
+            let words = if self.pressed.is_empty() {
+                "Press something to see its name here.".into()
+            } else {
+                format!("Last pressed: {}", self.pressed)
+            };
+            ui.add(egui::Label::new(words).truncate());
+        });
+    }
+
+    /// Keeps the name of what was pressed in this frame, for [`Self::last_pressed`] in the next one.
+    fn hear(&mut self, ui: &Ui) {
+        let clicked = |event: &OutputEvent| match event {
+            OutputEvent::Clicked(info) => info.label.clone().filter(|name| !name.is_empty()),
+            _ => None,
+        };
+        if let Some(name) = ui.output(|out| out.events.iter().rev().find_map(clicked)) {
+            self.pressed = name;
+            ui.ctx().request_repaint();
+        }
+    }
+
     /// What floats over the page.
-    fn windows(&mut self, ui: &mut Ui) {
-        let (ctx, clicks) = (ui.ctx().clone(), self.clicks);
-        if self.dialog && !dialog::ask_text(&ctx, "Rename the canvas", &mut self.name, "Forest", "Rename").waiting() {
-            self.dialog = false;
-        }
-        let question = "Delete “Forest”? This cannot be undone.";
-        if self.delete && !dialog::confirm(&ctx, "Delete a canvas", question, "Delete").waiting() {
-            self.delete = false;
-        }
-        if self.answers {
-            let ask = Dialog::new("Save before closing?").main("Save").other("Do not save", "The changes are lost");
-            self.answers = ask.show(&ctx, |ui, _| drop(ui.label("“Forest” has changes."))).waiting();
-        }
-        if let Some(at) = self.menu_at {
-            let menu = menu::at_point(&ctx, Id::unique("gallery_menu"), at, "Add", |ui| self.menu(ui));
-            if menu::leaves(&ctx, menu.response.rect) || self.clicks != clicks {
-                self.menu_at = None;
+    fn floating(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx().clone();
+        match self.open {
+            None => {}
+            Some(Opened::Name) => {
+                let answer = dialog::ask_text(&ctx, "Rename the canvas", self.text("New name", "Forest"), "Forest", "Rename");
+                if answer == Answer::Main {
+                    *self.text("Name", "Forest") = self.text("New name", "").clone();
+                }
+                self.close_unless(answer.waiting());
+            }
+            Some(Opened::Delete) => {
+                let question = "Delete “Forest”? This cannot be undone.";
+                self.close_unless(dialog::confirm(&ctx, "Delete a canvas", question, "Delete").waiting());
+            }
+            Some(Opened::Answers) => {
+                let ask = Dialog::new("Close without saving?").main("Close").icon(Icon::Close).tip("The changes are lost").destroys();
+                let ask = ask.cancel("Keep working").other("Save first", "").more("Save a copy", "", None).more(
+                    "Save online",
+                    "",
+                    Some("You are offline"),
+                );
+                self.close_unless(ask.wide().show(&ctx, |ui, _| drop(ui.label("“Forest” has changes."))).waiting());
+            }
+            Some(Opened::MenuAt(at)) => {
+                let menu = menu::at_point(&ctx, Id::unique("gallery_menu"), at, "Add", |ui| self.menu(ui));
+                self.close_unless(!menu.inner && !menu::leaves(&ctx, menu.response.rect));
+            }
+            Some(Opened::Window) => {
+                let mut open = true;
+                Window::new("A window").open(&mut open).default_size([320.0, 200.0]).show(&ctx, |ui| {
+                    Slider::new(self.number("In the window", 0.35), 0.0..=1.0, "In the window").percent().show(ui);
+                    window::footer_block(ui, |ui| {
+                        ui.label("Applies to every layer.");
+                        window::footer(ui, |ui| Button::main("Apply").show(ui));
+                    });
+                });
+                self.close_unless(open);
             }
         }
-        let mut open = self.window;
-        if open {
-            Window::new("A window").open(&mut open).default_size([320.0, 200.0]).show(&ctx, |ui| {
-                Slider::new(&mut self.part, 0.0..=1.0, "Strength").percent().show(ui);
-                window::footer_block(ui, |ui| {
-                    ui.label("Applies to every layer.");
-                    window::footer(ui, |ui| Button::main("Apply").show(ui));
-                });
-            });
+    }
+
+    fn close_unless(&mut self, open: bool) {
+        if !open {
+            self.open = None;
+            self.texts.remove("New name");
         }
-        self.window = open;
     }
 }

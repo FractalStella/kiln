@@ -2,17 +2,22 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// What a control is made with, and why it is not a control itself.
-const NOT_CONTROLS: &[(&str, &str)] = &[
-    ("field::with_text_selection", "a colour around other controls"),
-    ("keyboard::pressed", "asks about a key"),
-    ("keyboard::is_taken", "asks about the keyboard"),
-    ("keyboard::select_from", "moves the keyboard"),
-    ("menu::area", "the room for menus"),
-    ("scroll::bars_beside", "a setting for a list"),
-    ("tip::card", "the inside of every tooltip"),
-    ("window::fit_width", "a width"),
-    ("window::still", "the size rule that dialogs and windows use"),
+/// What is not on the page, and why.
+const NOT_SHOWN: &[(&str, &[&str])] = &[
+    ("asks about the keyboard or moves it", &["keyboard::pressed", "keyboard::is_taken", "keyboard::select_from"]),
+    ("a rule that other controls are made with", &["field::with_text_selection", "scroll::bars_beside", "tip::card", "window::still"]),
+    ("an id, which nobody sees", &["Dialog::id", "Field::id", "Fold::id", "Menu::id", "Window::id"]),
+    ("a door to egui's own", &["Field::with", "Window::order", "Window::frame"]),
+    ("only a size", &["place::area", "window::fit_width", "Dialog::height", "Dialog::room", "Number::size", "Row::height", "Window::room"]),
+    ("only a size", &["Window::fixed_size", "Window::min_width", "Window::min_height", "Window::max_width", "Window::max_height"]),
+    ("only a size", &["Window::default_width", "Window::default_height"]),
+    (
+        "only a place",
+        &["Dialog::at", "Window::anchor", "Window::pivot", "Window::constrain_to", "Window::default_pos", "Window::current_pos"],
+    ),
+    ("how fast a drag is", &["Number::speed", "Vector::speed"]),
+    ("the same as one that is there", &["Fold::icon_with", "Number::written"]),
+    ("takes something away from a window", &["Window::collapsible", "Window::esc_closes", "Window::resizable", "Window::title_bar"]),
 ];
 
 /// Every Rust file in a folder and the folders in it.
@@ -34,86 +39,102 @@ fn stem(path: &Path) -> &str {
     path.file_stem().and_then(|name| name.to_str()).unwrap_or_default()
 }
 
-/// The ways to make a control in a file, each with the names a page may call it by: the public functions that draw, and
-/// the public functions that make a type with a public `show`.
-fn makers(path: &Path, code: &str) -> Vec<Vec<String>> {
-    let mut found = Vec::new();
-    let mut of: Option<&str> = None;
-    let types_shown = shown_types(code);
-    for (at, line) in code
-        .match_indices('\n')
-        .map(|(at, _)| at + 1)
-        .chain([0])
-        .map(|at| (at, code[at..].lines().next().unwrap_or("")))
-        .collect::<std::collections::BTreeMap<_, _>>()
-    {
-        if line.starts_with("impl") {
-            of = type_of(line);
-        } else if line.starts_with('}') {
-            of = None;
-        }
-        let Some(rest) = line.trim_start().strip_prefix("pub fn ") else { continue };
-        let name = rest.split(|c: char| !c.is_alphanumeric() && c != '_').next().unwrap_or("");
-        let head = code[at..].split('{').next().unwrap_or("");
-        match of {
-            Some(of) if types_shown.contains(&of) && !head.contains("self") => found.push(vec![format!("{of}::{name}")]),
-            None if head.contains("&mut Ui") || head.contains("ctx: &Context") => {
-                let folder = path.parent().map(stem).unwrap_or_default();
-                found.push([stem(path), folder].map(|module| format!("{module}::{name}")).into());
-            }
-            _ => {}
-        }
-    }
-    found
+/// A public function of a control: how the test names it, and what the page holds when it uses it.
+#[derive(Debug, PartialEq)]
+struct Way {
+    name: String,
+    calls: Vec<String>,
+}
+
+/// The code without its comments; the lines stay the same.
+fn without_comments(code: &str) -> String {
+    code.lines().map(|line| line.split("//").next().unwrap_or("").to_owned() + "\n").collect()
 }
 
 /// The type an `impl` line is about.
-fn type_of(line: &str) -> Option<&str> {
-    let line = line.split(" for ").last()?;
-    let line = if line.starts_with("impl<") { line.split_once("> ")?.1 } else { line.trim_start_matches("impl ") };
-    line.split(|c: char| !c.is_alphanumeric()).next()
+fn type_of(line: &str) -> &str {
+    let line = line.rsplit(" for ").next().unwrap_or(line);
+    let line =
+        if line.starts_with("impl<") { line.split_once("> ").map_or(line, |(_, rest)| rest) } else { line.trim_start_matches("impl ") };
+    line.split(|c: char| !c.is_alphanumeric()).next().unwrap_or("")
 }
 
-/// The types with a public `show`.
-fn shown_types(code: &str) -> Vec<&str> {
-    let mut of = None;
-    let mut found = Vec::new();
-    for line in code.lines() {
+/// Every public function of a file: the type it belongs to ("" for none), its name, and its line up to the body.
+fn functions(code: &str) -> Vec<(&str, &str, &str)> {
+    let (mut of, mut at, mut found) = ("", 0, Vec::new());
+    for line in code.split_inclusive('\n') {
+        let from = at;
+        at += line.len();
         if line.starts_with("impl") {
             of = type_of(line);
+        } else if line.starts_with('}') {
+            of = "";
         }
-        if line.trim_start().starts_with("pub fn show") && line.contains("self") {
-            found.extend(of);
+        if let Some(rest) = line.trim_start().strip_prefix("pub fn ") {
+            let name = rest.split(|c: char| !c.is_alphanumeric() && c != '_').next().unwrap_or("");
+            found.push((of, name, code[from..].split('{').next().unwrap_or("")));
         }
     }
     found
 }
 
-#[test]
-fn makers_are_found() {
-    let code = "pub fn link(ui: &mut Ui) {}\npub fn width(p: &Painter) {}\nimpl<'a> Tick<'a> {\n    pub fn new(on: bool) -> Self {}\n    \
-                pub fn bare(self) -> Self {}\n    pub fn show(self, ui: &mut Ui) {}\n}\nimpl Keys {\n    pub fn load() {}\n}\n";
-    assert_eq!(makers(Path::new("list/row.rs"), code), [vec!["row::link", "list::link"], vec!["Tick::new"]]);
+/// All that a control can do: the functions that draw or that give something to show, and everything of a type with a
+/// `show`, its options too.
+fn ways(path: &Path, code: &str) -> Vec<Way> {
+    let functions = functions(code);
+    let shown: Vec<&str> = functions.iter().filter(|(of, name, _)| !of.is_empty() && name.starts_with("show")).map(|f| f.0).collect();
+    let draws = |head: &str| head.contains("mut Ui") || head.contains("mut egui::Ui") || head.contains("ctx: &");
+    let gives = |head: &str| head.split("->").nth(1).is_some_and(|out| shown.iter().any(|of| out.trim_start().starts_with(of)));
+    let mut found = Vec::new();
+    for (of, name, head) in &functions {
+        if of.is_empty() && (draws(head) || gives(head)) {
+            // `menu/find.rs` is called through `find` or through `menu`.
+            let folder = path.parent().map(stem).unwrap_or_default();
+            let calls = [stem(path), folder].map(|module| format!("{module}::{name}(")).into();
+            found.push(Way { name: format!("{}::{name}", stem(path)), calls });
+        } else if shown.contains(of) {
+            let call = if head.contains("self") { format!(".{name}(") } else { format!("{of}::{name}(") };
+            found.push(Way { name: format!("{of}::{name}"), calls: vec![call] });
+        }
+    }
+    found
+}
+
+/// Whether the page has this call; `Card::new(` is not in `FooCard::new(`.
+fn has(page: &str, call: &str) -> bool {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    page.match_indices(call).any(|(at, _)| call.starts_with('.') || !page[..at].ends_with(word))
 }
 
 #[test]
+fn the_ways_are_found() {
+    let code = "pub fn link(ui: &mut Ui) {}\npub fn width(p: &Painter) {}\npub fn under(b: &Response) -> Tick<'_> {}\n\
+                impl<'a> Tick<'a> {\n    pub fn new(on: bool) -> Self {}\n    pub fn bare(self) -> Self {}\n    pub fn show(\n        \
+                self,\n        ui: &mut Ui,\n    ) {}\n}\nimpl Keys {\n    pub fn load() {}\n}\n";
+    let found = ways(Path::new("list/row.rs"), code);
+    let names: Vec<&str> = found.iter().map(|way| way.name.as_str()).collect();
+    assert_eq!(names, ["row::link", "row::under", "Tick::new", "Tick::bare", "Tick::show"]);
+    assert_eq!([&found[0].calls[..], &found[2].calls, &found[3].calls].concat(), ["row::link(", "list::link(", "Tick::new(", ".bare("]);
+    let page = without_comments("// Tick::new(\nMyTick::new(); row.bare();");
+    assert_eq!([has(&page, "Tick::new("), has(&page, ".bare(")], [false, true]);
+}
+
+/// The options are found by their name alone, so one that two controls have counts for both.
+#[test]
 fn the_gallery_has_every_control() {
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let gallery: String = files(&here.join("src")).iter().map(|path| fs::read_to_string(path).unwrap()).collect();
-    let has = |name: &String| gallery.contains(&format!("{name}("));
-    let mut missing = Vec::new();
-    let mut count = 0;
+    let read = |path: &PathBuf| without_comments(&fs::read_to_string(path).unwrap());
+    let page: String = files(&here.join("src")).iter().map(read).collect();
+    let mut all = Vec::new();
     for path in files(&here.join("../controls/src")) {
-        for names in makers(&path, &fs::read_to_string(&path).unwrap()) {
-            count += 1;
-            let left_out = NOT_CONTROLS.iter().any(|(name, _)| names.iter().any(|n| n == name));
-            let shown = names.iter().any(has);
-            assert!(!(left_out && shown), "{} is in the gallery now: take it off NOT_CONTROLS", names[0]);
-            if !left_out && !shown {
-                missing.push(names[0].clone());
-            }
-        }
+        all.extend(ways(&path, &read(&path)));
     }
-    assert!(count > 50, "only {count} controls found");
-    assert!(missing.is_empty(), "add these controls to crates/gallery/src, so they can be tried:\n{}", missing.join("\n"));
+    assert!(all.len() > 150, "only {} found", all.len());
+    let left_out = |way: &Way| NOT_SHOWN.iter().any(|(_, names)| names.contains(&way.name.as_str()));
+    let missing: Vec<&str> =
+        all.iter().filter(|way| !left_out(way) && !way.calls.iter().any(|call| has(&page, call))).map(|way| way.name.as_str()).collect();
+    assert!(missing.is_empty(), "add these to crates/gallery/src, so they can be tried:\n{}", missing.join("\n"));
+    let gone: Vec<&str> =
+        NOT_SHOWN.iter().flat_map(|(_, names)| names.iter().copied()).filter(|name| !all.iter().any(|way| way.name == *name)).collect();
+    assert!(gone.is_empty(), "these are no longer in controls/, take them off NOT_SHOWN: {gone:?}");
 }

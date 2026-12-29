@@ -53,7 +53,7 @@ fn no_text_is_cut_off_small_or_on_another_in_any_density() {
     for density in DENSITIES {
         for width in [330.0, 700.0, SHEET.x] {
             let mut screen = Screen::sized(vec2(width, 9000.0));
-            let mut page = Gallery { density, ..Gallery::default() };
+            let mut page = Gallery::default();
             density.apply(&screen.ctx);
             screen.settle(|ui| page.show(ui));
             let (_, out) = screen.output(vec![], |ui| page.show(ui));
@@ -127,7 +127,7 @@ fn tab_reaches_the_controls_and_space_works_them() {
         if name == "Import" && !reached.contains(&name) {
             harness.key_press(egui::Key::Space);
             harness.run_steps(2);
-            assert_eq!(harness.state().clicks, 1, "Space presses the button");
+            assert_eq!(harness.state().pressed, "Import", "Space presses the button");
         }
         reached.insert(name);
     }
@@ -144,7 +144,7 @@ fn an_event_of_every_kind_leaves_the_page_whole() {
     for events in [vec![Event::PointerGone], vec![Event::WindowFocused(false)], vec![Event::Copy], vec![Event::Paste("words".into())]] {
         screen.draw(events, |ui| page.show(ui));
     }
-    assert_eq!(page.name, "Forest", "nothing was pasted without the keyboard");
+    assert_eq!(page.text("Name", ""), "Forest", "nothing was pasted without the keyboard");
 }
 
 /// What the page keeps shut until it is asked for opens too.
@@ -152,11 +152,11 @@ fn an_event_of_every_kind_leaves_the_page_whole() {
 fn what_is_shut_opens_from_the_page() {
     let openers = [
         ("Edit", "Duplicate"),
-        ("Card", "Strength"),
-        ("At the pointer", "Duplicate"),
+        ("Open a card", "Strength"),
+        ("Open at the pointer", "Duplicate"),
         ("Ask a name", "Rename the canvas"),
         ("Ask before deleting", "Delete a canvas"),
-        ("Ask with three answers", "Do not save"),
+        ("Ask with more answers", "Save first"),
         ("Open a window", "Apply"),
     ];
     for (opener, inside) in openers {
