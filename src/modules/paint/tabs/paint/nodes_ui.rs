@@ -10,6 +10,7 @@ use super::nodes::{Kind, Made, Node, WORKING};
 use super::*;
 use crate::theme::{self, text};
 use crate::ui::{colour, menu};
+use crate::util::text::pl;
 
 /// A node's width in its own units.
 pub(super) const WIDTH: f32 = 256.0;
@@ -586,20 +587,20 @@ impl Paint {
             self.fold_picked(!node.folded);
             ui.close();
         }
-        let grouped = if many > 1 { format!("Group {many} nodes") } else { "Group node".to_string() };
+        let grouped = if many > 1 { pl(format!("Group {many} node(s)")) } else { "Group node".to_string() };
         let keys = actions::keys(&actions::GROUP_NODES);
         if menu::item(ui, "group", &format!("{grouped}  {keys}")).clicked() {
             self.take_node(node.id, false);
             self.group_picked();
             ui.close();
         }
-        let copies = if many > 1 { format!("Duplicate {many} nodes") } else { "Duplicate node".to_string() };
+        let copies = if many > 1 { pl(format!("Duplicate {many} node(s)")) } else { "Duplicate node".to_string() };
         if menu::item(ui, "duplicate", &copies).clicked() {
             self.take_node(node.id, false);
             self.duplicate_picked();
             ui.close();
         }
-        let delete = if many > 1 { format!("Delete {many} nodes") } else { "Delete node".to_string() };
+        let delete = if many > 1 { pl(format!("Delete {many} node(s)")) } else { "Delete node".to_string() };
         if menu::item(ui, "delete", &delete).clicked() {
             ui.close();
             return true;

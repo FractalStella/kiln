@@ -190,9 +190,16 @@ fn staying() -> SubMenu {
 fn beside<R>(ui: &Ui, resp: &Response, menu: SubMenu, add: impl FnOnce(&mut Ui) -> R) -> Option<R> {
     let height = beside_height(work_area(&resp.ctx), resp.rect);
     let id = SubMenu::id_from_widget_id(resp.id);
+    // It goes a frame after its row said `done`: in the same one, the menu around it takes the click for one outside.
+    let closing = id.with("done");
+    if ui.data_mut(|d| d.remove_temp::<bool>(closing)).is_some() {
+        MenuState::from_ui(ui, |state, _: &UiStack| state.open_item = None);
+        return None;
+    }
     let out = menu.show(ui, resp, |ui| body(ui, id, height, add)).map(|r| r.inner);
     if take_done(&resp.ctx) {
-        MenuState::from_ui(ui, |state, _: &UiStack| state.open_item = None);
+        ui.data_mut(|d| d.insert_temp(closing, true));
+        ui.request_repaint();
     }
     out
 }

@@ -277,7 +277,7 @@ impl Paint {
                     if theme::icon_btn(ui, "delete", &format!("Delete {} for good", t.about.name)).clicked() {
                         *act = Some(Act::Forget(*id));
                     }
-                    if theme::btn_icon(ui, "undo", "Restore").on_hover_text("Put it back in the project and open it").clicked() {
+                    if theme::btn_icon(ui, "reset", "Restore").on_hover_text("Put it back in the project and open it").clicked() {
                         *act = Some(Act::Restore(*id));
                     }
                     theme::hint(ui, &format!("Deleted {}", crate::util::time::ago(t.about.when, now)));
