@@ -46,7 +46,7 @@ Since 2026-12-17 the beta run does not wait for the tests: `skip_tests` defaults
 
 A **dry run** (the `dry_run` input; no workflow runs on its own, on pull requests or on merges) does steps 1 and 2 only. A failure anywhere
 before step 3 publishes nothing. Times on GitHub's 4-core machines: about two hours when the engine patches changed (the
-engines build from scratch), about 45 minutes (the Kiln builds and the tests) when the built engines are cached (estimates until measured; the scons caches
+engines build from scratch), about 45 minutes (the Kiln builds and the tests) when the built engines are saved (estimates until measured; the scons caches
 add up to about 10 GB, GitHub's limit per repository, so one may push another out).
 
 Fallback on Bliss: `tools/release.sh X.Y.Z-beta.N` (tools/release_preview.sh), same deploy script.

@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       group:
-        description: tools/test.sh group after building (none = only build and cache the engines)
+        description: tools/test.sh group after building (none = only build and save the engines)
         type: string
         default: none
 permissions:
