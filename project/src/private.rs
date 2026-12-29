@@ -11,7 +11,7 @@
 
 use std::fs;
 use std::io::{ErrorKind, Result};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use kiln_base::files::copy_folder;
@@ -19,6 +19,8 @@ use walkdir::WalkDir;
 
 use crate::project::Project;
 
+/// The start of the name of a folder with a safety copy. The time follows, in milliseconds.
+const COPY: &str = "copy-";
 /// How long a safety copy is kept.
 const KEPT: Duration = Duration::from_secs(14 * 24 * 3600);
 /// The most bytes that all safety copies of a project take together.
@@ -71,18 +73,22 @@ impl Project {
                 && let Some(made) = made_at(folder.path())
             {
                 copies.push((made, folder.into_path()));
-                // What is in the copy can have a number as its name too.
+                // What is in the copy belongs to it, whatever its name is.
                 folders.skip_current_dir();
             }
         }
         copies.sort_by(|a, b| b.cmp(a));
-        let mut total = 0;
-        for (made, folder) in copies {
+        let mut kept = 0;
+        for (n, (made, folder)) in copies.into_iter().enumerate() {
             // A clock that was set back makes a copy look as if it came from the future: it counts as new.
             let age = SystemTime::now().duration_since(made).unwrap_or_default();
-            total += size(&folder);
-            if age > KEPT || (total > MOST && age > NEW) {
+            let size = size(&folder);
+            // The newest one stays even when it alone is over the limit: it may be the only copy of what was deleted.
+            let is_too_much = kept + size > MOST && age > NEW && n > 0;
+            if age > KEPT || is_too_much {
                 fs::remove_dir_all(folder)?;
+            } else {
+                kept += size;
             }
         }
         Ok(())
@@ -115,13 +121,15 @@ impl Project {
         let owned = self.backups(owner)?;
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
         // Two copies in the same moment get two folders.
-        let folder = (now..).map(|time| owned.join(time.to_string())).find_map(|folder| match fs::create_dir(&folder) {
+        let folder = (now..).map(|time| owned.join(format!("{COPY}{time}"))).find_map(|folder| match fs::create_dir(&folder) {
             Err(e) if e.kind() == ErrorKind::AlreadyExists => None,
             done => Some(done.map(|()| folder)),
         });
         let folder = folder.unwrap_or_else(|| Err(ErrorKind::AlreadyExists.into()))?;
-        let inside = path.strip_prefix(&self.folder).ok().or(path.file_name().map(Path::new)).unwrap_or(path);
-        let place = folder.join(inside);
+        // A path that goes up (`..`) would leave the folder again.
+        let is_plain = |inside: &&Path| inside.components().all(|part| matches!(part, Component::Normal(_)));
+        let inside = path.strip_prefix(&self.folder).ok().filter(is_plain);
+        let place = folder.join(inside.or(path.file_name().map(Path::new)).ok_or(ErrorKind::InvalidInput)?);
         fs::create_dir_all(place.parent().unwrap_or(&folder))?;
         Ok(place)
     }
@@ -129,7 +137,7 @@ impl Project {
 
 /// When a safety copy was made. None for any other folder.
 fn made_at(folder: &Path) -> Option<SystemTime> {
-    let time = folder.file_name()?.to_str()?.parse().ok()?;
+    let time = folder.file_name()?.to_str()?.strip_prefix(COPY)?.parse().ok()?;
     UNIX_EPOCH.checked_add(Duration::from_millis(time))
 }
 

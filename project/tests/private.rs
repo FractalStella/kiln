@@ -15,10 +15,10 @@ fn project() -> (tempfile::TempDir, Project) {
     (at, project)
 }
 
-/// Makes a safety copy that is this many hours old, with one file of this size that takes no real space.
+/// Makes a safety copy that is this many hours old, with one empty file of this size.
 fn old_copy(project: &Project, owner: &str, hours: u128, size: u64) -> PathBuf {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis();
-    let folder = project.backups(owner).unwrap().join((now - hours * HOUR).to_string());
+    let folder = project.backups(owner).unwrap().join(format!("copy-{}", now - hours * HOUR));
     fs::create_dir(&folder).unwrap();
     fs::File::create(folder.join("file")).unwrap().set_len(size).unwrap();
     folder
@@ -66,6 +66,8 @@ fn a_safety_copy_keeps_the_path_of_the_file() {
 
     fs::write(at.path().join("outside.txt"), "x").unwrap();
     assert!(project.back_up("project", &at.path().join("outside.txt")).unwrap().starts_with(&project.folder));
+    let up = project.back_up("project", &project.folder.join("../outside.txt")).unwrap();
+    assert!(up.is_file() && !up.to_string_lossy().contains(".."));
     assert!(project.back_up("project", Path::new("nothing")).is_err());
 }
 
@@ -75,13 +77,13 @@ fn old_safety_copies_go() {
     project.tidy_backups().unwrap();
     let young = old_copy(&project, "project", 13 * 24, 1);
     let old = [old_copy(&project, "project", 15 * 24, 1), old_copy(&project, "forge/trash", 15 * 24, 1)];
-    // A folder of the user that is named after a year is part of its copy.
-    fs::create_dir(young.join("2026")).unwrap();
+    // What looks like a copy is not one when it is part of a copy.
+    fs::create_dir(young.join("copy-1")).unwrap();
     let unsaved = project.backups("forge/recovery").unwrap().join("level.tscn");
     fs::write(&unsaved, "unsaved").unwrap();
     project.tidy_backups().unwrap();
     assert!(old.iter().all(|folder| !folder.exists()));
-    assert!(young.join("2026").exists() && unsaved.exists());
+    assert!(young.join("copy-1").exists() && unsaved.exists());
 }
 
 #[test]
@@ -92,6 +94,15 @@ fn the_oldest_safety_copies_go_when_there_are_too_many() {
     project.tidy_backups().unwrap();
     let left: Vec<_> = copies.iter().map(|folder| folder.exists()).collect();
     assert_eq!(left, [true, true, true, false, false], "those of the last day stay, even over the limit");
+
+    copies.iter().for_each(|folder| drop(fs::remove_dir_all(folder)));
+    let huge = old_copy(&project, "forge/trash", 30, 1100 << 20);
+    project.tidy_backups().unwrap();
+    assert!(huge.exists(), "it may be the only copy of what was deleted");
+    old_copy(&project, "project", 25, 1);
+    let small = old_copy(&project, "project", 40, 1);
+    project.tidy_backups().unwrap();
+    assert!(!huge.exists() && small.exists(), "one that is too big does not take the small ones with it");
 }
 
 #[test]

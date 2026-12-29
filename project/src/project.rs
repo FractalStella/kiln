@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::fs;
+use std::fs::{self, File};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
@@ -16,8 +16,8 @@ use serde_json::{Map, Value};
 pub const FILE: &str = "project.kproject";
 /// What the file says it is, for programs that look inside.
 const KIND: &str = "kiln/project";
-/// What Kiln installs or makes in a project, wherever its game is. Kiln makes it again on each computer.
-const NOT_IN_GIT: [&str; 6] = [".kiln/", ".godot/", "builds/", "kiln_samples/", "**/addons/kiln_*/", "**/kiln/web/"];
+/// What Kiln installs or makes in the folder of the game. Kiln makes it again on each computer.
+const NOT_IN_GIT: [&str; 5] = [".godot/", "builds/", "kiln_samples/", "addons/kiln_*/", "kiln/web/"];
 /// The line above these in `.gitignore`.
 const WHY: &str = "# Installed or made by Kiln, which does it again on each computer";
 
@@ -125,7 +125,12 @@ impl Project {
 
     /// Makes a new project in a folder of its own, named after it.
     pub fn create_in(parent: &Path, name: &str) -> Result<Project> {
-        Project::create(&parent.join(file_name(name, "Project")), name)
+        let folder = parent.join(file_name(name, "Project"));
+        if fs::read_dir(&folder).is_ok_and(|mut files| files.next().is_some()) && !folder.join(FILE).exists() {
+            let there = folder.display();
+            return Err(Error::Failed(format!("{there} already holds files. Open that folder as a project, or choose another name")));
+        }
+        Project::create(&folder, name)
     }
 
     /// The folder of the project that a file or folder is in. Also for the project's folder or its `project.kproject`.
@@ -134,8 +139,10 @@ impl Project {
     }
 
     /// Changes what `project.kproject` holds, and saves it when it differs. It is read again first, because a pull or
-    /// another Kiln can have changed it.
+    /// another Kiln can have changed it, and one Kiln at a time does this.
     pub fn change(&mut self, change: impl FnOnce(&mut About)) -> Result<()> {
+        let lock = File::options().write(true).create(true).truncate(false).open(self.state("project")?.join("project.lock"))?;
+        lock.lock()?;
         let now = read(&self.folder)?;
         let mut new = now.clone();
         change(&mut new);
@@ -160,10 +167,20 @@ impl Project {
     }
 
     /// Keeps out of git what Kiln installs or makes in the project: adds the lines that `.gitignore` lacks, and tells
-    /// whether it did. Call it when the project is in git.
-    pub fn keep_out_of_git(&self) -> Result<bool> {
+    /// whether it did. `game` is the folder of its game, if there is one. Call it when the project is in git.
+    pub fn keep_out_of_git(&self, game: Option<&Path>) -> Result<bool> {
+        // Each line begins with the whole path, or it would also hide a folder of the user with the same name.
+        let mut lines = vec!["/.kiln/".to_string()];
+        if let Some(inside) = game.and_then(|game| game.strip_prefix(&self.folder).ok()) {
+            let parts = inside.components().map(|part| part.as_os_str().to_string_lossy());
+            // These mean something in `.gitignore`.
+            let parts = parts.map(|part| part.replace(['\\', '*', '?', '['], "?") + "/");
+            let game: String = parts.collect();
+            lines.extend(NOT_IN_GIT.map(|line| format!("/{game}{line}")));
+        }
         let add = |old: &str| {
-            let missing: Vec<_> = NOT_IN_GIT.into_iter().filter(|line| !old.lines().any(|there| there.trim() == *line)).collect();
+            let is_missing = |line: &&String| !old.lines().any(|there| there.trim() == *line);
+            let missing: Vec<_> = lines.iter().filter(is_missing).map(String::as_str).collect();
             if missing.is_empty() {
                 return old.into();
             }

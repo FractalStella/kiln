@@ -5,7 +5,9 @@ use std::io::{ErrorKind, Result};
 use std::path::{Path, PathBuf};
 
 use kiln_base::files::save_json;
+use kiln_base::text::free_name;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 use crate::project::Project;
 
@@ -23,6 +25,9 @@ pub struct Known {
     pub pinned: bool,
     pub colour: [u8; 3],
     pub notes: String,
+    /// What a newer Kiln wrote and this one does not know, so that saving does not lose it.
+    #[serde(flatten)]
+    other: Map<String, Value>,
 }
 
 /// The list of projects.
@@ -34,6 +39,9 @@ pub struct Projects {
     pub last: Option<PathBuf>,
     /// The folder that the user chose for new projects. See `home`.
     pub home: Option<PathBuf>,
+    /// What a newer Kiln wrote and this one does not know, so that saving does not lose it.
+    #[serde(flatten)]
+    other: Map<String, Value>,
 }
 
 /// The list as it was read.
@@ -116,8 +124,8 @@ impl Projects {
 
 /// Gives a damaged list a free name beside it.
 fn put_aside(file: &Path) -> Result<PathBuf> {
-    let names = (1..).map(|n| file.with_file_name(format!("projects (damaged {n}).json")));
-    let aside = names.into_iter().find(|name| !name.exists()).ok_or(ErrorKind::AlreadyExists)?;
+    let name = free_name(1, |n| format!("projects (damaged {n}).json"), |name| file.with_file_name(name).exists());
+    let aside = file.with_file_name(name);
     fs::rename(file, &aside)?;
     Ok(aside)
 }

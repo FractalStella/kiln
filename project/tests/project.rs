@@ -28,6 +28,8 @@ fn a_folder_with_work_in_it_becomes_a_project_once() {
     Project::create(at.path(), "Game").unwrap();
     assert_eq!(Project::create(at.path(), "Again"), Err(Error::AlreadyAProject));
     assert_eq!(fs::read_to_string(at.path().join("hero.png")).unwrap(), "work");
+    fs::create_dir_all(at.path().join("Other/art")).unwrap();
+    assert!(matches!(Project::create_in(at.path(), "Other"), Err(Error::Failed(why)) if why.contains("already holds files")));
     assert!(matches!(Project::open(&at.path().join("gone")), Err(Error::Failed(why)) if why.ends_with("is not there")));
 }
 
@@ -52,6 +54,19 @@ fn a_change_keeps_what_others_wrote() {
     assert_eq!((mine.about.name.as_str(), mine.about.jam.as_str()), ("Better game", "https://itch.io/jam/x"));
     assert!(text(&mine).contains("\"from_a_newer_kiln\": 7"));
     assert_eq!(Project::open(at.path()), Ok(mine));
+}
+
+#[test]
+fn two_kilns_can_change_a_project_at_once() {
+    let at = tempfile::tempdir().unwrap();
+    let game = Project::create(at.path(), "Game").unwrap();
+    std::thread::scope(|threads| {
+        for n in 0..8 {
+            let mut game = game.clone();
+            threads.spawn(move || game.change(|about| about.own_kinds.push((n.to_string(), String::new()))).unwrap());
+        }
+    });
+    assert_eq!(Project::open(at.path()).unwrap().about.own_kinds.len(), 8);
 }
 
 #[test]
@@ -83,20 +98,24 @@ fn what_kiln_makes_stays_out_of_git() {
     let at = tempfile::tempdir().unwrap();
     let game = Project::create(at.path(), "Game").unwrap();
     let ignore = at.path().join(".gitignore");
-    fs::write(&ignore, "*.psd\nbuilds/").unwrap();
-    assert_eq!((game.keep_out_of_git(), game.keep_out_of_git()), (Ok(true), Ok(false)));
-    let lines = fs::read_to_string(&ignore).unwrap();
-    assert!(lines.starts_with("*.psd\nbuilds/\n# ") && lines.matches("builds/").count() == 1, "{lines}");
+    fs::write(&ignore, "*.psd\n/.kiln/").unwrap();
+    assert_eq!(game.keep_out_of_git(None), Ok(false));
+    for folder in ["", "my [game]"] {
+        let folder = at.path().join(folder);
+        assert_eq!([game.keep_out_of_git(Some(&folder)), game.keep_out_of_git(Some(&folder))], [Ok(true), Ok(false)]);
+    }
+    assert!(fs::read_to_string(&ignore).unwrap().starts_with("*.psd\n/.kiln/\n# "));
 
     // git itself says what the lines leave out, for a game in the project's folder and for one below it.
     let git = |arguments: &[&str]| std::process::Command::new("git").arg("-C").arg(at.path()).args(arguments).output().unwrap();
     git(&["init"]);
     let ignored = |path: &str| git(&["check-ignore", "-q", path]).status.success();
-    for game in ["", "game/"] {
-        for out in [".kiln/state/x", ".godot/x", "builds/x", "kiln_samples/x", "addons/kiln_kit/x", "kiln/web/x"] {
+    assert!(ignored(".kiln/state/x"));
+    for game in ["", "my [game]/"] {
+        for out in [".godot/x", "builds/x", "kiln_samples/x", "addons/kiln_kit/x", "kiln/web/x"] {
             assert!(ignored(&format!("{game}{out}")), "{game}{out}");
         }
-        for kept in ["addons/dialogue/x", "kiln/thumbs/x", "kiln/moments.json", "kiln-store/x"] {
+        for kept in ["addons/dialogue/x", "assets/builds/x", "kiln/thumbs/x", "kiln/moments.json", "kiln-store/x"] {
             assert!(!ignored(&format!("{game}{kept}")), "{game}{kept}");
         }
     }

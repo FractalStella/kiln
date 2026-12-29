@@ -52,6 +52,16 @@ fn new_projects_go_where_the_user_wants() {
 }
 
 #[test]
+fn what_a_newer_kiln_wrote_stays() {
+    let at = tempfile::tempdir().unwrap();
+    let file = at.path().join("projects.json");
+    fs::write(&file, r#"{"known": [{"folder": "/a", "name": "A", "newer": 1}], "newest": 2}"#).unwrap();
+    Projects::change(at.path(), |list| list.known[0].pinned = true).unwrap();
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(text.contains("\"newer\": 1") && text.contains("\"newest\": 2") && text.contains("\"pinned\": true"), "{text}");
+}
+
+#[test]
 fn two_kilns_do_not_forget_each_others_projects() {
     let at = tempfile::tempdir().unwrap();
     let settings = at.path().join("settings");
