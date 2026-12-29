@@ -427,6 +427,10 @@ pub fn tool_column(ui: &mut egui::Ui, id: &str, body: impl FnOnce(&mut egui::Ui,
     width
 }
 
+/// The rail's scrollbar: the gap beside the buttons (`GAP_S`) less the 1 pt seam stroke the frame counts, so it covers
+/// no button.
+const RAIL_BAR: f32 = size::GAP_S - 1.0;
+
 /// A rail: square buttons, centred with equal margins in a column `rail_width` wide. `body` adds them, told how many
 /// columns there are; anything below them (`foot`) stays pinned to
 /// the bottom. When even two columns do not fit, the buttons scroll with a floating scrollbar.
@@ -440,14 +444,18 @@ pub fn rail(ui: &mut egui::Ui, id: &str, foot_h: f32, body: impl FnOnce(&mut egu
     let columns = chosen.unwrap_or(fit.columns.max(1));
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(top).layout(egui::Layout::top_down(egui::Align::Center)));
     child.set_clip_rect(top.intersect(ui.clip_rect()));
-    // The bar fits the rail's right gap (GAP_S) with no margins of its own, so it never covers a button. The shared
-    // style's floating width (10) was left in place before, which put the bar over the buttons.
+    // The bar fits the rail's right gap with no margins of its own. The shared style's floating width (10) was left in
+    // place before, which put the bar over the buttons.
     child.spacing_mut().scroll.floating = true;
-    child.spacing_mut().scroll.bar_width = size::GAP_S;
-    child.spacing_mut().scroll.floating_width = size::GAP_S;
+    child.spacing_mut().scroll.bar_width = RAIL_BAR;
+    child.spacing_mut().scroll.floating_width = RAIL_BAR;
     child.spacing_mut().scroll.bar_inner_margin = 0.0;
     child.spacing_mut().scroll.bar_outer_margin = 0.0;
     child.spacing_mut().scroll.content_margin = egui::Margin::ZERO;
+    // The grip is registered before the bar, so where they overlap the bar (drawn later) takes the press and the grip
+    // keeps the rest of the strip; with no bar to scroll, the grip has all of it.
+    let grip = Rect::from_min_max(pos2(full.right() - size::GAP_S, full.top()), full.max);
+    let resp = ui.interact(grip, egui::Id::unique(("kiln_rail_grip", id)), egui::Sense::click_and_drag());
     let out = egui::ScrollArea::vertical().id_salt(("kiln_rail", id)).auto_shrink([false, false]).show(&mut child, |ui| {
         ui.add_space(size::GAP_S);
         let start = ui.cursor().top();
@@ -487,8 +495,6 @@ pub fn rail(ui: &mut egui::Ui, id: &str, foot_h: f32, body: impl FnOnce(&mut egu
     ui.data_mut(|d| d.insert_temp(key, fit));
     // The right edge resizes the rail in whole columns of buttons (one is a single vertical line); a double-click
     // gives the choice back to the window's height.
-    let grip = Rect::from_min_max(pos2(full.right() - size::GAP_S, full.top()), full.max);
-    let resp = ui.interact(grip, egui::Id::unique(("kiln_rail_grip", id)), egui::Sense::click_and_drag());
     if resp.hovered() || resp.dragged() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
     }
