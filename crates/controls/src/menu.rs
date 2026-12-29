@@ -13,7 +13,7 @@ pub use find::{Found, find, keep, kept};
 pub use item::Item;
 pub use place::area;
 
-use egui::containers::menu::{MenuConfig, SubMenu, find_menu_root, is_in_menu};
+use egui::containers::menu::{MenuConfig, MenuState, SubMenu, find_menu_root, is_in_menu};
 use egui::{
     Area, Context, Id, InnerResponse, Layout, Order, Popup, PopupCloseBehavior, Pos2, Rect, RectAlign, Response, RichText, SetOpenCommand,
     Ui,
@@ -121,19 +121,39 @@ pub fn card<R>(ui: &Ui, button: &Response, add: impl FnOnce(&mut Ui) -> R) -> Op
 /// submenu: egui has one menu open at a time, so another one would close the first.
 pub(crate) fn opened_by<R>(ui: &Ui, button: &Response, stays: bool, add: impl FnOnce(&mut Ui) -> R) -> Option<R> {
     if is_in_menu(ui) {
-        let close = if stays { PopupCloseBehavior::CloseOnClickOutside } else { PopupCloseBehavior::CloseOnClick };
-        submenu(ui, button, SubMenu::new().config(MenuConfig::new().close_behavior(close).style(place::style)), add)
+        // In a card that stays, picking closes only the list it was picked from; egui would close the card too.
+        let in_card = matches!(MenuConfig::find(ui).close_behavior, PopupCloseBehavior::CloseOnClickOutside);
+        let outside = stays || in_card;
+        let close = if outside { PopupCloseBehavior::CloseOnClickOutside } else { PopupCloseBehavior::CloseOnClick };
+        let menu = SubMenu::new().config(MenuConfig::new().close_behavior(close).style(place::style));
+        // Only in the next frame: in this one, the card would take the click for one outside, as no list is open over it.
+        let picked = button.id.with("kiln_picked");
+        if ui.data_mut(|d| d.remove_temp::<bool>(picked)).is_some() {
+            MenuState::from_ui(ui, |card, _| card.open_item = None);
+        }
+        let shown = submenu(ui, button, menu, add)?;
+        if in_card && !stays && was_picked_in(&shown.response) {
+            ui.data_mut(|d| d.insert_temp(picked, true));
+            ui.ctx().request_repaint();
+        }
+        Some(shown.inner)
     } else {
         let menu = under(button).in_bar(ui);
         if stays { menu.stays_open() } else { menu }.show(add)
     }
 }
 
+/// Whether this menu was clicked in this frame, and not a menu that it opened.
+fn was_picked_in(menu: &Response) -> bool {
+    let clicked = menu.ctx.input(|i| i.pointer.any_click().then(|| i.pointer.interact_pos()).flatten());
+    clicked.is_some_and(|at| menu.interact_rect.contains(at)) && MenuState::is_deepest_open_sub_menu(&menu.ctx, menu.id)
+}
+
 /// Draws a submenu beside the row that opens it.
-fn submenu<R>(ui: &Ui, row: &Response, menu: SubMenu, add: impl FnOnce(&mut Ui) -> R) -> Option<R> {
+fn submenu<R>(ui: &Ui, row: &Response, menu: SubMenu, add: impl FnOnce(&mut Ui) -> R) -> Option<InnerResponse<R>> {
     let height = place::beside(place::area(&row.ctx), row.rect);
     let id = SubMenu::id_from_widget_id(row.id);
-    menu.show(ui, row, |ui| place::body(ui, id, height, add)).map(|out| out.inner)
+    menu.show(ui, row, |ui| place::body(ui, id, height, add))
 }
 
 /// The id of the menu of a right click on `resp`. Its own: a drop-down opens its list under egui's id for the same

@@ -229,10 +229,14 @@ fn a_menu_and_a_drop_down_open_inside_a_menu() {
             harness.get_by_label("Settings").click();
             harness.run_steps(6);
         }
+        assert!(harness.query_by_label(pick).is_none(), "{pick} is in a list that is closed");
         let at = harness.get_by_label(opener).rect().center();
         click(&mut harness, at, PointerButton::Primary);
         let at = harness.get_all_by_label(pick).last().unwrap().rect().center();
         click(&mut harness, at, PointerButton::Primary);
         assert_eq!(*harness.state(), want, "{opener}");
+        harness.run_steps(6);
+        assert!(harness.query_by_label(opener).is_some(), "picking keeps the card open");
+        assert!(harness.get_all_by_label("Settings").count() == 1 && harness.query_by_label("First").is_none(), "but not the list");
     }
 }

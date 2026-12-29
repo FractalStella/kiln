@@ -211,3 +211,18 @@ What a module can do is an `Action` in an `ActionList` of `crates/commands`: its
 - **The keys of a module** are those people know from other programs of its field. Where the field has no habit of its own: Ctrl+D duplicates, Ctrl+A picks everything, Ctrl+F finds, Delete deletes, F2 renames, Esc cancels, Shift keeps a line straight or a shape in its proportions while dragging. In 3D views W, E and R move, rotate and scale.
 - **The help** has a line on what the module is for, its keys, and short topics (`Topic::read`). What only the mouse does is an action too (`Action::gesture`), so it is found there.
 - **The search** (`search::Search`) lists what is near at hand before anything is typed, the favourites first. Actions of a module that is not on the screen are found, not listed (`Entry::far`).
+
+## Saving and exporting
+`crates/saving`. Kiln knows where files go and suggests it; the user only answers when that matters.
+
+| To | Use |
+|---|---|
+| save a file of the module, or export into the project | `SaveInto::file`, or `SaveInto::folder` for several files. The module says the kinds of folder that suit it, the best first |
+| open a file, or save one with no thought of a project | `Choose`: the system's own window. Never one of our own for this |
+| export | `ExportCard`: the one Export button at the right end of the top bar. A module whose export needs a page of its own uses `export::page_button` |
+
+- The question starts in the folder that was used last for that type of file, else in the one for its kind. It shows the full place before anything is written.
+- **Nothing is replaced unasked.** When the name is taken, the main button is Keep both, and Replace is another one.
+- The card has the same rows in every module: name, format, the module's own, where it goes, and one main button that names the format. It keeps its size while a format is picked (`keep_rows`).
+- The button is filled, as the main action of the screen, unless there is nothing to export or the module has another main action (`quiet`).
+- Picking from a list in a card closes the list and leaves the card open.

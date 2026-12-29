@@ -1,5 +1,5 @@
 //! The gallery has every control, panel, bar, work area, and part of the code editor and of the window: one that was added to
-//! `kiln_controls`, `kiln_panels`, `kiln_work`, `kiln_code` or `kiln_commands` and not to the gallery fails here.
+//! `kiln_controls`, `kiln_panels`, `kiln_work`, `kiln_code`, `kiln_commands` or `kiln_saving` and not to the gallery fails here.
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 const NOT_SHOWN: &[(&str, &[&str])] = &[
     ("asks about the keyboard or moves it", &["keyboard::pressed", "keyboard::is_taken", "keyboard::select_from"]),
     ("asks about the keys of an action", &["hear::is_held", "keys::is_recording", "keys::record"]),
+    ("answers in place of the system, for tests", &["choose::answer_with"]),
     ("the search opened by typing", &["Search::with"]),
     ("what the code editor says about itself, on the page too", &["keyboard::types_in"]),
     (
@@ -145,7 +146,7 @@ fn the_gallery_has_every_control() {
     let read = |path: &PathBuf| without_comments(&fs::read_to_string(path).unwrap());
     let page: String = files(&here.join("src")).iter().map(read).collect();
     let mut all = Vec::new();
-    for path in ["../controls/src", "../panels/src", "../work/src", "../code/src", "../commands/src"]
+    for path in ["../controls/src", "../panels/src", "../work/src", "../code/src", "../commands/src", "../saving/src"]
         .iter()
         .flat_map(|folder| files(&here.join(folder)))
     {

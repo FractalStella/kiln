@@ -9,6 +9,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use kiln_gallery::{Gallery, Page};
 use kiln_look::Density;
 use kiln_look::sizes::text;
+use kiln_project::project::Project;
 
 /// High enough to have the whole page in sight.
 const SHEET: Vec2 = vec2(1360.0, 3600.0);
@@ -231,8 +232,13 @@ fn what_is_shut_opens_from_the_page() {
         ("Ask with more answers", "Save first"),
         ("Open a window", "Apply"),
     ];
-    for (opener, inside) in openers {
-        let mut harness = harness(SHEET, Gallery::default(), |ui, page: &mut Gallery| page.show(ui));
+    let files = [("Export a picture", "Project folder"), ("Export a folder", "Save here"), ("Open the first card", "Close this card")];
+    let all = openers.map(|(opener, inside)| (Page::Controls, opener, inside)).into_iter();
+    for (page, opener, inside) in all.chain(files.map(|(opener, inside)| (Page::Window, opener, inside))) {
+        let folder = tempfile::tempdir().unwrap();
+        let mut gallery = Gallery::on(page);
+        gallery.window.files.project = Some(Project::create(folder.path(), "Moss").unwrap());
+        let mut harness = harness(SHEET, gallery, |ui, page: &mut Gallery| page.show(ui));
         assert!(harness.query_all_by_label(inside).next().is_none(), "{inside} shows before {opener} is pressed");
         let at = harness.get_by_label(opener).rect().center();
         harness.hover_at(at);

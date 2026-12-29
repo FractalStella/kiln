@@ -1,3 +1,5 @@
+// "Save to assets library" in the window that saves into a project: an export is written here, and the Assets module takes it
+// when it is complete. It moves with Assets; `SaveInto` in `crates/saving` then gets that button.
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},

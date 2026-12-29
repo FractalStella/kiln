@@ -96,7 +96,7 @@ impl<'a> Item<'a> {
     /// Draws it with the submenu it opens beside it.
     pub fn sub<R>(self, ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<Option<R>> {
         let resp = self.row(ui, true);
-        InnerResponse::new(submenu(ui, &resp, SubMenu::new(), add), resp)
+        InnerResponse::new(submenu(ui, &resp, SubMenu::new(), add).map(|shown| shown.inner), resp)
     }
 
     /// Draws one that writes `this` in `current` when it is clicked, one of several.
