@@ -16,7 +16,7 @@ impl Paint {
         // The status text is taken for the frame, so the right side can change `self`.
         let status = std::mem::take(&mut self.status);
         let lays = self.lays_colour();
-        let scribbling = self.scribbles.shows_in();
+        let scribbling = doc.and_then(|d| self.scribbles.shows_in(d.id));
         crate::theme::status_bar(
             ui,
             "paint",

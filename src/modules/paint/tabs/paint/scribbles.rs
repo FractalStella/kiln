@@ -88,10 +88,10 @@ pub(super) struct Scribbles {
 }
 
 impl Scribbles {
-    /// How long until the work under way has taken so long that the status bar says so; None without any.
-    pub(super) fn shows_in(&self) -> Option<Duration> {
-        let busy = self.works.values().filter(|w| w.slot.is_some());
-        busy.filter_map(|w| w.began).map(|t| background::SLOW.saturating_sub(t.elapsed())).min()
+    /// How long until the work under way on canvas `id` has taken so long that the status bar says so; None without any.
+    pub(super) fn shows_in(&self, id: u32) -> Option<Duration> {
+        let busy = self.works.iter().filter(|((doc, _), w)| *doc == id && w.slot.is_some());
+        busy.filter_map(|(_, w)| w.began).map(|t| background::SLOW.saturating_sub(t.elapsed())).min()
     }
 }
 
@@ -193,12 +193,11 @@ impl Paint {
                 }
             }
         }
-        // The lines as read are as big as the picture: they are kept while the tool is in hand.
+        // The lines as read are as big as the picture: they are kept while the tool is in hand. Work on a canvas that was
+        // left is let go: its flats stay due and start again when it is back.
         let (id, in_use) = (d.id, self.tool == Tool::Flats);
         let there = |uid: u32| d.stack.list.iter().any(|l| l.uid == uid);
-        self.scribbles
-            .works
-            .retain(|(doc, uid), w| if *doc == id { there(*uid) && (in_use || w.slot.is_some()) } else { w.slot.is_some() });
+        self.scribbles.works.retain(|(doc, uid), w| *doc == id && there(*uid) && (in_use || w.slot.is_some()));
     }
     fn scribbles_show(d: &mut Doc, work: &mut Work, uid: u32, made: Made) {
         work.read = Some(made.lines);
