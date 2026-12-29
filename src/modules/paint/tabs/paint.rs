@@ -28,6 +28,8 @@ mod blanks;
 mod blurs;
 mod board;
 mod board_files;
+mod board_groups;
+mod board_select;
 mod booklet;
 mod booklet_ui;
 mod brush_library;

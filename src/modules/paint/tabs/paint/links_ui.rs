@@ -1,7 +1,7 @@
 //! Joining things on the board: wires pulled between the dots of canvases and nodes, and the menu that a wire let go
 //! over empty space opens. The rules are in links.rs, the dots on screen in dots_ui.rs, the nodes' look in nodes_ui.rs.
 use super::board::{HEAD as TAB, gap};
-use super::dots::{Carries, Dot};
+use super::dots::{Carries, Dot, in_words};
 use super::dots_ui::{DOT_OUT, Placed, Spot};
 use super::links::{Arrow, End, Links, Way};
 use super::nodes::{self, Job, Kind, NODE_GROUPS};
@@ -39,6 +39,8 @@ pub(super) struct Joined {
     known: Vec<u32>,
     pub(super) nodes: nodes::Nodes,
     pull: Option<Pull>,
+    /// Why the wire just let go could not be laid, and where.
+    refused: Option<(String, Pos2)>,
     drop: Option<DropMenu>,
     /// Where the dots are, as the board was last drawn (`place_dots`).
     pub(super) dots: Vec<Placed>,
@@ -212,6 +214,9 @@ impl Paint {
             self.joined.pull = None;
             self.joined.drop = None;
         }
+        if self.board.sel.len() > 0 && !self.board.sel.nodes.renaming() && crate::theme::esc(ctx) {
+            self.board.sel.clear();
+        }
     }
 
     /// An arrow or its menu has the pointer, so nothing under it does.
@@ -257,24 +262,28 @@ impl Paint {
 
     /// The wire between the dot `held` and `end`: at its dot `dot`, else at the first that fits, a free one before one
     /// that is taken. Else why there is none.
-    fn wire_to(&self, held: Held, end: End, dot: Option<Dot>) -> Result<Arrow, &'static str> {
+    fn wire_to(&self, held: Held, end: End, dot: Option<Dot>) -> Result<Arrow, String> {
         let links = &self.joined.links;
         let passes = self.passes(held);
         let fits = |what: &[Carries]| what.iter().any(|w| passes.contains(w));
         let there = match end {
-            _ if end == held.end => return Err("A wire joins two different things"),
+            _ if end == held.end => return Err("A wire joins two different things: drop it on another canvas or node".into()),
             End::Canvas(_) if held.way.goes_out() => match dot.filter(|d| matches!(d, Dot::Layer(_))) {
                 _ if passes.contains(&Carries::Page) => Dot::Main,
-                _ if !passes.iter().any(|w| w.makes_layer()) => return Err("A canvas takes only pictures and corrections"),
+                _ if !passes.iter().any(|w| w.makes_layer()) => {
+                    return Err("A canvas takes only pictures and corrections: join this to a node instead".into());
+                }
                 Some(dot) if !fits(self.passes(Held { end, way: Way::In, dot })) => {
-                    return Err("Pictures go to picture layers, corrections to correction layers");
+                    return Err("Pictures go to picture layers, corrections to correction layers: drop it on Add a picture".into());
                 }
                 layer => layer.unwrap_or(Dot::NEW_LAYER),
             },
-            End::Canvas(_) if !fits(&[Carries::Page, Carries::Picture]) => return Err("A canvas gives pictures only"),
+            End::Canvas(_) if !fits(&[Carries::Page, Carries::Picture]) => {
+                return Err(format!("A canvas gives only pictures: drag to a node that gives {}", in_words(passes)));
+            }
             End::Canvas(_) => dot.filter(|d| d.layer().is_some() && passes.contains(&Carries::Picture)).unwrap_or(Dot::Main),
             End::Node(id) => {
-                let Some(kind) = links.node(id).map(|n| n.kind) else { return Err("This node is gone") };
+                let Some(kind) = links.node(id).map(|n| n.kind) else { return Err("This node is gone".into()) };
                 let named = |n: usize| dot.is_none_or(|d| d == Dot::nth(n));
                 let found = if held.way.goes_out() {
                     let taken = |n: usize| links.arrows.iter().any(|a| a.to == end && a.into == Dot::nth(n));
@@ -291,9 +300,9 @@ impl Paint {
                     Some(n) if held.way.goes_out() => kind.takes()[n].dot(n),
                     Some(n) => Dot::nth(n),
                     None if passes.contains(&Carries::Page) => {
-                        return Err("The pin says which page is next: pull the dot below it to a node");
+                        return Err("The pin says which page is next: pull the dot below it to a node".into());
                     }
-                    None => return Err("These two dots do not fit"),
+                    None => return Err(no_fit(kind, held.way.goes_out(), passes)),
                 }
             }
         };
@@ -305,7 +314,7 @@ impl Paint {
         // A layer that is a guide stays one, whatever picture it gets.
         let guide = links.arrows.iter().any(|a| a.guide && (a.to, a.into) == (new.to, new.into));
         let new = Arrow { guide, ..new };
-        links.refuses(&new).map_or(Ok(new), Err)
+        links.refuses(&new).map_or(Ok(new), |why| Err(why.into()))
     }
 
     /// What a wire let go at `p` would join `held` to: near a dot is as good as on it.
@@ -406,6 +415,16 @@ impl Paint {
             }
         }
         self.pull_ui(ui, &painter);
+        // It belongs to where the wire was let go, so anything done after takes it away.
+        let moved_on =
+            ui.input(|i| i.pointer.any_pressed() || i.smooth_scroll_delta != egui::Vec2::ZERO) || crate::theme::esc_pressed(ui.ctx());
+        if moved_on || self.joined.pull.is_some() {
+            self.joined.refused = None;
+        }
+        let (why, at) = self.joined.refused.as_ref().map_or((None, Pos2::ZERO), |(why, at)| (Some(why.as_str()), *at));
+        if !crate::ui::tip::left_at(ui, "paint_refused", at, why) {
+            self.joined.refused = None;
+        }
         self.drop_menu(ui.ctx(), cx);
     }
 
@@ -437,7 +456,11 @@ impl Paint {
         if !joined.is_empty() {
             tip.push_str(if way == Way::In { "\nDrag to take the wire off, right-click to cut it" } else { "\nRight-click to cut" });
         }
-        let resp = crate::theme::kit::name(ui, resp, does).on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand);
+        let mut resp = crate::theme::kit::name(ui, resp, does).on_hover_cursor(egui::CursorIcon::PointingHand);
+        // The reason a wire was refused is not covered by the dot's own tip.
+        if self.joined.refused.is_none() {
+            resp = resp.on_hover_text(tip);
+        }
         let this = Held { end, way, dot: dot.dot };
         // While a wire is in hand the dots it can't go to step back.
         let fits = held.is_none_or(|h| {
@@ -486,7 +509,7 @@ impl Paint {
             let refused = target.and_then(Result::err);
             let colour = if refused.is_some() { crate::theme::DANGER } else { start.carries.colour() };
             draw_wire(painter, line, start.carries, colour, false, false);
-            if let Some(why) = refused {
+            if let Some(why) = &refused {
                 crate::ui::tip::with_pointer(ui, egui::Id::unique("paint_pull_why"), why);
             }
             ctx.set_cursor_icon(if refused.is_some() { egui::CursorIcon::NotAllowed } else { egui::CursorIcon::Grabbing });
@@ -496,7 +519,7 @@ impl Paint {
         self.joined.pull = None;
         match target {
             Some(Ok(new)) => self.joined.rewire(was, Some(new)),
-            Some(Err(why)) => self.status = why.into(),
+            Some(Err(why)) => self.joined.refused = Some((why, at)),
             None => match was {
                 Some(was) => self.joined.rewire(Some(was), None),
                 // Let go on its own dot, it was no pull.
@@ -633,7 +656,7 @@ impl Paint {
         // From a click it stands under its canvas, after the nodes that are there.
         let at = place.unwrap_or_else(|| {
             let mut r = ERect::from_min_size(pos2(beside.left(), beside.bottom() + gap(beside.width())), vec2(width, width));
-            let taken: Vec<ERect> = self.joined.links.nodes.iter().map(|n| self.node_board_rect(n)).collect();
+            let taken: Vec<ERect> = self.joined.links.nodes.iter().map(|n| self.shown_board_rect(n)).collect();
             while let Some(t) = taken.iter().find(|t| t.intersects(r)) {
                 r = r.translate(vec2(t.right() + gap(width) - r.left(), 0.0));
             }
@@ -809,7 +832,7 @@ impl Paint {
         };
         match self.wire_to(held, End::Canvas(id), None) {
             Ok(new) => self.joined.rewire(None, Some(new)),
-            Err(why) => self.status = why.into(),
+            Err(why) => self.status = why,
         }
         self.join_canvas(id, size, at);
     }
@@ -826,7 +849,7 @@ impl Paint {
         };
         match self.wire_to(held, End::Canvas(id), None) {
             Ok(new) => self.joined.rewire(None, Some(new)),
-            Err(why) => self.status = why.into(),
+            Err(why) => self.status = why,
         }
         self.join_canvas(id, size, at);
     }
@@ -869,6 +892,21 @@ impl Paint {
                 self.joined.nodes.refresh(ctx, job);
             }
         }
+    }
+}
+
+/// Why no dot of a `kind` node took the wire, and what would fit instead.
+fn no_fit(kind: Kind, goes_out: bool, passes: &[Carries]) -> String {
+    let name = kind.label();
+    let takes: Vec<Carries> = kind.takes().iter().flat_map(|t| t.what.iter().copied()).collect();
+    let gives: Vec<Carries> = kind.gives().iter().map(|g| g.what).collect();
+    let fits = |of: &[Carries]| of.iter().any(|w| passes.contains(w));
+    match goes_out {
+        true if takes.is_empty() => format!("{name} takes no wire in: drop the wire on a node that does"),
+        true if fits(&takes) => format!("That dot does not take {}: drop the wire on the node itself", in_words(passes)),
+        true => format!("{name} does not take {}: drop the wire on a node that does", in_words(passes)),
+        false if fits(&gives) => format!("That dot does not give {}: drop the wire on the node itself", in_words(passes)),
+        false => format!("{name} does not give {}: drag from a node or canvas that does", in_words(passes)),
     }
 }
 

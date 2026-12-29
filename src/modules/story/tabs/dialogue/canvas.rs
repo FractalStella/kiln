@@ -301,7 +301,7 @@ impl<'a> Script<'a> {
         }
         for g in &s.d.graphs[gi].groups {
             let members = g.members.iter().map(|m| s.numbers.of(m)).collect();
-            s.layout.groups.push(NodeGroup { name: g.name.clone(), members });
+            s.layout.groups.push(NodeGroup { name: g.name.clone(), members, collapsed: false });
         }
         s
     }

@@ -5,6 +5,7 @@
 use super::dots::{Carries, Dot};
 use super::nodes::{Kind, Node};
 use crate::gfx::booklet::pages::Role;
+use crate::ui::nodekit::{self, NodeGroup};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -41,6 +42,8 @@ pub struct Links {
     next_node: u32,
     /// The booklets read from right to left, as manga does.
     pub right_to_left: bool,
+    /// Titled frames round nodes, as the node graphs have them.
+    pub groups: Vec<NodeGroup>,
 }
 
 /// Which side of a canvas or node a dot is on.
@@ -203,20 +206,24 @@ impl Links {
         let what = self.carries(a);
         match a.to {
             End::Canvas(_) if a.is_page() => {}
-            End::Canvas(_) if !matches!(a.into, Dot::Layer(_)) => return Some("A node does not change a canvas"),
-            End::Canvas(_) if !what.is_some_and(Carries::makes_layer) => return Some("A canvas takes only pictures and corrections"),
+            End::Canvas(_) if !matches!(a.into, Dot::Layer(_)) => {
+                return Some("A node can't change a canvas: drop the wire on Add a picture");
+            }
+            End::Canvas(_) if !what.is_some_and(Carries::makes_layer) => {
+                return Some("A canvas takes only pictures and corrections: join this to a node instead");
+            }
             End::Canvas(_) => {}
             End::Node(id) if self.node(id).is_some_and(|n| n.kind == Kind::Layers) => {
                 if !matches!((a.from, a.out), (End::Canvas(_), Dot::Main)) {
-                    return Some("Only a whole canvas has layers to list");
+                    return Some("Only a whole canvas has layers to list: drag from the dot of a canvas");
                 }
             }
             End::Node(id) => {
                 let dot = self.node(id).and_then(|n| n.kind.takes().get(a.into.place()?));
                 if !dot.zip(what).is_some_and(|(d, what)| d.what.contains(&what)) {
                     return Some(match a.from {
-                        End::Canvas(_) => "This node takes no picture",
-                        End::Node(_) => "These two dots do not fit",
+                        End::Canvas(_) => "This node takes no picture: drop the wire on a canvas or another node",
+                        End::Node(_) => "These two dots do not fit: try another dot",
                     });
                 }
             }
@@ -224,7 +231,11 @@ impl Links {
         if a.guide || !self.leads(a.to, a.from, a.is_page()) {
             return None;
         }
-        Some(if a.is_page() { "The pages would go round in a circle" } else { "The pictures would go round in a circle" })
+        Some(if a.is_page() {
+            "The pages would loop: double-click a wire of the loop to cut it"
+        } else {
+            "The pictures would loop: double-click a wire of the loop to cut it"
+        })
     }
     /// Joins two things at the first dots that fit.
     pub fn connect(&mut self, from: End, to: End) -> Result<(), &'static str> {
@@ -280,6 +291,37 @@ impl Links {
     pub fn remove_node(&mut self, id: u32) {
         self.nodes.retain(|n| n.id != id);
         self.arrows.retain(|a| a.from != End::Node(id) && a.to != End::Node(id));
+        nodekit::forget_member(&mut self.groups, id);
+    }
+    /// Copies of the nodes, a little aside, with the wires between them and those that come into them. Wires that go
+    /// out to the rest stay with the originals, as a dot takes one.
+    pub fn duplicate_nodes(&mut self, ids: &[u32]) -> Vec<u32> {
+        let mut copies = std::collections::BTreeMap::new();
+        for id in ids {
+            let Some(node) = self.node(*id).cloned() else { continue };
+            let aside = node.width / 8;
+            let new = self.add_node(node.kind, [node.at[0] + aside, node.at[1] + aside], node.width);
+            if let Some(n) = self.node_mut(new) {
+                *n = Node { id: new, at: n.at, ..node };
+            }
+            copies.insert(*id, new);
+        }
+        let copy = |end: End| match end {
+            End::Node(id) => copies.get(&id).map(|n| End::Node(*n)),
+            End::Canvas(_) => None,
+        };
+        let wires: Vec<Arrow> = self
+            .arrows
+            .iter()
+            .filter_map(|a| match (copy(a.from), copy(a.to)) {
+                (Some(from), Some(to)) => Some(Arrow { from, to, ..*a }),
+                // A page has one wire out of its pin, which the original keeps.
+                (None, Some(to)) if a.into != Dot::Page => Some(Arrow { to, ..*a }),
+                _ => None,
+            })
+            .collect();
+        self.arrows.extend(wires);
+        copies.into_values().collect()
     }
     /// The canvas is gone from the project: the pages beside it are joined.
     pub fn remove_canvas(&mut self, id: u32) {
@@ -298,6 +340,10 @@ impl Links {
     /// Drops what a saved file names that is not there, and arrows that break the rules.
     pub fn tidy(&mut self, there: impl Fn(u32) -> bool) {
         self.roles.retain(|id, _| there(*id));
+        for g in &mut self.groups {
+            g.members.retain(|m| self.nodes.iter().any(|n| n.id == *m));
+        }
+        self.groups.retain(|g| !g.members.is_empty());
         let mut arrows = std::mem::take(&mut self.arrows);
         // Shades once held a canvas and a palette, and used the palette. Its dot holds one wire now, the last to come.
         // The others keep their order, which a Switch counts by.
@@ -350,6 +396,14 @@ impl Links {
             before.right_to_left = Some(self.right_to_left);
             after.right_to_left = Some(now.right_to_left);
         }
+        for g in self.groups.iter().filter(|g| !now.groups.contains(g)) {
+            before.groups.push((g.clone(), true));
+            after.groups.push((g.clone(), false));
+        }
+        for g in now.groups.iter().filter(|g| !self.groups.contains(g)) {
+            before.groups.push((g.clone(), false));
+            after.groups.push((g.clone(), true));
+        }
         (before != after).then_some((before, after))
     }
     /// Puts back one side of a step. What changed since on other canvases stays, unless the two can't both be.
@@ -380,6 +434,14 @@ impl Links {
         if let Some(rtl) = part.right_to_left {
             self.right_to_left = rtl;
         }
+        for (g, _) in part.groups.iter().filter(|(_, on)| !on) {
+            self.groups.retain(|x| x.members != g.members);
+        }
+        for (g, _) in part.groups.iter().filter(|(_, on)| *on) {
+            // A node is in one group.
+            self.groups.retain(|x| !x.members.iter().any(|m| g.members.contains(m)));
+            self.groups.push(g.clone());
+        }
         self.tidy(there);
     }
 }
@@ -394,6 +456,8 @@ pub struct Part {
     nodes: Vec<(u32, Option<Node>)>,
     roles: Vec<(u32, Role)>,
     right_to_left: Option<bool>,
+    /// Each group that changed, and whether it is there.
+    groups: Vec<(NodeGroup, bool)>,
 }
 
 impl Part {
@@ -408,6 +472,8 @@ impl Part {
         }
         if !after.nodes.is_empty() {
             "Change node"
+        } else if !after.groups.is_empty() {
+            "Change groups"
         } else if !after.roles.is_empty() {
             "Page kind"
         } else {

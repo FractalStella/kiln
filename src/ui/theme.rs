@@ -70,6 +70,10 @@ pub fn beside_scrollbar(ui: &egui::Ui, width: f32, gap: f32) -> f32 {
 fn scroll_bar_room(bar: &egui::style::ScrollStyle) -> f32 {
     bar.bar_width + bar.bar_inner_margin + bar.bar_outer_margin
 }
+/// Keeps the room a floating bar lies in on the right of every list in `scroll`'s style, so no row runs under it.
+pub fn reserve_bar_room(scroll: &mut egui::style::ScrollStyle) {
+    scroll.content_margin = egui::Margin { right: scroll_bar_room(scroll) as i8, ..egui::Margin::ZERO };
+}
 /// `add` with no more than `width` of the room: a text it cuts ends there.
 pub fn at_most<R>(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let cut = |ui: &mut egui::Ui| {
@@ -284,7 +288,7 @@ pub fn apply(ctx: &egui::Context) {
     style.spacing.scroll.handle_min_length = 28.0;
     style.spacing.scroll.bar_inner_margin = 3.0;
     style.spacing.scroll.bar_outer_margin = 1.0;
-    style.spacing.scroll.content_margin = egui::Margin { right: scroll_bar_room(&style.spacing.scroll) as i8, ..egui::Margin::ZERO };
+    reserve_bar_room(&mut style.spacing.scroll);
     style.spacing.scroll.foreground_color = false;
     style.spacing.scroll.dormant_background_opacity = 0.5;
     style.spacing.scroll.active_background_opacity = 0.8;
