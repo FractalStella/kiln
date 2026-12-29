@@ -414,7 +414,7 @@ impl Paint {
         self.pull_ui(ui, &painter);
         // It belongs to where the wire was let go, so anything done after takes it away.
         let moved_on =
-            ui.input(|i| i.pointer.any_pressed() || i.smooth_scroll_delta != egui::Vec2::ZERO || i.key_pressed(egui::Key::Escape));
+            ui.input(|i| i.pointer.any_pressed() || i.smooth_scroll_delta != egui::Vec2::ZERO) || crate::theme::esc_pressed(ui.ctx());
         if moved_on || self.joined.pull.is_some() {
             self.joined.refused = None;
         }
