@@ -124,7 +124,7 @@ impl Letters {
                 if let Some(t) = self.previews.name(&ctx, &e.id, NAME * scale) {
                     let s = t.size_vec2() / scale;
                     let at = Rect::from_min_size(pos2(r.left() + size::GAP_M, r.center().y - s.y / 2.0), s);
-                    clip.image(t.id(), at, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::TEXT);
+                    clip.image(t.id(), at, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
                 } else {
                     let at = pos2(r.left() + size::GAP_M, r.center().y);
                     clip.text(at, egui::Align2::LEFT_CENTER, &e.name, egui::FontId::proportional(theme::text::BODY), theme::TEXT_SECONDARY);

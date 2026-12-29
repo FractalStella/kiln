@@ -25,7 +25,7 @@ impl Previews {
         self.blocks.insert(key.to_string(), (b.clone(), turn, t.clone()));
         t
     }
-    /// The name of font `id` in its own letters, white; None until it is ready.
+    /// The name of font `id` in its own letters, in the text colour; None until it is ready.
     pub fn name(&mut self, ctx: &Context, id: &str, em: f32) -> Option<TextureHandle> {
         /// More than this many go at once, when a long list was looked through.
         const MOST: usize = 400;
@@ -33,7 +33,9 @@ impl Previews {
             return Some(t.clone());
         }
         let s = fonts::sample(id, em)?;
-        let px: Vec<u8> = s.cover.iter().flat_map(|c| [255, 255, 255, *c]).collect();
+        // In the text's colour here, so the picture is drawn untinted like every other.
+        let [r, g, b, _] = crate::theme::TEXT.to_array();
+        let px: Vec<u8> = s.cover.iter().flat_map(|c| [r, g, b, *c]).collect();
         let image = ColorImage::from_rgba_unmultiplied([s.w, s.h], &px);
         let t = ctx.load_texture(format!("font name {id}"), image, TextureOptions::LINEAR);
         if self.names.len() >= MOST {

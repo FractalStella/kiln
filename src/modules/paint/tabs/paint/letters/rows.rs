@@ -329,7 +329,7 @@ impl Letters {
                     ui.add(theme::slider(&mut r.width, 0.5..=40.0).suffix(" %").named(&name))
                         .on_hover_text("How thick it is, against the letter size");
                 });
-                if theme::icon_btn(ui, "close", "Remove this outline").clicked() {
+                if theme::icon_btn(ui, "delete", "Remove this outline").clicked() {
                     drop = Some(n);
                 }
             });
