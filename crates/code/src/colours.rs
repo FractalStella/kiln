@@ -47,6 +47,23 @@ impl Theme {
             Kind::Sign => TEXT_SECONDARY,
         }
     }
+
+    /// The colour of a word by the name that language servers have for its kind; None leaves it as it is.
+    pub fn of_server(self, kind: &str) -> Option<Color32> {
+        Some(match kind {
+            "class" | "struct" | "enum" | "interface" | "type" | "typeParameter" | "delegate" | "recordClass" | "recordStruct"
+            | "state" => self.colour(Kind::Type),
+            "method" | "function" | "extensionMethod" | "macro" => self.colour(Kind::Call),
+            "enumMember" | "constant" | "staticField" | "number" | "unit" => self.colour(Kind::Number),
+            "parameter" | "property" | "field" | "event" => TEXT_SECONDARY,
+            "namespace" => TEXT_MUTED,
+            "keyword" | "controlKeyword" => self.colour(Kind::Keyword),
+            "string" | "nodePath" => self.colour(Kind::Text),
+            "comment" => self.colour(Kind::Comment),
+            "decorator" | "attribute" | "gameWord" | "tag" => self.colour(Kind::Mark),
+            _ => return None,
+        })
+    }
 }
 
 // not a role: code theme

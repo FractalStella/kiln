@@ -1,13 +1,15 @@
 //! The list of suggestions under the caret and the call that is being typed above it. The languages say what is in them.
 use std::ops::Range;
 
-use egui::{Align2, Area, Color32, Context, FontId, Id, Key, Margin, Modifiers, Order, Pos2, RichText, Role, Sense, Ui, pos2, vec2};
+use egui::{Align2, Area, Color32, Context, FontId, Id, Key, Label, Margin, Modifiers, Order, Pos2, RichText, Role, Sense, Ui, pos2, vec2};
 use kiln_controls::by_hand;
 use kiln_controls::text::width;
 use kiln_look::colours::{ACCENT, GROUP_2, GROUP_4, GROUP_5, GROUP_6, GROUP_7, SEPARATOR, TEXT, TEXT_MUTED, TEXT_SECONDARY};
 use kiln_look::sizes::{BORDER, CONTROL, ICON, gap, text};
 use kiln_look::states::{State, row};
 use kiln_look::{Icon, card};
+
+use crate::letters::length;
 
 /// What a suggestion is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,6 +68,16 @@ pub struct Suggestion {
     pub detail: String,
 }
 
+/// What taking a suggestion writes, and how many signs into it the caret goes. A function comes as `name(`: it gets its
+/// other bracket, or none when one already follows.
+pub fn completed(name: &str, next: Option<char>) -> (String, usize) {
+    match name.strip_suffix('(') {
+        Some(bare) if next == Some('(') => (bare.to_owned(), length(bare)),
+        Some(_) if next.is_none_or(|c| c.is_whitespace() || ")]},:;.".contains(c)) => (format!("{name})"), length(name)),
+        _ => (name.to_owned(), length(name)),
+    }
+}
+
 /// How many rows are in view.
 const ROWS: usize = 10;
 
@@ -77,9 +89,10 @@ pub enum Pick {
 }
 
 /// Takes the keys of an open list, so that the editor does not hear them: up and down choose, Enter and Tab take, Esc
-/// closes. Call it before the editor is drawn.
-pub fn keys(ctx: &Context, chosen: &mut usize, rows: usize) -> Option<Pick> {
-    if rows == 0 {
+/// closes. Call it before the editor is drawn. `editor` is the id of that editor: without the keyboard, the keys are for
+/// something else, such as the find bar.
+pub fn keys(ctx: &Context, editor: Id, chosen: &mut usize, rows: usize) -> Option<Pick> {
+    if rows == 0 || !ctx.memory(|memory| memory.has_focus(editor)) {
         return None;
     }
     *chosen = (*chosen).min(rows - 1);
@@ -145,7 +158,9 @@ fn draw_rows(ui: &mut Ui, id: Id, rows: &[Suggestion], chosen: usize) -> Option<
         ui.horizontal(|ui| {
             ui.add_space(gap::M);
             ui.set_max_width(room - gap::M * 2.0);
-            ui.label(RichText::new(&one.detail).font(FontId::monospace(text::SMALL)).color(TEXT_MUTED));
+            let detail = RichText::new(&one.detail).font(FontId::monospace(text::SMALL)).color(TEXT_MUTED);
+            // A row does not wrap by itself.
+            ui.add(Label::new(detail).wrap());
         });
         ui.add_space(gap::S);
     }

@@ -105,6 +105,6 @@ fn the_tokens_cover_every_line_whole() {
 #[test]
 fn a_language_that_may_not_have_tabs_gets_spaces() {
     let tabs = |name: &str| language::of(Path::new(name)).tabs;
-    assert!(tabs("a.gd") && tabs("Makefile") && tabs("a.go"));
+    assert!(["a.gd", "Makefile", "a.go", "a.sh", "a.toml", "a.xml", "a.md", "a.sql", "a.txt"].into_iter().all(tabs));
     assert!(!tabs("a.yaml") && !tabs("a.py") && !tabs("a.rs"));
 }

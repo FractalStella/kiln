@@ -59,7 +59,7 @@ const NONE: Language = Language {
 };
 
 /// Words without any rules.
-pub static PLAIN: Language = Language { name: "Plain text", tabs: true, ..NONE };
+pub static PLAIN: Language = Language { name: "Plain text", line: &["#"], tabs: true, ..NONE };
 
 /// The base of the languages that write `//`, `/* */` and braces.
 const BRACES: Language = Language { line: &["//"], block: Some(("/*", "*/")), quotes: "\"'", capital_types: true, signs: "@", ..NONE };
@@ -576,6 +576,7 @@ static SQL: Language = Language {
         "rollback",
         "view",
     ],
+    tabs: true,
     ..NONE
 };
 static SHELL: Language = Language {
@@ -613,6 +614,7 @@ static SHELL: Language = Language {
         "Write-Host",
         "param",
     ],
+    tabs: true,
     ..NONE
 };
 static MAKE: Language = Language {
@@ -664,11 +666,19 @@ static YAML: Language = Language {
     keywords: &["true", "false", "null", "yes", "no", "on", "off"],
     ..NONE
 };
-static CONFIG: Language =
-    Language { name: "Config", line: &["#", ";"], quotes: "\"'", keys: "=", headings: true, keywords: &["true", "false"], ..NONE };
-static XML: Language = Language { name: "XML", block: Some(("<!--", "-->")), quotes: "\"'", tags: true, ..NONE };
+static CONFIG: Language = Language {
+    name: "Config",
+    line: &["#", ";"],
+    quotes: "\"'",
+    keys: "=",
+    headings: true,
+    keywords: &["true", "false"],
+    tabs: true,
+    ..NONE
+};
+static XML: Language = Language { name: "XML", block: Some(("<!--", "-->")), quotes: "\"'", tags: true, tabs: true, ..NONE };
 static CSS: Language = Language { name: "CSS", block: BRACES.block, quotes: "\"'", keys: ":", signs: "@", ..NONE };
-static MARKDOWN: Language = Language { name: "Markdown", markdown: true, ..NONE };
+static MARKDOWN: Language = Language { name: "Markdown", block: Some(("<!--", "-->")), markdown: true, tabs: true, ..NONE };
 static DOCKER: Language = Language {
     name: "Dockerfile",
     line: &["#"],
@@ -695,9 +705,10 @@ static DOCKER: Language = Language {
         "SHELL",
         "AS",
     ],
+    tabs: true,
     ..NONE
 };
-static IGNORE: Language = Language { name: "Ignore list", line: &["#"], ..NONE };
+static IGNORE: Language = Language { name: "Ignore list", line: &["#"], tabs: true, ..NONE };
 
 /// The language of a file, by its name; [`PLAIN`] when there is no table for it.
 pub fn of(path: &Path) -> &'static Language {

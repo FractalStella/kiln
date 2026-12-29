@@ -4,9 +4,9 @@ use egui::text_selection::visuals::paint_text_cursor;
 use egui::{Align2, Color32, FontId, Galley, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, pos2, vec2};
 use kiln_controls::text::one_line;
 use kiln_look::colours::{ACCENT, BAR, GROUP_6, INFO, SEPARATOR, TEXT, TEXT_SELECTION, faded};
-use kiln_look::sizes::{ROW, gap, text::BODY};
+use kiln_look::sizes::{CONTROL, gap, text::BODY};
 
-use super::gutter::GUTTER;
+use super::gutter::{GUTTER, RUNNING};
 use super::mouse::name_at;
 use super::{Editor, Line, PAD, Page, Seen, TAB};
 use crate::letters::{Place, length};
@@ -42,7 +42,7 @@ impl Editor {
                 p.rect_filled(Rect::from_min_size(whole.min, vec2(2.0, height)), 0.0, ink);
             }
             if page.marks.running == Some(n) {
-                p.rect_filled(whole, 0.0, ACCENT.gamma_multiply(0.22));
+                p.rect_filled(whole, 0.0, ACCENT.gamma_multiply(RUNNING));
             }
             let first = found.partition_point(|hit| hit.1.line < n);
             for hit in found[first..].iter().take_while(|hit| hit.0.line <= n) {
@@ -62,9 +62,11 @@ impl Editor {
             }
             if page.look.guides && text.language().is_code() {
                 let tab = page.look.habits.tab.max(1);
-                levels = crate::fold::depth(text.line(n), TAB).map_or(levels, |depth| depth.div_ceil(tab));
+                // A tab is one indent, however wide the user wants indents of spaces.
+                let step = if text.line(n).starts_with('\t') { TAB } else { tab };
+                levels = crate::fold::depth(text.line(n), TAB).map_or(levels, |depth| depth / step);
                 for level in 1..levels {
-                    let x = origin.x + page.letter * (level * tab) as f32;
+                    let x = origin.x + page.letter * (level * step) as f32;
                     p.line_segment([pos2(x, line.top), pos2(x, line.top + height)], Stroke::new(1.0, faded(TEXT, 14)));
                 }
             }
@@ -111,7 +113,7 @@ impl Editor {
             waves(p, origin, line, columns.start.min(end)..columns.end.min(end), page.row, mistake.colour());
         }
         if let Some(dictionary) = marks.dictionary.filter(|_| text.language().is_code()) {
-            for word in unknown_words(text.line(n), &text.tokens(n), dictionary) {
+            for word in unknown_words(text.line(n), &text.tokens(n), text.language(), dictionary) {
                 waves(p, origin, line, word, page.row, INFO);
             }
         }
@@ -262,10 +264,15 @@ fn paint_spaces(p: &Painter, origin: Pos2, line: &Line) {
     }
 }
 
+/// How high that band is.
+pub(super) fn band_height(row: f32) -> f32 {
+    row.max(CONTROL)
+}
+
 /// The function or class that the first line is in, on top of the text while its body scrolls past.
 pub(super) fn name_band(page: &Page, name: &Name) {
     let whole = page.gutter.union(page.area);
-    let band = Rect::from_min_size(whole.min, vec2(whole.width(), page.row.max(ROW - 2.0)));
+    let band = Rect::from_min_size(whole.min, vec2(whole.width(), band_height(page.row)));
     let p = page.ui.painter().with_clip_rect(band);
     p.rect_filled(band, 0.0, BAR);
     p.rect_filled(Rect::from_min_size(band.min, vec2(3.0, band.height())), 0.0, name.colour);

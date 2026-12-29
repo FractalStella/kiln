@@ -1,6 +1,6 @@
 //! What stands beside the pointer over a word: help of the language, and mistakes.
 use egui::text::{LayoutJob, TextFormat};
-use egui::{Color32, FontId, Ui};
+use egui::{Color32, FontId, Label, Ui};
 use kiln_controls::button::mark;
 use kiln_look::Icon;
 use kiln_look::colours::{DANGER, TEXT, TEXT_MUTED, WARNING};
@@ -48,8 +48,8 @@ impl Tip {
             for (words, colour) in &self.parts {
                 job.append(words, 0.0, TextFormat::simple(font.clone(), colour.unwrap_or(ink)));
             }
-            job.wrap.max_width = ui.available_width();
-            ui.label(job);
+            // A row does not wrap by itself.
+            ui.add(Label::new(job).wrap());
         });
     }
 }

@@ -138,9 +138,9 @@ impl CodePage {
         let rows = self.suggestions();
         let file = &mut self.files[self.open];
         let id = Id::unique(("gallery_code", self.open));
-        match suggest::keys(ui.ctx(), &mut self.chosen, rows.len()) {
+        match suggest::keys(ui.ctx(), id, &mut self.chosen, rows.len()) {
             Some(Pick::Take(n)) => {
-                take(&mut file.text, &rows[n].name);
+                take(&mut file.text, &rows[n]);
                 self.suggesting = false;
             }
             Some(Pick::Close) => self.suggesting = false,
@@ -203,7 +203,7 @@ impl CodePage {
             return;
         }
         if let Some(n) = suggest::list(ui.ctx(), id.with("list"), caret.left_bottom() + vec2(0.0, gap::XS), &rows, self.chosen) {
-            take(&mut file.text, &rows[n].name);
+            take(&mut file.text, &rows[n]);
             self.suggesting = false;
             file.editor.focus();
         }
@@ -235,10 +235,17 @@ fn begun(text: &Text) -> String {
 }
 
 /// Writes the chosen word in place of what was begun.
-fn take(text: &mut Text, word: &str) {
+fn take(text: &mut Text, one: &Suggestion) {
+    let at = text.main().to;
+    let name = if matches!(one.is, Is::Function | Is::Method) { format!("{}(", one.name) } else { one.name.clone() };
+    let (word, _) = suggest::completed(&name, text.line(at.line).chars().nth(at.column));
     let long = begun(text).chars().count();
-    let edit = |to: Place| Edit::new(Place::new(to.line, to.column.saturating_sub(long)), to, word);
-    text.edit("Complete", text.carets().iter().map(|caret| edit(caret.to)).collect());
+    let edit = |to: Place| Edit::new(Place::new(to.line, to.column.saturating_sub(long)), to, &*word);
+    let edits = text.carets().iter().map(|caret| edit(caret.to)).collect();
+    text.edit("Complete", edits);
+    if word.ends_with(')') {
+        text.go(kiln_code::moves::Move::Left, false);
+    }
 }
 
 /// Goes to the line that declares the name at a place.

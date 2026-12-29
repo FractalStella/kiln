@@ -113,6 +113,8 @@ fn lines_are_commented_copied_moved_and_deleted() {
     assert_eq!(after("a.rs", "[  a\n\n  b|", |t| t.toggle_comment()), "[  // a\n\n  // b|");
     assert_eq!(after("a.rs", "  // a|\n  b", |t| t.toggle_comment()), "  a|\n  b");
     assert_eq!(after("a.sql", "a|", |t| t.toggle_comment()), "-- a|");
+    assert_eq!(after("a.txt", "a|", |t| t.toggle_comment()), "# a|");
+    assert_eq!(text_after("a.md", "a|", |t| t.toggle_comment()), "<!-- a -->");
     assert_eq!(text_after("a.css", "a|", |t| t.toggle_comment()), "/* a */");
     assert_eq!(text_after("a.css", "/* a */|", |t| t.toggle_comment()), "a");
     assert_eq!(after("a.rs", "a|\nb", |t| t.duplicate_lines()), "a\na|\nb");
@@ -206,6 +208,26 @@ fn pins_follow_their_lines() {
     assert_eq!(marks(&t), ["d"], "gone with its line");
     t.undo();
     assert_eq!(marks(&t), ["b", "d"], "and back with it");
+}
+
+#[test]
+fn pins_stay_with_empty_lines_and_go_with_deleted_ones() {
+    let pins = |written: &str, pinned: &[usize], act: fn(&mut Text)| {
+        let mut t = text("a.rs", written);
+        t.pins_mut().folds.extend(pinned);
+        act(&mut t);
+        let now: Vec<usize> = t.pins().folds.iter().copied().collect();
+        t.undo();
+        assert_eq!(t.pins().folds.iter().copied().collect::<Vec<_>>(), pinned, "undo puts them back");
+        now
+    };
+    assert_eq!(pins("a\n|\nb\nc", &[1], |t| t.move_lines(false)), [2]);
+    assert_eq!(pins("a\n|\nb", &[1], |t| t.move_lines(true)), [0]);
+    assert_eq!(pins("a\n|\nb", &[0], |t| t.move_lines(true)), [1]);
+    assert_eq!(pins("a\n\nlast|", &[1], |t| t.delete_lines()), [1]);
+    assert_eq!(pins("a\n\nlast|", &[2], |t| t.delete_lines()), [0; 0]);
+    assert_eq!(pins("a\n|\nb", &[1, 2], |t| t.duplicate_lines()), [1, 3]);
+    assert_eq!(pins("a\n|\nb", &[1, 2], |t| t.delete_lines()), [1]);
 }
 
 #[test]

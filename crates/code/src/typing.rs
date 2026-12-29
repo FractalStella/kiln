@@ -8,7 +8,7 @@ use crate::text::{After, Caret, Edit, Pins, Text};
 /// How the user wants the keys to behave.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Habits {
-    /// How many spaces an indent is, and how wide a tab is.
+    /// How many spaces an indent is. A tab is always drawn as wide as four letters.
     pub tab: usize,
     /// Enter indents the new line.
     pub indents: bool,

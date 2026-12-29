@@ -112,16 +112,16 @@ fn tab_hides_the_panels_and_shows_them_again() {
 
 #[test]
 fn everything_on_the_other_pages_has_a_name() {
-    for page in [Page::Panels, Page::Work, Page::Code] {
-        all_named(page);
+    for (page, least) in [(Page::Panels, 40), (Page::Work, 40), (Page::Code, 25)] {
+        all_named(page, least);
     }
 }
 
-fn all_named(page: Page) {
+fn all_named(page: Page, least: usize) {
     let harness = harness(vec2(1360.0, 900.0), Gallery::on(page), |ui, page: &mut Gallery| page.show(ui));
     let works = |node: &egui_kittest::Node<'_>| WORKS.contains(&node.accesskit_node().role()) || node.accesskit_node().role() == Role::Tab;
     let nodes: Vec<_> = harness.root().children_recursive().filter(works).collect();
-    assert!(nodes.len() > 25, "{} controls", nodes.len());
+    assert!(nodes.len() > least, "{} controls", nodes.len());
     let nameless = nodes.iter().filter(|node| node.accesskit_node().label().is_none_or(|name| name.trim().is_empty()));
     assert_eq!(nameless.map(|node| format!("{:?} at {:?}", node.accesskit_node().role(), node.rect())).collect::<Vec<_>>(), [""; 0]);
 }

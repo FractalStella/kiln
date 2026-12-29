@@ -1,7 +1,7 @@
 //! Finding and replacing. The bar on screen is in `bar.rs`.
 use regex::{Regex, RegexBuilder};
 
-use crate::letters::{Place, end_of};
+use crate::letters::{Place, edge, end_of};
 use crate::text::{Caret, Edit, Text};
 
 /// What is searched, and what comes in its place.
@@ -64,8 +64,8 @@ impl Finder {
         if let Some(regex) = self.regex.as_ref().filter(|_| !self.query.is_line()) {
             let whole = text.lines().join("\n");
             let mut places = Places { whole: &whole, byte: 0, at: Place::default() };
-            let found = regex.find_iter(&whole).filter(|found| !found.is_empty());
-            self.hits.extend(found.map(|found| (places.to(found.start()), places.to(found.end()))));
+            let found = regex.find_iter(&whole).map(|found| (places.to(found.start()), places.to(found.end())));
+            self.hits.extend(found.filter(|hit| is_whole(text, *hit)));
         }
     }
 
@@ -110,18 +110,26 @@ impl Finder {
         self.update(text);
         let Some(regex) = self.regex.as_ref().filter(|_| !self.query.is_line()) else { return vec![] };
         let whole = text.lines().join("\n");
-        let found = regex.captures_iter(&whole).filter(|found| !found[0].is_empty());
-        let words = found.map(|found| {
+        let mut places = Places { whole: &whole, byte: 0, at: Place::default() };
+        let edit = |found: regex::Captures| {
+            let whole = found.get_match();
+            let hit = (places.to(whole.start()), places.to(whole.end()));
             let mut with = String::new();
             if self.query.pattern {
                 found.expand(&self.query.with, &mut with);
             } else {
                 with.push_str(&self.query.with);
             }
-            with
-        });
-        self.hits.iter().zip(words).map(|(hit, with)| Edit::new(hit.0, hit.1, with)).collect()
+            is_whole(text, hit).then(|| Edit::new(hit.0, hit.1, with))
+        };
+        regex.captures_iter(&whole).filter_map(edit).collect()
     }
+}
+
+/// Whether a match is something, and made of whole letters: the `e` of an `é` that is written as two signs is none.
+fn is_whole(text: &Text, (from, to): (Place, Place)) -> bool {
+    let at_edge = |at: Place| edge(text.line(at.line), at.column) == at.column;
+    from != to && at_edge(from) && at_edge(to)
 }
 
 /// Turns bytes of a text into places, from the first to the last. Counting each from the start would take minutes in a

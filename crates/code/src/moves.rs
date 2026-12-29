@@ -11,6 +11,8 @@ pub enum Move {
     WordRight,
     /// The first letter of the line; from there, its very start.
     Home,
+    /// The very start of the line.
+    Start,
     End,
     /// The start of the text.
     Top,
@@ -38,6 +40,7 @@ impl Text {
                 let first = length(indent(line));
                 Place::new(at.line, if at.column == first { 0 } else { first })
             }
+            Move::Start => Place::new(at.line, 0),
             Move::End => Place::new(at.line, length(line)),
             Move::Top => Place::default(),
             Move::Bottom => self.end(),

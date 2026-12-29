@@ -1,5 +1,6 @@
 //! A text that is being edited: its lines, its carets, what is pinned to its lines, and its undo.
 use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use kiln_undo::{Limit, Past, Step, Steps};
 
@@ -64,12 +65,12 @@ impl Pins {
     }
 
     /// Moves the pins along with an edit that ends on line `end` now, and gives those whose line is gone to `lost`.
-    fn follow(&mut self, from: Place, to: Place, end: usize, lost: &mut Pins) {
+    /// `stays` says that the line it begins on is still there.
+    fn follow(&mut self, from: Place, to: Place, end: usize, stays: bool, lost: &mut Pins) {
         if from.line == to.line && end == to.line {
             return;
         }
-        // An edit from the start of a line takes that line away; one from further in takes the lines below it.
-        let gone = if from.column > 0 { from.line + 1..to.line + 1 } else { from.line..to.line };
+        let gone = if stays { from.line + 1..to.line + 1 } else { from.line..to.line };
         for (pins, lost) in self.each().into_iter().zip(lost.each()) {
             *pins = std::mem::take(pins)
                 .into_iter()
@@ -101,6 +102,8 @@ struct Made {
     start: Place,
     end: Place,
     new: String,
+    /// The line it begins on is still there afterwards, with what is pinned to it.
+    stays: bool,
 }
 
 /// Edits made at once, with the carets on both sides of them.
@@ -121,7 +124,7 @@ struct Changes(Vec<Change>);
 impl Step<Body> for Changes {
     fn undo(&mut self, body: &mut Body) {
         for change in self.0.iter().rev() {
-            body.put(change.made.iter().map(|m| (m.start, m.end, m.old.as_str(), (m.from.line, m.to.line))), &mut Pins::default());
+            body.put(change.made.iter().map(|m| (m.start, m.end, m.old.as_str(), (m.from.line, m.to.line), m.stays)), &mut Pins::default());
             body.pins.put_back(&change.lost);
             body.carets = change.before.clone();
         }
@@ -129,7 +132,7 @@ impl Step<Body> for Changes {
     fn redo(&mut self, body: &mut Body) {
         for change in &mut self.0 {
             change.lost = Pins::default();
-            body.put(change.made.iter().map(|m| (m.from, m.to, m.new.as_str(), (m.start.line, m.end.line))), &mut change.lost);
+            body.put(change.made.iter().map(|m| (m.from, m.to, m.new.as_str(), (m.start.line, m.end.line), m.stays)), &mut change.lost);
             body.pins.put_back(&change.gained);
             body.carets = change.after.clone();
         }
@@ -189,11 +192,12 @@ struct Body {
 }
 
 impl Body {
-    /// Puts words in place of others: from, to, the words, and the first and last line they are on once all is done. Goes
+    /// Puts words in place of others: from, to, the words, and the first and last line they are on once all is done, and
+    /// whether the line they begin on is still there. Goes
     /// from the last to the first, so that the places above stay right.
-    fn put<'a>(&mut self, edits: impl DoubleEndedIterator<Item = (Place, Place, &'a str, (usize, usize))>, lost: &mut Pins) {
+    fn put<'a>(&mut self, edits: impl DoubleEndedIterator<Item = (Place, Place, &'a str, (usize, usize), bool)>, lost: &mut Pins) {
         let mut touched = vec![];
-        for (from, to, new, lines) in edits.rev() {
+        for (from, to, new, lines, stays) in edits.rev() {
             let last = &self.lines[to.line];
             let tail = last[byte(last, to.column)..].to_owned();
             let mut pieces = new.split('\n');
@@ -208,7 +212,7 @@ impl Body {
                 self.starts.splice(from.line + 1..=to.line, vec![Start::default(); below.len()]);
                 self.lines.splice(from.line + 1..=to.line, below);
             }
-            self.pins.follow(from, to, from.line + new.matches('\n').count(), lost);
+            self.pins.follow(from, to, from.line + new.matches('\n').count(), stays, lost);
             touched.push(lines);
         }
         for (first, last) in touched.into_iter().rev() {
@@ -249,6 +253,12 @@ struct Open {
     seen: Option<(u64, f64)>,
 }
 
+/// Where the versions of the next text begin: no two texts have one in common, so what is kept for a version is never
+/// used for another text.
+static NEXT: AtomicU64 = AtomicU64::new(1);
+/// How many versions a text has before it would reach those of the next.
+const VERSIONS: u64 = 1 << 32;
+
 /// A text with its carets and its undo.
 pub struct Text {
     body: Body,
@@ -265,7 +275,8 @@ impl Text {
         let lines = split(words, returns);
         let starts = vec![Start::default(); lines.len()];
         let carets = Carets { all: vec![Caret::default()], main: 0 };
-        let mut body = Body { lines, starts, language, carets, pins: Pins::default(), version: 0 };
+        let mut body =
+            Body { lines, starts, language, carets, pins: Pins::default(), version: NEXT.fetch_add(1, Ordering::Relaxed) * VERSIONS };
         body.read_again(0, usize::MAX);
         Text { body, steps: Steps::new(limit), open: None, returns }
     }
@@ -284,7 +295,7 @@ impl Text {
     pub fn language(&self) -> &'static Language {
         self.body.language
     }
-    /// Goes up with every change, undo included.
+    /// Goes up with every change, undo included. Two texts never have the same one.
     pub fn version(&self) -> u64 {
         self.body.version
     }
@@ -399,7 +410,11 @@ impl Text {
             }
             let old = self.between(edit.from, edit.to);
             let start = moved(&made, edit.from);
-            made.push(Made { from: edit.from, to: edit.to, old, start, end: end_of(start, &edit.new), new: edit.new });
+            // An edit from the start of a line takes that line away, or pushes it down, unless it is an empty line that
+            // something is written after or taken away below.
+            let below = if edit.from == edit.to { edit.new.starts_with('\n') } else { edit.to.column > 0 };
+            let stays = edit.from.column > 0 || (self.line(edit.from.line).is_empty() && below);
+            made.push(Made { from: edit.from, to: edit.to, old, start, end: end_of(start, &edit.new), new: edit.new, stays });
         }
         let before = self.body.carets.clone();
         let is_same = made.iter().all(|m| m.old == m.new);
@@ -422,7 +437,7 @@ impl Text {
             return;
         }
         let mut lost = Pins::default();
-        self.body.put(made.iter().map(|m| (m.from, m.to, m.new.as_str(), (m.start.line, m.end.line))), &mut lost);
+        self.body.put(made.iter().map(|m| (m.from, m.to, m.new.as_str(), (m.start.line, m.end.line), m.stays)), &mut lost);
         self.body.pins.put_back(&gained);
         self.body.carets.main = after.main;
         self.body.carets.all = after.all.iter().map(|c| Caret { from: self.inside(c.from), to: self.inside(c.to), wish: c.wish }).collect();

@@ -191,7 +191,7 @@ The editor is in `crates/code`. Every module that shows code uses it, also for c
 - **The left edge**, from the left: bookmark and changed lines, breakpoint (another colour when it only stops at times), mistake, number, fold. A click sets a breakpoint, on the right of the number it folds.
 - **Mistakes** are underlined, have a dot at the left, stand on the map, and say what is wrong beside their line. Not on the line that is being typed. The worst one of a line is the one shown.
 - **Suggestions** stand under the caret, the call that is being typed above it. The list takes up, down, Enter, Tab and Esc before the editor hears them (`suggest::keys`).
-- Esc closes one thing at a time: the list, the extra carets, the find bar.
+- Esc closes one thing at a time: the list, the extra carets, the find bar. Tab indents, so while code is being typed the keyboard cannot leave the editor, as in every code editor. Where it can only be read, Tab and Esc work as everywhere.
 
 | To | Use |
 |---|---|

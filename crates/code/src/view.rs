@@ -6,6 +6,8 @@ mod mouse;
 mod paint;
 mod rows;
 
+use std::collections::BTreeSet;
+use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -13,11 +15,12 @@ use egui::{EventFilter, FontId, Galley, Id, Pos2, Rect, Response, Sense, Ui, pos
 use kiln_controls::{by_hand, scroll};
 use kiln_look::colours::DOCK;
 use kiln_look::see_through;
+use kiln_look::sizes::gap;
 
 use crate::bar::Bar;
 use crate::colours::{Paints, Theme};
 use crate::letters::{Place, edge};
-use crate::marks::{Marks, name_over};
+use crate::marks::{Marks, Name, name_over};
 use crate::text::Text;
 use crate::typing::Habits;
 use gutter::GUTTER;
@@ -28,7 +31,7 @@ use rows::Rows;
 /// How wide a tab is drawn, in letters: egui's own width, which cannot be changed.
 pub const TAB: usize = 4;
 /// The room between the left edge and the letters.
-const PAD: f32 = 4.0;
+const PAD: f32 = gap::S;
 /// How thick a scroll bar is.
 const BAR: f32 = 10.0;
 
@@ -90,7 +93,7 @@ pub struct Seen {
     /// How many matches "Replace all" replaced.
     pub replaced: Option<usize>,
     /// The lines that were laid out.
-    pub shown: std::ops::Range<usize>,
+    pub shown: Range<usize>,
 }
 
 /// The brackets at the caret, with the version and the caret they were looked for.
@@ -116,6 +119,10 @@ pub struct Editor {
     composing: String,
     wants_focus: bool,
     pair: KnownPair,
+    /// The lines that are folded away, with the version and the folds they were made for.
+    hidden: Option<(u64, BTreeSet<usize>, Vec<Range<usize>>)>,
+    /// Which name goes on at the first line, with the version, that line and the names it was looked for in.
+    over: Option<((u64, usize, usize), Option<usize>)>,
 }
 
 /// What the parts of the editor need in one frame.
@@ -169,7 +176,7 @@ impl Editor {
             bar.finder.query.text = words;
         }
         bar.replacing = replacing;
-        bar.focus = true;
+        bar.ask();
     }
     /// Opens the find bar to ask for a line.
     pub fn open_line(&mut self) {
@@ -203,7 +210,8 @@ impl Editor {
         area.max.x = (area.max.x - BAR - if has_map { MAP } else { 0.0 }).max(area.min.x + 1.0);
         let width = (area.width() - PAD * 2.0).max(letter);
         let wrap = if look.wrap { width } else { f32::INFINITY };
-        self.rows.update(text, text.hidden(TAB), look.wrap.then(|| (width / letter) as usize), TAB);
+        let hidden = self.hidden(text);
+        self.rows.update(text, hidden, look.wrap.then(|| (width / letter) as usize), TAB);
         let is_wide = !look.wrap && self.rows.widest as f32 * letter > width;
         if is_wide {
             area.max.y = (area.max.y - BAR).max(area.min.y + 1.0);
@@ -218,15 +226,21 @@ impl Editor {
         let mut seen = self.gutter(&page, text, id, response);
         self.mouse(&page, text, &mut seen);
         if seen.response.has_focus() {
-            let filter = EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true };
+            // Where nothing can be typed, Tab goes on to the next control and Esc leaves.
+            let (tab, escape) = (!self.read_only, !self.read_only || text.carets().len() > 1 || self.find.is_some());
+            let filter = EventFilter { tab, horizontal_arrows: true, vertical_arrows: true, escape };
             ui.memory_mut(|memory| memory.set_focus_lock_filter(id, filter));
             self.keys(&page, text, &mut seen);
         }
         if seen.response.has_focus() || self.last.is_some_and(|(at, _)| at != text.main().to) {
-            text.unfold(text.main().to.line, TAB);
+            let line = text.main().to.line;
+            if self.hidden(text).iter().any(|lines| lines.contains(&line)) {
+                text.unfold(line, TAB);
+            }
         }
         // What was typed or folded in this frame shows in this frame.
-        self.rows.update(text, text.hidden(TAB), look.wrap.then(|| (width / letter) as usize), TAB);
+        let hidden = self.hidden(text);
+        self.rows.update(text, hidden, look.wrap.then(|| (width / letter) as usize), TAB);
         self.follow_caret(&page, text);
         self.scroll(&page, id, all, is_wide);
         let lines = self.lines(&page, text);
@@ -234,7 +248,7 @@ impl Editor {
         self.paint(&page, text, &lines, &mut seen);
         if self.y(row) > row {
             let first = lines.first().map_or(0, |line| line.line);
-            if let Some(name) = name_over(marks.names, text, first, TAB) {
+            if let Some(name) = self.name_over(text, marks.names, first) {
                 paint::name_band(&page, name);
             }
         }
@@ -253,6 +267,29 @@ impl Editor {
             seen.response.mark_changed();
         }
         seen
+    }
+
+    /// The lines that are folded away, worked out again only when the text or the folds changed.
+    fn hidden(&mut self, text: &Text) -> Vec<Range<usize>> {
+        let folds = &text.pins().folds;
+        match &self.hidden {
+            Some((version, known, hidden)) if *version == text.version() && known == folds => hidden.clone(),
+            _ => {
+                let hidden = text.hidden(TAB);
+                self.hidden = Some((text.version(), folds.clone(), hidden.clone()));
+                hidden
+            }
+        }
+    }
+
+    /// The function or class around the first line, looked for again only after a change or when the view moved.
+    fn name_over<'a>(&mut self, text: &Text, names: &'a [Name], first: usize) -> Option<&'a Name> {
+        let known = (text.version(), first, names.iter().map(|name| name.line + 1).sum());
+        if self.over.is_none_or(|(was, _)| was != known) {
+            let name = name_over(names, text, first, TAB);
+            self.over = Some((known, name.and_then(|name| names.iter().position(|one| std::ptr::eq(one, name)))));
+        }
+        names.get(self.over?.1?)
     }
 
     /// Ends a step of the undo after a pause.
@@ -312,12 +349,12 @@ impl Editor {
         }
         let caret = self.on_screen(page, text, now.0);
         let (above, below) = (page.area.top() - caret.top(), caret.bottom() - page.area.bottom());
-        let far = page.area.height() / 2.0;
+        let (far, band) = (page.area.height() / 2.0, paint::band_height(page.row));
         if above > far || below > far {
             self.show_line(page, now.0.line);
-        } else if above > -page.row && self.y(page.row) > 0.0 {
-            // The band with the name of the function covers the first row.
-            self.set_y(page, self.y(page.row) - above - page.row);
+        } else if above > -band && self.y(page.row) > 0.0 {
+            // The band with the name of the function covers the top.
+            self.set_y(page, self.y(page.row) - above - band);
         } else if below > 0.0 {
             self.set_y(page, self.y(page.row) + below);
         }

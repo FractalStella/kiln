@@ -3,7 +3,7 @@ use egui::{Align2, FontId, Id, Rect, Sense, Shape, Stroke, pos2, vec2};
 use kiln_controls::{button::fold_icon, by_hand};
 use kiln_look::colours::{ACCENT, DANGER, GROUP_6, TEXT, TEXT_MUTED, WARNING};
 use kiln_look::kinds::Change;
-use kiln_look::sizes::text::BODY;
+use kiln_look::sizes::{BADGE, text::BODY};
 
 use super::keys::toggle;
 use super::{Editor, Line, Page, Seen, TAB};
@@ -11,6 +11,8 @@ use crate::text::Text;
 
 /// How wide the edge is.
 pub(super) const GUTTER: f32 = 64.0;
+/// How strong the colour of the line is where the game stands still.
+pub(super) const RUNNING: f32 = 0.22;
 /// Where the marks of folds begin.
 const FOLDS: f32 = GUTTER - 14.0;
 
@@ -39,13 +41,16 @@ impl Editor {
         let p = page.ui.painter().with_clip_rect(page.gutter);
         let (left, top, n) = (page.gutter.left(), line.top, line.line);
         let middle = top + page.row / 2.0;
+        let height = line.galley.rows.len().max(1) as f32 * page.row;
+        if page.marks.running == Some(n) {
+            p.rect_filled(Rect::from_min_size(pos2(left, top), vec2(GUTTER, height)), 0.0, ACCENT.gamma_multiply(RUNNING));
+        }
         if let Some(change) = page.marks.changed.and_then(|changed| changed.get(&n)) {
             if *change == Change::Removed {
                 let corners = vec![pos2(left + 3.0, top - 3.0), pos2(left + 8.0, top), pos2(left + 3.0, top + 3.0)];
                 p.add(Shape::convex_polygon(corners, change.colour(), Stroke::NONE));
             } else {
-                let height = line.galley.rows.len().max(1) as f32 * page.row - 2.0;
-                p.rect_filled(Rect::from_min_size(pos2(left + 4.0, top + 1.0), vec2(3.0, height)), 0.0, change.colour());
+                p.rect_filled(Rect::from_min_size(pos2(left + 4.0, top + 1.0), vec2(3.0, height - 2.0)), 0.0, change.colour());
             }
         }
         if text.pins().bookmarks.contains(&n) {
@@ -70,7 +75,7 @@ impl Editor {
         let folded = text.pins().folds.contains(&n);
         if text.language().is_code() && (folded || over) && text.can_fold(n, TAB) {
             let ink = if folded { ACCENT } else { TEXT_MUTED };
-            fold_icon(!folded).draw_sized(&p, pos2(left + FOLDS + 7.0, middle), ink, 12.0);
+            fold_icon(!folded).draw_sized(&p, pos2(left + FOLDS + 7.0, middle), ink, BADGE);
         }
     }
 

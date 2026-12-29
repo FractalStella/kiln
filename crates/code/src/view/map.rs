@@ -1,7 +1,7 @@
 //! The small map at the right: the whole file as thin lines, with its names and mistakes.
 use std::ops::Range;
 
-use egui::{Id, Rect, Sense, pos2, vec2};
+use egui::{Color32, Id, Rect, Sense, pos2, vec2};
 use kiln_controls::by_hand;
 use kiln_look::colours::{SHADOW, TEXT, faded};
 
@@ -25,14 +25,17 @@ pub(super) fn show(page: &Page, text: &Text, rect: Rect, id: Id, shown: &Range<u
     let top = |line: usize| rect.top() + line as f32 * height;
     // Not more lines than there are points on the screen.
     let step = ((1.0 / height).ceil() as usize).max(1);
-    for line in (0..count).step_by(step) {
+    let shape = |line: usize, ink: Color32| {
         let words = text.line(line);
         let (from, to) = (length(words) - length(words.trim_start()), length(words.trim_end()));
         if to > from {
             let left = rect.left() + 4.0 + from as f32 * LETTER;
             let right = (rect.left() + 4.0 + to as f32 * LETTER).clamp(left + 1.0, (rect.right() - 2.0).max(left + 1.0));
-            p.rect_filled(Rect::from_min_max(pos2(left, top(line)), pos2(right, top(line) + height.max(1.0))), 0.0, faded(TEXT, 46));
+            p.rect_filled(Rect::from_min_max(pos2(left, top(line)), pos2(right, top(line) + height.max(1.0))), 0.0, ink);
         }
+    };
+    for line in (0..count).step_by(step) {
+        shape(line, faded(TEXT, 46));
     }
     for name in page.marks.names {
         let long = (length(&name.name) as f32 * 2.4).clamp(10.0, MAP - 6.0);
@@ -43,8 +46,7 @@ pub(super) fn show(page: &Page, text: &Text, rect: Rect, id: Id, shown: &Range<u
     let mut mistakes: Vec<&Mistake> = page.marks.mistakes.iter().filter(|m| m.severity > crate::marks::Severity::Unused).collect();
     mistakes.sort_by_key(|m| m.severity);
     for mistake in mistakes {
-        let bar = Rect::from_min_size(pos2(rect.left() + 4.0, top(mistake.from.line)), vec2(MAP - 8.0, height.max(2.0)));
-        p.rect_filled(bar, 0.0, mistake.colour());
+        shape(mistake.from.line, mistake.colour());
     }
     let view = Rect::from_min_max(pos2(rect.left(), top(shown.start)), pos2(rect.right(), top(shown.end).max(top(shown.start) + 6.0)));
     p.rect_filled(view, 2.0, faded(TEXT, 18));

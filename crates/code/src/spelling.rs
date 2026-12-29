@@ -3,13 +3,15 @@ use std::ops::Range;
 
 use kiln_base::spelling::Dictionary;
 
+use crate::language::Language;
 use crate::read::{Kind, Token};
 
-/// The columns of the words of a line that are not in the dictionary.
-pub fn unknown_words(line: &str, tokens: &[Token], dictionary: &Dictionary) -> Vec<Range<usize>> {
+/// The columns of the words of a line that are not in the dictionary. In Markdown everything but the code is prose.
+pub fn unknown_words(line: &str, tokens: &[Token], language: &Language, dictionary: &Dictionary) -> Vec<Range<usize>> {
     let signs: Vec<char> = line.chars().collect();
     let mut found = vec![];
-    for token in tokens.iter().filter(|token| matches!(token.kind, Kind::Comment | Kind::Text)) {
+    let is_read = |kind: Kind| if language.markdown { kind != Kind::Text } else { matches!(kind, Kind::Comment | Kind::Text) };
+    for token in tokens.iter().filter(|token| is_read(token.kind)) {
         let mut at = token.from;
         while at < token.to {
             let start = at;
@@ -39,7 +41,7 @@ fn is_prose(signs: &[char], word: Range<usize>) -> bool {
     letters.len() >= 3
         && letters.iter().all(|c| c.is_alphabetic() || *c == '\'')
         && !letters.iter().skip(1).any(|c| c.is_uppercase())
-        && !before.is_some_and(|c| "./%$@:\\".contains(c))
+        && !before.is_some_and(|c| "./%$@:\\`".contains(c))
         && !after.is_some_and(|c| "(/:".contains(c))
         && !in_name
 }

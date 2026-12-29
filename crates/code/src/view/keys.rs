@@ -17,6 +17,8 @@ impl Editor {
         let mut left = vec![];
         for event in events {
             let used = match &event {
+                // The keys are for the input method while it puts a letter together.
+                Event::Key { .. } | Event::Text(_) if !self.composing.is_empty() => true,
                 Event::Key { key, pressed: true, modifiers, .. } => self.key(page, text, seen, *key, *modifiers),
                 Event::Text(words) => self.write(text, words),
                 Event::Paste(words) if !self.read_only => {
@@ -121,13 +123,14 @@ impl Editor {
     fn add_caret(&mut self, page: &Page, text: &mut Text, down: bool) {
         let mut all = text.carets().to_vec();
         let Some(edge) = (if down { all.last() } else { all.first() }).copied() else { return };
-        let wish = text.main().wish;
-        let (to, wish) = self.beside(page, text, edge.to, wish.or(edge.wish), if down { 1 } else { -1 });
-        if to.line != edge.to.line {
-            all.push(Caret { wish: Some(wish), ..Caret::at(to) });
-            let main = all.len() - 1;
-            text.set_carets(all, main);
-        }
+        // The next line, also when this one goes on for several rows.
+        let Some(line) = self.rows.beside(edge.to.line, down) else { return };
+        let x = |at: Place| page.lay_out(text, at.line).pos_from_cursor(CCursor::new(at.column)).left();
+        let wish = text.main().wish.or(edge.wish).unwrap_or_else(|| x(edge.to));
+        let column = page.lay_out(text, line).cursor_from_pos(vec2(wish, page.row / 2.0)).index.0;
+        all.push(Caret { wish: Some(wish), ..Caret::at(Place::new(line, column)) });
+        let main = all.len() - 1;
+        text.set_carets(all, main);
     }
 
     /// The place some rows above or below, and how far right it wanted to be.
@@ -172,7 +175,10 @@ fn change(page: &Page, text: &mut Text, key: Key, held: Modifiers) -> bool {
         Key::Tab if !ctrl && !alt && shift => text.untab(habits),
         Key::Tab if !ctrl && !alt => text.tab(habits),
         Key::Backspace if !alt => text.delete(if ctrl { Move::WordLeft } else { Move::Left }),
-        Key::Delete if !alt && !shift => text.delete(if ctrl { Move::WordRight } else { Move::Right }),
+        Key::K if held.ctrl && !alt && !shift => text.delete(Move::End),
+        Key::U if held.ctrl && !alt && !shift => text.delete(Move::Start),
+        Key::W if held.ctrl && !alt && !shift => text.delete(Move::WordLeft),
+        Key::Delete if !alt => text.delete(if ctrl { Move::WordRight } else { Move::Right }),
         Key::Z if ctrl && !alt && !shift => _ = text.undo(),
         Key::Z if ctrl && !alt => _ = text.redo(),
         Key::Y if ctrl && !alt && !shift => _ = text.redo(),

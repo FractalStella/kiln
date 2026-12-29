@@ -346,3 +346,75 @@ fn the_find_bar_finds_replaces_and_goes_to_a_line() {
     assert_eq!(bench.shown(), "one two x\n|one");
     assert!(bench.editor.find.is_none());
 }
+
+#[test]
+fn the_find_bar_hears_its_keys_while_the_user_types_in_it() {
+    let mut bench = Bench::new("a.txt", "|one two");
+    bench.key(Key::G, CTRL);
+    bench.rest();
+    bench.key(Key::F, CTRL);
+    bench.rest();
+    bench.types("two");
+    bench.key(Key::H, CTRL);
+    bench.rest();
+    let bar = bench.editor.find.as_ref().unwrap();
+    assert!(bar.replacing && bar.finder.query.text == "two", "{:?}", bar.finder.query);
+}
+
+#[test]
+fn a_caret_is_added_on_the_next_line_also_below_a_long_one() {
+    let words = "word ".repeat(100);
+    let mut bench = Bench::new("a.txt", &format!("wo|{words}\nshort"));
+    bench.look.wrap = true;
+    bench.rest();
+    bench.key(Key::ArrowDown, CTRL.plus(ALT));
+    assert_eq!(common::carets(&bench.text).len(), 2);
+    assert_eq!(bench.caret(), Place::new(1, 2));
+}
+
+#[test]
+fn keys_do_nothing_while_an_input_method_puts_a_letter_together() {
+    let mut bench = Bench::new("a.txt", "ab|");
+    bench.send(vec![Event::Ime(ImeEvent::Preedit { text: "か".into(), active_range_chars: None })]);
+    bench.press(Key::Backspace);
+    assert_eq!(bench.shown(), "ab|");
+}
+
+#[test]
+fn more_keys_delete_up_to_the_ends_of_a_line() {
+    let after = |key, held| {
+        let mut bench = Bench::new("a.txt", "  one two| three");
+        bench.key(key, held);
+        bench.shown()
+    };
+    let ctrl = CTRL.plus(Modifiers::CTRL);
+    assert_eq!(after(Key::K, ctrl), "  one two|");
+    assert_eq!(after(Key::U, ctrl), "| three");
+    assert_eq!(after(Key::W, ctrl), "  one | three");
+    assert_eq!(after(Key::Delete, SHIFT), "  one two|three");
+}
+
+#[test]
+fn tab_and_escape_leave_code_that_can_only_be_read() {
+    for key in [Key::Tab, Key::Escape] {
+        for read_only in [false, true] {
+            let mut bench = Bench::new("a.txt", "|a");
+            bench.editor.read_only = read_only;
+            bench.rest();
+            bench.press(key);
+            let seen = bench.rest();
+            assert_eq!(seen.response.has_focus(), !read_only, "{key:?}, read only: {read_only}");
+        }
+    }
+}
+
+#[test]
+fn the_caret_is_never_under_the_name_at_the_top() {
+    let mut bench = Bench::of(long(400));
+    bench.text.set_caret(Caret::at(Place::new(200, 0)));
+    bench.rest();
+    for _ in 0..60 {
+        bench.press(Key::ArrowUp);
+        assert!(bench.rest().caret.top() >= kiln_look::sizes::CONTROL - 1.0);
+    }
+}

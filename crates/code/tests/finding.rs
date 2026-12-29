@@ -39,6 +39,23 @@ fn matches_are_counted_in_letters_and_can_go_over_lines() {
 }
 
 #[test]
+fn a_part_of_a_letter_is_no_match() {
+    let mut t = text("a.rs", "|e\u{301} e e\u{301}");
+    let mut finder = find("e");
+    assert_eq!(finder.hits(&t), [(Place::new(0, 3), Place::new(0, 4))]);
+    finder.query.with = "x".into();
+    assert_eq!(finder.replace_all(&mut t), 1);
+    assert_eq!(t.whole(), "e\u{301} x e\u{301}");
+}
+
+#[test]
+fn two_texts_do_not_share_what_was_found() {
+    let mut finder = find("a");
+    assert_eq!(finder.hits(&text("a.rs", "a a")).len(), 2);
+    assert_eq!(finder.hits(&text("a.rs", "b a")).len(), 1);
+}
+
+#[test]
 fn steps_go_round() {
     let mut t = text("a.rs", "|a b a b a");
     let mut finder = find("a");

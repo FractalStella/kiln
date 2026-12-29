@@ -157,7 +157,7 @@ fn unknown_words_are_found_in_comments_and_texts_only() {
     std::fs::remove_dir_all(&folder).unwrap();
     let unknown = |line: &str| -> Vec<String> {
         let text = common::text("a.rs", line);
-        let found = unknown_words(text.line(0), &text.tokens(0), &dictionary);
+        let found = unknown_words(text.line(0), &text.tokens(0), text.language(), &dictionary);
         found.into_iter().map(|word| line.chars().skip(word.start).take(word.len()).collect()).collect()
     };
     assert_eq!(unknown("hous = 1; // the litle house"), ["litle"]);
@@ -173,11 +173,19 @@ fn rows(count: usize) -> Vec<Suggestion> {
 #[test]
 fn the_keys_choose_in_an_open_list_before_the_editor_hears_them() {
     let mut screen = Screen::new();
+    let editor = Id::unique("editor");
     let mut chosen = 0;
     let mut press = |key, chosen: &mut usize, rows| {
         let mut left = false;
         let pick = screen.draw(common::bench::hands::press(key), |ui| {
-            let pick = suggest::keys(ui.ctx(), chosen, rows);
+            ui.interact(egui::Rect::EVERYTHING, editor, egui::Sense::click()).request_focus();
+            ui.memory_mut(|m| {
+                m.set_focus_lock_filter(
+                    editor,
+                    egui::EventFilter { tab: true, vertical_arrows: true, horizontal_arrows: true, escape: true },
+                )
+            });
+            let pick = suggest::keys(ui.ctx(), editor, chosen, rows);
             left = ui.input(|i| i.key_pressed(key));
             pick
         });
@@ -190,6 +198,8 @@ fn the_keys_choose_in_an_open_list_before_the_editor_hears_them() {
     assert_eq!(press(Key::Tab, &mut chosen, 1), (Some(Pick::Take(0)), false), "the list got shorter");
     assert_eq!(press(Key::Escape, &mut chosen, 3), (Some(Pick::Close), false));
     assert_eq!(press(Key::Enter, &mut chosen, 0), (None, true), "a closed list hears nothing");
+    let elsewhere = screen.draw(common::bench::hands::press(Key::Enter), |ui| suggest::keys(ui.ctx(), Id::unique("other"), &mut chosen, 3));
+    assert_eq!(elsewhere, None, "the find bar has the keyboard");
 }
 
 #[test]
@@ -205,4 +215,41 @@ fn a_long_list_shows_ten_rows_around_the_chosen_one_and_its_detail() {
     }
     let drawn = screen.shapes(|ui| suggest::call(ui.ctx(), Id::unique("call"), pos2(100.0, 50.0), ("f(", "a", ", b)")));
     assert!(seen::texts(&drawn).iter().all(|(_, at)| at.bottom() <= 50.0), "above the caret");
+}
+
+#[test]
+fn a_long_detail_and_a_long_tip_wrap() {
+    let mut screen = Screen::new();
+    let mut long = rows(2);
+    long[0].detail = "many words ".repeat(40);
+    let drawn = screen.shapes(|ui| _ = suggest::list(ui.ctx(), Id::unique("list"), pos2(100.0, 50.0), &long, 0));
+    assert!(seen::texts(&drawn).iter().all(|(_, at)| at.width() < 400.0));
+    let mut bench = Bench::new("a.rs", "|let abc = 1;");
+    let tips = [Tip::new(TipKind::Text, "many words ".repeat(40))];
+    let on = bench.point(0, 5);
+    let drawn = shapes(&mut bench, &Marks { tips: &tips, ..Default::default() }, vec![Event::PointerMoved(on)]);
+    let tip = seen::texts(&drawn).into_iter().find(|(words, _)| words.starts_with("many")).unwrap();
+    assert!(tip.1.width() <= 420.0 && tip.1.height() > 20.0, "{:?}", tip.1);
+}
+
+#[test]
+fn taking_a_function_gives_it_the_brackets_it_lacks() {
+    assert_eq!(suggest::completed("print(", None), ("print()".into(), 6));
+    assert_eq!(suggest::completed("print(", Some('(')), ("print".into(), 5));
+    assert_eq!(suggest::completed("print(", Some('x')), ("print(".into(), 6));
+    assert_eq!(suggest::completed("speed", None), ("speed".into(), 5));
+}
+
+#[test]
+fn prose_is_checked_in_markdown_but_not_its_code() {
+    let folder = std::env::temp_dir().join(format!("kiln_code_prose_{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("words.txt"), "house\n").unwrap();
+    let dictionary = Dictionary::load(&folder.join("words.txt")).unwrap();
+    std::fs::remove_dir_all(&folder).unwrap();
+    let count = |line: &str| {
+        let text = common::text("a.md", line);
+        unknown_words(text.line(0), &text.tokens(0), text.language(), &dictionary).len()
+    };
+    assert_eq!((count("# hous"), count("a hous"), count("the `hous` house"), count("```hous")), (1, 1, 1, 0));
 }
