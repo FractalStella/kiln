@@ -1,6 +1,7 @@
 //! What each kind of node is: its name, its dots and its settings. links.rs joins by the dots, nodes_ui.rs draws them, and
 //! `Job::run` works by the settings' order here, which saved boards count on too: new ones go at the end.
 use super::super::dots::{Carries, Gives, Takes, many, one};
+use super::super::layers::MODES;
 use super::colours::INKS;
 use super::{Kind, Node};
 use crate::theme::NodeUse;
@@ -53,6 +54,17 @@ pub fn packed([r, g, b]: [u8; 3]) -> f32 {
 }
 
 impl Node {
+    /// What it is called: a filter, a pattern or a way of recolouring by its own name.
+    pub fn label(&self) -> &'static str {
+        match (&self.adjust, self.kind.spec().sets.first()) {
+            (Some(a), _) => a.kind.name(),
+            (None, Some(Set::Choice { of, .. })) if self.kind.named_by_choice() => of[self.picked(0).min(of.len() - 1)],
+            _ => self.kind.label(),
+        }
+    }
+    pub fn icon(&self) -> &'static str {
+        self.adjust.as_ref().map_or(self.kind.spec().glyph, |a| a.kind.icon())
+    }
     /// Setting `n` of its kind, as it stands.
     pub fn value(&self, n: usize) -> f32 {
         self.values.get(n).copied().or_else(|| self.kind.spec().sets.get(n).map(Set::start)).unwrap_or(0.0)
@@ -63,7 +75,7 @@ impl Node {
         }
         self.values[n] = v;
     }
-    /// Its dots on the side a wire goes out. Split inks has one for each ink it is set to, and `wired`, the first so many,
+    /// Its dots on the side a wire goes out. Colour separation has one for each ink it is set to, and `wired`, the first so many,
     /// as long as wires hold on to them. Slice has always one piece more than wires take.
     pub fn gives(&self, wired: usize) -> &'static [Gives] {
         let all = self.kind.gives();
@@ -86,23 +98,12 @@ impl Node {
     }
 }
 
-/// The groups of the menu that adds a node: icon and name.
-pub const NODE_GROUPS: [(NodeUse, &str, &str); 7] = [
-    (NodeUse::Canvas, "layers", "Canvas"),
-    (NodeUse::Picture, "image", "Pictures"),
-    (NodeUse::Colours, "swatches", "Colours"),
-    (NodeUse::Mask, "mask", "Masks"),
-    (NodeUse::Sprite, "grid", "Sprites"),
-    (NodeUse::Check, "eye", "Checks and notes"),
-    (NodeUse::Export, "export", "Files"),
-];
-
 pub struct Spec {
     pub kind: Kind,
     pub label: &'static str,
     pub glyph: &'static str,
     pub used_for: NodeUse,
-    /// What it does, for its row in the menu.
+    /// What it does, for the tooltip of its row in the menu.
     pub tip: &'static str,
     /// What to join when it has nothing to show.
     pub wants: &'static str,
@@ -130,6 +131,15 @@ const fn tick(name: &'static str, start: bool) -> Set {
 const PICTURE_OUT: &[Gives] = &[gives("Picture", Picture)];
 const MASK_OUT: &[Gives] = &[gives("Mask", Mask)];
 const PICTURE_IN: &[Takes] = &[one("Picture", &[Picture])];
+/// The blend modes of Blend two pictures. Dissolve, the last, needs a pixel's place, which `layers::mix` does not take.
+const ALL_MODES: &[&str] = &MODES;
+const BLENDS: &[&str] = ALL_MODES.split_at(MODES.len() - 1).0;
+const TWO_COLOURS: [[u8; 3]; 2] = [[0, 0, 0], [255, 255, 255]];
+/// The size of a picture made from nothing.
+const WIDE: Set = amount("Width", [16.0, MAX_SIDE], 1024.0, " px");
+const HIGH: Set = amount("Height", [16.0, MAX_SIDE], 1024.0, " px");
+/// No node makes a picture wider or higher than this.
+pub(super) const MAX_SIDE: f32 = 8192.0;
 /// How many colours a palette may show.
 pub const COUNTS: &[&str] = &["4 colours", "6 colours", "8 colours", "12 colours", "16 colours"];
 pub const COUNT: [usize; 5] = [4, 6, 8, 12, 16];
@@ -156,11 +166,11 @@ const PIECES: [Gives; PIECE_DOTS + 1] = [
     gives("Piece 16", Picture),
 ];
 
-/// Every kind, in menu order.
+/// Every kind. offers.rs has the menu they are added from.
 pub static SPECS: &[Spec] = &[
     Spec {
         kind: Kind::Layers,
-        label: "Layers",
+        label: "Split layers",
         glyph: "layers",
         used_for: NodeUse::Canvas,
         tip: "A dot for every layer of a canvas, to wire them on one by one",
@@ -190,16 +200,16 @@ pub static SPECS: &[Spec] = &[
         takes: &[],
         gives: PICTURE_OUT,
         sets: &[
-            choice("What it draws", &["Clouds", "Paper", "Cells", "Waves", "Speed lines", "Focus lines"]),
+            choice("What it draws", &["Clouds", "Paper texture", "Cell noise", "Waves", "Speed lines", "Focus lines"]),
             amount("Size", [4.0, 1000.0], 120.0, " px"),
             amount("Variation", [1.0, 100.0], 1.0, ""),
-            amount("Width", [16.0, 8192.0], 1024.0, " px"),
-            amount("Height", [16.0, 8192.0], 1024.0, " px"),
+            WIDE,
+            HIGH,
         ],
     },
     Spec {
         kind: Kind::CleanLines,
-        label: "Clean lines",
+        label: "Extract line art",
         glyph: "nib",
         used_for: NodeUse::Picture,
         tip: "The lines of a scan or of blue pencil, without the paper",
@@ -210,18 +220,18 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         kind: Kind::Warp,
-        label: "Warp",
+        label: "Displacement map",
         glyph: "wind",
         used_for: NodeUse::Picture,
         tip: "Ripples, folds or heat: a picture bent by the colours of another",
-        wants: "Join a picture, and one to bend it by",
-        takes: &[one("Picture", &[Picture]), one("Bend by", &[Picture])],
+        wants: "Join a picture, and one to displace it by",
+        takes: &[one("Picture", &[Picture]), one("Displace by", &[Picture])],
         gives: PICTURE_OUT,
         sets: &[amount("Strength", [0.0, 300.0], 24.0, " px")],
     },
     Spec {
         kind: Kind::Repair,
-        label: "Repair",
+        label: "Fill holes",
         glyph: "hole",
         used_for: NodeUse::Picture,
         tip: "Fills what the mask shows with what is around it",
@@ -284,7 +294,7 @@ pub static SPECS: &[Spec] = &[
         wants: "Join a picture, and a palette or another picture",
         takes: &[one("Picture", &[Picture]), one("Palette", &[Colours, Picture])],
         gives: PICTURE_OUT,
-        sets: &[choice("How the colours change", &["Nearest colour", "By lightness", "Swap in order", "Same mood"])],
+        sets: &[choice("How the colours change", &["Snap to palette", "Colour by lightness", "Palette swap", "Match colours"])],
     },
     Spec {
         kind: Kind::Index,
@@ -299,7 +309,7 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         kind: Kind::Split,
-        label: "Split inks",
+        label: "Colour separation",
         glyph: "separate",
         used_for: NodeUse::Colours,
         tip: "A mask for every ink, for printing one colour at a time",
@@ -330,7 +340,7 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         kind: Kind::Shades,
-        label: "Shades",
+        label: "Lighter and darker shades",
         glyph: "rows",
         used_for: NodeUse::Colours,
         tip: "Lighter and darker steps of each colour",
@@ -341,7 +351,7 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         kind: Kind::ColourMask,
-        label: "Colour to mask",
+        label: "Mask by colour",
         glyph: "eyedropper",
         used_for: NodeUse::Mask,
         tip: "Where a picture has one colour",
@@ -356,7 +366,7 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         kind: Kind::LightMask,
-        label: "Light to mask",
+        label: "Mask by brightness",
         glyph: "light",
         used_for: NodeUse::Mask,
         tip: "The dark, middle and light parts of a picture as three masks",
@@ -371,7 +381,7 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         kind: Kind::Grow,
-        label: "Grow or shrink",
+        label: "Grow or shrink mask",
         glyph: "grow",
         used_for: NodeUse::Mask,
         tip: "A mask made wider, tighter, softer or turned inside out",
@@ -393,7 +403,7 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         kind: Kind::Fade,
-        label: "Fade between",
+        label: "Fade between masks",
         glyph: "blend",
         used_for: NodeUse::Mask,
         tip: "A smooth fade from one shape out to another, for soft shading",
@@ -404,7 +414,7 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         kind: Kind::CutOut,
-        label: "Cut out",
+        label: "Apply mask",
         glyph: "mask",
         used_for: NodeUse::Mask,
         tip: "Only the part of a picture that the mask shows",
@@ -431,7 +441,7 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         kind: Kind::Slice,
-        label: "Slice",
+        label: "Slice sprite sheet",
         glyph: "knife",
         used_for: NodeUse::Sprite,
         tip: "Cuts a sheet into its pieces",
@@ -442,7 +452,7 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         kind: Kind::Directions,
-        label: "Directions",
+        label: "Left and right facing",
         glyph: "mirror_h",
         used_for: NodeUse::Sprite,
         tip: "A sprite facing left and right from one drawing",
@@ -482,11 +492,11 @@ pub static SPECS: &[Spec] = &[
         wants: "Join a picture",
         takes: PICTURE_IN,
         gives: &[],
-        sets: &[choice("How the picture is shown", &["Grey", "Three tones", "Mirrored", "Blurred"])],
+        sets: &[choice("How the picture is shown", &["Greyscale check", "Three-tone check", "Mirror check", "Blur check"])],
     },
     Spec {
         kind: Kind::Match,
-        label: "Colour match",
+        label: "Compare colours",
         glyph: "chart",
         used_for: NodeUse::Check,
         tip: "How close the colours of each picture are to the first one's",
@@ -508,7 +518,7 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         kind: Kind::Compare,
-        label: "Compare",
+        label: "Before and after",
         glyph: "columns",
         used_for: NodeUse::Check,
         tip: "Two pictures in one place, with a line to drag between them",
@@ -519,7 +529,7 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         kind: Kind::File,
-        label: "File",
+        label: "Export file",
         glyph: "export",
         used_for: NodeUse::Export,
         tip: "A picture that Export saves, in one size or several",
@@ -536,7 +546,7 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         kind: Kind::Booklet,
-        label: "Booklet",
+        label: "Export booklet",
         glyph: "booklet",
         used_for: NodeUse::Export,
         tip: "The pages a canvas is joined with, as one file that Export saves",
@@ -547,6 +557,201 @@ pub static SPECS: &[Spec] = &[
             choice("The kind of file", &["PDF", "PDF to print", "CBZ", "PNG pages"]),
             tick("Keep every pixel", true),
             Set::Words { name: "File name" },
+        ],
+    },
+    Spec {
+        kind: Kind::Blend,
+        label: "Blend two pictures",
+        glyph: "blend",
+        used_for: NodeUse::Picture,
+        tip: "One picture over another with a blend mode and a strength; a mask says where. The upper one lies in the middle",
+        wants: "Join two pictures",
+        takes: &[one("Lower", &[Picture]), one("Upper", &[Picture]), one("Mask", &[Mask])],
+        gives: PICTURE_OUT,
+        sets: &[choice("Blend mode", BLENDS), amount("Opacity", [0.0, 100.0], 100.0, " %")],
+    },
+    Spec {
+        kind: Kind::Transform,
+        label: "Transform",
+        glyph: "move",
+        used_for: NodeUse::Picture,
+        tip: "Moves, scales, turns or flips a picture round its middle; its canvas size stays",
+        wants: "Join a picture",
+        takes: PICTURE_IN,
+        gives: PICTURE_OUT,
+        sets: &[
+            amount("Move across", [-2000.0, 2000.0], 0.0, " px"),
+            amount("Move down", [-2000.0, 2000.0], 0.0, " px"),
+            amount("Size", [1.0, 400.0], 100.0, " %"),
+            amount("Turn", [-180.0, 180.0], 0.0, "°"),
+            tick("Flip left to right", false),
+            tick("Flip upside down", false),
+            tick("Keep pixels sharp", false),
+        ],
+    },
+    Spec {
+        kind: Kind::Resize,
+        label: "Resize",
+        glyph: "scale",
+        used_for: NodeUse::Picture,
+        tip: "Makes the picture itself larger or smaller. For pixel art keep the pixels sharp",
+        wants: "Join a picture",
+        takes: PICTURE_IN,
+        gives: PICTURE_OUT,
+        sets: &[amount("Size", [5.0, 800.0], 200.0, " %"), tick("Keep pixels sharp", false)],
+    },
+    Spec {
+        kind: Kind::Trim,
+        label: "Trim and pad",
+        glyph: "crop",
+        used_for: NodeUse::Picture,
+        tip: "Cuts off the see-through edges, then adds even space all round",
+        wants: "Join a picture",
+        takes: PICTURE_IN,
+        gives: PICTURE_OUT,
+        sets: &[tick("Trim clear edges", true), amount("Space round it", [0.0, 512.0], 0.0, " px")],
+    },
+    Spec {
+        kind: Kind::Repeat,
+        label: "Repeat",
+        glyph: "wrap_grid",
+        used_for: NodeUse::Picture,
+        tip: "The picture side by side many times: a pattern, or a test of a seamless tile",
+        wants: "Join a picture",
+        takes: PICTURE_IN,
+        gives: PICTURE_OUT,
+        sets: &[amount("Times across", [1.0, 16.0], 3.0, ""), amount("Times down", [1.0, 16.0], 3.0, "")],
+    },
+    Spec {
+        kind: Kind::Outline,
+        label: "Outline",
+        glyph: "outline",
+        used_for: NodeUse::Picture,
+        tip: "A line round the shape in the picture, outside or inside its edge. Sharp pixels suit pixel art",
+        wants: "Join a picture with clear parts",
+        takes: PICTURE_IN,
+        gives: PICTURE_OUT,
+        sets: &[
+            choice("Side of the edge", &["Outside the edge", "Inside the edge"]),
+            Set::Colour { name: "Colour", start: TWO_COLOURS[0] },
+            amount("Width", [1.0, 64.0], 4.0, " px"),
+            tick("Sharp pixels", false),
+        ],
+    },
+    Spec {
+        kind: Kind::Shadow,
+        label: "Drop shadow",
+        glyph: "duplicate",
+        used_for: NodeUse::Picture,
+        tip: "A soft shadow of the shape in the picture, under it",
+        wants: "Join a picture with clear parts",
+        takes: PICTURE_IN,
+        gives: PICTURE_OUT,
+        sets: &[
+            Set::Colour { name: "Colour", start: TWO_COLOURS[0] },
+            amount("Move across", [-512.0, 512.0], 12.0, " px"),
+            amount("Move down", [-512.0, 512.0], 12.0, " px"),
+            amount("Blur", [0.0, 128.0], 12.0, " px"),
+            amount("Opacity", [0.0, 100.0], 60.0, " %"),
+            tick("Only the shadow", false),
+        ],
+    },
+    Spec {
+        kind: Kind::RimLight,
+        label: "Rim light",
+        glyph: "light",
+        used_for: NodeUse::Picture,
+        tip: "A lit edge along the side of the shape that faces the light",
+        wants: "Join a picture with clear parts",
+        takes: PICTURE_IN,
+        gives: PICTURE_OUT,
+        sets: &[
+            Set::Colour { name: "Colour", start: [255, 236, 190] },
+            amount("Light from", [0.0, 360.0], 45.0, "°"),
+            amount("Width", [1.0, 128.0], 10.0, " px"),
+            amount("Soften", [0.0, 64.0], 6.0, " px"),
+            amount("Opacity", [0.0, 100.0], 80.0, " %"),
+        ],
+    },
+    Spec {
+        kind: Kind::ShapeMask,
+        label: "Mask by shape",
+        glyph: "mask",
+        used_for: NodeUse::Mask,
+        tip: "Where there is paint, and not where the picture is see-through",
+        wants: "Join a picture with clear parts",
+        takes: PICTURE_IN,
+        gives: MASK_OUT,
+        sets: &[tick("Inside out", false)],
+    },
+    Spec {
+        kind: Kind::Channels,
+        label: "Split channels",
+        glyph: "separate",
+        used_for: NodeUse::Mask,
+        tip: "The red, green, blue and alpha of a picture as four masks",
+        wants: "Join a picture",
+        takes: PICTURE_IN,
+        gives: &[gives("Red", Mask), gives("Green", Mask), gives("Blue", Mask), gives("Alpha", Mask)],
+        sets: &[],
+    },
+    Spec {
+        kind: Kind::JoinChannels,
+        label: "Join channels",
+        glyph: "merge",
+        used_for: NodeUse::Mask,
+        tip: "One picture from a mask for each of red, green, blue and alpha, as packed game textures are made",
+        wants: "Join a mask",
+        takes: &[one("Red", &[Mask]), one("Green", &[Mask]), one("Blue", &[Mask]), one("Alpha", &[Mask])],
+        gives: PICTURE_OUT,
+        sets: &[],
+    },
+    Spec {
+        kind: Kind::Solid,
+        label: "Solid colour",
+        glyph: "bucket",
+        used_for: NodeUse::Picture,
+        tip: "A picture of one colour, for a background or to blend with",
+        wants: "This draws by itself",
+        takes: &[],
+        gives: PICTURE_OUT,
+        sets: &[Set::Colour { name: "Colour", start: TWO_COLOURS[1] }, WIDE, HIGH],
+    },
+    Spec {
+        kind: Kind::Gradient,
+        label: "Gradient",
+        glyph: "opacity",
+        used_for: NodeUse::Picture,
+        tip: "One colour going over into another, straight or round",
+        wants: "This draws by itself",
+        takes: &[],
+        gives: PICTURE_OUT,
+        sets: &[
+            choice("Shape", &["Straight", "Round", "Diamond"]),
+            Set::Colour { name: "From", start: TWO_COLOURS[0] },
+            Set::Colour { name: "To", start: TWO_COLOURS[1] },
+            amount("Turn", [0.0, 360.0], 90.0, "°"),
+            WIDE,
+            HIGH,
+        ],
+    },
+    Spec {
+        kind: Kind::Pattern,
+        label: "Pattern",
+        glyph: "patterns",
+        used_for: NodeUse::Picture,
+        tip: "Checks, dots, stripes or a grid in two colours",
+        wants: "This draws by itself",
+        takes: &[],
+        gives: PICTURE_OUT,
+        sets: &[
+            choice("Pattern", &["Checker", "Dots", "Stripes", "Diagonal stripes", "Grid"]),
+            Set::Colour { name: "Marks", start: TWO_COLOURS[0] },
+            Set::Colour { name: "Between", start: TWO_COLOURS[1] },
+            tick("Clear between", false),
+            amount("Size", [1.0, 512.0], 32.0, " px"),
+            WIDE,
+            HIGH,
         ],
     },
     Spec {
@@ -563,6 +768,7 @@ pub static SPECS: &[Spec] = &[
 ];
 
 impl Kind {
+    #[cfg(test)]
     pub fn all() -> impl Iterator<Item = Kind> {
         SPECS.iter().map(|s| s.kind)
     }
@@ -572,6 +778,10 @@ impl Kind {
     }
     pub fn label(self) -> &'static str {
         self.spec().label
+    }
+    /// Its first setting says what it is, so each choice has a name and a row in the menu of its own.
+    pub(super) fn named_by_choice(self) -> bool {
+        matches!(self, Kind::Generate | Kind::Recolour | Kind::Check)
     }
     /// The dots on the side a wire comes in, from the top.
     pub fn takes(self) -> &'static [Takes] {

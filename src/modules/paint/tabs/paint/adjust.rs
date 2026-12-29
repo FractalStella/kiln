@@ -99,15 +99,15 @@ impl Kind {
     pub fn name(self) -> &'static str {
         match self {
             Kind::Levels => "Levels",
-            Kind::Bend => "Lens bend",
-            Kind::Stars => "Star glints",
+            Kind::Bend => "Lens distortion",
+            Kind::Stars => "Star sparkles",
             Kind::Rays => "Light rays",
             Kind::Despeckle => "Despeckle",
-            Kind::Smooth => "Paint smoothing",
+            Kind::Smooth => "Oil paint",
             Kind::SplitTone => "Split toning",
-            Kind::HueMix => "Colour by hue",
+            Kind::HueMix => "Colour mixer",
             Kind::Curves => "Curves",
-            Kind::HueSat => "Hue and saturation",
+            Kind::HueSat => "Hue, saturation, brightness",
             Kind::Balance => "Colour balance",
             Kind::GradientMap => "Gradient map",
             Kind::Threshold => "Threshold",
@@ -122,9 +122,9 @@ impl Kind {
             Kind::Edges => "Find edges",
             Kind::Glow => "Glow",
             Kind::Vignette => "Vignette",
-            Kind::Chromatic => "Colour fringes",
+            Kind::Chromatic => "Chromatic aberration",
             Kind::Noise => "Add noise",
-            Kind::Quantize => "Quantise",
+            Kind::Quantize => "Reduce colours",
             Kind::Dither => "Dither",
             Kind::Halftone => "Halftone and screentone",
             Kind::Posterize => "Posterise",
@@ -270,7 +270,7 @@ pub struct Params {
     /// Colour balance keeps each pixel's lightness, so only its colour moves.
     pub balance_luma: bool,
     pub tone: usize,
-    /// Colour by hue: for the reds, yellows, greens, cyans, blues and magentas how far they turn, how vivid and how light
+    /// Colour mixer: for the reds, yellows, greens, cyans, blues and magentas how far they turn, how vivid and how light
     /// they get, each -100 to 100; and which of them is edited.
     pub hues: [[f32; 3]; 6],
     pub hue: usize,
@@ -308,9 +308,9 @@ pub struct Params {
     /// Light rays: length, amount and threshold in percent, and the point they come from in percent of the picture.
     pub rays: [f32; 3],
     pub rays_from: [f32; 2],
-    /// Star glints: size in pixels, points, turn in degrees, then amount and threshold in percent.
+    /// Star sparkles: size in pixels, points, turn in degrees, then amount and threshold in percent.
     pub stars: [f32; 5],
-    /// Lens bend, -100 (pulled in) to 100 (bulged out).
+    /// Lens distortion, -100 (pulled in) to 100 (bulged out).
     pub bend: f32,
 }
 

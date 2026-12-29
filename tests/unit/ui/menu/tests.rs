@@ -158,6 +158,14 @@ fn a_search_finds_names_with_every_word() {
     assert!(matching(&names, "boat").is_empty());
 }
 
+#[test]
+fn a_name_is_found_by_its_other_words_after_those_called_so() {
+    let names = ["Oil paint\nkuwahara blur", "Motion blur\nspeed", "Curves\ntones"];
+    assert_eq!(matching(&names, "blur"), [1, 0]);
+    assert_eq!(matching(&names, "tones"), [2]);
+    assert_eq!(entered(&names, "curves", true), Some(Found::Row(2)), "its own name is all of it");
+}
+
 /// Types into an open search list; gives what Enter picks.
 fn after_enter(typed: &str, words: &str) -> Option<Found> {
     let ctx = context();

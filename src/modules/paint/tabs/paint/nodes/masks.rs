@@ -43,10 +43,10 @@ impl Mask {
         let one = |p: &[u8]| byte(cover([p[0], p[1], p[2]]) * f32::from(p[3]) / 255.0);
         Mask { w: img.w, h: img.h, d: Arc::new(img.d.par_chunks_exact(4).with_min_len(PIECE).map(one).collect()) }
     }
-    fn with(&self, d: Vec<u8>) -> Mask {
+    pub(super) fn with(&self, d: Vec<u8>) -> Mask {
         Mask { d: Arc::new(d), ..*self }
     }
-    fn mapped(&self, f: impl Fn(u8) -> u8 + Sync + Send) -> Mask {
+    pub(super) fn mapped(&self, f: impl Fn(u8) -> u8 + Sync + Send) -> Mask {
         self.with(self.d.par_iter().with_min_len(PIECE).map(|v| f(*v)).collect())
     }
     /// The mask `w` by `h` large, stretched when it was made for a picture of another size.
@@ -120,6 +120,11 @@ impl Mask {
         };
         self.with(to_inner.par_iter().zip(&to_outside).enumerate().map(one).collect())
     }
+}
+
+/// Where there is anything of a picture, as strongly as it covers.
+pub(super) fn of_shape(img: &Img) -> Mask {
+    Mask::of(img, |_| 1.0)
 }
 
 /// Where a picture has the colour `ink`: within `reach` of it (0 to 1), going out over `soft` more.

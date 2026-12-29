@@ -4,7 +4,7 @@ use super::board::{HEAD as TAB, gap};
 use super::dots::{Carries, Dot};
 use super::dots_ui::{DOT_OUT, Placed, Spot};
 use super::links::{Arrow, End, Links, Way};
-use super::nodes::{self, Job, Kind, NODE_GROUPS};
+use super::nodes::{self, Job, Kind, Offer};
 use super::*;
 use crate::gfx::booklet::pages::{self, Role};
 use crate::ui::{menu, nodekit};
@@ -21,9 +21,6 @@ const DASH_GAP: f32 = 5.0;
 const WIRE_HIT: f32 = 6.0;
 /// A new node's width beside the canvas it was pulled from.
 const NODE_PART: f32 = 0.5;
-
-/// A menu of more kinds of node than this has them in groups.
-const FLAT_MENU: usize = 6;
 
 /// What the board joins, and what is being done with it.
 #[derive(Default)]
@@ -227,7 +224,7 @@ impl Paint {
     pub(super) fn end_name(&self, end: End, cx: &TabCtx) -> String {
         match end {
             End::Canvas(id) => cx.shared.texture(id).map_or(String::new(), |t| t.name.clone()),
-            End::Node(id) => self.joined.links.node(id).map_or(String::new(), |n| n.kind.label().to_string()),
+            End::Node(id) => self.joined.links.node(id).map_or(String::new(), |n| n.label().to_string()),
         }
     }
 
@@ -576,35 +573,13 @@ impl Paint {
                         });
                     }
                 }
-                let kinds: Vec<Kind> = Kind::all()
-                    .filter(|k| {
-                        if way.goes_out() {
-                            k.takes().iter().any(|t| t.what.iter().any(|w| passes.contains(w)))
-                        } else {
-                            k.gives().iter().any(|g| passes.contains(&g.what))
-                        }
-                    })
-                    .collect();
-                let mut row = |ui: &mut egui::Ui, kind: Kind| {
-                    let spec = kind.spec();
-                    if menu::item(ui, spec.glyph, spec.label).on_hover_text(spec.tip).clicked() {
-                        node = Some(kind);
-                    }
-                };
-                for (used_for, icon, name) in NODE_GROUPS {
-                    let of: Vec<Kind> = kinds.iter().copied().filter(|k| k.spec().used_for == used_for).collect();
-                    if kinds.len() <= FLAT_MENU || of.len() == 1 {
-                        of.into_iter().for_each(|kind| row(ui, kind));
-                    } else if !of.is_empty() {
-                        menu::sub(ui, icon, name, |ui| of.into_iter().for_each(|kind| row(ui, kind)));
-                    }
-                }
+                node = super::node_menu::rows(ui, passes, way);
             },
         );
         let outside = was_ready
             && pressed.is_some_and(|p| !shown.contains(p) && ctx.layer_id_at(p).is_none_or(|l| l.order < egui::Order::Foreground));
-        if let Some(kind) = node {
-            self.add_node(kind, held, place);
+        if let Some(offer) = node {
+            self.add_node(offer, held, place);
         }
         if picked.is_some() || node.is_some() || outside {
             self.joined.drop = None;
@@ -622,7 +597,7 @@ impl Paint {
         self.board.board_rects.iter().find(|(i, _)| *i == id).map(|(_, r)| *r)
     }
 
-    fn add_node(&mut self, kind: Kind, held: Held, place: Option<Pos2>) {
+    fn add_node(&mut self, offer: &Offer, held: Held, place: Option<Pos2>) {
         let from = held.end;
         let beside = match from {
             End::Canvas(id) => self.board_rect(id),
@@ -640,12 +615,15 @@ impl Paint {
             r.min
         });
         let links = self.joined.edit();
-        let id = links.add_node(kind, [at.x as i32, at.y as i32], width as i32);
+        let id = links.add_node(offer.kind(), [at.x as i32, at.y as i32], width as i32);
+        if let Some(n) = links.node_mut(id) {
+            offer.set_up(n, self.col.c1);
+        }
         // The menu offers only kinds that can be joined.
         if let Ok(new) = self.wire_to(held, End::Node(id), None) {
             let _ = self.joined.edit().join(new);
         }
-        if kind == Kind::Note {
+        if offer.kind() == Kind::Note {
             self.joined.writing = Some(id);
         }
         // Made from a click it may be out of sight.

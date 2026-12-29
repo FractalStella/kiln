@@ -1,0 +1,56 @@
+//! The rows that add a node, in the menu of a wire let go over empty space (`Paint::drop_menu`): a search over everything
+//! a node can do, and the groups until something is typed. What there is, is in nodes/offers.rs.
+use super::dots::Carries;
+use super::links::Way;
+use super::nodes::{GROUPS, Offer};
+use crate::ui::menu;
+
+/// A menu of no more nodes than this has them all in sight.
+const FLAT_MENU: usize = 6;
+
+/// What a node is found by: its name, its other names, and both in American spelling, as other programs have them.
+fn searched(o: &Offer) -> String {
+    let words = format!("{} {}", o.name(), o.also);
+    let american = words.replace("olour", "olor").replace("rey", "ray").replace("ise", "ize");
+    format!("{}{}{words} {american}", o.name(), menu::ALSO)
+}
+
+/// The nodes that take what the wire `passes`, or that give it when the wire comes in: the one picked.
+pub(super) fn rows(ui: &mut egui::Ui, passes: &[Carries], way: Way) -> Option<&'static Offer> {
+    let fits = |o: &&Offer| {
+        if way.goes_out() {
+            o.kind().takes().iter().any(|t| t.what.iter().any(|w| passes.contains(w)))
+        } else {
+            o.kind().gives().iter().any(|g| passes.contains(&g.what))
+        }
+    };
+    let all: Vec<&'static Offer> = GROUPS.iter().flat_map(|g| g.offers).filter(fits).collect();
+    let mut picked = None;
+    let mut row = |ui: &mut egui::Ui, o: &'static Offer| {
+        let resp = menu::told(ui, o.icon, o.name(), o.what).on_hover_text(o.tip());
+        if resp.clicked() {
+            picked = Some(o);
+        }
+        resp
+    };
+    if all.len() <= FLAT_MENU {
+        all.into_iter().for_each(|o| _ = row(ui, o));
+        return picked;
+    }
+    let names: Vec<String> = all.iter().map(|o| searched(o)).collect();
+    let found = menu::find_told(ui, "Find a node", &names, |ui, at| match at {
+        menu::Shown::Row(i) => Some(row(ui, all[i])),
+        menu::Shown::Rest => {
+            for g in GROUPS {
+                let of: Vec<&'static Offer> = g.offers.iter().filter(fits).collect();
+                match of[..] {
+                    [] => {}
+                    [only] => _ = row(ui, only),
+                    _ => _ = menu::sub_told(ui, g.icon, g.name, g.what, |ui| of.iter().for_each(|o| _ = row(ui, o))),
+                }
+            }
+            None
+        }
+    });
+    picked.or(found.map(|i| all[i]))
+}

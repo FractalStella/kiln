@@ -5,7 +5,8 @@
 //! - Open one: `of(&button).show(..)`, `more`, `icon`, `named`, `field`, `drop_down`, or `right_click`. `kit::menu_button` and the list of
 //!   `kit::ComboBox` use the same container.
 //! - Fill it: `item`, `item_if`, `check` (on or off), `choice` and `value` (one of several), `sub` (a submenu), `find` (a
-//!   long list with a search field).
+//!   long list with a search field). `told`, `sub_told` and `find_told` say beside each name what it does, for a list
+//!   whose names a beginner cannot know (the owner asked for it for Paint's nodes, 2026-12-29); elsewhere the tooltip does.
 //!
 //! The caller names each icon; none is guessed from the label. A name the user typed gets the icon of its kind, or "".
 use crate::theme::{ACCENT, DANGER, SPACE_L, SPACE_M, SPACE_XS, TEXT, TEXT_MUTED, TEXT_SECONDARY, glyph_sized, look, size};
@@ -34,6 +35,9 @@ const EDGE: f32 = 4.0;
 const FIND_W: f32 = 240.0;
 const FIND_H: f32 = 12.0 * size::MENU_ROW;
 const FIND_MOST: usize = 100;
+/// A row that says what it does: where that starts, and how wide the row is.
+const TOLD_X: f32 = 196.0;
+const TOLD_W: f32 = 440.0;
 /// A menu is never lower than this, however little room there is.
 const LEAST_H: f32 = 80.0;
 
@@ -49,6 +53,11 @@ enum Mark<'a> {
 
 /// One row. `text` may end in a shortcut ("Duplicate  Ctrl+D"), drawn as key caps at the right.
 fn row(ui: &mut Ui, mark: Mark, text: &str, submenu: bool) -> Response {
+    row_told(ui, mark, text, "", submenu)
+}
+
+/// `row` that says what it does, `what`, beside its name; "" when it does not.
+fn row_told(ui: &mut Ui, mark: Mark, text: &str, what: &str, submenu: bool) -> Response {
     let (name, keys) = crate::theme::split_keys(text);
     let own = crate::ui::key_list::shown(keys);
     let keys = own.as_deref().unwrap_or(keys);
@@ -57,7 +66,8 @@ fn row(ui: &mut Ui, mark: Mark, text: &str, submenu: bool) -> Response {
         FontId::proportional(crate::theme::text::BODY),
         Color32::PLACEHOLDER, // the state decides, once the row is placed
     );
-    job.wrap = egui::text::TextWrapping::truncate_at_width(NAME_MAX_W);
+    let widest = if what.is_empty() { NAME_MAX_W } else { TOLD_X - TEXT_X - SPACE_M };
+    job.wrap = egui::text::TextWrapping::truncate_at_width(widest);
     let gal = ui.painter().layout_job(job);
     let right = if submenu {
         ARROW_W
@@ -66,7 +76,8 @@ fn row(ui: &mut Ui, mark: Mark, text: &str, submenu: bool) -> Response {
     } else {
         SPACE_L + crate::theme::keycaps_width(ui.painter(), keys)
     };
-    let wanted = vec2(TEXT_X + gal.size().x + right + SPACE_M, size::MENU_ROW);
+    let wide = if what.is_empty() { TEXT_X + gal.size().x + right + SPACE_M } else { TOLD_W };
+    let wanted = vec2(wide, size::MENU_ROW);
     let click = egui::Sense::click();
     let resp = match mark {
         Mark::Icon(..) => crate::theme::kit::hand_drawn(ui, wanted, click, name).1,
@@ -113,6 +124,13 @@ fn row(ui: &mut Ui, mark: Mark, text: &str, submenu: bool) -> Response {
     };
     let cut = gal.elided;
     p.galley(pos2(rect.left() + TEXT_X, rect.center().y - gal.size().y / 2.0), gal, ink);
+    if !what.is_empty() {
+        let shade = if hot { TEXT_SECONDARY } else { TEXT_MUTED };
+        let small = FontId::proportional(crate::theme::text::SMALL);
+        let left = rect.left() + TOLD_X;
+        let at = pos2(left, rect.center().y);
+        crate::theme::text_fit(p, at, egui::Align2::LEFT_CENTER, what, small, shade, rect.right() - left - right - SPACE_M, false);
+    }
     if submenu {
         glyph_sized(p, "right", pos2(rect.right() - SPACE_M, rect.center().y), if on { quiet } else { TEXT_MUTED }, 10.0);
     } else if !keys.is_empty() {
@@ -126,6 +144,11 @@ fn row(ui: &mut Ui, mark: Mark, text: &str, submenu: bool) -> Response {
 /// A row that does something. `icon` is the action's, the same one everywhere, or "" to leave the column empty.
 pub fn item(ui: &mut Ui, icon: &str, text: &str) -> Response {
     row(ui, Mark::Icon(icon, None), text, false)
+}
+
+/// `item` that says beside its name what it does.
+pub fn told(ui: &mut Ui, icon: &str, text: &str, what: &str) -> Response {
+    row_told(ui, Mark::Icon(icon, None), text, what, false)
 }
 
 /// `item`, greyed when it does not apply now. Its `on_disabled_hover_text` says why.
@@ -178,6 +201,13 @@ pub fn value<V: PartialEq>(ui: &mut Ui, current: &mut V, this: V, text: &str) ->
 /// A row that opens a submenu beside it. A click in the submenu closes the menu when it does in the menu around it.
 pub fn sub<R>(ui: &mut Ui, icon: &str, text: &str, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<Option<R>> {
     let resp = row(ui, Mark::Icon(icon, None), text, true);
+    let inner = beside(ui, &resp, SubMenu::new(), add);
+    egui::InnerResponse::new(inner, resp)
+}
+
+/// `sub` that says beside its name what is in it.
+pub fn sub_told<R>(ui: &mut Ui, icon: &str, text: &str, what: &str, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<Option<R>> {
+    let resp = row_told(ui, Mark::Icon(icon, None), text, what, true);
     let inner = beside(ui, &resp, SubMenu::new(), add);
     egui::InnerResponse::new(inner, resp)
 }
@@ -435,27 +465,64 @@ pub fn find(
     names: &[impl AsRef<str>],
     mut row: impl FnMut(&mut Ui, usize) -> Response,
 ) -> Option<Found> {
+    let draw = |ui: &mut Ui, at: Shown| if let Shown::Row(i) = at { Some(row(ui, i)) } else { None };
+    finding(ui, (hint, typed), names, (FIND_W, false), draw)
+}
+
+/// What `find_told` asks for.
+pub enum Shown {
+    /// The line of the name at this place.
+    Row(usize),
+    /// What stands there while nothing is typed: the names in groups.
+    Rest,
+}
+
+/// `find` over `told` rows, with groups in place of the whole list until something is typed. The place of the one picked.
+pub fn find_told(
+    ui: &mut Ui,
+    hint: &str,
+    names: &[impl AsRef<str>],
+    draw: impl FnMut(&mut Ui, Shown) -> Option<Response>,
+) -> Option<usize> {
+    match finding(ui, (hint, ""), names, (TOLD_W, true), draw)? {
+        Found::Row(i) => Some(i),
+        Found::Typed(_) => None,
+    }
+}
+
+/// `find` and `find_told`, `width` wide; with `grouped` the caller draws what stands there while nothing is typed.
+fn finding(
+    ui: &mut Ui,
+    (hint, typed): (&str, &str),
+    names: &[impl AsRef<str>],
+    (width, grouped): (f32, bool),
+    mut draw: impl FnMut(&mut Ui, Shown) -> Option<Response>,
+) -> Option<Found> {
     // Cap the width first: the menu sizes itself to its contents, and the field and rows would otherwise take
     // whatever width the menu had last frame, so the menu grew every frame (QA, 2026-12-29).
-    ui.set_max_width(FIND_W);
+    ui.set_max_width(width);
     let id = ui.scope_id().with("find");
     let (mut words, fresh) = kept(ui, id, String::new);
-    let search = crate::theme::kit::TextEdit::search(&mut words, hint.to_string()).id(id.with("words")).desired_width(FIND_W);
+    let search = crate::theme::kit::TextEdit::search(&mut words, hint.to_string()).id(id.with("words")).desired_width(width);
     let field = ui.add(search);
     if fresh {
         field.request_focus();
     }
     let hits = matching(names, &words);
     let new = words.trim();
-    let new = (!typed.is_empty() && !new.is_empty() && !names.iter().any(|n| n.as_ref().trim().to_lowercase() == new.to_lowercase()))
-        .then_some(new);
+    let new = (!typed.is_empty() && !new.is_empty() && !names.iter().any(|n| own_name(n.as_ref()) == new.to_lowercase())).then_some(new);
     let mut found = None;
+    if grouped && words.trim().is_empty() {
+        draw(ui, Shown::Rest);
+        keep(ui, id, words);
+        return None;
+    }
     // The bar floats over the right edge (menus have no content margin): rows stop short of it.
-    let rows = crate::theme::beside_scrollbar(ui, FIND_W, 0.0);
+    let rows = crate::theme::beside_scrollbar(ui, width, 0.0);
     egui::ScrollArea::vertical().id_salt("found").auto_shrink([false, true]).max_height(FIND_H).show(ui, |ui| {
         ui.set_max_width(rows);
         for i in hits.iter().copied().take(FIND_MOST) {
-            if row(ui, i).clicked() {
+            if draw(ui, Shown::Row(i)).is_some_and(|r| r.clicked()) {
                 found = Some(Found::Row(i));
             }
         }
@@ -484,7 +551,7 @@ fn entered(names: &[impl AsRef<str>], words: &str, adds: bool) -> Option<Found> 
     if words.is_empty() {
         return None;
     }
-    let exact = names.iter().position(|n| n.as_ref().trim().to_lowercase() == words.to_lowercase());
+    let exact = names.iter().position(|n| own_name(n.as_ref()) == words.to_lowercase());
     match exact {
         Some(i) => Some(Found::Row(i)),
         None if adds => Some(Found::Typed(words.to_string())),
@@ -492,14 +559,24 @@ fn entered(names: &[impl AsRef<str>], words: &str, adds: bool) -> Option<Found> 
     }
 }
 
-/// The places in `names` of those with every one of the words, in their order. Pure.
+/// Between a name and the other words it is found by, in a name of `find`.
+pub const ALSO: char = '\n';
+
+fn own_name(name: &str) -> String {
+    name.split(ALSO).next().unwrap_or(name).trim().to_lowercase()
+}
+
+/// The places in `names` of those with every one of the words, in their order; those that have them only in their other
+/// words (`ALSO`) come last. Pure.
 fn matching(names: &[impl AsRef<str>], words: &str) -> Vec<usize> {
     let words = words.to_lowercase();
     let has_all = |name: &str| {
         let name = name.to_lowercase();
         words.split_whitespace().all(|w| name.contains(w))
     };
-    (0..names.len()).filter(|i| has_all(names[*i].as_ref())).collect()
+    let mut hits: Vec<usize> = (0..names.len()).filter(|i| has_all(names[*i].as_ref())).collect();
+    hits.sort_by_key(|i| !has_all(&own_name(names[*i].as_ref())));
+    hits
 }
 
 /// How everything in a menu is spaced, plain controls (a slider, a field) included.

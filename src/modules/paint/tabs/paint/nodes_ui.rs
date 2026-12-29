@@ -176,9 +176,9 @@ impl Paint {
         let spec = node.kind.spec();
         // A file is known by its name.
         let file = matches!(node.kind, Kind::File | Kind::Booklet).then(|| self.file_name_of(cx, node));
-        let (label, colour) = (file.as_deref().unwrap_or(spec.label), spec.used_for.colour());
+        let (label, colour) = (file.as_deref().unwrap_or(node.label()), spec.used_for.colour());
         let body = ui.interact(rect.intersect(clip), egui::Id::unique(("paint_board_node", node.id)), Sense::click_and_drag());
-        let body = theme::kit::name(ui, body, &format!("{} node", spec.label));
+        let body = theme::kit::name(ui, body, &format!("{} node", node.label()));
         painter.rect(
             rect,
             ROUND * k,
@@ -214,7 +214,7 @@ impl Paint {
             let tip = if says { format!("{label}\n{}", self.joined.nodes.says(node)) } else { label.to_string() };
             body.clone().on_hover_text(tip);
         }
-        theme::glyph_sized(&painter, spec.glyph, head.left_center() + vec2(PAD * k + icon * 0.5, 0.0), theme::TEXT, icon);
+        theme::glyph_sized(&painter, node.icon(), head.left_center() + vec2(PAD * k + icon * 0.5, 0.0), theme::TEXT, icon);
         let at = head.left_center() + vec2(PAD * k * 2.0 + icon, 0.0);
         let room = head.right() - at.x - HEAD * k;
         theme::text_fit(&painter, at, egui::Align2::LEFT_CENTER, label, font(text::BODY, k), theme::TEXT, room, false);
@@ -230,7 +230,7 @@ impl Paint {
         let mut shade = theme::TEXT_SECONDARY;
         if works {
             let more = ui.interact(spot, egui::Id::unique(("paint_board_node_more", node.id)), Sense::click());
-            let more = theme::kit::name(ui, more, &format!("More for this {} node", spec.label.to_lowercase())).on_hover_text("More");
+            let more = theme::kit::name(ui, more, &format!("More for this {} node", node.label().to_lowercase())).on_hover_text("More");
             if more.hovered() {
                 shade = theme::TEXT;
             }

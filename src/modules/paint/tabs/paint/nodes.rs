@@ -19,13 +19,16 @@ mod colours;
 mod flats;
 mod make;
 mod masks;
+mod offers;
 mod pictures;
 mod repair;
+mod shapes;
 mod specs;
 mod sprites;
 mod telling;
 pub use masks::Mask;
-pub use specs::{NODE_GROUPS, Set, packed};
+pub use offers::{GROUPS, Group, Offer};
+pub use specs::{Set, packed};
 pub use sprites::{Places, SPRITE_KEYS};
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -64,6 +67,20 @@ pub enum Kind {
     File,
     Booklet,
     Note,
+    Blend,
+    Transform,
+    Resize,
+    Trim,
+    Repeat,
+    Outline,
+    Shadow,
+    RimLight,
+    ShapeMask,
+    Channels,
+    JoinChannels,
+    Solid,
+    Gradient,
+    Pattern,
 }
 
 /// The filter or correction of a node, with its settings.

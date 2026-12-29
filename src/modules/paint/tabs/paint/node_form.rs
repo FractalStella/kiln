@@ -63,7 +63,7 @@ impl Paint {
         let cover = (!super::nodes_ui::open(self.node_rect(node))).then(|| {
             let id = egui::Id::unique(("paint_board_node_cover", node.id));
             let cover = form.interact(form.min_rect(), id, Sense::click_and_drag());
-            theme::kit::name(&mut form, cover, &format!("Settings of this {} node", node.kind.spec().label.to_lowercase()))
+            theme::kit::name(&mut form, cover, &format!("Settings of this {} node", node.label().to_lowercase()))
         });
         if self.joined.forms.insert(node.id, height) != Some(height) {
             ctx.request_repaint();

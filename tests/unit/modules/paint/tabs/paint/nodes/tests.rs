@@ -115,10 +115,9 @@ fn every_kind_is_listed_once_with_dots_that_fit_it() {
     let all: Vec<Kind> = Kind::all().collect();
     for k in &all {
         assert_eq!((k.spec().kind, all.iter().filter(|o| *o == k).count()), (*k, 1), "{k:?}");
-        assert!(NODE_GROUPS.iter().any(|g| g.0 == k.spec().used_for), "{k:?} is in no group of the menu");
         assert_eq!(
             job(*k, vec![]).run().outs.iter().flatten().count(),
-            usize::from(matches!(k, Kind::Correction | Kind::Generate)),
+            usize::from(matches!(k, Kind::Correction | Kind::Generate | Kind::Solid | Kind::Gradient | Kind::Pattern)),
             "{k:?} needs its input"
         );
     }
