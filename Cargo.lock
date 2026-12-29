@@ -2263,6 +2263,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "kiln_undo"
+version = "0.0.0"
+dependencies = [
+ "kiln_base",
+]
+
+[[package]]
 name = "kiln_updates"
 version = "0.0.0"
 dependencies = [
