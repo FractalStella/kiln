@@ -11,9 +11,9 @@ use serde::{Deserialize, Serialize};
 
 const DOCK: &str = "paint.canvases";
 const GAP: f32 = 6.0;
-const MAX_H: f32 = 560.0;
+const MAX_H: f32 = 640.0;
 /// Tiles beside each other.
-const COLUMNS: usize = 5;
+const COLUMNS: usize = 4;
 /// The room a heading takes with what is around it.
 const HEADING_H: f32 = 40.0;
 
@@ -93,11 +93,11 @@ impl Paint {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 mode = list_view::mode_button_or(ui, DOCK, ListMode::Tiles);
                 let now = Order::ALL.iter().find(|o| o.0 == order).map_or("", |o| o.1);
-                menu::icon(ui, "sort", &format!("Order: {now}"), |ui| {
+                menu::pick(ui, "sort", now, false, "Order", |ui| {
                     for (o, label) in Order::ALL {
                         if menu::value(ui, &mut order, o, label).clicked() {
                             ui.ctx().data_mut(|d| d.insert_persisted(Order::id(), o));
-                            ui.close();
+                            menu::done(ui);
                         }
                     }
                 });
@@ -126,6 +126,8 @@ impl Paint {
             rows as f32 * (cells.cell.y + GAP) + headings as f32 * HEADING_H + deleted as f32 * (size::ROW_TALL + GAP)
         };
         let height = *self.canvases.gallery.height.get_or_insert(tall.min(MAX_H));
+        // No taller than the window has room for, or the menu around it would scroll too.
+        let height = height.min(menu::work_area(ui.ctx()).bottom() - ui.cursor().top() - GAP).max(list_view::PICTURE_CARD_H);
 
         let find = self.canvases.gallery.find.trim().to_lowercase();
         let fits = |name: &str| find.is_empty() || name.to_lowercase().contains(&find);
@@ -201,7 +203,7 @@ impl Paint {
     }
 
     fn gallery_cell(&mut self, ui: &mut egui::Ui, mode: ListMode, cell: egui::Vec2, s: &Shown, act: &mut Option<Act>) {
-        let (r, resp) = kit::hand_drawn(ui, cell, Sense::click(), "Canvas");
+        let (r, resp) = kit::hand_drawn(ui, cell, Sense::click(), &s.name);
         let look = theme::look::State::of(&resp, self.canvases.cur == Some(s.id));
         let thumb = self.canvases.thumbs.get(&s.id).map(|(_, thumb)| thumb);
         let renaming = self.canvases.gallery.rename.as_ref().is_some_and(|(id, _)| *id == s.id);
@@ -233,22 +235,22 @@ impl Paint {
         } else if resp.clicked() {
             *act = Some(Act::Pick(s.id));
         }
-        menu::right_click(&resp, |ui| {
+        menu::right_click_in(ui, &resp, |ui| {
             if menu::item(ui, "open", "Open").clicked() {
                 *act = Some(Act::Open(s.id));
-                ui.close();
+                menu::done(ui);
             }
             if menu::item(ui, "rename", "Rename").clicked() {
                 self.canvases.gallery.rename = Some((s.id, s.name.clone()));
-                ui.close();
+                menu::done(ui);
             }
             if menu::item(ui, "duplicate", "Duplicate").clicked() {
                 *act = Some(Act::Duplicate(s.id));
-                ui.close();
+                menu::done(ui);
             }
             if menu::item(ui, "delete", "Delete…").clicked() {
                 *act = Some(Act::Delete(s.id));
-                ui.close();
+                menu::done(ui);
             }
         });
     }
@@ -366,7 +368,9 @@ fn heading(ui: &mut egui::Ui, title: &str, count: usize, add: impl FnOnce(&mut e
     let id = egui::Id::unique(("paint_canvas_part", title));
     let mut open = !ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
     theme::section_row(ui, Sense::hover(), |ui| {
-        let words = egui::RichText::new(format!("{title}  {count}")).color(theme::TEXT);
+        let words = egui::RichText::new(format!("{title}  {count}"))
+            .font(egui::FontId::new(theme::text::BODY, theme::semibold()))
+            .color(theme::TEXT);
         if theme::disclosure(ui, open, words).clicked() {
             open = !open;
             ui.ctx().data_mut(|d| d.insert_temp(id, !open));

@@ -95,7 +95,7 @@ pub fn mode_button_or(ui: &mut egui::Ui, dock: &str, start: ListMode) -> ListMod
         for m in ListMode::ALL {
             if crate::ui::menu::choice(ui, m == now, m.label()).on_hover_text(m.tip()).clicked() {
                 pick = m;
-                ui.close();
+                crate::ui::menu::done(ui);
             }
         }
     });

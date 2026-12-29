@@ -107,6 +107,33 @@ fn the_list_restores_and_undo_puts_back() {
 }
 
 #[test]
+fn the_menus_in_the_list_open_and_leave_it_open() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut h = bench(&gpu, &rs);
+    let id = new_canvas(&mut h);
+    h.state_mut().1.rename_texture(id, "Lantern");
+    h.run_steps(2);
+    h.get_by_label("New canvas, or open another one").click();
+    h.run_steps(4);
+    h.get_by_label_contains("Last used").click();
+    h.run_steps(4);
+    h.get_by_label("Name").click();
+    h.run_steps(4);
+    assert!(h.query_by_label("Oldest first").is_none(), "the menu went");
+    h.get_by_label("View: Tiles").click();
+    h.run_steps(4);
+    assert!(h.query_all_by_label_contains("Stroke").next().is_some());
+    // The tile, which is drawn after the tab of the same name.
+    h.get_all_by_label("Lantern").last().unwrap().click_secondary();
+    h.run_steps(4);
+    let count = h.state().1.textures.len();
+    h.get_by_label("Duplicate").click();
+    h.run_steps(4);
+    assert_eq!(h.state().1.textures.len(), count + 1);
+    assert!(h.query_by_label("New canvas…").is_some(), "the list is still open");
+}
+
+#[test]
 #[ignore = "screenshots: tools/shots.sh"]
 fn shots_paint_canvas_list() {
     crate::test_support::shots::window("paint_canvas_list", |gpu, rs| {
