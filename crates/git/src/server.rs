@@ -34,6 +34,12 @@ impl Repo<'_> {
             return fail("This project is not on a server yet");
         }
         let branch = self.on_branch()?;
+        if let Some(message) = self.files.before_push()? {
+            self.ready()?;
+            self.files.before_commit()?;
+            // What the user staged is not part of it.
+            self.as_me(&["commit", "-q", "-m", &message, "--only", "--"])?.args(self.files.own_folders()).bytes()?;
+        }
         let both = format!("refs/heads/{branch}:refs/heads/{branch}");
         let output = Git::at(self.folder, ["push", "--porcelain", "-u", "origin", &both]).output()?;
         if output.status.success() {

@@ -124,3 +124,12 @@ fn open_documents_are_found_after_the_project_moved() {
     fs::write(project.state("project").unwrap().join("session.json"), "{half").unwrap();
     assert_eq!(project.session().unwrap(), Session::default());
 }
+
+#[test]
+fn a_version_that_is_not_on_the_disk_can_be_kept() {
+    let at = tempfile::tempdir().unwrap();
+    let project = Project::create_in(at.path(), "Game").unwrap();
+    let copies = [b"one", b"two"].map(|bytes| project.keep("project", &project.folder.join("art/a.txt"), bytes).unwrap());
+    assert!(copies.iter().all(|copy| copy.starts_with(project.folder.join(".kiln/backups/project")) && copy.ends_with("art/a.txt")));
+    assert_eq!(copies.map(|copy| fs::read(copy).unwrap()), [b"one", b"two"]);
+}

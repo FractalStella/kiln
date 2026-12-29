@@ -55,6 +55,13 @@ impl Project {
         Ok(copy)
     }
 
+    /// Makes a safety copy of a version of a file that is not on the disk, and tells where the copy is.
+    pub fn keep(&self, owner: &str, path: &Path, bytes: &[u8]) -> Result<PathBuf> {
+        let copy = self.place_for_copy(owner, path)?;
+        fs::write(&copy, bytes)?;
+        Ok(copy)
+    }
+
     /// Makes a safety copy of a file, unless there is one that is younger than `time`. For a file that is saved often.
     pub fn back_up_every(&self, time: Duration, owner: &str, path: &Path) -> Result<()> {
         let Ok(inside) = path.strip_prefix(&self.folder) else { return Ok(()) };

@@ -841,6 +841,7 @@ fn base_bytes(store: &Path, part: &Part, inst: &Installed, rel: &str) -> Option<
     Some(bytes)
 }
 
+/// `kiln_merge::merge_file` is `merge::file::merge` in `crates/` now, and gives None for a text.
 fn try_merge(project: &Path, store: &Path, part: &Part, inst: &Installed, rel: &str, incoming_bytes: &[u8]) -> Option<(Vec<u8>, String)> {
     if !is_text(rel) || kind_of(rel) == "model" {
         let local = std::fs::read(project.join(&inst.root).join(rel)).ok()?;

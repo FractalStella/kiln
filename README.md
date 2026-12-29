@@ -27,15 +27,17 @@ They are in `crates/`. Each is a crate of its own and uses only the ones above i
 - `base/`: small helpers that know nothing about the rest of Kiln (text, comparing texts, spelling, dates, colours, files, geometry, JSON).
 - `pictures/`: opening every type of picture, saving as PNG, drawing SVG files. A folder of its own because its crates are big.
 - `system/`: everything that talks to the computer. For now, running other programs, the user's code editor, and the clipboard.
-- `auth/`: signing in to GitHub, and keeping the keys of GitHub and itch.io safe. Only what goes online needs it.
+- `auth/`: signing in to GitHub, making a repository there, and keeping the keys of GitHub and itch.io safe. Only what goes online needs it.
 - `git/`: runs the `git` program: it reads the state and the history of a project, and does every job on them (commits, undoing, branches, merging, stored changes, pulling and pushing, changing old commits). It knows nothing about the types of files: what is above it says how two versions of one become one (`crates/git/src/repo.rs`, `Files`).
 - `downloads/`: downloads that are checked, several at once with the time left, and the programs Kiln downloads, each version in a folder of its own.
 - `updates/`: finds new versions of Kiln, changes to one at the next start, and goes back when it does not open. It reads one list of versions, whose form is in `crates/updates/src/list.rs`; the scripts that publish Kiln do not write that list yet.
-- `project/`: a project of the user: its `project.kproject`, what Kiln keeps beside it in `.kiln/`, the documents that were open, and the list of projects on this computer. Working with others comes next.
-- `documents/`: saving and opening the documents of a project, with their pictures and sounds in `project-data/`.
+- `project/`: a project of the user: its `project.kproject`, what Kiln keeps beside it in `.kiln/`, the documents that were open, the people who work on it, and the list of projects on this computer.
+- `documents/`: saving and opening the documents of a project, with their pictures and sounds in `project-data/`, and keeping these safe from what git does.
 - `godot_files/`: reading and writing Godot's text files, which Kiln's engine uses too: settings, scenes, resources, and merging two versions of one. It has the one reader for all of them (`crates/godot_files/src/text.rs`), and knows nothing about projects.
 - `game/`: the game of a project. Its settings, putting in it what the user saves in Kiln, and renames that every file follows.
 - `publish/`: building the game for players, and sending the builds to itch.io and Steam.
+- `merge/`: makes one file of two versions, when two people changed the same document, scene or JSON file. It asks about a picture that both changed, and never mixes them. A module says what it numbers in its documents and what points at it (`crates/merge/src/items.rs`).
+- `sharing/`: a project that several people work on through git. It gives `git/` what the folders above know: how files are merged, and which drawing data a commit needs. It also does the merging for git in a terminal, and puts a project on GitHub.
 
 Some helpers of `old/` have no copy here, because a crate does the job. A piece that needs one uses the crate directly, and adds it to `docs/dependencies.md` then:
 - XML: `quick-xml` to write and escape it, `roxmltree` to read it. Hex: `hex`. `*.png` patterns: `wildmatch`.

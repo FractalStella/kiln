@@ -319,12 +319,7 @@ impl Game<'_> {
         let file = self.project.folder.join(".gitignore");
         edit_text(&file, |old| with_made(old, &made)).map_err(Error::about(&file))?;
         if !books.list.is_empty() {
-            let file = self.project.folder.join(".gitattributes");
-            let add = |old: &str| {
-                let gap = if old.is_empty() || old.ends_with('\n') { "" } else { "\n" };
-                if old.lines().any(|line| line.trim() == KEEP_BOTH) { old.into() } else { format!("{old}{gap}{KEEP_BOTH}\n") }
-            };
-            edit_text(&file, add).map_err(Error::about(&file))?;
+            self.project.tell_git(&[KEEP_BOTH]).map_err(|why| Error::Failed(why.to_string()))?;
         }
         Ok(())
     }

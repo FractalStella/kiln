@@ -51,6 +51,16 @@ pub fn keep_letters(name: &str, gap: &str, keep: impl Fn(char) -> bool) -> Strin
     name.split(|c: char| !keep(c)).filter(|part| !part.is_empty()).collect::<Vec<_>>().join(gap)
 }
 
+/// Adds the lines that a text lacks at its end, such as the rules of a `.gitignore`.
+pub fn with_lines(text: &str, lines: &[&str]) -> String {
+    let missing: Vec<_> = lines.iter().filter(|line| !text.lines().any(|there| there.trim() == **line)).copied().collect();
+    if missing.is_empty() {
+        return text.into();
+    }
+    let gap = if text.is_empty() || text.ends_with('\n') { "" } else { "\n" };
+    format!("{text}{gap}{}\n", missing.join("\n"))
+}
+
 /// Finds a free name by counting up: tries `name(from)`, then `name(from + 1)`, until one is not taken.
 pub fn free_name(from: usize, name: impl Fn(usize) -> String, taken: impl Fn(&str) -> bool) -> String {
     (from..).map(name).find(|n| !taken(n)).unwrap_or_default()

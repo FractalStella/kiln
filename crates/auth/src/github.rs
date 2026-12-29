@@ -7,7 +7,7 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use kiln_system::programs::quiet_command;
-use serde_json::Value;
+use serde_json::{Value, json};
 use ureq::http::Response;
 use ureq::{Body, RequestBuilder};
 
@@ -131,6 +131,14 @@ impl GitHub {
         }
     }
 
+    /// Makes an empty repository in the user's account, and gives its address for git.
+    pub fn new_repository(&self, name: &str, is_private: bool) -> Result<String> {
+        let key = self.key().ok_or(Error::Refused)?;
+        let request = asked(ureq::post(format!("{}/user/repos", self.api))).header("Authorization", format!("Bearer {key}"));
+        let said = answer(request.send_json(json!({ "name": name, "private": is_private })))?;
+        said["clone_url"].as_str().map(String::from).ok_or_else(|| why_not(&said))
+    }
+
     /// Signs out. False when the password store kept the key: Kiln would be signed in again at its next start.
     pub fn sign_out(&self) -> bool {
         keys::forget(&self.name_key());
@@ -185,5 +193,7 @@ fn answer(response: std::result::Result<Response<Body>, ureq::Error>) -> Result<
 /// GitHub's own words for what it did not do.
 fn why_not(said: &Value) -> Error {
     let words = ["error_description", "message", "error"].iter().find_map(|name| said[name].as_str());
-    Error::Failed(words.map_or("GitHub gave an answer that Kiln does not understand".into(), |words| format!("GitHub said: {words}")))
+    // The message alone can be as short as "Repository creation failed."
+    let more = said["errors"][0]["message"].as_str().map(|more| format!(" ({more})")).unwrap_or_default();
+    Error::Failed(words.map_or("GitHub gave an answer that Kiln does not understand".into(), |words| format!("GitHub said: {words}{more}")))
 }

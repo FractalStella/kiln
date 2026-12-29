@@ -1460,6 +1460,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "kiln_merge"
+version = "0.0.0"
+dependencies = [
+ "kiln_base",
+ "kiln_documents",
+ "kiln_godot_files",
+ "semver",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "kiln_pictures"
 version = "0.0.0"
 dependencies = [
@@ -1497,6 +1509,20 @@ dependencies = [
  "kiln_system",
  "tempfile",
  "zip",
+]
+
+[[package]]
+name = "kiln_sharing"
+version = "0.0.0"
+dependencies = [
+ "kiln_auth",
+ "kiln_base",
+ "kiln_documents",
+ "kiln_git",
+ "kiln_merge",
+ "kiln_project",
+ "semver",
+ "tempfile",
 ]
 
 [[package]]

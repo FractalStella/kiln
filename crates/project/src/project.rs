@@ -7,7 +7,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use kiln_base::files::{edit_text, save_json};
-use kiln_base::text::file_name;
+use kiln_base::text::{file_name, with_lines};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -164,6 +164,12 @@ impl Project {
                 about.kiln_version = Some(kiln.clone());
             }
         })
+    }
+
+    /// Adds the rules that `.gitattributes` lacks: how git merges some files.
+    pub fn tell_git(&self, rules: &[&str]) -> Result<()> {
+        edit_text(self.folder.join(".gitattributes"), |old| with_lines(old, rules))?;
+        Ok(())
     }
 
     /// Keeps out of git what Kiln installs or makes in the project: adds the lines that `.gitignore` lacks, and tells

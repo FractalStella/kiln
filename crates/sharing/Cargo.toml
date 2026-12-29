@@ -1,0 +1,23 @@
+[package]
+name = "kiln_sharing"
+version = "0.0.0"
+edition = "2024"
+license-file = "../../LICENCE.md"
+publish = false
+
+[dependencies]
+kiln_auth = { path = "../auth" }
+kiln_documents = { path = "../documents" }
+kiln_git = { path = "../git" }
+kiln_merge = { path = "../merge" }
+kiln_project = { path = "../project" }
+
+[dev-dependencies]
+kiln_base = { path = "../base" }
+semver = "1"
+tempfile = "3"
+
+# It is also the program that git starts, so it has a `main` of its own.
+[[test]]
+name = "terminal"
+harness = false

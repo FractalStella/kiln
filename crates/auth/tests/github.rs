@@ -126,3 +126,17 @@ fn without_internet_signing_in_is_an_error() {
     assert!(github.start().unwrap_err().to_string().contains("GitHub does not answer"));
     assert!(matches!(github.sign_in("ghp_key"), Err(Error::Failed(_))));
 }
+
+#[test]
+fn a_new_repository_gives_its_address() {
+    let taken = r#"{"message": "Repository creation failed.", "errors": [{"message": "name already exists on this account"}]}"#;
+    let (github, questions) = github("repository", &[(201, r#"{"clone_url": "https://a.b/ana/game.git"}"#), (422, taken)]);
+    assert_eq!(github.new_repository("Game", true), Err(Error::Refused), "nobody is signed in");
+    keys::save(&github.key, "ghp_key");
+    assert_eq!(github.new_repository("Game", true).as_deref(), Ok("https://a.b/ana/game.git"));
+    let asked = questions.recv().unwrap().replace(": ", ":");
+    assert!(asked.starts_with("POST /user/repos ") && asked.contains(r#""name":"Game""#) && asked.contains(r#""private":true"#), "{asked}");
+    let why = github.new_repository("Game", true).unwrap_err().to_string();
+    assert_eq!(why, "GitHub said: Repository creation failed. (name already exists on this account)");
+    github.sign_out();
+}

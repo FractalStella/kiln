@@ -1,0 +1,15 @@
+[package]
+name = "kiln_merge"
+version = "0.0.0"
+edition = "2024"
+license-file = "../../LICENCE.md"
+publish = false
+
+[dependencies]
+kiln_base = { path = "../base" }
+kiln_documents = { path = "../documents" }
+kiln_godot_files = { path = "../godot_files" }
+semver = "1"
+serde = "1"
+# As in documents/: the same order of keys and the same numbers as before.
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }

@@ -96,3 +96,10 @@ fn a_taken_name_gets_the_first_free_number() {
     assert_eq!(free_name(1, |n| format!("Layer {n}"), taken), "Layer 2");
     assert_eq!(free_name(5, |n| format!("Layer {n}"), taken), "Layer 5");
 }
+
+#[test]
+fn lines_are_added_once() {
+    assert_eq!(with_lines("", &["a", "b"]), "a\nb\n");
+    assert_eq!(with_lines("x\r\n a \r\ny", &["a", "b"]), "x\r\n a \r\ny\nb\n");
+    assert_eq!(with_lines("a", &["a"]), "a");
+}

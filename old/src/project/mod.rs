@@ -6,8 +6,6 @@ pub mod packages;
 pub mod refs;
 pub mod release;
 pub mod repo;
-pub mod store;
-pub mod team;
 pub mod workspace;
 
 use anyhow::Result;

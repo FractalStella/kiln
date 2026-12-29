@@ -1,70 +1,7 @@
-//! What is left of Kiln's git jobs; the rest is in `crates/git/`. The safety copies, `merge_one` and the names of the two
-//! versions go with `sharing/`, `who_commits` with the people of `project/`, the templates with the screen that makes a project.
-use crate::platform::git;
+//! What is left of Kiln's git jobs; the rest is in `crates/git/`, `crates/merge/` and `crates/sharing/`. The names of the two
+//! versions go with the interface, the templates with the screen that makes a project.
 use anyhow::{Context, Result};
 use std::path::Path;
-
-pub const RESCUE: &str = "kiln-rescue";
-const RESCUES_KEPT: usize = 30;
-/// One merge can make more folders than are kept, so a newer one than this is never deleted.
-const RESCUED_FOR: std::time::Duration = std::time::Duration::from_secs(7 * 24 * 60 * 60);
-
-pub fn rescue(p: &Path, only: Option<&str>) -> Result<Option<std::path::PathBuf>> {
-    let files: Vec<String> =
-        changes(p)?.into_iter().map(|f| f.path).filter(|f| only.is_none_or(|o| o == f) && p.join(f).is_file()).collect();
-    if files.is_empty() {
-        return Ok(None);
-    }
-    let root = git::git_dir(p)?.join(RESCUE);
-    let stamp = stamp();
-    let folder = (0..).map(|n| root.join(format!("{stamp}-{n:03}"))).find(|f| !f.exists()).context("No free rescue folder")?;
-    for file in files {
-        let to = folder.join(&file);
-        let copied = to.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::copy(p.join(&file), &to).map(|_| ()));
-        copied.with_context(|| format!("Nothing was changed: a safety copy of {file} could not be made"))?;
-    }
-    let mut old: Vec<std::path::PathBuf> = std::fs::read_dir(&root)?.flatten().map(|e| e.path()).collect();
-    old.sort();
-    let is_old = |f: &Path| f.metadata().and_then(|m| m.modified()).is_ok_and(|at| at.elapsed().is_ok_and(|age| age > RESCUED_FOR));
-    for extra in old.iter().take(old.len().saturating_sub(RESCUES_KEPT)).filter(|f| is_old(f)) {
-        let _ = std::fs::remove_dir_all(extra);
-    }
-    Ok(Some(folder))
-}
-
-pub fn who_commits(me: Option<crate::team::Member>, configured: Option<(String, String)>) -> anyhow::Result<(String, String)> {
-    if let Some(me) = me.filter(|m| !m.name.trim().is_empty()) {
-        let handle = me.github.trim().trim_start_matches('@').to_string();
-        let email = if !me.email.trim().is_empty() {
-            me.email.trim().to_string()
-        } else if let Some(mail) = configured.as_ref().map(|c| c.1.clone()).filter(|m| !m.is_empty()) {
-            mail
-        } else if !handle.is_empty() {
-            format!("{handle}@users.noreply.github.com")
-        } else {
-            return Err(anyhow::anyhow!("Add your e-mail to {} in Team, so your commits can be matched to you", me.name.trim()));
-        };
-        return Ok((me.name.trim().to_string(), email));
-    }
-    configured
-        .filter(|c| !c.0.is_empty())
-        .ok_or_else(|| "Choose who you are first: press “Who are you?” in Changes".to_string())
-        .map_err(anyhow::Error::msg)
-}
-
-pub(crate) fn stamp() -> u128 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis())
-}
-
-/// Keeps a version of a conflicted file in .git/kiln-rescue/<time>-<what>/ as `<label>-<name>`.
-pub(crate) fn keep_copy(p: &Path, what: &str, file: &str, label: &str, bytes: &[u8]) -> Result<()> {
-    let name = Path::new(file).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let folder = git::git_dir(p)?.join(RESCUE).join(format!("{}-{what}", stamp()));
-    let to = folder.join(Path::new(file).parent().unwrap_or(Path::new(""))).join(format!("{label}-{name}"));
-    to.parent().map_or(Ok(()), std::fs::create_dir_all)?;
-    std::fs::write(&to, bytes)?;
-    Ok(())
-}
 
 /// What one of the two versions of a clashing file is called.
 pub struct Version {
@@ -88,17 +25,52 @@ pub fn versions(merging: bool) -> [Version; 2] {
     }
 }
 
-pub fn merge_one(file: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8]) -> Result<Merge> {
-    if [".tscn", ".tres", ".escn"].iter().any(|x| file.ends_with(x))
-        && let (Ok(b), Ok(m), Ok(t)) = (std::str::from_utf8(base.unwrap_or(b"")), std::str::from_utf8(mine), std::str::from_utf8(theirs))
-        && let Ok(merged) = crate::project::scene_merge::merge_scene(b, m, t)
-    {
-        // Every note of the scene merge is a spot where it had to pick a side.
-        let clash = !merged.notes.is_empty();
-        return Ok(Merge { bytes: merged.text.into_bytes(), note: merged.notes.join("; "), clash });
+pub const GITIGNORES: &[(&str, &str)] = &[
+    ("Godot", ".godot/\n*.translation\n.import/\nexport.cfg\nexport_presets.cfg\n.mono/\ndata_*/\nbuilds/\n"),
+    ("Rust", "/target\n**/*.rs.bk\n"),
+    ("Python", "__pycache__/\n*.py[cod]\n.venv/\nvenv/\n.env\ndist/\n*.egg-info/\n"),
+    ("Node", "node_modules/\ndist/\n.env\n*.log\n"),
+    ("Unity", "[Ll]ibrary/\n[Tt]emp/\n[Oo]bj/\n[Bb]uild/\n[Ll]ogs/\n.vs/\n*.csproj\n*.sln\n"),
+    ("Web", "node_modules/\ndist/\n.cache/\n.env\n"),
+];
+pub const LICENSES: &[(&str, &str)] = &[
+    (
+        "MIT",
+        "MIT License\n\nCopyright (c) {year} {name}\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.\n",
+    ),
+    (
+        "CC0-1.0",
+        "CC0 1.0 Universal\n\nCopyright (c) {year} {name} dedicates this work to the public domain worldwide, to the extent permitted by law. See https://creativecommons.org/publicdomain/zero/1.0/legalcode for the full text.\n",
+    ),
+    (
+        "Proprietary",
+        "Copyright (c) {year} {name}. All rights reserved.\n\nNo part of this project may be copied, modified or distributed without written permission from the copyright holder.\n",
+    ),
+];
+pub fn add_ignore_and_license(p: &Path, ignore: Option<&str>, license: Option<&str>, owner: &str) -> Result<()> {
+    if let Some(i) = ignore {
+        let t = GITIGNORES.iter().find(|g| g.0 == i).context("Unknown .gitignore template")?.1;
+        let f = p.join(".gitignore");
+        let old = match std::fs::read_to_string(&f) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            read => read.context("Nothing was changed: .gitignore could not be read")?,
+        };
+        let mut out = old.clone();
+        if !out.is_empty() && !out.ends_with('\n') {
+            out.push('\n');
+        }
+        for l in t.lines() {
+            if !old.lines().any(|x| x == l) {
+                out.push_str(l);
+                out.push('\n');
+            }
+        }
+        crate::util::files::save_file(f, out)?;
     }
-    let (bytes, report) = super::kiln_merge::merge_file(file, base, mine, theirs)?;
-    Ok(Merge { bytes, note: report.summary(), clash: !report.both_changed.is_empty() })
+    if let Some(l) = license {
+        let t = LICENSES.iter().find(|g| g.0 == l).context("Unknown licence")?.1;
+        let year = 1970 + std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) / 31_556_952;
+        crate::util::files::save_file(p.join("LICENSE"), t.replace("{year}", &year.to_string()).replace("{name}", owner))?;
+    }
+    Ok(())
 }
-
-

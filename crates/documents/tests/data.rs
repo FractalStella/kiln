@@ -1,6 +1,5 @@
 //! Tests of `project-data/`: nothing that a document uses gets lost.
 
-use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -35,7 +34,7 @@ fn packs(project: &Project) -> Vec<PathBuf> {
 
 /// What Kiln does before a commit.
 fn trim(project: &Project) {
-    data::with(project, |data| data.trim_and_seal(&HashSet::new())).unwrap();
+    data::with(project, |data| data.trim_and_seal(&data.used()?)).unwrap();
 }
 
 fn is_whole(path: &Path, document: &Document) -> bool {

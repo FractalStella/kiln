@@ -27,6 +27,12 @@ pub trait Files {
         Ok(())
     }
 
+    /// Called before a push. When commits lack something that is only on this computer, gives the message for one more commit,
+    /// which `before_commit` prepares and which holds only the own folders.
+    fn before_push(&self) -> Result<Option<String>> {
+        Ok(None)
+    }
+
     /// Makes a safety copy of a version of a file that is about to be replaced.
     fn keep(&self, file: &str, bytes: &[u8]) -> Result<()>;
 

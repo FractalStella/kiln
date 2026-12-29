@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use kiln_base::files::{edit_text, slashed};
-use kiln_base::text::numbered_name;
+use kiln_base::text::{numbered_name, with_lines};
 
 use crate::repo::Repo;
 use crate::run::{Error, Git, Result};
@@ -86,15 +86,8 @@ fn leave_out(around: &Path, folder: &Path) -> Result<()> {
     // These mean something in `.gitignore`.
     let path: String = path.chars().flat_map(|c| "*?[\\".contains(c).then_some('\\').into_iter().chain([c])).collect();
     let line = format!("/{path}/");
-    let add = |old: &str| {
-        if old.lines().any(|there| there == line) {
-            return old.into();
-        }
-        let gap = if old.is_empty() || old.ends_with('\n') { "" } else { "\n" };
-        format!("{old}{gap}{line}\n")
-    };
     let file = around.join(".gitignore");
-    edit_text(&file, add).map(|_| ()).map_err(|why| Error::Failed(format!("{}: {why}", file.display())))
+    edit_text(&file, |old| with_lines(old, &[&line])).map(|_| ()).map_err(|why| Error::Failed(format!("{}: {why}", file.display())))
 }
 
 /// The submodules of a repository, and whether each one was downloaded.

@@ -24,7 +24,7 @@ use kiln_project::project::Project;
 
 /// The folder in a project. It goes into git.
 pub const FOLDER: &str = "project-data";
-const EXTENSION: &str = "kblob";
+pub(crate) const EXTENSION: &str = "kblob";
 /// What a pack says it is, in its header.
 const PACK: &str = "store/pack";
 /// The most bytes in a pack.
@@ -121,12 +121,9 @@ impl Data {
         self.change_open(|open| open.clear())
     }
 
-    /// Takes out of the packs what nothing in the project uses, and seals them. For a commit: they were never shared, so what
-    /// was drawn over since the last one does not make the project bigger for ever. `also` is what git still needs: for
-    /// documents in a stash, and in commits that were made without Kiln, which can lack a pack.
-    pub fn trim_and_seal(&mut self, also: &HashSet<Name>) -> Result<()> {
-        let mut used = self.used()?;
-        used.extend(also);
+    /// Takes everything but `used` out of the packs that are not sealed, and seals them. For a commit: they were never shared,
+    /// so what was drawn over since the last one does not make the project bigger for ever.
+    pub fn trim_and_seal(&mut self, used: &HashSet<Name>) -> Result<()> {
         for name in self.open_packs()? {
             let path = self.path(&name);
             // Read again, and not from memory, where a piece can be missing that could not be read for a moment.
@@ -177,7 +174,7 @@ impl Data {
     }
 
     /// The names of all pieces that the documents in the project use, and those that its safety copies use.
-    fn used(&self) -> Result<HashSet<Name>> {
+    pub fn used(&self) -> Result<HashSet<Name>> {
         let own = self.project.join(".kiln");
         let skipped = [self.project.join(".git"), self.project.join(FOLDER), own.join("cache"), own.join("state")];
         let mut used = HashSet::new();
@@ -202,6 +199,19 @@ impl Data {
             }
         }
         Ok(used)
+    }
+
+    /// The pieces that only packs that are not sealed have.
+    pub(crate) fn in_open_packs(&self) -> Result<HashSet<Name>> {
+        let open = self.open_packs()?;
+        Ok(self.only_in(|pack| open.iter().any(|open| open == pack)))
+    }
+
+    /// The pieces that are in no other packs than these.
+    pub(crate) fn only_in(&self, chosen: impl Fn(&str) -> bool) -> HashSet<Name> {
+        let (inside, outside): (Vec<_>, Vec<_>) = self.packs.iter().partition(|(name, _)| chosen(name));
+        let others: HashSet<_> = outside.into_iter().flat_map(|(_, pack)| pack.pieces.keys()).collect();
+        inside.into_iter().flat_map(|(_, pack)| pack.pieces.keys()).filter(|name| !others.contains(name)).copied().collect()
     }
 
     /// The file of a pack.
@@ -258,8 +268,7 @@ impl Data {
     fn new_pack(&mut self) -> Result<String> {
         let mut random = [[0; RANDOM]; 2];
         random.iter_mut().try_for_each(|bytes| getrandom::fill(bytes)).map_err(std::io::Error::other)?;
-        let id = hex::encode(random[0]);
-        let name = format!("{}/{id}.{EXTENSION}", &id[..2]);
+        let name = pack_name(&random[0]);
         // The engine leaves the folder alone, git never changes or merges a pack, and what a crash leaves stays out of git.
         for (file, text) in [(".gdignore", ""), (".gitattributes", "* binary\n"), (".gitignore", "*.kiln-tmp\n")] {
             if !self.path(file).exists() {
@@ -315,6 +324,12 @@ impl Pieces for Data {
         self.adding = Some((pack, file));
         written
     }
+}
+
+/// The name of a new pack.
+pub(crate) fn pack_name(random: &[u8; RANDOM]) -> String {
+    let id = hex::encode(random);
+    format!("{}/{id}.{EXTENSION}", &id[..2])
 }
 
 /// What comes before a piece in a pack.

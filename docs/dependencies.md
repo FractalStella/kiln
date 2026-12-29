@@ -16,7 +16,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | encoding_rs | 0.8 | (MIT or Apache-2.0) and BSD-3-Clause | reads text that is not UTF-8 | dictionaries with old accents (`base::spelling`) |
 | flate2 | 1.2 | MIT or Apache-2.0 | gzip | `.tar.gz` archives (`downloads::unpack`) |
 | frizbee | 0.13 | MIT | search that forgives missing letters | search as you type (`base::text::search`) |
-| getrandom | 0.4 | MIT or Apache-2.0 | random numbers of the system | the id of a new project (`project::project`), names of the files in `project-data/` (`documents::data`) |
+| getrandom | 0.4 | MIT or Apache-2.0 | random numbers of the system | the id of a new project (`project::project`), names of the files in `project-data/` (`documents::data`, `documents::in_git`) |
 | gix-url | 0.41 | MIT or Apache-2.0 | reads the addresses of git repositories | `https://`, `ssh://` and `git@host:path` addresses (`git::address`). Brings unicode-normalization (also Unicode-3.0) and tinyvec (Zlib, MIT or Apache-2.0) |
 | hex | 0.4 | MIT or Apache-2.0 | bytes as hex and back | the names of pieces in a document (`documents::pieces`) |
 | humansize | 2.1 | MIT or Apache-2.0 | file sizes for people | "3.4 kB" (`base::text::size_text`) |
@@ -29,9 +29,9 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | rayon | 1.12 | MIT or Apache-2.0 | work on all processor cores | cutting pictures into squares (`documents::pieces`) |
 | resvg | 0.51 | MIT or Apache-2.0 | draws SVG files | SVG files as pixels (`pictures::svg`) |
 | sanitize-filename | 0.6 | MIT | file names that every system accepts | titles as file names (`base::text::file_name`) |
-| semver | 1.0 | MIT or Apache-2.0 | version numbers | which version of Kiln is newer (`updates::list`), the newest one that saved in a project (`project::project`) |
-| serde | 1.0 | MIT or Apache-2.0 | turns data into files and back | data to save (`base::files::save_json`, `pictures::save::PictureTags`), the list of versions (`updates::list`), the list of files Kiln made for a game (`game::send`) |
-| serde_json | 1.0 | MIT or Apache-2.0 | JSON | reading and saving JSON (`base::json`, `base::files::save_json`), documents (`documents::document_text`, `documents::document`), the list of files Kiln made for a game (`game::send`) |
+| semver | 1.0 | MIT or Apache-2.0 | version numbers | which version of Kiln is newer (`updates::list`), the newest one that saved in a project (`project::project`) or a document (`merge::json`) |
+| serde | 1.0 | MIT or Apache-2.0 | turns data into files and back | data to save (`base::files::save_json`, `pictures::save::PictureTags`), the list of versions (`updates::list`), the list of files Kiln made for a game (`game::send`), the people in a project (`project::people`), writing JSON as it was (`merge::json`) |
+| serde_json | 1.0 | MIT or Apache-2.0 | JSON | reading and saving JSON (`base::json`, `base::files::save_json`), documents (`documents::document_text`, `documents::document`), merging them (`merge::json`), the list of files Kiln made for a game (`game::send`) |
 | sha2 | 0.10 | MIT or Apache-2.0 | SHA-256 fingerprints | fingerprints of texts and files (`base::text::sha256_hex`), checking downloads while they arrive (`downloads::get`), the names of pieces (`documents::pieces`) |
 | similar | 3.3 | Apache-2.0 | compares texts | the lines that changed (`base::diff`) |
 | slug | 0.1 | MIT or Apache-2.0 | plain names | "Été" as "ete" (`base::text::slug`). Brings deunicode (BSD-3-Clause) |
@@ -40,7 +40,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | tempfile | 3.27 | MIT or Apache-2.0 | temporary files that clean up after themselves | safe saves (`base::files::save_file`), texts for git to merge (`git::merge`), the list of files for a commit in a larger repository (`git::commit`), downloads that are not whole yet (`downloads::get`), and folders for the tests of every piece, builds that are not finished (`publish::build`) |
 | time | 0.3 | MIT or Apache-2.0 | calendar dates | day numbers and dates (`base::time`) |
 | timeago | 0.6 | MIT or Apache-2.0 | how long ago, in words | "2 hours ago" (`base::time::ago`) |
-| ureq | 3.6 | MIT or Apache-2.0 | asks things over the internet | signing in to GitHub (`auth::github`), downloads (`downloads::get`), the list of versions (`updates::list`). Brings rustls and aws-lc for safe connections (ISC, Apache-2.0, MIT, BSD-3-Clause) and Mozilla's list of trusted sites (CDLA-Permissive-2.0) |
+| ureq | 3.6 | MIT or Apache-2.0 | asks things over the internet | signing in to GitHub and making a repository (`auth::github`), downloads (`downloads::get`), the list of versions (`updates::list`). Brings rustls and aws-lc for safe connections (ISC, Apache-2.0, MIT, BSD-3-Clause) and Mozilla's list of trusted sites (CDLA-Permissive-2.0) |
 | walkdir | 3.1 | MIT or Unlicense | goes through folders | listing and copying folders (`base::files`), the space a program takes (`downloads::tools`), old safety copies (`project::private`), the files in `project-data/` (`documents::data`), finding the game of a project (`game::game`) |
 | which | 8.0 | MIT | finds a program by its name | the user's code editor (`system::programs::editor_command`) |
 | zip | 9.10 | MIT | zip archives | unpacking them (`downloads::unpack`), documents that are one file (`documents::document`), builds to share (`publish::build`) |

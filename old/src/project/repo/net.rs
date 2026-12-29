@@ -1,7 +1,5 @@
-//! What is left of pulling and pushing; the rest is in `crates/git/`. The words after a pull go with the interface,
-//! `create_repo` with `sharing/`.
-use crate::platform::{git, github};
-use anyhow::{Context, Result};
+//! The words after a pull, for the interface. Pulling itself is in `crates/git/`, and `Merged::Done` has the commits.
+use crate::platform::git;
 use std::path::Path;
 
 fn arrived(path: &Path, from: &str, to: &str) -> String {
@@ -31,15 +29,4 @@ pub fn arrived_text(count: usize, people: &[String], newest: &str) -> String {
         }
     }
     out
-}
-
-pub fn create_repo(token: &str, path: &Path, private: bool) -> Result<String> {
-    super::vcs::own_only(path)?;
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let v = github::api(token, "POST", "https://api.github.com/user/repos", Some(serde_json::json!({ "name": name, "private": private })))
-        .map_err(anyhow::Error::msg)?;
-    let url = v["clone_url"].as_str().context("GitHub did not return a URL")?.to_string();
-    git::run(path, &["remote", "add", "origin", &url])?;
-    push(path)?;
-    Ok(url)
 }
