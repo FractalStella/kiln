@@ -5,15 +5,15 @@ use egui::{
     vec2,
 };
 use kiln_base::text::search;
-use kiln_controls::{Button, Field, Window, by_hand, dialog, menu, text::one_line};
+use kiln_controls::{Button, Field, Window, by_hand, dialog, menu, message, text::one_line, window};
 use kiln_look::colours::*;
 use kiln_look::sizes::{BAR as BAR_H, ICON, ROW, TOP_BAR, gap, text};
 use kiln_look::states::{self, State};
 use kiln_look::{Icon, keys};
 use std::collections::HashSet;
 
-/// The list is as high as its rows, up to this many; more scroll.
-const MOST_ROWS: usize = 13;
+/// The rows in sight; more scroll.
+const ROWS: f32 = 13.0;
 /// How many near names are offered when nothing is found.
 const CLOSEST: usize = 5;
 /// Two names are near when this share of their pairs of letters is the same.
@@ -111,26 +111,30 @@ impl Search {
         if nothing {
             rows = closest(&self.typed, entries);
         }
+        let id = Id::unique("kiln_search");
+        let words = id.with("words");
+        // Tab goes to the rows and their stars, which hear Enter themselves.
+        let typing = ctx.memory(|m| m.focused().is_none_or(|has| has == words));
         let [down, up, enter] =
-            [Key::ArrowDown, Key::ArrowUp, Key::Enter].map(|key| ctx.input_mut(|i| i.consume_key(Modifiers::NONE, key)));
+            [Key::ArrowDown, Key::ArrowUp, Key::Enter].map(|key| typing && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, key)));
         self.chosen = if up { self.chosen.saturating_sub(1) } else { self.chosen + usize::from(down) };
         self.chosen = self.chosen.min(rows.len().saturating_sub(1));
         let mut done = rows.get(self.chosen).filter(|_| enter).map(|i| Done::Picked(*i));
-        let id = Id::unique("kiln_search");
         dialog::dim(ctx, id);
         let room = ctx.content_rect().size();
-        let lines = (rows.len() + usize::from(nothing)).min(MOST_ROWS);
-        let height = (lines as f32 * ROW).min(room.y - TOP - ABOVE_LIST - gap::XL).max(ROW);
+        // The same for every number of rows, so nothing moves while the user types.
+        let height = (ROWS * ROW).min(room.y - TOP - ABOVE_LIST - gap::XL).max(ROW);
         let window = Window::new("Search").id(id).collapsible(false).order(Order::Foreground).anchor(Align2::CENTER_TOP, vec2(0.0, TOP));
-        let size = vec2(WIDTH.min(room.x - 2.0 * gap::XL), height + ABOVE_LIST);
+        let size = vec2(window::fit_width(ctx, WIDTH), height + ABOVE_LIST);
         let shown = window.fixed_size(size).show(ctx, |ui| {
-            let words = id.with("words");
             let field = Field::search(&mut self.typed, "Find a file, tool or command").id(words).width(f32::INFINITY).show(ui);
             if !std::mem::replace(&mut self.shown, true) {
                 // Behind the letters that opened it.
                 kiln_controls::keyboard::select_from(ui.ctx(), words, self.typed.chars().count());
             }
-            field.request_focus();
+            if ui.memory(|m| m.focused().is_none()) {
+                field.request_focus();
+            }
             if field.changed() {
                 self.chosen = 0;
                 ui.ctx().request_repaint();
@@ -138,11 +142,12 @@ impl Search {
             ui.separator();
             ui.spacing_mut().item_spacing.y = 0.0;
             ScrollArea::vertical().max_height(height).min_scrolled_height(height).auto_shrink(false).show(ui, |ui| {
-                if nothing {
-                    let words = if rows.is_empty() { "Nothing found" } else { "Nothing found. The closest:" };
+                if nothing && rows.is_empty() {
+                    message::empty_note(ui, Icon::Search, "Nothing found", "Try another word, or fewer letters.");
+                } else if nothing {
                     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
                     let at = rect.left_center() + vec2(NAME, 0.0);
-                    ui.painter().text(at, Align2::LEFT_CENTER, words, FontId::proportional(text::BODY), TEXT_MUTED);
+                    ui.painter().text(at, Align2::LEFT_CENTER, "Nothing found. The closest:", FontId::proportional(text::BODY), TEXT_MUTED);
                 }
                 for (row, &i) in rows.iter().enumerate() {
                     let chosen = row == self.chosen;

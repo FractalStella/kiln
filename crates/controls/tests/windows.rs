@@ -412,3 +412,18 @@ fn a_window_folds_with_kilns_thin_arrow() {
     assert_eq!(arrows.len(), 1);
     assert!(!arrows[0].closed && arrows[0].fill == Color32::TRANSPARENT, "{:?}", arrows[0]);
 }
+
+/// The inside of a window is a fold to egui, and a fold in a fold is a quiet row.
+#[test]
+fn a_fold_in_a_window_is_a_section_there() {
+    use egui_kittest::kittest::Queryable;
+    let test = harness(SCREEN, (), |ui, ()| {
+        kiln_controls::Window::new("Around").show(ui.ctx(), |ui| {
+            kiln_controls::Fold::new("Outer").starts_open(true).show(ui, |ui| {
+                kiln_controls::Fold::new("Inner").show(ui, |_| ());
+            });
+        });
+    });
+    let high = |name: &str| test.get_by_label(name).rect().height();
+    assert!(high("Outer") > high("Inner"), "{} and {}", high("Outer"), high("Inner"));
+}

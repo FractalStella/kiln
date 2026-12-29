@@ -166,6 +166,7 @@ fn from_text(text: &str) -> Option<KeyboardShortcut> {
 pub fn shown(keys: &KeyboardShortcut) -> String {
     let key = match keys.logical_key {
         Key::Minus => "-",
+        Key::Quote => "'",
         // For the arrows egui's symbol is one that Kiln's fonts have no picture of.
         Key::ArrowDown => "Down",
         Key::ArrowLeft => "Left",

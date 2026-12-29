@@ -87,6 +87,7 @@ fn keys_are_shown_as_people_write_them() {
     let shows = |modifiers, key| shown(&keys(modifiers, key));
     assert_eq!(shows(CTRL.plus(Modifiers::SHIFT), Key::Z), "Ctrl+Shift+Z");
     assert_eq!(shows(NONE, Key::OpenBracket), "[");
+    assert_eq!(shows(CTRL, Key::Quote), "Ctrl+'");
     assert_eq!(shows(CTRL, Key::Minus), "Ctrl+-");
     assert_eq!(shows(Modifiers::ALT, Key::ArrowLeft), "Alt+Left");
 }

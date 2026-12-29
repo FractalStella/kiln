@@ -3,9 +3,9 @@
 use crate::action::{Action, ActionList};
 use crate::fixed;
 use crate::keys::{Keys, shown_all};
-use egui::{Align, Align2, Context, Label, Layout, RichText, ScrollArea, Sense, Ui, vec2};
+use egui::{Align, Align2, Context, Label, Layout, Popup, Pos2, RichText, ScrollArea, Sense, Ui, vec2};
 use kiln_controls::list::row::Row;
-use kiln_controls::{Button, DropDown, Field, Fold, Window, message, section};
+use kiln_controls::{Button, DropDown, Field, Fold, Window, message, section, window};
 use kiln_look::colours::*;
 use kiln_look::sizes::{CONTROL, ROW, gap, text};
 use kiln_look::{Icon, keys};
@@ -109,14 +109,18 @@ impl Help {
         let window = Window::new("Help and shortcuts").open(&mut open).pivot(Align2::CENTER_CENTER);
         let window = window
             .default_pos(ctx.content_rect().center())
-            .default_width(WIDTH.min(screen.x - 2.0 * gap::XL))
+            .default_width(window::fit_width(ctx, WIDTH))
             .default_height(HEIGHT.min(screen.y - 2.0 * gap::XL));
-        window.show(ctx, |ui| {
+        let had_menu = Popup::is_any_open(ctx);
+        let shown = window.show(ctx, |ui| {
             change = self.bar(ui, modules);
             ui.add_space(gap::M);
             self.pages(ui, kiln, modules, ui.available_height().max(LEAST_H));
         });
-        if change { Some(After::ChangeKeys(self.module)) } else { (!open).then_some(After::Close) }
+        // A press beside it closes it, but not one that only closes a menu, or picks in one that reaches out of it.
+        let beside = |at: Pos2| shown.as_ref().is_some_and(|window| !window.response.rect.contains(at));
+        let left = !had_menu && ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(beside));
+        if change { Some(After::ChangeKeys(self.module)) } else { (!open || left).then_some(After::Close) }
     }
 
     /// The search, the choice of a module, and the way to where keys change. True when that was pressed.
@@ -141,7 +145,7 @@ impl Help {
             || everywhere(&typed).next().is_some()
             || of.iter().any(|m| m.lists.iter().any(|list| rows(list, &keys, &typed).next().is_some()));
         if !has_keys && topics.is_empty() {
-            message::empty_note(ui, Icon::Search, "Nothing found", "Try another word, or pick All modules.");
+            message::empty_note(ui, Icon::Search, "Nothing found", try_else(self.module));
             return;
         }
         // A search shows the first page it finds something on, when there is nothing on this one.
@@ -189,6 +193,11 @@ pub(crate) fn pick_module(ui: &mut Ui, module: &mut Option<&'static str>, module
     DropDown::of(ui, "Module", module, &all.collect::<Vec<_>>()).changed()
 }
 
+/// What to do when a search in a module, or in all, finds nothing.
+pub(crate) fn try_else(module: Option<&str>) -> &'static str {
+    if module.is_some() { "Try another word, or pick All modules." } else { "Try another word." }
+}
+
 /// The topics of a chapter.
 fn listed(chapter: &Chapter) -> Vec<Listed<'_>> {
     let Chapter { id, title, about, topics, .. } = chapter;
@@ -222,7 +231,7 @@ impl Listed<'_> {
         ui.add(Label::new(RichText::new(self.text).color(TEXT_SECONDARY)).wrap());
         ui.add_space(gap::L);
         for (what, keys) in self.keys {
-            line(ui, keys, TOPIC_KEYS, what);
+            line(ui, keys, "", what);
         }
     }
 }
@@ -235,23 +244,17 @@ fn show_keys(ui: &mut Ui, modules: &[&Chapter], keys: &Keys, typed: &str) {
         let open = modules.len() != 1 || !typed.is_empty();
         Fold::new("Everywhere").id(("everywhere", open)).starts_open(open).show(ui, |ui| {
             for (name, keys) in &shared {
-                line(ui, keys, TOPIC_KEYS, name);
+                line(ui, keys, "", name);
             }
         });
     }
     let several = modules.iter().map(|m| m.lists.len()).sum::<usize>() > 1;
     for list in modules.iter().flat_map(|m| m.lists.iter()) {
         groups(ui, list, several, rows(list, keys, typed), |ui, action| {
-            let own = shown_all(&keys.all(list.id, action));
-            let gesture = action.mouse.unwrap_or_default();
-            let between = if own.is_empty() || gesture.is_empty() { "" } else { OR_MOUSE };
-            line(ui, &format!("{own}{between}{gesture}"), TOPIC_KEYS, action.name);
+            line(ui, &shown_all(&keys.all(list.id, action)), action.mouse.unwrap_or_default(), action.name);
         });
     }
 }
-
-/// Stands between the keys of an action and what the mouse does for it.
-const OR_MOUSE: &str = " or ";
 
 /// The actions of a list that a search finds, each with the name of its group.
 pub(crate) fn rows<'a>(list: &'a ActionList, keys: &'a Keys, typed: &'a str) -> impl Iterator<Item = (&'static str, &'static Action)> + 'a {
@@ -287,23 +290,31 @@ pub(crate) fn has_words(typed: &str, texts: &[&str]) -> bool {
     typed.split_whitespace().all(|word| texts.iter().any(|text| text.to_lowercase().contains(word)))
 }
 
-/// Keys in a column `width` wide, as caps where all of them are keys and in words where not, then what they do.
-fn line(ui: &mut Ui, keys: &str, width: f32, what: &str) {
+/// Keys, as caps where all of them are keys and in words where not, then what the mouse does for the same, in a column; then
+/// what they do.
+fn line(ui: &mut Ui, keys: &str, mouse: &str, what: &str) {
+    let words = |ui: &mut Ui, words: &str, colour| ui.add(Label::new(RichText::new(words).color(colour)).wrap());
     ui.horizontal_top(|ui| {
-        let column = ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::left_to_right(Align::Center), |ui| {
-            ui.set_min_size(vec2(width, CONTROL));
-            if !keys::are_keys(keys) {
-                ui.add(Label::new(RichText::new(keys).color(TEXT_SECONDARY)).wrap());
-                return;
+        let column = ui.allocate_ui_with_layout(vec2(TOPIC_KEYS, 0.0), Layout::left_to_right(Align::Center), |ui| {
+            ui.set_min_size(vec2(TOPIC_KEYS, CONTROL));
+            if keys::are_keys(keys) {
+                let (rect, resp) = ui.allocate_exact_size(vec2(keys::width(ui.painter(), keys), CONTROL), Sense::hover());
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, keys));
+                keys::draw(ui.painter(), rect.right_center(), keys, TEXT_SECONDARY);
+            } else if !keys.is_empty() {
+                words(ui, keys, TEXT_SECONDARY);
             }
-            let (rect, resp) = ui.allocate_exact_size(vec2(keys::width(ui.painter(), keys), CONTROL), Sense::hover());
-            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, keys));
-            keys::draw(ui.painter(), rect.right_center(), keys, TEXT_SECONDARY);
+            match (keys, mouse) {
+                ("", "") => _ = words(ui, "No keys", TEXT_MUTED),
+                (_, "") => {}
+                ("", mouse) => _ = words(ui, mouse, TEXT_SECONDARY),
+                (_, mouse) => _ = words(ui, &format!("or {mouse}"), TEXT_SECONDARY),
+            }
         });
         // Many keys may be wider than the column; what they do follows them then.
-        ui.add_space((width - column.response.rect.width()).max(0.0));
+        ui.add_space((TOPIC_KEYS - column.response.rect.width()).max(0.0));
         ui.allocate_ui_with_layout(vec2(ui.available_width(), ROW), Layout::left_to_right(Align::Center), |ui| {
-            ui.add(Label::new(RichText::new(what).color(TEXT)).wrap());
+            words(ui, what, TEXT);
         });
     });
 }

@@ -216,7 +216,10 @@ fn kilns_own_keys_are_refused() {
 fn everything_can_be_put_back() {
     let mut test = change(500.0);
     give(&mut test, "Duplicate", CTRL, Key::J);
-    test.get_by_label("Put back all of these keys").click();
+    test.get_by_label("Put back all keys of Draw").click();
+    test.run_steps(3);
+    assert_eq!(has(&test, "duplicate"), "Ctrl+J", "it asks first");
+    test.get_by_label("Put back").click();
     test.run_steps(3);
     assert_eq!(has(&test, "duplicate"), "Ctrl+D");
 }
@@ -247,4 +250,107 @@ fn no_text_is_cut_off_or_on_another_in_any_density() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn keys_are_not_taken_after_the_user_went_elsewhere() {
+    let mut test = change(900.0);
+    test.get_by_label("Keys of Duplicate").click();
+    test.run_steps(3);
+    test.get_by_label("Find an action or a key").click();
+    test.run_steps(3);
+    test.key_press(Key::B);
+    test.run_steps(3);
+    assert_eq!(has(&test, "duplicate"), "Ctrl+D");
+}
+
+#[test]
+fn keys_are_not_taken_when_the_page_comes_back() {
+    let mut screen = Screen::new();
+    let all = in_use(&screen.ctx);
+    let (mut page, chapters) = (ChangeKeys::of(Some("draw")), chapters());
+    let shapes = screen.shapes(|ui| page.show(ui, &chapters));
+    let at = seen::texts(&shapes).into_iter().find(|(words, _)| words == "D").unwrap().1.center();
+    screen.click(at, |ui| page.show(ui, &chapters));
+    assert!(seen::texts(&screen.shapes(|ui| page.show(ui, &chapters))).iter().any(|(words, _)| words.starts_with("Press keys")));
+    screen.settle(|_| ());
+    screen.draw(down(NONE, Key::B), |ui| page.show(ui, &chapters));
+    assert_eq!(kiln_commands::keys::shown_all(&all.all("draw", DRAW.get("duplicate"))), "Ctrl+D");
+}
+
+#[test]
+fn the_action_that_had_the_keys_does_not_run_while_others_are_pressed() {
+    let state = (ChangeKeys::of(Some("draw")), 0);
+    let mut test = harness(vec2(900.0, 700.0), state, |ui, (page, ran)| {
+        // As the window does it: the keys first, then the page.
+        *ran += kiln_commands::hear::heard(ui.ctx(), &[&DRAW]).len();
+        page.show(ui, &chapters());
+    });
+    in_use(&test.ctx);
+    test.get_by_label("Keys of Pixel grid").click();
+    test.run_steps(3);
+    test.key_press_modifiers(CTRL, Key::D);
+    test.run_steps(3);
+    assert_eq!(test.state().1, 0);
+    let now = Keys::of(&test.ctx).all("draw", DRAW.get("grid"));
+    assert_eq!(kiln_commands::keys::shown_all(&now), "Ctrl+D");
+}
+
+#[test]
+fn a_row_stays_where_it_is_when_keys_are_refused_or_removed() {
+    let mut test = change(900.0);
+    let places = |test: &Harness<ChangeKeys>| {
+        let of = |name: &str| test.get_all_by_label(name).map(|node| node.rect()).collect::<Vec<_>>();
+        [of("Remove the keys"), of("Keys of Play"), of("Ctrl")].concat()
+    };
+    let before = places(&test);
+    give(&mut test, "Duplicate", CTRL, Key::S);
+    assert_eq!(places(&test), before);
+    test.get_all_by_label("Remove the keys").next().unwrap().click();
+    test.run_steps(3);
+    assert_eq!(has(&test, "duplicate"), "");
+    assert_eq!(places(&test), before);
+}
+
+#[test]
+fn tab_reaches_the_star_and_the_search_goes_on() {
+    let mut test = search();
+    let starred = |test: &Harness<Open>| test.state().done;
+    for _ in 0..12 {
+        test.key_press(Key::Tab);
+        test.run_steps(2);
+        if test.query_by_label("Remove from favourites").is_some_and(|star| star.is_focused()) {
+            break;
+        }
+    }
+    test.key_press(Key::Enter);
+    test.run_steps(2);
+    assert_eq!(starred(&test), Some(Done::Starred(2)));
+}
+
+#[test]
+fn the_search_is_as_high_for_one_row_as_for_many() {
+    let mut test = search();
+    let high = |test: &Harness<Open>| test.get_by_role(egui::accesskit::Role::Window).rect();
+    let before = high(&test);
+    test.event(egui::Event::Text("zzz".into()));
+    test.run_steps(4);
+    test.get_by_label("Nothing found");
+    assert_eq!(high(&test), before);
+}
+
+#[test]
+fn a_press_beside_the_help_closes_it_but_a_menu_of_it_does_not() {
+    let mut test = help(SCREEN, Some("draw"));
+    test.get_by_label_contains("Module").click();
+    test.run_steps(4);
+    test.get_by_label("Layouts").click();
+    test.run_steps(4);
+    assert_eq!(test.state().1, None);
+    test.get_by_label("Weld");
+    let at = egui::pos2(4.0, 690.0);
+    test.event(egui::Event::PointerMoved(at));
+    test.event(button(at, true));
+    test.run_steps(2);
+    assert_eq!(test.state().1, Some(After::Close));
 }

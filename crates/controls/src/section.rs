@@ -7,7 +7,7 @@ use egui::collapsing_header::CollapsingState;
 use egui::containers::menu::is_in_menu;
 use egui::{
     Align, AsIdSalt, Color32, FontId, Frame, IdSalt, Label, Layout, Margin, Painter, Pos2, Rect, Response, RichText, Role, Sense, Stroke,
-    TextStyle, Ui, UiBuilder, UiKind, WidgetInfo, pos2, vec2,
+    TextStyle, Ui, UiBuilder, UiStackInfo, WidgetInfo, pos2, vec2,
 };
 use kiln_look::colours::*;
 use kiln_look::sizes::{BORDER, CONTROL as HIGH, ICON, ROUND, gap, text};
@@ -81,6 +81,9 @@ pub fn folds(ui: &mut Ui, open: bool, text: RichText) -> Response {
 
 type PaintIcon<'a> = Box<dyn 'a + FnOnce(&Painter, Pos2)>;
 
+/// Marks the body of a [`Fold`] for the folds in it.
+const BODY: &str = "kiln_fold_body";
+
 /// A heading that folds what comes under it. Whether it is open is remembered under its id. At the top level it is a
 /// section band; inside another one, or `plain`, it is a quiet row and its body is set in.
 #[must_use = "call `show`"]
@@ -152,7 +155,8 @@ impl<'a> Fold<'a> {
 
     /// Whether it stands inside another fold: that one is the section, this one a part of it.
     fn quiet(&self, ui: &Ui) -> bool {
-        self.plain || ui.stack().iter().any(|s| s.kind() == Some(UiKind::Collapsible))
+        // Not by egui's own kind of body: the inside of every window is one too.
+        self.plain || ui.stack().iter().any(|part| part.tags().contains(BODY))
     }
 
     /// Draws the heading and folds on a click.
@@ -212,12 +216,13 @@ impl<'a> Fold<'a> {
         let reveal = self.reveal;
         let (mut state, heading) = self.header(ui);
         let body = state.show_body_unindented(ui, |ui| {
+            let body = UiBuilder::new().ui_stack_info(UiStackInfo::default().with_tag(BODY));
             if !quiet {
-                return add(ui);
+                return ui.scope_builder(body, add).inner;
             }
             let rect = ui.available_rect_before_wrap();
             let inner = Rect::from_min_max(pos2(rect.left() + ICON, rect.top()), rect.max);
-            ui.scope_builder(UiBuilder::new().max_rect(inner), add).inner
+            ui.scope_builder(body.max_rect(inner), add).inner
         });
         if reveal {
             // The body grows over several frames: follow it until it is all there.

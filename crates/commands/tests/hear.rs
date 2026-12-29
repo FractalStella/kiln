@@ -93,6 +93,17 @@ fn an_action_that_cannot_wait_runs_when_space_goes_down() {
     assert_eq!(runs(&mut screen, &[&OVER], up(Key::Space)), [""; 0]);
 }
 
+#[test]
+fn the_mouse_and_space_in_one_slow_frame_are_told_apart_by_their_order() {
+    let at = pos2(200.0, 200.0);
+    let mut screen = Screen::new();
+    runs(&mut screen, &[&DRAW], [vec![button(at, true)], down(NONE, Key::Space)].concat());
+    assert_eq!(runs(&mut screen, &[&DRAW], [up(Key::Space), vec![button(at, false)]].concat()), [""; 0]);
+    let clicked_before = [vec![button(at, true), button(at, false)], down(NONE, Key::Space)].concat();
+    runs(&mut screen, &[&DRAW], clicked_before);
+    assert_eq!(runs(&mut screen, &[&DRAW], up(Key::Space)), ["play"]);
+}
+
 /// Runs a frame with a text field, or a button, that has the keyboard.
 fn beside(text: bool, events: &[Event]) -> Vec<&'static str> {
     let mut screen = Screen::new();
@@ -118,6 +129,15 @@ fn typing_runs_nothing_but_ctrl_does() {
         assert_eq!(beside(true, &down(NONE, which)), [""; 0], "{which:?}");
     }
     assert_eq!(beside(true, &down(CTRL, Key::D)), ["duplicate"]);
+    let mut screen = Screen::new();
+    in_use(&screen.ctx).give("draw", DRAW.get("grid"), Some(keys(CTRL, Key::ArrowLeft))).unwrap();
+    assert_eq!(runs(&mut screen, &[&DRAW], down(CTRL, Key::ArrowLeft)), ["grid"]);
+    screen.draw(up(Key::ArrowLeft), |_| ());
+    let mut words = String::new();
+    for _ in 0..3 {
+        screen.draw(vec![], |ui| kiln_controls::Field::line(&mut words, "Name").show(ui).request_focus());
+    }
+    assert_eq!(runs(&mut screen, &[&DRAW], down(CTRL, Key::ArrowLeft)), [""; 0], "the arrows move the caret");
 }
 
 #[test]

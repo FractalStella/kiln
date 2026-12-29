@@ -80,17 +80,22 @@ pub fn heard(ctx: &Context, lists: &[&ActionList]) -> Vec<&'static Action> {
     let has = Has::now(ctx);
     let keys = Keys::of(ctx);
     let id = Id::unique(("kiln_space_waits", ctx.viewport_id()));
-    // Whether Space went down and nothing else has happened since.
+    // Whether Space went down, and since then no mouse button, and the window kept the keyboard.
     let mut waits = ctx.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
     let mut asked = Vec::new();
     ctx.input_mut(|i| {
-        // Before this frame's own presses.
-        let presses = i.events.iter().filter(|e| matches!(e, Event::PointerButton { pressed: true, .. })).count();
-        let was_down = i.pointer.any_down() && presses == 0;
+        // Whether a button is down at each event. The state at hand is already that of the end of the frame.
+        let first = i.events.iter().find_map(|e| if let Event::PointerButton { pressed, .. } = e { Some(!pressed) } else { None });
+        let mut mouse_down = first.unwrap_or(i.pointer.any_down());
         i.events.retain(|event| {
             let (key, pressed, repeat, modifiers) = match event {
                 Event::Key { key, pressed, repeat, modifiers, .. } => (*key, *pressed, *repeat, *modifiers),
-                Event::PointerButton { pressed: true, .. } | Event::WindowFocused(false) => {
+                Event::PointerButton { pressed, .. } => {
+                    mouse_down = *pressed;
+                    waits &= !pressed;
+                    return true;
+                }
+                Event::WindowFocused(false) => {
                     waits = false;
                     return true;
                 }
@@ -106,7 +111,7 @@ pub fn heard(ctx: &Context, lists: &[&ActionList]) -> Vec<&'static Action> {
             let action = if has.leaves(&now) { find(&keys, lists, &now) } else { None };
             if same(&now, &SPACE) && !action.is_some_and(|action| action.at_once) {
                 // It stays for the view, which looks whether Space is down.
-                waits = (waits || !repeat) && action.is_some() && !was_down;
+                waits = (waits || !repeat) && action.is_some() && !mouse_down;
                 return true;
             }
             let Some(action) = action else { return true };
